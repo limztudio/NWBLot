@@ -95,7 +95,10 @@ PROFILES: Mapping[str, BaselineProfile] = {
         runtime_directory=Path(LIT_TESTING) / LIT_SKINNING_CULLING_BENCHMARK_RUNTIME,
         window_title="NWB GI Test",
         settle_seconds=0.75,
-        frozen_environment={},
+        frozen_environment={
+            "NWB_GI_SMOKE_COMPLEX_SCENE": "1",
+            "NWB_GI_SMOKE_MIN_SETTLE_SECONDS": "10",
+        },
         description="Surfel-GI trace and resolve baseline.",
         capture_freeze_frame=360,
         capture_ready_log="GiTestSmokeProject: renderer baseline capture ready after",

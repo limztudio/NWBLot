@@ -19,6 +19,8 @@
 #include <impl/ecs_render/material/material_instance.h>
 #include <impl/ecs_mesh/skinning/module.h>
 
+#include <cmath>
+
 #include "gpu_pass_timing_probe.h"
 #include "presentation_fps_probe.h"
 #include "smoke_project_helpers.h"
@@ -88,6 +90,8 @@ static constexpr Float4 s_WhiteReceiverTint(0.92f, 0.92f, 0.92f, 1.0f);
 static constexpr Float4 s_RedBounceTint(0.84f, 0.10f, 0.08f, 1.0f);
 static constexpr Float4 s_BlueBounceTint(0.08f, 0.14f, 0.86f, 1.0f);
 static constexpr Float4 s_BlackEnclosureTint(0.0f, 0.0f, 0.0f, 1.0f);
+static constexpr u32 s_ComplexRandomBodyCount = 20u;
+static constexpr u32 s_ComplexRandomBodySeed = 0x7A31C5E9u;
 
 struct ComplexSceneBox{
     Float4 position;
@@ -445,7 +449,82 @@ private:
                 return false;
         }
 
-        NWB_LOGGER_ESSENTIAL_INFO(NWB_TEXT("GiTestSmokeProject: complex scene 28 maze solids, 2 colored floor patches, and 5 closed-front shell solids created"));
+        // Fixed-seed scattered bodies add varied occlusion without moving the colored sources or changing the
+        // skylight. Reject overlap with the maze and one another so all 20 bodies remain distinct in a replay.
+        ComplexSceneBox placedBodies[s_ComplexRandomBodyCount] = {};
+        u32 placedBodyCount = 0u;
+        u32 randomState = s_ComplexRandomBodySeed;
+        const auto nextRandom01 = [&randomState]() -> f32{
+            randomState = randomState * 1664525u + 1013904223u;
+            return static_cast<f32>(randomState >> 8u) * (1.0f / 16777216.0f);
+        };
+        const auto absolute = [](f32 value) -> f32{ return value < 0.0f ? -value : value; };
+        const auto overlaps = [absolute](const ComplexSceneBox& a, const ComplexSceneBox& b) -> bool{
+            if(a.position.y + a.scale.y * 0.5f <= b.position.y - b.scale.y * 0.5f ||
+               b.position.y + b.scale.y * 0.5f <= a.position.y - a.scale.y * 0.5f)
+                return false;
+            const f32 aAngle = a.yawDegrees * (s_PI / 180.0f);
+            const f32 bAngle = b.yawDegrees * (s_PI / 180.0f);
+            const f32 aCos = absolute(std::cos(aAngle)), aSin = absolute(std::sin(aAngle));
+            const f32 bCos = absolute(std::cos(bAngle)), bSin = absolute(std::sin(bAngle));
+            const f32 aHalfX = (aCos * a.scale.x + aSin * a.scale.z) * 0.5f;
+            const f32 aHalfZ = (aSin * a.scale.x + aCos * a.scale.z) * 0.5f;
+            const f32 bHalfX = (bCos * b.scale.x + bSin * b.scale.z) * 0.5f;
+            const f32 bHalfZ = (bSin * b.scale.x + bCos * b.scale.z) * 0.5f;
+            return absolute(a.position.x - b.position.x) < aHalfX + bHalfX + 0.06f &&
+                   absolute(a.position.z - b.position.z) < aHalfZ + bHalfZ + 0.06f;
+        };
+        for(u32 attempt = 0u; placedBodyCount < s_ComplexRandomBodyCount && attempt < 4096u; ++attempt){
+            const f32 x = -1.70f + 3.40f * nextRandom01();
+            const f32 z = -2.70f + 4.45f * nextRandom01();
+            const f32 width = 0.18f + 0.26f * nextRandom01();
+            const f32 depth = 0.18f + 0.36f * nextRandom01();
+            const f32 height = (z < -1.8f ? 0.22f : 0.30f) + (z < -1.8f ? 0.34f : 0.68f) * nextRandom01();
+            const f32 shade = 0.62f + 0.32f * nextRandom01();
+            const f32 yawDegrees = (static_cast<f32>(static_cast<u32>(nextRandom01() * 7.0f)) - 3.0f) * 15.0f;
+            const ComplexSceneBox body{
+                Float4(x, height * 0.5f, z, 0.0f), Float4(width, height, depth, 0.0f),
+                Float4(shade, shade, shade, 1.0f), yawDegrees
+            };
+            // Leave the line from the camera through the front doorway clear.
+            if(z < -1.8f && absolute(x) < 0.72f)
+                continue;
+            // Sun through the roof opening must still land on both colored floor sources.
+            if(x > -1.12f && x < 1.12f && z > -1.20f && z < 0.18f)
+                continue;
+
+            bool blocked = false;
+            for(const ComplexSceneBox& box : s_ComplexSceneBoxes)
+                blocked |= overlaps(body, box);
+            for(const ComplexSceneBox& box : s_ComplexBouncePatches)
+                blocked |= overlaps(body, box);
+            for(const ComplexSceneBox& box : s_ComplexFrontEnclosureBoxes)
+                blocked |= overlaps(body, box);
+            for(u32 i = 0u; i < placedBodyCount; ++i)
+                blocked |= overlaps(body, placedBodies[i]);
+            if(blocked)
+                continue;
+
+            const auto entity = CreateTintedStaticMeshEntity(
+                *m_world, m_context.objectArena, s_BoxMesh, s_ComplexDiffuseMaterial,
+                s_SmokeSurfaceMaterialInterface, body.tint, body.position, body.scale
+            );
+            if(!entity.valid())
+                return false;
+            if(body.yawDegrees != 0.0f){
+                auto* transform = m_world->tryGetComponent<NWB::Impl::Scene::TransformComponent>(entity);
+                if(!transform)
+                    return false;
+                StoreFloat(QuaternionRotationRollPitchYaw(0.0f, body.yawDegrees * (s_PI / 180.0f), 0.0f), transform->rotation);
+            }
+            placedBodies[placedBodyCount++] = body;
+        }
+        if(placedBodyCount != s_ComplexRandomBodyCount){
+            NWB_LOGGER_ERROR(NWB_TEXT("GiTestSmokeProject: could place only {} of {} seeded bodies"), placedBodyCount, s_ComplexRandomBodyCount);
+            return false;
+        }
+
+        NWB_LOGGER_ESSENTIAL_INFO(NWB_TEXT("GiTestSmokeProject: complex scene 28 maze solids, 2 colored floor patches, 5 closed-front shell solids, and {} seeded bodies (seed={}) created"), placedBodyCount, s_ComplexRandomBodySeed);
         return true;
     }
 

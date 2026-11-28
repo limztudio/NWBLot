@@ -24,12 +24,12 @@ b8 BorrowLifetimeAnalyzer::isTemporaryOwnerExpr(const ClassDecl* ownerClass, con
             const TypeRef* receiverType = nullptr;
             const MStringView receiver = m_checker.inferExprBaseType(ownerClass, method, *expr.lhs->lhs, scope, &receiverType);
             const b8 unwrapsBorrow = m_checker.wrappedReferenceType(receiverType) && FindSpecialMethodSemantics(expr.lhs->text) == SpecialMethodKind::UnwrapValue;
-            if(!unwrapsBorrow && !IsBorrowViewType(receiver))
+            if(!unwrapsBorrow && !m_checker.m_symbols.isBorrowViewType(receiver))
                 return isTemporaryOwnerExpr(ownerClass, method, *expr.lhs->lhs, scope, true);
         }
         return false;
     }
-    if(!requireObject && IsBorrowViewType(baseType))
+    if(!requireObject && m_checker.m_symbols.isBorrowViewType(baseType))
         return false;
 
     switch(expr.kind){
@@ -43,7 +43,7 @@ b8 BorrowLifetimeAnalyzer::isTemporaryOwnerExpr(const ClassDecl* ownerClass, con
             return false;
         const TypeRef* containerTypeRef = nullptr;
         const MStringView lhsBase = m_checker.inferExprBaseType(ownerClass, method, *expr.lhs, scope, &containerTypeRef);
-        if(IsBorrowViewType(lhsBase))
+        if(m_checker.m_symbols.isBorrowViewType(lhsBase))
             return false;
         const b8 recvIsConst = method ? m_checker.isReceiverConst(ownerClass, *method, *expr.lhs, scope) : false;
         if(const MethodDecl* customOp = m_checker.resolveCustomOperator(ownerClass, method, containerTypeRef, lhsBase, OperatorSemantics::s_SubscriptSymbol, 1u, recvIsConst))
@@ -69,7 +69,7 @@ b8 BorrowLifetimeAnalyzer::isTemporaryOwnerExpr(const ClassDecl* ownerClass, con
                         return false;
                 }
             }
-            if(IsBorrowViewType(recvBase)){
+            if(m_checker.m_symbols.isBorrowViewType(recvBase)){
                 const BuiltinMemberMethodInfo* memberInfo = FindBuiltinMemberMethod(mName);
                 if((memberInfo && !memberInfo->isMutating && memberInfo->returnRule == BuiltinMemberReturnRule::FirstTypeArg) || IsStringByteAccessorMethod(recvBase, mName))
                     return false;
@@ -107,7 +107,7 @@ const ScopedVarInfo* BorrowLifetimeAnalyzer::localReferenceOwner(const ClassDecl
     if((expr.kind == ExprKind::MemberAccess || expr.kind == ExprKind::Index) && expr.lhs){
         if(expr.kind == ExprKind::Index){
             const MStringView container = m_checker.inferExprBaseType(ownerClass, &method, *expr.lhs, scope);
-            if(IsBorrowViewType(container))
+            if(m_checker.m_symbols.isBorrowViewType(container))
                 return localReferenceOwner(ownerClass, method, *expr.lhs, scope);
         }
         return localReferenceOwner(ownerClass, method, *expr.lhs, scope, needsStorage);
@@ -116,7 +116,7 @@ const ScopedVarInfo* BorrowLifetimeAnalyzer::localReferenceOwner(const ClassDecl
         return nullptr;
     const TypeRef* const result = m_checker.inferExprTypeRef(ownerClass, &method, expr, scope);
     const b8 borrowedResult = m_checker.wrappedReferenceType(result) != nullptr || m_checker.m_symbols.resolveRefMode(result) != ParamPassingMode::None;
-    const b8 createsView = expr.lhs && expr.lhs->kind == ExprKind::Identifier && IsBorrowViewType(m_checker.m_symbols.resolveBaseTypeName(expr.lhs->text));
+    const b8 createsView = expr.lhs && expr.lhs->kind == ExprKind::Identifier && m_checker.m_symbols.isBorrowViewType(m_checker.m_symbols.resolveBaseTypeName(expr.lhs->text));
     if(expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && (needsStorage || borrowedResult)){
         const Expr& receiver = *expr.lhs->lhs;
         const TypeRef* const receiverType = m_checker.inferExprTypeRef(ownerClass, &method, receiver, scope);
@@ -190,7 +190,7 @@ b8 BorrowLifetimeAnalyzer::borrowsLocalStringOwner(const ClassDecl* ownerClass, 
                 if(m_checker.m_symbols.resolveRefMode(midType) != ParamPassingMode::None)
                     return false;
                 const MStringView parentBase = m_checker.inferExprBaseType(ownerClass, method, *root->lhs, scope);
-                if(IsBorrowViewType(parentBase))
+                if(m_checker.m_symbols.isBorrowViewType(parentBase))
                     return false;
                 root = root->lhs;
                 continue;

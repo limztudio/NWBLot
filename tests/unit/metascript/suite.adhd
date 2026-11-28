@@ -401,9 +401,9 @@ void VerifyAdhdCompiler_RejectsFlagBitWidthOverflowInvalidSwitchCtorAndAttribute
     ExpectCompileFailsWithMessage(arena, "[extensible] class Parent{ private u32 read()const{ return 1u; } } class Child : Parent{ public u32 other()const{ return this.read(); } }", "impl/private_inherited_method.adhd", "cannot access an inherited private member");
     ExpectCompileFailsWithMessage(arena, "[extensible] class Parent{ public Parent(in u32 value){} } class Child : Parent{}", "impl/missing_base_constructor.adhd", "a derived class requires an accessible default constructor on its concrete base");
     ExpectCompileFailsWithMessage(arena, "[cpp_unwind] extern void Foreign();", "impl/bad_unwind_extern.adhd", "unsupported attribute on callable");
-    ExpectCompileFailsWithMessage(arena, "class Item{ [cpp_base(IRenderPass, value)] public Item(mut u32 value){} }", "impl/bad_cpp_base_target.adhd", "'[cpp_base]' must name a direct external polymorphic base");
-    ExpectCompileFailsWithMessage(arena, "class Pass : IRenderPass{ [cpp_base(IRenderPass, value)] public Pass(in u32 value){} }", "impl/bad_cpp_base_input.adhd", "'[cpp_base]' must forward a 'mut' or 'in borrow' constructor parameter");
-    ExpectCompileFailsWithMessage(arena, "class Pass : IRenderPass{ [cpp_base(IRenderPass, first, second)] public Pass(mut u32 first, in u32 second){} }", "impl/bad_cpp_base_second_input.adhd", "'[cpp_base]' must forward a 'mut' or 'in borrow' constructor parameter");
+    ExpectCompileFailsWithMessage(arena, "class Item{ [cpp_base(IRenderPass, value)] public Item(mut u32 value){} }", "impl/bad_cpp_base_attr.adhd", "unsupported attribute on callable");
+    ExpectCompileFailsWithMessage(arena, "class Pass : IRenderPass{ public Pass(){} }", "impl/missing_external_base_ctor.adhd", "cannot auto-deduce external base constructor forwarding; expected matching 'mut' or 'in borrow' parameters");
+    ExpectCompileFailsWithMessage(arena, "class Pass : IRenderPass{ public Pass(in GraphicsRuntime graphics){} }", "impl/bad_external_base_input.adhd", "cannot auto-deduce external base constructor forwarding; expected matching 'mut' or 'in borrow' parameters");
     ExpectCompileFailsWithMessage(arena, "class Owner{ [cpp_unwind] public ~Owner(){} }", "impl/bad_unwind_dtor.adhd", "unsupported attribute on callable");
     ExpectCompileFailsWithMessage(arena, "[component(\"part\")] class Part{ [cpp_unwind] public Part(){} }", "impl/bad_unwind_component_ctor.adhd", "unsupported attribute on callable");
     ExpectCompileFailsWithMessage(arena, "[friend(Writer)] class Vault{ private u32 key = 1u; } class Reader{ public u32 read(in Vault vault)const{ return vault.key; } }", "impl/bad_friend_access.adhd", "cannot access 'private' or 'protected' field outside of its declaring class");
@@ -1527,6 +1527,26 @@ void RunCoreCppHeaderImportVerification(){
         EXPECT_NE(cpp.find("::BinaryByteView"), usize.max);
     }
 
+    const StringView kAutoTraitDeductionSource = "\n[cpp_name(\"::MyExt::BorrowViewPair\"), cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")]\nextern class BorrowViewPair;\n[cpp_name(\"::MyExt::BorrowRefHolder\"), cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")]\nextern class BorrowRefHolder;\n[cpp_name(\"::MyExt::MutableSample\"), cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")]\nextern class MutableSample;\n[cpp_name(\"::MyExt::SyncGuardedVector\"), cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")]\nextern class SyncGuardedVector;\n[cpp_name(\"::MyExt::UnsyncVectorHolder\"), cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")]\nextern class UnsyncVectorHolder;\n[cpp_name(\"::ExtBorrowSubstr\"), cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")]\nextern StringView ExtBorrowSubstr(in StringView text);\nb8 ProbeAutoTraits(in BorrowViewPair pair, in BorrowRefHolder holder, mut MutableSample sample, mut SyncGuardedVector guarded, in UnsyncVectorHolder unsync){\n    in BorrowViewPair pairRef = pair;\n    in BorrowRefHolder holderRef = holder;\n    mut MutableSample sampleRef = sample;\n    in UnsyncVectorHolder unsyncRef = unsync;\n    parallel_for(u32 i = 0u; i < 1u; ++i){\n        auto keep = lambda[mut guarded]() -> void{};\n    }\n    return !ExtBorrowSubstr(\"abc\").empty();\n}\n";
+    CompileResult autoTraitsRes(arena.arena);
+    EXPECT_TRUE(Compile(kAutoTraitDeductionSource, "impl/edge_cases/auto_trait_deduction.adhd", arena.arena, autoTraitsRes));
+    EXPECT_TRUE(autoTraitsRes.unit.classes.size() >= 5u);
+    ExpectCompileFails(
+        arena,
+        "[cpp_name(\"::MyExt::UnsyncVectorHolder\"), cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")]\nextern class UnsyncVectorHolder;\nvoid BadPar(mut UnsyncVectorHolder unsync){\n    parallel_for(u32 i = 0u; i < 1u; ++i){\n        auto fn = lambda[mut unsync]() -> void{};\n    }\n}\n",
+        "impl/edge_cases/auto_unsync_parallel.adhd"
+    );
+    ExpectCompileFails(
+        arena,
+        "[cpp_name(\"::MyExt::MutableSample\"), cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")]\nextern class MutableSample;\nvoid BadParMutField(mut MutableSample sample){\n    parallel_for(u32 i = 0u; i < 1u; ++i){\n        auto fn = lambda[mut sample]() -> void{};\n    }\n}\n",
+        "impl/edge_cases/auto_mutable_parallel.adhd"
+    );
+    ExpectCompileFails(
+        arena,
+        "[cpp_name(\"::ExtBorrowSubstr\"), cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")]\nextern StringView ExtBorrowSubstr(in StringView text);\nStringView BadBorrowReturn(){\n    String local;\n    return ExtBorrowSubstr(local);\n}\n",
+        "impl/edge_cases/auto_borrow_return.adhd"
+    );
+
     auto expectExtFails = lambda[mut arena](in StringView src, in StringView path) -> void{
         CompileResult badRes(arena.arena);
         EXPECT_FALSE(Compile(src, path, arena.arena, badRes));
@@ -1535,9 +1555,23 @@ void RunCoreCppHeaderImportVerification(){
         "[cpp_name(\"::MyExt::NonExtern\")]\nclass NonExternName{\n    public u32 x = 0u;\n}\n",
         "impl/edge_cases/bad_non_extern_name.adhd"
     );
-    expectExtFails(
-        "[cpp_flags(borrow_view)]\nclass NonExternFlags{\n    public u32 x = 0u;\n}\n",
-        "impl/edge_cases/bad_non_extern_flags.adhd"
+    ExpectCompileFailsWithMessage(
+        arena,
+        "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(borrow_view)]\nextern class BadFlagsCls;",
+        "impl/edge_cases/bad_extern_flags.adhd",
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(non_thread_safe)]\nextern class BadNtsCls;",
+        "impl/edge_cases/bad_extern_nts_flags.adhd",
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(borrow_view)]\nextern StringView BadFnFlags(in StringView s);",
+        "impl/edge_cases/bad_fn_flags.adhd",
+        "unsupported attribute on callable"
     );
     expectExtFails(
         "class NonExternVariadic{\n    public void f(...){}\n}\n",
@@ -1547,24 +1581,6 @@ void RunCoreCppHeaderImportVerification(){
         "[cpp_name(\"::MyExt::Abs\"), cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")]\nextern class AbsType;\nvoid F(){ const AbsType a; }\n",
         "impl/edge_cases/bad_abstract_value.adhd"
     );
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(nothrow)] extern void BadFlag();", "impl/edge_cases/bad_flag_nothrow.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(unwind)] extern void BadFlag();", "impl/edge_cases/bad_flag_unwind.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(no_copy)] extern class BadCls;", "impl/edge_cases/bad_flag_no_copy.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(no_assign)] extern class BadCls;", "impl/edge_cases/bad_flag_no_assign.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(abstract)] extern class BadCls;", "impl/edge_cases/bad_flag_abstract.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(polymorphic_base)] extern class BadCls;", "impl/edge_cases/bad_flag_poly.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(self_defaulted)] extern class BadCls;", "impl/edge_cases/bad_flag_defaulted.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(small_value)] extern class BadCls;", "impl/edge_cases/bad_flag_small_value.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(binary_serializable)] extern class BadCls;", "impl/edge_cases/bad_flag_binary_serializable.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(brace_init)] extern class BadCls;", "impl/edge_cases/bad_flag_brace_init.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(equality_switch)] extern class BadCls;", "impl/edge_cases/bad_flag_equality_switch.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(map_key)] extern class BadCls;", "impl/edge_cases/bad_flag_map_key.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(arena_first_ctor)] extern class BadCls;", "impl/edge_cases/bad_flag_arena_first_ctor.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(arena_omit_ctor)] extern class BadCls;", "impl/edge_cases/bad_flag_arena_omit_ctor.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(scratch_arena)] extern void BadFn();", "impl/edge_cases/bad_flag_scratch_arena.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(platform_literal_arg0)] extern void BadFn();", "impl/edge_cases/bad_flag_platform_literal.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(byte_view_arg0)] extern void BadFn();", "impl/edge_cases/bad_flag_byte_view_arg0.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
-    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(byte_view_arg1)] extern void BadFn();", "impl/edge_cases/bad_flag_byte_view_arg1.adhd", "'[cpp_flags(...)]' requires one or more valid extern flag identifiers");
     expectExtFails("[arena, cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")] extern class BadArenaCls;", "impl/edge_cases/bad_extern_arena.adhd");
     expectExtFails("[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")] extern void BadRef(in cpp_ref u32 v);", "impl/edge_cases/bad_cpp_ref.adhd");
     expectExtFails("extern enum<u8> BadAngleEnum{ A };", "impl/edge_cases/bad_angle_extern_enum.adhd");

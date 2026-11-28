@@ -31,6 +31,169 @@ namespace __hidden_adhd_type_checker_decl{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void NormalizeAdhdCppTypeName(MetaArena& arena, const MStringView raw, MString& out){
+    out.clear();
+    out.reserve(raw.size() + 2u);
+    b8 hasScope = false;
+    for(const MChar ch : raw){
+        if(ch == ':')
+            hasScope = true;
+        out.push_back(ch);
+    }
+    if(!out.empty() && !MStringView(out.data(), out.size()).starts_with("::")){
+        if(hasScope || !BuiltinTypeSemantics::IsScalarType(raw)){
+            MString prefixed("::", 2u, arena);
+            prefixed.append(out.data(), out.size());
+            out = Move(prefixed);
+        }
+    }
+}
+
+[[nodiscard]] b8 ExternBaseRequireUserConstructor(const ClassDecl& sdk)noexcept{
+    if(sdk.externBaseConstructors.empty())
+        return false;
+    for(const ClassDecl::ExternBaseCtorInfo& bc : sdk.externBaseConstructors){
+        if(bc.minArgs == 0u)
+            return false;
+    }
+    return true;
+}
+
+[[nodiscard]] b8 ParamMatchesExternBaseParam(
+    MetaArena& arena,
+    const SymbolTable& symbols,
+    const ParamDecl& param,
+    const ClassDecl::ExternBaseCtorParam& target
+){
+    if(param.forwardsArgument || param.copiesArgument || !param.type)
+        return false;
+    if(target.isReference){
+        if(target.isConst){
+            if(param.mode != ParamPassingMode::Mut && !param.retainsBorrow)
+                return false;
+        }
+        else if(param.mode != ParamPassingMode::Mut){
+            return false;
+        }
+    }
+
+    const TypeRef* unwrapped = symbols.unwrapTypeAlias(param.type);
+    if(!unwrapped || !unwrapped->templateArgs.empty() || unwrapped->isAuto)
+        return false;
+    const MStringView baseName = symbols.resolveBaseTypeName(unwrapped->name);
+
+    MString candidateName(arena);
+    const auto matchesNormalizedCppName = [&](const MStringView rawCpp) -> b8{
+        NormalizeAdhdCppTypeName(arena, rawCpp, candidateName);
+        return MStringView(candidateName.data(), candidateName.size()) == target.canonicalType;
+    };
+
+    if(const ClassDecl* cls = symbols.findClass(baseName)){
+        if(cls->isExtern){
+            const MStringView rawCpp = !cls->cppExportName.empty() ? cls->cppExportName : cls->name;
+            if(matchesNormalizedCppName(rawCpp))
+                return true;
+            for(const ClassDecl::ExternBaseCtorParam& conv : cls->externImplicitConversions){
+                if(conv.canonicalType != target.canonicalType)
+                    continue;
+                if(!target.isReference || target.isConst || !conv.isConst)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    if(const BuiltinObjectTypeInfo* obj = FindBuiltinObjectType(baseName))
+        return matchesNormalizedCppName(!obj->cppExportName.empty() ? obj->cppExportName : obj->adhdName);
+
+    if(const BuiltinEnumInfo* en = FindBuiltinEnum(baseName))
+        return matchesNormalizedCppName(!en->cppTypeName.empty() ? en->cppTypeName : en->adhdName);
+
+    return baseName == target.canonicalType;
+}
+
+[[nodiscard]] b8 DeduceExternalBaseConstructorInits(
+    MetaArena& arena,
+    const SymbolTable& symbols,
+    const ClassDecl& ownerClass,
+    MethodDecl& ctor,
+    MVector<ParseError>& errors
+){
+    ctor.deducedCppBaseInits.clear();
+    if(ownerClass.isExtern || !ctor.isConstructor || ctor.isExtern)
+        return true;
+
+    usize paramOffset = 0u;
+    for(const TypeRef* base : ownerClass.implementedInterfaces){
+        if(!base)
+            continue;
+        const MStringView baseName = symbols.resolveBaseTypeName(base->name);
+        const ClassDecl* sdk = symbols.findPolymorphicSdkInterface(baseName);
+        if(!sdk || !ExternBaseRequireUserConstructor(*sdk))
+            continue;
+
+        const ClassDecl::ExternBaseCtorInfo* bestMatch = nullptr;
+        usize bestMatchedCount = 0u;
+        usize bestStartIdx = paramOffset;
+        b8 ambiguousMatch = false;
+
+        for(usize startIdx = paramOffset; startIdx < ctor.params.size(); ++startIdx){
+            const ClassDecl::ExternBaseCtorInfo* sliceBest = nullptr;
+            usize sliceMatchedCount = 0u;
+            b8 sliceAmbiguous = false;
+
+            for(const ClassDecl::ExternBaseCtorInfo& bc : sdk->externBaseConstructors){
+                usize matched = 0u;
+                for(usize j = 0u; j < bc.params.size() && (startIdx + j) < ctor.params.size(); ++j){
+                    if(!ParamMatchesExternBaseParam(arena, symbols, ctor.params[startIdx + j], bc.params[j]))
+                        break;
+                    ++matched;
+                }
+                if(matched < bc.minArgs || matched == 0u)
+                    continue;
+                if(!sliceBest || matched > sliceMatchedCount){
+                    sliceBest = &bc;
+                    sliceMatchedCount = matched;
+                    sliceAmbiguous = false;
+                }
+                else if(matched == sliceMatchedCount){
+                    sliceAmbiguous = true;
+                }
+            }
+
+            if(sliceAmbiguous){
+                ambiguousMatch = true;
+                break;
+            }
+            if(sliceBest){
+                bestMatch = sliceBest;
+                bestMatchedCount = sliceMatchedCount;
+                bestStartIdx = startIdx;
+                break;
+            }
+        }
+
+        if(ambiguousMatch){
+            errors.push_back(ParseError{ ctor.span.line, ctor.span.column, MString("ambiguous constructor parameter forwarding for external polymorphic base", arena) });
+            return false;
+        }
+        if(!bestMatch){
+            errors.push_back(ParseError{ ctor.span.line, ctor.span.column, MString("cannot auto-deduce external base constructor forwarding; expected matching 'mut' or 'in borrow' parameters", arena) });
+            return false;
+        }
+
+        MethodDecl::DeducedCppBaseInit init(arena);
+        init.baseName = base->name;
+        init.isNothrow = bestMatch->isNothrow;
+        init.argNames.reserve(bestMatchedCount);
+        for(usize j = 0u; j < bestMatchedCount; ++j)
+            init.argNames.push_back(ctor.params[bestStartIdx + j].name);
+        ctor.deducedCppBaseInits.push_back(Move(init));
+        paramOffset = bestStartIdx + bestMatchedCount;
+    }
+    return true;
+}
+
 void MatchPolymorphicSdkOverride(
     const ClassDecl& sdk,
     MethodDecl& method,
@@ -238,40 +401,8 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
     b8 ok = checkTemplateParamBounds(method.templateParams, enclosingClass, &method, errors);
     if(method.returnType && !checkReturnTypeRef(*method.returnType, enclosingClass, &method, method.span, errors))
         ok = false;
-    if(!method.initializedCppBase.empty()){
-        if(!enclosingClass || enclosingClass->isExtern || !method.isConstructor || method.isOutOfLine || !method.hasBody){
-            reportError(errors, method.span, "'[cpp_base]' requires a constructor defined inside its authored class");
-            return false;
-        }
-        b8 foundBase = false;
-        for(const TypeRef* base : enclosingClass->implementedInterfaces){
-            if(!base || base->name != method.initializedCppBase)
-                continue;
-            const MStringView baseName = m_symbols.resolveBaseTypeName(base->name);
-            const ClassDecl* declared = m_symbols.findClass(baseName);
-            const BuiltinObjectTypeInfo* builtin = FindBuiltinObjectType(baseName);
-            foundBase = declared ? declared->isExtern && declared->isPolymorphicBase : builtin && builtin->isPolymorphicBase;
-            break;
-        }
-        if(!foundBase){
-            reportError(errors, method.span, "'[cpp_base]' must name a direct external polymorphic base");
-            return false;
-        }
-        for(const MStringView argument : method.cppBaseArguments){
-            b8 foundArgument = false;
-            for(const ParamDecl& param : method.params){
-                if(param.name == argument && (param.mode == ParamPassingMode::Mut || param.retainsBorrow)
-                    && !param.forwardsArgument && !param.copiesArgument){
-                    foundArgument = true;
-                    break;
-                }
-            }
-            if(!foundArgument){
-                reportError(errors, method.span, "'[cpp_base]' must forward a 'mut' or 'in borrow' constructor parameter");
-                return false;
-            }
-        }
-    }
+    if(enclosingClass && method.isConstructor && !__hidden_adhd_type_checker_decl::DeduceExternalBaseConstructorInits(m_arena, m_symbols, *enclosingClass, method, errors))
+        return false;
     if(method.exportsRvalueOverload){
         const MStringView result = method.returnType ? m_symbols.resolveBaseTypeName(method.returnType->name) : MStringView{};
         if(!enclosingClass || enclosingClass->isExtern || method.isExtern || method.isOverride || method.isStatic || method.isOperator
@@ -346,7 +477,7 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
                 if(!param.constValueType && p.type && p.type->name == param.name && p.type->templateArgs.empty())
                     typeParameter = true;
             }
-            if(method.returnsReference || (method.returnType && IsBorrowViewType(method.returnType->name))){
+            if(method.returnsReference || (method.returnType && m_symbols.isBorrowViewType(method.returnType->name))){
                 reportError(errors, p.span, "a generic function with a forwarded or copied parameter cannot return a reference or borrowed view");
                 return false;
             }
@@ -495,6 +626,26 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
     if(classDecl.concreteBase && classDecl.isArenaOwner){
         reportError(errors, classDecl.span, "a derived class must use the caller's storage for its concrete base");
         return false;
+    }
+    if(!classDecl.isExtern && classDecl.assetTypeName.empty() && classDecl.subsystemTypeName.empty() && classDecl.systemTypeName.empty()){
+        b8 hasUserCtor = false;
+        for(const MethodDecl* m : classDecl.methods){
+            if(m && m->isConstructor){
+                hasUserCtor = true;
+                break;
+            }
+        }
+        if(!hasUserCtor){
+            for(const TypeRef* base : classDecl.implementedInterfaces){
+                if(!base)
+                    continue;
+                const ClassDecl* sdk = m_symbols.findPolymorphicSdkInterface(m_symbols.resolveBaseTypeName(base->name));
+                if(sdk && __hidden_adhd_type_checker_decl::ExternBaseRequireUserConstructor(*sdk)){
+                    reportError(errors, classDecl.span, "a class deriving from an external polymorphic base with required constructor parameters must define a forwarding constructor");
+                    return false;
+                }
+            }
+        }
     }
     for(const TypeAliasDecl* alias : classDecl.cppTypeAliases){
         const MStringView name = alias->name;

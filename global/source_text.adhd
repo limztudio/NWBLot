@@ -11,7 +11,7 @@ extern b8 HasMatchingOuterParens(in StringView a0);
 [cpp_header("<global/source_text.h>"), cpp_name("::MaskCStyleSourceComments")]
 extern void MaskCStyleSourceComments(mut String a0);
 
-[cpp_header("<global/source_text.h>"), cpp_name("::ReadFirstIdentifierAfterCComments"), cpp_flags(borrow_view)]
+[cpp_header("<global/source_text.h>"), cpp_name("::ReadFirstIdentifierAfterCComments")]
 extern StringView ReadFirstIdentifierAfterCComments(in StringView a0);
 
 [cpp_header("<global/source_text.h>"), cpp_name("::SkipQuotedLiteral")]

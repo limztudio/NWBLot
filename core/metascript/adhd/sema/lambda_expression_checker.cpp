@@ -63,7 +63,7 @@ b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<const Scoped
         }
         if(outer && cap.mode == ParamPassingMode::Mut){
             expr.hasMutLocalCapture = true;
-            if(IsNonThreadSafeContainer(m_checker.resolveScopedVarBaseType(*outer))){
+            if(m_checker.m_symbols.isNonThreadSafeContainer(m_checker.resolveScopedVarBaseType(*outer))){
                 expr.hasMutContainerCapture = true;
                 if(m_checker.m_parallelDepth > 0u && outer->declaredParallelDepth < m_checker.m_parallelDepth){
                     m_checker.reportError(errors, cap.span, "shared 'mut' capture of non-thread-safe container inside 'parallel' or 'parallel_for' is prohibited");

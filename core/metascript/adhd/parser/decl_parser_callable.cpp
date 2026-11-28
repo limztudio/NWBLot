@@ -161,27 +161,6 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
         parseClassMethodQualifiers(*decl);
     }
 
-    const b8 hasExceptionProbe = m_cursor.matchIdentifier(KeywordSemantics::s_NoexceptLike);
-    if(hasExceptionProbe){
-        if(decl->isExtern || !decl->ownerClassName.empty() || decl->templateParams.empty()){
-            m_cursor.error("'noexcept_like' requires a generic free function definition with no other exception specification");
-            return nullptr;
-        }
-        if(!m_cursor.expect(TokenType::LeftParen, "expected '(' after 'noexcept_like'"))
-            return nullptr;
-        if(!m_cursor.check(TokenType::RightParen)){
-            do{
-                Expr* probe = m_exprParser.parseExpression();
-                if(!probe)
-                    return nullptr;
-                decl->exceptionProbes.push_back(probe);
-            }while(m_cursor.match(TokenType::Comma));
-        }
-        if(!m_cursor.expect(TokenType::RightParen, "expected ')' after exception probe") || !m_cursor.check(TokenType::LeftBrace)){
-            m_cursor.error("'noexcept_like' requires a function body");
-            return nullptr;
-        }
-    }
     if(m_cursor.check(TokenType::LeftBrace)){
         if(decl->isExtern){
             m_cursor.error(span.line, span.column, "'extern' function declarations cannot define a body");
@@ -190,14 +169,6 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
         decl->hasBody = true;
         if(!m_stmtParser.parseBlockStatements(decl->body))
             return nullptr;
-        if(hasExceptionProbe && decl->exceptionProbes.empty()){
-            if(decl->body.size() != 1u || decl->body.front()->kind != StmtKind::Return || !decl->body.front()->expr){
-                m_cursor.error("'noexcept_like()' requires a body containing one return expression");
-                return nullptr;
-            }
-            decl->exceptionProbes.push_back(decl->body.front()->expr);
-            decl->probesReturnValue = true;
-        }
     }
     else if(!decl->ownerClassName.empty()){
         m_cursor.error(span.line, span.column, isExtern
@@ -211,43 +182,7 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
     return decl;
 }
 
-b8 DeclParser::tryParseExternCallableAttribute(const ParsedAttribute& attr, MethodDecl& outMethod, b8& inOutSeenFlags, b8& outMatched){
-    outMatched = false;
-    if(!outMethod.isExtern)
-        return true;
-
-    MStringView duplicateError;
-    MStringView argError;
-    const ExternAttributeKind::Enum kind = KeywordSemantics::TryParseExternAttribute(attr.name, &duplicateError, &argError);
-    if(kind != ExternAttributeKind::CppFlags)
-        return true;
-
-    if(inOutSeenFlags){
-        m_cursor.error(attr.line, attr.column, duplicateError);
-        return false;
-    }
-    if(attr.arguments.empty()){
-        m_cursor.error(attr.line, attr.column, argError);
-        return false;
-    }
-    for(const ParsedAttributeArg& arg : attr.arguments){
-        ExternCallableFlagKind::Enum flagKind = ExternCallableFlagKind::None;
-        if(arg.kind != TokenType::Identifier || !KeywordSemantics::TryParseExternCallableFlag(arg.text, flagKind)){
-            m_cursor.error(attr.line, attr.column, argError);
-            return false;
-        }
-        switch(flagKind){
-        case ExternCallableFlagKind::BorrowView:   outMethod.returnsBorrowedView = true; break;
-        default: break;
-        }
-    }
-    inOutSeenFlags = true;
-    outMatched = true;
-    return true;
-}
-
 b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attributes, MethodDecl& decl){
-    b8 seenExternFlags = false;
     for(const ParsedAttribute& attr : attributes){
         b8 matchedAttr = false;
         if(!tryParseExternAttribute(attr, decl.cppExportName, decl.requiredHeader, decl.isExtern, matchedAttr))
@@ -259,21 +194,6 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
                 return false;
             }
             enabled = true;
-            matchedAttr = true;
-        }
-        if(attr.name == KeywordSemantics::s_CppBase){
-            if(!decl.initializedCppBase.empty() || attr.arguments.size() < 2u || attr.arguments[0].kind != TokenType::Identifier){
-                m_cursor.error(attr.line, attr.column, "'[cpp_base]' requires one base name and at least one constructor parameter name");
-                return false;
-            }
-            decl.initializedCppBase = attr.arguments[0].text;
-            for(usize i = 1u; i < attr.arguments.size(); ++i){
-                if(attr.arguments[i].kind != TokenType::Identifier){
-                    m_cursor.error(attr.line, attr.column, "'[cpp_base]' arguments must name constructor parameters");
-                    return false;
-                }
-                decl.cppBaseArguments.push_back(attr.arguments[i].text);
-            }
             matchedAttr = true;
         }
         if(attr.name == KeywordSemantics::s_CppRvalueOverload){
@@ -292,8 +212,6 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
             decl.returnsFromOwnerArena = true;
             matchedAttr = true;
         }
-        if(!matchedAttr && !tryParseExternCallableAttribute(attr, decl, seenExternFlags, matchedAttr))
-            return false;
 #define NWB_ADHD_EXPORT_CALLABLE_ATTRIBUTE(attrName, declField) \
         if(!matchedAttr && attr.name == attrName && attr.arguments.empty()){ \
             decl.declField = true; \

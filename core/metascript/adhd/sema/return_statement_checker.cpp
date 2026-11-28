@@ -58,7 +58,7 @@ b8 ReturnStatementChecker::check(ClassDecl* ownerClass, const Span<const ScopedV
                     const Expr* root = stmt.expr->lhs;
                     while(root && (root->kind == ExprKind::MemberAccess || root->kind == ExprKind::Index)){
                         const TypeRef* midType = m_checker.inferExprTypeRef(ownerClass, &method, *root, scope);
-                        if(m_checker.m_symbols.resolveRefMode(midType) != ParamPassingMode::None || (midType && IsBorrowViewType(m_checker.m_symbols.resolveBaseTypeName(midType->name)))){
+                        if(m_checker.m_symbols.resolveRefMode(midType) != ParamPassingMode::None || (midType && m_checker.m_symbols.isBorrowViewType(m_checker.m_symbols.resolveBaseTypeName(midType->name)))){
                             root = nullptr;
                             break;
                         }

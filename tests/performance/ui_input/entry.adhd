@@ -48,14 +48,12 @@ interface IUiBenchmarkCase{
 }
 
 class BenchmarkTextInput : QueuedTextInputService{
-    [cpp_base(QueuedTextInputService, storage)]
     public BenchmarkTextInput(mut HeapStorage storage){}
 
     public TextInputCapabilities capabilities()const override{ return FullTestTextInputCapabilities(); }
 }
 
 class BenchmarkClipboard : QueuedClipboardService{
-    [cpp_base(QueuedClipboardService, storage)]
     public BenchmarkClipboard(mut HeapStorage storage){}
 
     public ClipboardCapabilities capabilities(in ClipboardChannel channel)const override{

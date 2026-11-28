@@ -21,7 +21,6 @@ const usize s_EditInputMaxEvents = s_InputMaxEvents;
 type ClipboardChannelEnum = ClipboardChannel;
 
 class DelayedClipboard : QueuedClipboardService{
-    [cpp_base(QueuedClipboardService, storage)]
     public DelayedClipboard(mut HeapStorage storage){}
 
     public ClipboardCapabilities capabilities(in ClipboardChannel channel)const override{ return TestClipboardTextCapabilities(channel); }

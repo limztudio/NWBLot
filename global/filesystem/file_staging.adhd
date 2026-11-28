@@ -24,7 +24,7 @@ extern enum StagedFilePairFailureStage : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/filesystem/file_staging.h>"), cpp_name("::StagedFilePairPaths"), cpp_flags(non_thread_safe)]
+[cpp_header("<global/filesystem/file_staging.h>"), cpp_name("::StagedFilePairPaths")]
 extern class StagedFilePairPaths{
     Path primary;
     Path primaryBackup;

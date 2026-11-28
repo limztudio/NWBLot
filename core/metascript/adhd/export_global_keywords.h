@@ -57,9 +57,7 @@ NWB_ADHD_EXPORT_GRAMMAR_KEYWORD(Friend, "friend")
 NWB_ADHD_EXPORT_GRAMMAR_KEYWORD(CppExplicitBool, "cpp_explicit_bool")
 NWB_ADHD_EXPORT_GRAMMAR_KEYWORD(CppTypeAlias, "cpp_type_alias")
 NWB_ADHD_EXPORT_GRAMMAR_KEYWORD(CppRvalueOverload, "cpp_rvalue_overload")
-NWB_ADHD_EXPORT_GRAMMAR_KEYWORD(CppBase, "cpp_base")
 NWB_ADHD_EXPORT_GRAMMAR_KEYWORD(CppTakeAssignment, "cpp_take_assignment")
-NWB_ADHD_EXPORT_GRAMMAR_KEYWORD(NoexceptLike, "noexcept_like")
 NWB_ADHD_EXPORT_GRAMMAR_KEYWORD(ForwardParam, "forward")
 NWB_ADHD_EXPORT_GRAMMAR_KEYWORD(CopyParam, "copy")
 NWB_ADHD_EXPORT_GRAMMAR_KEYWORD(Borrow, "borrow")
@@ -159,12 +157,6 @@ NWB_ADHD_EXPORT_GRAMMAR_KEYWORD(Wait,      "wait")
 
 NWB_ADHD_EXPORT_EXTERN_ATTRIBUTE(CppName,   "cpp_name",   "duplicate '[cpp_name]' attribute",   "'[cpp_name(\"...\")]' requires a single non-empty string literal argument")
 NWB_ADHD_EXPORT_EXTERN_ATTRIBUTE(CppHeader, "cpp_header", "duplicate '[cpp_header]' attribute", "'[cpp_header(\"...\")]' requires a single non-empty string literal argument")
-NWB_ADHD_EXPORT_EXTERN_ATTRIBUTE(CppFlags,  "cpp_flags",  "duplicate '[cpp_flags]' attribute",  "'[cpp_flags(...)]' requires one or more valid extern flag identifiers")
-
-NWB_ADHD_EXPORT_EXTERN_TYPE_FLAG(BorrowView,         "borrow_view")
-NWB_ADHD_EXPORT_EXTERN_TYPE_FLAG(NonThreadSafe,      "non_thread_safe")
-
-NWB_ADHD_EXPORT_EXTERN_CALLABLE_FLAG(BorrowView,          "borrow_view")
 
 NWB_ADHD_EXPORT_PROHIBITED_POSTFIX_KEYWORD("as", "Rust-style 'as' cast is prohibited in adhd; use 'cast<T>(x)' or 'bit_cast<T>(x)'")
 

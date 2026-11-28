@@ -77,7 +77,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
                     ok = false;
                 }
                 else if(m_parallelDepth > 0u && local->declaredParallelDepth < m_parallelDepth){
-                    if(IsNonThreadSafeContainer(resolveScopedVarBaseType(*local))){
+                    if(m_symbols.isNonThreadSafeContainer(resolveScopedVarBaseType(*local))){
                         reportError(errors, expr.span, "shared 'mut' access to non-thread-safe container inside 'parallel' or 'parallel_for' is prohibited; use Parallel* containers or disjoint element indexing");
                         ok = false;
                     }
@@ -141,7 +141,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
                 reportError(errors, expr.span, "cannot mutate 'in' reference member");
                 ok = false;
             }
-            else if(field && field->type && IsNonThreadSafeContainer(m_symbols.resolveBaseTypeName(field->type->name))){
+            else if(field && field->type && m_symbols.isNonThreadSafeContainer(m_symbols.resolveBaseTypeName(field->type->name))){
                 if(m_inLambda)
                     m_activeLambdaMutatesContainer = true;
                 if(m_parallelDepth > 0u){
@@ -373,7 +373,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
                         reportError(errors, expr.span, "cannot mutate 'in' reference member");
                         ok = false;
                     }
-                    else if(isMutationTarget && m_parallelDepth > 0u && ft && IsNonThreadSafeContainer(m_symbols.resolveBaseTypeName(ft->name))){
+                    else if(isMutationTarget && m_parallelDepth > 0u && ft && m_symbols.isNonThreadSafeContainer(m_symbols.resolveBaseTypeName(ft->name))){
                         if(!isTaskLocalIdentifierExpr(*expr.lhs, scope)){
                             reportError(errors, expr.span, "shared 'mut' access to non-thread-safe member container inside 'parallel' or 'parallel_for' is prohibited; use Parallel* containers or disjoint element indexing");
                             ok = false;

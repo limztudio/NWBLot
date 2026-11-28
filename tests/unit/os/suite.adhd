@@ -32,7 +32,6 @@ type TextInputEventKindEnum = TextInputEventKind;
 
 
 class SelectionTextInput : QueuedTextInputService{
-    [cpp_base(QueuedTextInputService, storage)]
     public SelectionTextInput(mut HeapStorage storage){}
     public TextInputCapabilities capabilities()const override{ return FullTestTextInputCapabilities(); }
 
@@ -44,7 +43,6 @@ class SelectionTextInput : QueuedTextInputService{
 }
 
 class FakeClipboardService : QueuedClipboardService{
-    [cpp_base(QueuedClipboardService, storage)]
     public FakeClipboardService(mut HeapStorage storage){}
 
     public String m_text;
@@ -82,7 +80,6 @@ class FakeClipboardService : QueuedClipboardService{
 }
 
 class DelayedClipboardService : QueuedClipboardService{
-    [cpp_base(QueuedClipboardService, storage)]
     public DelayedClipboardService(mut HeapStorage storage){}
 
     public String m_startedText;
@@ -119,7 +116,6 @@ class DelayedClipboardService : QueuedClipboardService{
 }
 
 class FakeTextInputService : QueuedTextInputService{
-    [cpp_base(QueuedTextInputService, storage)]
     public FakeTextInputService(mut HeapStorage storage){}
 
     public TextInputAdmission sendCommit(in TextInputSessionToken token, in StringView text){ return this.emitCommit(token, text); }

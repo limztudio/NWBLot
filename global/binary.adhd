@@ -43,7 +43,7 @@ extern void AppendOutputByte(mut auto output, in u8 value);
 [cpp_header("<global/binary.h>"), cpp_name("::ByteOutputSize")]
 extern usize ByteOutputSize(in auto output);
 
-[cpp_header("<global/binary.h>"), cpp_name("::ByteOutputView"), cpp_flags(borrow_view)]
+[cpp_header("<global/binary.h>"), cpp_name("::ByteOutputView")]
 extern Span<u8> ByteOutputView(in auto output);
 
 [cpp_name("::AddBinaryRepeatedReserveBytes")]
@@ -73,10 +73,10 @@ extern b8 AppendString(mut auto a0, in StringView a1);
 [cpp_name("::AppendStringTableText")]
 extern Expected<u32> AppendStringTableText(mut auto a0, in StringView a1);
 
-[cpp_header("<global/binary.h>"), cpp_name("::PodArrayBytes"), cpp_flags(borrow_view)]
+[cpp_header("<global/binary.h>"), cpp_name("::PodArrayBytes")]
 extern Span<u8> PodArrayBytes<T>(in Span<T> values);
 
-[cpp_header("<global/binary.h>"), cpp_name("::PodBytes"), cpp_flags(borrow_view)]
+[cpp_header("<global/binary.h>"), cpp_name("::PodBytes")]
 extern Span<u8> PodBytes(in auto value);
 
 [cpp_name("::BytesMatch")]
@@ -97,7 +97,7 @@ extern Expected<usize, BinaryVectorPayloadFailure> ComputeBinaryVectorPayloadByt
 [cpp_name("::FindBinaryTextOffset")]
 extern Expected<usize> FindBinaryTextOffset(in Span<u8> a0, in StringView a1);
 
-[cpp_name("::ReadBinaryTextSlice"), cpp_flags(borrow_view)]
+[cpp_name("::ReadBinaryTextSlice")]
 extern Expected<StringView> ReadBinaryTextSlice(in Span<u8> a0, in isize a1, in isize a2);
 
 [cpp_name("::ReadBinaryVectorPayload")]

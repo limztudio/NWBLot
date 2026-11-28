@@ -56,12 +56,6 @@ struct AutoOverrideMethodInfo{
     MStringView methodName;
 };
 
-struct InterfaceCtorForwardInfo{
-    MStringView interfaceAdhdName;
-    MStringView cppBaseType;
-    MStringView paramAdhdTypeName;
-};
-
 struct AssetCodecContractInfo{
     MStringView hookMethodName;
     usize hookParamCount;
@@ -111,13 +105,6 @@ public:
         AutoOverrideMethodInfo{ ClassRoleKind::roleEnum, methodName },
     #include "../export_contracts.h"
     #undef NWB_ADHD_EXPORT_AUTO_OVERRIDE_METHOD
-    };
-
-    inline static constexpr auto s_InterfaceCtorForwards = Array{
-    #define NWB_ADHD_EXPORT_INTERFACE_CTOR_FORWARD(interfaceAdhdName, cppBaseType, paramAdhdTypeName) \
-        InterfaceCtorForwardInfo{ interfaceAdhdName, cppBaseType, paramAdhdTypeName },
-    #include "../export_contracts.h"
-    #undef NWB_ADHD_EXPORT_INTERFACE_CTOR_FORWARD
     };
 
 private:
@@ -200,14 +187,6 @@ public:
     [[nodiscard]] static constexpr b8 IsClassRoleTypeTextStaticField(const ClassRoleKind::Enum role, const MStringView fieldName)noexcept{
         const ClassRoleContractInfo* info = FindClassRoleContract(role);
         return info && !info->typeTextStaticField.empty() && info->typeTextStaticField == fieldName;
-    }
-
-    [[nodiscard]] static constexpr const InterfaceCtorForwardInfo* FindInterfaceCtorForward(const MStringView interfaceAdhdName)noexcept{
-        for(const InterfaceCtorForwardInfo& info : s_InterfaceCtorForwards){
-            if(info.interfaceAdhdName == interfaceAdhdName)
-                return &info;
-        }
-        return nullptr;
     }
 
     [[nodiscard]] static constexpr MStringView ResolveNamespacePreambleHeader(const MStringView namespacePath)noexcept{

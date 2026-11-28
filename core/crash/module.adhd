@@ -40,7 +40,7 @@ extern class CrashCapturePolicy{
     u32 maxDiagnosticDumpsPerSite;
 };
 
-[cpp_header("<core/crash/module.h>"), cpp_name("::NWB::Core::Crash::CrashConfigT"), cpp_flags(non_thread_safe)]
+[cpp_header("<core/crash/module.h>"), cpp_name("::NWB::Core::Crash::CrashConfigT")]
 extern class CrashConfig{
     Path spoolDirectory;
     CrashSpoolRetentionConfig spoolRetention;

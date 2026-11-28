@@ -39,7 +39,6 @@ const Name s_UiImageSourceTempExpectedName = "tests/ui/image/temporary";
 class MisdirectedImageCodec : IAssetCodec{
     private b8 m_wrongType;
 
-    [cpp_base(IAssetCodec, type)]
     public MisdirectedImageCodec(in borrow Name type, in b8 wrongType){ this.m_wrongType = wrongType; }
 
     public Expected<UniquePtr<IAsset>> deserialize(in Name path, in Span<u8> binary, mut GlobalAllocator storage)const override{

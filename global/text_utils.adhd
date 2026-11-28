@@ -47,7 +47,7 @@ extern StringView ErrorCodeCategoryName(in ErrorCode error);
 [cpp_name("::ErrorCodeMessage")]
 extern String ErrorCodeMessage(in ErrorCode a0);
 
-[cpp_name("::ExtractLeadingIdentifier"), cpp_flags(borrow_view)]
+[cpp_name("::ExtractLeadingIdentifier")]
 extern StringView ExtractLeadingIdentifier(in StringView a0);
 
 [cpp_name("::FitsFixedText")]
@@ -113,7 +113,7 @@ extern String JoinWithSingleSlash(in StringView a0, in StringView a1);
 [cpp_name("::ReadCommaOrSpaceDelimitedToken")]
 extern Expected<StringView> ReadCommaOrSpaceDelimitedToken(in StringView a0, mut usize a1);
 
-[cpp_name("::StripMatchingTrailingByte"), cpp_flags(borrow_view)]
+[cpp_name("::StripMatchingTrailingByte")]
 extern StringView StripMatchingTrailingByte(in StringView a0, in isize a1, in isize a2);
 
 [cpp_name("::ToAsciiLowerByte")]
@@ -122,10 +122,10 @@ extern u8 ToAsciiLowerByte(in isize a0);
 [cpp_name("::ToAsciiLowerInPlace")]
 extern void ToAsciiLowerInPlace(mut String a0);
 
-[cpp_name("::TruncateView<char>"), cpp_flags(borrow_view)]
+[cpp_name("::TruncateView<char>")]
 extern StringView TruncateView(in StringView a0, in isize a1);
 
-[cpp_name("::UnquoteDoubleQuotedView<char>"), cpp_flags(borrow_view)]
+[cpp_name("::UnquoteDoubleQuotedView<char>")]
 extern StringView UnquoteDoubleQuotedView(in StringView a0);
 
 [cpp_name("::UnquoteMatchingAsciiQuotes")]

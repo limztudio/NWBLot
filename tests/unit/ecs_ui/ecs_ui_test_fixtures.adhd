@@ -26,7 +26,6 @@ const usize s_EcsUiInputMaxEvents = 256u;
 
 
 class FakeTextInput : QueuedTextInputService{
-    [cpp_base(QueuedTextInputService, storage)]
     public FakeTextInput(mut HeapStorage storage){}
 
     public u32 starts = 0u;
@@ -57,9 +56,7 @@ class FakeTextInput : QueuedTextInputService{
 }
 
 class FakeClipboard : QueuedClipboardService{
-    [cpp_base(QueuedClipboardService, storage)]
     public FakeClipboard(mut HeapStorage storage){ this.delayed = false; }
-    [cpp_base(QueuedClipboardService, storage)]
     public FakeClipboard(mut HeapStorage storage, in b8 delayed){ this.delayed = delayed; }
 
     public String document;
@@ -85,7 +82,6 @@ class FakeClipboard : QueuedClipboardService{
 }
 
 class FakeCursor : TrackedCursorService{
-    [cpp_base(TrackedCursorService, storage)]
     public FakeCursor(mut HeapStorage storage){}
 
     public Array<CursorShape, 64u> history;
@@ -111,7 +107,6 @@ class FakeCursor : TrackedCursorService{
 }
 
 class FakeAccessibility : TrackedAccessibilityService{
-    [cpp_base(TrackedAccessibilityService, storage)]
     public FakeAccessibility(mut HeapStorage storage){}
 
     public u64 lastVersion = 0u;

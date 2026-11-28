@@ -142,10 +142,18 @@ struct MethodDecl{
     b8 exportsExplicitBool = false;
     b8 exportsTakingAssignment = false;
     b8 exportsRvalueOverload = false;
-    MStringView initializedCppBase;
-    MVector<MStringView> cppBaseArguments;
-    MVector<Expr*> exceptionProbes;
-    b8 probesReturnValue = false;
+    b8 hasSeparateForwardDecl = false;
+    struct DeducedCppBaseInit{
+        MStringView baseName;
+        MVector<MStringView> argNames;
+        b8 isNothrow = false;
+
+        explicit DeducedCppBaseInit(MetaArena& arena)noexcept
+            : argNames(arena)
+        {}
+    };
+    MVector<DeducedCppBaseInit> deducedCppBaseInits;
+    MVector<MString> synthesizedNoexceptClauses;
     b8 isReflect = false;
     b8 usesScratchArena = false;
     b8 usesTaskScope = false;
@@ -161,6 +169,7 @@ struct MethodDecl{
     b8 returnsReference = false;
     b8 isImported = false;
     b8 isExtern = false;
+    b8 isResolvedExtern = false;
     b8 isVariadic = false;
     b8 returnsBorrowedView = false;
     u32 byteViewArgMask = 0u;
@@ -174,8 +183,8 @@ public:
         , templateParams(arena)
         , params(arena)
         , body(arena)
-        , cppBaseArguments(arena)
-        , exceptionProbes(arena)
+        , deducedCppBaseInits(arena)
+        , synthesizedNoexceptClauses(arena)
     {}
 
     [[nodiscard]] constexpr b8 acceptsArgCount(const usize count)const noexcept{
@@ -261,6 +270,22 @@ struct ClassDecl{
     b8 isNonThreadSafeContainer = false;
     b8 isPolymorphicBase = false;
     b8 isEmptyBase = false;
+    struct ExternBaseCtorParam{
+        MStringView canonicalType;
+        b8 isConst = false;
+        b8 isReference = false;
+    };
+    struct ExternBaseCtorInfo{
+        u32 minArgs = 0u;
+        b8 isNothrow = false;
+        MVector<ExternBaseCtorParam> params;
+
+        explicit ExternBaseCtorInfo(MetaArena& arena)noexcept
+            : params(arena)
+        {}
+    };
+    MVector<ExternBaseCtorInfo> externBaseConstructors;
+    MVector<ExternBaseCtorParam> externImplicitConversions;
 
 
 public:
@@ -272,6 +297,8 @@ public:
         , fields(arena)
         , orderedFields(arena)
         , methods(arena)
+        , externBaseConstructors(arena)
+        , externImplicitConversions(arena)
     {}
 
     [[nodiscard]] constexpr b8 usesStaticClassArena()const noexcept{

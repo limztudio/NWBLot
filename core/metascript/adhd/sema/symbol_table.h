@@ -100,6 +100,8 @@ public:
     [[nodiscard]] MStringView resolveBaseTypeName(MStringView typeName)const noexcept;
     [[nodiscard]] b8 isSelfDefaultedType(MStringView typeName, const ClassDecl* callerClass = nullptr)const noexcept;
     [[nodiscard]] b8 isSmallValueType(MStringView typeName)const noexcept;
+    [[nodiscard]] b8 isBorrowViewType(MStringView typeName)const noexcept;
+    [[nodiscard]] b8 isNonThreadSafeContainer(MStringView typeName)const noexcept;
     [[nodiscard]] MStringView findTypeNamespace(MStringView name)const noexcept;
     [[nodiscard]] b8 hasTypeSymbol(MStringView name)const noexcept;
     [[nodiscard]] b8 isEnumType(MStringView name)const noexcept;

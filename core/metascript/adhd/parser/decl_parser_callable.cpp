@@ -62,40 +62,43 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
         return nullptr;
 
     if(!isExtern && m_cursor.check(TokenType::Identifier)){
-        const ParserCursor::Checkpoint cp = m_cursor.save();
-        const MStringView maybeClass = m_cursor.current().text;
-        m_cursor.advance();
+        const TokenType::Enum nextType = m_cursor.peekNextToken().type;
+        if(nextType == TokenType::ColonColon || nextType == TokenType::Less){
+            const ParserCursor::Checkpoint cp = m_cursor.save();
+            const MStringView maybeClass = m_cursor.current().text;
+            m_cursor.advance();
 
-        MVector<MStringView> parsedOwnerTemplateParams(m_cursor.arena());
-        MVector<TemplateParamDecl> parsedOwnerTemplateParamDecls(m_cursor.arena());
-        MVector<TemplateParamDecl> ignoredLookaheadTemplateParams(m_cursor.arena());
-        if(parseCallableOwnerOrTemplateHeader(false, parsedOwnerTemplateParams, parsedOwnerTemplateParamDecls, ignoredLookaheadTemplateParams) && m_cursor.match(TokenType::ColonColon)){
-            if(m_cursor.match(TokenType::Tilde)){
-                if(!m_cursor.checkIdentifier(maybeClass)){
-                    m_cursor.errorExpected("expected class name after '~' in out-of-line destructor");
-                    return nullptr;
+            MVector<MStringView> parsedOwnerTemplateParams(m_cursor.arena());
+            MVector<TemplateParamDecl> parsedOwnerTemplateParamDecls(m_cursor.arena());
+            MVector<TemplateParamDecl> ignoredLookaheadTemplateParams(m_cursor.arena());
+            if(parseCallableOwnerOrTemplateHeader(false, parsedOwnerTemplateParams, parsedOwnerTemplateParamDecls, ignoredLookaheadTemplateParams) && m_cursor.match(TokenType::ColonColon)){
+                if(m_cursor.match(TokenType::Tilde)){
+                    if(!m_cursor.checkIdentifier(maybeClass)){
+                        m_cursor.errorExpected("expected class name after '~' in out-of-line destructor");
+                        return nullptr;
+                    }
+                    m_cursor.advance();
+                    if(!initializeDestructorDecl(*decl, maybeClass, "expected '(' in out-of-line destructor", &parsedOwnerTemplateParams, &parsedOwnerTemplateParamDecls))
+                        return nullptr;
+                    decl->hasBody = true;
+                    if(!m_stmtParser.parseBlockStatements(decl->body))
+                        return nullptr;
+                    return decl;
                 }
-                m_cursor.advance();
-                if(!initializeDestructorDecl(*decl, maybeClass, "expected '(' in out-of-line destructor", &parsedOwnerTemplateParams, &parsedOwnerTemplateParamDecls))
-                    return nullptr;
-                decl->hasBody = true;
-                if(!m_stmtParser.parseBlockStatements(decl->body))
-                    return nullptr;
-                return decl;
-            }
 
-            if(m_cursor.checkIdentifier(maybeClass)){
-                m_cursor.advance();
-                if(!initializeConstructorDecl(*decl, maybeClass, &parsedOwnerTemplateParams, &parsedOwnerTemplateParamDecls))
-                    return nullptr;
-                decl->hasBody = true;
-                if(!m_stmtParser.parseBlockStatements(decl->body))
-                    return nullptr;
-                return decl;
+                if(m_cursor.checkIdentifier(maybeClass)){
+                    m_cursor.advance();
+                    if(!initializeConstructorDecl(*decl, maybeClass, &parsedOwnerTemplateParams, &parsedOwnerTemplateParamDecls))
+                        return nullptr;
+                    decl->hasBody = true;
+                    if(!m_stmtParser.parseBlockStatements(decl->body))
+                        return nullptr;
+                    return decl;
+                }
             }
+            m_cursor.restore(cp);
+            m_typeParser.resetPendingRightAngles();
         }
-        m_cursor.restore(cp);
-        m_typeParser.resetPendingRightAngles();
     }
 
     decl->returnType = m_typeParser.parseType(true, isExtern);

@@ -48,6 +48,35 @@ b8 PreprocessorMacroExpander::expandToView(const MStringView lineText, const u32
         outScanOutcome->rawStringDelimiter = {};
     }
 
+    if(m_macros.empty()){
+        if(outScanOutcome){
+            usize i = 0u;
+            while(i < lineText.size()){
+                const usize stepStart = i;
+                b8 hitTerminator = false;
+                if(PreprocessorSemantics::AdvancePreprocessorScanStep(lineText, i, 0u, true, hitTerminator)){
+                    if(hitTerminator){
+                        if(lineText[stepStart] == '"' && stepStart > 0u){
+                            MStringView delim;
+                            if(PreprocessorSemantics::TryParseRawStringOpening(lineText, stepStart, delim)){
+                                outScanOutcome->enteredRawString = true;
+                                outScanOutcome->rawStringDelimiter = delim;
+                            }
+                        }
+                        else if(stepStart + 1u < lineText.size() && lineText[stepStart] == '/' && lineText[stepStart + 1u] == '*'){
+                            outScanOutcome->enteredBlockComment = true;
+                        }
+                        break;
+                    }
+                    continue;
+                }
+                ++i;
+            }
+        }
+        outView = lineText;
+        return true;
+    }
+
     MString current(m_arena);
     MStringView currentView = lineText;
     b8 hasOwnedCurrent = false;

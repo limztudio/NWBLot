@@ -188,42 +188,107 @@ function(nwb_target_adhd_sources target_name)
     get_property(_core_prelude_adhd_files GLOBAL PROPERTY _NWB_CORE_PRELUDE_ADHD_FILES)
 
     set(gen_headers "")
-    foreach(adhd_file IN LISTS adhd_sources)
-        get_filename_component(adhd_abs "${adhd_file}" ABSOLUTE)
-        set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_NAMESPACE_ENTRIES "${adhd_abs}\t${adhd_ns}")
-        get_filename_component(adhd_stem "${adhd_file}" NAME_WLE)
-        get_filename_component(adhd_abs_dir "${adhd_abs}" DIRECTORY)
-        file(RELATIVE_PATH adhd_rel_dir "${PROJECT_SOURCE_DIR}" "${adhd_abs_dir}")
-        if(adhd_rel_dir MATCHES "^\\.\\." OR adhd_rel_dir STREQUAL "")
-            set(out_dir "${out_root}")
-        else()
-            set(out_dir "${out_root}/${adhd_rel_dir}")
-        endif()
-        file(MAKE_DIRECTORY "${out_dir}")
-        target_include_directories(${target_name} PUBLIC "${out_dir}")
-        set(gen_h "${out_dir}/${adhd_stem}.adhd.h")
-        set(gen_cpp "${out_dir}/${adhd_stem}.adhd.cpp")
-
-        add_custom_command(
-            OUTPUT "${gen_h}" "${gen_cpp}"
-            COMMAND $<TARGET_FILE:nwb_adhd_compiler> --input "${adhd_abs}" -o "${out_dir}" --depfile "${gen_h}.d" -I "${CMAKE_CURRENT_LIST_DIR}" -I "${PROJECT_SOURCE_DIR}" ${extra_args} "$<TARGET_PROPERTY:${target_name},NWB_ADHD_DEFINITION_ARGUMENTS>"
-            COMMAND_EXPAND_LISTS
-            DEPFILE "${gen_h}.d"
-            DEPENDS nwb_adhd_compiler ${_core_prelude_adhd_files} "${adhd_abs}" "${namespace_map_file}"
-            COMMENT "Compiling adhd source ${adhd_file}"
-            VERBATIM
-        )
-        target_sources(${target_name} PUBLIC "$<BUILD_INTERFACE:${gen_h}>" PRIVATE "${gen_cpp}")
-        list(APPEND gen_headers "${gen_h}")
-    endforeach()
-
-    if(gen_headers)
+    if(adhd_sources)
         set(gen_target "${target_name}_adhd_gen")
         set(gen_index 1)
         while(TARGET ${gen_target})
             math(EXPR gen_index "${gen_index} + 1")
             set(gen_target "${target_name}_adhd_gen${gen_index}")
         endwhile()
+
+        set(_nwb_adhd_dir_ids "")
+        foreach(adhd_file IN LISTS adhd_sources)
+            get_filename_component(adhd_abs "${adhd_file}" ABSOLUTE)
+            set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_NAMESPACE_ENTRIES "${adhd_abs}\t${adhd_ns}")
+            get_filename_component(adhd_stem "${adhd_file}" NAME_WLE)
+            get_filename_component(adhd_abs_dir "${adhd_abs}" DIRECTORY)
+            file(RELATIVE_PATH adhd_rel_dir "${PROJECT_SOURCE_DIR}" "${adhd_abs_dir}")
+            if(adhd_rel_dir MATCHES "^\\.\\." OR adhd_rel_dir STREQUAL "")
+                set(out_dir "${out_root}")
+            else()
+                set(out_dir "${out_root}/${adhd_rel_dir}")
+            endif()
+            file(MAKE_DIRECTORY "${out_dir}")
+            target_include_directories(${target_name} PUBLIC "${out_dir}")
+            set(gen_h "${out_dir}/${adhd_stem}.adhd.h")
+            set(gen_cpp "${out_dir}/${adhd_stem}.adhd.cpp")
+            target_sources(${target_name} PUBLIC "$<BUILD_INTERFACE:${gen_h}>" PRIVATE "${gen_cpp}")
+            list(APPEND gen_headers "${gen_h}")
+
+            string(MD5 _dir_id "${out_dir}")
+            if(NOT DEFINED _nwb_adhd_dir_path_${_dir_id})
+                set(_nwb_adhd_dir_path_${_dir_id} "${out_dir}")
+                set(_nwb_adhd_dir_files_${_dir_id} "")
+                set(_nwb_adhd_dir_labels_${_dir_id} "")
+                set(_nwb_adhd_dir_headers_${_dir_id} "")
+                set(_nwb_adhd_dir_sources_${_dir_id} "")
+                list(APPEND _nwb_adhd_dir_ids "${_dir_id}")
+            endif()
+            list(APPEND _nwb_adhd_dir_files_${_dir_id} "${adhd_abs}")
+            list(APPEND _nwb_adhd_dir_labels_${_dir_id} "${adhd_file}")
+            list(APPEND _nwb_adhd_dir_headers_${_dir_id} "${gen_h}")
+            list(APPEND _nwb_adhd_dir_sources_${_dir_id} "${gen_cpp}")
+        endforeach()
+
+        set(_nwb_adhd_batch_limit 48)
+        set(_nwb_adhd_batch_serial 0)
+        foreach(_dir_id IN LISTS _nwb_adhd_dir_ids)
+            set(_dir_out "${_nwb_adhd_dir_path_${_dir_id}}")
+            list(LENGTH _nwb_adhd_dir_files_${_dir_id} _dir_file_count)
+            set(_offset 0)
+            while(_offset LESS _dir_file_count)
+                math(EXPR _remaining "${_dir_file_count} - ${_offset}")
+                if(_remaining GREATER _nwb_adhd_batch_limit)
+                    set(_count ${_nwb_adhd_batch_limit})
+                else()
+                    set(_count ${_remaining})
+                endif()
+                math(EXPR _end "${_offset} + ${_count}")
+
+                set(_batch_inputs "")
+                set(_batch_input_args "")
+                set(_batch_outputs "")
+                set(_first_label "")
+                set(_first_header "")
+                set(_idx ${_offset})
+                while(_idx LESS _end)
+                    list(GET _nwb_adhd_dir_files_${_dir_id} ${_idx} _f_abs)
+                    list(GET _nwb_adhd_dir_labels_${_dir_id} ${_idx} _f_label)
+                    list(GET _nwb_adhd_dir_headers_${_dir_id} ${_idx} _f_h)
+                    list(GET _nwb_adhd_dir_sources_${_dir_id} ${_idx} _f_cpp)
+                    if(_idx EQUAL _offset)
+                        set(_first_label "${_f_label}")
+                        set(_first_header "${_f_h}")
+                    endif()
+                    list(APPEND _batch_inputs "${_f_abs}")
+                    list(APPEND _batch_input_args --input "${_f_abs}")
+                    list(APPEND _batch_outputs "${_f_h}" "${_f_cpp}")
+                    math(EXPR _idx "${_idx} + 1")
+                endwhile()
+
+                if(_count EQUAL 1)
+                    set(_batch_depfile "${_first_header}.d")
+                    set(_batch_comment "Compiling adhd source ${_first_label}")
+                else()
+                    math(EXPR _nwb_adhd_batch_serial "${_nwb_adhd_batch_serial} + 1")
+                    set(_batch_depfile "${_dir_out}/${gen_target}_batch_${_nwb_adhd_batch_serial}.adhd.d")
+                    set(_batch_comment "Compiling ${_count} adhd sources for ${target_name}")
+                endif()
+
+                add_custom_command(
+                    OUTPUT ${_batch_outputs}
+                    COMMAND $<TARGET_FILE:nwb_adhd_compiler> ${_batch_input_args} -o "${_dir_out}" --depfile "${_batch_depfile}" -I "${CMAKE_CURRENT_LIST_DIR}" -I "${PROJECT_SOURCE_DIR}" ${extra_args} "$<TARGET_PROPERTY:${target_name},NWB_ADHD_DEFINITION_ARGUMENTS>"
+                    COMMAND_EXPAND_LISTS
+                    DEPFILE "${_batch_depfile}"
+                    DEPENDS nwb_adhd_compiler ${_core_prelude_adhd_files} ${_batch_inputs} "${namespace_map_file}"
+                    COMMENT "${_batch_comment}"
+                    VERBATIM
+                )
+
+                set(_offset ${_end})
+            endwhile()
+        endforeach()
+
         add_custom_target(${gen_target} DEPENDS ${gen_headers})
         add_dependencies(${target_name} ${gen_target})
         if(_target_rel_dir MATCHES "^impl(/|$)")

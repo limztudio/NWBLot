@@ -40,8 +40,10 @@ public:
 
 private:
     void markFieldArenaUsage(const TypeRef& fieldType, FieldDecl& field, const ClassDecl& classDecl, b8& inOutNeedsClassArena)const noexcept;
-    [[nodiscard]] b8 computeClassLayout(ClassDecl& classDecl, MVector<ParseError>& errors);
+    [[nodiscard]] b8 validateAndInitClassLayout(ClassDecl& classDecl, b8 hasPolymorphicBase, b8 packSerialize, b8 keepFieldOrder, MVector<ParseError>& errors);
+    void recomputeClassLayout(ClassDecl& classDecl, b8 hasPolymorphicBase, b8 packSerialize, b8 keepFieldOrder);
     void finalizeClassFieldLayouts(const ClassDecl& decl, b8 hasVtablePointer, b8 hasMotherArenaPointer, MVector<FieldDecl*>& orderedFields, usize& outTotalSize, usize& outTotalAlign)const noexcept;
+    void finalizeClassFieldLayouts(const ClassDecl& decl, b8 hasVtablePointer, b8 hasMotherArenaPointer, b8 packSerialize, b8 keepFieldOrder, MVector<FieldDecl*>& orderedFields, usize& outTotalSize, usize& outTotalAlign)const noexcept;
 
 
 private:

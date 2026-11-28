@@ -40,18 +40,21 @@ public:
 
 
 private:
-    [[nodiscard]] b8 runMethodPass(const ClassDecl* ownerClass, MethodDecl& method, b8& outLambdaChanged)const;
-    void runFieldDefaultsPass(const ClassDecl& cls, b8& outLambdaChanged)const;
+    struct UnwindGraph;
+
+    void recordMethodDep(const MethodDecl* target, u32 dependentNode, UnwindGraph& graph)const;
+    void recordClassDefaultCtorDep(const ClassDecl& cls, b8 requirePublic, u32 dependentNode, UnwindGraph& graph)const;
+    void recordClassCallCtorDep(const ClassDecl& cls, Span<const Expr* const> args, const ClassDecl* ownerClass, const MethodDecl* method, Span<const ScopedVarInfo> scope, u32 dependentNode, UnwindGraph& graph)const;
+    void recordMethodPass(const ClassDecl* ownerClass, MethodDecl& method, u32 methodNode, UnwindGraph& graph)const;
+    void recordFieldDefaultsPass(const ClassDecl& cls, UnwindGraph& graph)const;
     [[nodiscard]] b8 exprCopiesArenaValue(const Expr& valueExpr, const TypeRef* targetType, MVector<ScopedVarInfo>& scope)const;
-    [[nodiscard]] b8 classDefaultCtorUnwinds(const ClassDecl& cls, b8 requirePublic)const noexcept;
-    [[nodiscard]] b8 classCallCtorUnwinds(const ClassDecl& cls, Span<const Expr* const> args, const ClassDecl* ownerClass, const MethodDecl* method, Span<const ScopedVarInfo> scope)const;
-    [[nodiscard]] b8 constructorImplicitlyUnwinds(const ClassDecl& ownerClass, const MethodDecl& ctor, MVector<ScopedVarInfo>& scope, b8& outLambdaChanged)const;
-    [[nodiscard]] b8 destructorImplicitlyUnwinds(const ClassDecl& ownerClass)const noexcept;
+    void recordConstructorImplicitDeps(const ClassDecl& ownerClass, const MethodDecl& ctor, MVector<ScopedVarInfo>& scope, u32 ctorNode, UnwindGraph& graph)const;
+    void recordDestructorImplicitDeps(const ClassDecl& ownerClass, u32 dtorNode, UnwindGraph& graph)const;
     void pushVarDeclToScope(const ClassDecl* ownerClass, const MethodDecl* method, const Stmt& stmt, MVector<ScopedVarInfo>& scope)const;
-    [[nodiscard]] b8 analyzeStatementList(const ClassDecl* ownerClass, const MethodDecl* method, Span<Stmt* const> statements, MVector<ScopedVarInfo>& scope, b8& outLambdaChanged)const;
-    [[nodiscard]] b8 analyzeStatement(const ClassDecl* ownerClass, const MethodDecl* method, Stmt& stmt, MVector<ScopedVarInfo>& scope, b8& outLambdaChanged)const;
-    [[nodiscard]] b8 analyzeExpr(const ClassDecl* ownerClass, const MethodDecl* method, Expr& expr, MVector<ScopedVarInfo>& scope, b8& outLambdaChanged)const;
-    [[nodiscard]] b8 analyzeCallExpr(const ClassDecl* ownerClass, const MethodDecl* method, Expr& expr, MVector<ScopedVarInfo>& scope, b8& outLambdaChanged)const;
+    void analyzeStatementList(const ClassDecl* ownerClass, const MethodDecl* method, Span<Stmt* const> statements, MVector<ScopedVarInfo>& scope, u32 currentNode, UnwindGraph& graph)const;
+    void analyzeStatement(const ClassDecl* ownerClass, const MethodDecl* method, Stmt& stmt, MVector<ScopedVarInfo>& scope, u32 currentNode, UnwindGraph& graph)const;
+    void analyzeExpr(const ClassDecl* ownerClass, const MethodDecl* method, Expr& expr, MVector<ScopedVarInfo>& scope, u32 currentNode, UnwindGraph& graph)const;
+    void analyzeCallExpr(const ClassDecl* ownerClass, const MethodDecl* method, Expr& expr, MVector<ScopedVarInfo>& scope, u32 currentNode, UnwindGraph& graph)const;
 
 
 private:

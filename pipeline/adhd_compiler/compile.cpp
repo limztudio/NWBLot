@@ -394,11 +394,7 @@ public:
         lookupKey.append(includePath.data(), includePath.size());
         const MStringView lookupKeyView(lookupKey.data(), lookupKey.size());
 
-        ScopedLock<Futex> lock(m_mutex);
-
-        const auto foundIt = m_lookupCache.find(lookupKeyView);
-        if(foundIt != m_lookupCache.end()){
-            const LookupEntry& entry = foundIt.value();
+        const auto returnHit = [&](const LookupEntry& entry) -> Status::Enum{
             if(entry.status == Status::Found){
                 outResolvedKey.assign(entry.resolvedKey.data(), entry.resolvedKey.size());
                 outParentDirGeneric.assign(entry.parentDirGeneric.data(), entry.parentDirGeneric.size());
@@ -415,17 +411,28 @@ public:
                 outError.error = entry.error.error;
             }
             return entry.status;
-        }
+        };
 
-        LookupEntry entry(m_arena);
-        const Path<MetaArena> include(m_arena, includePath);
-        const Path<MetaArena> baseDir(m_arena, isAbsoluteOrDrive ? MStringView{} : baseDirGeneric);
+        UniqueLock<Futex> lock(m_mutex);
+
+        if(const auto foundIt = m_lookupCache.find(lookupKeyView); foundIt != m_lookupCache.end())
+            return returnHit(foundIt.value());
+
+        lock.unlock();
+
+        const Path<MetaArena> include(callerArena, includePath);
+        const Path<MetaArena> baseDir(callerArena, isAbsoluteOrDrive ? MStringView{} : baseDirGeneric);
         const auto candidate = ResolveComparisonPath(isAbsoluteOrDrive ? include : baseDir / include);
         if(!candidate){
+            const MString baseNative = PathToGenericString<MChar>(callerArena, baseDir);
+            lock.lock();
+            if(const auto foundIt = m_lookupCache.find(lookupKeyView); foundIt != m_lookupCache.end())
+                return returnHit(foundIt.value());
+
+            LookupEntry entry(m_arena);
             entry.status = Status::Error;
             entry.error.kind = ResolveErrorKind::ResolveFailed;
             entry.error.pathText.assign(includePath.data(), includePath.size());
-            const auto baseNative = PathToGenericString<MChar>(m_arena, baseDir);
             entry.error.auxText.assign(baseNative.data(), baseNative.size());
             entry.error.error = candidate.error();
 
@@ -438,14 +445,18 @@ public:
             return Status::Error;
         }
 
-        MString candidateGeneric = PathToGenericString<MChar>(m_arena, *candidate);
-        const MStringView candidateView(candidateGeneric.data(), candidateGeneric.size());
-        const auto contentIt = m_contentCache.find(candidateView);
-        if(contentIt != m_contentCache.end()){
-            MString parentGeneric = PathToGenericString<MChar>(m_arena, candidate->parentPath());
+        const MString candidateGenericLocal = PathToGenericString<MChar>(callerArena, *candidate);
+        const MString parentGenericLocal = PathToGenericString<MChar>(callerArena, candidate->parentPath());
+        const MStringView candidateLocalView(candidateGenericLocal.data(), candidateGenericLocal.size());
+
+        lock.lock();
+        if(const auto foundIt = m_lookupCache.find(lookupKeyView); foundIt != m_lookupCache.end())
+            return returnHit(foundIt.value());
+        if(const auto contentIt = m_contentCache.find(candidateLocalView); contentIt != m_contentCache.end()){
+            LookupEntry entry(m_arena);
             entry.status = Status::Found;
-            entry.resolvedKey = candidateGeneric;
-            entry.parentDirGeneric = Move(parentGeneric);
+            entry.resolvedKey.assign(candidateGenericLocal.data(), candidateGenericLocal.size());
+            entry.parentDirGeneric.assign(parentGenericLocal.data(), parentGenericLocal.size());
 
             outResolvedKey.assign(entry.resolvedKey.data(), entry.resolvedKey.size());
             outParentDirGeneric.assign(entry.parentDirGeneric.data(), entry.parentDirGeneric.size());
@@ -454,10 +465,16 @@ public:
             m_lookupCache.emplace(MString(lookupKeyView.data(), lookupKeyView.size(), m_arena), Move(entry));
             return Status::Found;
         }
+        lock.unlock();
 
         const auto directory = IsDirectory(*candidate);
         if(!directory || *directory){
             const ErrorCode error = directory ? MakeErrorCode(ErrorCondition::is_a_directory) : directory.error();
+            lock.lock();
+            if(const auto foundIt = m_lookupCache.find(lookupKeyView); foundIt != m_lookupCache.end())
+                return returnHit(foundIt.value());
+
+            LookupEntry entry(m_arena);
             if(IsMissingPathError(error)){
                 entry.status = Status::Missing;
                 m_lookupCache.emplace(MString(lookupKeyView.data(), lookupKeyView.size(), m_arena), Move(entry));
@@ -465,7 +482,7 @@ public:
             }
             entry.status = Status::Error;
             entry.error.kind = ResolveErrorKind::ReadFailed;
-            entry.error.pathText = candidateGeneric;
+            entry.error.pathText.assign(candidateGenericLocal.data(), candidateGenericLocal.size());
             entry.error.error = error;
 
             outError.kind = entry.error.kind;
@@ -476,9 +493,14 @@ public:
             return Status::Error;
         }
 
-        MString cachedContent(m_arena);
-        const auto read = ReadTextFile(*candidate, cachedContent);
+        MString localContent(callerArena);
+        const auto read = ReadTextFile(*candidate, localContent);
         if(!read){
+            lock.lock();
+            if(const auto foundIt = m_lookupCache.find(lookupKeyView); foundIt != m_lookupCache.end())
+                return returnHit(foundIt.value());
+
+            LookupEntry entry(m_arena);
             if(IsMissingPathError(read.error())){
                 entry.status = Status::Missing;
                 m_lookupCache.emplace(MString(lookupKeyView.data(), lookupKeyView.size(), m_arena), Move(entry));
@@ -486,7 +508,7 @@ public:
             }
             entry.status = Status::Error;
             entry.error.kind = ResolveErrorKind::ReadFailed;
-            entry.error.pathText = candidateGeneric;
+            entry.error.pathText.assign(candidateGenericLocal.data(), candidateGenericLocal.size());
             entry.error.error = read.error();
 
             outError.kind = entry.error.kind;
@@ -497,16 +519,24 @@ public:
             return Status::Error;
         }
 
-        MString parentGeneric = PathToGenericString<MChar>(m_arena, candidate->parentPath());
+        lock.lock();
+        if(const auto foundIt = m_lookupCache.find(lookupKeyView); foundIt != m_lookupCache.end())
+            return returnHit(foundIt.value());
+
+        LookupEntry entry(m_arena);
         entry.status = Status::Found;
-        entry.resolvedKey = candidateGeneric;
-        entry.parentDirGeneric = Move(parentGeneric);
+        entry.resolvedKey.assign(candidateGenericLocal.data(), candidateGenericLocal.size());
+        entry.parentDirGeneric.assign(parentGenericLocal.data(), parentGenericLocal.size());
 
         outResolvedKey.assign(entry.resolvedKey.data(), entry.resolvedKey.size());
         outParentDirGeneric.assign(entry.parentDirGeneric.data(), entry.parentDirGeneric.size());
-        outContent.assign(cachedContent.data(), cachedContent.size());
+        outContent.assign(localContent.data(), localContent.size());
 
-        m_contentCache.emplace(Move(candidateGeneric), Move(cachedContent));
+        if(m_contentCache.find(candidateLocalView) == m_contentCache.end()){
+            MString cachedContent(localContent.data(), localContent.size(), m_arena);
+            MString cachedCandidateKey(candidateGenericLocal.data(), candidateGenericLocal.size(), m_arena);
+            m_contentCache.emplace(Move(cachedCandidateKey), Move(cachedContent));
+        }
         m_lookupCache.emplace(MString(lookupKeyView.data(), lookupKeyView.size(), m_arena), Move(entry));
         return Status::Found;
     }
@@ -1098,36 +1128,16 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                 if(!inputParentText.empty())
                     cppIncludeDirs.push_back(Move(inputParentText));
 
-                MVector<MString> workerCppHeaders(workerArena);
-                workerCppHeaders.reserve(options.cppHeaders.size());
-                for(const MString& h : options.cppHeaders)
-                    workerCppHeaders.emplace_back(h.data(), h.size(), workerArena);
-
-                MVector<MString> workerMacroDefs(workerArena);
-                workerMacroDefs.reserve(options.macroDefinitions.size());
-                for(const MString& d : options.macroDefinitions)
-                    workerMacroDefs.emplace_back(d.data(), d.size(), workerArena);
-
-                MVector<MString> workerCppDefs(workerArena);
-                workerCppDefs.reserve(options.cppDefines.size());
-                for(const MString& d : options.cppDefines)
-                    workerCppDefs.emplace_back(d.data(), d.size(), workerArena);
-
-                MVector<MString> workerCppArgs(workerArena);
-                workerCppArgs.reserve(options.cppCompilerArgs.size());
-                for(const MString& a : options.cppCompilerArgs)
-                    workerCppArgs.emplace_back(a.data(), a.size(), workerArena);
-
                 Adhd::Compiler::CompileOptions compileOpts;
                 compileOpts.source = sourceContent;
                 compileOpts.virtualFilePath = virtualPath;
                 compileOpts.includeResolver = &resolver;
                 compileOpts.customNamespace = customNs;
-                compileOpts.cppHeaders = workerCppHeaders;
+                compileOpts.cppHeaders = options.cppHeaders;
                 compileOpts.cppIncludeDirectories = cppIncludeDirs;
-                compileOpts.macroDefinitions = workerMacroDefs;
-                compileOpts.cppDefines = workerCppDefs;
-                compileOpts.cppCompilerArgs = workerCppArgs;
+                compileOpts.macroDefinitions = options.macroDefinitions;
+                compileOpts.cppDefines = options.cppDefines;
+                compileOpts.cppCompilerArgs = options.cppCompilerArgs;
 
                 Adhd::CompileResult result(workerArena);
                 const b8 ok = Adhd::Compiler::Compile(compileOpts, workerArena, result);

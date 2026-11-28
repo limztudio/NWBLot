@@ -199,6 +199,27 @@ void ResetStmtLambdas(const Span<Stmt* const> stmts)noexcept{
     return false;
 }
 
+[[nodiscard]] b8 HasMultipleConstructors(const ClassDecl& cls)noexcept{
+    u32 count = 0u;
+    for(const MethodDecl* m : cls.methods){
+        if(m && m->isConstructor){
+            if(++count > 1u)
+                return true;
+        }
+    }
+    return false;
+}
+
+[[nodiscard]] const TypeRef* UnwrapArrayElementType(const SymbolTable& symbols, const TypeRef* type)noexcept{
+    const TypeRef* checkType = symbols.unwrapTypeAlias(type);
+    while(checkType && !symbols.hasTypeSymbol(checkType->name) && IsFixedArrayContainerType(checkType->name)){
+        if(checkType->templateArgs.empty() || !checkType->templateArgs[0].type)
+            return nullptr;
+        checkType = symbols.unwrapTypeAlias(checkType->templateArgs[0].type);
+    }
+    return checkType;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -206,11 +227,160 @@ void ResetStmtLambdas(const Span<Stmt* const> stmts)noexcept{
 };
 
 
+struct ExceptionSpecAnalyzer::UnwindGraph final{
+    static constexpr u32 s_InvalidNode = Limit<u32>::s_Max;
+
+    struct DepEdge final{
+        u32 dependent = 0u;
+        u32 next = s_InvalidNode;
+    };
+
+    struct MethodNodeRef final{
+        u32 node = 0u;
+        MethodDecl* decl = nullptr;
+    };
+
+    struct LambdaNodeRef final{
+        u32 node = 0u;
+        Expr* expr = nullptr;
+    };
+
+    MetaArena& arena;
+    MVector<u8> unwinds;
+    MVector<u8> canUnwind;
+    MVector<u32> depHead;
+    MVector<DepEdge> depEdges;
+    HashMap<const MethodDecl*, u32, MetaArena> methodNodes;
+    HashMap<const ClassDecl*, u32, MetaArena> classDefaultCtorNodes;
+    HashMap<const Expr*, u32, MetaArena> lambdaNodes;
+    MVector<MethodNodeRef> modifiableMethods;
+    MVector<LambdaNodeRef> lambdas;
+
+    explicit UnwindGraph(MetaArena& inArena)noexcept
+        : arena(inArena)
+        , unwinds(inArena)
+        , canUnwind(inArena)
+        , depHead(inArena)
+        , depEdges(inArena)
+        , methodNodes(inArena)
+        , classDefaultCtorNodes(inArena)
+        , lambdaNodes(inArena)
+        , modifiableMethods(inArena)
+        , lambdas(inArena)
+    {}
+
+    [[nodiscard]] u32 allocNode(const b8 initialUnwinds, const b8 allowUnwind){
+        const u32 id = static_cast<u32>(unwinds.size());
+        unwinds.push_back(initialUnwinds ? 1u : 0u);
+        canUnwind.push_back(allowUnwind ? 1u : 0u);
+        depHead.push_back(s_InvalidNode);
+        return id;
+    }
+
+    [[nodiscard]] u32 registerMethod(MethodDecl* const decl, const b8 allowUnwind){
+        const u32 id = allocNode(decl->allowsCppUnwind, allowUnwind);
+        methodNodes.emplace(decl, id);
+        if(allowUnwind)
+            modifiableMethods.push_back(MethodNodeRef{ id, decl });
+        return id;
+    }
+
+    [[nodiscard]] u32 registerClassDefaultCtor(const ClassDecl* const cls){
+        const u32 id = allocNode(false, true);
+        classDefaultCtorNodes.emplace(cls, id);
+        return id;
+    }
+
+    [[nodiscard]] u32 findMethodNode(const MethodDecl* const decl)const noexcept{
+        const auto it = methodNodes.find(decl);
+        return it != methodNodes.end() ? it->second : s_InvalidNode;
+    }
+
+    [[nodiscard]] u32 findClassDefaultCtorNode(const ClassDecl* const cls)const noexcept{
+        const auto it = classDefaultCtorNodes.find(cls);
+        return it != classDefaultCtorNodes.end() ? it->second : s_InvalidNode;
+    }
+
+    [[nodiscard]] u32 ensureLambdaNode(const Expr* const expr){
+        const auto [it, inserted] = lambdaNodes.emplace(expr, s_InvalidNode);
+        if(!inserted)
+            return it->second;
+        const u32 id = allocNode(false, true);
+        it.value() = id;
+        return id;
+    }
+
+    [[nodiscard]] u32 ensureLambdaDecl(Expr* const expr){
+        const auto [it, inserted] = lambdaNodes.emplace(expr, s_InvalidNode);
+        u32 id = it->second;
+        if(inserted){
+            id = allocNode(false, true);
+            it.value() = id;
+        }
+        lambdas.push_back(LambdaNodeRef{ id, expr });
+        return id;
+    }
+
+    void markUnwinds(const u32 node)noexcept{
+        if(node != s_InvalidNode && canUnwind[node])
+            unwinds[node] = 1u;
+    }
+
+    void addDep(const u32 sourceNode, const u32 dependentNode){
+        if(sourceNode == s_InvalidNode || dependentNode == s_InvalidNode || sourceNode == dependentNode || !canUnwind[dependentNode])
+            return;
+        if(unwinds[sourceNode]){
+            unwinds[dependentNode] = 1u;
+            return;
+        }
+        const u32 edgeIdx = static_cast<u32>(depEdges.size());
+        depEdges.push_back(DepEdge{ dependentNode, depHead[sourceNode] });
+        depHead[sourceNode] = edgeIdx;
+    }
+
+    void propagate(){
+        MVector<u32> queue(arena);
+        queue.reserve(unwinds.size());
+        for(u32 id = 0u; id < static_cast<u32>(unwinds.size()); ++id){
+            if(unwinds[id])
+                queue.push_back(id);
+        }
+        for(usize head = 0u; head < queue.size(); ++head){
+            const u32 src = queue[head];
+            for(u32 edgeIdx = depHead[src]; edgeIdx != s_InvalidNode; edgeIdx = depEdges[edgeIdx].next){
+                const u32 dst = depEdges[edgeIdx].dependent;
+                if(!unwinds[dst] && canUnwind[dst]){
+                    unwinds[dst] = 1u;
+                    queue.push_back(dst);
+                }
+            }
+        }
+        for(const MethodNodeRef& ref : modifiableMethods){
+            if(unwinds[ref.node])
+                ref.decl->allowsCppUnwind = true;
+        }
+        for(const LambdaNodeRef& ref : lambdas){
+            if(unwinds[ref.node])
+                ref.expr->lambdaAllowsUnwind = true;
+        }
+    }
+};
+
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ExceptionSpecAnalyzer::runMethodPass(const ClassDecl* ownerClass, MethodDecl& method, b8& outLambdaChanged)const{
-    b8 changed = false;
+void ExceptionSpecAnalyzer::recordMethodDep(const MethodDecl* const target, const u32 dependentNode, UnwindGraph& graph)const{
+    if(!target)
+        return;
+    const u32 targetNode = graph.findMethodNode(target);
+    if(targetNode != UnwindGraph::s_InvalidNode)
+        graph.addDep(targetNode, dependentNode);
+    else if(target->allowsCppUnwind)
+        graph.markUnwinds(dependentNode);
+}
+
+void ExceptionSpecAnalyzer::recordMethodPass(const ClassDecl* ownerClass, MethodDecl& method, const u32 methodNode, UnwindGraph& graph)const{
     MVector<ScopedVarInfo> scope(m_arena);
     scope.reserve(method.params.size() + 8u);
     for(const ParamDecl& p : method.params){
@@ -224,33 +394,24 @@ b8 ExceptionSpecAnalyzer::runMethodPass(const ClassDecl* ownerClass, MethodDecl&
         scope.push_back(info);
     }
 
-    b8 bodyUnwinds = false;
     if(ownerClass && method.isConstructor)
-        bodyUnwinds |= constructorImplicitlyUnwinds(*ownerClass, method, scope, outLambdaChanged);
+        recordConstructorImplicitDeps(*ownerClass, method, scope, methodNode, graph);
     if(ownerClass && method.isDestructor)
-        bodyUnwinds |= destructorImplicitlyUnwinds(*ownerClass);
+        recordDestructorImplicitDeps(*ownerClass, methodNode, graph);
 
-    bodyUnwinds |= analyzeStatementList(ownerClass, &method, method.body, scope, outLambdaChanged);
-
-    if(ownerClass ? __hidden_adhd_exception_spec_analyzer::CanClassHaveBodyUnwind(method) : __hidden_adhd_exception_spec_analyzer::CanFreeFunctionHaveBodyUnwind(method)){
-        if(bodyUnwinds && !method.allowsCppUnwind){
-            method.allowsCppUnwind = true;
-            changed = true;
-        }
-    }
-    return changed;
+    analyzeStatementList(ownerClass, &method, method.body, scope, methodNode, graph);
 }
 
-void ExceptionSpecAnalyzer::runFieldDefaultsPass(const ClassDecl& cls, b8& outLambdaChanged)const{
+void ExceptionSpecAnalyzer::recordFieldDefaultsPass(const ClassDecl& cls, UnwindGraph& graph)const{
     MVector<ScopedVarInfo> emptyScope(m_arena);
     for(FieldDecl* field : cls.fields){
         if(!field)
             continue;
         if(field->defaultExpr)
-            (void)analyzeExpr(&cls, nullptr, *field->defaultExpr, emptyScope, outLambdaChanged);
+            analyzeExpr(&cls, nullptr, *field->defaultExpr, emptyScope, UnwindGraph::s_InvalidNode, graph);
         for(Expr* arg : field->ctorArgs){
             if(arg)
-                (void)analyzeExpr(&cls, nullptr, *arg, emptyScope, outLambdaChanged);
+                analyzeExpr(&cls, nullptr, *arg, emptyScope, UnwindGraph::s_InvalidNode, graph);
         }
     }
 }
@@ -265,47 +426,59 @@ b8 ExceptionSpecAnalyzer::exprCopiesArenaValue(const Expr& valueExpr, const Type
     return !__hidden_adhd_exception_spec_analyzer::IsLocalVariableIdentifier(valueExpr, scope);
 }
 
-b8 ExceptionSpecAnalyzer::classDefaultCtorUnwinds(const ClassDecl& cls, const b8 requirePublic)const noexcept{
-    if(const MethodDecl* ctor0 = m_symbols.findClassConstructor(cls, 0u, requirePublic))
-        return ctor0->allowsCppUnwind;
-    if(cls.isExtern)
-        return !__hidden_adhd_exception_spec_analyzer::ExternClassHasSafeTrivialDefault(cls);
-    return !m_layoutAnalyzer.isClassNothrowDefaultConstructible(cls, cls.orderedFields.empty() ? cls.fields : cls.orderedFields);
+void ExceptionSpecAnalyzer::recordClassDefaultCtorDep(const ClassDecl& cls, const b8 requirePublic, const u32 dependentNode, UnwindGraph& graph)const{
+    if(const MethodDecl* ctor0 = m_symbols.findClassConstructor(cls, 0u, requirePublic)){
+        recordMethodDep(ctor0, dependentNode, graph);
+        return;
+    }
+    if(cls.isExtern){
+        if(!__hidden_adhd_exception_spec_analyzer::ExternClassHasSafeTrivialDefault(cls))
+            graph.markUnwinds(dependentNode);
+        return;
+    }
+    const u32 clsDefaultNode = graph.findClassDefaultCtorNode(&cls);
+    if(clsDefaultNode != UnwindGraph::s_InvalidNode)
+        graph.addDep(clsDefaultNode, dependentNode);
+    else if(!m_layoutAnalyzer.isClassNothrowDefaultConstructible(cls, cls.orderedFields.empty() ? cls.fields : cls.orderedFields))
+        graph.markUnwinds(dependentNode);
 }
 
-b8 ExceptionSpecAnalyzer::classCallCtorUnwinds(
+void ExceptionSpecAnalyzer::recordClassCallCtorDep(
     const ClassDecl& cls,
     const Span<const Expr* const> args,
     const ClassDecl* ownerClass,
     const MethodDecl* method,
-    const Span<const ScopedVarInfo> scope
+    const Span<const ScopedVarInfo> scope,
+    const u32 dependentNode,
+    UnwindGraph& graph
 )const{
     const usize argCount = args.size();
     MVector<MStringView> argTypes(m_arena);
     MVector<u8> argIsMut(m_arena);
-    m_checker.buildCallArgHints(ownerClass, method, args, scope, argTypes, argIsMut);
+    if(argCount > 0u && __hidden_adhd_exception_spec_analyzer::HasMultipleConstructors(cls))
+        m_checker.buildCallArgHints(ownerClass, method, args, scope, argTypes, argIsMut);
     const b8 requirePublic = !m_symbols.canAccessPrivateMembers(cls, ownerClass);
-    if(const MethodDecl* ctor = m_symbols.findClassConstructor(cls, argCount, requirePublic, argTypes, argIsMut))
-        return ctor->allowsCppUnwind;
+    if(const MethodDecl* ctor = m_symbols.findClassConstructor(cls, argCount, requirePublic, argTypes, argIsMut)){
+        recordMethodDep(ctor, dependentNode, graph);
+        return;
+    }
     if(cls.isExtern){
-        if(argCount == 0u)
-            return !__hidden_adhd_exception_spec_analyzer::ExternClassHasSafeTrivialDefault(cls);
-        return true;
+        if(argCount > 0u || !__hidden_adhd_exception_spec_analyzer::ExternClassHasSafeTrivialDefault(cls))
+            graph.markUnwinds(dependentNode);
+        return;
     }
     if(argCount == 0u)
-        return classDefaultCtorUnwinds(cls, requirePublic);
-    return false;
+        recordClassDefaultCtorDep(cls, requirePublic, dependentNode, graph);
 }
 
-b8 ExceptionSpecAnalyzer::constructorImplicitlyUnwinds(const ClassDecl& ownerClass, const MethodDecl& ctor, MVector<ScopedVarInfo>& scope, b8& outLambdaChanged)const{
-    if(!ctor.initializedCppBase.empty())
-        return true;
-    if(ownerClass.concreteBase){
-        if(classDefaultCtorUnwinds(*ownerClass.concreteBase, false))
-            return true;
+void ExceptionSpecAnalyzer::recordConstructorImplicitDeps(const ClassDecl& ownerClass, const MethodDecl& ctor, MVector<ScopedVarInfo>& scope, const u32 ctorNode, UnwindGraph& graph)const{
+    if(!ctor.initializedCppBase.empty()){
+        graph.markUnwinds(ctorNode);
+        return;
     }
+    if(ownerClass.concreteBase)
+        recordClassDefaultCtorDep(*ownerClass.concreteBase, false, ctorNode, graph);
 
-    b8 unwinds = false;
     const Span<const FieldDecl* const> fields = ownerClass.orderedFields.empty() ? ownerClass.fields : ownerClass.orderedFields;
     for(const FieldDecl* field : fields){
         if(!field || field->isStatic || !field->type)
@@ -316,49 +489,40 @@ b8 ExceptionSpecAnalyzer::constructorImplicitlyUnwinds(const ClassDecl& ownerCla
         const MStringView fieldBase = m_symbols.resolveBaseTypeName(fieldType->name);
 
         if(field->defaultExpr){
-            if(analyzeExpr(&ownerClass, &ctor, *field->defaultExpr, scope, outLambdaChanged))
-                unwinds = true;
+            analyzeExpr(&ownerClass, &ctor, *field->defaultExpr, scope, ctorNode, graph);
             if(field->defaultExpr->kind == ExprKind::StringLiteral && m_layoutAnalyzer.requiresMotherArena(*fieldType))
-                unwinds = true;
+                graph.markUnwinds(ctorNode);
             else if(m_layoutAnalyzer.requiresMotherArena(*fieldType) && !m_checker.isRvalueTemporaryExpr(&ownerClass, &ctor, *field->defaultExpr, scope))
-                unwinds = true;
+                graph.markUnwinds(ctorNode);
         }
         else if(field->hasCtorInit){
             for(Expr* arg : field->ctorArgs){
-                if(arg && analyzeExpr(&ownerClass, &ctor, *arg, scope, outLambdaChanged))
-                    unwinds = true;
+                if(arg)
+                    analyzeExpr(&ownerClass, &ctor, *arg, scope, ctorNode, graph);
             }
             if(!field->ctorArgs.empty() && m_layoutAnalyzer.requiresMotherArena(*fieldType))
-                unwinds = true;
-            if(const ClassDecl* fieldCls = m_symbols.findClass(fieldBase)){
-                if(classCallCtorUnwinds(*fieldCls, field->ctorArgs, &ownerClass, &ctor, scope))
-                    unwinds = true;
-            }
-            else if(field->ctorArgs.size() == 1u && field->ctorArgs[0] && field->ctorArgs[0]->kind == ExprKind::StringLiteral && IsStringLikeType(fieldBase) && m_layoutAnalyzer.requiresMotherArena(*fieldType)){
-                unwinds = true;
-            }
-            else if(!__hidden_adhd_exception_spec_analyzer::IsProvenNothrowBuiltinConstructibleType(fieldBase, m_symbols)){
-                unwinds = true;
-            }
+                graph.markUnwinds(ctorNode);
+            if(const ClassDecl* fieldCls = m_symbols.findClass(fieldBase))
+                recordClassCallCtorDep(*fieldCls, field->ctorArgs, &ownerClass, &ctor, scope, ctorNode, graph);
+            else if(field->ctorArgs.size() == 1u && field->ctorArgs[0] && field->ctorArgs[0]->kind == ExprKind::StringLiteral && IsStringLikeType(fieldBase) && m_layoutAnalyzer.requiresMotherArena(*fieldType))
+                graph.markUnwinds(ctorNode);
+            else if(!__hidden_adhd_exception_spec_analyzer::IsProvenNothrowBuiltinConstructibleType(fieldBase, m_symbols))
+                graph.markUnwinds(ctorNode);
         }
         else{
-            if(const ClassDecl* fieldCls = m_symbols.findClass(fieldBase)){
-                if(classDefaultCtorUnwinds(*fieldCls, !m_symbols.canAccessPrivateMembers(*fieldCls, &ownerClass)))
-                    unwinds = true;
-            }
-            else if(!(fieldType && fieldType->isFuncType) && !__hidden_adhd_exception_spec_analyzer::IsProvenNothrowBuiltinConstructibleType(fieldBase, m_symbols)){
-                unwinds = true;
-            }
+            if(const ClassDecl* fieldCls = m_symbols.findClass(fieldBase))
+                recordClassDefaultCtorDep(*fieldCls, !m_symbols.canAccessPrivateMembers(*fieldCls, &ownerClass), ctorNode, graph);
+            else if(!(fieldType && fieldType->isFuncType) && !__hidden_adhd_exception_spec_analyzer::IsProvenNothrowBuiltinConstructibleType(fieldBase, m_symbols))
+                graph.markUnwinds(ctorNode);
         }
     }
-    return unwinds;
 }
 
-b8 ExceptionSpecAnalyzer::destructorImplicitlyUnwinds(const ClassDecl& ownerClass)const noexcept{
+void ExceptionSpecAnalyzer::recordDestructorImplicitDeps(const ClassDecl& ownerClass, const u32 dtorNode, UnwindGraph& graph)const{
     if(ownerClass.concreteBase){
         for(const MethodDecl* m : ownerClass.concreteBase->methods){
-            if(m && m->isDestructor && m->allowsCppUnwind)
-                return true;
+            if(m && m->isDestructor)
+                recordMethodDep(m, dtorNode, graph);
         }
     }
     for(const FieldDecl* field : ownerClass.fields){
@@ -370,12 +534,11 @@ b8 ExceptionSpecAnalyzer::destructorImplicitlyUnwinds(const ClassDecl& ownerClas
         const MStringView fieldBase = m_symbols.resolveBaseTypeName(fieldType->name);
         if(const ClassDecl* fieldCls = m_symbols.findClass(fieldBase); fieldCls && !fieldCls->isExtern){
             for(const MethodDecl* fm : fieldCls->methods){
-                if(fm && fm->isDestructor && fm->allowsCppUnwind)
-                    return true;
+                if(fm && fm->isDestructor)
+                    recordMethodDep(fm, dtorNode, graph);
             }
         }
     }
-    return false;
 }
 
 void ExceptionSpecAnalyzer::pushVarDeclToScope(const ClassDecl* ownerClass, const MethodDecl* method, const Stmt& stmt, MVector<ScopedVarInfo>& scope)const{
@@ -398,32 +561,27 @@ void ExceptionSpecAnalyzer::pushVarDeclToScope(const ClassDecl* ownerClass, cons
     scope.push_back(info);
 }
 
-b8 ExceptionSpecAnalyzer::analyzeStatementList(const ClassDecl* ownerClass, const MethodDecl* method, const Span<Stmt* const> statements, MVector<ScopedVarInfo>& scope, b8& outLambdaChanged)const{
+void ExceptionSpecAnalyzer::analyzeStatementList(const ClassDecl* ownerClass, const MethodDecl* method, const Span<Stmt* const> statements, MVector<ScopedVarInfo>& scope, const u32 currentNode, UnwindGraph& graph)const{
     const usize savedScopeSize = scope.size();
-    b8 unwinds = false;
     for(Stmt* stmt : statements){
-        if(!stmt)
-            continue;
-        if(analyzeStatement(ownerClass, method, *stmt, scope, outLambdaChanged))
-            unwinds = true;
+        if(stmt)
+            analyzeStatement(ownerClass, method, *stmt, scope, currentNode, graph);
     }
     while(scope.size() > savedScopeSize)
         scope.pop_back();
-    return unwinds;
 }
 
-b8 ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const MethodDecl* method, Stmt& stmt, MVector<ScopedVarInfo>& scope, b8& outLambdaChanged)const{
-    b8 unwinds = false;
+void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const MethodDecl* method, Stmt& stmt, MVector<ScopedVarInfo>& scope, const u32 currentNode, UnwindGraph& graph)const{
     switch(stmt.kind){
     case StmtKind::Block:
-        unwinds |= analyzeStatementList(ownerClass, method, stmt.statements, scope, outLambdaChanged);
+        analyzeStatementList(ownerClass, method, stmt.statements, scope, currentNode, graph);
         break;
     case StmtKind::VarDecl:{
-        if(stmt.expr && analyzeExpr(ownerClass, method, *stmt.expr, scope, outLambdaChanged))
-            unwinds = true;
+        if(stmt.expr)
+            analyzeExpr(ownerClass, method, *stmt.expr, scope, currentNode, graph);
         for(Expr* arg : stmt.arguments){
-            if(arg && analyzeExpr(ownerClass, method, *arg, scope, outLambdaChanged))
-                unwinds = true;
+            if(arg)
+                analyzeExpr(ownerClass, method, *arg, scope, currentNode, graph);
         }
 
         const ParamPassingMode::Enum refMode = stmt.varType ? m_symbols.resolveRefMode(stmt.varType) : ParamPassingMode::None;
@@ -438,30 +596,25 @@ b8 ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const Me
 
         if(refMode == ParamPassingMode::None && !baseType.empty()){
             if(const ClassDecl* cls = m_symbols.findClass(baseType)){
-                if(stmt.isCtorInit){
-                    if(classCallCtorUnwinds(*cls, stmt.arguments, ownerClass, method, scope))
-                        unwinds = true;
-                }
-                else if(!stmt.expr){
-                    if(classDefaultCtorUnwinds(*cls, !m_symbols.canAccessPrivateMembers(*cls, ownerClass)))
-                        unwinds = true;
-                }
-                else if(exprCopiesArenaValue(*stmt.expr, effectiveType, scope)){
-                    unwinds = true;
-                }
+                if(stmt.isCtorInit)
+                    recordClassCallCtorDep(*cls, stmt.arguments, ownerClass, method, scope, currentNode, graph);
+                else if(!stmt.expr)
+                    recordClassDefaultCtorDep(*cls, !m_symbols.canAccessPrivateMembers(*cls, ownerClass), currentNode, graph);
+                else if(exprCopiesArenaValue(*stmt.expr, effectiveType, scope))
+                    graph.markUnwinds(currentNode);
             }
             else if(stmt.isCtorInit){
                 if(!__hidden_adhd_exception_spec_analyzer::IsProvenNothrowBuiltinConstructibleType(baseType, m_symbols))
-                    unwinds = true;
+                    graph.markUnwinds(currentNode);
                 else if(!stmt.arguments.empty() && __hidden_adhd_exception_spec_analyzer::DoesBuiltinTypeRequireArenaOnNonEmptyInit(baseType, effectiveType, m_symbols, m_layoutAnalyzer))
-                    unwinds = true;
+                    graph.markUnwinds(currentNode);
             }
             else if(!stmt.expr){
                 if(!(effectiveType && effectiveType->isFuncType) && !__hidden_adhd_exception_spec_analyzer::IsProvenNothrowBuiltinConstructibleType(baseType, m_symbols))
-                    unwinds = true;
+                    graph.markUnwinds(currentNode);
             }
             else if(exprCopiesArenaValue(*stmt.expr, effectiveType, scope)){
-                unwinds = true;
+                graph.markUnwinds(currentNode);
             }
         }
 
@@ -470,40 +623,36 @@ b8 ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const Me
     }
     case StmtKind::ExprStmt:
         if(stmt.expr)
-            unwinds |= analyzeExpr(ownerClass, method, *stmt.expr, scope, outLambdaChanged);
+            analyzeExpr(ownerClass, method, *stmt.expr, scope, currentNode, graph);
         break;
     case StmtKind::Return:
         if(stmt.expr){
-            if(analyzeExpr(ownerClass, method, *stmt.expr, scope, outLambdaChanged))
-                unwinds = true;
+            analyzeExpr(ownerClass, method, *stmt.expr, scope, currentNode, graph);
             if(method && method->returnType && m_symbols.resolveRefMode(method->returnType) == ParamPassingMode::None){
                 const TypeRef* retType = m_symbols.unwrapTypeAlias(method->returnType);
                 if(exprCopiesArenaValue(*stmt.expr, retType, scope))
-                    unwinds = true;
+                    graph.markUnwinds(currentNode);
             }
         }
         break;
     case StmtKind::If:
-        if(stmt.condition && analyzeExpr(ownerClass, method, *stmt.condition, scope, outLambdaChanged))
-            unwinds = true;
-        if(analyzeStatementList(ownerClass, method, stmt.statements, scope, outLambdaChanged))
-            unwinds = true;
-        if(analyzeStatementList(ownerClass, method, stmt.elseStatements, scope, outLambdaChanged))
-            unwinds = true;
+        if(stmt.condition)
+            analyzeExpr(ownerClass, method, *stmt.condition, scope, currentNode, graph);
+        analyzeStatementList(ownerClass, method, stmt.statements, scope, currentNode, graph);
+        analyzeStatementList(ownerClass, method, stmt.elseStatements, scope, currentNode, graph);
         break;
     case StmtKind::Switch:
-        if(stmt.expr && analyzeExpr(ownerClass, method, *stmt.expr, scope, outLambdaChanged))
-            unwinds = true;
+        if(stmt.expr)
+            analyzeExpr(ownerClass, method, *stmt.expr, scope, currentNode, graph);
         for(const SwitchCase& sc : stmt.switchCases){
-            if(sc.matchExpr && analyzeExpr(ownerClass, method, *sc.matchExpr, scope, outLambdaChanged))
-                unwinds = true;
-            if(analyzeStatementList(ownerClass, method, sc.statements, scope, outLambdaChanged))
-                unwinds = true;
+            if(sc.matchExpr)
+                analyzeExpr(ownerClass, method, *sc.matchExpr, scope, currentNode, graph);
+            analyzeStatementList(ownerClass, method, sc.statements, scope, currentNode, graph);
         }
         break;
     case StmtKind::ForRange:{
-        if(stmt.expr && analyzeExpr(ownerClass, method, *stmt.expr, scope, outLambdaChanged))
-            unwinds = true;
+        if(stmt.expr)
+            analyzeExpr(ownerClass, method, *stmt.expr, scope, currentNode, graph);
         const usize savedScopeSize = scope.size();
         ScopedVarInfo loopVar;
         loopVar.name = stmt.name;
@@ -523,69 +672,64 @@ b8 ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const Me
             }
         }
         if(stmt.rangeMode == ParamPassingMode::None && elemTypeRef && m_layoutAnalyzer.requiresMotherArena(*elemTypeRef))
-            unwinds = true;
+            graph.markUnwinds(currentNode);
         scope.push_back(loopVar);
-        if(analyzeStatementList(ownerClass, method, stmt.statements, scope, outLambdaChanged))
-            unwinds = true;
+        analyzeStatementList(ownerClass, method, stmt.statements, scope, currentNode, graph);
         while(scope.size() > savedScopeSize)
             scope.pop_back();
         break;
     }
     case StmtKind::ForIndex:{
         const usize savedScopeSize = scope.size();
-        if(stmt.initStmt && analyzeStatement(ownerClass, method, *stmt.initStmt, scope, outLambdaChanged))
-            unwinds = true;
-        if(stmt.condition && analyzeExpr(ownerClass, method, *stmt.condition, scope, outLambdaChanged))
-            unwinds = true;
-        if(stmt.stepExpr && analyzeExpr(ownerClass, method, *stmt.stepExpr, scope, outLambdaChanged))
-            unwinds = true;
-        if(analyzeStatementList(ownerClass, method, stmt.statements, scope, outLambdaChanged))
-            unwinds = true;
+        if(stmt.initStmt)
+            analyzeStatement(ownerClass, method, *stmt.initStmt, scope, currentNode, graph);
+        if(stmt.condition)
+            analyzeExpr(ownerClass, method, *stmt.condition, scope, currentNode, graph);
+        if(stmt.stepExpr)
+            analyzeExpr(ownerClass, method, *stmt.stepExpr, scope, currentNode, graph);
+        analyzeStatementList(ownerClass, method, stmt.statements, scope, currentNode, graph);
         while(scope.size() > savedScopeSize)
             scope.pop_back();
         break;
     }
     case StmtKind::While:
     case StmtKind::DoWhile:
-        if(stmt.condition && analyzeExpr(ownerClass, method, *stmt.condition, scope, outLambdaChanged))
-            unwinds = true;
-        if(analyzeStatementList(ownerClass, method, stmt.statements, scope, outLambdaChanged))
-            unwinds = true;
+        if(stmt.condition)
+            analyzeExpr(ownerClass, method, *stmt.condition, scope, currentNode, graph);
+        analyzeStatementList(ownerClass, method, stmt.statements, scope, currentNode, graph);
         break;
     case StmtKind::ParallelForRange:
     case StmtKind::ParallelForIndex:
     case StmtKind::ParallelBlock:
     case StmtKind::ParallelCall:
-        unwinds = true;
+        graph.markUnwinds(currentNode);
         if(stmt.initStmt)
-            (void)analyzeStatement(ownerClass, method, *stmt.initStmt, scope, outLambdaChanged);
+            analyzeStatement(ownerClass, method, *stmt.initStmt, scope, currentNode, graph);
         if(stmt.condition)
-            (void)analyzeExpr(ownerClass, method, *stmt.condition, scope, outLambdaChanged);
+            analyzeExpr(ownerClass, method, *stmt.condition, scope, currentNode, graph);
         if(stmt.stepExpr)
-            (void)analyzeExpr(ownerClass, method, *stmt.stepExpr, scope, outLambdaChanged);
+            analyzeExpr(ownerClass, method, *stmt.stepExpr, scope, currentNode, graph);
         if(stmt.expr)
-            (void)analyzeExpr(ownerClass, method, *stmt.expr, scope, outLambdaChanged);
+            analyzeExpr(ownerClass, method, *stmt.expr, scope, currentNode, graph);
         for(Expr* arg : stmt.arguments){
             if(arg)
-                (void)analyzeExpr(ownerClass, method, *arg, scope, outLambdaChanged);
+                analyzeExpr(ownerClass, method, *arg, scope, currentNode, graph);
         }
-        (void)analyzeStatementList(ownerClass, method, stmt.statements, scope, outLambdaChanged);
+        analyzeStatementList(ownerClass, method, stmt.statements, scope, currentNode, graph);
         break;
     case StmtKind::Diagnostic:
         for(Expr* arg : stmt.arguments){
-            if(arg && analyzeExpr(ownerClass, method, *arg, scope, outLambdaChanged))
-                unwinds = true;
+            if(arg)
+                analyzeExpr(ownerClass, method, *arg, scope, currentNode, graph);
         }
         break;
     case StmtKind::Break:
     case StmtKind::Continue:
         break;
     }
-    return unwinds;
 }
 
-b8 ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const MethodDecl* method, Expr& expr, MVector<ScopedVarInfo>& scope, b8& outLambdaChanged)const{
-    b8 unwinds = false;
+void ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const MethodDecl* method, Expr& expr, MVector<ScopedVarInfo>& scope, const u32 currentNode, UnwindGraph& graph)const{
     switch(expr.kind){
     case ExprKind::IntegerLiteral:
     case ExprKind::FloatLiteral:
@@ -598,58 +742,55 @@ b8 ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const MethodD
         break;
     case ExprKind::ScopeAccess:
         if(expr.lhs)
-            unwinds |= analyzeExpr(ownerClass, method, *expr.lhs, scope, outLambdaChanged);
+            analyzeExpr(ownerClass, method, *expr.lhs, scope, currentNode, graph);
         break;
     case ExprKind::MemberAccess:
         if(expr.lhs)
-            unwinds |= analyzeExpr(ownerClass, method, *expr.lhs, scope, outLambdaChanged);
+            analyzeExpr(ownerClass, method, *expr.lhs, scope, currentNode, graph);
         break;
     case ExprKind::Cast:
     case ExprKind::BitCast:
         if(expr.lhs)
-            unwinds |= analyzeExpr(ownerClass, method, *expr.lhs, scope, outLambdaChanged);
+            analyzeExpr(ownerClass, method, *expr.lhs, scope, currentNode, graph);
         if(expr.lhs && expr.targetType && m_symbols.resolveRefMode(expr.targetType) == ParamPassingMode::None){
             const TypeRef* targetUnwrapped = m_symbols.unwrapTypeAlias(expr.targetType);
             if(exprCopiesArenaValue(*expr.lhs, targetUnwrapped, scope))
-                unwinds = true;
+                graph.markUnwinds(currentNode);
         }
         break;
     case ExprKind::Index:{
         if(expr.lhs)
-            unwinds |= analyzeExpr(ownerClass, method, *expr.lhs, scope, outLambdaChanged);
+            analyzeExpr(ownerClass, method, *expr.lhs, scope, currentNode, graph);
         if(expr.rhs)
-            unwinds |= analyzeExpr(ownerClass, method, *expr.rhs, scope, outLambdaChanged);
+            analyzeExpr(ownerClass, method, *expr.rhs, scope, currentNode, graph);
         if(expr.lhs){
             const TypeRef* lhsTypeRef = nullptr;
             const MStringView lhsBase = m_checker.inferExprBaseType(ownerClass, method, *expr.lhs, scope, &lhsTypeRef);
             if(!m_symbols.hasTypeSymbol(lhsBase)){
                 if(const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(lhsBase); genericInfo && genericInfo->isReflectedMap)
-                    unwinds = true;
+                    graph.markUnwinds(currentNode);
             }
             else if(const ClassDecl* cls = m_symbols.findClass(lhsBase)){
                 const b8 recvIsConst = method ? m_checker.isReceiverConst(ownerClass, *method, *expr.lhs, scope) : false;
-                if(const MethodDecl* opMethod = m_checker.resolveCustomOperator(ownerClass, method, lhsTypeRef, lhsBase, OperatorSemantics::s_SubscriptSymbol, 1u, recvIsConst)){
-                    if(opMethod->allowsCppUnwind)
-                        unwinds = true;
-                }
-                else if(cls->isExtern){
-                    unwinds = true;
-                }
+                if(const MethodDecl* opMethod = m_checker.resolveCustomOperator(ownerClass, method, lhsTypeRef, lhsBase, OperatorSemantics::s_SubscriptSymbol, 1u, recvIsConst))
+                    recordMethodDep(opMethod, currentNode, graph);
+                else if(cls->isExtern)
+                    graph.markUnwinds(currentNode);
             }
         }
         break;
     }
     case ExprKind::Unary:{
         if(expr.lhs){
-            unwinds |= analyzeExpr(ownerClass, method, *expr.lhs, scope, outLambdaChanged);
-            const TypeRef* lhsTypeRef = nullptr;
-            const MStringView lhsBase = m_checker.inferExprBaseType(ownerClass, method, *expr.lhs, scope, &lhsTypeRef);
-            const MStringView opSym = OperatorSemantics::MapTokenTypeToOperatorSymbol(expr.op);
-            if(!opSym.empty() && m_symbols.hasTypeSymbol(lhsBase)){
-                const b8 recvIsConst = method ? m_checker.isReceiverConst(ownerClass, *method, *expr.lhs, scope) : false;
-                if(const MethodDecl* opMethod = m_checker.resolveCustomOperator(ownerClass, method, lhsTypeRef, lhsBase, opSym, 0u, recvIsConst)){
-                    if(opMethod->allowsCppUnwind)
-                        unwinds = true;
+            analyzeExpr(ownerClass, method, *expr.lhs, scope, currentNode, graph);
+            if(expr.lhs->kind != ExprKind::IntegerLiteral && expr.lhs->kind != ExprKind::FloatLiteral && expr.lhs->kind != ExprKind::DoubleLiteral && expr.lhs->kind != ExprKind::BoolLiteral){
+                const TypeRef* lhsTypeRef = nullptr;
+                const MStringView lhsBase = m_checker.inferExprBaseType(ownerClass, method, *expr.lhs, scope, &lhsTypeRef);
+                const MStringView opSym = OperatorSemantics::MapTokenTypeToOperatorSymbol(expr.op);
+                if(!opSym.empty() && m_symbols.hasTypeSymbol(lhsBase)){
+                    const b8 recvIsConst = method ? m_checker.isReceiverConst(ownerClass, *method, *expr.lhs, scope) : false;
+                    if(const MethodDecl* opMethod = m_checker.resolveCustomOperator(ownerClass, method, lhsTypeRef, lhsBase, opSym, 0u, recvIsConst))
+                        recordMethodDep(opMethod, currentNode, graph);
                 }
             }
         }
@@ -657,46 +798,45 @@ b8 ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const MethodD
     }
     case ExprKind::Binary:{
         if(expr.lhs)
-            unwinds |= analyzeExpr(ownerClass, method, *expr.lhs, scope, outLambdaChanged);
+            analyzeExpr(ownerClass, method, *expr.lhs, scope, currentNode, graph);
         if(expr.rhs)
-            unwinds |= analyzeExpr(ownerClass, method, *expr.rhs, scope, outLambdaChanged);
+            analyzeExpr(ownerClass, method, *expr.rhs, scope, currentNode, graph);
         if(!expr.lhs)
+            break;
+        const b8 isAssign = OperatorSemantics::IsCompoundOrSimpleAssignment(expr.op);
+        if(!isAssign && (expr.lhs->kind == ExprKind::IntegerLiteral || expr.lhs->kind == ExprKind::FloatLiteral || expr.lhs->kind == ExprKind::DoubleLiteral || expr.lhs->kind == ExprKind::BoolLiteral))
             break;
 
         const TypeRef* lhsTypeRef = nullptr;
         const MStringView lhsBase = m_checker.inferExprBaseType(ownerClass, method, *expr.lhs, scope, &lhsTypeRef);
-        if(OperatorSemantics::IsCompoundOrSimpleAssignment(expr.op)){
+        if(isAssign){
             if(__hidden_adhd_exception_spec_analyzer::DoesBuiltinTypeRequireArenaOnNonEmptyInit(lhsBase, lhsTypeRef, m_symbols, m_layoutAnalyzer))
-                unwinds = true;
+                graph.markUnwinds(currentNode);
             if(m_symbols.hasTypeSymbol(lhsBase)){
                 const MStringView opSym = OperatorSemantics::MapTokenTypeToOperatorSymbol(expr.op);
                 const b8 recvIsConst = method ? m_checker.isReceiverConst(ownerClass, *method, *expr.lhs, scope) : false;
-                if(const MethodDecl* opMethod = m_checker.resolveCustomOperator(ownerClass, method, lhsTypeRef, lhsBase, opSym, 1u, recvIsConst)){
-                    if(opMethod->allowsCppUnwind)
-                        unwinds = true;
-                }
+                if(const MethodDecl* opMethod = m_checker.resolveCustomOperator(ownerClass, method, lhsTypeRef, lhsBase, opSym, 1u, recvIsConst))
+                    recordMethodDep(opMethod, currentNode, graph);
                 else if(expr.op == TokenType::Equal){
                     if(const ClassDecl* cls = m_symbols.findClass(lhsBase); cls && cls->needsClassArena)
-                        unwinds = true;
+                        graph.markUnwinds(currentNode);
                 }
             }
         }
         else{
             if(expr.op == TokenType::Plus && !m_symbols.hasTypeSymbol(lhsBase) && IsStringLikeType(lhsBase) && SymbolTable::IsArenaBackedContainer(lhsBase))
-                unwinds = true;
+                graph.markUnwinds(currentNode);
             const MStringView opSym = OperatorSemantics::MapTokenTypeToOperatorSymbol(expr.op);
             if(!opSym.empty() && m_symbols.hasTypeSymbol(lhsBase)){
                 const b8 recvIsConst = method ? m_checker.isReceiverConst(ownerClass, *method, *expr.lhs, scope) : false;
-                if(const MethodDecl* opMethod = m_checker.resolveCustomOperator(ownerClass, method, lhsTypeRef, lhsBase, opSym, 1u, recvIsConst)){
-                    if(opMethod->allowsCppUnwind)
-                        unwinds = true;
-                }
+                if(const MethodDecl* opMethod = m_checker.resolveCustomOperator(ownerClass, method, lhsTypeRef, lhsBase, opSym, 1u, recvIsConst))
+                    recordMethodDep(opMethod, currentNode, graph);
             }
         }
         break;
     }
     case ExprKind::Lambda:{
-        const usize savedScopeSize = scope.size();
+        const u32 lambdaNodeId = graph.ensureLambdaDecl(&expr);
         MVector<ScopedVarInfo> lambdaScope(m_arena);
         lambdaScope.reserve(expr.lambdaCaptures.size() + expr.lambdaParams.size());
         for(const LambdaCapture& cap : expr.lambdaCaptures){
@@ -716,7 +856,7 @@ b8 ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const MethodD
                 if(cap.mode != ParamPassingMode::Mut && capInfo.type && m_symbols.resolveRefMode(capInfo.type) == ParamPassingMode::None){
                     const TypeRef* unwrappedCap = m_symbols.unwrapTypeAlias(capInfo.type);
                     if(unwrappedCap && m_layoutAnalyzer.requiresMotherArena(*unwrappedCap))
-                        unwinds = true;
+                        graph.markUnwinds(currentNode);
                 }
                 lambdaScope.push_back(capInfo);
             }
@@ -731,111 +871,137 @@ b8 ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const MethodD
             pInfo.retainsBorrow = p.retainsBorrow;
             lambdaScope.push_back(pInfo);
         }
-        const b8 lambdaBodyUnwinds = analyzeStatementList(ownerClass, method, expr.lambdaBody, lambdaScope, outLambdaChanged);
-        while(scope.size() > savedScopeSize)
-            scope.pop_back();
-        if(lambdaBodyUnwinds && !expr.lambdaAllowsUnwind){
-            expr.lambdaAllowsUnwind = true;
-            outLambdaChanged = true;
-        }
+        analyzeStatementList(ownerClass, method, expr.lambdaBody, lambdaScope, lambdaNodeId, graph);
         break;
     }
     case ExprKind::Call:
-        unwinds |= analyzeCallExpr(ownerClass, method, expr, scope, outLambdaChanged);
+        analyzeCallExpr(ownerClass, method, expr, scope, currentNode, graph);
         break;
     }
-    return unwinds;
 }
 
-b8 ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const MethodDecl* method, Expr& expr, MVector<ScopedVarInfo>& scope, b8& outLambdaChanged)const{
-    b8 unwinds = false;
+void ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const MethodDecl* method, Expr& expr, MVector<ScopedVarInfo>& scope, const u32 currentNode, UnwindGraph& graph)const{
     if(expr.lhs && expr.lhs->kind != ExprKind::Identifier && expr.lhs->kind != ExprKind::ThisMember && expr.lhs->kind != ExprKind::ScopeAccess){
         if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs)
-            unwinds |= analyzeExpr(ownerClass, method, *expr.lhs->lhs, scope, outLambdaChanged);
+            analyzeExpr(ownerClass, method, *expr.lhs->lhs, scope, currentNode, graph);
         else
-            unwinds |= analyzeExpr(ownerClass, method, *expr.lhs, scope, outLambdaChanged);
+            analyzeExpr(ownerClass, method, *expr.lhs, scope, currentNode, graph);
     }
     for(Expr* arg : expr.arguments){
-        if(arg && analyzeExpr(ownerClass, method, *arg, scope, outLambdaChanged))
-            unwinds = true;
+        if(arg)
+            analyzeExpr(ownerClass, method, *arg, scope, currentNode, graph);
     }
     if(!expr.lhs)
-        return unwinds;
+        return;
 
     const usize argCount = expr.arguments.size();
     MVector<MStringView> argTypes(m_arena);
     MVector<u8> argIsMut(m_arena);
-    m_checker.buildCallArgHints(ownerClass, method, expr.arguments, scope, argTypes, argIsMut);
+    b8 hintsBuilt = false;
+    const auto ensureArgHints = [&](){
+        if(!hintsBuilt && argCount > 0u){
+            m_checker.buildCallArgHints(ownerClass, method, expr.arguments, scope, argTypes, argIsMut);
+            hintsBuilt = true;
+        }
+    };
 
     if(expr.lhs->kind == ExprKind::Identifier){
         const MStringView callee = expr.lhs->text;
         DiagnosticKind::Enum diagKind = DiagnosticKind::Assert;
         if(KeywordSemantics::TryParseDiagnosticKind(callee, diagKind))
-            return unwinds;
+            return;
 
         if(const ScopedVarInfo* localVar = TypeChecker::FindScopedVar(scope, callee)){
             if(localVar->lambdaExpr)
-                return unwinds || localVar->lambdaExpr->lambdaAllowsUnwind;
-            return true;
+                graph.addDep(graph.ensureLambdaNode(localVar->lambdaExpr), currentNode);
+            else
+                graph.markUnwinds(currentNode);
+            return;
         }
-        if(TypeChecker::FindTemplateParam(ownerClass, method, callee) != nullptr)
-            return true;
+        if(TypeChecker::FindTemplateParam(ownerClass, method, callee) != nullptr){
+            graph.markUnwinds(currentNode);
+            return;
+        }
 
-        if(const MethodDecl* fn = m_symbols.findFreeFunction(callee, &argCount, argTypes, argIsMut))
-            return unwinds || fn->allowsCppUnwind;
+        if(m_symbols.hasMultipleFreeFunctions(callee))
+            ensureArgHints();
+        if(const MethodDecl* fn = m_symbols.findFreeFunction(callee, &argCount, argTypes, argIsMut)){
+            recordMethodDep(fn, currentNode, graph);
+            return;
+        }
 
         const MStringView baseCallee = m_symbols.resolveBaseTypeName(callee);
-        if(const ClassDecl* ctorCls = m_symbols.findClass(baseCallee))
-            return unwinds || classCallCtorUnwinds(*ctorCls, expr.arguments, ownerClass, method, scope);
+        if(const ClassDecl* ctorCls = m_symbols.findClass(baseCallee)){
+            recordClassCallCtorDep(*ctorCls, expr.arguments, ownerClass, method, scope, currentNode, graph);
+            return;
+        }
 
         if(!m_symbols.hasTypeSymbol(baseCallee)){
-            if(const BuiltinFunctionInfo* fnInfo = FindBuiltinFunction(callee))
-                return unwinds || fnInfo->allowsCppUnwind;
+            if(const BuiltinFunctionInfo* fnInfo = FindBuiltinFunction(callee)){
+                if(fnInfo->allowsCppUnwind)
+                    graph.markUnwinds(currentNode);
+                return;
+            }
 
             if(const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(baseCallee)){
-                if(!__hidden_adhd_exception_spec_analyzer::IsProvenNothrowBuiltinConstructibleType(baseCallee, m_symbols))
-                    return true;
-                if(genericInfo->isArenaBacked && argCount > 0u)
-                    return true;
+                if(!__hidden_adhd_exception_spec_analyzer::IsProvenNothrowBuiltinConstructibleType(baseCallee, m_symbols) || (genericInfo->isArenaBacked && argCount > 0u)){
+                    graph.markUnwinds(currentNode);
+                    return;
+                }
                 TypeRef constructedRef(m_arena);
                 constructedRef.name = callee;
                 constructedRef.templateArgs = expr.callTemplateArgs;
                 if(m_layoutAnalyzer.requiresMotherArena(constructedRef)){
                     for(const Expr* arg : expr.arguments){
-                        if(arg && !m_checker.isRvalueTemporaryExpr(ownerClass, method, *arg, scope))
-                            return true;
+                        if(arg && !m_checker.isRvalueTemporaryExpr(ownerClass, method, *arg, scope)){
+                            graph.markUnwinds(currentNode);
+                            return;
+                        }
                     }
                 }
-                return unwinds;
+                return;
             }
 
             if(m_checker.isConstructibleTypeName(callee, baseCallee)
                 && __hidden_adhd_exception_spec_analyzer::IsProvenNothrowBuiltinConstructibleType(baseCallee, m_symbols)){
-                if(argCount > 0u){
-                    if(SymbolTable::IsArenaBackedContainer(baseCallee) || IsArenaFirstCtorType(baseCallee))
-                        return true;
-                }
-                return unwinds;
+                if(argCount > 0u && (SymbolTable::IsArenaBackedContainer(baseCallee) || IsArenaFirstCtorType(baseCallee)))
+                    graph.markUnwinds(currentNode);
+                return;
             }
         }
-        return true;
+        graph.markUnwinds(currentNode);
+        return;
     }
 
-    if(expr.lhs->kind == ExprKind::Lambda)
-        return unwinds || expr.lhs->lambdaAllowsUnwind;
+    if(expr.lhs->kind == ExprKind::Lambda){
+        graph.addDep(graph.ensureLambdaNode(expr.lhs), currentNode);
+        return;
+    }
 
     if(expr.lhs->kind == ExprKind::ThisMember && ownerClass){
         const b8 isConstThis = method ? m_checker.isThisConstInScope(*method, scope) : false;
-        if(const MethodDecl* m = m_symbols.findClassMethod(*ownerClass, expr.lhs->text, &argCount, isConstThis, false, argTypes, argIsMut))
-            return unwinds || m->allowsCppUnwind;
-        if(SymbolTable::FindClassField(*ownerClass, expr.lhs->text) != nullptr)
-            return true;
-        if(const BuiltinReceiverMethodInfo* inheritedRecv = m_symbols.findInheritedBuiltinReceiverMethod(ownerClass, nullptr, expr.lhs->text)){
-            if(const BuiltinReceiverSignatureInfo* sig = FindBuiltinReceiverSignature(inheritedRecv->receiverTypeName, expr.lhs->text))
-                return unwinds || sig->allowsCppUnwind;
-            return unwinds || inheritedRecv->allowsCppUnwind;
+        if(m_symbols.hasMultipleClassMethods(*ownerClass, expr.lhs->text, false))
+            ensureArgHints();
+        if(const MethodDecl* m = m_symbols.findClassMethod(*ownerClass, expr.lhs->text, &argCount, isConstThis, false, argTypes, argIsMut)){
+            recordMethodDep(m, currentNode, graph);
+            return;
         }
-        return true;
+        if(SymbolTable::FindClassField(*ownerClass, expr.lhs->text) != nullptr){
+            graph.markUnwinds(currentNode);
+            return;
+        }
+        if(const BuiltinReceiverMethodInfo* inheritedRecv = m_symbols.findInheritedBuiltinReceiverMethod(ownerClass, nullptr, expr.lhs->text)){
+            if(const BuiltinReceiverSignatureInfo* sig = FindBuiltinReceiverSignature(inheritedRecv->receiverTypeName, expr.lhs->text)){
+                if(sig->allowsCppUnwind)
+                    graph.markUnwinds(currentNode);
+            }
+            else if(inheritedRecv->allowsCppUnwind){
+                graph.markUnwinds(currentNode);
+            }
+            return;
+        }
+        graph.markUnwinds(currentNode);
+        return;
     }
 
     if(
@@ -849,18 +1015,26 @@ b8 ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const Met
         const MStringView memberName = expr.lhs->scopeChain[1];
         if(const ClassDecl* scopedCls = m_symbols.findClass(scopeName)){
             const b8 requirePublic = !m_symbols.canAccessPrivateMembers(*scopedCls, ownerClass);
-            if(const MethodDecl* m = m_symbols.findClassMethod(*scopedCls, memberName, &argCount, false, requirePublic, argTypes, argIsMut, true))
-                return unwinds || m->allowsCppUnwind;
-            if(SymbolTable::FindClassField(*scopedCls, memberName) != nullptr)
-                return true;
-            if(scopedCls->isExtern)
-                return true;
+            if(m_symbols.hasMultipleClassMethods(*scopedCls, memberName, true))
+                ensureArgHints();
+            if(const MethodDecl* m = m_symbols.findClassMethod(*scopedCls, memberName, &argCount, false, requirePublic, argTypes, argIsMut, true)){
+                recordMethodDep(m, currentNode, graph);
+                return;
+            }
+            if(SymbolTable::FindClassField(*scopedCls, memberName) != nullptr || scopedCls->isExtern){
+                graph.markUnwinds(currentNode);
+                return;
+            }
         }
         if(!m_symbols.hasTypeSymbol(expr.lhs->scopeChain[0])){
-            if(const BuiltinFunctionInfo* fnInfo = FindBuiltinScopedFunction(expr.lhs->scopeChain[0], memberName))
-                return unwinds || fnInfo->allowsCppUnwind;
+            if(const BuiltinFunctionInfo* fnInfo = FindBuiltinScopedFunction(expr.lhs->scopeChain[0], memberName)){
+                if(fnInfo->allowsCppUnwind)
+                    graph.markUnwinds(currentNode);
+                return;
+            }
         }
-        return true;
+        graph.markUnwinds(currentNode);
+        return;
     }
 
     if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs){
@@ -869,30 +1043,51 @@ b8 ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const Met
         const MStringView mName = expr.lhs->text;
         const b8 recvIsConst = method ? m_checker.isReceiverConst(ownerClass, *method, *expr.lhs->lhs, scope) : false;
 
-        if(TypeChecker::FindTemplateParam(ownerClass, method, recvBase) != nullptr)
-            return true;
+        if(TypeChecker::FindTemplateParam(ownerClass, method, recvBase) != nullptr){
+            graph.markUnwinds(currentNode);
+            return;
+        }
 
         if(const ClassDecl* cls = m_symbols.findClass(recvBase)){
             const b8 requirePublic = !m_symbols.canAccessPrivateMembers(*cls, ownerClass);
-            if(const MethodDecl* m = m_symbols.findClassMethod(*cls, mName, &argCount, recvIsConst, requirePublic, argTypes, argIsMut))
-                return unwinds || m->allowsCppUnwind;
-            if(SymbolTable::FindClassField(*cls, mName) != nullptr)
-                return true;
-            if(const BuiltinReceiverMethodInfo* inheritedRecv = m_symbols.findInheritedBuiltinReceiverMethod(cls, nullptr, mName)){
-                if(const BuiltinReceiverSignatureInfo* sig = FindBuiltinReceiverSignature(inheritedRecv->receiverTypeName, mName))
-                    return unwinds || sig->allowsCppUnwind;
-                return unwinds || inheritedRecv->allowsCppUnwind;
+            if(m_symbols.hasMultipleClassMethods(*cls, mName, false))
+                ensureArgHints();
+            if(const MethodDecl* m = m_symbols.findClassMethod(*cls, mName, &argCount, recvIsConst, requirePublic, argTypes, argIsMut)){
+                recordMethodDep(m, currentNode, graph);
+                return;
             }
-            return true;
+            if(SymbolTable::FindClassField(*cls, mName) != nullptr){
+                graph.markUnwinds(currentNode);
+                return;
+            }
+            if(const BuiltinReceiverMethodInfo* inheritedRecv = m_symbols.findInheritedBuiltinReceiverMethod(cls, nullptr, mName)){
+                if(const BuiltinReceiverSignatureInfo* sig = FindBuiltinReceiverSignature(inheritedRecv->receiverTypeName, mName)){
+                    if(sig->allowsCppUnwind)
+                        graph.markUnwinds(currentNode);
+                }
+                else if(inheritedRecv->allowsCppUnwind){
+                    graph.markUnwinds(currentNode);
+                }
+                return;
+            }
+            graph.markUnwinds(currentNode);
+            return;
         }
 
         if(recvTypeRef){
             if(const InterfaceDecl* ifaceDecl = m_symbols.findInterface(recvBase)){
-                if(!ifaceDecl->isExtern)
-                    return true;
-                if(const MethodDecl* m = m_symbols.findInterfaceMethod(*recvTypeRef, mName, &argCount, 0u, argTypes, argIsMut))
-                    return unwinds || m->allowsCppUnwind;
-                return true;
+                if(!ifaceDecl->isExtern){
+                    graph.markUnwinds(currentNode);
+                    return;
+                }
+                if(m_symbols.hasMultipleInterfaceMethods(*recvTypeRef, mName))
+                    ensureArgHints();
+                if(const MethodDecl* m = m_symbols.findInterfaceMethod(*recvTypeRef, mName, &argCount, 0u, argTypes, argIsMut)){
+                    recordMethodDep(m, currentNode, graph);
+                    return;
+                }
+                graph.markUnwinds(currentNode);
+                return;
             }
         }
 
@@ -903,19 +1098,31 @@ b8 ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const Met
                 || specialMethod == SpecialMethodKind::EcsEmplaceSystem
                 || specialMethod == SpecialMethodKind::EcsEmplaceComponent
                 || specialMethod == SpecialMethodKind::AssetLoadBinary
-            )
-                return true;
-            if(const BuiltinReceiverSignatureInfo* sig = FindBuiltinReceiverSignature(recvBase, mName))
-                return unwinds || sig->allowsCppUnwind;
-            if(const BuiltinReceiverMethodInfo* recvMethod = FindBuiltinReceiverMethod(recvBase, mName))
-                return unwinds || recvMethod->allowsCppUnwind;
-            if(const BuiltinMemberMethodInfo* memberMethod = FindBuiltinMemberMethod(mName))
-                return unwinds || memberMethod->allowsCppUnwind;
+            ){
+                graph.markUnwinds(currentNode);
+                return;
+            }
+            if(const BuiltinReceiverSignatureInfo* sig = FindBuiltinReceiverSignature(recvBase, mName)){
+                if(sig->allowsCppUnwind)
+                    graph.markUnwinds(currentNode);
+                return;
+            }
+            if(const BuiltinReceiverMethodInfo* recvMethod = FindBuiltinReceiverMethod(recvBase, mName)){
+                if(recvMethod->allowsCppUnwind)
+                    graph.markUnwinds(currentNode);
+                return;
+            }
+            if(const BuiltinMemberMethodInfo* memberMethod = FindBuiltinMemberMethod(mName)){
+                if(memberMethod->allowsCppUnwind)
+                    graph.markUnwinds(currentNode);
+                return;
+            }
         }
-        return true;
+        graph.markUnwinds(currentNode);
+        return;
     }
 
-    return true;
+    graph.markUnwinds(currentNode);
 }
 
 void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
@@ -930,11 +1137,14 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
         }
     }
 
+    UnwindGraph graph(m_arena);
+    MVector<ClassDecl*> nonExternClasses(m_arena);
+    nonExternClasses.reserve(unit.classes.size());
+
     for(ClassDecl* cls : unit.classes){
-        if(!cls)
+        if(!cls || cls->isExtern)
             continue;
-        if(cls->isExtern)
-            continue;
+        nonExternClasses.push_back(cls);
 
         const b8 hasRole = __hidden_adhd_exception_spec_analyzer::HasRoleContract(*cls);
         b8 hasNonTrivialInterfaceBase = false;
@@ -981,49 +1191,100 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                 m->allowsCppUnwind = false;
 
             __hidden_adhd_exception_spec_analyzer::ResetStmtLambdas(m->body);
+            (void)graph.registerMethod(m, __hidden_adhd_exception_spec_analyzer::CanClassHaveBodyUnwind(*m));
         }
+        (void)graph.registerClassDefaultCtor(cls);
     }
 
     for(MethodDecl* fn : unit.freeFunctions){
-        if(!fn)
-            continue;
-        if(fn->isExtern)
+        if(!fn || fn->isExtern)
             continue;
         if(!fn->exceptionProbes.empty()){
             __hidden_adhd_exception_spec_analyzer::ResetStmtLambdas(fn->body);
+            (void)graph.registerMethod(fn, false);
             continue;
         }
         fn->allowsCppUnwind = !fn->hasBody || fn->declaredBodylessInImport;
         __hidden_adhd_exception_spec_analyzer::ResetStmtLambdas(fn->body);
+        (void)graph.registerMethod(fn, __hidden_adhd_exception_spec_analyzer::CanFreeFunctionHaveBodyUnwind(*fn));
     }
 
-    const usize maxIterations = 64u;
-    for(usize iter = 0u; iter < maxIterations; ++iter){
-        b8 changed = false;
-        for(ClassDecl* cls : unit.classes){
-            if(!cls || cls->isExtern)
+    for(ClassDecl* cls : nonExternClasses){
+        const u32 clsDefaultNode = graph.findClassDefaultCtorNode(cls);
+        if(clsDefaultNode == UnwindGraph::s_InvalidNode)
+            continue;
+        if(cls->concreteBase){
+            const ClassDecl& base = *cls->concreteBase;
+            b8 baseHasUserCtor = false;
+            for(const MethodDecl* method : base.methods){
+                if(method && method->isConstructor){
+                    baseHasUserCtor = true;
+                    if(method->minArgCount == 0u)
+                        recordMethodDep(method, clsDefaultNode, graph);
+                }
+            }
+            if(!baseHasUserCtor && !base.isExtern)
+                graph.addDep(graph.findClassDefaultCtorNode(&base), clsDefaultNode);
+        }
+        const Span<const FieldDecl* const> fields = cls->orderedFields.empty() ? cls->fields : cls->orderedFields;
+        for(const FieldDecl* field : fields){
+            if(!field || field->isStatic || !field->type)
                 continue;
-            runFieldDefaultsPass(*cls, changed);
-            for(MethodDecl* m : cls->methods){
-                if(!m || m->isExtern || !m->hasBody)
-                    continue;
-                if(runMethodPass(cls, *m, changed))
-                    changed = true;
+            if(m_symbols.resolveRefMode(field->type) != ParamPassingMode::None)
+                continue;
+            const TypeRef* checkType = __hidden_adhd_exception_spec_analyzer::UnwrapArrayElementType(m_symbols, field->type);
+            if(!checkType)
+                continue;
+            const MStringView baseFieldType = m_symbols.resolveBaseTypeName(checkType->name);
+            if(const ClassDecl* fieldCls = m_symbols.findClass(baseFieldType)){
+                b8 fieldHasUserCtor = false;
+                for(const MethodDecl* method : fieldCls->methods){
+                    if(!method || !method->isConstructor)
+                        continue;
+                    fieldHasUserCtor = true;
+                    if(field->hasCtorInit){
+                        const usize argCount = field->ctorArgs.size();
+                        if(argCount >= method->minArgCount && argCount <= method->params.size())
+                            recordMethodDep(method, clsDefaultNode, graph);
+                    }
+                    else if(field->defaultExpr){
+                        recordMethodDep(method, clsDefaultNode, graph);
+                    }
+                    else if(method->minArgCount == 0u){
+                        recordMethodDep(method, clsDefaultNode, graph);
+                    }
+                }
+                if(!fieldHasUserCtor && !fieldCls->isExtern)
+                    graph.addDep(graph.findClassDefaultCtorNode(fieldCls), clsDefaultNode);
             }
         }
-        for(MethodDecl* fn : unit.freeFunctions){
-            if(!fn || fn->isExtern || !fn->hasBody)
-                continue;
-            if(runMethodPass(nullptr, *fn, changed))
-                changed = true;
-        }
-        if(!changed)
-            break;
     }
 
-    for(ClassDecl* cls : unit.classes){
-        if(!cls || cls->isExtern)
+    for(ClassDecl* cls : nonExternClasses){
+        const b8 skipImportedDefaultLambdas = cls->isImported && cls->templateParams.empty();
+        if(!skipImportedDefaultLambdas)
+            recordFieldDefaultsPass(*cls, graph);
+        for(MethodDecl* m : cls->methods){
+            if(!m || m->isExtern || !m->hasBody)
+                continue;
+            const u32 mNode = graph.findMethodNode(m);
+            if(skipImportedDefaultLambdas && (graph.unwinds[mNode] || !graph.canUnwind[mNode]))
+                continue;
+            recordMethodPass(cls, *m, mNode, graph);
+        }
+    }
+    for(MethodDecl* fn : unit.freeFunctions){
+        if(!fn || fn->isExtern || !fn->hasBody)
             continue;
+        const u32 fnNode = graph.findMethodNode(fn);
+        if(fn->isImported && fn->templateParams.empty() && (graph.unwinds[fnNode] || !graph.canUnwind[fnNode]))
+            continue;
+        recordMethodPass(nullptr, *fn, fnNode, graph);
+    }
+
+    graph.propagate();
+
+    for(ClassDecl* cls : nonExternClasses){
         for(MethodDecl* m : cls->methods){
             if(m && m->isDestructor && !m->forceNothrowContract && __hidden_adhd_exception_spec_analyzer::IsNothrowOverrideContract(*cls, *m, m_symbols, m_arena))
                 m->allowsCppUnwind = false;

@@ -11,7 +11,6 @@
 
 
 class FakeTrackedCursor : TrackedCursorService{
-    [cpp_base(TrackedCursorService, storage)]
     public FakeTrackedCursor(mut HeapStorage storage){}
 
     public u32 applyCount = 0u;
@@ -36,7 +35,6 @@ class FakeTrackedCursor : TrackedCursorService{
 }
 
 class FakeTrackedAccessibility : TrackedAccessibilityService{
-    [cpp_base(TrackedAccessibilityService, storage)]
     public FakeTrackedAccessibility(mut HeapStorage storage){}
 
     public usize callbackTrees = 0u;

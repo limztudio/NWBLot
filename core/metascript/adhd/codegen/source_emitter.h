@@ -52,6 +52,8 @@ public:
         m_activeOrderedFields = orderedFields;
     }
     void setInFieldInitializer(const b8 inFieldInit)const noexcept{ m_inFieldInitializer = inFieldInit; }
+    void setNoexceptLocalSubstitutions(const MStringMap<MString>* subs)const noexcept{ m_noexceptLocalSubstitutions = subs; }
+    void setNoexceptSubexprSubstitutions(const HashMap<const Expr*, MString, MetaArena>* subs)const noexcept{ m_noexceptSubexprSubstitutions = subs; }
     [[nodiscard]] MStringView lambdaExceptionSpec()const noexcept{ return m_allowsCppUnwind ? "" : "noexcept"; }
     [[nodiscard]] b8 inFieldInitializer()const noexcept{ return m_inFieldInitializer; }
     [[nodiscard]] Span<const TemplateParamDecl> activeTemplateParams()const noexcept{ return m_activeTemplateParams; }
@@ -123,8 +125,10 @@ private:
     mutable Span<const FieldDecl* const> m_activeOrderedFields{};
     mutable b8 m_inFieldInitializer = false;
     mutable b8 m_allowsCppUnwind = false;
-    mutable b8 m_inNoexceptLike = false;
+    mutable b8 m_inConditionalNoexcept = false;
     mutable b8 m_emittingScalarSimd = false;
+    mutable const MStringMap<MString>* m_noexceptLocalSubstitutions = nullptr;
+    mutable const HashMap<const Expr*, MString, MetaArena>* m_noexceptSubexprSubstitutions = nullptr;
     [[nodiscard]] b8 instantiatedStatementsNeedScratchArena(Span<const Stmt* const> statements)const;
     [[nodiscard]] b8 instantiatedExprNeedsScratchArena(const Expr* expr)const;
     mutable const TypeRef* m_activeCallerArenaReturnType = nullptr;

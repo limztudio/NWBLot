@@ -15,7 +15,6 @@
 
 
 class UnfocusedLoopRenderPass : IRenderPass{
-    [cpp_base(IRenderPass, graphics)]
     public UnfocusedLoopRenderPass(mut GraphicsRuntime graphics){}
     public b8 shouldRenderUnfocused()override{ return true; }
 }
@@ -25,7 +24,6 @@ class CollectionTestPass : IRenderPass{
     public u32 invalidationCount = 0u;
     public b8 valid = true;
 
-    [cpp_base(IRenderPass, graphics)]
     public CollectionTestPass(mut GraphicsRuntime graphics){}
 
     public b8 validateResources(in u32 width, in u32 height, in u32 samples)override{

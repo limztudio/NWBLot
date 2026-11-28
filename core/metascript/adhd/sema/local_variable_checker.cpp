@@ -223,7 +223,7 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         }
     }
     const MStringView effectiveVarBase = m_checker.resolveScopedVarBaseType(info);
-    const b8 isView = IsBorrowViewType(effectiveVarBase);
+    const b8 isView = m_checker.m_symbols.isBorrowViewType(effectiveVarBase);
     const b8 holdsReference = m_checker.wrappedReferenceType(info.type) || varRefMode != ParamPassingMode::None || isView;
     if(holdsReference){
         const Expr* init = stmt.expr ? stmt.expr : (stmt.isCtorInit && stmt.arguments.size() == 1u ? stmt.arguments[0] : nullptr);

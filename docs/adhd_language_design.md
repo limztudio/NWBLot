@@ -12,7 +12,7 @@
 - **Core Guarantees**:
   1. **Automatic arena propagation**: Root arena owners (`[arena]`, `[asset(...)]`, `[subsystem(...)]`, `[component(...)]`, `[system(...)]`) supply persistent storage. Ordinary arena-backed classes borrow their owner's arena automatically, and local temporary allocations borrow a stack-scoped `ScratchArena`. Explicit `*Arena` types are prohibited in `.adhd`.
   2. **Compile-time layout & serialization**: Independent fields in ordinary classes automatically reorder by alignment and size to minimize padding, while order-dependent classes preserve declaration order automatically. `[align(alignment)]` fixes power-of-two ABI alignment while keeping field order; `[serialize]` preserves authored order and generates binary codecs, `.nwb` metadata parsing, and `AssetRef<T>` dependency extraction.
-  3. **Explicit mutability, borrowing & lifetime checks**: Mandatory member access specifiers (`public`, `private`, `protected`), parameter modes (`in`, `mut`, `in borrow`, `in cpp_ref`, `mut forward`, `mut copy`), mandatory `this.` qualification, and compile-time lifetime checks for borrowed views and references.
+  3. **Explicit mutability, borrowing & lifetime checks**: Mandatory member access specifiers (`public`, `private`, `protected`), parameter modes (`in`, `mut`, `in borrow`, `mut forward`, `mut copy`), mandatory `this.` qualification, and compile-time lifetime checks for borrowed views and references.
   4. **Built-in parallel multithreading**: First-class `parallel_for` loops and `parallel` task DAG blocks lowered directly to `Core::CpuTaskScheduler` and `Core::CpuTaskScope`.
   5. **Typed C++ SDK interop**: Built-in `global/` and `core/` `extern` preludes, optional libclang C++ header import, explicit C++ unwind/operator/alias interop attributes, and separate `.h`/`.cpp` C++ boundary files bound via typed `extern` declarations (`native` blocks are retired and prohibited).
 
@@ -34,7 +34,7 @@
   - Ordinary `class` declarations are emitted `final` in C++ and cannot inherit from another `class` (composition over inheritance), permitting devirtualized calls and member layout reordering.
   - **Opt-in concrete inheritance (`[extensible]`)**: A non-template `[extensible] class` may serve as a single public authored concrete base for derived classes (`class Derived : Base`). `[extensible]` classes are noncopyable and nonmovable, construct the base before derived fields (forwarding the caller's arena when needed), require a default constructor on the base, support virtual destruction through the base, allow derived access to `public` and `protected` base members, and allow overriding inherited `interface` methods. Mark an intermediate derived class `[extensible]` to permit further derivation.
   - **Implementing `interface`s, `NoCopy` & `MoveOnly`**: A `class` may implement one or more `interface`s, opt into noncopyable/nonmovable semantics via `NoCopy` (`class Widget : IWidget, NoCopy`), or opt into move-only ownership via `MoveOnly` (`class Handle : MoveOnly`). `[arena]`, `[asset(...)]`, `[subsystem(...)]`, and `[system(...)]` classes inherit noncopyable framework bases automatically.
-  - **External polymorphic C++ bases (`[cpp_base(...)]`)**: A class may derive from a direct external `[cpp_flags(polymorphic_base)]` `extern class` or `interface` and forward constructor parameters via `[cpp_base(ExternalBase, first, second)]` on an inline constructor.
+  - **External polymorphic C++ bases**: A class may derive from a direct external polymorphic `extern class` or `interface` and automatically forward matching `mut` or `in borrow` constructor parameters (including implicit conversion operators resolved via libclang) to the base constructor.
   - **Mandatory `override` (No `virtual` Keyword)**: `interface` methods are abstract contracts without `virtual`. Every overriding method in an implementing or derived class must end with `override` (`public void execute()override;`, `public u32 id()const override;`). Omitting `override` on an overridden method, or marking a non-overriding method `override`, is a compile-time error.
 - **`interface` (Pure Polymorphic Contract — No Heap Boxing)**:
   - Contains method declarations only (no member fields) and cannot be instantiated by value or heap-boxed. An `interface` may itself inherit one or more base `interface`s (`interface IChild : IBase`).
@@ -136,8 +136,7 @@
     - `in T`: Read-only borrow (`CallTraits<T>::param_type`: value for small scalars/handles/SIMD vectors, `const T&` for larger types).
     - `mut T`: Mutable reference (`T&`); call sites must supply a mutable lvalue.
     - `in borrow T name`: Retained read-only reference; generated C++ always passes `const T&` even for small types. Inline constructors infer this automatically when assigning an `in` parameter or its subobject into a retained `in` field; out-of-line declarations and forwarding wrappers declare `in borrow` explicitly. Callers must pass a directly bindable lvalue with sufficient lifetime.
-    - `in cpp_ref T`: Used on `extern` SDK methods/overrides to preserve a C++ `const T&` parameter signature for small values in virtual overrides.
-    - `mut forward T` / `mut copy T`: Used in generic free functions (`noexcept_like(...)`) to accept either mutable lvalues or temporaries (`T&&` forwarding) or pass generic/integer parameters by value.
+    - `mut forward T` / `mut copy T`: Used in generic free functions to accept either mutable lvalues or temporaries (`T&&` forwarding) or pass generic/integer parameters by value.
   - **Fallible Return Shape**: Fallible value-producing functions and methods return `Expected<T>` (or `Expected<T, E>`) with `MakeUnexpected(...)` on failure rather than returning `b8` with an output parameter. Reserve `mut` parameters for in-out state mutations or caller-owned reusable buffers.
 - **Role of `const`**:
   1. **File-scope compile-time constants (`const T s_Name = expr;`)**: Lowers to `constexpr` / `inline constexpr` in C++.
@@ -152,11 +151,10 @@
   - Ternary `? :` and `goto` are prohibited.
   - Casting uses `cast<T>(x)` (`static_cast`) and `bit_cast<T>(x)` (`BitCast`); C-style casts, `as`, and `dynamic_cast` are prohibited.
   - Every `switch` `case` and `default` branch must terminate with `break;` or `return;`. `switch` accepts integers, `enum`s, strings (`String`, `StringView`, `CompactString`, `Name`), and equality-comparable classes.
-- **Exception Model (`noexcept`, `[cpp_unwind]`, `noexcept_like`)**:
+- **Exception Model (Automatic `noexcept` & Conditional `noexcept`)**:
   - `try`, `catch`, and `throw` statements are prohibited in `.adhd`.
-  - Generated functions, methods, constructors, destructors, and lambdas emit C++ `noexcept` by default.
-  - `[cpp_unwind]` allows an ordinary function, method, constructor, destructor, `interface` method, or override to propagate C++ exceptions (`noexcept(false)` on marked destructors; unmarked `noexcept` omitted on marked callables and nested lambdas). Overrides and derived interfaces cannot loosen a nonthrowing base declaration.
-  - Generic free function definitions may follow parameters with `noexcept_like(expr, ...)` (or `noexcept_like()` on a single-return body) to emit conditional `noexcept(...)` computed from unevaluated expressions and parameter destruction.
+  - Exception specifications (`noexcept` vs unwinding) are decided automatically by the compiler from body analysis, libclang-deduced `extern` noexcept contracts, interface/override contracts, and registered class roles (`[cpp_unwind]` and `noexcept_like(...)` are retired and prohibited).
+  - For non-recursive inline generic free functions declared and defined together, the compiler automatically synthesizes conditional `noexcept(...)` clauses from dependent body expressions and copied-parameter destructors.
 - **Built-In Diagnostics**:
   - `assert(cond);` / `assert(cond, "msg", ...);` -> `FOUNDATION_ASSERT` / `FOUNDATION_ASSERT_MSG`
   - `[essential] assert(...);` -> `FOUNDATION_FATAL_ASSERT` / `FOUNDATION_FATAL_ASSERT_MSG`
@@ -290,16 +288,12 @@ Numeric limits use postfix constants `T.min` and `T.max` (e.g., `u32.max`, `f32.
   - `interface`: `[asset("type_name")]` (`[reflect]` is prohibited on `interface` and `interface` methods; reflection is automatic)
   - `enum` / `flag`: `[reflect]` is prohibited (`enum`/`flag` reflection is automatic)
   - Member field: `[reflect]` (non-`public` fields only; `public` fields reflect automatically and cannot combine `[reflect]` with `[transient]`), `[transient]`
-  - Method / constructor: `[reflect]` (non-`public` regular methods only; prohibited on `public` methods, constructors, destructors, and `interface` methods), `[owner_result]`, `[cpp_unwind]`, `[cpp_rvalue_overload]`, `[cpp_explicit_bool]`, `[cpp_take_assignment]`, `[cpp_base(Base, param0, ...)]` (on constructors)
-  - Free function: `[cpp_unwind]`, `[asset_writer]`, `[cook_entry(...)]`, `[cook_sidecar(s_Ext)]`, `[gather_merge]`, `[cook_registrar]`, `[cook_document]`, `[volume_prepare]`, `[cook_setup]`
+  - Method / constructor: `[reflect]` (non-`public` regular methods only; prohibited on `public` methods, constructors, destructors, and `interface` methods), `[owner_result]`, `[cpp_rvalue_overload]`, `[cpp_explicit_bool]`, `[cpp_take_assignment]`
   - Diagnostics & scheduling: `[essential]` on `assert`/`info`/`warning`/`error`; `[core(...)]`, `[priority(...)]` on `parallel` / `parallel_for`
-  - `extern`: `[cpp_name("...")]`, `[cpp_header("<...>")]`, `[cpp_flags(...)]` on `extern` declarations
+  - `extern`: `[cpp_name("...")]`, `[cpp_header("<...>")]` on `extern` declarations (layout/behavior traits are auto-deduced via libclang)
 - **Asset Runtime & Cooking Declarations**:
   - Standalone and family asset registration: `register_asset Type using Registrar;` at file scope using `AssetCodecRegistration<Codec>`, `TypedAssetRegistration<Base, Type, Codec>` (or authored alias), `CompositeRootRegistration<Type>`, `NonStandaloneAssetRegistration<Type>`, or cook-side `FamilyCookRegistration<Family, Member, Codec, Policy>`.
-  - Cook attributes emit `NWB_COOK` registry/codec bindings from typed ADHD free functions:
-    - `[asset_writer]` on `b8 Write(in Asset asset, mut Vector<u8> output)`
-    - `[cook_entry("label", s_Prefix, ReadValue, document_only | document_and_value, quiet | log_failure [, CodecAlias])]` on entry builders returning `Expected<Asset>`
-    - `[cook_sidecar(s_Extension)]`, `[gather_merge]`, `[cook_registrar]`, `[cook_document]`, `[volume_prepare]`, `[cook_setup]`
+  - Framework cook entry points and codecs are registered explicitly via typed `register_asset` / `CookEntryRegistry` registrations (legacy free-function cook attributes are retired).
   - **Framework Registration Macros**: `extern registration MacroAlias(arg0, arg1);` with `[cpp_header("<...>"), cpp_name("C_MACRO")]` allows file-scope `registration MacroAlias(Label, Callback);` (e.g., `NWB_ADHD_GTEST` / `NWB_ADHD_GTEST_F` in `tests/common/gtest_macros.adhd`).
 
 ---
@@ -307,9 +301,7 @@ Numeric limits use postfix constants `T.min` and `T.max` (e.g., `u32.max`, `f32.
 ## 10. C++ Interop: Typed `extern` Preludes & Header Importer
 
 - **Typed `extern` Declarations**:
-  - `extern enum`, `extern flag`, `extern class`, `extern` functions/templates, `extern const`, and `extern registration` bind C++ APIs into `.adhd` type checking using `[cpp_header("<...>")]`, `[cpp_name("...")]`, and `[cpp_flags(...)]`:
-    - Type flags: `self_defaulted`, `small_value`, `borrow_view`, `binary_serializable`, `brace_init`, `equality_switch`, `non_thread_safe`, `map_key`, `arena_first_ctor`, `arena_omit_ctor`, `no_copy`, `no_assign`, `abstract`, `polymorphic_base`.
-    - Callable flags: `scratch_arena`, `borrow_view`, `platform_literal_arg0`, `byte_view_arg0`, `byte_view_arg1`, `unwind`.
+  - `extern enum`, `extern flag`, `extern class`, `extern` functions/templates, `extern const`, and `extern registration` bind C++ APIs into `.adhd` type checking using `[cpp_header("<...>")]` and `[cpp_name("...")]`, with type and callable traits (`self_defaulted`, `small_value`, `borrow_view`, `binary_serializable`, `brace_init`, `equality_switch`, `non_thread_safe`, arena constructor mode, copy/assignability, `abstract`, `polymorphic_base`, `scratch_arena`, byte-view/platform-literal masks, and `noexcept`) automatically deduced via libclang.
   - **Built-in Preludes & On-Demand Headers**: `export_global_prelude.adhd` (collecting `global/**/*.adhd`) and `export_core_prelude.adhd` (collecting `core/**/*.adhd`) are automatically parsed with the compiler. Semantic analysis tracks referenced unshadowed symbols (`requiredGlobalHeaders`) so generated headers include only the headers actually used. User declarations always shadow built-in exports.
 - **Authoring Boundary**:
   - Raw C++ `native` blocks are retired and prohibited in `.adhd`. C++ code (such as third-party SDK adapters, C-ABI interop, OS window/entry bootstrap in `loader/` and `logger/`, the ADHD compiler `core/metascript/`, and `pipeline/adhd_compiler/`) lives in separate `.h`/`.cpp` files bound into `.adhd` via typed `extern` declarations (`loader/project_entry.adhd`, `logger/rgd/decode.adhd`, `utilities/*_sdk.adhd`, etc.).
@@ -335,7 +327,7 @@ Numeric limits use postfix constants `T.min` and `T.max` (e.g., `u32.max`, `f32.
   ```
 - **Interface Constraints**: Multiple constraints separate with `+` (`<T : IComponent + IValidator>`).
 - **Compile-Time Value Parameters**: `<T, const usize Capacity>`.
-- **Generic Free Function Exceptions**: Generic free function definitions may use `noexcept_like(...)` together with `mut forward T` and `mut copy T`.
+- **Generic Free Function Exceptions**: Generic free function definitions automatically synthesize conditional `noexcept(...)` clauses alongside `mut forward T` and `mut copy T`.
 - **Per-Instantiation Layout & Reflection**: Each concrete template instantiation computes its own member layout optimization and reflection tables.
 
 ---

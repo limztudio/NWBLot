@@ -589,6 +589,24 @@ b8 SymbolTable::isSmallValueType(MStringView typeName)const noexcept{
     return false;
 }
 
+b8 SymbolTable::isBorrowViewType(const MStringView name)const noexcept{
+    const MStringView baseName = resolveBaseTypeName(name);
+    if(const ClassDecl* cls = findClass(baseName); cls && cls->isExtern)
+        return cls->isBorrowView;
+    if(hasTypeSymbol(baseName))
+        return false;
+    return IsBorrowViewType(baseName);
+}
+
+b8 SymbolTable::isNonThreadSafeContainer(const MStringView name)const noexcept{
+    const MStringView baseName = resolveBaseTypeName(name);
+    if(const ClassDecl* cls = findClass(baseName); cls && cls->isExtern)
+        return cls->isNonThreadSafeContainer;
+    if(hasTypeSymbol(baseName))
+        return false;
+    return IsNonThreadSafeContainer(baseName);
+}
+
 MStringView SymbolTable::findTypeNamespace(const MStringView name)const noexcept{
     const auto it = m_typeMap.find(name);
     return (it != m_typeMap.end()) ? it->second.cppNamespace : MStringView{};

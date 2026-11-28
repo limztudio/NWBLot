@@ -97,10 +97,10 @@ def run_layout_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         ("[cpp_unwind] void BadUnwind(){}", "unsupported attribute on callable"),
         ("class X : IGpuTaskGraphOutputLayerContributor{ public void acceptTaskGraphOutputLayer(in u64 generation, in QueueSubmissionToken token)override{} } [cpp_unwind] void Y(){}", "unsupported attribute on callable"),
         ("void Read(in cpp_ref u32 value){}", "expected"),
-        ("[cpp_flags(nothrow)] extern void BadNothrow();", "valid extern flag"),
-        ("[cpp_flags(no_copy)] extern class BadNoCopy;", "valid extern flag"),
-        ("[cpp_flags(small_value)] extern class BadSmallValue;", "valid extern flag"),
-        ("[cpp_flags(scratch_arena)] extern void BadScratchArena();", "valid extern flag"),
+        ("[cpp_flags(nothrow)] extern void BadNothrow();", "unsupported attribute on callable"),
+        ("[cpp_flags(no_copy)] extern class BadNoCopy;", "unsupported attribute on class"),
+        ("[cpp_flags(small_value)] extern class BadSmallValue;", "unsupported attribute on class"),
+        ("[cpp_flags(scratch_arena)] extern void BadScratchArena();", "unsupported attribute on callable"),
         ("[arena] extern class BadExternArena;", "unsupported attribute on class"),
         ("class Item{ [cpp_rvalue_overload] public b8 read(in u32 value){ return true; } }", "one mutable value"),
         ("[cpp_type_alias(Item, u32)] class Item{}", "distinct member name"),
@@ -364,14 +364,13 @@ def check_conditional_exception_spec(compiler: pathlib.Path, root: pathlib.Path)
     source = root / "visitor.adhd"
     output = root / "visitor_output"
     command = [str(compiler), "--input", str(source), "--output", str(output)]
-    visitor = "b8 Apply<F>(mut forward F visitor)noexcept_like(){ return cast<b8>(visitor()); }"
+    visitor = "b8 Apply<F>(mut forward F visitor){ return cast<b8>(visitor()); }"
+    multi_stmt = "u32 ApplyLocal<F>(mut forward F visitor){ const u32 v = cast<u32>(visitor()); return v; }"
     cases = (
         (visitor + "\nb8 Check(){ return Apply(lambda[]() -> b8{ return true; }); }", True, "F&& visitor)noexcept(noexcept(::DeclVal<void(*)(b8)noexcept>()("),
-        (visitor.replace("noexcept_like()", "noexcept_like(visitor())"), True, "noexcept(noexcept(visitor()))"),
-        (visitor.replace("forward F", "copy F").replace("noexcept_like()", "noexcept_like(visitor(), cast<b8>(visitor()))"), True, "IsNothrowDestructible_V<F> && noexcept(visitor()) && noexcept(static_cast<b8>(visitor()))"),
-        (visitor.replace("noexcept_like()", "noexcept_like(unknownArgument)"), False, "requires a visible parameter"),
-        (visitor.replace("return cast", "u32 unused = 0u; return cast"), False, "one return expression"),
-        (visitor.replace("forward F", "forward u32"), False, "unwrapped type parameter"),
+        (multi_stmt + "\nu32 CheckLocal(){ return ApplyLocal(lambda[]() -> u32{ return 1u; }); }", True, "noexcept(::DeclVal<void(*)(u32)noexcept>()(static_cast<u32>(visitor())))"),
+        (visitor.replace("forward F", "copy F"), True, "::IsNothrowDestructible_V<F> && noexcept(::DeclVal<void(*)(b8)noexcept>()("),
+        ("b8 BadManual<F>(mut forward F visitor)noexcept_like(){ return cast<b8>(visitor()); }", False, "expected '{' or ';'"),
     )
     platform_text = 'const PlatformStringView s_Reason = PlatformTextLiteral("invalid");'
     cases += (

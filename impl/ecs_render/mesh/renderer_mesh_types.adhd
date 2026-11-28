@@ -206,7 +206,7 @@ static_assert(align_of<InstanceGpuData>() >= align_of<f32x4>(), "InstanceGpuData
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ForEachMeshSourceBindingSlot<BindingHandler>(mut forward BindingHandler handler)noexcept_like(handler(cast<i32>(s_MeshBindingPosition), false)){
+void ForEachMeshSourceBindingSlot<BindingHandler>(mut forward BindingHandler handler){
     handler(cast<i32>(s_MeshBindingPosition), false);
     handler(cast<i32>(s_MeshBindingNormal), false);
     handler(cast<i32>(s_MeshBindingTangent), false);

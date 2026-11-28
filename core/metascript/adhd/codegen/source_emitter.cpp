@@ -577,9 +577,9 @@ void SourceEmitter::emitMethodBodyBlock(MString& out, const MethodDecl& method, 
         ParallelStatementEmitter(*this).emitTaskSchedulerPrologue(out, indent);
 
     const b8 prevUnwind = m_allowsCppUnwind;
-    const b8 prevNoexceptLike = m_inNoexceptLike;
-    m_allowsCppUnwind = method.allowsCppUnwind || !method.exceptionProbes.empty();
-    m_inNoexceptLike = !method.exceptionProbes.empty();
+    const b8 prevConditionalNoexcept = m_inConditionalNoexcept;
+    m_allowsCppUnwind = method.allowsCppUnwind || !method.synthesizedNoexceptClauses.empty();
+    m_inConditionalNoexcept = !method.synthesizedNoexceptClauses.empty();
     const b8 prevScalarSimd = m_emittingScalarSimd;
     m_emittingScalarSimd = true;
     const TypeRef* prevCallerReturnType = m_activeCallerArenaReturnType;
@@ -603,7 +603,7 @@ void SourceEmitter::emitMethodBodyBlock(MString& out, const MethodDecl& method, 
     m_parallelWorkerDepth = prevParallelWorkerDepth;
     m_activeCallerArenaReturnType = prevCallerReturnType;
     m_emittingScalarSimd = prevScalarSimd;
-    m_inNoexceptLike = prevNoexceptLike;
+    m_inConditionalNoexcept = prevConditionalNoexcept;
     m_allowsCppUnwind = prevUnwind;
     m_skippedCtorAssignExprs = nullptr;
 }
@@ -692,30 +692,18 @@ void SourceEmitter::emitConstructorNotNullInitializers(MString& out, const Span<
                 }
                 continue;
             }
-            if(!ctor.initializedCppBase.empty() && iface->name == ctor.initializedCppBase){
-                out.append(firstInit ? " : " : ", ");
-                firstInit = false;
-                m_typeEmitter.emitTypeCpp(out, *iface);
-                out.push_back('(');
-                for(usize i = 0u; i < ctor.cppBaseArguments.size(); ++i){
-                    if(i > 0u)
-                        out.append(", ");
-                    const MStringView argument = ctor.cppBaseArguments[i];
-                    out.append(argument.data(), argument.size());
-                }
-                out.push_back(')');
-                continue;
-            }
-            const InterfaceCtorForwardInfo* fwd = ContractSemantics::FindInterfaceCtorForward(m_symbols.resolveBaseTypeName(iface->name));
-            if(!fwd)
-                continue;
-            for(const ParamDecl& param : ctor.params){
-                if(param.type && !param.name.empty() && m_symbols.resolveBaseTypeName(param.type->name) == fwd->paramAdhdTypeName){
+            for(const MethodDecl::DeducedCppBaseInit& baseInit : ctor.deducedCppBaseInits){
+                if(baseInit.baseName == iface->name){
                     out.append(firstInit ? " : " : ", ");
                     firstInit = false;
-                    out.append(fwd->cppBaseType.data(), fwd->cppBaseType.size());
+                    m_typeEmitter.emitTypeCpp(out, *iface);
                     out.push_back('(');
-                    out.append(param.name.data(), param.name.size());
+                    for(usize i = 0u; i < baseInit.argNames.size(); ++i){
+                        if(i > 0u)
+                            out.append(", ");
+                        const MStringView argument = baseInit.argNames[i];
+                        out.append(argument.data(), argument.size());
+                    }
                     out.push_back(')');
                     break;
                 }

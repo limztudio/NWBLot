@@ -58,7 +58,7 @@ extern class GpuTimingSampleAttribution{
     b8 valid(...)const;
 };
 
-[cpp_header("<core/graphics/gpu_timing_types.h>"), cpp_name("::NWB::Core::GpuTimingRecordedSample"), cpp_flags(non_thread_safe)]
+[cpp_header("<core/graphics/gpu_timing_types.h>"), cpp_name("::NWB::Core::GpuTimingRecordedSample")]
 extern class GpuTimingRecordedSample{
     GpuTimingSampleAttribution attribution()const;
     void record(in GpuTimingSampleAttribution attribution)const;

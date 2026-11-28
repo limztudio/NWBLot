@@ -6,6 +6,8 @@
 
 
 #include <global/generic.h>
+#include <global/sync.h>
+#include <global/containers.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -44,6 +46,39 @@ public:
     virtual void ping() = 0;
 };
 
+struct BorrowViewPair{
+    ::AStringView first;
+    ::AStringView second;
+};
+
+struct BorrowRefHolder{
+    const ::u32& target;
+    explicit BorrowRefHolder(const ::u32& value)noexcept : target(value){}
+};
+
+struct MutableSample{
+    mutable ::u32 counter = 0u;
+};
+
+template<typename ArenaT>
+struct SyncGuardedVector{
+    ::Futex lock;
+    ::Vector<::u32, ArenaT> items;
+
+    explicit SyncGuardedVector(ArenaT& arena)noexcept
+        : items(arena)
+    {}
+};
+
+template<typename ArenaT>
+struct UnsyncVectorHolder{
+    ::Vector<::u32, ArenaT> items;
+
+    explicit UnsyncVectorHolder(ArenaT& arena)noexcept
+        : items(arena)
+    {}
+};
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -56,6 +91,7 @@ public:
 
 void ExtOpaque();
 void ExtNothrow()noexcept;
+[[nodiscard]] inline ::AStringView ExtBorrowSubstr(::AStringView text)noexcept{ return text.substr(0u); }
 
 struct ExtObj{
     void opaqueMethod();

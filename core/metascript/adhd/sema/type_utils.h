@@ -345,6 +345,7 @@ struct BuiltinFunctionInfo{
     u32 explicitTypeParamMask = 0u;
     u32 byteViewArgMask = 0u;
     u32 platformLiteralArgMask = 0u;
+    b8 isResolvedExtern = false;
 };
 
 struct BuiltinGlobalConstantInfo{

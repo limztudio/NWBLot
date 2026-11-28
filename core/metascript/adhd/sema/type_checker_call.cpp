@@ -293,7 +293,7 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<const ScopedVarI
                 }
             }
             else if(
-                IsNonThreadSafeContainer(objType)
+                m_symbols.isNonThreadSafeContainer(objType)
                 && m_parallelDepth > 0u
                 && (isMutatingContainerOp || (!builtinRecvInfo && !targetBuiltinMemberInfo && !(invokedFuncType && invokedFuncType->isFuncType) && !recvIsConst))
             ){

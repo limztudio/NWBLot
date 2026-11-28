@@ -10,7 +10,7 @@ extern class CookEntryParseContext{
     u32 nwbSubIndex;
 };
 
-[cpp_header("<core/assets/cook_entry_registry.h>"), cpp_name("::NWB::Core::Assets::CookEntryPathHashSet"), cpp_flags(non_thread_safe)]
+[cpp_header("<core/assets/cook_entry_registry.h>"), cpp_name("::NWB::Core::Assets::CookEntryPathHashSet")]
 extern class CookEntryPathHashSet{
     b8 empty()const;
 };

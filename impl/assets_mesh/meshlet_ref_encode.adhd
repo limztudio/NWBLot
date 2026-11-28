@@ -21,11 +21,7 @@ const PlatformStringView s_EncodedRefByteCountLimitMessage = PlatformTextLiteral
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 MeshletFailureResult(in b8 result){
-    return result;
-}
-
-void AppendMeshletRefDelta<Output>(in u32 delta, in MeshletRefDeltaWidth width, mut Output bytes)noexcept_like(AppendOutputByte(bytes, cast<u8>(0u))){
+void AppendMeshletRefDelta<Output>(in u32 delta, in MeshletRefDeltaWidth width, mut Output bytes){
     assert(MeshletRefDeltaFitsWidth(delta, width), "delta exceeds its encoding width");
     AppendOutputByte(bytes, cast<u8>(delta & s_MeshletPackedByteMask));
     if(width == MeshletRefDeltaWidth::U8)
@@ -52,7 +48,7 @@ void AppendMeshletChannelDeltas<Ref, Projection, Output>(
     in MeshletRefDeltaWidth width,
     in Projection project,
     mut Output bytes
-)noexcept_like(AppendOutputByte(bytes, cast<u8>(0u)), cast<u32>(project(refs[0u]))){
+){
     for(u32 i = 0u; i < count; ++i){
         const u32 index = project(refs[offset + i]);
         assert(index >= base, "meshlet reference is below its channel base");
@@ -71,11 +67,6 @@ b8 ValidateEncodedMeshletRefDeltas<FailureHandler>(
     in Span<u8> attributeDeltas,
     in b8 skinRequired,
     mut copy FailureHandler onFailure
-)noexcept_like(
-    MeshletFailureResult(onFailure(index, s_InvalidEncodedRefWidthMessage)),
-    MeshletFailureResult(onFailure(index, s_EncodedRefByteCountMismatchMessage)),
-    MeshletFailureResult(onFailure(index, s_EncodedPositionRefDecodeMismatchMessage)),
-    MeshletFailureResult(onFailure(index, s_EncodedAttributeRefDecodeMismatchMessage))
 ){
     switch(CheckEncodedMeshletRefDeltas(meshlet, positionOffset, attributeOffset, positions, attributes, positionDeltas, attributeDeltas, skinRequired)){
     case EncodedMeshletRefDeltaStatus::InvalidWidth:
@@ -102,18 +93,6 @@ b8 EncodeMeshletRefRange<FailureHandler, PositionOutput, AttributeOutput>(
     mut PositionOutput positionDeltas,
     mut AttributeOutput attributeDeltas,
     mut copy usize index
-)noexcept_like(
-    ClearByteOutput(positionDeltas), ClearByteOutput(attributeDeltas),
-    ReserveByteOutput(positionDeltas, positions.size() * size_of<MeshletPositionStreamRef>()),
-    ReserveByteOutput(attributeDeltas, attributes.size() * size_of<MeshletAttributeStreamRef>()),
-    MeshletFailureResult(onFailure(index, s_EmptyMeshletRefRangeMessage)),
-    MeshletFailureResult(onFailure(index, s_StaticMeshletSkinRefMessage)),
-    MeshletFailureResult(onFailure(index, s_EncodedRefByteOffsetLimitMessage)),
-    cast<b8>(ByteOutputSize(positionDeltas) > cast<usize>(u32.max) || ByteOutputSize(attributeDeltas) > cast<usize>(u32.max)),
-    cast<u32>(ByteOutputSize(positionDeltas)), cast<u32>(ByteOutputSize(attributeDeltas)),
-    AppendOutputByte(positionDeltas, cast<u8>(0u)), AppendOutputByte(attributeDeltas, cast<u8>(0u)),
-    AssertionCheck(ValidateEncodedMeshletRefDeltas(meshlets[0u], index, 0u, 0u, positions, attributes, ByteOutputView(positionDeltas), ByteOutputView(attributeDeltas), skinRequired, onFailure)),
-    MeshletFailureResult(onFailure(meshlets.size(), s_EncodedRefByteCountLimitMessage))
 ){
     ClearByteOutput(positionDeltas);
     ClearByteOutput(attributeDeltas);
@@ -161,7 +140,7 @@ b8 EncodeMeshletRefDeltas<PositionOutput, AttributeOutput, FailureHandler>(
     mut Span<MeshletDesc> meshlets,
     mut PositionOutput positionDeltas,
     mut AttributeOutput attributeDeltas
-)noexcept_like(){
+){
     return EncodeMeshletRefRange(positions, attributes, skinRequired, onFailure, meshlets, positionDeltas, attributeDeltas, cast<usize>(0u));
 }
 

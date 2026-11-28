@@ -599,7 +599,7 @@ b8 TypeChecker::isOwnedStackLocalVar(const ScopedVarInfo& local)const noexcept{
     return !local.isParam
         && local.mode == ParamPassingMode::None
         && m_symbols.resolveRefMode(local.type) == ParamPassingMode::None
-        && !IsBorrowViewType(resolveScopedVarBaseType(local));
+        && !m_symbols.isBorrowViewType(resolveScopedVarBaseType(local));
 }
 
 const TypeRef* TypeChecker::wrappedReferenceType(const TypeRef* wrapper)const noexcept{

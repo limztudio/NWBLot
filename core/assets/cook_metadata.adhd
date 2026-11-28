@@ -35,7 +35,7 @@ extern class AssetDocumentMetadataParseContext{
     ParsedAssetMetadata parsedMetadata;
 };
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::AssetPairedSidecarRule"), cpp_flags(borrow_view)]
+[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::AssetPairedSidecarRule")]
 extern class AssetPairedSidecarRule{
     StringView sidecarExtension;
 };

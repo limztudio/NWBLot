@@ -32,7 +32,6 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
     decl->isExtern = isExtern;
     m_cursor.advance();
 
-    b8 seenExternFlags = false;
     b8 seenExplicitArena = false;
     SourceSpan explicitArenaSpan{};
     b8 seenExplicitReflect = false;
@@ -40,8 +39,6 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
     for(const ParsedAttribute& attr : attributes){
         b8 matchedAttr = false;
         if(!tryParseExternAttribute(attr, decl->cppExportName, decl->requiredHeader, isExtern, matchedAttr))
-            return nullptr;
-        if(!matchedAttr && !tryParseExternClassAttribute(attr, *decl, isExtern, seenExternFlags, matchedAttr))
             return nullptr;
 #define NWB_ADHD_EXPORT_CLASS_FLAG_ATTRIBUTE(attrName, declField) \
         if(!matchedAttr && !isExtern && attr.name == attrName && attr.arguments.empty()){ \
@@ -149,43 +146,6 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
     while(m_cursor.match(TokenType::Semicolon)){}
 
     return decl;
-}
-
-b8 DeclParser::tryParseExternClassAttribute(const ParsedAttribute& attr, ClassDecl& outClass, const b8 isExtern, b8& inOutSeenFlags, b8& outMatched){
-    outMatched = false;
-    if(!isExtern)
-        return true;
-
-    MStringView duplicateError;
-    MStringView argError;
-    const ExternAttributeKind::Enum kind = KeywordSemantics::TryParseExternAttribute(attr.name, &duplicateError, &argError);
-    if(kind == ExternAttributeKind::CppFlags){
-        if(inOutSeenFlags){
-            m_cursor.error(attr.line, attr.column, duplicateError);
-            return false;
-        }
-        if(attr.arguments.empty()){
-            m_cursor.error(attr.line, attr.column, argError);
-            return false;
-        }
-        for(const ParsedAttributeArg& arg : attr.arguments){
-            ExternTypeFlagKind::Enum flagKind = ExternTypeFlagKind::None;
-            if(arg.kind != TokenType::Identifier || !KeywordSemantics::TryParseExternTypeFlag(arg.text, flagKind)){
-                m_cursor.error(attr.line, attr.column, argError);
-                return false;
-            }
-            switch(flagKind){
-            case ExternTypeFlagKind::BorrowView:         outClass.isBorrowView = true; break;
-            case ExternTypeFlagKind::NonThreadSafe:      outClass.isNonThreadSafeContainer = true; break;
-            default: break;
-            }
-        }
-        inOutSeenFlags = true;
-        outMatched = true;
-        return true;
-    }
-
-    return true;
 }
 
 void DeclParser::parseClassMethodQualifiers(MethodDecl& method){

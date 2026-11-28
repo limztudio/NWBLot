@@ -2,16 +2,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::DirectoryEntry"), cpp_flags(non_thread_safe)]
+[cpp_name("::DirectoryEntry")]
 extern class DirectoryEntry{
     Expected<b8, ErrorCode> isRegularFile(...)const;
     Path path(...)const;
 };
 
-[cpp_name("::DirectoryIterator"), cpp_flags(non_thread_safe)]
+[cpp_name("::DirectoryIterator")]
 extern class DirectoryIterator;
 
-[cpp_name("::RecursiveDirectoryIterator"), cpp_flags(non_thread_safe)]
+[cpp_name("::RecursiveDirectoryIterator")]
 extern class RecursiveDirectoryIterator;
 
 

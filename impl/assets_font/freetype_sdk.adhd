@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets_font/freetype_sdk.h>"), cpp_name("::NWB::FontSdk::FreeTypeBitmapView"), cpp_flags(borrow_view)]
+[cpp_header("<impl/assets_font/freetype_sdk.h>"), cpp_name("::NWB::FontSdk::FreeTypeBitmapView")]
 extern class FreeTypeBitmapView{
     Span<u8> pixels;
     u32 width;

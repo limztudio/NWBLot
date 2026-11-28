@@ -222,13 +222,159 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
         }
     }
 
+    const auto isClauseIdentChar = [](const MChar ch)noexcept -> b8{
+        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_';
+    };
+    const auto clausesMentionIdentifier = [&](const Span<const MString> clauses, const MStringView ident)noexcept -> b8{
+        if(ident.empty())
+            return false;
+        for(const MString& clause : clauses){
+            const MStringView text(clause.data(), clause.size());
+            usize pos = 0u;
+            while(pos + ident.size() <= text.size()){
+                const usize hit = text.find(ident, pos);
+                if(hit == MStringView::npos)
+                    break;
+                const b8 leftOk = (hit == 0u) || !isClauseIdentChar(text[hit - 1u]);
+                const usize endPos = hit + ident.size();
+                const b8 rightOk = (endPos >= text.size()) || !isClauseIdentChar(text[endPos]);
+                if(leftOk && rightOk)
+                    return true;
+                pos = hit + 1u;
+            }
+        }
+        return false;
+    };
+    const auto typeRefUsesLocalClass = [&](const auto& self, const TypeRef& type, const MStringView className, const u32 depth)noexcept -> b8{
+        if(depth > 16u)
+            return false;
+        if(type.name == className)
+            return true;
+        if(const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(&type)){
+            if(unwrapped != &type && self(self, *unwrapped, className, depth + 1u))
+                return true;
+        }
+        if(type.isFuncType){
+            if(type.funcReturnType && self(self, *type.funcReturnType, className, depth + 1u))
+                return true;
+            for(const FuncParamType& fp : type.funcParams){
+                if(fp.type && self(self, *fp.type, className, depth + 1u))
+                    return true;
+            }
+        }
+        for(const TypeArg& targ : type.templateArgs){
+            if(targ.type && self(self, *targ.type, className, depth + 1u))
+                return true;
+        }
+        return false;
+    };
+    const auto fnDependsOnClass = [&](const MethodDecl& fn, const MStringView className)noexcept -> b8{
+        if(fn.synthesizedNoexceptClauses.empty())
+            return false;
+        if(fn.returnType && typeRefUsesLocalClass(typeRefUsesLocalClass, *fn.returnType, className, 0u))
+            return true;
+        for(const ParamDecl& p : fn.params){
+            if(p.type && typeRefUsesLocalClass(typeRefUsesLocalClass, *p.type, className, 0u))
+                return true;
+        }
+        return clausesMentionIdentifier(Span<const MString>(fn.synthesizedNoexceptClauses.data(), fn.synthesizedNoexceptClauses.size()), className);
+    };
+    const auto fnNeedsPostClassConst = [&](const MethodDecl& fn)noexcept -> b8{
+        if(fn.synthesizedNoexceptClauses.empty() || postClassConsts.empty())
+            return false;
+        const Span<const MString> clauses(fn.synthesizedNoexceptClauses.data(), fn.synthesizedNoexceptClauses.size());
+        for(const Stmt* c : postClassConsts){
+            if(c && clausesMentionIdentifier(clauses, c->name))
+                return true;
+        }
+        return false;
+    };
+    const auto fnDependsOnOtherFreeFn = [&](const MethodDecl& fn, const MStringView otherName)noexcept -> b8{
+        if(fn.synthesizedNoexceptClauses.empty() || otherName.empty() || otherName == fn.name)
+            return false;
+        return clausesMentionIdentifier(Span<const MString>(fn.synthesizedNoexceptClauses.data(), fn.synthesizedNoexceptClauses.size()), otherName);
+    };
+
     const b8 emitFreeFnPrototypesEarly = !unit.classes.empty() || unit.freeFunctions.size() > 1u;
+    MVector<u8> freeFnPrototypeEmitted(unit.freeFunctions.size(), 0u, m_arena);
     if(emitFreeFnPrototypesEarly){
-        for(const MethodDecl* fn : unit.freeFunctions){
-            if(fn && !fn->isImported && !fn->isExtern)
+        for(usize fnIdx = 0u; fnIdx < unit.freeFunctions.size(); ++fnIdx){
+            const MethodDecl* fn = unit.freeFunctions[fnIdx];
+            if(!fn || fn->isImported || fn->isExtern)
+                continue;
+            b8 deferProto = fnNeedsPostClassConst(*fn);
+            if(!deferProto && !fn->synthesizedNoexceptClauses.empty()){
+                for(const ClassDecl* cls : localClasses){
+                    if(cls && fnDependsOnClass(*fn, cls->name)){
+                        deferProto = true;
+                        break;
+                    }
+                }
+            }
+            if(!deferProto && !fn->synthesizedNoexceptClauses.empty()){
+                for(const MethodDecl* otherFn : unit.freeFunctions){
+                    if(otherFn && !otherFn->isImported && !otherFn->isExtern && !otherFn->synthesizedNoexceptClauses.empty()
+                        && fnDependsOnOtherFreeFn(*fn, otherFn->name)){
+                        deferProto = true;
+                        break;
+                    }
+                }
+            }
+            if(!deferProto){
                 m_sourceEmitter.emitOutOfClassCallable(out, nullptr, *fn, false, false, true);
+                freeFnPrototypeEmitted[fnIdx] = 1u;
+            }
         }
     }
+
+    const auto emitReadyDeferredFreeFns = [&](
+        const Span<const ClassDecl* const> sortedLocalClasses,
+        const Span<const u8> localClassReady,
+        const b8 postClassConstsReady
+    ){
+        if(!emitFreeFnPrototypesEarly)
+            return;
+        b8 fnProgress = true;
+        while(fnProgress){
+            fnProgress = false;
+            for(usize fnIdx = 0u; fnIdx < unit.freeFunctions.size(); ++fnIdx){
+                if(freeFnPrototypeEmitted[fnIdx] != 0u)
+                    continue;
+                const MethodDecl* fn = unit.freeFunctions[fnIdx];
+                if(!fn || fn->isImported || fn->isExtern){
+                    freeFnPrototypeEmitted[fnIdx] = 1u;
+                    continue;
+                }
+                if(!postClassConstsReady && fnNeedsPostClassConst(*fn))
+                    continue;
+                b8 depsReady = true;
+                for(usize depIdx = 0u; depIdx < sortedLocalClasses.size(); ++depIdx){
+                    if(localClassReady[depIdx] != 0u || !sortedLocalClasses[depIdx])
+                        continue;
+                    if(fnDependsOnClass(*fn, sortedLocalClasses[depIdx]->name)){
+                        depsReady = false;
+                        break;
+                    }
+                }
+                if(depsReady){
+                    for(usize otherIdx = 0u; otherIdx < unit.freeFunctions.size(); ++otherIdx){
+                        if(otherIdx == fnIdx || freeFnPrototypeEmitted[otherIdx] != 0u)
+                            continue;
+                        const MethodDecl* otherFn = unit.freeFunctions[otherIdx];
+                        if(otherFn && !otherFn->isImported && !otherFn->isExtern && fnDependsOnOtherFreeFn(*fn, otherFn->name)){
+                            depsReady = false;
+                            break;
+                        }
+                    }
+                }
+                if(!depsReady)
+                    continue;
+                m_sourceEmitter.emitOutOfClassCallable(out, nullptr, *fn, false, false, true);
+                freeFnPrototypeEmitted[fnIdx] = 1u;
+                fnProgress = true;
+            }
+        }
+    };
 
     if(!localClasses.empty() || !unit.templateInstantiations.empty()){
         MVector<const ClassDecl*> sortedLocalClasses(m_arena);
@@ -287,6 +433,11 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
         };
 
         emitReadyInstantiations();
+        emitReadyDeferredFreeFns(
+            Span<const ClassDecl* const>(sortedLocalClasses.data(), sortedLocalClasses.size()),
+            Span<const u8>(localClassReady.data(), localClassReady.size()),
+            false
+        );
         for(usize idx = 0u; idx < sortedLocalClasses.size(); ++idx){
             const ClassDecl* classDecl = sortedLocalClasses[idx];
             if(!classDecl)
@@ -294,6 +445,11 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
             emitClassDecl(out, *classDecl);
             localClassReady[idx] = 1u;
             emitReadyInstantiations();
+            emitReadyDeferredFreeFns(
+                Span<const ClassDecl* const>(sortedLocalClasses.data(), sortedLocalClasses.size()),
+                Span<const u8>(localClassReady.data(), localClassReady.size()),
+                false
+            );
         }
         for(usize idx = 0u; idx < unit.templateInstantiations.size(); ++idx){
             if(instEmitted[idx] == 0u && unit.templateInstantiations[idx] && !unit.templateInstantiations[idx]->isImported)
@@ -322,13 +478,28 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
 
     emitGlobalConstBucket(Span<const Stmt* const>(postClassConsts.data(), postClassConsts.size()));
 
-    for(const MethodDecl* fn : unit.freeFunctions){
+    if(emitFreeFnPrototypesEarly){
+        emitReadyDeferredFreeFns({}, {}, true);
+        for(usize fnIdx = 0u; fnIdx < unit.freeFunctions.size(); ++fnIdx){
+            if(freeFnPrototypeEmitted[fnIdx] != 0u)
+                continue;
+            const MethodDecl* fn = unit.freeFunctions[fnIdx];
+            if(!fn || fn->isImported || fn->isExtern)
+                continue;
+            m_sourceEmitter.emitOutOfClassCallable(out, nullptr, *fn, false, false, true);
+            freeFnPrototypeEmitted[fnIdx] = 1u;
+        }
+    }
+
+    for(usize fnIdx = 0u; fnIdx < unit.freeFunctions.size(); ++fnIdx){
+        const MethodDecl* fn = unit.freeFunctions[fnIdx];
         if(!fn || fn->isImported || fn->isExtern)
             continue;
         const b8 emitInlineBody = ShouldEmitCallableInHeader(nullptr, *fn);
-        if(emitFreeFnPrototypesEarly && !emitInlineBody)
+        const b8 hasPrototype = (freeFnPrototypeEmitted[fnIdx] != 0u);
+        if(hasPrototype && !emitInlineBody)
             continue;
-        m_sourceEmitter.emitOutOfClassCallable(out, nullptr, *fn, emitInlineBody, true, !emitFreeFnPrototypesEarly);
+        m_sourceEmitter.emitOutOfClassCallable(out, nullptr, *fn, emitInlineBody, true, !hasPrototype);
     }
 
     for(const StaticAssertion& assertion : unit.staticAssertions){

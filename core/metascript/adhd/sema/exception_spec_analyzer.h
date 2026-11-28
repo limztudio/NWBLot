@@ -41,6 +41,7 @@ public:
 
 private:
     struct UnwindGraph;
+    struct PendingGenericCallDep;
 
     void recordMethodDep(const MethodDecl* target, u32 dependentNode, UnwindGraph& graph)const;
     void recordClassDefaultCtorDep(const ClassDecl& cls, b8 requirePublic, u32 dependentNode, UnwindGraph& graph)const;

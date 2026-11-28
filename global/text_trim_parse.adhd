@@ -69,10 +69,10 @@ extern String TrimCopy(in auto a0);
 [cpp_name("::TrimInPlace")]
 extern void TrimInPlace(mut String a0);
 
-[cpp_name("::TrimLeftView"), cpp_flags(borrow_view)]
+[cpp_name("::TrimLeftView")]
 extern StringView TrimLeftView(in StringView a0);
 
-[cpp_name("::TrimView"), cpp_flags(borrow_view)]
+[cpp_name("::TrimView")]
 extern StringView TrimView(in StringView a0);
 
 [cpp_name("::TryDecodeUtf8CodePoint")]

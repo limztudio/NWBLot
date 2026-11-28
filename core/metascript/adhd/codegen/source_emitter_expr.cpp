@@ -139,6 +139,13 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
 
     if(expr.moveAtLastUse){
         out.append("::Move(");
+        if(m_noexceptLocalSubstitutions){
+            if(const auto it = m_noexceptLocalSubstitutions->find(expr.text); it != m_noexceptLocalSubstitutions->end()){
+                out.append(it->second.data(), it->second.size());
+                out.push_back(')');
+                return;
+            }
+        }
         out.append(expr.text.data(), expr.text.size());
         out.push_back(')');
         return;
@@ -152,12 +159,33 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
     if(tryEmitScalarFloatExpr(out, expr))
         return;
 
+    if(m_noexceptSubexprSubstitutions){
+        if(const auto it = m_noexceptSubexprSubstitutions->find(&expr); it != m_noexceptSubexprSubstitutions->end()){
+            if(expr.derefNotNull)
+                out.append("(*");
+            out.append(it->second.data(), it->second.size());
+            if(expr.derefNotNull)
+                out.push_back(')');
+            return;
+        }
+    }
+
     switch(expr.kind){
     case ExprKind::IntegerLiteral:
     case ExprKind::FloatLiteral:
     case ExprKind::DoubleLiteral:
     case ExprKind::BoolLiteral:
     case ExprKind::Identifier:{
+        if(m_noexceptLocalSubstitutions){
+            if(const auto it = m_noexceptLocalSubstitutions->find(expr.text); it != m_noexceptLocalSubstitutions->end()){
+                if(expr.derefNotNull)
+                    out.append("(*");
+                out.append(it->second.data(), it->second.size());
+                if(expr.derefNotNull)
+                    out.push_back(')');
+                break;
+            }
+        }
         if(expr.derefNotNull){
             out.append("(*");
             out.append(expr.text.data(), expr.text.size());
@@ -513,7 +541,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 const TypeRef* underlying = m_symbols.unwrapTypeAlias(&argument);
                 const TypeRef& view = underlying ? *underlying : argument;
                 if(m_symbols.resolveRefMode(&argument) == ParamPassingMode::Mut && !m_symbols.hasTypeSymbol(view.name)
-                    && IsBorrowViewType(view.name) && view.templateArgs.size() == 1u && view.templateArgs[0].type){
+                    && m_symbols.isBorrowViewType(view.name) && view.templateArgs.size() == 1u && view.templateArgs[0].type){
                     m_typeEmitter.emitParamTypeCpp(out, ParamPassingMode::Mut, view, false);
                     out.push_back('&');
                 }
@@ -663,7 +691,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
         }
         out.push_back(']');
         m_typeEmitter.emitParamListCpp(out, expr.lambdaParams, expr.lambdaInjectsCallerArena);
-        const b8 lambdaUnwinds = expr.lambdaAllowsUnwind || m_inNoexceptLike;
+        const b8 lambdaUnwinds = expr.lambdaAllowsUnwind || m_inConditionalNoexcept;
         out.append(lambdaUnwinds ? "" : "noexcept").append(" -> ");
         if(expr.lambdaReturnType)
             m_typeEmitter.emitReturnTypeCpp(out, *expr.lambdaReturnType);

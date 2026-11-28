@@ -32,7 +32,7 @@ using namespace CppHeaderImportDetail;
 
 
 inline constexpr u32 s_ExternTraitCacheMagic = 0x4E574254u;
-inline constexpr u32 s_ExternTraitCacheVersion = 9u;
+inline constexpr u32 s_ExternTraitCacheVersion = 12u;
 inline constexpr usize s_MaxMemoryCacheEntries = 256u;
 
 inline constexpr MStringView s_TraitProbeNamespace = "__nwb_adhd_trait_probe";
@@ -71,6 +71,7 @@ struct CppParamInfo{
     b8 isBinaryByteView = false;
     b8 isPlatformTCharLiteralRef = false;
     b8 isRecordType = false;
+    b8 isBorrowableSource = false;
 };
 
 struct CppCallableCandidate{
@@ -82,6 +83,7 @@ struct CppCallableCandidate{
     b8 isConstructor = false;
     b8 isOperator = false;
     b8 isNothrow = false;
+    b8 returnsBorrowedView = false;
     MVector<CppParamInfo> params;
 
     explicit CppCallableCandidate(MetaArena& arena)noexcept
@@ -91,6 +93,7 @@ struct CppCallableCandidate{
 
 struct CachedMethodOutcome{
     b8 allowsCppUnwind = true;
+    b8 returnsBorrowedView = false;
     u32 byteViewArgMask = 0u;
     u32 platformLiteralArgMask = 0u;
     MVector<u8> paramIsConstRef;
@@ -101,10 +104,32 @@ struct CachedMethodOutcome{
 };
 
 struct CachedFreeFunctionOutcome{
+    b8 resolved = false;
     b8 allowsCppUnwind = true;
     b8 injectsCallerArena = false;
+    b8 returnsBorrowedView = false;
     u32 byteViewArgMask = 0u;
     u32 platformLiteralArgMask = 0u;
+};
+
+struct CachedBaseCtorParam{
+    MString canonicalType;
+    b8 isConst = false;
+    b8 isReference = false;
+
+    explicit CachedBaseCtorParam(MetaArena& arena)noexcept
+        : canonicalType(arena)
+    {}
+};
+
+struct CachedBaseCtorInfo{
+    u32 minArgs = 0u;
+    b8 isNothrow = false;
+    MVector<CachedBaseCtorParam> params;
+
+    explicit CachedBaseCtorInfo(MetaArena& arena)noexcept
+        : params(arena)
+    {}
 };
 
 struct CachedClassOutcome{
@@ -121,13 +146,19 @@ struct CachedClassOutcome{
     b8 isSelfDefaulted = false;
     b8 isNothrowDefaultConstructible = false;
     b8 isSmallValue = false;
+    b8 isBorrowView = false;
     b8 isBinarySerializable = false;
     b8 emitsBraceFieldInit = false;
     b8 isEqualitySwitch = false;
+    b8 isNonThreadSafeContainer = false;
     MVector<CachedMethodOutcome> methods;
+    MVector<CachedBaseCtorInfo> baseConstructors;
+    MVector<CachedBaseCtorParam> implicitConversions;
 
     explicit CachedClassOutcome(MetaArena& arena)noexcept
         : methods(arena)
+        , baseConstructors(arena)
+        , implicitConversions(arena)
     {}
 
     void resetIncomplete()noexcept{
@@ -142,9 +173,13 @@ struct CachedClassOutcome{
         isSelfDefaulted = false;
         isNothrowDefaultConstructible = false;
         isSmallValue = false;
+        isBorrowView = false;
         isBinarySerializable = false;
         emitsBraceFieldInit = false;
         isEqualitySwitch = false;
+        isNonThreadSafeContainer = false;
+        baseConstructors.clear();
+        implicitConversions.clear();
     }
 };
 
@@ -312,6 +347,20 @@ struct TraitResolutionMemoryCache{
 
 [[nodiscard]] CXCursor ResolveBaseSpecifierDecl(MetaArena& arena, CXCursor baseSpecCursor);
 
+void VisitRecordChildrenOrTemplate(const CXCursor inspectCursor, MVector<CXCursor>& outChildren, CXCursor* const outSpecializedTpl = nullptr){
+    if(outSpecializedTpl)
+        *outSpecializedTpl = CXCursor{};
+    VisitDirectChildren(inspectCursor, outChildren);
+    if(outChildren.empty()){
+        const CXCursor specializedTpl = ::clang_getSpecializedCursorTemplate(inspectCursor);
+        if(!::clang_Cursor_isNull(specializedTpl)){
+            if(outSpecializedTpl)
+                *outSpecializedTpl = specializedTpl;
+            VisitDirectChildren(specializedTpl, outChildren);
+        }
+    }
+}
+
 [[nodiscard]] b8 IsClangGlobalRecordType(MetaArena& arena, const CXType type, const MStringView expectedName){
     const CXType canon = ::clang_getCanonicalType(type);
     const CXCursor rec = ::clang_getTypeDeclaration(canon);
@@ -341,7 +390,7 @@ struct TraitResolutionMemoryCache{
     const CXCursor def = ::clang_getCursorDefinition(rec);
     const CXCursor inspectCursor = ::clang_Cursor_isNull(def) ? rec : def;
     MVector<CXCursor> children(arena);
-    VisitDirectChildren(inspectCursor, children);
+    VisitRecordChildrenOrTemplate(inspectCursor, children);
     for(const CXCursor ch : children){
         if(::clang_getCursorKind(ch) != CXCursor_CXXBaseSpecifier)
             continue;
@@ -373,6 +422,159 @@ void CollectEnclosingTemplateTypeParams(MetaArena& arena, CXCursor cursor, MVect
         }
         cursor = ::clang_getCursorSemanticParent(cursor);
     }
+}
+
+[[nodiscard]] b8 IsClangBorrowableParamType(const CXType valueCanon)noexcept{
+    switch(valueCanon.kind){
+    case CXType_Bool:
+    case CXType_Char_U:
+    case CXType_UChar:
+    case CXType_Char16:
+    case CXType_Char32:
+    case CXType_UShort:
+    case CXType_UInt:
+    case CXType_ULong:
+    case CXType_ULongLong:
+    case CXType_UInt128:
+    case CXType_Char_S:
+    case CXType_SChar:
+    case CXType_WChar:
+    case CXType_Short:
+    case CXType_Int:
+    case CXType_Long:
+    case CXType_LongLong:
+    case CXType_Int128:
+    case CXType_Float:
+    case CXType_Double:
+    case CXType_LongDouble:
+    case CXType_Enum:
+        return false;
+    default:
+        return true;
+    }
+}
+
+[[nodiscard]] MStringView ExtractUnqualifiedOuterIdentifier(MStringView text)noexcept{
+    while(!text.empty() && (text.front() == ' ' || text.front() == '\t'))
+        text.remove_prefix(1u);
+    while(!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '&' || text.back() == '*'))
+        text.remove_suffix(1u);
+    for(const MStringView prefix : { MStringView("const "), MStringView("class "), MStringView("struct "), MStringView("enum ") }){
+        if(text.starts_with(prefix)){
+            text.remove_prefix(prefix.size());
+            while(!text.empty() && text.front() == ' ')
+                text.remove_prefix(1u);
+        }
+    }
+    const usize anglePos = text.find('<');
+    if(anglePos != MStringView::npos)
+        text = text.substr(0u, anglePos);
+    const usize scopePos = text.rfind("::");
+    if(scopePos != MStringView::npos)
+        text = text.substr(scopePos + 2u);
+    while(!text.empty() && (text.back() == ' ' || text.back() == '\t'))
+        text.remove_suffix(1u);
+    return text;
+}
+
+[[nodiscard]] MStringView ExtractFirstTemplateArgument(MStringView text)noexcept{
+    const usize ltPos = text.find('<');
+    if(ltPos == MStringView::npos)
+        return {};
+    usize depth = 0u;
+    usize start = ltPos + 1u;
+    for(usize i = ltPos + 1u; i < text.size(); ++i){
+        const MChar ch = text[i];
+        if(ch == '<'){
+            ++depth;
+        }
+        else if(ch == '>'){
+            if(depth == 0u)
+                return text.substr(start, i - start);
+            --depth;
+        }
+        else if(ch == ',' && depth == 0u){
+            return text.substr(start, i - start);
+        }
+    }
+    return {};
+}
+
+[[nodiscard]] b8 IsKnownViewTypeName(const MStringView name)noexcept{
+    return name == "BasicStringView"
+        || name == "AStringView"
+        || name == "WStringView"
+        || name == "TStringView"
+        || name == "Span"
+        || name == "BinaryByteView"
+        || name == "basic_string_view"
+        || name == "span";
+}
+
+[[nodiscard]] b8 IsBorrowViewReturnType(MetaArena& arena, const CXType resultType){
+    const auto checkSpelling = [](const MStringView spell)noexcept -> b8{
+        const MStringView outer = ExtractUnqualifiedOuterIdentifier(spell);
+        if(IsKnownViewTypeName(outer))
+            return true;
+        if(outer == "Expected" || outer == "Optional" || outer == "optional" || outer == "expected"){
+            const MStringView inner = ExtractFirstTemplateArgument(spell);
+            return !inner.empty() && IsKnownViewTypeName(ExtractUnqualifiedOuterIdentifier(inner));
+        }
+        return false;
+    };
+
+    const MString rawSpell = ConsumeClangString(arena, ::clang_getTypeSpelling(resultType));
+    if(checkSpelling(MStringView(rawSpell.data(), rawSpell.size())))
+        return true;
+
+    const CXType canon = ::clang_getCanonicalType(resultType);
+    if(canon.kind != CXType_Invalid && canon.kind != CXType_Unexposed){
+        const MString canonSpell = ConsumeClangString(arena, ::clang_getTypeSpelling(canon));
+        if(checkSpelling(MStringView(canonSpell.data(), canonSpell.size())))
+            return true;
+    }
+    return false;
+}
+
+[[nodiscard]] MString NormalizeCanonicalTypeSpelling(MetaArena& arena, const CXType type){
+    const CXType canon = ::clang_getCanonicalType(type);
+    const CXType pointee = (canon.kind == CXType_LValueReference || canon.kind == CXType_RValueReference)
+        ? ::clang_getCanonicalType(::clang_getPointeeType(canon))
+        : canon;
+    const MString raw = ConsumeClangString(arena, ::clang_getTypeSpelling(::clang_getUnqualifiedType(pointee)));
+    MStringView view(raw.data(), raw.size());
+
+    MString out(arena);
+    out.reserve(view.size() + 2u);
+    usize i = 0u;
+    while(i < view.size()){
+        const MStringView rem = view.substr(i);
+        const auto startsWord = [&](const MStringView kw)noexcept -> b8{
+            return rem.starts_with(kw) && (i == 0u || !IsIdentChar(view[i - 1u]));
+        };
+        if(startsWord("class ")){
+            i += 6u;
+            continue;
+        }
+        if(startsWord("struct ")){
+            i += 7u;
+            continue;
+        }
+        if(startsWord("enum ")){
+            i += 5u;
+            continue;
+        }
+        out.push_back(view[i]);
+        ++i;
+    }
+
+    const CXTypeKind kind = pointee.kind;
+    if((kind == CXType_Record || kind == CXType_Enum) && !out.empty() && !MStringView(out.data(), out.size()).starts_with("::")){
+        MString prefixed("::", 2u, arena);
+        prefixed.append(out.data(), out.size());
+        return prefixed;
+    }
+    return out;
 }
 
 void PopulateCallableParams(MetaArena& arena, const CXCursor cursor, const b8 isTemplate, CppCallableCandidate& outCand){
@@ -455,6 +657,7 @@ void PopulateCallableParams(MetaArena& arena, const CXCursor cursor, const b8 is
             pinfo.isBinaryByteView = true;
         else if(valueCanon.kind == CXType_Record)
             pinfo.isRecordType = true;
+        pinfo.isBorrowableSource = IsClangBorrowableParamType(valueCanon);
 
         outCand.params.push_back(pinfo);
 
@@ -489,6 +692,8 @@ void PopulateCallableParams(MetaArena& arena, const CXCursor cursor, const b8 is
         cand.spelling = MapCppOperatorSpelling(cand.spelling);
     cand.isConst = (::clang_CXXMethod_isConst(cursor) != 0u);
     cand.isNothrow = IsClangCursorNothrow(cursor);
+    if(!cand.isConstructor)
+        cand.returnsBorrowedView = IsBorrowViewReturnType(arena, ::clang_getCursorResultType(cursor));
     PopulateCallableParams(arena, cursor, isTemplate, cand);
     return cand;
 }
@@ -710,6 +915,7 @@ void ApplyMethodTraitMatches(
     MetaArena& scratchArena
 ){
     outOutcome.allowsCppUnwind = true;
+    outOutcome.returnsBorrowedView = false;
     outOutcome.byteViewArgMask = 0u;
     outOutcome.platformLiteralArgMask = 0u;
     outOutcome.paramIsConstRef.assign(adhdMethod.params.size(), 0u);
@@ -747,6 +953,12 @@ void ApplyMethodTraitMatches(
     const Span<const CppCallableCandidate* const> finalSpan(finalMatches.data(), finalMatches.size());
     outOutcome.allowsCppUnwind = AnyCandidateAllowsUnwind(finalSpan);
     CollectCallableParamLoweringMasks(finalSpan, adhdMethod, 0u, outOutcome.byteViewArgMask, outOutcome.platformLiteralArgMask);
+    for(const CppCallableCandidate* cand : finalMatches){
+        if(cand->returnsBorrowedView && (!adhdMethod.isStatic || (!cand->params.empty() && cand->params[0].isBorrowableSource))){
+            outOutcome.returnsBorrowedView = true;
+            break;
+        }
+    }
 
     if(!adhdMethod.isVariadic){
         for(const CppCallableCandidate* cand : finalMatches){
@@ -771,13 +983,17 @@ void ResolveFreeFunctionOutcome(
     const MethodDecl& fn,
     CachedFreeFunctionOutcome& outOutcome
 ){
+    outOutcome.resolved = false;
     outOutcome.allowsCppUnwind = true;
     outOutcome.injectsCallerArena = false;
+    outOutcome.returnsBorrowedView = false;
     outOutcome.byteViewArgMask = 0u;
     outOutcome.platformLiteralArgMask = 0u;
 
     if(candidates.empty())
         return;
+
+    outOutcome.resolved = true;
 
     if(fn.isVariadic){
         MVector<const CppCallableCandidate*> allCands(scratchArena);
@@ -824,6 +1040,12 @@ void ResolveFreeFunctionOutcome(
     const Span<const CppCallableCandidate* const> chosenSpan(chosen.data(), chosen.size());
     outOutcome.allowsCppUnwind = AnyCandidateAllowsUnwind(chosenSpan);
     CollectCallableParamLoweringMasks(chosenSpan, fn, offset, outOutcome.byteViewArgMask, outOutcome.platformLiteralArgMask);
+    for(const CppCallableCandidate* cand : chosen){
+        if(cand->returnsBorrowedView && cand->params.size() > offset && cand->params[offset].isBorrowableSource){
+            outOutcome.returnsBorrowedView = true;
+            break;
+        }
+    }
 }
 
 
@@ -1108,6 +1330,366 @@ void CollectSubtreeTemplateAndParamRefs(
     }
 
     return usesParamAsArena;
+}
+
+[[nodiscard]] b8 IsKnownThreadSafeSyncName(const MStringView name)noexcept{
+    return name == "Futex"
+        || name == "Mutex"
+        || name == "SharedMutex"
+        || name == "SpinLock"
+        || name == "RWLock"
+        || name == "mutex"
+        || name == "shared_mutex";
+}
+
+[[nodiscard]] b8 IsKnownThreadSafeTypeName(const MStringView name)noexcept{
+    return IsKnownThreadSafeSyncName(name)
+        || name == "Atomic"
+        || name == "atomic"
+        || name == "ParallelVector"
+        || name == "ParallelHashSet"
+        || name == "ParallelHashMap"
+        || name == "ParallelQueue"
+        || name == "ParallelBlockQueue"
+        || name == "SharedPool";
+}
+
+[[nodiscard]] b8 IsKnownNonThreadSafeContainerName(const MStringView name)noexcept{
+    return name == "Vector"
+        || name == "FixedVector"
+        || name == "Deque"
+        || name == "List"
+        || name == "ForwardList"
+        || name == "Set"
+        || name == "HashSet"
+        || name == "Map"
+        || name == "HashMap"
+        || name == "Queue"
+        || name == "AString"
+        || name == "WString"
+        || name == "TString"
+        || name == "BasicString"
+        || name == "CompactString"
+        || name == "Path"
+        || name == "robin_map"
+        || name == "robin_set"
+        || name == "robin_hash"
+        || name == "robin_pg_map"
+        || name == "robin_pg_set"
+        || name == "vector"
+        || name == "deque"
+        || name == "list"
+        || name == "forward_list"
+        || name == "set"
+        || name == "unordered_set"
+        || name == "map"
+        || name == "unordered_map"
+        || name == "basic_string";
+}
+
+[[nodiscard]] b8 IsKnownOwningOrNonViewTypeName(const MStringView name)noexcept{
+    return IsKnownNonThreadSafeContainerName(name)
+        || IsKnownThreadSafeTypeName(name)
+        || name == "ArenaBase"
+        || name == "ArenaBaseT"
+        || name == "Arena"
+        || name == "UniquePtr"
+        || name == "NotNullUniquePtr"
+        || name == "GlobalUniquePtr"
+        || name == "RefCountPtr"
+        || name == "Shared"
+        || name == "Optional"
+        || name == "Expected"
+        || name == "Func"
+        || name == "Function"
+        || name == "Name"
+        || name == "NotNull"
+        || name == "string"
+        || name == "unique_ptr"
+        || name == "shared_ptr";
+}
+
+[[nodiscard]] CXCursor ResolveRecordDefinitionOrTemplate(const CXCursor recCursor)noexcept{
+    CXCursor def = ::clang_getCursorDefinition(recCursor);
+    CXCursor inspectCursor = ::clang_Cursor_isNull(def) ? recCursor : def;
+    if(::clang_isCursorDefinition(inspectCursor) == 0u){
+        const CXCursor specializedTpl = ::clang_getSpecializedCursorTemplate(inspectCursor);
+        if(!::clang_Cursor_isNull(specializedTpl)){
+            def = ::clang_getCursorDefinition(specializedTpl);
+            inspectCursor = ::clang_Cursor_isNull(def) ? specializedTpl : def;
+        }
+    }
+    return ::clang_isCursorDefinition(inspectCursor) != 0u ? inspectCursor : CXCursor{};
+}
+
+[[nodiscard]] b8 HasBorrowViewMemberRecursive(MetaArena& arena, const CXCursor recCursor, HashSet<CursorKey, MetaArena, CursorKeyHash>& activeRecursion){
+    if(::clang_Cursor_isNull(recCursor))
+        return false;
+    const MString selfSpell = ConsumeClangString(arena, ::clang_getCursorSpelling(recCursor));
+    const MStringView selfView(selfSpell.data(), selfSpell.size());
+    if(IsKnownViewTypeName(selfView))
+        return true;
+    if(IsKnownOwningOrNonViewTypeName(selfView))
+        return false;
+
+    const CXCursor inspectCursor = ResolveRecordDefinitionOrTemplate(recCursor);
+    if(::clang_Cursor_isNull(inspectCursor))
+        return false;
+
+    const CursorKey defKey = MakeCursorKey(inspectCursor);
+    if(!activeRecursion.insert(defKey).second)
+        return false;
+
+    MVector<CXCursor> children(arena);
+    VisitRecordChildrenOrTemplate(inspectCursor, children);
+    b8 foundView = false;
+    for(const CXCursor ch : children){
+        const CXCursorKind ck = ::clang_getCursorKind(ch);
+        if(ck == CXCursor_CXXBaseSpecifier){
+            const CXCursor baseDecl = ResolveBaseSpecifierDecl(arena, ch);
+            if(!::clang_Cursor_isNull(baseDecl) && HasBorrowViewMemberRecursive(arena, baseDecl, activeRecursion)){
+                foundView = true;
+                break;
+            }
+            continue;
+        }
+        if(ck != CXCursor_FieldDecl)
+            continue;
+
+        const CXType rawType = ::clang_getCursorType(ch);
+        const MString rawSpell = ConsumeClangString(arena, ::clang_getTypeSpelling(rawType));
+        const MStringView rawOuter = ExtractUnqualifiedOuterIdentifier(MStringView(rawSpell.data(), rawSpell.size()));
+        if(IsKnownViewTypeName(rawOuter)){
+            foundView = true;
+            break;
+        }
+        if(IsKnownOwningOrNonViewTypeName(rawOuter))
+            continue;
+
+        CXType ftype = ::clang_getCanonicalType(rawType);
+        while(ftype.kind == CXType_ConstantArray || ftype.kind == CXType_IncompleteArray)
+            ftype = ::clang_getCanonicalType(::clang_getArrayElementType(ftype));
+        if(ftype.kind == CXType_LValueReference || ftype.kind == CXType_RValueReference){
+            const CXType pointeeCanon = ::clang_getCanonicalType(::clang_getPointeeType(ftype));
+            if(!IsClangTypeExactArenaBase(arena, pointeeCanon) && !IsClangTypeDerivedFromArenaBase(arena, pointeeCanon)){
+                foundView = true;
+                break;
+            }
+            continue;
+        }
+        if(ftype.kind == CXType_Record){
+            const CXCursor fieldRec = ::clang_getTypeDeclaration(ftype);
+            if(HasBorrowViewMemberRecursive(arena, fieldRec, activeRecursion)){
+                foundView = true;
+                break;
+            }
+            continue;
+        }
+    }
+
+    activeRecursion.erase(defKey);
+    return foundView;
+}
+
+[[nodiscard]] b8 IsNonThreadSafeRecordRecursive(MetaArena& arena, const CXCursor recCursor, HashSet<CursorKey, MetaArena, CursorKeyHash>& activeRecursion){
+    if(::clang_Cursor_isNull(recCursor))
+        return false;
+    const MString selfSpell = ConsumeClangString(arena, ::clang_getCursorSpelling(recCursor));
+    const MStringView selfView(selfSpell.data(), selfSpell.size());
+    if(IsKnownThreadSafeTypeName(selfView))
+        return false;
+    if(IsKnownNonThreadSafeContainerName(selfView))
+        return true;
+
+    const CXCursor inspectCursor = ResolveRecordDefinitionOrTemplate(recCursor);
+    if(::clang_Cursor_isNull(inspectCursor))
+        return false;
+
+    const CursorKey defKey = MakeCursorKey(inspectCursor);
+    if(!activeRecursion.insert(defKey).second)
+        return false;
+
+    MVector<CXCursor> children(arena);
+    VisitRecordChildrenOrTemplate(inspectCursor, children);
+    for(const CXCursor ch : children){
+        if(::clang_getCursorKind(ch) != CXCursor_FieldDecl)
+            continue;
+        const CXType rawType = ::clang_getCursorType(ch);
+        const MString rawSpell = ConsumeClangString(arena, ::clang_getTypeSpelling(rawType));
+        if(IsKnownThreadSafeSyncName(ExtractUnqualifiedOuterIdentifier(MStringView(rawSpell.data(), rawSpell.size())))){
+            activeRecursion.erase(defKey);
+            return false;
+        }
+        const CXType canon = ::clang_getCanonicalType(rawType);
+        if(canon.kind == CXType_Record){
+            const CXCursor rec = ::clang_getTypeDeclaration(canon);
+            const MString recSpell = ConsumeClangString(arena, ::clang_getCursorSpelling(rec));
+            if(IsKnownThreadSafeSyncName(MStringView(recSpell.data(), recSpell.size()))){
+                activeRecursion.erase(defKey);
+                return false;
+            }
+        }
+    }
+
+    b8 nonThreadSafe = false;
+    for(const CXCursor ch : children){
+        const CXCursorKind ck = ::clang_getCursorKind(ch);
+        if(ck == CXCursor_CXXBaseSpecifier){
+            const CXCursor baseDecl = ResolveBaseSpecifierDecl(arena, ch);
+            if(!::clang_Cursor_isNull(baseDecl) && IsNonThreadSafeRecordRecursive(arena, baseDecl, activeRecursion)){
+                nonThreadSafe = true;
+                break;
+            }
+            continue;
+        }
+        if(ck != CXCursor_FieldDecl)
+            continue;
+
+        const CXType rawType = ::clang_getCursorType(ch);
+        CXType ftype = ::clang_getCanonicalType(rawType);
+        while(ftype.kind == CXType_ConstantArray || ftype.kind == CXType_IncompleteArray || ftype.kind == CXType_LValueReference || ftype.kind == CXType_RValueReference){
+            ftype = (ftype.kind == CXType_LValueReference || ftype.kind == CXType_RValueReference)
+                ? ::clang_getCanonicalType(::clang_getPointeeType(ftype))
+                : ::clang_getCanonicalType(::clang_getArrayElementType(ftype));
+        }
+
+        const MString rawSpell = ConsumeClangString(arena, ::clang_getTypeSpelling(rawType));
+        const MStringView rawOuter = ExtractUnqualifiedOuterIdentifier(MStringView(rawSpell.data(), rawSpell.size()));
+        if(::clang_CXXField_isMutable(ch) != 0u && !IsKnownThreadSafeTypeName(rawOuter)){
+            nonThreadSafe = true;
+            break;
+        }
+        if(IsKnownThreadSafeTypeName(rawOuter))
+            continue;
+        if(IsKnownNonThreadSafeContainerName(rawOuter)){
+            nonThreadSafe = true;
+            break;
+        }
+        if(ftype.kind == CXType_Record){
+            const CXCursor fieldRec = ::clang_getTypeDeclaration(ftype);
+            if(IsNonThreadSafeRecordRecursive(arena, fieldRec, activeRecursion)){
+                nonThreadSafe = true;
+                break;
+            }
+        }
+    }
+
+    activeRecursion.erase(defKey);
+    return nonThreadSafe;
+}
+
+void CollectBaseConstructorsAndConversions(
+    MetaArena& arena,
+    const CXCursor recCursor,
+    const b8 collectBaseCtors,
+    CachedClassOutcome& outOutcome
+){
+    outOutcome.baseConstructors.clear();
+    outOutcome.implicitConversions.clear();
+    if(::clang_Cursor_isNull(recCursor))
+        return;
+
+    const CXCursor inspectCursor = ResolveRecordDefinitionOrTemplate(recCursor);
+    if(::clang_Cursor_isNull(inspectCursor))
+        return;
+
+    MVector<CXCursor> children(arena);
+    CXCursor specializedTpl{};
+    VisitRecordChildrenOrTemplate(inspectCursor, children, &specializedTpl);
+
+    MVector<MString> tplParamNames(arena);
+    CXType specType{};
+    int numTplArgs = -1;
+    if(!::clang_Cursor_isNull(specializedTpl)){
+        specType = ::clang_getCursorType(inspectCursor);
+        numTplArgs = ::clang_Type_getNumTemplateArguments(specType);
+        for(const CXCursor ch : children){
+            if(::clang_getCursorKind(ch) == CXCursor_TemplateTypeParameter)
+                tplParamNames.push_back(ConsumeClangString(arena, ::clang_getCursorSpelling(ch)));
+        }
+    }
+
+    const auto resolveTypeWithTemplateArgs = [&](const CXType rawType, b8& outIsRef, b8& outIsConst) -> MString{
+        const CXType canon = ::clang_getCanonicalType(rawType);
+        outIsRef = (rawType.kind == CXType_LValueReference || canon.kind == CXType_LValueReference);
+        const CXType rawPointee = (rawType.kind == CXType_LValueReference)
+            ? ::clang_getPointeeType(rawType)
+            : rawType;
+        const CXType canonPointee = (canon.kind == CXType_LValueReference)
+            ? ::clang_getCanonicalType(::clang_getPointeeType(canon))
+            : canon;
+        outIsConst = (::clang_isConstQualifiedType(rawPointee) != 0u) || (::clang_isConstQualifiedType(canonPointee) != 0u);
+
+        if(numTplArgs > 0 && !tplParamNames.empty()){
+            const MString rawPointeeSpell = ConsumeClangString(arena, ::clang_getTypeSpelling(::clang_getUnqualifiedType(rawPointee)));
+            const MStringView rawOuter = ExtractUnqualifiedOuterIdentifier(MStringView(rawPointeeSpell.data(), rawPointeeSpell.size()));
+            for(usize k = 0u; k < tplParamNames.size() && static_cast<int>(k) < numTplArgs; ++k){
+                if(rawOuter == MStringView(tplParamNames[k].data(), tplParamNames[k].size())){
+                    const CXType argType = ::clang_Type_getTemplateArgumentAsType(specType, static_cast<unsigned>(k));
+                    if(argType.kind != CXType_Invalid)
+                        return NormalizeCanonicalTypeSpelling(arena, argType);
+                }
+            }
+        }
+        return NormalizeCanonicalTypeSpelling(arena, rawType);
+    };
+
+    for(const CXCursor ch : children){
+        const CXCursorKind ck = ::clang_getCursorKind(ch);
+        const CX_CXXAccessSpecifier acc = ::clang_getCXXAccessSpecifier(ch);
+        if(::clang_CXXMethod_isDeleted(ch) != 0u)
+            continue;
+
+        const b8 isCtor = (ck == CXCursor_Constructor) || (ck == CXCursor_FunctionTemplate && ::clang_getTemplateCursorKind(ch) == CXCursor_Constructor);
+        if(collectBaseCtors && isCtor && (acc == CX_CXXPublic || acc == CX_CXXProtected)){
+            if(::clang_CXXConstructor_isCopyConstructor(ch) || ::clang_CXXConstructor_isMoveConstructor(ch))
+                continue;
+            MVector<CXCursor> parmCursors(arena);
+            CollectCallableParamCursors(arena, ch, ck == CXCursor_FunctionTemplate, parmCursors);
+            CachedBaseCtorInfo bc(arena);
+            bc.isNothrow = IsClangCursorNothrow(ch);
+            usize minArgs = 0u;
+            b8 seenDefault = false;
+            b8 hasVariadicPack = (::clang_Cursor_isVariadic(ch) != 0u);
+            bc.params.reserve(parmCursors.size());
+            for(usize idx = 0u; idx < parmCursors.size(); ++idx){
+                const CXCursor parm = parmCursors[idx];
+                const CXType rawParamType = ::clang_getCursorType(parm);
+                const MString spell = ConsumeClangString(arena, ::clang_getTypeSpelling(rawParamType));
+                if(MStringView(spell.data(), spell.size()).find(CppImporterSemantics::s_VariadicPackToken) != MStringView::npos){
+                    hasVariadicPack = true;
+                    break;
+                }
+                CachedBaseCtorParam bp(arena);
+                bp.canonicalType = resolveTypeWithTemplateArgs(rawParamType, bp.isReference, bp.isConst);
+                bc.params.push_back(Move(bp));
+                const b8 hasDef = HasDefaultInitializerExpr(parm);
+                if(!hasDef && !seenDefault)
+                    minArgs = idx + 1u;
+                else if(hasDef)
+                    seenDefault = true;
+            }
+            if(!hasVariadicPack){
+                bc.minArgs = static_cast<u32>(minArgs);
+                outOutcome.baseConstructors.push_back(Move(bc));
+            }
+            continue;
+        }
+
+        if(ck == CXCursor_ConversionFunction && acc == CX_CXXPublic && ::clang_CXXMethod_isExplicit(ch) == 0u){
+            const CXType retType = ::clang_getCursorResultType(ch);
+            b8 isRef = false;
+            b8 isConst = false;
+            MString canonSpell = resolveTypeWithTemplateArgs(retType, isRef, isConst);
+            if(isRef && !canonSpell.empty()){
+                CachedBaseCtorParam conv(arena);
+                conv.isReference = true;
+                conv.isConst = isConst;
+                conv.canonicalType = Move(canonSpell);
+                outOutcome.implicitConversions.push_back(Move(conv));
+            }
+        }
+    }
 }
 
 [[nodiscard]] b8 HasPointerOrReferenceFieldRecursive(MetaArena& arena, const CXCursor recCursor, HashSet<CursorKey, MetaArena, CursorKeyHash>& activeRecursion){
@@ -1600,6 +2182,12 @@ void DeduceClassTemplateTraits(MetaArena& arena, const CXCursor templateCursor, 
     outOutcome.isMoveAssignable = !traits.isAbstract && traits.isMoveAssignable;
     outOutcome.isEqualitySwitch = traits.isEqualitySwitch;
 
+    HashSet<CursorKey, MetaArena, CursorKeyHash> traitVisited(arena);
+    outOutcome.isBorrowView = !outOutcome.isAbstract && !outOutcome.isPolymorphicBase && outOutcome.isCopyConstructible && HasBorrowViewMemberRecursive(arena, templateCursor, traitVisited);
+    traitVisited.clear();
+    outOutcome.isNonThreadSafeContainer = IsNonThreadSafeRecordRecursive(arena, templateCursor, traitVisited);
+    CollectBaseConstructorsAndConversions(arena, templateCursor, outOutcome.isPolymorphicBase, outOutcome);
+
     const b8 zeroDefault = !traits.isAbstract && (traits.hasAccessibleZeroArgCtor || (!traits.hasAnyUserCtor && !traits.hasReferenceOrNoDefaultField));
     const b8 zeroDefaultNothrow = traits.hasAccessibleZeroArgCtor ? traits.zeroArgCtorNothrow : true;
     outOutcome.emitsBraceFieldInit = zeroDefault && !usesArenaCtor;
@@ -1778,6 +2366,7 @@ void AppendMethodQueryKey(MString& key, const MethodDecl& method){
             CachedMethodOutcome mo(outCached.arena);
             u32 paramCount = 0u;
             if(!reader.readBool(mo.allowsCppUnwind)
+                || !reader.readBool(mo.returnsBorrowedView)
                 || !reader.readValue(mo.byteViewArgMask)
                 || !reader.readValue(mo.platformLiteralArgMask)
                 || !reader.readValue(paramCount)
@@ -1796,6 +2385,20 @@ void AppendMethodQueryKey(MString& key, const MethodDecl& method){
         return true;
     };
 
+    const auto readBaseCtorParamList = [&](const u32 count, MVector<CachedBaseCtorParam>& dst) -> b8{
+        dst.reserve(count);
+        for(u32 pi = 0u; pi < count; ++pi){
+            CachedBaseCtorParam bp(outCached.arena);
+            if(!reader.readString(bp.canonicalType)
+                || !reader.readBool(bp.isConst)
+                || !reader.readBool(bp.isReference)
+            )
+                return false;
+            dst.push_back(Move(bp));
+        }
+        return true;
+    };
+
     u32 classCount = 0u;
     if(!reader.readValue(classCount) || classCount != expectedClassCount)
         return false;
@@ -1803,6 +2406,8 @@ void AppendMethodQueryKey(MString& key, const MethodDecl& method){
     for(u32 ci = 0u; ci < classCount; ++ci){
         CachedClassOutcome co(outCached.arena);
         u32 methodCount = 0u;
+        u32 baseCtorCount = 0u;
+        u32 convCount = 0u;
         if(!reader.readBool(co.resolved)
             || !reader.readBool(co.isArenaOwner)
             || !reader.readValue(co.arenaCtorMode)
@@ -1816,14 +2421,35 @@ void AppendMethodQueryKey(MString& key, const MethodDecl& method){
             || !reader.readBool(co.isSelfDefaulted)
             || !reader.readBool(co.isNothrowDefaultConstructible)
             || !reader.readBool(co.isSmallValue)
+            || !reader.readBool(co.isBorrowView)
             || !reader.readBool(co.isBinarySerializable)
             || !reader.readBool(co.emitsBraceFieldInit)
             || !reader.readBool(co.isEqualitySwitch)
+            || !reader.readBool(co.isNonThreadSafeContainer)
             || !reader.readValue(methodCount)
             || methodCount > 4096u
+            || !reader.readValue(baseCtorCount)
+            || baseCtorCount > 1024u
+            || !reader.readValue(convCount)
+            || convCount > 1024u
         )
             return false;
         if(!readMethodList(methodCount, co.methods))
+            return false;
+        co.baseConstructors.reserve(baseCtorCount);
+        for(u32 bi = 0u; bi < baseCtorCount; ++bi){
+            CachedBaseCtorInfo bc(outCached.arena);
+            u32 bpCount = 0u;
+            if(!reader.readValue(bc.minArgs)
+                || !reader.readBool(bc.isNothrow)
+                || !reader.readValue(bpCount)
+                || bpCount > 1024u
+                || !readBaseCtorParamList(bpCount, bc.params)
+            )
+                return false;
+            co.baseConstructors.push_back(Move(bc));
+        }
+        if(!readBaseCtorParamList(convCount, co.implicitConversions))
             return false;
         outCached.classOutcomes.push_back(Move(co));
     }
@@ -1848,8 +2474,10 @@ void AppendMethodQueryKey(MString& key, const MethodDecl& method){
     outCached.freeFnOutcomes.reserve(fnCount);
     for(u32 fi = 0u; fi < fnCount; ++fi){
         CachedFreeFunctionOutcome fo{};
-        if(!reader.readBool(fo.allowsCppUnwind)
+        if(!reader.readBool(fo.resolved)
+            || !reader.readBool(fo.allowsCppUnwind)
             || !reader.readBool(fo.injectsCallerArena)
+            || !reader.readBool(fo.returnsBorrowedView)
             || !reader.readValue(fo.byteViewArgMask)
             || !reader.readValue(fo.platformLiteralArgMask)
         )
@@ -1884,11 +2512,21 @@ void SaveDiskCache(const u64 keyHash, const CachedTraitResolution& cached, MetaA
         writer.writeValue(static_cast<u32>(list.size()));
         for(const CachedMethodOutcome& mo : list){
             writer.writeBool(mo.allowsCppUnwind);
+            writer.writeBool(mo.returnsBorrowedView);
             writer.writeValue(mo.byteViewArgMask);
             writer.writeValue(mo.platformLiteralArgMask);
             writer.writeValue(static_cast<u32>(mo.paramIsConstRef.size()));
             for(const u8 flag : mo.paramIsConstRef)
                 writer.writeValue(flag);
+        }
+    };
+
+    const auto writeBaseCtorParamList = [&](const Span<const CachedBaseCtorParam> params){
+        writer.writeValue(static_cast<u32>(params.size()));
+        for(const CachedBaseCtorParam& bp : params){
+            writer.writeRawString(MStringView(bp.canonicalType.data(), bp.canonicalType.size()));
+            writer.writeBool(bp.isConst);
+            writer.writeBool(bp.isReference);
         }
     };
 
@@ -1907,10 +2545,29 @@ void SaveDiskCache(const u64 keyHash, const CachedTraitResolution& cached, MetaA
         writer.writeBool(co.isSelfDefaulted);
         writer.writeBool(co.isNothrowDefaultConstructible);
         writer.writeBool(co.isSmallValue);
+        writer.writeBool(co.isBorrowView);
         writer.writeBool(co.isBinarySerializable);
         writer.writeBool(co.emitsBraceFieldInit);
         writer.writeBool(co.isEqualitySwitch);
-        writeMethodList(Span<const CachedMethodOutcome>(co.methods.data(), co.methods.size()));
+        writer.writeBool(co.isNonThreadSafeContainer);
+        writer.writeValue(static_cast<u32>(co.methods.size()));
+        writer.writeValue(static_cast<u32>(co.baseConstructors.size()));
+        writer.writeValue(static_cast<u32>(co.implicitConversions.size()));
+        for(const CachedMethodOutcome& mo : co.methods){
+            writer.writeBool(mo.allowsCppUnwind);
+            writer.writeBool(mo.returnsBorrowedView);
+            writer.writeValue(mo.byteViewArgMask);
+            writer.writeValue(mo.platformLiteralArgMask);
+            writer.writeValue(static_cast<u32>(mo.paramIsConstRef.size()));
+            for(const u8 flag : mo.paramIsConstRef)
+                writer.writeValue(flag);
+        }
+        for(const CachedBaseCtorInfo& bc : co.baseConstructors){
+            writer.writeValue(bc.minArgs);
+            writer.writeBool(bc.isNothrow);
+            writeBaseCtorParamList(Span<const CachedBaseCtorParam>(bc.params.data(), bc.params.size()));
+        }
+        writeBaseCtorParamList(Span<const CachedBaseCtorParam>(co.implicitConversions.data(), co.implicitConversions.size()));
     }
 
     writer.writeValue(static_cast<u32>(cached.ifaceOutcomes.size()));
@@ -1919,8 +2576,10 @@ void SaveDiskCache(const u64 keyHash, const CachedTraitResolution& cached, MetaA
 
     writer.writeValue(static_cast<u32>(cached.freeFnOutcomes.size()));
     for(const CachedFreeFunctionOutcome& fo : cached.freeFnOutcomes){
+        writer.writeBool(fo.resolved);
         writer.writeBool(fo.allowsCppUnwind);
         writer.writeBool(fo.injectsCallerArena);
+        writer.writeBool(fo.returnsBorrowedView);
         writer.writeValue(fo.byteViewArgMask);
         writer.writeValue(fo.platformLiteralArgMask);
     }
@@ -1938,6 +2597,7 @@ void ApplyMethodOutcomes(const Span<MethodDecl* const> methods, const Span<const
             break;
         const CachedMethodOutcome& mo = outcomes[moIdx++];
         m->allowsCppUnwind = mo.allowsCppUnwind;
+        m->returnsBorrowedView = mo.returnsBorrowedView;
         m->byteViewArgMask = mo.byteViewArgMask;
         m->platformLiteralArgMask = mo.platformLiteralArgMask;
         for(usize pi = 0u; pi < m->params.size() && pi < mo.paramIsConstRef.size(); ++pi){
@@ -2007,9 +2667,32 @@ void ApplyOutcomeToTranslationUnit(
             cls->isSelfDefaulted = co.isSelfDefaulted;
             cls->isNothrowDefaultConstructible = co.isNothrowDefaultConstructible;
             cls->isSmallValue = co.isSmallValue;
+            cls->isBorrowView = co.isBorrowView;
             cls->isBinarySerializable = co.isBinarySerializable;
             cls->emitsBraceFieldInit = co.emitsBraceFieldInit;
             cls->isEqualitySwitch = co.isEqualitySwitch;
+            cls->isNonThreadSafeContainer = co.isNonThreadSafeContainer;
+
+            cls->externBaseConstructors.clear();
+            cls->externBaseConstructors.reserve(co.baseConstructors.size());
+            for(const CachedBaseCtorInfo& srcBc : co.baseConstructors){
+                ClassDecl::ExternBaseCtorInfo dstBc(dstArena);
+                dstBc.minArgs = srcBc.minArgs;
+                dstBc.isNothrow = srcBc.isNothrow;
+                dstBc.params.reserve(srcBc.params.size());
+                for(const CachedBaseCtorParam& srcBp : srcBc.params){
+                    const MStringView interned = InternArenaString(dstArena, MStringView(srcBp.canonicalType.data(), srcBp.canonicalType.size()));
+                    dstBc.params.push_back(ClassDecl::ExternBaseCtorParam{ interned, srcBp.isConst, srcBp.isReference });
+                }
+                cls->externBaseConstructors.push_back(Move(dstBc));
+            }
+
+            cls->externImplicitConversions.clear();
+            cls->externImplicitConversions.reserve(co.implicitConversions.size());
+            for(const CachedBaseCtorParam& srcConv : co.implicitConversions){
+                const MStringView interned = InternArenaString(dstArena, MStringView(srcConv.canonicalType.data(), srcConv.canonicalType.size()));
+                cls->externImplicitConversions.push_back(ClassDecl::ExternBaseCtorParam{ interned, srcConv.isConst, srcConv.isReference });
+            }
         }
         ApplyMethodOutcomes(
             Span<MethodDecl* const>(cls->methods.data(), cls->methods.size()),
@@ -2028,8 +2711,10 @@ void ApplyOutcomeToTranslationUnit(
 
     for(usize fi = 0u; fi < freeFunctions.size() && fi < outcome.freeFnOutcomes.size(); ++fi){
         const CachedFreeFunctionOutcome& fo = outcome.freeFnOutcomes[fi];
+        freeFunctions[fi]->isResolvedExtern = fo.resolved;
         freeFunctions[fi]->allowsCppUnwind = fo.allowsCppUnwind;
         freeFunctions[fi]->injectsCallerArena = fo.injectsCallerArena;
+        freeFunctions[fi]->returnsBorrowedView = fo.returnsBorrowedView;
         freeFunctions[fi]->byteViewArgMask = fo.byteViewArgMask;
         freeFunctions[fi]->platformLiteralArgMask = fo.platformLiteralArgMask;
     }
@@ -2446,6 +3131,12 @@ void RunClangTraitProbe(
                 else{
                     co.isBinarySerializable = false;
                 }
+
+                fieldVisited.clear();
+                co.isBorrowView = !co.isAbstract && !co.isPolymorphicBase && co.isCopyConstructible && HasBorrowViewMemberRecursive(arena, recCursor, fieldVisited);
+                fieldVisited.clear();
+                co.isNonThreadSafeContainer = IsNonThreadSafeRecordRecursive(arena, recCursor, fieldVisited);
+                CollectBaseConstructorsAndConversions(arena, recCursor, co.isPolymorphicBase, co);
             }
             else if((flags & s_ProbeFlagResolvedIncomplete) != 0u){
                 co.resetIncomplete();

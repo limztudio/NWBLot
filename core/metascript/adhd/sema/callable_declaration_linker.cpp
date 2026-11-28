@@ -284,11 +284,6 @@ b8 CallableDeclarationLinker::link(TranslationUnit& unit, MVector<ParseError>& e
                 ok = false;
                 continue;
             }
-            if(!prev->exceptionProbes.empty() || !fn->exceptionProbes.empty()){
-                ReportAdhdDiagnostic(m_arena, errors, fn->span, "a generic function with 'noexcept_like' must be defined at its declaration");
-                ok = false;
-                continue;
-            }
             if(!m_comparator.areEquivalent(prev->returnType, fn->returnType)){
                 ReportAdhdDiagnostic(m_arena, errors, fn->span, "conflicting return type for free function declaration");
                 ok = false;
@@ -304,6 +299,7 @@ b8 CallableDeclarationLinker::link(TranslationUnit& unit, MVector<ParseError>& e
                     prev->params = fn->params;
                     prev->hasBody = true;
                     prev->isOutOfLine = true;
+                    prev->hasSeparateForwardDecl = true;
                     prev->body = fn->body;
                     fn->isImported = true;
                     fn->hasBody = false;

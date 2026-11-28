@@ -101,7 +101,7 @@ namespace __hidden_last_use_move_analyzer{
         && StmtReferencesIdentifier(stmt, alias))
         return true;
     if(stmt->kind == StmtKind::VarDecl && stmt->name != alias && stmt->varType
-        && (symbols.resolveRefMode(stmt->varType) != ParamPassingMode::None || IsBorrowViewType(symbols.resolveBaseTypeName(stmt->varType->name)))
+        && (symbols.resolveRefMode(stmt->varType) != ParamPassingMode::None || symbols.isBorrowViewType(symbols.resolveBaseTypeName(stmt->varType->name)))
         && StmtReferencesIdentifier(stmt, alias))
         return true;
     if(ExprMayRetainAlias(stmt->expr, alias) || ExprMayRetainAlias(stmt->condition, alias) || ExprMayRetainAlias(stmt->stepExpr, alias)
@@ -183,7 +183,7 @@ void ScanStmtForMoveBatch(
 
     if(stmt->kind == StmtKind::VarDecl && stmt->varType){
         const MStringView baseVarType = symbols.resolveBaseTypeName(stmt->varType->name);
-        if(symbols.resolveRefMode(stmt->varType) != ParamPassingMode::None || IsBorrowViewType(baseVarType)){
+        if(symbols.resolveRefMode(stmt->varType) != ParamPassingMode::None || symbols.isBorrowViewType(baseVarType)){
             if(!endedScope || StmtMayRetainAlias(endedScope, stmt->name, symbols)){
                 for(usize k = 0u; k < candidateNames.size(); ++k){
                     const u64 bit = 1ull << k;

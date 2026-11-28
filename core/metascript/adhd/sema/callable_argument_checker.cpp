@@ -301,7 +301,7 @@ b8 CallableArgumentChecker::check(
             && !localCallable
             && expectedParamTypeRef
             && m_checker.m_symbols.resolveRefMode(expectedParamTypeRef) != ParamPassingMode::None;
-        arg->isMutArg = paramIsMut || IsBorrowViewType(expectedParamType);
+        arg->isMutArg = paramIsMut || m_checker.m_symbols.isBorrowViewType(expectedParamType);
         const b8 expectsPlatformLiteral = (i < 32u) && (
             (builtinFnInfo && ((builtinFnInfo->platformLiteralArgMask & (1u << i)) != 0u))
             || (targetCallable && targetCallable->isExtern && ((targetCallable->platformLiteralArgMask & (1u << i)) != 0u))
@@ -394,7 +394,7 @@ b8 CallableArgumentChecker::check(
                 ok = false;
             }
         }
-        if(expectedParamTypeRef && !m_checker.m_symbols.hasTypeSymbol(expectedParamType) && FindBuiltinGenericType(expectedParamType) && IsBorrowViewType(expectedParamType)){
+        if(expectedParamTypeRef && !m_checker.m_symbols.hasTypeSymbol(expectedParamType) && FindBuiltinGenericType(expectedParamType) && m_checker.m_symbols.isBorrowViewType(expectedParamType)){
             const TypeRef* actualRef = nullptr;
             const MStringView actualArgType = m_checker.inferExprBaseType(ownerClass, &method, *arg, scope, &actualRef);
             if(!m_checker.m_symbols.hasTypeSymbol(actualArgType) && FindBuiltinGenericType(actualArgType)){

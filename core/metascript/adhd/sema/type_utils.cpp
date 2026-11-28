@@ -450,7 +450,7 @@ private:
     };
 
     static inline constexpr u32 s_BinaryCacheMagic = 0x4E574250u;
-    static inline constexpr u32 s_BinaryCacheVersion = 12u;
+    static inline constexpr u32 s_BinaryCacheVersion = 14u;
 
     [[nodiscard]] static u64 ComputeBinaryCacheSchemaSignature()noexcept{
         u64 sig = s_Fnv64OffsetBasis;
@@ -1134,6 +1134,16 @@ private:
                 polyDecl->name = obj.adhdName;
                 polyDecl->isExtern = true;
                 polyDecl->isPolymorphicBase = true;
+                polyDecl->externBaseConstructors.reserve(cls->externBaseConstructors.size());
+                for(const ClassDecl::ExternBaseCtorInfo& bc : cls->externBaseConstructors){
+                    ClassDecl::ExternBaseCtorInfo copyBc(m_arena);
+                    copyBc.minArgs = bc.minArgs;
+                    copyBc.isNothrow = bc.isNothrow;
+                    copyBc.params.reserve(bc.params.size());
+                    for(const ClassDecl::ExternBaseCtorParam& bp : bc.params)
+                        copyBc.params.push_back(ClassDecl::ExternBaseCtorParam{ ownString(bp.canonicalType), bp.isConst, bp.isReference });
+                    polyDecl->externBaseConstructors.push_back(Move(copyBc));
+                }
                 insertUniqueIndex(m_polymorphicDeclByName, obj.adhdName, m_polymorphicDecls.size() - 1u);
             }
 
@@ -1333,6 +1343,7 @@ private:
             info.rejectsSimdStorage = false;
             info.returnsReference = fn->returnsReference || (fn->returnType && fn->returnType->refMode != ParamPassingMode::None);
             info.allowsCppUnwind = fn->allowsCppUnwind;
+            info.isResolvedExtern = fn->isResolvedExtern;
             for(BuiltinFunctionArgRule::Enum& r : info.argRules)
                 r = BuiltinFunctionArgRule::Any;
             for(usize pi = 0u; pi < info.arity; ++pi){
@@ -1825,6 +1836,7 @@ private:
                 || !reader.readBool(fn.returnsBorrowedView)
                 || !reader.readBool(fn.returnsReference)
                 || !reader.readBool(fn.allowsCppUnwind)
+                || !reader.readBool(fn.isResolvedExtern)
             ){
                 resetRegistryState();
                 return false;
@@ -1922,11 +1934,14 @@ private:
             m_polymorphicDecls.push_back(MakeGlobalUnique<ClassDecl>(m_arena, m_arena));
             ClassDecl* const cls = m_polymorphicDecls.back().get();
             u32 methodCount = 0u;
+            u32 baseCtorCount = 0u;
             if(!reader.readStringRef(m_sourceText, cls->name)
                 || !reader.readBool(cls->isExtern)
                 || !reader.readBool(cls->isPolymorphicBase)
                 || !reader.readValue(methodCount)
                 || methodCount > 65536u
+                || !reader.readValue(baseCtorCount)
+                || baseCtorCount > 4096u
             ){
                 resetRegistryState();
                 return false;
@@ -1939,6 +1954,32 @@ private:
                     return false;
                 }
                 cls->methods.push_back(m_polymorphicMethods[methodIdx].get());
+            }
+            cls->externBaseConstructors.reserve(baseCtorCount);
+            for(u32 bi = 0u; bi < baseCtorCount; ++bi){
+                ClassDecl::ExternBaseCtorInfo bc(m_arena);
+                u32 bcParamCount = 0u;
+                if(!reader.readValue(bc.minArgs)
+                    || !reader.readBool(bc.isNothrow)
+                    || !reader.readValue(bcParamCount)
+                    || bcParamCount > 1024u
+                ){
+                    resetRegistryState();
+                    return false;
+                }
+                bc.params.reserve(bcParamCount);
+                for(u32 pi = 0u; pi < bcParamCount; ++pi){
+                    ClassDecl::ExternBaseCtorParam bp{};
+                    if(!reader.readStringRef(m_sourceText, bp.canonicalType)
+                        || !reader.readBool(bp.isConst)
+                        || !reader.readBool(bp.isReference)
+                    ){
+                        resetRegistryState();
+                        return false;
+                    }
+                    bc.params.push_back(bp);
+                }
+                cls->externBaseConstructors.push_back(Move(bc));
             }
         }
 
@@ -2156,6 +2197,7 @@ private:
             writer.writeBool(fn.returnsBorrowedView);
             writer.writeBool(fn.returnsReference);
             writer.writeBool(fn.allowsCppUnwind);
+            writer.writeBool(fn.isResolvedExtern);
             for(const BuiltinFunctionArgRule::Enum r : fn.argRules)
                 writer.writeValue(static_cast<u16>(r));
             writer.writeValue(fn.retainedArgMask);
@@ -2205,10 +2247,22 @@ private:
             writer.writeBool(cls ? cls->isPolymorphicBase : false);
             const u32 methodCount = cls ? static_cast<u32>(cls->methods.size()) : 0u;
             writer.writeValue(methodCount);
+            const u32 baseCtorCount = cls ? static_cast<u32>(cls->externBaseConstructors.size()) : 0u;
+            writer.writeValue(baseCtorCount);
             if(cls){
                 for(const MethodDecl* const m : cls->methods){
                     const auto it = polyMethodToIndex.find(m);
                     writer.writeValue(it != polyMethodToIndex.end() ? it->second : 0u);
+                }
+                for(const ClassDecl::ExternBaseCtorInfo& bc : cls->externBaseConstructors){
+                    writer.writeValue(bc.minArgs);
+                    writer.writeBool(bc.isNothrow);
+                    writer.writeValue(static_cast<u32>(bc.params.size()));
+                    for(const ClassDecl::ExternBaseCtorParam& bp : bc.params){
+                        writer.writeString(bp.canonicalType);
+                        writer.writeBool(bp.isConst);
+                        writer.writeBool(bp.isReference);
+                    }
                 }
             }
         }

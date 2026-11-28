@@ -360,7 +360,7 @@ void CppTypeEmitter::emitParamTypeCpp(MString& out, const ParamPassingMode::Enum
         return;
     }
 
-    if(!retainsBorrow && m_symbols.isSmallValueType(type.name) && (type.templateArgs.empty() || IsBorrowViewType(m_symbols.resolveBaseTypeName(type.name))) && !type.isFuncType){
+    if(!retainsBorrow && m_symbols.isSmallValueType(type.name) && (type.templateArgs.empty() || m_symbols.isBorrowViewType(type.name)) && !type.isFuncType){
         if(topLevelConst)
             out.append("const ");
         emitTypeCpp(out, type);
@@ -546,30 +546,13 @@ void CppTypeEmitter::emitMethodSignature(MString& out, const ClassDecl* ownerCla
 
     if(method.isConst)
         out.append("const");
-    if(!method.exceptionProbes.empty()){
-        SourceEmitter expressions(out.get_allocator().arena(), m_symbols);
-        expressions.setCurrentNamespace(m_currentNamespace);
+    if(!method.synthesizedNoexceptClauses.empty()){
         out.append("noexcept(");
-        for(const ParamDecl& p : method.params){
-            if(p.copiesArgument){
-                out.append("::IsNothrowDestructible_V<");
-                emitTypeCpp(out, *p.type);
-                out.append("> && ");
-            }
-        }
-        for(usize i = 0u; i < method.exceptionProbes.size(); ++i){
+        for(usize i = 0u; i < method.synthesizedNoexceptClauses.size(); ++i){
             if(i != 0u)
                 out.append(" && ");
-            out.append("noexcept(");
-            if(method.probesReturnValue){
-                out.append("::DeclVal<void(*)(");
-                emitTypeCpp(out, *method.returnType);
-                out.append(")noexcept>()(");
-            }
-            expressions.emitExpr(out, *method.exceptionProbes[i]);
-            if(method.probesReturnValue)
-                out.push_back(')');
-            out.push_back(')');
+            const MString& clause = method.synthesizedNoexceptClauses[i];
+            out.append(clause.data(), clause.size());
         }
         out.push_back(')');
     }

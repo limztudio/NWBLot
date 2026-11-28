@@ -131,20 +131,6 @@ class SoftBodyRuntimeMeshGpuBuffers{
     }
 }
 
-class SoftBodyGpuDeformOverride{
-    public BufferHandle positionBuffer;
-    public BufferHandle normalBuffer;
-    public BufferHandle tangentBuffer;
-    public BufferHandle meshletBoundsBuffer;
-    public BufferHandle meshletLocalBoundsBuffer;
-    public BufferHandle localBoundsBuffer;
-    public BufferHandle attributeBuffer;
-    public RuntimeMeshLocalBounds localBounds;
-    public QueueSubmissionToken computeCompletionToken;
-    public u64 contentRevision = 0u;
-    public b8 active = false;
-}
-
 class SoftBodyRuntimeMeshEntry{
     public EntityID entity = s_InvalidEntityId;
     public SoftBodyRuntimeMeshCpuState cpu;
@@ -445,11 +431,7 @@ b8 DeclareSoftBodyTopologyUploads(
     return ok;
 }
 
-RuntimeMeshDesc BuildSoftBodyRuntimeMeshDesc(
-    in SoftBodyRuntimeMeshEntry entry,
-    in b8 hasGpuOverride,
-    in SoftBodyGpuDeformOverride gpuOverride
-){
+RuntimeMeshDesc BuildSoftBodyRuntimeMeshDesc(in SoftBodyRuntimeMeshEntry entry){
     RuntimeMeshDesc desc;
     desc.meshKey = entry.gpu.meshKey;
     desc.version = entry.cpu.editRevision;
@@ -476,28 +458,6 @@ RuntimeMeshDesc BuildSoftBodyRuntimeMeshDesc(
     desc.meshletPrimitiveIndexCount = cast<u32>(entry.cpu.meshletPrimitiveIndices.size());
     desc.dynamicMeshletBoundsFresh = true;
     desc.dynamicMeshletConesFresh = true;
-
-    if(hasGpuOverride && gpuOverride.active){
-        if(gpuOverride.positionBuffer.valid())
-            desc.buffers.positionBuffer = gpuOverride.positionBuffer;
-        if(gpuOverride.normalBuffer.valid())
-            desc.buffers.normalBuffer = gpuOverride.normalBuffer;
-        if(gpuOverride.tangentBuffer.valid())
-            desc.buffers.tangentBuffer = gpuOverride.tangentBuffer;
-        if(gpuOverride.meshletBoundsBuffer.valid())
-            desc.buffers.meshletBoundsBuffer = gpuOverride.meshletBoundsBuffer;
-        if(gpuOverride.meshletLocalBoundsBuffer.valid())
-            desc.meshletLocalBoundsBuffer = gpuOverride.meshletLocalBoundsBuffer;
-        if(gpuOverride.localBoundsBuffer.valid())
-            desc.localBoundsBuffer = gpuOverride.localBoundsBuffer;
-        if(gpuOverride.attributeBuffer.valid())
-            desc.attributeBuffer = gpuOverride.attributeBuffer;
-        if(gpuOverride.localBounds.valid())
-            desc.localBounds = gpuOverride.localBounds;
-        if(gpuOverride.contentRevision > desc.geometryContentRevision)
-            desc.geometryContentRevision = gpuOverride.contentRevision;
-    }
-
     return desc;
 }
 
@@ -512,7 +472,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
     private mut AssetManager m_assetManager;
     private mut IRuntimeMeshRegistry m_runtimeMeshRegistry;
     private HashMap<EntityID, SoftBodyRuntimeMeshEntry> m_entries;
-    private HashMap<EntityID, SoftBodyGpuDeformOverride> m_gpuOverrides;
+    private HashMap<EntityID, QueueSubmissionToken> m_gpuOverrides;
     private HashMap<Name, SoftBodyCachedSourceMesh> m_sourceMeshCache;
     private Array<Vector<SoftBodyRuntimeMeshGpuBuffers>, 3u> m_retiredGpuBuffers;
     private u32 m_retiredRingSlot = 0u;
@@ -626,27 +586,11 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         if(!entry.gpu.valid())
             return;
 
-        u64 maxRev = entry.cpu.contentRevision;
-        const auto prevIt = this.m_gpuOverrides.find(entity);
-        if(prevIt != this.m_gpuOverrides.end() && prevIt.value().contentRevision > maxRev)
-            maxRev = prevIt.value().contentRevision;
-        u64 nextRev = maxRev + 1u;
+        u64 nextRev = entry.cpu.contentRevision + 1u;
         if(nextRev == 0u)
             nextRev = 1u;
         entry.cpu.contentRevision = nextRev;
-        SoftBodyGpuDeformOverride ov;
-        ov.positionBuffer = entry.gpu.positionBuffer;
-        ov.normalBuffer = entry.gpu.normalBuffer;
-        ov.tangentBuffer = entry.gpu.tangentBuffer;
-        ov.meshletBoundsBuffer = entry.gpu.meshletBoundsBuffer;
-        ov.meshletLocalBoundsBuffer = entry.gpu.meshletLocalBoundsBuffer;
-        ov.localBoundsBuffer = entry.gpu.localBoundsBuffer;
-        ov.attributeBuffer = entry.gpu.attributeBuffer;
-        ov.localBounds = localBounds;
-        ov.computeCompletionToken = computeCompletionToken;
-        ov.contentRevision = nextRev;
-        ov.active = true;
-        this.m_gpuOverrides.insert_or_assign(entity, ov);
+        this.m_gpuOverrides.insert_or_assign(entity, computeCompletionToken);
         entry.cpu.localBounds = localBounds;
         entry.lastDeformSignature = ComputeSoftBodyDeformSignature(sb, worldTransform);
         entry.pendingDeformUpload = false;
@@ -683,10 +627,10 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             const u16 activeDevGen = device.getDeviceGeneration();
             QueueSubmissionToken latestCrossQueueToken;
             for(auto it = this.m_gpuOverrides.begin(); it != this.m_gpuOverrides.end(); ++it){
-                mut SoftBodyGpuDeformOverride ov = it.value();
-                const QueueSubmissionToken tok = ov.computeCompletionToken;
-                ov.computeCompletionToken = QueueSubmissionToken();
-                if(!ov.active || !tok.valid())
+                mut QueueSubmissionToken tokenRef = it.value();
+                const QueueSubmissionToken tok = tokenRef;
+                tokenRef = QueueSubmissionToken();
+                if(!tok.valid())
                     continue;
                 if(tok.deviceGeneration != activeDevGen || tok.matchesPhysicalQueue(graphicsQueue.index, graphicsQueue.deviceGeneration))
                     continue;
@@ -728,14 +672,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         if(!found.value().cpu.topologyValid || !found.value().gpu.valid())
             return MakeUnexpected(Failure());
 
-        b8 hasOverride = false;
-        SoftBodyGpuDeformOverride overrideData;
-        const auto ovIt = this.m_gpuOverrides.find(entity);
-        if(ovIt != this.m_gpuOverrides.end()){
-            hasOverride = true;
-            overrideData = ovIt.value();
-        }
-        const RuntimeMeshDesc desc = BuildSoftBodyRuntimeMeshDesc(found.value(), hasOverride, overrideData);
+        const RuntimeMeshDesc desc = BuildSoftBodyRuntimeMeshDesc(found.value());
         if(!desc.valid())
             return MakeUnexpected(Failure());
         return desc;
@@ -782,10 +719,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         mut SoftBodyRuntimeMeshEntry entry = this.m_entries[entity];
         entry.entity = entity;
 
-        b8 hasGpuPosOverride = false;
-        const auto ovCheck = this.m_gpuOverrides.find(entity);
-        if(ovCheck != this.m_gpuOverrides.end())
-            hasGpuPosOverride = ovCheck.value().active && ovCheck.value().positionBuffer.valid();
+        b8 hasGpuPosOverride = (this.m_gpuOverrides.find(entity) != this.m_gpuOverrides.end()) && entry.gpu.positionBuffer.valid();
 
         const b8 worldBaked = sbComp.softBody.isWorldSpaceBaked();
         TransformComponent xf;

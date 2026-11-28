@@ -793,6 +793,108 @@ VectorSingle ApplyAngularLocks(in VectorSingle w, in u32 flags){
     return VectorSingle(x, y, z, 0.0f);
 }
 
+void ComputeAnisotropicFrictionBasisAndScales(
+    in b8 enabled,
+    in VectorSingle unitNormal,
+    in VectorSingle frictionDir,
+    in VectorSingle anisoScales,
+    mut VectorSingle outT1,
+    mut VectorSingle outT2,
+    mut f32 outScale1,
+    mut f32 outScale2
+){
+    ComputeTangentBasisFromUnitNormal(unitNormal, outT1, outT2);
+    outScale1 = 1.0f;
+    outScale2 = 1.0f;
+    if(!enabled)
+        return;
+    const VectorSingle dir(frictionDir.x, frictionDir.y, frictionDir.z, 0.0f);
+    const VectorSingle proj(dir - unitNormal * Vector3Dot(dir, unitNormal).x, 0.0f);
+    const b8 hasTangentProj = Vector3LengthSq(proj).x > 1.0e-10f;
+    if(hasTangentProj){
+        outT1 = SafeNormalizeVec3(proj, outT1);
+        outT2 = SafeNormalizeVec3(Cross(unitNormal, outT1), outT2);
+    }
+    const VectorSingle afVec = Max(VectorSingle(anisoScales.x, anisoScales.y, anisoScales.z, 0.0f), VectorSingle(0.0f));
+    if(Abs(VectorSingle(afVec.z - 1.0f)).x <= 1.0e-6f && hasTangentProj){
+        outScale1 = afVec.x;
+        outScale2 = afVec.y;
+        return;
+    }
+    const VectorSingle e0 = SafeNormalizeVec3(dir, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    VectorSingle refUp(0.0f, 1.0f, 0.0f, 0.0f);
+    if(Abs(Vector3Dot(e0, refUp)).x > 0.99f)
+        refUp = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    const VectorSingle e2 = SafeNormalizeVec3(Cross(e0, refUp), outT2);
+    const VectorSingle e1 = SafeNormalizeVec3(Cross(e2, e0), outT1);
+    const VectorSingle c1(Vector3Dot(outT1, e0).x, Vector3Dot(outT1, e1).x, Vector3Dot(outT1, e2).x, 0.0f);
+    const VectorSingle c2(Vector3Dot(outT2, e0).x, Vector3Dot(outT2, e1).x, Vector3Dot(outT2, e2).x, 0.0f);
+    outScale1 = Vector3Length(afVec * c1).x;
+    outScale2 = Vector3Length(afVec * c2).x;
+}
+
+f32 ComputeWorldAnisotropicFrictionScaleAlongDir(
+    in VectorSingle frictionDirW,
+    in VectorSingle anisoScales,
+    in VectorSingle tangentDir
+){
+    const VectorSingle afVec = Max(VectorSingle(anisoScales.x, anisoScales.y, anisoScales.z, 0.0f), VectorSingle(0.0f));
+    const VectorSingle e0 = SafeNormalizeVec3(VectorSingle(frictionDirW.x, frictionDirW.y, frictionDirW.z, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    VectorSingle refUp(0.0f, 1.0f, 0.0f, 0.0f);
+    if(Abs(Vector3Dot(e0, refUp)).x > 0.99f)
+        refUp = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    const VectorSingle e2 = SafeNormalizeVec3(Cross(e0, refUp), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    const VectorSingle e1 = SafeNormalizeVec3(Cross(e2, e0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorSingle dots(Vector3Dot(tangentDir, e0).x, Vector3Dot(tangentDir, e1).x, Vector3Dot(tangentDir, e2).x, 0.0f);
+    const f32 sq = Vector3LengthSq(dots * afVec).x;
+    if(sq <= 1.0e-12f)
+        return 0.0f;
+    return Sqrt(VectorSingle(sq)).x;
+}
+
+f32 ComputeAnisotropicFrictionScaleAlongDir(
+    in SurfaceMaterial mat,
+    in VectorSingle shapeRot,
+    in VectorSingle surfNormal,
+    in VectorSingle tangentDir
+){
+    if(mat.anisotropicFriction.w == 0.0f || !IsFinite(VectorSingle(mat.anisotropicFriction).xyz) || !IsFinite(VectorSingle(mat.frictionDirection).xyz))
+        return 1.0f;
+    const VectorSingle tDir = SafeNormalizeVec3(tangentDir - surfNormal * Vector3Dot(tangentDir, surfNormal).x, VectorSingle(0.0f));
+    if(Vector3LengthSq(tDir).x <= 1.0e-10f)
+        return 1.0f;
+    const VectorSingle dirW = SafeNormalizeVec3(Vector3Rotate(VectorSingle(mat.frictionDirection, 0.0f), shapeRot), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    const VectorSingle proj = dirW - surfNormal * Vector3Dot(dirW, surfNormal).x;
+    const b8 hasTanProj = Vector3LengthSq(proj).x > 1.0e-10f;
+    const VectorSingle afVec = Max(VectorSingle(mat.anisotropicFriction.x, mat.anisotropicFriction.y, mat.anisotropicFriction.z, 0.0f), VectorSingle(0.0f));
+    if(Abs(VectorSingle(afVec.z - 1.0f)).x <= 1.0e-6f && hasTanProj){
+        const VectorSingle t1 = SafeNormalizeVec3(proj, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        const VectorSingle t2 = SafeNormalizeVec3(Cross(surfNormal, t1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        const f32 c1 = Vector3Dot(tDir, t1).x * afVec.x;
+        const f32 c2 = Vector3Dot(tDir, t2).x * afVec.y;
+        return Sqrt(VectorSingle(c1 * c1 + c2 * c2)).x;
+    }
+    return ComputeWorldAnisotropicFrictionScaleAlongDir(dirW, afVec, tDir);
+}
+
+void FillUnitDirections14(mut Array<f32x4, 14u> outDirs){
+    outDirs[0u]  = f32x4( 1.0f,  0.0f,  0.0f, 0.0f);
+    outDirs[1u]  = f32x4(-1.0f,  0.0f,  0.0f, 0.0f);
+    outDirs[2u]  = f32x4( 0.0f,  1.0f,  0.0f, 0.0f);
+    outDirs[3u]  = f32x4( 0.0f, -1.0f,  0.0f, 0.0f);
+    outDirs[4u]  = f32x4( 0.0f,  0.0f,  1.0f, 0.0f);
+    outDirs[5u]  = f32x4( 0.0f,  0.0f, -1.0f, 0.0f);
+    const f32 invS = 0.57735027f;
+    outDirs[6u]  = f32x4( invS,  invS,  invS, 0.0f);
+    outDirs[7u]  = f32x4(-invS,  invS,  invS, 0.0f);
+    outDirs[8u]  = f32x4( invS, -invS,  invS, 0.0f);
+    outDirs[9u]  = f32x4(-invS, -invS,  invS, 0.0f);
+    outDirs[10u] = f32x4( invS,  invS, -invS, 0.0f);
+    outDirs[11u] = f32x4(-invS,  invS, -invS, 0.0f);
+    outDirs[12u] = f32x4( invS, -invS, -invS, 0.0f);
+    outDirs[13u] = f32x4(-invS, -invS, -invS, 0.0f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

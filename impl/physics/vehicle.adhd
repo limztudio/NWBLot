@@ -314,39 +314,6 @@ VehicleWheelCastResult CastSingleVehicleWheel(
     return outRes;
 }
 
-f32 ComputeVehicleSurfaceAnisotropicScale(
-    in SurfaceMaterial mat,
-    in VectorSingle shapeRot,
-    in VectorSingle hitN,
-    in VectorSingle tangentDir
-){
-    if(mat.anisotropicFriction.w == 0.0f || !IsFinite(VectorSingle(mat.anisotropicFriction).xyz) || !IsFinite(VectorSingle(mat.frictionDirection).xyz))
-        return 1.0f;
-    const VectorSingle tDir = SafeNormalizeVec3(tangentDir - hitN * Vector3Dot(tangentDir, hitN).x, VectorSingle(0.0f));
-    if(Vector3LengthSq(tDir).x <= 1.0e-10f)
-        return 1.0f;
-    const VectorSingle dirW = SafeNormalizeVec3(Vector3Rotate(VectorSingle(mat.frictionDirection, 0.0f), shapeRot), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-    const VectorSingle proj = dirW - hitN * Vector3Dot(dirW, hitN).x;
-    const b8 hasTanProj = Vector3LengthSq(proj).x > 1.0e-10f;
-    const VectorSingle afVec = Max(VectorSingle(mat.anisotropicFriction.x, mat.anisotropicFriction.y, mat.anisotropicFriction.z, 0.0f), VectorSingle(0.0f));
-    if(Abs(VectorSingle(afVec.z - 1.0f)).x <= 1.0e-6f && hasTanProj){
-        const VectorSingle t1 = SafeNormalizeVec3(proj, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-        const VectorSingle t2 = SafeNormalizeVec3(Cross(hitN, t1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-        const f32 c1 = Vector3Dot(tDir, t1).x;
-        const f32 c2 = Vector3Dot(tDir, t2).x;
-        return Sqrt(afVec.x * afVec.x * c1 * c1 + afVec.y * afVec.y * c2 * c2);
-    }
-    VectorSingle refUp(0.0f, 1.0f, 0.0f, 0.0f);
-    if(Abs(Vector3Dot(dirW, refUp)).x > 0.99f)
-        refUp = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-    const VectorSingle e2 = SafeNormalizeVec3(Cross(dirW, refUp), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-    const VectorSingle e1 = SafeNormalizeVec3(Cross(e2, dirW), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    const f32 c0 = Vector3Dot(tDir, dirW).x;
-    const f32 c1 = Vector3Dot(tDir, e1).x;
-    const f32 c2 = Vector3Dot(tDir, e2).x;
-    return Sqrt(afVec.x * afVec.x * c0 * c0 + afVec.y * afVec.y * c1 * c1 + afVec.z * afVec.z * c2 * c2);
-}
-
 f32 ComputeVehiclePointInvEffMass(
     in VectorSingle dirUnit,
     in VectorSingle armA,
@@ -1041,7 +1008,6 @@ class VehicleController{
         in VectorSingle worldPt,
         in VectorSingle forceVec,
         in f32 dt,
-        in f32 invSteps,
         mut VectorSingle ioChassisImpLin,
         mut VectorSingle ioChassisImpAng,
         mut PhysicsWorld world
@@ -1059,7 +1025,6 @@ class VehicleController{
         in b8 accumulateForChassis,
         in VectorSingle torqueVec,
         in f32 dt,
-        in f32 invSteps,
         mut VectorSingle ioChassisImpAng,
         mut PhysicsWorld world
     ){
@@ -1072,7 +1037,6 @@ class VehicleController{
     private void finishVehicleStep(
         in VehicleInput input,
         in f32 dt,
-        in f32 invSteps,
         in VectorSingle chassisCenter,
         in VectorSingle chassisLinVel,
         in VectorSingle chassisAngVel,
@@ -1821,8 +1785,8 @@ class VehicleController{
                 groundStaticFric = wState.groundMaterial.staticFriction;
             const f32 basePeakFric = normalLoad * groundFric * wDef.frictionMultiplier * loadScale;
             const f32 baseStaticPeak = normalLoad * Max(groundFric, groundStaticFric) * wDef.frictionMultiplier * loadScale;
-            const f32 anisoLong = ComputeVehicleSurfaceAnisotropicScale(wState.groundMaterial, gShapeRot, hitN, fwdTan);
-            const f32 anisoLat = ComputeVehicleSurfaceAnisotropicScale(wState.groundMaterial, gShapeRot, hitN, sideTan);
+            const f32 anisoLong = ComputeAnisotropicFrictionScaleAlongDir(wState.groundMaterial, gShapeRot, hitN, fwdTan);
+            const f32 anisoLat = ComputeAnisotropicFrictionScaleAlongDir(wState.groundMaterial, gShapeRot, hitN, sideTan);
             const f32 peakFricLong = basePeakFric * anisoLong;
             const f32 peakFricLat = basePeakFric * anisoLat;
             const f32 staticPeakLong = baseStaticPeak * anisoLong;
@@ -2024,8 +1988,8 @@ class VehicleController{
                 const VectorSingle tireForceVec = VectorSingle(this.m_stepFwdTan[i]) * this.m_stepFrcLong[i] + VectorSingle(this.m_stepSideTan[i]) * this.m_stepFrcLat[i];
                 const b8 hasDynGround = (this.m_stepHasDynGround[i] != 0u);
 
-                this.applyBodyLinearVecAtPoint(ownerBodyId, accumChassis, ownerCenter, hubPos, baseSuspForceVec, dt, invSteps, outSubImpLin, outSubImpAng, world);
-                this.applyBodyLinearVecAtPoint(ownerBodyId, accumChassis, ownerCenter, contactPt, tireForceVec, dt, invSteps, outSubImpLin, outSubImpAng, world);
+                this.applyBodyLinearVecAtPoint(ownerBodyId, accumChassis, ownerCenter, hubPos, baseSuspForceVec, dt, outSubImpLin, outSubImpAng, world);
+                this.applyBodyLinearVecAtPoint(ownerBodyId, accumChassis, ownerCenter, contactPt, tireForceVec, dt, outSubImpLin, outSubImpAng, world);
                 if(this.m_bumpImpulses[i] > 0.0f){
                     const VectorSingle bumpImp = hitN * this.m_bumpImpulses[i];
                     world.applyLinearImpulseAtPoint(ownerBodyId, bumpImp, hubPos, true);
@@ -2040,7 +2004,7 @@ class VehicleController{
                     world.applyLinearImpulseAtPoint(wState.groundBodyId, -(baseSuspForceVec + tireForceVec) * dt, contactPt, true);
                 if(Abs(VectorSingle(wState.aligningTorque)).x > 1.0e-5f){
                     const VectorSingle alignTorqueVec = hitN * wState.aligningTorque;
-                    this.applyBodyAngularVec(ownerBodyId, accumChassis, alignTorqueVec, dt, invSteps, outSubImpAng, world);
+                    this.applyBodyAngularVec(ownerBodyId, accumChassis, alignTorqueVec, dt, outSubImpAng, world);
                     if(hasDynGround)
                         world.applyAngularImpulse(wState.groundBodyId, -alignTorqueVec * dt, true);
                 }
@@ -2057,7 +2021,7 @@ class VehicleController{
                 if(tauSq > maxGyro * maxGyro)
                     tauGyro = tauGyro * (maxGyro * Rsqrt(VectorSingle(tauSq)).x);
                 if(Vector3LengthSq(tauGyro).x > 1.0e-6f)
-                    this.applyBodyAngularVec(this.chassisBodyId, true, tauGyro, dt, invSteps, outSubImpAng, world);
+                    this.applyBodyAngularVec(this.chassisBodyId, true, tauGyro, dt, outSubImpAng, world);
             }
 
             wState.rotationAngle += wState.angularVelocity * dt;
@@ -2085,7 +2049,7 @@ class VehicleController{
             const f32 targetLean = Clamp(-deltaAvg * this.currentSpeedMps * this.engine.motorcycleLeanGain * 0.2f * gravScale, -this.engine.motorcycleLeanMaxRad, this.engine.motorcycleLeanMaxRad);
             const f32 curRollVel = Vector3Dot(chassisAngVel, chassisFwd).x;
             const f32 rollTorqueMag = chassisMass * (45.0f * (targetLean - curLean) - 8.0f * curRollVel);
-            this.applyBodyAngularVec(this.chassisBodyId, true, chassisFwd * rollTorqueMag, dt, invSteps, outSubImpAng, world);
+            this.applyBodyAngularVec(this.chassisBodyId, true, chassisFwd * rollTorqueMag, dt, outSubImpAng, world);
         }
 
         const VectorSingle effWind = VectorSingle(this.engine.ambientWindVelocity, 0.0f) + VectorSingle(this.m_envWindVelocity, 0.0f);
@@ -2148,8 +2112,6 @@ class VehicleController{
         mut VectorSingle outGravAccel,
         mut VectorSingle outBaseExtForce,
         mut VectorSingle outBaseExtTorque,
-        mut VectorSingle outPrevWorldForce,
-        mut VectorSingle outPrevWorldTorque,
         mut VectorSingle outPrevWorldLinVel,
         mut VectorSingle outPrevWorldAngVel,
         mut u32 outFlags,
@@ -2164,8 +2126,6 @@ class VehicleController{
         outGravAccel = VectorSingle(0.0f);
         outBaseExtForce = VectorSingle(0.0f);
         outBaseExtTorque = VectorSingle(0.0f);
-        outPrevWorldForce = VectorSingle(0.0f);
-        outPrevWorldTorque = VectorSingle(0.0f);
         outPrevWorldLinVel = VectorSingle(0.0f);
         outPrevWorldAngVel = VectorSingle(0.0f);
         outFlags = 0u;
@@ -2197,8 +2157,6 @@ class VehicleController{
             outGravAccel = worldGrav * sim.gravityScale;
             outBaseExtForce = sim.force();
             outBaseExtTorque = sim.torque();
-            outPrevWorldForce = outBaseExtForce;
-            outPrevWorldTorque = outBaseExtTorque;
             outPrevWorldLinVel = outLinVel;
             outPrevWorldAngVel = outAngVel;
         }
@@ -2210,7 +2168,6 @@ class VehicleController{
         in BodyId bodyId,
         in b8 isDynamic,
         in f32 subDt,
-        in f32 stepsF,
         in b8 useDirectImpulses,
         in VectorSingle directImpLin,
         in VectorSingle directImpAng,
@@ -2223,8 +2180,6 @@ class VehicleController{
         in VectorSingle gravAccel,
         in VectorSingle baseExtForce,
         in VectorSingle baseExtTorque,
-        mut VectorSingle ioPrevWorldForce,
-        mut VectorSingle ioPrevWorldTorque,
         mut VectorSingle ioPrevWorldLinVel,
         mut VectorSingle ioPrevWorldAngVel,
         mut VectorSingle ioLinVel,
@@ -2237,12 +2192,7 @@ class VehicleController{
         if(isDynamic && bodyId.valid() && world.isValidBody(bodyId)){
             in Body b = world.m_bodies[bodyId.index];
             if(b.alive && b.setIndex < world.m_solverSets.size() && b.localIndex < world.m_solverSets[b.setIndex].sims.size()){
-                in BodySim sim = world.m_solverSets[b.setIndex].sims[b.localIndex];
                 in BodyState st = world.m_solverSets[b.setIndex].states[b.localIndex];
-                const VectorSingle curForce = sim.force();
-                const VectorSingle curTorque = sim.torque();
-                VectorSingle totForce = baseExtForce;
-                VectorSingle totTorque = baseExtTorque;
                 const VectorSingle curWorldLin = VectorSingle(st.linearVelocity);
                 const VectorSingle curWorldAng = VectorSingle(st.angularVelocity);
                 VectorSingle dvLin(0.0f);
@@ -2257,10 +2207,8 @@ class VehicleController{
                 }
                 const f32 linDampScale = 1.0f / (1.0f + Max(0.0f, linDamp) * subDt);
                 const f32 angDampScale = 1.0f / (1.0f + Max(0.0f, angDamp) * subDt);
-                ioLinVel = ApplyLinearLocks((ioLinVel + (gravAccel + totForce * invMass) * subDt + dvLin) * linDampScale, flags);
-                ioAngVel = ApplyAngularLocks((ioAngVel + Matrix3MulVec(ioInvI, totTorque) * subDt + dvAng) * angDampScale, flags);
-                ioPrevWorldForce = curForce;
-                ioPrevWorldTorque = curTorque;
+                ioLinVel = ApplyLinearLocks((ioLinVel + (gravAccel + baseExtForce * invMass) * subDt + dvLin) * linDampScale, flags);
+                ioAngVel = ApplyAngularLocks((ioAngVel + Matrix3MulVec(ioInvI, baseExtTorque) * subDt + dvAng) * angDampScale, flags);
                 ioPrevWorldLinVel = curWorldLin;
                 ioPrevWorldAngVel = curWorldAng;
             }
@@ -2576,7 +2524,6 @@ class VehicleController{
         const u32 steps = Clamp(this.engine.subSteps, 1u, 16u);
         const f32 stepsF = cast<f32>(steps);
         const f32 subDt = dt / stepsF;
-        const f32 invSteps = 1.0f / stepsF;
         const VectorSingle worldGrav = world.gravity();
         const f32 gravMag = Max(1.0e-3f, Vector3Length(worldGrav).x);
         const VectorSingle worldUp = SafeNormalizeVec3(-worldGrav, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -2597,8 +2544,6 @@ class VehicleController{
         VectorSingle chGravAccel(0.0f);
         VectorSingle chBaseForce(0.0f);
         VectorSingle chBaseTorque(0.0f);
-        VectorSingle chPrevForce(0.0f);
-        VectorSingle chPrevTorque(0.0f);
         VectorSingle chPrevWorldLin(0.0f);
         VectorSingle chPrevWorldAng(0.0f);
         u32 chFlags = 0u;
@@ -2622,8 +2567,6 @@ class VehicleController{
             chGravAccel,
             chBaseForce,
             chBaseTorque,
-            chPrevForce,
-            chPrevTorque,
             chPrevWorldLin,
             chPrevWorldAng,
             chFlags,
@@ -2648,8 +2591,6 @@ class VehicleController{
         VectorSingle trGravAccel(0.0f);
         VectorSingle trBaseForce(0.0f);
         VectorSingle trBaseTorque(0.0f);
-        VectorSingle trPrevForce(0.0f);
-        VectorSingle trPrevTorque(0.0f);
         VectorSingle trPrevWorldLin(0.0f);
         VectorSingle trPrevWorldAng(0.0f);
         u32 trFlags = 0u;
@@ -2673,8 +2614,6 @@ class VehicleController{
             trGravAccel,
             trBaseForce,
             trBaseTorque,
-            trPrevForce,
-            trPrevTorque,
             trPrevWorldLin,
             trPrevWorldAng,
             trFlags,
@@ -2697,7 +2636,6 @@ class VehicleController{
             this.finishVehicleStep(
                 input,
                 subDt,
-                invSteps,
                 chCenter,
                 chLinVel,
                 chAngVel,
@@ -2728,7 +2666,6 @@ class VehicleController{
                     this.chassisBodyId,
                     chDyn,
                     subDt,
-                    stepsF,
                     true,
                     subImpLin,
                     subImpAng,
@@ -2741,8 +2678,6 @@ class VehicleController{
                     chGravAccel,
                     chBaseForce,
                     chBaseTorque,
-                    chPrevForce,
-                    chPrevTorque,
                     chPrevWorldLin,
                     chPrevWorldAng,
                     chLinVel,
@@ -2758,7 +2693,6 @@ class VehicleController{
                         this.trailerBodyId,
                         trDyn,
                         subDt,
-                        stepsF,
                         false,
                         VectorSingle(0.0f),
                         VectorSingle(0.0f),
@@ -2771,8 +2705,6 @@ class VehicleController{
                         trGravAccel,
                         trBaseForce,
                         trBaseTorque,
-                        trPrevForce,
-                        trPrevTorque,
                         trPrevWorldLin,
                         trPrevWorldAng,
                         trLinVel,

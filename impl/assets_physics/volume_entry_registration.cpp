@@ -21,28 +21,31 @@ namespace __hidden_assets_physics_volume_entry_registration{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+static constexpr AStringView s_PhysicsExternalSourceKeys[] = {
+    "source_mesh",
+    "source_heightmap",
+    "hole_mask_image",
+    "source_material",
+    "source_tet_mesh",
+    "urdf_file",
+    "mjcf_file",
+    "source_skeleton",
+};
+
 [[nodiscard]] static b8 IsPhysicsExternalSourceKey(const AStringView key)noexcept{
-    return key == "source_mesh"
-        || key == "source_heightmap"
-        || key == "hole_mask_image"
-        || key == "source_material"
-        || key == "source_tet_mesh"
-        || key == "urdf_file"
-        || key == "mjcf_file"
-        || key == "source_skeleton"
-    ;
+    for(const AStringView candidate : s_PhysicsExternalSourceKeys){
+        if(key == candidate)
+            return true;
+    }
+    return false;
 }
 
 [[nodiscard]] static b8 MetaTextMayContainExternalPhysicsSource(const AStringView metaText)noexcept{
-    return metaText.find("source_mesh") != AStringView::npos
-        || metaText.find("source_heightmap") != AStringView::npos
-        || metaText.find("hole_mask_image") != AStringView::npos
-        || metaText.find("source_material") != AStringView::npos
-        || metaText.find("source_tet_mesh") != AStringView::npos
-        || metaText.find("urdf_file") != AStringView::npos
-        || metaText.find("mjcf_file") != AStringView::npos
-        || metaText.find("source_skeleton") != AStringView::npos
-    ;
+    for(const AStringView candidate : s_PhysicsExternalSourceKeys){
+        if(metaText.find(candidate) != AStringView::npos)
+            return true;
+    }
+    return false;
 }
 
 [[nodiscard]] static b8 CollectExternalPathsFromMetascriptValue(
@@ -130,91 +133,109 @@ namespace __hidden_assets_physics_volume_entry_registration{
 }
 
 
+template<typename EntryT, typename AssetT, typename CodecT, const StringView& Prefix, typename ParseFn>
+[[nodiscard]] static b8 RegisterPhysicsComponentCook(
+    Core::Assets::CookEntryRegistry& registry,
+    const tchar* const label,
+    ParseFn&& parseFn
+){
+    return Core::Assets::RegisterCookEntry<EntryT, AssetT, CodecT, Prefix, true>(
+        registry,
+        label,
+        true,
+        Forward<ParseFn>(parseFn),
+        [](const EntryT& entry){
+            return BuildComponentAssetFromEntry<AssetT, EntryT>(entry);
+        }
+    );
+}
+
+
 static Core::Assets::CookEntryAutoRegistrar s_PhysicsCookEntriesRegistrar([](Core::Assets::CookEntryRegistry& registry){
     const auto componentLabel = FOUNDATION_TEXT("component");
-    return Core::Assets::RegisterCookEntry<RigidBodyComponentCookEntry, RigidBodyComponentAsset, RigidBodyComponentCodec, s_RigidBodyComponentDiagnosticPrefix, true>(
-            registry, componentLabel, true, NWB_COOK_DISPATCH(ParseRigidBodyComponentCookMetadata), NWB_COOK_DISPATCH(CookRigidBodyComponentVolumeEntry)
+    return RegisterPhysicsComponentCook<RigidBodyComponentCookEntry, RigidBodyComponentAsset, RigidBodyComponentCodec, s_RigidBodyComponentDiagnosticPrefix>(
+            registry, componentLabel, NWB_COOK_DISPATCH(ParseRigidBodyComponentCookMetadata)
         )
-        && Core::Assets::RegisterCookEntry<ColliderComponentCookEntry, ColliderComponentAsset, ColliderComponentCodec, s_ColliderComponentDiagnosticPrefix, true>(
-            registry, componentLabel, true, NWB_COOK_DISPATCH(ParseColliderComponentCookMetadata), NWB_COOK_DISPATCH(CookColliderComponentVolumeEntry)
+        && RegisterPhysicsComponentCook<ColliderComponentCookEntry, ColliderComponentAsset, ColliderComponentCodec, s_ColliderComponentDiagnosticPrefix>(
+            registry, componentLabel, NWB_COOK_DISPATCH(ParseColliderComponentCookMetadata)
         )
-        && Core::Assets::RegisterCookEntry<JointComponentCookEntry, JointComponentAsset, JointComponentCodec, s_JointComponentDiagnosticPrefix, true>(
-            registry, componentLabel, true, NWB_COOK_DISPATCH(ParseJointComponentCookMetadata), NWB_COOK_DISPATCH(CookJointComponentVolumeEntry)
+        && RegisterPhysicsComponentCook<JointComponentCookEntry, JointComponentAsset, JointComponentCodec, s_JointComponentDiagnosticPrefix>(
+            registry, componentLabel, NWB_COOK_DISPATCH(ParseJointComponentCookMetadata)
         )
-        && Core::Assets::RegisterCookEntry<PhysicsWorldConfigComponentCookEntry, PhysicsWorldConfigComponentAsset, PhysicsWorldConfigComponentCodec, s_PhysicsWorldConfigComponentDiagnosticPrefix, true>(
-            registry, componentLabel, true, NWB_COOK_DISPATCH(ParsePhysicsWorldConfigComponentCookMetadata), NWB_COOK_DISPATCH(CookPhysicsWorldConfigComponentVolumeEntry)
+        && RegisterPhysicsComponentCook<PhysicsWorldConfigComponentCookEntry, PhysicsWorldConfigComponentAsset, PhysicsWorldConfigComponentCodec, s_PhysicsWorldConfigComponentDiagnosticPrefix>(
+            registry, componentLabel, NWB_COOK_DISPATCH(ParsePhysicsWorldConfigComponentCookMetadata)
         )
-        && Core::Assets::RegisterCookEntry<PhysicsParentComponentCookEntry, PhysicsParentComponentAsset, PhysicsParentComponentCodec, s_PhysicsParentComponentDiagnosticPrefix, true>(
-            registry, componentLabel, true, NWB_COOK_DISPATCH(ParsePhysicsParentComponentCookMetadata), NWB_COOK_DISPATCH(CookPhysicsParentComponentVolumeEntry)
+        && RegisterPhysicsComponentCook<PhysicsParentComponentCookEntry, PhysicsParentComponentAsset, PhysicsParentComponentCodec, s_PhysicsParentComponentDiagnosticPrefix>(
+            registry, componentLabel, NWB_COOK_DISPATCH(ParsePhysicsParentComponentCookMetadata)
         )
-        && Core::Assets::RegisterCookEntry<CharacterControllerComponentCookEntry, CharacterControllerComponentAsset, CharacterControllerComponentCodec, s_CharacterControllerComponentDiagnosticPrefix, true>(
-            registry, componentLabel, true, NWB_COOK_DISPATCH(ParseCharacterControllerComponentCookMetadata), NWB_COOK_DISPATCH(CookCharacterControllerComponentVolumeEntry)
+        && RegisterPhysicsComponentCook<CharacterControllerComponentCookEntry, CharacterControllerComponentAsset, CharacterControllerComponentCodec, s_CharacterControllerComponentDiagnosticPrefix>(
+            registry, componentLabel, NWB_COOK_DISPATCH(ParseCharacterControllerComponentCookMetadata)
         )
-        && Core::Assets::RegisterCookEntry<VehicleComponentCookEntry, VehicleComponentAsset, VehicleComponentCodec, s_VehicleComponentDiagnosticPrefix, true>(
-            registry, componentLabel, true, NWB_COOK_DISPATCH(ParseVehicleComponentCookMetadata), NWB_COOK_DISPATCH(CookVehicleComponentVolumeEntry)
+        && RegisterPhysicsComponentCook<VehicleComponentCookEntry, VehicleComponentAsset, VehicleComponentCodec, s_VehicleComponentDiagnosticPrefix>(
+            registry, componentLabel, NWB_COOK_DISPATCH(ParseVehicleComponentCookMetadata)
         )
-        && Core::Assets::RegisterCookEntry<RagdollComponentCookEntry, RagdollComponentAsset, RagdollComponentCodec, s_RagdollComponentDiagnosticPrefix, true>(
-            registry, componentLabel, true, NWB_COOK_DISPATCH(ParseRagdollComponentCookMetadata), NWB_COOK_DISPATCH(CookRagdollComponentVolumeEntry)
+        && RegisterPhysicsComponentCook<RagdollComponentCookEntry, RagdollComponentAsset, RagdollComponentCodec, s_RagdollComponentDiagnosticPrefix>(
+            registry, componentLabel, NWB_COOK_DISPATCH(ParseRagdollComponentCookMetadata)
         )
-        && Core::Assets::RegisterCookEntry<FluidVolumeComponentCookEntry, FluidVolumeComponentAsset, FluidVolumeComponentCodec, s_FluidVolumeComponentDiagnosticPrefix, true>(
-            registry, componentLabel, true, NWB_COOK_DISPATCH(ParseFluidVolumeComponentCookMetadata), NWB_COOK_DISPATCH(CookFluidVolumeComponentVolumeEntry)
+        && RegisterPhysicsComponentCook<FluidVolumeComponentCookEntry, FluidVolumeComponentAsset, FluidVolumeComponentCodec, s_FluidVolumeComponentDiagnosticPrefix>(
+            registry, componentLabel, NWB_COOK_DISPATCH(ParseFluidVolumeComponentCookMetadata)
         )
-        && Core::Assets::RegisterCookEntry<ForceFieldComponentCookEntry, ForceFieldComponentAsset, ForceFieldComponentCodec, s_ForceFieldComponentDiagnosticPrefix, true>(
-            registry, componentLabel, true, NWB_COOK_DISPATCH(ParseForceFieldComponentCookMetadata), NWB_COOK_DISPATCH(CookForceFieldComponentVolumeEntry)
+        && RegisterPhysicsComponentCook<ForceFieldComponentCookEntry, ForceFieldComponentAsset, ForceFieldComponentCodec, s_ForceFieldComponentDiagnosticPrefix>(
+            registry, componentLabel, NWB_COOK_DISPATCH(ParseForceFieldComponentCookMetadata)
         )
-        && Core::Assets::RegisterCookEntry<ArticulationComponentCookEntry, ArticulationComponentAsset, ArticulationComponentCodec, s_ArticulationComponentDiagnosticPrefix, true>(
-            registry, componentLabel, true, NWB_COOK_DISPATCH(ParseArticulationComponentCookMetadata), NWB_COOK_DISPATCH(CookArticulationComponentVolumeEntry)
+        && RegisterPhysicsComponentCook<ArticulationComponentCookEntry, ArticulationComponentAsset, ArticulationComponentCodec, s_ArticulationComponentDiagnosticPrefix>(
+            registry, componentLabel, NWB_COOK_DISPATCH(ParseArticulationComponentCookMetadata)
         )
-        && Core::Assets::RegisterCookEntry<SoftBodyComponentCookEntry, SoftBodyComponentAsset, SoftBodyComponentCodec, s_SoftBodyComponentDiagnosticPrefix, true>(
-            registry, componentLabel, true, NWB_COOK_DISPATCH(ParseSoftBodyComponentCookMetadata), NWB_COOK_DISPATCH(CookSoftBodyComponentVolumeEntry)
+        && RegisterPhysicsComponentCook<SoftBodyComponentCookEntry, SoftBodyComponentAsset, SoftBodyComponentCodec, s_SoftBodyComponentDiagnosticPrefix>(
+            registry, componentLabel, NWB_COOK_DISPATCH(ParseSoftBodyComponentCookMetadata)
         )
-        && Core::Assets::RegisterCookEntry<FractureComponentCookEntry, FractureComponentAsset, FractureComponentCodec, s_FractureComponentDiagnosticPrefix, true>(
-            registry, componentLabel, true, NWB_COOK_DISPATCH(ParseFractureComponentCookMetadata), NWB_COOK_DISPATCH(CookFractureComponentVolumeEntry)
+        && RegisterPhysicsComponentCook<FractureComponentCookEntry, FractureComponentAsset, FractureComponentCodec, s_FractureComponentDiagnosticPrefix>(
+            registry, componentLabel, NWB_COOK_DISPATCH(ParseFractureComponentCookMetadata)
         )
-        && Core::Assets::RegisterCookEntry<GpuRenderTransformExportComponentCookEntry, GpuRenderTransformExportComponentAsset, GpuRenderTransformExportComponentCodec, s_GpuRenderTransformExportComponentDiagnosticPrefix, true>(
-            registry, componentLabel, true, NWB_COOK_DISPATCH(ParseGpuRenderTransformExportComponentCookMetadata), NWB_COOK_DISPATCH(CookGpuRenderTransformExportComponentVolumeEntry)
+        && RegisterPhysicsComponentCook<GpuRenderTransformExportComponentCookEntry, GpuRenderTransformExportComponentAsset, GpuRenderTransformExportComponentCodec, s_GpuRenderTransformExportComponentDiagnosticPrefix>(
+            registry, componentLabel, NWB_COOK_DISPATCH(ParseGpuRenderTransformExportComponentCookMetadata)
         )
         && Core::Assets::RegisterCookEntry<PhysicsMaterialCookEntry, PhysicsMaterialAsset, PhysicsMaterialAssetCodec, s_PhysicsMaterialDiagnosticPrefix, true>(
-            registry, FOUNDATION_TEXT("physics_material"), true, NWB_COOK_DISPATCH(ParsePhysicsMaterialCookMetadata), NWB_COOK_DISPATCH(CookPhysicsMaterialVolumeEntry)
+            registry, FOUNDATION_TEXT("physics_material"), true, NWB_COOK_DISPATCH(ParsePhysicsMaterialCookMetadata), NWB_COOK_DISPATCH(BuildPhysicsMaterialAsset)
         )
         && Core::Assets::RegisterCookEntry<CollisionLayerMatrixCookEntry, CollisionLayerMatrixAsset, CollisionLayerMatrixAssetCodec, s_CollisionLayerMatrixDiagnosticPrefix, true>(
-            registry, FOUNDATION_TEXT("collision_layer_matrix"), true, NWB_COOK_DISPATCH(ParseCollisionLayerMatrixCookMetadata), NWB_COOK_DISPATCH(CookCollisionLayerMatrixVolumeEntry)
+            registry, FOUNDATION_TEXT("collision_layer_matrix"), true, NWB_COOK_DISPATCH(ParseCollisionLayerMatrixCookMetadata), NWB_COOK_DISPATCH(BuildCollisionLayerMatrixAsset)
         )
         && Core::Assets::RegisterCookEntry<ConvexHullCookEntry, ConvexHullAsset, ConvexHullAssetCodec, s_ConvexHullDiagnosticPrefix, true>(
-            registry, FOUNDATION_TEXT("convex_hull"), true, NWB_COOK_DISPATCH(ParseConvexHullCookMetadata), NWB_COOK_DISPATCH(CookConvexHullVolumeEntry)
+            registry, FOUNDATION_TEXT("convex_hull"), true, NWB_COOK_DISPATCH(ParseConvexHullCookMetadata), NWB_COOK_DISPATCH(BuildConvexHullAsset)
         )
         && Core::Assets::RegisterCookEntry<CompoundHullCookEntry, CompoundHullAsset, CompoundHullAssetCodec, s_CompoundHullDiagnosticPrefix, true>(
-            registry, FOUNDATION_TEXT("compound_hull"), true, NWB_COOK_DISPATCH(ParseCompoundHullCookMetadata), NWB_COOK_DISPATCH(CookCompoundHullVolumeEntry)
+            registry, FOUNDATION_TEXT("compound_hull"), true, NWB_COOK_DISPATCH(ParseCompoundHullCookMetadata), NWB_COOK_DISPATCH(BuildCompoundHullAsset)
         )
         && Core::Assets::RegisterCookEntry<CollisionMeshCookEntry, CollisionMeshAsset, CollisionMeshAssetCodec, s_CollisionMeshDiagnosticPrefix, true>(
-            registry, FOUNDATION_TEXT("collision_mesh"), true, NWB_COOK_DISPATCH(ParseCollisionMeshCookMetadata), NWB_COOK_DISPATCH(CookCollisionMeshVolumeEntry)
+            registry, FOUNDATION_TEXT("collision_mesh"), true, NWB_COOK_DISPATCH(ParseCollisionMeshCookMetadata), NWB_COOK_DISPATCH(BuildCollisionMeshAsset)
         )
         && Core::Assets::RegisterCookEntry<HeightfieldCookEntry, HeightfieldAsset, HeightfieldAssetCodec, s_HeightfieldDiagnosticPrefix, true>(
-            registry, FOUNDATION_TEXT("heightfield"), true, NWB_COOK_DISPATCH(ParseHeightfieldCookMetadata), NWB_COOK_DISPATCH(CookHeightfieldVolumeEntry)
+            registry, FOUNDATION_TEXT("heightfield"), true, NWB_COOK_DISPATCH(ParseHeightfieldCookMetadata), NWB_COOK_DISPATCH(BuildHeightfieldAsset)
         )
         && Core::Assets::RegisterCookEntry<SdfCookEntry, SdfAsset, SdfAssetCodec, s_SdfDiagnosticPrefix, true>(
-            registry, FOUNDATION_TEXT("physics_sdf"), true, NWB_COOK_DISPATCH(ParseSdfCookMetadata), NWB_COOK_DISPATCH(CookSdfVolumeEntry)
+            registry, FOUNDATION_TEXT("physics_sdf"), true, NWB_COOK_DISPATCH(ParseSdfCookMetadata), NWB_COOK_DISPATCH(BuildSdfAsset)
         )
         && Core::Assets::RegisterCookEntry<ChainShapeCookEntry, ChainShapeAsset, ChainShapeAssetCodec, s_ChainShapeDiagnosticPrefix, true>(
-            registry, FOUNDATION_TEXT("physics_chain"), true, NWB_COOK_DISPATCH(ParseChainShapeCookMetadata), NWB_COOK_DISPATCH(CookChainShapeVolumeEntry)
+            registry, FOUNDATION_TEXT("physics_chain"), true, NWB_COOK_DISPATCH(ParseChainShapeCookMetadata), NWB_COOK_DISPATCH(BuildChainShapeAsset)
         )
         && Core::Assets::RegisterCookEntry<CompoundShapeCookEntry, CompoundShapeAsset, CompoundShapeAssetCodec, s_CompoundShapeDiagnosticPrefix, true>(
-            registry, FOUNDATION_TEXT("physics_compound"), true, NWB_COOK_DISPATCH(ParseCompoundShapeCookMetadata), NWB_COOK_DISPATCH(CookCompoundShapeVolumeEntry)
+            registry, FOUNDATION_TEXT("physics_compound"), true, NWB_COOK_DISPATCH(ParseCompoundShapeCookMetadata), NWB_COOK_DISPATCH(BuildCompoundShapeAsset)
         )
         && Core::Assets::RegisterCookEntry<FractureCookEntry, FractureAsset, FractureAssetCodec, s_FractureDiagnosticPrefix, true>(
-            registry, FOUNDATION_TEXT("physics_fracture"), true, NWB_COOK_DISPATCH(ParseFractureCookMetadata), NWB_COOK_DISPATCH(CookFractureVolumeEntry)
+            registry, FOUNDATION_TEXT("physics_fracture"), true, NWB_COOK_DISPATCH(ParseFractureCookMetadata), NWB_COOK_DISPATCH(BuildFractureAsset)
         )
         && Core::Assets::RegisterCookEntry<SoftBodyCookEntry, SoftBodyAsset, SoftBodyAssetCodec, s_SoftBodyDiagnosticPrefix, true>(
-            registry, FOUNDATION_TEXT("physics_soft_body"), true, NWB_COOK_DISPATCH(ParseSoftBodyCookMetadata), NWB_COOK_DISPATCH(CookSoftBodyVolumeEntry)
+            registry, FOUNDATION_TEXT("physics_soft_body"), true, NWB_COOK_DISPATCH(ParseSoftBodyCookMetadata), NWB_COOK_DISPATCH(BuildSoftBodyAsset)
         )
         && Core::Assets::RegisterCookEntry<RagdollCookEntry, RagdollAsset, RagdollAssetCodec, s_RagdollDiagnosticPrefix, true>(
-            registry, FOUNDATION_TEXT("physics_ragdoll"), true, NWB_COOK_DISPATCH(ParseRagdollCookMetadata), NWB_COOK_DISPATCH(CookRagdollVolumeEntry)
+            registry, FOUNDATION_TEXT("physics_ragdoll"), true, NWB_COOK_DISPATCH(ParseRagdollCookMetadata), NWB_COOK_DISPATCH(BuildRagdollAsset)
         )
         && Core::Assets::RegisterCookEntry<ArticulationCookEntry, ArticulationAsset, ArticulationAssetCodec, s_ArticulationDiagnosticPrefix, true>(
-            registry, FOUNDATION_TEXT("physics_articulation"), true, NWB_COOK_DISPATCH(ParseArticulationCookMetadata), NWB_COOK_DISPATCH(CookArticulationVolumeEntry)
+            registry, FOUNDATION_TEXT("physics_articulation"), true, NWB_COOK_DISPATCH(ParseArticulationCookMetadata), NWB_COOK_DISPATCH(BuildArticulationAsset)
         )
         && Core::Assets::RegisterCookEntry<VehicleCookEntry, VehicleAsset, VehicleAssetCodec, s_VehicleDiagnosticPrefix, true>(
-            registry, FOUNDATION_TEXT("physics_vehicle"), true, NWB_COOK_DISPATCH(ParseVehicleCookMetadata), NWB_COOK_DISPATCH(CookVehicleVolumeEntry)
+            registry, FOUNDATION_TEXT("physics_vehicle"), true, NWB_COOK_DISPATCH(ParseVehicleCookMetadata), NWB_COOK_DISPATCH(BuildVehicleAsset)
         );
 });
 

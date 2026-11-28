@@ -5,7 +5,6 @@
 #include "cook_source_io.h"
 
 #include <global/filesystem/operations_file_io.h>
-#include <core/common/log.h>
 
 #pragma push_macro("interface")
 #undef interface
@@ -1448,11 +1447,47 @@ enum class PlyScalarType : u8{
     return false;
 }
 
+[[nodiscard]] b8 ResolveGltfSparseAccessorViews(
+    const nlohmann::json& doc,
+    const Vector<Span<const u8>, Core::Alloc::ScratchArena>& bufferSpans,
+    const nlohmann::json& sp,
+    const usize count,
+    const usize valElemBytes,
+    usize& outSpCount,
+    u32& outIdxComp,
+    Span<const u8>& outIdxBuf,
+    usize& outIdxOffset,
+    usize& outIdxStride,
+    Span<const u8>& outValBuf,
+    usize& outValOffset,
+    usize& outValStride
+)noexcept{
+    if(!sp.is_object() || !sp.contains("count") || !sp["count"].is_number_unsigned() || !sp.contains("indices") || !sp.contains("values"))
+        return false;
+    outSpCount = sp["count"].get<usize>();
+    if(outSpCount > count)
+        return false;
+    const nlohmann::json& spIdx = sp["indices"];
+    const nlohmann::json& spVal = sp["values"];
+    if(!spIdx.is_object() || !spVal.is_object() || !spIdx.contains("bufferView") || !spIdx["bufferView"].is_number_unsigned() || !spIdx.contains("componentType") || !spIdx["componentType"].is_number_unsigned() || !spVal.contains("bufferView") || !spVal["bufferView"].is_number_unsigned())
+        return false;
+    outIdxComp = spIdx["componentType"].get<u32>();
+    usize spIdxBytes = 0u;
+    if(outIdxComp != 5121u && outIdxComp != 5123u && outIdxComp != 5125u)
+        return false;
+    if(!ReadGltfComponentElementSize(outIdxComp, 1u, spIdxBytes))
+        return false;
+    if(!ResolveGltfBufferViewSpan(doc, bufferSpans, spIdx["bufferView"].get<usize>(), spIdx.value("byteOffset", usize(0u)), spIdxBytes, outSpCount, false, outIdxBuf, outIdxOffset, outIdxStride))
+        return false;
+    if(!ResolveGltfBufferViewSpan(doc, bufferSpans, spVal["bufferView"].get<usize>(), spVal.value("byteOffset", usize(0u)), valElemBytes, outSpCount, false, outValBuf, outValOffset, outValStride))
+        return false;
+    return true;
+}
+
 [[nodiscard]] b8 DecodeGltfVec3Positions(
     const nlohmann::json& doc,
     const Vector<Span<const u8>, Core::Alloc::ScratchArena>& bufferSpans,
     const usize accIndex,
-    Core::Alloc::ScratchArena& scratch,
     Vector<Float4, Core::Alloc::ScratchArena>& outPositions
 )noexcept{
     outPositions.clear();
@@ -1505,33 +1540,15 @@ enum class PlyScalarType : u8{
     }
 
     if(hasSparse){
-        const nlohmann::json& sp = acc["sparse"];
-        if(!sp.is_object() || !sp.contains("count") || !sp["count"].is_number_unsigned() || !sp.contains("indices") || !sp.contains("values"))
-            return false;
-        const usize spCount = sp["count"].get<usize>();
-        if(spCount > count)
-            return false;
-        const nlohmann::json& spIdx = sp["indices"];
-        const nlohmann::json& spVal = sp["values"];
-        if(!spIdx.is_object() || !spVal.is_object() || !spIdx.contains("bufferView") || !spIdx["bufferView"].is_number_unsigned() || !spIdx.contains("componentType") || !spIdx["componentType"].is_number_unsigned() || !spVal.contains("bufferView") || !spVal["bufferView"].is_number_unsigned())
-            return false;
-        const u32 spIdxComp = spIdx["componentType"].get<u32>();
-        usize spIdxBytes = 0u;
-        if(spIdxComp != 5121u && spIdxComp != 5123u && spIdxComp != 5125u)
-            return false;
-        if(!ReadGltfComponentElementSize(spIdxComp, 1u, spIdxBytes))
-            return false;
-
+        usize spCount = 0u;
+        u32 spIdxComp = 0u;
         Span<const u8> idxBuf;
         usize idxOffset = 0u;
         usize idxStride = 0u;
-        if(!ResolveGltfBufferViewSpan(doc, bufferSpans, spIdx["bufferView"].get<usize>(), spIdx.value("byteOffset", usize(0u)), spIdxBytes, spCount, false, idxBuf, idxOffset, idxStride))
-            return false;
-
         Span<const u8> valBuf;
         usize valOffset = 0u;
         usize valStride = 0u;
-        if(!ResolveGltfBufferViewSpan(doc, bufferSpans, spVal["bufferView"].get<usize>(), spVal.value("byteOffset", usize(0u)), elemBytes, spCount, false, valBuf, valOffset, valStride))
+        if(!ResolveGltfSparseAccessorViews(doc, bufferSpans, acc["sparse"], count, elemBytes, spCount, spIdxComp, idxBuf, idxOffset, idxStride, valBuf, valOffset, valStride))
             return false;
 
         for(usize si = 0u; si < spCount; ++si){
@@ -1550,7 +1567,6 @@ enum class PlyScalarType : u8{
         }
     }
 
-    (void)scratch;
     return true;
 }
 
@@ -1599,33 +1615,15 @@ enum class PlyScalarType : u8{
     }
 
     if(hasSparse){
-        const nlohmann::json& sp = acc["sparse"];
-        if(!sp.is_object() || !sp.contains("count") || !sp["count"].is_number_unsigned() || !sp.contains("indices") || !sp.contains("values"))
-            return false;
-        const usize spCount = sp["count"].get<usize>();
-        if(spCount > count)
-            return false;
-        const nlohmann::json& spIdx = sp["indices"];
-        const nlohmann::json& spVal = sp["values"];
-        if(!spIdx.is_object() || !spVal.is_object() || !spIdx.contains("bufferView") || !spIdx["bufferView"].is_number_unsigned() || !spIdx.contains("componentType") || !spIdx["componentType"].is_number_unsigned() || !spVal.contains("bufferView") || !spVal["bufferView"].is_number_unsigned())
-            return false;
-        const u32 spIdxComp = spIdx["componentType"].get<u32>();
-        usize spIdxBytes = 0u;
-        if(spIdxComp != 5121u && spIdxComp != 5123u && spIdxComp != 5125u)
-            return false;
-        if(!ReadGltfComponentElementSize(spIdxComp, 1u, spIdxBytes))
-            return false;
-
+        usize spCount = 0u;
+        u32 spIdxComp = 0u;
         Span<const u8> idxBuf;
         usize idxOffset = 0u;
         usize idxStride = 0u;
-        if(!ResolveGltfBufferViewSpan(doc, bufferSpans, spIdx["bufferView"].get<usize>(), spIdx.value("byteOffset", usize(0u)), spIdxBytes, spCount, false, idxBuf, idxOffset, idxStride))
-            return false;
-
         Span<const u8> valBuf;
         usize valOffset = 0u;
         usize valStride = 0u;
-        if(!ResolveGltfBufferViewSpan(doc, bufferSpans, spVal["bufferView"].get<usize>(), spVal.value("byteOffset", usize(0u)), elemBytes, spCount, false, valBuf, valOffset, valStride))
+        if(!ResolveGltfSparseAccessorViews(doc, bufferSpans, acc["sparse"], count, elemBytes, spCount, spIdxComp, idxBuf, idxOffset, idxStride, valBuf, valOffset, valStride))
             return false;
 
         for(usize si = 0u; si < spCount; ++si){
@@ -1690,7 +1688,7 @@ enum class PlyScalarType : u8{
             continue;
 
         const usize posAccIndex = attrs["POSITION"].get<usize>();
-        if(!DecodeGltfVec3Positions(doc, bufferSpans, posAccIndex, scratch, localPositions))
+        if(!DecodeGltfVec3Positions(doc, bufferSpans, posAccIndex, localPositions))
             return false;
         const usize posCount = localPositions.size();
         if(posCount > static_cast<usize>(Limit<u32>::s_Max) - outVerts.size())
@@ -2072,6 +2070,23 @@ struct ParsedPng16{
     }
 };
 
+struct PngAdam7Pass{
+    u32 x0;
+    u32 dx;
+    u32 y0;
+    u32 dy;
+};
+
+static constexpr PngAdam7Pass s_PngAdam7Passes[7] = {
+    { 0u, 8u, 0u, 8u },
+    { 4u, 8u, 0u, 8u },
+    { 0u, 4u, 4u, 8u },
+    { 2u, 4u, 0u, 4u },
+    { 0u, 2u, 2u, 4u },
+    { 1u, 2u, 0u, 2u },
+    { 0u, 1u, 1u, 2u }
+};
+
 [[nodiscard]] b8 ComputePng16ExpectedRawSize(
     const u32 width,
     const u32 height,
@@ -2088,16 +2103,13 @@ struct ParsedPng16{
         return true;
     }
     if(interlaceMethod == 1u){
-        static constexpr u32 s_Adam7X0[7] = { 0u, 4u, 0u, 2u, 0u, 1u, 0u };
-        static constexpr u32 s_Adam7Dx[7] = { 8u, 8u, 4u, 4u, 2u, 2u, 1u };
-        static constexpr u32 s_Adam7Y0[7] = { 0u, 0u, 4u, 0u, 2u, 0u, 1u };
-        static constexpr u32 s_Adam7Dy[7] = { 8u, 8u, 8u, 4u, 4u, 2u, 2u };
         u64 total = 0u;
         for(usize pass = 0u; pass < 7u; ++pass){
-            if(s_Adam7X0[pass] >= width || s_Adam7Y0[pass] >= height)
+            const PngAdam7Pass& p = s_PngAdam7Passes[pass];
+            if(p.x0 >= width || p.y0 >= height)
                 continue;
-            const u64 passW = static_cast<u64>((width - s_Adam7X0[pass] + s_Adam7Dx[pass] - 1u) / s_Adam7Dx[pass]);
-            const u64 passH = static_cast<u64>((height - s_Adam7Y0[pass] + s_Adam7Dy[pass] - 1u) / s_Adam7Dy[pass]);
+            const u64 passW = static_cast<u64>((width - p.x0 + p.dx - 1u) / p.dx);
+            const u64 passH = static_cast<u64>((height - p.y0 + p.dy - 1u) / p.dy);
             const u64 stride = 1u + passW * bpp;
             if(stride > static_cast<u64>(Limit<usize>::s_Max) / passH)
                 return false;
@@ -2416,21 +2428,17 @@ template<typename RowFn>
         return true;
     }
 
-    static constexpr u32 s_Adam7X0[7] = { 0u, 4u, 0u, 2u, 0u, 1u, 0u };
-    static constexpr u32 s_Adam7Dx[7] = { 8u, 8u, 4u, 4u, 2u, 2u, 1u };
-    static constexpr u32 s_Adam7Y0[7] = { 0u, 0u, 4u, 0u, 2u, 0u, 1u };
-    static constexpr u32 s_Adam7Dy[7] = { 8u, 8u, 8u, 4u, 4u, 2u, 2u };
-
     const usize totalPixels = static_cast<usize>(png.width) * static_cast<usize>(png.height);
     if(step > Limit<usize>::s_Max / totalPixels)
         return false;
     Vector<u8, Core::Alloc::ScratchArena> fullImage(totalPixels * step, 0u, scratch);
     usize srcOffset = 0u;
     for(usize pass = 0u; pass < 7u; ++pass){
-        if(s_Adam7X0[pass] >= png.width || s_Adam7Y0[pass] >= png.height)
+        const PngAdam7Pass& p = s_PngAdam7Passes[pass];
+        if(p.x0 >= png.width || p.y0 >= png.height)
             continue;
-        const u32 passW = (png.width - s_Adam7X0[pass] + s_Adam7Dx[pass] - 1u) / s_Adam7Dx[pass];
-        const u32 passH = (png.height - s_Adam7Y0[pass] + s_Adam7Dy[pass] - 1u) / s_Adam7Dy[pass];
+        const u32 passW = (png.width - p.x0 + p.dx - 1u) / p.dx;
+        const u32 passH = (png.height - p.y0 + p.dy - 1u) / p.dy;
         const usize passRowBytes = static_cast<usize>(passW) * step;
         std::memset(rowA.data(), 0, passRowBytes);
         std::memset(rowB.data(), 0, passRowBytes);
@@ -2441,10 +2449,10 @@ template<typename RowFn>
             const u8* rowSrc = src + srcOffset + static_cast<usize>(py) * (1u + passRowBytes);
             if(!UnfilterPng16Scanline(rowSrc[0], rowSrc + 1u, prevPtr, currPtr, passRowBytes, step))
                 return false;
-            const u32 dstY = s_Adam7Y0[pass] + py * s_Adam7Dy[pass];
+            const u32 dstY = p.y0 + py * p.dy;
             u8* dstRowPtr = fullImage.data() + static_cast<usize>(dstY) * rowBytes;
             for(u32 px = 0u; px < passW; ++px){
-                const u32 dstX = s_Adam7X0[pass] + px * s_Adam7Dx[pass];
+                const u32 dstX = p.x0 + px * p.dx;
                 std::memcpy(dstRowPtr + static_cast<usize>(dstX) * step, currPtr + static_cast<usize>(px) * step, step);
             }
             std::swap(prevPtr, currPtr);
@@ -2457,16 +2465,12 @@ template<typename RowFn>
     return true;
 }
 
-[[nodiscard]] b8 LoadTetSimpleOrHeadered(
-    const char* data,
-    const char* end,
-    Core::Alloc::ScratchArena& scratch,
-    Vector<Float4, Core::Alloc::ScratchArena>& outVerts,
-    Vector<u32, Core::Alloc::ScratchArena>& outTets
+void SplitNonEmptyAsciiLines(
+    const char* const data,
+    const char* const end,
+    Vector<AStringView, Core::Alloc::ScratchArena>& outLines
 )noexcept{
     const char* cur = data;
-    b8 headeredParsed = false;
-    Vector<AStringView, Core::Alloc::ScratchArena> lines(scratch);
     while(cur < end){
         const char* lineEnd = cur;
         while(lineEnd < end && *lineEnd != '\n' && *lineEnd != '\r')
@@ -2476,11 +2480,23 @@ template<typename RowFn>
             ++hashPos;
         const AStringView trimmed = TrimAsciiView(AStringView(cur, static_cast<usize>(hashPos - cur)));
         if(!trimmed.empty())
-            lines.push_back(trimmed);
+            outLines.push_back(trimmed);
         cur = lineEnd;
         while(cur < end && (*cur == '\n' || *cur == '\r'))
             ++cur;
     }
+}
+
+[[nodiscard]] b8 LoadTetSimpleOrHeadered(
+    const char* data,
+    const char* end,
+    Core::Alloc::ScratchArena& scratch,
+    Vector<Float4, Core::Alloc::ScratchArena>& outVerts,
+    Vector<u32, Core::Alloc::ScratchArena>& outTets
+)noexcept{
+    b8 headeredParsed = false;
+    Vector<AStringView, Core::Alloc::ScratchArena> lines(scratch);
+    SplitNonEmptyAsciiLines(data, end, lines);
     if(lines.empty())
         return false;
 
@@ -2806,30 +2822,12 @@ template<typename RowFn>
     if(!ReadBinaryFile(elePath, eleBytes).has_value() || eleBytes.empty())
         return false;
 
-    const auto splitNonEmptyLines = [](const Vector<u8, Core::Alloc::ScratchArena>& buf, Vector<AStringView, Core::Alloc::ScratchArena>& outLines){
-        const char* data = reinterpret_cast<const char*>(buf.data());
-        const char* end = data + buf.size();
-        const char* cur = data;
-        while(cur < end){
-            const char* lineEnd = cur;
-            while(lineEnd < end && *lineEnd != '\n' && *lineEnd != '\r')
-                ++lineEnd;
-            const char* hashPos = cur;
-            while(hashPos < lineEnd && *hashPos != '#')
-                ++hashPos;
-            const AStringView trimmed = TrimAsciiView(AStringView(cur, static_cast<usize>(hashPos - cur)));
-            if(!trimmed.empty())
-                outLines.push_back(trimmed);
-            cur = lineEnd;
-            while(cur < end && (*cur == '\n' || *cur == '\r'))
-                ++cur;
-        }
-    };
-
+    const char* nodeData = reinterpret_cast<const char*>(nodeBytes.data());
+    const char* eleData = reinterpret_cast<const char*>(eleBytes.data());
     Vector<AStringView, Core::Alloc::ScratchArena> nodeLines(scratch);
     Vector<AStringView, Core::Alloc::ScratchArena> eleLines(scratch);
-    splitNonEmptyLines(nodeBytes, nodeLines);
-    splitNonEmptyLines(eleBytes, eleLines);
+    SplitNonEmptyAsciiLines(nodeData, nodeData + nodeBytes.size(), nodeLines);
+    SplitNonEmptyAsciiLines(eleData, eleData + eleBytes.size(), eleLines);
     if(nodeLines.empty() || eleLines.empty())
         return false;
 
@@ -2899,6 +2897,21 @@ template<typename RowFn>
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+template<typename T>
+[[nodiscard]] b8 CopyCookOutputVector(
+    const Vector<T, Core::Alloc::ScratchArena>& src,
+    void* const user,
+    void(* const reserveFn)(void*, usize),
+    T*(* const allocFn)(void*, usize)
+)noexcept{
+    reserveFn(user, src.size());
+    T* dst = allocFn(user, src.size());
+    if(!dst)
+        return false;
+    std::memcpy(dst, src.data(), src.size() * sizeof(T));
+    return true;
+}
+
 b8 LoadExternalMeshFileRaw(
     const AStringView filePathUtf8,
     const Float4& scale,
@@ -2941,25 +2954,12 @@ b8 LoadExternalMeshFileRaw(
     if(!__hidden_physics_cook_io::ApplyExternalMeshTransformAndWinding(scale, rotation, offset, loadedVerts, loadedIndices))
         return false;
 
-    reserveVerts(user, loadedVerts.size());
-    Float4* dstVerts = allocVerts(user, loadedVerts.size());
-    if(!dstVerts)
+    if(!CopyCookOutputVector(loadedVerts, user, reserveVerts, allocVerts))
         return false;
-    std::memcpy(dstVerts, loadedVerts.data(), loadedVerts.size() * sizeof(Float4));
-
-    reserveIdx(user, loadedIndices.size());
-    u32* dstIndices = allocIdx(user, loadedIndices.size());
-    if(!dstIndices)
+    if(!CopyCookOutputVector(loadedIndices, user, reserveIdx, allocIdx))
         return false;
-    std::memcpy(dstIndices, loadedIndices.data(), loadedIndices.size() * sizeof(u32));
-
-    if(!loadedTriMats.empty()){
-        reserveTriMats(user, loadedTriMats.size());
-        u16* dstMats = allocTriMats(user, loadedTriMats.size());
-        if(!dstMats)
-            return false;
-        std::memcpy(dstMats, loadedTriMats.data(), loadedTriMats.size() * sizeof(u16));
-    }
+    if(!loadedTriMats.empty() && !CopyCookOutputVector(loadedTriMats, user, reserveTriMats, allocTriMats))
+        return false;
     return true;
 }
 
@@ -3139,111 +3139,81 @@ b8 LoadHeightmapRawBinaryRaw(
             dst[i] = heightMin + static_cast<f32>(rawBytes[i]) * scale8;
         return true;
     }
+    const auto writeFloatSample = [dst, heightMin, range](const usize idx, const f32 v)noexcept -> b8{
+        if(!std::isfinite(v)){
+            if(v == v)
+                return false;
+            dst[idx] = v;
+        }
+        else{
+            dst[idx] = heightMin + v * range;
+        }
+        return true;
+    };
+
     if(bitsPerSample == 16u && isFloat){
+        const auto readU16 = bigEndian ? &__hidden_physics_cook_io::ReadBe16 : &__hidden_physics_cook_io::ReadLe16;
         for(usize i = 0u; i < count; ++i){
-            const u16 hBits = bigEndian ? __hidden_physics_cook_io::ReadBe16(rawBytes + i * 2u) : __hidden_physics_cook_io::ReadLe16(rawBytes + i * 2u);
-            const f32 v = __hidden_physics_cook_io::HalfToFloat(hBits);
-            if(!std::isfinite(v)){
-                if(v == v)
-                    return false;
-                dst[i] = v;
-            }
-            else{
-                dst[i] = heightMin + v * range;
-            }
+            if(!writeFloatSample(i, __hidden_physics_cook_io::HalfToFloat(readU16(rawBytes + i * 2u))))
+                return false;
         }
         return true;
     }
     if(bitsPerSample == 16u){
         constexpr f32 s_InvMax16 = 1.0f / 65535.0f;
         const f32 scale16 = s_InvMax16 * range;
-        const SIMDVectorSingle vScale16 = VectorReplicate(scale16);
+        const auto readU16 = bigEndian ? &__hidden_physics_cook_io::ReadBe16 : &__hidden_physics_cook_io::ReadLe16;
         if(isSigned){
             for(usize i = 0u; i < count; ++i){
-                const u16 rawU = bigEndian ? __hidden_physics_cook_io::ReadBe16(rawBytes + i * 2u) : __hidden_physics_cook_io::ReadLe16(rawBytes + i * 2u);
-                const f32 norm = (static_cast<f32>(static_cast<i16>(rawU)) + 32768.0f) * s_InvMax16;
+                const f32 norm = (static_cast<f32>(static_cast<i16>(readU16(rawBytes + i * 2u))) + 32768.0f) * s_InvMax16;
                 dst[i] = heightMin + norm * range;
             }
             return true;
         }
+        const SIMDVectorSingle vScale16 = VectorReplicate(scale16);
         usize i = 0u;
-        if(bigEndian){
-            for(; i + 4u <= count; i += 4u){
-                const u8* p = rawBytes + i * 2u;
-                const SIMDVectorSingle rawVec = VectorSet(
-                    static_cast<f32>(__hidden_physics_cook_io::ReadBe16(p + 0u)),
-                    static_cast<f32>(__hidden_physics_cook_io::ReadBe16(p + 2u)),
-                    static_cast<f32>(__hidden_physics_cook_io::ReadBe16(p + 4u)),
-                    static_cast<f32>(__hidden_physics_cook_io::ReadBe16(p + 6u))
-                );
-                Float4U outVals;
-                StoreFloat(VectorMultiplyAdd(rawVec, vScale16, vMin), outVals);
-                std::memcpy(dst + i, &outVals, sizeof(outVals));
-            }
-            for(; i < count; ++i)
-                dst[i] = heightMin + static_cast<f32>(__hidden_physics_cook_io::ReadBe16(rawBytes + i * 2u)) * scale16;
+        for(; i + 4u <= count; i += 4u){
+            const u8* p = rawBytes + i * 2u;
+            const SIMDVectorSingle rawVec = VectorSet(
+                static_cast<f32>(readU16(p + 0u)),
+                static_cast<f32>(readU16(p + 2u)),
+                static_cast<f32>(readU16(p + 4u)),
+                static_cast<f32>(readU16(p + 6u))
+            );
+            Float4U outVals;
+            StoreFloat(VectorMultiplyAdd(rawVec, vScale16, vMin), outVals);
+            std::memcpy(dst + i, &outVals, sizeof(outVals));
         }
-        else{
-            for(; i + 4u <= count; i += 4u){
-                const u8* p = rawBytes + i * 2u;
-                const SIMDVectorSingle rawVec = VectorSet(
-                    static_cast<f32>(__hidden_physics_cook_io::ReadLe16(p + 0u)),
-                    static_cast<f32>(__hidden_physics_cook_io::ReadLe16(p + 2u)),
-                    static_cast<f32>(__hidden_physics_cook_io::ReadLe16(p + 4u)),
-                    static_cast<f32>(__hidden_physics_cook_io::ReadLe16(p + 6u))
-                );
-                Float4U outVals;
-                StoreFloat(VectorMultiplyAdd(rawVec, vScale16, vMin), outVals);
-                std::memcpy(dst + i, &outVals, sizeof(outVals));
-            }
-            for(; i < count; ++i)
-                dst[i] = heightMin + static_cast<f32>(__hidden_physics_cook_io::ReadLe16(rawBytes + i * 2u)) * scale16;
-        }
+        for(; i < count; ++i)
+            dst[i] = heightMin + static_cast<f32>(readU16(rawBytes + i * 2u)) * scale16;
         return true;
     }
     if(!isFloat){
         constexpr f64 s_InvMax32 = 1.0 / 4294967295.0;
+        const auto readU32 = bigEndian ? &__hidden_physics_cook_io::ReadBe32 : &__hidden_physics_cook_io::ReadLe32;
         if(isSigned){
             for(usize i = 0u; i < count; ++i){
-                const u32 rawU = bigEndian ? __hidden_physics_cook_io::ReadBe32(rawBytes + i * 4u) : __hidden_physics_cook_io::ReadLe32(rawBytes + i * 4u);
-                const f32 norm = static_cast<f32>((static_cast<f64>(static_cast<i32>(rawU)) + 2147483648.0) * s_InvMax32);
+                const f32 norm = static_cast<f32>((static_cast<f64>(static_cast<i32>(readU32(rawBytes + i * 4u))) + 2147483648.0) * s_InvMax32);
                 dst[i] = heightMin + norm * range;
             }
             return true;
         }
-        if(bigEndian){
-            for(usize i = 0u; i < count; ++i){
-                const u32 raw = __hidden_physics_cook_io::ReadBe32(rawBytes + i * 4u);
-                const f32 norm = static_cast<f32>(static_cast<f64>(raw) * s_InvMax32);
-                dst[i] = heightMin + norm * range;
-            }
+        for(usize i = 0u; i < count; ++i){
+            const f32 norm = static_cast<f32>(static_cast<f64>(readU32(rawBytes + i * 4u)) * s_InvMax32);
+            dst[i] = heightMin + norm * range;
         }
-        else{
-            for(usize i = 0u; i < count; ++i){
-                const u32 raw = __hidden_physics_cook_io::ReadLe32(rawBytes + i * 4u);
-                const f32 norm = static_cast<f32>(static_cast<f64>(raw) * s_InvMax32);
-                dst[i] = heightMin + norm * range;
-            }
+        return true;
+    }
+
+    if(bigEndian){
+        for(usize i = 0u; i < count; ++i){
+            if(!writeFloatSample(i, __hidden_physics_cook_io::ReadFloat32(rawBytes + i * 4u, true)))
+                return false;
         }
         return true;
     }
 
     usize i = 0u;
-    if(bigEndian){
-        for(; i < count; ++i){
-            const f32 v = __hidden_physics_cook_io::ReadFloat32(rawBytes + i * 4u, true);
-            if(!std::isfinite(v)){
-                if(v == v)
-                    return false;
-                dst[i] = v;
-            }
-            else{
-                dst[i] = heightMin + v * range;
-            }
-        }
-        return true;
-    }
-
     for(; i + 4u <= count; i += 4u){
         Float4U inVals;
         std::memcpy(&inVals, rawBytes + i * 4u, sizeof(inVals));
@@ -3255,28 +3225,14 @@ b8 LoadHeightmapRawBinaryRaw(
         }
         else{
             for(usize lane = 0u; lane < 4u; ++lane){
-                const f32 fv = inVals.raw[lane];
-                if(!std::isfinite(fv)){
-                    if(fv == fv)
-                        return false;
-                    dst[i + lane] = fv;
-                }
-                else{
-                    dst[i + lane] = heightMin + fv * range;
-                }
+                if(!writeFloatSample(i + lane, inVals.raw[lane]))
+                    return false;
             }
         }
     }
     for(; i < count; ++i){
-        const f32 v = __hidden_physics_cook_io::ReadFloat32(rawBytes + i * 4u, false);
-        if(!std::isfinite(v)){
-            if(v == v)
-                return false;
-            dst[i] = v;
-        }
-        else{
-            dst[i] = heightMin + v * range;
-        }
+        if(!writeFloatSample(i, __hidden_physics_cook_io::ReadFloat32(rawBytes + i * 4u, false)))
+            return false;
     }
     return true;
 }
@@ -3447,18 +3403,8 @@ b8 LoadExternalTetMeshFileRaw(
     if(!ok || verts.size() < 4u || tets.size() < 4u || (tets.size() % 4u) != 0u)
         return false;
 
-    reserveVerts(user, verts.size());
-    Float4* dstVerts = allocVerts(user, verts.size());
-    if(!dstVerts)
-        return false;
-    std::memcpy(dstVerts, verts.data(), verts.size() * sizeof(Float4));
-
-    reserveIdx(user, tets.size());
-    u32* dstIdx = allocIdx(user, tets.size());
-    if(!dstIdx)
-        return false;
-    std::memcpy(dstIdx, tets.data(), tets.size() * sizeof(u32));
-    return true;
+    return CopyCookOutputVector(verts, user, reserveVerts, allocVerts)
+        && CopyCookOutputVector(tets, user, reserveIdx, allocIdx);
 }
 
 

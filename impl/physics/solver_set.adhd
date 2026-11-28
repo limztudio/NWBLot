@@ -1585,56 +1585,6 @@ MassData ComputeShapeMassData(
     return ComputeShapeMassDataRecursive(shape.type, VectorSingle(shape.geom0), VectorSingle(shape.geom1), shape.geometryIndex, hullShapes, compoundShapes, scaledShapes, sdfShapes, density, 0u);
 }
 
-MassData ComputeCompoundMass(
-    in CompoundShape comp,
-    in Vector<HullShape> hullShapes,
-    in Vector<CompoundShape> compoundShapes,
-    in Vector<ScaledShape> scaledShapes,
-    in Vector<SdfShape> sdfShapes,
-    in f32 density
-){
-    MassData outMass;
-    if(!IsFinite(VectorSingle(density)) || density <= 0.0f)
-        return outMass;
-    f32 totalMass = 0.0f;
-    VectorSingle weightedCenter(0.0f);
-    VectorSingle r0(0.0f);
-    VectorSingle r1(0.0f);
-    VectorSingle r2(0.0f);
-    for(usize ci = 0u; ci < comp.children.size(); ++ci){
-        in CompoundSubShape sub = comp.children[ci];
-        const f32 effDensity = density * Max(sub.density, 0.0f);
-        if(effDensity <= 0.0f)
-            continue;
-        const MassData md = ComputeShapeMassDataRecursive(sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, hullShapes, compoundShapes, scaledShapes, sdfShapes, effDensity, 1u);
-        const f32 m = md.mass();
-        if(m <= 0.0f)
-            continue;
-        const VectorSingle lPos(sub.localTransform.position);
-        const VectorSingle lRot = SafeNormalizeQuat(VectorSingle(sub.localTransform.rotation));
-        const VectorSingle sc = TransformPointValues(lPos, lRot, md.center());
-        MatrixSingle localInertiaMat(
-            VectorSingle(md.inertia.row0),
-            VectorSingle(md.inertia.row1),
-            VectorSingle(md.inertia.row2)
-        );
-        localInertiaMat = RotateSymMatrix3(lRot, localInertiaMat);
-        const f32 shiftXX = m * (sc.y * sc.y + sc.z * sc.z);
-        const f32 shiftYY = m * (sc.x * sc.x + sc.z * sc.z);
-        const f32 shiftZZ = m * (sc.x * sc.x + sc.y * sc.y);
-        const f32 shiftXY = -m * sc.x * sc.y;
-        const f32 shiftXZ = -m * sc.x * sc.z;
-        const f32 shiftYZ = -m * sc.y * sc.z;
-        totalMass += m;
-        weightedCenter = weightedCenter + sc * m;
-        r0 = r0 + localInertiaMat[0u] + VectorSingle(shiftXX, shiftXY, shiftXZ, 0.0f);
-        r1 = r1 + localInertiaMat[1u] + VectorSingle(shiftXY, shiftYY, shiftYZ, 0.0f);
-        r2 = r2 + localInertiaMat[2u] + VectorSingle(shiftXZ, shiftYZ, shiftZZ, 0.0f);
-    }
-    FinalizeAccumulatedMassData(totalMass, weightedCenter, r0, r1, r2, outMass);
-    return outMass;
-}
-
 ShapeProxy MakeUnscaledChildProxy(
     in ShapeType shapeType,
     in VectorSingle geom0,
@@ -2750,21 +2700,7 @@ void CollideConvexProxyAndScaledSdfMulti(
     }
 
     Array<f32x4, 14u> dirs;
-    dirs[0u]  = f32x4( 1.0f,  0.0f,  0.0f, 0.0f);
-    dirs[1u]  = f32x4(-1.0f,  0.0f,  0.0f, 0.0f);
-    dirs[2u]  = f32x4( 0.0f,  1.0f,  0.0f, 0.0f);
-    dirs[3u]  = f32x4( 0.0f, -1.0f,  0.0f, 0.0f);
-    dirs[4u]  = f32x4( 0.0f,  0.0f,  1.0f, 0.0f);
-    dirs[5u]  = f32x4( 0.0f,  0.0f, -1.0f, 0.0f);
-    const f32 invS = 0.57735027f;
-    dirs[6u]  = f32x4( invS,  invS,  invS, 0.0f);
-    dirs[7u]  = f32x4(-invS,  invS,  invS, 0.0f);
-    dirs[8u]  = f32x4( invS, -invS,  invS, 0.0f);
-    dirs[9u]  = f32x4(-invS, -invS,  invS, 0.0f);
-    dirs[10u] = f32x4( invS,  invS, -invS, 0.0f);
-    dirs[11u] = f32x4(-invS,  invS, -invS, 0.0f);
-    dirs[12u] = f32x4( invS, -invS, -invS, 0.0f);
-    dirs[13u] = f32x4(-invS, -invS, -invS, 0.0f);
+    FillUnitDirections14(dirs);
 
     for(usize di = 0u; di < 14u; ++di){
         VectorSingle dirB(dirs[di]);

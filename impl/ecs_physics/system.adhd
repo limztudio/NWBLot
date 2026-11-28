@@ -1916,16 +1916,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    public b8 setBodyTransform(in EntityID entity, in VectorSingle position, in VectorSingle rotation){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
-            return false;
-        const BodyId bodyId = found.value().bodyId;
-        if(!this.m_physicsWorld.setBodyTransform(bodyId, position, rotation))
-            return false;
+    private void finalizeSetBodyTransform(in EntityID entity, in BodyId bodyId, in Transform3D normXf){
         if(this.m_physicsWorld.m_bodies[bodyId.index].type == BodyType::Static)
             MarkStaticBodyMoved(bodyId, this.m_syncScratch.movedStaticBodyFlags, this.m_syncScratch.movedStaticBodyIndices);
-        const Transform3D normXf(position, SafeNormalizeQuat(rotation));
         SetBodySyncedPose(bodyId, normXf, this.m_syncScratch.bodySyncedPoses);
         SetBodyTransformSnapshotBoth(bodyId, normXf, this.m_bodyTransformSnapshots, this.m_bodyTransformSnapshotMeta);
         ClearStaticBodyPoseCacheIfMatches(bodyId, this.m_syncScratch.staticBodyPoseCache);
@@ -1935,6 +1928,16 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             WriteWorldPoseBackToEntityTransform(entity, normXf, this.m_hasAnyPhysicsParents, this.m_world, this.m_syncScratch.writeBackPoseCache);
             this.syncEcsRigidBodyRuntimeState(entity, bodyId);
         }
+    }
+
+    public b8 setBodyTransform(in EntityID entity, in VectorSingle position, in VectorSingle rotation){
+        const auto found = this.m_entityRecords.find(entity);
+        if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+            return false;
+        const BodyId bodyId = found.value().bodyId;
+        if(!this.m_physicsWorld.setBodyTransform(bodyId, position, rotation))
+            return false;
+        this.finalizeSetBodyTransform(entity, bodyId, Transform3D(position, SafeNormalizeQuat(rotation)));
         return true;
     }
 
@@ -1992,8 +1995,6 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.setBodyTransformDouble(bodyId, position, rotation))
             return false;
-        if(this.m_physicsWorld.m_bodies[bodyId.index].type == BodyType::Static)
-            MarkStaticBodyMoved(bodyId, this.m_syncScratch.movedStaticBodyFlags, this.m_syncScratch.movedStaticBodyIndices);
         const VectorDouble originOff = this.m_physicsWorld.worldOriginOffset();
         const VectorSingle localPos(
             cast<f32>(position.x - originOff.x),
@@ -2001,16 +2002,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             cast<f32>(position.z - originOff.z),
             0.0f
         );
-        const Transform3D normXf(localPos, SafeNormalizeQuat(rotation));
-        SetBodySyncedPose(bodyId, normXf, this.m_syncScratch.bodySyncedPoses);
-        SetBodyTransformSnapshotBoth(bodyId, normXf, this.m_bodyTransformSnapshots, this.m_bodyTransformSnapshotMeta);
-        ClearStaticBodyPoseCacheIfMatches(bodyId, this.m_syncScratch.staticBodyPoseCache);
-        if(this.m_world.alive(entity)){
-            if(this.m_hasAnyPhysicsParents)
-                this.m_syncScratch.writeBackPoseCache.clear();
-            WriteWorldPoseBackToEntityTransform(entity, normXf, this.m_hasAnyPhysicsParents, this.m_world, this.m_syncScratch.writeBackPoseCache);
-            this.syncEcsRigidBodyRuntimeState(entity, bodyId);
-        }
+        this.finalizeSetBodyTransform(entity, bodyId, Transform3D(localPos, SafeNormalizeQuat(rotation)));
         return true;
     }
 
@@ -2390,14 +2382,6 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             bundle.environment.fluids[fi].copySurfaceCallbackFrom(this.m_environmentScratch.fluids[fi]);
         this.m_environmentScratch = bundle.environment;
         this.m_syncScratch.jointFastCache.clear();
-        for(auto it = this.m_activeRagdolls.begin(); it != this.m_activeRagdolls.end(); ++it)
-            it.value().wroteSleepingPose = false;
-        for(auto it = this.m_activeFractures.begin(); it != this.m_activeFractures.end(); ++it)
-            it.value().wroteSleepingPose = false;
-        for(auto it = this.m_syncScratch.vehicleEventSyncStates.begin(); it != this.m_syncScratch.vehicleEventSyncStates.end(); ++it)
-            it.value().wroteSleepingPose = false;
-        for(auto it = this.m_syncScratch.articulationLiveStates.begin(); it != this.m_syncScratch.articulationLiveStates.end(); ++it)
-            it.value().wroteSleepingPose = false;
         this.m_syncScratch.hierarchyCacheValid = false;
         this.m_syncScratch.mutationVersionsValid = false;
         this.m_syncScratch.hasSyncedPhysicsEntityCounts = false;
@@ -3007,7 +2991,6 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_syncScratch.writeBackPoseCache.clear();
         this.m_gpuDispatcher.invalidateWorldCaches();
         ClearDestroyedSlotOwners(this.m_syncScratch);
-        this.m_syncScratch.vehicleEventSyncStates.clear();
         this.m_syncScratch.ecsFluidImmersionState.clear();
         this.m_syncScratch.ecsFluidSamplesScratch.clear();
         this.m_syncScratch.ecsFluidSplashScratch.clear();
@@ -3024,10 +3007,6 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_syncScratch.subsystemBoundTargetNameCache.clear();
         this.m_syncScratch.subsystemSkeletonTargetNameCache.clear();
         this.m_syncScratch.softBodyAttachmentNameCache.clear();
-        this.m_syncScratch.characterSyncStates.clear();
-        this.m_syncScratch.softBodySyncStates.clear();
-        this.m_syncScratch.articulationProxySyncStates.clear();
-        this.m_syncScratch.articulationLiveStates.clear();
         this.m_syncScratch.envFluidSlotCache.clear();
         this.m_syncScratch.envForceFieldSlotCache.clear();
         this.m_debugDrawScratch.fluidSlotCache.clear();
@@ -3371,6 +3350,44 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return Expected<GpuTaskId>(outTaskId);
     }
 
+    private void commitFallbackResolvedDynamicBody(
+        in u32 bodyId,
+        in Body b,
+        in VectorSingle v,
+        in VectorSingle w,
+        in b8 posChanged,
+        in VectorSingle com,
+        in VectorSingle locCenter,
+        in VectorSingle rotCur,
+        mut Vector<u8> outMovedBodies
+    ){
+        mut BodySim outSim = this.m_physicsWorld.m_solverSets[b.setIndex].sims[b.localIndex];
+        mut BodyState outSt = this.m_physicsWorld.m_solverSets[b.setIndex].states[b.localIndex];
+        outSt.linearVelocity = f32x4(v, 0.0f);
+        outSt.angularVelocity = f32x4(w, 0.0f);
+        if(posChanged){
+            const VectorSingle newOrigin = com - Vector3Rotate(locCenter, rotCur);
+            outSim.setCenter(com);
+            outSim.transform = Transform3D(newOrigin, rotCur);
+            outSim.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(rotCur, Matrix3FromSymMat3(outSim.invInertiaLocal)));
+            const VectorSingle xfPos(outSim.transform.position);
+            const VectorSingle xfRot(outSim.transform.rotation);
+            u32 sId = b.headShapeId;
+            while(sId != s_NullIndex){
+                mut Shape sh = this.m_physicsWorld.m_shapes[sId];
+                if(sh.alive()){
+                    VectorSingle aMin(0.0f);
+                    VectorSingle aMax(0.0f);
+                    ComputeShapeWorldAabbValues(sh, xfPos, xfRot, this.m_physicsWorld.m_hullShapes, this.m_physicsWorld.m_meshShapes, this.m_physicsWorld.m_heightfieldShapes, this.m_physicsWorld.m_compoundShapes, this.m_physicsWorld.m_scaledShapes, this.m_physicsWorld.m_chainShapes, this.m_physicsWorld.m_sdfShapes, aMin, aMax);
+                    sh.aabb = Aabb3D(aMin, aMax);
+                }
+                sId = sh.nextShapeId;
+            }
+        }
+        if(cast<usize>(bodyId) < outMovedBodies.size())
+            outMovedBodies[bodyId] = 1u;
+    }
+
     private void resolveGpuResidentFallbackContactPair(
         in u32 shapeIdxA,
         in u32 shapeIdxB,
@@ -3624,60 +3641,10 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                 wB += ApplyAngularLocks(Matrix3MulVec(invIBMat, rollImpulse), flagsB);
         }
 
-        if(dynA){
-            mut BodySim outSimA = this.m_physicsWorld.m_solverSets[bA.setIndex].sims[bA.localIndex];
-            mut BodyState outStA = this.m_physicsWorld.m_solverSets[bA.setIndex].states[bA.localIndex];
-            outStA.linearVelocity = f32x4(vA, 0.0f);
-            outStA.angularVelocity = f32x4(wA, 0.0f);
-            if(posChanged){
-                const VectorSingle newOriginA = comA - Vector3Rotate(locCenterA, rotCurA);
-                outSimA.setCenter(comA);
-                outSimA.transform = Transform3D(newOriginA, rotCurA);
-                outSimA.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(rotCurA, Matrix3FromSymMat3(outSimA.invInertiaLocal)));
-                const VectorSingle xfPos(outSimA.transform.position);
-                const VectorSingle xfRot(outSimA.transform.rotation);
-                u32 sId = bA.headShapeId;
-                while(sId != s_NullIndex){
-                    mut Shape sh = this.m_physicsWorld.m_shapes[sId];
-                    if(sh.alive()){
-                        VectorSingle aMin(0.0f);
-                        VectorSingle aMax(0.0f);
-                        ComputeShapeWorldAabbValues(sh, xfPos, xfRot, this.m_physicsWorld.m_hullShapes, this.m_physicsWorld.m_meshShapes, this.m_physicsWorld.m_heightfieldShapes, this.m_physicsWorld.m_compoundShapes, this.m_physicsWorld.m_scaledShapes, this.m_physicsWorld.m_chainShapes, this.m_physicsWorld.m_sdfShapes, aMin, aMax);
-                        sh.aabb = Aabb3D(aMin, aMax);
-                    }
-                    sId = sh.nextShapeId;
-                }
-            }
-            if(cast<usize>(bodyIdA) < outMovedBodies.size())
-                outMovedBodies[bodyIdA] = 1u;
-        }
-        if(dynB){
-            mut BodySim outSimB = this.m_physicsWorld.m_solverSets[bB.setIndex].sims[bB.localIndex];
-            mut BodyState outStB = this.m_physicsWorld.m_solverSets[bB.setIndex].states[bB.localIndex];
-            outStB.linearVelocity = f32x4(vB, 0.0f);
-            outStB.angularVelocity = f32x4(wB, 0.0f);
-            if(posChanged){
-                const VectorSingle newOriginB = comB - Vector3Rotate(locCenterB, rotCurB);
-                outSimB.setCenter(comB);
-                outSimB.transform = Transform3D(newOriginB, rotCurB);
-                outSimB.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(rotCurB, Matrix3FromSymMat3(outSimB.invInertiaLocal)));
-                const VectorSingle xfPos(outSimB.transform.position);
-                const VectorSingle xfRot(outSimB.transform.rotation);
-                u32 sId = bB.headShapeId;
-                while(sId != s_NullIndex){
-                    mut Shape sh = this.m_physicsWorld.m_shapes[sId];
-                    if(sh.alive()){
-                        VectorSingle aMin(0.0f);
-                        VectorSingle aMax(0.0f);
-                        ComputeShapeWorldAabbValues(sh, xfPos, xfRot, this.m_physicsWorld.m_hullShapes, this.m_physicsWorld.m_meshShapes, this.m_physicsWorld.m_heightfieldShapes, this.m_physicsWorld.m_compoundShapes, this.m_physicsWorld.m_scaledShapes, this.m_physicsWorld.m_chainShapes, this.m_physicsWorld.m_sdfShapes, aMin, aMax);
-                        sh.aabb = Aabb3D(aMin, aMax);
-                    }
-                    sId = sh.nextShapeId;
-                }
-            }
-            if(cast<usize>(bodyIdB) < outMovedBodies.size())
-                outMovedBodies[bodyIdB] = 1u;
-        }
+        if(dynA)
+            this.commitFallbackResolvedDynamicBody(bodyIdA, bA, vA, wA, posChanged, comA, locCenterA, rotCurA, outMovedBodies);
+        if(dynB)
+            this.commitFallbackResolvedDynamicBody(bodyIdB, bB, vB, wB, posChanged, comB, locCenterB, rotCurB, outMovedBodies);
     }
 
     private void processGpuResidentStepEvents(in b8 preserveExistingMoveEvents, in b8 processGpuEnvFluids){
@@ -3996,7 +3963,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 readbackGpuResidentEvents(mut Vector<GpuPhysicsEvent> outEvents){
-        return this.m_gpuDispatcher.readbackGpuResidentEvents(this.m_physicsWorld, outEvents);
+        return this.m_gpuDispatcher.readbackGpuResidentEvents(outEvents);
     }
 
     public b8 stepGpuBulletToiResident(in f32 dt){
@@ -4364,7 +4331,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             if(gpuResidentNoReadbackActive && gpuEnvOk && this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, fixedDt, subStepCount, false)){
                 usedGpuResidentNoReadback = true;
                 this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, fixedDt);
-                if(this.m_gpuDispatcher.readbackGpuResidentEvents(this.m_physicsWorld, this.m_gpuResidentEventsScratch))
+                if(this.m_gpuDispatcher.readbackGpuResidentEvents(this.m_gpuResidentEventsScratch))
                     this.processGpuResidentStepEvents(false, true);
             }
             else if(gpuResidentHybridActive && this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, fixedDt, subStepCount, false)){
@@ -4373,7 +4340,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                 this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, fixedDt);
                 this.m_physicsWorld.m_bodyMoveEvents.clear();
                 this.m_gpuDispatcher.syncGpuResidentToWorld(this.m_physicsWorld);
-                if(this.m_gpuDispatcher.readbackGpuResidentEvents(this.m_physicsWorld, this.m_gpuResidentEventsScratch))
+                if(this.m_gpuDispatcher.readbackGpuResidentEvents(this.m_gpuResidentEventsScratch))
                     this.processGpuResidentStepEvents(true, false);
             }
             else{
@@ -4385,34 +4352,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                     this.m_gpuDispatcher.syncGpuResidentToWorld(this.m_physicsWorld);
                 if(gpuResidentNoReadbackActive){
                     if(!this.m_environmentScratch.fluids.empty() || !this.m_environmentScratch.forceFields.empty()){
-                        if(!envSteppedOnGpu)
-                            this.m_environmentScratch.elapsedTimeSec += fixedDt;
                         this.m_syncScratch.seenFluidIdsThisStep.clear();
                         this.m_syncScratch.ecsFluidSplashScratch.clear();
-                        const usize fbFluidCount = Min(this.m_environmentScratch.fluids.size(), this.m_syncScratch.envFluidEntitiesScratch.size());
-                        for(usize fi = 0u; fi < fbFluidCount; ++fi){
-                            const EntityID fEnt = this.m_syncScratch.envFluidEntitiesScratch[fi];
-                            this.m_syncScratch.seenFluidIdsThisStep.insert(fEnt.id);
-                            this.m_syncScratch.activeFluidEntitiesById.insert_or_assign(fEnt.id, fEnt);
-                            StepFluidVolumeWithEventsWithScheduler(
-                                this.m_physicsWorld,
-                                this.m_environmentScratch.fluids[fi],
-                                fEnt.id,
-                                this.m_environmentScratch.elapsedTimeSec,
-                                fixedDt,
-                                this.m_environmentScratch.splashImpulseThreshold,
-                                scheduler,
-                                this.m_syncScratch.ecsFluidSamplesScratch,
-                                this.m_syncScratch.ecsFluidImmersionState,
-                                this.m_syncScratch.ecsFluidSplashScratch,
-                                this.m_syncScratch.ecsFluidReconcileScratch
-                            );
-                        }
-                        if(!this.m_environmentScratch.forceFields.empty()){
-                            const u32 gravEpoch = ResetWorldForceFieldGravityOverrideEpoch(this.m_physicsWorld);
-                            for(usize fi = 0u; fi < this.m_environmentScratch.forceFields.size(); ++fi)
-                                ApplyForceFieldWithSchedulerEpoch(this.m_physicsWorld, this.m_environmentScratch.forceFields[fi], this.m_environmentScratch.elapsedTimeSec, fixedDt, scheduler, gravEpoch);
-                        }
+                        StepEcsCollectedEnvironmentWithScheduler(!envSteppedOnGpu, false, fixedDt, this.m_physicsWorld, world, this.m_environmentScratch, this.m_syncScratch, scheduler);
                         FinalizeEcsFluidStepEvents(this.m_bodyIndexToEntity, this.m_syncScratch);
                     }
                     else if(!this.m_syncScratch.ecsFluidImmersionState.empty() || !this.m_syncScratch.activeFluidEntitiesById.empty()){

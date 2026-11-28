@@ -1221,33 +1221,8 @@ b8 RunGpuParityResidentAndExportSubtest(mut GraphicsRuntime graphics, mut Physic
         return false;
     }
 
-    mut Device device = graphics.getDevice();
-    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    PhysicsGpuBufferSlot targetSlot;
-    if(!AllocatePhysicsGpuComputeStorageBuffer(graphics, heap, Name("physics/smoke/export_patch"), cast<u32>(size_of<f32x4>()), 64u, false, true, targetSlot)){
-        error("PhysicsStressSmoke: failed to allocate exportRenderTransforms target");
-        return false;
-    }
-
-    in PhysicsWorld rWorldRef = resWorld;
     const Span<GpuPhysicsRenderTransformBinding> rBindSpan(bindings.data(), 2u);
-    in BufferHandle rTargetBuf = targetSlot.buffer;
-    const u32 rTargetUavSlot = targetSlot.descriptor.slot();
-    const auto rToken = graphics.standaloneGraph().submitStandaloneTaskGraph(
-        lambda[mut gpuDispatcher, in rWorldRef, in rBindSpan, in rTargetBuf, in rTargetUavSlot](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
-            return DeclareSmokePhysicsExportTask(gpuDispatcher, rWorldRef, rBindSpan, rTargetBuf, rTargetUavSlot, graph);
-        },
-        GpuPhysicalQueueId()
-    );
-    Vector<f32x4> patched;
-    patched.resize(8u);
-    const b8 readOk = rToken.has_value() && device.waitForSubmissionToken(rToken.value()) && device.readMappedBuffer(targetSlot.buffer.deref(), patched);
-    ReleasePhysicsGpuBufferSlot(heap, targetSlot);
-    if(!readOk){
-        error("PhysicsStressSmoke: task-graph export dispatch or readback failed");
-        return false;
-    }
-    return VerifyPatchedTrsPair(Span<f32x4>(patched), dynXf, stXf, VectorSingle(bindings[0u].scalePad), VectorSingle(bindings[1u].scalePad), "Task-graph export TRS patch mismatch");
+    return RunSmokeTaskGraphTrsExportCheck(graphics, gpuDispatcher, resWorld, rBindSpan, Name("physics/smoke/export_patch"), dynXf, stXf, "Task-graph export");
 }
 
 b8 RunGpuParitySpatialQueriesSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
@@ -1554,7 +1529,7 @@ b8 RunGpuParityZeroReadbackResidentSubtest(mut PhysicsGpuDispatcher gpuDispatche
             return false;
         }
         if(step <= 12u || step == 29u){
-            if(!gpuDispatcher.readbackGpuResidentEvents(resWorld, events)){
+            if(!gpuDispatcher.readbackGpuResidentEvents(events)){
                 error("PhysicsStressSmoke: zero-readback resident event readback failed at step {}", step);
                 return false;
             }
@@ -1677,6 +1652,43 @@ Expected<GpuTaskId> DeclareSmokePhysicsExportTask(
     return Expected<GpuTaskId>(exportTaskId);
 }
 
+b8 RunSmokeTaskGraphTrsExportCheck(
+    mut GraphicsRuntime graphics,
+    mut PhysicsGpuDispatcher gpuDispatcher,
+    in PhysicsWorld world,
+    in Span<GpuPhysicsRenderTransformBinding> bindings,
+    in Name bufferName,
+    in Transform3D xf0,
+    in Transform3D xf1,
+    in StringView errLabel
+){
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    PhysicsGpuBufferSlot targetSlot;
+    if(!AllocatePhysicsGpuComputeStorageBuffer(graphics, heap, bufferName, cast<u32>(size_of<f32x4>()), 64u, false, true, targetSlot)){
+        error("PhysicsStressSmoke: failed to allocate {} target buffer", errLabel);
+        return false;
+    }
+
+    in BufferHandle targetBuf = targetSlot.buffer;
+    const u32 targetUavSlot = targetSlot.descriptor.slot();
+    const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
+        lambda[mut gpuDispatcher, in world, in bindings, in targetBuf, in targetUavSlot](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+            return DeclareSmokePhysicsExportTask(gpuDispatcher, world, bindings, targetBuf, targetUavSlot, graph);
+        },
+        GpuPhysicalQueueId()
+    );
+    Vector<f32x4> patched;
+    patched.resize(8u);
+    const b8 readOk = token.has_value() && device.waitForSubmissionToken(token.value()) && device.readMappedBuffer(targetSlot.buffer.deref(), patched);
+    ReleasePhysicsGpuBufferSlot(heap, targetSlot);
+    if(!readOk){
+        error("PhysicsStressSmoke: {} submission or readback failed", errLabel);
+        return false;
+    }
+    return VerifyPatchedTrsPair(Span<f32x4>(patched), xf0, xf1, VectorSingle(bindings[0u].scalePad), VectorSingle(bindings[1u].scalePad), StringFormat("{} TRS mismatch", errLabel));
+}
+
 b8 RunGpuParityAsyncAndTaskGraphExportSubtest(mut GraphicsRuntime graphics, mut PhysicsGpuDispatcher gpuDispatcher){
     const f32 dt = 1.0f / 60.0f;
     PhysicsWorld w;
@@ -1706,19 +1718,11 @@ b8 RunGpuParityAsyncAndTaskGraphExportSubtest(mut GraphicsRuntime graphics, mut 
     if(!w.createSphereShape(b1, sd, sph.value()).has_value())
         return false;
 
-    for(u32 s = 0u; s < 2u; ++s){
+    for(u32 s = 0u; s < 3u; ++s){
         if(!gpuDispatcher.stepGpuResidentBodies(w, dt, 1u, true)){
-            error("PhysicsStressSmoke: async/taskgraph export step {} failed", s);
+            error("PhysicsStressSmoke: batch taskgraph export step {} failed", s);
             return false;
         }
-    }
-
-    mut Device device = graphics.getDevice();
-    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    PhysicsGpuBufferSlot targetSlot;
-    if(!AllocatePhysicsGpuComputeStorageBuffer(graphics, heap, Name("physics/smoke/export_async_tg"), cast<u32>(size_of<f32x4>()), 64u, false, true, targetSlot)){
-        error("PhysicsStressSmoke: failed to allocate async/taskgraph target buffer");
-        return false;
     }
 
     Array<GpuPhysicsRenderTransformBinding, 2u> bindings;
@@ -1727,36 +1731,9 @@ b8 RunGpuParityAsyncAndTaskGraphExportSubtest(mut GraphicsRuntime graphics, mut 
     bindings[1u].bodyDestFlags = u32x4(b1.index, 1u, 302u, 1u);
     bindings[1u].scalePad = f32x4(2.5f, 1.0f, 0.5f, 0.0f);
     const Span<GpuPhysicsRenderTransformBinding> bindSpan(bindings.data(), 2u);
-
-    Vector<f32x4> patched;
-    patched.resize(8u);
-    b8 ok = gpuDispatcher.stepGpuResidentBodies(w, dt, 1u, true);
-    if(!ok)
-        error("PhysicsStressSmoke: post-async step failed");
-
-    if(ok){
-        in PhysicsWorld wRef = w;
-        in BufferHandle targetBuf = targetSlot.buffer;
-        const u32 targetUavSlot = targetSlot.descriptor.slot();
-        const auto tgToken = graphics.standaloneGraph().submitStandaloneTaskGraph(
-            lambda[mut gpuDispatcher, in wRef, in bindSpan, in targetBuf, in targetUavSlot](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
-                return DeclareSmokePhysicsExportTask(gpuDispatcher, wRef, bindSpan, targetBuf, targetUavSlot, graph);
-            },
-            GpuPhysicalQueueId()
-        );
-        if(!tgToken.has_value() || !device.waitForSubmissionToken(tgToken.value()) || !device.readMappedBuffer(targetSlot.buffer.deref(), patched)){
-            error("PhysicsStressSmoke: declareExportRenderTransformsTask graph submission or readback failed");
-            ok = false;
-        }
-        else{
-            const Transform3D xf0 = w.tryGetBodyTransform(b0).value();
-            const Transform3D xf1 = w.tryGetBodyTransform(b1).value();
-            ok = VerifyPatchedTrsPair(Span<f32x4>(patched), xf0, xf1, VectorSingle(bindings[0u].scalePad), VectorSingle(bindings[1u].scalePad), "declareExportRenderTransformsTask TRS mismatch");
-        }
-    }
-
-    ReleasePhysicsGpuBufferSlot(heap, targetSlot);
-    return ok;
+    const Transform3D xf0 = w.tryGetBodyTransform(b0).value();
+    const Transform3D xf1 = w.tryGetBodyTransform(b1).value();
+    return RunSmokeTaskGraphTrsExportCheck(graphics, gpuDispatcher, w, bindSpan, Name("physics/smoke/export_batch_tg"), xf0, xf1, "declareBatchExportRenderTransformsTasks");
 }
 
 b8 RunGpuParitySubsystemsSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut CpuTaskScheduler scheduler){
@@ -2054,6 +2031,119 @@ b8 VerifyWave4CInstancePatchBuffer(
     return true;
 }
 
+b8 ExecuteSmokeDualBufferBatchPatch(
+    in GpuPhysicalQueueId graphicsQueue,
+    in Name slotAName,
+    in Name slotBName,
+    in Name resAName,
+    in StringView resALabel,
+    in Name upAName,
+    in StringView upALabel,
+    in Name resBName,
+    in StringView resBLabel,
+    in Name upBName,
+    in StringView upBLabel,
+    in Name batchName,
+    in Span<u32> initWordsA,
+    in Span<u32> initWordsB,
+    in Span<u32> entityIdSpan,
+    in u32 strideA,
+    in u32 baseOffsetA,
+    in GpuTaskGraphInstanceTransformPatchLayout layoutA,
+    in u32 strideB,
+    in u32 baseOffsetB,
+    in GpuTaskGraphInstanceTransformPatchLayout layoutB,
+    in b8 allowMergeAcrossConsumerFrontier,
+    in StringView errPrefix,
+    mut GraphicsRuntime graphics,
+    mut Device device,
+    mut GpuDescriptorHeap heap,
+    mut PhysicsSystem physSys,
+    mut Vector<f32x4> outReadA,
+    mut Vector<f32x4> outReadB
+){
+    PhysicsGpuBufferSlot slotA;
+    PhysicsGpuBufferSlot slotB;
+    b8 ok =
+        AllocatePhysicsGpuComputeStorageBuffer(graphics, heap, slotAName, cast<u32>(size_of<f32x4>()), 64u, false, true, slotA)
+        && AllocatePhysicsGpuComputeStorageBuffer(graphics, heap, slotBName, cast<u32>(size_of<f32x4>()), 64u, false, true, slotB)
+        && physSys.prepareInstanceTransformPatches();
+    if(ok){
+        in BufferHandle bufA = slotA.buffer;
+        in BufferHandle bufB = slotB.buffer;
+        const u32 uavSlotA = slotA.descriptor.slot();
+        const u32 uavSlotB = slotB.descriptor.slot();
+        const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
+            lambda[
+                mut physSys, in entityIdSpan, in initWordsA, in initWordsB,
+                in bufA, in bufB, in uavSlotA, in uavSlotB,
+                in resAName, in resALabel, in upAName, in upALabel,
+                in resBName, in resBLabel, in upBName, in upBLabel,
+                in batchName, in strideA, in baseOffsetA, in layoutA,
+                in strideB, in baseOffsetB, in layoutB, in allowMergeAcrossConsumerFrontier
+            ](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+                GpuGraphResourceId resA;
+                GpuGraphResourceId resB;
+                GpuTaskId upTaskA;
+                GpuTaskId upTaskB;
+                const GpuTaskId noDep = GpuTaskId();
+                if(
+                    !AddSmokeBufferUploadTask(graph, bufA, initWordsA, resAName, resALabel, upAName, upALabel, noDep, false, resA, upTaskA)
+                    || !AddSmokeBufferUploadTask(graph, bufB, initWordsB, resBName, resBLabel, upBName, upBLabel, upTaskA, true, resB, upTaskB)
+                )
+                    return MakeUnexpected(Failure());
+
+                Array<GpuTaskGraphInstanceTransformPatchRequest, 2u> reqs;
+                reqs[0u].instanceBufferResource = resA;
+                reqs[0u].instanceBufferUavSlot = uavSlotA;
+                reqs[0u].instanceStrideFloat4 = strideA;
+                reqs[0u].baseFloat4Offset = baseOffsetA;
+                reqs[0u].layout = layoutA;
+                reqs[1u].instanceBufferResource = resB;
+                reqs[1u].instanceBufferUavSlot = uavSlotB;
+                reqs[1u].instanceStrideFloat4 = strideB;
+                reqs[1u].baseFloat4Offset = baseOffsetB;
+                reqs[1u].layout = layoutB;
+                Array<u32, 2u> offsets;
+                offsets[0u] = 0u;
+                offsets[1u] = 0u;
+                Array<u32, 2u> counts;
+                counts[0u] = cast<u32>(entityIdSpan.size());
+                counts[1u] = cast<u32>(entityIdSpan.size());
+                return physSys.declareBatchInstanceTransformPatches(
+                    Span<GpuTaskGraphInstanceTransformPatchRequest>(reqs.data(), 2u),
+                    entityIdSpan,
+                    Span<u32>(offsets.data(), 2u),
+                    Span<u32>(counts.data(), 2u),
+                    batchName,
+                    upTaskB,
+                    true,
+                    allowMergeAcrossConsumerFrontier,
+                    graph
+                );
+            },
+            graphicsQueue
+        );
+        if(
+            !token.has_value()
+            || !device.waitForSubmissionToken(token.value())
+            || !physSys.syncGpuResidentToWorld()
+            || !device.readMappedBuffer(slotA.buffer.deref(), outReadA)
+            || !device.readMappedBuffer(slotB.buffer.deref(), outReadB)
+        ){
+            error("PhysicsStressSmoke: {} dual-buffer patch execution/readback failed", errPrefix);
+            ok = false;
+        }
+    }
+    else{
+        error("PhysicsStressSmoke: {} failed to prepare contributor buffers", errPrefix);
+    }
+
+    ReleasePhysicsGpuBufferSlot(heap, slotA);
+    ReleasePhysicsGpuBufferSlot(heap, slotB);
+    return ok;
+}
+
 b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
     mut ProjectRuntimeContext context,
     in ActiveSceneSubsystemsRef activeSubsystems
@@ -2094,16 +2184,6 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
             return false;
         }
 
-        PhysicsGpuBufferSlot opaqueSlot;
-        PhysicsGpuBufferSlot avboitSlot;
-        b8 subOk =
-            AllocatePhysicsGpuComputeStorageBuffer(graphics, heap, Name("physics/smoke/wave4c_opaque"), cast<u32>(size_of<f32x4>()), 64u, false, true, opaqueSlot)
-            && AllocatePhysicsGpuComputeStorageBuffer(graphics, heap, Name("physics/smoke/wave4c_avboit"), cast<u32>(size_of<f32x4>()), 64u, false, true, avboitSlot)
-            && physSys.prepareInstanceTransformPatches();
-        if(!subOk){
-            error("PhysicsStressSmoke: Wave4C failed to prepare contributor buffers");
-        }
-
         Array<u32, 2u> entIds;
         entIds[0u] = cast<u32>(e0.id().id);
         entIds[1u] = cast<u32>(e1.id().id);
@@ -2118,102 +2198,58 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
                 initWords[wBase + 12u + cast<usize>(slot)] = 0xA0000000u + idx * 32u + slot;
         }
 
+        const Span<u32> entityIdSpan(entIds.data(), 2u);
+        const Span<u32> initWordSpan(initWords.data(), initWords.size());
+        Vector<f32x4> readOpaque;
+        Vector<f32x4> readAvboit;
+        readOpaque.resize(12u);
+        readAvboit.resize(12u);
+        b8 subOk = ExecuteSmokeDualBufferBatchPatch(
+            graphicsQueue,
+            Name("physics/smoke/wave4c_opaque"),
+            Name("physics/smoke/wave4c_avboit"),
+            Name("physics/smoke/wave4c_opaque_res"),
+            "Wave4C Opaque Instances",
+            Name("physics/smoke/wave4c_up_opaque"),
+            "Wave4C Init Opaque",
+            Name("physics/smoke/wave4c_avboit_res"),
+            "Wave4C AVBOIT Instances",
+            Name("physics/smoke/wave4c_up_avboit"),
+            "Wave4C Init AVBOIT",
+            Name("smoke.wave4c.physics_patch_batch"),
+            initWordSpan,
+            initWordSpan,
+            entityIdSpan,
+            6u,
+            0u,
+            GpuTaskGraphInstanceTransformPatchLayout::InstanceTrs,
+            6u,
+            0u,
+            GpuTaskGraphInstanceTransformPatchLayout::InstanceTrs,
+            false,
+            "Wave4C",
+            graphics,
+            device,
+            heap,
+            physSys,
+            readOpaque,
+            readAvboit
+        );
         if(subOk){
-            in BufferHandle opaqueBuf = opaqueSlot.buffer;
-            in BufferHandle avboitBuf = avboitSlot.buffer;
-            const u32 opaqueUavSlot = opaqueSlot.descriptor.slot();
-            const u32 avboitUavSlot = avboitSlot.descriptor.slot();
-            const Span<u32> entityIdSpan(entIds.data(), 2u);
-            const Span<u32> initWordSpan(initWords.data(), initWords.size());
+            const TransformComponent xf0 = e0.getComponent<TransformComponent>();
+            const TransformComponent xf1 = e1.getComponent<TransformComponent>();
+            if(xf0.position.x <= 0.1f || xf1.position.x <= 5.1f){
+                error("PhysicsStressSmoke: Wave4C syncGpuResidentToWorld did not advance ECS transforms (x0={} x1={})", xf0.position.x, xf1.position.x);
+                subOk = false;
+            }
 
-            const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
-                lambda[mut physSys, in entityIdSpan, in initWordSpan, in opaqueBuf, in avboitBuf, in opaqueUavSlot, in avboitUavSlot](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
-                    GpuGraphResourceId opaqueRes;
-                    GpuGraphResourceId avboitRes;
-                    GpuTaskId upOpaqueTask;
-                    GpuTaskId upAvboitTask;
-                    const GpuTaskId noDep = GpuTaskId();
-                    if(
-                        !AddSmokeBufferUploadTask(graph, opaqueBuf, initWordSpan, Name("physics/smoke/wave4c_opaque_res"), "Wave4C Opaque Instances", Name("physics/smoke/wave4c_up_opaque"), "Wave4C Init Opaque", noDep, false, opaqueRes, upOpaqueTask)
-                        || !AddSmokeBufferUploadTask(graph, avboitBuf, initWordSpan, Name("physics/smoke/wave4c_avboit_res"), "Wave4C AVBOIT Instances", Name("physics/smoke/wave4c_up_avboit"), "Wave4C Init AVBOIT", upOpaqueTask, true, avboitRes, upAvboitTask)
-                    )
-                        return MakeUnexpected(Failure());
-
-                    Array<GpuTaskGraphInstanceTransformPatchRequest, 2u> reqs;
-                    reqs[0u].instanceBufferResource = opaqueRes;
-                    reqs[0u].instanceBufferUavSlot = opaqueUavSlot;
-                    reqs[0u].instanceStrideFloat4 = 6u;
-                    reqs[1u].instanceBufferResource = avboitRes;
-                    reqs[1u].instanceBufferUavSlot = avboitUavSlot;
-                    reqs[1u].instanceStrideFloat4 = 6u;
-                    Array<u32, 2u> offsets;
-                    offsets[0u] = 0u;
-                    offsets[1u] = 0u;
-                    Array<u32, 2u> counts;
-                    counts[0u] = cast<u32>(entityIdSpan.size());
-                    counts[1u] = cast<u32>(entityIdSpan.size());
-                    const auto patchedBatch = physSys.declareBatchInstanceTransformPatches(
-                        Span<GpuTaskGraphInstanceTransformPatchRequest>(reqs.data(), 2u),
-                        entityIdSpan,
-                        Span<u32>(offsets.data(), 2u),
-                        Span<u32>(counts.data(), 2u),
-                        Name("smoke.wave4c.physics_patch_batch"),
-                        upAvboitTask,
-                        true,
-                        false,
-                        graph
-                    );
-                    if(!patchedBatch.has_value()){
-                        error("PhysicsStressSmoke: Wave4C declareBatchInstanceTransformPatches failed");
-                        return MakeUnexpected(Failure());
-                    }
-                    return patchedBatch;
-                },
-                graphicsQueue
-            );
-
-            Vector<f32x4> readOpaque;
-            Vector<f32x4> readAvboit;
-            readOpaque.resize(12u);
-            readAvboit.resize(12u);
-            if(!token.has_value()){
-                error("PhysicsStressSmoke: Wave4C submitStandaloneTaskGraph failed");
+            if(
+                !VerifyWave4CInstancePatchBuffer(Span<f32x4>(readOpaque), xf0, xf1, entityIdSpan, 0u)
+                || !VerifyWave4CInstancePatchBuffer(Span<f32x4>(readAvboit), xf0, xf1, entityIdSpan, 1u)
+            )
                 subOk = false;
-            }
-            else if(!device.waitForSubmissionToken(token.value())){
-                error("PhysicsStressSmoke: Wave4C waitForSubmissionToken failed");
-                subOk = false;
-            }
-            else if(!physSys.syncGpuResidentToWorld()){
-                error("PhysicsStressSmoke: Wave4C syncGpuResidentToWorld failed");
-                subOk = false;
-            }
-            else if(!device.readMappedBuffer(opaqueSlot.buffer.deref(), readOpaque)){
-                error("PhysicsStressSmoke: Wave4C readMappedBuffer opaque failed");
-                subOk = false;
-            }
-            else if(!device.readMappedBuffer(avboitSlot.buffer.deref(), readAvboit)){
-                error("PhysicsStressSmoke: Wave4C readMappedBuffer avboit failed");
-                subOk = false;
-            }
-            else{
-                const TransformComponent xf0 = e0.getComponent<TransformComponent>();
-                const TransformComponent xf1 = e1.getComponent<TransformComponent>();
-                if(xf0.position.x <= 0.1f || xf1.position.x <= 5.1f){
-                    error("PhysicsStressSmoke: Wave4C syncGpuResidentToWorld did not advance ECS transforms (x0={} x1={})", xf0.position.x, xf1.position.x);
-                    subOk = false;
-                }
-
-                if(
-                    !VerifyWave4CInstancePatchBuffer(Span<f32x4>(readOpaque), xf0, xf1, entityIdSpan, 0u)
-                    || !VerifyWave4CInstancePatchBuffer(Span<f32x4>(readAvboit), xf0, xf1, entityIdSpan, 1u)
-                )
-                    subOk = false;
-            }
         }
 
-        ReleasePhysicsGpuBufferSlot(heap, opaqueSlot);
-        ReleasePhysicsGpuBufferSlot(heap, avboitSlot);
         physSys.invalidateResources();
         world.taskScope().wait();
         if(!subOk)
@@ -2503,13 +2539,6 @@ b8 RunGpuParityWave5And6Subtest(
         }
         physSys.setDebugDrawEnabled(false);
 
-        PhysicsGpuBufferSlot objSlot;
-        PhysicsGpuBufferSlot invSlot;
-        b8 ok =
-            AllocatePhysicsGpuComputeStorageBuffer(graphics, heap, Name("physics/smoke/wave6_obj"), cast<u32>(size_of<f32x4>()), 64u, false, true, objSlot)
-            && AllocatePhysicsGpuComputeStorageBuffer(graphics, heap, Name("physics/smoke/wave6_inv"), cast<u32>(size_of<f32x4>()), 64u, false, true, invSlot)
-            && physSys.prepareInstanceTransformPatches();
-
         Array<u32, 2u> entIds;
         entIds[0u] = cast<u32>(e0.id().id);
         entIds[1u] = cast<u32>(e1.id().id);
@@ -2524,108 +2553,78 @@ b8 RunGpuParityWave5And6Subtest(
         for(usize w = 0u; w < 64u; ++w)
             initInvWords[w] = 0x55AA0000u + cast<u32>(w);
 
+        const Span<u32> entityIdSpan(entIds.data(), 2u);
+        const Span<u32> objInitSpan(initObjWords.data(), initObjWords.size());
+        const Span<u32> invInitSpan(initInvWords.data(), initInvWords.size());
+        Vector<f32x4> readObj;
+        Vector<f32x4> readInv;
+        readObj.resize(8u);
+        readInv.resize(16u);
+        b8 ok = ExecuteSmokeDualBufferBatchPatch(
+            graphicsQueue,
+            Name("physics/smoke/wave6_obj"),
+            Name("physics/smoke/wave6_inv"),
+            Name("physics/smoke/wave6_obj_res"),
+            "Wave6 ObjToWorld",
+            Name("physics/smoke/wave6_up_obj"),
+            "Wave6 Init Obj",
+            Name("physics/smoke/wave6_inv_res"),
+            "Wave6 WorldToObj",
+            Name("physics/smoke/wave6_up_inv"),
+            "Wave6 Init Inv",
+            Name("smoke.wave6.physics_patch_batch"),
+            objInitSpan,
+            invInitSpan,
+            entityIdSpan,
+            4u,
+            0u,
+            GpuTaskGraphInstanceTransformPatchLayout::Affine3x4ObjectToWorld,
+            6u,
+            3u,
+            GpuTaskGraphInstanceTransformPatchLayout::Affine3x4WorldToObject,
+            true,
+            "Wave6",
+            graphics,
+            device,
+            heap,
+            physSys,
+            readObj,
+            readInv
+        );
         if(ok){
-            in BufferHandle objBuf = objSlot.buffer;
-            in BufferHandle invBuf = invSlot.buffer;
-            const u32 objUavSlot = objSlot.descriptor.slot();
-            const u32 invUavSlot = invSlot.descriptor.slot();
-            const Span<u32> entityIdSpan(entIds.data(), 2u);
-            const Span<u32> objInitSpan(initObjWords.data(), initObjWords.size());
-            const Span<u32> invInitSpan(initInvWords.data(), initInvWords.size());
-
-            const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
-                lambda[mut physSys, in entityIdSpan, in objInitSpan, in invInitSpan, in objBuf, in invBuf, in objUavSlot, in invUavSlot](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
-                    GpuGraphResourceId objRes;
-                    GpuGraphResourceId invRes;
-                    GpuTaskId upObjTask;
-                    GpuTaskId upInvTask;
-                    const GpuTaskId noDep = GpuTaskId();
-                    if(
-                        !AddSmokeBufferUploadTask(graph, objBuf, objInitSpan, Name("physics/smoke/wave6_obj_res"), "Wave6 ObjToWorld", Name("physics/smoke/wave6_up_obj"), "Wave6 Init Obj", noDep, false, objRes, upObjTask)
-                        || !AddSmokeBufferUploadTask(graph, invBuf, invInitSpan, Name("physics/smoke/wave6_inv_res"), "Wave6 WorldToObj", Name("physics/smoke/wave6_up_inv"), "Wave6 Init Inv", upObjTask, true, invRes, upInvTask)
-                    )
-                        return MakeUnexpected(Failure());
-
-                    Array<GpuTaskGraphInstanceTransformPatchRequest, 2u> reqs;
-                    reqs[0u].instanceBufferResource = objRes;
-                    reqs[0u].instanceBufferUavSlot = objUavSlot;
-                    reqs[0u].instanceStrideFloat4 = 4u;
-                    reqs[0u].baseFloat4Offset = 0u;
-                    reqs[0u].layout = GpuTaskGraphInstanceTransformPatchLayout::Affine3x4ObjectToWorld;
-                    reqs[1u].instanceBufferResource = invRes;
-                    reqs[1u].instanceBufferUavSlot = invUavSlot;
-                    reqs[1u].instanceStrideFloat4 = 6u;
-                    reqs[1u].baseFloat4Offset = 3u;
-                    reqs[1u].layout = GpuTaskGraphInstanceTransformPatchLayout::Affine3x4WorldToObject;
-                    Array<u32, 2u> offsets;
-                    offsets[0u] = 0u;
-                    offsets[1u] = 0u;
-                    Array<u32, 2u> counts;
-                    counts[0u] = cast<u32>(entityIdSpan.size());
-                    counts[1u] = cast<u32>(entityIdSpan.size());
-                    return physSys.declareBatchInstanceTransformPatches(
-                        Span<GpuTaskGraphInstanceTransformPatchRequest>(reqs.data(), 2u),
-                        entityIdSpan,
-                        Span<u32>(offsets.data(), 2u),
-                        Span<u32>(counts.data(), 2u),
-                        Name("smoke.wave6.physics_patch_batch"),
-                        upInvTask,
-                        true,
-                        true,
-                        graph
-                    );
-                },
-                graphicsQueue
-            );
-
-            Vector<f32x4> readObj;
-            Vector<f32x4> readInv;
-            readObj.resize(8u);
-            readInv.resize(16u);
-            if(!token.has_value() || !device.waitForSubmissionToken(token.value()) || !physSys.syncGpuResidentToWorld()
-                || !device.readMappedBuffer(objSlot.buffer.deref(), readObj)
-                || !device.readMappedBuffer(invSlot.buffer.deref(), readInv)
+            const TransformComponent xf0 = e0.getComponent<TransformComponent>();
+            const TransformComponent xf1 = e1.getComponent<TransformComponent>();
+            if(
+                Abs(VectorSingle(readObj[0u].x - 2.0f)).x >= 1.0e-3f
+                || Abs(VectorSingle(readObj[1u].y - 0.5f)).x >= 1.0e-3f
+                || Abs(VectorSingle(readObj[2u].z - 4.0f)).x >= 1.0e-3f
+                || Abs(VectorSingle(readObj[0u].w - xf0.position.x)).x >= 0.02f
+                || Abs(VectorSingle(readObj[1u].w - xf0.position.y)).x >= 0.02f
+                || Abs(VectorSingle(readObj[4u].w - xf1.position.x)).x >= 0.02f
+                || Abs(VectorSingle(readObj[5u].w - xf1.position.y)).x >= 0.02f
+                || BitCast<u32>(readObj[3u].w) != 0x24680000u
+                || BitCast<u32>(readObj[7u].w) != 0x24680001u
             ){
-                error("PhysicsStressSmoke: Wave6 Affine3x4 patch execution/readback failed");
+                error("PhysicsStressSmoke: Wave6 Affine3x4ObjectToWorld verification failed");
                 ok = false;
             }
-            else{
-                const TransformComponent xf0 = e0.getComponent<TransformComponent>();
-                const TransformComponent xf1 = e1.getComponent<TransformComponent>();
-                if(
-                    Abs(VectorSingle(readObj[0u].x - 2.0f)).x >= 1.0e-3f
-                    || Abs(VectorSingle(readObj[1u].y - 0.5f)).x >= 1.0e-3f
-                    || Abs(VectorSingle(readObj[2u].z - 4.0f)).x >= 1.0e-3f
-                    || Abs(VectorSingle(readObj[0u].w - xf0.position.x)).x >= 0.02f
-                    || Abs(VectorSingle(readObj[1u].w - xf0.position.y)).x >= 0.02f
-                    || Abs(VectorSingle(readObj[4u].w - xf1.position.x)).x >= 0.02f
-                    || Abs(VectorSingle(readObj[5u].w - xf1.position.y)).x >= 0.02f
-                    || BitCast<u32>(readObj[3u].w) != 0x24680000u
-                    || BitCast<u32>(readObj[7u].w) != 0x24680001u
-                ){
-                    error("PhysicsStressSmoke: Wave6 Affine3x4ObjectToWorld verification failed");
-                    ok = false;
-                }
-                if(
-                    Abs(VectorSingle(readInv[3u].x - 0.5f)).x >= 1.0e-3f
-                    || Abs(VectorSingle(readInv[4u].y - 2.0f)).x >= 1.0e-3f
-                    || Abs(VectorSingle(readInv[5u].z - 0.25f)).x >= 1.0e-3f
-                    || Abs(VectorSingle(readInv[3u].w + xf0.position.x * 0.5f)).x >= 0.02f
-                    || Abs(VectorSingle(readInv[4u].w + xf0.position.y * 2.0f)).x >= 0.02f
-                    || Abs(VectorSingle(readInv[9u].w + xf1.position.x)).x >= 0.02f
-                    || Abs(VectorSingle(readInv[10u].w + xf1.position.y * 0.5f)).x >= 0.02f
-                    || BitCast<u32>(readInv[2u].w) != (0x55AA0000u + 11u)
-                    || BitCast<u32>(readInv[6u].x) != (0x55AA0000u + 24u)
-                    || BitCast<u32>(readInv[15u].w) != (0x55AA0000u + 63u)
-                ){
-                    error("PhysicsStressSmoke: Wave6 Affine3x4WorldToObject baseFloat4Offset verification failed");
-                    ok = false;
-                }
+            if(
+                Abs(VectorSingle(readInv[3u].x - 0.5f)).x >= 1.0e-3f
+                || Abs(VectorSingle(readInv[4u].y - 2.0f)).x >= 1.0e-3f
+                || Abs(VectorSingle(readInv[5u].z - 0.25f)).x >= 1.0e-3f
+                || Abs(VectorSingle(readInv[3u].w + xf0.position.x * 0.5f)).x >= 0.02f
+                || Abs(VectorSingle(readInv[4u].w + xf0.position.y * 2.0f)).x >= 0.02f
+                || Abs(VectorSingle(readInv[9u].w + xf1.position.x)).x >= 0.02f
+                || Abs(VectorSingle(readInv[10u].w + xf1.position.y * 0.5f)).x >= 0.02f
+                || BitCast<u32>(readInv[2u].w) != (0x55AA0000u + 11u)
+                || BitCast<u32>(readInv[6u].x) != (0x55AA0000u + 24u)
+                || BitCast<u32>(readInv[15u].w) != (0x55AA0000u + 63u)
+            ){
+                error("PhysicsStressSmoke: Wave6 Affine3x4WorldToObject baseFloat4Offset verification failed");
+                ok = false;
             }
         }
 
-        ReleasePhysicsGpuBufferSlot(heap, objSlot);
-        ReleasePhysicsGpuBufferSlot(heap, invSlot);
         physSys.invalidateResources();
         world.taskScope().wait();
         if(!ok)

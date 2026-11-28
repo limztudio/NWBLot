@@ -16,9 +16,7 @@ b8 AppendTypedInstanceTransformPatch(
     in GpuDescriptorHandle targetUavHeapHandle,
     in u32 instanceStrideFloat4,
     in GpuTaskGraphInstanceTransformPatchLayout layout,
-    in u32 baseFloat4Offset,
     in Name passIdentityPrefix,
-    in b8 mergeWithPrevious,
     in b8 allowMergeAcrossConsumerFrontier,
     mut GpuTaskGraph graph,
     mut GpuTaskId dependency
@@ -32,7 +30,7 @@ b8 AppendTypedInstanceTransformPatch(
     requests[0u].instanceBufferResource = targetBufferResource;
     requests[0u].instanceBufferUavSlot = targetUavHeapHandle.slot();
     requests[0u].instanceStrideFloat4 = instanceStrideFloat4;
-    requests[0u].baseFloat4Offset = baseFloat4Offset;
+    requests[0u].baseFloat4Offset = 0u;
     requests[0u].layout = layout;
 
     Array<u32, 1u> offsets;
@@ -47,7 +45,7 @@ b8 AppendTypedInstanceTransformPatch(
         Span<u32>(counts.data(), 1u),
         passIdentityPrefix,
         dependency,
-        mergeWithPrevious,
+        true,
         allowMergeAcrossConsumerFrontier,
         graph
     );
@@ -84,9 +82,7 @@ b8 AppendInstanceTransformPatch(
         frameBindings.instanceUavHeapHandle,
         cast<u32>(size_of<InstanceGpuData>() / size_of<f32x4>()),
         GpuTaskGraphInstanceTransformPatchLayout::InstanceTrs,
-        0u,
         passIdentityPrefix,
-        true,
         false,
         graph,
         dependency

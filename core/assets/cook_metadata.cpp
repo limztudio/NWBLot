@@ -176,22 +176,11 @@ b8 ParseAssetMetadata(
             outMetadata.fileCacheRecords.emplace_back(cookArena);
     }
 
-    struct PreparedParsedDocument final : NoCopy{
-        Core::Metascript::MetaArena arena;
-        Core::Metascript::Document doc;
-        b8 ok = false;
-
-        PreparedParsedDocument()
-            : arena(Name("cook_meta/prep_doc"))
-            , doc(arena)
-        {}
-    };
-
     struct PreparedCookMetaFile final{
         AInteropString metaText;
         AInteropString sourcePathText;
         AInteropString cacheFileName;
-        UniquePtr<PreparedParsedDocument> parsedDocument;
+        UniquePtr<CookMetadataDetail::LazyCookDocumentParser<Core::Metascript::MetaArena>> parsedDocument;
         Sha256Digest paramSha256 = {};
         b8 readOk = false;
         b8 canUseCache = false;
@@ -212,18 +201,9 @@ b8 ParseAssetMetadata(
             entry.readOk = true;
             StripUtf8Bom(entry.metaText);
             if(useAssetCache){
-                struct PreparedParseThunk final{
-                    PreparedCookMetaFile* entry = nullptr;
-                };
-                PreparedParseThunk parseThunk{ &entry };
-                const auto ensurePreparedDoc = [](void* const user) -> const Core::Metascript::Document*{
-                    auto* const thunk = static_cast<PreparedParseThunk*>(user);
-                    if(!thunk->entry->parsedDocument){
-                        thunk->entry->parsedDocument = MakeUnique<PreparedParsedDocument>();
-                        thunk->entry->parsedDocument->ok = thunk->entry->parsedDocument->doc.parse(AStringView(thunk->entry->metaText));
-                    }
-                    return thunk->entry->parsedDocument->ok ? &thunk->entry->parsedDocument->doc : nullptr;
-                };
+                entry.parsedDocument = MakeUnique<CookMetadataDetail::LazyCookDocumentParser<Core::Metascript::MetaArena>>();
+                entry.parsedDocument->metaText = AStringView(entry.metaText);
+                entry.parsedDocument->arenaName = Name("cook_meta/prep_doc");
                 entry.canUseCache = CookMetadataDetail::ComputeNwbFileAssetCacheData(
                     discoveredNwbFile,
                     AStringView(entry.metaText),
@@ -234,8 +214,8 @@ b8 ParseAssetMetadata(
                     cacheFileName,
                     entry.paramSha256,
                     externalDigestCachePtr,
-                    ensurePreparedDoc,
-                    &parseThunk
+                    &CookMetadataDetail::LazyCookDocumentParser<Core::Metascript::MetaArena>::Ensure,
+                    entry.parsedDocument.get()
                 );
                 entry.sourcePathText.assign(sourcePathText.data(), sourcePathText.size());
                 entry.cacheFileName.assign(cacheFileName.data(), cacheFileName.size());
@@ -280,9 +260,9 @@ b8 ParseAssetMetadata(
             metaTextView = AStringView(metaText);
         }
 
-        Optional<Core::Metascript::Document> serialParsedDoc;
-        b8 serialParsedDocAttempted = false;
-        b8 serialParsedDocOk = false;
+        CookMetadataDetail::LazyCookDocumentParser<CookArena> serialParser;
+        serialParser.metaText = metaTextView;
+        serialParser.arena = &cookArena;
 
         if(useAssetCache){
             NwbFileAssetCacheRecord& cacheRecord = outMetadata.fileCacheRecords[fileIndex];
@@ -299,23 +279,6 @@ b8 ParseAssetMetadata(
                 );
             }
             else{
-                struct SerialParseThunk final{
-                    AStringView metaText;
-                    CookArena* cookArena = nullptr;
-                    Optional<Core::Metascript::Document>* doc = nullptr;
-                    b8* attempted = nullptr;
-                    b8* ok = nullptr;
-                };
-                SerialParseThunk serialThunk{ metaTextView, &cookArena, &serialParsedDoc, &serialParsedDocAttempted, &serialParsedDocOk };
-                const auto ensureSerialDoc = [](void* const user) -> const Core::Metascript::Document*{
-                    auto* const thunk = static_cast<SerialParseThunk*>(user);
-                    if(!*thunk->attempted){
-                        *thunk->attempted = true;
-                        thunk->doc->emplace(*thunk->cookArena);
-                        *thunk->ok = (*thunk->doc)->parse(thunk->metaText);
-                    }
-                    return *thunk->ok ? &**thunk->doc : nullptr;
-                };
                 CookMetadataDetail::PrepareNwbFileAssetCacheRecord(
                     assetCacheDirectory,
                     discoveredNwbFile,
@@ -327,8 +290,8 @@ b8 ParseAssetMetadata(
                     cacheFileName,
                     cacheRecord,
                     externalDigestCachePtr,
-                    ensureSerialDoc,
-                    &serialThunk
+                    &CookMetadataDetail::LazyCookDocumentParser<CookArena>::Ensure,
+                    &serialParser
                 );
             }
 
@@ -358,20 +321,20 @@ b8 ParseAssetMetadata(
 
         Optional<Core::Metascript::Document> localParsedDoc;
         const Core::Metascript::Document* docPtr = nullptr;
-        if(useParallelPrep && preparedFiles[fileIndex].parsedDocument){
-            const PreparedParsedDocument& prepDoc = *preparedFiles[fileIndex].parsedDocument;
+        if(useParallelPrep && preparedFiles[fileIndex].parsedDocument && preparedFiles[fileIndex].parsedDocument->attempted){
+            const auto& prepDoc = *preparedFiles[fileIndex].parsedDocument;
             if(!prepDoc.ok){
-                __hidden_cook_metadata::LogMetascriptParseErrors(discoveredNwbFile.filePath, prepDoc.doc);
+                __hidden_cook_metadata::LogMetascriptParseErrors(discoveredNwbFile.filePath, *prepDoc.doc);
                 return false;
             }
-            docPtr = &prepDoc.doc;
+            docPtr = &*prepDoc.doc;
         }
-        else if(serialParsedDocAttempted){
-            if(!serialParsedDocOk){
-                __hidden_cook_metadata::LogMetascriptParseErrors(discoveredNwbFile.filePath, *serialParsedDoc);
+        else if(serialParser.attempted){
+            if(!serialParser.ok){
+                __hidden_cook_metadata::LogMetascriptParseErrors(discoveredNwbFile.filePath, *serialParser.doc);
                 return false;
             }
-            docPtr = &*serialParsedDoc;
+            docPtr = &*serialParser.doc;
         }
         else{
             auto parsedDoc = __hidden_cook_metadata::ParseMetascriptDocumentText(discoveredNwbFile.filePath, metaTextView, cookArena);

@@ -449,21 +449,7 @@ SoftBodyContactMaterial ResolveSoftBodyCandHitMaterial(
 f32 ComputeSoftBodyAnisotropicFrictionScale(in SoftBodyContactMaterial mat, in VectorSingle tanDir){
     if((mat.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) == 0u)
         return 1.0f;
-    const VectorSingle afVec = Max(VectorSingle(mat.anisotropicFriction.x, mat.anisotropicFriction.y, mat.anisotropicFriction.z, 0.0f), VectorSingle(0.0f));
-    const VectorSingle dir = VectorSingle(mat.frictionDirection.x, mat.frictionDirection.y, mat.frictionDirection.z, 0.0f);
-    const VectorSingle e0 = SafeNormalizeVec3(dir, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-    VectorSingle upAxis(0.0f, 1.0f, 0.0f, 0.0f);
-    if(Abs(VectorSingle(e0.y)).x > 0.9f)
-        upAxis = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-    const VectorSingle e2 = SafeNormalizeVec3(Cross(e0, upAxis), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-    const VectorSingle e1 = SafeNormalizeVec3(Cross(e2, e0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    const f32 p0 = Vector3Dot(tanDir, e0).x * afVec.x;
-    const f32 p1 = Vector3Dot(tanDir, e1).x * afVec.y;
-    const f32 p2 = Vector3Dot(tanDir, e2).x * afVec.z;
-    const f32 sq = p0 * p0 + p1 * p1 + p2 * p2;
-    if(sq <= 1.0e-12f)
-        return 0.0f;
-    return Sqrt(VectorSingle(sq)).x;
+    return ComputeWorldAnisotropicFrictionScaleAlongDir(VectorSingle(mat.frictionDirection, 0.0f), VectorSingle(mat.anisotropicFriction), tanDir);
 }
 
 void ComputeSoftBodyRigidContactResponse(
@@ -3455,8 +3441,10 @@ class SoftBody{
         }
     }
 
-    private void buildTwoNodeColorBuckets<TConstraint>(
+    private void buildFixedNodeColorBuckets<TConstraint, GetNodesFn>(
         in Vector<TConstraint> constraints,
+        in usize nodeArity,
+        in GetNodesFn getNodes,
         in usize pCount,
         mut Vector<u32> outOffsets,
         mut Vector<u32> outIndices
@@ -3472,13 +3460,22 @@ class SoftBody{
         this.m_colorBucketCountScratch.assign(64u, 0u);
         this.m_colorOverflowScratch.clear();
         u32 maxColor = 0u;
+        Array<u32, 4u> nodes;
         for(usize i = 0u; i < cCount; ++i){
-            in TConstraint item = constraints[i];
-            if(item.p0 >= pCount || item.p1 >= pCount){
+            getNodes(constraints[i], nodes);
+            b8 outOfRange = false;
+            u64 used = cast<u64>(0u);
+            for(usize k = 0u; k < nodeArity; ++k){
+                if(nodes[k] >= pCount){
+                    outOfRange = true;
+                    break;
+                }
+                used |= this.m_colorMask64Scratch[nodes[k]];
+            }
+            if(outOfRange){
                 this.m_colorAssignScratch[i] = s_NullIndex;
                 continue;
             }
-            const u64 used = this.m_colorMask64Scratch[item.p0] | this.m_colorMask64Scratch[item.p1];
             const u32 c = FindFirstAvailableColorBit64(used);
             if(c == s_NullIndex){
                 this.m_colorAssignScratch[i] = s_NullIndex;
@@ -3486,8 +3483,8 @@ class SoftBody{
                 continue;
             }
             const u64 bit = cast<u64>(1u) << c;
-            this.m_colorMask64Scratch[item.p0] |= bit;
-            this.m_colorMask64Scratch[item.p1] |= bit;
+            for(usize k = 0u; k < nodeArity; ++k)
+                this.m_colorMask64Scratch[nodes[k]] |= bit;
             this.m_colorAssignScratch[i] = c;
             ++this.m_colorBucketCountScratch[c];
             if(c + 1u > maxColor)
@@ -3503,14 +3500,21 @@ class SoftBody{
                 usize nextRem = 0u;
                 for(usize oi = 0u; oi < rem; ++oi){
                     const u32 ci = this.m_colorOverflowScratch[oi];
-                    in TConstraint item = constraints[ci];
-                    if(this.m_colorOverflowEpochScratch[item.p0] == epoch || this.m_colorOverflowEpochScratch[item.p1] == epoch){
+                    getNodes(constraints[ci], nodes);
+                    b8 conflict = false;
+                    for(usize k = 0u; k < nodeArity; ++k){
+                        if(this.m_colorOverflowEpochScratch[nodes[k]] == epoch){
+                            conflict = true;
+                            break;
+                        }
+                    }
+                    if(conflict){
                         this.m_colorOverflowScratch[nextRem] = ci;
                         ++nextRem;
                         continue;
                     }
-                    this.m_colorOverflowEpochScratch[item.p0] = epoch;
-                    this.m_colorOverflowEpochScratch[item.p1] = epoch;
+                    for(usize k = 0u; k < nodeArity; ++k)
+                        this.m_colorOverflowEpochScratch[nodes[k]] = epoch;
                     this.m_colorAssignScratch[ci] = col;
                     ++this.m_colorBucketCountScratch[col];
                 }
@@ -3520,6 +3524,25 @@ class SoftBody{
             }
         }
         this.finalizeConstraintColorBuckets(maxColor, cCount, outOffsets, outIndices);
+    }
+
+    private void buildTwoNodeColorBuckets<TConstraint>(
+        in Vector<TConstraint> constraints,
+        in usize pCount,
+        mut Vector<u32> outOffsets,
+        mut Vector<u32> outIndices
+    ){
+        this.buildFixedNodeColorBuckets(
+            constraints,
+            2u,
+            lambda[](in TConstraint item, mut Array<u32, 4u> outNodes) -> void{
+                outNodes[0u] = item.p0;
+                outNodes[1u] = item.p1;
+            },
+            pCount,
+            outOffsets,
+            outIndices
+        );
     }
 
     private void buildTriNodeColorBuckets<TConstraint>(
@@ -3528,71 +3551,18 @@ class SoftBody{
         mut Vector<u32> outOffsets,
         mut Vector<u32> outIndices
     ){
-        outOffsets.clear();
-        outIndices.clear();
-        const usize cCount = constraints.size();
-        if(cCount == 0u || pCount == 0u)
-            return;
-        for(usize i = 0u; i < pCount; ++i)
-            this.m_colorMask64Scratch[i] = cast<u64>(0u);
-        this.m_colorAssignScratch.resize(cCount);
-        this.m_colorBucketCountScratch.assign(64u, 0u);
-        this.m_colorOverflowScratch.clear();
-        u32 maxColor = 0u;
-        for(usize i = 0u; i < cCount; ++i){
-            in TConstraint item = constraints[i];
-            if(item.p0 >= pCount || item.p1 >= pCount || item.p2 >= pCount){
-                this.m_colorAssignScratch[i] = s_NullIndex;
-                continue;
-            }
-            const u64 used = this.m_colorMask64Scratch[item.p0] | this.m_colorMask64Scratch[item.p1] | this.m_colorMask64Scratch[item.p2];
-            const u32 c = FindFirstAvailableColorBit64(used);
-            if(c == s_NullIndex){
-                this.m_colorAssignScratch[i] = s_NullIndex;
-                this.m_colorOverflowScratch.push_back(cast<u32>(i));
-                continue;
-            }
-            const u64 bit = cast<u64>(1u) << c;
-            this.m_colorMask64Scratch[item.p0] |= bit;
-            this.m_colorMask64Scratch[item.p1] |= bit;
-            this.m_colorMask64Scratch[item.p2] |= bit;
-            this.m_colorAssignScratch[i] = c;
-            ++this.m_colorBucketCountScratch[c];
-            if(c + 1u > maxColor)
-                maxColor = c + 1u;
-        }
-        if(!this.m_colorOverflowScratch.empty()){
-            this.m_colorOverflowEpochScratch.assign(pCount, 0u);
-            u32 epoch = 1u;
-            usize rem = this.m_colorOverflowScratch.size();
-            while(rem > 0u){
-                const u32 col = 63u + epoch;
-                this.m_colorBucketCountScratch.resize(cast<usize>(col) + 1u, 0u);
-                usize nextRem = 0u;
-                for(usize oi = 0u; oi < rem; ++oi){
-                    const u32 ci = this.m_colorOverflowScratch[oi];
-                    in TConstraint item = constraints[ci];
-                    if(
-                        this.m_colorOverflowEpochScratch[item.p0] == epoch
-                        || this.m_colorOverflowEpochScratch[item.p1] == epoch
-                        || this.m_colorOverflowEpochScratch[item.p2] == epoch
-                    ){
-                        this.m_colorOverflowScratch[nextRem] = ci;
-                        ++nextRem;
-                        continue;
-                    }
-                    this.m_colorOverflowEpochScratch[item.p0] = epoch;
-                    this.m_colorOverflowEpochScratch[item.p1] = epoch;
-                    this.m_colorOverflowEpochScratch[item.p2] = epoch;
-                    this.m_colorAssignScratch[ci] = col;
-                    ++this.m_colorBucketCountScratch[col];
-                }
-                maxColor = col + 1u;
-                rem = nextRem;
-                ++epoch;
-            }
-        }
-        this.finalizeConstraintColorBuckets(maxColor, cCount, outOffsets, outIndices);
+        this.buildFixedNodeColorBuckets(
+            constraints,
+            3u,
+            lambda[](in TConstraint item, mut Array<u32, 4u> outNodes) -> void{
+                outNodes[0u] = item.p0;
+                outNodes[1u] = item.p1;
+                outNodes[2u] = item.p2;
+            },
+            pCount,
+            outOffsets,
+            outIndices
+        );
     }
 
     private void buildFourNodeColorBuckets<TConstraint>(
@@ -3601,79 +3571,19 @@ class SoftBody{
         mut Vector<u32> outOffsets,
         mut Vector<u32> outIndices
     ){
-        outOffsets.clear();
-        outIndices.clear();
-        const usize cCount = constraints.size();
-        if(cCount == 0u || pCount == 0u)
-            return;
-        for(usize i = 0u; i < pCount; ++i)
-            this.m_colorMask64Scratch[i] = cast<u64>(0u);
-        this.m_colorAssignScratch.resize(cCount);
-        this.m_colorBucketCountScratch.assign(64u, 0u);
-        this.m_colorOverflowScratch.clear();
-        u32 maxColor = 0u;
-        for(usize i = 0u; i < cCount; ++i){
-            in TConstraint item = constraints[i];
-            if(item.p0 >= pCount || item.p1 >= pCount || item.p2 >= pCount || item.p3 >= pCount){
-                this.m_colorAssignScratch[i] = s_NullIndex;
-                continue;
-            }
-            const u64 used =
-                this.m_colorMask64Scratch[item.p0]
-                | this.m_colorMask64Scratch[item.p1]
-                | this.m_colorMask64Scratch[item.p2]
-                | this.m_colorMask64Scratch[item.p3]
-            ;
-            const u32 c = FindFirstAvailableColorBit64(used);
-            if(c == s_NullIndex){
-                this.m_colorAssignScratch[i] = s_NullIndex;
-                this.m_colorOverflowScratch.push_back(cast<u32>(i));
-                continue;
-            }
-            const u64 bit = cast<u64>(1u) << c;
-            this.m_colorMask64Scratch[item.p0] |= bit;
-            this.m_colorMask64Scratch[item.p1] |= bit;
-            this.m_colorMask64Scratch[item.p2] |= bit;
-            this.m_colorMask64Scratch[item.p3] |= bit;
-            this.m_colorAssignScratch[i] = c;
-            ++this.m_colorBucketCountScratch[c];
-            if(c + 1u > maxColor)
-                maxColor = c + 1u;
-        }
-        if(!this.m_colorOverflowScratch.empty()){
-            this.m_colorOverflowEpochScratch.assign(pCount, 0u);
-            u32 epoch = 1u;
-            usize rem = this.m_colorOverflowScratch.size();
-            while(rem > 0u){
-                const u32 col = 63u + epoch;
-                this.m_colorBucketCountScratch.resize(cast<usize>(col) + 1u, 0u);
-                usize nextRem = 0u;
-                for(usize oi = 0u; oi < rem; ++oi){
-                    const u32 ci = this.m_colorOverflowScratch[oi];
-                    in TConstraint item = constraints[ci];
-                    if(
-                        this.m_colorOverflowEpochScratch[item.p0] == epoch
-                        || this.m_colorOverflowEpochScratch[item.p1] == epoch
-                        || this.m_colorOverflowEpochScratch[item.p2] == epoch
-                        || this.m_colorOverflowEpochScratch[item.p3] == epoch
-                    ){
-                        this.m_colorOverflowScratch[nextRem] = ci;
-                        ++nextRem;
-                        continue;
-                    }
-                    this.m_colorOverflowEpochScratch[item.p0] = epoch;
-                    this.m_colorOverflowEpochScratch[item.p1] = epoch;
-                    this.m_colorOverflowEpochScratch[item.p2] = epoch;
-                    this.m_colorOverflowEpochScratch[item.p3] = epoch;
-                    this.m_colorAssignScratch[ci] = col;
-                    ++this.m_colorBucketCountScratch[col];
-                }
-                maxColor = col + 1u;
-                rem = nextRem;
-                ++epoch;
-            }
-        }
-        this.finalizeConstraintColorBuckets(maxColor, cCount, outOffsets, outIndices);
+        this.buildFixedNodeColorBuckets(
+            constraints,
+            4u,
+            lambda[](in TConstraint item, mut Array<u32, 4u> outNodes) -> void{
+                outNodes[0u] = item.p0;
+                outNodes[1u] = item.p1;
+                outNodes[2u] = item.p2;
+                outNodes[3u] = item.p3;
+            },
+            pCount,
+            outOffsets,
+            outIndices
+        );
     }
 
     private void rebuildConstraintColorsIfNeeded(){
@@ -6201,56 +6111,8 @@ class SoftBody{
             if(field.useBounds && !field.containsPoint(pos))
                 continue;
 
-            if(field.enableOcclusion){
-                VectorSingle rayOrig = VectorSingle(field.originOrDirection, 0.0f);
-                b8 hasOcclRay = false;
-                if(
-                    field.type == ForceFieldType::PointGravity
-                    || field.type == ForceFieldType::RadialImpulse
-                    || field.type == ForceFieldType::Attractor
-                ){
-                    hasOcclRay = true;
-                }
-                else if(field.type == ForceFieldType::Vortex){
-                    const VectorSingle vOrigin(field.originOrDirection, 0.0f);
-                    rayOrig = vOrigin + hoistedDir * Vector3Dot(pos - vOrigin, hoistedDir).x;
-                    hasOcclRay = true;
-                }
-                else if(
-                    field.type == ForceFieldType::BoxWind
-                    || field.type == ForceFieldType::Directional
-                    || field.type == ForceFieldType::GlobalGravity
-                    || field.type == ForceFieldType::LocalGravityOverride
-                ){
-                    f32 backDist = 50.0f;
-                    if(field.radius > 0.0f)
-                        backDist = field.radius;
-                    rayOrig = pos - hoistedDir * backDist;
-                    hasOcclRay = true;
-                }
-                else if(
-                    field.type == ForceFieldType::Turbulence
-                    || field.type == ForceFieldType::AeroDrag
-                    || field.type == ForceFieldType::DampingZone
-                    || field.type == ForceFieldType::VectorField
-                ){
-                    rayOrig = field.sphereShapeCenter();
-                    hasOcclRay = true;
-                }
-                if(hasOcclRay){
-                    const VectorSingle rayTrans = pos - rayOrig;
-                    if(Vector3LengthSq(VectorSingle(rayTrans, 0.0f)).x > 1.0e-6f){
-                        RayCastInput rayIn;
-                        rayIn.origin = f32x4(rayOrig, 0.0f);
-                        rayIn.translation = f32x4(rayTrans, 0.0f);
-                        rayIn.filter = field.filter;
-                        rayIn.hitSensors = false;
-                        const RayCastHit occHit = world.rayCastClosest(rayIn);
-                        if(occHit.hit && occHit.fraction < 0.985f)
-                            continue;
-                    }
-                }
-            }
+            if(IsForceFieldPointOccluded(world, field, hoistedDir, pos, BodyId()))
+                continue;
 
             const f32 mass = 1.0f / pt.invMass;
             b8 outsideZone = false;
@@ -6874,8 +6736,6 @@ class SoftBody{
     }
 
     private void resolveParticlePairAgainst(
-        mut SoftBody ptBody,
-        in usize ia,
         in f32 wa,
         in VectorSingle pAPrev,
         mut VectorSingle pA,
@@ -6964,7 +6824,7 @@ class SoftBody{
                 const VectorSingle pAPrev = VectorSingle(ptBody.particles[ia].prevPosition);
                 b8 aMoved = false;
                 for(usize ib = 0u; ib < pCountB; ++ib)
-                    this.resolveParticlePairAgainst(ptBody, ia, wa, pAPrev, pA, aMoved, ib, minDist, minDistSq, stiff, fric, outSelfMoved);
+                    this.resolveParticlePairAgainst(wa, pAPrev, pA, aMoved, ib, minDist, minDistSq, stiff, fric, outSelfMoved);
                 if(aMoved){
                     ptBody.particles[ia].position = f32x4(pA, 0.0f);
                     outPtMoved = true;
@@ -7037,7 +6897,7 @@ class SoftBody{
                         while(ibU32 != s_NullIndex){
                             const usize ib = cast<usize>(ibU32);
                             ibU32 = this.m_selfHashNext[ib];
-                            this.resolveParticlePairAgainst(ptBody, ia, wa, pAPrev, pA, aMoved, ib, minDist, minDistSq, stiff, fric, outSelfMoved);
+                            this.resolveParticlePairAgainst(wa, pAPrev, pA, aMoved, ib, minDist, minDistSq, stiff, fric, outSelfMoved);
                         }
                     }
                 }
@@ -7050,8 +6910,6 @@ class SoftBody{
     }
 
     private void resolveExternalPointTriangle(
-        mut SoftBody ptBody,
-        in usize pi,
         in f32 wp,
         mut VectorSingle pCur,
         mut b8 pMoved,
@@ -7179,7 +7037,7 @@ class SoftBody{
                     continue;
                 b8 moved = false;
                 for(usize ti = 0u; ti < triCnt; ++ti)
-                    this.resolveExternalPointTriangle(ptBody, pi, wp, pCur, moved, pPrev, ti, triPCnt, minDist, minDistSq, stiff, fric, padVec, outSelfMoved);
+                    this.resolveExternalPointTriangle(wp, pCur, moved, pPrev, ti, triPCnt, minDist, minDistSq, stiff, fric, padVec, outSelfMoved);
                 if(moved){
                     ptBody.particles[pi].position = f32x4(pCur, 0.0f);
                     outPtMoved = true;
@@ -7218,7 +7076,7 @@ class SoftBody{
                     for(usize oi = cast<usize>(node.primStart); oi < lEnd; ++oi){
                         const usize ti = cast<usize>(this.m_selfTriBvhOrder[oi]);
                         if(AabbOverlapsValues(qMin, qMax, VectorSingle(this.m_selfTriMinsScratch[ti]), VectorSingle(this.m_selfTriMaxsScratch[ti])))
-                            this.resolveExternalPointTriangle(ptBody, pi, wp, pCur, moved, pPrev, ti, triPCnt, minDist, minDistSq, stiff, fric, padVec, outSelfMoved);
+                            this.resolveExternalPointTriangle(wp, pCur, moved, pPrev, ti, triPCnt, minDist, minDistSq, stiff, fric, padVec, outSelfMoved);
                     }
                 }
                 else{
@@ -8293,47 +8151,6 @@ void BuildTetherConstraintsFromFixedParticles(in f32 maxStretchScale, in f32 com
         }
     }
     ++sb.topologyVersion;
-}
-
-b8 IsPointInsideTriangleMeshParity(
-    in VectorSingle pt,
-    in Span<f32x3u> vertices,
-    in Span<u32> indices,
-    in f32 nearSurfaceTol
-){
-    const usize triCount = indices.size() / 3u;
-    const f32 tolSq = nearSurfaceTol * nearSurfaceTol;
-    u32 hits = 0u;
-    for(usize ti = 0u; ti < triCount; ++ti){
-        const u32 i0 = indices[ti * 3u + 0u];
-        const u32 i1 = indices[ti * 3u + 1u];
-        const u32 i2 = indices[ti * 3u + 2u];
-        if(cast<usize>(i0) >= vertices.size() || cast<usize>(i1) >= vertices.size() || cast<usize>(i2) >= vertices.size())
-            continue;
-        const VectorSingle v0(vertices[i0].x, vertices[i0].y, vertices[i0].z, 0.0f);
-        const VectorSingle v1(vertices[i1].x, vertices[i1].y, vertices[i1].z, 0.0f);
-        const VectorSingle v2(vertices[i2].x, vertices[i2].y, vertices[i2].z, 0.0f);
-        if(tolSq > 0.0f){
-            const VectorSingle cp = ClosestPointOnTriangleLocal(pt, v0, v1, v2);
-            if(Vector3LengthSq(pt - cp).x <= tolSq)
-                return true;
-        }
-        const VectorSingle e1 = v1 - v0;
-        const VectorSingle e2 = v2 - v0;
-        const f32 det = e2.x * e1.z - e2.z * e1.x;
-        if(Abs(VectorSingle(det)).x > 1.0e-10f){
-            const f32 invDet = 1.0f / det;
-            const f32 tx = pt.x - v0.x;
-            const f32 tz = pt.z - v0.z;
-            const f32 u = (e2.x * tz - e2.z * tx) * invDet;
-            const f32 v = (tx * e1.z - tz * e1.x) * invDet;
-            if(u >= 0.0f && v >= 0.0f && (u + v) <= 1.0f){
-                if(v0.y + u * e1.y + v * e2.y > pt.y)
-                    ++hits;
-            }
-        }
-    }
-    return (hits & 1u) != 0u;
 }
 
 void BuildSoftBodyTriangleMeshBvh(

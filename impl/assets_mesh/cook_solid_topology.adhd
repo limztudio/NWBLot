@@ -199,7 +199,6 @@ b8 PrepareSolidTopologyCache(
     Vector<u8> invalidTriangles;
     invalidTriangles.assign(triangleCount, 0u);
     Vector<TriangleEdge> edges;
-    edges.clear();
     edges.reserve(triangleIndices.size());
 
     for(u32 triangle = 0u; triangle < cast<u32>(triangleCount); ++triangle){

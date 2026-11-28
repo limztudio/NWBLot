@@ -4,7 +4,6 @@
 
 #include <impl/assets_physics/components.adhd>
 #include <impl/assets_physics/physics_asset_binary_codec.adhd>
-#include <impl/assets_physics/physics_component_binary_codec.adhd>
 #include <impl/assets_physics/physics_rig_binary_codec.adhd>
 
 
@@ -119,10 +118,52 @@ class VehicleComponentBinary{
     public u32 reserved2 = 0u;
 }
 
-[serialize]
-class RagdollTransformBinary{
-    public f32x4 position(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 rotation(0.0f, 0.0f, 0.0f, 1.0f);
+void CopyVehicleRigDataToComponent(in VehicleAssetData src, mut VehicleComponent dst){
+    dst.engine = src.engine;
+    dst.wheels = src.wheels;
+    dst.queryFilter = src.queryFilter;
+    dst.wheelSlipEventThreshold = src.wheelSlipEventThreshold;
+    dst.trailerLocalHitchChassis = src.trailerLocalHitchChassis;
+    dst.trailerLocalHitchTrailer = src.trailerLocalHitchTrailer;
+    dst.trailerSwingLimitRad = src.trailerSwingLimitRad;
+}
+
+void CopyRagdollRigDataToComponent(in RagdollAssetData src, mut RagdollComponent dst){
+    dst.bones = src.bones;
+    dst.mode = src.mode;
+    dst.enableSelfCollision = src.enableSelfCollision;
+    dst.autoExcludeInitialOverlaps = src.autoExcludeInitialOverlaps;
+    dst.disabledSelfCollisionPairs = src.disabledSelfCollisionPairs;
+    dst.autoGenParams = src.autoGenParams;
+    dst.driveStrengthMultiplier = src.driveStrengthMultiplier;
+    dst.boneKinematicMask = src.boneKinematicMask;
+    dst.boneJointIndices = src.boneJointIndices;
+}
+
+void CopyArticulationRigDataToComponent(in ArticulationAssetData src, mut ArticulationComponent dst){
+    dst.links = src.links;
+    dst.isFixedBase = src.isFixedBase;
+    dst.subSteps = src.subSteps;
+    dst.solverIterations = src.solverIterations;
+    dst.enableContactCoupling = src.enableContactCoupling;
+    dst.overrideContactFriction = src.overrideContactFriction;
+    dst.contactRestitution = src.contactRestitution;
+    dst.contactFriction = src.contactFriction;
+    dst.contactFilter = src.contactFilter;
+    dst.mimicConstraints = src.mimicConstraints;
+    dst.tendonConstraints = src.tendonConstraints;
+    dst.spatialTendons = src.spatialTendons;
+    dst.loopConstraints = src.loopConstraints;
+    dst.enableSelfCollision = src.enableSelfCollision;
+    dst.selfCollisionMargin = src.selfCollisionMargin;
+    dst.enableCcd = src.enableCcd;
+    dst.ccdMotionThreshold = src.ccdMotionThreshold;
+    dst.enableSleep = src.enableSleep;
+    dst.sleepLinearThreshold = src.sleepLinearThreshold;
+    dst.sleepAngularThreshold = src.sleepAngularThreshold;
+    dst.sleepTimeThreshold = src.sleepTimeThreshold;
+    dst.driveStrengthMultiplier = src.driveStrengthMultiplier;
+    dst.linkJointIndices = src.linkJointIndices;
 }
 
 [serialize]
@@ -570,23 +611,11 @@ class SubsystemPhysicsComponentBinaryCodec{
         const PhysicsRigBinaryCodec rigCodec = PhysicsRigBinaryCodec();
         usize reqBytes = size_of<VehicleComponentBinary>();
         usize rigBytes = 0u;
-        if(!rigCodec.vehicleFieldsPayloadBytes(v.engine, v.wheels, rigBytes))
+        if(!rigCodec.vehicleFieldsPayloadBytes(v.engine, v.wheels, rigBytes)
+            || !rigCodec.addPayloadBytes(reqBytes, rigBytes)
+            || !rigCodec.addPayloadItemsBytes(reqBytes, v.wheelEntityNames.size(), size_of<NameHash>())
+            || !rigCodec.addPayloadItemsBytes(reqBytes, v.wheelJointIndices.size(), size_of<u32>()))
             return false;
-        if(
-            rigBytes > cast<usize>(usize.max) - reqBytes
-            || v.wheelEntityNames.size() > cast<usize>(usize.max) / size_of<NameHash>()
-            || v.wheelJointIndices.size() > cast<usize>(usize.max) / size_of<u32>()
-        )
-            return false;
-        reqBytes += rigBytes;
-        const usize nameBytes = v.wheelEntityNames.size() * size_of<NameHash>();
-        const usize idxBytes = v.wheelJointIndices.size() * size_of<u32>();
-        if(nameBytes > cast<usize>(usize.max) - reqBytes)
-            return false;
-        reqBytes += nameBytes;
-        if(idxBytes > cast<usize>(usize.max) - reqBytes)
-            return false;
-        reqBytes += idxBytes;
         if(!CanAppendBytes(outBinary, reqBytes))
             return false;
         outBinary.reserve(outBinary.size() + reqBytes);
@@ -639,14 +668,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             return MakeUnexpected(Failure());
         }
         VehicleComponent v;
-        in VehicleAssetData rig = rigRes.value();
-        v.engine = rig.engine;
-        v.wheels = rig.wheels;
-        v.queryFilter = rig.queryFilter;
-        v.wheelSlipEventThreshold = rig.wheelSlipEventThreshold;
-        v.trailerLocalHitchChassis = rig.trailerLocalHitchChassis;
-        v.trailerLocalHitchTrailer = rig.trailerLocalHitchTrailer;
-        v.trailerSwingLimitRad = rig.trailerSwingLimitRad;
+        CopyVehicleRigDataToComponent(rigRes.value(), v);
         v.collisionLayer = DecodeOptionalPhysicsName(bin.collisionLayerHash);
         v.vehicleAsset.virtualPath = DecodeOptionalPhysicsName(bin.vehicleAssetHash);
         v.skeletonEntityName = DecodeOptionalPhysicsName(bin.skeletonEntityNameHash);
@@ -703,7 +725,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         static_assert(
             size_of<RagdollComponentBinary>() == 336u
             && offset_of<RagdollComponentBinary>(reserved1) == 334u
-            && size_of<RagdollTransformBinary>() == 32u
+            && size_of<Transform3D>() == 32u
         );
         if(r.targetPose.size() > cast<usize>(u32.max)
             || r.boneEntityNames.size() > cast<usize>(u32.max)
@@ -712,28 +734,12 @@ class SubsystemPhysicsComponentBinaryCodec{
         const PhysicsRigBinaryCodec rigCodec = PhysicsRigBinaryCodec();
         usize reqBytes = size_of<RagdollComponentBinary>();
         usize rigBytes = 0u;
-        if(!rigCodec.ragdollFieldsPayloadBytes(r.bones, r.disabledSelfCollisionPairs, r.boneKinematicMask, r.boneJointIndices, rigBytes))
+        if(!rigCodec.ragdollFieldsPayloadBytes(r.bones, r.disabledSelfCollisionPairs, r.boneKinematicMask, r.boneJointIndices, rigBytes)
+            || !rigCodec.addPayloadBytes(reqBytes, rigBytes)
+            || !rigCodec.addPayloadItemsBytes(reqBytes, r.targetPose.size(), size_of<Transform3D>())
+            || !rigCodec.addPayloadItemsBytes(reqBytes, r.boneEntityNames.size(), size_of<NameHash>())
+            || !rigCodec.addPayloadItemsBytes(reqBytes, r.boneMaterialAssets.size(), size_of<NameHash>()))
             return false;
-        if(
-            rigBytes > cast<usize>(usize.max) - reqBytes
-            || r.targetPose.size() > cast<usize>(usize.max) / size_of<Transform3D>()
-            || r.boneEntityNames.size() > cast<usize>(usize.max) / size_of<NameHash>()
-            || r.boneMaterialAssets.size() > cast<usize>(usize.max) / size_of<NameHash>()
-        )
-            return false;
-        reqBytes += rigBytes;
-        const usize poseBytes = r.targetPose.size() * size_of<Transform3D>();
-        const usize nameBytes = r.boneEntityNames.size() * size_of<NameHash>();
-        const usize matBytes = r.boneMaterialAssets.size() * size_of<NameHash>();
-        if(poseBytes > cast<usize>(usize.max) - reqBytes)
-            return false;
-        reqBytes += poseBytes;
-        if(nameBytes > cast<usize>(usize.max) - reqBytes)
-            return false;
-        reqBytes += nameBytes;
-        if(matBytes > cast<usize>(usize.max) - reqBytes)
-            return false;
-        reqBytes += matBytes;
         if(!CanAppendBytes(outBinary, reqBytes))
             return false;
         outBinary.reserve(outBinary.size() + reqBytes);
@@ -760,8 +766,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(!AppendBinaryVectorPayload(outBinary, r.targetPose).has_value())
             return false;
         this.appendNameHashList(r.boneEntityNames, outBinary);
-        for(usize mi = 0u; mi < r.boneMaterialAssets.size(); ++mi)
-            AppendPOD(outBinary, r.boneMaterialAssets[mi].name().hash());
+        AppendAssetRefList<PhysicsMaterialAsset>(r.boneMaterialAssets, outBinary);
         return true;
     }
 
@@ -790,16 +795,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             return MakeUnexpected(Failure());
         }
         RagdollComponent r;
-        in RagdollAssetData rig = rigRes.value();
-        r.bones = rig.bones;
-        r.mode = rig.mode;
-        r.enableSelfCollision = rig.enableSelfCollision;
-        r.autoExcludeInitialOverlaps = rig.autoExcludeInitialOverlaps;
-        r.disabledSelfCollisionPairs = rig.disabledSelfCollisionPairs;
-        r.boneKinematicMask = rig.boneKinematicMask;
-        r.boneJointIndices = rig.boneJointIndices;
-        r.autoGenParams = rig.autoGenParams;
-        r.driveStrengthMultiplier = rig.driveStrengthMultiplier;
+        CopyRagdollRigDataToComponent(rigRes.value(), r);
         r.collisionLayer = DecodeOptionalPhysicsName(hdr.collisionLayerHash);
         r.skeletonEntityName = DecodeOptionalPhysicsName(hdr.skeletonEntityNameHash);
         r.skeletonAsset.virtualPath = DecodeOptionalPhysicsName(hdr.skeletonAssetHash);
@@ -815,19 +811,13 @@ class SubsystemPhysicsComponentBinaryCodec{
         r.dirty = true;
         r.initialized = false;
 
-        if(cast<u64>(hdr.targetPoseCount) * cast<u64>(size_of<RagdollTransformBinary>()) > cast<u64>(payload.size() - cursor)
+        if(cast<u64>(hdr.targetPoseCount) * cast<u64>(size_of<Transform3D>()) > cast<u64>(payload.size() - cursor)
             || !ReadBinaryVectorPayload(payload, hdr.targetPoseCount, cursor, r.targetPose).has_value()
             || !this.readNameHashList(payload, hdr.boneEntityNameCount, cursor, r.boneEntityNames)
-            || cast<u64>(hdr.boneMaterialAssetCount) * cast<u64>(size_of<NameHash>()) > cast<u64>(payload.size() - cursor)){
+            || cast<u64>(hdr.boneMaterialAssetCount) * cast<u64>(size_of<NameHash>()) > cast<u64>(payload.size() - cursor)
+            || !ReadAssetRefList<PhysicsMaterialAsset>(payload, hdr.boneMaterialAssetCount, cursor, r.boneMaterialAssets)){
             error("RagdollComponentAsset::loadComponentPayload failed: truncated trailing ragdoll component data");
             return MakeUnexpected(Failure());
-        }
-        r.boneMaterialAssets.resize(hdr.boneMaterialAssetCount);
-        for(u32 mi = 0u; mi < hdr.boneMaterialAssetCount; ++mi){
-            const Expected<NameHash> hRes = ReadPOD<NameHash>(payload, cursor);
-            if(!hRes.has_value())
-                return MakeUnexpected(Failure());
-            r.boneMaterialAssets[mi].virtualPath = DecodeOptionalPhysicsName(hRes.value());
         }
         if(cursor != payload.size() || !this.validRagdollComponentExtras(r)){
             error("RagdollComponentAsset::loadComponentPayload failed: invalid ragdoll fields");
@@ -1358,26 +1348,13 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(!rigCodec.articulationFieldsPayloadBytes(a.links, a.mimicConstraints, a.tendonConstraints, a.spatialTendons, a.loopConstraints, a.linkJointIndices, rigBytes))
             return false;
         if(
-            rigBytes > cast<usize>(usize.max) - reqBytes
-            || a.proxyEntityNames.size() > cast<usize>(usize.max) / size_of<NameHash>()
-            || a.linkEntityNames.size() > cast<usize>(usize.max) / size_of<NameHash>()
-            || a.urdfXml.size() > cast<usize>(usize.max) - size_of<u32>()
+            !rigCodec.addPayloadBytes(reqBytes, rigBytes)
+            || !rigCodec.addPayloadItemsBytes(reqBytes, a.proxyEntityNames.size(), size_of<NameHash>())
+            || !rigCodec.addPayloadItemsBytes(reqBytes, a.linkEntityNames.size(), size_of<NameHash>())
+            || !rigCodec.addPayloadBytes(reqBytes, size_of<u32>())
+            || !rigCodec.addPayloadBytes(reqBytes, a.urdfXml.size())
+            || !CanAppendBytes(outBinary, reqBytes)
         )
-            return false;
-        reqBytes += rigBytes;
-        const usize proxyBytes = a.proxyEntityNames.size() * size_of<NameHash>();
-        const usize linkNameBytes = a.linkEntityNames.size() * size_of<NameHash>();
-        const usize xmlBytes = size_of<u32>() + a.urdfXml.size();
-        if(proxyBytes > cast<usize>(usize.max) - reqBytes)
-            return false;
-        reqBytes += proxyBytes;
-        if(linkNameBytes > cast<usize>(usize.max) - reqBytes)
-            return false;
-        reqBytes += linkNameBytes;
-        if(xmlBytes > cast<usize>(usize.max) - reqBytes)
-            return false;
-        reqBytes += xmlBytes;
-        if(!CanAppendBytes(outBinary, reqBytes))
             return false;
         outBinary.reserve(outBinary.size() + reqBytes);
 
@@ -1453,30 +1430,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             return MakeUnexpected(Failure());
         }
         ArticulationComponent a;
-        in ArticulationAssetData rig = rigRes.value();
-        a.links = rig.links;
-        a.isFixedBase = rig.isFixedBase;
-        a.subSteps = rig.subSteps;
-        a.solverIterations = rig.solverIterations;
-        a.enableContactCoupling = rig.enableContactCoupling;
-        a.overrideContactFriction = rig.overrideContactFriction;
-        a.contactRestitution = rig.contactRestitution;
-        a.contactFriction = rig.contactFriction;
-        a.contactFilter = rig.contactFilter;
-        a.mimicConstraints = rig.mimicConstraints;
-        a.tendonConstraints = rig.tendonConstraints;
-        a.spatialTendons = rig.spatialTendons;
-        a.loopConstraints = rig.loopConstraints;
-        a.enableSelfCollision = rig.enableSelfCollision;
-        a.selfCollisionMargin = rig.selfCollisionMargin;
-        a.enableCcd = rig.enableCcd;
-        a.ccdMotionThreshold = rig.ccdMotionThreshold;
-        a.enableSleep = rig.enableSleep;
-        a.sleepLinearThreshold = rig.sleepLinearThreshold;
-        a.sleepAngularThreshold = rig.sleepAngularThreshold;
-        a.sleepTimeThreshold = rig.sleepTimeThreshold;
-        a.driveStrengthMultiplier = rig.driveStrengthMultiplier;
-        a.linkJointIndices = rig.linkJointIndices;
+        CopyArticulationRigDataToComponent(rigRes.value(), a);
         a.collisionLayer = DecodeOptionalPhysicsName(hdr.collisionLayerHash);
         a.skeletonEntityName = DecodeOptionalPhysicsName(hdr.skeletonEntityNameHash);
         a.skeletonAsset.virtualPath = DecodeOptionalPhysicsName(hdr.skeletonAssetHash);

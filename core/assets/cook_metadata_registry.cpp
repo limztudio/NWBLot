@@ -81,13 +81,6 @@ template<typename ContextT, typename FunctionT>
     return AssetMetadataParseResult::Unsupported;
 }
 
-template<typename ContextT, typename FunctionT>
-[[nodiscard]] static AssetMetadataParseResult::Enum TryAutoCollectedMetadataParsers(FunctionT AutoMetadataParser::* const member, ContextT& context){
-    Vector<AutoMetadataParser, Core::Alloc::ScratchArena> parsers{context.scratchArena};
-    QueryAssetAutoRegistrationQueue<AutoMetadataParser, AssetsArenaScope::s_MetadataParserQueueArena>().copyTo(parsers);
-    return TryMetadataParsersSpan(Span<const AutoMetadataParser>(parsers.data(), parsers.size()), member, context);
-}
-
 [[nodiscard]] static Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure::Enum> TryBunchExpandersSpan(
     const Span<const NotNull<AssetBunchExpandFunction>> functions,
     const AssetBunchExpandContext& context
@@ -344,7 +337,13 @@ void RegisterCookExternalSourceCollector(const CookExternalSourceCollectorFuncti
 }
 
 AssetMetadataParseResult::Enum TryAutoCollectedDocumentMetadataParsers(AssetDocumentMetadataParseContext& context){
-    return __hidden_cook_metadata_registry::TryAutoCollectedMetadataParsers(&__hidden_cook_metadata_registry::AutoMetadataParser::documentFunction, context);
+    Vector<__hidden_cook_metadata_registry::AutoMetadataParser, Core::Alloc::ScratchArena> parsers{context.scratchArena};
+    QueryAssetAutoRegistrationQueue<__hidden_cook_metadata_registry::AutoMetadataParser, AssetsArenaScope::s_MetadataParserQueueArena>().copyTo(parsers);
+    return __hidden_cook_metadata_registry::TryMetadataParsersSpan(
+        Span<const __hidden_cook_metadata_registry::AutoMetadataParser>(parsers.data(), parsers.size()),
+        &__hidden_cook_metadata_registry::AutoMetadataParser::documentFunction,
+        context
+    );
 }
 
 Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure::Enum> TryAutoCollectedAssetBunchExpanders(const AssetBunchExpandContext& context){

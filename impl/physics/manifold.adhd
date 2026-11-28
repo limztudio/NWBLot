@@ -2671,7 +2671,6 @@ Manifold CollideConvexProxyVsFinitePlaneSlab(
     in VectorSingle rotA,
     in PlaneShape planeB,
     in VectorSingle posB,
-    in VectorSingle rotB,
     in VectorSingle worldPlanePt,
     in VectorSingle worldPlaneN,
     in VectorSingle wt1,
@@ -2889,14 +2888,13 @@ Manifold CollideConvexProxyVsPlane(
     }
 
     if(isFinitePlane)
-        m = CollideConvexProxyVsFinitePlaneSlab(proxyA, posA, rotA, planeB, posB, rotB, worldPlanePt, worldPlaneN, wt1, wt2, maxDistance);
+        m = CollideConvexProxyVsFinitePlaneSlab(proxyA, posA, rotA, planeB, posB, worldPlanePt, worldPlaneN, wt1, wt2, maxDistance);
     return m;
 }
 
 void BuildConvexProxyAndMeshCandidates(
     in ShapeProxyView proxyA,
     in VectorSingle posA,
-    in VectorSingle rotA,
     in MeshShape meshB,
     in VectorSingle posB,
     in VectorSingle rotB,
@@ -3065,7 +3063,7 @@ void CollideConvexProxyAndMeshWithRelativeMulti(
     outExtraManifolds.clear();
     FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates;
     VectorSingle chosenNormal(0.0f, -1.0f, 0.0f, 0.0f);
-    BuildConvexProxyAndMeshCandidates(proxyA, posA, rotA, meshB, posB, rotB, localPosA, localRotA, maxDistance, meshShapeId, triFilter, chosenNormal, candidates);
+    BuildConvexProxyAndMeshCandidates(proxyA, posA, meshB, posB, rotB, localPosA, localRotA, maxDistance, meshShapeId, triFilter, chosenNormal, candidates);
     if(!candidates.empty())
         ReduceMeshCandidatesMultiManifold(chosenNormal, candidates, maxDistance, outManifold, outExtraManifolds);
 }
@@ -3370,21 +3368,7 @@ void CollideConvexProxyAndSdfMulti(
     }
     if(proxyA.kind != ProxyKind::PointCloud || proxyA.scaleMinMargin.w >= 0.0f){
         Array<f32x4, 14u> dirs;
-        dirs[0u]  = f32x4( 1.0f,  0.0f,  0.0f, 0.0f);
-        dirs[1u]  = f32x4(-1.0f,  0.0f,  0.0f, 0.0f);
-        dirs[2u]  = f32x4( 0.0f,  1.0f,  0.0f, 0.0f);
-        dirs[3u]  = f32x4( 0.0f, -1.0f,  0.0f, 0.0f);
-        dirs[4u]  = f32x4( 0.0f,  0.0f,  1.0f, 0.0f);
-        dirs[5u]  = f32x4( 0.0f,  0.0f, -1.0f, 0.0f);
-        const f32 invS = 0.57735027f;
-        dirs[6u]  = f32x4( invS,  invS,  invS, 0.0f);
-        dirs[7u]  = f32x4(-invS,  invS,  invS, 0.0f);
-        dirs[8u]  = f32x4( invS, -invS,  invS, 0.0f);
-        dirs[9u]  = f32x4(-invS, -invS,  invS, 0.0f);
-        dirs[10u] = f32x4( invS,  invS, -invS, 0.0f);
-        dirs[11u] = f32x4(-invS,  invS, -invS, 0.0f);
-        dirs[12u] = f32x4( invS, -invS, -invS, 0.0f);
-        dirs[13u] = f32x4(-invS, -invS, -invS, 0.0f);
+        FillUnitDirections14(dirs);
         for(usize di = 0u; di < 14u; ++di){
             u8 unusedIdx = 0xffu;
             const VectorSingle dWorldB(dirs[di]);

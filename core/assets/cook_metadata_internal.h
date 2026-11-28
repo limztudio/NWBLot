@@ -13,6 +13,7 @@
 
 #include "cook_metadata.h"
 
+#include <core/metascript/parser.h>
 #include <global/sync.h>
 
 
@@ -77,7 +78,6 @@ class CookExternalSourceDigestCache final : NoCopy{
 public:
     struct Entry final{
         Sha256Digest digest = {};
-        b8 ok = false;
         b8 exists = false;
     };
 
@@ -96,6 +96,33 @@ private:
     mutable Futex m_mutex;
     ScratchArena m_arena;
     HashMap<ScratchString, Entry, ScratchArena, Hasher<AStringView>, EqualTo<>> m_entries;
+};
+
+template<typename ArenaT>
+struct LazyCookDocumentParser final{
+    AStringView metaText;
+    ArenaT* arena = nullptr;
+    Name arenaName = Name("cook_meta/lazy_parse");
+    Optional<Core::Metascript::MetaArena> ownedArena;
+    Optional<Core::Metascript::Document> doc;
+    b8 attempted = false;
+    b8 ok = false;
+
+    [[nodiscard]] static const Core::Metascript::Document* Ensure(void* const user){
+        auto* const self = static_cast<LazyCookDocumentParser*>(user);
+        if(!self->attempted){
+            self->attempted = true;
+            if(self->arena != nullptr){
+                self->doc.emplace(*self->arena);
+            }
+            else{
+                self->ownedArena.emplace(self->arenaName);
+                self->doc.emplace(*self->ownedArena);
+            }
+            self->ok = self->doc->parse(self->metaText);
+        }
+        return self->ok ? &*self->doc : nullptr;
+    }
 };
 
 void CopyPairedSidecarRules(Vector<AssetPairedSidecarRule, ScratchArena>& outRules);

@@ -2265,79 +2265,63 @@ b8 SerializePhysicsWorldSnapshotPayload<TSink : ISnapshotSink>(in PhysicsWorld w
     return SerializePhysicsWorldSnapshotPayloadWithPoolBytes(world, w, unusedProv);
 }
 
-class SnapshotDirectByteWriter : ISnapshotSink{
-    private mut Vector<u8> m_outBytes;
-    public u64 m_hash = s_Fnv64OffsetBasis;
-
-    public SnapshotDirectByteWriter(mut Vector<u8> outBytes){
-        this.m_outBytes = outBytes;
+void SnapAppendU8(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in u8 v){
+    if(hashEnabled){
+        ioHash ^= cast<u64>(v);
+        ioHash *= s_Fnv64Prime;
     }
+    outBytes.push_back(v);
+}
 
-    public void writeU8(in u8 v)override{
-        this.m_hash ^= cast<u64>(v);
-        this.m_hash *= s_Fnv64Prime;
-        this.m_outBytes.push_back(v);
-    }
-
-    public void writeB8(in b8 v)override{
-        if(v)
-            this.writeU8(1u);
-        else
-            this.writeU8(0u);
-    }
-
-    public void writeU16(in u16 v)override{
-        const u8 b0 = cast<u8>(v & 0xffu);
-        const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
-        u64 h = this.m_hash;
+void SnapAppendU16(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in u16 v){
+    const u8 b0 = cast<u8>(v & 0xffu);
+    const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
+    if(hashEnabled){
+        u64 h = ioHash;
         h ^= cast<u64>(b0); h *= s_Fnv64Prime;
         h ^= cast<u64>(b1); h *= s_Fnv64Prime;
-        this.m_hash = h;
-        const usize pos = this.m_outBytes.size();
-        this.m_outBytes.resize(pos + 2u);
-        this.m_outBytes[pos] = b0;
-        this.m_outBytes[pos + 1u] = b1;
+        ioHash = h;
     }
+    const usize pos = outBytes.size();
+    outBytes.resize(pos + 2u);
+    outBytes[pos] = b0;
+    outBytes[pos + 1u] = b1;
+}
 
-    public void writeI16(in i16 v)override{
-        this.writeU16(bit_cast<u16>(v));
-    }
-
-    public void writeU32(in u32 v)override{
-        const u8 b0 = cast<u8>(v & 0xffu);
-        const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
-        const u8 b2 = cast<u8>((v >> 16u) & 0xffu);
-        const u8 b3 = cast<u8>((v >> 24u) & 0xffu);
-        u64 h = this.m_hash;
+void SnapAppendU32(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in u32 v){
+    const u8 b0 = cast<u8>(v & 0xffu);
+    const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
+    const u8 b2 = cast<u8>((v >> 16u) & 0xffu);
+    const u8 b3 = cast<u8>((v >> 24u) & 0xffu);
+    if(hashEnabled){
+        u64 h = ioHash;
         h ^= cast<u64>(b0); h *= s_Fnv64Prime;
         h ^= cast<u64>(b1); h *= s_Fnv64Prime;
         h ^= cast<u64>(b2); h *= s_Fnv64Prime;
         h ^= cast<u64>(b3); h *= s_Fnv64Prime;
-        this.m_hash = h;
-        const usize pos = this.m_outBytes.size();
-        this.m_outBytes.resize(pos + 4u);
-        this.m_outBytes[pos] = b0;
-        this.m_outBytes[pos + 1u] = b1;
-        this.m_outBytes[pos + 2u] = b2;
-        this.m_outBytes[pos + 3u] = b3;
+        ioHash = h;
     }
+    const usize pos = outBytes.size();
+    outBytes.resize(pos + 4u);
+    outBytes[pos] = b0;
+    outBytes[pos + 1u] = b1;
+    outBytes[pos + 2u] = b2;
+    outBytes[pos + 3u] = b3;
+}
 
-    public void writeI32(in i32 v)override{
-        this.writeU32(bit_cast<u32>(v));
-    }
-
-    public void writeU64(in u64 v)override{
-        const u32 lo = cast<u32>(v & 0xffffffffu);
-        const u32 hi = cast<u32>((v >> 32u) & 0xffffffffu);
-        const u8 b0 = cast<u8>(lo & 0xffu);
-        const u8 b1 = cast<u8>((lo >> 8u) & 0xffu);
-        const u8 b2 = cast<u8>((lo >> 16u) & 0xffu);
-        const u8 b3 = cast<u8>((lo >> 24u) & 0xffu);
-        const u8 b4 = cast<u8>(hi & 0xffu);
-        const u8 b5 = cast<u8>((hi >> 8u) & 0xffu);
-        const u8 b6 = cast<u8>((hi >> 16u) & 0xffu);
-        const u8 b7 = cast<u8>((hi >> 24u) & 0xffu);
-        u64 h = this.m_hash;
+void SnapAppendU64(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in u64 v){
+    const u32 lo = cast<u32>(v & 0xffffffffu);
+    const u32 hi = cast<u32>((v >> 32u) & 0xffffffffu);
+    const u8 b0 = cast<u8>(lo & 0xffu);
+    const u8 b1 = cast<u8>((lo >> 8u) & 0xffu);
+    const u8 b2 = cast<u8>((lo >> 16u) & 0xffu);
+    const u8 b3 = cast<u8>((lo >> 24u) & 0xffu);
+    const u8 b4 = cast<u8>(hi & 0xffu);
+    const u8 b5 = cast<u8>((hi >> 8u) & 0xffu);
+    const u8 b6 = cast<u8>((hi >> 16u) & 0xffu);
+    const u8 b7 = cast<u8>((hi >> 24u) & 0xffu);
+    if(hashEnabled){
+        u64 h = ioHash;
         h ^= cast<u64>(b0); h *= s_Fnv64Prime;
         h ^= cast<u64>(b1); h *= s_Fnv64Prime;
         h ^= cast<u64>(b2); h *= s_Fnv64Prime;
@@ -2346,264 +2330,181 @@ class SnapshotDirectByteWriter : ISnapshotSink{
         h ^= cast<u64>(b5); h *= s_Fnv64Prime;
         h ^= cast<u64>(b6); h *= s_Fnv64Prime;
         h ^= cast<u64>(b7); h *= s_Fnv64Prime;
-        this.m_hash = h;
-        const usize pos = this.m_outBytes.size();
-        this.m_outBytes.resize(pos + 8u);
-        this.m_outBytes[pos] = b0;
-        this.m_outBytes[pos + 1u] = b1;
-        this.m_outBytes[pos + 2u] = b2;
-        this.m_outBytes[pos + 3u] = b3;
-        this.m_outBytes[pos + 4u] = b4;
-        this.m_outBytes[pos + 5u] = b5;
-        this.m_outBytes[pos + 6u] = b6;
-        this.m_outBytes[pos + 7u] = b7;
+        ioHash = h;
+    }
+    const usize pos = outBytes.size();
+    outBytes.resize(pos + 8u);
+    outBytes[pos] = b0;
+    outBytes[pos + 1u] = b1;
+    outBytes[pos + 2u] = b2;
+    outBytes[pos + 3u] = b3;
+    outBytes[pos + 4u] = b4;
+    outBytes[pos + 5u] = b5;
+    outBytes[pos + 6u] = b6;
+    outBytes[pos + 7u] = b7;
+}
+
+void SnapAppendBytes(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in Span<u8> data){
+    const usize n = data.size();
+    if(n == 0u)
+        return;
+    const usize pos = outBytes.size();
+    outBytes.resize(pos + n);
+    u64 h = ioHash;
+    for(usize i = 0u; i < n; ++i){
+        const u8 b = data[i];
+        if(hashEnabled){
+            h ^= cast<u64>(b);
+            h *= s_Fnv64Prime;
+        }
+        outBytes[pos + i] = b;
+    }
+    if(hashEnabled)
+        ioHash = h;
+}
+
+void SnapAppendU16Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in Span<u16> data){
+    const usize n = data.size();
+    if(n == 0u)
+        return;
+    const usize pos = outBytes.size();
+    outBytes.resize(pos + n * 2u);
+    u64 h = ioHash;
+    usize dst = pos;
+    for(usize i = 0u; i < n; ++i){
+        const u16 v = data[i];
+        const u8 b0 = cast<u8>(v & 0xffu);
+        const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
+        if(hashEnabled){
+            h ^= cast<u64>(b0); h *= s_Fnv64Prime;
+            h ^= cast<u64>(b1); h *= s_Fnv64Prime;
+        }
+        outBytes[dst] = b0;
+        outBytes[dst + 1u] = b1;
+        dst += 2u;
+    }
+    if(hashEnabled)
+        ioHash = h;
+}
+
+void SnapAppendU32Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in Span<u32> data){
+    const usize n = data.size();
+    if(n == 0u)
+        return;
+    const usize pos = outBytes.size();
+    outBytes.resize(pos + n * 4u);
+    u64 h = ioHash;
+    usize dst = pos;
+    for(usize i = 0u; i < n; ++i){
+        const u32 v = data[i];
+        const u8 b0 = cast<u8>(v & 0xffu);
+        const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
+        const u8 b2 = cast<u8>((v >> 16u) & 0xffu);
+        const u8 b3 = cast<u8>((v >> 24u) & 0xffu);
+        if(hashEnabled){
+            h ^= cast<u64>(b0); h *= s_Fnv64Prime;
+            h ^= cast<u64>(b1); h *= s_Fnv64Prime;
+            h ^= cast<u64>(b2); h *= s_Fnv64Prime;
+            h ^= cast<u64>(b3); h *= s_Fnv64Prime;
+        }
+        outBytes[dst] = b0;
+        outBytes[dst + 1u] = b1;
+        outBytes[dst + 2u] = b2;
+        outBytes[dst + 3u] = b3;
+        dst += 4u;
+    }
+    if(hashEnabled)
+        ioHash = h;
+}
+
+void SnapAppendF32Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in Span<f32> data){
+    const usize n = data.size();
+    if(n == 0u)
+        return;
+    const usize pos = outBytes.size();
+    outBytes.resize(pos + n * 4u);
+    u64 h = ioHash;
+    usize dst = pos;
+    for(usize i = 0u; i < n; ++i){
+        const u32 v = bit_cast<u32>(data[i]);
+        const u8 b0 = cast<u8>(v & 0xffu);
+        const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
+        const u8 b2 = cast<u8>((v >> 16u) & 0xffu);
+        const u8 b3 = cast<u8>((v >> 24u) & 0xffu);
+        if(hashEnabled){
+            h ^= cast<u64>(b0); h *= s_Fnv64Prime;
+            h ^= cast<u64>(b1); h *= s_Fnv64Prime;
+            h ^= cast<u64>(b2); h *= s_Fnv64Prime;
+            h ^= cast<u64>(b3); h *= s_Fnv64Prime;
+        }
+        outBytes[dst] = b0;
+        outBytes[dst + 1u] = b1;
+        outBytes[dst + 2u] = b2;
+        outBytes[dst + 3u] = b3;
+        dst += 4u;
+    }
+    if(hashEnabled)
+        ioHash = h;
+}
+
+class SnapshotDirectByteWriter : ISnapshotSink{
+    private mut Vector<u8> m_outBytes;
+    public u64 m_hash = s_Fnv64OffsetBasis;
+
+    public SnapshotDirectByteWriter(mut Vector<u8> outBytes){
+        this.m_outBytes = outBytes;
     }
 
-    public void writeF32(in f32 v)override{
-        this.writeU32(bit_cast<u32>(v));
-    }
-
-    public void writeF64(in f64 v)override{
-        this.writeU64(bit_cast<u64>(v));
-    }
-
+    public void writeU8(in u8 v)override{ SnapAppendU8(this.m_outBytes, true, this.m_hash, v); }
+    public void writeB8(in b8 v)override{ if(v) this.writeU8(1u); else this.writeU8(0u); }
+    public void writeU16(in u16 v)override{ SnapAppendU16(this.m_outBytes, true, this.m_hash, v); }
+    public void writeI16(in i16 v)override{ this.writeU16(bit_cast<u16>(v)); }
+    public void writeU32(in u32 v)override{ SnapAppendU32(this.m_outBytes, true, this.m_hash, v); }
+    public void writeI32(in i32 v)override{ this.writeU32(bit_cast<u32>(v)); }
+    public void writeU64(in u64 v)override{ SnapAppendU64(this.m_outBytes, true, this.m_hash, v); }
+    public void writeF32(in f32 v)override{ this.writeU32(bit_cast<u32>(v)); }
+    public void writeF64(in f64 v)override{ this.writeU64(bit_cast<u64>(v)); }
     public b8 writeCount(in usize n)override{
         if(n > s_SnapshotMaxElements)
             return false;
         this.writeU32(cast<u32>(n));
         return true;
     }
-
-    public void writeBytes(in Span<u8> data)override{
-        const usize n = data.size();
-        if(n == 0u)
-            return;
-        const usize pos = this.m_outBytes.size();
-        this.m_outBytes.resize(pos + n);
-        u64 h = this.m_hash;
-        for(usize i = 0u; i < n; ++i){
-            const u8 b = data[i];
-            h ^= cast<u64>(b);
-            h *= s_Fnv64Prime;
-            this.m_outBytes[pos + i] = b;
-        }
-        this.m_hash = h;
-    }
-
-    public void writeU16Span(in Span<u16> data)override{
-        const usize n = data.size();
-        if(n == 0u)
-            return;
-        const usize pos = this.m_outBytes.size();
-        this.m_outBytes.resize(pos + n * 2u);
-        u64 h = this.m_hash;
-        usize dst = pos;
-        for(usize i = 0u; i < n; ++i){
-            const u16 v = data[i];
-            const u8 b0 = cast<u8>(v & 0xffu);
-            const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
-            h ^= cast<u64>(b0); h *= s_Fnv64Prime;
-            h ^= cast<u64>(b1); h *= s_Fnv64Prime;
-            this.m_outBytes[dst] = b0;
-            this.m_outBytes[dst + 1u] = b1;
-            dst += 2u;
-        }
-        this.m_hash = h;
-    }
-
-    public void writeU32Span(in Span<u32> data)override{
-        const usize n = data.size();
-        if(n == 0u)
-            return;
-        const usize pos = this.m_outBytes.size();
-        this.m_outBytes.resize(pos + n * 4u);
-        u64 h = this.m_hash;
-        usize dst = pos;
-        for(usize i = 0u; i < n; ++i){
-            const u32 v = data[i];
-            const u8 b0 = cast<u8>(v & 0xffu);
-            const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
-            const u8 b2 = cast<u8>((v >> 16u) & 0xffu);
-            const u8 b3 = cast<u8>((v >> 24u) & 0xffu);
-            h ^= cast<u64>(b0); h *= s_Fnv64Prime;
-            h ^= cast<u64>(b1); h *= s_Fnv64Prime;
-            h ^= cast<u64>(b2); h *= s_Fnv64Prime;
-            h ^= cast<u64>(b3); h *= s_Fnv64Prime;
-            this.m_outBytes[dst] = b0;
-            this.m_outBytes[dst + 1u] = b1;
-            this.m_outBytes[dst + 2u] = b2;
-            this.m_outBytes[dst + 3u] = b3;
-            dst += 4u;
-        }
-        this.m_hash = h;
-    }
-
-    public void writeF32Span(in Span<f32> data)override{
-        const usize n = data.size();
-        if(n == 0u)
-            return;
-        const usize pos = this.m_outBytes.size();
-        this.m_outBytes.resize(pos + n * 4u);
-        u64 h = this.m_hash;
-        usize dst = pos;
-        for(usize i = 0u; i < n; ++i){
-            const u32 v = bit_cast<u32>(data[i]);
-            const u8 b0 = cast<u8>(v & 0xffu);
-            const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
-            const u8 b2 = cast<u8>((v >> 16u) & 0xffu);
-            const u8 b3 = cast<u8>((v >> 24u) & 0xffu);
-            h ^= cast<u64>(b0); h *= s_Fnv64Prime;
-            h ^= cast<u64>(b1); h *= s_Fnv64Prime;
-            h ^= cast<u64>(b2); h *= s_Fnv64Prime;
-            h ^= cast<u64>(b3); h *= s_Fnv64Prime;
-            this.m_outBytes[dst] = b0;
-            this.m_outBytes[dst + 1u] = b1;
-            this.m_outBytes[dst + 2u] = b2;
-            this.m_outBytes[dst + 3u] = b3;
-            dst += 4u;
-        }
-        this.m_hash = h;
-    }
-
-    public usize byteCount()const override{
-        return this.m_outBytes.size();
-    }
+    public void writeBytes(in Span<u8> data)override{ SnapAppendBytes(this.m_outBytes, true, this.m_hash, data); }
+    public void writeU16Span(in Span<u16> data)override{ SnapAppendU16Span(this.m_outBytes, true, this.m_hash, data); }
+    public void writeU32Span(in Span<u32> data)override{ SnapAppendU32Span(this.m_outBytes, true, this.m_hash, data); }
+    public void writeF32Span(in Span<f32> data)override{ SnapAppendF32Span(this.m_outBytes, true, this.m_hash, data); }
+    public usize byteCount()const override{ return this.m_outBytes.size(); }
 }
 
 class SnapshotRawByteWriter : ISnapshotSink{
     private mut Vector<u8> m_outBytes;
+    private u64 m_unusedHash = 0u;
 
     public SnapshotRawByteWriter(mut Vector<u8> outBytes){
         this.m_outBytes = outBytes;
     }
 
-    public void writeU8(in u8 v)override{
-        this.m_outBytes.push_back(v);
-    }
-
-    public void writeB8(in b8 v)override{
-        if(v)
-            this.m_outBytes.push_back(1u);
-        else
-            this.m_outBytes.push_back(0u);
-    }
-
-    public void writeU16(in u16 v)override{
-        const usize pos = this.m_outBytes.size();
-        this.m_outBytes.resize(pos + 2u);
-        this.m_outBytes[pos] = cast<u8>(v & 0xffu);
-        this.m_outBytes[pos + 1u] = cast<u8>((v >> 8u) & 0xffu);
-    }
-
-    public void writeI16(in i16 v)override{
-        this.writeU16(bit_cast<u16>(v));
-    }
-
-    public void writeU32(in u32 v)override{
-        const usize pos = this.m_outBytes.size();
-        this.m_outBytes.resize(pos + 4u);
-        this.m_outBytes[pos] = cast<u8>(v & 0xffu);
-        this.m_outBytes[pos + 1u] = cast<u8>((v >> 8u) & 0xffu);
-        this.m_outBytes[pos + 2u] = cast<u8>((v >> 16u) & 0xffu);
-        this.m_outBytes[pos + 3u] = cast<u8>((v >> 24u) & 0xffu);
-    }
-
-    public void writeI32(in i32 v)override{
-        this.writeU32(bit_cast<u32>(v));
-    }
-
-    public void writeU64(in u64 v)override{
-        const u32 lo = cast<u32>(v & 0xffffffffu);
-        const u32 hi = cast<u32>((v >> 32u) & 0xffffffffu);
-        const usize pos = this.m_outBytes.size();
-        this.m_outBytes.resize(pos + 8u);
-        this.m_outBytes[pos] = cast<u8>(lo & 0xffu);
-        this.m_outBytes[pos + 1u] = cast<u8>((lo >> 8u) & 0xffu);
-        this.m_outBytes[pos + 2u] = cast<u8>((lo >> 16u) & 0xffu);
-        this.m_outBytes[pos + 3u] = cast<u8>((lo >> 24u) & 0xffu);
-        this.m_outBytes[pos + 4u] = cast<u8>(hi & 0xffu);
-        this.m_outBytes[pos + 5u] = cast<u8>((hi >> 8u) & 0xffu);
-        this.m_outBytes[pos + 6u] = cast<u8>((hi >> 16u) & 0xffu);
-        this.m_outBytes[pos + 7u] = cast<u8>((hi >> 24u) & 0xffu);
-    }
-
-    public void writeF32(in f32 v)override{
-        this.writeU32(bit_cast<u32>(v));
-    }
-
-    public void writeF64(in f64 v)override{
-        this.writeU64(bit_cast<u64>(v));
-    }
-
+    public void writeU8(in u8 v)override{ SnapAppendU8(this.m_outBytes, false, this.m_unusedHash, v); }
+    public void writeB8(in b8 v)override{ if(v) this.writeU8(1u); else this.writeU8(0u); }
+    public void writeU16(in u16 v)override{ SnapAppendU16(this.m_outBytes, false, this.m_unusedHash, v); }
+    public void writeI16(in i16 v)override{ this.writeU16(bit_cast<u16>(v)); }
+    public void writeU32(in u32 v)override{ SnapAppendU32(this.m_outBytes, false, this.m_unusedHash, v); }
+    public void writeI32(in i32 v)override{ this.writeU32(bit_cast<u32>(v)); }
+    public void writeU64(in u64 v)override{ SnapAppendU64(this.m_outBytes, false, this.m_unusedHash, v); }
+    public void writeF32(in f32 v)override{ this.writeU32(bit_cast<u32>(v)); }
+    public void writeF64(in f64 v)override{ this.writeU64(bit_cast<u64>(v)); }
     public b8 writeCount(in usize n)override{
         if(n > s_SnapshotMaxElements)
             return false;
         this.writeU32(cast<u32>(n));
         return true;
     }
-
-    public void writeBytes(in Span<u8> data)override{
-        const usize n = data.size();
-        if(n == 0u)
-            return;
-        const usize pos = this.m_outBytes.size();
-        this.m_outBytes.resize(pos + n);
-        for(usize i = 0u; i < n; ++i)
-            this.m_outBytes[pos + i] = data[i];
-    }
-
-    public void writeU16Span(in Span<u16> data)override{
-        const usize n = data.size();
-        if(n == 0u)
-            return;
-        const usize pos = this.m_outBytes.size();
-        this.m_outBytes.resize(pos + n * 2u);
-        usize dst = pos;
-        for(usize i = 0u; i < n; ++i){
-            const u16 v = data[i];
-            this.m_outBytes[dst] = cast<u8>(v & 0xffu);
-            this.m_outBytes[dst + 1u] = cast<u8>((v >> 8u) & 0xffu);
-            dst += 2u;
-        }
-    }
-
-    public void writeU32Span(in Span<u32> data)override{
-        const usize n = data.size();
-        if(n == 0u)
-            return;
-        const usize pos = this.m_outBytes.size();
-        this.m_outBytes.resize(pos + n * 4u);
-        usize dst = pos;
-        for(usize i = 0u; i < n; ++i){
-            const u32 v = data[i];
-            this.m_outBytes[dst] = cast<u8>(v & 0xffu);
-            this.m_outBytes[dst + 1u] = cast<u8>((v >> 8u) & 0xffu);
-            this.m_outBytes[dst + 2u] = cast<u8>((v >> 16u) & 0xffu);
-            this.m_outBytes[dst + 3u] = cast<u8>((v >> 24u) & 0xffu);
-            dst += 4u;
-        }
-    }
-
-    public void writeF32Span(in Span<f32> data)override{
-        const usize n = data.size();
-        if(n == 0u)
-            return;
-        const usize pos = this.m_outBytes.size();
-        this.m_outBytes.resize(pos + n * 4u);
-        usize dst = pos;
-        for(usize i = 0u; i < n; ++i){
-            const u32 v = bit_cast<u32>(data[i]);
-            this.m_outBytes[dst] = cast<u8>(v & 0xffu);
-            this.m_outBytes[dst + 1u] = cast<u8>((v >> 8u) & 0xffu);
-            this.m_outBytes[dst + 2u] = cast<u8>((v >> 16u) & 0xffu);
-            this.m_outBytes[dst + 3u] = cast<u8>((v >> 24u) & 0xffu);
-            dst += 4u;
-        }
-    }
-
-    public usize byteCount()const override{
-        return this.m_outBytes.size();
-    }
+    public void writeBytes(in Span<u8> data)override{ SnapAppendBytes(this.m_outBytes, false, this.m_unusedHash, data); }
+    public void writeU16Span(in Span<u16> data)override{ SnapAppendU16Span(this.m_outBytes, false, this.m_unusedHash, data); }
+    public void writeU32Span(in Span<u32> data)override{ SnapAppendU32Span(this.m_outBytes, false, this.m_unusedHash, data); }
+    public void writeF32Span(in Span<f32> data)override{ SnapAppendF32Span(this.m_outBytes, false, this.m_unusedHash, data); }
+    public usize byteCount()const override{ return this.m_outBytes.size(); }
 }
 
 class SnapshotWorldProvenance{

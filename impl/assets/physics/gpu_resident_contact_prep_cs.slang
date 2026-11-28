@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "physics_common.slangi"
 #include "solver_body_helpers.slangi"
 
 
@@ -336,23 +335,18 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         if(g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][wakeOffset + tid] == 0u)
             return;
         const uint oldFlags = asuint(g_NwbPhysicsBodyStateBuffers[bodyStateSlot][tid].deltaPositionFlags.w);
-        if((oldFlags & NWB_PHYSICS_BODY_FLAG_SLEEPING) != 0u){
-            const uint newFlags = oldFlags & ~NWB_PHYSICS_BODY_FLAG_SLEEPING;
-            nwbPhysicsWriteBodyFlags(bodyStateSlot, tid, newFlags);
-            g_NwbPhysicsBodySimBuffers[bodySimSlot][tid].invInertiaWorld1.w = 0.0f;
-            nwbPhysicsEmitEvent(
-                prepCountersSlot,
-                eventRingSlot,
-                maxEvents,
-                NWB_PHYSICS_GPU_EVENT_BODY_WAKE,
-                tid,
-                0u,
-                0u,
-                float4(g_NwbPhysicsBodySimBuffers[bodySimSlot][tid].positionInvMass.xyz, 0.0f),
-                float4(0.0f, 1.0f, 0.0f, 0.0f),
-                uint4(tid, NWB_PHYSICS_INVALID_INDEX, 0u, 0u)
-            );
-        }
+        uint wakeFlags = oldFlags;
+        nwbPhysicsWakeResidentBody(
+            bodySimSlot,
+            bodyStateSlot,
+            prepCountersSlot,
+            eventRingSlot,
+            maxEvents,
+            tid,
+            g_NwbPhysicsBodySimBuffers[bodySimSlot][tid].positionInvMass.xyz,
+            NWB_PHYSICS_INVALID_INDEX,
+            wakeFlags
+        );
         return;
     }
 
@@ -761,82 +755,31 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         nwbPhysicsResMakeSoftness(effHertz, contactDampingRatio, h, biasRate, massScale, impulseScale);
 
         const float3 n = nwbPhysicsSafeNormal(gm.normalPad.xyz, float3(0.0f, 1.0f, 0.0f));
-        const float3 upVec = (abs(n.y) > 0.9f) ? float3(1.0f, 0.0f, 0.0f) : float3(0.0f, 1.0f, 0.0f);
-        float3 t1 = nwbPhysicsSafeNormal(cross(upVec, n), float3(1.0f, 0.0f, 0.0f));
-        float3 t2 = cross(n, t1);
+        float3 t1;
+        float3 t2;
+        nwbPhysicsComputeTangentBasis(n, t1, t2);
 
         float auxScale1 = 1.0f;
         float auxScale2 = 1.0f;
-        const bool hasAnisoA = (matFA & NWB_PHYSICS_MAT_FLAG_HAS_ANISO_FRICTION) != 0u;
-        const bool hasAnisoB = (matFB & NWB_PHYSICS_MAT_FLAG_HAS_ANISO_FRICTION) != 0u;
-        const bool hasAniso = hasAnisoA || hasAnisoB;
-        if(hasAniso){
-            const float4 dirA4 = hasAnisoA ? g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeA].fricDirAniso0 : float4(1.0f, 0.0f, 0.0f, 1.0f);
-            const float2 anisoA2 = hasAnisoA ? g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeA].aniso1RestPad.xy : float2(1.0f, 1.0f);
-            const float4 dirB4 = hasAnisoB ? g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeB].fricDirAniso0 : float4(1.0f, 0.0f, 0.0f, 1.0f);
-            const float2 anisoB2 = hasAnisoB ? g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeB].aniso1RestPad.xy : float2(1.0f, 1.0f);
-            const float3 afA = max(float3(dirA4.w, anisoA2.x, anisoA2.y), float3(0.0f, 0.0f, 0.0f));
-            const float3 afB = max(float3(dirB4.w, anisoB2.x, anisoB2.y), float3(0.0f, 0.0f, 0.0f));
-            const float ax = nwbPhysicsCombineMaterialVal(afA.x, afB.x, fricMode);
-            const float ay = nwbPhysicsCombineMaterialVal(afA.y, afB.y, fricMode);
-            const float az = nwbPhysicsCombineMaterialVal(afA.z, afB.z, fricMode);
-            float3 fDir = float3(1.0f, 0.0f, 0.0f);
-            if(hasAnisoA && hasAnisoB){
-                const float3 dA = nwbPhysicsSafeNormal(((matFA & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? dirA4.xyz : nwbPhysicsQuatRotate(dirA4.xyz, rotA), fDir);
-                float3 dB = nwbPhysicsSafeNormal(((matFB & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? dirB4.xyz : nwbPhysicsQuatRotate(dirB4.xyz, rotB), fDir);
-                if(dot(dA, dB) < 0.0f)
-                    dB = -dB;
-                float wA = abs(afA.x - afA.y) + abs(afA.x - afA.z);
-                float wB = abs(afB.x - afB.y) + abs(afB.x - afB.z);
-                if(wA + wB <= 1.0e-6f){
-                    wA = 0.5f;
-                    wB = 0.5f;
-                }
-                fDir = nwbPhysicsSafeNormal(dA * wA + dB * wB, dA);
-            }
-            else if(hasAnisoA){
-                fDir = nwbPhysicsSafeNormal(((matFA & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? dirA4.xyz : nwbPhysicsQuatRotate(dirA4.xyz, rotA), fDir);
-            }
-            else{
-                fDir = nwbPhysicsSafeNormal(((matFB & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? dirB4.xyz : nwbPhysicsQuatRotate(dirB4.xyz, rotB), fDir);
-            }
-            const float3 proj = fDir - n * dot(fDir, n);
-            const bool hasTangentProj = dot(proj, proj) > 1.0e-10f;
-            if(hasTangentProj){
-                t1 = nwbPhysicsSafeNormal(proj, t1);
-                t2 = nwbPhysicsSafeNormal(cross(n, t1), t2);
-            }
-            if(abs(az - 1.0f) <= 1.0e-6f && hasTangentProj){
-                auxScale1 = ax;
-                auxScale2 = ay;
-            }
-            else{
-                const float3 e0 = nwbPhysicsSafeNormal(fDir, float3(1.0f, 0.0f, 0.0f));
-                const float3 refUp = (abs(e0.y) > 0.99f) ? float3(0.0f, 0.0f, 1.0f) : float3(0.0f, 1.0f, 0.0f);
-                const float3 e2 = nwbPhysicsSafeNormal(cross(e0, refUp), t2);
-                const float3 e1 = nwbPhysicsSafeNormal(cross(e2, e0), t1);
-                const float c10 = dot(t1, e0);
-                const float c11 = dot(t1, e1);
-                const float c12 = dot(t1, e2);
-                const float c20 = dot(t2, e0);
-                const float c21 = dot(t2, e1);
-                const float c22 = dot(t2, e2);
-                auxScale1 = sqrt(ax * ax * c10 * c10 + ay * ay * c11 * c11 + az * az * c12 * c12);
-                auxScale2 = sqrt(ax * ax * c20 * c20 + ay * ay * c21 * c21 + az * az * c22 * c22);
-            }
-        }
-
-        float3 svTotal = float3(0.0f, 0.0f, 0.0f);
-        if((matFA & NWB_PHYSICS_MAT_FLAG_HAS_SURFACE_VELOCITY) != 0u){
-            const float3 svA = g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeA].surfVelBodyId.xyz;
-            svTotal += ((matFA & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? svA : nwbPhysicsQuatRotate(svA, rotA);
-        }
-        if((matFB & NWB_PHYSICS_MAT_FLAG_HAS_SURFACE_VELOCITY) != 0u){
-            const float3 svB = g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeB].surfVelBodyId.xyz;
-            svTotal -= ((matFB & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? svB : nwbPhysicsQuatRotate(svB, rotB);
-        }
-        const float tanVel1 = tangentSpeed + dot(svTotal, t1);
-        const float tanVel2 = dot(svTotal, t2);
+        float tanVel1 = tangentSpeed;
+        float tanVel2 = 0.0f;
+        nwbPhysicsResolveContactFrictionBasisAndSurfaceVel(
+            g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeA],
+            g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeB],
+            matFA,
+            matFB,
+            rotA,
+            rotB,
+            fricMode,
+            n,
+            tangentSpeed,
+            t1,
+            t2,
+            auxScale1,
+            auxScale2,
+            tanVel1,
+            tanVel2
+        );
 
         uint auxFlags = 0u;
         float4 auxRollM0 = float4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -847,6 +790,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
             nwbPhysicsInvertSymmetric3(sumI0, sumI1, auxRollM0, auxRollM1);
             auxFlags |= NWB_PHYSICS_CONTACT_AUX_HAS_ROLLING;
         }
+        const bool hasAniso = ((matFA | matFB) & NWB_PHYSICS_MAT_FLAG_HAS_ANISO_FRICTION) != 0u;
         if((hasAniso || auxStatFric > friction + 1.0e-6f) && rawAuxSlot != NWB_PHYSICS_INVALID_INDEX)
             auxFlags |= NWB_PHYSICS_CONTACT_AUX_HAS_FRICTION_EXT;
 
@@ -955,20 +899,10 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const float k00 = lin00 + dot(rt1A, irt1A) + dot(rt1B, irt1B);
         const float k01 = lin01 + dot(rt1A, irt2A) + dot(rt1B, irt2B);
         const float k11 = lin11 + dot(rt2A, irt2A) + dot(rt2B, irt2B);
-        const float det = k00 * k11 - k01 * k01;
         float tan00 = 0.0f;
         float tan01 = 0.0f;
         float tan11 = 0.0f;
-        if(isfinite(det) && abs(det) > 1.0e-18f){
-            const float invDet = 1.0f / det;
-            tan00 = k11 * invDet;
-            tan01 = -k01 * invDet;
-            tan11 = k00 * invDet;
-        }
-        else{
-            tan00 = (k00 > 1.0e-12f) ? (1.0f / k00) : 0.0f;
-            tan11 = (k11 > 1.0e-12f) ? (1.0f / k11) : 0.0f;
-        }
+        nwbPhysicsInvertSymmetric2(k00, k01, k11, 1.0e-18f, tan00, tan01, tan11);
 
         float twistMassVal = 0.0f;
         if(maxLeverArm > 0.0f){

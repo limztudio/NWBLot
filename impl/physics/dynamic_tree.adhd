@@ -47,10 +47,6 @@ class TreeNode{
     public u32 userData()const{
         return this.aabbMinUser.w;
     }
-
-    public u32 broadPhaseLayerMask()const{
-        return this.aabbMaxLayer.w;
-    }
 }
 
 class DynamicTree{

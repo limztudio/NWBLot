@@ -179,6 +179,37 @@ b8 ParseAssetValueFromScript(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void ExpectCookParseFailureScripts(
+    in Path metaFile,
+    in Name vPath,
+    in Span<StringView> scripts,
+    in Func<64u, b8(in Name, in Path, in MetascriptValue)> tryParseFn,
+    mut HeapStorage testArena,
+    mut CapturingLogger logger
+){
+    for(usize i = 0u; i < scripts.size(); ++i){
+        MetascriptDocument doc(testArena);
+        MetascriptValue val(testArena);
+        ASSERT_TRUE(ParseAssetValueFromScript(scripts[i], doc, val));
+        const u32 beforeErr = logger.errorCount();
+        EXPECT_FALSE(tryParseFn(vPath, metaFile, val));
+        EXPECT_GT(logger.errorCount(), beforeErr);
+    }
+}
+
+void ExpectCookParseFailure(
+    in Path metaFile,
+    in Name vPath,
+    in StringView script,
+    in Func<64u, b8(in Name, in Path, in MetascriptValue)> tryParseFn,
+    mut HeapStorage testArena,
+    mut CapturingLogger logger
+){
+    Array<StringView, 1u> single;
+    single[0u] = script;
+    ExpectCookParseFailureScripts(metaFile, vPath, Span<StringView>(single.data(), 1u), tryParseFn, testArena, logger);
+}
+
 void VerifyPhysicsCook_SubsystemDiagnosticsNewFieldsAndGenerators(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
@@ -190,14 +221,9 @@ void VerifyPhysicsCook_SubsystemDiagnosticsNewFieldsAndGenerators(){
         Vector<StringView> badVehicleScripts;
         badVehicleScripts.push_back("vehicle_component asset; asset.wheels = [1];");
         badVehicleScripts.push_back("vehicle_component asset; asset.torque_curve_points = [1];");
-        for(usize i = 0u; i < badVehicleScripts.size(); ++i){
-            MetascriptDocument doc(testArena);
-            MetascriptValue val(testArena);
-            ASSERT_TRUE(ParseAssetValueFromScript(badVehicleScripts[i], doc, val));
-            const u32 beforeErr = logger.errorCount();
-            EXPECT_FALSE(ParseVehicleComponentCookMetadata(vPath, metaFile, val).has_value());
-            EXPECT_GT(logger.errorCount(), beforeErr);
-        }
+        ExpectCookParseFailureScripts(metaFile, vPath, Span<StringView>(badVehicleScripts), lambda[](in Name p, in Path f, in MetascriptValue v) -> b8{
+            return ParseVehicleComponentCookMetadata(p, f, v).has_value();
+        }, testArena, logger);
 
         Vector<StringView> badRagdollScripts;
         badRagdollScripts.push_back("ragdoll_component asset; asset.bones = [1];");
@@ -205,28 +231,18 @@ void VerifyPhysicsCook_SubsystemDiagnosticsNewFieldsAndGenerators(){
         badRagdollScripts.push_back("ragdoll_component asset; asset.bones = [{ \"six_dof_axes\": [1] }];");
         badRagdollScripts.push_back("ragdoll_component asset; asset.bones = [{ \"six_dof_axes\": [{},{},{},{},{},{},{}] }];");
         badRagdollScripts.push_back("ragdoll_component asset; asset.disabled_self_collision_pairs = [1];");
-        for(usize i = 0u; i < badRagdollScripts.size(); ++i){
-            MetascriptDocument doc(testArena);
-            MetascriptValue val(testArena);
-            ASSERT_TRUE(ParseAssetValueFromScript(badRagdollScripts[i], doc, val));
-            const u32 beforeErr = logger.errorCount();
-            EXPECT_FALSE(ParseRagdollComponentCookMetadata(vPath, metaFile, val).has_value());
-            EXPECT_GT(logger.errorCount(), beforeErr);
-        }
+        ExpectCookParseFailureScripts(metaFile, vPath, Span<StringView>(badRagdollScripts), lambda[](in Name p, in Path f, in MetascriptValue v) -> b8{
+            return ParseRagdollComponentCookMetadata(p, f, v).has_value();
+        }, testArena, logger);
 
         Vector<StringView> badArtScripts;
         badArtScripts.push_back("articulation_component asset; asset.links = [1];");
         badArtScripts.push_back("articulation_component asset; asset.mimic_constraints = [1];");
         badArtScripts.push_back("articulation_component asset; asset.tendon_constraints = [1];");
         badArtScripts.push_back("articulation_component asset; asset.loop_constraints = [1];");
-        for(usize i = 0u; i < badArtScripts.size(); ++i){
-            MetascriptDocument doc(testArena);
-            MetascriptValue val(testArena);
-            ASSERT_TRUE(ParseAssetValueFromScript(badArtScripts[i], doc, val));
-            const u32 beforeErr = logger.errorCount();
-            EXPECT_FALSE(ParseArticulationComponentCookMetadata(vPath, metaFile, val).has_value());
-            EXPECT_GT(logger.errorCount(), beforeErr);
-        }
+        ExpectCookParseFailureScripts(metaFile, vPath, Span<StringView>(badArtScripts), lambda[](in Name p, in Path f, in MetascriptValue v) -> b8{
+            return ParseArticulationComponentCookMetadata(p, f, v).has_value();
+        }, testArena, logger);
 
         Vector<StringView> badSbScripts;
         badSbScripts.push_back("soft_body_component asset; asset.particles = [1];");
@@ -238,14 +254,9 @@ void VerifyPhysicsCook_SubsystemDiagnosticsNewFieldsAndGenerators(){
         badSbScripts.push_back("soft_body_component asset; asset.attachments = [1];");
         badSbScripts.push_back("soft_body_component asset; asset.backstop_constraints = [1];");
         badSbScripts.push_back("soft_body_component asset; asset.goal_constraints = [1];");
-        for(usize i = 0u; i < badSbScripts.size(); ++i){
-            MetascriptDocument doc(testArena);
-            MetascriptValue val(testArena);
-            ASSERT_TRUE(ParseAssetValueFromScript(badSbScripts[i], doc, val));
-            const u32 beforeErr = logger.errorCount();
-            EXPECT_FALSE(ParseSoftBodyComponentCookMetadata(vPath, metaFile, val).has_value());
-            EXPECT_GT(logger.errorCount(), beforeErr);
-        }
+        ExpectCookParseFailureScripts(metaFile, vPath, Span<StringView>(badSbScripts), lambda[](in Name p, in Path f, in MetascriptValue v) -> b8{
+            return ParseSoftBodyComponentCookMetadata(p, f, v).has_value();
+        }, testArena, logger);
     }
 
     {
@@ -600,17 +611,32 @@ void VerifyPhysicsCook_OfflineMeshCompoundHullAndHeightmapSources(){
         EXPECT_EQ(reloaded.hullShapes().size(), built.value().hullShapes().size());
     }
 
+    const auto cookTestHeightfield = lambda[mut testArena, in tempRoot](
+        in StringView fileName,
+        in Name virtualPath,
+        in StringView script,
+        mut HeightfieldAsset outAsset
+    ) -> b8{
+        MetascriptDocument doc(testArena);
+        MetascriptValue val(testArena);
+        if(!ParseAssetValueFromScript(script, doc, val))
+            return false;
+        const auto entryRes = ParseHeightfieldCookMetadata(virtualPath, tempRoot / fileName, val);
+        if(!entryRes.has_value())
+            return false;
+        const auto built = BuildHeightfieldAsset(entryRes.value());
+        if(!built.has_value())
+            return false;
+        outAsset = built.value();
+        return true;
+    };
+
     {
-        const Path hfRawPath = tempRoot / "hf_raw.nwb";
-        MetascriptDocument doc(testArena); MetascriptValue val(testArena);
+        HeightfieldAsset built(Name("tests/physics/hf_raw"));
         const StringView hfRawScript =
             "heightfield asset;\nasset.source_heightmap = \"grid.r16\";\nasset.cols = 4;\nasset.rows = 4;\nasset.raw_bits = 16;\nasset.height_min = 0.0;\nasset.height_max = 10.0;\n";
-        ASSERT_TRUE(ParseAssetValueFromScript(hfRawScript, doc, val));
-        const auto entryRes = ParseHeightfieldCookMetadata(Name("tests/physics/hf_raw"), hfRawPath, val);
-        ASSERT_TRUE(entryRes.has_value());
-        const auto built = BuildHeightfieldAsset(entryRes.value());
-        ASSERT_TRUE(built.has_value());
-        in HeightfieldShape hf = built.value().heightfieldShape();
+        ASSERT_TRUE(cookTestHeightfield("hf_raw.nwb", Name("tests/physics/hf_raw"), hfRawScript, built));
+        in HeightfieldShape hf = built.heightfieldShape();
         EXPECT_EQ(hf.cols, 4u);
         EXPECT_EQ(hf.rows, 4u);
         EXPECT_FALSE(hf.hierarchy.empty());
@@ -619,57 +645,37 @@ void VerifyPhysicsCook_OfflineMeshCompoundHullAndHeightmapSources(){
     }
 
     {
-        const Path hfRaw8Path = tempRoot / "hf_raw8.nwb";
-        MetascriptDocument doc(testArena); MetascriptValue val(testArena);
+        HeightfieldAsset built(Name("tests/physics/hf_raw8"));
         const StringView hfRaw8Script =
             "heightfield asset;\nasset.source_heightmap = \"grid_u8.raw\";\nasset.cols = 4;\nasset.rows = 4;\nasset.raw_bits = 8;\nasset.height_min = -4.0;\nasset.height_max = 6.0;\n";
-        ASSERT_TRUE(ParseAssetValueFromScript(hfRaw8Script, doc, val));
-        const auto entryRes = ParseHeightfieldCookMetadata(Name("tests/physics/hf_raw8"), hfRaw8Path, val);
-        ASSERT_TRUE(entryRes.has_value());
-        const auto built = BuildHeightfieldAsset(entryRes.value());
-        ASSERT_TRUE(built.has_value());
-        in HeightfieldShape hf = built.value().heightfieldShape();
+        ASSERT_TRUE(cookTestHeightfield("hf_raw8.nwb", Name("tests/physics/hf_raw8"), hfRaw8Script, built));
+        in HeightfieldShape hf = built.heightfieldShape();
         EXPECT_NEAR(hf.heights[0u], -4.0f, 1.0e-3f);
         EXPECT_NEAR(hf.heights[15u], 6.0f, 1.0e-3f);
     }
 
     {
-        const Path hfRaw32LePath = tempRoot / "hf_raw32_le.nwb";
-        MetascriptDocument docLe(testArena); MetascriptValue valLe(testArena);
+        HeightfieldAsset builtLe(Name("tests/physics/hf_raw32_le"));
         const StringView hfRaw32LeScript =
             "heightfield asset;\nasset.source_heightmap = \"grid_u32_le.raw\";\nasset.cols = 4;\nasset.rows = 4;\nasset.raw_bits = 32;\nasset.raw_float = 0;\nasset.raw_big_endian = 0;\nasset.height_min = 0.0;\nasset.height_max = 15.0;\n";
-        ASSERT_TRUE(ParseAssetValueFromScript(hfRaw32LeScript, docLe, valLe));
-        const auto entryLeRes = ParseHeightfieldCookMetadata(Name("tests/physics/hf_raw32_le"), hfRaw32LePath, valLe);
-        ASSERT_TRUE(entryLeRes.has_value());
-        const auto builtLe = BuildHeightfieldAsset(entryLeRes.value());
-        ASSERT_TRUE(builtLe.has_value());
-        EXPECT_NEAR(builtLe.value().heightfieldShape().heights[0u], 0.0f, 1.0e-3f);
-        EXPECT_NEAR(builtLe.value().heightfieldShape().heights[15u], 15.0f, 1.0e-3f);
+        ASSERT_TRUE(cookTestHeightfield("hf_raw32_le.nwb", Name("tests/physics/hf_raw32_le"), hfRaw32LeScript, builtLe));
+        EXPECT_NEAR(builtLe.heightfieldShape().heights[0u], 0.0f, 1.0e-3f);
+        EXPECT_NEAR(builtLe.heightfieldShape().heights[15u], 15.0f, 1.0e-3f);
 
-        const Path hfRaw32BePath = tempRoot / "hf_raw32_be.nwb";
-        MetascriptDocument docBe(testArena); MetascriptValue valBe(testArena);
+        HeightfieldAsset builtBe(Name("tests/physics/hf_raw32_be"));
         const StringView hfRaw32BeScript =
             "heightfield asset;\nasset.source_heightmap = \"grid_u32_be.r32\";\nasset.cols = 4;\nasset.rows = 4;\nasset.raw_bits = 32;\nasset.raw_float = 0;\nasset.raw_big_endian = 1;\nasset.height_min = 0.0;\nasset.height_max = 15.0;\n";
-        ASSERT_TRUE(ParseAssetValueFromScript(hfRaw32BeScript, docBe, valBe));
-        const auto entryBeRes = ParseHeightfieldCookMetadata(Name("tests/physics/hf_raw32_be"), hfRaw32BePath, valBe);
-        ASSERT_TRUE(entryBeRes.has_value());
-        const auto builtBe = BuildHeightfieldAsset(entryBeRes.value());
-        ASSERT_TRUE(builtBe.has_value());
-        EXPECT_NEAR(builtBe.value().heightfieldShape().heights[0u], 0.0f, 1.0e-3f);
-        EXPECT_NEAR(builtBe.value().heightfieldShape().heights[15u], 15.0f, 1.0e-3f);
+        ASSERT_TRUE(cookTestHeightfield("hf_raw32_be.nwb", Name("tests/physics/hf_raw32_be"), hfRaw32BeScript, builtBe));
+        EXPECT_NEAR(builtBe.heightfieldShape().heights[0u], 0.0f, 1.0e-3f);
+        EXPECT_NEAR(builtBe.heightfieldShape().heights[15u], 15.0f, 1.0e-3f);
     }
 
     {
-        const Path hfPngPath = tempRoot / "hf_png.nwb";
-        MetascriptDocument doc(testArena); MetascriptValue val(testArena);
+        HeightfieldAsset built(Name("tests/physics/hf_png"));
         const StringView hfPngScript =
             "heightfield asset;\nasset.source_heightmap = \"grid16.png\";\nasset.hole_mask_image = \"holes16.png\";\nasset.hole_mask_threshold = 0.5;\nasset.flip_diagonal = 1;\nasset.height_min = -2.0;\nasset.height_max = 8.0;\n";
-        ASSERT_TRUE(ParseAssetValueFromScript(hfPngScript, doc, val));
-        const auto entryRes = ParseHeightfieldCookMetadata(Name("tests/physics/hf_png"), hfPngPath, val);
-        ASSERT_TRUE(entryRes.has_value());
-        const auto built = BuildHeightfieldAsset(entryRes.value());
-        ASSERT_TRUE(built.has_value());
-        in HeightfieldShape hf = built.value().heightfieldShape();
+        ASSERT_TRUE(cookTestHeightfield("hf_png.nwb", Name("tests/physics/hf_png"), hfPngScript, built));
+        in HeightfieldShape hf = built.heightfieldShape();
         EXPECT_EQ(hf.cols, 4u);
         EXPECT_EQ(hf.rows, 4u);
         EXPECT_TRUE(hf.flipDiagonal);
@@ -725,11 +731,9 @@ void VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity(){
         EXPECT_EQ(colRes.value().component.primaryShape.maskBits, 1ull << 40u);
         EXPECT_EQ(colRes.value().component.primaryShape.broadPhaseLayer, cast<u8>(31u));
 
-        MetascriptDocument badColDoc(testArena); MetascriptValue badColVal(testArena);
-        ASSERT_TRUE(ParseAssetValueFromScript("collider_component asset; asset.broad_phase_layer = 32;", badColDoc, badColVal));
-        const u32 beforeColErr = logger.errorCount();
-        EXPECT_FALSE(ParseColliderComponentCookMetadata(vPath, metaFile, badColVal).has_value());
-        EXPECT_GT(logger.errorCount(), beforeColErr);
+        ExpectCookParseFailure(metaFile, vPath, "collider_component asset; asset.broad_phase_layer = 32;", lambda[](in Name p, in Path f, in MetascriptValue v) -> b8{
+            return ParseColliderComponentCookMetadata(p, f, v).has_value();
+        }, testArena, logger);
 
         MetascriptDocument jDoc(testArena); MetascriptValue jVal(testArena);
         const StringView jScript =
@@ -751,23 +755,19 @@ void VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity(){
         EXPECT_NEAR(wcRes.value().component.splashImpulseThreshold, 3.5f, 1.0e-5f);
         EXPECT_TRUE(wcRes.value().component.enableDoublePrecisionPositions);
 
-        MetascriptDocument badWcDoc(testArena); MetascriptValue badWcVal(testArena);
         const StringView badWcScript =
             "physics_world_config_component asset;\nasset.broad_phase_layer_masks = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1];\n";
-        ASSERT_TRUE(ParseAssetValueFromScript(badWcScript, badWcDoc, badWcVal));
-        const u32 beforeWcErr = logger.errorCount();
-        EXPECT_FALSE(ParsePhysicsWorldConfigComponentCookMetadata(vPath, metaFile, badWcVal).has_value());
-        EXPECT_GT(logger.errorCount(), beforeWcErr);
+        ExpectCookParseFailure(metaFile, vPath, badWcScript, lambda[](in Name p, in Path f, in MetascriptValue v) -> b8{
+            return ParsePhysicsWorldConfigComponentCookMetadata(p, f, v).has_value();
+        }, testArena, logger);
     }
 
     {
         const StringView attachScript =
             "soft_body asset;\nasset.particles = [{ \"position\": [0.0, 0.0, 0.0] }];\nasset.attachments = [{ \"particle_index\": 0, \"body_entity\": \"anchor_ent\" }];\n";
-        MetascriptDocument badSbDoc(testArena); MetascriptValue badSbVal(testArena);
-        ASSERT_TRUE(ParseAssetValueFromScript(attachScript, badSbDoc, badSbVal));
-        const u32 beforeSbErr = logger.errorCount();
-        EXPECT_FALSE(ParseSoftBodyCookMetadata(vPath, metaFile, badSbVal).has_value());
-        EXPECT_GT(logger.errorCount(), beforeSbErr);
+        ExpectCookParseFailure(metaFile, vPath, attachScript, lambda[](in Name p, in Path f, in MetascriptValue v) -> b8{
+            return ParseSoftBodyCookMetadata(p, f, v).has_value();
+        }, testArena, logger);
 
         const StringView compAttachScript =
             "soft_body_component asset;\nasset.particles = [{ \"position\": [0.0, 0.0, 0.0] }];\nasset.attachments = [{ \"particle_index\": 0, \"body_entity\": \"anchor_ent\" }];\n";
@@ -803,11 +803,9 @@ void VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity(){
     }
 
     {
-        MetascriptDocument cycRagDoc(testArena); MetascriptValue cycRagVal(testArena);
-        ASSERT_TRUE(ParseAssetValueFromScript("ragdoll asset; asset.bones = [{ \"parent_index\": 1 }, { \"parent_index\": 0 }];", cycRagDoc, cycRagVal));
-        const u32 beforeRagErr = logger.errorCount();
-        EXPECT_FALSE(ParseRagdollCookMetadata(vPath, metaFile, cycRagVal).has_value());
-        EXPECT_GT(logger.errorCount(), beforeRagErr);
+        ExpectCookParseFailure(metaFile, vPath, "ragdoll asset; asset.bones = [{ \"parent_index\": 1 }, { \"parent_index\": 0 }];", lambda[](in Name p, in Path f, in MetascriptValue v) -> b8{
+            return ParseRagdollCookMetadata(p, f, v).has_value();
+        }, testArena, logger);
 
         MetascriptDocument ragCompDoc(testArena); MetascriptValue ragCompVal(testArena);
         const StringView ragCompScript =
@@ -877,7 +875,7 @@ void VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity(){
         ASSERT_TRUE(ParseAssetValueFromScript(fcVertScript, fcVertDoc, fcVertVal));
         const auto fcVertEntry = ParseFractureComponentCookMetadata(vPath, metaFile, fcVertVal);
         ASSERT_TRUE(fcVertEntry.has_value());
-        const auto fcBuilt = CookFractureComponentVolumeEntry(fcVertEntry.value());
+        const auto fcBuilt = BuildComponentAssetFromEntry<FractureComponentAsset, FractureComponentCookEntry>(fcVertEntry.value());
         ASSERT_TRUE(fcBuilt.has_value());
         Vector<u8> fcPayload;
         ASSERT_TRUE(fcBuilt.value().serializeComponentPayload(fcPayload));
@@ -892,11 +890,9 @@ void VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity(){
         ASSERT_TRUE(fcMeshEntry.has_value());
         EXPECT_TRUE(fcMeshEntry.value().component.useCustomHull);
 
-        MetascriptDocument fcBadComboDoc(testArena); MetascriptValue fcBadComboVal(testArena);
-        ASSERT_TRUE(ParseAssetValueFromScript("fracture_component asset; asset.source_mesh = \"cube.obj\"; asset.vertices = [[0,0,0]];", fcBadComboDoc, fcBadComboVal));
-        const u32 beforeFcErr = logger.errorCount();
-        EXPECT_FALSE(ParseFractureComponentCookMetadata(vPath, tempRoot / "fc_bad.nwb", fcBadComboVal).has_value());
-        EXPECT_GT(logger.errorCount(), beforeFcErr);
+        ExpectCookParseFailure(tempRoot / "fc_bad.nwb", vPath, "fracture_component asset; asset.source_mesh = \"cube.obj\"; asset.vertices = [[0,0,0]];", lambda[](in Name p, in Path f, in MetascriptValue v) -> b8{
+            return ParseFractureComponentCookMetadata(p, f, v).has_value();
+        }, testArena, logger);
 
         MetascriptDocument frAssetDoc(testArena); MetascriptValue frAssetVal(testArena);
         ASSERT_TRUE(ParseAssetValueFromScript("physics_fracture asset; asset.chunk_count = 6; asset.half_extents = [0.5, 0.5, 0.5];", frAssetDoc, frAssetVal));
@@ -1058,40 +1054,32 @@ void VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation(){
         Vector<SoftBodyComponentCookEntry> softBodies;
         softBodies.push_back(sbc);
 
+        const auto validateSceneRefs = lambda[in scenes, in rigidBodies, in colliders, in parents, in vehicles, in ragdolls, in articulations](in Vector<EntityCookEntry> curEntities, in Vector<JointComponentCookEntry> curJoints, in Vector<SoftBodyComponentCookEntry> curSoftBodies, in Vector<Name> cachedPaths, in b8 allowPartial) -> b8{
+            return ValidateScenePhysicsEntityReferences(
+                Span<SceneCookEntry>(scenes),
+                Span<EntityCookEntry>(curEntities),
+                Span<RigidBodyComponentCookEntry>(rigidBodies),
+                Span<ColliderComponentCookEntry>(colliders),
+                Span<JointComponentCookEntry>(curJoints),
+                Span<PhysicsParentComponentCookEntry>(parents),
+                Span<VehicleComponentCookEntry>(vehicles),
+                Span<RagdollComponentCookEntry>(ragdolls),
+                Span<ArticulationComponentCookEntry>(articulations),
+                Span<SoftBodyComponentCookEntry>(curSoftBodies),
+                Span<Name>(cachedPaths),
+                allowPartial
+            );
+        };
+
+        Vector<Name> emptyCachedPaths;
         const u32 errValid = logger.errorCount();
-        EXPECT_TRUE(ValidateScenePhysicsEntityReferences(
-            Span<SceneCookEntry>(scenes),
-            Span<EntityCookEntry>(entities),
-            Span<RigidBodyComponentCookEntry>(rigidBodies),
-            Span<ColliderComponentCookEntry>(colliders),
-            Span<JointComponentCookEntry>(joints),
-            Span<PhysicsParentComponentCookEntry>(parents),
-            Span<VehicleComponentCookEntry>(vehicles),
-            Span<RagdollComponentCookEntry>(ragdolls),
-            Span<ArticulationComponentCookEntry>(articulations),
-            Span<SoftBodyComponentCookEntry>(softBodies),
-            Span<Name>(),
-            false
-        ));
+        EXPECT_TRUE(validateSceneRefs(entities, joints, softBodies, emptyCachedPaths, false));
         EXPECT_EQ(logger.errorCount(), errValid);
 
         joints[0u].component.primaryJoint.referenceJointEntityNameB = Name("missing_joint");
         softBodies[0u].component.attachmentBodyEntityNames[0u] = Name("missing_sb_body");
         const u32 errBroken = logger.errorCount();
-        EXPECT_FALSE(ValidateScenePhysicsEntityReferences(
-            Span<SceneCookEntry>(scenes),
-            Span<EntityCookEntry>(entities),
-            Span<RigidBodyComponentCookEntry>(rigidBodies),
-            Span<ColliderComponentCookEntry>(colliders),
-            Span<JointComponentCookEntry>(joints),
-            Span<PhysicsParentComponentCookEntry>(parents),
-            Span<VehicleComponentCookEntry>(vehicles),
-            Span<RagdollComponentCookEntry>(ragdolls),
-            Span<ArticulationComponentCookEntry>(articulations),
-            Span<SoftBodyComponentCookEntry>(softBodies),
-            Span<Name>(),
-            false
-        ));
+        EXPECT_FALSE(validateSceneRefs(entities, joints, softBodies, emptyCachedPaths, false));
         EXPECT_GE(logger.errorCount(), errBroken + 2u);
 
         joints[0u].component.primaryJoint.referenceJointEntityNameB = Name("col_tag_trailer");
@@ -1099,37 +1087,11 @@ void VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation(){
 
         entities.pop_back();
         const u32 errMissingStrict = logger.errorCount();
-        EXPECT_FALSE(ValidateScenePhysicsEntityReferences(
-            Span<SceneCookEntry>(scenes),
-            Span<EntityCookEntry>(entities),
-            Span<RigidBodyComponentCookEntry>(rigidBodies),
-            Span<ColliderComponentCookEntry>(colliders),
-            Span<JointComponentCookEntry>(joints),
-            Span<PhysicsParentComponentCookEntry>(parents),
-            Span<VehicleComponentCookEntry>(vehicles),
-            Span<RagdollComponentCookEntry>(ragdolls),
-            Span<ArticulationComponentCookEntry>(articulations),
-            Span<SoftBodyComponentCookEntry>(softBodies),
-            Span<Name>(),
-            false
-        ));
+        EXPECT_FALSE(validateSceneRefs(entities, joints, softBodies, emptyCachedPaths, false));
         EXPECT_GT(logger.errorCount(), errMissingStrict);
 
         const u32 errMissingPartial = logger.errorCount();
-        EXPECT_TRUE(ValidateScenePhysicsEntityReferences(
-            Span<SceneCookEntry>(scenes),
-            Span<EntityCookEntry>(entities),
-            Span<RigidBodyComponentCookEntry>(rigidBodies),
-            Span<ColliderComponentCookEntry>(colliders),
-            Span<JointComponentCookEntry>(joints),
-            Span<PhysicsParentComponentCookEntry>(parents),
-            Span<VehicleComponentCookEntry>(vehicles),
-            Span<RagdollComponentCookEntry>(ragdolls),
-            Span<ArticulationComponentCookEntry>(articulations),
-            Span<SoftBodyComponentCookEntry>(softBodies),
-            Span<Name>(),
-            true
-        ));
+        EXPECT_TRUE(validateSceneRefs(entities, joints, softBodies, emptyCachedPaths, true));
         EXPECT_EQ(logger.errorCount(), errMissingPartial);
 
         entities.push_back(entC);
@@ -1138,37 +1100,11 @@ void VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation(){
         cachedPaths.push_back(Name("project/comp/rb_b"));
 
         const u32 errCachedPartial = logger.errorCount();
-        EXPECT_TRUE(ValidateScenePhysicsEntityReferences(
-            Span<SceneCookEntry>(scenes),
-            Span<EntityCookEntry>(entities),
-            Span<RigidBodyComponentCookEntry>(rigidBodies),
-            Span<ColliderComponentCookEntry>(colliders),
-            Span<JointComponentCookEntry>(joints),
-            Span<PhysicsParentComponentCookEntry>(parents),
-            Span<VehicleComponentCookEntry>(vehicles),
-            Span<RagdollComponentCookEntry>(ragdolls),
-            Span<ArticulationComponentCookEntry>(articulations),
-            Span<SoftBodyComponentCookEntry>(softBodies),
-            Span<Name>(cachedPaths),
-            true
-        ));
+        EXPECT_TRUE(validateSceneRefs(entities, joints, softBodies, cachedPaths, true));
         EXPECT_EQ(logger.errorCount(), errCachedPartial);
 
         const u32 errCachedStrict = logger.errorCount();
-        EXPECT_FALSE(ValidateScenePhysicsEntityReferences(
-            Span<SceneCookEntry>(scenes),
-            Span<EntityCookEntry>(entities),
-            Span<RigidBodyComponentCookEntry>(rigidBodies),
-            Span<ColliderComponentCookEntry>(colliders),
-            Span<JointComponentCookEntry>(joints),
-            Span<PhysicsParentComponentCookEntry>(parents),
-            Span<VehicleComponentCookEntry>(vehicles),
-            Span<RagdollComponentCookEntry>(ragdolls),
-            Span<ArticulationComponentCookEntry>(articulations),
-            Span<SoftBodyComponentCookEntry>(softBodies),
-            Span<Name>(cachedPaths),
-            false
-        ));
+        EXPECT_FALSE(validateSceneRefs(entities, joints, softBodies, cachedPaths, false));
         EXPECT_GT(logger.errorCount(), errCachedStrict);
     }
 }

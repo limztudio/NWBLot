@@ -19,43 +19,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void nwbPhysicsApplyPointImpulse(
-    const float3 pointImpulse,
-    const float3 rA,
-    const float3 rB,
-    const float invMassA,
-    const float invMassB,
-    const float4 invIA0,
-    const float4 invIA1,
-    const float4 invIB0,
-    const float4 invIB1,
-    const bool dynA,
-    const bool dynB,
-    const uint flagsA,
-    const uint flagsB,
-    inout float3 vA,
-    inout float3 wA,
-    inout float3 vB,
-    inout float3 wB
-){
-    if(dynA){
-        vA -= invMassA * pointImpulse;
-        wA -= nwbPhysicsMulSymmetric3(invIA0, invIA1, cross(rA, pointImpulse));
-        if((flagsA & 0x07u) != 0u)
-            vA = nwbPhysicsApplyLinearLocks(vA, flagsA);
-    }
-    if(dynB){
-        vB += invMassB * pointImpulse;
-        wB += nwbPhysicsMulSymmetric3(invIB0, invIB1, cross(rB, pointImpulse));
-        if((flagsB & 0x07u) != 0u)
-            vB = nwbPhysicsApplyLinearLocks(vB, flagsB);
-    }
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 #ifdef NWB_PHYSICS_USE_LDS_CONTACT_IMPULSES
 groupshared uint g_NwbPhysicsLdsContactOffset;
 groupshared float4 g_NwbPhysicsLdsContactNormImp[NWB_PHYSICS_ISLAND_LDS_MAX_CONTACTS];
@@ -318,7 +281,7 @@ void nwbPhysicsWarmStartContact(
         const float3 centerA = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].centerATwistMass.xyz;
         const float3 centerB = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].centerBTwistImpulse.xyz;
         const float3 fImpulse = ft.x * tangent1 + ft.y * tangent2;
-        nwbPhysicsApplyPointImpulse(fImpulse, centerA, centerB, invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, dynA, dynB, flagsA, flagsB, vA, wA, vB, wB);
+        nwbPhysicsApplyPointImpulse(fImpulse, centerA, centerB, invMassA, invMassB, invIA0, invIA1.xy, invIB0, invIB1.xy, dynA, dynB, flagsA, flagsB, vA, wA, vB, wB);
         anyWarmApplied = true;
     }
 
@@ -1350,30 +1313,7 @@ void nwbPhysicsSolveContactVelocity(
                 const float4 fExt = (auxSlot != NWB_PHYSICS_INVALID_INDEX)
                     ? g_NwbPhysicsFloat4Buffers[auxSlot][auxIdx * NWB_PHYSICS_CONTACT_AUX_STRIDE_FLOAT4 + 2u]
                     : float4(-1.0f, 1.0f, 1.0f, 0.0f);
-                const float sx = max(fExt.y, 0.0f);
-                const float sy = max(fExt.z, 0.0f);
-                float nx = 0.0f;
-                float ny = 0.0f;
-                if(sx > 1.0e-6f)
-                    nx = newF.x / sx;
-                else
-                    newF.x = 0.0f;
-                if(sy > 1.0e-6f)
-                    ny = newF.y / sy;
-                else
-                    newF.y = 0.0f;
-                const float normSq = nx * nx + ny * ny;
-                const float maxDyn = max(friction, 0.0f) * totalNormalImpulse;
-                const float statF = (fExt.x > friction) ? fExt.x : friction;
-                const float maxStat = max(statF, 0.0f) * totalNormalImpulse;
-                if(maxStat <= 0.0f){
-                    newF = float2(0.0f, 0.0f);
-                }
-                else if(normSq > maxStat * maxStat && normSq > 1.0e-18f){
-                    const float invLen = maxDyn * rsqrt(normSq);
-                    newF.x = nx * invLen * sx;
-                    newF.y = ny * invLen * sy;
-                }
+                nwbPhysicsClampAnisoFrictionImpulse(fExt.y, fExt.z, friction, fExt.x, totalNormalImpulse, newF);
             }
 
             const float2 appliedF = newF - oldF;
@@ -1385,7 +1325,7 @@ void nwbPhysicsSolveContactVelocity(
                 g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].tangentMassFriction.zw = newF;
 #endif
                 const float3 P = appliedF.x * tangent1 + appliedF.y * tangent2;
-                nwbPhysicsApplyPointImpulse(P, centerA, centerB, invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, dynA, dynB, flagsA, flagsB, vA, wA, vB, wB);
+                nwbPhysicsApplyPointImpulse(P, centerA, centerB, invMassA, invMassB, invIA0, invIA1.xy, invIB0, invIB1.xy, dynA, dynB, flagsA, flagsB, vA, wA, vB, wB);
                 anyApplied = true;
             }
         }
@@ -1433,14 +1373,7 @@ void nwbPhysicsSolveContactVelocity(
             const float3 deltaR = -nwbPhysicsMulSymmetric3(rollingMass0, rollingMass1, dw);
             float3 newR = oldR + deltaR;
             const float maxR = rollingResistance * totalNormalImpulse;
-            if(maxR <= 0.0f){
-                newR = float3(0.0f, 0.0f, 0.0f);
-            }
-            else{
-                const float rLenSq = dot(newR, newR);
-                if(rLenSq > maxR * maxR && rLenSq > 1.0e-18f)
-                    newR *= maxR * rsqrt(rLenSq);
-            }
+            newR = (maxR > 0.0f) ? nwbPhysicsClampVecLen(newR, maxR) : float3(0.0f, 0.0f, 0.0f);
             const float3 appliedR = newR - oldR;
             if(appliedR.x != 0.0f || appliedR.y != 0.0f || appliedR.z != 0.0f){
                 g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].rollingImpulsePad.xyz = newR;

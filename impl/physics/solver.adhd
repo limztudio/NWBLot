@@ -566,6 +566,50 @@ void UpdateEnlargedBodyShapes(
     }
 }
 
+b8 EvaluateAndApplyBodyEnlargeStep(
+    mut Body body,
+    mut BodySim sim,
+    mut BodyState state,
+    in VectorSingle gravity,
+    in f32 dt,
+    in b8 canEnlarge,
+    in b8 globalCcd,
+    mut b8 outIsFastOrBullet,
+    mut b8 outHadEnlarged,
+    mut VectorSingle outDisp
+){
+    const u32 fastBit = cast<u32>(BodyFlags::IsFast);
+    const u32 speedCapBit = cast<u32>(BodyFlags::IsSpeedCapped);
+    const u32 toiBit = cast<u32>(BodyFlags::HadTimeOfImpact);
+    const u32 bulletBit = cast<u32>(BodyFlags::IsBullet);
+    const u32 hasEnlargedBit = cast<u32>(BodyFlags::HasEnlargedShapeAabb);
+    const b8 isBullet = ((body.flags & bulletBit) != 0u) || (globalCcd && body.type == BodyType::Dynamic);
+    b8 isFast = false;
+    b8 enlarge = false;
+    outDisp = VectorSingle(0.0f);
+    if(canEnlarge && body.type != BodyType::Static){
+        outDisp = VectorSingle(state.linearVelocity) * dt;
+        if(body.type == BodyType::Dynamic)
+            outDisp = outDisp + gravity * (0.5f * sim.gravityScale * dt * dt);
+        outDisp = ApplyLinearLocks(outDisp, body.flags);
+        const f32 dispLenSq = Vector3LengthSq(VectorSingle(outDisp, 0.0f)).x;
+        const f32 fastThresh = Max(sim.minExtent() * 0.5f, s_LinearSlop * 4.0f);
+        isFast = dispLenSq > fastThresh * fastThresh;
+        if(isBullet || isFast){
+            f32 maxDist = s_MaxSweptSpeculativeDistance;
+            if(isBullet)
+                maxDist = s_MaxBulletSweepDistance;
+            if(dispLenSq > maxDist * maxDist && dispLenSq > s_NormalizeEpsilonSq)
+                outDisp = outDisp * (maxDist * Rsqrt(VectorSingle(dispLenSq)).x);
+            enlarge = true;
+        }
+    }
+    outIsFastOrBullet = isFast || isBullet;
+    outHadEnlarged = (body.flags & hasEnlargedBit) != 0u;
+    ApplyBodyEnlargeFlags(body, sim, state, isFast, fastBit, speedCapBit, toiBit);
+    return enlarge;
+}
+
 void EnlargeFastAndBulletBroadphaseBounds(mut PhysicsWorld world, in f32 dt){
     mut SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
     const usize awakeCount = awakeSet.sims.size();
@@ -574,11 +618,6 @@ void EnlargeFastAndBulletBroadphaseBounds(mut PhysicsWorld world, in f32 dt){
         return;
     }
 
-    const u32 fastBit = cast<u32>(BodyFlags::IsFast);
-    const u32 speedCapBit = cast<u32>(BodyFlags::IsSpeedCapped);
-    const u32 toiBit = cast<u32>(BodyFlags::HadTimeOfImpact);
-    const u32 bulletBit = cast<u32>(BodyFlags::IsBullet);
-    const u32 hasEnlargedBit = cast<u32>(BodyFlags::HasEnlargedShapeAabb);
     const VectorSingle gravity = VectorSingle(world.m_def.gravity);
     const b8 canEnlarge = dt > 0.0f && world.m_def.enableContinuous;
     const b8 globalCcd = world.m_def.enableGlobalCcd;
@@ -589,32 +628,12 @@ void EnlargeFastAndBulletBroadphaseBounds(mut PhysicsWorld world, in f32 dt){
         mut BodyState state = awakeSet.states[i];
         mut Body body = world.m_bodies[sim.bodyId];
 
-        const b8 isBullet = ((body.flags & bulletBit) != 0u) || (globalCcd && body.type == BodyType::Dynamic);
-        b8 isFast = false;
-        b8 enlarge = false;
+        b8 isFastOrBullet = false;
+        b8 hadEnlarged = false;
         VectorSingle disp(0.0f);
-        if(canEnlarge && body.type != BodyType::Static){
-            disp = VectorSingle(state.linearVelocity) * dt;
-            if(body.type == BodyType::Dynamic)
-                disp = disp + gravity * (0.5f * sim.gravityScale * dt * dt);
-            disp = ApplyLinearLocks(disp, body.flags);
-            const f32 dispLenSq = Vector3LengthSq(VectorSingle(disp, 0.0f)).x;
-            const f32 fastThresh = Max(sim.minExtent() * 0.5f, s_LinearSlop * 4.0f);
-            isFast = dispLenSq > fastThresh * fastThresh;
-            if(isBullet || isFast){
-                f32 maxDist = s_MaxSweptSpeculativeDistance;
-                if(isBullet)
-                    maxDist = s_MaxBulletSweepDistance;
-                if(dispLenSq > maxDist * maxDist && dispLenSq > s_NormalizeEpsilonSq)
-                    disp = disp * (maxDist * Rsqrt(VectorSingle(dispLenSq)).x);
-                enlarge = true;
-            }
-        }
-        if(isFast || isBullet)
+        const b8 enlarge = EvaluateAndApplyBodyEnlargeStep(body, sim, state, gravity, dt, canEnlarge, globalCcd, isFastOrBullet, hadEnlarged, disp);
+        if(isFastOrBullet)
             anyFastOrBullet = true;
-
-        const b8 hadEnlarged = (body.flags & hasEnlargedBit) != 0u;
-        ApplyBodyEnlargeFlags(body, sim, state, isFast, fastBit, speedCapBit, toiBit);
 
         if(enlarge || hadEnlarged)
             UpdateEnlargedBodyShapes(world, body, enlarge, disp);
@@ -650,39 +669,14 @@ void EnlargeFastAndBulletBroadphaseBoundsWithScheduler(mut PhysicsWorld world, i
             awakeCount,
             grain,
             lambda[mut bodiesMut, mut simsMut, mut statesMut, mut disps, mut actions, in gravity, in dt, in canEnlarge, in globalCcd](in usize i) -> void{
-                const u32 fastBit = cast<u32>(BodyFlags::IsFast);
-                const u32 speedCapBit = cast<u32>(BodyFlags::IsSpeedCapped);
-                const u32 toiBit = cast<u32>(BodyFlags::HadTimeOfImpact);
-                const u32 bulletBit = cast<u32>(BodyFlags::IsBullet);
-                const u32 hasEnlargedBit = cast<u32>(BodyFlags::HasEnlargedShapeAabb);
                 mut BodySim sim = simsMut[i];
                 mut BodyState state = statesMut[i];
                 mut Body body = bodiesMut[sim.bodyId];
 
-                const b8 isBullet = ((body.flags & bulletBit) != 0u) || (globalCcd && body.type == BodyType::Dynamic);
-                b8 isFast = false;
-                b8 enlarge = false;
+                b8 isFastOrBullet = false;
+                b8 hadEnlarged = false;
                 VectorSingle disp(0.0f);
-                if(canEnlarge && body.type != BodyType::Static){
-                    disp = VectorSingle(state.linearVelocity) * dt;
-                    if(body.type == BodyType::Dynamic)
-                        disp = disp + gravity * (0.5f * sim.gravityScale * dt * dt);
-                    disp = ApplyLinearLocks(disp, body.flags);
-                    const f32 dispLenSq = Vector3LengthSq(VectorSingle(disp, 0.0f)).x;
-                    const f32 fastThresh = Max(sim.minExtent() * 0.5f, s_LinearSlop * 4.0f);
-                    isFast = dispLenSq > fastThresh * fastThresh;
-                    if(isBullet || isFast){
-                        f32 maxDist = s_MaxSweptSpeculativeDistance;
-                        if(isBullet)
-                            maxDist = s_MaxBulletSweepDistance;
-                        if(dispLenSq > maxDist * maxDist && dispLenSq > s_NormalizeEpsilonSq)
-                            disp = disp * (maxDist * Rsqrt(VectorSingle(dispLenSq)).x);
-                        enlarge = true;
-                    }
-                }
-
-                const b8 hadEnlarged = (body.flags & hasEnlargedBit) != 0u;
-                ApplyBodyEnlargeFlags(body, sim, state, isFast, fastBit, speedCapBit, toiBit);
+                const b8 enlarge = EvaluateAndApplyBodyEnlargeStep(body, sim, state, gravity, dt, canEnlarge, globalCcd, isFastOrBullet, hadEnlarged, disp);
 
                 u8 act = 0u;
                 if(enlarge){
@@ -692,7 +686,7 @@ void EnlargeFastAndBulletBroadphaseBoundsWithScheduler(mut PhysicsWorld world, i
                 else if(hadEnlarged){
                     act = 1u;
                 }
-                if(isFast || isBullet)
+                if(isFastOrBullet)
                     act |= 4u;
                 actions[i] = act;
             },
@@ -2685,6 +2679,94 @@ b8 ComputeManifoldHasTouchingPoint(in Manifold m, in f32 touchThreshold){
     return minSep <= touchThreshold;
 }
 
+void SyncContactWakeGraphAndIsland(
+    mut PhysicsWorld world,
+    in u32 cId,
+    in b8 hasAnyPoint,
+    in b8 isTouching,
+    mut b8 outAnyBodyWoke
+){
+    mut Contact c = world.m_contacts[cId];
+    if(hasAnyPoint){
+        const u32 bodyIdA = c.edges[0u].bodyId;
+        const u32 bodyIdB = c.edges[1u].bodyId;
+        const b8 awakeA = IsBodyAwakeForWaking(world, bodyIdA);
+        const b8 awakeB = IsBodyAwakeForWaking(world, bodyIdB);
+        if(awakeA && world.m_bodies[bodyIdB].setIndex >= 3u){
+            WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, bodyIdB);
+            outAnyBodyWoke = true;
+        }
+        else if(awakeB && world.m_bodies[bodyIdA].setIndex >= 3u){
+            WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, bodyIdA);
+            outAnyBodyWoke = true;
+        }
+        const b8 hasAwakeDynamic =
+            (world.m_bodies[bodyIdA].type == BodyType::Dynamic && world.m_bodies[bodyIdA].setIndex == s_AwakeSetIndex)
+            || (world.m_bodies[bodyIdB].type == BodyType::Dynamic && world.m_bodies[bodyIdB].setIndex == s_AwakeSetIndex)
+        ;
+        if(hasAwakeDynamic && c.islandId == s_NullIndex && isTouching){
+            LinkContactToIslandWithGraph(
+                world.m_graph,
+                world.m_bodies,
+                world.m_islands,
+                world.m_freeIslandIds,
+                world.m_solverSets,
+                world.m_freeSolverSetIds,
+                world.m_contacts,
+                world.m_joints,
+                cId
+            );
+        }
+        if(hasAwakeDynamic && c.colorIndex == s_NullIndex)
+            AddContactToGraph(world.m_graph, world.m_bodies, world.m_contacts[cId]);
+    }
+    else{
+        if(c.colorIndex != s_NullIndex)
+            RemoveContactFromGraph(world.m_graph, world.m_bodies, world.m_contacts, cId);
+        if(c.islandId != s_NullIndex)
+            UnlinkContactFromIsland(world.m_islands, world.m_solverSets, world.m_contacts, cId);
+    }
+}
+
+void EmitContactTouchTransitionEvents(
+    mut PhysicsWorld world,
+    in u32 cId,
+    in b8 emitTouchTransition,
+    in b8 emitPersist,
+    in b8 isTouching
+){
+    in Contact c = world.m_contacts[cId];
+    const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
+    if(emitTouchTransition){
+        if(isSensor){
+            EmitSensorTouchEvents(world, c, isTouching);
+        }
+        else if(isTouching){
+            ContactBeginTouchEvent ev;
+            ev.shapeIdA = world.makeShapeId(c.shapeIdA);
+            ev.shapeIdB = world.makeShapeId(c.shapeIdB);
+            world.m_contactBeginEvents.push_back(ev);
+        }
+        else{
+            ContactEndTouchEvent ev;
+            ev.shapeIdA = world.makeShapeId(c.shapeIdA);
+            ev.shapeIdB = world.makeShapeId(c.shapeIdB);
+            world.m_contactEndEvents.push_back(ev);
+        }
+    }
+    else if(emitPersist){
+        if(isSensor){
+            EmitSensorStayEvents(world, c);
+        }
+        else{
+            ContactPersistEvent ev;
+            ev.shapeIdA = world.makeShapeId(c.shapeIdA);
+            ev.shapeIdB = world.makeShapeId(c.shapeIdB);
+            world.m_contactPersistEvents.push_back(ev);
+        }
+    }
+}
+
 void FinalizeContactTouchingWakeGraphAndEvents(mut PhysicsWorld world, in u32 cId, in b8 wasTouching, in b8 hasAnyPoint, in b8 isTouching){
     mut Contact c = world.m_contacts[cId];
     const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
@@ -2694,73 +2776,16 @@ void FinalizeContactTouchingWakeGraphAndEvents(mut PhysicsWorld world, in u32 cI
         c.flags &= ~cast<u32>(ContactFlags::Touching);
 
     if(!isSensor){
-        if(hasAnyPoint){
-            const u32 bodyIdA = c.edges[0u].bodyId;
-            const u32 bodyIdB = c.edges[1u].bodyId;
-            const b8 awakeA = IsBodyAwakeForWaking(world, bodyIdA);
-            const b8 awakeB = IsBodyAwakeForWaking(world, bodyIdB);
-            if(awakeA && world.m_bodies[bodyIdB].setIndex >= 3u)
-                WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, bodyIdB);
-            else if(awakeB && world.m_bodies[bodyIdA].setIndex >= 3u)
-                WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, bodyIdA);
-            const b8 hasAwakeDynamic =
-                (world.m_bodies[bodyIdA].type == BodyType::Dynamic && world.m_bodies[bodyIdA].setIndex == s_AwakeSetIndex)
-                || (world.m_bodies[bodyIdB].type == BodyType::Dynamic && world.m_bodies[bodyIdB].setIndex == s_AwakeSetIndex)
-            ;
-            if(hasAwakeDynamic && c.islandId == s_NullIndex && isTouching){
-                LinkContactToIslandWithGraph(
-                    world.m_graph,
-                    world.m_bodies,
-                    world.m_islands,
-                    world.m_freeIslandIds,
-                    world.m_solverSets,
-                    world.m_freeSolverSetIds,
-                    world.m_contacts,
-                    world.m_joints,
-                    cId
-                );
-            }
-            if(hasAwakeDynamic && c.colorIndex == s_NullIndex)
-                AddContactToGraph(world.m_graph, world.m_bodies, world.m_contacts[cId]);
-        }
-        else{
-            if(c.colorIndex != s_NullIndex)
-                RemoveContactFromGraph(world.m_graph, world.m_bodies, world.m_contacts, cId);
-            if(c.islandId != s_NullIndex)
-                UnlinkContactFromIsland(world.m_islands, world.m_solverSets, world.m_contacts, cId);
-        }
+        b8 unusedWoke = false;
+        SyncContactWakeGraphAndIsland(world, cId, hasAnyPoint, isTouching, unusedWoke);
     }
 
-    if(isSensor){
-        if((c.flags & cast<u32>(ContactFlags::EnableSensorEvents)) != 0u){
-            if(!wasTouching && isTouching)
-                EmitSensorTouchEvents(world, c, true);
-            else if(wasTouching && !isTouching)
-                EmitSensorTouchEvents(world, c, false);
-            else if(wasTouching && isTouching)
-                EmitSensorStayEvents(world, c);
-        }
-    }
-    else if((c.flags & cast<u32>(ContactFlags::EnableContactEvents)) != 0u){
-        if(!wasTouching && isTouching){
-            ContactBeginTouchEvent ev;
-            ev.shapeIdA = world.makeShapeId(c.shapeIdA);
-            ev.shapeIdB = world.makeShapeId(c.shapeIdB);
-            world.m_contactBeginEvents.push_back(ev);
-        }
-        else if(wasTouching && !isTouching){
-            ContactEndTouchEvent ev;
-            ev.shapeIdA = world.makeShapeId(c.shapeIdA);
-            ev.shapeIdB = world.makeShapeId(c.shapeIdB);
-            world.m_contactEndEvents.push_back(ev);
-        }
-        else if(wasTouching && isTouching){
-            ContactPersistEvent ev;
-            ev.shapeIdA = world.makeShapeId(c.shapeIdA);
-            ev.shapeIdB = world.makeShapeId(c.shapeIdB);
-            world.m_contactPersistEvents.push_back(ev);
-        }
-    }
+    const u32 cFlags = world.m_contacts[cId].flags;
+    b8 wantEvents = (cFlags & cast<u32>(ContactFlags::EnableContactEvents)) != 0u;
+    if(isSensor)
+        wantEvents = (cFlags & cast<u32>(ContactFlags::EnableSensorEvents)) != 0u;
+    if(wantEvents)
+        EmitContactTouchTransitionEvents(world, cId, wasTouching != isTouching, wasTouching && isTouching, isTouching);
 }
 
 b8 IsMultiManifoldShapeType(in ShapeType t){
@@ -3360,75 +3385,10 @@ void ProcessSingleContactTransition(mut PhysicsWorld world, mut b8 outAnyBodyWok
     const b8 isTouching = (c.flags & cast<u32>(ContactFlags::Touching)) != 0u;
     const b8 hasExtrasFlag = (c.flags & cast<u32>(ContactFlags::HasExtraManifolds)) != 0u;
     const b8 hasPoints = (c.manifold.pointCount() > 0u) || (!isSensor && hasExtrasFlag && !world.m_extraContactManifolds.empty() && world.m_extraContactManifolds.find(cId) != world.m_extraContactManifolds.end());
-    if(!isSensor && (txFlags & 1u) != 0u){
-        if(hasPoints){
-            const u32 bodyIdA = c.edges[0u].bodyId;
-            const u32 bodyIdB = c.edges[1u].bodyId;
-            const b8 awakeA = IsBodyAwakeForWaking(world, bodyIdA);
-            const b8 awakeB = IsBodyAwakeForWaking(world, bodyIdB);
-            if(awakeA && world.m_bodies[bodyIdB].setIndex >= 3u){
-                WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, bodyIdB);
-                outAnyBodyWoke = true;
-            }
-            else if(awakeB && world.m_bodies[bodyIdA].setIndex >= 3u){
-                WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, bodyIdA);
-                outAnyBodyWoke = true;
-            }
-            const b8 hasAwakeDynamic =
-                (world.m_bodies[bodyIdA].type == BodyType::Dynamic && world.m_bodies[bodyIdA].setIndex == s_AwakeSetIndex)
-                || (world.m_bodies[bodyIdB].type == BodyType::Dynamic && world.m_bodies[bodyIdB].setIndex == s_AwakeSetIndex)
-            ;
-            if(hasAwakeDynamic && c.islandId == s_NullIndex && isTouching){
-                LinkContactToIslandWithGraph(
-                    world.m_graph,
-                    world.m_bodies,
-                    world.m_islands,
-                    world.m_freeIslandIds,
-                    world.m_solverSets,
-                    world.m_freeSolverSetIds,
-                    world.m_contacts,
-                    world.m_joints,
-                    cId
-                );
-            }
-            if(hasAwakeDynamic && c.colorIndex == s_NullIndex)
-                AddContactToGraph(world.m_graph, world.m_bodies, world.m_contacts[cId]);
-        }
-        else{
-            if(c.colorIndex != s_NullIndex)
-                RemoveContactFromGraph(world.m_graph, world.m_bodies, world.m_contacts, cId);
-            if(c.islandId != s_NullIndex)
-                UnlinkContactFromIsland(world.m_islands, world.m_solverSets, world.m_contacts, cId);
-        }
-    }
-    if((txFlags & 2u) != 0u){
-        if(isSensor){
-            EmitSensorTouchEvents(world, world.m_contacts[cId], isTouching);
-        }
-        else if(isTouching){
-            ContactBeginTouchEvent ev;
-            ev.shapeIdA = world.makeShapeId(c.shapeIdA);
-            ev.shapeIdB = world.makeShapeId(c.shapeIdB);
-            world.m_contactBeginEvents.push_back(ev);
-        }
-        else{
-            ContactEndTouchEvent ev;
-            ev.shapeIdA = world.makeShapeId(c.shapeIdA);
-            ev.shapeIdB = world.makeShapeId(c.shapeIdB);
-            world.m_contactEndEvents.push_back(ev);
-        }
-    }
-    else if((txFlags & 4u) != 0u){
-        if(isSensor){
-            EmitSensorStayEvents(world, world.m_contacts[cId]);
-        }
-        else{
-            ContactPersistEvent ev;
-            ev.shapeIdA = world.makeShapeId(c.shapeIdA);
-            ev.shapeIdB = world.makeShapeId(c.shapeIdB);
-            world.m_contactPersistEvents.push_back(ev);
-        }
-    }
+    if(!isSensor && (txFlags & 1u) != 0u)
+        SyncContactWakeGraphAndIsland(world, cId, hasPoints, isTouching, outAnyBodyWoke);
+    if((txFlags & 6u) != 0u)
+        EmitContactTouchTransitionEvents(world, cId, (txFlags & 2u) != 0u, (txFlags & 4u) != 0u, isTouching);
 }
 
 void RelinkAwokenActiveContact(mut PhysicsWorld world, in u32 cId){
@@ -4757,7 +4717,7 @@ void BuildDirtyAwakeBulletShapeEntries(in PhysicsWorld world, mut Vector<AwakeBr
     }
 }
 
-Sweep3D MakeBodySweep3D(in Body b, in BodySim sim, in b8 allowMotion){
+Sweep3D MakeBodySweep3D(in BodySim sim, in b8 allowMotion){
     Sweep3D sweep;
     const VectorSingle center = sim.center();
     if(allowMotion){
@@ -4975,7 +4935,7 @@ b8 EvalBulletContinuousCandidateShapeB(
         return true;
 
     in BodySim simB = worldAlias.m_solverSets[bB.setIndex].sims[bB.localIndex];
-    const Sweep3D sweepB = MakeBodySweep3D(bB, simB, bB.type != BodyType::Static && bB.setIndex == s_AwakeSetIndex && (bB.flags & cast<u32>(BodyFlags::HadTimeOfImpact)) == 0u);
+    const Sweep3D sweepB = MakeBodySweep3D(simB, bB.type != BodyType::Static && bB.setIndex == s_AwakeSetIndex && (bB.flags & cast<u32>(BodyFlags::HadTimeOfImpact)) == 0u);
 
     const b8 sweepBNonRotating =
         sweepB.q0.x == sweepB.q1.x
@@ -5804,7 +5764,7 @@ void SolveBulletToiCoupledJoints(
                         if(bMut.setIndex == s_AwakeSetIndex && (bMut.flags & toiBit) == 0u){
                             mut BodySim simO = world.m_solverSets[s_AwakeSetIndex].sims[bMut.localIndex];
                             mut BodyState stateO = world.m_solverSets[s_AwakeSetIndex].states[bMut.localIndex];
-                            const Sweep3D sweepO = MakeBodySweep3D(bMut, simO, true);
+                            const Sweep3D sweepO = MakeBodySweep3D(simO, true);
                             VectorSingle hitPosO(0.0f);
                             VectorSingle hitRotO(0.0f, 0.0f, 0.0f, 1.0f);
                             EvalSweepTransformValues(VectorSingle(sweepO.c0), VectorSingle(sweepO.c1), VectorSingle(sweepO.q0), VectorSingle(sweepO.q1), VectorSingle(sweepO.localCenter), bestT, hitPosO, hitRotO);
@@ -6467,7 +6427,7 @@ void EmitContinuousSensorPassThroughPairsForSet(mut PhysicsWorld world, in Span<
         sweepA.q1 = simA.transform.rotation;
         sweepA.localCenter = f32x4(simA.localCenter(), 0.0f);
 
-        const Sweep3D sweepB = MakeBodySweep3D(bB, simB, bB.type != BodyType::Static && bB.setIndex == s_AwakeSetIndex);
+        const Sweep3D sweepB = MakeBodySweep3D(simB, bB.type != BodyType::Static && bB.setIndex == s_AwakeSetIndex);
 
         VectorSingle posStartA(0.0f);
         VectorSingle rotStartA(0.0f, 0.0f, 0.0f, 1.0f);

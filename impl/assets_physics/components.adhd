@@ -273,16 +273,6 @@ class GpuRenderTransformExportComponentAsset : IComponent{
 }
 
 [serialize]
-class PhysicsVec4Binary{
-    public f32x4 value(0.0f, 0.0f, 0.0f, 0.0f);
-}
-
-[serialize]
-class PhysicsU32Binary{
-    public u32 value = 0u;
-}
-
-[serialize]
 class RigidBodyComponentPayloadBinary{
     public f32x4 linearVelocity(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 angularVelocity(0.0f, 0.0f, 0.0f, 0.0f);

@@ -61,6 +61,20 @@ groupshared uint s_RadixAux[256];
 groupshared uint s_BoundsMin[3];
 groupshared uint s_BoundsMax[3];
 
+void nwbPhysicsLbvhGroupPrefixScan64(const uint localTid, const uint val){
+    s_RadixAux[localTid] = val;
+    GroupMemoryBarrierWithGroupSync();
+    uint scanVal = val;
+    [unroll]
+    for(uint offset = 1u; offset < 64u; offset <<= 1u){
+        const uint addVal = (localTid >= offset) ? s_RadixAux[localTid - offset] : 0u;
+        GroupMemoryBarrierWithGroupSync();
+        scanVal += addVal;
+        s_RadixAux[localTid] = scanVal;
+        GroupMemoryBarrierWithGroupSync();
+    }
+}
+
 void nwbPhysicsLbvhLocalBitonicStep(
     const uint localTid,
     const uint blockBase,
@@ -300,18 +314,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
                 const uint v2 = s_RadixHist[bBase + 2u];
                 const uint v3 = s_RadixHist[bBase + 3u];
                 const uint subTot = v0 + v1 + v2 + v3;
-                s_RadixAux[localTid] = subTot;
-                GroupMemoryBarrierWithGroupSync();
-
-                uint scanVal = subTot;
-                [unroll]
-                for(uint offset = 1u; offset < 64u; offset <<= 1u){
-                    const uint addVal = (localTid >= offset) ? s_RadixAux[localTid - offset] : 0u;
-                    GroupMemoryBarrierWithGroupSync();
-                    scanVal += addVal;
-                    s_RadixAux[localTid] = scanVal;
-                    GroupMemoryBarrierWithGroupSync();
-                }
+                nwbPhysicsLbvhGroupPrefixScan64(localTid, subTot);
 
                 const uint lanePrefix = running + ((localTid > 0u) ? s_RadixAux[localTid - 1u] : 0u);
                 s_RadixHist[bBase + 0u] = lanePrefix;
@@ -366,18 +369,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
         const uint v2 = s_RadixHist[bBase + 2u];
         const uint v3 = s_RadixHist[bBase + 3u];
         const uint subTot = v0 + v1 + v2 + v3;
-        s_RadixAux[localTid] = subTot;
-        GroupMemoryBarrierWithGroupSync();
-
-        uint scanVal = subTot;
-        [unroll]
-        for(uint offset = 1u; offset < 64u; offset <<= 1u){
-            const uint addVal = (localTid >= offset) ? s_RadixAux[localTid - offset] : 0u;
-            GroupMemoryBarrierWithGroupSync();
-            scanVal += addVal;
-            s_RadixAux[localTid] = scanVal;
-            GroupMemoryBarrierWithGroupSync();
-        }
+        nwbPhysicsLbvhGroupPrefixScan64(localTid, subTot);
 
         const uint basePrefix = (localTid > 0u) ? s_RadixAux[localTid - 1u] : 0u;
         const uint outBase = numBlocks * 256u + bBase;
@@ -434,18 +426,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
                 s_RadixLocalHist[segBase + i] = sum;
                 sum += c;
             }
-            s_RadixAux[localTid] = sum;
-            GroupMemoryBarrierWithGroupSync();
-
-            uint scanVal = sum;
-            [unroll]
-            for(uint offset = 1u; offset < 64u; offset <<= 1u){
-                const uint addVal = (localTid >= offset) ? s_RadixAux[localTid - offset] : 0u;
-                GroupMemoryBarrierWithGroupSync();
-                scanVal += addVal;
-                s_RadixAux[localTid] = scanVal;
-                GroupMemoryBarrierWithGroupSync();
-            }
+            nwbPhysicsLbvhGroupPrefixScan64(localTid, sum);
 
             const uint segPrefix = (localTid > 0u) ? s_RadixAux[localTid - 1u] : 0u;
             for(uint i = 0u; i < 16u; ++i)

@@ -10,9 +10,8 @@
 
 
 #include "constants.h"
+#include "common/math.slangi"
 #include "bindless/bindless_heap.slangi"
-#include "mesh/meshlet_payload.slangi"
-#include "mesh/runtime_bounds_constants.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -289,13 +288,15 @@ struct NwbPhysicsGpuFluidVolume{
 [[vk::binding(NWB_BINDLESS_HEAP_BINDING_STORAGE_BUFFER, NWB_BINDLESS_HEAP_RESOURCE_SET)]] RWStructuredBuffer<NwbPhysicsGpuForceField, Std430DataLayout> g_NwbPhysicsForceFieldBuffers[];
 [[vk::binding(NWB_BINDLESS_HEAP_BINDING_STORAGE_BUFFER, NWB_BINDLESS_HEAP_RESOURCE_SET)]] RWStructuredBuffer<NwbPhysicsGpuFluidVolume, Std430DataLayout> g_NwbPhysicsFluidVolumeBuffers[];
 [[vk::binding(NWB_BINDLESS_HEAP_BINDING_STORAGE_BUFFER, NWB_BINDLESS_HEAP_RESOURCE_SET)]] RWStructuredBuffer<NwbPhysicsGpuSoftBendConstraint, Std430DataLayout> g_NwbPhysicsSoftBendConstraintBuffers[];
-[[vk::binding(NWB_BINDLESS_HEAP_BINDING_STORAGE_BUFFER, NWB_BINDLESS_HEAP_RESOURCE_SET)]] RWStructuredBuffer<NwbMeshPosition, Std430DataLayout> g_NwbPhysicsMeshPosBuffers[];
-[[vk::binding(NWB_BINDLESS_HEAP_BINDING_STORAGE_BUFFER, NWB_BINDLESS_HEAP_RESOURCE_SET)]] RWStructuredBuffer<NwbMeshHalf4, Std430DataLayout> g_NwbPhysicsMeshHalf4Buffers[];
 #pragma warning(pop)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+float4 nwbPhysicsQuatConj(const float4 q){
+    return float4(-q.xyz, q.w);
+}
 
 float4 nwbPhysicsQuatMul(const float4 a, const float4 b){
     return float4(
@@ -313,13 +314,17 @@ float4 nwbPhysicsQuatNormalize(const float4 q){
     return float4(0.0f, 0.0f, 0.0f, 1.0f);
 }
 
+float4 nwbPhysicsCombineOptionalLocalRot(const float4 worldRot, const float4 localRot){
+    return (localRot.w >= 0.999999f) ? worldRot : nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(worldRot, localRot));
+}
+
 float3 nwbPhysicsQuatRotate(const float3 v, const float4 q){
     const float3 t = 2.0f * cross(q.xyz, v);
     return v + q.w * t + cross(q.xyz, t);
 }
 
 float3 nwbPhysicsQuatInvRotate(const float3 v, const float4 q){
-    return nwbPhysicsQuatRotate(v, float4(-q.xyz, q.w));
+    return nwbPhysicsQuatRotate(v, nwbPhysicsQuatConj(q));
 }
 
 void nwbPhysicsQuatToAxes(const float4 q, out float3 outX, out float3 outY, out float3 outZ){
@@ -420,6 +425,93 @@ bool nwbPhysicsIsNonCollidingBodyPair(const uint tableSlot, const uint tableMask
     return false;
 }
 
+float3 nwbPhysicsClampVecLen(const float3 v, const float maxLen){
+    const float lenSq = dot(v, v);
+    if(lenSq > maxLen * maxLen && lenSq > 1.0e-12f)
+        return v * (maxLen * rsqrt(lenSq));
+    return v;
+}
+
+void nwbPhysicsInvertSymmetric2(
+    const float k00,
+    const float k01,
+    const float k11,
+    const float detTol,
+    out float outM00,
+    out float outM01,
+    out float outM11
+){
+    const float det = k00 * k11 - k01 * k01;
+    if(isfinite(det) && det > detTol){
+        const float invDet = 1.0f / det;
+        outM00 = k11 * invDet;
+        outM01 = -k01 * invDet;
+        outM11 = k00 * invDet;
+        return;
+    }
+    outM00 = (k00 > 1.0e-12f) ? (1.0f / k00) : 0.0f;
+    outM01 = 0.0f;
+    outM11 = (k11 > 1.0e-12f) ? (1.0f / k11) : 0.0f;
+}
+
+float3 nwbPhysicsSafeInvDir(const float3 dir){
+    return float3(
+        abs(dir.x) > 1.0e-12f ? (1.0f / dir.x) : 1.0e30f,
+        abs(dir.y) > 1.0e-12f ? (1.0f / dir.y) : 1.0e30f,
+        abs(dir.z) > 1.0e-12f ? (1.0f / dir.z) : 1.0e30f
+    );
+}
+
+bool nwbPhysicsRayAabbSlab(
+    const float3 origin,
+    const float3 invDir,
+    const float3 bMin,
+    const float3 bMax,
+    const float minFrac,
+    const float maxFrac,
+    out float outTEnter,
+    out float outTExit
+){
+    const float3 t0 = (bMin - origin) * invDir;
+    const float3 t1 = (bMax - origin) * invDir;
+    const float3 tSmall = min(t0, t1);
+    const float3 tLarge = max(t0, t1);
+    outTEnter = max(minFrac, max(tSmall.x, max(tSmall.y, tSmall.z)));
+    outTExit = min(maxFrac, min(tLarge.x, min(tLarge.y, tLarge.z)));
+    return outTEnter <= outTExit;
+}
+
+uint nwbPhysicsHullVertexCount(const NwbPhysicsGpuShapeProxy proxy){
+    if((proxy.bodyIndexTypeShape.w & NWB_PHYSICS_SHAPE_FLAG_IS_BOX) != 0u)
+        return 8u;
+    return asuint(proxy.localRotationOrMeta.x) & 0xffu;
+}
+
+uint nwbPhysicsHullFaceCount(const NwbPhysicsGpuShapeProxy proxy){
+    if((proxy.bodyIndexTypeShape.w & NWB_PHYSICS_SHAPE_FLAG_IS_BOX) != 0u)
+        return 6u;
+    return (asuint(proxy.localRotationOrMeta.x) >> 8u) & 0xffu;
+}
+
+float4 nwbPhysicsHullLocalFacePlane(const NwbPhysicsGpuShapeProxy proxy, const uint hullVertexSlot, const uint faceIdx){
+    if((proxy.bodyIndexTypeShape.w & NWB_PHYSICS_SHAPE_FLAG_IS_BOX) != 0u){
+        const float3 h = proxy.localExtentOrP1.xyz;
+        float3 localN = float3(1.0f, 0.0f, 0.0f);
+        float off = h.x;
+        if(faceIdx == 0u){ localN = float3(1.0f, 0.0f, 0.0f); off = h.x; }
+        else if(faceIdx == 1u){ localN = float3(-1.0f, 0.0f, 0.0f); off = h.x; }
+        else if(faceIdx == 2u){ localN = float3(0.0f, 1.0f, 0.0f); off = h.y; }
+        else if(faceIdx == 3u){ localN = float3(0.0f, -1.0f, 0.0f); off = h.y; }
+        else if(faceIdx == 4u){ localN = float3(0.0f, 0.0f, 1.0f); off = h.z; }
+        else{ localN = float3(0.0f, 0.0f, -1.0f); off = h.z; }
+        const float3 rotN = nwbPhysicsQuatRotate(localN, proxy.localRotationOrMeta);
+        return float4(rotN, off + dot(rotN, proxy.localCenterRadius.xyz));
+    }
+    const uint vOffset = proxy.filterData.w;
+    const uint vCount = nwbPhysicsHullVertexCount(proxy);
+    return g_NwbPhysicsFloat4Buffers[hullVertexSlot][vOffset + vCount + faceIdx];
+}
+
 float3 nwbPhysicsSafeNormal(const float3 v, const float3 fallback){
     const float lenSq = dot(v, v);
     if(lenSq > 1.0e-12f)
@@ -454,41 +546,58 @@ float3 nwbPhysicsClosestPointOnSegment(const float3 p, const float3 a, const flo
     return nwbPhysicsClosestPointOnSegment(p, a, b, dummyT);
 }
 
-float3 nwbPhysicsClosestPointOnTriangle(const float3 p, const float3 a, const float3 b, const float3 c){
+float3 nwbPhysicsClosestPointBaryTriangle(const float3 p, const float3 a, const float3 b, const float3 c){
     const float3 ab = b - a;
     const float3 ac = c - a;
     const float3 ap = p - a;
     const float d1 = dot(ab, ap);
     const float d2 = dot(ac, ap);
     if(d1 <= 0.0f && d2 <= 0.0f)
-        return a;
+        return float3(1.0f, 0.0f, 0.0f);
 
     const float3 bp = p - b;
     const float d3 = dot(ab, bp);
     const float d4 = dot(ac, bp);
     if(d3 >= 0.0f && d4 <= d3)
-        return b;
+        return float3(0.0f, 1.0f, 0.0f);
 
     const float vc = d1 * d4 - d3 * d2;
-    if(vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f)
-        return a + ab * (d1 / (d1 - d3));
+    if(vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f){
+        const float v = d1 / (d1 - d3);
+        return float3(1.0f - v, v, 0.0f);
+    }
 
     const float3 cp = p - c;
     const float d5 = dot(ab, cp);
     const float d6 = dot(ac, cp);
     if(d6 >= 0.0f && d5 <= d6)
-        return c;
+        return float3(0.0f, 0.0f, 1.0f);
 
     const float vb = d5 * d2 - d1 * d6;
-    if(vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f)
-        return a + ac * (d2 / (d2 - d6));
+    if(vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f){
+        const float w = d2 / (d2 - d6);
+        return float3(1.0f - w, 0.0f, w);
+    }
 
     const float va = d3 * d6 - d5 * d4;
-    if(va <= 0.0f && (d4 - d3) >= 0.0f && (d5 - d6) >= 0.0f)
-        return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+    if(va <= 0.0f && (d4 - d3) >= 0.0f && (d5 - d6) >= 0.0f){
+        const float denomBc = (d4 - d3) + (d5 - d6);
+        const float w = (denomBc > 1.0e-12f) ? ((d4 - d3) / denomBc) : 0.0f;
+        return float3(0.0f, 1.0f - w, w);
+    }
 
-    const float denom = 1.0f / max(va + vb + vc, 1.0e-12f);
-    return a + ab * (vb * denom) + ac * (vc * denom);
+    const float denom = va + vb + vc;
+    if(denom <= 1.0e-12f)
+        return float3(1.0f, 0.0f, 0.0f);
+    const float invDenom = 1.0f / denom;
+    const float v = vb * invDenom;
+    const float w = vc * invDenom;
+    return float3(1.0f - v - w, v, w);
+}
+
+float3 nwbPhysicsClosestPointOnTriangle(const float3 p, const float3 a, const float3 b, const float3 c){
+    const float3 bary = nwbPhysicsClosestPointBaryTriangle(p, a, b, c);
+    return a * bary.x + b * bary.y + c * bary.z;
 }
 
 struct NwbPhysicsHfHeader{
@@ -540,13 +649,9 @@ uint nwbPhysicsClosedMeshRayVote(
         const uint nodeRel = stack[--sp];
         const float4 n0 = g_NwbPhysicsFloat4Buffers[meshNodeSlot][(nodeBase + nodeRel) * 2u + 0u];
         const float4 n1 = g_NwbPhysicsFloat4Buffers[meshNodeSlot][(nodeBase + nodeRel) * 2u + 1u];
-        const float3 t0 = (n0.xyz - localPoint) * invDir;
-        const float3 t1 = (n1.xyz - localPoint) * invDir;
-        const float3 tSmall = min(t0, t1);
-        const float3 tLarge = max(t0, t1);
-        const float tEnter = max(0.0f, max(tSmall.x, max(tSmall.y, tSmall.z)));
-        const float tExit = min(tLarge.x, min(tLarge.y, tLarge.z));
-        if(tExit < tEnter)
+        float tEnter;
+        float tExit;
+        if(!nwbPhysicsRayAabbSlab(localPoint, invDir, n0.xyz, n1.xyz, 0.0f, 1.0e38f, tEnter, tExit))
             continue;
 
         const uint meta = asuint(n1.w);
@@ -1072,6 +1177,61 @@ bool nwbPhysicsFindClosestPointInMeshBvh(
     return found;
 }
 
+bool nwbPhysicsFindClosedMeshClosestPoint(
+    const uint nodeBase,
+    const uint triBase,
+    const uint meshNodeSlot,
+    const uint meshTriSlot,
+    const float3 localPoint,
+    inout uint stack[NWB_PHYSICS_MESH_BVH_STACK_SIZE],
+    inout float stackDistSq[NWB_PHYSICS_MESH_BVH_STACK_SIZE],
+    out float3 outPt,
+    out float3 outTriN,
+    out uint outLocalTriIdx,
+    out float3 outBary,
+    out float outBestDistSq,
+    out bool outOverflow
+){
+    outPt = float3(0.0f, 0.0f, 0.0f);
+    outTriN = float3(0.0f, 1.0f, 0.0f);
+    outLocalTriIdx = NWB_PHYSICS_INVALID_INDEX;
+    outBary = float3(0.0f, 0.0f, 0.0f);
+    outBestDistSq = 1.0e30f;
+    outOverflow = false;
+    float3 unusedDiff = float3(0.0f, 0.0f, 0.0f);
+    float3 bestCross = float3(0.0f, 1.0f, 0.0f);
+    float3 bestTv0 = float3(0.0f, 0.0f, 0.0f);
+    float3 bestTv1 = float3(0.0f, 0.0f, 0.0f);
+    float3 bestTv2 = float3(0.0f, 0.0f, 0.0f);
+    const bool found = nwbPhysicsFindClosestPointInMeshBvh(
+        nodeBase,
+        triBase,
+        meshNodeSlot,
+        meshTriSlot,
+        localPoint,
+        1.0e30f,
+        false,
+        true,
+        stack,
+        stackDistSq,
+        outPt,
+        unusedDiff,
+        bestCross,
+        outLocalTriIdx,
+        outBestDistSq,
+        bestTv0,
+        bestTv1,
+        bestTv2,
+        outOverflow
+    );
+    if(found){
+        outTriN = nwbPhysicsSafeNormal(bestCross, float3(0.0f, 1.0f, 0.0f));
+        const float3 bw = nwbPhysicsClosestPointBaryTriangle(outPt, bestTv0, bestTv1, bestTv2);
+        outBary = float3(bw.y, bw.z, bw.x);
+    }
+    return found;
+}
+
 float nwbPhysicsHfReadRawHeight(
     const uint dataSlot,
     const uint hfBase,
@@ -1101,6 +1261,97 @@ bool nwbPhysicsHfIsCellHoleBitSet(
     const float4 pack = g_NwbPhysicsFloat4Buffers[dataSlot][holeBase + (wordIdx >> 2u)];
     const uint word = asuint(nwbPhysicsSelectFloat4Lane(pack, wordIdx & 3u));
     return (word & (1u << (cellIdx & 31u))) != 0u;
+}
+
+bool nwbPhysicsHfComputeCellRange(
+    const uint cols,
+    const uint rows,
+    const float3 hfOrigin,
+    const float sx,
+    const float sz,
+    const float2 minXZ,
+    const float2 maxXZ,
+    out uint outCx0,
+    out uint outCx1,
+    out uint outCz0,
+    out uint outCz1
+){
+    outCx0 = 0u;
+    outCx1 = 0u;
+    outCz0 = 0u;
+    outCz1 = 0u;
+    const int maxCellX = int(cols - 2u);
+    const int maxCellZ = int(rows - 2u);
+    const int rawCx0 = int(floor((minXZ.x - hfOrigin.x) / sx));
+    const int rawCx1 = int(floor((maxXZ.x - hfOrigin.x) / sx));
+    const int rawCz0 = int(floor((minXZ.y - hfOrigin.z) / sz));
+    const int rawCz1 = int(floor((maxXZ.y - hfOrigin.z) / sz));
+    if(rawCx1 < 0 || rawCx0 > maxCellX || rawCz1 < 0 || rawCz0 > maxCellZ)
+        return false;
+    outCx0 = uint(max(rawCx0, 0));
+    outCx1 = uint(min(rawCx1, maxCellX));
+    outCz0 = uint(max(rawCz0, 0));
+    outCz1 = uint(min(rawCz1, maxCellZ));
+    return outCx0 <= outCx1 && outCz0 <= outCz1;
+}
+
+bool nwbPhysicsHfStepRowCachedCell(
+    const uint dataSlot,
+    const uint hfBase,
+    const uint cols,
+    const uint rows,
+    const float3 hfOrigin,
+    const float sx,
+    const float sz,
+    const float sy,
+    const uint hfFlags,
+    const uint cx,
+    const uint cz,
+    const float z0,
+    const float z1,
+    inout bool inoutHasLeftCol,
+    inout float3 inoutLeftV0,
+    inout float3 inoutLeftV1,
+    out float3 outV00,
+    out float3 outV10,
+    out float3 outV01,
+    out float3 outV11
+){
+    const float3 zeroVec = float3(0.0f, 0.0f, 0.0f);
+    outV00 = zeroVec;
+    outV10 = zeroVec;
+    outV01 = zeroVec;
+    outV11 = zeroVec;
+    if(nwbPhysicsHfIsCellHoleBitSet(dataSlot, hfBase, cols, rows, hfFlags, cx, cz)){
+        inoutHasLeftCol = false;
+        return false;
+    }
+    const float x0 = hfOrigin.x + float(cx) * sx;
+    const float x1 = x0 + sx;
+    if(!inoutHasLeftCol){
+        const float r00 = nwbPhysicsHfReadRawHeight(dataSlot, hfBase, cols, cx, cz);
+        const float r01 = nwbPhysicsHfReadRawHeight(dataSlot, hfBase, cols, cx, cz + 1u);
+        if(!all(isfinite(float2(r00, r01)))){
+            inoutHasLeftCol = false;
+            return false;
+        }
+        inoutLeftV0 = float3(x0, hfOrigin.y + r00 * sy, z0);
+        inoutLeftV1 = float3(x0, hfOrigin.y + r01 * sy, z1);
+        inoutHasLeftCol = true;
+    }
+    const float r10 = nwbPhysicsHfReadRawHeight(dataSlot, hfBase, cols, cx + 1u, cz);
+    const float r11 = nwbPhysicsHfReadRawHeight(dataSlot, hfBase, cols, cx + 1u, cz + 1u);
+    if(!all(isfinite(float2(r10, r11)))){
+        inoutHasLeftCol = false;
+        return false;
+    }
+    outV00 = inoutLeftV0;
+    outV01 = inoutLeftV1;
+    outV10 = float3(x1, hfOrigin.y + r10 * sy, z0);
+    outV11 = float3(x1, hfOrigin.y + r11 * sy, z1);
+    inoutLeftV0 = outV10;
+    inoutLeftV1 = outV11;
+    return true;
 }
 
 bool nwbPhysicsHfLoadCellVertices(

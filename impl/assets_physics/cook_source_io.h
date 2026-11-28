@@ -116,6 +116,24 @@ inline void ResolvePhysicsSourcePath(
     outPath = combined.lexicallyNormal();
 }
 
+template<typename VecT, typename PtrT = typename VecT::value_type>
+[[nodiscard]] inline PtrT* AllocAppendCallback(VecT* vec, const usize count)noexcept{
+    if(count == 0u)
+        return nullptr;
+    const usize oldSize = vec->size();
+    vec->resize(oldSize + count, PtrT{});
+    return vec->data() + oldSize;
+}
+
+template<typename ContainerT, typename ElemT = typename ContainerT::value_type>
+[[nodiscard]] inline ElemT* AllocResizeCallback(void* user, const usize count)noexcept{
+    auto* c = static_cast<ContainerT*>(user);
+    c->resize(count);
+    if(count == 0u)
+        return nullptr;
+    return c->data();
+}
+
 template<typename PathArenaT, typename VertArenaT, typename IdxArenaT, typename MatArenaT>
 [[nodiscard]] inline b8 LoadExternalMeshFile(
     const ::Path<PathArenaT>& filePath,
@@ -154,32 +172,11 @@ template<typename PathArenaT, typename VertArenaT, typename IdxArenaT, typename 
         normalizeUnitsAndAxes,
         &ctx,
         [](void* user, const usize n){ static_cast<MeshOutContext*>(user)->verts->reserve(n); },
-        [](void* user, const usize count) -> Float4*{
-            if(count == 0u)
-                return nullptr;
-            auto* vec = static_cast<MeshOutContext*>(user)->verts;
-            const usize oldSize = vec->size();
-            vec->resize(oldSize + count, Float4(0.0f, 0.0f, 0.0f, 0.0f));
-            return vec->data() + oldSize;
-        },
+        [](void* user, const usize count) -> Float4*{ return AllocAppendCallback(static_cast<MeshOutContext*>(user)->verts, count); },
         [](void* user, const usize n){ static_cast<MeshOutContext*>(user)->indices->reserve(n); },
-        [](void* user, const usize count) -> u32*{
-            if(count == 0u)
-                return nullptr;
-            auto* vec = static_cast<MeshOutContext*>(user)->indices;
-            const usize oldSize = vec->size();
-            vec->resize(oldSize + count, 0u);
-            return vec->data() + oldSize;
-        },
+        [](void* user, const usize count) -> u32*{ return AllocAppendCallback(static_cast<MeshOutContext*>(user)->indices, count); },
         [](void* user, const usize n){ static_cast<MeshOutContext*>(user)->triMats->reserve(n); },
-        [](void* user, const usize count) -> u16*{
-            if(count == 0u)
-                return nullptr;
-            auto* vec = static_cast<MeshOutContext*>(user)->triMats;
-            const usize oldSize = vec->size();
-            vec->resize(oldSize + count, 0u);
-            return vec->data() + oldSize;
-        }
+        [](void* user, const usize count) -> u16*{ return AllocAppendCallback(static_cast<MeshOutContext*>(user)->triMats, count); }
     );
     if(!ok){
         outVertices.clear();
@@ -233,13 +230,7 @@ template<typename PathArenaT, typename HeightsArenaT>
         outCols,
         outRows,
         &outHeights,
-        [](void* user, const usize count) -> f32*{
-            Vector<f32, HeightsArenaT>* vec = static_cast<Vector<f32, HeightsArenaT>*>(user);
-            vec->resize(count, 0.0f);
-            if(count == 0u)
-                return nullptr;
-            return vec->data();
-        }
+        AllocResizeCallback<Vector<f32, HeightsArenaT>>
     );
     if(!ok){
         outHeights.clear();
@@ -277,13 +268,7 @@ template<typename PathArenaT, typename HeightsArenaT>
         heightMin,
         heightMax,
         &outHeights,
-        [](void* user, const usize count) -> f32*{
-            Vector<f32, HeightsArenaT>* vec = static_cast<Vector<f32, HeightsArenaT>*>(user);
-            vec->resize(count, 0.0f);
-            if(count == 0u)
-                return nullptr;
-            return vec->data();
-        }
+        AllocResizeCallback<Vector<f32, HeightsArenaT>>
     );
     if(!ok){
         outHeights.clear();
@@ -311,13 +296,7 @@ template<typename PathArenaT, typename HolesArenaT>
         threshold,
         channelMode,
         &outCellHoles,
-        [](void* user, const usize byteCount) -> u8*{
-            Vector<u8, HolesArenaT>* vec = static_cast<Vector<u8, HolesArenaT>*>(user);
-            vec->assign(byteCount, 0u);
-            if(byteCount == 0u)
-                return nullptr;
-            return vec->data();
-        }
+        AllocResizeCallback<Vector<u8, HolesArenaT>>
     );
     if(!ok){
         outCellHoles.clear();
@@ -337,13 +316,7 @@ template<typename PathArenaT, typename TextArenaT>
     const b8 ok = LoadPhysicsTextFileRaw(
         GenericNativeTextView(filePath.native(), pathText),
         &outText,
-        [](void* user, const usize count) -> char*{
-            auto* str = static_cast<AString<TextArenaT>*>(user);
-            str->resize(count);
-            if(count == 0u)
-                return nullptr;
-            return str->data();
-        }
+        AllocResizeCallback<AString<TextArenaT>>
     );
     if(!ok){
         outText.clear();
@@ -371,23 +344,9 @@ template<typename PathArenaT, typename VertArenaT, typename IdxArenaT>
         GenericNativeTextView(filePath.native(), pathText),
         &ctx,
         [](void* user, const usize n){ static_cast<TetOutContext*>(user)->verts->reserve(n); },
-        [](void* user, const usize count) -> Float4*{
-            if(count == 0u)
-                return nullptr;
-            auto* vec = static_cast<TetOutContext*>(user)->verts;
-            const usize oldSize = vec->size();
-            vec->resize(oldSize + count, Float4(0.0f, 0.0f, 0.0f, 0.0f));
-            return vec->data() + oldSize;
-        },
+        [](void* user, const usize count) -> Float4*{ return AllocAppendCallback(static_cast<TetOutContext*>(user)->verts, count); },
         [](void* user, const usize n){ static_cast<TetOutContext*>(user)->indices->reserve(n); },
-        [](void* user, const usize count) -> u32*{
-            if(count == 0u)
-                return nullptr;
-            auto* vec = static_cast<TetOutContext*>(user)->indices;
-            const usize oldSize = vec->size();
-            vec->resize(oldSize + count, 0u);
-            return vec->data() + oldSize;
-        }
+        [](void* user, const usize count) -> u32*{ return AllocAppendCallback(static_cast<TetOutContext*>(user)->indices, count); }
     );
     if(!ok){
         outVertices.clear();

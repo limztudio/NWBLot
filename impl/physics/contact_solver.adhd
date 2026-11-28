@@ -495,47 +495,16 @@ b8 PrepareContactConstraintSetup(
     outConstraint.staticFriction = -1.0f;
     if(mat.staticFriction > mat.friction && mat.staticFriction > 0.0f)
         outConstraint.staticFriction = mat.staticFriction;
-    outConstraint.frictionScale1 = 1.0f;
-    outConstraint.frictionScale2 = 1.0f;
-    if((mat.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u){
-        const VectorSingle dir(mat.frictionDirection.x, mat.frictionDirection.y, mat.frictionDirection.z, 0.0f);
-        const VectorSingle proj = VectorSingle(dir - outN * Vector3Dot(dir, outN).x, 0.0f);
-        const b8 hasTangentProj = Vector3LengthSq(proj).x > 1.0e-10f;
-        if(hasTangentProj){
-            outT1 = SafeNormalizeVec3(proj, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-            outT2 = SafeNormalizeVec3(Cross(outN, outT1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-        }
-        else{
-            ComputeTangentBasisFromUnitNormal(outN, outT1, outT2);
-        }
-        const VectorSingle afVec = Max(VectorSingle(mat.anisotropicFriction.x, mat.anisotropicFriction.y, mat.anisotropicFriction.z, 0.0f), VectorSingle(0.0f));
-        const f32 ax = afVec.x;
-        const f32 ay = afVec.y;
-        const f32 az = afVec.z;
-        if(Abs(VectorSingle(az - 1.0f)).x <= 1.0e-6f && hasTangentProj){
-            outConstraint.frictionScale1 = ax;
-            outConstraint.frictionScale2 = ay;
-        }
-        else{
-            const VectorSingle e0 = SafeNormalizeVec3(dir, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-            VectorSingle refUp(0.0f, 1.0f, 0.0f, 0.0f);
-            if(Abs(Vector3Dot(e0, refUp)).x > 0.99f)
-                refUp = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-            const VectorSingle e2 = SafeNormalizeVec3(Cross(e0, refUp), outT2);
-            const VectorSingle e1 = SafeNormalizeVec3(Cross(e2, e0), outT1);
-            const f32 c10 = Vector3Dot(outT1, e0).x;
-            const f32 c11 = Vector3Dot(outT1, e1).x;
-            const f32 c12 = Vector3Dot(outT1, e2).x;
-            const f32 c20 = Vector3Dot(outT2, e0).x;
-            const f32 c21 = Vector3Dot(outT2, e1).x;
-            const f32 c22 = Vector3Dot(outT2, e2).x;
-            outConstraint.frictionScale1 = Sqrt(ax * ax * c10 * c10 + ay * ay * c11 * c11 + az * az * c12 * c12);
-            outConstraint.frictionScale2 = Sqrt(ax * ax * c20 * c20 + ay * ay * c21 * c21 + az * az * c22 * c22);
-        }
-    }
-    else{
-        ComputeTangentBasisFromUnitNormal(outN, outT1, outT2);
-    }
+    ComputeAnisotropicFrictionBasisAndScales(
+        (mat.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u,
+        outN,
+        VectorSingle(mat.frictionDirection, 0.0f),
+        VectorSingle(mat.anisotropicFriction),
+        outT1,
+        outT2,
+        outConstraint.frictionScale1,
+        outConstraint.frictionScale2
+    );
     if((mat.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u){
         const VectorSingle sv(mat.surfaceVelocity.x, mat.surfaceVelocity.y, mat.surfaceVelocity.z, 0.0f);
         outConstraint.tangentVelocity1 += Vector3Dot(sv, outT1).x;

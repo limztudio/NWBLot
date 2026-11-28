@@ -362,46 +362,6 @@ class HeightfieldShape{
         return fallback;
     }
 
-    public void cellTriangles(
-        in u32 cx,
-        in u32 cz,
-        mut VectorSingle outA0,
-        mut VectorSingle outA1,
-        mut VectorSingle outA2,
-        mut VectorSingle outB0,
-        mut VectorSingle outB1,
-        mut VectorSingle outB2
-    )const{
-        const f32 x0 = this.originMaxY.x + cast<f32>(cx) * this.scaleMinMaxY.x;
-        const f32 x1 = this.originMaxY.x + cast<f32>(cx + 1u) * this.scaleMinMaxY.x;
-        const f32 z0 = this.originMaxY.z + cast<f32>(cz) * this.scaleMinMaxY.z;
-        const f32 z1 = this.originMaxY.z + cast<f32>(cz + 1u) * this.scaleMinMaxY.z;
-        const f32 h00 = this.sampleHeight(cx, cz);
-        const f32 h10 = this.sampleHeight(cx + 1u, cz);
-        const f32 h01 = this.sampleHeight(cx, cz + 1u);
-        const f32 h11 = this.sampleHeight(cx + 1u, cz + 1u);
-        const VectorSingle v00(x0, h00, z0, 0.0f);
-        const VectorSingle v10(x1, h10, z0, 0.0f);
-        const VectorSingle v01(x0, h01, z1, 0.0f);
-        const VectorSingle v11(x1, h11, z1, 0.0f);
-        if(!this.flipDiagonal){
-            outA0 = v00;
-            outA1 = v01;
-            outA2 = v10;
-            outB0 = v10;
-            outB1 = v01;
-            outB2 = v11;
-        }
-        else{
-            outA0 = v00;
-            outA1 = v01;
-            outA2 = v11;
-            outB0 = v00;
-            outB1 = v11;
-            outB2 = v10;
-        }
-    }
-
     public void rebuildTriangleEdgeFlags();
     public void updateTriangleEdgeFlagsBox(in u32 minCx, in u32 maxCx, in u32 minCz, in u32 maxCz);
 }
@@ -2407,6 +2367,80 @@ void PushHeightfieldASmoothedPoint(
     PushMeshCandidateWithTris(candPt, candAncA, candAncB, candN, sep, featureId, cellIdxA, triIdxB, candidates);
 }
 
+void CollideHeightfieldTargetCellTriangles<TriColliderFn>(
+    in HeightfieldShape hfA,
+    in u32 cx,
+    in u32 cz,
+    in u32 cellCols,
+    in b8 flipDiagA,
+    in VectorSingle qMin,
+    in VectorSingle qMax,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in VectorSingle posB,
+    in VectorSingle worldUpA,
+    in f32 maxDistance,
+    in ShapeId hfShapeIdA,
+    in b8 hasTriFilter,
+    in Optional<TriangleFilterCallback> triFilter,
+    in TriColliderFn collideTri,
+    mut f32 inoutDeepestSep,
+    mut VectorSingle inoutChosenNormal,
+    mut FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates
+){
+    const u32 cellIdx = cz * cellCols + cx;
+    if(hasTriFilter && !triFilter.value()(hfShapeIdA, cellIdx))
+        return;
+    VectorSingle v00(0.0f); VectorSingle v10(0.0f); VectorSingle v01(0.0f); VectorSingle v11(0.0f);
+    if(!LoadHeightfieldCellVerticesInYRange(hfA, cx, cz, qMin.y, qMax.y, v00, v10, v01, v11))
+        return;
+    for(usize ti = 0u; ti < 2u; ++ti){
+        VectorSingle tv0(0.0f);
+        VectorSingle tv1(0.0f);
+        VectorSingle tv2(0.0f);
+        ExtractHeightfieldCellTriangle(flipDiagA, ti, v00, v10, v01, v11, tv0, tv1, tv2);
+        if(!AabbOverlapsValues(Min(tv0, Min(tv1, tv2)), Max(tv0, Max(tv1, tv2)), qMin, qMax))
+            continue;
+        Array<f32x3u, 3u> triPts;
+        triPts[0u] = f32x3u(tv0); triPts[1u] = f32x3u(tv1); triPts[2u] = f32x3u(tv2);
+        const VectorSingle triN = ComputeHeightfieldTriNormal(tv0, tv1, tv2);
+        const VectorSingle triWorldN = SafeNormalizeVec3(Vector3Rotate(triN, rotA), worldUpA);
+        const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), hfA.thickness);
+        const Manifold triM = collideTri(triView);
+        if(triM.pointCount() == 0u)
+            continue;
+        const u8 edgeFlagsA = CachedHeightfieldTriangleEdgeFlags(hfA, cx, cz, ti, v00, v10, v01, v11, triN);
+        const VectorSingle nAtoB = triM.normal();
+        for(u32 pi = 0u; pi < triM.pointCount(); ++pi){
+            PushHeightfieldASmoothedPoint(
+                nAtoB,
+                triM.points[pi].point(),
+                triM.points[pi].anchorA(),
+                triM.points[pi].anchorB(),
+                triM.points[pi].separation(),
+                triM.pointId(pi),
+                cellIdx,
+                triM.materialTriangleB,
+                posA,
+                rotA,
+                posB,
+                worldUpA,
+                hfA.thickness,
+                maxDistance,
+                tv0,
+                tv1,
+                tv2,
+                triN,
+                triWorldN,
+                edgeFlagsA,
+                inoutDeepestSep,
+                inoutChosenNormal,
+                candidates
+            );
+        }
+    }
+}
+
 void CollideHeightfieldAgainstTarget<TriColliderFn>(
     in HeightfieldShape hfA,
     in VectorSingle posA,
@@ -2474,57 +2508,7 @@ void CollideHeightfieldAgainstTarget<TriColliderFn>(
                 const u32 r1 = Min(bz * 2u + 1u, maxCz);
                 for(u32 cz = r0; cz <= r1; ++cz){
                     for(u32 cx = c0; cx <= c1; ++cx){
-                        const u32 cellIdx = cz * cellCols + cx;
-                        if(hasTriFilter && !triFilter.value()(hfShapeIdA, cellIdx))
-                            continue;
-                        VectorSingle v00(0.0f); VectorSingle v10(0.0f); VectorSingle v01(0.0f); VectorSingle v11(0.0f);
-                        if(!LoadHeightfieldCellVerticesInYRange(hfA, cx, cz, qMin.y, qMax.y, v00, v10, v01, v11))
-                            continue;
-                        for(usize ti = 0u; ti < 2u; ++ti){
-                            VectorSingle tv0(0.0f);
-                            VectorSingle tv1(0.0f);
-                            VectorSingle tv2(0.0f);
-                            ExtractHeightfieldCellTriangle(flipDiagA, ti, v00, v10, v01, v11, tv0, tv1, tv2);
-                            if(!AabbOverlapsValues(Min(tv0, Min(tv1, tv2)), Max(tv0, Max(tv1, tv2)), qMin, qMax))
-                                continue;
-                            Array<f32x3u, 3u> triPts;
-                            triPts[0u] = f32x3u(tv0); triPts[1u] = f32x3u(tv1); triPts[2u] = f32x3u(tv2);
-                            const VectorSingle triN = ComputeHeightfieldTriNormal(tv0, tv1, tv2);
-                            const VectorSingle triWorldN = SafeNormalizeVec3(Vector3Rotate(triN, rotA), worldUpA);
-                            const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), hfA.thickness);
-                            const Manifold triM = collideTri(triView);
-                            if(triM.pointCount() == 0u)
-                                continue;
-                            const u8 edgeFlagsA = CachedHeightfieldTriangleEdgeFlags(hfA, cx, cz, ti, v00, v10, v01, v11, triN);
-                            const VectorSingle nAtoB = triM.normal();
-                            for(u32 pi = 0u; pi < triM.pointCount(); ++pi){
-                                PushHeightfieldASmoothedPoint(
-                                    nAtoB,
-                                    triM.points[pi].point(),
-                                    triM.points[pi].anchorA(),
-                                    triM.points[pi].anchorB(),
-                                    triM.points[pi].separation(),
-                                    triM.pointId(pi),
-                                    cellIdx,
-                                    triM.materialTriangleB,
-                                    posA,
-                                    rotA,
-                                    posB,
-                                    worldUpA,
-                                    hfA.thickness,
-                                    maxDistance,
-                                    tv0,
-                                    tv1,
-                                    tv2,
-                                    triN,
-                                    triWorldN,
-                                    edgeFlagsA,
-                                    deepestSep,
-                                    chosenNormal,
-                                    candidates
-                                );
-                            }
-                        }
+                        CollideHeightfieldTargetCellTriangles(hfA, cx, cz, cellCols, flipDiagA, qMin, qMax, posA, rotA, posB, worldUpA, maxDistance, hfShapeIdA, hasTriFilter, triFilter, collideTri, deepestSep, chosenNormal, candidates);
                     }
                 }
             }
@@ -2558,65 +2542,7 @@ void CollideHeightfieldAgainstTarget<TriColliderFn>(
     else{
         for(u32 cz = minCz; cz <= maxCz; ++cz){
             for(u32 cx = minCx; cx <= maxCx; ++cx){
-                const u32 cellIdx = cz * cellCols + cx;
-                if(hasTriFilter && !triFilter.value()(hfShapeIdA, cellIdx))
-                    continue;
-                VectorSingle v00(0.0f); VectorSingle v10(0.0f); VectorSingle v01(0.0f); VectorSingle v11(0.0f);
-                if(!LoadHeightfieldCellVertices(hfA, cx, cz, v00, v10, v01, v11))
-                    continue;
-                const VectorSingle hCol0(v00.y, v01.y, 0.0f, 0.0f);
-                const VectorSingle hCol1(v10.y, v11.y, 0.0f, 0.0f);
-                const VectorSingle hPairMin = Min(hCol0, hCol1);
-                const VectorSingle hPairMax = Max(hCol0, hCol1);
-                const f32 cellLoY = Min(hPairMin.x, hPairMin.y) - hfA.thickness;
-                const f32 cellHiY = Max(hPairMax.x, hPairMax.y) + hfA.thickness;
-                if(cellHiY < qMin.y || cellLoY > qMax.y)
-                    continue;
-                for(usize ti = 0u; ti < 2u; ++ti){
-                    VectorSingle tv0(0.0f);
-                    VectorSingle tv1(0.0f);
-                    VectorSingle tv2(0.0f);
-                    ExtractHeightfieldCellTriangle(flipDiagA, ti, v00, v10, v01, v11, tv0, tv1, tv2);
-                    if(!AabbOverlapsValues(Min(tv0, Min(tv1, tv2)), Max(tv0, Max(tv1, tv2)), qMin, qMax))
-                        continue;
-                    Array<f32x3u, 3u> triPts;
-                    triPts[0u] = f32x3u(tv0); triPts[1u] = f32x3u(tv1); triPts[2u] = f32x3u(tv2);
-                    const VectorSingle triN = ComputeHeightfieldTriNormal(tv0, tv1, tv2);
-                    const VectorSingle triWorldN = SafeNormalizeVec3(Vector3Rotate(triN, rotA), worldUpA);
-                    const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), hfA.thickness);
-                    const Manifold triM = collideTri(triView);
-                    if(triM.pointCount() == 0u)
-                        continue;
-                    const u8 edgeFlagsA = CachedHeightfieldTriangleEdgeFlags(hfA, cx, cz, ti, v00, v10, v01, v11, triN);
-                    const VectorSingle nAtoB = triM.normal();
-                    for(u32 pi = 0u; pi < triM.pointCount(); ++pi){
-                        PushHeightfieldASmoothedPoint(
-                            nAtoB,
-                            triM.points[pi].point(),
-                            triM.points[pi].anchorA(),
-                            triM.points[pi].anchorB(),
-                            triM.points[pi].separation(),
-                            triM.pointId(pi),
-                            cellIdx,
-                            triM.materialTriangleB,
-                            posA,
-                            rotA,
-                            posB,
-                            worldUpA,
-                            hfA.thickness,
-                            maxDistance,
-                            tv0,
-                            tv1,
-                            tv2,
-                            triN,
-                            triWorldN,
-                            edgeFlagsA,
-                            deepestSep,
-                            chosenNormal,
-                            candidates
-                        );
-                    }
-                }
+                CollideHeightfieldTargetCellTriangles(hfA, cx, cz, cellCols, flipDiagA, qMin, qMax, posA, rotA, posB, worldUpA, maxDistance, hfShapeIdA, hasTriFilter, triFilter, collideTri, deepestSep, chosenNormal, candidates);
             }
         }
     }

@@ -3,7 +3,6 @@
 
 
 #include <impl/ecs_physics/system.adhd>
-#include <impl/ecs_scene/camera.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -683,6 +682,47 @@ void AppendPhysicsDebugBoxEdges<TSink : IPhysicsDebugLineSink>(
 
 const usize s_PhysicsDebugHullEdgePairCapacity = s_MaxHullEdges * 2u;
 
+b8 BuildPhysicsDebugLinearBasis(
+    in VectorSingle rot,
+    in VectorSingle localScale,
+    mut VectorSingle outCol0,
+    mut VectorSingle outCol1,
+    mut VectorSingle outCol2
+){
+    const b8 hasRot = !Vector3LessOrEqual(Abs(rot), VectorSingle(1.0e-5f));
+    const b8 hasScale = !EcsVec3NearlyEqual(localScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f);
+    outCol0 = VectorSingle(localScale.x, 0.0f, 0.0f, 0.0f);
+    outCol1 = VectorSingle(0.0f, localScale.y, 0.0f, 0.0f);
+    outCol2 = VectorSingle(0.0f, 0.0f, localScale.z, 0.0f);
+    if(hasRot){
+        const MatrixSingle rotMat = MatrixRotationQuaternion(rot);
+        outCol0 = VectorSingle(rotMat[0u].x, rotMat[1u].x, rotMat[2u].x, 0.0f) * localScale.x;
+        outCol1 = VectorSingle(rotMat[0u].y, rotMat[1u].y, rotMat[2u].y, 0.0f) * localScale.y;
+        outCol2 = VectorSingle(rotMat[0u].z, rotMat[1u].z, rotMat[2u].z, 0.0f) * localScale.z;
+    }
+    return hasRot || hasScale;
+}
+
+b8 AppendPhysicsDebugLinearBvhNodes<TSink : IPhysicsDebugLineSink>(
+    in Span<MeshBvhNode> nodes,
+    in VectorSingle xfPos,
+    in VectorSingle xfRot,
+    in VectorSingle localScale,
+    mut TSink sink,
+    mut PhysicsDebugPhaseBudget budget
+){
+    VectorSingle col0(0.0f);
+    VectorSingle col1(0.0f);
+    VectorSingle col2(0.0f);
+    const b8 hasLinear = BuildPhysicsDebugLinearBasis(xfRot, localScale, col0, col1, col2);
+    const VectorSingle bvhCol(0.35f, 0.78f, 0.98f, 0.45f);
+    for(usize ni = 0u; ni < nodes.size(); ++ni){
+        if(!AppendPhysicsDebugLocalAabbObb(nodes[ni].aabb(), xfPos, col0, col1, col2, hasLinear, bvhCol, sink, budget))
+            return false;
+    }
+    return true;
+}
+
 void AppendPhysicsDebugHullWithSkin<TSink : IPhysicsDebugLineSink>(
     in VectorSingle xfPos,
     in VectorSingle xfRot,
@@ -700,18 +740,10 @@ void AppendPhysicsDebugHullWithSkin<TSink : IPhysicsDebugLineSink>(
         return;
 
     const VectorSingle pos = xfPos;
-    const b8 hasRot = !Vector3LessOrEqual(Abs(xfRot), VectorSingle(1.0e-5f));
-    const b8 hasScale = !EcsVec3NearlyEqual(localScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f);
-    const b8 hasLinear = hasRot || hasScale;
-    VectorSingle col0(localScale.x, 0.0f, 0.0f, 0.0f);
-    VectorSingle col1(0.0f, localScale.y, 0.0f, 0.0f);
-    VectorSingle col2(0.0f, 0.0f, localScale.z, 0.0f);
-    if(hasRot){
-        const MatrixSingle rotMat = MatrixRotationQuaternion(xfRot);
-        col0 = VectorSingle(rotMat[0u].x, rotMat[1u].x, rotMat[2u].x, 0.0f) * localScale.x;
-        col1 = VectorSingle(rotMat[0u].y, rotMat[1u].y, rotMat[2u].y, 0.0f) * localScale.y;
-        col2 = VectorSingle(rotMat[0u].z, rotMat[1u].z, rotMat[2u].z, 0.0f) * localScale.z;
-    }
+    VectorSingle col0(0.0f);
+    VectorSingle col1(0.0f);
+    VectorSingle col2(0.0f);
+    const b8 hasLinear = BuildPhysicsDebugLinearBasis(xfRot, localScale, col0, col1, col2);
     const usize vertCount = Min(hull.vertices.size(), s_MaxHullVertices);
     Array<f32x4, s_MaxHullVertices> worldVerts;
     if(hasLinear){
@@ -973,24 +1005,18 @@ void AppendPhysicsDebugMeshLines<TSink : IPhysicsDebugLineSink>(
         return;
     }
 
-    const b8 hasRot = !Vector3LessOrEqual(Abs(q), VectorSingle(1.0e-5f));
-    const b8 hasScale = !EcsVec3NearlyEqual(localScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f);
-    const b8 hasLinear = hasRot || hasScale;
-    VectorSingle col0(localScale.x, 0.0f, 0.0f, 0.0f);
-    VectorSingle col1(0.0f, localScale.y, 0.0f, 0.0f);
-    VectorSingle col2(0.0f, 0.0f, localScale.z, 0.0f);
-    if(hasRot){
-        const MatrixSingle rotMat = MatrixRotationQuaternion(q);
-        col0 = VectorSingle(rotMat[0u].x, rotMat[1u].x, rotMat[2u].x, 0.0f) * localScale.x;
-        col1 = VectorSingle(rotMat[0u].y, rotMat[1u].y, rotMat[2u].y, 0.0f) * localScale.y;
-        col2 = VectorSingle(rotMat[0u].z, rotMat[1u].z, rotMat[2u].z, 0.0f) * localScale.z;
-    }
+    VectorSingle col0(0.0f);
+    VectorSingle col1(0.0f);
+    VectorSingle col2(0.0f);
+    const b8 hasLinear = BuildPhysicsDebugLinearBasis(q, localScale, col0, col1, col2);
     const VectorSingle bvhColor(0.35f, 0.78f, 0.98f, 0.45f);
 
     if(hasTrianglesToDraw && deduplicateEdges)
         seenEdges.beginPass();
 
     if(useProjector && !mesh.nodes.empty() && bvhNodeCount > 0u && bvhNodeCount <= mesh.nodes.size()){
+        const b8 hasRot = !Vector3LessOrEqual(Abs(q), VectorSingle(1.0e-5f));
+        const b8 hasScale = !EcsVec3NearlyEqual(localScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f);
         PhysicsDebugFrustumPlanesSoa localPlanesSoa;
         Array<f32x4, 6u> localPlanes;
         for(usize pi = 0u; pi < 6u; ++pi){
@@ -1791,23 +1817,8 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
             }
             else if(shapeType == ShapeType::Compound && cast<usize>(geometryIndex) < world.m_compoundShapes.size()){
                 in CompoundShape comp = world.m_compoundShapes[geometryIndex];
-                const b8 hasRot = !Vector3LessOrEqual(Abs(xfRot), VectorSingle(1.0e-5f));
-                const b8 hasScale = !EcsVec3NearlyEqual(localScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f);
-                const b8 hasLinear = hasRot || hasScale;
-                VectorSingle col0(localScale.x, 0.0f, 0.0f, 0.0f);
-                VectorSingle col1(0.0f, localScale.y, 0.0f, 0.0f);
-                VectorSingle col2(0.0f, 0.0f, localScale.z, 0.0f);
-                if(hasRot){
-                    const MatrixSingle rotMat = MatrixRotationQuaternion(xfRot);
-                    col0 = VectorSingle(rotMat[0u].x, rotMat[1u].x, rotMat[2u].x, 0.0f) * localScale.x;
-                    col1 = VectorSingle(rotMat[0u].y, rotMat[1u].y, rotMat[2u].y, 0.0f) * localScale.y;
-                    col2 = VectorSingle(rotMat[0u].z, rotMat[1u].z, rotMat[2u].z, 0.0f) * localScale.z;
-                }
-                const VectorSingle bvhCol(0.35f, 0.78f, 0.98f, 0.45f);
-                for(usize ni = 0u; ni < comp.nodes.size(); ++ni){
-                    if(!AppendPhysicsDebugLocalAabbObb(comp.nodes[ni].aabb(), xfPos, col0, col1, col2, hasLinear, bvhCol, sink, budget))
-                        return;
-                }
+                if(!AppendPhysicsDebugLinearBvhNodes(Span<MeshBvhNode>(comp.nodes.data(), comp.nodes.size()), xfPos, xfRot, localScale, sink, budget))
+                    return;
                 for(usize ci = 0u; ci < comp.children.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++ci){
                     in CompoundSubShape ch = comp.children[ci];
                     const VectorSingle chPos = TransformPointValues(xfPos, xfRot, VectorSingle(ch.localTransform.position) * localScale);
@@ -1822,23 +1833,7 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
             }
             else if(shapeType == ShapeType::Chain && cast<usize>(geometryIndex) < world.m_chainShapes.size()){
                 in ChainShape chain = world.m_chainShapes[geometryIndex];
-                const b8 hasRot = !Vector3LessOrEqual(Abs(xfRot), VectorSingle(1.0e-5f));
-                const b8 hasScale = !EcsVec3NearlyEqual(localScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f);
-                const b8 hasLinear = hasRot || hasScale;
-                VectorSingle col0(localScale.x, 0.0f, 0.0f, 0.0f);
-                VectorSingle col1(0.0f, localScale.y, 0.0f, 0.0f);
-                VectorSingle col2(0.0f, 0.0f, localScale.z, 0.0f);
-                if(hasRot){
-                    const MatrixSingle rotMat = MatrixRotationQuaternion(xfRot);
-                    col0 = VectorSingle(rotMat[0u].x, rotMat[1u].x, rotMat[2u].x, 0.0f) * localScale.x;
-                    col1 = VectorSingle(rotMat[0u].y, rotMat[1u].y, rotMat[2u].y, 0.0f) * localScale.y;
-                    col2 = VectorSingle(rotMat[0u].z, rotMat[1u].z, rotMat[2u].z, 0.0f) * localScale.z;
-                }
-                const VectorSingle bvhCol(0.35f, 0.78f, 0.98f, 0.45f);
-                for(usize ni = 0u; ni < chain.nodes.size(); ++ni){
-                    if(!AppendPhysicsDebugLocalAabbObb(chain.nodes[ni].aabb(), xfPos, col0, col1, col2, hasLinear, bvhCol, sink, budget))
-                        return;
-                }
+                AppendPhysicsDebugLinearBvhNodes(Span<MeshBvhNode>(chain.nodes.data(), chain.nodes.size()), xfPos, xfRot, localScale, sink, budget);
             }
         }
         return;
@@ -2078,23 +2073,8 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
             return;
         in CompoundShape comp = world.m_compoundShapes[geometryIndex];
         if(drawMeshBvh && !comp.nodes.empty()){
-            const b8 hasRot = !Vector3LessOrEqual(Abs(xfRot), VectorSingle(1.0e-5f));
-            const b8 hasScale = !EcsVec3NearlyEqual(localScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f);
-            const b8 hasLinear = hasRot || hasScale;
-            VectorSingle col0(localScale.x, 0.0f, 0.0f, 0.0f);
-            VectorSingle col1(0.0f, localScale.y, 0.0f, 0.0f);
-            VectorSingle col2(0.0f, 0.0f, localScale.z, 0.0f);
-            if(hasRot){
-                const MatrixSingle rotMat = MatrixRotationQuaternion(xfRot);
-                col0 = VectorSingle(rotMat[0u].x, rotMat[1u].x, rotMat[2u].x, 0.0f) * localScale.x;
-                col1 = VectorSingle(rotMat[0u].y, rotMat[1u].y, rotMat[2u].y, 0.0f) * localScale.y;
-                col2 = VectorSingle(rotMat[0u].z, rotMat[1u].z, rotMat[2u].z, 0.0f) * localScale.z;
-            }
-            const VectorSingle bvhCol(0.35f, 0.78f, 0.98f, 0.45f);
-            for(usize ni = 0u; ni < comp.nodes.size(); ++ni){
-                if(!AppendPhysicsDebugLocalAabbObb(comp.nodes[ni].aabb(), xfPos, col0, col1, col2, hasLinear, bvhCol, sink, budget))
-                    return;
-            }
+            if(!AppendPhysicsDebugLinearBvhNodes(Span<MeshBvhNode>(comp.nodes.data(), comp.nodes.size()), xfPos, xfRot, localScale, sink, budget))
+                return;
         }
         for(usize ci = 0u; ci < comp.children.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++ci){
             in CompoundSubShape ch = comp.children[ci];
@@ -2147,23 +2127,8 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
                 AppendPhysicsDebugLine(vLastW, gEndW, ghostCol, sink, budget);
         }
         if(drawMeshBvh && !chain.nodes.empty() && !IsPhysicsDebugPhaseFull(sink, budget)){
-            const b8 hasRot = !Vector3LessOrEqual(Abs(xfRot), VectorSingle(1.0e-5f));
-            const b8 hasScale = !EcsVec3NearlyEqual(localScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f);
-            const b8 hasLinear = hasRot || hasScale;
-            VectorSingle col0(localScale.x, 0.0f, 0.0f, 0.0f);
-            VectorSingle col1(0.0f, localScale.y, 0.0f, 0.0f);
-            VectorSingle col2(0.0f, 0.0f, localScale.z, 0.0f);
-            if(hasRot){
-                const MatrixSingle rotMat = MatrixRotationQuaternion(xfRot);
-                col0 = VectorSingle(rotMat[0u].x, rotMat[1u].x, rotMat[2u].x, 0.0f) * localScale.x;
-                col1 = VectorSingle(rotMat[0u].y, rotMat[1u].y, rotMat[2u].y, 0.0f) * localScale.y;
-                col2 = VectorSingle(rotMat[0u].z, rotMat[1u].z, rotMat[2u].z, 0.0f) * localScale.z;
-            }
-            const VectorSingle bvhCol(0.35f, 0.78f, 0.98f, 0.45f);
-            for(usize ni = 0u; ni < chain.nodes.size(); ++ni){
-                if(!AppendPhysicsDebugLocalAabbObb(chain.nodes[ni].aabb(), xfPos, col0, col1, col2, hasLinear, bvhCol, sink, budget))
-                    return;
-            }
+            if(!AppendPhysicsDebugLinearBvhNodes(Span<MeshBvhNode>(chain.nodes.data(), chain.nodes.size()), xfPos, xfRot, localScale, sink, budget))
+                return;
         }
     }
     else if(shapeType == ShapeType::Sdf){
@@ -3832,68 +3797,26 @@ void AppendEcsRagdollDebugLineItem<TSink : IPhysicsDebugLineSink>(
         if(rc.driveFromSkeleton){
             EntityID skelEnt = rc.skeletonEntity;
             if(!skelEnt.valid() || !ecsWorld.alive(skelEnt)){
-                const u64 sceneNameVer = ecsWorld.componentMutationVersion<SceneEntityNameComponent>();
                 const u64 scopedSig = cast<u64>(scopedNames.globalNames.size()) | (cast<u64>(scopedNames.entityToScope.size()) << 32u);
                 mut EcsResolvedNamedEntityCacheEntry sCache = scratch.ragdollSkeletonNameCache.try_emplace(entity, EcsResolvedNamedEntityCacheEntry()).first.value();
-                if(
-                    sCache.hasCached
-                    && sCache.name == rc.skeletonEntityName
-                    && sCache.sceneNameMutVer == sceneNameVer
-                    && sCache.namedVersion == scopedSig
-                    && (!sCache.resolvedEntity.valid() || ecsWorld.alive(sCache.resolvedEntity))
-                ){
-                    skelEnt = sCache.resolvedEntity;
-                }
-                else{
+                if(!TryGetCachedResolvedEntity(sCache, rc.skeletonEntityName, scopedSig, ecsWorld, skelEnt)){
                     skelEnt = ResolveEcsSkeletonTargetEntity(entity, rc.skeletonEntity, rc.skeletonEntityName, scopedNames, ecsWorld);
-                    sCache.name = rc.skeletonEntityName;
-                    sCache.resolvedEntity = skelEnt;
-                    sCache.sceneNameMutVer = sceneNameVer;
-                    sCache.namedVersion = scopedSig;
-                    sCache.hasCached = true;
+                    StoreCachedResolvedEntity(rc.skeletonEntityName, skelEnt, scopedSig, ecsWorld, sCache);
                 }
             }
-            if(skelEnt.valid() && ReadSkeletonModelJointMatrices(skelEnt, ecsWorld, scratch.skeletonModelJointsScratch)){
-                EcsWorldPose skelPose;
-                b8 hasSkelPose = ResolveEcsSubsystemWorldPoseCached(skelEnt, true, ecsWorld, scratch.worldPoseCache, skelPose);
-                if(!hasSkelPose)
-                    hasSkelPose = ResolveEcsSubsystemWorldPoseCached(entity, true, ecsWorld, scratch.worldPoseCache, skelPose);
-                VectorSingle skelPos(0.0f);
-                VectorSingle skelRot(0.0f, 0.0f, 0.0f, 1.0f);
-                VectorSingle signedScale(1.0f, 1.0f, 1.0f, 0.0f);
-                if(hasSkelPose){
-                    skelPos = VectorSingle(skelPose.transform.position);
-                    skelRot = SafeNormalizeQuat(VectorSingle(skelPose.transform.rotation));
-                    signedScale = ResolveSignedColliderScale(VectorSingle(skelPose.scale));
-                }
-                ComputeRagdollBoneToJointOffsetsFromDef(rc, scratch.ragdollOffsetsScratch);
-                scratch.ragdollTargetScratch.resize(boneCount);
-                for(usize bi = 0u; bi < boneCount; ++bi){
-                    u32 jointIdx = cast<u32>(bi);
-                    if(bi < rc.boneJointIndices.size())
-                        jointIdx = rc.boneJointIndices[bi];
-                    if(jointIdx != s_SkeletonInvalidJointIndex && cast<usize>(jointIdx) < scratch.skeletonModelJointsScratch.size()){
-                        const Transform3D jModelXf = Transform3DFromSkeletonJointMatrix(MatrixSingle(scratch.skeletonModelJointsScratch[cast<usize>(jointIdx)]));
-                        VectorSingle bModelPos = VectorSingle(jModelXf.position);
-                        VectorSingle bModelRot = SafeNormalizeQuat(VectorSingle(jModelXf.rotation));
-                        if(bi < scratch.ragdollOffsetsScratch.size()){
-                            const Transform3D off = scratch.ragdollOffsetsScratch[bi];
-                            const VectorSingle invOffRot = QuaternionConjugate(SafeNormalizeQuat(VectorSingle(off.rotation)));
-                            const VectorSingle invOffPos = -Vector3Rotate(VectorSingle(off.position), invOffRot);
-                            bModelPos = TransformPointValues(bModelPos, bModelRot, invOffPos);
-                            bModelRot = SafeNormalizeQuat(QuaternionMultiply(bModelRot, invOffRot));
-                        }
-                        scratch.ragdollTargetScratch[bi] = Transform3D(TransformPointValues(skelPos, skelRot, bModelPos * signedScale), SafeNormalizeQuat(QuaternionMultiply(skelRot, bModelRot)));
-                    }
-                    else{
-                        const Expected<Transform3D> fbXf = physicsWorld.tryGetBodyTransform(rc.instance.boneBodies[bi]);
-                        if(fbXf.has_value())
-                            scratch.ragdollTargetScratch[bi] = fbXf.value();
-                        else
-                            scratch.ragdollTargetScratch[bi] = Transform3D();
-                    }
-                }
-            }
+            ComputeRagdollBoneToJointOffsetsFromDef(rc, scratch.ragdollOffsetsScratch);
+            BuildEcsRagdollSkeletonWorldTargetPose(
+                entity,
+                skelEnt,
+                rc,
+                Span<Transform3D>(scratch.ragdollOffsetsScratch.data(), scratch.ragdollOffsetsScratch.size()),
+                true,
+                physicsWorld,
+                ecsWorld,
+                scratch.worldPoseCache,
+                scratch.skeletonModelJointsScratch,
+                scratch.ragdollTargetScratch
+            );
         }
         else{
             EcsWorldPose rootPose;
@@ -5010,31 +4933,7 @@ void ResolveOrCacheDebugFluidVolume(
 ){
     mut EcsEnvFluidSlotCache slotCache = scratch.fluidSlotCache.try_emplace(ent, EcsEnvFluidSlotCache()).first.value();
     mut FluidVolume dst = scratch.transformedFluidCache.try_emplace(ent, FluidVolume()).first.value();
-    const u64 contentSig = ComputeEcsFluidVolumeContentSignature(fvc.volume);
-    const b8 poseMatch = slotCache.hasPose
-        && EcsTransformsNearlyEqual(slotCache.poseTransform, pose.transform)
-        && EcsVec4NearlyEqual(VectorSingle(slotCache.poseScale), VectorSingle(pose.scale), 1.0e-5f);
-    if(
-        slotCache.valid
-        && slotCache.entity == ent
-        && poseMatch
-        && slotCache.contentSig == contentSig
-    ){
-        if(fvc.volume.hasSurfaceCallback())
-            dst.copySurfaceCallbackFrom(fvc.volume);
-        if(fvc.volume.hasDynamicWaveGrid()){
-            dst.waveHeights = fvc.volume.waveHeights;
-            dst.waveVelocities = fvc.volume.waveVelocities;
-        }
-        return;
-    }
-    TransformFluidVolumeInto(fvc.volume, true, pose.transform, VectorSingle(pose.scale), fvc.volume.filter, dst);
-    slotCache.entity = ent;
-    slotCache.valid = true;
-    slotCache.hasPose = true;
-    slotCache.poseTransform = pose.transform;
-    slotCache.poseScale = pose.scale;
-    slotCache.contentSig = contentSig;
+    ResolveEcsCachedFluidVolume(ent, fvc.volume, true, pose.transform, VectorSingle(pose.scale), fvc.volume.filter, slotCache, dst);
 }
 
 void ResolveOrCacheDebugForceField(
@@ -5045,31 +4944,7 @@ void ResolveOrCacheDebugForceField(
 ){
     mut EcsEnvForceFieldSlotCache slotCache = scratch.forceFieldSlotCache.try_emplace(ent, EcsEnvForceFieldSlotCache()).first.value();
     mut ForceField dst = scratch.transformedForceFieldCache.try_emplace(ent, ForceField()).first.value();
-    const u64 contentSig = ComputeEcsForceFieldScalarSignature(ffc.field);
-    const u64 vfRev = ffc.field.vectorFieldRevision();
-    const b8 poseMatch = slotCache.hasPose
-        && EcsTransformsNearlyEqual(slotCache.poseTransform, pose.transform)
-        && EcsVec4NearlyEqual(VectorSingle(slotCache.poseScale), VectorSingle(pose.scale), 1.0e-5f);
-    const b8 sameVectorGrid =
-        slotCache.valid
-        && slotCache.entity == ent
-        && slotCache.vectorFieldRevision == vfRev
-        && dst.vectorFieldDimX == ffc.field.vectorFieldDimX
-        && dst.vectorFieldDimY == ffc.field.vectorFieldDimY
-        && dst.vectorFieldDimZ == ffc.field.vectorFieldDimZ
-        && dst.vectorFieldSamples.size() == ffc.field.vectorFieldSamples.size();
-    if(sameVectorGrid && poseMatch && slotCache.contentSig == contentSig)
-        return;
-    TransformForceFieldScalarsOnlyInto(ffc.field, true, pose.transform, VectorSingle(pose.scale), ffc.field.filter, dst);
-    if(!sameVectorGrid)
-        dst.vectorFieldSamples = ffc.field.vectorFieldSamples;
-    slotCache.entity = ent;
-    slotCache.valid = true;
-    slotCache.hasPose = true;
-    slotCache.poseTransform = pose.transform;
-    slotCache.poseScale = pose.scale;
-    slotCache.vectorFieldRevision = vfRev;
-    slotCache.contentSig = contentSig;
+    ResolveEcsCachedForceField(ent, ffc.field, true, pose.transform, VectorSingle(pose.scale), ffc.field.filter, slotCache, dst);
 }
 
 void AppendEcsFluidComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
@@ -5708,7 +5583,6 @@ PhysicsDebugDrawStats BuildPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineSink
     stats.emittedLines = budget.emitted();
     stats.droppedLines = budget.dropped();
     stats.truncated = stats.droppedLines > 0u;
-    stats.lineThickness = ResolvePhysicsDebugLineThickness(options);
     return stats;
 }
 
@@ -5738,7 +5612,6 @@ PhysicsDebugDrawStats BuildEcsPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineS
     stats.emittedLines = budget.emitted();
     stats.droppedLines = budget.dropped();
     stats.truncated = stats.droppedLines > 0u;
-    stats.lineThickness = ResolvePhysicsDebugLineThickness(options);
     return stats;
 }
 

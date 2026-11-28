@@ -2035,7 +2035,6 @@ void BuildJointConstraintStepCache(in Vector<BodyState> states, in JointConstrai
 
 MatrixSingle ResolveJointPointEffectiveMass(
     mut JointConstraintStepCache cache,
-    in JointConstraint jc,
     in f32 invMassA,
     in f32 invMassB,
     in MatrixSingle invIA,
@@ -2300,7 +2299,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
     }
     else if(jc.type == JointType::Spherical){
         if(!jc.isSpring() || useBias){
-            const MatrixSingle kInv = ResolveJointPointEffectiveMass(cache, jc, invMassA, invMassB, invIAMat, invIBMat, rA, rB, flagsA, flagsB, zeroDeltaRot);
+            const MatrixSingle kInv = ResolveJointPointEffectiveMass(cache, invMassA, invMassB, invIAMat, invIBMat, rA, rB, flagsA, flagsB, zeroDeltaRot);
             const VectorSingle dv = (vB + Cross(wB, rB)) - (vA + Cross(wA, rA));
             VectorSingle bias(0.0f);
             f32 mScale = 1.0f;
@@ -2450,7 +2449,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
     }
     else if(jc.type == JointType::Fixed){
         if(!jc.isSpring() || useBias){
-            const MatrixSingle kInv = ResolveJointPointEffectiveMass(cache, jc, invMassA, invMassB, invIAMat, invIBMat, rA, rB, flagsA, flagsB, zeroDeltaRot);
+            const MatrixSingle kInv = ResolveJointPointEffectiveMass(cache, invMassA, invMassB, invIAMat, invIBMat, rA, rB, flagsA, flagsB, zeroDeltaRot);
             const VectorSingle dv = (vB + Cross(wB, rB)) - (vA + Cross(wA, rA));
             VectorSingle bias(0.0f);
             f32 mScale = 1.0f;
@@ -2490,7 +2489,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         }
     }
     else if(jc.type == JointType::Revolute){
-        const MatrixSingle kInv = ResolveJointPointEffectiveMass(cache, jc, invMassA, invMassB, invIAMat, invIBMat, rA, rB, flagsA, flagsB, zeroDeltaRot);
+        const MatrixSingle kInv = ResolveJointPointEffectiveMass(cache, invMassA, invMassB, invIAMat, invIBMat, rA, rB, flagsA, flagsB, zeroDeltaRot);
         const VectorSingle dv = (vB + Cross(wB, rB)) - (vA + Cross(wA, rA));
         VectorSingle bias(0.0f);
         f32 mScale = 1.0f;
@@ -2751,7 +2750,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         const VectorSingle linTarget = Vector3Rotate(jc.linearOffset(), qA);
         const VectorSingle errLin = d - linTarget;
         const VectorSingle dv = (vB + Cross(wB, rB)) - (vA + Cross(wA, rA));
-        const MatrixSingle kInv = ResolveJointPointEffectiveMass(cache, jc, invMassA, invMassB, invIAMat, invIBMat, rA, rB, flagsA, flagsB, zeroDeltaRot);
+        const MatrixSingle kInv = ResolveJointPointEffectiveMass(cache, invMassA, invMassB, invIAMat, invIBMat, rA, rB, flagsA, flagsB, zeroDeltaRot);
         const f32 corrRate = jc.correctionFactor() / h;
         VectorSingle linBias = errLin * corrRate;
         const f32 bLenSq = Vector3LengthSq(linBias).x;

@@ -138,9 +138,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         }
         else if(shapeType == NWB_PHYSICS_SHAPE_TYPE_CYLINDER || shapeType == NWB_PHYSICS_SHAPE_TYPE_CONE){
             const float4 localRotQ = g_NwbPhysicsShapeProxyBuffers[shapeSlot][shapeIdx].localRotationOrMeta;
-            const float4 worldQ = (localRotQ.w < 0.999999f)
-                ? nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(bodyQ, localRotQ))
-                : bodyQ;
+            const float4 worldQ = nwbPhysicsCombineOptionalLocalRot(bodyQ, localRotQ);
             const float3 worldCenter = bodyOrigin + nwbPhysicsQuatRotate(localCenterRadius.xyz, bodyQ);
             const float3 ax = nwbPhysicsQuatRotate(float3(0.0f, 1.0f, 0.0f), worldQ);
             const float3 radProj = sqrt(max(float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f) - ax * ax)) * localExtentOrP1.x;
@@ -180,9 +178,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
             const float4 localRotQ = ((bodyMeta.w & NWB_PHYSICS_SHAPE_FLAG_IS_BOX) != 0u)
                 ? shapeProxy.localRotationOrMeta
                 : float4(0.0f, 0.0f, 0.0f, 1.0f);
-            const float4 worldQ = (localRotQ.w < 0.999999f)
-                ? nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(effQ, localRotQ))
-                : effQ;
+            const float4 worldQ = nwbPhysicsCombineOptionalLocalRot(effQ, localRotQ);
             const float3 worldCenter = effOrigin + nwbPhysicsQuatRotate(localCenterRadius.xyz, effQ);
             float3 axisX;
             float3 axisY;
@@ -377,7 +373,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
                                     const float4 aabb0B = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxB * 2u + 0u];
                                     const float4 aabb1B = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxB * 2u + 1u];
                                     const uint flagsB = asuint(aabb0B.w);
-                                    if((flagsB & 1u) != 0u || bodyA == asuint(aabb1B.w) || any(aabb0B.xyz > maxA) || any(minA > aabb1B.xyz))
+                                    if((flagsB & 1u) != 0u || bodyA == asuint(aabb1B.w) || !nwbPhysicsAabbOverlaps(minA, maxA, aabb0B.xyz, aabb1B.xyz))
                                         continue;
 
                                     const int3 cMinB = int3(floor(aabb0B.xyz * invCellSize));
@@ -513,7 +509,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         for(uint idxB = 0u; idxB < awakeOffset; ++idxB){
             const float4 aabb0B = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxB * 2u + 0u];
             const float4 aabb1B = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxB * 2u + 1u];
-            if(bodyA == asuint(aabb1B.w) || any(aabb0B.xyz > maxA) || any(minA > aabb1B.xyz))
+            if(bodyA == asuint(aabb1B.w) || !nwbPhysicsAabbOverlaps(minA, maxA, aabb0B.xyz, aabb1B.xyz))
                 continue;
             const uint4 metaB = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].bodyIndexTypeShape;
             const uint4 filterB = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].filterData;
@@ -522,7 +518,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         for(uint idxB = idx + 1u; idxB < totalShapeCount; ++idxB){
             const float4 aabb0B = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxB * 2u + 0u];
             const float4 aabb1B = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxB * 2u + 1u];
-            if(bodyA == asuint(aabb1B.w) || any(aabb0B.xyz > maxA) || any(minA > aabb1B.xyz))
+            if(bodyA == asuint(aabb1B.w) || !nwbPhysicsAabbOverlaps(minA, maxA, aabb0B.xyz, aabb1B.xyz))
                 continue;
             const uint4 metaB = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].bodyIndexTypeShape;
             const uint4 filterB = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].filterData;

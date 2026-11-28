@@ -324,17 +324,14 @@ class RagdollInstance{
     private Vector<Transform3D> m_blendCurPoseScratch;
     private Vector<u8> m_envGravSubtractedScratch;
 
-    public void reset(){
-        this.boneBodies.clear();
+    private void clearRuntimeState(){
         this.joints.clear();
         this.boneJointIds.clear();
+        this.boneBodies.clear();
         this.parentIndices.clear();
         this.maxMotorTorques.clear();
         this.motorHertzes.clear();
         this.motorDampings.clear();
-        this.enableSelfCollision = true;
-        this.autoExcludeInitialOverlaps = false;
-        this.mode = RagdollMode::Joints;
         this.disabledSelfCollisionPairs.clear();
         this.boneJointToBodyOffsets.clear();
         this.articulation.reset();
@@ -357,6 +354,13 @@ class RagdollInstance{
         this.m_balanceBoneHasPosScratch.clear();
         this.m_blendCurPoseScratch.clear();
         this.m_envGravSubtractedScratch.clear();
+    }
+
+    public void reset(){
+        this.enableSelfCollision = true;
+        this.autoExcludeInitialOverlaps = false;
+        this.mode = RagdollMode::Joints;
+        this.clearRuntimeState();
     }
 
     public void shiftOrigin(in VectorSingle negDelta){
@@ -985,35 +989,7 @@ class RagdollInstance{
             if(world.isValidBody(this.boneBodies[i]))
                 world.destroyBody(this.boneBodies[i]);
         }
-        this.joints.clear();
-        this.boneJointIds.clear();
-        this.boneBodies.clear();
-        this.parentIndices.clear();
-        this.maxMotorTorques.clear();
-        this.motorHertzes.clear();
-        this.motorDampings.clear();
-        this.disabledSelfCollisionPairs.clear();
-        this.boneJointToBodyOffsets.clear();
-        this.articulation.reset();
-        this.m_boneMaxInertias.clear();
-        this.m_boneLocalInertias.clear();
-        this.m_jointRestRefQ.clear();
-        this.m_driveCurQ.clear();
-        this.m_driveTgtQ.clear();
-        this.m_driveAngVel.clear();
-        this.m_driveTargetAngVels.clear();
-        this.m_driveFlags.clear();
-        this.m_driveInvIWorld.clear();
-        this.m_poseScratchXf.clear();
-        this.m_articulationKinematic = false;
-        this.m_articulationBoneKinMask.clear();
-        this.m_heldLinkIndicesScratch.clear();
-        this.m_heldQ3Scratch.clear();
-        this.m_heldJointRotScratch.clear();
-        this.m_balanceBonePosScratch.clear();
-        this.m_balanceBoneHasPosScratch.clear();
-        this.m_blendCurPoseScratch.clear();
-        this.m_envGravSubtractedScratch.clear();
+        this.clearRuntimeState();
     }
 
     public b8 isValid(in PhysicsWorld world)const{
@@ -1506,6 +1482,44 @@ class RagdollInstance{
         }
     }
 
+    private void applyClampedJointDriveTorque(
+        mut PhysicsWorld world,
+        in usize childIdx,
+        in usize parentIdx,
+        in b8 parentIsDynamic,
+        in VectorSingle childRot,
+        in VectorSingle desiredAlpha,
+        in f32 torqueDenom,
+        in f32 maxTorque
+    )const{
+        in SymMat3 invIC = this.m_driveInvIWorld[childIdx];
+        SymMat3 invEffSym = invIC;
+        if(parentIsDynamic){
+            in SymMat3 invIP = this.m_driveInvIWorld[parentIdx];
+            invEffSym = SymMat3(
+                invIC.m00 + invIP.m00,
+                invIC.m01 + invIP.m01,
+                invIC.m02 + invIP.m02,
+                invIC.m11 + invIP.m11,
+                invIC.m12 + invIP.m12,
+                invIC.m22 + invIP.m22
+            );
+        }
+        const MatrixSingle invEffMat = Matrix3FromSymMat3(invEffSym);
+        VectorSingle effTau = Matrix3SolveLinear(invEffMat, desiredAlpha);
+        if(Abs(MatrixLinearDeterminantV(invEffMat)).x <= 1.0e-30f){
+            const MatrixSingle iWorldChild = RotateSymMatrix3(childRot, Matrix3FromMat3(this.m_boneLocalInertias[childIdx]));
+            effTau = Matrix3MulVec(iWorldChild, desiredAlpha);
+        }
+        VectorSingle torque = effTau * (1.0f / torqueDenom);
+        const f32 tMagSq = Vector3LengthSq(VectorSingle(torque, 0.0f)).x;
+        if(tMagSq > maxTorque * maxTorque && tMagSq > 1.0e-10f)
+            torque = torque * (maxTorque * Rsqrt(VectorSingle(tMagSq)).x);
+        world.applyTorque(this.boneBodies[childIdx], torque, true);
+        if(parentIsDynamic)
+            world.applyTorque(this.boneBodies[parentIdx], -torque, true);
+    }
+
     public void driveToPoseWithVelocities(
         mut PhysicsWorld world,
         in Span<Transform3D> targetWorldTransforms,
@@ -1660,40 +1674,14 @@ class RagdollInstance{
                     const VectorSingle slerpTargetQ = SafeNormalizeQuat(QuaternionMultiply(QuaternionConjugate(refQ), relTargetQ));
                     world.setJointSlerpDrive(jId, true, hertz, this.motorDampings[i], maxTorque);
                     world.setJointTargetOrientation(jId, slerpTargetQ);
+
                     if(!targetAngularVelocities.empty() && i < targetAngularVelocities.size()){
                         const VectorSingle tgtRelW = VectorSingle(this.m_driveTargetAngVels[i]) - VectorSingle(this.m_driveTargetAngVels[pIdx]);
                         if(Vector3LengthSq(VectorSingle(tgtRelW, 0.0f)).x > 1.0e-10f){
                             const b8 parentIsDyn = ((this.m_driveFlags[pIdx] & 2u) != 0u);
-                            in SymMat3 invIC = this.m_driveInvIWorld[i];
-                            SymMat3 invEffSym = invIC;
-                            if(parentIsDyn){
-                                in SymMat3 invIP = this.m_driveInvIWorld[pIdx];
-                                invEffSym = SymMat3(
-                                    invIC.m00 + invIP.m00,
-                                    invIC.m01 + invIP.m01,
-                                    invIC.m02 + invIP.m02,
-                                    invIC.m11 + invIP.m11,
-                                    invIC.m12 + invIP.m12,
-                                    invIC.m22 + invIP.m22
-                                );
-                            }
-                            const MatrixSingle invEffMat = Matrix3FromSymMat3(invEffSym);
                             const f32 omegaN = 2.0f * s_Pi * hertz;
                             const f32 kd = 2.0f * this.motorDampings[i] * omegaN;
-                            const VectorSingle desiredAlpha = tgtRelW * kd;
-                            VectorSingle effTau = Matrix3SolveLinear(invEffMat, desiredAlpha);
-                            if(Abs(MatrixLinearDeterminantV(invEffMat)).x <= 1.0e-30f){
-                                const MatrixSingle rChild = MatrixRotationQuaternion(VectorSingle(this.m_driveCurQ[i]));
-                                const MatrixSingle iWorldChild = Matrix3Mul(Matrix3Mul(rChild, Matrix3FromMat3(this.m_boneLocalInertias[i])), Matrix3Transpose(rChild));
-                                effTau = Matrix3MulVec(iWorldChild, desiredAlpha);
-                            }
-                            VectorSingle ffTorque = effTau * (1.0f / (1.0f + dt * kd));
-                            const f32 tMagSq = Vector3LengthSq(VectorSingle(ffTorque, 0.0f)).x;
-                            if(tMagSq > maxTorque * maxTorque && tMagSq > 1.0e-10f)
-                                ffTorque = ffTorque * (maxTorque * Rsqrt(VectorSingle(tMagSq)).x);
-                            world.applyTorque(this.boneBodies[i], ffTorque, true);
-                            if(parentIsDyn)
-                                world.applyTorque(this.boneBodies[pIdx], -ffTorque, true);
+                            this.applyClampedJointDriveTorque(world, i, pIdx, parentIsDyn, VectorSingle(this.m_driveCurQ[i]), tgtRelW * kd, 1.0f + dt * kd, maxTorque);
                         }
                     }
                 }
@@ -1710,7 +1698,6 @@ class RagdollInstance{
             VectorSingle desQ = tgtQ;
             VectorSingle refAngVel(0.0f);
             VectorSingle tgtRelAngVel(this.m_driveTargetAngVels[i]);
-            BodyId validParentId;
             b8 parentIsDynamic = false;
 
             if(hasValidParent){
@@ -1721,54 +1708,18 @@ class RagdollInstance{
                 desQ = SafeNormalizeQuat(QuaternionMultiply(parCurQ, relTgtQ));
                 refAngVel = VectorSingle(this.m_driveAngVel[pIdx]);
                 tgtRelAngVel = tgtRelAngVel - VectorSingle(this.m_driveTargetAngVels[pIdx]);
-                validParentId = this.boneBodies[pIdx];
                 parentIsDynamic = ((pFlags & 2u) != 0u);
             }
 
-            VectorSingle qErr = QuaternionMultiply(desQ, QuaternionConjugate(curQ));
-            if(qErr.w < 0.0f)
-                qErr = -qErr;
-            const VectorSingle qv(qErr.x, qErr.y, qErr.z, 0.0f);
-            const f32 qvLen = Vector3Length(qv).x;
-            VectorSingle rotErr = qv * 2.0f;
-            if(qvLen > 1.0e-6f)
-                rotErr = qv * ((2.0f * ATan2(VectorSingle(qvLen), VectorSingle(qErr.w)).x) / qvLen);
+            const VectorSingle rotErr = ArticulationRotVecFromQuat(QuaternionMultiply(desQ, QuaternionConjugate(curQ)));
 
             const f32 omegaN = 2.0f * s_Pi * hertz;
             const f32 kp = omegaN * omegaN;
             const f32 kd = 2.0f * this.motorDampings[i] * omegaN;
-            in SymMat3 invIC = this.m_driveInvIWorld[i];
-            SymMat3 invEffSym = invIC;
-            if(parentIsDynamic){
-                in SymMat3 invIP = this.m_driveInvIWorld[pIdx];
-                invEffSym = SymMat3(
-                    invIC.m00 + invIP.m00,
-                    invIC.m01 + invIP.m01,
-                    invIC.m02 + invIP.m02,
-                    invIC.m11 + invIP.m11,
-                    invIC.m12 + invIP.m12,
-                    invIC.m22 + invIP.m22
-                );
-            }
-            const MatrixSingle invEffMat = Matrix3FromSymMat3(invEffSym);
             const f32 impDenom = 1.0f + dt * (kd + dt * kp);
             const VectorSingle relAv = (VectorSingle(this.m_driveAngVel[i]) - refAngVel) - tgtRelAngVel;
             const VectorSingle desiredAlpha = rotErr * kp - relAv * kd;
-
-            VectorSingle effAlphaTorque = Matrix3SolveLinear(invEffMat, desiredAlpha);
-            if(Abs(MatrixLinearDeterminantV(invEffMat)).x <= 1.0e-30f){
-                const MatrixSingle rChild = MatrixRotationQuaternion(curQ);
-                const MatrixSingle iWorldChild = Matrix3Mul(Matrix3Mul(rChild, Matrix3FromMat3(this.m_boneLocalInertias[i])), Matrix3Transpose(rChild));
-                effAlphaTorque = Matrix3MulVec(iWorldChild, desiredAlpha);
-            }
-            VectorSingle torque = effAlphaTorque * (1.0f / impDenom);
-            const f32 tMagSq = Vector3LengthSq(VectorSingle(torque, 0.0f)).x;
-            if(tMagSq > maxTorque * maxTorque && tMagSq > 1.0e-10f)
-                torque = torque * (maxTorque * Rsqrt(VectorSingle(tMagSq)).x);
-            const BodyId bodyId = this.boneBodies[i];
-            world.applyTorque(bodyId, torque, true);
-            if(parentIsDynamic)
-                world.applyTorque(validParentId, -torque, true);
+            this.applyClampedJointDriveTorque(world, i, pIdx, parentIsDynamic, curQ, desiredAlpha, impDenom, maxTorque);
         }
     }
 

@@ -264,6 +264,189 @@ void nwbPhysicsStoreBodyVelocity(const uint bodyStateSlot, const uint bodyIdx, c
 #endif
 }
 
+void nwbPhysicsApplyPointImpulse(
+    const float3 pointImpulse,
+    const float3 rA,
+    const float3 rB,
+    const float invMassA,
+    const float invMassB,
+    const float4 invIA0,
+    const float2 invIA1,
+    const float4 invIB0,
+    const float2 invIB1,
+    const bool dynA,
+    const bool dynB,
+    const uint flagsA,
+    const uint flagsB,
+    inout float3 vA,
+    inout float3 wA,
+    inout float3 vB,
+    inout float3 wB
+){
+    if(dynA){
+        vA -= invMassA * pointImpulse;
+        wA -= nwbPhysicsMulSymmetric3(invIA0, invIA1, cross(rA, pointImpulse));
+        if((flagsA & 0x07u) != 0u)
+            vA = nwbPhysicsApplyLinearLocks(vA, flagsA);
+    }
+    if(dynB){
+        vB += invMassB * pointImpulse;
+        wB += nwbPhysicsMulSymmetric3(invIB0, invIB1, cross(rB, pointImpulse));
+        if((flagsB & 0x07u) != 0u)
+            vB = nwbPhysicsApplyLinearLocks(vB, flagsB);
+    }
+}
+
+void nwbPhysicsWakeResidentBody(
+    const uint bodySimSlot,
+    const uint bodyStateSlot,
+    const uint prepCountersSlot,
+    const uint eventRingSlot,
+    const uint maxEvents,
+    const uint bodyIdx,
+    const float3 eventPos,
+    const uint eventBodyB,
+    inout uint flags
+){
+    if((flags & NWB_PHYSICS_BODY_FLAG_SLEEPING) == 0u)
+        return;
+    flags &= ~NWB_PHYSICS_BODY_FLAG_SLEEPING;
+    nwbPhysicsWriteBodyFlags(bodyStateSlot, bodyIdx, flags);
+    g_NwbPhysicsBodySimBuffers[bodySimSlot][bodyIdx].invInertiaWorld1.w = 0.0f;
+    nwbPhysicsEmitEvent(
+        prepCountersSlot,
+        eventRingSlot,
+        maxEvents,
+        NWB_PHYSICS_GPU_EVENT_BODY_WAKE,
+        bodyIdx,
+        0u,
+        0u,
+        float4(eventPos, 0.0f),
+        float4(0.0f, 1.0f, 0.0f, 0.0f),
+        uint4(bodyIdx, eventBodyB, 0u, 0u)
+    );
+}
+
+void nwbPhysicsResolveContactFrictionBasisAndSurfaceVel(
+    const NwbPhysicsGpuShapeMaterial matA,
+    const NwbPhysicsGpuShapeMaterial matB,
+    const uint matFA,
+    const uint matFB,
+    const float4 rotA,
+    const float4 rotB,
+    const uint fricMode,
+    const float3 normal,
+    const float tangentSpeed,
+    inout float3 t1,
+    inout float3 t2,
+    out float outAuxScale1,
+    out float outAuxScale2,
+    out float outTanVel1,
+    out float outTanVel2
+){
+    outAuxScale1 = 1.0f;
+    outAuxScale2 = 1.0f;
+    const bool hasAnisoA = (matFA & NWB_PHYSICS_MAT_FLAG_HAS_ANISO_FRICTION) != 0u;
+    const bool hasAnisoB = (matFB & NWB_PHYSICS_MAT_FLAG_HAS_ANISO_FRICTION) != 0u;
+    if(hasAnisoA || hasAnisoB){
+        const float4 dirA4 = hasAnisoA ? matA.fricDirAniso0 : float4(1.0f, 0.0f, 0.0f, 1.0f);
+        const float2 anisoA2 = hasAnisoA ? matA.aniso1RestPad.xy : float2(1.0f, 1.0f);
+        const float4 dirB4 = hasAnisoB ? matB.fricDirAniso0 : float4(1.0f, 0.0f, 0.0f, 1.0f);
+        const float2 anisoB2 = hasAnisoB ? matB.aniso1RestPad.xy : float2(1.0f, 1.0f);
+        const float3 afA = max(float3(dirA4.w, anisoA2.x, anisoA2.y), float3(0.0f, 0.0f, 0.0f));
+        const float3 afB = max(float3(dirB4.w, anisoB2.x, anisoB2.y), float3(0.0f, 0.0f, 0.0f));
+        const float ax = nwbPhysicsCombineMaterialVal(afA.x, afB.x, fricMode);
+        const float ay = nwbPhysicsCombineMaterialVal(afA.y, afB.y, fricMode);
+        const float az = nwbPhysicsCombineMaterialVal(afA.z, afB.z, fricMode);
+        float3 fDir = float3(1.0f, 0.0f, 0.0f);
+        if(hasAnisoA && hasAnisoB){
+            const float3 dA = nwbPhysicsSafeNormal(((matFA & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? dirA4.xyz : nwbPhysicsQuatRotate(dirA4.xyz, rotA), fDir);
+            float3 dB = nwbPhysicsSafeNormal(((matFB & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? dirB4.xyz : nwbPhysicsQuatRotate(dirB4.xyz, rotB), fDir);
+            if(dot(dA, dB) < 0.0f)
+                dB = -dB;
+            float wA = abs(afA.x - afA.y) + abs(afA.x - afA.z);
+            float wB = abs(afB.x - afB.y) + abs(afB.x - afB.z);
+            if(wA + wB <= 1.0e-6f){
+                wA = 0.5f;
+                wB = 0.5f;
+            }
+            fDir = nwbPhysicsSafeNormal(dA * wA + dB * wB, dA);
+        }
+        else if(hasAnisoA){
+            fDir = nwbPhysicsSafeNormal(((matFA & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? dirA4.xyz : nwbPhysicsQuatRotate(dirA4.xyz, rotA), fDir);
+        }
+        else{
+            fDir = nwbPhysicsSafeNormal(((matFB & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? dirB4.xyz : nwbPhysicsQuatRotate(dirB4.xyz, rotB), fDir);
+        }
+        const float3 proj = fDir - normal * dot(fDir, normal);
+        const bool hasTangentProj = dot(proj, proj) > 1.0e-10f;
+        if(hasTangentProj){
+            t1 = nwbPhysicsSafeNormal(proj, t1);
+            t2 = nwbPhysicsSafeNormal(cross(normal, t1), t2);
+        }
+        if(abs(az - 1.0f) <= 1.0e-6f && hasTangentProj){
+            outAuxScale1 = ax;
+            outAuxScale2 = ay;
+        }
+        else{
+            const float3 e0 = nwbPhysicsSafeNormal(fDir, float3(1.0f, 0.0f, 0.0f));
+            const float3 refUp = (abs(e0.y) > 0.99f) ? float3(0.0f, 0.0f, 1.0f) : float3(0.0f, 1.0f, 0.0f);
+            const float3 e2 = nwbPhysicsSafeNormal(cross(e0, refUp), t2);
+            const float3 e1 = nwbPhysicsSafeNormal(cross(e2, e0), t1);
+            const float c10 = dot(t1, e0);
+            const float c11 = dot(t1, e1);
+            const float c12 = dot(t1, e2);
+            const float c20 = dot(t2, e0);
+            const float c21 = dot(t2, e1);
+            const float c22 = dot(t2, e2);
+            outAuxScale1 = sqrt(ax * ax * c10 * c10 + ay * ay * c11 * c11 + az * az * c12 * c12);
+            outAuxScale2 = sqrt(ax * ax * c20 * c20 + ay * ay * c21 * c21 + az * az * c22 * c22);
+        }
+    }
+
+    float3 svTotal = float3(0.0f, 0.0f, 0.0f);
+    if((matFA & NWB_PHYSICS_MAT_FLAG_HAS_SURFACE_VELOCITY) != 0u)
+        svTotal += ((matFA & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? matA.surfVelBodyId.xyz : nwbPhysicsQuatRotate(matA.surfVelBodyId.xyz, rotA);
+    if((matFB & NWB_PHYSICS_MAT_FLAG_HAS_SURFACE_VELOCITY) != 0u)
+        svTotal -= ((matFB & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? matB.surfVelBodyId.xyz : nwbPhysicsQuatRotate(matB.surfVelBodyId.xyz, rotB);
+    outTanVel1 = tangentSpeed + dot(svTotal, t1);
+    outTanVel2 = dot(svTotal, t2);
+}
+
+void nwbPhysicsClampAnisoFrictionImpulse(
+    const float auxScale1,
+    const float auxScale2,
+    const float friction,
+    const float staticFriction,
+    const float normalImpulse,
+    inout float2 inoutNewF
+){
+    const float sx = max(auxScale1, 0.0f);
+    const float sy = max(auxScale2, 0.0f);
+    float nx = 0.0f;
+    float ny = 0.0f;
+    if(sx > 1.0e-6f)
+        nx = inoutNewF.x / sx;
+    else
+        inoutNewF.x = 0.0f;
+    if(sy > 1.0e-6f)
+        ny = inoutNewF.y / sy;
+    else
+        inoutNewF.y = 0.0f;
+    const float normSq = nx * nx + ny * ny;
+    const float maxDyn = max(friction, 0.0f) * normalImpulse;
+    const float statF = (staticFriction > friction) ? staticFriction : friction;
+    const float maxStat = max(statF, 0.0f) * normalImpulse;
+    if(maxStat <= 0.0f){
+        inoutNewF = float2(0.0f, 0.0f);
+    }
+    else if(normSq > maxStat * maxStat && normSq > 1.0e-18f){
+        const float invLen = maxDyn * rsqrt(normSq);
+        inoutNewF.x = nx * invLen * sx;
+        inoutNewF.y = ny * invLen * sy;
+    }
+}
+
 void nwbPhysicsInvertSymmetric3(
     const float4 a0,
     const float2 a1,
@@ -383,6 +566,55 @@ void nwbPhysicsClampBodyAngVel(const float maxAngSpeed, inout float3 w, inout ui
     }
 }
 
+void nwbPhysicsApplyBodyTorqueAndGyroStep(
+    const float4 baseRot,
+    const float4 deltaRot,
+    const bool hasDeltaRot,
+    const bool hasTorque,
+    const bool hasGyro,
+    const float3 torque,
+    const float3 preRotDwStep,
+    const float4 invInertiaLocal0,
+    const float2 invInertiaLocal1,
+    const float h,
+    inout float3 w
+){
+    float4 curRot = baseRot;
+    if(hasDeltaRot && (hasTorque || hasGyro))
+        curRot = nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(deltaRot, curRot));
+    if(hasTorque){
+        if(hasDeltaRot){
+            float4 curI0;
+            float2 curI1;
+            nwbPhysicsRotateSymMat3(curRot, invInertiaLocal0, invInertiaLocal1, curI0, curI1);
+            w += h * nwbPhysicsMulSymmetric3(curI0, curI1, torque);
+        }
+        else{
+            w += preRotDwStep;
+        }
+    }
+    if(hasGyro)
+        nwbPhysicsApplyGyroscopicStep(curRot, invInertiaLocal0, invInertiaLocal1, h, w);
+}
+
+void nwbPhysicsFinalizeIntegratedBodyVelocity(
+    const float maxLinearVelocity,
+    const float maxAngSpeed,
+    inout float3 v,
+    inout float3 w,
+    inout uint flags
+){
+    v = nwbPhysicsApplyLinearLocks(v, flags);
+    w = nwbPhysicsApplyAngularLocks(w, flags);
+
+    const float vLenSq = dot(v, v);
+    if(vLenSq > maxLinearVelocity * maxLinearVelocity && vLenSq > 1.0e-12f){
+        v *= maxLinearVelocity * rsqrt(vLenSq);
+        flags |= NWB_PHYSICS_BODY_FLAG_IS_SPEED_CAPPED;
+    }
+    nwbPhysicsClampBodyAngVel(maxAngSpeed, w, flags);
+}
+
 void nwbPhysicsIntegrateBodyVelocityValues(
     const NwbPhysicsGpuBodySim sim,
     const float4 deltaRot,
@@ -408,37 +640,15 @@ void nwbPhysicsIntegrateBodyVelocityValues(
 
     const bool hasTorque = any(torque != float3(0.0f, 0.0f, 0.0f));
     const bool hasGyro = (flags & NWB_PHYSICS_BODY_FLAG_GYROSCOPIC) != 0u;
-    float4 curRot = sim.rotation;
-    float4 curInvI0 = sim.invInertiaWorld0;
-    float4 curInvI1 = sim.invInertiaWorld1;
-    if((hasTorque || hasGyro) && dot(deltaRot.xyz, deltaRot.xyz) > 1.0e-12f){
-        curRot = nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(deltaRot, curRot));
-        float2 rotI1;
-        nwbPhysicsRotateSymMat3(curRot, sim.invInertiaLocal0, sim.invInertiaLocal1.xy, curInvI0, rotI1);
-        curInvI1 = float4(rotI1.x, rotI1.y, 0.0f, 0.0f);
-    }
-
-    if(hasTorque)
-        w += h * nwbPhysicsMulSymmetric3(curInvI0, curInvI1, torque);
-
-    if(hasGyro)
-        nwbPhysicsApplyGyroscopicStep(curRot, sim.invInertiaLocal0, sim.invInertiaLocal1.xy, h, w);
-
+    const bool hasDeltaRot = dot(deltaRot.xyz, deltaRot.xyz) > 1.0e-12f;
+    const float3 dwStep = hasTorque ? (h * nwbPhysicsMulSymmetric3(sim.invInertiaWorld0, sim.invInertiaWorld1, torque)) : float3(0.0f, 0.0f, 0.0f);
+    nwbPhysicsApplyBodyTorqueAndGyroStep(sim.rotation, deltaRot, hasDeltaRot, hasTorque, hasGyro, torque, dwStep, sim.invInertiaLocal0, sim.invInertiaLocal1.xy, h, w);
     w *= 1.0f / (1.0f + h * angularDamping);
-
-    v = nwbPhysicsApplyLinearLocks(v, flags);
-    w = nwbPhysicsApplyAngularLocks(w, flags);
-
-    const float vLenSq = dot(v, v);
-    if(vLenSq > maxLinearVelocity * maxLinearVelocity && vLenSq > 1.0e-12f){
-        v *= maxLinearVelocity * rsqrt(vLenSq);
-        flags |= NWB_PHYSICS_BODY_FLAG_IS_SPEED_CAPPED;
-    }
 
     const float defaultMaxAng = h > 0.0f ? (NWB_PHYSICS_MAX_ROTATION / h) : 0.0f;
     const float customMaxAng = ((flags & NWB_PHYSICS_BODY_FLAG_HAS_CUSTOM_MAX_ANGULAR_VEL) != 0u) ? sim.invInertiaLocal1.w : 0.0f;
     const float maxAngSpeed = nwbPhysicsResolveBodyMaxAngSpeed(flags, customMaxAng, defaultMaxAng);
-    nwbPhysicsClampBodyAngVel(maxAngSpeed, w, flags);
+    nwbPhysicsFinalizeIntegratedBodyVelocity(maxLinearVelocity, maxAngSpeed, v, w, flags);
 }
 
 float nwbPhysicsResolveBodyMaxAngSpeed(const uint flags, const float customMaxAngSpeed, const float defaultMaxAngSpeed){
@@ -684,22 +894,7 @@ void nwbPhysicsIntegrateIslandBodyVelocity(
     float customMaxAng = 0.0f;
     if(needSim){
         const NwbPhysicsGpuBodySim gSim = g_NwbPhysicsBodySimBuffers[bodySimSlot][globalBodyIdx];
-        float4 curRot = gSim.rotation;
-        if(hasDeltaRot && (hasTorque || hasGyro))
-            curRot = nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(curDeltaRot, curRot));
-        if(hasTorque){
-            if(hasDeltaRot){
-                float4 curI0;
-                float2 curI1;
-                nwbPhysicsRotateSymMat3(curRot, gSim.invInertiaLocal0, gSim.invInertiaLocal1.xy, curI0, curI1);
-                w += h * nwbPhysicsMulSymmetric3(curI0, curI1, gSim.torqueAngularDamping.xyz);
-            }
-            else{
-                w += dwStep;
-            }
-        }
-        if(hasGyro)
-            nwbPhysicsApplyGyroscopicStep(curRot, gSim.invInertiaLocal0, gSim.invInertiaLocal1.xy, h, w);
+        nwbPhysicsApplyBodyTorqueAndGyroStep(gSim.rotation, curDeltaRot, hasDeltaRot, hasTorque, hasGyro, gSim.torqueAngularDamping.xyz, dwStep, gSim.invInertiaLocal0, gSim.invInertiaLocal1.xy, h, w);
         w *= angDampScale;
         if(hasCustomMaxAng)
             customMaxAng = gSim.invInertiaLocal1.w;
@@ -708,16 +903,8 @@ void nwbPhysicsIntegrateIslandBodyVelocity(
         w = (w + dwStep) * angDampScale;
     }
 
-    v = nwbPhysicsApplyLinearLocks(v, flags);
-    w = nwbPhysicsApplyAngularLocks(w, flags);
-
-    const float vLenSq = dot(v, v);
-    if(vLenSq > maxLinearVelocity * maxLinearVelocity && vLenSq > 1.0e-12f){
-        v *= maxLinearVelocity * rsqrt(vLenSq);
-        flags |= NWB_PHYSICS_BODY_FLAG_IS_SPEED_CAPPED;
-    }
     const float defaultMaxAng = h > 0.0f ? (NWB_PHYSICS_MAX_ROTATION / h) : 0.0f;
-    nwbPhysicsClampBodyAngVel(nwbPhysicsResolveBodyMaxAngSpeed(flags, customMaxAng, defaultMaxAng), w, flags);
+    nwbPhysicsFinalizeIntegratedBodyVelocity(maxLinearVelocity, nwbPhysicsResolveBodyMaxAngSpeed(flags, customMaxAng, defaultMaxAng), v, w, flags);
 
     if(flags != prevFlags)
         g_NwbPhysicsLdsFlags[tid] = flags;
@@ -813,31 +1000,9 @@ NwbPhysicsGpuBodyOut nwbPhysicsSolveFreeBodyAndReturnOut(
             const bool hasTorque = any(torque != float3(0.0f, 0.0f, 0.0f));
             const bool hasGyro = (outFlags & NWB_PHYSICS_BODY_FLAG_GYROSCOPIC) != 0u;
             const bool hasDeltaRot = dot(deltaRot.xyz, deltaRot.xyz) > 1.0e-12f;
-            float4 curRot = outSim.rotation;
-            if(hasDeltaRot && (hasTorque || hasGyro))
-                curRot = nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(deltaRot, curRot));
-            if(hasTorque){
-                if(hasDeltaRot){
-                    float4 curI0;
-                    float2 curI1;
-                    nwbPhysicsRotateSymMat3(curRot, outSim.invInertiaLocal0, outSim.invInertiaLocal1.xy, curI0, curI1);
-                    w += h * nwbPhysicsMulSymmetric3(curI0, curI1, torque);
-                }
-                else{
-                    w += dwStep;
-                }
-            }
-            if(hasGyro)
-                nwbPhysicsApplyGyroscopicStep(curRot, outSim.invInertiaLocal0, outSim.invInertiaLocal1.xy, h, w);
+            nwbPhysicsApplyBodyTorqueAndGyroStep(outSim.rotation, deltaRot, hasDeltaRot, hasTorque, hasGyro, torque, dwStep, outSim.invInertiaLocal0, outSim.invInertiaLocal1.xy, h, w);
             w *= angDampScale;
-            v = nwbPhysicsApplyLinearLocks(v, outFlags);
-            w = nwbPhysicsApplyAngularLocks(w, outFlags);
-            const float vLenSq = dot(v, v);
-            if(vLenSq > maxLinearVelocity * maxLinearVelocity && vLenSq > 1.0e-12f){
-                v *= maxLinearVelocity * rsqrt(vLenSq);
-                outFlags |= NWB_PHYSICS_BODY_FLAG_IS_SPEED_CAPPED;
-            }
-            nwbPhysicsClampBodyAngVel(maxAngSpeed, w, outFlags);
+            nwbPhysicsFinalizeIntegratedBodyVelocity(maxLinearVelocity, maxAngSpeed, v, w, outFlags);
         }
         nwbPhysicsIntegrateBodyPositionWithMaxAng(v, h, maxAngSpeed, w, outFlags, deltaPos, deltaRot);
     }

@@ -7,7 +7,6 @@
 #include <impl/assets_physics/cook_physics_rig_assets.adhd>
 #include <impl/assets_physics/cook_subsystem_components.adhd>
 #include <impl/assets_physics/physics_subsystem.adhd>
-#include <impl/assets_scene/component_asset_binary_codec.adhd>
 #include <impl/assets_subsystem/cook.adhd>
 
 
@@ -118,76 +117,6 @@ b8 ExtractSimplePhysicsDepEntry(
     ).has_value();
 }
 
-b8 IsPhysicsExternalSourceFieldKey(in StringView key){
-    return key == "source_mesh"
-        || key == "source_heightmap"
-        || key == "hole_mask_image"
-        || key == "source_material"
-        || key == "source_tet_mesh"
-        || key == "urdf_file"
-        || key == "mjcf_file"
-        || key == "source_skeleton"
-    ;
-}
-
-b8 CollectSourceFileDepsFromValue(
-    in Path nwbFile,
-    in StringView diagnosticPrefix,
-    in MetascriptValue value,
-    mut ICookDependencyCollector collector
-){
-    if(value.isMap()){
-        return value.forEachMapEntry(lambda[in nwbFile, in diagnosticPrefix, mut collector](in StringView key, in MetascriptValue fieldVal) -> b8{
-            if(IsPhysicsExternalSourceFieldKey(key)){
-                const Expected<StringView> srcRes = ReadPhysicsStringValue(nwbFile, fieldVal, diagnosticPrefix, key);
-                if(!srcRes.has_value())
-                    return false;
-                Path resolved;
-                ResolvePhysicsSourcePath(nwbFile, srcRes.value(), resolved);
-                if(!collector.addSourceFileDependency(resolved))
-                    return false;
-                if(key == "source_mesh" && (HasCaseInsensitiveExtensionSuffix(srcRes.value(), ".gltf") || HasCaseInsensitiveExtensionSuffix(srcRes.value(), ".glb"))){
-                    b8 collectorOk = true;
-                    const b8 gltfOk = CollectGltfExternalBufferPaths(
-                        resolved,
-                        lambda[mut collector, mut collectorOk](in StringView bufPathText) -> b8{
-                            const Path bufPath(bufPathText);
-                            if(!collector.addSourceFileDependency(bufPath)){
-                                collectorOk = false;
-                                return false;
-                            }
-                            return true;
-                        }
-                    );
-                    if(!collectorOk)
-                        return false;
-                    if(!gltfOk)
-                        return true;
-                }
-                if(key == "source_tet_mesh" && HasCaseInsensitiveExtensionSuffix(srcRes.value(), ".node") && srcRes.value().size() >= 5u){
-                    String eleRef;
-                    eleRef.assign(srcRes.value().substr(0u, srcRes.value().size() - 5u));
-                    eleRef.append(".ele");
-                    Path eleResolved;
-                    ResolvePhysicsSourcePath(nwbFile, StringView(eleRef), eleResolved);
-                    if(!collector.addSourceFileDependency(eleResolved))
-                        return false;
-                }
-                return true;
-            }
-            return CollectSourceFileDepsFromValue(nwbFile, diagnosticPrefix, fieldVal, collector);
-        });
-    }
-    if(value.isList()){
-        const Span<MetascriptValue> items = value.listView();
-        for(usize i = 0u; i < items.size(); ++i){
-            if(!CollectSourceFileDepsFromValue(nwbFile, diagnosticPrefix, items[i], collector))
-                return false;
-        }
-    }
-    return true;
-}
-
 b8 ReadOptionalPhysicsDepRef<T>(
     in Path file,
     in MetascriptValue mapVal,
@@ -271,6 +200,34 @@ b8 CollectCompoundSubShapeDeps(
     return true;
 }
 
+b8 ReadColliderShapeMapAssetDeps(
+    in Path file,
+    in MetascriptValue shapeMap,
+    mut AssetRef<Mesh> outMesh,
+    mut AssetRef<PhysicsMaterialAsset> outMaterial,
+    mut AssetRef<ConvexHullAsset> outHull,
+    mut AssetRef<CompoundHullAsset> outCompoundHull,
+    mut AssetRef<CollisionMeshAsset> outCollisionMesh,
+    mut AssetRef<HeightfieldAsset> outHeightfield,
+    mut AssetRef<SdfAsset> outSdf,
+    mut AssetRef<ChainShapeAsset> outChain,
+    mut AssetRef<CompoundShapeAsset> outCompoundShape,
+    mut PhysicsColliderDepEntry outEntry
+){
+    return ReadOptionalPhysicsDepRef<Mesh>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "mesh_asset", outMesh)
+        && ReadOptionalPhysicsDepRef<PhysicsMaterialAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "material_asset", outMaterial)
+        && ReadOptionalPhysicsDepRef<ConvexHullAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "convex_hull_asset", outHull)
+        && ReadOptionalPhysicsDepRef<CompoundHullAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "compound_hull_asset", outCompoundHull)
+        && ReadOptionalPhysicsDepRef<CollisionMeshAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "collision_mesh_asset", outCollisionMesh)
+        && ReadOptionalPhysicsDepRef<HeightfieldAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "heightfield_asset", outHeightfield)
+        && ReadOptionalPhysicsDepRef<SdfAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "sdf_asset", outSdf)
+        && ReadOptionalPhysicsDepRef<ChainShapeAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "chain_asset", outChain)
+        && ReadOptionalPhysicsDepRef<CompoundShapeAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "compound_shape_asset", outCompoundShape)
+        && ReadOptionalPhysicsDepRefList<PhysicsMaterialAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "heightfield_material_assets", outEntry.extraMaterialAssets)
+        && ReadOptionalPhysicsDepRefList<PhysicsMaterialAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "chain_material_assets", outEntry.extraMaterialAssets)
+        && CollectCompoundSubShapeDeps(file, shapeMap, outEntry);
+}
+
 Expected<PhysicsColliderDepEntry> ParseColliderDepEntry(in Name virtualPath, in Path file, in MetascriptValue value){
     PhysicsColliderDepEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_ColliderComponentDiagnosticPrefix)
@@ -278,20 +235,20 @@ Expected<PhysicsColliderDepEntry> ParseColliderDepEntry(in Name virtualPath, in 
         return MakeUnexpected(Failure());
     if(!value.isMap())
         return entry;
-    if(
-        !ReadOptionalPhysicsDepRef<Mesh>(file, value, s_ColliderComponentDiagnosticPrefix, "mesh_asset", entry.meshAsset)
-        || !ReadOptionalPhysicsDepRef<PhysicsMaterialAsset>(file, value, s_ColliderComponentDiagnosticPrefix, "material_asset", entry.materialAsset)
-        || !ReadOptionalPhysicsDepRef<ConvexHullAsset>(file, value, s_ColliderComponentDiagnosticPrefix, "convex_hull_asset", entry.convexHullAsset)
-        || !ReadOptionalPhysicsDepRef<CompoundHullAsset>(file, value, s_ColliderComponentDiagnosticPrefix, "compound_hull_asset", entry.compoundHullAsset)
-        || !ReadOptionalPhysicsDepRef<CollisionMeshAsset>(file, value, s_ColliderComponentDiagnosticPrefix, "collision_mesh_asset", entry.collisionMeshAsset)
-        || !ReadOptionalPhysicsDepRef<HeightfieldAsset>(file, value, s_ColliderComponentDiagnosticPrefix, "heightfield_asset", entry.heightfieldAsset)
-        || !ReadOptionalPhysicsDepRef<SdfAsset>(file, value, s_ColliderComponentDiagnosticPrefix, "sdf_asset", entry.sdfAsset)
-        || !ReadOptionalPhysicsDepRef<ChainShapeAsset>(file, value, s_ColliderComponentDiagnosticPrefix, "chain_asset", entry.chainAsset)
-        || !ReadOptionalPhysicsDepRef<CompoundShapeAsset>(file, value, s_ColliderComponentDiagnosticPrefix, "compound_shape_asset", entry.compoundShapeAsset)
-        || !ReadOptionalPhysicsDepRefList<PhysicsMaterialAsset>(file, value, s_ColliderComponentDiagnosticPrefix, "heightfield_material_assets", entry.extraMaterialAssets)
-        || !ReadOptionalPhysicsDepRefList<PhysicsMaterialAsset>(file, value, s_ColliderComponentDiagnosticPrefix, "chain_material_assets", entry.extraMaterialAssets)
-        || !CollectCompoundSubShapeDeps(file, value, entry)
-    )
+    if(!ReadColliderShapeMapAssetDeps(
+        file,
+        value,
+        entry.meshAsset,
+        entry.materialAsset,
+        entry.convexHullAsset,
+        entry.compoundHullAsset,
+        entry.collisionMeshAsset,
+        entry.heightfieldAsset,
+        entry.sdfAsset,
+        entry.chainAsset,
+        entry.compoundShapeAsset,
+        entry
+    ))
         return MakeUnexpected(Failure());
     const Optional<in MetascriptValue> extraOpt = value.borrowField("extra_shapes");
     if(extraOpt.has_value()){
@@ -315,20 +272,20 @@ Expected<PhysicsColliderDepEntry> ParseColliderDepEntry(in Name virtualPath, in 
             AssetRef<SdfAsset> extraSdf;
             AssetRef<ChainShapeAsset> extraChain;
             AssetRef<CompoundShapeAsset> extraCompoundShape;
-            if(
-                !ReadOptionalPhysicsDepRef<Mesh>(file, item, s_ColliderComponentDiagnosticPrefix, "mesh_asset", extraMesh)
-                || !ReadOptionalPhysicsDepRef<PhysicsMaterialAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "material_asset", extraMat)
-                || !ReadOptionalPhysicsDepRef<ConvexHullAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "convex_hull_asset", extraHull)
-                || !ReadOptionalPhysicsDepRef<CompoundHullAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "compound_hull_asset", extraCompoundHull)
-                || !ReadOptionalPhysicsDepRef<CollisionMeshAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "collision_mesh_asset", extraCollisionMesh)
-                || !ReadOptionalPhysicsDepRef<HeightfieldAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "heightfield_asset", extraHeightfield)
-                || !ReadOptionalPhysicsDepRef<SdfAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "sdf_asset", extraSdf)
-                || !ReadOptionalPhysicsDepRef<ChainShapeAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "chain_asset", extraChain)
-                || !ReadOptionalPhysicsDepRef<CompoundShapeAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "compound_shape_asset", extraCompoundShape)
-                || !ReadOptionalPhysicsDepRefList<PhysicsMaterialAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "heightfield_material_assets", entry.extraMaterialAssets)
-                || !ReadOptionalPhysicsDepRefList<PhysicsMaterialAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "chain_material_assets", entry.extraMaterialAssets)
-                || !CollectCompoundSubShapeDeps(file, item, entry)
-            )
+            if(!ReadColliderShapeMapAssetDeps(
+                file,
+                item,
+                extraMesh,
+                extraMat,
+                extraHull,
+                extraCompoundHull,
+                extraCollisionMesh,
+                extraHeightfield,
+                extraSdf,
+                extraChain,
+                extraCompoundShape,
+                entry
+            ))
                 return MakeUnexpected(Failure());
             if(extraMesh.valid())
                 entry.extraMeshAssets.push_back(extraMesh);
@@ -440,16 +397,8 @@ Expected<PhysicsFractureDepEntry> ParseFractureDepEntry(in Name virtualPath, in 
     return entry;
 }
 
-Expected<RigidBodyComponentAsset> CookRigidBodyComponentVolumeEntry(in RigidBodyComponentCookEntry entry){
-    return BuildComponentAssetFromEntry<RigidBodyComponentAsset, RigidBodyComponentCookEntry>(entry);
-}
-
 b8 ExtractRigidBodyComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ExtractSimplePhysicsDepEntry(context, s_RigidBodyComponentDiagnosticPrefix, false);
-}
-
-Expected<ColliderComponentAsset> CookColliderComponentVolumeEntry(in ColliderComponentCookEntry entry){
-    return BuildComponentAssetFromEntry<ColliderComponentAsset, ColliderComponentCookEntry>(entry);
 }
 
 b8 CollectColliderAssetDependencies(
@@ -485,62 +434,33 @@ b8 CollectColliderAssetDependencies(
     return true;
 }
 
+b8 AddAssetRefListDeps<T>(in Vector<AssetRef<T>> refs, in Name assetTypeName, mut ICookDependencyCollector collector){
+    for(usize i = 0u; i < refs.size(); ++i){
+        if(!collector.addAssetDependency(refs[i].name(), assetTypeName))
+            return false;
+    }
+    return true;
+}
+
 b8 ExtractColliderComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
     const Expected<PhysicsColliderDepEntry> entryRes = ReadCookDependencyEntry<PhysicsColliderDepEntry>(context, s_ColliderComponentDiagnosticPrefix, ParseColliderDepEntry);
     if(!entryRes.has_value())
         return false;
     in PhysicsColliderDepEntry dep = entryRes.value();
-    if(!CollectColliderAssetDependencies(dep.meshAsset, dep.materialAsset, dep.convexHullAsset, dep.compoundHullAsset, dep.collisionMeshAsset, dep.heightfieldAsset, dep.sdfAsset, dep.chainAsset, dep.compoundShapeAsset, collector))
-        return false;
-    for(usize i = 0u; i < dep.extraMeshAssets.size(); ++i){
-        if(!collector.addAssetDependency(dep.extraMeshAssets[i].name(), Mesh::AssetTypeName()))
-            return false;
-    }
-    for(usize i = 0u; i < dep.extraMaterialAssets.size(); ++i){
-        if(!collector.addAssetDependency(dep.extraMaterialAssets[i].name(), PhysicsMaterialAsset::AssetTypeName()))
-            return false;
-    }
-    for(usize i = 0u; i < dep.extraConvexHullAssets.size(); ++i){
-        if(!collector.addAssetDependency(dep.extraConvexHullAssets[i].name(), ConvexHullAsset::AssetTypeName()))
-            return false;
-    }
-    for(usize i = 0u; i < dep.extraCompoundHullAssets.size(); ++i){
-        if(!collector.addAssetDependency(dep.extraCompoundHullAssets[i].name(), CompoundHullAsset::AssetTypeName()))
-            return false;
-    }
-    for(usize i = 0u; i < dep.extraCollisionMeshAssets.size(); ++i){
-        if(!collector.addAssetDependency(dep.extraCollisionMeshAssets[i].name(), CollisionMeshAsset::AssetTypeName()))
-            return false;
-    }
-    for(usize i = 0u; i < dep.extraHeightfieldAssets.size(); ++i){
-        if(!collector.addAssetDependency(dep.extraHeightfieldAssets[i].name(), HeightfieldAsset::AssetTypeName()))
-            return false;
-    }
-    for(usize i = 0u; i < dep.extraSdfAssets.size(); ++i){
-        if(!collector.addAssetDependency(dep.extraSdfAssets[i].name(), SdfAsset::AssetTypeName()))
-            return false;
-    }
-    for(usize i = 0u; i < dep.extraChainAssets.size(); ++i){
-        if(!collector.addAssetDependency(dep.extraChainAssets[i].name(), ChainShapeAsset::AssetTypeName()))
-            return false;
-    }
-    for(usize i = 0u; i < dep.extraCompoundShapeAssets.size(); ++i){
-        if(!collector.addAssetDependency(dep.extraCompoundShapeAssets[i].name(), CompoundShapeAsset::AssetTypeName()))
-            return false;
-    }
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_ColliderComponentDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<JointComponentAsset> CookJointComponentVolumeEntry(in JointComponentCookEntry entry){
-    return BuildComponentAssetFromEntry<JointComponentAsset, JointComponentCookEntry>(entry);
+    return CollectColliderAssetDependencies(dep.meshAsset, dep.materialAsset, dep.convexHullAsset, dep.compoundHullAsset, dep.collisionMeshAsset, dep.heightfieldAsset, dep.sdfAsset, dep.chainAsset, dep.compoundShapeAsset, collector)
+        && AddAssetRefListDeps<Mesh>(dep.extraMeshAssets, Mesh::AssetTypeName(), collector)
+        && AddAssetRefListDeps<PhysicsMaterialAsset>(dep.extraMaterialAssets, PhysicsMaterialAsset::AssetTypeName(), collector)
+        && AddAssetRefListDeps<ConvexHullAsset>(dep.extraConvexHullAssets, ConvexHullAsset::AssetTypeName(), collector)
+        && AddAssetRefListDeps<CompoundHullAsset>(dep.extraCompoundHullAssets, CompoundHullAsset::AssetTypeName(), collector)
+        && AddAssetRefListDeps<CollisionMeshAsset>(dep.extraCollisionMeshAssets, CollisionMeshAsset::AssetTypeName(), collector)
+        && AddAssetRefListDeps<HeightfieldAsset>(dep.extraHeightfieldAssets, HeightfieldAsset::AssetTypeName(), collector)
+        && AddAssetRefListDeps<SdfAsset>(dep.extraSdfAssets, SdfAsset::AssetTypeName(), collector)
+        && AddAssetRefListDeps<ChainShapeAsset>(dep.extraChainAssets, ChainShapeAsset::AssetTypeName(), collector)
+        && AddAssetRefListDeps<CompoundShapeAsset>(dep.extraCompoundShapeAssets, CompoundShapeAsset::AssetTypeName(), collector);
 }
 
 b8 ExtractJointComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ExtractSimplePhysicsDepEntry(context, s_JointComponentDiagnosticPrefix, false);
-}
-
-Expected<PhysicsWorldConfigComponentAsset> CookPhysicsWorldConfigComponentVolumeEntry(in PhysicsWorldConfigComponentCookEntry entry){
-    return BuildComponentAssetFromEntry<PhysicsWorldConfigComponentAsset, PhysicsWorldConfigComponentCookEntry>(entry);
 }
 
 b8 ExtractPhysicsWorldConfigComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
@@ -557,24 +477,12 @@ b8 ExtractPhysicsWorldConfigComponentDependencies(in CookDependencyItemContext c
     return true;
 }
 
-Expected<PhysicsParentComponentAsset> CookPhysicsParentComponentVolumeEntry(in PhysicsParentComponentCookEntry entry){
-    return BuildComponentAssetFromEntry<PhysicsParentComponentAsset, PhysicsParentComponentCookEntry>(entry);
-}
-
 b8 ExtractPhysicsParentComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ExtractSimplePhysicsDepEntry(context, s_PhysicsParentComponentDiagnosticPrefix, false);
 }
 
-Expected<CharacterControllerComponentAsset> CookCharacterControllerComponentVolumeEntry(in CharacterControllerComponentCookEntry entry){
-    return BuildComponentAssetFromEntry<CharacterControllerComponentAsset, CharacterControllerComponentCookEntry>(entry);
-}
-
 b8 ExtractCharacterControllerComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ExtractSimplePhysicsDepEntry(context, s_CharacterControllerComponentDiagnosticPrefix, false);
-}
-
-Expected<VehicleComponentAsset> CookVehicleComponentVolumeEntry(in VehicleComponentCookEntry entry){
-    return BuildComponentAssetFromEntry<VehicleComponentAsset, VehicleComponentCookEntry>(entry);
 }
 
 b8 ExtractVehicleComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
@@ -584,11 +492,7 @@ b8 ExtractVehicleComponentDependencies(in CookDependencyItemContext context, mut
     in PhysicsVehicleDepEntry dep = entryRes.value();
     if(dep.vehicleAsset.valid() && !collector.addAssetDependency(dep.vehicleAsset.name(), VehicleAsset::AssetTypeName()))
         return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_VehicleComponentDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<RagdollComponentAsset> CookRagdollComponentVolumeEntry(in RagdollComponentCookEntry entry){
-    return BuildComponentAssetFromEntry<RagdollComponentAsset, RagdollComponentCookEntry>(entry);
+    return true;
 }
 
 b8 ExtractRagdollComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
@@ -602,31 +506,15 @@ b8 ExtractRagdollComponentDependencies(in CookDependencyItemContext context, mut
         return false;
     if(dep.materialAsset.valid() && !collector.addAssetDependency(dep.materialAsset.name(), PhysicsMaterialAsset::AssetTypeName()))
         return false;
-    for(usize i = 0u; i < dep.boneMaterialAssets.size(); ++i){
-        if(!collector.addAssetDependency(dep.boneMaterialAssets[i].name(), PhysicsMaterialAsset::AssetTypeName()))
-            return false;
-    }
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_RagdollComponentDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<FluidVolumeComponentAsset> CookFluidVolumeComponentVolumeEntry(in FluidVolumeComponentCookEntry entry){
-    return BuildComponentAssetFromEntry<FluidVolumeComponentAsset, FluidVolumeComponentCookEntry>(entry);
+    return AddAssetRefListDeps<PhysicsMaterialAsset>(dep.boneMaterialAssets, PhysicsMaterialAsset::AssetTypeName(), collector);
 }
 
 b8 ExtractFluidVolumeComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ExtractSimplePhysicsDepEntry(context, s_FluidVolumeComponentDiagnosticPrefix, false);
 }
 
-Expected<ForceFieldComponentAsset> CookForceFieldComponentVolumeEntry(in ForceFieldComponentCookEntry entry){
-    return BuildComponentAssetFromEntry<ForceFieldComponentAsset, ForceFieldComponentCookEntry>(entry);
-}
-
 b8 ExtractForceFieldComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ExtractSimplePhysicsDepEntry(context, s_ForceFieldComponentDiagnosticPrefix, false);
-}
-
-Expected<ArticulationComponentAsset> CookArticulationComponentVolumeEntry(in ArticulationComponentCookEntry entry){
-    return BuildComponentAssetFromEntry<ArticulationComponentAsset, ArticulationComponentCookEntry>(entry);
 }
 
 b8 ExtractArticulationComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
@@ -640,11 +528,7 @@ b8 ExtractArticulationComponentDependencies(in CookDependencyItemContext context
         return false;
     if(dep.materialAsset.valid() && !collector.addAssetDependency(dep.materialAsset.name(), PhysicsMaterialAsset::AssetTypeName()))
         return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_ArticulationComponentDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<SoftBodyComponentAsset> CookSoftBodyComponentVolumeEntry(in SoftBodyComponentCookEntry entry){
-    return BuildComponentAssetFromEntry<SoftBodyComponentAsset, SoftBodyComponentCookEntry>(entry);
+    return true;
 }
 
 b8 ExtractSoftBodyComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
@@ -656,11 +540,7 @@ b8 ExtractSoftBodyComponentDependencies(in CookDependencyItemContext context, mu
         return false;
     if(dep.materialAsset.valid() && !collector.addAssetDependency(dep.materialAsset.name(), PhysicsMaterialAsset::AssetTypeName()))
         return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_SoftBodyComponentDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<FractureComponentAsset> CookFractureComponentVolumeEntry(in FractureComponentCookEntry entry){
-    return BuildComponentAssetFromEntry<FractureComponentAsset, FractureComponentCookEntry>(entry);
+    return true;
 }
 
 b8 ExtractFractureComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
@@ -672,151 +552,67 @@ b8 ExtractFractureComponentDependencies(in CookDependencyItemContext context, mu
         return false;
     if(dep.fractureAsset.valid() && !collector.addAssetDependency(dep.fractureAsset.name(), FractureAsset::AssetTypeName()))
         return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_FractureComponentDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<GpuRenderTransformExportComponentAsset> CookGpuRenderTransformExportComponentVolumeEntry(in GpuRenderTransformExportComponentCookEntry entry){
-    return BuildComponentAssetFromEntry<GpuRenderTransformExportComponentAsset, GpuRenderTransformExportComponentCookEntry>(entry);
+    return true;
 }
 
 b8 ExtractGpuRenderTransformExportComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ExtractSimplePhysicsDepEntry(context, s_GpuRenderTransformExportComponentDiagnosticPrefix, false);
 }
 
-Expected<PhysicsMaterialAsset> CookPhysicsMaterialVolumeEntry(in PhysicsMaterialCookEntry entry){
-    return BuildPhysicsMaterialAsset(entry);
-}
-
 b8 ExtractPhysicsMaterialDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ExtractSimplePhysicsDepEntry(context, s_PhysicsMaterialDiagnosticPrefix, false);
-}
-
-Expected<CollisionLayerMatrixAsset> CookCollisionLayerMatrixVolumeEntry(in CollisionLayerMatrixCookEntry entry){
-    return BuildCollisionLayerMatrixAsset(entry);
 }
 
 b8 ExtractCollisionLayerMatrixDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
     return ExtractSimplePhysicsDepEntry(context, s_CollisionLayerMatrixDiagnosticPrefix, false);
 }
 
-Expected<ConvexHullAsset> CookConvexHullVolumeEntry(in ConvexHullCookEntry entry){
-    return BuildConvexHullAsset(entry);
-}
-
 b8 ExtractConvexHullDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    if(!ExtractSimplePhysicsDepEntry(context, s_ConvexHullDiagnosticPrefix, true))
-        return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_ConvexHullDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<CompoundHullAsset> CookCompoundHullVolumeEntry(in CompoundHullCookEntry entry){
-    return BuildCompoundHullAsset(entry);
+    return ExtractSimplePhysicsDepEntry(context, s_ConvexHullDiagnosticPrefix, true);
 }
 
 b8 ExtractCompoundHullDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    if(!ExtractSimplePhysicsDepEntry(context, s_CompoundHullDiagnosticPrefix, true))
-        return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_CompoundHullDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<CollisionMeshAsset> CookCollisionMeshVolumeEntry(in CollisionMeshCookEntry entry){
-    return BuildCollisionMeshAsset(entry);
+    return ExtractSimplePhysicsDepEntry(context, s_CompoundHullDiagnosticPrefix, true);
 }
 
 b8 ExtractCollisionMeshDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    if(!ExtractSimplePhysicsDepEntry(context, s_CollisionMeshDiagnosticPrefix, true))
-        return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_CollisionMeshDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<HeightfieldAsset> CookHeightfieldVolumeEntry(in HeightfieldCookEntry entry){
-    return BuildHeightfieldAsset(entry);
+    return ExtractSimplePhysicsDepEntry(context, s_CollisionMeshDiagnosticPrefix, true);
 }
 
 b8 ExtractHeightfieldDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    if(!ExtractSimplePhysicsDepEntry(context, s_HeightfieldDiagnosticPrefix, true))
-        return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_HeightfieldDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<SdfAsset> CookSdfVolumeEntry(in SdfCookEntry entry){
-    return BuildSdfAsset(entry);
+    return ExtractSimplePhysicsDepEntry(context, s_HeightfieldDiagnosticPrefix, true);
 }
 
 b8 ExtractSdfDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    if(!ExtractSimplePhysicsDepEntry(context, s_SdfDiagnosticPrefix, true))
-        return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_SdfDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<ChainShapeAsset> CookChainShapeVolumeEntry(in ChainShapeCookEntry entry){
-    return BuildChainShapeAsset(entry);
+    return ExtractSimplePhysicsDepEntry(context, s_SdfDiagnosticPrefix, true);
 }
 
 b8 ExtractChainShapeDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    if(!ExtractSimplePhysicsDepEntry(context, s_ChainShapeDiagnosticPrefix, true))
-        return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_ChainShapeDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<CompoundShapeAsset> CookCompoundShapeVolumeEntry(in CompoundShapeCookEntry entry){
-    return BuildCompoundShapeAsset(entry);
+    return ExtractSimplePhysicsDepEntry(context, s_ChainShapeDiagnosticPrefix, true);
 }
 
 b8 ExtractCompoundShapeDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    if(!ExtractSimplePhysicsDepEntry(context, s_CompoundShapeDiagnosticPrefix, true))
-        return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_CompoundShapeDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<FractureAsset> CookFractureVolumeEntry(in FractureCookEntry entry){
-    return BuildFractureAsset(entry);
+    return ExtractSimplePhysicsDepEntry(context, s_CompoundShapeDiagnosticPrefix, true);
 }
 
 b8 ExtractFractureDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    if(!ExtractSimplePhysicsDepEntry(context, s_FractureDiagnosticPrefix, true))
-        return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_FractureDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<SoftBodyAsset> CookSoftBodyVolumeEntry(in SoftBodyCookEntry entry){
-    return BuildSoftBodyAsset(entry);
+    return ExtractSimplePhysicsDepEntry(context, s_FractureDiagnosticPrefix, true);
 }
 
 b8 ExtractSoftBodyDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    if(!ExtractSimplePhysicsDepEntry(context, s_SoftBodyDiagnosticPrefix, true))
-        return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_SoftBodyDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<RagdollAsset> CookRagdollVolumeEntry(in RagdollCookEntry entry){
-    return BuildRagdollAsset(entry);
+    return ExtractSimplePhysicsDepEntry(context, s_SoftBodyDiagnosticPrefix, true);
 }
 
 b8 ExtractRagdollDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    if(!ExtractSimplePhysicsDepEntry(context, s_RagdollDiagnosticPrefix, true))
-        return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_RagdollDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<ArticulationAsset> CookArticulationVolumeEntry(in ArticulationCookEntry entry){
-    return BuildArticulationAsset(entry);
+    return ExtractSimplePhysicsDepEntry(context, s_RagdollDiagnosticPrefix, true);
 }
 
 b8 ExtractArticulationDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    if(!ExtractSimplePhysicsDepEntry(context, s_ArticulationDiagnosticPrefix, true))
-        return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_ArticulationDiagnosticPrefix, context.asset, collector);
-}
-
-Expected<VehicleAsset> CookVehicleVolumeEntry(in VehicleCookEntry entry){
-    return BuildVehicleAsset(entry);
+    return ExtractSimplePhysicsDepEntry(context, s_ArticulationDiagnosticPrefix, true);
 }
 
 b8 ExtractVehicleDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    if(!ExtractSimplePhysicsDepEntry(context, s_VehicleDiagnosticPrefix, true))
-        return false;
-    return CollectSourceFileDepsFromValue(context.nwbFilePath, s_VehicleDiagnosticPrefix, context.asset, collector);
+    return ExtractSimplePhysicsDepEntry(context, s_VehicleDiagnosticPrefix, true);
 }
 
 b8 RegisterPhysicsComponentCookDependencies(mut CookDependencyRegistry registry){

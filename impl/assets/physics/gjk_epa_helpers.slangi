@@ -23,55 +23,118 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-float3 nwbPhysicsClosestPointBaryTriangle(const float3 p, const float3 a, const float3 b, const float3 c){
-    const float3 ab = b - a;
-    const float3 ac = c - a;
-    const float3 ap = p - a;
-    const float d1 = dot(ab, ap);
-    const float d2 = dot(ac, ap);
-    if(d1 <= 0.0f && d2 <= 0.0f)
-        return float3(1.0f, 0.0f, 0.0f);
+void nwbPhysicsStepPointHullSimplex(inout float3 sW[4], inout uint sIdx[4], inout float sU[4], inout uint count){
+    uint slots[4];
+    float weights[4];
+    uint nextCount = count;
+    if(count == 2u)
+        nwbPhysicsSolveSimplex2Slots(sW[0], sW[1], slots, weights, nextCount);
+    else if(count == 3u)
+        nwbPhysicsSolveSimplex3Slots(sW[0], sW[1], sW[2], slots, weights, nextCount);
+    else if(count == 4u)
+        nwbPhysicsSolveSimplex4Slots(sW, slots, weights, nextCount);
+    else
+        return;
 
-    const float3 bp = p - b;
-    const float d3 = dot(ab, bp);
-    const float d4 = dot(ac, bp);
-    if(d3 >= 0.0f && d4 <= d3)
-        return float3(0.0f, 1.0f, 0.0f);
-
-    const float vc = d1 * d4 - d3 * d2;
-    if(vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f){
-        const float v = d1 / (d1 - d3);
-        return float3(1.0f - v, v, 0.0f);
+    const float3 pW[4] = sW;
+    const uint pIdx[4] = sIdx;
+    count = nextCount;
+    for(uint k = 0u; k < nextCount; ++k){
+        const uint src = slots[k];
+        sW[k] = pW[src];
+        sIdx[k] = pIdx[src];
+        sU[k] = weights[k];
     }
-
-    const float3 cp = p - c;
-    const float d5 = dot(ab, cp);
-    const float d6 = dot(ac, cp);
-    if(d6 >= 0.0f && d5 <= d6)
-        return float3(0.0f, 0.0f, 1.0f);
-
-    const float vb = d5 * d2 - d1 * d6;
-    if(vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f){
-        const float w = d2 / (d2 - d6);
-        return float3(1.0f - w, 0.0f, w);
-    }
-
-    const float va = d3 * d6 - d5 * d4;
-    if(va <= 0.0f && (d4 - d3) >= 0.0f && (d5 - d6) >= 0.0f){
-        const float denomBc = (d4 - d3) + (d5 - d6);
-        const float w = (denomBc > 1.0e-12f) ? ((d4 - d3) / denomBc) : 0.0f;
-        return float3(0.0f, 1.0f - w, w);
-    }
-
-    const float denom = va + vb + vc;
-    if(denom <= 1.0e-12f)
-        return float3(1.0f, 0.0f, 0.0f);
-    const float invDenom = 1.0f / denom;
-    const float v = vb * invDenom;
-    const float w = vc * invDenom;
-    return float3(1.0f - v - w, v, w);
 }
 
+[noinline]
+void nwbPhysicsClosestPointOnHullGjk(
+    const uint hullVertexSlot,
+    const uint vOffset,
+    const uint vCount,
+    const float3 localP,
+    out float3 outClosestPt,
+    out bool outInside
+){
+    outClosestPt = localP;
+    outInside = false;
+    if(vCount == 0u)
+        return;
+
+    float3 sW[4];
+    uint sIdx[4];
+    float sU[4];
+    for(uint k = 0u; k < 4u; ++k){
+        sW[k] = float3(0.0f, 0.0f, 0.0f);
+        sIdx[k] = 0u;
+        sU[k] = 0.0f;
+    }
+
+    sIdx[0] = 0u;
+    sW[0] = g_NwbPhysicsFloat4Buffers[hullVertexSlot][vOffset].xyz - localP;
+    sU[0] = 1.0f;
+    uint sCount = 1u;
+
+    for(uint iter = 0u; iter < 20u; ++iter){
+        if(sCount >= 2u)
+            nwbPhysicsStepPointHullSimplex(sW, sIdx, sU, sCount);
+
+        if(sCount == 4u){
+            outInside = true;
+            return;
+        }
+
+        float3 pClosest = float3(0.0f, 0.0f, 0.0f);
+        for(uint k = 0u; k < sCount; ++k)
+            pClosest += sW[k] * sU[k];
+
+        const float pLenSq = dot(pClosest, pClosest);
+        if(pLenSq <= 1.0e-12f){
+            outInside = true;
+            return;
+        }
+        if(iter == 19u)
+            break;
+
+        const float3 dir = -pClosest;
+        uint bestIdx = 0u;
+        float3 bestV = g_NwbPhysicsFloat4Buffers[hullVertexSlot][vOffset].xyz;
+        float bestDot = dot(bestV, dir);
+        for(uint i = 1u; i < vCount; ++i){
+            const float3 v = g_NwbPhysicsFloat4Buffers[hullVertexSlot][vOffset + i].xyz;
+            const float dv = dot(v, dir);
+            if(dv > bestDot){
+                bestDot = dv;
+                bestIdx = i;
+                bestV = v;
+            }
+        }
+
+        bool dup = false;
+        for(uint k = 0u; k < sCount; ++k){
+            if(sIdx[k] == bestIdx){
+                dup = true;
+                break;
+            }
+        }
+        if(dup)
+            break;
+
+        const float3 wNew = bestV - localP;
+        if(dot(pClosest - wNew, pClosest) <= 1.0e-5f * pLenSq)
+            break;
+
+        sW[sCount] = wNew;
+        sIdx[sCount] = bestIdx;
+        sU[sCount] = 0.0f;
+        ++sCount;
+    }
+
+    float3 finalP = float3(0.0f, 0.0f, 0.0f);
+    for(uint k = 0u; k < sCount; ++k)
+        finalP += sW[k] * sU[k];
+    outClosestPt = localP + finalP;
+}
 
 #if NWB_PHYSICS_ENABLE_GJK
 
@@ -159,17 +222,13 @@ NwbPhysicsGpuSupportCache nwbPhysicsBuildSupportCache(
         cache.extraParams = float2(proxy.localRotationOrMeta.x, proxy.localRotationOrMeta.y);
     }
     else if(shapeType == NWB_PHYSICS_SHAPE_TYPE_CYLINDER || shapeType == NWB_PHYSICS_SHAPE_TYPE_CONE){
-        const float4 qShape = (proxy.localRotationOrMeta.w >= 0.999999f)
-            ? rot
-            : nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(rot, proxy.localRotationOrMeta));
+        const float4 qShape = nwbPhysicsCombineOptionalLocalRot(rot, proxy.localRotationOrMeta);
         cache.p0OrCenter = origin + nwbPhysicsQuatRotate(proxy.localCenterRadius.xyz, rot);
         nwbPhysicsQuatToAxes(qShape, cache.axX, cache.axY, cache.axZ);
         cache.extraParams = float2(proxy.localExtentOrP1.x, proxy.localExtentOrP1.y);
     }
     else if(isBox){
-        const float4 qBox = (proxy.localRotationOrMeta.w >= 0.999999f)
-            ? rot
-            : nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(rot, proxy.localRotationOrMeta));
+        const float4 qBox = nwbPhysicsCombineOptionalLocalRot(rot, proxy.localRotationOrMeta);
         cache.p0OrCenter = origin + nwbPhysicsQuatRotate(proxy.localCenterRadius.xyz, rot);
         cache.p1OrExtent = proxy.localExtentOrP1.xyz;
         nwbPhysicsQuatToAxes(qBox, cache.axX, cache.axY, cache.axZ);
@@ -352,6 +411,28 @@ void nwbPhysicsSupportMinMaxCached(
     outMax = baseOff + dMax;
 }
 
+void nwbPhysicsComputeSupportWorldRelAabb(
+    const NwbPhysicsGpuSupportCache cache,
+    const uint hullVertexSlot,
+    const float skinR,
+    const float3 refOrigin,
+    out float3 outRelMin,
+    out float3 outRelMax
+){
+    float minX = 0.0f;
+    float maxX = 0.0f;
+    float minY = 0.0f;
+    float maxY = 0.0f;
+    float minZ = 0.0f;
+    float maxZ = 0.0f;
+    nwbPhysicsSupportMinMaxCached(cache, hullVertexSlot, float3(1.0f, 0.0f, 0.0f), minX, maxX);
+    nwbPhysicsSupportMinMaxCached(cache, hullVertexSlot, float3(0.0f, 1.0f, 0.0f), minY, maxY);
+    nwbPhysicsSupportMinMaxCached(cache, hullVertexSlot, float3(0.0f, 0.0f, 1.0f), minZ, maxZ);
+    const float3 rVec = float3(skinR, skinR, skinR);
+    outRelMin = (float3(minX, minY, minZ) - refOrigin) - rVec;
+    outRelMax = (float3(maxX, maxY, maxZ) - refOrigin) + rVec;
+}
+
 void nwbPhysicsSupportCachedOrTri(
     const NwbPhysicsGpuSupportCache cache,
     const uint hullVertexSlot,
@@ -400,7 +481,7 @@ NwbPhysicsGpuSupportCache nwbPhysicsMakeEmptySupportCache(){
 }
 
 [noinline]
-bool nwbPhysicsRunGjkDistanceCached(
+void nwbPhysicsRunGjkDistanceCached(
     const NwbPhysicsGpuSupportCache cacheA,
     const bool triA,
     const float3 av0,
@@ -502,7 +583,6 @@ bool nwbPhysicsRunGjkDistanceCached(
     outPtA = pA;
     outPtB = pB;
     outDist = sqrt(max(0.0f, dot(pB - pA, pB - pA)));
-    return true;
 }
 
 #if NWB_PHYSICS_ENABLE_EPA

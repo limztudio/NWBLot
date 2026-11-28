@@ -553,6 +553,143 @@ b8 LoadPhysicsSourceMesh(
     return true;
 }
 
+class PhysicsSourceMeshOptions{
+    public b8 hasSourceMesh = false;
+    public StringView sourceMesh = "";
+    public b8 hasSourceTransformOrFilter = false;
+    public f32x4 sourceScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 sourceRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public u32 srcRotFieldCount = 0u;
+    public f32x4 sourceOffset(0.0f, 0.0f, 0.0f, 0.0f);
+    public StringView sourceSubmesh = "";
+    public b8 sourceNormalizeUnits = false;
+}
+
+b8 TryReadPhysicsSourceMeshField(
+    in Path file,
+    in StringView key,
+    in MetascriptValue fieldVal,
+    in StringView prefix,
+    mut PhysicsSourceMeshOptions opts,
+    mut b8 outHandled
+){
+    outHandled = true;
+    if(key == "source_mesh"){
+        const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
+        if(!srcRes.has_value())
+            return false;
+        opts.sourceMesh = srcRes.value();
+        opts.hasSourceMesh = true;
+        return true;
+    }
+    if(key == "source_scale"){
+        opts.hasSourceTransformOrFilter = true;
+        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
+        if(!v.has_value()) return false;
+        opts.sourceScale = v.value();
+        return true;
+    }
+    if(key == "source_offset"){
+        opts.hasSourceTransformOrFilter = true;
+        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
+        if(!v.has_value()) return false;
+        opts.sourceOffset = v.value();
+        return true;
+    }
+    if(key == "source_submesh"){
+        opts.hasSourceTransformOrFilter = true;
+        const Expected<StringView> subRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
+        if(!subRes.has_value())
+            return false;
+        opts.sourceSubmesh = subRes.value();
+        return true;
+    }
+    if(key == "source_normalize_units"){
+        opts.hasSourceTransformOrFilter = true;
+        return ReadPhysicsBoolValue(file, fieldVal, prefix, key, opts.sourceNormalizeUnits);
+    }
+    VectorSingle rotVec(opts.sourceRotation);
+    b8 srcRotOk = false;
+    if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "source_rotation", "source_rotation_euler", "source_rotation_euler_degrees", opts.srcRotFieldCount, rotVec, srcRotOk)){
+        opts.hasSourceTransformOrFilter = true;
+        if(srcRotOk)
+            opts.sourceRotation = f32x4(rotVec);
+        return srcRotOk;
+    }
+    outHandled = false;
+    return true;
+}
+
+b8 ValidatePhysicsSourceMeshOptions(
+    in Path file,
+    in StringView prefix,
+    in PhysicsSourceMeshOptions opts,
+    in b8 hasPrimarySource
+){
+    if(opts.hasSourceTransformOrFilter && !hasPrimarySource){
+        error("{} '{}': 'source_scale'/'source_rotation'/'source_offset'/'source_submesh'/'source_normalize_units' require 'source_mesh'", prefix, PathToString(file));
+        return false;
+    }
+    return true;
+}
+
+b8 LoadPhysicsSourceMeshWithOptions(
+    in Path ownerNwbFile,
+    in PhysicsSourceMeshOptions opts,
+    in StringView prefix,
+    mut Vector<f32x4> outVertices,
+    mut Vector<u32> outIndices,
+    mut Vector<u16> outTriMaterialIndices
+){
+    return LoadPhysicsSourceMesh(
+        ownerNwbFile,
+        opts.sourceMesh,
+        VectorSingle(opts.sourceScale),
+        VectorSingle(opts.sourceRotation),
+        VectorSingle(opts.sourceOffset),
+        opts.sourceSubmesh,
+        opts.sourceNormalizeUnits,
+        prefix,
+        outVertices,
+        outIndices,
+        outTriMaterialIndices
+    );
+}
+
+b8 ParseSidednessField(
+    in Path file,
+    in MetascriptValue fieldVal,
+    in StringView prefix,
+    mut MeshSidedness outSidedness
+){
+    const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, "sidedness");
+    if(!text.has_value())
+        return false;
+    if(text.value() == "double_sided"){
+        outSidedness = MeshSidedness::DoubleSided;
+        return true;
+    }
+    if(text.value() == "single_sided"){
+        outSidedness = MeshSidedness::SingleSided;
+        return true;
+    }
+    error("{} '{}': field 'sidedness' must be 'double_sided' or 'single_sided'", prefix, PathToString(file));
+    return false;
+}
+
+void ApplyBoxHullRotation(in VectorSingle boxRotation, mut HullShape boxHull){
+    const b8 hasRot = !Vector3LessOrEqual(Abs(boxRotation), VectorSingle(1.0e-5f));
+    if(!hasRot)
+        return;
+    boxHull.boxRotation = f32x4(boxRotation);
+    for(usize vi = 0u; vi < boxHull.vertices.size(); ++vi)
+        boxHull.vertices[vi] = f32x3u(Vector3Rotate(VectorSingle(boxHull.vertices[vi], 0.0f), boxRotation));
+    for(usize fi = 0u; fi < boxHull.facePlanes.size(); ++fi){
+        const VectorSingle rotN = SafeNormalizeVec3(Vector3Rotate(VectorSingle(boxHull.facePlanes[fi].normalOffset), boxRotation), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        boxHull.facePlanes[fi] = Plane3D(rotN, boxHull.facePlanes[fi].normalOffset.w);
+    }
+}
+
 b8 BuildCookHullFromMapValue(
     in Path file,
     in MetascriptValue mapVal,
@@ -573,22 +710,11 @@ b8 BuildCookHullFromMapValue(
     u32 rotFieldCount = 0u;
     f32 skinRadius = 0.0f;
     Vector<f32x4> points;
-    b8 hasSourceMesh = false;
-    StringView sourceMesh = "";
-    b8 hasSourceTransformOrFilter = false;
-    VectorSingle sourceScale(1.0f, 1.0f, 1.0f, 0.0f);
-    VectorSingle sourceRotation(0.0f, 0.0f, 0.0f, 1.0f);
-    u32 srcRotFieldCount = 0u;
-    VectorSingle sourceOffset(0.0f);
-    StringView sourceSubmesh = "";
-    b8 sourceNormalizeUnits = false;
+    PhysicsSourceMeshOptions srcOpts;
 
     if(!mapVal.forEachMapEntry(lambda[
         in file, in prefix, in allowSourceMesh, mut isBox, mut hasIsBox, mut hasHalfExtents,
-        mut halfExtents, mut boxRotation, mut rotFieldCount, mut skinRadius, mut points,
-        mut hasSourceMesh, mut sourceMesh, mut hasSourceTransformOrFilter,
-        mut sourceScale, mut sourceRotation, mut srcRotFieldCount, mut sourceOffset,
-        mut sourceSubmesh, mut sourceNormalizeUnits
+        mut halfExtents, mut boxRotation, mut rotFieldCount, mut skinRadius, mut points, mut srcOpts
     ](in StringView key, in MetascriptValue fieldVal) -> b8{
         if(key == "is_box"){
             hasIsBox = true;
@@ -596,33 +722,12 @@ b8 BuildCookHullFromMapValue(
         }
         if(key == "skin_radius") return ReadPhysicsF32Value(file, fieldVal, prefix, key, skinRadius);
         if(key == "points") return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, points);
-        if(allowSourceMesh && key == "source_mesh"){
-            const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!srcRes.has_value())
+        if(allowSourceMesh){
+            b8 srcHandled = false;
+            if(!TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled))
                 return false;
-            sourceMesh = srcRes.value();
-            hasSourceMesh = true;
-            return true;
-        }
-        if(allowSourceMesh && key == "source_scale"){
-            hasSourceTransformOrFilter = true;
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, sourceScale);
-        }
-        if(allowSourceMesh && key == "source_offset"){
-            hasSourceTransformOrFilter = true;
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, sourceOffset);
-        }
-        if(allowSourceMesh && key == "source_submesh"){
-            hasSourceTransformOrFilter = true;
-            const Expected<StringView> subRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!subRes.has_value())
-                return false;
-            sourceSubmesh = subRes.value();
-            return true;
-        }
-        if(allowSourceMesh && key == "source_normalize_units"){
-            hasSourceTransformOrFilter = true;
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, sourceNormalizeUnits);
+            if(srcHandled)
+                return true;
         }
         if(key == "half_extents"){
             VectorSingle v(0.0f);
@@ -635,11 +740,6 @@ b8 BuildCookHullFromMapValue(
         b8 rotOk = false;
         if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "box_rotation", "box_rotation_euler", "box_rotation_euler_degrees", rotFieldCount, boxRotation, rotOk))
             return rotOk;
-        b8 srcRotOk = false;
-        if(allowSourceMesh && TryReadPhysicsRotationField(file, key, fieldVal, prefix, "source_rotation", "source_rotation_euler", "source_rotation_euler_degrees", srcRotFieldCount, sourceRotation, srcRotOk)){
-            hasSourceTransformOrFilter = true;
-            return srcRotOk;
-        }
         error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
         return false;
     }))
@@ -649,24 +749,22 @@ b8 BuildCookHullFromMapValue(
         error("{} '{}': invalid 'skin_radius'", prefix, PathToString(file));
         return false;
     }
-    if(hasSourceTransformOrFilter && !hasSourceMesh){
-        error("{} '{}': 'source_scale'/'source_rotation'/'source_offset'/'source_submesh'/'source_normalize_units' require 'source_mesh'", prefix, PathToString(file));
+    if(!ValidatePhysicsSourceMeshOptions(file, prefix, srcOpts, srcOpts.hasSourceMesh))
         return false;
-    }
     if(!isBox && rotFieldCount > 0u){
         error("{} '{}': 'box_rotation' is only valid when 'is_box' is 1", prefix, PathToString(file));
         return false;
     }
 
-    if(hasSourceMesh && (hasIsBox || isBox || !points.empty() || hasHalfExtents)){
+    if(srcOpts.hasSourceMesh && (hasIsBox || isBox || !points.empty() || hasHalfExtents)){
         error("{} '{}': 'source_mesh' cannot be combined with 'is_box', 'half_extents', or 'points'", prefix, PathToString(file));
         return false;
     }
 
-    if(hasSourceMesh){
+    if(srcOpts.hasSourceMesh){
         Vector<u32> dummyIndices;
         Vector<u16> dummyTriMats;
-        if(!LoadPhysicsSourceMesh(file, sourceMesh, sourceScale, sourceRotation, sourceOffset, sourceSubmesh, sourceNormalizeUnits, prefix, points, dummyIndices, dummyTriMats))
+        if(!LoadPhysicsSourceMeshWithOptions(file, srcOpts, prefix, points, dummyIndices, dummyTriMats))
             return false;
     }
 
@@ -681,16 +779,7 @@ b8 BuildCookHullFromMapValue(
             return false;
         }
         HullShape boxHull = built.value();
-        const b8 hasRot = !Vector3LessOrEqual(Abs(boxRotation), VectorSingle(1.0e-5f));
-        if(hasRot){
-            boxHull.boxRotation = f32x4(boxRotation);
-            for(usize vi = 0u; vi < boxHull.vertices.size(); ++vi)
-                boxHull.vertices[vi] = f32x3u(Vector3Rotate(VectorSingle(boxHull.vertices[vi], 0.0f), boxRotation));
-            for(usize fi = 0u; fi < boxHull.facePlanes.size(); ++fi){
-                const VectorSingle rotN = SafeNormalizeVec3(Vector3Rotate(VectorSingle(boxHull.facePlanes[fi].normalOffset), boxRotation), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                boxHull.facePlanes[fi] = Plane3D(rotN, boxHull.facePlanes[fi].normalOffset.w);
-            }
-        }
+        ApplyBoxHullRotation(boxRotation, boxHull);
         outHull = boxHull;
         return true;
     }
@@ -713,7 +802,7 @@ Expected<ConvexHullCookEntry> ParseConvexHullCookMetadata(in Name virtualPath, i
     if(!BuildCookHullFromMapValue(file, value, s_ConvexHullDiagnosticPrefix, true, entry.hull))
         return MakeUnexpected(Failure());
 
-    if(entry.virtualPath == s_NameNone || !PhysicsAssetBinaryCodec().validateConvexHull(entry.hull, entry.virtualPath))
+    if(!PhysicsAssetBinaryCodec().validateConvexHull(entry.hull, entry.virtualPath))
         return MakeUnexpected(Failure());
     return entry;
 }
@@ -725,24 +814,14 @@ Expected<CompoundHullCookEntry> ParseCompoundHullCookMetadata(in Name virtualPat
         return MakeUnexpected(Failure());
 
     b8 hasHullsList = false;
-    b8 hasSourceMesh = false;
-    StringView sourceMesh = "";
-    b8 hasSourceTransformOrFilter = false;
-    VectorSingle sourceScale(1.0f, 1.0f, 1.0f, 0.0f);
-    VectorSingle sourceRotation(0.0f, 0.0f, 0.0f, 1.0f);
-    u32 srcRotFieldCount = 0u;
-    VectorSingle sourceOffset(0.0f);
-    StringView sourceSubmesh = "";
-    b8 sourceNormalizeUnits = false;
+    PhysicsSourceMeshOptions srcOpts;
     Vector<f32x4> vertices;
     Vector<u32> indices;
     VhacdParams vhacdParams;
     b8 hasAnyVhacdField = false;
 
     if(!value.forEachMapEntry(lambda[
-        in file, mut entry, mut hasHullsList, mut hasSourceMesh, mut sourceMesh,
-        mut hasSourceTransformOrFilter, mut sourceScale, mut sourceRotation, mut srcRotFieldCount,
-        mut sourceOffset, mut sourceSubmesh, mut sourceNormalizeUnits,
+        in file, mut entry, mut hasHullsList, mut srcOpts,
         mut vertices, mut indices, mut vhacdParams, mut hasAnyVhacdField
     ](in StringView key, in MetascriptValue fieldVal) -> b8{
         if(key == "hulls"){
@@ -760,39 +839,10 @@ Expected<CompoundHullCookEntry> ParseCompoundHullCookMetadata(in Name virtualPat
             }
             return true;
         }
-        if(key == "source_mesh"){
-            const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key);
-            if(!srcRes.has_value())
-                return false;
-            sourceMesh = srcRes.value();
-            hasSourceMesh = true;
-            return true;
-        }
-        if(key == "source_scale"){
-            hasSourceTransformOrFilter = true;
-            return DecodePhysicsFloat3Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, sourceScale);
-        }
-        if(key == "source_offset"){
-            hasSourceTransformOrFilter = true;
-            return DecodePhysicsFloat3Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, sourceOffset);
-        }
-        if(key == "source_submesh"){
-            hasSourceTransformOrFilter = true;
-            const Expected<StringView> subRes = ReadPhysicsStringValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key);
-            if(!subRes.has_value())
-                return false;
-            sourceSubmesh = subRes.value();
-            return true;
-        }
-        if(key == "source_normalize_units"){
-            hasSourceTransformOrFilter = true;
-            return ReadPhysicsBoolValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, sourceNormalizeUnits);
-        }
-        b8 srcRotOk = false;
-        if(TryReadPhysicsRotationField(file, key, fieldVal, s_CompoundHullDiagnosticPrefix, "source_rotation", "source_rotation_euler", "source_rotation_euler_degrees", srcRotFieldCount, sourceRotation, srcRotOk)){
-            hasSourceTransformOrFilter = true;
-            return srcRotOk;
-        }
+        b8 srcHandled = false;
+        const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, s_CompoundHullDiagnosticPrefix, srcOpts, srcHandled);
+        if(srcHandled)
+            return srcOk;
         if(key == "vertices") return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vertices);
         if(key == "indices") return ReadPhysicsU32ArrayValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, indices);
         if(key == "vhacd_max_hulls"){ hasAnyVhacdField = true; return ReadPhysicsU32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.maxConvexHulls); }
@@ -810,19 +860,17 @@ Expected<CompoundHullCookEntry> ParseCompoundHullCookMetadata(in Name virtualPat
         return MakeUnexpected(Failure());
 
     const b8 hasInlineMesh = !vertices.empty() || !indices.empty();
-    if(hasHullsList && (hasSourceMesh || hasInlineMesh || hasAnyVhacdField)){
+    if(hasHullsList && (srcOpts.hasSourceMesh || hasInlineMesh || hasAnyVhacdField)){
         error("{} '{}': 'hulls' cannot be combined with 'source_mesh', inline mesh, or VHACD options", s_CompoundHullDiagnosticPrefix, PathToString(file));
         return MakeUnexpected(Failure());
     }
-    if(hasSourceTransformOrFilter && !hasSourceMesh){
-        error("{} '{}': 'source_scale'/'source_rotation'/'source_offset'/'source_submesh'/'source_normalize_units' require 'source_mesh'", s_CompoundHullDiagnosticPrefix, PathToString(file));
+    if(!ValidatePhysicsSourceMeshOptions(file, s_CompoundHullDiagnosticPrefix, srcOpts, srcOpts.hasSourceMesh))
         return MakeUnexpected(Failure());
-    }
-    if(hasSourceMesh && hasInlineMesh){
+    if(srcOpts.hasSourceMesh && hasInlineMesh){
         error("{} '{}': 'source_mesh' cannot be combined with inline 'vertices'/'indices'", s_CompoundHullDiagnosticPrefix, PathToString(file));
         return MakeUnexpected(Failure());
     }
-    if(!hasHullsList && !hasSourceMesh && !hasInlineMesh){
+    if(!hasHullsList && !srcOpts.hasSourceMesh && !hasInlineMesh){
         error("{} '{}': compound hull requires 'hulls', 'source_mesh', or 'vertices'/'indices'", s_CompoundHullDiagnosticPrefix, PathToString(file));
         return MakeUnexpected(Failure());
     }
@@ -839,9 +887,9 @@ Expected<CompoundHullCookEntry> ParseCompoundHullCookMetadata(in Name virtualPat
             error("{} '{}': invalid VHACD parameters", s_CompoundHullDiagnosticPrefix, PathToString(file));
             return MakeUnexpected(Failure());
         }
-        if(hasSourceMesh){
+        if(srcOpts.hasSourceMesh){
             Vector<u16> dummyTriMats;
-            if(!LoadPhysicsSourceMesh(file, sourceMesh, sourceScale, sourceRotation, sourceOffset, sourceSubmesh, sourceNormalizeUnits, s_CompoundHullDiagnosticPrefix, vertices, indices, dummyTriMats))
+            if(!LoadPhysicsSourceMeshWithOptions(file, srcOpts, s_CompoundHullDiagnosticPrefix, vertices, indices, dummyTriMats))
                 return MakeUnexpected(Failure());
         }
         if(vertices.empty() || indices.empty() || (indices.size() % 3u) != 0u){
@@ -866,7 +914,7 @@ Expected<CompoundHullCookEntry> ParseCompoundHullCookMetadata(in Name virtualPat
         entry.hulls = decompRes.value().hulls;
     }
 
-    if(entry.virtualPath == s_NameNone || !PhysicsAssetBinaryCodec().validateCompoundHull(entry.hulls, entry.virtualPath))
+    if(!PhysicsAssetBinaryCodec().validateCompoundHull(entry.hulls, entry.virtualPath))
         return MakeUnexpected(Failure());
     return entry;
 }
@@ -877,15 +925,7 @@ b8 BuildCookMeshShapeFromMapValue(
     in StringView prefix,
     mut MeshShape outMesh
 ){
-    b8 hasSourceMesh = false;
-    StringView sourceMesh = "";
-    b8 hasSourceTransformOrFilter = false;
-    VectorSingle sourceScale(1.0f, 1.0f, 1.0f, 0.0f);
-    VectorSingle sourceRotation(0.0f, 0.0f, 0.0f, 1.0f);
-    u32 srcRotFieldCount = 0u;
-    VectorSingle sourceOffset(0.0f);
-    StringView sourceSubmesh = "";
-    b8 sourceNormalizeUnits = false;
+    PhysicsSourceMeshOptions srcOpts;
     Vector<f32x4> vertices;
     Vector<u32> indices;
     f32 skinRadius = 0.0f;
@@ -896,60 +936,19 @@ b8 BuildCookMeshShapeFromMapValue(
     Vector<u32> triUserData;
 
     if(!mapVal.forEachMapEntry(lambda[
-        in file, in prefix, mut hasSourceMesh, mut sourceMesh, mut hasSourceTransformOrFilter,
-        mut sourceScale, mut sourceRotation, mut srcRotFieldCount, mut sourceOffset,
-        mut sourceSubmesh, mut sourceNormalizeUnits,
+        in file, in prefix, mut srcOpts,
         mut vertices, mut indices, mut skinRadius, mut sidedness,
         mut materials, mut triMaterialIndices, mut hasExplicitTriMatIndices, mut triUserData
     ](in StringView key, in MetascriptValue fieldVal) -> b8{
-        if(key == "source_mesh"){
-            const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!srcRes.has_value())
-                return false;
-            sourceMesh = srcRes.value();
-            hasSourceMesh = true;
+        b8 srcHandled = false;
+        if(!TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled))
+            return false;
+        if(srcHandled)
             return true;
-        }
-        if(key == "source_scale"){
-            hasSourceTransformOrFilter = true;
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, sourceScale);
-        }
-        if(key == "source_offset"){
-            hasSourceTransformOrFilter = true;
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, sourceOffset);
-        }
-        if(key == "source_submesh"){
-            hasSourceTransformOrFilter = true;
-            const Expected<StringView> subRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!subRes.has_value())
-                return false;
-            sourceSubmesh = subRes.value();
-            return true;
-        }
-        if(key == "source_normalize_units"){
-            hasSourceTransformOrFilter = true;
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, sourceNormalizeUnits);
-        }
-        b8 srcRotOk = false;
-        if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "source_rotation", "source_rotation_euler", "source_rotation_euler_degrees", srcRotFieldCount, sourceRotation, srcRotOk)){
-            hasSourceTransformOrFilter = true;
-            return srcRotOk;
-        }
         if(key == "vertices") return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, vertices);
         if(key == "indices") return ReadPhysicsU32ArrayValue(file, fieldVal, prefix, key, indices);
         if(key == "skin_radius") return ReadPhysicsF32Value(file, fieldVal, prefix, key, skinRadius);
-        if(key == "sidedness"){
-            const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!text.has_value())
-                return false;
-            if(text.value() == "double_sided") sidedness = MeshSidedness::DoubleSided;
-            else if(text.value() == "single_sided") sidedness = MeshSidedness::SingleSided;
-            else{
-                error("{} '{}': field 'sidedness' must be 'double_sided' or 'single_sided'", prefix, PathToString(file));
-                return false;
-            }
-            return true;
-        }
+        if(key == "sidedness") return ParseSidednessField(file, fieldVal, prefix, sidedness);
         if(key == "materials")
             return ParsePhysicsMaterialListWithSources(file, fieldVal, prefix, "materials", materials);
         if(key == "triangle_material_indices"){
@@ -963,17 +962,15 @@ b8 BuildCookMeshShapeFromMapValue(
     }))
         return false;
 
-    if(hasSourceTransformOrFilter && !hasSourceMesh){
-        error("{} '{}': 'source_scale'/'source_rotation'/'source_offset'/'source_submesh'/'source_normalize_units' require 'source_mesh'", prefix, PathToString(file));
+    if(!ValidatePhysicsSourceMeshOptions(file, prefix, srcOpts, srcOpts.hasSourceMesh))
         return false;
-    }
-    if(hasSourceMesh && (!vertices.empty() || !indices.empty())){
+    if(srcOpts.hasSourceMesh && (!vertices.empty() || !indices.empty())){
         error("{} '{}': 'source_mesh' cannot be combined with inline 'vertices' or 'indices'", prefix, PathToString(file));
         return false;
     }
-    if(hasSourceMesh){
+    if(srcOpts.hasSourceMesh){
         Vector<u16> sourceTriMatIndices;
-        if(!LoadPhysicsSourceMesh(file, sourceMesh, sourceScale, sourceRotation, sourceOffset, sourceSubmesh, sourceNormalizeUnits, prefix, vertices, indices, sourceTriMatIndices))
+        if(!LoadPhysicsSourceMeshWithOptions(file, srcOpts, prefix, vertices, indices, sourceTriMatIndices))
             return false;
         if(!hasExplicitTriMatIndices && !sourceTriMatIndices.empty() && !materials.empty()){
             for(usize mi = 0u; mi < sourceTriMatIndices.size(); ++mi){
@@ -1023,9 +1020,34 @@ Expected<CollisionMeshCookEntry> ParseCollisionMeshCookMetadata(in Name virtualP
     if(!BuildCookMeshShapeFromMapValue(file, value, s_CollisionMeshDiagnosticPrefix, entry.mesh))
         return MakeUnexpected(Failure());
 
-    if(entry.virtualPath == s_NameNone || !PhysicsAssetBinaryCodec().validateCollisionMesh(entry.mesh, entry.virtualPath))
+    if(!PhysicsAssetBinaryCodec().validateCollisionMesh(entry.mesh, entry.virtualPath))
         return MakeUnexpected(Failure());
     return entry;
+}
+
+b8 ParseHeightmapChannelField(
+    in Path file,
+    in MetascriptValue fieldVal,
+    in StringView prefix,
+    in StringView key,
+    in b8 allowMinLumaAlpha,
+    mut u32 outChannel
+){
+    const Expected<StringView> chRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
+    if(!chRes.has_value())
+        return false;
+    const StringView ch = chRes.value();
+    if(ch == "r") outChannel = 0u;
+    else if(ch == "g") outChannel = 1u;
+    else if(ch == "b") outChannel = 2u;
+    else if(ch == "a") outChannel = 3u;
+    else if(ch == "luminance") outChannel = 4u;
+    else if(allowMinLumaAlpha && ch == "min_luma_alpha") outChannel = 5u;
+    else{
+        error("{} '{}': invalid channel '{}' for field '{}'", prefix, PathToString(file), ch, key);
+        return false;
+    }
+    return true;
 }
 
 b8 BuildCookHeightfieldFromMapValue(
@@ -1090,22 +1112,8 @@ b8 BuildCookHeightfieldFromMapValue(
             hasSourceHeightmap = true;
             return true;
         }
-        if(key == "heightmap_channel"){
-            const Expected<StringView> chRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!chRes.has_value())
-                return false;
-            const StringView ch = chRes.value();
-            if(ch == "r") heightmapChannel = 0u;
-            else if(ch == "g") heightmapChannel = 1u;
-            else if(ch == "b") heightmapChannel = 2u;
-            else if(ch == "a") heightmapChannel = 3u;
-            else if(ch == "luminance") heightmapChannel = 4u;
-            else{
-                error("{} '{}': field 'heightmap_channel' must be 'r', 'g', 'b', 'a', or 'luminance'", prefix, PathToString(file));
-                return false;
-            }
-            return true;
-        }
+        if(key == "heightmap_channel")
+            return ParseHeightmapChannelField(file, fieldVal, prefix, key, false, heightmapChannel);
         if(key == "height_min") return ReadPhysicsF32Value(file, fieldVal, prefix, key, heightMin);
         if(key == "height_max") return ReadPhysicsF32Value(file, fieldVal, prefix, key, heightMax);
         if(key == "raw_bits") return ReadPhysicsU32Value(file, fieldVal, prefix, key, rawBits);
@@ -1132,23 +1140,8 @@ b8 BuildCookHeightfieldFromMapValue(
             return true;
         }
         if(key == "hole_mask_threshold") return ReadPhysicsF32Value(file, fieldVal, prefix, key, holeMaskThreshold);
-        if(key == "hole_mask_channel"){
-            const Expected<StringView> chRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!chRes.has_value())
-                return false;
-            const StringView ch = chRes.value();
-            if(ch == "r") holeMaskChannel = 0u;
-            else if(ch == "g") holeMaskChannel = 1u;
-            else if(ch == "b") holeMaskChannel = 2u;
-            else if(ch == "a") holeMaskChannel = 3u;
-            else if(ch == "luminance") holeMaskChannel = 4u;
-            else if(ch == "min_luma_alpha") holeMaskChannel = 5u;
-            else{
-                error("{} '{}': field 'hole_mask_channel' must be 'r', 'g', 'b', 'a', 'luminance', or 'min_luma_alpha'", prefix, PathToString(file));
-                return false;
-            }
-            return true;
-        }
+        if(key == "hole_mask_channel")
+            return ParseHeightmapChannelField(file, fieldVal, prefix, key, true, holeMaskChannel);
         if(key == "materials")
             return ParsePhysicsMaterialListWithSources(file, fieldVal, prefix, "materials", materials);
         if(key == "cell_material_indices")
@@ -1290,7 +1283,7 @@ Expected<HeightfieldCookEntry> ParseHeightfieldCookMetadata(in Name virtualPath,
     if(!BuildCookHeightfieldFromMapValue(file, value, s_HeightfieldDiagnosticPrefix, entry.heightfield))
         return MakeUnexpected(Failure());
 
-    if(entry.virtualPath == s_NameNone || !PhysicsAssetBinaryCodec().validateHeightfield(entry.heightfield, entry.virtualPath))
+    if(!PhysicsAssetBinaryCodec().validateHeightfield(entry.heightfield, entry.virtualPath))
         return MakeUnexpected(Failure());
     return entry;
 }
@@ -1318,15 +1311,7 @@ b8 BuildCookSdfShapeFromMapValue(
     b8 hasIsClosed = false;
     MeshSidedness sidedness = MeshSidedness::DoubleSided;
 
-    b8 hasSourceMesh = false;
-    StringView sourceMesh = "";
-    b8 hasSourceTransformOrFilter = false;
-    VectorSingle sourceScale(1.0f, 1.0f, 1.0f, 0.0f);
-    VectorSingle sourceRotation(0.0f, 0.0f, 0.0f, 1.0f);
-    u32 srcRotFieldCount = 0u;
-    VectorSingle sourceOffset(0.0f);
-    StringView sourceSubmesh = "";
-    b8 sourceNormalizeUnits = false;
+    PhysicsSourceMeshOptions srcOpts;
     Vector<f32x4> vertices;
     Vector<u32> indices;
 
@@ -1335,9 +1320,7 @@ b8 BuildCookSdfShapeFromMapValue(
         mut boundsMin, mut boundsMax, mut hasBoundsMin, mut hasBoundsMax,
         mut distances, mut hasDistances, mut padding, mut hasPadding,
         mut margin, mut isClosed, mut hasIsClosed, mut sidedness,
-        mut hasSourceMesh, mut sourceMesh, mut hasSourceTransformOrFilter,
-        mut sourceScale, mut sourceRotation, mut srcRotFieldCount, mut sourceOffset,
-        mut sourceSubmesh, mut sourceNormalizeUnits, mut vertices, mut indices
+        mut srcOpts, mut vertices, mut indices
     ](in StringView key, in MetascriptValue fieldVal) -> b8{
         if(key == "dim_x"){ hasDims = true; return ReadPhysicsU32Value(file, fieldVal, prefix, key, dimX); }
         if(key == "dim_y"){ hasDims = true; return ReadPhysicsU32Value(file, fieldVal, prefix, key, dimY); }
@@ -1348,51 +1331,11 @@ b8 BuildCookSdfShapeFromMapValue(
         if(key == "padding"){ hasPadding = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, padding); }
         if(key == "margin") return ReadPhysicsF32Value(file, fieldVal, prefix, key, margin);
         if(key == "is_closed"){ hasIsClosed = true; return ReadPhysicsBoolValue(file, fieldVal, prefix, key, isClosed); }
-        if(key == "sidedness"){
-            const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!text.has_value())
-                return false;
-            if(text.value() == "double_sided") sidedness = MeshSidedness::DoubleSided;
-            else if(text.value() == "single_sided") sidedness = MeshSidedness::SingleSided;
-            else{
-                error("{} '{}': field 'sidedness' must be 'double_sided' or 'single_sided'", prefix, PathToString(file));
-                return false;
-            }
-            return true;
-        }
-        if(key == "source_mesh"){
-            const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!srcRes.has_value())
-                return false;
-            sourceMesh = srcRes.value();
-            hasSourceMesh = true;
-            return true;
-        }
-        if(key == "source_scale"){
-            hasSourceTransformOrFilter = true;
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, sourceScale);
-        }
-        if(key == "source_offset"){
-            hasSourceTransformOrFilter = true;
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, sourceOffset);
-        }
-        if(key == "source_submesh"){
-            hasSourceTransformOrFilter = true;
-            const Expected<StringView> subRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!subRes.has_value())
-                return false;
-            sourceSubmesh = subRes.value();
-            return true;
-        }
-        if(key == "source_normalize_units"){
-            hasSourceTransformOrFilter = true;
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, sourceNormalizeUnits);
-        }
-        b8 srcRotOk = false;
-        if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "source_rotation", "source_rotation_euler", "source_rotation_euler_degrees", srcRotFieldCount, sourceRotation, srcRotOk)){
-            hasSourceTransformOrFilter = true;
-            return srcRotOk;
-        }
+        if(key == "sidedness") return ParseSidednessField(file, fieldVal, prefix, sidedness);
+        b8 srcHandled = false;
+        const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled);
+        if(srcHandled)
+            return srcOk;
         if(key == "vertices") return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, vertices);
         if(key == "indices") return ReadPhysicsU32ArrayValue(file, fieldVal, prefix, key, indices);
         error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
@@ -1409,15 +1352,13 @@ b8 BuildCookSdfShapeFromMapValue(
         return false;
     }
     const b8 hasInlineMesh = !vertices.empty() || !indices.empty();
-    if(hasSourceTransformOrFilter && !hasSourceMesh){
-        error("{} '{}': 'source_*' fields require 'source_mesh'", prefix, PathToString(file));
+    if(!ValidatePhysicsSourceMeshOptions(file, prefix, srcOpts, srcOpts.hasSourceMesh))
         return false;
-    }
-    if(hasSourceMesh && hasInlineMesh){
+    if(srcOpts.hasSourceMesh && hasInlineMesh){
         error("{} '{}': 'source_mesh' cannot be combined with inline 'vertices'/'indices'", prefix, PathToString(file));
         return false;
     }
-    if(hasDistances && (hasSourceMesh || hasInlineMesh || hasPadding)){
+    if(hasDistances && (srcOpts.hasSourceMesh || hasInlineMesh || hasPadding)){
         error("{} '{}': inline 'distances' cannot be combined with mesh baking fields", prefix, PathToString(file));
         return false;
     }
@@ -1461,13 +1402,13 @@ b8 BuildCookSdfShapeFromMapValue(
         return true;
     }
 
-    if(!hasSourceMesh && !hasInlineMesh){
+    if(!srcOpts.hasSourceMesh && !hasInlineMesh){
         error("{} '{}': SDF requires 'distances', 'source_mesh', or 'vertices'/'indices'", prefix, PathToString(file));
         return false;
     }
-    if(hasSourceMesh){
+    if(srcOpts.hasSourceMesh){
         Vector<u16> dummyTriMats;
-        if(!LoadPhysicsSourceMesh(file, sourceMesh, sourceScale, sourceRotation, sourceOffset, sourceSubmesh, sourceNormalizeUnits, prefix, vertices, indices, dummyTriMats))
+        if(!LoadPhysicsSourceMeshWithOptions(file, srcOpts, prefix, vertices, indices, dummyTriMats))
             return false;
     }
     if(vertices.empty() || indices.empty() || (indices.size() % 3u) != 0u){
@@ -1516,7 +1457,7 @@ Expected<SdfCookEntry> ParseSdfCookMetadata(in Name virtualPath, in Path file, i
     if(!BuildCookSdfShapeFromMapValue(file, value, s_SdfDiagnosticPrefix, entry.sdf))
         return MakeUnexpected(Failure());
 
-    if(entry.virtualPath == s_NameNone || !PhysicsAssetBinaryCodec().validateSdf(entry.sdf, entry.virtualPath))
+    if(!PhysicsAssetBinaryCodec().validateSdf(entry.sdf, entry.virtualPath))
         return MakeUnexpected(Failure());
     return entry;
 }
@@ -1633,7 +1574,7 @@ Expected<ChainShapeCookEntry> ParseChainShapeCookMetadata(in Name virtualPath, i
     if(!BuildCookChainShapeFromMapValue(file, value, s_ChainShapeDiagnosticPrefix, entry.chain))
         return MakeUnexpected(Failure());
 
-    if(entry.virtualPath == s_NameNone || !PhysicsAssetBinaryCodec().validateChainShape(entry.chain, entry.virtualPath))
+    if(!PhysicsAssetBinaryCodec().validateChainShape(entry.chain, entry.virtualPath))
         return MakeUnexpected(Failure());
     return entry;
 }
@@ -1703,16 +1644,7 @@ b8 PopulateCompoundChildLeafFromMap(
                 return false;
             }
             hull = boxRes.value();
-            const b8 hasRot = !Vector3LessOrEqual(Abs(boxRot), VectorSingle(1.0e-5f));
-            if(hasRot){
-                hull.boxRotation = f32x4(boxRot);
-                for(usize vi = 0u; vi < hull.vertices.size(); ++vi)
-                    hull.vertices[vi] = f32x3u(Vector3Rotate(VectorSingle(hull.vertices[vi], 0.0f), boxRot));
-                for(usize fi = 0u; fi < hull.facePlanes.size(); ++fi){
-                    const VectorSingle rotN = SafeNormalizeVec3(Vector3Rotate(VectorSingle(hull.facePlanes[fi].normalOffset), boxRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                    hull.facePlanes[fi] = Plane3D(rotN, hull.facePlanes[fi].normalOffset.w);
-                }
-            }
+            ApplyBoxHullRotation(boxRot, hull);
         }
         else{
             if(!BuildCookHullFromMapValue(file, geomMap, prefix, true, hull))
@@ -1925,10 +1857,6 @@ Expected<CompoundShapeCookEntry> ParseCompoundShapeCookMetadata(in Name virtualP
         b8 isBox = false;
         if(!ParseCompoundShapeChildTypeName(file, typeStr.value(), s_CompoundShapeDiagnosticPrefix, outerType, isBox))
             return MakeUnexpected(Failure());
-        if(outerType == ShapeType::Compound){
-            error("{} '{}': nested compound child is not supported inside CompoundShapeAsset", s_CompoundShapeDiagnosticPrefix, PathToString(file));
-            return MakeUnexpected(Failure());
-        }
 
         CompoundAssetChild child;
         child.type = outerType;
@@ -2028,8 +1956,8 @@ Expected<CompoundShapeCookEntry> ParseCompoundShapeCookMetadata(in Name virtualP
             b8 innerIsBox = false;
             if(!ParseCompoundShapeChildTypeName(file, innerTypeName, s_CompoundShapeDiagnosticPrefix, leafType, innerIsBox))
                 return MakeUnexpected(Failure());
-            if(leafType == ShapeType::Compound || leafType == ShapeType::Scaled){
-                error("{} '{}': scaled child cannot wrap Compound or Scaled", s_CompoundShapeDiagnosticPrefix, PathToString(file));
+            if(leafType == ShapeType::Scaled){
+                error("{} '{}': scaled child cannot wrap Scaled", s_CompoundShapeDiagnosticPrefix, PathToString(file));
                 return MakeUnexpected(Failure());
             }
             child.scaledChildType = leafType;
@@ -2047,7 +1975,7 @@ Expected<CompoundShapeCookEntry> ParseCompoundShapeCookMetadata(in Name virtualP
         entry.compound.children.push_back(child);
     }
 
-    if(entry.virtualPath == s_NameNone || !PhysicsAssetBinaryCodec().validateCompoundShape(entry.compound, entry.virtualPath))
+    if(!PhysicsAssetBinaryCodec().validateCompoundShape(entry.compound, entry.virtualPath))
         return MakeUnexpected(Failure());
     return entry;
 }

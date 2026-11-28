@@ -134,54 +134,6 @@ b8 ReadPhysicsFloat4ArrayValue(
     return true;
 }
 
-void CopyVehicleRigDataToComponent(in VehicleAssetData src, mut VehicleComponent dst){
-    dst.engine = src.engine;
-    dst.wheels = src.wheels;
-    dst.queryFilter = src.queryFilter;
-    dst.wheelSlipEventThreshold = src.wheelSlipEventThreshold;
-    dst.trailerLocalHitchChassis = src.trailerLocalHitchChassis;
-    dst.trailerLocalHitchTrailer = src.trailerLocalHitchTrailer;
-    dst.trailerSwingLimitRad = src.trailerSwingLimitRad;
-}
-
-void CopyRagdollRigDataToComponent(in RagdollAssetData src, mut RagdollComponent dst){
-    dst.bones = src.bones;
-    dst.mode = src.mode;
-    dst.enableSelfCollision = src.enableSelfCollision;
-    dst.autoExcludeInitialOverlaps = src.autoExcludeInitialOverlaps;
-    dst.disabledSelfCollisionPairs = src.disabledSelfCollisionPairs;
-    dst.autoGenParams = src.autoGenParams;
-    dst.driveStrengthMultiplier = src.driveStrengthMultiplier;
-    dst.boneKinematicMask = src.boneKinematicMask;
-    dst.boneJointIndices = src.boneJointIndices;
-}
-
-void CopyArticulationRigDataToComponent(in ArticulationAssetData src, mut ArticulationComponent dst){
-    dst.links = src.links;
-    dst.isFixedBase = src.isFixedBase;
-    dst.subSteps = src.subSteps;
-    dst.solverIterations = src.solverIterations;
-    dst.enableContactCoupling = src.enableContactCoupling;
-    dst.overrideContactFriction = src.overrideContactFriction;
-    dst.contactRestitution = src.contactRestitution;
-    dst.contactFriction = src.contactFriction;
-    dst.contactFilter = src.contactFilter;
-    dst.mimicConstraints = src.mimicConstraints;
-    dst.tendonConstraints = src.tendonConstraints;
-    dst.spatialTendons = src.spatialTendons;
-    dst.loopConstraints = src.loopConstraints;
-    dst.enableSelfCollision = src.enableSelfCollision;
-    dst.selfCollisionMargin = src.selfCollisionMargin;
-    dst.enableCcd = src.enableCcd;
-    dst.ccdMotionThreshold = src.ccdMotionThreshold;
-    dst.enableSleep = src.enableSleep;
-    dst.sleepLinearThreshold = src.sleepLinearThreshold;
-    dst.sleepAngularThreshold = src.sleepAngularThreshold;
-    dst.sleepTimeThreshold = src.sleepTimeThreshold;
-    dst.driveStrengthMultiplier = src.driveStrengthMultiplier;
-    dst.linkJointIndices = src.linkJointIndices;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -603,28 +555,28 @@ Expected<ForceFieldComponentCookEntry> ParseForceFieldComponentCookMetadata(in N
                 return obbRotOk;
             }
             if(key == "capsule_point_a"){
-                VectorSingle v(0.0f);
-                if(!DecodePhysicsFloat3Value(file, fieldVal, s_ForceFieldComponentDiagnosticPrefix, key, v)) return false;
-                f.capsulePointA = f32x4(v, 0.0f);
+                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ForceFieldComponentDiagnosticPrefix, key, 0.0f);
+                if(!v.has_value()) return false;
+                f.capsulePointA = v.value();
                 return true;
             }
             if(key == "capsule_point_b"){
-                VectorSingle v(0.0f);
-                if(!DecodePhysicsFloat3Value(file, fieldVal, s_ForceFieldComponentDiagnosticPrefix, key, v)) return false;
-                f.capsulePointB = f32x4(v, 0.0f);
+                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ForceFieldComponentDiagnosticPrefix, key, 0.0f);
+                if(!v.has_value()) return false;
+                f.capsulePointB = v.value();
                 return true;
             }
             if(key == "capsule_radius") return ReadPhysicsF32Value(file, fieldVal, s_ForceFieldComponentDiagnosticPrefix, key, f.capsuleRadius);
             if(key == "origin_or_direction"){
-                VectorSingle v(0.0f);
-                if(!DecodePhysicsFloat3Value(file, fieldVal, s_ForceFieldComponentDiagnosticPrefix, key, v)) return false;
-                f.originOrDirection = f32x4(v, 0.0f);
+                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ForceFieldComponentDiagnosticPrefix, key, 0.0f);
+                if(!v.has_value()) return false;
+                f.originOrDirection = v.value();
                 return true;
             }
             if(key == "axis"){
-                VectorSingle v(0.0f);
-                if(!DecodePhysicsFloat3Value(file, fieldVal, s_ForceFieldComponentDiagnosticPrefix, key, v)) return false;
-                f.axis = f32x4(v, 0.0f);
+                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ForceFieldComponentDiagnosticPrefix, key, 0.0f);
+                if(!v.has_value()) return false;
+                f.axis = v.value();
                 return true;
             }
             if(key == "strength") return ReadPhysicsF32Value(file, fieldVal, s_ForceFieldComponentDiagnosticPrefix, key, f.strength);
@@ -755,23 +707,13 @@ Expected<FractureComponentCookEntry> ParseFractureComponentCookMetadata(in Name 
         || !AssignCookEntryVirtualPath(virtualPath, file, s_FractureComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
 
-    b8 hasSourceMesh = false;
-    StringView sourceMesh = "";
-    b8 hasSourceTransformOrFilter = false;
-    VectorSingle sourceScale(1.0f, 1.0f, 1.0f, 0.0f);
-    VectorSingle sourceRotation(0.0f, 0.0f, 0.0f, 1.0f);
-    u32 srcRotFieldCount = 0u;
-    VectorSingle sourceOffset(0.0f);
-    StringView sourceSubmesh = "";
-    b8 sourceNormalizeUnits = false;
+    PhysicsSourceMeshOptions srcOpts;
     Vector<f32x4> customVertices;
     b8 hasUseCustomHullExplicit = false;
 
     if(value.isMap()){
         if(!value.forEachMapEntry(lambda[
-            in file, mut entry, mut hasSourceMesh, mut sourceMesh, mut hasSourceTransformOrFilter,
-            mut sourceScale, mut sourceRotation, mut srcRotFieldCount, mut sourceOffset,
-            mut sourceSubmesh, mut sourceNormalizeUnits, mut customVertices, mut hasUseCustomHullExplicit
+            in file, mut entry, mut srcOpts, mut customVertices, mut hasUseCustomHullExplicit
         ](in StringView key, in MetascriptValue fieldVal) -> b8{
             mut FractureComponent fc = entry.component;
             if(key == "collision_layer") return ReadPhysicsNameValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.collisionLayer);
@@ -791,39 +733,10 @@ Expected<FractureComponentCookEntry> ParseFractureComponentCookMetadata(in Name 
                 return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.useCustomHull);
             }
             if(key == "vertices") return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, customVertices);
-            if(key == "source_mesh"){
-                const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key);
-                if(!srcRes.has_value())
-                    return false;
-                sourceMesh = srcRes.value();
-                hasSourceMesh = true;
-                return true;
-            }
-            if(key == "source_scale"){
-                hasSourceTransformOrFilter = true;
-                return DecodePhysicsFloat3Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, sourceScale);
-            }
-            if(key == "source_offset"){
-                hasSourceTransformOrFilter = true;
-                return DecodePhysicsFloat3Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, sourceOffset);
-            }
-            if(key == "source_submesh"){
-                hasSourceTransformOrFilter = true;
-                const Expected<StringView> subRes = ReadPhysicsStringValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key);
-                if(!subRes.has_value())
-                    return false;
-                sourceSubmesh = subRes.value();
-                return true;
-            }
-            if(key == "source_normalize_units"){
-                hasSourceTransformOrFilter = true;
-                return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, sourceNormalizeUnits);
-            }
-            b8 srcRotOk = false;
-            if(TryReadPhysicsRotationField(file, key, fieldVal, s_FractureComponentDiagnosticPrefix, "source_rotation", "source_rotation_euler", "source_rotation_euler_degrees", srcRotFieldCount, sourceRotation, srcRotOk)){
-                hasSourceTransformOrFilter = true;
-                return srcRotOk;
-            }
+            b8 srcHandled = false;
+            const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, s_FractureComponentDiagnosticPrefix, srcOpts, srcHandled);
+            if(srcHandled)
+                return srcOk;
             if(key == "bond_strength_per_area") return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.bondStrengthPerArea);
             if(key == "impact_damage_threshold") return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.impactDamageThreshold);
             if(key == "impact_energy_threshold") return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.impactEnergyThreshold);
@@ -854,18 +767,16 @@ Expected<FractureComponentCookEntry> ParseFractureComponentCookMetadata(in Name 
             return MakeUnexpected(Failure());
     }
 
-    if(hasSourceTransformOrFilter && !hasSourceMesh){
-        error("{} '{}': 'source_*' fields require 'source_mesh'", s_FractureComponentDiagnosticPrefix, PathToString(file));
+    if(!ValidatePhysicsSourceMeshOptions(file, s_FractureComponentDiagnosticPrefix, srcOpts, srcOpts.hasSourceMesh))
         return MakeUnexpected(Failure());
-    }
-    if(hasSourceMesh && !customVertices.empty()){
+    if(srcOpts.hasSourceMesh && !customVertices.empty()){
         error("{} '{}': 'source_mesh' and 'vertices' are mutually exclusive", s_FractureComponentDiagnosticPrefix, PathToString(file));
         return MakeUnexpected(Failure());
     }
-    if(hasSourceMesh){
+    if(srcOpts.hasSourceMesh){
         Vector<u32> dummyIndices;
         Vector<u16> dummyTriMats;
-        if(!LoadPhysicsSourceMesh(file, sourceMesh, sourceScale, sourceRotation, sourceOffset, sourceSubmesh, sourceNormalizeUnits, s_FractureComponentDiagnosticPrefix, customVertices, dummyIndices, dummyTriMats))
+        if(!LoadPhysicsSourceMeshWithOptions(file, srcOpts, s_FractureComponentDiagnosticPrefix, customVertices, dummyIndices, dummyTriMats))
             return MakeUnexpected(Failure());
     }
     if(!customVertices.empty()){

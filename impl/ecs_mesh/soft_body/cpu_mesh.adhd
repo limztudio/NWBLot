@@ -1370,6 +1370,7 @@ class SoftBodyRuntimeMeshCpuState{
 
             VectorSingle unitT(0.0f);
             f32 handedness = 1.0f;
+            b8 hasProjectedTangent = false;
             if(accumTangents){
                 const VectorSingle rawT(this.m_accumTangents[i]);
                 const VectorSingle rawB(this.m_accumBitangents[i]);
@@ -1378,19 +1379,12 @@ class SoftBodyRuntimeMeshCpuState{
                     unitT = VectorSingle(Normalize(projT.xyz), 0.0f);
                     if(Vector3Dot(VectorSingle(Cross(n.xyz, unitT.xyz), 0.0f), rawB).x < 0.0f)
                         handedness = -1.0f;
-                }
-                else{
-                    VectorSingle fallbackT(0.0f);
-                    VectorSingle fallbackB(0.0f);
-                    ComputeTangentBasisFromUnitNormal(n, fallbackT, fallbackB);
-                    unitT = fallbackT;
+                    hasProjectedTangent = true;
                 }
             }
-            else{
-                VectorSingle fallbackT(0.0f);
+            if(!hasProjectedTangent){
                 VectorSingle fallbackB(0.0f);
-                ComputeTangentBasisFromUnitNormal(n, fallbackT, fallbackB);
-                unitT = fallbackT;
+                ComputeTangentBasisFromUnitNormal(n, unitT, fallbackB);
             }
             this.tangents[i] = MakeHalf4U(unitT.x, unitT.y, unitT.z, handedness);
         }

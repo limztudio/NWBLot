@@ -1439,52 +1439,65 @@ class PhysicsSolverTask{
         }
     }
 
-    private void dispatchContactPass(mut CommandList commands, in u32 mode, in f32 invH, in u32 flags, mut u32 lastPipeTag, mut b8 heapBound)const{
-        if(this.totalConstraintCount <= this.colorContactOffset)
+    private void dispatchColorPassCommon(
+        mut CommandList commands,
+        in ComputePipelineHandle pipe,
+        in u32 pipeTag,
+        in u32 totalCount,
+        in u32 colorOffset,
+        in Span<PhysicsGpuColorSlice> slices,
+        in b8 checkRestitution,
+        in u32 mode,
+        in f32 deltaTime,
+        in f32 invH,
+        in u32 flags,
+        in f32 auxX,
+        in f32 auxW,
+        in f32 linearSlop,
+        in b8 isJointPass,
+        mut u32 lastPipeTag,
+        mut b8 heapBound
+    )const{
+        if(totalCount <= colorOffset || !pipe.valid())
             return;
-        const u32 colorConstraintCount = this.totalConstraintCount - this.colorContactOffset;
-        const f32 totalImpSlotFloat = bit_cast<f32>(this.buffers.contactTotalImpulseSlot);
-        const f32 rollingSlotFloat = bit_cast<f32>(this.buffers.slots2.w);
-        this.bindComputePipelineIfNeeded(commands, this.pipeContacts, 7u, lastPipeTag, heapBound);
+        const u32 activeCount = totalCount - colorOffset;
+        this.bindComputePipelineIfNeeded(commands, pipe, pipeTag, lastPipeTag, heapBound);
+
+        GpuPhysicsPushConstants push;
+        push.itemCount = activeCount;
+        push.itemOffset = colorOffset;
+        push.modeOrSecondaryCount = mode;
+        push.flags = flags;
+        push.deltaTime = deltaTime;
+        push.invDeltaTime = invH;
+        push.linearSlop = linearSlop;
+        push.gravitySpeculative = f32x4(auxX, 0.0f, 0.0f, auxW);
+        push.slots0 = this.buffers.slots0;
+        push.slots1 = this.buffers.slots1;
 
         if(mode == s_GpuSolverModeExportImpulses){
-            GpuPhysicsPushConstants push;
-            push.itemCount = colorConstraintCount;
-            push.itemOffset = this.colorContactOffset;
-            push.modeOrSecondaryCount = s_GpuSolverModeExportImpulses;
-            push.flags = flags;
-            push.invDeltaTime = invH;
-            push.linearSlop = this.restitutionThreshold;
-            push.gravitySpeculative = f32x4(totalImpSlotFloat, 0.0f, 0.0f, rollingSlotFloat);
-            push.slots0 = this.buffers.slots0;
-            push.slots1 = this.buffers.slots1;
             commands.setPushConstants(push);
-            commands.dispatch(ComputeDispatchGroups(colorConstraintCount), 1u, 1u);
+            commands.dispatch(ComputeDispatchGroups(activeCount), 1u, 1u);
             return;
         }
 
+        const b8 commitJointAux = isJointPass && this.hasJointAux && this.buffers.rollingMassBuffer.valid();
         if(mode == s_GpuSolverModeWarmStart && (flags & s_GpuSolverFlagWarmStart) == 0u){
-            GpuPhysicsPushConstants push;
-            push.itemCount = colorConstraintCount;
-            push.itemOffset = this.colorContactOffset;
-            push.modeOrSecondaryCount = s_GpuSolverModeWarmStart;
-            push.flags = flags;
-            push.invDeltaTime = invH;
-            push.linearSlop = this.restitutionThreshold;
-            push.gravitySpeculative = f32x4(totalImpSlotFloat, 0.0f, 0.0f, rollingSlotFloat);
-            push.slots0 = this.buffers.slots0;
-            push.slots1 = this.buffers.slots1;
             commands.setPushConstants(push);
-            commands.dispatch(ComputeDispatchGroups(colorConstraintCount), 1u, 1u);
-
-            commands.setBufferState(this.buffers.constraintBuffer.deref(), ResourceStates::UnorderedAccess);
+            commands.dispatch(ComputeDispatchGroups(activeCount), 1u, 1u);
+            if(isJointPass)
+                commands.setBufferState(this.buffers.jointConstraintBuffer.deref(), ResourceStates::UnorderedAccess);
+            else
+                commands.setBufferState(this.buffers.constraintBuffer.deref(), ResourceStates::UnorderedAccess);
+            if(commitJointAux)
+                commands.setBufferState(this.buffers.rollingMassBuffer.deref(), ResourceStates::UnorderedAccess);
             commands.commitBarriers();
             return;
         }
 
-        const u32 overflowCount = this.colorSlices[s_OverflowColorIndex].count;
-        const u32 overflowOffset = this.colorSlices[s_OverflowColorIndex].offset;
-        const b8 hasOverflow = overflowCount > 0u && !(mode == s_GpuSolverModeRestitution && this.colorHasRestitution[s_OverflowColorIndex] == 0u);
+        const u32 overflowCount = slices[s_OverflowColorIndex].count;
+        const u32 overflowOffset = slices[s_OverflowColorIndex].offset;
+        const b8 hasOverflow = overflowCount > 0u && !(checkRestitution && this.colorHasRestitution[s_OverflowColorIndex] == 0u);
         usize lastColor = s_GraphColorCount;
         if(hasOverflow){
             lastColor = s_OverflowColorIndex;
@@ -1492,176 +1505,110 @@ class PhysicsSolverTask{
         else{
             for(usize c = s_OverflowColorIndex; c > 0u; --c){
                 const usize ci = c - 1u;
-                if(mode == s_GpuSolverModeRestitution && this.colorHasRestitution[ci] == 0u)
+                if(checkRestitution && this.colorHasRestitution[ci] == 0u)
                     continue;
-                if(this.colorSlices[ci].count > 0u){
+                if(slices[ci].count > 0u){
                     lastColor = ci;
                     break;
                 }
             }
         }
 
+        const b8 commitConstraintAfterSolve = mode != s_GpuSolverModeWarmStart && (!isJointPass || mode != s_GpuSolverModeProject);
         for(usize c = 0u; c < s_OverflowColorIndex; ++c){
-            if(mode == s_GpuSolverModeRestitution && this.colorHasRestitution[c] == 0u)
+            if(checkRestitution && this.colorHasRestitution[c] == 0u)
                 continue;
-            const u32 count = this.colorSlices[c].count;
+            const u32 count = slices[c].count;
             if(count == 0u)
                 continue;
 
-            GpuPhysicsPushConstants push;
             push.itemCount = count;
-            push.itemOffset = this.colorSlices[c].offset;
-            push.modeOrSecondaryCount = mode;
-            push.flags = flags;
-            push.invDeltaTime = invH;
-            push.linearSlop = this.restitutionThreshold;
-            push.gravitySpeculative = f32x4(totalImpSlotFloat, 0.0f, 0.0f, rollingSlotFloat);
-            push.slots0 = this.buffers.slots0;
-            push.slots1 = this.buffers.slots1;
+            push.itemOffset = slices[c].offset;
             commands.setPushConstants(push);
             commands.dispatch(ComputeDispatchGroups(count), 1u, 1u);
 
             commands.setBufferState(this.buffers.bodyStateBuffer.deref(), ResourceStates::UnorderedAccess);
-            if(mode != s_GpuSolverModeWarmStart && c == lastColor){
-                commands.setBufferState(this.buffers.constraintBuffer.deref(), ResourceStates::UnorderedAccess);
-                if(mode == s_GpuSolverModeSolveBias)
-                    commands.setBufferState(this.buffers.contactTotalImpulseBuffer.deref(), ResourceStates::UnorderedAccess);
+            if(commitConstraintAfterSolve && c == lastColor){
+                if(isJointPass){
+                    commands.setBufferState(this.buffers.jointConstraintBuffer.deref(), ResourceStates::UnorderedAccess);
+                }
+                else{
+                    commands.setBufferState(this.buffers.constraintBuffer.deref(), ResourceStates::UnorderedAccess);
+                    if(mode == s_GpuSolverModeSolveBias)
+                        commands.setBufferState(this.buffers.contactTotalImpulseBuffer.deref(), ResourceStates::UnorderedAccess);
+                }
             }
+            if(commitJointAux)
+                commands.setBufferState(this.buffers.rollingMassBuffer.deref(), ResourceStates::UnorderedAccess);
             commands.commitBarriers();
         }
 
         if(hasOverflow){
-            GpuPhysicsPushConstants push;
             push.itemCount = overflowCount;
             push.itemOffset = overflowOffset;
-            push.modeOrSecondaryCount = mode;
             push.flags = flags | s_GpuSolverFlagSerialLoop;
-            push.invDeltaTime = invH;
-            push.linearSlop = this.restitutionThreshold;
-            push.gravitySpeculative = f32x4(totalImpSlotFloat, 0.0f, 0.0f, rollingSlotFloat);
-            push.slots0 = this.buffers.slots0;
-            push.slots1 = this.buffers.slots1;
             commands.setPushConstants(push);
             commands.dispatch(1u, 1u, 1u);
 
             commands.setBufferState(this.buffers.bodyStateBuffer.deref(), ResourceStates::UnorderedAccess);
-            if(mode != s_GpuSolverModeWarmStart){
-                commands.setBufferState(this.buffers.constraintBuffer.deref(), ResourceStates::UnorderedAccess);
-                if(mode == s_GpuSolverModeSolveBias)
-                    commands.setBufferState(this.buffers.contactTotalImpulseBuffer.deref(), ResourceStates::UnorderedAccess);
+            if(commitConstraintAfterSolve){
+                if(isJointPass){
+                    commands.setBufferState(this.buffers.jointConstraintBuffer.deref(), ResourceStates::UnorderedAccess);
+                }
+                else{
+                    commands.setBufferState(this.buffers.constraintBuffer.deref(), ResourceStates::UnorderedAccess);
+                    if(mode == s_GpuSolverModeSolveBias)
+                        commands.setBufferState(this.buffers.contactTotalImpulseBuffer.deref(), ResourceStates::UnorderedAccess);
+                }
             }
+            if(commitJointAux)
+                commands.setBufferState(this.buffers.rollingMassBuffer.deref(), ResourceStates::UnorderedAccess);
             commands.commitBarriers();
         }
     }
 
+    private void dispatchContactPass(mut CommandList commands, in u32 mode, in f32 invH, in u32 flags, mut u32 lastPipeTag, mut b8 heapBound)const{
+        this.dispatchColorPassCommon(
+            commands,
+            this.pipeContacts,
+            7u,
+            this.totalConstraintCount,
+            this.colorContactOffset,
+            Span<PhysicsGpuColorSlice>(this.colorSlices),
+            mode == s_GpuSolverModeRestitution,
+            mode,
+            0.0f,
+            invH,
+            flags,
+            bit_cast<f32>(this.buffers.contactTotalImpulseSlot),
+            bit_cast<f32>(this.buffers.slots2.w),
+            this.restitutionThreshold,
+            false,
+            lastPipeTag,
+            heapBound
+        );
+    }
+
     private void dispatchJointPass(mut CommandList commands, in u32 mode, in f32 h, in u32 flags, mut u32 lastPipeTag, mut b8 heapBound)const{
-        if(this.totalJointCount <= this.colorJointOffset || !this.pipeJoints.valid())
-            return;
-        const u32 colorJointCount = this.totalJointCount - this.colorJointOffset;
-        const f32 auxSlotFloat = bit_cast<f32>(this.buffers.slots2.w);
-        this.bindComputePipelineIfNeeded(commands, this.pipeJoints, 8u, lastPipeTag, heapBound);
-
-        if(mode == s_GpuSolverModeExportImpulses){
-            GpuPhysicsPushConstants push;
-            push.itemCount = colorJointCount;
-            push.itemOffset = this.colorJointOffset;
-            push.modeOrSecondaryCount = s_GpuSolverModeExportImpulses;
-            push.flags = flags;
-            push.deltaTime = h;
-            push.invDeltaTime = 1.0f / h;
-            push.gravitySpeculative = f32x4(0.0f, 0.0f, 0.0f, auxSlotFloat);
-            push.slots0 = this.buffers.slots0;
-            push.slots1 = this.buffers.slots1;
-            commands.setPushConstants(push);
-            commands.dispatch(ComputeDispatchGroups(colorJointCount), 1u, 1u);
-            return;
-        }
-
-        if(mode == s_GpuSolverModeWarmStart && (flags & s_GpuSolverFlagWarmStart) == 0u){
-            GpuPhysicsPushConstants push;
-            push.itemCount = colorJointCount;
-            push.itemOffset = this.colorJointOffset;
-            push.modeOrSecondaryCount = s_GpuSolverModeWarmStart;
-            push.flags = flags;
-            push.deltaTime = h;
-            push.invDeltaTime = 1.0f / h;
-            push.gravitySpeculative = f32x4(0.0f, 0.0f, 0.0f, auxSlotFloat);
-            push.slots0 = this.buffers.slots0;
-            push.slots1 = this.buffers.slots1;
-            commands.setPushConstants(push);
-            commands.dispatch(ComputeDispatchGroups(colorJointCount), 1u, 1u);
-
-            commands.setBufferState(this.buffers.jointConstraintBuffer.deref(), ResourceStates::UnorderedAccess);
-            if(this.hasJointAux && this.buffers.rollingMassBuffer.valid())
-                commands.setBufferState(this.buffers.rollingMassBuffer.deref(), ResourceStates::UnorderedAccess);
-            commands.commitBarriers();
-            return;
-        }
-
-        const u32 overflowCount = this.jointColorSlices[s_OverflowColorIndex].count;
-        const u32 overflowOffset = this.jointColorSlices[s_OverflowColorIndex].offset;
-        const b8 hasOverflow = overflowCount > 0u;
-        usize lastColor = s_GraphColorCount;
-        if(hasOverflow){
-            lastColor = s_OverflowColorIndex;
-        }
-        else{
-            for(usize c = s_OverflowColorIndex; c > 0u; --c){
-                const usize ci = c - 1u;
-                if(this.jointColorSlices[ci].count > 0u){
-                    lastColor = ci;
-                    break;
-                }
-            }
-        }
-
-        for(usize c = 0u; c < s_OverflowColorIndex; ++c){
-            const u32 count = this.jointColorSlices[c].count;
-            if(count == 0u)
-                continue;
-
-            GpuPhysicsPushConstants push;
-            push.itemCount = count;
-            push.itemOffset = this.jointColorSlices[c].offset;
-            push.modeOrSecondaryCount = mode;
-            push.flags = flags;
-            push.deltaTime = h;
-            push.invDeltaTime = 1.0f / h;
-            push.gravitySpeculative = f32x4(0.0f, 0.0f, 0.0f, auxSlotFloat);
-            push.slots0 = this.buffers.slots0;
-            push.slots1 = this.buffers.slots1;
-            commands.setPushConstants(push);
-            commands.dispatch(ComputeDispatchGroups(count), 1u, 1u);
-
-            commands.setBufferState(this.buffers.bodyStateBuffer.deref(), ResourceStates::UnorderedAccess);
-            if(mode != s_GpuSolverModeWarmStart && mode != s_GpuSolverModeProject && c == lastColor)
-                commands.setBufferState(this.buffers.jointConstraintBuffer.deref(), ResourceStates::UnorderedAccess);
-            if(this.hasJointAux && this.buffers.rollingMassBuffer.valid())
-                commands.setBufferState(this.buffers.rollingMassBuffer.deref(), ResourceStates::UnorderedAccess);
-            commands.commitBarriers();
-        }
-
-        if(hasOverflow){
-            GpuPhysicsPushConstants push;
-            push.itemCount = overflowCount;
-            push.itemOffset = overflowOffset;
-            push.modeOrSecondaryCount = mode;
-            push.flags = flags | s_GpuSolverFlagSerialLoop;
-            push.deltaTime = h;
-            push.invDeltaTime = 1.0f / h;
-            push.gravitySpeculative = f32x4(0.0f, 0.0f, 0.0f, auxSlotFloat);
-            push.slots0 = this.buffers.slots0;
-            push.slots1 = this.buffers.slots1;
-            commands.setPushConstants(push);
-            commands.dispatch(1u, 1u, 1u);
-
-            commands.setBufferState(this.buffers.bodyStateBuffer.deref(), ResourceStates::UnorderedAccess);
-            if(mode != s_GpuSolverModeWarmStart && mode != s_GpuSolverModeProject)
-                commands.setBufferState(this.buffers.jointConstraintBuffer.deref(), ResourceStates::UnorderedAccess);
-            if(this.hasJointAux && this.buffers.rollingMassBuffer.valid())
-                commands.setBufferState(this.buffers.rollingMassBuffer.deref(), ResourceStates::UnorderedAccess);
-            commands.commitBarriers();
-        }
+        this.dispatchColorPassCommon(
+            commands,
+            this.pipeJoints,
+            8u,
+            this.totalJointCount,
+            this.colorJointOffset,
+            Span<PhysicsGpuColorSlice>(this.jointColorSlices),
+            false,
+            mode,
+            h,
+            1.0f / h,
+            flags,
+            0.0f,
+            bit_cast<f32>(this.buffers.slots2.w),
+            0.0f,
+            true,
+            lastPipeTag,
+            heapBound
+        );
     }
 
     public b8 recordCommands(mut CommandList commands)const{
@@ -7181,7 +7128,7 @@ class PhysicsGpuDispatcher{
             in Shape sB = world.m_shapes[shapeIdxB];
             in Body bB = world.m_bodies[sB.bodyId];
             in BodySim simB = world.m_solverSets[bB.setIndex].sims[bB.localIndex];
-            const Sweep3D sweepB = MakeBodySweep3D(bB, simB, bB.type != BodyType::Static && bB.setIndex == s_AwakeSetIndex && (bB.flags & toiBit) == 0u);
+            const Sweep3D sweepB = MakeBodySweep3D(simB, bB.type != BodyType::Static && bB.setIndex == s_AwakeSetIndex && (bB.flags & toiBit) == 0u);
 
             if(gm.pairInfo.w == 2u){
                 const ShapeProxy proxyA = MakeShapeProxyFromShape(sA, world.m_hullShapes, world.m_scaledShapes);
@@ -7350,6 +7297,205 @@ class PhysicsGpuDispatcher{
         return true;
     }
 
+    private void refreshNonCollideBodyFlagsCache(in PhysicsWorld world){
+        const b8 nonCollideFlagsValid =
+            this.m_nonCollideFlagsValid
+            && this.m_cachedNonCollideFlagsWorldIndex == world.m_worldIndex
+            && this.m_cachedNonCollideFlagsWorldGen == world.m_worldGeneration
+            && this.m_cachedNonCollideFlagsBodyCount == world.m_bodies.size()
+            && this.m_cachedNonCollideFlagsJointVersion == world.m_nonCollideJointVersion
+        ;
+        if(!nonCollideFlagsValid){
+            this.m_hasAnyNonCollideJoints = BuildNonCollideBodyFlags(world, this.m_nonCollideBodyFlagsScratch);
+            this.m_nonCollideFlagsValid = true;
+            this.m_cachedNonCollideFlagsWorldIndex = world.m_worldIndex;
+            this.m_cachedNonCollideFlagsWorldGen = world.m_worldGeneration;
+            this.m_cachedNonCollideFlagsBodyCount = world.m_bodies.size();
+            this.m_cachedNonCollideFlagsJointVersion = world.m_nonCollideJointVersion;
+        }
+    }
+
+    private void refreshStaticAndSleepingPoseCaches(
+        in PhysicsWorld world,
+        in u64 staticVersion,
+        in u64 sleepingMemberSum,
+        mut b8 outStaticCacheValid,
+        mut b8 outSleepingCacheValid
+    ){
+        outStaticCacheValid =
+            this.m_staticPoseCacheValid
+            && this.m_cachedStaticWorldIndex == world.m_worldIndex
+            && this.m_cachedStaticWorldGen == world.m_worldGeneration
+            && this.m_cachedStaticSetStamp == world.m_staticSetStamp
+            && this.m_cachedStaticGeomBakeStamp == this.m_geomBakeStamp
+            && this.m_cachedStaticGeomDataStamp == world.m_geomDataStamp
+            && this.m_cachedStaticVersion == staticVersion
+            && this.m_cachedStaticNonCollideJointVersion == world.m_nonCollideJointVersion
+        ;
+        if(!outStaticCacheValid){
+            this.m_cachedStaticBodyIds.clear();
+            this.m_cachedStaticPoses.clear();
+            this.m_cachedStaticShapes.clear();
+            this.m_cachedStaticExtentAccum = 0.0f;
+            this.m_cachedStaticExtentCount = 0u;
+            this.m_cachedStaticHasComplex = false;
+
+            in SolverSet staticSet = world.m_solverSets[s_StaticSetIndex];
+            for(usize bi = 0u; bi < staticSet.sims.size(); ++bi){
+                in BodySim sim = staticSet.sims[bi];
+                if(sim.bodyId >= world.m_bodies.size())
+                    continue;
+                in Body body = world.m_bodies[sim.bodyId];
+                if(!body.alive || body.setIndex != s_StaticSetIndex)
+                    continue;
+                const u32 gpuBodyIdx = cast<u32>(this.m_cachedStaticPoses.size());
+                this.m_cachedStaticBodyIds.push_back(sim.bodyId);
+                this.m_cachedStaticPoses.push_back(PackGpuBodyPose(sim));
+                u32 bodyExtraShapeFlags = 0u;
+                if(this.m_hasAnyNonCollideJoints && sim.bodyId < this.m_nonCollideBodyFlagsScratch.size() && this.m_nonCollideBodyFlagsScratch[sim.bodyId] != 0u)
+                    bodyExtraShapeFlags = s_GpuShapeFlagHasNonCollideJoint;
+                this.appendBodyShapesToGpuList(world, body, gpuBodyIdx, bodyExtraShapeFlags, this.m_cachedStaticShapes, this.m_cachedStaticExtentAccum, this.m_cachedStaticExtentCount, this.m_cachedStaticHasComplex);
+            }
+
+            this.m_staticPoseCacheValid = true;
+            this.m_staticBodyGpuValid = false;
+            this.m_staticShapeGpuValid = false;
+            this.m_cachedStaticWorldIndex = world.m_worldIndex;
+            this.m_cachedStaticWorldGen = world.m_worldGeneration;
+            this.m_cachedStaticSetStamp = world.m_staticSetStamp;
+            this.m_cachedStaticGeomBakeStamp = this.m_geomBakeStamp;
+            this.m_cachedStaticGeomDataStamp = world.m_geomDataStamp;
+            this.m_cachedStaticVersion = staticVersion;
+            this.m_cachedStaticNonCollideJointVersion = world.m_nonCollideJointVersion;
+        }
+
+        const u32 staticBodyCount = cast<u32>(this.m_cachedStaticPoses.size());
+        const u32 staticShapeCount = cast<u32>(this.m_cachedStaticShapes.size());
+        outSleepingCacheValid =
+            outStaticCacheValid
+            && this.m_sleepingPoseCacheValid
+            && this.m_cachedSleepingWorldIndex == world.m_worldIndex
+            && this.m_cachedSleepingWorldGen == world.m_worldGeneration
+            && this.m_cachedSleepingSetStamp == world.m_sleepingSetStamp
+            && this.m_cachedSleepingMemberSum == sleepingMemberSum
+            && this.m_cachedSleepingGeomBakeStamp == this.m_geomBakeStamp
+            && this.m_cachedSleepingGeomDataStamp == world.m_geomDataStamp
+            && this.m_cachedSleepingStaticVersion == staticVersion
+            && this.m_cachedSleepingStaticBodyCount == staticBodyCount
+            && this.m_cachedSleepingStaticShapeCount == staticShapeCount
+            && this.m_cachedSleepingSolverSetCount == world.m_solverSets.size()
+            && this.m_cachedSleepingNonCollideJointVersion == world.m_nonCollideJointVersion
+        ;
+        if(!outSleepingCacheValid){
+            this.m_cachedSleepingBodyIds.clear();
+            this.m_cachedSleepingPoses.clear();
+            this.m_cachedSleepingShapes.clear();
+            this.m_cachedSleepingExtentAccum = 0.0f;
+            this.m_cachedSleepingExtentCount = 0u;
+            this.m_cachedSleepingHasComplex = false;
+
+            for(usize sIdx = 3u; sIdx < world.m_solverSets.size(); ++sIdx){
+                in SolverSet sleepSet = world.m_solverSets[sIdx];
+                for(usize bi = 0u; bi < sleepSet.sims.size(); ++bi){
+                    in BodySim sim = sleepSet.sims[bi];
+                    if(sim.bodyId >= world.m_bodies.size())
+                        continue;
+                    in Body body = world.m_bodies[sim.bodyId];
+                    if(!body.alive || body.setIndex != cast<u32>(sIdx) || body.localIndex != cast<u32>(bi))
+                        continue;
+                    const u32 gpuBodyIdx = staticBodyCount + cast<u32>(this.m_cachedSleepingPoses.size());
+                    u32 sleepPoseFlags = 0u;
+                    if((body.flags & (cast<u32>(BodyFlags::IsFast) | cast<u32>(BodyFlags::IsBullet))) != 0u)
+                        sleepPoseFlags = s_GpuShapeFlagFastOrBullet;
+                    this.m_cachedSleepingBodyIds.push_back(sim.bodyId);
+                    this.m_cachedSleepingPoses.push_back(PackGpuBodyPoseWithSweep(sim, VectorSingle(0.0f), sleepPoseFlags));
+                    u32 bodyExtraShapeFlags = 0u;
+                    if(this.m_hasAnyNonCollideJoints && sim.bodyId < this.m_nonCollideBodyFlagsScratch.size() && this.m_nonCollideBodyFlagsScratch[sim.bodyId] != 0u)
+                        bodyExtraShapeFlags = s_GpuShapeFlagHasNonCollideJoint;
+                    this.appendBodyShapesToGpuList(world, body, gpuBodyIdx, bodyExtraShapeFlags, this.m_cachedSleepingShapes, this.m_cachedSleepingExtentAccum, this.m_cachedSleepingExtentCount, this.m_cachedSleepingHasComplex);
+                }
+            }
+
+            this.m_sleepingPoseCacheValid = true;
+            this.m_sleepingBodyGpuValid = false;
+            this.m_sleepingShapeGpuValid = false;
+            this.m_cachedSleepingWorldIndex = world.m_worldIndex;
+            this.m_cachedSleepingWorldGen = world.m_worldGeneration;
+            this.m_cachedSleepingSetStamp = world.m_sleepingSetStamp;
+            this.m_cachedSleepingMemberSum = sleepingMemberSum;
+            this.m_cachedSleepingGeomBakeStamp = this.m_geomBakeStamp;
+            this.m_cachedSleepingGeomDataStamp = world.m_geomDataStamp;
+            this.m_cachedSleepingStaticVersion = staticVersion;
+            this.m_cachedSleepingStaticBodyCount = staticBodyCount;
+            this.m_cachedSleepingStaticShapeCount = staticShapeCount;
+            this.m_cachedSleepingSolverSetCount = world.m_solverSets.size();
+            this.m_cachedSleepingNonCollideJointVersion = world.m_nonCollideJointVersion;
+        }
+    }
+
+    private void refreshNonCollidePairHashCache(
+        in PhysicsWorld world,
+        in u64 staticVersion,
+        in u64 sleepingMemberSum,
+        in u64 awakeVersion,
+        in u32 staticBodyCount,
+        in u32 sleepingBodyCount,
+        in u32 awakeBodyOffset
+    ){
+        const b8 nonCollideCacheValid =
+            this.m_nonCollideHashCacheValid
+            && this.m_cachedNonCollideWorldIndex == world.m_worldIndex
+            && this.m_cachedNonCollideWorldGen == world.m_worldGeneration
+            && this.m_cachedNonCollideStaticSetStamp == world.m_staticSetStamp
+            && this.m_cachedNonCollideSleepingSetStamp == world.m_sleepingSetStamp
+            && this.m_cachedNonCollideSleepingMemberSum == sleepingMemberSum
+            && this.m_cachedNonCollideAwakeSetStamp == world.m_awakeSetStamp
+            && this.m_cachedNonCollideStaticVersion == staticVersion
+            && this.m_cachedNonCollideAwakeVersion == awakeVersion
+            && this.m_cachedNonCollideJointVersion == world.m_nonCollideJointVersion
+            && this.m_cachedNonCollideStaticBodyCount == staticBodyCount
+            && this.m_cachedNonCollideSleepingBodyCount == sleepingBodyCount
+            && this.m_cachedNonCollideSolverSetCount == world.m_solverSets.size()
+        ;
+        if(!nonCollideCacheValid){
+            if(!this.m_hasAnyNonCollideJoints){
+                this.m_nonCollideHashScratch.clear();
+                this.m_cachedNonCollideHashMask = 0u;
+                this.m_nonCollideGpuValid = true;
+            }
+            else{
+                BuildNonCollideBodyPairHashTable(
+                    world,
+                    this.m_hasAnyNonCollideJoints,
+                    this.m_cachedStaticBodyIds,
+                    this.m_cachedSleepingBodyIds,
+                    this.m_prevAwakeBodyIdsScratch,
+                    staticBodyCount,
+                    awakeBodyOffset,
+                    this.m_bodyIdToGpuColSlotScratch,
+                    this.m_nonCollidePairLosScratch,
+                    this.m_nonCollidePairHisScratch,
+                    this.m_nonCollideHashScratch,
+                    this.m_cachedNonCollideHashMask
+                );
+                this.m_nonCollideGpuValid = false;
+            }
+            this.m_nonCollideHashCacheValid = true;
+            this.m_cachedNonCollideWorldIndex = world.m_worldIndex;
+            this.m_cachedNonCollideWorldGen = world.m_worldGeneration;
+            this.m_cachedNonCollideStaticSetStamp = world.m_staticSetStamp;
+            this.m_cachedNonCollideSleepingSetStamp = world.m_sleepingSetStamp;
+            this.m_cachedNonCollideSleepingMemberSum = sleepingMemberSum;
+            this.m_cachedNonCollideAwakeSetStamp = world.m_awakeSetStamp;
+            this.m_cachedNonCollideStaticVersion = staticVersion;
+            this.m_cachedNonCollideAwakeVersion = awakeVersion;
+            this.m_cachedNonCollideJointVersion = world.m_nonCollideJointVersion;
+            this.m_cachedNonCollideStaticBodyCount = staticBodyCount;
+            this.m_cachedNonCollideSleepingBodyCount = sleepingBodyCount;
+            this.m_cachedNonCollideSolverSetCount = world.m_solverSets.size();
+        }
+    }
+
     public b8 tryExecuteStep(mut PhysicsWorld world, in f32 dt, in u32 subStepCount, mut CpuTaskScheduler cpuScheduler){
         this.syncDirtyGpuResidentToWorld(world);
         if(world.m_backendMode == PhysicsBackendMode::CpuOnly)
@@ -7421,138 +7567,18 @@ class PhysicsGpuDispatcher{
                     this.m_seenContactsStampScratch[i] = 0u;
             }
 
-            const b8 nonCollideFlagsValid =
-                this.m_nonCollideFlagsValid
-                && this.m_cachedNonCollideFlagsWorldIndex == world.m_worldIndex
-                && this.m_cachedNonCollideFlagsWorldGen == world.m_worldGeneration
-                && this.m_cachedNonCollideFlagsBodyCount == world.m_bodies.size()
-                && this.m_cachedNonCollideFlagsJointVersion == world.m_nonCollideJointVersion
-            ;
-            if(!nonCollideFlagsValid){
-                this.m_hasAnyNonCollideJoints = BuildNonCollideBodyFlags(world, this.m_nonCollideBodyFlagsScratch);
-                this.m_nonCollideFlagsValid = true;
-                this.m_cachedNonCollideFlagsWorldIndex = world.m_worldIndex;
-                this.m_cachedNonCollideFlagsWorldGen = world.m_worldGeneration;
-                this.m_cachedNonCollideFlagsBodyCount = world.m_bodies.size();
-                this.m_cachedNonCollideFlagsJointVersion = world.m_nonCollideJointVersion;
-            }
+            this.refreshNonCollideBodyFlagsCache(world);
 
             const u64 awakeVersion = world.m_solverSets[s_AwakeSetIndex].membershipVersion;
             const u64 staticVersion = world.m_solverSets[s_StaticSetIndex].membershipVersion;
             u64 sleepingMemberSum = 0u;
             for(usize sIdx = 3u; sIdx < world.m_solverSets.size(); ++sIdx)
                 sleepingMemberSum += world.m_solverSets[sIdx].membershipVersion;
-            const b8 staticCacheValid =
-                this.m_staticPoseCacheValid
-                && this.m_cachedStaticWorldIndex == world.m_worldIndex
-                && this.m_cachedStaticWorldGen == world.m_worldGeneration
-                && this.m_cachedStaticSetStamp == world.m_staticSetStamp
-                && this.m_cachedStaticGeomBakeStamp == this.m_geomBakeStamp
-                && this.m_cachedStaticGeomDataStamp == world.m_geomDataStamp
-                && this.m_cachedStaticVersion == staticVersion
-                && this.m_cachedStaticNonCollideJointVersion == world.m_nonCollideJointVersion
-            ;
-            if(!staticCacheValid){
-                this.m_cachedStaticBodyIds.clear();
-                this.m_cachedStaticPoses.clear();
-                this.m_cachedStaticShapes.clear();
-                this.m_cachedStaticExtentAccum = 0.0f;
-                this.m_cachedStaticExtentCount = 0u;
-                this.m_cachedStaticHasComplex = false;
-
-                in SolverSet staticSet = world.m_solverSets[s_StaticSetIndex];
-                for(usize bi = 0u; bi < staticSet.sims.size(); ++bi){
-                    in BodySim sim = staticSet.sims[bi];
-                    if(sim.bodyId >= world.m_bodies.size())
-                        continue;
-                    in Body body = world.m_bodies[sim.bodyId];
-                    if(!body.alive || body.setIndex != s_StaticSetIndex)
-                        continue;
-                    const u32 gpuBodyIdx = cast<u32>(this.m_cachedStaticPoses.size());
-                    this.m_cachedStaticBodyIds.push_back(sim.bodyId);
-                    this.m_cachedStaticPoses.push_back(PackGpuBodyPose(sim));
-                    u32 bodyExtraShapeFlags = 0u;
-                    if(this.m_hasAnyNonCollideJoints && sim.bodyId < this.m_nonCollideBodyFlagsScratch.size() && this.m_nonCollideBodyFlagsScratch[sim.bodyId] != 0u)
-                        bodyExtraShapeFlags = s_GpuShapeFlagHasNonCollideJoint;
-
-                    this.appendBodyShapesToGpuList(world, body, gpuBodyIdx, bodyExtraShapeFlags, this.m_cachedStaticShapes, this.m_cachedStaticExtentAccum, this.m_cachedStaticExtentCount, this.m_cachedStaticHasComplex);
-                }
-
-                this.m_staticPoseCacheValid = true;
-                this.m_staticBodyGpuValid = false;
-                this.m_staticShapeGpuValid = false;
-                this.m_cachedStaticWorldIndex = world.m_worldIndex;
-                this.m_cachedStaticWorldGen = world.m_worldGeneration;
-                this.m_cachedStaticSetStamp = world.m_staticSetStamp;
-                this.m_cachedStaticGeomBakeStamp = this.m_geomBakeStamp;
-                this.m_cachedStaticGeomDataStamp = world.m_geomDataStamp;
-                this.m_cachedStaticVersion = staticVersion;
-                this.m_cachedStaticNonCollideJointVersion = world.m_nonCollideJointVersion;
-            }
-
+            b8 staticCacheValid = false;
+            b8 sleepingCacheValid = false;
+            this.refreshStaticAndSleepingPoseCaches(world, staticVersion, sleepingMemberSum, staticCacheValid, sleepingCacheValid);
             const u32 staticBodyCount = cast<u32>(this.m_cachedStaticPoses.size());
             const u32 staticShapeCount = cast<u32>(this.m_cachedStaticShapes.size());
-            const b8 sleepingCacheValid =
-                staticCacheValid
-                && this.m_sleepingPoseCacheValid
-                && this.m_cachedSleepingWorldIndex == world.m_worldIndex
-                && this.m_cachedSleepingWorldGen == world.m_worldGeneration
-                && this.m_cachedSleepingSetStamp == world.m_sleepingSetStamp
-                && this.m_cachedSleepingMemberSum == sleepingMemberSum
-                && this.m_cachedSleepingGeomBakeStamp == this.m_geomBakeStamp
-                && this.m_cachedSleepingGeomDataStamp == world.m_geomDataStamp
-                && this.m_cachedSleepingStaticVersion == staticVersion
-                && this.m_cachedSleepingStaticBodyCount == staticBodyCount
-                && this.m_cachedSleepingStaticShapeCount == staticShapeCount
-                && this.m_cachedSleepingSolverSetCount == world.m_solverSets.size()
-                && this.m_cachedSleepingNonCollideJointVersion == world.m_nonCollideJointVersion
-            ;
-            if(!sleepingCacheValid){
-                this.m_cachedSleepingBodyIds.clear();
-                this.m_cachedSleepingPoses.clear();
-                this.m_cachedSleepingShapes.clear();
-                this.m_cachedSleepingExtentAccum = 0.0f;
-                this.m_cachedSleepingExtentCount = 0u;
-                this.m_cachedSleepingHasComplex = false;
-
-                for(usize sIdx = 3u; sIdx < world.m_solverSets.size(); ++sIdx){
-                    in SolverSet sleepSet = world.m_solverSets[sIdx];
-                    for(usize bi = 0u; bi < sleepSet.sims.size(); ++bi){
-                        in BodySim sim = sleepSet.sims[bi];
-                        if(sim.bodyId >= world.m_bodies.size())
-                            continue;
-                        in Body body = world.m_bodies[sim.bodyId];
-                        if(!body.alive || body.setIndex != cast<u32>(sIdx) || body.localIndex != cast<u32>(bi))
-                            continue;
-                        const u32 gpuBodyIdx = staticBodyCount + cast<u32>(this.m_cachedSleepingPoses.size());
-                        u32 sleepPoseFlags = 0u;
-                        if((body.flags & (cast<u32>(BodyFlags::IsFast) | cast<u32>(BodyFlags::IsBullet))) != 0u)
-                            sleepPoseFlags = s_GpuShapeFlagFastOrBullet;
-                        this.m_cachedSleepingBodyIds.push_back(sim.bodyId);
-                        this.m_cachedSleepingPoses.push_back(PackGpuBodyPoseWithSweep(sim, VectorSingle(0.0f), sleepPoseFlags));
-                        u32 bodyExtraShapeFlags = 0u;
-                        if(this.m_hasAnyNonCollideJoints && sim.bodyId < this.m_nonCollideBodyFlagsScratch.size() && this.m_nonCollideBodyFlagsScratch[sim.bodyId] != 0u)
-                            bodyExtraShapeFlags = s_GpuShapeFlagHasNonCollideJoint;
-
-                        this.appendBodyShapesToGpuList(world, body, gpuBodyIdx, bodyExtraShapeFlags, this.m_cachedSleepingShapes, this.m_cachedSleepingExtentAccum, this.m_cachedSleepingExtentCount, this.m_cachedSleepingHasComplex);
-                    }
-                }
-
-                this.m_sleepingPoseCacheValid = true;
-                this.m_sleepingBodyGpuValid = false;
-                this.m_sleepingShapeGpuValid = false;
-                this.m_cachedSleepingWorldIndex = world.m_worldIndex;
-                this.m_cachedSleepingWorldGen = world.m_worldGeneration;
-                this.m_cachedSleepingSetStamp = world.m_sleepingSetStamp;
-                this.m_cachedSleepingMemberSum = sleepingMemberSum;
-                this.m_cachedSleepingGeomBakeStamp = this.m_geomBakeStamp;
-                this.m_cachedSleepingGeomDataStamp = world.m_geomDataStamp;
-                this.m_cachedSleepingStaticVersion = staticVersion;
-                this.m_cachedSleepingStaticBodyCount = staticBodyCount;
-                this.m_cachedSleepingStaticShapeCount = staticShapeCount;
-                this.m_cachedSleepingSolverSetCount = world.m_solverSets.size();
-                this.m_cachedSleepingNonCollideJointVersion = world.m_nonCollideJointVersion;
-            }
 
             const u32 sleepingBodyCount = cast<u32>(this.m_cachedSleepingPoses.size());
             const u32 sleepingShapeCount = cast<u32>(this.m_cachedSleepingShapes.size());
@@ -7856,58 +7882,7 @@ class PhysicsGpuDispatcher{
                     return false;
                 maxPairs = Min(Min(this.m_pairSlot.capacity, this.m_surfacePairSlot.capacity), this.m_manifoldSlot.capacity);
 
-                const b8 nonCollideCacheValid =
-                    this.m_nonCollideHashCacheValid
-                    && this.m_cachedNonCollideWorldIndex == world.m_worldIndex
-                    && this.m_cachedNonCollideWorldGen == world.m_worldGeneration
-                    && this.m_cachedNonCollideStaticSetStamp == world.m_staticSetStamp
-                    && this.m_cachedNonCollideSleepingSetStamp == world.m_sleepingSetStamp
-                    && this.m_cachedNonCollideSleepingMemberSum == sleepingMemberSum
-                    && this.m_cachedNonCollideAwakeSetStamp == world.m_awakeSetStamp
-                    && this.m_cachedNonCollideStaticVersion == staticVersion
-                    && this.m_cachedNonCollideAwakeVersion == awakeVersion
-                    && this.m_cachedNonCollideJointVersion == world.m_nonCollideJointVersion
-                    && this.m_cachedNonCollideStaticBodyCount == staticBodyCount
-                    && this.m_cachedNonCollideSleepingBodyCount == sleepingBodyCount
-                    && this.m_cachedNonCollideSolverSetCount == world.m_solverSets.size()
-                ;
-                if(!nonCollideCacheValid){
-                    if(!this.m_hasAnyNonCollideJoints){
-                        this.m_nonCollideHashScratch.clear();
-                        this.m_cachedNonCollideHashMask = 0u;
-                        this.m_nonCollideGpuValid = true;
-                    }
-                    else{
-                        BuildNonCollideBodyPairHashTable(
-                            world,
-                            this.m_hasAnyNonCollideJoints,
-                            this.m_cachedStaticBodyIds,
-                            this.m_cachedSleepingBodyIds,
-                            this.m_prevAwakeBodyIdsScratch,
-                            staticBodyCount,
-                            awakeBodyOffset,
-                            this.m_bodyIdToGpuColSlotScratch,
-                            this.m_nonCollidePairLosScratch,
-                            this.m_nonCollidePairHisScratch,
-                            this.m_nonCollideHashScratch,
-                            this.m_cachedNonCollideHashMask
-                        );
-                        this.m_nonCollideGpuValid = false;
-                    }
-                    this.m_nonCollideHashCacheValid = true;
-                    this.m_cachedNonCollideWorldIndex = world.m_worldIndex;
-                    this.m_cachedNonCollideWorldGen = world.m_worldGeneration;
-                    this.m_cachedNonCollideStaticSetStamp = world.m_staticSetStamp;
-                    this.m_cachedNonCollideSleepingSetStamp = world.m_sleepingSetStamp;
-                    this.m_cachedNonCollideSleepingMemberSum = sleepingMemberSum;
-                    this.m_cachedNonCollideAwakeSetStamp = world.m_awakeSetStamp;
-                    this.m_cachedNonCollideStaticVersion = staticVersion;
-                    this.m_cachedNonCollideAwakeVersion = awakeVersion;
-                    this.m_cachedNonCollideJointVersion = world.m_nonCollideJointVersion;
-                    this.m_cachedNonCollideStaticBodyCount = staticBodyCount;
-                    this.m_cachedNonCollideSleepingBodyCount = sleepingBodyCount;
-                    this.m_cachedNonCollideSolverSetCount = world.m_solverSets.size();
-                }
+                this.refreshNonCollidePairHashCache(world, staticVersion, sleepingMemberSum, awakeVersion, staticBodyCount, sleepingBodyCount, awakeBodyOffset);
                 Span<u32> nonCollideSpan;
                 if(!this.m_nonCollideHashScratch.empty()){
                     const u32 prevNcCap = this.m_nonCollideHashSlot.capacity;
@@ -8289,80 +8264,13 @@ class PhysicsGpuDispatcher{
                             const u8 txFlags = this.m_contactTransitionFlagsScratch[mi];
                             if(txFlags == 0u)
                                 continue;
-                            mut Contact c = world.m_contacts[cId];
+                            in Contact c = world.m_contacts[cId];
                             const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
                             const b8 isTouching = (c.flags & cast<u32>(ContactFlags::Touching)) != 0u;
-                            if((txFlags & 1u) != 0u){
-                                if(c.manifold.pointCount() > 0u){
-                                    const u32 bodyIdA = c.edges[0u].bodyId;
-                                    const u32 bodyIdB = c.edges[1u].bodyId;
-                                    const b8 awakeA = IsBodyAwakeForWaking(world, bodyIdA);
-                                    const b8 awakeB = IsBodyAwakeForWaking(world, bodyIdB);
-                                    if(awakeA && world.m_bodies[bodyIdB].setIndex >= 3u){
-                                        WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, bodyIdB);
-                                        anyBodyWoke = true;
-                                    }
-                                    else if(awakeB && world.m_bodies[bodyIdA].setIndex >= 3u){
-                                        WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, bodyIdA);
-                                        anyBodyWoke = true;
-                                    }
-                                    const b8 hasAwakeDynamic =
-                                        (world.m_bodies[bodyIdA].type == BodyType::Dynamic && world.m_bodies[bodyIdA].setIndex == s_AwakeSetIndex)
-                                        || (world.m_bodies[bodyIdB].type == BodyType::Dynamic && world.m_bodies[bodyIdB].setIndex == s_AwakeSetIndex)
-                                    ;
-                                    if(hasAwakeDynamic && c.islandId == s_NullIndex && isTouching){
-                                        LinkContactToIslandWithGraph(
-                                            world.m_graph,
-                                            world.m_bodies,
-                                            world.m_islands,
-                                            world.m_freeIslandIds,
-                                            world.m_solverSets,
-                                            world.m_freeSolverSetIds,
-                                            world.m_contacts,
-                                            world.m_joints,
-                                            cId
-                                        );
-                                    }
-                                    if(hasAwakeDynamic && c.colorIndex == s_NullIndex)
-                                        AddContactToGraph(world.m_graph, world.m_bodies, world.m_contacts[cId]);
-                                }
-                                else{
-                                    if(c.colorIndex != s_NullIndex)
-                                        RemoveContactFromGraph(world.m_graph, world.m_bodies, world.m_contacts, cId);
-                                    if(c.islandId != s_NullIndex)
-                                        UnlinkContactFromIsland(world.m_islands, world.m_solverSets, world.m_contacts, cId);
-                                }
-                            }
-                            if((txFlags & 2u) != 0u){
-                                in Contact evC = world.m_contacts[cId];
-                                if(isSensor){
-                                    EmitSensorTouchEvents(world, evC, isTouching);
-                                }
-                                else if(isTouching){
-                                    ContactBeginTouchEvent ev;
-                                    ev.shapeIdA = world.makeShapeId(evC.shapeIdA);
-                                    ev.shapeIdB = world.makeShapeId(evC.shapeIdB);
-                                    world.m_contactBeginEvents.push_back(ev);
-                                }
-                                else{
-                                    ContactEndTouchEvent ev;
-                                    ev.shapeIdA = world.makeShapeId(evC.shapeIdA);
-                                    ev.shapeIdB = world.makeShapeId(evC.shapeIdB);
-                                    world.m_contactEndEvents.push_back(ev);
-                                }
-                            }
-                            else if((txFlags & 4u) != 0u){
-                                in Contact evC = world.m_contacts[cId];
-                                if(isSensor){
-                                    EmitSensorStayEvents(world, evC);
-                                }
-                                else{
-                                    ContactPersistEvent ev;
-                                    ev.shapeIdA = world.makeShapeId(evC.shapeIdA);
-                                    ev.shapeIdB = world.makeShapeId(evC.shapeIdB);
-                                    world.m_contactPersistEvents.push_back(ev);
-                                }
-                            }
+                            if(!isSensor && (txFlags & 1u) != 0u)
+                                SyncContactWakeGraphAndIsland(world, cId, c.manifold.pointCount() > 0u, isTouching, anyBodyWoke);
+                            if((txFlags & 6u) != 0u)
+                                EmitContactTouchTransitionEvents(world, cId, (txFlags & 2u) != 0u, (txFlags & 4u) != 0u, isTouching);
                         }
                         if(anyBodyWoke)
                             RelinkAwokenActiveContactSpan(world, Span<u32>(this.m_manifoldContactIdsScratch.data(), manifoldCount));
@@ -10540,136 +10448,18 @@ class PhysicsGpuDispatcher{
             if(!this.ensureStaticGeometry(world, graphics, heap))
                 return false;
 
-            const b8 nonCollideFlagsValid =
-                this.m_nonCollideFlagsValid
-                && this.m_cachedNonCollideFlagsWorldIndex == world.m_worldIndex
-                && this.m_cachedNonCollideFlagsWorldGen == world.m_worldGeneration
-                && this.m_cachedNonCollideFlagsBodyCount == world.m_bodies.size()
-                && this.m_cachedNonCollideFlagsJointVersion == world.m_nonCollideJointVersion
-            ;
-            if(!nonCollideFlagsValid){
-                this.m_hasAnyNonCollideJoints = BuildNonCollideBodyFlags(world, this.m_nonCollideBodyFlagsScratch);
-                this.m_nonCollideFlagsValid = true;
-                this.m_cachedNonCollideFlagsWorldIndex = world.m_worldIndex;
-                this.m_cachedNonCollideFlagsWorldGen = world.m_worldGeneration;
-                this.m_cachedNonCollideFlagsBodyCount = world.m_bodies.size();
-                this.m_cachedNonCollideFlagsJointVersion = world.m_nonCollideJointVersion;
-            }
+            this.refreshNonCollideBodyFlagsCache(world);
 
             const u64 staticVersion = world.m_solverSets[s_StaticSetIndex].membershipVersion;
             u64 sleepingMemberSum = 0u;
             for(usize sIdx = 3u; sIdx < world.m_solverSets.size(); ++sIdx)
                 sleepingMemberSum += world.m_solverSets[sIdx].membershipVersion;
 
-            const b8 staticCacheValid =
-                this.m_staticPoseCacheValid
-                && this.m_cachedStaticWorldIndex == world.m_worldIndex
-                && this.m_cachedStaticWorldGen == world.m_worldGeneration
-                && this.m_cachedStaticSetStamp == world.m_staticSetStamp
-                && this.m_cachedStaticGeomBakeStamp == this.m_geomBakeStamp
-                && this.m_cachedStaticGeomDataStamp == world.m_geomDataStamp
-                && this.m_cachedStaticVersion == staticVersion
-                && this.m_cachedStaticNonCollideJointVersion == world.m_nonCollideJointVersion
-            ;
-            if(!staticCacheValid){
-                this.m_cachedStaticBodyIds.clear();
-                this.m_cachedStaticPoses.clear();
-                this.m_cachedStaticShapes.clear();
-                this.m_cachedStaticExtentAccum = 0.0f;
-                this.m_cachedStaticExtentCount = 0u;
-                this.m_cachedStaticHasComplex = false;
-
-                in SolverSet staticSet = world.m_solverSets[s_StaticSetIndex];
-                for(usize bi = 0u; bi < staticSet.sims.size(); ++bi){
-                    in BodySim sim = staticSet.sims[bi];
-                    if(sim.bodyId >= world.m_bodies.size())
-                        continue;
-                    in Body body = world.m_bodies[sim.bodyId];
-                    if(!body.alive || body.setIndex != s_StaticSetIndex)
-                        continue;
-                    const u32 gpuBodyIdx = cast<u32>(this.m_cachedStaticPoses.size());
-                    this.m_cachedStaticBodyIds.push_back(sim.bodyId);
-                    this.m_cachedStaticPoses.push_back(PackGpuBodyPose(sim));
-                    u32 extraFlags = 0u;
-                    if(this.m_hasAnyNonCollideJoints && sim.bodyId < this.m_nonCollideBodyFlagsScratch.size() && this.m_nonCollideBodyFlagsScratch[sim.bodyId] != 0u)
-                        extraFlags = s_GpuShapeFlagHasNonCollideJoint;
-                    this.appendBodyShapesToGpuList(world, body, gpuBodyIdx, extraFlags, this.m_cachedStaticShapes, this.m_cachedStaticExtentAccum, this.m_cachedStaticExtentCount, this.m_cachedStaticHasComplex);
-                }
-
-                this.m_staticPoseCacheValid = true;
-                this.m_staticBodyGpuValid = false;
-                this.m_staticShapeGpuValid = false;
-                this.m_cachedStaticWorldIndex = world.m_worldIndex;
-                this.m_cachedStaticWorldGen = world.m_worldGeneration;
-                this.m_cachedStaticSetStamp = world.m_staticSetStamp;
-                this.m_cachedStaticGeomBakeStamp = this.m_geomBakeStamp;
-                this.m_cachedStaticGeomDataStamp = world.m_geomDataStamp;
-                this.m_cachedStaticVersion = staticVersion;
-                this.m_cachedStaticNonCollideJointVersion = world.m_nonCollideJointVersion;
-            }
+            b8 staticCacheValid = false;
+            b8 sleepingCacheValid = false;
+            this.refreshStaticAndSleepingPoseCaches(world, staticVersion, sleepingMemberSum, staticCacheValid, sleepingCacheValid);
             const u32 staticBodyCount = cast<u32>(this.m_cachedStaticPoses.size());
             const u32 staticShapeCount = cast<u32>(this.m_cachedStaticShapes.size());
-
-            const b8 sleepingCacheValid =
-                staticCacheValid
-                && this.m_sleepingPoseCacheValid
-                && this.m_cachedSleepingWorldIndex == world.m_worldIndex
-                && this.m_cachedSleepingWorldGen == world.m_worldGeneration
-                && this.m_cachedSleepingSetStamp == world.m_sleepingSetStamp
-                && this.m_cachedSleepingMemberSum == sleepingMemberSum
-                && this.m_cachedSleepingGeomBakeStamp == this.m_geomBakeStamp
-                && this.m_cachedSleepingGeomDataStamp == world.m_geomDataStamp
-                && this.m_cachedSleepingStaticVersion == staticVersion
-                && this.m_cachedSleepingStaticBodyCount == staticBodyCount
-                && this.m_cachedSleepingStaticShapeCount == staticShapeCount
-                && this.m_cachedSleepingSolverSetCount == world.m_solverSets.size()
-                && this.m_cachedSleepingNonCollideJointVersion == world.m_nonCollideJointVersion
-            ;
-            if(!sleepingCacheValid){
-                this.m_cachedSleepingBodyIds.clear();
-                this.m_cachedSleepingPoses.clear();
-                this.m_cachedSleepingShapes.clear();
-                this.m_cachedSleepingExtentAccum = 0.0f;
-                this.m_cachedSleepingExtentCount = 0u;
-                this.m_cachedSleepingHasComplex = false;
-
-                for(usize sIdx = 3u; sIdx < world.m_solverSets.size(); ++sIdx){
-                    in SolverSet sleepSet = world.m_solverSets[sIdx];
-                    for(usize bi = 0u; bi < sleepSet.sims.size(); ++bi){
-                        in BodySim sim = sleepSet.sims[bi];
-                        if(sim.bodyId >= world.m_bodies.size())
-                            continue;
-                        in Body body = world.m_bodies[sim.bodyId];
-                        if(!body.alive || body.setIndex != cast<u32>(sIdx) || body.localIndex != cast<u32>(bi))
-                            continue;
-                        const u32 gpuBodyIdx = staticBodyCount + cast<u32>(this.m_cachedSleepingPoses.size());
-                        u32 sleepPoseFlags = 0u;
-                        if((body.flags & (cast<u32>(BodyFlags::IsFast) | cast<u32>(BodyFlags::IsBullet))) != 0u)
-                            sleepPoseFlags = s_GpuShapeFlagFastOrBullet;
-                        this.m_cachedSleepingBodyIds.push_back(sim.bodyId);
-                        this.m_cachedSleepingPoses.push_back(PackGpuBodyPoseWithSweep(sim, VectorSingle(0.0f), sleepPoseFlags));
-                        u32 extraFlags = 0u;
-                        if(this.m_hasAnyNonCollideJoints && sim.bodyId < this.m_nonCollideBodyFlagsScratch.size() && this.m_nonCollideBodyFlagsScratch[sim.bodyId] != 0u)
-                            extraFlags = s_GpuShapeFlagHasNonCollideJoint;
-                        this.appendBodyShapesToGpuList(world, body, gpuBodyIdx, extraFlags, this.m_cachedSleepingShapes, this.m_cachedSleepingExtentAccum, this.m_cachedSleepingExtentCount, this.m_cachedSleepingHasComplex);
-                    }
-                }
-
-                this.m_sleepingPoseCacheValid = true;
-                this.m_sleepingBodyGpuValid = false;
-                this.m_sleepingShapeGpuValid = false;
-                this.m_cachedSleepingWorldIndex = world.m_worldIndex;
-                this.m_cachedSleepingWorldGen = world.m_worldGeneration;
-                this.m_cachedSleepingSetStamp = world.m_sleepingSetStamp;
-                this.m_cachedSleepingMemberSum = sleepingMemberSum;
-                this.m_cachedSleepingGeomBakeStamp = this.m_geomBakeStamp;
-                this.m_cachedSleepingGeomDataStamp = world.m_geomDataStamp;
-                this.m_cachedSleepingStaticVersion = staticVersion;
-                this.m_cachedSleepingStaticBodyCount = staticBodyCount;
-                this.m_cachedSleepingStaticShapeCount = staticShapeCount;
-                this.m_cachedSleepingSolverSetCount = world.m_solverSets.size();
-                this.m_cachedSleepingNonCollideJointVersion = world.m_nonCollideJointVersion;
-            }
             const u32 sleepingBodyCount = cast<u32>(this.m_cachedSleepingPoses.size());
             const u32 awakeBodyOffset = staticBodyCount + sleepingBodyCount;
             const u32 awakeShapeOffset = staticShapeCount + cast<u32>(this.m_cachedSleepingShapes.size());
@@ -11250,7 +11040,7 @@ class PhysicsGpuDispatcher{
         return true;
     }
 
-    public b8 readbackGpuResidentEvents(mut PhysicsWorld world, mut Vector<GpuPhysicsEvent> outEvents){
+    public b8 readbackGpuResidentEvents(mut Vector<GpuPhysicsEvent> outEvents){
         outEvents.clear();
         if(!this.validateResources() || !this.isReady())
             return false;
@@ -15930,39 +15720,61 @@ class PhysicsGpuDispatcher{
         return true;
     }
 
+    private void setSoftDeformStateBarriers(
+        mut CommandList commands,
+        in SoftBodyGpuDeformTarget target,
+        in SoftBodyGpuDeformCacheSlot dCache,
+        in b8 uploadDeformTopo,
+        in ResourceStates topoAndConstState,
+        in b8 setOutputsUav
+    ){
+        commands.setBufferState(this.m_softDeformXfConstSlot.buffer.deref(), topoAndConstState);
+        if(uploadDeformTopo){
+            if(target.useCage){
+                commands.setBufferState(dCache.cagePartSlot.buffer.deref(), topoAndConstState);
+                commands.setBufferState(dCache.cageBarySlot.buffer.deref(), topoAndConstState);
+            }
+            else{
+                commands.setBufferState(dCache.vertMapSlot.buffer.deref(), topoAndConstState);
+            }
+            commands.setBufferState(dCache.triIdxSlot.buffer.deref(), topoAndConstState);
+            commands.setBufferState(dCache.vertTriRangeSlot.buffer.deref(), topoAndConstState);
+            if(!target.vertTriList.empty())
+                commands.setBufferState(dCache.vertTriListSlot.buffer.deref(), topoAndConstState);
+            if(target.hasUv0 && target.uv0Padded.size() == cast<usize>(target.renderVertexCount))
+                commands.setBufferState(dCache.uvSlot.buffer.deref(), topoAndConstState);
+            commands.setBufferState(dCache.meshletMetaSlot.buffer.deref(), topoAndConstState);
+            commands.setBufferState(dCache.meshletVertSlot.buffer.deref(), topoAndConstState);
+            if(!target.meshletTriList.empty())
+                commands.setBufferState(dCache.meshletTriSlot.buffer.deref(), topoAndConstState);
+        }
+        if(setOutputsUav){
+            commands.setBufferState(target.positionBuffer.deref(), ResourceStates::UnorderedAccess);
+            commands.setBufferState(target.normalBuffer.deref(), ResourceStates::UnorderedAccess);
+            commands.setBufferState(target.tangentBuffer.deref(), ResourceStates::UnorderedAccess);
+            commands.setBufferState(target.attributeBuffer.deref(), ResourceStates::UnorderedAccess);
+            commands.setBufferState(target.meshletBoundsBuffer.deref(), ResourceStates::UnorderedAccess);
+            commands.setBufferState(target.meshletLocalBoundsBuffer.deref(), ResourceStates::UnorderedAccess);
+            commands.setBufferState(target.localBoundsBuffer.deref(), ResourceStates::UnorderedAccess);
+        }
+    }
+
     private void setSoftDeformCopyDestBarriers(
         mut CommandList commands,
         in SoftBodyGpuDeformTarget target,
         in SoftBodyGpuDeformCacheSlot dCache,
         in b8 uploadDeformTopo
     ){
-        commands.setBufferState(this.m_softDeformXfConstSlot.buffer.deref(), ResourceStates::CopyDest);
-        if(uploadDeformTopo){
-            if(target.useCage){
-                commands.setBufferState(dCache.cagePartSlot.buffer.deref(), ResourceStates::CopyDest);
-                commands.setBufferState(dCache.cageBarySlot.buffer.deref(), ResourceStates::CopyDest);
-            }
-            else{
-                commands.setBufferState(dCache.vertMapSlot.buffer.deref(), ResourceStates::CopyDest);
-            }
-            commands.setBufferState(dCache.triIdxSlot.buffer.deref(), ResourceStates::CopyDest);
-            commands.setBufferState(dCache.vertTriRangeSlot.buffer.deref(), ResourceStates::CopyDest);
-            if(!target.vertTriList.empty())
-                commands.setBufferState(dCache.vertTriListSlot.buffer.deref(), ResourceStates::CopyDest);
-            if(target.hasUv0 && target.uv0Padded.size() == cast<usize>(target.renderVertexCount))
-                commands.setBufferState(dCache.uvSlot.buffer.deref(), ResourceStates::CopyDest);
-            commands.setBufferState(dCache.meshletMetaSlot.buffer.deref(), ResourceStates::CopyDest);
-            commands.setBufferState(dCache.meshletVertSlot.buffer.deref(), ResourceStates::CopyDest);
-            if(!target.meshletTriList.empty())
-                commands.setBufferState(dCache.meshletTriSlot.buffer.deref(), ResourceStates::CopyDest);
-        }
-        commands.setBufferState(target.positionBuffer.deref(), ResourceStates::UnorderedAccess);
-        commands.setBufferState(target.normalBuffer.deref(), ResourceStates::UnorderedAccess);
-        commands.setBufferState(target.tangentBuffer.deref(), ResourceStates::UnorderedAccess);
-        commands.setBufferState(target.attributeBuffer.deref(), ResourceStates::UnorderedAccess);
-        commands.setBufferState(target.meshletBoundsBuffer.deref(), ResourceStates::UnorderedAccess);
-        commands.setBufferState(target.meshletLocalBoundsBuffer.deref(), ResourceStates::UnorderedAccess);
-        commands.setBufferState(target.localBoundsBuffer.deref(), ResourceStates::UnorderedAccess);
+        this.setSoftDeformStateBarriers(commands, target, dCache, uploadDeformTopo, ResourceStates::CopyDest, true);
+    }
+
+    private void setSoftDeformUavBarriers(
+        mut CommandList commands,
+        in SoftBodyGpuDeformTarget target,
+        in SoftBodyGpuDeformCacheSlot dCache,
+        in b8 uploadDeformTopo
+    ){
+        this.setSoftDeformStateBarriers(commands, target, dCache, uploadDeformTopo, ResourceStates::UnorderedAccess, false);
     }
 
     private b8 writeSoftDeformBuffers(
@@ -15999,34 +15811,6 @@ class PhysicsGpuDispatcher{
                 return false;
         }
         return true;
-    }
-
-    private void setSoftDeformUavBarriers(
-        mut CommandList commands,
-        in SoftBodyGpuDeformTarget target,
-        in SoftBodyGpuDeformCacheSlot dCache,
-        in b8 uploadDeformTopo
-    ){
-        commands.setBufferState(this.m_softDeformXfConstSlot.buffer.deref(), ResourceStates::UnorderedAccess);
-        if(uploadDeformTopo){
-            if(target.useCage){
-                commands.setBufferState(dCache.cagePartSlot.buffer.deref(), ResourceStates::UnorderedAccess);
-                commands.setBufferState(dCache.cageBarySlot.buffer.deref(), ResourceStates::UnorderedAccess);
-            }
-            else{
-                commands.setBufferState(dCache.vertMapSlot.buffer.deref(), ResourceStates::UnorderedAccess);
-            }
-            commands.setBufferState(dCache.triIdxSlot.buffer.deref(), ResourceStates::UnorderedAccess);
-            commands.setBufferState(dCache.vertTriRangeSlot.buffer.deref(), ResourceStates::UnorderedAccess);
-            if(!target.vertTriList.empty())
-                commands.setBufferState(dCache.vertTriListSlot.buffer.deref(), ResourceStates::UnorderedAccess);
-            if(target.hasUv0 && target.uv0Padded.size() == cast<usize>(target.renderVertexCount))
-                commands.setBufferState(dCache.uvSlot.buffer.deref(), ResourceStates::UnorderedAccess);
-            commands.setBufferState(dCache.meshletMetaSlot.buffer.deref(), ResourceStates::UnorderedAccess);
-            commands.setBufferState(dCache.meshletVertSlot.buffer.deref(), ResourceStates::UnorderedAccess);
-            if(!target.meshletTriList.empty())
-                commands.setBufferState(dCache.meshletTriSlot.buffer.deref(), ResourceStates::UnorderedAccess);
-        }
     }
 
     private void dispatchSoftDeformPasses(
@@ -17552,6 +17336,26 @@ class PhysicsGpuDispatcher{
         return true;
     }
 
+    private u32 beginWakeSleepingBodyStampPass(in usize bodyCount){
+        if(this.m_envWakeBodyStampScratch.size() < bodyCount)
+            this.m_envWakeBodyStampScratch.resize(bodyCount, 0u);
+        ++this.m_envWakeStamp;
+        if(this.m_envWakeStamp == 0u){
+            this.m_envWakeBodyStampScratch.assign(this.m_envWakeBodyStampScratch.size(), 0u);
+            this.m_envWakeStamp = 1u;
+        }
+        return this.m_envWakeStamp;
+    }
+
+    private void flushWokenSleepingBodies(mut PhysicsWorld world){
+        if(!this.m_envWakeBodyIdsScratch.empty()){
+            if(this.m_gpuResidentDirtyCpu)
+                this.syncDirtyGpuResidentToWorld(world);
+            for(usize wi = 0u; wi < this.m_envWakeBodyIdsScratch.size(); ++wi)
+                world.wakeBody(world.makeBodyId(this.m_envWakeBodyIdsScratch[wi]));
+        }
+    }
+
     private void wakeSleepingBodiesForEnvironment(mut PhysicsWorld world, in PhysicsEnvironment env){
         if(world.m_solverSets.size() <= cast<usize>(s_AwakeSetIndex) + 1u)
             return;
@@ -17585,14 +17389,7 @@ class PhysicsGpuDispatcher{
 
         this.m_envWakeBodyIdsScratch.clear();
         if(!hasUnboundedEnv){
-            if(this.m_envWakeBodyStampScratch.size() < world.m_bodies.size())
-                this.m_envWakeBodyStampScratch.resize(world.m_bodies.size(), 0u);
-            ++this.m_envWakeStamp;
-            if(this.m_envWakeStamp == 0u){
-                this.m_envWakeBodyStampScratch.assign(this.m_envWakeBodyStampScratch.size(), 0u);
-                this.m_envWakeStamp = 1u;
-            }
-            const u32 curWakeStamp = this.m_envWakeStamp;
+            const u32 curWakeStamp = this.beginWakeSleepingBodyStampPass(world.m_bodies.size());
             in PhysicsWorld worldRef = world;
             mut Vector<u32> wakeStamps = this.m_envWakeBodyStampScratch;
             mut Vector<u32> wakeBodyIds = this.m_envWakeBodyIdsScratch;
@@ -17723,12 +17520,7 @@ class PhysicsGpuDispatcher{
                 }
             }
         }
-        if(!this.m_envWakeBodyIdsScratch.empty()){
-            if(this.m_gpuResidentDirtyCpu)
-                this.syncDirtyGpuResidentToWorld(world);
-            for(usize wi = 0u; wi < this.m_envWakeBodyIdsScratch.size(); ++wi)
-                world.wakeBody(world.makeBodyId(this.m_envWakeBodyIdsScratch[wi]));
-        }
+        this.flushWokenSleepingBodies(world);
     }
 
     private void wakeSleepingBodiesForExplosion(
@@ -17741,14 +17533,7 @@ class PhysicsGpuDispatcher{
             return;
         this.m_envWakeBodyIdsScratch.clear();
         if(world.m_shapelessDynamicBodyCount == 0u){
-            if(this.m_envWakeBodyStampScratch.size() < world.m_bodies.size())
-                this.m_envWakeBodyStampScratch.resize(world.m_bodies.size(), 0u);
-            ++this.m_envWakeStamp;
-            if(this.m_envWakeStamp == 0u){
-                this.m_envWakeBodyStampScratch.assign(this.m_envWakeBodyStampScratch.size(), 0u);
-                this.m_envWakeStamp = 1u;
-            }
-            const u32 curWakeStamp = this.m_envWakeStamp;
+            const u32 curWakeStamp = this.beginWakeSleepingBodyStampPass(world.m_bodies.size());
             const VectorSingle rVec(maxRadius, maxRadius, maxRadius, 0.0f);
             const Aabb3D expBox(origin - rVec, origin + rVec);
             const u64 qMask = world.broadPhaseQueryMask(filter);
@@ -17806,12 +17591,7 @@ class PhysicsGpuDispatcher{
                 }
             }
         }
-        if(!this.m_envWakeBodyIdsScratch.empty()){
-            if(this.m_gpuResidentDirtyCpu)
-                this.syncDirtyGpuResidentToWorld(world);
-            for(usize wi = 0u; wi < this.m_envWakeBodyIdsScratch.size(); ++wi)
-                world.wakeBody(world.makeBodyId(this.m_envWakeBodyIdsScratch[wi]));
-        }
+        this.flushWokenSleepingBodies(world);
     }
 
     public b8 applyEnvironmentGpu(
@@ -19480,37 +19260,20 @@ u8 PrepareGpuContactConstraintWithManifoldDirect(
     const VectorSingle n = SafeNormalizeVec3(VectorSingle(manifold.normalTwist, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     VectorSingle t1(0.0f);
     VectorSingle t2(0.0f);
-    ComputeTangentBasisFromUnitNormal(n, t1, t2);
     f32 tanVel1 = contact.tangentSpeed;
     f32 tanVel2 = 0.0f;
     f32 scale1 = 1.0f;
     f32 scale2 = 1.0f;
-    if((contact.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u){
-        const VectorSingle dir(contact.frictionDirection.x, contact.frictionDirection.y, contact.frictionDirection.z, 0.0f);
-        const VectorSingle proj = VectorSingle(dir - n * Vector3Dot(dir, n).x, 0.0f);
-        const b8 hasTangentProj = Vector3LengthSq(proj).x > 1.0e-10f;
-        if(hasTangentProj){
-            t1 = SafeNormalizeVec3(proj, t1);
-            t2 = SafeNormalizeVec3(Cross(n, t1), t2);
-        }
-        const VectorSingle afVec = Max(VectorSingle(contact.anisotropicFriction.x, contact.anisotropicFriction.y, contact.anisotropicFriction.z, 0.0f), VectorSingle(0.0f));
-        if(Abs(VectorSingle(afVec.z - 1.0f)).x <= 1.0e-6f && hasTangentProj){
-            scale1 = afVec.x;
-            scale2 = afVec.y;
-        }
-        else{
-            const VectorSingle e0 = SafeNormalizeVec3(dir, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-            VectorSingle refUp(0.0f, 1.0f, 0.0f, 0.0f);
-            if(Abs(Vector3Dot(e0, refUp)).x > 0.99f)
-                refUp = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-            const VectorSingle e2 = SafeNormalizeVec3(Cross(e0, refUp), t2);
-            const VectorSingle e1 = SafeNormalizeVec3(Cross(e2, e0), t1);
-            const VectorSingle c1(Vector3Dot(t1, e0).x, Vector3Dot(t1, e1).x, Vector3Dot(t1, e2).x, 0.0f);
-            const VectorSingle c2(Vector3Dot(t2, e0).x, Vector3Dot(t2, e1).x, Vector3Dot(t2, e2).x, 0.0f);
-            scale1 = Vector3Length(afVec * c1).x;
-            scale2 = Vector3Length(afVec * c2).x;
-        }
-    }
+    ComputeAnisotropicFrictionBasisAndScales(
+        (contact.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u,
+        n,
+        VectorSingle(contact.frictionDirection, 0.0f),
+        VectorSingle(contact.anisotropicFriction),
+        t1,
+        t2,
+        scale1,
+        scale2
+    );
     if((contact.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u){
         const VectorSingle sv(contact.surfaceVelocity.x, contact.surfaceVelocity.y, contact.surfaceVelocity.z, 0.0f);
         tanVel1 += Vector3Dot(sv, t1).x;

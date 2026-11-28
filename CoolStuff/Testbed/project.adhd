@@ -548,6 +548,25 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             ++this.m_historyCount;
     }
 
+    private void paintRingSparkline(
+        in Rect box,
+        in Span<f32> history,
+        in f32 maxVal,
+        in PaintLineStyle lineStyle,
+        in Color color,
+        mut Array<Point, 96u> pts,
+        mut UiPaintContext context
+    )const{
+        const usize n = cast<usize>(this.m_historyCount);
+        for(usize i = 0u; i < n; ++i){
+            const usize ringIdx = (cast<usize>(this.m_historyWriteIndex) + 96u - n + i) % 96u;
+            const f32 fracX = cast<f32>(i) / cast<f32>(n - 1u);
+            const f32 fracY = Clamp(history[ringIdx] / maxVal, 0.0f, 1.0f);
+            pts[i] = Point(box.x + 6.0f + fracX * (box.width - 12.0f), box.y + box.height - 6.0f - fracY * (box.height - 12.0f));
+        }
+        context.paint.drawPolyline(Span<Point>(pts.data(), n), false, lineStyle, color);
+    }
+
     private void paintSparklines(mut UiPaintContext context)const{
         if(!this.m_showPhysicsDebug || this.m_activeTab != TestbedUiTab::Sim || this.m_historyCount < 2u)
             return;
@@ -569,20 +588,8 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             maxAwake = Max(maxAwake, this.m_historyAwake[ringIdx]);
         }
         Array<Point, 96u> pts;
-        for(usize i = 0u; i < n; ++i){
-            const usize ringIdx = (cast<usize>(this.m_historyWriteIndex) + 96u - n + i) % 96u;
-            const f32 fracX = cast<f32>(i) / cast<f32>(n - 1u);
-            const f32 fracY = Clamp(this.m_historyStepMs[ringIdx] / maxMs, 0.0f, 1.0f);
-            pts[i] = Point(box.x + 6.0f + fracX * (box.width - 12.0f), box.y + box.height - 6.0f - fracY * (box.height - 12.0f));
-        }
-        context.paint.drawPolyline(Span<Point>(pts.data(), n), false, lineStyle, Color(0.24f, 0.86f, 0.98f, 0.95f));
-        for(usize i = 0u; i < n; ++i){
-            const usize ringIdx = (cast<usize>(this.m_historyWriteIndex) + 96u - n + i) % 96u;
-            const f32 fracX = cast<f32>(i) / cast<f32>(n - 1u);
-            const f32 fracY = Clamp(this.m_historyAwake[ringIdx] / maxAwake, 0.0f, 1.0f);
-            pts[i] = Point(box.x + 6.0f + fracX * (box.width - 12.0f), box.y + box.height - 6.0f - fracY * (box.height - 12.0f));
-        }
-        context.paint.drawPolyline(Span<Point>(pts.data(), n), false, lineStyle, Color(0.32f, 0.94f, 0.45f, 0.85f));
+        this.paintRingSparkline(box, Span<f32>(this.m_historyStepMs.data(), this.m_historyStepMs.size()), maxMs, lineStyle, Color(0.24f, 0.86f, 0.98f, 0.95f), pts, context);
+        this.paintRingSparkline(box, Span<f32>(this.m_historyAwake.data(), this.m_historyAwake.size()), maxAwake, lineStyle, Color(0.32f, 0.94f, 0.45f, 0.85f), pts, context);
     }
 
     private StringView controlModeLabel()const{

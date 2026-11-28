@@ -2,8 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "physics_common.slangi"
-
 #ifndef NWB_PHYSICS_NP_PROFILE
 #define NWB_PHYSICS_NP_PROFILE 0
 #endif
@@ -126,13 +124,13 @@ void nwbPhysicsGetBoxFace(
     outVerts[3] = fc - eu + ev;
 }
 
-float nwbPhysicsClipIntervalAxis(const float p0, const float d, const float hExt, inout float tMin, inout float tMax){
+void nwbPhysicsClipIntervalAxis(const float p0, const float d, const float hExt, inout float tMin, inout float tMax){
     if(abs(d) < 1.0e-8f){
         if(p0 < -hExt || p0 > hExt){
             tMin = 1.0f;
             tMax = 0.0f;
         }
-        return 0.0f;
+        return;
     }
     float t0 = (-hExt - p0) / d;
     float t1 = (hExt - p0) / d;
@@ -143,7 +141,6 @@ float nwbPhysicsClipIntervalAxis(const float p0, const float d, const float hExt
     }
     tMin = max(tMin, t0);
     tMax = min(tMax, t1);
-    return 1.0f;
 }
 
 void nwbPhysicsUpdateFourthManifoldPoint(
@@ -393,16 +390,12 @@ void nwbPhysicsCollideBoxes(
     inout NwbPhysicsGpuNarrowphaseManifold result
 ){
     const float3 cA = originA + nwbPhysicsQuatRotate(proxyA.localCenterRadius.xyz, rotA);
-    const float4 qA = (proxyA.localRotationOrMeta.w >= 0.999999f)
-        ? rotA
-        : nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(rotA, proxyA.localRotationOrMeta));
+    const float4 qA = nwbPhysicsCombineOptionalLocalRot(rotA, proxyA.localRotationOrMeta);
     const float3 hA = proxyA.localExtentOrP1.xyz;
     const float rA = proxyA.localCenterRadius.w;
 
     const float3 cB = originB + nwbPhysicsQuatRotate(proxyB.localCenterRadius.xyz, rotB);
-    const float4 qB = (proxyB.localRotationOrMeta.w >= 0.999999f)
-        ? rotB
-        : nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(rotB, proxyB.localRotationOrMeta));
+    const float4 qB = nwbPhysicsCombineOptionalLocalRot(rotB, proxyB.localRotationOrMeta);
     const float3 hB = proxyB.localExtentOrP1.xyz;
     const float rB = proxyB.localCenterRadius.w;
 
@@ -774,18 +767,6 @@ void nwbPhysicsReduceManifoldTo4(
 #endif
 
 #if NWB_PHYSICS_NP_IS_COMPLEX_GROUP
-uint nwbPhysicsHullVertexCount(const NwbPhysicsGpuShapeProxy proxy){
-    if((proxy.bodyIndexTypeShape.w & NWB_PHYSICS_SHAPE_FLAG_IS_BOX) != 0u)
-        return 8u;
-    return asuint(proxy.localRotationOrMeta.x) & 0xffu;
-}
-
-uint nwbPhysicsHullFaceCount(const NwbPhysicsGpuShapeProxy proxy){
-    if((proxy.bodyIndexTypeShape.w & NWB_PHYSICS_SHAPE_FLAG_IS_BOX) != 0u)
-        return 6u;
-    return (asuint(proxy.localRotationOrMeta.x) >> 8u) & 0xffu;
-}
-
 uint nwbPhysicsHullEdgeCount(const NwbPhysicsGpuShapeProxy proxy){
     if((proxy.bodyIndexTypeShape.w & NWB_PHYSICS_SHAPE_FLAG_IS_BOX) != 0u)
         return 12u;
@@ -898,25 +879,6 @@ bool nwbPhysicsSmoothMeshNormal(
 }
 #endif
 
-float4 nwbPhysicsHullLocalFacePlane(const NwbPhysicsGpuShapeProxy proxy, const uint hullVertexSlot, const uint faceIdx){
-    if((proxy.bodyIndexTypeShape.w & NWB_PHYSICS_SHAPE_FLAG_IS_BOX) != 0u){
-        const float3 h = proxy.localExtentOrP1.xyz;
-        float3 localN = float3(1.0f, 0.0f, 0.0f);
-        float off = h.x;
-        if(faceIdx == 0u){ localN = float3(1.0f, 0.0f, 0.0f); off = h.x; }
-        else if(faceIdx == 1u){ localN = float3(-1.0f, 0.0f, 0.0f); off = h.x; }
-        else if(faceIdx == 2u){ localN = float3(0.0f, 1.0f, 0.0f); off = h.y; }
-        else if(faceIdx == 3u){ localN = float3(0.0f, -1.0f, 0.0f); off = h.y; }
-        else if(faceIdx == 4u){ localN = float3(0.0f, 0.0f, 1.0f); off = h.z; }
-        else{ localN = float3(0.0f, 0.0f, -1.0f); off = h.z; }
-        const float3 rotN = nwbPhysicsQuatRotate(localN, proxy.localRotationOrMeta);
-        return float4(rotN, off + dot(rotN, proxy.localCenterRadius.xyz));
-    }
-    const uint vOffset = proxy.filterData.w;
-    const uint vCount = nwbPhysicsHullVertexCount(proxy);
-    return g_NwbPhysicsFloat4Buffers[hullVertexSlot][vOffset + vCount + faceIdx];
-}
-
 uint nwbPhysicsGatherHullWorldFacePoly(
     const NwbPhysicsGpuShapeProxy proxy,
     const float3 origin,
@@ -929,9 +891,7 @@ uint nwbPhysicsGatherHullWorldFacePoly(
 ){
     if((proxy.bodyIndexTypeShape.w & NWB_PHYSICS_SHAPE_FLAG_IS_BOX) != 0u){
         const float3 cBox = origin + nwbPhysicsQuatRotate(proxy.localCenterRadius.xyz, rot);
-        const float4 qBox = (proxy.localRotationOrMeta.w >= 0.999999f)
-            ? rot
-            : nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(rot, proxy.localRotationOrMeta));
+        const float4 qBox = nwbPhysicsCombineOptionalLocalRot(rot, proxy.localRotationOrMeta);
         float3 ax;
         float3 ay;
         float3 az;
@@ -1057,9 +1017,7 @@ void nwbPhysicsClipPolyAgainstHullFace(
 
     if(isBox){
         const float3 cBox = origin + nwbPhysicsQuatRotate(refProxy.localCenterRadius.xyz, rot);
-        const float4 qBox = (refProxy.localRotationOrMeta.w >= 0.999999f)
-            ? rot
-            : nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(rot, refProxy.localRotationOrMeta));
+        const float4 qBox = nwbPhysicsCombineOptionalLocalRot(rot, refProxy.localRotationOrMeta);
         float3 ax;
         float3 ay;
         float3 az;
@@ -1157,7 +1115,7 @@ void nwbPhysicsSolveSphereHullDeep(
     const uint fCount = nwbPhysicsHullFaceCount(pH);
     const uint vCount = nwbPhysicsHullVertexCount(pH);
     if(fCount == 0u || fCount > NWB_PHYSICS_MAX_HULL_FACES || vCount == 0u){
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         return;
     }
     const float3 cS = origS + nwbPhysicsQuatRotate(pS.localCenterRadius.xyz, qS);
@@ -1221,7 +1179,7 @@ bool nwbPhysicsTryClipCapsuleAgainstHullFace(
         faceOffUnused
     );
     if(faceVertCount < 3u){
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         return true;
     }
 
@@ -1312,7 +1270,7 @@ void nwbPhysicsSolveCapsuleHullDeep(
     const uint eCount = nwbPhysicsHullEdgeCount(pH);
     const uint vCount = nwbPhysicsHullVertexCount(pH);
     if(fCount == 0u || fCount > NWB_PHYSICS_MAX_HULL_FACES || eCount > NWB_PHYSICS_MAX_HULL_EDGES || vCount == 0u || vCount > NWB_PHYSICS_MAX_HULL_VERTICES){
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         return;
     }
     const float3 wP0 = origC + nwbPhysicsQuatRotate(pC.localCenterRadius.xyz, qC);
@@ -1525,11 +1483,11 @@ void nwbPhysicsSolveHullHullDeep(
         || eCountA > NWB_PHYSICS_MAX_HULL_EDGES
         || eCountB > NWB_PHYSICS_MAX_HULL_EDGES
     ){
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         return;
     }
 
-    const float4 invRotA = float4(-rotA.xyz, rotA.w);
+    const float4 invRotA = nwbPhysicsQuatConj(rotA);
     const float3 originBInA = nwbPhysicsQuatRotate(originB - originA, invRotA);
     const float4 rotBToA = nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(invRotA, rotB));
     float3 bAxX;
@@ -1705,7 +1663,7 @@ void nwbPhysicsSolveHullHullDeep(
     uint polyCount = nwbPhysicsGatherHullWorldFacePoly(incProxy, incOrigLoc, incRotLoc, hullVertexSlot, incFace, poly0, incNUnused, incOffUnused);
 
     if(refPolyCount < 3u || polyCount < 3u){
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         return;
     }
 
@@ -1727,7 +1685,7 @@ void nwbPhysicsSolveHullHullDeep(
         polyIn0 = !polyIn0;
     }
     if(clipOverflow || polyCount == 0u){
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         return;
     }
 
@@ -1753,7 +1711,7 @@ void nwbPhysicsSolveHullHullDeep(
         }
     }
     if(clipOverflow || candCount == 0u){
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         return;
     }
 
@@ -2021,9 +1979,7 @@ uint nwbPhysicsBuildProxyPlanarPatchWorld(
     }
 
     if(shapeType == NWB_PHYSICS_SHAPE_TYPE_CYLINDER){
-        const float4 qCyl = (proxy.localRotationOrMeta.w >= 0.999999f)
-            ? rot
-            : nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(rot, proxy.localRotationOrMeta));
+        const float4 qCyl = nwbPhysicsCombineOptionalLocalRot(rot, proxy.localRotationOrMeta);
         const float3 c = origin + nwbPhysicsQuatRotate(proxy.localCenterRadius.xyz, rot);
         float3 axX;
         float3 axY;
@@ -2052,9 +2008,7 @@ uint nwbPhysicsBuildProxyPlanarPatchWorld(
     }
 
     if(shapeType == NWB_PHYSICS_SHAPE_TYPE_CONE){
-        const float4 qCone = (proxy.localRotationOrMeta.w >= 0.999999f)
-            ? rot
-            : nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(rot, proxy.localRotationOrMeta));
+        const float4 qCone = nwbPhysicsCombineOptionalLocalRot(rot, proxy.localRotationOrMeta);
         const float3 c = origin + nwbPhysicsQuatRotate(proxy.localCenterRadius.xyz, rot);
         float3 axX;
         float3 axY;
@@ -2087,9 +2041,7 @@ uint nwbPhysicsBuildProxyPlanarPatchWorld(
     bool gatherHullFace = false;
     uint bestHullFace = 0u;
     if(isBox){
-        const float4 qBox = (proxy.localRotationOrMeta.w >= 0.999999f)
-            ? rot
-            : nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(rot, proxy.localRotationOrMeta));
+        const float4 qBox = nwbPhysicsCombineOptionalLocalRot(rot, proxy.localRotationOrMeta);
         float3 ax;
         float3 ay;
         float3 az;
@@ -2696,34 +2648,23 @@ bool nwbPhysicsFindClosestPointOnClosedMesh(
 ){
     uint stack[NWB_PHYSICS_MESH_BVH_STACK_SIZE];
     float stackDistSq[NWB_PHYSICS_MESH_BVH_STACK_SIZE];
-    float3 unusedDiff = float3(0.0f, 0.0f, 0.0f);
-    float3 bestTriCross = float3(0.0f, 1.0f, 0.0f);
+    float3 unusedBary = float3(0.0f, 0.0f, 0.0f);
     float bestDistSq = 1.0e30f;
-    float3 unusedTv0 = float3(0.0f, 0.0f, 0.0f);
-    float3 unusedTv1 = float3(0.0f, 0.0f, 0.0f);
-    float3 unusedTv2 = float3(0.0f, 0.0f, 0.0f);
-    const bool found = nwbPhysicsFindClosestPointInMeshBvh(
+    const bool found = nwbPhysicsFindClosedMeshClosestPoint(
         nodeBase,
         triBase,
         meshNodeSlot,
         meshTriSlot,
         localPoint,
-        1.0e30f,
-        false,
-        true,
         stack,
         stackDistSq,
         outPt,
-        unusedDiff,
-        bestTriCross,
+        outTriN,
         outLocalTriIdx,
+        unusedBary,
         bestDistSq,
-        unusedTv0,
-        unusedTv1,
-        unusedTv2,
         outOverflow
     );
-    outTriN = found ? nwbPhysicsSafeNormal(bestTriCross, float3(0.0f, 1.0f, 0.0f)) : float3(0.0f, 1.0f, 0.0f);
     if(!found)
         outLocalTriIdx = 0u;
     outDist = found ? sqrt(bestDistSq) : 0.0f;
@@ -2755,6 +2696,35 @@ void nwbPhysicsClipSegmentTrianglePlane(
 }
 #endif
 
+#if NWB_PHYSICS_NP_IS_SURFACE
+uint nwbPhysicsClipPolyAgainstTriEdges(
+    in float4 polyIn[NWB_PHYSICS_GPU_MAX_CLIP_POINTS],
+    const uint inCount,
+    const float3 v0,
+    const float3 v1,
+    const float3 v2,
+    const float3 e0,
+    const float3 e1,
+    const float3 e2,
+    const float3 triN,
+    inout float4 polyOut[NWB_PHYSICS_GPU_MAX_CLIP_POINTS],
+    inout bool overflow
+){
+    float4 tmpPoly[NWB_PHYSICS_GPU_MAX_CLIP_POINTS];
+    const float3 sN0 = nwbPhysicsSafeNormal(cross(e0, triN), float3(1.0f, 0.0f, 0.0f));
+    uint polyCount = nwbPhysicsClipPolygonPlane(polyIn, inCount, sN0, dot(sN0, v0) + 5.0e-3f, 0u, polyOut, overflow);
+    if(!overflow && polyCount > 0u){
+        const float3 sN1 = nwbPhysicsSafeNormal(cross(e1, triN), float3(1.0f, 0.0f, 0.0f));
+        polyCount = nwbPhysicsClipPolygonPlane(polyOut, polyCount, sN1, dot(sN1, v1) + 5.0e-3f, 1u, tmpPoly, overflow);
+        if(!overflow && polyCount > 0u){
+            const float3 sN2 = nwbPhysicsSafeNormal(cross(e2, triN), float3(1.0f, 0.0f, 0.0f));
+            polyCount = nwbPhysicsClipPolygonPlane(tmpPoly, polyCount, sN2, dot(sN2, v2) + 5.0e-3f, 2u, polyOut, overflow);
+        }
+    }
+    return polyCount;
+}
+#endif
+
 #if NWB_PHYSICS_NP_PROFILE == 4
 [noinline]
 void nwbPhysicsCollideMeshMeshPair(
@@ -2781,7 +2751,7 @@ void nwbPhysicsCollideMeshMeshPair(
     const uint nodeBaseB = proxyB.filterData.w;
     const uint triBaseB = asuint(proxyB.localRotationOrMeta.x);
     if(nodeBaseA == NWB_PHYSICS_INVALID_INDEX || triBaseA == NWB_PHYSICS_INVALID_INDEX || nodeBaseB == NWB_PHYSICS_INVALID_INDEX || triBaseB == NWB_PHYSICS_INVALID_INDEX){
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         return;
     }
 
@@ -2791,7 +2761,7 @@ void nwbPhysicsCollideMeshMeshPair(
     const float marginScalar = totalR + maxDist;
     const float3 marginVec = float3(marginScalar, marginScalar, marginScalar);
 
-    const float4 invRotA = float4(-rotA.xyz, rotA.w);
+    const float4 invRotA = nwbPhysicsQuatConj(rotA);
     const float3 posBInA = nwbPhysicsQuatRotate(originB - originA, invRotA);
     const float4 rotBToA = nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(invRotA, rotB));
     float3 sBAxX;
@@ -2847,7 +2817,7 @@ void nwbPhysicsCollideMeshMeshPair(
 
         if(!leafA && !leafB){
             if(sp + 2u > NWB_PHYSICS_MESH_BVH_STACK_SIZE){
-                result.pairInfo.w = 1u;
+                result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
                 return;
             }
             const float3 szA = nA1.xyz - nA0.xyz;
@@ -2863,7 +2833,7 @@ void nwbPhysicsCollideMeshMeshPair(
         }
         else if(!leafA){
             if(sp + 2u > NWB_PHYSICS_MESH_BVH_STACK_SIZE){
-                result.pairInfo.w = 1u;
+                result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
                 return;
             }
             stack[sp++] = uint2(asuint(nA0.w), pairNode.y);
@@ -2871,7 +2841,7 @@ void nwbPhysicsCollideMeshMeshPair(
         }
         else if(!leafB){
             if(sp + 2u > NWB_PHYSICS_MESH_BVH_STACK_SIZE){
-                result.pairInfo.w = 1u;
+                result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
                 return;
             }
             stack[sp++] = uint2(pairNode.x, asuint(nB0.w));
@@ -3106,16 +3076,7 @@ void nwbPhysicsCollideMeshMeshPair(
                             poly0[0] = float4(b0InA, 0.0f);
                             poly0[1] = float4(b1InA, 0.0f);
                             poly0[2] = float4(b2InA, 0.0f);
-                            const float3 sN0 = nwbPhysicsSafeNormal(cross(edgesA[0], rawTriNA), float3(1.0f, 0.0f, 0.0f));
-                            uint polyCount = nwbPhysicsClipPolygonPlane(poly0, 3u, sN0, dot(sN0, vertsA[0]) + 5.0e-3f, 0u, poly1, overflow);
-                            if(!overflow && polyCount > 0u){
-                                const float3 sN1 = nwbPhysicsSafeNormal(cross(edgesA[1], rawTriNA), float3(1.0f, 0.0f, 0.0f));
-                                polyCount = nwbPhysicsClipPolygonPlane(poly1, polyCount, sN1, dot(sN1, vertsA[1]) + 5.0e-3f, 1u, poly0, overflow);
-                            }
-                            if(!overflow && polyCount > 0u){
-                                const float3 sN2 = nwbPhysicsSafeNormal(cross(edgesA[2], rawTriNA), float3(1.0f, 0.0f, 0.0f));
-                                polyCount = nwbPhysicsClipPolygonPlane(poly0, polyCount, sN2, dot(sN2, vertsA[2]) + 5.0e-3f, 2u, poly1, overflow);
-                            }
+                            const uint polyCount = nwbPhysicsClipPolyAgainstTriEdges(poly0, 3u, vertsA[0], vertsA[1], vertsA[2], edgesA[0], edgesA[1], edgesA[2], rawTriNA, poly1, overflow);
                             if(!overflow){
                                 for(uint k = 0u; k < polyCount && !overflow; ++k){
                                     const float3 ptB = poly1[k].xyz;
@@ -3141,16 +3102,7 @@ void nwbPhysicsCollideMeshMeshPair(
                             poly0[0] = float4(av0, 0.0f);
                             poly0[1] = float4(av1, 0.0f);
                             poly0[2] = float4(av2, 0.0f);
-                            const float3 sN0 = nwbPhysicsSafeNormal(cross(edgesB[0], rawTriNBInA), float3(1.0f, 0.0f, 0.0f));
-                            uint polyCount = nwbPhysicsClipPolygonPlane(poly0, 3u, sN0, dot(sN0, vertsB[0]) + 5.0e-3f, 0u, poly1, overflow);
-                            if(!overflow && polyCount > 0u){
-                                const float3 sN1 = nwbPhysicsSafeNormal(cross(edgesB[1], rawTriNBInA), float3(1.0f, 0.0f, 0.0f));
-                                polyCount = nwbPhysicsClipPolygonPlane(poly1, polyCount, sN1, dot(sN1, vertsB[1]) + 5.0e-3f, 1u, poly0, overflow);
-                            }
-                            if(!overflow && polyCount > 0u){
-                                const float3 sN2 = nwbPhysicsSafeNormal(cross(edgesB[2], rawTriNBInA), float3(1.0f, 0.0f, 0.0f));
-                                polyCount = nwbPhysicsClipPolygonPlane(poly0, polyCount, sN2, dot(sN2, vertsB[2]) + 5.0e-3f, 2u, poly1, overflow);
-                            }
+                            const uint polyCount = nwbPhysicsClipPolyAgainstTriEdges(poly0, 3u, vertsB[0], vertsB[1], vertsB[2], edgesB[0], edgesB[1], edgesB[2], rawTriNBInA, poly1, overflow);
                             if(!overflow){
                                 for(uint k = 0u; k < polyCount && !overflow; ++k){
                                     const float3 ptA = poly1[k].xyz;
@@ -3179,7 +3131,7 @@ void nwbPhysicsCollideMeshMeshPair(
     if(!overflow && candCount == 0u){
         const bool closedB = (asuint(g_NwbPhysicsFloat4Buffers[meshTriSlot][triBaseB * 3u + 1u].w) & NWB_PHYSICS_MESH_FLAG_CLOSED) != 0u;
         if(closedB){
-            const float4 invRotB = float4(-rotB.xyz, rotB.w);
+            const float4 invRotB = nwbPhysicsQuatConj(rotB);
             const float3 posAInB = nwbPhysicsQuatRotate(originA - originB, invRotB);
             const float4 rotAToB = nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(invRotB, rotA));
             const float3 rootAN0 = g_NwbPhysicsFloat4Buffers[meshNodeSlot][nodeBaseA * 2u + 0u].xyz;
@@ -3260,12 +3212,12 @@ void nwbPhysicsCollideMeshMeshPair(
     }
 
     if(overflow){
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         return;
     }
     if(candCount > 0u){
         if((bestLocalTriA != NWB_PHYSICS_INVALID_INDEX && bestLocalTriA >= 0xffffu) || (bestLocalTriB != NWB_PHYSICS_INVALID_INDEX && bestLocalTriB >= 0xffffu)){
-            result.pairInfo.w = 1u;
+            result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
             return;
         }
         nwbPhysicsFinalizeMeshCand(candWA, candWB, candNorm, candSep, candFeat, candCount, chosenWorldN, bodyPosA, bodyPosB, result, secondaryResult, hasSecondary);
@@ -3320,6 +3272,96 @@ bool nwbPhysicsFetchMeshLeafTriangleInAabb(
     return true;
 }
 
+void nwbPhysicsUpdateClosedMeshProbeClosest(
+    const float side,
+    const float dSq,
+    const float3 qPt,
+    const float3 triN,
+    const uint localTriIdx,
+    inout bool ioHasClosest,
+    inout bool ioHasFrontTie,
+    inout bool ioHasBackTie,
+    inout float ioClosestDistSq,
+    inout float3 ioClosestPt,
+    inout float3 ioClosestN,
+    inout uint ioClosestTri
+){
+    const bool front = side >= -1.0e-5f;
+    const bool back = side <= 1.0e-5f;
+    if(!ioHasClosest || dSq < ioClosestDistSq - 1.0e-5f){
+        ioHasClosest = true;
+        ioClosestDistSq = dSq;
+        ioClosestPt = qPt;
+        ioClosestN = triN;
+        ioClosestTri = localTriIdx;
+        ioHasFrontTie = front;
+        ioHasBackTie = back;
+    }
+    else if(dSq <= ioClosestDistSq + 1.0e-5f){
+        if(front)
+            ioHasFrontTie = true;
+        if(back)
+            ioHasBackTie = true;
+        if(dSq < ioClosestDistSq){
+            ioClosestDistSq = dSq;
+            ioClosestPt = qPt;
+            ioClosestN = triN;
+            ioClosestTri = localTriIdx;
+        }
+    }
+}
+
+bool nwbPhysicsTryResolveClosedMeshInteriorProbe(
+    const uint nodeBase,
+    const uint triBase,
+    const uint meshNodeSlot,
+    const uint meshTriSlot,
+    const float3 probeL,
+    const bool hasCachedClosest,
+    const bool hasFrontTie,
+    const bool hasBackTie,
+    const float3 cachedPt,
+    const float3 cachedN,
+    const uint cachedTri,
+    const float cachedDistSq,
+    inout uint stack[NWB_PHYSICS_MESH_BVH_STACK_SIZE],
+    out float3 outQL,
+    out float3 outTriNL,
+    out uint outLocalTri,
+    out float outDist,
+    inout bool ioOverflow
+){
+    outQL = float3(0.0f, 0.0f, 0.0f);
+    outTriNL = float3(0.0f, 1.0f, 0.0f);
+    outLocalTri = 0u;
+    outDist = 0.0f;
+    if(hasCachedClosest && hasFrontTie && !hasBackTie)
+        return false;
+    bool usedCachedClosest = false;
+    if(hasCachedClosest && hasBackTie && !hasFrontTie){
+        usedCachedClosest = true;
+        outQL = cachedPt;
+        outTriNL = cachedN;
+        outLocalTri = cachedTri;
+        outDist = sqrt(cachedDistSq);
+    }
+    else{
+        const bool insidePt = nwbPhysicsIsPointInsideClosedMesh(nodeBase, triBase, meshNodeSlot, meshTriSlot, probeL, ioOverflow, stack);
+        if(ioOverflow || !insidePt)
+            return false;
+        if(hasCachedClosest){
+            usedCachedClosest = true;
+            outQL = cachedPt;
+            outTriNL = cachedN;
+            outLocalTri = cachedTri;
+            outDist = sqrt(cachedDistSq);
+        }
+    }
+    if(usedCachedClosest)
+        return true;
+    return nwbPhysicsFindClosestPointOnClosedMesh(nodeBase, triBase, meshNodeSlot, meshTriSlot, probeL, outQL, outTriNL, outLocalTri, outDist, ioOverflow);
+}
+
 [noinline]
 void nwbPhysicsCollideSphereCapsuleMeshPair(
     const NwbPhysicsGpuShapeProxy meshP,
@@ -3345,7 +3387,7 @@ void nwbPhysicsCollideSphereCapsuleMeshPair(
     const float totalR = otherR + meshR;
     const float queryR = totalR + maxDist;
 
-    const float4 meshInvRot = float4(-meshRot.xyz, meshRot.w);
+    const float4 meshInvRot = nwbPhysicsQuatConj(meshRot);
     const float3 relOrig = nwbPhysicsQuatRotate(otherOrig - meshOrig, meshInvRot);
     const float4 relRot = nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(meshInvRot, otherRot));
 
@@ -3437,29 +3479,7 @@ void nwbPhysicsCollideSphereCapsuleMeshPair(
                         dSq = dot(dLProbe, dLProbe);
                         hasClosestPt = true;
                         if(dSq <= probeRBoundSq){
-                            const bool front = side >= -1.0e-5f;
-                            const bool back = side <= 1.0e-5f;
-                            if(!hasProbeClosest[0] || dSq < probeClosestDistSq[0] - 1.0e-5f){
-                                hasProbeClosest[0] = true;
-                                probeClosestDistSq[0] = dSq;
-                                probeClosestPt[0] = qL;
-                                probeClosestN[0] = triN;
-                                probeClosestTri[0] = localTriIdx;
-                                hasProbeFrontTie[0] = front;
-                                hasProbeBackTie[0] = back;
-                            }
-                            else if(dSq <= probeClosestDistSq[0] + 1.0e-5f){
-                                if(front)
-                                    hasProbeFrontTie[0] = true;
-                                if(back)
-                                    hasProbeBackTie[0] = true;
-                                if(dSq < probeClosestDistSq[0]){
-                                    probeClosestDistSq[0] = dSq;
-                                    probeClosestPt[0] = qL;
-                                    probeClosestN[0] = triN;
-                                    probeClosestTri[0] = localTriIdx;
-                                }
-                            }
+                            nwbPhysicsUpdateClosedMeshProbeClosest(side, dSq, qL, triN, localTriIdx, hasProbeClosest[0], hasProbeFrontTie[0], hasProbeBackTie[0], probeClosestDistSq[0], probeClosestPt[0], probeClosestN[0], probeClosestTri[0]);
                         }
                     }
                     if(cullBackfaces && side < -NWB_PHYSICS_LINEAR_SLOP)
@@ -3517,29 +3537,7 @@ void nwbPhysicsCollideSphereCapsuleMeshPair(
                             const float dProbeSq = dot(diffProbe, diffProbe);
                             if(dProbeSq <= probeRBoundSq){
                                 const float side = dot(triN, pL - v0);
-                                const bool front = side >= -1.0e-5f;
-                                const bool back = side <= 1.0e-5f;
-                                if(!hasProbeClosest[pi] || dProbeSq < probeClosestDistSq[pi] - 1.0e-5f){
-                                    hasProbeClosest[pi] = true;
-                                    probeClosestDistSq[pi] = dProbeSq;
-                                    probeClosestPt[pi] = qProbe;
-                                    probeClosestN[pi] = triN;
-                                    probeClosestTri[pi] = localTriIdx;
-                                    hasProbeFrontTie[pi] = front;
-                                    hasProbeBackTie[pi] = back;
-                                }
-                                else if(dProbeSq <= probeClosestDistSq[pi] + 1.0e-5f){
-                                    if(front)
-                                        hasProbeFrontTie[pi] = true;
-                                    if(back)
-                                        hasProbeBackTie[pi] = true;
-                                    if(dProbeSq < probeClosestDistSq[pi]){
-                                        probeClosestDistSq[pi] = dProbeSq;
-                                        probeClosestPt[pi] = qProbe;
-                                        probeClosestN[pi] = triN;
-                                        probeClosestTri[pi] = localTriIdx;
-                                    }
-                                }
+                                nwbPhysicsUpdateClosedMeshProbeClosest(side, dProbeSq, qProbe, triN, localTriIdx, hasProbeClosest[pi], hasProbeFrontTie[pi], hasProbeBackTie[pi], probeClosestDistSq[pi], probeClosestPt[pi], probeClosestN[pi], probeClosestTri[pi]);
                             }
                         }
                     }
@@ -3621,7 +3619,7 @@ void nwbPhysicsCollideSphereCapsuleMeshPair(
         }
         else{
             if(sp + 2u > NWB_PHYSICS_MESH_BVH_STACK_SIZE){
-                result.pairInfo.w = 1u;
+                result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
                 return;
             }
             stack[sp++] = asuint(n0.w);
@@ -3636,104 +3634,80 @@ void nwbPhysicsCollideSphereCapsuleMeshPair(
             bool meshOverflow = false;
             if(otherType == NWB_PHYSICS_SHAPE_TYPE_SPHERE){
                 const float3 lc = sphereLc;
-                bool insideSphere = false;
-                bool usedCachedClosest = false;
                 float3 qL = float3(0.0f, 0.0f, 0.0f);
                 float3 triNL = float3(0.0f, 1.0f, 0.0f);
                 uint localTri = 0u;
                 float dist = 0.0f;
-                if(hasProbeClosest[0] && hasProbeFrontTie[0] && !hasProbeBackTie[0]){
-                    insideSphere = false;
+                const bool foundClosest = nwbPhysicsTryResolveClosedMeshInteriorProbe(
+                    nodeBase,
+                    triBase,
+                    meshNodeSlot,
+                    meshTriSlot,
+                    lc,
+                    hasProbeClosest[0],
+                    hasProbeFrontTie[0],
+                    hasProbeBackTie[0],
+                    probeClosestPt[0],
+                    probeClosestN[0],
+                    probeClosestTri[0],
+                    probeClosestDistSq[0],
+                    stack,
+                    qL,
+                    triNL,
+                    localTri,
+                    dist,
+                    meshOverflow
+                );
+                if(meshOverflow){
+                    result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
+                    return;
                 }
-                else if(hasProbeClosest[0] && hasProbeBackTie[0] && !hasProbeFrontTie[0]){
-                    insideSphere = true;
-                    usedCachedClosest = true;
-                    qL = probeClosestPt[0];
-                    triNL = probeClosestN[0];
-                    localTri = probeClosestTri[0];
-                    dist = sqrt(probeClosestDistSq[0]);
-                }
-                else{
-                    insideSphere = nwbPhysicsIsPointInsideClosedMesh(nodeBase, triBase, meshNodeSlot, meshTriSlot, lc, meshOverflow, stack);
-                    if(meshOverflow){
-                        result.pairInfo.w = 1u;
-                        return;
-                    }
-                    if(insideSphere && hasProbeClosest[0]){
-                        usedCachedClosest = true;
-                        qL = probeClosestPt[0];
-                        triNL = probeClosestN[0];
-                        localTri = probeClosestTri[0];
-                        dist = sqrt(probeClosestDistSq[0]);
-                    }
-                }
-                if(insideSphere){
-                    const bool foundClosest = usedCachedClosest
-                        ? true
-                        : nwbPhysicsFindClosestPointOnClosedMesh(nodeBase, triBase, meshNodeSlot, meshTriSlot, lc, qL, triNL, localTri, dist, meshOverflow);
-                    if(meshOverflow){
-                        result.pairInfo.w = 1u;
-                        return;
-                    }
-                    if(foundClosest){
-                        const float3 nL = -triNL;
-                        const float sep = -dist - totalR;
-                        if(sep <= maxDist && (!foundSingle || sep < bestSep)){
-                            const float3 wN = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(nL, meshRot), float3(0.0f, -1.0f, 0.0f));
-                            const float3 wQ = meshOrig + nwbPhysicsQuatRotate(qL, meshRot);
-                            foundSingle = true;
-                            usedInterior = true;
-                            bestSep = sep;
-                            chosenWorldN = meshIsA ? -wN : wN;
-                            bestLocalOtherToMesh = nL;
-                            bestWorldOther = wSphereCenter + wN * otherR;
-                            bestWorldMesh = wQ - wN * meshR;
-                            bestLocalTriIdx = localTri;
-                        }
+                if(foundClosest){
+                    const float3 nL = -triNL;
+                    const float sep = -dist - totalR;
+                    if(sep <= maxDist && (!foundSingle || sep < bestSep)){
+                        const float3 wN = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(nL, meshRot), float3(0.0f, -1.0f, 0.0f));
+                        const float3 wQ = meshOrig + nwbPhysicsQuatRotate(qL, meshRot);
+                        foundSingle = true;
+                        usedInterior = true;
+                        bestSep = sep;
+                        chosenWorldN = meshIsA ? -wN : wN;
+                        bestLocalOtherToMesh = nL;
+                        bestWorldOther = wSphereCenter + wN * otherR;
+                        bestWorldMesh = wQ - wN * meshR;
+                        bestLocalTriIdx = localTri;
                     }
                 }
             }
             else{
                 for(uint pi = 0u; pi < 3u; ++pi){
                     const float3 pL = capProbes[pi];
-                    bool insidePt = false;
-                    bool usedCachedClosest = false;
                     float3 qL = float3(0.0f, 0.0f, 0.0f);
                     float3 triNL = float3(0.0f, 1.0f, 0.0f);
                     uint localTri = 0u;
                     float dist = 0.0f;
-                    if(hasProbeClosest[pi] && hasProbeFrontTie[pi] && !hasProbeBackTie[pi]){
-                        insidePt = false;
-                    }
-                    else if(hasProbeClosest[pi] && hasProbeBackTie[pi] && !hasProbeFrontTie[pi]){
-                        insidePt = true;
-                        usedCachedClosest = true;
-                        qL = probeClosestPt[pi];
-                        triNL = probeClosestN[pi];
-                        localTri = probeClosestTri[pi];
-                        dist = sqrt(probeClosestDistSq[pi]);
-                    }
-                    else{
-                        insidePt = nwbPhysicsIsPointInsideClosedMesh(nodeBase, triBase, meshNodeSlot, meshTriSlot, pL, meshOverflow, stack);
-                        if(meshOverflow){
-                            result.pairInfo.w = 1u;
-                            return;
-                        }
-                        if(insidePt && hasProbeClosest[pi]){
-                            usedCachedClosest = true;
-                            qL = probeClosestPt[pi];
-                            triNL = probeClosestN[pi];
-                            localTri = probeClosestTri[pi];
-                            dist = sqrt(probeClosestDistSq[pi]);
-                        }
-                    }
-                    if(!insidePt)
-                        continue;
-                    const bool foundClosest = usedCachedClosest
-                        ? true
-                        : nwbPhysicsFindClosestPointOnClosedMesh(nodeBase, triBase, meshNodeSlot, meshTriSlot, pL, qL, triNL, localTri, dist, meshOverflow);
+                    const bool foundClosest = nwbPhysicsTryResolveClosedMeshInteriorProbe(
+                        nodeBase,
+                        triBase,
+                        meshNodeSlot,
+                        meshTriSlot,
+                        pL,
+                        hasProbeClosest[pi],
+                        hasProbeFrontTie[pi],
+                        hasProbeBackTie[pi],
+                        probeClosestPt[pi],
+                        probeClosestN[pi],
+                        probeClosestTri[pi],
+                        probeClosestDistSq[pi],
+                        stack,
+                        qL,
+                        triNL,
+                        localTri,
+                        dist,
+                        meshOverflow
+                    );
                     if(meshOverflow){
-                        result.pairInfo.w = 1u;
+                        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
                         return;
                     }
                     if(foundClosest){
@@ -3848,7 +3822,6 @@ void nwbPhysicsCollideMeshPair(
     hasSecondary = false;
     secondaryResult = (NwbPhysicsGpuNarrowphaseManifold)0;
     const uint typeA = proxyA.bodyIndexTypeShape.y;
-    const uint typeB = proxyB.bodyIndexTypeShape.y;
 
     const bool meshIsA = (typeA == NWB_PHYSICS_SHAPE_TYPE_MESH);
     const NwbPhysicsGpuShapeProxy meshP = meshIsA ? proxyA : proxyB;
@@ -3861,7 +3834,7 @@ void nwbPhysicsCollideMeshPair(
     const uint nodeBase = meshP.filterData.w;
     const uint triBase = asuint(meshP.localRotationOrMeta.x);
     if(nodeBase == NWB_PHYSICS_INVALID_INDEX || triBase == NWB_PHYSICS_INVALID_INDEX){
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         return;
     }
 
@@ -3876,7 +3849,7 @@ void nwbPhysicsCollideMeshPair(
     const float totalR = otherR + meshR;
     const float queryR = totalR + maxDist;
 
-    const float4 meshInvRot = float4(-meshRot.xyz, meshRot.w);
+    const float4 meshInvRot = nwbPhysicsQuatConj(meshRot);
     const float3 relOrig = nwbPhysicsQuatRotate(otherOrig - meshOrig, meshInvRot);
     const float4 relRot = nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(meshInvRot, otherRot));
 
@@ -3980,29 +3953,7 @@ void nwbPhysicsCollideMeshPair(
                         const float dHullSq = dot(diffHull, diffHull);
                         if(dHullSq <= hullProbeBoundSq){
                             const float side = dot(triN, lc - v0);
-                            const bool front = side >= -1.0e-5f;
-                            const bool back = side <= 1.0e-5f;
-                            if(!hasHullClosest || dHullSq < closestHullDistSq - 1.0e-5f){
-                                hasHullClosest = true;
-                                closestHullDistSq = dHullSq;
-                                closestHullPt = qHull;
-                                closestHullN = triN;
-                                closestHullTri = localTriIdx;
-                                hasHullFrontTie = front;
-                                hasHullBackTie = back;
-                            }
-                            else if(dHullSq <= closestHullDistSq + 1.0e-5f){
-                                if(front)
-                                    hasHullFrontTie = true;
-                                if(back)
-                                    hasHullBackTie = true;
-                                if(dHullSq < closestHullDistSq){
-                                    closestHullDistSq = dHullSq;
-                                    closestHullPt = qHull;
-                                    closestHullN = triN;
-                                    closestHullTri = localTriIdx;
-                                }
-                            }
+                            nwbPhysicsUpdateClosedMeshProbeClosest(side, dHullSq, qHull, triN, localTriIdx, hasHullClosest, hasHullFrontTie, hasHullBackTie, closestHullDistSq, closestHullPt, closestHullN, closestHullTri);
                         }
                     }
                 }
@@ -4102,7 +4053,7 @@ void nwbPhysicsCollideMeshPair(
                     candCount
                 );
                 if(surfStatus == 1u){
-                    result.pairInfo.w = 1u;
+                    result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
                     return;
                 }
                 if(surfStatus == 0u)
@@ -4112,7 +4063,7 @@ void nwbPhysicsCollideMeshPair(
                     const uint eCountO = nwbPhysicsHullEdgeCount(otherP);
                     const uint vCountO = nwbPhysicsHullVertexCount(otherP);
                     if(fCountO == 0u || fCountO > NWB_PHYSICS_MAX_HULL_FACES || eCountO > NWB_PHYSICS_MAX_HULL_EDGES || vCountO == 0u || vCountO > NWB_PHYSICS_MAX_HULL_VERTICES){
-                        result.pairInfo.w = 1u;
+                        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
                         return;
                     }
 
@@ -4349,16 +4300,7 @@ void nwbPhysicsCollideMeshPair(
                             overflow = true;
                         }
                         else{
-                            const float3 sn0 = nwbPhysicsSafeNormal(cross(te0, triN), float3(1.0f, 0.0f, 0.0f));
-                            polyCount = nwbPhysicsClipPolygonPlane(poly0, polyCount, sn0, dot(sn0, v0) + 5.0e-3f, 0u, poly1, overflow);
-                            if(!overflow && polyCount > 0u){
-                                const float3 sn1 = nwbPhysicsSafeNormal(cross(te1, triN), float3(1.0f, 0.0f, 0.0f));
-                                polyCount = nwbPhysicsClipPolygonPlane(poly1, polyCount, sn1, dot(sn1, v1) + 5.0e-3f, 1u, poly0, overflow);
-                            }
-                            if(!overflow && polyCount > 0u){
-                                const float3 sn2 = nwbPhysicsSafeNormal(cross(te2, triN), float3(1.0f, 0.0f, 0.0f));
-                                polyCount = nwbPhysicsClipPolygonPlane(poly0, polyCount, sn2, dot(sn2, v2) + 5.0e-3f, 2u, poly1, overflow);
-                            }
+                            polyCount = nwbPhysicsClipPolyAgainstTriEdges(poly0, polyCount, v0, v1, v2, te0, te1, te2, triN, poly1, overflow);
                             if(!overflow){
                                 [loop] for(uint k = 0u; k < polyCount && !overflow; ++k){
                                     const float3 ptB = poly1[k].xyz;
@@ -4397,62 +4339,54 @@ void nwbPhysicsCollideMeshPair(
         const float4 firstTri1 = g_NwbPhysicsFloat4Buffers[meshTriSlot][triBase * 3u + 1u];
         if(anyClosedMesh || ((asuint(firstTri1.w) & NWB_PHYSICS_MESH_FLAG_CLOSED) != 0u)){
             const float3 hullCenterL = lc;
-            bool insideHullCenter = false;
-            bool usedCachedClosest = false;
             float3 qL = float3(0.0f, 0.0f, 0.0f);
             float3 triNL = float3(0.0f, 1.0f, 0.0f);
             uint localTri = 0u;
             float dist = 0.0f;
-            if(hasHullClosest && hasHullFrontTie && !hasHullBackTie){
-                insideHullCenter = false;
-            }
-            else if(hasHullClosest && hasHullBackTie && !hasHullFrontTie){
-                insideHullCenter = true;
-                usedCachedClosest = true;
-                qL = closestHullPt;
-                triNL = closestHullN;
-                localTri = closestHullTri;
-                dist = sqrt(closestHullDistSq);
-            }
-            else{
-                insideHullCenter = nwbPhysicsIsPointInsideClosedMesh(nodeBase, triBase, meshNodeSlot, meshTriSlot, hullCenterL, overflow, stack);
-                if(!overflow && insideHullCenter && hasHullClosest){
-                    usedCachedClosest = true;
-                    qL = closestHullPt;
-                    triNL = closestHullN;
-                    localTri = closestHullTri;
-                    dist = sqrt(closestHullDistSq);
+            const bool foundClosest = nwbPhysicsTryResolveClosedMeshInteriorProbe(
+                nodeBase,
+                triBase,
+                meshNodeSlot,
+                meshTriSlot,
+                hullCenterL,
+                hasHullClosest,
+                hasHullFrontTie,
+                hasHullBackTie,
+                closestHullPt,
+                closestHullN,
+                closestHullTri,
+                closestHullDistSq,
+                stack,
+                qL,
+                triNL,
+                localTri,
+                dist,
+                overflow
+            );
+            if(!overflow && foundClosest){
+                uint tmpSupIdx = 0u;
+                const float3 supL = nwbPhysicsSupportCached(otherCache, hullVertexSlot, -triNL, tmpSupIdx);
+                const float depth = dot(qL - supL, triNL);
+                const float sep = -(max(depth, 0.0f) + totalR);
+                const float3 worldOut = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(triNL, meshRot), float3(0.0f, 1.0f, 0.0f));
+                const float3 wNOut = meshIsA ? worldOut : -worldOut;
+                const float3 supW = meshOrig + nwbPhysicsQuatRotate(supL, meshRot);
+                const float3 closeW = meshOrig + nwbPhysicsQuatRotate(qL, meshRot);
+                const float3 wO = supW - worldOut * otherR;
+                const float3 wM = closeW + worldOut * meshR;
+                const float3 wAOut = meshIsA ? wM : wO;
+                const float3 wBOut = meshIsA ? wO : wM;
+                if(candCount == 0u || sep < bestSep){
+                    bestSep = sep;
+                    chosenWorldN = wNOut;
+                    bestLocalTri = localTri;
                 }
-            }
-            if(!overflow && insideHullCenter){
-                const bool foundClosest = usedCachedClosest
-                    ? true
-                    : nwbPhysicsFindClosestPointOnClosedMesh(nodeBase, triBase, meshNodeSlot, meshTriSlot, hullCenterL, qL, triNL, localTri, dist, overflow);
-                if(!overflow && foundClosest){
-                    uint tmpSupIdx = 0u;
-                    const float3 supL = nwbPhysicsSupportCached(otherCache, hullVertexSlot, -triNL, tmpSupIdx);
-                    const float depth = dot(qL - supL, triNL);
-                    const float sep = -(max(depth, 0.0f) + totalR);
-                    const float3 worldOut = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(triNL, meshRot), float3(0.0f, 1.0f, 0.0f));
-                    const float3 wNOut = meshIsA ? worldOut : -worldOut;
-                    const float3 supW = meshOrig + nwbPhysicsQuatRotate(supL, meshRot);
-                    const float3 closeW = meshOrig + nwbPhysicsQuatRotate(qL, meshRot);
-                    const float3 wO = supW - worldOut * otherR;
-                    const float3 wM = closeW + worldOut * meshR;
-                    const float3 wAOut = meshIsA ? wM : wO;
-                    const float3 wBOut = meshIsA ? wO : wM;
-                    if(candCount == 0u || sep < bestSep){
-                        bestSep = sep;
-                        chosenWorldN = wNOut;
-                        bestLocalTri = localTri;
-                    }
-                    nwbPhysicsPushMeshCand(wAOut, wBOut, wNOut, sep, nwbPhysicsMakeFeatureId(4u, 0u, 3u, localTri & 0xffu), candWA, candWB, candNorm, candSep, candFeat, candCount);
-                }
+                nwbPhysicsPushMeshCand(wAOut, wBOut, wNOut, sep, nwbPhysicsMakeFeatureId(4u, 0u, 3u, localTri & 0xffu), candWA, candWB, candNorm, candSep, candFeat, candCount);
             }
         }
     }
     if(overflow){
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         return;
     }
     if(candCount > 0u){
@@ -4487,7 +4421,7 @@ void nwbPhysicsCollidePlaneConvexPair(
     const float4 otherRot = planeIsA ? rotB : rotA;
     const uint otherType = otherP.bodyIndexTypeShape.y;
     if(otherType == NWB_PHYSICS_SHAPE_TYPE_PLANE || otherType == NWB_PHYSICS_SHAPE_TYPE_MESH || otherType == NWB_PHYSICS_SHAPE_TYPE_HEIGHTFIELD){
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         return;
     }
 
@@ -4514,7 +4448,7 @@ void nwbPhysicsCollidePlaneConvexPair(
             const float cT1 = dot(rel, t1W);
             const float cT2 = dot(rel, t2W);
             if((cT1 - otherR < -limX) || (cT1 + otherR > limX) || (cT2 - otherR < -limZ) || (cT2 + otherR > limZ)){
-                result.pairInfo.w = 1u;
+                result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
                 return;
             }
         }
@@ -4542,9 +4476,7 @@ void nwbPhysicsCollidePlaneConvexPair(
     uint candCount = 0u;
 
     if(otherIsBox){
-        const float4 qBox = (otherP.localRotationOrMeta.w >= 0.999999f)
-            ? otherRot
-            : nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(otherRot, otherP.localRotationOrMeta));
+        const float4 qBox = nwbPhysicsCombineOptionalLocalRot(otherRot, otherP.localRotationOrMeta);
         const float3 cBox = otherOrig + nwbPhysicsQuatRotate(otherP.localCenterRadius.xyz, otherRot);
         float3 bx;
         float3 by;
@@ -4565,7 +4497,7 @@ void nwbPhysicsCollidePlaneConvexPair(
             const float cT2 = dot(relC, t2W);
             const float eT2 = dot(abs(t2InBox), h) + otherR;
             if((cT1 - eT1 < -limX) || (cT1 + eT1 > limX) || (cT2 - eT2 < -limZ) || (cT2 + eT2 > limZ)){
-                result.pairInfo.w = 1u;
+                result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
                 return;
             }
         }
@@ -4587,7 +4519,7 @@ void nwbPhysicsCollidePlaneConvexPair(
         const uint metaPack = asuint(otherP.localRotationOrMeta.x);
         const uint vCount = min(metaPack & 0xffu, NWB_PHYSICS_MAX_HULL_VERTICES);
         if(vCount == 0u || vOffset == NWB_PHYSICS_INVALID_INDEX){
-            result.pairInfo.w = 1u;
+            result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
             return;
         }
         float3 hAxX;
@@ -4629,7 +4561,7 @@ void nwbPhysicsCollidePlaneConvexPair(
         if(minSep > maxDist)
             return;
         if(outOfFiniteBounds){
-            result.pairInfo.w = 1u;
+            result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
             return;
         }
     }
@@ -4651,7 +4583,7 @@ void nwbPhysicsCollidePlaneConvexPair(
             const float pT1 = dot(pPlaneW, t1W);
             const float pT2 = dot(pPlaneW, t2W);
             if((minT1 - otherR < pT1 - limX) || (maxT1 + otherR > pT1 + limX) || (minT2 - otherR < pT2 - limZ) || (maxT2 + otherR > pT2 + limZ)){
-                result.pairInfo.w = 1u;
+                result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
                 return;
             }
         }
@@ -4740,14 +4672,14 @@ void nwbPhysicsCollideHeightfieldPair(
         || otherType == NWB_PHYSICS_SHAPE_TYPE_MESH
         || otherType == NWB_PHYSICS_SHAPE_TYPE_PLANE
     ){
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         return;
     }
 
     const uint hfBase = hfP.filterData.w;
     NwbPhysicsHfHeader hf;
     if(hullVertexSlot == NWB_PHYSICS_INVALID_INDEX || hfBase == NWB_PHYSICS_INVALID_INDEX || !nwbPhysicsHfLoadHeader(hullVertexSlot, hfBase, hf)){
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         return;
     }
     const float3 hfLocalOrigin = hf.origin;
@@ -4765,43 +4697,27 @@ void nwbPhysicsCollideHeightfieldPair(
     const float totalR = otherR + hfThickness;
     const float queryR = totalR + maxDist;
 
-    const float4 hfInvRot = float4(-hfRot.xyz, hfRot.w);
+    const float4 hfInvRot = nwbPhysicsQuatConj(hfRot);
     const float3 relOrig = nwbPhysicsQuatRotate(otherOrig - hfOrig, hfInvRot);
     const float4 relRot = nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(hfInvRot, otherRot));
     const NwbPhysicsGpuSupportCache otherCache = nwbPhysicsBuildSupportCache(otherP, relOrig, relRot);
 
-    float minX = 0.0f;
-    float maxX = 0.0f;
-    float minY = 0.0f;
-    float maxY = 0.0f;
-    float minZ = 0.0f;
-    float maxZ = 0.0f;
-    nwbPhysicsSupportMinMaxCached(otherCache, hullVertexSlot, float3(1.0f, 0.0f, 0.0f), minX, maxX);
-    nwbPhysicsSupportMinMaxCached(otherCache, hullVertexSlot, float3(0.0f, 1.0f, 0.0f), minY, maxY);
-    nwbPhysicsSupportMinMaxCached(otherCache, hullVertexSlot, float3(0.0f, 0.0f, 1.0f), minZ, maxZ);
-    const float3 qMin = float3(minX, minY, minZ) - float3(queryR, queryR, queryR);
-    const float3 qMax = float3(maxX, maxY, maxZ) + float3(queryR, queryR, queryR);
+    float3 qMin = float3(0.0f, 0.0f, 0.0f);
+    float3 qMax = float3(0.0f, 0.0f, 0.0f);
+    nwbPhysicsComputeSupportWorldRelAabb(otherCache, hullVertexSlot, queryR, float3(0.0f, 0.0f, 0.0f), qMin, qMax);
 
     if(qMax.y < hfMinY - hfThickness - 1.0e-4f || qMin.y > hfMaxY + hfThickness + 1.0e-4f)
         return;
 
-    const int maxCellX = int(cols - 2u);
-    const int maxCellZ = int(rows - 2u);
-    const int rawCx0 = int(floor((qMin.x - hfLocalOrigin.x) / sx));
-    const int rawCx1 = int(floor((qMax.x - hfLocalOrigin.x) / sx));
-    const int rawCz0 = int(floor((qMin.z - hfLocalOrigin.z) / sz));
-    const int rawCz1 = int(floor((qMax.z - hfLocalOrigin.z) / sz));
-    if(rawCx1 < 0 || rawCx0 > maxCellX || rawCz1 < 0 || rawCz0 > maxCellZ)
-        return;
-    const uint cx0 = uint(max(rawCx0, 0));
-    const uint cx1 = uint(min(rawCx1, maxCellX));
-    const uint cz0 = uint(max(rawCz0, 0));
-    const uint cz1 = uint(min(rawCz1, maxCellZ));
-    if(cx0 > cx1 || cz0 > cz1)
+    uint cx0 = 0u;
+    uint cx1 = 0u;
+    uint cz0 = 0u;
+    uint cz1 = 0u;
+    if(!nwbPhysicsHfComputeCellRange(cols, rows, hfLocalOrigin, sx, sz, qMin.xz, qMax.xz, cx0, cx1, cz0, cz1))
         return;
     const uint cellSpanCount = (cx1 - cx0 + 1u) * (cz1 - cz0 + 1u);
     if(cellSpanCount > 256u){
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         return;
     }
 
@@ -4832,35 +4748,12 @@ void nwbPhysicsCollideHeightfieldPair(
         float3 leftV0 = zeroVec;
         float3 leftV1 = zeroVec;
         [loop] for(uint cx = cx0; cx <= cx1; ++cx){
-            if(nwbPhysicsHfIsCellHoleBitSet(hullVertexSlot, hfBase, cols, rows, hfFlags, cx, cz)){
-                hasLeftCol = false;
+            float3 v00 = zeroVec;
+            float3 v10 = zeroVec;
+            float3 v01 = zeroVec;
+            float3 v11 = zeroVec;
+            if(!nwbPhysicsHfStepRowCachedCell(hullVertexSlot, hfBase, cols, rows, hfLocalOrigin, sx, sz, sy, hfFlags, cx, cz, z0, z1, hasLeftCol, leftV0, leftV1, v00, v10, v01, v11))
                 continue;
-            }
-            const float x0 = hfLocalOrigin.x + float(cx) * sx;
-            const float x1 = x0 + sx;
-            if(!hasLeftCol){
-                const float r00 = nwbPhysicsHfReadRawHeight(hullVertexSlot, hfBase, cols, cx, cz);
-                const float r01 = nwbPhysicsHfReadRawHeight(hullVertexSlot, hfBase, cols, cx, cz + 1u);
-                if(!all(isfinite(float2(r00, r01)))){
-                    hasLeftCol = false;
-                    continue;
-                }
-                leftV0 = float3(x0, hfLocalOrigin.y + r00 * sy, z0);
-                leftV1 = float3(x0, hfLocalOrigin.y + r01 * sy, z1);
-                hasLeftCol = true;
-            }
-            const float r10 = nwbPhysicsHfReadRawHeight(hullVertexSlot, hfBase, cols, cx + 1u, cz);
-            const float r11 = nwbPhysicsHfReadRawHeight(hullVertexSlot, hfBase, cols, cx + 1u, cz + 1u);
-            if(!all(isfinite(float2(r10, r11)))){
-                hasLeftCol = false;
-                continue;
-            }
-            const float3 v00 = leftV0;
-            const float3 v01 = leftV1;
-            const float3 v10 = float3(x1, hfLocalOrigin.y + r10 * sy, z0);
-            const float3 v11 = float3(x1, hfLocalOrigin.y + r11 * sy, z1);
-            leftV0 = v10;
-            leftV1 = v11;
             const float cellMinY = min(min(v00.y, v10.y), min(v01.y, v11.y));
             const float cellMaxY = max(max(v00.y, v10.y), max(v01.y, v11.y));
             if(qMax.y < cellMinY - hfThickness || qMin.y > cellMaxY + hfThickness)
@@ -5010,7 +4903,7 @@ void nwbPhysicsComputeBulletSweepLocalAabb(
     outQueryMax = float3(-1.0e20f, -1.0e20f, -1.0e20f);
     float boundR = bodyA.forceLinearDamping.w + totalRad + linearSlop;
     if(!bMoved){
-        const float4 staticInvRB = float4(-staticRB.xyz, staticRB.w);
+        const float4 staticInvRB = nwbPhysicsQuatConj(staticRB);
         const float3 endA = lerp(bodyA.forceLinearDamping.xyz, bodyA.positionInvMass.xyz, maxSweepT);
         const float3 cA0InB = nwbPhysicsQuatRotate(bodyA.forceLinearDamping.xyz - staticOB, staticInvRB);
         const float3 cA1InB = nwbPhysicsQuatRotate(endA - staticOB, staticInvRB);
@@ -5028,7 +4921,7 @@ void nwbPhysicsComputeBulletSweepLocalAabb(
             const float3 cAt = lerp(bodyA.forceLinearDamping.xyz, bodyA.positionInvMass.xyz, st);
             const float3 cBt = lerp(bodyB.forceLinearDamping.xyz, bodyB.positionInvMass.xyz, st);
             maxRelDist = max(maxRelDist, length(cAt - cBt));
-            const float4 bInvRot = float4(-rBt.xyz, rBt.w);
+            const float4 bInvRot = nwbPhysicsQuatConj(rBt);
             const float3 cAInB = nwbPhysicsQuatRotate(cAt - oBt, bInvRot);
             outQueryMin = min(outQueryMin, cAInB);
             outQueryMax = max(outQueryMax, cAInB);
@@ -5038,6 +4931,105 @@ void nwbPhysicsComputeBulletSweepLocalAabb(
     }
     outQueryMin -= float3(boundR, boundR, boundR);
     outQueryMax += float3(boundR, boundR, boundR);
+}
+
+void nwbPhysicsSweepBulletConvexVsTri(
+    const NwbPhysicsGpuBodySim bodyA,
+    const NwbPhysicsGpuShapeProxy proxyA,
+    const float rA,
+    const NwbPhysicsGpuBodySim bodyB,
+    const NwbPhysicsGpuShapeProxy proxyB,
+    const float bRad,
+    const float totalRadius,
+    const float targetDist,
+    const float tolerance,
+    const float linearSlop,
+    const float3 linDisp,
+    const float angSpeedBound,
+    const float3 staticOB,
+    const float4 staticRB,
+    const bool bMoved,
+    const uint hullVertexSlot,
+    const float3 tv0,
+    const float3 tv1,
+    const float3 tv2,
+    const uint featureIdx,
+    inout NwbPhysicsGpuSupportCache dummyTriCache,
+    inout float curMax,
+    inout bool hasHit,
+    inout float3 queryMin,
+    inout float3 queryMax,
+    inout NwbPhysicsGpuNarrowphaseManifold result
+){
+    const float3 zeroVec = float3(0.0f, 0.0f, 0.0f);
+    float3 staticWV0 = zeroVec;
+    float3 staticWV1 = zeroVec;
+    float3 staticWV2 = zeroVec;
+    if(!bMoved){
+        staticWV0 = staticOB + nwbPhysicsQuatRotate(tv0, staticRB);
+        staticWV1 = staticOB + nwbPhysicsQuatRotate(tv1, staticRB);
+        staticWV2 = staticOB + nwbPhysicsQuatRotate(tv2, staticRB);
+    }
+
+    float t1 = 0.0f;
+    bool atMax = false;
+    for(uint iter = 0u; iter <= NWB_PHYSICS_TOI_MAX_ITERATIONS; ++iter){
+        float3 oAt = zeroVec;
+        float4 rAt = float4(0.0f, 0.0f, 0.0f, 1.0f);
+        nwbPhysicsEvalBulletShapePose(bodyA, proxyA, t1, oAt, rAt);
+        const NwbPhysicsGpuSupportCache cacheA = nwbPhysicsBuildSupportCache(proxyA, oAt, rAt);
+        float3 wV0 = staticWV0;
+        float3 wV1 = staticWV1;
+        float3 wV2 = staticWV2;
+        if(bMoved){
+            float3 oBt = staticOB;
+            float4 rBt = staticRB;
+            nwbPhysicsEvalBulletShapePose(bodyB, proxyB, t1, oBt, rBt);
+            wV0 = oBt + nwbPhysicsQuatRotate(tv0, rBt);
+            wV1 = oBt + nwbPhysicsQuatRotate(tv1, rBt);
+            wV2 = oBt + nwbPhysicsQuatRotate(tv2, rBt);
+        }
+        float3 pA = zeroVec;
+        float3 pB = zeroVec;
+        float dist = 0.0f;
+        bool deep = false;
+        nwbPhysicsRunGjkDistanceCached(cacheA, false, zeroVec, zeroVec, zeroVec, dummyTriCache, true, wV0, wV1, wV2, hullVertexSlot, pA, pB, dist, deep);
+        if(deep)
+            dist = 0.0f;
+        if(dist <= targetDist + tolerance){
+            if(t1 > 0.0f && (t1 < curMax || (!hasHit && t1 <= curMax))){
+                curMax = t1;
+                hasHit = true;
+                nwbPhysicsComputeBulletSweepLocalAabb(bodyA, bodyB, proxyB, staticOB, staticRB, bMoved, curMax, totalRadius, linearSlop, queryMin, queryMax);
+                const float3 n = nwbPhysicsSafeNormal(pB - pA, float3(0.0f, 1.0f, 0.0f));
+                const float3 wA = pA + n * rA;
+                const float3 wB = pB - n * bRad;
+                result.pairInfo.z = 1u;
+                result.pairInfo.w = 0u;
+                result.normalPad = float4(n, t1);
+                result.anchorAFeature[0] = float4((wA + wB) * 0.5f, asfloat(featureIdx));
+            }
+            else if(t1 == 0.0f && (dist < totalRadius - tolerance || (totalRadius <= tolerance && dist <= tolerance))){
+                if(!hasHit)
+                    result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
+            }
+            break;
+        }
+        if(atMax)
+            break;
+        const float3 n = nwbPhysicsSafeNormal(pB - pA, float3(0.0f, 1.0f, 0.0f));
+        const float approach = -dot(n, linDisp) + angSpeedBound;
+        if(approach <= 1.0e-6f)
+            break;
+        const float step = (dist - targetDist) / approach;
+        t1 += step <= 1.0e-6f ? (0.01f * curMax) : step;
+        if(t1 >= curMax){
+            if(curMax <= 0.0f)
+                break;
+            t1 = curMax;
+            atMax = true;
+        }
+    }
 }
 
 [noinline]
@@ -5233,74 +5225,7 @@ void nwbPhysicsSolveBulletToi(
                     if(!nwbPhysicsAabbOverlaps(min(tv0, min(tv1, tv2)), max(tv0, max(tv1, tv2)), queryMin, queryMax))
                         continue;
 
-                    float3 staticWV0 = float3(0.0f, 0.0f, 0.0f);
-                    float3 staticWV1 = float3(0.0f, 0.0f, 0.0f);
-                    float3 staticWV2 = float3(0.0f, 0.0f, 0.0f);
-                    if(!bMoved){
-                        staticWV0 = staticOB + nwbPhysicsQuatRotate(tv0, staticRB);
-                        staticWV1 = staticOB + nwbPhysicsQuatRotate(tv1, staticRB);
-                        staticWV2 = staticOB + nwbPhysicsQuatRotate(tv2, staticRB);
-                    }
-
-                    float t1 = 0.0f;
-                    bool atMax = false;
-                    for(uint iter = 0u; iter <= NWB_PHYSICS_TOI_MAX_ITERATIONS; ++iter){
-                        float3 oAt;
-                        float4 rAt;
-                        nwbPhysicsEvalBulletShapePose(bodyA, proxyA, t1, oAt, rAt);
-                        const NwbPhysicsGpuSupportCache cacheA = nwbPhysicsBuildSupportCache(proxyA, oAt, rAt);
-                        float3 wV0 = staticWV0;
-                        float3 wV1 = staticWV1;
-                        float3 wV2 = staticWV2;
-                        if(bMoved){
-                            float3 oBt = staticOB;
-                            float4 rBt = staticRB;
-                            nwbPhysicsEvalBulletShapePose(bodyB, proxyB, t1, oBt, rBt);
-                            wV0 = oBt + nwbPhysicsQuatRotate(tv0, rBt);
-                            wV1 = oBt + nwbPhysicsQuatRotate(tv1, rBt);
-                            wV2 = oBt + nwbPhysicsQuatRotate(tv2, rBt);
-                        }
-                        float3 pA;
-                        float3 pB;
-                        float dist = 0.0f;
-                        bool deep = false;
-                        nwbPhysicsRunGjkDistanceCached(cacheA, false, float3(0,0,0), float3(0,0,0), float3(0,0,0), dummyMeshCache, true, wV0, wV1, wV2, hullVertexSlot, pA, pB, dist, deep);
-                        if(deep)
-                            dist = 0.0f;
-                        if(dist <= targetDist + tolerance){
-                            if(t1 > 0.0f && (t1 < curMax || (!hasHit && t1 <= curMax))){
-                                curMax = t1;
-                                hasHit = true;
-                                nwbPhysicsComputeBulletSweepLocalAabb(bodyA, bodyB, proxyB, staticOB, staticRB, bMoved, curMax, totalRadius, linearSlop, queryMin, queryMax);
-                                const float3 n = nwbPhysicsSafeNormal(pB - pA, float3(0.0f, 1.0f, 0.0f));
-                                const float3 wA = pA + n * rA;
-                                const float3 wB = pB - n * rB;
-                                result.pairInfo.z = 1u;
-                                result.pairInfo.w = 0u;
-                                result.normalPad = float4(n, t1);
-                                result.anchorAFeature[0] = float4((wA + wB) * 0.5f, asfloat(firstTri + ti));
-                            }
-                            else if(t1 == 0.0f && (dist < totalRadius - tolerance || (totalRadius <= tolerance && dist <= tolerance))){
-                                if(!hasHit)
-                                    result.pairInfo.w = 1u;
-                            }
-                            break;
-                        }
-                        if(atMax)
-                            break;
-                        const float3 n = nwbPhysicsSafeNormal(pB - pA, float3(0.0f, 1.0f, 0.0f));
-                        const float approach = -dot(n, linDisp) + angSpeedBound;
-                        if(approach <= 1.0e-6f)
-                            break;
-                        const float step = (dist - targetDist) / approach;
-                        t1 += step <= 1.0e-6f ? (0.01f * curMax) : step;
-                        if(t1 >= curMax){
-                            if(curMax <= 0.0f)
-                                break;
-                            t1 = curMax;
-                            atMax = true;
-                        }
-                    }
+                    nwbPhysicsSweepBulletConvexVsTri(bodyA, proxyA, rA, bodyB, proxyB, rB, totalRadius, targetDist, tolerance, linearSlop, linDisp, angSpeedBound, staticOB, staticRB, bMoved, hullVertexSlot, tv0, tv1, tv2, firstTri + ti, dummyMeshCache, curMax, hasHit, queryMin, queryMax, result);
                 }
             }
             else{
@@ -5351,21 +5276,11 @@ void nwbPhysicsSolveBulletToi(
             return;
         }
 
-        const int maxCellX = int(cols - 2u);
-        const int maxCellZ = int(rows - 2u);
-        const int rawCx0 = int(floor((queryMin.x - hfLocalOrigin.x) / sx));
-        const int rawCx1 = int(floor((queryMax.x - hfLocalOrigin.x) / sx));
-        const int rawCz0 = int(floor((queryMin.z - hfLocalOrigin.z) / sz));
-        const int rawCz1 = int(floor((queryMax.z - hfLocalOrigin.z) / sz));
-        if(rawCx1 < 0 || rawCx0 > maxCellX || rawCz1 < 0 || rawCz0 > maxCellZ){
-            nwbPhysicsWriteBulletToiManifoldResult(manifoldSlot, pairIdx, result);
-            return;
-        }
-        const uint cx0 = uint(max(rawCx0, 0));
-        const uint cx1 = uint(min(rawCx1, maxCellX));
-        const uint cz0 = uint(max(rawCz0, 0));
-        const uint cz1 = uint(min(rawCz1, maxCellZ));
-        if(cx0 > cx1 || cz0 > cz1){
+        uint cx0 = 0u;
+        uint cx1 = 0u;
+        uint cz0 = 0u;
+        uint cz1 = 0u;
+        if(!nwbPhysicsHfComputeCellRange(cols, rows, hfLocalOrigin, sx, sz, queryMin.xz, queryMax.xz, cx0, cx1, cz0, cz1)){
             nwbPhysicsWriteBulletToiManifoldResult(manifoldSlot, pairIdx, result);
             return;
         }
@@ -5389,35 +5304,14 @@ void nwbPhysicsSolveBulletToi(
             float3 leftV0 = zeroVec;
             float3 leftV1 = zeroVec;
             for(uint cx = cx0; cx <= cx1; ++cx){
-                if(nwbPhysicsHfIsCellHoleBitSet(hullVertexSlot, hfBase, cols, rows, hfFlags, cx, cz)){
-                    hasLeftCol = false;
+                float3 v00 = zeroVec;
+                float3 v10 = zeroVec;
+                float3 v01 = zeroVec;
+                float3 v11 = zeroVec;
+                if(!nwbPhysicsHfStepRowCachedCell(hullVertexSlot, hfBase, cols, rows, hfLocalOrigin, sx, sz, sy, hfFlags, cx, cz, z0, z1, hasLeftCol, leftV0, leftV1, v00, v10, v01, v11))
                     continue;
-                }
                 const float x0 = hfLocalOrigin.x + float(cx) * sx;
                 const float x1 = x0 + sx;
-                if(!hasLeftCol){
-                    const float r00 = nwbPhysicsHfReadRawHeight(hullVertexSlot, hfBase, cols, cx, cz);
-                    const float r01 = nwbPhysicsHfReadRawHeight(hullVertexSlot, hfBase, cols, cx, cz + 1u);
-                    if(!all(isfinite(float2(r00, r01)))){
-                        hasLeftCol = false;
-                        continue;
-                    }
-                    leftV0 = float3(x0, hfLocalOrigin.y + r00 * sy, z0);
-                    leftV1 = float3(x0, hfLocalOrigin.y + r01 * sy, z1);
-                    hasLeftCol = true;
-                }
-                const float r10 = nwbPhysicsHfReadRawHeight(hullVertexSlot, hfBase, cols, cx + 1u, cz);
-                const float r11 = nwbPhysicsHfReadRawHeight(hullVertexSlot, hfBase, cols, cx + 1u, cz + 1u);
-                if(!all(isfinite(float2(r10, r11)))){
-                    hasLeftCol = false;
-                    continue;
-                }
-                const float3 v00 = leftV0;
-                const float3 v01 = leftV1;
-                const float3 v10 = float3(x1, hfLocalOrigin.y + r10 * sy, z0);
-                const float3 v11 = float3(x1, hfLocalOrigin.y + r11 * sy, z1);
-                leftV0 = v10;
-                leftV1 = v11;
                 if(x0 > queryMax.x || x1 < queryMin.x)
                     continue;
                 const float cellMinY = min(min(v00.y, v10.y), min(v01.y, v11.y));
@@ -5434,74 +5328,7 @@ void nwbPhysicsSolveBulletToi(
                     if(!nwbPhysicsAabbOverlaps(min(tv0, min(tv1, tv2)), max(tv0, max(tv1, tv2)), queryMin, queryMax))
                         continue;
 
-                    float3 staticWV0 = zeroVec;
-                    float3 staticWV1 = zeroVec;
-                    float3 staticWV2 = zeroVec;
-                    if(!bMoved){
-                        staticWV0 = staticOB + nwbPhysicsQuatRotate(tv0, staticRB);
-                        staticWV1 = staticOB + nwbPhysicsQuatRotate(tv1, staticRB);
-                        staticWV2 = staticOB + nwbPhysicsQuatRotate(tv2, staticRB);
-                    }
-
-                    float t1 = 0.0f;
-                    bool atMax = false;
-                    for(uint iter = 0u; iter <= NWB_PHYSICS_TOI_MAX_ITERATIONS; ++iter){
-                        float3 oAt = zeroVec;
-                        float4 rAt = float4(0.0f, 0.0f, 0.0f, 1.0f);
-                        nwbPhysicsEvalBulletShapePose(bodyA, proxyA, t1, oAt, rAt);
-                        const NwbPhysicsGpuSupportCache cacheA = nwbPhysicsBuildSupportCache(proxyA, oAt, rAt);
-                        float3 wV0 = staticWV0;
-                        float3 wV1 = staticWV1;
-                        float3 wV2 = staticWV2;
-                        if(bMoved){
-                            float3 oBt = staticOB;
-                            float4 rBt = staticRB;
-                            nwbPhysicsEvalBulletShapePose(bodyB, proxyB, t1, oBt, rBt);
-                            wV0 = oBt + nwbPhysicsQuatRotate(tv0, rBt);
-                            wV1 = oBt + nwbPhysicsQuatRotate(tv1, rBt);
-                            wV2 = oBt + nwbPhysicsQuatRotate(tv2, rBt);
-                        }
-                        float3 pA = zeroVec;
-                        float3 pB = zeroVec;
-                        float dist = 0.0f;
-                        bool deep = false;
-                        nwbPhysicsRunGjkDistanceCached(cacheA, false, zeroVec, zeroVec, zeroVec, dummyHfCache, true, wV0, wV1, wV2, hullVertexSlot, pA, pB, dist, deep);
-                        if(deep)
-                            dist = 0.0f;
-                        if(dist <= hfTargetDist + tolerance){
-                            if(t1 > 0.0f && (t1 < curMax || (!hasHit && t1 <= curMax))){
-                                curMax = t1;
-                                hasHit = true;
-                                nwbPhysicsComputeBulletSweepLocalAabb(bodyA, bodyB, proxyB, staticOB, staticRB, bMoved, curMax, hfTotalRadius, linearSlop, queryMin, queryMax);
-                                const float3 n = nwbPhysicsSafeNormal(pB - pA, float3(0.0f, 1.0f, 0.0f));
-                                const float3 wA = pA + n * rA;
-                                const float3 wB = pB - n * hfThickness;
-                                result.pairInfo.z = 1u;
-                                result.pairInfo.w = 0u;
-                                result.normalPad = float4(n, t1);
-                                result.anchorAFeature[0] = float4((wA + wB) * 0.5f, asfloat(cellIdx));
-                            }
-                            else if(t1 == 0.0f && (dist < hfTotalRadius - tolerance || (hfTotalRadius <= tolerance && dist <= tolerance))){
-                                if(!hasHit)
-                                    result.pairInfo.w = 1u;
-                            }
-                            break;
-                        }
-                        if(atMax)
-                            break;
-                        const float3 n = nwbPhysicsSafeNormal(pB - pA, float3(0.0f, 1.0f, 0.0f));
-                        const float approach = -dot(n, linDisp) + angSpeedBound;
-                        if(approach <= 1.0e-6f)
-                            break;
-                        const float step = (dist - hfTargetDist) / approach;
-                        t1 += step <= 1.0e-6f ? (0.01f * curMax) : step;
-                        if(t1 >= curMax){
-                            if(curMax <= 0.0f)
-                                break;
-                            t1 = curMax;
-                            atMax = true;
-                        }
-                    }
+                    nwbPhysicsSweepBulletConvexVsTri(bodyA, proxyA, rA, bodyB, proxyB, hfThickness, hfTotalRadius, hfTargetDist, tolerance, linearSlop, linDisp, angSpeedBound, staticOB, staticRB, bMoved, hullVertexSlot, tv0, tv1, tv2, cellIdx, dummyHfCache, curMax, hasHit, queryMin, queryMax, result);
                 }
             }
         }
@@ -5737,7 +5564,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
             float3 epaPtB = originB;
             float epaDepth = 0.0f;
             if(!nwbPhysicsRunEpaCached(cacheA, false, float3(0.0f, 0.0f, 0.0f), float3(0.0f, 0.0f, 0.0f), float3(0.0f, 0.0f, 0.0f), cacheB, false, float3(0.0f, 0.0f, 0.0f), float3(0.0f, 0.0f, 0.0f), float3(0.0f, 0.0f, 0.0f), hullVertexSlot, epaHintN, epaN, epaPtA, epaPtB, epaDepth)){
-                result.pairInfo.w = 1u;
+                result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
             }
             else{
                 sep = -epaDepth - totalR;
@@ -5810,7 +5637,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
                         const float4 qH = capIsA ? rotB : rotA;
                         const uint fCount = nwbPhysicsHullFaceCount(pH);
                         if(fCount == 0u || fCount > NWB_PHYSICS_MAX_HULL_FACES){
-                            result.pairInfo.w = 1u;
+                            result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
                             handled = true;
                         }
                         else{
@@ -5898,7 +5725,6 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
             }
         }
 #else
-        pairMatchesProfile = true;
         if(typeA > NWB_PHYSICS_SHAPE_TYPE_SEGMENT || typeB > NWB_PHYSICS_SHAPE_TYPE_SEGMENT){
             result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
         }
@@ -6030,8 +5856,8 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const float rS = sphereIsA ? proxyA.localCenterRadius.w : proxyB.localCenterRadius.w;
         const float3 cBox = sphereIsA ? (originB + nwbPhysicsQuatRotate(proxyB.localCenterRadius.xyz, rotB)) : (originA + nwbPhysicsQuatRotate(proxyA.localCenterRadius.xyz, rotA));
         const float4 qBox = sphereIsA
-            ? ((proxyB.localRotationOrMeta.w >= 0.999999f) ? rotB : nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(rotB, proxyB.localRotationOrMeta)))
-            : ((proxyA.localRotationOrMeta.w >= 0.999999f) ? rotA : nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(rotA, proxyA.localRotationOrMeta)));
+            ? nwbPhysicsCombineOptionalLocalRot(rotB, proxyB.localRotationOrMeta)
+            : nwbPhysicsCombineOptionalLocalRot(rotA, proxyA.localRotationOrMeta);
         const float3 hBox = sphereIsA ? proxyB.localExtentOrP1.xyz : proxyA.localExtentOrP1.xyz;
         const float rBox = sphereIsA ? proxyB.localCenterRadius.w : proxyA.localCenterRadius.w;
 
@@ -6106,8 +5932,8 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const float rCap = capIsA ? proxyA.localCenterRadius.w : proxyB.localCenterRadius.w;
         const float3 cBox = capIsA ? (originB + nwbPhysicsQuatRotate(proxyB.localCenterRadius.xyz, rotB)) : (originA + nwbPhysicsQuatRotate(proxyA.localCenterRadius.xyz, rotA));
         const float4 qBox = capIsA
-            ? ((proxyB.localRotationOrMeta.w >= 0.999999f) ? rotB : nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(rotB, proxyB.localRotationOrMeta)))
-            : ((proxyA.localRotationOrMeta.w >= 0.999999f) ? rotA : nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(rotA, proxyA.localRotationOrMeta)));
+            ? nwbPhysicsCombineOptionalLocalRot(rotB, proxyB.localRotationOrMeta)
+            : nwbPhysicsCombineOptionalLocalRot(rotA, proxyA.localRotationOrMeta);
         const float3 hBox = capIsA ? proxyB.localExtentOrP1.xyz : proxyA.localExtentOrP1.xyz;
         const float rBox = capIsA ? proxyB.localCenterRadius.w : proxyA.localCenterRadius.w;
         const float totalR = rCap + rBox;
@@ -6368,7 +6194,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         }
     }
     else{
-        result.pairInfo.w = 1u;
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
     }
         }
 #endif

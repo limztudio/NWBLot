@@ -1092,6 +1092,50 @@ void WeldMeshVerticesByPosition(in Span<f32x4> vertices, mut Vector<u32> outWeld
     }
 }
 
+void AccumulateTriangleMeshEdgeAdjacency(
+    in usize triIdx,
+    in u32 v0,
+    in u32 v1,
+    in u32 v2,
+    mut HashMap<u64, MeshEdgeAdjacency> ioEdgeMap
+){
+    Array<u32, 3u> vIds;
+    vIds[0u] = v0;
+    vIds[1u] = v1;
+    vIds[2u] = v2;
+    for(u32 e = 0u; e < 3u; ++e){
+        const u32 a = vIds[e];
+        const u32 b = vIds[(e + 1u) % 3u];
+        if(a == b)
+            continue;
+        const u64 key = PackUnorderedU32Pair(cast<isize>(a), cast<isize>(b));
+        const auto foundEdge = ioEdgeMap.find(key);
+        if(foundEdge == ioEdgeMap.end()){
+            MeshEdgeAdjacency rec;
+            rec.triIdx[0u] = cast<u32>(triIdx);
+            rec.edgeIdx[0u] = cast<u8>(e);
+            if(a < b)
+                rec.forward[0u] = 1u;
+            else
+                rec.forward[0u] = 0u;
+            rec.count = 1u;
+            ioEdgeMap.emplace(key, rec);
+        }
+        else{
+            mut MeshEdgeAdjacency rec = foundEdge.value();
+            if(rec.count < 2u){
+                rec.triIdx[rec.count] = cast<u32>(triIdx);
+                rec.edgeIdx[rec.count] = cast<u8>(e);
+                if(a < b)
+                    rec.forward[rec.count] = 1u;
+                else
+                    rec.forward[rec.count] = 0u;
+            }
+            ++rec.count;
+        }
+    }
+}
+
 void ComputeMeshInternalEdgeFlags(
     in Vector<MeshTriangle> triangles,
     in Vector<u32x4> weldedTriIndices,
@@ -1103,41 +1147,7 @@ void ComputeMeshInternalEdgeFlags(
     edgeMap.reserve(triangles.size() * 2u);
     for(usize ti = 0u; ti < triangles.size(); ++ti){
         const u32x4 iv = weldedTriIndices[ti];
-        Array<u32, 3u> vIds;
-        vIds[0u] = iv.x;
-        vIds[1u] = iv.y;
-        vIds[2u] = iv.z;
-        for(u32 e = 0u; e < 3u; ++e){
-            const u32 a = vIds[e];
-            const u32 b = vIds[(e + 1u) % 3u];
-            if(a == b)
-                continue;
-            const u64 key = PackUnorderedU32Pair(cast<isize>(a), cast<isize>(b));
-            const auto foundEdge = edgeMap.find(key);
-            if(foundEdge == edgeMap.end()){
-                MeshEdgeAdjacency rec;
-                rec.triIdx[0u] = cast<u32>(ti);
-                rec.edgeIdx[0u] = cast<u8>(e);
-                if(a < b)
-                    rec.forward[0u] = 1u;
-                else
-                    rec.forward[0u] = 0u;
-                rec.count = 1u;
-                edgeMap.emplace(key, rec);
-            }
-            else{
-                mut MeshEdgeAdjacency rec = foundEdge.value();
-                if(rec.count < 2u){
-                    rec.triIdx[rec.count] = cast<u32>(ti);
-                    rec.edgeIdx[rec.count] = cast<u8>(e);
-                    if(a < b)
-                        rec.forward[rec.count] = 1u;
-                    else
-                        rec.forward[rec.count] = 0u;
-                }
-                ++rec.count;
-            }
-        }
+        AccumulateTriangleMeshEdgeAdjacency(ti, iv.x, iv.y, iv.z, edgeMap);
     }
 
     outEdgeFlags.clear();
@@ -1318,41 +1328,7 @@ void PrepareMeshNeighborCache(in MeshShape mesh, in u32 cacheGen, mut MeshRefitN
         outCache.weldedTriVerts[ti][0u] = v0;
         outCache.weldedTriVerts[ti][1u] = v1;
         outCache.weldedTriVerts[ti][2u] = v2;
-        Array<u32, 3u> vIds;
-        vIds[0u] = v0;
-        vIds[1u] = v1;
-        vIds[2u] = v2;
-        for(u32 e = 0u; e < 3u; ++e){
-            const u32 a = vIds[e];
-            const u32 b = vIds[(e + 1u) % 3u];
-            if(a == b)
-                continue;
-            const u64 key = PackUnorderedU32Pair(cast<isize>(a), cast<isize>(b));
-            const auto foundEdge = edgeMap.find(key);
-            if(foundEdge == edgeMap.end()){
-                MeshEdgeAdjacency rec;
-                rec.triIdx[0u] = cast<u32>(ti);
-                rec.edgeIdx[0u] = cast<u8>(e);
-                if(a < b)
-                    rec.forward[0u] = 1u;
-                else
-                    rec.forward[0u] = 0u;
-                rec.count = 1u;
-                edgeMap.emplace(key, rec);
-            }
-            else{
-                mut MeshEdgeAdjacency rec = foundEdge.value();
-                if(rec.count < 2u){
-                    rec.triIdx[rec.count] = cast<u32>(ti);
-                    rec.edgeIdx[rec.count] = cast<u8>(e);
-                    if(a < b)
-                        rec.forward[rec.count] = 1u;
-                    else
-                        rec.forward[rec.count] = 0u;
-                }
-                ++rec.count;
-            }
-        }
+        AccumulateTriangleMeshEdgeAdjacency(ti, v0, v1, v2, edgeMap);
     }
 
     for(in auto kv : edgeMap){
@@ -2233,10 +2209,6 @@ class ScaledShape{
         return VectorSingle(this.scale, 0.0f);
     }
 
-    public VectorSingle absScaleVec()const{
-        return Abs(VectorSingle(this.scale, 0.0f));
-    }
-
     public VectorSingle invScaleVec()const{
         return VectorSingle(this.invScale, 0.0f);
     }
@@ -2358,58 +2330,18 @@ class SdfShape{
         return this.distances[idx];
     }
 
-    public f32 sampleDistance(in VectorSingle localP)const{
+    private b8 sampleVoxelTrilinear(
+        in VectorSingle localP,
+        mut VectorSingle outClampedP,
+        mut f32 outDistGrid,
+        mut VectorSingle outRawGradUnscaled
+    )const{
         if(!this.isValid())
-            return s_MaxF32;
+            return false;
         const VectorSingle bMin(this.boundsMin, 0.0f);
         const VectorSingle bMax(this.boundsMax, 0.0f);
-        const VectorSingle clampedP = Clamp(VectorSingle(localP, 0.0f), bMin, bMax);
-        const VectorSingle rel = (clampedP - bMin) * VectorSingle(this.invCellSize, 0.0f);
-        const VectorSingle maxIdxF(cast<f32>(this.dimX - 2u), cast<f32>(this.dimY - 2u), cast<f32>(this.dimZ - 2u), 0.0f);
-        const VectorSingle idxF = Clamp(Floor(Max(rel, VectorSingle(0.0f))), VectorSingle(0.0f), maxIdxF);
-        const u32 x0 = cast<u32>(idxF.x);
-        const u32 y0 = cast<u32>(idxF.y);
-        const u32 z0 = cast<u32>(idxF.z);
-        const VectorSingle tVec = Clamp(rel - idxF, VectorSingle(0.0f), VectorSingle(1.0f));
-        const f32 tx = tVec.x;
-        const f32 ty = tVec.y;
-        const f32 tz = tVec.z;
-
-        const usize strideX = 1u;
-        const usize strideY = cast<usize>(this.dimX);
-        const usize strideZ = strideY * cast<usize>(this.dimY);
-        const usize baseIdx = cast<usize>(z0) * strideZ + cast<usize>(y0) * strideY + cast<usize>(x0);
-        const f32 c000 = this.distances[baseIdx];
-        const f32 c100 = this.distances[baseIdx + strideX];
-        const f32 c010 = this.distances[baseIdx + strideY];
-        const f32 c110 = this.distances[baseIdx + strideY + strideX];
-        const f32 c001 = this.distances[baseIdx + strideZ];
-        const f32 c101 = this.distances[baseIdx + strideZ + strideX];
-        const f32 c011 = this.distances[baseIdx + strideZ + strideY];
-        const f32 c111 = this.distances[baseIdx + strideZ + strideY + strideX];
-
-        const VectorSingle c0Vec(c000, c010, c001, c011);
-        const VectorSingle c1Vec(c100, c110, c101, c111);
-        const VectorSingle cxVec = c0Vec + (c1Vec - c0Vec) * VectorSingle(tx);
-        const f32 c0 = cxVec.x + (cxVec.y - cxVec.x) * ty;
-        const f32 c1 = cxVec.z + (cxVec.w - cxVec.z) * ty;
-        const f32 dGrid = c0 + (c1 - c0) * tz;
-        const f32 outDistSq = Vector3LengthSq(VectorSingle(localP, 0.0f) - clampedP).x;
-        if(outDistSq > 1.0e-12f)
-            return Max(dGrid, 0.0f) + Sqrt(outDistSq) - this.margin;
-        return dGrid - this.margin;
-    }
-
-    public void sampleDistanceAndGradient(in VectorSingle localP, mut f32 outDist, mut VectorSingle outGrad)const{
-        if(!this.isValid()){
-            outDist = s_MaxF32;
-            outGrad = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-            return;
-        }
-        const VectorSingle bMin(this.boundsMin, 0.0f);
-        const VectorSingle bMax(this.boundsMax, 0.0f);
-        const VectorSingle clampedP = Clamp(VectorSingle(localP, 0.0f), bMin, bMax);
-        const VectorSingle rel = (clampedP - bMin) * VectorSingle(this.invCellSize, 0.0f);
+        outClampedP = Clamp(VectorSingle(localP, 0.0f), bMin, bMax);
+        const VectorSingle rel = (outClampedP - bMin) * VectorSingle(this.invCellSize, 0.0f);
         const VectorSingle maxIdxF(cast<f32>(this.dimX - 2u), cast<f32>(this.dimY - 2u), cast<f32>(this.dimZ - 2u), 0.0f);
         const VectorSingle idxF = Clamp(Floor(Max(rel, VectorSingle(0.0f))), VectorSingle(0.0f), maxIdxF);
         const u32 x0 = cast<u32>(idxF.x);
@@ -2441,8 +2373,36 @@ class SdfShape{
         const f32 dy1 = cxVec.w - cxVec.z;
         const f32 c0 = cxVec.x + dy0 * ty;
         const f32 c1 = cxVec.z + dy1 * ty;
-        const f32 dGrid = c0 + (c1 - c0) * tz;
+        outDistGrid = c0 + (c1 - c0) * tz;
 
+        const f32 omtz = 1.0f - tz;
+        const f32 dx0 = dxVec.x + (dxVec.y - dxVec.x) * ty;
+        const f32 dx1 = dxVec.z + (dxVec.w - dxVec.z) * ty;
+        outRawGradUnscaled = VectorSingle(dx0 * omtz + dx1 * tz, dy0 * omtz + dy1 * tz, c1 - c0, 0.0f);
+        return true;
+    }
+
+    public f32 sampleDistance(in VectorSingle localP)const{
+        VectorSingle clampedP(0.0f);
+        f32 dGrid = s_MaxF32;
+        VectorSingle rawGradUnscaled(0.0f);
+        if(!this.sampleVoxelTrilinear(localP, clampedP, dGrid, rawGradUnscaled))
+            return s_MaxF32;
+        const f32 outDistSq = Vector3LengthSq(VectorSingle(localP, 0.0f) - clampedP).x;
+        if(outDistSq > 1.0e-12f)
+            return Max(dGrid, 0.0f) + Sqrt(outDistSq) - this.margin;
+        return dGrid - this.margin;
+    }
+
+    public void sampleDistanceAndGradient(in VectorSingle localP, mut f32 outDist, mut VectorSingle outGrad)const{
+        VectorSingle clampedP(0.0f);
+        f32 dGrid = s_MaxF32;
+        VectorSingle rawGradUnscaled(0.0f);
+        if(!this.sampleVoxelTrilinear(localP, clampedP, dGrid, rawGradUnscaled)){
+            outDist = s_MaxF32;
+            outGrad = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+            return;
+        }
         const VectorSingle outsideDelta = VectorSingle(localP, 0.0f) - clampedP;
         const f32 outDistSq = Vector3LengthSq(outsideDelta).x;
         if(outDistSq > 1.0e-12f)
@@ -2453,12 +2413,7 @@ class SdfShape{
             outGrad = SafeNormalizeVec3(outsideDelta, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             return;
         }
-
-        const f32 omtz = 1.0f - tz;
-        const f32 dx0 = dxVec.x + (dxVec.y - dxVec.x) * ty;
-        const f32 dx1 = dxVec.z + (dxVec.w - dxVec.z) * ty;
-        const VectorSingle rawGrad = VectorSingle(dx0 * omtz + dx1 * tz, dy0 * omtz + dy1 * tz, c1 - c0, 0.0f) * VectorSingle(this.invCellSize, 0.0f);
-        outGrad = SafeNormalizeVec3(rawGrad, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outGrad = SafeNormalizeVec3(rawGradUnscaled * VectorSingle(this.invCellSize, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     }
 
     public VectorSingle sampleGradient(in VectorSingle localP)const{

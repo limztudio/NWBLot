@@ -95,30 +95,14 @@ template<typename PathArenaT>
     if(externalSourceCollectors.empty())
         return true;
 
-    Optional<Core::Metascript::MetaArena> parseArena;
-    Optional<Core::Metascript::Document> parsedDoc;
-    b8 attemptedParse = false;
-    b8 parsedOk = false;
-    struct LocalParseThunk final{
-        AStringView metaText;
-        Optional<Core::Metascript::MetaArena>* arena = nullptr;
-        Optional<Core::Metascript::Document>* doc = nullptr;
-        b8* attempted = nullptr;
-        b8* ok = nullptr;
-    };
-    LocalParseThunk parseThunk{ metaText, &parseArena, &parsedDoc, &attemptedParse, &parsedOk };
-    const auto localEnsureDoc = [](void* const user) -> const Core::Metascript::Document*{
-        auto* const thunk = static_cast<LocalParseThunk*>(user);
-        if(!*thunk->attempted){
-            *thunk->attempted = true;
-            thunk->arena->emplace(Name("cook_meta/ext_parse"));
-            thunk->doc->emplace(**thunk->arena);
-            *thunk->ok = (*thunk->doc)->parse(thunk->metaText);
-        }
-        return *thunk->ok ? &**thunk->doc : nullptr;
-    };
-    const CookMetadataDetail::EnsureCookParsedDocumentFunction effectiveEnsureDoc = (ensureParsedDocument != nullptr) ? ensureParsedDocument : localEnsureDoc;
-    void* const effectiveEnsureUser = (ensureParsedDocument != nullptr) ? ensureParsedDocumentUser : &parseThunk;
+    CookMetadataDetail::LazyCookDocumentParser<Core::Metascript::MetaArena> localParser;
+    localParser.metaText = metaText;
+    localParser.arenaName = Name("cook_meta/ext_parse");
+    const CookMetadataDetail::EnsureCookParsedDocumentFunction effectiveEnsureDoc =
+        (ensureParsedDocument != nullptr)
+        ? ensureParsedDocument
+        : &CookMetadataDetail::LazyCookDocumentParser<Core::Metascript::MetaArena>::Ensure;
+    void* const effectiveEnsureUser = (ensureParsedDocument != nullptr) ? ensureParsedDocumentUser : &localParser;
 
     const CookExternalSourceCollectContext collectContext{
         discoveredNwbFile,
@@ -180,8 +164,6 @@ template<typename PathArenaT>
 
         CookMetadataDetail::CookExternalSourceDigestCache::Entry cachedEntry;
         if(externalDigestCache != nullptr && externalDigestCache->find(canonicalView, cachedEntry)){
-            if(!cachedEntry.ok)
-                return false;
             const u8 present = cachedEntry.exists ? 1u : 0u;
             AppendPOD(shaInput, present);
             if(cachedEntry.exists)
@@ -196,7 +178,7 @@ template<typename PathArenaT>
         AppendPOD(shaInput, present);
         if(!*exists){
             if(externalDigestCache != nullptr)
-                externalDigestCache->insert(canonicalView, CookMetadataDetail::CookExternalSourceDigestCache::Entry{ {}, true, false });
+                externalDigestCache->insert(canonicalView, CookMetadataDetail::CookExternalSourceDigestCache::Entry{ {}, false });
             continue;
         }
         Sha256Digest digest{};
@@ -208,7 +190,7 @@ template<typename PathArenaT>
             digest = ComputeSha256(BinaryByteView{ extBytes.data(), extBytes.size() });
         }
         if(externalDigestCache != nullptr)
-            externalDigestCache->insert(canonicalView, CookMetadataDetail::CookExternalSourceDigestCache::Entry{ digest, true, true });
+            externalDigestCache->insert(canonicalView, CookMetadataDetail::CookExternalSourceDigestCache::Entry{ digest, true });
         AppendPOD(shaInput, digest);
     }
     return true;

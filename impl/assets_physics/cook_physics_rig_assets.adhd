@@ -315,15 +315,7 @@ b8 ParseRigFractureCollectionFromMap(
     b8 useHierarchy = false;
     u32 level2SiteCount = 0u;
     u32 seedOffset = 97u;
-    b8 hasSourceMesh = false;
-    StringView sourceMesh = "";
-    b8 hasSourceTransformOrFilter = false;
-    VectorSingle sourceScale(1.0f, 1.0f, 1.0f, 0.0f);
-    VectorSingle sourceRotation(0.0f, 0.0f, 0.0f, 1.0f);
-    u32 srcRotFieldCount = 0u;
-    VectorSingle sourceOffset(0.0f);
-    StringView sourceSubmesh = "";
-    b8 sourceNormalizeUnits = false;
+    PhysicsSourceMeshOptions srcOpts;
     Vector<f32x4> vertices;
     VectorSingle halfExtents(0.5f, 0.5f, 0.5f, 0.0f);
     b8 hasHalfExtents = false;
@@ -331,9 +323,7 @@ b8 ParseRigFractureCollectionFromMap(
 
     if(!mapVal.forEachMapEntry(lambda[
         in file, in prefix, mut params, mut useHierarchy, mut level2SiteCount, mut seedOffset,
-        mut hasSourceMesh, mut sourceMesh, mut hasSourceTransformOrFilter,
-        mut sourceScale, mut sourceRotation, mut srcRotFieldCount, mut sourceOffset,
-        mut sourceSubmesh, mut sourceNormalizeUnits, mut vertices,
+        mut srcOpts, mut vertices,
         mut halfExtents, mut hasHalfExtents, mut hasImpactLocalPoint
     ](in StringView key, in MetascriptValue fieldVal) -> b8{
         if(key == "pattern") return ParseFracturePatternTypeValue(file, fieldVal, prefix, params.pattern);
@@ -343,10 +333,9 @@ b8 ParseRigFractureCollectionFromMap(
         if(key == "min_chunk_volume_ratio") return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.minChunkVolumeRatio);
         if(key == "impact_point_bias") return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.impactPointBias);
         if(key == "impact_local_point"){
-            VectorSingle v(0.0f);
-            if(!DecodePhysicsFloat3Value(file, fieldVal, prefix, key, v))
-                return false;
-            params.impactLocalPoint = f32x4(v, 0.0f);
+            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
+            if(!v.has_value()) return false;
+            params.impactLocalPoint = v.value();
             hasImpactLocalPoint = true;
             return true;
         }
@@ -361,39 +350,10 @@ b8 ParseRigFractureCollectionFromMap(
             return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, halfExtents);
         }
         if(key == "vertices") return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, vertices);
-        if(key == "source_mesh"){
-            const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!srcRes.has_value())
-                return false;
-            sourceMesh = srcRes.value();
-            hasSourceMesh = true;
-            return true;
-        }
-        if(key == "source_scale"){
-            hasSourceTransformOrFilter = true;
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, sourceScale);
-        }
-        if(key == "source_offset"){
-            hasSourceTransformOrFilter = true;
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, sourceOffset);
-        }
-        if(key == "source_submesh"){
-            hasSourceTransformOrFilter = true;
-            const Expected<StringView> subRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!subRes.has_value())
-                return false;
-            sourceSubmesh = subRes.value();
-            return true;
-        }
-        if(key == "source_normalize_units"){
-            hasSourceTransformOrFilter = true;
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, sourceNormalizeUnits);
-        }
-        b8 srcRotOk = false;
-        if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "source_rotation", "source_rotation_euler", "source_rotation_euler_degrees", srcRotFieldCount, sourceRotation, srcRotOk)){
-            hasSourceTransformOrFilter = true;
-            return srcRotOk;
-        }
+        b8 srcHandled = false;
+        const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled);
+        if(srcHandled)
+            return srcOk;
         error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
         return false;
     }))
@@ -401,11 +361,9 @@ b8 ParseRigFractureCollectionFromMap(
 
     if(hasImpactLocalPoint)
         params.hasImpactPoint = true;
-    if(hasSourceTransformOrFilter && !hasSourceMesh){
-        error("{} '{}': 'source_*' fields require 'source_mesh'", prefix, PathToString(file));
+    if(!ValidatePhysicsSourceMeshOptions(file, prefix, srcOpts, srcOpts.hasSourceMesh))
         return false;
-    }
-    if((hasSourceMesh && !vertices.empty()) || ((hasSourceMesh || !vertices.empty()) && hasHalfExtents)){
+    if((srcOpts.hasSourceMesh && !vertices.empty()) || ((srcOpts.hasSourceMesh || !vertices.empty()) && hasHalfExtents)){
         error("{} '{}': 'source_mesh', 'vertices', and 'half_extents' are mutually exclusive", prefix, PathToString(file));
         return false;
     }
@@ -415,10 +373,10 @@ b8 ParseRigFractureCollectionFromMap(
     }
 
     HullShape rootHull;
-    if(hasSourceMesh){
+    if(srcOpts.hasSourceMesh){
         Vector<u32> dummyIndices;
         Vector<u16> dummyTriMats;
-        if(!LoadPhysicsSourceMesh(file, sourceMesh, sourceScale, sourceRotation, sourceOffset, sourceSubmesh, sourceNormalizeUnits, prefix, vertices, dummyIndices, dummyTriMats))
+        if(!LoadPhysicsSourceMeshWithOptions(file, srcOpts, prefix, vertices, dummyIndices, dummyTriMats))
             return false;
     }
     if(!vertices.empty()){
@@ -493,7 +451,7 @@ Expected<FractureCookEntry> ParseFractureCookMetadata(in Name virtualPath, in Pa
     if(!ParseRigFractureCollectionFromMap(file, value, s_FractureDiagnosticPrefix, entry.collection))
         return MakeUnexpected(Failure());
 
-    if(entry.virtualPath == s_NameNone || !PhysicsRigBinaryCodec().validateFractureCollection(entry.collection, entry.virtualPath))
+    if(!PhysicsRigBinaryCodec().validateFractureCollection(entry.collection, entry.virtualPath))
         return MakeUnexpected(Failure());
     entry.validated = true;
     return entry;
@@ -727,20 +685,12 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
     in Func<64u, b8(in StringView, in MetascriptValue, mut b8)> onExtraField,
     in Func<64u, b8(in usize, in usize, in StringView, in MetascriptValue, mut b8)> onAttachmentExtraField
 ){
-    b8 hasSourceMesh = false;
-    StringView sourceMesh = "";
     StringView meshMode = "cloth";
     f32 tetCellSize = 0.25f;
     SoftBodyMeshCreateParams meshParams;
     b8 hasSourceTetMesh = false;
     StringView sourceTetMesh = "";
-    b8 hasSourceTransformOrFilter = false;
-    VectorSingle sourceScale(1.0f, 1.0f, 1.0f, 0.0f);
-    VectorSingle sourceRotation(0.0f, 0.0f, 0.0f, 1.0f);
-    u32 srcRotFieldCount = 0u;
-    VectorSingle sourceOffset(0.0f);
-    StringView sourceSubmesh = "";
-    b8 sourceNormalizeUnits = false;
+    PhysicsSourceMeshOptions srcOpts;
     f32 tetTotalMass = 4.0f;
     f32 tetEdgeCompliance = 1.0e-4f;
     f32 tetVolumeCompliance = 1.0e-4f;
@@ -834,10 +784,8 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
 
     if(!mapVal.forEachMapEntry(lambda[
         in file, in prefix, mut outSb,
-        mut hasSourceMesh, mut sourceMesh, mut meshMode, mut tetCellSize, mut meshParams,
-        mut hasSourceTetMesh, mut sourceTetMesh, mut hasSourceTransformOrFilter,
-        mut sourceScale, mut sourceRotation, mut srcRotFieldCount, mut sourceOffset,
-        mut sourceSubmesh, mut sourceNormalizeUnits,
+        mut meshMode, mut tetCellSize, mut meshParams,
+        mut hasSourceTetMesh, mut sourceTetMesh, mut srcOpts,
         mut tetTotalMass, mut tetEdgeCompliance, mut tetVolumeCompliance, mut tetYoungsModulus, mut tetPoissonsRatio,
         mut hasClothGrid, mut hasTetraBox, mut hasExplicitTopology, mut generatedBody,
         mut fixedParticleList, mut hasFixedParticleList,
@@ -897,13 +845,6 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
         if(key == "collide_with_world"){ hasCollideWithWorld = true; return ReadPhysicsBoolValue(file, fieldVal, prefix, key, collideWithWorldVal); }
         if(key == "impact_event_threshold"){ hasImpactThreshold = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, impactThresholdVal); }
 
-        if(key == "source_mesh"){
-            const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!srcRes.has_value()) return false;
-            sourceMesh = srcRes.value();
-            hasSourceMesh = true;
-            return true;
-        }
         if(key == "mesh_mode"){
             const Expected<StringView> modeRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
             if(!modeRes.has_value()) return false;
@@ -940,24 +881,10 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
         if(key == "tet_youngs_modulus") return ReadPhysicsF32Value(file, fieldVal, prefix, key, tetYoungsModulus);
         if(key == "tet_poissons_ratio") return ReadPhysicsF32Value(file, fieldVal, prefix, key, tetPoissonsRatio);
 
-        if(key == "source_scale"){ hasSourceTransformOrFilter = true; return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, sourceScale); }
-        if(key == "source_offset"){ hasSourceTransformOrFilter = true; return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, sourceOffset); }
-        if(key == "source_submesh"){
-            hasSourceTransformOrFilter = true;
-            const Expected<StringView> subRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!subRes.has_value()) return false;
-            sourceSubmesh = subRes.value();
-            return true;
-        }
-        if(key == "source_normalize_units"){
-            hasSourceTransformOrFilter = true;
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, sourceNormalizeUnits);
-        }
-        b8 srcRotOk = false;
-        if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "source_rotation", "source_rotation_euler", "source_rotation_euler_degrees", srcRotFieldCount, sourceRotation, srcRotOk)){
-            hasSourceTransformOrFilter = true;
-            return srcRotOk;
-        }
+        b8 srcHandled = false;
+        const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled);
+        if(srcHandled)
+            return srcOk;
 
         if(key == "fixed_particles"){
             hasFixedParticleList = true;
@@ -1399,9 +1326,9 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                 if(!items[i].forEachMapEntry(lambda[in file, in prefix, mut gc](in StringView gKey, in MetascriptValue gVal) -> b8{
                     if(gKey == "particle_index") return ReadPhysicsU32Value(file, gVal, prefix, gKey, gc.particleIndex);
                     if(gKey == "target_position"){
-                        VectorSingle v(0.0f);
-                        if(!DecodePhysicsFloat3Value(file, gVal, prefix, gKey, v)) return false;
-                        gc.targetPosition = f32x4(v, 0.0f);
+                        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, gVal, prefix, gKey, 0.0f);
+                        if(!v.has_value()) return false;
+                        gc.targetPosition = v.value();
                         return true;
                     }
                     if(gKey == "stiffness") return ReadPhysicsF32Value(file, gVal, prefix, gKey, gc.stiffness);
@@ -1427,7 +1354,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
         return false;
 
     u32 generatorCount = 0u;
-    if(hasSourceMesh) ++generatorCount;
+    if(srcOpts.hasSourceMesh) ++generatorCount;
     if(hasSourceTetMesh) ++generatorCount;
     if(hasClothGrid) ++generatorCount;
     if(hasTetraBox) ++generatorCount;
@@ -1435,16 +1362,14 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
         error("{} '{}': soft body topology generators and explicit topology cannot be mixed", prefix, PathToString(file));
         return false;
     }
-    if(hasSourceTransformOrFilter && !hasSourceMesh && !hasSourceTetMesh){
-        error("{} '{}': 'source_*' fields require 'source_mesh' or 'source_tet_mesh'", prefix, PathToString(file));
+    if(!ValidatePhysicsSourceMeshOptions(file, prefix, srcOpts, srcOpts.hasSourceMesh || hasSourceTetMesh))
         return false;
-    }
 
-    if(hasSourceMesh){
+    if(srcOpts.hasSourceMesh){
         Vector<f32x4> verts4;
         Vector<u32> indices;
         Vector<u16> dummyTriMats;
-        if(!LoadPhysicsSourceMesh(file, sourceMesh, sourceScale, sourceRotation, sourceOffset, sourceSubmesh, sourceNormalizeUnits, prefix, verts4, indices, dummyTriMats))
+        if(!LoadPhysicsSourceMeshWithOptions(file, srcOpts, prefix, verts4, indices, dummyTriMats))
             return false;
         Vector<f32x3u> verts3;
         verts3.reserve(verts4.size());
@@ -1486,7 +1411,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
             return false;
         }
         Vector<u32> dummyIdx;
-        if(!ApplyNwbSourceMeshTransform(file, prefix, sourceScale, sourceRotation, sourceOffset, verts4, dummyIdx))
+        if(!ApplyNwbSourceMeshTransform(file, prefix, VectorSingle(srcOpts.sourceScale), VectorSingle(srcOpts.sourceRotation), VectorSingle(srcOpts.sourceOffset), verts4, dummyIdx))
             return false;
         if(!BuildSoftBodyFromExternalTetMesh(file, verts4, tetIndices, tetTotalMass, tetEdgeCompliance, tetVolumeCompliance, tetYoungsModulus, tetPoissonsRatio, prefix, generatedBody))
             return false;
@@ -1603,7 +1528,7 @@ Expected<SoftBodyCookEntry> ParseSoftBodyCookMetadata(in Name virtualPath, in Pa
     if(!ParseRigSoftBodyDataFromMap(file, value, s_SoftBodyDiagnosticPrefix, entry.softBody))
         return MakeUnexpected(Failure());
 
-    if(entry.virtualPath == s_NameNone || !PhysicsRigBinaryCodec().validateSoftBody(entry.softBody, entry.virtualPath))
+    if(!PhysicsRigBinaryCodec().validateSoftBody(entry.softBody, entry.virtualPath))
         return MakeUnexpected(Failure());
     entry.validated = true;
     return entry;
@@ -1644,53 +1569,6 @@ b8 ParseRigRagdollJointPresetValue(in Path file, in MetascriptValue fieldVal, in
     else{
         error("{} '{}': unsupported ragdoll joint preset '{}'", prefix, PathToString(file), s);
         return false;
-    }
-    return true;
-}
-
-b8 ParseRigRagdollSixDofAxesList(
-    in Path file,
-    in MetascriptValue listVal,
-    in StringView prefix,
-    mut Array<SixDofAxisConfig, 6u> outAxes
-){
-    if(!listVal.isList() || listVal.listView().size() != 6u){
-        error("{} '{}': field 'six_dof_axes' must be a list of 6 axis maps", prefix, PathToString(file));
-        return false;
-    }
-    const Span<MetascriptValue> items = listVal.listView();
-    for(usize ai = 0u; ai < 6u; ++ai){
-        if(!items[ai].isMap()){
-            error("{} '{}': 'six_dof_axes[{}]' must be a map", prefix, PathToString(file), ai);
-            return false;
-        }
-        mut SixDofAxisConfig ax = outAxes[ai];
-        if(!items[ai].forEachMapEntry(lambda[in file, in prefix, mut ax](in StringView key, in MetascriptValue fieldVal) -> b8{
-            if(key == "motion"){
-                const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-                if(!text.has_value()) return false;
-                if(text.value() == "locked") ax.motion = JointMotion::Locked;
-                else if(text.value() == "limited") ax.motion = JointMotion::Limited;
-                else if(text.value() == "free") ax.motion = JointMotion::Free;
-                else{
-                    error("{} '{}': field 'motion' must be 'locked', 'limited', or 'free'", prefix, PathToString(file));
-                    return false;
-                }
-                return true;
-            }
-            if(key == "lower_limit") return ReadPhysicsF32Value(file, fieldVal, prefix, key, ax.lowerLimit);
-            if(key == "upper_limit") return ReadPhysicsF32Value(file, fieldVal, prefix, key, ax.upperLimit);
-            if(key == "motor_target_velocity") return ReadPhysicsF32Value(file, fieldVal, prefix, key, ax.motorTargetVelocity);
-            if(key == "motor_target_position") return ReadPhysicsF32Value(file, fieldVal, prefix, key, ax.motorTargetPosition);
-            if(key == "max_motor_force") return ReadPhysicsF32Value(file, fieldVal, prefix, key, ax.maxMotorForce);
-            if(key == "spring_hertz") return ReadPhysicsF32Value(file, fieldVal, prefix, key, ax.springHertz);
-            if(key == "spring_damping_ratio") return ReadPhysicsF32Value(file, fieldVal, prefix, key, ax.springDampingRatio);
-            if(key == "enable_motor") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, ax.enableMotor);
-            if(key == "enable_spring") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, ax.enableSpring);
-            error("{} '{}': unsupported six_dof_axis field '{}'", prefix, PathToString(file), key);
-            return false;
-        }))
-            return false;
     }
     return true;
 }
@@ -1878,7 +1756,7 @@ b8 ParseRigRagdollBoneMap(in Path file, in MetascriptValue mapVal, in StringView
         if(key == "preset") return ParseRigRagdollJointPresetValue(file, fieldVal, prefix, outBone.preset);
         if(key == "apply_preset_on_create") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outBone.applyPresetOnCreate);
         if(key == "use_six_dof") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outBone.useSixDof);
-        if(key == "six_dof_axes") return ParseRigRagdollSixDofAxesList(file, fieldVal, prefix, outBone.sixDofAxes);
+        if(key == "six_dof_axes") return ParseSixDofAxesList(file, fieldVal, prefix, true, outBone.sixDofAxes);
         error("{} '{}': unsupported bone field '{}'", prefix, PathToString(file), key);
         return false;
     });
@@ -2141,7 +2019,7 @@ Expected<RagdollCookEntry> ParseRagdollCookMetadata(in Name virtualPath, in Path
     if(!ParseRigRagdollDataFromMap(file, value, s_RagdollDiagnosticPrefix, entry.ragdoll))
         return MakeUnexpected(Failure());
 
-    if(entry.virtualPath == s_NameNone || !PhysicsRigBinaryCodec().validateRagdoll(entry.ragdoll, entry.virtualPath))
+    if(!PhysicsRigBinaryCodec().validateRagdoll(entry.ragdoll, entry.virtualPath))
         return MakeUnexpected(Failure());
     entry.validated = true;
     return entry;
@@ -2828,7 +2706,7 @@ Expected<ArticulationCookEntry> ParseArticulationCookMetadata(in Name virtualPat
     if(!ParseRigArticulationDataFromMap(file, value, s_ArticulationDiagnosticPrefix, entry.articulation))
         return MakeUnexpected(Failure());
 
-    if(entry.virtualPath == s_NameNone || !PhysicsRigBinaryCodec().validateArticulation(entry.articulation, entry.virtualPath))
+    if(!PhysicsRigBinaryCodec().validateArticulation(entry.articulation, entry.virtualPath))
         return MakeUnexpected(Failure());
     entry.validated = true;
     return entry;
@@ -3151,7 +3029,7 @@ Expected<VehicleCookEntry> ParseVehicleCookMetadata(in Name virtualPath, in Path
     if(!ParseRigVehicleDataFromMap(file, value, s_VehicleDiagnosticPrefix, entry.vehicle))
         return MakeUnexpected(Failure());
 
-    if(entry.virtualPath == s_NameNone || !PhysicsRigBinaryCodec().validateVehicle(entry.vehicle, entry.virtualPath))
+    if(!PhysicsRigBinaryCodec().validateVehicle(entry.vehicle, entry.virtualPath))
         return MakeUnexpected(Failure());
     entry.validated = true;
     return entry;

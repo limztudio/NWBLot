@@ -181,6 +181,22 @@ void VerifyComponentPaddingRejection(in IComponent asset, mut IComponent badAsse
     EXPECT_FALSE(badAsset.loadComponentPayload(corrupt));
 }
 
+Entity AddTestPhysicsWorldConfig(
+    mut World world,
+    in VectorSingle gravity,
+    in f32 fixedDeltaTime,
+    in u32 subStepCount,
+    in b8 interpolateTransforms
+){
+    Entity cfgEnt = world.createEntity();
+    mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
+    cfg.gravity = f32x4(gravity, 0.0f);
+    cfg.fixedDeltaTime = fixedDeltaTime;
+    cfg.subStepCount = subStepCount;
+    cfg.interpolateTransforms = interpolateTransforms;
+    return cfgEnt;
+}
+
 void VerifyPhysicsEdgeCases_GenerationalHandleInvalidationAndReuse(){
     PhysicsWorld physWorld;
 
@@ -3187,10 +3203,7 @@ void VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp(){
         EcsTestWorld tw;
         mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
 
-        Entity cfgEnt = tw.world.createEntity();
-        mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
-        cfg.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-        cfg.subStepCount = 2u;
+        AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f), 1.0f / 60.0f, 2u, false);
 
         Entity bodyA = tw.world.createEntity();
         mut TransformComponent xfA = bodyA.addComponent<TransformComponent>();
@@ -3526,10 +3539,7 @@ void VerifyPhysicsEdgeCases_PostMergeEcsSyncAndLifecycle(){
     EcsTestWorld tw;
     mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
 
-    Entity cfgEnt = tw.world.createEntity();
-    mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
-    cfg.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-    cfg.subStepCount = 1u;
+    AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f), 1.0f / 60.0f, 1u, false);
 
     Entity cmEnt = tw.world.createEntity();
     cmEnt.addComponent<TransformComponent>();
@@ -3938,10 +3948,7 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
 
     {
         mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
-        Entity cfgEnt = tw.world.createEntity();
-        mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
-        cfg.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-        cfg.subStepCount = 1u;
+        AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f), 1.0f / 60.0f, 1u, false);
 
         Entity pEnt = tw.world.createEntity();
         mut TransformComponent pXf = pEnt.addComponent<TransformComponent>();
@@ -4298,9 +4305,7 @@ void VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle(){
     {
         EcsTestWorld tagTw;
         mut PhysicsSystem tagSys = tagTw.world.addSystem<PhysicsSystem>(tagTw.world);
-        Entity cfgEnt = tagTw.world.createEntity();
-        mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
-        cfg.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        AddTestPhysicsWorldConfig(tagTw.world, VectorSingle(0.0f), 1.0f / 60.0f, 4u, false);
 
         Entity readdEnt = tagTw.world.createEntity();
         readdEnt.addComponent<TransformComponent>();
@@ -4952,10 +4957,7 @@ void VerifyPhysicsEdgeCases_Wave6And7EcsAssetsAndDebugDrawEdgeCases(){
         EcsTestWorld tw;
         mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
 
-        Entity cfgEnt = tw.world.createEntity();
-        mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
-        cfg.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-        cfg.subStepCount = 1u;
+        Entity cfgEnt = AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f), 1.0f / 60.0f, 1u, false);
 
         Entity parentEnt = tw.world.createEntity();
         mut TransformComponent pXf = parentEnt.addComponent<TransformComponent>();
@@ -5417,10 +5419,8 @@ void VerifyPhysicsEdgeCases_Wave5Through8EdgeCases(){
         EcsTestWorld tw;
         mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
 
-        Entity cfgEnt = tw.world.createEntity();
-        mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
-        cfg.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-        cfg.subStepCount = 1u;
+        Entity cfgEnt = AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f), 1.0f / 60.0f, 1u, false);
+        mut PhysicsWorldConfigComponent cfg = cfgEnt.getComponent<PhysicsWorldConfigComponent>();
 
         Entity dynEnt = tw.world.createEntity();
         dynEnt.addComponent<TransformComponent>().position = f32x4(0.0f, 4.0f, 0.0f, 0.0f);
@@ -6351,11 +6351,7 @@ void VerifyPhysicsEdgeCases_Phase2C1EcsAssetsAndSubsystems(){
     {
         EcsTestWorld tw;
         mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
-        Entity cfgEnt = tw.world.createEntity();
-        mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
-        cfg.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-        cfg.fixedDeltaTime = 1.0f / 30.0f;
-        cfg.interpolateTransforms = true;
+        AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f), 1.0f / 30.0f, 4u, true);
 
         Entity staticParent = tw.world.createEntity();
         staticParent.addComponent<TransformComponent>().position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -9072,13 +9068,7 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
         mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
         physSys.setPublishEventsToMessageBus(true);
 
-        Entity cfgEnt = tw.world.createEntity();
-        {
-            mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
-            cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
-            cfg.fixedDeltaTime = dt;
-            cfg.subStepCount = 1u;
-        }
+        AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f, -9.81f, 0.0f, 0.0f), dt, 1u, false);
 
         const u32 scopeA = physSys.allocateEntityNameScope();
         const u32 scopeB = physSys.allocateEntityNameScope();
@@ -9273,12 +9263,7 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
         EcsTestWorld tw;
         mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
 
-        Entity cfgEnt = tw.world.createEntity();
-        {
-            mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
-            cfg.fixedDeltaTime = dt;
-            cfg.subStepCount = 1u;
-        }
+        AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f, -9.81f, 0.0f, 0.0f), dt, 1u, false);
 
         Entity ent = tw.world.createEntity();
         ent.addComponent<TransformComponent>().position = f32x4(0.0f, 2.0f, 0.0f, 0.0f);
@@ -9411,14 +9396,7 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
         mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
         physSys.setPublishEventsToMessageBus(true);
 
-        Entity cfgEnt = tw.world.createEntity();
-        {
-            mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
-            cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
-            cfg.fixedDeltaTime = dt;
-            cfg.subStepCount = 1u;
-            cfg.interpolateTransforms = false;
-        }
+        Entity cfgEnt = AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f, -9.81f, 0.0f, 0.0f), dt, 1u, false);
 
         Entity floorEnt = tw.world.createEntity();
         floorEnt.addComponent<TransformComponent>().position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
@@ -9613,13 +9591,7 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
         mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
         physSys.setPublishEventsToMessageBus(true);
 
-        Entity cfgEnt = tw.world.createEntity();
-        {
-            mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
-            cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
-            cfg.fixedDeltaTime = dt;
-            cfg.subStepCount = 1u;
-        }
+        AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f, -9.81f, 0.0f, 0.0f), dt, 1u, false);
 
         Entity fluidEnt = tw.world.createEntity();
         fluidEnt.addComponent<TransformComponent>().position = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
@@ -10583,14 +10555,7 @@ void VerifyPhysicsEdgeCases_Wave3BDebugDrawAndSubsystems(){
     {
         EcsTestWorld tw;
         mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
-        Entity cfgEnt = tw.world.createEntity();
-        {
-            mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
-            cfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
-            cfg.fixedDeltaTime = dt;
-            cfg.subStepCount = 1u;
-            cfg.interpolateTransforms = true;
-        }
+        AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f, -9.81f, 0.0f, 0.0f), dt, 1u, true);
 
         Entity floorEnt = tw.world.createEntity();
         floorEnt.addComponent<TransformComponent>().position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
@@ -10914,13 +10879,7 @@ void VerifyPhysicsEdgeCases_Wave4BPhysicsCrossEngineBridges(){
 
         EcsTestWorld tw;
         mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
-        Entity cfgEnt = tw.world.createEntity();
-        {
-            mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
-            cfg.fixedDeltaTime = dt;
-            cfg.interpolateTransforms = true;
-            cfg.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-        }
+        AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f), dt, 4u, true);
 
         Entity skelAutoEnt = tw.world.createEntity();
         skelAutoEnt.addComponent<TransformComponent>();
@@ -11010,13 +10969,7 @@ void VerifyPhysicsEdgeCases_Wave4BPhysicsCrossEngineBridges(){
     {
         EcsTestWorld tw;
         mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
-        Entity cfgEnt = tw.world.createEntity();
-        {
-            mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
-            cfg.fixedDeltaTime = dt;
-            cfg.interpolateTransforms = true;
-            cfg.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-        }
+        AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f), dt, 4u, true);
 
         Entity sleepProxy0 = tw.world.createEntity();
         sleepProxy0.addComponent<TransformComponent>();
@@ -11130,12 +11083,7 @@ void VerifyPhysicsEdgeCases_Wave4BPhysicsCrossEngineBridges(){
     {
         EcsTestWorld tw;
         mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
-        Entity cfgEnt = tw.world.createEntity();
-        {
-            mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
-            cfg.fixedDeltaTime = dt;
-            cfg.interpolateTransforms = true;
-        }
+        AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f, -9.81f, 0.0f, 0.0f), dt, 4u, true);
 
         Entity floorEnt = tw.world.createEntity();
         floorEnt.addComponent<TransformComponent>().position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);

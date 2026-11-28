@@ -75,7 +75,7 @@ void main(const uint3 dispatchThreadId : SV_DispatchThreadID){
     if(!nwbBvhNodeIsLeaf(node))
         return;
 
-    const float finiteMax = asfloat(NWB_FLOAT_MAX_BITS);
+    const float finiteMax = NWB_FLOAT_MAX;
     float3 worldMin = -finiteMax;
     float3 worldMax = finiteMax;
     const uint instance = nwbBvhLeafPrimitive(node);

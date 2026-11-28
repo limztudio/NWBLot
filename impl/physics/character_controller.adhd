@@ -124,39 +124,6 @@ b8 CharacterScaleIsUnit(in VectorSingle scaleVec){
         && Abs(VectorSingle(scaleVec.z - 1.0f)).x <= 1.0e-5f;
 }
 
-f32 ComputeCharacterAnisotropicFrictionScale(
-    in SurfaceMaterial mat,
-    in VectorSingle shapeRot,
-    in VectorSingle surfNormal,
-    in VectorSingle tangentDir
-){
-    if(mat.anisotropicFriction.w == 0.0f || !IsFinite(VectorSingle(mat.anisotropicFriction).xyz) || !IsFinite(VectorSingle(mat.frictionDirection).xyz))
-        return 1.0f;
-    const VectorSingle tDir = SafeNormalizeVec3(tangentDir - surfNormal * Vector3Dot(tangentDir, surfNormal).x, VectorSingle(0.0f));
-    if(Vector3LengthSq(tDir).x <= 1.0e-10f)
-        return 1.0f;
-    const VectorSingle dirW = SafeNormalizeVec3(Vector3Rotate(VectorSingle(mat.frictionDirection, 0.0f), shapeRot), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-    const VectorSingle proj = dirW - surfNormal * Vector3Dot(dirW, surfNormal).x;
-    const b8 hasTanProj = Vector3LengthSq(proj).x > 1.0e-10f;
-    const VectorSingle afVec = Max(VectorSingle(mat.anisotropicFriction.x, mat.anisotropicFriction.y, mat.anisotropicFriction.z, 0.0f), VectorSingle(0.0f));
-    if(Abs(VectorSingle(afVec.z - 1.0f)).x <= 1.0e-6f && hasTanProj){
-        const VectorSingle outT1 = SafeNormalizeVec3(proj, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-        const VectorSingle outT2 = SafeNormalizeVec3(Cross(surfNormal, outT1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-        const f32 c1 = Vector3Dot(tDir, outT1).x;
-        const f32 c2 = Vector3Dot(tDir, outT2).x;
-        return Sqrt(afVec.x * afVec.x * c1 * c1 + afVec.y * afVec.y * c2 * c2);
-    }
-    VectorSingle refUp(0.0f, 1.0f, 0.0f, 0.0f);
-    if(Abs(Vector3Dot(dirW, refUp)).x > 0.99f)
-        refUp = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-    const VectorSingle e2 = SafeNormalizeVec3(Cross(dirW, refUp), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-    const VectorSingle e1 = SafeNormalizeVec3(Cross(e2, dirW), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    const f32 c0 = Vector3Dot(tDir, dirW).x;
-    const f32 c1 = Vector3Dot(tDir, e1).x;
-    const f32 c2 = Vector3Dot(tDir, e2).x;
-    return Sqrt(afVec.x * afVec.x * c0 * c0 + afVec.y * afVec.y * c1 * c1 + afVec.z * afVec.z * c2 * c2);
-}
-
 VectorSingle ComputeBodyWorldShapeRotation(in PhysicsWorld world, in BodyId bodyId, in Shape shape){
     VectorSingle rot(0.0f, 0.0f, 0.0f, 1.0f);
     if(bodyId.valid() && world.isValidBody(bodyId)){
@@ -1430,7 +1397,7 @@ class CharacterController{
         f32 matStat = this.groundMaterial.staticFriction;
         if(matStat < 0.0f)
             matStat = this.groundMaterial.friction;
-        const f32 aniso = ComputeCharacterAnisotropicFrictionScale(this.groundMaterial, VectorSingle(this.m_groundShapeRot), surfNormal, moveDir);
+        const f32 aniso = ComputeAnisotropicFrictionScaleAlongDir(this.groundMaterial, VectorSingle(this.m_groundShapeRot), surfNormal, moveDir);
         outMuKinetic = Max(0.0f, CombineMaterialWithMode(charMu, Max(0.0f, this.groundMaterial.friction), fricMode) * aniso);
         outMuStatic = Max(outMuKinetic, CombineMaterialWithMode(charMu, Max(0.0f, matStat), fricMode) * aniso);
     }

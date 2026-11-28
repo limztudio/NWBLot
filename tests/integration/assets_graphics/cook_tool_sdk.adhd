@@ -55,9 +55,6 @@ extern void CountGraphicsNativeBytes(mut CountingByteOutput counter, in Platform
 [cpp_header("<core/assets/input_list.h>"), cpp_name("::NWB::Core::Assets::EncodeAssetInputList")]
 extern Expected<PathScratchString> EncodeGraphicsInputs(in auto inputs, mut auto scratch);
 
-[cpp_header("<core/assets/cook_dependency_registry.h>"), cpp_name("::Move")]
-extern CookDependencyRegistry MoveGraphicsRegistry(mut CookDependencyRegistry source);
-
 [cpp_header("<core/assets/cook_metadata_internal.h>"), cpp_name("::std::pair<::NWB::Core::Assets::CookMetadataDetail::DiscoveredPathSet::iterator, bool>")]
 extern class InsertedPath{ b8 second; };
 [cpp_header("<core/assets/cook_metadata_internal.h>"), cpp_name("::NWB::Core::Assets::CookMetadataDetail::DiscoveredPathSet")]

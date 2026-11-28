@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/physics/snapshot.adhd>
 #include <impl/ecs_physics/system_sync.adhd>
 #include <impl/ecs_scene/camera.adhd>
 
@@ -57,7 +56,6 @@ class PhysicsDebugDrawStats{
     public u32 emittedLines = 0u;
     public u32 droppedLines = 0u;
     public b8 truncated = false;
-    public f32 lineThickness = 1.5f;
 }
 
 class PhysicsDebugLabel{
@@ -625,8 +623,6 @@ class PhysicsDebugDrawScratch{
     public HashMap<EntityID, FluidVolume> transformedFluidCache;
     public HashMap<EntityID, ForceField> transformedForceFieldCache;
     public HashMap<EntityID, EcsResolvedNamedEntityCacheEntry> ragdollSkeletonNameCache;
-    public FluidVolume fluidVolumeScratch;
-    public ForceField forceFieldScratch;
     public u32 bodyPoseStamp = 0u;
 
     public void beginBodyPosePass(in usize bodyCount){

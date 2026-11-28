@@ -190,6 +190,32 @@ u32 MergeIslandsInWorldWithGraph(
     return MergeIslandsInWorld(bodies, islands, freeIslandIds, sets, contacts, joints, islandIdA, islandIdB);
 }
 
+u32 ResolveOrMergeConstraintTargetIsland(
+    mut ConstraintGraph graph,
+    mut Vector<Body> bodies,
+    mut Vector<Island> islands,
+    mut Vector<u32> freeIslandIds,
+    mut Vector<SolverSet> sets,
+    mut Vector<u32> freeSolverSetIds,
+    mut Vector<Contact> contacts,
+    mut Vector<Joint> joints,
+    in u32 bodyIdA,
+    in u32 bodyIdB
+){
+    WakeBodyWithGraph(graph, bodies, islands, sets, freeSolverSetIds, contacts, bodyIdA);
+    WakeBodyWithGraph(graph, bodies, islands, sets, freeSolverSetIds, contacts, bodyIdB);
+
+    const u32 islandA = bodies[bodyIdA].islandId;
+    const u32 islandB = bodies[bodyIdB].islandId;
+    if(islandA != s_NullIndex && islandB != s_NullIndex)
+        return MergeIslandsInWorldWithGraph(graph, bodies, islands, freeIslandIds, sets, freeSolverSetIds, contacts, joints, islandA, islandB);
+    if(islandA != s_NullIndex)
+        return islandA;
+    if(islandB != s_NullIndex)
+        return islandB;
+    return s_NullIndex;
+}
+
 void LinkContactToIslandWithGraph(
     mut ConstraintGraph graph,
     mut Vector<Body> bodies,
@@ -207,20 +233,7 @@ void LinkContactToIslandWithGraph(
 
     const u32 bodyIdA = contact.edges[0u].bodyId;
     const u32 bodyIdB = contact.edges[1u].bodyId;
-    WakeBodyWithGraph(graph, bodies, islands, sets, freeSolverSetIds, contacts, bodyIdA);
-    WakeBodyWithGraph(graph, bodies, islands, sets, freeSolverSetIds, contacts, bodyIdB);
-
-    const u32 islandA = bodies[bodyIdA].islandId;
-    const u32 islandB = bodies[bodyIdB].islandId;
-
-    u32 targetIsland = s_NullIndex;
-    if(islandA != s_NullIndex && islandB != s_NullIndex)
-        targetIsland = MergeIslandsInWorldWithGraph(graph, bodies, islands, freeIslandIds, sets, freeSolverSetIds, contacts, joints, islandA, islandB);
-    else if(islandA != s_NullIndex)
-        targetIsland = islandA;
-    else if(islandB != s_NullIndex)
-        targetIsland = islandB;
-
+    const u32 targetIsland = ResolveOrMergeConstraintTargetIsland(graph, bodies, islands, freeIslandIds, sets, freeSolverSetIds, contacts, joints, bodyIdA, bodyIdB);
     if(targetIsland == s_NullIndex)
         return;
 
@@ -252,20 +265,7 @@ void LinkJointToIslandWithGraph(
 
     const u32 bodyIdA = joint.edges[0u].bodyId;
     const u32 bodyIdB = joint.edges[1u].bodyId;
-    WakeBodyWithGraph(graph, bodies, islands, sets, freeSolverSetIds, contacts, bodyIdA);
-    WakeBodyWithGraph(graph, bodies, islands, sets, freeSolverSetIds, contacts, bodyIdB);
-
-    const u32 islandA = bodies[bodyIdA].islandId;
-    const u32 islandB = bodies[bodyIdB].islandId;
-
-    u32 targetIsland = s_NullIndex;
-    if(islandA != s_NullIndex && islandB != s_NullIndex)
-        targetIsland = MergeIslandsInWorldWithGraph(graph, bodies, islands, freeIslandIds, sets, freeSolverSetIds, contacts, joints, islandA, islandB);
-    else if(islandA != s_NullIndex)
-        targetIsland = islandA;
-    else if(islandB != s_NullIndex)
-        targetIsland = islandB;
-
+    const u32 targetIsland = ResolveOrMergeConstraintTargetIsland(graph, bodies, islands, freeIslandIds, sets, freeSolverSetIds, contacts, joints, bodyIdA, bodyIdB);
     if(targetIsland == s_NullIndex)
         return;
 

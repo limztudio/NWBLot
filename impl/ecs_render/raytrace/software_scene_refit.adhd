@@ -520,9 +520,7 @@ Expected<SoftwareSceneRefitGraphTasks> DeclareSoftwareSceneRefit(
         snapshot.deref().inputUavDescriptor,
         cast<u32>(size_of<SoftwareSceneRefitInstanceGpu>() / size_of<f32x4>()),
         GpuTaskGraphInstanceTransformPatchLayout::Affine3x4ObjectToWorld,
-        0u,
         Name("shadow.prepare.sw_bvh_refit.physics_patch"),
-        true,
         true,
         graph,
         refitDependency

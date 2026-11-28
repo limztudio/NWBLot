@@ -156,16 +156,6 @@ class CollisionMeshBvhNodeBinary{
     public f32x3_u32 aabbMaxRight(0.0f, 0.0f, 0.0f, 0u);
 }
 
-[serialize]
-class CollisionMeshU16Binary{
-    public u16 value = 0u;
-}
-
-[serialize]
-class CollisionMeshU32Binary{
-    public u32 value = 0u;
-}
-
 const u32 s_SdfFlagIsClosed = 0x01u;
 
 [serialize]
@@ -243,7 +233,126 @@ class CompoundAssetChildBinary{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u8 s_SixDofAxisFlagEnableMotor = 0x01u;
+const u8 s_SixDofAxisFlagEnableSpring = 0x02u;
+
+b8 ValidateSixDofAxes(in Array<SixDofAxisConfig, 6u> axes){
+    for(usize k = 0u; k < 6u; ++k){
+        in SixDofAxisConfig cfg = axes[k];
+        if(cast<u8>(cfg.motion) >= cast<u8>(JointMotion::kCount))
+            return false;
+        if(!IsFinite(VectorSingle(cfg.lowerLimit, cfg.upperLimit, cfg.motorTargetVelocity, cfg.motorTargetPosition)))
+            return false;
+        if(!IsFinite(VectorSingle(cfg.maxMotorForce, cfg.springHertz, cfg.springDampingRatio, 0.0f)))
+            return false;
+        if(cfg.upperLimit < cfg.lowerLimit || cfg.maxMotorForce < 0.0f || cfg.springHertz < 0.0f || cfg.springDampingRatio < 0.0f)
+            return false;
+    }
+    return true;
+}
+
+void PackSixDofAxisBinary(
+    in SixDofAxisConfig cfg,
+    in usize axisIndex,
+    mut u8 outMotion,
+    mut u8 outFlag,
+    mut Array<f32, 42u> outParams
+){
+    outMotion = cast<u8>(cfg.motion);
+    u8 axisFlags = 0u;
+    if(cfg.enableMotor) axisFlags |= s_SixDofAxisFlagEnableMotor;
+    if(cfg.enableSpring) axisFlags |= s_SixDofAxisFlagEnableSpring;
+    outFlag = axisFlags;
+    const usize pBase = axisIndex * 7u;
+    outParams[pBase + 0u] = cfg.lowerLimit;
+    outParams[pBase + 1u] = cfg.upperLimit;
+    outParams[pBase + 2u] = cfg.motorTargetVelocity;
+    outParams[pBase + 3u] = cfg.motorTargetPosition;
+    outParams[pBase + 4u] = cfg.maxMotorForce;
+    outParams[pBase + 5u] = cfg.springHertz;
+    outParams[pBase + 6u] = cfg.springDampingRatio;
+}
+
+b8 UnpackSixDofAxisBinary(
+    in u8 motion,
+    in u8 flag,
+    in Array<f32, 42u> params,
+    in usize axisIndex,
+    mut SixDofAxisConfig outCfg
+){
+    if(motion >= cast<u8>(JointMotion::kCount) || (flag & 0xfcu) != 0u)
+        return false;
+    outCfg.motion = cast<JointMotion>(motion);
+    outCfg.enableMotor = (flag & s_SixDofAxisFlagEnableMotor) != 0u;
+    outCfg.enableSpring = (flag & s_SixDofAxisFlagEnableSpring) != 0u;
+    const usize pBase = axisIndex * 7u;
+    outCfg.lowerLimit = params[pBase + 0u];
+    outCfg.upperLimit = params[pBase + 1u];
+    outCfg.motorTargetVelocity = params[pBase + 2u];
+    outCfg.motorTargetPosition = params[pBase + 3u];
+    outCfg.maxMotorForce = params[pBase + 4u];
+    outCfg.springHertz = params[pBase + 5u];
+    outCfg.springDampingRatio = params[pBase + 6u];
+    return true;
+}
+
+void AppendAssetRefList<T>(in Vector<AssetRef<T>> refs, mut Vector<u8> outBinary){
+    for(usize i = 0u; i < refs.size(); ++i)
+        AppendPOD(outBinary, refs[i].name().hash());
+}
+
+b8 ReadAssetRefList<T>(in Span<u8> binary, in u32 count, mut usize inOutCursor, mut Vector<AssetRef<T>> outRefs){
+    outRefs.clear();
+    outRefs.resize(count);
+    for(u32 i = 0u; i < count; ++i){
+        const Expected<NameHash> hashRes = ReadPOD<NameHash>(binary, inOutCursor);
+        if(!hashRes.has_value())
+            return false;
+        outRefs[i].virtualPath = DecodeOptionalPhysicsName(hashRes.value());
+    }
+    return true;
+}
+
 class PhysicsAssetBinaryCodec{
+    public void appendSurfaceMaterialList(in Vector<SurfaceMaterial> mats, mut Vector<u8> outBinary)const{
+        for(usize i = 0u; i < mats.size(); ++i)
+            AppendPOD(outBinary, this.packSurfaceMaterialFields(mats[i]));
+    }
+
+    public b8 readSurfaceMaterialList(in Span<u8> binary, in u32 count, mut usize inOutCursor, mut Vector<SurfaceMaterial> outMats)const{
+        outMats.clear();
+        outMats.reserve(count);
+        for(u32 i = 0u; i < count; ++i){
+            const Expected<PhysicsSurfaceMaterialBinary> matFieldsRes = ReadPOD<PhysicsSurfaceMaterialBinary>(binary, inOutCursor);
+            if(!matFieldsRes.has_value())
+                return false;
+            const Expected<SurfaceMaterial> matRes = this.unpackSurfaceMaterialFields(matFieldsRes.value());
+            if(!matRes.has_value())
+                return false;
+            outMats.push_back(matRes.value());
+        }
+        return true;
+    }
+
+    public b8 validBvhNodes(in Vector<MeshBvhNode> nodes, in u32 bvhCount, in u32 leafItemCount)const{
+        for(u32 ni = 0u; ni < bvhCount; ++ni){
+            in MeshBvhNode node = nodes[ni];
+            const Aabb3D box = node.aabb();
+            if(!IsFinite(VectorSingle(box.lowerBound)) || !IsFinite(VectorSingle(box.upperBound)))
+                return false;
+            if(node.isLeaf()){
+                const u32 first = node.leftOrFirst();
+                const u32 cnt = node.rightOrCount();
+                if(cnt == 0u || cast<u64>(first) + cast<u64>(cnt) > cast<u64>(leafItemCount))
+                    return false;
+            }
+            else if(node.leftOrFirst() >= bvhCount || node.rightOrCount() >= bvhCount){
+                return false;
+            }
+        }
+        return true;
+    }
+
     public b8 validSurfaceMaterial(in SurfaceMaterial mat)const{
         if(!IsFinite(VectorSingle(mat.surfaceVelocity))
             || !IsFinite(VectorSingle(mat.anisotropicFriction))
@@ -700,22 +809,8 @@ class PhysicsAssetBinaryCodec{
             return false;
 
         const u32 triCount = cast<u32>(mesh.triangles.size());
-        for(u32 ni = 0u; ni < bvhCount; ++ni){
-            in MeshBvhNode node = mesh.nodes[ni];
-            const Aabb3D box = node.aabb();
-            if(!IsFinite(VectorSingle(box.lowerBound)) || !IsFinite(VectorSingle(box.upperBound)))
-                return false;
-            if(node.isLeaf()){
-                const u32 first = node.leftOrFirst();
-                const u32 cnt = node.rightOrCount();
-                if(cnt == 0u || cast<u64>(first) + cast<u64>(cnt) > cast<u64>(triCount))
-                    return false;
-            }
-            else{
-                if(node.leftOrFirst() >= bvhCount || node.rightOrCount() >= bvhCount)
-                    return false;
-            }
-        }
+        if(!this.validBvhNodes(mesh.nodes, bvhCount, triCount))
+            return false;
 
         for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
             in MeshTriangle tri = mesh.triangles[ti];
@@ -765,8 +860,8 @@ class PhysicsAssetBinaryCodec{
             + mesh.triangles.size() * size_of<CollisionMeshTriangleBinary>()
             + mesh.nodes.size() * size_of<CollisionMeshBvhNodeBinary>()
             + mesh.materials.size() * size_of<PhysicsSurfaceMaterialBinary>()
-            + mesh.triangleMaterialIndices.size() * size_of<CollisionMeshU16Binary>()
-            + mesh.triangleUserData.size() * size_of<CollisionMeshU32Binary>();
+            + mesh.triangleMaterialIndices.size() * size_of<u16>()
+            + mesh.triangleUserData.size() * size_of<u32>();
     }
 
     public b8 appendCollisionMeshBinary(in MeshShape mesh, mut Vector<u8> outBinary)const{
@@ -789,7 +884,7 @@ class PhysicsAssetBinaryCodec{
             && offset_of<MeshBvhNode>(aabbMinLeft) == offset_of<CollisionMeshBvhNodeBinary>(aabbMinLeft)
             && offset_of<MeshBvhNode>(aabbMaxRight) == offset_of<CollisionMeshBvhNodeBinary>(aabbMaxRight)
         );
-        static_assert(size_of<CollisionMeshU16Binary>() == size_of<u16>() && size_of<CollisionMeshU32Binary>() == size_of<u32>());
+        static_assert(size_of<u16>() == 2u && size_of<u32>() == 4u);
 
         CollisionMeshHeaderBinary hdr;
         hdr.triangleCount = cast<u32>(mesh.triangles.size());
@@ -805,8 +900,7 @@ class PhysicsAssetBinaryCodec{
             return false;
         if(!AppendBinaryVectorPayload(outBinary, mesh.nodes).has_value())
             return false;
-        for(usize i = 0u; i < mesh.materials.size(); ++i)
-            AppendPOD(outBinary, this.packSurfaceMaterialFields(mesh.materials[i]));
+        this.appendSurfaceMaterialList(mesh.materials, outBinary);
         return AppendBinaryVectorPayload(outBinary, mesh.triangleMaterialIndices).has_value()
             && AppendBinaryVectorPayload(outBinary, mesh.triangleUserData).has_value();
     }
@@ -852,8 +946,8 @@ class PhysicsAssetBinaryCodec{
             cast<u64>(hdr.triangleCount) * cast<u64>(size_of<CollisionMeshTriangleBinary>())
             + cast<u64>(hdr.nodeCount) * cast<u64>(size_of<CollisionMeshBvhNodeBinary>())
             + cast<u64>(hdr.materialCount) * cast<u64>(size_of<PhysicsSurfaceMaterialBinary>())
-            + cast<u64>(hdr.triMaterialCount) * cast<u64>(size_of<CollisionMeshU16Binary>())
-            + cast<u64>(hdr.triUserDataCount) * cast<u64>(size_of<CollisionMeshU32Binary>());
+            + cast<u64>(hdr.triMaterialCount) * cast<u64>(size_of<u16>())
+            + cast<u64>(hdr.triUserDataCount) * cast<u64>(size_of<u32>());
         if(expectedDataBytes > cast<u64>(binary.size() - cursor)){
             error("CollisionMeshAsset::loadBinary failed: payload size mismatch");
             return MakeUnexpected(Failure());
@@ -870,18 +964,10 @@ class PhysicsAssetBinaryCodec{
         if(!ReadBinaryVectorPayload(binary, hdr.nodeCount, cursor, mesh.nodes).has_value())
             return MakeUnexpected(Failure());
 
-        mesh.materials.reserve(hdr.materialCount);
-        for(u32 i = 0u; i < hdr.materialCount; ++i){
-            const Expected<PhysicsSurfaceMaterialBinary> matFieldsRes = ReadPOD<PhysicsSurfaceMaterialBinary>(binary, cursor);
-            if(!matFieldsRes.has_value())
-                return MakeUnexpected(Failure());
-            const Expected<SurfaceMaterial> matRes = this.unpackSurfaceMaterialFields(matFieldsRes.value());
-            if(!matRes.has_value())
-                return MakeUnexpected(Failure());
-            mesh.materials.push_back(matRes.value());
-        }
+        if(!this.readSurfaceMaterialList(binary, hdr.materialCount, cursor, mesh.materials))
+            return MakeUnexpected(Failure());
 
-        static_assert(size_of<CollisionMeshU16Binary>() == size_of<u16>() && size_of<CollisionMeshU32Binary>() == size_of<u32>());
+        static_assert(size_of<u16>() == 2u && size_of<u32>() == 4u);
         if(
             !ReadBinaryVectorPayload(binary, hdr.triMaterialCount, cursor, mesh.triangleMaterialIndices).has_value()
             || !ReadBinaryVectorPayload(binary, hdr.triUserDataCount, cursor, mesh.triangleUserData).has_value()
@@ -1022,7 +1108,7 @@ class PhysicsAssetBinaryCodec{
         return size_of<HeightfieldHeaderBinary>()
             + hf.heights.size() * size_of<f32>()
             + hf.materials.size() * size_of<PhysicsSurfaceMaterialBinary>()
-            + hf.cellMaterialIndices.size() * size_of<CollisionMeshU16Binary>()
+            + hf.cellMaterialIndices.size() * size_of<u16>()
             + hf.cellHoles.size()
             + mipBytes
             + hf.triangleEdgeFlags.size();
@@ -1035,7 +1121,7 @@ class PhysicsAssetBinaryCodec{
             && size_of<HeightfieldMipLevelBinary>() == 8u
             && size_of<f32x2u>() == 8u
             && size_of<f32>() == size_of<u32>()
-            && size_of<CollisionMeshU16Binary>() == size_of<u16>()
+            && size_of<u16>() == 2u
         );
         if(!this.heightfieldSerializedBytes(hf).has_value())
             return false;
@@ -1057,8 +1143,7 @@ class PhysicsAssetBinaryCodec{
 
         if(!AppendBinaryVectorPayload(outBinary, hf.heights).has_value())
             return false;
-        for(usize i = 0u; i < hf.materials.size(); ++i)
-            AppendPOD(outBinary, this.packSurfaceMaterialFields(hf.materials[i]));
+        this.appendSurfaceMaterialList(hf.materials, outBinary);
         if(!AppendBinaryVectorPayload(outBinary, hf.cellMaterialIndices).has_value())
             return false;
         if(!AppendBinaryVectorPayload(outBinary, hf.cellHoles).has_value())
@@ -1129,7 +1214,7 @@ class PhysicsAssetBinaryCodec{
         const u64 fixedDataBytes =
             heightCount * cast<u64>(size_of<f32>())
             + cast<u64>(hdr.materialCount) * cast<u64>(size_of<PhysicsSurfaceMaterialBinary>())
-            + cast<u64>(hdr.cellMaterialCount) * cast<u64>(size_of<CollisionMeshU16Binary>())
+            + cast<u64>(hdr.cellMaterialCount) * cast<u64>(size_of<u16>())
             + cast<u64>(hdr.cellHoleByteCount)
             + cast<u64>(hdr.triangleEdgeFlagCount)
             + cast<u64>(hdr.mipLevelCount) * cast<u64>(size_of<HeightfieldMipLevelBinary>());
@@ -1150,16 +1235,8 @@ class PhysicsAssetBinaryCodec{
         if(!ReadBinaryVectorPayload(binary, cast<u32>(heightCount), cursor, hf.heights).has_value())
             return MakeUnexpected(Failure());
 
-        hf.materials.reserve(hdr.materialCount);
-        for(u32 i = 0u; i < hdr.materialCount; ++i){
-            const Expected<PhysicsSurfaceMaterialBinary> matFieldsRes = ReadPOD<PhysicsSurfaceMaterialBinary>(binary, cursor);
-            if(!matFieldsRes.has_value())
-                return MakeUnexpected(Failure());
-            const Expected<SurfaceMaterial> matRes = this.unpackSurfaceMaterialFields(matFieldsRes.value());
-            if(!matRes.has_value())
-                return MakeUnexpected(Failure());
-            hf.materials.push_back(matRes.value());
-        }
+        if(!this.readSurfaceMaterialList(binary, hdr.materialCount, cursor, hf.materials))
+            return MakeUnexpected(Failure());
 
         if(!ReadBinaryVectorPayload(binary, hdr.cellMaterialCount, cursor, hf.cellMaterialIndices).has_value())
             return MakeUnexpected(Failure());
@@ -1418,22 +1495,8 @@ class PhysicsAssetBinaryCodec{
             return false;
         const u32 nodeCount = cast<u32>(chain.nodes.size());
         const u32 segCountU32 = cast<u32>(segCount);
-        for(u32 ni = 0u; ni < nodeCount; ++ni){
-            in MeshBvhNode node = chain.nodes[ni];
-            const Aabb3D box = node.aabb();
-            if(!IsFinite(VectorSingle(box.lowerBound)) || !IsFinite(VectorSingle(box.upperBound)))
-                return false;
-            if(node.isLeaf()){
-                const u32 first = node.leftOrFirst();
-                const u32 cnt = node.rightOrCount();
-                if(cnt == 0u || cast<u64>(first) + cast<u64>(cnt) > cast<u64>(segCountU32))
-                    return false;
-            }
-            else{
-                if(node.leftOrFirst() >= nodeCount || node.rightOrCount() >= nodeCount)
-                    return false;
-            }
-        }
+        if(!this.validBvhNodes(chain.nodes, nodeCount, segCountU32))
+            return false;
         for(usize oi = 0u; oi < chain.bvhSegmentOrder.size(); ++oi){
             if(chain.bvhSegmentOrder[oi] >= segCountU32)
                 return false;
@@ -1464,9 +1527,9 @@ class PhysicsAssetBinaryCodec{
         return size_of<ChainShapeHeaderBinary>()
             + chain.vertices.size() * size_of<f32x4>()
             + chain.nodes.size() * size_of<CollisionMeshBvhNodeBinary>()
-            + chain.bvhSegmentOrder.size() * size_of<CollisionMeshU32Binary>()
+            + chain.bvhSegmentOrder.size() * size_of<u32>()
             + chain.materials.size() * size_of<PhysicsSurfaceMaterialBinary>()
-            + chain.segmentMaterialIndices.size() * size_of<CollisionMeshU16Binary>();
+            + chain.segmentMaterialIndices.size() * size_of<u16>();
     }
 
     public b8 appendChainShapeBinary(in ChainShape chain, mut Vector<u8> outBinary)const{
@@ -1502,8 +1565,7 @@ class PhysicsAssetBinaryCodec{
             return false;
         if(!AppendBinaryVectorPayload(outBinary, chain.bvhSegmentOrder).has_value())
             return false;
-        for(usize i = 0u; i < chain.materials.size(); ++i)
-            AppendPOD(outBinary, this.packSurfaceMaterialFields(chain.materials[i]));
+        this.appendSurfaceMaterialList(chain.materials, outBinary);
         return AppendBinaryVectorPayload(outBinary, chain.segmentMaterialIndices).has_value();
     }
 
@@ -1547,9 +1609,9 @@ class PhysicsAssetBinaryCodec{
         const u64 expectedDataBytes =
             cast<u64>(hdr.vertexCount) * cast<u64>(size_of<f32x4>())
             + cast<u64>(hdr.nodeCount) * cast<u64>(size_of<CollisionMeshBvhNodeBinary>())
-            + cast<u64>(hdr.bvhOrderCount) * cast<u64>(size_of<CollisionMeshU32Binary>())
+            + cast<u64>(hdr.bvhOrderCount) * cast<u64>(size_of<u32>())
             + cast<u64>(hdr.materialCount) * cast<u64>(size_of<PhysicsSurfaceMaterialBinary>())
-            + cast<u64>(hdr.segMatIndexCount) * cast<u64>(size_of<CollisionMeshU16Binary>());
+            + cast<u64>(hdr.segMatIndexCount) * cast<u64>(size_of<u16>());
         if(expectedDataBytes > cast<u64>(binary.size() - cursor)){
             error("ChainShapeAsset::loadBinary failed: payload size mismatch");
             return MakeUnexpected(Failure());
@@ -1574,16 +1636,8 @@ class PhysicsAssetBinaryCodec{
         if(!ReadBinaryVectorPayload(binary, hdr.bvhOrderCount, cursor, chain.bvhSegmentOrder).has_value())
             return MakeUnexpected(Failure());
 
-        chain.materials.reserve(hdr.materialCount);
-        for(u32 i = 0u; i < hdr.materialCount; ++i){
-            const Expected<PhysicsSurfaceMaterialBinary> matFieldsRes = ReadPOD<PhysicsSurfaceMaterialBinary>(binary, cursor);
-            if(!matFieldsRes.has_value())
-                return MakeUnexpected(Failure());
-            const Expected<SurfaceMaterial> matRes = this.unpackSurfaceMaterialFields(matFieldsRes.value());
-            if(!matRes.has_value())
-                return MakeUnexpected(Failure());
-            chain.materials.push_back(matRes.value());
-        }
+        if(!this.readSurfaceMaterialList(binary, hdr.materialCount, cursor, chain.materials))
+            return MakeUnexpected(Failure());
         if(!ReadBinaryVectorPayload(binary, hdr.segMatIndexCount, cursor, chain.segmentMaterialIndices).has_value())
             return MakeUnexpected(Failure());
 

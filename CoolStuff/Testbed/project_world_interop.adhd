@@ -513,12 +513,18 @@ void ApplyTestbedPhysicsRuntimeParams(
     cfg.dirty = true;
 }
 
-EntityID SpawnPhysicsStaticBox(
+EntityID SpawnTestbedMeshPrimitive(
     mut World world,
     in VectorSingle pos,
     in VectorSingle scale,
+    in BodyType bodyType,
+    in ShapeType shapeType,
+    in f32 density,
+    in VectorSingle linVel,
     in f32 friction,
-    in f32 restitution
+    in f32 restitution,
+    in Name modelName,
+    in Name materialName
 ){
     Entity entity = world.createEntity();
     mut TransformComponent xf = entity.addComponent<TransformComponent>();
@@ -526,23 +532,38 @@ EntityID SpawnPhysicsStaticBox(
     xf.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
     xf.scale = f32x4(scale, 0.0f);
 
+    mut RigidBodyComponent rb = entity.addComponent<RigidBodyComponent>();
+    rb.type = bodyType;
+    rb.linearVelocity = f32x4(linVel, 0.0f);
+    rb.dirty = true;
+
     mut ColliderComponent col = entity.addComponent<ColliderComponent>();
-    col.primaryShape.shapeType = ShapeType::Hull;
-    col.primaryShape.halfExtents = f32x4(0.5f, 0.5f, 0.5f, 0.0f);
+    col.primaryShape.shapeType = shapeType;
+    if(shapeType == ShapeType::Sphere)
+        col.primaryShape.radius = 0.5f;
+    else
+        col.primaryShape.halfExtents = f32x4(0.5f, 0.5f, 0.5f, 0.0f);
+    col.primaryShape.density = density;
     col.primaryShape.friction = friction;
     col.primaryShape.restitution = restitution;
     col.dirty = true;
 
-    mut RigidBodyComponent rb = entity.addComponent<RigidBodyComponent>();
-    rb.type = BodyType::Static;
-    rb.dirty = true;
-
     mut ModelComponent mdl = entity.addComponent<ModelComponent>();
-    mdl.model = AssetRef<Model>(s_TestbedBoxModelName);
+    mdl.model = AssetRef<Model>(modelName);
 
     mut RendererComponent rnd = entity.addComponent<RendererComponent>();
-    rnd.material = AssetRef<Material>(s_TestbedWhiteMatName);
+    rnd.material = AssetRef<Material>(materialName);
     return entity.id();
+}
+
+EntityID SpawnPhysicsStaticBox(
+    mut World world,
+    in VectorSingle pos,
+    in VectorSingle scale,
+    in f32 friction,
+    in f32 restitution
+){
+    return SpawnTestbedMeshPrimitive(world, pos, scale, BodyType::Static, ShapeType::Hull, 1.0f, VectorSingle(0.0f), friction, restitution, s_TestbedBoxModelName, s_TestbedWhiteMatName);
 }
 
 EntityID SpawnPhysicsDynamicBox(
@@ -554,30 +575,7 @@ EntityID SpawnPhysicsDynamicBox(
     in Name boxModelName,
     in Name whiteMatName
 ){
-    Entity boxEntity = world.createEntity();
-    mut TransformComponent xf = boxEntity.addComponent<TransformComponent>();
-    xf.position = f32x4(pos, 0.0f);
-    xf.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
-    xf.scale = f32x4(scale, 0.0f);
-
-    mut RigidBodyComponent rb = boxEntity.addComponent<RigidBodyComponent>();
-    rb.type = BodyType::Dynamic;
-    rb.dirty = true;
-
-    mut ColliderComponent col = boxEntity.addComponent<ColliderComponent>();
-    col.primaryShape.shapeType = ShapeType::Hull;
-    col.primaryShape.halfExtents = f32x4(0.5f, 0.5f, 0.5f, 0.0f);
-    col.primaryShape.density = 1.0f;
-    col.primaryShape.friction = friction;
-    col.primaryShape.restitution = restitution;
-    col.dirty = true;
-
-    mut ModelComponent mdl = boxEntity.addComponent<ModelComponent>();
-    mdl.model = AssetRef<Model>(boxModelName);
-
-    mut RendererComponent rnd = boxEntity.addComponent<RendererComponent>();
-    rnd.material = AssetRef<Material>(whiteMatName);
-    return boxEntity.id();
+    return SpawnTestbedMeshPrimitive(world, pos, scale, BodyType::Dynamic, ShapeType::Hull, 1.0f, VectorSingle(0.0f), friction, restitution, boxModelName, whiteMatName);
 }
 
 EntityID SpawnPhysicsDynamicSphere(
@@ -591,31 +589,7 @@ EntityID SpawnPhysicsDynamicSphere(
     in Name sphereModelName,
     in Name whiteMatName
 ){
-    Entity sphereEntity = world.createEntity();
-    mut TransformComponent xf = sphereEntity.addComponent<TransformComponent>();
-    xf.position = f32x4(pos, 0.0f);
-    xf.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
-    xf.scale = f32x4(scale, 0.0f);
-
-    mut RigidBodyComponent rb = sphereEntity.addComponent<RigidBodyComponent>();
-    rb.type = BodyType::Dynamic;
-    rb.linearVelocity = f32x4(linVel, 0.0f);
-    rb.dirty = true;
-
-    mut ColliderComponent col = sphereEntity.addComponent<ColliderComponent>();
-    col.primaryShape.shapeType = ShapeType::Sphere;
-    col.primaryShape.radius = 0.5f;
-    col.primaryShape.density = density;
-    col.primaryShape.friction = friction;
-    col.primaryShape.restitution = restitution;
-    col.dirty = true;
-
-    mut ModelComponent mdl = sphereEntity.addComponent<ModelComponent>();
-    mdl.model = AssetRef<Model>(sphereModelName);
-
-    mut RendererComponent rnd = sphereEntity.addComponent<RendererComponent>();
-    rnd.material = AssetRef<Material>(whiteMatName);
-    return sphereEntity.id();
+    return SpawnTestbedMeshPrimitive(world, pos, scale, BodyType::Dynamic, ShapeType::Sphere, density, linVel, friction, restitution, sphereModelName, whiteMatName);
 }
 
 void UnregisterTestbedShowcaseWheelNames(mut World world){

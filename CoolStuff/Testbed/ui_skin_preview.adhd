@@ -483,6 +483,55 @@ class UiSliderGallery{
     private b8 m_enabled = true;
 }
 
+class UiTextMeasureCacheKey{
+    public b8 matches(in UiPaintContext context, in b8 checkLogicalBounds)const{
+        if(!this.valid)
+            return false;
+        if(
+            this.textIdentity != context.text.identity()
+            || this.fontGeneration != context.text.generation()
+            || this.atlasIdentity != context.text.atlasIdentity()
+            || (this.needsAtlasRecheck && this.atlasGlyphCount != context.text.atlasGlyphCount())
+            || this.scaleXBits != bit_cast<u32>(context.display.pixelScaleX)
+            || this.scaleYBits != bit_cast<u32>(context.display.pixelScaleY)
+        )
+            return false;
+        if(
+            checkLogicalBounds
+            && (
+                this.widthBits != bit_cast<u32>(context.display.logicalWidth)
+                || this.heightBits != bit_cast<u32>(context.display.logicalHeight)
+            )
+        )
+            return false;
+        return true;
+    }
+
+    public void store(in UiPaintContext context, in b8 inNeedsAtlasRecheck){
+        this.textIdentity = context.text.identity();
+        this.fontGeneration = context.text.generation();
+        this.atlasIdentity = context.text.atlasIdentity();
+        this.atlasGlyphCount = context.text.atlasGlyphCount();
+        this.widthBits = bit_cast<u32>(context.display.logicalWidth);
+        this.heightBits = bit_cast<u32>(context.display.logicalHeight);
+        this.scaleXBits = bit_cast<u32>(context.display.pixelScaleX);
+        this.scaleYBits = bit_cast<u32>(context.display.pixelScaleY);
+        this.needsAtlasRecheck = inNeedsAtlasRecheck;
+        this.valid = true;
+    }
+
+    public u64 textIdentity = 0u;
+    public u64 fontGeneration = 0u;
+    public u64 atlasIdentity = 0u;
+    public usize atlasGlyphCount = 0u;
+    public u32 widthBits = 0u;
+    public u32 heightBits = 0u;
+    public u32 scaleXBits = 0u;
+    public u32 scaleYBits = 0u;
+    public b8 needsAtlasRecheck = false;
+    public b8 valid = false;
+}
+
 class UiVectorPaintGallery{
     public UiVectorPaintGallery(){
         this.m_label = Label();
@@ -546,33 +595,12 @@ class UiVectorPaintGallery{
         dashPolyStyle.antiAlias = true;
         context.paint.drawPolyline(Span<Point>(dashPoly.data(), 4u), false, dashPolyStyle, Color(0.98f, 0.85f, 0.28f, 0.98f));
 
-        const u64 textIdentity = context.text.identity();
-        const u64 fontGeneration = context.text.generation();
-        const u64 atlasIdentity = context.text.atlasIdentity();
-        const usize atlasGlyphCount = context.text.atlasGlyphCount();
-        const u32 scaleXBits = bit_cast<u32>(context.display.pixelScaleX);
-        const u32 scaleYBits = bit_cast<u32>(context.display.pixelScaleY);
-        if(
-            !this.m_hasCachedLabelMeasure
-            || this.m_cachedLabelTextIdentity != textIdentity
-            || this.m_cachedLabelFontGeneration != fontGeneration
-            || this.m_cachedLabelAtlasIdentity != atlasIdentity
-            || (this.m_cachedLabelNeedsAtlasRecheck && this.m_cachedLabelAtlasGlyphCount != atlasGlyphCount)
-            || this.m_cachedLabelScaleXBits != scaleXBits
-            || this.m_cachedLabelScaleYBits != scaleYBits
-        ){
+        if(!this.m_labelMeasureKey.matches(context, false)){
             const Expected<Rect> labelBounds = this.m_label.measure(context.text, context.display);
             this.m_cachedLabelValid = labelBounds.has_value();
             if(this.m_cachedLabelValid)
                 this.m_cachedLabelRect = labelBounds.value();
-            this.m_cachedLabelNeedsAtlasRecheck = this.m_label.measuredNeedsAtlasRecheck();
-            this.m_cachedLabelTextIdentity = textIdentity;
-            this.m_cachedLabelFontGeneration = fontGeneration;
-            this.m_cachedLabelAtlasIdentity = atlasIdentity;
-            this.m_cachedLabelAtlasGlyphCount = atlasGlyphCount;
-            this.m_cachedLabelScaleXBits = scaleXBits;
-            this.m_cachedLabelScaleYBits = scaleYBits;
-            this.m_hasCachedLabelMeasure = true;
+            this.m_labelMeasureKey.store(context, this.m_label.measuredNeedsAtlasRecheck());
         }
 
         PaintTransform2D labelXf = this.m_labelBaseXf;
@@ -596,15 +624,8 @@ class UiVectorPaintGallery{
     private Label m_label;
     private PaintTransform2D m_labelBaseXf;
     private Rect m_cachedLabelRect;
-    private u64 m_cachedLabelTextIdentity = 0u;
-    private u64 m_cachedLabelFontGeneration = 0u;
-    private u64 m_cachedLabelAtlasIdentity = 0u;
-    private usize m_cachedLabelAtlasGlyphCount = 0u;
-    private u32 m_cachedLabelScaleXBits = 0u;
-    private u32 m_cachedLabelScaleYBits = 0u;
-    private b8 m_hasCachedLabelMeasure = false;
+    private UiTextMeasureCacheKey m_labelMeasureKey;
     private b8 m_cachedLabelValid = false;
-    private b8 m_cachedLabelNeedsAtlasRecheck = false;
 }
 
 class UiTextAreaGallery{
@@ -787,25 +808,7 @@ class UiSkinPreview{
     }
 
     public UiSkinPreviewGalleryLayout measureGalleryLayout(mut UiPaintContext context){
-        const u64 textIdentity = context.text.identity();
-        const u64 fontGeneration = context.text.generation();
-        const u64 atlasIdentity = context.text.atlasIdentity();
-        const usize atlasGlyphCount = context.text.atlasGlyphCount();
-        const u32 widthBits = bit_cast<u32>(context.display.logicalWidth);
-        const u32 heightBits = bit_cast<u32>(context.display.logicalHeight);
-        const u32 scaleXBits = bit_cast<u32>(context.display.pixelScaleX);
-        const u32 scaleYBits = bit_cast<u32>(context.display.pixelScaleY);
-        if(
-            this.m_cachedLayout.valid
-            && this.m_cachedLayoutTextIdentity == textIdentity
-            && this.m_cachedLayoutFontGeneration == fontGeneration
-            && this.m_cachedLayoutAtlasIdentity == atlasIdentity
-            && (!this.m_cachedLayoutNeedsAtlasRecheck || this.m_cachedLayoutAtlasGlyphCount == atlasGlyphCount)
-            && this.m_cachedLayoutWidthBits == widthBits
-            && this.m_cachedLayoutHeightBits == heightBits
-            && this.m_cachedLayoutScaleXBits == scaleXBits
-            && this.m_cachedLayoutScaleYBits == scaleYBits
-        )
+        if(this.m_cachedLayout.valid && this.m_layoutMeasureKey.matches(context, true))
             return this.m_cachedLayout;
 
         UiSkinPreviewGalleryLayout layout;
@@ -842,15 +845,7 @@ class UiSkinPreview{
         }
         layout.valid = true;
         this.m_cachedLayout = layout;
-        this.m_cachedLayoutNeedsAtlasRecheck = needsAtlasRecheck;
-        this.m_cachedLayoutTextIdentity = textIdentity;
-        this.m_cachedLayoutFontGeneration = fontGeneration;
-        this.m_cachedLayoutAtlasIdentity = atlasIdentity;
-        this.m_cachedLayoutAtlasGlyphCount = atlasGlyphCount;
-        this.m_cachedLayoutWidthBits = widthBits;
-        this.m_cachedLayoutHeightBits = heightBits;
-        this.m_cachedLayoutScaleXBits = scaleXBits;
-        this.m_cachedLayoutScaleYBits = scaleYBits;
+        this.m_layoutMeasureKey.store(context, needsAtlasRecheck);
         return this.m_cachedLayout;
     }
 
@@ -914,15 +909,7 @@ class UiSkinPreview{
     private Label m_korean;
     private UiWidgetGallery m_widgets;
     private UiSkinPreviewGalleryLayout m_cachedLayout;
-    private u64 m_cachedLayoutTextIdentity = 0u;
-    private u64 m_cachedLayoutFontGeneration = 0u;
-    private u64 m_cachedLayoutAtlasIdentity = 0u;
-    private usize m_cachedLayoutAtlasGlyphCount = 0u;
-    private u32 m_cachedLayoutWidthBits = 0u;
-    private u32 m_cachedLayoutHeightBits = 0u;
-    private u32 m_cachedLayoutScaleXBits = 0u;
-    private u32 m_cachedLayoutScaleYBits = 0u;
-    private b8 m_cachedLayoutNeedsAtlasRecheck = false;
+    private UiTextMeasureCacheKey m_layoutMeasureKey;
     private Array<usize, 12u> m_cachedSkinRegionIndices;
     private u64 m_cachedSkinRegionsStamp = 0u;
     private b8 m_hasCachedSkinRegions = false;

@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "physics_common.slangi"
 #include "solver_body_helpers.slangi"
 
 
@@ -128,6 +127,80 @@ void nwbPhysicsResToiTestCandidateShape(
     }
 }
 
+void nwbPhysicsResToiEvalBodyHitState(
+    const NwbPhysicsGpuBodyOut bo,
+    const NwbPhysicsGpuBodySim sim,
+    const float bestT,
+    const float dt,
+    const bool dynamicOnlyInertia,
+    out uint outFlags,
+    out float3 outV,
+    out float3 outW,
+    out float3 outCHit,
+    out float4 outQHit,
+    out float outInvMass,
+    out float4 outMaskedI0,
+    out float2 outMaskedI1
+){
+    outFlags = asuint(bo.linearVelocityFlags.w);
+    outV = bo.linearVelocityFlags.xyz;
+    outW = bo.angularVelocityPad.xyz;
+    const float3 c1 = bo.positionSleepTime.xyz;
+    const float3 c0 = c1 - outV * dt;
+    const float4 q1Raw = bo.rotation;
+    const float4 q0 = nwbPhysicsIntegrateDeltaQuat(q1Raw, -outW, dt);
+    const float4 q1 = (dot(q0, q1Raw) < 0.0f) ? -q1Raw : q1Raw;
+    outCHit = lerp(c0, c1, bestT);
+    outQHit = nwbPhysicsQuatNormalize(lerp(q0, q1, bestT));
+    outInvMass = 0.0f;
+    outMaskedI0 = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    outMaskedI1 = float2(0.0f, 0.0f);
+    const bool isDyn = (outFlags & NWB_PHYSICS_BODY_FLAG_DYNAMIC) != 0u;
+    if(!dynamicOnlyInertia || isDyn){
+        outInvMass = (isDyn && (outFlags & 0x07u) != 0x07u) ? sim.positionInvMass.w : 0.0f;
+        float4 rawI0;
+        float2 rawI1;
+        nwbPhysicsRotateSymMat3(outQHit, sim.invInertiaLocal0, sim.invInertiaLocal1.xy, rawI0, rawI1);
+        nwbPhysicsMaskInvInertia(rawI0, rawI1, outFlags, outMaskedI0, outMaskedI1);
+    }
+}
+
+void nwbPhysicsResToiCommitBodyState(
+    const uint resSlot,
+    const float3 cHit,
+    const float4 qHit,
+    const float3 v,
+    const float3 w,
+    const uint newFlags,
+    const bool updateFlags,
+    const float remDt,
+    const uint bodySimSlot,
+    const uint bodyStateSlot,
+    const uint bodyOutSlot,
+    const NwbPhysicsGpuBodySim sim,
+    inout NwbPhysicsGpuBodyOut ioBo,
+    out float3 outNewCenter
+){
+    outNewCenter = cHit + v * remDt;
+    const float4 qNew = nwbPhysicsIntegrateDeltaQuat(qHit, w, remDt);
+    float4 newWI0;
+    float2 newWI1;
+    nwbPhysicsRotateSymMat3(qNew, sim.invInertiaLocal0, sim.invInertiaLocal1.xy, newWI0, newWI1);
+    ioBo.positionSleepTime = float4(outNewCenter, 0.0f);
+    ioBo.rotation = qNew;
+    ioBo.linearVelocityFlags = updateFlags ? float4(v, asfloat(newFlags)) : float4(v, ioBo.linearVelocityFlags.w);
+    ioBo.angularVelocityPad.xyz = w;
+    g_NwbPhysicsBodyOutBuffers[bodyOutSlot][resSlot] = ioBo;
+    g_NwbPhysicsBodySimBuffers[bodySimSlot][resSlot].positionInvMass.xyz = outNewCenter;
+    g_NwbPhysicsBodySimBuffers[bodySimSlot][resSlot].rotation = qNew;
+    g_NwbPhysicsBodySimBuffers[bodySimSlot][resSlot].invInertiaWorld0 = newWI0;
+    g_NwbPhysicsBodySimBuffers[bodySimSlot][resSlot].invInertiaWorld1 = float4(newWI1.x, newWI1.y, sim.invInertiaWorld1.z, 0.0f);
+    if(updateFlags)
+        nwbPhysicsWriteBodyFlags(bodyStateSlot, resSlot, newFlags);
+    g_NwbPhysicsBodyStateBuffers[bodyStateSlot][resSlot].linearVelocityPad.xyz = v;
+    g_NwbPhysicsBodyStateBuffers[bodyStateSlot][resSlot].angularVelocityPad.xyz = w;
+}
+
 [noinline]
 void nwbPhysicsResApplySingleBulletToi(
     const uint resSlot,
@@ -177,9 +250,7 @@ void nwbPhysicsResApplySingleBulletToi(
     uint fricMode = 4u;
     NwbPhysicsGpuShapeMaterial matA = (NwbPhysicsGpuShapeMaterial)0;
     NwbPhysicsGpuShapeMaterial matB = (NwbPhysicsGpuShapeMaterial)0;
-    bool hasMatPair = false;
     if(shapeMatSlot != NWB_PHYSICS_INVALID_INDEX && shapeAIdx != NWB_PHYSICS_INVALID_INDEX && bestShapeB != NWB_PHYSICS_INVALID_INDEX){
-        hasMatPair = true;
         matA = g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeAIdx];
         matB = g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][bestShapeB];
         matFA = asuint(matA.tanFlagsThreshSlot.y);
@@ -196,24 +267,15 @@ void nwbPhysicsResApplySingleBulletToi(
         resSlotB = asuint(matB.tanFlagsThreshSlot.w);
     }
 
-    const uint flagsA = asuint(boA.linearVelocityFlags.w);
-    float3 vA = boA.linearVelocityFlags.xyz;
-    float3 wA = boA.angularVelocityPad.xyz;
-    const float3 c1A = boA.positionSleepTime.xyz;
-    const float3 c0A = c1A - vA * dt;
-    const float4 q1RawA = boA.rotation;
-    const float4 q0A = nwbPhysicsIntegrateDeltaQuat(q1RawA, -wA, dt);
-    const float4 q1A = (dot(q0A, q1RawA) < 0.0f) ? -q1RawA : q1RawA;
-    const float3 cHitA = lerp(c0A, c1A, bestT);
-    const float4 qHitA = nwbPhysicsQuatNormalize(lerp(q0A, q1A, bestT));
-    const float invMassA = ((flagsA & NWB_PHYSICS_BODY_FLAG_DYNAMIC) != 0u && (flagsA & 0x07u) != 0x07u) ? simA.positionInvMass.w : 0.0f;
-    float4 rawIA0;
-    float2 rawIA1;
-    nwbPhysicsRotateSymMat3(qHitA, simA.invInertiaLocal0, simA.invInertiaLocal1.xy, rawIA0, rawIA1);
-    float4 maskedIA0;
-    float2 maskedIA1;
-    nwbPhysicsMaskInvInertia(rawIA0, rawIA1, flagsA, maskedIA0, maskedIA1);
-    const float4 invIA1 = float4(maskedIA1.x, maskedIA1.y, 0.0f, 0.0f);
+    uint flagsA = 0u;
+    float3 vA = float3(0.0f, 0.0f, 0.0f);
+    float3 wA = float3(0.0f, 0.0f, 0.0f);
+    float3 cHitA = float3(0.0f, 0.0f, 0.0f);
+    float4 qHitA = float4(0.0f, 0.0f, 0.0f, 1.0f);
+    float invMassA = 0.0f;
+    float4 maskedIA0 = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    float2 maskedIA1 = float2(0.0f, 0.0f);
+    nwbPhysicsResToiEvalBodyHitState(boA, simA, bestT, dt, false, flagsA, vA, wA, cHitA, qHitA, invMassA, maskedIA0, maskedIA1);
 
     bool hasBodyB = false;
     bool hasDynB = false;
@@ -227,30 +289,12 @@ void nwbPhysicsResApplySingleBulletToi(
     float invMassB = 0.0f;
     float4 maskedIB0 = float4(0.0f, 0.0f, 0.0f, 0.0f);
     float2 maskedIB1 = float2(0.0f, 0.0f);
-    float4 invIB1 = float4(0.0f, 0.0f, 0.0f, 0.0f);
     if(resSlotB != NWB_PHYSICS_INVALID_INDEX && resSlotB < resBodyCountLimit && resSlotB != resSlot){
         hasBodyB = true;
         boB = g_NwbPhysicsBodyOutBuffers[bodyOutSlot][resSlotB];
         simB = g_NwbPhysicsBodySimBuffers[bodySimSlot][resSlotB];
-        flagsB = asuint(boB.linearVelocityFlags.w);
-        vB = boB.linearVelocityFlags.xyz;
-        wB = boB.angularVelocityPad.xyz;
-        const float3 c1B = boB.positionSleepTime.xyz;
-        const float3 c0B = c1B - vB * dt;
-        const float4 q1RawB = boB.rotation;
-        const float4 q0B = nwbPhysicsIntegrateDeltaQuat(q1RawB, -wB, dt);
-        const float4 q1B = (dot(q0B, q1RawB) < 0.0f) ? -q1RawB : q1RawB;
-        cHitB = lerp(c0B, c1B, bestT);
-        qHitB = nwbPhysicsQuatNormalize(lerp(q0B, q1B, bestT));
-        if((flagsB & NWB_PHYSICS_BODY_FLAG_DYNAMIC) != 0u){
-            hasDynB = true;
-            invMassB = ((flagsB & 0x07u) != 0x07u) ? simB.positionInvMass.w : 0.0f;
-            float4 rawIB0;
-            float2 rawIB1;
-            nwbPhysicsRotateSymMat3(qHitB, simB.invInertiaLocal0, simB.invInertiaLocal1.xy, rawIB0, rawIB1);
-            nwbPhysicsMaskInvInertia(rawIB0, rawIB1, flagsB, maskedIB0, maskedIB1);
-            invIB1 = float4(maskedIB1.x, maskedIB1.y, 0.0f, 0.0f);
-        }
+        nwbPhysicsResToiEvalBodyHitState(boB, simB, bestT, dt, true, flagsB, vB, wB, cHitB, qHitB, invMassB, maskedIB0, maskedIB1);
+        hasDynB = (flagsB & NWB_PHYSICS_BODY_FLAG_DYNAMIC) != 0u;
     }
 
     const float3 rA = bestPoint - cHitA;
@@ -261,151 +305,46 @@ void nwbPhysicsResApplySingleBulletToi(
     float jn = 0.0f;
     if(relVelN > 0.0f){
         const float3 rnA = cross(rA, bestN);
-        const float3 iRnA = nwbPhysicsMulSymmetric3(maskedIA0, invIA1, rnA);
+        const float3 iRnA = nwbPhysicsMulSymmetric3(maskedIA0, maskedIA1, rnA);
         const float3 rnB = cross(rB, bestN);
-        const float3 iRnB = hasDynB ? nwbPhysicsMulSymmetric3(maskedIB0, invIB1, rnB) : float3(0.0f, 0.0f, 0.0f);
+        const float3 iRnB = hasDynB ? nwbPhysicsMulSymmetric3(maskedIB0, maskedIB1, rnB) : float3(0.0f, 0.0f, 0.0f);
         const float kN = invMassA + (hasDynB ? invMassB : 0.0f) + dot(rnA, iRnA) + dot(rnB, iRnB);
         if(kN > 1.0e-12f)
             jn = (1.0f + restitution) * relVelN / kN;
         if(jn > 0.0f){
-            vA = nwbPhysicsApplyLinearLocks(vA - (invMassA * jn) * bestN, flagsA);
-            wA = nwbPhysicsApplyAngularLocks(wA - iRnA * jn, flagsA);
-            if(hasDynB){
-                vB = nwbPhysicsApplyLinearLocks(vB + (invMassB * jn) * bestN, flagsB);
-                wB = nwbPhysicsApplyAngularLocks(wB + iRnB * jn, flagsB);
-            }
+            nwbPhysicsApplyPointImpulse(jn * bestN, rA, rB, invMassA, invMassB, maskedIA0, maskedIA1, maskedIB0, maskedIB1, true, hasDynB, flagsA, flagsB, vA, wA, vB, wB);
             if(friction > 0.0f || staticFriction > 0.0f){
                 float3 t1;
                 float3 t2;
                 nwbPhysicsComputeTangentBasis(bestN, t1, t2);
                 float auxScale1 = 1.0f;
                 float auxScale2 = 1.0f;
-                float3 svTotal = float3(0.0f, 0.0f, 0.0f);
-                if(hasMatPair){
-                    const bool hasAnisoA = (matFA & NWB_PHYSICS_MAT_FLAG_HAS_ANISO_FRICTION) != 0u;
-                    const bool hasAnisoB = (matFB & NWB_PHYSICS_MAT_FLAG_HAS_ANISO_FRICTION) != 0u;
-                    if(hasAnisoA || hasAnisoB){
-                        const float3 afA = hasAnisoA ? max(float3(matA.fricDirAniso0.w, matA.aniso1RestPad.x, matA.aniso1RestPad.y), float3(0.0f, 0.0f, 0.0f)) : float3(1.0f, 1.0f, 1.0f);
-                        const float3 afB = hasAnisoB ? max(float3(matB.fricDirAniso0.w, matB.aniso1RestPad.x, matB.aniso1RestPad.y), float3(0.0f, 0.0f, 0.0f)) : float3(1.0f, 1.0f, 1.0f);
-                        const float ax = nwbPhysicsCombineMaterialVal(afA.x, afB.x, fricMode);
-                        const float ay = nwbPhysicsCombineMaterialVal(afA.y, afB.y, fricMode);
-                        const float az = nwbPhysicsCombineMaterialVal(afA.z, afB.z, fricMode);
-                        float3 fDir = float3(1.0f, 0.0f, 0.0f);
-                        if(hasAnisoA && hasAnisoB){
-                            const float3 dA = nwbPhysicsSafeNormal(((matFA & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? matA.fricDirAniso0.xyz : nwbPhysicsQuatRotate(matA.fricDirAniso0.xyz, qHitA), fDir);
-                            float3 dB = nwbPhysicsSafeNormal(((matFB & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? matB.fricDirAniso0.xyz : nwbPhysicsQuatRotate(matB.fricDirAniso0.xyz, qHitB), fDir);
-                            if(dot(dA, dB) < 0.0f)
-                                dB = -dB;
-                            float fWA = abs(afA.x - afA.y) + abs(afA.x - afA.z);
-                            float fWB = abs(afB.x - afB.y) + abs(afB.x - afB.z);
-                            if(fWA + fWB <= 1.0e-6f){
-                                fWA = 0.5f;
-                                fWB = 0.5f;
-                            }
-                            fDir = nwbPhysicsSafeNormal(dA * fWA + dB * fWB, dA);
-                        }
-                        else if(hasAnisoA){
-                            fDir = nwbPhysicsSafeNormal(((matFA & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? matA.fricDirAniso0.xyz : nwbPhysicsQuatRotate(matA.fricDirAniso0.xyz, qHitA), fDir);
-                        }
-                        else{
-                            fDir = nwbPhysicsSafeNormal(((matFB & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? matB.fricDirAniso0.xyz : nwbPhysicsQuatRotate(matB.fricDirAniso0.xyz, qHitB), fDir);
-                        }
-                        const float3 proj = fDir - bestN * dot(fDir, bestN);
-                        const bool hasTangentProj = dot(proj, proj) > 1.0e-10f;
-                        if(hasTangentProj){
-                            t1 = nwbPhysicsSafeNormal(proj, t1);
-                            t2 = nwbPhysicsSafeNormal(cross(bestN, t1), t2);
-                        }
-                        if(abs(az - 1.0f) <= 1.0e-6f && hasTangentProj){
-                            auxScale1 = ax;
-                            auxScale2 = ay;
-                        }
-                        else{
-                            const float3 e0 = nwbPhysicsSafeNormal(fDir, float3(1.0f, 0.0f, 0.0f));
-                            const float3 refUp = (abs(e0.y) > 0.99f) ? float3(0.0f, 0.0f, 1.0f) : float3(0.0f, 1.0f, 0.0f);
-                            const float3 e2 = nwbPhysicsSafeNormal(cross(e0, refUp), t2);
-                            const float3 e1 = nwbPhysicsSafeNormal(cross(e2, e0), t1);
-                            const float c10 = dot(t1, e0);
-                            const float c11 = dot(t1, e1);
-                            const float c12 = dot(t1, e2);
-                            const float c20 = dot(t2, e0);
-                            const float c21 = dot(t2, e1);
-                            const float c22 = dot(t2, e2);
-                            auxScale1 = sqrt(ax * ax * c10 * c10 + ay * ay * c11 * c11 + az * az * c12 * c12);
-                            auxScale2 = sqrt(ax * ax * c20 * c20 + ay * ay * c21 * c21 + az * az * c22 * c22);
-                        }
-                    }
-                    if((matFA & NWB_PHYSICS_MAT_FLAG_HAS_SURFACE_VELOCITY) != 0u)
-                        svTotal += ((matFA & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? matA.surfVelBodyId.xyz : nwbPhysicsQuatRotate(matA.surfVelBodyId.xyz, qHitA);
-                    if((matFB & NWB_PHYSICS_MAT_FLAG_HAS_SURFACE_VELOCITY) != 0u)
-                        svTotal -= ((matFB & NWB_PHYSICS_MAT_FLAG_WORLD_SPACE_SURFACE) != 0u) ? matB.surfVelBodyId.xyz : nwbPhysicsQuatRotate(matB.surfVelBodyId.xyz, qHitB);
-                }
-                const float tanVel1 = tangentSpeed + dot(svTotal, t1);
-                const float tanVel2 = dot(svTotal, t2);
+                float tanVel1 = tangentSpeed;
+                float tanVel2 = 0.0f;
+                nwbPhysicsResolveContactFrictionBasisAndSurfaceVel(matA, matB, matFA, matFB, qHitA, qHitB, fricMode, bestN, tangentSpeed, t1, t2, auxScale1, auxScale2, tanVel1, tanVel2);
                 const float3 vRelPost = (hasBodyB ? (vB + cross(wB, rB)) : float3(0.0f, 0.0f, 0.0f)) - (vA + cross(wA, rA));
                 const float vt1 = dot(vRelPost, t1) - tanVel1;
                 const float vt2 = dot(vRelPost, t2) - tanVel2;
                 const float3 rt1A = cross(rA, t1);
-                const float3 iRt1A = nwbPhysicsMulSymmetric3(maskedIA0, invIA1, rt1A);
+                const float3 iRt1A = nwbPhysicsMulSymmetric3(maskedIA0, maskedIA1, rt1A);
                 const float3 rt2A = cross(rA, t2);
-                const float3 iRt2A = nwbPhysicsMulSymmetric3(maskedIA0, invIA1, rt2A);
+                const float3 iRt2A = nwbPhysicsMulSymmetric3(maskedIA0, maskedIA1, rt2A);
                 const float3 rt1B = cross(rB, t1);
-                const float3 iRt1B = hasDynB ? nwbPhysicsMulSymmetric3(maskedIB0, invIB1, rt1B) : float3(0.0f, 0.0f, 0.0f);
+                const float3 iRt1B = hasDynB ? nwbPhysicsMulSymmetric3(maskedIB0, maskedIB1, rt1B) : float3(0.0f, 0.0f, 0.0f);
                 const float3 rt2B = cross(rB, t2);
-                const float3 iRt2B = hasDynB ? nwbPhysicsMulSymmetric3(maskedIB0, invIB1, rt2B) : float3(0.0f, 0.0f, 0.0f);
+                const float3 iRt2B = hasDynB ? nwbPhysicsMulSymmetric3(maskedIB0, maskedIB1, rt2B) : float3(0.0f, 0.0f, 0.0f);
                 const float invMassSum = invMassA + (hasDynB ? invMassB : 0.0f);
                 const float k11 = invMassSum + dot(rt1A, iRt1A) + dot(rt1B, iRt1B);
                 const float k22 = invMassSum + dot(rt2A, iRt2A) + dot(rt2B, iRt2B);
                 const float k12 = dot(rt1A, iRt2A) + dot(rt1B, iRt2B);
-                const float detK = k11 * k22 - k12 * k12;
                 float m00 = 0.0f;
                 float m01 = 0.0f;
                 float m11 = 0.0f;
-                if(detK > 1.0e-12f){
-                    const float invDetK = 1.0f / detK;
-                    m00 = k22 * invDetK;
-                    m01 = -k12 * invDetK;
-                    m11 = k11 * invDetK;
-                }
-                else{
-                    m00 = (k11 > 1.0e-12f) ? (1.0f / k11) : 0.0f;
-                    m11 = (k22 > 1.0e-12f) ? (1.0f / k22) : 0.0f;
-                }
+                nwbPhysicsInvertSymmetric2(k11, k12, k22, 1.0e-12f, m00, m01, m11);
                 float2 newF = float2(m00 * (-vt1) + m01 * (-vt2), m01 * (-vt1) + m11 * (-vt2));
-                const float sx = max(auxScale1, 0.0f);
-                const float sy = max(auxScale2, 0.0f);
-                float nx = 0.0f;
-                float ny = 0.0f;
-                if(sx > 1.0e-6f)
-                    nx = newF.x / sx;
-                else
-                    newF.x = 0.0f;
-                if(sy > 1.0e-6f)
-                    ny = newF.y / sy;
-                else
-                    newF.y = 0.0f;
-                const float normSq = nx * nx + ny * ny;
-                const float maxDyn = max(friction, 0.0f) * jn;
-                const float maxStat = max(max(staticFriction, friction), 0.0f) * jn;
-                if(maxStat <= 0.0f){
-                    newF = float2(0.0f, 0.0f);
-                }
-                else if(normSq > maxStat * maxStat && normSq > 1.0e-18f){
-                    const float invLen = maxDyn * rsqrt(normSq);
-                    newF.x = nx * invLen * sx;
-                    newF.y = ny * invLen * sy;
-                }
-                if(newF.x != 0.0f || newF.y != 0.0f){
-                    const float3 P = newF.x * t1 + newF.y * t2;
-                    const float3 torquePA = cross(rA, P);
-                    vA = nwbPhysicsApplyLinearLocks(vA - invMassA * P, flagsA);
-                    wA = nwbPhysicsApplyAngularLocks(wA - nwbPhysicsMulSymmetric3(maskedIA0, invIA1, torquePA), flagsA);
-                    if(hasDynB){
-                        const float3 torquePB = cross(rB, P);
-                        vB = nwbPhysicsApplyLinearLocks(vB + invMassB * P, flagsB);
-                        wB = nwbPhysicsApplyAngularLocks(wB + nwbPhysicsMulSymmetric3(maskedIB0, invIB1, torquePB), flagsB);
-                    }
-                }
+                nwbPhysicsClampAnisoFrictionImpulse(auxScale1, auxScale2, friction, staticFriction, jn, newF);
+                if(newF.x != 0.0f || newF.y != 0.0f)
+                    nwbPhysicsApplyPointImpulse(newF.x * t1 + newF.y * t2, rA, rB, invMassA, invMassB, maskedIA0, maskedIA1, maskedIB0, maskedIB1, true, hasDynB, flagsA, flagsB, vA, wA, vB, wB);
             }
             if(rollingResistance > 0.0f){
                 const float4 sumI0 = maskedIA0 + (hasDynB ? maskedIB0 : float4(0.0f, 0.0f, 0.0f, 0.0f));
@@ -416,56 +355,25 @@ void nwbPhysicsResApplySingleBulletToi(
                 const float3 dw = (hasBodyB ? wB : float3(0.0f, 0.0f, 0.0f)) - wA;
                 float3 newR = -nwbPhysicsMulSymmetric3(rollM0, rollM1, dw);
                 const float maxR = rollingResistance * jn;
-                const float rLenSq = dot(newR, newR);
-                if(rLenSq > maxR * maxR && rLenSq > 1.0e-18f)
-                    newR *= maxR * rsqrt(rLenSq);
+                newR = (maxR > 0.0f) ? nwbPhysicsClampVecLen(newR, maxR) : float3(0.0f, 0.0f, 0.0f);
                 if(any(newR != float3(0.0f, 0.0f, 0.0f))){
-                    wA = nwbPhysicsApplyAngularLocks(wA - nwbPhysicsMulSymmetric3(maskedIA0, invIA1, newR), flagsA);
+                    wA = nwbPhysicsApplyAngularLocks(wA - nwbPhysicsMulSymmetric3(maskedIA0, maskedIA1, newR), flagsA);
                     if(hasDynB)
-                        wB = nwbPhysicsApplyAngularLocks(wB + nwbPhysicsMulSymmetric3(maskedIB0, invIB1, newR), flagsB);
+                        wB = nwbPhysicsApplyAngularLocks(wB + nwbPhysicsMulSymmetric3(maskedIB0, maskedIB1, newR), flagsB);
                 }
             }
         }
     }
 
     const float remDt = max((1.0f - bestT) * dt, 0.0f);
-    const float3 cNewA = cHitA + vA * remDt;
-    const float4 qNewA = nwbPhysicsIntegrateDeltaQuat(qHitA, wA, remDt);
-    float4 newWIA0;
-    float2 newWIA1;
-    nwbPhysicsRotateSymMat3(qNewA, simA.invInertiaLocal0, simA.invInertiaLocal1.xy, newWIA0, newWIA1);
-    boA.positionSleepTime = float4(cNewA, 0.0f);
-    boA.rotation = qNewA;
-    boA.linearVelocityFlags.xyz = vA;
-    boA.angularVelocityPad.xyz = wA;
-    g_NwbPhysicsBodyOutBuffers[bodyOutSlot][resSlot] = boA;
-    g_NwbPhysicsBodySimBuffers[bodySimSlot][resSlot].positionInvMass.xyz = cNewA;
-    g_NwbPhysicsBodySimBuffers[bodySimSlot][resSlot].rotation = qNewA;
-    g_NwbPhysicsBodySimBuffers[bodySimSlot][resSlot].invInertiaWorld0 = newWIA0;
-    g_NwbPhysicsBodySimBuffers[bodySimSlot][resSlot].invInertiaWorld1 = float4(newWIA1.x, newWIA1.y, simA.invInertiaWorld1.z, 0.0f);
-    g_NwbPhysicsBodyStateBuffers[bodyStateSlot][resSlot].linearVelocityPad.xyz = vA;
-    g_NwbPhysicsBodyStateBuffers[bodyStateSlot][resSlot].angularVelocityPad.xyz = wA;
+    float3 cNewA = float3(0.0f, 0.0f, 0.0f);
+    nwbPhysicsResToiCommitBodyState(resSlot, cHitA, qHitA, vA, wA, flagsA, false, remDt, bodySimSlot, bodyStateSlot, bodyOutSlot, simA, boA, cNewA);
 
     if(hasDynB){
         const bool wakeB = (flagsB & NWB_PHYSICS_BODY_FLAG_SLEEPING) != 0u;
         const uint newFlagsB = flagsB & ~NWB_PHYSICS_BODY_FLAG_SLEEPING;
-        const float3 cNewB = cHitB + vB * remDt;
-        const float4 qNewB = nwbPhysicsIntegrateDeltaQuat(qHitB, wB, remDt);
-        float4 newWIB0;
-        float2 newWIB1;
-        nwbPhysicsRotateSymMat3(qNewB, simB.invInertiaLocal0, simB.invInertiaLocal1.xy, newWIB0, newWIB1);
-        boB.positionSleepTime = float4(cNewB, 0.0f);
-        boB.rotation = qNewB;
-        boB.linearVelocityFlags = float4(vB, asfloat(newFlagsB));
-        boB.angularVelocityPad.xyz = wB;
-        g_NwbPhysicsBodyOutBuffers[bodyOutSlot][resSlotB] = boB;
-        g_NwbPhysicsBodySimBuffers[bodySimSlot][resSlotB].positionInvMass.xyz = cNewB;
-        g_NwbPhysicsBodySimBuffers[bodySimSlot][resSlotB].rotation = qNewB;
-        g_NwbPhysicsBodySimBuffers[bodySimSlot][resSlotB].invInertiaWorld0 = newWIB0;
-        g_NwbPhysicsBodySimBuffers[bodySimSlot][resSlotB].invInertiaWorld1 = float4(newWIB1.x, newWIB1.y, simB.invInertiaWorld1.z, 0.0f);
-        nwbPhysicsWriteBodyFlags(bodyStateSlot, resSlotB, newFlagsB);
-        g_NwbPhysicsBodyStateBuffers[bodyStateSlot][resSlotB].linearVelocityPad.xyz = vB;
-        g_NwbPhysicsBodyStateBuffers[bodyStateSlot][resSlotB].angularVelocityPad.xyz = wB;
+        float3 cNewB = float3(0.0f, 0.0f, 0.0f);
+        nwbPhysicsResToiCommitBodyState(resSlotB, cHitB, qHitB, vB, wB, newFlagsB, true, remDt, bodySimSlot, bodyStateSlot, bodyOutSlot, simB, boB, cNewB);
         if(wakeB)
             nwbPhysicsEmitEvent(prepCounterSlot, eventRingSlot, maxEvents, NWB_PHYSICS_GPU_EVENT_BODY_WAKE, resSlotB, 0u, 0u, float4(cNewB, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), uint4(resSlotB, NWB_PHYSICS_INVALID_INDEX, 0u, 0u));
     }
@@ -580,7 +488,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
             const float4 q0A = simA.torqueAngularDamping;
             const float4 q1A = simA.rotation;
             const float3 dispA = c1A - c0A;
-            float4 qDeltaA = nwbPhysicsQuatMul(q1A, float4(-q0A.xyz, q0A.w));
+            float4 qDeltaA = nwbPhysicsQuatMul(q1A, nwbPhysicsQuatConj(q0A));
             if(qDeltaA.w < 0.0f)
                 qDeltaA = -qDeltaA;
             const float sinHalfA = length(qDeltaA.xyz);

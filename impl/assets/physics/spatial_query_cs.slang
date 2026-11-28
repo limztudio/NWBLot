@@ -2,8 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "physics_common.slangi"
-
 #ifndef NWB_PHYSICS_QUERY_PROFILE
 #define NWB_PHYSICS_QUERY_PROFILE 1
 #endif
@@ -75,14 +73,8 @@ bool nwbPhysicsQueryRayAabbFast(
     const float maxFrac,
     out float outT
 ){
-    const float3 t0 = (bMin - origin) * invDir;
-    const float3 t1 = (bMax - origin) * invDir;
-    const float3 tMinVec = min(t0, t1);
-    const float3 tMaxVec = max(t0, t1);
-    const float tNear = max(0.0f, max(tMinVec.x, max(tMinVec.y, tMinVec.z)));
-    const float tFar = min(maxFrac, min(tMaxVec.x, min(tMaxVec.y, tMaxVec.z)));
-    outT = tNear;
-    return tNear <= tFar;
+    float tExit = 0.0f;
+    return nwbPhysicsRayAabbSlab(origin, invDir, bMin, bMax, 0.0f, maxFrac, outT, tExit);
 }
 
 #if !NWB_PHYSICS_QUERY_IS_SHAPE_OP
@@ -640,9 +632,8 @@ bool nwbPhysicsQueryRayHull(
     if(hullVertexSlot == NWB_PHYSICS_INVALID_INDEX || vOffset == NWB_PHYSICS_INVALID_INDEX)
         return false;
 
-    const uint metaPack = asuint(spProxy.localRotationOrMeta.x);
-    const uint vCount = metaPack & 0xffu;
-    const uint fCount = (metaPack >> 8u) & 0xffu;
+    const uint vCount = nwbPhysicsHullVertexCount(spProxy);
+    const uint fCount = nwbPhysicsHullFaceCount(spProxy);
     if(vCount == 0u || fCount == 0u || fCount > NWB_PHYSICS_MAX_HULL_FACES)
         return false;
 
@@ -655,7 +646,7 @@ bool nwbPhysicsQueryRayHull(
     float3 shallowFaceN = float3(0.0f, 1.0f, 0.0f);
 
     for(uint fi = 0u; fi < fCount; ++fi){
-        const float4 pl = g_NwbPhysicsFloat4Buffers[hullVertexSlot][vOffset + vCount + fi];
+        const float4 pl = nwbPhysicsHullLocalFacePlane(spProxy, hullVertexSlot, fi);
         const float effOffset = pl.w + skinR;
         const float signedDist = dot(pl.xyz, localOrig) - effOffset;
         if(signedDist > maxSignedDist){
@@ -687,33 +678,23 @@ bool nwbPhysicsQueryRayHull(
 
     if(tLower < 0.0f || tLower > maxFrac)
         return false;
+    const bool startsInside = (hitFace == NWB_PHYSICS_INVALID_INDEX && maxSignedDist <= 0.0f);
+    if(!startsInside && hitFace == NWB_PHYSICS_INVALID_INDEX)
+        return false;
     if(skinR > 1.0e-5f){
-        if((hitFace == NWB_PHYSICS_INVALID_INDEX && maxSignedDist <= 0.0f) || hitFace != NWB_PHYSICS_INVALID_INDEX){
-            outNeedsFallback = true;
-            return false;
-        }
+        outNeedsFallback = true;
+        return false;
     }
-    if(hitFace == NWB_PHYSICS_INVALID_INDEX && maxSignedDist <= 0.0f){
+    if(startsInside){
         outT = 0.0f;
         outNormal = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(shallowFaceN, bodyRot), float3(0.0f, 1.0f, 0.0f));
         return true;
     }
-    if(hitFace != NWB_PHYSICS_INVALID_INDEX){
-        outT = tLower;
-        outNormal = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(hitLocalN, bodyRot), float3(0.0f, 1.0f, 0.0f));
-        return true;
-    }
-    return false;
+    outT = tLower;
+    outNormal = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(hitLocalN, bodyRot), float3(0.0f, 1.0f, 0.0f));
+    return true;
 }
 #endif
-
-float3 nwbPhysicsQuerySafeInvDir(const float3 dir){
-    return float3(
-        abs(dir.x) > 1.0e-12f ? (1.0f / dir.x) : 1.0e30f,
-        abs(dir.y) > 1.0e-12f ? (1.0f / dir.y) : 1.0e30f,
-        abs(dir.z) > 1.0e-12f ? (1.0f / dir.z) : 1.0e30f
-    );
-}
 
 #if !NWB_PHYSICS_QUERY_IS_SHAPE_OP
 #if NWB_PHYSICS_QUERY_HAS_MESH
@@ -774,46 +755,23 @@ bool nwbPhysicsQueryMeshClosestOutwardNormal(
     inout uint stack[NWB_PHYSICS_MESH_BVH_STACK_SIZE],
     inout float stackMetric[NWB_PHYSICS_MESH_BVH_STACK_SIZE]
 ){
-    outNormalLocal = float3(0.0f, 1.0f, 0.0f);
-    outTriIdx = NWB_PHYSICS_INVALID_INDEX;
-    outBary = float3(0.0f, 0.0f, 0.0f);
-    outOverflow = false;
     float3 bestClosePt = float3(0.0f, 0.0f, 0.0f);
-    float3 bestDiff = float3(0.0f, 0.0f, 0.0f);
-    float3 bestCross = float3(0.0f, 1.0f, 0.0f);
-    uint bestTriIdx = NWB_PHYSICS_INVALID_INDEX;
     float bestDistSq = 1.0e30f;
-    float3 bestTv0 = float3(0.0f, 0.0f, 0.0f);
-    float3 bestTv1 = float3(0.0f, 0.0f, 0.0f);
-    float3 bestTv2 = float3(0.0f, 0.0f, 0.0f);
-    const bool found = nwbPhysicsFindClosestPointInMeshBvh(
+    return nwbPhysicsFindClosedMeshClosestPoint(
         nodeBase,
         triBase,
         meshNodeSlot,
         meshTriSlot,
         localPoint,
-        1.0e30f,
-        false,
-        true,
         stack,
         stackMetric,
         bestClosePt,
-        bestDiff,
-        bestCross,
-        bestTriIdx,
+        outNormalLocal,
+        outTriIdx,
+        outBary,
         bestDistSq,
-        bestTv0,
-        bestTv1,
-        bestTv2,
         outOverflow
     );
-    if(found){
-        outNormalLocal = nwbPhysicsSafeNormal(bestCross, float3(0.0f, 1.0f, 0.0f));
-        outTriIdx = bestTriIdx;
-        const float3 bw = nwbPhysicsClosestPointBaryTriangle(bestClosePt, bestTv0, bestTv1, bestTv2);
-        outBary = float3(bw.y, bw.z, bw.x);
-    }
-    return found;
 }
 
 [noinline]
@@ -881,7 +839,7 @@ bool nwbPhysicsQueryRayMesh(
         }
     }
 
-    const float3 localInvDir = nwbPhysicsQuerySafeInvDir(localDir);
+    const float3 localInvDir = nwbPhysicsSafeInvDir(localDir);
     uint sp = 0u;
     float rootT = 0.0f;
     if(nwbPhysicsQueryRayAabbFast(localOrig, localInvDir, rootN0.xyz - padVec, rootN1.xyz + padVec, maxFrac, rootT)){
@@ -1028,7 +986,7 @@ bool nwbPhysicsQuerySphereCastMesh(
         }
     }
 
-    const float3 localInvDir = nwbPhysicsQuerySafeInvDir(localDir);
+    const float3 localInvDir = nwbPhysicsSafeInvDir(localDir);
     uint sp = 0u;
     float rootT = 0.0f;
     if(nwbPhysicsQueryRayAabbFast(localOrig, localInvDir, rootN0.xyz - padVec, rootN1.xyz + padVec, maxFrac, rootT)){
@@ -1101,8 +1059,7 @@ bool nwbPhysicsQuerySphereCastMesh(
     outPoint = shapeOrig + nwbPhysicsQuatRotate(hitPtLocal, shapeRot);
     outNormal = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(bestLocalN, shapeRot), float3(0.0f, 1.0f, 0.0f));
     outTriIdx = bestTriIdx;
-    const float3 cpMesh = nwbPhysicsClosestPointOnTriangle(sampleLocal, bestTv0, bestTv1, bestTv2);
-    const float3 bwScMesh = nwbPhysicsClosestPointBaryTriangle(cpMesh, bestTv0, bestTv1, bestTv2);
+    const float3 bwScMesh = nwbPhysicsClosestPointBaryTriangle(sampleLocal, bestTv0, bestTv1, bestTv2);
     outBary = float3(bwScMesh.y, bwScMesh.z, bwScMesh.x);
     return true;
 }
@@ -1403,118 +1360,6 @@ bool nwbPhysicsQueryRayConeSharp(
     return true;
 }
 
-void nwbPhysicsQueryStepSimplex(inout float3 sW[4], inout uint sIdx[4], inout float sU[4], inout uint count){
-    uint slots[4];
-    float weights[4];
-    uint nextCount = count;
-    if(count == 2u)
-        nwbPhysicsSolveSimplex2Slots(sW[0], sW[1], slots, weights, nextCount);
-    else if(count == 3u)
-        nwbPhysicsSolveSimplex3Slots(sW[0], sW[1], sW[2], slots, weights, nextCount);
-    else if(count == 4u)
-        nwbPhysicsSolveSimplex4Slots(sW, slots, weights, nextCount);
-    else
-        return;
-
-    const float3 pW[4] = sW;
-    const uint pIdx[4] = sIdx;
-    count = nextCount;
-    for(uint k = 0u; k < nextCount; ++k){
-        const uint src = slots[k];
-        sW[k] = pW[src];
-        sIdx[k] = pIdx[src];
-        sU[k] = weights[k];
-    }
-}
-
-void nwbPhysicsQueryHullPointGjk(
-    const uint hullVertexSlot,
-    const uint vOffset,
-    const uint vCount,
-    const float3 localP,
-    out float3 outClosestDiff,
-    out bool outInside
-){
-    outClosestDiff = float3(0.0f, 0.0f, 0.0f);
-    outInside = false;
-    if(vCount == 0u)
-        return;
-
-    float3 sW[4];
-    uint sIdx[4];
-    float sU[4];
-    for(uint k = 0u; k < 4u; ++k){
-        sW[k] = float3(0.0f, 0.0f, 0.0f);
-        sIdx[k] = 0u;
-        sU[k] = 0.0f;
-    }
-
-    sIdx[0] = 0u;
-    sW[0] = g_NwbPhysicsFloat4Buffers[hullVertexSlot][vOffset].xyz - localP;
-    sU[0] = 1.0f;
-    uint sCount = 1u;
-
-    for(uint iter = 0u; iter < 20u; ++iter){
-        if(sCount >= 2u)
-            nwbPhysicsQueryStepSimplex(sW, sIdx, sU, sCount);
-
-        if(sCount == 4u){
-            outInside = true;
-            return;
-        }
-
-        float3 pClosest = float3(0.0f, 0.0f, 0.0f);
-        for(uint k = 0u; k < sCount; ++k)
-            pClosest += sW[k] * sU[k];
-
-        const float pLenSq = dot(pClosest, pClosest);
-        if(pLenSq <= 1.0e-12f){
-            outInside = true;
-            return;
-        }
-        if(iter == 19u)
-            break;
-
-        const float3 dir = -pClosest;
-        uint bestIdx = 0u;
-        float3 bestV = g_NwbPhysicsFloat4Buffers[hullVertexSlot][vOffset].xyz;
-        float bestDot = dot(bestV, dir);
-        for(uint i = 1u; i < vCount; ++i){
-            const float3 v = g_NwbPhysicsFloat4Buffers[hullVertexSlot][vOffset + i].xyz;
-            const float dv = dot(v, dir);
-            if(dv > bestDot){
-                bestDot = dv;
-                bestIdx = i;
-                bestV = v;
-            }
-        }
-
-        bool dup = false;
-        for(uint k = 0u; k < sCount; ++k){
-            if(sIdx[k] == bestIdx){
-                dup = true;
-                break;
-            }
-        }
-        if(dup)
-            break;
-
-        const float3 wNew = bestV - localP;
-        if(dot(pClosest - wNew, pClosest) <= 1.0e-5f * pLenSq)
-            break;
-
-        sW[sCount] = wNew;
-        sIdx[sCount] = bestIdx;
-        sU[sCount] = 0.0f;
-        ++sCount;
-    }
-
-    float3 finalP = float3(0.0f, 0.0f, 0.0f);
-    for(uint k = 0u; k < sCount; ++k)
-        finalP += sW[k] * sU[k];
-    outClosestDiff = -finalP;
-}
-
 void nwbPhysicsHfInitDda(
     const float3 localOrig,
     const float3 localDir,
@@ -1614,14 +1459,10 @@ bool nwbPhysicsQueryRayHeightfield(
 
     const float3 gridMin = float3(hfOrigin.x, hfMinY - hfThickness, hfOrigin.z);
     const float3 gridMax = float3(hfOrigin.x + float(cols - 1u) * sx, hfMaxY + hfThickness, hfOrigin.z + float(rows - 1u) * sz);
-    const float3 localInvDir = nwbPhysicsQuerySafeInvDir(localDir);
-    const float3 t0Vec = (gridMin - localOrig) * localInvDir;
-    const float3 t1Vec = (gridMax - localOrig) * localInvDir;
-    const float3 tSmall = min(t0Vec, t1Vec);
-    const float3 tLarge = max(t0Vec, t1Vec);
-    const float tEnter = max(0.0f, max(tSmall.x, max(tSmall.y, tSmall.z)));
-    const float tExit = min(maxFrac, min(tLarge.x, min(tLarge.y, tLarge.z)));
-    if(tExit < tEnter)
+    const float3 localInvDir = nwbPhysicsSafeInvDir(localDir);
+    float tEnter = 0.0f;
+    float tExit = 0.0f;
+    if(!nwbPhysicsRayAabbSlab(localOrig, localInvDir, gridMin, gridMax, 0.0f, maxFrac, tEnter, tExit))
         return false;
 
     const int cellCols = int(cols - 1u);
@@ -1955,8 +1796,7 @@ bool nwbPhysicsQuerySphereCastHeightfield(
     outPoint = shapeOrig + nwbPhysicsQuatRotate(hitPtLocal, shapeRot);
     outNormal = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(bestLocalN, shapeRot), float3(0.0f, 1.0f, 0.0f));
     outTriIdx = bestTriIdx;
-    const float3 cpHf = nwbPhysicsClosestPointOnTriangle(sampleHfLocal, bestTv0, bestTv1, bestTv2);
-    const float3 bwScHf = nwbPhysicsClosestPointBaryTriangle(cpHf, bestTv0, bestTv1, bestTv2);
+    const float3 bwScHf = nwbPhysicsClosestPointBaryTriangle(sampleHfLocal, bestTv0, bestTv1, bestTv2);
     outBary = float3(bwScHf.y, bwScHf.z, bwScHf.x);
     return true;
 }
@@ -2003,19 +1843,11 @@ float nwbPhysicsQueryPointHeightfieldDistSq(
     if(localP.y + pad < hfMinY || localP.y - pad > hfMaxY)
         return 1.0e30f;
 
-    const int maxCellX = int(cols - 2u);
-    const int maxCellZ = int(rows - 2u);
-    const int rawCx0 = int(floor(((localP.x - pad) - hfOrigin.x) / sx));
-    const int rawCx1 = int(floor(((localP.x + pad) - hfOrigin.x) / sx));
-    const int rawCz0 = int(floor(((localP.z - pad) - hfOrigin.z) / sz));
-    const int rawCz1 = int(floor(((localP.z + pad) - hfOrigin.z) / sz));
-    if(rawCx1 < 0 || rawCx0 > maxCellX || rawCz1 < 0 || rawCz0 > maxCellZ)
-        return 1.0e30f;
-    const uint cx0 = uint(max(rawCx0, 0));
-    const uint cx1 = uint(min(rawCx1, maxCellX));
-    const uint cz0 = uint(max(rawCz0, 0));
-    const uint cz1 = uint(min(rawCz1, maxCellZ));
-    if(cx0 > cx1 || cz0 > cz1)
+    uint cx0 = 0u;
+    uint cx1 = 0u;
+    uint cz0 = 0u;
+    uint cz1 = 0u;
+    if(!nwbPhysicsHfComputeCellRange(cols, rows, hfOrigin, sx, sz, localP.xz - pad, localP.xz + pad, cx0, cx1, cz0, cz1))
         return 1.0e30f;
     if((cx1 - cx0 + 1u) * (cz1 - cz0 + 1u) > 256u){
         outNeedsFallback = true;
@@ -2189,9 +2021,7 @@ float nwbPhysicsPrimitivePointDistSq(
     }
 
     if(shapeType == NWB_PHYSICS_SHAPE_TYPE_CYLINDER){
-        const float4 worldQ = (sp.localRotationOrMeta.w < 0.999999f)
-            ? nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(q, sp.localRotationOrMeta))
-            : q;
+        const float4 worldQ = nwbPhysicsCombineOptionalLocalRot(q, sp.localRotationOrMeta);
         const float3 c = origin + nwbPhysicsQuatRotate(sp.localCenterRadius.xyz, q);
         const float cr = max(sp.localCenterRadius.w, 0.0f);
         const float rCore = sp.localExtentOrP1.x;
@@ -2229,9 +2059,7 @@ float nwbPhysicsPrimitivePointDistSq(
     }
 
     if(shapeType == NWB_PHYSICS_SHAPE_TYPE_CONE){
-        const float4 worldQ = (sp.localRotationOrMeta.w < 0.999999f)
-            ? nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(q, sp.localRotationOrMeta))
-            : q;
+        const float4 worldQ = nwbPhysicsCombineOptionalLocalRot(q, sp.localRotationOrMeta);
         const float3 c = origin + nwbPhysicsQuatRotate(sp.localCenterRadius.xyz, q);
         const float cr = max(sp.localCenterRadius.w, 0.0f);
         const float rCore = max(sp.localExtentOrP1.x, 0.0f);
@@ -2303,9 +2131,7 @@ float nwbPhysicsPrimitivePointDistSq(
     }
 
     if(shapeType == NWB_PHYSICS_SHAPE_TYPE_HULL && (shapeFlags & NWB_PHYSICS_SHAPE_FLAG_IS_BOX) != 0u){
-        const float4 worldQ = (sp.localRotationOrMeta.w < 0.999999f)
-            ? nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(q, sp.localRotationOrMeta))
-            : q;
+        const float4 worldQ = nwbPhysicsCombineOptionalLocalRot(q, sp.localRotationOrMeta);
         const float3 c = origin + nwbPhysicsQuatRotate(sp.localCenterRadius.xyz, q);
         const float skinR = max(sp.localCenterRadius.w, 0.0f);
         const float3 h = sp.localExtentOrP1.xyz;
@@ -2337,16 +2163,15 @@ float nwbPhysicsPrimitivePointDistSq(
 
     if(shapeType == NWB_PHYSICS_SHAPE_TYPE_HULL){
         const uint vOffset = sp.filterData.w;
-        const uint metaPack = asuint(sp.localRotationOrMeta.x);
-        const uint vCount = metaPack & 0xffu;
-        const uint fCount = (metaPack >> 8u) & 0xffu;
+        const uint vCount = nwbPhysicsHullVertexCount(sp);
+        const uint fCount = nwbPhysicsHullFaceCount(sp);
         const float skinR = max(sp.localCenterRadius.w, 0.0f);
         if(hullVertexSlot != NWB_PHYSICS_INVALID_INDEX && vOffset != NWB_PHYSICS_INVALID_INDEX && vCount > 0u && fCount > 0u){
             const float3 localP = nwbPhysicsQuatInvRotate(p - origin, q);
             float maxSd = -1.0e20f;
             float3 bestFaceN = float3(0.0f, 1.0f, 0.0f);
             for(uint fi = 0u; fi < fCount; ++fi){
-                const float4 pl = g_NwbPhysicsFloat4Buffers[hullVertexSlot][vOffset + vCount + fi];
+                const float4 pl = nwbPhysicsHullLocalFacePlane(sp, hullVertexSlot, fi);
                 const float sd = dot(pl.xyz, localP) - pl.w;
                 if(sd > maxSd){
                     maxSd = sd;
@@ -2361,13 +2186,14 @@ float nwbPhysicsPrimitivePointDistSq(
                 outNormal = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(bestFaceN, q), float3(0.0f, 1.0f, 0.0f));
                 return 1.0e30f;
             }
-            float3 gjkDiff = float3(0.0f, 0.0f, 0.0f);
+            float3 closestPt = localP;
             bool gjkInside = false;
-            nwbPhysicsQueryHullPointGjk(hullVertexSlot, vOffset, vCount, localP, gjkDiff, gjkInside);
+            nwbPhysicsClosestPointOnHullGjk(hullVertexSlot, vOffset, vCount, localP, closestPt, gjkInside);
             if(gjkInside){
                 outNormal = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(bestFaceN, q), float3(0.0f, 1.0f, 0.0f));
                 return 0.0f;
             }
+            const float3 gjkDiff = localP - closestPt;
             const float rawDist = length(gjkDiff);
             const float dist = max(rawDist - skinR, 0.0f);
             const float3 locN = (rawDist > 1.0e-5f) ? gjkDiff : bestFaceN;
@@ -2459,28 +2285,6 @@ float nwbPhysicsProxySkinRadius(const NwbPhysicsGpuShapeProxy sp){
     if(sp.bodyIndexTypeShape.y == NWB_PHYSICS_SHAPE_TYPE_PLANE)
         return 0.0f;
     return max(sp.localCenterRadius.w, 0.0f);
-}
-
-void nwbPhysicsComputeSupportWorldRelAabb(
-    const NwbPhysicsGpuSupportCache cache,
-    const uint hullVertexSlot,
-    const float skinR,
-    const float3 refOrigin,
-    out float3 outRelMin,
-    out float3 outRelMax
-){
-    float minX = 0.0f;
-    float maxX = 0.0f;
-    float minY = 0.0f;
-    float maxY = 0.0f;
-    float minZ = 0.0f;
-    float maxZ = 0.0f;
-    nwbPhysicsSupportMinMaxCached(cache, hullVertexSlot, float3(1.0f, 0.0f, 0.0f), minX, maxX);
-    nwbPhysicsSupportMinMaxCached(cache, hullVertexSlot, float3(0.0f, 1.0f, 0.0f), minY, maxY);
-    nwbPhysicsSupportMinMaxCached(cache, hullVertexSlot, float3(0.0f, 0.0f, 1.0f), minZ, maxZ);
-    const float3 rVec = float3(skinR, skinR, skinR);
-    outRelMin = (float3(minX, minY, minZ) - refOrigin) - rVec;
-    outRelMax = (float3(maxX, maxY, maxZ) - refOrigin) + rVec;
 }
 
 NwbPhysicsGpuSupportCache nwbPhysicsTranslateSupportCache(
@@ -2726,11 +2530,11 @@ bool nwbPhysicsQueryMeshVsQueryShape(
     const bool closedMesh = (meshFlags & NWB_PHYSICS_MESH_FLAG_CLOSED) != 0u;
     const bool cullBackfaces = ((meshFlags & NWB_PHYSICS_MESH_FLAG_CULL_BACKFACES) != 0u) || ((qFlags & NWB_PHYSICS_QUERY_FLAG_CULL_BACKFACES) != 0u);
 
-    const float4 shapeRotInv = float4(-shapeRot.xyz, shapeRot.w);
+    const float4 shapeRotInv = nwbPhysicsQuatConj(shapeRot);
     const float3 localQOrig = nwbPhysicsQuatInvRotate(qStartOrig - shapeOrig, shapeRot);
     const float4 localQRot = nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(shapeRotInv, qRot));
     const float3 localDir = nwbPhysicsQuatInvRotate(rayDir, shapeRot);
-    const float3 localInvDir = nwbPhysicsQuerySafeInvDir(localDir);
+    const float3 localInvDir = nwbPhysicsSafeInvDir(localDir);
     const NwbPhysicsGpuSupportCache localQCache0 = nwbPhysicsBuildSupportCache(qProxy, localQOrig, localQRot);
 
     float3 localQRelMin;
@@ -2917,11 +2721,11 @@ bool nwbPhysicsQueryHeightfieldVsQueryShape(
     }
 
     const bool cullBackfaces = (qFlags & NWB_PHYSICS_QUERY_FLAG_CULL_BACKFACES) != 0u;
-    const float4 shapeRotInv = float4(-shapeRot.xyz, shapeRot.w);
+    const float4 shapeRotInv = nwbPhysicsQuatConj(shapeRot);
     const float3 localQOrig = nwbPhysicsQuatInvRotate(qStartOrig - shapeOrig, shapeRot);
     const float4 localQRot = nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(shapeRotInv, qRot));
     const float3 localDir = nwbPhysicsQuatInvRotate(rayDir, shapeRot);
-    const float3 localInvDir = nwbPhysicsQuerySafeInvDir(localDir);
+    const float3 localInvDir = nwbPhysicsSafeInvDir(localDir);
     const NwbPhysicsGpuSupportCache localQCache0 = nwbPhysicsBuildSupportCache(qProxy, localQOrig, localQRot);
 
     float3 localQRelMin;
@@ -2940,25 +2744,23 @@ bool nwbPhysicsQueryHeightfieldVsQueryShape(
     sweepMin -= hfThickVec;
     sweepMax += hfThickVec;
 
-    const int maxCellX = int(hf.cols - 2u);
-    const int maxCellZ = int(hf.rows - 2u);
     if(sweepMax.y < hf.minY || sweepMin.y > hf.maxY)
         return false;
-    const int rawCx0 = int(floor((sweepMin.x - hf.origin.x) / hf.sx));
-    const int rawCx1 = int(floor((sweepMax.x - hf.origin.x) / hf.sx));
-    const int rawCz0 = int(floor((sweepMin.z - hf.origin.z) / hf.sz));
-    const int rawCz1 = int(floor((sweepMax.z - hf.origin.z) / hf.sz));
-    if(rawCx1 < 0 || rawCx0 > maxCellX || rawCz1 < 0 || rawCz0 > maxCellZ)
+    uint cx0U = 0u;
+    uint cx1U = 0u;
+    uint cz0U = 0u;
+    uint cz1U = 0u;
+    if(!nwbPhysicsHfComputeCellRange(hf.cols, hf.rows, hf.origin, hf.sx, hf.sz, sweepMin.xz, sweepMax.xz, cx0U, cx1U, cz0U, cz1U))
         return false;
-
-    const int cx0 = max(rawCx0, 0);
-    const int cx1 = min(rawCx1, maxCellX);
-    const int cz0 = max(rawCz0, 0);
-    const int cz1 = min(rawCz1, maxCellZ);
-    if(uint(cx1 - cx0 + 1) * uint(cz1 - cz0 + 1) > 256u){
+    if((cx1U - cx0U + 1u) * (cz1U - cz0U + 1u) > 256u){
         outNeedsFallback = true;
         return false;
     }
+
+    const int cx0 = int(cx0U);
+    const int cx1 = int(cx1U);
+    const int cz0 = int(cz0U);
+    const int cz1 = int(cz1U);
 
     const bool flipDiag = (hf.flags & NWB_PHYSICS_HF_FLAG_FLIP_DIAGONAL) != 0u;
     const float3 qBoxMin = localQOrig + localQRelMin;
@@ -3306,9 +3108,7 @@ void nwbPhysicsTestSpatialQueryShape(
                         useSphereMarch = true;
                     }
                     else{
-                        const float4 worldQ = (spProxy.localRotationOrMeta.w < 0.999999f)
-                            ? nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(pose.rotation, spProxy.localRotationOrMeta))
-                            : pose.rotation;
+                        const float4 worldQ = nwbPhysicsCombineOptionalLocalRot(pose.rotation, spProxy.localRotationOrMeta);
                         const float3 c = pose.originPad.xyz + nwbPhysicsQuatRotate(spProxy.localCenterRadius.xyz, pose.rotation);
                         hitShape = nwbPhysicsQueryRayCylinderSharp(rayOrig, rayDir, evalMaxFrac, c, worldQ, spProxy.localExtentOrP1.x, spProxy.localExtentOrP1.y, tHit, nHit);
                     }
@@ -3318,25 +3118,17 @@ void nwbPhysicsTestSpatialQueryShape(
                         useSphereMarch = true;
                     }
                     else{
-                        const float4 worldQ = (spProxy.localRotationOrMeta.w < 0.999999f)
-                            ? nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(pose.rotation, spProxy.localRotationOrMeta))
-                            : pose.rotation;
+                        const float4 worldQ = nwbPhysicsCombineOptionalLocalRot(pose.rotation, spProxy.localRotationOrMeta);
                         const float3 c = pose.originPad.xyz + nwbPhysicsQuatRotate(spProxy.localCenterRadius.xyz, pose.rotation);
                         hitShape = nwbPhysicsQueryRayConeSharp(rayOrig, rayDir, evalMaxFrac, c, worldQ, spProxy.localExtentOrP1.x, spProxy.localExtentOrP1.y, tHit, nHit);
                     }
                 }
                 else if(shapeType == NWB_PHYSICS_SHAPE_TYPE_HULL && (meta.w & NWB_PHYSICS_SHAPE_FLAG_IS_BOX) != 0u){
-                    const float4 worldQ = (spProxy.localRotationOrMeta.w < 0.999999f)
-                        ? nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(pose.rotation, spProxy.localRotationOrMeta))
-                        : pose.rotation;
+                    const float4 worldQ = nwbPhysicsCombineOptionalLocalRot(pose.rotation, spProxy.localRotationOrMeta);
                     const float3 c = pose.originPad.xyz + nwbPhysicsQuatRotate(spProxy.localCenterRadius.xyz, pose.rotation);
                     const float3 localOrig = nwbPhysicsQuatInvRotate(rayOrig - c, worldQ);
                     const float3 localDir = nwbPhysicsQuatInvRotate(rayDir, worldQ);
-                    const float3 localInvDir = float3(
-                        abs(localDir.x) > 1.0e-12f ? (1.0f / localDir.x) : 1.0e30f,
-                        abs(localDir.y) > 1.0e-12f ? (1.0f / localDir.y) : 1.0e30f,
-                        abs(localDir.z) > 1.0e-12f ? (1.0f / localDir.z) : 1.0e30f
-                    );
+                    const float3 localInvDir = nwbPhysicsSafeInvDir(localDir);
                     const float3 h = spProxy.localExtentOrP1.xyz + float3(skinR, skinR, skinR);
                     float3 localN = float3(0.0f, 1.0f, 0.0f);
                     hitShape = nwbPhysicsQueryRayAabb(localOrig, localInvDir, -h, h, evalMaxFrac, tHit, localN);
@@ -3636,7 +3428,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID){
         else if(
             qShapeProxy.bodyIndexTypeShape.y == NWB_PHYSICS_SHAPE_TYPE_HULL
             && (qShapeProxy.bodyIndexTypeShape.w & NWB_PHYSICS_SHAPE_FLAG_IS_BOX) == 0u
-            && (hullVertexSlot == NWB_PHYSICS_INVALID_INDEX || qShapeProxy.filterData.w == NWB_PHYSICS_INVALID_INDEX || (asuint(qShapeProxy.localRotationOrMeta.x) & 0xffu) == 0u)
+            && (hullVertexSlot == NWB_PHYSICS_INVALID_INDEX || qShapeProxy.filterData.w == NWB_PHYSICS_INVALID_INDEX || nwbPhysicsHullVertexCount(qShapeProxy) == 0u)
         ){
             missingQueryShape = true;
         }
@@ -3651,13 +3443,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID){
 
     const float3 rayOrig = q.originMin.xyz;
     const float3 rayDir = q.dirMax.xyz;
-    const float3 rayInvDir = isRayLike
-        ? float3(
-            abs(rayDir.x) > 1.0e-12f ? (1.0f / rayDir.x) : 1.0e30f,
-            abs(rayDir.y) > 1.0e-12f ? (1.0f / rayDir.y) : 1.0e30f,
-            abs(rayDir.z) > 1.0e-12f ? (1.0f / rayDir.z) : 1.0e30f
-        )
-        : float3(0.0f, 0.0f, 0.0f);
+    const float3 rayInvDir = isRayLike ? nwbPhysicsSafeInvDir(rayDir) : float3(0.0f, 0.0f, 0.0f);
     const float maxFrac = q.dirMax.w;
 #if NWB_PHYSICS_QUERY_IS_SHAPE_OP
     const float3 castPadMin = qRelMax;

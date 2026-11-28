@@ -1694,13 +1694,70 @@ class Articulation{
         return (d.driveDofMask & cast<u8>(1u << dofIdx)) != 0u;
     }
 
-    private b8 isMultiDofJoint(in ArticulationJointType jt)const{
-        return jt == ArticulationJointType::Universal || jt == ArticulationJointType::Spherical || jt == ArticulationJointType::Planar;
-    }
-
     private void resolveAxisLimit(in ArticulationLinkDef d, in u32 dofIdx, mut f32 outLo, mut f32 outHi)const{
         outLo = this.readLinkDofVal(VectorSingle(d.lowerLimits), dofIdx);
         outHi = this.readLinkDofVal(VectorSingle(d.upperLimits), dofIdx);
+    }
+
+    private b8 evaluateEllipticSwingLimit(
+        in ArticulationLinkDef d,
+        in f32 swingY,
+        in f32 swingZ,
+        mut f32 outClampedY,
+        mut f32 outClampedZ,
+        mut f32 outInvR,
+        mut b8 outHasGradNorm,
+        mut f32 outNormY,
+        mut f32 outNormZ
+    )const{
+        outClampedY = swingY;
+        outClampedZ = swingZ;
+        outInvR = 1.0f;
+        outHasGradNorm = false;
+        outNormY = 0.0f;
+        outNormZ = 0.0f;
+        const b8 enY = this.isLimitEnabledOnDof(d, 1u);
+        const b8 enZ = this.isLimitEnabledOnDof(d, 2u);
+        if(!enY && !enZ)
+            return false;
+        f32 yLo = -s_Pi; f32 yHi = s_Pi;
+        f32 zLo = -s_Pi; f32 zHi = s_Pi;
+        this.resolveAxisLimit(d, 1u, yLo, yHi);
+        this.resolveAxisLimit(d, 2u, zLo, zHi);
+        f32 limY = Max(1.0e-3f, yHi);
+        if(swingY < 0.0f)
+            limY = Max(1.0e-3f, -yLo);
+        f32 limZ = Max(1.0e-3f, zHi);
+        if(swingZ < 0.0f)
+            limZ = Max(1.0e-3f, -zLo);
+        f32 u = 0.0f;
+        f32 v = 0.0f;
+        if(enY)
+            u = swingY / limY;
+        if(enZ)
+            v = swingZ / limZ;
+        const f32 rSq = u * u + v * v;
+        if(rSq <= 1.0f)
+            return false;
+        outInvR = Rsqrt(VectorSingle(rSq)).x;
+        if(enY)
+            outClampedY = (u * outInvR) * limY;
+        if(enZ)
+            outClampedZ = (v * outInvR) * limZ;
+        f32 gradY = 0.0f;
+        f32 gradZ = 0.0f;
+        if(enY)
+            gradY = u / limY;
+        if(enZ)
+            gradZ = v / limZ;
+        const f32 gLenSq = gradY * gradY + gradZ * gradZ;
+        if(gLenSq > 1.0e-8f){
+            const f32 gInv = Rsqrt(VectorSingle(gLenSq)).x;
+            outNormY = gradY * gInv;
+            outNormZ = gradZ * gInv;
+            outHasGradNorm = true;
+        }
+        return true;
     }
 
     private void resolveAxisDriveParams(
@@ -1896,59 +1953,27 @@ class Articulation{
                     }
                 }
 
-                const b8 enY = this.isLimitEnabledOnDof(d, 1u);
-                const b8 enZ = this.isLimitEnabledOnDof(d, 2u);
-                if(enY || enZ){
-                    f32 yLo = -s_Pi; f32 yHi = s_Pi;
-                    f32 zLo = -s_Pi; f32 zHi = s_Pi;
-                    this.resolveAxisLimit(d, 1u, yLo, yHi);
-                    this.resolveAxisLimit(d, 2u, zLo, zHi);
-                    f32 limY = s_Pi;
-                    if(swingY >= 0.0f)
-                        limY = Max(1.0e-3f, yHi);
-                    else
-                        limY = Max(1.0e-3f, -yLo);
-                    f32 limZ = s_Pi;
-                    if(swingZ >= 0.0f)
-                        limZ = Max(1.0e-3f, zHi);
-                    else
-                        limZ = Max(1.0e-3f, -zLo);
-                    f32 u = 0.0f;
-                    f32 v = 0.0f;
-                    if(enY)
-                        u = swingY / limY;
-                    if(enZ)
-                        v = swingZ / limZ;
-                    const f32 rSq = u * u + v * v;
-                    if(rSq > 1.0f){
-                        const f32 invR = Rsqrt(VectorSingle(rSq)).x;
-                        const f32 exY = swingY * (1.0f - invR);
-                        const f32 exZ = swingZ * (1.0f - invR);
-                        f32 gradY = 0.0f;
-                        f32 gradZ = 0.0f;
-                        if(enY)
-                            gradY = u / limY;
-                        if(enZ)
-                            gradZ = v / limZ;
-                        const f32 gLenSq = gradY * gradY + gradZ * gradZ;
-                        if(gLenSq > 1.0e-8f){
-                            const f32 gInv = Rsqrt(VectorSingle(gLenSq)).x;
-                            const f32 nY = gradY * gInv;
-                            const f32 nZ = gradZ * gInv;
-                            const f32 pen = Max(0.0f, exY * nY + exZ * nZ);
-                            const f32 vOut = qdArr[1u] * nY + qdArr[2u] * nZ;
-                            f32 dampScale = 0.25f;
-                            if(vOut > 0.0f)
-                                dampScale = 1.0f;
-                            const f32 fMag = d.limitStiffness * pen + d.limitDamping * dampScale * restScale * vOut;
-                            ellipticLimTau[1u] -= fMag * nY;
-                            ellipticLimTau[2u] -= fMag * nZ;
-                            if(subDt > 0.0f && d.useImplicitDrive){
-                                const f32 implMag = subDt * Max(0.0f, d.limitDamping) * restScale + subDt * subDt * Max(0.0f, d.limitStiffness);
-                                ellipticLimImplD[1u] = implMag * nY * nY;
-                                ellipticLimImplD[2u] = implMag * nZ * nZ;
-                            }
-                        }
+                f32 clY = swingY;
+                f32 clZ = swingZ;
+                f32 invR = 1.0f;
+                f32 nY = 0.0f;
+                f32 nZ = 0.0f;
+                b8 hasGradNorm = false;
+                if(this.evaluateEllipticSwingLimit(d, swingY, swingZ, clY, clZ, invR, hasGradNorm, nY, nZ) && hasGradNorm){
+                    const f32 exY = swingY * (1.0f - invR);
+                    const f32 exZ = swingZ * (1.0f - invR);
+                    const f32 pen = Max(0.0f, exY * nY + exZ * nZ);
+                    const f32 vOut = qdArr[1u] * nY + qdArr[2u] * nZ;
+                    f32 dampScale = 0.25f;
+                    if(vOut > 0.0f)
+                        dampScale = 1.0f;
+                    const f32 fMag = d.limitStiffness * pen + d.limitDamping * dampScale * restScale * vOut;
+                    ellipticLimTau[1u] -= fMag * nY;
+                    ellipticLimTau[2u] -= fMag * nZ;
+                    if(subDt > 0.0f && d.useImplicitDrive){
+                        const f32 implMag = subDt * Max(0.0f, d.limitDamping) * restScale + subDt * subDt * Max(0.0f, d.limitStiffness);
+                        ellipticLimImplD[1u] = implMag * nY * nY;
+                        ellipticLimImplD[2u] = implMag * nZ * nZ;
                     }
                 }
             }
@@ -3494,7 +3519,7 @@ class Articulation{
         }
     }
 
-    private void gatherSubstepContacts(mut PhysicsWorld world, in f32 subDt){
+    private void gatherSubstepContacts(mut PhysicsWorld world){
         this.m_contactConstraintsScratch.clear();
         const usize n = this.linkDefs.size();
         const b8 wantSelf = (this.enableSelfCollision && n >= 2u);
@@ -3892,41 +3917,16 @@ class Articulation{
         mut f32 outScale1,
         mut f32 outScale2
     )const{
-        ComputeTangentBasisFromUnitNormal(nOut, outT1, outT2);
-        outScale1 = 1.0f;
-        outScale2 = 1.0f;
-        if(!c.useAnisotropicFriction)
-            return;
-        const VectorSingle dir(c.frictionDirection.x, c.frictionDirection.y, c.frictionDirection.z, 0.0f);
-        const VectorSingle proj(dir - nOut * Vector3Dot(dir, nOut).x, 0.0f);
-        const b8 hasTangentProj = Vector3LengthSq(proj).x > 1.0e-10f;
-        if(hasTangentProj){
-            outT1 = SafeNormalizeVec3(proj, outT1);
-            outT2 = SafeNormalizeVec3(Cross(nOut, outT1), outT2);
-        }
-        const VectorSingle afVec = Max(VectorSingle(c.anisotropicFriction.x, c.anisotropicFriction.y, c.anisotropicFriction.z, 0.0f), VectorSingle(0.0f));
-        const f32 ax = afVec.x;
-        const f32 ay = afVec.y;
-        const f32 az = afVec.z;
-        if(Abs(VectorSingle(az - 1.0f)).x <= 1.0e-6f && hasTangentProj){
-            outScale1 = ax;
-            outScale2 = ay;
-            return;
-        }
-        const VectorSingle e0 = SafeNormalizeVec3(dir, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-        VectorSingle refUp(0.0f, 1.0f, 0.0f, 0.0f);
-        if(Abs(Vector3Dot(e0, refUp)).x > 0.99f)
-            refUp = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-        const VectorSingle e2 = SafeNormalizeVec3(Cross(e0, refUp), outT2);
-        const VectorSingle e1 = SafeNormalizeVec3(Cross(e2, e0), outT1);
-        const f32 c10 = Vector3Dot(outT1, e0).x;
-        const f32 c11 = Vector3Dot(outT1, e1).x;
-        const f32 c12 = Vector3Dot(outT1, e2).x;
-        const f32 c20 = Vector3Dot(outT2, e0).x;
-        const f32 c21 = Vector3Dot(outT2, e1).x;
-        const f32 c22 = Vector3Dot(outT2, e2).x;
-        outScale1 = Sqrt(VectorSingle(ax * ax * c10 * c10 + ay * ay * c11 * c11 + az * az * c12 * c12)).x;
-        outScale2 = Sqrt(VectorSingle(ax * ax * c20 * c20 + ay * ay * c21 * c21 + az * az * c22 * c22)).x;
+        ComputeAnisotropicFrictionBasisAndScales(
+            c.useAnisotropicFriction,
+            nOut,
+            VectorSingle(c.frictionDirection, 0.0f),
+            VectorSingle(c.anisotropicFriction),
+            outT1,
+            outT2,
+            outScale1,
+            outScale2
+        );
     }
 
     private void clampFrictionEllipse(in f32 c1, in f32 c2, in f32 lim1, in f32 lim2, mut f32 out1, mut f32 out2)const{
@@ -5366,62 +5366,29 @@ class Articulation{
                 }
             }
 
-            const b8 enY = this.isLimitEnabledOnDof(d, 1u);
-            const b8 enZ = this.isLimitEnabledOnDof(d, 2u);
-            if(enY || enZ){
-                f32 yLo = -s_Pi; f32 yHi = s_Pi;
-                f32 zLo = -s_Pi; f32 zHi = s_Pi;
-                this.resolveAxisLimit(d, 1u, yLo, yHi);
-                this.resolveAxisLimit(d, 2u, zLo, zHi);
-                f32 limY = s_Pi;
-                if(swingY >= 0.0f)
-                    limY = Max(1.0e-3f, yHi);
-                else
-                    limY = Max(1.0e-3f, -yLo);
-                f32 limZ = s_Pi;
-                if(swingZ >= 0.0f)
-                    limZ = Max(1.0e-3f, zHi);
-                else
-                    limZ = Max(1.0e-3f, -zLo);
-                f32 u = 0.0f;
-                f32 v = 0.0f;
-                if(enY)
-                    u = swingY / limY;
-                if(enZ)
-                    v = swingZ / limZ;
-                const f32 rSq = u * u + v * v;
-                if(rSq > 1.0f){
-                    const f32 invR = Rsqrt(VectorSingle(rSq)).x;
-                    if(enY)
-                        swingY = (u * invR) * limY;
-                    if(enZ)
-                        swingZ = (v * invR) * limZ;
-                    modified = true;
-
-                    f32 gradY = 0.0f;
-                    f32 gradZ = 0.0f;
-                    if(enY)
-                        gradY = u / limY;
-                    if(enZ)
-                        gradZ = v / limZ;
-                    const f32 gLenSq = gradY * gradY + gradZ * gradZ;
-                    if(gLenSq > 1.0e-8f){
-                        const f32 gInv = Rsqrt(VectorSingle(gLenSq)).x;
-                        const f32 nY = gradY * gInv;
-                        const f32 nZ = gradZ * gInv;
-                        const f32 vOut = s.qd3.y * nY + s.qd3.z * nZ;
-                        if(vOut > 0.0f){
-                            f32 tgtVOut = 0.0f;
-                            if(vOut > 1.0f)
-                                tgtVOut = -e * vOut * dampDecay;
-                            if(this.evaluateSparseOneLinkImpulseSweep(i, SpatialVec(), VectorSingle(0.0f, nY, nZ, 0.0f), this.m_impU3, this.m_impDv)){
-                                const f32 resp = this.m_impU3[i].y * nY + this.m_impU3[i].z * nZ;
-                                if(resp > 1.0e-9f){
-                                    const f32 jImp = (tgtVOut - vOut) / resp;
-                                    this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, jImp);
-                                    this.accumulateJointReactionImpulse(i, 1u, jImp * nY, invSubDt);
-                                    this.accumulateJointReactionImpulse(i, 2u, jImp * nZ, invSubDt);
-                                }
+            f32 clY = swingY;
+            f32 clZ = swingZ;
+            f32 invR = 1.0f;
+            f32 nY = 0.0f;
+            f32 nZ = 0.0f;
+            b8 hasGradNorm = false;
+            if(this.evaluateEllipticSwingLimit(d, swingY, swingZ, clY, clZ, invR, hasGradNorm, nY, nZ)){
+                swingY = clY;
+                swingZ = clZ;
+                modified = true;
+                if(hasGradNorm){
+                    const f32 vOut = s.qd3.y * nY + s.qd3.z * nZ;
+                    if(vOut > 0.0f){
+                        f32 tgtVOut = 0.0f;
+                        if(vOut > 1.0f)
+                            tgtVOut = -e * vOut * dampDecay;
+                        if(this.evaluateSparseOneLinkImpulseSweep(i, SpatialVec(), VectorSingle(0.0f, nY, nZ, 0.0f), this.m_impU3, this.m_impDv)){
+                            const f32 resp = this.m_impU3[i].y * nY + this.m_impU3[i].z * nZ;
+                            if(resp > 1.0e-9f){
+                                const f32 jImp = (tgtVOut - vOut) / resp;
+                                this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, jImp);
+                                this.accumulateJointReactionImpulse(i, 1u, jImp * nY, invSubDt);
+                                this.accumulateJointReactionImpulse(i, 2u, jImp * nZ, invSubDt);
                             }
                         }
                     }
@@ -6149,7 +6116,7 @@ class Articulation{
             this.computeLinkSpatialVelocitiesInternal();
             if(this.enableCcd)
                 this.runSubstepSweptCcd(world, subDt);
-            this.gatherSubstepContacts(world, subDt);
+            this.gatherSubstepContacts(world);
             this.solveSubstepUnifiedPgs(world, subDt);
 
             if(hasBreakable){
@@ -6466,33 +6433,15 @@ class Articulation{
                 if(twLo <= twHi)
                     twist = Clamp(twist, twLo, twHi);
             }
-            const b8 enY = this.isLimitEnabledOnDof(d, 1u);
-            const b8 enZ = this.isLimitEnabledOnDof(d, 2u);
-            if(enY || enZ){
-                f32 yLo = -s_Pi; f32 yHi = s_Pi;
-                f32 zLo = -s_Pi; f32 zHi = s_Pi;
-                this.resolveAxisLimit(d, 1u, yLo, yHi);
-                this.resolveAxisLimit(d, 2u, zLo, zHi);
-                f32 limY = Max(1.0e-3f, yHi);
-                if(swingY < 0.0f)
-                    limY = Max(1.0e-3f, -yLo);
-                f32 limZ = Max(1.0e-3f, zHi);
-                if(swingZ < 0.0f)
-                    limZ = Max(1.0e-3f, -zLo);
-                f32 u = 0.0f;
-                f32 v = 0.0f;
-                if(enY)
-                    u = swingY / limY;
-                if(enZ)
-                    v = swingZ / limZ;
-                const f32 rSq = u * u + v * v;
-                if(rSq > 1.0f){
-                    const f32 invR = Rsqrt(VectorSingle(rSq)).x;
-                    if(enY)
-                        swingY = (u * invR) * limY;
-                    if(enZ)
-                        swingZ = (v * invR) * limZ;
-                }
+            f32 clY = swingY;
+            f32 clZ = swingZ;
+            f32 invR = 1.0f;
+            f32 nY = 0.0f;
+            f32 nZ = 0.0f;
+            b8 hasGradNorm = false;
+            if(this.evaluateEllipticSwingLimit(d, swingY, swingZ, clY, clZ, invR, hasGradNorm, nY, nZ)){
+                swingY = clY;
+                swingZ = clZ;
             }
             const VectorSingle qSwingNew = ArticulationQuatFromRotVec(a1 * swingY + a2 * swingZ);
             const VectorSingle qTwistNew = QuaternionRotationNormal(a0, twist);

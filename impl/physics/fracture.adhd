@@ -1750,13 +1750,6 @@ void AppendClippedExteriorTri(
     mesh.triangleMaterialIndices.push_back(matIdx);
 }
 
-u64 PackFractureCutCellKey(in i32 cx, in i32 cy, in i32 cz){
-    const u64 kx = cast<u64>(cast<i64>(cx)) * cast<u64>(73856093u);
-    const u64 ky = cast<u64>(cast<i64>(cy)) * cast<u64>(19349663u);
-    const u64 kz = cast<u64>(cast<i64>(cz)) * cast<u64>(83492791u);
-    return kx ^ ky ^ kz;
-}
-
 b8 IsPointInPoly2D(in Span<f32x2u> poly, in f32x2u pt){
     const usize n = poly.size();
     if(n < 3u)
@@ -1971,7 +1964,7 @@ void StitchAndCapCutSegments(
         scratch.nextInCell.assign(segCount, s_NullIndex);
         for(usize si = 0u; si < segCount; ++si){
             const VectorSingle g = VectorFloor(VectorSingle(cutSegs[si].p0) * invCell);
-            const u64 key = PackFractureCutCellKey(cast<i32>(g.x), cast<i32>(g.y), cast<i32>(g.z));
+            const u64 key = HashGridCellCoord3D(cast<i64>(cast<i32>(g.x)), cast<i64>(cast<i32>(g.y)), cast<i64>(cast<i32>(g.z)));
             const auto found = scratch.cellHead.find(key);
             if(found != scratch.cellHead.end()){
                 scratch.nextInCell[si] = found.value();
@@ -2010,7 +2003,7 @@ void StitchAndCapCutSegments(
                 for(i32 dz = -1; dz <= 1; ++dz){
                     for(i32 dy = -1; dy <= 1; ++dy){
                         for(i32 dx = -1; dx <= 1; ++dx){
-                            const u64 qKey = PackFractureCutCellKey(ex + dx, ey + dy, ez + dz);
+                            const u64 qKey = HashGridCellCoord3D(cast<i64>(ex + dx), cast<i64>(ey + dy), cast<i64>(ez + dz));
                             const auto bucketIt = scratch.cellHead.find(qKey);
                             if(bucketIt == scratch.cellHead.end())
                                 continue;

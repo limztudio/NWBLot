@@ -512,6 +512,29 @@ class ArticulationJointBreakEvent{
     public f32 torqueMagnitude = 0.0f;
 }
 
+class ArticulationImuSensor{
+    public u32 linkIndex = 0u;
+    public Transform3D localPose;
+    public f32x4 linearAccel(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 angularVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 orientation(0.0f, 0.0f, 0.0f, 1.0f);
+}
+
+class ArticulationForceTorqueSensor{
+    public u32 linkIndex = 0u;
+    public Transform3D localPose;
+    public f32x4 force(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 torque(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+class ArticulationContactSensor{
+    public u32 linkIndex = 0u;
+    public u32 contactCount = 0u;
+    public f32 totalNormalImpulse = 0.0f;
+    public f32x4 averageContactPoint(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 averageContactNormal(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
 enum<u8> ArticulationIkMethod{
     Dls = 0u,
     Ccd = 1u,
@@ -658,6 +681,8 @@ class ArticulationAbcLinkData{
 }
 
 class ArticulationLinkCacheKey{
+    public u32 parentIndex = s_NullIndex;
+    public Transform3D parentToJoint;
     public Transform3D jointToChild;
     public f32x4 comLocal(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 inertiaDiag(0.1f, 0.1f, 0.1f, 0.0f);
@@ -677,6 +702,25 @@ class RneaLinkScratch{
     public SpatialVec v;
     public SpatialVec a;
     public SpatialVec f;
+}
+
+class ArticulationDynamicsScratch{
+    public Vector<RneaLinkScratch> rneaWork;
+    public Vector<ArticulationSubspace> localSubs;
+    public Vector<SpatialMat6> crbaIcList;
+    public Vector<Transform3D> crbaRelP2C;
+    public Vector<ArticulationSubspace> crbaSubs;
+    public Vector<u32> crbaOffsets;
+    public Vector<Transform3D> jacLinkWorldXfs;
+}
+
+class ArticulationContactSensorAccum{
+    public f32x4 weightedPt(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 weightedN(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 sumPt(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 sumN(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 totalNormalImpulse = 0.0f;
+    public u32 contactCount = 0u;
 }
 
 class ArticulationPgsUnitMeta{
@@ -760,6 +804,11 @@ class Articulation{
     public f32 sleepLinearThreshold = 0.02f;
     public f32 sleepAngularThreshold = 0.03f;
     public f32 sleepTimeThreshold = 0.5f;
+    public Vector<ArticulationImuSensor> imuSensors;
+    public Vector<ArticulationForceTorqueSensor> forceTorqueSensors;
+    public Vector<ArticulationContactSensor> contactSensors;
+    private Vector<SpatialVec> m_imuPrePgsVelScratch;
+    private Vector<SpatialVec> m_imuTotalAccelScratch;
     private Vector<SpatialMat6> m_linkSpatialInertia;
     private Vector<ArticulationSubspace> m_linkSubspaces;
     private Vector<ArticulationLinkCacheKey> m_linkCacheKeys;
@@ -862,6 +911,7 @@ class Articulation{
     private Vector<f32x4> m_ikPtsScratch;
     private Vector<f32> m_ikSegLensScratch;
     private Vector<Spatial6x6Factor> m_rootFactors;
+    private Vector<ArticulationContactSensorAccum> m_sensorAccumScratch;
     private Transform3D m_prevBaseTransform;
     private Vector<Transform3D> m_prevRootTransformsScratch;
     private Vector<f32x4> m_prevQ3Scratch;
@@ -920,6 +970,21 @@ class Articulation{
             this.m_sleepAggregateAabb.lowerBound = f32x4(VectorSingle(this.m_sleepAggregateAabb.lowerBound) + d, 0.0f);
             this.m_sleepAggregateAabb.upperBound = f32x4(VectorSingle(this.m_sleepAggregateAabb.upperBound) + d, 0.0f);
         }
+        this.m_prevBaseTransform.position = f32x4(VectorSingle(this.m_prevBaseTransform.position) + d, 0.0f);
+        for(usize i = 0u; i < this.m_prevRootTransformsScratch.size(); ++i)
+            this.m_prevRootTransformsScratch[i].position = f32x4(VectorSingle(this.m_prevRootTransformsScratch[i].position) + d, 0.0f);
+        for(usize i = 0u; i < this.m_prevLinkTransformsScratch.size(); ++i)
+            this.m_prevLinkTransformsScratch[i].position = f32x4(VectorSingle(this.m_prevLinkTransformsScratch[i].position) + d, 0.0f);
+        for(usize i = 0u; i < this.m_contactConstraintsScratch.size(); ++i){
+            this.m_contactConstraintsScratch[i].ptA = f32x4(VectorSingle(this.m_contactConstraintsScratch[i].ptA) + d, 0.0f);
+            this.m_contactConstraintsScratch[i].ptB = f32x4(VectorSingle(this.m_contactConstraintsScratch[i].ptB) + d, 0.0f);
+            this.m_contactConstraintsScratch[i].comHit = f32x4(VectorSingle(this.m_contactConstraintsScratch[i].comHit) + d, 0.0f);
+        }
+        for(usize i = 0u; i < this.m_pairContactsScratch.size(); ++i){
+            this.m_pairContactsScratch[i].ptA = f32x4(VectorSingle(this.m_pairContactsScratch[i].ptA) + d, 0.0f);
+            this.m_pairContactsScratch[i].ptB = f32x4(VectorSingle(this.m_pairContactsScratch[i].ptB) + d, 0.0f);
+            this.m_pairContactsScratch[i].comHit = f32x4(VectorSingle(this.m_pairContactsScratch[i].comHit) + d, 0.0f);
+        }
     }
 
     public void reset(){
@@ -935,6 +1000,11 @@ class Articulation{
         this.rigidBodyConstraints.clear();
         this.stepBreakEvents.clear();
         this.enableBreakEvents = false;
+        this.imuSensors.clear();
+        this.forceTorqueSensors.clear();
+        this.contactSensors.clear();
+        this.m_imuPrePgsVelScratch.clear();
+        this.m_imuTotalAccelScratch.clear();
         this.m_linkSpatialInertia.clear();
         this.m_linkSubspaces.clear();
         this.m_linkCacheKeys.clear();
@@ -1006,6 +1076,7 @@ class Articulation{
         this.m_rbConstraintUnitMetaScratch.clear();
         this.m_contactConstraintsScratch.clear();
         this.m_pairContactsScratch.clear();
+        this.m_sensorAccumScratch.clear();
         this.m_warmContactLambdaN.clear();
         this.m_warmContactLambdaT.clear();
         this.m_tendonLambdaScratch.clear();
@@ -1023,6 +1094,7 @@ class Articulation{
         this.m_ikPtsScratch.clear();
         this.m_ikSegLensScratch.clear();
         this.m_rootFactors.clear();
+        this.m_sensorAccumScratch.clear();
         this.m_prevRootTransformsScratch.clear();
         this.m_prevQ3Scratch.clear();
         this.m_prevJointRotScratch.clear();
@@ -1137,7 +1209,13 @@ class Articulation{
         this.m_fkValid = false;
         this.m_linkShapeCacheValid = false;
         this.m_aggregateAabbValid = false;
+        this.m_aggregateEnvAabbValid = false;
         this.m_sleepAggregateAabbValid = false;
+        this.m_contactConstraintsScratch.clear();
+        this.m_pairContactsScratch.clear();
+        this.m_sensorAccumScratch.clear();
+        this.m_imuPrePgsVelScratch.clear();
+        this.m_imuTotalAccelScratch.clear();
         this.m_recordReactionForcesThisSubstep = true;
         this.m_cachedProxyBodies.clear();
         this.m_ownBodyLookup.clear();
@@ -1406,7 +1484,8 @@ class Articulation{
     }
 
     private b8 cacheKeyMatches(in ArticulationLinkDef d, in ArticulationLinkCacheKey k)const{
-        return k.mass == d.mass
+        return k.parentIndex == d.parentIndex
+            && k.mass == d.mass
             && k.screwPitch == d.screwPitch
             && k.jointType == d.jointType
             && k.useFullInertiaTensor == d.useFullInertiaTensor
@@ -1417,12 +1496,17 @@ class Articulation{
             && k.inertiaTensor.m11 == d.inertiaTensor.m11 && k.inertiaTensor.m12 == d.inertiaTensor.m12 && k.inertiaTensor.m22 == d.inertiaTensor.m22
             && k.jointAxisLocal.x == d.jointAxisLocal.x && k.jointAxisLocal.y == d.jointAxisLocal.y && k.jointAxisLocal.z == d.jointAxisLocal.z
             && k.jointAxisSecondaryLocal.x == d.jointAxisSecondaryLocal.x && k.jointAxisSecondaryLocal.y == d.jointAxisSecondaryLocal.y && k.jointAxisSecondaryLocal.z == d.jointAxisSecondaryLocal.z
+            && k.parentToJoint.position.x == d.parentToJoint.position.x && k.parentToJoint.position.y == d.parentToJoint.position.y && k.parentToJoint.position.z == d.parentToJoint.position.z
+            && k.parentToJoint.rotation.x == d.parentToJoint.rotation.x && k.parentToJoint.rotation.y == d.parentToJoint.rotation.y
+            && k.parentToJoint.rotation.z == d.parentToJoint.rotation.z && k.parentToJoint.rotation.w == d.parentToJoint.rotation.w
             && k.jointToChild.position.x == d.jointToChild.position.x && k.jointToChild.position.y == d.jointToChild.position.y && k.jointToChild.position.z == d.jointToChild.position.z
             && k.jointToChild.rotation.x == d.jointToChild.rotation.x && k.jointToChild.rotation.y == d.jointToChild.rotation.y
             && k.jointToChild.rotation.z == d.jointToChild.rotation.z && k.jointToChild.rotation.w == d.jointToChild.rotation.w;
     }
 
     private void writeCacheKey(in ArticulationLinkDef d, mut ArticulationLinkCacheKey k)const{
+        k.parentIndex = d.parentIndex;
+        k.parentToJoint = d.parentToJoint;
         k.mass = d.mass;
         k.screwPitch = d.screwPitch;
         k.jointType = d.jointType;
@@ -1740,7 +1824,6 @@ class Articulation{
         this.ensureLinkCaches();
         this.refreshOwnProxyLookup();
         this.refreshDetachedMask();
-        this.m_rootFactors.resize(n);
         this.m_rootFactors.resize(n);
         this.m_relP2C.resize(n);
         this.m_biasC.resize(n);
@@ -3043,6 +3126,7 @@ class Articulation{
         in Span<f32> targetQddPacked,
         in b8 forceZeroQdd,
         in Span<ArticulationSubspace> activeSubs,
+        mut Vector<RneaLinkScratch> work,
         mut Vector<f32> outTorquesPacked,
         mut SpatialVec outRootWrench
     )const{
@@ -3057,7 +3141,6 @@ class Articulation{
 
         const b8 canUseInertiaCache = (!this.m_cachesDirty && this.m_linkSpatialInertia.size() == n);
 
-        Vector<RneaLinkScratch> work;
         work.resize(n);
 
         u32 curPackedOff = 0u;
@@ -3242,6 +3325,7 @@ class Articulation{
         in SpatialVec rootAccel,
         in Span<f32> targetQddPacked,
         in b8 forceZeroQdd,
+        mut ArticulationDynamicsScratch scratch,
         mut Vector<f32> outTorquesPacked,
         mut SpatialVec outRootWrench
     )const{
@@ -3254,21 +3338,31 @@ class Articulation{
         }
         const b8 canUseSubspaceCache = (!this.m_cachesDirty && this.m_linkSubspaces.size() == n);
         if(canUseSubspaceCache && !this.m_hasPoseDependentSubspace){
-            this.computeInverseDynamicsRneaCore(gravityWorld, rootAccel, targetQddPacked, forceZeroQdd, Span<ArticulationSubspace>(this.m_linkSubspaces), outTorquesPacked, outRootWrench);
+            this.computeInverseDynamicsRneaCore(gravityWorld, rootAccel, targetQddPacked, forceZeroQdd, Span<ArticulationSubspace>(this.m_linkSubspaces), scratch.rneaWork, outTorquesPacked, outRootWrench);
             return;
         }
-        Vector<ArticulationSubspace> localSubs;
-        localSubs.resize(n);
+        scratch.localSubs.resize(n);
         for(usize i = 0u; i < n; ++i){
             if(this.isRootLink(i))
                 continue;
             in ArticulationLinkDef d = this.linkDefs[i];
             if(canUseSubspaceCache && d.jointType != ArticulationJointType::Universal && d.jointType != ArticulationJointType::Planar)
-                localSubs[i] = this.m_linkSubspaces[i];
+                scratch.localSubs[i] = this.m_linkSubspaces[i];
             else
-                localSubs[i] = this.computeJointSubspace(i);
+                scratch.localSubs[i] = this.computeJointSubspace(i);
         }
-        this.computeInverseDynamicsRneaCore(gravityWorld, rootAccel, targetQddPacked, forceZeroQdd, Span<ArticulationSubspace>(localSubs), outTorquesPacked, outRootWrench);
+        this.computeInverseDynamicsRneaCore(gravityWorld, rootAccel, targetQddPacked, forceZeroQdd, Span<ArticulationSubspace>(scratch.localSubs), scratch.rneaWork, outTorquesPacked, outRootWrench);
+    }
+
+    public void computeInverseDynamicsRNEAWithScratch(
+        in VectorSingle gravityWorld,
+        in SpatialVec rootAccel,
+        in Span<f32> targetQddPacked,
+        mut ArticulationDynamicsScratch scratch,
+        mut Vector<f32> outTorquesPacked,
+        mut SpatialVec outRootWrench
+    )const{
+        this.computeInverseDynamicsRneaImpl(gravityWorld, rootAccel, targetQddPacked, false, scratch, outTorquesPacked, outRootWrench);
     }
 
     public void computeInverseDynamicsRNEA(
@@ -3278,12 +3372,23 @@ class Articulation{
         mut Vector<f32> outTorquesPacked,
         mut SpatialVec outRootWrench
     )const{
-        this.computeInverseDynamicsRneaImpl(gravityWorld, rootAccel, targetQddPacked, false, outTorquesPacked, outRootWrench);
+        ArticulationDynamicsScratch scratch;
+        this.computeInverseDynamicsRneaImpl(gravityWorld, rootAccel, targetQddPacked, false, scratch, outTorquesPacked, outRootWrench);
+    }
+
+    public void computeGravityAndCoriolisTorquesWithScratch(
+        in VectorSingle gravityWorld,
+        mut ArticulationDynamicsScratch scratch,
+        mut Vector<f32> outBiasTorquesPacked
+    )const{
+        SpatialVec unusedRootWrench;
+        this.computeInverseDynamicsRneaImpl(gravityWorld, SpatialVec(), Span<f32>(), true, scratch, outBiasTorquesPacked, unusedRootWrench);
     }
 
     public void computeGravityAndCoriolisTorques(in VectorSingle gravityWorld, mut Vector<f32> outBiasTorquesPacked)const{
+        ArticulationDynamicsScratch scratch;
         SpatialVec unusedRootWrench;
-        this.computeInverseDynamicsRneaImpl(gravityWorld, SpatialVec(), Span<f32>(), true, outBiasTorquesPacked, unusedRootWrench);
+        this.computeInverseDynamicsRneaImpl(gravityWorld, SpatialVec(), Span<f32>(), true, scratch, outBiasTorquesPacked, unusedRootWrench);
     }
 
     private void computeMassMatrixCrbaCore(
@@ -3374,7 +3479,11 @@ class Articulation{
         }
     }
 
-    public void computeMassMatrixCRBA(mut Vector<f32> outMassMatrix, mut u32 outDofCount)const{
+    public void computeMassMatrixCRBAWithScratch(
+        mut Vector<f32> outMassMatrix,
+        mut u32 outDofCount,
+        mut ArticulationDynamicsScratch scratch
+    )const{
         const usize n = this.linkDefs.size();
         outDofCount = this.totalDofCount();
         const usize nd = cast<usize>(outDofCount);
@@ -3387,15 +3496,15 @@ class Articulation{
         const b8 canUseRelCache = (!this.m_cachesDirty && !this.m_fkDirty && this.m_fkValid && this.m_relP2C.size() == n);
         const b8 canUseDofOffCache = (!this.m_cachesDirty && this.m_cachedFixedBase == this.fixedBase && this.m_linkDofOffsets.size() == n);
 
-        Vector<SpatialMat6> icList;
+        scratch.crbaIcList.resize(n);
         if(canUseInertiaCache){
-            icList = this.m_linkSpatialInertia;
+            for(usize i = 0u; i < n; ++i)
+                scratch.crbaIcList[i] = this.m_linkSpatialInertia[i];
         }
         else{
-            icList.resize(n);
             for(usize i = 0u; i < n; ++i){
                 in ArticulationLinkDef d = this.linkDefs[i];
-                icList[i] = SpatialInertiaMatrix(Max(1.0e-3f, d.mass), VectorSingle(d.comLocal), this.resolveLinkInertiaSym(d));
+                scratch.crbaIcList[i] = SpatialInertiaMatrix(Max(1.0e-3f, d.mass), VectorSingle(d.comLocal), this.resolveLinkInertiaSym(d));
             }
         }
 
@@ -3406,49 +3515,51 @@ class Articulation{
                 Span<Transform3D>(this.m_relP2C),
                 Span<ArticulationSubspace>(this.m_linkSubspaces),
                 Span<u32>(this.m_linkDofOffsets),
-                icList,
+                scratch.crbaIcList,
                 outMassMatrix
             );
             return;
         }
 
-        Vector<Transform3D> relP2C;
-        relP2C.resize(n);
-        Vector<ArticulationSubspace> subs;
-        subs.resize(n);
-        Vector<u32> offsets;
-        offsets.resize(n, 0u);
+        scratch.crbaRelP2C.resize(n);
+        scratch.crbaSubs.resize(n);
+        scratch.crbaOffsets.assign(n, 0u);
 
         u32 runningOff = 0u;
         for(usize i = 0u; i < n; ++i){
             in ArticulationLinkDef d = this.linkDefs[i];
-            offsets[i] = runningOff;
+            scratch.crbaOffsets[i] = runningOff;
             if(this.isRootLink(i)){
                 if(this.isFloatingRootLink(i))
                     runningOff += 6u;
             }
             else{
                 if(canUseRelCache)
-                    relP2C[i] = this.m_relP2C[i];
+                    scratch.crbaRelP2C[i] = this.m_relP2C[i];
                 else
-                    relP2C[i] = ComposeTransform(d.parentToJoint, ComposeTransform(this.computeJointTransform(i), d.jointToChild));
+                    scratch.crbaRelP2C[i] = ComposeTransform(d.parentToJoint, ComposeTransform(this.computeJointTransform(i), d.jointToChild));
                 if(canUseSubspaceCache && d.jointType != ArticulationJointType::Universal && d.jointType != ArticulationJointType::Planar)
-                    subs[i] = this.m_linkSubspaces[i];
+                    scratch.crbaSubs[i] = this.m_linkSubspaces[i];
                 else
-                    subs[i] = this.computeJointSubspace(i);
-                runningOff += subs[i].dofCount;
+                    scratch.crbaSubs[i] = this.computeJointSubspace(i);
+                runningOff += scratch.crbaSubs[i].dofCount;
             }
         }
 
         this.computeMassMatrixCrbaCore(
             n,
             nd,
-            Span<Transform3D>(relP2C),
-            Span<ArticulationSubspace>(subs),
-            Span<u32>(offsets),
-            icList,
+            Span<Transform3D>(scratch.crbaRelP2C),
+            Span<ArticulationSubspace>(scratch.crbaSubs),
+            Span<u32>(scratch.crbaOffsets),
+            scratch.crbaIcList,
             outMassMatrix
         );
+    }
+
+    public void computeMassMatrixCRBA(mut Vector<f32> outMassMatrix, mut u32 outDofCount)const{
+        ArticulationDynamicsScratch scratch;
+        this.computeMassMatrixCRBAWithScratch(outMassMatrix, outDofCount, scratch);
     }
 
     private void computeLinkJacobianWithXfs(
@@ -3532,7 +3643,13 @@ class Articulation{
         }
     }
 
-    public void computeLinkJacobian(in usize linkIdx, in VectorSingle worldPoint, mut Vector<f32> outJacobian6xN, mut u32 outDofCount)const{
+    public void computeLinkJacobianWithScratch(
+        in usize linkIdx,
+        in VectorSingle worldPoint,
+        mut ArticulationDynamicsScratch scratch,
+        mut Vector<f32> outJacobian6xN,
+        mut u32 outDofCount
+    )const{
         const usize n = this.linkDefs.size();
         outDofCount = this.totalDofCount();
         const usize nd = cast<usize>(outDofCount);
@@ -3572,25 +3689,29 @@ class Articulation{
             return;
         }
 
-        Vector<Transform3D> linkWorldXfs;
-        linkWorldXfs.resize(n);
+        scratch.jacLinkWorldXfs.resize(n);
         for(usize i = 0u; i < n; ++i){
             in ArticulationLinkDef d = this.linkDefs[i];
             if(i == 0u){
-                linkWorldXfs[0u] = this.baseTransform;
+                scratch.jacLinkWorldXfs[0u] = this.baseTransform;
             }
             else if(this.isRootLink(i)){
                 if(d.floatingRoot)
-                    linkWorldXfs[i] = this.linkStates[i].worldTransform;
+                    scratch.jacLinkWorldXfs[i] = this.linkStates[i].worldTransform;
                 else
-                    linkWorldXfs[i] = ComposeTransform(this.baseTransform, d.parentToJoint);
+                    scratch.jacLinkWorldXfs[i] = ComposeTransform(this.baseTransform, d.parentToJoint);
             }
             else{
                 const Transform3D jRel = ComposeTransform(d.parentToJoint, ComposeTransform(this.computeJointTransform(i), d.jointToChild));
-                linkWorldXfs[i] = ComposeTransform(linkWorldXfs[d.parentIndex], jRel);
+                scratch.jacLinkWorldXfs[i] = ComposeTransform(scratch.jacLinkWorldXfs[d.parentIndex], jRel);
             }
         }
-        this.computeLinkJacobianWithXfs(linkIdx, worldPoint, false, Span<Transform3D>(linkWorldXfs), outJacobian6xN, outDofCount);
+        this.computeLinkJacobianWithXfs(linkIdx, worldPoint, false, Span<Transform3D>(scratch.jacLinkWorldXfs), outJacobian6xN, outDofCount);
+    }
+
+    public void computeLinkJacobian(in usize linkIdx, in VectorSingle worldPoint, mut Vector<f32> outJacobian6xN, mut u32 outDofCount)const{
+        ArticulationDynamicsScratch scratch;
+        this.computeLinkJacobianWithScratch(linkIdx, worldPoint, scratch, outJacobian6xN, outDofCount);
     }
 
     private VectorSingle linkPointWorldVelocityCached(in usize linkIdx, in VectorSingle qLink, in VectorSingle rLocal)const{
@@ -4027,48 +4148,7 @@ class Articulation{
                 const VectorSingle qMin = VectorSingle(sBox.lowerBound) - pad;
                 const VectorSingle qMax = VectorSingle(sBox.upperBound) + pad;
 
-                ++this.m_broadphaseQueryStamp;
-                if(this.m_broadphaseQueryStamp == 0u){
-                    this.m_broadphaseStampScratch.assign(world.m_shapes.size(), 0u);
-                    this.m_broadphaseQueryStamp = 1u;
-                }
-                if(this.m_broadphaseStampScratch.size() < world.m_shapes.size())
-                    this.m_broadphaseStampScratch.resize(world.m_shapes.size(), 0u);
-                const u32 curStamp = this.m_broadphaseQueryStamp;
-                this.m_broadphaseShapeScratch.clear();
-
-                const Aabb3D queryBox(qMin, qMax);
-                mut Vector<u32> cands = this.m_broadphaseShapeScratch;
-                mut Vector<u32> stamps = this.m_broadphaseStampScratch;
-                for(usize t = 0u; t < s_TreeCount; ++t){
-                    world.m_broadPhase.trees[t].queryAabbFiltered(
-                        queryBox,
-                        queryMask,
-                        queryLayerMask,
-                        s_TreeNodeHasNonSensor,
-                        lambda[in curStamp, mut cands, mut stamps](in u32 proxyId, in u32 shapeIdx) -> b8{
-                            if(shapeIdx < stamps.size() && stamps[shapeIdx] != curStamp){
-                                stamps[shapeIdx] = curStamp;
-                                cands.push_back(shapeIdx);
-                            }
-                            return true;
-                        }
-                    );
-                }
-                world.queryAwakeShapesAabb(
-                    qMin,
-                    qMax,
-                    queryMask,
-                    queryLayerMask,
-                    s_TreeNodeHasNonSensor,
-                    lambda[in curStamp, mut cands, mut stamps](in u32 shapeIdx) -> b8{
-                        if(shapeIdx < stamps.size() && stamps[shapeIdx] != curStamp){
-                            stamps[shapeIdx] = curStamp;
-                            cands.push_back(shapeIdx);
-                        }
-                        return true;
-                    }
-                );
+                this.queryBroadphaseCandidateShapes(world, qMin, qMax, queryMask, queryLayerMask, true, this.m_broadphaseShapeScratch);
 
                 for(usize ci = 0u; ci < this.m_broadphaseShapeScratch.size(); ++ci){
                     const u32 hitIdx = this.m_broadphaseShapeScratch[ci];
@@ -4369,6 +4449,95 @@ class Articulation{
             out1 *= invN;
             out2 *= invN;
         }
+    }
+
+    private void queryBroadphaseCandidateShapes(
+        in PhysicsWorld world,
+        in VectorSingle qMin,
+        in VectorSingle qMax,
+        in u64 queryMask,
+        in u32 queryLayerMask,
+        in b8 includeStaticTree,
+        mut Vector<u32> outCandidates
+    ){
+        ++this.m_broadphaseQueryStamp;
+        if(this.m_broadphaseQueryStamp == 0u){
+            this.m_broadphaseStampScratch.assign(world.m_shapes.size(), 0u);
+            this.m_broadphaseQueryStamp = 1u;
+        }
+        if(this.m_broadphaseStampScratch.size() < world.m_shapes.size())
+            this.m_broadphaseStampScratch.resize(world.m_shapes.size(), 0u);
+        const u32 curStamp = this.m_broadphaseQueryStamp;
+        outCandidates.clear();
+
+        const Aabb3D queryBox(qMin, qMax);
+        mut Vector<u32> cands = outCandidates;
+        mut Vector<u32> stamps = this.m_broadphaseStampScratch;
+        usize startTree = 1u;
+        if(includeStaticTree)
+            startTree = 0u;
+        for(usize t = startTree; t < s_TreeCount; ++t){
+            world.m_broadPhase.trees[t].queryAabbFiltered(
+                queryBox,
+                queryMask,
+                queryLayerMask,
+                s_TreeNodeHasNonSensor,
+                lambda[in curStamp, mut cands, mut stamps](in u32 proxyId, in u32 shapeIdx) -> b8{
+                    if(shapeIdx < stamps.size() && stamps[shapeIdx] != curStamp){
+                        stamps[shapeIdx] = curStamp;
+                        cands.push_back(shapeIdx);
+                    }
+                    return true;
+                }
+            );
+        }
+        world.queryAwakeShapesAabb(
+            qMin,
+            qMax,
+            queryMask,
+            queryLayerMask,
+            s_TreeNodeHasNonSensor,
+            lambda[in curStamp, mut cands, mut stamps](in u32 shapeIdx) -> b8{
+                if(shapeIdx < stamps.size() && stamps[shapeIdx] != curStamp){
+                    stamps[shapeIdx] = curStamp;
+                    cands.push_back(shapeIdx);
+                }
+                return true;
+            }
+        );
+    }
+
+    private void computeClampedTangentImpulseDelta(
+        in VectorSingle oldLambdaT,
+        in VectorSingle t1,
+        in VectorSingle t2,
+        in VectorSingle vRelAfter,
+        in f32 effInv1,
+        in f32 effInv2,
+        in f32 ts1,
+        in f32 ts2,
+        in f32 lim1,
+        in f32 lim2,
+        mut VectorSingle outNewLambdaT,
+        mut VectorSingle outDLambdaT,
+        mut f32 outDLam1,
+        mut f32 outDLam2
+    )const{
+        const f32 oldLam1 = Vector3Dot(oldLambdaT, t1).x;
+        const f32 oldLam2 = Vector3Dot(oldLambdaT, t2).x;
+        f32 cand1 = oldLam1;
+        if(effInv1 > 1.0e-8f)
+            cand1 -= (Vector3Dot(vRelAfter, t1).x + ts1) / effInv1;
+        f32 cand2 = oldLam2;
+        if(effInv2 > 1.0e-8f)
+            cand2 -= (Vector3Dot(vRelAfter, t2).x + ts2) / effInv2;
+        f32 final1 = 0.0f;
+        f32 final2 = 0.0f;
+        this.clampFrictionEllipse(cand1, cand2, lim1, lim2, final1, final2);
+        outDLam1 = final1 - oldLam1;
+        outDLam2 = final2 - oldLam2;
+        outNewLambdaT = t1 * final1 + t2 * final2;
+        outDLambdaT = outNewLambdaT - oldLambdaT;
     }
 
     private f32 computeWorldContactTangentEffInv(in ArticulationContactConstraint c, in VectorSingle dirT, in VectorSingle ptA, in VectorSingle rB){
@@ -5290,24 +5459,13 @@ class Articulation{
                                 effInv2 = Vector3Dot(t2, dvt2A - dvt2B).x;
                             }
                         }
-                        const f32 oldLam1 = Vector3Dot(oldLambdaT, t1).x;
-                        const f32 oldLam2 = Vector3Dot(oldLambdaT, t2).x;
                         const VectorSingle vRelAfter = this.linkPointWorldVelocityCached(c.linkIdx, qA, rALoc) - this.linkPointWorldVelocityCached(c.linkIdxB, qB, rBLoc);
-
-                        f32 cand1 = oldLam1;
-                        if(effInv1 > 1.0e-8f)
-                            cand1 -= Vector3Dot(vRelAfter, t1).x / effInv1;
-                        f32 cand2 = oldLam2;
-                        if(effInv2 > 1.0e-8f)
-                            cand2 -= Vector3Dot(vRelAfter, t2).x / effInv2;
                         const f32 limSelf = c.friction * c.lambdaN;
-                        f32 final1 = 0.0f;
-                        f32 final2 = 0.0f;
-                        this.clampFrictionEllipse(cand1, cand2, limSelf, limSelf, final1, final2);
-                        const f32 dLam1 = final1 - oldLam1;
-                        const f32 dLam2 = final2 - oldLam2;
-                        const VectorSingle newLambdaT = t1 * final1 + t2 * final2;
-                        const VectorSingle dLambdaT = newLambdaT - oldLambdaT;
+                        f32 dLam1 = 0.0f;
+                        f32 dLam2 = 0.0f;
+                        VectorSingle newLambdaT(0.0f);
+                        VectorSingle dLambdaT(0.0f);
+                        this.computeClampedTangentImpulseDelta(oldLambdaT, t1, t2, vRelAfter, effInv1, effInv2, 0.0f, 0.0f, limSelf, limSelf, newLambdaT, dLambdaT, dLam1, dLam2);
                         c.lambdaT = f32x4(newLambdaT, 0.0f);
                         const f32 dTSq = Vector3LengthSq(dLambdaT).x;
                         if(dTSq > 1.0e-12f){
@@ -5414,8 +5572,6 @@ class Articulation{
                             effInv1 = this.computeWorldContactTangentEffInv(c, t1, ptA, rB);
                             effInv2 = this.computeWorldContactTangentEffInv(c, t2, ptA, rB);
                         }
-                        const f32 oldLam1 = Vector3Dot(oldLambdaT, t1).x;
-                        const f32 oldLam2 = Vector3Dot(oldLambdaT, t2).x;
                         f32 ts1 = 0.0f;
                         f32 ts2 = 0.0f;
                         if(c.tangentSpeed != 0.0f && tanSpeed > 1.0e-5f){
@@ -5423,21 +5579,11 @@ class Articulation{
                             ts1 = Vector3Dot(vRelTan, t1).x * tsScale;
                             ts2 = Vector3Dot(vRelTan, t2).x * tsScale;
                         }
-                        f32 cand1 = oldLam1;
-                        if(effInv1 > 1.0e-8f)
-                            cand1 -= (Vector3Dot(vRelAfter, t1).x + ts1) / effInv1;
-                        f32 cand2 = oldLam2;
-                        if(effInv2 > 1.0e-8f)
-                            cand2 -= (Vector3Dot(vRelAfter, t2).x + ts2) / effInv2;
-                        const f32 lim1 = muUse * scale1 * c.lambdaN;
-                        const f32 lim2 = muUse * scale2 * c.lambdaN;
-                        f32 final1 = 0.0f;
-                        f32 final2 = 0.0f;
-                        this.clampFrictionEllipse(cand1, cand2, lim1, lim2, final1, final2);
-                        const f32 dLam1 = final1 - oldLam1;
-                        const f32 dLam2 = final2 - oldLam2;
-                        const VectorSingle newLambdaT = t1 * final1 + t2 * final2;
-                        const VectorSingle dLambdaT = newLambdaT - oldLambdaT;
+                        f32 dLam1 = 0.0f;
+                        f32 dLam2 = 0.0f;
+                        VectorSingle newLambdaT(0.0f);
+                        VectorSingle dLambdaT(0.0f);
+                        this.computeClampedTangentImpulseDelta(oldLambdaT, t1, t2, vRelAfter, effInv1, effInv2, ts1, ts2, muUse * scale1 * c.lambdaN, muUse * scale2 * c.lambdaN, newLambdaT, dLambdaT, dLam1, dLam2);
                         c.lambdaT = f32x4(newLambdaT, 0.0f);
                         if(Vector3LengthSq(dLambdaT).x > 1.0e-12f){
                             if(Max(c.invMassScaleA, c.invInertiaScaleA) > 0.0f && c.hasCachedUnitT1 && c.hasCachedUnitT2){
@@ -5974,59 +6120,7 @@ class Articulation{
             const VectorSingle qMin = VectorSingle(this.m_sleepAggregateAabb.lowerBound) - pad;
             const VectorSingle qMax = VectorSingle(this.m_sleepAggregateAabb.upperBound) + pad;
 
-            ++this.m_broadphaseQueryStamp;
-            if(this.m_broadphaseQueryStamp == 0u){
-                this.m_broadphaseStampScratch.assign(world.m_shapes.size(), 0u);
-                this.m_broadphaseQueryStamp = 1u;
-            }
-            if(this.m_broadphaseStampScratch.size() < world.m_shapes.size())
-                this.m_broadphaseStampScratch.resize(world.m_shapes.size(), 0u);
-            const u32 curStamp = this.m_broadphaseQueryStamp;
-            this.m_sleepCandShapesScratch.clear();
-
-            const Aabb3D queryBox(qMin, qMax);
-            mut Vector<u32> cands = this.m_sleepCandShapesScratch;
-            mut Vector<u32> stamps = this.m_broadphaseStampScratch;
-            world.m_broadPhase.trees[s_TreeDynamic].queryAabbFiltered(
-                queryBox,
-                queryMask,
-                queryLayerMask,
-                s_TreeNodeHasNonSensor,
-                lambda[in curStamp, mut cands, mut stamps](in u32 proxyId, in u32 shapeIdx) -> b8{
-                    if(shapeIdx < stamps.size() && stamps[shapeIdx] != curStamp){
-                        stamps[shapeIdx] = curStamp;
-                        cands.push_back(shapeIdx);
-                    }
-                    return true;
-                }
-            );
-            world.m_broadPhase.trees[s_TreeKinematic].queryAabbFiltered(
-                queryBox,
-                queryMask,
-                queryLayerMask,
-                s_TreeNodeHasNonSensor,
-                lambda[in curStamp, mut cands, mut stamps](in u32 proxyId, in u32 shapeIdx) -> b8{
-                    if(shapeIdx < stamps.size() && stamps[shapeIdx] != curStamp){
-                        stamps[shapeIdx] = curStamp;
-                        cands.push_back(shapeIdx);
-                    }
-                    return true;
-                }
-            );
-            world.queryAwakeShapesAabb(
-                qMin,
-                qMax,
-                queryMask,
-                queryLayerMask,
-                s_TreeNodeHasNonSensor,
-                lambda[in curStamp, mut cands, mut stamps](in u32 shapeIdx) -> b8{
-                    if(shapeIdx < stamps.size() && stamps[shapeIdx] != curStamp){
-                        stamps[shapeIdx] = curStamp;
-                        cands.push_back(shapeIdx);
-                    }
-                    return true;
-                }
-            );
+            this.queryBroadphaseCandidateShapes(world, qMin, qMax, queryMask, queryLayerMask, false, this.m_sleepCandShapesScratch);
 
             this.m_sleepActiveCandsScratch.clear();
             for(usize ci = 0u; ci < this.m_sleepCandShapesScratch.size(); ++ci){
@@ -6519,8 +6613,6 @@ class Articulation{
         const b8 wantNormal = (fluid.liftCoeff != 0.0f);
         const f32 fluidDens = fluid.density;
         const f32 linDrag = fluid.linearDrag;
-        const f32 quadDragHalfDens = 0.5f * fluidDens * fluid.quadraticDrag;
-        const f32 liftHalfDens = 0.5f * fluidDens * fluid.liftCoeff;
         const f32 addedCoeff = Max(0.0f, fluid.addedMassCoeff);
         const f32 tol = Max(0.0f, fluid.sleepWrenchTolerance);
         VectorSingle waveT1(0.0f);
@@ -6547,7 +6639,8 @@ class Articulation{
             f32 subVol = 0.0f;
             VectorSingle weightedCob(0.0f);
             f32 areaEst = 0.0f;
-            if((this.m_selfColLinkHasShapesScratch[i] & 1u) != 0u){
+            const b8 hadAnyShapes = ((this.m_selfColLinkHasShapesScratch[i] & 1u) != 0u && this.m_selfColShapeCountsScratch[i] > 0u);
+            if(hadAnyShapes){
                 const usize sOff = cast<usize>(this.m_selfColShapeOffsetsScratch[i]);
                 const usize sCnt = cast<usize>(this.m_selfColShapeCountsScratch[i]);
                 for(usize si = 0u; si < sCnt; ++si){
@@ -6590,15 +6683,21 @@ class Articulation{
             f32 depth = 0.0f;
             VectorSingle surfVel(0.0f);
             VectorSingle localNorm(0.0f);
+            f32 effDens = fluidDens;
             if(totalVol > 1.0e-6f){
                 if(subVol <= 1.0e-6f)
                     continue;
                 subFrac = Clamp(subVol / totalVol, 0.0f, 1.0f);
                 cobW = weightedCob * (1.0f / subVol);
-                displacedMass = subVol * fluidDens;
                 fluid.evaluateSurfaceWithWaveBasisTrusted(cobW, surfNorm, waveT1, waveT2, timeSec, wantNormal, trustCache, depth, surfVel, localNorm);
+                effDens = fluid.effectiveDensityAtDepth(depth);
+                displacedMass = subVol * effDens;
             }
             else{
+                if(hadAnyShapes)
+                    continue;
+                if(!ShouldCollideFilters(this.contactFilter, fluid.filter))
+                    continue;
                 fluid.evaluateSurfaceWithWaveBasisTrusted(comW, surfNorm, waveT1, waveT2, timeSec, wantNormal, trustCache, depth, surfVel, localNorm);
                 const f32 approxVol = Max(1.0e-4f, d.mass) * 0.001f;
                 f32 approxRadius = 0.05f;
@@ -6609,22 +6708,25 @@ class Articulation{
                 subFrac = Clamp((depth + approxRadius) / (2.0f * approxRadius), 0.0f, 1.0f);
                 if(subFrac <= 1.0e-5f)
                     continue;
-                displacedMass = approxVol * fluidDens * subFrac;
+                effDens = fluid.effectiveDensityAtDepth(depth);
+                displacedMass = approxVol * effDens * subFrac;
                 areaEst = s_Pi * approxRadius * approxRadius * subFrac;
             }
             anySubmerged = true;
+            const f32 localQuadDragHalfDens = 0.5f * effDens * fluid.quadraticDrag;
+            const f32 localLiftHalfDens = 0.5f * effDens * fluid.liftCoeff;
 
             const VectorSingle buoyForce = -grav * displacedMass;
             const VectorSingle cobLocal = Vector3InverseRotate(cobW - posL, rotL);
             const VectorSingle vLink = this.linkPointWorldVelocityCached(i, rotL, cobLocal);
             const VectorSingle vRel = vLink - surfVel;
             const f32 relSpeed = Vector3Length(vRel).x;
-            const VectorSingle dragForce = -vRel * (linDrag * subFrac * d.mass) - vRel * (quadDragHalfDens * areaEst * relSpeed);
+            const VectorSingle dragForce = -vRel * (linDrag * subFrac * d.mass) - vRel * (localQuadDragHalfDens * areaEst * relSpeed);
             VectorSingle liftForce(0.0f);
             if(wantNormal && relSpeed > 1.0e-5f){
                 const VectorSingle relDir = vRel * (1.0f / relSpeed);
                 const VectorSingle liftDir = SafeNormalizeVec3(localNorm - relDir * Vector3Dot(localNorm, relDir).x, localNorm);
-                liftForce = liftDir * (liftHalfDens * areaEst * relSpeed * relSpeed);
+                liftForce = liftDir * (localLiftHalfDens * areaEst * relSpeed * relSpeed);
             }
             const f32 addedMass = addedCoeff * displacedMass;
             const f32 effRatio = d.mass / Max(1.0e-4f, d.mass + addedMass);
@@ -6919,6 +7021,153 @@ class Articulation{
             this.applyForceFieldInternal(world, env.forceFields[ffi], env.elapsedTimeSec, dt, true, this.m_envGravSubtractedScratch);
     }
 
+    public void updateSensors(in VectorSingle gravity){
+        const usize n = this.linkStates.size();
+        for(usize si = 0u; si < this.imuSensors.size(); ++si){
+            mut ArticulationImuSensor sens = this.imuSensors[si];
+            const usize idx = cast<usize>(sens.linkIndex);
+            if(idx >= n || this.isLinkDetached(idx))
+                continue;
+            in Transform3D lXf = this.linkStates[idx].worldTransform;
+            in SpatialVec vel = this.linkStates[idx].spatialVelocity;
+            SpatialVec acc;
+            if(idx < this.m_imuTotalAccelScratch.size())
+                acc = this.m_imuTotalAccelScratch[idx];
+            else if(idx < this.m_accel.size())
+                acc = this.m_accel[idx];
+            const VectorSingle qLink = SafeNormalizeQuat(VectorSingle(lXf.rotation));
+            const VectorSingle sPos(sens.localPose.position);
+            const VectorSingle qRelS = SafeNormalizeQuat(VectorSingle(sens.localPose.rotation));
+            const VectorSingle qSensorW = SafeNormalizeQuat(QuaternionMultiply(qLink, qRelS));
+            const VectorSingle wLoc(vel.ang);
+            const VectorSingle vLoc(vel.lin);
+            const VectorSingle alphaLoc(acc.ang);
+            const VectorSingle aLinLoc(acc.lin);
+            const VectorSingle aPointLoc = aLinLoc + Cross(wLoc, vLoc) + Cross(alphaLoc, sPos) + Cross(wLoc, Cross(wLoc, sPos));
+            const VectorSingle aPointW = Vector3Rotate(aPointLoc, qLink);
+            sens.linearAccel = f32x4(Vector3InverseRotate(aPointW - gravity, qSensorW), 0.0f);
+            sens.angularVelocity = f32x4(Vector3InverseRotate(wLoc, qRelS), 0.0f);
+            sens.orientation = f32x4(qSensorW);
+        }
+        for(usize si = 0u; si < this.forceTorqueSensors.size(); ++si){
+            mut ArticulationForceTorqueSensor sens = this.forceTorqueSensors[si];
+            const usize idx = cast<usize>(sens.linkIndex);
+            if(idx >= n || this.isLinkDetached(idx))
+                continue;
+            in SpatialVec reac = this.linkStates[idx].measuredReactionForce;
+            const VectorSingle sPos(sens.localPose.position);
+            const VectorSingle qRelS = SafeNormalizeQuat(VectorSingle(sens.localPose.rotation));
+            const VectorSingle tauAtSensorLink = VectorSingle(reac.ang) - Cross(sPos, VectorSingle(reac.lin));
+            sens.force = f32x4(Vector3InverseRotate(VectorSingle(reac.lin), qRelS), 0.0f);
+            sens.torque = f32x4(Vector3InverseRotate(tauAtSensorLink, qRelS), 0.0f);
+        }
+        if(this.contactSensors.size() > 1u && !this.m_contactConstraintsScratch.empty()){
+            this.m_sensorAccumScratch.assign(n, ArticulationContactSensorAccum());
+            for(usize ci = 0u; ci < this.m_contactConstraintsScratch.size(); ++ci){
+                in ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
+                const f32 imp = Max(0.0f, c.lambdaN);
+                if(c.linkIdx < n){
+                    mut ArticulationContactSensorAccum accA = this.m_sensorAccumScratch[c.linkIdx];
+                    const VectorSingle ptA(c.ptA);
+                    const VectorSingle nA(c.normalOut);
+                    ++accA.contactCount;
+                    accA.totalNormalImpulse += imp;
+                    accA.weightedPt = f32x4(VectorSingle(accA.weightedPt) + ptA * imp, 0.0f);
+                    accA.weightedN = f32x4(VectorSingle(accA.weightedN) + nA * imp, 0.0f);
+                    accA.sumPt = f32x4(VectorSingle(accA.sumPt) + ptA, 0.0f);
+                    accA.sumN = f32x4(VectorSingle(accA.sumN) + nA, 0.0f);
+                }
+                if(c.isSelfCollision && c.linkIdxB < n && c.linkIdxB != c.linkIdx){
+                    mut ArticulationContactSensorAccum accB = this.m_sensorAccumScratch[c.linkIdxB];
+                    const VectorSingle ptB(c.ptB);
+                    const VectorSingle nB = VectorSingle(0.0f) - VectorSingle(c.normalOut);
+                    ++accB.contactCount;
+                    accB.totalNormalImpulse += imp;
+                    accB.weightedPt = f32x4(VectorSingle(accB.weightedPt) + ptB * imp, 0.0f);
+                    accB.weightedN = f32x4(VectorSingle(accB.weightedN) + nB * imp, 0.0f);
+                    accB.sumPt = f32x4(VectorSingle(accB.sumPt) + ptB, 0.0f);
+                    accB.sumN = f32x4(VectorSingle(accB.sumN) + nB, 0.0f);
+                }
+            }
+            for(usize si = 0u; si < this.contactSensors.size(); ++si){
+                mut ArticulationContactSensor sens = this.contactSensors[si];
+                sens.contactCount = 0u;
+                sens.totalNormalImpulse = 0.0f;
+                sens.averageContactPoint = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                sens.averageContactNormal = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                const usize idx = cast<usize>(sens.linkIndex);
+                if(idx >= n)
+                    continue;
+                in ArticulationContactSensorAccum acc = this.m_sensorAccumScratch[idx];
+                if(acc.contactCount == 0u)
+                    continue;
+                sens.contactCount = acc.contactCount;
+                sens.totalNormalImpulse = acc.totalNormalImpulse;
+                if(acc.totalNormalImpulse > 1.0e-7f){
+                    const f32 invImp = 1.0f / acc.totalNormalImpulse;
+                    sens.averageContactPoint = f32x4(VectorSingle(acc.weightedPt) * invImp, 0.0f);
+                    sens.averageContactNormal = f32x4(SafeNormalizeVec3(VectorSingle(acc.weightedN), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+                }
+                else{
+                    const f32 invCnt = 1.0f / cast<f32>(acc.contactCount);
+                    sens.averageContactPoint = f32x4(VectorSingle(acc.sumPt) * invCnt, 0.0f);
+                    sens.averageContactNormal = f32x4(SafeNormalizeVec3(VectorSingle(acc.sumN), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+                }
+            }
+            return;
+        }
+        for(usize si = 0u; si < this.contactSensors.size(); ++si){
+            mut ArticulationContactSensor sens = this.contactSensors[si];
+            sens.contactCount = 0u;
+            sens.totalNormalImpulse = 0.0f;
+            sens.averageContactPoint = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            sens.averageContactNormal = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            const usize idx = cast<usize>(sens.linkIndex);
+            if(idx >= n)
+                continue;
+            VectorSingle weightedPt(0.0f);
+            VectorSingle weightedN(0.0f);
+            VectorSingle sumPt(0.0f);
+            VectorSingle sumN(0.0f);
+            for(usize ci = 0u; ci < this.m_contactConstraintsScratch.size(); ++ci){
+                in ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
+                b8 matches = (c.linkIdx == idx);
+                b8 flipN = false;
+                if(!matches && c.isSelfCollision && c.linkIdxB == idx){
+                    matches = true;
+                    flipN = true;
+                }
+                if(!matches)
+                    continue;
+                VectorSingle pt(c.ptA);
+                VectorSingle norm(c.normalOut);
+                if(flipN){
+                    pt = VectorSingle(c.ptB);
+                    norm = VectorSingle(0.0f) - norm;
+                }
+                const f32 imp = Max(0.0f, c.lambdaN);
+                ++sens.contactCount;
+                sens.totalNormalImpulse += imp;
+                weightedPt = weightedPt + pt * imp;
+                weightedN = weightedN + norm * imp;
+                sumPt = sumPt + pt;
+                sumN = sumN + norm;
+            }
+            if(sens.contactCount > 0u){
+                if(sens.totalNormalImpulse > 1.0e-7f){
+                    const f32 invImp = 1.0f / sens.totalNormalImpulse;
+                    sens.averageContactPoint = f32x4(weightedPt * invImp, 0.0f);
+                    sens.averageContactNormal = f32x4(SafeNormalizeVec3(weightedN, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+                }
+                else{
+                    const f32 invCnt = 1.0f / cast<f32>(sens.contactCount);
+                    sens.averageContactPoint = f32x4(sumPt * invCnt, 0.0f);
+                    sens.averageContactNormal = f32x4(SafeNormalizeVec3(sumN, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+                }
+            }
+        }
+    }
+
     public void step(mut PhysicsWorld world, in f32 dt){
         if(dt <= 0.0f || this.linkDefs.empty())
             return;
@@ -6937,6 +7186,10 @@ class Articulation{
             }
             else{
                 this.zeroSleepingKinematicProxies(world);
+                if(!this.imuSensors.empty() || !this.forceTorqueSensors.empty() || !this.contactSensors.empty()){
+                    this.m_imuTotalAccelScratch.assign(this.linkStates.size(), SpatialVec());
+                    this.updateSensors(world.gravity());
+                }
                 return;
             }
         }
@@ -7056,6 +7309,12 @@ class Articulation{
             if(this.enableCcd)
                 this.runSubstepSweptCcd(world, subDt);
             this.gatherSubstepContacts(world);
+            const b8 captureImuPrePgs = (isFinalSubstep && !this.imuSensors.empty());
+            if(captureImuPrePgs){
+                this.m_imuPrePgsVelScratch.resize(n);
+                for(usize i = 0u; i < n; ++i)
+                    this.m_imuPrePgsVelScratch[i] = this.linkStates[i].spatialVelocity;
+            }
             this.solveSubstepUnifiedPgs(world, subDt);
             b8 anyVelLimitClamped = false;
             for(usize i = 1u; i < n; ++i){
@@ -7064,6 +7323,17 @@ class Articulation{
             }
             if(anyVelLimitClamped)
                 this.computeLinkSpatialVelocitiesInternal();
+            if(captureImuPrePgs){
+                this.m_imuTotalAccelScratch.resize(n);
+                for(usize i = 0u; i < n; ++i){
+                    in SpatialVec preV = this.m_imuPrePgsVelScratch[i];
+                    in SpatialVec postV = this.linkStates[i].spatialVelocity;
+                    in SpatialVec baseA = this.m_accel[i];
+                    const VectorSingle dAng = (VectorSingle(postV.ang) - VectorSingle(preV.ang)) * invSubDt;
+                    const VectorSingle dLin = (VectorSingle(postV.lin) - VectorSingle(preV.lin)) * invSubDt;
+                    this.m_imuTotalAccelScratch[i] = SpatialVecMake(VectorSingle(baseA.ang) + dAng, VectorSingle(baseA.lin) + dLin);
+                }
+            }
 
             if(hasBreakable){
                 b8 anyBrokenThisSubstep = false;
@@ -7207,6 +7477,8 @@ class Articulation{
         }
 
         this.commitDofStateOutputs();
+        if(!this.imuSensors.empty() || !this.forceTorqueSensors.empty() || !this.contactSensors.empty())
+            this.updateSensors(gravityW);
         this.syncProxyBodies(world, dt);
     }
 
@@ -8388,6 +8660,8 @@ class Articulation{
         this.ensureForwardKinematicsValid();
         this.computeLinkSpatialVelocitiesInternal();
         this.commitDofStateOutputs();
+        if(!this.imuSensors.empty() || !this.forceTorqueSensors.empty() || !this.contactSensors.empty())
+            this.updateSensors(world.gravity());
         this.syncProxyBodies(world, dt);
     }
 
@@ -8627,24 +8901,13 @@ class Articulation{
                         }
                     }
 
-                    const f32 oldLam1 = Vector3Dot(oldLambdaT, t1).x;
-                    const f32 oldLam2 = Vector3Dot(oldLambdaT, t2).x;
                     const VectorSingle vRelAfter = this.linkPointWorldVelocityCached(c.linkIdx, rotA, rALoc) - other.linkPointWorldVelocityCached(c.linkIdxB, rotB, rBLoc);
-
-                    f32 cand1 = oldLam1;
-                    if(effInv1 > 1.0e-8f)
-                        cand1 -= Vector3Dot(vRelAfter, t1).x / effInv1;
-                    f32 cand2 = oldLam2;
-                    if(effInv2 > 1.0e-8f)
-                        cand2 -= Vector3Dot(vRelAfter, t2).x / effInv2;
                     const f32 limF = c.friction * c.lambdaN;
-                    f32 final1 = 0.0f;
-                    f32 final2 = 0.0f;
-                    this.clampFrictionEllipse(cand1, cand2, limF, limF, final1, final2);
-                    const f32 dLam1 = final1 - oldLam1;
-                    const f32 dLam2 = final2 - oldLam2;
-                    const VectorSingle newLambdaT = t1 * final1 + t2 * final2;
-                    const VectorSingle dLambdaT = newLambdaT - oldLambdaT;
+                    f32 dLam1 = 0.0f;
+                    f32 dLam2 = 0.0f;
+                    VectorSingle newLambdaT(0.0f);
+                    VectorSingle dLambdaT(0.0f);
+                    this.computeClampedTangentImpulseDelta(oldLambdaT, t1, t2, vRelAfter, effInv1, effInv2, 0.0f, 0.0f, limF, limF, newLambdaT, dLambdaT, dLam1, dLam2);
                     c.lambdaT = f32x4(newLambdaT, 0.0f);
                     const f32 dTSq = Vector3LengthSq(dLambdaT).x;
                     if(dTSq > 1.0e-12f){

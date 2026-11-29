@@ -3,10 +3,398 @@
 
 
 #include <impl/assets_mesh/asset.adhd>
+#include <impl/assets_mesh/cook_meshlet_bounds.adhd>
+#include <impl/assets_mesh/cook_meshlet_builder.adhd>
 #include <impl/assets_mesh/meshlet_ref_decoding.adhd>
+#include <impl/assets_mesh/meshlet_ref_encode.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class DecodedMeshletTriangle{
+    public Array<u32, 3u> positions;
+    public Array<u32, 3u> normals;
+    public Array<u32, 3u> uv0s;
+    public Array<u32, 3u> colors;
+}
+
+void ForEachDecodedMeshletTriangle<Fn>(in Mesh payload, mut copy Fn onTriangle){
+    const usize srcPosCount = payload.positionStream().size();
+    const Span<MeshletDesc> meshlets(payload.meshlets());
+    const Span<MeshletLocalVertexRef> localVertRefs(payload.meshletLocalVertexRefs());
+    const Span<u8> posDeltas(payload.meshletPositionRefDeltas());
+    const Span<u8> attrDeltas(payload.meshletAttributeRefDeltas());
+    const Span<u8> primIndices(payload.meshletPrimitiveIndices());
+    if(srcPosCount == 0u || meshlets.empty())
+        return;
+
+    for(usize mIdx = 0u; mIdx < meshlets.size(); ++mIdx){
+        in MeshletDesc m = meshlets[mIdx];
+        const Expected<MeshletPositionRefEncodingLayout> posLayout = TryBuildMeshletPositionRefEncodingLayout(m, false);
+        if(!posLayout.has_value())
+            continue;
+        const Expected<MeshletAttributeRefEncodingLayout> attrLayout = TryBuildMeshletAttributeRefEncodingLayout(m);
+        const b8 hasAttrLayout = attrLayout.has_value();
+        const u32 posCountM = MeshletPositionCount(m);
+        const u32 attrCountM = MeshletAttributeCount(m);
+        const u32 primCount = MeshletPrimitiveCount(m);
+        const usize primBase = cast<usize>(m.primitiveOffset);
+        const usize vertBase = cast<usize>(m.localVertexOffset);
+
+        for(u32 p = 0u; p < primCount; ++p){
+            const usize triBase = primBase + cast<usize>(p) * cast<usize>(s_MeshletTriangleIndexCount);
+            if(triBase + 2u >= primIndices.size())
+                break;
+
+            DecodedMeshletTriangle tri;
+            b8 triOk = true;
+            for(usize c = 0u; c < cast<usize>(s_MeshletTriangleIndexCount); ++c){
+                const usize lvSlot = vertBase + cast<usize>(primIndices[triBase + c]);
+                if(lvSlot >= localVertRefs.size()){
+                    triOk = false;
+                    break;
+                }
+                const MeshletLocalVertexRef lv = localVertRefs[lvSlot];
+                const u32 localPos = cast<u32>(lv.localDeformedPosition);
+                if(localPos >= posCountM){
+                    triOk = false;
+                    break;
+                }
+                const Expected<MeshletPositionStreamRef> posRef = TryDecodeMeshletPositionRefWithLayout(posDeltas, m, posLayout.value(), localPos, false);
+                if(!posRef.has_value() || cast<usize>(posRef.value().position) >= srcPosCount){
+                    triOk = false;
+                    break;
+                }
+                tri.positions[c] = posRef.value().position;
+
+                u32 normIdx = s_MeshMissingStreamIndex;
+                u32 uvIdx = s_MeshMissingStreamIndex;
+                u32 colIdx = s_MeshMissingStreamIndex;
+                const u32 localAttr = cast<u32>(lv.localAttribute);
+                if(hasAttrLayout && localAttr < attrCountM){
+                    const Expected<MeshletAttributeStreamRef> attrRef = TryDecodeMeshletAttributeRefWithLayout(attrDeltas, m, attrLayout.value(), localAttr);
+                    if(attrRef.has_value()){
+                        normIdx = attrRef.value().normal;
+                        uvIdx = attrRef.value().uv0;
+                        colIdx = attrRef.value().color;
+                    }
+                }
+                tri.normals[c] = normIdx;
+                tri.uv0s[c] = uvIdx;
+                tri.colors[c] = colIdx;
+            }
+            if(triOk)
+                onTriangle(tri);
+        }
+    }
+}
+
+u32 CountMeshletTriangleMissingVertices(
+    in MeshletTriangleData triangle,
+    in Span<u32> vertexMeshletStamps,
+    in u32 currentMeshletStamp
+){
+    const u32 v0 = triangle.vertexRefs[0u];
+    const u32 v1 = triangle.vertexRefs[1u];
+    const u32 v2 = triangle.vertexRefs[2u];
+    u32 missing = 0u;
+    if(vertexMeshletStamps[cast<usize>(v0)] != currentMeshletStamp)
+        ++missing;
+    if(v1 != v0 && vertexMeshletStamps[cast<usize>(v1)] != currentMeshletStamp)
+        ++missing;
+    if(v2 != v0 && v2 != v1 && vertexMeshletStamps[cast<usize>(v2)] != currentMeshletStamp)
+        ++missing;
+    return missing;
+}
+
+class RuntimeMeshletBuildScratch{
+    public Vector<MeshVertexRef> vertexRefs;
+    public Vector<MeshletAttributeStreamRef> meshletAttributeStreamRefs;
+    public Vector<u32> localSourceVertexRefs;
+    public Vector<u32> frontier;
+    public Vector<u8> frontierFlags;
+    public Vector<u8> visitedTriangles;
+    public Vector<u32> vertexMeshletStamps;
+    public Vector<u8> vertexLocalIndices;
+    public Vector<u32> vertTriOffsets;
+    public Vector<u32> vertTriCursor;
+    public Vector<u32> vertTriList;
+
+    public void clear(){
+        this.vertexRefs.clear();
+        this.meshletAttributeStreamRefs.clear();
+        this.localSourceVertexRefs.clear();
+        this.frontier.clear();
+        this.frontierFlags.clear();
+        this.visitedTriangles.clear();
+        this.vertexMeshletStamps.clear();
+        this.vertexLocalIndices.clear();
+        this.vertTriOffsets.clear();
+        this.vertTriCursor.clear();
+        this.vertTriList.clear();
+    }
+}
+
+b8 BuildIndexedRuntimeMeshlets(
+    in StringView metaKind,
+    in StringView contextName,
+    in StringView logLabel,
+    in Span<f32x3u> positions,
+    in Span<f16x4u> normals,
+    in Span<f32x2u> uv0,
+    in Span<u32> indices,
+    mut RuntimeMeshletBuildScratch scratch,
+    mut Vector<MeshletDesc> outMeshlets,
+    mut Vector<MeshletBounds> outMeshletBounds,
+    mut Vector<MeshletPositionStreamRef> outPositionStreamRefs,
+    mut Vector<MeshletLocalVertexRef> outLocalVertexRefs,
+    mut Vector<u8> outPrimitiveIndices,
+    mut Vector<u32> outPositionRefElementOffsets,
+    mut Vector<u8> outPositionRefDeltas,
+    mut Vector<u8> outAttributeRefDeltas,
+    mut Vector<u32> outTriangleIndices,
+    mut Vector<AttribGpu> outTriangleAttributes
+){
+    const usize vertCount = positions.size();
+    const usize triCount = indices.size() / cast<usize>(s_MeshletTriangleIndexCount);
+    if(vertCount == 0u || triCount == 0u)
+        return false;
+
+    scratch.vertexRefs.resize(vertCount);
+    for(usize vi = 0u; vi < vertCount; ++vi){
+        const u32 idx = cast<u32>(vi);
+        scratch.vertexRefs[vi].position = idx;
+        scratch.vertexRefs[vi].normal = idx;
+        scratch.vertexRefs[vi].tangent = idx;
+        scratch.vertexRefs[vi].uv0 = idx;
+        scratch.vertexRefs[vi].color = idx;
+    }
+
+    scratch.vertTriOffsets.assign(vertCount + 1u, 0u);
+    for(usize ti = 0u; ti < triCount; ++ti){
+        const usize base = ti * 3u;
+        const u32 v0 = indices[base];
+        const u32 v1 = indices[base + 1u];
+        const u32 v2 = indices[base + 2u];
+        if(cast<usize>(v0) >= vertCount || cast<usize>(v1) >= vertCount || cast<usize>(v2) >= vertCount)
+            return false;
+        ++scratch.vertTriOffsets[cast<usize>(v0) + 1u];
+        if(v1 != v0)
+            ++scratch.vertTriOffsets[cast<usize>(v1) + 1u];
+        if(v2 != v0 && v2 != v1)
+            ++scratch.vertTriOffsets[cast<usize>(v2) + 1u];
+    }
+    for(usize vi = 0u; vi < vertCount; ++vi)
+        scratch.vertTriOffsets[vi + 1u] += scratch.vertTriOffsets[vi];
+
+    scratch.vertTriList.resize(cast<usize>(scratch.vertTriOffsets[vertCount]));
+    scratch.vertTriCursor.resize(vertCount);
+    for(usize vi = 0u; vi < vertCount; ++vi)
+        scratch.vertTriCursor[vi] = scratch.vertTriOffsets[vi];
+    for(usize ti = 0u; ti < triCount; ++ti){
+        const usize base = ti * 3u;
+        const u32 triU32 = cast<u32>(ti);
+        const u32 v0 = indices[base];
+        const u32 v1 = indices[base + 1u];
+        const u32 v2 = indices[base + 2u];
+        scratch.vertTriList[cast<usize>(scratch.vertTriCursor[cast<usize>(v0)]++)] = triU32;
+        if(v1 != v0)
+            scratch.vertTriList[cast<usize>(scratch.vertTriCursor[cast<usize>(v1)]++)] = triU32;
+        if(v2 != v0 && v2 != v1)
+            scratch.vertTriList[cast<usize>(scratch.vertTriCursor[cast<usize>(v2)]++)] = triU32;
+    }
+
+    scratch.meshletAttributeStreamRefs.clear();
+    scratch.localSourceVertexRefs.clear();
+    scratch.frontier.clear();
+    scratch.frontierFlags.clear();
+    PrepareMeshletBuildOutputStreams(
+        triCount * cast<usize>(s_MeshletTriangleIndexCount),
+        triCount,
+        outMeshlets,
+        outMeshletBounds,
+        outPositionStreamRefs,
+        scratch.meshletAttributeStreamRefs,
+        outLocalVertexRefs,
+        outPrimitiveIndices,
+        scratch.localSourceVertexRefs,
+        scratch.frontier,
+        scratch.frontierFlags
+    );
+
+    scratch.visitedTriangles.assign(triCount, 0u);
+    scratch.vertexMeshletStamps.assign(vertCount, 0u);
+    scratch.vertexLocalIndices.assign(vertCount, 0u);
+    u32 currentMeshletStamp = 0u;
+    MeshletScoreState scoreState;
+    MeshletDesc current;
+
+    usize seedSearchOffset = 0u;
+    while(seedSearchOffset < triCount){
+        while(seedSearchOffset < triCount && scratch.visitedTriangles[seedSearchOffset] != 0u)
+            ++seedSearchOffset;
+        if(seedSearchOffset >= triCount)
+            break;
+
+        for(usize fi = 0u; fi < scratch.frontier.size(); ++fi)
+            scratch.frontierFlags[cast<usize>(scratch.frontier[fi])] = 0u;
+        scratch.frontier.clear();
+        ResetMeshletBuilderState(
+            outPrimitiveIndices.size(),
+            current,
+            scratch.localSourceVertexRefs,
+            scratch.vertexMeshletStamps,
+            currentMeshletStamp,
+            scoreState
+        );
+
+        u32 activeTri = cast<u32>(seedSearchOffset);
+        while(true){
+            const usize tBase = cast<usize>(activeTri) * 3u;
+            MeshletTriangleData triData;
+            triData.vertexRefs[0u] = indices[tBase];
+            triData.vertexRefs[1u] = indices[tBase + 1u];
+            triData.vertexRefs[2u] = indices[tBase + 2u];
+            triData.positions[0u] = triData.vertexRefs[0u];
+            triData.positions[1u] = triData.vertexRefs[1u];
+            triData.positions[2u] = triData.vertexRefs[2u];
+
+            if(!AddMeshletTriangleToBuilder(
+                metaKind,
+                contextName,
+                triData,
+                scratch.localSourceVertexRefs,
+                scratch.vertexMeshletStamps,
+                scratch.vertexLocalIndices,
+                currentMeshletStamp,
+                current,
+                outPrimitiveIndices
+            ))
+                return false;
+            scratch.visitedTriangles[cast<usize>(activeTri)] = 1u;
+
+            for(usize k = 0u; k < 3u; ++k){
+                const usize vIdx = cast<usize>(triData.vertexRefs[k]);
+                const u32 adjBeg = scratch.vertTriOffsets[vIdx];
+                const u32 adjEnd = scratch.vertTriOffsets[vIdx + 1u];
+                for(u32 ai = adjBeg; ai < adjEnd; ++ai){
+                    const u32 nTri = scratch.vertTriList[cast<usize>(ai)];
+                    if(scratch.visitedTriangles[cast<usize>(nTri)] == 0u && scratch.frontierFlags[cast<usize>(nTri)] == 0u){
+                        scratch.frontierFlags[cast<usize>(nTri)] = 1u;
+                        scratch.frontier.push_back(nTri);
+                    }
+                }
+            }
+
+            if(MeshletPrimitiveCount(current) >= s_MeshMaxMeshletTriangles || scratch.frontier.empty())
+                break;
+
+            usize bestFrontierPos = usize.max;
+            u32 bestMissing = 4u;
+            for(usize fi = 0u; fi < scratch.frontier.size(); ++fi){
+                const u32 candTri = scratch.frontier[fi];
+                if(scratch.visitedTriangles[cast<usize>(candTri)] != 0u)
+                    continue;
+                const usize cBase = cast<usize>(candTri) * 3u;
+                MeshletTriangleData candData;
+                candData.vertexRefs[0u] = indices[cBase];
+                candData.vertexRefs[1u] = indices[cBase + 1u];
+                candData.vertexRefs[2u] = indices[cBase + 2u];
+                const u32 missing = CountMeshletTriangleMissingVertices(candData, scratch.vertexMeshletStamps, currentMeshletStamp);
+                if(scratch.localSourceVertexRefs.size() + cast<usize>(missing) <= cast<usize>(s_MeshMaxMeshletVertices)){
+                    if(missing < bestMissing){
+                        bestMissing = missing;
+                        bestFrontierPos = fi;
+                        if(bestMissing == 0u)
+                            break;
+                    }
+                }
+            }
+            if(bestFrontierPos == usize.max)
+                break;
+
+            activeTri = scratch.frontier[bestFrontierPos];
+            scratch.frontierFlags[cast<usize>(activeTri)] = 0u;
+            scratch.frontier[bestFrontierPos] = scratch.frontier[scratch.frontier.size() - 1u];
+            scratch.frontier.pop_back();
+        }
+
+        for(usize fi = 0u; fi < scratch.frontier.size(); ++fi)
+            scratch.frontierFlags[cast<usize>(scratch.frontier[fi])] = 0u;
+        scratch.frontier.clear();
+
+        if(!FlushBuiltMeshlet(
+            metaKind,
+            contextName,
+            positions,
+            Span<MeshVertexRef>(scratch.vertexRefs),
+            Span<u8>(outPrimitiveIndices),
+            Span<u32>(scratch.localSourceVertexRefs),
+            false,
+            current,
+            outPositionStreamRefs,
+            scratch.meshletAttributeStreamRefs,
+            outLocalVertexRefs,
+            outMeshlets,
+            outMeshletBounds
+        ))
+            return false;
+    }
+
+    if(outMeshlets.empty())
+        return false;
+
+    outPositionRefElementOffsets.resize(outMeshlets.size());
+    for(usize m = 0u; m < outMeshlets.size(); ++m)
+        outPositionRefElementOffsets[m] = outMeshlets[m].positionRefOffset;
+
+    outPositionRefDeltas.clear();
+    outAttributeRefDeltas.clear();
+    if(!EncodeMeshletRefDeltas(
+        outPositionStreamRefs,
+        scratch.meshletAttributeStreamRefs,
+        false,
+        lambda[in logLabel](in usize meshletIndex, in auto reason) -> b8{
+            error("{}: runtime meshlet {} {}", logLabel, meshletIndex, reason);
+            return false;
+        },
+        outMeshlets,
+        outPositionRefDeltas,
+        outAttributeRefDeltas
+    ))
+        return false;
+
+    const usize cornerTotal = outPrimitiveIndices.size();
+    outTriangleIndices.resize(cornerTotal);
+    outTriangleAttributes.resize(cornerTotal);
+    for(usize meshletIndex = 0u; meshletIndex < outMeshlets.size(); ++meshletIndex){
+        in MeshletDesc meshlet = outMeshlets[meshletIndex];
+        const usize posRefBase = cast<usize>(outPositionRefElementOffsets[meshletIndex]);
+        const u32 primitiveCount = MeshletPrimitiveCount(meshlet);
+        for(u32 primitive = 0u; primitive < primitiveCount; ++primitive){
+            const usize base = cast<usize>(meshlet.primitiveOffset) + cast<usize>(primitive) * s_MeshletTriangleIndexCount;
+            for(u32 corner = 0u; corner < s_MeshletTriangleIndexCount; ++corner){
+                const usize byteIndex = base + corner;
+                if(byteIndex >= cornerTotal)
+                    return false;
+                const usize refIndex = cast<usize>(meshlet.localVertexOffset) + cast<usize>(outPrimitiveIndices[byteIndex]);
+                if(refIndex >= outLocalVertexRefs.size())
+                    return false;
+                const usize posRefSlot = posRefBase + cast<usize>(outLocalVertexRefs[refIndex].localDeformedPosition);
+                if(posRefSlot >= outPositionStreamRefs.size())
+                    return false;
+                const u32 vIdx = outPositionStreamRefs[posRefSlot].position;
+                if(cast<usize>(vIdx) >= vertCount)
+                    return false;
+                outTriangleIndices[byteIndex] = vIdx;
+                outTriangleAttributes[byteIndex].normal = normals[cast<usize>(vIdx)];
+                outTriangleAttributes[byteIndex].uv0 = uv0[cast<usize>(vIdx)];
+            }
+        }
+    }
+    return true;
+}
 
 
 Expected<Vector<u32>> BuildMeshletTriangleIndices(

@@ -9,6 +9,28 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 AllFiniteOrNaNComponentF32Span(in Span<f32> vals){
+    const usize n = vals.size();
+    usize i = 0u;
+    while(i + 4u <= n){
+        if(!IsFinite(VectorSingle(vals[i], vals[i + 1u], vals[i + 2u], vals[i + 3u]))){
+            for(usize k = 0u; k < 4u; ++k){
+                const f32 h = vals[i + k];
+                if(!IsFinite(VectorSingle(h)) && h == h)
+                    return false;
+            }
+        }
+        i += 4u;
+    }
+    while(i < n){
+        const f32 h = vals[i];
+        if(!IsFinite(VectorSingle(h)) && h == h)
+            return false;
+        ++i;
+    }
+    return true;
+}
+
 const u16 s_RigidBodyFlagEnableSleep = 0x0001u;
 const u16 s_RigidBodyFlagIsAwake = 0x0002u;
 const u16 s_RigidBodyFlagIsBullet = 0x0004u;
@@ -22,6 +44,7 @@ const u16 s_RigidBodyFlagHasCustomMaxAngVel = 0x0100u;
 const u8 s_CompoundSubFlagIsBox = 0x01u;
 const u8 s_CompoundSubFlagOverrideMaterial = 0x02u;
 const u8 s_CompoundSubFlagCullBackfaces = 0x04u;
+const u8 s_CompoundSubFlagHeightfieldFlipDiagonal = 0x08u;
 
 const u32 s_ColliderFlagIsBox = 0x00000001u;
 const u32 s_ColliderFlagIsSensor = 0x00000002u;
@@ -44,6 +67,7 @@ const u32 s_ColliderFlagUseMeshComponentFallback = 0x00020000u;
 const u32 s_ColliderFlagSdfIsClosed = 0x00040000u;
 const u32 s_ColliderFlagSdfBuildFromMesh = 0x00080000u;
 const u32 s_ColliderFlagSyncSkinnedMesh = 0x00100000u;
+const u32 s_ColliderFlagUpdateBodyMass = 0x00200000u;
 
 const u16 s_JointFlagUseRefRotation = 0x0001u;
 const u16 s_JointFlagEnableLimit = 0x0002u;
@@ -112,14 +136,14 @@ class PhysicsComponentBinaryCodec{
         in CompoundSubShapeEntry sub,
         in usize hullPointCount,
         in usize meshVertexCount,
-        in usize meshIndexCount
+        in usize meshIndexCount,
+        in usize heightfieldCount,
+        in usize heightfieldCellHoleByteCount,
+        in usize compoundSubShapeCount
     )const{
-        if(
-            cast<u8>(sub.shapeType) >= cast<u8>(ShapeType::kCount)
-            || sub.shapeType == ShapeType::Heightfield
-            || sub.shapeType == ShapeType::Compound
-            || sub.shapeType == ShapeType::Scaled
-        )
+        if(cast<u8>(sub.shapeType) >= cast<u8>(ShapeType::kCount))
+            return false;
+        if(cast<u8>(sub.scaledChildType) >= cast<u8>(ShapeType::kCount) || sub.scaledChildType == ShapeType::Scaled)
             return false;
         const VectorSingle localPos(sub.localPosition);
         const VectorSingle localRot(sub.localRotation);
@@ -127,65 +151,109 @@ class PhysicsComponentBinaryCodec{
         const VectorSingle center2(sub.center2);
         const VectorSingle halfExtents(sub.halfExtents);
         const VectorSingle planeNormalOffset(sub.planeNormalOffset);
+        const VectorSingle heightfieldScale(sub.heightfieldScale);
+        const VectorSingle scaledFactor(sub.scaledFactor);
         if(!IsValidPositionVec3(localPos) || !ValidPhysicsQuaternion(localRot))
             return false;
         if(!IsValidPositionVec3(center) || !IsFinite(center2) || !IsFinite(halfExtents) || !IsFinite(planeNormalOffset))
             return false;
+        if(!IsFinite(heightfieldScale) || !IsFinite(scaledFactor))
+            return false;
         if(!ValidPhysicsVec3NonZero(planeNormalOffset) || Abs(planeNormalOffset).w > s_HugeCoordinate)
             return false;
-        if(!IsFinite(VectorSingle(sub.radius, sub.topRadius, sub.cylinderHalfHeight, sub.skinRadius)) || !IsFinite(VectorSingle(sub.density)))
+        if(heightfieldScale.x <= 0.0f || heightfieldScale.z <= 0.0f)
             return false;
-        if(sub.radius < 0.0f || sub.topRadius < 0.0f || sub.cylinderHalfHeight <= 0.0f || sub.skinRadius < 0.0f || sub.density < 0.0f)
+        if(!IsFinite(VectorSingle(sub.radius, sub.topRadius, sub.cylinderHalfHeight, sub.skinRadius)) || !IsFinite(VectorSingle(sub.density, sub.heightfieldThickness, 0.0f, 0.0f)))
+            return false;
+        if(sub.radius < 0.0f || sub.topRadius < 0.0f || sub.cylinderHalfHeight <= 0.0f || sub.skinRadius < 0.0f || sub.density < 0.0f || sub.heightfieldThickness < 0.0f)
             return false;
         const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
         if(!assetCodec.validSurfaceMaterial(sub.material))
             return false;
-        if((sub.shapeType == ShapeType::Sphere || sub.shapeType == ShapeType::Capsule || sub.shapeType == ShapeType::Cylinder || sub.shapeType == ShapeType::Cone || sub.shapeType == ShapeType::TaperedCapsule) && sub.radius <= 0.0f)
+        if(sub.shapeType == ShapeType::Scaled){
+            const VectorSingle absFactor = Abs(scaledFactor);
+            if(absFactor.x <= 1.0e-5f || absFactor.y <= 1.0e-5f || absFactor.z <= 1.0e-5f)
+                return false;
+        }
+
+        ShapeType effType = sub.shapeType;
+        if(sub.shapeType == ShapeType::Scaled)
+            effType = sub.scaledChildType;
+
+        if((effType == ShapeType::Sphere || effType == ShapeType::Capsule || effType == ShapeType::Cylinder || effType == ShapeType::Cone || effType == ShapeType::TaperedCapsule) && sub.radius <= 0.0f)
             return false;
-        if(sub.shapeType == ShapeType::TaperedCapsule && sub.topRadius <= 0.0f)
+        if(effType == ShapeType::TaperedCapsule && sub.topRadius <= 0.0f)
             return false;
-        if(sub.shapeType == ShapeType::Capsule || sub.shapeType == ShapeType::TaperedCapsule || sub.shapeType == ShapeType::Segment){
+        if(effType == ShapeType::Capsule || effType == ShapeType::TaperedCapsule || effType == ShapeType::Segment){
             if(!IsValidPositionVec3(center2))
                 return false;
             const VectorSingle lenSq = Vector3LengthSq(center2 - center);
             if(!IsFinite(lenSq) || lenSq.x < s_MinCapsuleLength * s_MinCapsuleLength)
                 return false;
         }
-        if(sub.shapeType == ShapeType::Plane){
+        if(effType == ShapeType::Plane){
             if(halfExtents.x < 0.0f || halfExtents.z < 0.0f || (halfExtents.x > 0.0f) != (halfExtents.z > 0.0f))
                 return false;
         }
-        if(sub.shapeType == ShapeType::Hull && !sub.convexHullAsset.valid()){
+        if(effType == ShapeType::Hull && !sub.convexHullAsset.valid()){
             if(sub.isBox && (halfExtents.x <= 0.0f || halfExtents.y <= 0.0f || halfExtents.z <= 0.0f))
                 return false;
             if(!sub.isBox && !sub.meshAsset.valid() && hullPointCount < 4u)
                 return false;
         }
-        else if(sub.shapeType == ShapeType::Mesh){
+        else if(effType == ShapeType::Mesh){
             if(!sub.meshAsset.valid() && !sub.collisionMeshAsset.valid() && (meshVertexCount == 0u || meshIndexCount == 0u))
                 return false;
             if((meshIndexCount % 3u) != 0u)
                 return false;
         }
-        else if(sub.shapeType == ShapeType::Chain){
+        else if(effType == ShapeType::Heightfield){
+            if(!sub.heightfieldAsset.valid()){
+                if(sub.heightfieldRows < 2u || sub.heightfieldCols < 2u)
+                    return false;
+                if(heightfieldScale.y <= 0.0f)
+                    return false;
+                if(cast<u64>(sub.heightfieldRows) > (u64.max / cast<u64>(sub.heightfieldCols)))
+                    return false;
+                if(cast<u64>(sub.heightfieldRows) * cast<u64>(sub.heightfieldCols) != cast<u64>(heightfieldCount))
+                    return false;
+                if(heightfieldCellHoleByteCount > 0u){
+                    const usize expectedCellCount = cast<usize>(sub.heightfieldRows - 1u) * cast<usize>(sub.heightfieldCols - 1u);
+                    const usize expectedHoleBytes = (expectedCellCount + 7u) / 8u;
+                    if(heightfieldCellHoleByteCount != expectedHoleBytes)
+                        return false;
+                }
+            }
+        }
+        else if(effType == ShapeType::Compound){
+            if(!sub.compoundShapeAsset.valid() && !sub.compoundHullAsset.valid() && compoundSubShapeCount == 0u)
+                return false;
+        }
+        else if(effType == ShapeType::Chain){
             if(!sub.chainAsset.valid())
                 return false;
         }
-        else if(sub.shapeType == ShapeType::Sdf){
+        else if(effType == ShapeType::Sdf){
             if(!sub.sdfAsset.valid())
                 return false;
         }
         return true;
     }
 
-    private b8 validCompoundSubShapeArrayFields(in CompoundSubShapeEntry sub)const{
-        if(sub.shapeType == ShapeType::Hull && !sub.isBox && !sub.convexHullAsset.valid()){
+    private b8 validCompoundSubShapeArrayFields(in CompoundSubShapeEntry sub, in u32 depth, in b8 validateChildren)const{
+        if(depth >= 7u)
+            return false;
+        ShapeType effType = sub.shapeType;
+        if(sub.shapeType == ShapeType::Scaled)
+            effType = sub.scaledChildType;
+
+        if(effType == ShapeType::Hull && !sub.isBox && !sub.convexHullAsset.valid()){
             for(usize i = 0u; i < sub.hullPoints.size(); ++i){
                 if(!IsValidPositionVec3(VectorSingle(sub.hullPoints[i])))
                     return false;
             }
         }
-        else if(sub.shapeType == ShapeType::Mesh){
+        else if(effType == ShapeType::Mesh){
             for(usize i = 0u; i < sub.meshVertices.size(); ++i){
                 if(!IsValidPositionVec3(VectorSingle(sub.meshVertices[i])))
                     return false;
@@ -198,30 +266,76 @@ class PhysicsComponentBinaryCodec{
                 }
             }
         }
+        if(!AllFiniteOrNaNComponentF32Span(Span<f32>(sub.heightfieldHeights.data(), sub.heightfieldHeights.size())))
+            return false;
+        if(validateChildren){
+            for(usize i = 0u; i < sub.compoundSubShapes.size(); ++i){
+                if(!this.validCompoundSubShapeDataWithDepth(sub.compoundSubShapes[i], depth + 1u))
+                    return false;
+            }
+        }
         return true;
     }
 
-    private b8 validCompoundSubShapeData(in CompoundSubShapeEntry sub)const{
-        if(!this.validCompoundSubShapeHeaderFields(sub, sub.hullPoints.size(), sub.meshVertices.size(), sub.meshIndices.size()))
+    private b8 validCompoundSubShapeDataWithDepth(in CompoundSubShapeEntry sub, in u32 depth)const{
+        if(depth >= 7u)
             return false;
-        return this.validCompoundSubShapeArrayFields(sub);
+        if(!this.validCompoundSubShapeHeaderFields(
+            sub,
+            sub.hullPoints.size(),
+            sub.meshVertices.size(),
+            sub.meshIndices.size(),
+            sub.heightfieldHeights.size(),
+            sub.heightfieldCellHoles.size(),
+            sub.compoundSubShapes.size()
+        ))
+            return false;
+        return this.validCompoundSubShapeArrayFields(sub, depth, true);
     }
 
-    private usize compoundSubShapeSerializedBytes(in CompoundSubShapeEntry sub)const{
-        return size_of<CompoundSubShapeEntryBinary>()
-            + sub.hullPoints.size() * size_of<f32x4>()
-            + sub.meshVertices.size() * size_of<f32x4>()
-            + sub.meshIndices.size() * size_of<u32>();
+    private b8 validCompoundSubShapeData(in CompoundSubShapeEntry sub)const{
+        return this.validCompoundSubShapeDataWithDepth(sub, 0u);
     }
 
-    private b8 appendCompoundSubShapeUnchecked(in CompoundSubShapeEntry sub, mut Vector<u8> outPayload)const{
+    private b8 compoundSubShapeSerializedBytesWithDepth(in CompoundSubShapeEntry sub, in u32 depth, mut usize outBytes)const{
+        if(depth >= 7u)
+            return false;
+        outBytes = size_of<CompoundSubShapeEntryBinary>();
+        if(
+            !AddPayloadItemsBytes(outBytes, sub.hullPoints.size(), size_of<f32x4>())
+            || !AddPayloadItemsBytes(outBytes, sub.meshVertices.size(), size_of<f32x4>())
+            || !AddPayloadItemsBytes(outBytes, sub.meshIndices.size(), size_of<u32>())
+            || !AddPayloadItemsBytes(outBytes, sub.heightfieldHeights.size(), size_of<f32>())
+            || !AddPayloadBytes(outBytes, sub.heightfieldCellHoles.size())
+        )
+            return false;
+        for(usize si = 0u; si < sub.compoundSubShapes.size(); ++si){
+            usize childBytes = 0u;
+            if(!this.compoundSubShapeSerializedBytesWithDepth(sub.compoundSubShapes[si], depth + 1u, childBytes))
+                return false;
+            if(!AddPayloadBytes(outBytes, childBytes))
+                return false;
+        }
+        return true;
+    }
+
+    private b8 appendCompoundSubShapeWithDepth(in CompoundSubShapeEntry sub, in u32 depth, mut Vector<u8> outPayload)const{
+        if(depth >= 7u)
+            return false;
         if(
             sub.hullPoints.size() > cast<usize>(u32.max)
             || sub.meshVertices.size() > cast<usize>(u32.max)
             || sub.meshIndices.size() > cast<usize>(u32.max)
+            || sub.heightfieldHeights.size() > cast<usize>(u32.max)
+            || sub.heightfieldCellHoles.size() > cast<usize>(u32.max)
+            || sub.compoundSubShapes.size() > cast<usize>(u32.max)
         )
             return false;
-        static_assert(size_of<CompoundSubShapeEntryBinary>() == 608u && offset_of<CompoundSubShapeEntryBinary>(reserved2) == 600u);
+        static_assert(
+            size_of<CompoundSubShapeEntryBinary>() == 864u
+            && offset_of<CompoundSubShapeEntryBinary>(reserved2) == 848u
+            && offset_of<CompoundSubShapeEntryBinary>(reserved3) == 856u
+        );
         const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
         CompoundSubShapeEntryBinary bin;
         bin.localPosition = sub.localPosition;
@@ -230,6 +344,8 @@ class PhysicsComponentBinaryCodec{
         bin.center2 = sub.center2;
         bin.halfExtents = sub.halfExtents;
         bin.planeNormalOffset = sub.planeNormalOffset;
+        bin.heightfieldScale = f32x4(VectorSingle(sub.heightfieldScale), 0.0f);
+        bin.scaledFactor = sub.scaledFactor;
         bin.material = assetCodec.packSurfaceMaterialFields(sub.material);
         bin.materialAssetHash = sub.materialAsset.name().hash();
         bin.convexHullAssetHash = sub.convexHullAsset.name().hash();
@@ -237,6 +353,9 @@ class PhysicsComponentBinaryCodec{
         bin.collisionMeshAssetHash = sub.collisionMeshAsset.name().hash();
         bin.chainAssetHash = sub.chainAsset.name().hash();
         bin.sdfAssetHash = sub.sdfAsset.name().hash();
+        bin.heightfieldAssetHash = sub.heightfieldAsset.name().hash();
+        bin.compoundShapeAssetHash = sub.compoundShapeAsset.name().hash();
+        bin.compoundHullAssetHash = sub.compoundHullAsset.name().hash();
         bin.radius = sub.radius;
         bin.topRadius = sub.topRadius;
         bin.cylinderHalfHeight = sub.cylinderHalfHeight;
@@ -245,26 +364,52 @@ class PhysicsComponentBinaryCodec{
         bin.hullPointCount = cast<u32>(sub.hullPoints.size());
         bin.meshVertexCount = cast<u32>(sub.meshVertices.size());
         bin.meshIndexCount = cast<u32>(sub.meshIndices.size());
+        bin.heightfieldRows = sub.heightfieldRows;
+        bin.heightfieldCols = sub.heightfieldCols;
+        bin.heightfieldThickness = sub.heightfieldThickness;
+        bin.heightfieldCount = cast<u32>(sub.heightfieldHeights.size());
+        bin.heightfieldCellHoleByteCount = cast<u32>(sub.heightfieldCellHoles.size());
+        bin.compoundSubShapeCount = cast<u32>(sub.compoundSubShapes.size());
         bin.shapeType = cast<u8>(sub.shapeType);
+        bin.scaledChildType = cast<u8>(sub.scaledChildType);
         u8 flags = 0u;
         if(sub.isBox) flags |= s_CompoundSubFlagIsBox;
         if(sub.overrideMaterial) flags |= s_CompoundSubFlagOverrideMaterial;
         if(sub.cullBackfaces) flags |= s_CompoundSubFlagCullBackfaces;
+        if(sub.heightfieldFlipDiagonal) flags |= s_CompoundSubFlagHeightfieldFlipDiagonal;
         bin.flags = flags;
         AppendPOD(outPayload, bin);
 
-        return AppendBinaryVectorPayload(outPayload, sub.hullPoints).has_value()
-            && AppendBinaryVectorPayload(outPayload, sub.meshVertices).has_value()
-            && AppendBinaryVectorPayload(outPayload, sub.meshIndices).has_value();
+        if(
+            !AppendBinaryVectorPayload(outPayload, sub.hullPoints).has_value()
+            || !AppendBinaryVectorPayload(outPayload, sub.meshVertices).has_value()
+            || !AppendBinaryVectorPayload(outPayload, sub.meshIndices).has_value()
+            || !AppendBinaryVectorPayload(outPayload, sub.heightfieldHeights).has_value()
+            || !AppendBinaryVectorPayload(outPayload, sub.heightfieldCellHoles).has_value()
+        )
+            return false;
+        for(usize si = 0u; si < sub.compoundSubShapes.size(); ++si){
+            if(!this.appendCompoundSubShapeWithDepth(sub.compoundSubShapes[si], depth + 1u, outPayload))
+                return false;
+        }
+        return true;
     }
 
-    private b8 deserializeCompoundSubShape(in Span<u8> payload, mut usize inOutCursor, mut CompoundSubShapeEntry outSub)const{
+    private b8 deserializeCompoundSubShapeWithDepth(in Span<u8> payload, mut usize inOutCursor, in u32 depth, mut CompoundSubShapeEntry outSub)const{
+        if(depth >= 7u)
+            return false;
         outSub = CompoundSubShapeEntry();
         const Expected<CompoundSubShapeEntryBinary> res = ReadPOD<CompoundSubShapeEntryBinary>(payload, inOutCursor);
         if(!res.has_value())
             return false;
         in CompoundSubShapeEntryBinary bin = res.value();
-        if(bin.reserved0 != 0u || bin.reserved1 != 0u || bin.reserved2 != 0u || (bin.flags & 0xf8u) != 0u)
+        if(
+            bin.reserved0 != 0u
+            || bin.reserved1 != 0u
+            || bin.reserved2 != 0u
+            || bin.reserved3 != 0u
+            || (bin.flags & 0xf0u) != 0u
+        )
             return false;
         const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
         const Expected<SurfaceMaterial> matRes = assetCodec.unpackSurfaceMaterialFields(bin.material);
@@ -272,17 +417,22 @@ class PhysicsComponentBinaryCodec{
             return false;
         const u64 remaining = cast<u64>(payload.size() - inOutCursor);
         const u64 vecBytes = (cast<u64>(bin.hullPointCount) + cast<u64>(bin.meshVertexCount)) * cast<u64>(size_of<f32x4>())
-            + cast<u64>(bin.meshIndexCount) * cast<u64>(size_of<u32>());
+            + (cast<u64>(bin.meshIndexCount) + cast<u64>(bin.heightfieldCount)) * cast<u64>(size_of<u32>())
+            + cast<u64>(bin.heightfieldCellHoleByteCount)
+            + cast<u64>(bin.compoundSubShapeCount) * cast<u64>(size_of<CompoundSubShapeEntryBinary>());
         if(vecBytes > remaining)
             return false;
 
         outSub.shapeType = cast<ShapeType>(bin.shapeType);
+        outSub.scaledChildType = cast<ShapeType>(bin.scaledChildType);
         outSub.localPosition = bin.localPosition;
         outSub.localRotation = bin.localRotation;
         outSub.center = bin.center;
         outSub.center2 = bin.center2;
         outSub.halfExtents = bin.halfExtents;
         outSub.planeNormalOffset = bin.planeNormalOffset;
+        outSub.heightfieldScale = f32x4(VectorSingle(bin.heightfieldScale), 0.0f);
+        outSub.scaledFactor = bin.scaledFactor;
         outSub.material = matRes.value();
         outSub.materialAsset.virtualPath = DecodeOptionalPhysicsName(bin.materialAssetHash);
         outSub.convexHullAsset.virtualPath = DecodeOptionalPhysicsName(bin.convexHullAssetHash);
@@ -290,24 +440,47 @@ class PhysicsComponentBinaryCodec{
         outSub.collisionMeshAsset.virtualPath = DecodeOptionalPhysicsName(bin.collisionMeshAssetHash);
         outSub.chainAsset.virtualPath = DecodeOptionalPhysicsName(bin.chainAssetHash);
         outSub.sdfAsset.virtualPath = DecodeOptionalPhysicsName(bin.sdfAssetHash);
+        outSub.heightfieldAsset.virtualPath = DecodeOptionalPhysicsName(bin.heightfieldAssetHash);
+        outSub.compoundShapeAsset.virtualPath = DecodeOptionalPhysicsName(bin.compoundShapeAssetHash);
+        outSub.compoundHullAsset.virtualPath = DecodeOptionalPhysicsName(bin.compoundHullAssetHash);
         outSub.radius = bin.radius;
         outSub.topRadius = bin.topRadius;
         outSub.cylinderHalfHeight = bin.cylinderHalfHeight;
         outSub.skinRadius = bin.skinRadius;
         outSub.density = bin.density;
+        outSub.heightfieldRows = bin.heightfieldRows;
+        outSub.heightfieldCols = bin.heightfieldCols;
+        outSub.heightfieldThickness = bin.heightfieldThickness;
         outSub.isBox = (bin.flags & s_CompoundSubFlagIsBox) != 0u;
         outSub.overrideMaterial = (bin.flags & s_CompoundSubFlagOverrideMaterial) != 0u;
         outSub.cullBackfaces = (bin.flags & s_CompoundSubFlagCullBackfaces) != 0u;
+        outSub.heightfieldFlipDiagonal = (bin.flags & s_CompoundSubFlagHeightfieldFlipDiagonal) != 0u;
 
-        if(!this.validCompoundSubShapeHeaderFields(outSub, cast<usize>(bin.hullPointCount), cast<usize>(bin.meshVertexCount), cast<usize>(bin.meshIndexCount)))
+        if(!this.validCompoundSubShapeHeaderFields(
+            outSub,
+            cast<usize>(bin.hullPointCount),
+            cast<usize>(bin.meshVertexCount),
+            cast<usize>(bin.meshIndexCount),
+            cast<usize>(bin.heightfieldCount),
+            cast<usize>(bin.heightfieldCellHoleByteCount),
+            cast<usize>(bin.compoundSubShapeCount)
+        ))
             return false;
         if(
             !ReadBinaryVectorPayload(payload, bin.hullPointCount, inOutCursor, outSub.hullPoints).has_value()
             || !ReadBinaryVectorPayload(payload, bin.meshVertexCount, inOutCursor, outSub.meshVertices).has_value()
             || !ReadBinaryVectorPayload(payload, bin.meshIndexCount, inOutCursor, outSub.meshIndices).has_value()
+            || !ReadBinaryVectorPayload(payload, bin.heightfieldCount, inOutCursor, outSub.heightfieldHeights).has_value()
+            || !ReadBinaryVectorPayload(payload, bin.heightfieldCellHoleByteCount, inOutCursor, outSub.heightfieldCellHoles).has_value()
         )
             return false;
-        return this.validCompoundSubShapeArrayFields(outSub);
+
+        outSub.compoundSubShapes.resize(bin.compoundSubShapeCount);
+        for(u32 si = 0u; si < bin.compoundSubShapeCount; ++si){
+            if(!this.deserializeCompoundSubShapeWithDepth(payload, inOutCursor, depth + 1u, outSub.compoundSubShapes[si]))
+                return false;
+        }
+        return this.validCompoundSubShapeArrayFields(outSub, depth, false);
     }
 
     private b8 validColliderEntryHeaderFields(
@@ -365,15 +538,13 @@ class PhysicsComponentBinaryCodec{
             return false;
         if(!IsFinite(VectorSingle(e.sdfMargin, e.sdfPadding, 0.0f, 0.0f)) || e.sdfMargin < 0.0f || e.sdfPadding < 0.0f)
             return false;
-        if(!IsFinite(VectorSingle(e.vhacdConcavityThreshold, e.vhacdMinVolumeRatio, e.vhacdMergeVolumeTolerance, 0.0f)))
-            return false;
         if(cast<u8>(e.frictionCombineMode) >= cast<u8>(MaterialCombineMode::kCount) || cast<u8>(e.restitutionCombineMode) >= cast<u8>(MaterialCombineMode::kCount))
             return false;
         if(anisotropicFriction.x < 0.0f || anisotropicFriction.y < 0.0f || anisotropicFriction.z < 0.0f)
             return false;
         if(e.staticFriction < 0.0f && e.staticFriction != -1.0f)
             return false;
-        if(e.vhacdMaxHulls < 1u || e.vhacdMaxRecursionDepth < 1u || e.vhacdMaxVerticesPerHull < 4u || e.vhacdConcavityThreshold < 0.0f || e.vhacdMinVolumeRatio < 0.0f || e.vhacdMergeVolumeTolerance < 0.0f)
+        if(!ValidVhacdParams(e.vhacdMaxHulls, e.vhacdMaxRecursionDepth, e.vhacdMaxVerticesPerHull, e.vhacdConcavityThreshold, e.vhacdMinVolumeRatio, e.vhacdMergeVolumeTolerance))
             return false;
         if(e.cylinderHalfHeight <= 0.0f || e.topRadius < 0.0f || e.heightfieldThickness < 0.0f || e.chainRadius < 0.0f)
             return false;
@@ -518,11 +689,8 @@ class PhysicsComponentBinaryCodec{
                 }
             }
         }
-        for(usize i = 0u; i < e.heightfieldHeights.size(); ++i){
-            const f32 h = e.heightfieldHeights[i];
-            if(!IsFinite(VectorSingle(h)) && h == h)
-                return false;
-        }
+        if(!AllFiniteOrNaNComponentF32Span(Span<f32>(e.heightfieldHeights.data(), e.heightfieldHeights.size())))
+            return false;
         usize effHfMatCount = e.heightfieldMaterials.size();
         if(!e.heightfieldMaterialAssets.empty())
             effHfMatCount = e.heightfieldMaterialAssets.size();
@@ -543,10 +711,8 @@ class PhysicsComponentBinaryCodec{
                     return false;
             }
         }
-        for(usize i = 0u; i < e.sdfDistances.size(); ++i){
-            if(!IsFinite(VectorSingle(e.sdfDistances[i])))
-                return false;
-        }
+        if(!AllFiniteF32Span(Span<f32>(e.sdfDistances.data(), e.sdfDistances.size())))
+            return false;
         if(validateSubShapes){
             for(usize i = 0u; i < e.compoundSubShapes.size(); ++i){
                 if(!this.validCompoundSubShapeData(e.compoundSubShapes[i]))
@@ -604,8 +770,11 @@ class PhysicsComponentBinaryCodec{
             + e.chainSegmentMaterialIndices.size() * size_of<u16>()
             + e.heightfieldCellHoles.size()
             + e.sdfDistances.size() * size_of<f32>();
-        for(usize si = 0u; si < e.compoundSubShapes.size(); ++si)
-            bytes += this.compoundSubShapeSerializedBytes(e.compoundSubShapes[si]);
+        for(usize si = 0u; si < e.compoundSubShapes.size(); ++si){
+            usize subBytes = 0u;
+            if(this.compoundSubShapeSerializedBytesWithDepth(e.compoundSubShapes[si], 0u, subBytes))
+                bytes += subBytes;
+        }
         return bytes;
     }
 
@@ -755,12 +924,14 @@ class PhysicsComponentBinaryCodec{
     }
 
     public b8 appendRigidBodyValidated(in RigidBodyComponent c, mut Vector<u8> outBinary)const{
-        static_assert(size_of<RigidBodyComponentPayloadBinary>() == 192u && offset_of<RigidBodyComponentPayloadBinary>(reserved1) == 184u);
+        static_assert(size_of<RigidBodyComponentPayloadBinary>() == 192u && offset_of<RigidBodyComponentPayloadBinary>(reserved2) == 188u);
         const usize reqBytes = size_of<RigidBodyComponentPayloadBinary>();
         if(!CanAppendBytes(outBinary, reqBytes))
             return false;
         RigidBodyComponentPayloadBinary bin;
         bin.bodyType = cast<u8>(c.type);
+        bin.minVelocityIterations = c.minVelocityIterations;
+        bin.minPositionIterations = c.minPositionIterations;
         u16 flags = 0u;
         if(c.enableSleep) flags |= s_RigidBodyFlagEnableSleep;
         if(c.isAwake) flags |= s_RigidBodyFlagIsAwake;
@@ -806,12 +977,14 @@ class PhysicsComponentBinaryCodec{
             return MakeUnexpected(Failure());
         }
         in RigidBodyComponentPayloadBinary bin = res.value();
-        if(bin.reserved0 != 0u || bin.reserved1 != 0u || (bin.flags & 0xfe00u) != 0u){
+        if(bin.reserved0 != 0u || bin.reserved1 != 0u || bin.reserved2 != 0u || (bin.flags & 0xfe00u) != 0u){
             error("RigidBodyComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
         }
         RigidBodyComponent c;
         c.type = cast<BodyType>(bin.bodyType);
+        c.minVelocityIterations = bin.minVelocityIterations;
+        c.minPositionIterations = bin.minPositionIterations;
         c.enableSleep = (bin.flags & s_RigidBodyFlagEnableSleep) != 0u;
         c.isAwake = (bin.flags & s_RigidBodyFlagIsAwake) != 0u;
         c.isBullet = (bin.flags & s_RigidBodyFlagIsBullet) != 0u;
@@ -957,6 +1130,7 @@ class PhysicsComponentBinaryCodec{
         if(e.sdfIsClosed) flags |= s_ColliderFlagSdfIsClosed;
         if(e.sdfBuildFromMesh) flags |= s_ColliderFlagSdfBuildFromMesh;
         if(e.syncSkinnedMesh) flags |= s_ColliderFlagSyncSkinnedMesh;
+        if(e.updateBodyMass) flags |= s_ColliderFlagUpdateBodyMass;
         hdr.flags = flags;
         hdr.shapeType = cast<u8>(e.shapeType);
         hdr.scaledChildType = cast<u8>(e.scaledChildType);
@@ -989,7 +1163,7 @@ class PhysicsComponentBinaryCodec{
         )
             return false;
         for(usize si = 0u; si < e.compoundSubShapes.size(); ++si){
-            if(!this.appendCompoundSubShapeUnchecked(e.compoundSubShapes[si], outPayload))
+            if(!this.appendCompoundSubShapeWithDepth(e.compoundSubShapes[si], 0u, outPayload))
                 return false;
         }
         return true;
@@ -1006,8 +1180,7 @@ class PhysicsComponentBinaryCodec{
             || hdr.reserved1 != 0u
             || hdr.reserved2 != 0u
             || hdr.reserved5 != 0u
-            || (hdr.flags & 0xffe00000u) != 0u
-            || hdr.broadPhaseLayer >= 32u
+            || (hdr.flags & 0xffc00000u) != 0u
             || hdr.scaledChildType >= cast<u8>(ShapeType::kCount)
             || hdr.frictionCombineMode >= cast<u8>(MaterialCombineMode::kCount)
             || hdr.restitutionCombineMode >= cast<u8>(MaterialCombineMode::kCount)
@@ -1049,6 +1222,7 @@ class PhysicsComponentBinaryCodec{
         outEntry.sdfIsClosed = (hdr.flags & s_ColliderFlagSdfIsClosed) != 0u;
         outEntry.sdfBuildFromMesh = (hdr.flags & s_ColliderFlagSdfBuildFromMesh) != 0u;
         outEntry.syncSkinnedMesh = (hdr.flags & s_ColliderFlagSyncSkinnedMesh) != 0u;
+        outEntry.updateBodyMass = (hdr.flags & s_ColliderFlagUpdateBodyMass) != 0u;
         outEntry.groupIndex = hdr.groupIndex;
         outEntry.categoryBits = hdr.categoryBits;
         outEntry.maskBits = hdr.maskBits;
@@ -1164,7 +1338,7 @@ class PhysicsComponentBinaryCodec{
 
         outEntry.compoundSubShapes.resize(hdr.compoundSubShapeCount);
         for(u32 si = 0u; si < hdr.compoundSubShapeCount; ++si){
-            if(!this.deserializeCompoundSubShape(payload, inOutCursor, outEntry.compoundSubShapes[si]))
+            if(!this.deserializeCompoundSubShapeWithDepth(payload, inOutCursor, 0u, outEntry.compoundSubShapes[si]))
                 return false;
         }
 

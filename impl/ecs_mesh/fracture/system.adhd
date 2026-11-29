@@ -1,0 +1,476 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_mesh/cook_solid_topology.adhd>
+#include <impl/assets_mesh/meshlet_triangle_indices.adhd>
+#include <impl/ecs_mesh/components.adhd>
+#include <impl/ecs_mesh/runtime/buffer_upload.adhd>
+#include <impl/ecs_mesh/runtime/mesh.adhd>
+#include <impl/ecs_physics/subsystem_components.adhd>
+#include <impl/ecs_scene/hierarchy.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_FractureMeshMetaKind = "fracture_chunk";
+const StringView s_FractureMeshContextName = "runtime";
+const Name s_FractureMeshFallbackName = "fracture_chunk";
+const Name s_FractureMeshBatchReadyName = "fracture_mesh_upload/batch_ready";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class FractureMeshBuildScratch{
+    public RuntimeMeshletBuildScratch meshletScratch;
+    public Vector<f32x4> cachedFaceNormals;
+    public SolidTopologyCache solidTopologyCache;
+    public SolidTopologyScratch solidTopologyScratch;
+
+    public void clear(){
+        this.meshletScratch.clear();
+        this.cachedFaceNormals.clear();
+        this.solidTopologyCache.valid = false;
+    }
+}
+
+class FractureRuntimeMeshCpuState{
+    public Vector<f32x3u> positions;
+    public Vector<f16x4u> normals;
+    public Vector<f16x4u> tangents;
+    public Vector<f32x2u> uv0;
+    public Vector<f16x4u> colors;
+    public Vector<MeshletDesc> meshlets;
+    public Vector<MeshletBounds> meshletBounds;
+    public Vector<u8> meshletPositionRefDeltas;
+    public Vector<u8> meshletAttributeRefDeltas;
+    public Vector<MeshletLocalVertexRef> meshletLocalVertexRefs;
+    public Vector<u8> meshletPrimitiveIndices;
+    public Vector<u32> solidTriangleWords;
+    public Vector<u32> triangleIndices;
+    public Vector<AttribGpu> triangleAttributes;
+    public Vector<MeshletPositionStreamRef> meshletPositionStreamRefs;
+    public Vector<u32> meshletPositionRefElementOffsets;
+    public Vector<RuntimeMeshLocalBounds> meshletLocalBounds;
+    public RuntimeMeshLocalBounds localBounds;
+    public u32 editRevision = 0u;
+    public b8 valid = false;
+
+    public void reset(){
+        this.positions.clear();
+        this.normals.clear();
+        this.tangents.clear();
+        this.uv0.clear();
+        this.colors.clear();
+        this.meshlets.clear();
+        this.meshletBounds.clear();
+        this.meshletPositionRefDeltas.clear();
+        this.meshletAttributeRefDeltas.clear();
+        this.meshletLocalVertexRefs.clear();
+        this.meshletPrimitiveIndices.clear();
+        this.solidTriangleWords.clear();
+        this.triangleIndices.clear();
+        this.triangleAttributes.clear();
+        this.meshletPositionStreamRefs.clear();
+        this.meshletPositionRefElementOffsets.clear();
+        this.meshletLocalBounds.clear();
+        this.localBounds = RuntimeMeshLocalBounds();
+        this.editRevision = 0u;
+        this.valid = false;
+    }
+
+    public b8 buildFromChunkMeshWithScratch(in FractureChunkMesh chunkMesh, mut FractureMeshBuildScratch scratch){
+        const u32 nextRev = this.editRevision + 1u;
+        this.reset();
+        this.editRevision = nextRev;
+        if(this.editRevision == 0u)
+            this.editRevision = 1u;
+
+        const usize vertCount = chunkMesh.positions.size();
+        const usize idxCount = chunkMesh.indices.size();
+        const usize triCount = idxCount / 3u;
+        if(vertCount == 0u || triCount == 0u)
+            return false;
+
+        this.positions.resize(vertCount);
+        this.normals.resize(vertCount);
+        this.tangents.resize(vertCount);
+        this.uv0.resize(vertCount);
+        this.colors.assign(vertCount, MakeHalf4U(1.0f, 1.0f, 1.0f, 1.0f));
+
+        const b8 hasNorm = chunkMesh.normals.size() == vertCount;
+        const b8 hasTan = chunkMesh.tangents.size() == vertCount;
+        const b8 hasUv = chunkMesh.uv0.size() == vertCount;
+        for(usize vi = 0u; vi < vertCount; ++vi){
+            this.positions[vi] = chunkMesh.positions[vi];
+            VectorSingle n(0.0f, 1.0f, 0.0f, 0.0f);
+            if(hasNorm)
+                n = SafeNormalizeVec3(VectorSingle(chunkMesh.normals[vi], 0.0f), n);
+            this.normals[vi] = MakeHalf4U(n.x, n.y, n.z, 0.0f);
+
+            if(hasTan){
+                const f32x4 t = chunkMesh.tangents[vi];
+                const VectorSingle tU = SafeNormalizeVec3(VectorSingle(t.x, t.y, t.z, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+                this.tangents[vi] = MakeHalf4U(tU.x, tU.y, tU.z, t.w);
+            }
+            else{
+                VectorSingle tU(1.0f, 0.0f, 0.0f, 0.0f);
+                VectorSingle tB(0.0f, 0.0f, 1.0f, 0.0f);
+                ComputeTangentBasisFromUnitNormal(n, tU, tB);
+                this.tangents[vi] = MakeHalf4U(tU.x, tU.y, tU.z, 1.0f);
+            }
+            if(hasUv)
+                this.uv0[vi] = chunkMesh.uv0[vi];
+            else
+                this.uv0[vi] = f32x2u(0.0f, 0.0f);
+        }
+
+        if(!BuildIndexedRuntimeMeshlets(
+            s_FractureMeshMetaKind,
+            s_FractureMeshContextName,
+            "FractureMesh",
+            Span<f32x3u>(this.positions),
+            Span<f16x4u>(this.normals),
+            Span<f32x2u>(this.uv0),
+            Span<u32>(chunkMesh.indices),
+            scratch.meshletScratch,
+            this.meshlets,
+            this.meshletBounds,
+            this.meshletPositionStreamRefs,
+            this.meshletLocalVertexRefs,
+            this.meshletPrimitiveIndices,
+            this.meshletPositionRefElementOffsets,
+            this.meshletPositionRefDeltas,
+            this.meshletAttributeRefDeltas,
+            this.triangleIndices,
+            this.triangleAttributes
+        ))
+            return false;
+
+        const usize cornerTotal = this.meshletPrimitiveIndices.size();
+
+        scratch.cachedFaceNormals.resize(triCount);
+        for(usize ti = 0u; ti < triCount; ++ti){
+            const usize base = ti * 3u;
+            const u32 i0 = this.triangleIndices[base];
+            const u32 i1 = this.triangleIndices[base + 1u];
+            const u32 i2 = this.triangleIndices[base + 2u];
+            const VectorSingle p0(this.positions[i0], 0.0f);
+            const VectorSingle p1(this.positions[i1], 0.0f);
+            const VectorSingle p2(this.positions[i2], 0.0f);
+            const VectorSingle faceN = SafeNormalizeVec3(Vector3Cross(p1 - p0, p2 - p0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            scratch.cachedFaceNormals[ti] = f32x4(faceN, 0.0f);
+        }
+
+        const usize expectedSolidWords = ExpectedMeshletSolidTriangleWordCount(cast<u32>(cornerTotal));
+        if(!PrepareSolidTopologyCache(vertCount, Span<u32>(this.triangleIndices), scratch.solidTopologyCache))
+            return false;
+        if(!FinalizeMeshSolidTriangleWordsWithCache(
+            Span<f32x3u>(this.positions),
+            Span<u32>(this.triangleIndices),
+            scratch.solidTopologyCache,
+            scratch.solidTopologyScratch,
+            this.solidTriangleWords
+        ))
+            return false;
+        if(this.solidTriangleWords.size() != expectedSolidWords)
+            return false;
+
+        ComputeIndexedRuntimeMeshletBounds(
+            Span<f32x3u>(this.positions),
+            Span<MeshletPositionStreamRef>(this.meshletPositionStreamRefs),
+            Span<f32x4>(scratch.cachedFaceNormals),
+            Span<u32>(this.meshletPositionRefElementOffsets),
+            Span<MeshletDesc>(this.meshlets),
+            this.meshletBounds,
+            this.meshletLocalBounds,
+            this.localBounds
+        );
+        this.valid = true;
+        return true;
+    }
+}
+
+class FractureRuntimeMeshEntry{
+    public EntityID entity = s_InvalidEntityId;
+    public u64 syncedVisualRevision = u64.max;
+    public b8 pendingUpload = false;
+    public FractureRuntimeMeshCpuState cpu;
+    public RuntimeMeshDynamicGpuBuffers gpu;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[system("fracture_mesh")]
+class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
+    private mut World m_world;
+    private mut GraphicsRuntime m_graphics;
+    private mut IRuntimeMeshRegistry m_runtimeMeshRegistry;
+    private HashMap<EntityID, FractureRuntimeMeshEntry> m_entries;
+    private Array<Vector<RuntimeMeshDynamicGpuBuffers>, 3u> m_retiredGpuBuffers;
+    private u32 m_retiredRingSlot = 0u;
+    private b8 m_syncedInUpdate = false;
+    private Vector<EntityID> m_staleEntities;
+    private Vector<GpuTaskId> m_uploadTasksScratch;
+    private FractureMeshBuildScratch m_buildScratch;
+    private u64 m_lastStructuralVersion = u64.max;
+
+    public FractureMeshSystem(
+        mut World world,
+        mut GraphicsRuntime graphics,
+        mut IRuntimeMeshRegistry runtimeMeshRegistry
+    ){
+        this.m_world = world;
+        this.m_graphics = graphics;
+        this.m_runtimeMeshRegistry = runtimeMeshRegistry;
+        this.readAccess<FractureChunkVisualComponent>();
+        this.readAccess<SceneEntityNameComponent>();
+        runtimeMeshRegistry.registerRuntimeMeshProvider(this);
+    }
+
+    public ~FractureMeshSystem(){
+        this.invalidateResources();
+        this.m_runtimeMeshRegistry.unregisterRuntimeMeshProvider(this);
+    }
+
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override{
+        this.syncEntities();
+        this.m_syncedInUpdate = true;
+        return Expected<void, CpuTaskAdmissionError>();
+    }
+
+    public b8 prepareResources(in FramebufferPtr framebuffer)override{
+        this.m_retiredRingSlot = (this.m_retiredRingSlot + 1u) % 3u;
+        this.m_retiredGpuBuffers[this.m_retiredRingSlot].clear();
+        if(!this.m_syncedInUpdate)
+            this.syncEntities();
+        this.m_syncedInUpdate = false;
+        return this.uploadPendingBatches();
+    }
+
+    public void render(in FramebufferPtr framebuffer)override{
+        if(!this.uploadPendingBatches())
+            warning("FractureMeshSystem: skipped runtime mesh upload because standalone graph submission failed");
+    }
+
+    public void invalidateResources()override{
+        this.m_entries.clear();
+        for(usize s = 0u; s < 3u; ++s)
+            this.m_retiredGpuBuffers[s].clear();
+        this.m_retiredRingSlot = 0u;
+        this.m_syncedInUpdate = false;
+        this.m_uploadTasksScratch.clear();
+        this.m_staleEntities.clear();
+        this.m_buildScratch.clear();
+        this.m_lastStructuralVersion = u64.max;
+    }
+
+    public Expected<RuntimeMeshDesc> resolveRuntimeMesh(in EntityID entity)override{
+        const auto found = this.m_entries.find(entity);
+        if(found == this.m_entries.end())
+            return MakeUnexpected(Failure());
+        if(!found.value().cpu.valid || !found.value().gpu.valid())
+            return MakeUnexpected(Failure());
+        const RuntimeMeshDesc desc = BuildRuntimeMeshDescFromDynamicBuffers(
+            found.value().gpu,
+            found.value().entity,
+            cast<u64>(found.value().cpu.editRevision),
+            cast<u64>(found.value().cpu.editRevision),
+            Span<u32>(found.value().cpu.solidTriangleWords),
+            found.value().cpu.localBounds,
+            cast<u32>(found.value().cpu.meshlets.size()),
+            cast<u32>(found.value().cpu.meshletPrimitiveIndices.size())
+        );
+        if(!desc.valid())
+            return MakeUnexpected(Failure());
+        return desc;
+    }
+
+    public b8 hasRuntimeMeshBinding(in EntityID entity)const override{
+        if(!entity.valid() || !this.m_world.alive(entity) || !this.m_world.hasComponent<FractureChunkVisualComponent>(entity))
+            return false;
+        in FractureChunkVisualComponent vis = this.m_world.getComponent<FractureChunkVisualComponent>(entity);
+        return vis.mesh.indices.size() >= 3u && !vis.mesh.positions.empty();
+    }
+
+    public void markLiveRuntimeMeshes(mut RuntimeMeshRequestSet requests)override{
+        for(auto it = this.m_entries.begin(); it != this.m_entries.end(); ++it){
+            if(requests.complete())
+                return;
+            if(it.value().cpu.valid && it.value().gpu.valid())
+                requests.markLive(it.value().gpu.meshKey, it.value().cpu.editRevision);
+        }
+    }
+
+    private void retireGpuBuffers(mut RuntimeMeshDynamicGpuBuffers gpu){
+        if(gpu.meshKey != s_NameNone){
+            this.m_retiredGpuBuffers[this.m_retiredRingSlot].push_back(gpu);
+            gpu.reset();
+        }
+    }
+
+    private Name resolveEntityBaseName(in EntityID entity)const{
+        if(this.m_world.hasComponent<SceneEntityNameComponent>(entity)){
+            in SceneEntityNameComponent nameComp = this.m_world.getComponent<SceneEntityNameComponent>(entity);
+            if(nameComp.name != s_NameNone)
+                return nameComp.name;
+        }
+        return s_FractureMeshFallbackName;
+    }
+
+    private void syncSingleEntity(in EntityID entity, in FractureChunkVisualComponent visComp){
+        if(visComp.mesh.positions.empty() || visComp.mesh.indices.size() < 3u){
+            const auto existingIt = this.m_entries.find(entity);
+            if(existingIt != this.m_entries.end()){
+                this.retireGpuBuffers(existingIt.value().gpu);
+                this.m_entries.erase(entity);
+            }
+            return;
+        }
+
+        mut FractureRuntimeMeshEntry entry = this.m_entries.try_emplace(entity, FractureRuntimeMeshEntry()).first.value();
+        entry.entity = entity;
+        if(entry.syncedVisualRevision == visComp.visualRevision && entry.cpu.valid && entry.gpu.valid())
+            return;
+
+        if(!entry.cpu.buildFromChunkMeshWithScratch(visComp.mesh, this.m_buildScratch)){
+            this.retireGpuBuffers(entry.gpu);
+            entry.cpu.reset();
+            entry.gpu.reset();
+            entry.pendingUpload = false;
+            return;
+        }
+
+        this.retireGpuBuffers(entry.gpu);
+        const Name baseName = this.resolveEntityBaseName(entity);
+        if(!CreateRuntimeMeshDynamicGpuBuffers(
+            this.m_graphics,
+            entity.id,
+            baseName,
+            cast<u64>(entry.cpu.editRevision),
+            "fracture_chunk_mesh",
+            false,
+            ResourceQueueSharing::Graphics,
+            entry.cpu.positions.size(),
+            entry.cpu.normals.size(),
+            entry.cpu.tangents.size(),
+            entry.cpu.uv0.size(),
+            entry.cpu.colors.size(),
+            entry.cpu.meshlets.size(),
+            entry.cpu.meshletBounds.size(),
+            entry.cpu.meshletLocalBounds.size(),
+            entry.cpu.meshletPositionRefDeltas.size(),
+            entry.cpu.meshletAttributeRefDeltas.size(),
+            entry.cpu.meshletLocalVertexRefs.size(),
+            entry.cpu.meshletPrimitiveIndices.size(),
+            entry.cpu.triangleIndices.size(),
+            entry.cpu.triangleAttributes.size(),
+            entry.gpu
+        )){
+            entry.gpu.reset();
+            entry.pendingUpload = false;
+            return;
+        }
+
+        entry.syncedVisualRevision = visComp.visualRevision;
+        entry.pendingUpload = true;
+    }
+
+    private void syncEntities(){
+        const u64 structVer = this.m_world.componentMutationVersion<FractureChunkVisualComponent>();
+        if(structVer != this.m_lastStructuralVersion){
+            this.m_staleEntities.clear();
+            for(auto it = this.m_entries.begin(); it != this.m_entries.end(); ++it){
+                const EntityID entity = it.key();
+                if(!this.hasRuntimeMeshBinding(entity))
+                    this.m_staleEntities.push_back(entity);
+            }
+            for(usize i = 0u; i < this.m_staleEntities.size(); ++i){
+                const EntityID staleEnt = this.m_staleEntities[i];
+                const auto foundStale = this.m_entries.find(staleEnt);
+                if(foundStale != this.m_entries.end())
+                    this.retireGpuBuffers(foundStale.value().gpu);
+                this.m_entries.erase(staleEnt);
+            }
+            this.m_staleEntities.clear();
+            this.m_lastStructuralVersion = structVer;
+        }
+
+        for(in auto row : this.m_world.view<FractureChunkVisualComponent>())
+            this.syncSingleEntity(Get<0>(row), Get<1>(row));
+    }
+
+    private b8 uploadPendingBatches(){
+        b8 hasPending = false;
+        for(auto it = this.m_entries.begin(); it != this.m_entries.end(); ++it){
+            if(it.value().cpu.valid && it.value().gpu.valid() && it.value().pendingUpload){
+                hasPending = true;
+                break;
+            }
+        }
+        if(!hasPending)
+            return true;
+
+        in HashMap<EntityID, FractureRuntimeMeshEntry> entriesRef = this.m_entries;
+        mut Vector<GpuTaskId> uploadTasksScratch = this.m_uploadTasksScratch;
+        const GpuPhysicalQueueId graphicsQueue = this.m_graphics.getDevice().getPrimaryPhysicalQueue(CommandQueue::Graphics);
+        const Expected<QueueSubmissionToken> uploaded = this.m_graphics.standaloneGraph().submitStandaloneTaskGraph(
+            lambda[in entriesRef, mut uploadTasksScratch](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+                uploadTasksScratch.clear();
+                uploadTasksScratch.reserve(entriesRef.size() * 15u);
+
+                for(auto it = entriesRef.begin(); it != entriesRef.end(); ++it){
+                    if(!it.value().cpu.valid || !it.value().gpu.valid() || !it.value().pendingUpload)
+                        continue;
+                    if(!DeclareRuntimeMeshDynamicTopologyUploads(
+                        graph,
+                        it.value().gpu,
+                        Span<f32x2u>(it.value().cpu.uv0),
+                        Span<f16x4u>(it.value().cpu.colors),
+                        Span<MeshletDesc>(it.value().cpu.meshlets),
+                        Span<u8>(it.value().cpu.meshletPositionRefDeltas),
+                        Span<u8>(it.value().cpu.meshletAttributeRefDeltas),
+                        Span<MeshletLocalVertexRef>(it.value().cpu.meshletLocalVertexRefs),
+                        Span<u8>(it.value().cpu.meshletPrimitiveIndices),
+                        Span<u32>(it.value().cpu.triangleIndices),
+                        it.value().cpu.localBounds,
+                        Span<RuntimeMeshLocalBounds>(it.value().cpu.meshletLocalBounds),
+                        Span<f32x3u>(it.value().cpu.positions),
+                        Span<f16x4u>(it.value().cpu.normals),
+                        Span<f16x4u>(it.value().cpu.tangents),
+                        Span<MeshletBounds>(it.value().cpu.meshletBounds),
+                        Span<AttribGpu>(it.value().cpu.triangleAttributes),
+                        uploadTasksScratch
+                    ))
+                        return MakeUnexpected(Failure());
+                }
+
+                if(uploadTasksScratch.empty())
+                    return MakeUnexpected(Failure());
+
+                GpuTaskDesc readyDesc = GpuTaskDesc();
+                readyDesc
+                    .setIdentity(s_FractureMeshBatchReadyName)
+                    .setMarkerLabel("Fracture Runtime Batch Upload Ready")
+                    .setDependencies(Span<GpuTaskId>(uploadTasksScratch))
+                ;
+                RuntimeMeshBatchUploadReadyTask readyTask;
+                return graph.addPayloadTask(readyDesc, readyTask);
+            },
+            graphicsQueue
+        );
+        if(!uploaded.has_value() || !uploaded.value().valid())
+            return false;
+
+        for(auto it = this.m_entries.begin(); it != this.m_entries.end(); ++it)
+            it.value().pendingUpload = false;
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

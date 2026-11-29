@@ -76,6 +76,8 @@ const f32 s_MaxContactHertz = 30.0f;
 const f32 s_DefaultContactDampingRatio = 10.0f;
 const f32 s_DefaultMaxLinearVelocity = 400.0f;
 const f32 s_DefaultHitEventThreshold = 1.0f;
+const u64 s_Fnv64OffsetBasis = 14695981039346656037u;
+const u64 s_Fnv64Prime = 1099511628211u;
 
 const usize s_GraphColorCount = cast<usize>(s_ShaderPhysicsGraphColorCount);
 const usize s_DynamicColorCount = 20u;

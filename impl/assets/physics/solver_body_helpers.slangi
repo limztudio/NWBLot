@@ -230,25 +230,8 @@ void nwbPhysicsLoadBodyInvInertiaOnly(
     out float4 outInvI0,
     out float4 outInvI1
 ){
-    if(bodyIdx == NWB_PHYSICS_INVALID_INDEX || (bodyFlags & NWB_PHYSICS_BODY_FLAG_DYNAMIC) == 0u){
-        outInvI0 = float4(0.0f, 0.0f, 0.0f, 0.0f);
-        outInvI1 = float4(0.0f, 0.0f, 0.0f, 0.0f);
-        return;
-    }
-#ifdef NWB_PHYSICS_USE_LDS_BODY_STATES
-    const uint ldsIdx = bodyIdx - g_NwbPhysicsLdsBodyOffset;
-    outInvI0 = g_NwbPhysicsLdsInvI0[ldsIdx];
-    const float2 ldsI1 = g_NwbPhysicsLdsInvI1[ldsIdx];
-    outInvI1 = float4(ldsI1.x, ldsI1.y, 0.0f, 0.0f);
-#else
-    const float4 rawI0 = g_NwbPhysicsBodySimBuffers[bodySimSlot][bodyIdx].invInertiaWorld0;
-    const float2 rawI1 = g_NwbPhysicsBodySimBuffers[bodySimSlot][bodyIdx].invInertiaWorld1.xy;
-    float4 maskedI0;
-    float2 maskedI1;
-    nwbPhysicsMaskInvInertia(rawI0, rawI1, bodyFlags, maskedI0, maskedI1);
-    outInvI0 = maskedI0;
-    outInvI1 = float4(maskedI1.x, maskedI1.y, 0.0f, 0.0f);
-#endif
+    float unusedInvMass = 0.0f;
+    nwbPhysicsLoadBodyInvInertia(bodySimSlot, bodyIdx, bodyFlags, unusedInvMass, outInvI0, outInvI1);
 }
 
 void nwbPhysicsStoreBodyVelocity(const uint bodyStateSlot, const uint bodyIdx, const float3 v, const float3 w, const uint flags){
@@ -733,14 +716,15 @@ NwbPhysicsGpuBodyOut nwbPhysicsBuildBodyOut(
     );
 }
 
-void nwbPhysicsIntegrateBodyVelocityFromSim(
-    const NwbPhysicsGpuBodySim sim,
+void nwbPhysicsIntegrateBodyVelocity(
+    const uint bodySimSlot,
     const uint bodyStateSlot,
     const uint idx,
     const float h,
     const float maxLinearVelocity,
     const float3 gravity
 ){
+    const NwbPhysicsGpuBodySim sim = g_NwbPhysicsBodySimBuffers[bodySimSlot][idx];
     const NwbPhysicsGpuBodyState state = nwbPhysicsReadBodyState(bodyStateSlot, idx);
     uint flags = asuint(state.deltaPositionFlags.w);
     if((flags & NWB_PHYSICS_BODY_FLAG_DYNAMIC) == 0u || (flags & NWB_PHYSICS_BODY_FLAG_SLEEPING) != 0u || sim.positionInvMass.w <= 0.0f)
@@ -753,17 +737,6 @@ void nwbPhysicsIntegrateBodyVelocityFromSim(
     if(flags != prevFlags)
         nwbPhysicsWriteBodyFlags(bodyStateSlot, idx, flags);
     nwbPhysicsWriteBodyVelocityFields(bodyStateSlot, idx, v, w);
-}
-
-void nwbPhysicsIntegrateBodyVelocity(
-    const uint bodySimSlot,
-    const uint bodyStateSlot,
-    const uint idx,
-    const float h,
-    const float maxLinearVelocity,
-    const float3 gravity
-){
-    nwbPhysicsIntegrateBodyVelocityFromSim(g_NwbPhysicsBodySimBuffers[bodySimSlot][idx], bodyStateSlot, idx, h, maxLinearVelocity, gravity);
 }
 
 void nwbPhysicsIntegrateBodyPosition(const uint bodySimSlot, const uint bodyStateSlot, const uint idx, const float h){
@@ -789,13 +762,14 @@ void nwbPhysicsIntegrateBodyPosition(const uint bodySimSlot, const uint bodyStat
     nwbPhysicsWriteBodyDeltaPose(bodyStateSlot, idx, deltaPos, deltaRot);
 }
 
-void nwbPhysicsFinalizeBodyToOutFromSim(
-    const NwbPhysicsGpuBodySim sim,
+void nwbPhysicsFinalizeBodyToOut(
+    const uint bodySimSlot,
     const uint bodyStateSlot,
     const uint bodyOutSlot,
     const uint idx,
     const float dt
 ){
+    const NwbPhysicsGpuBodySim sim = g_NwbPhysicsBodySimBuffers[bodySimSlot][idx];
     const NwbPhysicsGpuBodyState state = nwbPhysicsReadBodyState(bodyStateSlot, idx);
     g_NwbPhysicsBodyOutBuffers[bodyOutSlot][idx] = nwbPhysicsBuildBodyOut(
         sim,
@@ -806,16 +780,6 @@ void nwbPhysicsFinalizeBodyToOutFromSim(
         asuint(state.deltaPositionFlags.w),
         dt
     );
-}
-
-void nwbPhysicsFinalizeBodyToOut(
-    const uint bodySimSlot,
-    const uint bodyStateSlot,
-    const uint bodyOutSlot,
-    const uint idx,
-    const float dt
-){
-    nwbPhysicsFinalizeBodyToOutFromSim(g_NwbPhysicsBodySimBuffers[bodySimSlot][idx], bodyStateSlot, bodyOutSlot, idx, dt);
 }
 
 #ifdef NWB_PHYSICS_USE_LDS_BODY_STATES
@@ -1010,21 +974,6 @@ NwbPhysicsGpuBodyOut nwbPhysicsSolveFreeBodyAndReturnOut(
     const NwbPhysicsGpuBodyOut bo = nwbPhysicsBuildBodyOut(outSim, deltaPos, deltaRot, v, w, outFlags, dt);
     g_NwbPhysicsBodyOutBuffers[bodyOutSlot][idx] = bo;
     return bo;
-}
-
-void nwbPhysicsSolveFreeBodyToOut(
-    const uint bodySimSlot,
-    const uint bodyStateSlot,
-    const uint bodyOutSlot,
-    const uint idx,
-    const float dt,
-    const uint subStepCount,
-    const float h,
-    const float maxLinearVelocity,
-    const float3 gravity
-){
-    NwbPhysicsGpuBodySim unusedSim;
-    nwbPhysicsSolveFreeBodyAndReturnOut(bodySimSlot, bodyStateSlot, bodyOutSlot, idx, dt, subStepCount, h, maxLinearVelocity, gravity, unusedSim);
 }
 
 

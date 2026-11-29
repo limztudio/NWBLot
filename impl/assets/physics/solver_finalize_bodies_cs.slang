@@ -19,7 +19,8 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID){
     const float dt = g_NwbPhysicsPushConstants.deltaTime;
     if(subStepCount > 0u && dt > 0.0f){
         const float h = dt / float(subStepCount);
-        nwbPhysicsSolveFreeBodyToOut(
+        NwbPhysicsGpuBodySim unusedSim;
+        nwbPhysicsSolveFreeBodyAndReturnOut(
             g_NwbPhysicsPushConstants.slots0.x,
             g_NwbPhysicsPushConstants.slots0.y,
             g_NwbPhysicsPushConstants.slots0.z,
@@ -28,7 +29,8 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID){
             subStepCount,
             h,
             g_NwbPhysicsPushConstants.maxLinearVelocity,
-            g_NwbPhysicsPushConstants.gravitySpeculative.xyz
+            g_NwbPhysicsPushConstants.gravitySpeculative.xyz,
+            unusedSim
         );
         return;
     }

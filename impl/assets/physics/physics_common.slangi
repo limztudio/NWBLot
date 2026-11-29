@@ -1033,6 +1033,30 @@ float nwbPhysicsCombineMaterialVal(const float a, const float b, const uint mode
     return sqrt(max(a, 0.0f) * max(b, 0.0f));
 }
 
+void nwbPhysicsCombineShapeMaterials(
+    const float4 fricA,
+    const float4 fricB,
+    const uint matFA,
+    const uint matFB,
+    const float tanSpeedA,
+    const float tanSpeedB,
+    out float outFriction,
+    out float outRestitution,
+    out float outRollingResistance,
+    out float outTangentSpeed,
+    out float outStaticFriction,
+    out uint outFricMode
+){
+    const uint fricMode = nwbPhysicsResolveCombineMode(matFA & 7u, matFB & 7u, 4u);
+    const uint restMode = nwbPhysicsResolveCombineMode((matFA >> 3u) & 7u, (matFB >> 3u) & 7u, 3u);
+    outFriction = max(nwbPhysicsCombineMaterialVal(max(fricA.x, 0.0f), max(fricB.x, 0.0f), fricMode), 0.0f);
+    outRestitution = max(nwbPhysicsCombineMaterialVal(fricA.y, fricB.y, restMode), 0.0f);
+    outRollingResistance = max(fricA.w, fricB.w);
+    outTangentSpeed = tanSpeedA + tanSpeedB;
+    outStaticFriction = max(nwbPhysicsCombineMaterialVal(max(fricA.z, 0.0f), max(fricB.z, 0.0f), fricMode), outFriction);
+    outFricMode = fricMode;
+}
+
 bool nwbPhysicsFiltersMatch(const uint catA, const uint maskA, const int groupA, const uint catB, const uint maskB, const int groupB){
     if(groupA != 0 && groupA == groupB)
         return groupA > 0;
@@ -1302,7 +1326,6 @@ bool nwbPhysicsHfStepRowCachedCell(
     const uint rows,
     const float3 hfOrigin,
     const float sx,
-    const float sz,
     const float sy,
     const uint hfFlags,
     const uint cx,
@@ -1707,6 +1730,143 @@ uint nwbPhysicsHfComputeTriangleEdgeFlags(
         }
     }
     return flags;
+}
+
+struct NwbPhysicsSdfHeader{
+    float3 boundsMin;
+    float3 boundsMax;
+    float3 invCellSize;
+    float3 cellSize;
+    uint dimX;
+    uint dimY;
+    uint dimZ;
+    float margin;
+    bool isClosed;
+};
+
+bool nwbPhysicsSdfLoadHeader(const uint dataSlot, const uint sdfBase, out NwbPhysicsSdfHeader outSdf){
+    const float4 hdr0 = g_NwbPhysicsFloat4Buffers[dataSlot][sdfBase + 0u];
+    const float4 hdr1 = g_NwbPhysicsFloat4Buffers[dataSlot][sdfBase + 1u];
+    const float4 hdr2 = g_NwbPhysicsFloat4Buffers[dataSlot][sdfBase + 2u];
+    const float4 hdr3 = g_NwbPhysicsFloat4Buffers[dataSlot][sdfBase + 3u];
+    outSdf.boundsMin = hdr0.xyz;
+    outSdf.boundsMax = hdr1.xyz;
+    outSdf.invCellSize = hdr2.xyz;
+    outSdf.cellSize = hdr3.xyz;
+    outSdf.dimX = asuint(hdr0.w);
+    outSdf.dimY = asuint(hdr1.w);
+    const uint dimZFlags = asuint(hdr2.w);
+    outSdf.dimZ = dimZFlags & 0x7fffffffu;
+    outSdf.isClosed = (dimZFlags & 0x80000000u) != 0u;
+    outSdf.margin = hdr3.w;
+    return outSdf.dimX >= 2u
+        && outSdf.dimY >= 2u
+        && outSdf.dimZ >= 2u
+        && outSdf.cellSize.x > 0.0f
+        && outSdf.cellSize.y > 0.0f
+        && outSdf.cellSize.z > 0.0f
+        && outSdf.margin >= 0.0f;
+}
+
+float2 nwbPhysicsSdfReadGridPairX(
+    const uint dataSlot,
+    const uint sdfBase,
+    const uint dimX,
+    const uint dimY,
+    const uint x0,
+    const uint y,
+    const uint z
+){
+    const uint idx0 = (z * dimY + y) * dimX + x0;
+    const uint wordIdx = sdfBase + 4u + (idx0 >> 2u);
+    const uint lane0 = idx0 & 3u;
+    const float4 v0 = g_NwbPhysicsFloat4Buffers[dataSlot][wordIdx];
+    const float c0 = v0[lane0];
+    const float c1 = (lane0 == 3u)
+        ? g_NwbPhysicsFloat4Buffers[dataSlot][wordIdx + 1u].x
+        : v0[lane0 + 1u];
+    return float2(c0, c1);
+}
+
+void nwbPhysicsSdfSampleTrilinear(
+    const uint dataSlot,
+    const uint sdfBase,
+    const NwbPhysicsSdfHeader sdf,
+    const float3 localP,
+    out float3 outClampedP,
+    out float outDistGrid,
+    out float3 outRawGradUnscaled
+){
+    outClampedP = clamp(localP, sdf.boundsMin, sdf.boundsMax);
+    const float3 rel = (outClampedP - sdf.boundsMin) * sdf.invCellSize;
+    const float3 maxIdxF = float3(float(sdf.dimX - 2u), float(sdf.dimY - 2u), float(sdf.dimZ - 2u));
+    const float3 idxF = clamp(floor(max(rel, float3(0.0f, 0.0f, 0.0f))), float3(0.0f, 0.0f, 0.0f), maxIdxF);
+    const uint x0 = uint(idxF.x);
+    const uint y0 = uint(idxF.y);
+    const uint z0 = uint(idxF.z);
+    const float3 tVec = clamp(rel - idxF, float3(0.0f, 0.0f, 0.0f), float3(1.0f, 1.0f, 1.0f));
+    const float tx = tVec.x;
+    const float ty = tVec.y;
+    const float tz = tVec.z;
+
+    const float2 pair00 = nwbPhysicsSdfReadGridPairX(dataSlot, sdfBase, sdf.dimX, sdf.dimY, x0, y0, z0);
+    const float2 pair10 = nwbPhysicsSdfReadGridPairX(dataSlot, sdfBase, sdf.dimX, sdf.dimY, x0, y0 + 1u, z0);
+    const float2 pair01 = nwbPhysicsSdfReadGridPairX(dataSlot, sdfBase, sdf.dimX, sdf.dimY, x0, y0, z0 + 1u);
+    const float2 pair11 = nwbPhysicsSdfReadGridPairX(dataSlot, sdfBase, sdf.dimX, sdf.dimY, x0, y0 + 1u, z0 + 1u);
+
+    const float4 c0Vec = float4(pair00.x, pair10.x, pair01.x, pair11.x);
+    const float4 c1Vec = float4(pair00.y, pair10.y, pair01.y, pair11.y);
+    const float4 dxVec = c1Vec - c0Vec;
+    const float4 cxVec = c0Vec + dxVec * tx;
+    const float dy0 = cxVec.y - cxVec.x;
+    const float dy1 = cxVec.w - cxVec.z;
+    const float c0 = cxVec.x + dy0 * ty;
+    const float c1 = cxVec.z + dy1 * ty;
+    outDistGrid = c0 + (c1 - c0) * tz;
+
+    const float omtz = 1.0f - tz;
+    const float dx0 = dxVec.x + (dxVec.y - dxVec.x) * ty;
+    const float dx1 = dxVec.z + (dxVec.w - dxVec.z) * ty;
+    outRawGradUnscaled = float3(dx0 * omtz + dx1 * tz, dy0 * omtz + dy1 * tz, c1 - c0);
+}
+
+float nwbPhysicsSdfSampleEffectiveDistance(
+    const uint dataSlot,
+    const uint sdfBase,
+    const NwbPhysicsSdfHeader sdf,
+    const float3 localP
+){
+    float outDist = 0.0f;
+    float3 unusedGrad = float3(0.0f, 1.0f, 0.0f);
+    nwbPhysicsSdfSampleEffectiveDistAndGrad(dataSlot, sdfBase, sdf, localP, outDist, unusedGrad);
+    return outDist;
+}
+
+void nwbPhysicsSdfSampleEffectiveDistAndGrad(
+    const uint dataSlot,
+    const uint sdfBase,
+    const NwbPhysicsSdfHeader sdf,
+    const float3 localP,
+    out float outDist,
+    out float3 outGrad
+){
+    float3 clampedP = float3(0.0f, 0.0f, 0.0f);
+    float dGrid = 0.0f;
+    float3 rawGradUnscaled = float3(0.0f, 0.0f, 0.0f);
+    nwbPhysicsSdfSampleTrilinear(dataSlot, sdfBase, sdf, localP, clampedP, dGrid, rawGradUnscaled);
+    const float3 outsideDelta = localP - clampedP;
+    const float outDistSq = dot(outsideDelta, outsideDelta);
+    outDist = (outDistSq > 1.0e-12f) ? (max(dGrid, 0.0f) + sqrt(outDistSq) - sdf.margin) : (dGrid - sdf.margin);
+    outGrad = (outDistSq > 1.0e-10f)
+        ? nwbPhysicsSafeNormal(outsideDelta, float3(0.0f, 1.0f, 0.0f))
+        : nwbPhysicsSafeNormal(rawGradUnscaled * sdf.invCellSize, float3(0.0f, 1.0f, 0.0f));
+    if(!sdf.isClosed){
+        const float rawSigned = outDist + sdf.margin;
+        if(rawSigned < 0.0f){
+            outDist = -rawSigned - sdf.margin;
+            outGrad = -outGrad;
+        }
+    }
 }
 
 

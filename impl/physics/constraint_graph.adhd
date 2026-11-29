@@ -265,7 +265,21 @@ void LinkJointToIslandWithGraph(
 
     const u32 bodyIdA = joint.edges[0u].bodyId;
     const u32 bodyIdB = joint.edges[1u].bodyId;
-    const u32 targetIsland = ResolveOrMergeConstraintTargetIsland(graph, bodies, islands, freeIslandIds, sets, freeSolverSetIds, contacts, joints, bodyIdA, bodyIdB);
+    u32 targetIsland = ResolveOrMergeConstraintTargetIsland(graph, bodies, islands, freeIslandIds, sets, freeSolverSetIds, contacts, joints, bodyIdA, bodyIdB);
+    Array<u32, 2u> refJointIds;
+    refJointIds[0u] = joint.referenceJointA.index;
+    refJointIds[1u] = joint.referenceJointB.index;
+    for(usize ri = 0u; ri < 2u; ++ri){
+        const u32 rIdx = refJointIds[ri];
+        if(rIdx < joints.size() && joints[rIdx].alive()){
+            in Joint refJ = joints[rIdx];
+            const u32 rIsland = ResolveOrMergeConstraintTargetIsland(graph, bodies, islands, freeIslandIds, sets, freeSolverSetIds, contacts, joints, refJ.edges[0u].bodyId, refJ.edges[1u].bodyId);
+            if(targetIsland == s_NullIndex)
+                targetIsland = rIsland;
+            else if(rIsland != s_NullIndex && rIsland != targetIsland)
+                targetIsland = MergeIslandsInWorldWithGraph(graph, bodies, islands, freeIslandIds, sets, freeSolverSetIds, contacts, joints, targetIsland, rIsland);
+        }
+    }
     if(targetIsland == s_NullIndex)
         return;
 

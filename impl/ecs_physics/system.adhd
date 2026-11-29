@@ -47,6 +47,12 @@ void PublishEventSpan<T>(in Vector<T> src, mut World world){
         world.postMessage(src[i]);
 }
 
+void DispatchEcsEventCallback<TCallback, TEvent>(in Optional<TCallback> cbOpt, in Vector<TEvent> events){
+    if(!cbOpt.has_value())
+        return;
+    for(usize i = 0u; i < events.size(); ++i)
+        cbOpt.value()(events[i]);
+}
 
 void CollectSortedEntities<T>(mut World world, mut Vector<EntityID> outEntities){
     outEntities.clear();
@@ -57,6 +63,27 @@ void CollectSortedEntities<T>(mut World world, mut Vector<EntityID> outEntities)
     SortSequence<EntityID>(outEntities, lambda[](in EntityID lhs, in EntityID rhs) -> b8{
         return lhs.id < rhs.id;
     });
+}
+
+SoftBody ExtractEcsSnapshotPayload(in SoftBodyComponent c){ return c.softBody; }
+VehicleController ExtractEcsSnapshotPayload(in VehicleComponent c){ return c.controller; }
+RagdollInstance ExtractEcsSnapshotPayload(in RagdollComponent c){ return c.instance; }
+CharacterController ExtractEcsSnapshotPayload(in CharacterControllerComponent c){ return c.controller; }
+Articulation ExtractEcsSnapshotPayload(in ArticulationComponent c){ return c.articulation; }
+FractureClusterBody ExtractEcsSnapshotPayload(in FractureComponent c){ return c.cluster; }
+
+void CollectSortedComponentPayload<TComp, TOut>(
+    mut World world,
+    mut Vector<EntityID> sortedIds,
+    mut Vector<TOut> outPayloads
+){
+    CollectSortedEntities<TComp>(world, sortedIds);
+    outPayloads.reserve(sortedIds.size());
+    for(usize i = 0u; i < sortedIds.size(); ++i){
+        const Optional<mut TComp> compOpt = world.borrowComponent<TComp>(sortedIds[i]);
+        if(compOpt.has_value())
+            outPayloads.push_back(ExtractEcsSnapshotPayload(compOpt.value()));
+    }
 }
 
 [system("physics")]
@@ -474,91 +501,28 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             || this.m_onJointBreak.has_value();
         if(hasWorldCallbacks){
             this.ensureEcsFrameEventsPopulated();
-            if(this.m_onContactBegin.has_value()){
-                for(usize i = 0u; i < this.m_ecsContactBeginEvents.size(); ++i)
-                    this.m_onContactBegin.value()(this.m_ecsContactBeginEvents[i]);
-            }
-            if(this.m_onContactEnd.has_value()){
-                for(usize i = 0u; i < this.m_ecsContactEndEvents.size(); ++i)
-                    this.m_onContactEnd.value()(this.m_ecsContactEndEvents[i]);
-            }
-            if(this.m_onContactPersist.has_value()){
-                for(usize i = 0u; i < this.m_ecsContactPersistEvents.size(); ++i)
-                    this.m_onContactPersist.value()(this.m_ecsContactPersistEvents[i]);
-            }
-            if(this.m_onContactHit.has_value()){
-                for(usize i = 0u; i < this.m_ecsContactHitEvents.size(); ++i)
-                    this.m_onContactHit.value()(this.m_ecsContactHitEvents[i]);
-            }
-            if(this.m_onSensorBegin.has_value()){
-                for(usize i = 0u; i < this.m_ecsSensorBeginEvents.size(); ++i)
-                    this.m_onSensorBegin.value()(this.m_ecsSensorBeginEvents[i]);
-            }
-            if(this.m_onSensorEnd.has_value()){
-                for(usize i = 0u; i < this.m_ecsSensorEndEvents.size(); ++i)
-                    this.m_onSensorEnd.value()(this.m_ecsSensorEndEvents[i]);
-            }
-            if(this.m_onSensorStay.has_value()){
-                for(usize i = 0u; i < this.m_ecsSensorStayEvents.size(); ++i)
-                    this.m_onSensorStay.value()(this.m_ecsSensorStayEvents[i]);
-            }
-            if(this.m_onBodyMove.has_value()){
-                for(usize i = 0u; i < this.m_ecsBodyMoveEvents.size(); ++i)
-                    this.m_onBodyMove.value()(this.m_ecsBodyMoveEvents[i]);
-            }
-            if(this.m_onBodyWake.has_value()){
-                for(usize i = 0u; i < this.m_ecsBodyWakeEvents.size(); ++i)
-                    this.m_onBodyWake.value()(this.m_ecsBodyWakeEvents[i]);
-            }
-            if(this.m_onJointBreak.has_value()){
-                for(usize i = 0u; i < this.m_ecsJointBreakEvents.size(); ++i)
-                    this.m_onJointBreak.value()(this.m_ecsJointBreakEvents[i]);
-            }
+            DispatchEcsEventCallback(this.m_onContactBegin, this.m_ecsContactBeginEvents);
+            DispatchEcsEventCallback(this.m_onContactEnd, this.m_ecsContactEndEvents);
+            DispatchEcsEventCallback(this.m_onContactPersist, this.m_ecsContactPersistEvents);
+            DispatchEcsEventCallback(this.m_onContactHit, this.m_ecsContactHitEvents);
+            DispatchEcsEventCallback(this.m_onSensorBegin, this.m_ecsSensorBeginEvents);
+            DispatchEcsEventCallback(this.m_onSensorEnd, this.m_ecsSensorEndEvents);
+            DispatchEcsEventCallback(this.m_onSensorStay, this.m_ecsSensorStayEvents);
+            DispatchEcsEventCallback(this.m_onBodyMove, this.m_ecsBodyMoveEvents);
+            DispatchEcsEventCallback(this.m_onBodyWake, this.m_ecsBodyWakeEvents);
+            DispatchEcsEventCallback(this.m_onJointBreak, this.m_ecsJointBreakEvents);
         }
-        if(this.m_onCharacterEvent.has_value()){
-            for(usize i = 0u; i < this.m_syncScratch.frameCharacterEvents.size(); ++i)
-                this.m_onCharacterEvent.value()(this.m_syncScratch.frameCharacterEvents[i]);
-        }
-        if(this.m_onCharacterGroundChanged.has_value()){
-            for(usize i = 0u; i < this.m_syncScratch.frameCharacterGroundEvents.size(); ++i)
-                this.m_onCharacterGroundChanged.value()(this.m_syncScratch.frameCharacterGroundEvents[i]);
-        }
-        if(this.m_onVehicleEvent.has_value()){
-            for(usize i = 0u; i < this.m_syncScratch.frameVehicleTelemetryEvents.size(); ++i)
-                this.m_onVehicleEvent.value()(this.m_syncScratch.frameVehicleTelemetryEvents[i]);
-        }
-        if(this.m_onVehicleState.has_value()){
-            for(usize i = 0u; i < this.m_syncScratch.frameVehicleStateEvents.size(); ++i)
-                this.m_onVehicleState.value()(this.m_syncScratch.frameVehicleStateEvents[i]);
-        }
-        if(this.m_onFluidSplash.has_value()){
-            for(usize i = 0u; i < this.m_syncScratch.frameFluidSplashEvents.size(); ++i)
-                this.m_onFluidSplash.value()(this.m_syncScratch.frameFluidSplashEvents[i]);
-        }
-        if(this.m_onFluidVolume.has_value()){
-            for(usize i = 0u; i < this.m_syncScratch.frameFluidVolumeEvents.size(); ++i)
-                this.m_onFluidVolume.value()(this.m_syncScratch.frameFluidVolumeEvents[i]);
-        }
-        if(this.m_onSoftBodyTear.has_value()){
-            for(usize i = 0u; i < this.m_syncScratch.frameSoftBodyTearEvents.size(); ++i)
-                this.m_onSoftBodyTear.value()(this.m_syncScratch.frameSoftBodyTearEvents[i]);
-        }
-        if(this.m_onSoftBodyConstraintTear.has_value()){
-            for(usize i = 0u; i < this.m_syncScratch.frameSoftBodyConstraintTearEvents.size(); ++i)
-                this.m_onSoftBodyConstraintTear.value()(this.m_syncScratch.frameSoftBodyConstraintTearEvents[i]);
-        }
-        if(this.m_onSoftBodyImpact.has_value()){
-            for(usize i = 0u; i < this.m_syncScratch.frameSoftBodyImpactEvents.size(); ++i)
-                this.m_onSoftBodyImpact.value()(this.m_syncScratch.frameSoftBodyImpactEvents[i]);
-        }
-        if(this.m_onFractureEvent.has_value()){
-            for(usize i = 0u; i < this.m_syncScratch.frameFractureEvents.size(); ++i)
-                this.m_onFractureEvent.value()(this.m_syncScratch.frameFractureEvents[i]);
-        }
-        if(this.m_onArticulationJointBreakEvent.has_value()){
-            for(usize i = 0u; i < this.m_syncScratch.frameArticulationJointBreakEvents.size(); ++i)
-                this.m_onArticulationJointBreakEvent.value()(this.m_syncScratch.frameArticulationJointBreakEvents[i]);
-        }
+        DispatchEcsEventCallback(this.m_onCharacterEvent, this.m_syncScratch.frameCharacterEvents);
+        DispatchEcsEventCallback(this.m_onCharacterGroundChanged, this.m_syncScratch.frameCharacterGroundEvents);
+        DispatchEcsEventCallback(this.m_onVehicleEvent, this.m_syncScratch.frameVehicleTelemetryEvents);
+        DispatchEcsEventCallback(this.m_onVehicleState, this.m_syncScratch.frameVehicleStateEvents);
+        DispatchEcsEventCallback(this.m_onFluidSplash, this.m_syncScratch.frameFluidSplashEvents);
+        DispatchEcsEventCallback(this.m_onFluidVolume, this.m_syncScratch.frameFluidVolumeEvents);
+        DispatchEcsEventCallback(this.m_onSoftBodyTear, this.m_syncScratch.frameSoftBodyTearEvents);
+        DispatchEcsEventCallback(this.m_onSoftBodyConstraintTear, this.m_syncScratch.frameSoftBodyConstraintTearEvents);
+        DispatchEcsEventCallback(this.m_onSoftBodyImpact, this.m_syncScratch.frameSoftBodyImpactEvents);
+        DispatchEcsEventCallback(this.m_onFractureEvent, this.m_syncScratch.frameFractureEvents);
+        DispatchEcsEventCallback(this.m_onArticulationJointBreakEvent, this.m_syncScratch.frameArticulationJointBreakEvents);
     }
 
     public void setPublishEventsToMessageBus(in b8 enabled){ this.m_publishEventsToMessageBus = enabled; }
@@ -568,11 +532,21 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
 
     public mut PhysicsWorld physicsWorld(){ return this.m_physicsWorld; }
     public in PhysicsWorld physicsWorld()const{ return this.m_physicsWorld; }
-    public void setDebugDrawEnabled(in b8 enabled){ this.m_debugDrawEnabled = enabled; }
+    public void setDebugDrawEnabled(in b8 enabled){
+        this.m_debugDrawEnabled = enabled;
+        this.m_debugDrawScratch.worldLabelsCacheValid = false;
+    }
     public b8 debugDrawEnabled()const{ return this.m_debugDrawEnabled; }
-    public void setDebugDrawOptions(in PhysicsDebugDrawOptions options){ this.m_debugDrawOptions = options; }
+    public void setDebugDrawOptions(in PhysicsDebugDrawOptions options){
+        this.m_debugDrawOptions = options;
+        this.m_debugDrawScratch.worldLabelsCacheValid = false;
+    }
     public in PhysicsDebugDrawOptions debugDrawOptions()const{ return this.m_debugDrawOptions; }
     public in PhysicsDebugDrawStats lastDebugDrawStats()const{ return this.m_debugDrawStats; }
+    private void refreshDebugWorldLabels(in PhysicsDebugScreenProjector projector, in b8 checkCache);
+    public void updateDebugLabels(in PhysicsDebugScreenProjector projector);
+    public in Vector<PhysicsDebugLabel> debugWorldLabels()const{ return this.m_debugDrawScratch.worldLabels; }
+    public in Vector<PhysicsDebugScreenLabel> debugProjectedLabels()const{ return this.m_debugDrawScratch.projectedLabels; }
     public b8 hasDebugLines()const override{ return this.m_debugDrawEnabled; }
     public void collectDebugLines(mut GpuDebugLineCollector collector, in MatrixSingle viewProj)override;
     public in EcsScopedEntityNames scopedEntityNames()const{ return this.m_scopedNames; }
@@ -2334,54 +2308,12 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             bundle.environment.splashImpulseThreshold = this.m_environmentScratch.splashImpulseThreshold;
         }
         Vector<EntityID> sortedIds;
-
-        CollectSortedEntities<SoftBodyComponent>(this.m_world, sortedIds);
-        bundle.softBodies.reserve(sortedIds.size());
-        for(usize i = 0u; i < sortedIds.size(); ++i){
-            const Optional<mut SoftBodyComponent> sbOpt = this.m_world.borrowComponent<SoftBodyComponent>(sortedIds[i]);
-            if(sbOpt.has_value())
-                bundle.softBodies.push_back(sbOpt.value().softBody);
-        }
-
-        CollectSortedEntities<VehicleComponent>(this.m_world, sortedIds);
-        bundle.vehicles.reserve(sortedIds.size());
-        for(usize i = 0u; i < sortedIds.size(); ++i){
-            const Optional<mut VehicleComponent> vcOpt = this.m_world.borrowComponent<VehicleComponent>(sortedIds[i]);
-            if(vcOpt.has_value())
-                bundle.vehicles.push_back(vcOpt.value().controller);
-        }
-
-        CollectSortedEntities<RagdollComponent>(this.m_world, sortedIds);
-        bundle.ragdolls.reserve(sortedIds.size());
-        for(usize i = 0u; i < sortedIds.size(); ++i){
-            const Optional<mut RagdollComponent> rcOpt = this.m_world.borrowComponent<RagdollComponent>(sortedIds[i]);
-            if(rcOpt.has_value())
-                bundle.ragdolls.push_back(rcOpt.value().instance);
-        }
-
-        CollectSortedEntities<CharacterControllerComponent>(this.m_world, sortedIds);
-        bundle.characters.reserve(sortedIds.size());
-        for(usize i = 0u; i < sortedIds.size(); ++i){
-            const Optional<mut CharacterControllerComponent> ccOpt = this.m_world.borrowComponent<CharacterControllerComponent>(sortedIds[i]);
-            if(ccOpt.has_value())
-                bundle.characters.push_back(ccOpt.value().controller);
-        }
-
-        CollectSortedEntities<ArticulationComponent>(this.m_world, sortedIds);
-        bundle.articulations.reserve(sortedIds.size());
-        for(usize i = 0u; i < sortedIds.size(); ++i){
-            const Optional<mut ArticulationComponent> acOpt = this.m_world.borrowComponent<ArticulationComponent>(sortedIds[i]);
-            if(acOpt.has_value())
-                bundle.articulations.push_back(acOpt.value().articulation);
-        }
-
-        CollectSortedEntities<FractureComponent>(this.m_world, sortedIds);
-        bundle.fractureClusters.reserve(sortedIds.size());
-        for(usize i = 0u; i < sortedIds.size(); ++i){
-            const Optional<mut FractureComponent> fcOpt = this.m_world.borrowComponent<FractureComponent>(sortedIds[i]);
-            if(fcOpt.has_value())
-                bundle.fractureClusters.push_back(fcOpt.value().cluster);
-        }
+        CollectSortedComponentPayload<SoftBodyComponent, SoftBody>(this.m_world, sortedIds, bundle.softBodies);
+        CollectSortedComponentPayload<VehicleComponent, VehicleController>(this.m_world, sortedIds, bundle.vehicles);
+        CollectSortedComponentPayload<RagdollComponent, RagdollInstance>(this.m_world, sortedIds, bundle.ragdolls);
+        CollectSortedComponentPayload<CharacterControllerComponent, CharacterController>(this.m_world, sortedIds, bundle.characters);
+        CollectSortedComponentPayload<ArticulationComponent, Articulation>(this.m_world, sortedIds, bundle.articulations);
+        CollectSortedComponentPayload<FractureComponent, FractureClusterBody>(this.m_world, sortedIds, bundle.fractureClusters);
 
         return SerializeFullPhysicsSnapshot(this.m_physicsWorld, bundle, outBytes);
     }
@@ -2960,7 +2892,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                     this.m_shapeIndexToEntity,
                     tracked
                 );
-                SyncFractureDetachedChunkEntities(this.m_world, this.m_physicsWorld, tracked, fc);
+                SyncFractureDetachedChunkEntities(this.m_world, this.m_physicsWorld, entity, tracked, fc);
                 this.m_activeFractures.insert_or_assign(entity, tracked);
             }
             else{
@@ -3050,6 +2982,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_debugDrawScratch.transformedForceFieldCache.clear();
         this.m_debugDrawScratch.ragdollSkeletonNameCache.clear();
         this.m_debugDrawScratch.frameSoftBodyAabbCache.clear();
+        this.m_debugDrawScratch.worldLabels.clear();
+        this.m_debugDrawScratch.projectedLabels.clear();
+        this.m_debugDrawScratch.worldLabelsCacheValid = false;
         this.m_syncScratch.pendingWriteBackBodyIndices.clear();
         this.m_syncScratch.prevAwakeWriteBackBodyIndices.clear();
         this.m_syncScratch.nextAwakeWriteBackBodyIndices.clear();
@@ -3178,8 +3113,6 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_syncedColliderTags.clear();
         this.m_syncScratch = EcsPhysicsSyncScratch();
         ReleaseEcsPhysicsAssetCache(this.m_assetCache, this.m_physicsWorld, false);
-        this.m_syncScratch.failedRagdollAssets.clear();
-        this.m_syncScratch.failedFractureAssets.clear();
         this.m_exportBindingsScratch.clear();
         this.m_exportCustomPosesScratch.clear();
         this.m_batchExportTargetsScratch.clear();
@@ -4011,7 +3944,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         in Optional<in SoftBodyGpuDeformTarget> deformTarget,
         mut Aabb3D outWorldAabb
     ){
-        return this.m_gpuDispatcher.stepSoftBodyGpu(softBody, this.m_physicsWorld, env, dt, readbackToSoftBody, deformTarget, outWorldAabb);
+        return this.m_gpuDispatcher.stepSoftBodyGpu(softBody, this.m_physicsWorld, env, dt, readbackToSoftBody, deformTarget, outWorldAabb, false);
     }
 
     public b8 applyEnvironmentGpu(in PhysicsEnvironment env, in f32 dt){
@@ -4112,6 +4045,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         );
         this.m_cfgPublishEventsToMessageBus = hasConfig && cfgPublishEventsToMessageBus;
         this.m_cfgPublishContinuousEventsToMessageBus = hasConfig && cfgPublishContinuousEventsToMessageBus;
+        this.m_debugDrawScratch.worldLabelsCacheValid = false;
         this.m_environmentScratch.splashImpulseThreshold = cfgSplashImpulseThreshold;
         if((!this.m_physicsWorld.m_def.gpuResidentMode || this.m_physicsWorld.m_backendMode == PhysicsBackendMode::CpuOnly) && this.m_gpuDispatcher.isGpuResidentDirtyCpu())
             this.syncGpuResidentToWorld();
@@ -4431,37 +4365,22 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
 
         if(stepsExecuted > 0u){
             if(!usedGpuResidentNoReadback){
-                if(stepsExecuted == 1u){
-                    WriteBackPhysicsTransformsToEcs(
-                        this.m_physicsWorld,
-                        this.bodyMoveEvents(),
-                        this.m_bodyIndexToEntity,
-                        hasAnyPhysicsParents,
-                        true,
-                        interpolateTransforms,
-                        this.m_interpolationAlpha,
-                        world,
-                        this.m_syncScratch,
-                        this.m_bodyTransformSnapshots,
-                        this.m_bodyTransformSnapshotMeta
-                    );
-                }
-                else{
+                const b8 singleStep = (stepsExecuted == 1u);
+                if(!singleStep)
                     CommitCurrEcsBodyTransformSnapshots(this.m_physicsWorld, this.m_syncScratch.dirtyPrevSnapshotBodyIndices, this.m_bodyTransformSnapshots, this.m_bodyTransformSnapshotMeta);
-                    WriteBackPhysicsTransformsToEcs(
-                        this.m_physicsWorld,
-                        this.bodyMoveEvents(),
-                        this.m_bodyIndexToEntity,
-                        hasAnyPhysicsParents,
-                        false,
-                        interpolateTransforms,
-                        this.m_interpolationAlpha,
-                        world,
-                        this.m_syncScratch,
-                        this.m_bodyTransformSnapshots,
-                        this.m_bodyTransformSnapshotMeta
-                    );
-                }
+                WriteBackPhysicsTransformsToEcs(
+                    this.m_physicsWorld,
+                    this.bodyMoveEvents(),
+                    this.m_bodyIndexToEntity,
+                    hasAnyPhysicsParents,
+                    singleStep,
+                    interpolateTransforms,
+                    this.m_interpolationAlpha,
+                    world,
+                    this.m_syncScratch,
+                    this.m_bodyTransformSnapshots,
+                    this.m_bodyTransformSnapshotMeta
+                );
                 this.writeBackSubsystemPoses(interpolateTransforms, this.m_interpolationAlpha, true, hasAnyPhysicsParents, world);
                 if(interpolateTransforms)
                     ApplyInterpolatedCharacterTransformsToEcs(this.m_syncScratch.characterSyncStates, this.m_interpolationAlpha, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache);

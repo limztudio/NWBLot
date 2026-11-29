@@ -359,7 +359,9 @@ class RagdollBoneFullBinary{
     public Array<u8, 6u> sixDofMotions;
     public Array<u8, 6u> sixDofFlags;
     public Array<f32, 42u> sixDofParams;
-    public u32 reserved1 = 0u;
+    public u8 minVelocityIterations = 0u;
+    public u8 minPositionIterations = 0u;
+    public u16 reserved1 = 0u;
     public u32 reserved2 = 0u;
     public u32 reserved3 = 0u;
 }
@@ -397,10 +399,13 @@ const u16 s_ArticulationFlagOverrideContactFriction = 0x0004u;
 const u16 s_ArticulationFlagEnableSelfCollision = 0x0008u;
 const u16 s_ArticulationFlagEnableCcd = 0x0010u;
 const u16 s_ArticulationFlagEnableSleep = 0x0020u;
-const u16 s_ArticulationAllFlagsMask = 0x003fu;
+const u16 s_ArticulationFlagHasRootTransform = 0x0040u;
+const u16 s_ArticulationAllFlagsMask = 0x007fu;
 
 [serialize]
 class ArticulationPayloadHeaderBinary{
+    public f32x4 rootTransformPos(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 rootTransformRot(0.0f, 0.0f, 0.0f, 1.0f);
     public PhysicsFilterBinary contactFilter;
     public u32 linkCount = 0u;
     public u32 mimicCount = 0u;
@@ -408,6 +413,8 @@ class ArticulationPayloadHeaderBinary{
     public u32 spatialTendonCount = 0u;
     public u32 loopCount = 0u;
     public u32 linkJointIndexCount = 0u;
+    public u32 collisionGeomCount = 0u;
+    public u32 visualGeomCount = 0u;
     public u32 subSteps = 4u;
     public u32 solverIterations = 6u;
     public f32 contactRestitution = 0.0f;
@@ -421,6 +428,20 @@ class ArticulationPayloadHeaderBinary{
     public u16 flags = 0u;
     public u16 reserved0 = 0u;
     public u32 reserved1 = 0u;
+    public u64 reserved2 = 0u;
+}
+
+[serialize]
+class ArticulationImportedGeomBinary{
+    public f32x4 localPos(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localRot(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 size(1.0f, 1.0f, 1.0f, 0.0f);
+    public u32 linkIndex = 0u;
+    public f32 radius = 0.0f;
+    public f32 length = 0.0f;
+    public u8 geomType = 0u;
+    public u8 reserved0 = 0u;
+    public u16 reserved1 = 0u;
 }
 
 const u16 s_ArticulationLinkFlagUseFullInertiaTensor = 0x0001u;
@@ -715,19 +736,6 @@ class PhysicsRigBinaryCodec{
         return true;
     }
 
-    public b8 addPayloadBytes(mut usize inOutBytes, in usize addBytes)const{
-        if(addBytes > cast<usize>(usize.max) - inOutBytes)
-            return false;
-        inOutBytes += addBytes;
-        return true;
-    }
-
-    public b8 addPayloadItemsBytes(mut usize inOutBytes, in usize count, in usize elemBytes)const{
-        if(elemBytes > 0u && count > cast<usize>(usize.max) / elemBytes)
-            return false;
-        return this.addPayloadBytes(inOutBytes, count * elemBytes);
-    }
-
     public b8 validFilter(in Filter f)const{
         return f.broadPhaseLayer < 32u;
     }
@@ -848,13 +856,13 @@ class PhysicsRigBinaryCodec{
             return false;
         const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
         outBytes = size_of<FractureCollectionPayloadHeaderBinary>();
-        if(!this.addPayloadItemsBytes(outBytes, col.nodes.size(), size_of<FractureNodeBinary>()))
+        if(!AddPayloadItemsBytes(outBytes, col.nodes.size(), size_of<FractureNodeBinary>()))
             return false;
         for(usize ni = 0u; ni < col.nodes.size(); ++ni){
             in FractureCollectionNode node = col.nodes[ni];
             if(node.childIndices.size() > cast<usize>(u32.max))
                 return false;
-            if(!this.addPayloadItemsBytes(outBytes, node.childIndices.size(), size_of<u32>()))
+            if(!AddPayloadItemsBytes(outBytes, node.childIndices.size(), size_of<u32>()))
                 return false;
             if(!node.chunk.hull.vertices.empty()){
                 if(
@@ -863,11 +871,11 @@ class PhysicsRigBinaryCodec{
                     || node.chunk.hull.halfEdges.size() > cast<usize>(u32.max)
                 )
                     return false;
-                if(!this.addPayloadBytes(outBytes, assetCodec.convexHullSerializedBytes(node.chunk.hull)))
+                if(!AddPayloadBytes(outBytes, assetCodec.convexHullSerializedBytes(node.chunk.hull)))
                     return false;
             }
         }
-        return this.addPayloadItemsBytes(outBytes, col.leafNeighborPairs.size(), size_of<FractureNeighborPairBinary>());
+        return AddPayloadItemsBytes(outBytes, col.leafNeighborPairs.size(), size_of<FractureNeighborPairBinary>());
     }
 
     private b8 appendFractureCollectionPayloadReserved(in FractureCollection col, mut Vector<u8> outBinary)const{
@@ -976,7 +984,7 @@ class PhysicsRigBinaryCodec{
         static_assert(size_of<FractureCollectionPayloadHeaderBinary>() == 16u && size_of<FractureNodeBinary>() == 80u && size_of<FractureNeighborPairBinary>() == 32u);
         usize reqBytes = size_of<PhysicsRigAssetHeaderBinary>();
         usize payloadBytes = 0u;
-        if(!this.fractureCollectionPayloadBytes(col, payloadBytes) || !this.addPayloadBytes(reqBytes, payloadBytes))
+        if(!this.fractureCollectionPayloadBytes(col, payloadBytes) || !AddPayloadBytes(reqBytes, payloadBytes))
             return false;
         if(!CanStoreValueCount(outBinary, reqBytes))
             return false;
@@ -1195,20 +1203,20 @@ class PhysicsRigBinaryCodec{
         )
             return false;
         outBytes = size_of<SoftBodyPayloadHeaderBinary>();
-        const b8 baseOk = this.addPayloadItemsBytes(outBytes, sb.particles.size(), size_of<SoftBodyParticleBinary>())
-            && this.addPayloadItemsBytes(outBytes, sb.distanceConstraints.size(), size_of<SoftBodyDistanceBinary>())
-            && this.addPayloadItemsBytes(outBytes, sb.bendingConstraints.size(), size_of<SoftBodyDistanceBinary>())
-            && this.addPayloadItemsBytes(outBytes, sb.dihedralBendingConstraints.size(), size_of<SoftBodyDihedralBendingBinary>())
-            && this.addPayloadItemsBytes(outBytes, sb.volumeConstraints.size(), size_of<SoftBodyVolumeBinary>())
-            && this.addPayloadItemsBytes(outBytes, sb.anisotropicConstraints.size(), size_of<SoftBodyAnisotropicBinary>())
-            && this.addPayloadItemsBytes(outBytes, sb.tetherConstraints.size(), size_of<SoftBodyTetherBinary>())
-            && this.addPayloadItemsBytes(outBytes, sb.surfaceTriangles.size(), size_of<SoftBodyTriangleBinary>())
-            && this.addPayloadItemsBytes(outBytes, sb.attachments.size(), size_of<SoftBodyAttachmentBinary>())
-            && this.addPayloadItemsBytes(outBytes, sb.backstopConstraints.size(), size_of<SoftBodyBackstopBinary>())
-            && this.addPayloadItemsBytes(outBytes, sb.goalConstraints.size(), size_of<SoftBodyGoalBinary>())
-            && this.addPayloadItemsBytes(outBytes, sb.cageBinding.bindings.size(), size_of<SoftBodyTetBindWeightBinary>())
-            && this.addPayloadItemsBytes(outBytes, sb.restLocalPositions.size(), size_of<f32x4>())
-            && this.addPayloadItemsBytes(outBytes, sb.particleSourceIndices.size(), size_of<u32>());
+        const b8 baseOk = AddPayloadItemsBytes(outBytes, sb.particles.size(), size_of<SoftBodyParticleBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.distanceConstraints.size(), size_of<SoftBodyDistanceBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.bendingConstraints.size(), size_of<SoftBodyDistanceBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.dihedralBendingConstraints.size(), size_of<SoftBodyDihedralBendingBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.volumeConstraints.size(), size_of<SoftBodyVolumeBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.anisotropicConstraints.size(), size_of<SoftBodyAnisotropicBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.tetherConstraints.size(), size_of<SoftBodyTetherBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.surfaceTriangles.size(), size_of<SoftBodyTriangleBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.attachments.size(), size_of<SoftBodyAttachmentBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.backstopConstraints.size(), size_of<SoftBodyBackstopBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.goalConstraints.size(), size_of<SoftBodyGoalBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.cageBinding.bindings.size(), size_of<SoftBodyTetBindWeightBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.restLocalPositions.size(), size_of<f32x4>())
+            && AddPayloadItemsBytes(outBytes, sb.particleSourceIndices.size(), size_of<u32>());
         if(!baseOk)
             return false;
         for(usize ci = 0u; ci < sb.shapeMatchClusters.size(); ++ci){
@@ -1216,9 +1224,9 @@ class PhysicsRigBinaryCodec{
             if(cl.particleIndices.size() > cast<usize>(u32.max) || cl.restLocalPositions.size() > cast<usize>(u32.max))
                 return false;
             if(
-                !this.addPayloadBytes(outBytes, size_of<SoftBodyShapeMatchClusterBinaryHeader>())
-                || !this.addPayloadItemsBytes(outBytes, cl.particleIndices.size(), size_of<u32>())
-                || !this.addPayloadItemsBytes(outBytes, cl.restLocalPositions.size(), size_of<f32x4>())
+                !AddPayloadBytes(outBytes, size_of<SoftBodyShapeMatchClusterBinaryHeader>())
+                || !AddPayloadItemsBytes(outBytes, cl.particleIndices.size(), size_of<u32>())
+                || !AddPayloadItemsBytes(outBytes, cl.restLocalPositions.size(), size_of<f32x4>())
             )
                 return false;
         }
@@ -1691,7 +1699,7 @@ class PhysicsRigBinaryCodec{
     public b8 serializeSoftBodyUnchecked(in SoftBody sb, mut Vector<u8> outBinary)const{
         usize reqBytes = size_of<PhysicsRigAssetHeaderBinary>();
         usize payloadBytes = 0u;
-        if(!this.softBodyPayloadBytes(sb, payloadBytes) || !this.addPayloadBytes(reqBytes, payloadBytes))
+        if(!this.softBodyPayloadBytes(sb, payloadBytes) || !AddPayloadBytes(reqBytes, payloadBytes))
             return false;
         if(!CanStoreValueCount(outBinary, reqBytes))
             return false;
@@ -1955,27 +1963,27 @@ class PhysicsRigBinaryCodec{
         )
             return false;
         outBytes = size_of<RagdollPayloadHeaderBinary>();
-        if(!this.addPayloadItemsBytes(outBytes, bones.size(), size_of<RagdollBoneFullBinary>()))
+        if(!AddPayloadItemsBytes(outBytes, bones.size(), size_of<RagdollBoneFullBinary>()))
             return false;
         for(usize bi = 0u; bi < bones.size(); ++bi){
             in RagdollBoneDef b = bones[bi];
             if(b.hullVertices.size() > cast<usize>(u32.max) || b.extraShapes.size() > cast<usize>(u32.max))
                 return false;
-            if(!this.addPayloadItemsBytes(outBytes, b.hullVertices.size(), size_of<f32x4>()))
+            if(!AddPayloadItemsBytes(outBytes, b.hullVertices.size(), size_of<f32x4>()))
                 return false;
-            if(!this.addPayloadItemsBytes(outBytes, b.extraShapes.size(), size_of<RagdollExtraShapeFullBinary>()))
+            if(!AddPayloadItemsBytes(outBytes, b.extraShapes.size(), size_of<RagdollExtraShapeFullBinary>()))
                 return false;
             for(usize ei = 0u; ei < b.extraShapes.size(); ++ei){
                 in RagdollExtraShapeDef es = b.extraShapes[ei];
                 if(es.hullVertices.size() > cast<usize>(u32.max))
                     return false;
-                if(!this.addPayloadItemsBytes(outBytes, es.hullVertices.size(), size_of<f32x4>()))
+                if(!AddPayloadItemsBytes(outBytes, es.hullVertices.size(), size_of<f32x4>()))
                     return false;
             }
         }
-        return this.addPayloadItemsBytes(outBytes, disabledSelfCollisionPairs.size(), size_of<RagdollSelfPairBinary>())
-            && this.addPayloadBytes(outBytes, boneKinematicMask.size())
-            && this.addPayloadItemsBytes(outBytes, boneJointIndices.size(), size_of<u32>());
+        return AddPayloadItemsBytes(outBytes, disabledSelfCollisionPairs.size(), size_of<RagdollSelfPairBinary>())
+            && AddPayloadBytes(outBytes, boneKinematicMask.size())
+            && AddPayloadItemsBytes(outBytes, boneJointIndices.size(), size_of<u32>());
     }
 
     public b8 appendRagdollFieldsReserved(
@@ -2076,6 +2084,8 @@ class PhysicsRigBinaryCodec{
             if(b.applyPresetOnCreate) bbin.extraFlags |= s_RagdollBoneExtraFlagApplyPresetOnCreate;
             bbin.shapeType = cast<u8>(b.shapeType);
             bbin.preset = cast<u8>(b.preset);
+            bbin.minVelocityIterations = b.bodyDef.minVelocityIterations;
+            bbin.minPositionIterations = b.bodyDef.minPositionIterations;
             for(usize ai = 0u; ai < 6u; ++ai)
                 PackSixDofAxisBinary(b.sixDofAxes[ai], ai, bbin.sixDofMotions[ai], bbin.sixDofFlags[ai], bbin.sixDofParams);
             AppendPOD(outBinary, bbin);
@@ -2237,6 +2247,8 @@ class PhysicsRigBinaryCodec{
             bones[bi].bodyDef.isEnabled = (bbin.bodyFlags & s_PhysicsBodyFlagIsEnabled) != 0u;
             bones[bi].bodyDef.allowFastRotation = (bbin.bodyFlags & s_PhysicsBodyFlagAllowFastRotation) != 0u;
             bones[bi].bodyDef.enableGyroscopicTorque = (bbin.bodyFlags & s_PhysicsBodyFlagEnableGyroscopicTorque) != 0u;
+            bones[bi].bodyDef.minVelocityIterations = bbin.minVelocityIterations;
+            bones[bi].bodyDef.minPositionIterations = bbin.minPositionIterations;
             bones[bi].bodyDef.userData = bbin.bodyUserData;
             bones[bi].shapeType = cast<RagdollBoneShapeType>(bbin.shapeType);
             bones[bi].capsule.center1Radius = bbin.capsuleCenter1Radius;
@@ -2380,7 +2392,7 @@ class PhysicsRigBinaryCodec{
     public b8 serializeRagdollUnchecked(in RagdollAssetData data, mut Vector<u8> outBinary)const{
         usize reqBytes = size_of<PhysicsRigAssetHeaderBinary>();
         usize payloadBytes = 0u;
-        if(!this.ragdollFieldsPayloadBytes(data.bones, data.disabledSelfCollisionPairs, data.boneKinematicMask, data.boneJointIndices, payloadBytes) || !this.addPayloadBytes(reqBytes, payloadBytes))
+        if(!this.ragdollFieldsPayloadBytes(data.bones, data.disabledSelfCollisionPairs, data.boneKinematicMask, data.boneJointIndices, payloadBytes) || !AddPayloadBytes(reqBytes, payloadBytes))
             return false;
         if(!CanStoreValueCount(outBinary, reqBytes))
             return false;
@@ -2408,6 +2420,96 @@ class PhysicsRigBinaryCodec{
         return true;
     }
 
+    private b8 validArticulationImportedGeoms(in Vector<ArticulationImportedVisualGeom> geoms, in usize linkCount)const{
+        if(geoms.size() > cast<usize>(u32.max))
+            return false;
+        for(usize gi = 0u; gi < geoms.size(); ++gi){
+            in ArticulationImportedVisualGeom g = geoms[gi];
+            if(
+                cast<u8>(g.geomType) >= cast<u8>(ArticulationGeomType::kCount)
+                || (g.linkIndex != s_NullIndex && cast<usize>(g.linkIndex) >= linkCount)
+                || !IsValidPositionVec3(VectorSingle(g.localTransform.position))
+                || !ValidPhysicsQuaternion(VectorSingle(g.localTransform.rotation))
+                || !IsFinite(VectorSingle(g.size))
+                || !IsFinite(VectorSingle(g.radius, g.length, 0.0f, 0.0f))
+                || g.radius < 0.0f
+                || g.length < 0.0f
+                || g.name.size() > cast<usize>(u32.max)
+                || g.meshFilename.size() > cast<usize>(u32.max)
+            )
+                return false;
+        }
+        return true;
+    }
+
+    private b8 addArticulationImportedGeomsBytes(in Vector<ArticulationImportedVisualGeom> geoms, mut usize inOutBytes)const{
+        if(geoms.size() > cast<usize>(u32.max))
+            return false;
+        if(!AddPayloadItemsBytes(inOutBytes, geoms.size(), size_of<ArticulationImportedGeomBinary>()))
+            return false;
+        for(usize gi = 0u; gi < geoms.size(); ++gi){
+            in ArticulationImportedVisualGeom g = geoms[gi];
+            if(g.name.size() > cast<usize>(u32.max) || g.meshFilename.size() > cast<usize>(u32.max))
+                return false;
+            if(!AddPayloadBytes(inOutBytes, size_of<u32>()) || !AddPayloadBytes(inOutBytes, g.name.size()))
+                return false;
+            if(!AddPayloadBytes(inOutBytes, size_of<u32>()) || !AddPayloadBytes(inOutBytes, g.meshFilename.size()))
+                return false;
+        }
+        return true;
+    }
+
+    private b8 appendArticulationImportedGeoms(in Vector<ArticulationImportedVisualGeom> geoms, mut Vector<u8> outBinary)const{
+        for(usize gi = 0u; gi < geoms.size(); ++gi){
+            in ArticulationImportedVisualGeom g = geoms[gi];
+            ArticulationImportedGeomBinary gbin;
+            gbin.localPos = g.localTransform.position;
+            gbin.localRot = g.localTransform.rotation;
+            gbin.size = g.size;
+            gbin.linkIndex = g.linkIndex;
+            gbin.radius = g.radius;
+            gbin.length = g.length;
+            gbin.geomType = cast<u8>(g.geomType);
+            AppendPOD(outBinary, gbin);
+            if(!AppendString(outBinary, StringView(g.name)) || !AppendString(outBinary, StringView(g.meshFilename)))
+                return false;
+        }
+        return true;
+    }
+
+    private b8 readArticulationImportedGeoms(
+        in Span<u8> binary,
+        mut usize cursor,
+        in u32 count,
+        mut Vector<ArticulationImportedVisualGeom> outGeoms
+    )const{
+        if(cast<u64>(count) * cast<u64>(size_of<ArticulationImportedGeomBinary>()) > cast<u64>(binary.size() - cursor))
+            return false;
+        outGeoms.clear();
+        outGeoms.resize(count);
+        for(u32 gi = 0u; gi < count; ++gi){
+            const Expected<ArticulationImportedGeomBinary> gRes = ReadPOD<ArticulationImportedGeomBinary>(binary, cursor);
+            if(!gRes.has_value())
+                return false;
+            in ArticulationImportedGeomBinary gbin = gRes.value();
+            if(gbin.reserved0 != 0u || gbin.reserved1 != 0u || gbin.geomType >= cast<u8>(ArticulationGeomType::kCount))
+                return false;
+            const Expected<StringView> nameRes = ReadString(binary, cursor);
+            const Expected<StringView> meshRes = ReadString(binary, cursor);
+            if(!nameRes.has_value() || !meshRes.has_value())
+                return false;
+            outGeoms[gi].linkIndex = gbin.linkIndex;
+            outGeoms[gi].geomType = cast<ArticulationGeomType>(gbin.geomType);
+            outGeoms[gi].localTransform = Transform3D(VectorSingle(gbin.localPos), VectorSingle(gbin.localRot));
+            outGeoms[gi].size = gbin.size;
+            outGeoms[gi].radius = gbin.radius;
+            outGeoms[gi].length = gbin.length;
+            outGeoms[gi].name.assign(nameRes.value());
+            outGeoms[gi].meshFilename.assign(meshRes.value());
+        }
+        return true;
+    }
+
     public b8 validArticulationFields(
         in Vector<ArticulationLinkDef> links,
         in u32 subSteps,
@@ -2426,6 +2528,10 @@ class PhysicsRigBinaryCodec{
         in f32 sleepTimeThreshold,
         in f32 driveStrengthMultiplier,
         in Vector<u32> linkJointIndices,
+        in b8 hasRootTransform,
+        in Transform3D rootTransform,
+        in Vector<ArticulationImportedVisualGeom> collisionGeoms,
+        in Vector<ArticulationImportedVisualGeom> visualGeoms,
         in b8 allowEmptyLinks
     )const{
         if(
@@ -2444,8 +2550,10 @@ class PhysicsRigBinaryCodec{
             || driveStrengthMultiplier < 0.0f
         )
             return false;
+        if(hasRootTransform && (!IsValidPositionVec3(VectorSingle(rootTransform.position)) || !ValidPhysicsQuaternion(VectorSingle(rootTransform.rotation))))
+            return false;
         if(links.empty())
-            return allowEmptyLinks && mimicConstraints.empty() && tendonConstraints.empty() && spatialTendons.empty() && loopConstraints.empty() && linkJointIndices.size() <= cast<usize>(u32.max);
+            return allowEmptyLinks && mimicConstraints.empty() && tendonConstraints.empty() && spatialTendons.empty() && loopConstraints.empty() && collisionGeoms.empty() && visualGeoms.empty() && linkJointIndices.size() <= cast<usize>(u32.max);
         if(links.size() > cast<usize>(u32.max))
             return false;
 
@@ -2555,6 +2663,8 @@ class PhysicsRigBinaryCodec{
         }
         if(!linkJointIndices.empty() && linkJointIndices.size() != linkCount)
             return false;
+        if(!this.validArticulationImportedGeoms(collisionGeoms, linkCount) || !this.validArticulationImportedGeoms(visualGeoms, linkCount))
+            return false;
         return true;
     }
 
@@ -2577,6 +2687,10 @@ class PhysicsRigBinaryCodec{
             data.sleepTimeThreshold,
             data.driveStrengthMultiplier,
             data.linkJointIndices,
+            data.hasRootTransform,
+            data.rootTransform,
+            data.collisionGeoms,
+            data.visualGeoms,
             allowEmptyLinks
         );
     }
@@ -2595,6 +2709,8 @@ class PhysicsRigBinaryCodec{
         in Vector<ArticulationSpatialTendon> spatialTendons,
         in Vector<ArticulationLoopConstraint> loopConstraints,
         in Vector<u32> linkJointIndices,
+        in Vector<ArticulationImportedVisualGeom> collisionGeoms,
+        in Vector<ArticulationImportedVisualGeom> visualGeoms,
         mut usize outBytes
     )const{
         if(
@@ -2607,12 +2723,14 @@ class PhysicsRigBinaryCodec{
         )
             return false;
         outBytes = size_of<ArticulationPayloadHeaderBinary>();
-        return this.addPayloadItemsBytes(outBytes, links.size(), size_of<ArticulationLinkFullBinary>())
-            && this.addPayloadItemsBytes(outBytes, mimicConstraints.size(), size_of<ArticulationMimicFullBinary>())
-            && this.addPayloadItemsBytes(outBytes, tendonConstraints.size(), size_of<ArticulationTendonFullBinary>())
-            && this.addPayloadItemsBytes(outBytes, spatialTendons.size(), size_of<ArticulationSpatialTendonBinary>())
-            && this.addPayloadItemsBytes(outBytes, loopConstraints.size(), size_of<ArticulationLoopFullBinary>())
-            && this.addPayloadItemsBytes(outBytes, linkJointIndices.size(), size_of<u32>());
+        return AddPayloadItemsBytes(outBytes, links.size(), size_of<ArticulationLinkFullBinary>())
+            && AddPayloadItemsBytes(outBytes, mimicConstraints.size(), size_of<ArticulationMimicFullBinary>())
+            && AddPayloadItemsBytes(outBytes, tendonConstraints.size(), size_of<ArticulationTendonFullBinary>())
+            && AddPayloadItemsBytes(outBytes, spatialTendons.size(), size_of<ArticulationSpatialTendonBinary>())
+            && AddPayloadItemsBytes(outBytes, loopConstraints.size(), size_of<ArticulationLoopFullBinary>())
+            && AddPayloadItemsBytes(outBytes, linkJointIndices.size(), size_of<u32>())
+            && this.addArticulationImportedGeomsBytes(collisionGeoms, outBytes)
+            && this.addArticulationImportedGeomsBytes(visualGeoms, outBytes);
     }
 
     public b8 appendArticulationFieldsReserved(
@@ -2639,15 +2757,20 @@ class PhysicsRigBinaryCodec{
         in f32 sleepTimeThreshold,
         in f32 driveStrengthMultiplier,
         in Vector<u32> linkJointIndices,
+        in b8 hasRootTransform,
+        in Transform3D rootTransform,
+        in Vector<ArticulationImportedVisualGeom> collisionGeoms,
+        in Vector<ArticulationImportedVisualGeom> visualGeoms,
         mut Vector<u8> outBinary
     )const{
         static_assert(
-            size_of<ArticulationPayloadHeaderBinary>() == 96u
+            size_of<ArticulationPayloadHeaderBinary>() == 144u
             && size_of<ArticulationLinkFullBinary>() == 368u
             && size_of<ArticulationMimicFullBinary>() == 32u
             && size_of<ArticulationTendonFullBinary>() == 128u
             && size_of<ArticulationSpatialTendonBinary>() == 192u
             && size_of<ArticulationLoopFullBinary>() == 64u
+            && size_of<ArticulationImportedGeomBinary>() == 64u
         );
 
         ArticulationPayloadHeaderBinary hdr;
@@ -2658,6 +2781,8 @@ class PhysicsRigBinaryCodec{
         hdr.spatialTendonCount = cast<u32>(spatialTendons.size());
         hdr.loopCount = cast<u32>(loopConstraints.size());
         hdr.linkJointIndexCount = cast<u32>(linkJointIndices.size());
+        hdr.collisionGeomCount = cast<u32>(collisionGeoms.size());
+        hdr.visualGeomCount = cast<u32>(visualGeoms.size());
         hdr.subSteps = subSteps;
         hdr.solverIterations = solverIterations;
         hdr.contactRestitution = contactRestitution;
@@ -2674,6 +2799,11 @@ class PhysicsRigBinaryCodec{
         if(enableSelfCollision) hdr.flags |= s_ArticulationFlagEnableSelfCollision;
         if(enableCcd) hdr.flags |= s_ArticulationFlagEnableCcd;
         if(enableSleep) hdr.flags |= s_ArticulationFlagEnableSleep;
+        if(hasRootTransform){
+            hdr.flags |= s_ArticulationFlagHasRootTransform;
+            hdr.rootTransformPos = rootTransform.position;
+            hdr.rootTransformRot = rootTransform.rotation;
+        }
         AppendPOD(outBinary, hdr);
 
         for(usize li = 0u; li < links.size(); ++li){
@@ -2792,7 +2922,10 @@ class PhysicsRigBinaryCodec{
             AppendPOD(outBinary, lpbin);
         }
 
-        return AppendBinaryVectorPayload(outBinary, linkJointIndices).has_value();
+        if(!AppendBinaryVectorPayload(outBinary, linkJointIndices).has_value())
+            return false;
+        return this.appendArticulationImportedGeoms(collisionGeoms, outBinary)
+            && this.appendArticulationImportedGeoms(visualGeoms, outBinary);
     }
 
     private b8 appendArticulationPayloadReserved(in ArticulationAssetData data, mut Vector<u8> outBinary)const{
@@ -2820,6 +2953,10 @@ class PhysicsRigBinaryCodec{
             data.sleepTimeThreshold,
             data.driveStrengthMultiplier,
             data.linkJointIndices,
+            data.hasRootTransform,
+            data.rootTransform,
+            data.collisionGeoms,
+            data.visualGeoms,
             outBinary
         );
     }
@@ -2850,13 +2987,17 @@ class PhysicsRigBinaryCodec{
         mut f32 sleepAngularThreshold,
         mut f32 sleepTimeThreshold,
         mut f32 driveStrengthMultiplier,
-        mut Vector<u32> linkJointIndices
+        mut Vector<u32> linkJointIndices,
+        mut b8 hasRootTransform,
+        mut Transform3D rootTransform,
+        mut Vector<ArticulationImportedVisualGeom> collisionGeoms,
+        mut Vector<ArticulationImportedVisualGeom> visualGeoms
     )const{
         const Expected<ArticulationPayloadHeaderBinary> hdrRes = ReadPOD<ArticulationPayloadHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value())
             return false;
         in ArticulationPayloadHeaderBinary hdr = hdrRes.value();
-        if(hdr.reserved0 != 0u || hdr.reserved1 != 0u || (hdr.flags & ~s_ArticulationAllFlagsMask) != 0u)
+        if(hdr.reserved0 != 0u || hdr.reserved1 != 0u || hdr.reserved2 != 0u || (hdr.flags & ~s_ArticulationAllFlagsMask) != 0u)
             return false;
 
         const u64 expectedBytes =
@@ -2865,7 +3006,9 @@ class PhysicsRigBinaryCodec{
             + cast<u64>(hdr.tendonCount) * cast<u64>(size_of<ArticulationTendonFullBinary>())
             + cast<u64>(hdr.spatialTendonCount) * cast<u64>(size_of<ArticulationSpatialTendonBinary>())
             + cast<u64>(hdr.loopCount) * cast<u64>(size_of<ArticulationLoopFullBinary>())
-            + cast<u64>(hdr.linkJointIndexCount) * cast<u64>(size_of<u32>());
+            + cast<u64>(hdr.linkJointIndexCount) * cast<u64>(size_of<u32>())
+            + cast<u64>(hdr.collisionGeomCount) * cast<u64>(size_of<ArticulationImportedGeomBinary>())
+            + cast<u64>(hdr.visualGeomCount) * cast<u64>(size_of<ArticulationImportedGeomBinary>());
         if(expectedBytes > cast<u64>(binary.size() - cursor))
             return false;
 
@@ -2890,6 +3033,11 @@ class PhysicsRigBinaryCodec{
         enableSelfCollision = (hdr.flags & s_ArticulationFlagEnableSelfCollision) != 0u;
         enableCcd = (hdr.flags & s_ArticulationFlagEnableCcd) != 0u;
         enableSleep = (hdr.flags & s_ArticulationFlagEnableSleep) != 0u;
+        hasRootTransform = (hdr.flags & s_ArticulationFlagHasRootTransform) != 0u;
+        if(hasRootTransform)
+            rootTransform = Transform3D(VectorSingle(hdr.rootTransformPos), VectorSingle(hdr.rootTransformRot));
+        else
+            rootTransform = Transform3D();
 
         links.clear();
         links.resize(hdr.linkCount);
@@ -3030,6 +3178,10 @@ class PhysicsRigBinaryCodec{
 
         if(!ReadBinaryVectorPayload(binary, hdr.linkJointIndexCount, cursor, linkJointIndices).has_value())
             return false;
+        if(!this.readArticulationImportedGeoms(binary, cursor, hdr.collisionGeomCount, collisionGeoms))
+            return false;
+        if(!this.readArticulationImportedGeoms(binary, cursor, hdr.visualGeomCount, visualGeoms))
+            return false;
 
         return this.validArticulationFields(
             links,
@@ -3049,6 +3201,10 @@ class PhysicsRigBinaryCodec{
             sleepTimeThreshold,
             driveStrengthMultiplier,
             linkJointIndices,
+            hasRootTransform,
+            rootTransform,
+            collisionGeoms,
+            visualGeoms,
             allowEmptyLinks
         );
     }
@@ -3081,14 +3237,18 @@ class PhysicsRigBinaryCodec{
             outData.sleepAngularThreshold,
             outData.sleepTimeThreshold,
             outData.driveStrengthMultiplier,
-            outData.linkJointIndices
+            outData.linkJointIndices,
+            outData.hasRootTransform,
+            outData.rootTransform,
+            outData.collisionGeoms,
+            outData.visualGeoms
         );
     }
 
     public b8 serializeArticulationUnchecked(in ArticulationAssetData data, mut Vector<u8> outBinary)const{
         usize reqBytes = size_of<PhysicsRigAssetHeaderBinary>();
         usize payloadBytes = 0u;
-        if(!this.articulationFieldsPayloadBytes(data.links, data.mimicConstraints, data.tendonConstraints, data.spatialTendons, data.loopConstraints, data.linkJointIndices, payloadBytes) || !this.addPayloadBytes(reqBytes, payloadBytes))
+        if(!this.articulationFieldsPayloadBytes(data.links, data.mimicConstraints, data.tendonConstraints, data.spatialTendons, data.loopConstraints, data.linkJointIndices, data.collisionGeoms, data.visualGeoms, payloadBytes) || !AddPayloadBytes(reqBytes, payloadBytes))
             return false;
         if(!CanStoreValueCount(outBinary, reqBytes))
             return false;
@@ -3156,14 +3316,10 @@ class PhysicsRigBinaryCodec{
             || wheelSlipEventThreshold < 0.0f
         )
             return false;
-        for(usize gi = 0u; gi < s_MaxVehicleForwardGears; ++gi){
-            if(!IsFinite(VectorSingle(e.forwardGearRatios[gi])))
-                return false;
-        }
-        for(usize ax = 0u; ax < s_MaxVehicleAxles; ++ax){
-            if(!IsFinite(VectorSingle(e.axleTorqueSplits[ax])))
-                return false;
-        }
+        if(!AllFiniteF32Span(Span<f32>(e.forwardGearRatios.data(), s_MaxVehicleForwardGears)))
+            return false;
+        if(!AllFiniteF32Span(Span<f32>(e.axleTorqueSplits.data(), s_MaxVehicleAxles)))
+            return false;
         for(usize ti = 0u; ti < e.torqueCurvePoints.size(); ++ti){
             const f32x2u pt = e.torqueCurvePoints[ti];
             if(!IsFinite(VectorSingle(pt.x, pt.y, 0.0f, 0.0f)) || pt.x < 0.0f || pt.y < 0.0f)
@@ -3231,8 +3387,8 @@ class PhysicsRigBinaryCodec{
         if(wheels.size() > cast<usize>(u32.max) || e.torqueCurvePoints.size() > 16u)
             return false;
         outBytes = size_of<VehiclePayloadHeaderBinary>();
-        return this.addPayloadItemsBytes(outBytes, wheels.size(), size_of<VehicleWheelFullBinary>())
-            && this.addPayloadItemsBytes(outBytes, e.torqueCurvePoints.size(), size_of<VehicleTorqueCurvePointBinary>());
+        return AddPayloadItemsBytes(outBytes, wheels.size(), size_of<VehicleWheelFullBinary>())
+            && AddPayloadItemsBytes(outBytes, e.torqueCurvePoints.size(), size_of<VehicleTorqueCurvePointBinary>());
     }
 
     public b8 appendVehicleFieldsReserved(
@@ -3598,7 +3754,7 @@ class PhysicsRigBinaryCodec{
     public b8 serializeVehicleUnchecked(in VehicleAssetData data, mut Vector<u8> outBinary)const{
         usize reqBytes = size_of<PhysicsRigAssetHeaderBinary>();
         usize payloadBytes = 0u;
-        if(!this.vehicleFieldsPayloadBytes(data.engine, data.wheels, payloadBytes) || !this.addPayloadBytes(reqBytes, payloadBytes))
+        if(!this.vehicleFieldsPayloadBytes(data.engine, data.wheels, payloadBytes) || !AddPayloadBytes(reqBytes, payloadBytes))
             return false;
         if(!CanStoreValueCount(outBinary, reqBytes))
             return false;

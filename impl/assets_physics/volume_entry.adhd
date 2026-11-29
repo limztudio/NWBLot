@@ -156,14 +156,57 @@ b8 ReadOptionalPhysicsDepRefList<T>(
     return true;
 }
 
-b8 CollectCompoundSubShapeDeps(
+b8 ReadColliderExtraShapeAssetDeps(
+    in Path file,
+    in MetascriptValue shapeMap,
+    mut PhysicsColliderDepEntry outEntry
+){
+    AssetRef<Mesh> extraMesh;
+    AssetRef<PhysicsMaterialAsset> extraMat;
+    AssetRef<ConvexHullAsset> extraHull;
+    AssetRef<CompoundHullAsset> extraCompoundHull;
+    AssetRef<CollisionMeshAsset> extraCollisionMesh;
+    AssetRef<HeightfieldAsset> extraHeightfield;
+    AssetRef<SdfAsset> extraSdf;
+    AssetRef<ChainShapeAsset> extraChain;
+    AssetRef<CompoundShapeAsset> extraCompoundShape;
+    if(
+        !ReadOptionalPhysicsDepRef<Mesh>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "mesh_asset", extraMesh)
+        || !ReadOptionalPhysicsDepRef<PhysicsMaterialAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "material_asset", extraMat)
+        || !ReadOptionalPhysicsDepRef<ConvexHullAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "convex_hull_asset", extraHull)
+        || !ReadOptionalPhysicsDepRef<CompoundHullAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "compound_hull_asset", extraCompoundHull)
+        || !ReadOptionalPhysicsDepRef<CollisionMeshAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "collision_mesh_asset", extraCollisionMesh)
+        || !ReadOptionalPhysicsDepRef<HeightfieldAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "heightfield_asset", extraHeightfield)
+        || !ReadOptionalPhysicsDepRef<SdfAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "sdf_asset", extraSdf)
+        || !ReadOptionalPhysicsDepRef<ChainShapeAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "chain_asset", extraChain)
+        || !ReadOptionalPhysicsDepRef<CompoundShapeAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "compound_shape_asset", extraCompoundShape)
+    )
+        return false;
+    if(extraMesh.valid()) outEntry.extraMeshAssets.push_back(extraMesh);
+    if(extraMat.valid()) outEntry.extraMaterialAssets.push_back(extraMat);
+    if(extraHull.valid()) outEntry.extraConvexHullAssets.push_back(extraHull);
+    if(extraCompoundHull.valid()) outEntry.extraCompoundHullAssets.push_back(extraCompoundHull);
+    if(extraCollisionMesh.valid()) outEntry.extraCollisionMeshAssets.push_back(extraCollisionMesh);
+    if(extraHeightfield.valid()) outEntry.extraHeightfieldAssets.push_back(extraHeightfield);
+    if(extraSdf.valid()) outEntry.extraSdfAssets.push_back(extraSdf);
+    if(extraChain.valid()) outEntry.extraChainAssets.push_back(extraChain);
+    if(extraCompoundShape.valid()) outEntry.extraCompoundShapeAssets.push_back(extraCompoundShape);
+    return true;
+}
+
+b8 CollectCompoundSubShapeDepsWithDepth(
     in Path file,
     in MetascriptValue mapVal,
+    in u32 depth,
     mut PhysicsColliderDepEntry entry
 ){
     const Optional<in MetascriptValue> subsOpt = mapVal.borrowField("compound_sub_shapes");
     if(!subsOpt.has_value())
         return true;
+    if(depth >= 7u){
+        error("{} '{}': compound_sub_shapes recursion depth exceeds limit", s_ColliderComponentDiagnosticPrefix, PathToString(file));
+        return false;
+    }
     if(!subsOpt.value().isList()){
         error("{} '{}': field 'compound_sub_shapes' must be a list of sub-shape maps", s_ColliderComponentDiagnosticPrefix, PathToString(file));
         return false;
@@ -175,33 +218,10 @@ b8 CollectCompoundSubShapeDeps(
             error("{} '{}': 'compound_sub_shapes[{}]' must be a map", s_ColliderComponentDiagnosticPrefix, PathToString(file), i);
             return false;
         }
-        AssetRef<PhysicsMaterialAsset> subMat;
-        AssetRef<ConvexHullAsset> subHull;
-        AssetRef<Mesh> subMesh;
-        AssetRef<CollisionMeshAsset> subCollisionMesh;
-        AssetRef<ChainShapeAsset> subChain;
-        AssetRef<SdfAsset> subSdf;
-        if(
-            !ReadOptionalPhysicsDepRef<PhysicsMaterialAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "material_asset", subMat)
-            || !ReadOptionalPhysicsDepRef<ConvexHullAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "convex_hull_asset", subHull)
-            || !ReadOptionalPhysicsDepRef<Mesh>(file, item, s_ColliderComponentDiagnosticPrefix, "mesh_asset", subMesh)
-            || !ReadOptionalPhysicsDepRef<CollisionMeshAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "collision_mesh_asset", subCollisionMesh)
-            || !ReadOptionalPhysicsDepRef<ChainShapeAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "chain_asset", subChain)
-            || !ReadOptionalPhysicsDepRef<SdfAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "sdf_asset", subSdf)
-        )
+        if(!ReadColliderExtraShapeAssetDeps(file, item, entry))
             return false;
-        if(subMat.valid())
-            entry.extraMaterialAssets.push_back(subMat);
-        if(subHull.valid())
-            entry.extraConvexHullAssets.push_back(subHull);
-        if(subMesh.valid())
-            entry.extraMeshAssets.push_back(subMesh);
-        if(subCollisionMesh.valid())
-            entry.extraCollisionMeshAssets.push_back(subCollisionMesh);
-        if(subChain.valid())
-            entry.extraChainAssets.push_back(subChain);
-        if(subSdf.valid())
-            entry.extraSdfAssets.push_back(subSdf);
+        if(!CollectCompoundSubShapeDepsWithDepth(file, item, depth + 1u, entry))
+            return false;
     }
     return true;
 }
@@ -231,7 +251,7 @@ b8 ReadColliderShapeMapAssetDeps(
         && ReadOptionalPhysicsDepRef<CompoundShapeAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "compound_shape_asset", outCompoundShape)
         && ReadOptionalPhysicsDepRefList<PhysicsMaterialAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "heightfield_material_assets", outEntry.extraMaterialAssets)
         && ReadOptionalPhysicsDepRefList<PhysicsMaterialAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "chain_material_assets", outEntry.extraMaterialAssets)
-        && CollectCompoundSubShapeDeps(file, shapeMap, outEntry);
+        && CollectCompoundSubShapeDepsWithDepth(file, shapeMap, 0u, outEntry);
 }
 
 Expected<PhysicsColliderDepEntry> ParseColliderDepEntry(in Name virtualPath, in Path file, in MetascriptValue value){
@@ -269,48 +289,13 @@ Expected<PhysicsColliderDepEntry> ParseColliderDepEntry(in Name virtualPath, in 
                 error("{} '{}': 'extra_shapes[{}]' must be a map", s_ColliderComponentDiagnosticPrefix, PathToString(file), i);
                 return MakeUnexpected(Failure());
             }
-            AssetRef<Mesh> extraMesh;
-            AssetRef<PhysicsMaterialAsset> extraMat;
-            AssetRef<ConvexHullAsset> extraHull;
-            AssetRef<CompoundHullAsset> extraCompoundHull;
-            AssetRef<CollisionMeshAsset> extraCollisionMesh;
-            AssetRef<HeightfieldAsset> extraHeightfield;
-            AssetRef<SdfAsset> extraSdf;
-            AssetRef<ChainShapeAsset> extraChain;
-            AssetRef<CompoundShapeAsset> extraCompoundShape;
-            if(!ReadColliderShapeMapAssetDeps(
-                file,
-                item,
-                extraMesh,
-                extraMat,
-                extraHull,
-                extraCompoundHull,
-                extraCollisionMesh,
-                extraHeightfield,
-                extraSdf,
-                extraChain,
-                extraCompoundShape,
-                entry
-            ))
+            if(
+                !ReadColliderExtraShapeAssetDeps(file, item, entry)
+                || !ReadOptionalPhysicsDepRefList<PhysicsMaterialAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "heightfield_material_assets", entry.extraMaterialAssets)
+                || !ReadOptionalPhysicsDepRefList<PhysicsMaterialAsset>(file, item, s_ColliderComponentDiagnosticPrefix, "chain_material_assets", entry.extraMaterialAssets)
+                || !CollectCompoundSubShapeDepsWithDepth(file, item, 0u, entry)
+            )
                 return MakeUnexpected(Failure());
-            if(extraMesh.valid())
-                entry.extraMeshAssets.push_back(extraMesh);
-            if(extraMat.valid())
-                entry.extraMaterialAssets.push_back(extraMat);
-            if(extraHull.valid())
-                entry.extraConvexHullAssets.push_back(extraHull);
-            if(extraCompoundHull.valid())
-                entry.extraCompoundHullAssets.push_back(extraCompoundHull);
-            if(extraCollisionMesh.valid())
-                entry.extraCollisionMeshAssets.push_back(extraCollisionMesh);
-            if(extraHeightfield.valid())
-                entry.extraHeightfieldAssets.push_back(extraHeightfield);
-            if(extraSdf.valid())
-                entry.extraSdfAssets.push_back(extraSdf);
-            if(extraChain.valid())
-                entry.extraChainAssets.push_back(extraChain);
-            if(extraCompoundShape.valid())
-                entry.extraCompoundShapeAssets.push_back(extraCompoundShape);
         }
     }
     return entry;

@@ -18,6 +18,54 @@ groupshared uint4 s_LargeFilter[NWB_PHYSICS_WORKGROUP_SIZE];
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void nwbPhysicsBroadphaseLoadLargeTile(
+    const uint localTid,
+    const uint listPos,
+    const uint listLimit,
+    const uint largeListSlot,
+    const uint listOffset,
+    const uint shapeAabbSlot,
+    const uint shapeSlot
+){
+    if(listPos < listLimit){
+        const uint lIdx = g_NwbPhysicsUintBuffers[largeListSlot][listOffset + listPos];
+        s_LargeIdx[localTid] = lIdx;
+        s_LargeMin[localTid] = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][lIdx * 2u + 0u].xyz;
+        s_LargeMax[localTid] = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][lIdx * 2u + 1u].xyz;
+        s_LargeMeta[localTid] = g_NwbPhysicsShapeProxyBuffers[shapeSlot][lIdx].bodyIndexTypeShape;
+        s_LargeFilter[localTid] = g_NwbPhysicsShapeProxyBuffers[shapeSlot][lIdx].filterData;
+    }
+}
+
+void nwbPhysicsBroadphaseEmitAabbRange(
+    const uint startB,
+    const uint endB,
+    const uint idxA,
+    const uint bodyA,
+    const float3 minA,
+    const float3 maxA,
+    const uint4 metaA,
+    const uint4 filterA,
+    const uint shapeAabbSlot,
+    const uint shapeSlot,
+    const uint nonCollideSlot,
+    const uint nonCollideMask,
+    const uint pairSlot,
+    const uint surfacePairSlot,
+    const uint counterSlot,
+    const uint maxPairs
+){
+    for(uint idxB = startB; idxB < endB; ++idxB){
+        const float4 aabb0B = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxB * 2u + 0u];
+        const float4 aabb1B = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxB * 2u + 1u];
+        if(bodyA == asuint(aabb1B.w) || !nwbPhysicsAabbOverlaps(minA, maxA, aabb0B.xyz, aabb1B.xyz))
+            continue;
+        const uint4 metaB = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].bodyIndexTypeShape;
+        const uint4 filterB = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].filterData;
+        nwbPhysicsTryEmitBroadphasePair(idxA, metaA, filterA, idxB, metaB, filterB, nonCollideSlot, nonCollideMask, pairSlot, surfacePairSlot, counterSlot, maxPairs);
+    }
+}
+
 [require(spvGroupNonUniform, spvGroupNonUniformBallot)]
 [numthreads(NWB_PHYSICS_WORKGROUP_SIZE, 1, 1)]
 void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV_GroupThreadID){
@@ -409,15 +457,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
 
         const uint largeCount = min(g_NwbPhysicsUintBuffers[largeListSlot][0u], totalShapeCount);
         for(uint tileBase = 0u; tileBase < largeCount; tileBase += NWB_PHYSICS_WORKGROUP_SIZE){
-            const uint listPos = tileBase + groupThreadID.x;
-            if(listPos < largeCount){
-                const uint lIdx = g_NwbPhysicsUintBuffers[largeListSlot][2u + listPos];
-                s_LargeIdx[groupThreadID.x] = lIdx;
-                s_LargeMin[groupThreadID.x] = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][lIdx * 2u + 0u].xyz;
-                s_LargeMax[groupThreadID.x] = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][lIdx * 2u + 1u].xyz;
-                s_LargeMeta[groupThreadID.x] = g_NwbPhysicsShapeProxyBuffers[shapeSlot][lIdx].bodyIndexTypeShape;
-                s_LargeFilter[groupThreadID.x] = g_NwbPhysicsShapeProxyBuffers[shapeSlot][lIdx].filterData;
-            }
+            nwbPhysicsBroadphaseLoadLargeTile(groupThreadID.x, tileBase + groupThreadID.x, largeCount, largeListSlot, 2u, shapeAabbSlot, shapeSlot);
             GroupMemoryBarrierWithGroupSync();
 
             if(active && !isLargeA){
@@ -460,15 +500,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         }
 
         for(uint tileBase = 0u; tileBase < awakeLargeCount; tileBase += NWB_PHYSICS_WORKGROUP_SIZE){
-            const uint listPos = tileBase + groupThreadID.x;
-            if(listPos < awakeLargeCount){
-                const uint lIdx = g_NwbPhysicsUintBuffers[largeListSlot][2u + totalShapeCount + listPos];
-                s_LargeIdx[groupThreadID.x] = lIdx;
-                s_LargeMin[groupThreadID.x] = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][lIdx * 2u + 0u].xyz;
-                s_LargeMax[groupThreadID.x] = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][lIdx * 2u + 1u].xyz;
-                s_LargeMeta[groupThreadID.x] = g_NwbPhysicsShapeProxyBuffers[shapeSlot][lIdx].bodyIndexTypeShape;
-                s_LargeFilter[groupThreadID.x] = g_NwbPhysicsShapeProxyBuffers[shapeSlot][lIdx].filterData;
-            }
+            nwbPhysicsBroadphaseLoadLargeTile(groupThreadID.x, tileBase + groupThreadID.x, awakeLargeCount, largeListSlot, 2u + totalShapeCount, shapeAabbSlot, shapeSlot);
             GroupMemoryBarrierWithGroupSync();
 
             if(active){
@@ -506,24 +538,8 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const uint4 metaA = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idx].bodyIndexTypeShape;
         const uint4 filterA = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idx].filterData;
 
-        for(uint idxB = 0u; idxB < awakeOffset; ++idxB){
-            const float4 aabb0B = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxB * 2u + 0u];
-            const float4 aabb1B = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxB * 2u + 1u];
-            if(bodyA == asuint(aabb1B.w) || !nwbPhysicsAabbOverlaps(minA, maxA, aabb0B.xyz, aabb1B.xyz))
-                continue;
-            const uint4 metaB = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].bodyIndexTypeShape;
-            const uint4 filterB = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].filterData;
-            nwbPhysicsTryEmitBroadphasePair(idx, metaA, filterA, idxB, metaB, filterB, nonCollideSlot, nonCollideMask, pairSlot, surfacePairSlot, counterSlot, maxPairs);
-        }
-        for(uint idxB = idx + 1u; idxB < totalShapeCount; ++idxB){
-            const float4 aabb0B = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxB * 2u + 0u];
-            const float4 aabb1B = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxB * 2u + 1u];
-            if(bodyA == asuint(aabb1B.w) || !nwbPhysicsAabbOverlaps(minA, maxA, aabb0B.xyz, aabb1B.xyz))
-                continue;
-            const uint4 metaB = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].bodyIndexTypeShape;
-            const uint4 filterB = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].filterData;
-            nwbPhysicsTryEmitBroadphasePair(idx, metaA, filterA, idxB, metaB, filterB, nonCollideSlot, nonCollideMask, pairSlot, surfacePairSlot, counterSlot, maxPairs);
-        }
+        nwbPhysicsBroadphaseEmitAabbRange(0u, awakeOffset, idx, bodyA, minA, maxA, metaA, filterA, shapeAabbSlot, shapeSlot, nonCollideSlot, nonCollideMask, pairSlot, surfacePairSlot, counterSlot, maxPairs);
+        nwbPhysicsBroadphaseEmitAabbRange(idx + 1u, totalShapeCount, idx, bodyA, minA, maxA, metaA, filterA, shapeAabbSlot, shapeSlot, nonCollideSlot, nonCollideMask, pairSlot, surfacePairSlot, counterSlot, maxPairs);
     }
 }
 

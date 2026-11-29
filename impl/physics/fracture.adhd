@@ -929,16 +929,6 @@ b8 BuildCenteredChunkSpecFromLocalPtsWithScratch(
     return true;
 }
 
-b8 BuildCenteredChunkSpecFromLocalPts(
-    in Span<f32x4> localPts,
-    in f32 hullRadius,
-    in u32 cellIndex,
-    mut FractureChunkSpec outSpec
-){
-    FractureChunkSpecScratch scratch;
-    return BuildCenteredChunkSpecFromLocalPtsWithScratch(localPts, hullRadius, cellIndex, scratch, outSpec);
-}
-
 Expected<FractureSlicePairResult> SliceConvexHullByPlane(
     in HullShape sourceHull,
     in FractureSlicePlane plane,
@@ -963,9 +953,10 @@ Expected<FractureSlicePairResult> SliceConvexHullByPlane(
     Vector<f32x4> posPts;
     ClipPolyhedronPtsByPlane(Span<f32x4>(verts), Span<u32>(edges), planeN, plane.normalOffset.w, negPts, posPts);
 
+    FractureChunkSpecScratch specScratch;
     FractureSlicePairResult res;
-    res.hasNeg = BuildCenteredChunkSpecFromLocalPts(Span<f32x4>(negPts), hullRadius, 0u, res.negChunk);
-    res.hasPos = BuildCenteredChunkSpecFromLocalPts(Span<f32x4>(posPts), hullRadius, 1u, res.posChunk);
+    res.hasNeg = BuildCenteredChunkSpecFromLocalPtsWithScratch(Span<f32x4>(negPts), hullRadius, 0u, specScratch, res.negChunk);
+    res.hasPos = BuildCenteredChunkSpecFromLocalPtsWithScratch(Span<f32x4>(posPts), hullRadius, 1u, specScratch, res.posChunk);
     if(!res.hasNeg && !res.hasPos)
         return MakeUnexpected(Failure());
 
@@ -2635,6 +2626,69 @@ void ComputeChunkMeshSpatialBounds(
     outMaxRadSq = maxRadSq;
 }
 
+i32 StepPingPongClipMeshByPlane(
+    in FractureChunkMesh baseMesh,
+    in VectorSingle planeN,
+    in f32 planeD,
+    in f32 interiorUvScale,
+    in VectorSingle boundsOrigin,
+    mut FractureMeshClipScratch clipScratch,
+    mut FractureChunkMesh workA,
+    mut FractureChunkMesh workB,
+    mut b8 useBase,
+    mut b8 useA,
+    mut VectorSingle curMin,
+    mut VectorSingle curMax,
+    mut f32 curMaxRadSq
+){
+    const VectorSingle negMask = VectorLess(planeN, VectorZero());
+    const VectorSingle maxDotPt = VectorSelect(curMax, curMin, negMask);
+    const VectorSingle minDotPt = VectorSelect(curMin, curMax, negMask);
+    if(Vector3Dot(planeN, maxDotPt).x - planeD <= 1.0e-5f)
+        return 0;
+    if(Vector3Dot(planeN, minDotPt).x - planeD >= -1.0e-5f)
+        return -1;
+
+    if(useBase){
+        if(!ClipTriangleMeshByPlaneNegOnlyWithOptions(baseMesh, planeN, planeD, interiorUvScale, false, clipScratch, workA))
+            return -1;
+        useBase = false;
+        useA = true;
+        ComputeChunkMeshSpatialBounds(Span<f32x3u>(workA.positions.data(), workA.positions.size()), boundsOrigin, curMin, curMax, curMaxRadSq);
+    }
+    else if(useA){
+        if(!ClipTriangleMeshByPlaneNegOnlyWithOptions(workA, planeN, planeD, interiorUvScale, false, clipScratch, workB))
+            return -1;
+        useA = false;
+        ComputeChunkMeshSpatialBounds(Span<f32x3u>(workB.positions.data(), workB.positions.size()), boundsOrigin, curMin, curMax, curMaxRadSq);
+    }
+    else{
+        if(!ClipTriangleMeshByPlaneNegOnlyWithOptions(workB, planeN, planeD, interiorUvScale, false, clipScratch, workA))
+            return -1;
+        useA = true;
+        ComputeChunkMeshSpatialBounds(Span<f32x3u>(workA.positions.data(), workA.positions.size()), boundsOrigin, curMin, curMax, curMaxRadSq);
+    }
+    return 1;
+}
+
+void TryBuildNormalizedFractureBaseMesh(
+    in FractureChunkMesh baseMesh,
+    in b8 hasNormals,
+    in f32 planeD,
+    in f32 interiorUvScale,
+    mut FractureChunkMesh outNormalizedMesh,
+    mut b8 outHasNormalized
+){
+    outHasNormalized = false;
+    if(!hasNormals){
+        FractureMeshClipScratch normScratch;
+        if(ClipTriangleMeshByPlaneNegOnlyWithOptions(baseMesh, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), planeD, interiorUvScale, false, normScratch, outNormalizedMesh)){
+            FinalizeFractureChunkMeshVolume(outNormalizedMesh);
+            outHasNormalized = true;
+        }
+    }
+}
+
 void BuildVoronoiSiteChunkMesh(
     in FractureChunkMesh baseMesh,
     in FractureChunkMesh normalizedBaseMesh,
@@ -2678,40 +2732,12 @@ void BuildVoronoiSiteChunkMesh(
         const VectorSingle mid = (siteI + siteJ) * 0.5f;
         const f32 bisD = Vector3Dot(bisN, mid).x;
 
-        const VectorSingle negMask = VectorLess(bisN, VectorZero());
-        const VectorSingle maxDotPt = VectorSelect(curMax, curMin, negMask);
-        const VectorSingle minDotPt = VectorSelect(curMin, curMax, negMask);
-        if(Vector3Dot(bisN, maxDotPt).x - bisD <= 1.0e-5f)
+        const i32 clipStep = StepPingPongClipMeshByPlane(baseMesh, bisN, bisD, interiorUvScale, siteI, clipScratch, workA, workB, useBase, useA, curMin, curMax, curMaxRadSq);
+        if(clipStep == 0)
             continue;
-        if(Vector3Dot(bisN, minDotPt).x - bisD >= -1.0e-5f){
+        if(clipStep < 0){
             ok = false;
             break;
-        }
-
-        if(useBase){
-            if(!ClipTriangleMeshByPlaneNegOnlyWithOptions(baseMesh, bisN, bisD, interiorUvScale, false, clipScratch, workA)){
-                ok = false;
-                break;
-            }
-            useBase = false;
-            useA = true;
-            ComputeChunkMeshSpatialBounds(Span<f32x3u>(workA.positions.data(), workA.positions.size()), siteI, curMin, curMax, curMaxRadSq);
-        }
-        else if(useA){
-            if(!ClipTriangleMeshByPlaneNegOnlyWithOptions(workA, bisN, bisD, interiorUvScale, false, clipScratch, workB)){
-                ok = false;
-                break;
-            }
-            useA = false;
-            ComputeChunkMeshSpatialBounds(Span<f32x3u>(workB.positions.data(), workB.positions.size()), siteI, curMin, curMax, curMaxRadSq);
-        }
-        else{
-            if(!ClipTriangleMeshByPlaneNegOnlyWithOptions(workB, bisN, bisD, interiorUvScale, false, clipScratch, workA)){
-                ok = false;
-                break;
-            }
-            useA = true;
-            ComputeChunkMeshSpatialBounds(Span<f32x3u>(workA.positions.data(), workA.positions.size()), siteI, curMin, curMax, curMaxRadSq);
         }
     }
     if(!ok)
@@ -2749,6 +2775,43 @@ void BuildVoronoiSiteChunkMesh(
     }
 }
 
+void BuildFractureBaseChunkMesh(
+    in Span<f32x3u> positions,
+    in Span<u32> indices,
+    in Span<f32x2u> uv0,
+    in Span<f32x3u> normals,
+    mut FractureChunkMesh outBaseMesh,
+    mut b8 outHasNormals
+){
+    outBaseMesh = FractureChunkMesh();
+    const b8 hasUv = uv0.size() == positions.size();
+    outHasNormals = normals.size() == positions.size();
+    outBaseMesh.positions.resize(positions.size());
+    if(outHasNormals){
+        outBaseMesh.normals.resize(positions.size(), f32x3u(0.0f, 1.0f, 0.0f));
+        outBaseMesh.tangents.resize(positions.size(), f32x4(1.0f, 0.0f, 0.0f, 1.0f));
+    }
+    outBaseMesh.uv0.resize(positions.size(), f32x2u(0.0f, 0.0f));
+    for(usize i = 0u; i < positions.size(); ++i){
+        outBaseMesh.positions[i] = positions[i];
+        if(outHasNormals){
+            const VectorSingle nVec = SafeNormalizeVec3(VectorSingle(normals[i], 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            VectorSingle tU(1.0f, 0.0f, 0.0f, 0.0f);
+            VectorSingle tV(0.0f, 0.0f, 1.0f, 0.0f);
+            ComputeTangentBasis(nVec, tU, tV);
+            outBaseMesh.normals[i] = f32x3u(nVec.x, nVec.y, nVec.z);
+            outBaseMesh.tangents[i] = f32x4(tU, 1.0f);
+        }
+        if(hasUv)
+            outBaseMesh.uv0[i] = uv0[i];
+    }
+    outBaseMesh.indices.resize(indices.size());
+    for(usize i = 0u; i < indices.size(); ++i)
+        outBaseMesh.indices[i] = indices[i];
+    outBaseMesh.triangleMaterialIndices.assign(indices.size() / 3u, 0u);
+    FinalizeFractureChunkMeshVolume(outBaseMesh);
+}
+
 b8 GenerateVoronoiFractureMeshesWithScheduler(
     in Span<f32x3u> positions,
     in Span<u32> indices,
@@ -2784,43 +2847,13 @@ b8 GenerateVoronoiFractureMeshesWithScheduler(
     const u32 siteCount = cast<u32>(sites.size());
 
     FractureChunkMesh baseMesh;
-    const b8 hasUv = uv0.size() == positions.size();
-    const b8 hasNormals = normals.size() == positions.size();
-    baseMesh.positions.resize(positions.size());
-    if(hasNormals){
-        baseMesh.normals.resize(positions.size(), f32x3u(0.0f, 1.0f, 0.0f));
-        baseMesh.tangents.resize(positions.size(), f32x4(1.0f, 0.0f, 0.0f, 1.0f));
-    }
-    baseMesh.uv0.resize(positions.size(), f32x2u(0.0f, 0.0f));
-    for(usize i = 0u; i < positions.size(); ++i){
-        baseMesh.positions[i] = positions[i];
-        if(hasNormals){
-            const VectorSingle nVec = SafeNormalizeVec3(VectorSingle(normals[i], 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            VectorSingle tU(1.0f, 0.0f, 0.0f, 0.0f);
-            VectorSingle tV(0.0f, 0.0f, 1.0f, 0.0f);
-            ComputeTangentBasis(nVec, tU, tV);
-            baseMesh.normals[i] = f32x3u(nVec.x, nVec.y, nVec.z);
-            baseMesh.tangents[i] = f32x4(tU, 1.0f);
-        }
-        if(hasUv)
-            baseMesh.uv0[i] = uv0[i];
-    }
-    baseMesh.indices.resize(indices.size());
-    for(usize i = 0u; i < indices.size(); ++i)
-        baseMesh.indices[i] = indices[i];
-    baseMesh.triangleMaterialIndices.assign(indices.size() / 3u, 0u);
-    FinalizeFractureChunkMeshVolume(baseMesh);
+    b8 hasNormals = false;
+    BuildFractureBaseChunkMesh(positions, indices, uv0, normals, baseMesh, hasNormals);
     const f32 minChunkVol = Max(0.0f, params.minChunkVolumeRatio) * Max(1.0e-6f, baseMesh.volume);
 
     FractureChunkMesh normalizedBaseMesh;
     b8 hasNormalizedBase = false;
-    if(!hasNormals){
-        FractureMeshClipScratch normScratch;
-        if(ClipTriangleMeshByPlaneNegOnlyWithOptions(baseMesh, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), boxMax.y + 1.0f, interiorUvScale, false, normScratch, normalizedBaseMesh)){
-            FinalizeFractureChunkMeshVolume(normalizedBaseMesh);
-            hasNormalizedBase = true;
-        }
-    }
+    TryBuildNormalizedFractureBaseMesh(baseMesh, hasNormals, boxMax.y + 1.0f, interiorUvScale, normalizedBaseMesh, hasNormalizedBase);
 
     Vector<FractureChunkMesh> siteMeshes(siteCount);
     Vector<u8> siteValid;
@@ -2930,6 +2963,96 @@ b8 GenerateVoronoiFractureMeshes(
     return GenerateVoronoiFractureMeshesWithScheduler(positions, indices, uv0, normals, params, interiorUvScale, serialScheduler, outChunkMeshes);
 }
 
+b8 GenerateFractureMeshesFromChunks(
+    in Span<f32x3u> positions,
+    in Span<u32> indices,
+    in Span<f32x2u> uv0,
+    in Span<f32x3u> normals,
+    in Span<FractureChunkSpec> chunks,
+    in f32 interiorUvScale,
+    mut Vector<FractureChunkMesh> outChunkMeshes
+){
+    outChunkMeshes.clear();
+    if(positions.empty() || indices.size() < 3u || chunks.empty())
+        return false;
+
+    FractureChunkMesh baseMesh;
+    b8 hasNormals = false;
+    BuildFractureBaseChunkMesh(positions, indices, uv0, normals, baseMesh, hasNormals);
+    if(baseMesh.positions.empty() || baseMesh.indices.size() < 3u)
+        return false;
+
+    VectorSingle baseMin(0.0f);
+    VectorSingle baseMax(0.0f);
+    f32 unusedRadSq = 0.0f;
+    ComputeChunkMeshSpatialBounds(Span<f32x3u>(baseMesh.positions.data(), baseMesh.positions.size()), VectorZero(), baseMin, baseMax, unusedRadSq);
+
+    FractureChunkMesh normalizedBaseMesh;
+    b8 hasNormalizedBase = false;
+    TryBuildNormalizedFractureBaseMesh(baseMesh, hasNormals, baseMax.y + 1.0f, interiorUvScale, normalizedBaseMesh, hasNormalizedBase);
+
+    outChunkMeshes.resize(chunks.size());
+    FractureMeshClipScratch clipScratch;
+    FractureChunkMesh workA;
+    FractureChunkMesh workB;
+    f32 totalVol = 0.0f;
+    b8 anyValid = false;
+    for(usize ci = 0u; ci < chunks.size(); ++ci){
+        in HullShape hull = chunks[ci].hull;
+        if(hull.facePlanes.empty()){
+            outChunkMeshes[ci] = FractureChunkMesh();
+            continue;
+        }
+        VectorSingle curMin = baseMin;
+        VectorSingle curMax = baseMax;
+        b8 useBase = true;
+        b8 useA = true;
+        b8 survived = true;
+        for(usize fi = 0u; fi < hull.facePlanes.size(); ++fi){
+            in Plane3D hp = hull.facePlanes[fi];
+            const VectorSingle planeVec(hp.normalOffset);
+            const VectorSingle planeN = SafeNormalizeVec3(VectorSetW(planeVec, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            const f32 planeD = VectorGetW(planeVec);
+            const i32 clipStep = StepPingPongClipMeshByPlane(baseMesh, planeN, planeD, interiorUvScale, VectorZero(), clipScratch, workA, workB, useBase, useA, curMin, curMax, unusedRadSq);
+            if(clipStep == 0)
+                continue;
+            if(clipStep < 0){
+                survived = false;
+                break;
+            }
+        }
+        outChunkMeshes[ci] = FractureChunkMesh();
+        if(!survived)
+            continue;
+        if(useBase){
+            if(hasNormalizedBase)
+                outChunkMeshes[ci] = normalizedBaseMesh;
+            else
+                outChunkMeshes[ci] = baseMesh;
+            totalVol += Max(0.0f, outChunkMeshes[ci].volume);
+            anyValid = true;
+        }
+        else if(useA && workA.indices.size() >= 3u){
+            FinalizeFractureChunkMeshVolume(workA);
+            totalVol += Max(0.0f, workA.volume);
+            outChunkMeshes[ci] = workA;
+            anyValid = true;
+        }
+        else if(!useA && workB.indices.size() >= 3u){
+            FinalizeFractureChunkMeshVolume(workB);
+            totalVol += Max(0.0f, workB.volume);
+            outChunkMeshes[ci] = workB;
+            anyValid = true;
+        }
+    }
+    if(anyValid && totalVol > 1.0e-7f){
+        const f32 invTotalVol = 1.0f / totalVol;
+        for(usize ci = 0u; ci < outChunkMeshes.size(); ++ci)
+            outChunkMeshes[ci].massFraction = Max(0.0f, outChunkMeshes[ci].volume) * invTotalVol;
+    }
+    return anyValid;
+}
+
 
 class UnifiedFractureChunk{
     public FractureChunkMesh mesh;
@@ -2940,6 +3063,41 @@ class UnifiedFractureResult{
     public Vector<UnifiedFractureChunk> chunks;
     public Vector<FractureNeighborPair> neighborPairs;
     public f32 totalVolume = 0.0f;
+}
+
+void AccumulateHullVerticesNearOtherHull(
+    in HullShape srcHull,
+    in VectorSingle srcCenter,
+    in HullShape otherHull,
+    in VectorSingle otherCenter,
+    in f32 adjTol,
+    mut VectorSingle nearSum,
+    mut VectorSingle nearMin,
+    mut VectorSingle nearMax,
+    mut u32 nearCount
+){
+    if(otherHull.facePlanes.empty())
+        return;
+    for(usize vi = 0u; vi < srcHull.vertices.size(); ++vi){
+        const VectorSingle pRoot = VectorSingle(srcHull.vertices[vi], 0.0f) + srcCenter;
+        const VectorSingle pInOther = pRoot - otherCenter;
+        f32 maxSigned = -s_MaxF32;
+        for(usize fi = 0u; fi < otherHull.facePlanes.size(); ++fi){
+            in Plane3D hp = otherHull.facePlanes[fi];
+            const f32 d = Vector3Dot(VectorSingle(hp.normalOffset, 0.0f), pInOther).x - hp.normalOffset.w;
+            if(d > maxSigned){
+                maxSigned = d;
+                if(maxSigned > adjTol)
+                    break;
+            }
+        }
+        if(maxSigned <= adjTol){
+            nearSum = nearSum + pRoot;
+            nearMin = Min(nearMin, pRoot);
+            nearMax = Max(nearMax, pRoot);
+            ++nearCount;
+        }
+    }
 }
 
 b8 TryComputeChunkPairAdjacency(
@@ -2971,50 +3129,8 @@ b8 TryComputeChunkPairAdjacency(
 
     in HullShape hA = specA.hull;
     in HullShape hB = specB.hull;
-    if(!hB.facePlanes.empty()){
-        for(usize vi = 0u; vi < hA.vertices.size(); ++vi){
-            const VectorSingle pRoot = VectorSingle(hA.vertices[vi], 0.0f) + cA;
-            const VectorSingle pInB = pRoot - cB;
-            f32 maxSigned = -s_MaxF32;
-            for(usize fi = 0u; fi < hB.facePlanes.size(); ++fi){
-                in Plane3D hp = hB.facePlanes[fi];
-                const f32 d = Vector3Dot(VectorSingle(hp.normalOffset, 0.0f), pInB).x - hp.normalOffset.w;
-                if(d > maxSigned){
-                    maxSigned = d;
-                    if(maxSigned > adjTol)
-                        break;
-                }
-            }
-            if(maxSigned <= adjTol){
-                nearSum = nearSum + pRoot;
-                nearMin = Min(nearMin, pRoot);
-                nearMax = Max(nearMax, pRoot);
-                ++nearCount;
-            }
-        }
-    }
-    if(!hA.facePlanes.empty()){
-        for(usize vi = 0u; vi < hB.vertices.size(); ++vi){
-            const VectorSingle pRoot = VectorSingle(hB.vertices[vi], 0.0f) + cB;
-            const VectorSingle pInA = pRoot - cA;
-            f32 maxSigned = -s_MaxF32;
-            for(usize fi = 0u; fi < hA.facePlanes.size(); ++fi){
-                in Plane3D hp = hA.facePlanes[fi];
-                const f32 d = Vector3Dot(VectorSingle(hp.normalOffset, 0.0f), pInA).x - hp.normalOffset.w;
-                if(d > maxSigned){
-                    maxSigned = d;
-                    if(maxSigned > adjTol)
-                        break;
-                }
-            }
-            if(maxSigned <= adjTol){
-                nearSum = nearSum + pRoot;
-                nearMin = Min(nearMin, pRoot);
-                nearMax = Max(nearMax, pRoot);
-                ++nearCount;
-            }
-        }
-    }
+    AccumulateHullVerticesNearOtherHull(hA, cA, hB, cB, adjTol, nearSum, nearMin, nearMax, nearCount);
+    AccumulateHullVerticesNearOtherHull(hB, cB, hA, cA, adjTol, nearSum, nearMin, nearMax, nearCount);
 
     if(nearCount == 0u){
         const f32 adjTolSq = adjTol * adjTol;
@@ -3414,6 +3530,19 @@ class FractureSplitEvent{
     public f32 impactImpulse = 0.0f;
 }
 
+enum<u8> FractureDebrisExpireMode{
+    Despawn = 0u,
+    FreezeStatic = 1u,
+    kCount
+}
+
+class FractureDebrisPolicy{
+    public u32 maxDetachedCount = 0u;
+    public f32 maxLifetimeSec = 0.0f;
+    public f32 sleepFreezeAgeSec = 0.0f;
+    public FractureDebrisExpireMode expireMode = FractureDebrisExpireMode::Despawn;
+}
+
 class FractureSubCluster{
     public BodyId bodyId;
     public ShapeId shapeId;
@@ -3451,6 +3580,319 @@ u64 PackFractureBodyIdKey(in BodyId id){
     return (cast<u64>(id.index) << 32u) | (cast<u64>(id.worldIndex) << 16u) | cast<u64>(id.generation);
 }
 
+void MergeFractureChunkMeshes(
+    in Vector<FractureChunkMesh> chunkVisualMeshes,
+    in Span<u32> compChunks,
+    mut FractureChunkMesh outMerged
+){
+    outMerged = FractureChunkMesh();
+    for(usize ki = 0u; ki < compChunks.size(); ++ki){
+        const u32 cIdx = compChunks[ki];
+        if(cast<usize>(cIdx) >= chunkVisualMeshes.size())
+            continue;
+        in FractureChunkMesh src = chunkVisualMeshes[cIdx];
+        if(src.positions.empty() || src.indices.size() < 3u)
+            continue;
+        const u32 baseV = cast<u32>(outMerged.positions.size());
+        const b8 hasNorm = (src.normals.size() == src.positions.size());
+        const b8 hasUv = (src.uv0.size() == src.positions.size());
+        const b8 hasTan = (src.tangents.size() == src.positions.size());
+        for(usize vi = 0u; vi < src.positions.size(); ++vi){
+            outMerged.positions.push_back(src.positions[vi]);
+            if(hasNorm)
+                outMerged.normals.push_back(src.normals[vi]);
+            else
+                outMerged.normals.push_back(f32x3u(0.0f, 1.0f, 0.0f));
+            if(hasUv)
+                outMerged.uv0.push_back(src.uv0[vi]);
+            else
+                outMerged.uv0.push_back(f32x2u(0.0f, 0.0f));
+            if(hasTan)
+                outMerged.tangents.push_back(src.tangents[vi]);
+            else
+                outMerged.tangents.push_back(f32x4(1.0f, 0.0f, 0.0f, 1.0f));
+        }
+        const usize triCount = src.indices.size() / 3u;
+        for(usize ti = 0u; ti < triCount; ++ti){
+            const u32 i0 = src.indices[ti * 3u];
+            const u32 i1 = src.indices[ti * 3u + 1u];
+            const u32 i2 = src.indices[ti * 3u + 2u];
+            if(cast<usize>(i0) >= src.positions.size() || cast<usize>(i1) >= src.positions.size() || cast<usize>(i2) >= src.positions.size())
+                continue;
+            outMerged.indices.push_back(baseV + i0);
+            outMerged.indices.push_back(baseV + i1);
+            outMerged.indices.push_back(baseV + i2);
+            u32 matId = 0u;
+            if(ti < src.triangleMaterialIndices.size())
+                matId = src.triangleMaterialIndices[ti];
+            outMerged.triangleMaterialIndices.push_back(matId);
+        }
+    }
+    if(outMerged.indices.size() >= 3u)
+        FinalizeFractureChunkMeshVolume(outMerged);
+}
+
+void ClipVisualMeshToChildHullWithScratch(
+    in FractureChunkMesh srcVisMesh,
+    in VectorSingle srcMin,
+    in VectorSingle srcMax,
+    in VectorSingle srcBodyPos,
+    in VectorSingle srcBodyRot,
+    in VectorSingle childBodyPos,
+    in VectorSingle childBodyRot,
+    in VectorSingle childShapePos,
+    in VectorSingle childShapeRot,
+    in HullShape childHull,
+    mut FractureMeshClipScratch scratch,
+    mut FractureChunkMesh workA,
+    mut FractureChunkMesh workB,
+    mut FractureChunkMesh outMesh
+){
+    outMesh = FractureChunkMesh();
+    if(srcVisMesh.positions.empty() || srcVisMesh.indices.size() < 3u || childHull.facePlanes.empty())
+        return;
+    const VectorSingle cHullWPos = TransformPointValues(childBodyPos, childBodyRot, childShapePos);
+    const VectorSingle cHullWRot = SafeNormalizeQuat(QuaternionMultiply(childBodyRot, childShapeRot));
+    const VectorSingle relHullPos = InverseTransformPointValues(srcBodyPos, srcBodyRot, cHullWPos);
+    const VectorSingle relHullRot = SafeNormalizeQuat(QuaternionMultiply(QuaternionConjugate(srcBodyRot), cHullWRot));
+
+    VectorSingle curMin = srcMin;
+    VectorSingle curMax = srcMax;
+    f32 unusedRadSq = 0.0f;
+    b8 useSrc = true;
+    b8 useA = true;
+    b8 rejected = false;
+    for(usize fi = 0u; fi < childHull.facePlanes.size(); ++fi){
+        in Plane3D pl = childHull.facePlanes[fi];
+        const VectorSingle nHull = SafeNormalizeVec3(VectorSingle(pl.normalOffset, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle nSrc = SafeNormalizeVec3(Vector3Rotate(nHull, relHullRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const f32 dSrc = pl.normalOffset.w + Vector3Dot(nSrc, relHullPos).x + 1.0e-4f;
+        const i32 clipStep = StepPingPongClipMeshByPlane(srcVisMesh, nSrc, dSrc, 1.0f, VectorZero(), scratch, workA, workB, useSrc, useA, curMin, curMax, unusedRadSq);
+        if(clipStep == 0)
+            continue;
+        if(clipStep < 0){
+            rejected = true;
+            break;
+        }
+    }
+    if(rejected)
+        return;
+    if(useSrc)
+        outMesh = srcVisMesh;
+    else if(useA)
+        outMesh = workA;
+    else
+        outMesh = workB;
+    if(outMesh.indices.size() < 3u){
+        outMesh = FractureChunkMesh();
+        return;
+    }
+    const VectorSingle relBodyPos = InverseTransformPointValues(childBodyPos, childBodyRot, srcBodyPos);
+    const VectorSingle relBodyRot = SafeNormalizeQuat(QuaternionMultiply(QuaternionConjugate(childBodyRot), srcBodyRot));
+    for(usize vi = 0u; vi < outMesh.positions.size(); ++vi){
+        const VectorSingle pSrc(outMesh.positions[vi].x, outMesh.positions[vi].y, outMesh.positions[vi].z, 0.0f);
+        const VectorSingle pChild = TransformPointValues(relBodyPos, relBodyRot, pSrc);
+        outMesh.positions[vi] = f32x3u(pChild.x, pChild.y, pChild.z);
+    }
+    for(usize ni = 0u; ni < outMesh.normals.size(); ++ni){
+        const VectorSingle nS(outMesh.normals[ni].x, outMesh.normals[ni].y, outMesh.normals[ni].z, 0.0f);
+        const VectorSingle nC = SafeNormalizeVec3(Vector3Rotate(nS, relBodyRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outMesh.normals[ni] = f32x3u(nC.x, nC.y, nC.z);
+    }
+    outMesh.tangents.clear();
+    FinalizeFractureChunkMeshVolume(outMesh);
+}
+
+void TransferExternalJointsFromBrokenBody(
+    mut PhysicsWorld world,
+    in BodyId oldBody,
+    in Span<BodyId> candidateBodies
+){
+    if(!world.isValidBody(oldBody) || candidateBodies.empty())
+        return;
+    if(world.m_bodies[oldBody.index].headJointKey == s_NullIndex)
+        return;
+    const Expected<Transform3D> oldXfRes = world.tryGetBodyTransform(oldBody);
+    if(!oldXfRes.has_value())
+        return;
+    const VectorSingle oldPos(oldXfRes.value().position);
+    const VectorSingle oldRot = SafeNormalizeQuat(VectorSingle(oldXfRes.value().rotation));
+
+    Vector<JointId> attachedJoints;
+    world.bodyJoints(oldBody, attachedJoints);
+    if(attachedJoints.empty())
+        return;
+
+    Vector<BodyId> candIds;
+    Vector<u8> candIsDyn;
+    Vector<Transform3D> candXfs;
+    candIds.reserve(candidateBodies.size());
+    candIsDyn.reserve(candidateBodies.size());
+    candXfs.reserve(candidateBodies.size());
+    for(usize ci = 0u; ci < candidateBodies.size(); ++ci){
+        const BodyId cand = candidateBodies[ci];
+        if(!world.isValidBody(cand))
+            continue;
+        const Expected<Transform3D> cXfRes = world.tryGetBodyTransform(cand);
+        if(!cXfRes.has_value())
+            continue;
+        const Expected<BodyType> candTypeRes = world.tryGetBodyType(cand);
+        const b8 cDyn = (candTypeRes.has_value() && candTypeRes.value() == BodyType::Dynamic);
+        candIds.push_back(cand);
+        u8 dynFlag = 0u;
+        if(cDyn)
+            dynFlag = 1u;
+        candIsDyn.push_back(dynFlag);
+        candXfs.push_back(cXfRes.value());
+    }
+    if(candIds.empty())
+        return;
+
+    for(usize aj = 0u; aj < attachedJoints.size(); ++aj){
+        const JointId oldJId = attachedJoints[aj];
+        if(!world.isValidJoint(oldJId))
+            continue;
+        in Joint j = world.m_joints[oldJId.index];
+        const b8 oldIsA = (j.edges[0u].bodyId == oldBody.index);
+        BodyId bodyIdA = world.makeBodyId(j.edges[0u].bodyId);
+        BodyId bodyIdB = world.makeBodyId(j.edges[1u].bodyId);
+        BodyId otherBody = bodyIdB;
+        if(!oldIsA)
+            otherBody = bodyIdA;
+        if(!world.isValidBody(otherBody) || otherBody == oldBody)
+            continue;
+
+        VectorSingle oldAnchorLoc = j.localAnchorB();
+        VectorSingle oldAxisLoc = j.localAxisB();
+        if(oldIsA){
+            oldAnchorLoc = j.localAnchorA();
+            oldAxisLoc = j.localAxisA();
+        }
+        const VectorSingle oldAnchorW = TransformPointValues(oldPos, oldRot, oldAnchorLoc);
+        const VectorSingle oldAxisW = SafeNormalizeVec3(Vector3Rotate(oldAxisLoc, oldRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+
+        const Expected<BodyType> otherTypeRes = world.tryGetBodyType(otherBody);
+        const b8 otherIsDyn = (otherTypeRes.has_value() && otherTypeRes.value() == BodyType::Dynamic);
+
+        BodyId bestCand;
+        f32 bestDistSq = s_MaxF32;
+        Transform3D bestCandXf;
+        for(usize ci = 0u; ci < candIds.size(); ++ci){
+            const BodyId cand = candIds[ci];
+            if(cand == otherBody)
+                continue;
+            const b8 cIsDyn = (candIsDyn[ci] != 0u);
+            if(!otherIsDyn && !cIsDyn)
+                continue;
+            in Transform3D cXf = candXfs[ci];
+            const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(cXf.position) - oldAnchorW, 0.0f)).x;
+            if(dSq < bestDistSq){
+                bestDistSq = dSq;
+                bestCand = cand;
+                bestCandXf = cXf;
+            }
+        }
+        if(!bestCand.valid())
+            continue;
+
+        const VectorSingle candPos(bestCandXf.position);
+        const VectorSingle candRot = SafeNormalizeQuat(VectorSingle(bestCandXf.rotation));
+
+        JointDef newDef;
+        if(oldIsA){
+            newDef.bodyIdA = bestCand;
+            newDef.bodyIdB = otherBody;
+        }
+        else{
+            newDef.bodyIdA = otherBody;
+            newDef.bodyIdB = bestCand;
+        }
+        newDef.referenceJointA = j.referenceJointA;
+        newDef.referenceJointB = j.referenceJointB;
+        newDef.userData = j.userData;
+
+        mut JointSettings ds = newDef.settings;
+        ds.type = j.type;
+        ds.localAnchorA = f32x4(j.localAnchorA(), 0.0f);
+        ds.localAnchorB = f32x4(j.localAnchorB(), 0.0f);
+        ds.localAxisA = f32x4(j.localAxisA(), 0.0f);
+        ds.localAxisB = f32x4(j.localAxisB(), 0.0f);
+        if(oldIsA){
+            ds.localAnchorA = f32x4(InverseTransformPointValues(candPos, candRot, oldAnchorW), 0.0f);
+            ds.localAxisA = f32x4(SafeNormalizeVec3(Vector3InverseRotate(oldAxisW, candRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+            ds.referenceRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(QuaternionConjugate(candRot), QuaternionMultiply(oldRot, VectorSingle(j.referenceRotation)))));
+        }
+        else{
+            ds.localAnchorB = f32x4(InverseTransformPointValues(candPos, candRot, oldAnchorW), 0.0f);
+            ds.localAxisB = f32x4(SafeNormalizeVec3(Vector3InverseRotate(oldAxisW, candRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
+            ds.referenceRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(VectorSingle(j.referenceRotation), QuaternionMultiply(QuaternionConjugate(oldRot), candRot))));
+        }
+        ds.useReferenceRotation = true;
+        ds.length = j.length();
+        ds.minLength = j.minLength();
+        ds.maxLength = j.maxLength();
+        ds.enableLimit = j.enableLimit();
+        ds.lowerLimit = j.lowerLimit();
+        ds.upperLimit = j.upperLimit();
+        ds.enableMotor = j.enableMotor();
+        ds.motorSpeed = j.motorSpeed();
+        ds.maxMotorForce = j.maxMotorForce;
+        ds.enableSpring = j.enableSpring();
+        ds.hertz = j.hertz;
+        ds.dampingRatio = j.dampingRatio;
+        ds.linearOffset = f32x4(j.linearOffset(), 0.0f);
+        ds.correctionFactor = j.correctionFactor;
+        ds.maxTorque = j.maxTorque;
+        ds.swingLimit = j.swingLimit;
+        ds.swingLimitY = j.swingLimitY;
+        ds.springTarget = j.springTarget;
+        ds.steeringAngle = j.steeringAngle;
+        ds.suspensionRestLength = j.suspensionRestLength;
+        ds.suspensionHertz = j.suspensionHertz;
+        ds.suspensionDampingRatio = j.suspensionDampingRatio;
+        ds.breakForce = j.breakForce;
+        ds.breakTorque = j.breakTorque;
+        ds.collideConnected = j.collideConnected();
+        ds.enabled = j.enabled();
+        ds.enableProjection = j.enableProjection();
+        ds.enableTwistLimit = j.enableTwistLimit();
+        ds.projectionLinearTolerance = j.projectionLinearTolerance;
+        ds.projectionAngularTolerance = j.projectionAngularTolerance;
+        ds.invMassScaleA = j.invMassScaleA;
+        ds.invMassScaleB = j.invMassScaleB;
+        ds.invInertiaScaleA = j.invInertiaScaleA;
+        ds.invInertiaScaleB = j.invInertiaScaleB;
+        ds.limitRestitution = j.limitRestitution;
+        ds.limitHertz = j.limitHertz;
+        ds.limitDampingRatio = j.limitDampingRatio;
+        ds.ratio = j.ratio;
+
+        if(j.extraDataIndex != s_NullIndex && cast<usize>(j.extraDataIndex) < world.m_jointExtraData.size()){
+            in JointExtraData extra = world.m_jointExtraData[j.extraDataIndex];
+            for(usize k = 0u; k < 6u; ++k)
+                ds.sixDofAxes[k] = extra.sixDofAxes[k];
+            ds.sixDofSwingLimitMode = extra.sixDofSwingLimitMode;
+            ds.sixDofSwingLimitY = extra.sixDofSwingLimitY;
+            ds.sixDofSwingLimitZ = extra.sixDofSwingLimitZ;
+            ds.enableSlerpDrive = extra.enableSlerpDrive;
+            ds.targetOrientation = extra.targetOrientation;
+            ds.slerpHertz = extra.slerpHertz;
+            ds.slerpDampingRatio = extra.slerpDampingRatio;
+            ds.slerpMaxTorque = extra.slerpMaxTorque;
+            ds.groundAnchorA = extra.groundAnchorA;
+            ds.groundAnchorB = extra.groundAnchorB;
+            ds.pathClosed = extra.pathClosed;
+            ds.pathLockRotation = extra.pathLockRotation;
+            if(j.type == JointType::Path)
+                newDef.pathPoints = extra.pathPoints;
+        }
+
+        world.destroyJoint(oldJId);
+        if(!world.createJoint(newDef).has_value())
+            warning("TransferExternalJointsFromBrokenBody: failed to recreate joint on split chunk");
+    }
+}
+
 class FractureClusterBody{
     public BodyId rootBodyId;
     public ShapeId rootShapeId;
@@ -3478,6 +3920,8 @@ class FractureClusterBody{
     public Vector<u32> detachedSourceChunkIndices;
     public b8 enableProgressiveHierarchy = false;
     public f32 hierarchySplitImpulseRatio = 0.65f;
+    public FractureDebrisPolicy debrisPolicy;
+    public Vector<f32> detachedAges;
     private Vector<HullGeometryId> m_cachedChunkHullIds;
     private Vector<f32> m_bondGravArmFactors;
     private b8 m_bondGravArmFactorsValid = false;
@@ -3501,9 +3945,11 @@ class FractureClusterBody{
     private Vector<BodyId> m_anchoredIdsScratch;
     private HashMap<u64, BodyId> m_targetShapeToBody;
     private HashMap<u64, BodyId> m_detachedShapeToBody;
+    private HashMap<u64, usize> m_detachedBodyToIndex;
     private HashMap<u64, u8> m_subClusterBodySetScratch;
     private usize m_cachedAnchoredShapeCount = 0u;
     private usize m_cachedDetachedShapeCount = 0u;
+    private usize m_cachedDetachedBodyCount = 0u;
     private usize m_cachedSubClusterCount = 0u;
     private b8 m_shapeLookupCacheValid = false;
 
@@ -3514,6 +3960,7 @@ class FractureClusterBody{
     public void rebuildShapeLookupCache(){
         this.m_targetShapeToBody.clear();
         this.m_detachedShapeToBody.clear();
+        this.m_detachedBodyToIndex.clear();
         this.m_subClusterBodySetScratch.clear();
         for(usize i = 0u; i < this.anchoredShapes.size() && i < this.anchoredBodies.size(); ++i){
             const u64 sKey = PackFractureShapeIdKey(this.anchoredShapes[i]);
@@ -3525,6 +3972,8 @@ class FractureClusterBody{
             this.m_targetShapeToBody.try_emplace(sKey, sc.bodyId);
             this.m_subClusterBodySetScratch.insert_or_assign(PackFractureBodyIdKey(sc.bodyId), 1u);
         }
+        for(usize i = 0u; i < this.detachedBodies.size(); ++i)
+            this.m_detachedBodyToIndex.try_emplace(PackFractureBodyIdKey(this.detachedBodies[i]), i);
         for(usize i = 0u; i < this.detachedShapes.size() && i < this.detachedBodies.size(); ++i){
             const u64 sKey = PackFractureShapeIdKey(this.detachedShapes[i]);
             const BodyId candidate = this.detachedBodies[i];
@@ -3536,6 +3985,7 @@ class FractureClusterBody{
         }
         this.m_cachedAnchoredShapeCount = this.anchoredShapes.size();
         this.m_cachedDetachedShapeCount = this.detachedShapes.size();
+        this.m_cachedDetachedBodyCount = this.detachedBodies.size();
         this.m_cachedSubClusterCount = this.subClusters.size();
         this.m_shapeLookupCacheValid = true;
     }
@@ -3544,6 +3994,7 @@ class FractureClusterBody{
         return this.m_shapeLookupCacheValid
             && this.m_cachedAnchoredShapeCount == this.anchoredShapes.size()
             && this.m_cachedDetachedShapeCount == this.detachedShapes.size()
+            && this.m_cachedDetachedBodyCount == this.detachedBodies.size()
             && this.m_cachedSubClusterCount == this.subClusters.size();
     }
 
@@ -3559,6 +4010,23 @@ class FractureClusterBody{
         if(it != this.m_detachedShapeToBody.end())
             return it.value();
         return BodyId();
+    }
+
+    public Optional<usize> findCachedDetachedBodyIndex(in BodyId bodyId)const{
+        const auto it = this.m_detachedBodyToIndex.find(PackFractureBodyIdKey(bodyId));
+        if(it != this.m_detachedBodyToIndex.end())
+            return Optional<usize>(it.value());
+        return Optional<usize>();
+    }
+
+    public Optional<usize> resolveDetachedBodyIndex(in BodyId bodyId)const{
+        if(this.hasValidShapeLookupCache())
+            return this.findCachedDetachedBodyIndex(bodyId);
+        for(usize i = 0u; i < this.detachedBodies.size(); ++i){
+            if(this.detachedBodies[i] == bodyId)
+                return Optional<usize>(i);
+        }
+        return Optional<usize>();
     }
 
     public void remapCachedHullWorldIndex(in u16 targetWorldIndex){
@@ -3594,6 +4062,7 @@ class FractureClusterBody{
         this.m_compMembers.clear();
         this.m_subShapesScratch.clear();
         this.m_anchoredIdsScratch.clear();
+        this.detachedAges.resize(this.detachedBodies.size(), 0.0f);
         this.rebuildShapeLookupCache();
     }
 
@@ -3614,6 +4083,7 @@ class FractureClusterBody{
         this.hierarchyCollection.clear();
         this.chunkToCollectionNode.clear();
         this.detachedSourceChunkIndices.clear();
+        this.detachedAges.clear();
         this.enableProgressiveHierarchy = false;
         this.initialWorldTransform = Transform3D();
         this.finalizeSnapshotRestore(Span<HullGeometryId>());
@@ -4054,34 +4524,44 @@ class FractureClusterBody{
         }
     }
 
-    private void eraseDetachedTrackedBody(in BodyId bodyId){
-        for(usize i = 0u; i < this.detachedBodies.size(); ++i){
-            if(this.detachedBodies[i] == bodyId){
-                const usize last = this.detachedBodies.size() - 1u;
-                if(i != last)
-                    this.detachedBodies[i] = this.detachedBodies[last];
-                this.detachedBodies.pop_back();
-                if(i < this.detachedShapes.size()){
-                    const usize sLast = this.detachedShapes.size() - 1u;
-                    if(i != sLast)
-                        this.detachedShapes[i] = this.detachedShapes[sLast];
-                    this.detachedShapes.pop_back();
-                }
-                if(i < this.detachedSourceChunkIndices.size()){
-                    const usize cLast = this.detachedSourceChunkIndices.size() - 1u;
-                    if(i != cLast)
-                        this.detachedSourceChunkIndices[i] = this.detachedSourceChunkIndices[cLast];
-                    this.detachedSourceChunkIndices.pop_back();
-                }
-                if(i < this.detachedVisualMeshes.size()){
-                    const usize mLast = this.detachedVisualMeshes.size() - 1u;
-                    if(i != mLast)
-                        this.detachedVisualMeshes[i].swapContents(this.detachedVisualMeshes[mLast]);
-                    this.detachedVisualMeshes.pop_back();
-                }
-                break;
-            }
+    private void eraseDetachedTrackedBodyAt(in usize i){
+        if(i >= this.detachedBodies.size())
+            return;
+        const usize last = this.detachedBodies.size() - 1u;
+        if(i != last)
+            this.detachedBodies[i] = this.detachedBodies[last];
+        this.detachedBodies.pop_back();
+        if(i < this.detachedShapes.size()){
+            const usize sLast = this.detachedShapes.size() - 1u;
+            if(i != sLast)
+                this.detachedShapes[i] = this.detachedShapes[sLast];
+            this.detachedShapes.pop_back();
         }
+        if(i < this.detachedSourceChunkIndices.size()){
+            const usize cLast = this.detachedSourceChunkIndices.size() - 1u;
+            if(i != cLast)
+                this.detachedSourceChunkIndices[i] = this.detachedSourceChunkIndices[cLast];
+            this.detachedSourceChunkIndices.pop_back();
+        }
+        if(i < this.detachedVisualMeshes.size()){
+            const usize mLast = this.detachedVisualMeshes.size() - 1u;
+            if(i != mLast)
+                this.detachedVisualMeshes[i].swapContents(this.detachedVisualMeshes[mLast]);
+            this.detachedVisualMeshes.pop_back();
+        }
+        if(i < this.detachedAges.size()){
+            const usize aLast = this.detachedAges.size() - 1u;
+            if(i != aLast)
+                this.detachedAges[i] = this.detachedAges[aLast];
+            this.detachedAges.pop_back();
+        }
+        this.m_shapeLookupCacheValid = false;
+    }
+
+    private void eraseDetachedTrackedBody(in BodyId bodyId){
+        const Optional<usize> idxOpt = this.resolveDetachedBodyIndex(bodyId);
+        if(idxOpt.has_value())
+            this.eraseDetachedTrackedBodyAt(idxOpt.value());
     }
 
     private void eraseTrackedBodyAndShape(in BodyId bodyId, mut Vector<BodyId> bodies, mut Vector<ShapeId> shapes){
@@ -4317,9 +4797,12 @@ class FractureClusterBody{
             this.rootShapeId = ShapeId();
         }
 
-        if(world.isValidBody(targetBodyId))
-            world.destroyBody(targetBodyId);
+        VectorSingle srcComW = bodyPos;
+        const Expected<f32x4> srcComRes = world.tryGetWorldCenterOfMass(targetBodyId);
+        if(srcComRes.has_value())
+            srcComW = VectorSingle(srcComRes.value());
 
+        Vector<BodyId> replacementBodies;
         for(u32 cid = 0u; cid < compCount; ++cid){
             const u32 startOff = this.m_compOffsets[cid];
             const u32 endOff = this.m_compOffsets[cid + 1u];
@@ -4348,7 +4831,7 @@ class FractureClusterBody{
             else if(cid != keepComp || !isRootTarget){
                 const VectorSingle avgLocalCent = weightedCent / Max(1.0e-5f, compMass);
                 const VectorSingle avgWorldCent = TransformPointValues(bodyPos, bodyRot, avgLocalCent);
-                const VectorSingle relArm = avgWorldCent - bodyPos;
+                const VectorSingle relArm = avgWorldCent - srcComW;
                 const VectorSingle burstDir = SafeNormalizeVec3(avgWorldCent - worldPoint, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                 spawnLinVel = bodyLinVel + Cross(bodyAngVel, relArm) + burstDir * (impulseMagnitude * this.outwardBurstScale / Max(0.25f, compMass));
             }
@@ -4368,6 +4851,7 @@ class FractureClusterBody{
                 newBody,
                 newShape
             )){
+                replacementBodies.push_back(newBody);
                 if(isRootTarget && cid == keepComp){
                     this.rootBodyId = newBody;
                     this.rootShapeId = newShape;
@@ -4387,8 +4871,16 @@ class FractureClusterBody{
                             if(cast<usize>(detSrcChunk) < this.chunkVisualMeshes.size())
                                 detVisMesh = this.chunkVisualMeshes[detSrcChunk];
                         }
+                        else if(compChunkCnt >= 2u && !this.chunkVisualMeshes.empty()){
+                            MergeFractureChunkMeshes(
+                                this.chunkVisualMeshes,
+                                Span<u32>(this.m_compMembers.data() + cast<usize>(startOff), compChunkCnt),
+                                detVisMesh
+                            );
+                        }
                         this.detachedSourceChunkIndices.push_back(detSrcChunk);
                         this.detachedVisualMeshes.push_back(detVisMesh);
+                        this.detachedAges.push_back(0.0f);
                     }
                     if(compIsAnchored || compChunkCnt >= 2u){
                         FractureSubCluster sc;
@@ -4410,6 +4902,11 @@ class FractureClusterBody{
                 }
             }
         }
+
+        if(!replacementBodies.empty())
+            TransferExternalJointsFromBrokenBody(world, targetBodyId, Span<BodyId>(replacementBodies.data(), replacementBodies.size()));
+        if(world.isValidBody(targetBodyId))
+            world.destroyBody(targetBodyId);
 
         this.rebuildShapeLookupCache();
         return newlyBroken;
@@ -4463,16 +4960,11 @@ class FractureClusterBody{
             if(this.subClusters[sci].bodyId == targetBodyId)
                 return false;
         }
-        b8 foundDet = false;
-        usize detIdx = 0u;
-        for(usize di = 0u; di < this.detachedBodies.size() && di < this.detachedShapes.size(); ++di){
-            if(this.detachedBodies[di] == targetBodyId){
-                foundDet = true;
-                detIdx = di;
-                break;
-            }
-        }
-        if(!foundDet)
+        const Optional<usize> detIdxOpt = this.resolveDetachedBodyIndex(targetBodyId);
+        if(!detIdxOpt.has_value())
+            return false;
+        const usize detIdx = detIdxOpt.value();
+        if(detIdx >= this.detachedShapes.size())
             return false;
         const ShapeId oldShapeId = this.detachedShapes[detIdx];
         if(!oldShapeId.valid() || !world.isValidShape(oldShapeId) || oldShapeId.index >= cast<u32>(world.m_shapes.size()))
@@ -4529,6 +5021,11 @@ class FractureClusterBody{
                     if(avR.has_value())
                         srcAngVel = VectorSingle(avR.value());
 
+                    VectorSingle srcComW = bodyPos;
+                    const Expected<f32x4> srcComRes = world.tryGetWorldCenterOfMass(targetBodyId);
+                    if(srcComRes.has_value())
+                        srcComW = VectorSingle(srcComRes.value());
+
                     const VectorSingle parCentLocal(parNode.chunk.localCentroid);
                     const f32 parFrac = Max(1.0e-5f, parNode.chunk.massFraction);
                     for(usize ci = 0u; ci < parNode.childIndices.size(); ++ci){
@@ -4541,7 +5038,7 @@ class FractureClusterBody{
                         const VectorSingle childWorldPos = TransformPointValues(bodyPos, bodyRot, shapeRelPos);
                         const f32 childMass = Max(0.05f, parMass * (Max(1.0e-5f, childSpec.massFraction) / parFrac));
                         const VectorSingle burstDir = SafeNormalizeVec3(childWorldPos - worldPoint, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                        const VectorSingle childLinVel = srcLinVel + Cross(srcAngVel, childWorldPos - bodyPos) + burstDir * Max(0.0f, outwardBurstSpeed);
+                        const VectorSingle childLinVel = srcLinVel + Cross(srcAngVel, childWorldPos - srcComW) + burstDir * Max(0.0f, outwardBurstSpeed);
 
                         const u32 newChunkIdx = cast<u32>(this.chunks.size());
                         this.chunks.push_back(childSpec);
@@ -4588,6 +5085,7 @@ class FractureClusterBody{
                     }
                     if(!spawnedBodies.empty()){
                         usedHierarchyChildren = true;
+                        TransferExternalJointsFromBrokenBody(world, targetBodyId, Span<BodyId>(spawnedBodies.data(), spawnedBodies.size()));
                         if(world.isValidBody(targetBodyId))
                             world.destroyBody(targetBodyId);
                     }
@@ -4608,7 +5106,7 @@ class FractureClusterBody{
                 sd,
                 effParams,
                 Max(0.0f, outwardBurstSpeed),
-                true,
+                false,
                 world
             );
             if(!spawnRes.has_value() || spawnRes.value().chunkBodies.empty())
@@ -4620,21 +5118,49 @@ class FractureClusterBody{
                 spawnedShapes.push_back(spawned.chunkShapes[ci]);
                 spawnedSrcChunks.push_back(s_NullIndex);
             }
+            if(!spawnedBodies.empty())
+                TransferExternalJointsFromBrokenBody(world, targetBodyId, Span<BodyId>(spawnedBodies.data(), spawnedBodies.size()));
+            if(world.isValidBody(targetBodyId))
+                world.destroyBody(targetBodyId);
         }
 
         Vector<FractureChunkMesh> slicedChildMeshes;
         if(hasSrcVisMesh){
-            FracturePatternParams visParams = effParams;
-            visParams.siteCount = Max(2u, cast<u32>(spawnedBodies.size()));
-            GenerateVoronoiFractureMeshes(
-                Span<f32x3u>(srcVisMesh.positions.data(), srcVisMesh.positions.size()),
-                Span<u32>(srcVisMesh.indices.data(), srcVisMesh.indices.size()),
-                Span<f32x2u>(srcVisMesh.uv0.data(), srcVisMesh.uv0.size()),
-                Span<f32x3u>(srcVisMesh.normals.data(), srcVisMesh.normals.size()),
-                visParams,
-                1.0f,
-                slicedChildMeshes
-            );
+            slicedChildMeshes.resize(spawnedBodies.size());
+            FractureMeshClipScratch clipScratch;
+            FractureChunkMesh workA;
+            FractureChunkMesh workB;
+            VectorSingle srcMin(0.0f);
+            VectorSingle srcMax(0.0f);
+            f32 unusedRadSq = 0.0f;
+            ComputeChunkMeshSpatialBounds(Span<f32x3u>(srcVisMesh.positions.data(), srcVisMesh.positions.size()), VectorZero(), srcMin, srcMax, unusedRadSq);
+            for(usize ci = 0u; ci < spawnedBodies.size(); ++ci){
+                if(!world.isValidBody(spawnedBodies[ci]) || ci >= spawnedShapes.size() || !world.isValidShape(spawnedShapes[ci]))
+                    continue;
+                const Expected<Transform3D> chXfRes = world.tryGetBodyTransform(spawnedBodies[ci]);
+                const Expected<HullShape> chHullRes = world.tryGetHullShape(spawnedShapes[ci]);
+                if(!chXfRes.has_value() || !chHullRes.has_value())
+                    continue;
+                Transform3D chShapeXf;
+                if(spawnedShapes[ci].index < cast<u32>(world.m_shapes.size()))
+                    chShapeXf = world.m_shapes[spawnedShapes[ci].index].localTransform;
+                ClipVisualMeshToChildHullWithScratch(
+                    srcVisMesh,
+                    srcMin,
+                    srcMax,
+                    bodyPos,
+                    bodyRot,
+                    VectorSingle(chXfRes.value().position),
+                    SafeNormalizeQuat(VectorSingle(chXfRes.value().rotation)),
+                    VectorSingle(chShapeXf.position),
+                    SafeNormalizeQuat(VectorSingle(chShapeXf.rotation)),
+                    chHullRes.value(),
+                    clipScratch,
+                    workA,
+                    workB,
+                    slicedChildMeshes[ci]
+                );
+            }
         }
 
         this.eraseDetachedTrackedBody(targetBodyId);
@@ -4646,6 +5172,7 @@ class FractureClusterBody{
                 this.detachedVisualMeshes.push_back(slicedChildMeshes[ci]);
             else
                 this.detachedVisualMeshes.push_back(FractureChunkMesh());
+            this.detachedAges.push_back(0.0f);
             FractureSplitEvent ev;
             ev.sourceBodyId = targetBodyId;
             ev.spawnedBodyId = spawnedBodies[ci];
@@ -4656,6 +5183,110 @@ class FractureClusterBody{
         }
         this.rebuildShapeLookupCache();
         return true;
+    }
+
+    public u32 updateDebrisLifecycle(mut PhysicsWorld world, in f32 dt){
+        this.detachedAges.resize(this.detachedBodies.size(), 0.0f);
+        const f32 stepDt = Max(0.0f, dt);
+        for(usize i = 0u; i < this.detachedAges.size(); ++i)
+            this.detachedAges[i] += stepDt;
+
+        u32 expiredCount = 0u;
+        b8 changed = false;
+        usize i = 0u;
+        while(i < this.detachedBodies.size()){
+            const BodyId bId = this.detachedBodies[i];
+            if(!world.isValidBody(bId)){
+                this.eraseDetachedTrackedBodyAt(i);
+                ++expiredCount;
+                changed = true;
+                continue;
+            }
+            const f32 age = this.detachedAges[i];
+            const b8 hitLifetime = (this.debrisPolicy.maxLifetimeSec > 0.0f && age >= this.debrisPolicy.maxLifetimeSec);
+            b8 isSleepingDyn = false;
+            in Body wb = world.m_bodies[bId.index];
+            if(wb.type == BodyType::Dynamic && wb.setIndex != s_AwakeSetIndex && wb.setIndex != s_DisabledSetIndex)
+                isSleepingDyn = true;
+            const b8 hitSleepFreeze = (this.debrisPolicy.sleepFreezeAgeSec > 0.0f && age >= this.debrisPolicy.sleepFreezeAgeSec && isSleepingDyn);
+            if(hitLifetime || hitSleepFreeze){
+                if(hitLifetime && this.debrisPolicy.expireMode == FractureDebrisExpireMode::Despawn){
+                    world.destroyBody(bId);
+                    this.eraseDetachedTrackedBodyAt(i);
+                }
+                else{
+                    if(wb.type != BodyType::Static)
+                        world.setBodyType(bId, BodyType::Static);
+                    this.eraseDetachedTrackedBodyAt(i);
+                }
+                ++expiredCount;
+                changed = true;
+                continue;
+            }
+            ++i;
+        }
+
+        if(this.debrisPolicy.maxDetachedCount > 0u){
+            const usize maxKeep = cast<usize>(this.debrisPolicy.maxDetachedCount);
+            if(this.detachedBodies.size() > maxKeep){
+                const usize excess = this.detachedBodies.size() - maxKeep;
+                if(excess == 1u){
+                    usize oldestIdx = 0u;
+                    f32 oldestAge = -1.0f;
+                    for(usize k = 0u; k < this.detachedBodies.size(); ++k){
+                        const f32 ka = this.detachedAges[k];
+                        if(ka > oldestAge){
+                            oldestAge = ka;
+                            oldestIdx = k;
+                        }
+                    }
+                    const BodyId victim = this.detachedBodies[oldestIdx];
+                    if(world.isValidBody(victim)){
+                        if(this.debrisPolicy.expireMode == FractureDebrisExpireMode::Despawn)
+                            world.destroyBody(victim);
+                        else if(world.m_bodies[victim.index].type != BodyType::Static)
+                            world.setBodyType(victim, BodyType::Static);
+                    }
+                    this.eraseDetachedTrackedBodyAt(oldestIdx);
+                    ++expiredCount;
+                    changed = true;
+                }
+                else{
+                    Vector<usize> order(this.detachedBodies.size());
+                    for(usize k = 0u; k < order.size(); ++k)
+                        order[k] = k;
+                    const Span<f32> agesRef(this.detachedAges.data(), this.detachedAges.size());
+                    SortSequence<usize>(order, lambda[in agesRef](in usize a, in usize b) -> b8{
+                        const f32 aa = agesRef[a];
+                        const f32 ab = agesRef[b];
+                        if(aa != ab)
+                            return aa > ab;
+                        return a < b;
+                    });
+                    order.resize(excess);
+                    SortSequence<usize>(order, lambda[](in usize a, in usize b) -> b8{
+                        return a > b;
+                    });
+                    for(usize oi = 0u; oi < order.size(); ++oi){
+                        const usize oldestIdx = order[oi];
+                        const BodyId victim = this.detachedBodies[oldestIdx];
+                        if(world.isValidBody(victim)){
+                            if(this.debrisPolicy.expireMode == FractureDebrisExpireMode::Despawn)
+                                world.destroyBody(victim);
+                            else if(world.m_bodies[victim.index].type != BodyType::Static)
+                                world.setBodyType(victim, BodyType::Static);
+                        }
+                        this.eraseDetachedTrackedBodyAt(oldestIdx);
+                        ++expiredCount;
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        if(changed)
+            this.rebuildShapeLookupCache();
+        return expiredCount;
     }
 }
 
@@ -4753,8 +5384,21 @@ u32 StepFractureClusterFromWorldHits(
         if(otherMass <= 0.0f)
             otherMass = Max(1.0f, cluster.totalMass);
 
+        f32 effThreshold = safeThreshold;
+        if(isDetachedTarget && cluster.enableProgressiveHierarchy){
+            const Optional<usize> diOpt = cluster.resolveDetachedBodyIndex(targetBody);
+            if(diOpt.has_value() && diOpt.value() < cluster.detachedSourceChunkIndices.size()){
+                const u32 cIdx = cluster.detachedSourceChunkIndices[diOpt.value()];
+                if(cast<usize>(cIdx) < cluster.chunkToCollectionNode.size()){
+                    const u32 colIdx = cluster.chunkToCollectionNode[cIdx];
+                    if(cast<usize>(colIdx) < cluster.hierarchyCollection.nodes.size() && !cluster.hierarchyCollection.nodes[colIdx].isLeaf && cluster.hierarchyCollection.nodes[colIdx].childIndices.size() >= 2u)
+                        effThreshold = safeThreshold * Clamp(cluster.hierarchySplitImpulseRatio, 0.05f, 1.0f);
+                }
+            }
+        }
+
         const f32 impactImpulse = Max(hit.normalImpulse(), hit.approachSpeed() * otherMass);
-        if(impactImpulse < safeThreshold)
+        if(impactImpulse < effThreshold)
             continue;
 
         if(isDetachedTarget){

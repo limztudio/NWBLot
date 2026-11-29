@@ -1808,7 +1808,7 @@ b8 RunGpuParitySubsystemsSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut Cpu
             cpuSb.applyForceField(softWorld, windField, softWorld.gravity(), softEnv.elapsedTimeSec + dt, dt);
             cpuSb.step(softWorld, dt);
             Aabb3D gpuSoftAabb;
-            if(!gpuDispatcher.stepSoftBodyGpu(gpuSb, softWorld, softEnvOpt, dt, true, Optional<in SoftBodyGpuDeformTarget>(), gpuSoftAabb)){
+            if(!gpuDispatcher.stepSoftBodyGpu(gpuSb, softWorld, softEnvOpt, dt, true, Optional<in SoftBodyGpuDeformTarget>(), gpuSoftAabb, false)){
                 error("PhysicsStressSmoke: stepSoftBodyGpu failed at step {}", s);
                 return false;
             }
@@ -2289,7 +2289,8 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
         sbEnt.addComponent<TransformComponent>();
         {
             mut SoftBodyComponent sbComp = sbEnt.addComponent<SoftBodyComponent>();
-            sbComp.softBody = CreateSoftBodyFromTriangles(Span<f32x3u>(gridPos), Span<u32>(gridIndices), sbParams);
+            Vector<u32> sbSrcToParticle;
+            sbComp.softBody = CreateSoftBodyFromTriangles(Span<f32x3u>(gridPos), Span<u32>(gridIndices), sbParams, sbSrcToParticle);
             sbComp.enabled = true;
         }
 
@@ -2470,7 +2471,7 @@ b8 RunGpuParityWave5And6Subtest(
         overlapTransforms[1u] = Transform3D(VectorSingle(50.0f, 50.0f, 50.0f), QuaternionIdentity());
         Vector<GpuPhysicsSpatialQueryResult> overlapResults;
         Vector<GpuPhysicsSpatialQueryResult> overlapMultiHits;
-        if(!gpuDispatcher.overlapShapeBatchGpu(qWorld, Span<ShapeProxy>(overlapProxies.data(), 2u), Span<Transform3D>(overlapTransforms.data(), 2u), Filter(), false, overlapResults, overlapMultiHits, 4u) || overlapResults.size() != 2u){
+        if(!gpuDispatcher.overlapShapeBatchGpu(qWorld, Span<ShapeProxy>(overlapProxies.data(), 2u), Span<Transform3D>(overlapTransforms.data(), 2u), Filter(), false, Span<BodyId>(), Span<ShapeId>(), overlapResults, overlapMultiHits, 4u) || overlapResults.size() != 2u){
             error("PhysicsStressSmoke: Wave5 overlapShapeBatchGpu failed");
             return false;
         }

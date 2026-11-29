@@ -182,26 +182,6 @@ b8 TestSphereAgainstFrustumPlanesSoa(in PhysicsDebugFrustumPlanesSoa frustum, in
     return (VectorMoveMask(VectorGreaterOrEqual(sum45, VectorZero())) & 0x3u) == 0x3u;
 }
 
-b8 ClipProjectorHalfSpace(in f32 a0, in f32 dA, mut f32 t0, mut f32 t1){
-    const f32 p = -dA;
-    if(Abs(VectorSingle(p)).x <= 1.0e-12f)
-        return a0 >= 0.0f;
-    const f32 r = a0 / p;
-    if(p < 0.0f){
-        if(r > t1)
-            return false;
-        if(r > t0)
-            t0 = r;
-    }
-    else{
-        if(r < t0)
-            return false;
-        if(r < t1)
-            t1 = r;
-    }
-    return true;
-}
-
 class PhysicsDebugScreenProjector{
     private f32x4 m_projCol0(1.0f, 0.0f, 0.0f, 0.0f);
     private f32x4 m_projCol1(0.0f, 1.0f, 0.0f, 0.0f);
@@ -214,7 +194,6 @@ class PhysicsDebugScreenProjector{
     private f32 m_zMin = 0.01f;
     private f32 m_zMax = 0.0f;
     private b8 m_hasFarPlane = false;
-    private b8 m_isOrthographic = false;
     private b8 m_valid = false;
 
     public PhysicsDebugScreenProjector(){}
@@ -232,53 +211,8 @@ class PhysicsDebugScreenProjector{
         return this.m_valid;
     }
 
-    public b8 isOrthographic()const{
-        return this.m_isOrthographic;
-    }
-
     public f32x4 frustumPlane(in usize idx)const{
         return this.m_planes[idx];
-    }
-
-    private void initProjectionCommon(
-        in TransformComponent cameraTransform,
-        in f32 nearMin,
-        in f32 nearVal,
-        in f32 farVal,
-        in f32 scaleX,
-        in f32 scaleY,
-        in f32 viewportWidth,
-        in f32 viewportHeight,
-        mut VectorSingle outRScaled,
-        mut VectorSingle outUScaled,
-        mut VectorSingle outForward,
-        mut f32 outNegDotRight,
-        mut f32 outNegDotUp,
-        mut f32 outNegDotForward
-    ){
-        const MatrixSingle basis = BuildSceneViewBasis(VectorSingle(cameraTransform.position), SafeNormalizeQuat(VectorSingle(cameraTransform.rotation)));
-        const VectorSingle right = basis[0u];
-        const VectorSingle up = basis[1u];
-        outForward = basis[2u];
-        const VectorSingle camPos = basis[3u];
-        outRScaled = right * scaleX;
-        outUScaled = up * scaleY;
-        outNegDotRight = -Vector3Dot(camPos, outRScaled).x;
-        outNegDotUp = -Vector3Dot(camPos, outUScaled).x;
-        outNegDotForward = -Vector3Dot(camPos, outForward).x;
-        this.m_projCol0 = f32x4(outRScaled.x, outUScaled.x, outForward.x, 0.0f);
-        this.m_projCol1 = f32x4(outRScaled.y, outUScaled.y, outForward.y, 0.0f);
-        this.m_projCol2 = f32x4(outRScaled.z, outUScaled.z, outForward.z, 0.0f);
-        this.m_projCol3 = f32x4(outNegDotRight, outNegDotUp, outNegDotForward, 0.0f);
-        this.m_zMin = nearVal;
-        this.m_hasFarPlane = IsFinite(VectorSingle(farVal)) && farVal > nearMin;
-        if(this.m_hasFarPlane)
-            this.m_zMax = farVal;
-        else
-            this.m_zMax = 0.0f;
-        const VectorSingle halfVp = VectorSingle(viewportWidth, viewportHeight, viewportWidth, viewportHeight) * 0.5f;
-        this.m_screenScale = f32x4(halfVp * VectorSingle(1.0f, -1.0f, 1.0f, -1.0f));
-        this.m_screenBias = f32x4(halfVp);
     }
 
     public void init(
@@ -287,7 +221,6 @@ class PhysicsDebugScreenProjector{
         in f32 viewportWidth,
         in f32 viewportHeight
     ){
-        this.m_isOrthographic = false;
         this.m_valid =
             IsFinite(VectorSingle(viewportWidth, viewportHeight, projection.projectionParams.x, projection.projectionParams.y))
             && viewportWidth > 0.0f
@@ -298,13 +231,29 @@ class PhysicsDebugScreenProjector{
         if(!this.m_valid)
             return;
         const f32 zMin = Max(projection.nearPlane, 0.01f);
-        VectorSingle rScaled(0.0f);
-        VectorSingle uScaled(0.0f);
-        VectorSingle forward(0.0f);
-        f32 negDotRight = 0.0f;
-        f32 negDotUp = 0.0f;
-        f32 negDotForward = 0.0f;
-        this.initProjectionCommon(cameraTransform, zMin, zMin, projection.farPlane, projection.projectionParams.x, projection.projectionParams.y, viewportWidth, viewportHeight, rScaled, uScaled, forward, negDotRight, negDotUp, negDotForward);
+        const MatrixSingle basis = BuildSceneViewBasis(VectorSingle(cameraTransform.position), SafeNormalizeQuat(VectorSingle(cameraTransform.rotation)));
+        const VectorSingle right = basis[0u];
+        const VectorSingle up = basis[1u];
+        const VectorSingle forward = basis[2u];
+        const VectorSingle camPos = basis[3u];
+        const VectorSingle rScaled = right * projection.projectionParams.x;
+        const VectorSingle uScaled = up * projection.projectionParams.y;
+        const f32 negDotRight = -Vector3Dot(camPos, rScaled).x;
+        const f32 negDotUp = -Vector3Dot(camPos, uScaled).x;
+        const f32 negDotForward = -Vector3Dot(camPos, forward).x;
+        this.m_projCol0 = f32x4(rScaled.x, uScaled.x, forward.x, 0.0f);
+        this.m_projCol1 = f32x4(rScaled.y, uScaled.y, forward.y, 0.0f);
+        this.m_projCol2 = f32x4(rScaled.z, uScaled.z, forward.z, 0.0f);
+        this.m_projCol3 = f32x4(negDotRight, negDotUp, negDotForward, 0.0f);
+        this.m_zMin = zMin;
+        this.m_hasFarPlane = IsFinite(VectorSingle(projection.farPlane)) && projection.farPlane > zMin;
+        if(this.m_hasFarPlane)
+            this.m_zMax = projection.farPlane;
+        else
+            this.m_zMax = 0.0f;
+        const VectorSingle halfVp = VectorSingle(viewportWidth, viewportHeight, viewportWidth, viewportHeight) * 0.5f;
+        this.m_screenScale = f32x4(halfVp * VectorSingle(1.0f, -1.0f, 1.0f, -1.0f));
+        this.m_screenBias = f32x4(halfVp);
 
         this.m_planes[0u] = f32x4(forward, negDotForward - this.m_zMin);
         this.m_planes[1u] = NormalizeDebugFrustumPlane(rScaled + forward * 1.5f, negDotRight + 1.5f * negDotForward);
@@ -318,48 +267,7 @@ class PhysicsDebugScreenProjector{
         this.m_planesSoa = BuildDebugFrustumPlanesSoa(this.m_planes);
     }
 
-    public void initOrthographic(
-        in TransformComponent cameraTransform,
-        in f32 halfWidth,
-        in f32 halfHeight,
-        in f32 nearPlane,
-        in f32 farPlane,
-        in f32 viewportWidth,
-        in f32 viewportHeight
-    ){
-        this.m_isOrthographic = true;
-        this.m_valid =
-            IsFinite(VectorSingle(viewportWidth, viewportHeight, halfWidth, halfHeight))
-            && IsFinite(VectorSingle(nearPlane))
-            && viewportWidth > 0.0f
-            && viewportHeight > 0.0f
-            && halfWidth > 0.0f
-            && halfHeight > 0.0f
-        ;
-        if(!this.m_valid)
-            return;
-        VectorSingle rScaled(0.0f);
-        VectorSingle uScaled(0.0f);
-        VectorSingle forward(0.0f);
-        f32 negDotRight = 0.0f;
-        f32 negDotUp = 0.0f;
-        f32 negDotForward = 0.0f;
-        this.initProjectionCommon(cameraTransform, nearPlane, nearPlane, farPlane, 1.0f / halfWidth, 1.0f / halfHeight, viewportWidth, viewportHeight, rScaled, uScaled, forward, negDotRight, negDotUp, negDotForward);
-
-        this.m_planes[0u] = f32x4(forward, negDotForward - this.m_zMin);
-        this.m_planes[1u] = NormalizeDebugFrustumPlane(rScaled, negDotRight + 1.5f);
-        this.m_planes[2u] = NormalizeDebugFrustumPlane(-rScaled, 1.5f - negDotRight);
-        this.m_planes[3u] = NormalizeDebugFrustumPlane(uScaled, negDotUp + 1.5f);
-        this.m_planes[4u] = NormalizeDebugFrustumPlane(-uScaled, 1.5f - negDotUp);
-        if(this.m_hasFarPlane)
-            this.m_planes[5u] = f32x4(-forward.x, -forward.y, -forward.z, -negDotForward + this.m_zMax);
-        else
-            this.m_planes[5u] = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
-        this.m_planesSoa = BuildDebugFrustumPlanesSoa(this.m_planes);
-    }
-
     public void initFromViewProj(in MatrixSingle viewProj){
-        this.m_isOrthographic = false;
         this.m_valid = false;
         const VectorSingle r0 = viewProj[0u];
         const VectorSingle r1 = viewProj[1u];
@@ -405,84 +313,26 @@ class PhysicsDebugScreenProjector{
         return TestSphereAgainstFrustumPlanesSoa(this.m_planesSoa, center, radius);
     }
 
-    public VectorSingle projectPointToView(in VectorSingle worldP)const{
-        return VectorSingle(this.m_projCol0) * worldP.x + VectorSingle(this.m_projCol1) * worldP.y + VectorSingle(this.m_projCol2) * worldP.z + VectorSingle(this.m_projCol3);
+    public u64 frustumHash()const{
+        u64 h = 14695981039346656037u;
+        u32 validBit = 0u;
+        if(this.m_valid)
+            validBit = 1u;
+        h = (h ^ cast<u64>(validBit)) * 1099511628211u;
+        if(!this.m_valid)
+            return h;
+        for(usize pi = 0u; pi < 6u; ++pi){
+            const f32x4 p = this.m_planes[pi];
+            const u64 a = (cast<u64>(bit_cast<u32>(p.x)) << 32u) | cast<u64>(bit_cast<u32>(p.y));
+            const u64 b = (cast<u64>(bit_cast<u32>(p.z)) << 32u) | cast<u64>(bit_cast<u32>(p.w));
+            h = (h ^ a) * 1099511628211u;
+            h = (h ^ b) * 1099511628211u;
+        }
+        return h;
     }
 
-    public b8 projectViewSpaceSegment(
-        in VectorSingle v0,
-        in VectorSingle v1,
-        mut VectorSingle outSegment
-    )const{
-        if(!this.m_valid)
-            return false;
-
-        if(v0.z < this.m_zMin && v1.z < this.m_zMin)
-            return false;
-        if(this.m_hasFarPlane && v0.z > this.m_zMax && v1.z > this.m_zMax)
-            return false;
-
-        const VectorSingle xy01(v0.x, v0.y, v1.x, v1.y);
-        const VectorSingle zVec(v0.z, v0.z, v1.z, v1.z);
-        VectorSingle gVec = zVec * 1.5f;
-        if(this.m_isOrthographic)
-            gVec = VectorSingle(1.5f);
-        const b8 zInside = v0.z >= this.m_zMin && v1.z >= this.m_zMin && (!this.m_hasFarPlane || (v0.z <= this.m_zMax && v1.z <= this.m_zMax));
-        if(zInside && Vector4LessOrEqual(Abs(xy01), gVec)){
-            VectorSingle ndc = xy01;
-            if(!this.m_isOrthographic)
-                ndc = xy01 / zVec;
-            if(!IsFinite(ndc))
-                return false;
-            outSegment = ndc * VectorSingle(this.m_screenScale) + VectorSingle(this.m_screenBias);
-            return true;
-        }
-
-        const VectorSingle v0Sides(v0.x, -v0.x, v0.y, -v0.y);
-        const VectorSingle v1Sides(v1.x, -v1.x, v1.y, -v1.y);
-        const VectorSingle g0v(gVec.x);
-        const VectorSingle g1v(gVec.z);
-        if((VectorMoveMask(VectorAndInt(VectorLess(v0Sides, -g0v), VectorLess(v1Sides, -g1v))) & 0xFu) != 0u)
-            return false;
-
-        const VectorSingle dv = v1 - v0;
-        f32 t0 = 0.0f;
-        f32 t1 = 1.0f;
-        if(!ClipProjectorHalfSpace(v0.z - this.m_zMin, dv.z, t0, t1))
-            return false;
-        if(this.m_hasFarPlane && !ClipProjectorHalfSpace(this.m_zMax - v0.z, -dv.z, t0, t1))
-            return false;
-
-        VectorSingle dgVec(1.5f * dv.z);
-        if(this.m_isOrthographic)
-            dgVec = VectorZero();
-        const VectorSingle dvSides(dv.x, -dv.x, dv.y, -dv.y);
-        const VectorSingle a0 = v0Sides + g0v;
-        const VectorSingle p = -(dvSides + dgVec);
-        const VectorSingle parallel = VectorLessOrEqual(Abs(p), VectorSingle(1.0e-12f));
-        if((VectorMoveMask(VectorAndInt(parallel, VectorLess(a0, VectorZero()))) & 0xFu) != 0u)
-            return false;
-        const VectorSingle safeP = VectorSelect(p, VectorSingle(1.0f), parallel);
-        const VectorSingle r = a0 / safeP;
-        const VectorSingle rEnter = VectorSelect(VectorZero(), r, VectorAndCInt(VectorLess(p, VectorZero()), parallel));
-        const VectorSingle rExit = VectorSelect(VectorSingle(1.0f), r, VectorAndCInt(VectorGreater(p, VectorZero()), parallel));
-        t0 = Max(t0, Max(Max(rEnter.x, rEnter.y), Max(rEnter.z, rEnter.w)));
-        t1 = Min(t1, Min(Min(rExit.x, rExit.y), Min(rExit.z, rExit.w)));
-        if(!IsFinite(VectorSingle(t0, t1, 0.0f, 0.0f).xy) || t0 > t1)
-            return false;
-
-        const VectorSingle c0 = v0 + dv * t0;
-        const VectorSingle c1 = v0 + dv * t1;
-        if(!this.m_isOrthographic && (c0.z <= this.m_zMin * 0.5f || c1.z <= this.m_zMin * 0.5f))
-            return false;
-
-        VectorSingle ndc = VectorSingle(c0.x, c0.y, c1.x, c1.y);
-        if(!this.m_isOrthographic)
-            ndc = ndc / VectorSingle(c0.z, c0.z, c1.z, c1.z);
-        if(!IsFinite(ndc))
-            return false;
-        outSegment = ndc * VectorSingle(this.m_screenScale) + VectorSingle(this.m_screenBias);
-        return true;
+    public VectorSingle projectPointToView(in VectorSingle worldP)const{
+        return VectorSingle(this.m_projCol0) * worldP.x + VectorSingle(this.m_projCol1) * worldP.y + VectorSingle(this.m_projCol2) * worldP.z + VectorSingle(this.m_projCol3);
     }
 
     public b8 projectPoint(
@@ -496,31 +346,15 @@ class PhysicsDebugScreenProjector{
             return false;
         if(this.m_hasFarPlane && v.z > this.m_zMax)
             return false;
-        VectorSingle ndc(0.0f);
-        if(this.m_isOrthographic){
-            ndc = VectorSingle(v.x, v.y, 0.0f, 0.0f);
-        }
-        else{
-            if(v.z <= this.m_zMin * 0.5f)
-                return false;
-            ndc = VectorSingle(v.x / v.z, v.y / v.z, 0.0f, 0.0f);
-        }
+        if(v.z <= this.m_zMin * 0.5f)
+            return false;
+        const VectorSingle ndc(v.x / v.z, v.y / v.z, 0.0f, 0.0f);
         const VectorSingle absNdc = Abs(ndc);
         if(!IsFinite(ndc.xy) || absNdc.x > 1.05f || absNdc.y > 1.05f)
             return false;
-        const VectorSingle screen = VectorSingle(ndc.x, ndc.y, 0.0f, 0.0f) * VectorSingle(this.m_screenScale) + VectorSingle(this.m_screenBias);
+        const VectorSingle screen = ndc * VectorSingle(this.m_screenScale) + VectorSingle(this.m_screenBias);
         outScreenPosDepth = VectorSingle(screen.x, screen.y, v.z, 1.0f);
         return true;
-    }
-
-    public b8 projectSegment(
-        in VectorSingle worldP0,
-        in VectorSingle worldP1,
-        mut VectorSingle outSegment
-    )const{
-        if(!this.m_valid)
-            return false;
-        return this.projectViewSpaceSegment(this.projectPointToView(worldP0), this.projectPointToView(worldP1), outSegment);
     }
 }
 
@@ -627,6 +461,11 @@ class PhysicsDebugDrawScratch{
     public Vector<EntityID> pruneScratch;
     public u64 frameSoftBodyAabbStepStamp = 0u;
     public u32 bodyPoseStamp = 0u;
+    public b8 worldLabelsCacheValid = false;
+    public u64 worldLabelsCachePoseVer = 0u;
+    public u64 worldLabelsCacheTopoVer = 0u;
+    public u64 worldLabelsCacheAwakeStamp = 0u;
+    public u64 worldLabelsCacheFrustumHash = 0u;
 
     public void beginBodyPosePass(in usize bodyCount){
         this.worldPoseCache.clear();

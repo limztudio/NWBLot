@@ -329,6 +329,23 @@ b8 MergeIslandBodyComponents(in u32 a, in u32 b, mut Vector<u32> parents, mut Ve
     return true;
 }
 
+void AppendJointReferenceBodies(in Joint j, in Vector<Joint> joints, mut Array<u32, 6u> outBodies, mut u32 ioCount){
+    if(j.referenceJointA.index < joints.size() && joints[j.referenceJointA.index].alive()){
+        in Joint rA = joints[j.referenceJointA.index];
+        outBodies[ioCount] = rA.edges[0u].bodyId;
+        ++ioCount;
+        outBodies[ioCount] = rA.edges[1u].bodyId;
+        ++ioCount;
+    }
+    if(j.referenceJointB.index < joints.size() && joints[j.referenceJointB.index].alive()){
+        in Joint rB = joints[j.referenceJointB.index];
+        outBodies[ioCount] = rB.edges[0u].bodyId;
+        ++ioCount;
+        outBodies[ioCount] = rB.edges[1u].bodyId;
+        ++ioCount;
+    }
+}
+
 void SplitIslandInWorld(
     mut Vector<Body> bodies,
     mut Vector<Island> islands,
@@ -391,10 +408,24 @@ void SplitIslandInWorld(
     in Vector<JointLink> baseJoints = islands[baseIslandId].joints;
     for(usize i = 0u; i < jointCount; ++i){
         in JointLink link = baseJoints[i];
-        in Body bA = bodies[link.bodyIdA];
-        in Body bB = bodies[link.bodyIdB];
-        if(bA.islandId == baseIslandId && bB.islandId == baseIslandId){
-            if(MergeIslandBodyComponents(bA.islandIndex, bB.islandIndex, dsuParents, dsuRanks)){
+        Array<u32, 6u> cBodies;
+        cBodies[0u] = link.bodyIdA;
+        cBodies[1u] = link.bodyIdB;
+        u32 cCount = 2u;
+        if(link.jointId < joints.size())
+            AppendJointReferenceBodies(joints[link.jointId], joints, cBodies, cCount);
+        u32 anchorIslIdx = s_NullIndex;
+        for(u32 ci = 0u; ci < cCount; ++ci){
+            const u32 cb = cBodies[ci];
+            if(cb >= bodies.size())
+                continue;
+            in Body bC = bodies[cb];
+            if(bC.islandId != baseIslandId)
+                continue;
+            if(anchorIslIdx == s_NullIndex){
+                anchorIslIdx = bC.islandIndex;
+            }
+            else if(MergeIslandBodyComponents(anchorIslIdx, bC.islandIndex, dsuParents, dsuRanks)){
                 --remainingComponents;
                 if(remainingComponents == 1u){
                     islands[baseIslandId].constraintRemoveCount = 0u;
@@ -480,8 +511,21 @@ void SplitIslandInWorld(
         }
         else{
             in Body bB = bodies[link.bodyIdB];
-            if(bB.islandId == baseIslandId)
+            if(bB.islandId == baseIslandId){
                 targetIslandId = bodyAssignedIsland[bB.islandIndex];
+            }
+            else if(link.jointId < joints.size()){
+                Array<u32, 6u> refBodies;
+                u32 refCnt = 0u;
+                AppendJointReferenceBodies(joints[link.jointId], joints, refBodies, refCnt);
+                for(u32 ri = 0u; ri < refCnt; ++ri){
+                    const u32 rbId = refBodies[ri];
+                    if(rbId < bodies.size() && bodies[rbId].islandId == baseIslandId){
+                        targetIslandId = bodyAssignedIsland[bodies[rbId].islandIndex];
+                        break;
+                    }
+                }
+            }
         }
         if(targetIslandId != baseIslandId){
             if(targetIslandId != s_NullIndex){

@@ -599,6 +599,15 @@ extern const u32 s_GpuSubsysModeSoftDeformMesh;
 [cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_SUBSYS_MODE_SOFT_REDUCE_BOUNDS")]
 extern const u32 s_GpuSubsysModeSoftReduceBounds;
 
+[cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_SUBSYS_MODE_SOFT_GOALS")]
+extern const u32 s_GpuSubsysModeSoftGoals;
+
+[cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_SUBSYS_MODE_SOFT_TETHERS")]
+extern const u32 s_GpuSubsysModeSoftTethers;
+
+[cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_SUBSYS_MODE_SOFT_PRESSURE")]
+extern const u32 s_GpuSubsysModeSoftPressure;
+
 [cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_GPU_SOFT_PARTICLE_POS_BYTES")]
 extern const u32 s_GpuSoftParticlePosBytes;
 
@@ -667,6 +676,9 @@ extern const u32 s_GpuQueryFlagHasAux;
 
 [cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_QUERY_FLAG_MULTI_HIT")]
 extern const u32 s_GpuQueryFlagMultiHit;
+
+[cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_QUERY_FLAG_HAS_ROTATION")]
+extern const u32 s_GpuQueryFlagHasRotation;
 
 [cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_QUERY_RESULT_FLAG_HIT")]
 extern const u32 s_GpuQueryResultFlagHit;
@@ -1346,6 +1358,62 @@ void ScatterColoredSoftBodyConstraints<T>(
     }
 }
 
+void AppendSoftBodyEdgeConstraint(
+    in u32 p0,
+    in u32 p1,
+    in f32 restLength,
+    in f32 compliance,
+    in f32 lambdaVal,
+    in u32 kindFlag,
+    in SoftBody softBody,
+    in u32 particleCount,
+    mut SoftBodyColorScratch scratch
+){
+    if(p0 >= particleCount || p1 >= particleCount || p0 == p1)
+        return;
+    in SoftBodyParticle pt0 = softBody.particles[p0];
+    in SoftBodyParticle pt1 = softBody.particles[p1];
+    if((pt0.isFixed || pt0.invMass <= 0.0f) && (pt1.isFixed || pt1.invMass <= 0.0f))
+        return;
+    scratch.flatVerts.push_back(p0);
+    scratch.flatVerts.push_back(p1);
+    GpuPhysicsSoftDistConstraint gc;
+    gc.indices = u32x4(p0, p1, kindFlag, 0u);
+    gc.restCompLambdaPad = f32x4(restLength, compliance, lambdaVal, 0.0f);
+    scratch.distSrc.push_back(gc);
+}
+
+b8 TryAppendSoftBodyQuadVertices(
+    in u32 p0,
+    in u32 p1,
+    in u32 p2,
+    in u32 p3,
+    in SoftBody softBody,
+    in u32 particleCount,
+    mut SoftBodyColorScratch scratch
+){
+    if(p0 >= particleCount || p1 >= particleCount || p2 >= particleCount || p3 >= particleCount)
+        return false;
+    if(p0 == p1 || p0 == p2 || p0 == p3 || p1 == p2 || p1 == p3 || p2 == p3)
+        return false;
+    in SoftBodyParticle pt0 = softBody.particles[p0];
+    in SoftBodyParticle pt1 = softBody.particles[p1];
+    in SoftBodyParticle pt2 = softBody.particles[p2];
+    in SoftBodyParticle pt3 = softBody.particles[p3];
+    if(
+        (pt0.isFixed || pt0.invMass <= 0.0f)
+        && (pt1.isFixed || pt1.invMass <= 0.0f)
+        && (pt2.isFixed || pt2.invMass <= 0.0f)
+        && (pt3.isFixed || pt3.invMass <= 0.0f)
+    )
+        return false;
+    scratch.flatVerts.push_back(p0);
+    scratch.flatVerts.push_back(p1);
+    scratch.flatVerts.push_back(p2);
+    scratch.flatVerts.push_back(p3);
+    return true;
+}
+
 void BuildSoftBodyDistanceConstraintColors(
     in SoftBody softBody,
     mut Vector<GpuPhysicsSoftDistConstraint> outOrdered,
@@ -1366,34 +1434,12 @@ void BuildSoftBodyDistanceConstraintColors(
 
     for(usize i = 0u; i < softBody.distanceConstraints.size(); ++i){
         in SoftBodyDistanceConstraint dc = softBody.distanceConstraints[i];
-        if(dc.p0 >= particleCount || dc.p1 >= particleCount || dc.p0 == dc.p1)
-            continue;
-        in SoftBodyParticle pt0 = softBody.particles[dc.p0];
-        in SoftBodyParticle pt1 = softBody.particles[dc.p1];
-        if((pt0.isFixed || pt0.invMass <= 0.0f) && (pt1.isFixed || pt1.invMass <= 0.0f))
-            continue;
-        scratch.flatVerts.push_back(dc.p0);
-        scratch.flatVerts.push_back(dc.p1);
-        GpuPhysicsSoftDistConstraint gc;
-        gc.indices = u32x4(dc.p0, dc.p1, 0u, 0u);
-        gc.restCompLambdaPad = f32x4(dc.restLength, dc.compliance, dc.lambda, 0.0f);
-        scratch.distSrc.push_back(gc);
+        AppendSoftBodyEdgeConstraint(dc.p0, dc.p1, dc.restLength, dc.compliance, dc.lambda, 0u, softBody, particleCount, scratch);
     }
 
     for(usize i = 0u; i < softBody.bendingConstraints.size(); ++i){
         in SoftBodyBendingConstraint bc = softBody.bendingConstraints[i];
-        if(bc.p0 >= particleCount || bc.p1 >= particleCount || bc.p0 == bc.p1)
-            continue;
-        in SoftBodyParticle pt0 = softBody.particles[bc.p0];
-        in SoftBodyParticle pt1 = softBody.particles[bc.p1];
-        if((pt0.isFixed || pt0.invMass <= 0.0f) && (pt1.isFixed || pt1.invMass <= 0.0f))
-            continue;
-        scratch.flatVerts.push_back(bc.p0);
-        scratch.flatVerts.push_back(bc.p1);
-        GpuPhysicsSoftDistConstraint gc;
-        gc.indices = u32x4(bc.p0, bc.p1, 1u, 0u);
-        gc.restCompLambdaPad = f32x4(bc.restLength, bc.compliance, bc.lambda, 0.0f);
-        scratch.distSrc.push_back(gc);
+        AppendSoftBodyEdgeConstraint(bc.p0, bc.p1, bc.restLength, bc.compliance, bc.lambda, 1u, softBody, particleCount, scratch);
     }
 
     ScatterColoredSoftBodyConstraints<GpuPhysicsSoftDistConstraint>(scratch.flatVerts, 2u, particleCount, scratch.distSrc, outOrdered, outSlices, scratch);
@@ -1418,25 +1464,8 @@ void BuildSoftBodyVolumeConstraintColors(
 
     for(usize i = 0u; i < softBody.volumeConstraints.size(); ++i){
         in SoftBodyVolumeConstraint vc = softBody.volumeConstraints[i];
-        if(vc.p0 >= particleCount || vc.p1 >= particleCount || vc.p2 >= particleCount || vc.p3 >= particleCount)
+        if(!TryAppendSoftBodyQuadVertices(vc.p0, vc.p1, vc.p2, vc.p3, softBody, particleCount, scratch))
             continue;
-        if(vc.p0 == vc.p1 || vc.p0 == vc.p2 || vc.p0 == vc.p3 || vc.p1 == vc.p2 || vc.p1 == vc.p3 || vc.p2 == vc.p3)
-            continue;
-        in SoftBodyParticle pt0 = softBody.particles[vc.p0];
-        in SoftBodyParticle pt1 = softBody.particles[vc.p1];
-        in SoftBodyParticle pt2 = softBody.particles[vc.p2];
-        in SoftBodyParticle pt3 = softBody.particles[vc.p3];
-        if(
-            (pt0.isFixed || pt0.invMass <= 0.0f)
-            && (pt1.isFixed || pt1.invMass <= 0.0f)
-            && (pt2.isFixed || pt2.invMass <= 0.0f)
-            && (pt3.isFixed || pt3.invMass <= 0.0f)
-        )
-            continue;
-        scratch.flatVerts.push_back(vc.p0);
-        scratch.flatVerts.push_back(vc.p1);
-        scratch.flatVerts.push_back(vc.p2);
-        scratch.flatVerts.push_back(vc.p3);
         GpuPhysicsSoftVolConstraint gc;
         gc.indices = u32x4(vc.p0, vc.p1, vc.p2, vc.p3);
         gc.restCompLambdaPad = f32x4(vc.restVolume, vc.compliance, vc.lambda, 0.0f);
@@ -1465,25 +1494,8 @@ void BuildSoftBodyBendingConstraintColors(
 
     for(usize i = 0u; i < softBody.dihedralBendingConstraints.size(); ++i){
         in SoftBodyDihedralBendingConstraint dbc = softBody.dihedralBendingConstraints[i];
-        if(dbc.p0 >= particleCount || dbc.p1 >= particleCount || dbc.p2 >= particleCount || dbc.p3 >= particleCount)
+        if(!TryAppendSoftBodyQuadVertices(dbc.p0, dbc.p1, dbc.p2, dbc.p3, softBody, particleCount, scratch))
             continue;
-        if(dbc.p0 == dbc.p1 || dbc.p0 == dbc.p2 || dbc.p0 == dbc.p3 || dbc.p1 == dbc.p2 || dbc.p1 == dbc.p3 || dbc.p2 == dbc.p3)
-            continue;
-        in SoftBodyParticle pt0 = softBody.particles[dbc.p0];
-        in SoftBodyParticle pt1 = softBody.particles[dbc.p1];
-        in SoftBodyParticle pt2 = softBody.particles[dbc.p2];
-        in SoftBodyParticle pt3 = softBody.particles[dbc.p3];
-        if(
-            (pt0.isFixed || pt0.invMass <= 0.0f)
-            && (pt1.isFixed || pt1.invMass <= 0.0f)
-            && (pt2.isFixed || pt2.invMass <= 0.0f)
-            && (pt3.isFixed || pt3.invMass <= 0.0f)
-        )
-            continue;
-        scratch.flatVerts.push_back(dbc.p0);
-        scratch.flatVerts.push_back(dbc.p1);
-        scratch.flatVerts.push_back(dbc.p2);
-        scratch.flatVerts.push_back(dbc.p3);
         GpuPhysicsSoftBendConstraint gc;
         gc.indices = u32x4(dbc.p0, dbc.p1, dbc.p2, dbc.p3);
         gc.restAngleCompLambdaPad = f32x4(dbc.restAngle, dbc.compliance, dbc.lambda, 0.0f);
@@ -1493,7 +1505,46 @@ void BuildSoftBodyBendingConstraintColors(
     ScatterColoredSoftBodyConstraints<GpuPhysicsSoftBendConstraint>(scratch.flatVerts, 4u, particleCount, scratch.bendSrc, outOrdered, outSlices, scratch);
 }
 
-GpuPhysicsForceField PackGpuForceField(in ForceField field){
+void BuildSoftBodyTetherConstraintColors(
+    in SoftBody softBody,
+    mut Vector<GpuPhysicsSoftDistConstraint> outOrdered,
+    mut Vector<SoftBodyColorSlice> outSlices,
+    mut SoftBodyColorScratch scratch
+){
+    outOrdered.clear();
+    outSlices.clear();
+    const u32 particleCount = cast<u32>(softBody.particles.size());
+    if(particleCount < 2u || softBody.tetherConstraints.empty())
+        return;
+
+    scratch.flatVerts.clear();
+    scratch.distSrc.clear();
+    scratch.flatVerts.reserve(softBody.tetherConstraints.size() * 2u);
+    scratch.distSrc.reserve(softBody.tetherConstraints.size());
+
+    for(usize i = 0u; i < softBody.tetherConstraints.size(); ++i){
+        in SoftBodyTetherConstraint tc = softBody.tetherConstraints[i];
+        if(tc.anchorIndex >= particleCount || tc.particleIndex >= particleCount || tc.anchorIndex == tc.particleIndex)
+            continue;
+        in SoftBodyParticle pt = softBody.particles[tc.particleIndex];
+        if(pt.isFixed || pt.invMass <= 0.0f)
+            continue;
+        in SoftBodyParticle ptA = softBody.particles[tc.anchorIndex];
+        scratch.flatVerts.push_back(tc.particleIndex);
+        if(!ptA.isFixed && ptA.invMass > 0.0f)
+            scratch.flatVerts.push_back(tc.anchorIndex);
+        else
+            scratch.flatVerts.push_back(tc.particleIndex);
+        GpuPhysicsSoftDistConstraint gc;
+        gc.indices = u32x4(tc.anchorIndex, tc.particleIndex, 0u, 0u);
+        gc.restCompLambdaPad = f32x4(Max(tc.maxDistance, 0.0f), Max(tc.compliance, 0.0f), tc.lambda, 0.0f);
+        scratch.distSrc.push_back(gc);
+    }
+
+    ScatterColoredSoftBodyConstraints<GpuPhysicsSoftDistConstraint>(scratch.flatVerts, 2u, particleCount, scratch.distSrc, outOrdered, outSlices, scratch);
+}
+
+GpuPhysicsForceField PackGpuForceField(in ForceField field, mut Vector<f32x4> outVecFieldGrid){
     GpuPhysicsForceField outField;
     outField.originOrDirStrength = f32x4(field.originOrDirection.x, field.originOrDirection.y, field.originOrDirection.z, field.strength);
     outField.axisRadius = f32x4(field.axis.x, field.axis.y, field.axis.z, field.radius);
@@ -1531,14 +1582,38 @@ GpuPhysicsForceField PackGpuForceField(in ForceField field){
         outField.shapeCenterOrCapA = f32x4(sc.x, sc.y, sc.z, 0.0f);
         outField.shapeRotOrCapB = f32x4(SafeNormalizeQuat(VectorSingle(field.obbRotation)));
     }
-    outField.filterData = u32x4(cast<u32>(field.filter.categoryBits), cast<u32>(field.filter.maskBits), bit_cast<u32>(field.filter.groupIndex), 0u);
+    u32 gridDims = 0u;
+    if(field.type == ForceFieldType::VectorField && field.hasVectorFieldGrid()){
+        const u32 gridOff = cast<u32>(outVecFieldGrid.size());
+        const usize sampleCount = field.vectorFieldSamples.size();
+        outVecFieldGrid.resize(cast<usize>(gridOff) + sampleCount);
+        for(usize si = 0u; si < sampleCount; ++si)
+            outVecFieldGrid[cast<usize>(gridOff) + si] = field.vectorFieldSamples[si];
+        outField.shapeHalfExtentsExtra.w = bit_cast<f32>(gridOff);
+        gridDims =
+            (field.vectorFieldDimX & 0xffu)
+            | ((field.vectorFieldDimY & 0xffu) << 8u)
+            | ((field.vectorFieldDimZ & 0xffu) << 16u)
+        ;
+    }
+    outField.filterData = u32x4(cast<u32>(field.filter.categoryBits), cast<u32>(field.filter.maskBits), bit_cast<u32>(field.filter.groupIndex), gridDims);
     return outField;
 }
 
-GpuPhysicsFluidGerstnerWave PackGpuFluidGerstnerWave(in FluidGerstnerWave w){
+GpuPhysicsFluidGerstnerWave PackGpuFluidGerstnerWave(
+    in FluidGerstnerWave w,
+    in VectorSingle surfN,
+    in VectorSingle waveT1
+){
     GpuPhysicsFluidGerstnerWave outW;
-    outW.directionAndSteepness = w.directionAndSteepness;
-    outW.ampWavelenSpeedPhase = f32x4(w.amplitude, w.wavelength, w.speed, w.phase);
+    const VectorSingle rawDir(w.directionAndSteepness.x, w.directionAndSteepness.y, w.directionAndSteepness.z, 0.0f);
+    const VectorSingle projDir = SafeNormalizeVec3(rawDir - surfN * Vector3Dot(rawDir, surfN).x, waveT1);
+    const f32 k = (2.0f * s_Pi) / Max(0.05f, w.wavelength);
+    const f32 steep = Clamp(w.directionAndSteepness.w, 0.0f, 1.0f);
+    const f32 steepHalfKAmp = steep * k * w.amplitude * 0.5f;
+    const f32 kSpeed = k * w.speed;
+    outW.directionAndSteepness = f32x4(projDir.x, projDir.y, projDir.z, steepHalfKAmp);
+    outW.ampWavelenSpeedPhase = f32x4(w.amplitude, k, kSpeed, w.phase);
     return outW;
 }
 
@@ -1546,7 +1621,7 @@ GpuPhysicsFluidVolume PackGpuFluidVolume(
     in FluidVolume fluid,
     in u32 gerstnerOffset,
     in u32 gerstnerCount,
-    in f32 splashThreshold,
+    in f32 gerstnerMaxAmp,
     in u32 fluidIndex
 ){
     GpuPhysicsFluidVolume outFluid;
@@ -1554,12 +1629,15 @@ GpuPhysicsFluidVolume PackGpuFluidVolume(
     outFluid.boundsMinShape = f32x4(fluid.bounds.lowerBound.x, fluid.bounds.lowerBound.y, fluid.bounds.lowerBound.z, bit_cast<f32>(cast<u32>(fluid.shape)));
     outFluid.boundsMaxDensity = f32x4(fluid.bounds.upperBound.x, fluid.bounds.upperBound.y, fluid.bounds.upperBound.z, fluid.density);
     outFluid.flowVelLinDrag = f32x4(fluid.flowVelocity.x, fluid.flowVelocity.y, fluid.flowVelocity.z, fluid.linearDrag);
-    outFluid.dragLiftWaveAmpFreq = f32x4(fluid.liftCoeff, fluid.quadraticDrag, fluid.waveAmplitude, fluid.waveFrequency);
+    f32 ampForCoarse = fluid.waveAmplitude;
+    if(fluid.shape == FluidVolumeShape::GerstnerOcean && gerstnerCount > 0u)
+        ampForCoarse = gerstnerMaxAmp;
+    outFluid.dragLiftWaveAmpFreq = f32x4(fluid.liftCoeff, fluid.quadraticDrag, ampForCoarse, fluid.waveFrequency);
     u32 enabledFlag = 0u;
     if(fluid.enabled)
         enabledFlag = 1u;
     outFluid.waveSpeedAngAddedFlags = f32x4(fluid.waveSpeed, fluid.angularDrag, Max(0.0f, fluid.addedMassCoeff), bit_cast<f32>(enabledFlag));
-    outFluid.obbCenterSplash = f32x4(fluid.obbCenter.x, fluid.obbCenter.y, fluid.obbCenter.z, Max(0.0f, splashThreshold));
+    outFluid.obbCenterSplash = f32x4(fluid.obbCenter.x, fluid.obbCenter.y, fluid.obbCenter.z, 0.0f);
     outFluid.obbRotation = f32x4(SafeNormalizeQuat(VectorSingle(fluid.obbRotation)));
     const u32 gerstnerPack = (gerstnerOffset & 0xffffu) | ((gerstnerCount & 0xffffu) << 16u);
     outFluid.obbHalfExtentsGerstner = f32x4(fluid.obbHalfExtents.x, fluid.obbHalfExtents.y, fluid.obbHalfExtents.z, bit_cast<f32>(gerstnerPack));
@@ -1569,7 +1647,6 @@ GpuPhysicsFluidVolume PackGpuFluidVolume(
 
 GpuPhysicsShapeMaterial PackGpuShapeMaterial(
     in Shape shape,
-    in f32 hitEventThreshold,
     in u32 resBodySlot,
     in VectorSingle worldRot,
     in b8 isCpuSleeping,
@@ -1589,19 +1666,31 @@ GpuPhysicsShapeMaterial PackGpuShapeMaterial(
         matFlags |= s_GpuMatFlagEnableSensorEvents;
     if(shape.enableContactEvents())
         matFlags |= s_GpuMatFlagEnableContactEvents;
+    VectorSingle effRot(0.0f, 0.0f, 0.0f, 1.0f);
+    b8 applyRot = false;
+    if(preRotateToWorld){
+        effRot = worldRot;
+        if(shape.hasLocalTransform())
+            effRot = SafeNormalizeQuat(QuaternionMultiply(worldRot, VectorSingle(shape.localTransform.rotation)));
+        applyRot = true;
+    }
+    else if(shape.hasLocalTransform()){
+        effRot = SafeNormalizeQuat(VectorSingle(shape.localTransform.rotation));
+        applyRot = true;
+    }
     VectorSingle sv(shape.material.surfaceVelocity, 0.0f);
     if(shape.material.surfaceVelocity.w != 0.0f){
         matFlags |= s_GpuMatFlagHasSurfaceVelocity;
-        if(preRotateToWorld)
-            sv = Vector3Rotate(sv, worldRot);
+        if(applyRot)
+            sv = Vector3Rotate(sv, effRot);
     }
     VectorSingle fd(shape.material.frictionDirection, 0.0f);
     VectorSingle aniso(0.0f);
     if(shape.material.anisotropicFriction.w != 0.0f){
         matFlags |= s_GpuMatFlagHasAnisoFriction;
         aniso = Max(VectorSingle(shape.material.anisotropicFriction), VectorSingle(0.0f));
-        if(preRotateToWorld)
-            fd = Vector3Rotate(fd, worldRot);
+        if(applyRot)
+            fd = Vector3Rotate(fd, effRot);
     }
     else{
         aniso = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
@@ -1613,7 +1702,7 @@ GpuPhysicsShapeMaterial PackGpuShapeMaterial(
 
     GpuPhysicsShapeMaterial outMat;
     outMat.fricRestStatRoll = f32x4(shape.material.friction, shape.material.restitution, statFric, shape.material.rollingResistance);
-    outMat.tanFlagsThreshSlot = f32x4(shape.material.tangentSpeed, bit_cast<f32>(matFlags), hitEventThreshold, bit_cast<f32>(resBodySlot));
+    outMat.tanFlagsThreshSlot = f32x4(shape.material.tangentSpeed, bit_cast<f32>(matFlags), 0.0f, bit_cast<f32>(resBodySlot));
     outMat.surfVelBodyId = f32x4(sv.x, sv.y, sv.z, bit_cast<f32>(shape.bodyId));
     outMat.fricDirAniso0 = f32x4(fd.x, fd.y, fd.z, aniso.x);
     outMat.aniso1RestPad = f32x4(aniso.y, aniso.z, 0.0f, 0.0f);

@@ -1069,6 +1069,44 @@ Manifold CollideHulls(
     return CollideHullFaces(hullB, posB, rotB, best.indexB, hullA, posA, rotA, posA, posB, false, maxDistance);
 }
 
+b8 TestHullTriangleEdgeAxis(
+    in VectorSingle axis,
+    in f32 minA,
+    in f32 maxA,
+    in VectorSingle tv0,
+    in VectorSingle tv1,
+    in VectorSingle tv2,
+    in f32 totalR,
+    in f32 maxDistance,
+    in usize hullEdgeIdx,
+    in u32 triEdgeIdx,
+    mut f32 ioBestEdgeSep,
+    mut VectorSingle ioBestEdgeAxis,
+    mut usize ioBestEdgeHullIdx,
+    mut u32 ioBestEdgeTriIdx
+){
+    const VectorSingle dBVec(Vector3Dot(axis, tv0).x, Vector3Dot(axis, tv1).x, Vector3Dot(axis, tv2).x, 0.0f);
+    const f32 minB = -Vector3MaxComponent(-dBVec).x;
+    const f32 maxB = Vector3MaxComponent(dBVec).x;
+    const f32 sepPos = minB - maxA - totalR;
+    const f32 sepNeg = minA - maxB - totalR;
+    f32 sepE = sepPos;
+    VectorSingle orientedAxis = axis;
+    if(sepNeg > sepPos){
+        sepE = sepNeg;
+        orientedAxis = -axis;
+    }
+    if(sepE > maxDistance)
+        return false;
+    if(sepE > ioBestEdgeSep){
+        ioBestEdgeSep = sepE;
+        ioBestEdgeAxis = orientedAxis;
+        ioBestEdgeHullIdx = hullEdgeIdx;
+        ioBestEdgeTriIdx = triEdgeIdx;
+    }
+    return true;
+}
+
 void CollideHullAndMeshMulti(
     in HullShape hullA,
     in VectorSingle posA,
@@ -1360,30 +1398,9 @@ void CollideHullAndMeshMulti(
                             const f32 rBox = Vector3Dot(boxHalf, projB).x;
                             const f32 maxA = cProj + rBox;
                             const f32 minA = cProj - rBox;
-                            const f32 dB0 = Vector3Dot(axis, tv0).x;
-                            const f32 dB1 = Vector3Dot(axis, tv1).x;
-                            const f32 dB2 = Vector3Dot(axis, tv2).x;
-                            const VectorSingle dBVec(dB0, dB1, dB2, 0.0f);
-                            const f32 minB = -Vector3MaxComponent(-dBVec).x;
-                            const f32 maxB = Vector3MaxComponent(dBVec).x;
-
-                            const f32 sepPos = minB - maxA - totalR;
-                            const f32 sepNeg = minA - maxB - totalR;
-                            f32 sepE = sepPos;
-                            VectorSingle orientedAxis = axis;
-                            if(sepNeg > sepPos){
-                                sepE = sepNeg;
-                                orientedAxis = -axis;
-                            }
-                            if(sepE > maxDistance){
+                            if(!TestHullTriangleEdgeAxis(axis, minA, maxA, tv0, tv1, tv2, totalR, maxDistance, cast<usize>(ai), tk, bestEdgeSep, bestEdgeAxis, bestEdgeHullIdx, bestEdgeTriIdx)){
                                 separated = true;
                                 break;
-                            }
-                            if(sepE > bestEdgeSep){
-                                bestEdgeSep = sepE;
-                                bestEdgeAxis = orientedAxis;
-                                bestEdgeHullIdx = cast<usize>(ai);
-                                bestEdgeTriIdx = tk;
                             }
                         }
                         if(separated)
@@ -1433,30 +1450,9 @@ void CollideHullAndMeshMulti(
                                 if(dv < minA)
                                     minA = dv;
                             }
-                            const f32 dB0 = Vector3Dot(axis, tv0).x;
-                            const f32 dB1 = Vector3Dot(axis, tv1).x;
-                            const f32 dB2 = Vector3Dot(axis, tv2).x;
-                            const VectorSingle dBVec(dB0, dB1, dB2, 0.0f);
-                            const f32 minB = -Vector3MaxComponent(-dBVec).x;
-                            const f32 maxB = Vector3MaxComponent(dBVec).x;
-
-                            const f32 sepPos = minB - maxA - totalR;
-                            const f32 sepNeg = minA - maxB - totalR;
-                            f32 sepE = sepPos;
-                            VectorSingle orientedAxis = axis;
-                            if(sepNeg > sepPos){
-                                sepE = sepNeg;
-                                orientedAxis = -axis;
-                            }
-                            if(sepE > maxDistance){
+                            if(!TestHullTriangleEdgeAxis(axis, minA, maxA, tv0, tv1, tv2, totalR, maxDistance, eA, tk, bestEdgeSep, bestEdgeAxis, bestEdgeHullIdx, bestEdgeTriIdx)){
                                 separated = true;
                                 break;
-                            }
-                            if(sepE > bestEdgeSep){
-                                bestEdgeSep = sepE;
-                                bestEdgeAxis = orientedAxis;
-                                bestEdgeHullIdx = eA;
-                                bestEdgeTriIdx = tk;
                             }
                         }
                         if(separated)

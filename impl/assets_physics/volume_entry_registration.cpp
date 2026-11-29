@@ -80,10 +80,31 @@ static constexpr AStringView s_PhysicsExternalSourceKeys[] = {
                         return false;
                     }
                 }
-                if(key == "source_tet_mesh" && HasCaseInsensitiveExtensionSuffix(refText, ".node")){
-                    ::Path<Core::Assets::ScratchArena> elePath(resolved);
-                    elePath.replaceExtension(".ele");
-                    outPaths.push_back(Move(elePath));
+                else if(key == "source_mesh" && HasCaseInsensitiveExtensionSuffix(refText, ".obj")){
+                    const b8 objOk = PhysicsCookIO::CollectObjExternalMaterialPaths(
+                        resolved,
+                        [&](const AStringView mtlPathText) -> b8{
+                            ::Path<Core::Assets::ScratchArena> mtlPath(scratchArena, mtlPathText);
+                            outPaths.push_back(Move(mtlPath));
+                            return true;
+                        }
+                    );
+                    if(!objOk){
+                        outCanUseCache = false;
+                        return false;
+                    }
+                }
+                if(key == "source_tet_mesh"){
+                    if(HasCaseInsensitiveExtensionSuffix(refText, ".node")){
+                        ::Path<Core::Assets::ScratchArena> elePath(resolved);
+                        elePath.replaceExtension(".ele");
+                        outPaths.push_back(Move(elePath));
+                    }
+                    else if(HasCaseInsensitiveExtensionSuffix(refText, ".ele")){
+                        ::Path<Core::Assets::ScratchArena> nodePath(resolved);
+                        nodePath.replaceExtension(".node");
+                        outPaths.push_back(Move(nodePath));
+                    }
                 }
                 return true;
             }

@@ -235,8 +235,13 @@ class CharacterController{
     public f32x4 platformInheritedVelocity(0.0f, 0.0f, 0.0f, 0.0f);
     public Transform3D prevGroundTransform;
     public b8 hasPrevGroundTransform = false;
+    public f32 ledgeProbeDistance = 0.0f;
+    public b8 onLedge = false;
+    public f32x4 ledgeEdgeNormal(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 ledgeDropDistance = 0.0f;
     public Vector<CharacterContactInfo> activeContacts;
     public Vector<CharacterControllerEvent> stepEvents;
+    private b8 m_ownsInnerBody = false;
     private f32x4 m_groundConveyorVelocity(0.0f, 0.0f, 0.0f, 0.0f);
     private f32x4 m_prevProxyRotation(0.0f, 0.0f, 0.0f, 1.0f);
     private b8 m_hasPrevProxyRotation = false;
@@ -357,7 +362,11 @@ class CharacterController{
         this.waterSurfaceNormal = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
     }
 
-    public void finalizeSnapshotRestore(in VectorSingle groundConveyorVel, in VectorSingle prevProxyRot, in b8 hasPrevProxyRot){
+    public VectorSingle groundShapeRotForSnapshot()const{
+        return VectorSingle(this.m_groundShapeRot);
+    }
+
+    public void finalizeSnapshotRestore(in VectorSingle groundConveyorVel, in VectorSingle prevProxyRot, in b8 hasPrevProxyRot, in VectorSingle groundShapeRot){
         this.m_groundConveyorVelocity = f32x4(groundConveyorVel, 0.0f);
         this.m_prevProxyRotation = f32x4(SafeNormalizeQuat(prevProxyRot));
         this.m_hasPrevProxyRotation = hasPrevProxyRot;
@@ -373,7 +382,8 @@ class CharacterController{
         this.m_scratchOtherBodyShapes.clear();
         this.m_scratchPairLeafProxies.clear();
         this.m_scratchPairLeafTransforms.clear();
-        this.m_groundShapeRot = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+        this.m_groundShapeRot = f32x4(SafeNormalizeQuat(groundShapeRot));
+        this.m_ownsInnerBody = false;
         this.m_cachedSlopeAngleRad = -1.0f;
         this.syncWalkableCos();
         this.stepEvents.clear();
@@ -1505,6 +1515,52 @@ class CharacterController{
         }
     }
 
+    private VectorSingle computeGroundPointVelocity(in PhysicsWorld world, in BodyId bodyId, in VectorSingle bodyPos, in VectorSingle worldPt)const{
+        VectorSingle gVel(0.0f);
+        const Expected<f32x4> lvRes = world.tryGetLinearVelocity(bodyId);
+        if(lvRes.has_value())
+            gVel = VectorSingle(lvRes.value());
+        const Expected<f32x4> avRes = world.tryGetAngularVelocity(bodyId);
+        if(avRes.has_value()){
+            VectorSingle refCenter = bodyPos;
+            const Expected<f32x4> comRes = world.tryGetWorldCenterOfMass(bodyId);
+            if(comRes.has_value())
+                refCenter = VectorSingle(comRes.value());
+            gVel = gVel + Cross(VectorSingle(avRes.value()), worldPt - refCenter);
+        }
+        return gVel;
+    }
+
+    private void applySupportedGroundHit(
+        in PhysicsWorld world,
+        in ShapeId hitShapeId,
+        in u32 hitTriIdx,
+        in u32 hitSubIdx,
+        in VectorSingle hitPt
+    ){
+        VectorSingle gVel(0.0f);
+        const Expected<BodyId> bodyRes = world.tryGetShapeBody(hitShapeId);
+        if(bodyRes.has_value()){
+            this.groundBodyId = bodyRes.value();
+            const Expected<Transform3D> xfRes = world.tryGetBodyTransform(this.groundBodyId);
+            if(xfRes.has_value()){
+                this.prevGroundTransform = xfRes.value();
+                this.hasPrevGroundTransform = true;
+                gVel = this.computeGroundPointVelocity(world, this.groundBodyId, VectorSingle(xfRes.value().position), hitPt);
+            }
+            else{
+                this.hasPrevGroundTransform = false;
+                gVel = this.computeGroundPointVelocity(world, this.groundBodyId, hitPt, hitPt);
+            }
+        }
+        else{
+            this.groundBodyId = BodyId();
+            this.hasPrevGroundTransform = false;
+        }
+        this.updateGroundMaterialAndConveyor(world, hitShapeId, hitTriIdx, hitSubIdx, gVel);
+        this.groundVelocity = f32x4(gVel, 0.0f);
+    }
+
     private void updateGroundState(
         in PhysicsWorld world,
         in b8 useMulti,
@@ -1541,34 +1597,7 @@ class CharacterController{
                 this.groundState = CharacterGroundState::OnGround;
             else
                 this.groundState = CharacterGroundState::OnSteepGround;
-
-            VectorSingle gVel(0.0f);
-            const Expected<BodyId> bodyRes = world.tryGetShapeBody(groundHit.shapeId);
-            if(bodyRes.has_value()){
-                this.groundBodyId = bodyRes.value();
-                const Expected<Transform3D> xfRes = world.tryGetBodyTransform(this.groundBodyId);
-                if(xfRes.has_value()){
-                    this.prevGroundTransform = xfRes.value();
-                    this.hasPrevGroundTransform = true;
-                }
-                else
-                    this.hasPrevGroundTransform = false;
-
-                const Expected<f32x4> lvRes = world.tryGetLinearVelocity(this.groundBodyId);
-                const Expected<f32x4> avRes = world.tryGetAngularVelocity(this.groundBodyId);
-                if(lvRes.has_value())
-                    gVel = VectorSingle(lvRes.value());
-                if(avRes.has_value() && xfRes.has_value()){
-                    const VectorSingle arm = VectorSingle(groundHit.point) - VectorSingle(xfRes.value().position);
-                    gVel = gVel + Cross(VectorSingle(avRes.value()), arm);
-                }
-            }
-            else{
-                this.groundBodyId = BodyId();
-                this.hasPrevGroundTransform = false;
-            }
-            this.updateGroundMaterialAndConveyor(world, groundHit.shapeId, groundHit.triangleIndex, groundHit.subShapeIndex, gVel);
-            this.groundVelocity = f32x4(gVel, 0.0f);
+            this.applySupportedGroundHit(world, groundHit.shapeId, groundHit.triangleIndex, groundHit.subShapeIndex, VectorSingle(groundHit.point));
             return;
         }
 
@@ -1608,33 +1637,11 @@ class CharacterController{
             this.groundTriangleIndex = bestTriIdx;
             if(foundWalkable){
                 this.groundState = CharacterGroundState::OnGround;
-                VectorSingle gVel(0.0f);
-                const Expected<BodyId> bodyRes = world.tryGetShapeBody(bestShape);
-                if(bodyRes.has_value()){
-                    this.groundBodyId = bodyRes.value();
-                    const Expected<Transform3D> xfRes = world.tryGetBodyTransform(this.groundBodyId);
-                    if(xfRes.has_value()){
-                        this.prevGroundTransform = xfRes.value();
-                        this.hasPrevGroundTransform = true;
-                    }
-                    else
-                        this.hasPrevGroundTransform = false;
-
-                    const Expected<f32x4> lvRes = world.tryGetLinearVelocity(this.groundBodyId);
-                    const Expected<f32x4> avRes = world.tryGetAngularVelocity(this.groundBodyId);
-                    if(lvRes.has_value())
-                        gVel = VectorSingle(lvRes.value());
-                    if(avRes.has_value() && xfRes.has_value()){
-                        const VectorSingle arm = bestPt - VectorSingle(xfRes.value().position);
-                        gVel = gVel + Cross(VectorSingle(avRes.value()), arm);
-                    }
-                }
-                else{
-                    this.groundBodyId = BodyId();
-                    this.hasPrevGroundTransform = false;
-                }
-                this.updateGroundMaterialAndConveyor(world, bestShape, bestTriIdx, bestSubIdx, gVel);
-                this.groundVelocity = f32x4(gVel, 0.0f);
+                this.applySupportedGroundHit(world, bestShape, bestTriIdx, bestSubIdx, bestPt);
+            }
+            else if(bestDot > 0.05f){
+                this.groundState = CharacterGroundState::OnSteepGround;
+                this.applySupportedGroundHit(world, bestShape, bestTriIdx, bestSubIdx, bestPt);
             }
             else{
                 this.groundState = CharacterGroundState::NotSupported;
@@ -1796,14 +1803,8 @@ class CharacterController{
             const Expected<Transform3D> curGroundRes = world.tryGetBodyTransform(this.groundBodyId);
             if(curGroundRes.has_value()){
                 in Transform3D curG = curGroundRes.value();
-                const Expected<f32x4> curGLv = world.tryGetLinearVelocity(this.groundBodyId);
-                const Expected<f32x4> curGAv = world.tryGetAngularVelocity(this.groundBodyId);
-                if(curGLv.has_value()){
-                    VectorSingle cgV = VectorSingle(curGLv.value());
-                    if(curGAv.has_value()){
-                        const VectorSingle arm = VectorSingle(this.groundPoint) - VectorSingle(curG.position);
-                        cgV = cgV + Cross(VectorSingle(curGAv.value()), arm);
-                    }
+                if(world.tryGetLinearVelocity(this.groundBodyId).has_value()){
+                    const VectorSingle cgV = this.computeGroundPointVelocity(world, this.groundBodyId, VectorSingle(curG.position), VectorSingle(this.groundPoint));
                     stepExitGroundVel = cgV + VectorSingle(this.m_groundConveyorVelocity);
                 }
 
@@ -2076,7 +2077,7 @@ class CharacterController{
         ){
             const Expected<BodyType> gbType = world.tryGetBodyType(this.groundBodyId);
             if(gbType.has_value() && gbType.value() == BodyType::Dynamic && this.def.mass > 0.0f){
-                const f32 gIntoGround = -Vector3Dot(world.gravity(), VectorSingle(this.groundNormal)).x;
+                const f32 gIntoGround = -Vector3Dot(world.gravity() * this.def.gravityScale, VectorSingle(this.groundNormal)).x;
                 if(gIntoGround > 0.0f)
                     world.applyLinearImpulseAtPoint(this.groundBodyId, VectorSingle(this.groundNormal) * (-(this.def.mass * gIntoGround * dt)), VectorSingle(this.groundPoint), true);
             }
@@ -2091,6 +2092,133 @@ class CharacterController{
         }
         this.m_prevProxyRotation = f32x4(effRot);
         this.m_hasPrevProxyRotation = true;
+        this.onLedge = false;
+        this.ledgeEdgeNormal = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        this.ledgeDropDistance = 0.0f;
+        if(this.ledgeProbeDistance > 0.0f && (this.groundState == CharacterGroundState::OnGround || this.groundState == CharacterGroundState::OnSteepGround)){
+            const VectorSingle curVel(this.linearVelocity);
+            VectorSingle probeDir = curVel - up * Vector3Dot(curVel, up).x;
+            if(Vector3LengthSq(probeDir).x <= 1.0e-6f)
+                probeDir = Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), effRot);
+            f32 dropDist = 0.0f;
+            if(this.detectLedgeInternal(world, probeDir, Max(0.05f, this.def.radius + 0.1f), this.ledgeProbeDistance, cacheValid, candMin, candMax, dropDist)){
+                this.onLedge = true;
+                this.ledgeDropDistance = dropDist;
+                const VectorSingle edgeN = SafeNormalizeVec3(-probeDir, VectorSingle(0.0f, 0.0f, -1.0f, 0.0f));
+                this.ledgeEdgeNormal = f32x4(edgeN, 0.0f);
+            }
+        }
+    }
+
+    private b8 detectLedgeInternal(
+        in PhysicsWorld world,
+        in VectorSingle moveDir,
+        in f32 forwardOffset,
+        in f32 dropThreshold,
+        in b8 useCandCache,
+        in VectorSingle candMin,
+        in VectorSingle candMax,
+        mut f32 outDropDistance
+    )const{
+        outDropDistance = 0.0f;
+        const VectorSingle up = this.upDirection();
+        const VectorSingle horizRaw = moveDir - up * Vector3Dot(moveDir, up).x;
+        if(Vector3LengthSq(horizRaw).x <= 1.0e-8f)
+            return false;
+        const VectorSingle horizDir = SafeNormalizeVec3(horizRaw, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        const f32 safeUpOffset = Max(0.05f, this.def.stepUpHeight);
+        const f32 safeDropThr = Max(0.02f, dropThreshold);
+        const VectorSingle refFloorPt(this.groundPoint);
+        const VectorSingle startPt = VectorSingle(this.position) + horizDir * Max(0.0f, forwardOffset) + up * safeUpOffset;
+        const f32 rayLen = safeUpOffset + Max(0.25f, safeDropThr + this.def.halfHeight + this.def.radius + 0.5f);
+        const VectorSingle rayTrans = up * (-rayLen);
+        RayCastInput rayIn;
+        rayIn.origin = f32x4(startPt, 0.0f);
+        rayIn.translation = f32x4(rayTrans, 0.0f);
+        rayIn.filter = this.def.filter;
+        rayIn.ignoreBodyId = this.def.ignoreBodyId;
+        rayIn.ignoreShapeId = this.def.ignoreShapeId;
+        const VectorSingle endPt = startPt + rayTrans;
+        const VectorSingle rMin = Min(startPt, endPt);
+        const VectorSingle rMax = Max(startPt, endPt);
+        RayCastHit hit;
+        if(useCandCache && Vector3LessOrEqual(candMin, rMin) && Vector3LessOrEqual(rMax, candMax))
+            hit = world.rayCastClosestInCandidates(rayIn, Span<u32>(this.m_scratchCandShapes));
+        else
+            hit = world.rayCastClosest(rayIn);
+        if(!hit.hit){
+            outDropDistance = safeDropThr;
+            return true;
+        }
+        const VectorSingle hitN = SafeNormalizeVec3(VectorSingle(hit.normal), up);
+        const f32 hitDrop = Vector3Dot(refFloorPt - VectorSingle(hit.point), up).x;
+        if(!this.isWalkableNormal(hitN) || hitDrop > safeDropThr){
+            outDropDistance = Max(0.0f, hitDrop);
+            if(outDropDistance <= 0.0f)
+                outDropDistance = safeDropThr;
+            return true;
+        }
+        outDropDistance = Max(0.0f, hitDrop);
+        return false;
+    }
+
+    public b8 detectLedge(in PhysicsWorld world, in VectorSingle moveDir, in f32 forwardOffset, in f32 dropThreshold, mut f32 outDropDistance)const{
+        const VectorSingle zeroVec(0.0f);
+        return this.detectLedgeInternal(world, moveDir, forwardOffset, dropThreshold, false, zeroVec, zeroVec, outDropDistance);
+    }
+
+    public b8 createInnerBody(mut PhysicsWorld world, in f32 shapeScale, in Filter innerFilter){
+        this.destroyInnerBody(world);
+        const f32 sc = Clamp(shapeScale, 0.5f, 0.99f);
+        const VectorSingle effRot = this.effectiveProxyRotation();
+        BodyDef bd;
+        bd.type = BodyType::Kinematic;
+        bd.position = this.position;
+        bd.rotation = f32x4(effRot);
+        const Expected<BodyId> bRes = world.createBody(bd);
+        if(!bRes.has_value())
+            return false;
+        const BodyId innerBody = bRes.value();
+        ShapeDef sd;
+        sd.filter = innerFilter;
+        Expected<ShapeId> sRes = MakeUnexpected(Failure());
+        if(this.def.shapeType == CharacterShapeType::Sphere || (this.def.shapeType == CharacterShapeType::Capsule && this.def.halfHeight <= 1.0e-4f)){
+            const SphereShape sp = MakeSphereShape(VectorSingle(0.0f), Max(0.02f, this.def.radius * sc)).value();
+            sRes = world.createSphereShape(innerBody, sd, sp);
+        }
+        else if(this.def.shapeType == CharacterShapeType::Cylinder){
+            CylinderShape cy;
+            cy.centerRadius = f32x4(0.0f, 0.0f, 0.0f, Max(0.02f, this.def.radius * sc));
+            cy.halfHeightRadiusConvex = f32x4(Max(0.02f, this.def.halfHeight * sc), 0.0f, 0.0f, 0.0f);
+            sRes = world.createCylinderShape(innerBody, sd, cy);
+        }
+        else if(this.def.shapeType == CharacterShapeType::Box){
+            const VectorSingle he = Max(VectorSingle(this.def.boxHalfExtents) * sc, VectorSingle(0.02f));
+            const Expected<HullShape> boxHull = MakeBoxHull(he.x, he.y, he.z, 0.0f);
+            if(boxHull.has_value())
+                sRes = world.createHullShape(innerBody, sd, boxHull.value());
+        }
+        else{
+            const f32 hh = Max(this.def.halfHeight * sc, 0.5f * s_MinCapsuleLength + 1.0e-3f);
+            const CapsuleShape cap = MakeCapsuleShape(VectorSingle(0.0f, -hh, 0.0f, 0.0f), VectorSingle(0.0f, hh, 0.0f, 0.0f), Max(0.02f, this.def.radius * sc)).value();
+            sRes = world.createCapsuleShape(innerBody, sd, cap);
+        }
+        if(!sRes.has_value()){
+            world.destroyBody(innerBody);
+            return false;
+        }
+        this.def.ignoreBodyId = innerBody;
+        this.def.ignoreShapeId = sRes.value();
+        this.m_ownsInnerBody = true;
+        return true;
+    }
+
+    public void destroyInnerBody(mut PhysicsWorld world){
+        if(this.m_ownsInnerBody && this.def.ignoreBodyId.valid() && world.isValidBody(this.def.ignoreBodyId))
+            world.destroyBody(this.def.ignoreBodyId);
+        this.def.ignoreBodyId = BodyId();
+        this.def.ignoreShapeId = ShapeId();
+        this.m_ownsInnerBody = false;
     }
 
     private void syncCompanionBodyShape(mut PhysicsWorld world){
@@ -2193,6 +2321,30 @@ class CharacterController{
             world.setBodyTransform(this.def.ignoreBodyId, VectorSingle(this.position), this.effectiveProxyRotation());
     }
 
+    private b8 isProxyClearAt(in PhysicsWorld world, in ShapeProxyView view, in Transform3D xf)const{
+        const Optional<in PhysicsWorld> worldOpt(world);
+        b8 clear = true;
+        world.overlapShapeCollectView(
+            view,
+            xf,
+            this.def.filter,
+            this.def.hitSensors,
+            this.def.ignoreBodyId,
+            this.def.ignoreShapeId,
+            lambda[in this, in worldOpt, mut clear](in ShapeOverlapHit hit) -> b8{
+                if(hit.penetrationDepth > this.def.skinWidth){
+                    const VectorSingle outN = SafeNormalizeVec3(-VectorSingle(hit.normal), this.upDirection());
+                    if(this.validateContactHit(worldOpt.value(), hit.shapeId, hit.triangleIndex, VectorSingle(hit.pointB), outN, hit.penetrationDepth)){
+                        clear = false;
+                        return false;
+                    }
+                }
+                return true;
+            }
+        );
+        return clear;
+    }
+
     private b8 probeResizeClearance(in PhysicsWorld world, in CharacterControllerDef testDef, in VectorSingle testPos)const{
         Array<f32x3u, 8u> pts;
         ShapeProxyView singleView;
@@ -2230,51 +2382,15 @@ class CharacterController{
             useXfs = Span<Transform3D>(multiXfs);
         }
         const VectorSingle effRot = this.effectiveProxyRotation();
-        const Optional<in PhysicsWorld> worldOpt(world);
+        if(!useMulti)
+            return this.isProxyClearAt(world, singleView, Transform3D(testPos, effRot));
         b8 clear = true;
-        if(!useMulti){
-            world.overlapShapeCollectView(
-                singleView,
-                Transform3D(testPos, effRot),
-                this.def.filter,
-                this.def.hitSensors,
-                this.def.ignoreBodyId,
-                this.def.ignoreShapeId,
-                lambda[in this, in worldOpt, mut clear](in ShapeOverlapHit hit) -> b8{
-                    if(hit.penetrationDepth > this.def.skinWidth){
-                        const VectorSingle outN = SafeNormalizeVec3(-VectorSingle(hit.normal), this.upDirection());
-                        if(this.validateContactHit(worldOpt.value(), hit.shapeId, hit.triangleIndex, VectorSingle(hit.pointB), outN, hit.penetrationDepth)){
-                            clear = false;
-                            return false;
-                        }
-                    }
-                    return true;
-                }
-            );
-            return clear;
-        }
         for(usize li = 0u; li < useProxies.size() && clear; ++li){
             VectorSingle lPos(0.0f);
             VectorSingle lRot(0.0f, 0.0f, 0.0f, 1.0f);
             ComposeTransformValues(testPos, effRot, VectorSingle(useXfs[li].position), SafeNormalizeQuat(VectorSingle(useXfs[li].rotation)), lPos, lRot);
-            world.overlapShapeCollectView(
-                MakeShapeProxyView(useProxies[li]),
-                Transform3D(lPos, lRot),
-                this.def.filter,
-                this.def.hitSensors,
-                this.def.ignoreBodyId,
-                this.def.ignoreShapeId,
-                lambda[in this, in worldOpt, mut clear](in ShapeOverlapHit hit) -> b8{
-                    if(hit.penetrationDepth > this.def.skinWidth){
-                        const VectorSingle outN = SafeNormalizeVec3(-VectorSingle(hit.normal), this.upDirection());
-                        if(this.validateContactHit(worldOpt.value(), hit.shapeId, hit.triangleIndex, VectorSingle(hit.pointB), outN, hit.penetrationDepth)){
-                            clear = false;
-                            return false;
-                        }
-                    }
-                    return true;
-                }
-            );
+            if(!this.isProxyClearAt(world, MakeShapeProxyView(useProxies[li]), Transform3D(lPos, lRot)))
+                clear = false;
         }
         return clear;
     }
@@ -2766,6 +2882,7 @@ class CharacterController{
 
         const f32 impactSpeed = Max(0.0f, -relN);
         if(aOnTop){
+            const b8 wasOnGroundA = (this.groundState == CharacterGroundState::OnGround);
             this.groundState = CharacterGroundState::OnGround;
             this.groundNormal = f32x4(sepDir, 0.0f);
             this.groundPoint = f32x4(contactPt, 0.0f);
@@ -2774,14 +2891,20 @@ class CharacterController{
             this.groundShapeId = other.def.ignoreShapeId;
             this.groundTriangleIndex = s_NullIndex;
             this.groundSubShapeIndex = s_NullIndex;
-            CharacterControllerEvent landEv;
-            landEv.type = CharacterControllerEventType::Landed;
-            landEv.otherBodyId = other.def.ignoreBodyId;
-            landEv.otherShapeId = other.def.ignoreShapeId;
-            landEv.point = f32x4(contactPt, 0.0f);
-            landEv.normal = f32x4(sepDir, 0.0f);
-            landEv.speed = impactSpeed;
-            this.stepEvents.push_back(landEv);
+            this.hasPrevGroundTransform = false;
+            this.m_groundConveyorVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            this.groundMaterial = SurfaceMaterial();
+            this.m_groundShapeRot = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+            if(!wasOnGroundA){
+                CharacterControllerEvent landEv;
+                landEv.type = CharacterControllerEventType::Landed;
+                landEv.otherBodyId = other.def.ignoreBodyId;
+                landEv.otherShapeId = other.def.ignoreShapeId;
+                landEv.point = f32x4(contactPt, 0.0f);
+                landEv.normal = f32x4(sepDir, 0.0f);
+                landEv.speed = impactSpeed;
+                this.stepEvents.push_back(landEv);
+            }
 
             if(Vector3Dot(-sepDir, other.upDirection()).x < -0.5f){
                 other.hitCeiling = true;
@@ -2796,6 +2919,7 @@ class CharacterController{
             }
         }
         else if(bOnTop){
+            const b8 wasOnGroundB = (other.groundState == CharacterGroundState::OnGround);
             other.groundState = CharacterGroundState::OnGround;
             other.groundNormal = f32x4(-sepDir, 0.0f);
             other.groundPoint = f32x4(contactPt, 0.0f);
@@ -2804,14 +2928,20 @@ class CharacterController{
             other.groundShapeId = this.def.ignoreShapeId;
             other.groundTriangleIndex = s_NullIndex;
             other.groundSubShapeIndex = s_NullIndex;
-            CharacterControllerEvent landEvB;
-            landEvB.type = CharacterControllerEventType::Landed;
-            landEvB.otherBodyId = this.def.ignoreBodyId;
-            landEvB.otherShapeId = this.def.ignoreShapeId;
-            landEvB.point = f32x4(contactPt, 0.0f);
-            landEvB.normal = f32x4(-sepDir, 0.0f);
-            landEvB.speed = impactSpeed;
-            other.stepEvents.push_back(landEvB);
+            other.hasPrevGroundTransform = false;
+            other.m_groundConveyorVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            other.groundMaterial = SurfaceMaterial();
+            other.m_groundShapeRot = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+            if(!wasOnGroundB){
+                CharacterControllerEvent landEvB;
+                landEvB.type = CharacterControllerEventType::Landed;
+                landEvB.otherBodyId = this.def.ignoreBodyId;
+                landEvB.otherShapeId = this.def.ignoreShapeId;
+                landEvB.point = f32x4(contactPt, 0.0f);
+                landEvB.normal = f32x4(-sepDir, 0.0f);
+                landEvB.speed = impactSpeed;
+                other.stepEvents.push_back(landEvB);
+            }
 
             if(Vector3Dot(sepDir, up).x < -0.5f){
                 this.hitCeiling = true;

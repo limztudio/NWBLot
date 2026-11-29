@@ -11,6 +11,9 @@ extern b8 LoadExternalMeshFile(in Path filePath, in VectorSingle scale, in Vecto
 [cpp_header("<impl/assets_physics/cook_source_io.h>"), cpp_name("::NWB::PhysicsCookIO::CollectGltfExternalBufferPaths")]
 extern b8 CollectGltfExternalBufferPaths(in Path filePath, in auto onPath);
 
+[cpp_header("<impl/assets_physics/cook_source_io.h>"), cpp_name("::NWB::PhysicsCookIO::CollectObjExternalMaterialPaths")]
+extern b8 CollectObjExternalMaterialPaths(in Path filePath, in auto onPath);
+
 [cpp_header("<impl/assets_physics/cook_source_io.h>"), cpp_name("::NWB::PhysicsCookIO::LoadHeightmapImage")]
 extern b8 LoadHeightmapImage(in Path filePath, in u32 channelMode, in f32 heightMin, in f32 heightMax, mut u32 outCols, mut u32 outRows, mut Vector<f32> outHeights);
 

@@ -107,20 +107,45 @@ class PhysicsGpuDebugLineSink : IPhysicsDebugLineSink{
     private mut GpuDebugLineCollector m_collector;
     private u32 m_maxLines;
     private b8 m_depthTest;
+    private f32 m_lineThickness;
+    private u32 m_extraPairs;
+    private f32x4 m_camFwd;
+    private f32x4 m_viewProjRow3;
     private u32 m_emittedLines = 0u;
 
-    public PhysicsGpuDebugLineSink(mut GpuDebugLineCollector collector, in u32 maxLines, in b8 depthTest){
+    public PhysicsGpuDebugLineSink(
+        mut GpuDebugLineCollector collector,
+        in u32 maxLines,
+        in b8 depthTest,
+        in f32 lineThickness,
+        in MatrixSingle viewProj
+    ){
         this.m_collector = collector;
         this.m_maxLines = maxLines;
         this.m_depthTest = depthTest;
+        if(IsFinite(VectorSingle(lineThickness)))
+            this.m_lineThickness = Clamp(lineThickness, 0.5f, 8.0f);
+        else
+            this.m_lineThickness = 1.5f;
+        if(this.m_lineThickness > 1.75f)
+            this.m_extraPairs = Clamp(cast<u32>(Floor((this.m_lineThickness - 1.0f) * 0.5f + 0.5f)), 1u, 3u);
+        else
+            this.m_extraPairs = 0u;
+        const f32x4 viewProjRow2(viewProj[2u]);
+        this.m_camFwd = f32x4(SafeNormalizeVec3(VectorSingle(viewProjRow2.x, viewProjRow2.y, viewProjRow2.z, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)), 0.0f);
+        this.m_viewProjRow3 = f32x4(viewProj[3u]);
     }
 
     public void clear()override{
         this.m_emittedLines = 0u;
     }
 
+    private u32 strokeCount()const{
+        return 1u + this.m_extraPairs * 2u;
+    }
+
     public void reserve(in usize capacity)override{
-        const usize capped = Min(cast<usize>(this.m_maxLines), capacity) * 2u;
+        const usize capped = Min(cast<usize>(this.m_maxLines), capacity * cast<usize>(this.strokeCount())) * 2u;
         if(this.m_depthTest)
             this.m_collector.reserve(capped, cast<usize>(0u));
         else
@@ -131,17 +156,50 @@ class PhysicsGpuDebugLineSink : IPhysicsDebugLineSink{
         return this.m_emittedLines >= this.m_maxLines;
     }
 
-    public b8 emit(in VectorSingle p0, in VectorSingle p1, in VectorSingle color)override{
-        if(this.m_emittedLines >= this.m_maxLines)
-            return false;
+    private void pushSegment(in VectorSingle p0, in VectorSingle p1, in VectorSingle lineColorVec){
         const f32x4 start(p0, 0.0f);
         const f32x4 end(p1, 0.0f);
-        const f32x4 lineColor(color);
+        const f32x4 lineColor(lineColorVec);
         if(this.m_depthTest)
             this.m_collector.pushDepthTestedLine(start, end, lineColor);
         else
             this.m_collector.pushOverlayLine(start, end, lineColor);
         ++this.m_emittedLines;
+    }
+
+    public b8 emit(in VectorSingle p0, in VectorSingle p1, in VectorSingle color)override{
+        if(this.m_emittedLines >= this.m_maxLines)
+            return false;
+        this.pushSegment(p0, p1, color);
+        if(this.m_extraPairs == 0u || this.m_emittedLines >= this.m_maxLines)
+            return true;
+
+        const VectorSingle mid = (p0 + p1) * 0.5f;
+        const VectorSingle segDir = p1 - p0;
+        const f32 clipW = Max(Abs(VectorSingle(Vector3Dot(mid, VectorSingle(this.m_viewProjRow3.x, this.m_viewProjRow3.y, this.m_viewProjRow3.z, 0.0f)).x + this.m_viewProjRow3.w)).x, 0.1f);
+        const VectorSingle rawPerp = Vector3Cross(segDir, VectorSingle(this.m_camFwd));
+        const f32 rawPerpSq = Vector3LengthSq(rawPerp).x;
+        VectorSingle perpDir(0.0f);
+        if(rawPerpSq > 1.0e-8f){
+            perpDir = rawPerp * (1.0f / Sqrt(VectorSingle(rawPerpSq)).x);
+        }
+        else{
+            VectorSingle fallbackUp(0.0f, 1.0f, 0.0f, 0.0f);
+            if(Vector3LengthSq(Vector3Cross(segDir, fallbackUp)).x <= 1.0e-8f)
+                fallbackUp = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+            perpDir = SafeNormalizeVec3(Vector3Cross(segDir, fallbackUp), fallbackUp);
+        }
+        const f32 stepWorld = clipW * 0.0012f;
+
+        for(u32 k = 1u; k <= this.m_extraPairs; ++k){
+            if(this.m_emittedLines >= this.m_maxLines)
+                break;
+            const VectorSingle off = perpDir * (cast<f32>(k) * stepWorld);
+            this.pushSegment(p0 + off, p1 + off, color);
+            if(this.m_emittedLines >= this.m_maxLines)
+                break;
+            this.pushSegment(p0 - off, p1 - off, color);
+        }
         return true;
     }
 
@@ -149,6 +207,14 @@ class PhysicsGpuDebugLineSink : IPhysicsDebugLineSink{
 
 b8 IsPhysicsDebugPhaseFull<TSink : IPhysicsDebugLineSink>(in TSink sink, in PhysicsDebugPhaseBudget budget){
     return budget.limitReached() || sink.full();
+}
+
+b8 CheckPhysicsDebugPhaseOverflow<TSink : IPhysicsDebugLineSink>(in TSink sink, mut PhysicsDebugPhaseBudget budget){
+    if(!IsPhysicsDebugPhaseFull(sink, budget))
+        return false;
+    if(budget.limitReached())
+        budget.noteOverflow();
+    return true;
 }
 
 void AppendPhysicsDebugLine<TSink : IPhysicsDebugLineSink>(
@@ -232,11 +298,8 @@ void AppendPhysicsDebugCircleAxes<TSink : IPhysicsDebugLineSink>(
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
-    if(IsPhysicsDebugPhaseFull(sink, budget)){
-        if(budget.limitReached())
-            budget.noteOverflow();
+    if(CheckPhysicsDebugPhaseOverflow(sink, budget))
         return;
-    }
     const f32 c30 = 0.86602540378f;
     const f32 s30 = 0.5f;
     const VectorSingle uC = uR * c30;
@@ -342,11 +405,8 @@ void AppendPhysicsDebugArcPrecomputed<TSink : IPhysicsDebugLineSink>(
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
-    if(IsPhysicsDebugPhaseFull(sink, budget)){
-        if(budget.limitReached())
-            budget.noteOverflow();
+    if(CheckPhysicsDebugPhaseOverflow(sink, budget))
         return;
-    }
     Array<f32x4, 9u> pts;
     BuildPhysicsDebugArcPoints8(center, uR, vR, startSin, startCos, stepSin, stepCos, pts);
     EmitPhysicsDebugWorldLoop(sink, Span<f32x4>(pts.data(), 9u), false, color, budget);
@@ -455,9 +515,7 @@ void AppendPhysicsDebugArc<TSink : IPhysicsDebugLineSink>(
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
-    VectorSingle startPt(0.0f);
-    VectorSingle endPt(0.0f);
-    AppendPhysicsDebugArcAxesWithEndpoints(center, axisU * radius, axisV * radius, startAngle, endAngle, color, sink, budget, startPt, endPt);
+    AppendPhysicsDebugArcAxes(center, axisU * radius, axisV * radius, startAngle, endAngle, color, sink, budget);
 }
 
 void ExtractScaledBasisAxes(
@@ -482,11 +540,8 @@ void AppendPhysicsDebugOrientedBoxEdges<TSink : IPhysicsDebugLineSink>(
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
-    if(IsPhysicsDebugPhaseFull(sink, budget)){
-        if(budget.limitReached())
-            budget.noteOverflow();
+    if(CheckPhysicsDebugPhaseOverflow(sink, budget))
         return;
-    }
     const VectorSingle c0 = center - ex - ey - ez;
     const VectorSingle c1 = center + ex - ey - ez;
     const VectorSingle c2 = center - ex + ey - ez;
@@ -1316,21 +1371,20 @@ void ComputePhysicsDebugSixDofBasis(
     outE2 = SafeNormalizeVec3(Vector3Rotate(b2, qA), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
 }
 
+b8 IsValidBodyInverseInertia(in SymMat3 invI, in f32 invMass){
+    return invMass > 1.0e-8f
+        && IsFinite(VectorSingle(invMass))
+        && IsFinite(VectorSingle(invI.m00, invI.m01, invI.m02, invI.m11))
+        && IsFinite(VectorSingle(invI.m12, invI.m22, 0.0f, 0.0f).xy);
+}
+
 f32 ComputeBodyInertiaCullBound(in SymMat3 invI, in f32 invMass){
-    if(invMass <= 1.0e-8f || !IsFinite(VectorSingle(invMass)))
+    if(!IsValidBodyInverseInertia(invI, invMass))
         return 0.0f;
-    const f32 i00 = invI.m00;
-    const f32 i01 = invI.m01;
-    const f32 i02 = invI.m02;
-    const f32 i11 = invI.m11;
-    const f32 i12 = invI.m12;
-    const f32 i22 = invI.m22;
-    if(!IsFinite(VectorSingle(i00, i01, i02, i11)) || !IsFinite(VectorSingle(i12, i22, 0.0f, 0.0f).xy))
-        return 0.0f;
-    const VectorSingle absOff = Abs(VectorSingle(i01, i02, i12, 0.0f));
-    const f32 g0 = i00 - absOff.x - absOff.y;
-    const f32 g1 = i11 - absOff.x - absOff.z;
-    const f32 g2 = i22 - absOff.y - absOff.z;
+    const VectorSingle absOff = Abs(VectorSingle(invI.m01, invI.m02, invI.m12, 0.0f));
+    const f32 g0 = invI.m00 - absOff.x - absOff.y;
+    const f32 g1 = invI.m11 - absOff.x - absOff.z;
+    const f32 g2 = invI.m22 - absOff.y - absOff.z;
     const f32 gMin = Min(g0, Min(g1, g2));
     if(gMin > 1.0e-8f)
         return Clamp(Sqrt(VectorSingle((3.0f * invMass) / gMin)).x, 0.02f, 50.0f);
@@ -1346,7 +1400,7 @@ b8 ComputeBodyInertiaEllipsoidAxes(
     mut VectorSingle outEz,
     mut f32 outMaxSemiAxis
 ){
-    if(invMass <= 1.0e-8f || !IsFinite(VectorSingle(invMass)))
+    if(!IsValidBodyInverseInertia(invI, invMass))
         return false;
     const f32 i00 = invI.m00;
     const f32 i01 = invI.m01;
@@ -1354,8 +1408,6 @@ b8 ComputeBodyInertiaEllipsoidAxes(
     const f32 i11 = invI.m11;
     const f32 i12 = invI.m12;
     const f32 i22 = invI.m22;
-    if(!IsFinite(VectorSingle(i00, i01, i02, i11)) || !IsFinite(VectorSingle(i12, i22, 0.0f, 0.0f).xy))
-        return false;
 
     const VectorSingle qBody = SafeNormalizeQuat(bodyRot);
     const VectorSingle absOff = Abs(VectorSingle(i01, i02, i12, 0.0f));
@@ -3506,7 +3558,6 @@ void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
         groundCol = VectorSingle(0.98f, 0.88f, 0.22f, 0.95f);
     }
 
-    const b8 isUnitScale = Abs(customScale.x - 1.0f) <= 1.0e-4f && Abs(customScale.y - 1.0f) <= 1.0e-4f && Abs(customScale.z - 1.0f) <= 1.0e-4f;
     if(cc.controller.def.shapeType == CharacterShapeType::Box){
         VectorSingle ax(0.0f); VectorSingle ay(0.0f); VectorSingle az(0.0f);
         ExtractScaledBasisAxes(rot, boxHe, ax, ay, az);
@@ -3547,12 +3598,7 @@ void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
     }
     else if(validCustomHull){
         const u32 hIdx = cc.controller.def.customHullGeometryId.index;
-        if(isUnitScale){
-            AppendPhysicsDebugHullWithSkin(pos, rot, physicsWorld.m_hullShapes[hIdx], VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), charCol, cc.controller.def.skinWidth, VectorSingle(charCol.x, charCol.y, charCol.z, 0.40f), sink, budget);
-        }
-        else{
-            AppendPhysicsDebugScaledLocalAabbObb(pos, rot, physicsWorld.m_hullLocalAabbs[hIdx], customScale, charCol, sink, budget);
-        }
+        AppendPhysicsDebugHullWithSkin(pos, rot, physicsWorld.m_hullShapes[hIdx], customScale, charCol, cc.controller.def.skinWidth, VectorSingle(charCol.x, charCol.y, charCol.z, 0.40f), sink, budget);
     }
     else if(validCustomCompound){
         in CompoundShape comp = physicsWorld.m_compoundShapes[cc.controller.def.customCompoundGeometryId.index];
@@ -5703,6 +5749,14 @@ void BuildEcsPhysicsDebugLabels(
     );
 }
 
+PhysicsDebugDrawStats FinalizePhysicsDebugDrawStats(in PhysicsDebugPhaseBudget budget){
+    PhysicsDebugDrawStats stats;
+    stats.emittedLines = budget.emitted();
+    stats.droppedLines = budget.dropped();
+    stats.truncated = stats.droppedLines > 0u;
+    return stats;
+}
+
 PhysicsDebugDrawStats BuildPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineSink>(
     in PhysicsWorld world,
     in PhysicsDebugDrawOptions options,
@@ -5714,11 +5768,7 @@ PhysicsDebugDrawStats BuildPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineSink
     PhysicsDebugPhaseBudget budget(options.maxLines);
     const Optional<in PhysicsSystem> noPhysicsSystem = Optional<in PhysicsSystem>();
     BuildPhysicsDebugLinesCore(world, options, projector, projector.valid(), false, noPhysicsSystem, scratch, sink, budget);
-    PhysicsDebugDrawStats stats;
-    stats.emittedLines = budget.emitted();
-    stats.droppedLines = budget.dropped();
-    stats.truncated = stats.droppedLines > 0u;
-    return stats;
+    return FinalizePhysicsDebugDrawStats(budget);
 }
 
 PhysicsDebugDrawStats BuildEcsPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineSink>(
@@ -5743,11 +5793,45 @@ PhysicsDebugDrawStats BuildEcsPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineS
         AppendEcsSubsystemDebugLines(ecsWorld, physicsWorld, options, projector, projector.valid(), physicsSystemOpt, physicsSystem.scopedEntityNames(), scratch, sink, budget);
     }
 
-    PhysicsDebugDrawStats stats;
-    stats.emittedLines = budget.emitted();
-    stats.droppedLines = budget.dropped();
-    stats.truncated = stats.droppedLines > 0u;
-    return stats;
+    return FinalizePhysicsDebugDrawStats(budget);
+}
+
+void PhysicsSystem::refreshDebugWorldLabels(in PhysicsDebugScreenProjector projector, in b8 checkCache){
+    const u64 fHash = projector.frustumHash();
+    if(checkCache){
+        const b8 cacheHit =
+            this.m_debugDrawScratch.worldLabelsCacheValid
+            && this.m_debugDrawScratch.worldLabelsCachePoseVer == this.m_physicsWorld.m_poseMutationVersion
+            && this.m_debugDrawScratch.worldLabelsCacheTopoVer == this.m_physicsWorld.m_topologyVersion
+            && this.m_debugDrawScratch.worldLabelsCacheAwakeStamp == this.m_physicsWorld.m_awakeSetStamp
+            && this.m_debugDrawScratch.worldLabelsCacheFrustumHash == fHash
+        ;
+        if(cacheHit)
+            return;
+    }
+    this.m_debugDrawScratch.worldLabels.clear();
+    BuildEcsPhysicsDebugLabels(this.m_world, this, this.m_debugDrawOptions, projector, this.m_debugDrawScratch, this.m_debugDrawScratch.worldLabels);
+    this.m_debugDrawScratch.worldLabelsCacheValid = true;
+    this.m_debugDrawScratch.worldLabelsCachePoseVer = this.m_physicsWorld.m_poseMutationVersion;
+    this.m_debugDrawScratch.worldLabelsCacheTopoVer = this.m_physicsWorld.m_topologyVersion;
+    this.m_debugDrawScratch.worldLabelsCacheAwakeStamp = this.m_physicsWorld.m_awakeSetStamp;
+    this.m_debugDrawScratch.worldLabelsCacheFrustumHash = fHash;
+}
+
+void PhysicsSystem::updateDebugLabels(in PhysicsDebugScreenProjector projector){
+    this.m_debugDrawScratch.projectedLabels.clear();
+    if(!this.m_debugDrawEnabled || !this.m_debugDrawOptions.drawLabels){
+        this.m_debugDrawScratch.worldLabels.clear();
+        this.m_debugDrawScratch.worldLabelsCacheValid = false;
+        return;
+    }
+    if(this.m_gpuDispatcher.isGpuResidentDirtyCpu()){
+        this.syncGpuResidentToWorld();
+        this.m_debugDrawScratch.worldLabelsCacheValid = false;
+    }
+    this.refreshDebugWorldLabels(projector, true);
+    if(projector.valid())
+        ProjectPhysicsDebugLabels(projector, Span<PhysicsDebugLabel>(this.m_debugDrawScratch.worldLabels.data(), this.m_debugDrawScratch.worldLabels.size()), this.m_debugDrawScratch.projectedLabels);
 }
 
 void PhysicsSystem::collectDebugLines(mut GpuDebugLineCollector collector, in MatrixSingle viewProj){
@@ -5755,10 +5839,18 @@ void PhysicsSystem::collectDebugLines(mut GpuDebugLineCollector collector, in Ma
         return;
     if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
         this.syncGpuResidentToWorld();
-    PhysicsGpuDebugLineSink sink(collector, this.m_debugDrawOptions.maxLines, this.m_debugDrawOptions.depthTest);
+    PhysicsGpuDebugLineSink sink(collector, this.m_debugDrawOptions.maxLines, this.m_debugDrawOptions.depthTest, ResolvePhysicsDebugLineThickness(this.m_debugDrawOptions), viewProj);
     PhysicsDebugScreenProjector projector;
     projector.initFromViewProj(viewProj);
     this.m_debugDrawStats = BuildEcsPhysicsDebugLinesToSink(this.m_world, this, this.m_debugDrawOptions, projector, sink, this.m_debugDrawScratch);
+    this.m_debugDrawScratch.projectedLabels.clear();
+    if(this.m_debugDrawOptions.drawLabels){
+        this.refreshDebugWorldLabels(projector, false);
+    }
+    else{
+        this.m_debugDrawScratch.worldLabels.clear();
+        this.m_debugDrawScratch.worldLabelsCacheValid = false;
+    }
 }
 
 

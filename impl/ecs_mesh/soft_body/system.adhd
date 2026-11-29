@@ -22,24 +22,7 @@ const Name s_SoftBodyDeformReadyName = "soft_body_upload/deform_ready";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class SoftBodyRuntimeMeshGpuBuffers{
-    public Name meshKey = s_NameNone;
-    public u64 uploadedEditRevision = 0u;
-    public BufferHandle positionBuffer;
-    public BufferHandle normalBuffer;
-    public BufferHandle tangentBuffer;
-    public BufferHandle uv0Buffer;
-    public BufferHandle colorBuffer;
-    public BufferHandle meshletDescBuffer;
-    public BufferHandle meshletBoundsBuffer;
-    public BufferHandle meshletPositionRefDeltaBuffer;
-    public BufferHandle meshletAttributeRefDeltaBuffer;
-    public BufferHandle meshletLocalVertexRefBuffer;
-    public BufferHandle meshletPrimitiveIndexBuffer;
-    public BufferHandle triangleIndexBuffer;
-    public BufferHandle attributeBuffer;
-    public BufferHandle meshletLocalBoundsBuffer;
-    public BufferHandle localBoundsBuffer;
+class SoftBodyStorageUavs{
     public GpuDescriptorHandle positionUav;
     public GpuDescriptorHandle normalUav;
     public GpuDescriptorHandle tangentUav;
@@ -49,23 +32,6 @@ class SoftBodyRuntimeMeshGpuBuffers{
     public GpuDescriptorHandle localBoundsUav;
 
     public void reset(){
-        this.meshKey = s_NameNone;
-        this.uploadedEditRevision = 0u;
-        this.positionBuffer.reset();
-        this.normalBuffer.reset();
-        this.tangentBuffer.reset();
-        this.uv0Buffer.reset();
-        this.colorBuffer.reset();
-        this.meshletDescBuffer.reset();
-        this.meshletBoundsBuffer.reset();
-        this.meshletPositionRefDeltaBuffer.reset();
-        this.meshletAttributeRefDeltaBuffer.reset();
-        this.meshletLocalVertexRefBuffer.reset();
-        this.meshletPrimitiveIndexBuffer.reset();
-        this.triangleIndexBuffer.reset();
-        this.attributeBuffer.reset();
-        this.meshletLocalBoundsBuffer.reset();
-        this.localBoundsBuffer.reset();
         this.positionUav = GpuDescriptorHandleInvalid();
         this.normalUav = GpuDescriptorHandleInvalid();
         this.tangentUav = GpuDescriptorHandleInvalid();
@@ -85,7 +51,7 @@ class SoftBodyRuntimeMeshGpuBuffers{
             && this.localBoundsUav.valid();
     }
 
-    public void releaseUavs(mut GraphicsRuntime graphics){
+    public void release(mut GraphicsRuntime graphics){
         mut GpuDescriptorHeap heap = graphics.getDevice().getDescriptorHeap();
         if(heap.isInitialized()){
             if(this.positionUav.valid())
@@ -103,43 +69,25 @@ class SoftBodyRuntimeMeshGpuBuffers{
             if(this.localBoundsUav.valid())
                 heap.free(this.localBoundsUav);
         }
-        this.positionUav = GpuDescriptorHandleInvalid();
-        this.normalUav = GpuDescriptorHandleInvalid();
-        this.tangentUav = GpuDescriptorHandleInvalid();
-        this.attributeUav = GpuDescriptorHandleInvalid();
-        this.meshletBoundsUav = GpuDescriptorHandleInvalid();
-        this.meshletLocalBoundsUav = GpuDescriptorHandleInvalid();
-        this.localBoundsUav = GpuDescriptorHandleInvalid();
+        this.reset();
     }
+}
 
-    public b8 valid()const{
-        return this.meshKey != s_NameNone
-            && this.positionBuffer.valid()
-            && this.normalBuffer.valid()
-            && this.tangentBuffer.valid()
-            && this.uv0Buffer.valid()
-            && this.colorBuffer.valid()
-            && this.meshletDescBuffer.valid()
-            && this.meshletBoundsBuffer.valid()
-            && this.meshletPositionRefDeltaBuffer.valid()
-            && this.meshletAttributeRefDeltaBuffer.valid()
-            && this.meshletLocalVertexRefBuffer.valid()
-            && this.meshletPrimitiveIndexBuffer.valid()
-            && this.triangleIndexBuffer.valid()
-            && this.attributeBuffer.valid()
-            && this.meshletLocalBoundsBuffer.valid()
-            && this.localBoundsBuffer.valid();
-    }
+class SoftBodyRetiredGpuEntry{
+    public RuntimeMeshDynamicGpuBuffers gpu;
+    public SoftBodyStorageUavs uavs;
 }
 
 class SoftBodyRuntimeMeshEntry{
     public EntityID entity = s_InvalidEntityId;
     public SoftBodyRuntimeMeshCpuState cpu;
-    public SoftBodyRuntimeMeshGpuBuffers gpu;
+    public RuntimeMeshDynamicGpuBuffers gpu;
+    public SoftBodyStorageUavs uavs;
     public u64 lastDeformSignature = 0u;
     public b8 pendingTopologyUpload = false;
     public b8 pendingDeformUpload = false;
     public Name failedSourceMeshName = s_NameNone;
+    public u32 failedSourceMeshRetryCountdown = 0u;
 }
 
 
@@ -169,127 +117,6 @@ u64 ComputeSoftBodyDeformSignature(in SoftBody sb, in TransformComponent xf){
     return cast<u64>(h);
 }
 
-TransformComponent ResolveSoftBodyEntityWorldTransform(
-    in World world,
-    in EntityID entity,
-    mut Vector<LocalTransformComponent> localChainScratch,
-    mut Vector<u8> inheritScaleScratch,
-    mut HashMap<EntityID, TransformComponent> frameTransformCache
-){
-    TransformComponent outXf;
-    localChainScratch.clear();
-    inheritScaleScratch.clear();
-
-    if(!entity.valid() || !world.alive(entity))
-        return outXf;
-    if(!world.hasComponent<LocalTransformComponent>(entity)){
-        if(world.hasComponent<TransformComponent>(entity))
-            outXf = world.getComponent<TransformComponent>(entity);
-        return outXf;
-    }
-
-    Array<EntityID, 32u> visited;
-    u32 visitedCount = 0u;
-    EntityID cur = entity;
-    b8 hasHierarchy = false;
-    b8 hitCycle = false;
-    TransformComponent rootXf;
-    for(u32 depth = 0u; depth < 32u; ++depth){
-        const auto cachedIt = frameTransformCache.find(cur);
-        if(cachedIt != frameTransformCache.end()){
-            if(depth == 0u)
-                return cachedIt.value();
-            rootXf = cachedIt.value();
-            break;
-        }
-        if(!world.hasComponent<LocalTransformComponent>(cur)){
-            if(world.hasComponent<TransformComponent>(cur))
-                rootXf = world.getComponent<TransformComponent>(cur);
-            break;
-        }
-        EntityID parentEnt = s_InvalidEntityId;
-        b8 inheritScale = true;
-        if(world.hasComponent<PhysicsParentComponent>(cur)){
-            in PhysicsParentComponent pp = world.getComponent<PhysicsParentComponent>(cur);
-            parentEnt = pp.parent;
-            inheritScale = pp.inheritScale;
-        }
-        else if(world.hasComponent<SceneParentComponent>(cur)){
-            in SceneParentComponent sp = world.getComponent<SceneParentComponent>(cur);
-            parentEnt = sp.parent;
-            inheritScale = sp.inheritScale;
-        }
-        else{
-            if(world.hasComponent<TransformComponent>(cur))
-                rootXf = world.getComponent<TransformComponent>(cur);
-            break;
-        }
-        b8 cyclic = !parentEnt.valid() || parentEnt == cur || !world.alive(parentEnt);
-        if(!cyclic){
-            for(u32 vi = 0u; vi < visitedCount; ++vi){
-                if(visited[vi] == parentEnt){
-                    cyclic = true;
-                    break;
-                }
-            }
-        }
-        if(cyclic){
-            hitCycle = true;
-            if(world.hasComponent<TransformComponent>(cur))
-                rootXf = world.getComponent<TransformComponent>(cur);
-            break;
-        }
-        visited[visitedCount] = cur;
-        ++visitedCount;
-        in LocalTransformComponent lxf = world.getComponent<LocalTransformComponent>(cur);
-        localChainScratch.push_back(lxf);
-        u8 inh = 0u;
-        if(inheritScale)
-            inh = 1u;
-        inheritScaleScratch.push_back(inh);
-        hasHierarchy = true;
-        cur = parentEnt;
-    }
-
-    if(!hasHierarchy){
-        if(world.hasComponent<TransformComponent>(entity))
-            outXf = world.getComponent<TransformComponent>(entity);
-        return outXf;
-    }
-
-    rootXf.rotation = f32x4(SafeNormalizeSceneQuaternion(VectorSingle(rootXf.rotation)));
-    for(usize idx = localChainScratch.size(); idx > 0u; --idx){
-        TransformComponent composed;
-        ComposeSceneWorldTransformNormalizedParent(rootXf, localChainScratch[idx - 1u], inheritScaleScratch[idx - 1u] != 0u, composed);
-        rootXf = composed;
-        if(!hitCycle)
-            frameTransformCache.insert_or_assign(visited[idx - 1u], rootXf);
-    }
-    return rootXf;
-}
-
-Expected<BufferHandle, BufferSetupFailure> CreateSoftBodyRuntimeBuffer(
-    mut GraphicsRuntime graphics,
-    in Name baseName,
-    in u64 entityId,
-    in u32 editRevision,
-    in StringView suffix,
-    in u64 byteSize,
-    in u32 structStride,
-    in b8 canHaveUavs,
-    in b8 canHaveRawViews,
-    in b8 isIndexBuffer,
-    in b8 accelStructBuildInput
-){
-    return CreateRuntimeMeshBuffer(
-        graphics,
-        DeriveRuntimeResourceName(baseName, entityId, editRevision, suffix),
-        byteSize,
-        structStride,
-        BufferFlags(canHaveUavs, canHaveRawViews, accelStructBuildInput, ResourceQueueSharing::GraphicsAndAsyncCompute, isIndexBuffer)
-    );
-}
-
 b8 AllocateSoftBodyStorageUav(
     mut GpuDescriptorHeap heap,
     in DescriptorWriteItem item,
@@ -306,82 +133,43 @@ b8 AllocateSoftBodyStorageUav(
     return true;
 }
 
-b8 CreateSoftBodyEntryGpuBuffers(
+b8 CreateSoftBodyEntryGpuAndUavs(
     mut GraphicsRuntime graphics,
     in EntityID entity,
     in Name baseName,
     in SoftBodyRuntimeMeshCpuState cpu,
-    mut SoftBodyRuntimeMeshGpuBuffers outGpu
+    mut RuntimeMeshDynamicGpuBuffers outGpu,
+    mut SoftBodyStorageUavs outUavs
 ){
-    outGpu.reset();
-    if(!cpu.topologyValid || cpu.meshlets.empty() || cpu.positions.empty())
+    outUavs.reset();
+    if(!cpu.topologyValid)
         return false;
 
-    const u32 rev = cast<u32>(cpu.editRevision);
-    const Name meshKey = DeriveRuntimeResourceName(baseName, entity.id, rev, "soft_body_mesh");
-    if(meshKey == s_NameNone)
+    if(!CreateRuntimeMeshDynamicGpuBuffers(
+        graphics,
+        entity.id,
+        baseName,
+        cpu.editRevision,
+        "soft_body_mesh",
+        true,
+        ResourceQueueSharing::GraphicsAndAsyncCompute,
+        cpu.positions.size(),
+        cpu.normals.size(),
+        cpu.tangents.size(),
+        cpu.uv0.size(),
+        cpu.colors.size(),
+        cpu.meshlets.size(),
+        cpu.meshletBounds.size(),
+        cpu.meshletLocalBounds.size(),
+        cpu.meshletPositionRefDeltas.size(),
+        cpu.meshletAttributeRefDeltas.size(),
+        cpu.meshletLocalVertexRefs.size(),
+        cpu.meshletPrimitiveIndices.size(),
+        cpu.triangleIndices.size(),
+        cpu.triangleAttributes.size(),
+        outGpu
+    ))
         return false;
-
-    const Expected<usize> posDeltaBytes = TryComputePaddedRawByteCount(cpu.meshletPositionRefDeltas.size());
-    const Expected<usize> attrDeltaBytes = TryComputePaddedRawByteCount(cpu.meshletAttributeRefDeltas.size());
-    const Expected<usize> primBytes = TryComputePaddedRawByteCount(cpu.meshletPrimitiveIndices.size());
-    if(!posDeltaBytes.has_value() || !attrDeltaBytes.has_value() || !primBytes.has_value())
-        return false;
-
-    const b8 rtSupported = graphics.queryFeatureSupport(Feature::RayTracingAccelStruct);
-
-    const Expected<BufferHandle, BufferSetupFailure> localBoundsRes = CreateSoftBodyRuntimeBuffer(graphics, baseName, entity.id, rev, s_LocalBoundsSuffix, cast<u64>(s_RuntimeMeshBoundsByteSize), 0u, true, true, false, false);
-    const Expected<BufferHandle, BufferSetupFailure> meshletLocalBoundsRes = CreateSoftBodyRuntimeBuffer(graphics, baseName, entity.id, rev, s_MeshletLocalBoundsSuffix, cast<u64>(cpu.meshletLocalBounds.size()) * cast<u64>(s_RuntimeMeshBoundsByteSize), 0u, true, true, false, false);
-    const Expected<BufferHandle, BufferSetupFailure> posRes = CreateSoftBodyRuntimeBuffer(graphics, baseName, entity.id, rev, s_SkinnedPositionsSuffix, cast<u64>(cpu.positions.size()) * cast<u64>(size_of<f32x3u>()), cast<u32>(size_of<f32x3u>()), true, true, false, rtSupported);
-    const Expected<BufferHandle, BufferSetupFailure> normRes = CreateSoftBodyRuntimeBuffer(graphics, baseName, entity.id, rev, s_SkinnedNormalsSuffix, cast<u64>(cpu.normals.size()) * cast<u64>(size_of<f16x4u>()), cast<u32>(size_of<f16x4u>()), true, false, false, false);
-    const Expected<BufferHandle, BufferSetupFailure> tanRes = CreateSoftBodyRuntimeBuffer(graphics, baseName, entity.id, rev, s_SkinnedTangentsSuffix, cast<u64>(cpu.tangents.size()) * cast<u64>(size_of<f16x4u>()), cast<u32>(size_of<f16x4u>()), true, false, false, false);
-    const Expected<BufferHandle, BufferSetupFailure> uvRes = CreateSoftBodyRuntimeBuffer(graphics, baseName, entity.id, rev, s_Uv0Suffix, cast<u64>(cpu.uv0.size()) * cast<u64>(size_of<f32x2u>()), cast<u32>(size_of<f32x2u>()), false, false, false, false);
-    const Expected<BufferHandle, BufferSetupFailure> colRes = CreateSoftBodyRuntimeBuffer(graphics, baseName, entity.id, rev, s_ColorsSuffix, cast<u64>(cpu.colors.size()) * cast<u64>(size_of<f16x4u>()), cast<u32>(size_of<f16x4u>()), false, false, false, false);
-    const Expected<BufferHandle, BufferSetupFailure> meshletRes = CreateSoftBodyRuntimeBuffer(graphics, baseName, entity.id, rev, s_MeshletsSuffix, cast<u64>(cpu.meshlets.size()) * cast<u64>(size_of<MeshletDesc>()), cast<u32>(size_of<MeshletDesc>()), false, false, false, false);
-    const Expected<BufferHandle, BufferSetupFailure> boundsRes = CreateSoftBodyRuntimeBuffer(graphics, baseName, entity.id, rev, s_MeshletBoundsSuffix, cast<u64>(cpu.meshletBounds.size()) * cast<u64>(size_of<MeshletBounds>()), cast<u32>(size_of<MeshletBounds>()), true, true, false, false);
-    const Expected<BufferHandle, BufferSetupFailure> posDeltaRes = CreateSoftBodyRuntimeBuffer(graphics, baseName, entity.id, rev, s_MeshletPositionRefDeltasSuffix, cast<u64>(posDeltaBytes.value()), cast<u32>(size_of<u8>()), false, true, false, false);
-    const Expected<BufferHandle, BufferSetupFailure> attrDeltaRes = CreateSoftBodyRuntimeBuffer(graphics, baseName, entity.id, rev, s_MeshletAttributeRefDeltasSuffix, cast<u64>(attrDeltaBytes.value()), cast<u32>(size_of<u8>()), false, true, false, false);
-    const Expected<BufferHandle, BufferSetupFailure> localVertRes = CreateSoftBodyRuntimeBuffer(graphics, baseName, entity.id, rev, s_MeshletLocalVertexRefsSuffix, cast<u64>(cpu.meshletLocalVertexRefs.size()) * cast<u64>(size_of<MeshletLocalVertexRef>()), cast<u32>(size_of<MeshletLocalVertexRef>()), false, false, false, false);
-    const Expected<BufferHandle, BufferSetupFailure> primRes = CreateSoftBodyRuntimeBuffer(graphics, baseName, entity.id, rev, s_MeshletPrimitiveIndicesSuffix, cast<u64>(primBytes.value()), cast<u32>(size_of<u8>()), false, true, false, false);
-    const Expected<BufferHandle, BufferSetupFailure> triIdxRes = CreateSoftBodyRuntimeBuffer(graphics, baseName, entity.id, rev, s_RtTriangleIndicesBufferName, cast<u64>(cpu.triangleIndices.size()) * cast<u64>(size_of<u32>()), cast<u32>(size_of<u32>()), false, true, true, rtSupported);
-    const Expected<BufferHandle, BufferSetupFailure> triAttrRes = CreateSoftBodyRuntimeBuffer(graphics, baseName, entity.id, rev, s_RtTriangleAttributesBufferName, cast<u64>(cpu.triangleAttributes.size()) * cast<u64>(size_of<AttribGpu>()), cast<u32>(size_of<AttribGpu>()), true, true, false, false);
-
-    if(
-        !localBoundsRes.has_value()
-        || !meshletLocalBoundsRes.has_value()
-        || !posRes.has_value()
-        || !normRes.has_value()
-        || !tanRes.has_value()
-        || !uvRes.has_value()
-        || !colRes.has_value()
-        || !meshletRes.has_value()
-        || !boundsRes.has_value()
-        || !posDeltaRes.has_value()
-        || !attrDeltaRes.has_value()
-        || !localVertRes.has_value()
-        || !primRes.has_value()
-        || !triIdxRes.has_value()
-        || !triAttrRes.has_value()
-    )
-        return false;
-
-    outGpu.meshKey = meshKey;
-    outGpu.uploadedEditRevision = cpu.editRevision;
-    outGpu.localBoundsBuffer = localBoundsRes.value();
-    outGpu.meshletLocalBoundsBuffer = meshletLocalBoundsRes.value();
-    outGpu.positionBuffer = posRes.value();
-    outGpu.normalBuffer = normRes.value();
-    outGpu.tangentBuffer = tanRes.value();
-    outGpu.uv0Buffer = uvRes.value();
-    outGpu.colorBuffer = colRes.value();
-    outGpu.meshletDescBuffer = meshletRes.value();
-    outGpu.meshletBoundsBuffer = boundsRes.value();
-    outGpu.meshletPositionRefDeltaBuffer = posDeltaRes.value();
-    outGpu.meshletAttributeRefDeltaBuffer = attrDeltaRes.value();
-    outGpu.meshletLocalVertexRefBuffer = localVertRes.value();
-    outGpu.meshletPrimitiveIndexBuffer = primRes.value();
-    outGpu.triangleIndexBuffer = triIdxRes.value();
-    outGpu.attributeBuffer = triAttrRes.value();
 
     mut GpuDescriptorHeap heap = graphics.getDevice().getDescriptorHeap();
     if(!heap.isInitialized()){
@@ -389,81 +177,51 @@ b8 CreateSoftBodyEntryGpuBuffers(
         return false;
     }
     const b8 uavOk =
-        AllocateSoftBodyStorageUav(heap, DescriptorWriteItemStructuredBufferUav(0u, outGpu.positionBuffer.deref()), outGpu.positionUav)
-        && AllocateSoftBodyStorageUav(heap, DescriptorWriteItemStructuredBufferUav(0u, outGpu.normalBuffer.deref()), outGpu.normalUav)
-        && AllocateSoftBodyStorageUav(heap, DescriptorWriteItemStructuredBufferUav(0u, outGpu.tangentBuffer.deref()), outGpu.tangentUav)
-        && AllocateSoftBodyStorageUav(heap, DescriptorWriteItemRawBufferUav(0u, outGpu.attributeBuffer.deref()), outGpu.attributeUav)
-        && AllocateSoftBodyStorageUav(heap, DescriptorWriteItemRawBufferUav(0u, outGpu.meshletBoundsBuffer.deref()), outGpu.meshletBoundsUav)
-        && AllocateSoftBodyStorageUav(heap, DescriptorWriteItemRawBufferUav(0u, outGpu.meshletLocalBoundsBuffer.deref()), outGpu.meshletLocalBoundsUav)
-        && AllocateSoftBodyStorageUav(heap, DescriptorWriteItemRawBufferUav(0u, outGpu.localBoundsBuffer.deref()), outGpu.localBoundsUav);
+        AllocateSoftBodyStorageUav(heap, DescriptorWriteItemStructuredBufferUav(0u, outGpu.positionBuffer.deref()), outUavs.positionUav)
+        && AllocateSoftBodyStorageUav(heap, DescriptorWriteItemStructuredBufferUav(0u, outGpu.normalBuffer.deref()), outUavs.normalUav)
+        && AllocateSoftBodyStorageUav(heap, DescriptorWriteItemStructuredBufferUav(0u, outGpu.tangentBuffer.deref()), outUavs.tangentUav)
+        && AllocateSoftBodyStorageUav(heap, DescriptorWriteItemRawBufferUav(0u, outGpu.attributeBuffer.deref()), outUavs.attributeUav)
+        && AllocateSoftBodyStorageUav(heap, DescriptorWriteItemRawBufferUav(0u, outGpu.meshletBoundsBuffer.deref()), outUavs.meshletBoundsUav)
+        && AllocateSoftBodyStorageUav(heap, DescriptorWriteItemRawBufferUav(0u, outGpu.meshletLocalBoundsBuffer.deref()), outUavs.meshletLocalBoundsUav)
+        && AllocateSoftBodyStorageUav(heap, DescriptorWriteItemRawBufferUav(0u, outGpu.localBoundsBuffer.deref()), outUavs.localBoundsUav);
     if(!uavOk){
-        outGpu.releaseUavs(graphics);
+        outUavs.release(graphics);
         outGpu.reset();
         return false;
     }
     return true;
 }
 
-b8 DeclareSoftBodyDynamicUploads(
-    mut GpuTaskGraph graph,
-    in SoftBodyRuntimeMeshEntry entry,
-    mut Vector<GpuTaskId> outTasks
+void RecreateSoftBodyEntryGpuAndUavs(
+    mut GraphicsRuntime graphics,
+    mut Array<Vector<SoftBodyRetiredGpuEntry>, 3u> retiredRing,
+    in u32 retiredRingSlot,
+    in EntityID entity,
+    in Name baseName,
+    mut SoftBodyRuntimeMeshEntry entry
 ){
-    b8 ok = DeclareRuntimeMeshBatchBufferUploadBlob(graph, entry.gpu.localBoundsBuffer, s_LocalBoundsSuffix, graph.copyUploadValue<RuntimeMeshLocalBounds>(entry.cpu.localBounds), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<RuntimeMeshLocalBounds>(graph, entry.gpu.meshletLocalBoundsBuffer, s_MeshletLocalBoundsSuffix, Span<RuntimeMeshLocalBounds>(entry.cpu.meshletLocalBounds), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f32x3u>(graph, entry.gpu.positionBuffer, s_RuntimeCacheSkinnedPositionLabel, Span<f32x3u>(entry.cpu.positions), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(graph, entry.gpu.normalBuffer, s_RuntimeCacheSkinnedNormalLabel, Span<f16x4u>(entry.cpu.normals), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(graph, entry.gpu.tangentBuffer, s_RuntimeCacheSkinnedTangentLabel, Span<f16x4u>(entry.cpu.tangents), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshletBounds>(graph, entry.gpu.meshletBoundsBuffer, s_RuntimeCacheMeshletBoundsLabel, Span<MeshletBounds>(entry.cpu.meshletBounds), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<AttribGpu>(graph, entry.gpu.attributeBuffer, s_RuntimeCacheRtTriangleAttributeLabel, Span<AttribGpu>(entry.cpu.triangleAttributes), outTasks);
-    return ok;
-}
+    if(entry.gpu.meshKey != s_NameNone){
+        SoftBodyRetiredGpuEntry retired;
+        retired.gpu = entry.gpu;
+        retired.uavs = entry.uavs;
+        retiredRing[retiredRingSlot].push_back(retired);
+        entry.gpu.reset();
+        entry.uavs.reset();
+    }
+    else{
+        entry.uavs.release(graphics);
+    }
 
-b8 DeclareSoftBodyTopologyUploads(
-    mut GpuTaskGraph graph,
-    in SoftBodyRuntimeMeshEntry entry,
-    mut Vector<GpuTaskId> outTasks
-){
-    b8 ok = DeclareRuntimeMeshBatchTypedUpload<f32x2u>(graph, entry.gpu.uv0Buffer, s_RuntimeCacheUv0Label, Span<f32x2u>(entry.cpu.uv0), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(graph, entry.gpu.colorBuffer, s_RuntimeCacheColorLabel, Span<f16x4u>(entry.cpu.colors), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshletDesc>(graph, entry.gpu.meshletDescBuffer, s_RuntimeCacheMeshletDescriptorLabel, Span<MeshletDesc>(entry.cpu.meshlets), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchPaddedRawUpload(graph, entry.gpu.meshletPositionRefDeltaBuffer, s_RuntimeCacheMeshletPositionRefDeltaLabel, Span<u8>(entry.cpu.meshletPositionRefDeltas), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchPaddedRawUpload(graph, entry.gpu.meshletAttributeRefDeltaBuffer, s_RuntimeCacheMeshletAttributeRefDeltaLabel, Span<u8>(entry.cpu.meshletAttributeRefDeltas), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshletLocalVertexRef>(graph, entry.gpu.meshletLocalVertexRefBuffer, s_RuntimeCacheMeshletLocalVertexRefLabel, Span<MeshletLocalVertexRef>(entry.cpu.meshletLocalVertexRefs), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchPaddedRawUpload(graph, entry.gpu.meshletPrimitiveIndexBuffer, s_RuntimeCacheMeshletPrimitiveIndexLabel, Span<u8>(entry.cpu.meshletPrimitiveIndices), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<u32>(graph, entry.gpu.triangleIndexBuffer, s_RuntimeCacheRtTriangleIndexLabel, Span<u32>(entry.cpu.triangleIndices), outTasks);
-    ok = ok && DeclareSoftBodyDynamicUploads(graph, entry, outTasks);
-    return ok;
-}
-
-RuntimeMeshDesc BuildSoftBodyRuntimeMeshDesc(in SoftBodyRuntimeMeshEntry entry){
-    RuntimeMeshDesc desc;
-    desc.meshKey = entry.gpu.meshKey;
-    desc.version = entry.cpu.editRevision;
-    desc.entity = entry.entity;
-    desc.geometryContentRevision = entry.cpu.contentRevision;
-    desc.localBoundsBuffer = entry.gpu.localBoundsBuffer;
-    desc.meshletLocalBoundsBuffer = entry.gpu.meshletLocalBoundsBuffer;
-    desc.buffers.positionBuffer = entry.gpu.positionBuffer;
-    desc.buffers.normalBuffer = entry.gpu.normalBuffer;
-    desc.buffers.tangentBuffer = entry.gpu.tangentBuffer;
-    desc.buffers.uv0Buffer = entry.gpu.uv0Buffer;
-    desc.buffers.colorBuffer = entry.gpu.colorBuffer;
-    desc.buffers.meshletDescBuffer = entry.gpu.meshletDescBuffer;
-    desc.buffers.meshletBoundsBuffer = entry.gpu.meshletBoundsBuffer;
-    desc.buffers.meshletPositionRefDeltaBuffer = entry.gpu.meshletPositionRefDeltaBuffer;
-    desc.buffers.meshletAttributeRefDeltaBuffer = entry.gpu.meshletAttributeRefDeltaBuffer;
-    desc.buffers.meshletLocalVertexRefBuffer = entry.gpu.meshletLocalVertexRefBuffer;
-    desc.buffers.meshletPrimitiveIndexBuffer = entry.gpu.meshletPrimitiveIndexBuffer;
-    desc.triangleIndexBuffer = entry.gpu.triangleIndexBuffer;
-    desc.attributeBuffer = entry.gpu.attributeBuffer;
-    desc.solidTriangleWords = Span<u32>(entry.cpu.solidTriangleWords);
-    desc.localBounds = entry.cpu.localBounds;
-    desc.meshletCount = cast<u32>(entry.cpu.meshlets.size());
-    desc.meshletPrimitiveIndexCount = cast<u32>(entry.cpu.meshletPrimitiveIndices.size());
-    desc.dynamicMeshletBoundsFresh = true;
-    desc.dynamicMeshletConesFresh = true;
-    return desc;
+    if(CreateSoftBodyEntryGpuAndUavs(graphics, entity, baseName, entry.cpu, entry.gpu, entry.uavs)){
+        entry.pendingTopologyUpload = true;
+        entry.pendingDeformUpload = false;
+    }
+    else{
+        entry.gpu.reset();
+        entry.uavs.reset();
+        entry.pendingTopologyUpload = false;
+        entry.pendingDeformUpload = false;
+    }
 }
 
 
@@ -479,12 +237,10 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
     private HashMap<EntityID, SoftBodyRuntimeMeshEntry> m_entries;
     private HashMap<EntityID, QueueSubmissionToken> m_gpuOverrides;
     private HashMap<Name, SoftBodyCachedSourceMesh> m_sourceMeshCache;
-    private Array<Vector<SoftBodyRuntimeMeshGpuBuffers>, 3u> m_retiredGpuBuffers;
+    private Array<Vector<SoftBodyRetiredGpuEntry>, 3u> m_retiredGpuBuffers;
     private u32 m_retiredRingSlot = 0u;
     private b8 m_syncedInUpdate = false;
-    private Vector<LocalTransformComponent> m_localChainScratch;
-    private Vector<u8> m_inheritScaleScratch;
-    private HashMap<EntityID, TransformComponent> m_frameWorldTransformCache;
+    private HashMap<EntityID, EcsWorldPose> m_frameWorldTransformCache;
     private Vector<EntityID> m_staleEntities;
     private Vector<GpuTaskId> m_uploadTasksScratch;
     private SoftBodyTopologyBuildScratch m_topologyBuildScratch;
@@ -533,7 +289,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         if(found == this.m_entries.end())
             return false;
         mut SoftBodyRuntimeMeshEntry entry = found.value();
-        if(!entry.cpu.topologyValid || entry.cpu.emptySurfaceSentinel || entry.pendingTopologyUpload || !entry.gpu.valid() || !entry.gpu.hasValidUavs())
+        if(!entry.cpu.topologyValid || entry.cpu.emptySurfaceSentinel || entry.pendingTopologyUpload || !entry.gpu.valid() || !entry.uavs.hasValidUavs())
             return false;
 
         entry.cpu.ensureGpuTopologyBuilt(entity.id, this.m_topologyBuildScratch);
@@ -567,13 +323,13 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         outTarget.meshletBoundsBuffer = entry.gpu.meshletBoundsBuffer;
         outTarget.meshletLocalBoundsBuffer = entry.gpu.meshletLocalBoundsBuffer;
         outTarget.localBoundsBuffer = entry.gpu.localBoundsBuffer;
-        outTarget.positionUavSlot = entry.gpu.positionUav.slot();
-        outTarget.normalUavSlot = entry.gpu.normalUav.slot();
-        outTarget.tangentUavSlot = entry.gpu.tangentUav.slot();
-        outTarget.attributeUavSlot = entry.gpu.attributeUav.slot();
-        outTarget.meshletBoundsUavSlot = entry.gpu.meshletBoundsUav.slot();
-        outTarget.meshletLocalBoundsUavSlot = entry.gpu.meshletLocalBoundsUav.slot();
-        outTarget.localBoundsUavSlot = entry.gpu.localBoundsUav.slot();
+        outTarget.positionUavSlot = entry.uavs.positionUav.slot();
+        outTarget.normalUavSlot = entry.uavs.normalUav.slot();
+        outTarget.tangentUavSlot = entry.uavs.tangentUav.slot();
+        outTarget.attributeUavSlot = entry.uavs.attributeUav.slot();
+        outTarget.meshletBoundsUavSlot = entry.uavs.meshletBoundsUav.slot();
+        outTarget.meshletLocalBoundsUavSlot = entry.uavs.meshletLocalBoundsUav.slot();
+        outTarget.localBoundsUavSlot = entry.uavs.localBoundsUav.slot();
         return true;
     }
 
@@ -603,13 +359,17 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         entry.pendingDeformUpload = false;
     }
 
-    private void retireGpuBuffers(mut SoftBodyRuntimeMeshGpuBuffers gpu){
+    private void retireGpuBuffers(mut RuntimeMeshDynamicGpuBuffers gpu, mut SoftBodyStorageUavs uavs){
         if(gpu.meshKey != s_NameNone){
-            this.m_retiredGpuBuffers[this.m_retiredRingSlot].push_back(gpu);
+            SoftBodyRetiredGpuEntry retired;
+            retired.gpu = gpu;
+            retired.uavs = uavs;
+            this.m_retiredGpuBuffers[this.m_retiredRingSlot].push_back(retired);
             gpu.reset();
+            uavs.reset();
         }
         else{
-            gpu.releaseUavs(this.m_graphics);
+            uavs.release(this.m_graphics);
         }
     }
 
@@ -621,9 +381,9 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
 
     public b8 prepareResources(in FramebufferPtr framebuffer)override{
         this.m_retiredRingSlot = (this.m_retiredRingSlot + 1u) % 3u;
-        mut Vector<SoftBodyRuntimeMeshGpuBuffers> retiredSlot = this.m_retiredGpuBuffers[this.m_retiredRingSlot];
+        mut Vector<SoftBodyRetiredGpuEntry> retiredSlot = this.m_retiredGpuBuffers[this.m_retiredRingSlot];
         for(usize ri = 0u; ri < retiredSlot.size(); ++ri)
-            retiredSlot[ri].releaseUavs(this.m_graphics);
+            retiredSlot[ri].uavs.release(this.m_graphics);
         retiredSlot.clear();
         if(!this.m_syncedInUpdate)
             this.syncEntities();
@@ -656,20 +416,18 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
 
     public void invalidateResources()override{
         for(auto it = this.m_entries.begin(); it != this.m_entries.end(); ++it)
-            it.value().gpu.releaseUavs(this.m_graphics);
+            it.value().uavs.release(this.m_graphics);
         this.m_entries.clear();
         this.m_gpuOverrides.clear();
         this.m_sourceMeshCache.clear();
         for(usize s = 0u; s < 3u; ++s){
             for(usize ri = 0u; ri < this.m_retiredGpuBuffers[s].size(); ++ri)
-                this.m_retiredGpuBuffers[s][ri].releaseUavs(this.m_graphics);
+                this.m_retiredGpuBuffers[s][ri].uavs.release(this.m_graphics);
             this.m_retiredGpuBuffers[s].clear();
         }
         this.m_retiredRingSlot = 0u;
         this.m_syncedInUpdate = false;
         this.m_frameWorldTransformCache.clear();
-        this.m_localChainScratch.clear();
-        this.m_inheritScaleScratch.clear();
         this.m_uploadTasksScratch.clear();
         this.m_staleEntities.clear();
         this.m_topologyBuildScratch.clear();
@@ -684,7 +442,16 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         if(!found.value().cpu.topologyValid || !found.value().gpu.valid())
             return MakeUnexpected(Failure());
 
-        const RuntimeMeshDesc desc = BuildSoftBodyRuntimeMeshDesc(found.value());
+        const RuntimeMeshDesc desc = BuildRuntimeMeshDescFromDynamicBuffers(
+            found.value().gpu,
+            found.value().entity,
+            found.value().cpu.editRevision,
+            found.value().cpu.contentRevision,
+            Span<u32>(found.value().cpu.solidTriangleWords),
+            found.value().cpu.localBounds,
+            cast<u32>(found.value().cpu.meshlets.size()),
+            cast<u32>(found.value().cpu.meshletPrimitiveIndices.size())
+        );
         if(!desc.valid())
             return MakeUnexpected(Failure());
         return desc;
@@ -721,7 +488,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         if(!sbComp.enabled || sbComp.softBody.particles.empty()){
             const auto existingIt = this.m_entries.find(entity);
             if(existingIt != this.m_entries.end()){
-                this.retireGpuBuffers(existingIt.value().gpu);
+                this.retireGpuBuffers(existingIt.value().gpu, existingIt.value().uavs);
                 this.m_entries.erase(entity);
                 this.m_gpuOverrides.erase(entity);
             }
@@ -742,16 +509,29 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
 
         const b8 worldBaked = sbComp.softBody.isWorldSpaceBaked();
         TransformComponent xf;
-        if(worldBaked)
-            xf = ResolveSoftBodyEntityWorldTransform(this.m_world, entity, this.m_localChainScratch, this.m_inheritScaleScratch, this.m_frameWorldTransformCache);
+        if(worldBaked){
+            const EcsWorldPose worldPose = ResolveEntityWorldPoseMemoized(entity, this.m_world, this.m_frameWorldTransformCache);
+            xf.position = worldPose.transform.position;
+            xf.rotation = worldPose.transform.rotation;
+            xf.scale = worldPose.scale;
+        }
 
         const u64 deformSignature = ComputeSoftBodyDeformSignature(sbComp.softBody, xf);
         b8 forceTopologyRebuild = false;
         if(entry.failedSourceMeshName != s_NameNone){
             if(sourceMeshName != entry.failedSourceMeshName){
                 entry.failedSourceMeshName = s_NameNone;
+                entry.failedSourceMeshRetryCountdown = 0u;
             }
             else if(this.m_sourceMeshCache.find(sourceMeshName) != this.m_sourceMeshCache.end()){
+                entry.failedSourceMeshName = s_NameNone;
+                entry.failedSourceMeshRetryCountdown = 0u;
+                forceTopologyRebuild = true;
+            }
+            else if(entry.failedSourceMeshRetryCountdown > 0u){
+                --entry.failedSourceMeshRetryCountdown;
+            }
+            else{
                 entry.failedSourceMeshName = s_NameNone;
                 forceTopologyRebuild = true;
             }
@@ -763,6 +543,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
                 const auto cacheIt = this.m_sourceMeshCache.find(sourceMeshName);
                 if(cacheIt != this.m_sourceMeshCache.end()){
                     entry.failedSourceMeshName = s_NameNone;
+                    entry.failedSourceMeshRetryCountdown = 0u;
                     rebuilt = entry.cpu.rebuildTopologyFromCachedSourceWithScratch(sbComp.softBody, xf, cacheIt.value(), sourceMeshName, this.m_topologyBuildScratch);
                 }
                 else if(sourceMeshName == entry.failedSourceMeshName){
@@ -776,45 +557,50 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
                         if(!cachedSrc.positions.empty()){
                             this.m_sourceMeshCache.insert_or_assign(sourceMeshName, cachedSrc);
                             entry.failedSourceMeshName = s_NameNone;
+                            entry.failedSourceMeshRetryCountdown = 0u;
                             rebuilt = entry.cpu.rebuildTopologyFromCachedSourceWithScratch(sbComp.softBody, xf, cachedSrc, sourceMeshName, this.m_topologyBuildScratch);
                         }
                         else{
                             entry.failedSourceMeshName = sourceMeshName;
+                            entry.failedSourceMeshRetryCountdown = 15u;
                             rebuilt = entry.cpu.rebuildTopologyWithScratch(sbComp.softBody, xf, sourceMeshName, this.m_topologyBuildScratch);
                         }
                     }
                     else{
                         entry.failedSourceMeshName = sourceMeshName;
+                        entry.failedSourceMeshRetryCountdown = 15u;
                         rebuilt = entry.cpu.rebuildTopologyWithScratch(sbComp.softBody, xf, sourceMeshName, this.m_topologyBuildScratch);
                     }
                 }
             }
             else{
                 entry.failedSourceMeshName = s_NameNone;
+                entry.failedSourceMeshRetryCountdown = 0u;
                 rebuilt = entry.cpu.rebuildTopologyWithScratch(sbComp.softBody, xf, s_NameNone, this.m_topologyBuildScratch);
             }
 
             if(!rebuilt){
-                this.retireGpuBuffers(entry.gpu);
+                this.retireGpuBuffers(entry.gpu, entry.uavs);
                 entry.cpu.reset();
                 entry.gpu.reset();
+                entry.uavs.reset();
                 entry.pendingTopologyUpload = false;
                 entry.pendingDeformUpload = false;
                 return;
             }
 
-            this.retireGpuBuffers(entry.gpu);
-            const Name baseName = this.resolveEntityBaseName(entity, sourceMeshName);
-            if(!CreateSoftBodyEntryGpuBuffers(this.m_graphics, entity, baseName, entry.cpu, entry.gpu)){
-                entry.gpu.reset();
-                entry.pendingTopologyUpload = false;
-                entry.pendingDeformUpload = false;
+            RecreateSoftBodyEntryGpuAndUavs(
+                this.m_graphics,
+                this.m_retiredGpuBuffers,
+                this.m_retiredRingSlot,
+                entity,
+                this.resolveEntityBaseName(entity, sourceMeshName),
+                entry
+            );
+            if(!entry.gpu.valid())
                 return;
-            }
 
             entry.lastDeformSignature = deformSignature;
-            entry.pendingTopologyUpload = true;
-            entry.pendingDeformUpload = false;
             return;
         }
 
@@ -828,18 +614,31 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         if(!hasGpuPosOverride && (deformSignature != entry.lastDeformSignature || !entry.gpu.valid())){
             if(entry.cpu.updateDeformation(sbComp.softBody, xf)){
                 entry.lastDeformSignature = deformSignature;
+                if(entry.cpu.hasDynamicCageTearGap() && sourceMeshName != s_NameNone){
+                    const auto tearSrcIt = this.m_sourceMeshCache.find(sourceMeshName);
+                    if(tearSrcIt != this.m_sourceMeshCache.end()){
+                        if(entry.cpu.rebuildTopologyFromCachedSourceWithScratch(sbComp.softBody, xf, tearSrcIt.value(), sourceMeshName, this.m_topologyBuildScratch)){
+                            RecreateSoftBodyEntryGpuAndUavs(
+                                this.m_graphics,
+                                this.m_retiredGpuBuffers,
+                                this.m_retiredRingSlot,
+                                entity,
+                                this.resolveEntityBaseName(entity, sourceMeshName),
+                                entry
+                            );
+                            return;
+                        }
+                    }
+                }
                 if(!entry.gpu.valid() || entry.gpu.uploadedEditRevision != entry.cpu.editRevision){
-                    this.retireGpuBuffers(entry.gpu);
-                    const Name baseName = this.resolveEntityBaseName(entity, sourceMeshName);
-                    if(CreateSoftBodyEntryGpuBuffers(this.m_graphics, entity, baseName, entry.cpu, entry.gpu)){
-                        entry.pendingTopologyUpload = true;
-                        entry.pendingDeformUpload = false;
-                    }
-                    else{
-                        entry.gpu.reset();
-                        entry.pendingTopologyUpload = false;
-                        entry.pendingDeformUpload = false;
-                    }
+                    RecreateSoftBodyEntryGpuAndUavs(
+                        this.m_graphics,
+                        this.m_retiredGpuBuffers,
+                        this.m_retiredRingSlot,
+                        entity,
+                        this.resolveEntityBaseName(entity, sourceMeshName),
+                        entry
+                    );
                 }
                 else if(!entry.pendingTopologyUpload){
                     entry.pendingDeformUpload = true;
@@ -862,7 +661,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
                 const EntityID staleEnt = this.m_staleEntities[i];
                 const auto foundStale = this.m_entries.find(staleEnt);
                 if(foundStale != this.m_entries.end())
-                    this.retireGpuBuffers(foundStale.value().gpu);
+                    this.retireGpuBuffers(foundStale.value().gpu, foundStale.value().uavs);
                 this.m_entries.erase(staleEnt);
                 this.m_gpuOverrides.erase(staleEnt);
             }
@@ -905,11 +704,41 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
                         continue;
 
                     if(it.value().pendingTopologyUpload){
-                        if(!DeclareSoftBodyTopologyUploads(graph, it.value(), uploadTasksScratch))
+                        if(!DeclareRuntimeMeshDynamicTopologyUploads(
+                            graph,
+                            it.value().gpu,
+                            Span<f32x2u>(it.value().cpu.uv0),
+                            Span<f16x4u>(it.value().cpu.colors),
+                            Span<MeshletDesc>(it.value().cpu.meshlets),
+                            Span<u8>(it.value().cpu.meshletPositionRefDeltas),
+                            Span<u8>(it.value().cpu.meshletAttributeRefDeltas),
+                            Span<MeshletLocalVertexRef>(it.value().cpu.meshletLocalVertexRefs),
+                            Span<u8>(it.value().cpu.meshletPrimitiveIndices),
+                            Span<u32>(it.value().cpu.triangleIndices),
+                            it.value().cpu.localBounds,
+                            Span<RuntimeMeshLocalBounds>(it.value().cpu.meshletLocalBounds),
+                            Span<f32x3u>(it.value().cpu.positions),
+                            Span<f16x4u>(it.value().cpu.normals),
+                            Span<f16x4u>(it.value().cpu.tangents),
+                            Span<MeshletBounds>(it.value().cpu.meshletBounds),
+                            Span<AttribGpu>(it.value().cpu.triangleAttributes),
+                            uploadTasksScratch
+                        ))
                             return MakeUnexpected(Failure());
                     }
                     else if(it.value().pendingDeformUpload){
-                        if(!DeclareSoftBodyDynamicUploads(graph, it.value(), uploadTasksScratch))
+                        if(!DeclareRuntimeMeshDynamicDataUploads(
+                            graph,
+                            it.value().gpu,
+                            it.value().cpu.localBounds,
+                            Span<RuntimeMeshLocalBounds>(it.value().cpu.meshletLocalBounds),
+                            Span<f32x3u>(it.value().cpu.positions),
+                            Span<f16x4u>(it.value().cpu.normals),
+                            Span<f16x4u>(it.value().cpu.tangents),
+                            Span<MeshletBounds>(it.value().cpu.meshletBounds),
+                            Span<AttribGpu>(it.value().cpu.triangleAttributes),
+                            uploadTasksScratch
+                        ))
                             return MakeUnexpected(Failure());
                     }
                 }

@@ -38,7 +38,8 @@ bool nwbPhysicsShouldCollideFields(const uint4 metaA, const uint4 filterA, const
 uint nwbPhysicsBroadphasePairBucket(const uint4 metaA, const uint4 metaB){
     const uint typeA = metaA.y;
     const uint typeB = metaB.y;
-    const bool hasH = (typeA == NWB_PHYSICS_SHAPE_TYPE_HEIGHTFIELD || typeB == NWB_PHYSICS_SHAPE_TYPE_HEIGHTFIELD);
+    const bool hasH = (typeA == NWB_PHYSICS_SHAPE_TYPE_HEIGHTFIELD || typeB == NWB_PHYSICS_SHAPE_TYPE_HEIGHTFIELD
+        || typeA == NWB_PHYSICS_SHAPE_TYPE_SDF || typeB == NWB_PHYSICS_SHAPE_TYPE_SDF);
     const bool hasM = (typeA == NWB_PHYSICS_SHAPE_TYPE_MESH || typeB == NWB_PHYSICS_SHAPE_TYPE_MESH);
     const bool bothM = (typeA == NWB_PHYSICS_SHAPE_TYPE_MESH && typeB == NWB_PHYSICS_SHAPE_TYPE_MESH);
     if(hasH || bothM)

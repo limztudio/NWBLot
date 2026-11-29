@@ -74,9 +74,12 @@ void nwbPhysicsResToiTestCandidateShape(
     const uint nonCollideMask
 ){
     if(shapeIdxB < awakeShapeOffset){
-        const float3 bMin = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdxB * 2u + 0u].xyz;
-        const float3 bMax = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdxB * 2u + 1u].xyz;
-        if(any(bMax < queryMin) || any(queryMax < bMin))
+        if(!nwbPhysicsAabbOverlaps(
+            g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdxB * 2u + 0u].xyz,
+            g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdxB * 2u + 1u].xyz,
+            queryMin,
+            queryMax
+        ))
             return;
     }
 
@@ -90,16 +93,16 @@ void nwbPhysicsResToiTestCandidateShape(
             const float3 c0B = g_NwbPhysicsBodySimBuffers[toiBodySimSlot][bodySlotB].forceLinearDamping.xyz;
             const float3 c1B = g_NwbPhysicsBodySimBuffers[toiBodySimSlot][bodySlotB].positionInvMass.xyz;
             const float extB = g_NwbPhysicsFloat4Buffers[bodyMaxRadiusSlot][bodySlotB - awakeBodyOffset].y + speculativeDist;
-            const float3 bMin = min(c0B, c1B) - float3(extB, extB, extB);
-            const float3 bMax = max(c0B, c1B) + float3(extB, extB, extB);
-            if(any(bMax < queryMin) || any(queryMax < bMin))
+            if(!nwbPhysicsAabbOverlaps(c0B, c1B, queryMin, queryMax) && !nwbPhysicsAabbOverlaps(min(c0B, c1B) - float3(extB, extB, extB), max(c0B, c1B) + float3(extB, extB, extB), queryMin, queryMax))
                 return;
         }
-        else{
-            const float3 bMin = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdxB * 2u + 0u].xyz;
-            const float3 bMax = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdxB * 2u + 1u].xyz;
-            if(any(bMax < queryMin) || any(queryMax < bMin))
-                return;
+        else if(!nwbPhysicsAabbOverlaps(
+            g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdxB * 2u + 0u].xyz,
+            g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdxB * 2u + 1u].xyz,
+            queryMin,
+            queryMax
+        )){
+            return;
         }
     }
 
@@ -179,9 +182,93 @@ uint nwbPhysicsResToiVisitLbvhChild(
     return cIdx;
 }
 
+void nwbPhysicsResToiVisitNodeChildren(
+    const uint nodeIdx,
+    const uint leafStart,
+    const uint lbvhNodeSlot,
+    const float3 queryMin,
+    const float3 queryMax,
+    const uint bodySlotA,
+    const uint shStart,
+    const uint shCount,
+    const uint cachedBulletShapeCount,
+    const uint awakeShapeOffset,
+    const uint awakeBodyOffset,
+    const float speculativeDist,
+    const uint shapeSlot,
+    const uint shapeAabbSlot,
+    const uint toiBodySimSlot,
+    const uint bodyMaxRadiusSlot,
+    const uint bulletShapeIdxSlot,
+    const uint nonCollideSlot,
+    const uint nonCollideMask,
+    out uint2 outInternalChildren,
+    out uint outCount
+){
+    const NwbPhysicsGpuLbvhNode node = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][nodeIdx];
+    const uint childIndices[2] = { asuint(node.minLeft.w), asuint(node.maxRight.w) };
+    outInternalChildren = uint2(NWB_PHYSICS_INVALID_INDEX, NWB_PHYSICS_INVALID_INDEX);
+    outCount = 0u;
+    [unroll]
+    for(uint ci = 0u; ci < 2u; ++ci){
+        const uint internalChild = nwbPhysicsResToiVisitLbvhChild(
+            childIndices[ci],
+            leafStart,
+            lbvhNodeSlot,
+            queryMin,
+            queryMax,
+            bodySlotA,
+            shStart,
+            shCount,
+            cachedBulletShapeCount,
+            awakeShapeOffset,
+            awakeBodyOffset,
+            speculativeDist,
+            shapeSlot,
+            shapeAabbSlot,
+            toiBodySimSlot,
+            bodyMaxRadiusSlot,
+            bulletShapeIdxSlot,
+            nonCollideSlot,
+            nonCollideMask
+        );
+        if(internalChild != NWB_PHYSICS_INVALID_INDEX){
+            if(outCount == 0u)
+                outInternalChildren.x = internalChild;
+            else
+                outInternalChildren.y = internalChild;
+            ++outCount;
+        }
+    }
+}
+
+void nwbPhysicsResLoadPrevPose(
+    const uint prevPoseSlot,
+    const uint resSlot,
+    const float3 c1,
+    const float4 q1Raw,
+    const float3 linVel,
+    const float3 angVel,
+    const float dt,
+    out float3 outC0,
+    out float4 outQ0
+){
+    outC0 = c1 - linVel * dt;
+    outQ0 = nwbPhysicsIntegrateDeltaQuat(q1Raw, -angVel, dt);
+    if(prevPoseSlot != NWB_PHYSICS_INVALID_INDEX){
+        const float4 prevPosFlag = g_NwbPhysicsFloat4Buffers[prevPoseSlot][resSlot * 2u + 0u];
+        if(prevPosFlag.w > 0.5f){
+            outC0 = prevPosFlag.xyz;
+            outQ0 = nwbPhysicsQuatNormalize(g_NwbPhysicsFloat4Buffers[prevPoseSlot][resSlot * 2u + 1u]);
+        }
+    }
+}
+
 void nwbPhysicsResToiEvalBodyHitState(
     const NwbPhysicsGpuBodyOut bo,
     const NwbPhysicsGpuBodySim sim,
+    const uint resSlot,
+    const uint prevPoseSlot,
     const float bestT,
     const float dt,
     const bool dynamicOnlyInertia,
@@ -198,9 +285,10 @@ void nwbPhysicsResToiEvalBodyHitState(
     outV = bo.linearVelocityFlags.xyz;
     outW = bo.angularVelocityPad.xyz;
     const float3 c1 = bo.positionSleepTime.xyz;
-    const float3 c0 = c1 - outV * dt;
     const float4 q1Raw = bo.rotation;
-    const float4 q0 = nwbPhysicsIntegrateDeltaQuat(q1Raw, -outW, dt);
+    float3 c0;
+    float4 q0;
+    nwbPhysicsResLoadPrevPose(prevPoseSlot, resSlot, c1, q1Raw, outV, outW, dt, c0, q0);
     const float4 q1 = (dot(q0, q1Raw) < 0.0f) ? -q1Raw : q1Raw;
     outCHit = lerp(c0, c1, bestT);
     outQHit = nwbPhysicsQuatNormalize(lerp(q0, q1, bestT));
@@ -267,8 +355,10 @@ void nwbPhysicsResApplySingleBulletToi(
     const uint toiShapeSlot,
     const uint prepCounterSlot,
     const uint eventRingSlot,
+    const uint prevPoseSlot,
     const uint maxEvents,
     const float hitThresh,
+    const float restThresh,
     const float dt,
     const uint resBodyCountLimit
 ){
@@ -296,10 +386,10 @@ void nwbPhysicsResApplySingleBulletToi(
     float tangentSpeed = 0.0f;
     uint matFA = 0u;
     uint matFB = 0u;
+    uint fricMode = 4u;
     uint worldBodyIdA = NWB_PHYSICS_INVALID_INDEX;
     uint worldBodyIdB = NWB_PHYSICS_INVALID_INDEX;
     uint resSlotB = NWB_PHYSICS_INVALID_INDEX;
-    uint fricMode = 4u;
     NwbPhysicsGpuShapeMaterial matA = (NwbPhysicsGpuShapeMaterial)0;
     NwbPhysicsGpuShapeMaterial matB = (NwbPhysicsGpuShapeMaterial)0;
     if(shapeMatSlot != NWB_PHYSICS_INVALID_INDEX && shapeAIdx != NWB_PHYSICS_INVALID_INDEX && bestShapeB != NWB_PHYSICS_INVALID_INDEX){
@@ -307,13 +397,7 @@ void nwbPhysicsResApplySingleBulletToi(
         matB = g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][bestShapeB];
         matFA = asuint(matA.tanFlagsThreshSlot.y);
         matFB = asuint(matB.tanFlagsThreshSlot.y);
-        fricMode = nwbPhysicsResolveCombineMode(matFA & 7u, matFB & 7u, 4u);
-        const uint restMode = nwbPhysicsResolveCombineMode((matFA >> 3u) & 7u, (matFB >> 3u) & 7u, 3u);
-        friction = max(nwbPhysicsCombineMaterialVal(max(matA.fricRestStatRoll.x, 0.0f), max(matB.fricRestStatRoll.x, 0.0f), fricMode), 0.0f);
-        staticFriction = max(nwbPhysicsCombineMaterialVal(max(matA.fricRestStatRoll.z, 0.0f), max(matB.fricRestStatRoll.z, 0.0f), fricMode), friction);
-        rollingResistance = max(matA.fricRestStatRoll.w, matB.fricRestStatRoll.w);
-        tangentSpeed = matA.tanFlagsThreshSlot.x + matB.tanFlagsThreshSlot.x;
-        restitution = max(nwbPhysicsCombineMaterialVal(matA.fricRestStatRoll.y, matB.fricRestStatRoll.y, restMode), 0.0f);
+        nwbPhysicsCombineShapeMaterials(matA.fricRestStatRoll, matB.fricRestStatRoll, matFA, matFB, matA.tanFlagsThreshSlot.x, matB.tanFlagsThreshSlot.x, friction, restitution, rollingResistance, tangentSpeed, staticFriction, fricMode);
         worldBodyIdA = asuint(matA.surfVelBodyId.w);
         worldBodyIdB = asuint(matB.surfVelBodyId.w);
         resSlotB = asuint(matB.tanFlagsThreshSlot.w);
@@ -327,7 +411,7 @@ void nwbPhysicsResApplySingleBulletToi(
     float invMassA = 0.0f;
     float4 maskedIA0 = float4(0.0f, 0.0f, 0.0f, 0.0f);
     float2 maskedIA1 = float2(0.0f, 0.0f);
-    nwbPhysicsResToiEvalBodyHitState(boA, simA, bestT, dt, false, flagsA, vA, wA, cHitA, qHitA, invMassA, maskedIA0, maskedIA1);
+    nwbPhysicsResToiEvalBodyHitState(boA, simA, resSlot, prevPoseSlot, bestT, dt, false, flagsA, vA, wA, cHitA, qHitA, invMassA, maskedIA0, maskedIA1);
 
     bool hasBodyB = false;
     bool hasDynB = false;
@@ -345,7 +429,7 @@ void nwbPhysicsResApplySingleBulletToi(
         hasBodyB = true;
         boB = g_NwbPhysicsBodyOutBuffers[bodyOutSlot][resSlotB];
         simB = g_NwbPhysicsBodySimBuffers[bodySimSlot][resSlotB];
-        nwbPhysicsResToiEvalBodyHitState(boB, simB, bestT, dt, true, flagsB, vB, wB, cHitB, qHitB, invMassB, maskedIB0, maskedIB1);
+        nwbPhysicsResToiEvalBodyHitState(boB, simB, resSlotB, prevPoseSlot, bestT, dt, true, flagsB, vB, wB, cHitB, qHitB, invMassB, maskedIB0, maskedIB1);
         hasDynB = (flagsB & NWB_PHYSICS_BODY_FLAG_DYNAMIC) != 0u;
     }
 
@@ -361,8 +445,10 @@ void nwbPhysicsResApplySingleBulletToi(
         const float3 rnB = cross(rB, bestN);
         const float3 iRnB = hasDynB ? nwbPhysicsMulSymmetric3(maskedIB0, maskedIB1, rnB) : float3(0.0f, 0.0f, 0.0f);
         const float kN = invMassA + (hasDynB ? invMassB : 0.0f) + dot(rnA, iRnA) + dot(rnB, iRnB);
-        if(kN > 1.0e-12f)
-            jn = (1.0f + restitution) * relVelN / kN;
+        if(kN > 1.0e-12f){
+            const float effRest = (relVelN > restThresh) ? restitution : 0.0f;
+            jn = (1.0f + effRest) * relVelN / kN;
+        }
         if(jn > 0.0f){
             nwbPhysicsApplyPointImpulse(jn * bestN, rA, rB, invMassA, invMassB, maskedIA0, maskedIA1, maskedIB0, maskedIB1, true, hasDynB, flagsA, flagsB, vA, wA, vB, wB);
             if(friction > 0.0f || staticFriction > 0.0f){
@@ -471,6 +557,9 @@ void nwbPhysicsWriteResidentBodyPose(
 }
 #endif
 
+#if NWB_PHYSICS_RES_STEP_PROFILE == 1
+[require(spvGroupNonUniform, spvGroupNonUniformBallot, spvGroupNonUniformArithmetic, spvGroupNonUniformVote, spvGroupNonUniformShuffle)]
+#endif
 [numthreads(NWB_PHYSICS_WORKGROUP_SIZE, 1, 1)]
 void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_GroupID, uint3 groupThreadID : SV_GroupThreadID){
     const uint tid = dispatchThreadID.x;
@@ -587,35 +676,16 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
                                 if(cur >= leafStart)
                                     break;
                                 ++head;
-                                const NwbPhysicsGpuLbvhNode node = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][cur];
-                                const uint childIndices[2] = { asuint(node.minLeft.w), asuint(node.maxRight.w) };
-                                [unroll]
-                                for(uint ci = 0u; ci < 2u; ++ci){
-                                    const uint internalChild = nwbPhysicsResToiVisitLbvhChild(
-                                        childIndices[ci],
-                                        leafStart,
-                                        lbvhNodeSlot,
-                                        queryMin,
-                                        queryMax,
-                                        bodySlotA,
-                                        shStart,
-                                        shCount,
-                                        cachedBulletShapeCount,
-                                        awakeShapeOffset,
-                                        awakeBodyOffset,
-                                        speculativeDist,
-                                        shapeSlot,
-                                        shapeAabbSlot,
-                                        toiBodySimSlot,
-                                        bodyMaxRadiusSlot,
-                                        bulletShapeIdxSlot,
-                                        nonCollideSlot,
-                                        nonCollideMask
-                                    );
-                                    if(internalChild != NWB_PHYSICS_INVALID_INDEX){
-                                        wl[tail & (NWB_PHYSICS_WORKGROUP_SIZE - 1u)] = internalChild;
-                                        ++tail;
-                                    }
+                                uint2 children = uint2(NWB_PHYSICS_INVALID_INDEX, NWB_PHYSICS_INVALID_INDEX);
+                                uint childCount = 0u;
+                                nwbPhysicsResToiVisitNodeChildren(cur, leafStart, lbvhNodeSlot, queryMin, queryMax, bodySlotA, shStart, shCount, cachedBulletShapeCount, awakeShapeOffset, awakeBodyOffset, speculativeDist, shapeSlot, shapeAabbSlot, toiBodySimSlot, bodyMaxRadiusSlot, bulletShapeIdxSlot, nonCollideSlot, nonCollideMask, children, childCount);
+                                if(childCount > 0u){
+                                    wl[tail & (NWB_PHYSICS_WORKGROUP_SIZE - 1u)] = children.x;
+                                    ++tail;
+                                }
+                                if(childCount > 1u){
+                                    wl[tail & (NWB_PHYSICS_WORKGROUP_SIZE - 1u)] = children.y;
+                                    ++tail;
                                 }
                             }
                             uint wc = 0u;
@@ -634,34 +704,13 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
                         uint sp = 1u;
                         while(sp > 0u){
                             const uint nodeIdx = stack[--sp];
-                            const NwbPhysicsGpuLbvhNode node = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][nodeIdx];
-                            const uint childIndices[2] = { asuint(node.minLeft.w), asuint(node.maxRight.w) };
-                            [unroll]
-                            for(uint ci = 0u; ci < 2u; ++ci){
-                                const uint internalChild = nwbPhysicsResToiVisitLbvhChild(
-                                    childIndices[ci],
-                                    leafStart,
-                                    lbvhNodeSlot,
-                                    queryMin,
-                                    queryMax,
-                                    bodySlotA,
-                                    shStart,
-                                    shCount,
-                                    cachedBulletShapeCount,
-                                    awakeShapeOffset,
-                                    awakeBodyOffset,
-                                    speculativeDist,
-                                    shapeSlot,
-                                    shapeAabbSlot,
-                                    toiBodySimSlot,
-                                    bodyMaxRadiusSlot,
-                                    bulletShapeIdxSlot,
-                                    nonCollideSlot,
-                                    nonCollideMask
-                                );
-                                if(internalChild != NWB_PHYSICS_INVALID_INDEX && sp < 64u)
-                                    stack[sp++] = internalChild;
-                            }
+                            uint2 children = uint2(NWB_PHYSICS_INVALID_INDEX, NWB_PHYSICS_INVALID_INDEX);
+                            uint childCount = 0u;
+                            nwbPhysicsResToiVisitNodeChildren(nodeIdx, leafStart, lbvhNodeSlot, queryMin, queryMax, bodySlotA, shStart, shCount, cachedBulletShapeCount, awakeShapeOffset, awakeBodyOffset, speculativeDist, shapeSlot, shapeAabbSlot, toiBodySimSlot, bodyMaxRadiusSlot, bulletShapeIdxSlot, nonCollideSlot, nonCollideMask, children, childCount);
+                            if(childCount > 0u && sp < 64u)
+                                stack[sp++] = children.x;
+                            if(childCount > 1u && sp < 64u)
+                                stack[sp++] = children.y;
                         }
                     }
                 }
@@ -670,13 +719,19 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
         GroupMemoryBarrierWithGroupSync();
 
         if(localTid == 0u){
-            const uint foundCnt = min(s_ToiPairCount, NWB_PHYSICS_RES_TOI_MAX_PAIRS_PER_BULLET);
+            const uint rawPairCount = s_ToiPairCount;
+            const uint foundCnt = min(rawPairCount, NWB_PHYSICS_RES_TOI_MAX_PAIRS_PER_BULLET);
             uint baseIdx = 0u;
             uint emitCnt = 0u;
             if(foundCnt > 0u){
                 InterlockedAdd(g_NwbPhysicsUintBuffers[toiCounterSlot][0u], foundCnt, baseIdx);
                 if(baseIdx < maxToiPairs)
                     emitCnt = min(foundCnt, maxToiPairs - baseIdx);
+            }
+            if(rawPairCount > NWB_PHYSICS_RES_TOI_MAX_PAIRS_PER_BULLET || emitCnt < foundCnt){
+                const uint emitPrepCounterSlot = g_NwbPhysicsPushConstants.slots1.w;
+                if(emitPrepCounterSlot != NWB_PHYSICS_INVALID_INDEX)
+                    InterlockedOr(g_NwbPhysicsUintBuffers[emitPrepCounterSlot][6u], 1u);
             }
             s_ToiPairBase = baseIdx;
             s_ToiPairCount = emitCnt;
@@ -853,42 +908,28 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
         const uint eventRingSlot = asuint(g_NwbPhysicsPushConstants.gravitySpeculative.x);
         const uint maxEvents = asuint(g_NwbPhysicsPushConstants.gravitySpeculative.y);
         const float hitThresh = g_NwbPhysicsPushConstants.gravitySpeculative.z;
+        const uint prevPoseSlot = asuint(g_NwbPhysicsPushConstants.gravitySpeculative.w);
+        const float restThresh = (g_NwbPhysicsPushConstants.linearSlop >= 0.0f) ? g_NwbPhysicsPushConstants.linearSlop : NWB_PHYSICS_RESTITUTION_THRESHOLD;
         const float dt = g_NwbPhysicsPushConstants.deltaTime;
         const bool serialDynPass = (g_NwbPhysicsPushConstants.flags & 0x80000000u) != 0u;
         const uint resBodyCountLimit = g_NwbPhysicsPushConstants.flags & 0x7fffffffu;
 
-        if(!serialDynPass){
-            if(tid >= bulletCount)
-                return;
-            const uint metaIdx = bulletBaseOffset + tid;
+        if(serialDynPass ? (tid != 0u) : (tid >= bulletCount))
+            return;
+        const uint loopCount = serialDynPass ? bulletCount : 1u;
+        [loop] for(uint bIdx = 0u; bIdx < loopCount; ++bIdx){
+            const uint metaIdx = bulletBaseOffset + (serialDynPass ? bIdx : tid);
             const uint resSlot = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 0u];
             const uint winManifoldIdx = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 1u];
             const uint packedT = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 2u];
             const uint defaultShapeA = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 3u];
-            if(winManifoldIdx == NWB_PHYSICS_INVALID_INDEX || (packedT & 0x80000000u) != 0u)
-                return;
-            nwbPhysicsResApplySingleBulletToi(
-                resSlot, defaultShapeA, winManifoldIdx, asfloat(packedT & 0x7fffffffu),
-                bodySimSlot, bodyStateSlot, bodyOutSlot, toiManifoldSlot, shapeMatSlot, toiShapeSlot,
-                prepCounterSlot, eventRingSlot, maxEvents, hitThresh, dt, resBodyCountLimit
-            );
-            return;
-        }
-
-        if(tid != 0u)
-            return;
-        [loop] for(uint bIdx = 0u; bIdx < bulletCount; ++bIdx){
-            const uint metaIdx = bulletBaseOffset + bIdx;
-            const uint resSlot = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 0u];
-            const uint winManifoldIdx = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 1u];
-            const uint packedT = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 2u];
-            const uint defaultShapeA = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 3u];
-            if(winManifoldIdx == NWB_PHYSICS_INVALID_INDEX || (packedT & 0x80000000u) == 0u)
+            const bool isSerialMarked = (packedT & 0x80000000u) != 0u;
+            if(winManifoldIdx == NWB_PHYSICS_INVALID_INDEX || isSerialMarked != serialDynPass)
                 continue;
             nwbPhysicsResApplySingleBulletToi(
                 resSlot, defaultShapeA, winManifoldIdx, asfloat(packedT & 0x7fffffffu),
                 bodySimSlot, bodyStateSlot, bodyOutSlot, toiManifoldSlot, shapeMatSlot, toiShapeSlot,
-                prepCounterSlot, eventRingSlot, maxEvents, hitThresh, dt, resBodyCountLimit
+                prepCounterSlot, eventRingSlot, prevPoseSlot, maxEvents, hitThresh, restThresh, dt, resBodyCountLimit
             );
         }
         return;
@@ -929,15 +970,9 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
             const float4 q1 = nwbPhysicsQuatNormalize(bo.rotation);
             const float3 v1 = bo.linearVelocityFlags.xyz;
             const float3 w1 = bo.angularVelocityPad.xyz;
-            float3 c0 = c1 - v1 * dt;
-            float4 q0 = nwbPhysicsIntegrateDeltaQuat(q1, -w1, dt);
-            if(prevPoseSlot != NWB_PHYSICS_INVALID_INDEX){
-                const float4 prevPosValid = g_NwbPhysicsFloat4Buffers[prevPoseSlot][resSlot * 2u + 0u];
-                if(prevPosValid.w > 0.5f){
-                    c0 = prevPosValid.xyz;
-                    q0 = nwbPhysicsQuatNormalize(g_NwbPhysicsFloat4Buffers[prevPoseSlot][resSlot * 2u + 1u]);
-                }
-            }
+            float3 c0;
+            float4 q0;
+            nwbPhysicsResLoadPrevPose(prevPoseSlot, resSlot, c1, q1, v1, w1, dt, c0, q0);
             gs.positionInvMass = float4(c1, sim.positionInvMass.w);
             gs.rotation = q1;
             gs.forceLinearDamping = float4(c0, rotMaxR);

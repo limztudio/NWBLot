@@ -443,6 +443,11 @@ class WorldDef{
     public b8 enableGlobalCcd = false;
     public b8 enablePerPointFriction = false;
     public b8 enableDoublePrecisionPositions = false;
+    public b8 enableSplitImpulse = false;
+    public b8 enableXpbdContacts = false;
+    public f32 contactCompliance = 0.0f;
+    public b8 enableStaticStaticSensorEvents = false;
+    public b8 enableKinematicStaticContacts = false;
     public Array<u32, 32u> broadPhaseLayerMasks;
 
     public WorldDef(){
@@ -454,6 +459,8 @@ class WorldDef{
 class BodyDef{
     public BodyType type = BodyType::Static;
     public f32x4 position(0.0f, 0.0f, 0.0f, 0.0f);
+    public f64x4 positionDouble = f64x4(0.0, 0.0, 0.0, 0.0);
+    public b8 useDoublePrecisionPosition = false;
     public f32x4 rotation(0.0f, 0.0f, 0.0f, 1.0f);
     public f32x4 linearVelocity(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 angularVelocity(0.0f, 0.0f, 0.0f, 0.0f);
@@ -954,6 +961,70 @@ class WorldStepStats{
     public f32 gpuUploadMs = 0.0f;
     public f32 gpuDispatchMs = 0.0f;
     public f32 gpuReadbackMs = 0.0f;
+}
+
+class PenetrationResult{
+    public b8 overlapped = false;
+    public f32x4 translation(0.0f, 0.0f, 0.0f, 0.0f);
+    public u32 iterations = 0u;
+    public u32 contactCount = 0u;
+}
+
+class ExplosionDoubleDef{
+    public f64x4 position = f64x4(0.0, 0.0, 0.0, 0.0);
+    public f32 radius = 0.0f;
+    public f32 falloff = 1.0f;
+    public f32 impulsePerLength = 1.0f;
+    public Filter filter;
+    public b8 checkOcclusion = false;
+    public Filter occlusionFilter;
+    public b8 useCustomFilter = true;
+}
+
+class ClosestPointDoubleHit{
+    public ShapeId shapeId;
+    public f64x4 point = f64x4(0.0, 0.0, 0.0, 0.0);
+    public f32x4 normal(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32 distance = s_MaxF32;
+    public u32 triangleIndex = s_NullIndex;
+    public u32 subShapeIndex = s_NullIndex;
+    public u32 segmentIndex = s_NullIndex;
+    public b8 hit = false;
+}
+
+type RayCastDoubleCollectorCallback = Func<64u, f32(in RayCastDoubleHit)>;
+type ShapeCastDoubleCollectorCallback = Func<64u, f32(in ShapeCastDoubleHit)>;
+
+type ContactBeginEventCallback = Func<64u, void(in ContactBeginTouchEvent)>;
+type ContactEndEventCallback = Func<64u, void(in ContactEndTouchEvent)>;
+type ContactPersistEventCallback = Func<64u, void(in ContactPersistEvent)>;
+type ContactHitEventCallback = Func<64u, void(in ContactHitEvent)>;
+type SensorBeginEventCallback = Func<64u, void(in SensorBeginTouchEvent)>;
+type SensorEndEventCallback = Func<64u, void(in SensorEndTouchEvent)>;
+type SensorStayEventCallback = Func<64u, void(in SensorStayEvent)>;
+type BodyWakeEventCallback = Func<64u, void(in BodyWakeEvent)>;
+type JointBreakEventCallback = Func<64u, void(in JointBreakEvent)>;
+
+class BodyEventListener{
+    public Optional<ContactBeginEventCallback> onContactBegin;
+    public Optional<ContactEndEventCallback> onContactEnd;
+    public Optional<ContactPersistEventCallback> onContactPersist;
+    public Optional<ContactHitEventCallback> onContactHit;
+    public Optional<SensorBeginEventCallback> onSensorBegin;
+    public Optional<SensorEndEventCallback> onSensorEnd;
+    public Optional<SensorStayEventCallback> onSensorStay;
+    public Optional<BodyWakeEventCallback> onBodyWake;
+    public Optional<JointBreakEventCallback> onJointBreak;
+}
+
+class ShapeEventListener{
+    public Optional<ContactBeginEventCallback> onContactBegin;
+    public Optional<ContactEndEventCallback> onContactEnd;
+    public Optional<ContactPersistEventCallback> onContactPersist;
+    public Optional<ContactHitEventCallback> onContactHit;
+    public Optional<SensorBeginEventCallback> onSensorBegin;
+    public Optional<SensorEndEventCallback> onSensorEnd;
+    public Optional<SensorStayEventCallback> onSensorStay;
 }
 
 

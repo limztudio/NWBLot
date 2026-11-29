@@ -56,7 +56,8 @@ const u8 s_ArticulationCompFlagWriteBackToSkeleton = 0x08u;
 const u8 s_ArticulationCompFlagWriteBackLinkTransforms = 0x10u;
 const u8 s_ArticulationCompFlagEnableIk = 0x20u;
 const u8 s_ArticulationCompFlagIkEnforceLimits = 0x40u;
-const u8 s_ArticulationCompAllFlagsMask = 0x7fu;
+const u8 s_ArticulationCompFlagCreateImportedCollisionProxies = 0x80u;
+const u8 s_ArticulationCompAllFlagsMask = 0xffu;
 
 const u8 s_SoftBodyCompFlagEnabled = 0x01u;
 const u8 s_SoftBodyCompAllFlagsMask = 0x01u;
@@ -175,6 +176,10 @@ void CopyArticulationRigDataToComponent(in ArticulationAssetData src, mut Articu
     dst.sleepTimeThreshold = src.sleepTimeThreshold;
     dst.driveStrengthMultiplier = src.driveStrengthMultiplier;
     dst.linkJointIndices = src.linkJointIndices;
+    dst.hasImportedRootTransform = src.hasRootTransform;
+    dst.importedRootTransform = src.rootTransform;
+    dst.importedCollisionGeoms = src.collisionGeoms;
+    dst.importedVisualGeoms = src.visualGeoms;
 }
 
 [serialize]
@@ -401,24 +406,6 @@ class GpuRenderTransformExportComponentBinary{
 
 
 class SubsystemPhysicsComponentBinaryCodec{
-    private void appendNameHashList(in Vector<Name> names, mut Vector<u8> outBinary)const{
-        for(usize ni = 0u; ni < names.size(); ++ni)
-            AppendPOD(outBinary, names[ni].hash());
-    }
-
-    private b8 readNameHashList(in Span<u8> payload, in u32 count, mut usize cursor, mut Vector<Name> outNames)const{
-        if(cast<u64>(count) * cast<u64>(size_of<NameHash>()) > cast<u64>(payload.size() - cursor))
-            return false;
-        outNames.resize(count);
-        for(u32 ni = 0u; ni < count; ++ni){
-            const Expected<NameHash> hRes = ReadPOD<NameHash>(payload, cursor);
-            if(!hRes.has_value())
-                return false;
-            outNames[ni] = DecodeOptionalPhysicsName(hRes.value());
-        }
-        return true;
-    }
-
     public b8 validCharacterControllerData(in CharacterControllerComponent c)const{
         in CharacterControllerDef d = c.def;
         if(cast<u8>(d.shapeType) >= cast<u8>(CharacterShapeType::kCount))
@@ -682,9 +669,9 @@ class SubsystemPhysicsComponentBinaryCodec{
         usize reqBytes = size_of<VehicleComponentBinary>();
         usize rigBytes = 0u;
         if(!rigCodec.vehicleFieldsPayloadBytes(v.engine, v.wheels, rigBytes)
-            || !rigCodec.addPayloadBytes(reqBytes, rigBytes)
-            || !rigCodec.addPayloadItemsBytes(reqBytes, v.wheelEntityNames.size(), size_of<NameHash>())
-            || !rigCodec.addPayloadItemsBytes(reqBytes, v.wheelJointIndices.size(), size_of<u32>()))
+            || !AddPayloadBytes(reqBytes, rigBytes)
+            || !AddPayloadItemsBytes(reqBytes, v.wheelEntityNames.size(), size_of<NameHash>())
+            || !AddPayloadItemsBytes(reqBytes, v.wheelJointIndices.size(), size_of<u32>()))
             return false;
         if(!CanAppendBytes(outBinary, reqBytes))
             return false;
@@ -709,7 +696,7 @@ class SubsystemPhysicsComponentBinaryCodec{
 
         if(!rigCodec.appendVehicleFieldsReserved(v.engine, v.wheels, v.queryFilter, v.wheelSlipEventThreshold, VectorSingle(v.trailerLocalHitchChassis), VectorSingle(v.trailerLocalHitchTrailer), v.trailerSwingLimitRad, outBinary))
             return false;
-        this.appendNameHashList(v.wheelEntityNames, outBinary);
+        AppendNameHashList(v.wheelEntityNames, outBinary);
         return AppendBinaryVectorPayload(outBinary, v.wheelJointIndices).has_value();
     }
 
@@ -768,7 +755,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         v.trailerEntity = s_InvalidEntityId;
         v.dirty = true;
         v.initialized = false;
-        if(!this.readNameHashList(payload, bin.wheelEntityNameCount, cursor, v.wheelEntityNames)
+        if(!ReadNameHashList(payload, bin.wheelEntityNameCount, cursor, v.wheelEntityNames)
             || !ReadBinaryVectorPayload(payload, bin.wheelJointIndexCount, cursor, v.wheelJointIndices).has_value()
             || cursor != payload.size()
             || !this.validVehicleComponentExtras(v)){
@@ -818,10 +805,10 @@ class SubsystemPhysicsComponentBinaryCodec{
         usize reqBytes = size_of<RagdollComponentBinary>();
         usize rigBytes = 0u;
         if(!rigCodec.ragdollFieldsPayloadBytes(r.bones, r.disabledSelfCollisionPairs, r.boneKinematicMask, r.boneJointIndices, rigBytes)
-            || !rigCodec.addPayloadBytes(reqBytes, rigBytes)
-            || !rigCodec.addPayloadItemsBytes(reqBytes, r.targetPose.size(), size_of<Transform3D>())
-            || !rigCodec.addPayloadItemsBytes(reqBytes, r.boneEntityNames.size(), size_of<NameHash>())
-            || !rigCodec.addPayloadItemsBytes(reqBytes, r.boneMaterialAssets.size(), size_of<NameHash>()))
+            || !AddPayloadBytes(reqBytes, rigBytes)
+            || !AddPayloadItemsBytes(reqBytes, r.targetPose.size(), size_of<Transform3D>())
+            || !AddPayloadItemsBytes(reqBytes, r.boneEntityNames.size(), size_of<NameHash>())
+            || !AddPayloadItemsBytes(reqBytes, r.boneMaterialAssets.size(), size_of<NameHash>()))
             return false;
         if(!CanAppendBytes(outBinary, reqBytes))
             return false;
@@ -848,7 +835,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             return false;
         if(!AppendBinaryVectorPayload(outBinary, r.targetPose).has_value())
             return false;
-        this.appendNameHashList(r.boneEntityNames, outBinary);
+        AppendNameHashList(r.boneEntityNames, outBinary);
         AppendAssetRefList<PhysicsMaterialAsset>(r.boneMaterialAssets, outBinary);
         return true;
     }
@@ -909,7 +896,7 @@ class SubsystemPhysicsComponentBinaryCodec{
 
         if(cast<u64>(hdr.targetPoseCount) * cast<u64>(size_of<Transform3D>()) > cast<u64>(payload.size() - cursor)
             || !ReadBinaryVectorPayload(payload, hdr.targetPoseCount, cursor, r.targetPose).has_value()
-            || !this.readNameHashList(payload, hdr.boneEntityNameCount, cursor, r.boneEntityNames)
+            || !ReadNameHashList(payload, hdr.boneEntityNameCount, cursor, r.boneEntityNames)
             || cast<u64>(hdr.boneMaterialAssetCount) * cast<u64>(size_of<NameHash>()) > cast<u64>(payload.size() - cursor)
             || !ReadAssetRefList<PhysicsMaterialAsset>(payload, hdr.boneMaterialAssetCount, cursor, r.boneMaterialAssets)){
             error("RagdollComponentAsset::loadComponentPayload failed: truncated trailing ragdoll component data");
@@ -1004,14 +991,10 @@ class SubsystemPhysicsComponentBinaryCodec{
             return false;
         if(!v.waveVelocities.empty() && v.waveVelocities.size() != gridCells)
             return false;
-        for(usize i = 0u; i < v.waveHeights.size(); ++i){
-            if(!IsFinite(VectorSingle(v.waveHeights[i])))
-                return false;
-        }
-        for(usize i = 0u; i < v.waveVelocities.size(); ++i){
-            if(!IsFinite(VectorSingle(v.waveVelocities[i])))
-                return false;
-        }
+        if(!AllFiniteF32Span(Span<f32>(v.waveHeights.data(), v.waveHeights.size())))
+            return false;
+        if(!AllFiniteF32Span(Span<f32>(v.waveVelocities.data(), v.waveVelocities.size())))
+            return false;
         return true;
     }
 
@@ -1029,17 +1012,16 @@ class SubsystemPhysicsComponentBinaryCodec{
             && size_of<FluidGerstnerWaveBinary>() == 32u
         );
         in FluidVolume v = f.volume;
-        const PhysicsRigBinaryCodec rigCodec = PhysicsRigBinaryCodec();
         usize reqBytes = size_of<FluidVolumeComponentBinary>();
         if(
-            !rigCodec.addPayloadItemsBytes(reqBytes, v.hullVertices.size(), size_of<f32x4>())
-            || !rigCodec.addPayloadItemsBytes(reqBytes, v.hullPlanes.size(), size_of<f32x4>())
-            || !rigCodec.addPayloadItemsBytes(reqBytes, v.meshVertices.size(), size_of<f32x4>())
-            || !rigCodec.addPayloadItemsBytes(reqBytes, v.meshIndices.size(), size_of<u32>())
-            || !rigCodec.addPayloadItemsBytes(reqBytes, v.riverPoints.size(), size_of<f32x4>())
-            || !rigCodec.addPayloadItemsBytes(reqBytes, v.gerstnerWaves.size(), size_of<FluidGerstnerWaveBinary>())
-            || !rigCodec.addPayloadItemsBytes(reqBytes, v.waveHeights.size(), size_of<f32>())
-            || !rigCodec.addPayloadItemsBytes(reqBytes, v.waveVelocities.size(), size_of<f32>())
+            !AddPayloadItemsBytes(reqBytes, v.hullVertices.size(), size_of<f32x4>())
+            || !AddPayloadItemsBytes(reqBytes, v.hullPlanes.size(), size_of<f32x4>())
+            || !AddPayloadItemsBytes(reqBytes, v.meshVertices.size(), size_of<f32x4>())
+            || !AddPayloadItemsBytes(reqBytes, v.meshIndices.size(), size_of<u32>())
+            || !AddPayloadItemsBytes(reqBytes, v.riverPoints.size(), size_of<f32x4>())
+            || !AddPayloadItemsBytes(reqBytes, v.gerstnerWaves.size(), size_of<FluidGerstnerWaveBinary>())
+            || !AddPayloadItemsBytes(reqBytes, v.waveHeights.size(), size_of<f32>())
+            || !AddPayloadItemsBytes(reqBytes, v.waveVelocities.size(), size_of<f32>())
             || !CanAppendBytes(outBinary, reqBytes)
         )
             return false;
@@ -1281,9 +1263,8 @@ class SubsystemPhysicsComponentBinaryCodec{
     public b8 appendForceFieldValidated(in ForceFieldComponent ff, mut Vector<u8> outBinary)const{
         static_assert(size_of<ForceFieldComponentBinary>() == 288u && offset_of<ForceFieldComponentBinary>(reserved0) == 284u);
         in ForceField field = ff.field;
-        const PhysicsRigBinaryCodec rigCodec = PhysicsRigBinaryCodec();
         usize reqBytes = size_of<ForceFieldComponentBinary>();
-        if(!rigCodec.addPayloadItemsBytes(reqBytes, field.vectorFieldSamples.size(), size_of<f32x4>()) || !CanAppendBytes(outBinary, reqBytes))
+        if(!AddPayloadItemsBytes(reqBytes, field.vectorFieldSamples.size(), size_of<f32x4>()) || !CanAppendBytes(outBinary, reqBytes))
             return false;
         ForceFieldComponentBinary bin;
         bin.boundsLower = field.bounds.lowerBound;
@@ -1399,7 +1380,8 @@ class SubsystemPhysicsComponentBinaryCodec{
             || a.rigidBodyConstraints.size() > cast<usize>(u32.max)
             || a.rigidBodyConstraintEntityNames.size() > cast<usize>(u32.max)
             || a.ikTargets.size() > cast<usize>(u32.max)
-            || a.urdfXml.size() > cast<usize>(u32.max))
+            || a.urdfXml.size() > cast<usize>(u32.max)
+            || a.mjcfXml.size() > cast<usize>(u32.max))
             return false;
         for(usize li = 0u; li < a.links.size(); ++li){
             in ArticulationLinkDef l = a.links[li];
@@ -1463,6 +1445,10 @@ class SubsystemPhysicsComponentBinaryCodec{
             a.sleepTimeThreshold,
             a.driveStrengthMultiplier,
             a.linkJointIndices,
+            a.hasImportedRootTransform,
+            a.importedRootTransform,
+            a.importedCollisionGeoms,
+            a.importedVisualGeoms,
             true
         ))
             return false;
@@ -1487,21 +1473,24 @@ class SubsystemPhysicsComponentBinaryCodec{
             || a.linkEntityNames.size() > cast<usize>(u32.max)
             || a.rigidBodyConstraints.size() > cast<usize>(u32.max)
             || a.ikTargets.size() > cast<usize>(u32.max)
-            || a.urdfXml.size() > cast<usize>(u32.max))
+            || a.urdfXml.size() > cast<usize>(u32.max)
+            || a.mjcfXml.size() > cast<usize>(u32.max))
             return false;
         const PhysicsRigBinaryCodec rigCodec = PhysicsRigBinaryCodec();
         usize reqBytes = size_of<ArticulationComponentBinary>();
         usize rigBytes = 0u;
-        if(!rigCodec.articulationFieldsPayloadBytes(a.links, a.mimicConstraints, a.tendonConstraints, a.spatialTendons, a.loopConstraints, a.linkJointIndices, rigBytes))
+        if(!rigCodec.articulationFieldsPayloadBytes(a.links, a.mimicConstraints, a.tendonConstraints, a.spatialTendons, a.loopConstraints, a.linkJointIndices, a.importedCollisionGeoms, a.importedVisualGeoms, rigBytes))
             return false;
         if(
-            !rigCodec.addPayloadBytes(reqBytes, rigBytes)
-            || !rigCodec.addPayloadItemsBytes(reqBytes, a.proxyEntityNames.size(), size_of<NameHash>())
-            || !rigCodec.addPayloadItemsBytes(reqBytes, a.linkEntityNames.size(), size_of<NameHash>())
-            || !rigCodec.addPayloadBytes(reqBytes, size_of<u32>())
-            || !rigCodec.addPayloadBytes(reqBytes, a.urdfXml.size())
-            || !rigCodec.addPayloadItemsBytes(reqBytes, a.rigidBodyConstraints.size(), size_of<ArticulationRigidBodyConstraintBinary>())
-            || !rigCodec.addPayloadItemsBytes(reqBytes, a.ikTargets.size(), size_of<ArticulationIkTargetBinary>())
+            !AddPayloadBytes(reqBytes, rigBytes)
+            || !AddPayloadItemsBytes(reqBytes, a.proxyEntityNames.size(), size_of<NameHash>())
+            || !AddPayloadItemsBytes(reqBytes, a.linkEntityNames.size(), size_of<NameHash>())
+            || !AddPayloadBytes(reqBytes, size_of<u32>())
+            || !AddPayloadBytes(reqBytes, a.urdfXml.size())
+            || !AddPayloadBytes(reqBytes, size_of<u32>())
+            || !AddPayloadBytes(reqBytes, a.mjcfXml.size())
+            || !AddPayloadItemsBytes(reqBytes, a.rigidBodyConstraints.size(), size_of<ArticulationRigidBodyConstraintBinary>())
+            || !AddPayloadItemsBytes(reqBytes, a.ikTargets.size(), size_of<ArticulationIkTargetBinary>())
             || !CanAppendBytes(outBinary, reqBytes)
         )
             return false;
@@ -1530,6 +1519,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(a.writeBackLinkTransforms) hdr.flags |= s_ArticulationCompFlagWriteBackLinkTransforms;
         if(a.enableIk) hdr.flags |= s_ArticulationCompFlagEnableIk;
         if(a.ikParams.enforceLimits) hdr.flags |= s_ArticulationCompFlagIkEnforceLimits;
+        if(a.createImportedCollisionProxies) hdr.flags |= s_ArticulationCompFlagCreateImportedCollisionProxies;
         AppendPOD(outBinary, hdr);
 
         if(!rigCodec.appendArticulationFieldsReserved(
@@ -1556,12 +1546,16 @@ class SubsystemPhysicsComponentBinaryCodec{
             a.sleepTimeThreshold,
             a.driveStrengthMultiplier,
             a.linkJointIndices,
+            a.hasImportedRootTransform,
+            a.importedRootTransform,
+            a.importedCollisionGeoms,
+            a.importedVisualGeoms,
             outBinary
         ))
             return false;
-        this.appendNameHashList(a.proxyEntityNames, outBinary);
-        this.appendNameHashList(a.linkEntityNames, outBinary);
-        if(!AppendString(outBinary, StringView(a.urdfXml)))
+        AppendNameHashList(a.proxyEntityNames, outBinary);
+        AppendNameHashList(a.linkEntityNames, outBinary);
+        if(!AppendString(outBinary, StringView(a.urdfXml)) || !AppendString(outBinary, StringView(a.mjcfXml)))
             return false;
         for(usize ri = 0u; ri < a.rigidBodyConstraints.size(); ++ri){
             in ArticulationRigidBodyConstraint rbc = a.rigidBodyConstraints[ri];
@@ -1641,7 +1635,11 @@ class SubsystemPhysicsComponentBinaryCodec{
             a.sleepAngularThreshold,
             a.sleepTimeThreshold,
             a.driveStrengthMultiplier,
-            a.linkJointIndices
+            a.linkJointIndices,
+            a.hasImportedRootTransform,
+            a.importedRootTransform,
+            a.importedCollisionGeoms,
+            a.importedVisualGeoms
         )){
             error("ArticulationComponentAsset::loadComponentPayload failed: invalid articulation rig payload");
             return MakeUnexpected(Failure());
@@ -1664,12 +1662,13 @@ class SubsystemPhysicsComponentBinaryCodec{
         a.ikParams.damping = hdr.ikDamping;
         a.ikParams.stepScale = hdr.ikStepScale;
         a.ikParams.enforceLimits = (hdr.flags & s_ArticulationCompFlagIkEnforceLimits) != 0u;
+        a.createImportedCollisionProxies = (hdr.flags & s_ArticulationCompFlagCreateImportedCollisionProxies) != 0u;
         a.skeletonEntity = s_InvalidEntityId;
         a.dirty = true;
         a.initialized = false;
 
-        if(!this.readNameHashList(payload, hdr.proxyEntityNameCount, cursor, a.proxyEntityNames)
-            || !this.readNameHashList(payload, hdr.linkEntityNameCount, cursor, a.linkEntityNames))
+        if(!ReadNameHashList(payload, hdr.proxyEntityNameCount, cursor, a.proxyEntityNames)
+            || !ReadNameHashList(payload, hdr.linkEntityNameCount, cursor, a.linkEntityNames))
             return MakeUnexpected(Failure());
 
         const Expected<StringView> xmlRes = ReadString(payload, cursor);
@@ -1678,6 +1677,13 @@ class SubsystemPhysicsComponentBinaryCodec{
             return MakeUnexpected(Failure());
         }
         a.urdfXml.assign(xmlRes.value());
+
+        const Expected<StringView> mjcfRes = ReadString(payload, cursor);
+        if(!mjcfRes.has_value()){
+            error("ArticulationComponentAsset::loadComponentPayload failed: invalid MJCF XML trailing data");
+            return MakeUnexpected(Failure());
+        }
+        a.mjcfXml.assign(mjcfRes.value());
 
         if(cast<u64>(hdr.rigidBodyConstraintCount) * cast<u64>(size_of<ArticulationRigidBodyConstraintBinary>())
             + cast<u64>(hdr.ikTargetCount) * cast<u64>(size_of<ArticulationIkTargetBinary>()) > cast<u64>(payload.size() - cursor))
@@ -1801,8 +1807,8 @@ class SubsystemPhysicsComponentBinaryCodec{
         usize rigBytes = 0u;
         if(
             !rigCodec.softBodyPayloadBytes(sb.softBody, rigBytes)
-            || !rigCodec.addPayloadBytes(reqBytes, rigBytes)
-            || !rigCodec.addPayloadItemsBytes(reqBytes, sb.attachmentBodyEntityNames.size(), size_of<NameHash>())
+            || !AddPayloadBytes(reqBytes, rigBytes)
+            || !AddPayloadItemsBytes(reqBytes, sb.attachmentBodyEntityNames.size(), size_of<NameHash>())
             || !CanAppendBytes(outBinary, reqBytes)
         )
             return false;
@@ -1818,7 +1824,7 @@ class SubsystemPhysicsComponentBinaryCodec{
 
         if(!rigCodec.appendSoftBodyPayloadReserved(sb.softBody, outBinary))
             return false;
-        this.appendNameHashList(sb.attachmentBodyEntityNames, outBinary);
+        AppendNameHashList(sb.attachmentBodyEntityNames, outBinary);
         return true;
     }
 
@@ -1851,7 +1857,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         sb.materialAsset.virtualPath = DecodeOptionalPhysicsName(hdr.materialAssetHash);
         sb.enabled = (hdr.flags & s_SoftBodyCompFlagEnabled) != 0u;
         sb.dirty = false;
-        if(!this.readNameHashList(payload, hdr.attachmentBodyEntityNameCount, cursor, sb.attachmentBodyEntityNames)
+        if(!ReadNameHashList(payload, hdr.attachmentBodyEntityNameCount, cursor, sb.attachmentBodyEntityNames)
             || cursor != payload.size()
             || !this.validSoftBodyComponentExtras(sb)){
             error("SoftBodyComponentAsset::loadComponentPayload failed: invalid trailing soft body component data");
@@ -1909,7 +1915,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         usize reqBytes = size_of<FractureComponentBinary>();
         if(hasHull){
             const usize extraHullBytes = assetCodec.convexHullSerializedBytes(fc.customHull);
-            if(!rigCodec.addPayloadBytes(reqBytes, extraHullBytes))
+            if(!AddPayloadBytes(reqBytes, extraHullBytes))
                 return false;
         }
         if(!CanAppendBytes(outBinary, reqBytes))

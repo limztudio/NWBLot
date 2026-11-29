@@ -237,8 +237,14 @@ class ArticulationComponent{
     public b8 driveFromSkeleton = false;
     public f32 driveStrengthMultiplier = 1.0f;
     public String urdfXml;
+    public String mjcfXml;
+    public b8 createImportedCollisionProxies = true;
     public b8 writeBackToSkeleton = false;
     public b8 writeBackLinkTransforms = true;
+    public b8 hasImportedRootTransform = false;
+    public Transform3D importedRootTransform;
+    public Vector<ArticulationImportedVisualGeom> importedCollisionGeoms;
+    public Vector<ArticulationImportedVisualGeom> importedVisualGeoms;
     [transient]
     public b8 initialized = false;
     [transient]
@@ -302,6 +308,16 @@ class FractureComponent{
     public Vector<EntityID> detachedChunkEntities;
     [transient]
     public b8 initialized = false;
+    [transient]
+    public b8 dirty = true;
+}
+
+[component("fracture_chunk_visual")]
+class FractureChunkVisualComponent{
+    [transient]
+    public FractureChunkMesh mesh;
+    [transient]
+    public u64 visualRevision = 0u;
     [transient]
     public b8 dirty = true;
 }

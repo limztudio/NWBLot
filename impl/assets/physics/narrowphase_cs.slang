@@ -176,6 +176,79 @@ void nwbPhysicsUpdateFourthManifoldPoint(
     }
 }
 
+void nwbPhysicsSelectManifold4Indices(
+    const float3 candPos[NWB_PHYSICS_GPU_MAX_MESH_CANDIDATES],
+    const float candSep[NWB_PHYSICS_GPU_MAX_MESH_CANDIDATES],
+    const uint candCount,
+    const float3 clipRefNLocal,
+    out uint outIndices[4],
+    out uint outCount
+){
+    outIndices[0] = 0u;
+    outIndices[1] = 1u;
+    outIndices[2] = 2u;
+    outIndices[3] = 3u;
+    outCount = candCount;
+    if(candCount <= NWB_PHYSICS_MAX_MANIFOLD_POINTS)
+        return;
+
+    uint idx0 = 0u;
+    for(uint i = 1u; i < candCount; ++i){
+        if(candSep[i] < candSep[idx0])
+            idx0 = i;
+    }
+
+    uint idx1 = 0u;
+    float bestDistSq1 = -1.0f;
+    const float3 p0 = candPos[idx0];
+    for(uint i = 0u; i < candCount; ++i){
+        const float3 diff = candPos[i] - p0;
+        const float dSq = dot(diff, diff);
+        if(dSq > bestDistSq1){
+            bestDistSq1 = dSq;
+            idx1 = i;
+        }
+    }
+
+    uint idx2 = 0u;
+    float bestArea2 = -1.0f;
+    const float3 p1 = candPos[idx1];
+    const float3 e01 = p1 - p0;
+    for(uint i = 0u; i < candCount; ++i){
+        if(i == idx0 || i == idx1)
+            continue;
+        const float area = abs(dot(cross(e01, candPos[i] - p0), clipRefNLocal));
+        if(area > bestArea2){
+            bestArea2 = area;
+            idx2 = i;
+        }
+    }
+
+    uint idx3 = 0u;
+    float bestOutsideArea = -1.0f;
+    uint fallbackIdx3 = 0u;
+    float bestFallbackArea = -1.0f;
+    const float3 p2 = candPos[idx2];
+    const float baseSign = dot(cross(e01, p2 - p0), clipRefNLocal);
+    for(uint i = 0u; i < candCount; ++i){
+        if(i == idx0 || i == idx1 || i == idx2)
+            continue;
+        const float3 pi = candPos[i];
+        const float a0 = dot(cross(p1 - p0, pi - p0), clipRefNLocal);
+        const float a1 = dot(cross(p2 - p1, pi - p1), clipRefNLocal);
+        const float a2 = dot(cross(p0 - p2, pi - p2), clipRefNLocal);
+        nwbPhysicsUpdateFourthManifoldPoint(a0, a1, a2, baseSign, i, bestFallbackArea, fallbackIdx3, bestOutsideArea, idx3);
+    }
+    if(bestOutsideArea < 0.0f)
+        idx3 = fallbackIdx3;
+
+    outIndices[0] = idx0;
+    outIndices[1] = idx1;
+    outIndices[2] = idx2;
+    outIndices[3] = idx3;
+    outCount = NWB_PHYSICS_MAX_MANIFOLD_POINTS;
+}
+
 #if NWB_PHYSICS_NP_PROFILE == 0
 uint nwbPhysicsClipBox2DPlaneAxis8(
     const float4 inPts[8],
@@ -251,68 +324,18 @@ void nwbPhysicsReduceBoxManifoldTo4(
     uint outIndices[4] = { 0u, 1u, 2u, 3u };
     uint outCount = candCount;
     if(candCount > NWB_PHYSICS_MAX_MANIFOLD_POINTS){
-        uint idx0 = 0u;
-        for(uint i = 1u; i < candCount; ++i){
-            if(candPts[i].z < candPts[idx0].z)
-                idx0 = i;
+        float3 candPos[NWB_PHYSICS_GPU_MAX_MESH_CANDIDATES];
+        float candSep[NWB_PHYSICS_GPU_MAX_MESH_CANDIDATES];
+        [unroll]
+        for(uint i = 0u; i < 8u; ++i){
+            candPos[i] = candPts[i].xyz;
+            candSep[i] = candPts[i].z;
         }
-
-        uint idx1 = 0u;
-        float bestDistSq1 = -1.0f;
-        const float3 p0 = candPts[idx0].xyz;
-        for(uint i = 0u; i < candCount; ++i){
-            const float3 diff = candPts[i].xyz - p0;
-            const float dSq = dot(diff, diff);
-            if(dSq > bestDistSq1){
-                bestDistSq1 = dSq;
-                idx1 = i;
-            }
+        for(uint i = 8u; i < NWB_PHYSICS_GPU_MAX_MESH_CANDIDATES; ++i){
+            candPos[i] = float3(0.0f, 0.0f, 0.0f);
+            candSep[i] = 0.0f;
         }
-
-        uint idx2 = 0u;
-        float bestArea2 = -1.0f;
-        const float3 p1 = candPts[idx1].xyz;
-        const float2 e01 = p1.xy - p0.xy;
-        for(uint i = 0u; i < candCount; ++i){
-            if(i == idx0 || i == idx1)
-                continue;
-            const float2 d0i = candPts[i].xy - p0.xy;
-            const float area = abs(e01.x * d0i.y - e01.y * d0i.x);
-            if(area > bestArea2){
-                bestArea2 = area;
-                idx2 = i;
-            }
-        }
-
-        uint idx3 = 0u;
-        float bestOutsideArea = -1.0f;
-        uint fallbackIdx3 = 0u;
-        float bestFallbackArea = -1.0f;
-        const float2 p2 = candPts[idx2].xy;
-        const float2 e12 = p2 - p1.xy;
-        const float2 e20 = p0.xy - p2;
-        const float2 d02 = p2 - p0.xy;
-        const float baseSign = e01.x * d02.y - e01.y * d02.x;
-        for(uint i = 0u; i < candCount; ++i){
-            if(i == idx0 || i == idx1 || i == idx2)
-                continue;
-            const float2 pi = candPts[i].xy;
-            const float2 d0i = pi - p0.xy;
-            const float2 d1i = pi - p1.xy;
-            const float2 d2i = pi - p2;
-            const float a0 = e01.x * d0i.y - e01.y * d0i.x;
-            const float a1 = e12.x * d1i.y - e12.y * d1i.x;
-            const float a2 = e20.x * d2i.y - e20.y * d2i.x;
-            nwbPhysicsUpdateFourthManifoldPoint(a0, a1, a2, baseSign, i, bestFallbackArea, fallbackIdx3, bestOutsideArea, idx3);
-        }
-        if(bestOutsideArea < 0.0f)
-            idx3 = fallbackIdx3;
-
-        outIndices[0] = idx0;
-        outIndices[1] = idx1;
-        outIndices[2] = idx2;
-        outIndices[3] = idx3;
-        outCount = NWB_PHYSICS_MAX_MANIFOLD_POINTS;
+        nwbPhysicsSelectManifold4Indices(candPos, candSep, candCount, float3(0.0f, 0.0f, 1.0f), outIndices, outCount);
     }
 
     const float incR = refIsA ? rB : rA;
@@ -692,63 +715,7 @@ void nwbPhysicsReduceManifoldTo4(
 ){
     uint outIndices[4] = { 0u, 1u, 2u, 3u };
     uint outCount = candCount;
-    if(candCount > NWB_PHYSICS_MAX_MANIFOLD_POINTS){
-        uint idx0 = 0u;
-        for(uint i = 1u; i < candCount; ++i){
-            if(candSep[i] < candSep[idx0])
-                idx0 = i;
-        }
-
-        uint idx1 = 0u;
-        float bestDistSq1 = -1.0f;
-        const float3 p0 = candPos[idx0];
-        for(uint i = 0u; i < candCount; ++i){
-            const float3 diff = candPos[i] - p0;
-            const float dSq = dot(diff, diff);
-            if(dSq > bestDistSq1){
-                bestDistSq1 = dSq;
-                idx1 = i;
-            }
-        }
-
-        uint idx2 = 0u;
-        float bestArea2 = -1.0f;
-        const float3 p1 = candPos[idx1];
-        const float3 e01 = p1 - p0;
-        for(uint i = 0u; i < candCount; ++i){
-            if(i == idx0 || i == idx1)
-                continue;
-            const float area = abs(dot(cross(e01, candPos[i] - p0), clipRefNLocal));
-            if(area > bestArea2){
-                bestArea2 = area;
-                idx2 = i;
-            }
-        }
-
-        uint idx3 = 0u;
-        float bestOutsideArea = -1.0f;
-        uint fallbackIdx3 = 0u;
-        float bestFallbackArea = -1.0f;
-        const float3 p2 = candPos[idx2];
-        const float baseSign = dot(cross(e01, p2 - p0), clipRefNLocal);
-        for(uint i = 0u; i < candCount; ++i){
-            if(i == idx0 || i == idx1 || i == idx2)
-                continue;
-            const float3 pi = candPos[i];
-            const float a0 = dot(cross(p1 - p0, pi - p0), clipRefNLocal);
-            const float a1 = dot(cross(p2 - p1, pi - p1), clipRefNLocal);
-            const float a2 = dot(cross(p0 - p2, pi - p2), clipRefNLocal);
-            nwbPhysicsUpdateFourthManifoldPoint(a0, a1, a2, baseSign, i, bestFallbackArea, fallbackIdx3, bestOutsideArea, idx3);
-        }
-        if(bestOutsideArea < 0.0f)
-            idx3 = fallbackIdx3;
-
-        outIndices[0] = idx0;
-        outIndices[1] = idx1;
-        outIndices[2] = idx2;
-        outIndices[3] = idx3;
-        outCount = NWB_PHYSICS_MAX_MANIFOLD_POINTS;
-    }
+    nwbPhysicsSelectManifold4Indices(candPos, candSep, candCount, clipRefNLocal, outIndices, outCount);
 
     for(uint k = 0u; k < outCount; ++k){
         const uint ci = outIndices[k];
@@ -1720,6 +1687,25 @@ void nwbPhysicsSolveHullHullDeep(
     nwbPhysicsReduceManifoldTo4(originA, rotA, refNUnused, worldRefN, candPos, candSep, candFeat, candCount, refIsA, refR, incR, totalR, bodyPosA, bodyPosB, result);
 }
 #endif
+
+void nwbPhysicsResetMeshCandArrays(
+    out float3 candWA[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    out float3 candWB[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    out float3 candNorm[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    out float candSep[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    out uint candFeat[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    out uint candCount
+){
+    [unroll]
+    for(uint kInit = 0u; kInit < NWB_PHYSICS_MAX_MANIFOLD_POINTS; ++kInit){
+        candWA[kInit] = float3(0.0f, 0.0f, 0.0f);
+        candWB[kInit] = float3(0.0f, 0.0f, 0.0f);
+        candNorm[kInit] = float3(0.0f, 1.0f, 0.0f);
+        candSep[kInit] = 0.0f;
+        candFeat[kInit] = 0u;
+    }
+    candCount = 0u;
+}
 
 void nwbPhysicsPushMeshCand(
     const float3 wA,
@@ -2792,14 +2778,8 @@ void nwbPhysicsCollideMeshMeshPair(
     float3 candNorm[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
     float candSep[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
     uint candFeat[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
-    [loop] for(uint kInit = 0u; kInit < NWB_PHYSICS_MAX_MANIFOLD_POINTS; ++kInit){
-        candWA[kInit] = float3(0.0f, 0.0f, 0.0f);
-        candWB[kInit] = float3(0.0f, 0.0f, 0.0f);
-        candNorm[kInit] = float3(0.0f, 1.0f, 0.0f);
-        candSep[kInit] = 0.0f;
-        candFeat[kInit] = 0u;
-    }
     uint candCount = 0u;
+    nwbPhysicsResetMeshCandArrays(candWA, candWB, candNorm, candSep, candFeat, candCount);
     bool overflow = false;
     float bestSep = 1.0e20f;
     float3 chosenWorldN = float3(0.0f, -1.0f, 0.0f);
@@ -3919,14 +3899,8 @@ void nwbPhysicsCollideMeshPair(
     float3 candNorm[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
     float candSep[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
     uint candFeat[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
-    [loop] for(uint kInit = 0u; kInit < NWB_PHYSICS_MAX_MANIFOLD_POINTS; ++kInit){
-        candWA[kInit] = float3(0.0f, 0.0f, 0.0f);
-        candWB[kInit] = float3(0.0f, 0.0f, 0.0f);
-        candNorm[kInit] = float3(0.0f, 1.0f, 0.0f);
-        candSep[kInit] = 0.0f;
-        candFeat[kInit] = 0u;
-    }
     uint candCount = 0u;
+    nwbPhysicsResetMeshCandArrays(candWA, candWB, candNorm, candSep, candFeat, candCount);
     bool overflow = false;
 
     uint stack[NWB_PHYSICS_MESH_BVH_STACK_SIZE];
@@ -4411,6 +4385,26 @@ void nwbPhysicsCollideMeshPair(
 #endif
 
 #if NWB_PHYSICS_NP_PROFILE == 1
+void nwbPhysicsPushPlaneCand(
+    const float3 pt,
+    const float3 nPlaneW,
+    const float radius,
+    const float sep,
+    const bool planeIsA,
+    const float3 wNormal,
+    const uint feat,
+    inout float3 candWA[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    inout float3 candWB[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    inout float3 candNorm[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    inout float candSep[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    inout uint candFeat[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    inout uint candCount
+){
+    const float3 wO = pt - nPlaneW * radius;
+    const float3 wPl = wO - nPlaneW * sep;
+    nwbPhysicsPushMeshCand(planeIsA ? wPl : wO, planeIsA ? wO : wPl, wNormal, sep, feat, candWA, candWB, candNorm, candSep, candFeat, candCount);
+}
+
 [noinline]
 void nwbPhysicsCollidePlaneConvexPair(
     const NwbPhysicsGpuShapeProxy proxyA,
@@ -4479,14 +4473,8 @@ void nwbPhysicsCollidePlaneConvexPair(
     float3 candNorm[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
     float candSep[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
     uint candFeat[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
-    [loop] for(uint kInit = 0u; kInit < NWB_PHYSICS_MAX_MANIFOLD_POINTS; ++kInit){
-        candWA[kInit] = float3(0.0f, 0.0f, 0.0f);
-        candWB[kInit] = float3(0.0f, 0.0f, 0.0f);
-        candNorm[kInit] = float3(0.0f, 1.0f, 0.0f);
-        candSep[kInit] = 0.0f;
-        candFeat[kInit] = 0u;
-    }
     uint candCount = 0u;
+    nwbPhysicsResetMeshCandArrays(candWA, candWB, candNorm, candSep, candFeat, candCount);
 
     if(otherIsBox){
         const float4 qBox = nwbPhysicsCombineOptionalLocalRot(otherRot, otherP.localRotationOrMeta);
@@ -4521,9 +4509,7 @@ void nwbPhysicsCollidePlaneConvexPair(
             const float sep = (centerDist + nInBox.x * sx + nInBox.y * sy + nInBox.z * sz) - otherR;
             if(sep <= maxDist){
                 const float3 wPt = cBox + bx * sx + by * sy + bz * sz;
-                const float3 wO = wPt - nPlaneW * otherR;
-                const float3 wPl = wO - nPlaneW * sep;
-                nwbPhysicsPushMeshCand(planeIsA ? wPl : wO, planeIsA ? wO : wPl, wNormal, sep, nwbPhysicsMakeFeatureId(8u, 0u, 4u, k), candWA, candWB, candNorm, candSep, candFeat, candCount);
+                nwbPhysicsPushPlaneCand(wPt, nPlaneW, otherR, sep, planeIsA, wNormal, nwbPhysicsMakeFeatureId(8u, 0u, 4u, k), candWA, candWB, candNorm, candSep, candFeat, candCount);
             }
         }
     }
@@ -4566,9 +4552,7 @@ void nwbPhysicsCollidePlaneConvexPair(
             }
             if(sep <= maxDist){
                 const float3 wPt = otherOrig + hAxX * vL.x + hAxY * vL.y + hAxZ * vL.z;
-                const float3 wO = wPt - nPlaneW * otherR;
-                const float3 wPl = wO - nPlaneW * sep;
-                nwbPhysicsPushMeshCand(planeIsA ? wPl : wO, planeIsA ? wO : wPl, wNormal, sep, nwbPhysicsMakeFeatureId(8u, 0u, 4u, k & 0xffu), candWA, candWB, candNorm, candSep, candFeat, candCount);
+                nwbPhysicsPushPlaneCand(wPt, nPlaneW, otherR, sep, planeIsA, wNormal, nwbPhysicsMakeFeatureId(8u, 0u, 4u, k & 0xffu), candWA, candWB, candNorm, candSep, candFeat, candCount);
             }
         }
         if(minSep > maxDist)
@@ -4605,11 +4589,8 @@ void nwbPhysicsCollidePlaneConvexPair(
             const float3 pts[2] = { otherCache.p0OrCenter, otherCache.p1OrExtent };
             [loop] for(uint k = 0u; k < 2u; ++k){
                 const float sep = dot(pts[k] - pPlaneW, nPlaneW) - otherR;
-                if(sep <= maxDist){
-                    const float3 wO = pts[k] - nPlaneW * otherR;
-                    const float3 wPl = wO - nPlaneW * sep;
-                    nwbPhysicsPushMeshCand(planeIsA ? wPl : wO, planeIsA ? wO : wPl, wNormal, sep, nwbPhysicsMakeFeatureId(8u, 0u, otherType & 0xfu, k), candWA, candWB, candNorm, candSep, candFeat, candCount);
-                }
+                if(sep <= maxDist)
+                    nwbPhysicsPushPlaneCand(pts[k], nPlaneW, otherR, sep, planeIsA, wNormal, nwbPhysicsMakeFeatureId(8u, 0u, otherType & 0xfu, k), candWA, candWB, candNorm, candSep, candFeat, candCount);
             }
         }
         else if(otherType == NWB_PHYSICS_SHAPE_TYPE_TAPERED_CAPSULE){
@@ -4617,11 +4598,8 @@ void nwbPhysicsCollidePlaneConvexPair(
             const float effRs[2] = { otherR + otherCache.extraParams.x, otherR + otherCache.extraParams.y };
             [loop] for(uint k = 0u; k < 2u; ++k){
                 const float sep = dot(pts[k] - pPlaneW, nPlaneW) - effRs[k];
-                if(sep <= maxDist){
-                    const float3 wO = pts[k] - nPlaneW * effRs[k];
-                    const float3 wPl = wO - nPlaneW * sep;
-                    nwbPhysicsPushMeshCand(planeIsA ? wPl : wO, planeIsA ? wO : wPl, wNormal, sep, nwbPhysicsMakeFeatureId(8u, 0u, otherType & 0xfu, k), candWA, candWB, candNorm, candSep, candFeat, candCount);
-                }
+                if(sep <= maxDist)
+                    nwbPhysicsPushPlaneCand(pts[k], nPlaneW, effRs[k], sep, planeIsA, wNormal, nwbPhysicsMakeFeatureId(8u, 0u, otherType & 0xfu, k), candWA, candWB, candNorm, candSep, candFeat, candCount);
             }
         }
         else if(otherType == NWB_PHYSICS_SHAPE_TYPE_CYLINDER || otherType == NWB_PHYSICS_SHAPE_TYPE_CONE){
@@ -4631,17 +4609,12 @@ void nwbPhysicsCollidePlaneConvexPair(
             if(patchCnt >= 2u){
                 [loop] for(uint k = 0u; k < patchCnt; ++k){
                     const float sep = dot(patchVerts[k].xyz - pPlaneW, nPlaneW) - otherR;
-                    if(sep <= maxDist){
-                        const float3 wO = patchVerts[k].xyz - nPlaneW * otherR;
-                        const float3 wPl = wO - nPlaneW * sep;
-                        nwbPhysicsPushMeshCand(planeIsA ? wPl : wO, planeIsA ? wO : wPl, wNormal, sep, nwbPhysicsMakeFeatureId(8u, 0u, otherType & 0xfu, k & 0xffu), candWA, candWB, candNorm, candSep, candFeat, candCount);
-                    }
+                    if(sep <= maxDist)
+                        nwbPhysicsPushPlaneCand(patchVerts[k].xyz, nPlaneW, otherR, sep, planeIsA, wNormal, nwbPhysicsMakeFeatureId(8u, 0u, otherType & 0xfu, k & 0xffu), candWA, candWB, candNorm, candSep, candFeat, candCount);
                 }
             }
             else{
-                const float3 wO = coreDeep - nPlaneW * otherR;
-                const float3 wPl = wO - nPlaneW * minSep;
-                nwbPhysicsPushMeshCand(planeIsA ? wPl : wO, planeIsA ? wO : wPl, wNormal, minSep, nwbPhysicsMakeFeatureId(8u, 0u, otherType & 0xfu, 0u), candWA, candWB, candNorm, candSep, candFeat, candCount);
+                nwbPhysicsPushPlaneCand(coreDeep, nPlaneW, otherR, minSep, planeIsA, wNormal, nwbPhysicsMakeFeatureId(8u, 0u, otherType & 0xfu, 0u), candWA, candWB, candNorm, candSep, candFeat, candCount);
             }
         }
     }
@@ -4739,14 +4712,8 @@ void nwbPhysicsCollideHeightfieldPair(
     float3 candNorm[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
     float candSep[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
     uint candFeat[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
-    [loop] for(uint kInit = 0u; kInit < NWB_PHYSICS_MAX_MANIFOLD_POINTS; ++kInit){
-        candWA[kInit] = float3(0.0f, 0.0f, 0.0f);
-        candWB[kInit] = float3(0.0f, 0.0f, 0.0f);
-        candNorm[kInit] = float3(0.0f, 1.0f, 0.0f);
-        candSep[kInit] = 0.0f;
-        candFeat[kInit] = 0u;
-    }
     uint candCount = 0u;
+    nwbPhysicsResetMeshCandArrays(candWA, candWB, candNorm, candSep, candFeat, candCount);
     float bestSep = 1.0e20f;
     float3 chosenWorldN = float3(0.0f, -1.0f, 0.0f);
     uint bestCellIdx = NWB_PHYSICS_INVALID_INDEX;
@@ -4765,7 +4732,7 @@ void nwbPhysicsCollideHeightfieldPair(
             float3 v10 = zeroVec;
             float3 v01 = zeroVec;
             float3 v11 = zeroVec;
-            if(!nwbPhysicsHfStepRowCachedCell(hullVertexSlot, hfBase, cols, rows, hfLocalOrigin, sx, sz, sy, hfFlags, cx, cz, z0, z1, hasLeftCol, leftV0, leftV1, v00, v10, v01, v11))
+            if(!nwbPhysicsHfStepRowCachedCell(hullVertexSlot, hfBase, cols, rows, hfLocalOrigin, sx, sy, hfFlags, cx, cz, z0, z1, hasLeftCol, leftV0, leftV1, v00, v10, v01, v11))
                 continue;
             const float cellMinY = min(min(v00.y, v10.y), min(v01.y, v11.y));
             const float cellMaxY = max(max(v00.y, v10.y), max(v01.y, v11.y));
@@ -4843,6 +4810,234 @@ void nwbPhysicsCollideHeightfieldPair(
     if(candCount > 0u){
         nwbPhysicsFinalizeMeshCand(candWA, candWB, candNorm, candSep, candFeat, candCount, chosenWorldN, bodyPosA, bodyPosB, result, secondaryResult, hasSecondary);
         result.normalPad.w = asfloat(bestCellIdx);
+        secondaryResult.normalPad.w = result.normalPad.w;
+    }
+}
+
+void nwbPhysicsSdfEvalSample(
+    const uint hullVertexSlot,
+    const uint sdfBase,
+    const NwbPhysicsSdfHeader sdf,
+    const float3 sdfOrig,
+    const float4 sdfRot,
+    const bool sdfIsA,
+    const float3 sampleInSdf,
+    const float sampleRadius,
+    const bool directCenterSphere,
+    const float maxDist,
+    const uint featId,
+    inout float bestSep,
+    inout float3 chosenWorldN,
+    inout float3 candWA[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    inout float3 candWB[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    inout float3 candNorm[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    inout float candSep[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    inout uint candFeat[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    inout uint candCount
+){
+    float d = 0.0f;
+    float3 g = float3(0.0f, 1.0f, 0.0f);
+    float3 wConvInSdf = sampleInSdf;
+    if(sampleRadius <= 0.0f){
+        nwbPhysicsSdfSampleEffectiveDistAndGrad(hullVertexSlot, sdfBase, sdf, sampleInSdf, d, g);
+    }
+    else if(directCenterSphere){
+        float dRaw = 0.0f;
+        nwbPhysicsSdfSampleEffectiveDistAndGrad(hullVertexSlot, sdfBase, sdf, sampleInSdf, dRaw, g);
+        d = dRaw - sampleRadius;
+        wConvInSdf = sampleInSdf - g * sampleRadius;
+    }
+    else{
+        float unusedD = 0.0f;
+        float3 g0 = float3(0.0f, 1.0f, 0.0f);
+        nwbPhysicsSdfSampleEffectiveDistAndGrad(hullVertexSlot, sdfBase, sdf, sampleInSdf, unusedD, g0);
+        const float maxCell = 1.0f / max(min(sdf.invCellSize.x, min(sdf.invCellSize.y, sdf.invCellSize.z)), 1.0e-4f);
+        if(unusedD - sampleRadius > maxDist + maxCell * 0.5f)
+            return;
+        wConvInSdf = sampleInSdf - g0 * sampleRadius;
+        nwbPhysicsSdfSampleEffectiveDistAndGrad(hullVertexSlot, sdfBase, sdf, wConvInSdf, d, g);
+    }
+    if(d > maxDist)
+        return;
+    const float3 worldOut = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(g, sdfRot), float3(0.0f, 1.0f, 0.0f));
+    const float3 wNOut = sdfIsA ? worldOut : -worldOut;
+    const float3 worldConv = sdfOrig + nwbPhysicsQuatRotate(wConvInSdf, sdfRot);
+    const float3 worldSdf = sdfOrig + nwbPhysicsQuatRotate(wConvInSdf - g * d, sdfRot);
+    const float3 wA = sdfIsA ? worldSdf : worldConv;
+    const float3 wB = sdfIsA ? worldConv : worldSdf;
+    if(d < bestSep){
+        bestSep = d;
+        chosenWorldN = wNOut;
+    }
+    nwbPhysicsPushMeshCand(wA, wB, wNOut, d, featId, candWA, candWB, candNorm, candSep, candFeat, candCount);
+}
+
+[noinline]
+void nwbPhysicsCollideSdfPair(
+    const NwbPhysicsGpuShapeProxy proxyA,
+    const float3 originA,
+    const float4 rotA,
+    const float3 bodyPosA,
+    const NwbPhysicsGpuShapeProxy proxyB,
+    const float3 originB,
+    const float4 rotB,
+    const float3 bodyPosB,
+    const uint hullVertexSlot,
+    const float maxDist,
+    inout NwbPhysicsGpuNarrowphaseManifold result,
+    out NwbPhysicsGpuNarrowphaseManifold secondaryResult,
+    out bool hasSecondary
+){
+    hasSecondary = false;
+    secondaryResult = (NwbPhysicsGpuNarrowphaseManifold)0;
+    const bool sdfIsA = (proxyA.bodyIndexTypeShape.y == NWB_PHYSICS_SHAPE_TYPE_SDF);
+    const NwbPhysicsGpuShapeProxy sdfP = sdfIsA ? proxyA : proxyB;
+    const NwbPhysicsGpuShapeProxy otherP = sdfIsA ? proxyB : proxyA;
+    const float3 sdfOrig = sdfIsA ? originA : originB;
+    const float4 sdfRot = sdfIsA ? rotA : rotB;
+    const float3 otherOrig = sdfIsA ? originB : originA;
+    const float4 otherRot = sdfIsA ? rotB : rotA;
+    const uint otherType = otherP.bodyIndexTypeShape.y;
+    if(
+        otherType == NWB_PHYSICS_SHAPE_TYPE_SDF
+        || otherType == NWB_PHYSICS_SHAPE_TYPE_HEIGHTFIELD
+        || otherType == NWB_PHYSICS_SHAPE_TYPE_MESH
+        || otherType == NWB_PHYSICS_SHAPE_TYPE_PLANE
+        || otherType > NWB_PHYSICS_SHAPE_TYPE_SEGMENT
+    ){
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
+        return;
+    }
+
+    const uint sdfBase = sdfP.filterData.w;
+    NwbPhysicsSdfHeader sdf;
+    if(hullVertexSlot == NWB_PHYSICS_INVALID_INDEX || sdfBase == NWB_PHYSICS_INVALID_INDEX || !nwbPhysicsSdfLoadHeader(hullVertexSlot, sdfBase, sdf)){
+        result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
+        return;
+    }
+
+    const float3 relPos = nwbPhysicsQuatInvRotate(otherOrig - sdfOrig, sdfRot);
+    const float4 relRot = nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(nwbPhysicsQuatConj(sdfRot), otherRot));
+    const float otherR = max(otherP.localCenterRadius.w, 0.0f);
+
+    float3 candWA[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
+    float3 candWB[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
+    float3 candNorm[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
+    float candSep[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
+    uint candFeat[NWB_PHYSICS_MAX_MANIFOLD_POINTS];
+    [loop] for(uint ki = 0u; ki < NWB_PHYSICS_MAX_MANIFOLD_POINTS; ++ki){
+        candWA[ki] = float3(0.0f, 0.0f, 0.0f);
+        candWB[ki] = float3(0.0f, 0.0f, 0.0f);
+        candNorm[ki] = float3(0.0f, 1.0f, 0.0f);
+        candSep[ki] = 0.0f;
+        candFeat[ki] = 0u;
+    }
+    uint candCount = 0u;
+    float bestSep = 1.0e30f;
+    float3 chosenWorldN = float3(0.0f, 1.0f, 0.0f);
+
+    if(otherType == NWB_PHYSICS_SHAPE_TYPE_SPHERE){
+        const float3 pSdf = relPos + nwbPhysicsQuatRotate(otherP.localCenterRadius.xyz, relRot);
+        nwbPhysicsSdfEvalSample(hullVertexSlot, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, pSdf, otherR, true, maxDist, nwbPhysicsMakeFeatureId(13u, 0u, 0u, 0u), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+    }
+    else if(otherType == NWB_PHYSICS_SHAPE_TYPE_CAPSULE || otherType == NWB_PHYSICS_SHAPE_TYPE_SEGMENT || otherType == NWB_PHYSICS_SHAPE_TYPE_TAPERED_CAPSULE){
+        const float3 p0 = relPos + nwbPhysicsQuatRotate(otherP.localCenterRadius.xyz, relRot);
+        const float3 p1 = relPos + nwbPhysicsQuatRotate(otherP.localExtentOrP1.xyz, relRot);
+        const float r0 = (otherType == NWB_PHYSICS_SHAPE_TYPE_TAPERED_CAPSULE) ? max(otherR + otherP.localRotationOrMeta.x, 0.0f) : otherR;
+        const float r1 = (otherType == NWB_PHYSICS_SHAPE_TYPE_TAPERED_CAPSULE) ? max(otherR + otherP.localRotationOrMeta.y, 0.0f) : otherR;
+        [loop] for(uint si = 0u; si < 5u; ++si){
+            const float frac = float(si) * 0.25f;
+            const float3 pSdf = lerp(p0, p1, frac);
+            const float rad = lerp(r0, r1, frac);
+            nwbPhysicsSdfEvalSample(hullVertexSlot, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, pSdf, rad, false, maxDist, nwbPhysicsMakeFeatureId(13u, 0u, otherType & 0xfu, si), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        }
+    }
+    else if(otherType == NWB_PHYSICS_SHAPE_TYPE_HULL && (otherP.bodyIndexTypeShape.w & NWB_PHYSICS_SHAPE_FLAG_IS_BOX) != 0u){
+        const float3 cBox = relPos + nwbPhysicsQuatRotate(otherP.localCenterRadius.xyz, relRot);
+        const float4 qBox = nwbPhysicsCombineOptionalLocalRot(relRot, otherP.localRotationOrMeta);
+        float3 ax;
+        float3 ay;
+        float3 az;
+        nwbPhysicsQuatToAxes(qBox, ax, ay, az);
+        const float3 h = otherP.localExtentOrP1.xyz;
+        [loop] for(uint ci = 0u; ci < 8u; ++ci){
+            const float sx = ((ci & 1u) != 0u) ? 1.0f : -1.0f;
+            const float sy = ((ci & 2u) != 0u) ? 1.0f : -1.0f;
+            const float sz = ((ci & 4u) != 0u) ? 1.0f : -1.0f;
+            const float3 pSdf = cBox + ax * (sx * h.x) + ay * (sy * h.y) + az * (sz * h.z);
+            nwbPhysicsSdfEvalSample(hullVertexSlot, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, pSdf, otherR, false, maxDist, nwbPhysicsMakeFeatureId(13u, 0u, 2u, ci), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        }
+        const float3 faceOffsets[7] = {
+            float3(0.0f, 0.0f, 0.0f),
+            ax * h.x, -ax * h.x,
+            ay * h.y, -ay * h.y,
+            az * h.z, -az * h.z
+        };
+        [loop] for(uint fi = 0u; fi < 7u; ++fi){
+            nwbPhysicsSdfEvalSample(hullVertexSlot, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, cBox + faceOffsets[fi], otherR, false, maxDist, nwbPhysicsMakeFeatureId(13u, 1u, 2u, fi), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        }
+    }
+    else if(otherType == NWB_PHYSICS_SHAPE_TYPE_HULL){
+        const uint vOff = otherP.filterData.w;
+        const uint vCnt = min(nwbPhysicsHullVertexCount(otherP), NWB_PHYSICS_MAX_HULL_VERTICES);
+        if(vOff == NWB_PHYSICS_INVALID_INDEX || vCnt == 0u){
+            result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
+            return;
+        }
+        [loop] for(uint vi = 0u; vi < vCnt; ++vi){
+            const float3 vLoc = g_NwbPhysicsFloat4Buffers[hullVertexSlot][vOff + vi].xyz;
+            const float3 pSdf = relPos + nwbPhysicsQuatRotate(vLoc, relRot);
+            nwbPhysicsSdfEvalSample(hullVertexSlot, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, pSdf, otherR, false, maxDist, nwbPhysicsMakeFeatureId(13u, 0u, 2u, vi & 0xffu), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        }
+        const float3 cSdf = relPos + nwbPhysicsQuatRotate(otherP.localCenterRadius.xyz, relRot);
+        nwbPhysicsSdfEvalSample(hullVertexSlot, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, cSdf, otherR, false, maxDist, nwbPhysicsMakeFeatureId(13u, 1u, 2u, 0u), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+    }
+    else if(otherType == NWB_PHYSICS_SHAPE_TYPE_CYLINDER){
+        const float3 cCyl = relPos + nwbPhysicsQuatRotate(otherP.localCenterRadius.xyz, relRot);
+        const float4 qCyl = nwbPhysicsCombineOptionalLocalRot(relRot, otherP.localRotationOrMeta);
+        float3 ax;
+        float3 ay;
+        float3 az;
+        nwbPhysicsQuatToAxes(qCyl, ax, ay, az);
+        const float rCyl = max(otherP.localExtentOrP1.x, 0.0f);
+        const float hhCyl = max(otherP.localExtentOrP1.y, 0.0f);
+        const float3 capCenters[3] = { cCyl, cCyl + ay * hhCyl, cCyl - ay * hhCyl };
+        [loop] for(uint ci = 0u; ci < 3u; ++ci){
+            nwbPhysicsSdfEvalSample(hullVertexSlot, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, capCenters[ci], otherR, false, maxDist, nwbPhysicsMakeFeatureId(13u, 0u, 4u, ci), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        }
+        [loop] for(uint oi = 0u; oi < 8u; ++oi){
+            const float2 cs = kNwbPhysicsOctagonCosSin[oi];
+            const float3 radial = ax * (cs.x * rCyl) + az * (cs.y * rCyl);
+            nwbPhysicsSdfEvalSample(hullVertexSlot, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, cCyl + ay * hhCyl + radial, otherR, false, maxDist, nwbPhysicsMakeFeatureId(13u, 1u, 4u, oi), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+            nwbPhysicsSdfEvalSample(hullVertexSlot, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, cCyl - ay * hhCyl + radial, otherR, false, maxDist, nwbPhysicsMakeFeatureId(13u, 2u, 4u, oi), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        }
+    }
+    else if(otherType == NWB_PHYSICS_SHAPE_TYPE_CONE){
+        const float3 cCone = relPos + nwbPhysicsQuatRotate(otherP.localCenterRadius.xyz, relRot);
+        const float4 qCone = nwbPhysicsCombineOptionalLocalRot(relRot, otherP.localRotationOrMeta);
+        float3 ax;
+        float3 ay;
+        float3 az;
+        nwbPhysicsQuatToAxes(qCone, ax, ay, az);
+        const float rCone = max(otherP.localExtentOrP1.x, 0.0f);
+        const float hhCone = max(otherP.localExtentOrP1.y, 0.0f);
+        const float3 apex = cCone + ay * hhCone;
+        const float3 baseC = cCone - ay * hhCone;
+        nwbPhysicsSdfEvalSample(hullVertexSlot, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, apex, otherR, false, maxDist, nwbPhysicsMakeFeatureId(13u, 0u, 5u, 0u), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        nwbPhysicsSdfEvalSample(hullVertexSlot, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, baseC, otherR, false, maxDist, nwbPhysicsMakeFeatureId(13u, 0u, 5u, 1u), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+        [loop] for(uint oi = 0u; oi < 8u; ++oi){
+            const float2 cs = kNwbPhysicsOctagonCosSin[oi];
+            const float3 basePt = baseC + ax * (cs.x * rCone) + az * (cs.y * rCone);
+            nwbPhysicsSdfEvalSample(hullVertexSlot, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, basePt, otherR, false, maxDist, nwbPhysicsMakeFeatureId(13u, 1u, 5u, oi), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+            if((oi & 1u) == 0u){
+                nwbPhysicsSdfEvalSample(hullVertexSlot, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, 0.5f * (apex + basePt), otherR, false, maxDist, nwbPhysicsMakeFeatureId(13u, 2u, 5u, oi >> 1u), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+            }
+        }
+    }
+
+    if(candCount > 0u){
+        nwbPhysicsFinalizeMeshCand(candWA, candWB, candNorm, candSep, candFeat, candCount, chosenWorldN, bodyPosA, bodyPosB, result, secondaryResult, hasSecondary);
+        result.normalPad.w = asfloat(NWB_PHYSICS_INVALID_INDEX);
         secondaryResult.normalPad.w = result.normalPad.w;
     }
 }
@@ -5321,7 +5516,7 @@ void nwbPhysicsSolveBulletToi(
                 float3 v10 = zeroVec;
                 float3 v01 = zeroVec;
                 float3 v11 = zeroVec;
-                if(!nwbPhysicsHfStepRowCachedCell(hullVertexSlot, hfBase, cols, rows, hfLocalOrigin, sx, sz, sy, hfFlags, cx, cz, z0, z1, hasLeftCol, leftV0, leftV1, v00, v10, v01, v11))
+                if(!nwbPhysicsHfStepRowCachedCell(hullVertexSlot, hfBase, cols, rows, hfLocalOrigin, sx, sy, hfFlags, cx, cz, z0, z1, hasLeftCol, leftV0, leftV1, v00, v10, v01, v11))
                     continue;
                 const float x0 = hfLocalOrigin.x + float(cx) * sx;
                 const float x1 = x0 + sx;
@@ -5503,13 +5698,15 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const uint typeB = g_NwbPhysicsShapeProxyBuffers[shapeSlot][pair.indices.y].bodyIndexTypeShape.y;
 #if NWB_PHYSICS_NP_PROFILE == 3
         const bool hasH = (typeA == NWB_PHYSICS_SHAPE_TYPE_HEIGHTFIELD || typeB == NWB_PHYSICS_SHAPE_TYPE_HEIGHTFIELD);
+        const bool hasSdf = (typeA == NWB_PHYSICS_SHAPE_TYPE_SDF || typeB == NWB_PHYSICS_SHAPE_TYPE_SDF);
         const bool hasM = (typeA == NWB_PHYSICS_SHAPE_TYPE_MESH || typeB == NWB_PHYSICS_SHAPE_TYPE_MESH);
         const bool bothM = (typeA == NWB_PHYSICS_SHAPE_TYPE_MESH && typeB == NWB_PHYSICS_SHAPE_TYPE_MESH);
-        pairMatchesProfile = !hasH && hasM && !bothM;
+        pairMatchesProfile = !hasH && !hasSdf && hasM && !bothM;
 #else
         const bool hasH = (typeA == NWB_PHYSICS_SHAPE_TYPE_HEIGHTFIELD || typeB == NWB_PHYSICS_SHAPE_TYPE_HEIGHTFIELD);
+        const bool hasSdf = (typeA == NWB_PHYSICS_SHAPE_TYPE_SDF || typeB == NWB_PHYSICS_SHAPE_TYPE_SDF);
         const bool bothM = (typeA == NWB_PHYSICS_SHAPE_TYPE_MESH && typeB == NWB_PHYSICS_SHAPE_TYPE_MESH);
-        pairMatchesProfile = hasH || bothM;
+        pairMatchesProfile = hasH || hasSdf || bothM;
 #endif
         if(pairMatchesProfile){
         const NwbPhysicsGpuShapeProxy proxyA = g_NwbPhysicsShapeProxyBuffers[shapeSlot][pair.indices.x];
@@ -5544,8 +5741,9 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
 
 #if NWB_PHYSICS_NP_PROFILE == 1
         const bool hasH = (typeA == NWB_PHYSICS_SHAPE_TYPE_HEIGHTFIELD || typeB == NWB_PHYSICS_SHAPE_TYPE_HEIGHTFIELD);
+        const bool hasSdf = (typeA == NWB_PHYSICS_SHAPE_TYPE_SDF || typeB == NWB_PHYSICS_SHAPE_TYPE_SDF);
         const bool hasM = (typeA == NWB_PHYSICS_SHAPE_TYPE_MESH || typeB == NWB_PHYSICS_SHAPE_TYPE_MESH);
-        pairMatchesProfile = !hasH && !hasM;
+        pairMatchesProfile = !hasH && !hasSdf && !hasM;
         if(pairMatchesProfile){
             if(typeA > NWB_PHYSICS_SHAPE_TYPE_SEGMENT || typeB > NWB_PHYSICS_SHAPE_TYPE_SEGMENT){
                 result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
@@ -5725,13 +5923,18 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         }
 #elif NWB_PHYSICS_NP_PROFILE == 4
         {
-            if(typeA > NWB_PHYSICS_SHAPE_TYPE_SEGMENT || typeB > NWB_PHYSICS_SHAPE_TYPE_SEGMENT){
+            if(
+                (typeA > NWB_PHYSICS_SHAPE_TYPE_SEGMENT && typeA != NWB_PHYSICS_SHAPE_TYPE_SDF)
+                || (typeB > NWB_PHYSICS_SHAPE_TYPE_SEGMENT && typeB != NWB_PHYSICS_SHAPE_TYPE_SDF)
+            ){
                 result.pairInfo.w = NWB_PHYSICS_MANIFOLD_FLAG_CPU_FALLBACK;
             }
             else{
                 nwbPhysicsResolveShapeWorldPose(proxyA, bodyOriginA, bodyRotA, originA, rotA);
                 nwbPhysicsResolveShapeWorldPose(proxyB, bodyOriginB, bodyRotB, originB, rotB);
-                if(hasH)
+                if(hasSdf)
+                    nwbPhysicsCollideSdfPair(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, hullVertexSlot, maxDist, result, secondaryResult, hasSecondary);
+                else if(hasH)
                     nwbPhysicsCollideHeightfieldPair(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, hullVertexSlot, maxDist, result, secondaryResult, hasSecondary);
                 else
                     nwbPhysicsCollideMeshMeshPair(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, meshNodeSlot, meshTriSlot, hullVertexSlot, maxDist, result, secondaryResult, hasSecondary);

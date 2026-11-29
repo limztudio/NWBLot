@@ -291,8 +291,11 @@ class RigidBodyComponentPayloadBinary{
     public f32 customMass = 1.0f;
     public u16 flags = 0u;
     public u8 bodyType = 2u;
+    public u8 minVelocityIterations = 0u;
+    public u8 minPositionIterations = 0u;
     public u8 reserved0 = 0u;
-    public u64 reserved1 = 0u;
+    public u16 reserved1 = 0u;
+    public u32 reserved2 = 0u;
 }
 
 [serialize]
@@ -303,6 +306,8 @@ class CompoundSubShapeEntryBinary{
     public f32x4 center2(0.0f, 0.5f, 0.0f, 0.0f);
     public f32x4 halfExtents(0.5f, 0.5f, 0.5f, 0.0f);
     public f32x4 planeNormalOffset(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32x4 heightfieldScale(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32x4 scaledFactor(1.0f, 1.0f, 1.0f, 0.0f);
     public PhysicsSurfaceMaterialBinary material;
     public NameHash materialAssetHash;
     public NameHash convexHullAssetHash;
@@ -310,6 +315,9 @@ class CompoundSubShapeEntryBinary{
     public NameHash collisionMeshAssetHash;
     public NameHash chainAssetHash;
     public NameHash sdfAssetHash;
+    public NameHash heightfieldAssetHash;
+    public NameHash compoundShapeAssetHash;
+    public NameHash compoundHullAssetHash;
     public f32 radius = 0.5f;
     public f32 topRadius = 0.25f;
     public f32 cylinderHalfHeight = 0.5f;
@@ -318,11 +326,19 @@ class CompoundSubShapeEntryBinary{
     public u32 hullPointCount = 0u;
     public u32 meshVertexCount = 0u;
     public u32 meshIndexCount = 0u;
+    public u32 heightfieldRows = 0u;
+    public u32 heightfieldCols = 0u;
+    public f32 heightfieldThickness = 0.0f;
+    public u32 heightfieldCount = 0u;
+    public u32 heightfieldCellHoleByteCount = 0u;
+    public u32 compoundSubShapeCount = 0u;
     public u8 shapeType = 2u;
+    public u8 scaledChildType = 2u;
     public u8 flags = 0u;
-    public u16 reserved0 = 0u;
+    public u8 reserved0 = 0u;
     public u32 reserved1 = 0u;
     public u64 reserved2 = 0u;
+    public u64 reserved3 = 0u;
 }
 
 [serialize]

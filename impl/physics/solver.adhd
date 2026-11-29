@@ -351,16 +351,19 @@ void QueryBroadPhaseMovedProxy(in PhysicsWorld worldRef, in usize moveIdx, mut V
         return;
 
     const b8 sensorA = shapeA.isSensor();
+    const b8 allowStaticStaticSensors = worldRef.m_def.enableStaticStaticSensorEvents;
+    const b8 allowKinStaticContacts = worldRef.m_def.enableKinematicStaticContacts;
     const b8 canSkipLowerMoved = (shapeA.filter.categoryBits != 0u || shapeA.filter.groupIndex <= 0);
     in PhysicsWorld worldAlias = worldRef;
     for(usize t = 0u; t < s_TreeCount; ++t){
-        if(treeType == s_TreeStatic && t == s_TreeStatic)
+        if(treeType == s_TreeStatic && t == s_TreeStatic && !allowStaticStaticSensors)
             continue;
         if(worldRef.m_broadPhase.trees[t].root() == s_NullIndex)
             continue;
         const b8 nonDynamicPair = (treeType != s_TreeDynamic && t != s_TreeDynamic);
+        const b8 staticStaticPair = (treeType == s_TreeStatic && t == s_TreeStatic);
         u8 reqNodeFlags = 0u;
-        if(nonDynamicPair && !sensorA)
+        if(nonDynamicPair && (staticStaticPair || !allowKinStaticContacts) && !sensorA)
             reqNodeFlags = s_TreeNodeHasSensor;
         const b8 sameTree = (t == treeType);
         worldRef.m_broadPhase.trees[t].queryAabbFilteredMovedScratch(
@@ -368,7 +371,7 @@ void QueryBroadPhaseMovedProxy(in PhysicsWorld worldRef, in usize moveIdx, mut V
             queryMask,
             queryLayerMask,
             reqNodeFlags,
-            lambda[in worldAlias, in sameTree, in shapeIdA, in shapeA, in sensorA, in nonDynamicPair, in canSkipLowerMoved, mut bucket](in u32 otherProxyId, in u32 shapeIdB, in b8 otherMoved) -> b8{
+            lambda[in worldAlias, in sameTree, in shapeIdA, in shapeA, in sensorA, in nonDynamicPair, in staticStaticPair, in allowStaticStaticSensors, in allowKinStaticContacts, in canSkipLowerMoved, mut bucket](in u32 otherProxyId, in u32 shapeIdB, in b8 otherMoved) -> b8{
                 if(shapeIdB == shapeIdA)
                     return true;
                 if(sameTree && canSkipLowerMoved && shapeIdB < shapeIdA && otherMoved)
@@ -377,7 +380,9 @@ void QueryBroadPhaseMovedProxy(in PhysicsWorld worldRef, in usize moveIdx, mut V
                     return true;
                 in Shape shapeB = worldAlias.m_shapes[shapeIdB];
                 const b8 sensorB = shapeB.isSensor();
-                if(nonDynamicPair && !sensorA && !sensorB)
+                if(staticStaticPair && !(allowStaticStaticSensors && (sensorA || sensorB)))
+                    return true;
+                if(nonDynamicPair && !staticStaticPair && !sensorA && !sensorB && !allowKinStaticContacts)
                     return true;
                 if(shapeA.bodyId == shapeB.bodyId)
                     return true;
@@ -1750,6 +1755,13 @@ b8 TrySweepExtendedShapePairDetailed(
         }
     }
 
+    VectorSingle lMinA(0.0f);
+    VectorSingle lMaxA(0.0f);
+    ComputeShapeLocalAabbValues(sA, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, lMinA, lMaxA);
+    VectorSingle lMinB(0.0f);
+    VectorSingle lMaxB(0.0f);
+    ComputeShapeLocalAabbValues(sB, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, lMinB, lMaxB);
+
     {
         VectorSingle pA0(0.0f);
         VectorSingle rA0(0.0f, 0.0f, 0.0f, 1.0f);
@@ -1757,25 +1769,45 @@ b8 TrySweepExtendedShapePairDetailed(
         VectorSingle pB0(0.0f);
         VectorSingle rB0(0.0f, 0.0f, 0.0f, 1.0f);
         EvalSweepTransformValues(VectorSingle(bodySweepB.c0), VectorSingle(bodySweepB.c1), VectorSingle(bodySweepB.q0), VectorSingle(bodySweepB.q1), VectorSingle(bodySweepB.localCenter), 0.0f, pB0, rB0);
-        Manifold candP0;
-        CollideShapePairMulti(sA, pA0, rA0, sB, pB0, rB0, maxDist, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, candP0, extras);
-        if(candP0.pointCount() > 0u || !extras.empty()){
-            if(candP0.pointCount() > 0u)
-                outManifold = candP0;
-            else
-                outManifold = extras[0u];
-            const VectorSingle outN0 = SafeNormalizeVec3(outManifold.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            VectorSingle outPt0(0.0f);
-            if(outManifold.pointCount() > 0u)
-                outPt0 = outManifold.points[0u].point();
-            outCastHit.pointFraction = f32x4(outPt0, 0.0f);
-            outCastHit.normalHit = f32x3_u32(outN0.x, outN0.y, outN0.z, 1u);
-            outInitialOverlap = true;
-            return true;
+        VectorSingle wMinA0(0.0f);
+        VectorSingle wMaxA0(0.0f);
+        TransformLocalAabbValuesToWorld(lMinA, lMaxA, 0.0f, pA0, rA0, wMinA0, wMaxA0);
+        VectorSingle wMinB0(0.0f);
+        VectorSingle wMaxB0(0.0f);
+        TransformLocalAabbValuesToWorld(lMinB, lMaxB, 0.0f, pB0, rB0, wMinB0, wMaxB0);
+        if(AabbOverlapsExpandedValues(wMinA0, wMaxA0, wMinB0, wMaxB0, s_LinearSlop)){
+            Manifold candP0;
+            CollideShapePairMulti(sA, pA0, rA0, sB, pB0, rB0, 0.0f, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, candP0, extras);
+            if(candP0.pointCount() > 0u || !extras.empty()){
+                if(candP0.pointCount() > 0u)
+                    outManifold = candP0;
+                else
+                    outManifold = extras[0u];
+                const VectorSingle outN0 = SafeNormalizeVec3(outManifold.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                VectorSingle outPt0(0.0f);
+                if(outManifold.pointCount() > 0u)
+                    outPt0 = outManifold.points[0u].point();
+                outCastHit.pointFraction = f32x4(outPt0, 0.0f);
+                outCastHit.normalHit = f32x3_u32(outN0.x, outN0.y, outN0.z, 1u);
+                outInitialOverlap = true;
+                return true;
+            }
         }
     }
 
-    const u32 stepCount = 16u;
+    const VectorSingle extA = lMaxA - lMinA;
+    const VectorSingle extB = lMaxB - lMinB;
+    const f32 minDimA = Max(0.02f, Min(extA.x, Min(extA.y, extA.z)));
+    const f32 minDimB = Max(0.02f, Min(extB.x, Min(extB.y, extB.z)));
+    const f32 minDim = Min(minDimA, minDimB);
+    const f32 maxDim = Max(Max(extA.x, Max(extA.y, extA.z)), Max(extB.x, Max(extB.y, extB.z)));
+    const f32 relTravel = Vector3Length(VectorSingle(sweptDispB - sweptDispA, 0.0f)).x * maxFrac;
+    const f32 qDotA = Abs(Vector4Dot(VectorSingle(bodySweepA.q0), VectorSingle(bodySweepA.q1))).x;
+    const f32 qDotB = Abs(Vector4Dot(VectorSingle(bodySweepB.q0), VectorSingle(bodySweepB.q1))).x;
+    const f32 rotTravel = Sqrt(Max(0.0f, 1.0f - Min(qDotA, qDotB))) * maxDim * maxFrac;
+    const f32 estSteps = ((relTravel + rotTravel) / (0.5f * minDim)) + 8.0f;
+    const u32 stepCount = Clamp(cast<u32>(estSteps + 0.5f), 16u, 128u);
+    const f32 sweepAabbPad = Max(maxDist, 0.0f) + s_LinearSlop;
     f32 prevT = 0.0f;
     f32 hitT = maxFrac;
     b8 found = false;
@@ -1788,6 +1820,16 @@ b8 TrySweepExtendedShapePairDetailed(
         VectorSingle pB(0.0f);
         VectorSingle rB(0.0f, 0.0f, 0.0f, 1.0f);
         EvalSweepTransformValues(VectorSingle(bodySweepB.c0), VectorSingle(bodySweepB.c1), VectorSingle(bodySweepB.q0), VectorSingle(bodySweepB.q1), VectorSingle(bodySweepB.localCenter), t, pB, rB);
+        VectorSingle wMinA(0.0f);
+        VectorSingle wMaxA(0.0f);
+        TransformLocalAabbValuesToWorld(lMinA, lMaxA, 0.0f, pA, rA, wMinA, wMaxA);
+        VectorSingle wMinB(0.0f);
+        VectorSingle wMaxB(0.0f);
+        TransformLocalAabbValuesToWorld(lMinB, lMaxB, 0.0f, pB, rB, wMinB, wMaxB);
+        if(!AabbOverlapsExpandedValues(wMinA, wMaxA, wMinB, wMaxB, sweepAabbPad)){
+            prevT = t;
+            continue;
+        }
         Manifold candP;
         CollideShapePairMulti(sA, pA, rA, sB, pB, rB, maxDist, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, candP, extras);
         if(candP.pointCount() > 0u || !extras.empty()){
@@ -1806,7 +1848,7 @@ b8 TrySweepExtendedShapePairDetailed(
 
     f32 lo = prevT;
     f32 hi = hitT;
-    for(u32 bi = 0u; bi < 8u; ++bi){
+    for(u32 bi = 0u; bi < 10u; ++bi){
         const f32 mid = 0.5f * (lo + hi);
         VectorSingle pA(0.0f);
         VectorSingle rA(0.0f, 0.0f, 0.0f, 1.0f);
@@ -1814,6 +1856,16 @@ b8 TrySweepExtendedShapePairDetailed(
         VectorSingle pB(0.0f);
         VectorSingle rB(0.0f, 0.0f, 0.0f, 1.0f);
         EvalSweepTransformValues(VectorSingle(bodySweepB.c0), VectorSingle(bodySweepB.c1), VectorSingle(bodySweepB.q0), VectorSingle(bodySweepB.q1), VectorSingle(bodySweepB.localCenter), mid, pB, rB);
+        VectorSingle wMinA(0.0f);
+        VectorSingle wMaxA(0.0f);
+        TransformLocalAabbValuesToWorld(lMinA, lMaxA, 0.0f, pA, rA, wMinA, wMaxA);
+        VectorSingle wMinB(0.0f);
+        VectorSingle wMaxB(0.0f);
+        TransformLocalAabbValuesToWorld(lMinB, lMaxB, 0.0f, pB, rB, wMinB, wMaxB);
+        if(!AabbOverlapsExpandedValues(wMinA, wMaxA, wMinB, wMaxB, sweepAabbPad)){
+            lo = mid;
+            continue;
+        }
         Manifold candP;
         CollideShapePairMulti(sA, pA, rA, sB, pB, rB, maxDist, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, candP, extras);
         if(candP.pointCount() > 0u || !extras.empty()){
@@ -3590,7 +3642,8 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt, mut CpuTaskScheduler 
     pruneContactIds.clear();
     in Vector<BodySim> awakeSims = world.m_solverSets[s_AwakeSetIndex].sims;
     const usize contactCount = world.m_contacts.size();
-    if(awakeSims.empty() || contactCount == 0u)
+    const b8 allowStaticStaticSensors = world.m_def.enableStaticStaticSensorEvents;
+    if(contactCount == 0u || (awakeSims.empty() && !allowStaticStaticSensors))
         return;
 
     const VectorSingle gravity = VectorSingle(world.m_def.gravity);
@@ -3659,7 +3712,7 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt, mut CpuTaskScheduler 
             0u,
             contactCount,
             grain,
-            lambda[in worldRef, mut contactsMut, mut collectFlags, in extraSlotSpan, mut evaluatedExtraManifolds, in gravity, in dt, in enableContinuous, in enableWarmStarting, in hasMultiManifoldShapes](in usize ci) -> void{
+            lambda[in worldRef, mut contactsMut, mut collectFlags, in extraSlotSpan, mut evaluatedExtraManifolds, in gravity, in dt, in enableContinuous, in enableWarmStarting, in hasMultiManifoldShapes, in allowStaticStaticSensors](in usize ci) -> void{
                 u8 status = 0u;
                 in Contact cRead = worldRef.m_contacts[ci];
                 if((cRead.flags & cast<u32>(ContactFlags::Alive)) != 0u){
@@ -3667,7 +3720,7 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt, mut CpuTaskScheduler 
                     const u32 bodyIdB = cRead.edges[1u].bodyId;
                     in Body bA = worldRef.m_bodies[bodyIdA];
                     in Body bB = worldRef.m_bodies[bodyIdB];
-                    if((bA.alive && bA.setIndex == s_AwakeSetIndex) || (bB.alive && bB.setIndex == s_AwakeSetIndex)){
+                    if((bA.alive && bA.setIndex == s_AwakeSetIndex) || (bB.alive && bB.setIndex == s_AwakeSetIndex) || (allowStaticStaticSensors && ((cRead.flags & cast<u32>(ContactFlags::Sensor)) != 0u))){
                         status = 32u;
                         if(bA.alive && bB.alive){
                             in Shape sA = worldRef.m_shapes[cRead.shapeIdA];
@@ -3782,6 +3835,7 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt, mut CpuTaskScheduler 
         mut Vector<u32> txContactIds = world.m_cpuScratch.parContactTxIds;
         txContactIds.clear();
         const b8 enableWarmStarting = world.m_enableWarmStarting;
+        const u32 sensorBit = cast<u32>(ContactFlags::Sensor);
         FixedVector<Manifold, s_MaxExtraManifoldsPerContact> evalExtras;
         FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> matchedExtras;
         for(usize ci = 0u; ci < contactCount; ++ci){
@@ -3792,7 +3846,8 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt, mut CpuTaskScheduler 
                 const u32 bodyIdB = cRef.edges[1u].bodyId;
                 in Body bA = world.m_bodies[bodyIdA];
                 in Body bB = world.m_bodies[bodyIdB];
-                if((bA.alive && bA.setIndex == s_AwakeSetIndex) || (bB.alive && bB.setIndex == s_AwakeSetIndex)){
+                const b8 isStaticStaticSensor = allowStaticStaticSensors && ((cRef.flags & sensorBit) != 0u);
+                if((bA.alive && bA.setIndex == s_AwakeSetIndex) || (bB.alive && bB.setIndex == s_AwakeSetIndex) || isStaticStaticSensor){
                     status = 32u;
                     if(bA.alive && bB.alive){
                         in Shape sA = world.m_shapes[cRef.shapeIdA];
@@ -3868,7 +3923,7 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt, mut CpuTaskScheduler 
             0u,
             contactCount,
             grain,
-            lambda[in worldRef, mut collectFlags](in usize ci) -> void{
+            lambda[in worldRef, in allowStaticStaticSensors, mut collectFlags](in usize ci) -> void{
                 u8 status = 0u;
                 in Contact c = worldRef.m_contacts[ci];
                 if((c.flags & cast<u32>(ContactFlags::Alive)) != 0u){
@@ -3876,7 +3931,7 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt, mut CpuTaskScheduler 
                     const u32 bodyIdB = c.edges[1u].bodyId;
                     in Body bA = worldRef.m_bodies[bodyIdA];
                     in Body bB = worldRef.m_bodies[bodyIdB];
-                    if((bA.alive && bA.setIndex == s_AwakeSetIndex) || (bB.alive && bB.setIndex == s_AwakeSetIndex)){
+                    if((bA.alive && bA.setIndex == s_AwakeSetIndex) || (bB.alive && bB.setIndex == s_AwakeSetIndex) || (allowStaticStaticSensors && ((c.flags & cast<u32>(ContactFlags::Sensor)) != 0u))){
                         status = 2u;
                         if(bA.alive && bB.alive){
                             in Shape sA = worldRef.m_shapes[c.shapeIdA];
@@ -3951,6 +4006,54 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt, mut CpuTaskScheduler 
                     continue;
                 }
                 if(!world.shouldCollideShapePair(sA, sB)){
+                    pruneContactIds.push_back(cId);
+                    continue;
+                }
+                if(hasCustomFilter){
+                    u32 ordA = c.shapeIdA;
+                    u32 ordB = c.shapeIdB;
+                    if(ordB < ordA){
+                        ordA = c.shapeIdB;
+                        ordB = c.shapeIdA;
+                    }
+                    if(!world.m_customFilterCallback.value()(world.makeShapeId(ordA), world.makeShapeId(ordB))){
+                        pruneContactIds.push_back(cId);
+                        continue;
+                    }
+                }
+                activeContactIds.push_back(cId);
+            }
+        }
+        if(allowStaticStaticSensors){
+            const u32 aliveSensorMask = cast<u32>(ContactFlags::Alive) | cast<u32>(ContactFlags::Sensor);
+            for(usize si = 0u; si < world.m_sensorContactIds.size(); ++si){
+                const u32 cId = world.m_sensorContactIds[si];
+                const usize ci = cast<usize>(cId);
+                if(ci >= contactCount || contactVisitStamps[ci] == visitStamp)
+                    continue;
+                in Contact c = world.m_contacts[ci];
+                if((c.flags & aliveSensorMask) != aliveSensorMask)
+                    continue;
+                contactVisitStamps[ci] = visitStamp;
+                const u32 bodyIdA = c.edges[0u].bodyId;
+                const u32 bodyIdB = c.edges[1u].bodyId;
+                if(!world.m_bodies[bodyIdA].alive || !world.m_bodies[bodyIdB].alive){
+                    pruneContactIds.push_back(cId);
+                    continue;
+                }
+                in Shape sA = world.m_shapes[c.shapeIdA];
+                in Shape sB = world.m_shapes[c.shapeIdB];
+                if(sA.proxyKey == s_NullIndex || sB.proxyKey == s_NullIndex || !world.shouldCollideShapePair(sA, sB)){
+                    pruneContactIds.push_back(cId);
+                    continue;
+                }
+                b8 aabbOverlap = AabbOverlapsValues(VectorSingle(sA.aabb.lowerBound), VectorSingle(sA.aabb.upperBound), VectorSingle(sB.aabb.lowerBound), VectorSingle(sB.aabb.upperBound));
+                if(!aabbOverlap){
+                    const Aabb3D fatA = world.m_broadPhase.fatAabb(sA.proxyKey);
+                    const Aabb3D fatB = world.m_broadPhase.fatAabb(sB.proxyKey);
+                    aabbOverlap = AabbOverlapsValues(VectorSingle(fatA.lowerBound), VectorSingle(fatA.upperBound), VectorSingle(fatB.lowerBound), VectorSingle(fatB.upperBound));
+                }
+                if(!aabbOverlap){
                     pruneContactIds.push_back(cId);
                     continue;
                 }
@@ -5009,28 +5112,37 @@ b8 EvaluateBulletToiPreSolve(
             inOutNormal = SafeNormalizeVec3(ctxN, inOutNormal);
             inOutManifold.setNormal(inOutNormal);
         }
+        const u32 origManifoldCount = inOutManifold.pointCount();
         u32 outPtCount = 0u;
-        const b8 hadManifoldPts = (inOutManifold.pointCount() > 0u);
-        for(u32 p = 0u; p < ptCount; ++p){
+        const u32 ctxPtCount = Min(ctx.pointCount, cast<u32>(s_MaxManifoldPoints));
+        for(u32 p = 0u; p < ctxPtCount; ++p){
             if(!ctx.isPointEnabled(p))
                 continue;
+            const b8 fromOrig = (p < origManifoldCount);
             VectorSingle ptW = inOutPoint;
             f32 sepVal = 0.0f;
-            if(hadManifoldPts){
+            if(fromOrig){
                 ptW = inOutManifold.points[p].point();
                 sepVal = inOutManifold.points[p].separation();
             }
-            if(ctx.modifyPointPositions && IsFinite(VectorSingle(ctx.points[p]).xyz))
+            else if(!IsFinite(VectorSingle(ctx.points[p]).xyz)){
+                continue;
+            }
+            if((!fromOrig || ctx.modifyPointPositions) && IsFinite(VectorSingle(ctx.points[p]).xyz))
                 ptW = VectorSingle(ctx.points[p], 0.0f);
             if(IsFinite(VectorSingle(ctx.points[p].w)))
                 sepVal = ctx.points[p].w;
-            if(hadManifoldPts){
+            if(fromOrig){
                 mut ManifoldPoint mp = inOutManifold.points[outPtCount];
                 mp = inOutManifold.points[p];
                 mp.pointSeparation = f32x4(ptW, sepVal);
             }
             else{
-                inOutManifold.points[outPtCount].pointSeparation = f32x4(ptW, sepVal);
+                mut ManifoldPoint mp = inOutManifold.points[outPtCount];
+                mp = ManifoldPoint();
+                mp.pointSeparation = f32x4(ptW, sepVal);
+                inOutManifold.setPointId(outPtCount, 0x40000000u | p);
+                inOutManifold.setPersisted(outPtCount, false);
             }
             if(outPtCount == 0u){
                 inOutPoint = ptW;
@@ -5079,6 +5191,86 @@ b8 EvaluateBulletToiPreSolve(
         }
     }
     return true;
+}
+
+void EvalBulletHeightfieldPairSweep(
+    in PhysicsWorld worldAlias,
+    in Shape sA,
+    in Sweep3D effSweepA,
+    in Shape sB,
+    in Sweep3D effSweepB,
+    in ShapeId shapeIdA,
+    in ShapeId shapeIdB,
+    in Optional<TriangleFilterCallback> leafTriFilter,
+    in f32 bestT,
+    mut b8 candidateHit,
+    mut f32 candidateFrac,
+    mut VectorSingle candidateN,
+    mut VectorSingle candidatePt,
+    mut u32 candidateTriA,
+    mut u32 candidateTriB
+){
+    f32 hfFrac = 1.0f;
+    VectorSingle hfN(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle hfPt(0.0f);
+    u32 triA = s_NullIndex;
+    u32 triB = s_NullIndex;
+    if(SweepHeightfieldNonConvexPair(sA, effSweepA, sB, effSweepB, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, shapeIdA, shapeIdB, leafTriFilter, bestT, false, hfFrac, hfN, hfPt, triA, triB)){
+        if(hfFrac > 1.0e-5f && hfFrac < bestT){
+            candidateHit = true;
+            candidateFrac = hfFrac;
+            candidateN = SafeNormalizeVec3(hfN, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            candidatePt = hfPt;
+            candidateTriA = triA;
+            candidateTriB = triB;
+        }
+    }
+}
+
+void EvalBulletInfinitePlaneSweep(
+    in PhysicsWorld worldAlias,
+    in Shape sA,
+    in Sweep3D effSweepA,
+    in Sweep3D sweepARef,
+    in Shape sB,
+    in Sweep3D effSweepB,
+    in Sweep3D sweepB,
+    in ShapeId shapeIdA,
+    in ShapeId shapeIdB,
+    in f32 bestT,
+    mut b8 candidateHit,
+    mut f32 candidateFrac,
+    mut VectorSingle candidateN,
+    mut VectorSingle candidatePt,
+    mut u32 candidateTriA,
+    mut Manifold candidateManifold
+){
+    f32 infFrac = 0.0f;
+    if(TrySweepInfinitePlaneNonConvex(sA, effSweepA, sB, effSweepB, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, 0.0f, infFrac)){
+        if(infFrac > 1.0e-5f && infFrac < bestT){
+            VectorSingle hitPosA(0.0f);
+            VectorSingle hitRotA(0.0f, 0.0f, 0.0f, 1.0f);
+            EvalSweepTransformValues(VectorSingle(sweepARef.c0), VectorSingle(sweepARef.c1), VectorSingle(sweepARef.q0), VectorSingle(sweepARef.q1), VectorSingle(sweepARef.localCenter), infFrac, hitPosA, hitRotA);
+            VectorSingle hitPosB(0.0f);
+            VectorSingle hitRotB(0.0f, 0.0f, 0.0f, 1.0f);
+            EvalSweepTransformValues(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), VectorSingle(sweepB.q0), VectorSingle(sweepB.q1), VectorSingle(sweepB.localCenter), infFrac, hitPosB, hitRotB);
+            Manifold infM;
+            FixedVector<Manifold, s_MaxExtraManifoldsPerContact> infExtras;
+            CollideShapePairMulti(sA, hitPosA, hitRotA, sB, hitPosB, hitRotB, s_SpeculativeDistance, worldAlias.m_hullShapes, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, worldAlias.m_compoundShapes, worldAlias.m_scaledShapes, worldAlias.m_chainShapes, worldAlias.m_sdfShapes, shapeIdA, shapeIdB, worldAlias.m_triangleFilterCallback, worldAlias.m_subShapeFilterCallback, worldAlias.m_def.broadPhaseLayerMasks, infM, infExtras);
+            candidateHit = true;
+            candidateFrac = infFrac;
+            if(infM.pointCount() > 0u){
+                candidateManifold = infM;
+                candidateN = SafeNormalizeVec3(infM.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                candidatePt = infM.points[0u].point();
+                candidateTriA = infM.materialTriangleA;
+            }
+            else{
+                candidateN = SafeNormalizeVec3(-Vector3Rotate(sB.planeShape().normal(), hitRotB), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
+                candidatePt = (hitPosA + hitPosB) * 0.5f;
+            }
+        }
+    }
 }
 
 b8 EvalBulletContinuousCandidateShapeB(
@@ -5143,8 +5335,13 @@ b8 EvalBulletContinuousCandidateShapeB(
     while(shapeIdxA != s_NullIndex){
         in Shape sA = worldAlias.m_shapes[shapeIdxA];
         const b8 aConvex = IsConvexShapeForProxy(sA, worldAlias.m_scaledShapes);
-        const b8 aIsInfPlane = (sA.type == ShapeType::Plane && !sA.planeShape().isFiniteExtent());
-        const b8 aTypeAllowed = aConvex || sA.type == ShapeType::Mesh || sA.type == ShapeType::Compound || sA.type == ShapeType::Chain || sA.type == ShapeType::Sdf || (sA.type == ShapeType::Plane && !aIsInfPlane) || (aNonDyn && !aIsInfPlane);
+        b8 aIsScaledInfPlane = false;
+        if(sA.type == ShapeType::Scaled && sA.geometryIndex < worldAlias.m_scaledShapes.size()){
+            in ScaledShape scA = worldAlias.m_scaledShapes[sA.geometryIndex];
+            aIsScaledInfPlane = (scA.childType == ShapeType::Plane && !(scA.geom1.x > 0.0f && scA.geom1.z > 0.0f));
+        }
+        const b8 aIsInfPlane = (sA.type == ShapeType::Plane && !sA.planeShape().isFiniteExtent()) || aIsScaledInfPlane;
+        const b8 aTypeAllowed = aConvex || sA.type == ShapeType::Mesh || sA.type == ShapeType::Compound || sA.type == ShapeType::Chain || sA.type == ShapeType::Sdf || (sA.type == ShapeType::Scaled && !aIsScaledInfPlane) || (sA.type == ShapeType::Plane && !aIsInfPlane) || (aNonDyn && !aIsInfPlane);
         if(sA.alive() && !sA.isSensor() && aTypeAllowed && worldAlias.shouldCollideShapePair(sA, sB)){
             b8 customAllow = true;
             if(worldAlias.m_customFilterCallback.has_value()){
@@ -5377,21 +5574,7 @@ b8 EvalBulletContinuousCandidateShapeB(
                     else if(sA.type == ShapeType::Heightfield){
                         if(sA.geometryIndex < worldAlias.m_heightfieldShapes.size()){
                             if(sB.type == ShapeType::Heightfield || sB.type == ShapeType::Mesh){
-                                f32 hfFrac = 1.0f;
-                                VectorSingle hfN(0.0f, 1.0f, 0.0f, 0.0f);
-                                VectorSingle hfPt(0.0f);
-                                u32 triA = s_NullIndex;
-                                u32 triB = s_NullIndex;
-                                if(SweepHeightfieldNonConvexPair(sA, effSweepA, sB, effSweepB, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, shapeIdA, shapeIdB, leafTriFilter, bestT, false, hfFrac, hfN, hfPt, triA, triB)){
-                                    if(hfFrac > 1.0e-5f && hfFrac < bestT){
-                                        candidateHit = true;
-                                        candidateFrac = hfFrac;
-                                        candidateN = SafeNormalizeVec3(hfN, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                                        candidatePt = hfPt;
-                                        candidateTriA = triA;
-                                        candidateTriB = triB;
-                                    }
-                                }
+                                EvalBulletHeightfieldPairSweep(worldAlias, sA, effSweepA, sB, effSweepB, shapeIdA, shapeIdB, leafTriFilter, bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateTriB);
                             }
                             else if(sB.type == ShapeType::Plane){
                                 if(sB.planeShape().isFiniteExtent()){
@@ -5408,32 +5591,7 @@ b8 EvalBulletContinuousCandidateShapeB(
                                     }
                                 }
                                 else{
-                                    f32 infFrac = 0.0f;
-                                    if(TrySweepInfinitePlaneNonConvex(sA, effSweepA, sB, effSweepB, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, 0.0f, infFrac)){
-                                        if(infFrac > 1.0e-5f && infFrac < bestT){
-                                            VectorSingle hitPosA(0.0f);
-                                            VectorSingle hitRotA(0.0f, 0.0f, 0.0f, 1.0f);
-                                            EvalSweepTransformValues(VectorSingle(sweepARef.c0), VectorSingle(sweepARef.c1), VectorSingle(sweepARef.q0), VectorSingle(sweepARef.q1), VectorSingle(sweepARef.localCenter), infFrac, hitPosA, hitRotA);
-                                            VectorSingle hitPosB(0.0f);
-                                            VectorSingle hitRotB(0.0f, 0.0f, 0.0f, 1.0f);
-                                            EvalSweepTransformValues(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), VectorSingle(sweepB.q0), VectorSingle(sweepB.q1), VectorSingle(sweepB.localCenter), infFrac, hitPosB, hitRotB);
-                                            Manifold infM;
-                                            FixedVector<Manifold, s_MaxExtraManifoldsPerContact> infExtras;
-                                            CollideShapePairMulti(sA, hitPosA, hitRotA, sB, hitPosB, hitRotB, s_SpeculativeDistance, worldAlias.m_hullShapes, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, worldAlias.m_compoundShapes, worldAlias.m_scaledShapes, worldAlias.m_chainShapes, worldAlias.m_sdfShapes, shapeIdA, shapeIdB, worldAlias.m_triangleFilterCallback, worldAlias.m_subShapeFilterCallback, worldAlias.m_def.broadPhaseLayerMasks, infM, infExtras);
-                                            candidateHit = true;
-                                            candidateFrac = infFrac;
-                                            if(infM.pointCount() > 0u){
-                                                candidateManifold = infM;
-                                                candidateN = SafeNormalizeVec3(infM.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                                                candidatePt = infM.points[0u].point();
-                                                candidateTriA = infM.materialTriangleA;
-                                            }
-                                            else{
-                                                candidateN = SafeNormalizeVec3(-Vector3Rotate(sB.planeShape().normal(), hitRotB), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
-                                                candidatePt = (hitPosA + hitPosB) * 0.5f;
-                                            }
-                                        }
-                                    }
+                                    EvalBulletInfinitePlaneSweep(worldAlias, sA, effSweepA, sweepARef, sB, effSweepB, sweepB, shapeIdA, shapeIdB, bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateManifold);
                                 }
                             }
                             else{
@@ -5485,21 +5643,7 @@ b8 EvalBulletContinuousCandidateShapeB(
                                 }
                             }
                             else if(sB.type == ShapeType::Heightfield){
-                                f32 hfFrac = 1.0f;
-                                VectorSingle hfN(0.0f, 1.0f, 0.0f, 0.0f);
-                                VectorSingle hfPt(0.0f);
-                                u32 triA = s_NullIndex;
-                                u32 triB = s_NullIndex;
-                                if(SweepHeightfieldNonConvexPair(sA, effSweepA, sB, effSweepB, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, shapeIdA, shapeIdB, leafTriFilter, bestT, false, hfFrac, hfN, hfPt, triA, triB)){
-                                    if(hfFrac > 1.0e-5f && hfFrac < bestT){
-                                        candidateHit = true;
-                                        candidateFrac = hfFrac;
-                                        candidateN = SafeNormalizeVec3(hfN, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                                        candidatePt = hfPt;
-                                        candidateTriA = triA;
-                                        candidateTriB = triB;
-                                    }
-                                }
+                                EvalBulletHeightfieldPairSweep(worldAlias, sA, effSweepA, sB, effSweepB, shapeIdA, shapeIdB, leafTriFilter, bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateTriB);
                             }
                             else if(sB.type == ShapeType::Plane){
                                 if(sB.planeShape().isFiniteExtent()){
@@ -5516,32 +5660,7 @@ b8 EvalBulletContinuousCandidateShapeB(
                                     }
                                 }
                                 else{
-                                    f32 infFrac = 0.0f;
-                                    if(TrySweepInfinitePlaneNonConvex(sA, effSweepA, sB, effSweepB, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, 0.0f, infFrac)){
-                                        if(infFrac > 1.0e-5f && infFrac < bestT){
-                                            VectorSingle hitPosA(0.0f);
-                                            VectorSingle hitRotA(0.0f, 0.0f, 0.0f, 1.0f);
-                                            EvalSweepTransformValues(VectorSingle(sweepARef.c0), VectorSingle(sweepARef.c1), VectorSingle(sweepARef.q0), VectorSingle(sweepARef.q1), VectorSingle(sweepARef.localCenter), infFrac, hitPosA, hitRotA);
-                                            VectorSingle hitPosB(0.0f);
-                                            VectorSingle hitRotB(0.0f, 0.0f, 0.0f, 1.0f);
-                                            EvalSweepTransformValues(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), VectorSingle(sweepB.q0), VectorSingle(sweepB.q1), VectorSingle(sweepB.localCenter), infFrac, hitPosB, hitRotB);
-                                            Manifold infM;
-                                            FixedVector<Manifold, s_MaxExtraManifoldsPerContact> infExtras;
-                                            CollideShapePairMulti(sA, hitPosA, hitRotA, sB, hitPosB, hitRotB, s_SpeculativeDistance, worldAlias.m_hullShapes, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, worldAlias.m_compoundShapes, worldAlias.m_scaledShapes, worldAlias.m_chainShapes, worldAlias.m_sdfShapes, shapeIdA, shapeIdB, worldAlias.m_triangleFilterCallback, worldAlias.m_subShapeFilterCallback, worldAlias.m_def.broadPhaseLayerMasks, infM, infExtras);
-                                            candidateHit = true;
-                                            candidateFrac = infFrac;
-                                            if(infM.pointCount() > 0u){
-                                                candidateManifold = infM;
-                                                candidateN = SafeNormalizeVec3(infM.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                                                candidatePt = infM.points[0u].point();
-                                                candidateTriA = infM.materialTriangleA;
-                                            }
-                                            else{
-                                                candidateN = SafeNormalizeVec3(-Vector3Rotate(sB.planeShape().normal(), hitRotB), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
-                                                candidatePt = (hitPosA + hitPosB) * 0.5f;
-                                            }
-                                        }
-                                    }
+                                    EvalBulletInfinitePlaneSweep(worldAlias, sA, effSweepA, sweepARef, sB, effSweepB, sweepB, shapeIdA, shapeIdB, bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateManifold);
                                 }
                             }
                             else{
@@ -6067,9 +6186,17 @@ void SolveBulletToiCoupledJoints(
                             VectorSingle hitPosO(0.0f);
                             VectorSingle hitRotO(0.0f, 0.0f, 0.0f, 1.0f);
                             EvalSweepTransformValues(VectorSingle(sweepO.c0), VectorSingle(sweepO.c1), VectorSingle(sweepO.q0), VectorSingle(sweepO.q1), VectorSingle(sweepO.localCenter), bestT, hitPosO, hitRotO);
+                            if(world.m_def.enableDoublePrecisionPositions){
+                                const VectorSingle deltaPosO = hitPosO - VectorSingle(simO.transform.position);
+                                const VectorDouble posDO = simO.positionDoubleValues() + VectorDouble(cast<f64>(deltaPosO.x), cast<f64>(deltaPosO.y), cast<f64>(deltaPosO.z), 0.0);
+                                simO.setPositionDoubleValues(posDO);
+                                hitPosO = VectorSingle(cast<f32>(posDO.x), cast<f32>(posDO.y), cast<f32>(posDO.z), 0.0f);
+                            }
+                            else{
+                                simO.setPositionDoubleValues(VectorDouble(cast<f64>(hitPosO.x), cast<f64>(hitPosO.y), cast<f64>(hitPosO.z), 0.0));
+                            }
                             const VectorSingle hitCenterO = TransformPointValues(hitPosO, hitRotO, simO.localCenter());
                             simO.transform = Transform3D(hitPosO, hitRotO);
-                            simO.setPositionDoubleValues(VectorDouble(cast<f64>(hitPosO.x), cast<f64>(hitPosO.y), cast<f64>(hitPosO.z), 0.0));
                             simO.setCenter(hitCenterO);
                             simO.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(hitRotO, Matrix3FromSymMat3(simO.invInertiaLocal)));
                             bMut.flags |= toiBit;
@@ -6218,8 +6345,17 @@ void ApplyBulletContinuousToiResultWithBounce(
             mut BodySim mutSimB = world.m_solverSets[s_AwakeSetIndex].sims[bodyBInit.localIndex];
             mut BodyState mutStateB = world.m_solverSets[s_AwakeSetIndex].states[bodyBInit.localIndex];
             mut Body mutBodyB = world.m_bodies[bodyIdB];
+            if(world.m_def.enableDoublePrecisionPositions){
+                const VectorSingle deltaPosB = hitPosB - VectorSingle(mutSimB.transform.position);
+                const VectorDouble posDB = mutSimB.positionDoubleValues() + VectorDouble(cast<f64>(deltaPosB.x), cast<f64>(deltaPosB.y), cast<f64>(deltaPosB.z), 0.0);
+                mutSimB.setPositionDoubleValues(posDB);
+                hitPosB = VectorSingle(cast<f32>(posDB.x), cast<f32>(posDB.y), cast<f32>(posDB.z), 0.0f);
+                hitCenterB = TransformPointValues(hitPosB, hitRotB, simBInit.localCenter());
+            }
+            else{
+                mutSimB.setPositionDoubleValues(VectorDouble(cast<f64>(hitPosB.x), cast<f64>(hitPosB.y), cast<f64>(hitPosB.z), 0.0));
+            }
             mutSimB.transform = Transform3D(hitPosB, hitRotB);
-            mutSimB.setPositionDoubleValues(VectorDouble(cast<f64>(hitPosB.x), cast<f64>(hitPosB.y), cast<f64>(hitPosB.z), 0.0));
             mutSimB.setCenter(hitCenterB);
             mutSimB.invInertiaWorld = SymMat3FromMatrix3(hitInvIBMat);
             mutBodyB.flags |= toiBit;
@@ -6260,8 +6396,17 @@ void ApplyBulletContinuousToiResultWithBounce(
         vA = VectorSingle(stateA.linearVelocity);
         wA = VectorSingle(stateA.angularVelocity);
         if(typeA == BodyType::Dynamic){
+            if(world.m_def.enableDoublePrecisionPositions){
+                const VectorSingle deltaPosA = hitPosA - VectorSingle(simA.transform.position);
+                const VectorDouble posDA = simA.positionDoubleValues() + VectorDouble(cast<f64>(deltaPosA.x), cast<f64>(deltaPosA.y), cast<f64>(deltaPosA.z), 0.0);
+                simA.setPositionDoubleValues(posDA);
+                hitPosA = VectorSingle(cast<f32>(posDA.x), cast<f32>(posDA.y), cast<f32>(posDA.z), 0.0f);
+                hitCenterA = TransformPointValues(hitPosA, hitRotA, simA.localCenter());
+            }
+            else{
+                simA.setPositionDoubleValues(VectorDouble(cast<f64>(hitPosA.x), cast<f64>(hitPosA.y), cast<f64>(hitPosA.z), 0.0));
+            }
             simA.transform = Transform3D(hitPosA, hitRotA);
-            simA.setPositionDoubleValues(VectorDouble(cast<f64>(hitPosA.x), cast<f64>(hitPosA.y), cast<f64>(hitPosA.z), 0.0));
             simA.setCenter(hitCenterA);
             const MatrixSingle worldIAMat = RotateSymMatrix3(hitRotA, Matrix3FromSymMat3(simA.invInertiaLocal));
             simA.invInertiaWorld = SymMat3FromMatrix3(worldIAMat);
@@ -7753,6 +7898,20 @@ void WakeJointConnectedIslands(mut PhysicsWorld world){
             const u32 otherBody = joint.edges[edgeIdx ^ 1u].bodyId;
             if(otherBody < world.m_bodies.size() && world.m_bodies[otherBody].alive && world.m_bodies[otherBody].setIndex >= 3u)
                 WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, otherBody);
+            Array<u32, 2u> refJointIds;
+            refJointIds[0u] = joint.referenceJointA.index;
+            refJointIds[1u] = joint.referenceJointB.index;
+            for(usize ri = 0u; ri < 2u; ++ri){
+                const u32 rIdx = refJointIds[ri];
+                if(rIdx < world.m_joints.size() && world.m_joints[rIdx].alive()){
+                    in Joint refJ = world.m_joints[rIdx];
+                    for(usize ei = 0u; ei < 2u; ++ei){
+                        const u32 rBody = refJ.edges[ei].bodyId;
+                        if(rBody < world.m_bodies.size() && world.m_bodies[rBody].alive && world.m_bodies[rBody].setIndex >= 3u)
+                            WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, rBody);
+                    }
+                }
+            }
         }
     }
 }
@@ -7947,11 +8106,14 @@ void StoreContactConstraintImpulsesAndHitEvents(mut PhysicsWorld world, in Conta
     EmitContactHitEventForManifold(world, cc, contact, contact.manifold, world.m_contactHitEvents);
 }
 
-void EmitJointBreakEventIfNeeded(
-    mut PhysicsWorld world,
+void CheckAndEmitJointBreakEvent(
+    in JointId jointId,
+    in BodyId bodyIdA,
+    in BodyId bodyIdB,
     in JointConstraint jc,
     in f32 invH,
     in Joint joint,
+    mut Vector<JointBreakEvent> outBreakEvents,
     mut Vector<u32> outBrokenJointIds
 ){
     if(joint.breakForce <= 0.0f && joint.breakTorque <= 0.0f)
@@ -7966,15 +8128,25 @@ void EmitJointBreakEventIfNeeded(
     const b8 brokeTorque = joint.breakTorque > 0.0f && peakTorque > joint.breakTorque;
     if(brokeForce || brokeTorque){
         JointBreakEvent ev;
-        ev.jointId = world.makeJointId(jc.jointId);
-        ev.bodyIdA = world.makeBodyId(joint.edges[0u].bodyId);
-        ev.bodyIdB = world.makeBodyId(joint.edges[1u].bodyId);
+        ev.jointId = jointId;
+        ev.bodyIdA = bodyIdA;
+        ev.bodyIdB = bodyIdB;
         ev.userData = joint.userData;
         ev.peakForce = peakForce;
         ev.peakTorque = peakTorque;
-        world.m_jointBreakEvents.push_back(ev);
+        outBreakEvents.push_back(ev);
         outBrokenJointIds.push_back(jc.jointId);
     }
+}
+
+void EmitJointBreakEventIfNeeded(
+    mut PhysicsWorld world,
+    in JointConstraint jc,
+    in f32 invH,
+    in Joint joint,
+    mut Vector<u32> outBrokenJointIds
+){
+    CheckAndEmitJointBreakEvent(world.makeJointId(jc.jointId), world.makeBodyId(joint.edges[0u].bodyId), world.makeBodyId(joint.edges[1u].bodyId), jc, invH, joint, world.m_jointBreakEvents, outBrokenJointIds);
 }
 
 void StoreJointImpulsesAndCollectBroken(
@@ -8589,6 +8761,16 @@ void BuildSolverWorkPartitionWithColorContacts(
     sortedLargeContactIslands.clear();
     mut Vector<usize> sortedJointIslands = outPartition.scratchSortedJointIslands;
     sortedJointIslands.clear();
+    b8 allowGpuIslandKernel = true;
+    if(world.m_customSolverIterBodyCount != 0u){
+        for(u32 bi = 0u; bi < awakeCount; ++bi){
+            in Body b = world.m_bodies[awakeSet.sims[bi].bodyId];
+            if(b.minVelocityIterations > 1u || b.minPositionIterations > 4u){
+                allowGpuIslandKernel = false;
+                break;
+            }
+        }
+    }
     for(usize ci = 0u; ci < compCount; ++ci){
         in SolverComponentInfo comp = components[ci];
         if(comp.assignGpu){
@@ -8597,15 +8779,15 @@ void BuildSolverWorkPartitionWithColorContacts(
                 gpuCompKind[ci] = 4u;
                 sortedFreeComps.push_back(ci);
             }
-            else if(!comp.hasAwakeKinematic && comp.jointCount == 0u && comp.contactCount > 0u && comp.bodyCount <= s_GpuIslandMaxBodies && comp.contactCount <= s_GpuContactIslandMaxContacts){
+            else if(allowGpuIslandKernel && !comp.hasAwakeKinematic && comp.jointCount == 0u && comp.contactCount > 0u && comp.bodyCount <= s_GpuIslandMaxBodies && comp.contactCount <= s_GpuContactIslandMaxContacts){
                 gpuCompKind[ci] = 1u;
                 sortedContactIslands.push_back(ci);
             }
-            else if(!comp.hasAwakeKinematic && comp.jointCount == 0u && comp.contactCount > 0u && comp.bodyCount <= s_GpuLargeContactIslandMaxBodies && comp.contactCount <= s_GpuLargeContactIslandMaxContacts){
+            else if(allowGpuIslandKernel && !comp.hasAwakeKinematic && comp.jointCount == 0u && comp.contactCount > 0u && comp.bodyCount <= s_GpuLargeContactIslandMaxBodies && comp.contactCount <= s_GpuLargeContactIslandMaxContacts){
                 gpuCompKind[ci] = 5u;
                 sortedLargeContactIslands.push_back(ci);
             }
-            else if(!comp.hasAwakeKinematic && comp.jointCount > 0u && comp.jointCount <= s_GpuJointIslandMaxJoints && comp.bodyCount <= s_GpuIslandMaxBodies && comp.contactCount <= s_GpuJointIslandMaxContacts){
+            else if(allowGpuIslandKernel && !comp.hasAwakeKinematic && comp.jointCount > 0u && comp.jointCount <= s_GpuJointIslandMaxJoints && comp.bodyCount <= s_GpuIslandMaxBodies && comp.contactCount <= s_GpuJointIslandMaxContacts){
                 gpuCompKind[ci] = 2u;
                 sortedJointIslands.push_back(ci);
             }
@@ -9218,7 +9400,6 @@ void UpdateShockPerPointFrictionMass(
     MatrixSingle effInvIBMat = MatrixSingle(0.0f);
     if(hasB)
         effInvIBMat = Matrix3MaskAngularLocks(Matrix3FromSymMat3(outSc.invIB), flagsB);
-    outCache.pointTangents.resize(count);
     for(u32 i = 0u; i < count; ++i){
         mut ManifoldConstraintPoint pt = outSc.points[i];
         mut ContactPointTangentCache ptTan = outCache.pointTangents[i];
@@ -9251,6 +9432,93 @@ void UpdateShockPerPointFrictionMass(
         ptTan.irt1B = f32x4(ptIrt1B, 0.0f);
         ptTan.irt2B = f32x4(ptIrt2B, 0.0f);
     }
+}
+
+void RecomputeFrozenSingleBodyShockMass(
+    in b8 activeIsA,
+    in u32 flagsA,
+    in u32 flagsB,
+    in VectorSingle n,
+    in VectorSingle t1,
+    in VectorSingle t2,
+    in u32 count,
+    mut ContactConstraint outSc,
+    mut ContactConstraintStepCache outCache
+){
+    f32 invMassActive = outSc.invMassB;
+    u32 flagsActive = flagsB;
+    VectorSingle cActive = VectorSingle(outSc.centerBTwistImpulse, 0.0f);
+    VectorSingle invI_n = VectorSingle(outCache.invIB_n);
+    VectorSingle irt1 = VectorSingle(outCache.irt1B);
+    VectorSingle irt2 = VectorSingle(outCache.irt2B);
+    if(activeIsA){
+        invMassActive = outSc.invMassA;
+        flagsActive = flagsA;
+        cActive = VectorSingle(outSc.centerATwistMass, 0.0f);
+        invI_n = VectorSingle(outCache.invIA_n);
+        irt1 = VectorSingle(outCache.irt1A);
+        irt2 = VectorSingle(outCache.irt2A);
+    }
+
+    if(outSc.rollingResistance > 0.0f){
+        if(activeIsA)
+            outCache.rollingMass = ComputeTangentPlaneRollingMass(outSc.invIA, SymMat3(), t1, t2);
+        else
+            outCache.rollingMass = ComputeTangentPlaneRollingMass(SymMat3(), outSc.invIB, t1, t2);
+    }
+
+    const f32 baseLinN = LinearInvMassDot(n, n, invMassActive, flagsActive);
+    for(u32 i = 0u; i < count; ++i){
+        f32 kN = baseLinN;
+        if(activeIsA){
+            outCache.points[i].invIB_rnB = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            kN += Vector3Dot(VectorSingle(outCache.points[i].rnACachedSep, 0.0f), VectorSingle(outCache.points[i].invIA_rnA)).x;
+        }
+        else{
+            outCache.points[i].invIA_rnA = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            kN += Vector3Dot(VectorSingle(outCache.points[i].rnB), VectorSingle(outCache.points[i].invIB_rnB)).x;
+        }
+        if(kN > 1.0e-12f)
+            outSc.points[i].normalMass = 1.0f / kN;
+        else
+            outSc.points[i].normalMass = 0.0f;
+    }
+
+    if(outSc.usePerPointFriction){
+        UpdateShockPerPointFrictionMass(activeIsA, !activeIsA, flagsA, flagsB, t1, t2, count, outSc, outCache);
+        return;
+    }
+
+    const VectorSingle rt1 = Cross(cActive, t1);
+    const VectorSingle rt2 = Cross(cActive, t2);
+    const f32 k00 = LinearInvMassDot(t1, t1, invMassActive, flagsActive) + Vector3Dot(rt1, irt1).x;
+    const f32 k01 = LinearInvMassDot(t1, t2, invMassActive, flagsActive) + Vector3Dot(rt1, irt2).x;
+    const f32 k11 = LinearInvMassDot(t2, t2, invMassActive, flagsActive) + Vector3Dot(rt2, irt2).x;
+    const f32 det = k00 * k11 - k01 * k01;
+    if(IsFinite(VectorSingle(det)) && Abs(VectorSingle(det)).x > 1.0e-18f){
+        const f32 invDet = 1.0f / det;
+        outSc.tangentMass00 = k11 * invDet;
+        outSc.tangentMass01 = -k01 * invDet;
+        outSc.tangentMass11 = k00 * invDet;
+    }
+    else{
+        if(k00 > 1.0e-12f)
+            outSc.tangentMass00 = 1.0f / k00;
+        else
+            outSc.tangentMass00 = 0.0f;
+        outSc.tangentMass01 = 0.0f;
+        if(k11 > 1.0e-12f)
+            outSc.tangentMass11 = 1.0f / k11;
+        else
+            outSc.tangentMass11 = 0.0f;
+    }
+    f32 twistMassVal = 0.0f;
+    if(outSc.maxLeverArm > 0.0f){
+        const f32 kTwist = Vector3Dot(n, invI_n).x;
+        if(kTwist > 1.0e-12f)
+            twistMassVal = 1.0f / kTwist;
+    }
+    outSc.centerATwistMass.w = twistMassVal;
 }
 
 void PrepareFrozenShockConstraint(
@@ -9288,55 +9556,6 @@ void PrepareFrozenShockConstraint(
         outCache.invIA_n = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         outCache.irt1A = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         outCache.irt2A = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-        if(outSc.rollingResistance > 0.0f)
-            outCache.rollingMass = ComputeTangentPlaneRollingMass(SymMat3(), outSc.invIB, t1, t2);
-        const f32 baseLinN = LinearInvMassDot(n, n, outSc.invMassB, flagsB);
-        for(u32 i = 0u; i < count; ++i){
-            outCache.points[i].invIA_rnA = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-            const f32 kN = baseLinN + Vector3Dot(VectorSingle(outCache.points[i].rnB), VectorSingle(outCache.points[i].invIB_rnB)).x;
-            if(kN > 1.0e-12f)
-                outSc.points[i].normalMass = 1.0f / kN;
-            else
-                outSc.points[i].normalMass = 0.0f;
-        }
-        if(outSc.usePerPointFriction){
-            UpdateShockPerPointFrictionMass(false, true, flagsA, flagsB, t1, t2, count, outSc, outCache);
-        }
-        else{
-            const VectorSingle cB = VectorSingle(outSc.centerBTwistImpulse, 0.0f);
-            const VectorSingle rt1B = Cross(cB, t1);
-            const VectorSingle rt2B = Cross(cB, t2);
-            const VectorSingle irt1B = VectorSingle(outCache.irt1B);
-            const VectorSingle irt2B = VectorSingle(outCache.irt2B);
-            const f32 k00 = LinearInvMassDot(t1, t1, outSc.invMassB, flagsB) + Vector3Dot(rt1B, irt1B).x;
-            const f32 k01 = LinearInvMassDot(t1, t2, outSc.invMassB, flagsB) + Vector3Dot(rt1B, irt2B).x;
-            const f32 k11 = LinearInvMassDot(t2, t2, outSc.invMassB, flagsB) + Vector3Dot(rt2B, irt2B).x;
-            const f32 det = k00 * k11 - k01 * k01;
-            if(IsFinite(VectorSingle(det)) && Abs(VectorSingle(det)).x > 1.0e-18f){
-                const f32 invDet = 1.0f / det;
-                outSc.tangentMass00 = k11 * invDet;
-                outSc.tangentMass01 = -k01 * invDet;
-                outSc.tangentMass11 = k00 * invDet;
-            }
-            else{
-                if(k00 > 1.0e-12f)
-                    outSc.tangentMass00 = 1.0f / k00;
-                else
-                    outSc.tangentMass00 = 0.0f;
-                outSc.tangentMass01 = 0.0f;
-                if(k11 > 1.0e-12f)
-                    outSc.tangentMass11 = 1.0f / k11;
-                else
-                    outSc.tangentMass11 = 0.0f;
-            }
-            f32 twistMassVal = 0.0f;
-            if(outSc.maxLeverArm > 0.0f){
-                const f32 kTwist = Vector3Dot(n, VectorSingle(outCache.invIB_n)).x;
-                if(kTwist > 1.0e-12f)
-                    twistMassVal = 1.0f / kTwist;
-            }
-            outSc.centerATwistMass.w = twistMassVal;
-        }
     }
     else{
         outSc.invMassB = 0.0f;
@@ -9344,56 +9563,8 @@ void PrepareFrozenShockConstraint(
         outCache.invIB_n = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         outCache.irt1B = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         outCache.irt2B = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-        if(outSc.rollingResistance > 0.0f)
-            outCache.rollingMass = ComputeTangentPlaneRollingMass(outSc.invIA, SymMat3(), t1, t2);
-        const f32 baseLinN = LinearInvMassDot(n, n, outSc.invMassA, flagsA);
-        for(u32 i = 0u; i < count; ++i){
-            outCache.points[i].invIB_rnB = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-            const f32 kN = baseLinN + Vector3Dot(VectorSingle(outCache.points[i].rnACachedSep, 0.0f), VectorSingle(outCache.points[i].invIA_rnA)).x;
-            if(kN > 1.0e-12f)
-                outSc.points[i].normalMass = 1.0f / kN;
-            else
-                outSc.points[i].normalMass = 0.0f;
-        }
-        if(outSc.usePerPointFriction){
-            UpdateShockPerPointFrictionMass(true, false, flagsA, flagsB, t1, t2, count, outSc, outCache);
-        }
-        else{
-            const VectorSingle cA = VectorSingle(outSc.centerATwistMass, 0.0f);
-            const VectorSingle rt1A = Cross(cA, t1);
-            const VectorSingle rt2A = Cross(cA, t2);
-            const VectorSingle irt1A = VectorSingle(outCache.irt1A);
-            const VectorSingle irt2A = VectorSingle(outCache.irt2A);
-            const f32 k00 = LinearInvMassDot(t1, t1, outSc.invMassA, flagsA) + Vector3Dot(rt1A, irt1A).x;
-            const f32 k01 = LinearInvMassDot(t1, t2, outSc.invMassA, flagsA) + Vector3Dot(rt1A, irt2A).x;
-            const f32 k11 = LinearInvMassDot(t2, t2, outSc.invMassA, flagsA) + Vector3Dot(rt2A, irt2A).x;
-            const f32 det = k00 * k11 - k01 * k01;
-            if(IsFinite(VectorSingle(det)) && Abs(VectorSingle(det)).x > 1.0e-18f){
-                const f32 invDet = 1.0f / det;
-                outSc.tangentMass00 = k11 * invDet;
-                outSc.tangentMass01 = -k01 * invDet;
-                outSc.tangentMass11 = k00 * invDet;
-            }
-            else{
-                if(k00 > 1.0e-12f)
-                    outSc.tangentMass00 = 1.0f / k00;
-                else
-                    outSc.tangentMass00 = 0.0f;
-                outSc.tangentMass01 = 0.0f;
-                if(k11 > 1.0e-12f)
-                    outSc.tangentMass11 = 1.0f / k11;
-                else
-                    outSc.tangentMass11 = 0.0f;
-            }
-            f32 twistMassVal = 0.0f;
-            if(outSc.maxLeverArm > 0.0f){
-                const f32 kTwist = Vector3Dot(n, VectorSingle(outCache.invIA_n)).x;
-                if(kTwist > 1.0e-12f)
-                    twistMassVal = 1.0f / kTwist;
-            }
-            outSc.centerATwistMass.w = twistMassVal;
-        }
     }
+    RecomputeFrozenSingleBodyShockMass(!supportIsA, flagsA, flagsB, n, t1, t2, count, outSc, outCache);
 }
 
 void CopyShockImpulsesBack(in ContactConstraint sc, mut ContactConstraint c){
@@ -9442,67 +9613,18 @@ u32 ResolveShockBodyLevelFlat(in u32 bodyStateIdx, in u32 dynBit, in Vector<Body
     return cast<u32>(dynLevels[bodyStateIdx]);
 }
 
-void ApplyShockPropagationPass(
-    in VectorSingle gravity,
-    in f32 invH,
-    in b8 enableBlockSolver,
-    in u32 subStepStage,
-    in Span<u32> movingKinSlots,
-    in Span<BodyState> movingKinStates,
-    in u32 kinStride,
-    mut Vector<BodyState> states,
-    mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
-    in Array<Vector<ContactConstraintStepCache>, s_GraphColorCount> colorCaches,
-    mut Vector<ContactConstraint> linearConstraints,
-    in Vector<ContactConstraintStepCache> linearCaches,
-    mut Vector<ContactConstraint> extraConstraints,
-    in Vector<ContactConstraintStepCache> extraCaches,
-    in u32 linearCount,
-    in usize extraStart,
-    in usize extraEnd,
-    in Span<CpuContactSlotRef> colorSlotSlice,
+b8 ComputeShockGroundedCandidates(
+    in Vector<BodyState> states,
+    in u32 dynBit,
     mut Vector<u8> shockDynLevels,
-    mut Vector<u32> shockCandidates,
-    mut Vector<u64> shockCandidatePairs,
+    in Vector<u32> shockCandidates,
+    in Vector<u64> shockCandidatePairs,
     mut Vector<u32> shockGroundedRefs,
     mut Vector<ContactConstraint> shockConstraints,
     mut Vector<ContactConstraintStepCache> shockCaches
 ){
-    if(Vector3LengthSq(VectorSingle(gravity, 0.0f)).x <= 1.0e-8f)
-        return;
-    const VectorSingle upDir = SafeNormalizeVec3(-VectorSingle(gravity, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
-
-    shockCandidates.clear();
-    shockCandidatePairs.clear();
-    shockGroundedRefs.clear();
-    if(!colorSlotSlice.empty()){
-        const usize cap = colorSlotSlice.size() + (extraEnd - extraStart);
-        shockCandidates.reserve(cap);
-        shockCandidatePairs.reserve(cap);
-        for(usize si = 0u; si < colorSlotSlice.size(); ++si){
-            const CpuContactSlotRef sRef = colorSlotSlice[si];
-            RegisterShockPropagationCandidatePacked(colorConstraints[sRef.color][sRef.index], 0u, sRef.color, sRef.index, upDir, dynBit, states, shockCandidates, shockCandidatePairs);
-        }
-    }
-    else if(linearCount > 0u){
-        const usize cap = cast<usize>(linearCount) + (extraEnd - extraStart);
-        shockCandidates.reserve(cap);
-        shockCandidatePairs.reserve(cap);
-        for(u32 i = 0u; i < linearCount; ++i)
-            RegisterShockPropagationCandidatePacked(linearConstraints[i], 1u, 0u, i, upDir, dynBit, states, shockCandidates, shockCandidatePairs);
-    }
-    else{
-        for(usize c = 0u; c < s_GraphColorCount; ++c){
-            for(usize idx = 0u; idx < colorConstraints[c].size(); ++idx)
-                RegisterShockPropagationCandidatePacked(colorConstraints[c][idx], 0u, cast<u32>(c), cast<u32>(idx), upDir, dynBit, states, shockCandidates, shockCandidatePairs);
-        }
-    }
-    for(usize ei = extraStart; ei < extraEnd; ++ei)
-        RegisterShockPropagationCandidatePacked(extraConstraints[ei], 2u, 0u, cast<u32>(ei), upDir, dynBit, states, shockCandidates, shockCandidatePairs);
-
     if(shockCandidates.empty())
-        return;
+        return false;
 
     if(shockDynLevels.size() < states.size())
         shockDynLevels.resize(states.size(), 255u);
@@ -9568,7 +9690,7 @@ void ApplyShockPropagationPass(
     }
 
     if(shockGroundedRefs.empty())
-        return;
+        return false;
 
     if(shockGroundedRefs.size() > 1u){
         in Vector<u32> candsRef = shockCandidates;
@@ -9586,7 +9708,87 @@ void ApplyShockPropagationPass(
         shockConstraints.resize(gCount);
     if(shockCaches.size() < gCount)
         shockCaches.resize(gCount);
+    return true;
+}
 
+void RunShockPropagationSubSteps(
+    in f32 invH,
+    in b8 enableBlockSolver,
+    in b8 enableSplitImpulse,
+    in b8 enableXpbdContacts,
+    in f32 xpbdAlpha,
+    in u32 subStepStage,
+    in Span<u32> movingKinSlots,
+    in Span<BodyState> movingKinStates,
+    in u32 kinStride,
+    in usize gCount,
+    mut Vector<BodyState> states,
+    mut Vector<ContactConstraint> shockConstraints,
+    mut Vector<ContactConstraintStepCache> shockCaches
+){
+    for(u32 pass = 0u; pass < 2u; ++pass){
+        const b8 reuseCachedSep = (pass > 0u);
+        for(usize gi = 0u; gi < gCount; ++gi)
+            SolveContactConstraintCachedWithKinematics(states, shockConstraints[gi], shockCaches[gi], invH, true, reuseCachedSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStepStage);
+    }
+}
+
+void ApplyShockPropagationColorPass(
+    in VectorSingle gravity,
+    in f32 invH,
+    in b8 enableBlockSolver,
+    in b8 enableSplitImpulse,
+    in b8 enableXpbdContacts,
+    in f32 xpbdAlpha,
+    in u32 subStepStage,
+    in Span<u32> movingKinSlots,
+    in Span<BodyState> movingKinStates,
+    in u32 kinStride,
+    mut Vector<BodyState> states,
+    mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
+    in Array<Vector<ContactConstraintStepCache>, s_GraphColorCount> colorCaches,
+    mut Vector<ContactConstraint> extraConstraints,
+    in Vector<ContactConstraintStepCache> extraCaches,
+    in usize extraStart,
+    in usize extraEnd,
+    in Span<CpuContactSlotRef> colorSlotSlice,
+    mut Vector<u8> shockDynLevels,
+    mut Vector<u32> shockCandidates,
+    mut Vector<u64> shockCandidatePairs,
+    mut Vector<u32> shockGroundedRefs,
+    mut Vector<ContactConstraint> shockConstraints,
+    mut Vector<ContactConstraintStepCache> shockCaches
+){
+    if(Vector3LengthSq(VectorSingle(gravity, 0.0f)).x <= 1.0e-8f)
+        return;
+    const VectorSingle upDir = SafeNormalizeVec3(-VectorSingle(gravity, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
+
+    shockCandidates.clear();
+    shockCandidatePairs.clear();
+    shockGroundedRefs.clear();
+    if(!colorSlotSlice.empty()){
+        const usize cap = colorSlotSlice.size() + (extraEnd - extraStart);
+        shockCandidates.reserve(cap);
+        shockCandidatePairs.reserve(cap);
+        for(usize si = 0u; si < colorSlotSlice.size(); ++si){
+            const CpuContactSlotRef sRef = colorSlotSlice[si];
+            RegisterShockPropagationCandidatePacked(colorConstraints[sRef.color][sRef.index], 0u, sRef.color, sRef.index, upDir, dynBit, states, shockCandidates, shockCandidatePairs);
+        }
+    }
+    else{
+        for(usize c = 0u; c < s_GraphColorCount; ++c){
+            for(usize idx = 0u; idx < colorConstraints[c].size(); ++idx)
+                RegisterShockPropagationCandidatePacked(colorConstraints[c][idx], 0u, cast<u32>(c), cast<u32>(idx), upDir, dynBit, states, shockCandidates, shockCandidatePairs);
+        }
+    }
+    for(usize ei = extraStart; ei < extraEnd; ++ei)
+        RegisterShockPropagationCandidatePacked(extraConstraints[ei], 2u, 0u, cast<u32>(ei), upDir, dynBit, states, shockCandidates, shockCandidatePairs);
+
+    if(!ComputeShockGroundedCandidates(states, dynBit, shockDynLevels, shockCandidates, shockCandidatePairs, shockGroundedRefs, shockConstraints, shockCaches))
+        return;
+
+    const usize gCount = shockGroundedRefs.size();
     for(usize gi = 0u; gi < gCount; ++gi){
         const u32 cand = shockCandidates[shockGroundedRefs[gi] & 0xffffffu];
         const b8 supportIsA = (cand & 0x80000000u) != 0u;
@@ -9595,17 +9797,11 @@ void ApplyShockPropagationPass(
         const u32 refIdx = cand & 0x00ffffffu;
         if(kind == 0u)
             PrepareFrozenShockConstraint(states, colorConstraints[color][refIdx], colorCaches[color][refIdx], supportIsA, shockConstraints[gi], shockCaches[gi]);
-        else if(kind == 1u)
-            PrepareFrozenShockConstraint(states, linearConstraints[refIdx], linearCaches[refIdx], supportIsA, shockConstraints[gi], shockCaches[gi]);
         else
             PrepareFrozenShockConstraint(states, extraConstraints[refIdx], extraCaches[refIdx], supportIsA, shockConstraints[gi], shockCaches[gi]);
     }
 
-    for(u32 pass = 0u; pass < 2u; ++pass){
-        const b8 reuseCachedSep = (pass > 0u);
-        for(usize gi = 0u; gi < gCount; ++gi)
-            SolveContactConstraintCachedWithKinematics(states, shockConstraints[gi], shockCaches[gi], invH, true, reuseCachedSep, enableBlockSolver, movingKinSlots, movingKinStates, kinStride, subStepStage);
-    }
+    RunShockPropagationSubSteps(invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, subStepStage, movingKinSlots, movingKinStates, kinStride, gCount, states, shockConstraints, shockCaches);
 
     for(usize gi = 0u; gi < gCount; ++gi){
         const u32 cand = shockCandidates[shockGroundedRefs[gi] & 0xffffffu];
@@ -9614,7 +9810,75 @@ void ApplyShockPropagationPass(
         const u32 refIdx = cand & 0x00ffffffu;
         if(kind == 0u)
             CopyShockImpulsesBack(shockConstraints[gi], colorConstraints[color][refIdx]);
-        else if(kind == 1u)
+        else
+            CopyShockImpulsesBack(shockConstraints[gi], extraConstraints[refIdx]);
+    }
+}
+
+void ApplyShockPropagationLinearPass(
+    in VectorSingle gravity,
+    in f32 invH,
+    in b8 enableBlockSolver,
+    in b8 enableSplitImpulse,
+    in b8 enableXpbdContacts,
+    in f32 xpbdAlpha,
+    in u32 subStepStage,
+    in Span<u32> movingKinSlots,
+    in Span<BodyState> movingKinStates,
+    in u32 kinStride,
+    mut Vector<BodyState> states,
+    mut Vector<ContactConstraint> linearConstraints,
+    in Vector<ContactConstraintStepCache> linearCaches,
+    mut Vector<ContactConstraint> extraConstraints,
+    in Vector<ContactConstraintStepCache> extraCaches,
+    in u32 linearCount,
+    in usize extraStart,
+    in usize extraEnd,
+    mut Vector<u8> shockDynLevels,
+    mut Vector<u32> shockCandidates,
+    mut Vector<u64> shockCandidatePairs,
+    mut Vector<u32> shockGroundedRefs,
+    mut Vector<ContactConstraint> shockConstraints,
+    mut Vector<ContactConstraintStepCache> shockCaches
+){
+    if(Vector3LengthSq(VectorSingle(gravity, 0.0f)).x <= 1.0e-8f)
+        return;
+    const VectorSingle upDir = SafeNormalizeVec3(-VectorSingle(gravity, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
+
+    shockCandidates.clear();
+    shockCandidatePairs.clear();
+    shockGroundedRefs.clear();
+    const usize cap = cast<usize>(linearCount) + (extraEnd - extraStart);
+    shockCandidates.reserve(cap);
+    shockCandidatePairs.reserve(cap);
+    for(u32 i = 0u; i < linearCount; ++i)
+        RegisterShockPropagationCandidatePacked(linearConstraints[i], 1u, 0u, i, upDir, dynBit, states, shockCandidates, shockCandidatePairs);
+    for(usize ei = extraStart; ei < extraEnd; ++ei)
+        RegisterShockPropagationCandidatePacked(extraConstraints[ei], 2u, 0u, cast<u32>(ei), upDir, dynBit, states, shockCandidates, shockCandidatePairs);
+
+    if(!ComputeShockGroundedCandidates(states, dynBit, shockDynLevels, shockCandidates, shockCandidatePairs, shockGroundedRefs, shockConstraints, shockCaches))
+        return;
+
+    const usize gCount = shockGroundedRefs.size();
+    for(usize gi = 0u; gi < gCount; ++gi){
+        const u32 cand = shockCandidates[shockGroundedRefs[gi] & 0xffffffu];
+        const b8 supportIsA = (cand & 0x80000000u) != 0u;
+        const u32 kind = (cand >> 29u) & 3u;
+        const u32 refIdx = cand & 0x00ffffffu;
+        if(kind == 1u)
+            PrepareFrozenShockConstraint(states, linearConstraints[refIdx], linearCaches[refIdx], supportIsA, shockConstraints[gi], shockCaches[gi]);
+        else
+            PrepareFrozenShockConstraint(states, extraConstraints[refIdx], extraCaches[refIdx], supportIsA, shockConstraints[gi], shockCaches[gi]);
+    }
+
+    RunShockPropagationSubSteps(invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, subStepStage, movingKinSlots, movingKinStates, kinStride, gCount, states, shockConstraints, shockCaches);
+
+    for(usize gi = 0u; gi < gCount; ++gi){
+        const u32 cand = shockCandidates[shockGroundedRefs[gi] & 0xffffffu];
+        const u32 kind = (cand >> 29u) & 3u;
+        const u32 refIdx = cand & 0x00ffffffu;
+        if(kind == 1u)
             CopyShockImpulsesBack(shockConstraints[gi], linearConstraints[refIdx]);
         else
             CopyShockImpulsesBack(shockConstraints[gi], extraConstraints[refIdx]);
@@ -9628,10 +9892,12 @@ void ComputeRangeSolverIterations(
     in usize bodyStart,
     in usize bodyEnd,
     mut u32 outVelIters,
-    mut u32 outProjIters
+    mut u32 outProjIters,
+    mut u32 outContactPosIters
 ){
     outVelIters = 1u;
     outProjIters = 4u;
+    outContactPosIters = 0u;
     if(world.m_customSolverIterBodyCount == 0u)
         return;
     for(usize bi = bodyStart; bi < bodyEnd; ++bi){
@@ -9642,6 +9908,8 @@ void ComputeRangeSolverIterations(
             outVelIters = cast<u32>(b.minVelocityIterations);
         if(cast<u32>(b.minPositionIterations) > outProjIters)
             outProjIters = cast<u32>(b.minPositionIterations);
+        if(cast<u32>(b.minPositionIterations) > outContactPosIters)
+            outContactPosIters = cast<u32>(b.minPositionIterations);
     }
 }
 
@@ -9708,10 +9976,16 @@ void SolveSingleComponentBatchCpu(
     }
 
     const b8 enableBlockSolver = world.m_def.enableBlockSolver;
+    const b8 enableSplitImpulse = world.m_def.enableSplitImpulse;
+    const b8 enableXpbdContacts = world.m_def.enableXpbdContacts;
+    f32 xpbdAlpha = 0.0f;
+    if(enableXpbdContacts && world.m_def.contactCompliance > 0.0f)
+        xpbdAlpha = world.m_def.contactCompliance * invH * invH;
     const f32 defaultMaxAngSpeed = s_MaxRotation * invH;
     u32 velIters = 1u;
     u32 projIters = 4u;
-    ComputeRangeSolverIterations(world, Span<BodySim>(sims), compBodyIndices, cast<usize>(bodyStart), cast<usize>(bodyEnd), velIters, projIters);
+    u32 contactPosIters = 0u;
+    ComputeRangeSolverIterations(world, Span<BodySim>(sims), compBodyIndices, cast<usize>(bodyStart), cast<usize>(bodyEnd), velIters, projIters, contactPosIters);
     for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
         for(u32 bi = bodyStart; bi < bodyEnd; ++bi)
             IntegrateBodyVelocitiesRange(Span<Body>(world.m_bodies), sims, states, gravity, h, maxLinVel, defaultMaxAngSpeed, cast<usize>(compBodyIndices[bi]));
@@ -9746,10 +10020,10 @@ void SolveSingleComponentBatchCpu(
         for(u32 vIter = 0u; vIter < velIters; ++vIter){
             for(u32 ci = contactStart; ci < contactEnd; ++ci){
                 const CpuContactSlotRef ref = compContactSlots[ci];
-                SolveContactConstraintCachedWithKinematics(states, colorConstraints[ref.color][ref.index], colorCaches[ref.color][ref.index], invH, true, true, enableBlockSolver, movingKinSlots, movingKinStates, kinStride, subStep);
+                SolveContactConstraintCachedWithKinematics(states, colorConstraints[ref.color][ref.index], colorCaches[ref.color][ref.index], invH, true, true, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStep);
             }
             for(usize ei = extraStart; ei < extraEnd; ++ei)
-                SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, true, true, enableBlockSolver, movingKinSlots, movingKinStates, kinStride, subStep);
+                SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, true, true, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStep);
             for(u32 ji = jointStart; ji < jointEnd; ++ji){
                 const u32 jointIdx = compJointIndices[ji];
                 SolveJointConstraintCachedWithExtraWithKinematics(states, jointConstraints[jointIdx], jointCaches[jointIdx], h, true, world.m_jointExtraData, movingKinSlots, movingKinStates, kinStride, subStep);
@@ -9764,15 +10038,33 @@ void SolveSingleComponentBatchCpu(
             const b8 postReuseSep = (vIter > 0u);
             for(u32 ci = contactStart; ci < contactEnd; ++ci){
                 const CpuContactSlotRef ref = compContactSlots[ci];
-                SolveContactConstraintCachedWithKinematics(states, colorConstraints[ref.color][ref.index], colorCaches[ref.color][ref.index], invH, false, postReuseSep, enableBlockSolver, movingKinSlots, movingKinStates, kinStride, postStage);
+                SolveContactConstraintCachedWithKinematics(states, colorConstraints[ref.color][ref.index], colorCaches[ref.color][ref.index], invH, false, postReuseSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, postStage);
             }
             for(usize ei = extraStart; ei < extraEnd; ++ei)
-                SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, false, postReuseSep, enableBlockSolver, movingKinSlots, movingKinStates, kinStride, postStage);
+                SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, false, postReuseSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, postStage);
             for(u32 ji = jointStart; ji < jointEnd; ++ji){
                 const u32 jointIdx = compJointIndices[ji];
                 SolveJointConstraintCachedWithExtraWithKinematics(states, jointConstraints[jointIdx], jointCaches[jointIdx], h, false, world.m_jointExtraData, movingKinSlots, movingKinStates, kinStride, postStage);
             }
         }
+    }
+
+    u32 effectiveContactPosIters = contactPosIters;
+    if((enableSplitImpulse || enableXpbdContacts) && effectiveContactPosIters < 2u)
+        effectiveContactPosIters = 2u;
+    for(u32 posIter = 0u; posIter < effectiveContactPosIters; ++posIter){
+        b8 anyContactPosProjected = false;
+        for(u32 ci = contactStart; ci < contactEnd; ++ci){
+            const CpuContactSlotRef ref = compContactSlots[ci];
+            if(ProjectContactConstraintPositionWithKinematics(states, colorConstraints[ref.color][ref.index], colorCaches[ref.color][ref.index], enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStepCount))
+                anyContactPosProjected = true;
+        }
+        for(usize ei = extraStart; ei < extraEnd; ++ei){
+            if(ProjectContactConstraintPositionWithKinematics(states, extraConstraints[ei], extraCaches[ei], enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStepCount))
+                anyContactPosProjected = true;
+        }
+        if(!anyContactPosProjected)
+            break;
     }
 
     for(u32 projIter = 0u; projIter < projIters; ++projIter){
@@ -9788,7 +10080,7 @@ void SolveSingleComponentBatchCpu(
 
     if(world.m_def.enableShockPropagation){
         const Span<CpuContactSlotRef> compSlotSlice = Span<CpuContactSlotRef>(compContactSlots.data() + cast<usize>(contactStart), cast<usize>(contactEnd - contactStart));
-        ApplyShockPropagationPass(gravity, invH, enableBlockSolver, subStepCount, movingKinSlots, movingKinStates, kinStride, states, colorConstraints, colorCaches, bucketScratch.unusedShockLinearConstraints, bucketScratch.unusedShockLinearCaches, extraConstraints, extraCaches, 0u, extraStart, extraEnd, compSlotSlice, bucketScratch.shockDynLevels, bucketScratch.shockCandidates, bucketScratch.shockCandidatePairs, bucketScratch.shockGroundedRefs, bucketScratch.shockConstraints, bucketScratch.shockCaches);
+        ApplyShockPropagationColorPass(gravity, invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, subStepCount, movingKinSlots, movingKinStates, kinStride, states, colorConstraints, colorCaches, extraConstraints, extraCaches, extraStart, extraEnd, compSlotSlice, bucketScratch.shockDynLevels, bucketScratch.shockCandidates, bucketScratch.shockCandidatePairs, bucketScratch.shockGroundedRefs, bucketScratch.shockConstraints, bucketScratch.shockCaches);
     }
 
     for(usize ei = extraStart; ei < extraEnd; ++ei)
@@ -9835,6 +10127,43 @@ void SolveSingleComponentBatchCpu(
     }
     for(u32 bi = bodyStart; bi < bodyEnd; ++bi)
         FinalizeAwakeBodyAt(world, dt, cast<usize>(compBodyIndices[bi]));
+}
+
+void GatherJointAwakeDynamicIndices(
+    in JointConstraint jc,
+    in Span<BodyState> statesView,
+    in u32 dynBit,
+    mut Array<u32, 4u> outIndices,
+    mut u32 outCount
+){
+    outCount = 0u;
+    Array<u32, 4u> raw;
+    raw[0u] = jc.indexA;
+    raw[1u] = jc.indexB;
+    if(jc.hasRefA)
+        raw[2u] = jc.indexRefA;
+    else
+        raw[2u] = s_NullIndex;
+    if(jc.hasRefB)
+        raw[3u] = jc.indexRefB;
+    else
+        raw[3u] = s_NullIndex;
+    for(u32 k = 0u; k < 4u; ++k){
+        const u32 idx = raw[k];
+        if(idx != s_NullIndex && idx < statesView.size() && ((statesView[idx].flags() & dynBit) != 0u)){
+            b8 dup = false;
+            for(u32 p = 0u; p < outCount; ++p){
+                if(outIndices[p] == idx){
+                    dup = true;
+                    break;
+                }
+            }
+            if(!dup){
+                outIndices[outCount] = idx;
+                ++outCount;
+            }
+        }
+    }
 }
 
 void RecordComponentCrossIslandEdge(
@@ -10060,7 +10389,13 @@ Expected<b8> TrySolvePartitionComponentsParallelCpu(
 
     for(usize ji = 0u; ji < jointConstraints.size(); ++ji){
         in JointConstraint jc = jointConstraints[ji];
-        RecordComponentCrossIslandEdge(world, simsView, statesView, dynBit, jc.indexA, jc.indexB, awakeIslandCount, canTryIslandFastPath, crossIslandEdges);
+        Array<u32, 4u> jIndices;
+        u32 jIdxCount = 0u;
+        GatherJointAwakeDynamicIndices(jc, statesView, dynBit, jIndices, jIdxCount);
+        for(u32 a = 0u; a + 1u < jIdxCount; ++a){
+            for(u32 b = a + 1u; b < jIdxCount; ++b)
+                RecordComponentCrossIslandEdge(world, simsView, statesView, dynBit, jIndices[a], jIndices[b], awakeIslandCount, canTryIslandFastPath, crossIslandEdges);
+        }
     }
 
     if(dynCount + totalContacts + jointConstraints.size() < 48u)
@@ -10141,13 +10476,18 @@ Expected<b8> TrySolvePartitionComponentsParallelCpu(
 
         for(usize ji = 0u; ji < jointConstraints.size(); ++ji){
             in JointConstraint jc = jointConstraints[ji];
-            const u32 idxA = jc.indexA;
-            const u32 idxB = jc.indexB;
-            if(idxA != s_NullIndex && idxB != s_NullIndex){
-                const u32 locA = awakeToLocal[idxA];
-                const u32 locB = awakeToLocal[idxB];
-                if(locA != s_NullIndex && locB != s_NullIndex)
-                    JoinDisjointSets(cast<isize>(locA), cast<isize>(locB), dsuParents, dsuRanks);
+            Array<u32, 4u> jIndices;
+            u32 jIdxCount = 0u;
+            GatherJointAwakeDynamicIndices(jc, statesView, dynBit, jIndices, jIdxCount);
+            u32 anchorLoc = s_NullIndex;
+            for(u32 a = 0u; a < jIdxCount; ++a){
+                const u32 loc = awakeToLocal[jIndices[a]];
+                if(loc == s_NullIndex)
+                    continue;
+                if(anchorLoc == s_NullIndex)
+                    anchorLoc = loc;
+                else
+                    JoinDisjointSets(cast<isize>(anchorLoc), cast<isize>(loc), dsuParents, dsuRanks);
             }
         }
 
@@ -10247,11 +10587,15 @@ Expected<b8> TrySolvePartitionComponentsParallelCpu(
     compJointOffsets.resize(compCount + 1u, 0u);
     for(usize ji = 0u; ji < jointConstraints.size(); ++ji){
         in JointConstraint jc = jointConstraints[ji];
+        Array<u32, 4u> jIndices;
+        u32 jIdxCount = 0u;
+        GatherJointAwakeDynamicIndices(jc, statesView, dynBit, jIndices, jIdxCount);
         u32 loc = s_NullIndex;
-        if(jc.indexA != s_NullIndex)
-            loc = awakeToLocal[jc.indexA];
-        if(loc == s_NullIndex && jc.indexB != s_NullIndex)
-            loc = awakeToLocal[jc.indexB];
+        for(u32 a = 0u; a < jIdxCount; ++a){
+            loc = awakeToLocal[jIndices[a]];
+            if(loc != s_NullIndex)
+                break;
+        }
         if(loc == s_NullIndex)
             continue;
         const u32 compIdx = dynBodyComps[loc];
@@ -10399,10 +10743,16 @@ b8 SolvePartitionSubStepsCpuImpl(
     }
 
     const b8 enableBlockSolver = world.m_def.enableBlockSolver;
+    const b8 enableSplitImpulse = world.m_def.enableSplitImpulse;
+    const b8 enableXpbdContacts = world.m_def.enableXpbdContacts;
+    f32 xpbdAlpha = 0.0f;
+    if(enableXpbdContacts && world.m_def.contactCompliance > 0.0f)
+        xpbdAlpha = world.m_def.contactCompliance * invH * invH;
     const Span<Body> bodiesSpan = Span<Body>(world.m_bodies);
     u32 velIters = 1u;
     u32 projIters = 4u;
-    ComputeRangeSolverIterations(world, Span<BodySim>(sims), awakeSpan, 0u, bodyCount, velIters, projIters);
+    u32 contactPosIters = 0u;
+    ComputeRangeSolverIterations(world, Span<BodySim>(sims), awakeSpan, 0u, bodyCount, velIters, projIters, contactPosIters);
     for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
         if(cpuScheduler.isParallelEnabled() && bodyCount >= s_CpuColorParallelThreshold){
             const usize grain = ComputePhysicsGrain(cpuScheduler, bodyCount, cast<usize>(64u));
@@ -10484,8 +10834,8 @@ b8 SolvePartitionSubStepsCpuImpl(
                         0u,
                         cCount,
                         grain,
-                        lambda[mut states, mut colorConstraints, mut colorCaches, in c, in invH, in enableBlockSolver](in usize idx) -> void{
-                            SolveContactConstraintCached(states, colorConstraints[c][idx], colorCaches[c][idx], invH, true, true, enableBlockSolver);
+                        lambda[mut states, mut colorConstraints, mut colorCaches, in c, in invH, in enableBlockSolver, in enableSplitImpulse, in enableXpbdContacts, in xpbdAlpha](in usize idx) -> void{
+                            SolveContactConstraintCachedWithMode(states, colorConstraints[c][idx], colorCaches[c][idx], invH, true, true, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha);
                         },
                         CpuTaskOptions()
                     );
@@ -10494,13 +10844,13 @@ b8 SolvePartitionSubStepsCpuImpl(
                 }
                 else{
                     for(usize idx = 0u; idx < cCount; ++idx)
-                        SolveContactConstraintCached(states, colorConstraints[c][idx], colorCaches[c][idx], invH, true, true, enableBlockSolver);
+                        SolveContactConstraintCachedWithMode(states, colorConstraints[c][idx], colorCaches[c][idx], invH, true, true, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha);
                 }
             }
             for(usize idx = 0u; idx < colorConstraints[s_OverflowColorIndex].size(); ++idx)
-                SolveContactConstraintCached(states, colorConstraints[s_OverflowColorIndex][idx], colorCaches[s_OverflowColorIndex][idx], invH, true, true, enableBlockSolver);
+                SolveContactConstraintCachedWithMode(states, colorConstraints[s_OverflowColorIndex][idx], colorCaches[s_OverflowColorIndex][idx], invH, true, true, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha);
             for(usize ei = 0u; ei < extraConstraints.size(); ++ei)
-                SolveContactConstraintCached(states, extraConstraints[ei], extraCaches[ei], invH, true, true, enableBlockSolver);
+                SolveContactConstraintCachedWithMode(states, extraConstraints[ei], extraCaches[ei], invH, true, true, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha);
 
             for(usize ji = 0u; ji < jointConstraints.size(); ++ji)
                 SolveJointConstraintCachedWithExtra(states, jointConstraints[ji], jointCaches[ji], h, true, world.m_jointExtraData);
@@ -10537,8 +10887,8 @@ b8 SolvePartitionSubStepsCpuImpl(
                         0u,
                         cCount,
                         grain,
-                        lambda[mut states, mut colorConstraints, mut colorCaches, in c, in invH, in postReuseSep, in enableBlockSolver](in usize idx) -> void{
-                            SolveContactConstraintCached(states, colorConstraints[c][idx], colorCaches[c][idx], invH, false, postReuseSep, enableBlockSolver);
+                        lambda[mut states, mut colorConstraints, mut colorCaches, in c, in invH, in postReuseSep, in enableBlockSolver, in enableSplitImpulse, in enableXpbdContacts, in xpbdAlpha](in usize idx) -> void{
+                            SolveContactConstraintCachedWithMode(states, colorConstraints[c][idx], colorCaches[c][idx], invH, false, postReuseSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha);
                         },
                         CpuTaskOptions()
                     );
@@ -10547,17 +10897,78 @@ b8 SolvePartitionSubStepsCpuImpl(
                 }
                 else{
                     for(usize idx = 0u; idx < cCount; ++idx)
-                        SolveContactConstraintCached(states, colorConstraints[c][idx], colorCaches[c][idx], invH, false, postReuseSep, enableBlockSolver);
+                        SolveContactConstraintCachedWithMode(states, colorConstraints[c][idx], colorCaches[c][idx], invH, false, postReuseSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha);
                 }
             }
             for(usize idx = 0u; idx < colorConstraints[s_OverflowColorIndex].size(); ++idx)
-                SolveContactConstraintCached(states, colorConstraints[s_OverflowColorIndex][idx], colorCaches[s_OverflowColorIndex][idx], invH, false, postReuseSep, enableBlockSolver);
+                SolveContactConstraintCachedWithMode(states, colorConstraints[s_OverflowColorIndex][idx], colorCaches[s_OverflowColorIndex][idx], invH, false, postReuseSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha);
             for(usize ei = 0u; ei < extraConstraints.size(); ++ei)
-                SolveContactConstraintCached(states, extraConstraints[ei], extraCaches[ei], invH, false, postReuseSep, enableBlockSolver);
+                SolveContactConstraintCachedWithMode(states, extraConstraints[ei], extraCaches[ei], invH, false, postReuseSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha);
 
             for(usize ji = 0u; ji < jointConstraints.size(); ++ji)
                 SolveJointConstraintCachedWithExtra(states, jointConstraints[ji], jointCaches[ji], h, false, world.m_jointExtraData);
         }
+    }
+
+    u32 effectiveContactPosIters = contactPosIters;
+    if((enableSplitImpulse || enableXpbdContacts) && effectiveContactPosIters < 2u)
+        effectiveContactPosIters = 2u;
+    for(u32 posIter = 0u; posIter < effectiveContactPosIters; ++posIter){
+        b8 anyContactPosProjected = false;
+        for(usize c = 0u; c < s_OverflowColorIndex; ++c){
+            const usize cCount = colorConstraints[c].size();
+            if(cCount == 0u)
+                continue;
+            if(cpuScheduler.isParallelEnabled() && cCount >= s_CpuColorParallelThreshold){
+                const usize grain = ComputePhysicsGrain(cpuScheduler, cCount, cast<usize>(64u));
+                const usize chunkCount = (cCount + grain - 1u) / grain;
+                mut Vector<u8> chunkFlags = world.m_cpuScratch.parContactCollectFlags;
+                chunkFlags.assign(chunkCount, 0u);
+                const Span<ContactConstraint> colorSpan = Span<ContactConstraint>(colorConstraints[c]);
+                const Span<ContactConstraintStepCache> cacheSpan = Span<ContactConstraintStepCache>(colorCaches[c]);
+                const auto res = cpuScheduler.parallelFor(
+                    0u,
+                    chunkCount,
+                    1u,
+                    lambda[mut states, in colorSpan, in cacheSpan, mut chunkFlags, in cCount, in grain, in enableXpbdContacts, in xpbdAlpha](in usize chunkIdx) -> void{
+                        const usize startIdx = chunkIdx * grain;
+                        const usize endIdx = Min(startIdx + grain, cCount);
+                        b8 localProj = false;
+                        for(usize idx = startIdx; idx < endIdx; ++idx){
+                            if(ProjectContactConstraintPosition(states, colorSpan[idx], cacheSpan[idx], enableXpbdContacts, xpbdAlpha))
+                                localProj = true;
+                        }
+                        if(localProj)
+                            chunkFlags[chunkIdx] = 1u;
+                    },
+                    CpuTaskOptions()
+                );
+                if(!res.has_value())
+                    return false;
+                for(usize chunkIdx = 0u; chunkIdx < chunkCount; ++chunkIdx){
+                    if(chunkFlags[chunkIdx] != 0u){
+                        anyContactPosProjected = true;
+                        break;
+                    }
+                }
+            }
+            else{
+                for(usize idx = 0u; idx < cCount; ++idx){
+                    if(ProjectContactConstraintPosition(states, colorConstraints[c][idx], colorCaches[c][idx], enableXpbdContacts, xpbdAlpha))
+                        anyContactPosProjected = true;
+                }
+            }
+        }
+        for(usize idx = 0u; idx < colorConstraints[s_OverflowColorIndex].size(); ++idx){
+            if(ProjectContactConstraintPosition(states, colorConstraints[s_OverflowColorIndex][idx], colorCaches[s_OverflowColorIndex][idx], enableXpbdContacts, xpbdAlpha))
+                anyContactPosProjected = true;
+        }
+        for(usize ei = 0u; ei < extraConstraints.size(); ++ei){
+            if(ProjectContactConstraintPosition(states, extraConstraints[ei], extraCaches[ei], enableXpbdContacts, xpbdAlpha))
+                anyContactPosProjected = true;
+        }
+        if(!anyContactPosProjected)
+            break;
     }
 
     for(u32 projIter = 0u; projIter < projIters; ++projIter){
@@ -10571,7 +10982,7 @@ b8 SolvePartitionSubStepsCpuImpl(
     }
 
     if(world.m_def.enableShockPropagation){
-        ApplyShockPropagationPass(gravity, invH, enableBlockSolver, 0u, Span<u32>(), Span<BodyState>(), 0u, states, colorConstraints, colorCaches, world.m_cpuScratch.unusedShockLinearConstraints, world.m_cpuScratch.unusedShockLinearCaches, extraConstraints, extraCaches, 0u, 0u, extraConstraints.size(), Span<CpuContactSlotRef>(), world.m_cpuScratch.shockDynLevels, world.m_cpuScratch.shockCandidates, world.m_cpuScratch.shockCandidatePairs, world.m_cpuScratch.shockGroundedRefs, world.m_cpuScratch.shockConstraints, world.m_cpuScratch.shockCaches);
+        ApplyShockPropagationColorPass(gravity, invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, 0u, Span<u32>(), Span<BodyState>(), 0u, states, colorConstraints, colorCaches, extraConstraints, extraCaches, 0u, extraConstraints.size(), Span<CpuContactSlotRef>(), world.m_cpuScratch.shockDynLevels, world.m_cpuScratch.shockCandidates, world.m_cpuScratch.shockCandidatePairs, world.m_cpuScratch.shockGroundedRefs, world.m_cpuScratch.shockConstraints, world.m_cpuScratch.shockCaches);
     }
 
     for(usize c = 0u; c < s_OverflowColorIndex; ++c){
@@ -10755,9 +11166,15 @@ void SolveSingleComponentFusedCpu(
     }
 
     const b8 enableBlockSolver = world.m_def.enableBlockSolver;
+    const b8 enableSplitImpulse = world.m_def.enableSplitImpulse;
+    const b8 enableXpbdContacts = world.m_def.enableXpbdContacts;
+    f32 xpbdAlpha = 0.0f;
+    if(enableXpbdContacts && world.m_def.contactCompliance > 0.0f)
+        xpbdAlpha = world.m_def.contactCompliance * invH * invH;
     u32 velIters = 1u;
     u32 projIters = 4u;
-    ComputeRangeSolverIterations(world, Span<BodySim>(sims), compBodyIndices, cast<usize>(bodyStart), cast<usize>(bodyEnd), velIters, projIters);
+    u32 contactPosIters = 0u;
+    ComputeRangeSolverIterations(world, Span<BodySim>(sims), compBodyIndices, cast<usize>(bodyStart), cast<usize>(bodyEnd), velIters, projIters, contactPosIters);
     for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
         for(u32 bi = bodyStart; bi < bodyEnd; ++bi)
             IntegrateBodyVelocitiesRange(Span<Body>(world.m_bodies), sims, states, gravity, h, maxLinVel, defaultMaxAngSpeed, cast<usize>(compBodyIndices[bi]));
@@ -10786,9 +11203,9 @@ void SolveSingleComponentFusedCpu(
 
         for(u32 vIter = 0u; vIter < velIters; ++vIter){
             for(usize i = 0u; i < conCnt; ++i)
-                SolveContactConstraintCachedWithKinematics(states, localConstraints[i], localCaches[i], invH, true, true, enableBlockSolver, movingKinSlots, movingKinStates, kinStride, subStep);
+                SolveContactConstraintCachedWithKinematics(states, localConstraints[i], localCaches[i], invH, true, true, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStep);
             for(usize ei = extraStart; ei < extraEnd; ++ei)
-                SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, true, true, enableBlockSolver, movingKinSlots, movingKinStates, kinStride, subStep);
+                SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, true, true, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStep);
             for(usize i = 0u; i < jntCnt; ++i)
                 SolveJointConstraintCachedWithExtraWithKinematics(states, localJoints[i], localJointCaches[i], h, true, world.m_jointExtraData, movingKinSlots, movingKinStates, kinStride, subStep);
         }
@@ -10800,12 +11217,29 @@ void SolveSingleComponentFusedCpu(
         for(u32 vIter = 0u; vIter < velIters; ++vIter){
             const b8 postReuseSep = (vIter > 0u);
             for(usize i = 0u; i < conCnt; ++i)
-                SolveContactConstraintCachedWithKinematics(states, localConstraints[i], localCaches[i], invH, false, postReuseSep, enableBlockSolver, movingKinSlots, movingKinStates, kinStride, postStage);
+                SolveContactConstraintCachedWithKinematics(states, localConstraints[i], localCaches[i], invH, false, postReuseSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, postStage);
             for(usize ei = extraStart; ei < extraEnd; ++ei)
-                SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, false, postReuseSep, enableBlockSolver, movingKinSlots, movingKinStates, kinStride, postStage);
+                SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, false, postReuseSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, postStage);
             for(usize i = 0u; i < jntCnt; ++i)
                 SolveJointConstraintCachedWithExtraWithKinematics(states, localJoints[i], localJointCaches[i], h, false, world.m_jointExtraData, movingKinSlots, movingKinStates, kinStride, postStage);
         }
+    }
+
+    u32 effectiveContactPosIters = contactPosIters;
+    if((enableSplitImpulse || enableXpbdContacts) && effectiveContactPosIters < 2u)
+        effectiveContactPosIters = 2u;
+    for(u32 posIter = 0u; posIter < effectiveContactPosIters; ++posIter){
+        b8 anyContactPosProjected = false;
+        for(usize i = 0u; i < conCnt; ++i){
+            if(ProjectContactConstraintPositionWithKinematics(states, localConstraints[i], localCaches[i], enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStepCount))
+                anyContactPosProjected = true;
+        }
+        for(usize ei = extraStart; ei < extraEnd; ++ei){
+            if(ProjectContactConstraintPositionWithKinematics(states, extraConstraints[ei], extraCaches[ei], enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStepCount))
+                anyContactPosProjected = true;
+        }
+        if(!anyContactPosProjected)
+            break;
     }
 
     for(u32 projIter = 0u; projIter < projIters; ++projIter){
@@ -10819,7 +11253,7 @@ void SolveSingleComponentFusedCpu(
     }
 
     if(world.m_def.enableShockPropagation){
-        ApplyShockPropagationPass(gravity, invH, enableBlockSolver, subStepCount, movingKinSlots, movingKinStates, kinStride, states, bucketScratch.unusedShockColorConstraints, bucketScratch.unusedShockColorCaches, localConstraints, localCaches, extraConstraints, extraCaches, cast<u32>(conCnt), extraStart, extraEnd, Span<CpuContactSlotRef>(), bucketScratch.shockDynLevels, bucketScratch.shockCandidates, bucketScratch.shockCandidatePairs, bucketScratch.shockGroundedRefs, bucketScratch.shockConstraints, bucketScratch.shockCaches);
+        ApplyShockPropagationLinearPass(gravity, invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, subStepCount, movingKinSlots, movingKinStates, kinStride, states, localConstraints, localCaches, extraConstraints, extraCaches, cast<u32>(conCnt), extraStart, extraEnd, bucketScratch.shockDynLevels, bucketScratch.shockCandidates, bucketScratch.shockCandidatePairs, bucketScratch.shockGroundedRefs, bucketScratch.shockConstraints, bucketScratch.shockCaches);
     }
 
     const u32 hitEvtBit = cast<u32>(ContactFlags::EnableHitEvents);
@@ -10874,30 +11308,47 @@ void SolveSingleComponentFusedCpu(
         mut JointConstraint jc = localJoints[i];
         mut Joint joint = world.m_joints[jc.jointId];
         StoreJointConstraintImpulsesWithExtraCached(jc, invH, world.m_jointExtraData, localJointCaches[i], joint);
-        if(checkBreakJoints && (joint.breakForce > 0.0f || joint.breakTorque > 0.0f)){
-            const VectorSingle peakVec = Max(
-                VectorSingle(Vector3Length(joint.lastConstraintForce()).x, Vector3Length(joint.lastConstraintTorque()).x, 0.0f, 0.0f),
-                VectorSingle(jc.maxLinearImpulseMag(), jc.maxAngularImpulseMag(), 0.0f, 0.0f) * invH
-            );
-            const f32 peakForce = peakVec.x;
-            const f32 peakTorque = peakVec.y;
-            const b8 brokeForce = joint.breakForce > 0.0f && peakForce > joint.breakForce;
-            const b8 brokeTorque = joint.breakTorque > 0.0f && peakTorque > joint.breakTorque;
-            if(brokeForce || brokeTorque){
-                JointBreakEvent ev;
-                ev.jointId = world.makeJointId(jc.jointId);
-                ev.bodyIdA = world.makeBodyId(joint.edges[0u].bodyId);
-                ev.bodyIdB = world.makeBodyId(joint.edges[1u].bodyId);
-                ev.userData = joint.userData;
-                ev.peakForce = peakForce;
-                ev.peakTorque = peakTorque;
-                bucketScratch.breakEvents.push_back(ev);
-                bucketScratch.brokenJointIds.push_back(jc.jointId);
-            }
-        }
+        if(checkBreakJoints)
+            CheckAndEmitJointBreakEvent(world.makeJointId(jc.jointId), world.makeBodyId(joint.edges[0u].bodyId), world.makeBodyId(joint.edges[1u].bodyId), jc, invH, joint, bucketScratch.breakEvents, bucketScratch.brokenJointIds);
     }
     for(u32 bi = bodyStart; bi < bodyEnd; ++bi)
         FinalizeAwakeBodyAt(world, dt, cast<usize>(compBodyIndices[bi]));
+}
+
+b8 ResolveFusedIslandEdgeLocation(
+    in PhysicsWorld world,
+    in Span<u32> awakeBodyIslLoc,
+    in u32 bodyIdA,
+    in u32 bodyIdB,
+    mut Vector<u64> crossIslandEdges,
+    mut u32 outIslLoc
+){
+    in Body bA = world.m_bodies[bodyIdA];
+    in Body bB = world.m_bodies[bodyIdB];
+    u32 locA = s_NullIndex;
+    u32 locB = s_NullIndex;
+    if(bA.type == BodyType::Dynamic){
+        if(bA.setIndex != s_AwakeSetIndex)
+            return false;
+        locA = awakeBodyIslLoc[bA.localIndex];
+    }
+    if(bB.type == BodyType::Dynamic){
+        if(bB.setIndex != s_AwakeSetIndex)
+            return false;
+        locB = awakeBodyIslLoc[bB.localIndex];
+    }
+    if(locA != s_NullIndex && locB != s_NullIndex){
+        if(locA != locB)
+            crossIslandEdges.push_back((cast<u64>(locA) << 32u) | cast<u64>(locB));
+        outIslLoc = locA;
+    }
+    else if(locA != s_NullIndex){
+        outIslLoc = locA;
+    }
+    else{
+        outIslLoc = locB;
+    }
+    return true;
 }
 
 b8 TrySolveIslandsFusedCpu(
@@ -11043,33 +11494,8 @@ b8 TrySolveIslandsFusedCpu(
             u32 islLoc = s_NullIndex;
             if(contact.islandId < islStamps.size() && islStamps[contact.islandId] == islStamp)
                 islLoc = islLocals[contact.islandId];
-            if(islLoc == s_NullIndex){
-                in Body bA = world.m_bodies[contact.edges[0u].bodyId];
-                in Body bB = world.m_bodies[contact.edges[1u].bodyId];
-                u32 locA = s_NullIndex;
-                u32 locB = s_NullIndex;
-                if(bA.type == BodyType::Dynamic){
-                    if(bA.setIndex != s_AwakeSetIndex)
-                        return true;
-                    locA = awakeBodyIslLoc[bA.localIndex];
-                }
-                if(bB.type == BodyType::Dynamic){
-                    if(bB.setIndex != s_AwakeSetIndex)
-                        return true;
-                    locB = awakeBodyIslLoc[bB.localIndex];
-                }
-                if(locA != s_NullIndex && locB != s_NullIndex){
-                    if(locA != locB)
-                        crossIslandEdges.push_back((cast<u64>(locA) << 32u) | cast<u64>(locB));
-                    islLoc = locA;
-                }
-                else if(locA != s_NullIndex){
-                    islLoc = locA;
-                }
-                else{
-                    islLoc = locB;
-                }
-            }
+            if(islLoc == s_NullIndex && !ResolveFusedIslandEdgeLocation(world, awakeBodyIslLoc, contact.edges[0u].bodyId, contact.edges[1u].bodyId, crossIslandEdges, islLoc))
+                return true;
             if(islLoc != s_NullIndex){
                 flatContactIds.push_back(cId);
                 flatContactIslands.push_back(islLoc);
@@ -11091,33 +11517,8 @@ b8 TrySolveIslandsFusedCpu(
         u32 islLoc = s_NullIndex;
         if(joint.islandId < islStamps.size() && islStamps[joint.islandId] == islStamp)
             islLoc = islLocals[joint.islandId];
-        if(islLoc == s_NullIndex){
-            in Body bA = world.m_bodies[joint.edges[0u].bodyId];
-            in Body bB = world.m_bodies[joint.edges[1u].bodyId];
-            u32 locA = s_NullIndex;
-            u32 locB = s_NullIndex;
-            if(bA.type == BodyType::Dynamic){
-                if(bA.setIndex != s_AwakeSetIndex)
-                    return true;
-                locA = awakeBodyIslLoc[bA.localIndex];
-            }
-            if(bB.type == BodyType::Dynamic){
-                if(bB.setIndex != s_AwakeSetIndex)
-                    return true;
-                locB = awakeBodyIslLoc[bB.localIndex];
-            }
-            if(locA != s_NullIndex && locB != s_NullIndex){
-                if(locA != locB)
-                    crossIslandEdges.push_back((cast<u64>(locA) << 32u) | cast<u64>(locB));
-                islLoc = locA;
-            }
-            else if(locA != s_NullIndex){
-                islLoc = locA;
-            }
-            else{
-                islLoc = locB;
-            }
-        }
+        if(islLoc == s_NullIndex && !ResolveFusedIslandEdgeLocation(world, awakeBodyIslLoc, joint.edges[0u].bodyId, joint.edges[1u].bodyId, crossIslandEdges, islLoc))
+            return true;
         if(islLoc != s_NullIndex){
             flatJointIds.push_back(jId);
             flatJointIslands.push_back(islLoc);
@@ -11722,6 +12123,7 @@ void SolveStepCpu(mut PhysicsWorld world, in f32 dt, in u32 subStepCount, mut Cp
 
     FinalizeMovedBodiesBroadphaseAndEventsWithScheduler(world, dt, cpuScheduler, false);
     EvaluateSleepingIslands(world);
+    world.dispatchEventListeners();
 
     RecordWorldStepStats(world, pairCount, awakeCount, 0u, awakeIslandCount, 0u, ExecutionBackendUsed::Cpu);
     world.m_inStep = false;

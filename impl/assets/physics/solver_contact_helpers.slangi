@@ -181,6 +181,99 @@ void nwbPhysicsLoadContactBodyPairMasses(
     nwbPhysicsApplyContactCustomScales(customScaleFlags, outInvMassA, outInvIA0, outInvIA1, outInvMassB, outInvIB0, outInvIB1, outMaxNormalImpulse);
 }
 
+void nwbPhysicsApplyContactVelocityDelta(
+    const bool dynA,
+    const bool dynB,
+    const float invMassA,
+    const float invMassB,
+    const uint flagsA,
+    const uint flagsB,
+    const float3 normal,
+    const float normalImpulse,
+    const float3 angDeltaA,
+    const float3 angDeltaB,
+    inout float3 vA,
+    inout float3 wA,
+    inout float3 vB,
+    inout float3 wB
+){
+    if(dynA){
+        vA -= (invMassA * normalImpulse) * normal;
+        wA -= angDeltaA;
+        if((flagsA & 0x07u) != 0u)
+            vA = nwbPhysicsApplyLinearLocks(vA, flagsA);
+    }
+    if(dynB){
+        vB += (invMassB * normalImpulse) * normal;
+        wB += angDeltaB;
+        if((flagsB & 0x07u) != 0u)
+            vB = nwbPhysicsApplyLinearLocks(vB, flagsB);
+    }
+}
+
+void nwbPhysicsApplyContactNormalImpulse(
+    const bool dynA,
+    const bool dynB,
+    const float invMassA,
+    const float invMassB,
+    const uint flagsA,
+    const uint flagsB,
+    const float4 invIA0,
+    const float4 invIA1,
+    const float4 invIB0,
+    const float4 invIB1,
+    const float3 normal,
+    const float3 angAxisA,
+    const float3 angAxisB,
+    const float normalImpulse,
+    inout float3 vA,
+    inout float3 wA,
+    inout float3 vB,
+    inout float3 wB
+){
+    const float3 angDeltaA = dynA ? nwbPhysicsMulSymmetric3(invIA0, invIA1, angAxisA) : float3(0.0f, 0.0f, 0.0f);
+    const float3 angDeltaB = dynB ? nwbPhysicsMulSymmetric3(invIB0, invIB1, angAxisB) : float3(0.0f, 0.0f, 0.0f);
+    nwbPhysicsApplyContactVelocityDelta(dynA, dynB, invMassA, invMassB, flagsA, flagsB, normal, normalImpulse, angDeltaA, angDeltaB, vA, wA, vB, wB);
+}
+
+bool nwbPhysicsComputeContactPointBiasAndSoftness(
+    const float baseSep,
+    const float3 rA,
+    const float3 rB,
+    const float baseDeltaPosN,
+    const bool hasRotDelta,
+    const float3 rotDeltaNA,
+    const float3 rotDeltaNB,
+    const bool useBias,
+    const float oldImp,
+    const float invH,
+    const float biasRate,
+    const float massScaleCfg,
+    const float impulseScaleCfg,
+    out float outBias,
+    out float outMassScale,
+    out float outImpulseScale
+){
+    float sep = baseSep + baseDeltaPosN;
+    if(hasRotDelta)
+        sep += dot(rB, rotDeltaNB) - dot(rA, rotDeltaNA);
+
+    outBias = 0.0f;
+    outMassScale = 1.0f;
+    outImpulseScale = 0.0f;
+    if(sep > 0.0f){
+        if(!useBias && oldImp <= 0.0f)
+            return false;
+        outBias = sep * invH;
+    }
+    else if(useBias){
+        outBias = max(biasRate * sep, -NWB_PHYSICS_MAX_CONTACT_BIAS_SPEED);
+        outMassScale = massScaleCfg;
+        outImpulseScale = impulseScaleCfg;
+    }
+    return true;
+}
+
 [noinline]
 void nwbPhysicsWarmStartContact(
     const uint constraintIdx,
@@ -253,18 +346,7 @@ void nwbPhysicsWarmStartContact(
         sumRB += normalImpulse * rB;
     }
     if(totalWarmN != 0.0f){
-        if(dynA){
-            vA -= (invMassA * totalWarmN) * normal;
-            wA -= nwbPhysicsMulSymmetric3(invIA0, invIA1, cross(sumRA, normal));
-            if((flagsA & 0x07u) != 0u)
-                vA = nwbPhysicsApplyLinearLocks(vA, flagsA);
-        }
-        if(dynB){
-            vB += (invMassB * totalWarmN) * normal;
-            wB += nwbPhysicsMulSymmetric3(invIB0, invIB1, cross(sumRB, normal));
-            if((flagsB & 0x07u) != 0u)
-                vB = nwbPhysicsApplyLinearLocks(vB, flagsB);
-        }
+        nwbPhysicsApplyContactNormalImpulse(dynA, dynB, invMassA, invMassB, flagsA, flagsB, invIA0, invIA1, invIB0, invIB1, normal, cross(sumRA, normal), cross(sumRB, normal), totalWarmN, vA, wA, vB, wB);
         anyWarmApplied = true;
     }
 
@@ -406,18 +488,7 @@ void nwbPhysicsRestitutionContact(
 #else
             normImp[i] = 0.0f;
 #endif
-            if(dynA){
-                vA -= (invMassA * impulse) * normal;
-                wA -= nwbPhysicsMulSymmetric3(invIA0, invIA1, rnA * impulse);
-                if((flagsA & 0x07u) != 0u)
-                    vA = nwbPhysicsApplyLinearLocks(vA, flagsA);
-            }
-            if(dynB){
-                vB += (invMassB * impulse) * normal;
-                wB += nwbPhysicsMulSymmetric3(invIB0, invIB1, rnB * impulse);
-                if((flagsB & 0x07u) != 0u)
-                    vB = nwbPhysicsApplyLinearLocks(vB, flagsB);
-            }
+            nwbPhysicsApplyContactNormalImpulse(dynA, dynB, invMassA, invMassB, flagsA, flagsB, invIA0, invIA1, invIB0, invIB1, normal, rnA * impulse, rnB * impulse, impulse, vA, wA, vB, wB);
             anyApplied = true;
         }
     }
@@ -553,11 +624,10 @@ void nwbPhysicsSetupBlockContactPoint(
     const float3 rB = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].points[pointIdx].rBRelVel.xyz;
     const float3 rA = rABaseSep.xyz;
 
-    float sep = rABaseSep.w + baseDeltaPosN;
-    if(hasRotDelta)
-        sep += dot(rB, rotDeltaNB) - dot(rA, rotDeltaNA);
-
-    if(sep > 0.0f && !useBias && oldImp <= 0.0f){
+    float bias = 0.0f;
+    float massScale = 1.0f;
+    float impulseScale = 0.0f;
+    if(!nwbPhysicsComputeContactPointBiasAndSoftness(rABaseSep.w, rA, rB, baseDeltaPosN, hasRotDelta, rotDeltaNA, rotDeltaNB, useBias, oldImp, invH, biasRate, massScaleCfg, impulseScaleCfg, bias, massScale, impulseScale)){
         outEligible = false;
         outBias = 0.0f;
         outSoftRatio = 0.0f;
@@ -570,19 +640,8 @@ void nwbPhysicsSetupBlockContactPoint(
     }
 
     outEligible = true;
-    float bias = 0.0f;
-    float massScale = 1.0f;
-    float impulseScale = 0.0f;
-    if(sep > 0.0f){
-        bias = sep * invH;
-    }
-    else if(useBias){
-        bias = max(biasRate * sep, -NWB_PHYSICS_MAX_CONTACT_BIAS_SPEED);
-        massScale = max(massScaleCfg, 1.0e-5f);
-        impulseScale = impulseScaleCfg;
-    }
     outBias = bias;
-    outSoftRatio = impulseScale / massScale;
+    outSoftRatio = impulseScale / max(massScale, 1.0e-5f);
     outRnA = hasA ? cross(rA, normal) : float3(0.0f, 0.0f, 0.0f);
     outRnB = hasB ? cross(rB, normal) : float3(0.0f, 0.0f, 0.0f);
     outIRnA = dynA ? nwbPhysicsMulSymmetric3(invIA0, invIA1, outRnA) : float3(0.0f, 0.0f, 0.0f);
@@ -1032,20 +1091,8 @@ bool nwbPhysicsSolveContactNormalBlock(
     nwbPhysicsApplyBlockPointLane(2u, pointCount, eligibleMask, maxNormalImpulse, useBias, xSol.z, dynA, dynB, iRnA2, iRnB2, normImp.z, totalImp.z, totalImpOut, totalDelta, angDeltaA, angDeltaB, outNormImpDirty, outTotalImpDirty, outAnyApplied);
     nwbPhysicsApplyBlockPointLane(3u, pointCount, eligibleMask, maxNormalImpulse, useBias, xSol.w, dynA, dynB, iRnA3, iRnB3, normImp.w, totalImp.w, totalImpOut, totalDelta, angDeltaA, angDeltaB, outNormImpDirty, outTotalImpDirty, outAnyApplied);
 
-    if(outAnyApplied){
-        if(dynA){
-            vA -= (invMassA * totalDelta) * normal;
-            wA -= angDeltaA;
-            if((flagsA & 0x07u) != 0u)
-                vA = nwbPhysicsApplyLinearLocks(vA, flagsA);
-        }
-        if(dynB){
-            vB += (invMassB * totalDelta) * normal;
-            wB += angDeltaB;
-            if((flagsB & 0x07u) != 0u)
-                vB = nwbPhysicsApplyLinearLocks(vB, flagsB);
-        }
-    }
+    if(outAnyApplied)
+        nwbPhysicsApplyContactVelocityDelta(dynA, dynB, invMassA, invMassB, flagsA, flagsB, normal, totalDelta, angDeltaA, angDeltaB, vA, wA, vB, wB);
     outTotalNormalImpulse = totalImpOut;
     return true;
 }
@@ -1198,23 +1245,11 @@ void nwbPhysicsSolveContactVelocity(
         const float oldImpulse = normImp[i];
         const float normalMass = normalMasses[i];
         const float3 rA = rABaseSep.xyz;
-        float currentSep = rABaseSep.w + baseDeltaPosN;
-        if(hasRotDelta)
-            currentSep += dot(rB, rotDeltaNB) - dot(rA, rotDeltaNA);
-
         float bias = 0.0f;
         float massScale = 1.0f;
         float impulseScale = 0.0f;
-        if(currentSep > 0.0f){
-            if(!useBias && oldImpulse <= 0.0f)
-                continue;
-            bias = currentSep * invH;
-        }
-        else if(useBias){
-            bias = max(biasRate * currentSep, -NWB_PHYSICS_MAX_CONTACT_BIAS_SPEED);
-            massScale = massScaleCfg;
-            impulseScale = impulseScaleCfg;
-        }
+        if(!nwbPhysicsComputeContactPointBiasAndSoftness(rABaseSep.w, rA, rB, baseDeltaPosN, hasRotDelta, rotDeltaNA, rotDeltaNB, useBias, oldImpulse, invH, biasRate, massScaleCfg, impulseScaleCfg, bias, massScale, impulseScale))
+            continue;
 
         const float3 rnA = hasA ? cross(rA, normal) : float3(0.0f, 0.0f, 0.0f);
         const float3 rnB = hasB ? cross(rB, normal) : float3(0.0f, 0.0f, 0.0f);
@@ -1227,18 +1262,7 @@ void nwbPhysicsSolveContactVelocity(
         if(delta != 0.0f){
             normImp[i] = newImpulse;
             normImpDirty = true;
-            if(dynA){
-                vA -= (invMassA * delta) * normal;
-                wA -= nwbPhysicsMulSymmetric3(invIA0, invIA1, rnA * delta);
-                if((flagsA & 0x07u) != 0u)
-                    vA = nwbPhysicsApplyLinearLocks(vA, flagsA);
-            }
-            if(dynB){
-                vB += (invMassB * delta) * normal;
-                wB += nwbPhysicsMulSymmetric3(invIB0, invIB1, rnB * delta);
-                if((flagsB & 0x07u) != 0u)
-                    vB = nwbPhysicsApplyLinearLocks(vB, flagsB);
-            }
+            nwbPhysicsApplyContactNormalImpulse(dynA, dynB, invMassA, invMassB, flagsA, flagsB, invIA0, invIA1, invIB0, invIB1, normal, rnA * delta, rnB * delta, delta, vA, wA, vB, wB);
             anyApplied = true;
         }
         if(useBias && newImpulse != 0.0f){

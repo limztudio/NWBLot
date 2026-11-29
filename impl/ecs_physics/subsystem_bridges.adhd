@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_physics/system_sync.adhd>
+#include <impl/ecs_render/components.adhd>
 #include <impl/ecs_skeleton/components.adhd>
 #include <impl/assets_skeleton/asset.adhd>
 #include <impl/ecs_scene/hierarchy.adhd>
@@ -93,18 +94,6 @@ Transform3D InterpolateEcsBodyOrFallback(
         return Transform3D();
     outValid = true;
     return res.value();
-}
-
-Filter ResolveEcsNamedLayerFilter(in Filter baseFilter, in Name layerName, in CollisionLayerMatrix collisionLayerMatrix){
-    if(layerName != s_NameNone){
-        const u32 layerIdx = collisionLayerMatrix.findLayerIndex(layerName);
-        if(layerIdx < s_MaxCollisionLayers){
-            Filter flt = collisionLayerMatrix.makeFilter(layerIdx, baseFilter.groupIndex);
-            flt.broadPhaseLayer = baseFilter.broadPhaseLayer;
-            return flt;
-        }
-    }
-    return baseFilter;
 }
 
 void DestroyTrackedRagdoll(
@@ -476,6 +465,48 @@ void CopyForceFieldScalarsAndShapeInto(in ForceField src, mut ForceField dst){
     dst.vectorFieldDimZ = src.vectorFieldDimZ;
 }
 
+b8 DoesEcsEnvSlotBaseMatch<TSlot>(
+    in TSlot slotCache,
+    in VectorSingle cachedPoseScale,
+    in EntityID ent,
+    in b8 applyTransform,
+    in Transform3D xf,
+    in VectorSingle worldScale,
+    in Filter resolvedFilter,
+    in b8 targetIsEnvScratch
+){
+    if(
+        !slotCache.valid
+        || slotCache.cachedIntoEnvScratch != targetIsEnvScratch
+        || slotCache.entity != ent
+        || slotCache.hasPose != applyTransform
+        || slotCache.resolvedFilter.categoryBits != resolvedFilter.categoryBits
+        || slotCache.resolvedFilter.maskBits != resolvedFilter.maskBits
+        || slotCache.resolvedFilter.groupIndex != resolvedFilter.groupIndex
+    )
+        return false;
+    return !applyTransform
+        || (EcsTransformsNearlyEqual(slotCache.poseTransform, xf) && EcsVec4NearlyEqual(cachedPoseScale, worldScale, 1.0e-5f));
+}
+
+void StoreEcsEnvSlotBaseCache<TSlot>(
+    mut TSlot slotCache,
+    in EntityID ent,
+    in b8 applyTransform,
+    in Transform3D xf,
+    in Filter resolvedFilter,
+    in b8 targetIsEnvScratch,
+    in u64 contentSig
+){
+    slotCache.entity = ent;
+    slotCache.valid = true;
+    slotCache.hasPose = applyTransform;
+    slotCache.cachedIntoEnvScratch = targetIsEnvScratch;
+    slotCache.poseTransform = xf;
+    slotCache.resolvedFilter = resolvedFilter;
+    slotCache.contentSig = contentSig;
+}
+
 b8 ResolveEcsCachedFluidVolumeWithTarget(
     in EntityID ent,
     in FluidVolume srcVolume,
@@ -489,17 +520,8 @@ b8 ResolveEcsCachedFluidVolumeWithTarget(
     mut FluidVolume outFluid
 ){
     const u64 contentSig = ComputeEcsFluidVolumeContentSignature(srcVolume);
-    const b8 poseMatch = !applyTransform
-        || (EcsTransformsNearlyEqual(slotCache.poseTransform, xf) && EcsVec4NearlyEqual(VectorSingle(slotCache.poseScale), worldScale, 1.0e-5f));
     if(
-        slotCache.valid
-        && slotCache.cachedIntoEnvScratch == targetIsEnvScratch
-        && slotCache.entity == ent
-        && slotCache.hasPose == applyTransform
-        && poseMatch
-        && slotCache.resolvedFilter.categoryBits == resolvedFilter.categoryBits
-        && slotCache.resolvedFilter.maskBits == resolvedFilter.maskBits
-        && slotCache.resolvedFilter.groupIndex == resolvedFilter.groupIndex
+        DoesEcsEnvSlotBaseMatch(slotCache, VectorSingle(slotCache.poseScale), ent, applyTransform, xf, worldScale, resolvedFilter, targetIsEnvScratch)
         && slotCache.contentSig == contentSig
     ){
         if(srcVolume.hasSurfaceCallback())
@@ -512,14 +534,8 @@ b8 ResolveEcsCachedFluidVolumeWithTarget(
     }
 
     TransformFluidVolumeInto(srcVolume, applyTransform, xf, worldScale, resolvedFilter, outFluid);
-    slotCache.entity = ent;
-    slotCache.valid = true;
-    slotCache.hasPose = applyTransform;
-    slotCache.cachedIntoEnvScratch = targetIsEnvScratch;
-    slotCache.poseTransform = xf;
+    StoreEcsEnvSlotBaseCache(slotCache, ent, applyTransform, xf, resolvedFilter, targetIsEnvScratch, contentSig);
     slotCache.poseScale = f32x4(worldScale, 0.0f);
-    slotCache.resolvedFilter = resolvedFilter;
-    slotCache.contentSig = contentSig;
     return false;
 }
 
@@ -569,27 +585,16 @@ void ResolveEcsCachedForceFieldWithTarget(
 ){
     const u64 contentSig = ComputeEcsForceFieldScalarSignature(srcField);
     const u64 vfRev = srcField.vectorFieldRevision();
-    const b8 poseMatch = !applyTransform
-        || (EcsTransformsNearlyEqual(slotCache.poseTransform, xf) && EcsVec4NearlyEqual(VectorSingle(slotCache.poseScale), worldScale, 1.0e-5f));
+    const b8 baseMatch = DoesEcsEnvSlotBaseMatch(slotCache, VectorSingle(slotCache.poseScale), ent, applyTransform, xf, worldScale, resolvedFilter, targetIsEnvScratch);
     const b8 sameVectorGrid =
-        slotCache.valid
-        && slotCache.cachedIntoEnvScratch == targetIsEnvScratch
-        && slotCache.entity == ent
+        baseMatch
         && slotCache.vectorFieldRevision == vfRev
         && outField.vectorFieldDimX == srcField.vectorFieldDimX
         && outField.vectorFieldDimY == srcField.vectorFieldDimY
         && outField.vectorFieldDimZ == srcField.vectorFieldDimZ
         && outField.vectorFieldSamples.size() == srcField.vectorFieldSamples.size();
 
-    if(
-        sameVectorGrid
-        && slotCache.hasPose == applyTransform
-        && poseMatch
-        && slotCache.resolvedFilter.categoryBits == resolvedFilter.categoryBits
-        && slotCache.resolvedFilter.maskBits == resolvedFilter.maskBits
-        && slotCache.resolvedFilter.groupIndex == resolvedFilter.groupIndex
-        && slotCache.contentSig == contentSig
-    )
+    if(sameVectorGrid && slotCache.contentSig == contentSig)
         return;
 
     CopyForceFieldScalarsAndShapeInto(srcField, outField);
@@ -597,15 +602,9 @@ void ResolveEcsCachedForceFieldWithTarget(
     const b8 needUnrotatedRestore = !applyTransform && slotCache.hasPose && (srcField.type == ForceFieldType::VectorField) && (srcField.shape != ForceFieldShape::Obb);
     SyncForceFieldVectorSamples(srcField, sameVectorGrid && !needUnrotatedRestore, applyTransform, xf, outField);
 
-    slotCache.entity = ent;
-    slotCache.valid = true;
-    slotCache.hasPose = applyTransform;
-    slotCache.cachedIntoEnvScratch = targetIsEnvScratch;
-    slotCache.poseTransform = xf;
+    StoreEcsEnvSlotBaseCache(slotCache, ent, applyTransform, xf, resolvedFilter, targetIsEnvScratch, contentSig);
     slotCache.poseScale = f32x4(worldScale, 0.0f);
-    slotCache.resolvedFilter = resolvedFilter;
     slotCache.vectorFieldRevision = vfRev;
-    slotCache.contentSig = contentSig;
 }
 
 void PrepareEcsTransformedForceFieldCached(
@@ -644,6 +643,69 @@ BodyId ResolveEntityOwnPhysicsBody(
             return bId;
     }
     return BodyId();
+}
+
+void DestroyArticulationImportedProxies(
+    mut PhysicsWorld physicsWorld,
+    mut EcsArticulationLiveState live,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity
+){
+    for(usize i = 0u; i < live.importedProxyShapes.size(); ++i)
+        EraseSlotOwnerIfMatches(live.importedProxyShapes[i].index, live.importedProxyShapes[i].generation, shapeIndexToEntity);
+    live.importedProxyShapes.clear();
+    for(usize i = 0u; i < live.importedProxyBodies.size(); ++i){
+        const BodyId bId = live.importedProxyBodies[i];
+        EraseSlotOwnerIfMatches(bId.index, bId.generation, bodyIndexToEntity);
+        if(bId.valid() && physicsWorld.isValidBody(bId))
+            physicsWorld.destroyBody(bId);
+    }
+    live.importedProxyBodies.clear();
+    live.hasSyncedImportedProxies = false;
+}
+
+void PruneRemovedEcsArticulationLiveStates(
+    in World world,
+    mut PhysicsWorld physicsWorld,
+    mut HashMap<EntityID, EcsArticulationLiveState> liveStates,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut Vector<EntityID> scratchRemove,
+    in b8 destroyAll
+){
+    if(liveStates.empty())
+        return;
+    if(destroyAll){
+        for(auto it = liveStates.begin(); it != liveStates.end(); ++it)
+            DestroyArticulationImportedProxies(physicsWorld, it.value(), bodyIndexToEntity, shapeIndexToEntity);
+        liveStates.clear();
+        return;
+    }
+    scratchRemove.clear();
+    for(auto it = liveStates.begin(); it != liveStates.end(); ++it){
+        const EntityID ent = it.key();
+        if(!ent.valid() || !world.alive(ent) || !world.hasComponent<ArticulationComponent>(ent)){
+            DestroyArticulationImportedProxies(physicsWorld, it.value(), bodyIndexToEntity, shapeIndexToEntity);
+            scratchRemove.push_back(ent);
+        }
+    }
+    for(usize i = 0u; i < scratchRemove.size(); ++i)
+        liveStates.erase(scratchRemove[i]);
+    scratchRemove.clear();
+}
+
+void CopyImportedVisualGeomFromImport(
+    in ArticulationImportedGeom src,
+    mut ArticulationImportedVisualGeom dst
+){
+    dst.linkIndex = src.linkIndex;
+    dst.geomType = src.geomType;
+    dst.localTransform = src.localTransform;
+    dst.size = src.size;
+    dst.radius = src.radius;
+    dst.length = src.length;
+    dst.name = String(src.name);
+    dst.meshFilename = String(src.meshFilename);
 }
 
 void ResolveArticulationProxyBodies(
@@ -745,6 +807,7 @@ void DestroyTrackedFractureChunkEntities(
 void SyncFractureDetachedChunkEntities(
     mut World world,
     in PhysicsWorld physicsWorld,
+    in EntityID sourceEntity,
     mut EcsTrackedFracture tracked,
     mut FractureComponent fc
 ){
@@ -761,6 +824,9 @@ void SyncFractureDetachedChunkEntities(
             world.destroyEntity(extraEnt);
     }
     tracked.spawnedChunkEntities.reserve(detCount);
+    const b8 sourceAlive = sourceEntity.valid() && world.alive(sourceEntity);
+    const b8 hasSourceRenderer = sourceAlive && world.hasComponent<RendererComponent>(sourceEntity);
+    const b8 hasSourceMat = sourceAlive && world.hasComponent<MaterialInstanceComponent>(sourceEntity);
     for(usize di = 0u; di < detCount; ++di){
         const BodyId detBody = fc.cluster.detachedBodies[di];
         Transform3D detXf = fc.cluster.initialWorldTransform;
@@ -769,9 +835,11 @@ void SyncFractureDetachedChunkEntities(
             if(xfRes.has_value())
                 detXf = xfRes.value();
         }
+        EntityID chunkEnt = s_InvalidEntityId;
         if(di < tracked.spawnedChunkEntities.size()){
             const EntityID curEnt = tracked.spawnedChunkEntities[di];
             if(curEnt.valid() && world.alive(curEnt)){
+                chunkEnt = curEnt;
                 const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(curEnt);
                 if(xfOpt.has_value()){
                     xfOpt.value().position = detXf.position;
@@ -781,20 +849,54 @@ void SyncFractureDetachedChunkEntities(
                     world.addComponent<TransformComponent>(curEnt).position = detXf.position;
                     world.getComponent<TransformComponent>(curEnt).rotation = detXf.rotation;
                 }
-                continue;
             }
-            Entity repEnt = world.createEntity();
-            mut TransformComponent tc = repEnt.addComponent<TransformComponent>();
-            tc.position = detXf.position;
-            tc.rotation = detXf.rotation;
-            tracked.spawnedChunkEntities[di] = repEnt.id();
+            else{
+                Entity repEnt = world.createEntity();
+                mut TransformComponent tc = repEnt.addComponent<TransformComponent>();
+                tc.position = detXf.position;
+                tc.rotation = detXf.rotation;
+                chunkEnt = repEnt.id();
+                tracked.spawnedChunkEntities[di] = chunkEnt;
+            }
         }
         else{
             Entity newEnt = world.createEntity();
             mut TransformComponent tc = newEnt.addComponent<TransformComponent>();
             tc.position = detXf.position;
             tc.rotation = detXf.rotation;
-            tracked.spawnedChunkEntities.push_back(newEnt.id());
+            chunkEnt = newEnt.id();
+            tracked.spawnedChunkEntities.push_back(chunkEnt);
+        }
+        if(chunkEnt.valid() && world.alive(chunkEnt)){
+            if(hasSourceRenderer && !world.hasComponent<RendererComponent>(chunkEnt)){
+                in RendererComponent srcRenderer = world.getComponent<RendererComponent>(sourceEntity);
+                mut RendererComponent dstRenderer = world.addComponent<RendererComponent>(chunkEnt);
+                dstRenderer = srcRenderer;
+            }
+            if(hasSourceMat && !world.hasComponent<MaterialInstanceComponent>(chunkEnt)){
+                in MaterialInstanceComponent srcMat = world.getComponent<MaterialInstanceComponent>(sourceEntity);
+                mut MaterialInstanceComponent dstMat = world.addComponent<MaterialInstanceComponent>(chunkEnt);
+                dstMat = srcMat;
+            }
+            if(di < fc.cluster.detachedVisualMeshes.size() && !fc.cluster.detachedVisualMeshes[di].indices.empty()){
+                in FractureChunkMesh detMesh = fc.cluster.detachedVisualMeshes[di];
+                if(!world.hasComponent<FractureChunkVisualComponent>(chunkEnt))
+                    world.addComponent<FractureChunkVisualComponent>(chunkEnt);
+                mut FractureChunkVisualComponent fcv = world.getComponent<FractureChunkVisualComponent>(chunkEnt);
+                const b8 meshChanged =
+                    fcv.dirty
+                    || fcv.mesh.positions.size() != detMesh.positions.size()
+                    || fcv.mesh.indices.size() != detMesh.indices.size()
+                    || fcv.mesh.volume != detMesh.volume
+                ;
+                if(meshChanged){
+                    fcv.mesh = detMesh;
+                    ++fcv.visualRevision;
+                    if(fcv.visualRevision == 0u)
+                        fcv.visualRevision = 1u;
+                    fcv.dirty = false;
+                }
+            }
         }
     }
     fc.detachedChunkEntities = tracked.spawnedChunkEntities;
@@ -818,6 +920,53 @@ void DestroyTrackedFracture(
     }
     tracked.shapes.clear();
     tracked.bodies.clear();
+}
+
+void DestroyTrackedVehicleTrailerJoints(mut PhysicsWorld physicsWorld, mut EcsVehicleEventSyncState state){
+    for(usize i = state.syncedTrailerChainJointIds.size(); i > 0u; --i){
+        const JointId jId = state.syncedTrailerChainJointIds[i - 1u];
+        if(jId.valid() && physicsWorld.isValidJoint(jId))
+            physicsWorld.destroyJoint(jId);
+    }
+    state.syncedTrailerChainJointIds.clear();
+    if(state.syncedTrailerJointId.valid() && physicsWorld.isValidJoint(state.syncedTrailerJointId))
+        physicsWorld.destroyJoint(state.syncedTrailerJointId);
+    state.syncedTrailerJointId = JointId();
+    state.ecsManagedTrailer = false;
+    state.syncedTrailerBodyId = BodyId();
+}
+
+void SyncTrackedVehicleTrailerJoints(in VehicleController controller, mut EcsVehicleEventSyncState state){
+    state.syncedTrailerJointId = controller.trailerJointId;
+    state.syncedTrailerChainJointIds = controller.trailerChainJointIds;
+}
+
+void PruneRemovedEcsVehicleSyncStates(
+    in World world,
+    mut PhysicsWorld physicsWorld,
+    mut HashMap<EntityID, EcsVehicleEventSyncState> vehicleStates,
+    mut Vector<EntityID> scratchRemove,
+    in b8 destroyAll
+){
+    if(vehicleStates.empty())
+        return;
+    if(destroyAll){
+        for(auto it = vehicleStates.begin(); it != vehicleStates.end(); ++it)
+            DestroyTrackedVehicleTrailerJoints(physicsWorld, it.value());
+        vehicleStates.clear();
+        return;
+    }
+    scratchRemove.clear();
+    for(auto it = vehicleStates.begin(); it != vehicleStates.end(); ++it){
+        const EntityID ent = it.key();
+        if(!ent.valid() || !world.alive(ent) || !world.hasComponent<VehicleComponent>(ent)){
+            DestroyTrackedVehicleTrailerJoints(physicsWorld, it.value());
+            scratchRemove.push_back(ent);
+        }
+    }
+    for(usize i = 0u; i < scratchRemove.size(); ++i)
+        vehicleStates.erase(scratchRemove[i]);
+    scratchRemove.clear();
 }
 
 void RegisterFractureBodyAndShapes(
@@ -897,6 +1046,7 @@ void PruneRemovedEcsFractures(
             const Optional<mut FractureComponent> fcOpt = world.borrowComponent<FractureComponent>(ent);
             if(fcOpt.has_value()){
                 fcOpt.value().initialized = false;
+                fcOpt.value().chunkVisualMeshes.clear();
                 fcOpt.value().detachedChunkEntities.clear();
                 fcOpt.value().cluster.destroy(physicsWorld);
             }
@@ -946,6 +1096,23 @@ void BuildScaledEcsVehicleDefs(
     }
 }
 
+EntityID ResolveEcsScopedOrSceneEntityName(
+    in EntityID ownerEntity,
+    in Name entityName,
+    in EcsScopedEntityNames scopedNames,
+    mut World world
+){
+    if(entityName == s_NameNone)
+        return s_InvalidEntityId;
+    const EntityID scopedEnt = ResolveEcsScopedEntityName(scopedNames, ownerEntity, entityName);
+    if(scopedEnt.valid() && world.alive(scopedEnt))
+        return scopedEnt;
+    const EntityID sceneEnt = FindSceneEntityByName(ownerEntity, entityName, world);
+    if(sceneEnt.valid() && world.alive(sceneEnt))
+        return sceneEnt;
+    return s_InvalidEntityId;
+}
+
 EntityID ResolveEcsSkeletonTargetEntity(
     in EntityID ownerEntity,
     in EntityID explicitEntity,
@@ -955,14 +1122,9 @@ EntityID ResolveEcsSkeletonTargetEntity(
 ){
     if(explicitEntity.valid() && world.alive(explicitEntity))
         return explicitEntity;
-    if(entityName != s_NameNone){
-        const EntityID scopedEnt = ResolveEcsScopedEntityName(scopedNames, ownerEntity, entityName);
-        if(scopedEnt.valid() && world.alive(scopedEnt))
-            return scopedEnt;
-        const EntityID sceneEnt = FindSceneEntityByName(ownerEntity, entityName, world);
-        if(sceneEnt.valid() && world.alive(sceneEnt))
-            return sceneEnt;
-    }
+    const EntityID namedEnt = ResolveEcsScopedOrSceneEntityName(ownerEntity, entityName, scopedNames, world);
+    if(namedEnt.valid())
+        return namedEnt;
     if(
         ownerEntity.valid()
         && world.alive(ownerEntity)
@@ -982,15 +1144,8 @@ EntityID ResolveEcsBoundTargetEntity(
 ){
     if(index < explicitEntities.size() && explicitEntities[index].valid() && world.alive(explicitEntities[index]))
         return explicitEntities[index];
-    if(index < entityNames.size() && entityNames[index] != s_NameNone){
-        const Name targetName = entityNames[index];
-        const EntityID scopedEnt = ResolveEcsScopedEntityName(scopedNames, ownerEntity, targetName);
-        if(scopedEnt.valid() && world.alive(scopedEnt))
-            return scopedEnt;
-        const EntityID sceneEnt = FindSceneEntityByName(ownerEntity, targetName, world);
-        if(sceneEnt.valid() && world.alive(sceneEnt))
-            return sceneEnt;
-    }
+    if(index < entityNames.size())
+        return ResolveEcsScopedOrSceneEntityName(ownerEntity, entityNames[index], scopedNames, world);
     return s_InvalidEntityId;
 }
 
@@ -2756,30 +2911,22 @@ RuntimeMeshLocalBounds ComputeSoftBodyLocalBoundsFromWorldAabb(
     in TransformComponent worldXf
 ){
     if(!worldSpaceBaked)
-        return MakeSoftBodyRuntimeLocalBounds(VectorSingle(worldBox.lowerBound), VectorSingle(worldBox.upperBound));
+        return MakeRuntimeMeshLocalBounds(VectorSingle(worldBox.lowerBound), VectorSingle(worldBox.upperBound));
     const VectorSingle xfPos(worldXf.position.x, worldXf.position.y, worldXf.position.z, 0.0f);
-    const VectorSingle xfRot = SafeNormalizeQuat(VectorSingle(worldXf.rotation));
+    const VectorSingle invRot = QuaternionConjugate(SafeNormalizeQuat(VectorSingle(worldXf.rotation)));
     const VectorSingle invScale = ComputeSoftBodyInverseScale(worldXf);
-    const f32x4 lo = worldBox.lowerBound;
-    const f32x4 hi = worldBox.upperBound;
-    VectorSingle localMin(f32.max, f32.max, f32.max, 0.0f);
-    VectorSingle localMax(-f32.max, -f32.max, -f32.max, 0.0f);
-    for(u32 mask = 0u; mask < 8u; ++mask){
-        f32 px = lo.x;
-        f32 py = lo.y;
-        f32 pz = lo.z;
-        if((mask & 1u) != 0u)
-            px = hi.x;
-        if((mask & 2u) != 0u)
-            py = hi.y;
-        if((mask & 4u) != 0u)
-            pz = hi.z;
-        const f32x3u lp = TransformWorldPointToSoftBodyLocal(VectorSingle(px, py, pz, 0.0f), true, xfPos, xfRot, invScale);
-        const VectorSingle lv(lp.x, lp.y, lp.z, 0.0f);
-        localMin = Min(localMin, lv);
-        localMax = Max(localMax, lv);
-    }
-    return MakeSoftBodyRuntimeLocalBounds(localMin, localMax);
+    const VectorSingle lo(worldBox.lowerBound);
+    const VectorSingle hi(worldBox.upperBound);
+    const VectorSingle worldCenter = (lo + hi) * 0.5f;
+    const VectorSingle worldExt = Max((hi - lo) * 0.5f, VectorZero());
+    const VectorSingle localCenter = Vector3Rotate(worldCenter - xfPos, invRot) * invScale;
+    const VectorSingle ax = Abs(Vector3Rotate(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), invRot));
+    const VectorSingle ay = Abs(Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), invRot));
+    const VectorSingle az = Abs(Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), invRot));
+    const VectorSingle localExt = (ax * worldExt.x + ay * worldExt.y + az * worldExt.z) * Abs(invScale);
+    if(!IsFinite(localCenter.xyz) || !IsFinite(localExt.xyz))
+        return MakeRuntimeMeshLocalBounds(VectorZero(), VectorZero());
+    return MakeRuntimeMeshLocalBounds(localCenter - localExt, localCenter + localExt);
 }
 
 b8 IsSoftBodyPoseNonIdentity(in VectorSingle pos, in VectorSingle rot, in VectorSingle signedScale){
@@ -3362,18 +3509,28 @@ void StepEcsPhysicsSubsystemBridges(
                 in EntityID entity,
                 mut VehicleComponent vc
             ) -> void{
-                if(!vc.enabled)
+                if(!vc.enabled){
+                    vc.controller.detachTrailer(physicsWorld);
+                    const auto disIt = scratch.vehicleEventSyncStates.find(entity);
+                    if(disIt != scratch.vehicleEventSyncStates.end())
+                        DestroyTrackedVehicleTrailerJoints(physicsWorld, disIt.value());
                     return;
+                }
                 mut EcsVehicleEventSyncState vehEvState = scratch.vehicleEventSyncStates.try_emplace(entity, EcsVehicleEventSyncState()).first.value();
                 if(vc.vehicleAsset.valid()){
                     const Name wantVehAsset = vc.vehicleAsset.name();
                     if(vehEvState.syncedVehicleAsset != wantVehAsset){
-                        if(vehEvState.failedVehicleAsset == wantVehAsset && !vc.dirty)
+                        if(vehEvState.failedVehicleAsset == wantVehAsset && !vc.dirty){
+                            vc.controller.detachTrailer(physicsWorld);
+                            DestroyTrackedVehicleTrailerJoints(physicsWorld, vehEvState);
                             return;
+                        }
                         VehicleAssetData vehData;
                         if(!TryResolveEcsVehicleAsset(vc.vehicleAsset, vehAssetManagerRef, assetCache, vehData)){
                             vehEvState.failedVehicleAsset = wantVehAsset;
                             vc.dirty = false;
+                            vc.controller.detachTrailer(physicsWorld);
+                            DestroyTrackedVehicleTrailerJoints(physicsWorld, vehEvState);
                             return;
                         }
                         vc.engine = vehData.engine;
@@ -3407,14 +3564,20 @@ void StepEcsPhysicsSubsystemBridges(
                     }
                     if(!chassisValid){
                         const auto recIt = recordsRef.find(entity);
-                        if(recIt == recordsRef.end())
+                        if(recIt == recordsRef.end()){
+                            vc.controller.detachTrailer(physicsWorld);
+                            DestroyTrackedVehicleTrailerJoints(physicsWorld, vehEvState);
                             return;
+                        }
                         chassisId = recIt.value().bodyId;
                         chassisValid = chassisId.valid() && physicsWorld.isValidBody(chassisId);
                     }
                 }
-                if(!chassisValid)
+                if(!chassisValid){
+                    vc.controller.detachTrailer(physicsWorld);
+                    DestroyTrackedVehicleTrailerJoints(physicsWorld, vehEvState);
                     return;
+                }
 
                 EcsWorldPose chassisPose;
                 VectorSingle chassisSignedScale(1.0f, 1.0f, 1.0f, 0.0f);
@@ -3484,11 +3647,11 @@ void StepEcsPhysicsSubsystemBridges(
                 }
                 else if(vehEvState.ecsManagedTrailer){
                     vc.controller.detachTrailer(physicsWorld);
-                    vehEvState.ecsManagedTrailer = false;
-                    vehEvState.syncedTrailerBodyId = BodyId();
+                    DestroyTrackedVehicleTrailerJoints(physicsWorld, vehEvState);
                     if(vc.trailerEntityName != s_NameNone)
                         vc.trailerEntity = s_InvalidEntityId;
                 }
+                SyncTrackedVehicleTrailerJoints(vc.controller, vehEvState);
 
                 if(!vehEvState.valid){
                     u32 preGrounded = 0u;
@@ -3533,10 +3696,10 @@ void StepEcsPhysicsSubsystemBridges(
             }
         );
         if(isFinalStep)
-            PruneRemovedEcsComponentMap<VehicleComponent, EcsVehicleEventSyncState>(world, scratch.vehicleEventSyncStates, scratch.deadRagdolls);
+            PruneRemovedEcsVehicleSyncStates(world, physicsWorld, scratch.vehicleEventSyncStates, scratch.deadRagdolls, false);
     }
     else if(!scratch.vehicleEventSyncStates.empty()){
-        scratch.vehicleEventSyncStates.clear();
+        PruneRemovedEcsVehicleSyncStates(world, physicsWorld, scratch.vehicleEventSyncStates, scratch.deadRagdolls, true);
     }
 
     if(hasRagdolls){
@@ -3704,9 +3867,14 @@ void StepEcsPhysicsSubsystemBridges(
         const b8 hasArtEnvForces = dt > 0.0f && (!envScratch.fluids.empty() || !envScratch.forceFields.empty());
         scratch.activeArticulationEntitiesScratch.clear();
         artView.each(
-            lambda[in dt, in isFinalStep, in interpolateTransforms, in namedVersion, in hasAnyPhysicsParents, in collisionLayerMatrix, in collisionLayerMatrixChanged, in artScopedNamesRef, in artRecordsRef, in artAssetManagerRef, in hasArtEnvForces, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch](in EntityID entity, mut ArticulationComponent ac) -> void{
-                if(!ac.enabled)
+            lambda[in dt, in isFinalStep, in interpolateTransforms, in namedVersion, in hasAnyPhysicsParents, in collisionLayerMatrix, in collisionLayerMatrixChanged, in artScopedNamesRef, in artRecordsRef, in artAssetManagerRef, in hasArtEnvForces, mut assetCache, mut world, mut physicsWorld, mut bodyIndexToEntity, mut shapeIndexToEntity, mut envScratch, mut scratch](in EntityID entity, mut ArticulationComponent ac) -> void{
+                if(!ac.enabled){
+                    const auto disArtIt = scratch.articulationLiveStates.find(entity);
+                    if(disArtIt != scratch.articulationLiveStates.end())
+                        DestroyArticulationImportedProxies(physicsWorld, disArtIt.value(), bodyIndexToEntity, shapeIndexToEntity);
+                    ac.initialized = false;
                     return;
+                }
                 mut EcsArticulationLiveState live = scratch.articulationLiveStates.try_emplace(entity, EcsArticulationLiveState()).first.value();
                 if(ac.articulationAsset.valid()){
                     const Name wantArtAsset = ac.articulationAsset.name();
@@ -3743,6 +3911,10 @@ void StepEcsPhysicsSubsystemBridges(
                         ac.sleepTimeThreshold = artData.sleepTimeThreshold;
                         ac.driveStrengthMultiplier = artData.driveStrengthMultiplier;
                         ac.linkJointIndices = artData.linkJointIndices;
+                        ac.hasImportedRootTransform = artData.hasRootTransform;
+                        ac.importedRootTransform = artData.rootTransform;
+                        ac.importedVisualGeoms = artData.visualGeoms;
+                        ac.importedCollisionGeoms = artData.collisionGeoms;
                         ac.initialized = false;
                         ac.dirty = true;
                         live.syncedArticulationAsset = wantArtAsset;
@@ -3754,19 +3926,32 @@ void StepEcsPhysicsSubsystemBridges(
                     live.failedArticulationAsset = s_NameNone;
                 }
                 if(ac.links.empty()){
-                    if(!ac.urdfXml.empty()){
-                        ArticulationImportResult urdfRes;
-                        if(ParseUrdfArticulation(StringView(ac.urdfXml), urdfRes) && !urdfRes.links.empty()){
-                            ac.links = urdfRes.links;
-                            ac.isFixedBase = urdfRes.fixedBase;
-                            if(ac.mimicConstraints.empty() && !urdfRes.mimicConstraints.empty())
-                                ac.mimicConstraints = urdfRes.mimicConstraints;
-                            if(ac.tendonConstraints.empty() && !urdfRes.tendonConstraints.empty())
-                                ac.tendonConstraints = urdfRes.tendonConstraints;
-                            if(ac.spatialTendons.empty() && !urdfRes.spatialTendons.empty())
-                                ac.spatialTendons = urdfRes.spatialTendons;
-                            if(ac.loopConstraints.empty() && !urdfRes.loopConstraints.empty())
-                                ac.loopConstraints = urdfRes.loopConstraints;
+                    if(!ac.urdfXml.empty() || !ac.mjcfXml.empty()){
+                        ArticulationImportResult importRes;
+                        b8 importOk = false;
+                        if(!ac.urdfXml.empty())
+                            importOk = ParseUrdfArticulation(StringView(ac.urdfXml), importRes);
+                        else
+                            importOk = ParseMjcfArticulation(StringView(ac.mjcfXml), importRes);
+                        if(importOk && !importRes.links.empty()){
+                            ac.links = importRes.links;
+                            ac.isFixedBase = importRes.fixedBase;
+                            ac.importedRootTransform = importRes.rootTransform;
+                            ac.hasImportedRootTransform = true;
+                            ac.importedVisualGeoms.resize(importRes.visualGeoms.size());
+                            for(usize vgi = 0u; vgi < importRes.visualGeoms.size(); ++vgi)
+                                CopyImportedVisualGeomFromImport(importRes.visualGeoms[vgi], ac.importedVisualGeoms[vgi]);
+                            ac.importedCollisionGeoms.resize(importRes.collisionGeoms.size());
+                            for(usize cgi = 0u; cgi < importRes.collisionGeoms.size(); ++cgi)
+                                CopyImportedVisualGeomFromImport(importRes.collisionGeoms[cgi], ac.importedCollisionGeoms[cgi]);
+                            if(ac.mimicConstraints.empty() && !importRes.mimicConstraints.empty())
+                                ac.mimicConstraints = importRes.mimicConstraints;
+                            if(ac.tendonConstraints.empty() && !importRes.tendonConstraints.empty())
+                                ac.tendonConstraints = importRes.tendonConstraints;
+                            if(ac.spatialTendons.empty() && !importRes.spatialTendons.empty())
+                                ac.spatialTendons = importRes.spatialTendons;
+                            if(ac.loopConstraints.empty() && !importRes.loopConstraints.empty())
+                                ac.loopConstraints = importRes.loopConstraints;
                             ac.dirty = true;
                         }
                     }
@@ -3810,15 +3995,72 @@ void StepEcsPhysicsSubsystemBridges(
                     signedScale = ResolveSignedColliderScale(VectorSingle(rootPose.scale));
                 }
                 const VectorSingle absScale = Max(Abs(signedScale), VectorSingle(1.0e-4f));
+                if(ac.hasImportedRootTransform){
+                    Transform3D scaledImportedRoot = ac.importedRootTransform;
+                    scaledImportedRoot.position = f32x4(VectorSetW(VectorSingle(scaledImportedRoot.position) * signedScale, 0.0f));
+                    const VectorSingle rootPos(rootXf.position);
+                    const VectorSingle rootRot = SafeNormalizeQuat(VectorSingle(rootXf.rotation));
+                    rootXf = Transform3D(
+                        TransformPointValues(rootPos, rootRot, VectorSingle(scaledImportedRoot.position)),
+                        SafeNormalizeQuat(QuaternionMultiply(rootRot, SafeNormalizeQuat(VectorSingle(scaledImportedRoot.rotation))))
+                    );
+                }
 
-                const b8 needsRebuild = !ac.initialized || ArticulationStructuralChanged(ac, live, signedScale);
+                const b8 proxyToggleChanged = live.hasSyncedImportedProxies && (live.syncedCreateImportedCollisionProxies != ac.createImportedCollisionProxies);
+                const b8 needsRebuild = !ac.initialized || proxyToggleChanged || ArticulationStructuralChanged(ac, live, signedScale);
                 if(needsRebuild){
+                    DestroyArticulationImportedProxies(physicsWorld, live, bodyIndexToEntity, shapeIndexToEntity);
+                    for(usize li = ac.proxyEntityNames.size(); li < ac.links.size(); ++li){
+                        if(ac.links[li].proxyBodyId.valid() && !physicsWorld.isValidBody(ac.links[li].proxyBodyId))
+                            ac.links[li].proxyBodyId = BodyId();
+                    }
                     ResolveArticulationProxyBodies(entity, ac, artScopedNamesRef, artRecordsRef, physicsWorld, namedVersion, scratch.articulationProxySyncStates);
                     ResolveArticulationRigidBodyConstraintBodies(entity, ac, artScopedNamesRef, artRecordsRef, physicsWorld);
                     scratch.articulationWorldLinksScratch.resize(ac.links.size());
                     for(usize li = 0u; li < ac.links.size(); ++li)
                         scratch.articulationWorldLinksScratch[li] = ScaleArticulationLinkDef(ac.links[li], signedScale, absScale);
                     if(ac.articulation.init(rootXf, ac.isFixedBase, Span<ArticulationLinkDef>(scratch.articulationWorldLinksScratch.data(), scratch.articulationWorldLinksScratch.size()))){
+                        if(ac.createImportedCollisionProxies && !ac.importedCollisionGeoms.empty()){
+                            Vector<BodyId> preInitProxyBodies;
+                            preInitProxyBodies.resize(ac.articulation.linkDefs.size());
+                            for(usize li = 0u; li < ac.articulation.linkDefs.size(); ++li)
+                                preInitProxyBodies[li] = ac.articulation.linkDefs[li].proxyBodyId;
+                            ArticulationImportResult proxyImport;
+                            proxyImport.collisionGeoms.resize(ac.importedCollisionGeoms.size());
+                            for(usize cgi = 0u; cgi < ac.importedCollisionGeoms.size(); ++cgi){
+                                in ArticulationImportedVisualGeom srcG = ac.importedCollisionGeoms[cgi];
+                                mut ArticulationImportedGeom dstG = proxyImport.collisionGeoms[cgi];
+                                dstG.linkIndex = srcG.linkIndex;
+                                dstG.geomType = srcG.geomType;
+                                dstG.isCollision = true;
+                                dstG.localTransform = srcG.localTransform;
+                                dstG.localTransform.position = f32x4(VectorSetW(VectorSingle(srcG.localTransform.position) * signedScale, 0.0f));
+                                dstG.size = f32x4(VectorSetW(VectorSingle(srcG.size) * absScale, 0.0f));
+                                dstG.radius = srcG.radius * Max(absScale.x, Max(absScale.y, absScale.z));
+                                dstG.length = srcG.length * Max(absScale.x, Max(absScale.y, absScale.z));
+                                dstG.name = StringView(srcG.name);
+                                dstG.meshFilename = StringView(srcG.meshFilename);
+                            }
+                            AttachImportedArticulationProxyShapesWithMeshResolver(physicsWorld, proxyImport, Optional<ArticulationMeshGeomResolverCallback>(), ac.articulation);
+                            Vector<ShapeId> tmpProxyShapes;
+                            for(usize li = 0u; li < ac.articulation.linkDefs.size(); ++li){
+                                const BodyId newProxyBody = ac.articulation.linkDefs[li].proxyBodyId;
+                                const b8 wasUserProvided = (li < preInitProxyBodies.size()) && (preInitProxyBodies[li] == newProxyBody);
+                                if(!wasUserProvided && newProxyBody.valid() && physicsWorld.isValidBody(newProxyBody)){
+                                    live.importedProxyBodies.push_back(newProxyBody);
+                                    InsertSlotOwner(newProxyBody.index, newProxyBody.generation, entity, bodyIndexToEntity);
+                                    physicsWorld.bodyShapes(newProxyBody, tmpProxyShapes);
+                                    for(usize si = 0u; si < tmpProxyShapes.size(); ++si){
+                                        live.importedProxyShapes.push_back(tmpProxyShapes[si]);
+                                        InsertSlotOwner(tmpProxyShapes[si].index, tmpProxyShapes[si].generation, entity, shapeIndexToEntity);
+                                    }
+                                    if(li < ac.links.size())
+                                        ac.links[li].proxyBodyId = newProxyBody;
+                                }
+                            }
+                        }
+                        live.syncedCreateImportedCollisionProxies = ac.createImportedCollisionProxies;
+                        live.hasSyncedImportedProxies = true;
                         live.hasSyncedLiveSettings = false;
                         SyncArticulationLiveSettings(ac, signedScale, absScale, collisionLayerMatrix, collisionLayerMatrixChanged, artAssetManagerRef, assetCache, live);
                         live.syncedRootScale = f32x4(signedScale);
@@ -3946,14 +4188,14 @@ void StepEcsPhysicsSubsystemBridges(
         scratch.activeArticulationEntitiesScratch.clear();
         if(isFinalStep){
             PruneRemovedEcsComponentMap<ArticulationComponent, EcsArticulationProxySyncState>(world, scratch.articulationProxySyncStates, scratch.deadRagdolls);
-            PruneRemovedEcsComponentMap<ArticulationComponent, EcsArticulationLiveState>(world, scratch.articulationLiveStates, scratch.deadRagdolls);
+            PruneRemovedEcsArticulationLiveStates(world, physicsWorld, scratch.articulationLiveStates, bodyIndexToEntity, shapeIndexToEntity, scratch.deadRagdolls, false);
         }
     }
     else{
         if(!scratch.articulationProxySyncStates.empty())
             scratch.articulationProxySyncStates.clear();
         if(!scratch.articulationLiveStates.empty())
-            scratch.articulationLiveStates.clear();
+            PruneRemovedEcsArticulationLiveStates(world, physicsWorld, scratch.articulationLiveStates, bodyIndexToEntity, shapeIndexToEntity, scratch.deadRagdolls, true);
     }
 
     if(hasSoftBodies){
@@ -4164,71 +4406,26 @@ void StepEcsPhysicsSubsystemBridges(
                     }
                 }
                 const usize preDistCount = sb.softBody.distanceConstraints.size();
-                const b8 usesTriangleEdgeSelfCol =
-                    sb.softBody.enableSelfCollision
-                    && sb.softBody.enableTriangleEdgeSelfCollision
-                    && (!sb.softBody.surfaceTriangles.empty() || sb.softBody.distanceConstraints.size() >= 2u);
-                const b8 usesAdvancedWorldMaterial =
-                    sb.softBody.collideWithWorld
-                    && (
-                        sb.softBody.surfaceMaterial.tangentSpeed != 0.0f
-                        || sb.softBody.surfaceMaterial.rollingResistance > 0.0f
-                        || sb.softBody.surfaceMaterial.surfaceVelocity.w != 0.0f
-                        || sb.softBody.surfaceMaterial.anisotropicFriction.w != 0.0f
-                        || (sb.softBody.surfaceMaterial.staticFriction >= 0.0f && sb.softBody.surfaceMaterial.staticFriction > sb.softBody.surfaceMaterial.friction + 1.0e-4f)
-                    );
-                b8 softGpuEligible =
-                    gpuSoftReady
-                    && dt > 0.0f
-                    && sb.softBody.anisotropicConstraints.empty()
-                    && sb.softBody.shapeMatchClusters.empty()
-                    && sb.softBody.shapeMatchingCompliance <= 0.0f
-                    && sb.softBody.tetherConstraints.empty()
-                    && sb.softBody.goalConstraints.empty()
-                    && sb.softBody.attachments.empty()
-                    && sb.softBody.pressureCoeff <= 0.0f
-                    && sb.softBody.tearStrainThreshold <= 1.0f
-                    && !sb.softBody.enableVertexSplitTearing
-                    && !sb.softBody.enableSleep
-                    && !sb.softBody.enableParticleCcd
-                    && !sb.softBody.enableSurfaceTriangleCollision
-                    && !sb.softBody.enableContinuousSelfCollision
-                    && !sb.softBody.useAttachmentReferenceFrame
-                    && !usesTriangleEdgeSelfCol
-                    && sb.softBody.inertialBlendFactor >= (1.0f - 1.0e-5f)
-                    && !(sb.softBody.collideWithWorld && wantSoftBodyImpactEvents)
-                    && !usesAdvancedWorldMaterial
-                    && softEnvGpuSupported
-                ;
+                b8 softGpuEligible = gpuSoftReady && dt > 0.0f && softEnvGpuSupported && CanGpuHandleSoftBodyFastFlags(sb.softBody, wantSoftBodyImpactEvents, true);
                 if(softGpuEligible){
+                    const usize volCnt = sb.softBody.volumeConstraints.size();
+                    const usize distCnt = sb.softBody.distanceConstraints.size();
+                    const usize dihCnt = sb.softBody.dihedralBendingConstraints.size();
                     if(
-                        !syncState.hasCachedPlasticity
-                        || syncState.cachedPlasticityTopologyVersion != sb.softBody.topologyVersion
-                        || syncState.cachedPlasticityDistCount != sb.softBody.distanceConstraints.size()
-                        || syncState.cachedPlasticityDihedralCount != sb.softBody.dihedralBendingConstraints.size()
+                        !syncState.hasCachedGpuConstraintCheck
+                        || syncState.cachedGpuConstraintTopoVer != sb.softBody.topologyVersion
+                        || syncState.cachedGpuConstraintVolCount != volCnt
+                        || syncState.cachedGpuConstraintDistCount != distCnt
+                        || syncState.cachedGpuConstraintDihedralCount != dihCnt
                     ){
-                        b8 hasSurfacePlasticity = false;
-                        for(usize di = 0u; di < sb.softBody.distanceConstraints.size(); ++di){
-                            if(sb.softBody.distanceConstraints[di].plasticYield > 0.0f && sb.softBody.distanceConstraints[di].plasticCreep > 0.0f){
-                                hasSurfacePlasticity = true;
-                                break;
-                            }
-                        }
-                        if(!hasSurfacePlasticity){
-                            for(usize dbi = 0u; dbi < sb.softBody.dihedralBendingConstraints.size(); ++dbi){
-                                if(sb.softBody.dihedralBendingConstraints[dbi].plasticYield > 0.0f && sb.softBody.dihedralBendingConstraints[dbi].plasticCreep > 0.0f){
-                                    hasSurfacePlasticity = true;
-                                    break;
-                                }
-                            }
-                        }
-                        syncState.hasCachedPlasticity = true;
-                        syncState.cachedHasSurfacePlasticity = hasSurfacePlasticity;
-                        syncState.cachedPlasticityTopologyVersion = sb.softBody.topologyVersion;
-                        syncState.cachedPlasticityDistCount = sb.softBody.distanceConstraints.size();
-                        syncState.cachedPlasticityDihedralCount = sb.softBody.dihedralBendingConstraints.size();
+                        syncState.cachedHasGpuUnsupportedConstraints = SoftBodyHasGpuUnsupportedConstraints(sb.softBody);
+                        syncState.cachedGpuConstraintTopoVer = sb.softBody.topologyVersion;
+                        syncState.cachedGpuConstraintVolCount = volCnt;
+                        syncState.cachedGpuConstraintDistCount = distCnt;
+                        syncState.cachedGpuConstraintDihedralCount = dihCnt;
+                        syncState.hasCachedGpuConstraintCheck = true;
                     }
-                    if(syncState.cachedHasSurfacePlasticity)
+                    if(syncState.cachedHasGpuUnsupportedConstraints)
                         softGpuEligible = false;
                 }
                 b8 steppedOnGpu = false;
@@ -4250,9 +4447,9 @@ void StepEcsPhysicsSubsystemBridges(
                     const b8 useInlineDeform = hasDeformTarget && !deferGpuDeform;
                     b8 gpuCallOk = false;
                     if(useInlineDeform)
-                        gpuCallOk = gpuDispatcher.stepSoftBodyGpu(sb.softBody, physicsWorld, Optional<in PhysicsEnvironment>(envScratch), dt, true, Optional<in SoftBodyGpuDeformTarget>(deformTarget), gpuStepWorldBox);
+                        gpuCallOk = gpuDispatcher.stepSoftBodyGpu(sb.softBody, physicsWorld, Optional<in PhysicsEnvironment>(envScratch), dt, true, Optional<in SoftBodyGpuDeformTarget>(deformTarget), gpuStepWorldBox, true);
                     else
-                        gpuCallOk = gpuDispatcher.stepSoftBodyGpu(sb.softBody, physicsWorld, Optional<in PhysicsEnvironment>(envScratch), dt, true, Optional<in SoftBodyGpuDeformTarget>(), gpuStepWorldBox);
+                        gpuCallOk = gpuDispatcher.stepSoftBodyGpu(sb.softBody, physicsWorld, Optional<in PhysicsEnvironment>(envScratch), dt, true, Optional<in SoftBodyGpuDeformTarget>(), gpuStepWorldBox, true);
                     if(gpuCallOk){
                         steppedOnGpu = true;
                         hasGpuStepWorldBox = true;
@@ -4690,33 +4887,63 @@ void StepEcsPhysicsSubsystemBridges(
                                         const auto meshRes = LoadTypedAssetSync<Mesh>(fracAssetManagerRef.value(), meshComp.mesh.name(), "PhysicsFracture");
                                         if(meshRes.has_value()){
                                             in Mesh loadedMesh = meshRes.value().deref();
-                                            const Expected<Vector<u32>> idxRes = BuildMeshletTriangleIndices(loadedMesh);
-                                            in Vector<f32x3u> srcPos = loadedMesh.positionStream();
-                                            in Vector<f32x2u> srcUv = loadedMesh.uv0Stream();
-                                            if(idxRes.has_value() && !srcPos.empty() && !idxRes.value().empty()){
-                                                Vector<f32x3u> scaledPos;
-                                                const Span<f32x3u> rawPosSpan(srcPos.data(), srcPos.size());
-                                                Span<f32x3u> usePosSpan = rawPosSpan;
-                                                if(!EcsVec3NearlyEqual(absScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f)){
-                                                    scaledPos.resize(srcPos.size());
-                                                    for(usize vi = 0u; vi < srcPos.size(); ++vi){
-                                                        const f32x3u p = srcPos[vi];
-                                                        scaledPos[vi] = f32x3u(VectorSetW(VectorSingle(p.x, p.y, p.z, 0.0f) * absScale, 0.0f));
+                                            const Span<f32x3u> srcPos(loadedMesh.positionStream());
+                                            const Span<f16x4u> srcNorm(loadedMesh.normalStream());
+                                            const Span<f32x2u> srcUv(loadedMesh.uv0Stream());
+                                            Vector<f32x3u> flatPos;
+                                            Vector<u32> flatIdx;
+                                            Vector<f32x2u> flatUv;
+                                            Vector<f32x3u> flatNorm;
+                                            const VectorSingle invAbsScale(
+                                                1.0f / Max(absScale.x, 1.0e-4f),
+                                                1.0f / Max(absScale.y, 1.0e-4f),
+                                                1.0f / Max(absScale.z, 1.0e-4f),
+                                                0.0f
+                                            );
+                                            const usize estCorners = loadedMesh.meshletPrimitiveIndices().size();
+                                            flatPos.reserve(estCorners);
+                                            flatIdx.reserve(estCorners);
+                                            flatUv.reserve(estCorners);
+                                            flatNorm.reserve(estCorners);
+                                            ForEachDecodedMeshletTriangle(
+                                                loadedMesh,
+                                                lambda[in srcPos, in srcUv, in srcNorm, in absScale, in invAbsScale, mut flatPos, mut flatIdx, mut flatUv, mut flatNorm](in DecodedMeshletTriangle tri) -> void{
+                                                    const u32 baseV = cast<u32>(flatPos.size());
+                                                    for(u32 c = 0u; c < cast<u32>(s_MeshletTriangleIndexCount); ++c){
+                                                        const f32x3u rawP = srcPos[cast<usize>(tri.positions[c])];
+                                                        const VectorSingle scaledP = VectorSingle(rawP.x, rawP.y, rawP.z, 0.0f) * absScale;
+                                                        flatPos.push_back(f32x3u(scaledP.x, scaledP.y, scaledP.z));
+
+                                                        f32x2u uvVal(0.0f, 0.0f);
+                                                        if(cast<usize>(tri.uv0s[c]) < srcUv.size())
+                                                            uvVal = srcUv[cast<usize>(tri.uv0s[c])];
+                                                        flatUv.push_back(uvVal);
+
+                                                        f32x3u nVal(0.0f, 1.0f, 0.0f);
+                                                        if(cast<usize>(tri.normals[c]) < srcNorm.size()){
+                                                            const VectorSingle rawN = LoadHalf(srcNorm[cast<usize>(tri.normals[c])]) * invAbsScale;
+                                                            const VectorSingle unitN = SafeNormalizeVec3(VectorSingle(rawN.x, rawN.y, rawN.z, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                                            nVal = f32x3u(unitN.x, unitN.y, unitN.z);
+                                                        }
+                                                        flatNorm.push_back(nVal);
+                                                        flatIdx.push_back(baseV + c);
                                                     }
-                                                    usePosSpan = Span<f32x3u>(scaledPos.data(), scaledPos.size());
                                                 }
-                                                Span<f32x2u> useUvSpan;
-                                                if(srcUv.size() == srcPos.size())
-                                                    useUvSpan = Span<f32x2u>(srcUv.data(), srcUv.size());
-                                                GenerateVoronoiFractureMeshes(
-                                                    usePosSpan,
-                                                    Span<u32>(idxRes.value().data(), idxRes.value().size()),
-                                                    useUvSpan,
-                                                    Span<f32x3u>(),
-                                                    fp,
-                                                    1.0f,
-                                                    fc.chunkVisualMeshes
-                                                );
+                                            );
+                                            if(!flatPos.empty() && flatIdx.size() >= 3u){
+                                                const Span<f32x3u> posSpan(flatPos.data(), flatPos.size());
+                                                const Span<u32> idxSpan(flatIdx.data(), flatIdx.size());
+                                                const Span<f32x2u> uvSpan(flatUv.data(), flatUv.size());
+                                                Span<f32x3u> normSpan;
+                                                if(!srcNorm.empty())
+                                                    normSpan = Span<f32x3u>(flatNorm.data(), flatNorm.size());
+                                                b8 genVisOk = false;
+                                                if(fc.fractureAsset.valid() || fc.useHierarchyCollection)
+                                                    genVisOk = GenerateFractureMeshesFromChunks(posSpan, idxSpan, uvSpan, normSpan, Span<FractureChunkSpec>(builtChunks.data(), builtChunks.size()), 1.0f, fc.chunkVisualMeshes);
+                                                else
+                                                    genVisOk = GenerateVoronoiFractureMeshes(posSpan, idxSpan, uvSpan, normSpan, fp, 1.0f, fc.chunkVisualMeshes);
+                                                if(genVisOk && !fc.chunkVisualMeshes.empty())
+                                                    fc.cluster.attachChunkVisualMeshes(Span<FractureChunkMesh>(fc.chunkVisualMeshes.data(), fc.chunkVisualMeshes.size()));
                                             }
                                         }
                                     }
@@ -4798,7 +5025,7 @@ void FlushPendingFractureChunkEntitySyncs(
             continue;
         const Optional<mut FractureComponent> fcOpt = world.borrowComponent<FractureComponent>(ent);
         if(fcOpt.has_value())
-            SyncFractureDetachedChunkEntities(world, physicsWorld, trIt.value(), fcOpt.value());
+            SyncFractureDetachedChunkEntities(world, physicsWorld, ent, trIt.value(), fcOpt.value());
     }
     pendingEntities.clear();
 }
@@ -5513,6 +5740,31 @@ BodyId ResolveFractureExportBody(
     return BodyId();
 }
 
+class EcsGpuExportEnv{
+    public in Vector<EcsSlotOwner> bodyIndexToEntity;
+    public in PhysicsWorld physicsWorld;
+    public in PhysicsGpuDispatcher gpuDispatcher;
+    public b8 hasAnyPhysicsParents;
+    public b8 bodyHandlesTrusted;
+    public b8 hasLiveResident;
+
+    public EcsGpuExportEnv(
+        in Vector<EcsSlotOwner> bodyIndexToEntity,
+        in b8 hasAnyPhysicsParents,
+        in b8 bodyHandlesTrusted,
+        in PhysicsWorld physicsWorld,
+        in b8 hasLiveResident,
+        in PhysicsGpuDispatcher gpuDispatcher
+    ){
+        this.bodyIndexToEntity = bodyIndexToEntity;
+        this.physicsWorld = physicsWorld;
+        this.gpuDispatcher = gpuDispatcher;
+        this.hasAnyPhysicsParents = hasAnyPhysicsParents;
+        this.bodyHandlesTrusted = bodyHandlesTrusted;
+        this.hasLiveResident = hasLiveResident;
+    }
+}
+
 b8 EmitArticulationPoseGpuRenderBinding(
     in EntityID entity,
     in b8 hasExportComponent,
@@ -5541,52 +5793,42 @@ b8 EmitArticulationPoseGpuRenderBinding(
 }
 
 b8 TryFinalizeRegularBodyExportBinding(
+    in EcsGpuExportEnv env,
     in EntityID entity,
     in BodyId bodyId,
     in u32 destIndex,
     in u32 exportFlags,
     in VectorSingle localScale,
-    in Vector<EcsSlotOwner> bodyIndexToEntity,
-    in b8 hasAnyPhysicsParents,
-    in b8 bodyHandlesTrusted,
-    in PhysicsWorld physicsWorld,
     in b8 hasExportComponent,
-    in b8 hasLiveResident,
-    in PhysicsGpuDispatcher gpuDispatcher,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut GpuPhysicsRenderTransformBinding outBinding
 ){
     if(!bodyId.valid())
         return false;
-    const b8 bodyOwnerMatches = bodyHandlesTrusted
-        && bodyId.index < cast<u32>(bodyIndexToEntity.size())
-        && bodyIndexToEntity[bodyId.index].entity == entity
-        && bodyIndexToEntity[bodyId.index].generation == bodyId.generation;
-    if(!bodyOwnerMatches && !physicsWorld.isValidBody(bodyId))
+    const b8 bodyOwnerMatches = env.bodyHandlesTrusted
+        && bodyId.index < cast<u32>(env.bodyIndexToEntity.size())
+        && env.bodyIndexToEntity[bodyId.index].entity == entity
+        && env.bodyIndexToEntity[bodyId.index].generation == bodyId.generation;
+    if(!bodyOwnerMatches && !env.physicsWorld.isValidBody(bodyId))
         return false;
-    if(!hasExportComponent && (!hasLiveResident || !gpuDispatcher.hasLiveResidentBodyFast(bodyId.index)))
+    if(!hasExportComponent && (!env.hasLiveResident || !env.gpuDispatcher.hasLiveResidentBodyFast(bodyId.index)))
         return false;
-    const VectorSingle entityScale = ResolveEcsExportEntityScale(entity, hasAnyPhysicsParents, world, poseCache);
+    const VectorSingle entityScale = ResolveEcsExportEntityScale(entity, env.hasAnyPhysicsParents, world, poseCache);
     outBinding.bodyDestFlags = u32x4(bodyId.index, destIndex, entity.index(), exportFlags);
     outBinding.scalePad = f32x4(entityScale * localScale, 0.0f);
     return true;
 }
 
 b8 TryExportEcsRagdollBoneBinding(
+    in EcsGpuExportEnv env,
     in EntityID entity,
     in RagdollComponent rc,
     in u32 subTargetIndex,
     in u32 destIndex,
     in u32 exportFlags,
     in VectorSingle localScale,
-    in Vector<EcsSlotOwner> bodyIndexToEntity,
-    in b8 hasAnyPhysicsParents,
-    in b8 bodyHandlesTrusted,
-    in PhysicsWorld physicsWorld,
     in b8 hasExportComponent,
-    in b8 hasLiveResident,
-    in PhysicsGpuDispatcher gpuDispatcher,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut Vector<GpuPhysicsBodyPose> outCustomPoses,
@@ -5597,30 +5839,15 @@ b8 TryExportEcsRagdollBoneBinding(
     const usize idx = cast<usize>(subTargetIndex);
     if(rc.mode == RagdollMode::Articulation && idx < rc.instance.articulation.linkStates.size() && !rc.instance.articulation.isLinkDetached(idx)){
         in ArticulationLinkState lState = rc.instance.articulation.linkStates[idx];
-        return EmitArticulationPoseGpuRenderBinding(entity, hasExportComponent, lState.worldTransform, VectorSingle(lState.spatialVelocity.lin), rc.instance.articulation.isSleeping, destIndex, exportFlags, localScale, hasAnyPhysicsParents, world, poseCache, outCustomPoses, outBinding);
+        return EmitArticulationPoseGpuRenderBinding(entity, hasExportComponent, lState.worldTransform, VectorSingle(lState.spatialVelocity.lin), rc.instance.articulation.isSleeping, destIndex, exportFlags, localScale, env.hasAnyPhysicsParents, world, poseCache, outCustomPoses, outBinding);
     }
     if(idx >= rc.instance.boneBodies.size())
         return false;
-    return TryFinalizeRegularBodyExportBinding(
-        entity,
-        rc.instance.boneBodies[idx],
-        destIndex,
-        exportFlags,
-        localScale,
-        bodyIndexToEntity,
-        hasAnyPhysicsParents,
-        bodyHandlesTrusted,
-        physicsWorld,
-        hasExportComponent,
-        hasLiveResident,
-        gpuDispatcher,
-        world,
-        poseCache,
-        outBinding
-    );
+    return TryFinalizeRegularBodyExportBinding(env, entity, rc.instance.boneBodies[idx], destIndex, exportFlags, localScale, hasExportComponent, world, poseCache, outBinding);
 }
 
 b8 TryExportEcsArticulationLinkBinding(
+    in EcsGpuExportEnv env,
     in EntityID entity,
     in ArticulationComponent ac,
     in u32 subTargetIndex,
@@ -5628,13 +5855,7 @@ b8 TryExportEcsArticulationLinkBinding(
     in u32 destIndex,
     in u32 exportFlags,
     in VectorSingle localScale,
-    in Vector<EcsSlotOwner> bodyIndexToEntity,
-    in b8 hasAnyPhysicsParents,
-    in b8 bodyHandlesTrusted,
-    in PhysicsWorld physicsWorld,
     in b8 hasExportComponent,
-    in b8 hasLiveResident,
-    in PhysicsGpuDispatcher gpuDispatcher,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut Vector<GpuPhysicsBodyPose> outCustomPoses,
@@ -5646,62 +5867,42 @@ b8 TryExportEcsArticulationLinkBinding(
     if(idx < ac.articulation.linkStates.size()){
         if(ac.articulation.isLinkDetached(idx) && idx < ac.articulation.linkDefs.size()){
             const BodyId proxyId = ac.articulation.linkDefs[idx].proxyBodyId;
-            if(proxyId.valid() && physicsWorld.isValidBody(proxyId)){
-                return TryFinalizeRegularBodyExportBinding(
-                    entity,
-                    proxyId,
-                    destIndex,
-                    exportFlags,
-                    localScale,
-                    bodyIndexToEntity,
-                    hasAnyPhysicsParents,
-                    bodyHandlesTrusted,
-                    physicsWorld,
-                    hasExportComponent,
-                    hasLiveResident,
-                    gpuDispatcher,
-                    world,
-                    poseCache,
-                    outBinding
-                );
-            }
+            if(proxyId.valid() && env.physicsWorld.isValidBody(proxyId))
+                return TryFinalizeRegularBodyExportBinding(env, entity, proxyId, destIndex, exportFlags, localScale, hasExportComponent, world, poseCache, outBinding);
         }
         in ArticulationLinkState lState = ac.articulation.linkStates[idx];
-        return EmitArticulationPoseGpuRenderBinding(entity, hasExportComponent, lState.worldTransform, VectorSingle(lState.spatialVelocity.lin), ac.articulation.isSleeping, destIndex, exportFlags, localScale, hasAnyPhysicsParents, world, poseCache, outCustomPoses, outBinding);
+        return EmitArticulationPoseGpuRenderBinding(entity, hasExportComponent, lState.worldTransform, VectorSingle(lState.spatialVelocity.lin), ac.articulation.isSleeping, destIndex, exportFlags, localScale, env.hasAnyPhysicsParents, world, poseCache, outCustomPoses, outBinding);
     }
     if(allowBaseFallback && subTargetIndex == 0u && ac.articulation.linkStates.empty())
-        return EmitArticulationPoseGpuRenderBinding(entity, hasExportComponent, ac.articulation.baseTransform, VectorSingle(ac.articulation.baseVelocity.lin), ac.articulation.isSleeping, destIndex, exportFlags, localScale, hasAnyPhysicsParents, world, poseCache, outCustomPoses, outBinding);
+        return EmitArticulationPoseGpuRenderBinding(entity, hasExportComponent, ac.articulation.baseTransform, VectorSingle(ac.articulation.baseVelocity.lin), ac.articulation.isSleeping, destIndex, exportFlags, localScale, env.hasAnyPhysicsParents, world, poseCache, outCustomPoses, outBinding);
     return false;
 }
 
 b8 TryExportEcsVehicleWheelBinding(
+    in EcsGpuExportEnv env,
     in EntityID entity,
     in VehicleComponent vc,
     in u32 subTargetIndex,
     in u32 destIndex,
     in u32 exportFlags,
     in VectorSingle localScale,
-    in b8 hasAnyPhysicsParents,
-    in PhysicsWorld physicsWorld,
     in b8 hasExportComponent,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut Vector<GpuPhysicsBodyPose> outCustomPoses,
     mut GpuPhysicsRenderTransformBinding outBinding
 ){
-    if(!vc.enabled || !vc.initialized)
-        return false;
-    if(!hasExportComponent)
+    if(!vc.enabled || !vc.initialized || !hasExportComponent)
         return false;
     const usize idx = cast<usize>(subTargetIndex);
     if(idx >= vc.controller.wheelDefs.size() || idx >= vc.controller.wheelStates.size())
         return false;
     BodyId ownerId = vc.controller.chassisBodyId;
-    if(vc.controller.wheelDefs[idx].attachedToTrailer && vc.controller.trailerBodyId.valid() && physicsWorld.isValidBody(vc.controller.trailerBodyId))
+    if(vc.controller.wheelDefs[idx].attachedToTrailer && vc.controller.trailerBodyId.valid() && env.physicsWorld.isValidBody(vc.controller.trailerBodyId))
         ownerId = vc.controller.trailerBodyId;
-    if(!ownerId.valid() || !physicsWorld.isValidBody(ownerId))
+    if(!ownerId.valid() || !env.physicsWorld.isValidBody(ownerId))
         return false;
-    const Expected<Transform3D> ownerXfRes = physicsWorld.tryGetBodyTransform(ownerId);
+    const Expected<Transform3D> ownerXfRes = env.physicsWorld.tryGetBodyTransform(ownerId);
     if(!ownerXfRes.has_value())
         return false;
     in Transform3D ownerXf = ownerXfRes.value();
@@ -5709,15 +5910,16 @@ b8 TryExportEcsVehicleWheelBinding(
     VectorSingle ownerLinVel(0.0f);
     VectorSingle ownerAngVel(0.0f);
     f32 ownerSleepTime = 0.0f;
-    ReadEcsBodyVelAndSleep(physicsWorld, ownerId, ownerLinVel, ownerAngVel, ownerSleepTime);
+    ReadEcsBodyVelAndSleep(env.physicsWorld, ownerId, ownerLinVel, ownerAngVel, ownerSleepTime);
     const VectorSingle arm = VectorSingle(wheelXf.position) - VectorSingle(ownerXf.position);
     const VectorSingle wheelLinVel = ownerLinVel + Cross(ownerAngVel, arm);
-    const VectorSingle entityScale = ResolveEcsExportEntityScale(entity, hasAnyPhysicsParents, world, poseCache);
+    const VectorSingle entityScale = ResolveEcsExportEntityScale(entity, env.hasAnyPhysicsParents, world, poseCache);
     EmitCustomGpuRenderTransformBinding(entity, destIndex, exportFlags, entityScale, localScale, wheelXf, wheelLinVel, ownerSleepTime, outCustomPoses, outBinding);
     return true;
 }
 
 b8 TryBuildEcsGpuRenderTransformBinding(
+    in EcsGpuExportEnv env,
     in EntityID entity,
     in GpuRenderTransformExportTarget exportTarget,
     in u32 subTargetIndex,
@@ -5725,15 +5927,9 @@ b8 TryBuildEcsGpuRenderTransformBinding(
     in u32 exportFlags,
     in VectorSingle localScale,
     in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
-    in Vector<EcsSlotOwner> bodyIndexToEntity,
-    in b8 hasAnyPhysicsParents,
-    in b8 bodyHandlesTrusted,
-    in PhysicsWorld physicsWorld,
-    mut HashMap<EntityID, EcsWorldPose> poseCache,
     in b8 hasExportComponent,
-    in b8 hasLiveResident,
-    in PhysicsGpuDispatcher gpuDispatcher,
     mut World world,
+    mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut Vector<GpuPhysicsBodyPose> outCustomPoses,
     mut GpuPhysicsRenderTransformBinding outBinding
 ){
@@ -5741,26 +5937,26 @@ b8 TryBuildEcsGpuRenderTransformBinding(
         const Optional<mut RagdollComponent> rcOpt = world.borrowComponent<RagdollComponent>(entity);
         if(!rcOpt.has_value())
             return false;
-        return TryExportEcsRagdollBoneBinding(entity, rcOpt.value(), subTargetIndex, destIndex, exportFlags, localScale, bodyIndexToEntity, hasAnyPhysicsParents, bodyHandlesTrusted, physicsWorld, hasExportComponent, hasLiveResident, gpuDispatcher, world, poseCache, outCustomPoses, outBinding);
+        return TryExportEcsRagdollBoneBinding(env, entity, rcOpt.value(), subTargetIndex, destIndex, exportFlags, localScale, hasExportComponent, world, poseCache, outCustomPoses, outBinding);
     }
     if(exportTarget == GpuRenderTransformExportTarget::ArticulationLink){
         const Optional<mut ArticulationComponent> acOpt = world.borrowComponent<ArticulationComponent>(entity);
         if(!acOpt.has_value())
             return false;
-        return TryExportEcsArticulationLinkBinding(entity, acOpt.value(), subTargetIndex, false, destIndex, exportFlags, localScale, bodyIndexToEntity, hasAnyPhysicsParents, bodyHandlesTrusted, physicsWorld, hasExportComponent, hasLiveResident, gpuDispatcher, world, poseCache, outCustomPoses, outBinding);
+        return TryExportEcsArticulationLinkBinding(env, entity, acOpt.value(), subTargetIndex, false, destIndex, exportFlags, localScale, hasExportComponent, world, poseCache, outCustomPoses, outBinding);
     }
     if(exportTarget == GpuRenderTransformExportTarget::VehicleWheel){
         const Optional<mut VehicleComponent> vcOpt = world.borrowComponent<VehicleComponent>(entity);
         if(!vcOpt.has_value())
             return false;
-        return TryExportEcsVehicleWheelBinding(entity, vcOpt.value(), subTargetIndex, destIndex, exportFlags, localScale, hasAnyPhysicsParents, physicsWorld, hasExportComponent, world, poseCache, outCustomPoses, outBinding);
+        return TryExportEcsVehicleWheelBinding(env, entity, vcOpt.value(), subTargetIndex, destIndex, exportFlags, localScale, hasExportComponent, world, poseCache, outCustomPoses, outBinding);
     }
     if(exportTarget == GpuRenderTransformExportTarget::FractureBody){
         const Optional<mut FractureComponent> fcOpt = world.borrowComponent<FractureComponent>(entity);
         if(!fcOpt.has_value() || !fcOpt.value().enabled || !fcOpt.value().initialized)
             return false;
-        const BodyId targetBody = ResolveFractureExportBody(fcOpt.value(), subTargetIndex, physicsWorld);
-        return TryFinalizeRegularBodyExportBinding(entity, targetBody, destIndex, exportFlags, localScale, bodyIndexToEntity, hasAnyPhysicsParents, bodyHandlesTrusted, physicsWorld, hasExportComponent, hasLiveResident, gpuDispatcher, world, poseCache, outBinding);
+        const BodyId targetBody = ResolveFractureExportBody(fcOpt.value(), subTargetIndex, env.physicsWorld);
+        return TryFinalizeRegularBodyExportBinding(env, entity, targetBody, destIndex, exportFlags, localScale, hasExportComponent, world, poseCache, outBinding);
     }
 
     BodyId bodyId;
@@ -5773,11 +5969,11 @@ b8 TryBuildEcsGpuRenderTransformBinding(
         if(recIt != entityRecords.end()){
             if(recIt.value().attachedToParentBody){
                 const BodyId parentBodyId = recIt.value().bodyId;
-                if(!parentBodyId.valid() || !physicsWorld.isValidBody(parentBodyId))
+                if(!parentBodyId.valid() || !env.physicsWorld.isValidBody(parentBodyId))
                     return false;
-                if(!hasExportComponent && (!hasLiveResident || !gpuDispatcher.hasLiveResidentBodyFast(parentBodyId.index)))
+                if(!hasExportComponent && (!env.hasLiveResident || !env.gpuDispatcher.hasLiveResidentBodyFast(parentBodyId.index)))
                     return false;
-                const Expected<Transform3D> parentXfRes = physicsWorld.tryGetBodyTransform(parentBodyId);
+                const Expected<Transform3D> parentXfRes = env.physicsWorld.tryGetBodyTransform(parentBodyId);
                 if(!parentXfRes.has_value())
                     return false;
                 in Transform3D parentXf = parentXfRes.value();
@@ -5790,9 +5986,9 @@ b8 TryBuildEcsGpuRenderTransformBinding(
                 VectorSingle parentLinVel(0.0f);
                 VectorSingle parentAngVel(0.0f);
                 f32 parentSleepTime = 0.0f;
-                ReadEcsBodyVelAndSleep(physicsWorld, parentBodyId, parentLinVel, parentAngVel, parentSleepTime);
+                ReadEcsBodyVelAndSleep(env.physicsWorld, parentBodyId, parentLinVel, parentAngVel, parentSleepTime);
                 const VectorSingle childLinVel = parentLinVel + Cross(parentAngVel, Vector3Rotate(relPos, pRot));
-                const VectorSingle entityScale = ResolveEcsExportEntityScale(entity, hasAnyPhysicsParents, world, poseCache);
+                const VectorSingle entityScale = ResolveEcsExportEntityScale(entity, env.hasAnyPhysicsParents, world, poseCache);
                 EmitCustomGpuRenderTransformBinding(entity, destIndex, exportFlags, entityScale, localScale, childWorldXf, childLinVel, parentSleepTime, outCustomPoses, outBinding);
                 return true;
             }
@@ -5800,7 +5996,7 @@ b8 TryBuildEcsGpuRenderTransformBinding(
         }
     }
     if(bodyId.valid())
-        return TryFinalizeRegularBodyExportBinding(entity, bodyId, destIndex, exportFlags, localScale, bodyIndexToEntity, hasAnyPhysicsParents, bodyHandlesTrusted, physicsWorld, hasExportComponent, hasLiveResident, gpuDispatcher, world, poseCache, outBinding);
+        return TryFinalizeRegularBodyExportBinding(env, entity, bodyId, destIndex, exportFlags, localScale, hasExportComponent, world, poseCache, outBinding);
 
     if(!hasExportComponent)
         return false;
@@ -5809,33 +6005,33 @@ b8 TryBuildEcsGpuRenderTransformBinding(
     if(ccOpt.has_value() && ccOpt.value().enabled && ccOpt.value().initialized){
         in CharacterControllerComponent cc = ccOpt.value();
         const Transform3D charXf(VectorSingle(cc.controller.position), SafeNormalizeQuat(VectorSingle(cc.controller.rotation)));
-        const VectorSingle entityScale = ResolveEcsExportEntityScale(entity, hasAnyPhysicsParents, world, poseCache);
+        const VectorSingle entityScale = ResolveEcsExportEntityScale(entity, env.hasAnyPhysicsParents, world, poseCache);
         EmitCustomGpuRenderTransformBinding(entity, destIndex, exportFlags, entityScale, localScale, charXf, VectorSingle(cc.controller.linearVelocity), 0.0f, outCustomPoses, outBinding);
         return true;
     }
 
     const Optional<mut FractureComponent> fcOpt = world.borrowComponent<FractureComponent>(entity);
     if(fcOpt.has_value() && fcOpt.value().enabled && fcOpt.value().initialized){
-        const BodyId fracBody = ResolveFractureExportBody(fcOpt.value(), subTargetIndex, physicsWorld);
-        if(TryFinalizeRegularBodyExportBinding(entity, fracBody, destIndex, exportFlags, localScale, bodyIndexToEntity, hasAnyPhysicsParents, bodyHandlesTrusted, physicsWorld, hasExportComponent, hasLiveResident, gpuDispatcher, world, poseCache, outBinding))
+        const BodyId fracBody = ResolveFractureExportBody(fcOpt.value(), subTargetIndex, env.physicsWorld);
+        if(TryFinalizeRegularBodyExportBinding(env, entity, fracBody, destIndex, exportFlags, localScale, hasExportComponent, world, poseCache, outBinding))
             return true;
     }
 
     const Optional<mut RagdollComponent> rcOpt = world.borrowComponent<RagdollComponent>(entity);
     if(rcOpt.has_value()){
-        if(TryExportEcsRagdollBoneBinding(entity, rcOpt.value(), subTargetIndex, destIndex, exportFlags, localScale, bodyIndexToEntity, hasAnyPhysicsParents, bodyHandlesTrusted, physicsWorld, hasExportComponent, hasLiveResident, gpuDispatcher, world, poseCache, outCustomPoses, outBinding))
+        if(TryExportEcsRagdollBoneBinding(env, entity, rcOpt.value(), subTargetIndex, destIndex, exportFlags, localScale, hasExportComponent, world, poseCache, outCustomPoses, outBinding))
             return true;
     }
 
     const Optional<mut ArticulationComponent> acOpt = world.borrowComponent<ArticulationComponent>(entity);
     if(acOpt.has_value()){
-        if(TryExportEcsArticulationLinkBinding(entity, acOpt.value(), subTargetIndex, true, destIndex, exportFlags, localScale, bodyIndexToEntity, hasAnyPhysicsParents, bodyHandlesTrusted, physicsWorld, hasExportComponent, hasLiveResident, gpuDispatcher, world, poseCache, outCustomPoses, outBinding))
+        if(TryExportEcsArticulationLinkBinding(env, entity, acOpt.value(), subTargetIndex, true, destIndex, exportFlags, localScale, hasExportComponent, world, poseCache, outCustomPoses, outBinding))
             return true;
     }
 
     const Optional<mut VehicleComponent> vcOpt = world.borrowComponent<VehicleComponent>(entity);
     if(vcOpt.has_value() && vcOpt.value().enabled && vcOpt.value().initialized){
-        if(TryFinalizeRegularBodyExportBinding(entity, vcOpt.value().controller.chassisBodyId, destIndex, exportFlags, localScale, bodyIndexToEntity, hasAnyPhysicsParents, bodyHandlesTrusted, physicsWorld, hasExportComponent, hasLiveResident, gpuDispatcher, world, poseCache, outBinding))
+        if(TryFinalizeRegularBodyExportBinding(env, entity, vcOpt.value().controller.chassisBodyId, destIndex, exportFlags, localScale, hasExportComponent, world, poseCache, outBinding))
             return true;
     }
 
@@ -5863,6 +6059,7 @@ void AppendEcsPassGpuRenderTransformBindings(
     if(!hasExportComps && !hasLiveResident)
         return;
 
+    const EcsGpuExportEnv env(bodyIndexToEntity, hasAnyPhysicsParents, bodyHandlesTrusted, physicsWorld, hasLiveResident, gpuDispatcher);
     outBindings.reserve(outBindings.size() + instanceEntityIds.size());
     for(usize slotIdx = 0u; slotIdx < instanceEntityIds.size(); ++slotIdx){
         EntityID entity;
@@ -5890,7 +6087,7 @@ void AppendEcsPassGpuRenderTransformBindings(
         }
 
         GpuPhysicsRenderTransformBinding binding;
-        if(TryBuildEcsGpuRenderTransformBinding(entity, exportTarget, subTargetIndex, cast<u32>(slotIdx), exportFlags, localScale, entityRecords, bodyIndexToEntity, hasAnyPhysicsParents, bodyHandlesTrusted, physicsWorld, poseCache, hasExportComponent, hasLiveResident, gpuDispatcher, world, outCustomPoses, binding))
+        if(TryBuildEcsGpuRenderTransformBinding(env, entity, exportTarget, subTargetIndex, cast<u32>(slotIdx), exportFlags, localScale, entityRecords, hasExportComponent, world, poseCache, outCustomPoses, binding))
             outBindings.push_back(binding);
     }
 }

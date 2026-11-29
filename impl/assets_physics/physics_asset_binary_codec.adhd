@@ -22,6 +22,45 @@ b8 ValidPhysicsQuaternion(in VectorSingle q){
     return IsFinite(q) && Vector4LengthSq(q).x > s_NormalizeEpsilonSq;
 }
 
+b8 AllFiniteF32Span(in Span<f32> vals){
+    const usize n = vals.size();
+    usize i = 0u;
+    while(i + 4u <= n){
+        if(!IsFinite(VectorSingle(vals[i], vals[i + 1u], vals[i + 2u], vals[i + 3u])))
+            return false;
+        i += 4u;
+    }
+    while(i < n){
+        if(!IsFinite(VectorSingle(vals[i])))
+            return false;
+        ++i;
+    }
+    return true;
+}
+
+b8 AddPayloadBytes(mut usize inOutBytes, in usize addBytes){
+    if(addBytes > cast<usize>(usize.max) - inOutBytes)
+        return false;
+    inOutBytes += addBytes;
+    return true;
+}
+
+b8 AddPayloadItemsBytes(mut usize inOutBytes, in usize count, in usize elemBytes){
+    if(elemBytes > 0u && count > cast<usize>(usize.max) / elemBytes)
+        return false;
+    return AddPayloadBytes(inOutBytes, count * elemBytes);
+}
+
+b8 ValidVhacdParams(in u32 maxHulls, in u32 maxDepth, in u32 maxVerts, in f32 concavity, in f32 minVolRatio, in f32 mergeTol){
+    return maxHulls >= 1u
+        && maxDepth >= 1u
+        && maxVerts >= 4u
+        && IsFinite(VectorSingle(concavity, minVolRatio, mergeTol, 0.0f))
+        && concavity >= 0.0f
+        && minVolRatio >= 0.0f
+        && mergeTol >= 0.0f;
+}
+
 
 [serialize]
 class PhysicsSurfaceMaterialBinary{
@@ -304,12 +343,33 @@ b8 UnpackSixDofAxisBinary(
     return true;
 }
 
+void AppendNameHashList(in Vector<Name> names, mut Vector<u8> outBinary){
+    for(usize i = 0u; i < names.size(); ++i)
+        AppendPOD(outBinary, names[i].hash());
+}
+
+b8 ReadNameHashList(in Span<u8> binary, in u32 count, mut usize inOutCursor, mut Vector<Name> outNames){
+    if(inOutCursor > binary.size() || cast<u64>(count) * cast<u64>(size_of<NameHash>()) > cast<u64>(binary.size() - inOutCursor))
+        return false;
+    outNames.clear();
+    outNames.resize(count);
+    for(u32 i = 0u; i < count; ++i){
+        const Expected<NameHash> hashRes = ReadPOD<NameHash>(binary, inOutCursor);
+        if(!hashRes.has_value())
+            return false;
+        outNames[i] = DecodeOptionalPhysicsName(hashRes.value());
+    }
+    return true;
+}
+
 void AppendAssetRefList<T>(in Vector<AssetRef<T>> refs, mut Vector<u8> outBinary){
     for(usize i = 0u; i < refs.size(); ++i)
         AppendPOD(outBinary, refs[i].name().hash());
 }
 
 b8 ReadAssetRefList<T>(in Span<u8> binary, in u32 count, mut usize inOutCursor, mut Vector<AssetRef<T>> outRefs){
+    if(inOutCursor > binary.size() || cast<u64>(count) * cast<u64>(size_of<NameHash>()) > cast<u64>(binary.size() - inOutCursor))
+        return false;
     outRefs.clear();
     outRefs.resize(count);
     for(u32 i = 0u; i < count; ++i){
@@ -747,10 +807,8 @@ class PhysicsAssetBinaryCodec{
             return false;
         usize totalBytes = size_of<CompoundHullHeaderBinary>();
         for(usize i = 0u; i < hulls.size(); ++i){
-            const usize hullBytes = this.convexHullSerializedBytes(hulls[i]);
-            if(hullBytes > cast<usize>(usize.max) - totalBytes)
+            if(!AddPayloadBytes(totalBytes, this.convexHullSerializedBytes(hulls[i])))
                 return false;
-            totalBytes += hullBytes;
         }
         if(!CanStoreValueCount(outBinary, totalBytes))
             return false;
@@ -1365,11 +1423,7 @@ class PhysicsAssetBinaryCodec{
         const VectorSingle invTol = Max(expectedInvCell * 1.0e-2f, VectorSingle(1.0e-4f));
         if(!Vector3LessOrEqual(Abs(invCell - expectedInvCell), invTol))
             return false;
-        for(usize i = 0u; i < sdf.distances.size(); ++i){
-            if(!IsFinite(VectorSingle(sdf.distances[i])))
-                return false;
-        }
-        return true;
+        return AllFiniteF32Span(Span<f32>(sdf.distances.data(), sdf.distances.size()));
     }
 
     public b8 validateSdf(in SdfShape sdf, in Name virtualPath)const{
@@ -1794,34 +1848,25 @@ class PhysicsAssetBinaryCodec{
 
         usize totalBytes = size_of<CompoundShapeHeaderBinary>() + data.children.size() * size_of<CompoundAssetChildBinary>();
         for(usize i = 0u; i < data.hulls.size(); ++i){
-            const usize sz = this.convexHullSerializedBytes(data.hulls[i]);
-            if(sz > cast<usize>(usize.max) - totalBytes)
+            if(!AddPayloadBytes(totalBytes, this.convexHullSerializedBytes(data.hulls[i])))
                 return false;
-            totalBytes += sz;
         }
         for(usize i = 0u; i < data.meshes.size(); ++i){
-            const usize sz = this.collisionMeshSerializedBytes(data.meshes[i]);
-            if(sz > cast<usize>(usize.max) - totalBytes)
+            if(!AddPayloadBytes(totalBytes, this.collisionMeshSerializedBytes(data.meshes[i])))
                 return false;
-            totalBytes += sz;
         }
         for(usize i = 0u; i < data.heightfields.size(); ++i){
             const Expected<usize> szRes = this.heightfieldSerializedBytes(data.heightfields[i]);
-            if(!szRes.has_value() || szRes.value() > cast<usize>(usize.max) - totalBytes)
+            if(!szRes.has_value() || !AddPayloadBytes(totalBytes, szRes.value()))
                 return false;
-            totalBytes += szRes.value();
         }
         for(usize i = 0u; i < data.chains.size(); ++i){
-            const usize sz = this.chainShapeSerializedBytes(data.chains[i]);
-            if(sz > cast<usize>(usize.max) - totalBytes)
+            if(!AddPayloadBytes(totalBytes, this.chainShapeSerializedBytes(data.chains[i])))
                 return false;
-            totalBytes += sz;
         }
         for(usize i = 0u; i < data.sdfs.size(); ++i){
-            const usize sz = this.sdfSerializedBytes(data.sdfs[i]);
-            if(sz > cast<usize>(usize.max) - totalBytes)
+            if(!AddPayloadBytes(totalBytes, this.sdfSerializedBytes(data.sdfs[i])))
                 return false;
-            totalBytes += sz;
         }
         if(!CanStoreValueCount(outBinary, totalBytes))
             return false;

@@ -454,101 +454,38 @@ b8 ExtractNwbMeshPositionsAndIndices(
     }
 
     const Optional<in MetascriptValue> refOpt = meshVal.borrowField("vertex_refs");
-    if(refOpt.has_value()){
-        if(!refOpt.value().isList()){
-            error("{} '{}': source .nwb 'vertex_refs' must be a list", prefix, PathToString(sourceFile));
-            return false;
-        }
-        const Span<MetascriptValue> refs = refOpt.value().listView();
-        Vector<u32> posRefs;
-        posRefs.resize(refs.size());
-        for(usize ri = 0u; ri < refs.size(); ++ri){
-            if(!refs[ri].isList() || refs[ri].listView().size() < 1u){
-                error("{} '{}': source .nwb 'vertex_refs[{}]' must be a list", prefix, PathToString(sourceFile), ri);
-                return false;
-            }
-            u32 posIdx = 0u;
-            if(!ReadPhysicsU32Value(sourceFile, refs[ri].listView()[0u], prefix, "vertex_refs", posIdx))
-                return false;
-            if(cast<usize>(posIdx) >= outVertices.size()){
-                error("{} '{}': source .nwb vertex_ref position index {} out of bounds", prefix, PathToString(sourceFile), posIdx);
-                return false;
-            }
-            posRefs[ri] = posIdx;
-        }
-        outIndices.resize(rawIndices.size());
-        for(usize ii = 0u; ii < rawIndices.size(); ++ii){
-            if(cast<usize>(rawIndices[ii]) >= posRefs.size()){
-                error("{} '{}': source .nwb index {} out of vertex_refs bounds", prefix, PathToString(sourceFile), rawIndices[ii]);
-                return false;
-            }
-            outIndices[ii] = posRefs[rawIndices[ii]];
-        }
-        return true;
-    }
-
-    for(usize ii = 0u; ii < rawIndices.size(); ++ii){
-        if(cast<usize>(rawIndices[ii]) >= outVertices.size()){
-            error("{} '{}': source .nwb index {} out of position bounds", prefix, PathToString(sourceFile), rawIndices[ii]);
-            return false;
-        }
-    }
-    outIndices = rawIndices;
-    return true;
-}
-
-b8 LoadPhysicsSourceMesh(
-    in Path ownerNwbFile,
-    in StringView sourceMeshRef,
-    in VectorSingle sourceScale,
-    in VectorSingle sourceRotation,
-    in VectorSingle sourceOffset,
-    in StringView sourceSubmesh,
-    in b8 normalizeUnits,
-    in StringView prefix,
-    mut Vector<f32x4> outVertices,
-    mut Vector<u32> outIndices,
-    mut Vector<u16> outTriMaterialIndices
-){
-    outVertices.clear();
-    outIndices.clear();
-    outTriMaterialIndices.clear();
-    Path resolvedPath;
-    ResolvePhysicsSourcePath(ownerNwbFile, sourceMeshRef, resolvedPath);
-
-    if(HasCaseInsensitiveExtensionSuffix(sourceMeshRef, ".nwb")){
-        b8 foundVar = false;
-        b8 extractOk = false;
-        if(!VisitMetadataDocumentFile(resolvedPath, prefix, lambda[in resolvedPath, in sourceSubmesh, in prefix, mut foundVar, mut extractOk, mut outVertices, mut outIndices](in MetascriptDocument doc) -> b8{
-            doc.forEachDeclaration(lambda[in resolvedPath, in sourceSubmesh, in prefix, in doc, mut foundVar, mut extractOk, mut outVertices, mut outIndices](in StringView declType, in StringView declVar) -> b8{
-                if((declType == "mesh" || declType == "skinned_mesh") && (sourceSubmesh.empty() || declVar == sourceSubmesh)){
-                    foundVar = true;
-                    const Optional<in MetascriptValue> valOpt = doc.borrowVariable(declVar);
-                    if(!valOpt.has_value() || !valOpt.value().isMap()){
-                        error("{} '{}': source .nwb mesh variable '{}' must be a map", prefix, PathToString(resolvedPath), declVar);
-                        extractOk = false;
-                        return false;
-                    }
-                    extractOk = ExtractNwbMeshPositionsAndIndices(resolvedPath, prefix, valOpt.value(), outVertices, outIndices);
-                    return false;
-                }
-                return true;
-            });
-            if(!foundVar){
-                error("{} '{}': source .nwb contains no matching mesh declaration", prefix, PathToString(resolvedPath));
-                return false;
-            }
-            return extractOk;
-        }))
-            return false;
-        if(!extractOk)
-            return false;
-        return ApplyNwbSourceMeshTransform(ownerNwbFile, prefix, sourceScale, sourceRotation, sourceOffset, outVertices, outIndices);
-    }
-
-    if(!LoadExternalMeshFile(resolvedPath, sourceScale, sourceRotation, sourceOffset, sourceSubmesh, normalizeUnits, outVertices, outIndices, outTriMaterialIndices)){
-        error("{} '{}': failed to load external mesh file '{}'", prefix, PathToString(ownerNwbFile), sourceMeshRef);
+    if(!refOpt.has_value()){
+        error("{} '{}': source .nwb mesh missing required 'vertex_refs'", prefix, PathToString(sourceFile));
         return false;
+    }
+    if(!refOpt.value().isList()){
+        error("{} '{}': source .nwb 'vertex_refs' must be a list", prefix, PathToString(sourceFile));
+        return false;
+    }
+    const Span<MetascriptValue> refs = refOpt.value().listView();
+    Vector<u32> posRefs;
+    posRefs.resize(refs.size());
+    for(usize ri = 0u; ri < refs.size(); ++ri){
+        if(!refs[ri].isList() || refs[ri].listView().size() < 1u){
+            error("{} '{}': source .nwb 'vertex_refs[{}]' must be a list", prefix, PathToString(sourceFile), ri);
+            return false;
+        }
+        u32 posIdx = 0u;
+        if(!ReadPhysicsU32Value(sourceFile, refs[ri].listView()[0u], prefix, "vertex_refs", posIdx))
+            return false;
+        if(cast<usize>(posIdx) >= outVertices.size()){
+            error("{} '{}': source .nwb vertex_ref position index {} out of bounds", prefix, PathToString(sourceFile), posIdx);
+            return false;
+        }
+        posRefs[ri] = posIdx;
+    }
+    outIndices.resize(rawIndices.size());
+    for(usize ii = 0u; ii < rawIndices.size(); ++ii){
+        if(cast<usize>(rawIndices[ii]) >= posRefs.size()){
+            error("{} '{}': source .nwb index {} out of vertex_refs bounds", prefix, PathToString(sourceFile), rawIndices[ii]);
+            return false;
+        }
+        outIndices[ii] = posRefs[rawIndices[ii]];
     }
     return true;
 }
@@ -641,19 +578,65 @@ b8 LoadPhysicsSourceMeshWithOptions(
     mut Vector<u32> outIndices,
     mut Vector<u16> outTriMaterialIndices
 ){
-    return LoadPhysicsSourceMesh(
-        ownerNwbFile,
-        opts.sourceMesh,
+    outVertices.clear();
+    outIndices.clear();
+    outTriMaterialIndices.clear();
+    Path resolvedPath;
+    ResolvePhysicsSourcePath(ownerNwbFile, opts.sourceMesh, resolvedPath);
+
+    if(HasCaseInsensitiveExtensionSuffix(opts.sourceMesh, ".nwb")){
+        b8 foundVar = false;
+        b8 extractOk = false;
+        if(!VisitMetadataDocumentFile(resolvedPath, prefix, lambda[in resolvedPath, in opts, in prefix, mut foundVar, mut extractOk, mut outVertices, mut outIndices](in MetascriptDocument doc) -> b8{
+            doc.forEachDeclaration(lambda[in resolvedPath, in opts, in prefix, in doc, mut foundVar, mut extractOk, mut outVertices, mut outIndices](in StringView declType, in StringView declVar) -> b8{
+                if((declType == "mesh" || declType == "skinned_mesh") && (opts.sourceSubmesh.empty() || declVar == opts.sourceSubmesh)){
+                    foundVar = true;
+                    const Optional<in MetascriptValue> valOpt = doc.borrowVariable(declVar);
+                    if(!valOpt.has_value() || !valOpt.value().isMap()){
+                        error("{} '{}': source .nwb mesh variable '{}' must be a map", prefix, PathToString(resolvedPath), declVar);
+                        extractOk = false;
+                        return false;
+                    }
+                    extractOk = ExtractNwbMeshPositionsAndIndices(resolvedPath, prefix, valOpt.value(), outVertices, outIndices);
+                    return false;
+                }
+                return true;
+            });
+            if(!foundVar){
+                error("{} '{}': source .nwb contains no matching mesh declaration", prefix, PathToString(resolvedPath));
+                return false;
+            }
+            return extractOk;
+        }))
+            return false;
+        if(!extractOk)
+            return false;
+        return ApplyNwbSourceMeshTransform(
+            ownerNwbFile,
+            prefix,
+            VectorSingle(opts.sourceScale),
+            VectorSingle(opts.sourceRotation),
+            VectorSingle(opts.sourceOffset),
+            outVertices,
+            outIndices
+        );
+    }
+
+    if(!LoadExternalMeshFile(
+        resolvedPath,
         VectorSingle(opts.sourceScale),
         VectorSingle(opts.sourceRotation),
         VectorSingle(opts.sourceOffset),
         opts.sourceSubmesh,
         opts.sourceNormalizeUnits,
-        prefix,
         outVertices,
         outIndices,
         outTriMaterialIndices
-    );
+    )){
+        error("{} '{}': failed to load external mesh file '{}'", prefix, PathToString(ownerNwbFile), opts.sourceMesh);
+        return false;
+    }
+    return true;
 }
 
 b8 ParseSidednessField(
@@ -688,6 +671,46 @@ void ApplyBoxHullRotation(in VectorSingle boxRotation, mut HullShape boxHull){
         const VectorSingle rotN = SafeNormalizeVec3(Vector3Rotate(VectorSingle(boxHull.facePlanes[fi].normalOffset), boxRotation), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         boxHull.facePlanes[fi] = Plane3D(rotN, boxHull.facePlanes[fi].normalOffset.w);
     }
+}
+
+b8 ConstructCookBoxHull(
+    in Path file,
+    in StringView prefix,
+    in VectorSingle halfExtents,
+    in VectorSingle boxRotation,
+    in f32 skinRadius,
+    in StringView failMsg,
+    mut HullShape outHull
+){
+    const Expected<HullShape> built = MakeBoxHull(halfExtents.x, halfExtents.y, halfExtents.z, skinRadius);
+    if(!built.has_value()){
+        error("{} '{}': {}", prefix, PathToString(file), failMsg);
+        return false;
+    }
+    HullShape boxHull = built.value();
+    ApplyBoxHullRotation(boxRotation, boxHull);
+    outHull = boxHull;
+    return true;
+}
+
+b8 ValidateCookTriangleMesh(
+    in Path file,
+    in StringView prefix,
+    in Span<f32x4> vertices,
+    in Span<u32> indices,
+    in StringView emptyMsg
+){
+    if(vertices.empty() || indices.empty() || (indices.size() % 3u) != 0u){
+        error("{} '{}': {}", prefix, PathToString(file), emptyMsg);
+        return false;
+    }
+    for(usize i = 0u; i < indices.size(); ++i){
+        if(cast<usize>(indices[i]) >= vertices.size()){
+            error("{} '{}': mesh index {} out of vertex bounds", prefix, PathToString(file), indices[i]);
+            return false;
+        }
+    }
+    return true;
 }
 
 b8 BuildCookHullFromMapValue(
@@ -773,15 +796,7 @@ b8 BuildCookHullFromMapValue(
             error("{} '{}': box hull requires positive 'half_extents'", prefix, PathToString(file));
             return false;
         }
-        const Expected<HullShape> built = MakeBoxHull(halfExtents.x, halfExtents.y, halfExtents.z, skinRadius);
-        if(!built.has_value()){
-            error("{} '{}': failed to construct box convex hull", prefix, PathToString(file));
-            return false;
-        }
-        HullShape boxHull = built.value();
-        ApplyBoxHullRotation(boxRotation, boxHull);
-        outHull = boxHull;
-        return true;
+        return ConstructCookBoxHull(file, prefix, halfExtents, boxRotation, skinRadius, "failed to construct box convex hull", outHull);
     }
 
     const Expected<HullShape> built = BuildConvexHull(Span<f32x4>(points.data(), points.size()), skinRadius);
@@ -876,14 +891,14 @@ Expected<CompoundHullCookEntry> ParseCompoundHullCookMetadata(in Name virtualPat
     }
 
     if(!hasHullsList){
-        if(vhacdParams.maxConvexHulls < 1u
-            || vhacdParams.maxRecursionDepth < 1u
-            || vhacdParams.maxVerticesPerHull < 4u
-            || !IsFinite(VectorSingle(vhacdParams.hullRadius, vhacdParams.concavityThreshold, vhacdParams.minVolumeRatio, vhacdParams.mergeVolumeTolerance))
-            || vhacdParams.hullRadius < 0.0f
-            || vhacdParams.concavityThreshold < 0.0f
-            || vhacdParams.minVolumeRatio < 0.0f
-            || vhacdParams.mergeVolumeTolerance < 0.0f){
+        if(!ValidVhacdParams(
+            vhacdParams.maxConvexHulls,
+            vhacdParams.maxRecursionDepth,
+            vhacdParams.maxVerticesPerHull,
+            vhacdParams.concavityThreshold,
+            vhacdParams.minVolumeRatio,
+            vhacdParams.mergeVolumeTolerance
+        ) || !IsFinite(VectorSingle(vhacdParams.hullRadius)) || vhacdParams.hullRadius < 0.0f){
             error("{} '{}': invalid VHACD parameters", s_CompoundHullDiagnosticPrefix, PathToString(file));
             return MakeUnexpected(Failure());
         }
@@ -892,16 +907,14 @@ Expected<CompoundHullCookEntry> ParseCompoundHullCookMetadata(in Name virtualPat
             if(!LoadPhysicsSourceMeshWithOptions(file, srcOpts, s_CompoundHullDiagnosticPrefix, vertices, indices, dummyTriMats))
                 return MakeUnexpected(Failure());
         }
-        if(vertices.empty() || indices.empty() || (indices.size() % 3u) != 0u){
-            error("{} '{}': VHACD compound hull requires valid triangle mesh vertices and indices", s_CompoundHullDiagnosticPrefix, PathToString(file));
+        if(!ValidateCookTriangleMesh(
+            file,
+            s_CompoundHullDiagnosticPrefix,
+            Span<f32x4>(vertices.data(), vertices.size()),
+            Span<u32>(indices.data(), indices.size()),
+            "VHACD compound hull requires valid triangle mesh vertices and indices"
+        ))
             return MakeUnexpected(Failure());
-        }
-        for(usize ii = 0u; ii < indices.size(); ++ii){
-            if(cast<usize>(indices[ii]) >= vertices.size()){
-                error("{} '{}': mesh index {} out of bounds", s_CompoundHullDiagnosticPrefix, PathToString(file), indices[ii]);
-                return MakeUnexpected(Failure());
-            }
-        }
         const Expected<VhacdResult> decompRes = ComputeConvexDecomposition(
             Span<f32x4>(vertices.data(), vertices.size()),
             Span<u32>(indices.data(), indices.size()),
@@ -983,16 +996,14 @@ b8 BuildCookMeshShapeFromMapValue(
         }
     }
 
-    if(vertices.empty() || indices.empty() || (indices.size() % 3u) != 0u){
-        error("{} '{}': collision mesh requires non-empty vertices and triangle-multiple indices", prefix, PathToString(file));
+    if(!ValidateCookTriangleMesh(
+        file,
+        prefix,
+        Span<f32x4>(vertices.data(), vertices.size()),
+        Span<u32>(indices.data(), indices.size()),
+        "collision mesh requires non-empty vertices and triangle-multiple indices"
+    ))
         return false;
-    }
-    for(usize i = 0u; i < indices.size(); ++i){
-        if(cast<usize>(indices[i]) >= vertices.size()){
-            error("{} '{}': index {} out of vertex bounds", prefix, PathToString(file), indices[i]);
-            return false;
-        }
-    }
 
     const Expected<MeshShape> built = MakeMeshShapeWithMaterials(
         Span<f32x4>(vertices.data(), vertices.size()),
@@ -1411,16 +1422,14 @@ b8 BuildCookSdfShapeFromMapValue(
         if(!LoadPhysicsSourceMeshWithOptions(file, srcOpts, prefix, vertices, indices, dummyTriMats))
             return false;
     }
-    if(vertices.empty() || indices.empty() || (indices.size() % 3u) != 0u){
-        error("{} '{}': SDF mesh requires non-empty vertices and triangle-multiple indices", prefix, PathToString(file));
+    if(!ValidateCookTriangleMesh(
+        file,
+        prefix,
+        Span<f32x4>(vertices.data(), vertices.size()),
+        Span<u32>(indices.data(), indices.size()),
+        "SDF mesh requires non-empty vertices and triangle-multiple indices"
+    ))
         return false;
-    }
-    for(usize ii = 0u; ii < indices.size(); ++ii){
-        if(cast<usize>(indices[ii]) >= vertices.size()){
-            error("{} '{}': mesh index {} out of vertex bounds", prefix, PathToString(file), indices[ii]);
-            return false;
-        }
-    }
     Vector<SurfaceMaterial> emptyMats;
     Vector<u16> emptyMatIdx;
     Vector<u32> emptyUserData;
@@ -1638,13 +1647,8 @@ b8 PopulateCompoundChildLeafFromMap(
                 return false;
             }))
                 return false;
-            const Expected<HullShape> boxRes = MakeBoxHull(halfExtents.x, halfExtents.y, halfExtents.z, skinRadius);
-            if(!boxRes.has_value()){
-                error("{} '{}': invalid box child dimensions", prefix, PathToString(file));
+            if(!ConstructCookBoxHull(file, prefix, halfExtents, boxRot, skinRadius, "invalid box child dimensions", hull))
                 return false;
-            }
-            hull = boxRes.value();
-            ApplyBoxHullRotation(boxRot, hull);
         }
         else{
             if(!BuildCookHullFromMapValue(file, geomMap, prefix, true, hull))
@@ -1708,41 +1712,35 @@ b8 PopulateCompoundChildLeafFromMap(
         radius = 0.0f;
     else if(leafType == ShapeType::Capsule)
         radius = 0.25f;
-    b8 hasCenter = false;
-    b8 hasCenter1 = false;
-    b8 hasCenter2 = false;
-    b8 hasHalfHeight = false;
 
     if(!geomMap.forEachMapEntry(lambda[
         in file, in prefix,
         mut center, mut center1, mut center2, mut point1, mut point2, mut normal, mut planeHalfExtent,
-        mut radius, mut radius1, mut radius2, mut halfHeight, mut convexRadius, mut offset,
-        mut hasCenter, mut hasCenter1, mut hasCenter2, mut hasHalfHeight
+        mut radius, mut radius1, mut radius2, mut halfHeight, mut convexRadius, mut offset
     ](in StringView key, in MetascriptValue fieldVal) -> b8{
-        if(key == "center"){ hasCenter = true; return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, center); }
-        if(key == "center1"){ hasCenter1 = true; return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, center1); }
-        if(key == "center2"){ hasCenter2 = true; return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, center2); }
+        if(key == "center") return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, center);
+        if(key == "center1") return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, center1);
+        if(key == "center2") return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, center2);
         if(key == "point1") return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, point1);
         if(key == "point2") return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, point2);
         if(key == "normal") return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, normal);
         if(key == "half_extent"){
-            if(!fieldVal.isList())
+            if(!fieldVal.isList() || fieldVal.listView().size() != 2u){
+                error("{} '{}': field 'half_extent' must be [hx, hz]", prefix, PathToString(file));
                 return false;
-            const Span<MetascriptValue> items = fieldVal.listView();
-            if(items.size() == 2u){
-                const Expected<f32> hx = ReadMetadataFiniteF32Value(file, items[0u], prefix, key);
-                const Expected<f32> hz = ReadMetadataFiniteF32Value(file, items[1u], prefix, key);
-                if(!hx.has_value() || !hz.has_value())
-                    return false;
-                planeHalfExtent = VectorSingle(hx.value(), 0.0f, hz.value(), 0.0f);
-                return true;
             }
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, planeHalfExtent);
+            const Span<MetascriptValue> items = fieldVal.listView();
+            const Expected<f32> hx = ReadMetadataFiniteF32Value(file, items[0u], prefix, key);
+            const Expected<f32> hz = ReadMetadataFiniteF32Value(file, items[1u], prefix, key);
+            if(!hx.has_value() || !hz.has_value())
+                return false;
+            planeHalfExtent = VectorSingle(hx.value(), 0.0f, hz.value(), 0.0f);
+            return true;
         }
         if(key == "radius") return ReadPhysicsF32Value(file, fieldVal, prefix, key, radius);
         if(key == "radius1") return ReadPhysicsF32Value(file, fieldVal, prefix, key, radius1);
         if(key == "radius2") return ReadPhysicsF32Value(file, fieldVal, prefix, key, radius2);
-        if(key == "half_height"){ hasHalfHeight = true; return ReadPhysicsF32Value(file, fieldVal, prefix, key, halfHeight); }
+        if(key == "half_height") return ReadPhysicsF32Value(file, fieldVal, prefix, key, halfHeight);
         if(key == "convex_radius") return ReadPhysicsF32Value(file, fieldVal, prefix, key, convexRadius);
         if(key == "offset") return ReadPhysicsF32Value(file, fieldVal, prefix, key, offset);
         error("{} '{}': unsupported primitive child field '{}'", prefix, PathToString(file), key);
@@ -1759,10 +1757,6 @@ b8 PopulateCompoundChildLeafFromMap(
         return true;
     }
     if(leafType == ShapeType::Capsule){
-        if(!hasCenter1 && !hasCenter2 && (hasCenter || hasHalfHeight)){
-            center1 = center - VectorSingle(0.0f, halfHeight, 0.0f, 0.0f);
-            center2 = center + VectorSingle(0.0f, halfHeight, 0.0f, 0.0f);
-        }
         const Expected<CapsuleShape> cRes = MakeCapsuleShape(center1, center2, radius);
         if(!cRes.has_value())
             return false;

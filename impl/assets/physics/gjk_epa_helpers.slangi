@@ -23,17 +23,38 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+bool nwbPhysicsEvalSimplex(
+    const float3 sW[4],
+    const uint count,
+    out uint outSlots[4],
+    out float outWeights[4],
+    out uint outNextCount
+){
+    outSlots[0] = 0u;
+    outSlots[1] = 1u;
+    outSlots[2] = 2u;
+    outSlots[3] = 3u;
+    outWeights[0] = 1.0f;
+    outWeights[1] = 0.0f;
+    outWeights[2] = 0.0f;
+    outWeights[3] = 0.0f;
+    outNextCount = count;
+    if(count == 2u)
+        nwbPhysicsSolveSimplex2Slots(sW[0], sW[1], outSlots, outWeights, outNextCount);
+    else if(count == 3u)
+        nwbPhysicsSolveSimplex3Slots(sW[0], sW[1], sW[2], outSlots, outWeights, outNextCount);
+    else if(count == 4u)
+        nwbPhysicsSolveSimplex4Slots(sW, outSlots, outWeights, outNextCount);
+    else
+        return false;
+    return true;
+}
+
 void nwbPhysicsStepPointHullSimplex(inout float3 sW[4], inout uint sIdx[4], inout float sU[4], inout uint count){
     uint slots[4];
     float weights[4];
     uint nextCount = count;
-    if(count == 2u)
-        nwbPhysicsSolveSimplex2Slots(sW[0], sW[1], slots, weights, nextCount);
-    else if(count == 3u)
-        nwbPhysicsSolveSimplex3Slots(sW[0], sW[1], sW[2], slots, weights, nextCount);
-    else if(count == 4u)
-        nwbPhysicsSolveSimplex4Slots(sW, slots, weights, nextCount);
-    else
+    if(!nwbPhysicsEvalSimplex(sW, count, slots, weights, nextCount))
         return;
 
     const float3 pW[4] = sW;
@@ -151,13 +172,7 @@ void nwbPhysicsSolveSimplex(
     uint slots[4];
     float weights[4];
     uint nextCount = count;
-    if(count == 2u)
-        nwbPhysicsSolveSimplex2Slots(sW[0], sW[1], slots, weights, nextCount);
-    else if(count == 3u)
-        nwbPhysicsSolveSimplex3Slots(sW[0], sW[1], sW[2], slots, weights, nextCount);
-    else if(count == 4u)
-        nwbPhysicsSolveSimplex4Slots(sW, slots, weights, nextCount);
-    else
+    if(!nwbPhysicsEvalSimplex(sW, count, slots, weights, nextCount))
         return;
 
     const float3 pW[4] = sW;

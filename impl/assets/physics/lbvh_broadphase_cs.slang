@@ -597,29 +597,18 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
         while(sp > 0u){
             const uint nodeIdx = stack[--sp];
             const NwbPhysicsGpuLbvhNode node = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][nodeIdx];
-            const uint leftIdx = asuint(node.minLeft.w);
-            const uint rightIdx = asuint(node.maxRight.w);
-            const NwbPhysicsGpuLbvhNode lNode = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][leftIdx];
-            const NwbPhysicsGpuLbvhNode rNode = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][rightIdx];
-            const bool hitL = nwbPhysicsAabbOverlaps(minA, maxA, lNode.minLeft.xyz, lNode.maxRight.xyz);
-            const bool hitR = nwbPhysicsAabbOverlaps(minA, maxA, rNode.minLeft.xyz, rNode.maxRight.xyz);
-            if(hitL){
-                if(leftIdx >= leafStart){
-                    nwbPhysicsLbvhTestLeaf(idxA, asuint(lNode.minLeft.w), itemOffset, metaA, filterA, shapeSlot, pairSlot, surfacePairSlot, counterSlot, maxPairs, nonCollideSlot, nonCollideMask);
+            const uint childIndices[2] = { asuint(node.minLeft.w), asuint(node.maxRight.w) };
+            [unroll]
+            for(uint ci = 0u; ci < 2u; ++ci){
+                const uint childIdx = childIndices[ci];
+                const NwbPhysicsGpuLbvhNode cNode = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][childIdx];
+                if(!nwbPhysicsAabbOverlaps(minA, maxA, cNode.minLeft.xyz, cNode.maxRight.xyz))
+                    continue;
+                if(childIdx >= leafStart){
+                    nwbPhysicsLbvhTestLeaf(idxA, asuint(cNode.minLeft.w), itemOffset, metaA, filterA, shapeSlot, pairSlot, surfacePairSlot, counterSlot, maxPairs, nonCollideSlot, nonCollideMask);
                 }
                 else if(sp < 64u){
-                    stack[sp++] = leftIdx;
-                }
-                else{
-                    stackOverflow = true;
-                }
-            }
-            if(hitR){
-                if(rightIdx >= leafStart){
-                    nwbPhysicsLbvhTestLeaf(idxA, asuint(rNode.minLeft.w), itemOffset, metaA, filterA, shapeSlot, pairSlot, surfacePairSlot, counterSlot, maxPairs, nonCollideSlot, nonCollideMask);
-                }
-                else if(sp < 64u){
-                    stack[sp++] = rightIdx;
+                    stack[sp++] = childIdx;
                 }
                 else{
                     stackOverflow = true;

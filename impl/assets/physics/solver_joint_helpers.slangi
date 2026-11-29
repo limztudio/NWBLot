@@ -308,12 +308,13 @@ float nwbPhysicsComputeLimitImpulseStep(
         mScale = limitSoft.y;
         iScale = limitSoft.z;
         if(restitution > 0.0f && oldImp == 0.0f){
+            const float restThresh = (g_NwbPhysicsPushConstants.linearSlop >= 0.0f) ? g_NwbPhysicsPushConstants.linearSlop : NWB_PHYSICS_RESTITUTION_THRESHOLD;
             if(isLower){
-                if(-vRel > NWB_PHYSICS_RESTITUTION_THRESHOLD)
+                if(-vRel > restThresh)
                     limBias = min(limBias, restitution * vRel);
             }
             else{
-                if(vRel > NWB_PHYSICS_RESTITUTION_THRESHOLD)
+                if(vRel > restThresh)
                     limBias = max(limBias, restitution * vRel);
             }
         }
@@ -696,6 +697,39 @@ void nwbPhysicsSolveSlerpAngularDrive(
     inOutSlerpImp = newP;
 }
 
+void nwbPhysicsTestPathSegment(
+    const uint auxSlot,
+    const uint auxOff,
+    const uint numPoints,
+    const uint si,
+    const float3 localPt,
+    inout float inOutBestDistSq,
+    inout uint inOutBestSeg,
+    inout float3 inOutClosest,
+    inout float3 inOutTangent,
+    inout float inOutArcPos
+){
+    const float4 p0Data = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 1u + si];
+    const float3 p0 = p0Data.xyz;
+    const float4 segVecLen = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 1u + numPoints + si];
+    const float3 seg = segVecLen.xyz;
+    const float segLenSq = dot(seg, seg);
+    float t = 0.0f;
+    if(segLenSq > 1.0e-12f)
+        t = clamp(dot(localPt - p0, seg) / segLenSq, 0.0f, 1.0f);
+    const float3 cp = p0 + seg * t;
+    const float3 diff = localPt - cp;
+    const float dSq = dot(diff, diff);
+    if(dSq < inOutBestDistSq){
+        inOutBestDistSq = dSq;
+        inOutBestSeg = si;
+        inOutClosest = cp;
+        if(segLenSq > 1.0e-12f)
+            inOutTangent = seg * rsqrt(segLenSq);
+        inOutArcPos = p0Data.w + t * segVecLen.w;
+    }
+}
+
 void nwbPhysicsEvaluatePathClosestPoint(
     const uint auxSlot,
     const uint auxOff,
@@ -711,6 +745,8 @@ void nwbPhysicsEvaluatePathClosestPoint(
     const float4 hdr = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff];
     const uint numPoints = asuint(hdr.x);
     const uint numSegs = asuint(hdr.y);
+    const uint hdrW = asuint(hdr.w);
+    const uint pathFlags = hdrW & 3u;
     outTotalLen = hdr.z;
     if(numPoints == 0u)
         return;
@@ -722,26 +758,47 @@ void nwbPhysicsEvaluatePathClosestPoint(
         return;
 
     float bestDistSq = 1.0e30f;
-    for(uint si = 0u; si < numSegs; ++si){
-        const float4 p0Data = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 1u + si];
-        const float3 p0 = p0Data.xyz;
-        const float4 segVecLen = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 1u + numPoints + si];
-        const float3 seg = segVecLen.xyz;
-        const float segLenSq = dot(seg, seg);
-        float t = 0.0f;
-        if(segLenSq > 1.0e-12f)
-            t = clamp(dot(localPt - p0, seg) / segLenSq, 0.0f, 1.0f);
-        const float3 cp = p0 + seg * t;
-        const float3 diff = localPt - cp;
-        const float dSq = dot(diff, diff);
-        if(dSq < bestDistSq){
-            bestDistSq = dSq;
-            outClosest = cp;
-            if(segLenSq > 1.0e-12f)
-                outTangent = seg * rsqrt(segLenSq);
-            outArcPos = p0Data.w + t * segVecLen.w;
+    uint bestSeg = 0u;
+    if(numSegs > 8u){
+        const bool pathClosed = (pathFlags & 1u) != 0u;
+        uint cachedSeg = hdrW >> 2u;
+        if(cachedSeg >= numSegs)
+            cachedSeg = 0u;
+        uint winStart = 0u;
+        if(pathClosed){
+            winStart = (cachedSeg + numSegs - 2u) % numSegs;
+            for(uint wi = 0u; wi < 5u; ++wi){
+                const uint si = (winStart + wi) % numSegs;
+                nwbPhysicsTestPathSegment(auxSlot, auxOff, numPoints, si, localPt, bestDistSq, bestSeg, outClosest, outTangent, outArcPos);
+            }
         }
+        else{
+            const int startSigned = int(cachedSeg) - 2;
+            const int maxStart = int(numSegs) - 5;
+            winStart = uint(max(0, min(startSigned, maxStart)));
+            for(uint wi = 0u; wi < 5u; ++wi)
+                nwbPhysicsTestPathSegment(auxSlot, auxOff, numPoints, winStart + wi, localPt, bestDistSq, bestSeg, outClosest, outTangent, outArcPos);
+        }
+        if(bestDistSq > 1.0e-6f){
+            for(uint si = 0u; si < numSegs; ++si){
+                if(pathClosed){
+                    const uint fwd = (si + numSegs - cachedSeg) % numSegs;
+                    const uint bwd = (cachedSeg + numSegs - si) % numSegs;
+                    if(fwd <= 2u || bwd <= 2u)
+                        continue;
+                }
+                else if(si >= winStart && si < winStart + 5u){
+                    continue;
+                }
+                nwbPhysicsTestPathSegment(auxSlot, auxOff, numPoints, si, localPt, bestDistSq, bestSeg, outClosest, outTangent, outArcPos);
+            }
+        }
+        g_NwbPhysicsFloat4Buffers[auxSlot][auxOff].w = asfloat(pathFlags | (bestSeg << 2u));
+        return;
     }
+
+    for(uint si = 0u; si < numSegs; ++si)
+        nwbPhysicsTestPathSegment(auxSlot, auxOff, numPoints, si, localPt, bestDistSq, bestSeg, outClosest, outTangent, outArcPos);
 }
 
 
@@ -2465,6 +2522,43 @@ void nwbPhysicsSolveSingleJoint(
     nwbPhysicsStoreBodyVelocity(bodyStateSlot, indexB, vB, wB, flagsB);
 }
 
+void nwbPhysicsLoadScaledJointInvInertias(
+    const uint bodySimSlot,
+    const uint indexA,
+    const uint indexB,
+    const uint flagsA,
+    const uint flagsB,
+    const float2 inertiaScaleAB,
+    out float4 outInvIA0,
+    out float2 outInvIA1,
+    out float4 outInvIB0,
+    out float2 outInvIB1
+){
+    float4 rawIA0;
+    float4 rawIA1;
+    nwbPhysicsLoadBodyInvInertiaOnly(bodySimSlot, indexA, flagsA, rawIA0, rawIA1);
+    float4 rawIB0;
+    float4 rawIB1;
+    nwbPhysicsLoadBodyInvInertiaOnly(bodySimSlot, indexB, flagsB, rawIB0, rawIB1);
+    outInvIA0 = rawIA0 * inertiaScaleAB.x;
+    outInvIA1 = rawIA1.xy * inertiaScaleAB.x;
+    outInvIB0 = rawIB0 * inertiaScaleAB.y;
+    outInvIB1 = rawIB1.xy * inertiaScaleAB.y;
+}
+
+float3 nwbPhysicsComputeAxisAlignmentError(const float3 axisA, const float3 axisB){
+    const float ang = acos(clamp(dot(axisA, axisB), -1.0f, 1.0f));
+    if(ang <= 1.0e-6f)
+        return float3(0.0f, 0.0f, 0.0f);
+    float3 u1;
+    float3 u2;
+    nwbPhysicsComputeTangentBasis(axisA, u1, u2);
+    float3 crossAB = cross(axisA, axisB);
+    if(dot(axisA, axisB) < -0.99f && dot(crossAB, crossAB) < 1.0e-4f)
+        crossAB = u1;
+    return nwbPhysicsSafeNormal(crossAB, u1) * ang;
+}
+
 [noinline]
 bool nwbPhysicsProjectSingleJoint(
     const uint jointIdx,
@@ -2691,16 +2785,11 @@ bool nwbPhysicsProjectSingleJoint(
         float cErr = phaseErr0 + dot(thetaDeltaA, axisA) + ratio * dot(thetaDeltaB, axisB);
         bool appliedGear = false;
         if(abs(cErr) > projAngTol){
-            float4 rawIA0;
-            float4 rawIA1;
-            nwbPhysicsLoadBodyInvInertiaOnly(bodySimSlot, indexA, flagsA, rawIA0, rawIA1);
-            float4 rawIB0;
-            float4 rawIB1;
-            nwbPhysicsLoadBodyInvInertiaOnly(bodySimSlot, indexB, flagsB, rawIB0, rawIB1);
-            const float4 invIA0 = rawIA0 * inertiaSwingRatio.x;
-            const float2 invIA1 = rawIA1.xy * inertiaSwingRatio.x;
-            const float4 invIB0 = rawIB0 * inertiaSwingRatio.y;
-            const float2 invIB1 = rawIB1.xy * inertiaSwingRatio.y;
+            float4 invIA0;
+            float2 invIA1;
+            float4 invIB0;
+            float2 invIB1;
+            nwbPhysicsLoadScaledJointInvInertias(bodySimSlot, indexA, indexB, flagsA, flagsB, inertiaSwingRatio.xy, invIA0, invIA1, invIB0, invIB1);
             const float3 iaAx = nwbPhysicsMulSymmetric3(invIA0, invIA1, axisA);
             const float3 ibAx = nwbPhysicsMulSymmetric3(invIB0, invIB1, axisB);
             const float kGear = dot(axisA, iaAx) + ratio * ratio * dot(axisB, ibAx);
@@ -2737,16 +2826,11 @@ bool nwbPhysicsProjectSingleJoint(
         float cErr = phaseErr0 + linStep + ratio * angStep;
         bool appliedRp = false;
         if(abs(cErr) > projLinTol){
-            float4 rawIA0;
-            float4 rawIA1;
-            nwbPhysicsLoadBodyInvInertiaOnly(bodySimSlot, indexA, flagsA, rawIA0, rawIA1);
-            float4 rawIB0;
-            float4 rawIB1;
-            nwbPhysicsLoadBodyInvInertiaOnly(bodySimSlot, indexB, flagsB, rawIB0, rawIB1);
-            const float4 invIA0 = rawIA0 * inertiaSwingRatio.x;
-            const float2 invIA1 = rawIA1.xy * inertiaSwingRatio.x;
-            const float4 invIB0 = rawIB0 * inertiaSwingRatio.y;
-            const float2 invIB1 = rawIB1.xy * inertiaSwingRatio.y;
+            float4 invIA0;
+            float2 invIA1;
+            float4 invIB0;
+            float2 invIB1;
+            nwbPhysicsLoadScaledJointInvInertias(bodySimSlot, indexA, indexB, flagsA, flagsB, inertiaSwingRatio.xy, invIA0, invIA1, invIB0, invIB1);
             const float3 jWA = cross(rA, axisA) - axisB * ratio;
             const float3 jWB = -cross(rB, axisA) + axisB * ratio;
             const float3 iJwA = nwbPhysicsMulSymmetric3(invIA0, invIA1, jWA);
@@ -2812,13 +2896,7 @@ bool nwbPhysicsProjectSingleJoint(
         else if(jType == NWB_PHYSICS_JOINT_TYPE_REVOLUTE){
             const float3 axisA = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(localAxisLower.xyz, qA), float3(0.0f, 1.0f, 0.0f));
             const float3 axisB = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(localAxisUpper.xyz, qB), float3(0.0f, 1.0f, 0.0f));
-            const float ang = acos(clamp(dot(axisA, axisB), -1.0f, 1.0f));
-            if(ang > 1.0e-6f){
-                float3 u1;
-                float3 u2;
-                nwbPhysicsComputeTangentBasis(axisA, u1, u2);
-                angErr = nwbPhysicsSafeNormal(cross(axisA, axisB), u1) * ang;
-            }
+            angErr = nwbPhysicsComputeAxisAlignmentError(axisA, axisB);
             const bool hasRevAux = hasAux && auxSlot != NWB_PHYSICS_INVALID_INDEX;
             const float4 revAux = hasRevAux ? g_NwbPhysicsFloat4Buffers[auxSlot][auxOff] : float4(0.0f, 0.0f, 0.0f, 0.0f);
             const bool hasContAngle = hasRevAux && (revAux.z != 0.0f);
@@ -2855,16 +2933,7 @@ bool nwbPhysicsProjectSingleJoint(
                         tanWorld = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(tanLocal, qA), float3(1.0f, 0.0f, 0.0f));
                     }
                     const float3 axisB = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(localAxisUpper.xyz, qB), float3(1.0f, 0.0f, 0.0f));
-                    const float ang = acos(clamp(dot(tanWorld, axisB), -1.0f, 1.0f));
-                    if(ang > 1.0e-6f){
-                        float3 u1;
-                        float3 u2;
-                        nwbPhysicsComputeTangentBasis(tanWorld, u1, u2);
-                        float3 crossTB = cross(tanWorld, axisB);
-                        if(dot(tanWorld, axisB) < -0.99f && dot(crossTB, crossTB) < 1.0e-4f)
-                            crossTB = u1;
-                        angErr = nwbPhysicsSafeNormal(crossTB, u1) * ang;
-                    }
+                    angErr = nwbPhysicsComputeAxisAlignmentError(tanWorld, axisB);
                 }
             }
         }
@@ -2873,13 +2942,7 @@ bool nwbPhysicsProjectSingleJoint(
             const float4 qTarget = nwbPhysicsQuatNormalize(nwbPhysicsQuatMul(qA, refRot));
             const float3 axleA = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(localAxisUpper.xyz, qTarget), float3(0.0f, 0.0f, 1.0f));
             const float3 axleB = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(localAxisUpper.xyz, qB), float3(0.0f, 0.0f, 1.0f));
-            const float ang = acos(clamp(dot(axleA, axleB), -1.0f, 1.0f));
-            if(ang > 1.0e-6f){
-                float3 u1;
-                float3 u2;
-                nwbPhysicsComputeTangentBasis(axleA, u1, u2);
-                angErr = nwbPhysicsSafeNormal(cross(axleA, axleB), u1) * ang;
-            }
+            angErr = nwbPhysicsComputeAxisAlignmentError(axleA, axleB);
         }
         else if(jType == NWB_PHYSICS_JOINT_TYPE_SIX_DOF){
             if(hasAux && auxSlot != NWB_PHYSICS_INVALID_INDEX){
@@ -2928,16 +2991,11 @@ bool nwbPhysicsProjectSingleJoint(
 
         const float angMag = length(angErr);
         if(angMag > projAngTol){
-            float4 rawIA0;
-            float4 rawIA1;
-            nwbPhysicsLoadBodyInvInertiaOnly(bodySimSlot, indexA, flagsA, rawIA0, rawIA1);
-            float4 rawIB0;
-            float4 rawIB1;
-            nwbPhysicsLoadBodyInvInertiaOnly(bodySimSlot, indexB, flagsB, rawIB0, rawIB1);
-            const float4 invIA0 = rawIA0 * inertiaSwingRatio.x;
-            const float2 invIA1 = rawIA1.xy * inertiaSwingRatio.x;
-            const float4 invIB0 = rawIB0 * inertiaSwingRatio.y;
-            const float2 invIB1 = rawIB1.xy * inertiaSwingRatio.y;
+            float4 invIA0;
+            float2 invIA1;
+            float4 invIB0;
+            float2 invIB1;
+            nwbPhysicsLoadScaledJointInvInertias(bodySimSlot, indexA, indexB, flagsA, flagsB, inertiaSwingRatio.xy, invIA0, invIA1, invIB0, invIB1);
             const float3 angDir = angErr * (1.0f / angMag);
             const float3 iaAx = nwbPhysicsMulSymmetric3(invIA0, invIA1, angDir);
             const float3 ibAx = nwbPhysicsMulSymmetric3(invIB0, invIB1, angDir);

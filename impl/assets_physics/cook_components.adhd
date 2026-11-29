@@ -331,27 +331,11 @@ b8 ReadPhysicsU16ArrayValue(
     outIndices.clear();
     outIndices.reserve(items.size());
     for(usize i = 0u; i < items.size(); ++i){
-        in MetascriptValue item = items[i];
         u32 value = 0u;
-        if(item.isInteger()){
-            const i64 integerValue = item.asInteger();
-            if(integerValue < 0 || integerValue > cast<i64>(u16.max)){
-                error("{} '{}': '{}[{}]' must be a u16 integer", prefix, PathToString(file), field, i);
-                return false;
-            }
-            value = cast<u32>(integerValue);
-        }
-        else if(item.isNumeric()){
-            const f64 num = item.toDouble();
-            const VectorDouble numVec(num);
-            if(!IsFinite(numVec) || num < 0.0 || num > 65535.0 || VectorDoubleFloor(numVec).x != num){
-                error("{} '{}': '{}[{}]' must be a u16 integer", prefix, PathToString(file), field, i);
-                return false;
-            }
-            value = cast<u32>(num);
-        }
-        else{
-            error("{} '{}': '{}[{}]' must be a non-negative integer", prefix, PathToString(file), field, i);
+        if(!ReadPhysicsU32Value(file, items[i], prefix, field, value))
+            return false;
+        if(value > cast<u32>(u16.max)){
+            error("{} '{}': '{}[{}]' must be a u16 integer", prefix, PathToString(file), field, i);
             return false;
         }
         outIndices.push_back(cast<u16>(value));
@@ -653,6 +637,18 @@ b8 ParsePhysicsBodyTypeValue(
     return true;
 }
 
+b8 ReadPhysicsU8Value(in Path file, in MetascriptValue value, in StringView prefix, in StringView key, mut u8 outVal){
+    u32 tmp = 0u;
+    if(!ReadPhysicsU32Value(file, value, prefix, key, tmp))
+        return false;
+    if(tmp > 255u){
+        error("{} '{}': field '{}' exceeds u8 range", prefix, PathToString(file), key);
+        return false;
+    }
+    outVal = cast<u8>(tmp);
+    return true;
+}
+
 Expected<RigidBodyComponentCookEntry> ParseRigidBodyComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue value){
     RigidBodyComponentCookEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_RigidBodyComponentDiagnosticPrefix)
@@ -664,14 +660,14 @@ Expected<RigidBodyComponentCookEntry> ParseRigidBodyComponentCookMetadata(in Nam
         if(!value.forEachMapEntry(lambda[in file, mut entry, mut explicitCustomMaxAngVel](in StringView key, in MetascriptValue fieldVal) -> b8{
             if(key == "type") return ParsePhysicsBodyTypeValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.type);
             if(key == "linear_velocity" || key == "angular_velocity" || key == "custom_center_of_mass" || key == "custom_inertia_diag" || key == "custom_inertia_off_diag"){
-                VectorSingle v(0.0f);
-                if(!DecodePhysicsFloat3Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, v))
+                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, 0.0f);
+                if(!v.has_value())
                     return false;
-                if(key == "linear_velocity") entry.component.linearVelocity = f32x4(v, 0.0f);
-                else if(key == "angular_velocity") entry.component.angularVelocity = f32x4(v, 0.0f);
-                else if(key == "custom_center_of_mass") entry.component.customCenterOfMass = f32x4(v, 0.0f);
-                else if(key == "custom_inertia_diag") entry.component.customInertiaDiag = f32x4(v, 0.0f);
-                else entry.component.customInertiaOffDiag = f32x4(v, 0.0f);
+                if(key == "linear_velocity") entry.component.linearVelocity = v.value();
+                else if(key == "angular_velocity") entry.component.angularVelocity = v.value();
+                else if(key == "custom_center_of_mass") entry.component.customCenterOfMass = v.value();
+                else if(key == "custom_inertia_diag") entry.component.customInertiaDiag = v.value();
+                else entry.component.customInertiaOffDiag = v.value();
                 return true;
             }
             if(key == "linear_damping") return ReadPhysicsF32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.linearDamping);
@@ -701,6 +697,8 @@ Expected<RigidBodyComponentCookEntry> ParseRigidBodyComponentCookMetadata(in Nam
             if(key == "allow_fast_rotation") return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.allowFastRotation);
             if(key == "enable_gyroscopic_torque") return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.enableGyroscopicTorque);
             if(key == "drive_kinematic_from_transform") return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.driveKinematicFromTransform);
+            if(key == "min_velocity_iterations") return ReadPhysicsU8Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.minVelocityIterations);
+            if(key == "min_position_iterations") return ReadPhysicsU8Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.minPositionIterations);
             error("{} '{}': unsupported asset field '{}'", s_RigidBodyComponentDiagnosticPrefix, PathToString(file), key);
             return false;
         }))
@@ -764,18 +762,30 @@ Expected<f32x4> DecodePhysicsFloat4Value(
     return f32x4(x, y, z, w);
 }
 
-b8 ParseCompoundSubShapeEntryMap(in Path file, in MetascriptValue mapVal, mut CompoundSubShapeEntry outSub){
+b8 ParseCompoundSubShapeEntryMapWithDepth(in Path file, in MetascriptValue mapVal, in u32 depth, mut CompoundSubShapeEntry outSub){
+    if(depth >= 7u){
+        error("{} '{}': compound_sub_shapes recursion depth exceeds limit", s_ColliderComponentDiagnosticPrefix, PathToString(file));
+        return false;
+    }
     outSub = CompoundSubShapeEntry();
     u32 rotFieldCount = 0u;
     b8 explicitOverrideMat = false;
-    return mapVal.forEachMapEntry(lambda[in file, mut outSub, mut rotFieldCount, mut explicitOverrideMat](in StringView key, in MetascriptValue fieldVal) -> b8{
-        if(key == "shape_type"){
-            if(!ParsePhysicsShapeTypeName(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.shapeType))
+    if(!mapVal.forEachMapEntry(lambda[in file, in depth, mut outSub, mut rotFieldCount, mut explicitOverrideMat](in StringView key, in MetascriptValue fieldVal) -> b8{
+        if(key == "shape_type")
+            return ParsePhysicsShapeTypeName(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.shapeType);
+        if(key == "scaled_child_type"){
+            if(!ParsePhysicsShapeTypeName(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.scaledChildType))
                 return false;
-            if(outSub.shapeType == ShapeType::Heightfield || outSub.shapeType == ShapeType::Compound || outSub.shapeType == ShapeType::Scaled){
-                error("{} '{}': unsupported compound sub-shape 'shape_type'", s_ColliderComponentDiagnosticPrefix, PathToString(file));
+            if(outSub.scaledChildType == ShapeType::Scaled){
+                error("{} '{}': compound sub-shape 'scaled_child_type' cannot be scaled", s_ColliderComponentDiagnosticPrefix, PathToString(file));
                 return false;
             }
+            return true;
+        }
+        if(key == "scaled_factor"){
+            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
+            if(!v.has_value()) return false;
+            outSub.scaledFactor = v.value();
             return true;
         }
         if(key == "local_position"){
@@ -846,22 +856,139 @@ b8 ParseCompoundSubShapeEntryMap(in Path file, in MetascriptValue mapVal, mut Co
         if(key == "collision_mesh_asset") return ReadPhysicsAssetRefValue<CollisionMeshAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.collisionMeshAsset);
         if(key == "chain_asset") return ReadPhysicsAssetRefValue<ChainShapeAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.chainAsset);
         if(key == "sdf_asset") return ReadPhysicsAssetRefValue<SdfAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.sdfAsset);
+        if(key == "heightfield_asset") return ReadPhysicsAssetRefValue<HeightfieldAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.heightfieldAsset);
+        if(key == "heightfield_heights") return ReadPhysicsF32ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, true, outSub.heightfieldHeights);
+        if(key == "heightfield_rows") return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.heightfieldRows);
+        if(key == "heightfield_cols") return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.heightfieldCols);
+        if(key == "heightfield_scale"){
+            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
+            if(!v.has_value()) return false;
+            outSub.heightfieldScale = v.value();
+            return true;
+        }
+        if(key == "heightfield_thickness") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.heightfieldThickness);
+        if(key == "heightfield_flip_diagonal") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.heightfieldFlipDiagonal);
+        if(key == "heightfield_cell_holes") return true;
+        if(key == "compound_shape_asset") return ReadPhysicsAssetRefValue<CompoundShapeAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.compoundShapeAsset);
+        if(key == "compound_hull_asset") return ReadPhysicsAssetRefValue<CompoundHullAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.compoundHullAsset);
+        if(key == "compound_sub_shapes"){
+            if(!fieldVal.isList()){
+                error("{} '{}': field 'compound_sub_shapes' must be a list of sub-shape maps", s_ColliderComponentDiagnosticPrefix, PathToString(file));
+                return false;
+            }
+            const Span<MetascriptValue> items = fieldVal.listView();
+            outSub.compoundSubShapes.clear();
+            outSub.compoundSubShapes.resize(items.size());
+            for(usize i = 0u; i < items.size(); ++i){
+                if(!items[i].isMap()){
+                    error("{} '{}': 'compound_sub_shapes[{}]' must be a map", s_ColliderComponentDiagnosticPrefix, PathToString(file), i);
+                    return false;
+                }
+                if(!ParseCompoundSubShapeEntryMapWithDepth(file, items[i], depth + 1u, outSub.compoundSubShapes[i]))
+                    return false;
+            }
+            return true;
+        }
         if(key == "cull_backfaces") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.cullBackfaces);
         error("{} '{}': unsupported compound sub-shape field '{}'", s_ColliderComponentDiagnosticPrefix, PathToString(file), key);
         return false;
-    });
+    }))
+        return false;
+
+    const Optional<in MetascriptValue> holesOpt = mapVal.borrowField("heightfield_cell_holes");
+    if(holesOpt.has_value()){
+        if(!ParseHeightfieldCellHolesValue(
+            file,
+            holesOpt.value(),
+            s_ColliderComponentDiagnosticPrefix,
+            "heightfield_cell_holes",
+            outSub.heightfieldCols,
+            outSub.heightfieldRows,
+            outSub.heightfieldCellHoles
+        ))
+            return false;
+    }
+    return true;
+}
+
+b8 ValidateCookCompoundSubShapesWithDepth(
+    in Path file,
+    in Span<CompoundSubShapeEntry> subs,
+    in u32 depth
+){
+    if(depth >= 7u){
+        error("{} '{}': compound_sub_shapes recursion depth exceeds limit", s_ColliderComponentDiagnosticPrefix, PathToString(file));
+        return false;
+    }
+    for(usize si = 0u; si < subs.size(); ++si){
+        in CompoundSubShapeEntry sub = subs[si];
+        ShapeType effType = sub.shapeType;
+        if(sub.shapeType == ShapeType::Scaled){
+            if(sub.scaledChildType == ShapeType::Scaled){
+                error("{} '{}': compound_sub_shapes[{}] nested scaled shape is disallowed", s_ColliderComponentDiagnosticPrefix, PathToString(file), si);
+                return false;
+            }
+            effType = sub.scaledChildType;
+        }
+        if(effType == ShapeType::Hull && !sub.convexHullAsset.valid() && !sub.meshAsset.valid()){
+            if(sub.isBox){
+                if(!MakeBoxHull(sub.halfExtents.x, sub.halfExtents.y, sub.halfExtents.z, sub.skinRadius).has_value()){
+                    error("{} '{}': compound_sub_shapes[{}] invalid box hull dimensions", s_ColliderComponentDiagnosticPrefix, PathToString(file), si);
+                    return false;
+                }
+            }
+            else if(!BuildConvexHull(Span<f32x4>(sub.hullPoints.data(), sub.hullPoints.size()), sub.skinRadius).has_value()){
+                error("{} '{}': compound_sub_shapes[{}] failed to cook inline convex hull", s_ColliderComponentDiagnosticPrefix, PathToString(file), si);
+                return false;
+            }
+        }
+        else if(effType == ShapeType::Mesh && !sub.meshAsset.valid() && !sub.collisionMeshAsset.valid()){
+            if(!MakeMeshShape(Span<f32x4>(sub.meshVertices.data(), sub.meshVertices.size()), Span<u32>(sub.meshIndices.data(), sub.meshIndices.size()), sub.skinRadius).has_value()){
+                error("{} '{}': compound_sub_shapes[{}] failed to cook inline mesh", s_ColliderComponentDiagnosticPrefix, PathToString(file), si);
+                return false;
+            }
+        }
+        else if(effType == ShapeType::Heightfield && !sub.heightfieldAsset.valid()){
+            if(!IsFinite(VectorSingle(sub.heightfieldThickness)) || sub.heightfieldThickness < 0.0f){
+                error("{} '{}': compound_sub_shapes[{}] invalid heightfield thickness", s_ColliderComponentDiagnosticPrefix, PathToString(file), si);
+                return false;
+            }
+            if(!ValidateHeightfieldParameters(sub.heightfieldCols, sub.heightfieldRows, Span<f32>(sub.heightfieldHeights.data(), sub.heightfieldHeights.size()), VectorSingle(sub.heightfieldScale), VectorSingle(sub.center))){
+                error("{} '{}': compound_sub_shapes[{}] invalid heightfield geometry", s_ColliderComponentDiagnosticPrefix, PathToString(file), si);
+                return false;
+            }
+            if(!sub.heightfieldCellHoles.empty()){
+                const usize expectedCellCount = cast<usize>(sub.heightfieldRows - 1u) * cast<usize>(sub.heightfieldCols - 1u);
+                const usize expectedHoleBytes = (expectedCellCount + 7u) / 8u;
+                if(sub.heightfieldCellHoles.size() != expectedHoleBytes){
+                    error("{} '{}': compound_sub_shapes[{}] heightfield cell hole byte count mismatch", s_ColliderComponentDiagnosticPrefix, PathToString(file), si);
+                    return false;
+                }
+            }
+        }
+        else if(effType == ShapeType::Compound){
+            if(!sub.compoundShapeAsset.valid() && !sub.compoundHullAsset.valid() && sub.compoundSubShapes.empty()){
+                error("{} '{}': compound_sub_shapes[{}] compound child requires asset or compound_sub_shapes", s_ColliderComponentDiagnosticPrefix, PathToString(file), si);
+                return false;
+            }
+            if(!sub.compoundSubShapes.empty()){
+                if(!ValidateCookCompoundSubShapesWithDepth(file, Span<CompoundSubShapeEntry>(sub.compoundSubShapes.data(), sub.compoundSubShapes.size()), depth + 1u))
+                    return false;
+            }
+        }
+    }
+    return true;
 }
 
 b8 ValidateCookColliderEntryGeometry(in Path file, in ColliderShapeEntry e){
-    if(
-        e.vhacdMaxHulls < 1u
-        || e.vhacdMaxRecursionDepth < 1u
-        || e.vhacdMaxVerticesPerHull < 4u
-        || !IsFinite(VectorSingle(e.vhacdConcavityThreshold, e.vhacdMinVolumeRatio, e.vhacdMergeVolumeTolerance, 0.0f))
-        || e.vhacdConcavityThreshold < 0.0f
-        || e.vhacdMinVolumeRatio < 0.0f
-        || e.vhacdMergeVolumeTolerance < 0.0f
-    ){
+    if(!ValidVhacdParams(
+        e.vhacdMaxHulls,
+        e.vhacdMaxRecursionDepth,
+        e.vhacdMaxVerticesPerHull,
+        e.vhacdConcavityThreshold,
+        e.vhacdMinVolumeRatio,
+        e.vhacdMergeVolumeTolerance
+    )){
         error("{} '{}': invalid VHACD parameters", s_ColliderComponentDiagnosticPrefix, PathToString(file));
         return false;
     }
@@ -995,28 +1122,7 @@ b8 ValidateCookColliderEntryGeometry(in Path file, in ColliderShapeEntry e){
             error("{} '{}': compound collider requires compound_shape_asset, compound_hull_asset, auto_convex_decompose, or compound_sub_shapes", s_ColliderComponentDiagnosticPrefix, PathToString(file));
             return false;
         }
-        for(usize si = 0u; si < e.compoundSubShapes.size(); ++si){
-            in CompoundSubShapeEntry sub = e.compoundSubShapes[si];
-            if(sub.shapeType == ShapeType::Hull && !sub.convexHullAsset.valid() && !sub.meshAsset.valid()){
-                if(sub.isBox){
-                    if(!MakeBoxHull(sub.halfExtents.x, sub.halfExtents.y, sub.halfExtents.z, sub.skinRadius).has_value()){
-                        error("{} '{}': compound_sub_shapes[{}] invalid box hull dimensions", s_ColliderComponentDiagnosticPrefix, PathToString(file), si);
-                        return false;
-                    }
-                }
-                else if(!BuildConvexHull(Span<f32x4>(sub.hullPoints.data(), sub.hullPoints.size()), sub.skinRadius).has_value()){
-                    error("{} '{}': compound_sub_shapes[{}] failed to cook inline convex hull", s_ColliderComponentDiagnosticPrefix, PathToString(file), si);
-                    return false;
-                }
-            }
-            else if(sub.shapeType == ShapeType::Mesh && !sub.meshAsset.valid() && !sub.collisionMeshAsset.valid()){
-                if(!MakeMeshShape(Span<f32x4>(sub.meshVertices.data(), sub.meshVertices.size()), Span<u32>(sub.meshIndices.data(), sub.meshIndices.size()), sub.skinRadius).has_value()){
-                    error("{} '{}': compound_sub_shapes[{}] failed to cook inline mesh", s_ColliderComponentDiagnosticPrefix, PathToString(file), si);
-                    return false;
-                }
-            }
-        }
-        return true;
+        return ValidateCookCompoundSubShapesWithDepth(file, Span<CompoundSubShapeEntry>(e.compoundSubShapes.data(), e.compoundSubShapes.size()), 0u);
     }
     if(effType == ShapeType::Sdf){
         if(!IsFinite(VectorSingle(e.sdfMargin, e.sdfPadding, 0.0f, 0.0f)) || e.sdfMargin < 0.0f || e.sdfPadding < 0.0f){
@@ -1286,7 +1392,7 @@ b8 ApplyColliderShapeField(
                 error("{} '{}': 'compound_sub_shapes[{}]' must be a map", s_ColliderComponentDiagnosticPrefix, PathToString(file), i);
                 return false;
             }
-            if(!ParseCompoundSubShapeEntryMap(file, items[i], outEntry.compoundSubShapes[i]))
+            if(!ParseCompoundSubShapeEntryMapWithDepth(file, items[i], 0u, outEntry.compoundSubShapes[i]))
                 return false;
         }
         return true;
@@ -1299,6 +1405,7 @@ b8 ApplyColliderShapeField(
     if(key == "user_data") return ReadPhysicsU64BitMaskValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.userData);
     if(key == "is_box") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.isBox);
     if(key == "is_sensor") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.isSensor);
+    if(key == "update_body_mass") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.updateBodyMass);
     if(key == "enable_contact_events") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.enableContactEvents);
     if(key == "enable_hit_events") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.enableHitEvents);
     if(key == "enable_sensor_events") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.enableSensorEvents);
@@ -1490,16 +1597,16 @@ b8 ApplyJointEntryField(
         return true;
     }
     if(key == "local_anchor_a" || key == "local_anchor_b" || key == "local_axis_a" || key == "local_axis_b" || key == "linear_offset" || key == "ground_anchor_a" || key == "ground_anchor_b"){
-        VectorSingle v(0.0f);
-        if(!DecodePhysicsFloat3Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, v))
+        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_JointComponentDiagnosticPrefix, key, 0.0f);
+        if(!v.has_value())
             return false;
-        if(key == "local_anchor_a") s.localAnchorA = f32x4(v, 0.0f);
-        else if(key == "local_anchor_b") s.localAnchorB = f32x4(v, 0.0f);
-        else if(key == "local_axis_a") s.localAxisA = f32x4(v, 0.0f);
-        else if(key == "local_axis_b") s.localAxisB = f32x4(v, 0.0f);
-        else if(key == "ground_anchor_a") s.groundAnchorA = f32x4(v, 0.0f);
-        else if(key == "ground_anchor_b") s.groundAnchorB = f32x4(v, 0.0f);
-        else s.linearOffset = f32x4(v, 0.0f);
+        if(key == "local_anchor_a") s.localAnchorA = v.value();
+        else if(key == "local_anchor_b") s.localAnchorB = v.value();
+        else if(key == "local_axis_a") s.localAxisA = v.value();
+        else if(key == "local_axis_b") s.localAxisB = v.value();
+        else if(key == "ground_anchor_a") s.groundAnchorA = v.value();
+        else if(key == "ground_anchor_b") s.groundAnchorB = v.value();
+        else s.linearOffset = v.value();
         return true;
     }
     VectorSingle refRotQ(0.0f, 0.0f, 0.0f, 1.0f);

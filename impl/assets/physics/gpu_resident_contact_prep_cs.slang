@@ -30,6 +30,56 @@ uint nwbPhysicsResHashShapePair(const uint shapeA, const uint shapeB, const uint
     return ((lo * 73856093u) ^ (hi * 19349663u) ^ (manifoldSubKey * 83492791u)) & mask;
 }
 
+void nwbPhysicsEmitSleepWakeEvent(
+    const uint shapeMatSlot,
+    const uint manifoldSlot,
+    const uint prepCountersSlot,
+    const uint eventRingSlot,
+    const uint maxEvents,
+    const uint manifoldIdx,
+    const uint wakeShape,
+    const uint otherShape,
+    const uint otherSlot
+){
+    const uint wakeBodyId = asuint(g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][wakeShape].surfVelBodyId.w);
+    const uint otherBodyId = asuint(g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][otherShape].surfVelBodyId.w);
+    const float4 pt0 = g_NwbPhysicsNarrowphaseManifoldBuffers[manifoldSlot][manifoldIdx].anchorAFeature[0];
+    const float4 norm0 = g_NwbPhysicsNarrowphaseManifoldBuffers[manifoldSlot][manifoldIdx].normalPad;
+    nwbPhysicsEmitEvent(prepCountersSlot, eventRingSlot, maxEvents, NWB_PHYSICS_GPU_EVENT_BODY_WAKE, wakeBodyId, otherBodyId, NWB_PHYSICS_EVENT_FLAG_CPU_SLEEP_WAKE, pt0, norm0, uint4(wakeBodyId, otherBodyId, otherSlot, 0u));
+}
+
+void nwbPhysicsLoadContactPrepBodyMass(
+    const bool hasBody,
+    const bool isDyn,
+    const uint bodySimSlot,
+    const uint slot,
+    const uint flags,
+    out float outInvMass,
+    out float4 outInvI0,
+    out float4 outInvI1,
+    out float3 outOriginToCom,
+    out float4 outRot
+){
+    outInvMass = 0.0f;
+    outInvI0 = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    outInvI1 = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    outOriginToCom = float3(0.0f, 0.0f, 0.0f);
+    outRot = float4(0.0f, 0.0f, 0.0f, 1.0f);
+    if(hasBody){
+        const NwbPhysicsGpuBodySim s = g_NwbPhysicsBodySimBuffers[bodySimSlot][slot];
+        outRot = s.rotation;
+        outOriginToCom = -nwbPhysicsQuatRotate(s.localCenterMinExtent.xyz, outRot);
+        if(isDyn){
+            outInvMass = ((flags & 0x07u) != 0x07u) ? s.positionInvMass.w : 0.0f;
+            float4 maskedI0;
+            float2 maskedI1;
+            nwbPhysicsMaskInvInertia(s.invInertiaWorld0, s.invInertiaWorld1.xy, flags, maskedI0, maskedI1);
+            outInvI0 = maskedI0;
+            outInvI1 = float4(maskedI1.x, maskedI1.y, 0.0f, 0.0f);
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -111,6 +161,7 @@ bool nwbPhysicsResPropagateSleepWakeEdge(
 }
 
 
+[require(spvGroupNonUniform, spvGroupNonUniformBallot)]
 [numthreads(NWB_PHYSICS_WORKGROUP_SIZE, 1, 1)]
 void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV_GroupThreadID){
     const uint tid = dispatchThreadID.x;
@@ -169,7 +220,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
                 : 0u;
             g_NwbPhysicsUintBuffers[colorIndirectSlot][NWB_PHYSICS_RES_INDIRECT_BUILD_SLOT * 3u + 0u] = buildGroups;
             if(maxPairs == 0u && clearJointCount > 0u){
-                const uint jointWakeGroups = (clearJointCount <= 512u) ? 1u : ((clearJointCount + NWB_PHYSICS_WORKGROUP_SIZE - 1u) / NWB_PHYSICS_WORKGROUP_SIZE);
+                const uint jointWakeGroups = (clearJointCount <= 4096u) ? 1u : ((clearJointCount + NWB_PHYSICS_WORKGROUP_SIZE - 1u) / NWB_PHYSICS_WORKGROUP_SIZE);
                 g_NwbPhysicsUintBuffers[colorIndirectSlot][NWB_PHYSICS_RES_INDIRECT_WAKE_HOP_SLOT * 3u + 0u] = jointWakeGroups;
             }
         }
@@ -264,7 +315,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const uint totalWakeEdges = runningOffset + prefixJointCount;
         uint wakeHopGroups = 0u;
         if(totalWakeEdges > 0u)
-            wakeHopGroups = ((maxConstraints + prefixJointCount) <= 512u) ? 1u : ((totalWakeEdges + NWB_PHYSICS_WORKGROUP_SIZE - 1u) / NWB_PHYSICS_WORKGROUP_SIZE);
+            wakeHopGroups = ((maxConstraints + prefixJointCount) <= 4096u) ? 1u : ((totalWakeEdges + NWB_PHYSICS_WORKGROUP_SIZE - 1u) / NWB_PHYSICS_WORKGROUP_SIZE);
         g_NwbPhysicsUintBuffers[colorIndirectSlot][NWB_PHYSICS_RES_INDIRECT_WAKE_HOP_SLOT * 3u + 0u] = wakeHopGroups;
         return;
     }
@@ -445,18 +496,20 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
             return;
 
         if((flags & NWB_PHYSICS_RES_SLEEP_WAKE_FLAG_USE_JOINTS) != 0u){
-            if(tid >= residentBodyCount)
-                return;
-            const NwbPhysicsGpuBodyOut boInit = g_NwbPhysicsBodyOutBuffers[bodyOutSlot][tid];
-            const uint bFlags = asuint(boInit.linearVelocityFlags.w);
-            const bool canSleep = (bFlags & NWB_PHYSICS_BODY_FLAG_ALLOW_SLEEP) != 0u;
-            const bool isDyn = (bFlags & NWB_PHYSICS_BODY_FLAG_DYNAMIC) != 0u;
-            const bool isSlp = (bFlags & NWB_PHYSICS_BODY_FLAG_SLEEPING) != 0u;
-            uint initVal = 0xffffffffu;
-            if(isDyn && !isSlp)
-                initVal = canSleep ? asuint(max(boInit.positionSleepTime.w, 0.0f)) : 0u;
-            g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + tid] = initVal;
-            if(isDyn && !isSlp && initVal > 0u){
+            bool needSleep = false;
+            if(tid < residentBodyCount){
+                const NwbPhysicsGpuBodyOut boInit = g_NwbPhysicsBodyOutBuffers[bodyOutSlot][tid];
+                const uint bFlags = asuint(boInit.linearVelocityFlags.w);
+                const bool canSleep = (bFlags & NWB_PHYSICS_BODY_FLAG_ALLOW_SLEEP) != 0u;
+                const bool isDyn = (bFlags & NWB_PHYSICS_BODY_FLAG_DYNAMIC) != 0u;
+                const bool isSlp = (bFlags & NWB_PHYSICS_BODY_FLAG_SLEEPING) != 0u;
+                uint initVal = 0xffffffffu;
+                if(isDyn && !isSlp)
+                    initVal = canSleep ? asuint(max(boInit.positionSleepTime.w, 0.0f)) : 0u;
+                g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + tid] = initVal;
+                needSleep = (isDyn && !isSlp && initVal > 0u);
+            }
+            if(WaveActiveCountBits(needSleep) > 0u && WaveIsFirstLane()){
                 g_NwbPhysicsUintBuffers[prepCountersSlot][36u] = 1u;
                 const uint colorIndirectSlot = g_NwbPhysicsPushConstants.slots1.y;
                 if(colorIndirectSlot != NWB_PHYSICS_INVALID_INDEX){
@@ -468,7 +521,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
                     const uint totalEdges = contactCount + jointCount;
                     uint sleepHopGroups = 0u;
                     if(totalEdges > 0u)
-                        sleepHopGroups = ((maxPairs + jointCount) <= 512u) ? 1u : ((totalEdges + NWB_PHYSICS_WORKGROUP_SIZE - 1u) / NWB_PHYSICS_WORKGROUP_SIZE);
+                        sleepHopGroups = ((maxPairs + jointCount) <= 4096u) ? 1u : ((totalEdges + NWB_PHYSICS_WORKGROUP_SIZE - 1u) / NWB_PHYSICS_WORKGROUP_SIZE);
                     g_NwbPhysicsUintBuffers[colorIndirectSlot][NWB_PHYSICS_RES_INDIRECT_SLEEP_HOP_SLOT * 3u + 0u] = sleepHopGroups;
                 }
             }
@@ -488,7 +541,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         if((flags & NWB_PHYSICS_RES_SLEEP_WAKE_FLAG_SINGLE_WG_FUSED) != 0u){
             if(totalEdges == 0u || (sleepCoherency && g_NwbPhysicsUintBuffers[prepCountersSlot][36u] == 0u))
                 return;
-            [loop] for(uint hop = 0u; hop < 16u; ++hop){
+            [loop] for(uint hop = 0u; hop < 64u; ++hop){
                 if(localTid == 0u)
                     s_WakeSleepHopChanged = 0u;
                 GroupMemoryBarrierWithGroupSync();
@@ -631,20 +684,10 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
                     const bool cpuSleepingA = !hasA && ((matFA & NWB_PHYSICS_MAT_FLAG_CPU_SLEEPING) != 0u);
                     const bool cpuSleepingB = !hasB && ((matFB & NWB_PHYSICS_MAT_FLAG_CPU_SLEEPING) != 0u);
                     const bool anyAwakeTouching = (hasA && !sleepingA) || (hasB && !sleepingB);
-                    if(cpuSleepingA && hasB && !sleepingB){
-                        const uint bodyIdA = asuint(g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeA].surfVelBodyId.w);
-                        const uint bodyIdB = asuint(g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeB].surfVelBodyId.w);
-                        const float4 pt0 = g_NwbPhysicsNarrowphaseManifoldBuffers[manifoldSlot][tid].anchorAFeature[0];
-                        const float4 norm0 = g_NwbPhysicsNarrowphaseManifoldBuffers[manifoldSlot][tid].normalPad;
-                        nwbPhysicsEmitEvent(prepCountersSlot, eventRingSlot, maxEvents, NWB_PHYSICS_GPU_EVENT_BODY_WAKE, bodyIdA, bodyIdB, NWB_PHYSICS_EVENT_FLAG_CPU_SLEEP_WAKE, pt0, norm0, uint4(bodyIdA, bodyIdB, slotB, 0u));
-                    }
-                    if(cpuSleepingB && hasA && !sleepingA){
-                        const uint bodyIdA = asuint(g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeA].surfVelBodyId.w);
-                        const uint bodyIdB = asuint(g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeB].surfVelBodyId.w);
-                        const float4 pt0 = g_NwbPhysicsNarrowphaseManifoldBuffers[manifoldSlot][tid].anchorAFeature[0];
-                        const float4 norm0 = g_NwbPhysicsNarrowphaseManifoldBuffers[manifoldSlot][tid].normalPad;
-                        nwbPhysicsEmitEvent(prepCountersSlot, eventRingSlot, maxEvents, NWB_PHYSICS_GPU_EVENT_BODY_WAKE, bodyIdB, bodyIdA, NWB_PHYSICS_EVENT_FLAG_CPU_SLEEP_WAKE, pt0, norm0, uint4(bodyIdB, bodyIdA, slotA, 0u));
-                    }
+                    if(cpuSleepingA && hasB && !sleepingB)
+                        nwbPhysicsEmitSleepWakeEvent(shapeMatSlot, manifoldSlot, prepCountersSlot, eventRingSlot, maxEvents, tid, shapeA, shapeB, slotB);
+                    if(cpuSleepingB && hasA && !sleepingA)
+                        nwbPhysicsEmitSleepWakeEvent(shapeMatSlot, manifoldSlot, prepCountersSlot, eventRingSlot, maxEvents, tid, shapeB, shapeA, slotA);
                     if((dynA || dynB) && anyAwakeTouching){
                         bool markWake = false;
                         if(dynA && sleepingA && hasB && !sleepingB){
@@ -659,11 +702,16 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
                             g_NwbPhysicsUintBuffers[prepCountersSlot][35u] = 1u;
 
                         if(((matFA | matFB) & NWB_PHYSICS_MAT_FLAG_ENABLE_CONTACT_EVENTS) != 0u){
-                            const uint bodyIdA = asuint(g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeA].surfVelBodyId.w);
-                            const uint bodyIdB = asuint(g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeB].surfVelBodyId.w);
-                            const float4 pt0 = g_NwbPhysicsNarrowphaseManifoldBuffers[manifoldSlot][tid].anchorAFeature[0];
-                            const float4 norm0 = g_NwbPhysicsNarrowphaseManifoldBuffers[manifoldSlot][tid].normalPad;
-                            nwbPhysicsEmitEvent(prepCountersSlot, eventRingSlot, maxEvents, NWB_PHYSICS_GPU_EVENT_CONTACT_ACTIVE, shapeA, shapeB, pointCount, float4(pt0.xyz, 0.0f), norm0, uint4(bodyIdA, bodyIdB, hasA ? slotA : NWB_PHYSICS_INVALID_INDEX, hasB ? slotB : NWB_PHYSICS_INVALID_INDEX));
+                            float minSep = 1.0e30f;
+                            [loop] for(uint pi = 0u; pi < pointCount; ++pi)
+                                minSep = min(minSep, g_NwbPhysicsNarrowphaseManifoldBuffers[manifoldSlot][tid].anchorBSeparation[pi].w);
+                            if(minSep <= NWB_PHYSICS_LINEAR_SLOP){
+                                const uint bodyIdA = asuint(g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeA].surfVelBodyId.w);
+                                const uint bodyIdB = asuint(g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeB].surfVelBodyId.w);
+                                const float4 pt0 = g_NwbPhysicsNarrowphaseManifoldBuffers[manifoldSlot][tid].anchorAFeature[0];
+                                const float4 norm0 = g_NwbPhysicsNarrowphaseManifoldBuffers[manifoldSlot][tid].normalPad;
+                                nwbPhysicsEmitEvent(prepCountersSlot, eventRingSlot, maxEvents, NWB_PHYSICS_GPU_EVENT_CONTACT_ACTIVE, shapeA, shapeB, pointCount, float4(pt0.xyz, 0.0f), norm0, uint4(bodyIdA, bodyIdB, hasA ? slotA : NWB_PHYSICS_INVALID_INDEX, hasB ? slotB : NWB_PHYSICS_INVALID_INDEX));
+                            }
                         }
 
                         const uint kParallelColorMask = (1u << NWB_PHYSICS_OVERFLOW_COLOR_INDEX) - 1u;
@@ -789,10 +837,13 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const float contactDampingRatio = g_NwbPhysicsPushConstants.invDeltaTime;
         const float contactHertz = g_NwbPhysicsPushConstants.maxLinearVelocity;
 
-        const uint fricMode = nwbPhysicsResolveCombineMode(matFA & 7u, matFB & 7u, 4u);
-        const uint restMode = nwbPhysicsResolveCombineMode((matFA >> 3u) & 7u, (matFB >> 3u) & 7u, 3u);
-        const float friction = nwbPhysicsCombineMaterialVal(max(fricA.x, 0.0f), max(fricB.x, 0.0f), fricMode);
-        const float restitution = max(nwbPhysicsCombineMaterialVal(fricA.y, fricB.y, restMode), 0.0f);
+        float friction = 0.0f;
+        float restitution = 0.0f;
+        float rollingResistance = 0.0f;
+        float tangentSpeed = 0.0f;
+        float auxStatFric = 0.0f;
+        uint fricMode = 4u;
+        nwbPhysicsCombineShapeMaterials(fricA, fricB, matFA, matFB, tanSpeedA, tanSpeedB, friction, restitution, rollingResistance, tangentSpeed, auxStatFric, fricMode);
         if(restitution > 0.0f){
             const uint restBit = 1u << chosenColor;
             if((g_NwbPhysicsUintBuffers[prepCountersSlot][34u] & restBit) == 0u){
@@ -800,47 +851,20 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
                 InterlockedOr(g_NwbPhysicsUintBuffers[prepCountersSlot][34u], restBit, unusedRest);
             }
         }
-        const float rollingResistance = max(fricA.w, fricB.w);
-        const float tangentSpeed = tanSpeedA + tanSpeedB;
-        const float auxStatFric = max(nwbPhysicsCombineMaterialVal(max(fricA.z, 0.0f), max(fricB.z, 0.0f), fricMode), friction);
 
         float invMassA = 0.0f;
         float4 invIA0 = float4(0.0f, 0.0f, 0.0f, 0.0f);
         float4 invIA1 = float4(0.0f, 0.0f, 0.0f, 0.0f);
         float3 originToComA = float3(0.0f, 0.0f, 0.0f);
         float4 rotA = float4(0.0f, 0.0f, 0.0f, 1.0f);
-        if(hasA){
-            const NwbPhysicsGpuBodySim sA = g_NwbPhysicsBodySimBuffers[bodySimSlot][slotA];
-            rotA = sA.rotation;
-            originToComA = -nwbPhysicsQuatRotate(sA.localCenterMinExtent.xyz, rotA);
-            if(dynA){
-                invMassA = ((flagsA & 0x07u) != 0x07u) ? sA.positionInvMass.w : 0.0f;
-                float4 maskedI0;
-                float2 maskedI1;
-                nwbPhysicsMaskInvInertia(sA.invInertiaWorld0, sA.invInertiaWorld1.xy, flagsA, maskedI0, maskedI1);
-                invIA0 = maskedI0;
-                invIA1 = float4(maskedI1.x, maskedI1.y, 0.0f, 0.0f);
-            }
-        }
+        nwbPhysicsLoadContactPrepBodyMass(hasA, dynA, bodySimSlot, slotA, flagsA, invMassA, invIA0, invIA1, originToComA, rotA);
 
         float invMassB = 0.0f;
         float4 invIB0 = float4(0.0f, 0.0f, 0.0f, 0.0f);
         float4 invIB1 = float4(0.0f, 0.0f, 0.0f, 0.0f);
         float3 originToComB = float3(0.0f, 0.0f, 0.0f);
         float4 rotB = float4(0.0f, 0.0f, 0.0f, 1.0f);
-        if(hasB){
-            const NwbPhysicsGpuBodySim sB = g_NwbPhysicsBodySimBuffers[bodySimSlot][slotB];
-            rotB = sB.rotation;
-            originToComB = -nwbPhysicsQuatRotate(sB.localCenterMinExtent.xyz, rotB);
-            if(dynB){
-                invMassB = ((flagsB & 0x07u) != 0x07u) ? sB.positionInvMass.w : 0.0f;
-                float4 maskedI0;
-                float2 maskedI1;
-                nwbPhysicsMaskInvInertia(sB.invInertiaWorld0, sB.invInertiaWorld1.xy, flagsB, maskedI0, maskedI1);
-                invIB0 = maskedI0;
-                invIB1 = float4(maskedI1.x, maskedI1.y, 0.0f, 0.0f);
-            }
-        }
+        nwbPhysicsLoadContactPrepBodyMass(hasB, dynB, bodySimSlot, slotB, flagsB, invMassB, invIB0, invIB1, originToComB, rotB);
 
         float effHertz = contactHertz;
         if(!dynA || !dynB || invMassA <= 0.0f || invMassB <= 0.0f){

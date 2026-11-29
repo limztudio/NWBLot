@@ -46,6 +46,18 @@ class RagdollAssetData{
     public Vector<u32> boneJointIndices;
 }
 
+[arena, reflect]
+class ArticulationImportedVisualGeom{
+    public u32 linkIndex = 0u;
+    public ArticulationGeomType geomType = ArticulationGeomType::Box;
+    public Transform3D localTransform;
+    public f32x4 size(1.0f, 1.0f, 1.0f, 0.0f);
+    public f32 radius = 0.0f;
+    public f32 length = 0.0f;
+    public String name;
+    public String meshFilename;
+}
+
 class ArticulationAssetData{
     public Vector<ArticulationLinkDef> links;
     public b8 isFixedBase = true;
@@ -70,6 +82,10 @@ class ArticulationAssetData{
     public f32 sleepTimeThreshold = 0.5f;
     public f32 driveStrengthMultiplier = 1.0f;
     public Vector<u32> linkJointIndices;
+    public b8 hasRootTransform = false;
+    public Transform3D rootTransform;
+    public Vector<ArticulationImportedVisualGeom> collisionGeoms;
+    public Vector<ArticulationImportedVisualGeom> visualGeoms;
 }
 
 class VehicleAssetData{

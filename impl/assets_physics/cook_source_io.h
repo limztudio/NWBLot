@@ -44,6 +44,12 @@ namespace PhysicsCookIO{
     b8(*onPath)(void*, AStringView)
 )noexcept;
 
+[[nodiscard]] b8 CollectObjExternalMaterialPathsRaw(
+    AStringView filePathUtf8,
+    void* user,
+    b8(*onPath)(void*, AStringView)
+)noexcept;
+
 [[nodiscard]] b8 LoadHeightmapImageRaw(
     AStringView filePathUtf8,
     u32 channelMode,
@@ -187,24 +193,42 @@ template<typename PathArenaT, typename VertArenaT, typename IdxArenaT, typename 
     return true;
 }
 
-template<typename PathArenaT, typename Fn>
-[[nodiscard]] inline b8 CollectGltfExternalBufferPaths(
+template<typename PathArenaT, typename RawFn, typename Fn>
+[[nodiscard]] inline b8 CollectExternalPathsImpl(
     const ::Path<PathArenaT>& filePath,
-    Fn&& onPath
+    const Name arenaTag,
+    RawFn rawFn,
+    Fn& onPath
 )noexcept{
     struct CallbackCtx{
         Fn* fn;
     };
     CallbackCtx ctx{ &onPath };
-    Core::Alloc::ScratchArena scratch(Name("physics_cook/gltf_buf_path"));
+    Core::Alloc::ScratchArena scratch(arenaTag);
     AString<Core::Alloc::ScratchArena> pathText(scratch);
-    return CollectGltfExternalBufferPathsRaw(
+    return rawFn(
         GenericNativeTextView(filePath.native(), pathText),
         &ctx,
         [](void* user, const AStringView resolvedPath) -> b8{
             return (*static_cast<CallbackCtx*>(user)->fn)(resolvedPath);
         }
     );
+}
+
+template<typename PathArenaT, typename Fn>
+[[nodiscard]] inline b8 CollectGltfExternalBufferPaths(
+    const ::Path<PathArenaT>& filePath,
+    Fn&& onPath
+)noexcept{
+    return CollectExternalPathsImpl(filePath, Name("physics_cook/gltf_buf_path"), &CollectGltfExternalBufferPathsRaw, onPath);
+}
+
+template<typename PathArenaT, typename Fn>
+[[nodiscard]] inline b8 CollectObjExternalMaterialPaths(
+    const ::Path<PathArenaT>& filePath,
+    Fn&& onPath
+)noexcept{
+    return CollectExternalPathsImpl(filePath, Name("physics_cook/obj_mtl_path"), &CollectObjExternalMaterialPathsRaw, onPath);
 }
 
 template<typename PathArenaT, typename HeightsArenaT>

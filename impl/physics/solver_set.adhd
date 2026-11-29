@@ -1600,8 +1600,7 @@ MassData ComputeShapeMassDataRecursive(
         return outMass;
     }
 
-    if(ComputePrimitiveChildMass(shapeType, geom0, geom1, geometryIndex, hullShapes, density, outMass))
-        return outMass;
+    ComputePrimitiveChildMass(shapeType, geom0, geom1, geometryIndex, hullShapes, density, outMass);
     return outMass;
 }
 
@@ -2617,148 +2616,6 @@ void CollideConvexProxyAndScaledHeightfieldMulti(
         ReduceMeshCandidatesMultiManifold(chosenNormal, candidates, maxDistance, outManifold, outExtraManifolds);
 }
 
-void CollideConvexProxyAndScaledChainMulti(
-    in ShapeProxyView proxyA,
-    in VectorSingle posA,
-    in VectorSingle rotA,
-    in ChainShape chainB,
-    in VectorSingle scaleB,
-    in VectorSingle invScaleB,
-    in VectorSingle posB,
-    in VectorSingle rotB,
-    in f32 maxDistance,
-    in ShapeId chainShapeIdB,
-    in Optional<TriangleFilterCallback> triFilter,
-    mut Manifold outManifold,
-    mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
-){
-    outManifold = Manifold();
-    outExtraManifolds.clear();
-    if(!chainB.isValid() || chainB.nodes.empty() || IsProxyViewEmpty(proxyA))
-        return;
-
-    const b8 hasTriFilter = triFilter.has_value();
-    VectorSingle localPosA(0.0f);
-    VectorSingle localRotA(0.0f, 0.0f, 0.0f, 1.0f);
-    RelativeTransformValues(posB, rotB, posA, rotA, localPosA, localRotA);
-    VectorSingle lMin(0.0f);
-    VectorSingle lMax(0.0f);
-    ComputeProxyViewLocalBounds(proxyA, lMin, lMax);
-    const VectorSingle absScaleB = Abs(scaleB);
-    const f32 minS = Min(absScaleB.x, Min(absScaleB.y, absScaleB.z));
-    const f32 chainR = chainB.radius * minS;
-    VectorSingle queryMinScaled(0.0f);
-    VectorSingle queryMaxScaled(0.0f);
-    TransformLocalAabbValuesToWorld(lMin, lMax, proxyA.radius + chainR + maxDistance, localPosA, localRotA, queryMinScaled, queryMaxScaled);
-    VectorSingle queryMin(0.0f);
-    VectorSingle queryMax(0.0f);
-    TransformAabbByScaleValues(queryMinScaled, queryMaxScaled, invScaleB, queryMin, queryMax);
-
-    FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates;
-    VectorSingle chosenNormal(0.0f, -1.0f, 0.0f, 0.0f);
-    f32 deepestSep = s_MaxF32;
-
-    BvhSpillStack<u32, 256u> stack;
-    stack.push(0u);
-    u32 nodeIdx = 0u;
-    while(stack.pop(nodeIdx)){
-        in MeshBvhNode node = chainB.nodes[nodeIdx];
-        if(!AabbOverlapsValues(VectorSingle(node.aabbMinLeft, 0.0f), VectorSingle(node.aabbMaxRight, 0.0f), queryMin, queryMax))
-            continue;
-        if(node.isLeaf()){
-            const u32 firstOrder = node.leftOrFirst();
-            const u32 endOrder = firstOrder + node.rightOrCount();
-            for(u32 oi = firstOrder; oi < endOrder; ++oi){
-                const u32 segIdx = chainB.bvhSegmentOrder[oi];
-                if(hasTriFilter && !triFilter.value()(chainShapeIdB, segIdx))
-                    continue;
-                VectorSingle uPrev(0.0f);
-                VectorSingle u1(0.0f);
-                VectorSingle u2(0.0f);
-                VectorSingle uNext(0.0f);
-                b8 hasPrev = false;
-                b8 hasNext = false;
-                ComputeChainSegmentGhostVertices(chainB, segIdx, uPrev, u1, u2, uNext, hasPrev, hasNext);
-                const VectorSingle vPrev = uPrev * scaleB;
-                const VectorSingle v0 = u1 * scaleB;
-                const VectorSingle v1 = u2 * scaleB;
-                const VectorSingle vNext = uNext * scaleB;
-                const VectorSingle edge = VectorSingle(v1 - v0, 0.0f);
-                const f32 segLenSq = Vector3LengthSq(edge).x;
-                if(segLenSq <= s_NormalizeEpsilonSq)
-                    continue;
-                const f32 segLen = Sqrt(VectorSingle(segLenSq)).x;
-                const VectorSingle tCurr = edge * (1.0f / segLen);
-                const VectorSingle tPrev = SafeNormalizeVec3(VectorSingle(v0 - vPrev, 0.0f), tCurr);
-                const VectorSingle tNext = SafeNormalizeVec3(VectorSingle(vNext - v1, 0.0f), tCurr);
-
-                Array<f32x3u, 2u> segPts;
-                segPts[0u] = f32x3u(v0);
-                segPts[1u] = f32x3u(v1);
-                const ShapeProxyView segView = MakeSpanProxyView(Span<f32x3u>(segPts), chainR);
-                const Manifold segM = CollideConvexProxyViews(proxyA, posA, rotA, segView, posB, rotB, maxDistance);
-                if(segM.pointCount() == 0u)
-                    continue;
-                const VectorSingle nAtoB = segM.normal();
-                for(u32 pi = 0u; pi < segM.pointCount(); ++pi){
-                    VectorSingle candN = nAtoB;
-                    VectorSingle candAncA = segM.points[pi].anchorA();
-                    VectorSingle candAncB = segM.points[pi].anchorB();
-                    VectorSingle candPt = segM.points[pi].point();
-                    f32 sep = segM.points[pi].separation();
-
-                    const VectorSingle worldPtA = posA + candAncA;
-                    const VectorSingle worldPtB = posB + candAncB;
-                    const VectorSingle localPtA = InverseTransformPointValues(posB, rotB, worldPtA);
-                    const VectorSingle localPtB = InverseTransformPointValues(posB, rotB, worldPtB);
-                    const VectorSingle localOut = SafeNormalizeVec3(Vector3InverseRotate(-nAtoB, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                    const VectorSingle coreOnSeg = localPtB - localOut * chainR;
-                    const f32 proj = Vector3Dot(VectorSingle(coreOnSeg - v0, 0.0f), tCurr).x;
-
-                    b8 clamped = false;
-                    VectorSingle smoothedOut = localOut;
-                    if(hasPrev && proj <= 1.0e-3f && Vector3Dot(localOut, tCurr).x < -1.0e-4f && Vector3Dot(localOut, tPrev).x < 0.0f){
-                        const VectorSingle perp = localOut - tCurr * Vector3Dot(localOut, tCurr).x;
-                        if(Vector3LengthSq(perp).x > s_NormalizeEpsilonSq){
-                            smoothedOut = SafeNormalizeVec3(perp, localOut);
-                            clamped = true;
-                        }
-                    }
-                    else if(hasNext && proj >= segLen - 1.0e-3f && Vector3Dot(localOut, tCurr).x > 1.0e-4f && Vector3Dot(localOut, tNext).x > 0.0f){
-                        const VectorSingle perp = localOut - tCurr * Vector3Dot(localOut, tCurr).x;
-                        if(Vector3LengthSq(perp).x > s_NormalizeEpsilonSq){
-                            smoothedOut = SafeNormalizeVec3(perp, localOut);
-                            clamped = true;
-                        }
-                    }
-
-                    if(clamped){
-                        const f32 adjSep = Vector3Dot(smoothedOut, VectorSingle(localPtA - v0, 0.0f)).x - chainR;
-                        if(adjSep > maxDistance)
-                            continue;
-                        sep = adjSep;
-                        candN = SafeNormalizeVec3(Vector3Rotate(-smoothedOut, rotB), nAtoB);
-                        candAncB = (worldPtA + candN * sep) - posB;
-                        candPt = (worldPtA + posB + candAncB) * 0.5f;
-                    }
-
-                    if(sep < deepestSep){
-                        deepestSep = sep;
-                        chosenNormal = candN;
-                    }
-                    PushMeshCandidateWithTris(candPt, candAncA, candAncB, candN, sep, MakeFeatureId(5u, cast<u8>(pi), 2u, cast<u8>(segIdx & 0xffu)), s_NullIndex, segIdx, candidates);
-                }
-            }
-        }
-        else{
-            stack.push(node.leftOrFirst());
-            stack.push(node.rightOrCount());
-        }
-    }
-    if(!candidates.empty())
-        ReduceMeshCandidatesMultiManifold(chosenNormal, candidates, maxDistance, outManifold, outExtraManifolds);
-}
-
 void CollideConvexProxyAndScaledSdfMulti(
     in ShapeProxyView proxyA,
     in VectorSingle posA,
@@ -2906,7 +2763,7 @@ void CollidePlaneAndChainMulti(
     if(planeA.isFiniteExtent()){
         Array<f32x3u, 4u> quadPtsA;
         const ShapeProxyView pPlaneA = MakeFinitePlaneQuadProxyView(planeA, quadPtsA);
-        CollideConvexProxyAndScaledChainMulti(pPlaneA, posA, rotA, chainB, scaleB, invScaleB, posB, rotB, maxDistance, chainShapeIdB, triFilter, outManifold, outExtraManifolds);
+        CollideConvexProxyAndChainMultiWithScale(pPlaneA, posA, rotA, chainB, true, scaleB, invScaleB, posB, rotB, maxDistance, chainShapeIdB, triFilter, outManifold, outExtraManifolds);
         return;
     }
 
@@ -3170,6 +3027,8 @@ void CollideSdfAndChainMulti(
     in VectorSingle posB,
     in VectorSingle rotB,
     in f32 maxDistance,
+    in ShapeId chainShapeId,
+    in Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -3177,6 +3036,8 @@ void CollideSdfAndChainMulti(
     outExtraManifolds.clear();
     if(!sdfA.isValid() || !chainB.isValid() || chainB.nodes.empty())
         return;
+
+    const b8 hasTriFilter = triFilter.has_value();
 
     VectorSingle relPosAtoB(0.0f);
     VectorSingle relRotAtoB(0.0f, 0.0f, 0.0f, 1.0f);
@@ -3222,6 +3083,8 @@ void CollideSdfAndChainMulti(
             const u32 endOrder = firstOrder + node.rightOrCount();
             for(u32 oi = firstOrder; oi < endOrder; ++oi){
                 const u32 segIdx = chainB.bvhSegmentOrder[oi];
+                if(hasTriFilter && !triFilter.value()(chainShapeId, segIdx))
+                    continue;
                 const VectorSingle va = VectorSingle(chainB.vertices[segIdx], 0.0f) * scaleB;
                 const VectorSingle vb = VectorSingle(chainB.vertices[(cast<usize>(segIdx) + 1u) % vCount], 0.0f) * scaleB;
                 for(u32 si = 0u; si < 3u; ++si){
@@ -3326,10 +3189,7 @@ void CollideConvexProxyWithUnwrappedLeafMulti(
         return;
     }
     if(leafTypeB == ShapeType::Chain && gIdxB < chainShapes.size()){
-        if(isScaledB)
-            CollideConvexProxyAndScaledChainMulti(proxyA, posA, rotA, chainShapes[gIdxB], scaleB, invScaleB, posB, rotB, maxDistance, shapeIdB, triFilter, outPrimary, outExtraManifolds);
-        else
-            CollideConvexProxyAndChainMulti(proxyA, posA, rotA, chainShapes[gIdxB], posB, rotB, maxDistance, shapeIdB, triFilter, outPrimary, outExtraManifolds);
+        CollideConvexProxyAndChainMultiWithScale(proxyA, posA, rotA, chainShapes[gIdxB], isScaledB, scaleB, invScaleB, posB, rotB, maxDistance, shapeIdB, triFilter, outPrimary, outExtraManifolds);
         return;
     }
     if(leafTypeB == ShapeType::Sdf && gIdxB < sdfShapes.size()){
@@ -4447,14 +4307,14 @@ void CollideUnwrappedLeafPairMulti(
             if(inLeafTypeA == ShapeType::Sphere && inLeafTypeB == ShapeType::Mesh && inIdxB < meshShapes.size()){
                 SphereShape sphA;
                 sphA.centerRadius = f32x4(g0A);
-                outPrimary = CollideSphereAndMeshFiltered(sphA, posA, rotA, meshShapes[inIdxB], posB, rotB, maxDistance, shapeIdB, triFilter);
+                CollideSphereAndMeshMulti(sphA, posA, rotA, meshShapes[inIdxB], posB, rotB, maxDistance, shapeIdB, triFilter, outPrimary, outExtraManifolds);
                 return;
             }
             if(inLeafTypeA == ShapeType::Capsule && inLeafTypeB == ShapeType::Mesh && inIdxB < meshShapes.size()){
                 CapsuleShape capA;
                 capA.center1Radius = f32x4(g0A);
                 capA.center2 = f32x4(g1A);
-                outPrimary = CollideCapsuleAndMeshFiltered(capA, posA, rotA, meshShapes[inIdxB], posB, rotB, maxDistance, shapeIdB, triFilter);
+                CollideCapsuleAndMeshMulti(capA, posA, rotA, meshShapes[inIdxB], posB, rotB, maxDistance, shapeIdB, triFilter, outPrimary, outExtraManifolds);
                 return;
             }
             if(inLeafTypeA == ShapeType::Hull && inLeafTypeB == ShapeType::Mesh && inIdxA < hullShapes.size() && inIdxB < meshShapes.size()){
@@ -4475,14 +4335,16 @@ void CollideUnwrappedLeafPairMulti(
             if(inLeafTypeB == ShapeType::Sphere && inLeafTypeA == ShapeType::Mesh && inIdxA < meshShapes.size()){
                 SphereShape sphB;
                 sphB.centerRadius = f32x4(g0B);
-                outPrimary = FlipManifoldNormalAndAnchors(CollideSphereAndMeshFiltered(sphB, posB, rotB, meshShapes[inIdxA], posA, rotA, maxDistance, shapeIdA, triFilter));
+                CollideSphereAndMeshMulti(sphB, posB, rotB, meshShapes[inIdxA], posA, rotA, maxDistance, shapeIdA, triFilter, outPrimary, outExtraManifolds);
+                FlipMultiManifoldsInPlace(outPrimary, outExtraManifolds);
                 return;
             }
             if(inLeafTypeB == ShapeType::Capsule && inLeafTypeA == ShapeType::Mesh && inIdxA < meshShapes.size()){
                 CapsuleShape capB;
                 capB.center1Radius = f32x4(g0B);
                 capB.center2 = f32x4(g1B);
-                outPrimary = FlipManifoldNormalAndAnchors(CollideCapsuleAndMeshFiltered(capB, posB, rotB, meshShapes[inIdxA], posA, rotA, maxDistance, shapeIdA, triFilter));
+                CollideCapsuleAndMeshMulti(capB, posB, rotB, meshShapes[inIdxA], posA, rotA, maxDistance, shapeIdA, triFilter, outPrimary, outExtraManifolds);
+                FlipMultiManifoldsInPlace(outPrimary, outExtraManifolds);
                 return;
             }
             if(inLeafTypeB == ShapeType::Hull && inLeafTypeA == ShapeType::Mesh && inIdxB < hullShapes.size() && inIdxA < meshShapes.size()){
@@ -4522,7 +4384,7 @@ void CollideUnwrappedLeafPairMulti(
             else if(inLeafTypeB == ShapeType::Heightfield && inIdxB < heightfieldShapes.size())
                 CollideSdfAndHeightfieldMulti(sdfA, inScaleA, inInvScaleA, posA, rotA, heightfieldShapes[inIdxB], inScaleB, inInvScaleB, posB, rotB, maxDistance, shapeIdB, triFilter, outPrimary, outExtraManifolds);
             else if(inLeafTypeB == ShapeType::Chain && inIdxB < chainShapes.size())
-                CollideSdfAndChainMulti(sdfA, inScaleA, inInvScaleA, posA, rotA, chainShapes[inIdxB], inScaleB, inInvScaleB, posB, rotB, maxDistance, outPrimary, outExtraManifolds);
+                CollideSdfAndChainMulti(sdfA, inScaleA, inInvScaleA, posA, rotA, chainShapes[inIdxB], inScaleB, inInvScaleB, posB, rotB, maxDistance, shapeIdB, triFilter, outPrimary, outExtraManifolds);
             return;
         }
         if(inLeafTypeB == ShapeType::Sdf && inIdxB < sdfShapes.size()){
@@ -4532,7 +4394,7 @@ void CollideUnwrappedLeafPairMulti(
             else if(inLeafTypeA == ShapeType::Heightfield && inIdxA < heightfieldShapes.size())
                 CollideSdfAndHeightfieldMulti(sdfB, inScaleB, inInvScaleB, posB, rotB, heightfieldShapes[inIdxA], inScaleA, inInvScaleA, posA, rotA, maxDistance, shapeIdA, triFilter, outPrimary, outExtraManifolds);
             else if(inLeafTypeA == ShapeType::Chain && inIdxA < chainShapes.size())
-                CollideSdfAndChainMulti(sdfB, inScaleB, inInvScaleB, posB, rotB, chainShapes[inIdxA], inScaleA, inInvScaleA, posA, rotA, maxDistance, outPrimary, outExtraManifolds);
+                CollideSdfAndChainMulti(sdfB, inScaleB, inInvScaleB, posB, rotB, chainShapes[inIdxA], inScaleA, inInvScaleA, posA, rotA, maxDistance, shapeIdA, triFilter, outPrimary, outExtraManifolds);
             FlipMultiManifoldsInPlace(outPrimary, outExtraManifolds);
             return;
         }
@@ -4575,7 +4437,7 @@ void CollideUnwrappedLeafPairMulti(
         else if(inLeafTypeB == ShapeType::Heightfield && inIdxB < heightfieldShapes.size())
             CollideSdfAndHeightfieldMulti(sdfA, inScaleA, inInvScaleA, posA, rotA, heightfieldShapes[inIdxB], inScaleB, inInvScaleB, posB, rotB, maxDistance, shapeIdB, triFilter, outPrimary, outExtraManifolds);
         else if(inLeafTypeB == ShapeType::Chain && inIdxB < chainShapes.size())
-            CollideSdfAndChainMulti(sdfA, inScaleA, inInvScaleA, posA, rotA, chainShapes[inIdxB], inScaleB, inInvScaleB, posB, rotB, maxDistance, outPrimary, outExtraManifolds);
+            CollideSdfAndChainMulti(sdfA, inScaleA, inInvScaleA, posA, rotA, chainShapes[inIdxB], inScaleB, inInvScaleB, posB, rotB, maxDistance, shapeIdB, triFilter, outPrimary, outExtraManifolds);
         return;
     }
     if(inLeafTypeB == ShapeType::Sdf && inIdxB < sdfShapes.size()){
@@ -4585,7 +4447,7 @@ void CollideUnwrappedLeafPairMulti(
         else if(inLeafTypeA == ShapeType::Heightfield && inIdxA < heightfieldShapes.size())
             CollideSdfAndHeightfieldMulti(sdfB, inScaleB, inInvScaleB, posB, rotB, heightfieldShapes[inIdxA], inScaleA, inInvScaleA, posA, rotA, maxDistance, shapeIdA, triFilter, outPrimary, outExtraManifolds);
         else if(inLeafTypeA == ShapeType::Chain && inIdxA < chainShapes.size())
-            CollideSdfAndChainMulti(sdfB, inScaleB, inInvScaleB, posB, rotB, chainShapes[inIdxA], inScaleA, inInvScaleA, posA, rotA, maxDistance, outPrimary, outExtraManifolds);
+            CollideSdfAndChainMulti(sdfB, inScaleB, inInvScaleB, posB, rotB, chainShapes[inIdxA], inScaleA, inInvScaleA, posA, rotA, maxDistance, shapeIdA, triFilter, outPrimary, outExtraManifolds);
         FlipMultiManifoldsInPlace(outPrimary, outExtraManifolds);
         return;
     }
@@ -5188,6 +5050,179 @@ void CollideCompoundWithUnwrappedLeafMulti(
     }
 }
 
+void CollideResolvedCompoundChildPairMulti(
+    in ShapeType cTypeA,
+    in VectorSingle cG0A,
+    in VectorSingle cG1A,
+    in u32 cIdxA,
+    in VectorSingle cEffScA,
+    in VectorSingle cEffInvScA,
+    in b8 cIsScA,
+    in b8 cUseBakedA,
+    in FixedVector<f32x3u, s_MaxHullVertices> cHullPtsA,
+    in f32 cHullRA,
+    in VectorSingle cPosA,
+    in VectorSingle cRotA,
+    in u32 effTopA,
+    in Filter childFilterA,
+    in ShapeType cTypeB,
+    in VectorSingle cG0B,
+    in VectorSingle cG1B,
+    in u32 cIdxB,
+    in VectorSingle cEffScB,
+    in VectorSingle cEffInvScB,
+    in b8 cIsScB,
+    in b8 cUseBakedB,
+    in FixedVector<f32x3u, s_MaxHullVertices> cHullPtsB,
+    in f32 cHullRB,
+    in VectorSingle cPosB,
+    in VectorSingle cRotB,
+    in u32 effTopB,
+    in Filter childFilterB,
+    in u32 depth,
+    in VectorSingle rootPosA,
+    in VectorSingle rootPosB,
+    in f32 maxDistance,
+    in Vector<HullShape> hullShapes,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in Vector<CompoundShape> compoundShapes,
+    in Vector<ScaledShape> scaledShapes,
+    in Vector<ChainShape> chainShapes,
+    in Vector<SdfShape> sdfShapes,
+    in ShapeId shapeIdA,
+    in ShapeId shapeIdB,
+    in Optional<TriangleFilterCallback> triFilter,
+    in Optional<SubShapeFilterCallback> subShapeFilter,
+    in Array<u32, 32u> broadPhaseLayerMasks,
+    mut BvhSpillStack<CompoundPairWorkItem, 4u> pairQueue,
+    mut u32 pairPushed,
+    mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> candE,
+    mut Manifold outPrimary,
+    mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
+){
+    if(cTypeA == ShapeType::Compound && cTypeB == ShapeType::Compound){
+        if(depth + 1u < 8u && pairPushed < 64u){
+            CompoundPairWorkItem nextP;
+            nextP.posA = f32x4(cPosA);
+            nextP.rotA = f32x4(cRotA);
+            nextP.scaleA = f32x4(cEffScA);
+            nextP.posB = f32x4(cPosB);
+            nextP.rotB = f32x4(cRotB);
+            nextP.scaleB = f32x4(cEffScB);
+            nextP.effFilterA = childFilterA;
+            nextP.effFilterB = childFilterB;
+            nextP.compIdxA = cIdxA;
+            nextP.compIdxB = cIdxB;
+            nextP.topSubA = effTopA;
+            nextP.topSubB = effTopB;
+            nextP.depth = depth + 1u;
+            nextP.scaledA = cIsScA;
+            nextP.scaledB = cIsScB;
+            pairQueue.push(nextP);
+            ++pairPushed;
+        }
+        return;
+    }
+
+    if(cTypeA == ShapeType::Compound){
+        if(depth + 1u < 8u){
+            ShapeProxyView viewB;
+            if(cUseBakedB)
+                viewB = MakeSpanProxyView(Span<f32x3u>(cHullPtsB), cHullRB);
+            Manifold candP;
+            candE.clear();
+            CollideCompoundWithUnwrappedLeafMulti(cIdxA, cIsScA, cEffScA, cPosA, cRotA, effTopA, cTypeB, cG0B, cG1B, cIdxB, cEffScB, cEffInvScB, cIsScB, cUseBakedB, viewB, cPosB, cRotB, effTopB, maxDistance, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, childFilterA, childFilterB, broadPhaseLayerMasks, candP, candE);
+            ShiftMultiManifoldsAnchorsByDelta(cPosA - rootPosA, cPosB - rootPosB, candP, candE);
+            AppendMergedMultiManifold(candP, candE, outPrimary, outExtraManifolds);
+        }
+        return;
+    }
+
+    if(cTypeB == ShapeType::Compound){
+        if(depth + 1u < 8u){
+            ShapeProxyView viewA;
+            if(cUseBakedA)
+                viewA = MakeSpanProxyView(Span<f32x3u>(cHullPtsA), cHullRA);
+            Manifold candP;
+            candE.clear();
+            CollideCompoundWithUnwrappedLeafMulti(cIdxB, cIsScB, cEffScB, cPosB, cRotB, effTopB, cTypeA, cG0A, cG1A, cIdxA, cEffScA, cEffInvScA, cIsScA, cUseBakedA, viewA, cPosA, cRotA, effTopA, maxDistance, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdB, shapeIdA, triFilter, subShapeFilter, childFilterB, childFilterA, broadPhaseLayerMasks, candP, candE);
+            FlipMultiManifoldsInPlace(candP, candE);
+            ShiftMultiManifoldsAnchorsByDelta(cPosA - rootPosA, cPosB - rootPosB, candP, candE);
+            AppendMergedMultiManifold(candP, candE, outPrimary, outExtraManifolds);
+        }
+        return;
+    }
+
+    Manifold candP;
+    candE.clear();
+    if(cUseBakedA && cUseBakedB){
+        const ShapeProxyView viewA = MakeSpanProxyView(Span<f32x3u>(cHullPtsA), cHullRA);
+        const ShapeProxyView viewB = MakeSpanProxyView(Span<f32x3u>(cHullPtsB), cHullRB);
+        candP = CollideConvexProxyViews(viewA, cPosA, cRotA, viewB, cPosB, cRotB, maxDistance);
+    }
+    else if(cUseBakedA){
+        const ShapeProxyView viewA = MakeSpanProxyView(Span<f32x3u>(cHullPtsA), cHullRA);
+        const Optional<TriangleFilterCallback> subBFilter = MakeChildBoundTriangleFilter(triFilter, subShapeFilter, effTopB);
+        CollideConvexProxyWithUnwrappedLeafMulti(viewA, cPosA, cRotA, cTypeB, cG0B, cG1B, cIdxB, cEffScB, cEffInvScB, cIsScB, cPosB, cRotB, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdB, subBFilter, candP, candE);
+    }
+    else if(cUseBakedB){
+        const ShapeProxyView viewB = MakeSpanProxyView(Span<f32x3u>(cHullPtsB), cHullRB);
+        const Optional<TriangleFilterCallback> subAFilter = MakeChildBoundTriangleFilter(triFilter, subShapeFilter, effTopA);
+        CollideConvexProxyWithUnwrappedLeafMulti(viewB, cPosB, cRotB, cTypeA, cG0A, cG1A, cIdxA, cEffScA, cEffInvScA, cIsScA, cPosA, cRotA, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdA, subAFilter, candP, candE);
+        FlipMultiManifoldsInPlace(candP, candE);
+    }
+    else{
+        const Optional<TriangleFilterCallback> pairFilter = MakePairSubShapeTriangleFilter(triFilter, subShapeFilter, shapeIdA, effTopA, shapeIdB, effTopB);
+        CollideUnwrappedLeafPairMulti(cTypeA, cG0A, cG1A, cIdxA, cEffScA, cEffInvScA, cIsScA, cPosA, cRotA, cTypeB, cG0B, cG1B, cIdxB, cEffScB, cEffInvScB, cIsScB, cPosB, cRotB, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, pairFilter, candP, candE);
+    }
+
+    StampManifoldMaterialSubShapes(effTopA, effTopB, candP, candE);
+    ShiftMultiManifoldsAnchorsByDelta(cPosA - rootPosA, cPosB - rootPosB, candP, candE);
+    AppendMergedMultiManifold(candP, candE, outPrimary, outExtraManifolds);
+}
+
+b8 TryPrepareCompoundChildA(
+    in CompoundShape compA,
+    in u32 childIdxA,
+    in CompoundPairWorkItem item,
+    in VectorSingle curScaleA,
+    in VectorSingle aMin,
+    in VectorSingle aMax,
+    in VectorSingle padVec,
+    in VectorSingle bInAMin,
+    in VectorSingle bInAMax,
+    in b8 hasChildAabbsA,
+    in b8 hasSubFilter,
+    in Optional<SubShapeFilterCallback> subShapeFilter,
+    in ShapeId shapeIdA,
+    mut u32 outEffTopA,
+    mut Filter outChildFilterA,
+    mut VectorSingle outPaddedChildAMin,
+    mut VectorSingle outPaddedChildAMax
+){
+    in CompoundSubShape subA = compA.children[childIdxA];
+    VectorSingle childAMin = aMin;
+    VectorSingle childAMax = aMax;
+    if(hasChildAabbsA){
+        childAMin = VectorSingle(compA.childLocalAabbs[childIdxA].lowerBound, 0.0f);
+        childAMax = VectorSingle(compA.childLocalAabbs[childIdxA].upperBound, 0.0f);
+        if(item.scaledA)
+            TransformAabbByScaleValues(childAMin, childAMax, curScaleA, childAMin, childAMax);
+        if(!AabbOverlapsValues(childAMin - padVec, childAMax + padVec, bInAMin, bInAMax))
+            return false;
+    }
+    outEffTopA = item.topSubA;
+    if(outEffTopA == s_NullIndex)
+        outEffTopA = childIdxA;
+    outChildFilterA = ResolveCompoundEffectiveFilter(item.effFilterA, subA);
+    if(hasSubFilter && !subShapeFilter.value()(shapeIdA, outEffTopA, s_NullIndex))
+        return false;
+    outPaddedChildAMin = childAMin - padVec;
+    outPaddedChildAMax = childAMax + padVec;
+    return true;
+}
+
 void CollideCompoundPairWithScaleMulti(
     in u32 rootCompIdxA,
     in b8 rootScaledA,
@@ -5302,26 +5337,164 @@ void CollideCompoundPairWithScaleMulti(
                 const u32 endA = firstA + nA.rightOrCount();
                 const u32 firstB = nB.leftOrFirst();
                 const u32 endB = firstB + nB.rightOrCount();
-                for(u32 oA = firstA; oA < endA; ++oA){
-                    const u32 childIdxA = compA.bvhChildOrder[oA];
-                    in CompoundSubShape subA = compA.children[childIdxA];
-                    VectorSingle childAMin = aMin;
-                    VectorSingle childAMax = aMax;
-                    if(hasChildAabbsA){
-                        childAMin = VectorSingle(compA.childLocalAabbs[childIdxA].lowerBound, 0.0f);
-                        childAMax = VectorSingle(compA.childLocalAabbs[childIdxA].upperBound, 0.0f);
-                        if(item.scaledA)
-                            TransformAabbByScaleValues(childAMin, childAMax, curScaleA, childAMin, childAMax);
-                        if(!AabbOverlapsValues(childAMin - padVec, childAMax + padVec, bInAMin, bInAMax))
+                const u32 countB = endB - firstB;
+                if(countB == 0u || firstA == endA)
+                    continue;
+
+                if(countB <= 16u){
+                    const VectorSingle paddedLeafAMin = aMin - padVec;
+                    const VectorSingle paddedLeafAMax = aMax + padVec;
+                    Array<u32, 16u> bChildIdx;
+                    Array<u32, 16u> bEffTop;
+                    Array<Filter, 16u> bFilter;
+                    Array<f32x4, 16u> bChildInAMin;
+                    Array<f32x4, 16u> bChildInAMax;
+                    Array<b8, 16u> bResolved;
+                    Array<ShapeType, 16u> bType;
+                    Array<f32x4, 16u> bG0;
+                    Array<f32x4, 16u> bG1;
+                    Array<u32, 16u> bGeomIdx;
+                    Array<f32x4, 16u> bEffSc;
+                    Array<f32x4, 16u> bEffInvSc;
+                    Array<b8, 16u> bIsSc;
+                    Array<f32x4, 16u> bPos;
+                    Array<f32x4, 16u> bRot;
+                    u32 validCountB = 0u;
+                    for(u32 oB = firstB; oB < endB; ++oB){
+                        const u32 childIdxB = compB.bvhChildOrder[oB];
+                        u32 effTopB = item.topSubB;
+                        if(effTopB == s_NullIndex)
+                            effTopB = childIdxB;
+                        if(hasSubFilter && !subShapeFilter.value()(shapeIdB, effTopB, s_NullIndex))
                             continue;
+                        if(hasChildAabbsB){
+                            VectorSingle childBMin(compB.childLocalAabbs[childIdxB].lowerBound, 0.0f);
+                            VectorSingle childBMax(compB.childLocalAabbs[childIdxB].upperBound, 0.0f);
+                            if(item.scaledB)
+                                TransformAabbByScaleValues(childBMin, childBMax, curScaleB, childBMin, childBMax);
+                            VectorSingle childBInAMin(0.0f);
+                            VectorSingle childBInAMax(0.0f);
+                            TransformAabbValuesWithBasis(childBMin, childBMax, relPosBtoA, axBtoA, ayBtoA, azBtoA, absRotX, absRotY, absRotZ, childBInAMin, childBInAMax);
+                            if(!AabbOverlapsValues(paddedLeafAMin, paddedLeafAMax, childBInAMin, childBInAMax))
+                                continue;
+                            bChildInAMin[validCountB] = f32x4(childBInAMin, 0.0f);
+                            bChildInAMax[validCountB] = f32x4(childBInAMax, 0.0f);
+                        }
+                        in CompoundSubShape subB = compB.children[childIdxB];
+                        bChildIdx[validCountB] = childIdxB;
+                        bEffTop[validCountB] = effTopB;
+                        bFilter[validCountB] = ResolveCompoundEffectiveFilter(item.effFilterB, subB);
+                        bResolved[validCountB] = false;
+                        bType[validCountB] = ShapeType::kCount;
+                        bGeomIdx[validCountB] = s_NullIndex;
+                        bIsSc[validCountB] = false;
+                        ++validCountB;
                     }
-                    u32 effTopA = item.topSubA;
-                    if(effTopA == s_NullIndex)
-                        effTopA = childIdxA;
-                    const Filter childFilterA = ResolveCompoundEffectiveFilter(item.effFilterA, subA);
-                    if(hasSubFilter && !subShapeFilter.value()(shapeIdA, effTopA, s_NullIndex))
+                    if(validCountB == 0u)
                         continue;
 
+                    for(u32 oA = firstA; oA < endA; ++oA){
+                        const u32 childIdxA = compA.bvhChildOrder[oA];
+                        u32 effTopA = s_NullIndex;
+                        Filter childFilterA;
+                        VectorSingle paddedChildAMin(0.0f);
+                        VectorSingle paddedChildAMax(0.0f);
+                        if(!TryPrepareCompoundChildA(compA, childIdxA, item, curScaleA, aMin, aMax, padVec, bInAMin, bInAMax, hasChildAabbsA, hasSubFilter, subShapeFilter, shapeIdA, effTopA, childFilterA, paddedChildAMin, paddedChildAMax))
+                            continue;
+                        in CompoundSubShape subA = compA.children[childIdxA];
+
+                        b8 aResolved = false;
+                        ShapeType cTypeA = ShapeType::kCount;
+                        VectorSingle cG0A(0.0f);
+                        VectorSingle cG1A(0.0f);
+                        u32 cIdxA = s_NullIndex;
+                        VectorSingle cEffScA(1.0f);
+                        VectorSingle cEffInvScA(1.0f);
+                        b8 cIsScA = false;
+                        VectorSingle cPosA(0.0f);
+                        VectorSingle cRotA(0.0f, 0.0f, 0.0f, 1.0f);
+                        b8 cUseBakedA = false;
+                        f32 cHullRA = 0.0f;
+
+                        for(u32 kb = 0u; kb < validCountB; ++kb){
+                            in Filter childFilterB = bFilter[kb];
+                            if(!ShouldCollideFiltersWithLayers(childFilterA, childFilterB, broadPhaseLayerMasks))
+                                continue;
+                            if(hasChildAabbsB && !AabbOverlapsValues(paddedChildAMin, paddedChildAMax, VectorSingle(bChildInAMin[kb]), VectorSingle(bChildInAMax[kb])))
+                                continue;
+                            if(!aResolved){
+                                cHullPtsA.clear();
+                                if(!ResolveCompoundSubShape(subA, item.scaledA, curScaleA, curPosA, curRotA, scaledShapes, hullShapes, cTypeA, cG0A, cG1A, cIdxA, cEffScA, cEffInvScA, cIsScA, cPosA, cRotA, cUseBakedA, cHullPtsA, cHullRA))
+                                    break;
+                                aResolved = true;
+                            }
+
+                            ShapeType cTypeB = ShapeType::kCount;
+                            VectorSingle cG0B(0.0f);
+                            VectorSingle cG1B(0.0f);
+                            u32 cIdxB = s_NullIndex;
+                            VectorSingle cEffScB(1.0f);
+                            VectorSingle cEffInvScB(1.0f);
+                            b8 cIsScB = false;
+                            VectorSingle cPosB(0.0f);
+                            VectorSingle cRotB(0.0f, 0.0f, 0.0f, 1.0f);
+                            b8 cUseBakedB = false;
+                            f32 cHullRB = 0.0f;
+                            if(!item.scaledB){
+                                if(!bResolved[kb]){
+                                    in CompoundSubShape subB = compB.children[bChildIdx[kb]];
+                                    cHullPtsB.clear();
+                                    if(!ResolveCompoundSubShape(subB, false, curScaleB, curPosB, curRotB, scaledShapes, hullShapes, cTypeB, cG0B, cG1B, cIdxB, cEffScB, cEffInvScB, cIsScB, cPosB, cRotB, cUseBakedB, cHullPtsB, cHullRB))
+                                        bType[kb] = ShapeType::kCount;
+                                    else{
+                                        bType[kb] = cTypeB;
+                                        bG0[kb] = f32x4(cG0B);
+                                        bG1[kb] = f32x4(cG1B);
+                                        bGeomIdx[kb] = cIdxB;
+                                        bEffSc[kb] = f32x4(cEffScB);
+                                        bEffInvSc[kb] = f32x4(cEffInvScB);
+                                        bIsSc[kb] = cIsScB;
+                                        bPos[kb] = f32x4(cPosB);
+                                        bRot[kb] = f32x4(cRotB);
+                                    }
+                                    bResolved[kb] = true;
+                                }
+                                if(bType[kb] == ShapeType::kCount)
+                                    continue;
+                                cTypeB = bType[kb];
+                                cG0B = VectorSingle(bG0[kb]);
+                                cG1B = VectorSingle(bG1[kb]);
+                                cIdxB = bGeomIdx[kb];
+                                cEffScB = VectorSingle(bEffSc[kb]);
+                                cEffInvScB = VectorSingle(bEffInvSc[kb]);
+                                cIsScB = bIsSc[kb];
+                                cPosB = VectorSingle(bPos[kb]);
+                                cRotB = VectorSingle(bRot[kb]);
+                            }
+                            else{
+                                in CompoundSubShape subB = compB.children[bChildIdx[kb]];
+                                cHullPtsB.clear();
+                                if(!ResolveCompoundSubShape(subB, item.scaledB, curScaleB, curPosB, curRotB, scaledShapes, hullShapes, cTypeB, cG0B, cG1B, cIdxB, cEffScB, cEffInvScB, cIsScB, cPosB, cRotB, cUseBakedB, cHullPtsB, cHullRB))
+                                    continue;
+                            }
+
+                            CollideResolvedCompoundChildPairMulti(cTypeA, cG0A, cG1A, cIdxA, cEffScA, cEffInvScA, cIsScA, cUseBakedA, cHullPtsA, cHullRA, cPosA, cRotA, effTopA, childFilterA, cTypeB, cG0B, cG1B, cIdxB, cEffScB, cEffInvScB, cIsScB, cUseBakedB, cHullPtsB, cHullRB, cPosB, cRotB, bEffTop[kb], childFilterB, item.depth, rootPosA, rootPosB, maxDistance, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, pairQueue, pairPushed, candE, outPrimary, outExtraManifolds);
+                        }
+                    }
+                    continue;
+                }
+
+                for(u32 oA = firstA; oA < endA; ++oA){
+                    const u32 childIdxA = compA.bvhChildOrder[oA];
+                    u32 effTopA = s_NullIndex;
+                    Filter childFilterA;
+                    VectorSingle paddedChildAMin(0.0f);
+                    VectorSingle paddedChildAMax(0.0f);
+                    if(!TryPrepareCompoundChildA(compA, childIdxA, item, curScaleA, aMin, aMax, padVec, bInAMin, bInAMax, hasChildAabbsA, hasSubFilter, subShapeFilter, shapeIdA, effTopA, childFilterA, paddedChildAMin, paddedChildAMax))
+                        continue;
+                    in CompoundSubShape subA = compA.children[childIdxA];
+
+                    b8 aResolved = false;
                     ShapeType cTypeA = ShapeType::kCount;
                     VectorSingle cG0A(0.0f);
                     VectorSingle cG1A(0.0f);
@@ -5332,13 +5505,8 @@ void CollideCompoundPairWithScaleMulti(
                     VectorSingle cPosA(0.0f);
                     VectorSingle cRotA(0.0f, 0.0f, 0.0f, 1.0f);
                     b8 cUseBakedA = false;
-                    cHullPtsA.clear();
                     f32 cHullRA = 0.0f;
-                    if(!ResolveCompoundSubShape(subA, item.scaledA, curScaleA, curPosA, curRotA, scaledShapes, hullShapes, cTypeA, cG0A, cG1A, cIdxA, cEffScA, cEffInvScA, cIsScA, cPosA, cRotA, cUseBakedA, cHullPtsA, cHullRA))
-                        continue;
 
-                    const VectorSingle paddedChildAMin = childAMin - padVec;
-                    const VectorSingle paddedChildAMax = childAMax + padVec;
                     for(u32 oB = firstB; oB < endB; ++oB){
                         const u32 childIdxB = compB.bvhChildOrder[oB];
                         in CompoundSubShape subB = compB.children[childIdxB];
@@ -5361,6 +5529,12 @@ void CollideCompoundPairWithScaleMulti(
                             if(!AabbOverlapsValues(paddedChildAMin, paddedChildAMax, childBInAMin, childBInAMax))
                                 continue;
                         }
+                        if(!aResolved){
+                            cHullPtsA.clear();
+                            if(!ResolveCompoundSubShape(subA, item.scaledA, curScaleA, curPosA, curRotA, scaledShapes, hullShapes, cTypeA, cG0A, cG1A, cIdxA, cEffScA, cEffInvScA, cIsScA, cPosA, cRotA, cUseBakedA, cHullPtsA, cHullRA))
+                                break;
+                            aResolved = true;
+                        }
 
                         ShapeType cTypeB = ShapeType::kCount;
                         VectorSingle cG0B(0.0f);
@@ -5377,85 +5551,7 @@ void CollideCompoundPairWithScaleMulti(
                         if(!ResolveCompoundSubShape(subB, item.scaledB, curScaleB, curPosB, curRotB, scaledShapes, hullShapes, cTypeB, cG0B, cG1B, cIdxB, cEffScB, cEffInvScB, cIsScB, cPosB, cRotB, cUseBakedB, cHullPtsB, cHullRB))
                             continue;
 
-                        if(cTypeA == ShapeType::Compound && cTypeB == ShapeType::Compound){
-                            if(item.depth + 1u < 8u && pairPushed < 64u){
-                                CompoundPairWorkItem nextP;
-                                nextP.posA = f32x4(cPosA);
-                                nextP.rotA = f32x4(cRotA);
-                                nextP.scaleA = f32x4(cEffScA);
-                                nextP.posB = f32x4(cPosB);
-                                nextP.rotB = f32x4(cRotB);
-                                nextP.scaleB = f32x4(cEffScB);
-                                nextP.effFilterA = childFilterA;
-                                nextP.effFilterB = childFilterB;
-                                nextP.compIdxA = cIdxA;
-                                nextP.compIdxB = cIdxB;
-                                nextP.topSubA = effTopA;
-                                nextP.topSubB = effTopB;
-                                nextP.depth = item.depth + 1u;
-                                nextP.scaledA = cIsScA;
-                                nextP.scaledB = cIsScB;
-                                pairQueue.push(nextP);
-                                ++pairPushed;
-                            }
-                            continue;
-                        }
-
-                        if(cTypeA == ShapeType::Compound){
-                            if(item.depth + 1u < 8u){
-                                ShapeProxyView viewB;
-                                if(cUseBakedB)
-                                    viewB = MakeSpanProxyView(Span<f32x3u>(cHullPtsB), cHullRB);
-                                Manifold candP;
-                                candE.clear();
-                                CollideCompoundWithUnwrappedLeafMulti(cIdxA, cIsScA, cEffScA, cPosA, cRotA, effTopA, cTypeB, cG0B, cG1B, cIdxB, cEffScB, cEffInvScB, cIsScB, cUseBakedB, viewB, cPosB, cRotB, effTopB, maxDistance, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, childFilterA, childFilterB, broadPhaseLayerMasks, candP, candE);
-                                ShiftMultiManifoldsAnchorsByDelta(cPosA - rootPosA, cPosB - rootPosB, candP, candE);
-                                AppendMergedMultiManifold(candP, candE, outPrimary, outExtraManifolds);
-                            }
-                            continue;
-                        }
-
-                        if(cTypeB == ShapeType::Compound){
-                            if(item.depth + 1u < 8u){
-                                ShapeProxyView viewA;
-                                if(cUseBakedA)
-                                    viewA = MakeSpanProxyView(Span<f32x3u>(cHullPtsA), cHullRA);
-                                Manifold candP;
-                                candE.clear();
-                                CollideCompoundWithUnwrappedLeafMulti(cIdxB, cIsScB, cEffScB, cPosB, cRotB, effTopB, cTypeA, cG0A, cG1A, cIdxA, cEffScA, cEffInvScA, cIsScA, cUseBakedA, viewA, cPosA, cRotA, effTopA, maxDistance, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdB, shapeIdA, triFilter, subShapeFilter, childFilterB, childFilterA, broadPhaseLayerMasks, candP, candE);
-                                FlipMultiManifoldsInPlace(candP, candE);
-                                ShiftMultiManifoldsAnchorsByDelta(cPosA - rootPosA, cPosB - rootPosB, candP, candE);
-                                AppendMergedMultiManifold(candP, candE, outPrimary, outExtraManifolds);
-                            }
-                            continue;
-                        }
-
-                        Manifold candP;
-                        candE.clear();
-                        if(cUseBakedA && cUseBakedB){
-                            const ShapeProxyView viewA = MakeSpanProxyView(Span<f32x3u>(cHullPtsA), cHullRA);
-                            const ShapeProxyView viewB = MakeSpanProxyView(Span<f32x3u>(cHullPtsB), cHullRB);
-                            candP = CollideConvexProxyViews(viewA, cPosA, cRotA, viewB, cPosB, cRotB, maxDistance);
-                        }
-                        else if(cUseBakedA){
-                            const ShapeProxyView viewA = MakeSpanProxyView(Span<f32x3u>(cHullPtsA), cHullRA);
-                            const Optional<TriangleFilterCallback> subBFilter = MakeChildBoundTriangleFilter(triFilter, subShapeFilter, effTopB);
-                            CollideConvexProxyWithUnwrappedLeafMulti(viewA, cPosA, cRotA, cTypeB, cG0B, cG1B, cIdxB, cEffScB, cEffInvScB, cIsScB, cPosB, cRotB, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdB, subBFilter, candP, candE);
-                        }
-                        else if(cUseBakedB){
-                            const ShapeProxyView viewB = MakeSpanProxyView(Span<f32x3u>(cHullPtsB), cHullRB);
-                            const Optional<TriangleFilterCallback> subAFilter = MakeChildBoundTriangleFilter(triFilter, subShapeFilter, effTopA);
-                            CollideConvexProxyWithUnwrappedLeafMulti(viewB, cPosB, cRotB, cTypeA, cG0A, cG1A, cIdxA, cEffScA, cEffInvScA, cIsScA, cPosA, cRotA, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdA, subAFilter, candP, candE);
-                            FlipMultiManifoldsInPlace(candP, candE);
-                        }
-                        else{
-                            const Optional<TriangleFilterCallback> pairFilter = MakePairSubShapeTriangleFilter(triFilter, subShapeFilter, shapeIdA, effTopA, shapeIdB, effTopB);
-                            CollideUnwrappedLeafPairMulti(cTypeA, cG0A, cG1A, cIdxA, cEffScA, cEffInvScA, cIsScA, cPosA, cRotA, cTypeB, cG0B, cG1B, cIdxB, cEffScB, cEffInvScB, cIsScB, cPosB, cRotB, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, pairFilter, candP, candE);
-                        }
-
-                        StampManifoldMaterialSubShapes(effTopA, effTopB, candP, candE);
-                        ShiftMultiManifoldsAnchorsByDelta(cPosA - rootPosA, cPosB - rootPosB, candP, candE);
-                        AppendMergedMultiManifold(candP, candE, outPrimary, outExtraManifolds);
+                        CollideResolvedCompoundChildPairMulti(cTypeA, cG0A, cG1A, cIdxA, cEffScA, cEffInvScA, cIsScA, cUseBakedA, cHullPtsA, cHullRA, cPosA, cRotA, effTopA, childFilterA, cTypeB, cG0B, cG1B, cIdxB, cEffScB, cEffInvScB, cIsScB, cUseBakedB, cHullPtsB, cHullRB, cPosB, cRotB, effTopB, childFilterB, item.depth, rootPosA, rootPosB, maxDistance, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, pairQueue, pairPushed, candE, outPrimary, outExtraManifolds);
                     }
                 }
             }

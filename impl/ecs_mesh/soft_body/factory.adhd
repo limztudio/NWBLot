@@ -49,32 +49,6 @@ Expected<SoftBody> CreateSoftBodyFromMesh(
     return sb;
 }
 
-Expected<SoftBody> CreateTetrahedralSoftBodyAssetFromMesh(
-    in Mesh sourceMesh,
-    in f32 cellSize,
-    in SoftBodyMeshCreateParams params,
-    mut SoftBodyCageBinding outCageBinding
-){
-    outCageBinding.clear();
-    Vector<u32> indices;
-    if(!TryExtractSoftBodySourceTriangles(sourceMesh, "CreateTetrahedralSoftBodyAssetFromMesh", indices))
-        return MakeUnexpected(Failure());
-
-    SoftBody sb = CreateTetrahedralSoftBodyFromMesh(
-        Span<f32x3u>(sourceMesh.positionStream()),
-        Span<u32>(indices),
-        cellSize,
-        params,
-        outCageBinding
-    );
-    if(sb.particles.empty() || sb.surfaceTriangles.empty()){
-        error("CreateTetrahedralSoftBodyAssetFromMesh: source mesh produced empty tetrahedral soft body");
-        return MakeUnexpected(Failure());
-    }
-
-    return sb;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

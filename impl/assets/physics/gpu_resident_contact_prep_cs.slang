@@ -41,6 +41,76 @@ groupshared uint s_ColorBases[NWB_PHYSICS_GRAPH_COLOR_COUNT];
 groupshared uint s_WakeSleepHopChanged;
 
 
+bool nwbPhysicsResPropagateSleepWakeEdge(
+    const uint edgeIdx,
+    const uint contactCount,
+    const uint residentBodyCount,
+    const uint constraintSlot,
+    const uint jointConstraintSlot,
+    const uint bodyStateSlot,
+    const uint bodyMaskWakeSlot,
+    const uint prepCountersSlot,
+    const bool sleepCoherency
+){
+    uint slotA = NWB_PHYSICS_INVALID_INDEX;
+    uint slotB = NWB_PHYSICS_INVALID_INDEX;
+    if(edgeIdx < contactCount){
+        const uint4 cMeta = g_NwbPhysicsContactConstraintBuffers[constraintSlot][edgeIdx].indicesCountFlags;
+        if(cMeta.z == 0u)
+            return false;
+        slotA = cMeta.x;
+        slotB = cMeta.y;
+    }
+    else{
+        const uint4 jMeta = g_NwbPhysicsJointConstraintBuffers[jointConstraintSlot][edgeIdx - contactCount].indicesTypeFlags;
+        if((jMeta.w & NWB_PHYSICS_JOINT_FLAG_BROKEN) != 0u)
+            return false;
+        slotA = jMeta.x;
+        slotB = jMeta.y;
+    }
+    if(slotA >= residentBodyCount || slotB >= residentBodyCount || slotA == slotB)
+        return false;
+
+    if(sleepCoherency){
+        const uint tA = g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA];
+        const uint tB = g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB];
+        if(tA == 0xffffffffu || tB == 0xffffffffu)
+            return false;
+        const uint tMin = min(tA, tB);
+        bool changed = false;
+        if(tMin < tA){
+            InterlockedMin(g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA], tMin);
+            changed = true;
+        }
+        if(tMin < tB){
+            InterlockedMin(g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB], tMin);
+            changed = true;
+        }
+        return changed;
+    }
+
+    const uint flagsA = asuint(g_NwbPhysicsBodyStateBuffers[bodyStateSlot][slotA].deltaPositionFlags.w);
+    const uint flagsB = asuint(g_NwbPhysicsBodyStateBuffers[bodyStateSlot][slotB].deltaPositionFlags.w);
+    const bool dynA = (flagsA & NWB_PHYSICS_BODY_FLAG_DYNAMIC) != 0u;
+    const bool dynB = (flagsB & NWB_PHYSICS_BODY_FLAG_DYNAMIC) != 0u;
+    if(!dynA && !dynB)
+        return false;
+    const bool awakeA = ((flagsA & NWB_PHYSICS_BODY_FLAG_SLEEPING) == 0u) || (dynA && g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA] != 0u);
+    const bool awakeB = ((flagsB & NWB_PHYSICS_BODY_FLAG_SLEEPING) == 0u) || (dynB && g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB] != 0u);
+    if(awakeA && dynB && !awakeB){
+        g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB] = 1u;
+        g_NwbPhysicsUintBuffers[prepCountersSlot][35u] = 1u;
+        return true;
+    }
+    if(awakeB && dynA && !awakeA){
+        g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA] = 1u;
+        g_NwbPhysicsUintBuffers[prepCountersSlot][35u] = 1u;
+        return true;
+    }
+    return false;
+}
+
+
 [numthreads(NWB_PHYSICS_WORKGROUP_SIZE, 1, 1)]
 void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV_GroupThreadID){
     const uint tid = dispatchThreadID.x;
@@ -374,7 +444,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         if(bodyMaskWakeSlot == NWB_PHYSICS_INVALID_INDEX || residentBodyCount == 0u)
             return;
 
-        if((flags & 4u) != 0u){
+        if((flags & NWB_PHYSICS_RES_SLEEP_WAKE_FLAG_USE_JOINTS) != 0u){
             if(tid >= residentBodyCount)
                 return;
             const NwbPhysicsGpuBodyOut boInit = g_NwbPhysicsBodyOutBuffers[bodyOutSlot][tid];
@@ -413,9 +483,9 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
             ? asuint(g_NwbPhysicsPushConstants.deltaTime)
             : 0u;
         const uint totalEdges = contactCount + jointCount;
-        const bool sleepCoherency = (flags & 1u) != 0u;
+        const bool sleepCoherency = (flags & NWB_PHYSICS_RES_SLEEP_WAKE_FLAG_SLEEP_COHERENCY) != 0u;
 
-        if((flags & 16u) != 0u){
+        if((flags & NWB_PHYSICS_RES_SLEEP_WAKE_FLAG_SINGLE_WG_FUSED) != 0u){
             if(totalEdges == 0u || (sleepCoherency && g_NwbPhysicsUintBuffers[prepCountersSlot][36u] == 0u))
                 return;
             [loop] for(uint hop = 0u; hop < 16u; ++hop){
@@ -424,60 +494,18 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
                 GroupMemoryBarrierWithGroupSync();
 
                 [loop] for(uint edgeIdx = localTid; edgeIdx < totalEdges; edgeIdx += NWB_PHYSICS_WORKGROUP_SIZE){
-                    uint slotA = NWB_PHYSICS_INVALID_INDEX;
-                    uint slotB = NWB_PHYSICS_INVALID_INDEX;
-                    if(edgeIdx < contactCount){
-                        const uint4 cMeta = g_NwbPhysicsContactConstraintBuffers[constraintSlot][edgeIdx].indicesCountFlags;
-                        if(cMeta.z == 0u)
-                            continue;
-                        slotA = cMeta.x;
-                        slotB = cMeta.y;
-                    }
-                    else{
-                        const uint4 jMeta = g_NwbPhysicsJointConstraintBuffers[jointConstraintSlot][edgeIdx - contactCount].indicesTypeFlags;
-                        if((jMeta.w & NWB_PHYSICS_JOINT_FLAG_BROKEN) != 0u)
-                            continue;
-                        slotA = jMeta.x;
-                        slotB = jMeta.y;
-                    }
-                    if(slotA >= residentBodyCount || slotB >= residentBodyCount || slotA == slotB)
-                        continue;
-
-                    if(sleepCoherency){
-                        const uint tA = g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA];
-                        const uint tB = g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB];
-                        if(tA == 0xffffffffu || tB == 0xffffffffu)
-                            continue;
-                        const uint tMin = min(tA, tB);
-                        if(tMin < tA){
-                            InterlockedMin(g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA], tMin);
-                            InterlockedOr(s_WakeSleepHopChanged, 1u);
-                        }
-                        if(tMin < tB){
-                            InterlockedMin(g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB], tMin);
-                            InterlockedOr(s_WakeSleepHopChanged, 1u);
-                        }
-                    }
-                    else{
-                        const uint flagsA = asuint(g_NwbPhysicsBodyStateBuffers[bodyStateSlot][slotA].deltaPositionFlags.w);
-                        const uint flagsB = asuint(g_NwbPhysicsBodyStateBuffers[bodyStateSlot][slotB].deltaPositionFlags.w);
-                        const bool dynA = (flagsA & NWB_PHYSICS_BODY_FLAG_DYNAMIC) != 0u;
-                        const bool dynB = (flagsB & NWB_PHYSICS_BODY_FLAG_DYNAMIC) != 0u;
-                        if(!dynA && !dynB)
-                            continue;
-                        const bool awakeA = ((flagsA & NWB_PHYSICS_BODY_FLAG_SLEEPING) == 0u) || (dynA && g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA] != 0u);
-                        const bool awakeB = ((flagsB & NWB_PHYSICS_BODY_FLAG_SLEEPING) == 0u) || (dynB && g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB] != 0u);
-                        if(awakeA && dynB && !awakeB){
-                            g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB] = 1u;
-                            g_NwbPhysicsUintBuffers[prepCountersSlot][35u] = 1u;
-                            InterlockedOr(s_WakeSleepHopChanged, 1u);
-                        }
-                        else if(awakeB && dynA && !awakeA){
-                            g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA] = 1u;
-                            g_NwbPhysicsUintBuffers[prepCountersSlot][35u] = 1u;
-                            InterlockedOr(s_WakeSleepHopChanged, 1u);
-                        }
-                    }
+                    if(nwbPhysicsResPropagateSleepWakeEdge(
+                        edgeIdx,
+                        contactCount,
+                        residentBodyCount,
+                        constraintSlot,
+                        jointConstraintSlot,
+                        bodyStateSlot,
+                        bodyMaskWakeSlot,
+                        prepCountersSlot,
+                        sleepCoherency
+                    ))
+                        InterlockedOr(s_WakeSleepHopChanged, 1u);
                 }
                 AllMemoryBarrierWithGroupSync();
                 if(s_WakeSleepHopChanged == 0u)
@@ -486,7 +514,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
             return;
         }
 
-        const uint hopIdx = flags >> 5u;
+        const uint hopIdx = flags >> NWB_PHYSICS_RES_SLEEP_WAKE_HOP_SHIFT;
         if(sleepCoherency){
             if(g_NwbPhysicsUintBuffers[prepCountersSlot][36u] < (hopIdx + 1u))
                 return;
@@ -497,62 +525,24 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         if(tid >= totalEdges)
             return;
 
-        uint slotA = NWB_PHYSICS_INVALID_INDEX;
-        uint slotB = NWB_PHYSICS_INVALID_INDEX;
-        if(tid < contactCount){
-            const uint4 cMeta = g_NwbPhysicsContactConstraintBuffers[constraintSlot][tid].indicesCountFlags;
-            if(cMeta.z == 0u)
-                return;
-            slotA = cMeta.x;
-            slotB = cMeta.y;
-        }
-        else{
-            const uint4 jMeta = g_NwbPhysicsJointConstraintBuffers[jointConstraintSlot][tid - contactCount].indicesTypeFlags;
-            if((jMeta.w & NWB_PHYSICS_JOINT_FLAG_BROKEN) != 0u)
-                return;
-            slotA = jMeta.x;
-            slotB = jMeta.y;
-        }
-        if(slotA >= residentBodyCount || slotB >= residentBodyCount || slotA == slotB)
-            return;
-
-        if(sleepCoherency){
-            const uint tA = g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA];
-            const uint tB = g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB];
-            if(tA == 0xffffffffu || tB == 0xffffffffu)
-                return;
-            const uint tMin = min(tA, tB);
-            bool changed = false;
-            if(tMin < tA){
-                InterlockedMin(g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA], tMin);
-                changed = true;
+        if(nwbPhysicsResPropagateSleepWakeEdge(
+            tid,
+            contactCount,
+            residentBodyCount,
+            constraintSlot,
+            jointConstraintSlot,
+            bodyStateSlot,
+            bodyMaskWakeSlot,
+            prepCountersSlot,
+            sleepCoherency
+        )){
+            if(sleepCoherency){
+                if(g_NwbPhysicsUintBuffers[prepCountersSlot][36u] < (hopIdx + 2u))
+                    g_NwbPhysicsUintBuffers[prepCountersSlot][36u] = hopIdx + 2u;
             }
-            if(tMin < tB){
-                InterlockedMin(g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB], tMin);
-                changed = true;
+            else{
+                g_NwbPhysicsUintBuffers[prepCountersSlot][37u] = hopIdx + 1u;
             }
-            if(changed && g_NwbPhysicsUintBuffers[prepCountersSlot][36u] < (hopIdx + 2u))
-                g_NwbPhysicsUintBuffers[prepCountersSlot][36u] = hopIdx + 2u;
-            return;
-        }
-
-        const uint flagsA = asuint(g_NwbPhysicsBodyStateBuffers[bodyStateSlot][slotA].deltaPositionFlags.w);
-        const uint flagsB = asuint(g_NwbPhysicsBodyStateBuffers[bodyStateSlot][slotB].deltaPositionFlags.w);
-        const bool dynA = (flagsA & NWB_PHYSICS_BODY_FLAG_DYNAMIC) != 0u;
-        const bool dynB = (flagsB & NWB_PHYSICS_BODY_FLAG_DYNAMIC) != 0u;
-        if(!dynA && !dynB)
-            return;
-        const bool awakeA = ((flagsA & NWB_PHYSICS_BODY_FLAG_SLEEPING) == 0u) || (dynA && g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA] != 0u);
-        const bool awakeB = ((flagsB & NWB_PHYSICS_BODY_FLAG_SLEEPING) == 0u) || (dynB && g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB] != 0u);
-        if(awakeA && dynB && !awakeB){
-            g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB] = 1u;
-            g_NwbPhysicsUintBuffers[prepCountersSlot][35u] = 1u;
-            g_NwbPhysicsUintBuffers[prepCountersSlot][37u] = hopIdx + 1u;
-        }
-        else if(awakeB && dynA && !awakeA){
-            g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA] = 1u;
-            g_NwbPhysicsUintBuffers[prepCountersSlot][35u] = 1u;
-            g_NwbPhysicsUintBuffers[prepCountersSlot][37u] = hopIdx + 1u;
         }
         return;
     }

@@ -2423,6 +2423,23 @@ void SnapAppendU16Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHas
         ioHash = h;
 }
 
+void SnapWriteFourBytes(mut Vector<u8> outBytes, in usize dst, in u32 v, in b8 hashEnabled, mut u64 ioHash){
+    const u8 b0 = cast<u8>(v & 0xffu);
+    const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
+    const u8 b2 = cast<u8>((v >> 16u) & 0xffu);
+    const u8 b3 = cast<u8>((v >> 24u) & 0xffu);
+    if(hashEnabled){
+        ioHash ^= cast<u64>(b0); ioHash *= s_Fnv64Prime;
+        ioHash ^= cast<u64>(b1); ioHash *= s_Fnv64Prime;
+        ioHash ^= cast<u64>(b2); ioHash *= s_Fnv64Prime;
+        ioHash ^= cast<u64>(b3); ioHash *= s_Fnv64Prime;
+    }
+    outBytes[dst] = b0;
+    outBytes[dst + 1u] = b1;
+    outBytes[dst + 2u] = b2;
+    outBytes[dst + 3u] = b3;
+}
+
 void SnapAppendU32Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in Span<u32> data){
     const usize n = data.size();
     if(n == 0u)
@@ -2432,21 +2449,7 @@ void SnapAppendU32Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHas
     u64 h = ioHash;
     usize dst = pos;
     for(usize i = 0u; i < n; ++i){
-        const u32 v = data[i];
-        const u8 b0 = cast<u8>(v & 0xffu);
-        const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
-        const u8 b2 = cast<u8>((v >> 16u) & 0xffu);
-        const u8 b3 = cast<u8>((v >> 24u) & 0xffu);
-        if(hashEnabled){
-            h ^= cast<u64>(b0); h *= s_Fnv64Prime;
-            h ^= cast<u64>(b1); h *= s_Fnv64Prime;
-            h ^= cast<u64>(b2); h *= s_Fnv64Prime;
-            h ^= cast<u64>(b3); h *= s_Fnv64Prime;
-        }
-        outBytes[dst] = b0;
-        outBytes[dst + 1u] = b1;
-        outBytes[dst + 2u] = b2;
-        outBytes[dst + 3u] = b3;
+        SnapWriteFourBytes(outBytes, dst, data[i], hashEnabled, h);
         dst += 4u;
     }
     if(hashEnabled)
@@ -2462,21 +2465,7 @@ void SnapAppendF32Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHas
     u64 h = ioHash;
     usize dst = pos;
     for(usize i = 0u; i < n; ++i){
-        const u32 v = bit_cast<u32>(data[i]);
-        const u8 b0 = cast<u8>(v & 0xffu);
-        const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
-        const u8 b2 = cast<u8>((v >> 16u) & 0xffu);
-        const u8 b3 = cast<u8>((v >> 24u) & 0xffu);
-        if(hashEnabled){
-            h ^= cast<u64>(b0); h *= s_Fnv64Prime;
-            h ^= cast<u64>(b1); h *= s_Fnv64Prime;
-            h ^= cast<u64>(b2); h *= s_Fnv64Prime;
-            h ^= cast<u64>(b3); h *= s_Fnv64Prime;
-        }
-        outBytes[dst] = b0;
-        outBytes[dst + 1u] = b1;
-        outBytes[dst + 2u] = b2;
-        outBytes[dst + 3u] = b3;
+        SnapWriteFourBytes(outBytes, dst, bit_cast<u32>(data[i]), hashEnabled, h);
         dst += 4u;
     }
     if(hashEnabled)

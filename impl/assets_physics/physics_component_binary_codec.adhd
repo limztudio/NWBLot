@@ -127,11 +127,11 @@ class PhysicsComponentBinaryCodec{
         const VectorSingle center2(sub.center2);
         const VectorSingle halfExtents(sub.halfExtents);
         const VectorSingle planeNormalOffset(sub.planeNormalOffset);
-        if(!IsValidPositionVec3(localPos) || !IsFinite(localRot) || LengthSq(localRot) <= s_NormalizeEpsilonSq)
+        if(!IsValidPositionVec3(localPos) || !ValidPhysicsQuaternion(localRot))
             return false;
         if(!IsValidPositionVec3(center) || !IsFinite(center2) || !IsFinite(halfExtents) || !IsFinite(planeNormalOffset))
             return false;
-        if(LengthSq(VectorSingle(planeNormalOffset.x, planeNormalOffset.y, planeNormalOffset.z, 0.0f)) <= s_NormalizeEpsilonSq || Abs(planeNormalOffset).w > s_HugeCoordinate)
+        if(!ValidPhysicsVec3NonZero(planeNormalOffset) || Abs(planeNormalOffset).w > s_HugeCoordinate)
             return false;
         if(!IsFinite(VectorSingle(sub.radius, sub.topRadius, sub.cylinderHalfHeight, sub.skinRadius)) || !IsFinite(VectorSingle(sub.density)))
             return false;
@@ -347,9 +347,7 @@ class PhysicsComponentBinaryCodec{
         const VectorSingle scaledFactor(e.scaledFactor);
         const VectorSingle sdfBoundsMin(e.sdfBoundsMin);
         const VectorSingle sdfBoundsMax(e.sdfBoundsMax);
-        if(!IsValidPositionVec3(center) || !IsFinite(center2) || !IsFinite(halfExtents) || !IsFinite(localRotation))
-            return false;
-        if(LengthSq(localRotation) <= s_NormalizeEpsilonSq)
+        if(!IsValidPositionVec3(center) || !IsFinite(center2) || !IsFinite(halfExtents) || !ValidPhysicsQuaternion(localRotation))
             return false;
         if(!IsFinite(VectorSingle(e.radius, e.skinRadius, e.density, e.friction)))
             return false;
@@ -379,7 +377,7 @@ class PhysicsComponentBinaryCodec{
             return false;
         if(e.cylinderHalfHeight <= 0.0f || e.topRadius < 0.0f || e.heightfieldThickness < 0.0f || e.chainRadius < 0.0f)
             return false;
-        if(LengthSq(VectorSingle(planeNormalOffset.x, planeNormalOffset.y, planeNormalOffset.z, 0.0f)) <= s_NormalizeEpsilonSq || Abs(planeNormalOffset).w > s_HugeCoordinate)
+        if(!ValidPhysicsVec3NonZero(VectorSingle(planeNormalOffset.x, planeNormalOffset.y, planeNormalOffset.z, 0.0f)) || Abs(planeNormalOffset).w > s_HugeCoordinate)
             return false;
         if(heightfieldScale.x <= 0.0f || heightfieldScale.z <= 0.0f)
             return false;
@@ -628,9 +626,9 @@ class PhysicsComponentBinaryCodec{
         const VectorSingle groundAnchorB(s.groundAnchorB);
         if(!IsFinite(localAnchorA) || !IsFinite(localAnchorB) || !IsFinite(localAxisA) || !IsFinite(localAxisB))
             return false;
-        if(!IsFinite(referenceRotation) || LengthSq(referenceRotation) <= s_NormalizeEpsilonSq)
+        if(!ValidPhysicsQuaternion(referenceRotation))
             return false;
-        if(!IsFinite(targetOrientation) || LengthSq(targetOrientation) <= s_NormalizeEpsilonSq)
+        if(!ValidPhysicsQuaternion(targetOrientation))
             return false;
         if(!IsFinite(linearOffset) || !IsFinite(groundAnchorA) || !IsFinite(groundAnchorB))
             return false;
@@ -718,9 +716,9 @@ class PhysicsComponentBinaryCodec{
             || (s.type == JointType::RackAndPinion)
             || (s.type == JointType::Path && s.pathLockRotation)
         ;
-        if(needsAxisA && Vector3LengthSq(VectorSingle(localAxisA, 0.0f)).x <= s_NormalizeEpsilonSq)
+        if(needsAxisA && !ValidPhysicsVec3NonZero(VectorSingle(localAxisA, 0.0f)))
             return false;
-        if(needsAxisB && Vector3LengthSq(VectorSingle(localAxisB, 0.0f)).x <= s_NormalizeEpsilonSq)
+        if(needsAxisB && !ValidPhysicsVec3NonZero(VectorSingle(localAxisB, 0.0f)))
             return false;
         return true;
     }

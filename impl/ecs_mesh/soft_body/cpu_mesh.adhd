@@ -78,16 +78,6 @@ f32x3u TransformWorldPointToSoftBodyLocal(
     return f32x3u(pos.x, pos.y, pos.z);
 }
 
-u64 MakeSoftBodySortedTriKey(in u32 a, in u32 b, in u32 c){
-    u32 f0 = a;
-    u32 f1 = b;
-    u32 f2 = c;
-    if(f0 > f1){ const u32 t = f0; f0 = f1; f1 = t; }
-    if(f1 > f2){ const u32 t = f1; f1 = f2; f2 = t; }
-    if(f0 > f1){ const u32 t = f0; f0 = f1; f1 = t; }
-    return ((cast<u64>(f0) & 0x1fffffull) << 42u) | ((cast<u64>(f1) & 0x1fffffull) << 21u) | (cast<u64>(f2) & 0x1fffffull);
-}
-
 b8 SoftBodyHalf4UEquals(in f16x4u a, in f16x4u b){
     return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w;
 }
@@ -458,11 +448,6 @@ class SoftBodyRuntimeMeshCpuState{
         this.m_gpuTopologyBuilt = false;
     }
 
-    public b8 rebuildTopology(in SoftBody sb, in TransformComponent xf, in Name recordedSourceMeshName){
-        SoftBodyTopologyBuildScratch localScratch;
-        return this.rebuildTopologyWithScratch(sb, xf, recordedSourceMeshName, localScratch);
-    }
-
     public b8 rebuildTopologyWithScratch(
         in SoftBody sb,
         in TransformComponent xf,
@@ -471,16 +456,6 @@ class SoftBodyRuntimeMeshCpuState{
     ){
         SoftBodyCachedSourceMesh emptySrc;
         return this.rebuildTopologyInternal(sb, xf, emptySrc, recordedSourceMeshName, scratch);
-    }
-
-    public b8 rebuildTopologyFromCachedSource(
-        in SoftBody sb,
-        in TransformComponent xf,
-        in SoftBodyCachedSourceMesh cachedSource,
-        in Name sourceMeshName
-    ){
-        SoftBodyTopologyBuildScratch localScratch;
-        return this.rebuildTopologyFromCachedSourceWithScratch(sb, xf, cachedSource, sourceMeshName, localScratch);
     }
 
     public b8 rebuildTopologyFromCachedSourceWithScratch(
@@ -1294,6 +1269,41 @@ class SoftBodyRuntimeMeshCpuState{
         this.m_gpuTopologyBuilt = true;
     }
 
+    private void keepCageRestVertex(in usize rv){
+        VectorSingle lpKeep(this.positions[rv]);
+        if(!IsFinite(lpKeep.xyz))
+            lpKeep = VectorSingle(0.0f);
+        this.m_localRenderPositions[rv] = f32x4(lpKeep, 0.0f);
+        this.positions[rv] = f32x3u(lpKeep);
+    }
+
+    private void applyCageDeformedVertex(
+        in usize rv,
+        in VectorSingle p0,
+        in VectorSingle p1,
+        in VectorSingle p2,
+        in VectorSingle p3,
+        in VectorSingle wv
+    ){
+        VectorSingle lp = VectorMultiplyAdd(
+            p0,
+            VectorSplatX(wv),
+            VectorMultiplyAdd(
+                p1,
+                VectorSplatY(wv),
+                VectorMultiplyAdd(
+                    p2,
+                    VectorSplatZ(wv),
+                    p3 * VectorSplatW(wv)
+                )
+            )
+        );
+        if(!IsFinite(lp.xyz))
+            lp = VectorSingle(0.0f);
+        this.m_localRenderPositions[rv] = f32x4(lp, 0.0f);
+        this.positions[rv] = f32x3u(lp);
+    }
+
     public b8 updateDeformation(in SoftBody sb, in TransformComponent xf){
         if(
             !this.topologyValid
@@ -1330,72 +1340,36 @@ class SoftBodyRuntimeMeshCpuState{
                 for(usize rv = 0u; rv < renderVertCount; ++rv){
                     const f32x4 bw = this.gpuCageBaryWeights[rv];
                     if(bw.x == 0.0f && bw.y == 0.0f && bw.z == 0.0f && bw.w == 0.0f){
-                        VectorSingle lpKeep(this.positions[rv]);
-                        if(!IsFinite(lpKeep.xyz))
-                            lpKeep = VectorSingle(0.0f);
-                        this.m_localRenderPositions[rv] = f32x4(lpKeep, 0.0f);
-                        this.positions[rv] = f32x3u(lpKeep);
+                        this.keepCageRestVertex(rv);
                         continue;
                     }
                     const u32x4 idx = this.gpuCageParticleIndices[rv];
-                    const VectorSingle wv(bw);
-                    const VectorSingle p0(this.m_localParticlePositions[cast<usize>(idx.x)]);
-                    const VectorSingle p1(this.m_localParticlePositions[cast<usize>(idx.y)]);
-                    const VectorSingle p2(this.m_localParticlePositions[cast<usize>(idx.z)]);
-                    const VectorSingle p3(this.m_localParticlePositions[cast<usize>(idx.w)]);
-                    VectorSingle lp = VectorMultiplyAdd(
-                        p0,
-                        VectorSplatX(wv),
-                        VectorMultiplyAdd(
-                            p1,
-                            VectorSplatY(wv),
-                            VectorMultiplyAdd(
-                                p2,
-                                VectorSplatZ(wv),
-                                p3 * VectorSplatW(wv)
-                            )
-                        )
+                    this.applyCageDeformedVertex(
+                        rv,
+                        VectorSingle(this.m_localParticlePositions[cast<usize>(idx.x)]),
+                        VectorSingle(this.m_localParticlePositions[cast<usize>(idx.y)]),
+                        VectorSingle(this.m_localParticlePositions[cast<usize>(idx.z)]),
+                        VectorSingle(this.m_localParticlePositions[cast<usize>(idx.w)]),
+                        VectorSingle(bw)
                     );
-                    if(!IsFinite(lp.xyz))
-                        lp = VectorSingle(0.0f);
-                    this.m_localRenderPositions[rv] = f32x4(lp, 0.0f);
-                    this.positions[rv] = f32x3u(lp);
                 }
             }
             else{
                 for(usize rv = 0u; rv < renderVertCount; ++rv){
                     const f32x4 bw = this.gpuCageBaryWeights[rv];
                     if(bw.x == 0.0f && bw.y == 0.0f && bw.z == 0.0f && bw.w == 0.0f){
-                        VectorSingle lpKeep(this.positions[rv]);
-                        if(!IsFinite(lpKeep.xyz))
-                            lpKeep = VectorSingle(0.0f);
-                        this.m_localRenderPositions[rv] = f32x4(lpKeep, 0.0f);
-                        this.positions[rv] = f32x3u(lpKeep);
+                        this.keepCageRestVertex(rv);
                         continue;
                     }
                     const u32x4 idx = this.gpuCageParticleIndices[rv];
-                    const VectorSingle wv(bw);
-                    const VectorSingle p0(sb.particles[cast<usize>(idx.x)].position);
-                    const VectorSingle p1(sb.particles[cast<usize>(idx.y)].position);
-                    const VectorSingle p2(sb.particles[cast<usize>(idx.z)].position);
-                    const VectorSingle p3(sb.particles[cast<usize>(idx.w)].position);
-                    VectorSingle lp = VectorMultiplyAdd(
-                        p0,
-                        VectorSplatX(wv),
-                        VectorMultiplyAdd(
-                            p1,
-                            VectorSplatY(wv),
-                            VectorMultiplyAdd(
-                                p2,
-                                VectorSplatZ(wv),
-                                p3 * VectorSplatW(wv)
-                            )
-                        )
+                    this.applyCageDeformedVertex(
+                        rv,
+                        VectorSingle(sb.particles[cast<usize>(idx.x)].position),
+                        VectorSingle(sb.particles[cast<usize>(idx.y)].position),
+                        VectorSingle(sb.particles[cast<usize>(idx.z)].position),
+                        VectorSingle(sb.particles[cast<usize>(idx.w)].position),
+                        VectorSingle(bw)
                     );
-                    if(!IsFinite(lp.xyz))
-                        lp = VectorSingle(0.0f);
-                    this.m_localRenderPositions[rv] = f32x4(lp, 0.0f);
-                    this.positions[rv] = f32x3u(lp);
                 }
             }
         }

@@ -657,18 +657,6 @@ class VhacdVoxelGrid{
         this.finalizeRootVoxelsAndPrefix(totalVoxels, outRootVoxels);
     }
 
-    public void buildFromTriangles(
-        in Span<VhacdTri> triangles,
-        in VectorSingle rootMin,
-        in VectorSingle rootMax,
-        in u32 resolution,
-        in VhacdFillMode fillMode,
-        mut Vector<u32> outRootVoxels
-    ){
-        CpuTaskScheduler seqSched(0u);
-        this.buildFromTrianglesImpl(triangles, rootMin, rootMax, resolution, fillMode, false, seqSched, outRootVoxels);
-    }
-
     public void buildFromTrianglesWithScheduler(
         in Span<VhacdTri> triangles,
         in VectorSingle rootMin,
@@ -853,6 +841,73 @@ f32 ComputeAabbMinThickVolume(in Aabb3D box, in f32 minExtent){
     return ext.x * ext.y * ext.z;
 }
 
+void ComputeSymmetric3x3JacobiEigen(
+    in f32 c00,
+    in f32 c01,
+    in f32 c02,
+    in f32 c11,
+    in f32 c12,
+    in f32 c22,
+    mut Array<f32, 9u> outDiag,
+    mut Array<f32, 9u> outVecs
+){
+    outDiag[0u] = c00; outDiag[1u] = c01; outDiag[2u] = c02;
+    outDiag[3u] = c01; outDiag[4u] = c11; outDiag[5u] = c12;
+    outDiag[6u] = c02; outDiag[7u] = c12; outDiag[8u] = c22;
+
+    outVecs[0u] = 1.0f; outVecs[1u] = 0.0f; outVecs[2u] = 0.0f;
+    outVecs[3u] = 0.0f; outVecs[4u] = 1.0f; outVecs[5u] = 0.0f;
+    outVecs[6u] = 0.0f; outVecs[7u] = 0.0f; outVecs[8u] = 1.0f;
+
+    Array<usize, 3u> pairP;
+    Array<usize, 3u> pairQ;
+    pairP[0u] = 0u; pairQ[0u] = 1u;
+    pairP[1u] = 0u; pairQ[1u] = 2u;
+    pairP[2u] = 1u; pairQ[2u] = 2u;
+
+    for(u32 sweep = 0u; sweep < 6u; ++sweep){
+        for(usize k = 0u; k < 3u; ++k){
+            const usize p = pairP[k];
+            const usize q = pairQ[k];
+            const f32 apq = outDiag[p * 3u + q];
+            if(Abs(VectorSingle(apq)).x <= 1.0e-12f)
+                continue;
+            const f32 app = outDiag[p * 3u + p];
+            const f32 aqq = outDiag[q * 3u + q];
+            const f32 tau = (aqq - app) / (2.0f * apq);
+            f32 t = 0.0f;
+            if(tau >= 0.0f)
+                t = 1.0f / (tau + Sqrt(1.0f + tau * tau));
+            else
+                t = -1.0f / (-tau + Sqrt(1.0f + tau * tau));
+            const f32 c = 1.0f / Sqrt(1.0f + t * t);
+            const f32 s = t * c;
+            outDiag[p * 3u + p] = app - t * apq;
+            outDiag[q * 3u + q] = aqq + t * apq;
+            outDiag[p * 3u + q] = 0.0f;
+            outDiag[q * 3u + p] = 0.0f;
+            for(usize r = 0u; r < 3u; ++r){
+                if(r == p || r == q)
+                    continue;
+                const f32 arp = outDiag[r * 3u + p];
+                const f32 arq = outDiag[r * 3u + q];
+                const f32 nrp = c * arp - s * arq;
+                const f32 nrq = s * arp + c * arq;
+                outDiag[r * 3u + p] = nrp;
+                outDiag[p * 3u + r] = nrp;
+                outDiag[r * 3u + q] = nrq;
+                outDiag[q * 3u + r] = nrq;
+            }
+            for(usize r = 0u; r < 3u; ++r){
+                const f32 vrp = outVecs[r * 3u + p];
+                const f32 vrq = outVecs[r * 3u + q];
+                outVecs[r * 3u + p] = c * vrp - s * vrq;
+                outVecs[r * 3u + q] = s * vrp + c * vrq;
+            }
+        }
+    }
+}
+
 VectorSingle ComputePointCloudMinVarianceAxis3x3(in Span<f32x4> pts){
     const VectorSingle fallback(0.0f, 0.0f, 1.0f, 0.0f);
     if(pts.size() < 3u)
@@ -879,62 +934,8 @@ VectorSingle ComputePointCloudMinVarianceAxis3x3(in Span<f32x4> pts){
     }
 
     Array<f32, 9u> a;
-    a[0u] = c00; a[1u] = c01; a[2u] = c02;
-    a[3u] = c01; a[4u] = c11; a[5u] = c12;
-    a[6u] = c02; a[7u] = c12; a[8u] = c22;
-
     Array<f32, 9u> v;
-    v[0u] = 1.0f; v[1u] = 0.0f; v[2u] = 0.0f;
-    v[3u] = 0.0f; v[4u] = 1.0f; v[5u] = 0.0f;
-    v[6u] = 0.0f; v[7u] = 0.0f; v[8u] = 1.0f;
-
-    Array<usize, 3u> pairP;
-    Array<usize, 3u> pairQ;
-    pairP[0u] = 0u; pairQ[0u] = 1u;
-    pairP[1u] = 0u; pairQ[1u] = 2u;
-    pairP[2u] = 1u; pairQ[2u] = 2u;
-
-    for(u32 sweep = 0u; sweep < 6u; ++sweep){
-        for(usize k = 0u; k < 3u; ++k){
-            const usize p = pairP[k];
-            const usize q = pairQ[k];
-            const f32 apq = a[p * 3u + q];
-            if(Abs(VectorSingle(apq)).x <= 1.0e-12f)
-                continue;
-            const f32 app = a[p * 3u + p];
-            const f32 aqq = a[q * 3u + q];
-            const f32 tau = (aqq - app) / (2.0f * apq);
-            f32 t = 0.0f;
-            if(tau >= 0.0f)
-                t = 1.0f / (tau + Sqrt(1.0f + tau * tau));
-            else
-                t = -1.0f / (-tau + Sqrt(1.0f + tau * tau));
-            const f32 c = 1.0f / Sqrt(1.0f + t * t);
-            const f32 s = t * c;
-            a[p * 3u + p] = app - t * apq;
-            a[q * 3u + q] = aqq + t * apq;
-            a[p * 3u + q] = 0.0f;
-            a[q * 3u + p] = 0.0f;
-            for(usize r = 0u; r < 3u; ++r){
-                if(r == p || r == q)
-                    continue;
-                const f32 arp = a[r * 3u + p];
-                const f32 arq = a[r * 3u + q];
-                const f32 nrp = c * arp - s * arq;
-                const f32 nrq = s * arp + c * arq;
-                a[r * 3u + p] = nrp;
-                a[p * 3u + r] = nrp;
-                a[r * 3u + q] = nrq;
-                a[q * 3u + r] = nrq;
-            }
-            for(usize r = 0u; r < 3u; ++r){
-                const f32 vrp = v[r * 3u + p];
-                const f32 vrq = v[r * 3u + q];
-                v[r * 3u + p] = c * vrp - s * vrq;
-                v[r * 3u + q] = s * vrp + c * vrq;
-            }
-        }
-    }
+    ComputeSymmetric3x3JacobiEigen(c00, c01, c02, c11, c12, c22, a, v);
 
     usize minCol = 0u;
     if(a[4u] < a[0u])
@@ -1142,64 +1143,8 @@ void ComputeCovariancePrincipalAxes3x3(
     const f32 c22 = Max(0.0f, s22 - totalWeight * mean.z * mean.z);
 
     Array<f32, 9u> a;
-    a[0u] = c00; a[1u] = c01; a[2u] = c02;
-    a[3u] = c01; a[4u] = c11; a[5u] = c12;
-    a[6u] = c02; a[7u] = c12; a[8u] = c22;
-
     Array<f32, 9u> v;
-    v[0u] = 1.0f; v[1u] = 0.0f; v[2u] = 0.0f;
-    v[3u] = 0.0f; v[4u] = 1.0f; v[5u] = 0.0f;
-    v[6u] = 0.0f; v[7u] = 0.0f; v[8u] = 1.0f;
-
-    Array<usize, 3u> pairP;
-    Array<usize, 3u> pairQ;
-    pairP[0u] = 0u; pairQ[0u] = 1u;
-    pairP[1u] = 0u; pairQ[1u] = 2u;
-    pairP[2u] = 1u; pairQ[2u] = 2u;
-
-    for(u32 sweep = 0u; sweep < 6u; ++sweep){
-        for(usize k = 0u; k < 3u; ++k){
-            const usize p = pairP[k];
-            const usize q = pairQ[k];
-            const f32 apq = a[p * 3u + q];
-            if(Abs(VectorSingle(apq)).x <= 1.0e-12f)
-                continue;
-            const f32 app = a[p * 3u + p];
-            const f32 aqq = a[q * 3u + q];
-            const f32 tau = (aqq - app) / (2.0f * apq);
-            f32 t = 0.0f;
-            if(tau >= 0.0f)
-                t = 1.0f / (tau + Sqrt(1.0f + tau * tau));
-            else
-                t = -1.0f / (-tau + Sqrt(1.0f + tau * tau));
-            const f32 c = 1.0f / Sqrt(1.0f + t * t);
-            const f32 s = t * c;
-
-            a[p * 3u + p] = app - t * apq;
-            a[q * 3u + q] = aqq + t * apq;
-            a[p * 3u + q] = 0.0f;
-            a[q * 3u + p] = 0.0f;
-
-            for(usize r = 0u; r < 3u; ++r){
-                if(r == p || r == q)
-                    continue;
-                const f32 arp = a[r * 3u + p];
-                const f32 arq = a[r * 3u + q];
-                const f32 nrp = c * arp - s * arq;
-                const f32 nrq = s * arp + c * arq;
-                a[r * 3u + p] = nrp;
-                a[p * 3u + r] = nrp;
-                a[r * 3u + q] = nrq;
-                a[q * 3u + r] = nrq;
-            }
-            for(usize r = 0u; r < 3u; ++r){
-                const f32 vrp = v[r * 3u + p];
-                const f32 vrq = v[r * 3u + q];
-                v[r * 3u + p] = c * vrp - s * vrq;
-                v[r * 3u + q] = s * vrp + c * vrq;
-            }
-        }
-    }
+    ComputeSymmetric3x3JacobiEigen(c00, c01, c02, c11, c12, c22, a, v);
 
     for(usize col = 0u; col < 3u; ++col){
         const VectorSingle axis = SafeNormalizeVec3(VectorSingle(v[col], v[3u + col], v[6u + col], 0.0f), VectorSingle(0.0f));

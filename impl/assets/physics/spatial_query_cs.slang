@@ -774,6 +774,55 @@ bool nwbPhysicsQueryMeshClosestOutwardNormal(
     );
 }
 
+bool nwbPhysicsQueryClosedMeshOriginHit(
+    const uint nodeBase,
+    const uint triBase,
+    const uint meshNodeSlot,
+    const uint meshTriSlot,
+    const float3 localOrig,
+    const float3 localDir,
+    const float4 rot,
+    const float fallbackRadiusCheck,
+    out bool outHitOrigin,
+    out bool outNeedsFallback,
+    out float3 outCloseNW,
+    out uint outTriIdx,
+    out float3 outBary,
+    inout uint stack[NWB_PHYSICS_MESH_BVH_STACK_SIZE],
+    inout float stackMetric[NWB_PHYSICS_MESH_BVH_STACK_SIZE]
+){
+    outHitOrigin = false;
+    outNeedsFallback = false;
+    outCloseNW = float3(0.0f, 1.0f, 0.0f);
+    outTriIdx = NWB_PHYSICS_INVALID_INDEX;
+    outBary = float3(0.0f, 0.0f, 0.0f);
+    bool insideOverflow = false;
+    if(nwbPhysicsIsPointInsideClosedMesh(nodeBase, triBase, meshNodeSlot, meshTriSlot, localOrig, insideOverflow, stack)){
+        if(fallbackRadiusCheck > 1.0e-5f){
+            outNeedsFallback = true;
+            return false;
+        }
+        float3 closeNLocal = float3(0.0f, 1.0f, 0.0f);
+        bool closeOverflow = false;
+        const bool foundClosest = nwbPhysicsQueryMeshClosestOutwardNormal(nodeBase, triBase, meshNodeSlot, meshTriSlot, localOrig, closeNLocal, outTriIdx, outBary, closeOverflow, stack, stackMetric);
+        if(closeOverflow){
+            outNeedsFallback = true;
+            return false;
+        }
+        if(foundClosest)
+            outCloseNW = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(closeNLocal, rot), float3(0.0f, 1.0f, 0.0f));
+        else
+            outCloseNW = nwbPhysicsSafeNormal(-nwbPhysicsQuatRotate(localDir, rot), float3(0.0f, 1.0f, 0.0f));
+        outHitOrigin = true;
+        return true;
+    }
+    if(insideOverflow){
+        outNeedsFallback = true;
+        return false;
+    }
+    return true;
+}
+
 [noinline]
 bool nwbPhysicsQueryRayMesh(
     const uint meshNodeSlot,
@@ -813,29 +862,14 @@ bool nwbPhysicsQueryRayMesh(
     const bool closedMesh = (meshFlags & NWB_PHYSICS_MESH_FLAG_CLOSED) != 0u;
     const bool cullBackfaces = ((meshFlags & NWB_PHYSICS_MESH_FLAG_CULL_BACKFACES) != 0u) || ((qFlags & NWB_PHYSICS_QUERY_FLAG_CULL_BACKFACES) != 0u);
     if(closedMesh && all(localOrig >= rootN0.xyz) && all(localOrig <= rootN1.xyz)){
-        bool insideOverflow = false;
-        if(nwbPhysicsIsPointInsideClosedMesh(nodeBase, triBase, meshNodeSlot, meshTriSlot, localOrig, insideOverflow, stack)){
-            if(meshRadius > 1.0e-5f){
-                outNeedsFallback = true;
-                return false;
-            }
-            float3 closeNLocal = float3(0.0f, 1.0f, 0.0f);
-            bool closeOverflow = false;
-            const bool foundClosest = nwbPhysicsQueryMeshClosestOutwardNormal(nodeBase, triBase, meshNodeSlot, meshTriSlot, localOrig, closeNLocal, outTriIdx, outBary, closeOverflow, stack, stackMetric);
-            if(closeOverflow){
-                outNeedsFallback = true;
-                return false;
-            }
-            outT = 0.0f;
-            if(foundClosest)
-                outNormal = nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(closeNLocal, bodyRot), float3(0.0f, 1.0f, 0.0f));
-            else
-                outNormal = nwbPhysicsSafeNormal(-nwbPhysicsQuatRotate(localDir, bodyRot), float3(0.0f, 1.0f, 0.0f));
-            return true;
-        }
-        if(insideOverflow){
-            outNeedsFallback = true;
+        bool hitOrigin = false;
+        float3 closeNW = float3(0.0f, 1.0f, 0.0f);
+        if(!nwbPhysicsQueryClosedMeshOriginHit(nodeBase, triBase, meshNodeSlot, meshTriSlot, localOrig, localDir, bodyRot, meshRadius, hitOrigin, outNeedsFallback, closeNW, outTriIdx, outBary, stack, stackMetric))
             return false;
+        if(hitOrigin){
+            outT = 0.0f;
+            outNormal = closeNW;
+            return true;
         }
     }
 
@@ -960,29 +994,18 @@ bool nwbPhysicsQuerySphereCastMesh(
     const bool closedMesh = (meshFlags & NWB_PHYSICS_MESH_FLAG_CLOSED) != 0u;
     const bool cullBackfaces = ((meshFlags & NWB_PHYSICS_MESH_FLAG_CULL_BACKFACES) != 0u) || ((qFlags & NWB_PHYSICS_QUERY_FLAG_CULL_BACKFACES) != 0u);
     if(closedMesh && all(localOrig >= rootN0.xyz) && all(localOrig <= rootN1.xyz)){
-        bool insideOverflow = false;
-        if(nwbPhysicsIsPointInsideClosedMesh(nodeBase, triBase, meshNodeSlot, meshTriSlot, localOrig, insideOverflow, stack)){
-            float3 closeNLocal = float3(0.0f, 1.0f, 0.0f);
-            bool closeOverflow = false;
-            const bool foundClosest = nwbPhysicsQueryMeshClosestOutwardNormal(nodeBase, triBase, meshNodeSlot, meshTriSlot, localOrig, closeNLocal, outTriIdx, outBary, closeOverflow, stack, stackMetric);
-            if(closeOverflow){
-                outNeedsFallback = true;
-                return false;
-            }
+        bool hitOrigin = false;
+        float3 closeNW = float3(0.0f, 1.0f, 0.0f);
+        if(!nwbPhysicsQueryClosedMeshOriginHit(nodeBase, triBase, meshNodeSlot, meshTriSlot, localOrig, localDir, shapeRot, 0.0f, hitOrigin, outNeedsFallback, closeNW, outTriIdx, outBary, stack, stackMetric))
+            return false;
+        if(hitOrigin){
             outT = 0.0f;
             outPoint = shapeOrig + nwbPhysicsQuatRotate(localOrig, shapeRot);
             const float3 worldDir = nwbPhysicsQuatRotate(localDir, shapeRot);
-            const float3 closeNW = foundClosest
-                ? nwbPhysicsSafeNormal(nwbPhysicsQuatRotate(closeNLocal, shapeRot), float3(0.0f, 1.0f, 0.0f))
-                : nwbPhysicsSafeNormal(-worldDir, float3(0.0f, 1.0f, 0.0f));
             outNormal = (castRadius > 0.0f && dot(localDir, localDir) > 1.0e-12f)
                 ? nwbPhysicsSafeNormal(-worldDir, closeNW)
                 : closeNW;
             return true;
-        }
-        if(insideOverflow){
-            outNeedsFallback = true;
-            return false;
         }
     }
 

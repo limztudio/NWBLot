@@ -555,6 +555,7 @@ class VehicleController{
         jd.settings.projectionAngularTolerance = 0.05f;
         if(swingLimitRad > 0.0f){
             jd.settings.enableLimit = true;
+            jd.settings.enableTwistLimit = true;
             jd.settings.swingLimit = swingLimitRad;
             jd.settings.swingLimitY = swingLimitRad;
             jd.settings.lowerLimit = -0.35f;

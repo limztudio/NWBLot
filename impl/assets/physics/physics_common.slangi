@@ -309,7 +309,7 @@ float4 nwbPhysicsQuatMul(const float4 a, const float4 b){
 
 float4 nwbPhysicsQuatNormalize(const float4 q){
     const float lenSq = dot(q, q);
-    if(lenSq > 1.0e-12f)
+    if(lenSq > NWB_PHYSICS_NORMALIZE_EPSILON_SQ)
         return q * rsqrt(lenSq);
     return float4(0.0f, 0.0f, 0.0f, 1.0f);
 }

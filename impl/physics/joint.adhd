@@ -27,7 +27,6 @@ class JointConstraint{
     public f32x4 linearImpulseMax(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 angularImpulseMax(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 rRefA0(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 rRefB0(0.0f, 0.0f, 0.0f, 0.0f);
     public SymMat3 invIA;
     public SymMat3 invIB;
     public SymMat3 invIRefA;
@@ -44,7 +43,6 @@ class JointConstraint{
     public u32 indexRefB = s_NullIndex;
     public u32 extraDataIndex = s_NullIndex;
     public f32 invMassRefA = 0.0f;
-    public f32 invMassRefB = 0.0f;
     public f32 lowerLimit = 0.0f;
     public f32 upperLimit = 0.0f;
     public f32 motorSpeed = 0.0f;
@@ -1303,7 +1301,8 @@ void PrepareJointConstraintWithExtra(
         outConstraint.rRefA0 = f32x4(rRefA0, 0.0f);
 
         MatrixSingle invIRefB(0.0f);
-        VectorSingle rRefB0(0.0f);
+        f32 dummyInvMassRefB = 0.0f;
+        VectorSingle dummyRRefB0(0.0f);
         ResolveGearReferenceJoint(
             bodies,
             sets,
@@ -1313,13 +1312,12 @@ void PrepareJointConstraintWithExtra(
             bodyIdB,
             worldAnchorB,
             outConstraint.indexRefB,
-            outConstraint.invMassRefB,
+            dummyInvMassRefB,
             invIRefB,
-            rRefB0,
+            dummyRRefB0,
             outConstraint.hasRefB
         );
         outConstraint.invIRefB = SymMat3FromMatrix3(invIRefB);
-        outConstraint.rRefB0 = f32x4(rRefB0, 0.0f);
     }
 
     outConstraint.localAxisAMinLength = f32x4(joint.localAxisA(), joint.minLength());
@@ -2318,10 +2316,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
             ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rA, rB, dP, flagsA, flagsB, vA, wA, vB, wB);
         }
 
-        const b8 wantSphericalTwistLim =
-            jc.lowerLimit <= jc.upperLimit
-            && (jc.enableTwistLimit() || (jc.enableLimit() && ((jc.swingLimit <= 0.0f && jc.swingLimitY <= 0.0f) || jc.lowerLimit != 0.0f || jc.upperLimit != 0.0f)))
-        ;
+        const b8 wantSphericalTwistLim = jc.enableTwistLimit() && jc.lowerLimit <= jc.upperLimit;
         const b8 wantSphericalMotor = jc.enableMotor() && jc.maxMotorForce > 0.0f;
         const b8 wantSphericalCone = jc.enableLimit() && (jc.swingLimit > 0.0f || jc.swingLimitY > 0.0f);
         const b8 wantSphericalSlerp = useBias && cache.slerpSoftnessReady && jc.extraDataIndex < jointExtraData.size();
@@ -3955,10 +3950,7 @@ b8 ProjectJointConstraintWithKinematics(
             if(swingViol > 0.0f)
                 angErr = angErr + swingAxis * swingViol;
         }
-        const b8 wantSphTwist =
-            jc.lowerLimit <= jc.upperLimit
-            && (jc.enableTwistLimit() || (jc.enableLimit() && ((jc.swingLimit <= 0.0f && jc.swingLimitY <= 0.0f) || jc.lowerLimit != 0.0f || jc.upperLimit != 0.0f)))
-        ;
+        const b8 wantSphTwist = jc.enableTwistLimit() && jc.lowerLimit <= jc.upperLimit;
         if(wantSphTwist){
             const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(jc.referenceRotation)));
             const VectorSingle qErr = QuaternionMultiply(qB, QuaternionConjugate(qTarget));

@@ -678,18 +678,6 @@ class VehicleTorqueCurvePointBinary{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidPhysicsVec3NonZero(in VectorSingle v){
-    return IsFinite(v.xyz) && Vector3LengthSq(v).x > s_NormalizeEpsilonSq;
-}
-
-b8 ValidPhysicsQuaternion(in VectorSingle q){
-    return IsFinite(q) && Vector4LengthSq(q).x > s_NormalizeEpsilonSq;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 [serialize]
 class PhysicsRigAssetHeaderBinary{
     public u32 magic = 0u;
@@ -928,15 +916,7 @@ class PhysicsRigBinaryCodec{
         return true;
     }
 
-    public b8 appendFractureCollectionPayload(in FractureCollection col, mut Vector<u8> outBinary)const{
-        usize reqBytes = 0u;
-        if(!this.fractureCollectionPayloadBytes(col, reqBytes) || !CanAppendBytes(outBinary, reqBytes))
-            return false;
-        outBinary.reserve(outBinary.size() + reqBytes);
-        return this.appendFractureCollectionPayloadReserved(col, outBinary);
-    }
-
-    public b8 readFractureCollectionPayloadInto(in Span<u8> binary, mut usize cursor, mut FractureCollection col)const{
+    private b8 readFractureCollectionPayloadInto(in Span<u8> binary, mut usize cursor, mut FractureCollection col)const{
         const Expected<FractureCollectionPayloadHeaderBinary> phdrRes = ReadPOD<FractureCollectionPayloadHeaderBinary>(binary, cursor);
         if(!phdrRes.has_value())
             return false;
@@ -992,13 +972,6 @@ class PhysicsRigBinaryCodec{
         return this.validFractureCollectionData(col);
     }
 
-    public Expected<FractureCollection> readFractureCollectionPayload(in Span<u8> binary, mut usize cursor)const{
-        FractureCollection col;
-        if(!this.readFractureCollectionPayloadInto(binary, cursor, col))
-            return MakeUnexpected(Failure());
-        return col;
-    }
-
     public b8 serializeFractureCollectionUnchecked(in FractureCollection col, mut Vector<u8> outBinary)const{
         static_assert(size_of<FractureCollectionPayloadHeaderBinary>() == 16u && size_of<FractureNodeBinary>() == 80u && size_of<FractureNeighborPairBinary>() == 32u);
         usize reqBytes = size_of<PhysicsRigAssetHeaderBinary>();
@@ -1013,12 +986,6 @@ class PhysicsRigBinaryCodec{
         return this.appendFractureCollectionPayloadReserved(col, outBinary);
     }
 
-    public b8 serializeFractureCollection(in FractureCollection col, mut Vector<u8> outBinary)const{
-        if(!this.validFractureCollectionData(col))
-            return false;
-        return this.serializeFractureCollectionUnchecked(col, outBinary);
-    }
-
     public b8 deserializeFractureCollectionInto(in Span<u8> binary, mut FractureCollection outCol)const{
         usize cursor = 0u;
         if(!this.readRigAssetHeader(binary, s_FractureAssetMagic, s_FractureAssetVersion, "FractureAsset::loadBinary", cursor))
@@ -1029,13 +996,6 @@ class PhysicsRigBinaryCodec{
             return false;
         }
         return true;
-    }
-
-    public Expected<FractureCollection> deserializeFractureCollection(in Span<u8> binary)const{
-        FractureCollection col;
-        if(!this.deserializeFractureCollectionInto(binary, col))
-            return MakeUnexpected(Failure());
-        return col;
     }
 
     public b8 validSoftBodyData(in SoftBody sb, in b8 allowEmpty)const{
@@ -1481,14 +1441,6 @@ class PhysicsRigBinaryCodec{
         return true;
     }
 
-    public b8 appendSoftBodyPayload(in SoftBody sb, mut Vector<u8> outBinary)const{
-        usize reqBytes = 0u;
-        if(!this.softBodyPayloadBytes(sb, reqBytes) || !CanAppendBytes(outBinary, reqBytes))
-            return false;
-        outBinary.reserve(outBinary.size() + reqBytes);
-        return this.appendSoftBodyPayloadReserved(sb, outBinary);
-    }
-
     public b8 readSoftBodyPayloadInto(in Span<u8> binary, mut usize cursor, in b8 allowEmpty, mut SoftBody sb)const{
         const Expected<SoftBodyPayloadHeaderBinary> hdrRes = ReadPOD<SoftBodyPayloadHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value())
@@ -1736,13 +1688,6 @@ class PhysicsRigBinaryCodec{
         return this.validSoftBodyData(sb, allowEmpty);
     }
 
-    public Expected<SoftBody> readSoftBodyPayload(in Span<u8> binary, mut usize cursor, in b8 allowEmpty)const{
-        SoftBody sb;
-        if(!this.readSoftBodyPayloadInto(binary, cursor, allowEmpty, sb))
-            return MakeUnexpected(Failure());
-        return sb;
-    }
-
     public b8 serializeSoftBodyUnchecked(in SoftBody sb, mut Vector<u8> outBinary)const{
         usize reqBytes = size_of<PhysicsRigAssetHeaderBinary>();
         usize payloadBytes = 0u;
@@ -1772,13 +1717,6 @@ class PhysicsRigBinaryCodec{
             return false;
         }
         return true;
-    }
-
-    public Expected<SoftBody> deserializeSoftBody(in Span<u8> binary)const{
-        SoftBody sb;
-        if(!this.deserializeSoftBodyInto(binary, sb))
-            return MakeUnexpected(Failure());
-        return sb;
     }
 
     private b8 validRagdollShapeFields(
@@ -2183,59 +2121,8 @@ class PhysicsRigBinaryCodec{
         return AppendBinaryVectorPayload(outBinary, boneJointIndices).has_value();
     }
 
-    public b8 appendRagdollFields(
-        in Vector<RagdollBoneDef> bones,
-        in RagdollMode mode,
-        in b8 enableSelfCollision,
-        in b8 autoExcludeInitialOverlaps,
-        in Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs,
-        in RagdollAutoGenParams autoGenParams,
-        in f32 driveStrengthMultiplier,
-        in b8 enableActiveBalance,
-        in RagdollBalanceParams balanceParams,
-        in Vector<b8> boneKinematicMask,
-        in Vector<u32> boneJointIndices,
-        mut Vector<u8> outBinary
-    )const{
-        usize reqBytes = 0u;
-        if(!this.ragdollFieldsPayloadBytes(bones, disabledSelfCollisionPairs, boneKinematicMask, boneJointIndices, reqBytes) || !CanAppendBytes(outBinary, reqBytes))
-            return false;
-        outBinary.reserve(outBinary.size() + reqBytes);
-        return this.appendRagdollFieldsReserved(
-            bones,
-            mode,
-            enableSelfCollision,
-            autoExcludeInitialOverlaps,
-            disabledSelfCollisionPairs,
-            autoGenParams,
-            driveStrengthMultiplier,
-            enableActiveBalance,
-            balanceParams,
-            boneKinematicMask,
-            boneJointIndices,
-            outBinary
-        );
-    }
-
     private b8 appendRagdollPayloadReserved(in RagdollAssetData data, mut Vector<u8> outBinary)const{
         return this.appendRagdollFieldsReserved(
-            data.bones,
-            data.mode,
-            data.enableSelfCollision,
-            data.autoExcludeInitialOverlaps,
-            data.disabledSelfCollisionPairs,
-            data.autoGenParams,
-            data.driveStrengthMultiplier,
-            data.enableActiveBalance,
-            data.balanceParams,
-            data.boneKinematicMask,
-            data.boneJointIndices,
-            outBinary
-        );
-    }
-
-    public b8 appendRagdollPayload(in RagdollAssetData data, mut Vector<u8> outBinary)const{
-        return this.appendRagdollFields(
             data.bones,
             data.mode,
             data.enableSelfCollision,
@@ -2470,7 +2357,7 @@ class PhysicsRigBinaryCodec{
         );
     }
 
-    public b8 readRagdollPayloadInto(in Span<u8> binary, mut usize cursor, in b8 allowEmptyBones, mut RagdollAssetData outData)const{
+    private b8 readRagdollPayloadInto(in Span<u8> binary, mut usize cursor, in b8 allowEmptyBones, mut RagdollAssetData outData)const{
         outData = RagdollAssetData();
         return this.readRagdollFieldsInto(
             binary,
@@ -2488,13 +2375,6 @@ class PhysicsRigBinaryCodec{
             outData.boneKinematicMask,
             outData.boneJointIndices
         );
-    }
-
-    public Expected<RagdollAssetData> readRagdollPayload(in Span<u8> binary, mut usize cursor, in b8 allowEmptyBones)const{
-        RagdollAssetData data;
-        if(!this.readRagdollPayloadInto(binary, cursor, allowEmptyBones, data))
-            return MakeUnexpected(Failure());
-        return data;
     }
 
     public b8 serializeRagdollUnchecked(in RagdollAssetData data, mut Vector<u8> outBinary)const{
@@ -2526,13 +2406,6 @@ class PhysicsRigBinaryCodec{
             return false;
         }
         return true;
-    }
-
-    public Expected<RagdollAssetData> deserializeRagdoll(in Span<u8> binary)const{
-        RagdollAssetData data;
-        if(!this.deserializeRagdollInto(binary, data))
-            return MakeUnexpected(Failure());
-        return data;
     }
 
     public b8 validArticulationFields(
@@ -2922,95 +2795,8 @@ class PhysicsRigBinaryCodec{
         return AppendBinaryVectorPayload(outBinary, linkJointIndices).has_value();
     }
 
-    public b8 appendArticulationFields(
-        in Vector<ArticulationLinkDef> links,
-        in b8 isFixedBase,
-        in u32 subSteps,
-        in u32 solverIterations,
-        in b8 enableContactCoupling,
-        in b8 overrideContactFriction,
-        in f32 contactRestitution,
-        in f32 contactFriction,
-        in Filter contactFilter,
-        in Vector<ArticulationMimicConstraint> mimicConstraints,
-        in Vector<ArticulationTendonConstraint> tendonConstraints,
-        in Vector<ArticulationSpatialTendon> spatialTendons,
-        in Vector<ArticulationLoopConstraint> loopConstraints,
-        in b8 enableSelfCollision,
-        in f32 selfCollisionMargin,
-        in b8 enableCcd,
-        in f32 ccdMotionThreshold,
-        in b8 enableSleep,
-        in f32 sleepLinearThreshold,
-        in f32 sleepAngularThreshold,
-        in f32 sleepTimeThreshold,
-        in f32 driveStrengthMultiplier,
-        in Vector<u32> linkJointIndices,
-        mut Vector<u8> outBinary
-    )const{
-        usize reqBytes = 0u;
-        if(!this.articulationFieldsPayloadBytes(links, mimicConstraints, tendonConstraints, spatialTendons, loopConstraints, linkJointIndices, reqBytes) || !CanAppendBytes(outBinary, reqBytes))
-            return false;
-        outBinary.reserve(outBinary.size() + reqBytes);
-        return this.appendArticulationFieldsReserved(
-            links,
-            isFixedBase,
-            subSteps,
-            solverIterations,
-            enableContactCoupling,
-            overrideContactFriction,
-            contactRestitution,
-            contactFriction,
-            contactFilter,
-            mimicConstraints,
-            tendonConstraints,
-            spatialTendons,
-            loopConstraints,
-            enableSelfCollision,
-            selfCollisionMargin,
-            enableCcd,
-            ccdMotionThreshold,
-            enableSleep,
-            sleepLinearThreshold,
-            sleepAngularThreshold,
-            sleepTimeThreshold,
-            driveStrengthMultiplier,
-            linkJointIndices,
-            outBinary
-        );
-    }
-
     private b8 appendArticulationPayloadReserved(in ArticulationAssetData data, mut Vector<u8> outBinary)const{
         return this.appendArticulationFieldsReserved(
-            data.links,
-            data.isFixedBase,
-            data.subSteps,
-            data.solverIterations,
-            data.enableContactCoupling,
-            data.overrideContactFriction,
-            data.contactRestitution,
-            data.contactFriction,
-            data.contactFilter,
-            data.mimicConstraints,
-            data.tendonConstraints,
-            data.spatialTendons,
-            data.loopConstraints,
-            data.enableSelfCollision,
-            data.selfCollisionMargin,
-            data.enableCcd,
-            data.ccdMotionThreshold,
-            data.enableSleep,
-            data.sleepLinearThreshold,
-            data.sleepAngularThreshold,
-            data.sleepTimeThreshold,
-            data.driveStrengthMultiplier,
-            data.linkJointIndices,
-            outBinary
-        );
-    }
-
-    public b8 appendArticulationPayload(in ArticulationAssetData data, mut Vector<u8> outBinary)const{
-        return this.appendArticulationFields(
             data.links,
             data.isFixedBase,
             data.subSteps,
@@ -3267,7 +3053,7 @@ class PhysicsRigBinaryCodec{
         );
     }
 
-    public b8 readArticulationPayloadInto(in Span<u8> binary, mut usize cursor, in b8 allowEmptyLinks, mut ArticulationAssetData outData)const{
+    private b8 readArticulationPayloadInto(in Span<u8> binary, mut usize cursor, in b8 allowEmptyLinks, mut ArticulationAssetData outData)const{
         outData = ArticulationAssetData();
         return this.readArticulationFieldsInto(
             binary,
@@ -3299,13 +3085,6 @@ class PhysicsRigBinaryCodec{
         );
     }
 
-    public Expected<ArticulationAssetData> readArticulationPayload(in Span<u8> binary, mut usize cursor, in b8 allowEmptyLinks)const{
-        ArticulationAssetData data;
-        if(!this.readArticulationPayloadInto(binary, cursor, allowEmptyLinks, data))
-            return MakeUnexpected(Failure());
-        return data;
-    }
-
     public b8 serializeArticulationUnchecked(in ArticulationAssetData data, mut Vector<u8> outBinary)const{
         usize reqBytes = size_of<PhysicsRigAssetHeaderBinary>();
         usize payloadBytes = 0u;
@@ -3335,13 +3114,6 @@ class PhysicsRigBinaryCodec{
             return false;
         }
         return true;
-    }
-
-    public Expected<ArticulationAssetData> deserializeArticulation(in Span<u8> binary)const{
-        ArticulationAssetData data;
-        if(!this.deserializeArticulationInto(binary, data))
-            return MakeUnexpected(Failure());
-        return data;
     }
 
     public b8 validVehicleFields(
@@ -3605,47 +3377,8 @@ class PhysicsRigBinaryCodec{
         return true;
     }
 
-    public b8 appendVehicleFields(
-        in VehicleEngineDef e,
-        in Vector<VehicleWheelDef> wheels,
-        in Filter queryFilter,
-        in f32 wheelSlipEventThreshold,
-        in VectorSingle trailerLocalHitchChassis,
-        in VectorSingle trailerLocalHitchTrailer,
-        in f32 trailerSwingLimitRad,
-        mut Vector<u8> outBinary
-    )const{
-        usize reqBytes = 0u;
-        if(!this.vehicleFieldsPayloadBytes(e, wheels, reqBytes) || !CanAppendBytes(outBinary, reqBytes))
-            return false;
-        outBinary.reserve(outBinary.size() + reqBytes);
-        return this.appendVehicleFieldsReserved(
-            e,
-            wheels,
-            queryFilter,
-            wheelSlipEventThreshold,
-            trailerLocalHitchChassis,
-            trailerLocalHitchTrailer,
-            trailerSwingLimitRad,
-            outBinary
-        );
-    }
-
     private b8 appendVehiclePayloadReserved(in VehicleAssetData data, mut Vector<u8> outBinary)const{
         return this.appendVehicleFieldsReserved(
-            data.engine,
-            data.wheels,
-            data.queryFilter,
-            data.wheelSlipEventThreshold,
-            VectorSingle(data.trailerLocalHitchChassis),
-            VectorSingle(data.trailerLocalHitchTrailer),
-            data.trailerSwingLimitRad,
-            outBinary
-        );
-    }
-
-    public b8 appendVehiclePayload(in VehicleAssetData data, mut Vector<u8> outBinary)const{
-        return this.appendVehicleFields(
             data.engine,
             data.wheels,
             data.queryFilter,
@@ -3840,7 +3573,7 @@ class PhysicsRigBinaryCodec{
         );
     }
 
-    public b8 readVehiclePayloadInto(in Span<u8> binary, mut usize cursor, in b8 allowEmptyWheels, mut VehicleAssetData outData)const{
+    private b8 readVehiclePayloadInto(in Span<u8> binary, mut usize cursor, in b8 allowEmptyWheels, mut VehicleAssetData outData)const{
         outData = VehicleAssetData();
         VectorSingle hitchChassis(0.0f);
         VectorSingle hitchTrailer(0.0f);
@@ -3860,13 +3593,6 @@ class PhysicsRigBinaryCodec{
         outData.trailerLocalHitchChassis = f32x4(hitchChassis);
         outData.trailerLocalHitchTrailer = f32x4(hitchTrailer);
         return true;
-    }
-
-    public Expected<VehicleAssetData> readVehiclePayload(in Span<u8> binary, mut usize cursor, in b8 allowEmptyWheels)const{
-        VehicleAssetData data;
-        if(!this.readVehiclePayloadInto(binary, cursor, allowEmptyWheels, data))
-            return MakeUnexpected(Failure());
-        return data;
     }
 
     public b8 serializeVehicleUnchecked(in VehicleAssetData data, mut Vector<u8> outBinary)const{
@@ -3898,13 +3624,6 @@ class PhysicsRigBinaryCodec{
             return false;
         }
         return true;
-    }
-
-    public Expected<VehicleAssetData> deserializeVehicle(in Span<u8> binary)const{
-        VehicleAssetData data;
-        if(!this.deserializeVehicleInto(binary, data))
-            return MakeUnexpected(Failure());
-        return data;
     }
 }
 

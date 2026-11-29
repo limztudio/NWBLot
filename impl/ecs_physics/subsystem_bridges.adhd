@@ -324,8 +324,10 @@ void ApplyForceFieldWorldTransform(
     const f32 maxS = Vector3MaxComponent(absScale).x;
     if(src.useBounds || (src.type == ForceFieldType::VectorField && !src.vectorFieldSamples.empty())){
         dst.bounds = TransformAabbByPoseAndScale(src.bounds, pos, rot, worldScale);
-        const VectorSingle scaledObbC = VectorSetW(VectorSingle(src.obbCenter) * worldScale, 0.0f);
-        dst.obbCenter = f32x4(pos + Vector3Rotate(scaledObbC, rot), 0.0f);
+        if(src.shape == ForceFieldShape::Obb || src.hasExplicitCenter){
+            const VectorSingle scaledObbC = VectorSetW(VectorSingle(src.obbCenter) * worldScale, 0.0f);
+            dst.obbCenter = f32x4(pos + Vector3Rotate(scaledObbC, rot), 0.0f);
+        }
         dst.obbHalfExtents = f32x4(Max(VectorSingle(src.obbHalfExtents) * absScale, VectorSingle(1.0e-3f)), 0.0f);
         dst.obbRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(rot, SafeNormalizeQuat(VectorSingle(src.obbRotation)))));
         const VectorSingle scaledCapA = VectorSetW(VectorSingle(src.capsulePointA) * worldScale, 0.0f);
@@ -378,19 +380,6 @@ void SyncForceFieldVectorSamples(
     else if(!sameGrid){
         dst.vectorFieldSamples = src.vectorFieldSamples;
     }
-}
-
-void TransformForceFieldInto(
-    in ForceField src,
-    in b8 applyTransform,
-    in Transform3D xf,
-    in VectorSingle worldScale,
-    in Filter resolvedFilter,
-    mut ForceField dst
-){
-    CopyForceFieldScalarsAndShapeInto(src, dst);
-    ApplyForceFieldWorldTransform(src, applyTransform, xf, worldScale, resolvedFilter, dst);
-    SyncForceFieldVectorSamples(src, false, applyTransform, xf, dst);
 }
 
 u64 ComputeEcsFluidVolumeContentSignature(in FluidVolume vol){
@@ -487,18 +476,6 @@ void CopyForceFieldScalarsAndShapeInto(in ForceField src, mut ForceField dst){
     dst.vectorFieldDimZ = src.vectorFieldDimZ;
 }
 
-void TransformForceFieldScalarsOnlyInto(
-    in ForceField src,
-    in b8 applyTransform,
-    in Transform3D xf,
-    in VectorSingle worldScale,
-    in Filter resolvedFilter,
-    mut ForceField dst
-){
-    CopyForceFieldScalarsAndShapeInto(src, dst);
-    ApplyForceFieldWorldTransform(src, applyTransform, xf, worldScale, resolvedFilter, dst);
-}
-
 b8 ResolveEcsCachedFluidVolumeWithTarget(
     in EntityID ent,
     in FluidVolume srcVolume,
@@ -544,19 +521,6 @@ b8 ResolveEcsCachedFluidVolumeWithTarget(
     slotCache.resolvedFilter = resolvedFilter;
     slotCache.contentSig = contentSig;
     return false;
-}
-
-void ResolveEcsCachedFluidVolume(
-    in EntityID ent,
-    in FluidVolume srcVolume,
-    in b8 applyTransform,
-    in Transform3D xf,
-    in VectorSingle worldScale,
-    in Filter resolvedFilter,
-    mut EcsEnvFluidSlotCache slotCache,
-    mut FluidVolume outFluid
-){
-    ResolveEcsCachedFluidVolumeWithTarget(ent, srcVolume, applyTransform, xf, worldScale, resolvedFilter, false, true, slotCache, outFluid);
 }
 
 void PrepareEcsTransformedFluidVolumeCached(
@@ -628,7 +592,8 @@ void ResolveEcsCachedForceFieldWithTarget(
     )
         return;
 
-    TransformForceFieldScalarsOnlyInto(srcField, applyTransform, xf, worldScale, resolvedFilter, outField);
+    CopyForceFieldScalarsAndShapeInto(srcField, outField);
+    ApplyForceFieldWorldTransform(srcField, applyTransform, xf, worldScale, resolvedFilter, outField);
     const b8 needUnrotatedRestore = !applyTransform && slotCache.hasPose && (srcField.type == ForceFieldType::VectorField) && (srcField.shape != ForceFieldShape::Obb);
     SyncForceFieldVectorSamples(srcField, sameVectorGrid && !needUnrotatedRestore, applyTransform, xf, outField);
 
@@ -641,19 +606,6 @@ void ResolveEcsCachedForceFieldWithTarget(
     slotCache.resolvedFilter = resolvedFilter;
     slotCache.vectorFieldRevision = vfRev;
     slotCache.contentSig = contentSig;
-}
-
-void ResolveEcsCachedForceField(
-    in EntityID ent,
-    in ForceField srcField,
-    in b8 applyTransform,
-    in Transform3D xf,
-    in VectorSingle worldScale,
-    in Filter resolvedFilter,
-    mut EcsEnvForceFieldSlotCache slotCache,
-    mut ForceField outField
-){
-    ResolveEcsCachedForceFieldWithTarget(ent, srcField, applyTransform, xf, worldScale, resolvedFilter, false, slotCache, outField);
 }
 
 void PrepareEcsTransformedForceFieldCached(
@@ -1445,6 +1397,22 @@ VectorSingle ScaleRagdollShapeCommon(
     return Max(boxHalfExtents * absScale, VectorSingle(0.01f));
 }
 
+void InitTrackedRagdollFromComponent(in RagdollComponent rc, mut EcsTrackedRagdoll outTracked){
+    outTracked.syncedMode = rc.mode;
+    outTracked.syncedAutoExcludeInitialOverlaps = rc.autoExcludeInitialOverlaps;
+    outTracked.syncedKinematic = rc.kinematic;
+    outTracked.syncedKinematicMask = rc.boneKinematicMask;
+    outTracked.syncedEnableSelfCollision = rc.enableSelfCollision;
+    outTracked.syncedDisabledSelfCollisionPairs = rc.disabledSelfCollisionPairs;
+    outTracked.syncedCollisionLayer = rc.collisionLayer;
+    outTracked.syncedRagdollAsset = rc.ragdollAsset.name();
+    outTracked.syncedMaterialAsset = rc.materialAsset.name();
+    outTracked.syncedBoneMaterialAssets.resize(rc.boneMaterialAssets.size());
+    for(usize bi = 0u; bi < rc.boneMaterialAssets.size(); ++bi)
+        outTracked.syncedBoneMaterialAssets[bi] = rc.boneMaterialAssets[bi].name();
+    ComputeRagdollBoneToJointOffsetsFromDef(rc, outTracked.boneToJointLocalOffsets);
+}
+
 void RebuildEcsRagdollComponent(
     in EntityID entity,
     in b8 hasAnyPhysicsParents,
@@ -1630,19 +1598,7 @@ void RebuildEcsRagdollComponent(
             rc.instance.setKinematicMask(rc.boneKinematicMask, physicsWorld);
         }
         EcsTrackedRagdoll tracked;
-        tracked.syncedMode = rc.mode;
-        tracked.syncedAutoExcludeInitialOverlaps = rc.autoExcludeInitialOverlaps;
-        tracked.syncedKinematic = rc.kinematic;
-        tracked.syncedKinematicMask = rc.boneKinematicMask;
-        tracked.syncedEnableSelfCollision = rc.enableSelfCollision;
-        tracked.syncedDisabledSelfCollisionPairs = rc.disabledSelfCollisionPairs;
-        tracked.syncedCollisionLayer = rc.collisionLayer;
-        tracked.syncedRagdollAsset = rc.ragdollAsset.name();
-        tracked.syncedMaterialAsset = rc.materialAsset.name();
-        tracked.syncedBoneMaterialAssets.resize(rc.boneMaterialAssets.size());
-        for(usize bi = 0u; bi < rc.boneMaterialAssets.size(); ++bi)
-            tracked.syncedBoneMaterialAssets[bi] = rc.boneMaterialAssets[bi].name();
-        ComputeRagdollBoneToJointOffsetsFromDef(rc, tracked.boneToJointLocalOffsets);
+        InitTrackedRagdollFromComponent(rc, tracked);
         if(autoGeneratedThisRebuild){
             Vector<SkeletonJointMatrix> modelJoints;
             b8 hasModelJoints = false;
@@ -1684,43 +1640,12 @@ void RebuildEcsRagdollComponent(
     }
 }
 
-void PrepareEcsTransformedFluidVolume(
-    in EntityID ent,
-    in FluidVolumeComponent fvc,
-    in b8 hasAnyPhysicsParents,
-    in CollisionLayerMatrix collisionLayerMatrix,
-    mut World world,
-    mut HashMap<EntityID, EcsWorldPose> poseCache,
-    mut FluidVolume outFluid
-){
-    EcsWorldPose pose;
-    const b8 hasPose = ResolveEcsSubsystemWorldPoseCached(ent, hasAnyPhysicsParents, world, poseCache, pose);
-    const Filter resolvedFilter = ResolveEcsNamedLayerFilter(fvc.volume.filter, fvc.collisionLayer, collisionLayerMatrix);
-    TransformFluidVolumeInto(fvc.volume, hasPose, pose.transform, VectorSingle(pose.scale), resolvedFilter, outFluid);
-}
-
-void PrepareEcsTransformedForceField(
-    in EntityID ent,
-    in ForceFieldComponent ffc,
-    in b8 hasAnyPhysicsParents,
-    in CollisionLayerMatrix collisionLayerMatrix,
-    mut World world,
-    mut HashMap<EntityID, EcsWorldPose> poseCache,
-    mut ForceField outField
-){
-    EcsWorldPose pose;
-    const b8 hasPose = ResolveEcsSubsystemWorldPoseCached(ent, hasAnyPhysicsParents, world, poseCache, pose);
-    const Filter resolvedFilter = ResolveEcsNamedLayerFilter(ffc.field.filter, ffc.collisionLayer, collisionLayerMatrix);
-    TransformForceFieldInto(ffc.field, hasPose, pose.transform, VectorSingle(pose.scale), resolvedFilter, outField);
-}
-
 void StepEcsTransformedFluidVolume(
     in EntityID ent,
     in f32 activeTimeSec,
     in f32 dt,
     in b8 hasAnyPhysicsParents,
     in CollisionLayerMatrix collisionLayerMatrix,
-    in b8 useSlotCache,
     in b8 targetIsEnvScratch,
     mut World world,
     mut PhysicsWorld physicsWorld,
@@ -1731,11 +1656,8 @@ void StepEcsTransformedFluidVolume(
     mut FluidVolumeComponent fvc,
     mut FluidVolume targetFluid
 ){
-    const b8 canSwapWaveGrid = useSlotCache && !targetIsEnvScratch;
-    if(useSlotCache)
-        PrepareEcsTransformedFluidVolumeCached(ent, hasAnyPhysicsParents, collisionLayerMatrix, targetIsEnvScratch, canSwapWaveGrid, fvc, world, scratch.writeBackPoseCache, slotCache, targetFluid);
-    else
-        PrepareEcsTransformedFluidVolume(ent, fvc, hasAnyPhysicsParents, collisionLayerMatrix, world, scratch.writeBackPoseCache, targetFluid);
+    const b8 canSwapWaveGrid = !targetIsEnvScratch;
+    PrepareEcsTransformedFluidVolumeCached(ent, hasAnyPhysicsParents, collisionLayerMatrix, targetIsEnvScratch, canSwapWaveGrid, fvc, world, scratch.writeBackPoseCache, slotCache, targetFluid);
     StepFluidVolumeWithEventsWithScheduler(
         physicsWorld,
         targetFluid,
@@ -1768,7 +1690,6 @@ void StepEcsTransformedForceField(
     in f32 dt,
     in b8 hasAnyPhysicsParents,
     in CollisionLayerMatrix collisionLayerMatrix,
-    in b8 useSlotCache,
     in b8 targetIsEnvScratch,
     in u32 gravEpoch,
     mut World world,
@@ -1778,11 +1699,25 @@ void StepEcsTransformedForceField(
     mut EcsEnvForceFieldSlotCache slotCache,
     mut ForceField targetField
 ){
-    if(useSlotCache)
-        PrepareEcsTransformedForceFieldCached(ent, ffc, hasAnyPhysicsParents, collisionLayerMatrix, targetIsEnvScratch, world, scratch.writeBackPoseCache, slotCache, targetField);
-    else
-        PrepareEcsTransformedForceField(ent, ffc, hasAnyPhysicsParents, collisionLayerMatrix, world, scratch.writeBackPoseCache, targetField);
+    PrepareEcsTransformedForceFieldCached(ent, ffc, hasAnyPhysicsParents, collisionLayerMatrix, targetIsEnvScratch, world, scratch.writeBackPoseCache, slotCache, targetField);
     ApplyForceFieldWithSchedulerEpoch(physicsWorld, targetField, activeTimeSec, dt, scheduler, gravEpoch);
+}
+
+void EnsureEnvVectorSlot<T>(in usize slotIdx, mut Vector<T> vec){
+    if(slotIdx >= vec.size())
+        vec.resize(slotIdx + 1u);
+}
+
+void ResetEcsCharacterSyncSnapshot(in CharacterController controller, mut EcsCharacterControllerSyncState syncState){
+    syncState.prevPosition = controller.position;
+    syncState.prevRotation = controller.rotation;
+    syncState.currPosition = controller.position;
+    syncState.currRotation = controller.rotation;
+    syncState.hasPrevSnapshot = true;
+    syncState.prevGroundState = CharacterGroundState::InAir;
+    syncState.prevGroundBodyId = BodyId();
+    syncState.prevHitCeiling = false;
+    syncState.hasPrevGroundState = true;
 }
 
 void CollectEcsPhysicsEnvironment(
@@ -1806,10 +1741,8 @@ void CollectEcsPhysicsEnvironment(
                     return;
                 const usize slotIdx = activeFluidCount;
                 ++activeFluidCount;
-                if(slotIdx >= envScratch.fluids.size())
-                    envScratch.fluids.resize(slotIdx + 1u);
-                if(slotIdx >= scratch.envFluidSlotCache.size())
-                    scratch.envFluidSlotCache.resize(slotIdx + 1u);
+                EnsureEnvVectorSlot<FluidVolume>(slotIdx, envScratch.fluids);
+                EnsureEnvVectorSlot<EcsEnvFluidSlotCache>(slotIdx, scratch.envFluidSlotCache);
                 PrepareEcsTransformedFluidVolumeCached(
                     ent,
                     hasAnyPhysicsParents,
@@ -1839,10 +1772,8 @@ void CollectEcsPhysicsEnvironment(
                     return;
                 const usize slotIdx = activeFieldCount;
                 ++activeFieldCount;
-                if(slotIdx >= envScratch.forceFields.size())
-                    envScratch.forceFields.resize(slotIdx + 1u);
-                if(slotIdx >= scratch.envForceFieldSlotCache.size())
-                    scratch.envForceFieldSlotCache.resize(slotIdx + 1u);
+                EnsureEnvVectorSlot<ForceField>(slotIdx, envScratch.forceFields);
+                EnsureEnvVectorSlot<EcsEnvForceFieldSlotCache>(slotIdx, scratch.envForceFieldSlotCache);
                 PrepareEcsTransformedForceFieldCached(
                     ent,
                     ffc,
@@ -2851,60 +2782,6 @@ RuntimeMeshLocalBounds ComputeSoftBodyLocalBoundsFromWorldAabb(
     return MakeSoftBodyRuntimeLocalBounds(localMin, localMax);
 }
 
-void PruneRemovedEcsComponentMap<TComp, TVal>(
-    mut World world,
-    mut HashMap<EntityID, TVal> map,
-    mut Vector<EntityID> deadScratch
-){
-    if(map.empty())
-        return;
-    deadScratch.clear();
-    for(in auto kv : map){
-        const EntityID ent = kv.first;
-        if(!world.alive(ent) || !world.hasComponent<TComp>(ent))
-            deadScratch.push_back(ent);
-    }
-    for(usize i = 0u; i < deadScratch.size(); ++i)
-        map.erase(deadScratch[i]);
-    deadScratch.clear();
-}
-
-void PruneDeadEntityMapKeys<TVal>(
-    in World world,
-    mut HashMap<EntityID, TVal> map,
-    mut Vector<EntityID> deadScratch
-){
-    if(map.empty())
-        return;
-    deadScratch.clear();
-    for(in auto kv : map){
-        if(!world.alive(kv.first))
-            deadScratch.push_back(kv.first);
-    }
-    for(usize i = 0u; i < deadScratch.size(); ++i)
-        map.erase(deadScratch[i]);
-    deadScratch.clear();
-}
-
-void ScaleSoftBodyPairRestLength(
-    in Span<SoftBodyParticle> particles,
-    in u32 p0,
-    in u32 p1,
-    in VectorSingle signedScale,
-    in f32 maxS,
-    mut f32 inOutRestLength
-){
-    if(p0 < particles.size() && p1 < particles.size()){
-        const VectorSingle d = VectorSingle(particles[p1].position) - VectorSingle(particles[p0].position);
-        const f32 oldLenSq = Vector3LengthSq(d).x;
-        if(oldLenSq > 1.0e-10f){
-            inOutRestLength *= Sqrt(Vector3LengthSq(d * signedScale) / VectorSingle(oldLenSq)).x;
-            return;
-        }
-    }
-    inOutRestLength *= maxS;
-}
-
 b8 IsSoftBodyPoseNonIdentity(in VectorSingle pos, in VectorSingle rot, in VectorSingle signedScale){
     const VectorSingle absScale = Abs(signedScale);
     return !EcsVec4NearlyEqual(pos, VectorSingle(0.0f), 1.0e-5f)
@@ -3230,15 +3107,13 @@ void StepEcsPhysicsSubsystemBridges(
                         if(slotIdx >= scratch.envFluidSlotCache.size())
                             scratch.envFluidSlotCache.resize(slotIdx + 1u);
                         if(cacheEnvFields){
-                            if(slotIdx >= envScratch.fluids.size())
-                                envScratch.fluids.resize(slotIdx + 1u);
-                            StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, true, world, physicsWorld, scheduler, envScratch, scratch, scratch.envFluidSlotCache[slotIdx], fvc, envScratch.fluids[slotIdx]);
+                            EnsureEnvVectorSlot<FluidVolume>(slotIdx, envScratch.fluids);
+                            StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, world, physicsWorld, scheduler, envScratch, scratch, scratch.envFluidSlotCache[slotIdx], fvc, envScratch.fluids[slotIdx]);
                             scratch.envFluidEntitiesScratch.push_back(ent);
                         }
                         else{
-                            if(slotIdx >= scratch.envFluidStepScratch.size())
-                                scratch.envFluidStepScratch.resize(slotIdx + 1u);
-                            StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, false, world, physicsWorld, scheduler, envScratch, scratch, scratch.envFluidSlotCache[slotIdx], fvc, scratch.envFluidStepScratch[slotIdx]);
+                            EnsureEnvVectorSlot<FluidVolume>(slotIdx, scratch.envFluidStepScratch);
+                            StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, false, world, physicsWorld, scheduler, envScratch, scratch, scratch.envFluidSlotCache[slotIdx], fvc, scratch.envFluidStepScratch[slotIdx]);
                         }
                     }
                 );
@@ -3256,17 +3131,14 @@ void StepEcsPhysicsSubsystemBridges(
                         }
                         const usize slotIdx = activeFieldCount;
                         ++activeFieldCount;
-                        if(slotIdx >= scratch.envForceFieldSlotCache.size())
-                            scratch.envForceFieldSlotCache.resize(slotIdx + 1u);
+                        EnsureEnvVectorSlot<EcsEnvForceFieldSlotCache>(slotIdx, scratch.envForceFieldSlotCache);
                         if(cacheEnvFields){
-                            if(slotIdx >= envScratch.forceFields.size())
-                                envScratch.forceFields.resize(slotIdx + 1u);
-                            StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, true, gravEpoch, world, physicsWorld, scheduler, scratch, scratch.envForceFieldSlotCache[slotIdx], envScratch.forceFields[slotIdx]);
+                            EnsureEnvVectorSlot<ForceField>(slotIdx, envScratch.forceFields);
+                            StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, gravEpoch, world, physicsWorld, scheduler, scratch, scratch.envForceFieldSlotCache[slotIdx], envScratch.forceFields[slotIdx]);
                         }
                         else{
-                            if(slotIdx >= scratch.envForceFieldStepScratch.size())
-                                scratch.envForceFieldStepScratch.resize(slotIdx + 1u);
-                            StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, false, gravEpoch, world, physicsWorld, scheduler, scratch, scratch.envForceFieldSlotCache[slotIdx], scratch.envForceFieldStepScratch[slotIdx]);
+                            EnsureEnvVectorSlot<ForceField>(slotIdx, scratch.envForceFieldStepScratch);
+                            StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, false, gravEpoch, world, physicsWorld, scheduler, scratch, scratch.envForceFieldSlotCache[slotIdx], scratch.envForceFieldStepScratch[slotIdx]);
                         }
                     }
                 );
@@ -3333,15 +3205,7 @@ void StepEcsPhysicsSubsystemBridges(
                     syncState.syncedDefSig = curDefSig;
                     syncState.syncedCollisionLayer = cc.collisionLayer;
                     syncState.hasSyncedDef = true;
-                    syncState.prevPosition = cc.controller.position;
-                    syncState.prevRotation = cc.controller.rotation;
-                    syncState.currPosition = cc.controller.position;
-                    syncState.currRotation = cc.controller.rotation;
-                    syncState.hasPrevSnapshot = true;
-                    syncState.prevGroundState = CharacterGroundState::InAir;
-                    syncState.prevGroundBodyId = BodyId();
-                    syncState.prevHitCeiling = false;
-                    syncState.hasPrevGroundState = true;
+                    ResetEcsCharacterSyncSnapshot(cc.controller, syncState);
                 }
                 else{
                     EcsWorldPose scalePose;
@@ -3372,15 +3236,7 @@ void StepEcsPhysicsSubsystemBridges(
                         cc.controller.groundState = CharacterGroundState::InAir;
                         cc.controller.groundVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
                         cc.controller.platformInheritedVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-                        syncState.prevPosition = cc.controller.position;
-                        syncState.prevRotation = cc.controller.rotation;
-                        syncState.currPosition = cc.controller.position;
-                        syncState.currRotation = cc.controller.rotation;
-                        syncState.hasPrevSnapshot = true;
-                        syncState.prevGroundState = CharacterGroundState::InAir;
-                        syncState.prevGroundBodyId = BodyId();
-                        syncState.prevHitCeiling = false;
-                        syncState.hasPrevGroundState = true;
+                        ResetEcsCharacterSyncSnapshot(cc.controller, syncState);
                         cc.syncFromTransform = false;
                     }
                     else{

@@ -2386,6 +2386,61 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return SerializeFullPhysicsSnapshot(this.m_physicsWorld, bundle, outBytes);
     }
 
+    private void writeBackSubsystemPoses(
+        in b8 interpolateTransforms,
+        in f32 alpha,
+        in b8 syncVehicleArticulation,
+        in b8 hasAnyPhysicsParents,
+        mut World world
+    ){
+        WriteBackEcsRagdollRootPoses(
+            this.m_physicsWorld,
+            this.m_scopedNames,
+            this.m_activeRagdolls,
+            this.m_bodyTransformSnapshots,
+            this.m_bodyTransformSnapshotMeta,
+            interpolateTransforms,
+            alpha,
+            hasAnyPhysicsParents,
+            world,
+            this.m_syncScratch
+        );
+        WriteBackEcsVehicleWheelPoses(
+            this.m_physicsWorld,
+            this.m_scopedNames,
+            this.m_bodyTransformSnapshots,
+            this.m_bodyTransformSnapshotMeta,
+            interpolateTransforms,
+            alpha,
+            syncVehicleArticulation,
+            hasAnyPhysicsParents,
+            world,
+            this.m_syncScratch
+        );
+        WriteBackEcsArticulationPoses(
+            this.m_physicsWorld,
+            this.m_scopedNames,
+            this.m_bodyIndexToEntity,
+            interpolateTransforms,
+            alpha,
+            syncVehicleArticulation,
+            hasAnyPhysicsParents,
+            world,
+            this.m_syncScratch
+        );
+        WriteBackEcsFracturePoses(
+            this.m_physicsWorld,
+            this.m_activeFractures,
+            this.m_bodyTransformSnapshots,
+            this.m_bodyTransformSnapshotMeta,
+            interpolateTransforms,
+            alpha,
+            hasAnyPhysicsParents,
+            world,
+            this.m_syncScratch
+        );
+    }
+
     public b8 restoreWorldSnapshot(in Span<u8> bytes){
         PhysicsSubsystemsBundle bundle;
         if(!RestoreFullPhysicsSnapshot(bytes, this.m_physicsWorld, bundle))
@@ -2714,19 +2769,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                 rc.initialized = true;
                 rc.dirty = false;
                 EcsTrackedRagdoll tracked;
-                tracked.syncedMode = rc.mode;
-                tracked.syncedAutoExcludeInitialOverlaps = rc.autoExcludeInitialOverlaps;
-                tracked.syncedKinematic = rc.kinematic;
-                tracked.syncedKinematicMask = rc.boneKinematicMask;
-                tracked.syncedEnableSelfCollision = rc.enableSelfCollision;
-                tracked.syncedDisabledSelfCollisionPairs = rc.disabledSelfCollisionPairs;
-                tracked.syncedCollisionLayer = rc.collisionLayer;
-                tracked.syncedRagdollAsset = rc.ragdollAsset.name();
-                tracked.syncedMaterialAsset = rc.materialAsset.name();
-                tracked.syncedBoneMaterialAssets.resize(rc.boneMaterialAssets.size());
-                for(usize bi = 0u; bi < rc.boneMaterialAssets.size(); ++bi)
-                    tracked.syncedBoneMaterialAssets[bi] = rc.boneMaterialAssets[bi].name();
-                ComputeRagdollBoneToJointOffsetsFromDef(rc, tracked.boneToJointLocalOffsets);
+                InitTrackedRagdollFromComponent(rc, tracked);
                 RegisterTrackedRagdollSlots(
                     entity,
                     rc.instance,
@@ -2973,52 +3016,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             }
         }
 
-        WriteBackEcsRagdollRootPoses(
-            this.m_physicsWorld,
-            this.m_scopedNames,
-            this.m_activeRagdolls,
-            this.m_bodyTransformSnapshots,
-            this.m_bodyTransformSnapshotMeta,
-            false,
-            1.0f,
-            this.m_hasAnyPhysicsParents,
-            this.m_world,
-            this.m_syncScratch
-        );
-        WriteBackEcsVehicleWheelPoses(
-            this.m_physicsWorld,
-            this.m_scopedNames,
-            this.m_bodyTransformSnapshots,
-            this.m_bodyTransformSnapshotMeta,
-            false,
-            1.0f,
-            true,
-            this.m_hasAnyPhysicsParents,
-            this.m_world,
-            this.m_syncScratch
-        );
-        WriteBackEcsArticulationPoses(
-            this.m_physicsWorld,
-            this.m_scopedNames,
-            this.m_bodyIndexToEntity,
-            false,
-            1.0f,
-            true,
-            this.m_hasAnyPhysicsParents,
-            this.m_world,
-            this.m_syncScratch
-        );
-        WriteBackEcsFracturePoses(
-            this.m_physicsWorld,
-            this.m_activeFractures,
-            this.m_bodyTransformSnapshots,
-            this.m_bodyTransformSnapshotMeta,
-            false,
-            1.0f,
-            this.m_hasAnyPhysicsParents,
-            this.m_world,
-            this.m_syncScratch
-        );
+        this.writeBackSubsystemPoses(false, 1.0f, true, this.m_hasAnyPhysicsParents, this.m_world);
 
         this.m_physicsWorld.consumePendingEndEvents(this.m_frameContactEndEvents, this.m_frameSensorEndEvents);
         this.m_physicsWorld.consumePendingWakeEvents(this.m_frameBodyWakeEvents);
@@ -4464,52 +4462,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                         this.m_bodyTransformSnapshotMeta
                     );
                 }
-                WriteBackEcsRagdollRootPoses(
-                    this.m_physicsWorld,
-                    this.m_scopedNames,
-                    this.m_activeRagdolls,
-                    this.m_bodyTransformSnapshots,
-                    this.m_bodyTransformSnapshotMeta,
-                    interpolateTransforms,
-                    this.m_interpolationAlpha,
-                    hasAnyPhysicsParents,
-                    world,
-                    this.m_syncScratch
-                );
-                WriteBackEcsVehicleWheelPoses(
-                    this.m_physicsWorld,
-                    this.m_scopedNames,
-                    this.m_bodyTransformSnapshots,
-                    this.m_bodyTransformSnapshotMeta,
-                    interpolateTransforms,
-                    this.m_interpolationAlpha,
-                    true,
-                    hasAnyPhysicsParents,
-                    world,
-                    this.m_syncScratch
-                );
-                WriteBackEcsArticulationPoses(
-                    this.m_physicsWorld,
-                    this.m_scopedNames,
-                    this.m_bodyIndexToEntity,
-                    interpolateTransforms,
-                    this.m_interpolationAlpha,
-                    true,
-                    hasAnyPhysicsParents,
-                    world,
-                    this.m_syncScratch
-                );
-                WriteBackEcsFracturePoses(
-                    this.m_physicsWorld,
-                    this.m_activeFractures,
-                    this.m_bodyTransformSnapshots,
-                    this.m_bodyTransformSnapshotMeta,
-                    interpolateTransforms,
-                    this.m_interpolationAlpha,
-                    hasAnyPhysicsParents,
-                    world,
-                    this.m_syncScratch
-                );
+                this.writeBackSubsystemPoses(interpolateTransforms, this.m_interpolationAlpha, true, hasAnyPhysicsParents, world);
                 if(interpolateTransforms)
                     ApplyInterpolatedCharacterTransformsToEcs(this.m_syncScratch.characterSyncStates, this.m_interpolationAlpha, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache);
             }
@@ -4529,52 +4482,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                     this.m_syncScratch
                 );
                 ApplyInterpolatedCharacterTransformsToEcs(this.m_syncScratch.characterSyncStates, this.m_interpolationAlpha, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache);
-                WriteBackEcsRagdollRootPoses(
-                    this.m_physicsWorld,
-                    this.m_scopedNames,
-                    this.m_activeRagdolls,
-                    this.m_bodyTransformSnapshots,
-                    this.m_bodyTransformSnapshotMeta,
-                    true,
-                    this.m_interpolationAlpha,
-                    hasAnyPhysicsParents,
-                    world,
-                    this.m_syncScratch
-                );
-                WriteBackEcsVehicleWheelPoses(
-                    this.m_physicsWorld,
-                    this.m_scopedNames,
-                    this.m_bodyTransformSnapshots,
-                    this.m_bodyTransformSnapshotMeta,
-                    true,
-                    this.m_interpolationAlpha,
-                    false,
-                    hasAnyPhysicsParents,
-                    world,
-                    this.m_syncScratch
-                );
-                WriteBackEcsArticulationPoses(
-                    this.m_physicsWorld,
-                    this.m_scopedNames,
-                    this.m_bodyIndexToEntity,
-                    true,
-                    this.m_interpolationAlpha,
-                    false,
-                    hasAnyPhysicsParents,
-                    world,
-                    this.m_syncScratch
-                );
-                WriteBackEcsFracturePoses(
-                    this.m_physicsWorld,
-                    this.m_activeFractures,
-                    this.m_bodyTransformSnapshots,
-                    this.m_bodyTransformSnapshotMeta,
-                    true,
-                    this.m_interpolationAlpha,
-                    hasAnyPhysicsParents,
-                    world,
-                    this.m_syncScratch
-                );
+                this.writeBackSubsystemPoses(true, this.m_interpolationAlpha, false, hasAnyPhysicsParents, world);
             }
         }
 

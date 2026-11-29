@@ -2613,17 +2613,6 @@ b8 ClipTriangleMeshByPlaneNegOnlyWithOptions(
     return outNegMesh.indices.size() >= 3u;
 }
 
-b8 ClipTriangleMeshByPlaneNegOnly(
-    in FractureChunkMesh inMesh,
-    in VectorSingle planeN,
-    in f32 planeD,
-    in f32 interiorUvScale,
-    mut FractureMeshClipScratch scratch,
-    mut FractureChunkMesh outNegMesh
-){
-    return ClipTriangleMeshByPlaneNegOnlyWithOptions(inMesh, planeN, planeD, interiorUvScale, true, scratch, outNegMesh);
-}
-
 void ComputeChunkMeshSpatialBounds(
     in Span<f32x3u> positions,
     in VectorSingle siteOrigin,

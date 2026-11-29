@@ -543,7 +543,7 @@ Expected<ForceFieldComponentCookEntry> ParseForceFieldComponentCookMetadata(in N
             if(key == "obb_center"){
                 VectorSingle v(0.0f);
                 if(!DecodePhysicsFloat3Value(file, fieldVal, s_ForceFieldComponentDiagnosticPrefix, key, v)) return false;
-                f.obbCenter = f32x4(v, 0.0f);
+                f.setSphereCenter(v);
                 return true;
             }
             if(key == "obb_half_extents"){

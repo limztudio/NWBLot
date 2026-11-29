@@ -1320,6 +1320,7 @@ f32 ComputeShapeGeometricVolumeInternal(
     in Vector<CompoundShape> compoundShapes,
     in Vector<ScaledShape> scaledShapes,
     in Vector<SdfShape> sdfShapes,
+    in Vector<ChainShape> chainShapes,
     in u32 depth
 ){
     if(depth >= 8u)
@@ -1434,6 +1435,20 @@ f32 ComputeShapeGeometricVolumeInternal(
         else
             vol = ComputeSdfVolume(sdf);
     }
+    else if(curType == ShapeType::Chain && curIdx < chainShapes.size()){
+        in ChainShape chain = chainShapes[curIdx];
+        if(chain.isValid()){
+            const usize segCount = chain.segmentCount();
+            const usize vCount = chain.vertices.size();
+            f32 segLenTotal = 0.0f;
+            for(usize si = 0u; si < segCount; ++si){
+                const usize nextIdx = (si + 1u) % vCount;
+                segLenTotal += Vector3Length(VectorSingle(chain.vertices[nextIdx], 0.0f) - VectorSingle(chain.vertices[si], 0.0f)).x;
+            }
+            const f32 r = Max(chain.radius, 0.01f);
+            vol = s_Pi * r * r * Max(segLenTotal, 0.02f);
+        }
+    }
     else if(curType == ShapeType::Compound && curIdx < compoundShapes.size()){
         in CompoundShape comp = compoundShapes[curIdx];
         if(comp.cachedBuoyancyVolume >= 0.0f){
@@ -1442,7 +1457,7 @@ f32 ComputeShapeGeometricVolumeInternal(
         else{
             for(usize ci = 0u; ci < comp.children.size(); ++ci){
                 in CompoundSubShape sub = comp.children[ci];
-                vol += ComputeShapeGeometricVolumeInternal(sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, sdfShapes, curDepth + 1u);
+                vol += ComputeShapeGeometricVolumeInternal(sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, sdfShapes, chainShapes, curDepth + 1u);
             }
         }
     }
@@ -1456,12 +1471,13 @@ f32 ComputeCompoundGeometricVolume(
     in Vector<HeightfieldShape> heightfieldShapes,
     in Vector<CompoundShape> compoundShapes,
     in Vector<ScaledShape> scaledShapes,
-    in Vector<SdfShape> sdfShapes
+    in Vector<SdfShape> sdfShapes,
+    in Vector<ChainShape> chainShapes
 ){
     f32 vol = 0.0f;
     for(usize ci = 0u; ci < compound.children.size(); ++ci){
         in CompoundSubShape sub = compound.children[ci];
-        vol += ComputeShapeGeometricVolumeInternal(sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, sdfShapes, 1u);
+        vol += ComputeShapeGeometricVolumeInternal(sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, sdfShapes, chainShapes, 1u);
     }
     return vol;
 }
@@ -5741,66 +5757,6 @@ void CombineResolvedSurfaceMaterialsCore(
         outAnisotropicFriction = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
         outFrictionDirection = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     }
-}
-
-void CombineResolvedSurfaceMaterialsValues(
-    in SurfaceMaterial matA,
-    in VectorSingle rotA,
-    in SurfaceMaterial matB,
-    in VectorSingle rotB,
-    mut Contact outContact
-){
-    VectorSingle sv(outContact.surfaceVelocity);
-    VectorSingle af(outContact.anisotropicFriction);
-    VectorSingle fd(outContact.frictionDirection);
-    CombineResolvedSurfaceMaterialsCore(
-        matA,
-        rotA,
-        matB,
-        rotB,
-        outContact.friction,
-        outContact.staticFriction,
-        outContact.restitution,
-        outContact.rollingResistance,
-        outContact.tangentSpeed,
-        sv,
-        af,
-        fd,
-        outContact.flags
-    );
-    outContact.surfaceVelocity = f32x4(sv);
-    outContact.anisotropicFriction = f32x4(af);
-    outContact.frictionDirection = f32x4(fd);
-}
-
-void CombineResolvedSurfaceMaterialsIntoExtra(
-    in SurfaceMaterial matA,
-    in VectorSingle rotA,
-    in SurfaceMaterial matB,
-    in VectorSingle rotB,
-    mut ExtraManifoldRecord outRec
-){
-    VectorSingle sv(outRec.surfaceVelocity);
-    VectorSingle af(outRec.anisotropicFriction);
-    VectorSingle fd(outRec.frictionDirection);
-    CombineResolvedSurfaceMaterialsCore(
-        matA,
-        rotA,
-        matB,
-        rotB,
-        outRec.friction,
-        outRec.staticFriction,
-        outRec.restitution,
-        outRec.rollingResistance,
-        outRec.tangentSpeed,
-        sv,
-        af,
-        fd,
-        outRec.flags
-    );
-    outRec.surfaceVelocity = f32x4(sv);
-    outRec.anisotropicFriction = f32x4(af);
-    outRec.frictionDirection = f32x4(fd);
 }
 
 u32 EncodeContactKey(in u32 contactId, in u32 edgeIndex){

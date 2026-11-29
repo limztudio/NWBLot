@@ -1312,9 +1312,10 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const float boundRadius = length(localH) + 1.0e-3f;
         const float areaEst = 2.0f * (localH.x * localH.z + localH.x * localH.y + localH.y * localH.z);
 
-        const float3 bodyXAxis = nwbPhysicsQuatRotate(float3(1.0f, 0.0f, 0.0f), sim.rotation);
-        const float3 bodyYAxis = nwbPhysicsQuatRotate(float3(0.0f, 1.0f, 0.0f), sim.rotation);
-        const float3 bodyZAxis = nwbPhysicsQuatRotate(float3(0.0f, 0.0f, 1.0f), sim.rotation);
+        float3 bodyXAxis;
+        float3 bodyYAxis;
+        float3 bodyZAxis;
+        nwbPhysicsQuatToAxes(sim.rotation, bodyXAxis, bodyYAxis, bodyZAxis);
 
         float3 addForce = float3(0.0f, 0.0f, 0.0f);
         float3 addTorque = float3(0.0f, 0.0f, 0.0f);
@@ -1696,17 +1697,6 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         posInvMass.xyz += newVel * h;
         g_NwbPhysicsFloat4Buffers[pSlot][tid] = posInvMass;
         g_NwbPhysicsSoftParticleStateBuffers[stateSlot][tid] = st;
-        return;
-    }
-
-    if(mode == NWB_PHYSICS_SUBSYS_MODE_SOFT_RESET_LAMBDAS){
-        const uint conSlot = g_NwbPhysicsPushConstants.slots0.x;
-        if(flags == 0u)
-            g_NwbPhysicsSoftDistConstraintBuffers[conSlot][idx].restCompLambdaPad.z = 0.0f;
-        else if(flags == 1u)
-            g_NwbPhysicsSoftVolConstraintBuffers[conSlot][idx].restCompLambdaPad.z = 0.0f;
-        else
-            g_NwbPhysicsSoftBendConstraintBuffers[conSlot][idx].restAngleCompLambdaPad.z = 0.0f;
         return;
     }
 

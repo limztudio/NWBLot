@@ -161,11 +161,6 @@ u64 FluidHashU32SampleSig(in Vector<u32> idx){
     return h;
 }
 
-f32 FluidPointAabbDistSq(in VectorSingle p, in VectorSingle bMin, in VectorSingle bMax){
-    const VectorSingle clamped = Clamp(p, bMin, bMax);
-    return Vector3LengthSq(VectorSingle(p - clamped, 0.0f)).x;
-}
-
 void FluidStepDynamicWaveVelSpan(
     in Vector<f32> waveHeights,
     mut Vector<f32> waveVelocities,
@@ -848,52 +843,9 @@ class FluidVolume{
         }
     }
 
-    public void stepDynamicWaveGrid(in f32 dt){
+    private void stepDynamicWaveGridImpl(in f32 dt, in b8 useParallel, mut CpuTaskScheduler cpuScheduler){
         if(!this.hasDynamicWaveGrid() || dt <= 0.0f)
             return;
-        this.ensureDynamicWaveGridAllocated();
-        const u32 nx = this.waveGridDimX;
-        const u32 nz = this.waveGridDimZ;
-        const f32 safeCell = Max(1.0e-3f, this.waveGridCellSize);
-        const f32 maxAmp = Max(0.05f, this.waveMaxAmplitude);
-        const f32 rawSteps = Ceil(VectorSingle((Max(0.0f, this.waveGridSpeed) * dt) / (0.4f * safeCell))).x;
-        const u32 subSteps = Clamp(cast<u32>(rawSteps), 1u, 16u);
-        const f32 subDt = dt / cast<f32>(subSteps);
-        const f32 maxC = (0.45f * safeCell) / Max(1.0e-5f, subDt);
-        const f32 effC = Min(Max(0.0f, this.waveGridSpeed), maxC);
-        const f32 c2InvH2 = (effC * effC) / (safeCell * safeCell);
-        const f32 damp = Max(0.0f, this.waveDamping);
-        const usize rowStride = cast<usize>(nx);
-        const f32 c2InvH2Dt = c2InvH2 * subDt;
-        const f32 dampInterior = Max(0.0f, 1.0f - damp * subDt);
-        const f32 dampEdge = Max(0.0f, 1.0f - Max(damp * 3.0f, 1.5f) * subDt);
-        const VectorSingle vC2Dt(c2InvH2Dt);
-        const VectorSingle vDampInt(dampInterior);
-        const VectorSingle vDampEdge(dampEdge);
-        const VectorSingle vFour(4.0f);
-        const VectorSingle vSubDt(subDt);
-        const VectorSingle vNegMaxAmp(-maxAmp);
-        const VectorSingle vMaxAmp(maxAmp);
-        f32 peakAbs = 0.0f;
-
-        for(u32 stepIdx = 0u; stepIdx < subSteps; ++stepIdx){
-            for(u32 iz = 1u; iz + 1u < nz; ++iz)
-                FluidStepDynamicWaveRowVel(this.waveHeights, this.waveVelocities, iz, nx, nz, rowStride, c2InvH2Dt, dampInterior, dampEdge, vC2Dt, vDampInt, vDampEdge, vFour);
-            peakAbs = 0.0f;
-            for(u32 iz = 1u; iz + 1u < nz; ++iz)
-                peakAbs = Max(peakAbs, FluidStepDynamicWaveRowHeights(this.waveHeights, this.waveVelocities, iz, nx, rowStride, subDt, maxAmp, vSubDt, vNegMaxAmp, vMaxAmp));
-            this.stepDynamicWaveBoundaries(nx, nz, rowStride, effC, subDt, safeCell, dampEdge, maxAmp);
-        }
-        this.m_waveGridPeakAbs = peakAbs;
-    }
-
-    public void stepDynamicWaveGridWithScheduler(in f32 dt, mut CpuTaskScheduler cpuScheduler){
-        if(!this.hasDynamicWaveGrid() || dt <= 0.0f)
-            return;
-        if(!cpuScheduler.isParallelEnabled() || (this.waveGridDimX * this.waveGridDimZ) < 1024u || this.waveGridDimZ <= 4u){
-            this.stepDynamicWaveGrid(dt);
-            return;
-        }
         this.ensureDynamicWaveGridAllocated();
         const u32 nx = this.waveGridDimX;
         const u32 nz = this.waveGridDimZ;
@@ -918,7 +870,7 @@ class FluidVolume{
         const VectorSingle vNegMaxAmp(-maxAmp);
         const VectorSingle vMaxAmp(maxAmp);
         const usize endRow = cast<usize>(nz - 1u);
-        if(this.m_waveRowPeaksScratch.size() < endRow)
+        if(useParallel && this.m_waveRowPeaksScratch.size() < endRow)
             this.m_waveRowPeaksScratch.resize(endRow, 0.0f);
 
         in Vector<f32> heightsRef = this.waveHeights;
@@ -929,30 +881,39 @@ class FluidVolume{
         f32 peakAbs = 0.0f;
 
         for(u32 stepIdx = 0u; stepIdx < subSteps; ++stepIdx){
-            const auto velRes = cpuScheduler.parallelFor(
-                1u,
-                endRow,
-                4u,
-                lambda[in heightsRef, mut velMut, in nx, in nz, in rowStride, in c2InvH2Dt, in dampInterior, in dampEdge, in vC2Dt, in vDampInt, in vDampEdge, in vFour](in usize rowIdx) -> void{
-                    FluidStepDynamicWaveRowVel(heightsRef, velMut, cast<u32>(rowIdx), nx, nz, rowStride, c2InvH2Dt, dampInterior, dampEdge, vC2Dt, vDampInt, vDampEdge, vFour);
-                },
-                CpuTaskOptions()
-            );
-            if(!velRes.has_value()){
+            b8 parallelVelOk = false;
+            if(useParallel){
+                const auto velRes = cpuScheduler.parallelFor(
+                    1u,
+                    endRow,
+                    4u,
+                    lambda[in heightsRef, mut velMut, in nx, in nz, in rowStride, in c2InvH2Dt, in dampInterior, in dampEdge, in vC2Dt, in vDampInt, in vDampEdge, in vFour](in usize rowIdx) -> void{
+                        FluidStepDynamicWaveRowVel(heightsRef, velMut, cast<u32>(rowIdx), nx, nz, rowStride, c2InvH2Dt, dampInterior, dampEdge, vC2Dt, vDampInt, vDampEdge, vFour);
+                    },
+                    CpuTaskOptions()
+                );
+                parallelVelOk = velRes.has_value();
+            }
+            if(!parallelVelOk){
                 for(u32 iz = 1u; iz + 1u < nz; ++iz)
                     FluidStepDynamicWaveRowVel(this.waveHeights, this.waveVelocities, iz, nx, nz, rowStride, c2InvH2Dt, dampInterior, dampEdge, vC2Dt, vDampInt, vDampEdge, vFour);
             }
-            const auto hRes = cpuScheduler.parallelFor(
-                1u,
-                endRow,
-                4u,
-                lambda[mut heightsMut, in velRef, mut rowPeaksMut, in nx, in rowStride, in subDt, in maxAmp, in vSubDt, in vNegMaxAmp, in vMaxAmp](in usize rowIdx) -> void{
-                    rowPeaksMut[rowIdx] = FluidStepDynamicWaveRowHeights(heightsMut, velRef, cast<u32>(rowIdx), nx, rowStride, subDt, maxAmp, vSubDt, vNegMaxAmp, vMaxAmp);
-                },
-                CpuTaskOptions()
-            );
+
+            b8 parallelHeightOk = false;
+            if(useParallel){
+                const auto hRes = cpuScheduler.parallelFor(
+                    1u,
+                    endRow,
+                    4u,
+                    lambda[mut heightsMut, in velRef, mut rowPeaksMut, in nx, in rowStride, in subDt, in maxAmp, in vSubDt, in vNegMaxAmp, in vMaxAmp](in usize rowIdx) -> void{
+                        rowPeaksMut[rowIdx] = FluidStepDynamicWaveRowHeights(heightsMut, velRef, cast<u32>(rowIdx), nx, rowStride, subDt, maxAmp, vSubDt, vNegMaxAmp, vMaxAmp);
+                    },
+                    CpuTaskOptions()
+                );
+                parallelHeightOk = hRes.has_value();
+            }
             peakAbs = 0.0f;
-            if(hRes.has_value()){
+            if(parallelHeightOk){
                 for(u32 iz = 1u; iz + 1u < nz; ++iz)
                     peakAbs = Max(peakAbs, this.m_waveRowPeaksScratch[iz]);
             }
@@ -963,6 +924,16 @@ class FluidVolume{
             this.stepDynamicWaveBoundaries(nx, nz, rowStride, effC, subDt, safeCell, dampEdge, maxAmp);
         }
         this.m_waveGridPeakAbs = peakAbs;
+    }
+
+    public void stepDynamicWaveGrid(in f32 dt){
+        CpuTaskScheduler seqScheduler(0u);
+        this.stepDynamicWaveGridImpl(dt, false, seqScheduler);
+    }
+
+    public void stepDynamicWaveGridWithScheduler(in f32 dt, mut CpuTaskScheduler cpuScheduler){
+        const b8 useParallel = cpuScheduler.isParallelEnabled() && (this.waveGridDimX * this.waveGridDimZ) >= 1024u && this.waveGridDimZ > 4u;
+        this.stepDynamicWaveGridImpl(dt, useParallel, cpuScheduler);
     }
 
     public void sampleDynamicWaveHeightAndGrad(in VectorSingle p, in VectorSingle t1, in VectorSingle t2, mut f32 outHeight, mut f32 outDhDt1, mut f32 outDhDt2)const{
@@ -1426,7 +1397,7 @@ class FluidVolume{
                     const b8 r0 = FluidRayIntersectsPositiveAabb(pL, invD0, nMin, nMax);
                     const b8 r1 = FluidRayIntersectsPositiveAabb(pL, invD1, nMin, nMax);
                     const b8 r2 = FluidRayIntersectsPositiveAabb(pL, invD2, nMin, nMax);
-                    const f32 boxDSq = FluidPointAabbDistSq(pL, nMin, nMax);
+                    const f32 boxDSq = PointAabbDistSqValues(pL, nMin, nMax);
                     if(!r0 && !r1 && !r2 && boxDSq >= minDistSq)
                         continue;
                     if(node.left == s_NullIndex){
@@ -1438,7 +1409,7 @@ class FluidVolume{
                             const b8 tr0 = FluidRayIntersectsPositiveAabb(pL, invD0, tMin, tMax);
                             const b8 tr1 = FluidRayIntersectsPositiveAabb(pL, invD1, tMin, tMax);
                             const b8 tr2 = FluidRayIntersectsPositiveAabb(pL, invD2, tMin, tMax);
-                            const f32 triBoxDSq = FluidPointAabbDistSq(pL, tMin, tMax);
+                            const f32 triBoxDSq = PointAabbDistSqValues(pL, tMin, tMax);
                             if(!tr0 && !tr1 && !tr2 && triBoxDSq >= minDistSq)
                                 continue;
                             const u32 i0 = this.meshIndices[ti * 3u + 0u];
@@ -1553,7 +1524,7 @@ class FluidVolume{
                 while(sp > 0u){
                     --sp;
                     in FlatBvhNode node = this.m_cachedBvhNodes[bvhStack[sp]];
-                    if(FluidPointAabbDistSq(p, VectorSingle(node.bMin), VectorSingle(node.bMax)) >= bestSegDistSq)
+                    if(PointAabbDistSqValues(p, VectorSingle(node.bMin), VectorSingle(node.bMax)) >= bestSegDistSq)
                         continue;
                     if(node.left == s_NullIndex){
                         const usize lEnd = cast<usize>(node.primStart + node.primCount);
@@ -1572,8 +1543,8 @@ class FluidVolume{
                         }
                     }
                     else{
-                        const f32 dL = FluidPointAabbDistSq(p, VectorSingle(this.m_cachedBvhNodes[node.left].bMin), VectorSingle(this.m_cachedBvhNodes[node.left].bMax));
-                        const f32 dR = FluidPointAabbDistSq(p, VectorSingle(this.m_cachedBvhNodes[node.right].bMin), VectorSingle(this.m_cachedBvhNodes[node.right].bMax));
+                        const f32 dL = PointAabbDistSqValues(p, VectorSingle(this.m_cachedBvhNodes[node.left].bMin), VectorSingle(this.m_cachedBvhNodes[node.left].bMax));
+                        const f32 dR = PointAabbDistSqValues(p, VectorSingle(this.m_cachedBvhNodes[node.right].bMin), VectorSingle(this.m_cachedBvhNodes[node.right].bMax));
                         if(dL < dR){
                             if(dR < bestSegDistSq && sp < 64u){ bvhStack[sp] = node.right; ++sp; }
                             if(dL < bestSegDistSq && sp < 64u){ bvhStack[sp] = node.left; ++sp; }
@@ -1947,7 +1918,7 @@ class ForceField{
             this.bounds.lowerBound = f32x4(VectorSingle(this.bounds.lowerBound) + d, 0.0f);
             this.bounds.upperBound = f32x4(VectorSingle(this.bounds.upperBound) + d, 0.0f);
         }
-        if(this.shape == ForceFieldShape::Obb || this.hasExplicitCenter || Vector3LengthSq(VectorSingle(this.obbCenter, 0.0f)).x > 0.0f)
+        if(this.shape == ForceFieldShape::Obb || this.hasExplicitCenter)
             this.obbCenter = f32x4(VectorSingle(this.obbCenter, 0.0f) + d, this.obbCenter.w);
         this.capsulePointA = f32x4(VectorSingle(this.capsulePointA, 0.0f) + d, this.capsulePointA.w);
         this.capsulePointB = f32x4(VectorSingle(this.capsulePointB, 0.0f) + d, this.capsulePointB.w);
@@ -1961,7 +1932,7 @@ class ForceField{
     }
 
     public VectorSingle sphereShapeCenter()const{
-        if(this.hasExplicitCenter || Vector3LengthSq(VectorSingle(this.obbCenter, 0.0f)).x > 0.0f)
+        if(this.hasExplicitCenter)
             return VectorSingle(this.obbCenter, 0.0f);
         if(
             this.type == ForceFieldType::PointGravity
@@ -2068,96 +2039,7 @@ b8 BodyMatchesFilter(in PhysicsWorld world, in u32 bodyIdx, in Filter filter){
 
 f32 ComputeBuoyancyShapeVolume(in PhysicsWorld world, in Shape shape, in VectorSingle aabbSpan){
     f32 shapeVol = 0.0f;
-    if(shape.type == ShapeType::Sphere){
-        const f32 r = shape.sphereShape().radius();
-        if(r > 0.0f)
-            shapeVol = (4.0f / 3.0f) * s_Pi * r * r * r;
-    }
-    else if(shape.type == ShapeType::Capsule){
-        const CapsuleShape cap = shape.capsuleShape();
-        const f32 r = cap.radius();
-        if(r > 0.0f){
-            const f32 len = Vector3Length(VectorSingle(cap.center2Vec() - cap.center1(), 0.0f)).x;
-            shapeVol = s_Pi * r * r * (len + (4.0f / 3.0f) * r);
-        }
-    }
-    else if(shape.type == ShapeType::Cylinder){
-        const CylinderShape cyl = shape.cylinderShape();
-        const f32 r = cyl.radius() + cyl.convexRadius();
-        const f32 h = 2.0f * (cyl.halfHeight() + cyl.convexRadius());
-        if(r > 0.0f && h > 0.0f)
-            shapeVol = s_Pi * r * r * h;
-    }
-    else if(shape.type == ShapeType::Cone){
-        const ConeShape cone = shape.coneShape();
-        const f32 r = cone.radius() + cone.convexRadius();
-        const f32 h = 2.0f * (cone.halfHeight() + cone.convexRadius());
-        if(r > 0.0f && h > 0.0f)
-            shapeVol = (s_Pi / 3.0f) * r * r * h;
-    }
-    else if(shape.type == ShapeType::TaperedCapsule){
-        const TaperedCapsuleShape tc = shape.taperedCapsuleShape();
-        const f32 r1 = tc.radius1();
-        const f32 r2 = tc.radius2();
-        if(r1 > 0.0f && r2 > 0.0f){
-            const VectorSingle d = VectorSingle(tc.center2() - tc.center1(), 0.0f);
-            const f32 len = Vector3Length(d).x;
-            if(len <= Abs(VectorSingle(r1 - r2)).x + 1.0e-5f){
-                const f32 mr = Max(r1, r2);
-                shapeVol = (4.0f / 3.0f) * s_Pi * mr * mr * mr;
-            }
-            else{
-                const f32 sinA = Clamp((r1 - r2) / len, -0.99999f, 0.99999f);
-                const f32 cosA = Sqrt(Max(0.0f, 1.0f - sinA * sinA));
-                const f32 h1 = r1 * (1.0f + sinA);
-                const f32 h2 = r2 * (1.0f - sinA);
-                const f32 cap1 = (s_Pi / 3.0f) * h1 * h1 * (3.0f * r1 - h1);
-                const f32 cap2 = (s_Pi / 3.0f) * h2 * h2 * (3.0f * r2 - h2);
-                const f32 ra = r1 * cosA;
-                const f32 rb = r2 * cosA;
-                const f32 frustumH = len + (r2 - r1) * sinA;
-                const f32 frustum = (s_Pi / 3.0f) * frustumH * (ra * ra + ra * rb + rb * rb);
-                shapeVol = cap1 + cap2 + Max(0.0f, frustum);
-            }
-        }
-    }
-    else if(shape.type == ShapeType::Hull && shape.geometryIndex < world.m_hullShapes.size()){
-        in HullShape hull = world.m_hullShapes[shape.geometryIndex];
-        if(hull.cachedBuoyancyVolume >= 0.0f)
-            shapeVol = hull.cachedBuoyancyVolume;
-        else
-            shapeVol = ComputeHullBuoyancyVolume(hull);
-    }
-    else if(shape.type == ShapeType::Plane){
-        const PlaneShape pl = shape.planeShape();
-        if(pl.isFiniteExtent())
-            shapeVol = 4.0f * pl.halfExtent.x * pl.halfExtent.z * 0.02f;
-    }
-    else if(shape.type == ShapeType::Segment){
-        const SegmentShape seg = shape.segmentShape();
-        const f32 len = Vector3Length(VectorSingle(seg.point2() - seg.point1(), 0.0f)).x;
-        shapeVol = s_Pi * 0.01f * 0.01f * Max(len, 0.02f);
-    }
-    else if(shape.type == ShapeType::Mesh && shape.geometryIndex < world.m_meshShapes.size()){
-        in MeshShape mesh = world.m_meshShapes[shape.geometryIndex];
-        if(mesh.cachedBuoyancyVolume >= 0.0f)
-            shapeVol = mesh.cachedBuoyancyVolume;
-        else
-            shapeVol = ComputeMeshBuoyancyVolume(mesh);
-    }
-    else if(shape.type == ShapeType::Heightfield && shape.geometryIndex < world.m_heightfieldShapes.size()){
-        in HeightfieldShape hf = world.m_heightfieldShapes[shape.geometryIndex];
-        if(hf.isValid())
-            shapeVol = cast<f32>(hf.cols - 1u) * hf.cellSizeX() * cast<f32>(hf.rows - 1u) * hf.cellSizeZ() * Max(2.0f * hf.thickness, 0.02f);
-    }
-    else if(shape.type == ShapeType::Compound && shape.geometryIndex < world.m_compoundShapes.size()){
-        in CompoundShape comp = world.m_compoundShapes[shape.geometryIndex];
-        if(comp.cachedBuoyancyVolume >= 0.0f)
-            shapeVol = comp.cachedBuoyancyVolume;
-        else
-            shapeVol = ComputeCompoundGeometricVolume(comp, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_sdfShapes);
-    }
-    else if(shape.type == ShapeType::Scaled && shape.geometryIndex < world.m_scaledShapes.size()){
+    if(shape.type == ShapeType::Scaled && shape.geometryIndex < world.m_scaledShapes.size()){
         in ScaledShape sc = world.m_scaledShapes[shape.geometryIndex];
         if(sc.cachedBuoyancyVolume >= 0.0f){
             shapeVol = sc.cachedBuoyancyVolume;
@@ -2172,26 +2054,21 @@ f32 ComputeBuoyancyShapeVolume(in PhysicsWorld world, in Shape shape, in VectorS
             shapeVol = ComputeBuoyancyShapeVolume(world, childShape, unscaledSpan) * sc.scale.w;
         }
     }
-    else if(shape.type == ShapeType::Chain && shape.geometryIndex < world.m_chainShapes.size()){
-        in ChainShape chain = world.m_chainShapes[shape.geometryIndex];
-        if(chain.isValid()){
-            const usize segCount = chain.segmentCount();
-            const usize vCount = chain.vertices.size();
-            f32 segLenTotal = 0.0f;
-            for(usize si = 0u; si < segCount; ++si){
-                const usize nextIdx = (si + 1u) % vCount;
-                segLenTotal += Vector3Length(VectorSingle(chain.vertices[nextIdx], 0.0f) - VectorSingle(chain.vertices[si], 0.0f)).x;
-            }
-            const f32 r = Max(chain.radius, 0.01f);
-            shapeVol = s_Pi * r * r * Max(segLenTotal, 0.02f);
-        }
-    }
-    else if(shape.type == ShapeType::Sdf && shape.geometryIndex < world.m_sdfShapes.size()){
-        in SdfShape sdf = world.m_sdfShapes[shape.geometryIndex];
-        if(sdf.cachedBuoyancyVolume >= 0.0f)
-            shapeVol = sdf.cachedBuoyancyVolume;
-        else
-            shapeVol = ComputeSdfVolume(sdf);
+    else{
+        shapeVol = ComputeShapeGeometricVolumeInternal(
+            shape.type,
+            VectorSingle(shape.geom0),
+            VectorSingle(shape.geom1),
+            shape.geometryIndex,
+            world.m_hullShapes,
+            world.m_meshShapes,
+            world.m_heightfieldShapes,
+            world.m_compoundShapes,
+            world.m_scaledShapes,
+            world.m_sdfShapes,
+            world.m_chainShapes,
+            0u
+        );
     }
     if(shapeVol <= 1.0e-7f)
         shapeVol = aabbSpan.x * aabbSpan.y * aabbSpan.z * 0.65f;
@@ -2549,18 +2426,7 @@ b8 TryComputeExactPlaneSubmersionForShape(
                 }
             }
             Array<u32, 36u> boxTris;
-            boxTris[0u] = 0u; boxTris[1u] = 2u; boxTris[2u] = 3u;
-            boxTris[3u] = 0u; boxTris[4u] = 3u; boxTris[5u] = 1u;
-            boxTris[6u] = 4u; boxTris[7u] = 5u; boxTris[8u] = 7u;
-            boxTris[9u] = 4u; boxTris[10u] = 7u; boxTris[11u] = 6u;
-            boxTris[12u] = 0u; boxTris[13u] = 1u; boxTris[14u] = 5u;
-            boxTris[15u] = 0u; boxTris[16u] = 5u; boxTris[17u] = 4u;
-            boxTris[18u] = 2u; boxTris[19u] = 6u; boxTris[20u] = 7u;
-            boxTris[21u] = 2u; boxTris[22u] = 7u; boxTris[23u] = 3u;
-            boxTris[24u] = 0u; boxTris[25u] = 4u; boxTris[26u] = 6u;
-            boxTris[27u] = 0u; boxTris[28u] = 6u; boxTris[29u] = 2u;
-            boxTris[30u] = 1u; boxTris[31u] = 3u; boxTris[32u] = 7u;
-            boxTris[33u] = 1u; boxTris[34u] = 7u; boxTris[35u] = 5u;
+            FillUnitBoxTriangleIndices(boxTris);
             for(usize ti = 0u; ti < 12u; ++ti){
                 const u32 i0 = boxTris[ti * 3u + 0u];
                 const u32 i1 = boxTris[ti * 3u + 1u];
@@ -3727,24 +3593,12 @@ FluidSubmersionResult ComputeBodySubmersionEstimateWithNormalAndBasisScratch(
     return res;
 }
 
-FluidSubmersionResult ComputeBodySubmersionEstimateWithNormalScratch(
-    in PhysicsWorld world,
-    in u32 bodyIdx,
-    in FluidVolume fluid,
-    in VectorSingle surfNorm,
-    in f32 timeSec,
-    in b8 trustPreparedCache,
-    mut BuoyancySubmersionScratch scratch
-){
+FluidSubmersionResult ComputeBodySubmersionEstimateWithNormal(in PhysicsWorld world, in u32 bodyIdx, in FluidVolume fluid, in VectorSingle surfNorm, in f32 timeSec){
     VectorSingle waveT1(0.0f);
     VectorSingle waveT2(0.0f);
     fluid.computeSurfaceTangentBasis(surfNorm, waveT1, waveT2);
-    return ComputeBodySubmersionEstimateWithNormalAndBasisScratch(world, bodyIdx, fluid, surfNorm, waveT1, waveT2, timeSec, trustPreparedCache, scratch);
-}
-
-FluidSubmersionResult ComputeBodySubmersionEstimateWithNormal(in PhysicsWorld world, in u32 bodyIdx, in FluidVolume fluid, in VectorSingle surfNorm, in f32 timeSec){
     BuoyancySubmersionScratch scratch;
-    return ComputeBodySubmersionEstimateWithNormalScratch(world, bodyIdx, fluid, surfNorm, timeSec, false, scratch);
+    return ComputeBodySubmersionEstimateWithNormalAndBasisScratch(world, bodyIdx, fluid, surfNorm, waveT1, waveT2, timeSec, false, scratch);
 }
 
 void GatherDynamicEnvironmentCandidateBodyIds(
@@ -4113,7 +3967,8 @@ b8 IsForceFieldPointOccluded(
     in ForceField field,
     in VectorSingle hoistedDir,
     in VectorSingle pos,
-    in BodyId ignoreBodyId
+    in BodyId ignoreBodyId,
+    in ShapeId ignoreShapeId
 ){
     if(!field.enableOcclusion)
         return false;
@@ -4160,6 +4015,7 @@ b8 IsForceFieldPointOccluded(
             rayIn.translation = f32x4(rayTrans, 0.0f);
             rayIn.filter = field.filter;
             rayIn.ignoreBodyId = ignoreBodyId;
+            rayIn.ignoreShapeId = ignoreShapeId;
             rayIn.hitSensors = false;
             const RayCastHit occHit = world.rayCastClosest(rayIn);
             if(occHit.hit && occHit.fraction < 0.985f)
@@ -4195,7 +4051,7 @@ b8 ComputeForceFieldBodyForceDirectWithGravFlag(
     if(field.useBounds && !field.containsPoint(pos))
         return false;
 
-    if(IsForceFieldPointOccluded(world, field, hoistedDir, pos, world.makeBodyId(bodyIdx)))
+    if(IsForceFieldPointOccluded(world, field, hoistedDir, pos, world.makeBodyId(bodyIdx), ShapeId()))
         return false;
 
     const f32 bodyMass = 1.0f / sim.invMass();

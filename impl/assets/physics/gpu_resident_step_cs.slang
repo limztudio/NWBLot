@@ -24,11 +24,11 @@ groupshared uint4 s_BulletShapeMeta[NWB_PHYSICS_RES_TOI_MAX_CACHED_BULLET_SHAPES
 groupshared uint4 s_BulletShapeFilter[NWB_PHYSICS_RES_TOI_MAX_CACHED_BULLET_SHAPES];
 groupshared uint s_LbvhWorkCount;
 groupshared uint s_LbvhWorkNodes[NWB_PHYSICS_WORKGROUP_SIZE];
-groupshared float s_ToiRedT[NWB_PHYSICS_WORKGROUP_SIZE];
-groupshared uint s_ToiRedPi[NWB_PHYSICS_WORKGROUP_SIZE];
-groupshared uint s_ToiRedFallback[NWB_PHYSICS_WORKGROUP_SIZE];
-groupshared uint s_ToiRedFbShapeA[NWB_PHYSICS_WORKGROUP_SIZE];
-groupshared uint s_ToiRedFbShapeB[NWB_PHYSICS_WORKGROUP_SIZE];
+groupshared float s_ToiRedT[NWB_PHYSICS_WORKGROUP_SIZE / 4u];
+groupshared uint s_ToiRedPi[NWB_PHYSICS_WORKGROUP_SIZE / 4u];
+groupshared uint s_ToiRedFallback[NWB_PHYSICS_WORKGROUP_SIZE / 4u];
+groupshared uint s_ToiRedFbShapeA[NWB_PHYSICS_WORKGROUP_SIZE / 4u];
+groupshared uint s_ToiRedFbShapeB[NWB_PHYSICS_WORKGROUP_SIZE / 4u];
 
 bool nwbPhysicsResToiShouldCollide(
     const uint4 metaA,
@@ -125,6 +125,58 @@ void nwbPhysicsResToiTestCandidateShape(
         if(loc < NWB_PHYSICS_RES_TOI_MAX_PAIRS_PER_BULLET)
             s_ToiPairs[loc] = uint3(shapeIdxA, shapeIdxB, bodySlotB);
     }
+}
+
+uint nwbPhysicsResToiVisitLbvhChild(
+    const uint cIdx,
+    const uint leafStart,
+    const uint lbvhNodeSlot,
+    const float3 queryMin,
+    const float3 queryMax,
+    const uint bodySlotA,
+    const uint shStart,
+    const uint shCount,
+    const uint cachedBulletShapeCount,
+    const uint awakeShapeOffset,
+    const uint awakeBodyOffset,
+    const float speculativeDist,
+    const uint shapeSlot,
+    const uint shapeAabbSlot,
+    const uint toiBodySimSlot,
+    const uint bodyMaxRadiusSlot,
+    const uint bulletShapeIdxSlot,
+    const uint nonCollideSlot,
+    const uint nonCollideMask
+){
+    const NwbPhysicsGpuLbvhNode cNode = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][cIdx];
+    if(!all(cNode.minLeft.xyz <= queryMax) || !all(queryMin <= cNode.maxRight.xyz))
+        return NWB_PHYSICS_INVALID_INDEX;
+    if(cIdx >= leafStart){
+        const uint sB = asuint(cNode.minLeft.w);
+        if(sB < awakeShapeOffset){
+            nwbPhysicsResToiTestCandidateShape(
+                sB,
+                queryMin,
+                queryMax,
+                bodySlotA,
+                shStart,
+                shCount,
+                cachedBulletShapeCount,
+                awakeShapeOffset,
+                awakeBodyOffset,
+                speculativeDist,
+                shapeSlot,
+                shapeAabbSlot,
+                toiBodySimSlot,
+                bodyMaxRadiusSlot,
+                bulletShapeIdxSlot,
+                nonCollideSlot,
+                nonCollideMask
+            );
+        }
+        return NWB_PHYSICS_INVALID_INDEX;
+    }
+    return cIdx;
 }
 
 void nwbPhysicsResToiEvalBodyHitState(
@@ -539,36 +591,29 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
                                 const uint childIndices[2] = { asuint(node.minLeft.w), asuint(node.maxRight.w) };
                                 [unroll]
                                 for(uint ci = 0u; ci < 2u; ++ci){
-                                    const uint cIdx = childIndices[ci];
-                                    const NwbPhysicsGpuLbvhNode cNode = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][cIdx];
-                                    if(!all(cNode.minLeft.xyz <= queryMax) || !all(queryMin <= cNode.maxRight.xyz))
-                                        continue;
-                                    if(cIdx >= leafStart){
-                                        const uint sB = asuint(cNode.minLeft.w);
-                                        if(sB < awakeShapeOffset){
-                                            nwbPhysicsResToiTestCandidateShape(
-                                                sB,
-                                                queryMin,
-                                                queryMax,
-                                                bodySlotA,
-                                                shStart,
-                                                shCount,
-                                                cachedBulletShapeCount,
-                                                awakeShapeOffset,
-                                                awakeBodyOffset,
-                                                speculativeDist,
-                                                shapeSlot,
-                                                shapeAabbSlot,
-                                                toiBodySimSlot,
-                                                bodyMaxRadiusSlot,
-                                                bulletShapeIdxSlot,
-                                                nonCollideSlot,
-                                                nonCollideMask
-                                            );
-                                        }
-                                    }
-                                    else{
-                                        wl[tail & (NWB_PHYSICS_WORKGROUP_SIZE - 1u)] = cIdx;
+                                    const uint internalChild = nwbPhysicsResToiVisitLbvhChild(
+                                        childIndices[ci],
+                                        leafStart,
+                                        lbvhNodeSlot,
+                                        queryMin,
+                                        queryMax,
+                                        bodySlotA,
+                                        shStart,
+                                        shCount,
+                                        cachedBulletShapeCount,
+                                        awakeShapeOffset,
+                                        awakeBodyOffset,
+                                        speculativeDist,
+                                        shapeSlot,
+                                        shapeAabbSlot,
+                                        toiBodySimSlot,
+                                        bodyMaxRadiusSlot,
+                                        bulletShapeIdxSlot,
+                                        nonCollideSlot,
+                                        nonCollideMask
+                                    );
+                                    if(internalChild != NWB_PHYSICS_INVALID_INDEX){
+                                        wl[tail & (NWB_PHYSICS_WORKGROUP_SIZE - 1u)] = internalChild;
                                         ++tail;
                                     }
                                 }
@@ -593,37 +638,29 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
                             const uint childIndices[2] = { asuint(node.minLeft.w), asuint(node.maxRight.w) };
                             [unroll]
                             for(uint ci = 0u; ci < 2u; ++ci){
-                                const uint cIdx = childIndices[ci];
-                                const NwbPhysicsGpuLbvhNode cNode = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][cIdx];
-                                if(!all(cNode.minLeft.xyz <= queryMax) || !all(queryMin <= cNode.maxRight.xyz))
-                                    continue;
-                                if(cIdx >= leafStart){
-                                    const uint sB = asuint(cNode.minLeft.w);
-                                    if(sB < awakeShapeOffset){
-                                        nwbPhysicsResToiTestCandidateShape(
-                                            sB,
-                                            queryMin,
-                                            queryMax,
-                                            bodySlotA,
-                                            shStart,
-                                            shCount,
-                                            cachedBulletShapeCount,
-                                            awakeShapeOffset,
-                                            awakeBodyOffset,
-                                            speculativeDist,
-                                            shapeSlot,
-                                            shapeAabbSlot,
-                                            toiBodySimSlot,
-                                            bodyMaxRadiusSlot,
-                                            bulletShapeIdxSlot,
-                                            nonCollideSlot,
-                                            nonCollideMask
-                                        );
-                                    }
-                                }
-                                else if(sp < 64u){
-                                    stack[sp++] = cIdx;
-                                }
+                                const uint internalChild = nwbPhysicsResToiVisitLbvhChild(
+                                    childIndices[ci],
+                                    leafStart,
+                                    lbvhNodeSlot,
+                                    queryMin,
+                                    queryMax,
+                                    bodySlotA,
+                                    shStart,
+                                    shCount,
+                                    cachedBulletShapeCount,
+                                    awakeShapeOffset,
+                                    awakeBodyOffset,
+                                    speculativeDist,
+                                    shapeSlot,
+                                    shapeAabbSlot,
+                                    toiBodySimSlot,
+                                    bodyMaxRadiusSlot,
+                                    bulletShapeIdxSlot,
+                                    nonCollideSlot,
+                                    nonCollideMask
+                                );
+                                if(internalChild != NWB_PHYSICS_INVALID_INDEX && sp < 64u)
+                                    stack[sp++] = internalChild;
                             }
                         }
                     }

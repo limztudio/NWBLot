@@ -75,18 +75,7 @@ void main(uint3 groupID : SV_GroupID, uint3 groupThreadID : SV_GroupThreadID){
             nwbPhysicsIntegrateIslandBodyVelocity(invMassPositive, dvStep, linDampScale, dwStep, angDampScale, bodySimSlot, bodyOffset + tid, tid, h, maxLinearVelocity);
         GroupMemoryBarrierWithGroupSync();
 
-        if(warmStart){
-            nwbPhysicsIslandSolveContactsPass(tid, contactOffset, slice.contactColorCounts0, slice.contactColorCounts1, denseColorCount, overflowContactCount, NWB_PHYSICS_SOLVER_MODE_WARM_START, bodySimSlot, bodyStateSlot, constraintSlot, invH, NWB_PHYSICS_SOLVER_FLAG_WARM_START, hasRolling);
-        }
-        else if(subStep > 0u){
-            if(hasRolling)
-                AllMemoryBarrierWithGroupSync();
-            nwbPhysicsClearIslandContactWarmStartLds(tid, contactOffset, contactCount, constraintSlot, hasRolling);
-            if(hasRolling)
-                AllMemoryBarrierWithGroupSync();
-            else
-                GroupMemoryBarrierWithGroupSync();
-        }
+        nwbPhysicsIslandWarmStartOrClearContactsPass(tid, contactOffset, contactCount, slice.contactColorCounts0, slice.contactColorCounts1, denseColorCount, overflowContactCount, bodySimSlot, bodyStateSlot, constraintSlot, invH, warmStart, subStep, hasRolling);
 
         const uint blockFlag = flags & NWB_PHYSICS_SOLVER_FLAG_BLOCK_SOLVER;
         nwbPhysicsIslandSolveContactsPass(tid, contactOffset, slice.contactColorCounts0, slice.contactColorCounts1, denseColorCount, overflowContactCount, NWB_PHYSICS_SOLVER_MODE_SOLVE_BIAS, bodySimSlot, bodyStateSlot, constraintSlot, invH, blockFlag, hasRolling);
@@ -103,7 +92,7 @@ void main(uint3 groupID : SV_GroupID, uint3 groupThreadID : SV_GroupThreadID){
     if(hasRolling)
         AllMemoryBarrierWithGroupSync();
     for(uint k = tid; k < contactCount; k += NWB_PHYSICS_ISLAND_ACTIVE_WG_SIZE)
-        nwbPhysicsExportContactImpulses(contactOffset + k, constraintSlot, impulseOutSlot, hasRolling, hasHitEvents);
+        nwbPhysicsExportContactImpulses(contactOffset + k, constraintSlot, impulseOutSlot, hasRolling, hasHitEvents, false);
 
     if(tid < bodyCount)
         nwbPhysicsFinalizeIslandBodyToOut(bodySimSlot, bodyOutSlot, bodyOffset + tid, tid, dt);

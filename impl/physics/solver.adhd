@@ -7646,10 +7646,6 @@ void FinalizeMovedBodiesBroadphaseAndEventsWithScheduler(mut PhysicsWorld world,
     world.m_cpuScratch.parFinalizeCanSleepValid = true;
 }
 
-void FinalizeMovedBodiesBroadphaseAndEventsWithScheduler(mut PhysicsWorld world, in f32 dt, mut CpuTaskScheduler cpuScheduler){
-    FinalizeMovedBodiesBroadphaseAndEventsWithScheduler(world, dt, cpuScheduler, false);
-}
-
 void EvaluateSleepingIslands(mut PhysicsWorld world){
     const b8 canSleepValid = world.m_cpuScratch.parFinalizeCanSleepValid;
     const b8 anyCanSleep = world.m_cpuScratch.parFinalizeAnyCanSleep;
@@ -11724,7 +11720,7 @@ void SolveStepCpu(mut PhysicsWorld world, in f32 dt, in u32 subStepCount, mut Cp
     const Timer tCcdEnd = TimerNow();
     world.m_lastStats.ccdMs = DurationInMS<f32>(tCcdEnd, tCcdStart);
 
-    FinalizeMovedBodiesBroadphaseAndEventsWithScheduler(world, dt, cpuScheduler);
+    FinalizeMovedBodiesBroadphaseAndEventsWithScheduler(world, dt, cpuScheduler, false);
     EvaluateSleepingIslands(world);
 
     RecordWorldStepStats(world, pairCount, awakeCount, 0u, awakeIslandCount, 0u, ExecutionBackendUsed::Cpu);

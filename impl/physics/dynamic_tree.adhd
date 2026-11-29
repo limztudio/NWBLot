@@ -56,19 +56,6 @@ class DynamicTreeBuildTask{
     public u32 end = 0u;
 }
 
-f32 ComputeDynamicTreeBoxArea(in VectorSingle lower, in VectorSingle upper){
-    const VectorSingle ext = Max(upper - lower, VectorSingle(0.0f));
-    return 2.0f * (ext.x * ext.y + ext.y * ext.z + ext.z * ext.x);
-}
-
-f32 ExtractAxisComponent(in VectorSingle v, in usize axis){
-    if(axis == 0u)
-        return v.x;
-    if(axis == 1u)
-        return v.y;
-    return v.z;
-}
-
 class DynamicTree{
     private Vector<TreeNode> m_nodes;
     private Vector<u32> m_moveIndices;
@@ -398,10 +385,6 @@ class DynamicTree{
                 }
             }
         }
-    }
-
-    public void queryAabb<Callback>(in Aabb3D queryBox, in u64 maskBits, in Callback callback)const{
-        this.queryAabbFiltered(queryBox, maskBits, u32.max, 0u, callback);
     }
 
     public void rayCastFiltered<Callback>(
@@ -949,8 +932,8 @@ class DynamicTree{
                     for(usize si = 0u; si < 7u; ++si){
                         if(leftCount[si] == 0u || rightCount[si] == 0u)
                             continue;
-                        const f32 areaL = ComputeDynamicTreeBoxArea(VectorSingle(leftMin[si], 0.0f), VectorSingle(leftMax[si], 0.0f));
-                        const f32 areaR = ComputeDynamicTreeBoxArea(VectorSingle(rightMin[si], 0.0f), VectorSingle(rightMax[si], 0.0f));
+                        const f32 areaL = AabbPerimeterValues(VectorSingle(leftMin[si], 0.0f), Max(VectorSingle(leftMin[si], 0.0f), VectorSingle(leftMax[si], 0.0f)));
+                        const f32 areaR = AabbPerimeterValues(VectorSingle(rightMin[si], 0.0f), Max(VectorSingle(rightMin[si], 0.0f), VectorSingle(rightMax[si], 0.0f)));
                         const f32 cost = areaL * cast<f32>(leftCount[si]) + areaR * cast<f32>(rightCount[si]);
                         if(cost < bestCost){
                             bestCost = cost;

@@ -424,10 +424,6 @@ void ComputeShapeProxyViewWorldAabbValues(
     TransformLocalAabbValuesToWorld(lMin, lMax, view.radius + extraRadius, xfPos, xfRot, outMin, outMax);
 }
 
-VectorSingle ComputeShapeProxyViewLocalCenter(in ShapeProxyView view){
-    return ComputeProxyViewCenter(view);
-}
-
 b8 LoadHeightfieldCellVerticesInCoreBound(
     in HeightfieldShape hf,
     in u32 cx,
@@ -1291,10 +1287,6 @@ class PhysicsWorld{
         }
     }
 
-    public void optimizeBroadPhase(){
-        this.optimizeBroadPhase(false);
-    }
-
     public void consumePendingEndEvents(mut Vector<ContactEndTouchEvent> outContactEnd, mut Vector<SensorEndTouchEvent> outSensorEnd){
         for(usize i = 0u; i < this.m_pendingContactEndEvents.size(); ++i)
             outContactEnd.push_back(this.m_pendingContactEndEvents[i]);
@@ -1346,9 +1338,11 @@ class PhysicsWorld{
         const usize wakeBase = this.m_cpuScratch.wakeTargets.size();
         mut Vector<u32> wakeTargets = this.m_cpuScratch.wakeTargets;
         in PhysicsWorld worldRef = this;
-        this.m_broadPhase.trees[s_TreeDynamic].queryAabb(
+        this.m_broadPhase.trees[s_TreeDynamic].queryAabbFiltered(
             worldBox,
             u64.max,
+            u32.max,
+            0u,
             lambda[in worldRef, in ignoreBodyIdx, mut wakeTargets](in u32 proxyId, in u32 otherShapeIdx) -> b8{
                 if(otherShapeIdx < worldRef.m_shapes.size() && worldRef.m_shapes[otherShapeIdx].alive()){
                     const u32 otherBody = worldRef.m_shapes[otherShapeIdx].bodyId;
@@ -1881,27 +1875,81 @@ class PhysicsWorld{
         }
     }
 
-    public void applyCombinedContactMaterials(in Shape shapeA, in VectorSingle rotA, in Shape shapeB, in VectorSingle rotB, mut Contact contact)const{
-        const SurfaceMaterial matA = this.resolveShapeContactMaterial(shapeA, contact.manifold.materialTriangleA, contact.manifold.materialSubShapeA);
-        const SurfaceMaterial matB = this.resolveShapeContactMaterial(shapeB, contact.manifold.materialTriangleB, contact.manifold.materialSubShapeB);
+    private void resolveAndApplyCombinedMaterialFields(
+        in Shape shapeA,
+        in VectorSingle rotA,
+        in Shape shapeB,
+        in VectorSingle rotB,
+        in u32 materialTriangleA,
+        in u32 materialSubShapeA,
+        in u32 materialTriangleB,
+        in u32 materialSubShapeB,
+        mut f32 outFriction,
+        mut f32 outStaticFriction,
+        mut f32 outRestitution,
+        mut f32 outRollingResistance,
+        mut f32 outTangentSpeed,
+        mut VectorSingle ioSv,
+        mut VectorSingle ioAf,
+        mut VectorSingle ioFd,
+        mut u32 ioFlags
+    )const{
+        const SurfaceMaterial matA = this.resolveShapeContactMaterial(shapeA, materialTriangleA, materialSubShapeA);
+        const SurfaceMaterial matB = this.resolveShapeContactMaterial(shapeB, materialTriangleB, materialSubShapeB);
         const VectorSingle effRotA = this.computeEffectiveShapeWorldRotation(shapeA, rotA);
         const VectorSingle effRotB = this.computeEffectiveShapeWorldRotation(shapeB, rotB);
-        CombineResolvedSurfaceMaterialsValues(matA, effRotA, matB, effRotB, contact);
+        CombineResolvedSurfaceMaterialsCore(
+            matA,
+            effRotA,
+            matB,
+            effRotB,
+            outFriction,
+            outStaticFriction,
+            outRestitution,
+            outRollingResistance,
+            outTangentSpeed,
+            ioSv,
+            ioAf,
+            ioFd,
+            ioFlags
+        );
         const u32 dynMatBit = cast<u32>(ContactFlags::DynamicMaterial);
         const u32 dynFlagBits = cast<u32>(ContactFlags::HasSurfaceVelocity) | cast<u32>(ContactFlags::HasAnisotropicFriction);
         const b8 shapeDynMat = this.shapeHasDynamicMaterial(shapeA) || this.shapeHasDynamicMaterial(shapeB);
-        if(shapeDynMat || this.m_materialCombineCallback.has_value() || (contact.flags & dynFlagBits) != 0u)
-            contact.flags |= dynMatBit;
+        if(shapeDynMat || this.m_materialCombineCallback.has_value() || (ioFlags & dynFlagBits) != 0u)
+            ioFlags |= dynMatBit;
         else
-            contact.flags &= ~dynMatBit;
-        VectorSingle sv(contact.surfaceVelocity);
-        VectorSingle af(contact.anisotropicFriction);
-        VectorSingle fd(contact.frictionDirection);
+            ioFlags &= ~dynMatBit;
         this.applyMaterialCombineCallbackToFields(
             this.makeShapeId(shapeA.id),
             this.makeShapeId(shapeB.id),
             matA,
             matB,
+            outFriction,
+            outStaticFriction,
+            outRestitution,
+            outRollingResistance,
+            outTangentSpeed,
+            ioSv,
+            ioAf,
+            ioFd,
+            ioFlags
+        );
+    }
+
+    public void applyCombinedContactMaterials(in Shape shapeA, in VectorSingle rotA, in Shape shapeB, in VectorSingle rotB, mut Contact contact)const{
+        VectorSingle sv(contact.surfaceVelocity);
+        VectorSingle af(contact.anisotropicFriction);
+        VectorSingle fd(contact.frictionDirection);
+        this.resolveAndApplyCombinedMaterialFields(
+            shapeA,
+            rotA,
+            shapeB,
+            rotB,
+            contact.manifold.materialTriangleA,
+            contact.manifold.materialSubShapeA,
+            contact.manifold.materialTriangleB,
+            contact.manifold.materialSubShapeB,
             contact.friction,
             contact.staticFriction,
             contact.restitution,
@@ -1918,26 +1966,18 @@ class PhysicsWorld{
     }
 
     public void applyCombinedExtraManifoldMaterials(in Shape shapeA, in VectorSingle rotA, in Shape shapeB, in VectorSingle rotB, mut ExtraManifoldRecord rec)const{
-        const SurfaceMaterial matA = this.resolveShapeContactMaterial(shapeA, rec.manifold.materialTriangleA, rec.manifold.materialSubShapeA);
-        const SurfaceMaterial matB = this.resolveShapeContactMaterial(shapeB, rec.manifold.materialTriangleB, rec.manifold.materialSubShapeB);
-        const VectorSingle effRotA = this.computeEffectiveShapeWorldRotation(shapeA, rotA);
-        const VectorSingle effRotB = this.computeEffectiveShapeWorldRotation(shapeB, rotB);
-        CombineResolvedSurfaceMaterialsIntoExtra(matA, effRotA, matB, effRotB, rec);
-        const u32 dynMatBit = cast<u32>(ContactFlags::DynamicMaterial);
-        const u32 dynFlagBits = cast<u32>(ContactFlags::HasSurfaceVelocity) | cast<u32>(ContactFlags::HasAnisotropicFriction);
-        const b8 shapeDynMat = this.shapeHasDynamicMaterial(shapeA) || this.shapeHasDynamicMaterial(shapeB);
-        if(shapeDynMat || this.m_materialCombineCallback.has_value() || (rec.flags & dynFlagBits) != 0u)
-            rec.flags |= dynMatBit;
-        else
-            rec.flags &= ~dynMatBit;
         VectorSingle sv(rec.surfaceVelocity);
         VectorSingle af(rec.anisotropicFriction);
         VectorSingle fd(rec.frictionDirection);
-        this.applyMaterialCombineCallbackToFields(
-            this.makeShapeId(shapeA.id),
-            this.makeShapeId(shapeB.id),
-            matA,
-            matB,
+        this.resolveAndApplyCombinedMaterialFields(
+            shapeA,
+            rotA,
+            shapeB,
+            rotB,
+            rec.manifold.materialTriangleA,
+            rec.manifold.materialSubShapeA,
+            rec.manifold.materialTriangleB,
+            rec.manifold.materialSubShapeB,
             rec.friction,
             rec.staticFriction,
             rec.restitution,
@@ -3020,7 +3060,8 @@ class PhysicsWorld{
             this.m_heightfieldShapes,
             this.m_compoundShapes,
             this.m_scaledShapes,
-            this.m_sdfShapes
+            this.m_sdfShapes,
+            this.m_chainShapes
         );
 
         u16 nextGen = this.m_compoundGenerations[slot] + 1u;
@@ -3503,7 +3544,8 @@ class PhysicsWorld{
             this.m_heightfieldShapes,
             this.m_compoundShapes,
             this.m_scaledShapes,
-            this.m_sdfShapes
+            this.m_sdfShapes,
+            this.m_chainShapes
         );
         ++this.m_compoundPoolVersion;
         ++this.m_geomDataStamp;
@@ -4814,9 +4856,9 @@ class PhysicsWorld{
         return true;
     }
 
-    public f32 bodyMaxAngularVelocity(in BodyId bodyId)const{
+    public Expected<f32> tryGetBodyMaxAngularVelocity(in BodyId bodyId)const{
         if(!this.isValidBody(bodyId))
-            return 0.0f;
+            return MakeUnexpected(Failure());
         return this.m_bodies[bodyId.index].maxAngularVelocity;
     }
 
@@ -5258,20 +5300,6 @@ class PhysicsWorld{
         return this.m_sdfShapes[gIdx];
     }
 
-    public Transform3D shapeLocalTransform(in ShapeId shapeId)const{
-        if(!this.isValidShape(shapeId))
-            return Transform3D();
-        return this.m_shapes[shapeId.index].localTransform;
-    }
-
-    public u32 meshTriangleUserData(in ShapeId shapeId, in u32 triangleIndex)const{
-        if(!this.isValidShape(shapeId) || this.m_shapes[shapeId.index].type != ShapeType::Mesh)
-            return 0u;
-        const u32 gIdx = this.m_shapes[shapeId.index].geometryIndex;
-        if(gIdx >= this.m_meshShapes.size())
-            return 0u;
-        return this.m_meshShapes[gIdx].triangleUserDataAt(triangleIndex);
-    }
 
     public Expected<b8> tryGetShapeEnableContactEvents(in ShapeId shapeId)const{
         if(!this.isValidShape(shapeId))
@@ -6903,6 +6931,63 @@ class PhysicsWorld{
         }
     }
 
+    private void applyBodyTypeFlagsAndCounters(in u32 idx, in BodyType oldType, in BodyType newType, in b8 isBullet, in u32 dynClearMask){
+        this.m_bodies[idx].type = newType;
+        this.adjustDynamicMeshCountForBodyTypeChange(idx, oldType, newType);
+        if(newType == BodyType::Dynamic){
+            this.m_bodies[idx].flags |= cast<u32>(BodyFlags::Dynamic);
+        }
+        else{
+            this.m_bodies[idx].flags &= ~dynClearMask;
+            if(newType == BodyType::Static){
+                u32 sIdx = this.m_bodies[idx].headShapeId;
+                while(sIdx != s_NullIndex){
+                    this.m_shapes[sIdx].setFlag(ShapeFlags::EnlargeAabb, false);
+                    sIdx = this.m_shapes[sIdx].nextShapeId;
+                }
+            }
+        }
+        if(isBullet){
+            if(oldType == BodyType::Static && newType != BodyType::Static)
+                ++this.m_bulletBodyCount;
+            else if(oldType != BodyType::Static && newType == BodyType::Static && this.m_bulletBodyCount > 0u)
+                --this.m_bulletBodyCount;
+        }
+        if(this.m_bodies[idx].shapeCount == 0u){
+            if(oldType != BodyType::Dynamic && newType == BodyType::Dynamic)
+                ++this.m_shapelessDynamicBodyCount;
+            else if(oldType == BodyType::Dynamic && newType != BodyType::Dynamic && this.m_shapelessDynamicBodyCount > 0u)
+                --this.m_shapelessDynamicBodyCount;
+        }
+    }
+
+    private void detachBodyFromIslandsAndSet(in u32 idx, mut u32 outOldSet, mut BodySim outSim, mut BodyState outState){
+        u32 jKey = this.m_bodies[idx].headJointKey;
+        while(jKey != s_NullIndex){
+            const u32 jId = DecodeJointKeyId(jKey);
+            const u32 edgeIdx = DecodeJointKeyEdge(jKey);
+            const u32 nextKey = this.m_joints[jId].edges[edgeIdx].nextKey;
+            if(this.m_joints[jId].islandId != s_NullIndex)
+                UnlinkJointFromIsland(this.m_islands, this.m_solverSets, this.m_joints, jId);
+            jKey = nextKey;
+        }
+
+        const u32 oldIsland = this.m_bodies[idx].islandId;
+        if(oldIsland != s_NullIndex){
+            RemoveBodyFromIsland(this.m_bodies, this.m_islands, idx);
+            if(this.m_islands[oldIsland].bodies.empty())
+                DestroyIslandInWorld(this.m_islands, this.m_freeIslandIds, this.m_solverSets, oldIsland);
+            else
+                MarkIslandDirtySplit(this.m_islands, this.m_solverSets, oldIsland);
+        }
+
+        outOldSet = this.m_bodies[idx].setIndex;
+        const u32 oldLocal = this.m_bodies[idx].localIndex;
+        outSim = this.m_solverSets[outOldSet].sims[oldLocal];
+        outState = this.m_solverSets[outOldSet].states[oldLocal];
+        RemoveBodyFromSolverSet(this.m_bodies, this.m_solverSets[outOldSet], oldLocal);
+    }
+
     public b8 setBodyType(in BodyId bodyId, in BodyType newType){
         if(!this.isValidBody(bodyId))
             return false;
@@ -6931,33 +7016,7 @@ class PhysicsWorld{
         const b8 isBullet = (this.m_bodies[idx].flags & cast<u32>(BodyFlags::IsBullet)) != 0u;
 
         if(this.m_bodies[idx].setIndex == s_DisabledSetIndex){
-            this.m_bodies[idx].type = newType;
-            this.adjustDynamicMeshCountForBodyTypeChange(idx, oldType, newType);
-            if(newType == BodyType::Dynamic){
-                this.m_bodies[idx].flags |= cast<u32>(BodyFlags::Dynamic);
-            }
-            else{
-                this.m_bodies[idx].flags &= ~dynClearMask;
-                if(newType == BodyType::Static){
-                    u32 sIdx = this.m_bodies[idx].headShapeId;
-                    while(sIdx != s_NullIndex){
-                        this.m_shapes[sIdx].setFlag(ShapeFlags::EnlargeAabb, false);
-                        sIdx = this.m_shapes[sIdx].nextShapeId;
-                    }
-                }
-            }
-            if(isBullet){
-                if(oldType == BodyType::Static && newType != BodyType::Static)
-                    ++this.m_bulletBodyCount;
-                else if(oldType != BodyType::Static && newType == BodyType::Static && this.m_bulletBodyCount > 0u)
-                    --this.m_bulletBodyCount;
-            }
-            if(this.m_bodies[idx].shapeCount == 0u){
-                if(oldType != BodyType::Dynamic && newType == BodyType::Dynamic)
-                    ++this.m_shapelessDynamicBodyCount;
-                else if(oldType == BodyType::Dynamic && newType != BodyType::Dynamic && this.m_shapelessDynamicBodyCount > 0u)
-                    --this.m_shapelessDynamicBodyCount;
-            }
+            this.applyBodyTypeFlagsAndCounters(idx, oldType, newType, isBullet, dynClearMask);
             this.syncBodyFlagsToSimAndState(idx);
             const u32 disLocal = this.m_bodies[idx].localIndex;
             if(disLocal < this.m_solverSets[s_DisabledSetIndex].sims.size()){
@@ -6979,59 +7038,13 @@ class PhysicsWorld{
 
         this.destroyBodyContactsInternal(idx);
 
-        u32 jKey = this.m_bodies[idx].headJointKey;
-        while(jKey != s_NullIndex){
-            const u32 jId = DecodeJointKeyId(jKey);
-            const u32 edgeIdx = DecodeJointKeyEdge(jKey);
-            const u32 nextKey = this.m_joints[jId].edges[edgeIdx].nextKey;
-            if(this.m_joints[jId].islandId != s_NullIndex)
-                UnlinkJointFromIsland(this.m_islands, this.m_solverSets, this.m_joints, jId);
-            jKey = nextKey;
-        }
+        u32 oldSet = 0u;
+        BodySim sim;
+        BodyState state;
+        this.detachBodyFromIslandsAndSet(idx, oldSet, sim, state);
 
-        const u32 oldIsland = this.m_bodies[idx].islandId;
-        if(oldIsland != s_NullIndex){
-            RemoveBodyFromIsland(this.m_bodies, this.m_islands, idx);
-            if(this.m_islands[oldIsland].bodies.empty())
-                DestroyIslandInWorld(this.m_islands, this.m_freeIslandIds, this.m_solverSets, oldIsland);
-            else
-                MarkIslandDirtySplit(this.m_islands, this.m_solverSets, oldIsland);
-        }
-
-        const u32 oldSet = this.m_bodies[idx].setIndex;
-        const u32 oldLocal = this.m_bodies[idx].localIndex;
-        BodySim sim = this.m_solverSets[oldSet].sims[oldLocal];
-        BodyState state = this.m_solverSets[oldSet].states[oldLocal];
-        RemoveBodyFromSolverSet(this.m_bodies, this.m_solverSets[oldSet], oldLocal);
-
-        this.m_bodies[idx].type = newType;
         this.m_bodies[idx].sleepTime = 0.0f;
-        this.adjustDynamicMeshCountForBodyTypeChange(idx, oldType, newType);
-        if(newType == BodyType::Dynamic){
-            this.m_bodies[idx].flags |= cast<u32>(BodyFlags::Dynamic);
-        }
-        else{
-            this.m_bodies[idx].flags &= ~dynClearMask;
-            if(newType == BodyType::Static){
-                u32 sIdx = this.m_bodies[idx].headShapeId;
-                while(sIdx != s_NullIndex){
-                    this.m_shapes[sIdx].setFlag(ShapeFlags::EnlargeAabb, false);
-                    sIdx = this.m_shapes[sIdx].nextShapeId;
-                }
-            }
-        }
-        if(isBullet){
-            if(oldType == BodyType::Static && newType != BodyType::Static)
-                ++this.m_bulletBodyCount;
-            else if(oldType != BodyType::Static && newType == BodyType::Static && this.m_bulletBodyCount > 0u)
-                --this.m_bulletBodyCount;
-        }
-        if(this.m_bodies[idx].shapeCount == 0u){
-            if(oldType != BodyType::Dynamic && newType == BodyType::Dynamic)
-                ++this.m_shapelessDynamicBodyCount;
-            else if(oldType == BodyType::Dynamic && newType != BodyType::Dynamic && this.m_shapelessDynamicBodyCount > 0u)
-                --this.m_shapelessDynamicBodyCount;
-        }
+        this.applyBodyTypeFlagsAndCounters(idx, oldType, newType, isBullet, dynClearMask);
 
         sim.flags = this.m_bodies[idx].flags;
         state.setFlags(this.m_bodies[idx].flags);
@@ -7084,33 +7097,13 @@ class PhysicsWorld{
             this.destroyBodyContactsInternal(idx);
             this.rebuildBodyShapesBroadphase(idx, false);
 
-            u32 jKey = this.m_bodies[idx].headJointKey;
-            while(jKey != s_NullIndex){
-                const u32 jId = DecodeJointKeyId(jKey);
-                const u32 edgeIdx = DecodeJointKeyEdge(jKey);
-                const u32 nextKey = this.m_joints[jId].edges[edgeIdx].nextKey;
-                if(this.m_joints[jId].islandId != s_NullIndex)
-                    UnlinkJointFromIsland(this.m_islands, this.m_solverSets, this.m_joints, jId);
-                jKey = nextKey;
-            }
-
-            const u32 oldIsland = this.m_bodies[idx].islandId;
-            if(oldIsland != s_NullIndex){
-                RemoveBodyFromIsland(this.m_bodies, this.m_islands, idx);
-                if(this.m_islands[oldIsland].bodies.empty())
-                    DestroyIslandInWorld(this.m_islands, this.m_freeIslandIds, this.m_solverSets, oldIsland);
-                else
-                    MarkIslandDirtySplit(this.m_islands, this.m_solverSets, oldIsland);
-            }
-
-            const u32 oldSet = this.m_bodies[idx].setIndex;
-            const u32 oldLocal = this.m_bodies[idx].localIndex;
-            BodySim sim = this.m_solverSets[oldSet].sims[oldLocal];
-            BodyState state = this.m_solverSets[oldSet].states[oldLocal];
+            u32 oldSet = 0u;
+            BodySim sim;
+            BodyState state;
+            this.detachBodyFromIslandsAndSet(idx, oldSet, sim, state);
             sim.setForce(VectorSingle(0.0f));
             sim.setTorque(VectorSingle(0.0f));
             this.m_bodies[idx].sleepTime = 0.0f;
-            RemoveBodyFromSolverSet(this.m_bodies, this.m_solverSets[oldSet], oldLocal);
             AddBodyToSolverSet(this.m_bodies, this.m_solverSets[s_DisabledSetIndex], sim, state);
             const u32 bodyShapes = this.m_bodies[idx].shapeCount;
             if(this.m_activeShapeCount >= bodyShapes)
@@ -9923,11 +9916,6 @@ class PhysicsWorld{
         this.overlapAabbImpl(queryBox, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, queryFilter, outShapes);
     }
 
-    public void overlapAabb(in Aabb3D queryBox, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in b8 useCustomFilter, in ShapeQueryFilterCallback filterCallback, mut Vector<ShapeId> outShapes)const{
-        const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
-        this.overlapAabbImpl(queryBox, filter, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, outShapes);
-    }
-
     private b8 validateShapeQueryProxyView(in ShapeProxyView queryView)const{
         if(!IsFinite(VectorSingle(queryView.radius)) || queryView.radius < 0.0f)
             return false;
@@ -10639,14 +10627,6 @@ class PhysicsWorld{
                 return true;
             }
         );
-    }
-
-    public ShapeCastHit shapeCastClosestInCandidates(
-        in ShapeProxyView queryView,
-        in ShapeCastInput input,
-        in Span<u32> candidateShapeIds
-    )const{
-        return this.shapeCastClosestInCandidates(queryView, input, candidateShapeIds, Span<u32>());
     }
 
     public ShapeCastHit shapeCastClosestInCandidates(
@@ -11554,169 +11534,6 @@ class PhysicsWorld{
     public ShapeCastHit shapeCastClosestShape(in ShapeId queryShapeId, in ShapeCastInput input)const{
         const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
         return this.shapeCastClosestShapeImpl(queryShapeId, input, emptyFilter);
-    }
-
-    public ShapeCastHit shapeCastClosestShape(in ShapeId queryShapeId, in ShapeCastInput input, in ShapeQueryFilterCallback filterCallback)const{
-        const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
-        return this.shapeCastClosestShapeImpl(queryShapeId, input, queryFilter);
-    }
-
-    private void shapeCastAllShapeImpl(in ShapeId queryShapeId, in ShapeCastInput input, in Optional<ShapeQueryFilterCallback> queryFilter, mut Vector<ShapeCastHit> outHits)const{
-        outHits.clear();
-        if(!this.isValidShape(queryShapeId))
-            return;
-        ShapeCastInput effInput = input;
-        if(!effInput.ignoreShapeId.valid())
-            effInput.ignoreShapeId = queryShapeId;
-        in Shape shape = this.m_shapes[queryShapeId.index];
-        if(IsConvexShapeForProxy(shape, this.m_scaledShapes)){
-            Array<f32x3u, 2u> pts;
-            const ShapeProxyView pv = MakeShapeProxyViewFromShape(shape, this.m_hullShapes, this.m_scaledShapes, pts);
-            if(!IsProxyViewEmpty(pv)){
-                if(shape.hasLocalTransform()){
-                    const ShapeCastInput subIn = this.makeSubShapeCastInput(effInput, shape.localTransform);
-                    this.shapeCastAllViewImpl(pv, subIn, queryFilter, outHits);
-                }
-                else{
-                    this.shapeCastAllViewImpl(pv, effInput, queryFilter, outHits);
-                }
-                return;
-            }
-        }
-        Vector<ShapeProxy> leafProxies;
-        Vector<Transform3D> leafTransforms;
-        if(this.gatherCastQueryLeavesForShapeId(queryShapeId, leafProxies, leafTransforms)){
-            if(leafProxies.size() == 1u){
-                const ShapeCastInput subIn = this.makeSubShapeCastInput(effInput, leafTransforms[0u]);
-                this.shapeCastAllViewImpl(MakeShapeProxyView(leafProxies[0u]), subIn, queryFilter, outHits);
-                return;
-            }
-            Vector<ShapeCastHit> subHits;
-            for(usize li = 0u; li < leafProxies.size(); ++li){
-                subHits.clear();
-                const ShapeCastInput subIn = this.makeSubShapeCastInput(effInput, leafTransforms[li]);
-                this.shapeCastAllViewImpl(MakeShapeProxyView(leafProxies[li]), subIn, queryFilter, subHits);
-                for(usize hi = 0u; hi < subHits.size(); ++hi)
-                    outHits.push_back(subHits[hi]);
-            }
-            if(outHits.size() > 1u){
-                SortSequence<ShapeCastHit>(outHits, lambda[](in ShapeCastHit lhs, in ShapeCastHit rhs) -> b8{
-                    return lhs.fraction < rhs.fraction;
-                });
-            }
-            return;
-        }
-
-        const VectorSingle startPos(effInput.originTransform.position);
-        const VectorSingle rawStartRot(effInput.originTransform.rotation);
-        const VectorSingle rawEndRot(effInput.endRotation);
-        const VectorSingle trans(effInput.translation);
-        if(
-            !IsValidPositionVec3(startPos)
-            || !IsFinite(rawStartRot)
-            || !IsFinite(trans.xyz)
-            || (effInput.hasRotation && !IsFinite(rawEndRot))
-        )
-            return;
-        const VectorSingle startRot = SafeNormalizeQuat(rawStartRot);
-        const VectorSingle endRot = SafeNormalizeQuat(rawEndRot);
-        const u64 queryMask = this.broadPhaseQueryMask(effInput.filter);
-        const u32 queryLayerMask = this.broadPhaseQueryLayerMask(effInput.filter);
-        if(queryMask == 0u || queryLayerMask == 0u)
-            return;
-        u8 reqNodeFlags = s_TreeNodeHasNonSensor;
-        if(effInput.hitSensors)
-            reqNodeFlags = 0u;
-
-        VectorSingle qMin0(0.0f);
-        VectorSingle qMax0(0.0f);
-        ComputeShapeWorldAabbValues(shape, startPos, startRot, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, qMin0, qMax0);
-        if(effInput.hasRotation){
-            const VectorSingle aabbCenter0 = (qMin0 + qMax0) * 0.5f;
-            const f32 halfDiag = Vector3Length((qMax0 - qMin0) * 0.5f).x + Max(0.0f, effInput.radius);
-            const VectorSingle rotPadVec(halfDiag, halfDiag, halfDiag, 0.0f);
-            qMin0 = aabbCenter0 - rotPadVec;
-            qMax0 = aabbCenter0 + rotPadVec;
-        }
-        else if(effInput.radius > 0.0f){
-            const VectorSingle radVec(effInput.radius, effInput.radius, effInput.radius, 0.0f);
-            qMin0 = qMin0 - radVec;
-            qMax0 = qMax0 + radVec;
-        }
-        const VectorSingle sweepMin = Min(qMin0, qMin0 + trans);
-        const VectorSingle sweepMax = Max(qMax0, qMax0 + trans);
-        const Aabb3D sweepBox(sweepMin, sweepMax);
-        Shape effQuery = shape;
-        effQuery.filter = effInput.filter;
-
-        in ShapeCastInput inputRef = effInput;
-        in Optional<ShapeQueryFilterCallback> filterRef = queryFilter;
-        in Shape effQueryRef = effQuery;
-        const auto evalAllCand = lambda[in this, in effQueryRef, in queryShapeId, in startPos, in startRot, in trans, in endRot, in inputRef, in filterRef, mut outHits](in u32 candShapeIdx) -> void{
-            if(!this.passesQueryShapeFilter(candShapeIdx, inputRef.filter, inputRef.ignoreBodyId, inputRef.ignoreShapeId, inputRef.hitSensors, inputRef.useCustomFilter, filterRef))
-                return;
-            in Shape candShape = this.m_shapes[candShapeIdx];
-            in Body candBody = this.m_bodies[candShape.bodyId];
-            in Transform3D xfB = this.m_solverSets[candBody.setIndex].sims[candBody.localIndex].transform;
-            u32 triIdx = s_NullIndex;
-            u32 subIdx = s_NullIndex;
-            const ShapeId sId = this.makeShapeId(candShapeIdx);
-            const LocalRayHit castHit = this.sweepNonConvexQueryShapeAgainstTarget(effQueryRef, queryShapeId, startPos, startRot, trans, inputRef.hasRotation, endRot, candShape, sId, VectorSingle(xfB.position), VectorSingle(xfB.rotation), 1.0f, triIdx, subIdx);
-            if(castHit.hit()){
-                ShapeCastHit hit;
-                hit.hit = true;
-                hit.fraction = castHit.fraction();
-                hit.point = f32x4(castHit.point(), 0.0f);
-                hit.normal = f32x4(-castHit.normal(), 0.0f);
-                hit.shapeId = sId;
-                hit.triangleIndex = triIdx;
-                hit.subShapeIndex = subIdx;
-                hit.segmentIndex = s_NullIndex;
-                hit.barycentrics = f32x2u(0.0f, 0.0f);
-                outHits.push_back(hit);
-            }
-        };
-
-        for(usize t = 0u; t < s_TreeCount; ++t){
-            this.m_broadPhase.trees[t].queryAabbFiltered(
-                sweepBox,
-                queryMask,
-                queryLayerMask,
-                reqNodeFlags,
-                lambda[in this, in t, in evalAllCand](in u32 proxyId, in u32 candShapeIdx) -> b8{
-                    if(this.isAwakeShapeDuringDirtyTree(t, candShapeIdx))
-                        return true;
-                    evalAllCand(candShapeIdx);
-                    return true;
-                }
-            );
-        }
-        this.queryAwakeShapesAabb(
-            sweepMin,
-            sweepMax,
-            queryMask,
-            queryLayerMask,
-            reqNodeFlags,
-            lambda[in evalAllCand](in u32 candShapeIdx) -> b8{
-                evalAllCand(candShapeIdx);
-                return true;
-            }
-        );
-        if(outHits.size() > 1u){
-            SortSequence<ShapeCastHit>(outHits, lambda[](in ShapeCastHit lhs, in ShapeCastHit rhs) -> b8{
-                return lhs.fraction < rhs.fraction;
-            });
-        }
-    }
-
-    public void shapeCastAllShape(in ShapeId queryShapeId, in ShapeCastInput input, mut Vector<ShapeCastHit> outHits)const{
-        const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
-        this.shapeCastAllShapeImpl(queryShapeId, input, emptyFilter, outHits);
-    }
-
-    public void shapeCastAllShape(in ShapeId queryShapeId, in ShapeCastInput input, in ShapeQueryFilterCallback filterCallback, mut Vector<ShapeCastHit> outHits)const{
-        const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
-        this.shapeCastAllShapeImpl(queryShapeId, input, queryFilter, outHits);
     }
 
     public Expected<DistanceOutput> shapeDistance(in ShapeId shapeIdA, in ShapeId shapeIdB)const{
@@ -13380,11 +13197,6 @@ class PhysicsWorld{
         return this.closestPointImpl(worldPoint, maxDistance, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, queryFilter);
     }
 
-    public ClosestPointHit closestPoint(in VectorSingle worldPoint, in f32 maxDistance, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in b8 useCustomFilter, in ShapeQueryFilterCallback filterCallback)const{
-        const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
-        return this.closestPointImpl(worldPoint, maxDistance, filter, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter);
-    }
-
     private b8 testLocalPointInShapeInternal(in Shape shape, in ShapeId shapeId, in Filter queryFilter, in b8 useQueryFilter, in u32 currentSubShapeIdx, in VectorSingle localPt)const{
         if(shape.type == ShapeType::Sphere){
             const SphereShape sphere = shape.sphereShape();
@@ -13745,11 +13557,6 @@ class PhysicsWorld{
     public void overlapPoint(in VectorSingle worldPoint, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in ShapeQueryFilterCallback filterCallback, mut Vector<ShapeId> outShapes)const{
         const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
         this.overlapPointImpl(worldPoint, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, queryFilter, outShapes);
-    }
-
-    public void overlapPoint(in VectorSingle worldPoint, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in b8 useCustomFilter, in ShapeQueryFilterCallback filterCallback, mut Vector<ShapeId> outShapes)const{
-        const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
-        this.overlapPointImpl(worldPoint, filter, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, outShapes);
     }
 
     private void evalCompoundSubShapeOverlap(
@@ -14167,11 +13974,6 @@ class PhysicsWorld{
         this.overlapShapeImpl(queryProxy, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, queryFilter, outShapes);
     }
 
-    public void overlapShape(in ShapeProxy queryProxy, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in b8 useCustomFilter, in ShapeQueryFilterCallback filterCallback, mut Vector<ShapeId> outShapes)const{
-        const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
-        this.overlapShapeImpl(queryProxy, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, outShapes);
-    }
-
     private b8 evalOverlapShapeSingleCandidate(
         in u32 shapeIdx,
         in ShapeProxyView queryViewRef,
@@ -14462,7 +14264,7 @@ class PhysicsWorld{
                 }
 
                 if(mesh.isClosed()){
-                    const VectorSingle localOrigin = TransformPointValues(posQueryInMesh, rotQueryInMesh, ComputeShapeProxyViewLocalCenter(queryViewRef));
+                    const VectorSingle localOrigin = TransformPointValues(posQueryInMesh, rotQueryInMesh, ComputeProxyViewCenter(queryViewRef));
                     if(IsPointInsideClosedMeshFiltered(mesh, localOrigin, shapeId, effTriFilter)){
                         VectorSingle closePt(0.0f);
                         VectorSingle closeN(0.0f, 1.0f, 0.0f, 0.0f);
@@ -14647,26 +14449,6 @@ class PhysicsWorld{
         );
     }
 
-    public void overlapShapeDetailedView(in ShapeProxyView queryView, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, mut Vector<ShapeOverlapHit> outHits)const{
-        const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
-        this.overlapShapeDetailedImpl(queryView, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, emptyFilter, outHits);
-    }
-
-    public void overlapShapeDetailedView(in ShapeProxyView queryView, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in b8 useCustomFilter, mut Vector<ShapeOverlapHit> outHits)const{
-        const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
-        this.overlapShapeDetailedImpl(queryView, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, emptyFilter, outHits);
-    }
-
-    public void overlapShapeDetailedView(in ShapeProxyView queryView, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in ShapeQueryFilterCallback filterCallback, mut Vector<ShapeOverlapHit> outHits)const{
-        const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
-        this.overlapShapeDetailedImpl(queryView, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, queryFilter, outHits);
-    }
-
-    public void overlapShapeDetailedView(in ShapeProxyView queryView, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in b8 useCustomFilter, in ShapeQueryFilterCallback filterCallback, mut Vector<ShapeOverlapHit> outHits)const{
-        const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
-        this.overlapShapeDetailedImpl(queryView, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, outHits);
-    }
-
     public void overlapShapeDetailed(in ShapeProxy queryProxy, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, mut Vector<ShapeOverlapHit> outHits)const{
         const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
         this.overlapShapeDetailedImpl(MakeShapeProxyView(queryProxy), queryTransform, filter, hitSensors, BodyId(), ShapeId(), true, emptyFilter, outHits);
@@ -14764,11 +14546,6 @@ class PhysicsWorld{
     public void overlapShapeDetailed(in ShapeProxy queryProxy, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in ShapeQueryFilterCallback filterCallback, mut Vector<ShapeOverlapHit> outHits)const{
         const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
         this.overlapShapeDetailedImpl(MakeShapeProxyView(queryProxy), queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, queryFilter, outHits);
-    }
-
-    public void overlapShapeDetailed(in ShapeProxy queryProxy, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in b8 useCustomFilter, in ShapeQueryFilterCallback filterCallback, mut Vector<ShapeOverlapHit> outHits)const{
-        const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
-        this.overlapShapeDetailedImpl(MakeShapeProxyView(queryProxy), queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, outHits);
     }
 
     private b8 evalOverlapShapeCollectCandidate(
@@ -15041,24 +14818,6 @@ class PhysicsWorld{
         this.overlapShapeByIdImpl(queryShapeId, queryTransform, filter, hitSensors, BodyId(), ShapeId(), true, emptyFilter, outShapes);
     }
 
-    public void overlapShapeById(in ShapeId queryShapeId, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in ShapeQueryFilterCallback filterCallback, mut Vector<ShapeId> outShapes)const{
-        const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
-        this.overlapShapeByIdImpl(queryShapeId, queryTransform, filter, hitSensors, BodyId(), ShapeId(), true, queryFilter, outShapes);
-    }
-
-    public void overlapShapeById(in ShapeId queryShapeId, in b8 hitSensors, mut Vector<ShapeId> outShapes)const{
-        outShapes.clear();
-        if(!this.isValidShape(queryShapeId))
-            return;
-        in Shape s = this.m_shapes[queryShapeId.index];
-        in Body b = this.m_bodies[s.bodyId];
-        if(b.setIndex >= this.m_solverSets.size() || b.localIndex >= this.m_solverSets[b.setIndex].sims.size())
-            return;
-        in Transform3D bodyXf = this.m_solverSets[b.setIndex].sims[b.localIndex].transform;
-        const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
-        this.overlapShapeByIdImpl(queryShapeId, bodyXf, s.filter, hitSensors, BodyId(), queryShapeId, true, emptyFilter, outShapes);
-    }
-
     public void overlapShapeCollect(in ShapeProxy queryProxy, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in OverlapCollectorCallback collector)const{
         const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
         this.overlapShapeCollectImpl(MakeShapeProxyView(queryProxy), queryTransform, filter, hitSensors, BodyId(), ShapeId(), true, emptyFilter, collector);
@@ -15087,11 +14846,6 @@ class PhysicsWorld{
     public void overlapShapeCollect(in ShapeProxy queryProxy, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in ShapeQueryFilterCallback filterCallback, in OverlapCollectorCallback collector)const{
         const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
         this.overlapShapeCollectImpl(MakeShapeProxyView(queryProxy), queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, queryFilter, collector);
-    }
-
-    public void overlapShapeCollect(in ShapeProxy queryProxy, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, in BodyId ignoreBodyId, in ShapeId ignoreShapeId, in b8 useCustomFilter, in ShapeQueryFilterCallback filterCallback, in OverlapCollectorCallback collector)const{
-        const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
-        this.overlapShapeCollectImpl(MakeShapeProxyView(queryProxy), queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, collector);
     }
 
     public void explode(in ExplosionDef def){

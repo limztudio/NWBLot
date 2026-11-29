@@ -2613,7 +2613,7 @@ void SplitNonEmptyAsciiLines(
             const char* fp = lines[li].data();
             const char* fe = fp + lines[li].size();
             i64 fileType = 0;
-            if(!ParseAsciiFloatToken(fp, fe, mshVer) || !ParseAsciiI64Token(fp, fe, fileType) || fileType != 0)
+            if(!ParseAsciiFloatToken(fp, fe, mshVer) || !ParseAsciiI64Token(fp, fe, fileType) || fileType != 0 || mshVer < 4.0f)
                 return false;
             while(li < lines.size() && lines[li] != "$EndMeshFormat")
                 ++li;
@@ -2622,80 +2622,52 @@ void SplitNonEmptyAsciiLines(
             ++li;
         }
         else if(tag == "$Nodes"){
-            if(mshVer < 4.0f){
+            if(mshVer < 4.0f || li >= lines.size())
+                return false;
+            const char* hp = lines[li].data();
+            const char* he = hp + lines[li].size();
+            u64 numBlocks = 0u;
+            u64 numNodes = 0u;
+            if(!ParseAsciiU64Token(hp, he, numBlocks) || !ParseAsciiU64Token(hp, he, numNodes))
+                return false;
+            ++li;
+            const usize safeNodeReserve = Min(static_cast<usize>(numNodes), (lines.size() - li) / 2u);
+            nodeTags.reserve(nodeTags.size() + safeNodeReserve);
+            outVerts.reserve(outVerts.size() + safeNodeReserve);
+            for(u64 bi = 0u; bi < numBlocks; ++bi){
                 if(li >= lines.size())
                     return false;
-                u64 numNodes = 0u;
-                const char* np = lines[li].data();
-                const char* ne = np + lines[li].size();
-                if(!ParseAsciiU64Token(np, ne, numNodes))
+                const char* bp = lines[li].data();
+                const char* be = bp + lines[li].size();
+                u64 eDim = 0u;
+                u64 eTag = 0u;
+                u64 parametric = 0u;
+                u64 countInBlock = 0u;
+                if(!ParseAsciiU64Token(bp, be, eDim) || !ParseAsciiU64Token(bp, be, eTag) || !ParseAsciiU64Token(bp, be, parametric) || !ParseAsciiU64Token(bp, be, countInBlock))
                     return false;
+                (void)eDim;
+                (void)eTag;
+                (void)parametric;
                 ++li;
-                if(li + static_cast<usize>(numNodes) > lines.size())
+                if(li + static_cast<usize>(countInBlock) * 2u > lines.size())
                     return false;
-                nodeTags.reserve(nodeTags.size() + static_cast<usize>(numNodes));
-                outVerts.reserve(outVerts.size() + static_cast<usize>(numNodes));
-                for(u64 ni = 0u; ni < numNodes; ++ni, ++li){
+                for(u64 k = 0u; k < countInBlock; ++k, ++li){
+                    const char* tp = lines[li].data();
+                    const char* te = tp + lines[li].size();
+                    u64 nodeId = 0u;
+                    if(!ParseAsciiU64Token(tp, te, nodeId))
+                        return false;
+                    nodeTags.push_back(nodeId);
+                }
+                for(u64 k = 0u; k < countInBlock; ++k, ++li){
                     const char* vp = lines[li].data();
                     const char* ve = vp + lines[li].size();
-                    u64 nodeId = 0u;
                     f32 x = 0.0f;
                     f32 y = 0.0f;
                     f32 z = 0.0f;
-                    if(!ParseAsciiU64Token(vp, ve, nodeId) || !ParseAsciiFloatToken(vp, ve, x) || !ParseAsciiFloatToken(vp, ve, y) || !ParseAsciiFloatToken(vp, ve, z))
+                    if(!ParseAsciiFloatToken(vp, ve, x) || !ParseAsciiFloatToken(vp, ve, y) || !ParseAsciiFloatToken(vp, ve, z))
                         return false;
-                    nodeTags.push_back(nodeId);
                     outVerts.push_back(Float4(x, y, z, 0.0f));
-                }
-            }
-            else{
-                if(li >= lines.size())
-                    return false;
-                const char* hp = lines[li].data();
-                const char* he = hp + lines[li].size();
-                u64 numBlocks = 0u;
-                u64 numNodes = 0u;
-                if(!ParseAsciiU64Token(hp, he, numBlocks) || !ParseAsciiU64Token(hp, he, numNodes))
-                    return false;
-                ++li;
-                const usize safeNodeReserve = Min(static_cast<usize>(numNodes), (lines.size() - li) / 2u);
-                nodeTags.reserve(nodeTags.size() + safeNodeReserve);
-                outVerts.reserve(outVerts.size() + safeNodeReserve);
-                for(u64 bi = 0u; bi < numBlocks; ++bi){
-                    if(li >= lines.size())
-                        return false;
-                    const char* bp = lines[li].data();
-                    const char* be = bp + lines[li].size();
-                    u64 eDim = 0u;
-                    u64 eTag = 0u;
-                    u64 parametric = 0u;
-                    u64 countInBlock = 0u;
-                    if(!ParseAsciiU64Token(bp, be, eDim) || !ParseAsciiU64Token(bp, be, eTag) || !ParseAsciiU64Token(bp, be, parametric) || !ParseAsciiU64Token(bp, be, countInBlock))
-                        return false;
-                    (void)eDim;
-                    (void)eTag;
-                    (void)parametric;
-                    ++li;
-                    if(li + static_cast<usize>(countInBlock) * 2u > lines.size())
-                        return false;
-                    for(u64 k = 0u; k < countInBlock; ++k, ++li){
-                        const char* tp = lines[li].data();
-                        const char* te = tp + lines[li].size();
-                        u64 nodeId = 0u;
-                        if(!ParseAsciiU64Token(tp, te, nodeId))
-                            return false;
-                        nodeTags.push_back(nodeId);
-                    }
-                    for(u64 k = 0u; k < countInBlock; ++k, ++li){
-                        const char* vp = lines[li].data();
-                        const char* ve = vp + lines[li].size();
-                        f32 x = 0.0f;
-                        f32 y = 0.0f;
-                        f32 z = 0.0f;
-                        if(!ParseAsciiFloatToken(vp, ve, x) || !ParseAsciiFloatToken(vp, ve, y) || !ParseAsciiFloatToken(vp, ve, z))
-                            return false;
-                        outVerts.push_back(Float4(x, y, z, 0.0f));
-                    }
                 }
             }
             if(li >= lines.size() || lines[li] != "$EndNodes")
@@ -2703,7 +2675,7 @@ void SplitNonEmptyAsciiLines(
             ++li;
         }
         else if(tag == "$Elements"){
-            if(outVerts.size() != nodeTags.size() || nodeTags.empty())
+            if(mshVer < 4.0f || outVerts.size() != nodeTags.size() || nodeTags.empty())
                 return false;
             u64 maxTag = 0u;
             for(const u64 nt : nodeTags){
@@ -2716,86 +2688,48 @@ void SplitNonEmptyAsciiLines(
             for(usize ni = 0u; ni < nodeTags.size(); ++ni)
                 tagToVert[static_cast<usize>(nodeTags[ni])] = static_cast<u32>(ni);
 
-            if(mshVer < 4.0f){
+            if(li >= lines.size())
+                return false;
+            const char* hp = lines[li].data();
+            const char* he = hp + lines[li].size();
+            u64 numBlocks = 0u;
+            u64 numElems = 0u;
+            if(!ParseAsciiU64Token(hp, he, numBlocks) || !ParseAsciiU64Token(hp, he, numElems))
+                return false;
+            (void)numElems;
+            ++li;
+            for(u64 bi = 0u; bi < numBlocks; ++bi){
                 if(li >= lines.size())
                     return false;
-                u64 numElems = 0u;
-                const char* ep = lines[li].data();
-                const char* ee = ep + lines[li].size();
-                if(!ParseAsciiU64Token(ep, ee, numElems))
+                const char* bp = lines[li].data();
+                const char* be = bp + lines[li].size();
+                u64 eDim = 0u;
+                u64 eTag = 0u;
+                u64 elemType = 0u;
+                u64 countInBlock = 0u;
+                if(!ParseAsciiU64Token(bp, be, eDim) || !ParseAsciiU64Token(bp, be, eTag) || !ParseAsciiU64Token(bp, be, elemType) || !ParseAsciiU64Token(bp, be, countInBlock))
                     return false;
+                (void)eDim;
+                (void)eTag;
                 ++li;
-                if(li + static_cast<usize>(numElems) > lines.size())
+                if(li + static_cast<usize>(countInBlock) > lines.size())
                     return false;
-                outTets.reserve(outTets.size() + static_cast<usize>(numElems) * 4u);
-                for(u64 ei = 0u; ei < numElems; ++ei, ++li){
+                if(elemType == 4u && countInBlock > 0u)
+                    outTets.reserve(outTets.size() + static_cast<usize>(countInBlock) * 4u);
+                for(u64 k = 0u; k < countInBlock; ++k, ++li){
+                    if(elemType != 4u)
+                        continue;
                     const char* lp = lines[li].data();
                     const char* le = lp + lines[li].size();
                     u64 elemId = 0u;
-                    u64 elemType = 0u;
-                    u64 numTags = 0u;
-                    if(!ParseAsciiU64Token(lp, le, elemId) || !ParseAsciiU64Token(lp, le, elemType) || !ParseAsciiU64Token(lp, le, numTags))
+                    if(!ParseAsciiU64Token(lp, le, elemId))
                         return false;
                     (void)elemId;
-                    for(u64 ti = 0u; ti < numTags; ++ti){
-                        u64 dummyTag = 0u;
-                        if(!ParseAsciiU64Token(lp, le, dummyTag))
+                    for(u32 vk = 0u; vk < 4u; ++vk){
+                        u64 nTag = 0u;
+                        if(!ParseAsciiU64Token(lp, le, nTag) || nTag > maxTag || tagToVert[static_cast<usize>(nTag)] == Limit<u32>::s_Max)
                             return false;
-                    }
-                    if(elemType == 4u){
-                        for(u32 k = 0u; k < 4u; ++k){
-                            u64 nTag = 0u;
-                            if(!ParseAsciiU64Token(lp, le, nTag) || nTag > maxTag || tagToVert[static_cast<usize>(nTag)] == Limit<u32>::s_Max)
-                                return false;
-                            outTets.push_back(tagToVert[static_cast<usize>(nTag)]);
-                        }
-                    }
-                }
-            }
-            else{
-                if(li >= lines.size())
-                    return false;
-                const char* hp = lines[li].data();
-                const char* he = hp + lines[li].size();
-                u64 numBlocks = 0u;
-                u64 numElems = 0u;
-                if(!ParseAsciiU64Token(hp, he, numBlocks) || !ParseAsciiU64Token(hp, he, numElems))
-                    return false;
-                (void)numElems;
-                ++li;
-                for(u64 bi = 0u; bi < numBlocks; ++bi){
-                    if(li >= lines.size())
-                        return false;
-                    const char* bp = lines[li].data();
-                    const char* be = bp + lines[li].size();
-                    u64 eDim = 0u;
-                    u64 eTag = 0u;
-                    u64 elemType = 0u;
-                    u64 countInBlock = 0u;
-                    if(!ParseAsciiU64Token(bp, be, eDim) || !ParseAsciiU64Token(bp, be, eTag) || !ParseAsciiU64Token(bp, be, elemType) || !ParseAsciiU64Token(bp, be, countInBlock))
-                        return false;
-                    (void)eDim;
-                    (void)eTag;
-                    ++li;
-                    if(li + static_cast<usize>(countInBlock) > lines.size())
-                        return false;
-                    if(elemType == 4u && countInBlock > 0u)
-                        outTets.reserve(outTets.size() + static_cast<usize>(countInBlock) * 4u);
-                    for(u64 k = 0u; k < countInBlock; ++k, ++li){
-                        if(elemType != 4u)
-                            continue;
-                        const char* lp = lines[li].data();
-                        const char* le = lp + lines[li].size();
-                        u64 elemId = 0u;
-                        if(!ParseAsciiU64Token(lp, le, elemId))
-                            return false;
-                        (void)elemId;
-                        for(u32 vk = 0u; vk < 4u; ++vk){
-                            u64 nTag = 0u;
-                            if(!ParseAsciiU64Token(lp, le, nTag) || nTag > maxTag || tagToVert[static_cast<usize>(nTag)] == Limit<u32>::s_Max)
-                                return false;
-                            outTets.push_back(tagToVert[static_cast<usize>(nTag)]);
-                        }
+                        outTets.push_back(tagToVert[static_cast<usize>(nTag)]);
                     }
                 }
             }

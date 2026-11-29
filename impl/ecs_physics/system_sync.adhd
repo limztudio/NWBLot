@@ -790,8 +790,6 @@ class EcsPhysicsSyncScratch{
     public Vector<EntityID> csgEraseScratch;
     public Vector<EcsGatheredCsgCutter> csgGatheredCuttersScratch;
     public Vector<CsgDeformCutDesc> csgLocalCutsScratch;
-    public FluidVolume fluidStepScratch;
-    public ForceField forceFieldStepScratch;
     public HashMap<EntityID, Vector<EcsResolvedNamedEntityCacheEntry>> subsystemBoundTargetNameCache;
     public HashMap<EntityID, EcsResolvedNamedEntityCacheEntry> subsystemSkeletonTargetNameCache;
     public HashMap<EntityID, Vector<EcsResolvedNamedEntityCacheEntry>> softBodyAttachmentNameCache;
@@ -2144,26 +2142,59 @@ void FlipMeshTriangleWindingInPlace(mut Vector<u32> indices){
     }
 }
 
+void ExtractEcsPhysicsAssetPayload(in PhysicsMaterialAsset asset, mut SurfaceMaterial outData){
+    outData = asset.surfaceMaterial();
+}
+
+void ExtractEcsPhysicsAssetPayload(in VehicleAsset asset, mut VehicleAssetData outData){
+    outData = asset.vehicleData();
+}
+
+void ExtractEcsPhysicsAssetPayload(in RagdollAsset asset, mut RagdollAssetData outData){
+    outData = asset.ragdollData();
+}
+
+void ExtractEcsPhysicsAssetPayload(in ArticulationAsset asset, mut ArticulationAssetData outData){
+    outData = asset.articulationData();
+}
+
+void ExtractEcsPhysicsAssetPayload(in SoftBodyAsset asset, mut SoftBody outData){
+    outData = asset.softBody();
+}
+
+void ExtractEcsPhysicsAssetPayload(in FractureAsset asset, mut FractureCollection outData){
+    outData = asset.fractureCollection();
+}
+
+b8 TryResolveCachedPhysicsAsset<TAsset, TData>(
+    in AssetRef<TAsset> assetRef,
+    in Optional<mut AssetManager> assetManager,
+    mut HashMap<Name, TData> cache,
+    mut TData outData
+){
+    if(!assetRef.valid() || !assetManager.has_value())
+        return false;
+    const Name assetName = assetRef.name();
+    const auto cachedIt = cache.find(assetName);
+    if(cachedIt != cache.end()){
+        outData = cachedIt.value();
+        return true;
+    }
+    const auto res = LoadTypedAssetSync<TAsset>(assetManager.value(), assetName, "PhysicsAsset");
+    if(!res.has_value())
+        return false;
+    ExtractEcsPhysicsAssetPayload(res.value().deref(), outData);
+    cache.insert_or_assign(assetName, outData);
+    return true;
+}
+
 b8 TryResolveEcsPhysicsMaterialAsset(
     in AssetRef<PhysicsMaterialAsset> matRef,
     in Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
     mut SurfaceMaterial outMaterial
 ){
-    if(!matRef.valid() || !assetManager.has_value())
-        return false;
-    const Name matName = matRef.name();
-    const auto cachedIt = assetCache.materialCache.find(matName);
-    if(cachedIt != assetCache.materialCache.end()){
-        outMaterial = cachedIt.value();
-        return true;
-    }
-    const auto matRes = LoadTypedAssetSync<PhysicsMaterialAsset>(assetManager.value(), matName, "PhysicsMaterial");
-    if(!matRes.has_value())
-        return false;
-    outMaterial = matRes.value().deref().surfaceMaterial();
-    assetCache.materialCache.insert_or_assign(matName, outMaterial);
-    return true;
+    return TryResolveCachedPhysicsAsset<PhysicsMaterialAsset, SurfaceMaterial>(matRef, assetManager, assetCache.materialCache, outMaterial);
 }
 
 b8 TryResolveEcsMaterialAssetList(
@@ -2204,20 +2235,7 @@ b8 TryResolveEcsVehicleAsset(
     mut EcsPhysicsAssetCache assetCache,
     mut VehicleAssetData outVehicle
 ){
-    if(!vehRef.valid() || !assetManager.has_value())
-        return false;
-    const Name assetName = vehRef.name();
-    const auto cachedIt = assetCache.vehicleCache.find(assetName);
-    if(cachedIt != assetCache.vehicleCache.end()){
-        outVehicle = cachedIt.value();
-        return true;
-    }
-    const auto res = LoadTypedAssetSync<VehicleAsset>(assetManager.value(), assetName, "PhysicsVehicle");
-    if(!res.has_value())
-        return false;
-    outVehicle = res.value().deref().vehicleData();
-    assetCache.vehicleCache.insert_or_assign(assetName, outVehicle);
-    return true;
+    return TryResolveCachedPhysicsAsset<VehicleAsset, VehicleAssetData>(vehRef, assetManager, assetCache.vehicleCache, outVehicle);
 }
 
 b8 TryResolveEcsRagdollAsset(
@@ -2226,20 +2244,7 @@ b8 TryResolveEcsRagdollAsset(
     mut EcsPhysicsAssetCache assetCache,
     mut RagdollAssetData outRagdoll
 ){
-    if(!ragdollRef.valid() || !assetManager.has_value())
-        return false;
-    const Name assetName = ragdollRef.name();
-    const auto cachedIt = assetCache.ragdollCache.find(assetName);
-    if(cachedIt != assetCache.ragdollCache.end()){
-        outRagdoll = cachedIt.value();
-        return true;
-    }
-    const auto res = LoadTypedAssetSync<RagdollAsset>(assetManager.value(), assetName, "PhysicsRagdoll");
-    if(!res.has_value())
-        return false;
-    outRagdoll = res.value().deref().ragdollData();
-    assetCache.ragdollCache.insert_or_assign(assetName, outRagdoll);
-    return true;
+    return TryResolveCachedPhysicsAsset<RagdollAsset, RagdollAssetData>(ragdollRef, assetManager, assetCache.ragdollCache, outRagdoll);
 }
 
 b8 TryResolveEcsArticulationAsset(
@@ -2248,20 +2253,7 @@ b8 TryResolveEcsArticulationAsset(
     mut EcsPhysicsAssetCache assetCache,
     mut ArticulationAssetData outArticulation
 ){
-    if(!artRef.valid() || !assetManager.has_value())
-        return false;
-    const Name assetName = artRef.name();
-    const auto cachedIt = assetCache.articulationCache.find(assetName);
-    if(cachedIt != assetCache.articulationCache.end()){
-        outArticulation = cachedIt.value();
-        return true;
-    }
-    const auto res = LoadTypedAssetSync<ArticulationAsset>(assetManager.value(), assetName, "PhysicsArticulation");
-    if(!res.has_value())
-        return false;
-    outArticulation = res.value().deref().articulationData();
-    assetCache.articulationCache.insert_or_assign(assetName, outArticulation);
-    return true;
+    return TryResolveCachedPhysicsAsset<ArticulationAsset, ArticulationAssetData>(artRef, assetManager, assetCache.articulationCache, outArticulation);
 }
 
 b8 TryResolveEcsSoftBodyAsset(
@@ -2270,20 +2262,7 @@ b8 TryResolveEcsSoftBodyAsset(
     mut EcsPhysicsAssetCache assetCache,
     mut SoftBody outSoftBody
 ){
-    if(!sbRef.valid() || !assetManager.has_value())
-        return false;
-    const Name assetName = sbRef.name();
-    const auto cachedIt = assetCache.softBodyCache.find(assetName);
-    if(cachedIt != assetCache.softBodyCache.end()){
-        outSoftBody = cachedIt.value();
-        return true;
-    }
-    const auto res = LoadTypedAssetSync<SoftBodyAsset>(assetManager.value(), assetName, "PhysicsSoftBody");
-    if(!res.has_value())
-        return false;
-    outSoftBody = res.value().deref().softBody();
-    assetCache.softBodyCache.insert_or_assign(assetName, outSoftBody);
-    return true;
+    return TryResolveCachedPhysicsAsset<SoftBodyAsset, SoftBody>(sbRef, assetManager, assetCache.softBodyCache, outSoftBody);
 }
 
 b8 TryResolveEcsFractureAsset(
@@ -2292,20 +2271,7 @@ b8 TryResolveEcsFractureAsset(
     mut EcsPhysicsAssetCache assetCache,
     mut FractureCollection outCollection
 ){
-    if(!fracRef.valid() || !assetManager.has_value())
-        return false;
-    const Name assetName = fracRef.name();
-    const auto cachedIt = assetCache.fractureCache.find(assetName);
-    if(cachedIt != assetCache.fractureCache.end()){
-        outCollection = cachedIt.value();
-        return true;
-    }
-    const auto res = LoadTypedAssetSync<FractureAsset>(assetManager.value(), assetName, "PhysicsFracture");
-    if(!res.has_value())
-        return false;
-    outCollection = res.value().deref().fractureCollection();
-    assetCache.fractureCache.insert_or_assign(assetName, outCollection);
-    return true;
+    return TryResolveCachedPhysicsAsset<FractureAsset, FractureCollection>(fracRef, assetManager, assetCache.fractureCache, outCollection);
 }
 
 b8 TryResolveEcsPhysicsMaterialAsset(
@@ -2318,18 +2284,8 @@ b8 TryResolveEcsPhysicsMaterialAsset(
     outFailed = false;
     if(!matRef.valid() || !assetManager.has_value())
         return false;
-    const Name matName = matRef.name();
-    const auto cachedIt = assetCache.materialCache.find(matName);
-    if(cachedIt != assetCache.materialCache.end()){
-        outMat = cachedIt.value();
+    if(TryResolveEcsPhysicsMaterialAsset(matRef, assetManager, assetCache, outMat))
         return true;
-    }
-    const auto matRes = LoadTypedAssetSync<PhysicsMaterialAsset>(assetManager.value(), matName, "PhysicsCollider");
-    if(matRes.has_value()){
-        outMat = matRes.value().deref().surfaceMaterial();
-        assetCache.materialCache.insert_or_assign(matName, outMat);
-        return true;
-    }
     outFailed = true;
     outMat = SurfaceMaterial();
     return true;
@@ -2522,6 +2478,20 @@ void BuildEcsLinearTransformColumns(
     outCol2 = VectorSingle(r0.z, r1.z, r2.z, 0.0f);
 }
 
+VectorSingle TransformEcsLinearColumns(
+    in VectorSingle offset,
+    in VectorSingle col0,
+    in VectorSingle col1,
+    in VectorSingle col2,
+    in VectorSingle pt
+){
+    return VectorMultiplyAdd(
+        col0,
+        VectorSplatX(pt),
+        VectorMultiplyAdd(col1, VectorSplatY(pt), VectorMultiplyAdd(col2, VectorSplatZ(pt), offset))
+    );
+}
+
 void TransformEcsU3Array(
     in Span<f32x3u> srcPts,
     in VectorSingle signedScale,
@@ -2536,15 +2506,8 @@ void TransformEcsU3Array(
         VectorSingle col1(0.0f);
         VectorSingle col2(0.0f);
         BuildEcsLinearTransformColumns(localRot, signedScale, col0, col1, col2);
-        for(usize vi = 0u; vi < srcPts.size(); ++vi){
-            const VectorSingle pt(srcPts[vi], 0.0f);
-            const VectorSingle res = VectorMultiplyAdd(
-                col0,
-                VectorSplatX(pt),
-                VectorMultiplyAdd(col1, VectorSplatY(pt), VectorMultiplyAdd(col2, VectorSplatZ(pt), scaledOffset))
-            );
-            outPts[vi] = f32x4(res, 0.0f);
-        }
+        for(usize vi = 0u; vi < srcPts.size(); ++vi)
+            outPts[vi] = f32x4(TransformEcsLinearColumns(scaledOffset, col0, col1, col2, VectorSingle(srcPts[vi], 0.0f)), 0.0f);
     }
     else{
         for(usize vi = 0u; vi < srcPts.size(); ++vi)
@@ -2566,20 +2529,19 @@ void TransformEcsPointArray(
         VectorSingle col1(0.0f);
         VectorSingle col2(0.0f);
         BuildEcsLinearTransformColumns(localRot, signedScale, col0, col1, col2);
-        for(usize vi = 0u; vi < srcPts.size(); ++vi){
-            const VectorSingle pt(srcPts[vi]);
-            const VectorSingle res = VectorMultiplyAdd(
-                col0,
-                VectorSplatX(pt),
-                VectorMultiplyAdd(col1, VectorSplatY(pt), VectorMultiplyAdd(col2, VectorSplatZ(pt), scaledOffset))
-            );
-            outPts[vi] = f32x4(res, 0.0f);
-        }
+        for(usize vi = 0u; vi < srcPts.size(); ++vi)
+            outPts[vi] = f32x4(TransformEcsLinearColumns(scaledOffset, col0, col1, col2, VectorSingle(srcPts[vi])), 0.0f);
     }
     else{
         for(usize vi = 0u; vi < srcPts.size(); ++vi)
             outPts[vi] = f32x4(VectorSingle(srcPts[vi]) * signedScale + scaledOffset, 0.0f);
     }
+}
+
+b8 IsEcsUniformPositiveScale(in VectorSingle signedScale){
+    const VectorSingle absScale = Abs(signedScale);
+    const VectorSingle scaleDiff = Abs(VectorSingle(absScale.x - absScale.y, absScale.y - absScale.z, 0.0f, 0.0f));
+    return signedScale.x > 0.0f && signedScale.y > 0.0f && signedScale.z > 0.0f && scaleDiff.x <= 1.0e-5f && scaleDiff.y <= 1.0e-5f;
 }
 
 Expected<HullShape> BuildEcsHullShape(in ColliderShapeEntry entry, in Span<f32x4> hullPoints, in VectorSingle signedScale){
@@ -2787,8 +2749,6 @@ Expected<HullShape> TransformEcsHullShape(
 ){
     const VectorSingle absScale = Abs(signedScale);
     const f32 sx = absScale.x;
-    const f32 sy = absScale.y;
-    const f32 sz = absScale.z;
     const f32 maxS = Vector3MaxComponent(absScale).x;
     const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(entry.localRotation));
     const b8 hasRot = !Vector3LessOrEqual(Abs(localRot), VectorSingle(1.0e-5f));
@@ -2801,15 +2761,7 @@ Expected<HullShape> TransformEcsHullShape(
         return Expected<HullShape>(assetHull);
 
     const VectorSingle scaledOffset = VectorSetW(VectorSingle(entry.center) * signedScale, 0.0f);
-    const VectorSingle scaleDiff = Abs(VectorSingle(sx - sy, sy - sz, 0.0f, 0.0f));
-    const b8 uniformPositiveScale = (
-        signedScale.x > 0.0f
-        && signedScale.y > 0.0f
-        && signedScale.z > 0.0f
-        && scaleDiff.x <= 1.0e-5f
-        && scaleDiff.y <= 1.0e-5f
-    );
-    if(uniformPositiveScale && !assetHull.vertices.empty() && !assetHull.facePlanes.empty()){
+    if(IsEcsUniformPositiveScale(signedScale) && !assetHull.vertices.empty() && !assetHull.facePlanes.empty()){
         HullShape dst = assetHull;
         if(hasRot){
             for(usize vi = 0u; vi < dst.vertices.size(); ++vi)
@@ -3107,30 +3059,46 @@ void ExtractDeduplicatedTransformedMeshShape(
         FlipMeshTriangleWindingInPlace(outIndices);
 }
 
+class EcsPreparedMeshGeometry{
+    public b8 useDirect = false;
+    public MeshShape directMesh;
+    public b8 useInlineSpans = false;
+    public Vector<f32x4> verts;
+    public Vector<u32> indices;
+    public f32 skinRadius = 0.0f;
+    public MeshSidedness sidedness = MeshSidedness::DoubleSided;
+    public Vector<SurfaceMaterial> materials;
+    public Vector<u16> triMatIdx;
+    public Vector<u32> triUserData;
+}
+
+Span<f32x4> ResolvePreparedMeshVertsSpan(in EcsPreparedMeshGeometry prep, in Span<f32x4> inlineVerts){
+    if(prep.useInlineSpans)
+        return inlineVerts;
+    return Span<f32x4>(prep.verts.data(), prep.verts.size());
+}
+
+Span<u32> ResolvePreparedMeshIndicesSpan(in EcsPreparedMeshGeometry prep, in Span<u32> inlineIndices){
+    if(prep.useInlineSpans)
+        return inlineIndices;
+    return Span<u32>(prep.indices.data(), prep.indices.size());
+}
+
 b8 PrepareEcsMeshColliderGeometry(
     in ColliderShapeEntry entry,
     in Span<f32x4> meshVertices,
     in Span<u32> meshIndices,
     in VectorSingle signedScale,
     in Optional<mut AssetManager> assetManager,
-    mut b8 outUseDirectMeshShape,
-    mut MeshShape outDirectMeshShape,
-    mut b8 outUseInlineSpans,
-    mut Vector<f32x4> outVerts,
-    mut Vector<u32> outIndices,
-    mut f32 outSkinRadius,
-    mut MeshSidedness outSidedness,
-    mut Vector<SurfaceMaterial> outMaterials,
-    mut Vector<u16> outTriMaterialIndices,
-    mut Vector<u32> outTriUserData
+    mut EcsPreparedMeshGeometry outGeom
 ){
-    outUseDirectMeshShape = false;
-    outUseInlineSpans = false;
-    outVerts.clear();
-    outIndices.clear();
-    outMaterials.clear();
-    outTriMaterialIndices.clear();
-    outTriUserData.clear();
+    outGeom.useDirect = false;
+    outGeom.useInlineSpans = false;
+    outGeom.verts.clear();
+    outGeom.indices.clear();
+    outGeom.materials.clear();
+    outGeom.triMatIdx.clear();
+    outGeom.triUserData.clear();
 
     const VectorSingle absScale = Abs(signedScale);
     const f32 sx = absScale.x;
@@ -3146,11 +3114,11 @@ b8 PrepareEcsMeshColliderGeometry(
         && Vector3LessOrEqual(Abs(VectorSingle(entry.center.x, entry.center.y, entry.center.z, 0.0f)), VectorSingle(1.0e-6f))
         && Vector3LessOrEqual(Abs(VectorSetW(signedScale, 0.0f) - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f)), VectorSingle(1.0e-5f));
 
-    outSkinRadius = Max(entry.skinRadius * maxS, 0.0f);
+    outGeom.skinRadius = Max(entry.skinRadius * maxS, 0.0f);
     if(entry.cullBackfaces)
-        outSidedness = MeshSidedness::SingleSided;
+        outGeom.sidedness = MeshSidedness::SingleSided;
     else
-        outSidedness = MeshSidedness::DoubleSided;
+        outGeom.sidedness = MeshSidedness::DoubleSided;
 
     if(entry.collisionMeshAsset.valid() && assetManager.has_value()){
         const auto cmRes = LoadTypedAssetSync<CollisionMeshAsset>(assetManager.value(), entry.collisionMeshAsset.name(), "PhysicsCollider");
@@ -3158,29 +3126,21 @@ b8 PrepareEcsMeshColliderGeometry(
             return false;
         in MeshShape srcMesh = cmRes.value().deref().meshShape();
         if(isIdentityXform && !entry.autoConvexDecompose){
-            outDirectMeshShape = srcMesh;
+            outGeom.directMesh = srcMesh;
             if(entry.cullBackfaces)
-                outDirectMeshShape.setSidedness(MeshSidedness::SingleSided);
+                outGeom.directMesh.setSidedness(MeshSidedness::SingleSided);
             if(entry.skinRadius > srcMesh.radius())
-                outDirectMeshShape.localAabbMinRadius.w = entry.skinRadius;
-            outUseDirectMeshShape = true;
+                outGeom.directMesh.localAabbMinRadius.w = entry.skinRadius;
+            outGeom.useDirect = true;
             return true;
         }
-        const VectorSingle scaleDiff = Abs(VectorSingle(sx - sy, sy - sz, 0.0f, 0.0f));
-        const b8 uniformPositiveScale = (
-            signedScale.x > 0.0f
-            && signedScale.y > 0.0f
-            && signedScale.z > 0.0f
-            && scaleDiff.x <= 1.0e-5f
-            && scaleDiff.y <= 1.0e-5f
-        );
-        if(uniformPositiveScale && !entry.autoConvexDecompose && !srcMesh.triangles.empty() && !srcMesh.nodes.empty()){
+        if(IsEcsUniformPositiveScale(signedScale) && !entry.autoConvexDecompose && !srcMesh.triangles.empty() && !srcMesh.nodes.empty()){
             MeshShape dst = srcMesh;
             if(hasRot){
-                const MatrixSingle rotMat = MatrixRotationQuaternion(localRot);
-                const VectorSingle row0 = rotMat[0u] * sx;
-                const VectorSingle row1 = rotMat[1u] * sy;
-                const VectorSingle row2 = rotMat[2u] * sz;
+                VectorSingle row0(0.0f);
+                VectorSingle row1(0.0f);
+                VectorSingle row2(0.0f);
+                BuildEcsLinearTransformRows(localRot, VectorSingle(sx, sy, sz, 0.0f), row0, row1, row2);
                 const VectorSingle mask3(1.0f, 1.0f, 1.0f, 0.0f);
                 const VectorSingle absR0 = Abs(row0) * mask3;
                 const VectorSingle absR1 = Abs(row1) * mask3;
@@ -3232,18 +3192,18 @@ b8 PrepareEcsMeshColliderGeometry(
             if(entry.cullBackfaces)
                 dst.setSidedness(MeshSidedness::SingleSided);
             dst.localAabbMinRadius.w = Max(Max(srcMesh.radius(), entry.skinRadius) * sx, 0.0f);
-            outDirectMeshShape = dst;
-            outUseDirectMeshShape = true;
+            outGeom.directMesh = dst;
+            outGeom.useDirect = true;
             return true;
         }
-        ExtractDeduplicatedTransformedMeshShape(srcMesh, signedScale, localRot, hasRot, scaledOffset, isMirrored, outVerts, outIndices);
-        outSkinRadius = Max(Max(srcMesh.radius(), entry.skinRadius) * maxS, 0.0f);
+        ExtractDeduplicatedTransformedMeshShape(srcMesh, signedScale, localRot, hasRot, scaledOffset, isMirrored, outGeom.verts, outGeom.indices);
+        outGeom.skinRadius = Max(Max(srcMesh.radius(), entry.skinRadius) * maxS, 0.0f);
         if(!entry.cullBackfaces)
-            outSidedness = srcMesh.sidedness();
-        outMaterials = srcMesh.materials;
-        outTriMaterialIndices = srcMesh.triangleMaterialIndices;
-        outTriUserData = srcMesh.triangleUserData;
-        return !outVerts.empty() && !outIndices.empty();
+            outGeom.sidedness = srcMesh.sidedness();
+        outGeom.materials = srcMesh.materials;
+        outGeom.triMatIdx = srcMesh.triangleMaterialIndices;
+        outGeom.triUserData = srcMesh.triangleUserData;
+        return !outGeom.verts.empty() && !outGeom.indices.empty();
     }
 
     if(entry.meshAsset.valid() && assetManager.has_value()){
@@ -3254,26 +3214,26 @@ b8 PrepareEcsMeshColliderGeometry(
         Expected<Vector<u32>> indicesRes = BuildMeshletTriangleIndices(loadedMesh);
         if(!indicesRes.has_value())
             return false;
-        outIndices = indicesRes.value();
+        outGeom.indices = indicesRes.value();
         in Vector<f32x3u> posStream = loadedMesh.positionStream();
-        TransformEcsU3Array(Span<f32x3u>(posStream.data(), posStream.size()), signedScale, localRot, hasRot, scaledOffset, outVerts);
+        TransformEcsU3Array(Span<f32x3u>(posStream.data(), posStream.size()), signedScale, localRot, hasRot, scaledOffset, outGeom.verts);
         if(isMirrored)
-            FlipMeshTriangleWindingInPlace(outIndices);
-        return !outVerts.empty() && !outIndices.empty();
+            FlipMeshTriangleWindingInPlace(outGeom.indices);
+        return !outGeom.verts.empty() && !outGeom.indices.empty();
     }
 
     if(meshVertices.empty() || meshIndices.empty())
         return false;
     if(isIdentityXform){
-        outUseInlineSpans = true;
+        outGeom.useInlineSpans = true;
         return true;
     }
-    outIndices.resize(meshIndices.size());
+    outGeom.indices.resize(meshIndices.size());
     for(usize ii = 0u; ii < meshIndices.size(); ++ii)
-        outIndices[ii] = meshIndices[ii];
-    TransformEcsPointArray(meshVertices, signedScale, localRot, hasRot, scaledOffset, outVerts);
+        outGeom.indices[ii] = meshIndices[ii];
+    TransformEcsPointArray(meshVertices, signedScale, localRot, hasRot, scaledOffset, outGeom.verts);
     if(isMirrored)
-        FlipMeshTriangleWindingInPlace(outIndices);
+        FlipMeshTriangleWindingInPlace(outGeom.indices);
     return true;
 }
 
@@ -3284,39 +3244,19 @@ Expected<MeshShape> BuildEcsMeshColliderShape(
     in VectorSingle signedScale,
     in Optional<mut AssetManager> assetManager
 ){
-    b8 useDirect = false;
-    MeshShape directMesh;
-    b8 useInlineSpans = false;
-    Vector<f32x4> verts;
-    Vector<u32> indices;
-    f32 skinRadius = 0.0f;
-    MeshSidedness sidedness = MeshSidedness::DoubleSided;
-    Vector<SurfaceMaterial> materials;
-    Vector<u16> triMatIdx;
-    Vector<u32> triUserData;
-    if(!PrepareEcsMeshColliderGeometry(entry, meshVertices, meshIndices, signedScale, assetManager, useDirect, directMesh, useInlineSpans, verts, indices, skinRadius, sidedness, materials, triMatIdx, triUserData))
+    EcsPreparedMeshGeometry prep;
+    if(!PrepareEcsMeshColliderGeometry(entry, meshVertices, meshIndices, signedScale, assetManager, prep))
         return MakeUnexpected(Failure());
-    if(useDirect)
-        return directMesh;
-    if(useInlineSpans){
-        return MakeMeshShapeWithMaterials(
-            meshVertices,
-            meshIndices,
-            skinRadius,
-            sidedness,
-            Span<SurfaceMaterial>(materials.data(), materials.size()),
-            Span<u16>(triMatIdx.data(), triMatIdx.size()),
-            Span<u32>(triUserData.data(), triUserData.size())
-        );
-    }
+    if(prep.useDirect)
+        return prep.directMesh;
     return MakeMeshShapeWithMaterials(
-        Span<f32x4>(verts.data(), verts.size()),
-        Span<u32>(indices.data(), indices.size()),
-        skinRadius,
-        sidedness,
-        Span<SurfaceMaterial>(materials.data(), materials.size()),
-        Span<u16>(triMatIdx.data(), triMatIdx.size()),
-        Span<u32>(triUserData.data(), triUserData.size())
+        ResolvePreparedMeshVertsSpan(prep, meshVertices),
+        ResolvePreparedMeshIndicesSpan(prep, meshIndices),
+        prep.skinRadius,
+        prep.sidedness,
+        Span<SurfaceMaterial>(prep.materials.data(), prep.materials.size()),
+        Span<u16>(prep.triMatIdx.data(), prep.triMatIdx.size()),
+        Span<u32>(prep.triUserData.data(), prep.triUserData.size())
     );
 }
 
@@ -3442,6 +3382,19 @@ u64 ComputeEcsMeshEntryTopologySignature(
     return h;
 }
 
+Expected<HeightfieldShape> FinalizeScaledHeightfieldShape(mut HeightfieldShape hf, in f32 originY, in f32 scaleY){
+    for(usize i = 0u; i < hf.heights.size(); ++i){
+        const f32 h = hf.heights[i];
+        if(IsFinite(VectorSingle(h)) && Abs(VectorSingle(originY + h * scaleY)).x > s_HugeCoordinate)
+            return MakeUnexpected(Failure());
+    }
+    hf.updateHeightRange();
+    if(!hf.isValid())
+        return MakeUnexpected(Failure());
+    hf.buildHierarchy();
+    return Expected<HeightfieldShape>(hf);
+}
+
 Expected<HeightfieldShape> BuildEcsHeightfieldFromAsset(
     in ColliderShapeEntry entry,
     in Span<SurfaceMaterial> resolvedMaterials,
@@ -3516,16 +3469,7 @@ Expected<HeightfieldShape> BuildEcsHeightfieldFromAsset(
         for(usize i = 0u; i < expectedByteCount; ++i)
             hf.cellHoles.push_back(entry.heightfieldCellHoles[i]);
     }
-    for(usize i = 0u; i < hf.heights.size(); ++i){
-        const f32 h = hf.heights[i];
-        if(IsFinite(VectorSingle(h)) && Abs(VectorSingle(effOrigin.y + h * sy)).x > s_HugeCoordinate)
-            return MakeUnexpected(Failure());
-    }
-    hf.updateHeightRange();
-    if(!hf.isValid())
-        return MakeUnexpected(Failure());
-    hf.buildHierarchy();
-    return Expected<HeightfieldShape>(hf);
+    return FinalizeScaledHeightfieldShape(hf, effOrigin.y, sy);
 }
 
 b8 ResolveOrCreateCachedHeightfieldGeometry(
@@ -3838,16 +3782,7 @@ Expected<HeightfieldShape> TransformEcsHeightfieldShapeByScale(
     hf.scaleMinMaxY = f32x4(sx, sy, sz, 0.0f);
     hf.originMaxY = f32x4(effOrigin.x, effOrigin.y, effOrigin.z, 0.0f);
     hf.thickness = Max(srcHf.thickness * absScale.y, 0.0f);
-    for(usize i = 0u; i < hf.heights.size(); ++i){
-        const f32 h = hf.heights[i];
-        if(IsFinite(VectorSingle(h)) && Abs(VectorSingle(effOrigin.y + h * sy)).x > s_HugeCoordinate)
-            return MakeUnexpected(Failure());
-    }
-    hf.updateHeightRange();
-    if(!hf.isValid())
-        return MakeUnexpected(Failure());
-    hf.buildHierarchy();
-    return Expected<HeightfieldShape>(hf);
+    return FinalizeScaledHeightfieldShape(hf, effOrigin.y, sy);
 }
 
 Expected<ChainShape> TransformEcsChainShapeByScale(
@@ -4829,44 +4764,32 @@ b8 BuildEcsCompoundSubShapes(
     }
 
     if(localEntry.autoConvexDecompose){
-        b8 useDirect = false;
-        MeshShape directMesh;
-        b8 useInlineSpans = false;
-        Vector<f32x4> verts;
-        Vector<u32> indices;
-        f32 skinRadius = 0.0f;
-        MeshSidedness sidedness = MeshSidedness::DoubleSided;
-        Vector<SurfaceMaterial> materials;
-        Vector<u16> triMatIdx;
-        Vector<u32> triUserData;
-        if(!PrepareEcsMeshColliderGeometry(localEntry, meshVertices, meshIndices, signedScale, assetManager, useDirect, directMesh, useInlineSpans, verts, indices, skinRadius, sidedness, materials, triMatIdx, triUserData))
+        EcsPreparedMeshGeometry prep;
+        if(!PrepareEcsMeshColliderGeometry(localEntry, meshVertices, meshIndices, signedScale, assetManager, prep))
             return false;
-        if(useDirect){
-            const usize triCount = directMesh.triangles.size();
-            verts.clear();
-            verts.reserve(triCount * 3u);
-            indices.resize(triCount * 3u);
+        if(prep.useDirect){
+            const usize triCount = prep.directMesh.triangles.size();
+            prep.verts.clear();
+            prep.verts.reserve(triCount * 3u);
+            prep.indices.resize(triCount * 3u);
             for(usize ti = 0u; ti < triCount; ++ti){
-                in MeshTriangle t = directMesh.triangles[ti];
-                const u32 baseIdx = cast<u32>(verts.size());
-                verts.push_back(f32x4(t.v0.x, t.v0.y, t.v0.z, 0.0f));
-                verts.push_back(f32x4(t.v1.x, t.v1.y, t.v1.z, 0.0f));
-                verts.push_back(f32x4(t.v2.x, t.v2.y, t.v2.z, 0.0f));
-                indices[ti * 3u + 0u] = baseIdx + 0u;
-                indices[ti * 3u + 1u] = baseIdx + 1u;
-                indices[ti * 3u + 2u] = baseIdx + 2u;
+                in MeshTriangle t = prep.directMesh.triangles[ti];
+                const u32 baseIdx = cast<u32>(prep.verts.size());
+                prep.verts.push_back(f32x4(t.v0.x, t.v0.y, t.v0.z, 0.0f));
+                prep.verts.push_back(f32x4(t.v1.x, t.v1.y, t.v1.z, 0.0f));
+                prep.verts.push_back(f32x4(t.v2.x, t.v2.y, t.v2.z, 0.0f));
+                prep.indices[ti * 3u + 0u] = baseIdx + 0u;
+                prep.indices[ti * 3u + 1u] = baseIdx + 1u;
+                prep.indices[ti * 3u + 2u] = baseIdx + 2u;
             }
         }
 
-        const VhacdParams params = BuildEcsVhacdParams(entry, skinRadius);
-
-        Span<f32x4> srcVertsSpan(verts.data(), verts.size());
-        Span<u32> srcIdxSpan(indices.data(), indices.size());
-        if(useInlineSpans){
-            srcVertsSpan = meshVertices;
-            srcIdxSpan = meshIndices;
-        }
-        const Expected<VhacdResult> decompRes = ComputeConvexDecomposition(srcVertsSpan, srcIdxSpan, params);
+        const VhacdParams params = BuildEcsVhacdParams(entry, prep.skinRadius);
+        const Expected<VhacdResult> decompRes = ComputeConvexDecomposition(
+            ResolvePreparedMeshVertsSpan(prep, meshVertices),
+            ResolvePreparedMeshIndicesSpan(prep, meshIndices),
+            params
+        );
         if(!decompRes.has_value() || decompRes.value().hulls.empty())
             return false;
 
@@ -5670,7 +5593,6 @@ b8 AttachEcsColliderEntryMulti(
     in BodyId bodyId,
     in VectorSingle scale,
     in Transform3D localTransform,
-    in b8 updateBodyMass,
     in CollisionLayerMatrix collisionLayerMatrix,
     in Optional<mut AssetManager> assetManager,
     mut EcsPhysicsAssetCache assetCache,
@@ -5682,7 +5604,7 @@ b8 AttachEcsColliderEntryMulti(
     const b8 rotateInLocal = ShouldApplyColliderRotationInLocalTransform(entry);
     const Transform3D effLocalTransform = ComputeEcsShapeEntryLocalTransform(localTransform, entry, signedScale);
     b8 matFailed = false;
-    const ShapeDef sd = BuildShapeDefFromEntry(entry, updateBodyMass, effLocalTransform, collisionLayerMatrix, assetManager, assetCache, matFailed);
+    const ShapeDef sd = BuildShapeDefFromEntry(entry, false, effLocalTransform, collisionLayerMatrix, assetManager, assetCache, matFailed);
     if(matFailed)
         return false;
 
@@ -5922,37 +5844,15 @@ b8 AttachEcsColliderEntryMulti(
             outCreatedShapes.push_back(res.value());
             return true;
         }
-        b8 useDirect = false;
-        MeshShape directMesh;
-        b8 useInlineSpans = false;
-        Vector<f32x4> verts;
-        Vector<u32> indices;
-        f32 skinRadius = 0.0f;
-        MeshSidedness sidedness = MeshSidedness::DoubleSided;
-        Vector<SurfaceMaterial> materials;
-        Vector<u16> triMatIdx;
-        Vector<u32> triUserData;
-        if(!PrepareEcsMeshColliderGeometry(entry, meshVertices, meshIndices, signedScale, assetManager, useDirect, directMesh, useInlineSpans, verts, indices, skinRadius, sidedness, materials, triMatIdx, triUserData))
+        EcsPreparedMeshGeometry prep;
+        if(!PrepareEcsMeshColliderGeometry(entry, meshVertices, meshIndices, signedScale, assetManager, prep))
             return false;
-        const VhacdParams params = BuildEcsVhacdParams(entry, skinRadius);
-        if(useInlineSpans){
-            Expected<Vector<ShapeId>> hullsRes = physicsWorld.createCompoundHullShapesFromMesh(
-                bodyId,
-                sd,
-                meshVertices,
-                meshIndices,
-                params
-            );
-            if(!hullsRes.has_value() || hullsRes.value().empty())
-                return false;
-            outCreatedShapes = hullsRes.value();
-            return true;
-        }
+        const VhacdParams params = BuildEcsVhacdParams(entry, prep.skinRadius);
         Expected<Vector<ShapeId>> hullsRes = physicsWorld.createCompoundHullShapesFromMesh(
             bodyId,
             sd,
-            Span<f32x4>(verts.data(), verts.size()),
-            Span<u32>(indices.data(), indices.size()),
+            ResolvePreparedMeshVertsSpan(prep, meshVertices),
+            ResolvePreparedMeshIndicesSpan(prep, meshIndices),
             params
         );
         if(!hullsRes.has_value() || hullsRes.value().empty())
@@ -6377,21 +6277,20 @@ void DestroyEcsRecordColliderShapes(
     mut Vector<EcsSlotOwner> shapeIndexToEntity,
     mut HashMap<u64, EntityID> destroyedShapeOwners,
     mut Vector<EcsColliderScaleCache> colliderScaleCache,
-    mut EcsEntityPhysicsRecord rec,
-    in b8 updateBodyMassOnDetach
+    mut EcsEntityPhysicsRecord rec
 ){
     if(rec.primaryShapeId.valid()){
         EraseColliderScaleCache(rec.primaryShapeId, colliderScaleCache);
         EraseSlotOwnerAndRecordDestroyed(rec.primaryShapeId.index, rec.primaryShapeId.generation, shapeIndexToEntity, destroyedShapeOwners);
         if(physicsWorld.isValidShape(rec.primaryShapeId))
-            physicsWorld.destroyShape(rec.primaryShapeId, updateBodyMassOnDetach);
+            physicsWorld.destroyShape(rec.primaryShapeId, false);
     }
     for(usize si = 0u; si < rec.extraShapeIds.size(); ++si){
         const ShapeId oldShapeId = rec.extraShapeIds[si];
         if(oldShapeId.valid()){
             EraseSlotOwnerAndRecordDestroyed(oldShapeId.index, oldShapeId.generation, shapeIndexToEntity, destroyedShapeOwners);
             if(physicsWorld.isValidShape(oldShapeId))
-                physicsWorld.destroyShape(oldShapeId, updateBodyMassOnDetach);
+                physicsWorld.destroyShape(oldShapeId, false);
         }
     }
     rec.primaryShapeId = ShapeId();
@@ -6418,6 +6317,87 @@ void DestroyOwnedEntityPhysicsBody(
     ClearBodySyncedPoseIfMatches(bodyId, scratch.bodySyncedPoses);
     if(physicsWorld.isValidBody(bodyId))
         physicsWorld.destroyBody(bodyId);
+}
+
+void PruneRemovedEcsComponentMap<TComp, TVal>(
+    mut World world,
+    mut HashMap<EntityID, TVal> map,
+    mut Vector<EntityID> deadScratch
+){
+    if(map.empty())
+        return;
+    deadScratch.clear();
+    for(in auto kv : map){
+        const EntityID ent = kv.first;
+        if(!world.alive(ent) || !world.hasComponent<TComp>(ent))
+            deadScratch.push_back(ent);
+    }
+    for(usize i = 0u; i < deadScratch.size(); ++i)
+        map.erase(deadScratch[i]);
+    deadScratch.clear();
+}
+
+void PruneDeadEntityMapKeys<TVal>(
+    in World world,
+    mut HashMap<EntityID, TVal> map,
+    mut Vector<EntityID> deadScratch
+){
+    if(map.empty())
+        return;
+    deadScratch.clear();
+    for(in auto kv : map){
+        if(!world.alive(kv.first))
+            deadScratch.push_back(kv.first);
+    }
+    for(usize i = 0u; i < deadScratch.size(); ++i)
+        map.erase(deadScratch[i]);
+    deadScratch.clear();
+}
+
+void PruneDeadNameEntityMap(
+    in World world,
+    mut HashMap<Name, EntityID> nameMap,
+    mut Vector<Name> staleScratch,
+    mut b8 outPrunedAny
+){
+    if(nameMap.empty())
+        return;
+    staleScratch.clear();
+    for(in auto kv : nameMap){
+        if(!kv.second.valid() || !world.alive(kv.second))
+            staleScratch.push_back(kv.first);
+    }
+    for(usize i = 0u; i < staleScratch.size(); ++i){
+        nameMap.erase(staleScratch[i]);
+        outPrunedAny = true;
+    }
+    staleScratch.clear();
+}
+
+void PruneSyncedEntityTags<TComp>(
+    mut World world,
+    mut HashMap<EntityID, Name> tagMap,
+    mut EcsScopedEntityNames scopedNames,
+    mut Vector<EntityID> staleScratch,
+    mut b8 outPrunedAny
+){
+    if(tagMap.empty())
+        return;
+    staleScratch.clear();
+    for(in auto kv : tagMap){
+        const EntityID e = kv.first;
+        const Name oldTag = kv.second;
+        const Optional<mut TComp> compOpt = world.borrowComponent<TComp>(e);
+        if(!world.alive(e) || !world.hasComponent<TransformComponent>(e) || !compOpt.has_value() || compOpt.value().entityTag != oldTag){
+            EraseSyncedTagIfUnused(e, oldTag, world, scopedNames);
+            staleScratch.push_back(e);
+        }
+    }
+    for(usize i = 0u; i < staleScratch.size(); ++i){
+        tagMap.erase(staleScratch[i]);
+        outPrunedAny = true;
+    }
+    staleScratch.clear();
 }
 
 void PruneEntityPhysicsRecordsByFlags(
@@ -6468,7 +6448,7 @@ void PruneEntityPhysicsRecordsByFlags(
                     continue;
                 mut EcsEntityPhysicsRecord rec = recIt.value();
                 const b8 hadShapes = rec.primaryShapeId.valid() || !rec.extraShapeIds.empty();
-                DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, rec, false);
+                DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, rec);
                 if(hadShapes){
                     outDestroyedAnyShapes = true;
                     EntityID ownerEnt = e;
@@ -6490,7 +6470,7 @@ void PruneEntityPhysicsRecordsByFlags(
                 mut EcsEntityPhysicsRecord rec = entityRecords.at(e);
                 if(rec.attachedToParentBody){
                     const b8 hadShapes = rec.primaryShapeId.valid() || !rec.extraShapeIds.empty();
-                    DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, rec, false);
+                    DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, rec);
                     if(hadShapes){
                         outDestroyedAnyShapes = true;
                         EntityID ownerEnt = rec.parentBodyEntity;
@@ -6537,87 +6517,36 @@ void PruneEntityPhysicsRecordsByFlags(
         }
     }
 
-    if(needBodyPrune && !scopedNames.globalNames.empty()){
-        scratch.staleNames.clear();
-        for(in auto kv : scopedNames.globalNames){
-            if(!kv.second.valid() || !world.alive(kv.second))
-                scratch.staleNames.push_back(kv.first);
-        }
-        for(usize i = 0u; i < scratch.staleNames.size(); ++i){
-            scopedNames.globalNames.erase(scratch.staleNames[i]);
-            outPrunedAnyTag = true;
-        }
-    }
+    if(needBodyPrune)
+        PruneDeadNameEntityMap(world, scopedNames.globalNames, scratch.staleNames, outPrunedAnyTag);
 
     if(needBodyPrune && !scopedNames.scopes.empty()){
-        for(usize si = 0u; si < scopedNames.scopes.size(); ++si){
-            mut HashMap<Name, EntityID> scopeMap = scopedNames.scopes[si];
-            if(scopeMap.empty())
-                continue;
-            scratch.staleNames.clear();
-            for(in auto kv : scopeMap){
-                if(!kv.second.valid() || !world.alive(kv.second))
-                    scratch.staleNames.push_back(kv.first);
-            }
-            for(usize ni = 0u; ni < scratch.staleNames.size(); ++ni){
-                scopeMap.erase(scratch.staleNames[ni]);
-                outPrunedAnyTag = true;
-            }
-        }
+        for(usize si = 0u; si < scopedNames.scopes.size(); ++si)
+            PruneDeadNameEntityMap(world, scopedNames.scopes[si], scratch.staleNames, outPrunedAnyTag);
     }
 
-    if(needBodyPrune && !scopedNames.entityToScope.empty()){
-        scratch.staleRbTags.clear();
-        for(in auto kv : scopedNames.entityToScope){
-            if(!kv.first.valid() || !world.alive(kv.first))
-                scratch.staleRbTags.push_back(kv.first);
-        }
-        for(usize ei = 0u; ei < scratch.staleRbTags.size(); ++ei)
-            scopedNames.entityToScope.erase(scratch.staleRbTags[ei]);
-        scratch.staleRbTags.clear();
-    }
+    if(needBodyPrune)
+        PruneDeadEntityMapKeys<u32>(world, scopedNames.entityToScope, scratch.staleRbTags);
 
-    if(needBodyPrune && !syncedRigidBodyTags.empty()){
-        scratch.staleRbTags.clear();
-        for(in auto kv : syncedRigidBodyTags){
-            const EntityID e = kv.first;
-            const Name oldTag = kv.second;
-            const Optional<mut RigidBodyComponent> rbOpt = world.borrowComponent<RigidBodyComponent>(e);
-            if(!world.alive(e) || !world.hasComponent<TransformComponent>(e) || !rbOpt.has_value()){
-                EraseSyncedTagIfUnused(e, oldTag, world, scopedNames);
-                scratch.staleRbTags.push_back(e);
-            }
-            else if(rbOpt.value().entityTag != oldTag){
-                EraseSyncedTagIfUnused(e, oldTag, world, scopedNames);
-                scratch.staleRbTags.push_back(e);
-            }
-        }
-        for(usize i = 0u; i < scratch.staleRbTags.size(); ++i){
-            syncedRigidBodyTags.erase(scratch.staleRbTags[i]);
-            outPrunedAnyTag = true;
-        }
-    }
+    if(needBodyPrune)
+        PruneSyncedEntityTags<RigidBodyComponent>(world, syncedRigidBodyTags, scopedNames, scratch.staleRbTags, outPrunedAnyTag);
 
-    if(needShapePrune && !syncedColliderTags.empty()){
-        scratch.staleColTags.clear();
-        for(in auto kv : syncedColliderTags){
-            const EntityID e = kv.first;
-            const Name oldTag = kv.second;
-            const Optional<mut ColliderComponent> colOpt = world.borrowComponent<ColliderComponent>(e);
-            if(!world.alive(e) || !world.hasComponent<TransformComponent>(e) || !colOpt.has_value()){
-                EraseSyncedTagIfUnused(e, oldTag, world, scopedNames);
-                scratch.staleColTags.push_back(e);
-            }
-            else if(colOpt.value().entityTag != oldTag){
-                EraseSyncedTagIfUnused(e, oldTag, world, scopedNames);
-                scratch.staleColTags.push_back(e);
-            }
-        }
-        for(usize i = 0u; i < scratch.staleColTags.size(); ++i){
-            syncedColliderTags.erase(scratch.staleColTags[i]);
-            outPrunedAnyTag = true;
-        }
-    }
+    if(needShapePrune)
+        PruneSyncedEntityTags<ColliderComponent>(world, syncedColliderTags, scopedNames, scratch.staleColTags, outPrunedAnyTag);
+}
+
+void DestroyTrackedEcsJoint(
+    in JointId jointId,
+    mut PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> jointIndexToEntity,
+    mut EcsPhysicsSyncScratch scratch
+){
+    if(!jointId.valid())
+        return;
+    EraseSlotOwnerAndRecordDestroyed(jointId.index, jointId.generation, jointIndexToEntity, scratch.destroyedJointOwners);
+    ClearJointFastCacheIfMatches(jointId, scratch.jointFastCache);
+    if(physicsWorld.isValidJoint(jointId))
+        physicsWorld.destroyJoint(jointId);
 }
 
 void PruneRemovedPhysicsEntities(
@@ -6689,18 +6618,9 @@ void PruneRemovedPhysicsEntities(
         for(usize i = 0u; i < scratch.deadJoints.size(); ++i){
             const EntityID e = scratch.deadJoints[i];
             in EcsJointSyncRecord jRec = entityJoints.at(e);
-            const JointId jId = jRec.jointId;
-            EraseSlotOwnerAndRecordDestroyed(jId.index, jId.generation, jointIndexToEntity, scratch.destroyedJointOwners);
-            ClearJointFastCacheIfMatches(jId, scratch.jointFastCache);
-            if(physicsWorld.isValidJoint(jId))
-                physicsWorld.destroyJoint(jId);
-            for(usize ej = 0u; ej < jRec.extraJointIds.size(); ++ej){
-                const JointId extraJId = jRec.extraJointIds[ej];
-                EraseSlotOwnerAndRecordDestroyed(extraJId.index, extraJId.generation, jointIndexToEntity, scratch.destroyedJointOwners);
-                ClearJointFastCacheIfMatches(extraJId, scratch.jointFastCache);
-                if(physicsWorld.isValidJoint(extraJId))
-                    physicsWorld.destroyJoint(extraJId);
-            }
+            DestroyTrackedEcsJoint(jRec.jointId, physicsWorld, jointIndexToEntity, scratch);
+            for(usize ej = 0u; ej < jRec.extraJointIds.size(); ++ej)
+                DestroyTrackedEcsJoint(jRec.extraJointIds[ej], physicsWorld, jointIndexToEntity, scratch);
             entityJoints.erase(e);
         }
     }
@@ -6770,16 +6690,8 @@ void PruneRemovedPhysicsEntities(
         }
     }
 
-    if(needParentPrune && !scratch.syncedParentNames.empty()){
-        scratch.deadParentChanges.clear();
-        for(in auto kv : scratch.syncedParentNames){
-            const EntityID e = kv.first;
-            if(!world.alive(e) || !world.hasComponent<PhysicsParentComponent>(e))
-                scratch.deadParentChanges.push_back(e);
-        }
-        for(usize i = 0u; i < scratch.deadParentChanges.size(); ++i)
-            scratch.syncedParentNames.erase(scratch.deadParentChanges[i]);
-    }
+    if(needParentPrune)
+        PruneRemovedEcsComponentMap<PhysicsParentComponent, Name>(world, scratch.syncedParentNames, scratch.deadParentChanges);
 }
 
 u64 ComputeEcsInlineMeshHash(in Span<f32x4> vertices, in Span<u32> indices){
@@ -7150,6 +7062,34 @@ b8 PrepareEcsExtraColliderShapeEntry(
     return false;
 }
 
+class EcsResolvedExtraColliderCsg{
+    public ColliderShapeEntry entry;
+    public Span<f32x4> meshVerts;
+    public Span<u32> meshIndices;
+    public b8 hasActiveExtraCsg = false;
+}
+
+EcsResolvedExtraColliderCsg ResolveExtraColliderCsgEntryAndSpans(
+    in EntityID entity,
+    in ColliderShapeEntry extraSrc,
+    in b8 hasCsgEntity,
+    in Span<EcsCsgColliderState> csgExtras,
+    in usize ei,
+    mut World world
+){
+    EcsResolvedExtraColliderCsg res;
+    res.hasActiveExtraCsg = PrepareEcsExtraColliderShapeEntry(entity, extraSrc, hasCsgEntity, csgExtras, ei, world, res.entry);
+    if(res.hasActiveExtraCsg){
+        res.meshVerts = Span<f32x4>(csgExtras[ei].carvedMeshVertices.data(), csgExtras[ei].carvedMeshVertices.size());
+        res.meshIndices = Span<u32>(csgExtras[ei].carvedMeshIndices.data(), csgExtras[ei].carvedMeshIndices.size());
+    }
+    else{
+        res.meshVerts = Span<f32x4>(extraSrc.meshVertices.data(), extraSrc.meshVertices.size());
+        res.meshIndices = Span<u32>(extraSrc.meshIndices.data(), extraSrc.meshIndices.size());
+    }
+    return res;
+}
+
 void SyncEntityColliderRecord(
     in Optional<mut AssetManager> assetsRef,
     in Optional<mut RigidBodyComponent> rbOpt,
@@ -7282,25 +7222,18 @@ void SyncEntityColliderRecord(
                 anyMassNeedsUpdate = true;
             for(usize ei = 0u; ei < col.extraShapes.size() && inPlaceOk; ++ei){
                 in ColliderShapeEntry extraSrc = col.extraShapes[ei];
-                ColliderShapeEntry extraEntry;
                 Span<EcsCsgColliderState> csgExtras;
                 if(hasCsgEntity)
                     csgExtras = Span<EcsCsgColliderState>(csgIt.value().extras.data(), csgIt.value().extras.size());
-                const b8 hasActiveExtraCsg = PrepareEcsExtraColliderShapeEntry(entity, extraSrc, hasCsgEntity, csgExtras, ei, world, extraEntry);
-                Span<f32x4> extraMeshVertsSpan(extraSrc.meshVertices.data(), extraSrc.meshVertices.size());
-                Span<u32> extraMeshIndicesSpan(extraSrc.meshIndices.data(), extraSrc.meshIndices.size());
-                if(hasActiveExtraCsg){
-                    extraMeshVertsSpan = Span<f32x4>(csgExtras[ei].carvedMeshVertices.data(), csgExtras[ei].carvedMeshVertices.size());
-                    extraMeshIndicesSpan = Span<u32>(csgExtras[ei].carvedMeshIndices.data(), csgExtras[ei].carvedMeshIndices.size());
-                }
+                const EcsResolvedExtraColliderCsg resolvedExtra = ResolveExtraColliderCsgEntryAndSpans(entity, extraSrc, hasCsgEntity, csgExtras, ei, world);
                 b8 extraMassChanged = false;
                 u64 extraTopoSig = rec.extraMeshTopologySigs[ei];
                 inPlaceOk = ApplyEcsColliderPropertiesInPlace(
                     rec.extraShapeIds[ei],
-                    extraEntry,
+                    resolvedExtra.entry,
                     Span<f32x4>(extraSrc.hullPoints.data(), extraSrc.hullPoints.size()),
-                    extraMeshVertsSpan,
-                    extraMeshIndicesSpan,
+                    resolvedExtra.meshVerts,
+                    resolvedExtra.meshIndices,
                     Span<f32>(extraSrc.heightfieldHeights.data(), extraSrc.heightfieldHeights.size()),
                     Span<SurfaceMaterial>(extraSrc.heightfieldMaterials.data(), extraSrc.heightfieldMaterials.size()),
                     Span<u16>(extraSrc.heightfieldCellMaterialIndices.data(), extraSrc.heightfieldCellMaterialIndices.size()),
@@ -7346,7 +7279,7 @@ void SyncEntityColliderRecord(
 
     const BodyId prevBoundBodyId = col.boundBodyId;
     const b8 hadOldShapes = rec.primaryShapeId.valid() || !rec.extraShapeIds.empty();
-    DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, destroyedShapeOwners, colliderScaleCache, rec, false);
+    DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, destroyedShapeOwners, colliderScaleCache, rec);
     if(hadOldShapes)
         outAssetCacheMayPrune = true;
     if(bodyChanged && prevBoundBodyId.valid() && physicsWorld.isValidBody(prevBoundBodyId)){
@@ -7370,7 +7303,6 @@ void SyncEntityColliderRecord(
         targetBodyId,
         worldScale,
         localTransform,
-        false,
         collisionLayerMatrix,
         assetsRef,
         assetCache,
@@ -7401,24 +7333,17 @@ void SyncEntityColliderRecord(
     b8 anyAssetRef = EcsColliderEntryHasAssetRefs(primaryEntry);
     for(usize ei = 0u; ei < col.extraShapes.size(); ++ei){
         in ColliderShapeEntry extraSrc = col.extraShapes[ei];
-        ColliderShapeEntry extraEntry;
         Span<EcsCsgColliderState> csgExtras;
         if(hasCsgEntity)
             csgExtras = Span<EcsCsgColliderState>(csgIt.value().extras.data(), csgIt.value().extras.size());
-        const b8 hasActiveExtraCsg = PrepareEcsExtraColliderShapeEntry(entity, extraSrc, hasCsgEntity, csgExtras, ei, world, extraEntry);
-        Span<f32x4> extraMeshVertsSpan(extraSrc.meshVertices.data(), extraSrc.meshVertices.size());
-        Span<u32> extraMeshIndicesSpan(extraSrc.meshIndices.data(), extraSrc.meshIndices.size());
-        if(hasActiveExtraCsg){
-            extraMeshVertsSpan = Span<f32x4>(csgExtras[ei].carvedMeshVertices.data(), csgExtras[ei].carvedMeshVertices.size());
-            extraMeshIndicesSpan = Span<u32>(csgExtras[ei].carvedMeshIndices.data(), csgExtras[ei].carvedMeshIndices.size());
-        }
-        if(EcsColliderEntryHasAssetRefs(extraEntry))
+        const EcsResolvedExtraColliderCsg resolvedExtra = ResolveExtraColliderCsgEntryAndSpans(entity, extraSrc, hasCsgEntity, csgExtras, ei, world);
+        if(EcsColliderEntryHasAssetRefs(resolvedExtra.entry))
             anyAssetRef = true;
         const b8 ok = AttachEcsColliderEntryMulti(
-            extraEntry,
+            resolvedExtra.entry,
             Span<f32x4>(extraSrc.hullPoints.data(), extraSrc.hullPoints.size()),
-            extraMeshVertsSpan,
-            extraMeshIndicesSpan,
+            resolvedExtra.meshVerts,
+            resolvedExtra.meshIndices,
             Span<f32>(extraSrc.heightfieldHeights.data(), extraSrc.heightfieldHeights.size()),
             Span<SurfaceMaterial>(extraSrc.heightfieldMaterials.data(), extraSrc.heightfieldMaterials.size()),
             Span<u16>(extraSrc.heightfieldCellMaterialIndices.data(), extraSrc.heightfieldCellMaterialIndices.size()),
@@ -7426,7 +7351,6 @@ void SyncEntityColliderRecord(
             targetBodyId,
             worldScale,
             localTransform,
-            false,
             collisionLayerMatrix,
             assetsRef,
             assetCache,
@@ -7434,11 +7358,11 @@ void SyncEntityColliderRecord(
             extraScratch
         );
         if(ok && !extraScratch.empty()){
-            const b8 extraIsMultiHull = (extraScratch.size() > 1u) || (extraEntry.shapeType != ShapeType::Compound && extraEntry.compoundHullAsset.valid());
+            const b8 extraIsMultiHull = (extraScratch.size() > 1u) || (resolvedExtra.entry.shapeType != ShapeType::Compound && resolvedExtra.entry.compoundHullAsset.valid());
             if(extraIsMultiHull)
                 decomposedAny = true;
             else
-                rec.extraMeshTopologySigs[ei] = ResolveEcsAttachedInlineMeshTopologySignature(extraScratch[0u], extraEntry, extraMeshVertsSpan, extraMeshIndicesSpan, signedScale, physicsWorld);
+                rec.extraMeshTopologySigs[ei] = ResolveEcsAttachedInlineMeshTopologySignature(extraScratch[0u], resolvedExtra.entry, resolvedExtra.meshVerts, resolvedExtra.meshIndices, signedScale, physicsWorld);
             for(usize ki = 0u; ki < extraScratch.size(); ++ki){
                 rec.extraShapeIds.push_back(extraScratch[ki]);
                 rec.extraShapeEntryIndices.push_back(cast<u32>(ei));
@@ -7447,7 +7371,7 @@ void SyncEntityColliderRecord(
             }
         }
         else{
-            if(!(hasActiveExtraCsg && extraMeshVertsSpan.empty()))
+            if(!(resolvedExtra.hasActiveExtraCsg && resolvedExtra.meshVerts.empty()))
                 extraAllOk = false;
         }
     }
@@ -7682,6 +7606,43 @@ b8 MatchesEcsJointFastCache(
         && EcsVec4NearlyEqual(fastScaledOffset, VectorSingle(jCache.structure.scaledLinearOffset), 1.0e-5f);
 }
 
+EntityID ResolveNamedJointTargetEntity(
+    in EntityID ownerEntity,
+    in Name entityName,
+    in b8 forceReResolve,
+    in World world,
+    in EcsScopedEntityNames scopedNames,
+    mut EntityID inOutEntity
+){
+    if((!inOutEntity.valid() || !world.alive(inOutEntity) || forceReResolve) && entityName != s_NameNone){
+        const EntityID resolved = ResolveEcsScopedEntityName(scopedNames, ownerEntity, entityName);
+        if(resolved.valid())
+            inOutEntity = resolved;
+        else
+            inOutEntity = s_InvalidEntityId;
+    }
+    return inOutEntity;
+}
+
+b8 ResetTrackedSyncJointAndFail(
+    mut JointId inOutJointId,
+    mut BodyId inOutBoundA,
+    mut BodyId inOutBoundB,
+    mut b8 inOutHasStructure,
+    mut b8 inOutBroken,
+    mut PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> jointIndexToEntity,
+    mut EcsPhysicsSyncScratch scratch
+){
+    DestroyTrackedEcsJoint(inOutJointId, physicsWorld, jointIndexToEntity, scratch);
+    inOutJointId = JointId();
+    inOutBoundA = BodyId();
+    inOutBoundB = BodyId();
+    inOutHasStructure = false;
+    inOutBroken = false;
+    return false;
+}
+
 b8 SyncSingleEcsJointEntry(
     in EntityID ownerEntity,
     mut JointEntry je,
@@ -7703,24 +7664,8 @@ b8 SyncSingleEcsJointEntry(
     mut b8 inOutBroken,
     mut b8 outNeedsDeferredRetry
 ){
-    EntityID entA = je.bodyEntityA;
-    if((!entA.valid() || !worldForJoints.alive(entA) || dirtyRequested) && je.bodyEntityNameA != s_NameNone){
-        const EntityID resolvedA = ResolveEcsScopedEntityName(scopedNamesRef, ownerEntity, je.bodyEntityNameA);
-        if(resolvedA.valid())
-            entA = resolvedA;
-        else
-            entA = s_InvalidEntityId;
-        je.bodyEntityA = entA;
-    }
-    EntityID entB = je.bodyEntityB;
-    if((!entB.valid() || !worldForJoints.alive(entB) || dirtyRequested) && je.bodyEntityNameB != s_NameNone){
-        const EntityID resolvedB = ResolveEcsScopedEntityName(scopedNamesRef, ownerEntity, je.bodyEntityNameB);
-        if(resolvedB.valid())
-            entB = resolvedB;
-        else
-            entB = s_InvalidEntityId;
-        je.bodyEntityB = entB;
-    }
+    const EntityID entA = ResolveNamedJointTargetEntity(ownerEntity, je.bodyEntityNameA, dirtyRequested, worldForJoints, scopedNamesRef, je.bodyEntityA);
+    const EntityID entB = ResolveNamedJointTargetEntity(ownerEntity, je.bodyEntityNameB, dirtyRequested, worldForJoints, scopedNamesRef, je.bodyEntityB);
 
     const auto foundA = bodiesRef.find(entA);
     const auto foundB = bodiesRef.find(entB);
@@ -7732,18 +7677,7 @@ b8 SyncSingleEcsJointEntry(
         || !physicsWorld.isValidBody(foundA.value().bodyId)
         || !physicsWorld.isValidBody(foundB.value().bodyId)
     ){
-        if(inOutJointId.valid()){
-            EraseSlotOwnerAndRecordDestroyed(inOutJointId.index, inOutJointId.generation, jointIndexToEntity, scratch.destroyedJointOwners);
-            ClearJointFastCacheIfMatches(inOutJointId, scratch.jointFastCache);
-            if(physicsWorld.isValidJoint(inOutJointId))
-                physicsWorld.destroyJoint(inOutJointId);
-        }
-        inOutJointId = JointId();
-        inOutBoundA = BodyId();
-        inOutBoundB = BodyId();
-        inOutHasStructure = false;
-        inOutBroken = false;
-        return false;
+        return ResetTrackedSyncJointAndFail(inOutJointId, inOutBoundA, inOutBoundB, inOutHasStructure, inOutBroken, physicsWorld, jointIndexToEntity, scratch);
     }
 
     const BodyId bodyIdA = foundA.value().bodyId;
@@ -7752,24 +7686,8 @@ b8 SyncSingleEcsJointEntry(
     JointId refJointIdA;
     JointId refJointIdB;
     if(je.settings.type == JointType::Gear || je.settings.type == JointType::RackAndPinion){
-        EntityID entRefA = je.referenceJointEntityA;
-        if((!entRefA.valid() || !worldForJoints.alive(entRefA) || dirtyRequested) && je.referenceJointEntityNameA != s_NameNone){
-            const EntityID resolvedRefA = ResolveEcsScopedEntityName(scopedNamesRef, ownerEntity, je.referenceJointEntityNameA);
-            if(resolvedRefA.valid())
-                entRefA = resolvedRefA;
-            else
-                entRefA = s_InvalidEntityId;
-            je.referenceJointEntityA = entRefA;
-        }
-        EntityID entRefB = je.referenceJointEntityB;
-        if((!entRefB.valid() || !worldForJoints.alive(entRefB) || dirtyRequested) && je.referenceJointEntityNameB != s_NameNone){
-            const EntityID resolvedRefB = ResolveEcsScopedEntityName(scopedNamesRef, ownerEntity, je.referenceJointEntityNameB);
-            if(resolvedRefB.valid())
-                entRefB = resolvedRefB;
-            else
-                entRefB = s_InvalidEntityId;
-            je.referenceJointEntityB = entRefB;
-        }
+        const EntityID entRefA = ResolveNamedJointTargetEntity(ownerEntity, je.referenceJointEntityNameA, dirtyRequested, worldForJoints, scopedNamesRef, je.referenceJointEntityA);
+        const EntityID entRefB = ResolveNamedJointTargetEntity(ownerEntity, je.referenceJointEntityNameB, dirtyRequested, worldForJoints, scopedNamesRef, je.referenceJointEntityB);
         const b8 wantsRefA = je.referenceJointEntityA.valid() || je.referenceJointEntityNameA != s_NameNone;
         const b8 wantsRefB = je.referenceJointEntityB.valid() || je.referenceJointEntityNameB != s_NameNone;
         if(wantsRefA && entRefA.valid() && worldForJoints.alive(entRefA)){
@@ -7790,18 +7708,7 @@ b8 SyncSingleEcsJointEntry(
         }
         if((wantsRefA && !refJointIdA.valid()) || (wantsRefB && !refJointIdB.valid())){
             outNeedsDeferredRetry = true;
-            if(inOutJointId.valid()){
-                EraseSlotOwnerAndRecordDestroyed(inOutJointId.index, inOutJointId.generation, jointIndexToEntity, scratch.destroyedJointOwners);
-                ClearJointFastCacheIfMatches(inOutJointId, scratch.jointFastCache);
-                if(physicsWorld.isValidJoint(inOutJointId))
-                    physicsWorld.destroyJoint(inOutJointId);
-            }
-            inOutJointId = JointId();
-            inOutBoundA = BodyId();
-            inOutBoundB = BodyId();
-            inOutHasStructure = false;
-            inOutBroken = false;
-            return false;
+            return ResetTrackedSyncJointAndFail(inOutJointId, inOutBoundA, inOutBoundB, inOutHasStructure, inOutBroken, physicsWorld, jointIndexToEntity, scratch);
         }
     }
 
@@ -10206,7 +10113,7 @@ b8 SyncSingleColliderEntity(
             const EntityID prevParentEntity = oldChildRec.parentBodyEntity;
             if(oldChildRec.primaryShapeId.valid() || !oldChildRec.extraShapeIds.empty())
                 anyAssetCacheMayPrune = true;
-            DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, oldChildRec, false);
+            DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, oldChildRec);
             RefreshEcsBodyMassRespectingCustomMass(prevParentEntity, prevParentBody, hasAnyPhysicsParents, world, physicsWorld, scratch.writeBackPoseCache);
             oldChildRec.bodyId = targetBodyId;
             oldChildRec.attachedToParentBody = false;
@@ -10256,7 +10163,7 @@ b8 SyncSingleColliderEntity(
                     const BodyId oldOwnBody = existingRec.bodyId;
                     if(existingRec.primaryShapeId.valid() || !existingRec.extraShapeIds.empty())
                         anyAssetCacheMayPrune = true;
-                    DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, existingRec, false);
+                    DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, existingRec);
                     DestroyOwnedEntityPhysicsBody(oldOwnBody, physicsWorld, bodyIndexToEntity, scratch.destroyedBodyOwners, bodyTransformSnapshots, bodyTransformSnapshotMeta, scratch);
                 }
                 else if(existingRec.attachedToParentBody && !(existingRec.bodyId == targetBodyId)){
@@ -10264,7 +10171,7 @@ b8 SyncSingleColliderEntity(
                     const EntityID oldAncEntity = existingRec.parentBodyEntity;
                     if(existingRec.primaryShapeId.valid() || !existingRec.extraShapeIds.empty())
                         anyAssetCacheMayPrune = true;
-                    DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, existingRec, false);
+                    DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, existingRec);
                     RefreshEcsBodyMassRespectingCustomMass(oldAncEntity, oldAncBody, hasAnyPhysicsParents, world, physicsWorld, scratch.writeBackPoseCache);
                 }
                 existingRec.bodyId = targetBodyId;
@@ -10307,7 +10214,7 @@ b8 SyncSingleColliderEntity(
             const EntityID oldAncEntity = existingRec.parentBodyEntity;
             if(existingRec.primaryShapeId.valid() || !existingRec.extraShapeIds.empty())
                 anyAssetCacheMayPrune = true;
-            DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, existingRec, false);
+            DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, existingRec);
             RefreshEcsBodyMassRespectingCustomMass(oldAncEntity, oldAncBody, hasAnyPhysicsParents, world, physicsWorld, scratch.writeBackPoseCache);
             existingRec.bodyId = BodyId();
             existingRec.attachedToParentBody = false;
@@ -10865,7 +10772,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                     const BodyId oldBodyId = oldRec.bodyId;
                     if(oldRec.primaryShapeId.valid() || !oldRec.extraShapeIds.empty())
                         anyAssetCacheMayPrune = true;
-                    DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, oldRec, false);
+                    DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, oldRec);
                     DestroyOwnedEntityPhysicsBody(oldBodyId, physicsWorld, bodyIndexToEntity, scratch.destroyedBodyOwners, bodyTransformSnapshots, bodyTransformSnapshotMeta, scratch);
                     oldRec.bodyId = BodyId();
                 }
@@ -10976,7 +10883,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                         const EntityID oldParentEntity = oldRec.parentBodyEntity;
                         if(oldRec.primaryShapeId.valid() || !oldRec.extraShapeIds.empty())
                             anyAssetCacheMayPrune = true;
-                        DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, oldRec, false);
+                        DestroyEcsRecordColliderShapes(physicsWorld, shapeIndexToEntity, scratch.destroyedShapeOwners, scratch.colliderScaleCache, oldRec);
                         RefreshEcsBodyMassRespectingCustomMass(oldParentEntity, oldParentBodyId, hasAnyPhysicsParents, world, physicsWorld, scratch.writeBackPoseCache);
                         oldRec.bodyId = BodyId();
                         oldRec.attachedToParentBody = false;

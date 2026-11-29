@@ -69,31 +69,31 @@ class SoftBodyTetBoundaryFace{
 
 
 b8 SerializeFractureAsset(in FractureAsset asset, mut Vector<u8> outBinary){
-    if(!asset.payloadValidated() && !asset.validatePayload())
+    if(!asset.validatePayload())
         return false;
     return PhysicsRigBinaryCodec().serializeFractureCollectionUnchecked(asset.fractureCollection(), outBinary);
 }
 
 b8 SerializeSoftBodyAsset(in SoftBodyAsset asset, mut Vector<u8> outBinary){
-    if(!asset.payloadValidated() && !asset.validatePayload())
+    if(!asset.validatePayload())
         return false;
     return PhysicsRigBinaryCodec().serializeSoftBodyUnchecked(asset.softBody(), outBinary);
 }
 
 b8 SerializeRagdollAsset(in RagdollAsset asset, mut Vector<u8> outBinary){
-    if(!asset.payloadValidated() && !asset.validatePayload())
+    if(!asset.validatePayload())
         return false;
     return PhysicsRigBinaryCodec().serializeRagdollUnchecked(asset.ragdollData(), outBinary);
 }
 
 b8 SerializeArticulationAsset(in ArticulationAsset asset, mut Vector<u8> outBinary){
-    if(!asset.payloadValidated() && !asset.validatePayload())
+    if(!asset.validatePayload())
         return false;
     return PhysicsRigBinaryCodec().serializeArticulationUnchecked(asset.articulationData(), outBinary);
 }
 
 b8 SerializeVehicleAsset(in VehicleAsset asset, mut Vector<u8> outBinary){
-    if(!asset.payloadValidated() && !asset.validatePayload())
+    if(!asset.validatePayload())
         return false;
     return PhysicsRigBinaryCodec().serializeVehicleUnchecked(asset.vehicleData(), outBinary);
 }
@@ -474,16 +474,6 @@ Expected<FractureAsset> BuildFractureAsset(in FractureCookEntry entry){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u64 PackSoftBodySortedTriKey(in u32 a, in u32 b, in u32 c){
-    u32 x = a;
-    u32 y = b;
-    u32 z = c;
-    if(x > y){ const u32 t = x; x = y; y = t; }
-    if(y > z){ const u32 t = y; y = z; z = t; }
-    if(x > y){ const u32 t = x; x = y; y = t; }
-    return (cast<u64>(x) << 42u) | (cast<u64>(y) << 21u) | cast<u64>(z);
-}
-
 b8 FinalizeSoftBodyVolumeConstraintRestState(mut SoftBody sb){
     for(usize vi = 0u; vi < sb.volumeConstraints.size(); ++vi){
         mut SoftBodyVolumeConstraint vc = sb.volumeConstraints[vi];
@@ -631,7 +621,7 @@ b8 BuildSoftBodyFromExternalTetMesh(
         fv0[2u] = p1; fv1[2u] = p2; fv2[2u] = p3; fopp[2u] = p0;
         fv0[3u] = p2; fv1[3u] = p0; fv2[3u] = p3; fopp[3u] = p1;
         for(usize fi = 0u; fi < 4u; ++fi){
-            const u64 fKey = PackSoftBodySortedTriKey(fv0[fi], fv1[fi], fv2[fi]);
+            const u64 fKey = MakeSoftBodySortedTriKey(fv0[fi], fv1[fi], fv2[fi]);
             auto it = faceCounts.find(fKey);
             if(it == faceCounts.end()){
                 SoftBodyTetBoundaryFace rec;

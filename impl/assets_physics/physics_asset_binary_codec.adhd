@@ -14,6 +14,14 @@ Name DecodeOptionalPhysicsName(in NameHash hash){
     return Name(hash);
 }
 
+b8 ValidPhysicsVec3NonZero(in VectorSingle v){
+    return IsFinite(v.xyz) && Vector3LengthSq(v).x > s_NormalizeEpsilonSq;
+}
+
+b8 ValidPhysicsQuaternion(in VectorSingle q){
+    return IsFinite(q) && Vector4LengthSq(q).x > s_NormalizeEpsilonSq;
+}
+
 
 [serialize]
 class PhysicsSurfaceMaterialBinary{
@@ -1404,12 +1412,6 @@ class PhysicsAssetBinaryCodec{
         return this.appendSdfBinary(sdf, outBinary);
     }
 
-    public b8 serializeSdf(in SdfShape sdf, mut Vector<u8> outBinary)const{
-        if(!this.validSdfShapeData(sdf))
-            return false;
-        return this.serializeSdfUnchecked(sdf, outBinary);
-    }
-
     public Expected<SdfShape> readSdfPayload(in Span<u8> binary, mut usize cursor)const{
         const Expected<SdfHeaderBinary> hdrRes = ReadPOD<SdfHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value()){
@@ -1578,12 +1580,6 @@ class PhysicsAssetBinaryCodec{
         return this.appendChainShapeBinary(chain, outBinary);
     }
 
-    public b8 serializeChainShape(in ChainShape chain, mut Vector<u8> outBinary)const{
-        if(!this.validChainShapeData(chain))
-            return false;
-        return this.serializeChainShapeUnchecked(chain, outBinary);
-    }
-
     public Expected<ChainShape> readChainShapePayload(in Span<u8> binary, mut usize cursor)const{
         const Expected<ChainShapeHeaderBinary> hdrRes = ReadPOD<ChainShapeHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value()){
@@ -1723,8 +1719,7 @@ class PhysicsAssetBinaryCodec{
             in CompoundAssetChild ch = data.children[ci];
             if(
                 !IsValidPositionVec3(VectorSingle(ch.localTransform.position))
-                || !IsFinite(VectorSingle(ch.localTransform.rotation))
-                || Vector4LengthSq(VectorSingle(ch.localTransform.rotation)).x <= s_NormalizeEpsilonSq
+                || !ValidPhysicsQuaternion(VectorSingle(ch.localTransform.rotation))
                 || !IsFinite(VectorSingle(ch.density))
                 || ch.density < 0.0f
                 || !this.validSurfaceMaterial(ch.material)
@@ -1881,12 +1876,6 @@ class PhysicsAssetBinaryCodec{
                 return false;
         }
         return true;
-    }
-
-    public b8 serializeCompoundShape(in CompoundShapeAssetData data, mut Vector<u8> outBinary)const{
-        if(!this.validCompoundShapeData(data))
-            return false;
-        return this.serializeCompoundShapeUnchecked(data, outBinary);
     }
 
     public Expected<CompoundShapeAssetData> deserializeCompoundShape(in Span<u8> binary)const{

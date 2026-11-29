@@ -485,6 +485,18 @@ extern const u32 s_GpuResPrepModeWakeBodies;
 [cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_RES_PREP_MODE_PROPAGATE_SLEEP_WAKE")]
 extern const u32 s_GpuResPrepModePropagateSleepWake;
 
+[cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_RES_SLEEP_WAKE_FLAG_SLEEP_COHERENCY")]
+extern const u32 s_GpuResSleepWakeFlagSleepCoherency;
+
+[cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_RES_SLEEP_WAKE_FLAG_USE_JOINTS")]
+extern const u32 s_GpuResSleepWakeFlagUseJoints;
+
+[cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_RES_SLEEP_WAKE_FLAG_SINGLE_WG_FUSED")]
+extern const u32 s_GpuResSleepWakeFlagSingleWgFused;
+
+[cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_RES_SLEEP_WAKE_HOP_SHIFT")]
+extern const u32 s_GpuResSleepWakeHopShift;
+
 [cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_MAT_FLAG_IS_SENSOR")]
 extern const u32 s_GpuMatFlagIsSensor;
 
@@ -547,9 +559,6 @@ extern const u32 s_GpuEventFlagCpuSleepWake;
 
 [cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_SUBSYS_MODE_SOFT_PREDICT")]
 extern const u32 s_GpuSubsysModeSoftPredict;
-
-[cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_SUBSYS_MODE_SOFT_RESET_LAMBDAS")]
-extern const u32 s_GpuSubsysModeSoftResetLambdas;
 
 [cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_SUBSYS_MODE_SOFT_DISTANCE_COLOR")]
 extern const u32 s_GpuSubsysModeSoftDistanceColor;
@@ -1141,6 +1150,7 @@ static_assert(is_trivially_copyable<GpuPhysicsSoftBendConstraint>(), "GpuPhysics
 static_assert(is_trivially_copyable<GpuPhysicsSoftBackstop>(), "GpuPhysicsSoftBackstop must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsForceField>(), "GpuPhysicsForceField must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsFluidVolume>(), "GpuPhysicsFluidVolume must stay trivially copyable");
+static_assert(is_trivially_copyable<GpuPhysicsFluidGerstnerWave>(), "GpuPhysicsFluidGerstnerWave must stay trivially copyable");
 
 static_assert(cast<u32>(ShapeType::Sphere) == s_ShaderPhysicsShapeTypeSphere, "ShapeType::Sphere mismatch");
 static_assert(cast<u32>(ShapeType::Capsule) == s_ShaderPhysicsShapeTypeCapsule, "ShapeType::Capsule mismatch");

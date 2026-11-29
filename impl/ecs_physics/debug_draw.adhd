@@ -69,83 +69,6 @@ b8 EmitPhysicsDebugWorldSegmentBudgeted<TSink : IPhysicsDebugLineSink>(
     return true;
 }
 
-void EmitPhysicsDebugWorldOrientedBox<TSink : IPhysicsDebugLineSink>(
-    mut TSink sink,
-    in VectorSingle center,
-    in VectorSingle ex,
-    in VectorSingle ey,
-    in VectorSingle ez,
-    in VectorSingle color,
-    mut PhysicsDebugPhaseBudget budget
-){
-    const VectorSingle c0 = center - ex - ey - ez;
-    const VectorSingle c1 = center + ex - ey - ez;
-    const VectorSingle c2 = center - ex + ey - ez;
-    const VectorSingle c3 = center + ex + ey - ez;
-    const VectorSingle c4 = center - ex - ey + ez;
-    const VectorSingle c5 = center + ex - ey + ez;
-    const VectorSingle c6 = center - ex + ey + ez;
-    const VectorSingle c7 = center + ex + ey + ez;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c0, c1, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c2, c3, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c4, c5, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c6, c7, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c0, c2, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c1, c3, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c4, c6, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c5, c7, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c0, c4, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c1, c5, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c2, c6, color, budget)) return;
-    EmitPhysicsDebugWorldSegmentBudgeted(sink, c3, c7, color, budget);
-}
-
-void EmitPhysicsDebugWorldCircleAxes<TSink : IPhysicsDebugLineSink>(
-    mut TSink sink,
-    in VectorSingle center,
-    in VectorSingle uR,
-    in VectorSingle vR,
-    in VectorSingle color,
-    mut PhysicsDebugPhaseBudget budget
-){
-    const f32 c30 = 0.86602540378f;
-    const f32 s30 = 0.5f;
-    const VectorSingle uC = uR * c30;
-    const VectorSingle uS = uR * s30;
-    const VectorSingle vS = vR * s30;
-    const VectorSingle vC = vR * c30;
-    const VectorSingle d1 = uC + vS;
-    const VectorSingle d2 = uS + vC;
-    const VectorSingle d4 = vC - uS;
-    const VectorSingle d5 = vS - uC;
-
-    const VectorSingle p0 = center + uR;
-    const VectorSingle p1 = center + d1;
-    const VectorSingle p2 = center + d2;
-    const VectorSingle p3 = center + vR;
-    const VectorSingle p4 = center + d4;
-    const VectorSingle p5 = center + d5;
-    const VectorSingle p6 = center - uR;
-    const VectorSingle p7 = center - d1;
-    const VectorSingle p8 = center - d2;
-    const VectorSingle p9 = center - vR;
-    const VectorSingle p10 = center - d4;
-    const VectorSingle p11 = center - d5;
-
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p0, p1, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p1, p2, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p2, p3, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p3, p4, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p4, p5, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p5, p6, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p6, p7, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p7, p8, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p8, p9, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p9, p10, color, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p10, p11, color, budget)) return;
-    EmitPhysicsDebugWorldSegmentBudgeted(sink, p11, p0, color, budget);
-}
-
 void EmitPhysicsDebugWorldLoop<TSink : IPhysicsDebugLineSink>(
     mut TSink sink,
     in Span<f32x4> points,
@@ -314,7 +237,42 @@ void AppendPhysicsDebugCircleAxes<TSink : IPhysicsDebugLineSink>(
             budget.noteOverflow();
         return;
     }
-    EmitPhysicsDebugWorldCircleAxes(sink, center, uR, vR, color, budget);
+    const f32 c30 = 0.86602540378f;
+    const f32 s30 = 0.5f;
+    const VectorSingle uC = uR * c30;
+    const VectorSingle uS = uR * s30;
+    const VectorSingle vS = vR * s30;
+    const VectorSingle vC = vR * c30;
+    const VectorSingle d1 = uC + vS;
+    const VectorSingle d2 = uS + vC;
+    const VectorSingle d4 = vC - uS;
+    const VectorSingle d5 = vS - uC;
+
+    const VectorSingle p0 = center + uR;
+    const VectorSingle p1 = center + d1;
+    const VectorSingle p2 = center + d2;
+    const VectorSingle p3 = center + vR;
+    const VectorSingle p4 = center + d4;
+    const VectorSingle p5 = center + d5;
+    const VectorSingle p6 = center - uR;
+    const VectorSingle p7 = center - d1;
+    const VectorSingle p8 = center - d2;
+    const VectorSingle p9 = center - vR;
+    const VectorSingle p10 = center - d4;
+    const VectorSingle p11 = center - d5;
+
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p0, p1, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p1, p2, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p2, p3, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p3, p4, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p4, p5, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p5, p6, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p6, p7, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p7, p8, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p8, p9, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p9, p10, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, p10, p11, color, budget)) return;
+    EmitPhysicsDebugWorldSegmentBudgeted(sink, p11, p0, color, budget);
 }
 
 void AppendPhysicsDebugCircle<TSink : IPhysicsDebugLineSink>(
@@ -350,6 +308,28 @@ void ComputePhysicsDebugBasis(
     ComputePhysicsDebugBasisFromUnitAxis(axis, outU, outV);
 }
 
+void BuildPhysicsDebugArcPoints8(
+    in VectorSingle center,
+    in VectorSingle uR,
+    in VectorSingle vR,
+    in f32 startSin,
+    in f32 startCos,
+    in f32 stepSin,
+    in f32 stepCos,
+    mut Array<f32x4, 9u> outPts
+){
+    f32 s = startSin;
+    f32 c = startCos;
+    outPts[0u] = f32x4(center + uR * c + vR * s, 0.0f);
+    for(u32 i = 1u; i <= 8u; ++i){
+        const f32 cNext = c * stepCos - s * stepSin;
+        const f32 sNext = s * stepCos + c * stepSin;
+        c = cNext;
+        s = sNext;
+        outPts[i] = f32x4(center + uR * c + vR * s, 0.0f);
+    }
+}
+
 void AppendPhysicsDebugArcPrecomputed<TSink : IPhysicsDebugLineSink>(
     in VectorSingle center,
     in VectorSingle uR,
@@ -368,16 +348,7 @@ void AppendPhysicsDebugArcPrecomputed<TSink : IPhysicsDebugLineSink>(
         return;
     }
     Array<f32x4, 9u> pts;
-    f32 s = startSin;
-    f32 c = startCos;
-    pts[0u] = f32x4(center + uR * c + vR * s, 0.0f);
-    for(u32 i = 1u; i <= 8u; ++i){
-        const f32 cNext = c * stepCos - s * stepSin;
-        const f32 sNext = s * stepCos + c * stepSin;
-        c = cNext;
-        s = sNext;
-        pts[i] = f32x4(center + uR * c + vR * s, 0.0f);
-    }
+    BuildPhysicsDebugArcPoints8(center, uR, vR, startSin, startCos, stepSin, stepCos, pts);
     EmitPhysicsDebugWorldLoop(sink, Span<f32x4>(pts.data(), 9u), false, color, budget);
 }
 
@@ -432,26 +403,13 @@ void AppendPhysicsDebugArcAxesWithEndpoints<TSink : IPhysicsDebugLineSink>(
         return;
     }
 
-    const u32 segments = 8u;
-    const f32 step = (endAngle - startAngle) / cast<f32>(segments);
     VectorSingle sPair(0.0f);
     VectorSingle cPair(0.0f);
-    VectorSinCos(sPair, cPair, VectorSingle(step, startAngle, 0.0f, 0.0f));
-    const f32 ds = sPair.x;
-    const f32 dc = cPair.x;
-    f32 s = sPair.y;
-    f32 c = cPair.y;
+    VectorSinCos(sPair, cPair, VectorSingle((endAngle - startAngle) / 8.0f, startAngle, 0.0f, 0.0f));
     Array<f32x4, 9u> pts;
-    pts[0u] = f32x4(center + uR * c + vR * s, 0.0f);
+    BuildPhysicsDebugArcPoints8(center, uR, vR, sPair.y, cPair.y, sPair.x, cPair.x, pts);
     outStartPt = VectorSingle(pts[0u]);
-    for(u32 i = 1u; i <= segments; ++i){
-        const f32 cNext = c * dc - s * ds;
-        const f32 sNext = s * dc + c * ds;
-        c = cNext;
-        s = sNext;
-        pts[i] = f32x4(center + uR * c + vR * s, 0.0f);
-    }
-    outEndPt = VectorSingle(pts[segments]);
+    outEndPt = VectorSingle(pts[8u]);
     EmitPhysicsDebugWorldLoop(sink, Span<f32x4>(pts.data(), 9u), false, color, budget);
 }
 
@@ -529,7 +487,26 @@ void AppendPhysicsDebugOrientedBoxEdges<TSink : IPhysicsDebugLineSink>(
             budget.noteOverflow();
         return;
     }
-    EmitPhysicsDebugWorldOrientedBox(sink, center, ex, ey, ez, color, budget);
+    const VectorSingle c0 = center - ex - ey - ez;
+    const VectorSingle c1 = center + ex - ey - ez;
+    const VectorSingle c2 = center - ex + ey - ez;
+    const VectorSingle c3 = center + ex + ey - ez;
+    const VectorSingle c4 = center - ex - ey + ez;
+    const VectorSingle c5 = center + ex - ey + ez;
+    const VectorSingle c6 = center - ex + ey + ez;
+    const VectorSingle c7 = center + ex + ey + ez;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c0, c1, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c2, c3, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c4, c5, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c6, c7, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c0, c2, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c1, c3, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c4, c6, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c5, c7, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c0, c4, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c1, c5, color, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(sink, c2, c6, color, budget)) return;
+    EmitPhysicsDebugWorldSegmentBudgeted(sink, c3, c7, color, budget);
 }
 
 void AppendPhysicsDebugSphereWireframeAxes<TSink : IPhysicsDebugLineSink>(
@@ -657,6 +634,22 @@ VectorSingle TransformDebugPoint(in VectorSingle xfPos, in VectorSingle xfRot, i
     return TransformPointValues(xfPos, xfRot, localPoint);
 }
 
+void ComputeDebugTransformedVerticesAabb(
+    in Span<f32x4> localVerts,
+    in VectorSingle xPos,
+    in VectorSingle xRot,
+    mut VectorSingle outBMin,
+    mut VectorSingle outBMax
+){
+    outBMin = TransformPointValues(xPos, xRot, VectorSingle(localVerts[0u], 0.0f));
+    outBMax = outBMin;
+    for(usize vi = 1u; vi < localVerts.size(); ++vi){
+        const VectorSingle wp = TransformPointValues(xPos, xRot, VectorSingle(localVerts[vi], 0.0f));
+        outBMin = Min(outBMin, wp);
+        outBMax = Max(outBMax, wp);
+    }
+}
+
 void AppendPhysicsDebugBoxEdges<TSink : IPhysicsDebugLineSink>(
     in VectorSingle xfPos,
     in VectorSingle xfRot,
@@ -694,27 +687,9 @@ b8 BuildPhysicsDebugLinearBasis(
     outCol0 = VectorSingle(localScale.x, 0.0f, 0.0f, 0.0f);
     outCol1 = VectorSingle(0.0f, localScale.y, 0.0f, 0.0f);
     outCol2 = VectorSingle(0.0f, 0.0f, localScale.z, 0.0f);
-    if(hasRot){
-        const MatrixSingle rotMat = MatrixRotationQuaternion(rot);
-        outCol0 = VectorSingle(rotMat[0u].x, rotMat[1u].x, rotMat[2u].x, 0.0f) * localScale.x;
-        outCol1 = VectorSingle(rotMat[0u].y, rotMat[1u].y, rotMat[2u].y, 0.0f) * localScale.y;
-        outCol2 = VectorSingle(rotMat[0u].z, rotMat[1u].z, rotMat[2u].z, 0.0f) * localScale.z;
-    }
+    if(hasRot)
+        ExtractScaledBasisAxes(rot, localScale, outCol0, outCol1, outCol2);
     return hasRot || hasScale;
-}
-
-VectorSingle TransformPhysicsDebugLinearColumns(
-    in VectorSingle pos,
-    in VectorSingle col0,
-    in VectorSingle col1,
-    in VectorSingle col2,
-    in VectorSingle localPt
-){
-    return VectorMultiplyAdd(
-        col0,
-        VectorSplatX(localPt),
-        VectorMultiplyAdd(col1, VectorSplatY(localPt), VectorMultiplyAdd(col2, VectorSplatZ(localPt), pos))
-    );
 }
 
 b8 AppendPhysicsDebugLinearBvhNodes<TSink : IPhysicsDebugLineSink>(
@@ -840,9 +815,9 @@ void EmitDebugMeshTriangleNoDedup<TSink : IPhysicsDebugLineSink>(
     VectorSingle w1(0.0f);
     VectorSingle w2(0.0f);
     if(hasRot){
-        w0 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, VectorSingle(tri.v0, 0.0f));
-        w1 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, VectorSingle(tri.v1, 0.0f));
-        w2 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, VectorSingle(tri.v2, 0.0f));
+        w0 = TransformEcsLinearColumns(pos, col0, col1, col2, VectorSingle(tri.v0, 0.0f));
+        w1 = TransformEcsLinearColumns(pos, col0, col1, col2, VectorSingle(tri.v1, 0.0f));
+        w2 = TransformEcsLinearColumns(pos, col0, col1, col2, VectorSingle(tri.v2, 0.0f));
     }
     else{
         w0 = pos + VectorSingle(tri.v0, 0.0f);
@@ -884,8 +859,8 @@ void EmitDebugMeshTriangleDedup<TSink : IPhysicsDebugLineSink>(
 
     if(seenEdges.tryInsert(h0, h1)){
         if(hasRot){
-            w0 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, v0);
-            w1 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, v1);
+            w0 = TransformEcsLinearColumns(pos, col0, col1, col2, v0);
+            w1 = TransformEcsLinearColumns(pos, col0, col1, col2, v1);
         }
         else{
             w0 = pos + v0;
@@ -900,13 +875,13 @@ void EmitDebugMeshTriangleDedup<TSink : IPhysicsDebugLineSink>(
     if(seenEdges.tryInsert(h1, h2)){
         if(!hasW1){
             if(hasRot)
-                w1 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, v1);
+                w1 = TransformEcsLinearColumns(pos, col0, col1, col2, v1);
             else
                 w1 = pos + v1;
             hasW1 = true;
         }
         if(hasRot)
-            w2 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, v2);
+            w2 = TransformEcsLinearColumns(pos, col0, col1, col2, v2);
         else
             w2 = pos + v2;
         hasW2 = true;
@@ -917,13 +892,13 @@ void EmitDebugMeshTriangleDedup<TSink : IPhysicsDebugLineSink>(
     if(seenEdges.tryInsert(h2, h0)){
         if(!hasW2){
             if(hasRot)
-                w2 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, v2);
+                w2 = TransformEcsLinearColumns(pos, col0, col1, col2, v2);
             else
                 w2 = pos + v2;
         }
         if(!hasW0){
             if(hasRot)
-                w0 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, v0);
+                w0 = TransformEcsLinearColumns(pos, col0, col1, col2, v0);
             else
                 w0 = pos + v0;
         }
@@ -950,7 +925,7 @@ b8 AppendPhysicsDebugLocalAabbObb<TSink : IPhysicsDebugLineSink>(
     const VectorSingle he = (VectorSingle(localBox.upperBound) - VectorSingle(localBox.lowerBound)) * 0.5f;
     VectorSingle centerW = pos + c;
     if(hasRot)
-        centerW = pos + col0 * c.x + col1 * c.y + col2 * c.z;
+        centerW = TransformEcsLinearColumns(pos, col0, col1, col2, c);
     AppendPhysicsDebugOrientedBoxEdges(centerW, col0 * he.x, col1 * he.y, col2 * he.z, color, sink, budget);
     return true;
 }
@@ -1271,6 +1246,42 @@ void ResolveDebugBodyTransformValuesCached(
         scratch.cachedBodyRot[idx] = f32x4(outRot);
         scratch.cachedBodyStamp[idx] = scratch.bodyPoseStamp;
     }
+}
+
+b8 TryResolveDebugBodyPoseCached(
+    in PhysicsWorld physWorld,
+    in Optional<in PhysicsSystem> physOpt,
+    in BodyId bodyId,
+    in b8 allowDisabled,
+    mut PhysicsDebugDrawScratch scratch,
+    mut VectorSingle outPos,
+    mut VectorSingle outRot
+){
+    if(!bodyId.valid() || !physWorld.isValidBody(bodyId))
+        return false;
+    in Body b = physWorld.m_bodies[bodyId.index];
+    if(!b.alive || (!allowDisabled && b.setIndex == s_DisabledSetIndex))
+        return false;
+    if(b.setIndex >= physWorld.m_solverSets.size() || b.localIndex >= physWorld.m_solverSets[b.setIndex].sims.size())
+        return false;
+    ResolveDebugBodyTransformValuesCached(physWorld, physOpt, bodyId.index, b, scratch, outPos, outRot);
+    return true;
+}
+
+b8 TryResolveFirstValidDebugBodyPoseCached(
+    in PhysicsWorld physWorld,
+    in Optional<in PhysicsSystem> physOpt,
+    in Span<BodyId> bodyIds,
+    in b8 allowDisabled,
+    mut PhysicsDebugDrawScratch scratch,
+    mut VectorSingle outPos,
+    mut VectorSingle outRot
+){
+    for(usize i = 0u; i < bodyIds.size(); ++i){
+        if(TryResolveDebugBodyPoseCached(physWorld, physOpt, bodyIds[i], allowDisabled, scratch, outPos, outRot))
+            return true;
+    }
+    return false;
 }
 
 void ComputePhysicsDebugSixDofBasis(
@@ -1788,7 +1799,7 @@ void EmitPhysicsDebugSdfQuadContour<TSink : IPhysicsDebugLineSink>(
             if(Abs(VectorSingle(denom)).x > 1.0e-7f)
                 t = Clamp(a / denom, 0.0f, 1.0f);
             const VectorSingle qLocal = VectorSingle(pts[ei]) + (VectorSingle(pts[ni]) - VectorSingle(pts[ei])) * t;
-            crossings[crossCount] = f32x4(TransformPhysicsDebugLinearColumns(xfPos, col0, col1, col2, qLocal), 0.0f);
+            crossings[crossCount] = f32x4(TransformEcsLinearColumns(xfPos, col0, col1, col2, qLocal), 0.0f);
             ++crossCount;
         }
     }
@@ -2120,13 +2131,13 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
         VectorSingle col1(0.0f);
         VectorSingle col2(0.0f);
         BuildPhysicsDebugLinearBasis(xfRot, localScale, col0, col1, col2);
-        const VectorSingle firstW = TransformPhysicsDebugLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.vertices[0u], 0.0f));
+        const VectorSingle firstW = TransformEcsLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.vertices[0u], 0.0f));
         VectorSingle prevW = firstW;
         for(usize si = 0u; si < segCount && !IsPhysicsDebugPhaseFull(sink, budget); ++si){
             const usize i1 = (si + 1u) % vCount;
             VectorSingle p1 = firstW;
             if(i1 != 0u)
-                p1 = TransformPhysicsDebugLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.vertices[i1], 0.0f));
+                p1 = TransformEcsLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.vertices[i1], 0.0f));
             const VectorSingle p0 = prevW;
             prevW = p1;
             if(useProjector){
@@ -2140,11 +2151,11 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
         }
         if(!chain.isLoop && vCount >= 2u && !IsPhysicsDebugPhaseFull(sink, budget)){
             const VectorSingle ghostCol(color.x, color.y, color.z, color.w * 0.40f);
-            const VectorSingle gStartW = TransformPhysicsDebugLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.ghostStart, 0.0f));
+            const VectorSingle gStartW = TransformEcsLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.ghostStart, 0.0f));
             if(Vector3LengthSq(firstW - gStartW).x > 1.0e-6f)
                 AppendPhysicsDebugLine(gStartW, firstW, ghostCol, sink, budget);
-            const VectorSingle gEndW = TransformPhysicsDebugLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.ghostEnd, 0.0f));
-            const VectorSingle vLastW = TransformPhysicsDebugLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.vertices[vCount - 1u], 0.0f));
+            const VectorSingle gEndW = TransformEcsLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.ghostEnd, 0.0f));
+            const VectorSingle vLastW = TransformEcsLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.vertices[vCount - 1u], 0.0f));
             if(Vector3LengthSq(gEndW - vLastW).x > 1.0e-6f)
                 AppendPhysicsDebugLine(vLastW, gEndW, ghostCol, sink, budget);
         }
@@ -2992,7 +3003,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                         const VectorSingle jV = SafeNormalizeVec3(Vector3Rotate(locU2, qA), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
                         AppendPhysicsDebugSwingCone(aA, axisA, jU, jV, j.swingLimit, j.swingLimitY, 0.25f, activeJointColor, sink, budget);
                     }
-                    const b8 drawSphTwist = (j.enableTwistLimit() || j.enableLimit()) && j.lowerLimit() <= j.upperLimit() && (j.enableTwistLimit() || (j.swingLimit <= 0.0f && j.swingLimitY <= 0.0f) || j.lowerLimit() != 0.0f || j.upperLimit() != 0.0f);
+                    const b8 drawSphTwist = j.enableTwistLimit() && j.lowerLimit() <= j.upperLimit();
                     if(drawSphTwist){
                         const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(j.referenceRotation)));
                         VectorSingle twU(0.0f);
@@ -3922,13 +3933,9 @@ void AppendEcsFluidDebugLineItem<TSink : IPhysicsDebugLineSink>(
         const VectorSingle xRot = SafeNormalizeQuat(VectorSingle(vol.shapeTransform.rotation));
         flowCenter = xPos;
         if(!vol.hullVertices.empty()){
-            VectorSingle bMin = TransformPointValues(xPos, xRot, VectorSingle(vol.hullVertices[0u], 0.0f));
-            VectorSingle bMax = bMin;
-            for(usize vi = 1u; vi < vol.hullVertices.size(); ++vi){
-                const VectorSingle wp = TransformPointValues(xPos, xRot, VectorSingle(vol.hullVertices[vi], 0.0f));
-                bMin = Min(bMin, wp);
-                bMax = Max(bMax, wp);
-            }
+            VectorSingle bMin(0.0f);
+            VectorSingle bMax(0.0f);
+            ComputeDebugTransformedVerticesAabb(Span<f32x4>(vol.hullVertices.data(), vol.hullVertices.size()), xPos, xRot, bMin, bMax);
             flowCenter = (bMin + bMax) * 0.5f;
             if(useProjector && !projector.isAabbVisible(Aabb3D(bMin, bMax)))
                 return;
@@ -4000,13 +4007,9 @@ void AppendEcsFluidDebugLineItem<TSink : IPhysicsDebugLineSink>(
         const VectorSingle xRot = SafeNormalizeQuat(VectorSingle(vol.shapeTransform.rotation));
         flowCenter = xPos;
         if(!vol.meshVertices.empty()){
-            VectorSingle bMin = TransformPointValues(xPos, xRot, VectorSingle(vol.meshVertices[0u], 0.0f));
-            VectorSingle bMax = bMin;
-            for(usize vi = 1u; vi < vol.meshVertices.size(); ++vi){
-                const VectorSingle wp = TransformPointValues(xPos, xRot, VectorSingle(vol.meshVertices[vi], 0.0f));
-                bMin = Min(bMin, wp);
-                bMax = Max(bMax, wp);
-            }
+            VectorSingle bMin(0.0f);
+            VectorSingle bMax(0.0f);
+            ComputeDebugTransformedVerticesAabb(Span<f32x4>(vol.meshVertices.data(), vol.meshVertices.size()), xPos, xRot, bMin, bMax);
             flowCenter = (bMin + bMax) * 0.5f;
             if(useProjector && !projector.isAabbVisible(Aabb3D(bMin, bMax)))
                 return;
@@ -5057,26 +5060,42 @@ void AppendEcsFractureDebugLineItem<TSink : IPhysicsDebugLineSink>(
     AppendEcsFractureExtraBodyGroup(Span<BodyId>(fc.cluster.anchoredBodies.data(), fc.cluster.anchoredBodies.size()), physicsWorld, options, projector, useProjector, physicsSystemOpt, hasValidRoot, rootPos, anchoredCol, scratch, sink, budget);
 }
 
-void ResolveOrCacheDebugFluidVolume(
+void WithDebugResolvedFluidVolume<Callback>(
     in EntityID ent,
     in FluidVolumeComponent fvc,
-    in EcsWorldPose pose,
-    mut PhysicsDebugDrawScratch scratch
+    mut World ecsWorld,
+    mut PhysicsDebugDrawScratch scratch,
+    in Callback callback
 ){
-    mut EcsEnvFluidSlotCache slotCache = scratch.fluidSlotCache.try_emplace(ent, EcsEnvFluidSlotCache()).first.value();
-    mut FluidVolume dst = scratch.transformedFluidCache.try_emplace(ent, FluidVolume()).first.value();
-    ResolveEcsCachedFluidVolume(ent, fvc.volume, true, pose.transform, VectorSingle(pose.scale), fvc.volume.filter, slotCache, dst);
+    EcsWorldPose pose;
+    if(ResolveEcsSubsystemWorldPoseCached(ent, true, ecsWorld, scratch.worldPoseCache, pose)){
+        mut EcsEnvFluidSlotCache slotCache = scratch.fluidSlotCache.try_emplace(ent, EcsEnvFluidSlotCache()).first.value();
+        mut FluidVolume dst = scratch.transformedFluidCache.try_emplace(ent, FluidVolume()).first.value();
+        ResolveEcsCachedFluidVolumeWithTarget(ent, fvc.volume, true, pose.transform, VectorSingle(pose.scale), fvc.volume.filter, false, true, slotCache, dst);
+        callback(dst);
+    }
+    else{
+        callback(fvc.volume);
+    }
 }
 
-void ResolveOrCacheDebugForceField(
+void WithDebugResolvedForceField<Callback>(
     in EntityID ent,
     in ForceFieldComponent ffc,
-    in EcsWorldPose pose,
-    mut PhysicsDebugDrawScratch scratch
+    mut World ecsWorld,
+    mut PhysicsDebugDrawScratch scratch,
+    in Callback callback
 ){
-    mut EcsEnvForceFieldSlotCache slotCache = scratch.forceFieldSlotCache.try_emplace(ent, EcsEnvForceFieldSlotCache()).first.value();
-    mut ForceField dst = scratch.transformedForceFieldCache.try_emplace(ent, ForceField()).first.value();
-    ResolveEcsCachedForceField(ent, ffc.field, true, pose.transform, VectorSingle(pose.scale), ffc.field.filter, slotCache, dst);
+    EcsWorldPose pose;
+    if(ResolveEcsSubsystemWorldPoseCached(ent, true, ecsWorld, scratch.worldPoseCache, pose)){
+        mut EcsEnvForceFieldSlotCache slotCache = scratch.forceFieldSlotCache.try_emplace(ent, EcsEnvForceFieldSlotCache()).first.value();
+        mut ForceField dst = scratch.transformedForceFieldCache.try_emplace(ent, ForceField()).first.value();
+        ResolveEcsCachedForceFieldWithTarget(ent, ffc.field, true, pose.transform, VectorSingle(pose.scale), ffc.field.filter, false, slotCache, dst);
+        callback(dst);
+    }
+    else{
+        callback(ffc.field);
+    }
 }
 
 void AppendEcsFluidComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
@@ -5092,14 +5111,15 @@ void AppendEcsFluidComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
 ){
     if(!fvc.enabled || !fvc.volume.enabled)
         return;
-    EcsWorldPose pose;
-    if(ResolveEcsSubsystemWorldPoseCached(ent, true, ecsWorld, scratch.worldPoseCache, pose)){
-        ResolveOrCacheDebugFluidVolume(ent, fvc, pose, scratch);
-        AppendEcsFluidDebugLineItem(scratch.transformedFluidCache.at(ent), projector, useProjector, fluidCol, scratch, sink, budget);
-    }
-    else{
-        AppendEcsFluidDebugLineItem(fvc.volume, projector, useProjector, fluidCol, scratch, sink, budget);
-    }
+    WithDebugResolvedFluidVolume(
+        ent,
+        fvc,
+        ecsWorld,
+        scratch,
+        lambda[in projector, in useProjector, in fluidCol, mut scratch, mut sink, mut budget](in FluidVolume resolvedVol) -> void{
+            AppendEcsFluidDebugLineItem(resolvedVol, projector, useProjector, fluidCol, scratch, sink, budget);
+        }
+    );
 }
 
 void AppendEcsForceFieldComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
@@ -5115,14 +5135,15 @@ void AppendEcsForceFieldComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
 ){
     if(!ffc.enabled || !ffc.field.enabled)
         return;
-    EcsWorldPose pose;
-    if(ResolveEcsSubsystemWorldPoseCached(ent, true, ecsWorld, scratch.worldPoseCache, pose)){
-        ResolveOrCacheDebugForceField(ent, ffc, pose, scratch);
-        AppendEcsForceFieldDebugLineItem(scratch.transformedForceFieldCache.at(ent), projector, useProjector, fieldCol, sink, budget);
-    }
-    else{
-        AppendEcsForceFieldDebugLineItem(ffc.field, projector, useProjector, fieldCol, sink, budget);
-    }
+    WithDebugResolvedForceField(
+        ent,
+        ffc,
+        ecsWorld,
+        scratch,
+        lambda[in projector, in useProjector, in fieldCol, mut sink, mut budget](in ForceField resolvedField) -> void{
+            AppendEcsForceFieldDebugLineItem(resolvedField, projector, useProjector, fieldCol, sink, budget);
+        }
+    );
 }
 
 void PruneDeadDebugEntityCaches(in World ecsWorld, mut PhysicsDebugDrawScratch scratch){
@@ -5499,18 +5520,13 @@ void BuildEcsPhysicsDebugLabels(
     const auto vehView = ecsWorld.view<VehicleComponent>();
     vehView.each(
         lambda[in physSysRef, in physOpt, in options, in projector, in useProjector, in limit, mut scratch, mut outLabels](in EntityID entity, in VehicleComponent vc) -> void{
-            if(outLabels.size() >= limit || !vc.enabled || !vc.controller.chassisBodyId.valid())
+            if(outLabels.size() >= limit || !vc.enabled)
                 return;
             in PhysicsWorld physWorld = physSysRef.value().physicsWorld();
-            const u32 chIdx = vc.controller.chassisBodyId.index;
-            if(chIdx >= physWorld.m_bodies.size())
-                return;
-            in Body chBody = physWorld.m_bodies[chIdx];
-            if(!chBody.alive || chBody.generation != vc.controller.chassisBodyId.generation || (!options.drawDisabledBodies && chBody.setIndex == s_DisabledSetIndex))
-                return;
             VectorSingle chPos(0.0f);
             VectorSingle chRot(0.0f, 0.0f, 0.0f, 1.0f);
-            ResolveDebugBodyTransformValuesCached(physWorld, physOpt, chIdx, chBody, scratch, chPos, chRot);
+            if(!TryResolveDebugBodyPoseCached(physWorld, physOpt, vc.controller.chassisBodyId, options.drawDisabledBodies, scratch, chPos, chRot))
+                return;
             if(useProjector && !projector.isSphereVisible(chPos, 1.5f))
                 return;
             PhysicsDebugLabel lbl;
@@ -5596,17 +5612,10 @@ void BuildEcsPhysicsDebugLabels(
             if(outLabels.size() >= limit || !rc.enabled || !rc.initialized || rc.instance.boneBodies.empty())
                 return;
             in PhysicsWorld physWorld = physSysRef.value().physicsWorld();
-            const BodyId rootId = rc.instance.boneBodies[0u];
-            if(!rootId.valid() || !physWorld.isValidBody(rootId))
-                return;
-            in Body rootBody = physWorld.m_bodies[rootId.index];
-            if(!rootBody.alive || (!options.drawDisabledBodies && rootBody.setIndex == s_DisabledSetIndex))
-                return;
-            if(rootBody.setIndex >= physWorld.m_solverSets.size() || rootBody.localIndex >= physWorld.m_solverSets[rootBody.setIndex].sims.size())
-                return;
             VectorSingle rPos(0.0f);
             VectorSingle rRot(0.0f, 0.0f, 0.0f, 1.0f);
-            ResolveDebugBodyTransformValuesCached(physWorld, physOpt, rootId.index, rootBody, scratch, rPos, rRot);
+            if(!TryResolveDebugBodyPoseCached(physWorld, physOpt, rc.instance.boneBodies[0u], options.drawDisabledBodies, scratch, rPos, rRot))
+                return;
             if(useProjector && !projector.isSphereVisible(rPos, 0.75f))
                 return;
             PhysicsDebugLabel lbl;
@@ -5629,14 +5638,15 @@ void BuildEcsPhysicsDebugLabels(
         lambda[in projector, in useProjector, in limit, mut ecsWorld, mut scratch, mut outLabels](in EntityID entity, in FluidVolumeComponent fvc) -> void{
             if(outLabels.size() >= limit || !fvc.enabled || !fvc.volume.enabled)
                 return;
-            EcsWorldPose pose;
-            if(ResolveEcsSubsystemWorldPoseCached(entity, true, ecsWorld, scratch.worldPoseCache, pose)){
-                ResolveOrCacheDebugFluidVolume(entity, fvc, pose, scratch);
-                AppendEcsFluidDebugLabel(scratch.transformedFluidCache.at(entity), projector, useProjector, outLabels);
-            }
-            else{
-                AppendEcsFluidDebugLabel(fvc.volume, projector, useProjector, outLabels);
-            }
+            WithDebugResolvedFluidVolume(
+                entity,
+                fvc,
+                ecsWorld,
+                scratch,
+                lambda[in projector, in useProjector, mut outLabels](in FluidVolume resolvedVol) -> void{
+                    AppendEcsFluidDebugLabel(resolvedVol, projector, useProjector, outLabels);
+                }
+            );
         }
     );
     const auto fieldView = ecsWorld.view<ForceFieldComponent>();
@@ -5644,14 +5654,15 @@ void BuildEcsPhysicsDebugLabels(
         lambda[in projector, in useProjector, in limit, mut ecsWorld, mut scratch, mut outLabels](in EntityID entity, in ForceFieldComponent ffc) -> void{
             if(outLabels.size() >= limit || !ffc.enabled || !ffc.field.enabled)
                 return;
-            EcsWorldPose pose;
-            if(ResolveEcsSubsystemWorldPoseCached(entity, true, ecsWorld, scratch.worldPoseCache, pose)){
-                ResolveOrCacheDebugForceField(entity, ffc, pose, scratch);
-                AppendEcsForceFieldDebugLabel(scratch.transformedForceFieldCache.at(entity), projector, useProjector, outLabels);
-            }
-            else{
-                AppendEcsForceFieldDebugLabel(ffc.field, projector, useProjector, outLabels);
-            }
+            WithDebugResolvedForceField(
+                entity,
+                ffc,
+                ecsWorld,
+                scratch,
+                lambda[in projector, in useProjector, mut outLabels](in ForceField resolvedField) -> void{
+                    AppendEcsForceFieldDebugLabel(resolvedField, projector, useProjector, outLabels);
+                }
+            );
         }
     );
     const auto fracView = ecsWorld.view<FractureComponent>();
@@ -5662,38 +5673,9 @@ void BuildEcsPhysicsDebugLabels(
             in PhysicsWorld physWorld = physSysRef.value().physicsWorld();
             VectorSingle fPos(fc.cluster.initialWorldTransform.position);
             VectorSingle fRot(0.0f, 0.0f, 0.0f, 1.0f);
-            b8 hasPos = false;
-            if(physWorld.isValidBody(fc.cluster.rootBodyId)){
-                in Body rb = physWorld.m_bodies[fc.cluster.rootBodyId.index];
-                if(rb.alive && rb.setIndex < physWorld.m_solverSets.size() && rb.localIndex < physWorld.m_solverSets[rb.setIndex].sims.size()){
-                    ResolveDebugBodyTransformValuesCached(physWorld, physOpt, fc.cluster.rootBodyId.index, rb, scratch, fPos, fRot);
-                    hasPos = true;
-                }
-            }
-            if(!hasPos){
-                for(usize di = 0u; di < fc.cluster.detachedBodies.size(); ++di){
-                    const BodyId dId = fc.cluster.detachedBodies[di];
-                    if(physWorld.isValidBody(dId)){
-                        in Body db = physWorld.m_bodies[dId.index];
-                        if(db.alive && db.setIndex < physWorld.m_solverSets.size() && db.localIndex < physWorld.m_solverSets[db.setIndex].sims.size()){
-                            ResolveDebugBodyTransformValuesCached(physWorld, physOpt, dId.index, db, scratch, fPos, fRot);
-                            hasPos = true;
-                            break;
-                        }
-                    }
-                }
-            }
-            if(!hasPos){
-                for(usize ai = 0u; ai < fc.cluster.anchoredBodies.size(); ++ai){
-                    const BodyId aId = fc.cluster.anchoredBodies[ai];
-                    if(physWorld.isValidBody(aId)){
-                        in Body ab = physWorld.m_bodies[aId.index];
-                        if(ab.alive && ab.setIndex < physWorld.m_solverSets.size() && ab.localIndex < physWorld.m_solverSets[ab.setIndex].sims.size()){
-                            ResolveDebugBodyTransformValuesCached(physWorld, physOpt, aId.index, ab, scratch, fPos, fRot);
-                            break;
-                        }
-                    }
-                }
+            if(!TryResolveDebugBodyPoseCached(physWorld, physOpt, fc.cluster.rootBodyId, true, scratch, fPos, fRot)){
+                if(!TryResolveFirstValidDebugBodyPoseCached(physWorld, physOpt, Span<BodyId>(fc.cluster.detachedBodies.data(), fc.cluster.detachedBodies.size()), true, scratch, fPos, fRot))
+                    TryResolveFirstValidDebugBodyPoseCached(physWorld, physOpt, Span<BodyId>(fc.cluster.anchoredBodies.data(), fc.cluster.anchoredBodies.size()), true, scratch, fPos, fRot);
             }
             if(useProjector && !projector.isSphereVisible(fPos, 1.0f))
                 return;

@@ -151,18 +151,7 @@ void main(uint3 groupID : SV_GroupID, uint3 groupThreadID : SV_GroupThreadID){
 
 #if NWB_PHYSICS_JOINT_ISLAND_MODE != 1
         if(contactCount > 0u){
-            if(warmStart){
-                nwbPhysicsIslandSolveContactsPass(tid, contactOffset, slice.contactColorCounts0, slice.contactColorCounts1, denseContactColors, overflowContactCount, NWB_PHYSICS_SOLVER_MODE_WARM_START, bodySimSlot, bodyStateSlot, constraintSlot, invH, NWB_PHYSICS_SOLVER_FLAG_WARM_START, hasRolling);
-            }
-            else if(subStep > 0u){
-                if(hasRolling)
-                    AllMemoryBarrierWithGroupSync();
-                nwbPhysicsClearIslandContactWarmStartLds(tid, contactOffset, contactCount, constraintSlot, hasRolling);
-                if(hasRolling)
-                    AllMemoryBarrierWithGroupSync();
-                else
-                    GroupMemoryBarrierWithGroupSync();
-            }
+            nwbPhysicsIslandWarmStartOrClearContactsPass(tid, contactOffset, contactCount, slice.contactColorCounts0, slice.contactColorCounts1, denseContactColors, overflowContactCount, bodySimSlot, bodyStateSlot, constraintSlot, invH, warmStart, subStep, hasRolling);
         }
 #endif
         if(jointCount > 0u && (warmStart || subStep > 0u)){
@@ -204,7 +193,7 @@ void main(uint3 groupID : SV_GroupID, uint3 groupThreadID : SV_GroupThreadID){
     if(hasRolling)
         AllMemoryBarrierWithGroupSync();
     for(uint k = tid; k < contactCount; k += NWB_PHYSICS_ISLAND_WORKGROUP_SIZE)
-        nwbPhysicsExportContactImpulses(contactOffset + k, constraintSlot, contactImpulseOutSlot, hasRolling, hasHitEvents);
+        nwbPhysicsExportContactImpulses(contactOffset + k, constraintSlot, contactImpulseOutSlot, hasRolling, hasHitEvents, false);
 #endif
     if(jointCount > 0u && (islandFlags & NWB_PHYSICS_ISLAND_FLAG_HAS_PROJECTION) != 0u){
         for(uint projIter = 0u; projIter < 4u; ++projIter){

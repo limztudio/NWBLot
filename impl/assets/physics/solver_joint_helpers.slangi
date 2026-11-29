@@ -520,9 +520,7 @@ void nwbPhysicsComputeSixDofBasis(
     out float3 outE2
 ){
     if(all(abs(localAxisA - float3(0.0f, 1.0f, 0.0f)) <= 1.0e-5f) && all(abs(localAxisB - float3(0.0f, 1.0f, 0.0f)) <= 1.0e-5f)){
-        outE0 = nwbPhysicsQuatRotate(float3(1.0f, 0.0f, 0.0f), qA);
-        outE1 = nwbPhysicsQuatRotate(float3(0.0f, 1.0f, 0.0f), qA);
-        outE2 = nwbPhysicsQuatRotate(float3(0.0f, 0.0f, 1.0f), qA);
+        nwbPhysicsQuatToAxes(qA, outE0, outE1, outE2);
         return;
     }
     const float3 b0 = nwbPhysicsSafeNormal(localAxisA, float3(1.0f, 0.0f, 0.0f));
@@ -1523,7 +1521,7 @@ void nwbPhysicsSolveSingleJoint(
                 const float highLim = localAxisUpper.w;
                 const float maxMotorForce = baseCenterDeltaMaxMotor.w;
                 const bool wantSphericalCone = enableLimit && (swingLimit > 0.0f || swingLimitY > 0.0f);
-                const bool wantSphericalTwistLim = (lowLim <= highLim) && (enableTwistLimit || (enableLimit && ((swingLimit <= 0.0f && swingLimitY <= 0.0f) || lowLim != 0.0f || highLim != 0.0f)));
+                const bool wantSphericalTwistLim = enableTwistLimit && (lowLim <= highLim);
                 const bool wantSphericalMotor = enableMotor && (maxMotorForce > 0.0f);
                 const bool hasSlerpAux = hasAux && auxSlot != NWB_PHYSICS_INVALID_INDEX && (g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 2u].w != 0.0f);
                 const bool wantSphericalSlerp = useBias && hasSlerpAux;
@@ -2799,7 +2797,7 @@ bool nwbPhysicsProjectSingleJoint(
             }
             const float lowLim = localAxisLower.w;
             const float highLim = localAxisUpper.w;
-            const bool wantSphTwist = (lowLim <= highLim) && (enableTwistLimit || (enableLimit && ((swingLimit <= 0.0f && swingLimitY <= 0.0f) || lowLim != 0.0f || highLim != 0.0f)));
+            const bool wantSphTwist = enableTwistLimit && (lowLim <= highLim);
             if(wantSphTwist){
                 const float4 refRot = g_NwbPhysicsJointConstraintBuffers[jointSlot][jointIdx].referenceRotation;
                 float4 qSwing;

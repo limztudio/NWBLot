@@ -668,6 +668,9 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_retiredRingSlot = 0u;
         this.m_syncedInUpdate = false;
         this.m_frameWorldTransformCache.clear();
+        this.m_localChainScratch.clear();
+        this.m_inheritScaleScratch.clear();
+        this.m_uploadTasksScratch.clear();
         this.m_staleEntities.clear();
         this.m_topologyBuildScratch.clear();
         this.m_lastSoftBodyStructuralVersion = u64.max;

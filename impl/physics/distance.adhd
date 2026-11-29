@@ -2042,13 +2042,6 @@ LocalRayHit RayCastMeshDetailed(
     return best;
 }
 
-LocalRayHit RayCastMesh(in MeshShape mesh, in VectorSingle xfPos, in VectorSingle xfRot, in VectorSingle origin, in VectorSingle translation, in f32 maxFraction){
-    u32 triIdx = s_NullIndex;
-    f32x2u bary(0.0f, 0.0f);
-    Optional<TriangleFilterCallback> noFilter;
-    return RayCastMeshDetailed(mesh, xfPos, xfRot, origin, translation, maxFraction, false, ShapeId(), noFilter, triIdx, bary);
-}
-
 LocalRayHit ShapeCastMeshViewDetailed(
     in ShapeProxyView queryProxy,
     in VectorSingle queryPos,
@@ -2214,22 +2207,6 @@ LocalRayHit ShapeCastMeshViewDetailed(
         }
     }
     return best;
-}
-
-LocalRayHit ShapeCastMesh(
-    in ShapeProxy queryProxy,
-    in VectorSingle queryPos,
-    in VectorSingle queryRot,
-    in VectorSingle translation,
-    in MeshShape mesh,
-    in VectorSingle meshPos,
-    in VectorSingle meshRot,
-    in f32 maxFraction
-){
-    u32 triIdx = s_NullIndex;
-    f32x2u bary(0.0f, 0.0f);
-    Optional<TriangleFilterCallback> noFilter;
-    return ShapeCastMeshViewDetailed(MakeShapeProxyView(queryProxy), queryPos, queryRot, translation, mesh, meshPos, meshRot, maxFraction, ShapeId(), noFilter, triIdx, bary);
 }
 
 TimeOfImpactOutput ComputeMeshTimeOfImpactViewsPrecomputed(
@@ -2471,17 +2448,6 @@ TimeOfImpactOutput ComputeMeshTimeOfImpactViews(
     in Optional<TriangleFilterCallback> triFilter
 ){
     return ComputeMeshTimeOfImpactViewsInternal(proxyA, sweepA, meshB, sweepB, tMax, false, meshShapeId, triFilter);
-}
-
-TimeOfImpactOutput ComputeMeshTimeOfImpact(
-    in ShapeProxy proxyA,
-    in Sweep3D sweepA,
-    in MeshShape meshB,
-    in Sweep3D sweepB,
-    in f32 tMax
-){
-    Optional<TriangleFilterCallback> noFilter;
-    return ComputeMeshTimeOfImpactViewsInternal(MakeShapeProxyView(proxyA), sweepA, meshB, sweepB, tMax, false, ShapeId(), noFilter);
 }
 
 TimeOfImpactOutput ComputeSensorMeshTimeOfImpactViews(
@@ -3517,58 +3483,66 @@ LocalRayHit RayCastCylinder(in CylinderShape cyl, in VectorSingle xfPos, in Vect
     return hit;
 }
 
-LocalRayHit RayCastCone(in ConeShape cone, in VectorSingle xfPos, in VectorSingle xfRot, in VectorSingle origin, in VectorSingle translation, in f32 maxFraction){
-    LocalRayHit hit;
-    const ShapeProxy coneP = MakeConeProxy(cone);
+b8 TryRayCastConvexProxyPositiveFraction(
+    in ShapeProxy proxy,
+    in VectorSingle xfPos,
+    in VectorSingle xfRot,
+    in VectorSingle origin,
+    in VectorSingle translation,
+    in f32 maxFraction,
+    mut b8 outPositiveHit,
+    mut LocalRayHit outHit
+){
+    outPositiveHit = false;
     Array<f32x3u, 1u> ptPts;
     ptPts[0u] = f32x3u(0.0f, 0.0f, 0.0f);
     const ShapeProxyView ptView = MakeSpanProxyView(Span<f32x3u>(ptPts), 0.0f);
     const VectorSingle identRot(0.0f, 0.0f, 0.0f, 1.0f);
-    const LocalRayHit castHit = ShapeCastProxyViews(ptView, origin, identRot, translation, MakeShapeProxyView(coneP), xfPos, xfRot, VectorSingle(0.0f), maxFraction);
+    const LocalRayHit castHit = ShapeCastProxyViews(ptView, origin, identRot, translation, MakeShapeProxyView(proxy), xfPos, xfRot, VectorSingle(0.0f), maxFraction);
     if(!castHit.hit())
-        return hit;
-
+        return false;
     if(castHit.fraction() > 0.0f){
         const VectorSingle fallbackN = SafeNormalizeVec3(-VectorSingle(translation, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         const VectorSingle outN = SafeNormalizeVec3(-castHit.normal(), fallbackN);
-        hit.pointFraction = f32x4(origin + VectorSingle(translation, 0.0f) * castHit.fraction(), castHit.fraction());
-        hit.normalHit = f32x3_u32(outN.x, outN.y, outN.z, 1u);
-        return hit;
+        outHit.pointFraction = f32x4(origin + VectorSingle(translation, 0.0f) * castHit.fraction(), castHit.fraction());
+        outHit.normalHit = f32x3_u32(outN.x, outN.y, outN.z, 1u);
+        outPositiveHit = true;
     }
+    return true;
+}
 
-    VectorSingle localN(0.0f, 1.0f, 0.0f, 0.0f);
-    ClosestPointOnConeLocal(cone, InverseTransformPointValues(xfPos, xfRot, origin), localN);
+LocalRayHit MakeZeroFractionLocalRayHit(in VectorSingle origin, in VectorSingle xfRot, in VectorSingle localN){
+    LocalRayHit hit;
     const VectorSingle hitN = SafeNormalizeVec3(Vector3Rotate(localN, xfRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     hit.pointFraction = f32x4(origin, 0.0f);
     hit.normalHit = f32x3_u32(hitN.x, hitN.y, hitN.z, 1u);
     return hit;
 }
 
+LocalRayHit RayCastCone(in ConeShape cone, in VectorSingle xfPos, in VectorSingle xfRot, in VectorSingle origin, in VectorSingle translation, in f32 maxFraction){
+    LocalRayHit hit;
+    const ShapeProxy coneP = MakeConeProxy(cone);
+    b8 positiveHit = false;
+    if(!TryRayCastConvexProxyPositiveFraction(coneP, xfPos, xfRot, origin, translation, maxFraction, positiveHit, hit))
+        return hit;
+    if(positiveHit)
+        return hit;
+    VectorSingle localN(0.0f, 1.0f, 0.0f, 0.0f);
+    ClosestPointOnConeLocal(cone, InverseTransformPointValues(xfPos, xfRot, origin), localN);
+    return MakeZeroFractionLocalRayHit(origin, xfRot, localN);
+}
+
 LocalRayHit RayCastTaperedCapsule(in TaperedCapsuleShape tc, in VectorSingle xfPos, in VectorSingle xfRot, in VectorSingle origin, in VectorSingle translation, in f32 maxFraction){
     LocalRayHit hit;
     const ShapeProxy tcP = MakeTaperedCapsuleProxy(tc);
-    Array<f32x3u, 1u> ptPts;
-    ptPts[0u] = f32x3u(0.0f, 0.0f, 0.0f);
-    const ShapeProxyView ptView = MakeSpanProxyView(Span<f32x3u>(ptPts), 0.0f);
-    const VectorSingle identRot(0.0f, 0.0f, 0.0f, 1.0f);
-    const LocalRayHit castHit = ShapeCastProxyViews(ptView, origin, identRot, translation, MakeShapeProxyView(tcP), xfPos, xfRot, VectorSingle(0.0f), maxFraction);
-    if(!castHit.hit())
+    b8 positiveHit = false;
+    if(!TryRayCastConvexProxyPositiveFraction(tcP, xfPos, xfRot, origin, translation, maxFraction, positiveHit, hit))
         return hit;
-
-    if(castHit.fraction() > 0.0f){
-        const VectorSingle fallbackN = SafeNormalizeVec3(-VectorSingle(translation, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        const VectorSingle outN = SafeNormalizeVec3(-castHit.normal(), fallbackN);
-        hit.pointFraction = f32x4(origin + VectorSingle(translation, 0.0f) * castHit.fraction(), castHit.fraction());
-        hit.normalHit = f32x3_u32(outN.x, outN.y, outN.z, 1u);
+    if(positiveHit)
         return hit;
-    }
-
     VectorSingle localN(0.0f, 1.0f, 0.0f, 0.0f);
     ClosestPointOnTaperedCapsuleLocal(tc, InverseTransformPointValues(xfPos, xfRot, origin), localN);
-    const VectorSingle hitN = SafeNormalizeVec3(Vector3Rotate(localN, xfRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    hit.pointFraction = f32x4(origin, 0.0f);
-    hit.normalHit = f32x3_u32(hitN.x, hitN.y, hitN.z, 1u);
-    return hit;
+    return MakeZeroFractionLocalRayHit(origin, xfRot, localN);
 }
 
 LocalRayHit RayCastPlane(in PlaneShape plane, in VectorSingle xfPos, in VectorSingle xfRot, in VectorSingle origin, in VectorSingle translation, in f32 maxFraction, in b8 cullBackFaces){

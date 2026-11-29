@@ -1469,16 +1469,40 @@ void nwbPhysicsIslandSolveContactsPass(
         GroupMemoryBarrierWithGroupSync();
     }
 }
+
+void nwbPhysicsIslandWarmStartOrClearContactsPass(
+    const uint tid,
+    const uint contactOffset,
+    const uint contactCount,
+    const uint4 counts0,
+    const uint4 counts1,
+    const uint denseColorCount,
+    const uint overflowContactCount,
+    const uint bodySimSlot,
+    const uint bodyStateSlot,
+    const uint constraintSlot,
+    const float invH,
+    const bool warmStart,
+    const uint subStep,
+    const bool hasRolling
+){
+    if(warmStart){
+        nwbPhysicsIslandSolveContactsPass(tid, contactOffset, counts0, counts1, denseColorCount, overflowContactCount, NWB_PHYSICS_SOLVER_MODE_WARM_START, bodySimSlot, bodyStateSlot, constraintSlot, invH, NWB_PHYSICS_SOLVER_FLAG_WARM_START, hasRolling);
+    }
+    else if(subStep > 0u){
+        if(hasRolling)
+            AllMemoryBarrierWithGroupSync();
+        nwbPhysicsClearIslandContactWarmStartLds(tid, contactOffset, contactCount, constraintSlot, hasRolling);
+        if(hasRolling)
+            AllMemoryBarrierWithGroupSync();
+        else
+            GroupMemoryBarrierWithGroupSync();
+    }
+}
 #endif
 
 
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 #endif
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

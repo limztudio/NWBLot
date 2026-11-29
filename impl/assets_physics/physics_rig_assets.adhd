@@ -99,10 +99,6 @@ class FractureAsset{
         return this.m_collection;
     }
 
-    public b8 payloadValidated()const{
-        return this.m_payloadValidated;
-    }
-
     public void markPayloadValidated(){
         this.m_payloadValidated = true;
     }
@@ -123,10 +119,6 @@ class SoftBodyAsset{
 
     public in SoftBody softBody()const{
         return this.m_softBody;
-    }
-
-    public b8 payloadValidated()const{
-        return this.m_payloadValidated;
     }
 
     public void markPayloadValidated(){
@@ -151,10 +143,6 @@ class RagdollAsset{
         return this.m_ragdoll;
     }
 
-    public b8 payloadValidated()const{
-        return this.m_payloadValidated;
-    }
-
     public void markPayloadValidated(){
         this.m_payloadValidated = true;
     }
@@ -177,10 +165,6 @@ class ArticulationAsset{
         return this.m_articulation;
     }
 
-    public b8 payloadValidated()const{
-        return this.m_payloadValidated;
-    }
-
     public void markPayloadValidated(){
         this.m_payloadValidated = true;
     }
@@ -201,10 +185,6 @@ class VehicleAsset{
 
     public in VehicleAssetData vehicleData()const{
         return this.m_vehicle;
-    }
-
-    public b8 payloadValidated()const{
-        return this.m_payloadValidated;
     }
 
     public void markPayloadValidated(){

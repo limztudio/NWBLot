@@ -50,14 +50,6 @@ Mat3 Mat3FromMatrix3(in MatrixSingle m){
     return Mat3(m[0u], m[1u], m[2u]);
 }
 
-f32 Vec3Elem(in VectorSingle v, in usize c){
-    if(c == 0u)
-        return v.x;
-    if(c == 1u)
-        return v.y;
-    return v.z;
-}
-
 SpatialVec SpatialVecMake(in VectorSingle a, in VectorSingle l){
     SpatialVec r;
     r.ang = f32x4(a, 0.0f);
@@ -344,24 +336,17 @@ VectorSingle ArticulationQuatFromRotVec(in VectorSingle rotVec){
     return QuaternionRotationNormal(rotVec * (1.0f / ang), ang);
 }
 
-VectorSingle ArticulationQuatSlerp(in VectorSingle rawQ0, in VectorSingle rawQ1, in f32 t){
-    const VectorSingle q0 = SafeNormalizeQuat(rawQ0);
-    VectorSingle q1 = SafeNormalizeQuat(rawQ1);
-    f32 dot = Vector4Dot(q0, q1).x;
-    if(dot < 0.0f){
-        q1 = -q1;
-        dot = -dot;
+void ResolveArticulationLinkJointBasis(in ArticulationLinkDef d, mut VectorSingle outAxis0, mut VectorSingle outAxis1, mut VectorSingle outAxis2){
+    outAxis0 = SafeNormalizeVec3(VectorSingle(d.jointAxisLocal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    const VectorSingle rawSec = VectorSingle(d.jointAxisSecondaryLocal);
+    const VectorSingle perp = rawSec - outAxis0 * Vector3Dot(outAxis0, rawSec).x;
+    if(Vector3LengthSq(VectorSingle(perp, 0.0f)).x > s_NormalizeEpsilonSq){
+        outAxis1 = SafeNormalizeVec3(perp, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outAxis2 = SafeNormalizeVec3(Cross(outAxis0, outAxis1), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     }
-    const f32 tc = Clamp(t, 0.0f, 1.0f);
-    if(dot > 0.9995f)
-        return SafeNormalizeQuat(q0 * (1.0f - tc) + q1 * tc);
-    const f32 theta = ACos(VectorSingle(Clamp(dot, 0.0f, 1.0f))).x;
-    const f32 sinTheta = Sin(VectorSingle(theta)).x;
-    if(sinTheta <= 1.0e-5f)
-        return SafeNormalizeQuat(q0 * (1.0f - tc) + q1 * tc);
-    const VectorSingle sines = Sin(VectorSingle((1.0f - tc) * theta, tc * theta, 0.0f, 0.0f));
-    const f32 invSin = 1.0f / sinTheta;
-    return SafeNormalizeQuat(q0 * (sines.x * invSin) + q1 * (sines.y * invSin));
+    else{
+        ComputeTangentBasis(outAxis0, outAxis1, outAxis2);
+    }
 }
 
 VectorSingle ArticulationRotVecFromQuat(in VectorSingle qIn){
@@ -1318,22 +1303,6 @@ class Articulation{
         return offset;
     }
 
-    private void resolveJointBasis(in ArticulationLinkDef d, mut VectorSingle outAxis0, mut VectorSingle outAxis1, mut VectorSingle outAxis2)const{
-        outAxis0 = SafeNormalizeVec3(VectorSingle(d.jointAxisLocal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-        VectorSingle refAxis = VectorSingle(d.jointAxisSecondaryLocal);
-        if(LengthSq(refAxis) <= s_NormalizeEpsilonSq)
-            refAxis = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-        VectorSingle perp = refAxis - outAxis0 * Vector3Dot(outAxis0, refAxis).x;
-        if(LengthSq(perp) <= s_NormalizeEpsilonSq){
-            VectorSingle alt(1.0f, 0.0f, 0.0f, 0.0f);
-            if(Abs(VectorSingle(outAxis0.y)).x > 0.9f)
-                alt = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-            perp = alt - outAxis0 * Vector3Dot(outAxis0, alt).x;
-        }
-        outAxis1 = SafeNormalizeVec3(perp, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        outAxis2 = SafeNormalizeVec3(Cross(outAxis0, outAxis1), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-    }
-
     private void resolveLinkBasis(in usize idx, in ArticulationLinkDef d, mut VectorSingle outAxis0, mut VectorSingle outAxis1, mut VectorSingle outAxis2)const{
         if(!this.m_cachesDirty && idx < this.m_linkBasisAxis0.size() && idx < this.m_linkBasisAxis1.size() && idx < this.m_linkBasisAxis2.size()){
             outAxis0 = VectorSingle(this.m_linkBasisAxis0[idx]);
@@ -1341,7 +1310,7 @@ class Articulation{
             outAxis2 = VectorSingle(this.m_linkBasisAxis2[idx]);
             return;
         }
-        this.resolveJointBasis(d, outAxis0, outAxis1, outAxis2);
+        ResolveArticulationLinkJointBasis(d, outAxis0, outAxis1, outAxis2);
     }
 
     private SymMat3 resolveLinkInertiaSym(in ArticulationLinkDef d)const{
@@ -1656,7 +1625,7 @@ class Articulation{
                 VectorSingle a0(0.0f);
                 VectorSingle a1(0.0f);
                 VectorSingle a2(0.0f);
-                this.resolveJointBasis(d, a0, a1, a2);
+                ResolveArticulationLinkJointBasis(d, a0, a1, a2);
                 this.m_linkBasisAxis0[i] = f32x4(a0, 0.0f);
                 this.m_linkBasisAxis1[i] = f32x4(a1, 0.0f);
                 this.m_linkBasisAxis2[i] = f32x4(a2, 0.0f);
@@ -3027,33 +2996,9 @@ class Articulation{
         in Transform3D xf = this.linkStates[linkIdx].worldTransform;
         const VectorSingle qLink = SafeNormalizeQuat(VectorSingle(xf.rotation));
         const VectorSingle rLocal = Vector3InverseRotate(worldPoint - VectorSingle(xf.position), qLink);
-        const VectorSingle fLocal = Vector3InverseRotate(worldImpulse * invSubDt, qLink);
-        const SpatialVec wrench = SpatialVecMake(Cross(rLocal, fLocal), fLocal);
-        mut Vector<SpatialVec> reac = this.m_reactionForceScratch;
-        if(reac.size() != this.linkDefs.size())
-            reac.resize(this.linkDefs.size());
-        reac[linkIdx] = wrench;
-        usize cur = linkIdx;
-        while(cur < this.linkDefs.size()){
-            mut ArticulationLinkState s = this.linkStates[cur];
-            s.measuredReactionForce = SpatialAdd(s.measuredReactionForce, reac[cur]);
-            if(this.isRootLink(cur))
-                break;
-            in ArticulationLinkDef d = this.linkDefs[cur];
-            if(cur < this.m_linkSubspaces.size()){
-                in ArticulationSubspace sub = this.m_linkSubspaces[cur];
-                for(u32 a = 0u; a < sub.dofCount; ++a){
-                    const f32 tau = SpatialDot(sub.cols[a], reac[cur]);
-                    const f32 prev = this.readLinkDofVal(VectorSingle(s.measuredJointTorque3), a);
-                    s.measuredJointTorque3 = f32x4(this.withVecComp(VectorSingle(s.measuredJointTorque3), a, prev + tau), 0.0f);
-                }
-            }
-            if(d.parentIndex >= this.linkDefs.size() || cur >= this.m_relP2C.size())
-                break;
-            in Transform3D rp = this.m_relP2C[cur];
-            reac[d.parentIndex] = SpatialTransformForceC2P(VectorSingle(rp.position), VectorSingle(rp.rotation), reac[cur]);
-            cur = cast<usize>(d.parentIndex);
-        }
+        const VectorSingle fLocalImpulse = Vector3InverseRotate(worldImpulse, qLink);
+        const SpatialVec localWrenchImpulse = SpatialVecMake(Cross(rLocal, fLocalImpulse), fLocalImpulse);
+        this.accumulateReactionWrenchOnLink(linkIdx, localWrenchImpulse, invSubDt);
     }
 
     private void accumulateJointReactionImpulse(in usize linkIdx, in u32 dofIdx, in f32 jImpulse, in f32 invSubDt){
@@ -3370,10 +3315,10 @@ class Articulation{
             const MatrixSingle m11 = Matrix3FromMat3(icR.br);
             for(usize r = 0u; r < 3u; ++r){
                 for(usize c = 0u; c < 3u; ++c){
-                    outMassMatrix[(offR + r) * nd + (offR + c)] = Vec3Elem(m00[r], c);
-                    outMassMatrix[(offR + r) * nd + (offR + 3u + c)] = Vec3Elem(m01[r], c);
-                    outMassMatrix[(offR + 3u + r) * nd + (offR + c)] = Vec3Elem(m10[r], c);
-                    outMassMatrix[(offR + 3u + r) * nd + (offR + 3u + c)] = Vec3Elem(m11[r], c);
+                    outMassMatrix[(offR + r) * nd + (offR + c)] = ExtractAxisComponent(m00[r], c);
+                    outMassMatrix[(offR + r) * nd + (offR + 3u + c)] = ExtractAxisComponent(m01[r], c);
+                    outMassMatrix[(offR + 3u + r) * nd + (offR + c)] = ExtractAxisComponent(m10[r], c);
+                    outMassMatrix[(offR + 3u + r) * nd + (offR + 3u + c)] = ExtractAxisComponent(m11[r], c);
                 }
             }
         }
@@ -6460,14 +6405,14 @@ class Articulation{
 
         if(!this.fixedBase || this.baseKinematicVelocityDriven){
             this.baseTransform.position = f32x4(Lerp(VectorSingle(this.m_prevBaseTransform.position), VectorSingle(this.baseTransform.position), minToi), 0.0f);
-            this.baseTransform.rotation = f32x4(ArticulationQuatSlerp(VectorSingle(this.m_prevBaseTransform.rotation), VectorSingle(this.baseTransform.rotation), minToi));
+            this.baseTransform.rotation = f32x4(QuatSlerp(VectorSingle(this.m_prevBaseTransform.rotation), VectorSingle(this.baseTransform.rotation), minToi));
         }
         for(usize k = 1u; k < n; ++k){
             if(this.isRootLink(k)){
                 if(this.isFloatingRootLink(k) && k < this.m_prevRootTransformsScratch.size()){
                     mut ArticulationLinkState sk = this.linkStates[k];
                     sk.worldTransform.position = f32x4(Lerp(VectorSingle(this.m_prevRootTransformsScratch[k].position), VectorSingle(sk.worldTransform.position), minToi), 0.0f);
-                    sk.worldTransform.rotation = f32x4(ArticulationQuatSlerp(VectorSingle(this.m_prevRootTransformsScratch[k].rotation), VectorSingle(sk.worldTransform.rotation), minToi));
+                    sk.worldTransform.rotation = f32x4(QuatSlerp(VectorSingle(this.m_prevRootTransformsScratch[k].rotation), VectorSingle(sk.worldTransform.rotation), minToi));
                 }
                 continue;
             }
@@ -6480,7 +6425,7 @@ class Articulation{
             if(dk.jointType == ArticulationJointType::Spherical && k < this.m_prevJointRotScratch.size()){
                 VectorSingle a0(0.0f); VectorSingle a1(0.0f); VectorSingle a2(0.0f);
                 this.resolveLinkBasis(k, dk, a0, a1, a2);
-                sk.jointRotation = f32x4(ArticulationQuatSlerp(VectorSingle(this.m_prevJointRotScratch[k]), VectorSingle(sk.jointRotation), minToi));
+                sk.jointRotation = f32x4(QuatSlerp(VectorSingle(this.m_prevJointRotScratch[k]), VectorSingle(sk.jointRotation), minToi));
                 const VectorSingle rv = ArticulationRotVecFromQuat(VectorSingle(sk.jointRotation));
                 sk.q3 = f32x4(Vector3Dot(rv, a0).x, Vector3Dot(rv, a1).x, Vector3Dot(rv, a2).x, 0.0f);
             }
@@ -6768,56 +6713,11 @@ class Articulation{
             if(useBounds && !field.containsPoint(comW))
                 continue;
 
-            if(field.enableOcclusion){
-                VectorSingle rayOrig = originOrDir;
-                b8 hasOcclRay = false;
-                if(
-                    field.type == ForceFieldType::PointGravity
-                    || field.type == ForceFieldType::RadialImpulse
-                    || field.type == ForceFieldType::Attractor
-                ){
-                    hasOcclRay = true;
-                }
-                else if(field.type == ForceFieldType::Vortex){
-                    rayOrig = originOrDir + vAxis * Vector3Dot(comW - originOrDir, vAxis).x;
-                    hasOcclRay = true;
-                }
-                else if(
-                    field.type == ForceFieldType::BoxWind
-                    || field.type == ForceFieldType::Directional
-                    || field.type == ForceFieldType::GlobalGravity
-                    || field.type == ForceFieldType::LocalGravityOverride
-                ){
-                    f32 backDist = 50.0f;
-                    if(field.radius > 0.0f)
-                        backDist = field.radius;
-                    rayOrig = comW - fDir * backDist;
-                    hasOcclRay = true;
-                }
-                else if(
-                    field.type == ForceFieldType::Turbulence
-                    || field.type == ForceFieldType::AeroDrag
-                    || field.type == ForceFieldType::DampingZone
-                    || field.type == ForceFieldType::VectorField
-                ){
-                    rayOrig = field.sphereShapeCenter();
-                    hasOcclRay = true;
-                }
-                if(hasOcclRay){
-                    const VectorSingle rayTrans = comW - rayOrig;
-                    if(Vector3LengthSq(rayTrans).x > 1.0e-6f){
-                        RayCastInput rayIn;
-                        rayIn.origin = f32x4(rayOrig, 0.0f);
-                        rayIn.translation = f32x4(rayTrans, 0.0f);
-                        rayIn.filter = field.filter;
-                        rayIn.ignoreBodyId = d.proxyBodyId;
-                        rayIn.hitSensors = false;
-                        const RayCastHit occHit = world.rayCastClosest(rayIn);
-                        if(occHit.hit && occHit.fraction < 0.985f)
-                            continue;
-                    }
-                }
-            }
+            VectorSingle occlusionDir = fDir;
+            if(field.type == ForceFieldType::Vortex)
+                occlusionDir = vAxis;
+            if(IsForceFieldPointOccluded(world, field, occlusionDir, comW, d.proxyBodyId, ShapeId()))
+                continue;
 
             b8 outsideZone = false;
             const f32 zoneFalloff = ComputeZoneFieldFalloff(field, comW, outsideZone);
@@ -9667,7 +9567,6 @@ class MjcfNamedJoint{
     public StringView name = "";
     public u32 linkIndex = 0u;
     public u32 dofIndex = 0u;
-    public b8 isAngular = true;
 }
 
 class MjcfActuatorRecord{
@@ -10331,7 +10230,6 @@ b8 ParseMjcfArticulation(
                     nj.name = jName;
                     nj.linkIndex = curIdx;
                     nj.dofIndex = Min(jCnt, 2u);
-                    nj.isAngular = !isSlide;
                     namedJoints.push_back(nj);
                 }
 
@@ -10930,15 +10828,6 @@ u32 AttachImportedArticulationProxyShapesWithMeshResolver(
     art.computeForwardKinematics();
     art.computeLinkSpatialVelocities();
     return attachedCount;
-}
-
-u32 AttachImportedArticulationProxyShapes(
-    mut PhysicsWorld world,
-    in ArticulationImportResult imported,
-    mut Articulation art
-){
-    Optional<ArticulationMeshGeomResolverCallback> noResolver;
-    return AttachImportedArticulationProxyShapesWithMeshResolver(world, imported, noResolver, art);
 }
 
 

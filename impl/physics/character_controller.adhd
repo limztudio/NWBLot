@@ -254,8 +254,6 @@ class CharacterController{
     private Vector<ShapeOverlapHit> m_scratchLeafHits;
     private Vector<u32> m_scratchCandShapes;
     private Vector<CharacterContactInfo> m_scratchStepContacts;
-    private Vector<ShapeProxy> m_scratchLeafProxies;
-    private Vector<Transform3D> m_scratchLeafTransforms;
     private Vector<ShapeProxy> m_cachedCompoundLeafProxies;
     private Vector<ShapeProxy> m_cachedCompoundLeafSkins;
     private f32 m_cachedCompoundSkinWidth = -1.0f;
@@ -264,7 +262,6 @@ class CharacterController{
     private CompoundGeometryId m_cachedLeavesCompId;
     private f32x4 m_cachedLeavesScale(1.0f, 1.0f, 1.0f, 0.0f);
     private u64 m_cachedLeavesPoolVersion = 0u;
-    private Vector<ShapeProxy> m_scratchLeafSkins;
     private Vector<ShapeId> m_scratchOtherBodyShapes;
     private Vector<ShapeProxy> m_scratchPairLeafProxies;
     private Vector<Transform3D> m_scratchPairLeafTransforms;
@@ -373,7 +370,6 @@ class CharacterController{
         this.m_cachedCompoundLeafSkins.clear();
         this.m_cachedCompoundSkinWidth = -1.0f;
         this.m_cachedCompoundLeafTransforms.clear();
-        this.m_scratchLeafSkins.clear();
         this.m_scratchOtherBodyShapes.clear();
         this.m_scratchPairLeafProxies.clear();
         this.m_scratchPairLeafTransforms.clear();
@@ -429,7 +425,6 @@ class CharacterController{
         this.m_cachedCompoundLeafSkins.clear();
         this.m_cachedCompoundSkinWidth = -1.0f;
         this.m_cachedCompoundLeafTransforms.clear();
-        this.m_scratchLeafSkins.clear();
         this.m_scratchOtherBodyShapes.clear();
         this.m_scratchPairLeafProxies.clear();
         this.m_scratchPairLeafTransforms.clear();
@@ -1452,26 +1447,6 @@ class CharacterController{
         return true;
     }
 
-    private VectorSingle quatSlerp(in VectorSingle rawQ0, in VectorSingle rawQ1, in f32 t)const{
-        const VectorSingle q0 = SafeNormalizeQuat(rawQ0);
-        VectorSingle q1 = SafeNormalizeQuat(rawQ1);
-        f32 dot = Vector4Dot(q0, q1).x;
-        if(dot < 0.0f){
-            q1 = -q1;
-            dot = -dot;
-        }
-        const f32 tc = Clamp(t, 0.0f, 1.0f);
-        if(dot > 0.9995f)
-            return SafeNormalizeQuat(q0 * (1.0f - tc) + q1 * tc);
-        const f32 theta = ACos(VectorSingle(Clamp(dot, 0.0f, 1.0f))).x;
-        const f32 sinTheta = Sin(VectorSingle(theta)).x;
-        if(sinTheta <= 1.0e-5f)
-            return SafeNormalizeQuat(q0 * (1.0f - tc) + q1 * tc);
-        const VectorSingle sines = Sin(VectorSingle((1.0f - tc) * theta, tc * theta, 0.0f, 0.0f));
-        const f32 invSin = 1.0f / sinTheta;
-        return SafeNormalizeQuat(q0 * (sines.x * invSin) + q1 * (sines.y * invSin));
-    }
-
     private VectorSingle computeEffectiveProxyRotationFor(in VectorSingle rawRot)const{
         const VectorSingle baseRot = SafeNormalizeQuat(rawRot);
         const VectorSingle upW = SafeNormalizeVec3(this.upDirection(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -1810,7 +1785,7 @@ class CharacterController{
             const ShapeCastHit uRotHit = this.castValidatedWithCache(world, useMulti, baseView, leafProxies, leafTransforms, VectorSingle(this.m_prevProxyRotation), effRot, true, halfExt, VectorSingle(this.position), VectorSingle(0.0f), cacheValid, candMin, candMax);
             if(uRotHit.hit){
                 const f32 safeU = Max(0.0f, uRotHit.fraction - 0.002f);
-                effRot = this.quatSlerp(VectorSingle(this.m_prevProxyRotation), effRot, safeU);
+                effRot = QuatSlerp(VectorSingle(this.m_prevProxyRotation), effRot, safeU);
                 this.rotation = f32x4(effRot);
                 this.angularVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
                 halfExt = this.computeLocalHalfExtent(useMulti, skinView, leafSkins, leafTransforms, effRot);
@@ -1872,7 +1847,7 @@ class CharacterController{
                                 carryCeil = true;
                             if(!this.isWalkableNormal(rotHitN))
                                 carrySteep = true;
-                            this.rotation = f32x4(this.quatSlerp(preCarryBaseRot, postCarryBaseRot, safeRotFrac));
+                            this.rotation = f32x4(QuatSlerp(preCarryBaseRot, postCarryBaseRot, safeRotFrac));
                             activeCarryEffRot = this.effectiveProxyRotation();
                             f32 pushClear = 2.0e-4f;
                             if(rotHit.fraction <= 1.0e-4f)
@@ -2995,7 +2970,7 @@ class CharacterController{
             in CompoundShape comp = world.m_compoundShapes[this.def.customCompoundGeometryId.index];
             f32 rawCompVol = comp.cachedBuoyancyVolume;
             if(rawCompVol < 0.0f)
-                rawCompVol = ComputeCompoundGeometricVolume(comp, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_sdfShapes);
+                rawCompVol = ComputeCompoundGeometricVolume(comp, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_sdfShapes, world.m_chainShapes);
             outTotalVol = Max(1.0e-3f, rawCompVol * scaleVol);
             if(this.m_hasCustomLocalBounds){
                 lMin = VectorSingle(this.m_customLocalMin);
@@ -3226,58 +3201,8 @@ class CharacterController{
             else if(ff.type == ForceFieldType::Vortex)
                 fDir = SafeNormalizeVec3(VectorSingle(ff.axis), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
 
-            if(ff.enableOcclusion){
-                VectorSingle rayOrig = VectorSingle(ff.originOrDirection, 0.0f);
-                b8 hasOcclRay = false;
-                if(
-                    ff.type == ForceFieldType::PointGravity
-                    || ff.type == ForceFieldType::RadialImpulse
-                    || ff.type == ForceFieldType::Attractor
-                ){
-                    hasOcclRay = true;
-                }
-                else if(ff.type == ForceFieldType::Vortex){
-                    const VectorSingle vOrig(ff.originOrDirection, 0.0f);
-                    rayOrig = vOrig + fDir * Vector3Dot(pos - vOrig, fDir).x;
-                    hasOcclRay = true;
-                }
-                else if(
-                    ff.type == ForceFieldType::BoxWind
-                    || ff.type == ForceFieldType::Directional
-                    || ff.type == ForceFieldType::GlobalGravity
-                    || ff.type == ForceFieldType::LocalGravityOverride
-                ){
-                    f32 backDist = 50.0f;
-                    if(ff.radius > 0.0f)
-                        backDist = ff.radius;
-                    rayOrig = pos - fDir * backDist;
-                    hasOcclRay = true;
-                }
-                else if(
-                    ff.type == ForceFieldType::Turbulence
-                    || ff.type == ForceFieldType::AeroDrag
-                    || ff.type == ForceFieldType::DampingZone
-                    || ff.type == ForceFieldType::VectorField
-                ){
-                    rayOrig = ff.sphereShapeCenter();
-                    hasOcclRay = true;
-                }
-                if(hasOcclRay){
-                    const VectorSingle rayTrans = pos - rayOrig;
-                    if(Vector3LengthSq(VectorSingle(rayTrans, 0.0f)).x > 1.0e-6f){
-                        RayCastInput rayIn;
-                        rayIn.origin = f32x4(rayOrig, 0.0f);
-                        rayIn.translation = f32x4(rayTrans, 0.0f);
-                        rayIn.filter = ff.filter;
-                        rayIn.ignoreBodyId = this.def.ignoreBodyId;
-                        rayIn.ignoreShapeId = this.def.ignoreShapeId;
-                        rayIn.hitSensors = false;
-                        const RayCastHit occHit = world.rayCastClosest(rayIn);
-                        if(occHit.hit && occHit.fraction < 0.985f)
-                            continue;
-                    }
-                }
-            }
+            if(IsForceFieldPointOccluded(world, ff, fDir, pos, this.def.ignoreBodyId, this.def.ignoreShapeId))
+                continue;
 
             b8 outsideZone = false;
             const f32 zoneFalloff = ComputeZoneFieldFalloff(ff, pos, outsideZone);

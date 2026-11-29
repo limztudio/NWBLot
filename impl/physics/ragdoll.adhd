@@ -565,19 +565,6 @@ class RagdollInstance{
         return true;
     }
 
-    private void resolveLinkJointBasis(in ArticulationLinkDef d, mut VectorSingle outAxis0, mut VectorSingle outAxis1, mut VectorSingle outAxis2)const{
-        outAxis0 = SafeNormalizeVec3(VectorSingle(d.jointAxisLocal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-        const VectorSingle rawSec = VectorSingle(d.jointAxisSecondaryLocal);
-        const VectorSingle perp = rawSec - outAxis0 * Vector3Dot(outAxis0, rawSec).x;
-        if(Vector3LengthSq(VectorSingle(perp, 0.0f)).x > 1.0e-6f){
-            outAxis1 = SafeNormalizeVec3(perp, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            outAxis2 = SafeNormalizeVec3(Cross(outAxis0, outAxis1), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-        }
-        else{
-            ComputeTangentBasis(outAxis0, outAxis1, outAxis2);
-        }
-    }
-
     public b8 create(mut PhysicsWorld world, in Span<RagdollBoneDef> bones){
         const RagdollMode desiredMode = this.mode;
         const b8 desiredSelfCol = this.enableSelfCollision;
@@ -1007,7 +994,7 @@ class RagdollInstance{
                 else{
                     jd.settings.type = JointType::Spherical;
                     const b8 hasTwistRange = (bDef.twistMax >= bDef.twistMin) && (bDef.twistMin > -s_Pi + 1.0e-4f || bDef.twistMax < s_Pi - 1.0e-4f);
-                    jd.settings.enableLimit = (bDef.swingLimitY > 0.0f || bDef.swingLimitZ > 0.0f || hasTwistRange);
+                    jd.settings.enableLimit = (bDef.swingLimitY > 0.0f || bDef.swingLimitZ > 0.0f);
                     jd.settings.enableTwistLimit = hasTwistRange;
                     const VectorSingle swingLim = Max(VectorSingle(bDef.swingLimitY, bDef.swingLimitZ, 0.0f, 0.0f), VectorSingle(0.0f));
                     jd.settings.swingLimit = swingLim.x;
@@ -1239,7 +1226,7 @@ class RagdollInstance{
                 VectorSingle a0(0.0f);
                 VectorSingle a1(0.0f);
                 VectorSingle a2(0.0f);
-                this.resolveLinkJointBasis(d, a0, a1, a2);
+                ResolveArticulationLinkJointBasis(d, a0, a1, a2);
                 const VectorSingle rA1 = Vector3Rotate(a1, jointQ);
                 const f32 q0 = ATan2(VectorSingle(Vector3Dot(rA1, a2).x), VectorSingle(Vector3Dot(rA1, a1).x)).x;
                 const VectorSingle rInvA0 = Vector3InverseRotate(a0, jointQ);
@@ -1250,7 +1237,7 @@ class RagdollInstance{
                 VectorSingle a0(0.0f);
                 VectorSingle a1(0.0f);
                 VectorSingle a2(0.0f);
-                this.resolveLinkJointBasis(d, a0, a1, a2);
+                ResolveArticulationLinkJointBasis(d, a0, a1, a2);
                 const VectorSingle rv = ArticulationRotVecFromQuat(jointQ);
                 const f32 c0 = Vector3Dot(rv, a0).x;
                 const f32 c1 = Vector3Dot(rv, a1).x;
@@ -1714,7 +1701,7 @@ class RagdollInstance{
                 VectorSingle a0(0.0f);
                 VectorSingle a1(0.0f);
                 VectorSingle a2(0.0f);
-                this.resolveLinkJointBasis(d, a0, a1, a2);
+                ResolveArticulationLinkJointBasis(d, a0, a1, a2);
                 VectorSingle localW(0.0f);
                 if(i < targetAngularVelocities.size()){
                     VectorSingle relW = VectorSingle(targetAngularVelocities[i]);

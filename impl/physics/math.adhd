@@ -898,6 +898,54 @@ void FillUnitDirections14(mut Array<f32x4, 14u> outDirs){
     outDirs[13u] = f32x4(-invS, -invS, -invS, 0.0f);
 }
 
+VectorSingle QuatSlerp(in VectorSingle rawQ0, in VectorSingle rawQ1, in f32 t){
+    const VectorSingle q0 = SafeNormalizeQuat(rawQ0);
+    VectorSingle q1 = SafeNormalizeQuat(rawQ1);
+    f32 dot = Vector4Dot(q0, q1).x;
+    if(dot < 0.0f){
+        q1 = -q1;
+        dot = -dot;
+    }
+    const f32 tc = Clamp(t, 0.0f, 1.0f);
+    if(dot > 0.9995f)
+        return SafeNormalizeQuat(q0 * (1.0f - tc) + q1 * tc);
+    const f32 theta = ACos(VectorSingle(Clamp(dot, 0.0f, 1.0f))).x;
+    const f32 sinTheta = Sin(VectorSingle(theta)).x;
+    if(sinTheta <= 1.0e-5f)
+        return SafeNormalizeQuat(q0 * (1.0f - tc) + q1 * tc);
+    const VectorSingle sines = Sin(VectorSingle((1.0f - tc) * theta, tc * theta, 0.0f, 0.0f));
+    const f32 invSin = 1.0f / sinTheta;
+    return SafeNormalizeQuat(q0 * (sines.x * invSin) + q1 * (sines.y * invSin));
+}
+
+f32 PointAabbDistSqValues(in VectorSingle p, in VectorSingle bMin, in VectorSingle bMax){
+    const VectorSingle clamped = Clamp(p, bMin, bMax);
+    return Vector3LengthSq(p - clamped).x;
+}
+
+f32 ExtractAxisComponent(in VectorSingle v, in usize axis){
+    if(axis == 0u)
+        return v.x;
+    if(axis == 1u)
+        return v.y;
+    return v.z;
+}
+
+void FillUnitBoxTriangleIndices(mut Array<u32, 36u> outIndices){
+    outIndices[0u] = 0u; outIndices[1u] = 2u; outIndices[2u] = 3u;
+    outIndices[3u] = 0u; outIndices[4u] = 3u; outIndices[5u] = 1u;
+    outIndices[6u] = 4u; outIndices[7u] = 5u; outIndices[8u] = 7u;
+    outIndices[9u] = 4u; outIndices[10u] = 7u; outIndices[11u] = 6u;
+    outIndices[12u] = 0u; outIndices[13u] = 1u; outIndices[14u] = 5u;
+    outIndices[15u] = 0u; outIndices[16u] = 5u; outIndices[17u] = 4u;
+    outIndices[18u] = 2u; outIndices[19u] = 6u; outIndices[20u] = 7u;
+    outIndices[21u] = 2u; outIndices[22u] = 7u; outIndices[23u] = 3u;
+    outIndices[24u] = 0u; outIndices[25u] = 4u; outIndices[26u] = 6u;
+    outIndices[27u] = 0u; outIndices[28u] = 6u; outIndices[29u] = 2u;
+    outIndices[30u] = 1u; outIndices[31u] = 3u; outIndices[32u] = 7u;
+    outIndices[33u] = 1u; outIndices[34u] = 7u; outIndices[35u] = 5u;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

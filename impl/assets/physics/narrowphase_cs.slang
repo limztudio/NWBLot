@@ -2135,6 +2135,32 @@ bool nwbPhysicsClipSegmentToPolygon(
     return true;
 }
 
+void nwbPhysicsPushPlanarClipPoint(
+    const float3 pt,
+    const float3 refOriginPt,
+    const float3 refN,
+    const float incR,
+    const float totalR,
+    const float maxDist,
+    const float3 norm,
+    const bool refIsA,
+    const uint featWord,
+    inout float3 candWA[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    inout float3 candWB[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    inout float3 candNorm[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    inout float candSep[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    inout uint candFeat[NWB_PHYSICS_MAX_MANIFOLD_POINTS],
+    inout uint candCount
+){
+    const float planeDist = dot(refN, pt - refOriginPt);
+    const float sep = planeDist - totalR;
+    if(sep <= maxDist){
+        const float3 wRef = pt - refN * (sep + incR);
+        const float3 wInc = pt - refN * incR;
+        nwbPhysicsPushMeshCand(refIsA ? wRef : wInc, refIsA ? wInc : wRef, norm, sep, featWord, candWA, candWB, candNorm, candSep, candFeat, candCount);
+    }
+}
+
 void nwbPhysicsClipPolyAndPushPlanarManifold(
     const float4 refPoly[NWB_PHYSICS_GPU_MAX_CLIP_POINTS],
     const uint refCount,
@@ -2175,13 +2201,7 @@ void nwbPhysicsClipPolyAndPushPlanarManifold(
     if(!clipOverflow && polyCount > 0u){
         [loop] for(uint k = 0u; k < polyCount; ++k){
             const float4 cv = inTmp ? clipTmp[k] : incPoly[k];
-            const float planeDist = dot(refN, cv.xyz - refOriginPt);
-            const float sep = planeDist - totalR;
-            if(sep <= maxDist){
-                const float3 wRef = cv.xyz - refN * (sep + incR);
-                const float3 wInc = cv.xyz - refN * incR;
-                nwbPhysicsPushMeshCand(refIsA ? wRef : wInc, refIsA ? wInc : wRef, norm, sep, asuint(cv.w), candWA, candWB, candNorm, candSep, candFeat, candCount);
-            }
+            nwbPhysicsPushPlanarClipPoint(cv.xyz, refOriginPt, refN, incR, totalR, maxDist, norm, refIsA, asuint(cv.w), candWA, candWB, candNorm, candSep, candFeat, candCount);
         }
     }
 }
@@ -2210,15 +2230,8 @@ void nwbPhysicsClipSegAndPushPlanarManifold(
     if(nwbPhysicsClipSegmentToPolygon(s0, s1, refPoly, refCount, refN, 1.0e-3f, c0, c1, cCnt)){
         const float3 refOriginPt = refPoly[0].xyz;
         const float3 clipPts[2] = { c0, c1 };
-        [loop] for(uint k = 0u; k < cCnt; ++k){
-            const float planeDist = dot(refN, clipPts[k] - refOriginPt);
-            const float sep = planeDist - totalR;
-            if(sep <= maxDist){
-                const float3 wRef = clipPts[k] - refN * (sep + incR);
-                const float3 wInc = clipPts[k] - refN * incR;
-                nwbPhysicsPushMeshCand(refIsA ? wRef : wInc, refIsA ? wInc : wRef, norm, sep, 30u + k, candWA, candWB, candNorm, candSep, candFeat, candCount);
-            }
-        }
+        [loop] for(uint k = 0u; k < cCnt; ++k)
+            nwbPhysicsPushPlanarClipPoint(clipPts[k], refOriginPt, refN, incR, totalR, maxDist, norm, refIsA, 30u + k, candWA, candWB, candNorm, candSep, candFeat, candCount);
     }
 }
 

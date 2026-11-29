@@ -555,7 +555,7 @@ static_assert(size_of<Contact>() == 480u, "Contact size");
 static_assert(size_of<ManifoldConstraintPoint>() == 80u, "ManifoldConstraintPoint size");
 static_assert(size_of<ContactConstraint>() == 544u, "ContactConstraint size");
 static_assert(size_of<Joint>() == 336u, "Joint size");
-static_assert(size_of<JointConstraint>() == 496u, "JointConstraint size");
+static_assert(size_of<JointConstraint>() == 464u, "JointConstraint size");
 static_assert(size_of<DistanceOutput>() == 48u, "DistanceOutput size");
 static_assert(size_of<SimplexVertex>() == 48u, "SimplexVertex size");
 static_assert(size_of<LocalRayHit>() == 32u, "LocalRayHit size");
@@ -1818,7 +1818,7 @@ void VerifyPhysicsEdgeCases_HybridCpuGpuSolverPartitionAndEquivalence(){
             }
 
             SolveBulletContinuousCpuWithScheduler(worldSplit, dt, scheduler);
-            FinalizeMovedBodiesBroadphaseAndEventsWithScheduler(worldSplit, dt, scheduler);
+            FinalizeMovedBodiesBroadphaseAndEventsWithScheduler(worldSplit, dt, scheduler, false);
             EvaluateSleepingIslands(worldSplit);
         }
 
@@ -3429,9 +3429,11 @@ void VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries(){
         const u32 proxy = zeroCatTree.createProxyWithFlags(unitBox, 0u, 1u, 0u, 77u);
         EXPECT_NE(proxy, s_NullIndex);
         u32 hitProxyCount = 0u;
-        zeroCatTree.queryAabb(
+        zeroCatTree.queryAabbFiltered(
             unitBox,
             u64.max,
+            u32.max,
+            0u,
             lambda[mut hitProxyCount](in u32 pId, in u32 uData) -> b8{
                 if(uData == 77u)
                     ++hitProxyCount;
@@ -3752,7 +3754,8 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
         sweepA.c0 = f32x4(-2.0f, 0.4f, 0.0f, 0.0f);
         sweepA.c1 = f32x4(2.0f, 0.4f, 0.0f, 0.0f);
         Sweep3D sweepStatic;
-        const TimeOfImpactOutput toi = ComputeMeshTimeOfImpact(MakeHullProxy(sharpBox), sweepA, slideMesh, sweepStatic, 1.0f);
+        Optional<TriangleFilterCallback> noMeshToiFilter;
+        const TimeOfImpactOutput toi = ComputeMeshTimeOfImpactViewsInternal(MakeShapeProxyView(MakeHullProxy(sharpBox)), sweepA, slideMesh, sweepStatic, 1.0f, false, ShapeId(), noMeshToiFilter);
         EXPECT_TRUE(toi.hit());
         EXPECT_FALSE(toi.initialOverlap());
         EXPECT_NEAR(toi.fraction(), 0.65f, 0.04f);
@@ -3905,14 +3908,18 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
         EXPECT_GE(outerInnerM.pointCount(), 1u);
         EXPECT_GE(innerOuterM.pointCount(), 1u);
 
-        const LocalRayHit rayIn = RayCastMesh(outerMesh, zeroPos, identRot, VectorSingle(0.0f), VectorSingle(20.0f, 0.0f, 0.0f, 0.0f), 1.0f);
+        u32 rayTriIdx = s_NullIndex;
+        f32x2u rayBary(0.0f, 0.0f);
+        const LocalRayHit rayIn = RayCastMeshDetailed(outerMesh, zeroPos, identRot, VectorSingle(0.0f), VectorSingle(20.0f, 0.0f, 0.0f, 0.0f), 1.0f, false, ShapeId(), noTriFilter, rayTriIdx, rayBary);
         EXPECT_TRUE(rayIn.hit());
         EXPECT_NEAR(rayIn.fraction(), 0.0f, 1.0e-5f);
 
         ShapeProxy querySphere;
         querySphere.points.push_back(f32x3u(0.0f, 0.0f, 0.0f));
         querySphere.radius = 0.25f;
-        const LocalRayHit castIn = ShapeCastMesh(querySphere, zeroPos, identRot, VectorSingle(20.0f, 0.0f, 0.0f, 0.0f), outerMesh, zeroPos, identRot, 1.0f);
+        u32 castTriIdx = s_NullIndex;
+        f32x2u castBary(0.0f, 0.0f);
+        const LocalRayHit castIn = ShapeCastMeshViewDetailed(MakeShapeProxyView(querySphere), zeroPos, identRot, VectorSingle(20.0f, 0.0f, 0.0f, 0.0f), outerMesh, zeroPos, identRot, 1.0f, ShapeId(), noTriFilter, castTriIdx, castBary);
         EXPECT_TRUE(castIn.hit());
         EXPECT_NEAR(castIn.fraction(), 0.0f, 1.0e-5f);
 
@@ -5432,7 +5439,7 @@ void VerifyPhysicsEdgeCases_Wave5Through8EdgeCases(){
         dynEnt.addComponent<ColliderComponent>().primaryShape.shapeType = ShapeType::Sphere;
 
         ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
-        EXPECT_FLOAT_EQ(physSys.physicsWorld().bodyMaxAngularVelocity(rb.runtimeBodyId), 12.5f);
+        EXPECT_FLOAT_EQ(physSys.physicsWorld().tryGetBodyMaxAngularVelocity(rb.runtimeBodyId).value(), 12.5f);
         EXPECT_EQ(physSys.lastStepStats().bodyCount, 1u);
 
         Vector<u8> snap;
@@ -5441,7 +5448,7 @@ void VerifyPhysicsEdgeCases_Wave5Through8EdgeCases(){
         rb.maxAngularVelocity = 6.25f;
         rb.dirty = true;
         ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
-        EXPECT_FLOAT_EQ(physSys.physicsWorld().bodyMaxAngularVelocity(rb.runtimeBodyId), 6.25f);
+        EXPECT_FLOAT_EQ(physSys.physicsWorld().tryGetBodyMaxAngularVelocity(rb.runtimeBodyId).value(), 6.25f);
 
         cfg.paused = true;
         cfg.dirty = true;
@@ -5453,7 +5460,7 @@ void VerifyPhysicsEdgeCases_Wave5Through8EdgeCases(){
         EXPECT_EQ(physSys.lastStepStats().shapeCount, 2u);
 
         ASSERT_TRUE(physSys.restoreWorldSnapshot(snap));
-        EXPECT_FLOAT_EQ(physSys.physicsWorld().bodyMaxAngularVelocity(rb.runtimeBodyId), 12.5f);
+        EXPECT_FLOAT_EQ(physSys.physicsWorld().tryGetBodyMaxAngularVelocity(rb.runtimeBodyId).value(), 12.5f);
 
         cfg.paused = false;
         cfg.dirty = true;
@@ -11638,7 +11645,8 @@ void VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh(){
 
     SoftBodyRuntimeMeshCpuState meshBuilder;
     TransformComponent identityXf;
-    ASSERT_TRUE(meshBuilder.rebuildTopology(rawSb, identityXf, s_NameNone));
+    SoftBodyTopologyBuildScratch topoScratch;
+    ASSERT_TRUE(meshBuilder.rebuildTopologyWithScratch(rawSb, identityXf, s_NameNone, topoScratch));
     for(usize i = 0u; i < meshBuilder.uv0.size(); ++i){
         meshBuilder.uv0[i] = f32x2u(0.05f + 0.08f * cast<f32>(i), 0.1f + 0.07f * cast<f32>(i));
         meshBuilder.colors[i] = MakeHalf4U(0.1f + 0.08f * cast<f32>(i), 0.9f - 0.05f * cast<f32>(i), 0.5f, 1.0f);
@@ -11680,7 +11688,7 @@ void VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh(){
     SoftBodyCachedSourceMesh cachedSource;
     ExtractSoftBodyCachedSourceMesh(sourceMesh, cachedSource);
     SoftBodyRuntimeMeshCpuState softCpu;
-    ASSERT_TRUE(softCpu.rebuildTopologyFromCachedSource(sb, identityXf, cachedSource, sourceMesh.virtualPath()));
+    ASSERT_TRUE(softCpu.rebuildTopologyFromCachedSourceWithScratch(sb, identityXf, cachedSource, sourceMesh.virtualPath(), topoScratch));
     EXPECT_FALSE(softCpu.needsTopologyRebuild(sb, identityXf, sourceMesh.virtualPath()));
     EXPECT_FALSE(softCpu.emptySurfaceSentinel);
     const u64 revAfterBuild = softCpu.editRevision;
@@ -11721,7 +11729,7 @@ void VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh(){
     EXPECT_GT(sb.topologyVersion, 0u);
     EXPECT_EQ(sb.particleSourceIndices.size(), sb.particles.size());
     EXPECT_TRUE(softCpu.needsTopologyRebuild(sb, identityXf, sourceMesh.virtualPath()));
-    ASSERT_TRUE(softCpu.rebuildTopologyFromCachedSource(sb, identityXf, cachedSource, sourceMesh.virtualPath()));
+    ASSERT_TRUE(softCpu.rebuildTopologyFromCachedSourceWithScratch(sb, identityXf, cachedSource, sourceMesh.virtualPath(), topoScratch));
     EXPECT_GT(softCpu.editRevision, revAfterBuild);
     for(usize pi = 0u; pi < sb.particles.size(); ++pi){
         const u32 mappedSrc = sb.particleSourceIndices[pi];
@@ -11780,7 +11788,7 @@ void VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh(){
         sb.surfaceTriangles.clear();
         ++sb.topologyVersion;
         EXPECT_TRUE(softCpu.needsTopologyRebuild(sb, identityXf, sourceMesh.virtualPath()));
-        ASSERT_TRUE(softCpu.rebuildTopologyFromCachedSource(sb, identityXf, cachedSource, sourceMesh.virtualPath()));
+        ASSERT_TRUE(softCpu.rebuildTopologyFromCachedSourceWithScratch(sb, identityXf, cachedSource, sourceMesh.virtualPath(), topoScratch));
         EXPECT_TRUE(softCpu.emptySurfaceSentinel);
         EXPECT_EQ(softCpu.meshlets.size(), 1u);
         EXPECT_EQ(softCpu.meshletPrimitiveIndices.size(), 3u);
@@ -12623,13 +12631,14 @@ void VerifyPhysicsEdgeCases_Wave4SubsystemsPartBEdgeCases(){
         TransformComponent mirrorXf;
         mirrorXf.scale = f32x4(-1.0f, 1.0f, 1.0f, 0.0f);
         SoftBodyRuntimeMeshCpuState cpuPos;
+        SoftBodyTopologyBuildScratch yzTopoScratch;
         yzSb.setWorldSpaceBaked(true);
-        ASSERT_TRUE(cpuPos.rebuildTopology(yzSb, TransformComponent(), s_NameNone));
+        ASSERT_TRUE(cpuPos.rebuildTopologyWithScratch(yzSb, TransformComponent(), s_NameNone, yzTopoScratch));
         EXPECT_NEAR(cpuPos.uv0[1u].x, 1.0f, 1.0e-4f);
         EXPECT_NEAR(cpuPos.uv0[2u].y, 1.0f, 1.0e-4f);
         EXPECT_TRUE(cpuPos.needsTopologyRebuild(yzSb, mirrorXf, s_NameNone));
         SoftBodyRuntimeMeshCpuState cpuMir;
-        ASSERT_TRUE(cpuMir.rebuildTopology(yzSb, mirrorXf, s_NameNone));
+        ASSERT_TRUE(cpuMir.rebuildTopologyWithScratch(yzSb, mirrorXf, s_NameNone, yzTopoScratch));
         const VectorSingle pPos0(cpuPos.positions[cpuPos.triangleIndices[0u]].x, cpuPos.positions[cpuPos.triangleIndices[0u]].y, cpuPos.positions[cpuPos.triangleIndices[0u]].z, 0.0f);
         const VectorSingle pPos1(cpuPos.positions[cpuPos.triangleIndices[1u]].x, cpuPos.positions[cpuPos.triangleIndices[1u]].y, cpuPos.positions[cpuPos.triangleIndices[1u]].z, 0.0f);
         const VectorSingle pPos2(cpuPos.positions[cpuPos.triangleIndices[2u]].x, cpuPos.positions[cpuPos.triangleIndices[2u]].y, cpuPos.positions[cpuPos.triangleIndices[2u]].z, 0.0f);
@@ -14963,7 +14972,8 @@ void VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures(){
         bt.p1 = 1u;
         bt.p2 = 2u;
         tmpBuildSb.surfaceTriangles.push_back(bt);
-        ASSERT_TRUE(tmpCpu.rebuildTopology(tmpBuildSb, idXf, s_NameNone));
+        SoftBodyTopologyBuildScratch cageTopoScratch;
+        ASSERT_TRUE(tmpCpu.rebuildTopologyWithScratch(tmpBuildSb, idXf, s_NameNone, cageTopoScratch));
         cageMesh.setPayload(
             tmpCpu.positions,
             tmpCpu.normals,
@@ -14993,7 +15003,7 @@ void VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures(){
         EXPECT_GT(tearSb.backstopConstraints.size(), cast<usize>(1u));
 
         SoftBodyRuntimeMeshCpuState tornCageCpu;
-        EXPECT_TRUE(tornCageCpu.rebuildTopologyFromCachedSource(tearSb, idXf, cachedCage, cageMesh.virtualPath()));
+        EXPECT_TRUE(tornCageCpu.rebuildTopologyFromCachedSourceWithScratch(tearSb, idXf, cachedCage, cageMesh.virtualPath(), cageTopoScratch));
         EXPECT_TRUE(tornCageCpu.emptySurfaceSentinel);
     }
 
@@ -15553,12 +15563,11 @@ void VerifyPhysicsEdgeCases_Wave2B2BArticulationFixesAndFeatures(){
         ArticulationAssetData aIn;
         aIn.links = ikDefs;
         Vector<u8> bin;
-        ASSERT_TRUE(codec.appendArticulationPayload(aIn, bin));
-        usize binCur = 0u;
-        const Expected<ArticulationAssetData> aOutRes = codec.readArticulationPayload(Span<u8>(bin.data(), bin.size()), binCur, false);
-        ASSERT_TRUE(aOutRes.has_value());
-        EXPECT_TRUE(aOutRes.value().links[0u].floatingRoot);
-        EXPECT_NEAR(aOutRes.value().links[1u].maxVelocity3.x, 3.5f, 1.0e-5f);
+        ASSERT_TRUE(codec.serializeArticulation(aIn, bin));
+        ArticulationAssetData aOut;
+        ASSERT_TRUE(codec.deserializeArticulationInto(Span<u8>(bin.data(), bin.size()), aOut));
+        EXPECT_TRUE(aOut.links[0u].floatingRoot);
+        EXPECT_NEAR(aOut.links[1u].maxVelocity3.x, 3.5f, 1.0e-5f);
 
         aIn.links[1u].maxVelocity3.x = -1.0f;
         Vector<u8> badBin;
@@ -15974,8 +15983,9 @@ void VerifyPhysicsEdgeCases_Wave3EcsAssetsDebugDrawAndSoftBodyMesh(){
         }
 
         SoftBodyRuntimeMeshCpuState cpu;
+        SoftBodyTopologyBuildScratch zeroWTopoScratch;
         TransformComponent idXf;
-        ASSERT_TRUE(cpu.rebuildTopologyFromCachedSource(sb, idXf, src, Name("unit/physics/wave3_cage_zero_w")));
+        ASSERT_TRUE(cpu.rebuildTopologyFromCachedSourceWithScratch(sb, idXf, src, Name("unit/physics/wave3_cage_zero_w"), zeroWTopoScratch));
         ASSERT_TRUE(cpu.updateDeformation(sb, idXf));
         b8 foundZeroWeightRestPos = false;
         for(usize pi = 0u; pi < cpu.positions.size(); ++pi){

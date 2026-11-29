@@ -179,6 +179,54 @@ class SoftBodyCachedSourceMesh{
     }
 }
 
+class SoftBodyTopologyBuildScratch{
+    public Vector<MeshletAttributeStreamRef> meshletAttributeStreamRefs;
+    public Vector<u32> renderTriangles;
+    public Vector<u32> vertHeads;
+    public Vector<u32> vertNext;
+    public Vector<f32x3u> particleLocalPos;
+    public Vector<f32x2u> particleFallbackUv0;
+    public Vector<f16x4u> particleFallbackColors;
+    public HashMap<u64, u32> srcTriHeads;
+    public Vector<u32> srcTriNext;
+    public Vector<u8> primaryAssigned;
+    public Vector<MeshVertexRef> vertexRefs;
+    public Vector<u32> vertTriOffsets;
+    public Vector<u32> vertTriList;
+    public Vector<u32> vertTriCursor;
+    public Vector<u32> localSourceVertexRefs;
+    public Vector<u32> frontier;
+    public Vector<u8> frontierFlags;
+    public Vector<u8> visitedTriangles;
+    public Vector<u32> vertexMeshletStamps;
+    public Vector<u8> vertexLocalIndices;
+    public Vector<u32> gpuVertTriCursors;
+
+    public void clear(){
+        this.meshletAttributeStreamRefs.clear();
+        this.renderTriangles.clear();
+        this.vertHeads.clear();
+        this.vertNext.clear();
+        this.particleLocalPos.clear();
+        this.particleFallbackUv0.clear();
+        this.particleFallbackColors.clear();
+        this.srcTriHeads.clear();
+        this.srcTriNext.clear();
+        this.primaryAssigned.clear();
+        this.vertexRefs.clear();
+        this.vertTriOffsets.clear();
+        this.vertTriList.clear();
+        this.vertTriCursor.clear();
+        this.localSourceVertexRefs.clear();
+        this.frontier.clear();
+        this.frontierFlags.clear();
+        this.visitedTriangles.clear();
+        this.vertexMeshletStamps.clear();
+        this.vertexLocalIndices.clear();
+        this.gpuVertTriCursors.clear();
+    }
+}
+
 void ExtractSoftBodyCachedSourceMesh(
     in Mesh sourceMesh,
     mut SoftBodyCachedSourceMesh outCached
@@ -325,6 +373,7 @@ class SoftBodyRuntimeMeshCpuState{
     private b8 m_useCageBinding = false;
     private b8 m_cachedMirroredWinding = false;
     private b8 m_hasNonDegenerateUvs = false;
+    private b8 m_gpuTopologyBuilt = false;
     private usize m_cachedCageBindingCount = 0u;
     public Vector<u32> gpuVertToParticle;
     public Vector<u32x4> gpuCageParticleIndices;
@@ -406,11 +455,22 @@ class SoftBodyRuntimeMeshCpuState{
         this.gpuMeshletTriList.clear();
         this.gpuTopologyKey = 0u;
         this.gpuUseCage = false;
+        this.m_gpuTopologyBuilt = false;
     }
 
     public b8 rebuildTopology(in SoftBody sb, in TransformComponent xf, in Name recordedSourceMeshName){
+        SoftBodyTopologyBuildScratch localScratch;
+        return this.rebuildTopologyWithScratch(sb, xf, recordedSourceMeshName, localScratch);
+    }
+
+    public b8 rebuildTopologyWithScratch(
+        in SoftBody sb,
+        in TransformComponent xf,
+        in Name recordedSourceMeshName,
+        mut SoftBodyTopologyBuildScratch scratch
+    ){
         SoftBodyCachedSourceMesh emptySrc;
-        return this.rebuildTopologyInternal(sb, xf, emptySrc, recordedSourceMeshName);
+        return this.rebuildTopologyInternal(sb, xf, emptySrc, recordedSourceMeshName, scratch);
     }
 
     public b8 rebuildTopologyFromCachedSource(
@@ -419,9 +479,20 @@ class SoftBodyRuntimeMeshCpuState{
         in SoftBodyCachedSourceMesh cachedSource,
         in Name sourceMeshName
     ){
+        SoftBodyTopologyBuildScratch localScratch;
+        return this.rebuildTopologyFromCachedSourceWithScratch(sb, xf, cachedSource, sourceMeshName, localScratch);
+    }
+
+    public b8 rebuildTopologyFromCachedSourceWithScratch(
+        in SoftBody sb,
+        in TransformComponent xf,
+        in SoftBodyCachedSourceMesh cachedSource,
+        in Name sourceMeshName,
+        mut SoftBodyTopologyBuildScratch scratch
+    ){
         if(!cachedSource.positions.empty() && !cachedSource.triPosIndices.empty())
-            return this.rebuildTopologyInternal(sb, xf, cachedSource, sourceMeshName);
-        return this.rebuildTopology(sb, xf, sourceMeshName);
+            return this.rebuildTopologyInternal(sb, xf, cachedSource, sourceMeshName, scratch);
+        return this.rebuildTopologyWithScratch(sb, xf, sourceMeshName, scratch);
     }
 
     private u32 resolveOrInsertRenderVertex(
@@ -454,9 +525,12 @@ class SoftBodyRuntimeMeshCpuState{
         in SoftBody sb,
         in TransformComponent xf,
         in SoftBodyCachedSourceMesh src,
-        in Name recordedSourceMeshName
+        in Name recordedSourceMeshName,
+        mut SoftBodyTopologyBuildScratch scratch
     ){
         this.topologyValid = false;
+        this.m_gpuTopologyBuilt = false;
+        this.gpuTopologyKey = 0u;
         const usize particleCount = sb.particles.size();
         if(particleCount == 0u)
             return false;
@@ -466,8 +540,8 @@ class SoftBodyRuntimeMeshCpuState{
         const f16x4u defaultColor = MakeHalf4U(1.0f, 1.0f, 1.0f, 1.0f);
         const b8 useCage = !sb.cageBinding.empty() && src.positions.size() == sb.cageBinding.bindings.size() && !src.triPosIndices.empty();
 
-        Vector<MeshletAttributeStreamRef> meshletAttributeStreamRefs;
-        Vector<u32> renderTriangles;
+        scratch.meshletAttributeStreamRefs.clear();
+        scratch.renderTriangles.clear();
         this.uv0.clear();
         this.colors.clear();
         this.m_renderVertToParticle.clear();
@@ -478,14 +552,13 @@ class SoftBodyRuntimeMeshCpuState{
         if(useCage){
             const usize srcVertCount = src.positions.size();
             const usize srcTriCount = src.triPosIndices.size() / 3u;
-            Vector<u32> vertHeads;
-            vertHeads.assign(srcVertCount, s_SoftBodyMissingIndex);
-            Vector<u32> vertNext;
-            vertNext.reserve(srcVertCount);
+            scratch.vertHeads.assign(srcVertCount, s_SoftBodyMissingIndex);
+            scratch.vertNext.clear();
+            scratch.vertNext.reserve(srcVertCount);
             this.uv0.reserve(srcVertCount);
             this.colors.reserve(srcVertCount);
             this.m_renderVertToSourcePos.reserve(srcVertCount);
-            renderTriangles.reserve(srcTriCount * 3u + 3u);
+            scratch.renderTriangles.reserve(srcTriCount * 3u + 3u);
 
             const usize tetCount = sb.volumeConstraints.size();
             const b8 checkTearGap = (sb.topologyVersion > 0u && sb.tearStrainThreshold > 1.0f);
@@ -574,15 +647,15 @@ class SoftBodyRuntimeMeshCpuState{
                         spIdx,
                         src.triCornerUv0[slot],
                         src.triCornerColors[slot],
-                        vertHeads,
-                        vertNext,
+                        scratch.vertHeads,
+                        scratch.vertNext,
                         this.m_renderVertToSourcePos
                     );
-                    renderTriangles.push_back(rv);
+                    scratch.renderTriangles.push_back(rv);
                 }
             }
-            if(renderTriangles.empty() || (renderTriangles.size() % 3u) != 0u){
-                renderTriangles.clear();
+            if(scratch.renderTriangles.empty() || (scratch.renderTriangles.size() % 3u) != 0u){
+                scratch.renderTriangles.clear();
                 this.emptySurfaceSentinel = true;
                 this.m_renderVertToSourcePos.clear();
                 this.uv0.clear();
@@ -590,14 +663,14 @@ class SoftBodyRuntimeMeshCpuState{
                 this.m_renderVertToSourcePos.push_back(0u);
                 this.uv0.push_back(f32x2u(0.0f, 0.0f));
                 this.colors.push_back(defaultColor);
-                renderTriangles.push_back(0u);
-                renderTriangles.push_back(0u);
-                renderTriangles.push_back(0u);
+                scratch.renderTriangles.push_back(0u);
+                scratch.renderTriangles.push_back(0u);
+                scratch.renderTriangles.push_back(0u);
             }
         }
         else{
-            Vector<f32x3u> particleLocalPos;
-            WriteSoftBodyLocalPositions(sb, xf, particleLocalPos);
+            scratch.particleLocalPos.clear();
+            WriteSoftBodyLocalPositions(sb, xf, scratch.particleLocalPos);
 
             VectorSingle minP(f32.max, f32.max, f32.max, 0.0f);
             VectorSingle maxP(-f32.max, -f32.max, -f32.max, 0.0f);
@@ -611,7 +684,7 @@ class SoftBodyRuntimeMeshCpuState{
             }
             else{
                 for(usize i = 0u; i < particleCount; ++i){
-                    const VectorSingle p(particleLocalPos[i]);
+                    const VectorSingle p(scratch.particleLocalPos[i]);
                     minP = Min(minP, p);
                     maxP = Max(maxP, p);
                 }
@@ -649,10 +722,8 @@ class SoftBodyRuntimeMeshCpuState{
             if(spanU < 1.0e-4f) spanU = 1.0f;
             if(spanV < 1.0e-4f) spanV = 1.0f;
 
-            Vector<f32x2u> particleFallbackUv0;
-            particleFallbackUv0.resize(particleCount);
-            Vector<f16x4u> particleFallbackColors;
-            particleFallbackColors.assign(particleCount, defaultColor);
+            scratch.particleFallbackUv0.resize(particleCount);
+            scratch.particleFallbackColors.assign(particleCount, defaultColor);
 
             for(usize i = 0u; i < particleCount; ++i){
                 f32 pu = 0.0f;
@@ -663,11 +734,11 @@ class SoftBodyRuntimeMeshCpuState{
                     pv = SoftBodySelectAxisComponent4(rp, axisV);
                 }
                 else{
-                    in f32x3u lp = particleLocalPos[i];
+                    in f32x3u lp = scratch.particleLocalPos[i];
                     pu = SoftBodySelectAxisComponent(lp, axisU);
                     pv = SoftBodySelectAxisComponent(lp, axisV);
                 }
-                particleFallbackUv0[i] = f32x2u((pu - minU) / spanU, (pv - minV) / spanV);
+                scratch.particleFallbackUv0[i] = f32x2u((pu - minU) / spanU, (pv - minV) / spanV);
             }
 
             const b8 hasParticleMap = (sb.particleSourceIndices.size() == particleCount);
@@ -680,49 +751,46 @@ class SoftBodyRuntimeMeshCpuState{
                     else if(i < srcPosCount)
                         srcIdx = cast<u32>(i);
                     if(cast<usize>(srcIdx) < srcPosCount && src.posHasAttr[cast<usize>(srcIdx)] != 0u){
-                        particleFallbackUv0[i] = src.posUv0[cast<usize>(srcIdx)];
-                        particleFallbackColors[i] = src.posColors[cast<usize>(srcIdx)];
+                        scratch.particleFallbackUv0[i] = src.posUv0[cast<usize>(srcIdx)];
+                        scratch.particleFallbackColors[i] = src.posColors[cast<usize>(srcIdx)];
                     }
                 }
             }
 
             const usize srcTriCount = src.triPosIndices.size() / 3u;
-            HashMap<u64, u32> srcTriHeads;
-            Vector<u32> srcTriNext;
+            scratch.srcTriHeads.clear();
+            scratch.srcTriNext.clear();
             if(srcTriCount > 0u && srcPosCount > 0u){
-                srcTriHeads.reserve(srcTriCount);
-                srcTriNext.assign(srcTriCount, s_SoftBodyMissingIndex);
+                scratch.srcTriHeads.reserve(srcTriCount);
+                scratch.srcTriNext.assign(srcTriCount, s_SoftBodyMissingIndex);
                 for(usize st = 0u; st < srcTriCount; ++st){
                     const usize sBase = st * 3u;
                     const u64 sKey = MakeSoftBodySortedTriKey(src.triPosIndices[sBase], src.triPosIndices[sBase + 1u], src.triPosIndices[sBase + 2u]);
-                    const auto found = srcTriHeads.find(sKey);
-                    if(found != srcTriHeads.end()){
-                        srcTriNext[st] = found.value();
-                        srcTriHeads.insert_or_assign(sKey, cast<u32>(st));
+                    const auto found = scratch.srcTriHeads.find(sKey);
+                    if(found != scratch.srcTriHeads.end()){
+                        scratch.srcTriNext[st] = found.value();
+                        scratch.srcTriHeads.insert_or_assign(sKey, cast<u32>(st));
                     }
                     else{
-                        srcTriHeads.insert_or_assign(sKey, cast<u32>(st));
+                        scratch.srcTriHeads.insert_or_assign(sKey, cast<u32>(st));
                     }
                 }
             }
 
-            Vector<u32> vertHeads;
-            vertHeads.resize(particleCount);
-            Vector<u32> vertNext;
-            vertNext.assign(particleCount, s_SoftBodyMissingIndex);
-            Vector<u8> primaryAssigned;
-            primaryAssigned.assign(particleCount, 0u);
+            scratch.vertHeads.resize(particleCount);
+            scratch.vertNext.assign(particleCount, s_SoftBodyMissingIndex);
+            scratch.primaryAssigned.assign(particleCount, 0u);
             this.uv0.resize(particleCount);
             this.colors.resize(particleCount);
             this.m_renderVertToParticle.resize(particleCount);
             for(usize i = 0u; i < particleCount; ++i){
                 const u32 pU32 = cast<u32>(i);
-                vertHeads[i] = pU32;
-                this.uv0[i] = particleFallbackUv0[i];
-                this.colors[i] = particleFallbackColors[i];
+                scratch.vertHeads[i] = pU32;
+                this.uv0[i] = scratch.particleFallbackUv0[i];
+                this.colors[i] = scratch.particleFallbackColors[i];
                 this.m_renderVertToParticle[i] = pU32;
             }
-            renderTriangles.reserve(sb.surfaceTriangles.size() * 3u + 3u);
+            scratch.renderTriangles.reserve(sb.surfaceTriangles.size() * 3u + 3u);
 
             for(usize ti = 0u; ti < sb.surfaceTriangles.size(); ++ti){
                 in SoftBodyTriangle tri = sb.surfaceTriangles[ti];
@@ -742,8 +810,8 @@ class SoftBodyRuntimeMeshCpuState{
                 Array<f16x4u, 3u> triCol;
                 for(usize k = 0u; k < 3u; ++k){
                     const usize pk = cast<usize>(triP[k]);
-                    triUv[k] = particleFallbackUv0[pk];
-                    triCol[k] = particleFallbackColors[pk];
+                    triUv[k] = scratch.particleFallbackUv0[pk];
+                    triCol[k] = scratch.particleFallbackColors[pk];
                 }
 
                 if(srcTriCount > 0u && srcPosCount > 0u){
@@ -761,8 +829,8 @@ class SoftBodyRuntimeMeshCpuState{
                     }
                     if(validSp){
                         const u64 sKey = MakeSoftBodySortedTriKey(triSp[0u], triSp[1u], triSp[2u]);
-                        const auto found = srcTriHeads.find(sKey);
-                        if(found != srcTriHeads.end()){
+                        const auto found = scratch.srcTriHeads.find(sKey);
+                        if(found != scratch.srcTriHeads.end()){
                             u32 curSt = found.value();
                             while(curSt != s_SoftBodyMissingIndex){
                                 const usize sBase = cast<usize>(curSt) * 3u;
@@ -787,7 +855,7 @@ class SoftBodyRuntimeMeshCpuState{
                                     }
                                     break;
                                 }
-                                curSt = srcTriNext[cast<usize>(curSt)];
+                                curSt = scratch.srcTriNext[cast<usize>(curSt)];
                             }
                         }
                     }
@@ -796,30 +864,30 @@ class SoftBodyRuntimeMeshCpuState{
                 for(usize k = 0u; k < 3u; ++k){
                     const usize pSlot = cast<usize>(triP[k]);
                     u32 rv = triP[k];
-                    if(primaryAssigned[pSlot] == 0u){
+                    if(scratch.primaryAssigned[pSlot] == 0u){
                         this.uv0[pSlot] = triUv[k];
                         this.colors[pSlot] = triCol[k];
-                        primaryAssigned[pSlot] = 1u;
+                        scratch.primaryAssigned[pSlot] = 1u;
                     }
                     else{
                         rv = this.resolveOrInsertRenderVertex(
                             triP[k],
                             triUv[k],
                             triCol[k],
-                            vertHeads,
-                            vertNext,
+                            scratch.vertHeads,
+                            scratch.vertNext,
                             this.m_renderVertToParticle
                         );
                     }
-                    renderTriangles.push_back(rv);
+                    scratch.renderTriangles.push_back(rv);
                 }
             }
 
-            if(renderTriangles.empty()){
+            if(scratch.renderTriangles.empty()){
                 this.emptySurfaceSentinel = true;
-                renderTriangles.push_back(0u);
-                renderTriangles.push_back(0u);
-                renderTriangles.push_back(0u);
+                scratch.renderTriangles.push_back(0u);
+                scratch.renderTriangles.push_back(0u);
+                scratch.renderTriangles.push_back(0u);
             }
         }
 
@@ -837,95 +905,88 @@ class SoftBodyRuntimeMeshCpuState{
         this.normals.assign(renderVertCount, MakeHalf4U(0.0f, 1.0f, 0.0f, 0.0f));
         this.tangents.assign(renderVertCount, MakeHalf4U(1.0f, 0.0f, 0.0f, 1.0f));
 
-        Vector<MeshVertexRef> vertexRefs;
-        vertexRefs.resize(renderVertCount);
+        scratch.vertexRefs.resize(renderVertCount);
         for(usize i = 0u; i < renderVertCount; ++i){
             const u32 idx = cast<u32>(i);
-            vertexRefs[i].position = idx;
-            vertexRefs[i].normal = idx;
-            vertexRefs[i].tangent = idx;
-            vertexRefs[i].uv0 = idx;
-            vertexRefs[i].color = idx;
+            scratch.vertexRefs[i].position = idx;
+            scratch.vertexRefs[i].normal = idx;
+            scratch.vertexRefs[i].tangent = idx;
+            scratch.vertexRefs[i].uv0 = idx;
+            scratch.vertexRefs[i].color = idx;
         }
 
-        const usize triCount = renderTriangles.size() / cast<usize>(s_MeshletTriangleIndexCount);
-        Vector<u32> vertTriOffsets;
-        vertTriOffsets.assign(renderVertCount + 1u, 0u);
+        const usize triCount = scratch.renderTriangles.size() / cast<usize>(s_MeshletTriangleIndexCount);
+        scratch.vertTriOffsets.assign(renderVertCount + 1u, 0u);
         for(usize ti = 0u; ti < triCount; ++ti){
             const usize base = ti * 3u;
-            const u32 v0 = renderTriangles[base];
-            const u32 v1 = renderTriangles[base + 1u];
-            const u32 v2 = renderTriangles[base + 2u];
-            ++vertTriOffsets[cast<usize>(v0) + 1u];
+            const u32 v0 = scratch.renderTriangles[base];
+            const u32 v1 = scratch.renderTriangles[base + 1u];
+            const u32 v2 = scratch.renderTriangles[base + 2u];
+            ++scratch.vertTriOffsets[cast<usize>(v0) + 1u];
             if(v1 != v0)
-                ++vertTriOffsets[cast<usize>(v1) + 1u];
+                ++scratch.vertTriOffsets[cast<usize>(v1) + 1u];
             if(v2 != v0 && v2 != v1)
-                ++vertTriOffsets[cast<usize>(v2) + 1u];
+                ++scratch.vertTriOffsets[cast<usize>(v2) + 1u];
         }
         for(usize i = 0u; i < renderVertCount; ++i)
-            vertTriOffsets[i + 1u] += vertTriOffsets[i];
+            scratch.vertTriOffsets[i + 1u] += scratch.vertTriOffsets[i];
 
-        Vector<u32> vertTriList;
-        vertTriList.resize(cast<usize>(vertTriOffsets[renderVertCount]));
-        Vector<u32> vertTriCursor;
-        vertTriCursor.resize(renderVertCount);
+        scratch.vertTriList.resize(cast<usize>(scratch.vertTriOffsets[renderVertCount]));
+        scratch.vertTriCursor.resize(renderVertCount);
         for(usize i = 0u; i < renderVertCount; ++i)
-            vertTriCursor[i] = vertTriOffsets[i];
+            scratch.vertTriCursor[i] = scratch.vertTriOffsets[i];
         for(usize ti = 0u; ti < triCount; ++ti){
             const usize base = ti * 3u;
             const u32 triU32 = cast<u32>(ti);
-            const u32 v0 = renderTriangles[base];
-            const u32 v1 = renderTriangles[base + 1u];
-            const u32 v2 = renderTriangles[base + 2u];
-            vertTriList[cast<usize>(vertTriCursor[cast<usize>(v0)]++)] = triU32;
+            const u32 v0 = scratch.renderTriangles[base];
+            const u32 v1 = scratch.renderTriangles[base + 1u];
+            const u32 v2 = scratch.renderTriangles[base + 2u];
+            scratch.vertTriList[cast<usize>(scratch.vertTriCursor[cast<usize>(v0)]++)] = triU32;
             if(v1 != v0)
-                vertTriList[cast<usize>(vertTriCursor[cast<usize>(v1)]++)] = triU32;
+                scratch.vertTriList[cast<usize>(scratch.vertTriCursor[cast<usize>(v1)]++)] = triU32;
             if(v2 != v0 && v2 != v1)
-                vertTriList[cast<usize>(vertTriCursor[cast<usize>(v2)]++)] = triU32;
+                scratch.vertTriList[cast<usize>(scratch.vertTriCursor[cast<usize>(v2)]++)] = triU32;
         }
 
-        Vector<u32> localSourceVertexRefs;
-        Vector<u32> frontier;
-        Vector<u8> frontierFlags;
+        scratch.localSourceVertexRefs.clear();
+        scratch.frontier.clear();
+        scratch.frontierFlags.clear();
         PrepareMeshletBuildOutputStreams(
-            renderTriangles.size(),
+            scratch.renderTriangles.size(),
             triCount,
             this.meshlets,
             this.meshletBounds,
             this.meshletPositionStreamRefs,
-            meshletAttributeStreamRefs,
+            scratch.meshletAttributeStreamRefs,
             this.meshletLocalVertexRefs,
             this.meshletPrimitiveIndices,
-            localSourceVertexRefs,
-            frontier,
-            frontierFlags
+            scratch.localSourceVertexRefs,
+            scratch.frontier,
+            scratch.frontierFlags
         );
 
-        Vector<u8> visitedTriangles;
-        visitedTriangles.assign(triCount, 0u);
-        Vector<u32> vertexMeshletStamps;
-        vertexMeshletStamps.assign(renderVertCount, 0u);
-        Vector<u8> vertexLocalIndices;
-        vertexLocalIndices.assign(renderVertCount, 0u);
+        scratch.visitedTriangles.assign(triCount, 0u);
+        scratch.vertexMeshletStamps.assign(renderVertCount, 0u);
+        scratch.vertexLocalIndices.assign(renderVertCount, 0u);
         u32 currentMeshletStamp = 0u;
         MeshletScoreState scoreState;
         MeshletDesc current;
 
         usize seedSearchOffset = 0u;
         while(seedSearchOffset < triCount){
-            while(seedSearchOffset < triCount && visitedTriangles[seedSearchOffset] != 0u)
+            while(seedSearchOffset < triCount && scratch.visitedTriangles[seedSearchOffset] != 0u)
                 ++seedSearchOffset;
             if(seedSearchOffset >= triCount)
                 break;
 
-            for(usize fi = 0u; fi < frontier.size(); ++fi)
-                frontierFlags[cast<usize>(frontier[fi])] = 0u;
-            frontier.clear();
+            for(usize fi = 0u; fi < scratch.frontier.size(); ++fi)
+                scratch.frontierFlags[cast<usize>(scratch.frontier[fi])] = 0u;
+            scratch.frontier.clear();
             ResetMeshletBuilderState(
                 this.meshletPrimitiveIndices.size(),
                 current,
-                localSourceVertexRefs,
-                vertexMeshletStamps,
+                scratch.localSourceVertexRefs,
+                scratch.vertexMeshletStamps,
                 currentMeshletStamp,
                 scoreState
             );
@@ -934,9 +995,9 @@ class SoftBodyRuntimeMeshCpuState{
             while(true){
                 const usize tBase = cast<usize>(activeTri) * 3u;
                 MeshletTriangleData triData;
-                triData.vertexRefs[0u] = renderTriangles[tBase];
-                triData.vertexRefs[1u] = renderTriangles[tBase + 1u];
-                triData.vertexRefs[2u] = renderTriangles[tBase + 2u];
+                triData.vertexRefs[0u] = scratch.renderTriangles[tBase];
+                triData.vertexRefs[1u] = scratch.renderTriangles[tBase + 1u];
+                triData.vertexRefs[2u] = scratch.renderTriangles[tBase + 2u];
                 triData.positions[0u] = triData.vertexRefs[0u];
                 triData.positions[1u] = triData.vertexRefs[1u];
                 triData.positions[2u] = triData.vertexRefs[2u];
@@ -945,45 +1006,45 @@ class SoftBodyRuntimeMeshCpuState{
                     s_SoftBodyMeshMetaKind,
                     s_SoftBodyMeshContextName,
                     triData,
-                    localSourceVertexRefs,
-                    vertexMeshletStamps,
-                    vertexLocalIndices,
+                    scratch.localSourceVertexRefs,
+                    scratch.vertexMeshletStamps,
+                    scratch.vertexLocalIndices,
                     currentMeshletStamp,
                     current,
                     this.meshletPrimitiveIndices
                 ))
                     return false;
-                visitedTriangles[cast<usize>(activeTri)] = 1u;
+                scratch.visitedTriangles[cast<usize>(activeTri)] = 1u;
 
                 for(usize k = 0u; k < 3u; ++k){
                     const usize vIdx = cast<usize>(triData.vertexRefs[k]);
-                    const u32 adjBeg = vertTriOffsets[vIdx];
-                    const u32 adjEnd = vertTriOffsets[vIdx + 1u];
+                    const u32 adjBeg = scratch.vertTriOffsets[vIdx];
+                    const u32 adjEnd = scratch.vertTriOffsets[vIdx + 1u];
                     for(u32 ai = adjBeg; ai < adjEnd; ++ai){
-                        const u32 nTri = vertTriList[cast<usize>(ai)];
-                        if(visitedTriangles[cast<usize>(nTri)] == 0u && frontierFlags[cast<usize>(nTri)] == 0u){
-                            frontierFlags[cast<usize>(nTri)] = 1u;
-                            frontier.push_back(nTri);
+                        const u32 nTri = scratch.vertTriList[cast<usize>(ai)];
+                        if(scratch.visitedTriangles[cast<usize>(nTri)] == 0u && scratch.frontierFlags[cast<usize>(nTri)] == 0u){
+                            scratch.frontierFlags[cast<usize>(nTri)] = 1u;
+                            scratch.frontier.push_back(nTri);
                         }
                     }
                 }
 
-                if(MeshletPrimitiveCount(current) >= s_MeshMaxMeshletTriangles || frontier.empty())
+                if(MeshletPrimitiveCount(current) >= s_MeshMaxMeshletTriangles || scratch.frontier.empty())
                     break;
 
                 usize bestFrontierPos = s_NullIndex;
                 u32 bestMissing = 4u;
-                for(usize fi = 0u; fi < frontier.size(); ++fi){
-                    const u32 candTri = frontier[fi];
-                    if(visitedTriangles[cast<usize>(candTri)] != 0u)
+                for(usize fi = 0u; fi < scratch.frontier.size(); ++fi){
+                    const u32 candTri = scratch.frontier[fi];
+                    if(scratch.visitedTriangles[cast<usize>(candTri)] != 0u)
                         continue;
                     const usize cBase = cast<usize>(candTri) * 3u;
                     MeshletTriangleData candData;
-                    candData.vertexRefs[0u] = renderTriangles[cBase];
-                    candData.vertexRefs[1u] = renderTriangles[cBase + 1u];
-                    candData.vertexRefs[2u] = renderTriangles[cBase + 2u];
-                    const u32 missing = CountSoftBodyTriangleMissingVertices(candData, vertexMeshletStamps, currentMeshletStamp);
-                    if(localSourceVertexRefs.size() + cast<usize>(missing) <= cast<usize>(s_MeshMaxMeshletVertices)){
+                    candData.vertexRefs[0u] = scratch.renderTriangles[cBase];
+                    candData.vertexRefs[1u] = scratch.renderTriangles[cBase + 1u];
+                    candData.vertexRefs[2u] = scratch.renderTriangles[cBase + 2u];
+                    const u32 missing = CountSoftBodyTriangleMissingVertices(candData, scratch.vertexMeshletStamps, currentMeshletStamp);
+                    if(scratch.localSourceVertexRefs.size() + cast<usize>(missing) <= cast<usize>(s_MeshMaxMeshletVertices)){
                         if(missing < bestMissing){
                             bestMissing = missing;
                             bestFrontierPos = fi;
@@ -995,27 +1056,27 @@ class SoftBodyRuntimeMeshCpuState{
                 if(bestFrontierPos == s_NullIndex)
                     break;
 
-                activeTri = frontier[bestFrontierPos];
-                frontierFlags[cast<usize>(activeTri)] = 0u;
-                frontier[bestFrontierPos] = frontier[frontier.size() - 1u];
-                frontier.pop_back();
+                activeTri = scratch.frontier[bestFrontierPos];
+                scratch.frontierFlags[cast<usize>(activeTri)] = 0u;
+                scratch.frontier[bestFrontierPos] = scratch.frontier[scratch.frontier.size() - 1u];
+                scratch.frontier.pop_back();
             }
 
-            for(usize fi = 0u; fi < frontier.size(); ++fi)
-                frontierFlags[cast<usize>(frontier[fi])] = 0u;
-            frontier.clear();
+            for(usize fi = 0u; fi < scratch.frontier.size(); ++fi)
+                scratch.frontierFlags[cast<usize>(scratch.frontier[fi])] = 0u;
+            scratch.frontier.clear();
 
             if(!FlushBuiltMeshlet(
                 s_SoftBodyMeshMetaKind,
                 s_SoftBodyMeshContextName,
                 Span<f32x3u>(this.positions),
-                Span<MeshVertexRef>(vertexRefs),
+                Span<MeshVertexRef>(scratch.vertexRefs),
                 Span<u8>(this.meshletPrimitiveIndices),
-                Span<u32>(localSourceVertexRefs),
+                Span<u32>(scratch.localSourceVertexRefs),
                 false,
                 current,
                 this.meshletPositionStreamRefs,
-                meshletAttributeStreamRefs,
+                scratch.meshletAttributeStreamRefs,
                 this.meshletLocalVertexRefs,
                 this.meshlets,
                 this.meshletBounds
@@ -1034,7 +1095,7 @@ class SoftBodyRuntimeMeshCpuState{
         this.meshletAttributeRefDeltas.clear();
         if(!EncodeMeshletRefDeltas(
             this.meshletPositionStreamRefs,
-            meshletAttributeStreamRefs,
+            scratch.meshletAttributeStreamRefs,
             false,
             lambda[](in usize meshletIndex, in auto reason) -> b8{
                 error("SoftBodyMesh: runtime meshlet {} {}", meshletIndex, reason);
@@ -1095,7 +1156,17 @@ class SoftBodyRuntimeMeshCpuState{
         this.m_cachedCageBindingCount = sb.cageBinding.bindings.size();
         if(!PrepareSolidTopologyCache(this.positions.size(), Span<u32>(this.triangleIndices), this.m_solidTopologyCache))
             return false;
-        this.rebuildGpuTopologyData(sb);
+        this.rebuildCageBindingData(sb);
+        this.gpuVertToParticle.clear();
+        this.gpuVertTriRange.clear();
+        this.gpuVertTriList.clear();
+        this.gpuUv0Padded.clear();
+        this.gpuMeshletMeta.clear();
+        this.gpuMeshletVertList.clear();
+        this.gpuMeshletTriList.clear();
+        this.gpuUseCage = this.m_useCageBinding;
+        this.gpuTopologyKey = 0u;
+        this.m_gpuTopologyBuilt = false;
         this.topologyValid = true;
         ++this.editRevision;
         if(this.editRevision == 0u)
@@ -1105,38 +1176,44 @@ class SoftBodyRuntimeMeshCpuState{
         return this.updateDeformation(sb, xf);
     }
 
-    private void rebuildGpuTopologyData(in SoftBody sb){
+    private void rebuildCageBindingData(in SoftBody sb){
+        this.gpuCageParticleIndices.clear();
+        this.gpuCageBaryWeights.clear();
+        if(!this.m_useCageBinding)
+            return;
+        const usize renderVertCount = this.positions.size();
+        this.gpuCageParticleIndices.resize(renderVertCount, u32x4(0u, 0u, 0u, 0u));
+        this.gpuCageBaryWeights.resize(renderVertCount, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+        const usize bindCount = sb.cageBinding.bindings.size();
+        const usize tetCount = sb.volumeConstraints.size();
+        const usize pCount = sb.particles.size();
+        for(usize rv = 0u; rv < renderVertCount; ++rv){
+            const u32 spIdx = this.m_renderVertToSourcePos[rv];
+            if(cast<usize>(spIdx) >= bindCount)
+                continue;
+            in SoftBodyTetBindWeight bw = sb.cageBinding.bindings[cast<usize>(spIdx)];
+            if(cast<usize>(bw.tetIndex) >= tetCount)
+                continue;
+            in SoftBodyVolumeConstraint vc = sb.volumeConstraints[bw.tetIndex];
+            if(vc.p0 >= pCount || vc.p1 >= pCount || vc.p2 >= pCount || vc.p3 >= pCount)
+                continue;
+            this.gpuCageParticleIndices[rv] = u32x4(vc.p0, vc.p1, vc.p2, vc.p3);
+            this.gpuCageBaryWeights[rv] = bw.baryWeights;
+        }
+    }
+
+    public void ensureGpuTopologyBuilt(in u64 entityKey, mut SoftBodyTopologyBuildScratch scratch){
+        if(this.m_gpuTopologyBuilt)
+            return;
         const usize renderVertCount = this.positions.size();
         const usize triCount = this.triangleIndices.size() / 3u;
         const usize meshletCount = this.meshlets.size();
 
         this.gpuUseCage = this.m_useCageBinding;
-        this.gpuVertToParticle.clear();
-        this.gpuCageParticleIndices.clear();
-        this.gpuCageBaryWeights.clear();
-        if(this.m_useCageBinding){
-            this.gpuCageParticleIndices.resize(renderVertCount, u32x4(0u, 0u, 0u, 0u));
-            this.gpuCageBaryWeights.resize(renderVertCount, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
-            const usize bindCount = sb.cageBinding.bindings.size();
-            const usize tetCount = sb.volumeConstraints.size();
-            const usize pCount = sb.particles.size();
-            for(usize rv = 0u; rv < renderVertCount; ++rv){
-                const u32 spIdx = this.m_renderVertToSourcePos[rv];
-                if(cast<usize>(spIdx) >= bindCount)
-                    continue;
-                in SoftBodyTetBindWeight bw = sb.cageBinding.bindings[cast<usize>(spIdx)];
-                if(cast<usize>(bw.tetIndex) >= tetCount)
-                    continue;
-                in SoftBodyVolumeConstraint vc = sb.volumeConstraints[bw.tetIndex];
-                if(vc.p0 >= pCount || vc.p1 >= pCount || vc.p2 >= pCount || vc.p3 >= pCount)
-                    continue;
-                this.gpuCageParticleIndices[rv] = u32x4(vc.p0, vc.p1, vc.p2, vc.p3);
-                this.gpuCageBaryWeights[rv] = bw.baryWeights;
-            }
-        }
-        else{
+        if(!this.m_useCageBinding)
             this.gpuVertToParticle = this.m_renderVertToParticle;
-        }
+        else
+            this.gpuVertToParticle.clear();
 
         this.gpuVertTriRange.assign(renderVertCount * 2u, 0u);
         this.gpuVertTriList.clear();
@@ -1153,13 +1230,12 @@ class SoftBodyRuntimeMeshCpuState{
                 if(i2 != i0 && i2 != i1 && cast<usize>(i2) < renderVertCount)
                     ++this.gpuVertTriRange[cast<usize>(i2) * 2u + 1u];
             }
-            Vector<u32> cursors;
-            cursors.resize(renderVertCount);
+            scratch.gpuVertTriCursors.resize(renderVertCount);
             u32 running = 0u;
             for(usize rv = 0u; rv < renderVertCount; ++rv){
                 const u32 cnt = this.gpuVertTriRange[rv * 2u + 1u];
                 this.gpuVertTriRange[rv * 2u] = running;
-                cursors[rv] = running;
+                scratch.gpuVertTriCursors[rv] = running;
                 running += cnt;
             }
             this.gpuVertTriList.resize(running);
@@ -1170,11 +1246,11 @@ class SoftBodyRuntimeMeshCpuState{
                 const u32 i1 = this.triangleIndices[base + 1u];
                 const u32 i2 = this.triangleIndices[base + 2u];
                 if(cast<usize>(i0) < renderVertCount)
-                    this.gpuVertTriList[cursors[cast<usize>(i0)]++] = triU32;
+                    this.gpuVertTriList[scratch.gpuVertTriCursors[cast<usize>(i0)]++] = triU32;
                 if(i1 != i0 && cast<usize>(i1) < renderVertCount)
-                    this.gpuVertTriList[cursors[cast<usize>(i1)]++] = triU32;
+                    this.gpuVertTriList[scratch.gpuVertTriCursors[cast<usize>(i1)]++] = triU32;
                 if(i2 != i0 && i2 != i1 && cast<usize>(i2) < renderVertCount)
-                    this.gpuVertTriList[cursors[cast<usize>(i2)]++] = triU32;
+                    this.gpuVertTriList[scratch.gpuVertTriCursors[cast<usize>(i2)]++] = triU32;
             }
         }
 
@@ -1204,41 +1280,18 @@ class SoftBodyRuntimeMeshCpuState{
             this.gpuMeshletMeta[m] = u32x4(posStart, posCount, triStart, primCount);
         }
 
-        usize hk = HashValue(renderVertCount);
+        usize hk = HashValue(entityKey);
+        hk = HashCombineValue(hk, this.editRevision);
+        hk = HashCombineValue(hk, this.cachedTopologyVersion);
+        hk = HashCombineValue(hk, renderVertCount);
         hk = HashCombineValue(hk, this.triangleIndices.size());
         hk = HashCombineValue(hk, meshletCount);
-        hk = HashCombineValue(hk, sb.topologyVersion);
-        hk = HashCombineValue(hk, this.gpuVertTriList.size());
-        hk = HashCombineValue(hk, this.gpuMeshletVertList.size());
-        if(this.m_useCageBinding){
-            hk = HashCombineValue(hk, 1u);
-            for(usize i = 0u; i < this.gpuCageParticleIndices.size(); ++i){
-                const u32x4 cp = this.gpuCageParticleIndices[i];
-                const f32x4 bw = this.gpuCageBaryWeights[i];
-                hk = HashCombineValue(hk, cp.x);
-                hk = HashCombineValue(hk, cp.y);
-                hk = HashCombineValue(hk, cp.z);
-                hk = HashCombineValue(hk, cp.w);
-                hk = HashCombineValue(hk, BitCast<u32>(bw.x));
-                hk = HashCombineValue(hk, BitCast<u32>(bw.y));
-                hk = HashCombineValue(hk, BitCast<u32>(bw.z));
-                hk = HashCombineValue(hk, BitCast<u32>(bw.w));
-            }
-        }
-        else{
-            for(usize i = 0u; i < this.gpuVertToParticle.size(); ++i)
-                hk = HashCombineValue(hk, this.gpuVertToParticle[i]);
-        }
-        for(usize i = 0u; i < this.triangleIndices.size(); ++i)
-            hk = HashCombineValue(hk, this.triangleIndices[i]);
-        for(usize i = 0u; i < this.gpuMeshletMeta.size(); ++i){
-            const u32x4 mm = this.gpuMeshletMeta[i];
-            hk = HashCombineValue(hk, mm.x);
-            hk = HashCombineValue(hk, mm.y);
-            hk = HashCombineValue(hk, mm.z);
-            hk = HashCombineValue(hk, mm.w);
-        }
+        u32 cageFlag = 0u;
+        if(this.gpuUseCage)
+            cageFlag = 1u;
+        hk = HashCombineValue(hk, cageFlag);
         this.gpuTopologyKey = cast<u64>(hk);
+        this.m_gpuTopologyBuilt = true;
     }
 
     public b8 updateDeformation(in SoftBody sb, in TransformComponent xf){
@@ -1274,52 +1327,76 @@ class SoftBodyRuntimeMeshCpuState{
                     const VectorSingle wp(sb.particles[pi].position);
                     this.m_localParticlePositions[pi] = f32x4(TransformSoftBodyPointWithColumns(wp, col0, col1, col2, col3));
                 }
-            }
-            for(usize rv = 0u; rv < renderVertCount; ++rv){
-                const f32x4 bw = this.gpuCageBaryWeights[rv];
-                if(bw.x == 0.0f && bw.y == 0.0f && bw.z == 0.0f && bw.w == 0.0f){
-                    VectorSingle lpKeep(this.positions[rv]);
-                    if(!IsFinite(lpKeep.xyz))
-                        lpKeep = VectorSingle(0.0f);
-                    this.m_localRenderPositions[rv] = f32x4(lpKeep, 0.0f);
-                    this.positions[rv] = f32x3u(lpKeep);
-                    continue;
-                }
-                const u32x4 idx = this.gpuCageParticleIndices[rv];
-                const VectorSingle wv(bw);
-                VectorSingle p0(0.0f);
-                VectorSingle p1(0.0f);
-                VectorSingle p2(0.0f);
-                VectorSingle p3(0.0f);
-                if(worldBaked){
-                    p0 = VectorSingle(this.m_localParticlePositions[cast<usize>(idx.x)]);
-                    p1 = VectorSingle(this.m_localParticlePositions[cast<usize>(idx.y)]);
-                    p2 = VectorSingle(this.m_localParticlePositions[cast<usize>(idx.z)]);
-                    p3 = VectorSingle(this.m_localParticlePositions[cast<usize>(idx.w)]);
-                }
-                else{
-                    p0 = VectorSingle(sb.particles[cast<usize>(idx.x)].position);
-                    p1 = VectorSingle(sb.particles[cast<usize>(idx.y)].position);
-                    p2 = VectorSingle(sb.particles[cast<usize>(idx.z)].position);
-                    p3 = VectorSingle(sb.particles[cast<usize>(idx.w)].position);
-                }
-                VectorSingle lp = VectorMultiplyAdd(
-                    p0,
-                    VectorSplatX(wv),
-                    VectorMultiplyAdd(
-                        p1,
-                        VectorSplatY(wv),
+                for(usize rv = 0u; rv < renderVertCount; ++rv){
+                    const f32x4 bw = this.gpuCageBaryWeights[rv];
+                    if(bw.x == 0.0f && bw.y == 0.0f && bw.z == 0.0f && bw.w == 0.0f){
+                        VectorSingle lpKeep(this.positions[rv]);
+                        if(!IsFinite(lpKeep.xyz))
+                            lpKeep = VectorSingle(0.0f);
+                        this.m_localRenderPositions[rv] = f32x4(lpKeep, 0.0f);
+                        this.positions[rv] = f32x3u(lpKeep);
+                        continue;
+                    }
+                    const u32x4 idx = this.gpuCageParticleIndices[rv];
+                    const VectorSingle wv(bw);
+                    const VectorSingle p0(this.m_localParticlePositions[cast<usize>(idx.x)]);
+                    const VectorSingle p1(this.m_localParticlePositions[cast<usize>(idx.y)]);
+                    const VectorSingle p2(this.m_localParticlePositions[cast<usize>(idx.z)]);
+                    const VectorSingle p3(this.m_localParticlePositions[cast<usize>(idx.w)]);
+                    VectorSingle lp = VectorMultiplyAdd(
+                        p0,
+                        VectorSplatX(wv),
                         VectorMultiplyAdd(
-                            p2,
-                            VectorSplatZ(wv),
-                            p3 * VectorSplatW(wv)
+                            p1,
+                            VectorSplatY(wv),
+                            VectorMultiplyAdd(
+                                p2,
+                                VectorSplatZ(wv),
+                                p3 * VectorSplatW(wv)
+                            )
                         )
-                    )
-                );
-                if(!IsFinite(lp.xyz))
-                    lp = VectorSingle(0.0f);
-                this.m_localRenderPositions[rv] = f32x4(lp, 0.0f);
-                this.positions[rv] = f32x3u(lp);
+                    );
+                    if(!IsFinite(lp.xyz))
+                        lp = VectorSingle(0.0f);
+                    this.m_localRenderPositions[rv] = f32x4(lp, 0.0f);
+                    this.positions[rv] = f32x3u(lp);
+                }
+            }
+            else{
+                for(usize rv = 0u; rv < renderVertCount; ++rv){
+                    const f32x4 bw = this.gpuCageBaryWeights[rv];
+                    if(bw.x == 0.0f && bw.y == 0.0f && bw.z == 0.0f && bw.w == 0.0f){
+                        VectorSingle lpKeep(this.positions[rv]);
+                        if(!IsFinite(lpKeep.xyz))
+                            lpKeep = VectorSingle(0.0f);
+                        this.m_localRenderPositions[rv] = f32x4(lpKeep, 0.0f);
+                        this.positions[rv] = f32x3u(lpKeep);
+                        continue;
+                    }
+                    const u32x4 idx = this.gpuCageParticleIndices[rv];
+                    const VectorSingle wv(bw);
+                    const VectorSingle p0(sb.particles[cast<usize>(idx.x)].position);
+                    const VectorSingle p1(sb.particles[cast<usize>(idx.y)].position);
+                    const VectorSingle p2(sb.particles[cast<usize>(idx.z)].position);
+                    const VectorSingle p3(sb.particles[cast<usize>(idx.w)].position);
+                    VectorSingle lp = VectorMultiplyAdd(
+                        p0,
+                        VectorSplatX(wv),
+                        VectorMultiplyAdd(
+                            p1,
+                            VectorSplatY(wv),
+                            VectorMultiplyAdd(
+                                p2,
+                                VectorSplatZ(wv),
+                                p3 * VectorSplatW(wv)
+                            )
+                        )
+                    );
+                    if(!IsFinite(lp.xyz))
+                        lp = VectorSingle(0.0f);
+                    this.m_localRenderPositions[rv] = f32x4(lp, 0.0f);
+                    this.positions[rv] = f32x3u(lp);
+                }
             }
         }
         else if(worldBaked){
@@ -1388,10 +1465,6 @@ class SoftBodyRuntimeMeshCpuState{
                 const usize i0 = cast<usize>(this.triangleIndices[tBase]);
                 const usize i1 = cast<usize>(this.triangleIndices[tBase + 1u]);
                 const usize i2 = cast<usize>(this.triangleIndices[tBase + 2u]);
-                if(i0 >= renderVertCount || i1 >= renderVertCount || i2 >= renderVertCount){
-                    this.m_cachedFaceNormals[ti] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-                    continue;
-                }
 
                 const VectorSingle p0(this.m_localRenderPositions[i0]);
                 const VectorSingle p1(this.m_localRenderPositions[i1]);
@@ -1401,7 +1474,7 @@ class SoftBodyRuntimeMeshCpuState{
                 const VectorSingle faceN = Cross(e1.xyz, e2.xyz);
                 const f32 faceLenSq = LengthSq(faceN.xyz);
                 if(faceLenSq > 1.0e-16f){
-                    const f32 invLen = 1.0f / Sqrt(VectorSingle(faceLenSq)).x;
+                    const f32 invLen = Rsqrt(VectorSingle(faceLenSq)).x;
                     this.m_cachedFaceNormals[ti] = f32x4(faceN.x, faceN.y, faceN.z, invLen);
                     this.m_accumNormals[i0] = f32x4(VectorSingle(this.m_accumNormals[i0]) + faceN);
                     this.m_accumNormals[i1] = f32x4(VectorSingle(this.m_accumNormals[i1]) + faceN);
@@ -1442,7 +1515,11 @@ class SoftBodyRuntimeMeshCpuState{
 
         const VectorSingle defaultN(0.0f, 1.0f, 0.0f, 0.0f);
         for(usize i = 0u; i < renderVertCount; ++i){
-            const VectorSingle n = SafeNormalizeVec3(VectorSingle(this.m_accumNormals[i]), defaultN);
+            const VectorSingle rawN(this.m_accumNormals[i]);
+            const f32 nLenSq = LengthSq(rawN.xyz);
+            VectorSingle n = defaultN;
+            if(nLenSq > 1.0e-12f)
+                n = VectorSingle((rawN * Rsqrt(VectorSingle(nLenSq)).x).xyz, 0.0f);
             this.normals[i] = MakeHalf4U(n.x, n.y, n.z, 0.0f);
 
             VectorSingle unitT(0.0f);
@@ -1452,8 +1529,9 @@ class SoftBodyRuntimeMeshCpuState{
                 const VectorSingle rawT(this.m_accumTangents[i]);
                 const VectorSingle rawB(this.m_accumBitangents[i]);
                 const VectorSingle projT = rawT - n * Vector3Dot(n, rawT).x;
-                if(LengthSq(projT.xyz) > 1.0e-12f){
-                    unitT = VectorSingle(Normalize(projT.xyz), 0.0f);
+                const f32 projTLenSq = LengthSq(projT.xyz);
+                if(projTLenSq > 1.0e-12f){
+                    unitT = VectorSingle((projT * Rsqrt(VectorSingle(projTLenSq)).x).xyz, 0.0f);
                     if(Vector3Dot(VectorSingle(Cross(n.xyz, unitT.xyz), 0.0f), rawB).x < 0.0f)
                         handedness = -1.0f;
                     hasProjectedTangent = true;

@@ -703,6 +703,20 @@ b8 BuildPhysicsDebugLinearBasis(
     return hasRot || hasScale;
 }
 
+VectorSingle TransformPhysicsDebugLinearColumns(
+    in VectorSingle pos,
+    in VectorSingle col0,
+    in VectorSingle col1,
+    in VectorSingle col2,
+    in VectorSingle localPt
+){
+    return VectorMultiplyAdd(
+        col0,
+        VectorSplatX(localPt),
+        VectorMultiplyAdd(col1, VectorSplatY(localPt), VectorMultiplyAdd(col2, VectorSplatZ(localPt), pos))
+    );
+}
+
 b8 AppendPhysicsDebugLinearBvhNodes<TSink : IPhysicsDebugLineSink>(
     in Span<MeshBvhNode> nodes,
     in VectorSingle xfPos,
@@ -826,9 +840,9 @@ void EmitDebugMeshTriangleNoDedup<TSink : IPhysicsDebugLineSink>(
     VectorSingle w1(0.0f);
     VectorSingle w2(0.0f);
     if(hasRot){
-        w0 = pos + col0 * tri.v0.x + col1 * tri.v0.y + col2 * tri.v0.z;
-        w1 = pos + col0 * tri.v1.x + col1 * tri.v1.y + col2 * tri.v1.z;
-        w2 = pos + col0 * tri.v2.x + col1 * tri.v2.y + col2 * tri.v2.z;
+        w0 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, VectorSingle(tri.v0, 0.0f));
+        w1 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, VectorSingle(tri.v1, 0.0f));
+        w2 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, VectorSingle(tri.v2, 0.0f));
     }
     else{
         w0 = pos + VectorSingle(tri.v0, 0.0f);
@@ -870,8 +884,8 @@ void EmitDebugMeshTriangleDedup<TSink : IPhysicsDebugLineSink>(
 
     if(seenEdges.tryInsert(h0, h1)){
         if(hasRot){
-            w0 = pos + col0 * v0.x + col1 * v0.y + col2 * v0.z;
-            w1 = pos + col0 * v1.x + col1 * v1.y + col2 * v1.z;
+            w0 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, v0);
+            w1 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, v1);
         }
         else{
             w0 = pos + v0;
@@ -886,13 +900,13 @@ void EmitDebugMeshTriangleDedup<TSink : IPhysicsDebugLineSink>(
     if(seenEdges.tryInsert(h1, h2)){
         if(!hasW1){
             if(hasRot)
-                w1 = pos + col0 * v1.x + col1 * v1.y + col2 * v1.z;
+                w1 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, v1);
             else
                 w1 = pos + v1;
             hasW1 = true;
         }
         if(hasRot)
-            w2 = pos + col0 * v2.x + col1 * v2.y + col2 * v2.z;
+            w2 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, v2);
         else
             w2 = pos + v2;
         hasW2 = true;
@@ -903,13 +917,13 @@ void EmitDebugMeshTriangleDedup<TSink : IPhysicsDebugLineSink>(
     if(seenEdges.tryInsert(h2, h0)){
         if(!hasW2){
             if(hasRot)
-                w2 = pos + col0 * v2.x + col1 * v2.y + col2 * v2.z;
+                w2 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, v2);
             else
                 w2 = pos + v2;
         }
         if(!hasW0){
             if(hasRot)
-                w0 = pos + col0 * v0.x + col1 * v0.y + col2 * v0.z;
+                w0 = TransformPhysicsDebugLinearColumns(pos, col0, col1, col2, v0);
             else
                 w0 = pos + v0;
         }
@@ -1737,8 +1751,9 @@ void AppendPhysicsDebugHeightfieldLines<TSink : IPhysicsDebugLineSink>(
 
 void EmitPhysicsDebugSdfQuadContour<TSink : IPhysicsDebugLineSink>(
     in VectorSingle xfPos,
-    in VectorSingle xfRot,
-    in VectorSingle localScale,
+    in VectorSingle col0,
+    in VectorSingle col1,
+    in VectorSingle col2,
     in VectorSingle p0,
     in VectorSingle p1,
     in VectorSingle p2,
@@ -1772,8 +1787,8 @@ void EmitPhysicsDebugSdfQuadContour<TSink : IPhysicsDebugLineSink>(
             f32 t = 0.5f;
             if(Abs(VectorSingle(denom)).x > 1.0e-7f)
                 t = Clamp(a / denom, 0.0f, 1.0f);
-            const VectorSingle qLocal = (VectorSingle(pts[ei]) + (VectorSingle(pts[ni]) - VectorSingle(pts[ei])) * t) * localScale;
-            crossings[crossCount] = f32x4(TransformPointValues(xfPos, xfRot, qLocal), 0.0f);
+            const VectorSingle qLocal = VectorSingle(pts[ei]) + (VectorSingle(pts[ni]) - VectorSingle(pts[ei])) * t;
+            crossings[crossCount] = f32x4(TransformPhysicsDebugLinearColumns(xfPos, col0, col1, col2, qLocal), 0.0f);
             ++crossCount;
         }
     }
@@ -2101,11 +2116,19 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
         const usize segCount = chain.segmentCount();
         const f32 radScaled = chain.radius * maxAbsS;
         const VectorSingle capCol(color.x, color.y, color.z, color.w * 0.55f);
+        VectorSingle col0(0.0f);
+        VectorSingle col1(0.0f);
+        VectorSingle col2(0.0f);
+        BuildPhysicsDebugLinearBasis(xfRot, localScale, col0, col1, col2);
+        const VectorSingle firstW = TransformPhysicsDebugLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.vertices[0u], 0.0f));
+        VectorSingle prevW = firstW;
         for(usize si = 0u; si < segCount && !IsPhysicsDebugPhaseFull(sink, budget); ++si){
-            const usize i0 = si;
             const usize i1 = (si + 1u) % vCount;
-            const VectorSingle p0 = TransformPointValues(xfPos, xfRot, VectorSingle(chain.vertices[i0], 0.0f) * localScale);
-            const VectorSingle p1 = TransformPointValues(xfPos, xfRot, VectorSingle(chain.vertices[i1], 0.0f) * localScale);
+            VectorSingle p1 = firstW;
+            if(i1 != 0u)
+                p1 = TransformPhysicsDebugLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.vertices[i1], 0.0f));
+            const VectorSingle p0 = prevW;
+            prevW = p1;
             if(useProjector){
                 const f32 cullR = Vector3Length(p1 - p0).x * 0.5f + radScaled + 0.1f;
                 if(!projector.isSphereVisible((p0 + p1) * 0.5f, cullR))
@@ -2117,12 +2140,11 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
         }
         if(!chain.isLoop && vCount >= 2u && !IsPhysicsDebugPhaseFull(sink, budget)){
             const VectorSingle ghostCol(color.x, color.y, color.z, color.w * 0.40f);
-            const VectorSingle gStartW = TransformPointValues(xfPos, xfRot, VectorSingle(chain.ghostStart, 0.0f) * localScale);
-            const VectorSingle vFirstW = TransformPointValues(xfPos, xfRot, VectorSingle(chain.vertices[0u], 0.0f) * localScale);
-            if(Vector3LengthSq(vFirstW - gStartW).x > 1.0e-6f)
-                AppendPhysicsDebugLine(gStartW, vFirstW, ghostCol, sink, budget);
-            const VectorSingle gEndW = TransformPointValues(xfPos, xfRot, VectorSingle(chain.ghostEnd, 0.0f) * localScale);
-            const VectorSingle vLastW = TransformPointValues(xfPos, xfRot, VectorSingle(chain.vertices[vCount - 1u], 0.0f) * localScale);
+            const VectorSingle gStartW = TransformPhysicsDebugLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.ghostStart, 0.0f));
+            if(Vector3LengthSq(firstW - gStartW).x > 1.0e-6f)
+                AppendPhysicsDebugLine(gStartW, firstW, ghostCol, sink, budget);
+            const VectorSingle gEndW = TransformPhysicsDebugLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.ghostEnd, 0.0f));
+            const VectorSingle vLastW = TransformPhysicsDebugLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.vertices[vCount - 1u], 0.0f));
             if(Vector3LengthSq(gEndW - vLastW).x > 1.0e-6f)
                 AppendPhysicsDebugLine(vLastW, gEndW, ghostCol, sink, budget);
         }
@@ -2146,6 +2168,10 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
         if(IsPhysicsDebugPhaseFull(sink, budget))
             return;
 
+        VectorSingle sdfCol0(0.0f);
+        VectorSingle sdfCol1(0.0f);
+        VectorSingle sdfCol2(0.0f);
+        BuildPhysicsDebugLinearBasis(xfRot, localScale, sdfCol0, sdfCol1, sdfCol2);
         const u32 stepX = Max(cast<u32>(1u), (sdf.dimX - 1u) / 10u);
         const u32 stepY = Max(cast<u32>(1u), (sdf.dimY - 1u) / 10u);
         const u32 stepZ = Max(cast<u32>(1u), (sdf.dimZ - 1u) / 10u);
@@ -2161,9 +2187,6 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
                 const f32 y1 = bMin.y + cs.y * cast<f32>(ny);
                 for(u32 ix = 0u; ix + 1u < sdf.dimX && !IsPhysicsDebugPhaseFull(sink, budget); ix += stepX){
                     const u32 nx = Min(ix + stepX, sdf.dimX - 1u);
-                    const f32 x0 = bMin.x + cs.x * cast<f32>(ix);
-                    const f32 x1 = bMin.x + cs.x * cast<f32>(nx);
-
                     const f32 d000 = sdf.atGrid(ix, iy, iz) - iso;
                     const f32 d100 = sdf.atGrid(nx, iy, iz) - iso;
                     const f32 d110 = sdf.atGrid(nx, ny, iz) - iso;
@@ -2172,28 +2195,51 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
                     const f32 d101 = sdf.atGrid(nx, iy, nz) - iso;
                     const f32 d011 = sdf.atGrid(ix, ny, nz) - iso;
 
-                    EmitPhysicsDebugSdfQuadContour(
-                        xfPos, xfRot, localScale,
-                        VectorSingle(x0, y0, z0, 0.0f), VectorSingle(x1, y0, z0, 0.0f),
-                        VectorSingle(x1, y1, z0, 0.0f), VectorSingle(x0, y1, z0, 0.0f),
-                        d000, d100, d110, d010, color, sink, budget
-                    );
-                    if(IsPhysicsDebugPhaseFull(sink, budget))
-                        return;
-                    EmitPhysicsDebugSdfQuadContour(
-                        xfPos, xfRot, localScale,
-                        VectorSingle(x0, y0, z0, 0.0f), VectorSingle(x1, y0, z0, 0.0f),
-                        VectorSingle(x1, y0, z1, 0.0f), VectorSingle(x0, y0, z1, 0.0f),
-                        d000, d100, d101, d001, color, sink, budget
-                    );
-                    if(IsPhysicsDebugPhaseFull(sink, budget))
-                        return;
-                    EmitPhysicsDebugSdfQuadContour(
-                        xfPos, xfRot, localScale,
-                        VectorSingle(x0, y0, z0, 0.0f), VectorSingle(x0, y1, z0, 0.0f),
-                        VectorSingle(x0, y1, z1, 0.0f), VectorSingle(x0, y0, z1, 0.0f),
-                        d000, d010, d011, d001, color, sink, budget
-                    );
+                    const u32 s000 = cast<u32>(d000 < 0.0f);
+                    const u32 s100 = cast<u32>(d100 < 0.0f);
+                    const u32 s110 = cast<u32>(d110 < 0.0f);
+                    const u32 s010 = cast<u32>(d010 < 0.0f);
+                    const u32 s001 = cast<u32>(d001 < 0.0f);
+                    const u32 s101 = cast<u32>(d101 < 0.0f);
+                    const u32 s011 = cast<u32>(d011 < 0.0f);
+                    const u32 signSum = s000 + s100 + s110 + s010 + s001 + s101 + s011;
+                    if(signSum == 0u || signSum == 7u)
+                        continue;
+
+                    const f32 x0 = bMin.x + cs.x * cast<f32>(ix);
+                    const f32 x1 = bMin.x + cs.x * cast<f32>(nx);
+
+                    const u32 qzSum = s000 + s100 + s110 + s010;
+                    if(qzSum != 0u && qzSum != 4u){
+                        EmitPhysicsDebugSdfQuadContour(
+                            xfPos, sdfCol0, sdfCol1, sdfCol2,
+                            VectorSingle(x0, y0, z0, 0.0f), VectorSingle(x1, y0, z0, 0.0f),
+                            VectorSingle(x1, y1, z0, 0.0f), VectorSingle(x0, y1, z0, 0.0f),
+                            d000, d100, d110, d010, color, sink, budget
+                        );
+                        if(IsPhysicsDebugPhaseFull(sink, budget))
+                            return;
+                    }
+                    const u32 qySum = s000 + s100 + s101 + s001;
+                    if(qySum != 0u && qySum != 4u){
+                        EmitPhysicsDebugSdfQuadContour(
+                            xfPos, sdfCol0, sdfCol1, sdfCol2,
+                            VectorSingle(x0, y0, z0, 0.0f), VectorSingle(x1, y0, z0, 0.0f),
+                            VectorSingle(x1, y0, z1, 0.0f), VectorSingle(x0, y0, z1, 0.0f),
+                            d000, d100, d101, d001, color, sink, budget
+                        );
+                        if(IsPhysicsDebugPhaseFull(sink, budget))
+                            return;
+                    }
+                    const u32 qxSum = s000 + s010 + s011 + s001;
+                    if(qxSum != 0u && qxSum != 4u){
+                        EmitPhysicsDebugSdfQuadContour(
+                            xfPos, sdfCol0, sdfCol1, sdfCol2,
+                            VectorSingle(x0, y0, z0, 0.0f), VectorSingle(x0, y1, z0, 0.0f),
+                            VectorSingle(x0, y1, z1, 0.0f), VectorSingle(x0, y0, z1, 0.0f),
+                            d000, d010, d011, d001, color, sink, budget
+                        );
+                    }
                 }
             }
         }
@@ -4304,6 +4350,7 @@ void AppendEcsForceFieldDebugLineItem<TSink : IPhysicsDebugLineSink>(
 }
 
 void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
+    in EntityID entity,
     in SoftBodyComponent sbc,
     in PhysicsWorld physicsWorld,
     in PhysicsDebugDrawOptions options,
@@ -4320,6 +4367,8 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
     if(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u)
         return;
     const Aabb3D worldAabb = sbc.softBody.computeWorldAabb();
+    scratch.frameSoftBodyAabbCache.insert_or_assign(entity, worldAabb);
+    scratch.frameSoftBodyAabbStepStamp = physicsWorld.m_stepPoseVersion;
     if(useProjector && !projector.isAabbVisible(worldAabb))
         return;
     scratch.seenMeshEdges.beginPass();
@@ -5076,6 +5125,14 @@ void AppendEcsForceFieldComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
     }
 }
 
+void PruneDeadDebugEntityCaches(in World ecsWorld, mut PhysicsDebugDrawScratch scratch){
+    PruneDeadEntityMapKeys<EcsEnvFluidSlotCache>(ecsWorld, scratch.fluidSlotCache, scratch.pruneScratch);
+    PruneDeadEntityMapKeys<FluidVolume>(ecsWorld, scratch.transformedFluidCache, scratch.pruneScratch);
+    PruneDeadEntityMapKeys<EcsEnvForceFieldSlotCache>(ecsWorld, scratch.forceFieldSlotCache, scratch.pruneScratch);
+    PruneDeadEntityMapKeys<ForceField>(ecsWorld, scratch.transformedForceFieldCache, scratch.pruneScratch);
+    PruneDeadEntityMapKeys<EcsResolvedNamedEntityCacheEntry>(ecsWorld, scratch.ragdollSkeletonNameCache, scratch.pruneScratch);
+}
+
 void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
     mut World ecsWorld,
     in PhysicsWorld physicsWorld,
@@ -5088,6 +5145,7 @@ void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
+    PruneDeadDebugEntityCaches(ecsWorld, scratch);
     if(IsPhysicsDebugPhaseFull(sink, budget) && budget.dropped() > 0u)
         return;
     {
@@ -5149,7 +5207,7 @@ void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
     {
         const VectorSingle softCol(0.98f, 0.55f, 0.78f, 0.90f);
         for(in auto row : ecsWorld.view<SoftBodyComponent>()){
-            AppendEcsSoftBodyDebugLineItem(Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, softCol, scratch, sink, budget);
+            AppendEcsSoftBodyDebugLineItem(Get<0>(row), Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, softCol, scratch, sink, budget);
             if(IsPhysicsDebugPhaseFull(sink, budget))
                 break;
         }
@@ -5478,25 +5536,37 @@ void BuildEcsPhysicsDebugLabels(
                 outLabels.push_back(lbl);
         }
     );
+    const b8 reuseSoftAabbCache = (scratch.frameSoftBodyAabbStepStamp == physicsSystem.physicsWorld().m_stepPoseVersion);
     const auto softView = ecsWorld.view<SoftBodyComponent>();
-    softView.each(
-        lambda[in projector, in useProjector, in limit, mut outLabels](in EntityID entity, in SoftBodyComponent sbc) -> void{
-            if(outLabels.size() >= limit || !sbc.enabled || sbc.softBody.particles.empty())
-                return;
-            const Aabb3D box = sbc.softBody.computeWorldAabb();
-            const VectorSingle cen = (VectorSingle(box.lowerBound) + VectorSingle(box.upperBound)) * 0.5f;
-            if(useProjector && !projector.isSphereVisible(cen, 0.5f))
-                return;
-            PhysicsDebugLabel lbl;
-            lbl.worldPosition = f32x4(cen.x, box.upperBound.y + 0.15f, cen.z, 0.0f);
-            lbl.color = f32x4(0.98f, 0.65f, 0.85f, 0.95f);
-            b8 ok = lbl.text.assign("SB ");
-            AppendUnsignedU64Text(lbl.text, cast<u64>(sbc.softBody.particles.size()));
-            ok = lbl.text.append("p") && ok;
-            if(ok)
-                outLabels.push_back(lbl);
+    for(in auto row : softView){
+        if(outLabels.size() >= limit)
+            break;
+        const EntityID entity = Get<0>(row);
+        if(!Get<1>(row).enabled || Get<1>(row).softBody.particles.empty())
+            continue;
+        Aabb3D box;
+        b8 gotCachedBox = false;
+        if(reuseSoftAabbCache){
+            const auto cachedIt = scratch.frameSoftBodyAabbCache.find(entity);
+            if(cachedIt != scratch.frameSoftBodyAabbCache.end()){
+                box = cachedIt.value();
+                gotCachedBox = true;
+            }
         }
-    );
+        if(!gotCachedBox)
+            box = Get<1>(row).softBody.computeWorldAabb();
+        const VectorSingle cen = (VectorSingle(box.lowerBound) + VectorSingle(box.upperBound)) * 0.5f;
+        if(useProjector && !projector.isSphereVisible(cen, 0.5f))
+            continue;
+        PhysicsDebugLabel lbl;
+        lbl.worldPosition = f32x4(cen.x, box.upperBound.y + 0.15f, cen.z, 0.0f);
+        lbl.color = f32x4(0.98f, 0.65f, 0.85f, 0.95f);
+        b8 ok = lbl.text.assign("SB ");
+        AppendUnsignedU64Text(lbl.text, cast<u64>(Get<1>(row).softBody.particles.size()));
+        ok = lbl.text.append("p") && ok;
+        if(ok)
+            outLabels.push_back(lbl);
+    }
     const auto artView = ecsWorld.view<ArticulationComponent>();
     artView.each(
         lambda[in physSysRef, in options, in projector, in useProjector, in limit, mut outLabels](in EntityID entity, in ArticulationComponent ac) -> void{

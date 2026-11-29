@@ -754,6 +754,31 @@ DistanceOutput ShapeDistanceCoreWithSimplexViews(
         && proxyB.scaleMinMargin.w < 0.0f
     ;
 
+    VectorSingle axA(1.0f, 0.0f, 0.0f, 0.0f);
+    VectorSingle ayA(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle azA(0.0f, 0.0f, 1.0f, 0.0f);
+    VectorSingle invAxA(1.0f, 0.0f, 0.0f, 0.0f);
+    VectorSingle invAyA(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle invAzA(0.0f, 0.0f, 1.0f, 0.0f);
+    VectorSingle axB(1.0f, 0.0f, 0.0f, 0.0f);
+    VectorSingle ayB(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle azB(0.0f, 0.0f, 1.0f, 0.0f);
+    VectorSingle invAxB(1.0f, 0.0f, 0.0f, 0.0f);
+    VectorSingle invAyB(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle invAzB(0.0f, 0.0f, 1.0f, 0.0f);
+    if(applyTransforms){
+        QuatToBasisAxes(rotA, axA, ayA, azA);
+        const MatrixSingle invMatA = Transpose(MatrixSingle(axA, ayA, azA));
+        invAxA = invMatA[0u];
+        invAyA = invMatA[1u];
+        invAzA = invMatA[2u];
+        QuatToBasisAxes(rotB, axB, ayB, azB);
+        const MatrixSingle invMatB = Transpose(MatrixSingle(axB, ayB, azB));
+        invAxB = invMatB[0u];
+        invAyB = invMatB[1u];
+        invAzB = invMatB[2u];
+    }
+
     Simplex s;
     if(bothPointClouds && cache.count > 0u && cache.count <= 3u){
         s.count = cast<u32>(cache.count);
@@ -769,8 +794,8 @@ DistanceOutput ShapeDistanceCoreWithSimplexViews(
             VectorSingle wA(ptA.x, ptA.y, ptA.z, 0.0f);
             VectorSingle wB(ptB.x, ptB.y, ptB.z, 0.0f);
             if(applyTransforms){
-                wA = TransformPointValues(posA, rotA, wA);
-                wB = TransformPointValues(posB, rotB, wB);
+                wA = VectorMultiplyAdd(axA, VectorSplatX(wA), VectorMultiplyAdd(ayA, VectorSplatY(wA), VectorMultiplyAdd(azA, VectorSplatZ(wA), posA)));
+                wB = VectorMultiplyAdd(axB, VectorSplatX(wB), VectorMultiplyAdd(ayB, VectorSplatY(wB), VectorMultiplyAdd(azB, VectorSplatZ(wB), posB)));
             }
             s.v[i].wAIndexA = f32x3_u32(wA.x, wA.y, wA.z, cast<u32>(idxA));
             s.v[i].wBIndexB = f32x3_u32(wB.x, wB.y, wB.z, cast<u32>(idxB));
@@ -782,8 +807,8 @@ DistanceOutput ShapeDistanceCoreWithSimplexViews(
         VectorSingle wA = ComputeProxyViewInitialPoint(proxyA);
         VectorSingle wB = ComputeProxyViewInitialPoint(proxyB);
         if(applyTransforms){
-            wA = TransformPointValues(posA, rotA, wA);
-            wB = TransformPointValues(posB, rotB, wB);
+            wA = VectorMultiplyAdd(axA, VectorSplatX(wA), VectorMultiplyAdd(ayA, VectorSplatY(wA), VectorMultiplyAdd(azA, VectorSplatZ(wA), posA)));
+            wB = VectorMultiplyAdd(axB, VectorSplatX(wB), VectorMultiplyAdd(ayB, VectorSplatY(wB), VectorMultiplyAdd(azB, VectorSplatZ(wB), posB)));
         }
         s.v[0u].wAIndexA = f32x3_u32(wA.x, wA.y, wA.z, 0u);
         s.v[0u].wBIndexB = f32x3_u32(wB.x, wB.y, wB.z, 0u);
@@ -820,8 +845,8 @@ DistanceOutput ShapeDistanceCoreWithSimplexViews(
         VectorSingle localDirA = p;
         VectorSingle localDirB = -p;
         if(applyTransforms){
-            localDirA = Vector3InverseRotate(p, rotA);
-            localDirB = Vector3InverseRotate(-p, rotB);
+            localDirA = VectorMultiplyAdd(invAxA, VectorSplatX(p), VectorMultiplyAdd(invAyA, VectorSplatY(p), invAzA * VectorSplatZ(p)));
+            localDirB = VectorMultiplyAdd(invAxB, VectorSplatX(localDirB), VectorMultiplyAdd(invAyB, VectorSplatY(localDirB), invAzB * VectorSplatZ(localDirB)));
         }
 
         u8 idxA = 0xffu;
@@ -842,8 +867,8 @@ DistanceOutput ShapeDistanceCoreWithSimplexViews(
         }
 
         if(applyTransforms){
-            wA = TransformPointValues(posA, rotA, wA);
-            wB = TransformPointValues(posB, rotB, wB);
+            wA = VectorMultiplyAdd(axA, VectorSplatX(wA), VectorMultiplyAdd(ayA, VectorSplatY(wA), VectorMultiplyAdd(azA, VectorSplatZ(wA), posA)));
+            wB = VectorMultiplyAdd(axB, VectorSplatX(wB), VectorMultiplyAdd(ayB, VectorSplatY(wB), VectorMultiplyAdd(azB, VectorSplatZ(wB), posB)));
         }
         const VectorSingle w = VectorSingle(wB - wA, 0.0f);
 

@@ -533,6 +533,11 @@ class VehicleController{
     private Vector<i32> m_cachedWheelAxleIndices;
     private Vector<i32> m_cachedWheelTrackSides;
     private f32x4 m_cachedLocalSideAxis(1.0f, 0.0f, 0.0f, 0.0f);
+    private Vector<f32> m_envWheelSubMaxFrac;
+    private Vector<f32x4> m_envWheelSubWPos;
+    private Vector<f32x4> m_envWheelSubWVel;
+    private Vector<f32> m_envWheelSubMass;
+    private BuoyancySubmersionScratch m_buoyancyScratch;
 
     public b8 attachTrailer(mut PhysicsWorld world, in BodyId inTrailerBodyId, in VectorSingle localHitchChassis, in VectorSingle localHitchTrailer, in f32 swingLimitRad){
         this.detachTrailer(world);
@@ -770,10 +775,11 @@ class VehicleController{
             || this.m_cachedWheelTrackSides.size() != wheelCount
         )
             this.resizeRuntimeScratch(wheelCount);
-        if(this.m_axleAxisNorm.size() != wheelCount)
+        if(this.m_axleAxisNorm.size() != wheelCount){
             this.m_axleAxisNorm.resize(wheelCount);
-        for(usize i = 0u; i < wheelCount; ++i)
-            this.m_axleAxisNorm[i] = f32x4(SafeNormalizeVec3(VectorSingle(this.wheelDefs[i].axleAxis), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f)), 0.0f);
+            for(usize i = 0u; i < wheelCount; ++i)
+                this.m_axleAxisNorm[i] = f32x4(SafeNormalizeVec3(VectorSingle(this.wheelDefs[i].axleAxis), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f)), 0.0f);
+        }
     }
 
     private void refreshPerStepWheelCaches(in usize wheelCount){
@@ -781,8 +787,11 @@ class VehicleController{
         this.m_cachedLocalSideAxis = f32x4(localSide, 0.0f);
         this.m_cachedWheelAxleIndices.resize(wheelCount, 0);
         this.m_cachedWheelTrackSides.resize(wheelCount, 0);
+        if(this.m_axleAxisNorm.size() != wheelCount)
+            this.m_axleAxisNorm.resize(wheelCount);
         for(usize i = 0u; i < wheelCount && i < this.wheelDefs.size(); ++i){
             in VehicleWheelDef wDef = this.wheelDefs[i];
+            this.m_axleAxisNorm[i] = f32x4(SafeNormalizeVec3(VectorSingle(wDef.axleAxis), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f)), 0.0f);
             this.m_cachedWheelAxleIndices[i] = this.resolveWheelAxleIndex(wDef);
             this.m_cachedWheelTrackSides[i] = this.resolveWheelTrackSide(wDef, localSide);
         }
@@ -1097,30 +1106,55 @@ class VehicleController{
     private void coupleTrackedBeltSpeeds(in usize wheelCount, in VectorSingle localSideAxis){
         if(this.engine.archetype != VehicleArchetype::Tracked)
             return;
-        for(i32 pass = 0; pass < 2; ++pass){
-            i32 targetSide = -1;
-            if(pass == 1)
-                targetSide = 1;
-            f32 num = 0.0f;
-            f32 den = 0.0f;
-            for(usize i = 0u; i < wheelCount; ++i){
-                in VehicleWheelDef wDef = this.wheelDefs[i];
-                if(this.resolveWheelTrackSide(wDef, localSideAxis) != targetSide)
-                    continue;
-                const f32 r = Max(0.05f, wDef.wheelRadius);
-                const f32 safeI = Max(0.1f, wDef.wheelInertia);
-                num += (safeI / r) * this.wheelStates[i].angularVelocity;
-                den += safeI / (r * r);
+        f32 numNeg = 0.0f;
+        f32 denNeg = 0.0f;
+        f32 numPos = 0.0f;
+        f32 denPos = 0.0f;
+        const b8 useCachedSides = (this.m_cachedWheelTrackSides.size() >= wheelCount);
+        for(usize i = 0u; i < wheelCount; ++i){
+            in VehicleWheelDef wDef = this.wheelDefs[i];
+            i32 side = 0;
+            if(useCachedSides)
+                side = this.m_cachedWheelTrackSides[i];
+            else
+                side = this.resolveWheelTrackSide(wDef, localSideAxis);
+            if(side != -1 && side != 1)
+                continue;
+            const f32 r = Max(0.05f, wDef.wheelRadius);
+            const f32 safeI = Max(0.1f, wDef.wheelInertia);
+            const f32 wNum = (safeI / r) * this.wheelStates[i].angularVelocity;
+            const f32 wDen = safeI / (r * r);
+            if(side == -1){
+                numNeg += wNum;
+                denNeg += wDen;
             }
-            if(den > 1.0e-6f){
-                const f32 vBelt = num / den;
-                for(usize i = 0u; i < wheelCount; ++i){
-                    in VehicleWheelDef wDef = this.wheelDefs[i];
-                    if(this.resolveWheelTrackSide(wDef, localSideAxis) != targetSide)
-                        continue;
-                    const f32 r = Max(0.05f, wDef.wheelRadius);
-                    this.wheelStates[i].angularVelocity = Clamp(vBelt / r, -400.0f, 400.0f);
-                }
+            else{
+                numPos += wNum;
+                denPos += wDen;
+            }
+        }
+        if(denNeg <= 1.0e-6f && denPos <= 1.0e-6f)
+            return;
+        f32 vBeltNeg = 0.0f;
+        if(denNeg > 1.0e-6f)
+            vBeltNeg = numNeg / denNeg;
+        f32 vBeltPos = 0.0f;
+        if(denPos > 1.0e-6f)
+            vBeltPos = numPos / denPos;
+        for(usize i = 0u; i < wheelCount; ++i){
+            in VehicleWheelDef wDef = this.wheelDefs[i];
+            i32 side = 0;
+            if(useCachedSides)
+                side = this.m_cachedWheelTrackSides[i];
+            else
+                side = this.resolveWheelTrackSide(wDef, localSideAxis);
+            if(side == -1 && denNeg > 1.0e-6f){
+                const f32 r = Max(0.05f, wDef.wheelRadius);
+                this.wheelStates[i].angularVelocity = Clamp(vBeltNeg / r, -400.0f, 400.0f);
+            }
+            else if(side == 1 && denPos > 1.0e-6f){
+                const f32 r = Max(0.05f, wDef.wheelRadius);
+                this.wheelStates[i].angularVelocity = Clamp(vBeltPos / r, -400.0f, 400.0f);
             }
         }
     }
@@ -2623,20 +2657,21 @@ class VehicleController{
                 }
             }
 
-            Vector<f32> wheelSubMaxFrac;
-            Vector<f32x4> wheelSubWPos;
-            Vector<f32x4> wheelSubWVel;
-            Vector<f32> wheelSubMass;
-            wheelSubMaxFrac.assign(wCnt, 0.0f);
-            wheelSubWPos.resize(wCnt);
-            wheelSubWVel.resize(wCnt);
-            wheelSubMass.assign(wCnt, 0.0f);
+            this.m_envWheelSubMaxFrac.assign(wCnt, 0.0f);
+            this.m_envWheelSubWPos.resize(wCnt);
+            this.m_envWheelSubWVel.resize(wCnt);
+            this.m_envWheelSubMass.assign(wCnt, 0.0f);
+            b8 anyWheelSubmerged = false;
 
             for(usize fi = 0u; fi < env.fluids.size(); ++fi){
                 in FluidVolume fv = env.fluids[fi];
                 if(!fv.enabled || !ShouldCollideFilters(this.queryFilter, fv.filter))
                     continue;
                 const VectorSingle n = fv.normalizedSurfaceNormal();
+                Aabb3D fluidBox;
+                const b8 hasFluidBox = TryBuildFluidQueryAabb(fv, n, fluidBox);
+                const VectorSingle fMin(fluidBox.lowerBound);
+                const VectorSingle fMax(fluidBox.upperBound);
                 VectorSingle waveT1(0.0f);
                 VectorSingle waveT2(0.0f);
                 fv.computeSurfaceTangentBasis(n, waveT1, waveT2);
@@ -2649,11 +2684,13 @@ class VehicleController{
                     in VehicleWheelDef wDef = this.wheelDefs[wi];
                     const VectorSingle wPos(this.wheelStates[wi].worldTransform.position);
                     const f32 wr = Max(0.05f, wDef.wheelRadius);
+                    if(hasFluidBox){
+                        const VectorSingle rPad(wr, wr, wr, 0.0f);
+                        if(!AabbOverlapsValues(wPos - rPad, wPos + rPad, fMin, fMax))
+                            continue;
+                    }
                     const f32 ww = Max(0.04f, wDef.wheelWidth);
-                    f32 depth = 0.0f;
-                    VectorSingle flowVel(0.0f);
-                    VectorSingle unusedN(0.0f);
-                    fv.evaluateSurfaceWithWaveBasisTrusted(wPos, n, waveT1, waveT2, env.elapsedTimeSec, false, trustCache, depth, flowVel, unusedN);
+                    const f32 depth = fv.signedDepthWithWaveBasisTrusted(wPos, n, waveT1, waveT2, env.elapsedTimeSec, trustCache);
                     const f32 subFrac = Clamp((depth + wr) / (2.0f * wr), 0.0f, 1.0f);
                     if(subFrac > 1.0e-4f){
                         const f32 dragMul = Max(0.0f, 1.0f - Min(0.95f, dragBaseMul * subFrac));
@@ -2662,6 +2699,10 @@ class VehicleController{
                         if(wDef.attachedToTrailer && hasTrailerBody)
                             oi = 1u;
                         if(ownerDyn[oi]){
+                            f32 evalDepth = depth;
+                            VectorSingle flowVel(0.0f);
+                            VectorSingle unusedN(0.0f);
+                            fv.evaluateSurfaceWithWaveBasisTrusted(wPos, n, waveT1, waveT2, env.elapsedTimeSec, false, trustCache, evalDepth, flowVel, unusedN);
                             const f32 wheelVol = s_Pi * wr * wr * ww;
                             const f32 wheelArea = 2.0f * wr * ww;
                             const f32 wheelShareMass = Max(1.0f, (1.0f / ownerInvMass[oi]) / wheelCountF);
@@ -2678,20 +2719,23 @@ class VehicleController{
                             const VectorSingle netForce = buoyF - vRel * dragScale;
                             if(Vector3LengthSq(netForce).x > 1.0e-8f)
                                 world.applyForceAtPoint(ownerIds[oi], netForce, wPos, true);
-                            if(subFrac > wheelSubMaxFrac[wi]){
-                                wheelSubMaxFrac[wi] = subFrac;
-                                wheelSubWPos[wi] = f32x4(wPos, 0.0f);
-                                wheelSubWVel[wi] = f32x4(wVel, 0.0f);
-                                wheelSubMass[wi] = wheelShareMass * subFrac;
+                            anyWheelSubmerged = true;
+                            if(subFrac > this.m_envWheelSubMaxFrac[wi]){
+                                this.m_envWheelSubMaxFrac[wi] = subFrac;
+                                this.m_envWheelSubWPos[wi] = f32x4(wPos, 0.0f);
+                                this.m_envWheelSubWVel[wi] = f32x4(wVel, 0.0f);
+                                this.m_envWheelSubMass[wi] = wheelShareMass * subFrac;
                             }
                         }
                     }
                 }
             }
-            for(usize wi = 0u; wi < wCnt; ++wi){
-                if(wheelSubMaxFrac[wi] > 1.0e-4f){
-                    const f32 wr = Max(0.05f, this.wheelDefs[wi].wheelRadius);
-                    env.disturbFluidAndEmitSplash(VectorSingle(wheelSubWPos[wi]), VectorSingle(wheelSubWVel[wi]), wr, wheelSubMass[wi], dt);
+            if(anyWheelSubmerged){
+                for(usize wi = 0u; wi < wCnt; ++wi){
+                    if(this.m_envWheelSubMaxFrac[wi] > 1.0e-4f){
+                        const f32 wr = Max(0.05f, this.wheelDefs[wi].wheelRadius);
+                        env.disturbFluidAndEmitSplash(VectorSingle(this.m_envWheelSubWPos[wi]), VectorSingle(this.m_envWheelSubWVel[wi]), wr, this.m_envWheelSubMass[wi], dt);
+                    }
                 }
             }
         }
@@ -2706,7 +2750,6 @@ class VehicleController{
         const b8 hasTrailer = this.trailerBodyId.valid() && world.isValidBody(this.trailerBodyId);
         const VectorSingle grav = world.gravity();
         const f32 invDt = 1.0f / Max(1.0e-5f, dt);
-        BuoyancySubmersionScratch subScratch;
         for(usize fi = 0u; fi < env.fluids.size(); ++fi){
             in FluidVolume fl = env.fluids[fi];
             if(!fl.enabled)
@@ -2716,9 +2759,9 @@ class VehicleController{
             VectorSingle waveT2(0.0f);
             fl.computeSurfaceTangentBasis(surfNorm, waveT1, waveT2);
             const b8 trustCache = fl.isPreparedCacheValidForBatch(surfNorm);
-            ApplyFluidVolumeToSingleBodyPrepared(world, this.chassisBodyId, fl, surfNorm, waveT1, waveT2, grav, env.elapsedTimeSec, invDt, trustCache, subScratch);
+            ApplyFluidVolumeToSingleBodyPrepared(world, this.chassisBodyId, fl, surfNorm, waveT1, waveT2, grav, env.elapsedTimeSec, invDt, trustCache, this.m_buoyancyScratch);
             if(hasTrailer)
-                ApplyFluidVolumeToSingleBodyPrepared(world, this.trailerBodyId, fl, surfNorm, waveT1, waveT2, grav, env.elapsedTimeSec, invDt, trustCache, subScratch);
+                ApplyFluidVolumeToSingleBodyPrepared(world, this.trailerBodyId, fl, surfNorm, waveT1, waveT2, grav, env.elapsedTimeSec, invDt, trustCache, this.m_buoyancyScratch);
         }
         b8 chassisGravSub = false;
         b8 trailerGravSub = false;

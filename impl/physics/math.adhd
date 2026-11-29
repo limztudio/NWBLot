@@ -151,6 +151,10 @@ VectorSingle Matrix3MulVec(in MatrixSingle m, in VectorSingle v){
     return VectorSingle(t[0u] * v.x + t[1u] * v.y + t[2u] * v.z, 0.0f);
 }
 
+VectorSingle Matrix3SymMulVec(in MatrixSingle m, in VectorSingle v){
+    return VectorSingle(m[0u] * v.x + m[1u] * v.y + m[2u] * v.z, 0.0f);
+}
+
 MatrixSingle Matrix3Mul(in MatrixSingle a, in MatrixSingle b){
     const VectorSingle b0 = b[0u];
     const VectorSingle b1 = b[1u];
@@ -767,30 +771,29 @@ void BuildFlatBvh(
     }
 }
 
+const Array<f32x4, 8u> s_LockAxisMasks = Array<f32x4, 8u>(
+    f32x4(1.0f, 1.0f, 1.0f, 0.0f),
+    f32x4(0.0f, 1.0f, 1.0f, 0.0f),
+    f32x4(1.0f, 0.0f, 1.0f, 0.0f),
+    f32x4(0.0f, 0.0f, 1.0f, 0.0f),
+    f32x4(1.0f, 1.0f, 0.0f, 0.0f),
+    f32x4(0.0f, 1.0f, 0.0f, 0.0f),
+    f32x4(1.0f, 0.0f, 0.0f, 0.0f),
+    f32x4(0.0f, 0.0f, 0.0f, 0.0f)
+);
+
 VectorSingle ApplyLinearLocks(in VectorSingle v, in u32 flags){
-    f32 x = v.x;
-    f32 y = v.y;
-    f32 z = v.z;
-    if((flags & cast<u32>(BodyFlags::LockLinearX)) != 0u)
-        x = 0.0f;
-    if((flags & cast<u32>(BodyFlags::LockLinearY)) != 0u)
-        y = 0.0f;
-    if((flags & cast<u32>(BodyFlags::LockLinearZ)) != 0u)
-        z = 0.0f;
-    return VectorSingle(x, y, z, 0.0f);
+    const u32 maskBits = flags & 7u;
+    if(maskBits == 0u)
+        return VectorSingle(v, 0.0f);
+    return VectorSingle(v * VectorSingle(s_LockAxisMasks[maskBits]), 0.0f);
 }
 
 VectorSingle ApplyAngularLocks(in VectorSingle w, in u32 flags){
-    f32 x = w.x;
-    f32 y = w.y;
-    f32 z = w.z;
-    if((flags & cast<u32>(BodyFlags::LockAngularX)) != 0u)
-        x = 0.0f;
-    if((flags & cast<u32>(BodyFlags::LockAngularY)) != 0u)
-        y = 0.0f;
-    if((flags & cast<u32>(BodyFlags::LockAngularZ)) != 0u)
-        z = 0.0f;
-    return VectorSingle(x, y, z, 0.0f);
+    const u32 maskBits = (flags >> 3u) & 7u;
+    if(maskBits == 0u)
+        return VectorSingle(w, 0.0f);
+    return VectorSingle(w * VectorSingle(s_LockAxisMasks[maskBits]), 0.0f);
 }
 
 void ComputeAnisotropicFrictionBasisAndScales(

@@ -810,10 +810,15 @@ class DynamicTree{
     public void rebuildOptimalCompact(mut Vector<u32> outOldToNewProxyId){
         outOldToNewProxyId.clear();
         outOldToNewProxyId.resize(this.m_nodes.size(), s_NullIndex);
+        const usize estLeaves = this.m_nodeCount / 2u + 1u;
         Vector<u32> leafOldIds;
         Vector<TreeNode> leafNodes;
         Vector<f32x4> leafCentroids;
         Vector<u32> leafOrder;
+        leafOldIds.reserve(estLeaves);
+        leafNodes.reserve(estLeaves);
+        leafCentroids.reserve(estLeaves);
+        leafOrder.reserve(estLeaves);
         for(usize ni = 0u; ni < this.m_nodes.size(); ++ni){
             in TreeNode n = this.m_nodes[ni];
             if(n.height == 0 && n.isLeaf()){
@@ -850,6 +855,7 @@ class DynamicTree{
         this.m_nodes.clear();
         this.m_nodes.resize(totalNodes);
         Vector<DynamicTreeBuildTask> tasks;
+        tasks.reserve(leafCount);
         DynamicTreeBuildTask rootTask;
         rootTask.nodeIdx = 0u;
         rootTask.parentIdx = s_NullIndex;

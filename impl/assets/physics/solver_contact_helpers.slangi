@@ -66,7 +66,7 @@ void nwbPhysicsClearIslandContactWarmStartLds(
 }
 #endif
 
-void nwbPhysicsExportContactImpulses(const uint constraintIdx, const uint constraintSlot, const uint outSlot, const bool hasRolling, const bool hasHitEvents){
+void nwbPhysicsExportContactImpulses(const uint constraintIdx, const uint constraintSlot, const uint outSlot, const bool hasRolling, const bool hasHitEvents, const bool skipTotalImp){
     NwbPhysicsGpuContactImpulseOut outImp;
 #ifdef NWB_PHYSICS_USE_LDS_CONTACT_IMPULSES
     const uint ldsIdx = constraintIdx - g_NwbPhysicsLdsContactOffset;
@@ -80,7 +80,7 @@ void nwbPhysicsExportContactImpulses(const uint constraintIdx, const uint constr
 #else
     const float4 normImp = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].normalImpulses;
     const uint totalImpSlot = asuint(g_NwbPhysicsPushConstants.gravitySpeculative.x);
-    const float4 totalImp = g_NwbPhysicsFloat4Buffers[totalImpSlot][constraintIdx];
+    const float4 totalImp = skipTotalImp ? normImp : g_NwbPhysicsFloat4Buffers[totalImpSlot][constraintIdx];
     const float4 rollMeta = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].rollingImpulsePad;
     const float2 ft = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].tangentMassFriction.zw;
     const float twist = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].centerBTwistImpulse.w;
@@ -1127,11 +1127,12 @@ void nwbPhysicsSolveContactVelocity(
     float4 normImp = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].normalImpulses;
     const uint totalImpSlot = asuint(g_NwbPhysicsPushConstants.gravitySpeculative.x);
     const bool isFirstSubstep = (flags & NWB_PHYSICS_SOLVER_FLAG_FIRST_SUBSTEP) != 0u;
+    const bool trackTotalImp = ((flags & NWB_PHYSICS_SOLVER_FLAG_SKIP_TOTAL_IMPULSE) == 0u);
     float4 totalImp = float4(0.0f, 0.0f, 0.0f, 0.0f);
-    if(useBias && !isFirstSubstep)
+    if(trackTotalImp && useBias && !isFirstSubstep)
         totalImp = g_NwbPhysicsFloat4Buffers[totalImpSlot][constraintIdx];
     bool normImpDirty = false;
-    bool totalImpDirty = useBias && isFirstSubstep;
+    bool totalImpDirty = trackTotalImp && useBias && isFirstSubstep;
 #endif
 
     bool anyApplied = false;
@@ -1263,7 +1264,7 @@ void nwbPhysicsSolveContactVelocity(
 #else
     if(normImpDirty)
         g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].normalImpulses = normImp;
-    if(useBias && totalImpDirty)
+    if(trackTotalImp && useBias && totalImpDirty)
         g_NwbPhysicsFloat4Buffers[totalImpSlot][constraintIdx] = totalImp;
     const float4 tmf = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].tangentMassFriction;
     const float2 oldF = tmf.zw;
@@ -1406,7 +1407,7 @@ void nwbPhysicsSolveSingleContact(
     const bool hasRolling
 ){
     if(mode == NWB_PHYSICS_SOLVER_MODE_EXPORT_IMPULSES){
-        nwbPhysicsExportContactImpulses(constraintIdx, constraintSlot, g_NwbPhysicsPushConstants.slots1.y, hasRolling, (flags & NWB_PHYSICS_SOLVER_FLAG_HAS_HIT_EVENTS) != 0u);
+        nwbPhysicsExportContactImpulses(constraintIdx, constraintSlot, g_NwbPhysicsPushConstants.slots1.y, hasRolling, (flags & NWB_PHYSICS_SOLVER_FLAG_HAS_HIT_EVENTS) != 0u, (flags & NWB_PHYSICS_SOLVER_FLAG_SKIP_TOTAL_IMPULSE) != 0u);
         return;
     }
     if(mode == NWB_PHYSICS_SOLVER_MODE_WARM_START){

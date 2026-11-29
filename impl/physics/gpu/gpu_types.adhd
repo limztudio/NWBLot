@@ -428,6 +428,9 @@ extern const u32 s_GpuSolverFlagFusedColors;
 [cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_SOLVER_FLAG_BLOCK_SOLVER")]
 extern const u32 s_GpuSolverFlagBlockSolver;
 
+[cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_SOLVER_FLAG_SKIP_TOTAL_IMPULSE")]
+extern const u32 s_GpuSolverFlagSkipTotalImpulse;
+
 [cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_RES_WIDE_COLOR_COUNT")]
 extern const u32 s_GpuResWideColorCount;
 
@@ -448,6 +451,12 @@ extern const u32 s_GpuResIndirectRestFusedSlot;
 
 [cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_RES_INDIRECT_WAKE_BODIES_SLOT")]
 extern const u32 s_GpuResIndirectWakeBodiesSlot;
+
+[cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_RES_INDIRECT_WAKE_HOP_SLOT")]
+extern const u32 s_GpuResIndirectWakeHopSlot;
+
+[cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_RES_INDIRECT_SLEEP_HOP_SLOT")]
+extern const u32 s_GpuResIndirectSleepHopSlot;
 
 [cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_RES_INDIRECT_UINT_COUNT")]
 extern const u32 s_GpuResIndirectUintCount;
@@ -723,12 +732,12 @@ class GpuPhysicsBodyPose{
 [align(16)]
 class GpuPhysicsBodySim{
     public f32x4 positionInvMass(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 invInertiaWorld0(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 invInertiaWorld1(0.0f, 0.0f, 1.0f, 0.0f);
     public f32x4 rotation(0.0f, 0.0f, 0.0f, 1.0f);
     public f32x4 forceLinearDamping(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 torqueAngularDamping(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 localCenterMinExtent(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 invInertiaWorld0(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 invInertiaWorld1(0.0f, 0.0f, 1.0f, 0.0f);
     public f32x4 invInertiaLocal0(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 invInertiaLocal1(0.0f, 0.0f, 0.0f, 0.0f);
 }
@@ -911,8 +920,7 @@ class GpuPhysicsWarmCacheEntry{
     public u32x4 keyMeta(s_NullIndex, s_NullIndex, 0u, 0u);
     public u32x4 featureIds(0u, 0u, 0u, 0u);
     public f32x4 normalImpulses(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 fricTwist(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 rollingImpulsePad(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 fricRoll(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
 [align(16)]
@@ -1037,8 +1045,8 @@ static_assert(offset_of<GpuPhysicsBodyPose>(originPad) == 0u, "BodyPose.originPa
 static_assert(offset_of<GpuPhysicsBodyPose>(rotation) == 16u, "BodyPose.rotation offset mismatch");
 static_assert(offset_of<GpuPhysicsBodyPose>(sweepDispFlags) == 32u, "BodyPose.sweepDispFlags offset mismatch");
 static_assert(offset_of<GpuPhysicsBodySim>(positionInvMass) == 0u, "BodySim.positionInvMass offset mismatch");
-static_assert(offset_of<GpuPhysicsBodySim>(localCenterMinExtent) == 64u, "BodySim.localCenterMinExtent offset mismatch");
-static_assert(offset_of<GpuPhysicsBodySim>(invInertiaWorld0) == 80u, "BodySim.invInertiaWorld0 offset mismatch");
+static_assert(offset_of<GpuPhysicsBodySim>(invInertiaWorld0) == 16u, "BodySim.invInertiaWorld0 offset mismatch");
+static_assert(offset_of<GpuPhysicsBodySim>(localCenterMinExtent) == 96u, "BodySim.localCenterMinExtent offset mismatch");
 static_assert(offset_of<GpuPhysicsBodySim>(invInertiaLocal0) == 112u, "BodySim.invInertiaLocal0 offset mismatch");
 static_assert(offset_of<GpuPhysicsBodyOut>(positionSleepTime) == 0u, "BodyOut.positionSleepTime offset mismatch");
 static_assert(offset_of<GpuPhysicsBodyOut>(rotation) == 16u, "BodyOut.rotation offset mismatch");

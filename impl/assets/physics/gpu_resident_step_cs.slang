@@ -714,28 +714,40 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
                 }
             }
         }
-        s_ToiRedT[lane] = localBestT;
-        s_ToiRedPi[lane] = localBestPi;
-        s_ToiRedFallback[lane] = localHasFb;
-        s_ToiRedFbShapeA[lane] = localFbShapeA;
-        s_ToiRedFbShapeB[lane] = localFbShapeB;
+        const uint waveCount = (NWB_PHYSICS_WORKGROUP_SIZE + WaveGetLaneCount() - 1u) / WaveGetLaneCount();
+        const uint waveLane = WaveGetLaneIndex();
+        const uint waveIdx = lane / WaveGetLaneCount();
+        const float wBestT = WaveActiveMin(localBestT);
+        const uint matchPi = (localBestPi != NWB_PHYSICS_INVALID_INDEX && localBestT == wBestT) ? localBestPi : NWB_PHYSICS_INVALID_INDEX;
+        const uint wBestPi = WaveActiveMin(matchPi);
+        const uint wHasFb = WaveActiveAnyTrue(localHasFb != 0u) ? 1u : 0u;
+        const uint fbLane = WaveActiveMin((localHasFb != 0u) ? waveLane : NWB_PHYSICS_WORKGROUP_SIZE);
+        const uint safeFbLane = min(fbLane, WaveGetLaneCount() - 1u);
+        const uint wFbA = WaveReadLaneAt(localFbShapeA, safeFbLane);
+        const uint wFbB = WaveReadLaneAt(localFbShapeB, safeFbLane);
+        if(waveLane == 0u){
+            s_ToiRedT[waveIdx] = wBestT;
+            s_ToiRedPi[waveIdx] = wBestPi;
+            s_ToiRedFallback[waveIdx] = wHasFb;
+            s_ToiRedFbShapeA[waveIdx] = wFbA;
+            s_ToiRedFbShapeB[waveIdx] = wFbB;
+        }
         GroupMemoryBarrierWithGroupSync();
 
-        [unroll] for(uint stride = (NWB_PHYSICS_WORKGROUP_SIZE >> 1u); stride > 0u; stride >>= 1u){
-            if(lane < stride){
-                const float otherT = s_ToiRedT[lane + stride];
-                const uint otherPi = s_ToiRedPi[lane + stride];
-                if(otherPi != NWB_PHYSICS_INVALID_INDEX && (s_ToiRedPi[lane] == NWB_PHYSICS_INVALID_INDEX || otherT < s_ToiRedT[lane] || (otherT == s_ToiRedT[lane] && otherPi < s_ToiRedPi[lane]))){
-                    s_ToiRedT[lane] = otherT;
-                    s_ToiRedPi[lane] = otherPi;
+        if(lane == 0u){
+            for(uint wi = 1u; wi < waveCount; ++wi){
+                const float otherT = s_ToiRedT[wi];
+                const uint otherPi = s_ToiRedPi[wi];
+                if(otherPi != NWB_PHYSICS_INVALID_INDEX && (s_ToiRedPi[0] == NWB_PHYSICS_INVALID_INDEX || otherT < s_ToiRedT[0] || (otherT == s_ToiRedT[0] && otherPi < s_ToiRedPi[0]))){
+                    s_ToiRedT[0] = otherT;
+                    s_ToiRedPi[0] = otherPi;
                 }
-                if(s_ToiRedFallback[lane] == 0u && s_ToiRedFallback[lane + stride] != 0u){
-                    s_ToiRedFallback[lane] = 1u;
-                    s_ToiRedFbShapeA[lane] = s_ToiRedFbShapeA[lane + stride];
-                    s_ToiRedFbShapeB[lane] = s_ToiRedFbShapeB[lane + stride];
+                if(s_ToiRedFallback[0] == 0u && s_ToiRedFallback[wi] != 0u){
+                    s_ToiRedFallback[0] = 1u;
+                    s_ToiRedFbShapeA[0] = s_ToiRedFbShapeA[wi];
+                    s_ToiRedFbShapeB[0] = s_ToiRedFbShapeB[wi];
                 }
             }
-            GroupMemoryBarrierWithGroupSync();
         }
 
         if(lane == 0u){

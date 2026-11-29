@@ -1241,8 +1241,7 @@ b8 RebuildCompoundShapeBvh(
         return false;
 
     const usize count = compound.children.size();
-    Vector<Aabb3D> childBoxes;
-    childBoxes.resize(count);
+    compound.childLocalAabbs.resize(count);
     compound.bvhChildOrder.resize(count);
     compound.nodes.clear();
 
@@ -1275,14 +1274,14 @@ b8 RebuildCompoundShapeBvh(
             cMin,
             cMax
         );
-        childBoxes[i] = Aabb3D(cMin, cMax);
+        compound.childLocalAabbs[i] = Aabb3D(cMin, cMax);
         compound.bvhChildOrder[i] = cast<u32>(i);
         totalMin = Min(totalMin, cMin);
         totalMax = Max(totalMax, cMax);
     }
 
     compound.localAabb = Aabb3D(totalMin, totalMax);
-    BuildAabbBvhRecursive(compound.nodes, Span<Aabb3D>(childBoxes), 4u, compound.bvhChildOrder, 0u, count, 0u);
+    BuildAabbBvhRecursive(compound.nodes, Span<Aabb3D>(compound.childLocalAabbs), 4u, compound.bvhChildOrder, 0u, count, 0u);
     compound.cachedBuoyancyVolume = -1.0f;
     return !compound.nodes.empty();
 }
@@ -3494,9 +3493,13 @@ void CollideScaledMeshAndMeshDualBvh(
     VectorSingle relPosBtoA(0.0f);
     VectorSingle relRotBtoA(0.0f, 0.0f, 0.0f, 1.0f);
     RelativeTransformValues(posA, rotA, posB, rotB, relPosBtoA, relRotBtoA);
-    const VectorSingle absRotX = Abs(Vector3Rotate(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), relRotBtoA));
-    const VectorSingle absRotY = Abs(Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), relRotBtoA));
-    const VectorSingle absRotZ = Abs(Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), relRotBtoA));
+    VectorSingle axBtoA(0.0f);
+    VectorSingle ayBtoA(0.0f);
+    VectorSingle azBtoA(0.0f);
+    QuatToBasisAxes(relRotBtoA, axBtoA, ayBtoA, azBtoA);
+    const VectorSingle absRotX = Abs(axBtoA);
+    const VectorSingle absRotY = Abs(ayBtoA);
+    const VectorSingle absRotZ = Abs(azBtoA);
     VectorSingle relPosAtoB(0.0f);
     VectorSingle relRotAtoB(0.0f, 0.0f, 0.0f, 1.0f);
     RelativeTransformValues(posB, rotB, posA, rotA, relPosAtoB, relRotAtoB);
@@ -3531,7 +3534,7 @@ void CollideScaledMeshAndMeshDualBvh(
             TransformAabbByScaleValues(bMinLocal, bMaxLocal, scaleB, bMinLocal, bMaxLocal);
         VectorSingle bInAMin(0.0f);
         VectorSingle bInAMax(0.0f);
-        TransformLocalAabbValuesWithAbsAxes(bMinLocal, bMaxLocal, relPosBtoA, relRotBtoA, absRotX, absRotY, absRotZ, bInAMin, bInAMax);
+        TransformAabbValuesWithBasis(bMinLocal, bMaxLocal, relPosBtoA, axBtoA, ayBtoA, azBtoA, absRotX, absRotY, absRotZ, bInAMin, bInAMax);
         if(!AabbOverlapsValues(aMin - padVec, aMax + padVec, bInAMin, bInAMax))
             continue;
 
@@ -5070,6 +5073,7 @@ void CollideCompoundWithUnwrappedLeafMulti(
         VectorSingle bInAMin(0.0f);
         VectorSingle bInAMax(0.0f);
         TransformLocalAabbValuesToWorld(bMinWorldLocal, bMaxWorldLocal, maxDistance + s_LinearSlop, relPosBtoA, relRotBtoA, bInAMin, bInAMax);
+        const b8 hasChildAabbsA = (compA.childLocalAabbs.size() == compA.children.size());
 
         stack.push(0u);
         u32 nodeIdx = 0u;
@@ -5087,6 +5091,14 @@ void CollideCompoundWithUnwrappedLeafMulti(
                 for(u32 oi = firstOrder; oi < endOrder; ++oi){
                     const u32 childIdx = compA.bvhChildOrder[oi];
                     in CompoundSubShape sub = compA.children[childIdx];
+                    if(hasChildAabbsA){
+                        VectorSingle cMinA(compA.childLocalAabbs[childIdx].lowerBound, 0.0f);
+                        VectorSingle cMaxA(compA.childLocalAabbs[childIdx].upperBound, 0.0f);
+                        if(w.scaled)
+                            TransformAabbByScaleValues(cMinA, cMaxA, curScaleA, cMinA, cMaxA);
+                        if(!AabbOverlapsValues(cMinA, cMaxA, bInAMin, bInAMax))
+                            continue;
+                    }
                     u32 effTopSub = w.topSubIdx;
                     if(effTopSub == s_NullIndex)
                         effTopSub = childIdx;
@@ -5238,10 +5250,16 @@ void CollideCompoundPairWithScaleMulti(
         VectorSingle relPosBtoA(0.0f);
         VectorSingle relRotBtoA(0.0f, 0.0f, 0.0f, 1.0f);
         RelativeTransformValues(curPosA, curRotA, curPosB, curRotB, relPosBtoA, relRotBtoA);
-        const VectorSingle absRotX = Abs(Vector3Rotate(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), relRotBtoA));
-        const VectorSingle absRotY = Abs(Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), relRotBtoA));
-        const VectorSingle absRotZ = Abs(Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), relRotBtoA));
+        VectorSingle axBtoA(0.0f);
+        VectorSingle ayBtoA(0.0f);
+        VectorSingle azBtoA(0.0f);
+        QuatToBasisAxes(relRotBtoA, axBtoA, ayBtoA, azBtoA);
+        const VectorSingle absRotX = Abs(axBtoA);
+        const VectorSingle absRotY = Abs(ayBtoA);
+        const VectorSingle absRotZ = Abs(azBtoA);
         const VectorSingle padVec(maxDistance + s_LinearSlop);
+        const b8 hasChildAabbsA = (compA.childLocalAabbs.size() == compA.children.size());
+        const b8 hasChildAabbsB = (compB.childLocalAabbs.size() == compB.children.size());
 
         stack.push(u32x2u(0u, 0u));
         u32x2u pair(0u, 0u);
@@ -5259,7 +5277,7 @@ void CollideCompoundPairWithScaleMulti(
 
             VectorSingle bInAMin(0.0f);
             VectorSingle bInAMax(0.0f);
-            TransformLocalAabbValuesWithAbsAxes(bMin, bMax, relPosBtoA, relRotBtoA, absRotX, absRotY, absRotZ, bInAMin, bInAMax);
+            TransformAabbValuesWithBasis(bMin, bMax, relPosBtoA, axBtoA, ayBtoA, azBtoA, absRotX, absRotY, absRotZ, bInAMin, bInAMax);
             if(!AabbOverlapsValues(aMin - padVec, aMax + padVec, bInAMin, bInAMax))
                 continue;
 
@@ -5271,6 +5289,16 @@ void CollideCompoundPairWithScaleMulti(
                 for(u32 oA = firstA; oA < endA; ++oA){
                     const u32 childIdxA = compA.bvhChildOrder[oA];
                     in CompoundSubShape subA = compA.children[childIdxA];
+                    VectorSingle childAMin = aMin;
+                    VectorSingle childAMax = aMax;
+                    if(hasChildAabbsA){
+                        childAMin = VectorSingle(compA.childLocalAabbs[childIdxA].lowerBound, 0.0f);
+                        childAMax = VectorSingle(compA.childLocalAabbs[childIdxA].upperBound, 0.0f);
+                        if(item.scaledA)
+                            TransformAabbByScaleValues(childAMin, childAMax, curScaleA, childAMin, childAMax);
+                        if(!AabbOverlapsValues(childAMin - padVec, childAMax + padVec, bInAMin, bInAMax))
+                            continue;
+                    }
                     u32 effTopA = item.topSubA;
                     if(effTopA == s_NullIndex)
                         effTopA = childIdxA;
@@ -5293,6 +5321,8 @@ void CollideCompoundPairWithScaleMulti(
                     if(!ResolveCompoundSubShape(subA, item.scaledA, curScaleA, curPosA, curRotA, scaledShapes, hullShapes, cTypeA, cG0A, cG1A, cIdxA, cEffScA, cEffInvScA, cIsScA, cPosA, cRotA, cUseBakedA, cHullPtsA, cHullRA))
                         continue;
 
+                    const VectorSingle paddedChildAMin = childAMin - padVec;
+                    const VectorSingle paddedChildAMax = childAMax + padVec;
                     for(u32 oB = firstB; oB < endB; ++oB){
                         const u32 childIdxB = compB.bvhChildOrder[oB];
                         in CompoundSubShape subB = compB.children[childIdxB];
@@ -5304,6 +5334,17 @@ void CollideCompoundPairWithScaleMulti(
                             continue;
                         if(hasSubFilter && !subShapeFilter.value()(shapeIdB, effTopB, s_NullIndex))
                             continue;
+                        if(hasChildAabbsB){
+                            VectorSingle childBMin(compB.childLocalAabbs[childIdxB].lowerBound, 0.0f);
+                            VectorSingle childBMax(compB.childLocalAabbs[childIdxB].upperBound, 0.0f);
+                            if(item.scaledB)
+                                TransformAabbByScaleValues(childBMin, childBMax, curScaleB, childBMin, childBMax);
+                            VectorSingle childBInAMin(0.0f);
+                            VectorSingle childBInAMax(0.0f);
+                            TransformAabbValuesWithBasis(childBMin, childBMax, relPosBtoA, axBtoA, ayBtoA, azBtoA, absRotX, absRotY, absRotZ, childBInAMin, childBInAMax);
+                            if(!AabbOverlapsValues(paddedChildAMin, paddedChildAMax, childBInAMin, childBInAMax))
+                                continue;
+                        }
 
                         ShapeType cTypeB = ShapeType::kCount;
                         VectorSingle cG0B(0.0f);

@@ -415,11 +415,13 @@ float nwbPhysicsSubsysFluidWaveOffset(
     return waveAmp * (sV.x * cV.y);
 }
 
-void nwbPhysicsSubsysFluidEvalSurface(
+void nwbPhysicsSubsysFluidEvalSurfaceWithBasis(
     const NwbPhysicsGpuFluidVolume fl,
     const uint gerstnerWaveSlot,
     const float3 pos,
     const float3 surfN,
+    const float3 waveT1,
+    const float3 waveT2,
     const float timeSec,
     out float outDepth,
     out float3 outFlowVel,
@@ -428,9 +430,6 @@ void nwbPhysicsSubsysFluidEvalSurface(
     const uint shapeType = asuint(fl.boundsMinShape.w);
     outFlowVel = fl.flowVelLinDrag.xyz;
     outSurfNormal = surfN;
-    float3 waveT1;
-    float3 waveT2;
-    nwbPhysicsComputeTangentBasis(surfN, waveT1, waveT2);
 
     if(shapeType == 0u){
         float3 slope;
@@ -531,6 +530,22 @@ void nwbPhysicsSubsysFluidEvalSurface(
     const float boxWaveOff = nwbPhysicsSubsysFluidWaveOffset(fl, pos, waveT1, waveT2, timeSec, boxSlope);
     outDepth = (bMax.y + boxWaveOff) - pos.y;
     outSurfNormal = nwbPhysicsSafeNormal(float3(0.0f, 1.0f, 0.0f) - boxSlope, surfN);
+}
+
+void nwbPhysicsSubsysFluidEvalSurface(
+    const NwbPhysicsGpuFluidVolume fl,
+    const uint gerstnerWaveSlot,
+    const float3 pos,
+    const float3 surfN,
+    const float timeSec,
+    out float outDepth,
+    out float3 outFlowVel,
+    out float3 outSurfNormal
+){
+    float3 waveT1;
+    float3 waveT2;
+    nwbPhysicsComputeTangentBasis(surfN, waveT1, waveT2);
+    nwbPhysicsSubsysFluidEvalSurfaceWithBasis(fl, gerstnerWaveSlot, pos, surfN, waveT1, waveT2, timeSec, outDepth, outFlowVel, outSurfNormal);
 }
 
 bool nwbPhysicsSubsysFluidCoarseMayOverlap(
@@ -1297,6 +1312,10 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const float boundRadius = length(localH) + 1.0e-3f;
         const float areaEst = 2.0f * (localH.x * localH.z + localH.x * localH.y + localH.y * localH.z);
 
+        const float3 bodyXAxis = nwbPhysicsQuatRotate(float3(1.0f, 0.0f, 0.0f), sim.rotation);
+        const float3 bodyYAxis = nwbPhysicsQuatRotate(float3(0.0f, 1.0f, 0.0f), sim.rotation);
+        const float3 bodyZAxis = nwbPhysicsQuatRotate(float3(0.0f, 0.0f, 1.0f), sim.rotation);
+
         float3 addForce = float3(0.0f, 0.0f, 0.0f);
         float3 addTorque = float3(0.0f, 0.0f, 0.0f);
         [loop] for(uint fli = 0u; fli < fluidCount; ++fli){
@@ -1308,22 +1327,26 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
             const float3 surfN = nwbPhysicsSafeNormal(fl.surfaceNormalOffset.xyz, float3(0.0f, 1.0f, 0.0f));
             if(!nwbPhysicsSubsysFluidCoarseMayOverlap(fl, gerstnerSlot, sim.positionInvMass.xyz, surfN, boundRadius))
                 continue;
+            float3 waveT1;
+            float3 waveT2;
+            nwbPhysicsComputeTangentBasis(surfN, waveT1, waveT2);
             float sumFrac = 0.0f;
             float3 cobAccum = float3(0.0f, 0.0f, 0.0f);
             float3 flowAccum = float3(0.0f, 0.0f, 0.0f);
             float3 normAccum = float3(0.0f, 0.0f, 0.0f);
             [loop] for(uint oi = 0u; oi < 8u; ++oi){
-                const float3 octSign = float3(
+                const float3 octOffset = float3(
                     ((oi & 1u) != 0u) ? 0.5f : -0.5f,
                     ((oi & 2u) != 0u) ? 0.5f : -0.5f,
                     ((oi & 4u) != 0u) ? 0.5f : -0.5f
-                );
-                const float3 sampleP = sim.positionInvMass.xyz + nwbPhysicsQuatRotate(octSign * localH, sim.rotation);
+                ) * localH;
+                const float3 sampleP = sim.positionInvMass.xyz + bodyXAxis * octOffset.x + bodyYAxis * octOffset.y + bodyZAxis * octOffset.z;
                 float sampleD = 0.0f;
                 float3 sampleFlow = float3(0.0f, 0.0f, 0.0f);
                 float3 sampleNorm = surfN;
-                nwbPhysicsSubsysFluidEvalSurface(fl, gerstnerSlot, sampleP, surfN, timeSec, sampleD, sampleFlow, sampleNorm);
-                const float sampleHalfH = max(0.5f * dot(abs(nwbPhysicsQuatInvRotate(sampleNorm, sim.rotation)), localH), 1.0e-4f);
+                nwbPhysicsSubsysFluidEvalSurfaceWithBasis(fl, gerstnerSlot, sampleP, surfN, waveT1, waveT2, timeSec, sampleD, sampleFlow, sampleNorm);
+                const float3 normLocal = float3(dot(sampleNorm, bodyXAxis), dot(sampleNorm, bodyYAxis), dot(sampleNorm, bodyZAxis));
+                const float sampleHalfH = max(0.5f * dot(abs(normLocal), localH), 1.0e-4f);
                 const float sampleFrac = clamp((sampleD + sampleHalfH) / (2.0f * sampleHalfH), 0.0f, 1.0f);
                 sumFrac += sampleFrac;
                 cobAccum += sampleP * sampleFrac;
@@ -1691,30 +1714,40 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const uint pSlot = g_NwbPhysicsPushConstants.slots0.x;
         const uint dcSlot = g_NwbPhysicsPushConstants.slots0.y;
         const float invDt2 = g_NwbPhysicsPushConstants.deltaTime;
+        const bool resetLambda = (flags & 1u) != 0u;
         NwbPhysicsGpuSoftDistConstraint dc = g_NwbPhysicsSoftDistConstraintBuffers[dcSlot][idx];
+        const float prevLambda = resetLambda ? 0.0f : dc.restCompLambdaPad.z;
         const uint i0 = dc.indices.x;
         const uint i1 = dc.indices.y;
-        if(i0 == i1)
+        if(i0 == i1){
+            if(resetLambda)
+                g_NwbPhysicsSoftDistConstraintBuffers[dcSlot][idx].restCompLambdaPad.z = 0.0f;
             return;
+        }
         const float4 p0 = g_NwbPhysicsFloat4Buffers[pSlot][i0];
         const float4 p1 = g_NwbPhysicsFloat4Buffers[pSlot][i1];
         const float w0 = max(p0.w, 0.0f);
         const float w1 = max(p1.w, 0.0f);
         const float wSum = w0 + w1;
-        if(wSum <= 1.0e-12f)
+        if(wSum <= 1.0e-12f){
+            if(resetLambda)
+                g_NwbPhysicsSoftDistConstraintBuffers[dcSlot][idx].restCompLambdaPad.z = 0.0f;
             return;
+        }
         const float3 diff = p0.xyz - p1.xyz;
         const float dSq = dot(diff, diff);
-        if(dSq <= 1.0e-16f)
+        if(dSq <= 1.0e-16f){
+            if(resetLambda)
+                g_NwbPhysicsSoftDistConstraintBuffers[dcSlot][idx].restCompLambdaPad.z = 0.0f;
             return;
+        }
         const float invD = rsqrt(dSq);
         const float d = dSq * invD;
         const float3 n = diff * invD;
         const float cVal = d - dc.restCompLambdaPad.x;
         const float alphaTilde = dc.restCompLambdaPad.y * invDt2;
-        const float dLambda = (-cVal - alphaTilde * dc.restCompLambdaPad.z) / (wSum + alphaTilde);
-        dc.restCompLambdaPad.z += dLambda;
-        g_NwbPhysicsSoftDistConstraintBuffers[dcSlot][idx].restCompLambdaPad.z = dc.restCompLambdaPad.z;
+        const float dLambda = (-cVal - alphaTilde * prevLambda) / (wSum + alphaTilde);
+        g_NwbPhysicsSoftDistConstraintBuffers[dcSlot][idx].restCompLambdaPad.z = prevLambda + dLambda;
         if(w0 > 0.0f)
             g_NwbPhysicsFloat4Buffers[pSlot][i0].xyz = p0.xyz + n * (dLambda * w0);
         if(w1 > 0.0f)
@@ -1726,7 +1759,9 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const uint pSlot = g_NwbPhysicsPushConstants.slots0.x;
         const uint vcSlot = g_NwbPhysicsPushConstants.slots0.y;
         const float invDt2 = g_NwbPhysicsPushConstants.deltaTime;
+        const bool resetLambda = (flags & 1u) != 0u;
         NwbPhysicsGpuSoftVolConstraint vc = g_NwbPhysicsSoftVolConstraintBuffers[vcSlot][idx];
+        const float prevLambda = resetLambda ? 0.0f : vc.restCompLambdaPad.z;
         const float4 p0 = g_NwbPhysicsFloat4Buffers[pSlot][vc.indices.x];
         const float4 p1 = g_NwbPhysicsFloat4Buffers[pSlot][vc.indices.y];
         const float4 p2 = g_NwbPhysicsFloat4Buffers[pSlot][vc.indices.z];
@@ -1744,14 +1779,16 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const float3 g3 = cross(x1 - x0, x2 - x0) * (1.0f / 6.0f);
         const float3 g0 = -(g1 + g2 + g3);
         const float denomGrad = w0 * dot(g0, g0) + w1 * dot(g1, g1) + w2 * dot(g2, g2) + w3 * dot(g3, g3);
-        if(denomGrad <= 1.0e-12f)
+        if(denomGrad <= 1.0e-12f){
+            if(resetLambda)
+                g_NwbPhysicsSoftVolConstraintBuffers[vcSlot][idx].restCompLambdaPad.z = 0.0f;
             return;
+        }
         const float vol = dot(x1 - x0, g1);
         const float cVal = vol - vc.restCompLambdaPad.x;
         const float alphaTilde = vc.restCompLambdaPad.y * invDt2;
-        const float dLambda = (-cVal - alphaTilde * vc.restCompLambdaPad.z) / (denomGrad + alphaTilde);
-        vc.restCompLambdaPad.z += dLambda;
-        g_NwbPhysicsSoftVolConstraintBuffers[vcSlot][idx].restCompLambdaPad.z = vc.restCompLambdaPad.z;
+        const float dLambda = (-cVal - alphaTilde * prevLambda) / (denomGrad + alphaTilde);
+        g_NwbPhysicsSoftVolConstraintBuffers[vcSlot][idx].restCompLambdaPad.z = prevLambda + dLambda;
         if(w0 > 0.0f) g_NwbPhysicsFloat4Buffers[pSlot][vc.indices.x].xyz = x0 + g0 * (dLambda * w0);
         if(w1 > 0.0f) g_NwbPhysicsFloat4Buffers[pSlot][vc.indices.y].xyz = x1 + g1 * (dLambda * w1);
         if(w2 > 0.0f) g_NwbPhysicsFloat4Buffers[pSlot][vc.indices.z].xyz = x2 + g2 * (dLambda * w2);
@@ -1763,7 +1800,9 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const uint pSlot = g_NwbPhysicsPushConstants.slots0.x;
         const uint bcSlot = g_NwbPhysicsPushConstants.slots0.y;
         const float invDt2 = g_NwbPhysicsPushConstants.deltaTime;
+        const bool resetLambda = (flags & 1u) != 0u;
         NwbPhysicsGpuSoftBendConstraint bc = g_NwbPhysicsSoftBendConstraintBuffers[bcSlot][idx];
+        const float prevLambda = resetLambda ? 0.0f : bc.restAngleCompLambdaPad.z;
         const float4 p0 = g_NwbPhysicsFloat4Buffers[pSlot][bc.indices.x];
         const float4 p1 = g_NwbPhysicsFloat4Buffers[pSlot][bc.indices.y];
         const float4 p2 = g_NwbPhysicsFloat4Buffers[pSlot][bc.indices.z];
@@ -1772,8 +1811,11 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const float w1 = max(p1.w, 0.0f);
         const float w2 = max(p2.w, 0.0f);
         const float w3 = max(p3.w, 0.0f);
-        if(w0 + w1 + w2 + w3 <= 1.0e-12f)
+        if(w0 + w1 + w2 + w3 <= 1.0e-12f){
+            if(resetLambda)
+                g_NwbPhysicsSoftBendConstraintBuffers[bcSlot][idx].restAngleCompLambdaPad.z = 0.0f;
             return;
+        }
 
         const float3 x0 = p0.xyz;
         const float3 x1 = p1.xyz;
@@ -1781,8 +1823,11 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const float3 x3 = p3.xyz;
         const float3 e = x1 - x0;
         const float eLenSq = dot(e, e);
-        if(eLenSq <= 1.0e-12f)
+        if(eLenSq <= 1.0e-12f){
+            if(resetLambda)
+                g_NwbPhysicsSoftBendConstraintBuffers[bcSlot][idx].restAngleCompLambdaPad.z = 0.0f;
             return;
+        }
         const float eInv = rsqrt(eLenSq);
         const float eLen = eLenSq * eInv;
         const float3 eHat = e * eInv;
@@ -1791,8 +1836,11 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const float3 n2Raw = cross(x3 - x0, e);
         const float a1Sq = dot(n1Raw, n1Raw);
         const float a2Sq = dot(n2Raw, n2Raw);
-        if(a1Sq <= 1.0e-12f || a2Sq <= 1.0e-12f)
+        if(a1Sq <= 1.0e-12f || a2Sq <= 1.0e-12f){
+            if(resetLambda)
+                g_NwbPhysicsSoftBendConstraintBuffers[bcSlot][idx].restAngleCompLambdaPad.z = 0.0f;
             return;
+        }
         const float a1Inv = rsqrt(a1Sq);
         const float a2Inv = rsqrt(a2Sq);
         const float a1 = a1Sq * a1Inv;
@@ -1819,11 +1867,13 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
 
         const float denom = w0 * dot(q0, q0) + w1 * dot(q1, q1) + w2 * dot(q2, q2) + w3 * dot(q3, q3);
         const float alphaTilde = bc.restAngleCompLambdaPad.y * invDt2;
-        if(denom + alphaTilde <= 1.0e-12f)
+        if(denom + alphaTilde <= 1.0e-12f){
+            if(resetLambda)
+                g_NwbPhysicsSoftBendConstraintBuffers[bcSlot][idx].restAngleCompLambdaPad.z = 0.0f;
             return;
-        const float dLambda = (-cVal - alphaTilde * bc.restAngleCompLambdaPad.z) / (denom + alphaTilde);
-        bc.restAngleCompLambdaPad.z += dLambda;
-        g_NwbPhysicsSoftBendConstraintBuffers[bcSlot][idx].restAngleCompLambdaPad.z = bc.restAngleCompLambdaPad.z;
+        }
+        const float dLambda = (-cVal - alphaTilde * prevLambda) / (denom + alphaTilde);
+        g_NwbPhysicsSoftBendConstraintBuffers[bcSlot][idx].restAngleCompLambdaPad.z = prevLambda + dLambda;
         if(w0 > 0.0f) g_NwbPhysicsFloat4Buffers[pSlot][bc.indices.x].xyz = x0 + q0 * (dLambda * w0);
         if(w1 > 0.0f) g_NwbPhysicsFloat4Buffers[pSlot][bc.indices.y].xyz = x1 + q1 * (dLambda * w1);
         if(w2 > 0.0f) g_NwbPhysicsFloat4Buffers[pSlot][bc.indices.z].xyz = x2 + q2 * (dLambda * w2);

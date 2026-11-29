@@ -15988,8 +15988,8 @@ void VerifyPhysicsEdgeCases_Wave3EcsAssetsDebugDrawAndSoftBodyMesh(){
 
 void VerifyPhysicsEdgeCases_Wave4GpuParityAndFixes(){
     {
-        EXPECT_EQ(size_of<GpuPhysicsWarmCacheEntry>(), cast<usize>(80u));
-        EXPECT_EQ(s_GpuWarmCacheEntryBytes, 80u);
+        EXPECT_EQ(size_of<GpuPhysicsWarmCacheEntry>(), cast<usize>(64u));
+        EXPECT_EQ(s_GpuWarmCacheEntryBytes, 64u);
         EXPECT_EQ(s_GpuJointFlagBroken, 0x80u);
     }
 

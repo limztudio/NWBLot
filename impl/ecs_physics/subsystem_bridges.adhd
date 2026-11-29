@@ -499,13 +499,15 @@ void TransformForceFieldScalarsOnlyInto(
     ApplyForceFieldWorldTransform(src, applyTransform, xf, worldScale, resolvedFilter, dst);
 }
 
-void ResolveEcsCachedFluidVolume(
+b8 ResolveEcsCachedFluidVolumeWithTarget(
     in EntityID ent,
     in FluidVolume srcVolume,
     in b8 applyTransform,
     in Transform3D xf,
     in VectorSingle worldScale,
     in Filter resolvedFilter,
+    in b8 targetIsEnvScratch,
+    in b8 copyWaveGridOnHit,
     mut EcsEnvFluidSlotCache slotCache,
     mut FluidVolume outFluid
 ){
@@ -514,6 +516,7 @@ void ResolveEcsCachedFluidVolume(
         || (EcsTransformsNearlyEqual(slotCache.poseTransform, xf) && EcsVec4NearlyEqual(VectorSingle(slotCache.poseScale), worldScale, 1.0e-5f));
     if(
         slotCache.valid
+        && slotCache.cachedIntoEnvScratch == targetIsEnvScratch
         && slotCache.entity == ent
         && slotCache.hasPose == applyTransform
         && poseMatch
@@ -524,28 +527,45 @@ void ResolveEcsCachedFluidVolume(
     ){
         if(srcVolume.hasSurfaceCallback())
             outFluid.copySurfaceCallbackFrom(srcVolume);
-        if(srcVolume.hasDynamicWaveGrid()){
+        if(copyWaveGridOnHit && srcVolume.hasDynamicWaveGrid()){
             outFluid.waveHeights = srcVolume.waveHeights;
             outFluid.waveVelocities = srcVolume.waveVelocities;
         }
-        return;
+        return true;
     }
 
     TransformFluidVolumeInto(srcVolume, applyTransform, xf, worldScale, resolvedFilter, outFluid);
     slotCache.entity = ent;
     slotCache.valid = true;
     slotCache.hasPose = applyTransform;
+    slotCache.cachedIntoEnvScratch = targetIsEnvScratch;
     slotCache.poseTransform = xf;
     slotCache.poseScale = f32x4(worldScale, 0.0f);
     slotCache.resolvedFilter = resolvedFilter;
     slotCache.contentSig = contentSig;
+    return false;
+}
+
+void ResolveEcsCachedFluidVolume(
+    in EntityID ent,
+    in FluidVolume srcVolume,
+    in b8 applyTransform,
+    in Transform3D xf,
+    in VectorSingle worldScale,
+    in Filter resolvedFilter,
+    mut EcsEnvFluidSlotCache slotCache,
+    mut FluidVolume outFluid
+){
+    ResolveEcsCachedFluidVolumeWithTarget(ent, srcVolume, applyTransform, xf, worldScale, resolvedFilter, false, true, slotCache, outFluid);
 }
 
 void PrepareEcsTransformedFluidVolumeCached(
     in EntityID ent,
-    in FluidVolumeComponent fvc,
     in b8 hasAnyPhysicsParents,
     in CollisionLayerMatrix collisionLayerMatrix,
+    in b8 targetIsEnvScratch,
+    in b8 canSwapWaveGrid,
+    mut FluidVolumeComponent fvc,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut EcsEnvFluidSlotCache slotCache,
@@ -554,16 +574,32 @@ void PrepareEcsTransformedFluidVolumeCached(
     EcsWorldPose pose;
     const b8 hasPose = ResolveEcsSubsystemWorldPoseCached(ent, hasAnyPhysicsParents, world, poseCache, pose);
     const Filter resolvedFilter = ResolveEcsNamedLayerFilter(fvc.volume.filter, fvc.collisionLayer, collisionLayerMatrix);
-    ResolveEcsCachedFluidVolume(ent, fvc.volume, hasPose, pose.transform, VectorSingle(pose.scale), resolvedFilter, slotCache, outFluid);
+    const b8 cacheHit = ResolveEcsCachedFluidVolumeWithTarget(
+        ent,
+        fvc.volume,
+        hasPose,
+        pose.transform,
+        VectorSingle(pose.scale),
+        resolvedFilter,
+        targetIsEnvScratch,
+        !canSwapWaveGrid,
+        slotCache,
+        outFluid
+    );
+    if(cacheHit && canSwapWaveGrid && fvc.volume.hasDynamicWaveGrid()){
+        fvc.volume.waveHeights.swap(outFluid.waveHeights);
+        fvc.volume.waveVelocities.swap(outFluid.waveVelocities);
+    }
 }
 
-void ResolveEcsCachedForceField(
+void ResolveEcsCachedForceFieldWithTarget(
     in EntityID ent,
     in ForceField srcField,
     in b8 applyTransform,
     in Transform3D xf,
     in VectorSingle worldScale,
     in Filter resolvedFilter,
+    in b8 targetIsEnvScratch,
     mut EcsEnvForceFieldSlotCache slotCache,
     mut ForceField outField
 ){
@@ -573,6 +609,7 @@ void ResolveEcsCachedForceField(
         || (EcsTransformsNearlyEqual(slotCache.poseTransform, xf) && EcsVec4NearlyEqual(VectorSingle(slotCache.poseScale), worldScale, 1.0e-5f));
     const b8 sameVectorGrid =
         slotCache.valid
+        && slotCache.cachedIntoEnvScratch == targetIsEnvScratch
         && slotCache.entity == ent
         && slotCache.vectorFieldRevision == vfRev
         && outField.vectorFieldDimX == srcField.vectorFieldDimX
@@ -598,6 +635,7 @@ void ResolveEcsCachedForceField(
     slotCache.entity = ent;
     slotCache.valid = true;
     slotCache.hasPose = applyTransform;
+    slotCache.cachedIntoEnvScratch = targetIsEnvScratch;
     slotCache.poseTransform = xf;
     slotCache.poseScale = f32x4(worldScale, 0.0f);
     slotCache.resolvedFilter = resolvedFilter;
@@ -605,11 +643,25 @@ void ResolveEcsCachedForceField(
     slotCache.contentSig = contentSig;
 }
 
+void ResolveEcsCachedForceField(
+    in EntityID ent,
+    in ForceField srcField,
+    in b8 applyTransform,
+    in Transform3D xf,
+    in VectorSingle worldScale,
+    in Filter resolvedFilter,
+    mut EcsEnvForceFieldSlotCache slotCache,
+    mut ForceField outField
+){
+    ResolveEcsCachedForceFieldWithTarget(ent, srcField, applyTransform, xf, worldScale, resolvedFilter, false, slotCache, outField);
+}
+
 void PrepareEcsTransformedForceFieldCached(
     in EntityID ent,
     in ForceFieldComponent ffc,
     in b8 hasAnyPhysicsParents,
     in CollisionLayerMatrix collisionLayerMatrix,
+    in b8 targetIsEnvScratch,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut EcsEnvForceFieldSlotCache slotCache,
@@ -618,7 +670,7 @@ void PrepareEcsTransformedForceFieldCached(
     EcsWorldPose pose;
     const b8 hasPose = ResolveEcsSubsystemWorldPoseCached(ent, hasAnyPhysicsParents, world, poseCache, pose);
     const Filter resolvedFilter = ResolveEcsNamedLayerFilter(ffc.field.filter, ffc.collisionLayer, collisionLayerMatrix);
-    ResolveEcsCachedForceField(ent, ffc.field, hasPose, pose.transform, VectorSingle(pose.scale), resolvedFilter, slotCache, outField);
+    ResolveEcsCachedForceFieldWithTarget(ent, ffc.field, hasPose, pose.transform, VectorSingle(pose.scale), resolvedFilter, targetIsEnvScratch, slotCache, outField);
 }
 
 BodyId ResolveEntityOwnPhysicsBody(
@@ -1202,11 +1254,26 @@ void WriteWorldJointTransformsToSkeleton(
         if(poseOpt.has_value()){
             mut SkeletonPoseComponent pose = poseOpt.value();
             if(ValidSkeletonPoseTopology(pose)){
-                scratch.skeletonModelJointsScratch.clear();
-                const Expected<u32> built = TryBuildStoredJointPaletteVectorFromSkeletonPose(pose, scratch.skeletonModelJointsScratch);
-                if(built.has_value() && scratch.skeletonModelJointsScratch.size() == pose.localJoints.size()){
-                    const usize jc = scratch.skeletonModelJointsScratch.size();
-                    scratch.skeletonMappedMaskScratch.assign(jc, 0u);
+                const usize jc = pose.localJoints.size();
+                scratch.skeletonMappedMaskScratch.assign(jc, 0u);
+                usize uniqueMappedCount = 0u;
+                for(usize k = 0u; k < mappedJointIndices.size(); ++k){
+                    const u32 jIdx = mappedJointIndices[k];
+                    if(cast<usize>(jIdx) < jc && scratch.skeletonMappedMaskScratch[cast<usize>(jIdx)] == 0u){
+                        scratch.skeletonMappedMaskScratch[cast<usize>(jIdx)] = 1u;
+                        ++uniqueMappedCount;
+                    }
+                }
+                b8 builtOk = true;
+                if(uniqueMappedCount < jc){
+                    scratch.skeletonModelJointsScratch.clear();
+                    const Expected<u32> built = TryBuildStoredJointPaletteVectorFromSkeletonPose(pose, scratch.skeletonModelJointsScratch);
+                    builtOk = built.has_value() && scratch.skeletonModelJointsScratch.size() == jc;
+                }
+                else{
+                    scratch.skeletonModelJointsScratch.resize(jc, SkeletonJointMatrix(MatrixIdentity()));
+                }
+                if(builtOk){
                     for(usize k = 0u; k < mappedJointIndices.size(); ++k){
                         const u32 jIdx = mappedJointIndices[k];
                         if(cast<usize>(jIdx) >= jc)
@@ -1214,6 +1281,8 @@ void WriteWorldJointTransformsToSkeleton(
                         scratch.skeletonModelJointsScratch[cast<usize>(jIdx)] = WorldTransformToSkeletonJointMatrix(mappedWorldTransforms[k], skelPos, skelRot, skelInvRot, invSkelScale);
                         scratch.skeletonMappedMaskScratch[cast<usize>(jIdx)] = 1u;
                     }
+                    scratch.skeletonParentInvScratch.resize(jc, SkeletonJointMatrix(MatrixIdentity()));
+                    scratch.skeletonParentInvValidScratch.assign(jc, 0u);
                     for(usize j = 0u; j < jc; ++j){
                         const u32 pIdx = pose.parentJoints[j];
                         if(scratch.skeletonMappedMaskScratch[j] != 0u){
@@ -1221,9 +1290,21 @@ void WriteWorldJointTransformsToSkeleton(
                                 pose.localJoints[j] = scratch.skeletonModelJointsScratch[j];
                             }
                             else{
-                                const MatrixSingle pMat(scratch.skeletonModelJointsScratch[cast<usize>(pIdx)]);
-                                if(IsInvertibleAffineJointMatrix3x4(pMat, s_SkeletonJointDeterminantEpsilon))
-                                    pose.localJoints[j] = SkeletonJointMatrix(Mul(Inverse(pMat), MatrixSingle(scratch.skeletonModelJointsScratch[j])));
+                                const usize pU = cast<usize>(pIdx);
+                                u8 invState = scratch.skeletonParentInvValidScratch[pU];
+                                if(invState == 0u){
+                                    const MatrixSingle pMat(scratch.skeletonModelJointsScratch[pU]);
+                                    if(IsInvertibleAffineJointMatrix3x4(pMat, s_SkeletonJointDeterminantEpsilon)){
+                                        scratch.skeletonParentInvScratch[pU] = SkeletonJointMatrix(Inverse(pMat));
+                                        invState = 1u;
+                                    }
+                                    else{
+                                        invState = 2u;
+                                    }
+                                    scratch.skeletonParentInvValidScratch[pU] = invState;
+                                }
+                                if(invState == 1u)
+                                    pose.localJoints[j] = SkeletonJointMatrix(Mul(MatrixSingle(scratch.skeletonParentInvScratch[pU]), MatrixSingle(scratch.skeletonModelJointsScratch[j])));
                             }
                         }
                         else if(pIdx != s_SkeletonInvalidJointIndex){
@@ -1640,6 +1721,7 @@ void StepEcsTransformedFluidVolume(
     in b8 hasAnyPhysicsParents,
     in CollisionLayerMatrix collisionLayerMatrix,
     in b8 useSlotCache,
+    in b8 targetIsEnvScratch,
     mut World world,
     mut PhysicsWorld physicsWorld,
     mut CpuTaskScheduler scheduler,
@@ -1649,8 +1731,9 @@ void StepEcsTransformedFluidVolume(
     mut FluidVolumeComponent fvc,
     mut FluidVolume targetFluid
 ){
+    const b8 canSwapWaveGrid = useSlotCache && !targetIsEnvScratch;
     if(useSlotCache)
-        PrepareEcsTransformedFluidVolumeCached(ent, fvc, hasAnyPhysicsParents, collisionLayerMatrix, world, scratch.writeBackPoseCache, slotCache, targetFluid);
+        PrepareEcsTransformedFluidVolumeCached(ent, hasAnyPhysicsParents, collisionLayerMatrix, targetIsEnvScratch, canSwapWaveGrid, fvc, world, scratch.writeBackPoseCache, slotCache, targetFluid);
     else
         PrepareEcsTransformedFluidVolume(ent, fvc, hasAnyPhysicsParents, collisionLayerMatrix, world, scratch.writeBackPoseCache, targetFluid);
     StepFluidVolumeWithEventsWithScheduler(
@@ -1667,8 +1750,14 @@ void StepEcsTransformedFluidVolume(
         scratch.ecsFluidReconcileScratch
     );
     if(targetFluid.hasDynamicWaveGrid()){
-        fvc.volume.waveHeights = targetFluid.waveHeights;
-        fvc.volume.waveVelocities = targetFluid.waveVelocities;
+        if(canSwapWaveGrid){
+            fvc.volume.waveHeights.swap(targetFluid.waveHeights);
+            fvc.volume.waveVelocities.swap(targetFluid.waveVelocities);
+        }
+        else{
+            fvc.volume.waveHeights = targetFluid.waveHeights;
+            fvc.volume.waveVelocities = targetFluid.waveVelocities;
+        }
     }
 }
 
@@ -1680,6 +1769,7 @@ void StepEcsTransformedForceField(
     in b8 hasAnyPhysicsParents,
     in CollisionLayerMatrix collisionLayerMatrix,
     in b8 useSlotCache,
+    in b8 targetIsEnvScratch,
     in u32 gravEpoch,
     mut World world,
     mut PhysicsWorld physicsWorld,
@@ -1689,7 +1779,7 @@ void StepEcsTransformedForceField(
     mut ForceField targetField
 ){
     if(useSlotCache)
-        PrepareEcsTransformedForceFieldCached(ent, ffc, hasAnyPhysicsParents, collisionLayerMatrix, world, scratch.writeBackPoseCache, slotCache, targetField);
+        PrepareEcsTransformedForceFieldCached(ent, ffc, hasAnyPhysicsParents, collisionLayerMatrix, targetIsEnvScratch, world, scratch.writeBackPoseCache, slotCache, targetField);
     else
         PrepareEcsTransformedForceField(ent, ffc, hasAnyPhysicsParents, collisionLayerMatrix, world, scratch.writeBackPoseCache, targetField);
     ApplyForceFieldWithSchedulerEpoch(physicsWorld, targetField, activeTimeSec, dt, scheduler, gravEpoch);
@@ -1711,7 +1801,7 @@ void CollectEcsPhysicsEnvironment(
     if(fluidCount > 0u){
         scratch.envFluidEntitiesScratch.reserve(fluidCount);
         fluidView.each(
-            lambda[in hasAnyPhysicsParents, in collisionLayerMatrix, mut world, mut scratch, mut envScratch, mut activeFluidCount](in EntityID ent, in FluidVolumeComponent fvc) -> void{
+            lambda[in hasAnyPhysicsParents, in collisionLayerMatrix, mut world, mut scratch, mut envScratch, mut activeFluidCount](in EntityID ent, mut FluidVolumeComponent fvc) -> void{
                 if(!fvc.enabled || !fvc.volume.enabled)
                     return;
                 const usize slotIdx = activeFluidCount;
@@ -1722,9 +1812,11 @@ void CollectEcsPhysicsEnvironment(
                     scratch.envFluidSlotCache.resize(slotIdx + 1u);
                 PrepareEcsTransformedFluidVolumeCached(
                     ent,
-                    fvc,
                     hasAnyPhysicsParents,
                     collisionLayerMatrix,
+                    true,
+                    false,
+                    fvc,
                     world,
                     scratch.writeBackPoseCache,
                     scratch.envFluidSlotCache[slotIdx],
@@ -1756,6 +1848,7 @@ void CollectEcsPhysicsEnvironment(
                     ffc,
                     hasAnyPhysicsParents,
                     collisionLayerMatrix,
+                    true,
                     world,
                     scratch.writeBackPoseCache,
                     scratch.envForceFieldSlotCache[slotIdx],
@@ -3113,10 +3206,6 @@ void StepEcsPhysicsSubsystemBridges(
         if(!cacheEnvFields){
             envScratch.fluids.clear();
             envScratch.forceFields.clear();
-            if(fluidCandidateCount != 1u)
-                scratch.envFluidSlotCache.clear();
-            if(fieldCandidateCount != 1u)
-                scratch.envForceFieldSlotCache.clear();
         }
         usize activeFluidCount = 0u;
         usize activeFieldCount = 0u;
@@ -3124,12 +3213,9 @@ void StepEcsPhysicsSubsystemBridges(
             f32 activeTimeSec = envScratch.elapsedTimeSec;
             b8 advancedEnvTime = false;
             if(hasFluids){
-                const b8 singleFluidCache = !cacheEnvFields && (fluidCandidateCount == 1u);
-                if(singleFluidCache && scratch.envFluidSlotCache.empty())
-                    scratch.envFluidSlotCache.resize(1u);
                 scratch.envFluidEntitiesScratch.reserve(fluidCandidateCount);
                 fluidView.each(
-                    lambda[in dt, in hasAnyPhysicsParents, in collisionLayerMatrix, in cacheEnvFields, in singleFluidCache, mut world, mut physicsWorld, mut scheduler, mut envScratch, mut scratch, mut activeTimeSec, mut advancedEnvTime, mut activeFluidCount](in EntityID ent, mut FluidVolumeComponent fvc) -> void{
+                    lambda[in dt, in hasAnyPhysicsParents, in collisionLayerMatrix, in cacheEnvFields, mut world, mut physicsWorld, mut scheduler, mut envScratch, mut scratch, mut activeTimeSec, mut advancedEnvTime, mut activeFluidCount](in EntityID ent, mut FluidVolumeComponent fvc) -> void{
                         if(!fvc.enabled || !fvc.volume.enabled)
                             return;
                         if(!advancedEnvTime){
@@ -3139,35 +3225,28 @@ void StepEcsPhysicsSubsystemBridges(
                         }
                         scratch.seenFluidIdsThisStep.insert(ent.id);
                         scratch.activeFluidEntitiesById.insert_or_assign(ent.id, ent);
+                        const usize slotIdx = activeFluidCount;
+                        ++activeFluidCount;
+                        if(slotIdx >= scratch.envFluidSlotCache.size())
+                            scratch.envFluidSlotCache.resize(slotIdx + 1u);
                         if(cacheEnvFields){
-                            const usize slotIdx = activeFluidCount;
-                            ++activeFluidCount;
                             if(slotIdx >= envScratch.fluids.size())
                                 envScratch.fluids.resize(slotIdx + 1u);
-                            if(slotIdx >= scratch.envFluidSlotCache.size())
-                                scratch.envFluidSlotCache.resize(slotIdx + 1u);
-                            StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, world, physicsWorld, scheduler, envScratch, scratch, scratch.envFluidSlotCache[slotIdx], fvc, envScratch.fluids[slotIdx]);
+                            StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, true, world, physicsWorld, scheduler, envScratch, scratch, scratch.envFluidSlotCache[slotIdx], fvc, envScratch.fluids[slotIdx]);
                             scratch.envFluidEntitiesScratch.push_back(ent);
                         }
                         else{
-                            if(singleFluidCache){
-                                StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, world, physicsWorld, scheduler, envScratch, scratch, scratch.envFluidSlotCache[0u], fvc, scratch.fluidStepScratch);
-                            }
-                            else{
-                                EcsEnvFluidSlotCache dummyFluidSlot;
-                                StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, false, world, physicsWorld, scheduler, envScratch, scratch, dummyFluidSlot, fvc, scratch.fluidStepScratch);
-                            }
+                            if(slotIdx >= scratch.envFluidStepScratch.size())
+                                scratch.envFluidStepScratch.resize(slotIdx + 1u);
+                            StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, false, world, physicsWorld, scheduler, envScratch, scratch, scratch.envFluidSlotCache[slotIdx], fvc, scratch.envFluidStepScratch[slotIdx]);
                         }
                     }
                 );
             }
             if(hasFields){
                 const u32 gravEpoch = ResetWorldForceFieldGravityOverrideEpoch(physicsWorld);
-                const b8 singleFieldCache = !cacheEnvFields && (fieldCandidateCount == 1u);
-                if(singleFieldCache && scratch.envForceFieldSlotCache.empty())
-                    scratch.envForceFieldSlotCache.resize(1u);
                 fieldView.each(
-                    lambda[in dt, in hasAnyPhysicsParents, in collisionLayerMatrix, in cacheEnvFields, in singleFieldCache, in gravEpoch, mut world, mut physicsWorld, mut scheduler, mut envScratch, mut scratch, mut activeTimeSec, mut advancedEnvTime, mut activeFieldCount](in EntityID ent, in ForceFieldComponent ffc) -> void{
+                    lambda[in dt, in hasAnyPhysicsParents, in collisionLayerMatrix, in cacheEnvFields, in gravEpoch, mut world, mut physicsWorld, mut scheduler, mut envScratch, mut scratch, mut activeTimeSec, mut advancedEnvTime, mut activeFieldCount](in EntityID ent, in ForceFieldComponent ffc) -> void{
                         if(!ffc.enabled || !ffc.field.enabled)
                             return;
                         if(!advancedEnvTime){
@@ -3175,23 +3254,19 @@ void StepEcsPhysicsSubsystemBridges(
                             activeTimeSec = envScratch.elapsedTimeSec;
                             advancedEnvTime = true;
                         }
+                        const usize slotIdx = activeFieldCount;
+                        ++activeFieldCount;
+                        if(slotIdx >= scratch.envForceFieldSlotCache.size())
+                            scratch.envForceFieldSlotCache.resize(slotIdx + 1u);
                         if(cacheEnvFields){
-                            const usize slotIdx = activeFieldCount;
-                            ++activeFieldCount;
                             if(slotIdx >= envScratch.forceFields.size())
                                 envScratch.forceFields.resize(slotIdx + 1u);
-                            if(slotIdx >= scratch.envForceFieldSlotCache.size())
-                                scratch.envForceFieldSlotCache.resize(slotIdx + 1u);
-                            StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, gravEpoch, world, physicsWorld, scheduler, scratch, scratch.envForceFieldSlotCache[slotIdx], envScratch.forceFields[slotIdx]);
+                            StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, true, gravEpoch, world, physicsWorld, scheduler, scratch, scratch.envForceFieldSlotCache[slotIdx], envScratch.forceFields[slotIdx]);
                         }
                         else{
-                            if(singleFieldCache){
-                                StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, gravEpoch, world, physicsWorld, scheduler, scratch, scratch.envForceFieldSlotCache[0u], scratch.forceFieldStepScratch);
-                            }
-                            else{
-                                EcsEnvForceFieldSlotCache dummyFieldSlot;
-                                StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, false, gravEpoch, world, physicsWorld, scheduler, scratch, dummyFieldSlot, scratch.forceFieldStepScratch);
-                            }
+                            if(slotIdx >= scratch.envForceFieldStepScratch.size())
+                                scratch.envForceFieldStepScratch.resize(slotIdx + 1u);
+                            StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, false, gravEpoch, world, physicsWorld, scheduler, scratch, scratch.envForceFieldSlotCache[slotIdx], scratch.envForceFieldStepScratch[slotIdx]);
                         }
                     }
                 );
@@ -3201,6 +3276,12 @@ void StepEcsPhysicsSubsystemBridges(
             envScratch.fluids.resize(activeFluidCount);
             scratch.envFluidSlotCache.resize(activeFluidCount);
             envScratch.forceFields.resize(activeFieldCount);
+            scratch.envForceFieldSlotCache.resize(activeFieldCount);
+        }
+        else{
+            scratch.envFluidStepScratch.resize(activeFluidCount);
+            scratch.envFluidSlotCache.resize(activeFluidCount);
+            scratch.envForceFieldStepScratch.resize(activeFieldCount);
             scratch.envForceFieldSlotCache.resize(activeFieldCount);
         }
         if(!scratch.ecsFluidSplashScratch.empty() || !scratch.ecsFluidImmersionState.empty() || !scratch.activeFluidEntitiesById.empty())
@@ -4047,12 +4128,13 @@ void StepEcsPhysicsSubsystemBridges(
         }
         usize activeSoftCandidateCount = 0u;
         if(gpuSoftReady && softEnvGpuSupported){
-            softView.each(
-                lambda[mut activeSoftCandidateCount](in EntityID ent, in SoftBodyComponent sbc) -> void{
-                    if(sbc.enabled && (!sbc.softBody.particles.empty() || sbc.softBodyAsset.valid()))
-                        ++activeSoftCandidateCount;
+            for(in auto row : softView){
+                if(Get<1>(row).enabled && (!Get<1>(row).softBody.particles.empty() || Get<1>(row).softBodyAsset.valid())){
+                    ++activeSoftCandidateCount;
+                    if(activeSoftCandidateCount >= 2u)
+                        break;
                 }
-            );
+            }
         }
         const b8 deferGpuDeform = (activeSoftCandidateCount >= 2u);
         scratch.softBodyPairwiseEntriesScratch.clear();
@@ -4239,28 +4321,12 @@ void StepEcsPhysicsSubsystemBridges(
                         || sb.softBody.surfaceMaterial.anisotropicFriction.w != 0.0f
                         || (sb.softBody.surfaceMaterial.staticFriction >= 0.0f && sb.softBody.surfaceMaterial.staticFriction > sb.softBody.surfaceMaterial.friction + 1.0e-4f)
                     );
-                b8 hasSurfacePlasticity = false;
-                for(usize di = 0u; di < sb.softBody.distanceConstraints.size(); ++di){
-                    if(sb.softBody.distanceConstraints[di].plasticYield > 0.0f && sb.softBody.distanceConstraints[di].plasticCreep > 0.0f){
-                        hasSurfacePlasticity = true;
-                        break;
-                    }
-                }
-                if(!hasSurfacePlasticity){
-                    for(usize dbi = 0u; dbi < sb.softBody.dihedralBendingConstraints.size(); ++dbi){
-                        if(sb.softBody.dihedralBendingConstraints[dbi].plasticYield > 0.0f && sb.softBody.dihedralBendingConstraints[dbi].plasticCreep > 0.0f){
-                            hasSurfacePlasticity = true;
-                            break;
-                        }
-                    }
-                }
                 b8 softGpuEligible =
                     gpuSoftReady
                     && dt > 0.0f
                     && sb.softBody.anisotropicConstraints.empty()
                     && sb.softBody.shapeMatchClusters.empty()
                     && sb.softBody.shapeMatchingCompliance <= 0.0f
-                    && !hasSurfacePlasticity
                     && sb.softBody.tetherConstraints.empty()
                     && sb.softBody.goalConstraints.empty()
                     && sb.softBody.attachments.empty()
@@ -4278,6 +4344,37 @@ void StepEcsPhysicsSubsystemBridges(
                     && !usesAdvancedWorldMaterial
                     && softEnvGpuSupported
                 ;
+                if(softGpuEligible){
+                    if(
+                        !syncState.hasCachedPlasticity
+                        || syncState.cachedPlasticityTopologyVersion != sb.softBody.topologyVersion
+                        || syncState.cachedPlasticityDistCount != sb.softBody.distanceConstraints.size()
+                        || syncState.cachedPlasticityDihedralCount != sb.softBody.dihedralBendingConstraints.size()
+                    ){
+                        b8 hasSurfacePlasticity = false;
+                        for(usize di = 0u; di < sb.softBody.distanceConstraints.size(); ++di){
+                            if(sb.softBody.distanceConstraints[di].plasticYield > 0.0f && sb.softBody.distanceConstraints[di].plasticCreep > 0.0f){
+                                hasSurfacePlasticity = true;
+                                break;
+                            }
+                        }
+                        if(!hasSurfacePlasticity){
+                            for(usize dbi = 0u; dbi < sb.softBody.dihedralBendingConstraints.size(); ++dbi){
+                                if(sb.softBody.dihedralBendingConstraints[dbi].plasticYield > 0.0f && sb.softBody.dihedralBendingConstraints[dbi].plasticCreep > 0.0f){
+                                    hasSurfacePlasticity = true;
+                                    break;
+                                }
+                            }
+                        }
+                        syncState.hasCachedPlasticity = true;
+                        syncState.cachedHasSurfacePlasticity = hasSurfacePlasticity;
+                        syncState.cachedPlasticityTopologyVersion = sb.softBody.topologyVersion;
+                        syncState.cachedPlasticityDistCount = sb.softBody.distanceConstraints.size();
+                        syncState.cachedPlasticityDihedralCount = sb.softBody.dihedralBendingConstraints.size();
+                    }
+                    if(syncState.cachedHasSurfacePlasticity)
+                        softGpuEligible = false;
+                }
                 b8 steppedOnGpu = false;
                 Aabb3D gpuStepWorldBox;
                 b8 hasGpuStepWorldBox = false;
@@ -5889,7 +5986,7 @@ b8 TryBuildEcsGpuRenderTransformBinding(
     return false;
 }
 
-void CollectEcsPassGpuRenderTransformBindings(
+void AppendEcsPassGpuRenderTransformBindings(
     in Span<u32> instanceEntityIds,
     in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
     in Vector<EcsSlotOwner> bodyIndexToEntity,
@@ -5902,7 +5999,6 @@ void CollectEcsPassGpuRenderTransformBindings(
     mut Vector<GpuPhysicsRenderTransformBinding> outBindings,
     mut Vector<GpuPhysicsBodyPose> outCustomPoses
 ){
-    outBindings.clear();
     if(instanceEntityIds.empty())
         return;
 
@@ -5911,7 +6007,7 @@ void CollectEcsPassGpuRenderTransformBindings(
     if(!hasExportComps && !hasLiveResident)
         return;
 
-    outBindings.reserve(instanceEntityIds.size());
+    outBindings.reserve(outBindings.size() + instanceEntityIds.size());
     for(usize slotIdx = 0u; slotIdx < instanceEntityIds.size(); ++slotIdx){
         EntityID entity;
         entity.id = instanceEntityIds[slotIdx];

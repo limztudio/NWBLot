@@ -606,6 +606,7 @@ class ArticulationContactConstraint{
     public usize linkIdxB = s_NullIndex;
     public f32 effInvN = 0.0f;
     public usize unitOffset = 0u;
+    public u32 unitCount = 0u;
     public b8 hasCachedUnit = false;
     public f32x4 t1Dir(1.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 t2Dir(0.0f, 0.0f, 1.0f, 0.0f);
@@ -615,15 +616,25 @@ class ArticulationContactConstraint{
     public f32 effInvT2 = 0.0f;
     public usize unitOffsetT1 = 0u;
     public usize unitOffsetT2 = 0u;
+    public u32 unitCountT1 = 0u;
+    public u32 unitCountT2 = 0u;
     public b8 hasCachedUnitT1 = false;
     public b8 hasCachedUnitT2 = false;
     public b8 hasTangentCache = false;
     public usize unitOffsetB = 0u;
     public usize unitOffsetBT1 = 0u;
     public usize unitOffsetBT2 = 0u;
+    public u32 unitCountB = 0u;
+    public u32 unitCountBT1 = 0u;
+    public u32 unitCountBT2 = 0u;
     public b8 hasCachedUnitB = false;
     public b8 hasCachedUnitBT1 = false;
     public b8 hasCachedUnitBT2 = false;
+    public b8 hitCanMove = false;
+    public f32x4 cachedQA(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 cachedRLocA(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 cachedQB(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 cachedRLocB(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
 class ArticulationSkeletonJointInput{
@@ -685,6 +696,7 @@ class RneaLinkScratch{
 
 class ArticulationPgsUnitMeta{
     public usize unitOffset = 0u;
+    public u32 unitCount = 0u;
     public f32 effInv = 0.0f;
     public f32 posErr = 0.0f;
     public f32 compReg = 0.0f;
@@ -696,6 +708,7 @@ class ArticulationPgsUnitMeta{
 
 class ArticulationLoopUnitMeta{
     public Array<usize, 6u> unitOffsets;
+    public Array<u32, 6u> unitCounts;
     public Array<f32, 6u> effInv;
     public Array<u8, 6u> cached;
     public f32 compReg = 0.0f;
@@ -710,6 +723,7 @@ class ArticulationLoopUnitMeta{
     public ArticulationLoopUnitMeta(){
         for(usize k = 0u; k < 6u; ++k){
             this.unitOffsets[k] = 0u;
+            this.unitCounts[k] = 0u;
             this.effInv[k] = 0.0f;
             this.cached[k] = 0u;
         }
@@ -718,6 +732,7 @@ class ArticulationLoopUnitMeta{
 
 class ArticulationSpatialTendonMeta{
     public usize unitOffset = 0u;
+    public u32 unitCount = 0u;
     public f32 effInv = 0.0f;
     public f32 posErr = 0.0f;
     public f32 effComp = 0.0f;
@@ -822,8 +837,22 @@ class Articulation{
     private u32 m_sparseChainStampVal = 1u;
     private Vector<u32> m_sparseChainActiveStampScratch;
     private Vector<u32> m_impActiveLinksScratch;
+    private Vector<u32> m_pgsUnitLinksScratch;
     private Vector<f32x4> m_pgsUnitDqdScratch;
     private Vector<SpatialVec> m_pgsUnitDvScratch;
+    private Vector<f32> m_linkApproxEnvRadius;
+    private Vector<f32> m_posLamNScratch;
+    private Vector<f32x4> m_posDqdScratch;
+    private Vector<SpatialVec> m_posDvScratch;
+    private Vector<f32> m_pairPosLamAScratch;
+    private Vector<f32x4> m_pairPosDqdBScratch;
+    private Vector<SpatialVec> m_pairPosDvBScratch;
+    private BuoyancySubmersionScratch m_buoyancyScratch;
+    private Vector<f32x4> m_selfColBvhMinsScratch;
+    private Vector<f32x4> m_selfColBvhMaxsScratch;
+    private Vector<u32> m_selfColBvhLinksScratch;
+    private Vector<u32> m_selfColBvhOrderScratch;
+    private Vector<FlatBvhNode> m_selfColBvhNodesScratch;
     private Vector<ArticulationPgsUnitMeta> m_mimicUnitMetaScratch;
     private Vector<ArticulationPgsUnitMeta> m_tendonUnitMetaScratch;
     private Vector<ArticulationSpatialTendonMeta> m_spTendonUnitMetaScratch;
@@ -1604,6 +1633,7 @@ class Articulation{
             || this.m_linkBasisAxis1.size() != n
             || this.m_linkBasisAxis2.size() != n
             || this.m_linkDofOffsets.size() != n
+            || this.m_linkApproxEnvRadius.size() != n
         );
         if(sizeMismatch){
             this.m_linkSpatialInertia.resize(n);
@@ -1613,6 +1643,7 @@ class Articulation{
             this.m_linkBasisAxis1.resize(n);
             this.m_linkBasisAxis2.resize(n);
             this.m_linkDofOffsets.resize(n, 0u);
+            this.m_linkApproxEnvRadius.resize(n, 0.05f);
         }
         b8 offsetsDirty = sizeMismatch || (this.m_cachedFixedBase != this.fixedBase);
         for(usize i = 0u; i < n; ++i){
@@ -1620,6 +1651,8 @@ class Articulation{
             if(sizeMismatch || !this.cacheKeyMatches(d, this.m_linkCacheKeys[i])){
                 const f32 safeMass = Max(1.0e-3f, d.mass);
                 this.m_linkSpatialInertia[i] = SpatialInertiaMatrix(safeMass, VectorSingle(d.comLocal), this.resolveLinkInertiaSym(d));
+                const f32 approxVol = Max(1.0e-4f, d.mass) * 0.001f;
+                this.m_linkApproxEnvRadius[i] = Max(0.05f, Pow(VectorSingle(approxVol * (3.0f / (4.0f * s_Pi))), VectorSingle(1.0f / 3.0f)).x);
                 VectorSingle a0(0.0f);
                 VectorSingle a1(0.0f);
                 VectorSingle a2(0.0f);
@@ -2911,9 +2944,14 @@ class Articulation{
         }
     }
 
-    private void applyCachedUnitImpulseDelta(in usize unitBaseOff, in usize n, in f32 scale){
-        for(usize k = 0u; k < n; ++k){
-            const usize idx = unitBaseOff + k;
+    private void applyCachedUnitImpulseDelta(in usize unitBaseOff, in u32 unitCount, in f32 scale){
+        const usize n = this.linkDefs.size();
+        const usize cnt = cast<usize>(unitCount);
+        for(usize ei = 0u; ei < cnt; ++ei){
+            const usize idx = unitBaseOff + ei;
+            const usize k = cast<usize>(this.m_pgsUnitLinksScratch[idx]);
+            if(k >= n)
+                continue;
             if(this.isRootLink(k)){
                 if(this.isFloatingRootLink(k)){
                     this.linkStates[k].spatialVelocity = SpatialAdd(this.linkStates[k].spatialVelocity, SpatialScale(this.m_pgsUnitDvScratch[idx], scale));
@@ -2925,6 +2963,30 @@ class Articulation{
             mut ArticulationLinkState sk = this.linkStates[k];
             sk.qd3 = f32x4(VectorSingle(sk.qd3) + VectorSingle(this.m_pgsUnitDqdScratch[idx]) * scale, 0.0f);
             sk.spatialVelocity = SpatialAdd(sk.spatialVelocity, SpatialScale(this.m_pgsUnitDvScratch[idx], scale));
+        }
+    }
+
+    private void accumulateSplitPosDeltaFromCachedUnit(
+        in usize unitBaseOff,
+        in u32 unitCount,
+        in f32 scale,
+        mut Vector<f32x4> posDqd,
+        mut Vector<SpatialVec> posDv
+    )const{
+        const usize n = this.linkDefs.size();
+        const usize cnt = cast<usize>(unitCount);
+        for(usize ei = 0u; ei < cnt; ++ei){
+            const usize idx = unitBaseOff + ei;
+            const usize k = cast<usize>(this.m_pgsUnitLinksScratch[idx]);
+            if(k >= n)
+                continue;
+            if(this.isRootLink(k)){
+                if(this.isFloatingRootLink(k))
+                    posDv[k] = SpatialAdd(posDv[k], SpatialScale(this.m_pgsUnitDvScratch[idx], scale));
+                continue;
+            }
+            posDqd[k] = f32x4(VectorSingle(posDqd[k]) + VectorSingle(this.m_pgsUnitDqdScratch[idx]) * scale, 0.0f);
+            posDv[k] = SpatialAdd(posDv[k], SpatialScale(this.m_pgsUnitDvScratch[idx], scale));
         }
     }
 
@@ -3586,12 +3648,17 @@ class Articulation{
         this.computeLinkJacobianWithXfs(linkIdx, worldPoint, false, Span<Transform3D>(linkWorldXfs), outJacobian6xN, outDofCount);
     }
 
+    private VectorSingle linkPointWorldVelocityCached(in usize linkIdx, in VectorSingle qLink, in VectorSingle rLocal)const{
+        in ArticulationLinkState s = this.linkStates[linkIdx];
+        const VectorSingle vPtLocal = VectorSingle(s.spatialVelocity.lin) + Cross(VectorSingle(s.spatialVelocity.ang), rLocal);
+        return Vector3Rotate(vPtLocal, qLink);
+    }
+
     private VectorSingle linkPointWorldVelocity(in usize linkIdx, in VectorSingle worldPoint)const{
         in ArticulationLinkState s = this.linkStates[linkIdx];
         const VectorSingle qLink = SafeNormalizeQuat(VectorSingle(s.worldTransform.rotation));
         const VectorSingle rLocal = Vector3InverseRotate(worldPoint - VectorSingle(s.worldTransform.position), qLink);
-        const VectorSingle vPtLocal = VectorSingle(s.spatialVelocity.lin) + Cross(VectorSingle(s.spatialVelocity.ang), rLocal);
-        return Vector3Rotate(vPtLocal, qLink);
+        return this.linkPointWorldVelocityCached(linkIdx, qLink, rLocal);
     }
 
     private b8 isOwnProxyBody(in BodyId bodyId)const{
@@ -3696,8 +3763,14 @@ class Articulation{
             this.m_cachedLinkPosScratch[li] = f32x4(posL, 0.0f);
             this.m_cachedLinkRotScratch[li] = f32x4(rotL);
             const VectorSingle comW = TransformPointValues(posL, rotL, VectorSingle(dL.comLocal));
-            const f32 approxVol = Max(1.0e-4f, dL.mass) * 0.001f;
-            const f32 approxRadius = Max(0.05f, Pow(VectorSingle(approxVol * (3.0f / (4.0f * s_Pi))), VectorSingle(1.0f / 3.0f)).x);
+            f32 approxRadius = 0.05f;
+            if(li < this.m_linkApproxEnvRadius.size()){
+                approxRadius = this.m_linkApproxEnvRadius[li];
+            }
+            else{
+                const f32 approxVol = Max(1.0e-4f, dL.mass) * 0.001f;
+                approxRadius = Max(0.05f, Pow(VectorSingle(approxVol * (3.0f / (4.0f * s_Pi))), VectorSingle(1.0f / 3.0f)).x);
+            }
             const VectorSingle envPad(approxRadius, approxRadius, approxRadius, 0.0f);
             const VectorSingle linkEnvMin = comW - envPad;
             const VectorSingle linkEnvMax = comW + envPad;
@@ -3815,6 +3888,97 @@ class Articulation{
         }
     }
 
+    private void collideSelfLinkPair(
+        in PhysicsWorld world,
+        in usize i,
+        in usize j,
+        in f32 margin,
+        in VectorSingle padVec,
+        in f32 baseFriction,
+        in f32 baseRest
+    ){
+        in ArticulationLinkDef dA = this.linkDefs[i];
+        in ArticulationLinkDef dB = this.linkDefs[j];
+        if(dB.parentIndex == cast<u32>(i) || dA.parentIndex == cast<u32>(j))
+            return;
+        if(dB.proxyBodyId == dA.proxyBodyId)
+            return;
+        if(world.isBodyPairIgnoredInternal(dA.proxyBodyId.index, dB.proxyBodyId.index))
+            return;
+        in Aabb3D linkBoxA = this.m_selfColLinkAabbsScratch[i];
+        in Aabb3D linkBoxB = this.m_selfColLinkAabbsScratch[j];
+        const VectorSingle linkAMinPad = VectorSingle(linkBoxA.lowerBound) - padVec;
+        const VectorSingle linkAMaxPad = VectorSingle(linkBoxA.upperBound) + padVec;
+        if(!AabbOverlapsValues(linkAMinPad, linkAMaxPad, VectorSingle(linkBoxB.lowerBound), VectorSingle(linkBoxB.upperBound)))
+            return;
+
+        const VectorSingle posA = VectorSingle(this.m_cachedLinkPosScratch[i]);
+        const VectorSingle rotA = VectorSingle(this.m_cachedLinkRotScratch[i]);
+        const VectorSingle posB = VectorSingle(this.m_cachedLinkPosScratch[j]);
+        const VectorSingle rotB = VectorSingle(this.m_cachedLinkRotScratch[j]);
+        const usize offsetA = cast<usize>(this.m_selfColShapeOffsetsScratch[i]);
+        const usize countA = cast<usize>(this.m_selfColShapeCountsScratch[i]);
+        const usize offsetB = cast<usize>(this.m_selfColShapeOffsetsScratch[j]);
+        const usize countB = cast<usize>(this.m_selfColShapeCountsScratch[j]);
+
+        for(usize sai = 0u; sai < countA; ++sai){
+            const usize slotA = offsetA + sai;
+            if(this.m_selfColShapeFilterOkScratch[slotA] == 0u)
+                continue;
+            const ShapeId sIdA = this.m_selfColAllShapesScratch[slotA];
+            in Shape sA = world.m_shapes[sIdA.index];
+            in Aabb3D sBoxA = this.m_selfColShapeAabbsScratch[slotA];
+            const VectorSingle sAMinPad = VectorSingle(sBoxA.lowerBound) - padVec;
+            const VectorSingle sAMaxPad = VectorSingle(sBoxA.upperBound) + padVec;
+            for(usize sbi = 0u; sbi < countB; ++sbi){
+                const usize slotB = offsetB + sbi;
+                if(this.m_selfColShapeFilterOkScratch[slotB] == 0u)
+                    continue;
+                const ShapeId sIdB = this.m_selfColAllShapesScratch[slotB];
+                in Shape sB = world.m_shapes[sIdB.index];
+                if(!ShouldCollideFilters(sA.filter, sB.filter))
+                    continue;
+                in Aabb3D sBoxB = this.m_selfColShapeAabbsScratch[slotB];
+                if(!AabbOverlapsValues(sAMinPad, sAMaxPad, VectorSingle(sBoxB.lowerBound), VectorSingle(sBoxB.upperBound)))
+                    continue;
+                const Manifold m = CollideShapePair(sA, posA, rotA, sB, posB, rotB, margin, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes);
+                const u32 pCnt = m.pointCount();
+                if(pCnt == 0u)
+                    continue;
+                const VectorSingle nA2B = SafeNormalizeVec3(m.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                const SurfaceMaterial matA = world.resolveShapeContactMaterial(sA, m.materialTriangleA, m.materialSubShapeA);
+                const SurfaceMaterial matB = world.resolveShapeContactMaterial(sB, m.materialTriangleB, m.materialSubShapeB);
+                const f32 mu = Sqrt(VectorSingle(Max(0.0f, matA.friction) * Max(0.0f, matB.friction))).x;
+                const f32 effMu = Max(baseFriction, mu);
+                const f32 effSelfRest = Max(baseRest, Max(matA.restitution, matB.restitution));
+                for(u32 pi = 0u; pi < pCnt; ++pi){
+                    const f32 sep = m.points[pi].separation();
+                    if(sep > margin)
+                        continue;
+                    ArticulationContactConstraint c;
+                    c.isSelfCollision = true;
+                    c.linkIdx = i;
+                    c.linkIdxB = j;
+                    c.linkShapeId = sIdA;
+                    c.hitShapeId = sIdB;
+                    c.hitTriangleIndex = m.materialTriangleB;
+                    c.warmKey = this.buildContactWarmKey(i, sIdA, sIdB, pi) ^ (cast<u64>(j) << 40u);
+                    this.warmStartContactImpulses(s_MaxF32, -nA2B, effMu, false, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), c);
+                    const VectorSingle ptW = m.points[pi].point();
+                    c.ptA = f32x4(ptW, 0.0f);
+                    c.ptB = f32x4(ptW, 0.0f);
+                    c.normalOut = f32x4(-nA2B, 0.0f);
+                    c.nA2B = f32x4(nA2B, 0.0f);
+                    c.depth = Max(0.0f, -sep);
+                    c.friction = effMu;
+                    c.staticFriction = effMu;
+                    c.restitution = effSelfRest;
+                    this.m_contactConstraintsScratch.push_back(c);
+                }
+            }
+        }
+    }
+
     private void gatherSubstepContacts(mut PhysicsWorld world){
         this.m_contactConstraintsScratch.clear();
         const usize n = this.linkDefs.size();
@@ -3831,93 +3995,62 @@ class Articulation{
         if(wantSelf){
             const f32 margin = Max(0.0f, this.selfCollisionMargin);
             const VectorSingle padVec(margin, margin, margin, 0.0f);
-            for(usize i = 0u; i < n; ++i){
-                if(this.isLinkDetached(i) || (this.m_selfColLinkHasShapesScratch[i] & 2u) == 0u)
-                    continue;
-                in ArticulationLinkDef dA = this.linkDefs[i];
-                const u32 bodyAIdx = dA.proxyBodyId.index;
-                const VectorSingle posA = VectorSingle(this.m_cachedLinkPosScratch[i]);
-                const VectorSingle rotA = VectorSingle(this.m_cachedLinkRotScratch[i]);
-                in Aabb3D linkBoxA = this.m_selfColLinkAabbsScratch[i];
-                const VectorSingle linkAMinPad = VectorSingle(linkBoxA.lowerBound) - padVec;
-                const VectorSingle linkAMaxPad = VectorSingle(linkBoxA.upperBound) + padVec;
-                const usize offsetA = cast<usize>(this.m_selfColShapeOffsetsScratch[i]);
-                const usize countA = cast<usize>(this.m_selfColShapeCountsScratch[i]);
-
-                for(usize j = i + 1u; j < n; ++j){
-                    if(this.isLinkDetached(j) || (this.m_selfColLinkHasShapesScratch[j] & 2u) == 0u)
+            if(n > 16u){
+                this.m_selfColBvhLinksScratch.clear();
+                this.m_selfColBvhMinsScratch.clear();
+                this.m_selfColBvhMaxsScratch.clear();
+                for(usize i = 0u; i < n; ++i){
+                    if(this.isLinkDetached(i) || (this.m_selfColLinkHasShapesScratch[i] & 2u) == 0u)
                         continue;
-                    in ArticulationLinkDef dB = this.linkDefs[j];
-                    if(dB.parentIndex == cast<u32>(i) || dA.parentIndex == cast<u32>(j))
-                        continue;
-                    if(dB.proxyBodyId == dA.proxyBodyId)
-                        continue;
-                    const u32 bodyBIdx = dB.proxyBodyId.index;
-                    if(world.isBodyPairIgnoredInternal(bodyAIdx, bodyBIdx))
-                        continue;
-                    in Aabb3D linkBoxB = this.m_selfColLinkAabbsScratch[j];
-                    if(!AabbOverlapsValues(linkAMinPad, linkAMaxPad, VectorSingle(linkBoxB.lowerBound), VectorSingle(linkBoxB.upperBound)))
-                        continue;
-                    const VectorSingle posB = VectorSingle(this.m_cachedLinkPosScratch[j]);
-                    const VectorSingle rotB = VectorSingle(this.m_cachedLinkRotScratch[j]);
-                    const usize offsetB = cast<usize>(this.m_selfColShapeOffsetsScratch[j]);
-                    const usize countB = cast<usize>(this.m_selfColShapeCountsScratch[j]);
-
-                    for(usize sai = 0u; sai < countA; ++sai){
-                        const usize slotA = offsetA + sai;
-                        if(this.m_selfColShapeFilterOkScratch[slotA] == 0u)
-                            continue;
-                        const ShapeId sIdA = this.m_selfColAllShapesScratch[slotA];
-                        in Shape sA = world.m_shapes[sIdA.index];
-                        in Aabb3D sBoxA = this.m_selfColShapeAabbsScratch[slotA];
-                        const VectorSingle sAMinPad = VectorSingle(sBoxA.lowerBound) - padVec;
-                        const VectorSingle sAMaxPad = VectorSingle(sBoxA.upperBound) + padVec;
-                        for(usize sbi = 0u; sbi < countB; ++sbi){
-                            const usize slotB = offsetB + sbi;
-                            if(this.m_selfColShapeFilterOkScratch[slotB] == 0u)
-                                continue;
-                            const ShapeId sIdB = this.m_selfColAllShapesScratch[slotB];
-                            in Shape sB = world.m_shapes[sIdB.index];
-                            if(!ShouldCollideFilters(sA.filter, sB.filter))
-                                continue;
-                            in Aabb3D sBoxB = this.m_selfColShapeAabbsScratch[slotB];
-                            if(!AabbOverlapsValues(sAMinPad, sAMaxPad, VectorSingle(sBoxB.lowerBound), VectorSingle(sBoxB.upperBound)))
-                                continue;
-                            const Manifold m = CollideShapePair(sA, posA, rotA, sB, posB, rotB, margin, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes);
-                            const u32 pCnt = m.pointCount();
-                            if(pCnt == 0u)
-                                continue;
-                            const VectorSingle nA2B = SafeNormalizeVec3(m.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                            const SurfaceMaterial matA = world.resolveShapeContactMaterial(sA, m.materialTriangleA, m.materialSubShapeA);
-                            const SurfaceMaterial matB = world.resolveShapeContactMaterial(sB, m.materialTriangleB, m.materialSubShapeB);
-                            const f32 mu = Sqrt(VectorSingle(Max(0.0f, matA.friction) * Max(0.0f, matB.friction))).x;
-                            const f32 effMu = Max(baseFriction, mu);
-                            const f32 effSelfRest = Max(baseRest, Max(matA.restitution, matB.restitution));
-                            for(u32 pi = 0u; pi < pCnt; ++pi){
-                                const f32 sep = m.points[pi].separation();
-                                if(sep > margin)
+                    in Aabb3D lb = this.m_selfColLinkAabbsScratch[i];
+                    this.m_selfColBvhLinksScratch.push_back(cast<u32>(i));
+                    this.m_selfColBvhMinsScratch.push_back(lb.lowerBound);
+                    this.m_selfColBvhMaxsScratch.push_back(lb.upperBound);
+                }
+                const usize actCnt = this.m_selfColBvhLinksScratch.size();
+                if(actCnt >= 2u){
+                    BuildFlatBvh(this.m_selfColBvhMinsScratch, this.m_selfColBvhMaxsScratch, actCnt, this.m_selfColBvhOrderScratch, this.m_selfColBvhNodesScratch);
+                    if(!this.m_selfColBvhNodesScratch.empty()){
+                        Array<u32, 64u> bvhStack;
+                        for(usize ai = 0u; ai < actCnt; ++ai){
+                            const usize i = cast<usize>(this.m_selfColBvhLinksScratch[ai]);
+                            in Aabb3D linkBoxA = this.m_selfColLinkAabbsScratch[i];
+                            const VectorSingle qMin = VectorSingle(linkBoxA.lowerBound) - padVec;
+                            const VectorSingle qMax = VectorSingle(linkBoxA.upperBound) + padVec;
+                            usize sp = 0u;
+                            bvhStack[sp] = 0u;
+                            ++sp;
+                            while(sp > 0u){
+                                --sp;
+                                in FlatBvhNode node = this.m_selfColBvhNodesScratch[bvhStack[sp]];
+                                if(!AabbOverlapsValues(qMin, qMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
                                     continue;
-                                ArticulationContactConstraint c;
-                                c.isSelfCollision = true;
-                                c.linkIdx = i;
-                                c.linkIdxB = j;
-                                c.linkShapeId = sIdA;
-                                c.hitShapeId = sIdB;
-                                c.hitTriangleIndex = m.materialTriangleB;
-                                c.warmKey = this.buildContactWarmKey(i, sIdA, sIdB, pi) ^ (cast<u64>(j) << 40u);
-                                this.warmStartContactImpulses(s_MaxF32, -nA2B, effMu, false, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), c);
-                                const VectorSingle ptW = m.points[pi].point();
-                                c.ptA = f32x4(ptW, 0.0f);
-                                c.ptB = f32x4(ptW, 0.0f);
-                                c.normalOut = f32x4(-nA2B, 0.0f);
-                                c.nA2B = f32x4(nA2B, 0.0f);
-                                c.depth = Max(0.0f, -sep);
-                                c.friction = effMu;
-                                c.staticFriction = effMu;
-                                c.restitution = effSelfRest;
-                                this.m_contactConstraintsScratch.push_back(c);
+                                if(node.left == s_NullIndex){
+                                    const usize lEnd = cast<usize>(node.primStart + node.primCount);
+                                    for(usize oi = cast<usize>(node.primStart); oi < lEnd; ++oi){
+                                        const usize aj = cast<usize>(this.m_selfColBvhOrderScratch[oi]);
+                                        const usize j = cast<usize>(this.m_selfColBvhLinksScratch[aj]);
+                                        if(j > i)
+                                            this.collideSelfLinkPair(world, i, j, margin, padVec, baseFriction, baseRest);
+                                    }
+                                }
+                                else{
+                                    if(sp < 64u){ bvhStack[sp] = node.right; ++sp; }
+                                    if(sp < 64u){ bvhStack[sp] = node.left; ++sp; }
+                                }
                             }
                         }
+                    }
+                }
+            }
+            else{
+                for(usize i = 0u; i < n; ++i){
+                    if(this.isLinkDetached(i) || (this.m_selfColLinkHasShapesScratch[i] & 2u) == 0u)
+                        continue;
+                    for(usize j = i + 1u; j < n; ++j){
+                        if(this.isLinkDetached(j) || (this.m_selfColLinkHasShapesScratch[j] & 2u) == 0u)
+                            continue;
+                        this.collideSelfLinkPair(world, i, j, margin, padVec, baseFriction, baseRest);
                     }
                 }
             }
@@ -4166,6 +4299,7 @@ class Articulation{
                         c.comHit = f32x4(comHit, 0.0f);
                         c.vHit = f32x4(vHitW, 0.0f);
                         c.hitIsDynamic = hitIsDynamic;
+                        c.hitCanMove = hitCanMove;
                         c.hitApproach = Max(0.0f, -vRelN);
                         c.emitHitEvent = (linkShape.enableHitEvents() || hitShape.enableHitEvents()) && (-vRelN >= world.m_def.hitEventThreshold);
                         this.m_contactConstraintsScratch.push_back(c);
@@ -4175,22 +4309,59 @@ class Articulation{
         }
     }
 
-    private b8 tryStorePgsUnitResponse(in usize n, mut usize unitSlotsUsed, in usize maxUnitSlots, mut usize outOffset){
-        if(n == 0u || unitSlotsUsed >= maxUnitSlots || this.m_impU3.size() < n || this.m_impDv.size() < n)
+    private b8 tryStorePgsUnitResponse(
+        in usize n,
+        in b8 useActiveLinks,
+        mut usize unitEntriesUsed,
+        in usize maxUnitEntries,
+        mut usize outOffset,
+        mut u32 outCount
+    ){
+        if(n == 0u || this.m_impU3.size() < n || this.m_impDv.size() < n)
             return false;
-        const usize slot = unitSlotsUsed;
-        const usize baseOff = slot * n;
-        const usize needSize = baseOff + n;
+        usize count = 0u;
+        if(useActiveLinks){
+            count = this.m_impActiveLinksScratch.size();
+        }
+        else{
+            for(usize k = 0u; k < n; ++k){
+                if(!this.isLinkDetached(k) && (!this.isRootLink(k) || this.isFloatingRootLink(k)))
+                    ++count;
+            }
+        }
+        if(count == 0u || unitEntriesUsed + count > maxUnitEntries)
+            return false;
+        const usize baseOff = unitEntriesUsed;
+        const usize needSize = baseOff + count;
+        if(this.m_pgsUnitLinksScratch.size() < needSize)
+            this.m_pgsUnitLinksScratch.resize(needSize);
         if(this.m_pgsUnitDqdScratch.size() < needSize)
             this.m_pgsUnitDqdScratch.resize(needSize);
         if(this.m_pgsUnitDvScratch.size() < needSize)
             this.m_pgsUnitDvScratch.resize(needSize);
-        for(usize k = 0u; k < n; ++k){
-            this.m_pgsUnitDqdScratch[baseOff + k] = this.m_impU3[k];
-            this.m_pgsUnitDvScratch[baseOff + k] = this.m_impDv[k];
+        if(useActiveLinks){
+            for(usize ai = 0u; ai < count; ++ai){
+                const u32 lk = this.m_impActiveLinksScratch[ai];
+                const usize k = cast<usize>(lk);
+                this.m_pgsUnitLinksScratch[baseOff + ai] = lk;
+                this.m_pgsUnitDqdScratch[baseOff + ai] = this.m_impU3[k];
+                this.m_pgsUnitDvScratch[baseOff + ai] = this.m_impDv[k];
+            }
+        }
+        else{
+            usize wi = 0u;
+            for(usize k = 0u; k < n; ++k){
+                if(this.isLinkDetached(k) || (this.isRootLink(k) && !this.isFloatingRootLink(k)))
+                    continue;
+                this.m_pgsUnitLinksScratch[baseOff + wi] = cast<u32>(k);
+                this.m_pgsUnitDqdScratch[baseOff + wi] = this.m_impU3[k];
+                this.m_pgsUnitDvScratch[baseOff + wi] = this.m_impDv[k];
+                ++wi;
+            }
         }
         outOffset = baseOff;
-        unitSlotsUsed = slot + 1u;
+        outCount = cast<u32>(count);
+        unitEntriesUsed = needSize;
         return true;
     }
 
@@ -4265,7 +4436,7 @@ class Articulation{
             invArt = Max(0.0f, Vector3Dot(dirT, Vector3Rotate(vPtLocalT, qLT)).x);
         }
         const VectorSingle rxt = Cross(rB, dirT);
-        const f32 invHit = (c.invHitMass * c.invMassScaleB) + (Vector3Dot(rxt, Matrix3MulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxt)).x * c.invInertiaScaleB);
+        const f32 invHit = (c.invHitMass * c.invMassScaleB) + (Vector3Dot(rxt, Matrix3SymMulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxt)).x * c.invInertiaScaleB);
         return invArt + invHit;
     }
 
@@ -4296,20 +4467,21 @@ class Articulation{
         this.m_tendonLambdaScratch.assign(this.tendonConstraints.size(), 0.0f);
         this.m_spatialTendonLambdaScratch.assign(this.spatialTendons.size(), 0.0f);
 
-        usize maxUnitSlots = 0u;
-        if(n > 0u)
-            maxUnitSlots = Max(cast<usize>(1u), cast<usize>(32768u) / n);
-        usize unitSlotsUsed = 0u;
+        const usize maxUnitEntries = Max(cast<usize>(32768u), n * 4u);
+        usize unitEntriesUsed = 0u;
 
         for(usize ci = 0u; ci < this.m_contactConstraintsScratch.size(); ++ci){
             mut ArticulationContactConstraint c = this.m_contactConstraintsScratch[ci];
             c.hasCachedUnit = false;
             c.effInvN = 0.0f;
             c.unitOffset = 0u;
+            c.unitCount = 0u;
             c.effInvT1 = 0.0f;
             c.effInvT2 = 0.0f;
             c.unitOffsetT1 = 0u;
             c.unitOffsetT2 = 0u;
+            c.unitCountT1 = 0u;
+            c.unitCountT2 = 0u;
             c.hasCachedUnitT1 = false;
             c.hasCachedUnitT2 = false;
             c.hasTangentCache = false;
@@ -4322,6 +4494,10 @@ class Articulation{
                 const VectorSingle qB = SafeNormalizeQuat(VectorSingle(this.linkStates[c.linkIdxB].worldTransform.rotation));
                 const VectorSingle rALoc = Vector3InverseRotate(ptA - VectorSingle(this.linkStates[c.linkIdx].worldTransform.position), qA);
                 const VectorSingle rBLoc = Vector3InverseRotate(ptB - VectorSingle(this.linkStates[c.linkIdxB].worldTransform.position), qB);
+                c.cachedQA = f32x4(qA);
+                c.cachedRLocA = f32x4(rALoc, 0.0f);
+                c.cachedQB = f32x4(qB);
+                c.cachedRLocB = f32x4(rBLoc, 0.0f);
                 const VectorSingle fAL = Vector3InverseRotate(nOut, qA);
                 const VectorSingle fBL = Vector3InverseRotate(-nOut, qB);
                 const SpatialVec extA = SpatialVecMake(Cross(rALoc, fAL), fAL);
@@ -4331,7 +4507,7 @@ class Articulation{
                     const VectorSingle dvBW = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdxB].ang), rBLoc), qB);
                     c.effInvN = Max(0.0f, Vector3Dot(nOut, dvAW - dvBW).x);
                     if(c.effInvN > 1.0e-8f)
-                        c.hasCachedUnit = this.tryStorePgsUnitResponse(n, unitSlotsUsed, maxUnitSlots, c.unitOffset);
+                        c.hasCachedUnit = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffset, c.unitCount);
                     if(c.lambdaN > 0.0f){
                         this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, c.lambdaN);
                         this.accumulateReactionImpulseOnLink(c.linkIdx, ptA, nOut * c.lambdaN, invSubDt);
@@ -4356,7 +4532,7 @@ class Articulation{
                         const VectorSingle dvt1A = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALoc), qA);
                         const VectorSingle dvt1B = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdxB].ang), rBLoc), qB);
                         c.effInvT1 = Max(0.0f, Vector3Dot(t1, dvt1A - dvt1B).x);
-                        c.hasCachedUnitT1 = this.tryStorePgsUnitResponse(n, unitSlotsUsed, maxUnitSlots, c.unitOffsetT1);
+                        c.hasCachedUnitT1 = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffsetT1, c.unitCountT1);
                         okT1 = true;
                         if(warmTLenSq > 1.0e-12f){
                             const f32 warm1 = Vector3Dot(warmT, t1).x;
@@ -4371,7 +4547,7 @@ class Articulation{
                         const VectorSingle dvt2A = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALoc), qA);
                         const VectorSingle dvt2B = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdxB].ang), rBLoc), qB);
                         c.effInvT2 = Max(0.0f, Vector3Dot(t2, dvt2A - dvt2B).x);
-                        c.hasCachedUnitT2 = this.tryStorePgsUnitResponse(n, unitSlotsUsed, maxUnitSlots, c.unitOffsetT2);
+                        c.hasCachedUnitT2 = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffsetT2, c.unitCountT2);
                         okT2 = true;
                         if(warmTLenSq > 1.0e-12f){
                             const f32 warm2 = Vector3Dot(warmT, t2).x;
@@ -4395,19 +4571,17 @@ class Articulation{
             }
             else{
                 const b8 canActA = Max(c.invMassScaleA, c.invInertiaScaleA) > 0.0f;
-                VectorSingle qL(0.0f, 0.0f, 0.0f, 1.0f);
-                VectorSingle rLoc(0.0f);
-                if(canActA){
-                    in Transform3D lXf = this.linkStates[c.linkIdx].worldTransform;
-                    qL = SafeNormalizeQuat(VectorSingle(lXf.rotation));
-                    rLoc = Vector3InverseRotate(ptA - VectorSingle(lXf.position), qL);
-                }
+                in Transform3D lXf = this.linkStates[c.linkIdx].worldTransform;
+                const VectorSingle qL = SafeNormalizeQuat(VectorSingle(lXf.rotation));
+                const VectorSingle rLoc = Vector3InverseRotate(ptA - VectorSingle(lXf.position), qL);
+                c.cachedQA = f32x4(qL);
+                c.cachedRLocA = f32x4(rLoc, 0.0f);
                 f32 invArtN = 0.0f;
                 if(canActA && this.evaluateWorldImpulseSweepScaled(c.linkIdx, ptA, nOut, c.invMassScaleA, c.invInertiaScaleA, this.m_impU3, this.m_impDv)){
                     const VectorSingle vPtLocal = VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rLoc);
                     const VectorSingle vPtWorld = Vector3Rotate(vPtLocal, qL);
                     invArtN = Max(0.0f, Vector3Dot(nOut, vPtWorld).x);
-                    c.hasCachedUnit = this.tryStorePgsUnitResponse(n, unitSlotsUsed, maxUnitSlots, c.unitOffset);
+                    c.hasCachedUnit = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffset, c.unitCount);
                     if(c.lambdaN > 0.0f){
                         this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, c.lambdaN);
                         this.accumulateReactionImpulseOnLink(c.linkIdx, ptA, nOut * (c.lambdaN * Max(c.invMassScaleA, c.invInertiaScaleA)), invSubDt);
@@ -4415,7 +4589,7 @@ class Articulation{
                 }
                 const VectorSingle rB = ptB - VectorSingle(c.comHit);
                 const VectorSingle rxn = Cross(rB, nOut);
-                const f32 invHitN = (c.invHitMass * c.invMassScaleB) + (Vector3Dot(rxn, Matrix3MulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxn)).x * c.invInertiaScaleB);
+                const f32 invHitN = (c.invHitMass * c.invMassScaleB) + (Vector3Dot(rxn, Matrix3SymMulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxn)).x * c.invInertiaScaleB);
                 c.effInvN = invArtN + invHitN;
                 if(c.lambdaN > 0.0f && c.hitIsDynamic)
                     this.applyDynamicHitBodyImpulse(world, c.hitBodyId, nOut * c.lambdaN, rB, c.invMassScaleB, c.invInertiaScaleB);
@@ -4436,7 +4610,7 @@ class Articulation{
                     if(canActA && this.evaluateWorldImpulseSweepScaled(c.linkIdx, ptA, t1, c.invMassScaleA, c.invInertiaScaleA, this.m_impU3, this.m_impDv)){
                         const VectorSingle vPtLocalT1 = VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rLoc);
                         invArtT1 = Max(0.0f, Vector3Dot(t1, Vector3Rotate(vPtLocalT1, qL)).x);
-                        c.hasCachedUnitT1 = this.tryStorePgsUnitResponse(n, unitSlotsUsed, maxUnitSlots, c.unitOffsetT1);
+                        c.hasCachedUnitT1 = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffsetT1, c.unitCountT1);
                         if(warmTLenSq > 1.0e-12f){
                             const f32 warm1 = Vector3Dot(warmT, t1).x;
                             if(Abs(VectorSingle(warm1)).x > 1.0e-9f)
@@ -4444,14 +4618,14 @@ class Articulation{
                         }
                     }
                     const VectorSingle rxt1 = Cross(rB, t1);
-                    const f32 invHitT1 = (c.invHitMass * c.invMassScaleB) + (Vector3Dot(rxt1, Matrix3MulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxt1)).x * c.invInertiaScaleB);
+                    const f32 invHitT1 = (c.invHitMass * c.invMassScaleB) + (Vector3Dot(rxt1, Matrix3SymMulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxt1)).x * c.invInertiaScaleB);
                     c.effInvT1 = invArtT1 + invHitT1;
 
                     f32 invArtT2 = 0.0f;
                     if(canActA && this.evaluateWorldImpulseSweepScaled(c.linkIdx, ptA, t2, c.invMassScaleA, c.invInertiaScaleA, this.m_impU3, this.m_impDv)){
                         const VectorSingle vPtLocalT2 = VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rLoc);
                         invArtT2 = Max(0.0f, Vector3Dot(t2, Vector3Rotate(vPtLocalT2, qL)).x);
-                        c.hasCachedUnitT2 = this.tryStorePgsUnitResponse(n, unitSlotsUsed, maxUnitSlots, c.unitOffsetT2);
+                        c.hasCachedUnitT2 = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffsetT2, c.unitCountT2);
                         if(warmTLenSq > 1.0e-12f){
                             const f32 warm2 = Vector3Dot(warmT, t2).x;
                             if(Abs(VectorSingle(warm2)).x > 1.0e-9f)
@@ -4459,7 +4633,7 @@ class Articulation{
                         }
                     }
                     const VectorSingle rxt2 = Cross(rB, t2);
-                    const f32 invHitT2 = (c.invHitMass * c.invMassScaleB) + (Vector3Dot(rxt2, Matrix3MulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxt2)).x * c.invInertiaScaleB);
+                    const f32 invHitT2 = (c.invHitMass * c.invMassScaleB) + (Vector3Dot(rxt2, Matrix3SymMulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rxt2)).x * c.invInertiaScaleB);
                     c.effInvT2 = invArtT2 + invHitT2;
                     c.hasTangentCache = true;
                     if(warmTLenSq > 1.0e-12f){
@@ -4514,7 +4688,7 @@ class Articulation{
             meta.active = true;
             meta.effInv = regEff;
             meta.compReg = compReg;
-            meta.cached = this.tryStorePgsUnitResponse(n, unitSlotsUsed, maxUnitSlots, meta.unitOffset);
+            meta.cached = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, meta.unitOffset, meta.unitCount);
         }
 
         const usize tendonCount = this.tendonConstraints.size();
@@ -4588,7 +4762,7 @@ class Articulation{
             meta.compReg = compReg;
             meta.lowerOnly = lowerOnly;
             meta.upperOnly = upperOnly;
-            meta.cached = this.tryStorePgsUnitResponse(n, unitSlotsUsed, maxUnitSlots, meta.unitOffset);
+            meta.cached = this.tryStorePgsUnitResponse(n, false, unitEntriesUsed, maxUnitEntries, meta.unitOffset, meta.unitCount);
         }
 
         const usize spTendonCount = this.spatialTendons.size();
@@ -4690,7 +4864,7 @@ class Articulation{
             meta.effComp = effComp;
             meta.clampNegOnly = clampNegOnly;
             meta.clampPosOnly = clampPosOnly;
-            meta.cached = this.tryStorePgsUnitResponse(n, unitSlotsUsed, maxUnitSlots, meta.unitOffset);
+            meta.cached = this.tryStorePgsUnitResponse(n, false, unitEntriesUsed, maxUnitEntries, meta.unitOffset, meta.unitCount);
         }
 
         Array<f32x4, 3u> wAxes;
@@ -4737,7 +4911,7 @@ class Articulation{
                 const VectorSingle dvBW = Vector3Rotate(VectorSingle(this.m_impDv[lc.linkIndexB].lin) + Cross(VectorSingle(this.m_impDv[lc.linkIndexB].ang), rBLoc), qB);
                 const f32 effInv = Vector3Dot(dirW, dvAW - dvBW).x + compReg;
                 meta.effInv[axis] = effInv;
-                if(effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, unitSlotsUsed, maxUnitSlots, meta.unitOffsets[axis]))
+                if(effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, meta.unitOffsets[axis], meta.unitCounts[axis]))
                     meta.cached[axis] = 1u;
             }
             if(lc.lockOrientation){
@@ -4756,7 +4930,7 @@ class Articulation{
                     const VectorSingle dwBW = Vector3Rotate(VectorSingle(this.m_impDv[lc.linkIndexB].ang), qB);
                     const f32 effInv = Vector3Dot(dirW, dwAW - dwBW).x + compReg;
                     meta.effInv[3u + axis] = effInv;
-                    if(effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, unitSlotsUsed, maxUnitSlots, meta.unitOffsets[3u + axis]))
+                    if(effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, meta.unitOffsets[3u + axis], meta.unitCounts[3u + axis]))
                         meta.cached[3u + axis] = 1u;
                 }
             }
@@ -4817,7 +4991,7 @@ class Articulation{
                 }
                 const f32 effInv = invArt + invBody + compReg;
                 meta.effInv[axis] = effInv;
-                if(cachedOk && effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, unitSlotsUsed, maxUnitSlots, meta.unitOffsets[axis]))
+                if(cachedOk && effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, meta.unitOffsets[axis], meta.unitCounts[axis]))
                     meta.cached[axis] = 1u;
             }
             if(rc.lockOrientation){
@@ -4841,7 +5015,7 @@ class Articulation{
                         invBody = Vector3Dot(dirW, Matrix3MulVec(invIBMat, dirW)).x;
                     const f32 effInv = invArt + invBody + compReg;
                     meta.effInv[3u + axis] = effInv;
-                    if(cachedOk && effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, unitSlotsUsed, maxUnitSlots, meta.unitOffsets[3u + axis]))
+                    if(cachedOk && effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, meta.unitOffsets[3u + axis], meta.unitCounts[3u + axis]))
                         meta.cached[3u + axis] = 1u;
                 }
             }
@@ -4879,7 +5053,7 @@ class Articulation{
                 continue;
             in ArticulationMimicConstraint mc = this.mimicConstraints[mi];
             if(meta.cached){
-                this.applyCachedUnitImpulseDelta(meta.unitOffset, n, warmLam);
+                this.applyCachedUnitImpulseDelta(meta.unitOffset, meta.unitCount, warmLam);
             }
             else{
                 const VectorSingle unitA = this.withVecComp(VectorSingle(0.0f), mc.dofIndex, 1.0f);
@@ -4915,7 +5089,7 @@ class Articulation{
             in ArticulationTendonConstraint tc = this.tendonConstraints[ti];
             const usize mCount = Min(tc.linkIndices.size(), Min(tc.dofIndices.size(), tc.coefficients.size()));
             if(meta.cached){
-                this.applyCachedUnitImpulseDelta(meta.unitOffset, n, warmLam);
+                this.applyCachedUnitImpulseDelta(meta.unitOffset, meta.unitCount, warmLam);
             }
             else{
                 this.m_constraintJointImpScratch.assign(n, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
@@ -4956,7 +5130,7 @@ class Articulation{
             if(Abs(VectorSingle(warmLam)).x <= 1.0e-9f)
                 continue;
             if(meta.cached){
-                this.applyCachedUnitImpulseDelta(meta.unitOffset, n, warmLam);
+                this.applyCachedUnitImpulseDelta(meta.unitOffset, meta.unitCount, warmLam);
             }
             else{
                 this.m_sweepExtImpScratch.assign(n, SpatialVec());
@@ -4995,7 +5169,7 @@ class Articulation{
                 }
                 const VectorSingle dirW = VectorSingle(wAxes[axis]);
                 if(meta.cached[axis] != 0u){
-                    this.applyCachedUnitImpulseDelta(meta.unitOffsets[axis], n, warmLam);
+                    this.applyCachedUnitImpulseDelta(meta.unitOffsets[axis], meta.unitCounts[axis], warmLam);
                 }
                 else{
                     const VectorSingle fAL = Vector3InverseRotate(dirW, qA);
@@ -5016,7 +5190,7 @@ class Articulation{
                     }
                     const VectorSingle dirW = VectorSingle(wAxes[axis]);
                     if(meta.cached[3u + axis] != 0u){
-                        this.applyCachedUnitImpulseDelta(meta.unitOffsets[3u + axis], n, warmLam);
+                        this.applyCachedUnitImpulseDelta(meta.unitOffsets[3u + axis], meta.unitCounts[3u + axis], warmLam);
                     }
                     else{
                         const SpatialVec extA = SpatialVecMake(Vector3InverseRotate(dirW, qA), VectorSingle(0.0f));
@@ -5062,7 +5236,7 @@ class Articulation{
                 }
                 const VectorSingle dirW = VectorSingle(wAxes[axis]);
                 if(meta.cached[axis] != 0u){
-                    this.applyCachedUnitImpulseDelta(meta.unitOffsets[axis], n, warmLam);
+                    this.applyCachedUnitImpulseDelta(meta.unitOffsets[axis], meta.unitCounts[axis], warmLam);
                 }
                 else{
                     const VectorSingle fAL = Vector3InverseRotate(dirW, qA);
@@ -5083,7 +5257,7 @@ class Articulation{
                     }
                     const VectorSingle dirW = VectorSingle(wAxes[axis]);
                     if(meta.cached[3u + axis] != 0u){
-                        this.applyCachedUnitImpulseDelta(meta.unitOffsets[3u + axis], n, warmLam);
+                        this.applyCachedUnitImpulseDelta(meta.unitOffsets[3u + axis], meta.unitCounts[3u + axis], warmLam);
                     }
                     else{
                         const SpatialVec extA = SpatialVecMake(Vector3InverseRotate(dirW, qA), VectorSingle(0.0f));
@@ -5110,8 +5284,12 @@ class Articulation{
                 const VectorSingle ptB(c.ptB);
 
                 if(c.isSelfCollision){
+                    const VectorSingle qA(c.cachedQA);
+                    const VectorSingle rALoc(c.cachedRLocA);
+                    const VectorSingle qB(c.cachedQB);
+                    const VectorSingle rBLoc(c.cachedRLocB);
                     if(c.effInvN > 1.0e-8f){
-                        const VectorSingle vRel = this.linkPointWorldVelocity(c.linkIdx, ptA) - this.linkPointWorldVelocity(c.linkIdxB, ptB);
+                        const VectorSingle vRel = this.linkPointWorldVelocityCached(c.linkIdx, qA, rALoc) - this.linkPointWorldVelocityCached(c.linkIdxB, qB, rBLoc);
                         const f32 vRelN = Vector3Dot(vRel, nOut).x;
                         f32 targetRelN = 0.0f;
                         if(vRelN < -0.5f && c.lambdaN <= 0.0f)
@@ -5122,15 +5300,11 @@ class Articulation{
                         c.lambdaN = newLambdaN;
                         if(Abs(VectorSingle(appliedN)).x > 0.0f){
                             if(c.hasCachedUnit){
-                                this.applyCachedUnitImpulseDelta(c.unitOffset, n, appliedN);
+                                this.applyCachedUnitImpulseDelta(c.unitOffset, c.unitCount, appliedN);
                                 this.accumulateReactionImpulseOnLink(c.linkIdx, ptA, nOut * appliedN, invSubDt);
                                 this.accumulateReactionImpulseOnLink(c.linkIdxB, ptB, -nOut * appliedN, invSubDt);
                             }
                             else{
-                                const VectorSingle qA = SafeNormalizeQuat(VectorSingle(this.linkStates[c.linkIdx].worldTransform.rotation));
-                                const VectorSingle qB = SafeNormalizeQuat(VectorSingle(this.linkStates[c.linkIdxB].worldTransform.rotation));
-                                const VectorSingle rALoc = Vector3InverseRotate(ptA - VectorSingle(this.linkStates[c.linkIdx].worldTransform.position), qA);
-                                const VectorSingle rBLoc = Vector3InverseRotate(ptB - VectorSingle(this.linkStates[c.linkIdxB].worldTransform.position), qB);
                                 const VectorSingle fAL = Vector3InverseRotate(nOut, qA);
                                 const VectorSingle fBL = Vector3InverseRotate(-nOut, qB);
                                 if(this.evaluateSparseTwoLinkImpulseSweep(c.linkIdx, SpatialVecMake(Cross(rALoc, fAL), fAL), VectorSingle(0.0f), true, c.linkIdxB, SpatialVecMake(Cross(rBLoc, fBL), fBL), VectorSingle(0.0f), this.m_impU3, this.m_impDv)){
@@ -5156,28 +5330,24 @@ class Articulation{
                         }
                         else{
                             ComputeTangentBasisFromUnitNormal(nOut, t1, t2);
-                            const VectorSingle qAF = SafeNormalizeQuat(VectorSingle(this.linkStates[c.linkIdx].worldTransform.rotation));
-                            const VectorSingle qBF = SafeNormalizeQuat(VectorSingle(this.linkStates[c.linkIdxB].worldTransform.rotation));
-                            const VectorSingle rALocF = Vector3InverseRotate(ptA - VectorSingle(this.linkStates[c.linkIdx].worldTransform.position), qAF);
-                            const VectorSingle rBLocF = Vector3InverseRotate(ptB - VectorSingle(this.linkStates[c.linkIdxB].worldTransform.position), qBF);
-                            const VectorSingle ft1A = Vector3InverseRotate(t1, qAF);
-                            const VectorSingle ft1B = Vector3InverseRotate(-t1, qBF);
-                            if(this.evaluateSparseTwoLinkImpulseSweep(c.linkIdx, SpatialVecMake(Cross(rALocF, ft1A), ft1A), VectorSingle(0.0f), true, c.linkIdxB, SpatialVecMake(Cross(rBLocF, ft1B), ft1B), VectorSingle(0.0f), this.m_impU3, this.m_impDv)){
-                                const VectorSingle dvt1A = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALocF), qAF);
-                                const VectorSingle dvt1B = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdxB].ang), rBLocF), qBF);
+                            const VectorSingle ft1A = Vector3InverseRotate(t1, qA);
+                            const VectorSingle ft1B = Vector3InverseRotate(-t1, qB);
+                            if(this.evaluateSparseTwoLinkImpulseSweep(c.linkIdx, SpatialVecMake(Cross(rALoc, ft1A), ft1A), VectorSingle(0.0f), true, c.linkIdxB, SpatialVecMake(Cross(rBLoc, ft1B), ft1B), VectorSingle(0.0f), this.m_impU3, this.m_impDv)){
+                                const VectorSingle dvt1A = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALoc), qA);
+                                const VectorSingle dvt1B = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdxB].ang), rBLoc), qB);
                                 effInv1 = Vector3Dot(t1, dvt1A - dvt1B).x;
                             }
-                            const VectorSingle ft2A = Vector3InverseRotate(t2, qAF);
-                            const VectorSingle ft2B = Vector3InverseRotate(-t2, qBF);
-                            if(this.evaluateSparseTwoLinkImpulseSweep(c.linkIdx, SpatialVecMake(Cross(rALocF, ft2A), ft2A), VectorSingle(0.0f), true, c.linkIdxB, SpatialVecMake(Cross(rBLocF, ft2B), ft2B), VectorSingle(0.0f), this.m_impU3, this.m_impDv)){
-                                const VectorSingle dvt2A = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALocF), qAF);
-                                const VectorSingle dvt2B = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdxB].ang), rBLocF), qBF);
+                            const VectorSingle ft2A = Vector3InverseRotate(t2, qA);
+                            const VectorSingle ft2B = Vector3InverseRotate(-t2, qB);
+                            if(this.evaluateSparseTwoLinkImpulseSweep(c.linkIdx, SpatialVecMake(Cross(rALoc, ft2A), ft2A), VectorSingle(0.0f), true, c.linkIdxB, SpatialVecMake(Cross(rBLoc, ft2B), ft2B), VectorSingle(0.0f), this.m_impU3, this.m_impDv)){
+                                const VectorSingle dvt2A = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALoc), qA);
+                                const VectorSingle dvt2B = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdxB].ang), rBLoc), qB);
                                 effInv2 = Vector3Dot(t2, dvt2A - dvt2B).x;
                             }
                         }
                         const f32 oldLam1 = Vector3Dot(oldLambdaT, t1).x;
                         const f32 oldLam2 = Vector3Dot(oldLambdaT, t2).x;
-                        const VectorSingle vRelAfter = this.linkPointWorldVelocity(c.linkIdx, ptA) - this.linkPointWorldVelocity(c.linkIdxB, ptB);
+                        const VectorSingle vRelAfter = this.linkPointWorldVelocityCached(c.linkIdx, qA, rALoc) - this.linkPointWorldVelocityCached(c.linkIdxB, qB, rBLoc);
 
                         f32 cand1 = oldLam1;
                         if(effInv1 > 1.0e-8f)
@@ -5198,22 +5368,18 @@ class Articulation{
                         if(dTSq > 1.0e-12f){
                             if(c.hasCachedUnitT1 && c.hasCachedUnitT2){
                                 if(Abs(VectorSingle(dLam1)).x > 1.0e-9f)
-                                    this.applyCachedUnitImpulseDelta(c.unitOffsetT1, n, dLam1);
+                                    this.applyCachedUnitImpulseDelta(c.unitOffsetT1, c.unitCountT1, dLam1);
                                 if(Abs(VectorSingle(dLam2)).x > 1.0e-9f)
-                                    this.applyCachedUnitImpulseDelta(c.unitOffsetT2, n, dLam2);
+                                    this.applyCachedUnitImpulseDelta(c.unitOffsetT2, c.unitCountT2, dLam2);
                                 this.accumulateReactionImpulseOnLink(c.linkIdx, ptA, dLambdaT, invSubDt);
                                 this.accumulateReactionImpulseOnLink(c.linkIdxB, ptB, -dLambdaT, invSubDt);
                             }
                             else{
-                                const VectorSingle qAF = SafeNormalizeQuat(VectorSingle(this.linkStates[c.linkIdx].worldTransform.rotation));
-                                const VectorSingle qBF = SafeNormalizeQuat(VectorSingle(this.linkStates[c.linkIdxB].worldTransform.rotation));
-                                const VectorSingle rALocF = Vector3InverseRotate(ptA - VectorSingle(this.linkStates[c.linkIdx].worldTransform.position), qAF);
-                                const VectorSingle rBLocF = Vector3InverseRotate(ptB - VectorSingle(this.linkStates[c.linkIdxB].worldTransform.position), qBF);
                                 const f32 dTMag = Sqrt(VectorSingle(dTSq)).x;
                                 const VectorSingle dTDir = dLambdaT * (1.0f / dTMag);
-                                const VectorSingle fdtA = Vector3InverseRotate(dTDir, qAF);
-                                const VectorSingle fdtB = Vector3InverseRotate(-dTDir, qBF);
-                                if(this.evaluateSparseTwoLinkImpulseSweep(c.linkIdx, SpatialVecMake(Cross(rALocF, fdtA), fdtA), VectorSingle(0.0f), true, c.linkIdxB, SpatialVecMake(Cross(rBLocF, fdtB), fdtB), VectorSingle(0.0f), this.m_impU3, this.m_impDv)){
+                                const VectorSingle fdtA = Vector3InverseRotate(dTDir, qA);
+                                const VectorSingle fdtB = Vector3InverseRotate(-dTDir, qB);
+                                if(this.evaluateSparseTwoLinkImpulseSweep(c.linkIdx, SpatialVecMake(Cross(rALoc, fdtA), fdtA), VectorSingle(0.0f), true, c.linkIdxB, SpatialVecMake(Cross(rBLoc, fdtB), fdtB), VectorSingle(0.0f), this.m_impU3, this.m_impDv)){
                                     this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, dTMag);
                                     this.accumulateReactionImpulseOnLink(c.linkIdx, ptA, dLambdaT, invSubDt);
                                     this.accumulateReactionImpulseOnLink(c.linkIdxB, ptB, -dLambdaT, invSubDt);
@@ -5224,6 +5390,8 @@ class Articulation{
                     continue;
                 }
 
+                const VectorSingle qA(c.cachedQA);
+                const VectorSingle rALoc(c.cachedRLocA);
                 VectorSingle vHitW = VectorSingle(c.vHit);
                 if(c.hitIsDynamic){
                     in Body bH = world.m_bodies[c.hitBodyId.index];
@@ -5234,7 +5402,7 @@ class Articulation{
                 }
                 const VectorSingle rB = ptB - VectorSingle(c.comHit);
                 if(c.effInvN > 1.0e-8f){
-                    const VectorSingle vLinkW = this.linkPointWorldVelocity(c.linkIdx, ptA);
+                    const VectorSingle vLinkW = this.linkPointWorldVelocityCached(c.linkIdx, qA, rALoc);
                     const f32 vRelN = Vector3Dot(vLinkW - vHitW, nOut).x;
                     f32 targetRelN = 0.0f;
                     if(vRelN < -0.5f && c.lambdaN <= 0.0f)
@@ -5247,7 +5415,7 @@ class Articulation{
                     if(Abs(VectorSingle(appliedN)).x > 0.0f){
                         if(Max(c.invMassScaleA, c.invInertiaScaleA) > 0.0f){
                             if(c.hasCachedUnit){
-                                this.applyCachedUnitImpulseDelta(c.unitOffset, n, appliedN);
+                                this.applyCachedUnitImpulseDelta(c.unitOffset, c.unitCount, appliedN);
                                 this.accumulateReactionImpulseOnLink(c.linkIdx, ptA, nOut * appliedN, invSubDt);
                             }
                             else if(this.evaluateWorldImpulseSweepScaled(c.linkIdx, ptA, nOut, c.invMassScaleA, c.invInertiaScaleA, this.m_impU3, this.m_impDv)){
@@ -5262,9 +5430,9 @@ class Articulation{
 
                 VectorSingle vHitAfter = vHitW;
                 VectorSingle angHitW(0.0f);
-                in Body bH2 = world.m_bodies[c.hitBodyId.index];
-                if(bH2.setIndex < world.m_solverSets.size() && bH2.localIndex < world.m_solverSets[bH2.setIndex].states.size()){
-                    if(c.hitIsDynamic || bH2.type == BodyType::Kinematic){
+                if(c.hitCanMove){
+                    in Body bH2 = world.m_bodies[c.hitBodyId.index];
+                    if(bH2.setIndex < world.m_solverSets.size() && bH2.localIndex < world.m_solverSets[bH2.setIndex].states.size()){
                         in BodyState bsH2 = world.m_solverSets[bH2.setIndex].states[bH2.localIndex];
                         angHitW = VectorSingle(bsH2.angularVelocity);
                         if(c.hitIsDynamic)
@@ -5274,7 +5442,7 @@ class Articulation{
 
                 const VectorSingle oldLambdaT = VectorSingle(c.lambdaT) - nOut * Vector3Dot(VectorSingle(c.lambdaT), nOut).x;
                 if(c.lambdaN > 0.0f || Vector3LengthSq(oldLambdaT).x > 1.0e-12f){
-                    const VectorSingle vRelAfter = (this.linkPointWorldVelocity(c.linkIdx, ptA) - vHitAfter) + VectorSingle(c.effSurfVel);
+                    const VectorSingle vRelAfter = (this.linkPointWorldVelocityCached(c.linkIdx, qA, rALoc) - vHitAfter) + VectorSingle(c.effSurfVel);
                     const VectorSingle vRelTan = vRelAfter - nOut * Vector3Dot(vRelAfter, nOut).x;
                     const f32 tanSq = Vector3LengthSq(vRelTan).x;
                     const f32 tanSpeed = Sqrt(VectorSingle(tanSq)).x;
@@ -5329,9 +5497,9 @@ class Articulation{
                         if(Vector3LengthSq(dLambdaT).x > 1.0e-12f){
                             if(Max(c.invMassScaleA, c.invInertiaScaleA) > 0.0f && c.hasCachedUnitT1 && c.hasCachedUnitT2){
                                 if(Abs(VectorSingle(dLam1)).x > 1.0e-9f)
-                                    this.applyCachedUnitImpulseDelta(c.unitOffsetT1, n, dLam1);
+                                    this.applyCachedUnitImpulseDelta(c.unitOffsetT1, c.unitCountT1, dLam1);
                                 if(Abs(VectorSingle(dLam2)).x > 1.0e-9f)
-                                    this.applyCachedUnitImpulseDelta(c.unitOffsetT2, n, dLam2);
+                                    this.applyCachedUnitImpulseDelta(c.unitOffsetT2, c.unitCountT2, dLam2);
                                 this.accumulateReactionImpulseOnLink(c.linkIdx, ptA, dLambdaT * Max(c.invMassScaleA, c.invInertiaScaleA), invSubDt);
                                 if(c.hitIsDynamic)
                                     this.applyDynamicHitBodyImpulse(world, c.hitBodyId, dLambdaT, rB, c.invMassScaleB, c.invInertiaScaleB);
@@ -5343,13 +5511,7 @@ class Articulation{
                     }
 
                     if(c.lambdaN > 0.0f && c.rollingResistance > 0.0f){
-                        if(c.hitIsDynamic){
-                            in Body bH3 = world.m_bodies[c.hitBodyId.index];
-                            if(bH3.setIndex < world.m_solverSets.size() && bH3.localIndex < world.m_solverSets[bH3.setIndex].states.size())
-                                angHitW = VectorSingle(world.m_solverSets[bH3.setIndex].states[bH3.localIndex].angularVelocity);
-                        }
-                        const VectorSingle qL = SafeNormalizeQuat(VectorSingle(this.linkStates[c.linkIdx].worldTransform.rotation));
-                        const VectorSingle angW = Vector3Rotate(VectorSingle(this.linkStates[c.linkIdx].spatialVelocity.ang), qL);
+                        const VectorSingle angW = Vector3Rotate(VectorSingle(this.linkStates[c.linkIdx].spatialVelocity.ang), qA);
                         const VectorSingle relW = angW - angHitW;
                         const f32 angMag = Vector3Length(relW).x;
                         if(angMag > 1.0e-4f){
@@ -5357,13 +5519,13 @@ class Articulation{
                             f32 effRotArt = 0.0f;
                             b8 haveArtRoll = false;
                             if(c.invInertiaScaleA > 0.0f && this.evaluateWorldAngularImpulseSweep(c.linkIdx, rollDir, this.m_impU3, this.m_impDv)){
-                                const VectorSingle dwW = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].ang), qL);
+                                const VectorSingle dwW = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].ang), qA);
                                 effRotArt = Max(0.0f, Vector3Dot(rollDir, dwW).x) * c.invInertiaScaleA;
                                 haveArtRoll = true;
                             }
                             f32 effRotHit = 0.0f;
                             if(c.hitIsDynamic && c.invInertiaScaleB > 0.0f)
-                                effRotHit = Vector3Dot(rollDir, Matrix3MulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rollDir)).x * c.invInertiaScaleB;
+                                effRotHit = Vector3Dot(rollDir, Matrix3SymMulVec(Matrix3FromSymMat3(c.invHitInertiaWorld), rollDir)).x * c.invInertiaScaleB;
                             const f32 effRotInv = effRotArt + effRotHit;
                             if(effRotInv > 1.0e-8f){
                                 const f32 jRoll = Clamp(-angMag / effRotInv, -c.rollingResistance * c.lambdaN, 0.0f);
@@ -5395,7 +5557,7 @@ class Articulation{
                 if(Abs(VectorSingle(applied)).x <= 0.0f)
                     continue;
                 if(meta.cached){
-                    this.applyCachedUnitImpulseDelta(meta.unitOffset, n, applied);
+                    this.applyCachedUnitImpulseDelta(meta.unitOffset, meta.unitCount, applied);
                 }
                 else{
                     const VectorSingle unitA = this.withVecComp(VectorSingle(0.0f), mc.dofIndex, 1.0f);
@@ -5438,7 +5600,7 @@ class Articulation{
                 this.m_warmTendonLambda[ti] = nextLam;
                 if(Abs(VectorSingle(applied)).x > 0.0f){
                     if(meta.cached){
-                        this.applyCachedUnitImpulseDelta(meta.unitOffset, n, applied);
+                        this.applyCachedUnitImpulseDelta(meta.unitOffset, meta.unitCount, applied);
                     }
                     else{
                         this.m_constraintJointImpScratch.assign(n, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
@@ -5485,7 +5647,7 @@ class Articulation{
                 this.m_warmSpatialTendonLambda[si] = nextLam;
                 if(Abs(VectorSingle(applied)).x > 0.0f){
                     if(meta.cached){
-                        this.applyCachedUnitImpulseDelta(meta.unitOffset, n, applied);
+                        this.applyCachedUnitImpulseDelta(meta.unitOffset, meta.unitCount, applied);
                     }
                     else{
                         this.m_sweepExtImpScratch.assign(n, SpatialVec());
@@ -5532,7 +5694,7 @@ class Articulation{
                     if(Abs(VectorSingle(applied)).x <= 0.0f)
                         continue;
                     if(meta.cached[axis] != 0u){
-                        this.applyCachedUnitImpulseDelta(meta.unitOffsets[axis], n, applied);
+                        this.applyCachedUnitImpulseDelta(meta.unitOffsets[axis], meta.unitCounts[axis], applied);
                     }
                     else{
                         const VectorSingle fAL = Vector3InverseRotate(dirW, qA);
@@ -5564,7 +5726,7 @@ class Articulation{
                         if(Abs(VectorSingle(applied)).x <= 0.0f)
                             continue;
                         if(meta.cached[3u + axis] != 0u){
-                            this.applyCachedUnitImpulseDelta(meta.unitOffsets[3u + axis], n, applied);
+                            this.applyCachedUnitImpulseDelta(meta.unitOffsets[3u + axis], meta.unitCounts[3u + axis], applied);
                         }
                         else{
                             const SpatialVec extA = SpatialVecMake(Vector3InverseRotate(dirW, qA), VectorSingle(0.0f));
@@ -5621,7 +5783,7 @@ class Articulation{
                     if(Abs(VectorSingle(applied)).x <= 0.0f)
                         continue;
                     if(meta.cached[axis] != 0u){
-                        this.applyCachedUnitImpulseDelta(meta.unitOffsets[axis], n, applied);
+                        this.applyCachedUnitImpulseDelta(meta.unitOffsets[axis], meta.unitCounts[axis], applied);
                     }
                     else{
                         const VectorSingle fAL = Vector3InverseRotate(dirW, qA);
@@ -5655,7 +5817,7 @@ class Articulation{
                         if(Abs(VectorSingle(applied)).x <= 0.0f)
                             continue;
                         if(meta.cached[3u + axis] != 0u){
-                            this.applyCachedUnitImpulseDelta(meta.unitOffsets[3u + axis], n, applied);
+                            this.applyCachedUnitImpulseDelta(meta.unitOffsets[3u + axis], meta.unitCounts[3u + axis], applied);
                         }
                         else{
                             const SpatialVec extA = SpatialVecMake(Vector3InverseRotate(dirW, qA), VectorSingle(0.0f));
@@ -5680,12 +5842,9 @@ class Articulation{
             }
         }
         if(anyPosPen){
-            Vector<f32> posLamN;
-            posLamN.assign(this.m_contactConstraintsScratch.size(), 0.0f);
-            Vector<f32x4> posDqd;
-            posDqd.assign(n, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
-            Vector<SpatialVec> posDv;
-            posDv.resize(n);
+            this.m_posLamNScratch.assign(this.m_contactConstraintsScratch.size(), 0.0f);
+            this.m_posDqdScratch.assign(n, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+            this.m_posDvScratch.assign(n, SpatialVec());
             b8 anyPosCorrected = false;
             for(u32 pIter = 0u; pIter < 3u; ++pIter){
                 for(usize ci = 0u; ci < this.m_contactConstraintsScratch.size(); ++ci){
@@ -5694,45 +5853,31 @@ class Articulation{
                         continue;
                     const VectorSingle nOut(c.normalOut);
                     const VectorSingle ptA(c.ptA);
-                    in Transform3D xfA = this.linkStates[c.linkIdx].worldTransform;
-                    const VectorSingle qA = SafeNormalizeQuat(VectorSingle(xfA.rotation));
-                    const VectorSingle rALoc = Vector3InverseRotate(ptA - VectorSingle(xfA.position), qA);
-                    const VectorSingle dispA = Vector3Rotate(VectorSingle(posDv[c.linkIdx].lin) + Cross(VectorSingle(posDv[c.linkIdx].ang), rALoc), qA);
+                    const VectorSingle qA(c.cachedQA);
+                    const VectorSingle rALoc(c.cachedRLocA);
+                    const VectorSingle dispA = Vector3Rotate(VectorSingle(this.m_posDvScratch[c.linkIdx].lin) + Cross(VectorSingle(this.m_posDvScratch[c.linkIdx].ang), rALoc), qA);
                     VectorSingle dispB(0.0f);
                     if(c.isSelfCollision){
-                        const VectorSingle ptB(c.ptB);
-                        in Transform3D xfB = this.linkStates[c.linkIdxB].worldTransform;
-                        const VectorSingle qB = SafeNormalizeQuat(VectorSingle(xfB.rotation));
-                        const VectorSingle rBLoc = Vector3InverseRotate(ptB - VectorSingle(xfB.position), qB);
-                        dispB = Vector3Rotate(VectorSingle(posDv[c.linkIdxB].lin) + Cross(VectorSingle(posDv[c.linkIdxB].ang), rBLoc), qB);
+                        const VectorSingle qB(c.cachedQB);
+                        const VectorSingle rBLoc(c.cachedRLocB);
+                        dispB = Vector3Rotate(VectorSingle(this.m_posDvScratch[c.linkIdxB].lin) + Cross(VectorSingle(this.m_posDvScratch[c.linkIdxB].ang), rBLoc), qB);
                     }
                     const f32 curCorr = Vector3Dot(dispA - dispB, nOut).x;
                     const f32 penErr = (c.depth - 0.002f) - curCorr;
                     const f32 dPosN = penErr / c.effInvN;
-                    const f32 prevP = posLamN[ci];
+                    const f32 prevP = this.m_posLamNScratch[ci];
                     const f32 nextP = Max(0.0f, prevP + dPosN);
                     const f32 appP = nextP - prevP;
-                    posLamN[ci] = nextP;
+                    this.m_posLamNScratch[ci] = nextP;
                     if(Abs(VectorSingle(appP)).x <= 1.0e-7f)
                         continue;
                     anyPosCorrected = true;
                     if(c.hasCachedUnit){
-                        const usize baseOff = c.unitOffset * n;
-                        for(usize k = 0u; k < n; ++k){
-                            if(this.isRootLink(k)){
-                                if(this.isFloatingRootLink(k))
-                                    posDv[k] = SpatialAdd(posDv[k], SpatialScale(this.m_pgsUnitDvScratch[baseOff + k], appP));
-                                continue;
-                            }
-                            posDqd[k] = f32x4(VectorSingle(posDqd[k]) + VectorSingle(this.m_pgsUnitDqdScratch[baseOff + k]) * appP, 0.0f);
-                            posDv[k] = SpatialAdd(posDv[k], SpatialScale(this.m_pgsUnitDvScratch[baseOff + k], appP));
-                        }
+                        this.accumulateSplitPosDeltaFromCachedUnit(c.unitOffset, c.unitCount, appP, this.m_posDqdScratch, this.m_posDvScratch);
                     }
                     else if(c.isSelfCollision){
-                        const VectorSingle ptB(c.ptB);
-                        in Transform3D xfB = this.linkStates[c.linkIdxB].worldTransform;
-                        const VectorSingle qB = SafeNormalizeQuat(VectorSingle(xfB.rotation));
-                        const VectorSingle rBLoc = Vector3InverseRotate(ptB - VectorSingle(xfB.position), qB);
+                        const VectorSingle qB(c.cachedQB);
+                        const VectorSingle rBLoc(c.cachedRLocB);
                         const VectorSingle fAL = Vector3InverseRotate(nOut, qA);
                         const VectorSingle fBL = Vector3InverseRotate(-nOut, qB);
                         if(this.evaluateSparseTwoLinkImpulseSweep(c.linkIdx, SpatialVecMake(Cross(rALoc, fAL), fAL), VectorSingle(0.0f), true, c.linkIdxB, SpatialVecMake(Cross(rBLoc, fBL), fBL), VectorSingle(0.0f), this.m_impU3, this.m_impDv)){
@@ -5742,11 +5887,11 @@ class Articulation{
                                     continue;
                                 if(this.isRootLink(k)){
                                     if(this.isFloatingRootLink(k))
-                                        posDv[k] = SpatialAdd(posDv[k], SpatialScale(this.m_impDv[k], appP));
+                                        this.m_posDvScratch[k] = SpatialAdd(this.m_posDvScratch[k], SpatialScale(this.m_impDv[k], appP));
                                     continue;
                                 }
-                                posDqd[k] = f32x4(VectorSingle(posDqd[k]) + VectorSingle(this.m_impU3[k]) * appP, 0.0f);
-                                posDv[k] = SpatialAdd(posDv[k], SpatialScale(this.m_impDv[k], appP));
+                                this.m_posDqdScratch[k] = f32x4(VectorSingle(this.m_posDqdScratch[k]) + VectorSingle(this.m_impU3[k]) * appP, 0.0f);
+                                this.m_posDvScratch[k] = SpatialAdd(this.m_posDvScratch[k], SpatialScale(this.m_impDv[k], appP));
                             }
                         }
                     }
@@ -5757,17 +5902,17 @@ class Articulation{
                                 continue;
                             if(this.isRootLink(k)){
                                 if(this.isFloatingRootLink(k))
-                                    posDv[k] = SpatialAdd(posDv[k], SpatialScale(this.m_impDv[k], appP));
+                                    this.m_posDvScratch[k] = SpatialAdd(this.m_posDvScratch[k], SpatialScale(this.m_impDv[k], appP));
                                 continue;
                             }
-                            posDqd[k] = f32x4(VectorSingle(posDqd[k]) + VectorSingle(this.m_impU3[k]) * appP, 0.0f);
-                            posDv[k] = SpatialAdd(posDv[k], SpatialScale(this.m_impDv[k], appP));
+                            this.m_posDqdScratch[k] = f32x4(VectorSingle(this.m_posDqdScratch[k]) + VectorSingle(this.m_impU3[k]) * appP, 0.0f);
+                            this.m_posDvScratch[k] = SpatialAdd(this.m_posDvScratch[k], SpatialScale(this.m_impDv[k], appP));
                         }
                     }
                 }
             }
             if(anyPosCorrected){
-                this.applySplitImpulsePosDeltas(posDqd, posDv);
+                this.applySplitImpulsePosDeltas(this.m_posDqdScratch, this.m_posDvScratch);
             }
         }
 
@@ -6404,12 +6549,12 @@ class Articulation{
         }
     }
 
-    public void applyFluidVolume(in PhysicsWorld world, in FluidVolume fluid, in f32 timeSec, in f32 dt){
+    private b8 applyFluidVolumeInternal(in PhysicsWorld world, in FluidVolume fluid, in f32 timeSec, in f32 dt){
         if(!fluid.enabled || dt <= 0.0f || this.linkDefs.empty())
-            return;
+            return false;
         const usize n = this.linkDefs.size();
         if(n != this.linkStates.size())
-            return;
+            return false;
 
         if(this.m_cachesDirty)
             this.ensureLinkCaches();
@@ -6419,7 +6564,7 @@ class Articulation{
         Aabb3D fluidBox;
         if(this.m_aggregateEnvAabbValid && TryBuildFluidQueryAabb(fluid, surfNorm, fluidBox)){
             if(!AabbOverlapsValues(VectorSingle(this.m_aggregateEnvAabb.lowerBound), VectorSingle(this.m_aggregateEnvAabb.upperBound), VectorSingle(fluidBox.lowerBound), VectorSingle(fluidBox.upperBound)))
-                return;
+                return false;
         }
 
         if(this.m_cachesDirty || this.m_iaList.size() != n || this.m_abcData.size() != n || this.m_linkSubspaces.size() != n)
@@ -6437,10 +6582,10 @@ class Articulation{
         VectorSingle waveT2(0.0f);
         fluid.computeSurfaceTangentBasis(surfNorm, waveT1, waveT2);
         const b8 trustCache = fluid.isPreparedCacheValidForBatch(surfNorm);
-        BuoyancySubmersionScratch subScratch;
 
         this.m_sweepExtImpScratch.assign(n, SpatialVec());
         b8 anyWrench = false;
+        b8 anySubmerged = false;
         b8 wokeOnce = false;
 
         for(usize i = 0u; i < n; ++i){
@@ -6485,7 +6630,7 @@ class Articulation{
                         timeSec,
                         trustCache,
                         0u,
-                        subScratch,
+                        this.m_buoyancyScratch,
                         totalVol,
                         subVol,
                         weightedCob,
@@ -6511,16 +6656,22 @@ class Articulation{
             else{
                 fluid.evaluateSurfaceWithWaveBasisTrusted(comW, surfNorm, waveT1, waveT2, timeSec, wantNormal, trustCache, depth, surfVel, localNorm);
                 const f32 approxVol = Max(1.0e-4f, d.mass) * 0.001f;
-                const f32 approxRadius = Max(0.05f, Pow(VectorSingle(approxVol * (3.0f / (4.0f * s_Pi))), VectorSingle(1.0f / 3.0f)).x);
+                f32 approxRadius = 0.05f;
+                if(i < this.m_linkApproxEnvRadius.size())
+                    approxRadius = this.m_linkApproxEnvRadius[i];
+                else
+                    approxRadius = Max(0.05f, Pow(VectorSingle(approxVol * (3.0f / (4.0f * s_Pi))), VectorSingle(1.0f / 3.0f)).x);
                 subFrac = Clamp((depth + approxRadius) / (2.0f * approxRadius), 0.0f, 1.0f);
                 if(subFrac <= 1.0e-5f)
                     continue;
                 displacedMass = approxVol * fluidDens * subFrac;
                 areaEst = s_Pi * approxRadius * approxRadius * subFrac;
             }
+            anySubmerged = true;
 
             const VectorSingle buoyForce = -grav * displacedMass;
-            const VectorSingle vLink = this.linkPointWorldVelocity(i, cobW);
+            const VectorSingle cobLocal = Vector3InverseRotate(cobW - posL, rotL);
+            const VectorSingle vLink = this.linkPointWorldVelocityCached(i, rotL, cobLocal);
             const VectorSingle vRel = vLink - surfVel;
             const f32 relSpeed = Vector3Length(vRel).x;
             const VectorSingle dragForce = -vRel * (linDrag * subFrac * d.mass) - vRel * (quadDragHalfDens * areaEst * relSpeed);
@@ -6533,7 +6684,6 @@ class Articulation{
             const f32 addedMass = addedCoeff * displacedMass;
             const f32 effRatio = d.mass / Max(1.0e-4f, d.mass + addedMass);
             const VectorSingle totalForce = (buoyForce + dragForce + liftForce) * effRatio - grav * (addedMass * effRatio);
-            const VectorSingle cobLocal = Vector3InverseRotate(cobW - posL, rotL);
             const VectorSingle torqueCom = Cross(cobW - comW, totalForce);
             if(
                 this.isSleeping
@@ -6554,6 +6704,11 @@ class Articulation{
                 this.applyImpulseSweepDelta(this.m_impU3, this.m_impDv, 1.0f);
         }
         this.m_sweepExtImpScratch.assign(n, SpatialVec());
+        return anySubmerged;
+    }
+
+    public void applyFluidVolume(in PhysicsWorld world, in FluidVolume fluid, in f32 timeSec, in f32 dt){
+        this.applyFluidVolumeInternal(world, fluid, timeSec, dt);
     }
 
     private void applyForceFieldInternal(
@@ -6824,9 +6979,12 @@ class Articulation{
     public void applyEnvironment(in PhysicsWorld world, mut PhysicsEnvironment env, in f32 dt){
         if(dt <= 0.0f || this.linkDefs.empty())
             return;
-        for(usize fi = 0u; fi < env.fluids.size(); ++fi)
-            this.applyFluidVolume(world, env.fluids[fi], env.elapsedTimeSec, dt);
-        if(!env.fluids.empty()){
+        b8 anyFluidSubmerged = false;
+        for(usize fi = 0u; fi < env.fluids.size(); ++fi){
+            if(this.applyFluidVolumeInternal(world, env.fluids[fi], env.elapsedTimeSec, dt))
+                anyFluidSubmerged = true;
+        }
+        if(anyFluidSubmerged){
             this.ensureForwardKinematicsValid();
             this.computeLinkSpatialVelocitiesInternal();
             const usize nLinks = Min(this.linkDefs.size(), this.linkStates.size());
@@ -8365,10 +8523,10 @@ class Articulation{
         const f32 restCoeff = Max(Clamp(this.contactRestitution, 0.0f, 1.0f), Clamp(other.contactRestitution, 0.0f, 1.0f));
         const f32 baseFric = Sqrt(VectorSingle(Max(0.0f, this.contactFriction) * Max(0.0f, other.contactFriction))).x;
 
-        const usize maxUnitSlotsA = Max(cast<usize>(1u), cast<usize>(32768u) / nA);
-        const usize maxUnitSlotsB = Max(cast<usize>(1u), cast<usize>(32768u) / nB);
-        usize unitSlotsUsedA = 0u;
-        usize unitSlotsUsedB = 0u;
+        const usize maxUnitEntriesA = Max(cast<usize>(32768u), nA * 4u);
+        const usize maxUnitEntriesB = Max(cast<usize>(32768u), nB * 4u);
+        usize unitEntriesUsedA = 0u;
+        usize unitEntriesUsedB = 0u;
         this.m_pairContactsScratch.clear();
 
         for(usize ia = 0u; ia < nA; ++ia){
@@ -8461,14 +8619,18 @@ class Articulation{
                             pc.hitTriangleIndex = m.materialTriangleB;
                             pc.ptA = f32x4(ptW, 0.0f);
                             pc.ptB = f32x4(ptW, 0.0f);
+                            pc.cachedQA = f32x4(rotA);
+                            pc.cachedRLocA = f32x4(rALoc, 0.0f);
+                            pc.cachedQB = f32x4(rotB);
+                            pc.cachedRLocB = f32x4(rBLoc, 0.0f);
                             pc.normalOut = f32x4(nOut, 0.0f);
                             pc.nA2B = f32x4(nA2B, 0.0f);
                             pc.depth = Max(0.0f, -sep);
                             pc.friction = effMu;
                             pc.restitution = effRest;
                             pc.effInvN = effInvN;
-                            pc.hasCachedUnit = this.tryStorePgsUnitResponse(nA, unitSlotsUsedA, maxUnitSlotsA, pc.unitOffset);
-                            pc.hasCachedUnitB = other.tryStorePgsUnitResponse(nB, unitSlotsUsedB, maxUnitSlotsB, pc.unitOffsetB);
+                            pc.hasCachedUnit = this.tryStorePgsUnitResponse(nA, true, unitEntriesUsedA, maxUnitEntriesA, pc.unitOffset, pc.unitCount);
+                            pc.hasCachedUnitB = other.tryStorePgsUnitResponse(nB, true, unitEntriesUsedB, maxUnitEntriesB, pc.unitOffsetB, pc.unitCountB);
 
                             if(effMu > 0.0f){
                                 VectorSingle t1(0.0f);
@@ -8480,15 +8642,15 @@ class Articulation{
                                     const VectorSingle vt1A = VectorSingle(this.m_impDv[ia].lin) + Cross(VectorSingle(this.m_impDv[ia].ang), rALoc);
                                     const VectorSingle vt1B = VectorSingle(other.m_impDv[ib].lin) + Cross(VectorSingle(other.m_impDv[ib].ang), rBLoc);
                                     pc.effInvT1 = Max(0.0f, Vector3Dot(t1, Vector3Rotate(vt1A, rotA)).x) + Max(0.0f, Vector3Dot(-t1, Vector3Rotate(vt1B, rotB)).x);
-                                    pc.hasCachedUnitT1 = this.tryStorePgsUnitResponse(nA, unitSlotsUsedA, maxUnitSlotsA, pc.unitOffsetT1);
-                                    pc.hasCachedUnitBT1 = other.tryStorePgsUnitResponse(nB, unitSlotsUsedB, maxUnitSlotsB, pc.unitOffsetBT1);
+                                    pc.hasCachedUnitT1 = this.tryStorePgsUnitResponse(nA, true, unitEntriesUsedA, maxUnitEntriesA, pc.unitOffsetT1, pc.unitCountT1);
+                                    pc.hasCachedUnitBT1 = other.tryStorePgsUnitResponse(nB, true, unitEntriesUsedB, maxUnitEntriesB, pc.unitOffsetBT1, pc.unitCountBT1);
                                 }
                                 if(this.evaluateWorldImpulseSweep(ia, ptW, t2, this.m_impU3, this.m_impDv) && other.evaluateWorldImpulseSweep(ib, ptW, -t2, other.m_impU3, other.m_impDv)){
                                     const VectorSingle vt2A = VectorSingle(this.m_impDv[ia].lin) + Cross(VectorSingle(this.m_impDv[ia].ang), rALoc);
                                     const VectorSingle vt2B = VectorSingle(other.m_impDv[ib].lin) + Cross(VectorSingle(other.m_impDv[ib].ang), rBLoc);
                                     pc.effInvT2 = Max(0.0f, Vector3Dot(t2, Vector3Rotate(vt2A, rotA)).x) + Max(0.0f, Vector3Dot(-t2, Vector3Rotate(vt2B, rotB)).x);
-                                    pc.hasCachedUnitT2 = this.tryStorePgsUnitResponse(nA, unitSlotsUsedA, maxUnitSlotsA, pc.unitOffsetT2);
-                                    pc.hasCachedUnitBT2 = other.tryStorePgsUnitResponse(nB, unitSlotsUsedB, maxUnitSlotsB, pc.unitOffsetBT2);
+                                    pc.hasCachedUnitT2 = this.tryStorePgsUnitResponse(nA, true, unitEntriesUsedA, maxUnitEntriesA, pc.unitOffsetT2, pc.unitCountT2);
+                                    pc.hasCachedUnitBT2 = other.tryStorePgsUnitResponse(nB, true, unitEntriesUsedB, maxUnitEntriesB, pc.unitOffsetBT2, pc.unitCountBT2);
                                 }
                                 pc.hasTangentCache = true;
                             }
@@ -8510,14 +8672,12 @@ class Articulation{
                 mut ArticulationContactConstraint c = this.m_pairContactsScratch[ci];
                 const VectorSingle ptW(c.ptA);
                 const VectorSingle nOut(c.normalOut);
-                const VectorSingle posA(this.m_cachedLinkPosScratch[c.linkIdx]);
-                const VectorSingle rotA(this.m_cachedLinkRotScratch[c.linkIdx]);
-                const VectorSingle posB(other.m_cachedLinkPosScratch[c.linkIdxB]);
-                const VectorSingle rotB(other.m_cachedLinkRotScratch[c.linkIdxB]);
-                const VectorSingle rALoc = Vector3InverseRotate(ptW - posA, rotA);
-                const VectorSingle rBLoc = Vector3InverseRotate(ptW - posB, rotB);
+                const VectorSingle rotA(c.cachedQA);
+                const VectorSingle rALoc(c.cachedRLocA);
+                const VectorSingle rotB(c.cachedQB);
+                const VectorSingle rBLoc(c.cachedRLocB);
 
-                const VectorSingle vRel = this.linkPointWorldVelocity(c.linkIdx, ptW) - other.linkPointWorldVelocity(c.linkIdxB, ptW);
+                const VectorSingle vRel = this.linkPointWorldVelocityCached(c.linkIdx, rotA, rALoc) - other.linkPointWorldVelocityCached(c.linkIdxB, rotB, rBLoc);
                 const f32 vRelN = Vector3Dot(vRel, nOut).x;
                 f32 targetRelN = 0.0f;
                 if(vRelN < -0.5f && c.lambdaN <= 0.0f)
@@ -8528,9 +8688,9 @@ class Articulation{
                 c.lambdaN = newLambdaN;
                 if(Abs(VectorSingle(appliedN)).x > 0.0f){
                     if(c.hasCachedUnit && c.hasCachedUnitB){
-                        this.applyCachedUnitImpulseDelta(c.unitOffset, nA, appliedN);
+                        this.applyCachedUnitImpulseDelta(c.unitOffset, c.unitCount, appliedN);
                         this.accumulateReactionImpulseOnLink(c.linkIdx, ptW, nOut * appliedN, invSubDt);
-                        other.applyCachedUnitImpulseDelta(c.unitOffsetB, nB, appliedN);
+                        other.applyCachedUnitImpulseDelta(c.unitOffsetB, c.unitCountB, appliedN);
                         other.accumulateReactionImpulseOnLink(c.linkIdxB, ptW, -nOut * appliedN, invSubDt);
                     }
                     else if(this.evaluateWorldImpulseSweep(c.linkIdx, ptW, nOut, this.m_impU3, this.m_impDv) && other.evaluateWorldImpulseSweep(c.linkIdxB, ptW, -nOut, other.m_impU3, other.m_impDv)){
@@ -8569,7 +8729,7 @@ class Articulation{
 
                     const f32 oldLam1 = Vector3Dot(oldLambdaT, t1).x;
                     const f32 oldLam2 = Vector3Dot(oldLambdaT, t2).x;
-                    const VectorSingle vRelAfter = this.linkPointWorldVelocity(c.linkIdx, ptW) - other.linkPointWorldVelocity(c.linkIdxB, ptW);
+                    const VectorSingle vRelAfter = this.linkPointWorldVelocityCached(c.linkIdx, rotA, rALoc) - other.linkPointWorldVelocityCached(c.linkIdxB, rotB, rBLoc);
 
                     f32 cand1 = oldLam1;
                     if(effInv1 > 1.0e-8f)
@@ -8590,12 +8750,12 @@ class Articulation{
                     if(dTSq > 1.0e-12f){
                         if(c.hasCachedUnitT1 && c.hasCachedUnitT2 && c.hasCachedUnitBT1 && c.hasCachedUnitBT2){
                             if(Abs(VectorSingle(dLam1)).x > 1.0e-9f){
-                                this.applyCachedUnitImpulseDelta(c.unitOffsetT1, nA, dLam1);
-                                other.applyCachedUnitImpulseDelta(c.unitOffsetBT1, nB, dLam1);
+                                this.applyCachedUnitImpulseDelta(c.unitOffsetT1, c.unitCountT1, dLam1);
+                                other.applyCachedUnitImpulseDelta(c.unitOffsetBT1, c.unitCountBT1, dLam1);
                             }
                             if(Abs(VectorSingle(dLam2)).x > 1.0e-9f){
-                                this.applyCachedUnitImpulseDelta(c.unitOffsetT2, nA, dLam2);
-                                other.applyCachedUnitImpulseDelta(c.unitOffsetBT2, nB, dLam2);
+                                this.applyCachedUnitImpulseDelta(c.unitOffsetT2, c.unitCountT2, dLam2);
+                                other.applyCachedUnitImpulseDelta(c.unitOffsetBT2, c.unitCountBT2, dLam2);
                             }
                             this.accumulateReactionImpulseOnLink(c.linkIdx, ptW, dLambdaT, invSubDt);
                             other.accumulateReactionImpulseOnLink(c.linkIdxB, ptW, -dLambdaT, invSubDt);
@@ -8623,68 +8783,42 @@ class Articulation{
             }
         }
         if(anyPairPen){
-            Vector<f32> posLamA;
-            posLamA.assign(this.m_pairContactsScratch.size(), 0.0f);
-            Vector<f32x4> posDqdA;
-            posDqdA.assign(nA, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
-            Vector<SpatialVec> posDvA;
-            posDvA.resize(nA);
-            Vector<f32x4> posDqdB;
-            posDqdB.assign(nB, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
-            Vector<SpatialVec> posDvB;
-            posDvB.resize(nB);
+            this.m_pairPosLamAScratch.assign(this.m_pairContactsScratch.size(), 0.0f);
+            this.m_posDqdScratch.assign(nA, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+            this.m_posDvScratch.assign(nA, SpatialVec());
+            this.m_pairPosDqdBScratch.assign(nB, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+            this.m_pairPosDvBScratch.assign(nB, SpatialVec());
             b8 anyPairCorr = false;
             for(u32 pIter = 0u; pIter < 2u; ++pIter){
                 for(usize ci = 0u; ci < this.m_pairContactsScratch.size(); ++ci){
                     in ArticulationContactConstraint c = this.m_pairContactsScratch[ci];
                     if(c.depth <= 0.002f || c.effInvN <= 1.0e-8f)
                         continue;
-                    const VectorSingle ptW(c.ptA);
                     const VectorSingle nOut(c.normalOut);
-                    const VectorSingle posA(this.m_cachedLinkPosScratch[c.linkIdx]);
-                    const VectorSingle rotA(this.m_cachedLinkRotScratch[c.linkIdx]);
-                    const VectorSingle posB(other.m_cachedLinkPosScratch[c.linkIdxB]);
-                    const VectorSingle rotB(other.m_cachedLinkRotScratch[c.linkIdxB]);
-                    const VectorSingle rALoc = Vector3InverseRotate(ptW - posA, rotA);
-                    const VectorSingle rBLoc = Vector3InverseRotate(ptW - posB, rotB);
-                    const VectorSingle dispA = Vector3Rotate(VectorSingle(posDvA[c.linkIdx].lin) + Cross(VectorSingle(posDvA[c.linkIdx].ang), rALoc), rotA);
-                    const VectorSingle dispB = Vector3Rotate(VectorSingle(posDvB[c.linkIdxB].lin) + Cross(VectorSingle(posDvB[c.linkIdxB].ang), rBLoc), rotB);
+                    const VectorSingle rotA(c.cachedQA);
+                    const VectorSingle rALoc(c.cachedRLocA);
+                    const VectorSingle rotB(c.cachedQB);
+                    const VectorSingle rBLoc(c.cachedRLocB);
+                    const VectorSingle dispA = Vector3Rotate(VectorSingle(this.m_posDvScratch[c.linkIdx].lin) + Cross(VectorSingle(this.m_posDvScratch[c.linkIdx].ang), rALoc), rotA);
+                    const VectorSingle dispB = Vector3Rotate(VectorSingle(this.m_pairPosDvBScratch[c.linkIdxB].lin) + Cross(VectorSingle(this.m_pairPosDvBScratch[c.linkIdxB].ang), rBLoc), rotB);
                     const f32 penErr = (c.depth - 0.002f) - Vector3Dot(dispA - dispB, nOut).x;
                     const f32 dPosN = penErr / c.effInvN;
-                    const f32 prevP = posLamA[ci];
+                    const f32 prevP = this.m_pairPosLamAScratch[ci];
                     const f32 nextP = Max(0.0f, prevP + dPosN);
                     const f32 appP = nextP - prevP;
-                    posLamA[ci] = nextP;
+                    this.m_pairPosLamAScratch[ci] = nextP;
                     if(Abs(VectorSingle(appP)).x <= 1.0e-7f)
                         continue;
                     anyPairCorr = true;
                     if(c.hasCachedUnit && c.hasCachedUnitB){
-                        const usize offA = c.unitOffset * nA;
-                        for(usize k = 0u; k < nA; ++k){
-                            if(this.isRootLink(k)){
-                                if(this.isFloatingRootLink(k))
-                                    posDvA[k] = SpatialAdd(posDvA[k], SpatialScale(this.m_pgsUnitDvScratch[offA + k], appP));
-                                continue;
-                            }
-                            posDqdA[k] = f32x4(VectorSingle(posDqdA[k]) + VectorSingle(this.m_pgsUnitDqdScratch[offA + k]) * appP, 0.0f);
-                            posDvA[k] = SpatialAdd(posDvA[k], SpatialScale(this.m_pgsUnitDvScratch[offA + k], appP));
-                        }
-                        const usize offB = c.unitOffsetB * nB;
-                        for(usize k = 0u; k < nB; ++k){
-                            if(other.isRootLink(k)){
-                                if(other.isFloatingRootLink(k))
-                                    posDvB[k] = SpatialAdd(posDvB[k], SpatialScale(other.m_pgsUnitDvScratch[offB + k], appP));
-                                continue;
-                            }
-                            posDqdB[k] = f32x4(VectorSingle(posDqdB[k]) + VectorSingle(other.m_pgsUnitDqdScratch[offB + k]) * appP, 0.0f);
-                            posDvB[k] = SpatialAdd(posDvB[k], SpatialScale(other.m_pgsUnitDvScratch[offB + k], appP));
-                        }
+                        this.accumulateSplitPosDeltaFromCachedUnit(c.unitOffset, c.unitCount, appP, this.m_posDqdScratch, this.m_posDvScratch);
+                        other.accumulateSplitPosDeltaFromCachedUnit(c.unitOffsetB, c.unitCountB, appP, this.m_pairPosDqdBScratch, this.m_pairPosDvBScratch);
                     }
                 }
             }
             if(anyPairCorr){
-                this.applySplitImpulsePosDeltas(posDqdA, posDvA);
-                other.applySplitImpulsePosDeltas(posDqdB, posDvB);
+                this.applySplitImpulsePosDeltas(this.m_posDqdScratch, this.m_posDvScratch);
+                other.applySplitImpulsePosDeltas(this.m_pairPosDqdBScratch, this.m_pairPosDvBScratch);
             }
         }
     }

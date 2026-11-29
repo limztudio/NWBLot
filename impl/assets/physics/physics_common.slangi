@@ -46,12 +46,12 @@ struct NwbPhysicsGpuBodyPose{
 
 struct NwbPhysicsGpuBodySim{
     float4 positionInvMass;
+    float4 invInertiaWorld0;
+    float4 invInertiaWorld1;
     float4 rotation;
     float4 forceLinearDamping;
     float4 torqueAngularDamping;
     float4 localCenterMinExtent;
-    float4 invInertiaWorld0;
-    float4 invInertiaWorld1;
     float4 invInertiaLocal0;
     float4 invInertiaLocal1;
 };
@@ -189,8 +189,7 @@ struct NwbPhysicsGpuWarmCacheEntry{
     uint4 keyMeta;
     uint4 featureIds;
     float4 normalImpulses;
-    float4 fricTwist;
-    float4 rollingImpulsePad;
+    float4 fricRoll;
 };
 
 struct NwbPhysicsGpuEvent{

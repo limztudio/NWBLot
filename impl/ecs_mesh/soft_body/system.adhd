@@ -15,7 +15,8 @@
 
 const StringView s_SoftBodyAssetOwnerName = "SoftBodyMeshSystem";
 const Name s_SoftBodyFallbackName = "soft_body";
-const Name s_SoftBodyUploadName = "soft_body_upload";
+const Name s_SoftBodyBatchReadyName = "soft_body_upload/batch_ready";
+const Name s_SoftBodyDeformReadyName = "soft_body_upload/deform_ready";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -138,8 +139,7 @@ class SoftBodyRuntimeMeshEntry{
     public u64 lastDeformSignature = 0u;
     public b8 pendingTopologyUpload = false;
     public b8 pendingDeformUpload = false;
-    public b8 pendingSourceMeshRetry = false;
-    public Name pendingSourceMeshName = s_NameNone;
+    public Name failedSourceMeshName = s_NameNone;
 }
 
 
@@ -182,6 +182,11 @@ TransformComponent ResolveSoftBodyEntityWorldTransform(
 
     if(!entity.valid() || !world.alive(entity))
         return outXf;
+    if(!world.hasComponent<LocalTransformComponent>(entity)){
+        if(world.hasComponent<TransformComponent>(entity))
+            outXf = world.getComponent<TransformComponent>(entity);
+        return outXf;
+    }
 
     Array<EntityID, 32u> visited;
     u32 visitedCount = 0u;
@@ -249,8 +254,6 @@ TransformComponent ResolveSoftBodyEntityWorldTransform(
     if(!hasHierarchy){
         if(world.hasComponent<TransformComponent>(entity))
             outXf = world.getComponent<TransformComponent>(entity);
-        if(!hitCycle)
-            frameTransformCache.insert_or_assign(entity, outXf);
         return outXf;
     }
 
@@ -484,7 +487,8 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
     private HashMap<EntityID, TransformComponent> m_frameWorldTransformCache;
     private Vector<EntityID> m_staleEntities;
     private Vector<GpuTaskId> m_uploadTasksScratch;
-    private u64 m_uploadBatchSequence = 0u;
+    private SoftBodyTopologyBuildScratch m_topologyBuildScratch;
+    private u64 m_lastSoftBodyStructuralVersion = u64.max;
 
     public SoftBodyMeshSystem(
         mut World world,
@@ -532,6 +536,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         if(!entry.cpu.topologyValid || entry.cpu.emptySurfaceSentinel || entry.pendingTopologyUpload || !entry.gpu.valid() || !entry.gpu.hasValidUavs())
             return false;
 
+        entry.cpu.ensureGpuTopologyBuilt(entity.id, this.m_topologyBuildScratch);
         outTarget = SoftBodyGpuDeformTarget();
         outTarget.topologyKey = entry.cpu.gpuTopologyKey;
         outTarget.renderVertexCount = cast<u32>(entry.cpu.positions.size());
@@ -664,6 +669,8 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_syncedInUpdate = false;
         this.m_frameWorldTransformCache.clear();
         this.m_staleEntities.clear();
+        this.m_topologyBuildScratch.clear();
+        this.m_lastSoftBodyStructuralVersion = u64.max;
     }
 
     public Expected<RuntimeMeshDesc> resolveRuntimeMesh(in EntityID entity)override{
@@ -708,8 +715,15 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
     }
 
     private void syncSingleEntity(in EntityID entity, in SoftBodyComponent sbComp){
-        if(!sbComp.enabled || sbComp.softBody.particles.empty())
+        if(!sbComp.enabled || sbComp.softBody.particles.empty()){
+            const auto existingIt = this.m_entries.find(entity);
+            if(existingIt != this.m_entries.end()){
+                this.retireGpuBuffers(existingIt.value().gpu);
+                this.m_entries.erase(entity);
+                this.m_gpuOverrides.erase(entity);
+            }
             return;
+        }
 
         Name sourceMeshName = s_NameNone;
         if(this.m_world.hasComponent<MeshComponent>(entity)){
@@ -730,39 +744,26 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
 
         const u64 deformSignature = ComputeSoftBodyDeformSignature(sbComp.softBody, xf);
         b8 forceTopologyRebuild = false;
-        if(entry.pendingSourceMeshRetry){
-            if(sourceMeshName == s_NameNone || sourceMeshName != entry.pendingSourceMeshName){
-                entry.pendingSourceMeshRetry = false;
-                entry.pendingSourceMeshName = s_NameNone;
+        if(entry.failedSourceMeshName != s_NameNone){
+            if(sourceMeshName != entry.failedSourceMeshName){
+                entry.failedSourceMeshName = s_NameNone;
             }
             else if(this.m_sourceMeshCache.find(sourceMeshName) != this.m_sourceMeshCache.end()){
+                entry.failedSourceMeshName = s_NameNone;
                 forceTopologyRebuild = true;
-                entry.pendingSourceMeshRetry = false;
-                entry.pendingSourceMeshName = s_NameNone;
-            }
-            else{
-                auto retryLoaded = LoadTypedAssetSync<Mesh>(this.m_assetManager, sourceMeshName, s_SoftBodyAssetOwnerName);
-                if(retryLoaded.has_value()){
-                    SoftBodyCachedSourceMesh retrySrc;
-                    ExtractSoftBodyCachedSourceMesh(retryLoaded.value().deref(), retrySrc);
-                    if(!retrySrc.positions.empty()){
-                        this.m_sourceMeshCache.insert_or_assign(sourceMeshName, retrySrc);
-                        forceTopologyRebuild = true;
-                        entry.pendingSourceMeshRetry = false;
-                        entry.pendingSourceMeshName = s_NameNone;
-                    }
-                }
             }
         }
         if(forceTopologyRebuild || entry.cpu.needsTopologyRebuild(sbComp.softBody, xf, sourceMeshName)){
             this.m_gpuOverrides.erase(entity);
             b8 rebuilt = false;
-            entry.pendingSourceMeshRetry = false;
-            entry.pendingSourceMeshName = s_NameNone;
             if(sourceMeshName != s_NameNone){
                 const auto cacheIt = this.m_sourceMeshCache.find(sourceMeshName);
                 if(cacheIt != this.m_sourceMeshCache.end()){
-                    rebuilt = entry.cpu.rebuildTopologyFromCachedSource(sbComp.softBody, xf, cacheIt.value(), sourceMeshName);
+                    entry.failedSourceMeshName = s_NameNone;
+                    rebuilt = entry.cpu.rebuildTopologyFromCachedSourceWithScratch(sbComp.softBody, xf, cacheIt.value(), sourceMeshName, this.m_topologyBuildScratch);
+                }
+                else if(sourceMeshName == entry.failedSourceMeshName){
+                    rebuilt = entry.cpu.rebuildTopologyWithScratch(sbComp.softBody, xf, sourceMeshName, this.m_topologyBuildScratch);
                 }
                 else{
                     auto loadedAsset = LoadTypedAssetSync<Mesh>(this.m_assetManager, sourceMeshName, s_SoftBodyAssetOwnerName);
@@ -771,27 +772,23 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
                         ExtractSoftBodyCachedSourceMesh(loadedAsset.value().deref(), cachedSrc);
                         if(!cachedSrc.positions.empty()){
                             this.m_sourceMeshCache.insert_or_assign(sourceMeshName, cachedSrc);
-                            rebuilt = entry.cpu.rebuildTopologyFromCachedSource(sbComp.softBody, xf, cachedSrc, sourceMeshName);
+                            entry.failedSourceMeshName = s_NameNone;
+                            rebuilt = entry.cpu.rebuildTopologyFromCachedSourceWithScratch(sbComp.softBody, xf, cachedSrc, sourceMeshName, this.m_topologyBuildScratch);
                         }
                         else{
-                            rebuilt = entry.cpu.rebuildTopology(sbComp.softBody, xf, sourceMeshName);
-                            if(rebuilt){
-                                entry.pendingSourceMeshRetry = true;
-                                entry.pendingSourceMeshName = sourceMeshName;
-                            }
+                            entry.failedSourceMeshName = sourceMeshName;
+                            rebuilt = entry.cpu.rebuildTopologyWithScratch(sbComp.softBody, xf, sourceMeshName, this.m_topologyBuildScratch);
                         }
                     }
                     else{
-                        rebuilt = entry.cpu.rebuildTopology(sbComp.softBody, xf, sourceMeshName);
-                        if(rebuilt){
-                            entry.pendingSourceMeshRetry = true;
-                            entry.pendingSourceMeshName = sourceMeshName;
-                        }
+                        entry.failedSourceMeshName = sourceMeshName;
+                        rebuilt = entry.cpu.rebuildTopologyWithScratch(sbComp.softBody, xf, sourceMeshName, this.m_topologyBuildScratch);
                     }
                 }
             }
             else{
-                rebuilt = entry.cpu.rebuildTopology(sbComp.softBody, xf, s_NameNone);
+                entry.failedSourceMeshName = s_NameNone;
+                rebuilt = entry.cpu.rebuildTopologyWithScratch(sbComp.softBody, xf, s_NameNone, this.m_topologyBuildScratch);
             }
 
             if(!rebuilt){
@@ -800,8 +797,6 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
                 entry.gpu.reset();
                 entry.pendingTopologyUpload = false;
                 entry.pendingDeformUpload = false;
-                entry.pendingSourceMeshRetry = false;
-                entry.pendingSourceMeshName = s_NameNone;
                 return;
             }
 
@@ -852,21 +847,25 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
 
     private void syncEntities(){
         this.m_frameWorldTransformCache.clear();
-        this.m_staleEntities.clear();
-        for(auto it = this.m_entries.begin(); it != this.m_entries.end(); ++it){
-            const EntityID entity = it.key();
-            if(!this.hasRuntimeMeshBinding(entity))
-                this.m_staleEntities.push_back(entity);
+        const u64 sbStructVer = this.m_world.componentMutationVersion<SoftBodyComponent>();
+        if(sbStructVer != this.m_lastSoftBodyStructuralVersion){
+            this.m_staleEntities.clear();
+            for(auto it = this.m_entries.begin(); it != this.m_entries.end(); ++it){
+                const EntityID entity = it.key();
+                if(!this.hasRuntimeMeshBinding(entity))
+                    this.m_staleEntities.push_back(entity);
+            }
+            for(usize i = 0u; i < this.m_staleEntities.size(); ++i){
+                const EntityID staleEnt = this.m_staleEntities[i];
+                const auto foundStale = this.m_entries.find(staleEnt);
+                if(foundStale != this.m_entries.end())
+                    this.retireGpuBuffers(foundStale.value().gpu);
+                this.m_entries.erase(staleEnt);
+                this.m_gpuOverrides.erase(staleEnt);
+            }
+            this.m_staleEntities.clear();
+            this.m_lastSoftBodyStructuralVersion = sbStructVer;
         }
-        for(usize i = 0u; i < this.m_staleEntities.size(); ++i){
-            const EntityID staleEnt = this.m_staleEntities[i];
-            const auto foundStale = this.m_entries.find(staleEnt);
-            if(foundStale != this.m_entries.end())
-                this.retireGpuBuffers(foundStale.value().gpu);
-            this.m_entries.erase(staleEnt);
-            this.m_gpuOverrides.erase(staleEnt);
-        }
-        this.m_staleEntities.clear();
 
         for(in auto row : this.m_world.view<SoftBodyComponent>())
             this.syncSingleEntity(Get<0>(row), Get<1>(row));
@@ -885,17 +884,10 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         if(!hasPending && !crossQueueDeformToken.valid())
             return true;
 
-        ++this.m_uploadBatchSequence;
-        const Name batchReadyName = DeriveRuntimeResourceName(s_SoftBodyUploadName, this.m_uploadBatchSequence, 0u, "batch_ready");
-        if(batchReadyName == s_NameNone)
-            return false;
-
+        const Name batchReadyName = s_SoftBodyBatchReadyName;
         Name deformReadyName = s_NameNone;
-        if(crossQueueDeformToken.valid()){
-            deformReadyName = DeriveRuntimeResourceName(s_SoftBodyUploadName, this.m_uploadBatchSequence, 0u, "deform_ready");
-            if(deformReadyName == s_NameNone)
-                return false;
-        }
+        if(crossQueueDeformToken.valid())
+            deformReadyName = s_SoftBodyDeformReadyName;
 
         in HashMap<EntityID, SoftBodyRuntimeMeshEntry> entriesRef = this.m_entries;
         mut Vector<GpuTaskId> uploadTasksScratch = this.m_uploadTasksScratch;

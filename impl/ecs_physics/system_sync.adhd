@@ -474,6 +474,7 @@ class EcsColliderScaleCache{
     public u64 fallbackMeshSig = 0u;
     public u16 generation = 0u;
     public b8 valid = false;
+    public b8 usesMeshFallback = false;
     public b8 attachedToParentBody = false;
     public b8 syncedInheritScale = true;
     public BodyId parentBodyId;
@@ -522,6 +523,11 @@ class EcsSoftBodySyncState{
     public Name syncedSoftBodyAsset = s_NameNone;
     public Name failedSoftBodyAsset = s_NameNone;
     public b8 hasSyncedLiveSettings = false;
+    public b8 hasCachedPlasticity = false;
+    public b8 cachedHasSurfacePlasticity = false;
+    public u64 cachedPlasticityTopologyVersion = 0u;
+    public usize cachedPlasticityDistCount = 0u;
+    public usize cachedPlasticityDihedralCount = 0u;
 }
 
 class EcsVehicleEventSyncState{
@@ -630,6 +636,7 @@ class EcsEnvFluidSlotCache{
     public EntityID entity = s_InvalidEntityId;
     public b8 valid = false;
     public b8 hasPose = false;
+    public b8 cachedIntoEnvScratch = false;
     public Transform3D poseTransform;
     public f32x4 poseScale(1.0f, 1.0f, 1.0f, 0.0f);
     public Filter resolvedFilter;
@@ -640,6 +647,7 @@ class EcsEnvForceFieldSlotCache{
     public EntityID entity = s_InvalidEntityId;
     public b8 valid = false;
     public b8 hasPose = false;
+    public b8 cachedIntoEnvScratch = false;
     public Transform3D poseTransform;
     public f32x4 poseScale(1.0f, 1.0f, 1.0f, 0.0f);
     public Filter resolvedFilter;
@@ -690,7 +698,9 @@ class EcsPhysicsSyncScratch{
     public Vector<u32> movedStaticBodyIndices;
     public Vector<EntityID> deferredDynamicBodyEntities;
     public Vector<EntityID> deferredAttachedColliderEntities;
+    public Vector<EntityID> deferredAttachedColliderNextScratch;
     public Vector<EntityID> deferredRefJointEntities;
+    public Vector<EntityID> deferredRefJointNextScratch;
     public Vector<EcsBodySyncedPose> bodySyncedPoses;
     public Vector<EcsStaticBodyPoseCache> staticBodyPoseCache;
     public Vector<EcsJointFastCache> jointFastCache;
@@ -832,6 +842,23 @@ class EcsPhysicsSyncScratch{
     public Vector<u32> exportUniqueBindOffsetsScratch;
     public Vector<u32> exportUniqueBindCountsScratch;
     public Vector<EntityID> fractureChunkSyncEntitiesScratch;
+    public Vector<f32x4> dynamicMeshVertsScratch;
+    public Vector<u32> dynamicMeshIndicesScratch;
+    public Vector<f32x4> skinnedCol0Scratch;
+    public Vector<f32x4> skinnedCol1Scratch;
+    public Vector<f32x4> skinnedCol2Scratch;
+    public Vector<f32x4> skinnedCol3Scratch;
+    public Vector<SkeletonJointMatrix> skeletonParentInvScratch;
+    public Vector<u8> skeletonParentInvValidScratch;
+    public Vector<FluidVolume> envFluidStepScratch;
+    public Vector<ForceField> envForceFieldStepScratch;
+    public u64 cachedSceneParentScanVersion = u64.max;
+    public u64 cachedSceneParentTransformVersion = u64.max;
+    public u64 cachedSceneParentLocalXfVersion = u64.max;
+    public u64 cachedSceneParentNameVersion = u64.max;
+    public b8 cachedSceneParentScanValid = false;
+    public b8 cachedSceneParentHasNamedPhysics = false;
+    public Vector<EntityID> unresolvedNamedSceneParents;
 }
 
 void MarkStaticBodyMoved(in BodyId bodyId, mut Vector<u8> movedFlags, mut Vector<u32> movedIndices){
@@ -1628,6 +1655,7 @@ void StoreColliderScaleCache(
     in VectorSingle worldScale,
     in usize extraShapeCount,
     in u64 fallbackMeshSig,
+    in b8 usesMeshFallback,
     mut Vector<EcsColliderScaleCache> caches
 ){
     if(!shapeId.valid())
@@ -1640,6 +1668,7 @@ void StoreColliderScaleCache(
     cache.fallbackMeshSig = fallbackMeshSig;
     cache.generation = shapeId.generation;
     cache.valid = true;
+    cache.usesMeshFallback = usesMeshFallback;
     cache.attachedToParentBody = false;
     cache.syncedInheritScale = true;
     cache.parentBodyId = BodyId();
@@ -1655,6 +1684,7 @@ void EraseColliderScaleCache(
     mut EcsColliderScaleCache cache = caches[shapeId.index];
     if(cache.valid && cache.generation == shapeId.generation){
         cache.valid = false;
+        cache.usesMeshFallback = false;
         cache.generation = 0u;
         cache.syncedExtraShapeCount = 0u;
         cache.fallbackMeshSig = 0u;
@@ -2476,6 +2506,22 @@ void BuildEcsLinearTransformRows(
     outRow2 = rotMat[2u] * signedScale.z;
 }
 
+void BuildEcsLinearTransformColumns(
+    in VectorSingle localRot,
+    in VectorSingle signedScale,
+    mut VectorSingle outCol0,
+    mut VectorSingle outCol1,
+    mut VectorSingle outCol2
+){
+    const MatrixSingle rotMat = MatrixRotationQuaternion(localRot);
+    const VectorSingle r0 = rotMat[0u] * signedScale.x;
+    const VectorSingle r1 = rotMat[1u] * signedScale.y;
+    const VectorSingle r2 = rotMat[2u] * signedScale.z;
+    outCol0 = VectorSingle(r0.x, r1.x, r2.x, 0.0f);
+    outCol1 = VectorSingle(r0.y, r1.y, r2.y, 0.0f);
+    outCol2 = VectorSingle(r0.z, r1.z, r2.z, 0.0f);
+}
+
 void TransformEcsU3Array(
     in Span<f32x3u> srcPts,
     in VectorSingle signedScale,
@@ -2486,18 +2532,18 @@ void TransformEcsU3Array(
 ){
     outPts.resize(srcPts.size());
     if(hasRot){
-        VectorSingle row0(0.0f);
-        VectorSingle row1(0.0f);
-        VectorSingle row2(0.0f);
-        BuildEcsLinearTransformRows(localRot, signedScale, row0, row1, row2);
+        VectorSingle col0(0.0f);
+        VectorSingle col1(0.0f);
+        VectorSingle col2(0.0f);
+        BuildEcsLinearTransformColumns(localRot, signedScale, col0, col1, col2);
         for(usize vi = 0u; vi < srcPts.size(); ++vi){
-            const VectorSingle pt = VectorSingle(srcPts[vi], 0.0f);
-            outPts[vi] = f32x4(
-                Vector3Dot(row0, pt).x + scaledOffset.x,
-                Vector3Dot(row1, pt).x + scaledOffset.y,
-                Vector3Dot(row2, pt).x + scaledOffset.z,
-                0.0f
+            const VectorSingle pt(srcPts[vi], 0.0f);
+            const VectorSingle res = VectorMultiplyAdd(
+                col0,
+                VectorSplatX(pt),
+                VectorMultiplyAdd(col1, VectorSplatY(pt), VectorMultiplyAdd(col2, VectorSplatZ(pt), scaledOffset))
             );
+            outPts[vi] = f32x4(res, 0.0f);
         }
     }
     else{
@@ -2516,18 +2562,18 @@ void TransformEcsPointArray(
 ){
     outPts.resize(srcPts.size());
     if(hasRot){
-        VectorSingle row0(0.0f);
-        VectorSingle row1(0.0f);
-        VectorSingle row2(0.0f);
-        BuildEcsLinearTransformRows(localRot, signedScale, row0, row1, row2);
+        VectorSingle col0(0.0f);
+        VectorSingle col1(0.0f);
+        VectorSingle col2(0.0f);
+        BuildEcsLinearTransformColumns(localRot, signedScale, col0, col1, col2);
         for(usize vi = 0u; vi < srcPts.size(); ++vi){
-            const VectorSingle pt = VectorSingle(srcPts[vi]);
-            outPts[vi] = f32x4(
-                Vector3Dot(row0, pt).x + scaledOffset.x,
-                Vector3Dot(row1, pt).x + scaledOffset.y,
-                Vector3Dot(row2, pt).x + scaledOffset.z,
-                0.0f
+            const VectorSingle pt(srcPts[vi]);
+            const VectorSingle res = VectorMultiplyAdd(
+                col0,
+                VectorSplatX(pt),
+                VectorMultiplyAdd(col1, VectorSplatY(pt), VectorMultiplyAdd(col2, VectorSplatZ(pt), scaledOffset))
             );
+            outPts[vi] = f32x4(res, 0.0f);
         }
     }
     else{
@@ -6851,43 +6897,56 @@ u64 ComputeColliderInlineFailureSignature(in ColliderComponent col){
     return h;
 }
 
-AssetRef<Mesh> ResolveEcsShapeEntryFallbackMeshAsset(in EntityID entity, in ColliderShapeEntry entry, in World world){
+b8 EcsColliderShapeCanUseMeshFallback(in ColliderShapeEntry entry){
     if(!entry.useMeshComponentFallback)
-        return AssetRef<Mesh>();
+        return false;
     ShapeType targetType = entry.shapeType;
     if(targetType == ShapeType::Scaled)
         targetType = entry.scaledChildType;
-    b8 allowFallback = false;
     if(targetType == ShapeType::Mesh){
-        allowFallback = !entry.collisionMeshAsset.valid()
+        return !entry.collisionMeshAsset.valid()
             && !entry.meshAsset.valid()
             && !entry.compoundHullAsset.valid()
             && entry.meshVertices.empty()
             && entry.meshIndices.empty();
     }
-    else if(targetType == ShapeType::Sdf && (entry.sdfBuildFromMesh || entry.sdfDistances.empty())){
-        allowFallback = !entry.sdfAsset.valid()
+    if(targetType == ShapeType::Sdf && (entry.sdfBuildFromMesh || entry.sdfDistances.empty())){
+        return !entry.sdfAsset.valid()
             && !entry.collisionMeshAsset.valid()
             && !entry.meshAsset.valid()
             && !entry.compoundHullAsset.valid()
             && entry.meshVertices.empty()
             && entry.meshIndices.empty();
     }
-    else if(targetType == ShapeType::Hull && !entry.isBox){
-        allowFallback = !entry.convexHullAsset.valid()
+    if(targetType == ShapeType::Hull && !entry.isBox){
+        return !entry.convexHullAsset.valid()
             && !entry.compoundHullAsset.valid()
             && !entry.meshAsset.valid()
             && entry.hullPoints.empty();
     }
-    else if(targetType == ShapeType::Compound && entry.autoConvexDecompose && entry.compoundSubShapes.empty()){
-        allowFallback = !entry.compoundShapeAsset.valid()
+    if(targetType == ShapeType::Compound && entry.autoConvexDecompose && entry.compoundSubShapes.empty()){
+        return !entry.compoundShapeAsset.valid()
             && !entry.collisionMeshAsset.valid()
             && !entry.meshAsset.valid()
             && !entry.compoundHullAsset.valid()
             && entry.meshVertices.empty()
             && entry.meshIndices.empty();
     }
-    if(!allowFallback || !entity.valid() || !world.alive(entity) || !world.hasComponent<MeshComponent>(entity))
+    return false;
+}
+
+b8 EcsColliderCanUseMeshFallback(in ColliderComponent col){
+    if(EcsColliderShapeCanUseMeshFallback(col.primaryShape))
+        return true;
+    for(usize i = 0u; i < col.extraShapes.size(); ++i){
+        if(EcsColliderShapeCanUseMeshFallback(col.extraShapes[i]))
+            return true;
+    }
+    return false;
+}
+
+AssetRef<Mesh> ResolveEcsShapeEntryFallbackMeshAsset(in EntityID entity, in ColliderShapeEntry entry, in World world){
+    if(!EcsColliderShapeCanUseMeshFallback(entry) || !entity.valid() || !world.alive(entity) || !world.hasComponent<MeshComponent>(entity))
         return AssetRef<Mesh>();
     return world.getComponent<MeshComponent>(entity).mesh;
 }
@@ -7271,7 +7330,7 @@ void SyncEntityColliderRecord(
                     col.runtimeExtraShapeIds.push_back(rec.extraShapeIds[ei]);
                 col.boundBodyId = targetBodyId;
                 col.dirty = false;
-                StoreColliderScaleCache(col.runtimeShapeId, worldScale, col.extraShapes.size(), fallbackMeshSig, colliderScaleCache);
+                StoreColliderScaleCache(col.runtimeShapeId, worldScale, col.extraShapes.size(), fallbackMeshSig, EcsColliderCanUseMeshFallback(col), colliderScaleCache);
                 rec.syncedColliderScale = f32x4(worldScale);
                 rec.syncedExtraShapeCount = col.extraShapes.size();
                 rec.syncedRelativeTransform = localTransform;
@@ -7406,7 +7465,7 @@ void SyncEntityColliderRecord(
     rec.hasFailedInlineShapes = !allAttached && !anyAssetRef;
     col.boundBodyId = targetBodyId;
     if(allAttached && col.runtimeShapeId.valid())
-        StoreColliderScaleCache(col.runtimeShapeId, worldScale, col.extraShapes.size(), fallbackMeshSig, colliderScaleCache);
+        StoreColliderScaleCache(col.runtimeShapeId, worldScale, col.extraShapes.size(), fallbackMeshSig, EcsColliderCanUseMeshFallback(col), colliderScaleCache);
     if(allAttached){
         col.dirty = false;
         ClearFailedColliderAssets(rec);
@@ -8732,24 +8791,26 @@ b8 TryExtractCpuSkinnedMeshVertices(
         outIndices = cached.triangleIndices;
 
     const EntityID skelEnt = ResolveSkinnedColliderSkeletonEntity(entity, binding, scopedNames, world);
-    mut Vector<SkeletonJointMatrix> poseJoints = scratch.skinnedPoseJointsScratch;
-    poseJoints.clear();
+    Span<SkeletonJointMatrix> poseJointsSpan;
     u32 skinningMode = cast<u32>(SkeletonSkinningMode::LinearBlend);
     if(skelEnt.valid() && world.alive(skelEnt) && world.hasComponent<SkeletonJointPaletteComponent>(skelEnt)){
         in SkeletonJointPaletteComponent pal = world.getComponent<SkeletonJointPaletteComponent>(skelEnt);
-        poseJoints = pal.joints;
+        poseJointsSpan = Span<SkeletonJointMatrix>(pal.joints.data(), pal.joints.size());
         skinningMode = pal.skinningMode;
     }
     else if(skelEnt.valid() && world.alive(skelEnt) && world.hasComponent<SkeletonPoseComponent>(skelEnt)){
+        mut Vector<SkeletonJointMatrix> poseJoints = scratch.skinnedPoseJointsScratch;
+        poseJoints.clear();
         in SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(skelEnt);
         const Expected<u32> palModeRes = TryBuildStoredJointPaletteVectorFromSkeletonPose(pose, poseJoints);
         if(!palModeRes.has_value())
             return false;
+        poseJointsSpan = Span<SkeletonJointMatrix>(poseJoints.data(), poseJoints.size());
         skinningMode = palModeRes.value();
     }
 
     in InfluenceVector influences = cached.influences;
-    if(poseJoints.empty() || influences.empty()){
+    if(poseJointsSpan.empty() || influences.empty()){
         outVertices.resize(restPositions.size());
         for(usize vi = 0u; vi < restPositions.size(); ++vi)
             outVertices[vi] = f32x4(restPositions[vi].x, restPositions[vi].y, restPositions[vi].z, 0.0f);
@@ -8758,10 +8819,10 @@ b8 TryExtractCpuSkinnedMeshVertices(
 
     in InverseBindMatrixVector invBinds = cached.inverseBindMatrices;
     const b8 hasInvBinds = !invBinds.empty();
-    if(hasInvBinds && invBinds.size() != poseJoints.size())
+    if(hasInvBinds && invBinds.size() != poseJointsSpan.size())
         return false;
 
-    const usize jointCount = poseJoints.size();
+    const usize jointCount = poseJointsSpan.size();
     mut Vector<SkeletonJointMatrix> resolvedMatrices = scratch.skinnedResolvedMatricesScratch;
     resolvedMatrices.assign(jointCount, SkeletonJointMatrix(MatrixIdentity()));
     mut Vector<u8> jointValid = scratch.skinnedJointValidScratch;
@@ -8780,7 +8841,7 @@ b8 TryExtractCpuSkinnedMeshVertices(
             invBindMat = MatrixSingle(invBinds[ji]);
         MatrixSingle resolvedMat = MatrixIdentity();
         if(TryResolveSkinningJointMatrix3x4Prevalidated(
-            MatrixSingle(poseJoints[ji]),
+            MatrixSingle(poseJointsSpan[ji]),
             false,
             hasInvBinds,
             invBindMat,
@@ -8804,6 +8865,29 @@ b8 TryExtractCpuSkinnedMeshVertices(
         }
     }
 
+    mut Vector<f32x4> col0Scratch = scratch.skinnedCol0Scratch;
+    mut Vector<f32x4> col1Scratch = scratch.skinnedCol1Scratch;
+    mut Vector<f32x4> col2Scratch = scratch.skinnedCol2Scratch;
+    mut Vector<f32x4> col3Scratch = scratch.skinnedCol3Scratch;
+    if(!useDualQuat){
+        col0Scratch.resize(jointCount);
+        col1Scratch.resize(jointCount);
+        col2Scratch.resize(jointCount);
+        col3Scratch.resize(jointCount);
+        for(usize ji = 0u; ji < jointCount; ++ji){
+            if(jointValid[ji] == 0u)
+                continue;
+            const MatrixSingle jm(resolvedMatrices[ji]);
+            const VectorSingle r0 = jm[0u];
+            const VectorSingle r1 = jm[1u];
+            const VectorSingle r2 = jm[2u];
+            col0Scratch[ji] = f32x4(r0.x, r1.x, r2.x, 0.0f);
+            col1Scratch[ji] = f32x4(r0.y, r1.y, r2.y, 0.0f);
+            col2Scratch[ji] = f32x4(r0.z, r1.z, r2.z, 0.0f);
+            col3Scratch[ji] = f32x4(r0.w, r1.w, r2.w, 0.0f);
+        }
+    }
+
     in Vector<u32> posToSkinIdx = cached.posToSkinIdx;
     outVertices.resize(restPositions.size());
     for(usize vi = 0u; vi < restPositions.size(); ++vi){
@@ -8817,11 +8901,17 @@ b8 TryExtractCpuSkinnedMeshVertices(
         }
         in SkinInfluence4 inf = influences[skinIdx];
         const VectorSingle wVec = VectorSingle(inf.weight);
+        const VectorSingle absWVec = Abs(wVec);
         Array<f32, 4u> wArr;
         wArr[0u] = wVec.x;
         wArr[1u] = wVec.y;
         wArr[2u] = wVec.z;
         wArr[3u] = wVec.w;
+        Array<f32, 4u> absWArr;
+        absWArr[0u] = absWVec.x;
+        absWArr[1u] = absWVec.y;
+        absWArr[2u] = absWVec.z;
+        absWArr[3u] = absWVec.w;
 
         if(useDualQuat){
             VectorSingle blendedReal(0.0f);
@@ -8832,7 +8922,7 @@ b8 TryExtractCpuSkinnedMeshVertices(
             for(u32 ii = 0u; ii < 4u; ++ii){
                 const f32 wi = wArr[ii];
                 const u32 ji = cast<u32>(inf.joint[ii]);
-                if(Abs(VectorSingle(wi)).x <= 1.0e-5f || cast<usize>(ji) >= jointCount || jointValid[ji] == 0u)
+                if(absWArr[ii] <= 1.0e-5f || cast<usize>(ji) >= jointCount || jointValid[ji] == 0u)
                     continue;
                 VectorSingle rq(dqReals[ji]);
                 VectorSingle dq(dqDuals[ji]);
@@ -8865,28 +8955,35 @@ b8 TryExtractCpuSkinnedMeshVertices(
             outVertices[vi] = f32x4(rp.x, rp.y, rp.z, 0.0f);
         }
         else{
-            const VectorSingle p4(rp.x, rp.y, rp.z, 1.0f);
-            VectorSingle accum(0.0f);
+            VectorSingle bCol0(0.0f);
+            VectorSingle bCol1(0.0f);
+            VectorSingle bCol2(0.0f);
+            VectorSingle bCol3(0.0f);
             f32 totalW = 0.0f;
             for(u32 ii = 0u; ii < 4u; ++ii){
                 const f32 wi = wArr[ii];
                 const u32 ji = cast<u32>(inf.joint[ii]);
-                if(Abs(VectorSingle(wi)).x <= 1.0e-5f || cast<usize>(ji) >= jointCount || jointValid[ji] == 0u)
+                if(absWArr[ii] <= 1.0e-5f || cast<usize>(ji) >= jointCount || jointValid[ji] == 0u)
                     continue;
-                const MatrixSingle jm(resolvedMatrices[ji]);
-                const VectorSingle tp(
-                    Vector4Dot(jm[0u], p4).x,
-                    Vector4Dot(jm[1u], p4).x,
-                    Vector4Dot(jm[2u], p4).x,
-                    0.0f
-                );
-                accum = accum + tp * wi;
+                const VectorSingle wSplat(wi);
+                bCol0 = VectorMultiplyAdd(VectorSingle(col0Scratch[ji]), wSplat, bCol0);
+                bCol1 = VectorMultiplyAdd(VectorSingle(col1Scratch[ji]), wSplat, bCol1);
+                bCol2 = VectorMultiplyAdd(VectorSingle(col2Scratch[ji]), wSplat, bCol2);
+                bCol3 = VectorMultiplyAdd(VectorSingle(col3Scratch[ji]), wSplat, bCol3);
                 totalW += wi;
             }
-            if(Abs(VectorSingle(totalW)).x > 1.0e-5f)
-                outVertices[vi] = f32x4(accum * (1.0f / totalW), 0.0f);
-            else
+            if(Abs(VectorSingle(totalW)).x > 1.0e-5f){
+                const VectorSingle rpVec(rp.x, rp.y, rp.z, 0.0f);
+                const VectorSingle tp = VectorMultiplyAdd(
+                    bCol0,
+                    VectorSplatX(rpVec),
+                    VectorMultiplyAdd(bCol1, VectorSplatY(rpVec), VectorMultiplyAdd(bCol2, VectorSplatZ(rpVec), bCol3))
+                );
+                outVertices[vi] = f32x4(tp * (1.0f / totalW), 0.0f);
+            }
+            else{
                 outVertices[vi] = f32x4(rp.x, rp.y, rp.z, 0.0f);
+            }
         }
     }
     return true;
@@ -9950,7 +10047,7 @@ b8 SyncSingleColliderEntity(
             scaleCache.valid
             && scaleCache.generation == col.runtimeShapeId.generation
             && scaleCache.syncedExtraShapeCount == col.extraShapes.size()
-            && scaleCache.fallbackMeshSig == ResolveEcsColliderFallbackSigCached(entity, col, world, hasFallbackSig, fallbackSigCache)
+            && (!scaleCache.usesMeshFallback || scaleCache.fallbackMeshSig == ResolveEcsColliderFallbackSigCached(entity, col, world, hasFallbackSig, fallbackSigCache))
         ){
             b8 hasParent = false;
             if(hasAnyPhysicsParents){
@@ -10000,7 +10097,7 @@ b8 SyncSingleColliderEntity(
             && (shapeHandlesTrusted || MatchesPhysicsBodyTypeAndEnabled(physicsWorld, col.boundBodyId, BodyType::Static, true))
             && (shapeHandlesTrusted || physicsWorld.isValidShape(col.runtimeShapeId))
             && EcsTransformMatchesSynced(xf, staticCache.syncedTransform)
-            && scaleCache.fallbackMeshSig == ResolveEcsColliderFallbackSigCached(entity, col, world, hasFallbackSig, fallbackSigCache)
+            && (!scaleCache.usesMeshFallback || scaleCache.fallbackMeshSig == ResolveEcsColliderFallbackSigCached(entity, col, world, hasFallbackSig, fallbackSigCache))
         ){
             if(AreExtraShapeOwnersValid(entity, Span<ShapeId>(col.runtimeExtraShapeIds.data(), col.runtimeExtraShapeIds.size()), shapeIndexToEntity, shapeHandlesTrusted, physicsWorld))
                 return true;
@@ -10039,7 +10136,7 @@ b8 SyncSingleColliderEntity(
             if(
                 !hasCsgSync
                 && !hasSkinnedSync
-                && scaleCache.fallbackMeshSig == ResolveEcsColliderFallbackSigCached(entity, col, world, hasFallbackSig, fallbackSigCache)
+                && (!scaleCache.usesMeshFallback || scaleCache.fallbackMeshSig == ResolveEcsColliderFallbackSigCached(entity, col, world, hasFallbackSig, fallbackSigCache))
             ){
                 const Optional<mut PhysicsParentComponent> selfPpOpt = world.borrowComponent<PhysicsParentComponent>(entity);
                 EntityID dirParent = s_InvalidEntityId;
@@ -10522,22 +10619,67 @@ void SyncEcsEntitiesToPhysicsWorld(
             );
         }
         if(hasSceneParentCandidates){
-            sceneParentView.each(
-                lambda[mut world, mut hasNamedPhysicsParents, mut needNamedParentResolve, mut parentLinksChanged](
-                    in EntityID entity,
-                    mut SceneParentComponent sp
-                ) -> void{
-                    if(sp.parentEntityName != s_NameNone){
-                        hasNamedPhysicsParents = true;
-                        if(!sp.parent.valid() || sp.parent == entity || !world.alive(sp.parent))
-                            needNamedParentResolve = true;
+            const u64 curSpVer = world.componentMutationVersion<SceneParentComponent>();
+            const u64 curXfVer = world.componentMutationVersion<TransformComponent>();
+            const u64 curLocalXfVer = world.componentMutationVersion<LocalTransformComponent>();
+            const u64 curNameVer = world.componentMutationVersion<SceneEntityNameComponent>();
+            const b8 needFullSceneParentScan =
+                needTagRecovery
+                || !scratch.cachedSceneParentScanValid
+                || curSpVer != scratch.cachedSceneParentScanVersion
+                || curXfVer != scratch.cachedSceneParentTransformVersion
+                || curLocalXfVer != scratch.cachedSceneParentLocalXfVersion
+                || curNameVer != scratch.cachedSceneParentNameVersion
+            ;
+            if(needFullSceneParentScan){
+                b8 spHasNamed = false;
+                scratch.unresolvedNamedSceneParents.clear();
+                sceneParentView.each(
+                    lambda[mut world, mut scratch, mut spHasNamed, mut needNamedParentResolve, mut parentLinksChanged](
+                        in EntityID entity,
+                        mut SceneParentComponent sp
+                    ) -> void{
+                        if(sp.parentEntityName != s_NameNone){
+                            spHasNamed = true;
+                            if(!sp.parent.valid() || sp.parent == entity || !world.alive(sp.parent)){
+                                needNamedParentResolve = true;
+                                scratch.unresolvedNamedSceneParents.push_back(entity);
+                            }
+                        }
+                        else if(sp.parent.valid() && !world.alive(sp.parent)){
+                            sp.parent = s_InvalidEntityId;
+                            parentLinksChanged = true;
+                        }
                     }
-                    else if(sp.parent.valid() && !world.alive(sp.parent)){
-                        sp.parent = s_InvalidEntityId;
-                        parentLinksChanged = true;
+                );
+                if(spHasNamed)
+                    hasNamedPhysicsParents = true;
+                scratch.cachedSceneParentHasNamedPhysics = spHasNamed;
+                scratch.cachedSceneParentScanVersion = curSpVer;
+                scratch.cachedSceneParentTransformVersion = curXfVer;
+                scratch.cachedSceneParentLocalXfVersion = curLocalXfVer;
+                scratch.cachedSceneParentNameVersion = curNameVer;
+                scratch.cachedSceneParentScanValid = true;
+            }
+            else{
+                if(scratch.cachedSceneParentHasNamedPhysics)
+                    hasNamedPhysicsParents = true;
+                for(usize ui = 0u; ui < scratch.unresolvedNamedSceneParents.size(); ++ui){
+                    const EntityID uent = scratch.unresolvedNamedSceneParents[ui];
+                    if(!uent.valid() || !world.alive(uent) || !world.hasComponent<SceneParentComponent>(uent))
+                        continue;
+                    in SceneParentComponent sp = world.getComponent<SceneParentComponent>(uent);
+                    if(sp.parentEntityName != s_NameNone && (!sp.parent.valid() || sp.parent == uent || !world.alive(sp.parent))){
+                        needNamedParentResolve = true;
+                        break;
                     }
                 }
-            );
+            }
+        }
+        else{
+            scratch.cachedSceneParentScanValid = false;
+            scratch.cachedSceneParentHasNamedPhysics = false;
+            scratch.unresolvedNamedSceneParents.clear();
         }
 
         if(hasNamedPhysicsParents){
@@ -10657,9 +10799,10 @@ void SyncEcsEntitiesToPhysicsWorld(
                         }
                     );
                 }
-                if(hasSceneParentCandidates){
+                if(hasSceneParentCandidates && scratch.cachedSceneParentHasNamedPhysics){
+                    scratch.unresolvedNamedSceneParents.clear();
                     sceneParentView.each(
-                        lambda[in scopedNamesForParent, mut world, mut parentLinksChanged](
+                        lambda[in scopedNamesForParent, mut world, mut scratch, mut parentLinksChanged](
                             in EntityID entity,
                             mut SceneParentComponent sp
                         ) -> void{
@@ -10668,6 +10811,8 @@ void SyncEcsEntitiesToPhysicsWorld(
                                 EntityID nextParent = s_InvalidEntityId;
                                 if(resolvedParent.valid() && resolvedParent != entity && world.alive(resolvedParent))
                                     nextParent = resolvedParent;
+                                else
+                                    scratch.unresolvedNamedSceneParents.push_back(entity);
                                 if(sp.parent != nextParent){
                                     sp.parent = nextParent;
                                     parentLinksChanged = true;
@@ -11083,9 +11228,8 @@ void SyncEcsEntitiesToPhysicsWorld(
     );
 
     if(!scratch.deferredAttachedColliderEntities.empty()){
-        Vector<EntityID> remainingDeferred;
         for(u32 pass = 0u; pass < 32u && !scratch.deferredAttachedColliderEntities.empty(); ++pass){
-            remainingDeferred.clear();
+            scratch.deferredAttachedColliderNextScratch.clear();
             const usize prevCount = scratch.deferredAttachedColliderEntities.size();
             for(usize di = 0u; di < prevCount; ++di){
                 const EntityID dent = scratch.deferredAttachedColliderEntities[di];
@@ -11123,9 +11267,9 @@ void SyncEcsEntitiesToPhysicsWorld(
                     anyAssetCacheMayPrune,
                     anyBodyScaleChangedThisFrame
                 ))
-                    remainingDeferred.push_back(dent);
+                    scratch.deferredAttachedColliderNextScratch.push_back(dent);
             }
-            scratch.deferredAttachedColliderEntities.swap(remainingDeferred);
+            scratch.deferredAttachedColliderEntities.swap(scratch.deferredAttachedColliderNextScratch);
             if(scratch.deferredAttachedColliderEntities.size() == prevCount)
                 break;
         }
@@ -11384,7 +11528,7 @@ void SyncEcsEntitiesToPhysicsWorld(
     );
 
     for(u32 pass = 0u; pass < 2u && !scratch.deferredRefJointEntities.empty(); ++pass){
-        Vector<EntityID> nextDeferred;
+        scratch.deferredRefJointNextScratch.clear();
         for(usize di = 0u; di < scratch.deferredRefJointEntities.size(); ++di){
             const EntityID entity = scratch.deferredRefJointEntities[di];
             if(!world.alive(entity) || !world.hasComponent<JointComponent>(entity))
@@ -11408,10 +11552,10 @@ void SyncEcsEntitiesToPhysicsWorld(
                 needsDeferredRetry
             );
             if(needsDeferredRetry)
-                nextDeferred.push_back(entity);
+                scratch.deferredRefJointNextScratch.push_back(entity);
         }
-        const b8 madeProgress = nextDeferred.size() != scratch.deferredRefJointEntities.size();
-        scratch.deferredRefJointEntities = nextDeferred;
+        const b8 madeProgress = scratch.deferredRefJointNextScratch.size() != scratch.deferredRefJointEntities.size();
+        scratch.deferredRefJointEntities.swap(scratch.deferredRefJointNextScratch);
         if(!madeProgress)
             break;
     }

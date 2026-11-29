@@ -666,6 +666,7 @@ class CpuBucketSolverScratch{
     public Vector<u32> brokenJointSlotIndices;
     public Vector<u8> shockDynLevels;
     public Vector<u32> shockCandidates;
+    public Vector<u64> shockCandidatePairs;
     public Vector<u32> shockGroundedRefs;
     public Vector<ContactConstraint> shockConstraints;
     public Vector<ContactConstraintStepCache> shockCaches;
@@ -684,6 +685,8 @@ class CpuBucketSolverScratch{
         this.brokenJointSlotIndices.clear();
         this.shockDynLevels.clear();
         this.shockCandidates.clear();
+        this.shockCandidatePairs.clear();
+        this.shockCandidatePairs.clear();
         this.shockGroundedRefs.clear();
         this.shockConstraints.clear();
         this.shockCaches.clear();
@@ -805,6 +808,7 @@ class PhysicsWorldCpuScratch{
     public Vector<u8> meshRefitSharpVertsScratch;
     public Vector<u8> shockDynLevels;
     public Vector<u32> shockCandidates;
+    public Vector<u64> shockCandidatePairs;
     public Vector<u32> shockGroundedRefs;
     public Vector<ContactConstraint> shockConstraints;
     public Vector<ContactConstraintStepCache> shockCaches;
@@ -930,6 +934,7 @@ class PhysicsWorldCpuScratch{
         this.meshRefitSharpVertsScratch.clear();
         this.shockDynLevels.clear();
         this.shockCandidates.clear();
+        this.shockCandidatePairs.clear();
         this.shockGroundedRefs.clear();
         this.shockConstraints.clear();
         this.shockCaches.clear();
@@ -1051,6 +1056,7 @@ class PhysicsWorld{
     public b8 m_cpuBroadphaseDirty = false;
     public u32 m_sensorEventShapeCount = 0u;
     public u32 m_hitEventShapeCount = 0u;
+    public u32 m_restitutionShapeCount = 0u;
     public u32 m_breakableJointCount = 0u;
     public u32 m_bulletBodyCount = 0u;
     public u32 m_nonDefaultBroadPhaseLayerMaskCount = 0u;
@@ -1062,6 +1068,7 @@ class PhysicsWorld{
     public u32 m_dynamicMeshShapeCount = 0u;
     public u32 m_customSolverIterBodyCount = 0u;
     public Vector<u32> m_ignoredBodyPairCounts;
+    public Vector<Vector<u32>> m_ignoredBodyPeers;
     public Vector<ContactEndTouchEvent> m_pendingContactEndEvents;
     public Vector<SensorEndTouchEvent> m_pendingSensorEndEvents;
     public Vector<BodyWakeEvent> m_pendingBodyWakeEvents;
@@ -1152,6 +1159,8 @@ class PhysicsWorld{
         this.m_pairContactMap.clear();
         this.m_extraContactManifolds.clear();
         this.m_ignoredBodyPairs.clear();
+        this.m_ignoredBodyPairCounts.clear();
+        this.m_ignoredBodyPeers.clear();
         this.m_joints.clear();
         this.m_freeJointIds.clear();
         this.m_jointExtraData.clear();
@@ -1182,6 +1191,7 @@ class PhysicsWorld{
         this.m_cpuBroadphaseDirty = false;
         this.m_sensorEventShapeCount = 0u;
         this.m_hitEventShapeCount = 0u;
+        this.m_restitutionShapeCount = 0u;
         this.m_breakableJointCount = 0u;
         this.m_bulletBodyCount = 0u;
         this.m_nonDefaultBroadPhaseLayerMaskCount = 0u;
@@ -1646,8 +1656,10 @@ class PhysicsWorld{
         this.m_gpuUnsupportedGeomRefTotal = unsupGeomRefs;
 
         this.m_ignoredBodyPairCounts.clear();
+        this.m_ignoredBodyPeers.clear();
         if(!this.m_ignoredBodyPairs.empty()){
             this.m_ignoredBodyPairCounts.resize(this.m_bodies.size(), 0u);
+            this.m_ignoredBodyPeers.resize(this.m_bodies.size());
             for(in u64 key : this.m_ignoredBodyPairs){
                 const u32 bA = cast<u32>(key >> 32u);
                 const u32 bB = cast<u32>(key & 0xffffffffu);
@@ -1655,6 +1667,10 @@ class PhysicsWorld{
                     ++this.m_ignoredBodyPairCounts[bA];
                 if(cast<usize>(bB) < this.m_ignoredBodyPairCounts.size())
                     ++this.m_ignoredBodyPairCounts[bB];
+                if(cast<usize>(bA) < this.m_ignoredBodyPeers.size() && cast<usize>(bB) < this.m_ignoredBodyPeers.size()){
+                    this.m_ignoredBodyPeers[bA].push_back(bB);
+                    this.m_ignoredBodyPeers[bB].push_back(bA);
+                }
             }
         }
     }
@@ -2457,6 +2473,8 @@ class PhysicsWorld{
             }
             if(this.m_shapes[shapeId].enableHitEvents() && this.m_hitEventShapeCount > 0u)
                 --this.m_hitEventShapeCount;
+            if(this.m_shapes[shapeId].material.restitution > 0.0f && this.m_restitutionShapeCount > 0u)
+                --this.m_restitutionShapeCount;
             if(this.m_shapes[shapeId].isSensor() && this.m_shapes[shapeId].enableSensorEvents() && this.m_sensorEventShapeCount > 0u)
                 --this.m_sensorEventShapeCount;
             if(bodyEnabled && this.m_activeShapeCount > 0u)
@@ -2492,26 +2510,22 @@ class PhysicsWorld{
         }
 
         if(!this.m_ignoredBodyPairs.empty() && cast<usize>(idx) < this.m_ignoredBodyPairCounts.size() && this.m_ignoredBodyPairCounts[idx] > 0u){
-            Vector<u64> eraseKeys;
-            for(in u64 key : this.m_ignoredBodyPairs){
-                const u32 kA = cast<u32>(key >> 32u);
-                const u32 kB = cast<u32>(key & 0xffffffffu);
-                if(kA == idx || kB == idx)
-                    eraseKeys.push_back(key);
-            }
-            for(usize ei = 0u; ei < eraseKeys.size(); ++ei){
-                const u64 eKey = eraseKeys[ei];
-                const u32 kA = cast<u32>(eKey >> 32u);
-                const u32 kB = cast<u32>(eKey & 0xffffffffu);
-                u32 otherBody = kB;
-                if(kB == idx)
-                    otherBody = kA;
-                if(cast<usize>(otherBody) < this.m_ignoredBodyPairCounts.size() && this.m_ignoredBodyPairCounts[otherBody] > 0u)
-                    --this.m_ignoredBodyPairCounts[otherBody];
-                this.m_ignoredBodyPairs.erase(eKey);
+            b8 anyErased = false;
+            if(cast<usize>(idx) < this.m_ignoredBodyPeers.size()){
+                mut Vector<u32> peers = this.m_ignoredBodyPeers[idx];
+                for(usize ei = 0u; ei < peers.size(); ++ei){
+                    const u32 otherBody = peers[ei];
+                    const u64 eKey = PackUnorderedU32Pair(cast<isize>(idx), cast<isize>(otherBody));
+                    if(this.m_ignoredBodyPairs.erase(eKey) > 0u)
+                        anyErased = true;
+                    if(cast<usize>(otherBody) < this.m_ignoredBodyPairCounts.size() && this.m_ignoredBodyPairCounts[otherBody] > 0u)
+                        --this.m_ignoredBodyPairCounts[otherBody];
+                    this.removeIgnoredBodyPeerHalf(otherBody, idx);
+                }
+                peers.clear();
             }
             this.m_ignoredBodyPairCounts[idx] = 0u;
-            if(!eraseKeys.empty())
+            if(anyErased)
                 ++this.m_nonCollideJointVersion;
         }
 
@@ -3814,6 +3828,8 @@ class PhysicsWorld{
         shape.userData = def.userData;
         if(def.enableHitEvents)
             ++this.m_hitEventShapeCount;
+        if(def.material.restitution > 0.0f)
+            ++this.m_restitutionShapeCount;
         if(def.isSensor && def.enableSensorEvents)
             ++this.m_sensorEventShapeCount;
         if(this.isFilterGpuUnsupported(shape.filter))
@@ -4287,6 +4303,8 @@ class PhysicsWorld{
 
         if(this.m_shapes[idx].enableHitEvents() && this.m_hitEventShapeCount > 0u)
             --this.m_hitEventShapeCount;
+        if(this.m_shapes[idx].material.restitution > 0.0f && this.m_restitutionShapeCount > 0u)
+            --this.m_restitutionShapeCount;
         if(this.m_shapes[idx].isSensor() && this.m_shapes[idx].enableSensorEvents() && this.m_sensorEventShapeCount > 0u)
             --this.m_sensorEventShapeCount;
         if(
@@ -5412,6 +5430,14 @@ class PhysicsWorld{
             && curMat.frictionDirection.z == material.frictionDirection.z
         )
             return true;
+        const b8 oldHasRest = (curMat.restitution > 0.0f);
+        const b8 newHasRest = (material.restitution > 0.0f);
+        if(oldHasRest != newHasRest){
+            if(newHasRest)
+                ++this.m_restitutionShapeCount;
+            else if(this.m_restitutionShapeCount > 0u)
+                --this.m_restitutionShapeCount;
+        }
         this.m_shapes[shapeIdx].material = material;
         const u32 bodyIdx = this.m_shapes[shapeIdx].bodyId;
         if(bodyIdx < this.m_bodies.size() && this.m_bodies[bodyIdx].alive){
@@ -8753,6 +8779,21 @@ class PhysicsWorld{
         return this.isBodyPairIgnoredInternal(bodyIdA.index, bodyIdB.index);
     }
 
+    private void removeIgnoredBodyPeerHalf(in u32 ownerBody, in u32 targetPeer){
+        if(cast<usize>(ownerBody) >= this.m_ignoredBodyPeers.size())
+            return;
+        mut Vector<u32> peers = this.m_ignoredBodyPeers[ownerBody];
+        for(usize i = 0u; i < peers.size(); ++i){
+            if(peers[i] == targetPeer){
+                const usize lastIdx = peers.size() - 1u;
+                if(i != lastIdx)
+                    peers[i] = peers[lastIdx];
+                peers.pop_back();
+                return;
+            }
+        }
+    }
+
     public b8 addIgnoreCollisionPair(in BodyId bodyIdA, in BodyId bodyIdB){
         if(!this.isValidBody(bodyIdA) || !this.isValidBody(bodyIdB) || bodyIdA.index == bodyIdB.index)
             return false;
@@ -8763,10 +8804,16 @@ class PhysicsWorld{
             this.m_ignoredBodyPairs.emplace(pairKey);
             if(this.m_ignoredBodyPairCounts.size() < this.m_bodies.size())
                 this.m_ignoredBodyPairCounts.resize(this.m_bodies.size(), 0u);
+            if(this.m_ignoredBodyPeers.size() < this.m_bodies.size())
+                this.m_ignoredBodyPeers.resize(this.m_bodies.size());
             if(cast<usize>(bA) < this.m_ignoredBodyPairCounts.size())
                 ++this.m_ignoredBodyPairCounts[bA];
             if(cast<usize>(bB) < this.m_ignoredBodyPairCounts.size())
                 ++this.m_ignoredBodyPairCounts[bB];
+            if(cast<usize>(bA) < this.m_ignoredBodyPeers.size() && cast<usize>(bB) < this.m_ignoredBodyPeers.size()){
+                this.m_ignoredBodyPeers[bA].push_back(bB);
+                this.m_ignoredBodyPeers[bB].push_back(bA);
+            }
         }
         ++this.m_nonCollideJointVersion;
         this.wakeJointCollisionPeersInternal(bA, bB, false);
@@ -8788,6 +8835,8 @@ class PhysicsWorld{
             --this.m_ignoredBodyPairCounts[bA];
         if(cast<usize>(bB) < this.m_ignoredBodyPairCounts.size() && this.m_ignoredBodyPairCounts[bB] > 0u)
             --this.m_ignoredBodyPairCounts[bB];
+        this.removeIgnoredBodyPeerHalf(bA, bB);
+        this.removeIgnoredBodyPeerHalf(bB, bA);
         ++this.m_nonCollideJointVersion;
         this.wakeJointCollisionPeersInternal(bA, bB, true);
         this.wakeBody(bodyIdA);
@@ -8804,6 +8853,7 @@ class PhysicsWorld{
             keys.push_back(key);
         this.m_ignoredBodyPairs.clear();
         this.m_ignoredBodyPairCounts.clear();
+        this.m_ignoredBodyPeers.clear();
         ++this.m_nonCollideJointVersion;
         for(usize i = 0u; i < keys.size(); ++i){
             const u32 bA = cast<u32>(keys[i] >> 32u);
@@ -11602,13 +11652,9 @@ class PhysicsWorld{
         in ShapeCastInput inputRef = effInput;
         in Optional<ShapeQueryFilterCallback> filterRef = queryFilter;
         in Shape effQueryRef = effQuery;
-        HashSet<u32> seenShapeIndices;
-        const auto evalAllCand = lambda[in this, in effQueryRef, in queryShapeId, in startPos, in startRot, in trans, in endRot, in inputRef, in filterRef, mut seenShapeIndices, mut outHits](in u32 candShapeIdx) -> void{
-            if(seenShapeIndices.find(candShapeIdx) != seenShapeIndices.end())
-                return;
+        const auto evalAllCand = lambda[in this, in effQueryRef, in queryShapeId, in startPos, in startRot, in trans, in endRot, in inputRef, in filterRef, mut outHits](in u32 candShapeIdx) -> void{
             if(!this.passesQueryShapeFilter(candShapeIdx, inputRef.filter, inputRef.ignoreBodyId, inputRef.ignoreShapeId, inputRef.hitSensors, inputRef.useCustomFilter, filterRef))
                 return;
-            seenShapeIndices.emplace(candShapeIdx);
             in Shape candShape = this.m_shapes[candShapeIdx];
             in Body candBody = this.m_bodies[candShape.bodyId];
             in Transform3D xfB = this.m_solverSets[candBody.setIndex].sims[candBody.localIndex].transform;
@@ -14899,13 +14945,9 @@ class PhysicsWorld{
 
             in Shape effQueryRef = effQuery;
             in Filter filterRef = filter;
-            HashSet<u32> seenShapeIndices;
-            const auto evalOverlapCand = lambda[in this, in effQueryRef, in queryShapeId, in rootPos, in rootRot, in filterRef, in hitSensors, in ignoreBodyId, in effIgnoreShape, in useCustomFilter, in queryFilter, mut seenShapeIndices, mut outShapes](in u32 candShapeIdx) -> void{
-                if(seenShapeIndices.find(candShapeIdx) != seenShapeIndices.end())
-                    return;
+            const auto evalOverlapCand = lambda[in this, in effQueryRef, in queryShapeId, in rootPos, in rootRot, in filterRef, in hitSensors, in ignoreBodyId, in effIgnoreShape, in useCustomFilter, in queryFilter, mut outShapes](in u32 candShapeIdx) -> void{
                 if(!this.passesQueryShapeFilter(candShapeIdx, filterRef, ignoreBodyId, effIgnoreShape, hitSensors, useCustomFilter, queryFilter))
                     return;
-                seenShapeIndices.emplace(candShapeIdx);
                 in Shape targetShape = this.m_shapes[candShapeIdx];
                 in Body targetBody = this.m_bodies[targetShape.bodyId];
                 in Transform3D xfB = this.m_solverSets[targetBody.setIndex].sims[targetBody.localIndex].transform;

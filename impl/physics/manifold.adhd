@@ -2559,7 +2559,6 @@ Manifold CollideConvexProxyViewsFromGjk(
     FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates;
 
     if(patchA.size() >= 3u && patchB.size() >= 3u){
-        FixedVector<ClipVertex, s_MaxClipPoints> workA = patchA;
         FixedVector<ClipVertex, s_MaxClipPoints> workB;
         const VectorSingle nPolyB = -nAtoB;
         const VectorSingle vBRef(patchB[0u].position, 0.0f);
@@ -2571,14 +2570,14 @@ Manifold CollideConvexProxyViewsFromGjk(
             const VectorSingle sideN = SafeNormalizeVec3(Cross(VectorSingle(ev1 - ev0, 0.0f), nPolyB), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
             const f32 sideOff = Vector3Dot(sideN, ev0).x + s_LinearSlop;
             if(useA){
-                if(ClipPolygonAgainstPlane(workA, sideN, sideOff, cast<u8>(ei & 0xffu), workB) == 0u){
+                if(ClipPolygonAgainstPlane(patchA, sideN, sideOff, cast<u8>(ei & 0xffu), workB) == 0u){
                     clipEmpty = true;
                     break;
                 }
                 useA = false;
             }
             else{
-                if(ClipPolygonAgainstPlane(workB, sideN, sideOff, cast<u8>(ei & 0xffu), workA) == 0u){
+                if(ClipPolygonAgainstPlane(workB, sideN, sideOff, cast<u8>(ei & 0xffu), patchA) == 0u){
                     clipEmpty = true;
                     break;
                 }
@@ -2587,7 +2586,7 @@ Manifold CollideConvexProxyViewsFromGjk(
         }
         if(!clipEmpty){
             if(useA)
-                CollectClippedPolygonCandidates(workA, vBRef, nPolyB, nAtoB, posA, posB, maxDistance, candidates);
+                CollectClippedPolygonCandidates(patchA, vBRef, nPolyB, nAtoB, posA, posB, maxDistance, candidates);
             else
                 CollectClippedPolygonCandidates(workB, vBRef, nPolyB, nAtoB, posA, posB, maxDistance, candidates);
         }
@@ -2918,11 +2917,12 @@ void BuildConvexProxyAndMeshCandidates(
     ComputeProxyViewLocalBounds(proxyA, lMin, lMax);
     const f32 meshR = meshB.radius();
     const f32 totalR = proxyA.radius + meshR;
-    const f32 cullR = ComputeProxyViewBoundingRadius(proxyA, ComputeProxyViewCenter(proxyA)) + meshR;
+    const VectorSingle shapeCenterLocal = ComputeProxyViewCenter(proxyA);
+    const f32 cullR = ComputeProxyViewBoundingRadius(proxyA, shapeCenterLocal) + meshR;
     VectorSingle queryMin(0.0f);
     VectorSingle queryMax(0.0f);
     TransformLocalAabbValuesToWorld(lMin, lMax, totalR + maxDistance, localPosA, localRotA, queryMin, queryMax);
-    const VectorSingle shapeCenterB = TransformPointValues(localPosA, localRotA, ComputeProxyViewCenter(proxyA));
+    const VectorSingle shapeCenterB = TransformPointValues(localPosA, localRotA, shapeCenterLocal);
     const b8 cullBackFaces = (meshB.isClosed() || meshB.sidedness() == MeshSidedness::SingleSided);
     const VectorSingle zeroPos(0.0f);
     const VectorSingle identRot = QuaternionIdentity();

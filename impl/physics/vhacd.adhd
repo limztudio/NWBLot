@@ -74,8 +74,20 @@ class VhacdWorkerScratch{
     public Vector<f32x4> rawVerts;
     public Vector<f32x4> samplePts;
     public Vector<f32x4> decimPts;
+    public Vector<f32x4> slabDecimPts;
     public Vector<u8> decimUsed;
     public Vector<f32> decimMinDistSq;
+    public Vector<u32> islandCompStarts;
+    public Vector<u32> islandCompCounts;
+    public Vector<u32> islandAllVoxels;
+    public Vector<f32x4> islandCompCentroids;
+    public Vector<u32> islandQueue;
+    public Vector<u8> islandKeepComp;
+    public Vector<usize> islandCompOrder;
+    public Vector<u32> islandCompRemap;
+    public Vector<f32x4> islandKeptCentroids;
+    public Vector<usize> validIslands;
+    public Vector<VhacdPartition> islandPartitions;
 }
 
 class VhacdCachedMergeEntry{
@@ -202,6 +214,7 @@ class VhacdVoxelGrid{
     public f32 rootSolidVol = 0.0f;
     public f32x4 origin(0.0f, 0.0f, 0.0f, 0.0f);
     public Vector<u8> states;
+    public Vector<u32> exteriorPrefixX;
     public Vector<u32> compStamp;
     public Vector<u32> compIdMap;
     public u32 activeStamp = 0u;
@@ -236,38 +249,276 @@ class VhacdVoxelGrid{
         return uz * this.strideZ + uy * this.dimX + ux;
     }
 
-    private b8 rayHitsTriangleParity(
-        in VectorSingle orig,
-        in VectorSingle dir,
-        in VectorSingle p0,
-        in VectorSingle p1,
-        in VectorSingle p2
-    )const{
-        const VectorSingle e1 = p1 - p0;
-        const VectorSingle e2 = p2 - p0;
-        const VectorSingle pvec = Cross(dir, e2);
-        const f32 det = Vector3Dot(e1, pvec).x;
-        if(Abs(VectorSingle(det)).x <= 1.0e-10f)
-            return false;
-        const f32 invDet = 1.0f / det;
-        const VectorSingle tvec = orig - p0;
-        const f32 u = Vector3Dot(tvec, pvec).x * invDet;
-        if(u <= 0.0f || u >= 1.0f)
-            return false;
-        const VectorSingle qvec = Cross(tvec, e1);
-        const f32 v = Vector3Dot(dir, qvec).x * invDet;
-        if(v <= 0.0f || (u + v) >= 1.0f)
-            return false;
-        const f32 t = Vector3Dot(e2, qvec).x * invDet;
-        return t > 0.0f;
+    private void finalizeRootVoxelsAndPrefix(in usize totalVoxels, mut Vector<u32> outRootVoxels){
+        outRootVoxels.clear();
+        for(usize vi = 0u; vi < totalVoxels; ++vi){
+            if(this.states[vi] == 1u || this.states[vi] == 3u)
+                outRootVoxels.push_back(cast<u32>(vi));
+        }
+        this.rootSolidVol = cast<f32>(outRootVoxels.size()) * this.cellVol;
+        const usize prefStrideX = cast<usize>(this.dimX) + 1u;
+        const usize rowCount = cast<usize>(this.dimY) * cast<usize>(this.dimZ);
+        this.exteriorPrefixX.resize(prefStrideX * rowCount, 0u);
+        for(u32 iz = 0u; iz < this.dimZ; ++iz){
+            const usize zOff = cast<usize>(iz) * cast<usize>(this.strideZ);
+            const usize pzOff = cast<usize>(iz) * cast<usize>(this.dimY);
+            for(u32 iy = 0u; iy < this.dimY; ++iy){
+                const usize yOff = zOff + cast<usize>(iy) * cast<usize>(this.dimX);
+                const usize pOff = (pzOff + cast<usize>(iy)) * prefStrideX;
+                u32 acc = 0u;
+                this.exteriorPrefixX[pOff] = 0u;
+                for(u32 ix = 0u; ix < this.dimX; ++ix){
+                    if(this.states[yOff + cast<usize>(ix)] == 2u)
+                        ++acc;
+                    this.exteriorPrefixX[pOff + 1u + cast<usize>(ix)] = acc;
+                }
+            }
+        }
     }
 
-    public void buildFromTriangles(
+    private void traceScanlineAxisHits(
+        in u32 axis,
+        in f32 coordU,
+        in f32 coordV,
+        in Span<VhacdTri> triangles,
+        in Vector<f32x4> triMins,
+        in Vector<f32x4> triMaxs,
+        in Vector<u32> bvhOrder,
+        in Vector<FlatBvhNode> bvhNodes,
+        mut Vector<f32> outHits
+    )const{
+        outHits.clear();
+        if(bvhNodes.empty())
+            return;
+        Array<u32, 64u> stack;
+        usize sp = 0u;
+        stack[sp] = 0u;
+        ++sp;
+        while(sp > 0u){
+            --sp;
+            in FlatBvhNode node = bvhNodes[stack[sp]];
+            b8 hitNode = false;
+            if(axis == 0u)
+                hitNode = (coordU >= node.bMin.y && coordU <= node.bMax.y && coordV >= node.bMin.z && coordV <= node.bMax.z);
+            else if(axis == 1u)
+                hitNode = (coordU >= node.bMin.x && coordU <= node.bMax.x && coordV >= node.bMin.z && coordV <= node.bMax.z);
+            else
+                hitNode = (coordU >= node.bMin.x && coordU <= node.bMax.x && coordV >= node.bMin.y && coordV <= node.bMax.y);
+            if(!hitNode)
+                continue;
+            if(node.left == s_NullIndex){
+                const usize lEnd = cast<usize>(node.primStart + node.primCount);
+                for(usize oi = cast<usize>(node.primStart); oi < lEnd; ++oi){
+                    const usize ti = cast<usize>(bvhOrder[oi]);
+                    in f32x4 mn = triMins[ti];
+                    in f32x4 mx = triMaxs[ti];
+                    b8 hitTriBox = false;
+                    if(axis == 0u)
+                        hitTriBox = (coordU >= mn.y && coordU <= mx.y && coordV >= mn.z && coordV <= mx.z);
+                    else if(axis == 1u)
+                        hitTriBox = (coordU >= mn.x && coordU <= mx.x && coordV >= mn.z && coordV <= mx.z);
+                    else
+                        hitTriBox = (coordU >= mn.x && coordU <= mx.x && coordV >= mn.y && coordV <= mx.y);
+                    if(!hitTriBox)
+                        continue;
+                    in VhacdTri tr = triangles[ti];
+                    f32 a0 = tr.v0.x; f32 u0 = tr.v0.y; f32 v0 = tr.v0.z;
+                    f32 a1 = tr.v1.x; f32 u1 = tr.v1.y; f32 v1 = tr.v1.z;
+                    f32 a2 = tr.v2.x; f32 u2 = tr.v2.y; f32 v2 = tr.v2.z;
+                    if(axis == 1u){
+                        a0 = tr.v0.y; u0 = tr.v0.x; v0 = tr.v0.z;
+                        a1 = tr.v1.y; u1 = tr.v1.x; v1 = tr.v1.z;
+                        a2 = tr.v2.y; u2 = tr.v2.x; v2 = tr.v2.z;
+                    }
+                    else if(axis == 2u){
+                        a0 = tr.v0.z; u0 = tr.v0.x; v0 = tr.v0.y;
+                        a1 = tr.v1.z; u1 = tr.v1.x; v1 = tr.v1.y;
+                        a2 = tr.v2.z; u2 = tr.v2.x; v2 = tr.v2.y;
+                    }
+                    const f32 e0 = (coordU - u1) * (v2 - v1) - (coordV - v1) * (u2 - u1);
+                    const f32 e1 = (coordU - u2) * (v0 - v2) - (coordV - v2) * (u0 - u2);
+                    const f32 e2 = (coordU - u0) * (v1 - v0) - (coordV - v0) * (u1 - u0);
+                    const b8 allPos = (e0 > 0.0f && e1 > 0.0f && e2 > 0.0f);
+                    const b8 allNeg = (e0 < 0.0f && e1 < 0.0f && e2 < 0.0f);
+                    if(!allPos && !allNeg)
+                        continue;
+                    const f32 areaSum = e0 + e1 + e2;
+                    if(Abs(VectorSingle(areaSum)).x <= 1.0e-12f)
+                        continue;
+                    const f32 hitCoord = (e0 * a0 + e1 * a1 + e2 * a2) / areaSum;
+                    outHits.push_back(hitCoord);
+                }
+            }
+            else{
+                if(sp < 64u){ stack[sp] = node.right; ++sp; }
+                if(sp < 64u){ stack[sp] = node.left; ++sp; }
+            }
+        }
+        if(outHits.size() > 1u){
+            SortSequence<f32>(outHits, lambda[](in f32 a, in f32 b) -> b8{ return a > b; });
+        }
+    }
+
+    private void castScanlineRowVotes(
+        in u32 axis,
+        in u32 lineIdx,
+        in u32 spanU,
+        in i32 maxAxis,
+        in VectorSingle orig,
+        in f32 h,
+        in Span<VhacdTri> triangles,
+        in Vector<f32x4> triMins,
+        in Vector<f32x4> triMaxs,
+        in Vector<u32> bvhOrder,
+        in Vector<FlatBvhNode> bvhNodes,
+        mut Vector<f32> hitsScratch,
+        mut Vector<u8> votes
+    )const{
+        const u32 ia = (lineIdx % spanU) + 1u;
+        const u32 ib = (lineIdx / spanU) + 1u;
+        f32 uOff = 0.000137f;
+        f32 vOff = 0.000271f;
+        f32 originAxis = orig.x;
+        f32 coordU = orig.y + (cast<f32>(ia) + 0.5f + uOff) * h;
+        f32 coordV = orig.z + (cast<f32>(ib) + 0.5f + vOff) * h;
+        usize baseVid = cast<usize>(ib) * cast<usize>(this.strideZ) + cast<usize>(ia) * cast<usize>(this.dimX);
+        usize stepVid = 1u;
+        if(axis == 1u){
+            uOff = 0.000173f;
+            vOff = 0.000193f;
+            originAxis = orig.y;
+            coordU = orig.x + (cast<f32>(ia) + 0.5f + uOff) * h;
+            coordV = orig.z + (cast<f32>(ib) + 0.5f + vOff) * h;
+            baseVid = cast<usize>(ib) * cast<usize>(this.strideZ) + cast<usize>(ia);
+            stepVid = cast<usize>(this.dimX);
+        }
+        else if(axis == 2u){
+            uOff = 0.000211f;
+            vOff = 0.000157f;
+            originAxis = orig.z;
+            coordU = orig.x + (cast<f32>(ia) + 0.5f + uOff) * h;
+            coordV = orig.y + (cast<f32>(ib) + 0.5f + vOff) * h;
+            baseVid = cast<usize>(ib) * cast<usize>(this.dimX) + cast<usize>(ia);
+            stepVid = cast<usize>(this.strideZ);
+        }
+        this.traceScanlineAxisHits(axis, coordU, coordV, triangles, triMins, triMaxs, bvhOrder, bvhNodes, hitsScratch);
+        if(hitsScratch.empty())
+            return;
+        usize hi = 0u;
+        u32 parity = 0u;
+        const usize hitCount = hitsScratch.size();
+        for(i32 ic = maxAxis; ic >= 1; --ic){
+            const f32 cPos = originAxis + (cast<f32>(ic) + 0.5f) * h;
+            while(hi < hitCount && hitsScratch[hi] > cPos){
+                parity ^= 1u;
+                ++hi;
+            }
+            if(parity != 0u){
+                const usize vid = baseVid + cast<usize>(ic) * stepVid;
+                if(this.states[vid] == 0u)
+                    votes[vid] += 1u;
+            }
+        }
+    }
+
+    private void buildRaycastVotes(
+        in Span<VhacdTri> triangles,
+        in VectorSingle orig,
+        in f32 h,
+        in i32 maxIx,
+        in i32 maxIy,
+        in i32 maxIz,
+        in usize totalVoxels,
+        in b8 useParallel,
+        mut CpuTaskScheduler cpuScheduler,
+        mut Vector<u32> outRootVoxels
+    ){
+        Vector<f32x4> triMins;
+        Vector<f32x4> triMaxs;
+        triMins.resize(triangles.size());
+        triMaxs.resize(triangles.size());
+        for(usize ti = 0u; ti < triangles.size(); ++ti){
+            in VhacdTri tr = triangles[ti];
+            const VectorSingle p0(tr.v0);
+            const VectorSingle p1(tr.v1);
+            const VectorSingle p2(tr.v2);
+            triMins[ti] = f32x4(Min(p0, Min(p1, p2)), 0.0f);
+            triMaxs[ti] = f32x4(Max(p0, Max(p1, p2)), 0.0f);
+        }
+        Vector<u32> bvhOrder;
+        Vector<FlatBvhNode> bvhNodes;
+        BuildFlatBvh(triMins, triMaxs, triangles.size(), bvhOrder, bvhNodes);
+        Vector<u8> votes;
+        votes.assign(totalVoxels, 0u);
+
+        const u32 spanX = cast<u32>(maxIx);
+        const u32 spanY = cast<u32>(maxIy);
+        const u32 spanZ = cast<u32>(maxIz);
+        Array<u32, 3u> passLineCounts;
+        passLineCounts[0u] = spanY * spanZ;
+        passLineCounts[1u] = spanX * spanZ;
+        passLineCounts[2u] = spanX * spanY;
+        Array<u32, 3u> passSpanU;
+        passSpanU[0u] = spanY;
+        passSpanU[1u] = spanX;
+        passSpanU[2u] = spanX;
+        Array<i32, 3u> passMaxAxis;
+        passMaxAxis[0u] = maxIx;
+        passMaxAxis[1u] = maxIy;
+        passMaxAxis[2u] = maxIz;
+
+        Vector<f32> serialHits;
+        mut Vector<u8> votesMut = votes;
+
+        for(u32 axis = 0u; axis < 3u; ++axis){
+            const usize lineCount = cast<usize>(passLineCounts[axis]);
+            const u32 curSpanU = passSpanU[axis];
+            const i32 curMaxA = passMaxAxis[axis];
+            b8 ranPar = false;
+            if(useParallel && lineCount >= 64u){
+                const usize chunks = Min(cast<usize>(32u), (lineCount + 15u) / 16u);
+                const usize chunkSize = (lineCount + chunks - 1u) / chunks;
+                const auto res = cpuScheduler.parallelFor(
+                    0u,
+                    chunks,
+                    1u,
+                    lambda[in this, in axis, in lineCount, in curSpanU, in curMaxA, in chunkSize, in orig, in h, in triangles, in triMins, in triMaxs, in bvhOrder, in bvhNodes, mut votesMut](in usize ci) -> void{
+                        Vector<f32> workerHits;
+                        const usize lBeg = ci * chunkSize;
+                        const usize lEnd = Min(lBeg + chunkSize, lineCount);
+                        for(usize li = lBeg; li < lEnd; ++li)
+                            this.castScanlineRowVotes(axis, cast<u32>(li), curSpanU, curMaxA, orig, h, triangles, triMins, triMaxs, bvhOrder, bvhNodes, workerHits, votesMut);
+                    },
+                    CpuTaskOptions()
+                );
+                if(res.has_value())
+                    ranPar = true;
+            }
+            if(!ranPar){
+                for(usize li = 0u; li < lineCount; ++li)
+                    this.castScanlineRowVotes(axis, cast<u32>(li), curSpanU, curMaxA, orig, h, triangles, triMins, triMaxs, bvhOrder, bvhNodes, serialHits, votes);
+            }
+        }
+
+        for(usize vi = 0u; vi < totalVoxels; ++vi){
+            if(this.states[vi] == 0u){
+                if(votes[vi] >= 2u)
+                    this.states[vi] = 3u;
+                else
+                    this.states[vi] = 2u;
+            }
+        }
+        this.finalizeRootVoxelsAndPrefix(totalVoxels, outRootVoxels);
+    }
+
+    private void buildFromTrianglesImpl(
         in Span<VhacdTri> triangles,
         in VectorSingle rootMin,
         in VectorSingle rootMax,
         in u32 resolution,
         in VhacdFillMode fillMode,
+        in b8 useParallel,
+        mut CpuTaskScheduler cpuScheduler,
         mut Vector<u32> outRootVoxels
     ){
         outRootVoxels.clear();
@@ -351,79 +602,13 @@ class VhacdVoxelGrid{
             for(usize vi = 0u; vi < totalVoxels; ++vi){
                 if(this.states[vi] == 0u)
                     this.states[vi] = 2u;
-                else if(this.states[vi] == 1u)
-                    outRootVoxels.push_back(cast<u32>(vi));
             }
-            this.rootSolidVol = cast<f32>(outRootVoxels.size()) * this.cellVol;
+            this.finalizeRootVoxelsAndPrefix(totalVoxels, outRootVoxels);
             return;
         }
 
         if(fillMode == VhacdFillMode::Raycast){
-            const VectorSingle dirX = SafeNormalizeVec3(VectorSingle(1.0f, 0.000137f, 0.000271f, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-            const VectorSingle dirY = SafeNormalizeVec3(VectorSingle(0.000173f, 1.0f, 0.000193f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            const VectorSingle dirZ = SafeNormalizeVec3(VectorSingle(0.000211f, 0.000157f, 1.0f, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-            const f32 rayDrift = maxSpan * 0.001f + h;
-            Vector<f32x4> triMins;
-            Vector<f32x4> triMaxs;
-            triMins.resize(triangles.size());
-            triMaxs.resize(triangles.size());
-            for(usize ti = 0u; ti < triangles.size(); ++ti){
-                in VhacdTri tr = triangles[ti];
-                const VectorSingle p0(tr.v0);
-                const VectorSingle p1(tr.v1);
-                const VectorSingle p2(tr.v2);
-                triMins[ti] = f32x4(Min(p0, Min(p1, p2)), 0.0f);
-                triMaxs[ti] = f32x4(Max(p0, Max(p1, p2)), 0.0f);
-            }
-            for(u32 iz = 1u; iz <= cast<u32>(maxIz); ++iz){
-                const f32 cz = orig.z + (cast<f32>(iz) + 0.5f) * h;
-                const u32 zOff = iz * this.strideZ;
-                for(u32 iy = 1u; iy <= cast<u32>(maxIy); ++iy){
-                    const f32 cy = orig.y + (cast<f32>(iy) + 0.5f) * h;
-                    const u32 yOff = zOff + iy * this.dimX;
-                    for(u32 ix = 1u; ix <= cast<u32>(maxIx); ++ix){
-                        const u32 vid = yOff + ix;
-                        if(this.states[vid] != 0u)
-                            continue;
-                        const f32 cx = orig.x + (cast<f32>(ix) + 0.5f) * h;
-                        const VectorSingle rayO(cx, cy, cz, 0.0f);
-                        u32 hitsX = 0u;
-                        u32 hitsY = 0u;
-                        u32 hitsZ = 0u;
-                        for(usize ti = 0u; ti < triangles.size(); ++ti){
-                            in f32x4 mn = triMins[ti];
-                            in f32x4 mx = triMaxs[ti];
-                            const b8 candX = mx.x >= cx && cy >= mn.y - rayDrift && cy <= mx.y + rayDrift && cz >= mn.z - rayDrift && cz <= mx.z + rayDrift;
-                            const b8 candY = mx.y >= cy && cx >= mn.x - rayDrift && cx <= mx.x + rayDrift && cz >= mn.z - rayDrift && cz <= mx.z + rayDrift;
-                            const b8 candZ = mx.z >= cz && cx >= mn.x - rayDrift && cx <= mx.x + rayDrift && cy >= mn.y - rayDrift && cy <= mx.y + rayDrift;
-                            if(!candX && !candY && !candZ)
-                                continue;
-                            in VhacdTri tr = triangles[ti];
-                            const VectorSingle p0(tr.v0);
-                            const VectorSingle p1(tr.v1);
-                            const VectorSingle p2(tr.v2);
-                            if(candX && this.rayHitsTriangleParity(rayO, dirX, p0, p1, p2))
-                                ++hitsX;
-                            if(candY && this.rayHitsTriangleParity(rayO, dirY, p0, p1, p2))
-                                ++hitsY;
-                            if(candZ && this.rayHitsTriangleParity(rayO, dirZ, p0, p1, p2))
-                                ++hitsZ;
-                        }
-                        const u32 oddVotes = (hitsX & 1u) + (hitsY & 1u) + (hitsZ & 1u);
-                        if(oddVotes >= 2u)
-                            this.states[vid] = 3u;
-                        else
-                            this.states[vid] = 2u;
-                    }
-                }
-            }
-            for(usize vi = 0u; vi < totalVoxels; ++vi){
-                if(this.states[vi] == 0u)
-                    this.states[vi] = 2u;
-                if(this.states[vi] == 1u || this.states[vi] == 3u)
-                    outRootVoxels.push_back(cast<u32>(vi));
-            }
-            this.rootSolidVol = cast<f32>(outRootVoxels.size()) * this.cellVol;
+            this.buildRaycastVotes(triangles, orig, h, maxIx, maxIy, maxIz, totalVoxels, useParallel, cpuScheduler, outRootVoxels);
             return;
         }
 
@@ -468,10 +653,33 @@ class VhacdVoxelGrid{
         for(usize vi = 0u; vi < totalVoxels; ++vi){
             if(this.states[vi] == 0u)
                 this.states[vi] = 3u;
-            if(this.states[vi] == 1u || this.states[vi] == 3u)
-                outRootVoxels.push_back(cast<u32>(vi));
         }
-        this.rootSolidVol = cast<f32>(outRootVoxels.size()) * this.cellVol;
+        this.finalizeRootVoxelsAndPrefix(totalVoxels, outRootVoxels);
+    }
+
+    public void buildFromTriangles(
+        in Span<VhacdTri> triangles,
+        in VectorSingle rootMin,
+        in VectorSingle rootMax,
+        in u32 resolution,
+        in VhacdFillMode fillMode,
+        mut Vector<u32> outRootVoxels
+    ){
+        CpuTaskScheduler seqSched(0u);
+        this.buildFromTrianglesImpl(triangles, rootMin, rootMax, resolution, fillMode, false, seqSched, outRootVoxels);
+    }
+
+    public void buildFromTrianglesWithScheduler(
+        in Span<VhacdTri> triangles,
+        in VectorSingle rootMin,
+        in VectorSingle rootMax,
+        in u32 resolution,
+        in VhacdFillMode fillMode,
+        mut CpuTaskScheduler cpuScheduler,
+        mut Vector<u32> outRootVoxels
+    ){
+        const b8 usePar = cpuScheduler.isParallelEnabled() && resolution >= 16u;
+        this.buildFromTrianglesImpl(triangles, rootMin, rootMax, resolution, fillMode, usePar, cpuScheduler, outRootVoxels);
     }
 
     public f32 computeExteriorConcavityVolInsideHull(in HullShape hull, in Aabb3D partBox)const{
@@ -492,30 +700,77 @@ class VhacdVoxelGrid{
         const u32 iy1 = cast<u32>(Clamp(cast<i32>(relMax.y), 0, maxY));
         const u32 iz1 = cast<u32>(Clamp(cast<i32>(relMax.z), 0, maxZ));
         const f32 interiorMargin = -0.25f * h;
+        const f32 xCenter0 = orig.x + 0.5f * h;
+
+        const usize planeCount = hull.facePlanes.size();
+        FixedVector<f32x4, 128u> prePlaneVals;
+        FixedVector<f32, 128u> preInvA;
+        FixedVector<u8, 128u> preClass;
+        const usize cachedCount = Min(planeCount, cast<usize>(128u));
+        for(usize fi = 0u; fi < cachedCount; ++fi){
+            const f32x4 pl = hull.facePlanes[fi].normalOffset;
+            const f32 a = pl.x * h;
+            prePlaneVals.push_back(f32x4(pl.x, pl.y, pl.z, pl.x * xCenter0 - pl.w - interiorMargin));
+            if(Abs(VectorSingle(a)).x <= 1.0e-12f){
+                preInvA.push_back(0.0f);
+                preClass.push_back(0u);
+            }
+            else if(a > 0.0f){
+                preInvA.push_back(-1.0f / a);
+                preClass.push_back(1u);
+            }
+            else{
+                preInvA.push_back(-1.0f / a);
+                preClass.push_back(2u);
+            }
+        }
+
+        const usize prefStrideX = cast<usize>(this.dimX) + 1u;
+        const b8 hasPrefix = (this.exteriorPrefixX.size() == prefStrideX * cast<usize>(this.dimY) * cast<usize>(this.dimZ));
 
         u32 concaveCount = 0u;
         for(u32 iz = iz0; iz <= iz1; ++iz){
             const f32 cz = orig.z + (cast<f32>(iz) + 0.5f) * h;
             const u32 zOff = iz * this.strideZ;
+            const usize pzOff = cast<usize>(iz) * cast<usize>(this.dimY);
             for(u32 iy = iy0; iy <= iy1; ++iy){
                 const f32 cy = orig.y + (cast<f32>(iy) + 0.5f) * h;
                 const u32 yOff = zOff + iy * this.dimX;
                 i32 loIx = cast<i32>(ix0);
                 i32 hiIx = cast<i32>(ix1);
-                for(usize fi = 0u; fi < hull.facePlanes.size(); ++fi){
-                    const f32x4 pl = hull.facePlanes[fi].normalOffset;
-                    const f32 yzVal = pl.y * cy + pl.z * cz - pl.w;
-                    const f32 a = pl.x * h;
-                    const f32 b = pl.x * (orig.x + 0.5f * h) + yzVal - interiorMargin;
-                    if(Abs(VectorSingle(a)).x <= 1.0e-12f){
+                for(usize fi = 0u; fi < planeCount; ++fi){
+                    f32x4 pv(0.0f, 0.0f, 0.0f, 0.0f);
+                    f32 negInvA = 0.0f;
+                    u8 aClass = 0u;
+                    f32 plW = 0.0f;
+                    if(fi < cachedCount){
+                        pv = prePlaneVals[fi];
+                        negInvA = preInvA[fi];
+                        aClass = preClass[fi];
+                        plW = hull.facePlanes[fi].normalOffset.w;
+                    }
+                    else{
+                        const f32x4 pl = hull.facePlanes[fi].normalOffset;
+                        plW = pl.w;
+                        const f32 a = pl.x * h;
+                        pv = f32x4(pl.x, pl.y, pl.z, pl.x * xCenter0 - plW - interiorMargin);
+                        if(Abs(VectorSingle(a)).x > 1.0e-12f){
+                            negInvA = -1.0f / a;
+                            if(a > 0.0f) aClass = 1u;
+                            else aClass = 2u;
+                        }
+                    }
+                    const f32 yzDot = pv.y * cy + pv.z * cz;
+                    const f32 yzVal = yzDot - plW;
+                    if(aClass == 0u){
                         if(yzVal >= interiorMargin){
                             loIx = 1;
                             hiIx = 0;
                             break;
                         }
                     }
-                    else if(a > 0.0f){
-                        const f32 bound = (-b) / a;
+                    else if(aClass == 1u){
+                        const f32 bound = (pv.w + yzDot) * negInvA;
                         if(bound <= cast<f32>(loIx) - 1.0f){
                             loIx = 1;
                             hiIx = 0;
@@ -523,9 +778,9 @@ class VhacdVoxelGrid{
                         }
                         if(bound <= cast<f32>(hiIx) + 1.0f){
                             i32 candHi = Clamp(cast<i32>(Ceil(VectorSingle(bound)).x) - 1, loIx - 1, hiIx);
-                            while(candHi >= loIx && pl.x * (orig.x + (cast<f32>(candHi) + 0.5f) * h) + yzVal >= interiorMargin)
+                            while(candHi >= loIx && pv.x * (xCenter0 + cast<f32>(candHi) * h) + yzVal >= interiorMargin)
                                 --candHi;
-                            while(candHi < hiIx && pl.x * (orig.x + (cast<f32>(candHi + 1) + 0.5f) * h) + yzVal < interiorMargin)
+                            while(candHi < hiIx && pv.x * (xCenter0 + cast<f32>(candHi + 1) * h) + yzVal < interiorMargin)
                                 ++candHi;
                             if(candHi < hiIx)
                                 hiIx = candHi;
@@ -534,7 +789,7 @@ class VhacdVoxelGrid{
                         }
                     }
                     else{
-                        const f32 bound = (-b) / a;
+                        const f32 bound = (pv.w + yzDot) * negInvA;
                         if(bound >= cast<f32>(hiIx) + 1.0f){
                             loIx = 1;
                             hiIx = 0;
@@ -542,9 +797,9 @@ class VhacdVoxelGrid{
                         }
                         if(bound >= cast<f32>(loIx) - 1.0f){
                             i32 candLo = Clamp(cast<i32>(VectorFloor(VectorSingle(bound)).x) + 1, loIx, hiIx + 1);
-                            while(candLo <= hiIx && pl.x * (orig.x + (cast<f32>(candLo) + 0.5f) * h) + yzVal >= interiorMargin)
+                            while(candLo <= hiIx && pv.x * (xCenter0 + cast<f32>(candLo) * h) + yzVal >= interiorMargin)
                                 ++candLo;
-                            while(candLo > loIx && pl.x * (orig.x + (cast<f32>(candLo - 1) + 0.5f) * h) + yzVal < interiorMargin)
+                            while(candLo > loIx && pv.x * (xCenter0 + cast<f32>(candLo - 1) * h) + yzVal < interiorMargin)
                                 --candLo;
                             if(candLo > loIx)
                                 loIx = candLo;
@@ -554,9 +809,15 @@ class VhacdVoxelGrid{
                     }
                 }
                 if(loIx <= hiIx){
-                    for(u32 ix = cast<u32>(loIx); ix <= cast<u32>(hiIx); ++ix){
-                        if(this.states[yOff + ix] == 2u)
-                            ++concaveCount;
+                    if(hasPrefix){
+                        const usize prefOff = (pzOff + cast<usize>(iy)) * prefStrideX;
+                        concaveCount += this.exteriorPrefixX[prefOff + cast<usize>(hiIx + 1)] - this.exteriorPrefixX[prefOff + cast<usize>(loIx)];
+                    }
+                    else{
+                        for(u32 ix = cast<u32>(loIx); ix <= cast<u32>(hiIx); ++ix){
+                            if(this.states[yOff + ix] == 2u)
+                                ++concaveCount;
+                        }
                     }
                 }
             }
@@ -716,11 +977,10 @@ b8 BuildExtrudedSlabHullFromPoints(
     }
 
     const usize halfCap = Max(cast<usize>(3u), Min(maxVerts, s_MaxHullVertices) / 2u);
-    Vector<f32x4> decimatedSlabPts;
     Span<f32x4> baseSpan = pts;
     if(pts.size() > halfCap){
-        DecimateHullPointsInto(pts, halfCap, scratch.decimUsed, scratch.decimMinDistSq, decimatedSlabPts);
-        baseSpan = Span<f32x4>(decimatedSlabPts);
+        DecimateHullPointsInto(pts, halfCap, scratch.decimUsed, scratch.decimMinDistSq, scratch.slabDecimPts);
+        baseSpan = Span<f32x4>(scratch.slabDecimPts);
     }
 
     const f32 effHalf = Max(minHalfThick, 5.0e-4f);
@@ -783,44 +1043,24 @@ void ClipVhacdTriangleByPlane(
     FixedVector<f32x4, 6u> polyNeg;
     FixedVector<f32x4, 6u> polyPos;
 
-    for(usize side = 0u; side < 2u; ++side){
-        VectorSingle prev = VectorSingle(pts[2u]);
-        f32 prevVal = dists[2u];
-        if(side == 1u)
-            prevVal = -prevVal;
-
-        for(usize i = 0u; i < 3u; ++i){
-            const VectorSingle cur = VectorSingle(pts[i]);
-            f32 curVal = dists[i];
-            if(side == 1u)
-                curVal = -curVal;
-
-            if(curVal <= 1.0e-5f){
-                if(prevVal > 1.0e-5f){
-                    const f32 t = Clamp(prevVal / (prevVal - curVal), 0.0f, 1.0f);
-                    const VectorSingle inter = Lerp(prev, cur, VectorSingle(t));
-                    if(side == 0u)
-                        polyNeg.push_back(f32x4(inter, 0.0f));
-                    else
-                        polyPos.push_back(f32x4(inter, 0.0f));
-                }
-                if(side == 0u)
-                    polyNeg.push_back(f32x4(cur, 0.0f));
-                else
-                    polyPos.push_back(f32x4(cur, 0.0f));
-            }
-            else if(prevVal <= 1.0e-5f){
-                const f32 t = Clamp(prevVal / (prevVal - curVal), 0.0f, 1.0f);
-                const VectorSingle inter = Lerp(prev, cur, VectorSingle(t));
-                if(side == 0u)
-                    polyNeg.push_back(f32x4(inter, 0.0f));
-                else
-                    polyPos.push_back(f32x4(inter, 0.0f));
-            }
-
-            prev = cur;
-            prevVal = curVal;
+    VectorSingle prev = VectorSingle(pts[2u]);
+    f32 prevDist = dists[2u];
+    for(usize i = 0u; i < 3u; ++i){
+        const VectorSingle cur = VectorSingle(pts[i]);
+        const f32 curDist = dists[i];
+        if((prevDist > 1.0e-5f && curDist < -1.0e-5f) || (prevDist < -1.0e-5f && curDist > 1.0e-5f)){
+            const f32 t = Clamp(prevDist / (prevDist - curDist), 0.0f, 1.0f);
+            const f32x4 interF4 = f32x4(Lerp(prev, cur, VectorSingle(t)), 0.0f);
+            polyNeg.push_back(interF4);
+            polyPos.push_back(interF4);
         }
+        const f32x4 curF4 = f32x4(cur, 0.0f);
+        if(curDist <= 1.0e-5f)
+            polyNeg.push_back(curF4);
+        if(curDist >= -1.0e-5f)
+            polyPos.push_back(curF4);
+        prev = cur;
+        prevDist = curDist;
     }
 
     if(polyNeg.size() >= 3u){
@@ -869,42 +1109,37 @@ void ComputeCovariancePrincipalAxes3x3(
 
     VectorSingle meanSum(0.0f);
     f32 totalWeight = 0.0f;
+    f32 s00 = 0.0f;
+    f32 s01 = 0.0f;
+    f32 s02 = 0.0f;
+    f32 s11 = 0.0f;
+    f32 s12 = 0.0f;
+    f32 s22 = 0.0f;
     for(usize ti = 0u; ti < triangles.size(); ++ti){
         in VhacdTri t = triangles[ti];
         const VectorSingle p0 = VectorSingle(t.v0);
         const VectorSingle p1 = VectorSingle(t.v1);
         const VectorSingle p2 = VectorSingle(t.v2);
-        const f32 w = Max(Vector3Length(VectorSingle(Cross(p1 - p0, p2 - p0), 0.0f)).x, 1.0e-5f);
-        const VectorSingle cen = (p0 + p1 + p2) * (1.0f / 3.0f);
-        meanSum = meanSum + cen * w;
-        totalWeight += w;
+        const f32 w3 = Max(Vector3Length(VectorSingle(Cross(p1 - p0, p2 - p0), 0.0f)).x, 1.0e-5f);
+        const f32 w = w3 * (1.0f / 3.0f);
+        meanSum = meanSum + (p0 + p1 + p2) * w;
+        totalWeight += w3;
+        s00 += (p0.x * p0.x + p1.x * p1.x + p2.x * p2.x) * w;
+        s01 += (p0.x * p0.y + p1.x * p1.y + p2.x * p2.y) * w;
+        s02 += (p0.x * p0.z + p1.x * p1.z + p2.x * p2.z) * w;
+        s11 += (p0.y * p0.y + p1.y * p1.y + p2.y * p2.y) * w;
+        s12 += (p0.y * p0.z + p1.y * p1.z + p2.y * p2.z) * w;
+        s22 += (p0.z * p0.z + p1.z * p1.z + p2.z * p2.z) * w;
     }
     if(totalWeight <= 1.0e-8f)
         return;
     const VectorSingle mean = meanSum * (1.0f / totalWeight);
-
-    f32 c00 = 0.0f;
-    f32 c01 = 0.0f;
-    f32 c02 = 0.0f;
-    f32 c11 = 0.0f;
-    f32 c12 = 0.0f;
-    f32 c22 = 0.0f;
-    for(usize ti = 0u; ti < triangles.size(); ++ti){
-        in VhacdTri t = triangles[ti];
-        const VectorSingle p0 = VectorSingle(t.v0);
-        const VectorSingle p1 = VectorSingle(t.v1);
-        const VectorSingle p2 = VectorSingle(t.v2);
-        const f32 w = Max(Vector3Length(VectorSingle(Cross(p1 - p0, p2 - p0), 0.0f)).x, 1.0e-5f) / 3.0f;
-        const VectorSingle d0 = p0 - mean;
-        const VectorSingle d1 = p1 - mean;
-        const VectorSingle d2 = p2 - mean;
-        c00 += (d0.x * d0.x + d1.x * d1.x + d2.x * d2.x) * w;
-        c01 += (d0.x * d0.y + d1.x * d1.y + d2.x * d2.y) * w;
-        c02 += (d0.x * d0.z + d1.x * d1.z + d2.x * d2.z) * w;
-        c11 += (d0.y * d0.y + d1.y * d1.y + d2.y * d2.y) * w;
-        c12 += (d0.y * d0.z + d1.y * d1.z + d2.y * d2.z) * w;
-        c22 += (d0.z * d0.z + d1.z * d1.z + d2.z * d2.z) * w;
-    }
+    const f32 c00 = Max(0.0f, s00 - totalWeight * mean.x * mean.x);
+    const f32 c01 = s01 - totalWeight * mean.x * mean.y;
+    const f32 c02 = s02 - totalWeight * mean.x * mean.z;
+    const f32 c11 = Max(0.0f, s11 - totalWeight * mean.y * mean.y);
+    const f32 c12 = s12 - totalWeight * mean.y * mean.z;
+    const f32 c22 = Max(0.0f, s22 - totalWeight * mean.z * mean.z);
 
     Array<f32, 9u> a;
     a[0u] = c00; a[1u] = c01; a[2u] = c02;
@@ -986,8 +1221,9 @@ void AccumulateHullTriangleConcavityDepth(
         outMaxDepth = 0.0f;
         outDeepestPt = fallbackMid;
     }
-    if(outMaxDepth > stopAboveDepth)
+    if(outMaxDepth > stopAboveDepth || hull.facePlanes.empty())
         return;
+    const usize faceCount = hull.facePlanes.size();
     for(usize ti = 0u; ti < triangles.size(); ++ti){
         in VhacdTri tr = triangles[ti];
         const VectorSingle cen = (VectorSingle(tr.v0) + VectorSingle(tr.v1) + VectorSingle(tr.v2)) * (1.0f / 3.0f);
@@ -997,14 +1233,39 @@ void AccumulateHullTriangleConcavityDepth(
             else if(k == 1u) pt = VectorSingle(tr.v1);
             else if(k == 2u) pt = VectorSingle(tr.v2);
             const f32 pruneThresh = -outMaxDepth;
+            const VectorSingle pxV(pt.x);
+            const VectorSingle pyV(pt.y);
+            const VectorSingle pzV(pt.z);
             f32 maxFaceSigned = -s_MaxF32;
-            for(usize fi = 0u; fi < hull.facePlanes.size(); ++fi){
-                const f32x4 pl = hull.facePlanes[fi].normalOffset;
-                const f32 sd = Vector3Dot(VectorSingle(pl.x, pl.y, pl.z, 0.0f), pt).x - pl.w;
-                if(sd > maxFaceSigned){
-                    maxFaceSigned = sd;
+            usize fi = 0u;
+            while(fi + 4u <= faceCount){
+                const f32x4 pl0 = hull.facePlanes[fi].normalOffset;
+                const f32x4 pl1 = hull.facePlanes[fi + 1u].normalOffset;
+                const f32x4 pl2 = hull.facePlanes[fi + 2u].normalOffset;
+                const f32x4 pl3 = hull.facePlanes[fi + 3u].normalOffset;
+                const VectorSingle nxV(pl0.x, pl1.x, pl2.x, pl3.x);
+                const VectorSingle nyV(pl0.y, pl1.y, pl2.y, pl3.y);
+                const VectorSingle nzV(pl0.z, pl1.z, pl2.z, pl3.z);
+                const VectorSingle nwV(pl0.w, pl1.w, pl2.w, pl3.w);
+                const VectorSingle sdV = nxV * pxV + nyV * pyV + nzV * pzV - nwV;
+                const f32 bMax = Max(Max(sdV.x, sdV.y), Max(sdV.z, sdV.w));
+                if(bMax > maxFaceSigned){
+                    maxFaceSigned = bMax;
                     if(maxFaceSigned >= pruneThresh)
                         break;
+                }
+                fi += 4u;
+            }
+            if(maxFaceSigned < pruneThresh){
+                while(fi < faceCount){
+                    const f32x4 pl = hull.facePlanes[fi].normalOffset;
+                    const f32 sd = Vector3Dot(VectorSingle(pl.x, pl.y, pl.z, 0.0f), pt).x - pl.w;
+                    if(sd > maxFaceSigned){
+                        maxFaceSigned = sd;
+                        if(maxFaceSigned >= pruneThresh)
+                            break;
+                    }
+                    ++fi;
                 }
             }
             const f32 depth = -maxFaceSigned;
@@ -1240,13 +1501,12 @@ void SplitPartitionVoxelIslands(
         grid.compIdMap[vid] = s_NullIndex;
     }
 
-    Vector<u32> compStarts;
-    Vector<u32> compCounts;
-    Vector<u32> allCompVoxels;
-    Vector<f32x4> compCentroids;
-    allCompVoxels.reserve(part.voxelIds.size());
-    Vector<u32> queue;
-    queue.reserve(part.voxelIds.size());
+    scratch.islandCompStarts.clear();
+    scratch.islandCompCounts.clear();
+    scratch.islandAllVoxels.clear();
+    scratch.islandCompCentroids.clear();
+    scratch.islandAllVoxels.reserve(part.voxelIds.size());
+    scratch.islandQueue.reserve(part.voxelIds.size());
     const VectorSingle gridOrigin(grid.origin);
     const f32 gridCellSize = grid.cellSize;
 
@@ -1254,17 +1514,17 @@ void SplitPartitionVoxelIslands(
         const u32 seed = part.voxelIds[vi];
         if(grid.compIdMap[seed] != s_NullIndex)
             continue;
-        const u32 cid = cast<u32>(compStarts.size());
-        const u32 startOff = cast<u32>(allCompVoxels.size());
-        queue.clear();
-        queue.push_back(seed);
+        const u32 cid = cast<u32>(scratch.islandCompStarts.size());
+        const u32 startOff = cast<u32>(scratch.islandAllVoxels.size());
+        scratch.islandQueue.clear();
+        scratch.islandQueue.push_back(seed);
         grid.compIdMap[seed] = cid;
         VectorSingle cenSum(0.0f);
         usize head = 0u;
-        while(head < queue.size()){
-            const u32 vid = queue[head];
+        while(head < scratch.islandQueue.size()){
+            const u32 vid = scratch.islandQueue[head];
             ++head;
-            allCompVoxels.push_back(vid);
+            scratch.islandAllVoxels.push_back(vid);
             const u32 iz = vid / grid.strideZ;
             const u32 rem = vid - iz * grid.strideZ;
             const u32 iy = rem / grid.dimX;
@@ -1272,107 +1532,109 @@ void SplitPartitionVoxelIslands(
             cenSum = cenSum + gridOrigin + VectorSingle(cast<f32>(ix) + 0.5f, cast<f32>(iy) + 0.5f, cast<f32>(iz) + 0.5f, 0.0f) * gridCellSize;
             if(ix > 0u){
                 const u32 nb = vid - 1u;
-                if(grid.compStamp[nb] == stamp && grid.compIdMap[nb] == s_NullIndex){ grid.compIdMap[nb] = cid; queue.push_back(nb); }
+                if(grid.compStamp[nb] == stamp && grid.compIdMap[nb] == s_NullIndex){ grid.compIdMap[nb] = cid; scratch.islandQueue.push_back(nb); }
             }
             if(ix + 1u < grid.dimX){
                 const u32 nb = vid + 1u;
-                if(grid.compStamp[nb] == stamp && grid.compIdMap[nb] == s_NullIndex){ grid.compIdMap[nb] = cid; queue.push_back(nb); }
+                if(grid.compStamp[nb] == stamp && grid.compIdMap[nb] == s_NullIndex){ grid.compIdMap[nb] = cid; scratch.islandQueue.push_back(nb); }
             }
             if(iy > 0u){
                 const u32 nb = vid - grid.dimX;
-                if(grid.compStamp[nb] == stamp && grid.compIdMap[nb] == s_NullIndex){ grid.compIdMap[nb] = cid; queue.push_back(nb); }
+                if(grid.compStamp[nb] == stamp && grid.compIdMap[nb] == s_NullIndex){ grid.compIdMap[nb] = cid; scratch.islandQueue.push_back(nb); }
             }
             if(iy + 1u < grid.dimY){
                 const u32 nb = vid + grid.dimX;
-                if(grid.compStamp[nb] == stamp && grid.compIdMap[nb] == s_NullIndex){ grid.compIdMap[nb] = cid; queue.push_back(nb); }
+                if(grid.compStamp[nb] == stamp && grid.compIdMap[nb] == s_NullIndex){ grid.compIdMap[nb] = cid; scratch.islandQueue.push_back(nb); }
             }
             if(iz > 0u){
                 const u32 nb = vid - grid.strideZ;
-                if(grid.compStamp[nb] == stamp && grid.compIdMap[nb] == s_NullIndex){ grid.compIdMap[nb] = cid; queue.push_back(nb); }
+                if(grid.compStamp[nb] == stamp && grid.compIdMap[nb] == s_NullIndex){ grid.compIdMap[nb] = cid; scratch.islandQueue.push_back(nb); }
             }
             if(iz + 1u < grid.dimZ){
                 const u32 nb = vid + grid.strideZ;
-                if(grid.compStamp[nb] == stamp && grid.compIdMap[nb] == s_NullIndex){ grid.compIdMap[nb] = cid; queue.push_back(nb); }
+                if(grid.compStamp[nb] == stamp && grid.compIdMap[nb] == s_NullIndex){ grid.compIdMap[nb] = cid; scratch.islandQueue.push_back(nb); }
             }
         }
-        const u32 cnt = cast<u32>(allCompVoxels.size()) - startOff;
-        compStarts.push_back(startOff);
-        compCounts.push_back(cnt);
-        compCentroids.push_back(f32x4(cenSum * (1.0f / Max(1.0f, cast<f32>(cnt))), 0.0f));
+        const u32 cnt = cast<u32>(scratch.islandAllVoxels.size()) - startOff;
+        scratch.islandCompStarts.push_back(startOff);
+        scratch.islandCompCounts.push_back(cnt);
+        scratch.islandCompCentroids.push_back(f32x4(cenSum * (1.0f / Max(1.0f, cast<f32>(cnt))), 0.0f));
     }
 
-    const usize compCount = compStarts.size();
+    const usize compCount = scratch.islandCompStarts.size();
     if(compCount <= 1u)
         return;
 
     const usize maxComponents = maxExtraSplits + 1u;
-    Vector<u8> keepComp;
-    keepComp.assign(compCount, 0u);
-    Vector<usize> compOrder;
-    compOrder.reserve(compCount);
+    scratch.islandKeepComp.assign(compCount, 0u);
+    scratch.islandCompOrder.resize(compCount);
     for(usize ci = 0u; ci < compCount; ++ci)
-        compOrder.push_back(ci);
+        scratch.islandCompOrder[ci] = ci;
+    in Vector<u32> compCountsRef = scratch.islandCompCounts;
     SortSequence<usize>(
-        compOrder,
-        lambda[in compCounts](in usize a, in usize b) -> b8{
-            if(compCounts[a] != compCounts[b])
-                return compCounts[a] > compCounts[b];
+        scratch.islandCompOrder,
+        lambda[in compCountsRef](in usize a, in usize b) -> b8{
+            if(compCountsRef[a] != compCountsRef[b])
+                return compCountsRef[a] > compCountsRef[b];
             return a < b;
         }
     );
     usize keptCount = 0u;
     for(usize oi = 0u; oi < compCount; ++oi){
-        const usize ci = compOrder[oi];
-        const f32 cVol = cast<f32>(compCounts[ci]) * grid.cellVol;
+        const usize ci = scratch.islandCompOrder[oi];
+        const f32 cVol = cast<f32>(scratch.islandCompCounts[ci]) * grid.cellVol;
         if(cVol >= Max(minAllowedVol * 0.25f, grid.cellVol * 2.0f) && keptCount < maxComponents){
-            keepComp[ci] = 1u;
+            scratch.islandKeepComp[ci] = 1u;
             ++keptCount;
         }
     }
     if(keptCount <= 1u)
         return;
 
-    Vector<u32> compRemap;
-    compRemap.assign(compCount, s_NullIndex);
+    scratch.islandCompRemap.assign(compCount, s_NullIndex);
     u32 nextKept = 0u;
     for(usize ci = 0u; ci < compCount; ++ci){
-        if(keepComp[ci] != 0u){
-            compRemap[ci] = nextKept;
+        if(scratch.islandKeepComp[ci] != 0u){
+            scratch.islandCompRemap[ci] = nextKept;
             ++nextKept;
         }
     }
     for(usize ci = 0u; ci < compCount; ++ci){
-        if(keepComp[ci] != 0u)
+        if(scratch.islandKeepComp[ci] != 0u)
             continue;
         f32 bestDistSq = s_MaxF32;
         u32 bestTarget = 0u;
-        const VectorSingle curC(compCentroids[ci]);
+        const VectorSingle curC(scratch.islandCompCentroids[ci]);
         for(usize kj = 0u; kj < compCount; ++kj){
-            if(keepComp[kj] == 0u)
+            if(scratch.islandKeepComp[kj] == 0u)
                 continue;
-            const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(compCentroids[kj]) - curC, 0.0f)).x;
+            const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(scratch.islandCompCentroids[kj]) - curC, 0.0f)).x;
             if(dSq < bestDistSq){
                 bestDistSq = dSq;
-                bestTarget = compRemap[kj];
+                bestTarget = scratch.islandCompRemap[kj];
             }
         }
-        compRemap[ci] = bestTarget;
+        scratch.islandCompRemap[ci] = bestTarget;
     }
 
-    Vector<f32x4> keptCentroids;
-    keptCentroids.resize(keptCount);
-    Vector<VhacdPartition> islands;
-    islands.resize(keptCount);
+    scratch.islandKeptCentroids.resize(keptCount);
+    if(scratch.islandPartitions.size() < keptCount)
+        scratch.islandPartitions.resize(keptCount);
+    for(usize ki = 0u; ki < keptCount; ++ki){
+        scratch.islandPartitions[ki].voxelIds.clear();
+        scratch.islandPartitions[ki].triangles.clear();
+        scratch.islandPartitions[ki].hasHull = false;
+    }
     for(usize ci = 0u; ci < compCount; ++ci){
-        const u32 dstIdx = compRemap[ci];
-        if(keepComp[ci] != 0u)
-            keptCentroids[dstIdx] = compCentroids[ci];
-        const u32 st = compStarts[ci];
-        const u32 ed = st + compCounts[ci];
+        const u32 dstIdx = scratch.islandCompRemap[ci];
+        if(scratch.islandKeepComp[ci] != 0u)
+            scratch.islandKeptCentroids[dstIdx] = scratch.islandCompCentroids[ci];
+        const u32 st = scratch.islandCompStarts[ci];
+        const u32 ed = st + scratch.islandCompCounts[ci];
         for(u32 vi = st; vi < ed; ++vi){
-            const u32 vid = allCompVoxels[vi];
+            const u32 vid = scratch.islandAllVoxels[vi];
             grid.compIdMap[vid] = dstIdx;
-            islands[dstIdx].voxelIds.push_back(vid);
+            scratch.islandPartitions[dstIdx].voxelIds.push_back(vid);
         }
     }
 
@@ -1395,33 +1657,32 @@ void SplitPartitionVoxelIslands(
             f32 bestDistSq = s_MaxF32;
             targetIsland = 0u;
             for(usize ki = 0u; ki < keptCount; ++ki){
-                const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(keptCentroids[ki]) - cen, 0.0f)).x;
+                const f32 dSq = Vector3LengthSq(VectorSingle(VectorSingle(scratch.islandKeptCentroids[ki]) - cen, 0.0f)).x;
                 if(dSq < bestDistSq){
                     bestDistSq = dSq;
                     targetIsland = cast<u32>(ki);
                 }
             }
         }
-        islands[targetIsland].triangles.push_back(tr);
+        scratch.islandPartitions[targetIsland].triangles.push_back(tr);
     }
 
-    Vector<usize> validIslands;
-    validIslands.reserve(keptCount);
+    scratch.validIslands.clear();
     for(usize ki = 0u; ki < keptCount; ++ki){
-        islands[ki].depth = part.depth;
-        if(islands[ki].triangles.size() < 2u)
+        scratch.islandPartitions[ki].depth = part.depth;
+        if(scratch.islandPartitions[ki].triangles.size() < 2u)
             continue;
-        EvaluateVhacdPartitionWithScratch(rootDiag, hullRadius, maxHullVerts, false, Aabb3D(), grid, useVoxelization, scratch, islands[ki]);
-        if(islands[ki].hasHull && islands[ki].volume >= minAllowedVol)
-            validIslands.push_back(ki);
+        EvaluateVhacdPartitionWithScratch(rootDiag, hullRadius, maxHullVerts, false, Aabb3D(), grid, useVoxelization, scratch, scratch.islandPartitions[ki]);
+        if(scratch.islandPartitions[ki].hasHull && scratch.islandPartitions[ki].volume >= minAllowedVol)
+            scratch.validIslands.push_back(ki);
     }
-    if(validIslands.size() <= 1u)
+    if(scratch.validIslands.size() <= 1u)
         return;
 
-    MoveVhacdPartition(islands[validIslands[0u]], part);
-    for(usize vi = 1u; vi < validIslands.size(); ++vi){
+    MoveVhacdPartition(scratch.islandPartitions[scratch.validIslands[0u]], part);
+    for(usize vi = 1u; vi < scratch.validIslands.size(); ++vi){
         outExtraParts.push_back(VhacdPartition());
-        MoveVhacdPartition(islands[validIslands[vi]], outExtraParts[outExtraParts.size() - 1u]);
+        MoveVhacdPartition(scratch.islandPartitions[scratch.validIslands[vi]], outExtraParts[outExtraParts.size() - 1u]);
     }
 }
 
@@ -1581,7 +1842,7 @@ Expected<VhacdResult> ComputeConvexDecompositionWithScheduler(
     VhacdVoxelGrid grid;
     const b8 useVoxel = params.enableVoxelization;
     if(useVoxel)
-        grid.buildFromTriangles(Span<VhacdTri>(root.triangles), rootMin, rootMax, params.voxelResolution, params.fillMode, root.voxelIds);
+        grid.buildFromTrianglesWithScheduler(Span<VhacdTri>(root.triangles), rootMin, rootMax, params.voxelResolution, params.fillMode, cpuScheduler, root.voxelIds);
 
     Vector<VhacdWorkerScratch> workerScratches;
     workerScratches.resize(16u);
@@ -1671,13 +1932,27 @@ Expected<VhacdResult> ComputeConvexDecompositionWithScheduler(
             const VectorSingle planeN = VectorSingle(candNormals[ni]);
             f32 lo = s_MaxF32;
             f32 hi = -s_MaxF32;
-            for(usize ti = 0u; ti < target.triangles.size(); ++ti){
-                in VhacdTri tr = target.triangles[ti];
-                const f32 p0 = Vector3Dot(planeN, VectorSingle(tr.v0)).x;
-                const f32 p1 = Vector3Dot(planeN, VectorSingle(tr.v1)).x;
-                const f32 p2 = Vector3Dot(planeN, VectorSingle(tr.v2)).x;
-                lo = Min(lo, Min(p0, Min(p1, p2)));
-                hi = Max(hi, Max(p0, Max(p1, p2)));
+            if(ni == 0u){
+                lo = target.aabb.lowerBound.x;
+                hi = target.aabb.upperBound.x;
+            }
+            else if(ni == 1u){
+                lo = target.aabb.lowerBound.y;
+                hi = target.aabb.upperBound.y;
+            }
+            else if(ni == 2u){
+                lo = target.aabb.lowerBound.z;
+                hi = target.aabb.upperBound.z;
+            }
+            else{
+                for(usize ti = 0u; ti < target.triangles.size(); ++ti){
+                    in VhacdTri tr = target.triangles[ti];
+                    const f32 p0 = Vector3Dot(planeN, VectorSingle(tr.v0)).x;
+                    const f32 p1 = Vector3Dot(planeN, VectorSingle(tr.v1)).x;
+                    const f32 p2 = Vector3Dot(planeN, VectorSingle(tr.v2)).x;
+                    lo = Min(lo, Min(p0, Min(p1, p2)));
+                    hi = Max(hi, Max(p0, Max(p1, p2)));
+                }
             }
             const f32 span = hi - lo;
             if(span <= 1.0e-4f)

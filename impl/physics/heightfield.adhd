@@ -2095,6 +2095,164 @@ void PushHeightfieldSmoothedPoint(
     );
 }
 
+void CollideConvexProxyHeightfieldCell(
+    in ShapeProxyView proxyA,
+    in VectorSingle posA,
+    in HeightfieldShape hfB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in VectorSingle localPosA,
+    in VectorSingle localRotA,
+    in VectorSingle worldUp,
+    in f32 maxDistance,
+    in ShapeId hfShapeId,
+    in b8 hasTriFilter,
+    in Optional<TriangleFilterCallback> triFilter,
+    in u32 cx,
+    in u32 cz,
+    in f32 qLoY,
+    in f32 qHiY,
+    in VectorSingle qMin,
+    in VectorSingle qMax,
+    in b8 isSphereA,
+    in b8 isCapsuleA,
+    in VectorSingle sphereCenterB,
+    in VectorSingle sphereWorldCenter,
+    in ShapeProxyView capViewInB,
+    in VectorSingle shapeCenterB,
+    in f32 cullR,
+    in f32 totalR,
+    in f32 sphereLimSq,
+    in b8 flipDiag,
+    in VectorSingle zeroPos,
+    in VectorSingle identRot,
+    mut f32 deepestSep,
+    mut VectorSingle chosenNormal,
+    mut FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates
+){
+    const u32 cellIdx = cz * (hfB.cols - 1u) + cx;
+    if(hasTriFilter && !triFilter.value()(hfShapeId, cellIdx))
+        return;
+    VectorSingle v00(0.0f);
+    VectorSingle v10(0.0f);
+    VectorSingle v01(0.0f);
+    VectorSingle v11(0.0f);
+    if(!LoadHeightfieldCellVerticesInYRange(hfB, cx, cz, qLoY, qHiY, v00, v10, v01, v11))
+        return;
+    for(usize ti = 0u; ti < 2u; ++ti){
+        VectorSingle tv0(0.0f);
+        VectorSingle tv1(0.0f);
+        VectorSingle tv2(0.0f);
+        ExtractHeightfieldCellTriangle(flipDiag, ti, v00, v10, v01, v11, tv0, tv1, tv2);
+        const VectorSingle triMin = Min(tv0, Min(tv1, tv2));
+        const VectorSingle triMax = Max(tv0, Max(tv1, tv2));
+        if(!AabbOverlapsValues(triMin, triMax, qMin, qMax))
+            continue;
+        const VectorSingle triN = ComputeHeightfieldTriNormal(tv0, tv1, tv2);
+        if(Vector3Dot(triN, VectorSingle(shapeCenterB - tv0, 0.0f)).x < -cullR - s_LinearSlop)
+            continue;
+
+        if(isSphereA){
+            VectorSingle qLocal = ClosestPointOnTriangleLocal(sphereCenterB, tv0, tv1, tv2);
+            const VectorSingle delta = VectorSingle(sphereCenterB - qLocal, 0.0f);
+            const f32 distSq = Vector3LengthSq(delta).x;
+            if(distSq > sphereLimSq)
+                continue;
+            VectorSingle localOut = triN;
+            if(distSq > 1.0e-12f){
+                const f32 invDist = Rsqrt(VectorSingle(distSq)).x;
+                localOut = delta * invDist;
+            }
+            if(Vector3Dot(localOut, triN).x <= 0.0f)
+                continue;
+            const u8 edgeFlags = CachedHeightfieldTriangleEdgeFlags(hfB, cx, cz, ti, v00, v10, v01, v11, triN);
+            f32 sep = Sqrt(distSq) - totalR;
+            VectorSingle smoothedOut = localOut;
+            if(SmoothMeshContactNormal(tv0, tv1, tv2, triN, edgeFlags, qLocal, localOut, smoothedOut)){
+                const f32 signedPlane = Vector3Dot(triN, VectorSingle(sphereCenterB - tv0, 0.0f)).x;
+                if(signedPlane - totalR > maxDistance)
+                    continue;
+                sep = signedPlane - totalR;
+                localOut = smoothedOut;
+                qLocal = sphereCenterB - triN * signedPlane;
+            }
+            const VectorSingle worldOut = SafeNormalizeVec3(Vector3Rotate(localOut, rotB), worldUp);
+            const VectorSingle nAtoB = -worldOut;
+            const VectorSingle wA = sphereWorldCenter + nAtoB * proxyA.radius;
+            const VectorSingle wB = TransformPointValues(posB, rotB, qLocal) + worldOut * hfB.thickness;
+            if(sep < deepestSep){
+                deepestSep = sep;
+                chosenNormal = nAtoB;
+            }
+            PushMeshCandidateWithTris(
+                (wA + wB) * 0.5f,
+                wA - posA,
+                wB - posB,
+                nAtoB,
+                sep,
+                MakeFeatureId(7u, 0u, 7u, cast<u8>(cellIdx & 0xffu)),
+                s_NullIndex,
+                cellIdx,
+                candidates
+            );
+            continue;
+        }
+
+        Array<f32x3u, 3u> triPts;
+        triPts[0u] = f32x3u(tv0);
+        triPts[1u] = f32x3u(tv1);
+        triPts[2u] = f32x3u(tv2);
+        const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), hfB.thickness);
+        Manifold localTriM;
+        VectorSingle usedAnchorABase = zeroPos;
+        if(isCapsuleA){
+            SimplexCache cache;
+            Simplex gjkSimplex;
+            const DistanceOutput capGjk = ShapeDistanceLocalWithSimplexViews(capViewInB, triView, false, cache, gjkSimplex);
+            if(capGjk.distance() > totalR + maxDistance)
+                continue;
+            localTriM = CollideConvexProxyViewsFromGjk(capViewInB, zeroPos, identRot, triView, zeroPos, identRot, maxDistance, capGjk, gjkSimplex);
+        }
+        else{
+            usedAnchorABase = localPosA;
+            localTriM = CollideConvexProxyViews(proxyA, localPosA, localRotA, triView, zeroPos, identRot, maxDistance);
+        }
+        if(localTriM.pointCount() == 0u)
+            continue;
+        const u8 edgeFlags = CachedHeightfieldTriangleEdgeFlags(hfB, cx, cz, ti, v00, v10, v01, v11, triN);
+        const VectorSingle triWorldN = SafeNormalizeVec3(Vector3Rotate(triN, rotB), worldUp);
+        const VectorSingle nAtoB = SafeNormalizeVec3(Vector3Rotate(localTriM.normal(), rotB), worldUp);
+        for(u32 pi = 0u; pi < localTriM.pointCount(); ++pi){
+            const VectorSingle wA = TransformPointValues(posB, rotB, usedAnchorABase + localTriM.points[pi].anchorA());
+            const VectorSingle wB = TransformPointValues(posB, rotB, localTriM.points[pi].anchorB());
+            PushHeightfieldSmoothedPoint(
+                nAtoB,
+                (wA + wB) * 0.5f,
+                wA - posA,
+                wB - posB,
+                localTriM.points[pi].separation(),
+                posA,
+                posB,
+                rotB,
+                worldUp,
+                hfB.thickness,
+                maxDistance,
+                tv0,
+                tv1,
+                tv2,
+                triN,
+                triWorldN,
+                edgeFlags,
+                cellIdx,
+                cast<u8>(pi),
+                deepestSep,
+                chosenNormal,
+                candidates
+            );
+        }
+    }
+}
+
 void CollideConvexProxyAndHeightfieldWithRelativeMulti(
     in ShapeProxyView proxyA,
     in VectorSingle posA,
@@ -2162,132 +2320,76 @@ void CollideConvexProxyAndHeightfieldWithRelativeMulti(
     const b8 flipDiag = hfB.flipDiagonal;
     const VectorSingle zeroPos(0.0f);
     const VectorSingle identRot = QuaternionIdentity();
+    VectorSingle sphereWorldCenter(0.0f);
+    if(isSphereA)
+        sphereWorldCenter = TransformPointValues(posB, rotB, sphereCenterB);
 
-    for(u32 cz = minCz; cz <= maxCz; ++cz){
-        for(u32 cx = minCx; cx <= maxCx; ++cx){
-            const u32 cellIdx = cz * (hfB.cols - 1u) + cx;
-            if(hasTriFilter && !triFilter.value()(hfShapeId, cellIdx))
-                continue;
-            if(hasTriFilter && !triFilter.value()(hfShapeId, cellIdx))
-                continue;
-            VectorSingle v00(0.0f);
-            VectorSingle v10(0.0f);
-            VectorSingle v01(0.0f);
-            VectorSingle v11(0.0f);
-            if(!LoadHeightfieldCellVerticesInYRange(hfB, cx, cz, qLoY, qHiY, v00, v10, v01, v11))
-                continue;
-            for(usize ti = 0u; ti < 2u; ++ti){
-                VectorSingle tv0(0.0f);
-                VectorSingle tv1(0.0f);
-                VectorSingle tv2(0.0f);
-                ExtractHeightfieldCellTriangle(flipDiag, ti, v00, v10, v01, v11, tv0, tv1, tv2);
-                const VectorSingle triMin = Min(tv0, Min(tv1, tv2));
-                const VectorSingle triMax = Max(tv0, Max(tv1, tv2));
-                if(!AabbOverlapsValues(triMin, triMax, qMin, qMax))
-                    continue;
-                const VectorSingle triN = ComputeHeightfieldTriNormal(tv0, tv1, tv2);
-                if(Vector3Dot(triN, VectorSingle(shapeCenterB - tv0, 0.0f)).x < -cullR - s_LinearSlop)
-                    continue;
-
-                if(isSphereA){
-                    VectorSingle qLocal = ClosestPointOnTriangleLocal(sphereCenterB, tv0, tv1, tv2);
-                    const VectorSingle delta = VectorSingle(sphereCenterB - qLocal, 0.0f);
-                    const f32 distSq = Vector3LengthSq(delta).x;
-                    if(distSq > sphereLimSq)
-                        continue;
-                    VectorSingle localOut = triN;
-                    if(distSq > 1.0e-12f){
-                        const f32 invDist = Rsqrt(VectorSingle(distSq)).x;
-                        localOut = delta * invDist;
+    const u32 spanX = maxCx - minCx + 1u;
+    const u32 spanZ = maxCz - minCz + 1u;
+    if(!hfB.hierarchy.empty() && spanX * spanZ > 16u){
+        const u32 cellCols = hfB.cols - 1u;
+        const u32 cellRows = hfB.rows - 1u;
+        const usize topLvl = hfB.hierarchy.size() - 1u;
+        in HeightfieldMipLevel topMip = hfB.hierarchy[topLvl];
+        BvhSpillStack<u64, 128u> stack;
+        const u32 topSpan = 1u << cast<u32>(topLvl + 1u);
+        const u32 topMinBx = minCx / topSpan;
+        const u32 topMaxBx = Min(maxCx / topSpan, topMip.cols - 1u);
+        const u32 topMinBz = minCz / topSpan;
+        const u32 topMaxBz = Min(maxCz / topSpan, topMip.rows - 1u);
+        for(u32 bz = topMinBz; bz <= topMaxBz; ++bz){
+            for(u32 bx = topMinBx; bx <= topMaxBx; ++bx){
+                if(IsHeightfieldBlockOverlappingY(hfB, cast<u32>(topLvl), bx, bz, qLoY, qHiY))
+                    stack.push((cast<u64>(topLvl) << 58u) | (cast<u64>(bz) << 29u) | cast<u64>(bx));
+            }
+        }
+        u64 packedNode = 0u;
+        while(stack.pop(packedNode)){
+            const u32 lvl = cast<u32>(packedNode >> 58u);
+            const u32 bz = cast<u32>((packedNode >> 29u) & 0x1fffffffu);
+            const u32 bx = cast<u32>(packedNode & 0x1fffffffu);
+            if(lvl == 0u){
+                const u32 c0 = Max(bx * 2u, minCx);
+                const u32 c1 = Min(bx * 2u + 1u, maxCx);
+                const u32 r0 = Max(bz * 2u, minCz);
+                const u32 r1 = Min(bz * 2u + 1u, maxCz);
+                for(u32 cz = r0; cz <= r1; ++cz){
+                    for(u32 cx = c0; cx <= c1; ++cx){
+                        CollideConvexProxyHeightfieldCell(proxyA, posA, hfB, posB, rotB, localPosA, localRotA, worldUp, maxDistance, hfShapeId, hasTriFilter, triFilter, cx, cz, qLoY, qHiY, qMin, qMax, isSphereA, isCapsuleA, sphereCenterB, sphereWorldCenter, capViewInB, shapeCenterB, cullR, totalR, sphereLimSq, flipDiag, zeroPos, identRot, deepestSep, chosenNormal, candidates);
                     }
-                    if(Vector3Dot(localOut, triN).x <= 0.0f)
+                }
+            }
+            else{
+                const u32 childLvl = lvl - 1u;
+                in HeightfieldMipLevel childMip = hfB.hierarchy[childLvl];
+                const u32 childSpan = 1u << (childLvl + 1u);
+                for(u32 dz = 0u; dz < 2u; ++dz){
+                    const u32 cbz = bz * 2u + dz;
+                    if(cbz >= childMip.rows)
                         continue;
-                    const u8 edgeFlags = CachedHeightfieldTriangleEdgeFlags(hfB, cx, cz, ti, v00, v10, v01, v11, triN);
-                    f32 sep = Sqrt(distSq) - totalR;
-                    VectorSingle smoothedOut = localOut;
-                    if(SmoothMeshContactNormal(tv0, tv1, tv2, triN, edgeFlags, qLocal, localOut, smoothedOut)){
-                        const f32 signedPlane = Vector3Dot(triN, VectorSingle(sphereCenterB - tv0, 0.0f)).x;
-                        if(signedPlane - totalR > maxDistance)
+                    const u32 rStart = cbz * childSpan;
+                    const u32 rEnd = Min(rStart + childSpan, cellRows) - 1u;
+                    if(rEnd < minCz || rStart > maxCz)
+                        continue;
+                    for(u32 dx = 0u; dx < 2u; ++dx){
+                        const u32 cbx = bx * 2u + dx;
+                        if(cbx >= childMip.cols)
                             continue;
-                        sep = signedPlane - totalR;
-                        localOut = smoothedOut;
-                        qLocal = sphereCenterB - triN * signedPlane;
+                        const u32 cStart = cbx * childSpan;
+                        const u32 cEnd = Min(cStart + childSpan, cellCols) - 1u;
+                        if(cEnd < minCx || cStart > maxCx)
+                            continue;
+                        if(IsHeightfieldBlockOverlappingY(hfB, childLvl, cbx, cbz, qLoY, qHiY))
+                            stack.push((cast<u64>(childLvl) << 58u) | (cast<u64>(cbz) << 29u) | cast<u64>(cbx));
                     }
-                    const VectorSingle worldOut = SafeNormalizeVec3(Vector3Rotate(localOut, rotB), worldUp);
-                    const VectorSingle nAtoB = -worldOut;
-                    const VectorSingle wCenter = TransformPointValues(posB, rotB, sphereCenterB);
-                    const VectorSingle wA = wCenter + nAtoB * proxyA.radius;
-                    const VectorSingle wB = TransformPointValues(posB, rotB, qLocal) + worldOut * hfB.thickness;
-                    if(sep < deepestSep){
-                        deepestSep = sep;
-                        chosenNormal = nAtoB;
-                    }
-                    PushMeshCandidateWithTris(
-                        (wA + wB) * 0.5f,
-                        wA - posA,
-                        wB - posB,
-                        nAtoB,
-                        sep,
-                        MakeFeatureId(7u, 0u, 7u, cast<u8>(cellIdx & 0xffu)),
-                        s_NullIndex,
-                        cellIdx,
-                        candidates
-                    );
-                    continue;
                 }
-
-                Array<f32x3u, 3u> triPts;
-                triPts[0u] = f32x3u(tv0);
-                triPts[1u] = f32x3u(tv1);
-                triPts[2u] = f32x3u(tv2);
-                const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), hfB.thickness);
-                Manifold localTriM;
-                VectorSingle usedAnchorABase = zeroPos;
-                if(isCapsuleA){
-                    SimplexCache cache;
-                    Simplex gjkSimplex;
-                    const DistanceOutput capGjk = ShapeDistanceLocalWithSimplexViews(capViewInB, triView, false, cache, gjkSimplex);
-                    if(capGjk.distance() > totalR + maxDistance)
-                        continue;
-                    localTriM = CollideConvexProxyViewsFromGjk(capViewInB, zeroPos, identRot, triView, zeroPos, identRot, maxDistance, capGjk, gjkSimplex);
-                }
-                else{
-                    usedAnchorABase = localPosA;
-                    localTriM = CollideConvexProxyViews(proxyA, localPosA, localRotA, triView, zeroPos, identRot, maxDistance);
-                }
-                if(localTriM.pointCount() == 0u)
-                    continue;
-                const u8 edgeFlags = CachedHeightfieldTriangleEdgeFlags(hfB, cx, cz, ti, v00, v10, v01, v11, triN);
-                const VectorSingle triWorldN = SafeNormalizeVec3(Vector3Rotate(triN, rotB), worldUp);
-                const VectorSingle nAtoB = SafeNormalizeVec3(Vector3Rotate(localTriM.normal(), rotB), worldUp);
-                for(u32 pi = 0u; pi < localTriM.pointCount(); ++pi){
-                    const VectorSingle wA = TransformPointValues(posB, rotB, usedAnchorABase + localTriM.points[pi].anchorA());
-                    const VectorSingle wB = TransformPointValues(posB, rotB, localTriM.points[pi].anchorB());
-                    PushHeightfieldSmoothedPoint(
-                        nAtoB,
-                        (wA + wB) * 0.5f,
-                        wA - posA,
-                        wB - posB,
-                        localTriM.points[pi].separation(),
-                        posA,
-                        posB,
-                        rotB,
-                        worldUp,
-                        hfB.thickness,
-                        maxDistance,
-                        tv0,
-                        tv1,
-                        tv2,
-                        triN,
-                        triWorldN,
-                        edgeFlags,
-                        cellIdx,
-                        cast<u8>(pi),
-                        deepestSep,
-                        chosenNormal,
-                        candidates
-                    );
-                }
+            }
+        }
+    }
+    else{
+        for(u32 cz = minCz; cz <= maxCz; ++cz){
+            for(u32 cx = minCx; cx <= maxCx; ++cx){
+                CollideConvexProxyHeightfieldCell(proxyA, posA, hfB, posB, rotB, localPosA, localRotA, worldUp, maxDistance, hfShapeId, hasTriFilter, triFilter, cx, cz, qLoY, qHiY, qMin, qMax, isSphereA, isCapsuleA, sphereCenterB, sphereWorldCenter, capViewInB, shapeCenterB, cullR, totalR, sphereLimSq, flipDiag, zeroPos, identRot, deepestSep, chosenNormal, candidates);
             }
         }
     }

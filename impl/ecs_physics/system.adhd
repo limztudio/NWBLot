@@ -106,7 +106,6 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     private EcsPhysicsAssetCache m_assetCache;
     private Vector<GpuPhysicsRenderTransformBinding> m_exportBindingsScratch;
     private Vector<GpuPhysicsBodyPose> m_exportCustomPosesScratch;
-    private Vector<GpuPhysicsRenderTransformBinding> m_batchSingleBindingsScratch;
     private Vector<PhysicsBatchExportTargetInput> m_batchExportTargetsScratch;
     private u64 m_activeInstanceTransformPatchMembershipSig = 0u;
     private Vector<BodyMoveEvent> m_frameBodyMoveEvents;
@@ -2067,7 +2066,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         const VectorSingle localRot = SafeNormalizeQuat(VectorSingle(primary.localRotation));
         const b8 hasRot = !Vector3LessOrEqual(Abs(localRot), VectorSingle(1.0e-5f));
         const VectorSingle scaledOffset = VectorSetW(VectorSingle(primary.center) * signedScale, 0.0f);
-        Vector<f32x4> transformedVerts;
+        mut Vector<f32x4> transformedVerts = this.m_syncScratch.dynamicMeshVertsScratch;
+        transformedVerts.clear();
         TransformEcsPointArray(localVertices, signedScale, localRot, hasRot, scaledOffset, transformedVerts);
         if(this.m_physicsWorld.updateShapeMeshVertices(shapeId, Span<f32x4>(transformedVerts.data(), transformedVerts.size())))
             return true;
@@ -2078,7 +2078,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         const usize triCount = curMesh.triangles.size();
         if(triCount == 0u)
             return false;
-        Vector<u32> indices;
+        mut Vector<u32> indices = this.m_syncScratch.dynamicMeshIndicesScratch;
         indices.resize(triCount * 3u);
         const usize vCount = transformedVerts.size();
         for(usize ti = 0u; ti < triCount; ++ti){
@@ -3044,11 +3044,14 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_syncScratch.softBodyAttachmentNameCache.clear();
         this.m_syncScratch.envFluidSlotCache.clear();
         this.m_syncScratch.envForceFieldSlotCache.clear();
+        this.m_syncScratch.envFluidStepScratch.clear();
+        this.m_syncScratch.envForceFieldStepScratch.clear();
         this.m_debugDrawScratch.fluidSlotCache.clear();
         this.m_debugDrawScratch.forceFieldSlotCache.clear();
         this.m_debugDrawScratch.transformedFluidCache.clear();
         this.m_debugDrawScratch.transformedForceFieldCache.clear();
         this.m_debugDrawScratch.ragdollSkeletonNameCache.clear();
+        this.m_debugDrawScratch.frameSoftBodyAabbCache.clear();
         this.m_syncScratch.pendingWriteBackBodyIndices.clear();
         this.m_syncScratch.prevAwakeWriteBackBodyIndices.clear();
         this.m_syncScratch.nextAwakeWriteBackBodyIndices.clear();
@@ -3181,7 +3184,6 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_syncScratch.failedFractureAssets.clear();
         this.m_exportBindingsScratch.clear();
         this.m_exportCustomPosesScratch.clear();
-        this.m_batchSingleBindingsScratch.clear();
         this.m_batchExportTargetsScratch.clear();
         this.m_gpuResidentEventsScratch.clear();
         this.m_prevGpuResidentContactPairs.clear();
@@ -3327,7 +3329,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                 }
             }
             if(sliceIdx == this.m_syncScratch.exportUniqueIdOffsetsScratch.size()){
-                CollectEcsPassGpuRenderTransformBindings(
+                const u32 bOff = cast<u32>(this.m_exportBindingsScratch.size());
+                AppendEcsPassGpuRenderTransformBindings(
                     packedEntityIds.subspan(idOff, idCnt),
                     this.m_entityRecords,
                     this.m_bodyIndexToEntity,
@@ -3337,13 +3340,10 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                     this.m_gpuDispatcher,
                     this.m_world,
                     this.m_syncScratch.writeBackPoseCache,
-                    this.m_batchSingleBindingsScratch,
+                    this.m_exportBindingsScratch,
                     this.m_exportCustomPosesScratch
                 );
-                const u32 bOff = cast<u32>(this.m_exportBindingsScratch.size());
-                const u32 bCnt = cast<u32>(this.m_batchSingleBindingsScratch.size());
-                for(usize bi = 0u; bi < this.m_batchSingleBindingsScratch.size(); ++bi)
-                    this.m_exportBindingsScratch.push_back(this.m_batchSingleBindingsScratch[bi]);
+                const u32 bCnt = cast<u32>(this.m_exportBindingsScratch.size()) - bOff;
                 this.m_syncScratch.exportUniqueIdOffsetsScratch.push_back(idOff);
                 this.m_syncScratch.exportUniqueIdCountsScratch.push_back(idCnt);
                 this.m_syncScratch.exportUniqueBindOffsetsScratch.push_back(bOff);
@@ -4258,21 +4258,21 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             if(gpuResidentNoReadbackEligible && hasAnyEnvEntities){
                 b8 allFluidsGpuSupported = true;
                 if(fluidCheckView.candidateCount() > 0u){
-                    fluidCheckView.each(
-                        lambda[mut allFluidsGpuSupported](in EntityID ent, in FluidVolumeComponent fvc) -> void{
-                            if(fvc.enabled && fvc.volume.enabled && !IsGpuSupportedFluidVolume(fvc.volume))
-                                allFluidsGpuSupported = false;
+                    for(in auto row : fluidCheckView){
+                        if(Get<1>(row).enabled && Get<1>(row).volume.enabled && !IsGpuSupportedFluidVolume(Get<1>(row).volume)){
+                            allFluidsGpuSupported = false;
+                            break;
                         }
-                    );
+                    }
                 }
                 b8 allFieldsGpuSupported = true;
                 if(allFluidsGpuSupported && fieldCheckView.candidateCount() > 0u){
-                    fieldCheckView.each(
-                        lambda[mut allFieldsGpuSupported](in EntityID ent, in ForceFieldComponent ffc) -> void{
-                            if(ffc.enabled && ffc.field.enabled && !IsGpuSupportedForceField(ffc.field))
-                                allFieldsGpuSupported = false;
+                    for(in auto row : fieldCheckView){
+                        if(Get<1>(row).enabled && Get<1>(row).field.enabled && !IsGpuSupportedForceField(Get<1>(row).field)){
+                            allFieldsGpuSupported = false;
+                            break;
                         }
-                    );
+                    }
                 }
                 if(!allFluidsGpuSupported || !allFieldsGpuSupported)
                     gpuResidentNoReadbackEligible = false;
@@ -4293,6 +4293,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             this.m_syncScratch.envFluidEntitiesScratch.clear();
             this.m_syncScratch.envFluidSlotCache.clear();
             this.m_syncScratch.envForceFieldSlotCache.clear();
+            this.m_syncScratch.envFluidStepScratch.clear();
+            this.m_syncScratch.envForceFieldStepScratch.clear();
         }
         const Optional<mut SoftBodyMeshSystem> softBodyMeshSystem = world.borrowSystem<SoftBodyMeshSystem>();
         if(!gpuResidentBaseEligible){

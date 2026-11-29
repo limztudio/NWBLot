@@ -103,8 +103,11 @@ class ContactConstraintStepCache{
     public f32x4 irt2B(0.0f, 0.0f, 0.0f, 0.0f);
     public SymMat3 rollingMass;
     public Array<f32, 16u> blockK;
+    public Array<f32, 10u> blockCholBias;
+    public Array<f32, 10u> blockCholRelax;
+    public Vector<ContactPointTangentCache> pointTangents;
     public b8 blockKValid = false;
-    public Array<ContactPointTangentCache, s_MaxManifoldPoints> pointTangents;
+    public u8 blockCholValidFlags = 0u;
 }
 
 class ContactSolverMaterialParams{
@@ -145,7 +148,7 @@ void ApplyVelocityImpulseToBody(
         return;
     const VectorSingle signedP = impulse * sign;
     VectorSingle v = VectorSingle(s.linearVelocity) + signedP * invMass;
-    VectorSingle w = VectorSingle(s.angularVelocity) + Matrix3MulVec(invI, Cross(VectorSingle(r, 0.0f), signedP));
+    VectorSingle w = VectorSingle(s.angularVelocity) + Matrix3SymMulVec(invI, Cross(VectorSingle(r, 0.0f), signedP));
     if((bodyFlags & 0x07u) != 0u)
         v = ApplyLinearLocks(v, bodyFlags);
     if((bodyFlags & 0x38u) != 0u)
@@ -167,7 +170,7 @@ void ApplyAngularImpulseToBody(
     const u32 bodyFlags = s.deltaPositionFlags.w;
     if((bodyFlags & cast<u32>(BodyFlags::Dynamic)) == 0u)
         return;
-    VectorSingle w = VectorSingle(s.angularVelocity) + Matrix3MulVec(invI, angularImpulse * sign);
+    VectorSingle w = VectorSingle(s.angularVelocity) + Matrix3SymMulVec(invI, angularImpulse * sign);
     if((bodyFlags & 0x38u) != 0u)
         w = ApplyAngularLocks(w, bodyFlags);
     s.angularVelocity = f32x4(w, 0.0f);
@@ -272,14 +275,14 @@ void ComputeTangent2x2InverseMass(
     outIrt1A = VectorSingle(0.0f);
     outIrt2A = VectorSingle(0.0f);
     if(hasA){
-        outIrt1A = Matrix3MulVec(effInvIAMat, rt1A);
-        outIrt2A = Matrix3MulVec(effInvIAMat, rt2A);
+        outIrt1A = Matrix3SymMulVec(effInvIAMat, rt1A);
+        outIrt2A = Matrix3SymMulVec(effInvIAMat, rt2A);
     }
     outIrt1B = VectorSingle(0.0f);
     outIrt2B = VectorSingle(0.0f);
     if(hasB){
-        outIrt1B = Matrix3MulVec(effInvIBMat, rt1B);
-        outIrt2B = Matrix3MulVec(effInvIBMat, rt2B);
+        outIrt1B = Matrix3SymMulVec(effInvIBMat, rt1B);
+        outIrt2B = Matrix3SymMulVec(effInvIBMat, rt2B);
     }
 
     const f32 k00 = lin00 + Vector3Dot(rt1A, outIrt1A).x + Vector3Dot(rt1B, outIrt1B).x;
@@ -563,10 +566,10 @@ void PrepareContactConstraintPoint(
     outRnB = Cross(rB, n);
     outInvIArnA = VectorSingle(0.0f);
     if(hasA)
-        outInvIArnA = Matrix3MulVec(effInvIAMat, outRnA);
+        outInvIArnA = Matrix3SymMulVec(effInvIAMat, outRnA);
     outInvIBrnB = VectorSingle(0.0f);
     if(hasB)
-        outInvIBrnB = Matrix3MulVec(effInvIBMat, outRnB);
+        outInvIBrnB = Matrix3SymMulVec(effInvIBMat, outRnB);
 
     const f32 kN =
         baseLinearKN
@@ -670,9 +673,9 @@ void FinalizeContactConstraintFrame(
     outInvIBn = VectorSingle(0.0f);
     if(needNormalsEvenWithoutLever || maxLeverArm > 0.0f){
         if(hasA)
-            outInvIAn = Matrix3MulVec(effInvIAMat, n);
+            outInvIAn = Matrix3SymMulVec(effInvIAMat, n);
         if(hasB)
-            outInvIBn = Matrix3MulVec(effInvIBMat, n);
+            outInvIBn = Matrix3SymMulVec(effInvIBMat, n);
     }
 
     f32 twistMassVal = 0.0f;
@@ -802,8 +805,13 @@ void PrepareContactConstraintCore(
     ))
         return;
 
-    if(writeCache)
+    if(writeCache){
         outCache.tangent2 = f32x4(t2, 0.0f);
+        if(outConstraint.usePerPointFriction)
+            outCache.pointTangents.resize(outConstraint.pointCount);
+        else
+            outCache.pointTangents.clear();
+    }
 
     const b8 hasA = (outConstraint.indexA != s_NullIndex);
     const b8 hasB = (outConstraint.indexB != s_NullIndex);
@@ -913,6 +921,7 @@ void PrepareContactConstraintCore(
             else
                 outCache.rollingMass = SymMat3();
             outCache.blockKValid = false;
+            outCache.blockCholValidFlags = 0u;
         }
         return;
     }
@@ -963,6 +972,7 @@ void PrepareContactConstraintCore(
             outCache.rollingMass = SymMat3();
         }
         outCache.blockKValid = false;
+        outCache.blockCholValidFlags = 0u;
     }
 }
 
@@ -1077,10 +1087,16 @@ void BuildContactConstraintStepCache(in ContactConstraint c, mut ContactConstrai
     const VectorSingle t2 = Cross(n, t1);
     outCache.tangent2 = f32x4(t2, 0.0f);
     outCache.blockKValid = false;
+    outCache.blockCholValidFlags = 0u;
 
     const b8 hasA = (c.indexA != s_NullIndex);
     const b8 hasB = (c.indexB != s_NullIndex);
     const b8 buildPerPoint = c.usePerPointFriction;
+    const u32 count = Min(c.pointCount, cast<u32>(s_MaxManifoldPoints));
+    if(buildPerPoint)
+        outCache.pointTangents.resize(count);
+    else
+        outCache.pointTangents.clear();
     if(!buildPerPoint){
         VectorSingle invIAn(0.0f);
         VectorSingle irt1A(0.0f);
@@ -1113,7 +1129,6 @@ void BuildContactConstraintStepCache(in ContactConstraint c, mut ContactConstrai
     else
         outCache.rollingMass = SymMat3();
 
-    const u32 count = Min(c.pointCount, cast<u32>(s_MaxManifoldPoints));
     for(u32 i = 0u; i < count; ++i){
         in ManifoldConstraintPoint pt = c.points[i];
         mut ContactPointStepCache ptCache = outCache.points[i];
@@ -1322,6 +1337,105 @@ void ResolveKinematicSubstepDelta(
     outDeltaRot = VectorSingle(ks.deltaRotation);
 }
 
+b8 FactorSymCholeskyPacked(
+    in u32 n,
+    in Array<f32, 16u> a,
+    mut Array<f32, 10u> outInvL
+){
+    if(n < 2u || n > 4u)
+        return false;
+    const f32 d0 = a[0u];
+    if(!IsFinite(VectorSingle(d0)) || d0 <= 1.0e-12f)
+        return false;
+    const f32 invL00 = Rsqrt(VectorSingle(d0)).x;
+    outInvL[0u] = invL00;
+    const VectorSingle col0 = VectorSingle(0.0f, a[4u], a[8u], a[12u]) * invL00;
+    const f32 l10 = col0.y;
+    const f32 l20 = col0.z;
+    const f32 l30 = col0.w;
+    outInvL[1u] = l10;
+    outInvL[3u] = l20;
+    outInvL[6u] = l30;
+
+    const f32 d1 = a[5u] - l10 * l10;
+    if(!IsFinite(VectorSingle(d1)) || d1 <= 1.0e-12f)
+        return false;
+    const f32 invL11 = Rsqrt(VectorSingle(d1)).x;
+    outInvL[2u] = invL11;
+    if(n == 2u)
+        return true;
+
+    const f32 l21 = (a[9u] - l20 * l10) * invL11;
+    const f32 l31 = (a[13u] - l30 * l10) * invL11;
+    outInvL[4u] = l21;
+    outInvL[7u] = l31;
+
+    const VectorSingle row2(l20, l21, 0.0f, 0.0f);
+    const f32 d2 = a[10u] - Vector3LengthSq(row2).x;
+    if(!IsFinite(VectorSingle(d2)) || d2 <= 1.0e-12f)
+        return false;
+    const f32 invL22 = Rsqrt(VectorSingle(d2)).x;
+    outInvL[5u] = invL22;
+    if(n == 3u)
+        return true;
+
+    const VectorSingle row3Prefix(l30, l31, 0.0f, 0.0f);
+    const f32 l32 = (a[14u] - Vector3Dot(row3Prefix, row2).x) * invL22;
+    outInvL[8u] = l32;
+    const VectorSingle row3(l30, l31, l32, 0.0f);
+    const f32 d3 = a[15u] - Vector3LengthSq(row3).x;
+    if(!IsFinite(VectorSingle(d3)) || d3 <= 1.0e-12f)
+        return false;
+    outInvL[9u] = Rsqrt(VectorSingle(d3)).x;
+    return true;
+}
+
+void SolveSymCholeskyPacked(
+    in u32 n,
+    in Array<f32, 10u> invL,
+    in Array<f32, 4u> b,
+    mut Array<f32, 4u> outX
+){
+    const f32 invL00 = invL[0u];
+    const f32 l10 = invL[1u];
+    const f32 invL11 = invL[2u];
+    const f32 y0 = b[0u] * invL00;
+    const f32 y1 = (b[1u] - l10 * y0) * invL11;
+    if(n == 2u){
+        const f32 x1 = y1 * invL11;
+        const f32 x0 = (y0 - l10 * x1) * invL00;
+        outX[0u] = x0;
+        outX[1u] = x1;
+        return;
+    }
+    const f32 l20 = invL[3u];
+    const f32 l21 = invL[4u];
+    const f32 invL22 = invL[5u];
+    const f32 y2 = (b[2u] - l20 * y0 - l21 * y1) * invL22;
+    if(n == 3u){
+        const f32 x2 = y2 * invL22;
+        const f32 x1 = (y1 - l21 * x2) * invL11;
+        const f32 x0 = (y0 - l10 * x1 - l20 * x2) * invL00;
+        outX[0u] = x0;
+        outX[1u] = x1;
+        outX[2u] = x2;
+        return;
+    }
+    const f32 l30 = invL[6u];
+    const f32 l31 = invL[7u];
+    const f32 l32 = invL[8u];
+    const f32 invL33 = invL[9u];
+    const f32 y3 = (b[3u] - Vector3Dot(VectorSingle(l30, l31, l32, 0.0f), VectorSingle(y0, y1, y2, 0.0f)).x) * invL33;
+    const f32 x3 = y3 * invL33;
+    const f32 x2 = (y2 - l32 * x3) * invL22;
+    const f32 x1 = (y1 - l21 * x2 - l31 * x3) * invL11;
+    const f32 x0 = (y0 - l10 * x1 - l20 * x2 - l30 * x3) * invL00;
+    outX[0u] = x0;
+    outX[1u] = x1;
+    outX[2u] = x2;
+    outX[3u] = x3;
+}
+
 b8 SolveLinearSystemNxN(
     in u32 n,
     mut Array<f32, 16u> a,
@@ -1491,31 +1605,27 @@ b8 SolveContactNormalBlock(
             }
         }
         cache.blockKValid = true;
+        cache.blockCholValidFlags = 0u;
     }
 
     Array<f32, 16u> mMat;
     Array<f32, 4u> rhsAll;
-    for(u32 i = 0u; i < 16u; ++i)
-        mMat[i] = 0.0f;
-
-    for(u32 i = 0u; i < pc; ++i){
-        if(!eligible[i])
-            continue;
-        for(u32 j = i; j < pc; ++j){
-            if(!eligible[j])
-                continue;
-            const f32 kij = cache.blockK[i * 4u + j];
-            mMat[i * 4u + j] = kij;
-            mMat[j * 4u + i] = kij;
-        }
-        mMat[i * 4u + i] = cache.blockK[i * 4u + i] * (1.0f + softRatioArr[i]);
-    }
+    b8 anyZeroSoft = false;
+    b8 allSameUniformSoft = true;
+    f32 firstSoft = -1.0f;
 
     for(u32 i = 0u; i < pc; ++i){
         if(!eligible[i]){
             rhsAll[i] = 0.0f;
+            allSameUniformSoft = false;
             continue;
         }
+        if(softRatioArr[i] == 0.0f)
+            anyZeroSoft = true;
+        if(firstSoft < 0.0f)
+            firstSoft = softRatioArr[i];
+        else if(Abs(VectorSingle(softRatioArr[i] - firstSoft)).x > 1.0e-7f)
+            allSameUniformSoft = false;
         f32 kxOld = 0.0f;
         for(u32 j = 0u; j < pc; ++j){
             if(eligible[j])
@@ -1523,16 +1633,52 @@ b8 SolveContactNormalBlock(
         }
         rhsAll[i] = kxOld - (vnArr[i] + biasArr[i]);
     }
+    const b8 useCachedRelax = (eligibleCount == pc) && allSameUniformSoft && anyZeroSoft;
+    const b8 useCachedBias = (eligibleCount == pc) && useBias && allSameUniformSoft && !anyZeroSoft;
+    const b8 needFullMat = !(
+        (useCachedRelax && ((cache.blockCholValidFlags & 1u) != 0u))
+        || (useCachedBias && ((cache.blockCholValidFlags & 2u) != 0u))
+    );
+    b8 mMatBuilt = false;
+    if(needFullMat){
+        for(u32 i = 0u; i < 16u; ++i)
+            mMat[i] = 0.0f;
+        for(u32 i = 0u; i < pc; ++i){
+            if(!eligible[i])
+                continue;
+            for(u32 j = i; j < pc; ++j){
+                if(!eligible[j])
+                    continue;
+                const f32 kij = cache.blockK[i * 4u + j];
+                mMat[i * 4u + j] = kij;
+                mMat[j * 4u + i] = kij;
+            }
+            mMat[i * 4u + i] = cache.blockK[i * 4u + i] * (1.0f + softRatioArr[i]);
+        }
+        mMatBuilt = true;
+    }
 
     const f32 maxImp = c.maxNormalImpulse;
     const b8 hasUpper = (maxImp < s_MaxF32 * 0.5f);
+    b8 anyPositiveWarm = false;
+    for(u32 i = 0u; i < pc; ++i){
+        if(eligible[i] && oldImpArr[i] > 0.0f){
+            anyPositiveWarm = true;
+            break;
+        }
+    }
     Array<i32, 4u> actState;
     Array<f32, 4u> xSol;
     for(u32 i = 0u; i < 4u; ++i){
-        if(i < pc && eligible[i])
-            actState[i] = 1;
-        else
+        if(i < pc && eligible[i]){
+            if(!anyPositiveWarm || oldImpArr[i] > 0.0f)
+                actState[i] = 1;
+            else
+                actState[i] = 0;
+        }
+        else{
             actState[i] = 0;
+        }
         xSol[i] = 0.0f;
     }
 
@@ -1551,27 +1697,62 @@ b8 SolveContactNormalBlock(
             }
         }
         if(nActive > 0u){
-            Array<f32, 16u> subA;
-            Array<f32, 4u> subRhs;
-            Array<f32, 4u> subX;
-            for(u32 r = 0u; r < nActive; ++r){
-                const u32 ri = activeIndices[r];
-                f32 adjRhs = rhsAll[ri];
-                if(hasUpper){
-                    for(u32 col = 0u; col < pc; ++col){
-                        if(eligible[col] && actState[col] == 2)
-                            adjRhs -= mMat[ri * 4u + col] * maxImp;
-                    }
+            if(nActive == pc && useCachedRelax){
+                if((cache.blockCholValidFlags & 1u) == 0u){
+                    if(!FactorSymCholeskyPacked(pc, mMat, cache.blockCholRelax))
+                        return false;
+                    cache.blockCholValidFlags |= 1u;
                 }
-                subRhs[r] = adjRhs;
-                subX[r] = 0.0f;
-                for(u32 col = 0u; col < nActive; ++col)
-                    subA[r * 4u + col] = mMat[ri * 4u + activeIndices[col]];
+                SolveSymCholeskyPacked(pc, cache.blockCholRelax, rhsAll, xSol);
             }
-            if(!SolveLinearSystemNxN(nActive, subA, subRhs, subX))
-                return false;
-            for(u32 r = 0u; r < nActive; ++r)
-                xSol[activeIndices[r]] = subX[r];
+            else if(nActive == pc && useCachedBias){
+                if((cache.blockCholValidFlags & 2u) == 0u){
+                    if(!FactorSymCholeskyPacked(pc, mMat, cache.blockCholBias))
+                        return false;
+                    cache.blockCholValidFlags |= 2u;
+                }
+                SolveSymCholeskyPacked(pc, cache.blockCholBias, rhsAll, xSol);
+            }
+            else{
+                if(!mMatBuilt){
+                    for(u32 i = 0u; i < 16u; ++i)
+                        mMat[i] = 0.0f;
+                    for(u32 i = 0u; i < pc; ++i){
+                        if(!eligible[i])
+                            continue;
+                        for(u32 j = i; j < pc; ++j){
+                            if(!eligible[j])
+                                continue;
+                            const f32 kij = cache.blockK[i * 4u + j];
+                            mMat[i * 4u + j] = kij;
+                            mMat[j * 4u + i] = kij;
+                        }
+                        mMat[i * 4u + i] = cache.blockK[i * 4u + i] * (1.0f + softRatioArr[i]);
+                    }
+                    mMatBuilt = true;
+                }
+                Array<f32, 16u> subA;
+                Array<f32, 4u> subRhs;
+                Array<f32, 4u> subX;
+                for(u32 r = 0u; r < nActive; ++r){
+                    const u32 ri = activeIndices[r];
+                    f32 adjRhs = rhsAll[ri];
+                    if(hasUpper){
+                        for(u32 col = 0u; col < pc; ++col){
+                            if(eligible[col] && actState[col] == 2)
+                                adjRhs -= mMat[ri * 4u + col] * maxImp;
+                        }
+                    }
+                    subRhs[r] = adjRhs;
+                    subX[r] = 0.0f;
+                    for(u32 col = 0u; col < nActive; ++col)
+                        subA[r * 4u + col] = mMat[ri * 4u + activeIndices[col]];
+                }
+                if(!SolveLinearSystemNxN(nActive, subA, subRhs, subX))
+                    return false;
+                for(u32 r = 0u; r < nActive; ++r)
+                    xSol[activeIndices[r]] = subX[r];
+            }
         }
 
         b8 anyPrimalViol = false;
@@ -1609,8 +1790,12 @@ b8 SolveContactNormalBlock(
                 continue;
             f32 mx = 0.0f;
             for(u32 j = 0u; j < pc; ++j){
-                if(eligible[j])
-                    mx += mMat[i * 4u + j] * xSol[j];
+                if(eligible[j]){
+                    if(i == j)
+                        mx += cache.blockK[i * 4u + i] * (1.0f + softRatioArr[i]) * xSol[j];
+                    else
+                        mx += cache.blockK[i * 4u + j] * xSol[j];
+                }
             }
             const f32 res = mx - rhsAll[i];
             if(actState[i] == 0 && res < -worstDualMag){
@@ -1635,9 +1820,8 @@ b8 SolveContactNormalBlock(
     if(!solved)
         return false;
 
-    const b8 angLockedA = (flagsA & 0x38u) != 0u;
-    const b8 angLockedB = (flagsB & 0x38u) != 0u;
     f32 totalImp = 0.0f;
+    f32 sumDelta = 0.0f;
     for(u32 i = 0u; i < pc; ++i){
         mut ManifoldConstraintPoint pt = c.points[i];
         if(!eligible[i]){
@@ -1652,19 +1836,24 @@ b8 SolveContactNormalBlock(
         totalImp += newImp;
         if(delta != 0.0f){
             outAnyApplied = true;
-            const VectorSingle p = n * delta;
-            if(dynA){
-                vA = vA - p * c.invMassA;
+            sumDelta += delta;
+            if(dynA)
                 ioWA = ioWA - VectorSingle(cache.points[i].invIA_rnA) * delta;
-                if(angLockedA)
-                    ioWA = ApplyAngularLocks(ioWA, flagsA);
-            }
-            if(dynB){
-                vB = vB + p * c.invMassB;
+            if(dynB)
                 ioWB = ioWB + VectorSingle(cache.points[i].invIB_rnB) * delta;
-                if(angLockedB)
-                    ioWB = ApplyAngularLocks(ioWB, flagsB);
-            }
+        }
+    }
+    if(sumDelta != 0.0f){
+        const VectorSingle sumP = n * sumDelta;
+        if(dynA){
+            vA = vA - sumP * c.invMassA;
+            if((flagsA & 0x38u) != 0u)
+                ioWA = ApplyAngularLocks(ioWA, flagsA);
+        }
+        if(dynB){
+            vB = vB + sumP * c.invMassB;
+            if((flagsB & 0x38u) != 0u)
+                ioWB = ApplyAngularLocks(ioWB, flagsB);
         }
     }
     outTotalNormalImpulse = totalImp;

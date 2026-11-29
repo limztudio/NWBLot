@@ -718,7 +718,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(v.writeBackToSkeleton) bin.flags |= s_VehicleCompFlagWriteBackToSkeleton;
         AppendPOD(outBinary, bin);
 
-        if(!rigCodec.appendVehicleFields(v.engine, v.wheels, v.queryFilter, v.wheelSlipEventThreshold, VectorSingle(v.trailerLocalHitchChassis), VectorSingle(v.trailerLocalHitchTrailer), v.trailerSwingLimitRad, outBinary))
+        if(!rigCodec.appendVehicleFieldsReserved(v.engine, v.wheels, v.queryFilter, v.wheelSlipEventThreshold, VectorSingle(v.trailerLocalHitchChassis), VectorSingle(v.trailerLocalHitchTrailer), v.trailerSwingLimitRad, outBinary))
             return false;
         this.appendNameHashList(v.wheelEntityNames, outBinary);
         return AppendBinaryVectorPayload(outBinary, v.wheelJointIndices).has_value();
@@ -743,13 +743,26 @@ class SubsystemPhysicsComponentBinaryCodec{
             error("VehicleComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
         }
-        const Expected<VehicleAssetData> rigRes = PhysicsRigBinaryCodec().readVehiclePayload(payload, cursor, true);
-        if(!rigRes.has_value()){
+        VehicleComponent v;
+        VectorSingle hitchChassis(0.0f);
+        VectorSingle hitchTrailer(0.0f);
+        if(!PhysicsRigBinaryCodec().readVehicleFieldsInto(
+            payload,
+            cursor,
+            true,
+            v.engine,
+            v.wheels,
+            v.queryFilter,
+            v.wheelSlipEventThreshold,
+            hitchChassis,
+            hitchTrailer,
+            v.trailerSwingLimitRad
+        )){
             error("VehicleComponentAsset::loadComponentPayload failed: invalid vehicle rig payload");
             return MakeUnexpected(Failure());
         }
-        VehicleComponent v;
-        CopyVehicleRigDataToComponent(rigRes.value(), v);
+        v.trailerLocalHitchChassis = f32x4(hitchChassis);
+        v.trailerLocalHitchTrailer = f32x4(hitchTrailer);
         v.collisionLayer = DecodeOptionalPhysicsName(bin.collisionLayerHash);
         v.vehicleAsset.virtualPath = DecodeOptionalPhysicsName(bin.vehicleAssetHash);
         v.skeletonEntityName = DecodeOptionalPhysicsName(bin.skeletonEntityNameHash);
@@ -842,7 +855,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(r.autoGenerateFromSkeleton) hdr.flags |= s_RagdollCompFlagAutoGenerateFromSkeleton;
         AppendPOD(outBinary, hdr);
 
-        if(!rigCodec.appendRagdollFields(r.bones, r.mode, r.enableSelfCollision, r.autoExcludeInitialOverlaps, r.disabledSelfCollisionPairs, r.autoGenParams, r.driveStrengthMultiplier, r.enableActiveBalance, r.balanceParams, r.boneKinematicMask, r.boneJointIndices, outBinary))
+        if(!rigCodec.appendRagdollFieldsReserved(r.bones, r.mode, r.enableSelfCollision, r.autoExcludeInitialOverlaps, r.disabledSelfCollisionPairs, r.autoGenParams, r.driveStrengthMultiplier, r.enableActiveBalance, r.balanceParams, r.boneKinematicMask, r.boneJointIndices, outBinary))
             return false;
         if(!AppendBinaryVectorPayload(outBinary, r.targetPose).has_value())
             return false;
@@ -870,13 +883,26 @@ class SubsystemPhysicsComponentBinaryCodec{
             error("RagdollComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
         }
-        const Expected<RagdollAssetData> rigRes = PhysicsRigBinaryCodec().readRagdollPayload(payload, cursor, true);
-        if(!rigRes.has_value()){
+        RagdollComponent r;
+        if(!PhysicsRigBinaryCodec().readRagdollFieldsInto(
+            payload,
+            cursor,
+            true,
+            r.bones,
+            r.mode,
+            r.enableSelfCollision,
+            r.autoExcludeInitialOverlaps,
+            r.disabledSelfCollisionPairs,
+            r.autoGenParams,
+            r.driveStrengthMultiplier,
+            r.enableActiveBalance,
+            r.balanceParams,
+            r.boneKinematicMask,
+            r.boneJointIndices
+        )){
             error("RagdollComponentAsset::loadComponentPayload failed: invalid ragdoll rig payload");
             return MakeUnexpected(Failure());
         }
-        RagdollComponent r;
-        CopyRagdollRigDataToComponent(rigRes.value(), r);
         r.collisionLayer = DecodeOptionalPhysicsName(hdr.collisionLayerHash);
         r.skeletonEntityName = DecodeOptionalPhysicsName(hdr.skeletonEntityNameHash);
         r.skeletonAsset.virtualPath = DecodeOptionalPhysicsName(hdr.skeletonAssetHash);
@@ -1513,7 +1539,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(a.ikParams.enforceLimits) hdr.flags |= s_ArticulationCompFlagIkEnforceLimits;
         AppendPOD(outBinary, hdr);
 
-        if(!rigCodec.appendArticulationFields(
+        if(!rigCodec.appendArticulationFieldsReserved(
             a.links,
             a.isFixedBase,
             a.subSteps,
@@ -1595,13 +1621,38 @@ class SubsystemPhysicsComponentBinaryCodec{
             error("ArticulationComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
         }
-        const Expected<ArticulationAssetData> rigRes = PhysicsRigBinaryCodec().readArticulationPayload(payload, cursor, true);
-        if(!rigRes.has_value()){
+        ArticulationComponent a;
+        if(!PhysicsRigBinaryCodec().readArticulationFieldsInto(
+            payload,
+            cursor,
+            true,
+            a.links,
+            a.isFixedBase,
+            a.subSteps,
+            a.solverIterations,
+            a.enableContactCoupling,
+            a.overrideContactFriction,
+            a.contactRestitution,
+            a.contactFriction,
+            a.contactFilter,
+            a.mimicConstraints,
+            a.tendonConstraints,
+            a.spatialTendons,
+            a.loopConstraints,
+            a.enableSelfCollision,
+            a.selfCollisionMargin,
+            a.enableCcd,
+            a.ccdMotionThreshold,
+            a.enableSleep,
+            a.sleepLinearThreshold,
+            a.sleepAngularThreshold,
+            a.sleepTimeThreshold,
+            a.driveStrengthMultiplier,
+            a.linkJointIndices
+        )){
             error("ArticulationComponentAsset::loadComponentPayload failed: invalid articulation rig payload");
             return MakeUnexpected(Failure());
         }
-        ArticulationComponent a;
-        CopyArticulationRigDataToComponent(rigRes.value(), a);
         a.collisionLayer = DecodeOptionalPhysicsName(hdr.collisionLayerHash);
         a.skeletonEntityName = DecodeOptionalPhysicsName(hdr.skeletonEntityNameHash);
         a.skeletonAsset.virtualPath = DecodeOptionalPhysicsName(hdr.skeletonAssetHash);
@@ -1779,7 +1830,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(sb.enabled) hdr.flags |= s_SoftBodyCompFlagEnabled;
         AppendPOD(outBinary, hdr);
 
-        if(!rigCodec.appendSoftBodyPayload(sb.softBody, outBinary))
+        if(!rigCodec.appendSoftBodyPayloadReserved(sb.softBody, outBinary))
             return false;
         this.appendNameHashList(sb.attachmentBodyEntityNames, outBinary);
         return true;
@@ -1804,13 +1855,11 @@ class SubsystemPhysicsComponentBinaryCodec{
             error("SoftBodyComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
         }
-        const Expected<SoftBody> sbRes = PhysicsRigBinaryCodec().readSoftBodyPayload(payload, cursor, true);
-        if(!sbRes.has_value()){
+        SoftBodyComponent sb;
+        if(!PhysicsRigBinaryCodec().readSoftBodyPayloadInto(payload, cursor, true, sb.softBody)){
             error("SoftBodyComponentAsset::loadComponentPayload failed: invalid soft body payload");
             return MakeUnexpected(Failure());
         }
-        SoftBodyComponent sb;
-        sb.softBody = sbRes.value();
         sb.collisionLayer = DecodeOptionalPhysicsName(hdr.collisionLayerHash);
         sb.softBodyAsset.virtualPath = DecodeOptionalPhysicsName(hdr.softBodyAssetHash);
         sb.materialAsset.virtualPath = DecodeOptionalPhysicsName(hdr.materialAssetHash);

@@ -586,15 +586,31 @@ b8 SnapshotWriteF32Vec<TSink : ISnapshotSink>(in Vector<f32> v, mut TSink w){
     return true;
 }
 
+u32 SnapDecodeU32LE(in Span<u8> data, in usize offset){
+    const u32 b0 = cast<u32>(data[offset]);
+    const u32 b1 = cast<u32>(data[offset + 1u]);
+    const u32 b2 = cast<u32>(data[offset + 2u]);
+    const u32 b3 = cast<u32>(data[offset + 3u]);
+    return b0 | (b1 << 8u) | (b2 << 16u) | (b3 << 24u);
+}
+
+u64 SnapDecodeU64LE(in Span<u8> data, in usize offset){
+    const u64 lo = cast<u64>(SnapDecodeU32LE(data, offset));
+    const u64 hi = cast<u64>(SnapDecodeU32LE(data, offset + 4u));
+    return lo | (hi << 32u);
+}
+
 b8 SnapshotReadF32Vec(in Span<u8> data, mut SnapshotByteReader r, mut Vector<f32> outV){
     u32 cnt = 0u;
     if(!r.readCount(data, 4u, cnt))
         return false;
     outV.resize(cnt);
+    usize c = r.cursor;
     for(u32 i = 0u; i < cnt; ++i){
-        if(!r.readF32(data, outV[i]))
-            return false;
+        outV[i] = bit_cast<f32>(SnapDecodeU32LE(data, c));
+        c += 4u;
     }
+    r.cursor = c;
     return true;
 }
 
@@ -611,10 +627,16 @@ b8 SnapshotReadVec4Vec(in Span<u8> data, mut SnapshotByteReader r, mut Vector<f3
     if(!r.readCount(data, 16u, cnt))
         return false;
     outV.resize(cnt);
+    usize c = r.cursor;
     for(u32 i = 0u; i < cnt; ++i){
-        if(!r.readVec4F(data, outV[i].x, outV[i].y, outV[i].z, outV[i].w))
-            return false;
+        const f32 x = bit_cast<f32>(SnapDecodeU32LE(data, c));
+        const f32 y = bit_cast<f32>(SnapDecodeU32LE(data, c + 4u));
+        const f32 z = bit_cast<f32>(SnapDecodeU32LE(data, c + 8u));
+        const f32 w = bit_cast<f32>(SnapDecodeU32LE(data, c + 12u));
+        outV[i] = f32x4(x, y, z, w);
+        c += 16u;
     }
+    r.cursor = c;
     return true;
 }
 
@@ -631,10 +653,12 @@ b8 SnapshotReadU64Vec(in Span<u8> data, mut SnapshotByteReader r, mut Vector<u64
     if(!r.readCount(data, 8u, cnt))
         return false;
     outV.resize(cnt);
+    usize c = r.cursor;
     for(u32 i = 0u; i < cnt; ++i){
-        if(!r.readU64(data, outV[i]))
-            return false;
+        outV[i] = SnapDecodeU64LE(data, c);
+        c += 8u;
     }
+    r.cursor = c;
     return true;
 }
 
@@ -857,6 +881,7 @@ void SnapWriteWorldGlobals<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSi
     w.writeB8(world.m_cpuBroadphaseDirty);
     w.writeU32(world.m_sensorEventShapeCount);
     w.writeU32(world.m_hitEventShapeCount);
+    w.writeU32(world.m_restitutionShapeCount);
     w.writeU32(world.m_breakableJointCount);
     w.writeU32(world.m_bulletBodyCount);
     w.writeF64(world.m_worldOriginOffset.x);
@@ -906,6 +931,7 @@ b8 SnapReadWorldGlobals(in Span<u8> bytes, mut SnapshotByteReader r, mut Physics
         || !r.readB8(bytes, tmp.m_cpuBroadphaseDirty)
         || !r.readU32(bytes, tmp.m_sensorEventShapeCount)
         || !r.readU32(bytes, tmp.m_hitEventShapeCount)
+        || !r.readU32(bytes, tmp.m_restitutionShapeCount)
         || !r.readU32(bytes, tmp.m_breakableJointCount)
         || !r.readU32(bytes, tmp.m_bulletBodyCount)
         || !r.readF64(bytes, ox)
@@ -3215,6 +3241,7 @@ void CommitRestoredPhysicsWorld(mut PhysicsWorld tmp, mut PhysicsWorld world){
     world.m_cpuBroadphaseDirty = tmp.m_cpuBroadphaseDirty;
     world.m_sensorEventShapeCount = tmp.m_sensorEventShapeCount;
     world.m_hitEventShapeCount = tmp.m_hitEventShapeCount;
+    world.m_restitutionShapeCount = tmp.m_restitutionShapeCount;
     world.m_breakableJointCount = tmp.m_breakableJointCount;
     world.m_bulletBodyCount = tmp.m_bulletBodyCount;
     world.m_worldOriginOffset = tmp.m_worldOriginOffset;
@@ -3441,14 +3468,29 @@ b8 RestorePhysicsWorldSnapshot(in Span<u8> bytes, mut PhysicsWorld world){
     SnapshotByteReader r;
     usize payloadEnd = 0u;
     u64 unusedPayloadHash = 0u;
-    SnapshotWorldProvenance unusedProv;
-    if(!VerifyWorldSnapshotChecksumAndProvenance(bytes, r, payloadEnd, unusedPayloadHash, unusedProv))
+    SnapshotWorldProvenance prov;
+    if(!VerifyWorldSnapshotChecksumAndProvenance(bytes, r, payloadEnd, unusedPayloadHash, prov))
         return false;
+    const u32 skipMask = ComputeMatchingPoolSkipMask(prov, world);
     PhysicsWorld tmp;
-    if(!ReadPhysicsWorldSnapshotPayload(bytes, r, tmp))
+    SnapshotWorldSectionSpans unusedSpans;
+    if(!ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(bytes, skipMask, prov, r, tmp, unusedSpans))
         return false;
     if(r.cursor != payloadEnd)
         return false;
+    if(skipMask != 0u){
+        for(u32 bit = 1u; bit <= 64u; bit *= 2u){
+            if((skipMask & bit) != 0u)
+                SwapPhysicsWorldGeometryPoolByBit(tmp, world, bit);
+        }
+        if(!ValidateRestoredPhysicsWorld(tmp)){
+            for(u32 bit = 1u; bit <= 64u; bit *= 2u){
+                if((skipMask & bit) != 0u)
+                    SwapPhysicsWorldGeometryPoolByBit(tmp, world, bit);
+            }
+            return false;
+        }
+    }
     CommitRestoredPhysicsWorld(tmp, world);
     return true;
 }
@@ -4208,6 +4250,7 @@ void ClonePhysicsWorldNonGeometryStateForDelta(in PhysicsWorld src, mut PhysicsW
     dst.m_cpuBroadphaseDirty = src.m_cpuBroadphaseDirty;
     dst.m_sensorEventShapeCount = src.m_sensorEventShapeCount;
     dst.m_hitEventShapeCount = src.m_hitEventShapeCount;
+    dst.m_restitutionShapeCount = src.m_restitutionShapeCount;
     dst.m_breakableJointCount = src.m_breakableJointCount;
     dst.m_bulletBodyCount = src.m_bulletBodyCount;
     dst.m_nonDefaultBroadPhaseLayerMaskCount = src.m_nonDefaultBroadPhaseLayerMaskCount;

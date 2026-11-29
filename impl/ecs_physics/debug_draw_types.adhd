@@ -623,10 +623,15 @@ class PhysicsDebugDrawScratch{
     public HashMap<EntityID, FluidVolume> transformedFluidCache;
     public HashMap<EntityID, ForceField> transformedForceFieldCache;
     public HashMap<EntityID, EcsResolvedNamedEntityCacheEntry> ragdollSkeletonNameCache;
+    public HashMap<EntityID, Aabb3D> frameSoftBodyAabbCache;
+    public Vector<EntityID> pruneScratch;
+    public u64 frameSoftBodyAabbStepStamp = 0u;
     public u32 bodyPoseStamp = 0u;
 
     public void beginBodyPosePass(in usize bodyCount){
         this.worldPoseCache.clear();
+        this.frameSoftBodyAabbCache.clear();
+        this.frameSoftBodyAabbStepStamp = 0u;
         if(this.cachedBodyStamp.size() < bodyCount){
             this.cachedBodyPos.resize(bodyCount, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
             this.cachedBodyRot.resize(bodyCount, f32x4(0.0f, 0.0f, 0.0f, 1.0f));

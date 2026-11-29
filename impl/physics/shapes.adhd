@@ -808,16 +808,22 @@ void ComputeHullAabbValues(in HullShape hull, in VectorSingle xfPos, in VectorSi
         return;
     }
 
-    VectorSingle minPt = TransformPointValues(xfPos, xfRot, VectorSingle(hull.vertices[0u], 0.0f));
+    VectorSingle ax(0.0f);
+    VectorSingle ay(0.0f);
+    VectorSingle az(0.0f);
+    QuatToBasisAxes(xfRot, ax, ay, az);
+    const VectorSingle v0(hull.vertices[0u], 0.0f);
+    VectorSingle minPt = VectorMultiplyAdd(ax, VectorSplatX(v0), VectorMultiplyAdd(ay, VectorSplatY(v0), az * VectorSplatZ(v0)));
     VectorSingle maxPt = minPt;
     for(usize i = 1u; i < hull.vertices.size(); ++i){
-        const VectorSingle wp = TransformPointValues(xfPos, xfRot, VectorSingle(hull.vertices[i], 0.0f));
-        minPt = Min(minPt, wp);
-        maxPt = Max(maxPt, wp);
+        const VectorSingle v(hull.vertices[i], 0.0f);
+        const VectorSingle rp = VectorMultiplyAdd(ax, VectorSplatX(v), VectorMultiplyAdd(ay, VectorSplatY(v), az * VectorSplatZ(v)));
+        minPt = Min(minPt, rp);
+        maxPt = Max(maxPt, rp);
     }
     const VectorSingle rv = VectorSingle(r, r, r, 0.0f);
-    outMin = minPt - rv;
-    outMax = maxPt + rv;
+    outMin = xfPos + minPt - rv;
+    outMax = xfPos + maxPt + rv;
 }
 
 f32 MeshTriCentroidAxis(in Aabb3D box, in usize axis){
@@ -2175,6 +2181,7 @@ class CompoundSubShape{
 
 class CompoundShape{
     public Vector<CompoundSubShape> children;
+    public Vector<Aabb3D> childLocalAabbs;
     public Vector<MeshBvhNode> nodes;
     public Vector<u32> bvhChildOrder;
     public Aabb3D localAabb;

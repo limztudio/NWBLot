@@ -329,6 +329,8 @@ class RagdollInstance{
     private Vector<ContactPairInfo> m_balanceContactsScratch;
     private Vector<Transform3D> m_blendCurPoseScratch;
     private Vector<u8> m_envGravSubtractedScratch;
+    private BuoyancySubmersionScratch m_buoyancyScratch;
+    private HashMap<u64, u32> m_balanceBoneLookupScratch;
 
     private void clearRuntimeState(){
         this.joints.clear();
@@ -362,6 +364,7 @@ class RagdollInstance{
         this.m_balanceContactsScratch.clear();
         this.m_blendCurPoseScratch.clear();
         this.m_envGravSubtractedScratch.clear();
+        this.m_balanceBoneLookupScratch.clear();
     }
 
     public void reset(){
@@ -431,6 +434,7 @@ class RagdollInstance{
         this.m_balanceContactsScratch.clear();
         this.m_blendCurPoseScratch.clear();
         this.m_envGravSubtractedScratch.clear();
+        this.m_balanceBoneLookupScratch.clear();
     }
 
     public void refreshBoneInertias(in PhysicsWorld world){
@@ -1968,23 +1972,22 @@ class RagdollInstance{
                 const BodyId bId = this.boneBodies[i];
                 if(!world.isValidBody(bId))
                     continue;
-                const Expected<Transform3D> xfRes = world.tryGetBodyTransform(bId);
-                if(!xfRes.has_value())
+                in Body b = world.m_bodies[bId.index];
+                if(b.setIndex >= world.m_solverSets.size())
                     continue;
-                const VectorSingle posW(xfRes.value().position);
-                const VectorSingle rotW = SafeNormalizeQuat(VectorSingle(xfRes.value().rotation));
-                VectorSingle comW = posW;
-                const Expected<f32x4> comRes = world.tryGetWorldCenterOfMass(bId);
-                if(comRes.has_value())
-                    comW = VectorSingle(comRes.value());
-                VectorSingle velW(0.0f);
-                const Expected<f32x4> lvRes = world.tryGetLinearVelocity(bId);
-                if(lvRes.has_value())
-                    velW = VectorSingle(lvRes.value());
+                in SolverSet ss = world.m_solverSets[b.setIndex];
+                if(b.localIndex >= ss.sims.size() || b.localIndex >= ss.states.size())
+                    continue;
+                in BodySim bsim = ss.sims[b.localIndex];
+                in BodyState bst = ss.states[b.localIndex];
+                const VectorSingle posW(bsim.transform.position);
+                const VectorSingle rotW = SafeNormalizeQuat(VectorSingle(bsim.transform.rotation));
+                const VectorSingle comW = bsim.center();
+                const VectorSingle velW(bst.linearVelocity);
+                const f32 invM = bsim.invMass();
                 f32 m = 0.0f;
-                const Expected<f32> mRes = world.tryGetBodyMass(bId);
-                if(mRes.has_value())
-                    m = Max(0.0f, mRes.value());
+                if(invM > 0.0f)
+                    m = 1.0f / invM;
                 totalMass += m;
                 massPosSum = massPosSum + comW * m;
                 massVelSum = massVelSum + velW * m;
@@ -1992,9 +1995,7 @@ class RagdollInstance{
                 this.m_balanceBoneHasPosScratch[i] = 1u;
                 if(i == 0u){
                     rootRot = rotW;
-                    const Expected<f32x4> avRes = world.tryGetAngularVelocity(bId);
-                    if(avRes.has_value())
-                        rootAngVel = VectorSingle(avRes.value());
+                    rootAngVel = VectorSingle(bst.angularVelocity);
                     hasRoot = true;
                 }
             }
@@ -2025,6 +2026,18 @@ class RagdollInstance{
             }
         }
 
+        const b8 useBoneLookup = (n > 8u);
+        if(useBoneLookup){
+            this.m_balanceBoneLookupScratch.clear();
+            for(usize bi = 0u; bi < n; ++bi){
+                const BodyId bkId = this.boneBodies[bi];
+                if(bkId.valid()){
+                    const u64 bKey = (cast<u64>(bkId.index) << 32u) | cast<u64>(bkId.generation);
+                    this.m_balanceBoneLookupScratch.try_emplace(bKey, cast<u32>(bi));
+                }
+            }
+        }
+
         for(usize i = 0u; i < n; ++i){
             if(this.m_balanceBoneHasPosScratch[i] == 0u)
                 continue;
@@ -2041,10 +2054,16 @@ class RagdollInstance{
                     continue;
                 b8 isSelfContact = false;
                 if(pair.otherBodyId.valid()){
-                    for(usize bi = 0u; bi < n; ++bi){
-                        if(this.boneBodies[bi] == pair.otherBodyId){
-                            isSelfContact = true;
-                            break;
+                    if(useBoneLookup){
+                        const u64 otherKey = (cast<u64>(pair.otherBodyId.index) << 32u) | cast<u64>(pair.otherBodyId.generation);
+                        isSelfContact = (this.m_balanceBoneLookupScratch.find(otherKey) != this.m_balanceBoneLookupScratch.end());
+                    }
+                    else{
+                        for(usize bi = 0u; bi < n; ++bi){
+                            if(this.boneBodies[bi] == pair.otherBodyId){
+                                isSelfContact = true;
+                                break;
+                            }
                         }
                     }
                 }
@@ -2196,7 +2215,7 @@ class RagdollInstance{
         world.flushDirtyBodyMasses();
         const VectorSingle grav = world.gravity();
         const f32 invDt = 1.0f / Max(1.0e-5f, dt);
-        BuoyancySubmersionScratch subScratch;
+        b8 anyBoneSubmerged = false;
         for(usize fi = 0u; fi < env.fluids.size(); ++fi){
             in FluidVolume fl = env.fluids[fi];
             if(!fl.enabled)
@@ -2212,10 +2231,11 @@ class RagdollInstance{
                 const BodyId bId = this.boneBodies[i];
                 if(!world.isValidBody(bId))
                     continue;
-                ApplyFluidVolumeToSingleBodyPrepared(world, bId, fl, surfNorm, waveT1, waveT2, grav, env.elapsedTimeSec, invDt, trustCache, subScratch);
+                if(ApplyFluidVolumeToSingleBodyPrepared(world, bId, fl, surfNorm, waveT1, waveT2, grav, env.elapsedTimeSec, invDt, trustCache, this.m_buoyancyScratch))
+                    anyBoneSubmerged = true;
             }
         }
-        if(!env.fluids.empty()){
+        if(anyBoneSubmerged){
             for(usize i = 0u; i < boneCount; ++i){
                 if(artMode && !this.articulation.isLinkDetached(i))
                     continue;
@@ -2225,14 +2245,17 @@ class RagdollInstance{
                 in Body b = world.m_bodies[bId.index];
                 if(!b.alive || b.type != BodyType::Dynamic || b.setIndex >= world.m_solverSets.size())
                     continue;
-                in BodySim bsim = world.m_solverSets[b.setIndex].sims[b.localIndex];
-                const Expected<f32x4> comRes = world.tryGetWorldCenterOfMass(bId);
-                const Expected<f32x4> velRes = world.tryGetLinearVelocity(bId);
-                const Expected<f32> massRes = world.tryGetBodyMass(bId);
-                if(comRes.has_value() && velRes.has_value() && massRes.has_value()){
-                    const f32 estRad = Clamp(bsim.maxExtent(), 0.15f, 2.0f);
-                    env.disturbFluidAndEmitSplash(VectorSingle(comRes.value()), VectorSingle(velRes.value()), estRad, Max(1.0f, massRes.value()), dt);
-                }
+                in SolverSet ss = world.m_solverSets[b.setIndex];
+                if(b.localIndex >= ss.sims.size() || b.localIndex >= ss.states.size())
+                    continue;
+                in BodySim bsim = ss.sims[b.localIndex];
+                in BodyState bst = ss.states[b.localIndex];
+                const f32 invM = bsim.invMass();
+                f32 bodyMass = 1.0f;
+                if(invM > 0.0f)
+                    bodyMass = Max(1.0f, 1.0f / invM);
+                const f32 estRad = Clamp(bsim.maxExtent(), 0.15f, 2.0f);
+                env.disturbFluidAndEmitSplash(bsim.center(), VectorSingle(bst.linearVelocity), estRad, bodyMass, dt);
             }
         }
         b8 hasLocalGravOverride = false;

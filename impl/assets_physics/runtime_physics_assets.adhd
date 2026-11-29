@@ -159,17 +159,19 @@ b8 CompoundShapeAsset::loadBinary(in Span<u8> binary){
 b8 FractureAsset::validatePayload()const{
     if(!this.checkVirtualPath("FractureAsset::validatePayload"))
         return false;
+    if(this.m_payloadValidated)
+        return true;
     return PhysicsRigBinaryCodec().validateFractureCollection(this.m_collection, this.virtualPath());
 }
 
 b8 FractureAsset::loadBinary(in Span<u8> binary){
     if(!this.checkVirtualPath("FractureAsset::loadBinary"))
         return false;
-    const Expected<FractureCollection> decoded = PhysicsRigBinaryCodec().deserializeFractureCollection(binary);
-    if(!decoded.has_value())
+    if(!PhysicsRigBinaryCodec().deserializeFractureCollectionInto(binary, this.m_collection)){
+        this.m_payloadValidated = false;
         return false;
+    }
 
-    this.m_collection = decoded.value();
     this.m_payloadValidated = true;
     return true;
 }
@@ -177,17 +179,19 @@ b8 FractureAsset::loadBinary(in Span<u8> binary){
 b8 SoftBodyAsset::validatePayload()const{
     if(!this.checkVirtualPath("SoftBodyAsset::validatePayload"))
         return false;
+    if(this.m_payloadValidated)
+        return true;
     return PhysicsRigBinaryCodec().validateSoftBody(this.m_softBody, this.virtualPath());
 }
 
 b8 SoftBodyAsset::loadBinary(in Span<u8> binary){
     if(!this.checkVirtualPath("SoftBodyAsset::loadBinary"))
         return false;
-    const Expected<SoftBody> decoded = PhysicsRigBinaryCodec().deserializeSoftBody(binary);
-    if(!decoded.has_value())
+    if(!PhysicsRigBinaryCodec().deserializeSoftBodyInto(binary, this.m_softBody)){
+        this.m_payloadValidated = false;
         return false;
+    }
 
-    this.m_softBody = decoded.value();
     this.m_payloadValidated = true;
     return true;
 }
@@ -195,17 +199,19 @@ b8 SoftBodyAsset::loadBinary(in Span<u8> binary){
 b8 RagdollAsset::validatePayload()const{
     if(!this.checkVirtualPath("RagdollAsset::validatePayload"))
         return false;
+    if(this.m_payloadValidated)
+        return true;
     return PhysicsRigBinaryCodec().validateRagdoll(this.m_ragdoll, this.virtualPath());
 }
 
 b8 RagdollAsset::loadBinary(in Span<u8> binary){
     if(!this.checkVirtualPath("RagdollAsset::loadBinary"))
         return false;
-    const Expected<RagdollAssetData> decoded = PhysicsRigBinaryCodec().deserializeRagdoll(binary);
-    if(!decoded.has_value())
+    if(!PhysicsRigBinaryCodec().deserializeRagdollInto(binary, this.m_ragdoll)){
+        this.m_payloadValidated = false;
         return false;
+    }
 
-    this.m_ragdoll = decoded.value();
     this.m_payloadValidated = true;
     return true;
 }
@@ -213,17 +219,19 @@ b8 RagdollAsset::loadBinary(in Span<u8> binary){
 b8 ArticulationAsset::validatePayload()const{
     if(!this.checkVirtualPath("ArticulationAsset::validatePayload"))
         return false;
+    if(this.m_payloadValidated)
+        return true;
     return PhysicsRigBinaryCodec().validateArticulation(this.m_articulation, this.virtualPath());
 }
 
 b8 ArticulationAsset::loadBinary(in Span<u8> binary){
     if(!this.checkVirtualPath("ArticulationAsset::loadBinary"))
         return false;
-    const Expected<ArticulationAssetData> decoded = PhysicsRigBinaryCodec().deserializeArticulation(binary);
-    if(!decoded.has_value())
+    if(!PhysicsRigBinaryCodec().deserializeArticulationInto(binary, this.m_articulation)){
+        this.m_payloadValidated = false;
         return false;
+    }
 
-    this.m_articulation = decoded.value();
     this.m_payloadValidated = true;
     return true;
 }
@@ -231,17 +239,19 @@ b8 ArticulationAsset::loadBinary(in Span<u8> binary){
 b8 VehicleAsset::validatePayload()const{
     if(!this.checkVirtualPath("VehicleAsset::validatePayload"))
         return false;
+    if(this.m_payloadValidated)
+        return true;
     return PhysicsRigBinaryCodec().validateVehicle(this.m_vehicle, this.virtualPath());
 }
 
 b8 VehicleAsset::loadBinary(in Span<u8> binary){
     if(!this.checkVirtualPath("VehicleAsset::loadBinary"))
         return false;
-    const Expected<VehicleAssetData> decoded = PhysicsRigBinaryCodec().deserializeVehicle(binary);
-    if(!decoded.has_value())
+    if(!PhysicsRigBinaryCodec().deserializeVehicleInto(binary, this.m_vehicle)){
+        this.m_payloadValidated = false;
         return false;
+    }
 
-    this.m_vehicle = decoded.value();
     this.m_payloadValidated = true;
     return true;
 }

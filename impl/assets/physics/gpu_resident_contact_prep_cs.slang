@@ -38,6 +38,7 @@ groupshared uint s_GroupRawCount;
 groupshared uint s_GroupRawBase;
 groupshared uint s_ColorCounts[NWB_PHYSICS_GRAPH_COLOR_COUNT];
 groupshared uint s_ColorBases[NWB_PHYSICS_GRAPH_COLOR_COUNT];
+groupshared uint s_WakeSleepHopChanged;
 
 
 [numthreads(NWB_PHYSICS_WORKGROUP_SIZE, 1, 1)]
@@ -68,12 +69,13 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
             g_NwbPhysicsUintBuffers[prepCountersSlot][37u] = 0u;
             [loop] for(uint k = 0u; k < NWB_PHYSICS_RES_COLOR_META_UINT_COUNT; ++k)
                 g_NwbPhysicsUintBuffers[colorMetaSlot][k] = 0u;
-            [loop] for(uint c = 0u; c <= NWB_PHYSICS_RES_INDIRECT_WAKE_BODIES_SLOT; ++c){
+            [loop] for(uint c = 0u; c <= NWB_PHYSICS_RES_INDIRECT_SLEEP_HOP_SLOT; ++c){
                 const uint base = c * 3u;
                 g_NwbPhysicsUintBuffers[colorIndirectSlot][base + 0u] = 0u;
                 g_NwbPhysicsUintBuffers[colorIndirectSlot][base + 1u] = 1u;
                 g_NwbPhysicsUintBuffers[colorIndirectSlot][base + 2u] = 1u;
             }
+            const uint clearJointCount = asuint(g_NwbPhysicsPushConstants.gravitySpeculative.z);
             const uint rawManifolds = (counterSlot != NWB_PHYSICS_INVALID_INDEX) ? g_NwbPhysicsUintBuffers[counterSlot][2u] : maxPairs;
             const uint activeManifolds = (maxPairs > 0u) ? min(rawManifolds, maxPairs) : rawManifolds;
             if(counterSlot != NWB_PHYSICS_INVALID_INDEX && maxPairs > 0u){
@@ -96,6 +98,10 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
                 ? ((activeManifolds + NWB_PHYSICS_WORKGROUP_SIZE - 1u) / NWB_PHYSICS_WORKGROUP_SIZE)
                 : 0u;
             g_NwbPhysicsUintBuffers[colorIndirectSlot][NWB_PHYSICS_RES_INDIRECT_BUILD_SLOT * 3u + 0u] = buildGroups;
+            if(maxPairs == 0u && clearJointCount > 0u){
+                const uint jointWakeGroups = (clearJointCount <= 512u) ? 1u : ((clearJointCount + NWB_PHYSICS_WORKGROUP_SIZE - 1u) / NWB_PHYSICS_WORKGROUP_SIZE);
+                g_NwbPhysicsUintBuffers[colorIndirectSlot][NWB_PHYSICS_RES_INDIRECT_WAKE_HOP_SLOT * 3u + 0u] = jointWakeGroups;
+            }
         }
         if(tid >= itemCount)
             return;
@@ -184,6 +190,12 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         g_NwbPhysicsUintBuffers[colorIndirectSlot][NWB_PHYSICS_RES_INDIRECT_ALL_SLOT * 3u + 0u] = allGroups;
         g_NwbPhysicsUintBuffers[colorIndirectSlot][NWB_PHYSICS_RES_INDIRECT_ALL_SLOT * 3u + 1u] = 1u;
         g_NwbPhysicsUintBuffers[colorIndirectSlot][NWB_PHYSICS_RES_INDIRECT_ALL_SLOT * 3u + 2u] = 1u;
+        const uint prefixJointCount = asuint(g_NwbPhysicsPushConstants.gravitySpeculative.z);
+        const uint totalWakeEdges = runningOffset + prefixJointCount;
+        uint wakeHopGroups = 0u;
+        if(totalWakeEdges > 0u)
+            wakeHopGroups = ((maxConstraints + prefixJointCount) <= 512u) ? 1u : ((totalWakeEdges + NWB_PHYSICS_WORKGROUP_SIZE - 1u) / NWB_PHYSICS_WORKGROUP_SIZE);
+        g_NwbPhysicsUintBuffers[colorIndirectSlot][NWB_PHYSICS_RES_INDIRECT_WAKE_HOP_SLOT * 3u + 0u] = wakeHopGroups;
         return;
     }
 
@@ -203,7 +215,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
 
         const uint4 rawMeta = asuint(g_NwbPhysicsFloat4Buffers[rawMetaFeatSlot][tid * 2u + 0u]);
         const uint4 rawFeat = asuint(g_NwbPhysicsFloat4Buffers[rawMetaFeatSlot][tid * 2u + 1u]);
-        const uint colorIdx = rawMeta.x & 0x7fffffffu;
+        const uint colorIdx = rawMeta.x & 0xffu;
         const uint localIdx = rawMeta.y;
         const uint colorOffset = g_NwbPhysicsUintBuffers[colorMetaSlot][colorIdx * 2u + 0u];
         const uint colorCount = g_NwbPhysicsUintBuffers[colorMetaSlot][colorIdx * 2u + 1u];
@@ -227,7 +239,8 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         g_NwbPhysicsContactConstraintBuffers[constraintSlot][dstIdx] = gcScatter;
         g_NwbPhysicsFloat4Buffers[sortedMetaFeatSlot][dstIdx * 2u + 0u] = asfloat(rawMeta);
         g_NwbPhysicsFloat4Buffers[sortedMetaFeatSlot][dstIdx * 2u + 1u] = asfloat(rawFeat);
-        g_NwbPhysicsFloat4Buffers[contactTotalImpSlot][dstIdx] = float4(0.0f, 0.0f, 0.0f, 0.0f);
+        if(contactTotalImpSlot != NWB_PHYSICS_INVALID_INDEX)
+            g_NwbPhysicsFloat4Buffers[contactTotalImpSlot][dstIdx] = float4(0.0f, 0.0f, 0.0f, 0.0f);
         return;
     }
 
@@ -251,7 +264,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         const uint4 meta = asuint(g_NwbPhysicsFloat4Buffers[sortedMetaFeatSlot][tid * 2u + 0u]);
         const uint4 feat = asuint(g_NwbPhysicsFloat4Buffers[sortedMetaFeatSlot][tid * 2u + 1u]);
         const NwbPhysicsGpuContactImpulseOut imp = g_NwbPhysicsContactImpulseOutBuffers[contactImpOutSlot][tid];
-        const uint ptCount = min(g_NwbPhysicsContactConstraintBuffers[constraintSlot][tid].indicesCountFlags.z, NWB_PHYSICS_MAX_MANIFOLD_POINTS);
+        const uint ptCount = min((meta.x >> 28u) & 7u, NWB_PHYSICS_MAX_MANIFOLD_POINTS);
         const uint manifoldSubKey = (meta.x >> 31u) & 1u;
         const uint shapeA = meta.z;
         const uint shapeB = meta.w;
@@ -259,23 +272,23 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
 
         if(warmNextSlot != NWB_PHYSICS_INVALID_INDEX && warmMask > 0u && curWarmGen != 0u){
             const uint baseSlot = nwbPhysicsResHashShapePair(shapeA, shapeB, manifoldSubKey, warmMask);
-            const uint targetW = (curWarmGen << 2u) | (manifoldSubKey << 1u) | 1u;
+            const uint targetW = (curWarmGen << 5u) | ((ptCount & 7u) << 2u) | ((manifoldSubKey & 1u) << 1u) | 1u;
             bool warmInserted = false;
             [loop] for(uint p = 0u; p < NWB_PHYSICS_GPU_WARM_CACHE_MAX_PROBE; ++p){
                 const uint slot = (baseSlot + p) & warmMask;
                 const uint curW = g_NwbPhysicsWarmCacheBuffers[warmNextSlot][slot].keyMeta.w;
-                if((curW >> 2u) == curWarmGen)
+                if((curW >> 5u) == curWarmGen)
                     continue;
                 uint prevW = 0u;
                 InterlockedCompareExchange(g_NwbPhysicsWarmCacheBuffers[warmNextSlot][slot].keyMeta.w, curW, targetW, prevW);
                 if(prevW == curW){
                     g_NwbPhysicsWarmCacheBuffers[warmNextSlot][slot].keyMeta.x = shapeA;
                     g_NwbPhysicsWarmCacheBuffers[warmNextSlot][slot].keyMeta.y = shapeB;
-                    g_NwbPhysicsWarmCacheBuffers[warmNextSlot][slot].keyMeta.z = ptCount;
+                    g_NwbPhysicsWarmCacheBuffers[warmNextSlot][slot].keyMeta.z = asuint(imp.frictionTwistRollX.z);
                     g_NwbPhysicsWarmCacheBuffers[warmNextSlot][slot].featureIds = feat;
                     g_NwbPhysicsWarmCacheBuffers[warmNextSlot][slot].normalImpulses = imp.normalImpulses;
-                    g_NwbPhysicsWarmCacheBuffers[warmNextSlot][slot].fricTwist = float4(imp.frictionTwistRollX.x, imp.frictionTwistRollX.y, imp.frictionTwistRollX.z, 0.0f);
-                    g_NwbPhysicsWarmCacheBuffers[warmNextSlot][slot].rollingImpulsePad = float4(imp.frictionTwistRollX.w, imp.rollYZMaxApproach.x, imp.rollYZMaxApproach.y, 0.0f);
+                    const uint rollXYPacked = f32tof16(imp.frictionTwistRollX.w) | (f32tof16(imp.rollYZMaxApproach.x) << 16u);
+                    g_NwbPhysicsWarmCacheBuffers[warmNextSlot][slot].fricRoll = float4(imp.frictionTwistRollX.x, imp.frictionTwistRollX.y, asfloat(rollXYPacked), imp.rollYZMaxApproach.y);
                     warmInserted = true;
                     break;
                 }
@@ -353,7 +366,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
 
     if(mode == NWB_PHYSICS_RES_PREP_MODE_PROPAGATE_SLEEP_WAKE){
         const uint residentBodyCount = g_NwbPhysicsPushConstants.itemOffset;
-        const uint constraintOrJointSlot = g_NwbPhysicsPushConstants.slots0.x;
+        const uint constraintSlot = g_NwbPhysicsPushConstants.slots0.x;
         const uint bodyStateSlot = g_NwbPhysicsPushConstants.slots0.y;
         const uint bodyOutSlot = g_NwbPhysicsPushConstants.slots0.z;
         const uint bodyMaskWakeSlot = g_NwbPhysicsPushConstants.slots0.w;
@@ -373,14 +386,107 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
             if(isDyn && !isSlp)
                 initVal = canSleep ? asuint(max(boInit.positionSleepTime.w, 0.0f)) : 0u;
             g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + tid] = initVal;
-            if(isDyn && !isSlp && initVal > 0u)
+            if(isDyn && !isSlp && initVal > 0u){
                 g_NwbPhysicsUintBuffers[prepCountersSlot][36u] = 1u;
+                const uint colorIndirectSlot = g_NwbPhysicsPushConstants.slots1.y;
+                if(colorIndirectSlot != NWB_PHYSICS_INVALID_INDEX){
+                    const uint maxPairs = asuint(g_NwbPhysicsPushConstants.invDeltaTime);
+                    const uint jointCount = asuint(g_NwbPhysicsPushConstants.deltaTime);
+                    const uint contactCount = (constraintSlot != NWB_PHYSICS_INVALID_INDEX)
+                        ? min(g_NwbPhysicsUintBuffers[prepCountersSlot][2u], maxPairs)
+                        : 0u;
+                    const uint totalEdges = contactCount + jointCount;
+                    uint sleepHopGroups = 0u;
+                    if(totalEdges > 0u)
+                        sleepHopGroups = ((maxPairs + jointCount) <= 512u) ? 1u : ((totalEdges + NWB_PHYSICS_WORKGROUP_SIZE - 1u) / NWB_PHYSICS_WORKGROUP_SIZE);
+                    g_NwbPhysicsUintBuffers[colorIndirectSlot][NWB_PHYSICS_RES_INDIRECT_SLEEP_HOP_SLOT * 3u + 0u] = sleepHopGroups;
+                }
+            }
             return;
         }
 
-        const bool isJointEdge = (flags & 2u) != 0u;
+        const uint jointConstraintSlot = g_NwbPhysicsPushConstants.slots1.y;
+        const uint contactCount = (constraintSlot != NWB_PHYSICS_INVALID_INDEX)
+            ? min(g_NwbPhysicsUintBuffers[prepCountersSlot][2u], g_NwbPhysicsPushConstants.itemCount)
+            : 0u;
+        const uint jointCount = (jointConstraintSlot != NWB_PHYSICS_INVALID_INDEX)
+            ? asuint(g_NwbPhysicsPushConstants.deltaTime)
+            : 0u;
+        const uint totalEdges = contactCount + jointCount;
         const bool sleepCoherency = (flags & 1u) != 0u;
-        const uint hopIdx = flags >> 4u;
+
+        if((flags & 16u) != 0u){
+            if(totalEdges == 0u || (sleepCoherency && g_NwbPhysicsUintBuffers[prepCountersSlot][36u] == 0u))
+                return;
+            [loop] for(uint hop = 0u; hop < 16u; ++hop){
+                if(localTid == 0u)
+                    s_WakeSleepHopChanged = 0u;
+                GroupMemoryBarrierWithGroupSync();
+
+                [loop] for(uint edgeIdx = localTid; edgeIdx < totalEdges; edgeIdx += NWB_PHYSICS_WORKGROUP_SIZE){
+                    uint slotA = NWB_PHYSICS_INVALID_INDEX;
+                    uint slotB = NWB_PHYSICS_INVALID_INDEX;
+                    if(edgeIdx < contactCount){
+                        const uint4 cMeta = g_NwbPhysicsContactConstraintBuffers[constraintSlot][edgeIdx].indicesCountFlags;
+                        if(cMeta.z == 0u)
+                            continue;
+                        slotA = cMeta.x;
+                        slotB = cMeta.y;
+                    }
+                    else{
+                        const uint4 jMeta = g_NwbPhysicsJointConstraintBuffers[jointConstraintSlot][edgeIdx - contactCount].indicesTypeFlags;
+                        if((jMeta.w & NWB_PHYSICS_JOINT_FLAG_BROKEN) != 0u)
+                            continue;
+                        slotA = jMeta.x;
+                        slotB = jMeta.y;
+                    }
+                    if(slotA >= residentBodyCount || slotB >= residentBodyCount || slotA == slotB)
+                        continue;
+
+                    if(sleepCoherency){
+                        const uint tA = g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA];
+                        const uint tB = g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB];
+                        if(tA == 0xffffffffu || tB == 0xffffffffu)
+                            continue;
+                        const uint tMin = min(tA, tB);
+                        if(tMin < tA){
+                            InterlockedMin(g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA], tMin);
+                            InterlockedOr(s_WakeSleepHopChanged, 1u);
+                        }
+                        if(tMin < tB){
+                            InterlockedMin(g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB], tMin);
+                            InterlockedOr(s_WakeSleepHopChanged, 1u);
+                        }
+                    }
+                    else{
+                        const uint flagsA = asuint(g_NwbPhysicsBodyStateBuffers[bodyStateSlot][slotA].deltaPositionFlags.w);
+                        const uint flagsB = asuint(g_NwbPhysicsBodyStateBuffers[bodyStateSlot][slotB].deltaPositionFlags.w);
+                        const bool dynA = (flagsA & NWB_PHYSICS_BODY_FLAG_DYNAMIC) != 0u;
+                        const bool dynB = (flagsB & NWB_PHYSICS_BODY_FLAG_DYNAMIC) != 0u;
+                        if(!dynA && !dynB)
+                            continue;
+                        const bool awakeA = ((flagsA & NWB_PHYSICS_BODY_FLAG_SLEEPING) == 0u) || (dynA && g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA] != 0u);
+                        const bool awakeB = ((flagsB & NWB_PHYSICS_BODY_FLAG_SLEEPING) == 0u) || (dynB && g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB] != 0u);
+                        if(awakeA && dynB && !awakeB){
+                            g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotB] = 1u;
+                            g_NwbPhysicsUintBuffers[prepCountersSlot][35u] = 1u;
+                            InterlockedOr(s_WakeSleepHopChanged, 1u);
+                        }
+                        else if(awakeB && dynA && !awakeA){
+                            g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + slotA] = 1u;
+                            g_NwbPhysicsUintBuffers[prepCountersSlot][35u] = 1u;
+                            InterlockedOr(s_WakeSleepHopChanged, 1u);
+                        }
+                    }
+                }
+                AllMemoryBarrierWithGroupSync();
+                if(s_WakeSleepHopChanged == 0u)
+                    break;
+            }
+            return;
+        }
+
+        const uint hopIdx = flags >> 5u;
         if(sleepCoherency){
             if(g_NwbPhysicsUintBuffers[prepCountersSlot][36u] < (hopIdx + 1u))
                 return;
@@ -388,27 +494,24 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         else if(hopIdx > 0u && g_NwbPhysicsUintBuffers[prepCountersSlot][37u] < hopIdx){
             return;
         }
-        const uint edgeCount = isJointEdge
-            ? g_NwbPhysicsPushConstants.itemCount
-            : min(g_NwbPhysicsUintBuffers[prepCountersSlot][2u], g_NwbPhysicsPushConstants.itemCount);
-        if(tid >= edgeCount)
+        if(tid >= totalEdges)
             return;
 
         uint slotA = NWB_PHYSICS_INVALID_INDEX;
         uint slotB = NWB_PHYSICS_INVALID_INDEX;
-        if(isJointEdge){
-            const uint4 jMeta = g_NwbPhysicsJointConstraintBuffers[constraintOrJointSlot][tid].indicesTypeFlags;
-            if((jMeta.w & NWB_PHYSICS_JOINT_FLAG_BROKEN) != 0u)
-                return;
-            slotA = jMeta.x;
-            slotB = jMeta.y;
-        }
-        else{
-            const uint4 cMeta = g_NwbPhysicsContactConstraintBuffers[constraintOrJointSlot][tid].indicesCountFlags;
+        if(tid < contactCount){
+            const uint4 cMeta = g_NwbPhysicsContactConstraintBuffers[constraintSlot][tid].indicesCountFlags;
             if(cMeta.z == 0u)
                 return;
             slotA = cMeta.x;
             slotB = cMeta.y;
+        }
+        else{
+            const uint4 jMeta = g_NwbPhysicsJointConstraintBuffers[jointConstraintSlot][tid - contactCount].indicesTypeFlags;
+            if((jMeta.w & NWB_PHYSICS_JOINT_FLAG_BROKEN) != 0u)
+                return;
+            slotA = jMeta.x;
+            slotB = jMeta.y;
         }
         if(slotA >= residentBodyCount || slotB >= residentBodyCount || slotA == slotB)
             return;
@@ -574,6 +677,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
                         }
 
                         const uint kParallelColorMask = (1u << NWB_PHYSICS_OVERFLOW_COLOR_INDEX) - 1u;
+                        const uint colorRot = tid & 3u;
                         if(dynA && dynB && slotA != slotB){
                             const uint firstSlot = min(slotA, slotB);
                             const uint secondSlot = max(slotA, slotB);
@@ -582,7 +686,8 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
                                 const uint candMask = (~(g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][firstSlot] | g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][secondSlot] | triedMask)) & kParallelColorMask;
                                 if(candMask == 0u)
                                     break;
-                                const uint c = firstbitlow(candMask);
+                                const uint rotMask = ((candMask >> colorRot) | (candMask << (NWB_PHYSICS_OVERFLOW_COLOR_INDEX - colorRot))) & kParallelColorMask;
+                                const uint c = (firstbitlow(rotMask) + colorRot) % NWB_PHYSICS_OVERFLOW_COLOR_INDEX;
                                 const uint bit = 1u << c;
                                 triedMask |= bit;
                                 uint prevFirst = 0u;
@@ -606,7 +711,8 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
                                 const uint candMask = (~knownUsed) & kParallelColorMask;
                                 if(candMask == 0u)
                                     break;
-                                const uint c = firstbitlow(candMask);
+                                const uint rotMask = ((candMask >> colorRot) | (candMask << (NWB_PHYSICS_OVERFLOW_COLOR_INDEX - colorRot))) & kParallelColorMask;
+                                const uint c = (firstbitlow(rotMask) + colorRot) % NWB_PHYSICS_OVERFLOW_COLOR_INDEX;
                                 const uint bit = 1u << c;
                                 uint prevS = 0u;
                                 InterlockedOr(g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][singleSlot], bit, prevS);
@@ -634,12 +740,16 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
     }
     GroupMemoryBarrierWithGroupSync();
 
-    uint localRawOff = 0u;
+    const uint waveRawCount = WaveActiveCountBits(emitConstraint);
+    const uint waveRawPrefix = WavePrefixCountBits(emitConstraint);
+    uint waveRawBase = 0u;
+    if(waveRawCount > 0u && WaveIsFirstLane())
+        InterlockedAdd(s_GroupRawCount, waveRawCount, waveRawBase);
+    waveRawBase = WaveReadLaneFirst(waveRawBase);
+    const uint localRawOff = waveRawBase + waveRawPrefix;
     uint localColorOff = 0u;
-    if(emitConstraint){
-        InterlockedAdd(s_GroupRawCount, 1u, localRawOff);
+    if(emitConstraint)
         InterlockedAdd(s_ColorCounts[chosenColor], 1u, localColorOff);
-    }
     GroupMemoryBarrierWithGroupSync();
 
     if(s_GroupRawCount == 0u)
@@ -764,23 +874,25 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         float auxScale2 = 1.0f;
         float tanVel1 = tangentSpeed;
         float tanVel2 = 0.0f;
-        nwbPhysicsResolveContactFrictionBasisAndSurfaceVel(
-            g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeA],
-            g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeB],
-            matFA,
-            matFB,
-            rotA,
-            rotB,
-            fricMode,
-            n,
-            tangentSpeed,
-            t1,
-            t2,
-            auxScale1,
-            auxScale2,
-            tanVel1,
-            tanVel2
-        );
+        if(((matFA | matFB) & (NWB_PHYSICS_MAT_FLAG_HAS_ANISO_FRICTION | NWB_PHYSICS_MAT_FLAG_HAS_SURFACE_VELOCITY)) != 0u){
+            nwbPhysicsResolveContactFrictionBasisAndSurfaceVel(
+                g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeA],
+                g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeB],
+                matFA,
+                matFB,
+                rotA,
+                rotB,
+                fricMode,
+                n,
+                tangentSpeed,
+                t1,
+                t2,
+                auxScale1,
+                auxScale2,
+                tanVel1,
+                tanVel2
+            );
+        }
 
         uint auxFlags = 0u;
         float4 auxRollM0 = float4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -809,11 +921,11 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
             [loop] for(uint p = 0u; p < NWB_PHYSICS_GPU_WARM_CACHE_MAX_PROBE; ++p){
                 const uint slot = (baseSlot + p) & warmMask;
                 const uint4 km = g_NwbPhysicsWarmCacheBuffers[warmPrevSlot][slot].keyMeta;
-                if((km.w >> 2u) != prevWarmGen)
+                if((km.w >> 5u) != prevWarmGen)
                     break;
                 if(((km.x == shapeA && km.y == shapeB) || (km.x == shapeB && km.y == shapeA)) && ((km.w >> 1u) & 1u) == manifoldSubKey){
                     const NwbPhysicsGpuWarmCacheEntry ce = g_NwbPhysicsWarmCacheBuffers[warmPrevSlot][slot];
-                    const uint cCount = min(km.z, NWB_PHYSICS_MAX_MANIFOLD_POINTS);
+                    const uint cCount = min((km.w >> 2u) & 7u, NWB_PHYSICS_MAX_MANIFOLD_POINTS);
                     [loop] for(uint i = 0u; i < pointCount; ++i){
                         [loop] for(uint j = 0u; j < cCount; ++j){
                             if(featArr[i] == ce.featureIds[j]){
@@ -823,9 +935,10 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
                         }
                     }
                     const float signFlip = (km.x == shapeA) ? 1.0f : -1.0f;
-                    cachedFric = ce.fricTwist.xy * signFlip;
-                    cachedTwist = ce.fricTwist.z * signFlip;
-                    cachedRoll = ce.rollingImpulsePad.xyz * signFlip;
+                    cachedFric = ce.fricRoll.xy * signFlip;
+                    cachedTwist = asfloat(km.z) * signFlip;
+                    const uint rollXYPacked = asuint(ce.fricRoll.z);
+                    cachedRoll = float3(f16tof32(rollXYPacked & 0xffffu), f16tof32(rollXYPacked >> 16u), ce.fricRoll.w) * signFlip;
                     break;
                 }
             }
@@ -941,7 +1054,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         gc.normalMasses = normMassArr;
 
         g_NwbPhysicsContactConstraintBuffers[rawConstraintSlot][rawIdx] = gc;
-        g_NwbPhysicsFloat4Buffers[rawMetaFeatSlot][rawIdx * 2u + 0u] = asfloat(uint4(chosenColor | (manifoldSubKey << 31u), colorLocalIdx, shapeA, shapeB));
+        g_NwbPhysicsFloat4Buffers[rawMetaFeatSlot][rawIdx * 2u + 0u] = asfloat(uint4(chosenColor | ((pointCount & 7u) << 28u) | (manifoldSubKey << 31u), colorLocalIdx, shapeA, shapeB));
         g_NwbPhysicsFloat4Buffers[rawMetaFeatSlot][rawIdx * 2u + 1u] = asfloat(uint4(featArr[0], featArr[1], featArr[2], featArr[3]));
     }
 }

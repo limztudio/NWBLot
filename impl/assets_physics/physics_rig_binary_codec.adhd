@@ -108,8 +108,8 @@ class SoftBodyPayloadHeaderBinary{
     public f32 pressureCompliance = 0.0f;
     public f32 shapeMatchingStiffness = 0.0f;
     public f32 impactEventThreshold = 0.02f;
-    public u32 reserved0 = 0u;
-    public u32 reserved1 = 0u;
+    public f32 shapeMatchingCompliance = 0.0f;
+    public u32 shapeMatchClusterCount = 0u;
     public u32 reserved2 = 0u;
     public u32 reserved3 = 0u;
     public u32 reserved4 = 0u;
@@ -133,6 +133,10 @@ class SoftBodyDistanceBinary{
     public u32 p1 = 0u;
     public f32 restLength = 0.0f;
     public f32 compliance = 0.0f;
+    public f32 plasticYield = 0.0f;
+    public f32 plasticCreep = 0.0f;
+    public f32 plasticMaxStrain = 0.5f;
+    public f32 initialRestLength = 0.0f;
 }
 
 [serialize]
@@ -143,7 +147,14 @@ class SoftBodyDihedralBendingBinary{
     public u32 p3 = 0u;
     public f32 restAngle = 0.0f;
     public f32 compliance = 1.0e-3f;
-    public u64 reserved0 = 0u;
+    public f32 plasticYield = 0.0f;
+    public f32 plasticCreep = 0.0f;
+    public f32 plasticMaxStrain = 0.5f;
+    public f32 initialRestAngle = 0.0f;
+    public u8 hasInitialRestAngle = 0u;
+    public u8 reserved0 = 0u;
+    public u16 reserved1 = 0u;
+    public u32 reserved2 = 0u;
 }
 
 [serialize]
@@ -178,7 +189,19 @@ class SoftBodyAnisotropicBinary{
     public f32 warpStiffness = 100.0f;
     public f32 weftStiffness = 100.0f;
     public f32 shearStiffness = 50.0f;
+    public f32 plasticYield = 0.0f;
+    public f32 plasticCreep = 0.0f;
+    public f32 plasticMaxStrain = 0.5f;
+    public f32 initialRestArea = 0.0f;
     public u32 reserved0 = 0u;
+}
+
+[serialize]
+class SoftBodyShapeMatchClusterBinaryHeader{
+    public u32 particleIndexCount = 0u;
+    public u32 restLocalPosCount = 0u;
+    public f32 stiffness = 0.5f;
+    public f32 compliance = 0.0f;
 }
 
 [serialize]
@@ -235,6 +258,9 @@ class SoftBodyTetBindWeightBinary{
 const u8 s_RagdollFlagEnableSelfCollision = 0x01u;
 const u8 s_RagdollFlagAutoExcludeInitialOverlaps = 0x02u;
 const u8 s_RagdollFlagUseBoxForRoot = 0x04u;
+const u8 s_RagdollFlagEnableActiveBalance = 0x08u;
+const u8 s_RagdollFlagBalanceVerticalOnly = 0x10u;
+const u8 s_RagdollAllFlagsMask = 0x1fu;
 
 [serialize]
 class RagdollPayloadHeaderBinary{
@@ -249,6 +275,14 @@ class RagdollPayloadHeaderBinary{
     public f32 defaultDensity = 1000.0f;
     public f32 defaultSwingLimit = 0.7f;
     public f32 driveStrengthMultiplier = 1.0f;
+    public f32 balanceComStiffness = 45.0f;
+    public f32 balanceComDamping = 10.0f;
+    public f32 balanceMaxTorque = 150.0f;
+    public f32 balanceSupportRadius = 0.2f;
+    public f32 balanceMinSupportNormalDot = 0.5f;
+    public f32 balanceChainTorqueFraction = 0.5f;
+    public f32 balanceGetUpBlendRate = 2.0f;
+    public f32 balanceFallenUpDotThreshold = 0.35f;
     public u8 mode = cast<u8>(RagdollMode::Joints);
     public u8 flags = 0u;
     public u16 reserved0 = 0u;
@@ -395,7 +429,8 @@ const u16 s_ArticulationLinkFlagEnableDrive = 0x0004u;
 const u16 s_ArticulationLinkFlagUseImplicitDrive = 0x0008u;
 const u16 s_ArticulationLinkFlagUseEllipticConeLimit = 0x0010u;
 const u16 s_ArticulationLinkFlagUseQuatDrive = 0x0020u;
-const u16 s_ArticulationLinkAllFlagsMask = 0x003fu;
+const u16 s_ArticulationLinkFlagFloatingRoot = 0x0040u;
+const u16 s_ArticulationLinkAllFlagsMask = 0x007fu;
 
 [serialize]
 class ArticulationLinkFullBinary{
@@ -416,6 +451,7 @@ class ArticulationLinkFullBinary{
     public f32x4 driveMaxForce3(1.0e6f, 1.0e6f, 1.0e6f, 0.0f);
     public f32x4 armature(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 driveTargetQuat(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 maxVelocity3(0.0f, 0.0f, 0.0f, 0.0f);
     public u32 parentIndex = s_NullIndex;
     public f32 mass = 1.0f;
     public f32 inertiaM00 = 0.0f;
@@ -515,7 +551,8 @@ const u8 s_VehicleWheelFullFlagSteerable = 0x01u;
 const u8 s_VehicleWheelFullFlagDriven = 0x02u;
 const u8 s_VehicleWheelFullFlagHandbrake = 0x04u;
 const u8 s_VehicleWheelFullFlagAttachedToTrailer = 0x08u;
-const u8 s_VehicleWheelFullAllFlagsMask = 0x0fu;
+const u8 s_VehicleWheelFullFlagEnableThermalWear = 0x10u;
+const u8 s_VehicleWheelFullAllFlagsMask = 0x1fu;
 
 [serialize]
 class VehiclePayloadHeaderBinary{
@@ -525,7 +562,8 @@ class VehiclePayloadHeaderBinary{
     public f32x4 trailerLocalHitchChassis(0.0f, 0.0f, -2.0f, 0.0f);
     public f32x4 trailerLocalHitchTrailer(0.0f, 0.0f, 2.0f, 0.0f);
     public PhysicsFilterBinary queryFilter;
-    public Array<f32, 6u> forwardGearRatios;
+    public Array<f32, s_MaxVehicleForwardGears> forwardGearRatios;
+    public Array<f32, s_MaxVehicleAxles> axleTorqueSplits;
     public u32 wheelCount = 0u;
     public u32 torqueCurvePointCount = 0u;
     public u32 gearCount = 5u;
@@ -546,6 +584,8 @@ class VehiclePayloadHeaderBinary{
     public f32 torqueConverterStallRpm = 2200.0f;
     public f32 torqueConverterMaxTorqueRatio = 1.6f;
     public f32 engineInertia = 0.35f;
+    public f32 engineBrakingTorque = 0.0f;
+    public f32 stallRpm = 0.0f;
     public f32 dragCoeff = 0.35f;
     public f32 downforceCoeff = 0.25f;
     public f32 frontalArea = 2.2f;
@@ -572,7 +612,6 @@ class VehiclePayloadHeaderBinary{
     public u8 axleDifferentialMode = cast<u8>(VehicleDifferentialMode::LimitedSlip);
     public u8 reserved0 = 0u;
     public u16 reserved1 = 0u;
-    public u64 reserved2 = 0u;
 }
 
 [serialize]
@@ -613,14 +652,20 @@ class VehicleWheelFullBinary{
     public f32 relaxationLengthLat = 0.2f;
     public f32 selfAligningTrail = 0.03f;
     public f32 antiRollStiffness = 8000.0f;
+    public f32 camberGainPerMeter = 0.0f;
+    public f32 toeGainPerMeter = 0.0f;
+    public f32 casterAngleRad = 0.0f;
+    public f32 sidewallStiffness = 0.0f;
+    public f32 optimalTireTemp = 85.0f;
+    public f32 tireHeatRate = 0.015f;
+    public f32 tireCoolRate = 0.08f;
+    public f32 tireWearRate = 0.0005f;
     public i32 axleIndex = -1;
     public i32 antiRollPairIndex = -1;
     public i32 trackSide = 0;
     public u8 wheelCastMode = cast<u8>(VehicleWheelCastMode::Raycast);
     public u8 flags = 0u;
     public u16 reserved0 = 0u;
-    public u32 reserved1 = 0u;
-    public u32 reserved2 = 0u;
 }
 
 [serialize]
@@ -993,6 +1038,7 @@ class PhysicsRigBinaryCodec{
             || !IsFinite(VectorSingle(sb.tearStrainThreshold, sb.selfCollisionRadius, sb.selfCollisionStiffness, sb.selfCollisionFriction))
             || !IsFinite(VectorSingle(sb.inertialBlendFactor, sb.sleepLinearThreshold, sb.sleepTimeThreshold, sb.pressureCoeff))
             || !IsFinite(VectorSingle(sb.restSurfaceVolume, sb.pressureCompliance, sb.shapeMatchingStiffness, sb.impactEventThreshold))
+            || !IsFinite(VectorSingle(sb.shapeMatchingCompliance))
             || sb.particleRadius < 0.0f
             || sb.damping < 0.0f
             || sb.aerodynamicDrag < 0.0f
@@ -1005,6 +1051,7 @@ class PhysicsRigBinaryCodec{
             || sb.sleepTimeThreshold < 0.0f
             || sb.pressureCompliance < 0.0f
             || sb.shapeMatchingStiffness < 0.0f
+            || sb.shapeMatchingCompliance < 0.0f
             || sb.impactEventThreshold < 0.0f
             || sb.subSteps < 1u
             || sb.solverIterations < 1u
@@ -1025,7 +1072,8 @@ class PhysicsRigBinaryCodec{
                 && sb.goalConstraints.empty()
                 && sb.cageBinding.bindings.empty()
                 && sb.restLocalPositions.empty()
-                && sb.particleSourceIndices.empty();
+                && sb.particleSourceIndices.empty()
+                && sb.shapeMatchClusters.empty();
         }
 
         const usize pCount = sb.particles.size();
@@ -1042,7 +1090,13 @@ class PhysicsRigBinaryCodec{
         }
         for(usize di = 0u; di < sb.distanceConstraints.size(); ++di){
             in SoftBodyDistanceConstraint c = sb.distanceConstraints[di];
-            if(cast<usize>(c.p0) >= pCount || cast<usize>(c.p1) >= pCount || !IsFinite(VectorSingle(c.restLength, c.compliance)) || c.restLength < 0.0f || c.compliance < 0.0f)
+            if(
+                cast<usize>(c.p0) >= pCount || cast<usize>(c.p1) >= pCount
+                || !IsFinite(VectorSingle(c.restLength, c.compliance, c.plasticYield, c.plasticCreep))
+                || !IsFinite(VectorSingle(c.plasticMaxStrain, c.initialRestLength, 0.0f, 0.0f))
+                || c.restLength < 0.0f || c.compliance < 0.0f
+                || c.plasticYield < 0.0f || c.plasticCreep < 0.0f || c.plasticMaxStrain < 0.0f || c.initialRestLength < 0.0f
+            )
                 return false;
         }
         for(usize bi = 0u; bi < sb.bendingConstraints.size(); ++bi){
@@ -1052,7 +1106,12 @@ class PhysicsRigBinaryCodec{
         }
         for(usize dbi = 0u; dbi < sb.dihedralBendingConstraints.size(); ++dbi){
             in SoftBodyDihedralBendingConstraint c = sb.dihedralBendingConstraints[dbi];
-            if(cast<usize>(c.p0) >= pCount || cast<usize>(c.p1) >= pCount || cast<usize>(c.p2) >= pCount || cast<usize>(c.p3) >= pCount || !IsFinite(VectorSingle(c.restAngle, c.compliance)) || c.compliance < 0.0f)
+            if(
+                cast<usize>(c.p0) >= pCount || cast<usize>(c.p1) >= pCount || cast<usize>(c.p2) >= pCount || cast<usize>(c.p3) >= pCount
+                || !IsFinite(VectorSingle(c.restAngle, c.compliance, c.plasticYield, c.plasticCreep))
+                || !IsFinite(VectorSingle(c.plasticMaxStrain, c.initialRestAngle, 0.0f, 0.0f))
+                || c.compliance < 0.0f || c.plasticYield < 0.0f || c.plasticCreep < 0.0f || c.plasticMaxStrain < 0.0f
+            )
                 return false;
         }
         const usize vCount = sb.volumeConstraints.size();
@@ -1074,8 +1133,10 @@ class PhysicsRigBinaryCodec{
             if(
                 cast<usize>(ac.p0) >= pCount || cast<usize>(ac.p1) >= pCount || cast<usize>(ac.p2) >= pCount
                 || !IsFinite(VectorSingle(ac.restArea, ac.warpStiffness, ac.weftStiffness, ac.shearStiffness))
+                || !IsFinite(VectorSingle(ac.plasticYield, ac.plasticCreep, ac.plasticMaxStrain, ac.initialRestArea))
                 || !IsFinite(VectorSingle(ac.uvInvRow0)) || !IsFinite(VectorSingle(ac.uvInvRow1))
                 || ac.restArea < 0.0f || ac.warpStiffness < 0.0f || ac.weftStiffness < 0.0f || ac.shearStiffness < 0.0f
+                || ac.plasticYield < 0.0f || ac.plasticCreep < 0.0f || ac.plasticMaxStrain < 0.0f || ac.initialRestArea < 0.0f
             )
                 return false;
         }
@@ -1119,6 +1180,19 @@ class PhysicsRigBinaryCodec{
         }
         if(!sb.particleSourceIndices.empty() && sb.particleSourceIndices.size() != pCount)
             return false;
+        for(usize ci = 0u; ci < sb.shapeMatchClusters.size(); ++ci){
+            in SoftBodyShapeMatchCluster cl = sb.shapeMatchClusters[ci];
+            if(
+                !IsFinite(VectorSingle(cl.stiffness, cl.compliance))
+                || cl.stiffness < 0.0f || cl.compliance < 0.0f
+                || cl.restLocalPositions.size() != cl.particleIndices.size()
+            )
+                return false;
+            for(usize k = 0u; k < cl.particleIndices.size(); ++k){
+                if(cast<usize>(cl.particleIndices[k]) >= pCount || !IsValidPositionVec3(VectorSingle(cl.restLocalPositions[k])))
+                    return false;
+            }
+        }
         return true;
     }
 
@@ -1145,10 +1219,11 @@ class PhysicsRigBinaryCodec{
             || sb.cageBinding.bindings.size() > cast<usize>(u32.max)
             || sb.restLocalPositions.size() > cast<usize>(u32.max)
             || sb.particleSourceIndices.size() > cast<usize>(u32.max)
+            || sb.shapeMatchClusters.size() > cast<usize>(u32.max)
         )
             return false;
         outBytes = size_of<SoftBodyPayloadHeaderBinary>();
-        return this.addPayloadItemsBytes(outBytes, sb.particles.size(), size_of<SoftBodyParticleBinary>())
+        const b8 baseOk = this.addPayloadItemsBytes(outBytes, sb.particles.size(), size_of<SoftBodyParticleBinary>())
             && this.addPayloadItemsBytes(outBytes, sb.distanceConstraints.size(), size_of<SoftBodyDistanceBinary>())
             && this.addPayloadItemsBytes(outBytes, sb.bendingConstraints.size(), size_of<SoftBodyDistanceBinary>())
             && this.addPayloadItemsBytes(outBytes, sb.dihedralBendingConstraints.size(), size_of<SoftBodyDihedralBendingBinary>())
@@ -1162,6 +1237,20 @@ class PhysicsRigBinaryCodec{
             && this.addPayloadItemsBytes(outBytes, sb.cageBinding.bindings.size(), size_of<SoftBodyTetBindWeightBinary>())
             && this.addPayloadItemsBytes(outBytes, sb.restLocalPositions.size(), size_of<f32x4>())
             && this.addPayloadItemsBytes(outBytes, sb.particleSourceIndices.size(), size_of<u32>());
+        if(!baseOk)
+            return false;
+        for(usize ci = 0u; ci < sb.shapeMatchClusters.size(); ++ci){
+            in SoftBodyShapeMatchCluster cl = sb.shapeMatchClusters[ci];
+            if(cl.particleIndices.size() > cast<usize>(u32.max) || cl.restLocalPositions.size() > cast<usize>(u32.max))
+                return false;
+            if(
+                !this.addPayloadBytes(outBytes, size_of<SoftBodyShapeMatchClusterBinaryHeader>())
+                || !this.addPayloadItemsBytes(outBytes, cl.particleIndices.size(), size_of<u32>())
+                || !this.addPayloadItemsBytes(outBytes, cl.restLocalPositions.size(), size_of<f32x4>())
+            )
+                return false;
+        }
+        return true;
     }
 
     public b8 appendSoftBodyPayload(in SoftBody sb, mut Vector<u8> outBinary)const{
@@ -1220,6 +1309,8 @@ class PhysicsRigBinaryCodec{
         hdr.pressureCompliance = sb.pressureCompliance;
         hdr.shapeMatchingStiffness = sb.shapeMatchingStiffness;
         hdr.impactEventThreshold = sb.impactEventThreshold;
+        hdr.shapeMatchingCompliance = sb.shapeMatchingCompliance;
+        hdr.shapeMatchClusterCount = cast<u32>(sb.shapeMatchClusters.size());
         AppendPOD(outBinary, hdr);
 
         for(usize i = 0u; i < sb.particles.size(); ++i){
@@ -1240,6 +1331,10 @@ class PhysicsRigBinaryCodec{
             dbin.p1 = dc.p1;
             dbin.restLength = dc.restLength;
             dbin.compliance = dc.compliance;
+            dbin.plasticYield = dc.plasticYield;
+            dbin.plasticCreep = dc.plasticCreep;
+            dbin.plasticMaxStrain = dc.plasticMaxStrain;
+            dbin.initialRestLength = dc.initialRestLength;
             AppendPOD(outBinary, dbin);
         }
         for(usize i = 0u; i < sb.bendingConstraints.size(); ++i){
@@ -1260,6 +1355,12 @@ class PhysicsRigBinaryCodec{
             dbbin.p3 = dbc.p3;
             dbbin.restAngle = dbc.restAngle;
             dbbin.compliance = dbc.compliance;
+            dbbin.plasticYield = dbc.plasticYield;
+            dbbin.plasticCreep = dbc.plasticCreep;
+            dbbin.plasticMaxStrain = dbc.plasticMaxStrain;
+            dbbin.initialRestAngle = dbc.initialRestAngle;
+            if(dbc.hasInitialRestAngle)
+                dbbin.hasInitialRestAngle = 1u;
             AppendPOD(outBinary, dbbin);
         }
         for(usize i = 0u; i < sb.volumeConstraints.size(); ++i){
@@ -1295,6 +1396,10 @@ class PhysicsRigBinaryCodec{
             abin.warpStiffness = ac.warpStiffness;
             abin.weftStiffness = ac.weftStiffness;
             abin.shearStiffness = ac.shearStiffness;
+            abin.plasticYield = ac.plasticYield;
+            abin.plasticCreep = ac.plasticCreep;
+            abin.plasticMaxStrain = ac.plasticMaxStrain;
+            abin.initialRestArea = ac.initialRestArea;
             AppendPOD(outBinary, abin);
         }
         for(usize i = 0u; i < sb.tetherConstraints.size(); ++i){
@@ -1350,7 +1455,22 @@ class PhysicsRigBinaryCodec{
         }
         if(!AppendBinaryVectorPayload(outBinary, sb.restLocalPositions).has_value())
             return false;
-        return AppendBinaryVectorPayload(outBinary, sb.particleSourceIndices).has_value();
+        if(!AppendBinaryVectorPayload(outBinary, sb.particleSourceIndices).has_value())
+            return false;
+        for(usize ci = 0u; ci < sb.shapeMatchClusters.size(); ++ci){
+            in SoftBodyShapeMatchCluster cl = sb.shapeMatchClusters[ci];
+            SoftBodyShapeMatchClusterBinaryHeader ch;
+            ch.particleIndexCount = cast<u32>(cl.particleIndices.size());
+            ch.restLocalPosCount = cast<u32>(cl.restLocalPositions.size());
+            ch.stiffness = cl.stiffness;
+            ch.compliance = cl.compliance;
+            AppendPOD(outBinary, ch);
+            if(!AppendBinaryVectorPayload(outBinary, cl.particleIndices).has_value())
+                return false;
+            if(!AppendBinaryVectorPayload(outBinary, cl.restLocalPositions).has_value())
+                return false;
+        }
+        return true;
     }
 
     public Expected<SoftBody> readSoftBodyPayload(in Span<u8> binary, mut usize cursor, in b8 allowEmpty)const{
@@ -1359,9 +1479,7 @@ class PhysicsRigBinaryCodec{
             return MakeUnexpected(Failure());
         in SoftBodyPayloadHeaderBinary hdr = hdrRes.value();
         if(
-            hdr.reserved0 != 0u
-            || hdr.reserved1 != 0u
-            || hdr.reserved2 != 0u
+            hdr.reserved2 != 0u
             || hdr.reserved3 != 0u
             || hdr.reserved4 != 0u
             || (hdr.flags & ~s_SoftBodyPayloadAllFlagsMask) != 0u
@@ -1382,7 +1500,8 @@ class PhysicsRigBinaryCodec{
             + cast<u64>(hdr.goalCount) * cast<u64>(size_of<SoftBodyGoalBinary>())
             + cast<u64>(hdr.cageBindCount) * cast<u64>(size_of<SoftBodyTetBindWeightBinary>())
             + cast<u64>(hdr.restLocalPosCount) * cast<u64>(size_of<f32x4>())
-            + cast<u64>(hdr.particleSourceIdxCount) * cast<u64>(size_of<u32>());
+            + cast<u64>(hdr.particleSourceIdxCount) * cast<u64>(size_of<u32>())
+            + cast<u64>(hdr.shapeMatchClusterCount) * cast<u64>(size_of<SoftBodyShapeMatchClusterBinaryHeader>());
         if(expectedBytes > cast<u64>(binary.size() - cursor))
             return MakeUnexpected(Failure());
 
@@ -1417,6 +1536,7 @@ class PhysicsRigBinaryCodec{
         sb.restSurfaceVolume = hdr.restSurfaceVolume;
         sb.pressureCompliance = hdr.pressureCompliance;
         sb.shapeMatchingStiffness = hdr.shapeMatchingStiffness;
+        sb.shapeMatchingCompliance = hdr.shapeMatchingCompliance;
         sb.impactEventThreshold = hdr.impactEventThreshold;
         sb.enableSelfCollision = (hdr.flags & s_SoftBodyPayloadFlagEnableSelfCollision) != 0u;
         sb.enableTriangleEdgeSelfCollision = (hdr.flags & s_SoftBodyPayloadFlagEnableTriEdgeSelfCollision) != 0u;
@@ -1453,6 +1573,10 @@ class PhysicsRigBinaryCodec{
             dc.p1 = dRes.value().p1;
             dc.restLength = dRes.value().restLength;
             dc.compliance = dRes.value().compliance;
+            dc.plasticYield = dRes.value().plasticYield;
+            dc.plasticCreep = dRes.value().plasticCreep;
+            dc.plasticMaxStrain = dRes.value().plasticMaxStrain;
+            dc.initialRestLength = dRes.value().initialRestLength;
             sb.distanceConstraints.push_back(dc);
         }
         sb.bendingConstraints.reserve(hdr.bendingCount);
@@ -1470,7 +1594,7 @@ class PhysicsRigBinaryCodec{
         sb.dihedralBendingConstraints.reserve(hdr.dihedralBendingCount);
         for(u32 i = 0u; i < hdr.dihedralBendingCount; ++i){
             const Expected<SoftBodyDihedralBendingBinary> dbRes = ReadPOD<SoftBodyDihedralBendingBinary>(binary, cursor);
-            if(!dbRes.has_value() || dbRes.value().reserved0 != 0u)
+            if(!dbRes.has_value() || dbRes.value().hasInitialRestAngle > 1u || dbRes.value().reserved0 != 0u || dbRes.value().reserved1 != 0u || dbRes.value().reserved2 != 0u)
                 return MakeUnexpected(Failure());
             SoftBodyDihedralBendingConstraint dbc;
             dbc.p0 = dbRes.value().p0;
@@ -1479,6 +1603,11 @@ class PhysicsRigBinaryCodec{
             dbc.p3 = dbRes.value().p3;
             dbc.restAngle = dbRes.value().restAngle;
             dbc.compliance = dbRes.value().compliance;
+            dbc.plasticYield = dbRes.value().plasticYield;
+            dbc.plasticCreep = dbRes.value().plasticCreep;
+            dbc.plasticMaxStrain = dbRes.value().plasticMaxStrain;
+            dbc.initialRestAngle = dbRes.value().initialRestAngle;
+            dbc.hasInitialRestAngle = (dbRes.value().hasInitialRestAngle != 0u);
             sb.dihedralBendingConstraints.push_back(dbc);
         }
         sb.volumeConstraints.reserve(hdr.volumeCount);
@@ -1520,6 +1649,10 @@ class PhysicsRigBinaryCodec{
             ac.shearStiffness = aRes.value().shearStiffness;
             ac.uvInvRow0 = aRes.value().uvInvRow0;
             ac.uvInvRow1 = aRes.value().uvInvRow1;
+            ac.plasticYield = aRes.value().plasticYield;
+            ac.plasticCreep = aRes.value().plasticCreep;
+            ac.plasticMaxStrain = aRes.value().plasticMaxStrain;
+            ac.initialRestArea = aRes.value().initialRestArea;
             sb.anisotropicConstraints.push_back(ac);
         }
         sb.tetherConstraints.reserve(hdr.tetherCount);
@@ -1595,6 +1728,20 @@ class PhysicsRigBinaryCodec{
             return MakeUnexpected(Failure());
         if(!ReadBinaryVectorPayload(binary, hdr.particleSourceIdxCount, cursor, sb.particleSourceIndices).has_value())
             return MakeUnexpected(Failure());
+        sb.shapeMatchClusters.reserve(hdr.shapeMatchClusterCount);
+        for(u32 ci = 0u; ci < hdr.shapeMatchClusterCount; ++ci){
+            const Expected<SoftBodyShapeMatchClusterBinaryHeader> chRes = ReadPOD<SoftBodyShapeMatchClusterBinaryHeader>(binary, cursor);
+            if(!chRes.has_value())
+                return MakeUnexpected(Failure());
+            SoftBodyShapeMatchCluster cl;
+            cl.stiffness = chRes.value().stiffness;
+            cl.compliance = chRes.value().compliance;
+            if(!ReadBinaryVectorPayload(binary, chRes.value().particleIndexCount, cursor, cl.particleIndices).has_value())
+                return MakeUnexpected(Failure());
+            if(!ReadBinaryVectorPayload(binary, chRes.value().restLocalPosCount, cursor, cl.restLocalPositions).has_value())
+                return MakeUnexpected(Failure());
+            sb.shapeMatchClusters.push_back(cl);
+        }
 
         if(!this.validSoftBodyData(sb, allowEmpty))
             return MakeUnexpected(Failure());
@@ -1683,6 +1830,7 @@ class PhysicsRigBinaryCodec{
         in Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs,
         in RagdollAutoGenParams autoGenParams,
         in f32 driveStrengthMultiplier,
+        in RagdollBalanceParams balanceParams,
         in Vector<b8> boneKinematicMask,
         in Vector<u32> boneJointIndices,
         in b8 allowEmptyBones
@@ -1700,6 +1848,16 @@ class PhysicsRigBinaryCodec{
             || autoGenParams.maxCapsuleRadius < autoGenParams.minCapsuleRadius
             || autoGenParams.defaultDensity <= 0.0f
             || autoGenParams.defaultSwingLimit < 0.0f
+            || !IsFinite(VectorSingle(balanceParams.comStiffness, balanceParams.comDamping, balanceParams.maxTorque, balanceParams.supportRadius))
+            || !IsFinite(VectorSingle(balanceParams.minSupportNormalDot, balanceParams.chainTorqueFraction, balanceParams.getUpBlendRate, balanceParams.fallenUpDotThreshold))
+            || balanceParams.comStiffness < 0.0f
+            || balanceParams.comDamping < 0.0f
+            || balanceParams.maxTorque < 0.0f
+            || balanceParams.supportRadius < 0.0f
+            || balanceParams.minSupportNormalDot < -1.0f || balanceParams.minSupportNormalDot > 1.0f
+            || balanceParams.chainTorqueFraction < 0.0f || balanceParams.chainTorqueFraction > 1.0f
+            || balanceParams.getUpBlendRate < 0.0f
+            || balanceParams.fallenUpDotThreshold < -1.0f || balanceParams.fallenUpDotThreshold > 1.0f
         )
             return false;
         if(bones.empty())
@@ -1813,6 +1971,7 @@ class PhysicsRigBinaryCodec{
             data.disabledSelfCollisionPairs,
             data.autoGenParams,
             data.driveStrengthMultiplier,
+            data.balanceParams,
             data.boneKinematicMask,
             data.boneJointIndices,
             allowEmptyBones
@@ -1872,11 +2031,13 @@ class PhysicsRigBinaryCodec{
         in Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs,
         in RagdollAutoGenParams autoGenParams,
         in f32 driveStrengthMultiplier,
+        in b8 enableActiveBalance,
+        in RagdollBalanceParams balanceParams,
         in Vector<b8> boneKinematicMask,
         in Vector<u32> boneJointIndices,
         mut Vector<u8> outBinary
     )const{
-        static_assert(size_of<RagdollPayloadHeaderBinary>() == 48u && size_of<RagdollBoneFullBinary>() == 624u && size_of<RagdollExtraShapeFullBinary>() == 256u && size_of<RagdollSelfPairBinary>() == 8u);
+        static_assert(size_of<RagdollPayloadHeaderBinary>() == 80u && size_of<RagdollBoneFullBinary>() == 624u && size_of<RagdollExtraShapeFullBinary>() == 256u && size_of<RagdollSelfPairBinary>() == 8u);
         usize reqBytes = 0u;
         if(!this.ragdollFieldsPayloadBytes(bones, disabledSelfCollisionPairs, boneKinematicMask, boneJointIndices, reqBytes) || !CanAppendBytes(outBinary, reqBytes))
             return false;
@@ -1895,10 +2056,20 @@ class PhysicsRigBinaryCodec{
         hdr.defaultDensity = autoGenParams.defaultDensity;
         hdr.defaultSwingLimit = autoGenParams.defaultSwingLimit;
         hdr.driveStrengthMultiplier = driveStrengthMultiplier;
+        hdr.balanceComStiffness = balanceParams.comStiffness;
+        hdr.balanceComDamping = balanceParams.comDamping;
+        hdr.balanceMaxTorque = balanceParams.maxTorque;
+        hdr.balanceSupportRadius = balanceParams.supportRadius;
+        hdr.balanceMinSupportNormalDot = balanceParams.minSupportNormalDot;
+        hdr.balanceChainTorqueFraction = balanceParams.chainTorqueFraction;
+        hdr.balanceGetUpBlendRate = balanceParams.getUpBlendRate;
+        hdr.balanceFallenUpDotThreshold = balanceParams.fallenUpDotThreshold;
         hdr.mode = cast<u8>(mode);
         if(enableSelfCollision) hdr.flags |= s_RagdollFlagEnableSelfCollision;
         if(autoExcludeInitialOverlaps) hdr.flags |= s_RagdollFlagAutoExcludeInitialOverlaps;
         if(autoGenParams.useBoxForRoot) hdr.flags |= s_RagdollFlagUseBoxForRoot;
+        if(enableActiveBalance) hdr.flags |= s_RagdollFlagEnableActiveBalance;
+        if(balanceParams.balanceVerticalOnly) hdr.flags |= s_RagdollFlagBalanceVerticalOnly;
         AppendPOD(outBinary, hdr);
 
         for(usize bi = 0u; bi < bones.size(); ++bi){
@@ -2008,6 +2179,8 @@ class PhysicsRigBinaryCodec{
             data.disabledSelfCollisionPairs,
             data.autoGenParams,
             data.driveStrengthMultiplier,
+            data.enableActiveBalance,
+            data.balanceParams,
             data.boneKinematicMask,
             data.boneJointIndices,
             outBinary
@@ -2022,7 +2195,7 @@ class PhysicsRigBinaryCodec{
         if(
             hdr.reserved0 != 0u
             || hdr.mode >= cast<u8>(RagdollMode::kCount)
-            || (hdr.flags & ~(s_RagdollFlagEnableSelfCollision | s_RagdollFlagAutoExcludeInitialOverlaps | s_RagdollFlagUseBoxForRoot)) != 0u
+            || (hdr.flags & ~s_RagdollAllFlagsMask) != 0u
         )
             return MakeUnexpected(Failure());
 
@@ -2039,6 +2212,16 @@ class PhysicsRigBinaryCodec{
         data.autoGenParams.defaultSwingLimit = hdr.defaultSwingLimit;
         data.autoGenParams.useBoxForRoot = (hdr.flags & s_RagdollFlagUseBoxForRoot) != 0u;
         data.driveStrengthMultiplier = hdr.driveStrengthMultiplier;
+        data.enableActiveBalance = (hdr.flags & s_RagdollFlagEnableActiveBalance) != 0u;
+        data.balanceParams.comStiffness = hdr.balanceComStiffness;
+        data.balanceParams.comDamping = hdr.balanceComDamping;
+        data.balanceParams.maxTorque = hdr.balanceMaxTorque;
+        data.balanceParams.supportRadius = hdr.balanceSupportRadius;
+        data.balanceParams.minSupportNormalDot = hdr.balanceMinSupportNormalDot;
+        data.balanceParams.chainTorqueFraction = hdr.balanceChainTorqueFraction;
+        data.balanceParams.getUpBlendRate = hdr.balanceGetUpBlendRate;
+        data.balanceParams.fallenUpDotThreshold = hdr.balanceFallenUpDotThreshold;
+        data.balanceParams.balanceVerticalOnly = (hdr.flags & s_RagdollFlagBalanceVerticalOnly) != 0u;
 
         if(cast<u64>(hdr.boneCount) * cast<u64>(size_of<RagdollBoneFullBinary>()) > cast<u64>(binary.size() - cursor))
             return MakeUnexpected(Failure());
@@ -2280,7 +2463,7 @@ class PhysicsRigBinaryCodec{
                 if(l.parentIndex != s_NullIndex)
                     return false;
             }
-            else if(cast<usize>(l.parentIndex) >= li){
+            else if(l.parentIndex != s_NullIndex && cast<usize>(l.parentIndex) >= li){
                 return false;
             }
             if(cast<u8>(l.jointType) >= cast<u8>(ArticulationJointType::kCount))
@@ -2304,6 +2487,7 @@ class PhysicsRigBinaryCodec{
                 || !IsFinite(VectorSingle(l.driveTargetPos3)) || !IsFinite(VectorSingle(l.driveTargetVel3))
                 || !IsFinite(VectorSingle(l.driveStiffness3)) || !IsFinite(VectorSingle(l.driveDamping3))
                 || !IsFinite(VectorSingle(l.driveMaxForce3)) || !IsFinite(VectorSingle(l.armature))
+                || !IsFinite(VectorSingle(l.maxVelocity3))
                 || !ValidPhysicsQuaternion(VectorSingle(l.driveTargetQuat))
                 || l.lowerLimits.x > l.upperLimits.x || l.lowerLimits.y > l.upperLimits.y || l.lowerLimits.z > l.upperLimits.z
                 || l.limitStiffness < 0.0f || l.limitDamping < 0.0f || l.limitRestitution < 0.0f
@@ -2311,6 +2495,7 @@ class PhysicsRigBinaryCodec{
                 || l.driveDamping3.x < 0.0f || l.driveDamping3.y < 0.0f || l.driveDamping3.z < 0.0f
                 || l.driveMaxForce3.x < 0.0f || l.driveMaxForce3.y < 0.0f || l.driveMaxForce3.z < 0.0f
                 || l.armature.x < 0.0f || l.armature.y < 0.0f || l.armature.z < 0.0f
+                || l.maxVelocity3.x < 0.0f || l.maxVelocity3.y < 0.0f || l.maxVelocity3.z < 0.0f
                 || l.jointDamping < 0.0f || l.jointFriction < 0.0f
                 || l.breakForce < 0.0f || l.breakTorque < 0.0f
             )
@@ -2465,7 +2650,7 @@ class PhysicsRigBinaryCodec{
     )const{
         static_assert(
             size_of<ArticulationPayloadHeaderBinary>() == 96u
-            && size_of<ArticulationLinkFullBinary>() == 352u
+            && size_of<ArticulationLinkFullBinary>() == 368u
             && size_of<ArticulationMimicFullBinary>() == 32u
             && size_of<ArticulationTendonFullBinary>() == 128u
             && size_of<ArticulationSpatialTendonBinary>() == 192u
@@ -2522,6 +2707,7 @@ class PhysicsRigBinaryCodec{
             lbin.driveMaxForce3 = l.driveMaxForce3;
             lbin.armature = l.armature;
             lbin.driveTargetQuat = l.driveTargetQuat;
+            lbin.maxVelocity3 = l.maxVelocity3;
             lbin.parentIndex = l.parentIndex;
             lbin.mass = l.mass;
             lbin.inertiaM00 = l.inertiaTensor.m00;
@@ -2544,6 +2730,7 @@ class PhysicsRigBinaryCodec{
             if(l.useImplicitDrive) lbin.flags |= s_ArticulationLinkFlagUseImplicitDrive;
             if(l.useEllipticConeLimit) lbin.flags |= s_ArticulationLinkFlagUseEllipticConeLimit;
             if(l.useQuatDrive) lbin.flags |= s_ArticulationLinkFlagUseQuatDrive;
+            if(l.floatingRoot) lbin.flags |= s_ArticulationLinkFlagFloatingRoot;
             lbin.jointType = cast<u8>(l.jointType);
             lbin.limitDofMask = l.limitDofMask;
             lbin.driveDofMask = l.driveDofMask;
@@ -2734,6 +2921,7 @@ class PhysicsRigBinaryCodec{
             l.driveMaxForce3 = lbin.driveMaxForce3;
             l.armature = lbin.armature;
             l.driveTargetQuat = lbin.driveTargetQuat;
+            l.maxVelocity3 = lbin.maxVelocity3;
             l.breakForce = lbin.breakForce;
             l.breakTorque = lbin.breakTorque;
             l.useFullInertiaTensor = (lbin.flags & s_ArticulationLinkFlagUseFullInertiaTensor) != 0u;
@@ -2742,6 +2930,7 @@ class PhysicsRigBinaryCodec{
             l.useImplicitDrive = (lbin.flags & s_ArticulationLinkFlagUseImplicitDrive) != 0u;
             l.useEllipticConeLimit = (lbin.flags & s_ArticulationLinkFlagUseEllipticConeLimit) != 0u;
             l.useQuatDrive = (lbin.flags & s_ArticulationLinkFlagUseQuatDrive) != 0u;
+            l.floatingRoot = (lbin.flags & s_ArticulationLinkFlagFloatingRoot) != 0u;
             data.links.push_back(l);
         }
 
@@ -2885,13 +3074,14 @@ class PhysicsRigBinaryCodec{
             || cast<u8>(e.archetype) >= cast<u8>(VehicleArchetype::kCount)
             || cast<u8>(e.centerDifferentialMode) >= cast<u8>(VehicleDifferentialMode::kCount)
             || cast<u8>(e.axleDifferentialMode) >= cast<u8>(VehicleDifferentialMode::kCount)
-            || e.gearCount < 1u || e.gearCount > 6u
+            || e.gearCount < 1u || e.gearCount > s_MaxVehicleForwardGears
             || e.subSteps < 1u
             || e.torqueCurvePoints.size() > 16u
             || !IsFinite(VectorSingle(e.maxTorque, e.idleRpm, e.maxRpm, e.revLimiterRpm))
             || !IsFinite(VectorSingle(e.shiftUpRpm, e.shiftDownRpm, e.finalDriveRatio, e.reverseRatio))
             || !IsFinite(VectorSingle(e.differentialBias, e.torsenBiasRatio, e.centerDiffFrontSplit, e.differentialLockTorque))
             || !IsFinite(VectorSingle(e.clutchStrength, e.torqueConverterStallRpm, e.torqueConverterMaxTorqueRatio, e.engineInertia))
+            || !IsFinite(VectorSingle(e.engineBrakingTorque, e.stallRpm, 0.0f, 0.0f))
             || !IsFinite(VectorSingle(e.dragCoeff, e.downforceCoeff, e.frontalArea, e.airDensity))
             || !IsFinite(VectorSingle(e.steerSlewRateRadPerSec, e.rearSteerRatio, e.motorcycleLeanGain, e.motorcycleLeanMaxRad))
             || !IsFinite(VectorSingle(e.trackWidth, e.wheelbase, e.espStrength, e.espMaxBrakeTorque))
@@ -2903,13 +3093,18 @@ class PhysicsRigBinaryCodec{
             || !IsValidPositionVec3(trailerLocalHitchChassis)
             || !IsValidPositionVec3(trailerLocalHitchTrailer)
             || e.maxTorque < 0.0f || e.idleRpm < 0.0f || e.maxRpm <= 0.0f || e.revLimiterRpm < 0.0f
-            || e.engineInertia <= 0.0f || e.frontalArea < 0.0f || e.airDensity < 0.0f
+            || e.engineInertia <= 0.0f || e.engineBrakingTorque < 0.0f || e.stallRpm < 0.0f
+            || e.frontalArea < 0.0f || e.airDensity < 0.0f
             || e.trackWidth <= 0.0f || e.wheelbase <= 0.0f
             || wheelSlipEventThreshold < 0.0f
         )
             return false;
-        for(usize gi = 0u; gi < 6u; ++gi){
+        for(usize gi = 0u; gi < s_MaxVehicleForwardGears; ++gi){
             if(!IsFinite(VectorSingle(e.forwardGearRatios[gi])))
+                return false;
+        }
+        for(usize ax = 0u; ax < s_MaxVehicleAxles; ++ax){
+            if(!IsFinite(VectorSingle(e.axleTorqueSplits[ax])))
                 return false;
         }
         for(usize ti = 0u; ti < e.torqueCurvePoints.size(); ++ti){
@@ -2937,10 +3132,14 @@ class PhysicsRigBinaryCodec{
                 || !IsFinite(VectorSingle(w.nominalWheelLoad, w.rollingResistanceCoeff, w.longitudinalStiffness, w.lateralStiffness))
                 || !IsFinite(VectorSingle(w.pacejkaShapeC, w.pacejkaCurvatureE, w.pacejkaShapeCLat, w.pacejkaCurvatureELat))
                 || !IsFinite(VectorSingle(w.relaxationLengthLong, w.relaxationLengthLat, w.selfAligningTrail, w.antiRollStiffness))
+                || !IsFinite(VectorSingle(w.camberGainPerMeter, w.toeGainPerMeter, w.casterAngleRad, w.sidewallStiffness))
+                || !IsFinite(VectorSingle(w.optimalTireTemp, w.tireHeatRate, w.tireCoolRate, w.tireWearRate))
                 || w.suspensionRestLength <= 0.0f || w.suspensionMaxTravel < 0.0f
                 || w.suspensionStiffness < 0.0f || w.suspensionDamping < 0.0f
                 || w.wheelRadius <= 0.0f || w.wheelWidth < 0.0f || w.wheelChamfer < 0.0f || w.wheelInertia <= 0.0f
                 || w.maxBrakeTorque < 0.0f || w.maxHandbrakeTorque < 0.0f || w.frictionMultiplier < 0.0f
+                || w.sidewallStiffness < 0.0f || w.optimalTireTemp <= 0.0f
+                || w.tireHeatRate < 0.0f || w.tireCoolRate < 0.0f || w.tireWearRate < 0.0f
             )
                 return false;
         }
@@ -2989,7 +3188,7 @@ class PhysicsRigBinaryCodec{
         in f32 trailerSwingLimitRad,
         mut Vector<u8> outBinary
     )const{
-        static_assert(size_of<VehiclePayloadHeaderBinary>() == 304u && size_of<VehicleWheelFullBinary>() == 224u && size_of<VehicleTorqueCurvePointBinary>() == 8u);
+        static_assert(size_of<VehiclePayloadHeaderBinary>() == 352u && size_of<VehicleWheelFullBinary>() == 240u && size_of<VehicleTorqueCurvePointBinary>() == 8u);
         usize reqBytes = 0u;
         if(!this.vehicleFieldsPayloadBytes(e, wheels, reqBytes) || !CanAppendBytes(outBinary, reqBytes))
             return false;
@@ -3003,6 +3202,7 @@ class PhysicsRigBinaryCodec{
         hdr.trailerLocalHitchTrailer = f32x4(trailerLocalHitchTrailer);
         hdr.queryFilter = this.packFilter(queryFilter);
         hdr.forwardGearRatios = e.forwardGearRatios;
+        hdr.axleTorqueSplits = e.axleTorqueSplits;
         hdr.wheelCount = cast<u32>(wheels.size());
         hdr.torqueCurvePointCount = cast<u32>(e.torqueCurvePoints.size());
         hdr.gearCount = e.gearCount;
@@ -3023,6 +3223,8 @@ class PhysicsRigBinaryCodec{
         hdr.torqueConverterStallRpm = e.torqueConverterStallRpm;
         hdr.torqueConverterMaxTorqueRatio = e.torqueConverterMaxTorqueRatio;
         hdr.engineInertia = e.engineInertia;
+        hdr.engineBrakingTorque = e.engineBrakingTorque;
+        hdr.stallRpm = e.stallRpm;
         hdr.dragCoeff = e.dragCoeff;
         hdr.downforceCoeff = e.downforceCoeff;
         hdr.frontalArea = e.frontalArea;
@@ -3093,6 +3295,14 @@ class PhysicsRigBinaryCodec{
             wbin.relaxationLengthLat = w.relaxationLengthLat;
             wbin.selfAligningTrail = w.selfAligningTrail;
             wbin.antiRollStiffness = w.antiRollStiffness;
+            wbin.camberGainPerMeter = w.camberGainPerMeter;
+            wbin.toeGainPerMeter = w.toeGainPerMeter;
+            wbin.casterAngleRad = w.casterAngleRad;
+            wbin.sidewallStiffness = w.sidewallStiffness;
+            wbin.optimalTireTemp = w.optimalTireTemp;
+            wbin.tireHeatRate = w.tireHeatRate;
+            wbin.tireCoolRate = w.tireCoolRate;
+            wbin.tireWearRate = w.tireWearRate;
             wbin.axleIndex = w.axleIndex;
             wbin.antiRollPairIndex = w.antiRollPairIndex;
             wbin.trackSide = w.trackSide;
@@ -3101,6 +3311,7 @@ class PhysicsRigBinaryCodec{
             if(w.isDriven) wbin.flags |= s_VehicleWheelFullFlagDriven;
             if(w.handbrakeAffected) wbin.flags |= s_VehicleWheelFullFlagHandbrake;
             if(w.attachedToTrailer) wbin.flags |= s_VehicleWheelFullFlagAttachedToTrailer;
+            if(w.enableTireThermalWear) wbin.flags |= s_VehicleWheelFullFlagEnableThermalWear;
             AppendPOD(outBinary, wbin);
         }
 
@@ -3134,7 +3345,6 @@ class PhysicsRigBinaryCodec{
         if(
             hdr.reserved0 != 0u
             || hdr.reserved1 != 0u
-            || hdr.reserved2 != 0u
             || hdr.torqueCurvePointCount > 16u
             || (hdr.flags & ~s_VehicleAllFlagsMask) != 0u
             || hdr.archetype >= cast<u8>(VehicleArchetype::kCount)
@@ -3165,6 +3375,7 @@ class PhysicsRigBinaryCodec{
         e.chassisForwardAxis = hdr.chassisForwardAxis;
         e.chassisUpAxis = hdr.chassisUpAxis;
         e.forwardGearRatios = hdr.forwardGearRatios;
+        e.axleTorqueSplits = hdr.axleTorqueSplits;
         e.gearCount = hdr.gearCount;
         e.subSteps = hdr.subSteps;
         e.maxTorque = hdr.maxTorque;
@@ -3183,6 +3394,8 @@ class PhysicsRigBinaryCodec{
         e.torqueConverterStallRpm = hdr.torqueConverterStallRpm;
         e.torqueConverterMaxTorqueRatio = hdr.torqueConverterMaxTorqueRatio;
         e.engineInertia = hdr.engineInertia;
+        e.engineBrakingTorque = hdr.engineBrakingTorque;
+        e.stallRpm = hdr.stallRpm;
         e.dragCoeff = hdr.dragCoeff;
         e.downforceCoeff = hdr.downforceCoeff;
         e.frontalArea = hdr.frontalArea;
@@ -3218,7 +3431,7 @@ class PhysicsRigBinaryCodec{
                 return MakeUnexpected(Failure());
             in VehicleWheelFullBinary wbin = wRes.value();
             if(
-                wbin.reserved0 != 0u || wbin.reserved1 != 0u || wbin.reserved2 != 0u
+                wbin.reserved0 != 0u
                 || (wbin.flags & ~s_VehicleWheelFullAllFlagsMask) != 0u
                 || wbin.wheelCastMode >= cast<u8>(VehicleWheelCastMode::kCount)
             )
@@ -3260,6 +3473,14 @@ class PhysicsRigBinaryCodec{
             w.relaxationLengthLat = wbin.relaxationLengthLat;
             w.selfAligningTrail = wbin.selfAligningTrail;
             w.antiRollStiffness = wbin.antiRollStiffness;
+            w.camberGainPerMeter = wbin.camberGainPerMeter;
+            w.toeGainPerMeter = wbin.toeGainPerMeter;
+            w.casterAngleRad = wbin.casterAngleRad;
+            w.sidewallStiffness = wbin.sidewallStiffness;
+            w.optimalTireTemp = wbin.optimalTireTemp;
+            w.tireHeatRate = wbin.tireHeatRate;
+            w.tireCoolRate = wbin.tireCoolRate;
+            w.tireWearRate = wbin.tireWearRate;
             w.axleIndex = wbin.axleIndex;
             w.antiRollPairIndex = wbin.antiRollPairIndex;
             w.trackSide = wbin.trackSide;
@@ -3268,6 +3489,7 @@ class PhysicsRigBinaryCodec{
             w.isDriven = (wbin.flags & s_VehicleWheelFullFlagDriven) != 0u;
             w.handbrakeAffected = (wbin.flags & s_VehicleWheelFullFlagHandbrake) != 0u;
             w.attachedToTrailer = (wbin.flags & s_VehicleWheelFullFlagAttachedToTrailer) != 0u;
+            w.enableTireThermalWear = (wbin.flags & s_VehicleWheelFullFlagEnableThermalWear) != 0u;
             data.wheels.push_back(w);
         }
 

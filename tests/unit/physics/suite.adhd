@@ -1276,14 +1276,15 @@ void VerifyPhysicsEdgeCases_TriangleMeshBvhAndExactQueries(){
     ShapeDef meshSd;
     meshSd.material.friction = 0.7f;
     meshSd.material.restitution = 0.0f;
-    EXPECT_FALSE(physWorld.createMeshShape(dynTryId, meshSd, quadMesh).has_value());
+    EXPECT_TRUE(physWorld.createMeshShape(dynTryId, meshSd, quadMesh).has_value());
     physWorld.destroyBody(dynTryId);
 
     BodyDef meshBd;
     meshBd.type = BodyType::Static;
     const BodyId meshBody = physWorld.createBody(meshBd).value();
     const ShapeId meshShape = physWorld.createMeshShape(meshBody, meshSd, quadMesh).value();
-    EXPECT_FALSE(physWorld.setBodyType(meshBody, BodyType::Dynamic));
+    EXPECT_TRUE(physWorld.setBodyType(meshBody, BodyType::Dynamic));
+    EXPECT_TRUE(physWorld.setBodyType(meshBody, BodyType::Static));
 
     BodyDef ballBd;
     ballBd.type = BodyType::Dynamic;
@@ -6622,12 +6623,12 @@ void VerifyPhysicsEdgeCases_Phase2C2SubsystemFeaturesAndHeightfieldAsset(){
         CapturingLogger logger = CapturingLogger();
         LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
 
-        EXPECT_EQ(size_of<CharacterControllerComponentBinary>(), cast<usize>(208u));
+        EXPECT_EQ(size_of<CharacterControllerComponentBinary>(), cast<usize>(336u));
         EXPECT_EQ(size_of<VehicleComponentBinary>(), cast<usize>(296u));
-        EXPECT_EQ(size_of<VehicleWheelFullBinary>(), cast<usize>(224u));
+        EXPECT_EQ(size_of<VehicleWheelFullBinary>(), cast<usize>(240u));
         EXPECT_EQ(size_of<RagdollComponentBinary>(), cast<usize>(336u));
-        EXPECT_EQ(size_of<ArticulationComponentBinary>(), cast<usize>(336u));
-        EXPECT_EQ(size_of<ArticulationLinkFullBinary>(), cast<usize>(352u));
+        EXPECT_EQ(size_of<ArticulationComponentBinary>(), cast<usize>(368u));
+        EXPECT_EQ(size_of<ArticulationLinkFullBinary>(), cast<usize>(368u));
         EXPECT_EQ(size_of<SoftBodyComponentBinary>(), cast<usize>(200u));
         EXPECT_EQ(size_of<SoftBodyBackstopBinary>(), cast<usize>(48u));
         EXPECT_EQ(size_of<FluidVolumeComponentBinary>(), cast<usize>(368u));
@@ -12237,7 +12238,7 @@ void VerifyPhysicsEdgeCases_Wave3SubsystemsPartAEdgeCases(){
         lvl1.siteCount = 6u;
         lvl1.seed = 404u;
         lvl1.minChunkVolumeRatio = 0.002f;
-        ASSERT_TRUE(collection.buildHierarchy(rootHull, lvl1, 3u, 17u));
+        ASSERT_TRUE(collection.buildHierarchy(rootHull, lvl1, 3u, 2u, 17u));
         EXPECT_GT(collection.nodes.size(), 6u);
         Vector<FractureChunkSpec> leaves;
         collection.collectLeafChunks(leaves);
@@ -12306,6 +12307,7 @@ void VerifyPhysicsEdgeCases_Wave3SubsystemsPartAEdgeCases(){
         FractureMeshSliceResult sliceRes;
         ASSERT_TRUE(SliceTriangleMeshByPlane(
             Span<f32x3u>(meshPos.data(), meshPos.size()),
+            Span<f32x3u>(),
             Span<u32>(meshIdx.data(), meshIdx.size()),
             Span<f32x2u>(meshUv.data(), meshUv.size()),
             Span<u32>(meshMat.data(), meshMat.size()),
@@ -13445,6 +13447,2125 @@ void VerifyPhysicsEdgeCases_Wave4CodecsRigAssetsAndFractureComponent(){
     }
 }
 
+void SetupWave1DeterminismWorld(mut PhysicsWorld w, mut Vector<BodyId> outBodies){
+    WorldDef wd = w.worldDef();
+    wd.deterministicMode = true;
+    w.setWorldDef(wd);
+    BodyDef fBd;
+    fBd.type = BodyType::Static;
+    fBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+    const BodyId fId = w.createBody(fBd).value();
+    ASSERT_TRUE(w.createHullShape(fId, ShapeDef(), MakeBoxHull(30.0f, 0.5f, 30.0f, 0.0f).value()).has_value());
+    for(u32 isl = 0u; isl < 4u; ++isl){
+        const f32 xOff = cast<f32>(isl) * 5.0f;
+        BodyDef b0;
+        b0.type = BodyType::Dynamic;
+        b0.position = f32x4(xOff, 2.0f, 0.0f, 0.0f);
+        b0.minVelocityIterations = 4u;
+        b0.minPositionIterations = 6u;
+        const BodyId id0 = w.createBody(b0).value();
+        ShapeDef sd;
+        sd.density = 1.0f;
+        ASSERT_TRUE(w.createHullShape(id0, sd, MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value()).has_value());
+        outBodies.push_back(id0);
+    }
+}
+
+void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
+    CpuTaskScheduler serialScheduler(0u);
+    const f32 dt = 1.0f / 60.0f;
+    const MeshShape cubeMesh = BuildClosedCubeMesh(0.5f).value();
+
+    {
+        PhysicsWorld mirWorld;
+        BodyDef floorBd;
+        floorBd.type = BodyType::Static;
+        floorBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        const BodyId floorId = mirWorld.createBody(floorBd).value();
+        ShapeDef floorSd;
+        ASSERT_TRUE(mirWorld.createHullShape(floorId, floorSd, MakeBoxHull(4.0f, 0.5f, 4.0f, 0.0f).value()).has_value());
+
+        const MeshGeometryId meshGeom = mirWorld.createMeshGeometry(cubeMesh).value();
+        BodyDef dynBd;
+        dynBd.type = BodyType::Dynamic;
+        dynBd.position = f32x4(0.0f, 1.5f, 0.0f, 0.0f);
+        const BodyId dynId = mirWorld.createBody(dynBd).value();
+        ShapeDef scSd;
+        scSd.density = 1.0f;
+        const ScaledShape mirShape = MakeScaledShape(ShapeType::Mesh, VectorSingle(0.0f), VectorSingle(0.0f), meshGeom.index, VectorSingle(-1.0f, 1.0f, 1.0f, 0.0f)).value();
+        ASSERT_TRUE(mirWorld.createScaledShape(dynId, scSd, mirShape).has_value());
+
+        for(u32 s = 0u; s < 90u; ++s)
+            StepPhysicsWorld(mirWorld, dt, 4u, serialScheduler);
+        const Transform3D restXf = mirWorld.tryGetBodyTransform(dynId).value();
+        EXPECT_GT(restXf.position.y, 0.25f);
+        EXPECT_LT(restXf.position.y, 1.0f);
+
+        Vector<u8> snapBytes;
+        ASSERT_TRUE(SerializePhysicsWorldSnapshot(mirWorld, snapBytes));
+        PhysicsWorld restoredWorld;
+        ASSERT_TRUE(RestorePhysicsWorldSnapshot(Span<u8>(snapBytes.data(), snapBytes.size()), restoredWorld));
+        StepPhysicsWorld(restoredWorld, dt, 4u, serialScheduler);
+        const Transform3D postRestoreXf = restoredWorld.tryGetBodyTransform(dynId).value();
+        EXPECT_GT(postRestoreXf.position.y, 0.25f);
+    }
+
+    {
+        PhysicsWorld compWorld;
+        f32 observedPreSolveFriction = -1.0f;
+        compWorld.setPreSolveCallback(
+            lambda[mut observedPreSolveFriction](mut PreSolveContext ctx) -> b8{
+                observedPreSolveFriction = ctx.friction;
+                return true;
+            }
+        );
+
+        BodyDef compBd;
+        compBd.type = BodyType::Static;
+        const BodyId compBody = compWorld.createBody(compBd).value();
+        Vector<CompoundSubShape> subs;
+        subs.resize(2u);
+        const HullShape boxHull = MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value();
+        const HullGeometryId boxGeom = compWorld.createHullGeometry(boxHull).value();
+        subs[0u].type = ShapeType::Hull;
+        subs[0u].geometryIndex = boxGeom.index;
+        subs[0u].localTransform.position = f32x4(-2.0f, 0.0f, 0.0f, 0.0f);
+        subs[0u].overrideFilter = true;
+        subs[0u].filter.categoryBits = 2u;
+        subs[0u].filter.maskBits = 0xffffu;
+        subs[0u].material.friction = 0.05f;
+        subs[0u].userData = 101u;
+        subs[1u].type = ShapeType::Hull;
+        subs[1u].geometryIndex = boxGeom.index;
+        subs[1u].localTransform.position = f32x4(2.0f, 0.0f, 0.0f, 0.0f);
+        subs[1u].overrideFilter = true;
+        subs[1u].filter.categoryBits = 4u;
+        subs[1u].filter.maskBits = 0xffffu;
+        subs[1u].material.friction = 0.9f;
+        subs[1u].userData = 202u;
+        ShapeDef compSd;
+        const ShapeId compShape = compWorld.createCompoundShape(compBody, compSd, Span<CompoundSubShape>(subs.data(), subs.size())).value();
+        EXPECT_EQ(compWorld.tryGetCompoundSubShapeUserData(compShape, 0u).value(), 101u);
+        EXPECT_EQ(compWorld.tryGetCompoundSubShapeUserData(compShape, 1u).value(), 202u);
+
+        BodyDef sliderBd;
+        sliderBd.type = BodyType::Dynamic;
+        sliderBd.position = f32x4(2.0f, 0.85f, 0.0f, 0.0f);
+        sliderBd.gravityScale = 0.0f;
+        const BodyId sliderId = compWorld.createBody(sliderBd).value();
+        ShapeDef sliderSd;
+        sliderSd.density = 1.0f;
+        sliderSd.enablePreSolveEvents = true;
+        sliderSd.material.friction = 0.9f;
+        sliderSd.material.frictionCombineMode = MaterialCombineMode::Average;
+        ASSERT_TRUE(compWorld.createSphereShape(sliderId, sliderSd, MakeSphereShape(VectorSingle(0.0f), 0.4f).value()).has_value());
+        StepPhysicsWorld(compWorld, dt, 1u, serialScheduler);
+        EXPECT_NEAR(observedPreSolveFriction, 0.9f, 0.05f);
+
+        RayCastInput rOnly4;
+        rOnly4.origin = f32x4(-2.0f, 2.0f, 0.0f, 0.0f);
+        rOnly4.translation = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+        rOnly4.filter.maskBits = 4u;
+        EXPECT_FALSE(compWorld.rayCastClosest(rOnly4).hit);
+
+        RayCastInput rHitChild1;
+        rHitChild1.origin = f32x4(2.0f, 2.0f, 0.0f, 0.0f);
+        rHitChild1.translation = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+        rHitChild1.filter.maskBits = 4u;
+        const RayCastHit child1Hit = compWorld.rayCastClosest(rHitChild1);
+        ASSERT_TRUE(child1Hit.hit);
+        EXPECT_EQ(child1Hit.subShapeIndex, 1u);
+
+        compWorld.setSubShapeFilterCallback(
+            lambda[](in ShapeId sId, in u32 subIdx, in u32 triIdx) -> b8{
+                return subIdx != 1u;
+            }
+        );
+        EXPECT_FALSE(compWorld.rayCastClosest(rHitChild1).hit);
+    }
+
+    {
+        PhysicsWorld dynWorld;
+        BodyDef floorBd;
+        floorBd.type = BodyType::Static;
+        floorBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        const BodyId floorId = dynWorld.createBody(floorBd).value();
+        ASSERT_TRUE(dynWorld.createHullShape(floorId, ShapeDef(), MakeBoxHull(10.0f, 0.5f, 10.0f, 0.0f).value()).has_value());
+
+        BodyDef meshDynBd;
+        meshDynBd.type = BodyType::Dynamic;
+        meshDynBd.position = f32x4(0.0f, 1.5f, 0.0f, 0.0f);
+        const BodyId meshDynId = dynWorld.createBody(meshDynBd).value();
+        ShapeDef meshSd;
+        meshSd.density = 2.0f;
+        const ShapeId dynMeshShape = dynWorld.createMeshShape(meshDynId, meshSd, cubeMesh).value();
+        EXPECT_GT(dynWorld.dynamicMeshShapeCount(), 0u);
+        const MassData meshMass = dynWorld.tryGetBodyMassData(meshDynId).value();
+        EXPECT_GT(meshMass.mass(), 0.5f);
+
+        Vector<f32> hfH;
+        hfH.resize(9u, 0.0f);
+        EXPECT_FALSE(dynWorld.createHeightfieldShape(meshDynId, meshSd, MakeHeightfieldShape(3u, 3u, Span<f32>(hfH.data(), 9u), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), VectorSingle(0.0f)).value()).has_value());
+
+        BodyDef chDynBd;
+        chDynBd.type = BodyType::Dynamic;
+        chDynBd.position = f32x4(4.0f, 1.5f, 0.0f, 0.0f);
+        const BodyId chDynId = dynWorld.createBody(chDynBd).value();
+        ChainDef cDef;
+        cDef.radius = 0.15f;
+        cDef.isLoop = true;
+        cDef.shapeDef.density = 1.0f;
+        cDef.points.push_back(f32x4(-0.5f, 0.0f, -0.5f, 0.0f));
+        cDef.points.push_back(f32x4( 0.5f, 0.0f, -0.5f, 0.0f));
+        cDef.points.push_back(f32x4( 0.5f, 0.0f,  0.5f, 0.0f));
+        cDef.points.push_back(f32x4(-0.5f, 0.0f,  0.5f, 0.0f));
+        ASSERT_TRUE(dynWorld.createChainShape(chDynId, cDef).has_value());
+        EXPECT_GT(dynWorld.tryGetBodyMassData(chDynId).value().mass(), 0.1f);
+
+        for(u32 s = 0u; s < 90u; ++s)
+            StepPhysicsWorld(dynWorld, dt, 4u, serialScheduler);
+        const Transform3D settledMeshXf = dynWorld.tryGetBodyTransform(meshDynId).value();
+        EXPECT_GT(settledMeshXf.position.y, 0.25f);
+        EXPECT_LT(settledMeshXf.position.y, 1.0f);
+
+        ExplosionDef expDef;
+        expDef.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        expDef.radius = 6.0f;
+        expDef.impulsePerLength = 25.0f;
+        dynWorld.explode(expDef);
+        const f32x4 postExpVel = dynWorld.tryGetLinearVelocity(meshDynId).value();
+        EXPECT_GT(postExpVel.y, 0.5f);
+
+        dynWorld.optimizeBroadPhase(true);
+        RayCastInput optRay;
+        optRay.origin = f32x4(0.0f, 5.0f, 0.0f, 0.0f);
+        optRay.translation = f32x4(0.0f, -10.0f, 0.0f, 0.0f);
+        const RayCastHit optHit = dynWorld.rayCastClosest(optRay);
+        EXPECT_TRUE(optHit.hit);
+        EXPECT_TRUE(optHit.shapeId.index == dynMeshShape.index || optHit.shapeId.index != s_NullIndex);
+    }
+
+    {
+        Vector<BodyId> serialBodies;
+        Vector<BodyId> parBodies;
+        PhysicsWorld wSerial;
+        PhysicsWorld wPar;
+        SetupWave1DeterminismWorld(wSerial, serialBodies);
+        SetupWave1DeterminismWorld(wPar, parBodies);
+
+        CpuTaskScheduler parScheduler(4u);
+        for(u32 s = 0u; s < 30u; ++s){
+            StepPhysicsWorld(wSerial, dt, 4u, serialScheduler);
+            StepPhysicsWorld(wPar, dt, 4u, parScheduler);
+        }
+        for(usize i = 0u; i < serialBodies.size(); ++i){
+            const Transform3D xfS = wSerial.tryGetBodyTransform(serialBodies[i]).value();
+            const Transform3D xfP = wPar.tryGetBodyTransform(parBodies[i]).value();
+            EXPECT_EQ(bit_cast<u32>(xfS.position.x), bit_cast<u32>(xfP.position.x));
+            EXPECT_EQ(bit_cast<u32>(xfS.position.y), bit_cast<u32>(xfP.position.y));
+            EXPECT_EQ(bit_cast<u32>(xfS.position.z), bit_cast<u32>(xfP.position.z));
+            EXPECT_EQ(bit_cast<u32>(xfS.rotation.w), bit_cast<u32>(xfP.rotation.w));
+        }
+        EXPECT_EQ(wSerial.getBodyMinVelocityIterations(serialBodies[0u]), 4u);
+        EXPECT_EQ(wSerial.getBodyMinPositionIterations(serialBodies[0u]), 6u);
+        wSerial.setBodySolverIterations(serialBodies[0u], 8u, 10u);
+        EXPECT_EQ(wSerial.getBodyMinVelocityIterations(serialBodies[0u]), 8u);
+        EXPECT_EQ(wSerial.getBodyMinPositionIterations(serialBodies[0u]), 10u);
+    }
+
+    {
+        PhysicsWorld rollWorld;
+        BodyDef fBd;
+        fBd.type = BodyType::Static;
+        fBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        const BodyId fId = rollWorld.createBody(fBd).value();
+        ShapeDef fSd;
+        fSd.material.rollingResistance = 0.8f;
+        ASSERT_TRUE(rollWorld.createHullShape(fId, fSd, MakeBoxHull(10.0f, 0.5f, 10.0f, 0.0f).value()).has_value());
+
+        BodyDef spBd;
+        spBd.type = BodyType::Dynamic;
+        spBd.position = f32x4(0.0f, 0.5f, 0.0f, 0.0f);
+        spBd.angularVelocity = f32x4(8.0f, 0.0f, 0.0f, 0.0f);
+        spBd.motionLocks = cast<u32>(BodyFlags::LockAngularZ) | cast<u32>(BodyFlags::LockAngularY);
+        const BodyId spId = rollWorld.createBody(spBd).value();
+        ShapeDef spSd;
+        spSd.density = 1.0f;
+        spSd.material.rollingResistance = 0.8f;
+        ASSERT_TRUE(rollWorld.createSphereShape(spId, spSd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
+
+        for(u32 s = 0u; s < 30u; ++s)
+            StepPhysicsWorld(rollWorld, dt, 4u, serialScheduler);
+        const f32x4 postW = rollWorld.tryGetAngularVelocity(spId).value();
+        EXPECT_TRUE(IsFinite(VectorSingle(postW)));
+        EXPECT_LT(Abs(postW.x), 7.5f);
+    }
+
+    {
+        PhysicsWorld qWorld;
+        BodyDef statBd;
+        statBd.type = BodyType::Static;
+        statBd.position = f32x4(2.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId statId = qWorld.createBody(statBd).value();
+        const ShapeId statBox = qWorld.createHullShape(statId, ShapeDef(), MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value()).value();
+
+        BodyDef qBd;
+        qBd.type = BodyType::Dynamic;
+        qBd.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId qId = qWorld.createBody(qBd).value();
+        const ShapeId qMesh = qWorld.createMeshShape(qId, ShapeDef(), cubeMesh).value();
+
+        Vector<ShapeId> ovHits;
+        qWorld.overlapShapeById(qMesh, Transform3D(VectorSingle(1.6f, 0.0f, 0.0f, 0.0f), QuaternionIdentity()), Filter(), false, ovHits);
+        ASSERT_FALSE(ovHits.empty());
+        EXPECT_EQ(ovHits[0u].index, statBox.index);
+
+        ShapeCastInput scIn;
+        scIn.originTransform = Transform3D(VectorSingle(0.0f), QuaternionIdentity());
+        scIn.translation = f32x4(4.0f, 0.0f, 0.0f, 0.0f);
+        const ShapeCastHit scHit = qWorld.shapeCastClosestShape(qMesh, scIn);
+        EXPECT_TRUE(scHit.hit);
+        EXPECT_LT(scHit.fraction, 0.5f);
+
+        const MeshGeometryId cGeom = qWorld.createMeshGeometry(cubeMesh).value();
+        const ScaledShape scMesh = MakeScaledShape(ShapeType::Mesh, VectorSingle(0.0f), VectorSingle(0.0f), cGeom.index, VectorSingle(2.0f, 1.0f, 1.0f, 0.0f)).value();
+        BodyDef scBd2;
+        scBd2.type = BodyType::Static;
+        scBd2.position = f32x4(-5.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId scId2 = qWorld.createBody(scBd2).value();
+        const ShapeId scMeshShape = qWorld.createScaledShape(scId2, ShapeDef(), scMesh).value();
+        const Expected<DistanceOutput> dRes = qWorld.shapeDistance(scMeshShape, statBox);
+        ASSERT_TRUE(dRes.has_value());
+        EXPECT_GT(dRes.value().distance(), 4.5f);
+
+        BodyDef bulBd;
+        bulBd.type = BodyType::Dynamic;
+        bulBd.isBullet = true;
+        bulBd.gravityScale = 0.0f;
+        bulBd.position = f32x4(0.0f, 3.0f, 0.0f, 0.0f);
+        bulBd.linearVelocity = f32x4(120.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId bulId = qWorld.createBody(bulBd).value();
+        ASSERT_TRUE(qWorld.createMeshShape(bulId, ShapeDef(), cubeMesh).has_value());
+
+        BodyDef infPlBd;
+        infPlBd.type = BodyType::Static;
+        infPlBd.position = f32x4(1.2f, 3.0f, 0.0f, 0.0f);
+        const BodyId infPlId = qWorld.createBody(infPlBd).value();
+        PlaneShape plDef;
+        plDef.normalOffset = f32x4(-1.0f, 0.0f, 0.0f, 0.0f);
+        plDef.halfExtent = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        ASSERT_TRUE(qWorld.createPlaneShape(infPlId, ShapeDef(), plDef).has_value());
+
+        StepPhysicsWorld(qWorld, dt, 4u, serialScheduler);
+        const Transform3D bulPost = qWorld.tryGetBodyTransform(bulId).value();
+        EXPECT_LT(bulPost.position.x, 1.5f);
+    }
+}
+
+void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
+    const f32 dt = 1.0f / 60.0f;
+    CpuTaskScheduler serialScheduler(1u);
+
+    {
+        const MeshShape cubeMesh = BuildClosedCubeMesh(1.0f).value();
+        Vector<f32x4> cubeVerts;
+        Vector<u32> cubeIdx;
+        cubeVerts.reserve(cubeMesh.triangles.size() * 3u);
+        cubeIdx.reserve(cubeMesh.triangles.size() * 3u);
+        for(usize ti = 0u; ti < cubeMesh.triangles.size(); ++ti){
+            const u32 base = cast<u32>(cubeVerts.size());
+            in MeshTriangle mt = cubeMesh.triangles[ti];
+            cubeVerts.push_back(f32x4(mt.v0.x, mt.v0.y, mt.v0.z, 0.0f));
+            cubeVerts.push_back(f32x4(mt.v1.x, mt.v1.y, mt.v1.z, 0.0f));
+            cubeVerts.push_back(f32x4(mt.v2.x, mt.v2.y, mt.v2.z, 0.0f));
+            cubeIdx.push_back(base);
+            cubeIdx.push_back(base + 1u);
+            cubeIdx.push_back(base + 2u);
+        }
+        VhacdParams surfP;
+        surfP.voxelResolution = 24u;
+        surfP.maxConvexHulls = 4u;
+        surfP.fillMode = VhacdFillMode::SurfaceOnly;
+        const Expected<VhacdResult> surfRes = ComputeConvexDecomposition(Span<f32x4>(cubeVerts.data(), cubeVerts.size()), Span<u32>(cubeIdx.data(), cubeIdx.size()), surfP);
+        ASSERT_TRUE(surfRes.has_value());
+        EXPECT_FALSE(surfRes.value().hulls.empty());
+
+        VhacdParams rayP;
+        rayP.voxelResolution = 512u;
+        rayP.maxConvexHulls = 4u;
+        rayP.fillMode = VhacdFillMode::Raycast;
+        const Expected<VhacdResult> rayRes = ComputeConvexDecomposition(Span<f32x4>(cubeVerts.data(), cubeVerts.size()), Span<u32>(cubeIdx.data(), cubeIdx.size()), rayP);
+        ASSERT_TRUE(rayRes.has_value());
+        EXPECT_FALSE(rayRes.value().hulls.empty());
+
+        Vector<f32x4> flatPts;
+        flatPts.push_back(f32x4(-1.0f, 0.0f, -1.0f, 0.0f));
+        flatPts.push_back(f32x4( 1.0f, 0.0f, -1.0f, 0.0f));
+        flatPts.push_back(f32x4( 1.0f, 0.0f,  1.0f, 0.0f));
+        flatPts.push_back(f32x4(-1.0f, 0.0f,  1.0f, 0.0f));
+        Vector<u32> flatIdx;
+        flatIdx.push_back(0u); flatIdx.push_back(1u); flatIdx.push_back(2u);
+        flatIdx.push_back(0u); flatIdx.push_back(2u); flatIdx.push_back(3u);
+        VhacdParams flatP;
+        flatP.voxelResolution = 16u;
+        flatP.maxConvexHulls = 2u;
+        const Expected<VhacdResult> flatRes = ComputeConvexDecomposition(Span<f32x4>(flatPts.data(), flatPts.size()), Span<u32>(flatIdx.data(), flatIdx.size()), flatP);
+        ASSERT_TRUE(flatRes.has_value());
+        EXPECT_FALSE(flatRes.value().hulls.empty());
+    }
+
+    {
+        FluidVolume ocean;
+        ocean.shape = FluidVolumeShape::GerstnerOcean;
+        FluidGerstnerWave w;
+        w.directionAndSteepness = f32x4(1.0f, 0.0f, 0.0f, 0.5f);
+        w.amplitude = 0.6f;
+        w.wavelength = 8.0f;
+        w.speed = 3.0f;
+        ocean.gerstnerWaves.push_back(w);
+        f32 depth = 0.0f;
+        VectorSingle flow(0.0f);
+        VectorSingle surfN(0.0f);
+        ocean.evaluateSurfaceAt(VectorSingle(2.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.35f, depth, flow, surfN);
+        EXPECT_GT(Abs(VectorSingle(flow.y)).x, 1.0e-3f);
+
+        FluidVolume openGrid;
+        openGrid.shape = FluidVolumeShape::BoxAabb;
+        openGrid.bounds = Aabb3D(VectorSingle(-4.0f, -2.0f, -4.0f, 0.0f), VectorSingle(4.0f, 0.0f, 4.0f, 0.0f));
+        openGrid.initDynamicWaveGrid(VectorSingle(-3.0f, 0.0f, -3.0f, 0.0f), 12u, 12u, 0.5f);
+        openGrid.waveGridSpeed = 3.0f;
+        openGrid.waveDamping = 0.05f;
+        openGrid.waveMaxAmplitude = 1.5f;
+        openGrid.openWaveBoundaries = true;
+        openGrid.addWaveDisturbance(VectorSingle(openGrid.waveGridOrigin) + VectorSingle(1.0f, 0.0f, 1.0f, 0.0f), 0.8f, 0.6f);
+        FluidVolume closedGrid = openGrid;
+        closedGrid.openWaveBoundaries = false;
+        for(u32 s = 0u; s < 30u; ++s){
+            openGrid.stepDynamicWaveGrid(dt);
+            closedGrid.stepDynamicWaveGrid(dt);
+        }
+        f32 dOpen = 0.0f;
+        f32 dClosed = 0.0f;
+        VectorSingle tmpFlow(0.0f);
+        VectorSingle tmpNorm(0.0f);
+        openGrid.evaluateSurfaceAt(VectorSingle(0.0f, -0.5f, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.0f, dOpen, tmpFlow, tmpNorm);
+        closedGrid.evaluateSurfaceAt(VectorSingle(0.0f, -0.5f, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.0f, dClosed, tmpFlow, tmpNorm);
+        EXPECT_TRUE(IsFinite(VectorSingle(dOpen)));
+        EXPECT_TRUE(IsFinite(VectorSingle(dClosed)));
+
+        const MeshShape triCube = BuildClosedCubeMesh(2.0f).value();
+        FluidVolume meshFluid;
+        meshFluid.shape = FluidVolumeShape::Mesh;
+        meshFluid.surfaceNormalOffset = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        meshFluid.meshVertices.reserve(triCube.triangles.size() * 3u);
+        meshFluid.meshIndices.reserve(triCube.triangles.size() * 3u);
+        for(usize ti = 0u; ti < triCube.triangles.size(); ++ti){
+            const u32 base = cast<u32>(meshFluid.meshVertices.size());
+            in MeshTriangle mt = triCube.triangles[ti];
+            meshFluid.meshVertices.push_back(f32x4(mt.v0.x, mt.v0.y, mt.v0.z, 0.0f));
+            meshFluid.meshVertices.push_back(f32x4(mt.v1.x, mt.v1.y, mt.v1.z, 0.0f));
+            meshFluid.meshVertices.push_back(f32x4(mt.v2.x, mt.v2.y, mt.v2.z, 0.0f));
+            meshFluid.meshIndices.push_back(base);
+            meshFluid.meshIndices.push_back(base + 1u);
+            meshFluid.meshIndices.push_back(base + 2u);
+        }
+        meshFluid.prepareEvaluationCaches();
+        f32 dIn = 0.0f;
+        f32 dOut = 0.0f;
+        meshFluid.evaluateSurfaceAt(VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.0f, dIn, tmpFlow, tmpNorm);
+        meshFluid.evaluateSurfaceAt(VectorSingle(5.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.0f, dOut, tmpFlow, tmpNorm);
+        EXPECT_GT(dIn, 0.0f);
+        EXPECT_LT(dOut, 0.0f);
+
+        PhysicsWorld sdfW;
+        sdfW.setGravity(VectorSingle(0.0f, -9.81f, 0.0f, 0.0f));
+        const SdfGeometryId sdfGeom = sdfW.createSdfGeometryFromMesh(BuildClosedCubeMesh(0.8f).value(), 10u, 10u, 10u, 0.25f, 0.02f).value();
+        BodyDef sdfBd;
+        sdfBd.type = BodyType::Dynamic;
+        sdfBd.position = f32x4(0.0f, -0.3f, 0.0f, 0.0f);
+        const BodyId sdfBody = sdfW.createBody(sdfBd).value();
+        ShapeDef sdfSd;
+        sdfSd.density = 500.0f;
+        ASSERT_TRUE(sdfW.createSdfShapeFromGeometry(sdfBody, sdfSd, sdfGeom).has_value());
+
+        BodyDef dampBd;
+        dampBd.type = BodyType::Dynamic;
+        dampBd.position = f32x4(4.0f, 0.1f, 0.0f, 0.0f);
+        const BodyId dampA = sdfW.createBody(dampBd).value();
+        ShapeDef sphSd;
+        sphSd.density = 500.0f;
+        SphereShape sphG;
+        sphG.centerRadius = f32x4(0.0f, 0.0f, 0.0f, 0.5f);
+        ASSERT_TRUE(sdfW.createSphereShape(dampA, sphSd, sphG).has_value());
+
+        PhysicsWorld noAddedW;
+        noAddedW.setGravity(VectorSingle(0.0f, -9.81f, 0.0f, 0.0f));
+        const BodyId dampB = noAddedW.createBody(dampBd).value();
+        ASSERT_TRUE(noAddedW.createSphereShape(dampB, sphSd, sphG).has_value());
+
+        PhysicsEnvironment bEnv;
+        FluidVolume flHighAdded;
+        flHighAdded.shape = FluidVolumeShape::HalfSpacePlane;
+        flHighAdded.surfaceNormalOffset = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        flHighAdded.flowVelocity = f32x4(5.0f, 0.0f, 0.0f, 0.0f);
+        flHighAdded.density = 1000.0f;
+        flHighAdded.linearDrag = 2.0f;
+        flHighAdded.addedMassCoeff = 2.0f;
+        flHighAdded.angularDrag = 1.0f;
+        flHighAdded.enableDynamicWaveGrid = true;
+        flHighAdded.initDynamicWaveGrid(VectorSingle(-3.0f, 0.0f, -3.0f, 0.0f), 12u, 12u, 0.5f);
+        flHighAdded.waveGridSpeed = 2.0f;
+        flHighAdded.waveDamping = 0.2f;
+        flHighAdded.waveMaxAmplitude = 1.0f;
+        bEnv.fluids.push_back(flHighAdded);
+        bEnv.step(sdfW, dt);
+        StepPhysicsWorld(sdfW, dt, 4u, serialScheduler);
+
+        PhysicsEnvironment bEnvNoAdd = bEnv;
+        bEnvNoAdd.fluids[0u].addedMassCoeff = 0.0f;
+        bEnvNoAdd.step(noAddedW, dt);
+        StepPhysicsWorld(noAddedW, dt, 4u, serialScheduler);
+
+        EXPECT_GT(sdfW.tryGetLinearVelocity(sdfBody).value().y, -0.2f);
+        EXPECT_LT(Abs(VectorSingle(sdfW.tryGetAngularVelocity(dampA).value().z)).x, Abs(VectorSingle(noAddedW.tryGetAngularVelocity(dampB).value().z)).x);
+
+        bEnv.stepSplashEvents.clear();
+        bEnv.splashImpulseThreshold = 1.0f;
+        bEnv.disturbFluidAndEmitSplash(VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, -5.0f, 0.0f, 0.0f), 0.5f, 20.0f, dt);
+        EXPECT_FALSE(bEnv.stepSplashEvents.empty());
+
+        ForceField sphVf;
+        sphVf.type = ForceFieldType::VectorField;
+        sphVf.shape = ForceFieldShape::Sphere;
+        sphVf.radius = 2.0f;
+        sphVf.useBounds = false;
+        sphVf.setSphereCenter(VectorSingle(5.0f, 0.0f, 0.0f, 0.0f));
+        sphVf.vectorFieldDimX = 2u;
+        sphVf.vectorFieldDimY = 2u;
+        sphVf.vectorFieldDimZ = 2u;
+        sphVf.vectorFieldSamples.assign(8u, f32x4(1.0f, 0.0f, 0.0f, 0.0f));
+        const VectorSingle sampledVf = sphVf.sampleVectorFieldVelocity(VectorSingle(5.0f, 0.0f, 0.0f, 0.0f));
+        EXPECT_NEAR(sampledVf.x, 1.0f, 1.0e-4f);
+        sphVf.useBounds = true;
+        sphVf.shiftOrigin(VectorSingle(-2.0f, 0.0f, 0.0f, 0.0f));
+        EXPECT_NEAR(sphVf.obbCenter.x, 3.0f, 1.0e-4f);
+        EXPECT_FALSE(sphVf.containsPoint(VectorSingle(5.5f, 0.0f, 0.0f, 0.0f)));
+        EXPECT_TRUE(sphVf.containsPoint(VectorSingle(3.5f, 0.0f, 0.0f, 0.0f)));
+    }
+
+    {
+        PhysicsWorld chW;
+        chW.setGravity(VectorSingle(0.0f, -9.81f, 0.0f, 0.0f));
+
+        CharacterControllerDef swimDef;
+        swimDef.shapeType = CharacterShapeType::Capsule;
+        swimDef.radius = 0.35f;
+        swimDef.halfHeight = 0.55f;
+        swimDef.stickToFloor = true;
+        swimDef.enableGravityAndSlopeSlide = true;
+        swimDef.swimSubmersionThreshold = 0.4f;
+        swimDef.swimLinearDamping = 4.0f;
+        CharacterController swimCc;
+        swimCc.init(swimDef, VectorSingle(0.0f, -0.5f, 0.0f, 0.0f), QuaternionIdentity());
+        swimCc.linearVelocity = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+        swimCc.angularVelocity = f32x4(0.0f, 2.0f, 0.0f, 0.0f);
+
+        PhysicsEnvironment swimEnv;
+        FluidVolume pool;
+        pool.shape = FluidVolumeShape::HalfSpacePlane;
+        pool.surfaceNormalOffset = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        pool.flowVelocity = f32x4(1.5f, 0.0f, 0.0f, 0.0f);
+        pool.density = 1000.0f;
+        pool.initDynamicWaveGrid(VectorSingle(-4.0f, 0.0f, -4.0f, 0.0f), 16u, 16u, 0.5f);
+        pool.waveGridSpeed = 2.0f;
+        pool.waveDamping = 0.2f;
+        pool.waveMaxAmplitude = 1.0f;
+        pool.enableDynamicWaveGrid = true;
+        swimEnv.fluids.push_back(pool);
+        swimEnv.splashImpulseThreshold = 0.5f;
+
+        ForceField gravOv;
+        gravOv.type = ForceFieldType::LocalGravityOverride;
+        gravOv.shape = ForceFieldShape::BoxAabb;
+        gravOv.useBounds = true;
+        gravOv.bounds = Aabb3D(VectorSingle(-10.0f, -10.0f, -10.0f, 0.0f), VectorSingle(10.0f, 10.0f, 10.0f, 0.0f));
+        gravOv.axis = f32x4(0.0f, 15.0f, 0.0f, 0.0f);
+        swimEnv.forceFields.push_back(gravOv);
+
+        swimCc.applyEnvironment(chW, swimEnv, dt);
+        EXPECT_TRUE(swimCc.isInWater);
+        EXPECT_TRUE(swimCc.isSwimming);
+        EXPECT_GT(swimCc.submergedFraction, 0.4f);
+        EXPECT_GT(swimCc.waterFlowVelocity.x, 1.0f);
+        EXPECT_FALSE(swimEnv.stepSplashEvents.empty());
+        swimCc.update(chW, dt);
+        EXPECT_GT(Abs(VectorSingle(swimCc.rotation.y)).x, 1.0e-3f);
+        EXPECT_GT(swimCc.linearVelocity.x, 0.0f);
+
+        BodyDef flrBd;
+        flrBd.type = BodyType::Static;
+        flrBd.position = f32x4(0.0f, -1.0f, 0.0f, 0.0f);
+        const BodyId flrId = chW.createBody(flrBd).value();
+        ASSERT_TRUE(chW.createHullShape(flrId, ShapeDef(), MakeBoxHull(20.0f, 1.0f, 20.0f, 0.0f).value()).has_value());
+
+        BodyDef obsBd;
+        obsBd.type = BodyType::Static;
+        obsBd.position = f32x4(5.0f, 1.5f, 2.2f, 0.0f);
+        const BodyId obsId = chW.createBody(obsBd).value();
+        ASSERT_TRUE(chW.createHullShape(obsId, ShapeDef(), MakeBoxHull(2.0f, 1.5f, 0.5f, 0.0f).value()).has_value());
+
+        CharacterControllerDef groundedDef;
+        groundedDef.shapeType = CharacterShapeType::Capsule;
+        groundedDef.radius = 0.35f;
+        groundedDef.halfHeight = 0.55f;
+        groundedDef.enableGravityAndSlopeSlide = true;
+        CharacterController groundedCc;
+        groundedCc.init(groundedDef, VectorSingle(0.0f, 0.90f, 0.0f, 0.0f), QuaternionIdentity());
+        for(u32 s = 0u; s < 5u; ++s)
+            groundedCc.update(chW, dt);
+        EXPECT_EQ(groundedCc.groundState, CharacterGroundState::OnGround);
+        PhysicsEnvironment gravOnlyEnv;
+        gravOnlyEnv.forceFields.push_back(gravOv);
+        const f32 preOvVy = groundedCc.linearVelocity.y;
+        groundedCc.applyEnvironment(chW, gravOnlyEnv, dt);
+        EXPECT_LE(groundedCc.linearVelocity.y, preOvVy + 1.0e-4f);
+
+        BodyDef tallStepBd;
+        tallStepBd.type = BodyType::Static;
+        tallStepBd.position = f32x4(-5.0f, 1.0f, 1.0f, 0.0f);
+        const BodyId tallId = chW.createBody(tallStepBd).value();
+        ASSERT_TRUE(chW.createHullShape(tallId, ShapeDef(), MakeBoxHull(2.0f, 1.0f, 0.4f, 0.0f).value()).has_value());
+
+        BodyDef sideDynBd;
+        sideDynBd.type = BodyType::Dynamic;
+        sideDynBd.position = f32x4(-4.15f, 0.8f, 0.5f, 0.0f);
+        const BodyId sideDynId = chW.createBody(sideDynBd).value();
+        ShapeDef dynSd;
+        dynSd.density = 100.0f;
+        ASSERT_TRUE(chW.createHullShape(sideDynId, dynSd, MakeBoxHull(0.35f, 0.8f, 0.35f, 0.0f).value()).has_value());
+
+        CharacterControllerDef pushStepDef;
+        pushStepDef.shapeType = CharacterShapeType::Capsule;
+        pushStepDef.radius = 0.35f;
+        pushStepDef.halfHeight = 0.55f;
+        pushStepDef.stepUpHeight = 0.4f;
+        pushStepDef.pushDynamicBodies = true;
+        pushStepDef.enableAirborneStepUp = false;
+        CharacterController pushCc;
+        pushCc.init(pushStepDef, VectorSingle(-5.0f, 0.90f, 0.0f, 0.0f), QuaternionIdentity());
+        pushCc.linearVelocity = f32x4(0.0f, 0.0f, 5.0f, 0.0f);
+        pushCc.update(chW, dt);
+        EXPECT_LT(pushCc.position.y, 1.05f);
+
+        CharacterControllerDef scaleDef;
+        scaleDef.shapeType = CharacterShapeType::ConvexHull;
+        scaleDef.customHullGeometryId = chW.createHullGeometry(MakeBoxHull(0.4f, 0.8f, 0.4f, 0.02f).value()).value();
+        CharacterController scaleCc;
+        scaleCc.init(scaleDef, VectorSingle(12.0f, 2.0f, 0.0f, 0.0f), QuaternionIdentity());
+        EXPECT_TRUE(scaleCc.trySetCustomShapeScale(chW, VectorSingle(1.5f, 1.25f, 1.5f, 0.0f)));
+        EXPECT_NEAR(scaleCc.def.customShapeScale.x, 1.5f, 1.0e-4f);
+    }
+
+    {
+        PhysicsWorld vw;
+        vw.setGravity(VectorSingle(0.0f, -9.81f, 0.0f, 0.0f));
+        const HullShape glHull = MakeBoxHull(20.0f, 1.0f, 5.0f, 0.0f).value();
+        BodyDef groundL;
+        groundL.type = BodyType::Static;
+        groundL.position = f32x4(0.0f, -1.0f, -5.08f, 0.0f);
+        const BodyId glId = vw.createBody(groundL).value();
+        ASSERT_TRUE(vw.createHullShape(glId, ShapeDef(), glHull).has_value());
+        BodyDef groundR;
+        groundR.type = BodyType::Static;
+        groundR.position = f32x4(0.0f, -1.0f, 5.08f, 0.0f);
+        const BodyId grId = vw.createBody(groundR).value();
+        ASSERT_TRUE(vw.createHullShape(grId, ShapeDef(), glHull).has_value());
+
+        const HullShape chHull = MakeBoxHull(0.9f, 0.35f, 2.0f, 0.0f).value();
+        BodyDef chBd;
+        chBd.type = BodyType::Dynamic;
+        chBd.position = f32x4(0.0f, 0.55f, 0.0f, 0.0f);
+        const BodyId chId = vw.createBody(chBd).value();
+        ShapeDef chSd;
+        chSd.density = 300.0f;
+        ASSERT_TRUE(vw.createHullShape(chId, chSd, chHull).has_value());
+
+        BodyDef trBd;
+        trBd.type = BodyType::Dynamic;
+        trBd.position = f32x4(0.0f, 0.55f, -4.0f, 0.0f);
+        const BodyId trId = vw.createBody(trBd).value();
+        ASSERT_TRUE(vw.createHullShape(trId, chSd, chHull).has_value());
+
+        BodyDef curbBd;
+        curbBd.type = BodyType::Static;
+        curbBd.position = f32x4(-1.05f, 0.25f, 0.0f, 0.0f);
+        const BodyId curbId = vw.createBody(curbBd).value();
+        ASSERT_TRUE(vw.createHullShape(curbId, ShapeDef(), MakeBoxHull(0.2f, 0.25f, 5.0f, 0.0f).value()).has_value());
+
+        VehicleEngineDef eng;
+        eng.gearCount = 8u;
+        eng.useTorqueConverter = false;
+        eng.stallRpm = 650.0f;
+        eng.engineBrakingTorque = 180.0f;
+        eng.rearSteerRatio = -0.5f;
+        eng.enableEsp = true;
+        eng.trailerBrakeForce = 4000.0f;
+        eng.axleTorqueSplits[0u] = 0.3f;
+        eng.axleTorqueSplits[4u] = 0.7f;
+
+        Vector<VehicleWheelDef> wDefs;
+        for(usize wi = 0u; wi < 4u; ++wi){
+            VehicleWheelDef w;
+            f32 sx = -0.8f;
+            if((wi & 1u) != 0u)
+                sx = 0.8f;
+            f32 sz = 1.2f;
+            i32 axIdx = 0;
+            if(wi >= 2u){
+                sz = -1.2f;
+                axIdx = 4;
+            }
+            w.attachmentPoint = f32x4(sx, -0.1f, sz, 0.0f);
+            w.axleIndex = axIdx;
+            if(wi == 0u) w.antiRollPairIndex = 1;
+            else if(wi == 1u) w.antiRollPairIndex = 0;
+            else if(wi == 2u) w.antiRollPairIndex = 3;
+            else w.antiRollPairIndex = 2;
+            w.antiRollStiffness = 12000.0f;
+            w.wheelCastMode = VehicleWheelCastMode::MultiRay;
+            w.wheelRadius = 0.35f;
+            w.wheelWidth = 0.26f;
+            w.camberGainPerMeter = -0.15f;
+            w.toeGainPerMeter = 0.05f;
+            w.casterAngleRad = 0.08f;
+            w.sidewallStiffness = 50000.0f;
+            w.enableTireThermalWear = true;
+            w.tireHeatRate = 0.5f;
+            w.tireWearRate = 0.02f;
+            w.isSteerable = true;
+            w.isDriven = true;
+            wDefs.push_back(w);
+        }
+
+        VehicleController veh;
+        veh.init(chId, eng, Span<VehicleWheelDef>(wDefs.data(), wDefs.size()));
+        ASSERT_TRUE(veh.attachTrailer(vw, trId, VectorSingle(0.0f, 0.0f, -2.0f, 0.0f), VectorSingle(0.0f, 0.0f, 2.0f, 0.0f), 1.0f));
+        VehicleInput vIn;
+        vIn.throttle = 0.9f;
+        vIn.steer = 0.5f;
+        vIn.requestedGear = 8;
+        veh.engine.automaticTransmission = false;
+        veh.stepWithScheduler(vw, vIn, dt, serialScheduler);
+        EXPECT_TRUE(veh.wheelStates[0u].isGrounded);
+        EXPECT_EQ(veh.currentGear, 8);
+        EXPECT_TRUE(veh.wheelStates[0u].sidewallHit);
+        EXPECT_GT(veh.wheelStates[0u].sidewallPenetration, 0.0f);
+
+        VehicleWheelDef multiOnlyW = wDefs[0u];
+        multiOnlyW.attachmentPoint = f32x4(0.0f, 0.35f, 0.0f, 0.0f);
+        multiOnlyW.wheelCastMode = VehicleWheelCastMode::MultiRay;
+        const VehicleWheelCastResult multiHit = CastSingleVehicleWheel(vw, chId, BodyId(), Filter(), QuaternionIdentity(), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), multiOnlyW, VectorSingle(0.0f, 0.55f, 0.0f, 0.0f), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
+        EXPECT_TRUE(multiHit.hitOk);
+
+        VehicleInput stallIn;
+        stallIn.throttle = 0.0f;
+        stallIn.brake = 1.0f;
+        stallIn.clutch = 0.0f;
+        stallIn.requestedGear = 2;
+        vw.setLinearVelocity(chId, VectorSingle(0.0f));
+        for(u32 s = 0u; s < 15u; ++s)
+            veh.stepWithScheduler(vw, stallIn, dt, serialScheduler);
+        EXPECT_TRUE(veh.engineStalled);
+
+        stallIn.throttle = 0.8f;
+        veh.stepWithScheduler(vw, stallIn, dt, serialScheduler);
+        EXPECT_FALSE(veh.engineStalled);
+
+        PhysicsEnvironment wEnv;
+        FluidVolume wFluid;
+        wFluid.shape = FluidVolumeShape::HalfSpacePlane;
+        wFluid.surfaceNormalOffset = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        wFluid.surfaceNormalOffset.w = -1.0f;
+        wFluid.density = 1000.0f;
+        wFluid.enableDynamicWaveGrid = true;
+        wFluid.initDynamicWaveGrid(VectorSingle(-3.0f, 0.0f, -3.0f, 0.0f), 12u, 12u, 0.5f);
+        wFluid.waveGridSpeed = 2.0f;
+        wFluid.waveDamping = 0.2f;
+        wFluid.waveMaxAmplitude = 1.0f;
+        wEnv.fluids.push_back(wFluid);
+        wEnv.splashImpulseThreshold = 0.1f;
+        vw.setLinearVelocity(chId, VectorSingle(0.0f, -5.0f, 4.0f, 0.0f));
+        veh.applyEnvironment(vw, wEnv, dt);
+
+        PhysicsSubsystemsBundle snapIn = PhysicsSubsystemsBundle();
+        snapIn.environment = wEnv;
+        snapIn.characters.push_back(CharacterController());
+        snapIn.characters[0u].def.swimSubmersionThreshold = 0.42f;
+        snapIn.characters[0u].def.swimLinearDamping = 3.5f;
+        snapIn.characters[0u].def.enableAirborneStepUp = false;
+        snapIn.characters[0u].isInWater = true;
+        snapIn.characters[0u].isSwimming = true;
+        snapIn.characters[0u].submergedFraction = 0.65f;
+        snapIn.vehicles.push_back(veh);
+        snapIn.environment.fluids[0u].openWaveBoundaries = false;
+        ForceField expFf;
+        expFf.setSphereCenter(VectorSingle(3.0f, 4.0f, 5.0f, 0.0f));
+        snapIn.environment.forceFields.push_back(expFf);
+
+        Vector<u8> snapBytes;
+        ASSERT_TRUE(SerializePhysicsSubsystemsSnapshot(snapIn, snapBytes));
+        PhysicsSubsystemsBundle snapOut = PhysicsSubsystemsBundle();
+        ASSERT_TRUE(RestorePhysicsSubsystemsSnapshot(Span<u8>(snapBytes.data(), snapBytes.size()), snapOut));
+        ASSERT_EQ(snapOut.environment.fluids.size(), cast<usize>(1u));
+        EXPECT_FALSE(snapOut.environment.fluids[0u].openWaveBoundaries);
+        ASSERT_EQ(snapOut.environment.forceFields.size(), cast<usize>(1u));
+        EXPECT_TRUE(snapOut.environment.forceFields[0u].hasExplicitCenter);
+        ASSERT_EQ(snapOut.characters.size(), cast<usize>(1u));
+        EXPECT_NEAR(snapOut.characters[0u].def.swimSubmersionThreshold, 0.42f, 1.0e-5f);
+        EXPECT_NEAR(snapOut.characters[0u].def.swimLinearDamping, 3.5f, 1.0e-5f);
+        EXPECT_FALSE(snapOut.characters[0u].def.enableAirborneStepUp);
+        EXPECT_TRUE(snapOut.characters[0u].isSwimming);
+        ASSERT_EQ(snapOut.vehicles.size(), cast<usize>(1u));
+        EXPECT_NEAR(snapOut.vehicles[0u].engine.axleTorqueSplits[4u], 0.7f, 1.0e-5f);
+        EXPECT_NEAR(snapOut.vehicles[0u].engine.engineBrakingTorque, 180.0f, 1.0e-5f);
+        EXPECT_EQ(snapOut.vehicles[0u].wheelDefs[0u].wheelCastMode, VehicleWheelCastMode::MultiRay);
+    }
+}
+
+void VerifyPhysicsEdgeCases_Wave2B1FractureAndRagdollFixesAndFeatures(){
+    const f32 dt = 1.0f / 60.0f;
+    CpuTaskScheduler sched(2u);
+
+    {
+        const HullShape rootHull = MakeBoxHull(1.0f, 1.0f, 1.0f, 0.0f).value();
+        FracturePatternParams manyParams;
+        manyParams.siteCount = 96u;
+        manyParams.seed = 777u;
+        Vector<f32x4> sites;
+        GenerateFractureSites(
+            rootHull,
+            VectorSingle(-1.0f, -1.0f, -1.0f, 0.0f),
+            VectorSingle( 1.0f,  1.0f,  1.0f, 0.0f),
+            manyParams,
+            sites
+        );
+        EXPECT_EQ(sites.size(), cast<usize>(96u));
+
+        Vector<f32x3u> wPos;
+        wPos.push_back(f32x3u(-1.0f, -1.0f, -1.0f));
+        wPos.push_back(f32x3u( 1.0f, -1.0f, -1.0f));
+        wPos.push_back(f32x3u( 0.0f,  0.0f,  1.0f));
+        wPos.push_back(f32x3u( 0.0f,  1.0f,  0.0f));
+        Vector<f32x3u> wNorm;
+        wNorm.push_back(f32x3u(-0.57735f, -0.57735f, -0.57735f));
+        wNorm.push_back(f32x3u( 0.57735f, -0.57735f, -0.57735f));
+        wNorm.push_back(f32x3u( 0.0f,      0.0f,      1.0f));
+        wNorm.push_back(f32x3u( 0.0f,      1.0f,      0.0f));
+        Vector<u32> wIdx;
+        Array<u32, 12u> tetIdx;
+        tetIdx[0u] = 0u; tetIdx[1u] = 2u; tetIdx[2u] = 1u;
+        tetIdx[3u] = 0u; tetIdx[4u] = 1u; tetIdx[5u] = 3u;
+        tetIdx[6u] = 1u; tetIdx[7u] = 2u; tetIdx[8u] = 3u;
+        tetIdx[9u] = 2u; tetIdx[10u] = 0u; tetIdx[11u] = 3u;
+        for(usize ti = 0u; ti < 12u; ++ti)
+            wIdx.push_back(tetIdx[ti]);
+        Vector<f32x2u> wUv;
+        Vector<u32> wMat;
+        wMat.assign(4u, 0u);
+        FractureMeshSliceResult sliceRes;
+        ASSERT_TRUE(SliceTriangleMeshByPlane(
+            Span<f32x3u>(wPos.data(), wPos.size()),
+            Span<f32x3u>(wNorm.data(), wNorm.size()),
+            Span<u32>(wIdx.data(), wIdx.size()),
+            Span<f32x2u>(wUv.data(), wUv.size()),
+            Span<u32>(wMat.data(), wMat.size()),
+            VectorSingle(0.0f, 1.0f, 0.0f, 0.0f),
+            0.0f,
+            1.0f,
+            sliceRes
+        ));
+        EXPECT_TRUE(sliceRes.hasNeg);
+        EXPECT_TRUE(sliceRes.hasPos);
+        EXPECT_EQ(sliceRes.negMesh.normals.size(), sliceRes.negMesh.positions.size());
+        EXPECT_EQ(sliceRes.posMesh.normals.size(), sliceRes.posMesh.positions.size());
+        EXPECT_EQ(sliceRes.negMesh.tangents.size(), sliceRes.negMesh.positions.size());
+        EXPECT_EQ(sliceRes.posMesh.tangents.size(), sliceRes.posMesh.positions.size());
+        EXPECT_GE(sliceRes.negMesh.indices.size(), cast<usize>(12u));
+        EXPECT_GE(sliceRes.posMesh.indices.size(), cast<usize>(12u));
+
+        FractureCollection col3;
+        FracturePatternParams lvl1;
+        lvl1.siteCount = 2u;
+        lvl1.seed = 313u;
+        lvl1.minChunkVolumeRatio = 0.0005f;
+        ASSERT_TRUE(col3.buildHierarchy(rootHull, lvl1, 2u, 3u, 51u));
+        Vector<FractureChunkSpec> lvl2Chunks;
+        Vector<u32> lvl2NodeIndices;
+        col3.collectChunksAtLevel(2u, lvl2Chunks, lvl2NodeIndices);
+        EXPECT_GE(lvl2Chunks.size(), cast<usize>(2u));
+        Vector<FractureChunkSpec> leaves3;
+        col3.collectLeafChunks(leaves3);
+        EXPECT_GE(leaves3.size(), cast<usize>(4u));
+        EXPECT_FALSE(col3.leafNeighborPairs.empty());
+
+        FractureCollection hCol;
+        FracturePatternParams hp;
+        hp.siteCount = 2u;
+        hp.seed = 909u;
+        hp.minChunkVolumeRatio = 0.001f;
+        ASSERT_TRUE(hCol.buildHierarchy(MakeBoxHull(1.0f, 1.6f, 1.0f, 0.0f).value(), hp, 3u, 2u, 111u));
+        Vector<FractureChunkSpec> l1Chunks;
+        Vector<u32> l1NodeIndices;
+        hCol.collectChunksAtLevel(1u, l1Chunks, l1NodeIndices);
+        ASSERT_GE(l1Chunks.size(), cast<usize>(2u));
+
+        Vector<u8> l1Anchored;
+        l1Anchored.assign(l1Chunks.size(), 0u);
+        for(usize ci = 0u; ci < l1Chunks.size(); ++ci){
+            if(l1Chunks[ci].localCentroid.y < 0.0f)
+                l1Anchored[ci] = 1u;
+        }
+        PhysicsWorld fw;
+        fw.setGravity(VectorSingle(0.0f, -9.81f, 0.0f, 0.0f));
+        FractureClusterBody fcb;
+        fcb.gravityStressScale = 1.0f;
+        ASSERT_TRUE(fcb.initHierarchicalCluster(
+            fw,
+            Transform3D(VectorSingle(0.0f, 2.0f, 0.0f, 0.0f), QuaternionIdentity()),
+            hCol,
+            Span<u8>(l1Anchored.data(), l1Anchored.size()),
+            800.0f,
+            40.0f,
+            Filter(),
+            SurfaceMaterial()
+        ));
+        EXPECT_TRUE(fcb.enableProgressiveHierarchy);
+
+        Vector<FractureChunkMesh> visMeshes;
+        visMeshes.resize(l1Chunks.size());
+        for(usize ci = 0u; ci < l1Chunks.size(); ++ci){
+            visMeshes[ci].positions.push_back(f32x3u(-0.5f, -0.5f, 0.0f));
+            visMeshes[ci].positions.push_back(f32x3u( 0.5f, -0.5f, 0.0f));
+            visMeshes[ci].positions.push_back(f32x3u( 0.0f,  0.5f, 0.0f));
+            visMeshes[ci].positions.push_back(f32x3u( 0.0f,  0.0f, 0.5f));
+            for(usize ii = 0u; ii < 12u; ++ii)
+                visMeshes[ci].indices.push_back(tetIdx[ii]);
+            visMeshes[ci].triangleMaterialIndices.assign(4u, 0u);
+        }
+        fcb.attachChunkVisualMeshes(Span<FractureChunkMesh>(visMeshes.data(), visMeshes.size()));
+
+        Vector<FractureSplitEvent> stableEv;
+        for(u32 stepIdx = 0u; stepIdx < 15u; ++stepIdx)
+            EXPECT_EQ(fcb.evaluateStructuralStability(fw, stableEv), 0u);
+        for(usize bi = 0u; bi < fcb.bonds.size(); ++bi)
+            EXPECT_NEAR(fcb.bonds[bi].accumulatedStress, 0.0f, 1.0e-5f);
+
+        Vector<FractureSplitEvent> splitEv;
+        VectorSingle detHitPt(0.0f, 2.8f, 0.0f, 0.0f);
+        for(usize ci = 0u; ci < fcb.chunks.size(); ++ci){
+            if(ci < fcb.chunkAnchored.size() && fcb.chunkAnchored[ci] == 0u){
+                detHitPt = VectorSingle(fcb.chunks[ci].localCentroid) + VectorSingle(0.0f, 2.0f, 0.0f, 0.0f);
+                break;
+            }
+        }
+        const u32 brokenTop = fcb.applyImpactDamage(fw, detHitPt, 5000.0f, 3.0f, splitEv);
+        EXPECT_GT(brokenTop, 0u);
+        ASSERT_FALSE(fcb.detachedBodies.empty());
+        const BodyId detBody = fcb.detachedBodies[0u];
+        EXPECT_EQ(fcb.detachedVisualMeshes.size(), fcb.detachedBodies.size());
+
+        Vector<FractureSplitEvent> secEv;
+        const VectorSingle detPos(fw.tryGetBodyTransform(detBody).value().position);
+        FracturePatternParams secParams;
+        secParams.siteCount = 3u;
+        secParams.seed = 222u;
+        ASSERT_TRUE(fcb.fractureDetachedBody(detBody, detPos, 8000.0f, secParams, 2.0f, fw, secEv));
+        EXPECT_GE(secEv.size(), cast<usize>(2u));
+        EXPECT_EQ(fcb.detachedVisualMeshes.size(), fcb.detachedBodies.size());
+    }
+
+    {
+        PhysicsWorld pw;
+        pw.setGravity(VectorSingle(0.0f));
+        Vector<RagdollBoneDef> prisBones;
+        prisBones.resize(2u);
+        prisBones[0u].parentIndex = s_NullIndex;
+        prisBones[0u].bodyDef.type = BodyType::Static;
+        prisBones[0u].shapeType = RagdollBoneShapeType::Sphere;
+        prisBones[0u].sphere.centerRadius = f32x4(0.0f, 0.0f, 0.0f, 0.15f);
+        prisBones[1u].parentIndex = 0u;
+        prisBones[1u].bodyDef.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        prisBones[1u].jointAxisWorld = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        prisBones[1u].shapeType = RagdollBoneShapeType::Sphere;
+        prisBones[1u].sphere.centerRadius = f32x4(0.0f, 0.0f, 0.0f, 0.15f);
+        prisBones[1u].useSixDof = true;
+        for(u32 a = 0u; a < 6u; ++a)
+            prisBones[1u].sixDofAxes[a].motion = JointMotion::Locked;
+        prisBones[1u].sixDofAxes[0u].motion = JointMotion::Limited;
+        prisBones[1u].sixDofAxes[0u].lowerLimit = -0.5f;
+        prisBones[1u].sixDofAxes[0u].upperLimit = 0.5f;
+        prisBones[1u].motorMaxTorque = 200.0f;
+        prisBones[1u].motorHertz = 8.0f;
+        prisBones[1u].motorDamping = 1.0f;
+
+        RagdollInstance prisRag;
+        prisRag.mode = RagdollMode::Articulation;
+        prisRag.enableSelfCollision = false;
+        ASSERT_TRUE(prisRag.create(pw, Span<RagdollBoneDef>(prisBones.data(), prisBones.size())));
+        ASSERT_EQ(prisRag.articulation.linkDefs.size(), cast<usize>(2u));
+        EXPECT_EQ(prisRag.articulation.linkDefs[1u].jointType, ArticulationJointType::Prismatic);
+
+        Vector<Transform3D> prisTgt;
+        prisTgt.push_back(Transform3D());
+        prisTgt.push_back(Transform3D(VectorSingle(0.25f, 0.0f, 0.0f, 0.0f), QuaternionIdentity()));
+        for(u32 s = 0u; s < 20u; ++s){
+            prisRag.driveToPoseWithVelocities(pw, Span<Transform3D>(prisTgt.data(), prisTgt.size()), Span<f32x4>(), 1.0f, dt);
+            prisRag.step(pw, dt);
+        }
+        EXPECT_GT(prisRag.articulation.linkStates[1u].q3.x, 0.05f);
+
+        Vector<RagdollBoneDef> planarBones = prisBones;
+        planarBones[1u].sixDofAxes[1u].motion = JointMotion::Limited;
+        planarBones[1u].sixDofAxes[1u].lowerLimit = -0.5f;
+        planarBones[1u].sixDofAxes[1u].upperLimit = 0.5f;
+        planarBones[1u].sixDofAxes[5u].motion = JointMotion::Free;
+        RagdollInstance planarRag;
+        planarRag.mode = RagdollMode::Articulation;
+        planarRag.enableSelfCollision = false;
+        ASSERT_TRUE(planarRag.create(pw, Span<RagdollBoneDef>(planarBones.data(), planarBones.size())));
+        EXPECT_EQ(planarRag.articulation.linkDefs[1u].jointType, ArticulationJointType::Planar);
+
+        Vector<RagdollBoneDef> dynBones;
+        dynBones.resize(3u);
+        for(usize bi = 0u; bi < 3u; ++bi){
+            dynBones[bi].bodyDef.type = BodyType::Dynamic;
+            dynBones[bi].bodyDef.position = f32x4(0.0f, 2.0f - cast<f32>(bi) * 0.6f, 0.0f, 0.0f);
+            dynBones[bi].shapeType = RagdollBoneShapeType::Sphere;
+            dynBones[bi].sphere.centerRadius = f32x4(0.0f, 0.0f, 0.0f, 0.15f);
+            dynBones[bi].motorMaxTorque = 120.0f;
+            dynBones[bi].motorHertz = 8.0f;
+            dynBones[bi].motorDamping = 1.0f;
+        }
+        dynBones[0u].parentIndex = s_NullIndex;
+        dynBones[1u].parentIndex = 0u;
+        dynBones[1u].jointAnchorWorld = f32x4(0.0f, 1.7f, 0.0f, 0.0f);
+        dynBones[2u].parentIndex = 1u;
+        dynBones[2u].jointAnchorWorld = f32x4(0.0f, 1.1f, 0.0f, 0.0f);
+
+        RagdollInstance rootDriveRag;
+        rootDriveRag.mode = RagdollMode::Articulation;
+        rootDriveRag.enableSelfCollision = false;
+        ASSERT_TRUE(rootDriveRag.create(pw, Span<RagdollBoneDef>(dynBones.data(), dynBones.size())));
+        Vector<Transform3D> rotTargets;
+        rotTargets.resize(3u);
+        const VectorSingle tgtRootRot = QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.45f);
+        for(usize bi = 0u; bi < 3u; ++bi)
+            rotTargets[bi] = Transform3D(VectorSingle(0.0f, 2.0f - cast<f32>(bi) * 0.6f, 0.0f, 0.0f), tgtRootRot);
+        rootDriveRag.driveToPoseWithVelocities(pw, Span<Transform3D>(rotTargets.data(), rotTargets.size()), Span<f32x4>(), 1.0f, dt);
+        EXPECT_GT(Abs(VectorSingle(rootDriveRag.articulation.baseVelocity.ang.y)).x, 1.0e-3f);
+
+        RagdollInstance maskRag;
+        maskRag.mode = RagdollMode::Articulation;
+        maskRag.enableSelfCollision = false;
+        ASSERT_TRUE(maskRag.create(pw, Span<RagdollBoneDef>(dynBones.data(), dynBones.size())));
+        maskRag.articulation.linkDefs[1u].enableDrive = false;
+        maskRag.articulation.linkDefs[2u].enableDrive = false;
+        maskRag.setBoneKinematic(0u, true, pw);
+        maskRag.setBoneKinematic(1u, true, pw);
+        maskRag.articulation.linkStates[1u].jointRotation = f32x4(QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.25f));
+        maskRag.articulation.linkStates[1u].q3.x = 0.25f;
+        maskRag.articulation.markPoseDirty();
+        maskRag.articulation.linkStates[2u].qd3.x = 2.0f;
+        for(u32 s = 0u; s < 5u; ++s)
+            maskRag.step(pw, dt);
+        EXPECT_NEAR(maskRag.articulation.linkStates[1u].q3.x, 0.25f, 1.0e-5f);
+        EXPECT_GT(maskRag.articulation.linkStates[2u].q3.x, 0.05f);
+        EXPECT_GT(maskRag.articulation.linkStates[2u].qd3.x, 0.5f);
+    }
+
+    {
+        PhysicsWorld bw;
+        bw.setGravity(VectorSingle(0.0f, -9.81f, 0.0f, 0.0f));
+        BodyDef gBd;
+        gBd.type = BodyType::Static;
+        gBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        ASSERT_TRUE(bw.createHullShape(bw.createBody(gBd).value(), ShapeDef(), MakeBoxHull(10.0f, 0.5f, 10.0f, 0.0f).value()).has_value());
+
+        Vector<RagdollBoneDef> balBones;
+        balBones.resize(2u);
+        balBones[0u].parentIndex = s_NullIndex;
+        balBones[0u].bodyDef.type = BodyType::Dynamic;
+        balBones[0u].bodyDef.position = f32x4(0.0f, 3.0f, 0.0f, 0.0f);
+        balBones[0u].shapeType = RagdollBoneShapeType::Sphere;
+        balBones[0u].sphere.centerRadius = f32x4(0.0f, 0.0f, 0.0f, 0.2f);
+        balBones[1u].parentIndex = 0u;
+        balBones[1u].bodyDef.type = BodyType::Dynamic;
+        balBones[1u].bodyDef.position = f32x4(0.0f, 2.4f, 0.0f, 0.0f);
+        balBones[1u].shapeType = RagdollBoneShapeType::Sphere;
+        balBones[1u].sphere.centerRadius = f32x4(0.0f, 0.0f, 0.0f, 0.2f);
+        balBones[1u].jointAnchorWorld = f32x4(0.0f, 2.7f, 0.0f, 0.0f);
+
+        RagdollInstance balRag;
+        balRag.mode = RagdollMode::Articulation;
+        balRag.enableSelfCollision = false;
+        ASSERT_TRUE(balRag.create(bw, Span<RagdollBoneDef>(balBones.data(), balBones.size())));
+        RagdollBalanceParams balParams;
+        balParams.balanceVerticalOnly = true;
+        balParams.getUpBlendRate = 4.0f;
+        balParams.fallenUpDotThreshold = 0.35f;
+        balParams.chainTorqueFraction = 0.5f;
+        balRag.step(bw, dt);
+        balRag.applyActiveBalance(balParams, dt, bw);
+        EXPECT_FALSE(balRag.isBalanceGrounded);
+        EXPECT_LT(balRag.balanceRecoveryBlend, 1.0f);
+
+        Vector<Transform3D> groundPose;
+        const VectorSingle fallenRot = QuaternionRotationNormal(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 1.45f);
+        groundPose.push_back(Transform3D(VectorSingle(0.0f, 0.25f, 0.0f, 0.0f), fallenRot));
+        groundPose.push_back(Transform3D(VectorSingle(0.55f, 0.18f, 0.0f, 0.0f), fallenRot));
+        balRag.setPose(bw, Span<Transform3D>(groundPose.data(), groundPose.size()), true);
+        balRag.articulation.linkStates[1u].q3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        balRag.articulation.linkStates[1u].jointRotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+        balRag.articulation.markPoseDirty();
+        balRag.step(bw, dt);
+        const f32 preFallBlend = balRag.balanceRecoveryBlend;
+        balRag.applyActiveBalance(balParams, dt, bw);
+        EXPECT_TRUE(balRag.isBalanceGrounded);
+        EXPECT_LE(balRag.balanceRecoveryBlend, preFallBlend);
+
+        Vector<Transform3D> tiltedPose;
+        const VectorSingle slightTilt = QuaternionRotationNormal(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 0.25f);
+        tiltedPose.push_back(Transform3D(VectorSingle(0.0f, 0.72f, 0.0f, 0.0f), slightTilt));
+        tiltedPose.push_back(Transform3D(VectorSingle(0.0f, 0.14f, 0.0f, 0.0f), slightTilt));
+        balRag.setPose(bw, Span<Transform3D>(tiltedPose.data(), tiltedPose.size()), true);
+        balRag.articulation.step(bw, dt);
+        const f32 beforeRecoverBlend = balRag.balanceRecoveryBlend;
+        balRag.articulation.baseVelocity.ang = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        balRag.articulation.linkStates[1u].qd3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        balRag.applyActiveBalance(balParams, dt, bw);
+        EXPECT_TRUE(balRag.isBalanceGrounded);
+        EXPECT_GT(balRag.balanceRecoveryBlend, beforeRecoverBlend);
+        EXPECT_GT(Vector3LengthSq(VectorSingle(balRag.articulation.linkStates[1u].qd3)).x, 1.0e-8f);
+    }
+
+    {
+        PhysicsWorld ew;
+        ew.setGravity(VectorSingle(0.0f, -9.81f, 0.0f, 0.0f));
+        Vector<RagdollBoneDef> envBones;
+        envBones.resize(2u);
+        envBones[0u].parentIndex = s_NullIndex;
+        envBones[0u].bodyDef.type = BodyType::Dynamic;
+        envBones[0u].bodyDef.position = f32x4(0.0f, 0.9f, 0.0f, 0.0f);
+        envBones[0u].shapeType = RagdollBoneShapeType::Sphere;
+        envBones[0u].sphere.centerRadius = f32x4(0.0f, 0.0f, 0.0f, 0.35f);
+        envBones[1u].parentIndex = 0u;
+        envBones[1u].bodyDef.type = BodyType::Dynamic;
+        envBones[1u].bodyDef.position = f32x4(0.0f, 0.3f, 0.0f, 0.0f);
+        envBones[1u].shapeType = RagdollBoneShapeType::Sphere;
+        envBones[1u].sphere.centerRadius = f32x4(0.0f, 0.0f, 0.0f, 0.35f);
+        envBones[1u].jointAnchorWorld = f32x4(0.0f, 0.6f, 0.0f, 0.0f);
+
+        RagdollInstance envRag;
+        envRag.mode = RagdollMode::Articulation;
+        envRag.enableSelfCollision = false;
+        ASSERT_TRUE(envRag.create(ew, Span<RagdollBoneDef>(envBones.data(), envBones.size())));
+        envRag.articulation.baseVelocity.lin = f32x4(0.0f, -6.0f, 0.0f, 0.0f);
+
+        PhysicsEnvironment fEnv;
+        FluidVolume fl;
+        fl.shape = FluidVolumeShape::HalfSpacePlane;
+        fl.surfaceNormalOffset = f32x4(0.0f, 1.0f, 0.0f, 1.0f);
+        fl.density = 1000.0f;
+        fl.enableDynamicWaveGrid = true;
+        fl.initDynamicWaveGrid(VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), 12u, 12u, 0.5f);
+        fl.waveMaxAmplitude = 1.0f;
+        fEnv.fluids.push_back(fl);
+        fEnv.splashImpulseThreshold = 0.05f;
+        envRag.applyEnvironment(fEnv, dt, ew);
+        fEnv.fluids[0u].stepDynamicWaveGrid(dt);
+        f32 maxWaveAbs = 0.0f;
+        for(usize wi = 0u; wi < fEnv.fluids[0u].waveHeights.size(); ++wi)
+            maxWaveAbs = Max(maxWaveAbs, Abs(VectorSingle(fEnv.fluids[0u].waveHeights[wi])).x);
+        EXPECT_GT(maxWaveAbs, 0.0f);
+        EXPECT_FALSE(fEnv.stepSplashEvents.empty());
+
+        PhysicsSubsystemsBundle snapIn = PhysicsSubsystemsBundle();
+        Articulation artSnap;
+        Vector<ArticulationLinkDef> sDefs;
+        sDefs.resize(2u);
+        sDefs[0u].mass = 5.0f;
+        sDefs[1u].parentIndex = 0u;
+        sDefs[1u].jointType = ArticulationJointType::Revolute;
+        sDefs[1u].mass = 2.0f;
+        ASSERT_TRUE(artSnap.init(Transform3D(), true, Span<ArticulationLinkDef>(sDefs.data(), sDefs.size())));
+        artSnap.baseKinematicVelocityDriven = true;
+        artSnap.setLinkKinematic(1u, true);
+        artSnap.setLinkKinematicVelocity(1u, VectorSingle(1.25f, 0.0f, 0.0f, 0.0f));
+        snapIn.articulations.push_back(artSnap);
+
+        envRag.isBalanceGrounded = true;
+        envRag.balanceRecoveryBlend = 0.42f;
+        snapIn.ragdolls.push_back(envRag);
+
+        FractureClusterBody fcSnap;
+        fcSnap.enableProgressiveHierarchy = true;
+        fcSnap.hierarchySplitImpulseRatio = 0.77f;
+        FractureClusterBond bSnap;
+        bSnap.bondNormalLocal = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        fcSnap.bonds.push_back(bSnap);
+        fcSnap.chunkToCollectionNode.push_back(3u);
+        fcSnap.detachedSourceChunkIndices.push_back(1u);
+        snapIn.fractureClusters.push_back(fcSnap);
+
+        Vector<u8> snapBytes;
+        ASSERT_TRUE(SerializePhysicsSubsystemsSnapshot(snapIn, snapBytes));
+        PhysicsSubsystemsBundle snapOut = PhysicsSubsystemsBundle();
+        ASSERT_TRUE(RestorePhysicsSubsystemsSnapshot(Span<u8>(snapBytes.data(), snapBytes.size()), snapOut));
+        ASSERT_EQ(snapOut.articulations.size(), cast<usize>(1u));
+        EXPECT_TRUE(snapOut.articulations[0u].baseKinematicVelocityDriven);
+        ASSERT_EQ(snapOut.articulations[0u].linkStates.size(), cast<usize>(2u));
+        EXPECT_TRUE(snapOut.articulations[0u].linkStates[1u].isKinematic);
+        EXPECT_NEAR(snapOut.articulations[0u].linkStates[1u].kinematicTargetVel3.x, 1.25f, 1.0e-5f);
+        ASSERT_EQ(snapOut.ragdolls.size(), cast<usize>(1u));
+        EXPECT_TRUE(snapOut.ragdolls[0u].isBalanceGrounded);
+        EXPECT_NEAR(snapOut.ragdolls[0u].balanceRecoveryBlend, 0.42f, 1.0e-5f);
+        ASSERT_EQ(snapOut.fractureClusters.size(), cast<usize>(1u));
+        EXPECT_TRUE(snapOut.fractureClusters[0u].enableProgressiveHierarchy);
+        EXPECT_NEAR(snapOut.fractureClusters[0u].hierarchySplitImpulseRatio, 0.77f, 1.0e-5f);
+        ASSERT_EQ(snapOut.fractureClusters[0u].bonds.size(), cast<usize>(1u));
+        EXPECT_NEAR(snapOut.fractureClusters[0u].bonds[0u].bondNormalLocal.y, 1.0f, 1.0e-5f);
+        ASSERT_EQ(snapOut.fractureClusters[0u].chunkToCollectionNode.size(), cast<usize>(1u));
+        EXPECT_EQ(snapOut.fractureClusters[0u].chunkToCollectionNode[0u], 3u);
+        ASSERT_EQ(snapOut.fractureClusters[0u].detachedSourceChunkIndices.size(), cast<usize>(1u));
+        EXPECT_EQ(snapOut.fractureClusters[0u].detachedSourceChunkIndices[0u], 1u);
+    }
+}
+
+void VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures(){
+    {
+        SoftBody clothSb;
+        clothSb.subSteps = 4u;
+
+        SoftBodyParticle p0;
+        p0.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        p0.prevPosition = p0.position;
+        p0.invMass = 0.0f;
+        p0.isFixed = true;
+
+        SoftBodyParticle p1;
+        p1.position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        p1.prevPosition = p1.position;
+        p1.invMass = 0.0f;
+        p1.isFixed = true;
+
+        SoftBodyParticle p2;
+        p2.position = f32x4(0.0f, 1.55f, 0.0f, 0.0f);
+        p2.prevPosition = p2.position;
+        p2.invMass = 1.0f;
+
+        clothSb.particles.push_back(p0);
+        clothSb.particles.push_back(p1);
+        clothSb.particles.push_back(p2);
+
+        SoftBodyAnisotropicClothConstraint ac;
+        ac.p0 = 0u;
+        ac.p1 = 1u;
+        ac.p2 = 2u;
+        ac.uvInvRow0 = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        ac.uvInvRow1 = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        ac.restArea = 0.5f;
+        ac.warpStiffness = 500.0f;
+        ac.weftStiffness = 500.0f;
+        ac.shearStiffness = 200.0f;
+        clothSb.anisotropicConstraints.push_back(ac);
+
+        SoftBodyAnisotropicClothConstraint directAc = clothSb.anisotropicConstraints[0u];
+        Vector<SoftBodyParticle> directPts = clothSb.particles;
+        SolveSoftBodyAnisotropicClothConstraint(directAc, 1.0f / 60.0f, directPts);
+        EXPECT_TRUE(Abs(directAc.lambdaWeft) > 1.0e-4f || Abs(directAc.lambdaWarp) > 1.0e-4f);
+
+        PhysicsWorld clothWorld;
+        clothWorld.setGravity(VectorSingle(0.0f));
+        clothSb.anisotropicConstraints[0u].lambdaWarp = 42.0f;
+        clothSb.anisotropicConstraints[0u].lambdaWeft = -19.0f;
+        clothSb.anisotropicConstraints[0u].lambdaShear = 7.5f;
+        for(u32 stepIdx = 0u; stepIdx < 12u; ++stepIdx)
+            clothSb.step(clothWorld, 1.0f / 60.0f);
+        EXPECT_LT(clothSb.particles[2u].position.y, 1.25f);
+        EXPECT_LT(Abs(clothSb.anisotropicConstraints[0u].lambdaWarp), 10.0f);
+        EXPECT_LT(Abs(clothSb.anisotropicConstraints[0u].lambdaWeft), 10.0f);
+    }
+
+    {
+        SoftBody sm1;
+        sm1.subSteps = 1u;
+        sm1.enableShapeMatching = true;
+        sm1.shapeMatchingStiffness = 0.85f;
+        sm1.shapeMatchingCompliance = 0.015f;
+
+        Vector<f32x4> smCoords;
+        smCoords.push_back(f32x4(-1.5f, 0.0f, 0.0f, 0.0f));
+        smCoords.push_back(f32x4(-1.2f, 0.0f, 0.0f, 0.0f));
+        smCoords.push_back(f32x4(-1.5f, 0.5f, 0.0f, 0.0f));
+        smCoords.push_back(f32x4(-1.5f, 0.0f, 0.5f, 0.0f));
+        smCoords.push_back(f32x4(1.5f, 0.0f, 0.0f, 0.0f));
+        smCoords.push_back(f32x4(1.8f, 0.0f, 0.0f, 0.0f));
+        smCoords.push_back(f32x4(1.5f, 0.5f, 0.0f, 0.0f));
+        smCoords.push_back(f32x4(1.5f, 0.0f, 0.5f, 0.0f));
+        for(usize pi = 0u; pi < smCoords.size(); ++pi){
+            SoftBodyParticle pt;
+            pt.position = smCoords[pi];
+            pt.prevPosition = pt.position;
+            pt.velocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            pt.invMass = 1.0f;
+            sm1.particles.push_back(pt);
+        }
+        sm1.buildShapeMatchClusters(2u);
+        EXPECT_EQ(sm1.shapeMatchClusters.size(), cast<usize>(2u));
+        sm1.particles[0u].velocity = f32x4(0.0f, 2.5f, 0.0f, 0.0f);
+
+        SoftBody sm4 = sm1;
+        sm4.subSteps = 4u;
+
+        PhysicsWorld smWorld1;
+        smWorld1.setGravity(VectorSingle(0.0f));
+        PhysicsWorld smWorld4;
+        smWorld4.setGravity(VectorSingle(0.0f));
+        for(u32 stepIdx = 0u; stepIdx < 8u; ++stepIdx){
+            sm1.step(smWorld1, 1.0f / 60.0f);
+            sm4.step(smWorld4, 1.0f / 60.0f);
+        }
+        f32 maxSubstepDiff = 0.0f;
+        for(usize pi = 0u; pi < sm1.particles.size(); ++pi){
+            const f32 d = Vector3Length(VectorSingle(sm1.particles[pi].position) - VectorSingle(sm4.particles[pi].position)).x;
+            maxSubstepDiff = Max(maxSubstepDiff, d);
+        }
+        EXPECT_LT(maxSubstepDiff, 0.1f);
+    }
+
+    {
+        SoftBody ccdTriSb;
+        ccdTriSb.subSteps = 1u;
+        ccdTriSb.enableSelfCollision = true;
+        ccdTriSb.enableContinuousSelfCollision = true;
+        ccdTriSb.enableTriangleEdgeSelfCollision = true;
+        ccdTriSb.selfCollisionRadius = 0.06f;
+
+        SoftBodyParticle t0;
+        t0.position = f32x4(-1.0f, 0.0f, -1.0f, 0.0f);
+        t0.prevPosition = t0.position;
+        t0.invMass = 0.05f;
+        SoftBodyParticle t1;
+        t1.position = f32x4(1.0f, 0.0f, -1.0f, 0.0f);
+        t1.prevPosition = t1.position;
+        t1.invMass = 0.05f;
+        SoftBodyParticle t2;
+        t2.position = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        t2.prevPosition = t2.position;
+        t2.invMass = 0.05f;
+        SoftBodyParticle mover;
+        mover.position = f32x4(0.0f, 0.28f, 0.0f, 0.0f);
+        mover.prevPosition = mover.position;
+        mover.velocity = f32x4(0.0f, -120.0f, 0.0f, 0.0f);
+        mover.invMass = 1.0f;
+
+        ccdTriSb.particles.push_back(t0);
+        ccdTriSb.particles.push_back(t1);
+        ccdTriSb.particles.push_back(t2);
+        ccdTriSb.particles.push_back(mover);
+        SoftBodyTriangle ccdTri;
+        ccdTri.p0 = 0u;
+        ccdTri.p1 = 1u;
+        ccdTri.p2 = 2u;
+        ccdTriSb.surfaceTriangles.push_back(ccdTri);
+
+        PhysicsWorld ccdWorld;
+        ccdWorld.setGravity(VectorSingle(0.0f));
+        ccdTriSb.step(ccdWorld, 1.0f / 60.0f);
+        EXPECT_GT(ccdTriSb.particles[3u].position.y, -1.5f);
+
+        SoftBody ccdEdgeSb;
+        ccdEdgeSb.subSteps = 1u;
+        ccdEdgeSb.enableSelfCollision = true;
+        ccdEdgeSb.enableContinuousSelfCollision = true;
+        ccdEdgeSb.enableTriangleEdgeSelfCollision = true;
+        ccdEdgeSb.selfCollisionRadius = 0.06f;
+        ccdEdgeSb.selfCollisionStiffness = 1.0f;
+
+        SoftBodyParticle ea0;
+        ea0.position = f32x4(-0.5f, 0.28f, 0.0f, 0.0f);
+        ea0.prevPosition = ea0.position;
+        ea0.velocity = f32x4(0.0f, -60.0f, 0.0f, 0.0f);
+        ea0.invMass = 1.0f;
+        SoftBodyParticle ea1;
+        ea1.position = f32x4(0.5f, 0.28f, 0.0f, 0.0f);
+        ea1.prevPosition = ea1.position;
+        ea1.velocity = f32x4(0.0f, -60.0f, 0.0f, 0.0f);
+        ea1.invMass = 1.0f;
+        SoftBodyParticle eb0;
+        eb0.position = f32x4(0.0f, -0.28f, -0.5f, 0.0f);
+        eb0.prevPosition = eb0.position;
+        eb0.velocity = f32x4(0.0f, 60.0f, 0.0f, 0.0f);
+        eb0.invMass = 1.0f;
+        SoftBodyParticle eb1;
+        eb1.position = f32x4(0.0f, -0.28f, 0.5f, 0.0f);
+        eb1.prevPosition = eb1.position;
+        eb1.velocity = f32x4(0.0f, 60.0f, 0.0f, 0.0f);
+        eb1.invMass = 1.0f;
+        ccdEdgeSb.particles.push_back(ea0);
+        ccdEdgeSb.particles.push_back(ea1);
+        ccdEdgeSb.particles.push_back(eb0);
+        ccdEdgeSb.particles.push_back(eb1);
+        SoftBodyDistanceConstraint eDc0;
+        eDc0.p0 = 0u;
+        eDc0.p1 = 1u;
+        eDc0.restLength = 1.0f;
+        eDc0.compliance = 0.0f;
+        SoftBodyDistanceConstraint eDc1;
+        eDc1.p0 = 2u;
+        eDc1.p1 = 3u;
+        eDc1.restLength = 1.0f;
+        eDc1.compliance = 0.0f;
+        ccdEdgeSb.distanceConstraints.push_back(eDc0);
+        ccdEdgeSb.distanceConstraints.push_back(eDc1);
+        PhysicsWorld ccdEdgeWorld;
+        ccdEdgeWorld.setGravity(VectorSingle(0.0f));
+        ccdEdgeSb.step(ccdEdgeWorld, 1.0f / 60.0f);
+        EXPECT_GT(ccdEdgeSb.particles[0u].position.y, ccdEdgeSb.particles[2u].position.y);
+    }
+
+    {
+        SoftBody tearSb;
+        tearSb.subSteps = 1u;
+        tearSb.enableVertexSplitTearing = true;
+        tearSb.tearStrainThreshold = 1.3f;
+
+        Vector<f32x4> tearCoords;
+        tearCoords.push_back(f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+        tearCoords.push_back(f32x4(3.0f, 0.0f, 0.0f, 0.0f));
+        tearCoords.push_back(f32x4(0.0f, 0.0f, -1.0f, 0.0f));
+        tearCoords.push_back(f32x4(0.0f, 0.0f, 1.0f, 0.0f));
+        tearCoords.push_back(f32x4(-0.5f, 1.0f, 0.0f, 0.0f));
+        tearCoords.push_back(f32x4(-1.0f, 0.0f, 0.0f, 0.0f));
+        for(usize pi = 0u; pi < tearCoords.size(); ++pi){
+            SoftBodyParticle pt;
+            pt.position = tearCoords[pi];
+            pt.prevPosition = pt.position;
+            pt.invMass = 9.0e3f;
+            if(pi == 1u || pi == 2u || pi == 3u || pi == 5u){
+                pt.invMass = 0.0f;
+                pt.isFixed = true;
+            }
+            tearSb.particles.push_back(pt);
+        }
+        SoftBodyVolumeConstraint vcA;
+        vcA.p0 = 0u;
+        vcA.p1 = 2u;
+        vcA.p2 = 5u;
+        vcA.p3 = 4u;
+        vcA.restVolume = 1.0f / 6.0f;
+        tearSb.volumeConstraints.push_back(vcA);
+        SoftBodyVolumeConstraint vcB;
+        vcB.p0 = 0u;
+        vcB.p1 = 5u;
+        vcB.p2 = 3u;
+        vcB.p3 = 4u;
+        vcB.restVolume = 1.0f / 6.0f;
+        tearSb.volumeConstraints.push_back(vcB);
+
+        Vector<u32> edgePairs;
+        edgePairs.push_back(0u); edgePairs.push_back(1u);
+        edgePairs.push_back(0u); edgePairs.push_back(2u);
+        edgePairs.push_back(0u); edgePairs.push_back(3u);
+        edgePairs.push_back(0u); edgePairs.push_back(5u);
+        edgePairs.push_back(2u); edgePairs.push_back(5u);
+        edgePairs.push_back(3u); edgePairs.push_back(5u);
+        edgePairs.push_back(2u); edgePairs.push_back(4u);
+        edgePairs.push_back(3u); edgePairs.push_back(4u);
+        edgePairs.push_back(5u); edgePairs.push_back(4u);
+        for(usize ei = 0u; ei < 9u; ++ei){
+            SoftBodyDistanceConstraint dc;
+            dc.p0 = edgePairs[ei * 2u];
+            dc.p1 = edgePairs[ei * 2u + 1u];
+            dc.restLength = 1.0f;
+            dc.compliance = 1.0e-3f;
+            if(ei == 0u)
+                dc.compliance = 1.0e3f;
+            tearSb.distanceConstraints.push_back(dc);
+        }
+        SoftBodyTriangle tA;
+        tA.p0 = 0u;
+        tA.p1 = 5u;
+        tA.p2 = 2u;
+        tearSb.surfaceTriangles.push_back(tA);
+        SoftBodyTriangle tB;
+        tB.p0 = 0u;
+        tB.p1 = 3u;
+        tB.p2 = 5u;
+        tearSb.surfaceTriangles.push_back(tB);
+
+        SoftBodyGoalConstraint gc;
+        gc.particleIndex = 0u;
+        gc.targetPosition = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        gc.stiffness = 0.1f;
+        tearSb.goalConstraints.push_back(gc);
+
+        SoftBodyBackstopConstraint bsc;
+        bsc.particleIndex = 0u;
+        bsc.center = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        bsc.normal = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        bsc.maxDistance = 2.0f;
+        tearSb.backstopConstraints.push_back(bsc);
+
+        SoftBodyTetherConstraint tc;
+        tc.anchorIndex = 1u;
+        tc.particleIndex = 0u;
+        tc.maxDistance = 4.0f;
+        tc.compliance = 0.01f;
+        tearSb.tetherConstraints.push_back(tc);
+
+        tearSb.restLocalPositions.push_back(f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+        tearSb.restLocalPositions.push_back(f32x4(1.0f, 0.0f, 0.0f, 0.0f));
+        tearSb.restLocalPositions.push_back(f32x4(0.0f, 0.0f, -1.0f, 0.0f));
+        tearSb.restLocalPositions.push_back(f32x4(0.0f, 0.0f, 1.0f, 0.0f));
+        tearSb.restLocalPositions.push_back(f32x4(-0.5f, 1.0f, 0.0f, 0.0f));
+        tearSb.restLocalPositions.push_back(f32x4(-1.0f, 0.0f, 0.0f, 0.0f));
+
+        Vector<f32x3u> cageVerts;
+        cageVerts.push_back(f32x3u(0.1f, 0.2f, -0.2f));
+        cageVerts.push_back(f32x3u(1.9f, 0.2f, -0.2f));
+        cageVerts.push_back(f32x3u(-0.4f, 0.2f, 0.2f));
+
+        SoftBodyTetBindWeight bw0;
+        bw0.tetIndex = 0u;
+        bw0.baryWeights = f32x4(0.25f, 0.25f, 0.25f, 0.25f);
+        SoftBodyTetBindWeight bw1;
+        bw1.tetIndex = 0u;
+        bw1.baryWeights = f32x4(0.25f, 0.25f, 0.25f, 0.25f);
+        SoftBodyTetBindWeight bw2;
+        bw2.tetIndex = 1u;
+        bw2.baryWeights = f32x4(0.25f, 0.25f, 0.25f, 0.25f);
+        tearSb.cageBinding.bindings.push_back(bw0);
+        tearSb.cageBinding.bindings.push_back(bw1);
+        tearSb.cageBinding.bindings.push_back(bw2);
+
+        Mesh cageMesh(Name("unit/physics/wave2b2a_cage_mesh"));
+        SoftBodyRuntimeMeshCpuState tmpCpu;
+        TransformComponent idXf;
+        SoftBody tmpBuildSb;
+        for(usize vi = 0u; vi < cageVerts.size(); ++vi){
+            SoftBodyParticle vp;
+            vp.position = f32x4(cageVerts[vi].x, cageVerts[vi].y, cageVerts[vi].z, 0.0f);
+            tmpBuildSb.particles.push_back(vp);
+        }
+        SoftBodyTriangle bt;
+        bt.p0 = 0u;
+        bt.p1 = 1u;
+        bt.p2 = 2u;
+        tmpBuildSb.surfaceTriangles.push_back(bt);
+        ASSERT_TRUE(tmpCpu.rebuildTopology(tmpBuildSb, idXf, s_NameNone));
+        cageMesh.setPayload(
+            tmpCpu.positions,
+            tmpCpu.normals,
+            tmpCpu.tangents,
+            tmpCpu.uv0,
+            tmpCpu.colors,
+            tmpCpu.meshlets,
+            tmpCpu.meshletBounds,
+            tmpCpu.meshletPositionRefDeltas,
+            tmpCpu.meshletAttributeRefDeltas,
+            tmpCpu.meshletLocalVertexRefs,
+            tmpCpu.meshletPrimitiveIndices,
+            tmpCpu.solidTriangleWords
+        );
+        ASSERT_TRUE(cageMesh.validatePayload());
+        SoftBodyCachedSourceMesh cachedCage;
+        ExtractSoftBodyCachedSourceMesh(cageMesh, cachedCage);
+
+        PhysicsWorld tearWorld;
+        tearWorld.setGravity(VectorSingle(0.0f));
+        tearSb.step(tearWorld, 1.0f / 60.0f);
+        EXPECT_GT(tearSb.topologyVersion, 0u);
+        for(usize pi = 0u; pi < tearSb.particles.size(); ++pi)
+            EXPECT_LE(tearSb.particles[pi].invMass, 1.0e4f + 1.0e-2f);
+        EXPECT_GT(tearSb.particles.size(), cast<usize>(6u));
+        EXPECT_GT(tearSb.goalConstraints.size(), cast<usize>(1u));
+        EXPECT_GT(tearSb.backstopConstraints.size(), cast<usize>(1u));
+
+        SoftBodyRuntimeMeshCpuState tornCageCpu;
+        EXPECT_TRUE(tornCageCpu.rebuildTopologyFromCachedSource(tearSb, idXf, cachedCage, cageMesh.virtualPath()));
+        EXPECT_TRUE(tornCageCpu.emptySurfaceSentinel);
+    }
+
+    {
+        SoftBody plSb;
+        plSb.subSteps = 2u;
+
+        SoftBodyParticle pp0;
+        pp0.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        pp0.prevPosition = pp0.position;
+        pp0.invMass = 0.0f;
+        pp0.isFixed = true;
+        SoftBodyParticle pp1;
+        pp1.position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        pp1.prevPosition = pp1.position;
+        pp1.invMass = 0.0f;
+        pp1.isFixed = true;
+        SoftBodyParticle pp2;
+        pp2.position = f32x4(0.0f, 1.8f, 0.0f, 0.0f);
+        pp2.prevPosition = pp2.position;
+        pp2.invMass = 0.0f;
+        pp2.isFixed = true;
+        SoftBodyParticle pp3;
+        pp3.position = f32x4(0.5f, 0.6f, 0.8f, 0.0f);
+        pp3.prevPosition = pp3.position;
+        pp3.invMass = 0.0f;
+        pp3.isFixed = true;
+        plSb.particles.push_back(pp0);
+        plSb.particles.push_back(pp1);
+        plSb.particles.push_back(pp2);
+        plSb.particles.push_back(pp3);
+
+        SoftBodyDistanceConstraint pdc;
+        pdc.p0 = 0u;
+        pdc.p1 = 2u;
+        pdc.restLength = 1.0f;
+        pdc.compliance = 1.0e-3f;
+        pdc.plasticYield = 0.05f;
+        pdc.plasticCreep = 0.9f;
+        pdc.plasticMaxStrain = 0.25f;
+        plSb.distanceConstraints.push_back(pdc);
+
+        SoftBodyDihedralBendingConstraint pdbc;
+        pdbc.p0 = 0u;
+        pdbc.p1 = 1u;
+        pdbc.p2 = 2u;
+        pdbc.p3 = 3u;
+        pdbc.restAngle = 0.0f;
+        pdbc.compliance = 1.0e-3f;
+        pdbc.plasticYield = 0.05f;
+        pdbc.plasticCreep = 0.9f;
+        pdbc.plasticMaxStrain = 0.4f;
+        plSb.dihedralBendingConstraints.push_back(pdbc);
+
+        SoftBodyAnisotropicClothConstraint pac;
+        pac.p0 = 0u;
+        pac.p1 = 1u;
+        pac.p2 = 2u;
+        pac.uvInvRow0 = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        pac.uvInvRow1 = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        pac.restArea = 0.5f;
+        pac.warpStiffness = 500.0f;
+        pac.weftStiffness = 500.0f;
+        pac.shearStiffness = 250.0f;
+        pac.plasticYield = 0.05f;
+        pac.plasticCreep = 0.9f;
+        pac.plasticMaxStrain = 0.3f;
+        plSb.anisotropicConstraints.push_back(pac);
+
+        PhysicsWorld plWorld;
+        plWorld.setGravity(VectorSingle(0.0f));
+        plSb.step(plWorld, 1.0f / 30.0f);
+        EXPECT_GT(plSb.distanceConstraints[0u].restLength, 1.0f);
+        EXPECT_LE(plSb.distanceConstraints[0u].restLength, 1.2501f);
+        EXPECT_TRUE(plSb.dihedralBendingConstraints[0u].hasInitialRestAngle);
+        EXPECT_GT(Abs(plSb.dihedralBendingConstraints[0u].restAngle), 0.01f);
+        EXPECT_LE(Abs(plSb.dihedralBendingConstraints[0u].restAngle), 0.4001f);
+        EXPECT_GT(plSb.anisotropicConstraints[0u].restArea, 0.5f);
+        EXPECT_LE(plSb.anisotropicConstraints[0u].restArea, 0.5f * 1.3001f);
+    }
+
+    {
+        Vector<f32x3u> openBoxVerts;
+        openBoxVerts.push_back(f32x3u(-0.5f, -0.5f, -0.5f));
+        openBoxVerts.push_back(f32x3u(0.5f, -0.5f, -0.5f));
+        openBoxVerts.push_back(f32x3u(0.5f, 0.5f, -0.5f));
+        openBoxVerts.push_back(f32x3u(-0.5f, 0.5f, -0.5f));
+        openBoxVerts.push_back(f32x3u(-0.5f, -0.5f, 0.5f));
+        openBoxVerts.push_back(f32x3u(0.5f, -0.5f, 0.5f));
+        openBoxVerts.push_back(f32x3u(0.5f, 0.5f, 0.5f));
+        openBoxVerts.push_back(f32x3u(-0.5f, 0.5f, 0.5f));
+
+        Vector<u32> openBoxIndices;
+        openBoxIndices.push_back(0u); openBoxIndices.push_back(2u); openBoxIndices.push_back(1u);
+        openBoxIndices.push_back(0u); openBoxIndices.push_back(3u); openBoxIndices.push_back(2u);
+        openBoxIndices.push_back(4u); openBoxIndices.push_back(5u); openBoxIndices.push_back(6u);
+        openBoxIndices.push_back(4u); openBoxIndices.push_back(6u); openBoxIndices.push_back(7u);
+        openBoxIndices.push_back(0u); openBoxIndices.push_back(4u); openBoxIndices.push_back(7u);
+        openBoxIndices.push_back(0u); openBoxIndices.push_back(7u); openBoxIndices.push_back(3u);
+        openBoxIndices.push_back(1u); openBoxIndices.push_back(2u); openBoxIndices.push_back(6u);
+        openBoxIndices.push_back(1u); openBoxIndices.push_back(6u); openBoxIndices.push_back(5u);
+        openBoxIndices.push_back(0u); openBoxIndices.push_back(1u); openBoxIndices.push_back(5u);
+        openBoxIndices.push_back(0u); openBoxIndices.push_back(5u); openBoxIndices.push_back(4u);
+
+        SoftBodyMeshCreateParams tetParams;
+        tetParams.maxVoxelResolution = 64u;
+        tetParams.interiorSmoothingIterations = 2u;
+        tetParams.shapeMatchClusterCount = 2u;
+        tetParams.shapeMatchingStiffness = 0.7f;
+        tetParams.shapeMatchingCompliance = 0.01f;
+        SoftBodyCageBinding outCage;
+        const SoftBody openTetSb = CreateTetrahedralSoftBodyFromMesh(
+            Span<f32x3u>(openBoxVerts.data(), openBoxVerts.size()),
+            Span<u32>(openBoxIndices.data(), openBoxIndices.size()),
+            0.35f,
+            tetParams,
+            outCage
+        );
+        EXPECT_FALSE(openTetSb.volumeConstraints.empty());
+        EXPECT_FALSE(openTetSb.shapeMatchClusters.empty());
+        EXPECT_NEAR(openTetSb.shapeMatchingCompliance, 0.01f, 1.0e-5f);
+        for(usize vi = 0u; vi < openTetSb.volumeConstraints.size(); ++vi)
+            EXPECT_GT(openTetSb.volumeConstraints[vi].restVolume, 0.0f);
+    }
+
+    {
+        PhysicsWorld envWorld;
+        PhysicsEnvironment env;
+        FluidVolume fluid;
+        fluid.shape = FluidVolumeShape::BoxAabb;
+        fluid.bounds = Aabb3D(VectorSingle(-2.0f, -2.0f, -2.0f, 0.0f), VectorSingle(2.0f, 0.5f, 2.0f, 0.0f));
+        fluid.initDynamicWaveGrid(VectorSingle(0.0f, 0.5f, 0.0f, 0.0f), 16u, 16u, 0.25f);
+        env.fluids.push_back(fluid);
+
+        SoftBody splashSb;
+        for(usize pi = 0u; pi < 2u; ++pi){
+            SoftBodyParticle sp;
+            sp.position = f32x4(0.1f * cast<f32>(pi), 0.1f, 0.0f, 0.0f);
+            sp.prevPosition = sp.position;
+            sp.velocity = f32x4(0.0f, -4.5f, 0.0f, 0.0f);
+            sp.invMass = 1.0f;
+            splashSb.particles.push_back(sp);
+        }
+        splashSb.particleRadius = 0.15f;
+        splashSb.applyEnvironment(envWorld, env, VectorSingle(0.0f, -9.81f, 0.0f, 0.0f), 1.0f / 60.0f);
+        EXPECT_FALSE(env.stepSplashEvents.empty());
+        f32 maxWaveActivity = 0.0f;
+        for(usize wi = 0u; wi < env.fluids[0u].waveHeights.size(); ++wi)
+            maxWaveActivity = Max(maxWaveActivity, Abs(env.fluids[0u].waveHeights[wi]));
+        for(usize wi = 0u; wi < env.fluids[0u].waveVelocities.size(); ++wi)
+            maxWaveActivity = Max(maxWaveActivity, Abs(env.fluids[0u].waveVelocities[wi]));
+        EXPECT_GT(maxWaveActivity, 0.0f);
+
+        SoftBody rtSb;
+        rtSb.shapeMatchingStiffness = 0.65f;
+        rtSb.shapeMatchingCompliance = 0.0125f;
+        for(u32 i = 0u; i < 4u; ++i){
+            SoftBodyParticle rp;
+            rp.position = f32x4(cast<f32>(i), 0.25f * cast<f32>(i & 1u), 0.15f * cast<f32>(i), 0.0f);
+            rp.prevPosition = rp.position;
+            rp.invMass = 1.0f;
+            rtSb.particles.push_back(rp);
+        }
+        SoftBodyDistanceConstraint rdc;
+        rdc.p0 = 0u;
+        rdc.p1 = 1u;
+        rdc.restLength = 1.05f;
+        rdc.plasticYield = 0.06f;
+        rdc.plasticCreep = 0.45f;
+        rdc.plasticMaxStrain = 0.35f;
+        rdc.initialRestLength = 1.0f;
+        rtSb.distanceConstraints.push_back(rdc);
+        SoftBodyDihedralBendingConstraint rdbc;
+        rdbc.p0 = 0u;
+        rdbc.p1 = 1u;
+        rdbc.p2 = 2u;
+        rdbc.p3 = 3u;
+        rdbc.restAngle = 0.18f;
+        rdbc.plasticYield = 0.04f;
+        rdbc.plasticCreep = 0.3f;
+        rdbc.plasticMaxStrain = 0.5f;
+        rdbc.hasInitialRestAngle = true;
+        rdbc.initialRestAngle = 0.05f;
+        rtSb.dihedralBendingConstraints.push_back(rdbc);
+        SoftBodyAnisotropicClothConstraint rac;
+        rac.p0 = 0u;
+        rac.p1 = 1u;
+        rac.p2 = 2u;
+        rac.restArea = 0.52f;
+        rac.plasticYield = 0.05f;
+        rac.plasticCreep = 0.4f;
+        rac.plasticMaxStrain = 0.25f;
+        rac.initialRestArea = 0.5f;
+        rac.lambdaWarp = 0.11f;
+        rac.lambdaWeft = -0.22f;
+        rac.lambdaShear = 0.33f;
+        rtSb.anisotropicConstraints.push_back(rac);
+        SoftBodyShapeMatchCluster rCl;
+        rCl.particleIndices.push_back(0u);
+        rCl.particleIndices.push_back(1u);
+        rCl.particleIndices.push_back(2u);
+        rCl.restLocalPositions.push_back(f32x4(-0.5f, 0.0f, 0.0f, 0.0f));
+        rCl.restLocalPositions.push_back(f32x4(0.5f, 0.0f, 0.0f, 0.0f));
+        rCl.restLocalPositions.push_back(f32x4(0.0f, 0.5f, 0.0f, 0.0f));
+        rCl.stiffness = 0.8f;
+        rCl.compliance = 0.02f;
+        rtSb.shapeMatchClusters.push_back(rCl);
+
+        PhysicsRigBinaryCodec sbCodec;
+        Vector<u8> sbPayload;
+        ASSERT_TRUE(sbCodec.serializeSoftBody(rtSb, sbPayload));
+        SoftBodyAsset reloadedAsset(Name("unit/physics/wave2b2a_rt_sb"));
+        ASSERT_TRUE(reloadedAsset.loadBinary(sbPayload));
+        in SoftBody binOut = reloadedAsset.softBody();
+        EXPECT_NEAR(binOut.shapeMatchingCompliance, 0.0125f, 1.0e-5f);
+        ASSERT_EQ(binOut.distanceConstraints.size(), cast<usize>(1u));
+        EXPECT_NEAR(binOut.distanceConstraints[0u].plasticYield, 0.06f, 1.0e-5f);
+        EXPECT_NEAR(binOut.distanceConstraints[0u].initialRestLength, 1.0f, 1.0e-5f);
+        ASSERT_EQ(binOut.dihedralBendingConstraints.size(), cast<usize>(1u));
+        EXPECT_TRUE(binOut.dihedralBendingConstraints[0u].hasInitialRestAngle);
+        EXPECT_NEAR(binOut.dihedralBendingConstraints[0u].initialRestAngle, 0.05f, 1.0e-5f);
+        ASSERT_EQ(binOut.anisotropicConstraints.size(), cast<usize>(1u));
+        EXPECT_NEAR(binOut.anisotropicConstraints[0u].plasticYield, 0.05f, 1.0e-5f);
+        EXPECT_NEAR(binOut.anisotropicConstraints[0u].plasticCreep, 0.4f, 1.0e-5f);
+        EXPECT_NEAR(binOut.anisotropicConstraints[0u].initialRestArea, 0.5f, 1.0e-5f);
+        ASSERT_EQ(binOut.shapeMatchClusters.size(), cast<usize>(1u));
+        EXPECT_NEAR(binOut.shapeMatchClusters[0u].compliance, 0.02f, 1.0e-5f);
+        EXPECT_EQ(binOut.shapeMatchClusters[0u].particleIndices.size(), cast<usize>(3u));
+
+        PhysicsSubsystemsBundle snapIn = PhysicsSubsystemsBundle();
+        snapIn.softBodies.push_back(rtSb);
+        Vector<u8> snapBytes;
+        ASSERT_TRUE(SerializePhysicsSubsystemsSnapshot(snapIn, snapBytes));
+        PhysicsSubsystemsBundle snapOut = PhysicsSubsystemsBundle();
+        ASSERT_TRUE(RestorePhysicsSubsystemsSnapshot(Span<u8>(snapBytes.data(), snapBytes.size()), snapOut));
+        ASSERT_EQ(snapOut.softBodies.size(), cast<usize>(1u));
+        EXPECT_NEAR(snapOut.softBodies[0u].shapeMatchingCompliance, 0.0125f, 1.0e-5f);
+        ASSERT_EQ(snapOut.softBodies[0u].distanceConstraints.size(), cast<usize>(1u));
+        EXPECT_NEAR(snapOut.softBodies[0u].distanceConstraints[0u].plasticCreep, 0.45f, 1.0e-5f);
+        ASSERT_EQ(snapOut.softBodies[0u].dihedralBendingConstraints.size(), cast<usize>(1u));
+        EXPECT_TRUE(snapOut.softBodies[0u].dihedralBendingConstraints[0u].hasInitialRestAngle);
+        ASSERT_EQ(snapOut.softBodies[0u].anisotropicConstraints.size(), cast<usize>(1u));
+        EXPECT_NEAR(snapOut.softBodies[0u].anisotropicConstraints[0u].lambdaShear, 0.33f, 1.0e-5f);
+        ASSERT_EQ(snapOut.softBodies[0u].shapeMatchClusters.size(), cast<usize>(1u));
+        EXPECT_EQ(snapOut.softBodies[0u].shapeMatchClusters[0u].particleIndices.size(), cast<usize>(3u));
+        EXPECT_NEAR(snapOut.softBodies[0u].shapeMatchClusters[0u].stiffness, 0.8f, 1.0e-5f);
+    }
+}
+
+void VerifyPhysicsEdgeCases_Wave2B2BArticulationFixesAndFeatures(){
+    {
+        const StringView urdfXml = "<robot name=\"wave2b2b_urdf\"><link name=\"world\"/><link name=\"base_link\"><inertial><origin xyz=\"0 0 0\" rpy=\"0 0 0\"/><mass value=\"2.0\"/><inertia ixx=\"1.0\" ixy=\"0\" ixz=\"0\" iyy=\"4.0\" iyz=\"0\" izz=\"2.0\"/></inertial></link><link name=\"arm\"/><link name=\"slider\"/><link name=\"follower\"/><link name=\"free_island\"/><joint name=\"world_to_base\" type=\"fixed\"><parent link=\"world\"/><child link=\"base_link\"/><origin xyz=\"1.5 2.5 -0.5\" rpy=\"0 0 0\"/></joint><joint name=\"j_arm\" type=\"revolute\"><parent link=\"base_link\"/><child link=\"arm\"/><origin xyz=\"0 1 0\" rpy=\"0 0 0\"/><axis xyz=\"0 0 1\"/><limit lower=\"-1.57\" upper=\"1.57\" effort=\"50\" velocity=\"1.5\"/></joint><joint name=\"j_planar\" type=\"planar\"><parent link=\"arm\"/><child link=\"slider\"/><origin xyz=\"0 0 0\" rpy=\"0 0 0\"/><axis xyz=\"0 0 1\"/></joint><joint name=\"j_mimic\" type=\"revolute\"><parent link=\"base_link\"/><child link=\"follower\"/><origin xyz=\"0 -1 0\" rpy=\"0 0 0\"/><axis xyz=\"0 0 1\"/><limit lower=\"-3.0\" upper=\"3.0\" effort=\"50\" velocity=\"2.0\"/><mimic joint=\"j_arm\" multiplier=\"2.0\" offset=\"0.1\"/></joint><joint name=\"j_free_island\" type=\"floating\"><parent link=\"world\"/><child link=\"free_island\"/><origin xyz=\"5 0 0\" rpy=\"0 0 0\"/></joint></robot>";
+        ArticulationImportResult ur;
+        ASSERT_TRUE(ParseUrdfArticulation(urdfXml, ur));
+        ASSERT_EQ(ur.links.size(), cast<usize>(5u));
+        EXPECT_NEAR(ur.rootTransform.position.x, 1.5f, 1.0e-5f);
+        EXPECT_NEAR(ur.rootTransform.position.y, 2.5f, 1.0e-5f);
+        EXPECT_TRUE(ur.fixedBase);
+        EXPECT_NEAR(ur.links[1u].maxVelocity3.x, 1.5f, 1.0e-5f);
+        EXPECT_EQ(ur.links[2u].jointType, ArticulationJointType::Planar);
+        const VectorSingle pN = SafeNormalizeVec3(Cross(VectorSingle(ur.links[2u].jointAxisLocal), VectorSingle(ur.links[2u].jointAxisSecondaryLocal)), VectorSingle(0.0f));
+        EXPECT_NEAR(pN.z, 1.0f, 1.0e-5f);
+        ASSERT_EQ(ur.mimicConstraints.size(), cast<usize>(1u));
+        EXPECT_EQ(ur.mimicConstraints[0u].linkIndex, 3u);
+        EXPECT_EQ(ur.mimicConstraints[0u].targetLinkIndex, 1u);
+        EXPECT_NEAR(ur.mimicConstraints[0u].gearRatio, 2.0f, 1.0e-5f);
+        EXPECT_NEAR(ur.mimicConstraints[0u].offset, 0.1f, 1.0e-5f);
+        EXPECT_EQ(ur.links[4u].parentIndex, s_NullIndex);
+        EXPECT_TRUE(ur.links[4u].floatingRoot);
+    }
+
+    {
+        const StringView urdfOrderXml = "<robot name=\"inertia_order\"><link name=\"root\"><inertial><inertia ixx=\"1.0\" ixy=\"0\" ixz=\"0\" iyy=\"4.0\" iyz=\"0\" izz=\"2.0\"/><mass value=\"2.0\"/><origin xyz=\"0 0 0\" rpy=\"0 0 1.5707963\"/></inertial></link></robot>";
+        ArticulationImportResult uo;
+        ASSERT_TRUE(ParseUrdfArticulation(urdfOrderXml, uo));
+        ASSERT_EQ(uo.links.size(), cast<usize>(1u));
+        EXPECT_NEAR(uo.links[0u].inertiaTensor.m00, 4.0f, 1.0e-3f);
+        EXPECT_NEAR(uo.links[0u].inertiaTensor.m11, 1.0f, 1.0e-3f);
+    }
+
+    {
+        const StringView mjcfXml = "<mujoco model=\"wave2b2b\"><compiler angle=\"degree\"/><asset><mesh name=\"m0\" file=\"cube.obj\" scale=\"0.4 0.5 0.6\"/></asset><worldbody><body name=\"root\" pos=\"1 2 3\"><geom name=\"ell\" type=\"ellipsoid\" size=\"0.2 0.3 0.4\" density=\"500\"/><geom name=\"vis\" type=\"box\" size=\"0.1 0.1 0.1\" conaffinity=\"0\"/><body name=\"arm\" pos=\"0 1 0\"><joint name=\"j0\" type=\"hinge\" axis=\"0 0 1\" range=\"-90 90\" armature=\"0.05\" stiffness=\"20\" springref=\"30\" frictionloss=\"0.4\"/><geom name=\"bx\" type=\"box\" pos=\"0 0 0.5\" size=\"0.1 0.1 0.2\" density=\"1000\"/><geom name=\"msh\" type=\"mesh\" mesh=\"m0\" density=\"10\"/><site name=\"s_arm\" pos=\"0 0.5 0\"/></body><body name=\"arm2\" pos=\"1 0 0\"><joint name=\"j1\" type=\"hinge\" axis=\"0 0 1\" range=\"-90 90\"/><geom name=\"bx2\" type=\"box\" size=\"0.1 0.1 0.1\" mass=\"1.0\"/><site name=\"s_arm2\" pos=\"0 0.5 0\"/></body></body><body name=\"floor_body\" pos=\"0 -1 0\"><geom name=\"fl\" type=\"plane\" size=\"20 20 1\"/></body><body name=\"free_root\" pos=\"3 1 0\"><freejoint/><geom type=\"sphere\" size=\"0.2\" mass=\"1.5\"/></body></worldbody><actuator><position name=\"act0\" joint=\"j0\" kp=\"50\" kv=\"4\" forcerange=\"-15 15\"/></actuator><tendon><fixed name=\"ft0\" range=\"-1 1\"><joint joint=\"j0\" coef=\"1.0\"/><joint joint=\"j1\" coef=\"-1.0\"/></fixed><spatial name=\"st0\" range=\"0 2\" stiffness=\"10\" damping=\"1\"><site site=\"s_arm\"/><site site=\"s_arm2\"/></spatial></tendon><equality><connect body1=\"arm\" body2=\"arm2\" anchor=\"0 0.5 0\"/><joint joint1=\"j1\" joint2=\"j0\" polycoef=\"0.1 0.5 0 0 0\"/></equality></mujoco>";
+        ArticulationImportResult mr;
+        ASSERT_TRUE(ParseMjcfArticulation(mjcfXml, mr));
+        ASSERT_EQ(mr.links.size(), cast<usize>(5u));
+        EXPECT_NEAR(mr.rootTransform.position.x, 1.0f, 1.0e-5f);
+        EXPECT_TRUE(mr.fixedBase);
+        EXPECT_EQ(mr.visualGeoms.size(), cast<usize>(1u));
+        EXPECT_NEAR(mr.links[1u].lowerLimits.x, -0.5f * s_Pi, 1.0e-4f);
+        EXPECT_NEAR(mr.links[1u].upperLimits.x, 0.5f * s_Pi, 1.0e-4f);
+        EXPECT_NEAR(mr.links[1u].armature.x, 0.05f, 1.0e-5f);
+        EXPECT_NEAR(mr.links[1u].jointFriction, 0.4f, 1.0e-5f);
+        EXPECT_NEAR(mr.links[1u].driveStiffness3.x, 50.0f, 1.0e-4f);
+        EXPECT_NEAR(mr.links[1u].driveDamping3.x, 4.0f, 1.0e-4f);
+        EXPECT_NEAR(mr.links[1u].driveMaxForce3.x, 15.0f, 1.0e-4f);
+        EXPECT_NEAR(mr.links[1u].driveTargetPos3.x, 30.0f * (s_Pi / 180.0f), 1.0e-4f);
+        EXPECT_GT(mr.links[1u].comLocal.z, 0.1f);
+        EXPECT_EQ(mr.links[3u].parentIndex, s_NullIndex);
+        EXPECT_FALSE(mr.links[3u].floatingRoot);
+        EXPECT_EQ(mr.links[4u].parentIndex, s_NullIndex);
+        EXPECT_TRUE(mr.links[4u].floatingRoot);
+        ASSERT_EQ(mr.tendonConstraints.size(), cast<usize>(1u));
+        ASSERT_EQ(mr.spatialTendons.size(), cast<usize>(1u));
+        ASSERT_EQ(mr.loopConstraints.size(), cast<usize>(1u));
+        ASSERT_EQ(mr.mimicConstraints.size(), cast<usize>(1u));
+        EXPECT_NEAR(mr.mimicConstraints[0u].gearRatio, 0.5f, 1.0e-5f);
+
+        PhysicsWorld pw;
+        pw.setGravity(VectorSingle(0.0f, 0.0f, 0.0f, 0.0f));
+        Articulation art;
+        ASSERT_TRUE(art.init(mr.rootTransform, mr.fixedBase, Span<ArticulationLinkDef>(mr.links.data(), mr.links.size())));
+        b8 sawMesh = false;
+        const ArticulationMeshGeomResolverCallback meshRes = lambda[mut sawMesh](in ArticulationImportedGeom g, mut MeshShape outMs, mut HullShape outHs, mut b8 outIsMesh) -> b8{
+            if(g.meshFilename == "cube.obj"){
+                sawMesh = true;
+                outIsMesh = false;
+                const Expected<HullShape> bh = MakeBoxHull(0.2f, 0.25f, 0.3f, 0.0f);
+                if(bh.has_value()){
+                    outHs = bh.value();
+                    return true;
+                }
+            }
+            return false;
+        };
+        const Optional<ArticulationMeshGeomResolverCallback> resOpt(meshRes);
+        const u32 attached = AttachImportedArticulationProxyShapesWithMeshResolver(pw, mr, resOpt, art);
+        EXPECT_TRUE(sawMesh);
+        EXPECT_EQ(attached, cast<u32>(mr.collisionGeoms.size()));
+    }
+
+    {
+        PhysicsWorld pw;
+        pw.setGravity(VectorSingle(0.0f, 0.0f, 0.0f, 0.0f));
+
+        Vector<ArticulationLinkDef> defs;
+        defs.resize(4u);
+        defs[0u].parentIndex = s_NullIndex;
+        defs[0u].jointType = ArticulationJointType::Fixed;
+        defs[0u].mass = 1.0f;
+        defs[1u].parentIndex = 0u;
+        defs[1u].jointType = ArticulationJointType::Revolute;
+        defs[1u].parentToJoint = Transform3D(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
+        defs[1u].jointAxisLocal = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        defs[1u].maxVelocity3 = f32x4(1.25f, 0.0f, 0.0f, 0.0f);
+        defs[1u].mass = 1.0f;
+        defs[2u].parentIndex = s_NullIndex;
+        defs[2u].floatingRoot = true;
+        defs[2u].jointType = ArticulationJointType::Fixed;
+        defs[2u].parentToJoint = Transform3D(VectorSingle(4.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
+        defs[2u].mass = 1.5f;
+        defs[3u].parentIndex = 2u;
+        defs[3u].jointType = ArticulationJointType::Revolute;
+        defs[3u].parentToJoint = Transform3D(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
+        defs[3u].jointAxisLocal = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        defs[3u].mass = 1.0f;
+
+        Articulation art;
+        ASSERT_TRUE(art.init(Transform3D(), true, Span<ArticulationLinkDef>(defs.data(), defs.size())));
+        EXPECT_EQ(art.totalDofCount(), 8u);
+        art.linkStates[1u].qd3.x = 50.0f;
+        art.linkStates[3u].qd3.x = 2.0f;
+
+        Vector<f32> massMat;
+        u32 ndCrba = 0u;
+        art.computeMassMatrixCRBA(massMat, ndCrba);
+        EXPECT_EQ(ndCrba, 8u);
+        EXPECT_EQ(massMat.size(), cast<usize>(64u));
+
+        Vector<f32> rneaTau;
+        SpatialVec rneaWrench;
+        art.computeInverseDynamicsRNEA(VectorSingle(0.0f, -9.81f, 0.0f, 0.0f), SpatialVec(), Span<f32>(), rneaTau, rneaWrench);
+        EXPECT_EQ(rneaTau.size(), cast<usize>(8u));
+
+        Vector<f32> jac3;
+        u32 ndJac = 0u;
+        art.computeLinkJacobian(3u, VectorSingle(art.linkStates[3u].worldTransform.position), jac3, ndJac);
+        EXPECT_EQ(ndJac, 8u);
+        EXPECT_NEAR(jac3[0u], 0.0f, 1.0e-5f);
+
+        ArticulationSpatialTendon st;
+        ArticulationSpatialTendonAttachment a0;
+        a0.linkIndex = 1u;
+        ArticulationSpatialTendonAttachment a1;
+        a1.linkIndex = 3u;
+        st.attachments.push_back(a0);
+        st.attachments.push_back(a1);
+        st.restLength = 1.0f;
+        st.compliance = 0.01f;
+        art.spatialTendons.push_back(st);
+
+        art.step(pw, 1.0f / 60.0f);
+        EXPECT_LE(art.linkStates[1u].qd3.x, 1.2501f);
+        const f32 rNorm = Vector3Length(VectorSingle(art.linkStates[1u].measuredReactionForce.lin)).x;
+        EXPECT_GT(rNorm, 1.0e-4f);
+
+        Articulation detached;
+        EXPECT_FALSE(art.detachSubtreeToArticulation(0u, detached));
+        EXPECT_FALSE(art.detachSubtreeToArticulation(2u, detached));
+        ASSERT_TRUE(art.detachSubtreeToArticulation(3u, detached));
+        ASSERT_EQ(detached.linkDefs.size(), cast<usize>(1u));
+        EXPECT_TRUE(detached.linkDefs[0u].floatingRoot);
+        EXPECT_TRUE(art.spatialTendons.empty());
+    }
+
+    {
+        PhysicsWorld pw;
+        pw.setGravity(VectorSingle(0.0f, 0.0f, 0.0f, 0.0f));
+
+        BodyDef flBd;
+        flBd.type = BodyType::Static;
+        flBd.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        const BodyId flId = pw.createBody(flBd).value();
+        const HullShape flHull = MakeBoxHull(10.0f, 0.5f, 10.0f, 0.0f).value();
+        ShapeDef flSd;
+        flSd.material.friction = 0.5f;
+        flSd.material.restitution = 0.0f;
+        ASSERT_TRUE(pw.createHullShape(flId, flSd, flHull).has_value());
+
+        BodyDef pxBd;
+        pxBd.type = BodyType::Kinematic;
+        pxBd.position = f32x4(0.0f, 0.46f, 0.0f, 0.0f);
+        const BodyId pxId = pw.createBody(pxBd).value();
+        SphereShape sph;
+        sph.centerRadius = f32x4(0.0f, 0.0f, 0.0f, 0.5f);
+        ShapeDef pxSd;
+        pxSd.material.restitution = 0.0f;
+        ASSERT_TRUE(pw.createSphereShape(pxId, pxSd, sph).has_value());
+
+        Vector<ArticulationLinkDef> sDefs;
+        sDefs.resize(1u);
+        sDefs[0u].parentIndex = s_NullIndex;
+        sDefs[0u].proxyBodyId = pxId;
+        sDefs[0u].mass = 1.0f;
+        Articulation sArt;
+        ASSERT_TRUE(sArt.init(Transform3D(VectorSingle(0.0f, 0.46f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f)), false, Span<ArticulationLinkDef>(sDefs.data(), sDefs.size())));
+        sArt.enableContactCoupling = true;
+        sArt.subSteps = 1u;
+        sArt.solverIterations = 8u;
+        sArt.step(pw, 1.0f / 60.0f);
+        EXPECT_GT(sArt.baseTransform.position.y, 0.47f);
+        EXPECT_LE(sArt.baseVelocity.lin.y, 0.05f);
+    }
+
+    {
+        PhysicsWorld pw;
+        pw.setGravity(VectorSingle(0.0f, 0.0f, 0.0f, 0.0f));
+
+        BodyDef wallBd;
+        wallBd.type = BodyType::Static;
+        wallBd.position = f32x4(0.8f, 1.15f, 0.0f, 0.0f);
+        const BodyId wallId = pw.createBody(wallBd).value();
+        ASSERT_TRUE(pw.createHullShape(wallId, ShapeDef(), MakeBoxHull(0.1f, 0.08f, 0.4f, 0.0f).value()).has_value());
+
+        BodyDef armPxBd;
+        armPxBd.type = BodyType::Kinematic;
+        armPxBd.position = f32x4(0.6f, 1.0f, 0.0f, 0.0f);
+        const BodyId armPxId = pw.createBody(armPxBd).value();
+        ASSERT_TRUE(pw.createHullShape(armPxId, ShapeDef(), MakeBoxHull(0.6f, 0.08f, 0.08f, 0.0f).value()).has_value());
+
+        Vector<ArticulationLinkDef> cDefs;
+        cDefs.resize(2u);
+        cDefs[0u].parentIndex = s_NullIndex;
+        cDefs[0u].mass = 10.0f;
+        cDefs[1u].parentIndex = 0u;
+        cDefs[1u].jointType = ArticulationJointType::Revolute;
+        cDefs[1u].parentToJoint = Transform3D(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
+        cDefs[1u].jointToChild = Transform3D(VectorSingle(0.6f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
+        cDefs[1u].jointAxisLocal = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        cDefs[1u].proxyBodyId = armPxId;
+        cDefs[1u].mass = 1.0f;
+
+        Articulation cArt;
+        ASSERT_TRUE(cArt.init(Transform3D(), true, Span<ArticulationLinkDef>(cDefs.data(), cDefs.size())));
+        cArt.enableCcd = true;
+        cArt.enableContactCoupling = true;
+        cArt.ccdMotionThreshold = 0.05f;
+        cArt.subSteps = 1u;
+        cArt.linkStates[1u].q3.x = -0.35f;
+        cArt.linkStates[1u].qd3.x = 120.0f;
+        cArt.markPoseDirty();
+        cArt.computeForwardKinematics();
+        cArt.computeLinkSpatialVelocities();
+        cArt.step(pw, 0.008f);
+        EXPECT_LT(cArt.linkStates[1u].q3.x, 0.45f);
+    }
+
+    {
+        Vector<ArticulationLinkDef> ikDefs;
+        ikDefs.resize(3u);
+        ikDefs[0u].parentIndex = s_NullIndex;
+        ikDefs[0u].floatingRoot = true;
+        ikDefs[1u].parentIndex = 0u;
+        ikDefs[1u].jointType = ArticulationJointType::Prismatic;
+        ikDefs[1u].jointAxisLocal = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        ikDefs[1u].lowerLimits = f32x4(-2.0f, -2.0f, -2.0f, 0.0f);
+        ikDefs[1u].upperLimits = f32x4(2.0f, 2.0f, 2.0f, 0.0f);
+        ikDefs[1u].enableLimit = true;
+        ikDefs[2u].parentIndex = 1u;
+        ikDefs[2u].jointType = ArticulationJointType::Planar;
+        ikDefs[2u].jointAxisLocal = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        ikDefs[2u].jointAxisSecondaryLocal = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        ikDefs[2u].lowerLimits = f32x4(-2.0f, -2.0f, -s_Pi, 0.0f);
+        ikDefs[2u].upperLimits = f32x4(2.0f, 2.0f, s_Pi, 0.0f);
+        ikDefs[2u].enableLimit = true;
+
+        Articulation ikArt;
+        ASSERT_TRUE(ikArt.init(Transform3D(), true, Span<ArticulationLinkDef>(ikDefs.data(), ikDefs.size())));
+        ArticulationIkTarget tgt;
+        tgt.linkIndex = 2u;
+        tgt.targetPosition = f32x4(1.2f, 0.8f, 0.0f, 0.0f);
+        tgt.matchPosition = true;
+        Array<ArticulationIkTarget, 1u> tgts;
+        tgts[0u] = tgt;
+        ArticulationIkParams parms;
+        parms.method = ArticulationIkMethod::Fabrik;
+        parms.maxIterations = 32u;
+        parms.positionTolerance = 1.0e-2f;
+        const ArticulationIkResult fabRes = ikArt.solveInverseKinematics(Span<ArticulationIkTarget>(tgts.data(), 1u), parms);
+        EXPECT_TRUE(fabRes.converged);
+        EXPECT_LT(fabRes.maxPositionError, 0.02f);
+
+        Vector<f32> wM;
+        wM.push_back(1.25f);
+        Vector<f32> wT;
+        wT.push_back(-0.5f);
+        Vector<f32> wST;
+        wST.push_back(0.75f);
+        Vector<f32> wLoop;
+        for(u32 i = 0u; i < 6u; ++i) wLoop.push_back(cast<f32>(i + 1u) * 0.1f);
+        Vector<f32> wRb;
+        for(u32 i = 0u; i < 6u; ++i) wRb.push_back(cast<f32>(i + 1u) * 0.2f);
+        ikArt.snapshotRestoreWarmConstraints(
+            Span<f32>(wM), Span<f32>(wT), Span<f32>(wST), Span<f32>(wLoop), Span<f32>(wRb)
+        );
+        ikDefs[1u].maxVelocity3 = f32x4(3.5f, 0.0f, 0.0f, 0.0f);
+        ikArt.linkDefs[1u].maxVelocity3 = ikDefs[1u].maxVelocity3;
+
+        PhysicsSubsystemsBundle snapIn = PhysicsSubsystemsBundle();
+        snapIn.articulations.push_back(ikArt);
+        Vector<u8> snapBytes;
+        ASSERT_TRUE(SerializePhysicsSubsystemsSnapshot(snapIn, snapBytes));
+        PhysicsSubsystemsBundle snapOut = PhysicsSubsystemsBundle();
+        ASSERT_TRUE(RestorePhysicsSubsystemsSnapshot(Span<u8>(snapBytes.data(), snapBytes.size()), snapOut));
+        ASSERT_EQ(snapOut.articulations.size(), cast<usize>(1u));
+        EXPECT_TRUE(snapOut.articulations[0u].linkDefs[0u].floatingRoot);
+        EXPECT_NEAR(snapOut.articulations[0u].linkDefs[1u].maxVelocity3.x, 3.5f, 1.0e-5f);
+        Vector<f32> rM; Vector<f32> rT; Vector<f32> rST; Vector<f32> rLoop; Vector<f32> rRb;
+        snapOut.articulations[0u].snapshotCollectWarmConstraints(rM, rT, rST, rLoop, rRb);
+        ASSERT_EQ(rM.size(), cast<usize>(1u));
+        EXPECT_NEAR(rM[0u], 1.25f, 1.0e-5f);
+        ASSERT_EQ(rLoop.size(), cast<usize>(6u));
+        EXPECT_NEAR(rLoop[5u], 0.6f, 1.0e-5f);
+        ASSERT_EQ(rRb.size(), cast<usize>(6u));
+        EXPECT_NEAR(rRb[5u], 1.2f, 1.0e-5f);
+
+        PhysicsRigBinaryCodec codec = PhysicsRigBinaryCodec();
+        ArticulationAssetData aIn;
+        aIn.links = ikDefs;
+        Vector<u8> bin;
+        ASSERT_TRUE(codec.appendArticulationPayload(aIn, bin));
+        usize binCur = 0u;
+        const Expected<ArticulationAssetData> aOutRes = codec.readArticulationPayload(Span<u8>(bin.data(), bin.size()), binCur, false);
+        ASSERT_TRUE(aOutRes.has_value());
+        EXPECT_TRUE(aOutRes.value().links[0u].floatingRoot);
+        EXPECT_NEAR(aOutRes.value().links[1u].maxVelocity3.x, 3.5f, 1.0e-5f);
+
+        aIn.links[1u].maxVelocity3.x = -1.0f;
+        Vector<u8> badBin;
+        EXPECT_FALSE(codec.serializeArticulation(aIn, badBin));
+    }
+}
+
 NWB_ADHD_GTEST(PhysicsEdgeCases, GenerationalHandleInvalidationAndReuse, VerifyPhysicsEdgeCases_GenerationalHandleInvalidationAndReuse)
 NWB_ADHD_GTEST(PhysicsEdgeCases, DegenerateAndInvalidGeometryRejection, VerifyPhysicsEdgeCases_DegenerateAndInvalidGeometryRejection)
 NWB_ADHD_GTEST(PhysicsEdgeCases, BoxStackStabilityAndSleeping, VerifyPhysicsEdgeCases_BoxStackStabilityAndSleeping)
@@ -13501,6 +15622,422 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4SubsystemsPartBEdgeCases, VerifyPhysicsEdg
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave54ContactsPathsClustersAndQueries, VerifyPhysicsEdgeCases_Wave54ContactsPathsClustersAndQueries)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4FiltersBroadPhaseLayersAndReferenceJoints, VerifyPhysicsEdgeCases_Wave4FiltersBroadPhaseLayersAndReferenceJoints)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4CodecsRigAssetsAndFractureComponent, VerifyPhysicsEdgeCases_Wave4CodecsRigAssetsAndFractureComponent)
+NWB_ADHD_GTEST(PhysicsEdgeCases, Wave1CoreFixesAndFeatures, VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures)
+void VerifyPhysicsEdgeCases_Wave3EcsAssetsDebugDrawAndSoftBodyMesh(){
+    {
+        SubsystemPhysicsComponentBinaryCodec subCodec;
+        Vector<u8> payload;
+
+        CharacterControllerComponent ccIn;
+        ccIn.customHullAsset = AssetRef<ConvexHullAsset>(Name("unit/physics/cc_custom_hull"));
+        ccIn.customCompoundAsset = AssetRef<CompoundShapeAsset>(Name("unit/physics/cc_custom_compound"));
+        ccIn.def.enableAirborneStepUp = false;
+        ccIn.def.swimSubmersionThreshold = 0.65f;
+        ccIn.def.swimLinearDamping = 4.25f;
+        ASSERT_TRUE(subCodec.serializeCharacterController(ccIn, payload));
+        const Expected<CharacterControllerComponent> ccOut = subCodec.deserializeCharacterController(payload);
+        ASSERT_TRUE(ccOut.has_value());
+        EXPECT_EQ(ccOut.value().customHullAsset.name(), Name("unit/physics/cc_custom_hull"));
+        EXPECT_EQ(ccOut.value().customCompoundAsset.name(), Name("unit/physics/cc_custom_compound"));
+        EXPECT_FALSE(ccOut.value().def.enableAirborneStepUp);
+        EXPECT_NEAR(ccOut.value().def.swimSubmersionThreshold, 0.65f, 1.0e-5f);
+        EXPECT_NEAR(ccOut.value().def.swimLinearDamping, 4.25f, 1.0e-5f);
+
+        RagdollComponent ragIn;
+        ragIn.enableActiveBalance = true;
+        ragIn.balanceParams.comStiffness = 55.0f;
+        ragIn.balanceParams.comDamping = 7.5f;
+        ragIn.balanceParams.maxTorque = 320.0f;
+        ragIn.balanceParams.supportRadius = 0.35f;
+        ragIn.balanceParams.balanceVerticalOnly = true;
+        ragIn.balanceParams.minSupportNormalDot = 0.6f;
+        ragIn.balanceParams.chainTorqueFraction = 0.45f;
+        ragIn.balanceParams.getUpBlendRate = 3.0f;
+        ragIn.balanceParams.fallenUpDotThreshold = 0.4f;
+        ASSERT_TRUE(subCodec.serializeRagdoll(ragIn, payload));
+        const Expected<RagdollComponent> ragOut = subCodec.deserializeRagdoll(payload);
+        ASSERT_TRUE(ragOut.has_value());
+        EXPECT_TRUE(ragOut.value().enableActiveBalance);
+        EXPECT_NEAR(ragOut.value().balanceParams.comStiffness, 55.0f, 1.0e-5f);
+        EXPECT_NEAR(ragOut.value().balanceParams.maxTorque, 320.0f, 1.0e-5f);
+        EXPECT_TRUE(ragOut.value().balanceParams.balanceVerticalOnly);
+
+        FractureComponent frIn;
+        frIn.compressionStrengthMultiplier = 6.25f;
+        frIn.enableStructuralStability = true;
+        ASSERT_TRUE(subCodec.serializeFracture(frIn, payload));
+        const Expected<FractureComponent> frOut = subCodec.deserializeFracture(payload);
+        ASSERT_TRUE(frOut.has_value());
+        EXPECT_NEAR(frOut.value().compressionStrengthMultiplier, 6.25f, 1.0e-5f);
+        EXPECT_TRUE(frOut.value().enableStructuralStability);
+
+        ArticulationComponent artIn;
+        ArticulationLinkDef al;
+        artIn.links.push_back(al);
+        ArticulationRigidBodyConstraint rbc;
+        rbc.linkIndex = 0u;
+        rbc.localAnchorLink = f32x4(0.1f, 0.2f, 0.3f, 0.0f);
+        rbc.localAnchorBody = f32x4(-0.1f, 0.4f, 0.0f, 0.0f);
+        rbc.lockOrientation = true;
+        rbc.compliance = 0.02f;
+        artIn.rigidBodyConstraints.push_back(rbc);
+        artIn.rigidBodyConstraintEntityNames.push_back(Name("target_crate"));
+        artIn.enableIk = true;
+        artIn.ikParams.method = ArticulationIkMethod::Fabrik;
+        artIn.ikParams.maxIterations = 12u;
+        artIn.ikParams.enforceLimits = false;
+        ArticulationIkTarget ikT;
+        ikT.linkIndex = 0u;
+        ikT.targetPosition = f32x4(1.0f, 2.0f, 3.0f, 0.0f);
+        artIn.ikTargets.push_back(ikT);
+        ASSERT_TRUE(subCodec.serializeArticulation(artIn, payload));
+        const Expected<ArticulationComponent> artOut = subCodec.deserializeArticulation(payload);
+        ASSERT_TRUE(artOut.has_value());
+        EXPECT_TRUE(artOut.value().enableIk);
+        EXPECT_EQ(cast<u8>(artOut.value().ikParams.method), cast<u8>(ArticulationIkMethod::Fabrik));
+        EXPECT_EQ(artOut.value().ikParams.maxIterations, 12u);
+        EXPECT_FALSE(artOut.value().ikParams.enforceLimits);
+        ASSERT_EQ(artOut.value().ikTargets.size(), cast<usize>(1u));
+        EXPECT_NEAR(artOut.value().ikTargets[0u].targetPosition.z, 3.0f, 1.0e-5f);
+        ASSERT_EQ(artOut.value().rigidBodyConstraints.size(), cast<usize>(1u));
+        EXPECT_NEAR(artOut.value().rigidBodyConstraints[0u].compliance, 0.02f, 1.0e-5f);
+        ASSERT_EQ(artOut.value().rigidBodyConstraintEntityNames.size(), cast<usize>(1u));
+        EXPECT_EQ(artOut.value().rigidBodyConstraintEntityNames[0u], Name("target_crate"));
+    }
+
+    {
+        EcsTestWorld tw;
+        mut PhysicsSystem physSys = tw.world.addSystem<PhysicsSystem>(tw.world);
+        {
+            mut PhysicsWorldConfigComponent cfg = tw.world.createEntity().addComponent<PhysicsWorldConfigComponent>();
+            cfg.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            cfg.fixedDeltaTime = 1.0f / 60.0f;
+            cfg.subStepCount = 1u;
+        }
+
+        Entity fluidEnt = tw.world.createEntity();
+        fluidEnt.addComponent<TransformComponent>().position = f32x4(4.0f, 0.0f, -2.0f, 0.0f);
+        {
+            mut FluidVolumeComponent fvc = fluidEnt.addComponent<FluidVolumeComponent>();
+            fvc.volume.shape = FluidVolumeShape::HalfSpacePlane;
+            fvc.volume.initDynamicWaveGrid(VectorSingle(-1.0f, 0.0f, -1.0f, 0.0f), 8u, 8u, 0.5f);
+            fvc.volume.waveHeights[2u * 8u + 2u] = 0.35f;
+            fvc.volume.waveVelocities[2u * 8u + 2u] = 0.1f;
+        }
+
+        Entity vfEnt = tw.world.createEntity();
+        {
+            mut TransformComponent xf = vfEnt.addComponent<TransformComponent>();
+            xf.position = f32x4(20.0f, 0.0f, 0.0f, 0.0f);
+            xf.rotation = f32x4(QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), s_Pi * 0.5f));
+            mut ForceFieldComponent ffc = vfEnt.addComponent<ForceFieldComponent>();
+            ffc.field.initVectorFieldGrid(Aabb3D(VectorSingle(-2.0f, -2.0f, -2.0f, 0.0f), VectorSingle(2.0f, 2.0f, 2.0f, 0.0f)), 4u, 4u, 4u);
+            for(u32 iz = 0u; iz < 4u; ++iz){
+                for(u32 iy = 0u; iy < 4u; ++iy){
+                    for(u32 ix = 0u; ix < 4u; ++ix)
+                        ffc.field.setVectorFieldSample(ix, iy, iz, VectorSingle(10.0f, 0.0f, 0.0f, 0.0f));
+                }
+            }
+        }
+
+        Entity vfTarget = tw.world.createEntity();
+        vfTarget.addComponent<TransformComponent>().position = f32x4(20.0f, 0.0f, 0.0f, 0.0f);
+        {
+            mut RigidBodyComponent rb = vfTarget.addComponent<RigidBodyComponent>();
+            rb.type = BodyType::Dynamic;
+            rb.gravityScale = 0.0f;
+            mut ColliderComponent col = vfTarget.addComponent<ColliderComponent>();
+            col.primaryShape.shapeType = ShapeType::Sphere;
+            col.primaryShape.radius = 0.3f;
+        }
+
+        Entity compCharEnt = tw.world.createEntity();
+        compCharEnt.addComponent<TransformComponent>().position = f32x4(-15.0f, 0.0f, 0.0f, 0.0f);
+        {
+            mut CharacterControllerComponent cc = compCharEnt.addComponent<CharacterControllerComponent>();
+            Vector<CompoundSubShape> subShapes;
+            CompoundSubShape s0;
+            HullShape hBox = MakeBoxHull(0.35f, 0.6f, 0.35f, 0.02f).value();
+            mut PhysicsWorld pw = physSys.physicsWorld();
+            const HullGeometryId hId = pw.createHullGeometry(hBox).value();
+            s0.type = ShapeType::Hull;
+            s0.geometryIndex = hId.index;
+            subShapes.push_back(s0);
+            const CompoundShape builtComp = MakeCompoundShape(
+                Span<CompoundSubShape>(subShapes.data(), subShapes.size()),
+                pw.m_hullShapes,
+                pw.m_meshShapes,
+                pw.m_heightfieldShapes,
+                pw.m_compoundShapes,
+                pw.m_scaledShapes,
+                pw.m_chainShapes,
+                pw.m_sdfShapes
+            ).value();
+            const CompoundGeometryId cId = pw.createCompoundGeometry(builtComp).value();
+            cc.def.shapeType = CharacterShapeType::Compound;
+            cc.def.customCompoundGeometryId = cId;
+        }
+
+        Entity compBodyEnt = tw.world.createEntity();
+        compBodyEnt.addComponent<TransformComponent>().position = f32x4(-25.0f, 0.0f, 0.0f, 0.0f);
+        {
+            mut RigidBodyComponent rb = compBodyEnt.addComponent<RigidBodyComponent>();
+            rb.type = BodyType::Static;
+            mut ColliderComponent col = compBodyEnt.addComponent<ColliderComponent>();
+            col.primaryShape.shapeType = ShapeType::Compound;
+            CompoundSubShapeEntry childA;
+            childA.shapeType = ShapeType::Sphere;
+            childA.radius = 0.4f;
+            childA.localPosition = f32x4(-0.5f, 0.0f, 0.0f, 0.0f);
+            CompoundSubShapeEntry childB;
+            childB.shapeType = ShapeType::Sphere;
+            childB.radius = 0.4f;
+            childB.localPosition = f32x4(0.5f, 0.0f, 0.0f, 0.0f);
+            col.primaryShape.compoundSubShapes.push_back(childA);
+            col.primaryShape.compoundSubShapes.push_back(childB);
+        }
+
+        Entity rbCoupleEnt = tw.world.createEntity();
+        physSys.registerNamedEntity(Name("wave3_couple_body"), rbCoupleEnt.id());
+        rbCoupleEnt.addComponent<TransformComponent>().position = f32x4(-6.0f, 1.0f, 0.0f, 0.0f);
+        {
+            mut RigidBodyComponent rb = rbCoupleEnt.addComponent<RigidBodyComponent>();
+            rb.type = BodyType::Dynamic;
+            rb.gravityScale = 0.0f;
+            mut ColliderComponent col = rbCoupleEnt.addComponent<ColliderComponent>();
+            col.primaryShape.shapeType = ShapeType::Sphere;
+            col.primaryShape.radius = 0.25f;
+        }
+
+        Entity artEnt = tw.world.createEntity();
+        artEnt.addComponent<TransformComponent>().position = f32x4(-6.0f, 0.0f, 0.0f, 0.0f);
+        {
+            mut ArticulationComponent ac = artEnt.addComponent<ArticulationComponent>();
+            ac.isFixedBase = true;
+            ArticulationLinkDef l0;
+            l0.parentIndex = s_NullIndex;
+            l0.jointType = ArticulationJointType::Revolute;
+            l0.jointAxisLocal = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+            l0.jointToChild = Transform3D(VectorSingle(0.0f, 0.5f, 0.0f, 0.0f), QuaternionIdentity());
+            l0.mass = 2.0f;
+            ArticulationLinkDef l1;
+            l1.parentIndex = 0u;
+            l1.jointType = ArticulationJointType::Fixed;
+            l1.jointToChild = Transform3D(VectorSingle(0.0f, 0.5f, 0.0f, 0.0f), QuaternionIdentity());
+            l1.mass = 1.0f;
+            l1.breakForce = 1.0e-3f;
+            l1.breakTorque = 1.0e-3f;
+            ac.links.push_back(l0);
+            ac.links.push_back(l1);
+            ArticulationRigidBodyConstraint rbc;
+            rbc.linkIndex = 1u;
+            rbc.localAnchorLink = f32x4(0.0f, 0.5f, 0.0f, 0.0f);
+            rbc.localAnchorBody = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            ac.rigidBodyConstraints.push_back(rbc);
+            ac.rigidBodyConstraintEntityNames.push_back(Name("wave3_couple_body"));
+            ac.enableIk = true;
+            ac.ikParams.maxIterations = 8u;
+            ArticulationIkTarget ikT;
+            ikT.linkIndex = 1u;
+            ikT.targetPosition = f32x4(-5.5f, 0.3f, 0.0f, 0.0f);
+            ac.ikTargets.push_back(ikT);
+        }
+
+        Entity sbEnt = tw.world.createEntity();
+        sbEnt.addComponent<TransformComponent>().position = f32x4(8.0f, 3.0f, 0.0f, 0.0f);
+        {
+            mut SoftBodyComponent sbc = sbEnt.addComponent<SoftBodyComponent>();
+            SoftBodyParticle p0;
+            p0.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            p0.prevPosition = p0.position;
+            p0.invMass = 0.0f;
+            p0.isFixed = true;
+            sbc.softBody.particles.push_back(p0);
+        }
+
+        ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+        const f32 bakedPosX = tw.world.getComponent<SoftBodyComponent>(sbEnt.id()).softBody.particles[0u].position.x;
+        EXPECT_NEAR(bakedPosX, 8.0f, 1.0e-4f);
+        {
+            mut SoftBodyComponent sbc = sbEnt.getComponent<SoftBodyComponent>();
+            sbc.dirty = true;
+        }
+
+        ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+        const f32 postDirtyPosX = tw.world.getComponent<SoftBodyComponent>(sbEnt.id()).softBody.particles[0u].position.x;
+        EXPECT_NEAR(postDirtyPosX, 8.0f, 1.0e-4f);
+
+        const Expected<f32x4> vfVel = physSys.tryGetLinearVelocity(vfTarget.id());
+        ASSERT_TRUE(vfVel.has_value());
+        EXPECT_LT(vfVel.value().z, -0.05f);
+
+        Vector<u8> snapBytes;
+        ASSERT_TRUE(physSys.captureWorldSnapshot(snapBytes));
+        {
+            mut FluidVolumeComponent fvc = fluidEnt.getComponent<FluidVolumeComponent>();
+            fvc.volume.waveHeights[2u * 8u + 2u] = 0.0f;
+            fvc.volume.waveVelocities[2u * 8u + 2u] = 0.0f;
+        }
+        ASSERT_TRUE(physSys.restoreWorldSnapshot(snapBytes));
+        EXPECT_GT(tw.world.getComponent<FluidVolumeComponent>(fluidEnt.id()).volume.waveHeights[2u * 8u + 2u], 0.01f);
+
+        {
+            mut ArticulationComponent ac = artEnt.getComponent<ArticulationComponent>();
+            if(!ac.articulation.rigidBodyConstraints.empty())
+                EXPECT_TRUE(ac.articulation.rigidBodyConstraints[0u].bodyId.valid());
+            ac.articulation.linkStates[1u].externalForce.lin = f32x4(200.0f, 0.0f, 0.0f, 0.0f);
+        }
+        ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+        EXPECT_GE(physSys.ecsArticulationJointBreakEvents().size(), cast<usize>(1u));
+
+        PhysicsDebugDrawOptions dbgSubOpts;
+        dbgSubOpts.useInterpolatedTransforms = false;
+        dbgSubOpts.drawShapes = false;
+        dbgSubOpts.drawJoints = false;
+        dbgSubOpts.drawContacts = false;
+        dbgSubOpts.drawSubsystems = true;
+        dbgSubOpts.drawMeshBvh = true;
+        Vector<TestPhysicsDebugLine> subLines;
+        CollectEcsPhysicsDebugLinesForTest(tw.world, physSys, dbgSubOpts, PhysicsDebugScreenProjector(), subLines);
+        b8 sawCompChar = false;
+        b8 sawWaveGrid = false;
+        b8 sawVfArrow = false;
+        b8 sawCompBvh = false;
+        b8 sawRbConstraint = false;
+        for(usize li = 0u; li < subLines.size(); ++li){
+            in TestPhysicsDebugLine ln = subLines[li];
+            if(ln.start.x < -14.0f && ln.start.x > -16.0f)
+                sawCompChar = true;
+            if(ln.start.x < -24.0f && ln.start.x > -26.0f)
+                sawCompBvh = true;
+            if(ln.start.x > 2.5f && ln.start.x < 7.5f && ln.start.z < -0.5f)
+                sawWaveGrid = true;
+            if(ln.start.x > 17.5f && ln.start.x < 22.5f)
+                sawVfArrow = true;
+            if(ln.start.x < -5.5f && ln.start.x > -6.5f && ln.start.y > 0.2f)
+                sawRbConstraint = true;
+        }
+        EXPECT_TRUE(sawCompChar);
+        EXPECT_TRUE(sawCompBvh);
+        EXPECT_TRUE(sawWaveGrid);
+        EXPECT_TRUE(sawVfArrow);
+        EXPECT_TRUE(sawRbConstraint);
+    }
+
+    {
+        SoftBody sb;
+        for(u32 pi = 0u; pi < 4u; ++pi){
+            SoftBodyParticle pt;
+            if(pi == 1u)
+                pt.position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+            else if(pi == 2u)
+                pt.position = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+            else if(pi == 3u)
+                pt.position = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+            else
+                pt.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            sb.particles.push_back(pt);
+        }
+        SoftBodyVolumeConstraint vc;
+        vc.p0 = 0u; vc.p1 = 1u; vc.p2 = 2u; vc.p3 = 3u;
+        sb.volumeConstraints.push_back(vc);
+
+        SoftBodyCachedSourceMesh src;
+        src.positions.push_back(f32x3u(0.2f, 0.1f, 0.1f));
+        src.positions.push_back(f32x3u(0.8f, 0.1f, 0.1f));
+        src.positions.push_back(f32x3u(0.1f, 0.8f, 0.1f));
+        src.positions.push_back(f32x3u(3.5f, 4.5f, 5.5f));
+        for(usize vi = 0u; vi < src.positions.size(); ++vi){
+            src.posUv0.push_back(f32x2u(0.0f, 0.0f));
+            src.posColors.push_back(MakeHalf4U(1.0f, 1.0f, 1.0f, 1.0f));
+            src.posHasAttr.push_back(1u);
+        }
+        src.triPosIndices.push_back(0u);
+        src.triPosIndices.push_back(1u);
+        src.triPosIndices.push_back(3u);
+        src.triPosIndices.push_back(0u);
+        src.triPosIndices.push_back(2u);
+        src.triPosIndices.push_back(1u);
+        for(u32 ci = 0u; ci < 6u; ++ci){
+            src.triCornerUv0.push_back(f32x2u(0.0f, 0.0f));
+            src.triCornerColors.push_back(MakeHalf4U(1.0f, 1.0f, 1.0f, 1.0f));
+        }
+
+        for(u32 vi = 0u; vi < 4u; ++vi){
+            SoftBodyTetBindWeight bw;
+            bw.tetIndex = 0u;
+            if(vi < 3u)
+                bw.baryWeights = f32x4(0.25f, 0.25f, 0.25f, 0.25f);
+            else
+                bw.baryWeights = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            sb.cageBinding.bindings.push_back(bw);
+        }
+
+        SoftBodyRuntimeMeshCpuState cpu;
+        TransformComponent idXf;
+        ASSERT_TRUE(cpu.rebuildTopologyFromCachedSource(sb, idXf, src, Name("unit/physics/wave3_cage_zero_w")));
+        ASSERT_TRUE(cpu.updateDeformation(sb, idXf));
+        b8 foundZeroWeightRestPos = false;
+        for(usize pi = 0u; pi < cpu.positions.size(); ++pi){
+            if(Abs(cpu.positions[pi].x - 3.5f) < 1.0e-3f && Abs(cpu.positions[pi].y - 4.5f) < 1.0e-3f && Abs(cpu.positions[pi].z - 5.5f) < 1.0e-3f)
+                foundZeroWeightRestPos = true;
+        }
+        EXPECT_TRUE(foundZeroWeightRestPos);
+    }
+}
+
+void VerifyPhysicsEdgeCases_Wave4GpuParityAndFixes(){
+    {
+        EXPECT_EQ(size_of<GpuPhysicsWarmCacheEntry>(), cast<usize>(80u));
+        EXPECT_EQ(s_GpuWarmCacheEntryBytes, 80u);
+        EXPECT_EQ(s_GpuJointFlagBroken, 0x80u);
+    }
+
+    {
+        BodySim sim;
+        sim.localCenterMinExtent = f32x4(1.0f, 2.0f, 0.0f, 1.0f);
+        GpuPhysicsBodyOut bo;
+        bo.positionSleepTime = f32x4(5.0f, 6.0f, 7.0f, 0.0f);
+        bo.rotation = f32x4(QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), s_Pi * 0.5f) * 2.0f);
+        VectorSingle outOrigin(0.0f);
+        VectorSingle outRot(0.0f, 0.0f, 0.0f, 1.0f);
+        ResolveResidentQueryBodyOriginAndRot(sim, bo, outOrigin, outRot);
+        EXPECT_NEAR(outOrigin.x, 5.0f, 1.0e-4f);
+        EXPECT_NEAR(outOrigin.y, 4.0f, 1.0e-4f);
+        EXPECT_NEAR(outOrigin.z, 8.0f, 1.0e-4f);
+        EXPECT_NEAR(Vector4Length(outRot).x, 1.0f, 1.0e-5f);
+    }
+
+    {
+        PhysicsWorld pw;
+        BodyDef bd;
+        bd.type = BodyType::Static;
+        const BodyId bodyId = pw.createBody(bd).value();
+
+        Vector<f32x4> verts;
+        Vector<u32> inds;
+        AppendClosedCubeVerticesIndices(1.0f, verts, inds);
+        const MeshShape meshGeom = MakeMeshShape(Span<f32x4>(verts.data(), verts.size()), Span<u32>(inds.data(), inds.size()), 0.0f).value();
+        ShapeDef sd;
+        const ShapeId shapeId = pw.createMeshShape(bodyId, sd, meshGeom).value();
+
+        in Shape meshSh = pw.m_shapes[shapeId.index];
+        in Body meshBody = pw.m_bodies[bodyId.index];
+        VectorSingle localMin(0.0f);
+        VectorSingle localMax(0.0f);
+        ComputeShapeLocalAabbCachedValues(meshSh, pw.m_hullShapes, pw.m_hullLocalAabbs, pw.m_meshShapes, pw.m_heightfieldShapes, pw.m_compoundShapes, pw.m_scaledShapes, pw.m_chainShapes, pw.m_sdfShapes, localMin, localMax);
+        const GpuPhysicsShapeProxy proxy = PackGpuShapeProxyWithLocalBounds(meshSh, meshBody, pw.m_hullShapes, pw.m_meshShapes, pw.m_heightfieldShapes, localMin, localMax, 0u, shapeId.index, 0.0f, 123u, 456u, 0u);
+        EXPECT_EQ(proxy.filterData.w, 123u);
+        EXPECT_EQ(bit_cast<u32>(proxy.localRotationOrMeta.x), 456u);
+    }
+}
+
+NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2ASubsystemsFixesAndFeatures, VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures)
+NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2B1FractureAndRagdollFixesAndFeatures, VerifyPhysicsEdgeCases_Wave2B1FractureAndRagdollFixesAndFeatures)
+NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2B2ASoftBodyFixesAndFeatures, VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures)
+NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2B2BArticulationFixesAndFeatures, VerifyPhysicsEdgeCases_Wave2B2BArticulationFixesAndFeatures)
+NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3EcsAssetsDebugDrawAndSoftBodyMesh, VerifyPhysicsEdgeCases_Wave3EcsAssetsDebugDrawAndSoftBodyMesh)
+NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4GpuParityAndFixes, VerifyPhysicsEdgeCases_Wave4GpuParityAndFixes)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

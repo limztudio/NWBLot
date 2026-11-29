@@ -275,6 +275,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
                     g_NwbPhysicsWarmCacheBuffers[warmNextSlot][slot].featureIds = feat;
                     g_NwbPhysicsWarmCacheBuffers[warmNextSlot][slot].normalImpulses = imp.normalImpulses;
                     g_NwbPhysicsWarmCacheBuffers[warmNextSlot][slot].fricTwist = float4(imp.frictionTwistRollX.x, imp.frictionTwistRollX.y, imp.frictionTwistRollX.z, 0.0f);
+                    g_NwbPhysicsWarmCacheBuffers[warmNextSlot][slot].rollingImpulsePad = float4(imp.frictionTwistRollX.w, imp.rollYZMaxApproach.x, imp.rollYZMaxApproach.y, 0.0f);
                     warmInserted = true;
                     break;
                 }
@@ -801,6 +802,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         float4 cachedNorm = float4(0.0f, 0.0f, 0.0f, 0.0f);
         float2 cachedFric = float2(0.0f, 0.0f);
         float cachedTwist = 0.0f;
+        float3 cachedRoll = float3(0.0f, 0.0f, 0.0f);
         const uint prevWarmGen = g_NwbPhysicsUintBuffers[prepCountersSlot][32u];
         if(enableWarmStarting && warmMask > 0u && warmPrevSlot != NWB_PHYSICS_INVALID_INDEX && prevWarmGen != 0u){
             const uint baseSlot = nwbPhysicsResHashShapePair(shapeA, shapeB, manifoldSubKey, warmMask);
@@ -823,6 +825,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
                     const float signFlip = (km.x == shapeA) ? 1.0f : -1.0f;
                     cachedFric = ce.fricTwist.xy * signFlip;
                     cachedTwist = ce.fricTwist.z * signFlip;
+                    cachedRoll = ce.rollingImpulsePad.xyz * signFlip;
                     break;
                 }
             }
@@ -933,7 +936,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupThreadID : SV
         gc.softnessTangent00 = float4(biasRate, massScale, impulseScale, tan00);
         gc.tangentMassFriction = float4(tan01, tan11, cachedFric.x, cachedFric.y);
         gc.tangentVelRollMaxLever = float4(tanVel1, rollingResistance, maxLeverArm, tanVel2);
-        gc.rollingImpulsePad = float4(0.0f, 0.0f, 0.0f, 0.0f);
+        gc.rollingImpulsePad = (rollingResistance > 0.0f) ? float4(cachedRoll, 0.0f) : float4(0.0f, 0.0f, 0.0f, 0.0f);
         gc.normalImpulses = cachedNorm;
         gc.normalMasses = normMassArr;
 

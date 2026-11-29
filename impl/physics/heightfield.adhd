@@ -1449,6 +1449,8 @@ TimeOfImpactOutput ComputeHeightfieldTimeOfImpactViewsPrecomputed(
     in Sweep3D sweepB,
     in f32 tMax,
     in b8 forSensor,
+    in ShapeId hfShapeId,
+    in Optional<TriangleFilterCallback> triFilter,
     in f32 angA,
     in f32 angB,
     in f32 hfRad,
@@ -1458,6 +1460,8 @@ TimeOfImpactOutput ComputeHeightfieldTimeOfImpactViewsPrecomputed(
     TimeOfImpactOutput bestOut;
     if(!hfB.isValid() || IsProxyViewEmpty(proxyA) || tMax <= 0.0f)
         return bestOut;
+
+    const b8 hasTriFilter = triFilter.has_value();
 
     VectorSingle pMin(0.0f);
     VectorSingle pMax(0.0f);
@@ -1505,6 +1509,8 @@ TimeOfImpactOutput ComputeHeightfieldTimeOfImpactViewsPrecomputed(
     for(u32 cz = minCz; cz <= maxCz; ++cz){
         for(u32 cx = minCx; cx <= maxCx; ++cx){
             const u32 cellIdx = cz * (hfB.cols - 1u) + cx;
+            if(hasTriFilter && !triFilter.value()(hfShapeId, cellIdx))
+                continue;
             VectorSingle v00(0.0f);
             VectorSingle v10(0.0f);
             VectorSingle v01(0.0f);
@@ -1548,7 +1554,9 @@ TimeOfImpactOutput ComputeHeightfieldTimeOfImpactViewsInternal(
     in HeightfieldShape hfB,
     in Sweep3D sweepB,
     in f32 tMax,
-    in b8 forSensor
+    in b8 forSensor,
+    in ShapeId hfShapeId,
+    in Optional<TriangleFilterCallback> triFilter
 ){
     TimeOfImpactOutput emptyOut;
     if(!hfB.isValid() || IsProxyViewEmpty(proxyA) || tMax <= 0.0f)
@@ -1576,7 +1584,7 @@ TimeOfImpactOutput ComputeHeightfieldTimeOfImpactViewsInternal(
         sampleRelRot[si] = f32x4(relRot);
     }
 
-    return ComputeHeightfieldTimeOfImpactViewsPrecomputed(proxyA, sweepA, hfB, sweepB, tMax, forSensor, angA, angB, hfRad, sampleRelPos, sampleRelRot);
+    return ComputeHeightfieldTimeOfImpactViewsPrecomputed(proxyA, sweepA, hfB, sweepB, tMax, forSensor, hfShapeId, triFilter, angA, angB, hfRad, sampleRelPos, sampleRelRot);
 }
 
 LocalRayHit ShapeCastHeightfieldViewRotatedDetailed(
@@ -2158,6 +2166,8 @@ void CollideConvexProxyAndHeightfieldWithRelativeMulti(
     for(u32 cz = minCz; cz <= maxCz; ++cz){
         for(u32 cx = minCx; cx <= maxCx; ++cx){
             const u32 cellIdx = cz * (hfB.cols - 1u) + cx;
+            if(hasTriFilter && !triFilter.value()(hfShapeId, cellIdx))
+                continue;
             if(hasTriFilter && !triFilter.value()(hfShapeId, cellIdx))
                 continue;
             VectorSingle v00(0.0f);

@@ -2214,6 +2214,8 @@ TimeOfImpactOutput ComputeMeshTimeOfImpactViewsPrecomputed(
     in Sweep3D sweepB,
     in f32 tMax,
     in b8 forSensor,
+    in ShapeId meshShapeId,
+    in Optional<TriangleFilterCallback> triFilter,
     in f32 angA,
     in f32 angB,
     in f32 meshRad,
@@ -2227,6 +2229,8 @@ TimeOfImpactOutput ComputeMeshTimeOfImpactViewsPrecomputed(
     TimeOfImpactOutput bestOut;
     if(meshB.nodes.empty() || meshB.triangles.empty() || IsProxyViewEmpty(proxyA) || tMax <= 0.0f)
         return bestOut;
+
+    const b8 hasTriFilter = triFilter.has_value();
 
     VectorSingle pMin(0.0f);
     VectorSingle pMax(0.0f);
@@ -2251,11 +2255,11 @@ TimeOfImpactOutput ComputeMeshTimeOfImpactViewsPrecomputed(
 
     if(meshB.isClosed()){
         const VectorSingle startCenterB = TransformPointValues(relStartPos, relStartRot, ComputeProxyViewCenter(proxyA));
-        if(IsPointInsideClosedMesh(meshB, startCenterB)){
+        if(IsPointInsideClosedMeshFiltered(meshB, startCenterB, meshShapeId, triFilter)){
             VectorSingle closePt(0.0f);
             VectorSingle closeN(0.0f, 1.0f, 0.0f, 0.0f);
             u32 closeTri = 0u;
-            if(FindClosestPointOnClosedMesh(meshB, startCenterB, closePt, closeN, closeTri)){
+            if(FindClosestPointOnClosedMeshFiltered(meshB, startCenterB, meshShapeId, triFilter, closePt, closeN, closeTri)){
                 const VectorSingle worldOut = SafeNormalizeVec3(Vector3Rotate(closeN, rotBStart), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                 bestOut.pointFraction = f32x4(TransformPointValues(posBStart, rotBStart, closePt), 0.0f);
                 bestOut.normalFlags = f32x3_u32(-worldOut.x, -worldOut.y, -worldOut.z, 3u);
@@ -2295,6 +2299,8 @@ TimeOfImpactOutput ComputeMeshTimeOfImpactViewsPrecomputed(
             const u32 firstTri = node.leftOrFirst();
             const u32 endTri = firstTri + node.rightOrCount();
             for(u32 ti = firstTri; ti < endTri; ++ti){
+                if(hasTriFilter && !triFilter.value()(meshShapeId, ti))
+                    continue;
                 in MeshTriangle tri = meshB.triangles[ti];
                 const VectorSingle tv0(tri.v0.x, tri.v0.y, tri.v0.z, 0.0f);
                 const VectorSingle tv1(tri.v1.x, tri.v1.y, tri.v1.z, 0.0f);
@@ -2354,7 +2360,9 @@ TimeOfImpactOutput ComputeMeshTimeOfImpactViewsInternal(
     in MeshShape meshB,
     in Sweep3D sweepB,
     in f32 tMax,
-    in b8 forSensor
+    in b8 forSensor,
+    in ShapeId meshShapeId,
+    in Optional<TriangleFilterCallback> triFilter
 ){
     TimeOfImpactOutput emptyOut;
     if(meshB.nodes.empty() || meshB.triangles.empty() || IsProxyViewEmpty(proxyA) || tMax <= 0.0f)
@@ -2414,6 +2422,8 @@ TimeOfImpactOutput ComputeMeshTimeOfImpactViewsInternal(
         sweepB,
         tMax,
         forSensor,
+        meshShapeId,
+        triFilter,
         angA,
         angB,
         meshRad,
@@ -2431,9 +2441,11 @@ TimeOfImpactOutput ComputeMeshTimeOfImpactViews(
     in Sweep3D sweepA,
     in MeshShape meshB,
     in Sweep3D sweepB,
-    in f32 tMax
+    in f32 tMax,
+    in ShapeId meshShapeId,
+    in Optional<TriangleFilterCallback> triFilter
 ){
-    return ComputeMeshTimeOfImpactViewsInternal(proxyA, sweepA, meshB, sweepB, tMax, false);
+    return ComputeMeshTimeOfImpactViewsInternal(proxyA, sweepA, meshB, sweepB, tMax, false, meshShapeId, triFilter);
 }
 
 TimeOfImpactOutput ComputeMeshTimeOfImpact(
@@ -2443,7 +2455,8 @@ TimeOfImpactOutput ComputeMeshTimeOfImpact(
     in Sweep3D sweepB,
     in f32 tMax
 ){
-    return ComputeMeshTimeOfImpactViewsInternal(MakeShapeProxyView(proxyA), sweepA, meshB, sweepB, tMax, false);
+    Optional<TriangleFilterCallback> noFilter;
+    return ComputeMeshTimeOfImpactViewsInternal(MakeShapeProxyView(proxyA), sweepA, meshB, sweepB, tMax, false, ShapeId(), noFilter);
 }
 
 TimeOfImpactOutput ComputeSensorMeshTimeOfImpactViews(
@@ -2451,9 +2464,11 @@ TimeOfImpactOutput ComputeSensorMeshTimeOfImpactViews(
     in Sweep3D sweepA,
     in MeshShape meshB,
     in Sweep3D sweepB,
-    in f32 tMax
+    in f32 tMax,
+    in ShapeId meshShapeId,
+    in Optional<TriangleFilterCallback> triFilter
 ){
-    return ComputeMeshTimeOfImpactViewsInternal(proxyA, sweepA, meshB, sweepB, tMax, true);
+    return ComputeMeshTimeOfImpactViewsInternal(proxyA, sweepA, meshB, sweepB, tMax, true, meshShapeId, triFilter);
 }
 
 LocalRayHit ShapeCastProxyViewsRotated(

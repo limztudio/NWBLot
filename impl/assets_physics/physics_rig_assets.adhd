@@ -37,6 +37,8 @@ class RagdollAssetData{
     public RagdollMode mode = RagdollMode::Joints;
     public b8 enableSelfCollision = true;
     public b8 autoExcludeInitialOverlaps = false;
+    public b8 enableActiveBalance = false;
+    public RagdollBalanceParams balanceParams;
     public Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs;
     public RagdollAutoGenParams autoGenParams;
     public f32 driveStrengthMultiplier = 1.0f;

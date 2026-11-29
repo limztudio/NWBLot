@@ -102,6 +102,9 @@ class CharacterControllerDef{
     public f32 gravityScale = 1.0f;
     public f32 slopeSlideAcceleration = 9.81f;
     public b8 inheritPlatformVelocity = true;
+    public f32 swimSubmersionThreshold = 0.55f;
+    public f32 swimLinearDamping = 2.0f;
+    public b8 enableAirborneStepUp = true;
     public f32x4 up(0.0f, 1.0f, 0.0f, 0.0f);
 }
 
@@ -200,6 +203,12 @@ VectorSingle SolveCharacterMultiPlaneLcp(in Span<f32x4> planeNormals, in VectorS
     return v;
 }
 
+class CharacterDeferredPushImpulse{
+    public BodyId bodyId;
+    public f32x4 impulse(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 point(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
 class CharacterController{
     public CharacterControllerDef def;
     public f32x4 position(0.0f, 0.0f, 0.0f, 0.0f);
@@ -217,6 +226,12 @@ class CharacterController{
     public SurfaceMaterial groundMaterial;
     public b8 hitCeiling = false;
     public b8 isCrushed = false;
+    public b8 isInWater = false;
+    public b8 isSwimming = false;
+    public f32 submergedFraction = 0.0f;
+    public f32 waterSurfaceHeight = 0.0f;
+    public f32x4 waterFlowVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 waterSurfaceNormal(0.0f, 1.0f, 0.0f, 0.0f);
     public f32x4 platformInheritedVelocity(0.0f, 0.0f, 0.0f, 0.0f);
     public Transform3D prevGroundTransform;
     public b8 hasPrevGroundTransform = false;
@@ -252,6 +267,7 @@ class CharacterController{
     private Vector<ShapeProxy> m_scratchPairLeafProxies;
     private Vector<Transform3D> m_scratchPairLeafTransforms;
     private FixedVector<f32x4, 8u> m_lastBlockingNormals;
+    private Vector<CharacterDeferredPushImpulse> m_deferredStepPushes;
     private Optional<CharacterContactValidateCallback> m_onContactValidateCallback;
     private Optional<CharacterContactAddedCallback> m_onContactAddedCallback;
     private f32 m_cachedSlopeAngleRad = -1.0f;
@@ -333,11 +349,21 @@ class CharacterController{
         return this.m_hasPrevProxyRotation;
     }
 
+    public void clearWaterState(){
+        this.isInWater = false;
+        this.isSwimming = false;
+        this.submergedFraction = 0.0f;
+        this.waterSurfaceHeight = 0.0f;
+        this.waterFlowVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        this.waterSurfaceNormal = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+    }
+
     public void finalizeSnapshotRestore(in VectorSingle groundConveyorVel, in VectorSingle prevProxyRot, in b8 hasPrevProxyRot){
         this.m_groundConveyorVelocity = f32x4(groundConveyorVel, 0.0f);
         this.m_prevProxyRotation = f32x4(SafeNormalizeQuat(prevProxyRot));
         this.m_hasPrevProxyRotation = hasPrevProxyRot;
         this.m_activeGravityOverrideEpoch = 0u;
+        this.m_deferredStepPushes.clear();
         this.m_hasCustomLocalBounds = false;
         this.m_cachedCustomCompPoolVersion = 0u;
         this.m_hasCachedCompoundLeaves = false;
@@ -357,6 +383,8 @@ class CharacterController{
         const VectorSingle d(negDelta, 0.0f);
         this.position = f32x4(VectorSingle(this.position, 0.0f) + d, 0.0f);
         this.groundPoint = f32x4(VectorSingle(this.groundPoint, 0.0f) + d, 0.0f);
+        if(this.isInWater)
+            this.waterSurfaceHeight += Vector3Dot(d, this.upDirection()).x;
         if(this.hasPrevGroundTransform)
             this.prevGroundTransform.position = f32x4(VectorSingle(this.prevGroundTransform.position) + d, 0.0f);
         for(usize i = 0u; i < this.activeContacts.size(); ++i)
@@ -383,6 +411,8 @@ class CharacterController{
         this.m_groundShapeRot = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
         this.hitCeiling = false;
         this.isCrushed = false;
+        this.clearWaterState();
+        this.m_deferredStepPushes.clear();
         this.platformInheritedVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         this.m_groundConveyorVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         this.m_prevProxyRotation = f32x4(this.effectiveProxyRotation());
@@ -922,6 +952,7 @@ class CharacterController{
         in f32 restitutionThreshold,
         in f32 dt,
         in b8 applyPushImpulse,
+        in b8 deferImpulse,
         mut PhysicsWorld world
     ){
         const f32 vC_n = Vector3Dot(approachVel, outNormal).x;
@@ -976,8 +1007,18 @@ class CharacterController{
         const f32 jRaw = ((1.0f + effRest) * approachSpeed) / Max(1.0e-6f, invMC + invMB_eff);
         const f32 maxImpulse = Max(0.0f, this.def.maxStrength) * dt;
         const f32 jPush = Min(jRaw, maxImpulse);
-        if(jPush > 1.0e-5f)
-            world.applyLinearImpulseAtPoint(otherBody, outNormal * (-jPush), hitPt, true);
+        if(jPush > 1.0e-5f){
+            if(deferImpulse){
+                CharacterDeferredPushImpulse rec;
+                rec.bodyId = otherBody;
+                rec.impulse = f32x4(outNormal * (-jPush), 0.0f);
+                rec.point = f32x4(hitPt, 0.0f);
+                this.m_deferredStepPushes.push_back(rec);
+            }
+            else{
+                world.applyLinearImpulseAtPoint(otherBody, outNormal * (-jPush), hitPt, true);
+            }
+        }
 
         const f32 vB_n_after = vB_n - jPush * invMB_eff;
         const f32 vC_n_after = vC_n + jPush * invMC;
@@ -1143,6 +1184,7 @@ class CharacterController{
         in VectorSingle initialDelta,
         in f32 dt,
         in b8 pushBodies,
+        in b8 speculative,
         in b8 emitSlideEvents,
         in b8 fireAddedCallback,
         in b8 useMulti,
@@ -1213,12 +1255,12 @@ class CharacterController{
             remFrac = Max(1.0e-3f, remFrac * (1.0f - safeFrac));
 
             const f32 combinedRest = this.computeCombinedContactRestitution(world, hit.shapeId, hit.triangleIndex, hit.subShapeIndex);
-            const f32 targetVn = this.pushDynamicBody(hit.shapeId, VectorSingle(hit.point), n, approachVel, combinedRest, world.m_def.restitutionThreshold, dt, pushBodies, world);
-            if((!walkable || nDotUp < -0.5f) && this.m_lastBlockingNormals.size() < 8u)
+            const f32 targetVn = this.pushDynamicBody(hit.shapeId, VectorSingle(hit.point), n, approachVel, combinedRest, world.m_def.restitutionThreshold, dt, pushBodies, speculative, world);
+            if(!speculative && (!walkable || nDotUp < -0.5f) && this.m_lastBlockingNormals.size() < 8u)
                 this.m_lastBlockingNormals.push_back(f32x4(n.x, n.y, n.z, targetVn));
             if(walkable && combinedRest > 0.0f && targetVn > outBestFloorBounceVn)
                 outBestFloorBounceVn = targetVn;
-            if(nDotUp < -0.5f && combinedRest > 0.0f && targetVn < 0.0f){
+            if(!speculative && nDotUp < -0.5f && combinedRest > 0.0f && targetVn < 0.0f){
                 const f32 curVn = Vector3Dot(VectorSingle(this.linearVelocity), n).x;
                 if(curVn < targetVn)
                     this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + n * (targetVn - curVn), 0.0f);
@@ -1288,11 +1330,12 @@ class CharacterController{
             return false;
 
         this.m_scratchStepContacts.clear();
+        this.m_deferredStepPushes.clear();
         const VectorSingle topPos = startPos + up * lifted;
         b8 hitSteep = false;
         b8 hitCeil = false;
         f32 unusedBounce = 0.0f;
-        VectorSingle movedTop = this.slideMoveFrom(topPos, horizDelta, dt, this.def.pushDynamicBodies, false, false, useMulti, baseView, leafBases, leafXfs, effRot, halfExt, world, ioCacheValid, ioCandMin, ioCandMax, this.m_scratchStepContacts, hitSteep, hitCeil, unusedBounce);
+        VectorSingle movedTop = this.slideMoveFrom(topPos, horizDelta, dt, this.def.pushDynamicBodies, true, false, false, useMulti, baseView, leafBases, leafXfs, effRot, halfExt, world, ioCacheValid, ioCandMin, ioCandMax, this.m_scratchStepContacts, hitSteep, hitCeil, unusedBounce);
 
         const VectorSingle downVec = up * (-(lifted + this.def.stepDownHeight));
         ShapeCastHit downHit = this.castValidatedWithCache(world, useMulti, baseView, leafBases, leafXfs, effRot, effRot, false, halfExt, movedTop, downVec, ioCacheValid, ioCandMin, ioCandMax);
@@ -1310,7 +1353,7 @@ class CharacterController{
             const f32 maxSlopeSin = Sqrt(VectorSingle(Max(0.0f, 1.0f - this.m_minWalkableCos * this.m_minWalkableCos))).x;
             const f32 extraForward = effR * (1.0f - maxSlopeSin) + 0.02f;
             const VectorSingle extraHoriz = horizDelta * (extraForward * Rsqrt(VectorSingle(horizLenSq)).x);
-            const VectorSingle probeTop = this.slideMoveFrom(movedTop, extraHoriz, dt, this.def.pushDynamicBodies, false, false, useMulti, baseView, leafBases, leafXfs, effRot, halfExt, world, ioCacheValid, ioCandMin, ioCandMax, this.m_scratchStepContacts, hitSteep, hitCeil, unusedBounce);
+            const VectorSingle probeTop = this.slideMoveFrom(movedTop, extraHoriz, dt, this.def.pushDynamicBodies, true, false, false, useMulti, baseView, leafBases, leafXfs, effRot, halfExt, world, ioCacheValid, ioCandMin, ioCandMax, this.m_scratchStepContacts, hitSteep, hitCeil, unusedBounce);
             const ShapeCastHit probeDown = this.castValidatedWithCache(world, useMulti, baseView, leafBases, leafXfs, effRot, effRot, false, halfExt, probeTop, downVec, ioCacheValid, ioCandMin, ioCandMax);
             if(!probeDown.hit)
                 return false;
@@ -1601,7 +1644,7 @@ class CharacterController{
             if(prevGroundState == CharacterGroundState::InAir || prevGroundState == CharacterGroundState::NotSupported){
                 this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + world.gravity() * (this.def.gravityScale * dt), 0.0f);
             }
-            else if(prevGroundState == CharacterGroundState::OnSteepGround){
+            else if(prevGroundState == CharacterGroundState::OnSteepGround && !this.isSwimming){
                 const VectorSingle slopeN = SafeNormalizeVec3(VectorSingle(this.groundNormal), up);
                 const VectorSingle downSlope = -up + slopeN * Vector3Dot(up, slopeN).x;
                 const VectorSingle downSlopeDir = SafeNormalizeVec3(downSlope, VectorSingle(0.0f));
@@ -1612,6 +1655,11 @@ class CharacterController{
                 const f32 effSlideAcc = this.def.slopeSlideAcceleration * Max(0.2f, 1.0f - 0.5f * muK * slopeCos);
                 this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + downSlopeDir * (effSlideAcc * dt), 0.0f);
             }
+        }
+        if(this.isSwimming && this.def.swimLinearDamping > 0.0f){
+            const VectorSingle wFlow = VectorSingle(this.waterFlowVelocity);
+            const f32 swimDamp = Exp(VectorSingle(-this.def.swimLinearDamping * dt)).x;
+            this.linearVelocity = f32x4(wFlow + (VectorSingle(this.linearVelocity) - wFlow) * swimDamp, 0.0f);
         }
         if(prevGroundState == CharacterGroundState::OnGround && this.def.enableGroundFriction){
             const VectorSingle gN = SafeNormalizeVec3(VectorSingle(this.groundNormal), up);
@@ -1631,6 +1679,24 @@ class CharacterController{
                     else
                         this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) - tanDir * Min(tanSp, muK * normAccel * dt), 0.0f);
                 }
+            }
+        }
+
+        const VectorSingle rawAngVel = VectorSingle(this.angularVelocity);
+        if(Vector3LengthSq(rawAngVel).x > 1.0e-12f){
+            VectorSingle effW = rawAngVel;
+            if(!this.def.followPlatformPitchRoll)
+                effW = up * Vector3Dot(rawAngVel, up).x;
+            const f32 wSq = Vector3LengthSq(effW).x;
+            if(wSq > 1.0e-12f){
+                const f32 wMag = Sqrt(VectorSingle(wSq)).x;
+                const f32 halfAng = 0.5f * wMag * dt;
+                VectorSingle sV(0.0f);
+                VectorSingle cV(0.0f);
+                VectorSinCos(sV, cV, VectorSingle(halfAng, 0.0f, 0.0f, 0.0f));
+                const VectorSingle wAxis = effW * (sV.x / wMag);
+                const VectorSingle dq(wAxis.x, wAxis.y, wAxis.z, cV.x);
+                this.rotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(dq, VectorSingle(this.rotation))));
             }
         }
 
@@ -1674,11 +1740,12 @@ class CharacterController{
                 const f32 safeU = Max(0.0f, uRotHit.fraction - 0.002f);
                 effRot = this.quatSlerp(VectorSingle(this.m_prevProxyRotation), effRot, safeU);
                 this.rotation = f32x4(effRot);
+                this.angularVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
                 halfExt = this.computeLocalHalfExtent(useMulti, skinView, Span<ShapeProxy>(this.m_scratchLeafSkins), Span<Transform3D>(this.m_scratchLeafTransforms), effRot);
             }
         }
 
-        if(wasOnGround && this.hasPrevGroundTransform && this.groundBodyId.valid() && world.isValidBody(this.groundBodyId)){
+        if(wasGroundedAny && this.hasPrevGroundTransform && this.groundBodyId.valid() && world.isValidBody(this.groundBodyId)){
             const Expected<Transform3D> curGroundRes = world.tryGetBodyTransform(this.groundBodyId);
             if(curGroundRes.has_value()){
                 in Transform3D curG = curGroundRes.value();
@@ -1755,7 +1822,7 @@ class CharacterController{
                     if(Vector3LengthSq(VectorSingle(remCarryDelta, 0.0f)).x > 1.0e-10f){
                         b8 subCarrySteep = false;
                         b8 subCarryCeil = false;
-                        carriedEnd = this.slideMoveFrom(slideStartPos, remCarryDelta, dt, this.def.pushDynamicBodies, false, false, useMulti, baseView, Span<ShapeProxy>(this.m_scratchLeafProxies), Span<Transform3D>(this.m_scratchLeafTransforms), activeCarryEffRot, halfExt, world, cacheValid, candMin, candMax, this.m_scratchStepContacts, subCarrySteep, subCarryCeil, unusedCarryBounce);
+                        carriedEnd = this.slideMoveFrom(slideStartPos, remCarryDelta, dt, this.def.pushDynamicBodies, false, false, false, useMulti, baseView, Span<ShapeProxy>(this.m_scratchLeafProxies), Span<Transform3D>(this.m_scratchLeafTransforms), activeCarryEffRot, halfExt, world, cacheValid, candMin, candMax, this.m_scratchStepContacts, subCarrySteep, subCarryCeil, unusedCarryBounce);
                         if(subCarrySteep)
                             carrySteep = true;
                         if(subCarryCeil)
@@ -1807,7 +1874,7 @@ class CharacterController{
 
         const VectorSingle vel = VectorSingle(this.linearVelocity);
         VectorSingle fullDelta = vel * dt;
-        if(wasOnGround)
+        if(wasGroundedAny)
             fullDelta = fullDelta + VectorSingle(this.m_groundConveyorVelocity) * dt;
         const f32 vUp = Vector3Dot(fullDelta, up).x;
         const VectorSingle vertDelta = up * vUp;
@@ -1834,7 +1901,7 @@ class CharacterController{
             b8 subSteep = false;
             b8 subCeil = false;
             f32 subBounce = 0.0f;
-            flatEndPos = this.slideMoveFrom(flatEndPos, subDelta, subDt, true, true, true, useMulti, baseView, Span<ShapeProxy>(this.m_scratchLeafProxies), Span<Transform3D>(this.m_scratchLeafTransforms), effRot, halfExt, world, cacheValid, candMin, candMax, this.activeContacts, subSteep, subCeil, subBounce);
+            flatEndPos = this.slideMoveFrom(flatEndPos, subDelta, subDt, true, false, true, true, useMulti, baseView, Span<ShapeProxy>(this.m_scratchLeafProxies), Span<Transform3D>(this.m_scratchLeafTransforms), effRot, halfExt, world, cacheValid, candMin, candMax, this.activeContacts, subSteep, subCeil, subBounce);
             if(subSteep)
                 hitSteep = true;
             if(subCeil)
@@ -1866,8 +1933,9 @@ class CharacterController{
             }
         }
 
-        if(wasOnGround && hitSteep && Vector3LengthSq(VectorSingle(horizDelta, 0.0f)).x > 1.0e-8f){
+        if((wasOnGround || (this.def.enableAirborneStepUp && !this.isSwimming)) && hitSteep && Vector3LengthSq(VectorSingle(horizDelta, 0.0f)).x > 1.0e-8f){
             VectorSingle steppedPos(0.0f);
+            this.m_deferredStepPushes.clear();
             if(this.tryStepUp(curPos, horizDelta, dt, useMulti, baseView, skinView, Span<ShapeProxy>(this.m_scratchLeafProxies), Span<ShapeProxy>(this.m_scratchLeafSkins), Span<Transform3D>(this.m_scratchLeafTransforms), effRot, halfExt, world, cacheValid, candMin, candMax, steppedPos)){
                 const VectorSingle dFlat = flatEndPos - curPos;
                 const VectorSingle hFlat = dFlat - up * Vector3Dot(dFlat, up).x;
@@ -1875,6 +1943,10 @@ class CharacterController{
                 const VectorSingle hStep = dStep - up * Vector3Dot(dStep, up).x;
                 if(Vector3LengthSq(VectorSingle(hStep, 0.0f)).x > Vector3LengthSq(VectorSingle(hFlat, 0.0f)).x + 1.0e-5f){
                     flatEndPos = steppedPos;
+                    for(usize pi = 0u; pi < this.m_deferredStepPushes.size(); ++pi){
+                        in CharacterDeferredPushImpulse dp = this.m_deferredStepPushes[pi];
+                        world.applyLinearImpulseAtPoint(dp.bodyId, VectorSingle(dp.impulse), VectorSingle(dp.point), true);
+                    }
                     for(usize si = 0u; si < this.m_scratchStepContacts.size(); ++si){
                         in CharacterContactInfo sc = this.m_scratchStepContacts[si];
                         this.recordContactTo(world, sc.shapeId, sc.triangleIndex, VectorSingle(sc.point), VectorSingle(sc.normal), sc.penetrationDepth, true, this.activeContacts);
@@ -1893,6 +1965,7 @@ class CharacterController{
                     this.stepEvents.push_back(stepEv);
                 }
             }
+            this.m_deferredStepPushes.clear();
         }
 
         this.position = f32x4(flatEndPos, 0.0f);
@@ -1900,7 +1973,7 @@ class CharacterController{
         b8 stickProbeHit = false;
         ShapeCastHit floorProbe;
         const f32 velUp = Vector3Dot(VectorSingle(this.linearVelocity), up).x;
-        if(!bouncedOnFloor && this.def.stickToFloor && wasOnGround && velUp <= 0.1f){
+        if(!bouncedOnFloor && !this.isSwimming && this.def.stickToFloor && wasOnGround && velUp <= 0.1f){
             const f32 stickDist = this.def.stepDownHeight + this.def.skinWidth;
             floorProbe = this.castValidatedWithCache(world, useMulti, baseView, Span<ShapeProxy>(this.m_scratchLeafProxies), Span<Transform3D>(this.m_scratchLeafTransforms), effRot, effRot, false, halfExt, VectorSingle(this.position), up * (-stickDist), cacheValid, candMin, candMax);
             if(floorProbe.hit){
@@ -1998,7 +2071,7 @@ class CharacterController{
                 desiredType = ShapeType::Compound;
             for(usize si = 0u; si < bodyShapeIds.size(); ++si){
                 const Expected<ShapeType> stRes = world.tryGetShapeType(bodyShapeIds[si]);
-                if(stRes.has_value() && stRes.value() == desiredType){
+                if(stRes.has_value() && (stRes.value() == desiredType || (this.def.shapeType == CharacterShapeType::Compound && stRes.value() == ShapeType::Scaled))){
                     targetShapeId = bodyShapeIds[si];
                     break;
                 }
@@ -2031,8 +2104,14 @@ class CharacterController{
                 }
             }
             else if(this.def.shapeType == CharacterShapeType::Compound && world.isCompoundGeometryValid(this.def.customCompoundGeometryId)){
-                if(CharacterScaleIsUnit(scaleVec))
+                if(CharacterScaleIsUnit(scaleVec)){
                     handledCustom = world.setShapeCompoundGeometry(targetShapeId, this.def.customCompoundGeometryId, updMass);
+                }
+                else{
+                    const Expected<ScaledShape> scaledComp = MakeScaledShape(ShapeType::Compound, VectorSingle(0.0f), VectorSingle(0.0f), this.def.customCompoundGeometryId.index, scaleVec);
+                    if(scaledComp.has_value())
+                        handledCustom = world.setScaledShape(targetShapeId, scaledComp.value(), updMass);
+                }
             }
 
             if(!handledCustom){
@@ -2124,14 +2203,20 @@ class CharacterController{
     }
 
     public b8 canResizeShape(in PhysicsWorld world, in f32 newRadius, in f32 newHalfHeight)const{
-        if(
-            this.def.shapeType == CharacterShapeType::Box
-            || this.def.shapeType == CharacterShapeType::ConvexHull
-            || this.def.shapeType == CharacterShapeType::Compound
-        )
+        if(this.def.shapeType == CharacterShapeType::Box)
             return false;
         if(!IsFinite(VectorSingle(newRadius, newHalfHeight, 0.0f, 0.0f)) || newRadius < 0.05f || newHalfHeight < 0.0f)
             return false;
+        if(this.def.shapeType == CharacterShapeType::ConvexHull || this.def.shapeType == CharacterShapeType::Compound){
+            const VectorSingle oldScale = ComputeValidCharacterScale(VectorSingle(this.def.customShapeScale));
+            const f32 ratioXZ = newRadius / Max(0.05f, this.def.radius);
+            f32 ratioY = 1.0f;
+            if(this.def.halfHeight > 1.0e-4f && newHalfHeight > 0.0f)
+                ratioY = Max(0.05f, newHalfHeight) / this.def.halfHeight;
+            else
+                ratioY = ratioXZ;
+            return this.canResizeCustomShapeScale(world, oldScale * VectorSingle(ratioXZ, ratioY, ratioXZ, 0.0f));
+        }
         CharacterControllerDef testDef = this.def;
         testDef.radius = newRadius;
         testDef.halfHeight = newHalfHeight;
@@ -2142,6 +2227,22 @@ class CharacterController{
             newFoot = newRadius;
         const f32 footDelta = newFoot - this.footHalfHeight();
         const VectorSingle testPos = VectorSingle(this.position) + this.upDirection() * footDelta;
+        return this.probeResizeClearance(world, testDef, testPos);
+    }
+
+    public b8 canResizeCustomShapeScale(in PhysicsWorld world, in VectorSingle newScale)const{
+        if(this.def.shapeType != CharacterShapeType::ConvexHull && this.def.shapeType != CharacterShapeType::Compound)
+            return false;
+        if(!IsFinite(newScale.xyz))
+            return false;
+        if(newScale.x < 0.05f || newScale.y < 0.05f || newScale.z < 0.05f)
+            return false;
+        const VectorSingle oldScale = ComputeValidCharacterScale(VectorSingle(this.def.customShapeScale));
+        const f32 oldFoot = this.footHalfHeight();
+        const f32 newFoot = oldFoot * (newScale.y / Max(1.0e-4f, Abs(VectorSingle(oldScale.y)).x));
+        const VectorSingle testPos = VectorSingle(this.position) + this.upDirection() * (newFoot - oldFoot);
+        CharacterControllerDef testDef = this.def;
+        testDef.customShapeScale = f32x4(newScale, 0.0f);
         return this.probeResizeClearance(world, testDef, testPos);
     }
 
@@ -2160,15 +2261,49 @@ class CharacterController{
         return this.probeResizeClearance(world, testDef, testPos);
     }
 
+    public b8 trySetCustomShapeScale(mut PhysicsWorld world, in VectorSingle newScale){
+        if(this.def.shapeType != CharacterShapeType::ConvexHull && this.def.shapeType != CharacterShapeType::Compound)
+            return false;
+        if(!IsFinite(newScale.xyz))
+            return false;
+        if(newScale.x < 0.05f || newScale.y < 0.05f || newScale.z < 0.05f)
+            return false;
+        world.ensureCpuBroadphaseSynced();
+        this.ensureCustomLocalBounds(world);
+        const VectorSingle oldScale = ComputeValidCharacterScale(VectorSingle(this.def.customShapeScale));
+        const f32 oldFoot = this.footHalfHeight();
+        const f32 newFoot = oldFoot * (newScale.y / Max(1.0e-4f, Abs(VectorSingle(oldScale.y)).x));
+        const VectorSingle testPos = VectorSingle(this.position) + this.upDirection() * (newFoot - oldFoot);
+        CharacterControllerDef testDef = this.def;
+        testDef.customShapeScale = f32x4(newScale, 0.0f);
+        if(!this.probeResizeClearance(world, testDef, testPos))
+            return false;
+        this.def.customShapeScale = f32x4(newScale, 0.0f);
+        this.m_hasCustomLocalBounds = false;
+        this.m_hasCachedCompoundLeaves = false;
+        this.ensureCustomLocalBounds(world);
+        this.position = f32x4(testPos, 0.0f);
+        this.syncCompanionBodyShape(world);
+        return true;
+    }
+
     public b8 trySetShapeDimensions(mut PhysicsWorld world, in f32 newRadius, in f32 newHalfHeight){
-        if(
-            this.def.shapeType == CharacterShapeType::Box
-            || this.def.shapeType == CharacterShapeType::ConvexHull
-            || this.def.shapeType == CharacterShapeType::Compound
-        )
+        if(this.def.shapeType == CharacterShapeType::Box)
             return false;
         if(!IsFinite(VectorSingle(newRadius, newHalfHeight, 0.0f, 0.0f)) || newRadius < 0.05f || newHalfHeight < 0.0f)
             return false;
+        if(this.def.shapeType == CharacterShapeType::ConvexHull || this.def.shapeType == CharacterShapeType::Compound){
+            const VectorSingle oldScale = ComputeValidCharacterScale(VectorSingle(this.def.customShapeScale));
+            const f32 ratioXZ = newRadius / Max(0.05f, this.def.radius);
+            f32 ratioY = ratioXZ;
+            if(this.def.halfHeight > 1.0e-4f && newHalfHeight > 0.0f)
+                ratioY = Max(0.05f, newHalfHeight) / this.def.halfHeight;
+            if(!this.trySetCustomShapeScale(world, oldScale * VectorSingle(ratioXZ, ratioY, ratioXZ, 0.0f)))
+                return false;
+            this.def.radius = newRadius;
+            this.def.halfHeight = newHalfHeight;
+            return true;
+        }
         world.ensureCpuBroadphaseSynced();
         CharacterControllerDef testDef = this.def;
         testDef.radius = newRadius;
@@ -2814,13 +2949,16 @@ class CharacterController{
         }
     }
 
-    public void applyEnvironment(in PhysicsWorld world, in PhysicsEnvironment env, in f32 dt){
+    public void applyEnvironment(in PhysicsWorld world, mut PhysicsEnvironment env, in f32 dt){
         if(dt <= 0.0f)
             return;
         this.ensureCustomLocalBounds(world);
+        this.clearWaterState();
+        const VectorSingle up = this.upDirection();
         const VectorSingle pos = VectorSingle(this.position);
         const VectorSingle effRot = this.effectiveProxyRotation();
         const VectorSingle grav = world.gravity();
+        const b8 gravIntegratedInUpdate = this.def.enableGravityAndSlopeSlide && (this.groundState == CharacterGroundState::InAir || this.groundState == CharacterGroundState::NotSupported);
         const f32 invDt = 1.0f / Max(1.0e-5f, dt);
         const f32 maxExt = Max(0.05f, Max(this.horizontalExtent(), this.footHalfHeight()));
         const f32 bodyAreaEst = Max(0.01f, s_Pi * maxExt * maxExt);
@@ -2854,6 +2992,14 @@ class CharacterController{
             const b8 needEvalNormal = (fv.liftCoeff != 0.0f) || !analyticNorm;
             fv.evaluateSurfaceWithWaveBasisTrusted(cob, n, waveT1, waveT2, env.elapsedTimeSec, needEvalNormal, trustCache, cobDepth, flowVel, localSurfNorm);
 
+            this.isInWater = true;
+            if(subFrac > this.submergedFraction){
+                this.submergedFraction = subFrac;
+                this.waterSurfaceHeight = Vector3Dot(cob + localSurfNorm * cobDepth, up).x;
+                this.waterFlowVelocity = f32x4(flowVel, 0.0f);
+                this.waterSurfaceNormal = f32x4(localSurfNorm, 0.0f);
+            }
+
             const f32 displacedMass = Max(0.0f, fv.density) * subVol;
             VectorSingle totalFluidAcc = -grav * (this.def.gravityScale * (displacedMass / bodyMass));
             const VectorSingle vRel = flowVel - vel;
@@ -2879,7 +3025,9 @@ class CharacterController{
             const f32 addedMass = Max(0.0f, fv.addedMassCoeff) * displacedMass;
             if(addedMass > 1.0e-7f){
                 const f32 effRatio = bodyMass / (bodyMass + addedMass);
-                totalFluidAcc = totalFluidAcc * effRatio - (grav * this.def.gravityScale) * ((addedMass * effRatio) / bodyMass);
+                totalFluidAcc = totalFluidAcc * effRatio;
+                if(gravIntegratedInUpdate)
+                    totalFluidAcc = totalFluidAcc - (grav * this.def.gravityScale) * ((addedMass * effRatio) / bodyMass);
             }
             vel = vel + totalFluidAcc * dt;
 
@@ -2891,6 +3039,9 @@ class CharacterController{
                 angVel = angVel - angDir * dampAng;
             }
         }
+        this.isSwimming = this.isInWater && (this.submergedFraction >= this.def.swimSubmersionThreshold);
+        if(this.isInWater)
+            env.disturbFluidAndEmitSplash(pos, vel, maxExt, bodyMass * this.submergedFraction, dt);
 
         const u32 envEpoch = env.gravOverrideEpoch();
         b8 localGravSubtracted = false;
@@ -3051,7 +3202,7 @@ class CharacterController{
                     localGravSubtracted = true;
                     shouldSubtractGrav = true;
                 }
-                if(shouldSubtractGrav)
+                if(shouldSubtractGrav && gravIntegratedInUpdate)
                     acc = acc - grav * (this.def.gravityScale * zoneFalloff);
             }
             else if(ff.type == ForceFieldType::Turbulence){

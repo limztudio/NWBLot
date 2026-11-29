@@ -90,6 +90,8 @@ class EcsJointBreakEvent{
 [component("character_controller")]
 class CharacterControllerComponent{
     public CharacterControllerDef def;
+    public AssetRef<ConvexHullAsset> customHullAsset;
+    public AssetRef<CompoundShapeAsset> customCompoundAsset;
     [transient]
     public CharacterController controller;
     public Name collisionLayer = s_NameNone;
@@ -163,6 +165,8 @@ class RagdollComponent{
     public b8 enableSelfCollision = true;
     public b8 autoExcludeInitialOverlaps = false;
     public RagdollMode mode = RagdollMode::Joints;
+    public b8 enableActiveBalance = false;
+    public RagdollBalanceParams balanceParams;
     public Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs;
     [transient]
     public b8 initialized = false;
@@ -211,6 +215,13 @@ class ArticulationComponent{
     public Vector<ArticulationTendonConstraint> tendonConstraints;
     public Vector<ArticulationSpatialTendon> spatialTendons;
     public Vector<ArticulationLoopConstraint> loopConstraints;
+    public Vector<ArticulationRigidBodyConstraint> rigidBodyConstraints;
+    public Vector<Name> rigidBodyConstraintEntityNames;
+    [transient]
+    public Vector<EntityID> rigidBodyConstraintEntities;
+    public Vector<ArticulationIkTarget> ikTargets;
+    public ArticulationIkParams ikParams;
+    public b8 enableIk = false;
     public b8 enableSelfCollision = false;
     public f32 selfCollisionMargin = 0.0f;
     public b8 enableCcd = false;
@@ -263,11 +274,13 @@ class FractureComponent{
     public f32 stressPropagationDecay = 0.72f;
     public f32 gravityStressScale = 1.0f;
     public f32 outwardBurstScale = 0.15f;
+    public f32 compressionStrengthMultiplier = 4.0f;
     public f32 minChunkVolumeRatio = 0.005f;
     public f32 impactPointBias = 0.0f;
     public b8 anchorBottomChunks = false;
     public f32 anchorBottomThreshold = 0.2f;
     public b8 autoFractureOnImpact = true;
+    public b8 enableStructuralStability = false;
     public b8 useHierarchyCollection = false;
     public u32 hierarchyLevel2SiteCount = 3u;
     public b8 allowSecondaryFracture = false;
@@ -379,6 +392,13 @@ class EcsFractureEvent{
     public u32 brokenBondCount = 0u;
     public f32x4 impactPoint(0.0f, 0.0f, 0.0f, 0.0f);
     public f32 impactImpulse = 0.0f;
+}
+
+class EcsArticulationJointBreakEvent{
+    public EntityID entity = s_InvalidEntityId;
+    public u32 linkIndex = 0u;
+    public f32x4 forceTorque(0.0f, 0.0f, 0.0f, 0.0f);
+    public b8 isRagdoll = false;
 }
 
 

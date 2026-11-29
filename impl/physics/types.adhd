@@ -469,6 +469,8 @@ class BodyDef{
     public b8 isEnabled = true;
     public b8 allowFastRotation = false;
     public b8 enableGyroscopicTorque = false;
+    public u8 minVelocityIterations = 0u;
+    public u8 minPositionIterations = 0u;
     public u64 userData = 0u;
 }
 

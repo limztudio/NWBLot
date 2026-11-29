@@ -1025,6 +1025,7 @@ void VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation(){
         ac.virtualPath = Name("project/comp/a");
         ac.component.proxyEntityNames.push_back(Name("rb_tag_anchor"));
         ac.component.linkEntityNames.push_back(Name("col_tag_trailer"));
+        ac.component.rigidBodyConstraintEntityNames.push_back(Name("rb_tag_anchor"));
         ac.component.skeletonEntityName = Name("chassis");
 
         SoftBodyComponentCookEntry sbc;
@@ -1054,7 +1055,7 @@ void VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation(){
         Vector<SoftBodyComponentCookEntry> softBodies;
         softBodies.push_back(sbc);
 
-        const auto validateSceneRefs = lambda[in scenes, in rigidBodies, in colliders, in parents, in vehicles, in ragdolls, in articulations](in Vector<EntityCookEntry> curEntities, in Vector<JointComponentCookEntry> curJoints, in Vector<SoftBodyComponentCookEntry> curSoftBodies, in Vector<Name> cachedPaths, in b8 allowPartial) -> b8{
+        const auto validateSceneRefs = lambda[in scenes, in rigidBodies, in colliders, in parents, in vehicles, in ragdolls](in Vector<EntityCookEntry> curEntities, in Vector<JointComponentCookEntry> curJoints, in Vector<ArticulationComponentCookEntry> curArticulations, in Vector<SoftBodyComponentCookEntry> curSoftBodies, in Vector<Name> cachedPaths, in b8 allowPartial) -> b8{
             return ValidateScenePhysicsEntityReferences(
                 Span<SceneCookEntry>(scenes),
                 Span<EntityCookEntry>(curEntities),
@@ -1064,7 +1065,7 @@ void VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation(){
                 Span<PhysicsParentComponentCookEntry>(parents),
                 Span<VehicleComponentCookEntry>(vehicles),
                 Span<RagdollComponentCookEntry>(ragdolls),
-                Span<ArticulationComponentCookEntry>(articulations),
+                Span<ArticulationComponentCookEntry>(curArticulations),
                 Span<SoftBodyComponentCookEntry>(curSoftBodies),
                 Span<Name>(cachedPaths),
                 allowPartial
@@ -1073,25 +1074,27 @@ void VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation(){
 
         Vector<Name> emptyCachedPaths;
         const u32 errValid = logger.errorCount();
-        EXPECT_TRUE(validateSceneRefs(entities, joints, softBodies, emptyCachedPaths, false));
+        EXPECT_TRUE(validateSceneRefs(entities, joints, articulations, softBodies, emptyCachedPaths, false));
         EXPECT_EQ(logger.errorCount(), errValid);
 
         joints[0u].component.primaryJoint.referenceJointEntityNameB = Name("missing_joint");
         softBodies[0u].component.attachmentBodyEntityNames[0u] = Name("missing_sb_body");
+        articulations[0u].component.rigidBodyConstraintEntityNames[0u] = Name("missing_rb_constraint");
         const u32 errBroken = logger.errorCount();
-        EXPECT_FALSE(validateSceneRefs(entities, joints, softBodies, emptyCachedPaths, false));
-        EXPECT_GE(logger.errorCount(), errBroken + 2u);
+        EXPECT_FALSE(validateSceneRefs(entities, joints, articulations, softBodies, emptyCachedPaths, false));
+        EXPECT_GE(logger.errorCount(), errBroken + 3u);
 
         joints[0u].component.primaryJoint.referenceJointEntityNameB = Name("col_tag_trailer");
         softBodies[0u].component.attachmentBodyEntityNames[0u] = Name("col_tag_trailer");
+        articulations[0u].component.rigidBodyConstraintEntityNames[0u] = Name("rb_tag_anchor");
 
         entities.pop_back();
         const u32 errMissingStrict = logger.errorCount();
-        EXPECT_FALSE(validateSceneRefs(entities, joints, softBodies, emptyCachedPaths, false));
+        EXPECT_FALSE(validateSceneRefs(entities, joints, articulations, softBodies, emptyCachedPaths, false));
         EXPECT_GT(logger.errorCount(), errMissingStrict);
 
         const u32 errMissingPartial = logger.errorCount();
-        EXPECT_TRUE(validateSceneRefs(entities, joints, softBodies, emptyCachedPaths, true));
+        EXPECT_TRUE(validateSceneRefs(entities, joints, articulations, softBodies, emptyCachedPaths, true));
         EXPECT_EQ(logger.errorCount(), errMissingPartial);
 
         entities.push_back(entC);
@@ -1100,11 +1103,11 @@ void VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation(){
         cachedPaths.push_back(Name("project/comp/rb_b"));
 
         const u32 errCachedPartial = logger.errorCount();
-        EXPECT_TRUE(validateSceneRefs(entities, joints, softBodies, cachedPaths, true));
+        EXPECT_TRUE(validateSceneRefs(entities, joints, articulations, softBodies, cachedPaths, true));
         EXPECT_EQ(logger.errorCount(), errCachedPartial);
 
         const u32 errCachedStrict = logger.errorCount();
-        EXPECT_FALSE(validateSceneRefs(entities, joints, softBodies, cachedPaths, false));
+        EXPECT_FALSE(validateSceneRefs(entities, joints, articulations, softBodies, cachedPaths, false));
         EXPECT_GT(logger.errorCount(), errCachedStrict);
     }
 }

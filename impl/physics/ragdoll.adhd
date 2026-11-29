@@ -288,6 +288,10 @@ class RagdollBalanceParams{
     public f32 maxTorque = 150.0f;
     public f32 supportRadius = 0.2f;
     public b8 balanceVerticalOnly = false;
+    public f32 minSupportNormalDot = 0.5f;
+    public f32 chainTorqueFraction = 0.5f;
+    public f32 getUpBlendRate = 2.0f;
+    public f32 fallenUpDotThreshold = 0.35f;
 }
 
 class RagdollInstance{
@@ -304,6 +308,8 @@ class RagdollInstance{
     public Vector<RagdollSelfCollisionPair> disabledSelfCollisionPairs;
     public Vector<Transform3D> boneJointToBodyOffsets;
     public Articulation articulation;
+    public b8 isBalanceGrounded = false;
+    public f32 balanceRecoveryBlend = 1.0f;
     private Vector<f32> m_boneMaxInertias;
     private Vector<Mat3> m_boneLocalInertias;
     private Vector<f32x4> m_jointRestRefQ;
@@ -316,11 +322,11 @@ class RagdollInstance{
     private Vector<Transform3D> m_poseScratchXf;
     private b8 m_articulationKinematic = false;
     private Vector<u8> m_articulationBoneKinMask;
-    private Vector<usize> m_heldLinkIndicesScratch;
-    private Vector<f32x4> m_heldQ3Scratch;
-    private Vector<f32x4> m_heldJointRotScratch;
     private Vector<f32x4> m_balanceBonePosScratch;
     private Vector<u8> m_balanceBoneHasPosScratch;
+    private Vector<u8> m_balanceGroundedMaskScratch;
+    private Vector<u8> m_balanceChainMaskScratch;
+    private Vector<ContactPairInfo> m_balanceContactsScratch;
     private Vector<Transform3D> m_blendCurPoseScratch;
     private Vector<u8> m_envGravSubtractedScratch;
 
@@ -335,6 +341,8 @@ class RagdollInstance{
         this.disabledSelfCollisionPairs.clear();
         this.boneJointToBodyOffsets.clear();
         this.articulation.reset();
+        this.isBalanceGrounded = false;
+        this.balanceRecoveryBlend = 1.0f;
         this.m_boneMaxInertias.clear();
         this.m_boneLocalInertias.clear();
         this.m_jointRestRefQ.clear();
@@ -347,11 +355,11 @@ class RagdollInstance{
         this.m_poseScratchXf.clear();
         this.m_articulationKinematic = false;
         this.m_articulationBoneKinMask.clear();
-        this.m_heldLinkIndicesScratch.clear();
-        this.m_heldQ3Scratch.clear();
-        this.m_heldJointRotScratch.clear();
         this.m_balanceBonePosScratch.clear();
         this.m_balanceBoneHasPosScratch.clear();
+        this.m_balanceGroundedMaskScratch.clear();
+        this.m_balanceChainMaskScratch.clear();
+        this.m_balanceContactsScratch.clear();
         this.m_blendCurPoseScratch.clear();
         this.m_envGravSubtractedScratch.clear();
     }
@@ -414,11 +422,13 @@ class RagdollInstance{
         this.m_articulationBoneKinMask.resize(artBoneKinMask.size(), 0u);
         for(usize i = 0u; i < artBoneKinMask.size(); ++i)
             this.m_articulationBoneKinMask[i] = artBoneKinMask[i];
-        this.m_heldLinkIndicesScratch.clear();
-        this.m_heldQ3Scratch.clear();
-        this.m_heldJointRotScratch.clear();
+        this.isBalanceGrounded = false;
+        this.balanceRecoveryBlend = 1.0f;
         this.m_balanceBonePosScratch.clear();
         this.m_balanceBoneHasPosScratch.clear();
+        this.m_balanceGroundedMaskScratch.clear();
+        this.m_balanceChainMaskScratch.clear();
+        this.m_balanceContactsScratch.clear();
         this.m_blendCurPoseScratch.clear();
         this.m_envGravSubtractedScratch.clear();
     }
@@ -710,6 +720,14 @@ class RagdollInstance{
                         jAxes[0u] = f32x4(jAx0, 0.0f);
                         jAxes[1u] = f32x4(jAx1, 0.0f);
                         jAxes[2u] = f32x4(jAx2, 0.0f);
+                        Array<u32, 3u> linAxes;
+                        u32 linCount = 0u;
+                        for(u32 a = 0u; a < 3u; ++a){
+                            if(bDef.sixDofAxes[a].motion != JointMotion::Locked){
+                                linAxes[linCount] = a;
+                                ++linCount;
+                            }
+                        }
                         Array<u32, 3u> activeAxes;
                         u32 activeCount = 0u;
                         for(u32 a = 0u; a < 3u; ++a){
@@ -719,77 +737,163 @@ class RagdollInstance{
                             }
                         }
                         al.useEllipticConeLimit = false;
-                        if(activeCount == 0u){
-                            al.jointType = ArticulationJointType::Fixed;
-                            al.enableLimit = false;
-                        }
-                        else if(activeCount == 1u){
-                            const u32 a0 = activeAxes[0u];
-                            in SixDofAxisConfig cfg0 = bDef.sixDofAxes[3u + a0];
-                            al.jointType = ArticulationJointType::Revolute;
-                            al.jointAxisLocal = jAxes[a0];
-                            if(cfg0.motion == JointMotion::Limited){
+                        if(linCount == 1u && activeCount == 0u){
+                            const u32 la0 = linAxes[0u];
+                            in SixDofAxisConfig lcfg0 = bDef.sixDofAxes[la0];
+                            al.jointType = ArticulationJointType::Prismatic;
+                            al.jointAxisLocal = jAxes[la0];
+                            if(lcfg0.motion == JointMotion::Limited){
+                                al.limitDofMask = 1u;
                                 al.enableLimit = true;
-                                al.lowerLimits = f32x4(cfg0.lowerLimit, -s_Pi, -s_Pi, 0.0f);
-                                al.upperLimits = f32x4(cfg0.upperLimit, s_Pi, s_Pi, 0.0f);
+                                al.lowerLimits = f32x4(lcfg0.lowerLimit, 0.0f, 0.0f, 0.0f);
+                                al.upperLimits = f32x4(lcfg0.upperLimit, 0.0f, 0.0f, 0.0f);
                             }
                             else{
+                                al.limitDofMask = 0u;
                                 al.enableLimit = false;
                             }
                         }
-                        else if(activeCount == 2u){
-                            const u32 a0 = activeAxes[0u];
-                            const u32 a1 = activeAxes[1u];
-                            in SixDofAxisConfig cfg0 = bDef.sixDofAxes[3u + a0];
-                            in SixDofAxisConfig cfg1 = bDef.sixDofAxes[3u + a1];
-                            al.jointType = ArticulationJointType::Universal;
-                            al.jointAxisLocal = jAxes[a0];
-                            al.jointAxisSecondaryLocal = jAxes[a1];
+                        else if(linCount >= 1u && linCount <= 2u && activeCount <= 1u){
+                            const u32 la0 = linAxes[0u];
+                            u32 la1 = (la0 + 1u) % 3u;
+                            if(linCount == 2u)
+                                la1 = linAxes[1u];
+                            else if(activeCount == 1u && activeAxes[0u] != la0)
+                                la1 = 3u - la0 - activeAxes[0u];
+                            const VectorSingle ax0 = VectorSingle(jAxes[la0]);
+                            VectorSingle ax1 = VectorSingle(jAxes[la1]);
+                            if(linCount == 1u && activeCount == 1u){
+                                if(activeAxes[0u] != la0)
+                                    ax1 = SafeNormalizeVec3(Cross(VectorSingle(jAxes[activeAxes[0u]]), ax0), VectorSingle(jAxes[la1]));
+                                else
+                                    warning("RagdollInstance: 6-DOF planar rotation axis aligns with linear axis; projecting orthogonal frame");
+                            }
+                            else if(linCount == 2u && activeCount == 1u && (activeAxes[0u] == la0 || activeAxes[0u] == la1)){
+                                warning("RagdollInstance: 6-DOF planar rotation axis aligns with translation plane; projecting orthogonal frame");
+                            }
+                            al.jointType = ArticulationJointType::Planar;
+                            al.jointAxisLocal = f32x4(ax0, 0.0f);
+                            al.jointAxisSecondaryLocal = f32x4(ax1, 0.0f);
                             u8 lMask = 0u;
-                            f32 l0 = -s_Pi; f32 h0 = s_Pi;
-                            f32 l1 = -s_Pi; f32 h1 = s_Pi;
-                            if(cfg0.motion == JointMotion::Limited){
+                            f32 l0 = -s_MaxF32; f32 h0 = s_MaxF32;
+                            f32 l1 = 0.0f; f32 h1 = 0.0f;
+                            f32 l2 = 0.0f; f32 h2 = 0.0f;
+                            in SixDofAxisConfig lcfg0 = bDef.sixDofAxes[la0];
+                            if(lcfg0.motion == JointMotion::Limited){
                                 lMask |= 1u;
-                                l0 = cfg0.lowerLimit;
-                                h0 = cfg0.upperLimit;
+                                l0 = lcfg0.lowerLimit;
+                                h0 = lcfg0.upperLimit;
                             }
-                            if(cfg1.motion == JointMotion::Limited){
+                            if(linCount == 2u){
+                                in SixDofAxisConfig lcfg1 = bDef.sixDofAxes[la1];
+                                if(lcfg1.motion == JointMotion::Limited){
+                                    lMask |= 2u;
+                                    l1 = lcfg1.lowerLimit;
+                                    h1 = lcfg1.upperLimit;
+                                }
+                                else{
+                                    l1 = -s_MaxF32;
+                                    h1 = s_MaxF32;
+                                }
+                            }
+                            else{
                                 lMask |= 2u;
-                                l1 = cfg1.lowerLimit;
-                                h1 = cfg1.upperLimit;
                             }
-                            al.limitDofMask = lMask;
-                            al.enableLimit = (lMask != 0u);
-                            al.lowerLimits = f32x4(l0, l1, -s_Pi, 0.0f);
-                            al.upperLimits = f32x4(h0, h1, s_Pi, 0.0f);
-                        }
-                        else{
-                            al.jointType = ArticulationJointType::Spherical;
-                            al.jointAxisLocal = f32x4(jAx0, 0.0f);
-                            al.jointAxisSecondaryLocal = f32x4(jAx1, 0.0f);
-                            u8 lMask = 0u;
-                            f32 l0 = -s_Pi; f32 h0 = s_Pi;
-                            f32 l1 = -s_Pi; f32 h1 = s_Pi;
-                            f32 l2 = -s_Pi; f32 h2 = s_Pi;
-                            if(bDef.sixDofAxes[3u].motion == JointMotion::Limited){
-                                lMask |= 1u;
-                                l0 = bDef.sixDofAxes[3u].lowerLimit;
-                                h0 = bDef.sixDofAxes[3u].upperLimit;
+                            if(activeCount == 1u){
+                                in SixDofAxisConfig rcfg = bDef.sixDofAxes[3u + activeAxes[0u]];
+                                if(rcfg.motion == JointMotion::Limited){
+                                    lMask |= 4u;
+                                    l2 = rcfg.lowerLimit;
+                                    h2 = rcfg.upperLimit;
+                                }
+                                else{
+                                    l2 = -s_Pi;
+                                    h2 = s_Pi;
+                                }
                             }
-                            if(bDef.sixDofAxes[4u].motion == JointMotion::Limited){
-                                lMask |= 2u;
-                                l1 = bDef.sixDofAxes[4u].lowerLimit;
-                                h1 = bDef.sixDofAxes[4u].upperLimit;
-                            }
-                            if(bDef.sixDofAxes[5u].motion == JointMotion::Limited){
+                            else{
                                 lMask |= 4u;
-                                l2 = bDef.sixDofAxes[5u].lowerLimit;
-                                h2 = bDef.sixDofAxes[5u].upperLimit;
                             }
                             al.limitDofMask = lMask;
                             al.enableLimit = (lMask != 0u);
                             al.lowerLimits = f32x4(l0, l1, l2, 0.0f);
                             al.upperLimits = f32x4(h0, h1, h2, 0.0f);
+                        }
+                        else{
+                            if(linCount > 0u)
+                                warning("RagdollInstance: unsupported 6-DOF linear/angular combination mapped to angular DOFs");
+                            if(activeCount == 0u){
+                                al.jointType = ArticulationJointType::Fixed;
+                                al.enableLimit = false;
+                            }
+                            else if(activeCount == 1u){
+                                const u32 a0 = activeAxes[0u];
+                                in SixDofAxisConfig cfg0 = bDef.sixDofAxes[3u + a0];
+                                al.jointType = ArticulationJointType::Revolute;
+                                al.jointAxisLocal = jAxes[a0];
+                                if(cfg0.motion == JointMotion::Limited){
+                                    al.enableLimit = true;
+                                    al.lowerLimits = f32x4(cfg0.lowerLimit, -s_Pi, -s_Pi, 0.0f);
+                                    al.upperLimits = f32x4(cfg0.upperLimit, s_Pi, s_Pi, 0.0f);
+                                }
+                                else{
+                                    al.enableLimit = false;
+                                }
+                            }
+                            else if(activeCount == 2u){
+                                const u32 a0 = activeAxes[0u];
+                                const u32 a1 = activeAxes[1u];
+                                in SixDofAxisConfig cfg0 = bDef.sixDofAxes[3u + a0];
+                                in SixDofAxisConfig cfg1 = bDef.sixDofAxes[3u + a1];
+                                al.jointType = ArticulationJointType::Universal;
+                                al.jointAxisLocal = jAxes[a0];
+                                al.jointAxisSecondaryLocal = jAxes[a1];
+                                u8 lMask = 0u;
+                                f32 l0 = -s_Pi; f32 h0 = s_Pi;
+                                f32 l1 = -s_Pi; f32 h1 = s_Pi;
+                                if(cfg0.motion == JointMotion::Limited){
+                                    lMask |= 1u;
+                                    l0 = cfg0.lowerLimit;
+                                    h0 = cfg0.upperLimit;
+                                }
+                                if(cfg1.motion == JointMotion::Limited){
+                                    lMask |= 2u;
+                                    l1 = cfg1.lowerLimit;
+                                    h1 = cfg1.upperLimit;
+                                }
+                                al.limitDofMask = lMask;
+                                al.enableLimit = (lMask != 0u);
+                                al.lowerLimits = f32x4(l0, l1, -s_Pi, 0.0f);
+                                al.upperLimits = f32x4(h0, h1, s_Pi, 0.0f);
+                            }
+                            else{
+                                al.jointType = ArticulationJointType::Spherical;
+                                al.jointAxisLocal = f32x4(jAx0, 0.0f);
+                                al.jointAxisSecondaryLocal = f32x4(jAx1, 0.0f);
+                                u8 lMask = 0u;
+                                f32 l0 = -s_Pi; f32 h0 = s_Pi;
+                                f32 l1 = -s_Pi; f32 h1 = s_Pi;
+                                f32 l2 = -s_Pi; f32 h2 = s_Pi;
+                                if(bDef.sixDofAxes[3u].motion == JointMotion::Limited){
+                                    lMask |= 1u;
+                                    l0 = bDef.sixDofAxes[3u].lowerLimit;
+                                    h0 = bDef.sixDofAxes[3u].upperLimit;
+                                }
+                                if(bDef.sixDofAxes[4u].motion == JointMotion::Limited){
+                                    lMask |= 2u;
+                                    l1 = bDef.sixDofAxes[4u].lowerLimit;
+                                    h1 = bDef.sixDofAxes[4u].upperLimit;
+                                }
+                                if(bDef.sixDofAxes[5u].motion == JointMotion::Limited){
+                                    lMask |= 4u;
+                                    l2 = bDef.sixDofAxes[5u].lowerLimit;
+                                    h2 = bDef.sixDofAxes[5u].upperLimit;
+                                }
+                                al.limitDofMask = lMask;
+                                al.enableLimit = (lMask != 0u);
+                                al.lowerLimits = f32x4(l0, l1, l2, 0.0f);
+                                al.upperLimits = f32x4(h0, h1, h2, 0.0f);
+                            }
                         }
                     }
                     else{
@@ -814,12 +918,26 @@ class RagdollInstance{
 
                     if(bDef.motorMaxTorque > 0.0f && bDef.motorHertz > 0.0f && al.jointType != ArticulationJointType::Fixed){
                         const f32 wn = 2.0f * s_Pi * bDef.motorHertz;
+                        const f32 twoDampWn = 2.0f * Max(0.0f, bDef.motorDamping) * wn;
                         const f32 driveI = Max(1.0e-3f, this.m_boneMaxInertias[i]);
-                        const f32 stiff = driveI * wn * wn;
-                        const f32 damp = driveI * 2.0f * Max(0.0f, bDef.motorDamping) * wn;
+                        const f32 driveM = Max(1.0e-3f, boneM);
+                        const f32 stiffAng = driveI * wn * wn;
+                        const f32 dampAng = driveI * twoDampWn;
+                        const f32 stiffLin = driveM * wn * wn;
+                        const f32 dampLin = driveM * twoDampWn;
                         const f32 maxF = bDef.motorMaxTorque;
-                        al.driveStiffness3 = f32x4(stiff, stiff, stiff, 0.0f);
-                        al.driveDamping3 = f32x4(damp, damp, damp, 0.0f);
+                        if(al.jointType == ArticulationJointType::Prismatic){
+                            al.driveStiffness3 = f32x4(stiffLin, stiffLin, stiffLin, 0.0f);
+                            al.driveDamping3 = f32x4(dampLin, dampLin, dampLin, 0.0f);
+                        }
+                        else if(al.jointType == ArticulationJointType::Planar){
+                            al.driveStiffness3 = f32x4(stiffLin, stiffLin, stiffAng, 0.0f);
+                            al.driveDamping3 = f32x4(dampLin, dampLin, dampAng, 0.0f);
+                        }
+                        else{
+                            al.driveStiffness3 = f32x4(stiffAng, stiffAng, stiffAng, 0.0f);
+                            al.driveDamping3 = f32x4(dampAng, dampAng, dampAng, 0.0f);
+                        }
                         al.driveMaxForce3 = f32x4(maxF, maxF, maxF, 0.0f);
                         al.enableDrive = true;
                         al.useQuatDrive = (al.jointType == ArticulationJointType::Spherical);
@@ -1009,6 +1127,13 @@ class RagdollInstance{
             if(kinematic)
                 kFlag = 1u;
             this.m_articulationBoneKinMask.assign(this.boneBodies.size(), kFlag);
+            this.articulation.fixedBase = kinematic;
+            this.articulation.baseKinematicVelocityDriven = false;
+            const VectorSingle zero(0.0f);
+            for(usize i = 1u; i < this.articulation.linkStates.size(); ++i){
+                this.articulation.setLinkKinematic(i, kinematic);
+                this.articulation.setLinkKinematicVelocity(i, zero);
+            }
             BodyType detType = BodyType::Dynamic;
             if(kinematic)
                 detType = BodyType::Kinematic;
@@ -1047,6 +1172,11 @@ class RagdollInstance{
                 }
             }
             this.m_articulationKinematic = allKin;
+            const b8 rootKin = (!this.m_articulationBoneKinMask.empty() && this.m_articulationBoneKinMask[0u] != 0u);
+            this.articulation.fixedBase = rootKin;
+            this.articulation.baseKinematicVelocityDriven = rootKin && !this.m_articulationKinematic;
+            if(boneIndex >= 1u)
+                this.articulation.setLinkKinematic(boneIndex, kinematic);
             if(this.articulation.isLinkDetached(boneIndex) && world.isValidBody(bodyId)){
                 BodyType detType = BodyType::Dynamic;
                 if(kinematic)
@@ -1176,6 +1306,9 @@ class RagdollInstance{
                     continue;
                 }
                 in ArticulationLinkDef d = this.articulation.linkDefs[bi];
+                this.articulation.setLinkKinematic(bi, true);
+                if(resetVelocities)
+                    this.articulation.setLinkKinematicVelocity(bi, zero);
                 if(d.parentIndex != s_NullIndex && cast<usize>(d.parentIndex) < this.articulation.linkStates.size()){
                     const usize pIdx = cast<usize>(d.parentIndex);
                     VectorSingle parQ = SafeNormalizeQuat(VectorSingle(this.articulation.linkStates[pIdx].worldTransform.rotation));
@@ -1403,47 +1536,14 @@ class RagdollInstance{
             if(!this.m_articulationKinematic){
                 const b8 rootKin = (!this.m_articulationBoneKinMask.empty() && this.m_articulationBoneKinMask[0u] != 0u);
                 this.articulation.fixedBase = rootKin;
+                this.articulation.baseKinematicVelocityDriven = rootKin && !this.m_articulationKinematic;
                 const usize linkCnt = this.articulation.linkStates.size();
                 const usize maskCnt = Min(this.m_articulationBoneKinMask.size(), linkCnt);
-                this.m_heldLinkIndicesScratch.clear();
-                this.m_heldQ3Scratch.clear();
-                this.m_heldJointRotScratch.clear();
-                for(usize i = 1u; i < maskCnt; ++i){
-                    if(this.m_articulationBoneKinMask[i] != 0u && !this.articulation.isLinkDetached(i)){
-                        in ArticulationLinkState s = this.articulation.linkStates[i];
-                        this.m_heldLinkIndicesScratch.push_back(i);
-                        this.m_heldQ3Scratch.push_back(s.q3);
-                        this.m_heldJointRotScratch.push_back(s.jointRotation);
-                    }
+                for(usize i = 1u; i < linkCnt; ++i){
+                    const b8 linkKin = (i < maskCnt && this.m_articulationBoneKinMask[i] != 0u);
+                    this.articulation.setLinkKinematic(i, linkKin);
                 }
                 this.articulation.step(world, dt);
-                if(!this.m_heldLinkIndicesScratch.empty()){
-                    const VectorSingle zero(0.0f);
-                    for(usize hi = 0u; hi < this.m_heldLinkIndicesScratch.size(); ++hi){
-                        const usize li = this.m_heldLinkIndicesScratch[hi];
-                        mut ArticulationLinkState s = this.articulation.linkStates[li];
-                        s.q3 = this.m_heldQ3Scratch[hi];
-                        s.jointRotation = this.m_heldJointRotScratch[hi];
-                        s.qd3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-                        s.qdd3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-                        s.spatialVelocity = SpatialVec();
-                    }
-                    this.articulation.markPoseDirty();
-                    this.articulation.computeLinkSpatialVelocities();
-                    for(usize i = 0u; i < this.boneBodies.size() && i < linkCnt; ++i){
-                        if(this.articulation.isLinkDetached(i))
-                            continue;
-                        const BodyId bId = this.boneBodies[i];
-                        if(world.isValidBody(bId)){
-                            in Transform3D lXf = this.articulation.linkStates[i].worldTransform;
-                            world.setBodyTransform(bId, VectorSingle(lXf.position), VectorSingle(lXf.rotation));
-                            if(i < maskCnt && this.m_articulationBoneKinMask[i] != 0u){
-                                world.setLinearVelocity(bId, zero);
-                                world.setAngularVelocity(bId, zero);
-                            }
-                        }
-                    }
-                }
             }
             else{
                 this.articulation.computeForwardKinematics();
@@ -1532,6 +1632,48 @@ class RagdollInstance{
         if(this.mode == RagdollMode::Articulation){
             const usize ac = Min(this.articulation.linkDefs.size(), targetWorldTransforms.size());
             const f32 gain = Max(0.0f, strengthMultiplier);
+            if(
+                ac > 0u
+                && gain > 0.0f
+                && !this.articulation.fixedBase
+                && !this.m_articulationKinematic
+                && !this.articulation.isLinkDetached(0u)
+                && (this.m_articulationBoneKinMask.empty() || this.m_articulationBoneKinMask[0u] == 0u)
+                && !this.maxMotorTorques.empty()
+                && !this.motorHertzes.empty()
+            ){
+                const f32 baseMaxT = this.maxMotorTorques[0u] * gain;
+                const f32 hertz0 = this.motorHertzes[0u];
+                if(baseMaxT > 0.0f && hertz0 > 0.0f){
+                    if(this.m_boneLocalInertias.size() != this.boneBodies.size())
+                        this.refreshBoneInertias(world);
+                    const VectorSingle curQ = SafeNormalizeQuat(VectorSingle(this.articulation.baseTransform.rotation));
+                    const VectorSingle tgtQ = SafeNormalizeQuat(VectorSingle(targetWorldTransforms[0u].rotation));
+                    const VectorSingle rotErr = ArticulationRotVecFromQuat(QuaternionMultiply(tgtQ, QuaternionConjugate(curQ)));
+                    const VectorSingle curW = Vector3Rotate(VectorSingle(this.articulation.baseVelocity.ang), curQ);
+                    VectorSingle tgtW(0.0f);
+                    if(targetAngularVelocities.size() > 0u)
+                        tgtW = VectorSingle(targetAngularVelocities[0u]);
+                    f32 damp0 = 1.0f;
+                    if(!this.motorDampings.empty())
+                        damp0 = this.motorDampings[0u];
+                    const f32 omegaN0 = 2.0f * s_Pi * hertz0;
+                    const f32 kp0 = omegaN0 * omegaN0;
+                    const f32 kd0 = 2.0f * damp0 * omegaN0;
+                    const f32 impDenom0 = 1.0f + dt * (kd0 + dt * kp0);
+                    const VectorSingle desiredAlpha0 = rotErr * kp0 - (curW - tgtW) * kd0;
+                    Mat3 localI0;
+                    if(!this.m_boneLocalInertias.empty())
+                        localI0 = this.m_boneLocalInertias[0u];
+                    const MatrixSingle iWorld0 = RotateSymMatrix3(curQ, Matrix3FromMat3(localI0));
+                    VectorSingle torque0 = Matrix3MulVec(iWorld0, desiredAlpha0) * (1.0f / impDenom0);
+                    const f32 t0MagSq = Vector3LengthSq(VectorSingle(torque0, 0.0f)).x;
+                    if(t0MagSq > baseMaxT * baseMaxT && t0MagSq > 1.0e-10f)
+                        torque0 = torque0 * (baseMaxT * Rsqrt(VectorSingle(t0MagSq)).x);
+                    if(Vector3LengthSq(VectorSingle(torque0, 0.0f)).x > 1.0e-12f)
+                        this.articulation.applyAngularImpulseToLink(0u, torque0 * dt);
+                }
+            }
             for(usize i = 1u; i < ac; ++i){
                 if(this.articulation.isLinkDetached(i))
                     continue;
@@ -1582,6 +1724,33 @@ class RagdollInstance{
                     const f32 tgtVel = Vector3Dot(localW, a0).x;
                     ad.driveTargetPos3 = f32x4(tgtAng, 0.0f, 0.0f, 0.0f);
                     ad.driveTargetVel3 = f32x4(tgtVel, 0.0f, 0.0f, 0.0f);
+                }
+                else if(ad.jointType == ArticulationJointType::Prismatic){
+                    const VectorSingle cPosInPar = Vector3InverseRotate(
+                        VectorSingle(targetWorldTransforms[i].position) - VectorSingle(targetWorldTransforms[d.parentIndex].position),
+                        parTgtQ
+                    );
+                    const VectorSingle p2jRot = SafeNormalizeQuat(VectorSingle(d.parentToJoint.rotation));
+                    const VectorSingle jOriginInP2J = Vector3InverseRotate(cPosInPar - VectorSingle(d.parentToJoint.position), p2jRot);
+                    const VectorSingle jtPos = jOriginInP2J - VectorSingle(d.jointToChild.position);
+                    const f32 tgtQ0 = Vector3Dot(jtPos, a0).x;
+                    ad.driveTargetPos3 = f32x4(tgtQ0, 0.0f, 0.0f, 0.0f);
+                    ad.driveTargetVel3 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                }
+                else if(ad.jointType == ArticulationJointType::Planar){
+                    const VectorSingle cPosInPar = Vector3InverseRotate(
+                        VectorSingle(targetWorldTransforms[i].position) - VectorSingle(targetWorldTransforms[d.parentIndex].position),
+                        parTgtQ
+                    );
+                    const VectorSingle p2jRot = SafeNormalizeQuat(VectorSingle(d.parentToJoint.rotation));
+                    const VectorSingle jOriginInP2J = Vector3InverseRotate(cPosInPar - VectorSingle(d.parentToJoint.position), p2jRot);
+                    const f32 tgtQ2 = Vector3Dot(ArticulationRotVecFromQuat(slerpTargetQ), a2).x;
+                    const VectorSingle jtPos = jOriginInP2J - Vector3Rotate(VectorSingle(d.jointToChild.position), QuaternionRotationNormal(a2, tgtQ2));
+                    const f32 tgtQ0 = Vector3Dot(jtPos, a0).x;
+                    const f32 tgtQ1 = Vector3Dot(jtPos, a1).x;
+                    const f32 v2 = Vector3Dot(localW, a2).x;
+                    ad.driveTargetPos3 = f32x4(tgtQ0, tgtQ1, tgtQ2, 0.0f);
+                    ad.driveTargetVel3 = f32x4(0.0f, 0.0f, v2, 0.0f);
                 }
                 else if(ad.jointType == ArticulationJointType::Universal){
                     const VectorSingle rA1 = Vector3Rotate(a1, slerpTargetQ);
@@ -1749,10 +1918,14 @@ class RagdollInstance{
     }
 
     public void applyActiveBalance(in RagdollBalanceParams params, in f32 dt, mut PhysicsWorld world){
-        if(dt <= 0.0f || params.maxTorque <= 0.0f || this.boneBodies.empty())
+        if(dt <= 0.0f || params.maxTorque <= 0.0f || this.boneBodies.empty()){
+            this.isBalanceGrounded = false;
             return;
-        if(this.mode == RagdollMode::Articulation && (this.m_articulationKinematic || this.articulation.fixedBase))
+        }
+        if(this.mode == RagdollMode::Articulation && (this.m_articulationKinematic || this.articulation.fixedBase)){
+            this.isBalanceGrounded = false;
             return;
+        }
 
         const VectorSingle grav = world.gravity();
         const VectorSingle upDir = SafeNormalizeVec3(-grav, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -1760,9 +1933,9 @@ class RagdollInstance{
         f32 totalMass = 0.0f;
         VectorSingle massPosSum(0.0f);
         VectorSingle massVelSum(0.0f);
-        f32 minH = s_MaxF32;
         this.m_balanceBonePosScratch.resize(n, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
         this.m_balanceBoneHasPosScratch.assign(n, 0u);
+        this.m_balanceGroundedMaskScratch.assign(n, 0u);
 
         if(this.mode == RagdollMode::Articulation)
             this.articulation.computeLinkSpatialVelocities();
@@ -1785,7 +1958,6 @@ class RagdollInstance{
                 massVelSum = massVelSum + velW * m;
                 this.m_balanceBonePosScratch[i] = f32x4(lPos, 0.0f);
                 this.m_balanceBoneHasPosScratch[i] = 1u;
-                minH = Min(minH, Vector3Dot(lPos, upDir).x);
                 if(i == 0u){
                     rootRot = lRot;
                     rootAngVel = Vector3Rotate(VectorSingle(s.spatialVelocity.ang), lRot);
@@ -1818,7 +1990,6 @@ class RagdollInstance{
                 massVelSum = massVelSum + velW * m;
                 this.m_balanceBonePosScratch[i] = f32x4(posW, 0.0f);
                 this.m_balanceBoneHasPosScratch[i] = 1u;
-                minH = Min(minH, Vector3Dot(posW, upDir).x);
                 if(i == 0u){
                     rootRot = rotW;
                     const Expected<f32x4> avRes = world.tryGetAngularVelocity(bId);
@@ -1828,8 +1999,10 @@ class RagdollInstance{
                 }
             }
         }
-        if(totalMass <= 1.0e-5f || !hasRoot)
+        if(totalMass <= 1.0e-5f || !hasRoot){
+            this.isBalanceGrounded = false;
             return;
+        }
 
         const f32 invTotalMass = 1.0f / totalMass;
         const VectorSingle comPos = massPosSum * invTotalMass;
@@ -1837,24 +2010,80 @@ class RagdollInstance{
 
         VectorSingle supportSum(0.0f);
         u32 supportCnt = 0u;
-        const f32 supportBand = 0.15f;
+        const b8 artMode = (this.mode == RagdollMode::Articulation);
+        if(artMode){
+            const Span<ArticulationContactConstraint> artContacts = this.articulation.stepContacts();
+            for(usize ci = 0u; ci < artContacts.size(); ++ci){
+                in ArticulationContactConstraint c = artContacts[ci];
+                if(c.isSelfCollision || c.linkIdx >= n)
+                    continue;
+                if(Vector3Dot(VectorSingle(c.normalOut), upDir).x >= params.minSupportNormalDot){
+                    supportSum = supportSum + VectorSingle(c.ptA);
+                    ++supportCnt;
+                    this.m_balanceGroundedMaskScratch[c.linkIdx] = 1u;
+                }
+            }
+        }
+
         for(usize i = 0u; i < n; ++i){
             if(this.m_balanceBoneHasPosScratch[i] == 0u)
                 continue;
+            if(artMode && !this.articulation.isLinkDetached(i))
+                continue;
+            const BodyId bId = this.boneBodies[i];
+            if(!world.isValidBody(bId))
+                continue;
             const VectorSingle bp(this.m_balanceBonePosScratch[i]);
-            const f32 h = Vector3Dot(bp, upDir).x;
-            if(h <= minH + supportBand){
-                supportSum = supportSum + bp;
-                ++supportCnt;
+            world.bodyContacts(bId, this.m_balanceContactsScratch);
+            for(usize ci = 0u; ci < this.m_balanceContactsScratch.size(); ++ci){
+                in ContactPairInfo pair = this.m_balanceContactsScratch[ci];
+                if(!pair.touching || pair.isSensor)
+                    continue;
+                b8 isSelfContact = false;
+                if(pair.otherBodyId.valid()){
+                    for(usize bi = 0u; bi < n; ++bi){
+                        if(this.boneBodies[bi] == pair.otherBodyId){
+                            isSelfContact = true;
+                            break;
+                        }
+                    }
+                }
+                if(isSelfContact)
+                    continue;
+                const VectorSingle pairN = SafeNormalizeVec3(VectorSingle(pair.normal), upDir);
+                const u32 pCount = Min(pair.pointCount, cast<u32>(s_MaxManifoldPoints));
+                for(u32 pi = 0u; pi < pCount; ++pi){
+                    const VectorSingle pt(pair.points[pi]);
+                    VectorSingle effN = pairN;
+                    if(Vector3Dot(effN, bp - pt).x < 0.0f)
+                        effN = -effN;
+                    if(Vector3Dot(effN, upDir).x >= params.minSupportNormalDot){
+                        supportSum = supportSum + pt;
+                        ++supportCnt;
+                        this.m_balanceGroundedMaskScratch[i] = 1u;
+                    }
+                }
             }
         }
-        VectorSingle supportPos(this.m_balanceBonePosScratch[0u]);
-        if(supportCnt > 0u)
-            supportPos = supportSum * (1.0f / cast<f32>(supportCnt));
 
+        this.isBalanceGrounded = (supportCnt > 0u);
+        const f32 blendDelta = Max(0.0f, params.getUpBlendRate) * dt;
+        const VectorSingle curUp = Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), rootRot);
+        const f32 upDot = Vector3Dot(curUp, upDir).x;
+        if(!this.isBalanceGrounded){
+            this.balanceRecoveryBlend = Max(0.0f, this.balanceRecoveryBlend - blendDelta);
+            return;
+        }
+        if(upDot < params.fallenUpDotThreshold)
+            this.balanceRecoveryBlend = Max(0.0f, this.balanceRecoveryBlend - blendDelta);
+        else
+            this.balanceRecoveryBlend = Min(1.0f, this.balanceRecoveryBlend + blendDelta);
+        if(this.balanceRecoveryBlend <= 1.0e-5f)
+            return;
+
+        const VectorSingle supportPos = supportSum * (1.0f / cast<f32>(supportCnt));
         VectorSingle torque(0.0f);
         if(params.balanceVerticalOnly){
-            const VectorSingle curUp = Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), rootRot);
             const VectorSingle tiltErr = Cross(curUp, upDir);
             const VectorSingle perpAngVel = rootAngVel - upDir * Vector3Dot(rootAngVel, upDir).x;
             torque = tiltErr * params.comStiffness - perpAngVel * params.comDamping;
@@ -1871,6 +2100,7 @@ class RagdollInstance{
             torque = Cross(horizErr, upDir) * params.comStiffness + Cross(horizVel, upDir) * params.comDamping;
         }
 
+        torque = torque * this.balanceRecoveryBlend;
         const f32 maxT = Max(0.0f, params.maxTorque);
         const f32 tMagSq = Vector3LengthSq(VectorSingle(torque, 0.0f)).x;
         if(tMagSq <= 1.0e-12f)
@@ -1878,22 +2108,74 @@ class RagdollInstance{
         if(tMagSq > maxT * maxT)
             torque = torque * (maxT * Rsqrt(VectorSingle(tMagSq)).x);
 
-        if(this.mode == RagdollMode::Articulation){
-            this.articulation.wake();
-            f32 rootI = 0.5f;
-            if(!this.m_boneMaxInertias.empty())
-                rootI = Max(1.0e-3f, this.m_boneMaxInertias[0u]);
-            const VectorSingle angImpulseWorld = torque * (dt / rootI);
-            const VectorSingle baseRot = SafeNormalizeQuat(VectorSingle(this.articulation.baseTransform.rotation));
-            const VectorSingle angDeltaLocal = Vector3InverseRotate(angImpulseWorld, baseRot);
-            this.articulation.baseVelocity.ang = f32x4(VectorSingle(this.articulation.baseVelocity.ang) + angDeltaLocal, 0.0f);
-            return;
+        this.m_balanceChainMaskScratch.assign(n, 0u);
+        u32 chainCount = 0u;
+        for(usize i = 0u; i < n; ++i){
+            if(this.m_balanceGroundedMaskScratch[i] == 0u)
+                continue;
+            usize cur = i;
+            u32 guard = 0u;
+            while(cur > 0u && cur < n && guard < cast<u32>(n)){
+                if(this.m_balanceChainMaskScratch[cur] == 0u){
+                    if(artMode && !this.articulation.isLinkDetached(cur)){
+                        if(cur < this.articulation.linkStates.size() && !this.articulation.linkStates[cur].isKinematic){
+                            this.m_balanceChainMaskScratch[cur] = 1u;
+                            ++chainCount;
+                        }
+                    }
+                    else if(world.isValidBody(this.boneBodies[cur])){
+                        this.m_balanceChainMaskScratch[cur] = 1u;
+                        ++chainCount;
+                    }
+                }
+                if(cur >= this.parentIndices.size())
+                    break;
+                const u32 p = this.parentIndices[cur];
+                if(p == s_NullIndex || cast<usize>(p) >= n || cast<usize>(p) == cur)
+                    break;
+                cur = cast<usize>(p);
+                ++guard;
+            }
         }
-        if(world.isValidBody(this.boneBodies[0u]))
-            world.applyTorque(this.boneBodies[0u], torque, true);
+
+        const f32 chainFrac = Clamp(params.chainTorqueFraction, 0.0f, 1.0f);
+        f32 appliedChainFrac = 0.0f;
+        if(chainCount > 0u && chainFrac > 1.0e-6f){
+            const VectorSingle linkTorque = torque * (chainFrac / cast<f32>(chainCount));
+            if(artMode){
+                this.articulation.wake();
+                for(usize i = 1u; i < n; ++i){
+                    if(this.m_balanceChainMaskScratch[i] == 0u)
+                        continue;
+                    if(!this.articulation.isLinkDetached(i) && i < this.articulation.linkStates.size())
+                        this.articulation.applyAngularImpulseToLink(i, linkTorque * dt);
+                    else if(world.isValidBody(this.boneBodies[i]))
+                        world.applyTorque(this.boneBodies[i], linkTorque, true);
+                }
+            }
+            else{
+                for(usize i = 1u; i < n; ++i){
+                    if(this.m_balanceChainMaskScratch[i] != 0u && world.isValidBody(this.boneBodies[i]))
+                        world.applyTorque(this.boneBodies[i], linkTorque, true);
+                }
+            }
+            appliedChainFrac = chainFrac;
+        }
+
+        const f32 rootFrac = 1.0f - appliedChainFrac;
+        if(rootFrac > 1.0e-6f){
+            const VectorSingle rootTorque = torque * rootFrac;
+            if(artMode && !this.articulation.isLinkDetached(0u)){
+                this.articulation.wake();
+                this.articulation.applyAngularImpulseToLink(0u, rootTorque * dt);
+            }
+            else if(world.isValidBody(this.boneBodies[0u])){
+                world.applyTorque(this.boneBodies[0u], rootTorque, true);
+            }
+        }
     }
 
-    public void applyEnvironment(in PhysicsEnvironment env, in f32 dt, mut PhysicsWorld world){
+    public void applyEnvironment(mut PhysicsEnvironment env, in f32 dt, mut PhysicsWorld world){
         if(dt <= 0.0f || this.boneBodies.empty())
             return;
         const b8 artMode = (this.mode == RagdollMode::Articulation);
@@ -1931,6 +2213,26 @@ class RagdollInstance{
                 if(!world.isValidBody(bId))
                     continue;
                 ApplyFluidVolumeToSingleBodyPrepared(world, bId, fl, surfNorm, waveT1, waveT2, grav, env.elapsedTimeSec, invDt, trustCache, subScratch);
+            }
+        }
+        if(!env.fluids.empty()){
+            for(usize i = 0u; i < boneCount; ++i){
+                if(artMode && !this.articulation.isLinkDetached(i))
+                    continue;
+                const BodyId bId = this.boneBodies[i];
+                if(!world.isValidBody(bId))
+                    continue;
+                in Body b = world.m_bodies[bId.index];
+                if(!b.alive || b.type != BodyType::Dynamic || b.setIndex >= world.m_solverSets.size())
+                    continue;
+                in BodySim bsim = world.m_solverSets[b.setIndex].sims[b.localIndex];
+                const Expected<f32x4> comRes = world.tryGetWorldCenterOfMass(bId);
+                const Expected<f32x4> velRes = world.tryGetLinearVelocity(bId);
+                const Expected<f32> massRes = world.tryGetBodyMass(bId);
+                if(comRes.has_value() && velRes.has_value() && massRes.has_value()){
+                    const f32 estRad = Clamp(bsim.maxExtent(), 0.15f, 2.0f);
+                    env.disturbFluidAndEmitSplash(VectorSingle(comRes.value()), VectorSingle(velRes.value()), estRad, Max(1.0f, massRes.value()), dt);
+                }
             }
         }
         b8 hasLocalGravOverride = false;

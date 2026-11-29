@@ -106,10 +106,14 @@ b8 CompoundHullAsset::loadBinary(in Span<u8> binary){
 }
 
 b8 SdfAsset::validatePayload()const{
+    if(!this.checkVirtualPath("SdfAsset::validatePayload"))
+        return false;
     return PhysicsAssetBinaryCodec().validateSdf(this.m_sdf, this.virtualPath());
 }
 
 b8 SdfAsset::loadBinary(in Span<u8> binary){
+    if(!this.checkVirtualPath("SdfAsset::loadBinary"))
+        return false;
     const Expected<SdfShape> decoded = PhysicsAssetBinaryCodec().deserializeSdf(binary);
     if(!decoded.has_value())
         return false;
@@ -119,10 +123,14 @@ b8 SdfAsset::loadBinary(in Span<u8> binary){
 }
 
 b8 ChainShapeAsset::validatePayload()const{
+    if(!this.checkVirtualPath("ChainShapeAsset::validatePayload"))
+        return false;
     return PhysicsAssetBinaryCodec().validateChainShape(this.m_chain, this.virtualPath());
 }
 
 b8 ChainShapeAsset::loadBinary(in Span<u8> binary){
+    if(!this.checkVirtualPath("ChainShapeAsset::loadBinary"))
+        return false;
     const Expected<ChainShape> decoded = PhysicsAssetBinaryCodec().deserializeChainShape(binary);
     if(!decoded.has_value())
         return false;
@@ -132,10 +140,14 @@ b8 ChainShapeAsset::loadBinary(in Span<u8> binary){
 }
 
 b8 CompoundShapeAsset::validatePayload()const{
+    if(!this.checkVirtualPath("CompoundShapeAsset::validatePayload"))
+        return false;
     return PhysicsAssetBinaryCodec().validateCompoundShape(this.m_compound, this.virtualPath());
 }
 
 b8 CompoundShapeAsset::loadBinary(in Span<u8> binary){
+    if(!this.checkVirtualPath("CompoundShapeAsset::loadBinary"))
+        return false;
     const Expected<CompoundShapeAssetData> decoded = PhysicsAssetBinaryCodec().deserializeCompoundShape(binary);
     if(!decoded.has_value())
         return false;
@@ -145,10 +157,14 @@ b8 CompoundShapeAsset::loadBinary(in Span<u8> binary){
 }
 
 b8 FractureAsset::validatePayload()const{
+    if(!this.checkVirtualPath("FractureAsset::validatePayload"))
+        return false;
     return PhysicsRigBinaryCodec().validateFractureCollection(this.m_collection, this.virtualPath());
 }
 
 b8 FractureAsset::loadBinary(in Span<u8> binary){
+    if(!this.checkVirtualPath("FractureAsset::loadBinary"))
+        return false;
     const Expected<FractureCollection> decoded = PhysicsRigBinaryCodec().deserializeFractureCollection(binary);
     if(!decoded.has_value())
         return false;
@@ -159,10 +175,14 @@ b8 FractureAsset::loadBinary(in Span<u8> binary){
 }
 
 b8 SoftBodyAsset::validatePayload()const{
+    if(!this.checkVirtualPath("SoftBodyAsset::validatePayload"))
+        return false;
     return PhysicsRigBinaryCodec().validateSoftBody(this.m_softBody, this.virtualPath());
 }
 
 b8 SoftBodyAsset::loadBinary(in Span<u8> binary){
+    if(!this.checkVirtualPath("SoftBodyAsset::loadBinary"))
+        return false;
     const Expected<SoftBody> decoded = PhysicsRigBinaryCodec().deserializeSoftBody(binary);
     if(!decoded.has_value())
         return false;
@@ -173,10 +193,14 @@ b8 SoftBodyAsset::loadBinary(in Span<u8> binary){
 }
 
 b8 RagdollAsset::validatePayload()const{
+    if(!this.checkVirtualPath("RagdollAsset::validatePayload"))
+        return false;
     return PhysicsRigBinaryCodec().validateRagdoll(this.m_ragdoll, this.virtualPath());
 }
 
 b8 RagdollAsset::loadBinary(in Span<u8> binary){
+    if(!this.checkVirtualPath("RagdollAsset::loadBinary"))
+        return false;
     const Expected<RagdollAssetData> decoded = PhysicsRigBinaryCodec().deserializeRagdoll(binary);
     if(!decoded.has_value())
         return false;
@@ -187,10 +211,14 @@ b8 RagdollAsset::loadBinary(in Span<u8> binary){
 }
 
 b8 ArticulationAsset::validatePayload()const{
+    if(!this.checkVirtualPath("ArticulationAsset::validatePayload"))
+        return false;
     return PhysicsRigBinaryCodec().validateArticulation(this.m_articulation, this.virtualPath());
 }
 
 b8 ArticulationAsset::loadBinary(in Span<u8> binary){
+    if(!this.checkVirtualPath("ArticulationAsset::loadBinary"))
+        return false;
     const Expected<ArticulationAssetData> decoded = PhysicsRigBinaryCodec().deserializeArticulation(binary);
     if(!decoded.has_value())
         return false;
@@ -201,10 +229,14 @@ b8 ArticulationAsset::loadBinary(in Span<u8> binary){
 }
 
 b8 VehicleAsset::validatePayload()const{
+    if(!this.checkVirtualPath("VehicleAsset::validatePayload"))
+        return false;
     return PhysicsRigBinaryCodec().validateVehicle(this.m_vehicle, this.virtualPath());
 }
 
 b8 VehicleAsset::loadBinary(in Span<u8> binary){
+    if(!this.checkVirtualPath("VehicleAsset::loadBinary"))
+        return false;
     const Expected<VehicleAssetData> decoded = PhysicsRigBinaryCodec().deserializeVehicle(binary);
     if(!decoded.has_value())
         return false;

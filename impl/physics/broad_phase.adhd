@@ -136,6 +136,27 @@ class BroadPhase{
         const u32 proxyId = DecodeBroadPhaseProxyId(proxyKey);
         return this.trees[treeIdx].fatAabb(proxyId);
     }
+
+    public void optimizeTree(in u32 treeIdx, mut Vector<u32> outOldToNewProxyId){
+        if(treeIdx >= s_TreeCount)
+            return;
+        this.trees[treeIdx].rebuildOptimalCompact(outOldToNewProxyId);
+        for(usize mi = 0u; mi < this.moveArray.size(); ++mi){
+            const u32 key = this.moveArray[mi];
+            if(key == s_NullIndex || DecodeBroadPhaseTreeType(key) != treeIdx)
+                continue;
+            const u32 oldId = DecodeBroadPhaseProxyId(key);
+            if(cast<usize>(oldId) < outOldToNewProxyId.size() && outOldToNewProxyId[oldId] != s_NullIndex){
+                const u32 newId = outOldToNewProxyId[oldId];
+                this.moveArray[mi] = EncodeBroadPhaseProxyKey(newId, treeIdx);
+                this.trees[treeIdx].setMoved(newId, true);
+                this.trees[treeIdx].setMoveIndex(newId, cast<u32>(mi));
+            }
+            else{
+                this.moveArray[mi] = s_NullIndex;
+            }
+        }
+    }
 }
 
 

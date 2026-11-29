@@ -213,6 +213,7 @@ class ArticulationComponentAsset : IComponent{
         mut ArticulationComponent dst = entity.addComponent<ArticulationComponent>();
         dst = this.component;
         dst.linkEntities.clear();
+        dst.rigidBodyConstraintEntities.clear();
         dst.skeletonEntity = s_InvalidEntityId;
         dst.dirty = true;
         dst.initialized = false;

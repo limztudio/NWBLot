@@ -2973,7 +2973,8 @@ void BuildConvexProxyAndMeshCandidates(
                     if(edgeFlags != 0u){
                         const VectorSingle rawMeshToA = -nLocalAtoB;
                         VectorSingle smoothedMeshToA = rawMeshToA;
-                        if(SmoothMeshContactNormal(tv0, tv1, tv2, triN, edgeFlags, localPtB, rawMeshToA, smoothedMeshToA)){
+                        const VectorSingle localTriPtB = localPtB - rawMeshToA * meshR;
+                        if(SmoothMeshContactNormal(tv0, tv1, tv2, triN, edgeFlags, localTriPtB, rawMeshToA, smoothedMeshToA)){
                             const f32 signedPlane = Vector3Dot(triN, VectorSingle(localPtA - tv0, 0.0f)).x - meshR;
                             if(signedPlane > maxDistance)
                                 continue;
@@ -3100,6 +3101,8 @@ void CollideConvexProxyAndChainMulti(
     in VectorSingle posB,
     in VectorSingle rotB,
     in f32 maxDistance,
+    in ShapeId chainShapeId,
+    in Optional<TriangleFilterCallback> triFilter,
     mut Manifold outManifold,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -3108,6 +3111,7 @@ void CollideConvexProxyAndChainMulti(
     if(!chainB.isValid() || chainB.nodes.empty() || IsProxyViewEmpty(proxyA))
         return;
 
+    const b8 hasTriFilter = triFilter.has_value();
     VectorSingle localPosA(0.0f);
     VectorSingle localRotA(0.0f, 0.0f, 0.0f, 1.0f);
     RelativeTransformValues(posB, rotB, posA, rotA, localPosA, localRotA);
@@ -3137,6 +3141,8 @@ void CollideConvexProxyAndChainMulti(
             const u32 endOrder = firstOrder + node.rightOrCount();
             for(u32 oi = firstOrder; oi < endOrder; ++oi){
                 const u32 segIdx = chainB.bvhSegmentOrder[oi];
+                if(hasTriFilter && !triFilter.value()(chainShapeId, segIdx))
+                    continue;
                 VectorSingle vPrev(0.0f);
                 VectorSingle v1(0.0f);
                 VectorSingle v2(0.0f);

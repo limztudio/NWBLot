@@ -49,6 +49,26 @@ class TreeNode{
     }
 }
 
+class DynamicTreeBuildTask{
+    public u32 nodeIdx = 0u;
+    public u32 parentIdx = s_NullIndex;
+    public u32 start = 0u;
+    public u32 end = 0u;
+}
+
+f32 ComputeDynamicTreeBoxArea(in VectorSingle lower, in VectorSingle upper){
+    const VectorSingle ext = Max(upper - lower, VectorSingle(0.0f));
+    return 2.0f * (ext.x * ext.y + ext.y * ext.z + ext.z * ext.x);
+}
+
+f32 ExtractAxisComponent(in VectorSingle v, in usize axis){
+    if(axis == 0u)
+        return v.x;
+    if(axis == 1u)
+        return v.y;
+    return v.z;
+}
+
 class DynamicTree{
     private Vector<TreeNode> m_nodes;
     private Vector<u32> m_moveIndices;
@@ -785,6 +805,202 @@ class DynamicTree{
         }
 
         return iA;
+    }
+
+    public void rebuildOptimalCompact(mut Vector<u32> outOldToNewProxyId){
+        outOldToNewProxyId.clear();
+        outOldToNewProxyId.resize(this.m_nodes.size(), s_NullIndex);
+        Vector<u32> leafOldIds;
+        Vector<TreeNode> leafNodes;
+        Vector<f32x4> leafCentroids;
+        Vector<u32> leafOrder;
+        for(usize ni = 0u; ni < this.m_nodes.size(); ++ni){
+            in TreeNode n = this.m_nodes[ni];
+            if(n.height == 0 && n.isLeaf()){
+                leafOldIds.push_back(cast<u32>(ni));
+                leafNodes.push_back(n);
+                const VectorSingle cen = (VectorSingle(n.aabbMinUser, 0.0f) + VectorSingle(n.aabbMaxLayer, 0.0f)) * 0.5f;
+                leafCentroids.push_back(f32x4(cen, 0.0f));
+                leafOrder.push_back(cast<u32>(leafOldIds.size() - 1u));
+            }
+        }
+        const usize leafCount = leafOldIds.size();
+        if(leafCount == 0u){
+            this.clear();
+            return;
+        }
+        if(leafCount == 1u){
+            this.m_nodes.clear();
+            this.m_nodes.resize(1u);
+            this.m_nodes[0u] = leafNodes[0u];
+            this.m_nodes[0u].parentOrNext = s_NullIndex;
+            this.m_nodes[0u].child1 = s_NullIndex;
+            this.m_nodes[0u].child2 = s_NullIndex;
+            this.m_nodes[0u].height = 0;
+            this.m_moveIndices.clear();
+            this.m_moveIndices.resize(1u, s_NullIndex);
+            this.m_root = 0u;
+            this.m_freeList = s_NullIndex;
+            this.m_nodeCount = 1u;
+            outOldToNewProxyId[leafOldIds[0u]] = 0u;
+            return;
+        }
+
+        const usize totalNodes = 2u * leafCount - 1u;
+        this.m_nodes.clear();
+        this.m_nodes.resize(totalNodes);
+        Vector<DynamicTreeBuildTask> tasks;
+        DynamicTreeBuildTask rootTask;
+        rootTask.nodeIdx = 0u;
+        rootTask.parentIdx = s_NullIndex;
+        rootTask.start = 0u;
+        rootTask.end = cast<u32>(leafCount);
+        tasks.push_back(rootTask);
+        u32 nextAlloc = 1u;
+
+        Array<f32x4, 8u> binMin;
+        Array<f32x4, 8u> binMax;
+        Array<u32, 8u> binCount;
+        Array<f32x4, 7u> leftMin;
+        Array<f32x4, 7u> leftMax;
+        Array<u32, 7u> leftCount;
+        Array<f32x4, 7u> rightMin;
+        Array<f32x4, 7u> rightMax;
+        Array<u32, 7u> rightCount;
+
+        while(!tasks.empty()){
+            const DynamicTreeBuildTask task = tasks.back();
+            tasks.pop_back();
+            const u32 count = task.end - task.start;
+            if(count == 1u){
+                const u32 li = leafOrder[task.start];
+                this.m_nodes[task.nodeIdx] = leafNodes[li];
+                this.m_nodes[task.nodeIdx].parentOrNext = task.parentIdx;
+                this.m_nodes[task.nodeIdx].child1 = s_NullIndex;
+                this.m_nodes[task.nodeIdx].child2 = s_NullIndex;
+                this.m_nodes[task.nodeIdx].height = 0;
+                outOldToNewProxyId[leafOldIds[li]] = task.nodeIdx;
+                continue;
+            }
+
+            u32 mid = task.start + (count / 2u);
+            if(count > 2u){
+                VectorSingle cMin(s_MaxF32);
+                VectorSingle cMax(-s_MaxF32);
+                for(u32 k = task.start; k < task.end; ++k){
+                    const VectorSingle c(leafCentroids[leafOrder[k]], 0.0f);
+                    cMin = Min(cMin, c);
+                    cMax = Max(cMax, c);
+                }
+                usize bestAxis = 3u;
+                f32 bestCost = s_MaxF32;
+                f32 bestPlane = 0.0f;
+                for(usize ax = 0u; ax < 3u; ++ax){
+                    const f32 loAx = ExtractAxisComponent(cMin, ax);
+                    const f32 hiAx = ExtractAxisComponent(cMax, ax);
+                    const f32 extAx = hiAx - loAx;
+                    if(extAx <= 1.0e-6f)
+                        continue;
+                    for(usize bi = 0u; bi < 8u; ++bi){
+                        binMin[bi] = f32x4(s_MaxF32, s_MaxF32, s_MaxF32, 0.0f);
+                        binMax[bi] = f32x4(-s_MaxF32, -s_MaxF32, -s_MaxF32, 0.0f);
+                        binCount[bi] = 0u;
+                    }
+                    const f32 scaleBin = 8.0f / extAx;
+                    for(u32 k = task.start; k < task.end; ++k){
+                        const u32 li = leafOrder[k];
+                        const f32 cVal = ExtractAxisComponent(VectorSingle(leafCentroids[li], 0.0f), ax);
+                        const usize bi = Clamp(cast<usize>((cVal - loAx) * scaleBin), cast<usize>(0u), cast<usize>(7u));
+                        ++binCount[bi];
+                        in TreeNode ln = leafNodes[li];
+                        binMin[bi] = f32x4(Min(VectorSingle(binMin[bi], 0.0f), VectorSingle(ln.aabbMinUser, 0.0f)), 0.0f);
+                        binMax[bi] = f32x4(Max(VectorSingle(binMax[bi], 0.0f), VectorSingle(ln.aabbMaxLayer, 0.0f)), 0.0f);
+                    }
+                    VectorSingle curMinL(s_MaxF32);
+                    VectorSingle curMaxL(-s_MaxF32);
+                    u32 curCountL = 0u;
+                    for(usize si = 0u; si < 7u; ++si){
+                        curMinL = Min(curMinL, VectorSingle(binMin[si], 0.0f));
+                        curMaxL = Max(curMaxL, VectorSingle(binMax[si], 0.0f));
+                        curCountL += binCount[si];
+                        leftMin[si] = f32x4(curMinL, 0.0f);
+                        leftMax[si] = f32x4(curMaxL, 0.0f);
+                        leftCount[si] = curCountL;
+                    }
+                    VectorSingle curMinR(s_MaxF32);
+                    VectorSingle curMaxR(-s_MaxF32);
+                    u32 curCountR = 0u;
+                    for(isize si = 6; si >= 0; --si){
+                        const usize rsi = cast<usize>(si) + 1u;
+                        curMinR = Min(curMinR, VectorSingle(binMin[rsi], 0.0f));
+                        curMaxR = Max(curMaxR, VectorSingle(binMax[rsi], 0.0f));
+                        curCountR += binCount[rsi];
+                        rightMin[cast<usize>(si)] = f32x4(curMinR, 0.0f);
+                        rightMax[cast<usize>(si)] = f32x4(curMaxR, 0.0f);
+                        rightCount[cast<usize>(si)] = curCountR;
+                    }
+                    const f32 binWidth = extAx / 8.0f;
+                    for(usize si = 0u; si < 7u; ++si){
+                        if(leftCount[si] == 0u || rightCount[si] == 0u)
+                            continue;
+                        const f32 areaL = ComputeDynamicTreeBoxArea(VectorSingle(leftMin[si], 0.0f), VectorSingle(leftMax[si], 0.0f));
+                        const f32 areaR = ComputeDynamicTreeBoxArea(VectorSingle(rightMin[si], 0.0f), VectorSingle(rightMax[si], 0.0f));
+                        const f32 cost = areaL * cast<f32>(leftCount[si]) + areaR * cast<f32>(rightCount[si]);
+                        if(cost < bestCost){
+                            bestCost = cost;
+                            bestAxis = ax;
+                            bestPlane = loAx + cast<f32>(si + 1u) * binWidth;
+                        }
+                    }
+                }
+                if(bestAxis < 3u){
+                    u32 store = task.start;
+                    for(u32 k = task.start; k < task.end; ++k){
+                        const f32 cVal = ExtractAxisComponent(VectorSingle(leafCentroids[leafOrder[k]], 0.0f), bestAxis);
+                        if(cVal < bestPlane){
+                            const u32 tmp = leafOrder[store];
+                            leafOrder[store] = leafOrder[k];
+                            leafOrder[k] = tmp;
+                            ++store;
+                        }
+                    }
+                    if(store > task.start && store < task.end)
+                        mid = store;
+                }
+            }
+
+            const u32 leftNodeIdx = nextAlloc;
+            const u32 rightNodeIdx = nextAlloc + 1u;
+            nextAlloc += 2u;
+            this.m_nodes[task.nodeIdx].parentOrNext = task.parentIdx;
+            this.m_nodes[task.nodeIdx].child1 = leftNodeIdx;
+            this.m_nodes[task.nodeIdx].child2 = rightNodeIdx;
+
+            DynamicTreeBuildTask rightTask;
+            rightTask.nodeIdx = rightNodeIdx;
+            rightTask.parentIdx = task.nodeIdx;
+            rightTask.start = mid;
+            rightTask.end = task.end;
+            tasks.push_back(rightTask);
+
+            DynamicTreeBuildTask leftTask;
+            leftTask.nodeIdx = leftNodeIdx;
+            leftTask.parentIdx = task.nodeIdx;
+            leftTask.start = task.start;
+            leftTask.end = mid;
+            tasks.push_back(leftTask);
+        }
+
+        this.m_moveIndices.clear();
+        this.m_moveIndices.resize(totalNodes, s_NullIndex);
+        this.m_root = 0u;
+        this.m_freeList = s_NullIndex;
+        this.m_nodeCount = cast<u32>(totalNodes);
+        for(isize ni = cast<isize>(totalNodes) - 1; ni >= 0; --ni){
+            const u32 uNi = cast<u32>(ni);
+            if(!this.m_nodes[uNi].isLeaf())
+                this.syncNodePairBounds(uNi, this.m_nodes[uNi].child1, this.m_nodes[uNi].child2);
+        }
     }
 }
 

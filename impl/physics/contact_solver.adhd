@@ -692,6 +692,50 @@ void FinalizeContactConstraintFrame(
     outConstraint.centerBTwistImpulse = f32x4(centerB, clampedWarmTwist);
 }
 
+SymMat3 ComputeTangentPlaneRollingMass(
+    in SymMat3 invIA,
+    in SymMat3 invIB,
+    in VectorSingle t1,
+    in VectorSingle t2
+){
+    const VectorSingle i1 = SymMat3MulVec(invIA, t1) + SymMat3MulVec(invIB, t1);
+    const VectorSingle i2 = SymMat3MulVec(invIA, t2) + SymMat3MulVec(invIB, t2);
+    const f32 k00 = Vector3Dot(t1, i1).x;
+    const f32 k01 = Vector3Dot(t1, i2).x;
+    const f32 k11 = Vector3Dot(t2, i2).x;
+    const f32 det = k00 * k11 - k01 * k01;
+    f32 m00 = 0.0f;
+    f32 m01 = 0.0f;
+    f32 m11 = 0.0f;
+    if(IsFinite(VectorSingle(det)) && det > 1.0e-18f){
+        const f32 invDet = 1.0f / det;
+        m00 = k11 * invDet;
+        m01 = -k01 * invDet;
+        m11 = k00 * invDet;
+    }
+    else{
+        const f32 tr = k00 + k11;
+        if(tr > 1.0e-12f){
+            const f32 invTrSq = 1.0f / (tr * tr);
+            m00 = k00 * invTrSq;
+            m01 = k01 * invTrSq;
+            m11 = k11 * invTrSq;
+        }
+    }
+    const VectorSingle diag = t1 * (t1 * m00) + t2 * (t2 * m11) + (t1 * t2) * (2.0f * m01);
+    const f32 c01 = m00 * t1.x * t1.y + m01 * (t1.x * t2.y + t1.y * t2.x) + m11 * t2.x * t2.y;
+    const f32 c02 = m00 * t1.x * t1.z + m01 * (t1.x * t2.z + t1.z * t2.x) + m11 * t2.x * t2.z;
+    const f32 c12 = m00 * t1.y * t1.z + m01 * (t1.y * t2.z + t1.z * t2.y) + m11 * t2.y * t2.z;
+    SymMat3 outM;
+    outM.m00 = diag.x;
+    outM.m01 = c01;
+    outM.m02 = c02;
+    outM.m11 = diag.y;
+    outM.m12 = c12;
+    outM.m22 = diag.z;
+    return outM;
+}
+
 void PrepareContactConstraintCore(
     in Vector<Body> bodies,
     in Vector<SolverSet> sets,
@@ -865,7 +909,7 @@ void PrepareContactConstraintCore(
         outConstraint.tangentMass11 = 0.0f;
         if(writeCache){
             if(mat.rollingResistance > 0.0f)
-                outCache.rollingMass = SymMat3FromMatrix3(Matrix3InvertSymmetric(Matrix3Add(effInvIAMat, effInvIBMat)));
+                outCache.rollingMass = ComputeTangentPlaneRollingMass(outConstraint.invIA, outConstraint.invIB, t1, t2);
             else
                 outCache.rollingMass = SymMat3();
             outCache.blockKValid = false;
@@ -913,7 +957,7 @@ void PrepareContactConstraintCore(
         outCache.invIB_n = f32x4(invIBn, 0.0f);
 
         if(mat.rollingResistance > 0.0f){
-            outCache.rollingMass = SymMat3FromMatrix3(Matrix3InvertSymmetric(Matrix3Add(effInvIAMat, effInvIBMat)));
+            outCache.rollingMass = ComputeTangentPlaneRollingMass(outConstraint.invIA, outConstraint.invIB, t1, t2);
         }
         else{
             outCache.rollingMass = SymMat3();
@@ -1064,14 +1108,10 @@ void BuildContactConstraintStepCache(in ContactConstraint c, mut ContactConstrai
         outCache.irt2B = f32x4(irt2B, 0.0f);
     }
 
-    if(c.rollingResistance > 0.0f){
-        const MatrixSingle invIAMat = Matrix3FromSymMat3(c.invIA);
-        const MatrixSingle invIBMat = Matrix3FromSymMat3(c.invIB);
-        outCache.rollingMass = SymMat3FromMatrix3(Matrix3InvertSymmetric(Matrix3Add(invIAMat, invIBMat)));
-    }
-    else{
+    if(c.rollingResistance > 0.0f)
+        outCache.rollingMass = ComputeTangentPlaneRollingMass(c.invIA, c.invIB, t1, t2);
+    else
         outCache.rollingMass = SymMat3();
-    }
 
     const u32 count = Min(c.pointCount, cast<u32>(s_MaxManifoldPoints));
     for(u32 i = 0u; i < count; ++i){

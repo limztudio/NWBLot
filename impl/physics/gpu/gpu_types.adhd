@@ -93,6 +93,9 @@ extern const u32 s_GpuJointFlagEnableSpring;
 [cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_JOINT_FLAG_BREAKABLE")]
 extern const u32 s_GpuJointFlagBreakable;
 
+[cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_JOINT_FLAG_BROKEN")]
+extern const u32 s_GpuJointFlagBroken;
+
 [cpp_header("<impl/assets/physics/constants.h>"), cpp_name("NWB_PHYSICS_JOINT_FLAG_ENABLE_PROJECTION")]
 extern const u32 s_GpuJointFlagEnableProjection;
 
@@ -909,6 +912,7 @@ class GpuPhysicsWarmCacheEntry{
     public u32x4 featureIds(0u, 0u, 0u, 0u);
     public f32x4 normalImpulses(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 fricTwist(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 rollingImpulsePad(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
 [align(16)]
@@ -1009,6 +1013,7 @@ static_assert(size_of<GpuPhysicsRenderTransformBinding>() == s_GpuRenderBindingB
 static_assert(size_of<GpuPhysicsRenderTransformOut>() == s_GpuRenderTransformBytes, "GpuPhysicsRenderTransformOut layout drifted from shader");
 static_assert(size_of<GpuPhysicsShapeMaterial>() == s_GpuShapeMaterialBytes, "GpuPhysicsShapeMaterial layout drifted from shader");
 static_assert(size_of<GpuPhysicsWarmCacheEntry>() == s_GpuWarmCacheEntryBytes, "GpuPhysicsWarmCacheEntry layout drifted from shader");
+static_assert(s_GpuJointFlagBroken == 0x80u, "s_GpuJointFlagBroken drifted");
 static_assert(size_of<GpuPhysicsEvent>() == s_GpuEventBytes, "GpuPhysicsEvent layout drifted from shader");
 static_assert(size_of<f32x4>() == s_GpuSoftParticlePosBytes, "Soft particle position layout drifted from shader");
 static_assert(size_of<GpuPhysicsSoftParticleState>() == s_GpuSoftParticleStateBytes, "GpuPhysicsSoftParticleState layout drifted from shader");

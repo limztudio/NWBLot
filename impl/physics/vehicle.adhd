@@ -8,6 +8,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_MaxVehicleForwardGears = 10u;
+const u32 s_MaxVehicleAxles = 8u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 enum<u8> VehicleDifferentialMode{
     Open = 0u,
     LimitedSlip = 1u,
@@ -19,6 +26,7 @@ enum<u8> VehicleWheelCastMode{
     Raycast = 0u,
     SphereCast = 1u,
     CylinderCast = 2u,
+    MultiRay = 3u,
     kCount
 }
 
@@ -70,6 +78,15 @@ class VehicleWheelDef{
     public i32 trackSide = 0;
     public f32 antiRollStiffness = 8000.0f;
     public VehicleWheelCastMode wheelCastMode = VehicleWheelCastMode::Raycast;
+    public f32 camberGainPerMeter = 0.0f;
+    public f32 toeGainPerMeter = 0.0f;
+    public f32 casterAngleRad = 0.0f;
+    public f32 sidewallStiffness = 0.0f;
+    public b8 enableTireThermalWear = false;
+    public f32 optimalTireTemp = 85.0f;
+    public f32 tireHeatRate = 0.015f;
+    public f32 tireCoolRate = 0.08f;
+    public f32 tireWearRate = 0.0005f;
     public b8 isSteerable = false;
     public b8 isDriven = true;
     public b8 handbrakeAffected = false;
@@ -92,6 +109,13 @@ class VehicleWheelState{
     public f32 suspensionForce = 0.0f;
     public f32 longitudinalForce = 0.0f;
     public f32 lateralForce = 0.0f;
+    public f32 dynamicCamberRad = 0.0f;
+    public f32 dynamicToeRad = 0.0f;
+    public b8 sidewallHit = false;
+    public f32 sidewallPenetration = 0.0f;
+    public f32x4 sidewallNormal(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 tireTemperature = 25.0f;
+    public f32 tireWear = 0.0f;
     public f32x4 contactPoint(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 contactNormal(0.0f, 1.0f, 0.0f, 0.0f);
     public f32x4 groundVelocity(0.0f, 0.0f, 0.0f, 0.0f);
@@ -111,7 +135,8 @@ class VehicleEngineDef{
     public f32 shiftDownRpm = 2200.0f;
     public f32 finalDriveRatio = 3.73f;
     public f32 reverseRatio = -3.4f;
-    public Array<f32, 6u> forwardGearRatios;
+    public Array<f32, s_MaxVehicleForwardGears> forwardGearRatios;
+    public Array<f32, s_MaxVehicleAxles> axleTorqueSplits;
     public FixedVector<f32x2u, 16u> torqueCurvePoints;
     public u32 gearCount = 5u;
     public VehicleArchetype archetype = VehicleArchetype::Wheeled;
@@ -125,6 +150,8 @@ class VehicleEngineDef{
     public f32 torqueConverterStallRpm = 2200.0f;
     public f32 torqueConverterMaxTorqueRatio = 1.6f;
     public f32 engineInertia = 0.35f;
+    public f32 engineBrakingTorque = 0.0f;
+    public f32 stallRpm = 0.0f;
     public f32 dragCoeff = 0.35f;
     public f32 downforceCoeff = 0.25f;
     public f32 frontalArea = 2.2f;
@@ -161,6 +188,12 @@ class VehicleEngineDef{
         this.forwardGearRatios[3u] = 1.1f;
         this.forwardGearRatios[4u] = 0.85f;
         this.forwardGearRatios[5u] = 0.7f;
+        this.forwardGearRatios[6u] = 0.62f;
+        this.forwardGearRatios[7u] = 0.56f;
+        this.forwardGearRatios[8u] = 0.50f;
+        this.forwardGearRatios[9u] = 0.45f;
+        for(usize ax = 0u; ax < s_MaxVehicleAxles; ++ax)
+            this.axleTorqueSplits[ax] = -1.0f;
     }
 }
 
@@ -228,7 +261,78 @@ VehicleWheelCastResult CastSingleVehicleWheel(
     const f32 maxLen = wDef.suspensionRestLength + wDef.suspensionMaxTravel;
     const VehicleWheelCastMode effMode = wDef.wheelCastMode;
     const Span<Shape> shapes = worldRef.m_shapes;
-    if(effMode != VehicleWheelCastMode::Raycast){
+    if(effMode == VehicleWheelCastMode::MultiRay){
+        const VectorSingle fwdW = SafeNormalizeVec3(Vector3Rotate(VectorSingle(wDef.forwardAxis), wheelRot), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        const VectorSingle latW = SafeNormalizeVec3(Vector3Rotate(axleLocal, wheelRot), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        const f32 safeR = Max(0.0f, wDef.wheelRadius);
+        const f32 safeW = Max(0.0f, wDef.wheelWidth);
+        const f32 fwdOff = 0.45f * safeR;
+        const f32 latOff = 0.35f * safeW;
+        const f32 chordR = Sqrt(VectorSingle(Max(0.0f, 1.0f - 0.45f * 0.45f))).x * safeR;
+        Array<f32x4, 5u> offsets;
+        offsets[0u] = f32x4(0.0f, 0.0f, 0.0f, safeR);
+        offsets[1u] = f32x4(fwdW * fwdOff, chordR);
+        offsets[2u] = f32x4(fwdW * (-fwdOff), chordR);
+        offsets[3u] = f32x4(latW * latOff, safeR);
+        offsets[4u] = f32x4(latW * (-latOff), safeR);
+
+        Array<f32, 5u> hitLens;
+        Array<f32x4, 5u> hitNormals;
+        Array<b8, 5u> hitMask;
+        f32 bestSuspLen = maxLen + 1.0f;
+        for(usize ri = 0u; ri < 5u; ++ri){
+            hitLens[ri] = maxLen + 1.0f;
+            hitNormals[ri] = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+            hitMask[ri] = false;
+            const VectorSingle offVec(offsets[ri].x, offsets[ri].y, offsets[ri].z, 0.0f);
+            const f32 effRadius = offsets[ri].w;
+            const f32 rayLen = maxLen + effRadius;
+            RayCastInput ray;
+            ray.origin = f32x4(attachW + offVec, 0.0f);
+            ray.translation = f32x4(suspDirW * rayLen, 0.0f);
+            ray.filter = queryFilter;
+            ray.ignoreBodyId = ownerBodyId;
+            RayCastHit rayHit;
+            if(hasOtherIgnore){
+                rayHit = worldRef.rayCastClosest(
+                    ray,
+                    lambda[in shapes, in otherBodyIdx](in ShapeId sId) -> b8{
+                        return !(sId.index < shapes.size() && shapes[sId.index].bodyId == otherBodyIdx);
+                    }
+                );
+            }
+            else{
+                rayHit = worldRef.rayCastClosest(ray);
+            }
+            if(rayHit.hit){
+                const f32 hitLen = rayHit.fraction * rayLen;
+                const f32 suspLen = Clamp(hitLen - effRadius, 0.0f, maxLen);
+                const VectorSingle nVec = SafeNormalizeVec3(VectorSingle(rayHit.normal), -suspDirW);
+                hitMask[ri] = true;
+                hitLens[ri] = suspLen;
+                hitNormals[ri] = f32x4(nVec, 0.0f);
+                if(!outRes.hitOk || suspLen < bestSuspLen){
+                    bestSuspLen = suspLen;
+                    outRes.hitOk = true;
+                    outRes.hitFraction = Clamp(suspLen / Max(1.0e-4f, maxLen), 0.0f, 1.0f);
+                    outRes.hitPoint = rayHit.point;
+                    outRes.hitNormal = hitNormals[ri];
+                    outRes.hitShape = rayHit.shapeId;
+                    outRes.hitTriangleIndex = rayHit.triangleIndex;
+                    outRes.hitSubShapeIndex = rayHit.subShapeIndex;
+                }
+            }
+        }
+        if(outRes.hitOk){
+            VectorSingle accumN(0.0f);
+            for(usize ri = 0u; ri < 5u; ++ri){
+                if(hitMask[ri] && hitLens[ri] <= bestSuspLen + 0.05f)
+                    accumN = accumN + VectorSingle(hitNormals[ri]);
+            }
+            outRes.hitNormal = f32x4(SafeNormalizeVec3(accumN, VectorSingle(outRes.hitNormal)), 0.0f);
+        }
+    }
+    else if(effMode == VehicleWheelCastMode::SphereCast || effMode == VehicleWheelCastMode::CylinderCast){
         Array<f32x3u, 1u> ptPts;
         ptPts[0u] = f32x3u(0.0f, 0.0f, 0.0f);
         ShapeProxyView wheelView = MakeSpanProxyView(Span<f32x3u>(ptPts), wDef.wheelRadius);
@@ -388,6 +492,7 @@ class VehicleController{
     public f32 currentSpeedMps = 0.0f;
     public f32 steeringFeedbackTorque = 0.0f;
     public f32 wheelSlipEventThreshold = 0.35f;
+    public b8 engineStalled = false;
     public Vector<VehicleTelemetryEvent> stepEvents;
     private f32x4 m_envWindVelocity(0.0f, 0.0f, 0.0f, 0.0f);
     private Vector<f32> m_suspComp;
@@ -526,6 +631,7 @@ class VehicleController{
         this.shiftCooldown = 0.0f;
         this.currentSpeedMps = 0.0f;
         this.steeringFeedbackTorque = 0.0f;
+        this.engineStalled = false;
         this.m_envWindVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         this.stepEvents.clear();
     }
@@ -573,7 +679,7 @@ class VehicleController{
             return this.engine.reverseRatio;
         if(this.currentGear == 0)
             return 0.0f;
-        const u32 count = Clamp(this.engine.gearCount, 1u, 6u);
+        const u32 count = Clamp(this.engine.gearCount, 1u, s_MaxVehicleForwardGears);
         const u32 idx = Clamp(cast<u32>(this.currentGear - 1), 0u, count - 1u);
         return this.engine.forwardGearRatios[idx];
     }
@@ -763,19 +869,31 @@ class VehicleController{
         }
     }
 
-    private VectorSingle buildWheelSteerCamberQuat(in VectorSingle bodyRot, in VectorSingle suspDirW, in VehicleWheelDef wDef, in f32 steerAngle)const{
+    private VectorSingle buildWheelSteerCamberQuat(
+        in VectorSingle bodyRot,
+        in VectorSingle suspDirW,
+        in VehicleWheelDef wDef,
+        in f32 steerAngle,
+        in f32 suspLength,
+        mut f32 outDynCamberRad,
+        mut f32 outDynToeRad
+    )const{
         VectorSingle localSide(this.m_cachedLocalSideAxis);
         if(this.m_cachedWheelTrackSides.size() != this.wheelDefs.size())
             localSide = this.computeLocalChassisSideAxis();
         const f32 latCoord = Vector3Dot(VectorSingle(wDef.attachmentPoint), localSide).x;
+        const f32 comp = Max(0.0f, wDef.suspensionRestLength + wDef.suspensionMaxTravel - suspLength);
+        const f32 steerSin = Sin(VectorSingle(steerAngle)).x;
+        outDynCamberRad = wDef.camberAngleRad + wDef.camberGainPerMeter * comp + wDef.casterAngleRad * steerSin;
+        outDynToeRad = wDef.toeAngleRad + wDef.toeGainPerMeter * comp;
         f32 toeSigned = 0.0f;
-        if(wDef.toeAngleRad != 0.0f){
+        if(outDynToeRad != 0.0f){
             if(latCoord < -1.0e-4f)
-                toeSigned = wDef.toeAngleRad;
+                toeSigned = outDynToeRad;
             else if(latCoord > 1.0e-4f)
-                toeSigned = -wDef.toeAngleRad;
+                toeSigned = -outDynToeRad;
             else
-                toeSigned = wDef.toeAngleRad;
+                toeSigned = outDynToeRad;
         }
         const f32 totalYaw = steerAngle + toeSigned;
         VectorSingle wheelRot = bodyRot;
@@ -783,12 +901,12 @@ class VehicleController{
             const VectorSingle steerQ = QuaternionRotationNormal(-suspDirW, totalYaw);
             wheelRot = SafeNormalizeQuat(QuaternionMultiply(steerQ, wheelRot));
         }
-        if(Abs(VectorSingle(wDef.camberAngleRad)).x >= 1.0e-5f){
+        if(Abs(VectorSingle(outDynCamberRad)).x >= 1.0e-5f){
             f32 cambSign = 1.0f;
             if(latCoord < -1.0e-4f)
                 cambSign = -1.0f;
             const VectorSingle fwdW = SafeNormalizeVec3(Vector3Rotate(VectorSingle(wDef.forwardAxis), wheelRot), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-            const VectorSingle camberQ = QuaternionRotationNormal(fwdW, cambSign * wDef.camberAngleRad);
+            const VectorSingle camberQ = QuaternionRotationNormal(fwdW, cambSign * outDynCamberRad);
             wheelRot = SafeNormalizeQuat(QuaternionMultiply(camberQ, wheelRot));
         }
         return wheelRot;
@@ -805,7 +923,9 @@ class VehicleController{
         in VehicleWheelDef wDef = this.wheelDefs[wheelIndex];
         const VectorSingle attachW = TransformPointValues(bodyPos, bodyRot, VectorSingle(wDef.attachmentPoint));
         const VectorSingle suspDirW = SafeNormalizeVec3(Vector3Rotate(VectorSingle(wDef.suspensionDirection), bodyRot), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
-        const VectorSingle wheelRot = this.buildWheelSteerCamberQuat(bodyRot, suspDirW, wDef, steerAngle);
+        f32 dynCamber = 0.0f;
+        f32 dynToe = 0.0f;
+        const VectorSingle wheelRot = this.buildWheelSteerCamberQuat(bodyRot, suspDirW, wDef, steerAngle, suspLength, dynCamber, dynToe);
         const VectorSingle axleNorm = SafeNormalizeVec3(VectorSingle(wDef.axleAxis), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
         return BuildVehicleWheelWorldTransformVectors(attachW, suspDirW, wheelRot, axleNorm, suspLength, rotationAngle);
     }
@@ -928,12 +1048,16 @@ class VehicleController{
             this.m_attachW[i] = f32x4(TransformPointValues(bPos, bRot, VectorSingle(wDef.attachmentPoint)), 0.0f);
             const VectorSingle suspDirW = SafeNormalizeVec3(Vector3Rotate(VectorSingle(wDef.suspensionDirection), bRot), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
             this.m_suspDirW[i] = f32x4(suspDirW, 0.0f);
-            this.m_wheelRots[i] = f32x4(this.buildWheelSteerCamberQuat(bRot, suspDirW, wDef, wState.steerAngle));
+            f32 dynCamber = 0.0f;
+            f32 dynToe = 0.0f;
+            this.m_wheelRots[i] = f32x4(this.buildWheelSteerCamberQuat(bRot, suspDirW, wDef, wState.steerAngle, wState.suspensionLength, dynCamber, dynToe));
+            wState.dynamicCamberRad = dynCamber;
+            wState.dynamicToeRad = dynToe;
         }
     }
 
     private i32 resolveWheelAxleIndex(in VehicleWheelDef wDef)const{
-        if(wDef.axleIndex >= 0 && wDef.axleIndex < 4)
+        if(wDef.axleIndex >= 0 && wDef.axleIndex < cast<i32>(s_MaxVehicleAxles))
             return wDef.axleIndex;
         const VectorSingle chFwdLocal = SafeNormalizeVec3(VectorSingle(this.engine.chassisForwardAxis), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
         if(Vector3Dot(VectorSingle(wDef.attachmentPoint), chFwdLocal).x >= 0.0f)
@@ -1169,6 +1293,8 @@ class VehicleController{
 
                 const f32 compression = maxLen - wState.suspensionLength;
                 this.m_suspComp[i] = compression;
+                wState.dynamicCamberRad = wDef.camberAngleRad + wDef.camberGainPerMeter * compression + wDef.casterAngleRad * Sin(VectorSingle(wState.steerAngle)).x;
+                wState.dynamicToeRad = wDef.toeAngleRad + wDef.toeGainPerMeter * compression;
                 f32 suspVel = 0.0f;
                 if(wasGrounded){
                     suspVel = (wState.suspensionLength - wState.prevSuspensionLength) / safeDt;
@@ -1207,6 +1333,8 @@ class VehicleController{
                 wState.groundVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
                 this.m_suspComp[i] = 0.0f;
                 this.m_normalLoads[i] = 0.0f;
+                wState.dynamicCamberRad = wDef.camberAngleRad + wDef.casterAngleRad * Sin(VectorSingle(wState.steerAngle)).x;
+                wState.dynamicToeRad = wDef.toeAngleRad;
                 if(wasGrounded){
                     VehicleTelemetryEvent airEv;
                     airEv.type = VehicleTelemetryEventType::WheelAirborne;
@@ -1228,7 +1356,7 @@ class VehicleController{
             if(!this.wheelStates[i].isGrounded || wDef.antiRollPairIndex < 0)
                 continue;
             const usize pairIdx = cast<usize>(wDef.antiRollPairIndex);
-            if(pairIdx < wheelCount && pairIdx != i && this.wheelStates[pairIdx].isGrounded){
+            if(pairIdx < wheelCount && pairIdx != i){
                 const f32 antiRoll = wDef.antiRollStiffness * (this.m_suspComp[i] - this.m_suspComp[pairIdx]);
                 this.m_normalLoads[i] = Max(0.0f, this.m_normalLoads[i] + antiRoll);
                 this.wheelStates[i].suspensionForce = this.m_normalLoads[i];
@@ -1330,12 +1458,12 @@ class VehicleController{
             }
         }
 
-        Array<f32, 4u> axleSumOmega;
-        Array<f32, 4u> axleDrivenCountF;
-        Array<f32, 4u> axleFracSum;
-        Array<f32, 4u> axleAvgOmega;
-        Array<f32, 4u> axleTotalTorque;
-        for(usize ax = 0u; ax < 4u; ++ax){
+        Array<f32, s_MaxVehicleAxles> axleSumOmega;
+        Array<f32, s_MaxVehicleAxles> axleDrivenCountF;
+        Array<f32, s_MaxVehicleAxles> axleFracSum;
+        Array<f32, s_MaxVehicleAxles> axleAvgOmega;
+        Array<f32, s_MaxVehicleAxles> axleTotalTorque;
+        for(usize ax = 0u; ax < s_MaxVehicleAxles; ++ax){
             axleSumOmega[ax] = 0.0f;
             axleDrivenCountF[ax] = 0.0f;
             axleFracSum[ax] = 0.0f;
@@ -1371,12 +1499,13 @@ class VehicleController{
             }
         }
         const f32 avgDrivenOmega = sumDrivenOmega / Max(1.0f, drivenCountF);
-        for(usize ax = 0u; ax < 4u; ++ax){
+        for(usize ax = 0u; ax < s_MaxVehicleAxles; ++ax){
             if(axleDrivenCountF[ax] > 0.0f)
                 axleAvgOmega[ax] = axleSumOmega[ax] / axleDrivenCountF[ax];
         }
 
         const i32 prevGearVal = this.currentGear;
+        const i32 maxGearCountI = Clamp(cast<i32>(this.engine.gearCount), 1, cast<i32>(s_MaxVehicleForwardGears));
         const f32 throttle = Clamp(input.throttle, -1.0f, 1.0f);
         f32 driverBrakeInput = Clamp(input.brake, 0.0f, 1.0f);
         if(this.engine.automaticTransmission && this.shiftCooldown <= 0.0f){
@@ -1398,7 +1527,7 @@ class VehicleController{
                 this.currentGear = 1;
                 this.shiftCooldown = 0.35f;
             }
-            else if(this.currentGear >= 1 && this.currentGear < cast<i32>(this.engine.gearCount) && this.engineRpm > this.engine.shiftUpRpm){
+            else if(this.currentGear >= 1 && this.currentGear < maxGearCountI && this.engineRpm > this.engine.shiftUpRpm){
                 ++this.currentGear;
                 this.shiftCooldown = 0.35f;
             }
@@ -1408,7 +1537,7 @@ class VehicleController{
             }
         }
         else if(!this.engine.automaticTransmission)
-            this.currentGear = Clamp(input.requestedGear, -1, cast<i32>(this.engine.gearCount));
+            this.currentGear = Clamp(input.requestedGear, -1, maxGearCountI);
         if(this.currentGear != prevGearVal){
             VehicleTelemetryEvent gearEv;
             gearEv.type = VehicleTelemetryEventType::GearShifted;
@@ -1450,52 +1579,86 @@ class VehicleController{
         const f32 wheelMappedRpm = (Abs(VectorSingle(avgDrivenOmega)).x * ratioAbs * 60.0f) / (2.0f * s_Pi);
         const f32 freeRevRpm = Lerp(VectorSingle(this.engine.idleRpm), VectorSingle(this.engine.maxRpm), VectorSingle(rpmThrottleDemand)).x;
 
-        f32 targetRpm = this.engine.idleRpm;
-        f32 totalDriveTorque = 0.0f;
-        const f32 rawEngineTorque = effThrottle * this.evaluateTorqueCurve(this.engineRpm);
-        if(this.currentGear == 0){
-            this.clutchSlip = 1.0f;
-            targetRpm = Max(this.engine.idleRpm, freeRevRpm);
-            totalDriveTorque = 0.0f;
-        }
-        else if(this.engine.useTorqueConverter && clutchEngagement > 0.0f){
-            const f32 stallRpm = Clamp(this.engine.torqueConverterStallRpm, this.engine.idleRpm, this.engine.maxRpm);
-            const f32 tcRevRpm = Lerp(VectorSingle(this.engine.idleRpm), VectorSingle(stallRpm), VectorSingle(rpmThrottleDemand)).x;
-            targetRpm = Max(wheelMappedRpm, tcRevRpm);
-            const f32 speedRatio = Clamp(wheelMappedRpm / Max(Max(1.0f, this.engine.idleRpm), this.engineRpm), 0.0f, 1.0f);
-            const f32 tcMult = Lerp(
-                VectorSingle(Max(1.0f, this.engine.torqueConverterMaxTorqueRatio)),
-                VectorSingle(1.0f),
-                VectorSingle(Clamp(speedRatio / 0.85f, 0.0f, 1.0f))
-            ).x;
-            this.clutchSlip = 1.0f - speedRatio;
-            totalDriveTorque = rawEngineTorque * gearRatio * this.engine.finalDriveRatio * tcMult * clutchEngagement;
-        }
-        else{
-            targetRpm = Max(this.engine.idleRpm, Lerp(VectorSingle(freeRevRpm), VectorSingle(wheelMappedRpm), VectorSingle(clutchEngagement)).x);
-            this.clutchSlip = Clamp(Abs(VectorSingle(this.engineRpm - wheelMappedRpm)).x / Max(1.0f, this.engine.maxRpm), 0.0f, 1.0f);
-            totalDriveTorque = rawEngineTorque * gearRatio * this.engine.finalDriveRatio * clutchEngagement;
-            if(this.engine.clutchStrength > 0.0f && clutchEngagement > 0.0f && clutchEngagement < 0.99f){
-                const f32 omegaEng = this.engineRpm * ((2.0f * s_Pi) / 60.0f);
-                const f32 omegaTrans = wheelMappedRpm * ((2.0f * s_Pi) / 60.0f);
-                const f32 maxClutchT = clutchEngagement * this.engine.clutchStrength * Max(1.0f, Abs(VectorSingle(omegaEng - omegaTrans)).x) * Max(1.0f, ratioAbs);
-                totalDriveTorque = Clamp(totalDriveTorque, -maxClutchT, maxClutchT);
+        if(this.engine.stallRpm > 0.0f){
+            if(this.engineStalled){
+                if(absEffThrottle > 0.1f || clutchEngagement < 0.2f || this.currentGear == 0){
+                    this.engineStalled = false;
+                    this.engineRpm = Max(this.engineRpm, this.engine.idleRpm);
+                }
+            }
+            else if(!this.engine.useTorqueConverter && this.currentGear != 0 && clutchEngagement > 0.5f && absEffThrottle < 0.05f && wheelMappedRpm < this.engine.stallRpm){
+                this.engineStalled = true;
+                this.engineRpm = 0.0f;
             }
         }
-        f32 rpmTorqueCmd = rawEngineTorque;
-        if(pivotBlend > 0.0f)
-            rpmTorqueCmd = Max(rpmTorqueCmd, absSteer * 0.6f * pivotBlend * this.evaluateTorqueCurve(this.engineRpm));
-        const f32 safeEngineI = Max(0.05f, this.engine.engineInertia);
-        const f32 engineFrictionT = 18.0f * ((this.engineRpm - this.engine.idleRpm) / Max(1.0f, this.engine.maxRpm - this.engine.idleRpm));
-        const f32 netEngineT = rpmTorqueCmd - engineFrictionT;
-        const f32 rpmOde = this.engineRpm + (netEngineT / safeEngineI) * (60.0f / (2.0f * s_Pi)) * dt;
-        const f32 rpmRate = Clamp(10.0f * (0.35f / safeEngineI), 2.0f, 35.0f);
-        const f32 blendedRpm = this.engineRpm + (targetRpm - this.engineRpm) * Min(1.0f, dt * rpmRate);
-        this.engineRpm = Clamp(0.5f * (rpmOde + blendedRpm), this.engine.idleRpm, this.engine.maxRpm);
+        else{
+            this.engineStalled = false;
+        }
+
+        f32 targetRpm = this.engine.idleRpm;
+        f32 totalDriveTorque = 0.0f;
+        if(this.engineStalled){
+            this.clutchSlip = 0.0f;
+            this.engineRpm = 0.0f;
+            totalDriveTorque = 0.0f;
+        }
+        else{
+            const f32 rawEngineTorque = effThrottle * this.evaluateTorqueCurve(this.engineRpm);
+            if(this.currentGear == 0){
+                this.clutchSlip = 1.0f;
+                targetRpm = Max(this.engine.idleRpm, freeRevRpm);
+                totalDriveTorque = 0.0f;
+            }
+            else if(this.engine.useTorqueConverter && clutchEngagement > 0.0f){
+                const f32 stallRpm = Clamp(this.engine.torqueConverterStallRpm, this.engine.idleRpm, this.engine.maxRpm);
+                const f32 tcRevRpm = Lerp(VectorSingle(this.engine.idleRpm), VectorSingle(stallRpm), VectorSingle(rpmThrottleDemand)).x;
+                targetRpm = Max(wheelMappedRpm, tcRevRpm);
+                const f32 speedRatio = Clamp(wheelMappedRpm / Max(Max(1.0f, this.engine.idleRpm), this.engineRpm), 0.0f, 1.0f);
+                const f32 tcMult = Lerp(
+                    VectorSingle(Max(1.0f, this.engine.torqueConverterMaxTorqueRatio)),
+                    VectorSingle(1.0f),
+                    VectorSingle(Clamp(speedRatio / 0.85f, 0.0f, 1.0f))
+                ).x;
+                this.clutchSlip = 1.0f - speedRatio;
+                totalDriveTorque = rawEngineTorque * gearRatio * this.engine.finalDriveRatio * tcMult * clutchEngagement;
+            }
+            else{
+                targetRpm = Max(this.engine.idleRpm, Lerp(VectorSingle(freeRevRpm), VectorSingle(wheelMappedRpm), VectorSingle(clutchEngagement)).x);
+                this.clutchSlip = Clamp(Abs(VectorSingle(this.engineRpm - wheelMappedRpm)).x / Max(1.0f, this.engine.maxRpm), 0.0f, 1.0f);
+                totalDriveTorque = rawEngineTorque * gearRatio * this.engine.finalDriveRatio * clutchEngagement;
+                if(this.engine.clutchStrength > 0.0f && clutchEngagement > 0.0f && clutchEngagement < 0.99f){
+                    const f32 omegaEng = this.engineRpm * ((2.0f * s_Pi) / 60.0f);
+                    const f32 omegaTrans = wheelMappedRpm * ((2.0f * s_Pi) / 60.0f);
+                    const f32 maxClutchT = clutchEngagement * this.engine.clutchStrength * Max(1.0f, Abs(VectorSingle(omegaEng - omegaTrans)).x) * Max(1.0f, ratioAbs);
+                    totalDriveTorque = Clamp(totalDriveTorque, -maxClutchT, maxClutchT);
+                }
+            }
+            if(this.engine.engineBrakingTorque > 0.0f && this.currentGear != 0 && absEffThrottle < 0.05f && clutchEngagement > 0.0f){
+                f32 wheelSpinSign = 0.0f;
+                if(avgDrivenOmega > 0.05f)
+                    wheelSpinSign = 1.0f;
+                else if(avgDrivenOmega < -0.05f)
+                    wheelSpinSign = -1.0f;
+                if(wheelSpinSign != 0.0f){
+                    const f32 rpmNorm = Clamp((this.engineRpm - this.engine.idleRpm) / Max(1.0f, this.engine.maxRpm - this.engine.idleRpm), 0.15f, 1.0f);
+                    totalDriveTorque += -wheelSpinSign * this.engine.engineBrakingTorque * ratioAbs * clutchEngagement * rpmNorm;
+                }
+            }
+            f32 rpmTorqueCmd = rawEngineTorque;
+            if(pivotBlend > 0.0f)
+                rpmTorqueCmd = Max(rpmTorqueCmd, absSteer * 0.6f * pivotBlend * this.evaluateTorqueCurve(this.engineRpm));
+            const f32 safeEngineI = Max(0.05f, this.engine.engineInertia);
+            const f32 engineFrictionT = 18.0f * ((this.engineRpm - this.engine.idleRpm) / Max(1.0f, this.engine.maxRpm - this.engine.idleRpm));
+            const f32 netEngineT = rpmTorqueCmd - engineFrictionT;
+            const f32 rpmOde = this.engineRpm + (netEngineT / safeEngineI) * (60.0f / (2.0f * s_Pi)) * dt;
+            const f32 rpmRate = Clamp(10.0f * (0.35f / safeEngineI), 2.0f, 35.0f);
+            const f32 blendedRpm = this.engineRpm + (targetRpm - this.engineRpm) * Min(1.0f, dt * rpmRate);
+            this.engineRpm = Clamp(0.5f * (rpmOde + blendedRpm), this.engine.idleRpm, this.engine.maxRpm);
+        }
 
         f32 pivotLeftTorque = 0.0f;
         f32 pivotRightTorque = 0.0f;
-        if(pivotBlend > 0.0f && leftTrackDrivenCountF > 0.0f && rightTrackDrivenCountF > 0.0f){
+        if(!this.engineStalled && pivotBlend > 0.0f && leftTrackDrivenCountF > 0.0f && rightTrackDrivenCountF > 0.0f){
             const f32 pivotGear = Max(1.0f, Abs(VectorSingle(this.engine.forwardGearRatios[0u])).x);
             const f32 pivotTotal = this.evaluateTorqueCurve(this.engineRpm) * pivotGear * Abs(VectorSingle(this.engine.finalDriveRatio)).x * clutchEngagement * absSteer * pivotBlend;
             f32 steerSign = 1.0f;
@@ -1506,25 +1669,43 @@ class VehicleController{
         }
 
         if(drivenFractionSum > 1.0e-5f){
-            const b8 frontRearOnly = (
-                axleFracSum[0u] > 1.0e-5f
-                && axleFracSum[1u] > 1.0e-5f
-                && axleFracSum[2u] <= 1.0e-5f
-                && axleFracSum[3u] <= 1.0e-5f
-            );
-            if(frontRearOnly){
-                const f32 frontSplit = Clamp(this.engine.centerDiffFrontSplit, 0.0f, 1.0f);
-                axleTotalTorque[0u] = totalDriveTorque * frontSplit;
-                axleTotalTorque[1u] = totalDriveTorque * (1.0f - frontSplit);
+            b8 hasCustomSplits = false;
+            f32 customSplitSum = 0.0f;
+            for(usize ax = 0u; ax < s_MaxVehicleAxles; ++ax){
+                if(axleFracSum[ax] > 1.0e-5f && this.engine.axleTorqueSplits[ax] >= 0.0f){
+                    hasCustomSplits = true;
+                    customSplitSum += Max(0.0f, this.engine.axleTorqueSplits[ax]);
+                }
+            }
+            if(hasCustomSplits && customSplitSum > 1.0e-5f){
+                for(usize ax = 0u; ax < s_MaxVehicleAxles; ++ax){
+                    if(axleFracSum[ax] > 1.0e-5f && this.engine.axleTorqueSplits[ax] >= 0.0f)
+                        axleTotalTorque[ax] = totalDriveTorque * (Max(0.0f, this.engine.axleTorqueSplits[ax]) / customSplitSum);
+                }
             }
             else{
-                for(usize ax = 0u; ax < 4u; ++ax){
-                    if(axleFracSum[ax] > 1.0e-5f)
-                        axleTotalTorque[ax] = totalDriveTorque * (axleFracSum[ax] / drivenFractionSum);
+                b8 extraAxlesActive = false;
+                for(usize ax = 2u; ax < s_MaxVehicleAxles; ++ax){
+                    if(axleFracSum[ax] > 1.0e-5f){
+                        extraAxlesActive = true;
+                        break;
+                    }
+                }
+                const b8 frontRearOnly = (!extraAxlesActive && axleFracSum[0u] > 1.0e-5f && axleFracSum[1u] > 1.0e-5f);
+                if(frontRearOnly){
+                    const f32 frontSplit = Clamp(this.engine.centerDiffFrontSplit, 0.0f, 1.0f);
+                    axleTotalTorque[0u] = totalDriveTorque * frontSplit;
+                    axleTotalTorque[1u] = totalDriveTorque * (1.0f - frontSplit);
+                }
+                else{
+                    for(usize ax = 0u; ax < s_MaxVehicleAxles; ++ax){
+                        if(axleFracSum[ax] > 1.0e-5f)
+                            axleTotalTorque[ax] = totalDriveTorque * (axleFracSum[ax] / drivenFractionSum);
+                    }
                 }
             }
             if(!isTracked){
-                for(usize ax = 0u; ax < 4u; ++ax){
+                for(usize ax = 0u; ax < s_MaxVehicleAxles; ++ax){
                     if(axleDrivenCountF[ax] > 0.0f && axleFracSum[ax] > 1.0e-5f){
                         axleTotalTorque[ax] += ComputeVehicleDiffCoupling(
                             this.engine.centerDifferentialMode,
@@ -1540,15 +1721,30 @@ class VehicleController{
             }
         }
 
-        f32 steerSum = 0.0f;
-        f32 steerCountF = 0.0f;
+        const VectorSingle chFwdLocal = SafeNormalizeVec3(VectorSingle(this.engine.chassisForwardAxis), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        f32 frontSteerSum = 0.0f;
+        f32 frontSteerCountF = 0.0f;
+        f32 rearSteerSum = 0.0f;
+        f32 rearSteerCountF = 0.0f;
         for(usize i = 0u; i < wheelCount; ++i){
             if(this.wheelDefs[i].isSteerable){
-                steerSum += this.wheelStates[i].steerAngle;
-                steerCountF += 1.0f;
+                if(Vector3Dot(VectorSingle(this.wheelDefs[i].attachmentPoint), chFwdLocal).x >= 0.0f){
+                    frontSteerSum += this.wheelStates[i].steerAngle;
+                    frontSteerCountF += 1.0f;
+                }
+                else{
+                    rearSteerSum += this.wheelStates[i].steerAngle;
+                    rearSteerCountF += 1.0f;
+                }
             }
         }
-        const f32 deltaAvg = steerSum / Max(1.0f, steerCountF);
+        f32 frontAvg = 0.0f;
+        f32 rearAvg = 0.0f;
+        if(frontSteerCountF > 0.0f)
+            frontAvg = frontSteerSum / frontSteerCountF;
+        if(rearSteerCountF > 0.0f)
+            rearAvg = rearSteerSum / rearSteerCountF;
+        const f32 deltaAvg = frontAvg - rearAvg;
         const f32 vFwdAbs = Abs(VectorSingle(this.currentSpeedMps)).x;
         const f32 maxGripYaw = (0.85f * Max(0.1f, gravMag)) / Max(1.0f, vFwdAbs);
         const f32 desiredYawRate = Clamp(
@@ -1776,6 +1972,19 @@ class VehicleController{
                 this.stepEvents.push_back(slipEndEv);
             }
 
+            f32 thermalWearGrip = 1.0f;
+            if(wDef.enableTireThermalWear){
+                const f32 heatDelta = curSlipMag * normalLoad * Max(1.0f, vAbs.x) * 1.0e-4f * Max(0.0f, wDef.tireHeatRate) * dt;
+                const f32 coolDelta = (wState.tireTemperature - 25.0f) * Min(1.0f, Max(0.0f, wDef.tireCoolRate) * dt);
+                wState.tireTemperature = Clamp(wState.tireTemperature + heatDelta - coolDelta, 20.0f, 220.0f);
+                const f32 wearDelta = curSlipMag * Max(0.0f, wDef.tireWearRate) * dt * (normalLoad / Max(1.0f, wDef.nominalWheelLoad));
+                wState.tireWear = Clamp(wState.tireWear + wearDelta, 0.0f, 1.0f);
+                const f32 optTemp = Max(25.0f, wDef.optimalTireTemp);
+                const f32 tempDiff = (wState.tireTemperature - optTemp) / optTemp;
+                const f32 tempScale = Clamp(1.0f - 0.35f * tempDiff * tempDiff, 0.65f, 1.05f);
+                const f32 wearScale = 1.0f - 0.45f * wState.tireWear;
+                thermalWearGrip = tempScale * wearScale;
+            }
             f32 loadScale = 1.0f;
             if(wDef.loadSensitivity > 0.0f)
                 loadScale = Clamp(1.0f - wDef.loadSensitivity * ((normalLoad / Max(1.0f, wDef.nominalWheelLoad)) - 1.0f), 0.35f, 1.35f);
@@ -1783,8 +1992,8 @@ class VehicleController{
             f32 groundStaticFric = groundFric;
             if(wState.groundMaterial.staticFriction >= 0.0f)
                 groundStaticFric = wState.groundMaterial.staticFriction;
-            const f32 basePeakFric = normalLoad * groundFric * wDef.frictionMultiplier * loadScale;
-            const f32 baseStaticPeak = normalLoad * Max(groundFric, groundStaticFric) * wDef.frictionMultiplier * loadScale;
+            const f32 basePeakFric = normalLoad * groundFric * wDef.frictionMultiplier * loadScale * thermalWearGrip;
+            const f32 baseStaticPeak = normalLoad * Max(groundFric, groundStaticFric) * wDef.frictionMultiplier * loadScale * thermalWearGrip;
             const f32 anisoLong = ComputeAnisotropicFrictionScaleAlongDir(wState.groundMaterial, gShapeRot, hitN, fwdTan);
             const f32 anisoLat = ComputeAnisotropicFrictionScaleAlongDir(wState.groundMaterial, gShapeRot, hitN, sideTan);
             const f32 peakFricLong = basePeakFric * anisoLong;
@@ -1834,12 +2043,12 @@ class VehicleController{
                 const VectorSingle sinVals = Sin(VectorSingle(atanArgs.x * shapeCLong, atanArgs.y * shapeCLat, 0.0f, 0.0f));
                 fLong = sinVals.x * peakFricLong;
                 fLat = sinVals.y * peakFricLat;
-                if(Abs(VectorSingle(wDef.camberAngleRad)).x >= 1.0e-5f){
+                if(Abs(VectorSingle(wState.dynamicCamberRad)).x >= 1.0e-5f){
                     const f32 latCoord = Vector3Dot(VectorSingle(wDef.attachmentPoint), localSideAxis).x;
                     f32 cambSign = 1.0f;
                     if(latCoord < -1.0e-4f)
                         cambSign = -1.0f;
-                    fLat += 0.25f * normalLoad * Sin(VectorSingle(cambSign * wDef.camberAngleRad)).x;
+                    fLat += 0.25f * normalLoad * Sin(VectorSingle(cambSign * wState.dynamicCamberRad)).x;
                 }
                 f32 rollDir = 0.0f;
                 if(vLong > 0.0f)
@@ -1973,6 +2182,97 @@ class VehicleController{
             const VectorSingle wheelRot = VectorSingle(this.m_wheelRots[i]);
             const b8 useTrailer = wDef.attachedToTrailer && hasTrailer;
 
+            wState.sidewallHit = false;
+            wState.sidewallPenetration = 0.0f;
+            wState.sidewallNormal = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            if(wDef.sidewallStiffness > 0.0f && !(wDef.attachedToTrailer && !hasTrailer)){
+                BodyId swOwnerBody = this.chassisBodyId;
+                BodyId swOtherIgnore = this.trailerBodyId;
+                VectorSingle swOwnerCenter = chassisCenter;
+                VectorSingle swOwnerLinVel = chassisLinVel;
+                VectorSingle swOwnerAngVel = chassisAngVel;
+                f32 swOwnerMass = chassisMass;
+                if(useTrailer){
+                    swOwnerBody = this.trailerBodyId;
+                    swOtherIgnore = this.chassisBodyId;
+                    swOwnerCenter = trailerCenter;
+                    swOwnerLinVel = trailerLinVel;
+                    swOwnerAngVel = trailerAngVel;
+                    swOwnerMass = trailerMass;
+                }
+                const VectorSingle hubPosSw = attachW + suspDirW * wState.suspensionLength;
+                const VectorSingle axleW = SafeNormalizeVec3(Vector3Rotate(VectorSingle(this.m_axleAxisNorm[i]), wheelRot), chassisSide);
+                const f32 halfWidth = 0.5f * Max(0.05f, wDef.wheelWidth);
+                const b8 hasSwOther = swOtherIgnore.valid() && world.isValidBody(swOtherIgnore);
+                const u32 swOtherIdx = swOtherIgnore.index;
+                const Span<Shape> swShapes = world.m_shapes;
+                f32 bestPen = 0.0f;
+                VectorSingle bestN(0.0f);
+                ShapeId bestShape;
+                for(i32 dirSign = -1; dirSign <= 1; dirSign += 2){
+                    const VectorSingle rayDir = axleW * cast<f32>(dirSign);
+                    RayCastInput swRay;
+                    swRay.origin = f32x4(hubPosSw, 0.0f);
+                    swRay.translation = f32x4(rayDir * halfWidth, 0.0f);
+                    swRay.filter = this.queryFilter;
+                    swRay.ignoreBodyId = swOwnerBody;
+                    RayCastHit swHit;
+                    if(hasSwOther){
+                        swHit = world.rayCastClosest(
+                            swRay,
+                            lambda[in swShapes, in swOtherIdx](in ShapeId sId) -> b8{
+                                return !(sId.index < swShapes.size() && swShapes[sId.index].bodyId == swOtherIdx);
+                            }
+                        );
+                    }
+                    else{
+                        swHit = world.rayCastClosest(swRay);
+                    }
+                    if(swHit.hit){
+                        const f32 pen = halfWidth * (1.0f - swHit.fraction);
+                        if(pen > bestPen){
+                            bestPen = pen;
+                            bestN = SafeNormalizeVec3(VectorSingle(swHit.normal), -rayDir);
+                            bestShape = swHit.shapeId;
+                        }
+                    }
+                }
+                if(bestPen > 1.0e-5f){
+                    wState.sidewallHit = true;
+                    wState.sidewallPenetration = bestPen;
+                    wState.sidewallNormal = f32x4(bestN, 0.0f);
+                    VectorSingle hitVel(0.0f);
+                    BodyId hitDynBody;
+                    if(bestShape.valid() && world.isValidShape(bestShape)){
+                        in Shape hs = world.m_shapes[bestShape.index];
+                        if(hs.bodyId < world.m_bodies.size() && world.m_bodies[hs.bodyId].alive){
+                            in Body hb = world.m_bodies[hs.bodyId];
+                            if(hb.setIndex < world.m_solverSets.size() && hb.localIndex < world.m_solverSets[hb.setIndex].sims.size()){
+                                in SolverSet hss = world.m_solverSets[hb.setIndex];
+                                hitVel = VectorSingle(hss.states[hb.localIndex].linearVelocity) + Cross(VectorSingle(hss.states[hb.localIndex].angularVelocity), hubPosSw - hss.sims[hb.localIndex].center());
+                                if(hb.type == BodyType::Dynamic && hss.sims[hb.localIndex].invMass() > 0.0f)
+                                    hitDynBody = world.makeBodyId(hs.bodyId);
+                            }
+                        }
+                    }
+                    const VectorSingle ownerHubVel = swOwnerLinVel + Cross(swOwnerAngVel, hubPosSw - swOwnerCenter);
+                    const f32 vIntoWall = Vector3Dot(hitVel - ownerHubVel, bestN).x;
+                    const f32 swForceMag = Max(0.0f, wDef.sidewallStiffness * bestPen + 0.08f * wDef.sidewallStiffness * vIntoWall);
+                    const f32 maxSwImp = Max(1.0f, swOwnerMass) * 20.0f;
+                    const f32 swImpMag = Min(swForceMag * dt, maxSwImp);
+                    if(swImpMag > 1.0e-6f){
+                        const VectorSingle swImp = bestN * swImpMag;
+                        world.applyLinearImpulseAtPoint(swOwnerBody, swImp, hubPosSw, true);
+                        if(!useTrailer){
+                            outSubImpLin = outSubImpLin + swImp;
+                            outSubImpAng = outSubImpAng + Cross(hubPosSw - swOwnerCenter, swImp);
+                        }
+                        if(hitDynBody.valid())
+                            world.applyLinearImpulseAtPoint(hitDynBody, -swImp, hubPosSw, true);
+                    }
+                }
+            }
+
             if(wState.isGrounded && !(wDef.attachedToTrailer && !hasTrailer)){
                 BodyId ownerBodyId = this.chassisBodyId;
                 VectorSingle ownerCenter = chassisCenter;
@@ -2065,7 +2365,21 @@ class VehicleController{
             outSubImpLin = outSubImpLin + aeroImp;
         }
 
-        if(hasTrailer && (driverBrakeInput > 0.0f || input.handbrake > 0.0f) && this.engine.trailerBrakeForce > 0.0f && trailerInvMass > 0.0f){
+        u32 trailerWheelCount = 0u;
+        u32 trailerGroundedCount = 0u;
+        b8 hasTrailerWheelBrakes = false;
+        for(usize i = 0u; i < wheelCount; ++i){
+            in VehicleWheelDef twDef = this.wheelDefs[i];
+            if(twDef.attachedToTrailer){
+                ++trailerWheelCount;
+                if(this.wheelStates[i].isGrounded)
+                    ++trailerGroundedCount;
+                if(twDef.maxBrakeTorque > 0.0f || (twDef.handbrakeAffected && twDef.maxHandbrakeTorque > 0.0f))
+                    hasTrailerWheelBrakes = true;
+            }
+        }
+        const b8 allowTrailerFallbackBrake = (trailerWheelCount == 0u) || (trailerGroundedCount > 0u && !hasTrailerWheelBrakes);
+        if(hasTrailer && allowTrailerFallbackBrake && (driverBrakeInput > 0.0f || input.handbrake > 0.0f) && this.engine.trailerBrakeForce > 0.0f && trailerInvMass > 0.0f){
             const f32 brakeLevel = Max(driverBrakeInput, Clamp(input.handbrake, 0.0f, 1.0f));
             const VectorSingle trHorizVel = trailerLinVel - worldUp * Vector3Dot(trailerLinVel, worldUp).x;
             const f32 hSpSq = Vector3LengthSq(trHorizVel).x;
@@ -2240,7 +2554,7 @@ class VehicleController{
         this.updateWheelWorldTransformsWithTrailer(world, initChassisXf);
     }
 
-    public void applyWheelAndWindEnvironment(mut PhysicsWorld world, in PhysicsEnvironment env, in f32 dt){
+    public void applyWheelAndWindEnvironment(mut PhysicsWorld world, mut PhysicsEnvironment env, in f32 dt){
         if(dt <= 0.0f || this.wheelDefs.empty())
             return;
         VectorSingle accumWind(0.0f);
@@ -2309,6 +2623,15 @@ class VehicleController{
                 }
             }
 
+            Vector<f32> wheelSubMaxFrac;
+            Vector<f32x4> wheelSubWPos;
+            Vector<f32x4> wheelSubWVel;
+            Vector<f32> wheelSubMass;
+            wheelSubMaxFrac.assign(wCnt, 0.0f);
+            wheelSubWPos.resize(wCnt);
+            wheelSubWVel.resize(wCnt);
+            wheelSubMass.assign(wCnt, 0.0f);
+
             for(usize fi = 0u; fi < env.fluids.size(); ++fi){
                 in FluidVolume fv = env.fluids[fi];
                 if(!fv.enabled || !ShouldCollideFilters(this.queryFilter, fv.filter))
@@ -2355,14 +2678,26 @@ class VehicleController{
                             const VectorSingle netForce = buoyF - vRel * dragScale;
                             if(Vector3LengthSq(netForce).x > 1.0e-8f)
                                 world.applyForceAtPoint(ownerIds[oi], netForce, wPos, true);
+                            if(subFrac > wheelSubMaxFrac[wi]){
+                                wheelSubMaxFrac[wi] = subFrac;
+                                wheelSubWPos[wi] = f32x4(wPos, 0.0f);
+                                wheelSubWVel[wi] = f32x4(wVel, 0.0f);
+                                wheelSubMass[wi] = wheelShareMass * subFrac;
+                            }
                         }
                     }
+                }
+            }
+            for(usize wi = 0u; wi < wCnt; ++wi){
+                if(wheelSubMaxFrac[wi] > 1.0e-4f){
+                    const f32 wr = Max(0.05f, this.wheelDefs[wi].wheelRadius);
+                    env.disturbFluidAndEmitSplash(VectorSingle(wheelSubWPos[wi]), VectorSingle(wheelSubWVel[wi]), wr, wheelSubMass[wi], dt);
                 }
             }
         }
     }
 
-    public void applyEnvironment(mut PhysicsWorld world, in PhysicsEnvironment env, in f32 dt){
+    public void applyEnvironment(mut PhysicsWorld world, mut PhysicsEnvironment env, in f32 dt){
         if(dt <= 0.0f || !this.chassisBodyId.valid() || !world.isValidBody(this.chassisBodyId))
             return;
         this.sanitizeTrailerLink(world);

@@ -841,8 +841,8 @@ bool nwbPhysicsSubsysCollideParticleShape(
         && sp.filterData.w != NWB_PHYSICS_INVALID_INDEX
         && asuint(sp.localRotationOrMeta.x) != NWB_PHYSICS_INVALID_INDEX
     ){
-        const uint nodeBase = asuint(sp.localRotationOrMeta.x);
-        const uint triBase = sp.filterData.w;
+        const uint nodeBase = sp.filterData.w;
+        const uint triBase = asuint(sp.localRotationOrMeta.x);
         const float rSqLimit = sumR * sumR;
         const float3 rVec = float3(sumR, sumR, sumR);
         const float3 qMin = lp - rVec;

@@ -855,6 +855,7 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
         const uint colPoseSlot = g_NwbPhysicsPushConstants.slots0.z;
         const uint toiBodySimSlot = g_NwbPhysicsPushConstants.slots0.w;
         const uint bodyMaxRadiusSlot = g_NwbPhysicsPushConstants.slots1.x;
+        const uint prevPoseSlot = g_NwbPhysicsPushConstants.slots1.y;
         const float dt = g_NwbPhysicsPushConstants.deltaTime;
 
         NwbPhysicsGpuBodySim gs;
@@ -879,8 +880,15 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
             const float4 q1 = nwbPhysicsQuatNormalize(bo.rotation);
             const float3 v1 = bo.linearVelocityFlags.xyz;
             const float3 w1 = bo.angularVelocityPad.xyz;
-            const float3 c0 = c1 - v1 * dt;
-            const float4 q0 = nwbPhysicsIntegrateDeltaQuat(q1, -w1, dt);
+            float3 c0 = c1 - v1 * dt;
+            float4 q0 = nwbPhysicsIntegrateDeltaQuat(q1, -w1, dt);
+            if(prevPoseSlot != NWB_PHYSICS_INVALID_INDEX){
+                const float4 prevPosValid = g_NwbPhysicsFloat4Buffers[prevPoseSlot][resSlot * 2u + 0u];
+                if(prevPosValid.w > 0.5f){
+                    c0 = prevPosValid.xyz;
+                    q0 = nwbPhysicsQuatNormalize(g_NwbPhysicsFloat4Buffers[prevPoseSlot][resSlot * 2u + 1u]);
+                }
+            }
             gs.positionInvMass = float4(c1, sim.positionInvMass.w);
             gs.rotation = q1;
             gs.forceLinearDamping = float4(c0, rotMaxR);
@@ -932,6 +940,11 @@ void main(uint3 dispatchThreadID : SV_DispatchThreadID, uint3 groupID : SV_Group
     else{
         bo = g_NwbPhysicsBodyOutBuffers[bodyOutSlot][idx];
         sim = g_NwbPhysicsBodySimBuffers[bodySimSlot][idx];
+        const uint prevPoseSlot = asuint(g_NwbPhysicsPushConstants.gravitySpeculative.z);
+        if(prevPoseSlot != NWB_PHYSICS_INVALID_INDEX){
+            g_NwbPhysicsFloat4Buffers[prevPoseSlot][idx * 2u + 0u] = float4(sim.positionInvMass.xyz, 1.0f);
+            g_NwbPhysicsFloat4Buffers[prevPoseSlot][idx * 2u + 1u] = nwbPhysicsQuatNormalize(sim.rotation);
+        }
         const uint preFlags = asuint(bo.linearVelocityFlags.w);
         if((preFlags & NWB_PHYSICS_BODY_FLAG_SLEEPING) != 0u
             && all(bo.linearVelocityFlags.xyz == float3(0.0f, 0.0f, 0.0f))

@@ -31,6 +31,7 @@ type EcsSoftBodyTearCallback = Func<64u, void(in EcsSoftBodyTearEvent)>;
 type EcsSoftBodyConstraintTearCallback = Func<64u, void(in EcsSoftBodyConstraintTearEvent)>;
 type EcsSoftBodyImpactCallback = Func<64u, void(in EcsSoftBodyImpactEvent)>;
 type EcsFractureEventCallback = Func<64u, void(in EcsFractureEvent)>;
+type EcsArticulationJointBreakEventCallback = Func<64u, void(in EcsArticulationJointBreakEvent)>;
 
 
 void AppendEventSpan<T>(in Span<T> src, mut Vector<T> dst){
@@ -92,6 +93,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     private Optional<EcsSoftBodyConstraintTearCallback> m_onSoftBodyConstraintTear;
     private Optional<EcsSoftBodyImpactCallback> m_onSoftBodyImpact;
     private Optional<EcsFractureEventCallback> m_onFractureEvent;
+    private Optional<EcsArticulationJointBreakEventCallback> m_onArticulationJointBreakEvent;
     private Vector<EcsBodyTransformSnapshot> m_bodyTransformSnapshots;
     private Vector<u32> m_bodyTransformSnapshotMeta;
     private Vector<EcsSlotOwner> m_bodyIndexToEntity;
@@ -234,6 +236,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_syncScratch.frameSoftBodyConstraintTearEvents.clear();
         this.m_syncScratch.frameSoftBodyImpactEvents.clear();
         this.m_syncScratch.frameFractureEvents.clear();
+        this.m_syncScratch.frameArticulationJointBreakEvents.clear();
     }
 
     private void recordBrokenJointOwnersFromWorld(){
@@ -451,6 +454,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         PublishEventSpan(this.m_syncScratch.frameSoftBodyConstraintTearEvents, world);
         PublishEventSpan(this.m_syncScratch.frameSoftBodyImpactEvents, world);
         PublishEventSpan(this.m_syncScratch.frameFractureEvents, world);
+        PublishEventSpan(this.m_syncScratch.frameArticulationJointBreakEvents, world);
         if(this.publishContinuousEventsToMessageBus()){
             PublishEventSpan(this.m_ecsBodyMoveEvents, world);
             PublishEventSpan(this.m_ecsContactPersistEvents, world);
@@ -551,6 +555,10 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         if(this.m_onFractureEvent.has_value()){
             for(usize i = 0u; i < this.m_syncScratch.frameFractureEvents.size(); ++i)
                 this.m_onFractureEvent.value()(this.m_syncScratch.frameFractureEvents[i]);
+        }
+        if(this.m_onArticulationJointBreakEvent.has_value()){
+            for(usize i = 0u; i < this.m_syncScratch.frameArticulationJointBreakEvents.size(); ++i)
+                this.m_onArticulationJointBreakEvent.value()(this.m_syncScratch.frameArticulationJointBreakEvents[i]);
         }
     }
 
@@ -683,6 +691,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     public Span<EcsSoftBodyConstraintTearEvent> ecsSoftBodyConstraintTearEvents()const{ return this.m_syncScratch.frameSoftBodyConstraintTearEvents; }
     public Span<EcsSoftBodyImpactEvent> ecsSoftBodyImpactEvents()const{ return this.m_syncScratch.frameSoftBodyImpactEvents; }
     public Span<EcsFractureEvent> ecsFractureEvents()const{ return this.m_syncScratch.frameFractureEvents; }
+    public Span<EcsArticulationJointBreakEvent> ecsArticulationJointBreakEvents()const{ return this.m_syncScratch.frameArticulationJointBreakEvents; }
 
     public void setAssetManager(mut AssetManager assetManager){
         this.m_assetManager = Optional<mut AssetManager>(assetManager);
@@ -790,6 +799,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     public void clearOnSoftBodyImpactCallback(){ this.m_onSoftBodyImpact.reset(); }
     public void setOnFractureEventCallback(in EcsFractureEventCallback cb){ this.m_onFractureEvent = cb; }
     public void clearOnFractureEventCallback(){ this.m_onFractureEvent.reset(); }
+    public void setOnArticulationJointBreakEventCallback(in EcsArticulationJointBreakEventCallback cb){ this.m_onArticulationJointBreakEvent = cb; }
+    public void clearOnArticulationJointBreakEventCallback(){ this.m_onArticulationJointBreakEvent.reset(); }
 
     public void clearEventCallbacks(){
         this.m_onContactBegin.reset();
@@ -812,6 +823,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_onSoftBodyConstraintTear.reset();
         this.m_onSoftBodyImpact.reset();
         this.m_onFractureEvent.reset();
+        this.m_onArticulationJointBreakEvent.reset();
     }
 
     public EntityID entityForBody(in BodyId bodyId)const{
@@ -2316,6 +2328,11 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.syncGpuResidentToWorld();
         PhysicsSubsystemsBundle bundle;
         bundle.environment = this.m_environmentScratch;
+        if(bundle.environment.fluids.empty() && bundle.environment.forceFields.empty() && (this.m_world.view<FluidVolumeComponent>().candidateCount() > 0u || this.m_world.view<ForceFieldComponent>().candidateCount() > 0u)){
+            CollectEcsPhysicsEnvironment(this.m_hasAnyPhysicsParents, this.m_collisionLayerMatrix, this.m_world, this.m_syncScratch, bundle.environment);
+            bundle.environment.elapsedTimeSec = this.m_environmentScratch.elapsedTimeSec;
+            bundle.environment.splashImpulseThreshold = this.m_environmentScratch.splashImpulseThreshold;
+        }
         Vector<EntityID> sortedIds;
 
         CollectSortedEntities<SoftBodyComponent>(this.m_world, sortedIds);
@@ -2381,6 +2398,24 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         for(usize fi = 0u; fi < keepFluidCbCount; ++fi)
             bundle.environment.fluids[fi].copySurfaceCallbackFrom(this.m_environmentScratch.fluids[fi]);
         this.m_environmentScratch = bundle.environment;
+        if(!bundle.environment.fluids.empty()){
+            usize restoreFluidSlot = 0u;
+            this.m_world.view<FluidVolumeComponent>().each(
+                lambda[in bundle, mut restoreFluidSlot](in EntityID entity, mut FluidVolumeComponent fvc) -> void{
+                    if(!fvc.enabled || !fvc.volume.enabled || restoreFluidSlot >= bundle.environment.fluids.size())
+                        return;
+                    in FluidVolume restoredFluid = bundle.environment.fluids[restoreFluidSlot];
+                    ++restoreFluidSlot;
+                    if(restoredFluid.hasDynamicWaveGrid()){
+                        fvc.volume.enableDynamicWaveGrid = true;
+                        fvc.volume.waveGridDimX = restoredFluid.waveGridDimX;
+                        fvc.volume.waveGridDimZ = restoredFluid.waveGridDimZ;
+                        fvc.volume.waveHeights = restoredFluid.waveHeights;
+                        fvc.volume.waveVelocities = restoredFluid.waveVelocities;
+                    }
+                }
+            );
+        }
         this.m_syncScratch.jointFastCache.clear();
         this.m_syncScratch.hierarchyCacheValid = false;
         this.m_syncScratch.mutationVersionsValid = false;

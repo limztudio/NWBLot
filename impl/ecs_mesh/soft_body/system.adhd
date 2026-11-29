@@ -138,6 +138,8 @@ class SoftBodyRuntimeMeshEntry{
     public u64 lastDeformSignature = 0u;
     public b8 pendingTopologyUpload = false;
     public b8 pendingDeformUpload = false;
+    public b8 pendingSourceMeshRetry = false;
+    public Name pendingSourceMeshName = s_NameNone;
 }
 
 
@@ -727,9 +729,36 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             xf = ResolveSoftBodyEntityWorldTransform(this.m_world, entity, this.m_localChainScratch, this.m_inheritScaleScratch, this.m_frameWorldTransformCache);
 
         const u64 deformSignature = ComputeSoftBodyDeformSignature(sbComp.softBody, xf);
-        if(entry.cpu.needsTopologyRebuild(sbComp.softBody, xf, sourceMeshName)){
+        b8 forceTopologyRebuild = false;
+        if(entry.pendingSourceMeshRetry){
+            if(sourceMeshName == s_NameNone || sourceMeshName != entry.pendingSourceMeshName){
+                entry.pendingSourceMeshRetry = false;
+                entry.pendingSourceMeshName = s_NameNone;
+            }
+            else if(this.m_sourceMeshCache.find(sourceMeshName) != this.m_sourceMeshCache.end()){
+                forceTopologyRebuild = true;
+                entry.pendingSourceMeshRetry = false;
+                entry.pendingSourceMeshName = s_NameNone;
+            }
+            else{
+                auto retryLoaded = LoadTypedAssetSync<Mesh>(this.m_assetManager, sourceMeshName, s_SoftBodyAssetOwnerName);
+                if(retryLoaded.has_value()){
+                    SoftBodyCachedSourceMesh retrySrc;
+                    ExtractSoftBodyCachedSourceMesh(retryLoaded.value().deref(), retrySrc);
+                    if(!retrySrc.positions.empty()){
+                        this.m_sourceMeshCache.insert_or_assign(sourceMeshName, retrySrc);
+                        forceTopologyRebuild = true;
+                        entry.pendingSourceMeshRetry = false;
+                        entry.pendingSourceMeshName = s_NameNone;
+                    }
+                }
+            }
+        }
+        if(forceTopologyRebuild || entry.cpu.needsTopologyRebuild(sbComp.softBody, xf, sourceMeshName)){
             this.m_gpuOverrides.erase(entity);
             b8 rebuilt = false;
+            entry.pendingSourceMeshRetry = false;
+            entry.pendingSourceMeshName = s_NameNone;
             if(sourceMeshName != s_NameNone){
                 const auto cacheIt = this.m_sourceMeshCache.find(sourceMeshName);
                 if(cacheIt != this.m_sourceMeshCache.end()){
@@ -746,10 +775,18 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
                         }
                         else{
                             rebuilt = entry.cpu.rebuildTopology(sbComp.softBody, xf, sourceMeshName);
+                            if(rebuilt){
+                                entry.pendingSourceMeshRetry = true;
+                                entry.pendingSourceMeshName = sourceMeshName;
+                            }
                         }
                     }
                     else{
                         rebuilt = entry.cpu.rebuildTopology(sbComp.softBody, xf, sourceMeshName);
+                        if(rebuilt){
+                            entry.pendingSourceMeshRetry = true;
+                            entry.pendingSourceMeshName = sourceMeshName;
+                        }
                     }
                 }
             }
@@ -763,6 +800,8 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
                 entry.gpu.reset();
                 entry.pendingTopologyUpload = false;
                 entry.pendingDeformUpload = false;
+                entry.pendingSourceMeshRetry = false;
+                entry.pendingSourceMeshName = s_NameNone;
                 return;
             }
 
@@ -796,6 +835,11 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
                     const Name baseName = this.resolveEntityBaseName(entity, sourceMeshName);
                     if(CreateSoftBodyEntryGpuBuffers(this.m_graphics, entity, baseName, entry.cpu, entry.gpu)){
                         entry.pendingTopologyUpload = true;
+                        entry.pendingDeformUpload = false;
+                    }
+                    else{
+                        entry.gpu.reset();
+                        entry.pendingTopologyUpload = false;
                         entry.pendingDeformUpload = false;
                     }
                 }

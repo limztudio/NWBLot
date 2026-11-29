@@ -2075,9 +2075,12 @@ class CompoundSubShape{
     public f32x4 geom0(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 geom1(0.0f, 0.0f, 0.0f, 0.0f);
     public SurfaceMaterial material;
+    public Filter filter;
+    public u64 userData = 0u;
     public u32 geometryIndex = s_NullIndex;
     public f32 density = 1.0f;
     public ShapeType type = ShapeType::Sphere;
+    public b8 overrideFilter = false;
 
     public SphereShape sphereShape()const{
         SphereShape s;
@@ -2858,6 +2861,208 @@ MassData ComputeSdfMass(in SdfShape sdf, in f32 density){
         VectorSingle(clampedDiag.x, cxy, cxz, 0.0f),
         VectorSingle(cxy, clampedDiag.y, cyz, 0.0f),
         VectorSingle(cxz, cyz, clampedDiag.z, 0.0f)
+    );
+    return outMass;
+}
+
+MassData ComputeMeshMass(in MeshShape mesh, in f32 density){
+    MassData outMass;
+    if(mesh.triangles.empty() || !IsFinite(VectorSingle(density)) || density <= 0.0f)
+        return outMass;
+
+    const VectorSingle refPoint = VectorSingle(mesh.triangles[0u].v0, 0.0f);
+    const f32 r = Max(0.0f, mesh.radius());
+    f32 volume6 = 0.0f;
+    VectorSingle comAccum(0.0f);
+    f32 ixx = 0.0f;
+    f32 iyy = 0.0f;
+    f32 izz = 0.0f;
+    f32 ixy = 0.0f;
+    f32 ixz = 0.0f;
+    f32 iyz = 0.0f;
+
+    if(mesh.isClosed()){
+        for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
+            in MeshTriangle tri = mesh.triangles[ti];
+            const VectorSingle v0 = VectorSingle(tri.v0, 0.0f) - refPoint;
+            const VectorSingle v1 = VectorSingle(tri.v1, 0.0f) - refPoint;
+            const VectorSingle v2 = VectorSingle(tri.v2, 0.0f) - refPoint;
+            const f32 det = Vector3Dot(v0, Cross(v1, v2)).x;
+            volume6 += det;
+            comAccum = comAccum + (v0 + v1 + v2) * (0.25f * det);
+
+            const f32 intx = v0.x * v0.x + v1.x * v1.x + v2.x * v2.x + v0.x * v1.x + v1.x * v2.x + v2.x * v0.x;
+            const f32 inty = v0.y * v0.y + v1.y * v1.y + v2.y * v2.y + v0.y * v1.y + v1.y * v2.y + v2.y * v0.y;
+            const f32 intz = v0.z * v0.z + v1.z * v1.z + v2.z * v2.z + v0.z * v1.z + v1.z * v2.z + v2.z * v0.z;
+            const f32 scale = det / 60.0f;
+            ixx += scale * (inty + intz);
+            iyy += scale * (intx + intz);
+            izz += scale * (intx + inty);
+            ixy -= scale * (2.0f * v0.x * v0.y + 2.0f * v1.x * v1.y + 2.0f * v2.x * v2.y + v0.x * v1.y + v1.x * v0.y + v1.x * v2.y + v2.x * v1.y + v2.x * v0.y + v0.x * v2.y) * 0.5f;
+            ixz -= scale * (2.0f * v0.x * v0.z + 2.0f * v1.x * v1.z + 2.0f * v2.x * v2.z + v0.x * v1.z + v1.x * v0.z + v1.x * v2.z + v2.x * v1.z + v2.x * v0.z + v0.x * v2.z) * 0.5f;
+            iyz -= scale * (2.0f * v0.y * v0.z + 2.0f * v1.y * v1.z + 2.0f * v2.y * v2.z + v0.y * v1.z + v1.y * v0.z + v1.y * v2.z + v2.y * v1.z + v2.y * v0.z + v0.y * v2.z) * 0.5f;
+        }
+    }
+
+    const f32 absVol6 = Abs(VectorSingle(volume6)).x;
+    if(mesh.isClosed() && absVol6 > 1.0e-12f){
+        f32 signW = 1.0f;
+        if(volume6 < 0.0f)
+            signW = -1.0f;
+        const f32 coreMass = density * (absVol6 / 6.0f);
+        const VectorSingle coreLocalCom = (comAccum * signW) / absVol6;
+        const VectorSingle coreWorldCom = refPoint + coreLocalCom;
+
+        f32 rxx = density * ixx * signW;
+        f32 ryy = density * iyy * signW;
+        f32 rzz = density * izz * signW;
+        f32 rxy = density * ixy * signW;
+        f32 rxz = density * ixz * signW;
+        f32 ryz = density * iyz * signW;
+        f32 totalMass = coreMass;
+        VectorSingle totalWeightedCom = coreWorldCom * coreMass;
+
+        if(r > 0.0f){
+            const f32 halfR = 0.5f * r;
+            const f32 slabDiag = (1.0f / 12.0f) * r * r;
+            for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
+                in MeshTriangle tri = mesh.triangles[ti];
+                const VectorSingle v0 = VectorSingle(tri.v0, 0.0f);
+                const VectorSingle v1 = VectorSingle(tri.v1, 0.0f);
+                const VectorSingle v2 = VectorSingle(tri.v2, 0.0f);
+                const VectorSingle cr = Cross(VectorSingle(v1 - v0, 0.0f), VectorSingle(v2 - v0, 0.0f)) * signW;
+                const f32 twiceArea = Vector3Length(cr).x;
+                if(twiceArea > 1.0e-10f){
+                    const f32 dm = density * (0.5f * twiceArea * r);
+                    const VectorSingle triN = cr * (1.0f / twiceArea);
+                    const VectorSingle scWorld = (v0 + v1 + v2) * (1.0f / 3.0f) + triN * halfR;
+                    const VectorSingle sc = VectorSingle(scWorld - refPoint, 0.0f);
+                    totalMass += dm;
+                    totalWeightedCom = totalWeightedCom + scWorld * dm;
+                    rxx += dm * (sc.y * sc.y + sc.z * sc.z + slabDiag);
+                    ryy += dm * (sc.x * sc.x + sc.z * sc.z + slabDiag);
+                    rzz += dm * (sc.x * sc.x + sc.y * sc.y + slabDiag);
+                    rxy -= dm * sc.x * sc.y;
+                    rxz -= dm * sc.x * sc.z;
+                    ryz -= dm * sc.y * sc.z;
+                }
+            }
+        }
+
+        const VectorSingle finalWorldCom = totalWeightedCom / totalMass;
+        const VectorSingle finalLocalCom = VectorSingle(finalWorldCom - refPoint, 0.0f);
+        const f32 cxx = Max(1.0e-6f, rxx - totalMass * (finalLocalCom.y * finalLocalCom.y + finalLocalCom.z * finalLocalCom.z));
+        const f32 cyy = Max(1.0e-6f, ryy - totalMass * (finalLocalCom.x * finalLocalCom.x + finalLocalCom.z * finalLocalCom.z));
+        const f32 czz = Max(1.0e-6f, rzz - totalMass * (finalLocalCom.x * finalLocalCom.x + finalLocalCom.y * finalLocalCom.y));
+        const f32 cxy = rxy + totalMass * finalLocalCom.x * finalLocalCom.y;
+        const f32 cxz = rxz + totalMass * finalLocalCom.x * finalLocalCom.z;
+        const f32 cyz = ryz + totalMass * finalLocalCom.y * finalLocalCom.z;
+        outMass.setCenterMass(finalWorldCom, totalMass);
+        outMass.inertia = Mat3(
+            VectorSingle(cxx, cxy, cxz, 0.0f),
+            VectorSingle(cxy, cyy, cyz, 0.0f),
+            VectorSingle(cxz, cyz, czz, 0.0f)
+        );
+        return outMass;
+    }
+
+    const f32 shellThickness = Max(2.0f * r, 0.02f);
+    const f32 slabDiag = (1.0f / 12.0f) * shellThickness * shellThickness;
+    f32 totalMass = 0.0f;
+    VectorSingle weightedCom(0.0f);
+    for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
+        in MeshTriangle tri = mesh.triangles[ti];
+        const VectorSingle v0 = VectorSingle(tri.v0, 0.0f) - refPoint;
+        const VectorSingle v1 = VectorSingle(tri.v1, 0.0f) - refPoint;
+        const VectorSingle v2 = VectorSingle(tri.v2, 0.0f) - refPoint;
+        const f32 twiceArea = Vector3Length(Cross(VectorSingle(v1 - v0, 0.0f), VectorSingle(v2 - v0, 0.0f))).x;
+        if(twiceArea <= 1.0e-10f)
+            continue;
+        const f32 dm = density * (0.5f * twiceArea * shellThickness);
+        const VectorSingle sc = (v0 + v1 + v2) * (1.0f / 3.0f);
+        const VectorSingle triCov = (v0 * v0 + v1 * v1 + v2 * v2 + v0 * v1 + v1 * v2 + v2 * v0) * (1.0f / 6.0f);
+        const f32 triCovXY = (2.0f * v0.x * v0.y + 2.0f * v1.x * v1.y + 2.0f * v2.x * v2.y + v0.x * v1.y + v1.x * v0.y + v1.x * v2.y + v2.x * v1.y + v2.x * v0.y + v0.x * v2.y) * (1.0f / 12.0f);
+        const f32 triCovXZ = (2.0f * v0.x * v0.z + 2.0f * v1.x * v1.z + 2.0f * v2.x * v2.z + v0.x * v1.z + v1.x * v0.z + v1.x * v2.z + v2.x * v1.z + v2.x * v0.z + v0.x * v2.z) * (1.0f / 12.0f);
+        const f32 triCovYZ = (2.0f * v0.y * v0.z + 2.0f * v1.y * v1.z + 2.0f * v2.y * v2.z + v0.y * v1.z + v1.y * v0.z + v1.y * v2.z + v2.y * v1.z + v2.y * v0.z + v0.y * v2.z) * (1.0f / 12.0f);
+        totalMass += dm;
+        weightedCom = weightedCom + (refPoint + sc) * dm;
+        ixx += dm * (triCov.y + triCov.z + slabDiag);
+        iyy += dm * (triCov.x + triCov.z + slabDiag);
+        izz += dm * (triCov.x + triCov.y + slabDiag);
+        ixy -= dm * triCovXY;
+        ixz -= dm * triCovXZ;
+        iyz -= dm * triCovYZ;
+    }
+
+    if(totalMass <= 0.0f)
+        return outMass;
+    const VectorSingle finalWorldCom = weightedCom / totalMass;
+    const VectorSingle finalLocalCom = VectorSingle(finalWorldCom - refPoint, 0.0f);
+    const f32 cxx = Max(1.0e-6f, ixx - totalMass * (finalLocalCom.y * finalLocalCom.y + finalLocalCom.z * finalLocalCom.z));
+    const f32 cyy = Max(1.0e-6f, iyy - totalMass * (finalLocalCom.x * finalLocalCom.x + finalLocalCom.z * finalLocalCom.z));
+    const f32 czz = Max(1.0e-6f, izz - totalMass * (finalLocalCom.x * finalLocalCom.x + finalLocalCom.y * finalLocalCom.y));
+    const f32 cxy = ixy + totalMass * finalLocalCom.x * finalLocalCom.y;
+    const f32 cxz = ixz + totalMass * finalLocalCom.x * finalLocalCom.z;
+    const f32 cyz = iyz + totalMass * finalLocalCom.y * finalLocalCom.z;
+    outMass.setCenterMass(finalWorldCom, totalMass);
+    outMass.inertia = Mat3(
+        VectorSingle(cxx, cxy, cxz, 0.0f),
+        VectorSingle(cxy, cyy, cyz, 0.0f),
+        VectorSingle(cxz, cyz, czz, 0.0f)
+    );
+    return outMass;
+}
+
+MassData ComputeChainMass(in ChainShape chain, in f32 density){
+    MassData outMass;
+    if(!chain.isValid() || !IsFinite(VectorSingle(density)) || density <= 0.0f)
+        return outMass;
+    const usize segCount = chain.segmentCount();
+    const usize vCount = chain.vertices.size();
+    f32 totalMass = 0.0f;
+    VectorSingle weightedCenter(0.0f);
+    f32 r00 = 0.0f;
+    f32 r11 = 0.0f;
+    f32 r22 = 0.0f;
+    f32 r01 = 0.0f;
+    f32 r02 = 0.0f;
+    f32 r12 = 0.0f;
+
+    for(usize si = 0u; si < segCount; ++si){
+        const VectorSingle p1(chain.vertices[si], 0.0f);
+        const VectorSingle p2(chain.vertices[(si + 1u) % vCount], 0.0f);
+        SegmentShape seg;
+        seg.point1Radius = f32x4(p1.x, p1.y, p1.z, Max(chain.radius, 0.0f));
+        seg.point2Meta = f32x4(p2.x, p2.y, p2.z, 0.0f);
+        const MassData md = ComputeSegmentMass(seg, density);
+        const f32 m = md.mass();
+        if(m <= 0.0f)
+            continue;
+        const VectorSingle sc = md.center();
+        totalMass += m;
+        weightedCenter = weightedCenter + sc * m;
+        r00 += md.inertia.row0.x + m * (sc.y * sc.y + sc.z * sc.z);
+        r11 += md.inertia.row1.y + m * (sc.x * sc.x + sc.z * sc.z);
+        r22 += md.inertia.row2.z + m * (sc.x * sc.x + sc.y * sc.y);
+        r01 += md.inertia.row0.y - m * sc.x * sc.y;
+        r02 += md.inertia.row0.z - m * sc.x * sc.z;
+        r12 += md.inertia.row1.z - m * sc.y * sc.z;
+    }
+
+    if(totalMass <= 0.0f)
+        return outMass;
+    const VectorSingle localCom = weightedCenter / totalMass;
+    const f32 cxx = Max(1.0e-6f, r00 - totalMass * (localCom.y * localCom.y + localCom.z * localCom.z));
+    const f32 cyy = Max(1.0e-6f, r11 - totalMass * (localCom.x * localCom.x + localCom.z * localCom.z));
+    const f32 czz = Max(1.0e-6f, r22 - totalMass * (localCom.x * localCom.x + localCom.y * localCom.y));
+    const f32 cxy = r01 + totalMass * localCom.x * localCom.y;
+    const f32 cxz = r02 + totalMass * localCom.x * localCom.z;
+    const f32 cyz = r12 + totalMass * localCom.y * localCom.z;
+    outMass.setCenterMass(localCom, totalMass);
+    outMass.inertia = Mat3(
+        VectorSingle(cxx, cxy, cxz, 0.0f),
+        VectorSingle(cxy, cyy, cyz, 0.0f),
+        VectorSingle(cxz, cyz, czz, 0.0f)
     );
     return outMass;
 }

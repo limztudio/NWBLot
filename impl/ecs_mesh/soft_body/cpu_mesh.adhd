@@ -487,6 +487,11 @@ class SoftBodyRuntimeMeshCpuState{
             this.m_renderVertToSourcePos.reserve(srcVertCount);
             renderTriangles.reserve(srcTriCount * 3u + 3u);
 
+            const usize tetCount = sb.volumeConstraints.size();
+            const b8 checkTearGap = (sb.topologyVersion > 0u && sb.tearStrainThreshold > 1.0f);
+            const f32 maxStretchScale = Max(2.0f, 1.0f + sb.tearStrainThreshold);
+            const f32 maxStretchSq = maxStretchScale * maxStretchScale;
+            const VectorSingle absScale(Abs(VectorSingle(xf.scale, 0.0f)), 0.0f);
             for(usize ti = 0u; ti < srcTriCount; ++ti){
                 const usize base = ti * 3u;
                 Array<usize, 3u> cOrder;
@@ -497,11 +502,74 @@ class SoftBodyRuntimeMeshCpuState{
                     cOrder[1u] = base + 2u;
                     cOrder[2u] = base + 1u;
                 }
+                const u32 sp0 = src.triPosIndices[cOrder[0u]];
+                const u32 sp1 = src.triPosIndices[cOrder[1u]];
+                const u32 sp2 = src.triPosIndices[cOrder[2u]];
+                if(cast<usize>(sp0) >= srcVertCount || cast<usize>(sp1) >= srcVertCount || cast<usize>(sp2) >= srcVertCount)
+                    continue;
+                in SoftBodyTetBindWeight bw0 = sb.cageBinding.bindings[cast<usize>(sp0)];
+                in SoftBodyTetBindWeight bw1 = sb.cageBinding.bindings[cast<usize>(sp1)];
+                in SoftBodyTetBindWeight bw2 = sb.cageBinding.bindings[cast<usize>(sp2)];
+                if(cast<usize>(bw0.tetIndex) >= tetCount || cast<usize>(bw1.tetIndex) >= tetCount || cast<usize>(bw2.tetIndex) >= tetCount)
+                    continue;
+                if(checkTearGap){
+                    Array<SoftBodyTetBindWeight, 3u> triBws;
+                    triBws[0u] = bw0;
+                    triBws[1u] = bw1;
+                    triBws[2u] = bw2;
+                    Array<u32, 3u> triSps;
+                    triSps[0u] = sp0;
+                    triSps[1u] = sp1;
+                    triSps[2u] = sp2;
+                    Array<f32x4, 3u> defPos;
+                    b8 validDef = true;
+                    for(usize k = 0u; k < 3u; ++k){
+                        in SoftBodyVolumeConstraint vc = sb.volumeConstraints[triBws[k].tetIndex];
+                        if(vc.p0 >= particleCount || vc.p1 >= particleCount || vc.p2 >= particleCount || vc.p3 >= particleCount){
+                            validDef = false;
+                            break;
+                        }
+                        const f32x4 w = triBws[k].baryWeights;
+                        defPos[k] = f32x4(
+                            VectorSingle(sb.particles[vc.p0].position) * w.x
+                            + VectorSingle(sb.particles[vc.p1].position) * w.y
+                            + VectorSingle(sb.particles[vc.p2].position) * w.z
+                            + VectorSingle(sb.particles[vc.p3].position) * w.w,
+                            0.0f
+                        );
+                    }
+                    if(!validDef)
+                        continue;
+                    b8 splitGap = false;
+                    for(usize ek = 0u; ek < 3u; ++ek){
+                        const usize nk = (ek + 1u) % 3u;
+                        in SoftBodyVolumeConstraint vcA = sb.volumeConstraints[triBws[ek].tetIndex];
+                        in SoftBodyVolumeConstraint vcB = sb.volumeConstraints[triBws[nk].tetIndex];
+                        const b8 sharesParticle =
+                            vcA.p0 == vcB.p0 || vcA.p0 == vcB.p1 || vcA.p0 == vcB.p2 || vcA.p0 == vcB.p3
+                            || vcA.p1 == vcB.p0 || vcA.p1 == vcB.p1 || vcA.p1 == vcB.p2 || vcA.p1 == vcB.p3
+                            || vcA.p2 == vcB.p0 || vcA.p2 == vcB.p1 || vcA.p2 == vcB.p2 || vcA.p2 == vcB.p3
+                            || vcA.p3 == vcB.p0 || vcA.p3 == vcB.p1 || vcA.p3 == vcB.p2 || vcA.p3 == vcB.p3;
+                        if(sharesParticle)
+                            continue;
+                        const f32x3u rpA = src.positions[triSps[ek]];
+                        const f32x3u rpB = src.positions[triSps[nk]];
+                        VectorSingle rDiff(rpA.x - rpB.x, rpA.y - rpB.y, rpA.z - rpB.z, 0.0f);
+                        if(worldBaked)
+                            rDiff = rDiff * absScale;
+                        const f32 restSq = Max(1.0e-8f, Vector3LengthSq(rDiff).x);
+                        const f32 defSq = Vector3LengthSq(VectorSingle(defPos[ek]) - VectorSingle(defPos[nk])).x;
+                        if(defSq > maxStretchSq * restSq){
+                            splitGap = true;
+                            break;
+                        }
+                    }
+                    if(splitGap)
+                        continue;
+                }
                 for(usize k = 0u; k < 3u; ++k){
                     const usize slot = cOrder[k];
                     const u32 spIdx = src.triPosIndices[slot];
-                    if(cast<usize>(spIdx) >= srcVertCount)
-                        continue;
                     const u32 rv = this.resolveOrInsertRenderVertex(
                         spIdx,
                         src.triCornerUv0[slot],
@@ -757,6 +825,15 @@ class SoftBodyRuntimeMeshCpuState{
 
         const usize renderVertCount = this.uv0.size();
         this.positions.resize(renderVertCount);
+        if(useCage && !this.emptySurfaceSentinel){
+            const usize srcPosCount = src.positions.size();
+            const usize mapCount = Min(renderVertCount, this.m_renderVertToSourcePos.size());
+            for(usize rv = 0u; rv < mapCount; ++rv){
+                const usize spIdx = cast<usize>(this.m_renderVertToSourcePos[rv]);
+                if(spIdx < srcPosCount)
+                    this.positions[rv] = src.positions[spIdx];
+            }
+        }
         this.normals.assign(renderVertCount, MakeHalf4U(0.0f, 1.0f, 0.0f, 0.0f));
         this.tangents.assign(renderVertCount, MakeHalf4U(1.0f, 0.0f, 0.0f, 1.0f));
 

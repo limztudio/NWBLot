@@ -21,7 +21,8 @@ const u16 s_CharCtrlFlagEnableGroundFriction = 0x0080u;
 const u16 s_CharCtrlFlagEnableRotationalSweep = 0x0100u;
 const u16 s_CharCtrlFlagEnableGravityAndSlopeSlide = 0x0200u;
 const u16 s_CharCtrlFlagInheritPlatformVelocity = 0x0400u;
-const u16 s_CharCtrlAllFlagsMask = 0x07ffu;
+const u16 s_CharCtrlFlagEnableAirborneStepUp = 0x0800u;
+const u16 s_CharCtrlAllFlagsMask = 0x0fffu;
 
 const u8 s_VehicleCompFlagEnabled = 0x01u;
 const u8 s_VehicleCompFlagWriteBackToSkeleton = 0x02u;
@@ -38,20 +39,24 @@ const u8 s_RagdollCompAllFlagsMask = 0x3fu;
 const u8 s_FluidFlagVolumeEnabled = 0x01u;
 const u8 s_FluidFlagComponentEnabled = 0x02u;
 const u8 s_FluidFlagEnableDynamicWaveGrid = 0x04u;
-const u8 s_FluidAllFlagsMask = 0x07u;
+const u8 s_FluidFlagOpenWaveBoundaries = 0x08u;
+const u8 s_FluidAllFlagsMask = 0x0fu;
 
 const u8 s_ForceFieldFlagUseBounds = 0x01u;
 const u8 s_ForceFieldFlagFieldEnabled = 0x02u;
 const u8 s_ForceFieldFlagComponentEnabled = 0x04u;
 const u8 s_ForceFieldFlagEnableOcclusion = 0x08u;
-const u8 s_ForceFieldAllFlagsMask = 0x0fu;
+const u8 s_ForceFieldFlagHasExplicitCenter = 0x10u;
+const u8 s_ForceFieldAllFlagsMask = 0x1fu;
 
 const u8 s_ArticulationCompFlagEnabled = 0x01u;
 const u8 s_ArticulationCompFlagAutoGenerateFromSkeleton = 0x02u;
 const u8 s_ArticulationCompFlagDriveFromSkeleton = 0x04u;
 const u8 s_ArticulationCompFlagWriteBackToSkeleton = 0x08u;
 const u8 s_ArticulationCompFlagWriteBackLinkTransforms = 0x10u;
-const u8 s_ArticulationCompAllFlagsMask = 0x1fu;
+const u8 s_ArticulationCompFlagEnableIk = 0x20u;
+const u8 s_ArticulationCompFlagIkEnforceLimits = 0x40u;
+const u8 s_ArticulationCompAllFlagsMask = 0x7fu;
 
 const u8 s_SoftBodyCompFlagEnabled = 0x01u;
 const u8 s_SoftBodyCompAllFlagsMask = 0x01u;
@@ -65,7 +70,8 @@ const u16 s_FractureCompFlagSpawnDetachedChunkEntities = 0x0020u;
 const u16 s_FractureCompFlagGenerateChunkVisualMeshes = 0x0040u;
 const u16 s_FractureCompFlagEnabled = 0x0080u;
 const u16 s_FractureCompFlagHasCustomHullPayload = 0x0100u;
-const u16 s_FractureCompAllFlagsMask = 0x01ffu;
+const u16 s_FractureCompFlagEnableStructuralStability = 0x0200u;
+const u16 s_FractureCompAllFlagsMask = 0x03ffu;
 
 const u8 s_GpuExportFlagEnabled = 0x01u;
 
@@ -76,6 +82,8 @@ class CharacterControllerComponentBinary{
     public f32x4 boxHalfExtents(0.35f, 0.9f, 0.35f, 0.0f);
     public f32x4 customShapeScale(1.0f, 1.0f, 1.0f, 0.0f);
     public NameHash collisionLayerHash;
+    public NameHash customHullAssetHash;
+    public NameHash customCompoundAssetHash;
     public PhysicsFilterBinary filter;
     public f32 radius = 0.35f;
     public f32 halfHeight = 0.55f;
@@ -95,7 +103,8 @@ class CharacterControllerComponentBinary{
     public u16 flags = 0u;
     public u8 shapeType = 0u;
     public u8 reserved0 = 0u;
-    public u64 reserved1 = 0u;
+    public f32 swimSubmersionThreshold = 0.55f;
+    public f32 swimLinearDamping = 2.0f;
 }
 
 [serialize]
@@ -133,6 +142,8 @@ void CopyRagdollRigDataToComponent(in RagdollAssetData src, mut RagdollComponent
     dst.mode = src.mode;
     dst.enableSelfCollision = src.enableSelfCollision;
     dst.autoExcludeInitialOverlaps = src.autoExcludeInitialOverlaps;
+    dst.enableActiveBalance = src.enableActiveBalance;
+    dst.balanceParams = src.balanceParams;
     dst.disabledSelfCollisionPairs = src.disabledSelfCollisionPairs;
     dst.autoGenParams = src.autoGenParams;
     dst.driveStrengthMultiplier = src.driveStrengthMultiplier;
@@ -279,7 +290,52 @@ class ArticulationComponentBinary{
     public NameHash materialAssetHash;
     public u32 proxyEntityNameCount = 0u;
     public u32 linkEntityNameCount = 0u;
+    public u32 rigidBodyConstraintCount = 0u;
+    public u8 flags = 0u;
+    public u8 reserved0 = 0u;
+    public u16 reserved1 = 0u;
+    public u32 ikTargetCount = 0u;
+    public u32 ikMaxIterations = 24u;
+    public f32 ikPositionTolerance = 1.0e-3f;
+    public f32 ikRotationTolerance = 1.0e-2f;
+    public f32 ikDamping = 0.05f;
+    public f32 ikStepScale = 1.0f;
+    public u8 ikMethod = 0u;
+    public u8 reservedIk0 = 0u;
+    public u16 reservedIk1 = 0u;
+    public u32 reservedIk2 = 0u;
+}
+
+const u8 s_ArticulationRbFlagEnabled = 0x01u;
+const u8 s_ArticulationRbFlagLockOrientation = 0x02u;
+const u8 s_ArticulationRbAllFlagsMask = 0x03u;
+
+[serialize]
+class ArticulationRigidBodyConstraintBinary{
+    public f32x4 localAnchorLink(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localAnchorBody(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 relOrientation(0.0f, 0.0f, 0.0f, 1.0f);
+    public NameHash bodyEntityNameHash;
+    public u32 linkIndex = 0u;
+    public f32 compliance = 0.0f;
+    public u8 flags = 0u;
+    public u8 reserved0 = 0u;
+    public u16 reserved1 = 0u;
     public u32 reserved2 = 0u;
+}
+
+const u8 s_ArticulationIkFlagMatchPosition = 0x01u;
+const u8 s_ArticulationIkFlagMatchRotation = 0x02u;
+const u8 s_ArticulationIkAllFlagsMask = 0x03u;
+
+[serialize]
+class ArticulationIkTargetBinary{
+    public f32x4 localOffset(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 targetPosition(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 targetRotation(0.0f, 0.0f, 0.0f, 1.0f);
+    public u32 linkIndex = 0u;
+    public f32 positionWeight = 1.0f;
+    public f32 rotationWeight = 0.5f;
     public u8 flags = 0u;
     public u8 reserved0 = 0u;
     public u16 reserved1 = 0u;
@@ -324,7 +380,8 @@ class FractureComponentBinary{
     public u16 flags = 0u;
     public u8 pattern = 0u;
     public u8 reserved0 = 0u;
-    public u64 reserved1 = 0u;
+    public f32 compressionStrengthMultiplier = 4.0f;
+    public u32 reserved1 = 0u;
     public u64 reserved2 = 0u;
 }
 
@@ -372,7 +429,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             return false;
         if(!IsFinite(VectorSingle(d.stepUpHeight, d.stepDownHeight, d.maxStrength, d.mass))
             || !IsFinite(VectorSingle(d.predictiveContactDistance, d.characterFriction, d.characterRestitution, d.gravityScale))
-            || !IsFinite(VectorSingle(d.slopeSlideAcceleration)))
+            || !IsFinite(VectorSingle(d.slopeSlideAcceleration, d.swimSubmersionThreshold, d.swimLinearDamping, 0.0f)))
             return false;
         if(!IsFinite(VectorSingle(d.up)) || Vector3LengthSq(VectorSingle(d.up)).x <= s_NormalizeEpsilonSq)
             return false;
@@ -395,6 +452,9 @@ class SubsystemPhysicsComponentBinaryCodec{
             && d.characterFriction >= 0.0f
             && d.characterRestitution >= 0.0f
             && d.slopeSlideAcceleration >= 0.0f
+            && d.swimSubmersionThreshold >= 0.0f
+            && d.swimSubmersionThreshold <= 1.0f
+            && d.swimLinearDamping >= 0.0f
             && d.maxCollisionIterations >= 1u
             && d.maxConstraintIterations >= 1u;
     }
@@ -407,7 +467,7 @@ class SubsystemPhysicsComponentBinaryCodec{
     }
 
     public b8 appendCharacterControllerValidated(in CharacterControllerComponent c, mut Vector<u8> outBinary)const{
-        static_assert(size_of<CharacterControllerComponentBinary>() == 208u && offset_of<CharacterControllerComponentBinary>(reserved1) == 200u);
+        static_assert(size_of<CharacterControllerComponentBinary>() == 336u && offset_of<CharacterControllerComponentBinary>(swimLinearDamping) == 332u);
         if(!CanAppendBytes(outBinary, size_of<CharacterControllerComponentBinary>()))
             return false;
         in CharacterControllerDef d = c.def;
@@ -417,6 +477,8 @@ class SubsystemPhysicsComponentBinaryCodec{
         bin.boxHalfExtents = d.boxHalfExtents;
         bin.customShapeScale = d.customShapeScale;
         bin.collisionLayerHash = c.collisionLayer.hash();
+        bin.customHullAssetHash = c.customHullAsset.name().hash();
+        bin.customCompoundAssetHash = c.customCompoundAsset.name().hash();
         bin.filter = rigCodec.packFilter(d.filter);
         bin.radius = d.radius;
         bin.halfHeight = d.halfHeight;
@@ -445,8 +507,11 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(d.enableRotationalSweep) flags |= s_CharCtrlFlagEnableRotationalSweep;
         if(d.enableGravityAndSlopeSlide) flags |= s_CharCtrlFlagEnableGravityAndSlopeSlide;
         if(d.inheritPlatformVelocity) flags |= s_CharCtrlFlagInheritPlatformVelocity;
+        if(d.enableAirborneStepUp) flags |= s_CharCtrlFlagEnableAirborneStepUp;
         bin.flags = flags;
         bin.shapeType = cast<u8>(d.shapeType);
+        bin.swimSubmersionThreshold = d.swimSubmersionThreshold;
+        bin.swimLinearDamping = d.swimLinearDamping;
         outBinary.reserve(outBinary.size() + size_of<CharacterControllerComponentBinary>());
         AppendPOD(outBinary, bin);
         return true;
@@ -467,7 +532,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             return MakeUnexpected(Failure());
         }
         in CharacterControllerComponentBinary bin = res.value();
-        if(bin.reserved0 != 0u || bin.reserved1 != 0u || (bin.flags & ~s_CharCtrlAllFlagsMask) != 0u){
+        if(bin.reserved0 != 0u || (bin.flags & ~s_CharCtrlAllFlagsMask) != 0u){
             error("CharacterControllerComponentAsset::loadComponentPayload failed: unsupported flags");
             return MakeUnexpected(Failure());
         }
@@ -478,6 +543,8 @@ class SubsystemPhysicsComponentBinaryCodec{
         }
         CharacterControllerComponent c;
         c.collisionLayer = DecodeOptionalPhysicsName(bin.collisionLayerHash);
+        c.customHullAsset.virtualPath = DecodeOptionalPhysicsName(bin.customHullAssetHash);
+        c.customCompoundAsset.virtualPath = DecodeOptionalPhysicsName(bin.customCompoundAssetHash);
         c.def.up = bin.up;
         c.def.boxHalfExtents = bin.boxHalfExtents;
         c.def.customShapeScale = bin.customShapeScale;
@@ -509,6 +576,9 @@ class SubsystemPhysicsComponentBinaryCodec{
         c.def.enableRotationalSweep = (bin.flags & s_CharCtrlFlagEnableRotationalSweep) != 0u;
         c.def.enableGravityAndSlopeSlide = (bin.flags & s_CharCtrlFlagEnableGravityAndSlopeSlide) != 0u;
         c.def.inheritPlatformVelocity = (bin.flags & s_CharCtrlFlagInheritPlatformVelocity) != 0u;
+        c.def.enableAirborneStepUp = (bin.flags & s_CharCtrlFlagEnableAirborneStepUp) != 0u;
+        c.def.swimSubmersionThreshold = bin.swimSubmersionThreshold;
+        c.def.swimLinearDamping = bin.swimLinearDamping;
         c.dirty = true;
         c.initialized = false;
         if(!this.validCharacterControllerData(c)){
@@ -539,10 +609,16 @@ class SubsystemPhysicsComponentBinaryCodec{
             || eng.downforceCoeff < 0.0f
             || eng.espStrength < 0.0f
             || eng.espMaxBrakeTorque < 0.0f
+            || eng.engineBrakingTorque < 0.0f
+            || eng.stallRpm < 0.0f
         )
             return false;
-        for(u32 gi = 0u; gi < eng.gearCount; ++gi){
+        for(u32 gi = 0u; gi < Min(eng.gearCount, s_MaxVehicleForwardGears); ++gi){
             if(eng.forwardGearRatios[gi] <= 0.0f)
+                return false;
+        }
+        for(usize ax = 0u; ax < s_MaxVehicleAxles; ++ax){
+            if(!IsFinite(VectorSingle(eng.axleTorqueSplits[ax])))
                 return false;
         }
         for(usize ti = 1u; ti < eng.torqueCurvePoints.size(); ++ti){
@@ -581,6 +657,11 @@ class SubsystemPhysicsComponentBinaryCodec{
                 || w.lateralStiffness < 0.0f
                 || w.antiRollStiffness < 0.0f
                 || w.pacejkaShapeC <= 0.0f
+                || w.sidewallStiffness < 0.0f
+                || w.optimalTireTemp <= 0.0f
+                || w.tireHeatRate < 0.0f
+                || w.tireCoolRate < 0.0f
+                || w.tireWearRate < 0.0f
                 || w.antiRollPairIndex < -1
                 || w.antiRollPairIndex >= wheelCountI
                 || w.antiRollPairIndex == cast<i32>(wi)
@@ -709,7 +790,7 @@ class SubsystemPhysicsComponentBinaryCodec{
     }
 
     public b8 validRagdollData(in RagdollComponent r)const{
-        if(!PhysicsRigBinaryCodec().validRagdollFields(r.bones, r.mode, r.disabledSelfCollisionPairs, r.autoGenParams, r.driveStrengthMultiplier, r.boneKinematicMask, r.boneJointIndices, true))
+        if(!PhysicsRigBinaryCodec().validRagdollFields(r.bones, r.mode, r.disabledSelfCollisionPairs, r.autoGenParams, r.driveStrengthMultiplier, r.balanceParams, r.boneKinematicMask, r.boneJointIndices, true))
             return false;
         return this.validRagdollComponentExtras(r);
     }
@@ -761,7 +842,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(r.autoGenerateFromSkeleton) hdr.flags |= s_RagdollCompFlagAutoGenerateFromSkeleton;
         AppendPOD(outBinary, hdr);
 
-        if(!rigCodec.appendRagdollFields(r.bones, r.mode, r.enableSelfCollision, r.autoExcludeInitialOverlaps, r.disabledSelfCollisionPairs, r.autoGenParams, r.driveStrengthMultiplier, r.boneKinematicMask, r.boneJointIndices, outBinary))
+        if(!rigCodec.appendRagdollFields(r.bones, r.mode, r.enableSelfCollision, r.autoExcludeInitialOverlaps, r.disabledSelfCollisionPairs, r.autoGenParams, r.driveStrengthMultiplier, r.enableActiveBalance, r.balanceParams, r.boneKinematicMask, r.boneJointIndices, outBinary))
             return false;
         if(!AppendBinaryVectorPayload(outBinary, r.targetPose).has_value())
             return false;
@@ -991,6 +1072,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(v.enabled) flags |= s_FluidFlagVolumeEnabled;
         if(f.enabled) flags |= s_FluidFlagComponentEnabled;
         if(v.enableDynamicWaveGrid) flags |= s_FluidFlagEnableDynamicWaveGrid;
+        if(v.openWaveBoundaries) flags |= s_FluidFlagOpenWaveBoundaries;
         bin.flags = flags;
         outBinary.reserve(outBinary.size() + size_of<FluidVolumeComponentBinary>() + tailBytes);
         AppendPOD(outBinary, bin);
@@ -1063,6 +1145,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         f.volume.enabled = (bin.flags & s_FluidFlagVolumeEnabled) != 0u;
         f.enabled = (bin.flags & s_FluidFlagComponentEnabled) != 0u;
         f.volume.enableDynamicWaveGrid = (bin.flags & s_FluidFlagEnableDynamicWaveGrid) != 0u;
+        f.volume.openWaveBoundaries = (bin.flags & s_FluidFlagOpenWaveBoundaries) != 0u;
         f.volume.density = bin.density;
         f.volume.linearDrag = bin.linearDrag;
         f.volume.angularDrag = bin.angularDrag;
@@ -1215,6 +1298,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(field.enabled) flags |= s_ForceFieldFlagFieldEnabled;
         if(ff.enabled) flags |= s_ForceFieldFlagComponentEnabled;
         if(field.enableOcclusion) flags |= s_ForceFieldFlagEnableOcclusion;
+        if(field.hasExplicitCenter) flags |= s_ForceFieldFlagHasExplicitCenter;
         bin.flags = flags;
         outBinary.reserve(outBinary.size() + size_of<ForceFieldComponentBinary>() + sampleBytes);
         AppendPOD(outBinary, bin);
@@ -1266,6 +1350,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         ff.field.enabled = (bin.flags & s_ForceFieldFlagFieldEnabled) != 0u;
         ff.enabled = (bin.flags & s_ForceFieldFlagComponentEnabled) != 0u;
         ff.field.enableOcclusion = (bin.flags & s_ForceFieldFlagEnableOcclusion) != 0u;
+        ff.field.hasExplicitCenter = (bin.flags & s_ForceFieldFlagHasExplicitCenter) != 0u;
         ff.field.capsuleRadius = bin.capsuleRadius;
         ff.field.strength = bin.strength;
         ff.field.minDistance = bin.minDistance;
@@ -1292,6 +1377,9 @@ class SubsystemPhysicsComponentBinaryCodec{
             return false;
         if(a.proxyEntityNames.size() > cast<usize>(u32.max)
             || a.linkEntityNames.size() > cast<usize>(u32.max)
+            || a.rigidBodyConstraints.size() > cast<usize>(u32.max)
+            || a.rigidBodyConstraintEntityNames.size() > cast<usize>(u32.max)
+            || a.ikTargets.size() > cast<usize>(u32.max)
             || a.urdfXml.size() > cast<usize>(u32.max))
             return false;
         for(usize li = 0u; li < a.links.size(); ++li){
@@ -1299,6 +1387,39 @@ class SubsystemPhysicsComponentBinaryCodec{
             if(l.useFullInertiaTensor && (l.inertiaTensor.m00 <= 0.0f || l.inertiaTensor.m11 <= 0.0f || l.inertiaTensor.m22 <= 0.0f))
                 return false;
             if(l.limitRestitution > 1.0f)
+                return false;
+        }
+        for(usize ri = 0u; ri < a.rigidBodyConstraints.size(); ++ri){
+            in ArticulationRigidBodyConstraint rbc = a.rigidBodyConstraints[ri];
+            if(
+                !IsFinite(VectorSingle(rbc.localAnchorLink))
+                || !IsFinite(VectorSingle(rbc.localAnchorBody))
+                || !ValidPhysicsQuaternion(VectorSingle(rbc.relOrientation))
+                || !IsFinite(VectorSingle(rbc.compliance))
+                || rbc.compliance < 0.0f
+            )
+                return false;
+        }
+        if(
+            cast<u8>(a.ikParams.method) >= cast<u8>(ArticulationIkMethod::kCount)
+            || a.ikParams.maxIterations < 1u
+            || !IsFinite(VectorSingle(a.ikParams.positionTolerance, a.ikParams.rotationTolerance, a.ikParams.damping, a.ikParams.stepScale))
+            || a.ikParams.positionTolerance < 0.0f
+            || a.ikParams.rotationTolerance < 0.0f
+            || a.ikParams.damping < 0.0f
+            || a.ikParams.stepScale <= 0.0f
+        )
+            return false;
+        for(usize ti = 0u; ti < a.ikTargets.size(); ++ti){
+            in ArticulationIkTarget tgt = a.ikTargets[ti];
+            if(
+                !IsFinite(VectorSingle(tgt.localOffset))
+                || !IsValidPositionVec3(VectorSingle(tgt.targetPosition))
+                || !ValidPhysicsQuaternion(VectorSingle(tgt.targetRotation))
+                || !IsFinite(VectorSingle(tgt.positionWeight, tgt.rotationWeight, 0.0f, 0.0f))
+                || tgt.positionWeight < 0.0f
+                || tgt.rotationWeight < 0.0f
+            )
                 return false;
         }
         return true;
@@ -1337,9 +1458,16 @@ class SubsystemPhysicsComponentBinaryCodec{
     }
 
     public b8 appendArticulationValidated(in ArticulationComponent a, mut Vector<u8> outBinary)const{
-        static_assert(size_of<ArticulationComponentBinary>() == 336u && offset_of<ArticulationComponentBinary>(reserved1) == 334u);
+        static_assert(
+            size_of<ArticulationComponentBinary>() == 368u
+            && offset_of<ArticulationComponentBinary>(reservedIk2) == 364u
+            && size_of<ArticulationRigidBodyConstraintBinary>() == 128u
+            && size_of<ArticulationIkTargetBinary>() == 64u
+        );
         if(a.proxyEntityNames.size() > cast<usize>(u32.max)
             || a.linkEntityNames.size() > cast<usize>(u32.max)
+            || a.rigidBodyConstraints.size() > cast<usize>(u32.max)
+            || a.ikTargets.size() > cast<usize>(u32.max)
             || a.urdfXml.size() > cast<usize>(u32.max))
             return false;
         const PhysicsRigBinaryCodec rigCodec = PhysicsRigBinaryCodec();
@@ -1353,6 +1481,8 @@ class SubsystemPhysicsComponentBinaryCodec{
             || !rigCodec.addPayloadItemsBytes(reqBytes, a.linkEntityNames.size(), size_of<NameHash>())
             || !rigCodec.addPayloadBytes(reqBytes, size_of<u32>())
             || !rigCodec.addPayloadBytes(reqBytes, a.urdfXml.size())
+            || !rigCodec.addPayloadItemsBytes(reqBytes, a.rigidBodyConstraints.size(), size_of<ArticulationRigidBodyConstraintBinary>())
+            || !rigCodec.addPayloadItemsBytes(reqBytes, a.ikTargets.size(), size_of<ArticulationIkTargetBinary>())
             || !CanAppendBytes(outBinary, reqBytes)
         )
             return false;
@@ -1366,11 +1496,21 @@ class SubsystemPhysicsComponentBinaryCodec{
         hdr.materialAssetHash = a.materialAsset.name().hash();
         hdr.proxyEntityNameCount = cast<u32>(a.proxyEntityNames.size());
         hdr.linkEntityNameCount = cast<u32>(a.linkEntityNames.size());
+        hdr.rigidBodyConstraintCount = cast<u32>(a.rigidBodyConstraints.size());
+        hdr.ikTargetCount = cast<u32>(a.ikTargets.size());
+        hdr.ikMaxIterations = a.ikParams.maxIterations;
+        hdr.ikPositionTolerance = a.ikParams.positionTolerance;
+        hdr.ikRotationTolerance = a.ikParams.rotationTolerance;
+        hdr.ikDamping = a.ikParams.damping;
+        hdr.ikStepScale = a.ikParams.stepScale;
+        hdr.ikMethod = cast<u8>(a.ikParams.method);
         if(a.enabled) hdr.flags |= s_ArticulationCompFlagEnabled;
         if(a.autoGenerateFromSkeleton) hdr.flags |= s_ArticulationCompFlagAutoGenerateFromSkeleton;
         if(a.driveFromSkeleton) hdr.flags |= s_ArticulationCompFlagDriveFromSkeleton;
         if(a.writeBackToSkeleton) hdr.flags |= s_ArticulationCompFlagWriteBackToSkeleton;
         if(a.writeBackLinkTransforms) hdr.flags |= s_ArticulationCompFlagWriteBackLinkTransforms;
+        if(a.enableIk) hdr.flags |= s_ArticulationCompFlagEnableIk;
+        if(a.ikParams.enforceLimits) hdr.flags |= s_ArticulationCompFlagIkEnforceLimits;
         AppendPOD(outBinary, hdr);
 
         if(!rigCodec.appendArticulationFields(
@@ -1402,7 +1542,36 @@ class SubsystemPhysicsComponentBinaryCodec{
             return false;
         this.appendNameHashList(a.proxyEntityNames, outBinary);
         this.appendNameHashList(a.linkEntityNames, outBinary);
-        return AppendString(outBinary, StringView(a.urdfXml));
+        if(!AppendString(outBinary, StringView(a.urdfXml)))
+            return false;
+        for(usize ri = 0u; ri < a.rigidBodyConstraints.size(); ++ri){
+            in ArticulationRigidBodyConstraint rbc = a.rigidBodyConstraints[ri];
+            ArticulationRigidBodyConstraintBinary rbBin;
+            rbBin.localAnchorLink = rbc.localAnchorLink;
+            rbBin.localAnchorBody = rbc.localAnchorBody;
+            rbBin.relOrientation = rbc.relOrientation;
+            if(ri < a.rigidBodyConstraintEntityNames.size())
+                rbBin.bodyEntityNameHash = a.rigidBodyConstraintEntityNames[ri].hash();
+            rbBin.linkIndex = rbc.linkIndex;
+            rbBin.compliance = rbc.compliance;
+            if(rbc.enabled) rbBin.flags |= s_ArticulationRbFlagEnabled;
+            if(rbc.lockOrientation) rbBin.flags |= s_ArticulationRbFlagLockOrientation;
+            AppendPOD(outBinary, rbBin);
+        }
+        for(usize ti = 0u; ti < a.ikTargets.size(); ++ti){
+            in ArticulationIkTarget tgt = a.ikTargets[ti];
+            ArticulationIkTargetBinary ikBin;
+            ikBin.localOffset = tgt.localOffset;
+            ikBin.targetPosition = tgt.targetPosition;
+            ikBin.targetRotation = tgt.targetRotation;
+            ikBin.linkIndex = tgt.linkIndex;
+            ikBin.positionWeight = tgt.positionWeight;
+            ikBin.rotationWeight = tgt.rotationWeight;
+            if(tgt.matchPosition) ikBin.flags |= s_ArticulationIkFlagMatchPosition;
+            if(tgt.matchRotation) ikBin.flags |= s_ArticulationIkFlagMatchRotation;
+            AppendPOD(outBinary, ikBin);
+        }
+        return true;
     }
 
     public b8 serializeArticulation(in ArticulationComponent a, mut Vector<u8> outPayload)const{
@@ -1420,7 +1589,9 @@ class SubsystemPhysicsComponentBinaryCodec{
             return MakeUnexpected(Failure());
         }
         in ArticulationComponentBinary hdr = hdrRes.value();
-        if(hdr.reserved0 != 0u || hdr.reserved1 != 0u || hdr.reserved2 != 0u || (hdr.flags & ~s_ArticulationCompAllFlagsMask) != 0u){
+        if(hdr.reserved0 != 0u || hdr.reserved1 != 0u || hdr.reservedIk0 != 0u || hdr.reservedIk1 != 0u || hdr.reservedIk2 != 0u
+            || hdr.ikMethod >= cast<u8>(ArticulationIkMethod::kCount)
+            || (hdr.flags & ~s_ArticulationCompAllFlagsMask) != 0u){
             error("ArticulationComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
         }
@@ -1441,6 +1612,14 @@ class SubsystemPhysicsComponentBinaryCodec{
         a.driveFromSkeleton = (hdr.flags & s_ArticulationCompFlagDriveFromSkeleton) != 0u;
         a.writeBackToSkeleton = (hdr.flags & s_ArticulationCompFlagWriteBackToSkeleton) != 0u;
         a.writeBackLinkTransforms = (hdr.flags & s_ArticulationCompFlagWriteBackLinkTransforms) != 0u;
+        a.enableIk = (hdr.flags & s_ArticulationCompFlagEnableIk) != 0u;
+        a.ikParams.method = cast<ArticulationIkMethod>(hdr.ikMethod);
+        a.ikParams.maxIterations = hdr.ikMaxIterations;
+        a.ikParams.positionTolerance = hdr.ikPositionTolerance;
+        a.ikParams.rotationTolerance = hdr.ikRotationTolerance;
+        a.ikParams.damping = hdr.ikDamping;
+        a.ikParams.stepScale = hdr.ikStepScale;
+        a.ikParams.enforceLimits = (hdr.flags & s_ArticulationCompFlagIkEnforceLimits) != 0u;
         a.skeletonEntity = s_InvalidEntityId;
         a.dirty = true;
         a.initialized = false;
@@ -1450,12 +1629,57 @@ class SubsystemPhysicsComponentBinaryCodec{
             return MakeUnexpected(Failure());
 
         const Expected<StringView> xmlRes = ReadString(payload, cursor);
-        if(!xmlRes.has_value() || cursor != payload.size()){
+        if(!xmlRes.has_value()){
             error("ArticulationComponentAsset::loadComponentPayload failed: invalid URDF XML trailing data");
             return MakeUnexpected(Failure());
         }
         a.urdfXml.assign(xmlRes.value());
-        if(!this.validArticulationComponentExtras(a)){
+
+        if(cast<u64>(hdr.rigidBodyConstraintCount) * cast<u64>(size_of<ArticulationRigidBodyConstraintBinary>())
+            + cast<u64>(hdr.ikTargetCount) * cast<u64>(size_of<ArticulationIkTargetBinary>()) > cast<u64>(payload.size() - cursor))
+            return MakeUnexpected(Failure());
+        a.rigidBodyConstraints.reserve(hdr.rigidBodyConstraintCount);
+        a.rigidBodyConstraintEntityNames.reserve(hdr.rigidBodyConstraintCount);
+        for(u32 ri = 0u; ri < hdr.rigidBodyConstraintCount; ++ri){
+            const Expected<ArticulationRigidBodyConstraintBinary> rbRes = ReadPOD<ArticulationRigidBodyConstraintBinary>(payload, cursor);
+            if(!rbRes.has_value())
+                return MakeUnexpected(Failure());
+            in ArticulationRigidBodyConstraintBinary rbBin = rbRes.value();
+            if(rbBin.reserved0 != 0u || rbBin.reserved1 != 0u || rbBin.reserved2 != 0u || (rbBin.flags & ~s_ArticulationRbAllFlagsMask) != 0u)
+                return MakeUnexpected(Failure());
+            ArticulationRigidBodyConstraint rbc;
+            rbc.linkIndex = rbBin.linkIndex;
+            rbc.localAnchorLink = rbBin.localAnchorLink;
+            rbc.localAnchorBody = rbBin.localAnchorBody;
+            rbc.relOrientation = rbBin.relOrientation;
+            rbc.compliance = rbBin.compliance;
+            rbc.enabled = (rbBin.flags & s_ArticulationRbFlagEnabled) != 0u;
+            rbc.lockOrientation = (rbBin.flags & s_ArticulationRbFlagLockOrientation) != 0u;
+            a.rigidBodyConstraints.push_back(rbc);
+            a.rigidBodyConstraintEntityNames.push_back(DecodeOptionalPhysicsName(rbBin.bodyEntityNameHash));
+        }
+
+        a.ikTargets.reserve(hdr.ikTargetCount);
+        for(u32 ti = 0u; ti < hdr.ikTargetCount; ++ti){
+            const Expected<ArticulationIkTargetBinary> ikRes = ReadPOD<ArticulationIkTargetBinary>(payload, cursor);
+            if(!ikRes.has_value())
+                return MakeUnexpected(Failure());
+            in ArticulationIkTargetBinary ikBin = ikRes.value();
+            if(ikBin.reserved0 != 0u || ikBin.reserved1 != 0u || (ikBin.flags & ~s_ArticulationIkAllFlagsMask) != 0u)
+                return MakeUnexpected(Failure());
+            ArticulationIkTarget tgt;
+            tgt.linkIndex = ikBin.linkIndex;
+            tgt.localOffset = ikBin.localOffset;
+            tgt.targetPosition = ikBin.targetPosition;
+            tgt.targetRotation = ikBin.targetRotation;
+            tgt.positionWeight = ikBin.positionWeight;
+            tgt.rotationWeight = ikBin.rotationWeight;
+            tgt.matchPosition = (ikBin.flags & s_ArticulationIkFlagMatchPosition) != 0u;
+            tgt.matchRotation = (ikBin.flags & s_ArticulationIkFlagMatchRotation) != 0u;
+            a.ikTargets.push_back(tgt);
+        }
+
+        if(cursor != payload.size() || !this.validArticulationComponentExtras(a)){
             error("ArticulationComponentAsset::loadComponentPayload failed: invalid articulation fields");
             return MakeUnexpected(Failure());
         }
@@ -1464,14 +1688,14 @@ class SubsystemPhysicsComponentBinaryCodec{
 
     private b8 validSoftBodyComponentExtras(in SoftBodyComponent sb)const{
         in SoftBody s = sb.softBody;
-        if(s.particleRadius <= 0.0f || s.restSurfaceVolume < 0.0f || s.shapeMatchingStiffness > 1.0f)
+        if(s.particleRadius <= 0.0f || s.restSurfaceVolume < 0.0f || s.shapeMatchingStiffness > 1.0f || !IsFinite(VectorSingle(s.shapeMatchingCompliance)) || s.shapeMatchingCompliance < 0.0f)
             return false;
         for(usize pi = 0u; pi < s.particles.size(); ++pi){
             if(!IsValidPositionVec3(VectorSingle(s.particles[pi].prevPosition)))
                 return false;
         }
         for(usize di = 0u; di < s.distanceConstraints.size(); ++di){
-            if(!IsFinite(VectorSingle(s.distanceConstraints[di].lambda)))
+            if(!IsFinite(VectorSingle(s.distanceConstraints[di].lambda)) || s.distanceConstraints[di].plasticCreep > 1.0f)
                 return false;
         }
         for(usize bi = 0u; bi < s.bendingConstraints.size(); ++bi){
@@ -1479,7 +1703,12 @@ class SubsystemPhysicsComponentBinaryCodec{
                 return false;
         }
         for(usize dbi = 0u; dbi < s.dihedralBendingConstraints.size(); ++dbi){
-            if(!IsFinite(VectorSingle(s.dihedralBendingConstraints[dbi].lambda)))
+            if(!IsFinite(VectorSingle(s.dihedralBendingConstraints[dbi].lambda)) || s.dihedralBendingConstraints[dbi].plasticCreep > 1.0f)
+                return false;
+        }
+        for(usize ai = 0u; ai < s.anisotropicConstraints.size(); ++ai){
+            in SoftBodyAnisotropicClothConstraint ac = s.anisotropicConstraints[ai];
+            if(!IsFinite(VectorSingle(ac.lambdaWarp, ac.lambdaWeft, ac.lambdaShear, ac.plasticCreep)) || ac.plasticCreep > 1.0f)
                 return false;
         }
         for(usize vi = 0u; vi < s.volumeConstraints.size(); ++vi){
@@ -1613,6 +1842,8 @@ class SubsystemPhysicsComponentBinaryCodec{
             || !IsFinite(VectorSingle(fc.convexRadius, fc.bondStrengthPerArea, fc.impactDamageThreshold, fc.impactEnergyThreshold))
             || !IsFinite(VectorSingle(fc.damageRadius, fc.totalMass, fc.stressPropagationDecay, fc.gravityStressScale))
             || !IsFinite(VectorSingle(fc.outwardBurstScale, fc.minChunkVolumeRatio, fc.impactPointBias, fc.anchorBottomThreshold))
+            || !IsFinite(VectorSingle(fc.compressionStrengthMultiplier))
+            || fc.compressionStrengthMultiplier <= 0.0f
             || fc.boxHalfExtents.x <= 0.0f || fc.boxHalfExtents.y <= 0.0f || fc.boxHalfExtents.z <= 0.0f
             || fc.convexRadius < 0.0f
             || fc.bondStrengthPerArea < 0.0f
@@ -1664,6 +1895,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         bin.stressPropagationDecay = fc.stressPropagationDecay;
         bin.gravityStressScale = fc.gravityStressScale;
         bin.outwardBurstScale = fc.outwardBurstScale;
+        bin.compressionStrengthMultiplier = fc.compressionStrengthMultiplier;
         bin.minChunkVolumeRatio = fc.minChunkVolumeRatio;
         bin.impactPointBias = fc.impactPointBias;
         bin.anchorBottomThreshold = fc.anchorBottomThreshold;
@@ -1679,6 +1911,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(fc.spawnDetachedChunkEntities) bin.flags |= s_FractureCompFlagSpawnDetachedChunkEntities;
         if(fc.generateChunkVisualMeshes) bin.flags |= s_FractureCompFlagGenerateChunkVisualMeshes;
         if(fc.enabled) bin.flags |= s_FractureCompFlagEnabled;
+        if(fc.enableStructuralStability) bin.flags |= s_FractureCompFlagEnableStructuralStability;
         if(hasHull) bin.flags |= s_FractureCompFlagHasCustomHullPayload;
 
         outBinary.reserve(outBinary.size() + size_of<FractureComponentBinary>() + extraHullBytes);
@@ -1734,6 +1967,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         fc.stressPropagationDecay = bin.stressPropagationDecay;
         fc.gravityStressScale = bin.gravityStressScale;
         fc.outwardBurstScale = bin.outwardBurstScale;
+        fc.compressionStrengthMultiplier = bin.compressionStrengthMultiplier;
         fc.minChunkVolumeRatio = bin.minChunkVolumeRatio;
         fc.impactPointBias = bin.impactPointBias;
         fc.anchorBottomThreshold = bin.anchorBottomThreshold;
@@ -1748,6 +1982,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         fc.spawnDetachedChunkEntities = (bin.flags & s_FractureCompFlagSpawnDetachedChunkEntities) != 0u;
         fc.generateChunkVisualMeshes = (bin.flags & s_FractureCompFlagGenerateChunkVisualMeshes) != 0u;
         fc.enabled = (bin.flags & s_FractureCompFlagEnabled) != 0u;
+        fc.enableStructuralStability = (bin.flags & s_FractureCompFlagEnableStructuralStability) != 0u;
         if((bin.flags & s_FractureCompFlagHasCustomHullPayload) != 0u){
             const Expected<HullShape> hullRes = assetCodec.readConvexHullPayload(payload, cursor);
             if(!hullRes.has_value())

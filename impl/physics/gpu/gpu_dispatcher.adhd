@@ -2073,6 +2073,7 @@ class PhysicsResidentFullStepTask{
     public BufferHandle jointRefreshMetaBuffer;
     public BufferHandle jointAuxBuffer;
     public BufferHandle jointImpulseOutBuffer;
+    public BufferHandle prevPoseBuffer;
 
     public u32 solverBodySimSlot = s_NullIndex;
     public u32 bodyStateSlot = s_NullIndex;
@@ -2097,6 +2098,7 @@ class PhysicsResidentFullStepTask{
     public u32 jointRefreshMetaSlot = s_NullIndex;
     public u32 jointAuxSlot = s_NullIndex;
     public u32 jointImpulseOutSlot = s_NullIndex;
+    public u32 prevPoseSlot = s_NullIndex;
 
     public Span<GpuPhysicsBodyPose> staticPoses;
     public Span<GpuPhysicsBodyPose> sleepingPoses;
@@ -2623,9 +2625,27 @@ class PhysicsResidentFullStepTask{
         }
 
         if(hasShapes || hasJoints){
-            if(hasJoints){
-                commands.setComputeState(prepState);
-                for(u32 hop = 0u; hop < 8u; ++hop){
+            ComputeState prepIndWakeState;
+            if(hasShapes)
+                prepIndWakeState.setPipeline(this.pipePrep.deref()).setIndirectParams(this.colorIndirectBuffer.deref());
+            for(u32 hop = 0u; hop < 16u; ++hop){
+                if(hasShapes){
+                    commands.setComputeState(prepIndWakeState);
+                    GpuPhysicsPushConstants pushWakeCon;
+                    pushWakeCon.itemCount = this.maxPairs;
+                    pushWakeCon.itemOffset = this.awakeCount;
+                    pushWakeCon.modeOrSecondaryCount = s_GpuResPrepModePropagateSleepWake;
+                    pushWakeCon.flags = hop << 4u;
+                    pushWakeCon.slots0 = u32x4(this.constraintSlot, this.bodyStateSlot, this.bodyOutSlot, this.bodyMaskWakeSlot);
+                    pushWakeCon.slots1 = u32x4(this.prepCountersSlot, s_NullIndex, s_NullIndex, s_NullIndex);
+                    commands.setPushConstants(pushWakeCon);
+                    commands.dispatchIndirect(s_GpuResIndirectAllSlot * 12u);
+                    commands.setBufferState(this.bodyMaskWakeBuffer.deref(), ResourceStates::UnorderedAccess);
+                    commands.setBufferState(this.prepCountersBuffer.deref(), ResourceStates::UnorderedAccess);
+                    commands.commitBarriers();
+                }
+                if(hasJoints){
+                    commands.setComputeState(prepState);
                     GpuPhysicsPushConstants pushWakeJoint;
                     pushWakeJoint.itemCount = this.jointCount;
                     pushWakeJoint.itemOffset = this.awakeCount;
@@ -2649,8 +2669,6 @@ class PhysicsResidentFullStepTask{
             pushWake.slots0 = u32x4(this.solverBodySimSlot, this.bodyStateSlot, this.bodyMaskWakeSlot, this.prepCountersSlot);
             pushWake.slots1 = u32x4(this.eventRingSlot, s_NullIndex, s_NullIndex, s_NullIndex);
             if(hasShapes && !hasJoints){
-                ComputeState prepIndWakeState;
-                prepIndWakeState.setPipeline(this.pipePrep.deref()).setIndirectParams(this.colorIndirectBuffer.deref());
                 commands.setComputeState(prepIndWakeState);
                 commands.setPushConstants(pushWake);
                 commands.dispatchIndirect(s_GpuResIndirectWakeBodiesSlot * 12u);
@@ -2887,7 +2905,7 @@ class PhysicsResidentFullStepTask{
             ComputeState prepIndSleepState;
             if(hasShapes)
                 prepIndSleepState.setPipeline(this.pipePrep.deref()).setIndirectParams(this.colorIndirectBuffer.deref());
-            for(u32 sHop = 0u; sHop < 8u; ++sHop){
+            for(u32 sHop = 0u; sHop < 16u; ++sHop){
                 if(hasShapes){
                     commands.setComputeState(prepIndSleepState);
                     GpuPhysicsPushConstants pushSleepCon;
@@ -2935,13 +2953,17 @@ class PhysicsResidentFullStepTask{
             u32 colPoseSlot = s_NullIndex;
             if(hasShapes)
                 colPoseSlot = this.colBufs.slots0.x;
+            if(this.prevPoseBuffer.valid()){
+                commands.setBufferState(this.prevPoseBuffer.deref(), ResourceStates::UnorderedAccess);
+                commands.commitBarriers();
+            }
             GpuPhysicsPushConstants pushCommit;
             pushCommit.itemCount = this.awakeCount;
             pushCommit.itemOffset = 0u;
             pushCommit.modeOrSecondaryCount = s_GpuResidentModeCommitStep;
             pushCommit.deltaTime = this.dt;
             pushCommit.linearSlop = sleepTimeout;
-            pushCommit.gravitySpeculative = f32x4(bit_cast<f32>(sleepMaskSlot), bit_cast<f32>(this.awakeCount), 0.0f, 0.0f);
+            pushCommit.gravitySpeculative = f32x4(bit_cast<f32>(sleepMaskSlot), bit_cast<f32>(this.awakeCount), bit_cast<f32>(this.prevPoseSlot), 0.0f);
             pushCommit.slots0 = u32x4(this.solverBodySimSlot, this.bodyStateSlot, this.bodyOutSlot, colPoseSlot);
             pushCommit.slots1 = u32x4(this.awakeBodyOffset, this.eventRingSlot, this.prepCountersSlot, this.maxEvents);
             commands.setPushConstants(pushCommit);
@@ -2951,6 +2973,8 @@ class PhysicsResidentFullStepTask{
         commands.setBufferState(this.solverBodySimBuffer.deref(), ResourceStates::UnorderedAccess);
         commands.setBufferState(this.bodyStateBuffer.deref(), ResourceStates::UnorderedAccess);
         commands.setBufferState(this.bodyOutBuffer.deref(), ResourceStates::UnorderedAccess);
+        if(this.prevPoseBuffer.valid())
+            commands.setBufferState(this.prevPoseBuffer.deref(), ResourceStates::UnorderedAccess);
         if(hasShapes && this.colBufs.bodySimBuffer.valid())
             commands.setBufferState(this.colBufs.bodySimBuffer.deref(), ResourceStates::UnorderedAccess);
         commands.setBufferState(this.prepCountersBuffer.deref(), ResourceStates::UnorderedAccess);
@@ -3814,6 +3838,17 @@ class PhysicsExportRenderTransformsGraphPayload{
     }
 }
 
+void ResolveResidentQueryBodyOriginAndRot(
+    in BodySim sim,
+    in GpuPhysicsBodyOut bo,
+    mut VectorSingle outOrigin,
+    mut VectorSingle outRot
+){
+    outRot = SafeNormalizeQuat(VectorSingle(bo.rotation));
+    const VectorSingle comPos(bo.positionSleepTime.x, bo.positionSleepTime.y, bo.positionSleepTime.z, 0.0f);
+    outOrigin = comPos - Vector3Rotate(sim.localCenter(), outRot);
+}
+
 void ApplyGpuBodyOutToBody(in GpuPhysicsBodyOut bo, mut Body body, mut BodySim sim, mut BodyState state){
     sim.center0MaxExtent = f32x4(VectorSingle(sim.centerInvMass, 0.0f), sim.center0MaxExtent.w);
     sim.rotation0 = sim.transform.rotation;
@@ -3873,6 +3908,8 @@ b8 CanGpuHandleWorldStep(in PhysicsWorld world){
         || world.m_gpuUnsupportedFilterShapeCount != 0u
         || world.m_referenceJointCount != 0u
         || world.m_gpuUnsupportedGeomRefTotal != 0u
+        || world.m_dynamicMeshShapeCount != 0u
+        || world.m_customSolverIterBodyCount != 0u
     )
         return false;
     return true;
@@ -4206,6 +4243,7 @@ class PhysicsGpuDispatcher{
     private PhysicsGpuBufferSlot m_resJointImpulseOutSlot;
     private PhysicsGpuBufferSlot m_resBulletMetaSlot;
     private PhysicsGpuBufferSlot m_resBodyMaxRadiusSlot;
+    private PhysicsGpuBufferSlot m_resPrevPoseSlot;
     private PhysicsGpuBufferSlot m_resBulletInputSlot;
     private PhysicsGpuBufferSlot m_resBulletShapeIdxSlot;
     private PhysicsGpuBufferSlot m_toiCounterSlot;
@@ -5400,6 +5438,7 @@ class PhysicsGpuDispatcher{
         ReleasePhysicsGpuBufferSlot(heap, this.m_resJointImpulseOutSlot);
         ReleasePhysicsGpuBufferSlot(heap, this.m_resBulletMetaSlot);
         ReleasePhysicsGpuBufferSlot(heap, this.m_resBodyMaxRadiusSlot);
+        ReleasePhysicsGpuBufferSlot(heap, this.m_resPrevPoseSlot);
         ReleasePhysicsGpuBufferSlot(heap, this.m_resBulletInputSlot);
         ReleasePhysicsGpuBufferSlot(heap, this.m_resBulletShapeIdxSlot);
         ReleasePhysicsGpuBufferSlot(heap, this.m_toiCounterSlot);
@@ -7106,6 +7145,11 @@ class PhysicsGpuDispatcher{
             r.bodyIdA = bulletBodyIds[bi];
             r.bestShapeIdxA = s_NullIndex;
             r.bestShapeIdxB = s_NullIndex;
+            r.bestMaterialTriangleA = s_NullIndex;
+            r.bestMaterialTriangleB = s_NullIndex;
+            r.bestMaterialSubShapeA = s_NullIndex;
+            r.bestMaterialSubShapeB = s_NullIndex;
+            r.bestManifold = Manifold();
             r.sweepA.c0 = f32x4(simA.center0(), 0.0f);
             r.sweepA.c1 = f32x4(simA.center(), 0.0f);
             r.sweepA.q0 = simA.rotation0;
@@ -7143,7 +7187,8 @@ class PhysicsGpuDispatcher{
                     }
                 }
                 else if(sB.type == ShapeType::Heightfield){
-                    const TimeOfImpactOutput toi = ComputeHeightfieldTimeOfImpactViewsInternal(MakeShapeProxyView(proxyA), toiResults[bi].sweepA, world.m_heightfieldShapes[sB.geometryIndex], sweepB, toiResults[bi].bestT, false);
+                    Optional<TriangleFilterCallback> noFilter;
+                    const TimeOfImpactOutput toi = ComputeHeightfieldTimeOfImpactViewsInternal(MakeShapeProxyView(proxyA), toiResults[bi].sweepA, world.m_heightfieldShapes[sB.geometryIndex], sweepB, toiResults[bi].bestT, false, ShapeId(), noFilter);
                     if(toi.hit() && !toi.initialOverlap() && toi.fraction() > 1.0e-5f && toi.fraction() < toiResults[bi].bestT){
                         candidateHit = true;
                         candidateFrac = toi.fraction();
@@ -7176,17 +7221,35 @@ class PhysicsGpuDispatcher{
             }
 
             BulletToiCandidateMaterial candMat;
-            if(candidateHit)
-                candidateHit = EvaluateBulletToiPreSolve(world, shapeIdxA, shapeIdxB, toiResults[bi].sweepA, sweepB, candidateFrac, s_NullIndex, candidateTriB, candidateN, candidatePt, candMat);
+            u32 candidateSubA = s_NullIndex;
+            u32 candidateSubB = s_NullIndex;
+            Manifold candidateManifold;
+            if(candidateHit){
+                candidateManifold.setNormal(candidateN);
+                candidateManifold.setPointCount(1u);
+                candidateManifold.setPointId(0u, 0x40000000u);
+                candidateManifold.setPersisted(0u, false);
+                candidateManifold.points[0u].pointSeparation = f32x4(candidatePt, 0.0f);
+                candidateManifold.materialTriangleA = s_NullIndex;
+                candidateManifold.materialTriangleB = candidateTriB;
+                candidateManifold.materialSubShapeA = candidateSubA;
+                candidateManifold.materialSubShapeB = candidateSubB;
+                candidateHit = EvaluateBulletToiPreSolve(world, shapeIdxA, shapeIdxB, toiResults[bi].sweepA, sweepB, candidateFrac, s_NullIndex, candidateTriB, candidateSubA, candidateSubB, candidateManifold, candidateN, candidatePt, candMat);
+            }
             if(candidateHit){
                 mut BulletToiQueryResult outR = toiResults[bi];
                 outR.found = true;
                 outR.bestT = candidateFrac;
                 outR.bestShapeIdxA = shapeIdxA;
                 outR.bestShapeIdxB = shapeIdxB;
+                outR.bestMaterialTriangleA = s_NullIndex;
+                outR.bestMaterialTriangleB = candidateTriB;
+                outR.bestMaterialSubShapeA = candidateSubA;
+                outR.bestMaterialSubShapeB = candidateSubB;
                 outR.bestNormal = f32x4(candidateN, 0.0f);
                 outR.bestPoint = f32x4(candidatePt, 0.0f);
                 outR.bestSweepB = sweepB;
+                outR.bestManifold = candidateManifold;
                 outR.bestRestitution = candMat.restitution;
                 outR.bestFriction = candMat.friction;
                 outR.bestTangentSpeed = candMat.tangentSpeed;
@@ -8294,7 +8357,7 @@ class PhysicsGpuDispatcher{
                                     in Contact c = worldRef.m_contacts[cId];
                                     const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
                                     const b8 swapped = (swappedSpan[mi] != 0u);
-                                    ResolveGpuManifoldEntry(worldRef.m_shapes, worldRef.m_bodies, worldRef.m_solverSets, worldRef.m_hullShapes, worldRef.m_meshShapes, worldRef.m_heightfieldShapes, worldRef.m_compoundShapes, worldRef.m_scaledShapes, worldRef.m_chainShapes, worldRef.m_sdfShapes, worldRef.makeShapeId(c.shapeIdA), worldRef.makeShapeId(c.shapeIdB), worldRef.m_triangleFilterCallback, gmSpan[mi], c, gravVec, dt, enableContinuous, isSensor, swapped, resolvedManifolds[mi], resolvedExtraManifolds[mi]);
+                                    ResolveGpuManifoldEntry(worldRef.m_shapes, worldRef.m_bodies, worldRef.m_solverSets, worldRef.m_hullShapes, worldRef.m_meshShapes, worldRef.m_heightfieldShapes, worldRef.m_compoundShapes, worldRef.m_scaledShapes, worldRef.m_chainShapes, worldRef.m_sdfShapes, worldRef.makeShapeId(c.shapeIdA), worldRef.makeShapeId(c.shapeIdB), worldRef.m_triangleFilterCallback, worldRef.m_subShapeFilterCallback, worldRef.m_def.broadPhaseLayerMasks, gmSpan[mi], c, gravVec, dt, enableContinuous, isSensor, swapped, resolvedManifolds[mi], resolvedExtraManifolds[mi]);
                                 },
                                 CpuTaskOptions()
                             );
@@ -8308,7 +8371,7 @@ class PhysicsGpuDispatcher{
                                 in Contact c = world.m_contacts[cId];
                                 const b8 isSensor = (c.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
                                 const b8 swapped = (this.m_manifoldSwappedScratch[mi] != 0u);
-                                ResolveGpuManifoldEntry(world.m_shapes, world.m_bodies, world.m_solverSets, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, world.makeShapeId(c.shapeIdA), world.makeShapeId(c.shapeIdB), world.m_triangleFilterCallback, this.m_gpuManifoldsScratch[mi], c, gravVec, dt, enableContinuous, isSensor, swapped, resolvedManifolds[mi], resolvedExtraManifolds[mi]);
+                                ResolveGpuManifoldEntry(world.m_shapes, world.m_bodies, world.m_solverSets, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, world.makeShapeId(c.shapeIdA), world.makeShapeId(c.shapeIdB), world.m_triangleFilterCallback, world.m_subShapeFilterCallback, world.m_def.broadPhaseLayerMasks, this.m_gpuManifoldsScratch[mi], c, gravVec, dt, enableContinuous, isSensor, swapped, resolvedManifolds[mi], resolvedExtraManifolds[mi]);
                             }
                         }
 
@@ -10795,6 +10858,9 @@ class PhysicsGpuDispatcher{
             if(!this.ensureComputeReadbackBuffer(graphics, device, Name("physics/gpu/body_outputs_rb"), s_GpuBodyOutBytes, awakeCount, this.m_bodyOutSlot))
                 return false;
         }
+        b8 hasPrevPoseSlot = false;
+        if(world.m_bulletBodyCount > 0u && awakeCount > 0u)
+            hasPrevPoseSlot = this.ensureComputeStorageBuffer(graphics, device, heap, Name("physics/gpu/res_prev_pose"), cast<u32>(size_of<f32x4>()), awakeCount * 2u, false, false, this.m_resPrevPoseSlot);
 
         if(!this.ensureGpuResidentStepPipeline())
             return false;
@@ -10916,6 +10982,10 @@ class PhysicsGpuDispatcher{
                 task.jointAuxSlot = this.m_resJointAuxSlot.descriptor.slot();
                 task.hasJointAux = true;
             }
+        }
+        if(hasPrevPoseSlot && this.m_resPrevPoseSlot.hasValidUav()){
+            task.prevPoseSlot = this.m_resPrevPoseSlot.descriptor.slot();
+            task.prevPoseBuffer = this.m_resPrevPoseSlot.buffer;
         }
         task.staticPoses = staticPoseSpan;
         task.sleepingPoses = sleepingPoseSpan;
@@ -11422,6 +11492,12 @@ class PhysicsGpuDispatcher{
                 commandsFast.setBufferState(this.m_meshNodeSlot.buffer.deref(), ResourceStates::UnorderedAccess);
             if(uploadTris)
                 commandsFast.setBufferState(this.m_meshTriSlot.buffer.deref(), ResourceStates::UnorderedAccess);
+            const b8 hasResPrevPose = this.m_resPrevPoseSlot.hasValidUav() && (this.m_resPrevPoseSlot.capacity >= resCount * 2u);
+            u32 prevPoseDesc = s_NullIndex;
+            if(hasResPrevPose){
+                prevPoseDesc = this.m_resPrevPoseSlot.descriptor.slot();
+                commandsFast.setBufferState(this.m_resPrevPoseSlot.buffer.deref(), ResourceStates::UnorderedAccess);
+            }
             commandsFast.commitBarriers();
 
             ComputeState resToiState;
@@ -11440,7 +11516,7 @@ class PhysicsGpuDispatcher{
                 this.m_bodySimSlot.descriptor.slot(),
                 this.m_toiBodySimSlot.descriptor.slot()
             );
-            pushBuildSims.slots1 = u32x4(this.m_resBodyMaxRadiusSlot.descriptor.slot(), s_NullIndex, s_NullIndex, s_NullIndex);
+            pushBuildSims.slots1 = u32x4(this.m_resBodyMaxRadiusSlot.descriptor.slot(), prevPoseDesc, s_NullIndex, s_NullIndex);
             commandsFast.setPushConstants(pushBuildSims);
             commandsFast.dispatch(ComputeDispatchGroups(this.m_resAwakeBodyOffset + resCount), 1u, 1u);
 
@@ -13933,9 +14009,13 @@ class PhysicsGpuDispatcher{
                         in Body body = world.m_bodies[bId];
                         if(!body.alive || body.setIndex != s_AwakeSetIndex)
                             continue;
-                        in GpuPhysicsBodyOut bo = this.m_queryFallbackOutBodiesScratch[resSlot];
-                        const VectorSingle livePos(bo.positionSleepTime.x, bo.positionSleepTime.y, bo.positionSleepTime.z, 0.0f);
-                        const VectorSingle liveRot(bo.rotation);
+                        in GpuPhysicsBodyOut rawBo = this.m_queryFallbackOutBodiesScratch[resSlot];
+                        VectorSingle liveRot = SafeNormalizeQuat(VectorSingle(rawBo.rotation));
+                        VectorSingle livePos(rawBo.positionSleepTime.x, rawBo.positionSleepTime.y, rawBo.positionSleepTime.z, 0.0f);
+                        if(body.localIndex < world.m_solverSets[s_AwakeSetIndex].sims.size())
+                            ResolveResidentQueryBodyOriginAndRot(world.m_solverSets[s_AwakeSetIndex].sims[body.localIndex], rawBo, livePos, liveRot);
+                        this.m_queryFallbackOutBodiesScratch[resSlot].positionSleepTime = f32x4(livePos, rawBo.positionSleepTime.w);
+                        this.m_queryFallbackOutBodiesScratch[resSlot].rotation = f32x4(liveRot);
                         u32 sId = body.headShapeId;
                         while(sId != s_NullIndex){
                             in Shape sh = world.m_shapes[sId];
@@ -20218,6 +20298,8 @@ void ResolveGpuManifoldEntryWithBodies(
     in ShapeId shapeIdA,
     in ShapeId shapeIdB,
     in Optional<TriangleFilterCallback> triFilter,
+    in Optional<SubShapeFilterCallback> subShapeFilter,
+    in Array<u32, 32u> broadPhaseLayerMasks,
     in Vector<SolverSet> solverSets,
     in Body bA,
     in Body bB,
@@ -20263,6 +20345,8 @@ void ResolveGpuManifoldEntryWithBodies(
             shapeIdA,
             shapeIdB,
             triFilter,
+            subShapeFilter,
+            broadPhaseLayerMasks,
             outManifold,
             outExtraManifolds
         );
@@ -20305,6 +20389,8 @@ void ResolveGpuManifoldEntryWithBodies(
                         shapeIdA,
                         shapeIdB,
                         triFilter,
+                        subShapeFilter,
+                        broadPhaseLayerMasks,
                         outManifold,
                         outManifold,
                         outExtraManifolds
@@ -20329,6 +20415,8 @@ void ResolveGpuManifoldEntry(
     in ShapeId shapeIdA,
     in ShapeId shapeIdB,
     in Optional<TriangleFilterCallback> triFilter,
+    in Optional<SubShapeFilterCallback> subShapeFilter,
+    in Array<u32, 32u> broadPhaseLayerMasks,
     in GpuPhysicsNarrowphaseManifold gm,
     in Contact c,
     in VectorSingle gravVec,
@@ -20343,7 +20431,7 @@ void ResolveGpuManifoldEntry(
     in Body bB = bodies[c.edges[1u].bodyId];
     in BodySim simA = solverSets[bA.setIndex].sims[bA.localIndex];
     in BodySim simB = solverSets[bB.setIndex].sims[bB.localIndex];
-    ResolveGpuManifoldEntryWithBodies(shapes, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, solverSets, bA, bB, simA, simB, gm, c, gravVec, dt, enableContinuous, isSensor, swapped, outManifold, outExtraManifolds);
+    ResolveGpuManifoldEntryWithBodies(shapes, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, solverSets, bA, bB, simA, simB, gm, c, gravVec, dt, enableContinuous, isSensor, swapped, outManifold, outExtraManifolds);
 }
 
 void ApplyGpuManifoldInPlaceAt(
@@ -20374,11 +20462,13 @@ void ApplyGpuManifoldInPlaceAt(
     in BodySim simA = worldRef.m_solverSets[bA.setIndex].sims[bA.localIndex];
     in BodySim simB = worldRef.m_solverSets[bB.setIndex].sims[bB.localIndex];
     Manifold newM;
-    ResolveGpuManifoldEntryWithBodies(worldRef.m_shapes, worldRef.m_hullShapes, worldRef.m_meshShapes, worldRef.m_heightfieldShapes, worldRef.m_compoundShapes, worldRef.m_scaledShapes, worldRef.m_chainShapes, worldRef.m_sdfShapes, worldRef.makeShapeId(c.shapeIdA), worldRef.makeShapeId(c.shapeIdB), worldRef.m_triangleFilterCallback, worldRef.m_solverSets, bA, bB, simA, simB, gpuManifolds[mi], c, gravVec, dt, enableContinuous, isSensor, swapped, newM, outExtraManifolds[mi]);
+    ResolveGpuManifoldEntryWithBodies(worldRef.m_shapes, worldRef.m_hullShapes, worldRef.m_meshShapes, worldRef.m_heightfieldShapes, worldRef.m_compoundShapes, worldRef.m_scaledShapes, worldRef.m_chainShapes, worldRef.m_sdfShapes, worldRef.makeShapeId(c.shapeIdA), worldRef.makeShapeId(c.shapeIdB), worldRef.m_triangleFilterCallback, worldRef.m_subShapeFilterCallback, worldRef.m_def.broadPhaseLayerMasks, worldRef.m_solverSets, bA, bB, simA, simB, gpuManifolds[mi], c, gravVec, dt, enableContinuous, isSensor, swapped, newM, outExtraManifolds[mi]);
 
     const u32 prevTriA = c.manifold.materialTriangleA;
     const u32 prevTriB = c.manifold.materialTriangleB;
-    const b8 triMatChanged = (newM.materialTriangleA != prevTriA) || (newM.materialTriangleB != prevTriB);
+    const u32 prevSubA = c.manifold.materialSubShapeA;
+    const u32 prevSubB = c.manifold.materialSubShapeB;
+    const b8 triMatChanged = (newM.materialTriangleA != prevTriA) || (newM.materialTriangleB != prevTriB) || (newM.materialSubShapeA != prevSubA) || (newM.materialSubShapeB != prevSubB);
     MatchManifoldImpulses(c.manifold, newM, enableWarmStarting);
     c.manifold = newM;
     if(!isSensor && (c.flags & cast<u32>(ContactFlags::HasCustomSolverScale)) != 0u){

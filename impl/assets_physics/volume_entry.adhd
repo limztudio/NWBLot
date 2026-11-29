@@ -63,6 +63,12 @@ class PhysicsRagdollDepEntry{
     public Vector<AssetRef<PhysicsMaterialAsset>> boneMaterialAssets;
 }
 
+class PhysicsCharacterControllerDepEntry{
+    public Name virtualPath = s_NameNone;
+    public AssetRef<ConvexHullAsset> customHullAsset;
+    public AssetRef<CompoundShapeAsset> customCompoundAsset;
+}
+
 class PhysicsArticulationDepEntry{
     public Name virtualPath = s_NameNone;
     public AssetRef<Skeleton> skeletonAsset;
@@ -351,6 +357,21 @@ Expected<PhysicsRagdollDepEntry> ParseRagdollDepEntry(in Name virtualPath, in Pa
     return entry;
 }
 
+Expected<PhysicsCharacterControllerDepEntry> ParseCharacterControllerDepEntry(in Name virtualPath, in Path file, in MetascriptValue value){
+    PhysicsCharacterControllerDepEntry entry;
+    if(!ValidateOptionalSceneMetadataMap(file, value, s_CharacterControllerComponentDiagnosticPrefix)
+        || !AssignCookEntryVirtualPath(virtualPath, file, s_CharacterControllerComponentDiagnosticPrefix, entry))
+        return MakeUnexpected(Failure());
+    if(!value.isMap())
+        return entry;
+    if(
+        !ReadOptionalPhysicsDepRef<ConvexHullAsset>(file, value, s_CharacterControllerComponentDiagnosticPrefix, "custom_hull_asset", entry.customHullAsset)
+        || !ReadOptionalPhysicsDepRef<CompoundShapeAsset>(file, value, s_CharacterControllerComponentDiagnosticPrefix, "custom_compound_asset", entry.customCompoundAsset)
+    )
+        return MakeUnexpected(Failure());
+    return entry;
+}
+
 Expected<PhysicsArticulationDepEntry> ParseArticulationDepEntry(in Name virtualPath, in Path file, in MetascriptValue value){
     PhysicsArticulationDepEntry entry;
     if(!ValidateOptionalSceneMetadataMap(file, value, s_ArticulationComponentDiagnosticPrefix)
@@ -482,7 +503,15 @@ b8 ExtractPhysicsParentComponentDependencies(in CookDependencyItemContext contex
 }
 
 b8 ExtractCharacterControllerComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    return ExtractSimplePhysicsDepEntry(context, s_CharacterControllerComponentDiagnosticPrefix, false);
+    const Expected<PhysicsCharacterControllerDepEntry> entryRes = ReadCookDependencyEntry<PhysicsCharacterControllerDepEntry>(context, s_CharacterControllerComponentDiagnosticPrefix, ParseCharacterControllerDepEntry);
+    if(!entryRes.has_value())
+        return false;
+    in PhysicsCharacterControllerDepEntry dep = entryRes.value();
+    if(dep.customHullAsset.valid() && !collector.addAssetDependency(dep.customHullAsset.name(), ConvexHullAsset::AssetTypeName()))
+        return false;
+    if(dep.customCompoundAsset.valid() && !collector.addAssetDependency(dep.customCompoundAsset.name(), CompoundShapeAsset::AssetTypeName()))
+        return false;
+    return true;
 }
 
 b8 ExtractVehicleComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
@@ -880,6 +909,8 @@ b8 ValidateScenePhysicsEntityReferences(
                     if(!CheckScenePhysicsEntityNameList(scene.virtualPath, compPath, "proxy_entity_names", ac.proxyEntityNames, sceneEntityNames))
                         allValid = false;
                     if(!CheckScenePhysicsEntityNameList(scene.virtualPath, compPath, "link_entity_names", ac.linkEntityNames, sceneEntityNames))
+                        allValid = false;
+                    if(!CheckScenePhysicsEntityNameList(scene.virtualPath, compPath, "rigid_body_constraint_entity_names", ac.rigidBodyConstraintEntityNames, sceneEntityNames))
                         allValid = false;
                     if(!CheckScenePhysicsEntityName(scene.virtualPath, compPath, "skeleton_entity_name", ac.skeletonEntityName, sceneEntityNames))
                         allValid = false;

@@ -501,11 +501,18 @@ class EcsCharacterControllerSyncState{
     public b8 prevHitCeiling = false;
     public u64 syncedDefSig = 0u;
     public Name syncedCollisionLayer = s_NameNone;
+    public Name syncedHullAsset = s_NameNone;
+    public Name failedHullAsset = s_NameNone;
+    public Name syncedCompoundAsset = s_NameNone;
+    public Name failedCompoundAsset = s_NameNone;
     public b8 hasSyncedDef = false;
 }
 
 class EcsSoftBodySyncState{
     public b8 transformApplied = false;
+    public b8 hasAppliedWorldPose = false;
+    public Transform3D appliedWorldPose;
+    public f32x4 appliedWorldScale(1.0f, 1.0f, 1.0f, 0.0f);
     public b8 hasBaseCollisionFilter = false;
     public b8 hasBaseSurfaceMaterial = false;
     public Filter baseCollisionFilter;
@@ -725,6 +732,7 @@ class EcsPhysicsSyncScratch{
     public Vector<EcsSoftBodyConstraintTearEvent> frameSoftBodyConstraintTearEvents;
     public Vector<EcsSoftBodyImpactEvent> frameSoftBodyImpactEvents;
     public Vector<EcsFractureEvent> frameFractureEvents;
+    public Vector<EcsArticulationJointBreakEvent> frameArticulationJointBreakEvents;
     public Vector<FractureSplitEvent> fractureSplitScratch;
     public HashMap<EntityID, EcsCsgColliderEntityState> csgColliderStates;
     public HashMap<EntityID, Vector<u64>> skinnedColliderEntrySigs;
@@ -6179,18 +6187,41 @@ b8 SyncEcsSceneEntityNames(
     return anyChanged;
 }
 
+b8 EcsCompoundChildTypeIsDynamicIllegal(in ShapeType st, in VectorSingle halfExtents){
+    if(st == ShapeType::Mesh || st == ShapeType::Heightfield || st == ShapeType::Chain)
+        return true;
+    if(st == ShapeType::Plane && (halfExtents.x <= 0.0f || halfExtents.z <= 0.0f))
+        return true;
+    return false;
+}
+
 b8 EcsCompoundSubShapesContainDynamicIllegal(in Vector<CompoundSubShapeEntry> subs){
     for(usize i = 0u; i < subs.size(); ++i){
         in CompoundSubShapeEntry sub = subs[i];
-        if(sub.shapeType == ShapeType::Mesh || sub.shapeType == ShapeType::Heightfield || sub.shapeType == ShapeType::Chain)
-            return true;
-        if(sub.shapeType == ShapeType::Plane && (sub.halfExtents.x <= 0.0f || sub.halfExtents.z <= 0.0f))
+        if(EcsCompoundChildTypeIsDynamicIllegal(sub.shapeType, VectorSingle(sub.halfExtents)))
             return true;
     }
     return false;
 }
 
-b8 EcsColliderEntryIsDynamicIllegal(in ColliderShapeEntry entry){
+b8 EcsCompoundAssetContainsDynamicIllegal(in AssetRef<CompoundShapeAsset> assetRef, in Optional<mut AssetManager> assetManager){
+    if(!assetRef.valid() || !assetManager.has_value())
+        return false;
+    const auto compAssetRes = LoadTypedAssetSync<CompoundShapeAsset>(assetManager.value(), assetRef.name(), "PhysicsCollider");
+    if(!compAssetRes.has_value())
+        return false;
+    in CompoundShapeAssetData data = compAssetRes.value().deref().compoundShape();
+    for(usize ci = 0u; ci < data.children.size(); ++ci){
+        in CompoundAssetChild ch = data.children[ci];
+        if(EcsCompoundChildTypeIsDynamicIllegal(ch.type, VectorSingle(ch.geom0)))
+            return true;
+        if(ch.type == ShapeType::Scaled && EcsCompoundChildTypeIsDynamicIllegal(ch.scaledChildType, VectorSingle(ch.geom0)))
+            return true;
+    }
+    return false;
+}
+
+b8 EcsColliderEntryIsDynamicIllegal(in ColliderShapeEntry entry, in Optional<mut AssetManager> assetManager){
     if(entry.shapeType == ShapeType::Mesh && !entry.autoConvexDecompose && !entry.compoundHullAsset.valid())
         return true;
     if(entry.shapeType == ShapeType::Heightfield)
@@ -6200,7 +6231,7 @@ b8 EcsColliderEntryIsDynamicIllegal(in ColliderShapeEntry entry){
     if(entry.shapeType == ShapeType::Plane && (entry.halfExtents.x <= 0.0f || entry.halfExtents.z <= 0.0f))
         return true;
     if(entry.shapeType == ShapeType::Compound)
-        return EcsCompoundSubShapesContainDynamicIllegal(entry.compoundSubShapes);
+        return EcsCompoundSubShapesContainDynamicIllegal(entry.compoundSubShapes) || EcsCompoundAssetContainsDynamicIllegal(entry.compoundShapeAsset, assetManager);
     if(entry.shapeType == ShapeType::Scaled){
         if(
             entry.scaledChildType == ShapeType::Mesh
@@ -6211,16 +6242,16 @@ b8 EcsColliderEntryIsDynamicIllegal(in ColliderShapeEntry entry){
         if(entry.scaledChildType == ShapeType::Plane && (entry.halfExtents.x <= 0.0f || entry.halfExtents.z <= 0.0f))
             return true;
         if(entry.scaledChildType == ShapeType::Compound)
-            return EcsCompoundSubShapesContainDynamicIllegal(entry.compoundSubShapes);
+            return EcsCompoundSubShapesContainDynamicIllegal(entry.compoundSubShapes) || EcsCompoundAssetContainsDynamicIllegal(entry.compoundShapeAsset, assetManager);
     }
     return false;
 }
 
-b8 EcsColliderHasDynamicIllegalShape(in ColliderComponent col){
-    if(EcsColliderEntryIsDynamicIllegal(col.primaryShape))
+b8 EcsColliderHasDynamicIllegalShape(in ColliderComponent col, in Optional<mut AssetManager> assetManager){
+    if(EcsColliderEntryIsDynamicIllegal(col.primaryShape, assetManager))
         return true;
     for(usize i = 0u; i < col.extraShapes.size(); ++i){
-        if(EcsColliderEntryIsDynamicIllegal(col.extraShapes[i]))
+        if(EcsColliderEntryIsDynamicIllegal(col.extraShapes[i], assetManager))
             return true;
     }
     return false;
@@ -10671,7 +10702,7 @@ void SyncEcsEntitiesToPhysicsWorld(
     const b8 bodyHandlesTrusted = scratch.hasSyncedTopologyVersion && (physicsWorld.m_topologyVersion == scratch.lastSyncedTopologyVersion);
     scratch.deferredDynamicBodyEntities.clear();
     world.view<RigidBodyComponent, TransformComponent>().each(
-        lambda[in hasAnyPhysicsParents, in didPrepassTags, in needTagRecovery, in bodyHandlesTrusted, in hasJoints, mut world, mut scopedNames, mut syncedRigidBodyTags, mut physicsWorld, mut entityRecords, mut bodyIndexToEntity, mut shapeIndexToEntity, mut bodyTransformSnapshots, mut bodyTransformSnapshotMeta, mut scratch, mut outHasDrivenKinematic, mut anyTagErased, mut anyAssetCacheMayPrune, mut anyBodyScaleChangedThisFrame, mut visitedRbWithXf](
+        lambda[in hasAnyPhysicsParents, in didPrepassTags, in needTagRecovery, in bodyHandlesTrusted, in hasJoints, in assetManager, mut world, mut scopedNames, mut syncedRigidBodyTags, mut physicsWorld, mut entityRecords, mut bodyIndexToEntity, mut shapeIndexToEntity, mut bodyTransformSnapshots, mut bodyTransformSnapshotMeta, mut scratch, mut outHasDrivenKinematic, mut anyTagErased, mut anyAssetCacheMayPrune, mut anyBodyScaleChangedThisFrame, mut visitedRbWithXf](
             in EntityID entity,
             mut RigidBodyComponent rb,
             mut TransformComponent xf
@@ -10896,7 +10927,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                         && actualType.has_value()
                         && (actualType.value() == BodyType::Static || actualType.value() == BodyType::Kinematic)
                         && world.hasComponent<ColliderComponent>(entity)
-                        && !EcsColliderHasDynamicIllegalShape(world.getComponent<ColliderComponent>(entity))
+                        && !EcsColliderHasDynamicIllegalShape(world.getComponent<ColliderComponent>(entity), assetManager)
                     ){
                         deferDynamicType = true;
                         scratch.deferredDynamicBodyEntities.push_back(entity);

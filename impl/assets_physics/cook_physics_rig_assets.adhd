@@ -401,7 +401,7 @@ b8 ParseRigFractureCollectionFromMap(
         u32 effLevel2 = level2SiteCount;
         if(effLevel2 < 2u)
             effLevel2 = 2u;
-        if(!outCollection.buildHierarchy(rootHull, params, effLevel2, seedOffset)){
+        if(!outCollection.buildHierarchy(rootHull, params, effLevel2, 2u, seedOffset)){
             error("{} '{}': failed to build fracture hierarchy", prefix, PathToString(file));
             return false;
         }
@@ -1816,6 +1816,16 @@ b8 ParseRigRagdollDataFromMapWithExtra(
         if(key == "enable_self_collision") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outData.enableSelfCollision);
         if(key == "auto_exclude_initial_overlaps") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outData.autoExcludeInitialOverlaps);
         if(key == "drive_strength_multiplier") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.driveStrengthMultiplier);
+        if(key == "enable_active_balance") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outData.enableActiveBalance);
+        if(key == "balance_com_stiffness") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.comStiffness);
+        if(key == "balance_com_damping") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.comDamping);
+        if(key == "balance_max_torque") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.maxTorque);
+        if(key == "balance_support_radius") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.supportRadius);
+        if(key == "balance_min_support_normal_dot") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.minSupportNormalDot);
+        if(key == "balance_chain_torque_fraction") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.chainTorqueFraction);
+        if(key == "balance_get_up_blend_rate") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.getUpBlendRate);
+        if(key == "balance_fallen_up_dot_threshold") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.fallenUpDotThreshold);
+        if(key == "balance_vertical_only") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outData.balanceParams.balanceVerticalOnly);
         if(key == "auto_gen_params") return ParseRigRagdollAutoGenParamsMap(file, fieldVal, prefix, outData.autoGenParams);
         if(key == "bone_joint_indices"){
             hasExplicitBoneJointIndices = true;
@@ -2576,6 +2586,14 @@ b8 ParseRigArticulationDataFromMapWithExtra(
             return false;
         }
         outData.links = urdfRes.links;
+        if(outData.mimicConstraints.empty() && !urdfRes.mimicConstraints.empty())
+            outData.mimicConstraints = urdfRes.mimicConstraints;
+        if(outData.tendonConstraints.empty() && !urdfRes.tendonConstraints.empty())
+            outData.tendonConstraints = urdfRes.tendonConstraints;
+        if(outData.spatialTendons.empty() && !urdfRes.spatialTendons.empty())
+            outData.spatialTendons = urdfRes.spatialTendons;
+        if(outData.loopConstraints.empty() && !urdfRes.loopConstraints.empty())
+            outData.loopConstraints = urdfRes.loopConstraints;
         if(!hasExplicitIsFixedBase)
             outData.isFixedBase = urdfRes.fixedBase;
     }
@@ -2597,6 +2615,14 @@ b8 ParseRigArticulationDataFromMapWithExtra(
             return false;
         }
         outData.links = mjcfRes.links;
+        if(outData.mimicConstraints.empty() && !mjcfRes.mimicConstraints.empty())
+            outData.mimicConstraints = mjcfRes.mimicConstraints;
+        if(outData.tendonConstraints.empty() && !mjcfRes.tendonConstraints.empty())
+            outData.tendonConstraints = mjcfRes.tendonConstraints;
+        if(outData.spatialTendons.empty() && !mjcfRes.spatialTendons.empty())
+            outData.spatialTendons = mjcfRes.spatialTendons;
+        if(outData.loopConstraints.empty() && !mjcfRes.loopConstraints.empty())
+            outData.loopConstraints = mjcfRes.loopConstraints;
         if(!hasExplicitIsFixedBase)
             outData.isFixedBase = mjcfRes.fixedBase;
     }
@@ -2810,12 +2836,22 @@ b8 ParseRigVehicleWheelMap(in Path file, in MetascriptValue mapVal, in StringVie
             if(text.value() == "raycast") outWheel.wheelCastMode = VehicleWheelCastMode::Raycast;
             else if(text.value() == "sphere_cast") outWheel.wheelCastMode = VehicleWheelCastMode::SphereCast;
             else if(text.value() == "cylinder_cast") outWheel.wheelCastMode = VehicleWheelCastMode::CylinderCast;
+            else if(text.value() == "multi_ray") outWheel.wheelCastMode = VehicleWheelCastMode::MultiRay;
             else{
-                error("{} '{}': field 'wheel_cast_mode' must be 'raycast', 'sphere_cast', or 'cylinder_cast'", prefix, PathToString(file));
+                error("{} '{}': field 'wheel_cast_mode' must be 'raycast', 'sphere_cast', 'cylinder_cast', or 'multi_ray'", prefix, PathToString(file));
                 return false;
             }
             return true;
         }
+        if(key == "camber_gain_per_meter") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.camberGainPerMeter);
+        if(key == "toe_gain_per_meter") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.toeGainPerMeter);
+        if(key == "caster_angle_rad") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.casterAngleRad);
+        if(key == "sidewall_stiffness") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.sidewallStiffness);
+        if(key == "enable_tire_thermal_wear") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outWheel.enableTireThermalWear);
+        if(key == "optimal_tire_temp") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.optimalTireTemp);
+        if(key == "tire_heat_rate") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.tireHeatRate);
+        if(key == "tire_cool_rate") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.tireCoolRate);
+        if(key == "tire_wear_rate") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.tireWearRate);
         if(key == "is_steerable") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outWheel.isSteerable);
         if(key == "is_driven") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outWheel.isDriven);
         if(key == "handbrake_affected") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outWheel.handbrakeAffected);
@@ -2846,13 +2882,26 @@ b8 ParseRigVehicleDataFromMapWithExtra(
             Vector<f32> ratios;
             if(!ReadPhysicsF32ArrayValue(file, fieldVal, prefix, key, false, ratios))
                 return false;
-            if(ratios.size() > 6u){
-                error("{} '{}': field 'forward_gear_ratios' exceeds 6 gears", prefix, PathToString(file));
+            if(ratios.size() > s_MaxVehicleForwardGears){
+                error("{} '{}': field 'forward_gear_ratios' exceeds maximum forward gears", prefix, PathToString(file));
                 return false;
             }
             for(usize gi = 0u; gi < ratios.size(); ++gi) e.forwardGearRatios[gi] = ratios[gi];
             return true;
         }
+        if(key == "axle_torque_splits"){
+            Vector<f32> splits;
+            if(!ReadPhysicsF32ArrayValue(file, fieldVal, prefix, key, false, splits))
+                return false;
+            if(splits.size() > s_MaxVehicleAxles){
+                error("{} '{}': field 'axle_torque_splits' exceeds maximum vehicle axles", prefix, PathToString(file));
+                return false;
+            }
+            for(usize ax = 0u; ax < splits.size(); ++ax) e.axleTorqueSplits[ax] = splits[ax];
+            return true;
+        }
+        if(key == "engine_braking_torque") return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.engineBrakingTorque);
+        if(key == "stall_rpm") return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.stallRpm);
         if(key == "torque_curve_points"){
             if(!fieldVal.isList()){
                 error("{} '{}': field 'torque_curve_points' must be a list of [rpm, torque] or {{rpm, torque}} entries", prefix, PathToString(file));

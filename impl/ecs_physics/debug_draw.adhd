@@ -2512,7 +2512,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                 const Aabb3D fBox = world.m_broadPhase.fatAabb(shape.proxyKey);
                 AppendPhysicsDebugAabbEdges(VectorSingle(fBox.lowerBound), VectorSingle(fBox.upperBound), fatAabbColor, sink, budget);
             }
-            if(!options.drawShapes && !(options.drawMeshBvh && shape.type == ShapeType::Mesh))
+            if(!options.drawShapes && !(options.drawMeshBvh && (shape.type == ShapeType::Mesh || shape.type == ShapeType::Compound || shape.type == ShapeType::Scaled || shape.type == ShapeType::Chain)))
                 continue;
             if(!hasBodyPose)
                 ResolveDebugBodyTransformValuesCached(world, physicsSystemOpt, shape.bodyId, body, scratch, bodyPos, bodyRot);
@@ -3357,10 +3357,12 @@ void AppendPhysicsDebugScaledLocalAabbObb<TSink : IPhysicsDebugLineSink>(
 void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
     in EntityID entity,
     in CharacterControllerComponent cc,
+    in PhysicsWorld physicsWorld,
     in PhysicsDebugDrawOptions options,
     in PhysicsDebugScreenProjector projector,
     in b8 useProjector,
     in Optional<in PhysicsSystem> physicsSystemOpt,
+    mut PhysicsDebugDrawScratch scratch,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
 ){
@@ -3402,24 +3404,21 @@ void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
     else if(cc.controller.def.shapeType == CharacterShapeType::Sphere){
         shapeExtent = r;
     }
-    else if(physicsSystemOpt.has_value()){
-        in PhysicsWorld pw = physicsSystemOpt.value().physicsWorld();
-        if(cc.controller.def.shapeType == CharacterShapeType::ConvexHull && pw.isHullGeometryValid(cc.controller.def.customHullGeometryId)){
-            validCustomHull = true;
-            in Aabb3D la = pw.m_hullLocalAabbs[cc.controller.def.customHullGeometryId.index];
-            const VectorSingle lo = VectorSingle(la.lowerBound) * customScale;
-            const VectorSingle hi = VectorSingle(la.upperBound) * customScale;
-            shapeExtent = Max(Vector3Length(VectorSingle(lo, 0.0f)).x, Vector3Length(VectorSingle(hi, 0.0f)).x);
-            customTopOff = Max(Abs(hi.y), 0.05f);
-        }
-        else if(cc.controller.def.shapeType == CharacterShapeType::Compound && pw.isCompoundGeometryValid(cc.controller.def.customCompoundGeometryId)){
-            validCustomCompound = true;
-            in Aabb3D la = pw.m_compoundShapes[cc.controller.def.customCompoundGeometryId.index].localAabb;
-            const VectorSingle lo = VectorSingle(la.lowerBound) * customScale;
-            const VectorSingle hi = VectorSingle(la.upperBound) * customScale;
-            shapeExtent = Max(Vector3Length(VectorSingle(lo, 0.0f)).x, Vector3Length(VectorSingle(hi, 0.0f)).x);
-            customTopOff = Max(Abs(hi.y), 0.05f);
-        }
+    else if(cc.controller.def.shapeType == CharacterShapeType::ConvexHull && physicsWorld.isHullGeometryValid(cc.controller.def.customHullGeometryId)){
+        validCustomHull = true;
+        in Aabb3D la = physicsWorld.m_hullLocalAabbs[cc.controller.def.customHullGeometryId.index];
+        const VectorSingle lo = VectorSingle(la.lowerBound) * customScale;
+        const VectorSingle hi = VectorSingle(la.upperBound) * customScale;
+        shapeExtent = Max(Vector3Length(VectorSingle(lo, 0.0f)).x, Vector3Length(VectorSingle(hi, 0.0f)).x);
+        customTopOff = Max(Abs(hi.y), 0.05f);
+    }
+    else if(cc.controller.def.shapeType == CharacterShapeType::Compound && physicsWorld.isCompoundGeometryValid(cc.controller.def.customCompoundGeometryId)){
+        validCustomCompound = true;
+        in Aabb3D la = physicsWorld.m_compoundShapes[cc.controller.def.customCompoundGeometryId.index].localAabb;
+        const VectorSingle lo = VectorSingle(la.lowerBound) * customScale;
+        const VectorSingle hi = VectorSingle(la.upperBound) * customScale;
+        shapeExtent = Max(Vector3Length(VectorSingle(lo, 0.0f)).x, Vector3Length(VectorSingle(hi, 0.0f)).x);
+        customTopOff = Max(Abs(hi.y), 0.05f);
     }
     const VectorSingle vel = VectorSingle(cc.controller.linearVelocity);
     f32 cullR = shapeExtent + cc.controller.def.skinWidth + 0.1f;
@@ -3490,46 +3489,18 @@ void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
         }
     }
     else if(validCustomHull){
-        in PhysicsWorld pw = physicsSystemOpt.value().physicsWorld();
         const u32 hIdx = cc.controller.def.customHullGeometryId.index;
         if(isUnitScale){
-            AppendPhysicsDebugHullWithSkin(pos, rot, pw.m_hullShapes[hIdx], VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), charCol, cc.controller.def.skinWidth, VectorSingle(charCol.x, charCol.y, charCol.z, 0.40f), sink, budget);
+            AppendPhysicsDebugHullWithSkin(pos, rot, physicsWorld.m_hullShapes[hIdx], VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), charCol, cc.controller.def.skinWidth, VectorSingle(charCol.x, charCol.y, charCol.z, 0.40f), sink, budget);
         }
         else{
-            AppendPhysicsDebugScaledLocalAabbObb(pos, rot, pw.m_hullLocalAabbs[hIdx], customScale, charCol, sink, budget);
+            AppendPhysicsDebugScaledLocalAabbObb(pos, rot, physicsWorld.m_hullLocalAabbs[hIdx], customScale, charCol, sink, budget);
         }
     }
     else if(validCustomCompound){
-        in PhysicsWorld pw = physicsSystemOpt.value().physicsWorld();
-        in CompoundShape comp = pw.m_compoundShapes[cc.controller.def.customCompoundGeometryId.index];
+        in CompoundShape comp = physicsWorld.m_compoundShapes[cc.controller.def.customCompoundGeometryId.index];
         AppendPhysicsDebugScaledLocalAabbObb(pos, rot, comp.localAabb, customScale, VectorSingle(charCol.x, charCol.y, charCol.z, 0.35f), sink, budget);
-        const f32 maxS = Max(customScale.x, Max(customScale.y, customScale.z));
-        for(usize si = 0u; si < comp.children.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++si){
-            in CompoundSubShape sub = comp.children[si];
-            const VectorSingle subPosW = TransformDebugPoint(pos, rot, VectorSingle(sub.localTransform.position) * customScale);
-            const VectorSingle subRotW = SafeNormalizeQuat(QuaternionMultiply(rot, SafeNormalizeQuat(VectorSingle(sub.localTransform.rotation))));
-            if(sub.type == ShapeType::Sphere){
-                const SphereShape sp = sub.sphereShape();
-                const f32 sr = sp.radius() * maxS;
-                VectorSingle rx(0.0f); VectorSingle ry(0.0f); VectorSingle rz(0.0f);
-                ExtractScaledBasisAxes(subRotW, VectorSingle(sr, sr, sr, 0.0f), rx, ry, rz);
-                AppendPhysicsDebugSphereWireframeAxes(TransformDebugPoint(subPosW, subRotW, sp.center() * customScale), rx, ry, rz, charCol, sink, budget);
-            }
-            else if(sub.type == ShapeType::Capsule){
-                const CapsuleShape cap = sub.capsuleShape();
-                const f32 cr = cap.radius() * maxS;
-                AppendPhysicsDebugCapsuleShape(TransformDebugPoint(subPosW, subRotW, cap.center1() * customScale), TransformDebugPoint(subPosW, subRotW, cap.center2Vec() * customScale), cr, cr, charCol, sink, budget);
-            }
-            else if(sub.type == ShapeType::Hull && cast<usize>(sub.geometryIndex) < pw.m_hullShapes.size()){
-                if(isUnitScale){
-                    in HullShape chHull = pw.m_hullShapes[sub.geometryIndex];
-                    AppendPhysicsDebugHullWithSkin(subPosW, subRotW, chHull, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), charCol, chHull.radius(), VectorSingle(charCol.x, charCol.y, charCol.z, 0.40f), sink, budget);
-                }
-                else if(cast<usize>(sub.geometryIndex) < pw.m_hullLocalAabbs.size()){
-                    AppendPhysicsDebugScaledLocalAabbObb(subPosW, subRotW, pw.m_hullLocalAabbs[sub.geometryIndex], customScale, charCol, sink, budget);
-                }
-            }
-        }
+        AppendPhysicsDebugShapeGeomScaled(physicsWorld, ShapeType::Compound, VectorSingle(0.0f), VectorSingle(0.0f), cc.controller.def.customCompoundGeometryId.index, pos, rot, customScale, 0u, projector, useProjector, true, false, false, charCol, scratch, sink, budget);
     }
     else{
         AppendPhysicsDebugCapsuleShape(pos - up * hh, pos + up * hh, r, r, charCol, sink, budget);
@@ -4077,6 +4048,39 @@ void AppendEcsFluidDebugLineItem<TSink : IPhysicsDebugLineSink>(
             AppendPhysicsDebugLine(p0 + v * 1.5f - n * amp, p0 + v * 1.5f + n * amp, waveCol, sink, budget);
         }
     }
+    if(vol.hasDynamicWaveGrid() && !IsPhysicsDebugPhaseFull(sink, budget)){
+        const u32 nx = vol.waveGridDimX;
+        const u32 nz = vol.waveGridDimZ;
+        const u32 stepX = Max(1u, nx / 16u);
+        const u32 stepZ = Max(1u, nz / 16u);
+        const f32 cell = Max(1.0e-4f, vol.waveGridCellSize);
+        const VectorSingle origin(vol.waveGridOrigin);
+        const VectorSingle waveGridCol(0.25f, 0.85f, 0.98f, 0.85f);
+        for(u32 iz = 0u; iz < nz && !IsPhysicsDebugPhaseFull(sink, budget); iz += stepZ){
+            for(u32 ix = 0u; ix < nx && !IsPhysicsDebugPhaseFull(sink, budget); ix += stepX){
+                const usize idx = cast<usize>(iz) * cast<usize>(nx) + cast<usize>(ix);
+                if(idx >= vol.waveHeights.size())
+                    continue;
+                const VectorSingle p = origin + VectorSingle(cast<f32>(ix) * cell, vol.waveHeights[idx], cast<f32>(iz) * cell, 0.0f);
+                const u32 ixNext = ix + stepX;
+                if(ixNext < nx){
+                    const usize idxX = cast<usize>(iz) * cast<usize>(nx) + cast<usize>(ixNext);
+                    if(idxX < vol.waveHeights.size()){
+                        const VectorSingle px = origin + VectorSingle(cast<f32>(ixNext) * cell, vol.waveHeights[idxX], cast<f32>(iz) * cell, 0.0f);
+                        AppendPhysicsDebugLine(p, px, waveGridCol, sink, budget);
+                    }
+                }
+                const u32 izNext = iz + stepZ;
+                if(izNext < nz){
+                    const usize idxZ = cast<usize>(izNext) * cast<usize>(nx) + cast<usize>(ix);
+                    if(idxZ < vol.waveHeights.size()){
+                        const VectorSingle pz = origin + VectorSingle(cast<f32>(ix) * cell, vol.waveHeights[idxZ], cast<f32>(izNext) * cell, 0.0f);
+                        AppendPhysicsDebugLine(p, pz, waveGridCol, sink, budget);
+                    }
+                }
+            }
+        }
+    }
     const VectorSingle flowVel = VectorSingle(vol.flowVelocity);
     VectorSingle flowArrow(0.0f);
     f32 flowLen = 0.0f;
@@ -4095,7 +4099,7 @@ void AppendEcsForceFieldDebugLineItem<TSink : IPhysicsDebugLineSink>(
     if(!field.enabled)
         return;
     VectorSingle occOrigin = VectorSingle(field.originOrDirection);
-    if(field.useBounds){
+    if(field.useBounds || (field.type == ForceFieldType::VectorField && !field.vectorFieldSamples.empty())){
         if(IsPhysicsDebugPhaseFull(sink, budget)){
             budget.noteOverflow();
             return;
@@ -4204,6 +4208,63 @@ void AppendEcsForceFieldDebugLineItem<TSink : IPhysicsDebugLineSink>(
             AppendPhysicsDebugCompactArrow(baseP - VectorSingle(0.0f, outR, 0.0f, 0.0f), baseP - VectorSingle(0.0f, inR, 0.0f, 0.0f), 0.09f, 0.04f, dampCol, sink, budget);
             AppendPhysicsDebugCompactArrow(baseP + VectorSingle(0.0f, 0.0f, outR, 0.0f), baseP + VectorSingle(0.0f, 0.0f, inR, 0.0f), 0.09f, 0.04f, dampCol, sink, budget);
             AppendPhysicsDebugCompactArrow(baseP - VectorSingle(0.0f, 0.0f, outR, 0.0f), baseP - VectorSingle(0.0f, 0.0f, inR, 0.0f), 0.09f, 0.04f, dampCol, sink, budget);
+        }
+    }
+    else if(field.type == ForceFieldType::VectorField && field.hasVectorFieldGrid()){
+        VectorSingle gridMin = VectorSingle(field.bounds.lowerBound);
+        VectorSingle gridMax = VectorSingle(field.bounds.upperBound);
+        VectorSingle obbCenter(0.0f);
+        VectorSingle obbR(0.0f, 0.0f, 0.0f, 1.0f);
+        const b8 isObb = (field.shape == ForceFieldShape::Obb);
+        if(isObb){
+            obbCenter = VectorSingle(field.obbCenter, 0.0f);
+            obbR = SafeNormalizeQuat(VectorSingle(field.obbRotation));
+            const VectorSingle he = Max(VectorSingle(field.obbHalfExtents, 0.0f), VectorSingle(1.0e-3f));
+            gridMin = -he;
+            gridMax = he;
+            occOrigin = obbCenter;
+        }
+        else{
+            if(field.shape == ForceFieldShape::Sphere && Vector3LengthSq(VectorSingle(gridMax - gridMin, 0.0f)).x <= 1.0e-8f){
+                const VectorSingle sc = field.sphereShapeCenter();
+                const VectorSingle rVec(Max(field.radius, 1.0e-3f));
+                gridMin = sc - rVec;
+                gridMax = sc + rVec;
+            }
+            else if(field.shape == ForceFieldShape::Capsule && Vector3LengthSq(VectorSingle(gridMax - gridMin, 0.0f)).x <= 1.0e-8f){
+                const VectorSingle rVec(Max(field.capsuleRadius, 1.0e-3f));
+                gridMin = Min(VectorSingle(field.capsulePointA, 0.0f), VectorSingle(field.capsulePointB, 0.0f)) - rVec;
+                gridMax = Max(VectorSingle(field.capsulePointA, 0.0f), VectorSingle(field.capsulePointB, 0.0f)) + rVec;
+            }
+            occOrigin = (gridMin + gridMax) * 0.5f;
+        }
+        const f32 boxCullR = Vector3Length(VectorSingle(gridMax - gridMin, 0.0f)).x * 0.5f + 1.5f;
+        if(!useProjector || projector.isSphereVisible(occOrigin, boxCullR)){
+            const u32 sx = Max(1u, field.vectorFieldDimX / 4u);
+            const u32 sy = Max(1u, field.vectorFieldDimY / 4u);
+            const u32 sz = Max(1u, field.vectorFieldDimZ / 4u);
+            const f32 denomX = cast<f32>(field.vectorFieldDimX - 1u);
+            const f32 denomY = cast<f32>(field.vectorFieldDimY - 1u);
+            const f32 denomZ = cast<f32>(field.vectorFieldDimZ - 1u);
+            const VectorSingle vfCol(0.35f, 0.92f, 0.98f, 0.92f);
+            for(u32 iz = 0u; iz < field.vectorFieldDimZ && !IsPhysicsDebugPhaseFull(sink, budget); iz += sz){
+                const f32 fz = cast<f32>(iz) / denomZ;
+                for(u32 iy = 0u; iy < field.vectorFieldDimY && !IsPhysicsDebugPhaseFull(sink, budget); iy += sy){
+                    const f32 fy = cast<f32>(iy) / denomY;
+                    for(u32 ix = 0u; ix < field.vectorFieldDimX && !IsPhysicsDebugPhaseFull(sink, budget); ix += sx){
+                        const f32 fx = cast<f32>(ix) / denomX;
+                        const VectorSingle localPt = Lerp(gridMin, gridMax, VectorSingle(fx, fy, fz, 0.0f));
+                        VectorSingle wp = localPt;
+                        if(isObb)
+                            wp = obbCenter + Vector3Rotate(localPt, obbR);
+                        const VectorSingle vel = field.sampleVectorFieldVelocity(wp);
+                        VectorSingle arrowVec(0.0f);
+                        f32 arrowLen = 0.0f;
+                        if(ScaleAndClampDebugVector(vel, 0.25f, 1.0e-4f, 1.25f, arrowVec, arrowLen))
+                            AppendPhysicsDebugCompactArrow(wp, wp + arrowVec, 0.08f, 0.035f, vfCol, sink, budget);
+                    }
+                }
+            }
         }
     }
     else{
@@ -4553,6 +4614,7 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
 void AppendEcsArticulationDebugLineItem<TSink : IPhysicsDebugLineSink>(
     in EntityID entity,
     in ArticulationComponent ac,
+    in PhysicsWorld physicsWorld,
     in PhysicsDebugDrawOptions options,
     in PhysicsDebugScreenProjector projector,
     in b8 useProjector,
@@ -4743,6 +4805,27 @@ void AppendEcsArticulationDebugLineItem<TSink : IPhysicsDebugLineSink>(
         AppendPhysicsDebugLine(VectorSingle(xfA.position), wA, loopCol, sink, budget);
         AppendPhysicsDebugLine(VectorSingle(xfB.position), wB, loopCol, sink, budget);
         AppendPhysicsDebugLine(wA, wB, loopCol, sink, budget);
+    }
+    for(usize rbi = 0u; rbi < ac.articulation.rigidBodyConstraints.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++rbi){
+        in ArticulationRigidBodyConstraint rc = ac.articulation.rigidBodyConstraints[rbi];
+        if(!rc.enabled || rc.linkIndex >= linkCount || !rc.bodyId.valid() || !physicsWorld.isValidBody(rc.bodyId))
+            continue;
+        in Body body = physicsWorld.m_bodies[rc.bodyId.index];
+        if(!body.alive || body.setIndex >= physicsWorld.m_solverSets.size() || body.localIndex >= physicsWorld.m_solverSets[body.setIndex].sims.size())
+            continue;
+        VectorSingle bodyPos(0.0f);
+        VectorSingle bodyRot(0.0f, 0.0f, 0.0f, 1.0f);
+        ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, rc.bodyId.index, body, scratch, bodyPos, bodyRot);
+        in Transform3D xfL = scratch.resolvedLinkXfsScratch[rc.linkIndex];
+        const VectorSingle wLink = TransformPointValues(VectorSingle(xfL.position), SafeNormalizeQuat(VectorSingle(xfL.rotation)), VectorSingle(rc.localAnchorLink));
+        const VectorSingle wBody = TransformPointValues(bodyPos, bodyRot, VectorSingle(rc.localAnchorBody));
+        const f32 gap = Vector3Length(VectorSingle(wBody - wLink, 0.0f)).x;
+        VectorSingle rbCol(0.25f, 0.92f, 0.98f, 0.95f);
+        if(gap > 0.04f)
+            rbCol = VectorSingle(0.98f, 0.25f, 0.20f, 0.95f);
+        AppendPhysicsDebugLine(VectorSingle(xfL.position), wLink, rbCol, sink, budget);
+        AppendPhysicsDebugLine(bodyPos, wBody, rbCol, sink, budget);
+        AppendPhysicsDebugLine(wLink, wBody, rbCol, sink, budget);
     }
 }
 
@@ -5009,7 +5092,7 @@ void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
         return;
     {
         for(in auto row : ecsWorld.view<CharacterControllerComponent>()){
-            AppendEcsCharacterDebugLineItem(Get<0>(row), Get<1>(row), options, projector, useProjector, physicsSystemOpt, sink, budget);
+            AppendEcsCharacterDebugLineItem(Get<0>(row), Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, scratch, sink, budget);
             if(IsPhysicsDebugPhaseFull(sink, budget))
                 break;
         }
@@ -5077,7 +5160,7 @@ void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
     {
         const VectorSingle artCol(0.95f, 0.72f, 0.28f, 0.95f);
         for(in auto row : ecsWorld.view<ArticulationComponent>()){
-            AppendEcsArticulationDebugLineItem(Get<0>(row), Get<1>(row), options, projector, useProjector, physicsSystemOpt, artCol, scratch, sink, budget);
+            AppendEcsArticulationDebugLineItem(Get<0>(row), Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, artCol, scratch, sink, budget);
             if(IsPhysicsDebugPhaseFull(sink, budget))
                 break;
         }

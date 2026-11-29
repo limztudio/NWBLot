@@ -190,6 +190,7 @@ struct NwbPhysicsGpuWarmCacheEntry{
     uint4 featureIds;
     float4 normalImpulses;
     float4 fricTwist;
+    float4 rollingImpulsePad;
 };
 
 struct NwbPhysicsGpuEvent{

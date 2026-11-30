@@ -1,0 +1,23 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "ray_geometry.adhd"
+
+#ifndef NWB_CSG_RAY_HARDWARE
+#error "Select the CSG ray collector explicitly"
+#endif
+
+#if NWB_CSG_RAY_HARDWARE == 1
+#include "ray_collect_hw.adhd"
+#elif NWB_CSG_RAY_HARDWARE == 0
+#include "ray_collect_sw.adhd"
+#else
+#error "NWB_CSG_RAY_HARDWARE must be 0 or 1"
+#endif
+
+#include "ray_resolve.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

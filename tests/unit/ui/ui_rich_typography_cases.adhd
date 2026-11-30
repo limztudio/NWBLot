@@ -426,7 +426,7 @@ void VerifyRichTypography_ColorGlyphPipeline(mut RichTypographyTests self){
     EXPECT_EQ(snapshot.commands()[2u].material, PaintMaterial::ColorGlyph);
     EXPECT_TRUE(ValidateGpuSnapshotImages(snapshot));
 
-    GpuPaintPushConstants push;
+    NwbUiPushConstants push;
     AssignGpuPaintMaterialPushConstants(PaintMaterial::ColorGlyph, 9u, 0u, 0u, s_ShaderUiInvalidHeapSlot, s_ShaderUiInvalidHeapSlot, s_ShaderUiInvalidHeapSlot, push);
     EXPECT_EQ(push.material, s_ShaderUiMaterialColorGlyph);
     EXPECT_EQ(push.textureSlot, 9u);

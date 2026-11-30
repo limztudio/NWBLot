@@ -1,0 +1,66 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "shadow_resolve_binding_slots.adhd"
+#include "constants.adhd"
+#include "sw_binding_slots.adhd"
+#include "shadow_heap_resources.adhd"
+#include "impl/ecs_render/scene/shaders/buffer.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+#include "push_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<ShadowGeometryDownsamplePushConstants> g_NwbShadowGeometryDownsamplePushConstants;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize, 1)]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    const u32x2u halfTexel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+    if(halfTexel.x >= g_NwbShadowGeometryDownsamplePushConstants.halfWidth || halfTexel.y >= g_NwbShadowGeometryDownsamplePushConstants.halfHeight)
+        return;
+
+    const i32x2u full = i32x2u(
+        Min(cast<i32>(halfTexel.x * g_NwbShadowGeometryDownsamplePushConstants.receiverFactor), cast<i32>(g_NwbShadowGeometryDownsamplePushConstants.width) - 1),
+        Min(cast<i32>(halfTexel.y * g_NwbShadowGeometryDownsamplePushConstants.receiverFactor), cast<i32>(g_NwbShadowGeometryDownsamplePushConstants.height) - 1)
+    );
+
+    RWTexture2D<f32x4> outputImage = NwbHeapStorageImage2DFloat4(g_NwbShadowGeometryDownsamplePushConstants.outputStorageSlot);
+    const f32 depth = NwbHeapSampledImage2D(g_NwbShadowGeometryDownsamplePushConstants.depthSlot).Load(i32x3u(full.x, full.y, 0)).x;
+    if(depth >= s_SceneBackgroundDepth){
+        outputImage.Store(halfTexel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+        return;
+    }
+
+    const VectorSingle worldSample = VectorSingle(NwbHeapSampledImage2D(g_NwbShadowGeometryDownsamplePushConstants.worldPositionSlot).Load(i32x3u(full.x, full.y, 0)));
+    const VectorSingle world = VectorSingle(
+        cast<f32>(cast<f16>(worldSample.x)),
+        cast<f32>(cast<f16>(worldSample.y)),
+        cast<f32>(cast<f16>(worldSample.z)),
+        0.0f
+    );
+    const VectorSingle normalSample = VectorSingle(NwbHeapSampledImage2D(g_NwbShadowGeometryDownsamplePushConstants.normalSlot).Load(i32x3u(full.x, full.y, 0)));
+    const VectorSingle normalRaw = VectorSingle(
+        cast<f32>(cast<f16>(normalSample.x)),
+        cast<f32>(cast<f16>(normalSample.y)),
+        cast<f32>(cast<f16>(normalSample.z)),
+        0.0f
+    ) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+    const VectorSingle normal = VectorSingle(Normalize(normalRaw.xyz).xyz, 0.0f);
+    const f32x2u octNormal = NwbOctEncodeNormal(normal);
+    const VectorSingle cameraPos = NwbSceneCameraPosition(g_NwbShadowGeometryDownsamplePushConstants.sceneShadingSlot);
+    const f32 cameraDistance = Length((world - VectorSingle(cameraPos.xyz, 0.0f)).xyz);
+
+    outputImage.Store(halfTexel, f32x4(cast<f32>(cast<f16>(octNormal.x)), cast<f32>(cast<f16>(octNormal.y)), cameraDistance, 1.0f));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

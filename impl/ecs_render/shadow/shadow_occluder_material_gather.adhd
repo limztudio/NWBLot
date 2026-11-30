@@ -43,11 +43,11 @@ class ShadowOccluderMaterialGather{
         in AssetRef<Material> material,
         in Optional<in TransformComponent> transform,
         in u32 meshInstanceIndex,
-        mut NwbRtInstanceMaterialGpu outMaterial,
+        mut NwbRtInstanceMaterial outMaterial,
         mut InstanceGpuData outInstance,
         in Optional<mut b8> transparentOccluder
     ){
-        outMaterial = NwbRtInstanceMaterialGpu();
+        outMaterial = NwbRtInstanceMaterial();
         outInstance = InstanceGpuData();
         const Expected<mut MaterialSurfaceInfo> result = this.m_materialSystem.findMaterialSurfaceInfo(material);
         b8 transparent = false;

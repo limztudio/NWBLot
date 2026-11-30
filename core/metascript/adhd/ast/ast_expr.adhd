@@ -7,6 +7,7 @@ extern enum AdhdExprKind : u8{
     IntegerLiteral,
     FloatLiteral,
     DoubleLiteral,
+    HalfLiteral,
     BoolLiteral,
     StringLiteral,
     Identifier,

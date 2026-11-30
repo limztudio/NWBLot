@@ -3,10 +3,36 @@
 
 
 #include <impl/physics/types.adhd>
+#include <impl/physics/shared/math_common.adhd>
+#include <impl/physics/shared/geometry_common.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+VectorSingle SymMat3PackM0(in SymMat3 m){
+    return VectorSingle(m.m00, m.m01, m.m02, m.m11);
+}
+
+f32x2u SymMat3PackM1(in SymMat3 m){
+    return f32x2u(m.m12, m.m22);
+}
+
+SymMat3 SymMat3FromPacked(in VectorSingle m0, in f32x2u m1){
+    return SymMat3(m0.x, m0.y, m0.z, m0.w, m1.x, m1.y);
+}
+
+VectorSingle Matrix3PackM0(in MatrixSingle m){
+    return VectorSingle(m[0u].x, m[0u].y, m[0u].z, m[1u].y);
+}
+
+f32x2u Matrix3PackM1(in MatrixSingle m){
+    return f32x2u(m[1u].z, m[2u].z);
+}
+
+MatrixSingle Matrix3FromPackedSym(in VectorSingle m0, in f32x2u m1){
+    return Matrix3FromSymMat3(SymMat3FromPacked(m0, m1));
+}
 
 SymMat3 SymMat3FromMatrix3(in MatrixSingle m){
     return SymMat3(m[0u].x, m[0u].y, m[0u].z, m[1u].y, m[1u].z, m[2u].z);
@@ -21,10 +47,7 @@ MatrixSingle Matrix3FromSymMat3(in SymMat3 m){
 }
 
 VectorSingle SymMat3MulVec(in SymMat3 m, in VectorSingle v){
-    const VectorSingle c0(m.m00, m.m01, m.m02, 0.0f);
-    const VectorSingle c1(m.m01, m.m11, m.m12, 0.0f);
-    const VectorSingle c2(m.m02, m.m12, m.m22, 0.0f);
-    return c0 * v.x + c1 * v.y + c2 * v.z;
+    return NwbPhysicsMulSymmetric3(SymMat3PackM0(m), SymMat3PackM1(m), v);
 }
 
 b8 IsValidPositionVec3(in VectorSingle v){
@@ -34,20 +57,11 @@ b8 IsValidPositionVec3(in VectorSingle v){
 }
 
 VectorSingle SafeNormalizeVec3(in VectorSingle v, in VectorSingle fallback){
-    const VectorSingle zeroW = VectorSingle(v, 0.0f);
-    const VectorSingle lenSq = Vector3LengthSq(zeroW);
-    if(IsFinite(lenSq) && lenSq.x > s_NormalizeEpsilonSq)
-        return VectorSingle(zeroW * Rsqrt(lenSq), 0.0f);
-    return VectorSingle(fallback, 0.0f);
+    return NwbPhysicsSafeNormal(v, fallback);
 }
 
 VectorSingle SafeNormalizeQuat(in VectorSingle q){
-    if(!IsFinite(q))
-        return QuaternionIdentity();
-    const VectorSingle lenSq = Vector4LengthSq(q);
-    if(IsFinite(lenSq) && lenSq.x > s_NormalizeEpsilonSq)
-        return q * Rsqrt(lenSq);
-    return QuaternionIdentity();
+    return NwbPhysicsQuatNormalize(q);
 }
 
 VectorSingle TransformPointValues(in VectorSingle xfPos, in VectorSingle xfRot, in VectorSingle localPoint){
@@ -100,11 +114,7 @@ b8 IsIdentityTransform(in Transform3D xf){
 }
 
 VectorSingle IntegrateDeltaQuaternion(in VectorSingle q, in VectorSingle omega, in f32 h){
-    if(omega.x == 0.0f && omega.y == 0.0f && omega.z == 0.0f)
-        return q;
-    const VectorSingle dq = VectorSingle(omega * (0.5f * h), 0.0f);
-    const VectorSingle prod = QuaternionMultiply(dq, q);
-    return SafeNormalizeQuat(q + prod);
+    return NwbPhysicsIntegrateDeltaQuat(q, omega, h);
 }
 
 MatrixSingle Matrix3Add(in MatrixSingle a, in MatrixSingle b){
@@ -182,130 +192,26 @@ MatrixSingle Matrix3RotateSymmetric(in VectorSingle q, in MatrixSingle localMat)
 }
 
 MatrixSingle Matrix3InvertSymmetric(in MatrixSingle a){
-    const f32 a11 = a[0u].x;
-    const f32 a12 = a[0u].y;
-    const f32 a13 = a[0u].z;
-    const f32 a22 = a[1u].y;
-    const f32 a23 = a[1u].z;
-    const f32 a33 = a[2u].z;
-
-    const f32 c11 = a22 * a33 - a23 * a23;
-    const f32 c12 = a13 * a23 - a12 * a33;
-    const f32 c13 = a12 * a23 - a13 * a22;
-    const f32 c22 = a11 * a33 - a13 * a13;
-    const f32 c23 = a12 * a13 - a11 * a23;
-    const f32 c33 = a11 * a22 - a12 * a12;
-    const f32 det = a11 * c11 + a12 * c12 + a13 * c13;
-    const f32 tr = a11 + a22 + a33;
-    const f32 s2 = c11 + c22 + c33;
-
-    if(!IsFinite(VectorSingle(det, tr, s2, 0.0f)))
-        return MatrixSingle(0.0f);
-
-    const VectorSingle magTerms = Abs(VectorSingle(det, tr * s2, tr * tr * tr, 0.0f));
-    const f32 detTol = Max(1.0e-30f, 1.0e-6f * magTerms.y + 1.0e-12f * magTerms.z);
-    if(magTerms.x > detTol){
-        const f32 invDet = 1.0f / det;
-        if(!IsFinite(VectorSingle(invDet)))
-            return MatrixSingle(0.0f);
-        return MatrixSingle(
-            VectorSingle(c11 * invDet, c12 * invDet, c13 * invDet, 0.0f),
-            VectorSingle(c12 * invDet, c22 * invDet, c23 * invDet, 0.0f),
-            VectorSingle(c13 * invDet, c23 * invDet, c33 * invDet, 0.0f)
-        );
-    }
-
-    if(s2 > 1.0e-6f * tr * tr && s2 > 1.0e-30f){
-        const VectorSingle absDiag = Abs(VectorSingle(c11, c22, c33, 0.0f));
-        f32 nx = c11;
-        f32 ny = c12;
-        f32 nz = c13;
-        f32 bestDiag = absDiag.x;
-        if(absDiag.y > bestDiag){
-            bestDiag = absDiag.y;
-            nx = c12;
-            ny = c22;
-            nz = c23;
-        }
-        if(absDiag.z > bestDiag){
-            nx = c13;
-            ny = c23;
-            nz = c33;
-        }
-        const f32 nLenSq = nx * nx + ny * ny + nz * nz;
-        if(nLenSq > 1.0e-30f){
-            const f32 invNLen = Rsqrt(VectorSingle(nLenSq)).x;
-            nx *= invNLen;
-            ny *= invNLen;
-            nz *= invNLen;
-            const f32 invS2 = 1.0f / s2;
-            if(IsFinite(VectorSingle(invS2))){
-                const f32 r00 = (tr * (1.0f - nx * nx) - a11) * invS2;
-                const f32 r01 = (tr * (-nx * ny) - a12) * invS2;
-                const f32 r02 = (tr * (-nx * nz) - a13) * invS2;
-                const f32 r11 = (tr * (1.0f - ny * ny) - a22) * invS2;
-                const f32 r12 = (tr * (-ny * nz) - a23) * invS2;
-                const f32 r22 = (tr * (1.0f - nz * nz) - a33) * invS2;
-                return MatrixSingle(
-                    VectorSingle(r00, r01, r02, 0.0f),
-                    VectorSingle(r01, r11, r12, 0.0f),
-                    VectorSingle(r02, r12, r22, 0.0f)
-                );
-            }
-        }
-    }
-
-    if(tr > 1.0e-15f){
-        const f32 invTrSq = 1.0f / (tr * tr);
-        if(IsFinite(VectorSingle(invTrSq))){
-            return MatrixSingle(
-                VectorSingle(a11 * invTrSq, a12 * invTrSq, a13 * invTrSq, 0.0f),
-                VectorSingle(a12 * invTrSq, a22 * invTrSq, a23 * invTrSq, 0.0f),
-                VectorSingle(a13 * invTrSq, a23 * invTrSq, a33 * invTrSq, 0.0f)
-            );
-        }
-    }
-
-    return MatrixSingle(0.0f);
+    VectorSingle inv0 = VectorSingle(0.0f);
+    f32x2u inv1 = f32x2u(0.0f, 0.0f);
+    NwbPhysicsInvertSymmetric3(Matrix3PackM0(a), Matrix3PackM1(a), inv0, inv1);
+    return Matrix3FromPackedSym(inv0, inv1);
 }
 
 MatrixSingle RotateSymMatrix3(in VectorSingle q, in MatrixSingle localMat){
-    if(Vector3LengthSq(VectorSingle(q, 0.0f)).x <= 1.0e-12f)
-        return localMat;
-    if(localMat[0u].y == 0.0f && localMat[0u].z == 0.0f && localMat[1u].z == 0.0f){
-        const VectorSingle diag(localMat[0u].x, localMat[1u].y, localMat[2u].z, 0.0f);
-        if(diag.x == diag.y && diag.y == diag.z)
-            return localMat;
-        const MatrixSingle r = MatrixRotationQuaternion(q);
-        const MatrixSingle rt = Matrix3Transpose(r);
-        const MatrixSingle rd(r[0u] * diag, r[1u] * diag, r[2u] * diag);
-        return Matrix3Mul(rd, rt);
-    }
-    return Matrix3RotateSymmetric(q, localMat);
+    VectorSingle out0 = VectorSingle(0.0f);
+    f32x2u out1 = f32x2u(0.0f, 0.0f);
+    NwbPhysicsRotateSymMat3(q, Matrix3PackM0(localMat), Matrix3PackM1(localMat), out0, out1);
+    return Matrix3FromPackedSym(out0, out1);
 }
 
 MatrixSingle Matrix3MaskAngularLocks(in MatrixSingle m, in u32 bodyFlags){
     if((bodyFlags & 0x38u) == 0u)
         return m;
-    VectorSingle r0 = m[0u];
-    VectorSingle r1 = m[1u];
-    VectorSingle r2 = m[2u];
-    if((bodyFlags & 0x08u) != 0u){
-        r0 = VectorSingle(0.0f);
-        r1.x = 0.0f;
-        r2.x = 0.0f;
-    }
-    if((bodyFlags & 0x10u) != 0u){
-        r0.y = 0.0f;
-        r1 = VectorSingle(0.0f);
-        r2.y = 0.0f;
-    }
-    if((bodyFlags & 0x20u) != 0u){
-        r0.z = 0.0f;
-        r1.z = 0.0f;
-        r2 = VectorSingle(0.0f);
-    }
-    return MatrixSingle(r0, r1, r2);
+    VectorSingle out0 = VectorSingle(0.0f);
+    f32x2u out1 = f32x2u(0.0f, 0.0f);
+    NwbPhysicsMaskInvInertia(Matrix3PackM0(m), Matrix3PackM1(m), bodyFlags, out0, out1);
+    return Matrix3FromPackedSym(out0, out1);
 }
 
 MatrixSingle Matrix3NegSkewSymSkew(in MatrixSingle m, in VectorSingle r){
@@ -323,38 +229,20 @@ MatrixSingle Matrix3NegSkewSymSkew(in MatrixSingle m, in VectorSingle r){
 
 Softness MakeSoftness(in f32 hertz, in f32 zeta, in f32 h){
     Softness s;
-    if(hertz <= 0.0f){
-        s.biasRate = 0.0f;
-        s.massScale = 0.0f;
-        s.impulseScale = 0.0f;
-        return s;
-    }
-
-    const f32 omega = 2.0f * s_Pi * hertz;
-    const f32 a1 = 2.0f * zeta + h * omega;
-    const f32 a2 = h * omega * a1;
-    const f32 a3 = 1.0f / (1.0f + a2);
-    s.biasRate = omega / a1;
-    s.massScale = a2 * a3;
-    s.impulseScale = a3;
+    NwbPhysicsMakeSoftness(hertz, zeta, h, s.biasRate, s.massScale, s.impulseScale);
     return s;
 }
 
 void ComputeTangentBasisFromUnitNormal(in VectorSingle n, mut VectorSingle outT1, mut VectorSingle outT2){
-    VectorSingle up = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-    if(Abs(n).y > 0.9f)
-        up = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-    outT1 = SafeNormalizeVec3(Cross(up, n), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-    outT2 = VectorSingle(Cross(n, outT1), 0.0f);
+    NwbPhysicsComputeTangentBasisFromUnitNormal(n, outT1, outT2);
 }
 
 void ComputeTangentBasis(in VectorSingle normal, mut VectorSingle outT1, mut VectorSingle outT2){
-    const VectorSingle n = SafeNormalizeVec3(normal, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    ComputeTangentBasisFromUnitNormal(n, outT1, outT2);
+    NwbPhysicsComputeTangentBasis(normal, outT1, outT2);
 }
 
 b8 AabbOverlapsValues(in VectorSingle minA, in VectorSingle maxA, in VectorSingle minB, in VectorSingle maxB){
-    return Vector3LessOrEqual(minA, maxB) && Vector3LessOrEqual(minB, maxA);
+    return NwbPhysicsAabbOverlaps(minA, maxA, minB, maxB);
 }
 
 b8 AabbOverlapsExpandedValues(in VectorSingle minA, in VectorSingle maxA, in VectorSingle minB, in VectorSingle maxB, in f32 pad){
@@ -564,15 +452,7 @@ class BvhMetricSpillStack<const usize FixedCap> : NoCopy{
 }
 
 void QuatToBasisAxes(in VectorSingle q, mut VectorSingle outX, mut VectorSingle outY, mut VectorSingle outZ){
-    const VectorSingle q2 = q + q;
-    const VectorSingle qx = q2 * q.x;
-    const VectorSingle qy = q2 * q.y;
-    const VectorSingle qz = q2 * q.z;
-    const VectorSingle qw = q2 * q.w;
-
-    outX = VectorSingle(1.0f - (qy.y + qz.z), qx.y + qw.z, qx.z - qw.y, 0.0f);
-    outY = VectorSingle(qx.y - qw.z, 1.0f - (qx.x + qz.z), qy.z + qw.x, 0.0f);
-    outZ = VectorSingle(qx.z + qw.y, qy.z - qw.x, 1.0f - (qx.x + qy.y), 0.0f);
+    NwbPhysicsQuatToAxes(q, outX, outY, outZ);
 }
 
 void TransformLocalAabbValuesWithAbsAxes(
@@ -636,14 +516,7 @@ void ComputePointsAabbValues(in Span<f32x4> pts, mut VectorSingle outMin, mut Ve
 }
 
 VectorSingle ClosestPointOnSegmentValues(in VectorSingle p, in VectorSingle a, in VectorSingle b, mut f32 outT){
-    const VectorSingle ab = VectorSingle(b - a, 0.0f);
-    const f32 lenSq = Vector3LengthSq(ab).x;
-    if(lenSq <= s_NormalizeEpsilonSq){
-        outT = 0.0f;
-        return a;
-    }
-    outT = Clamp(Vector3Dot(VectorSingle(p - a, 0.0f), ab).x / lenSq, 0.0f, 1.0f);
-    return a + ab * outT;
+    return NwbPhysicsClosestPointOnSegmentOut(p, a, b, outT);
 }
 
 class FlatBvhNode{
@@ -771,29 +644,12 @@ void BuildFlatBvh(
     }
 }
 
-const Array<f32x4, 8u> s_LockAxisMasks = Array<f32x4, 8u>(
-    f32x4(1.0f, 1.0f, 1.0f, 0.0f),
-    f32x4(0.0f, 1.0f, 1.0f, 0.0f),
-    f32x4(1.0f, 0.0f, 1.0f, 0.0f),
-    f32x4(0.0f, 0.0f, 1.0f, 0.0f),
-    f32x4(1.0f, 1.0f, 0.0f, 0.0f),
-    f32x4(0.0f, 1.0f, 0.0f, 0.0f),
-    f32x4(1.0f, 0.0f, 0.0f, 0.0f),
-    f32x4(0.0f, 0.0f, 0.0f, 0.0f)
-);
-
 VectorSingle ApplyLinearLocks(in VectorSingle v, in u32 flags){
-    const u32 maskBits = flags & 7u;
-    if(maskBits == 0u)
-        return VectorSingle(v, 0.0f);
-    return VectorSingle(v * VectorSingle(s_LockAxisMasks[maskBits]), 0.0f);
+    return NwbPhysicsApplyLinearLocks(v, flags);
 }
 
 VectorSingle ApplyAngularLocks(in VectorSingle w, in u32 flags){
-    const u32 maskBits = (flags >> 3u) & 7u;
-    if(maskBits == 0u)
-        return VectorSingle(w, 0.0f);
-    return VectorSingle(w * VectorSingle(s_LockAxisMasks[maskBits]), 0.0f);
+    return NwbPhysicsApplyAngularLocks(w, flags);
 }
 
 void ComputeAnisotropicFrictionBasisAndScales(
@@ -806,34 +662,12 @@ void ComputeAnisotropicFrictionBasisAndScales(
     mut f32 outScale1,
     mut f32 outScale2
 ){
-    ComputeTangentBasisFromUnitNormal(unitNormal, outT1, outT2);
+    NwbPhysicsComputeTangentBasisFromUnitNormal(unitNormal, outT1, outT2);
     outScale1 = 1.0f;
     outScale2 = 1.0f;
     if(!enabled)
         return;
-    const VectorSingle dir(frictionDir.x, frictionDir.y, frictionDir.z, 0.0f);
-    const VectorSingle proj(dir - unitNormal * Vector3Dot(dir, unitNormal).x, 0.0f);
-    const b8 hasTangentProj = Vector3LengthSq(proj).x > 1.0e-10f;
-    if(hasTangentProj){
-        outT1 = SafeNormalizeVec3(proj, outT1);
-        outT2 = SafeNormalizeVec3(Cross(unitNormal, outT1), outT2);
-    }
-    const VectorSingle afVec = Max(VectorSingle(anisoScales.x, anisoScales.y, anisoScales.z, 0.0f), VectorSingle(0.0f));
-    if(Abs(VectorSingle(afVec.z - 1.0f)).x <= 1.0e-6f && hasTangentProj){
-        outScale1 = afVec.x;
-        outScale2 = afVec.y;
-        return;
-    }
-    const VectorSingle e0 = SafeNormalizeVec3(dir, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-    VectorSingle refUp(0.0f, 1.0f, 0.0f, 0.0f);
-    if(Abs(Vector3Dot(e0, refUp)).x > 0.99f)
-        refUp = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-    const VectorSingle e2 = SafeNormalizeVec3(Cross(e0, refUp), outT2);
-    const VectorSingle e1 = SafeNormalizeVec3(Cross(e2, e0), outT1);
-    const VectorSingle c1(Vector3Dot(outT1, e0).x, Vector3Dot(outT1, e1).x, Vector3Dot(outT1, e2).x, 0.0f);
-    const VectorSingle c2(Vector3Dot(outT2, e0).x, Vector3Dot(outT2, e1).x, Vector3Dot(outT2, e2).x, 0.0f);
-    outScale1 = Vector3Length(afVec * c1).x;
-    outScale2 = Vector3Length(afVec * c2).x;
+    NwbPhysicsProjectAnisotropicFrictionBasisAndScales(unitNormal, frictionDir, anisoScales, outT1, outT2, outScale1, outScale2);
 }
 
 f32 ComputeWorldAnisotropicFrictionScaleAlongDir(
@@ -919,8 +753,7 @@ VectorSingle QuatSlerp(in VectorSingle rawQ0, in VectorSingle rawQ1, in f32 t){
 }
 
 f32 PointAabbDistSqValues(in VectorSingle p, in VectorSingle bMin, in VectorSingle bMax){
-    const VectorSingle clamped = Clamp(p, bMin, bMax);
-    return Vector3LengthSq(p - clamped).x;
+    return NwbPhysicsAabbDistSq(p, bMin, bMax);
 }
 
 f32 ExtractAxisComponent(in VectorSingle v, in usize axis){

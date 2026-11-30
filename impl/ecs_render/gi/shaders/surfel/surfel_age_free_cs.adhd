@@ -1,0 +1,39 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "surfel_runtime.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderSurfelLinearGroupSize, 1, 1)]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    const u32 surfelIndex = dispatchThreadID.x;
+    const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = NwbSurfelConstantsBuffer();
+    const u32 poolCapacity = cast<u32>(constants.hashPoolFrameDivisor.y);
+    if(surfelIndex >= poolCapacity)
+        return;
+
+    RWStructuredBuffer<NwbSurfel, Std430DataLayout> pool = NwbSurfelWritablePool();
+    const NwbSurfel surfel = pool[surfelIndex];
+    if(!NwbSurfelIsAlive(surfel.sampleState))
+        return;
+
+    const u32 frameIndex = cast<u32>(constants.hashPoolFrameDivisor.z);
+    const u32 maxAge = cast<u32>(constants.ageRaysTileScreen.x);
+
+    if(frameIndex - surfel.lastSeenFrame > maxAge){
+        pool[surfelIndex].sampleState = 0u;
+        RWStructuredBuffer<u32, Std430DataLayout> counter = g_NwbHeapSurfelWritableUintBuffers[g_NwbSurfelHeapPushConstants.counterHeapSlot];
+        RWStructuredBuffer<u32, Std430DataLayout> freeList = g_NwbHeapSurfelWritableUintBuffers[g_NwbSurfelHeapPushConstants.freeListHeapSlot];
+        u32 destination = 0u;
+        InterlockedAdd(counter[s_ShaderSurfelCounterFreeTop], 1u, destination);
+        freeList[destination] = surfelIndex;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

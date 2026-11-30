@@ -321,7 +321,7 @@ void VerifyCsg_ProjectDefinedICsgShapeRegistersBoundsSignedDistanceAndDeformCuts
 
     CsgShapeRegistry registry;
     ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(registry));
-    const Expected<CsgShapeTypeId> slabId = registry.registerShape<TestProjectSlabShape>(false, s_CsgInputNameProjectCsgCustom, "project/csg/generated/custom.slangi");
+    const Expected<CsgShapeTypeId> slabId = registry.registerShape<TestProjectSlabShape>(false, s_CsgInputNameProjectCsgCustom, "project/csg/generated/custom.adhd");
     ASSERT_TRUE(slabId.has_value());
     EXPECT_EQ(registry.shapeTypeCount(), 5u);
 

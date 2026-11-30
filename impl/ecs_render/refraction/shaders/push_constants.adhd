@@ -1,0 +1,33 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderRefractionGroupSize = 8u;
+const u32 s_ShaderRefractionMaxGroupCountX = 65535u;
+const u32 s_ShaderRefractionTileWordBytes = 4u;
+const u32 s_ShaderRefractionTileCounterOffset = 12u;
+const u32 s_ShaderRefractionDenseArgumentOffset = 16u;
+const u32 s_ShaderRefractionTileArgumentBytes = 32u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(4)]
+class RefractionPushConstants{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 deferredResourcesHeapSlot = 0u;
+    public u32 materialContextSlotsHeapSlot = 0u;
+    public u32 viewHeapSlot = 0u;
+    public u32 opaqueReflectionSlot = 0xffffffffu;
+    public u32 refractionEnabled = 1u;
+    public u32 tileListSlot = 0u;
+    public u32 tileArgumentsSlot = 0u;
+    public u32 diagnosticsSlot = 0xffffffffu;
+    public u32 certifiedInstanceIndex = 0xffffffffu;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

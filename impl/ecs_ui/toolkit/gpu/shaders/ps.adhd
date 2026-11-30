@@ -1,0 +1,401 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "push_constants.adhd"
+#include "effect_records.adhd"
+#include "glyph_coverage.adhd"
+#include "glyph_sdf.adhd"
+#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<NwbUiPushConstants> g_NwbUiPushConstants;
+
+class NwbUiPixelInput{
+    [vk_location(s_ShaderUiRasterUvLocation), semantic("TEXCOORD0")] public f32x2u uv = f32x2u(0.0f);
+    [vk_location(s_ShaderUiRasterColorLocation), semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
+    [vk_location(s_ShaderUiRasterLogicalPosLocation), semantic("TEXCOORD1")] public f32x2u logicalPos = f32x2u(0.0f);
+}
+
+class NwbUiPixelOutput{
+    [vk_location(s_ShaderUiColorTargetLocation), semantic("SV_Target0")] public f32x4 color = f32x4(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 NwbUiErf(in f32 x){
+    const f32 s = Abs(x);
+    const f32 t = 1.0f + s * (0.278393f + s * (0.230389f + s * (0.000972f + s * 0.078108f)));
+    const f32 t2 = t * t;
+    const f32 res = 1.0f - 1.0f / (t2 * t2);
+    if(x < 0.0f)
+        return -res;
+    return res;
+}
+
+f32 NwbUiSdRoundedBox(in VectorSingle p, in VectorSingle halfSize, in f32 radius){
+    const VectorSingle inner = Max(VectorSingle(halfSize.x, halfSize.y, 0.0f, 0.0f) - VectorSingle(radius, radius, 0.0f, 0.0f), VectorSingle(0.0f));
+    const VectorSingle q = Abs(VectorSingle(p.x, p.y, 0.0f, 0.0f)) - inner;
+    const VectorSingle qClamped = Max(q, VectorSingle(0.0f));
+    return Length(VectorSingle(qClamped.x, qClamped.y, 0.0f, 0.0f)) + Min(Max(q.x, q.y), 0.0f) - radius;
+}
+
+f32 NwbUiApplySpread(in u32 spread, in f32 rawT){
+    if(spread == s_ShaderUiGradientSpreadRepeat)
+        return Frac(rawT);
+    if(spread == s_ShaderUiGradientSpreadMirror){
+        const f32 period = Frac(rawT * 0.5f) * 2.0f;
+        if(period > 1.0f)
+            return 2.0f - period;
+        return period;
+    }
+    return Clamp(rawT, 0.0f, 1.0f);
+}
+
+f32 NwbUiEvaluateAnalyticClipMask(in VectorSingle pos, in u32 bufferSlot, in u32 headOffset){
+    if(headOffset == s_ShaderUiInvalidHeapSlot || bufferSlot == s_ShaderUiInvalidHeapSlot)
+        return 1.0f;
+    const ByteAddressBuffer buf = NwbHeapRawBufferUniform(bufferSlot);
+    f32 mask = 1.0f;
+    u32 offset = headOffset;
+    for(u32 step = 0u; step < s_ShaderUiMaxAnalyticClipDepth; ++step){
+        if(offset == s_ShaderUiInvalidHeapSlot)
+            break;
+        const u32x4u meta = buf.Load4(offset);
+        const f32x4u box = AsFloat(buf.Load4(offset + 16u));
+        const f32x4u invM = AsFloat(buf.Load4(offset + 32u));
+        const u32 kind = meta.x;
+        const f32 cornerRadius = AsFloat(meta.z);
+        const f32 dx = pos.x - box.x;
+        const f32 dy = pos.y - box.y;
+        const VectorSingle localPos = VectorSingle(invM.x * dx + invM.y * dy, invM.z * dx + invM.w * dy, 0.0f, 0.0f);
+        f32 sd = 0.0f;
+        if(kind == s_ShaderUiClipEllipse){
+            const VectorSingle r = Max(VectorSingle(box.z, box.w, 1.0f, 1.0f), VectorSingle(1.0e-5f));
+            const VectorSingle scaled0 = localPos / r;
+            const VectorSingle scaled1 = scaled0 / r;
+            const f32 k0 = Length(VectorSingle(scaled0.x, scaled0.y, 0.0f, 0.0f));
+            const f32 k1 = Length(VectorSingle(scaled1.x, scaled1.y, 0.0f, 0.0f));
+            if(k1 > 1.0e-6f)
+                sd = (k0 * (k0 - 1.0f)) / k1;
+            else
+                sd = -Min(r.x, r.y);
+        }
+        else{
+            sd = NwbUiSdRoundedBox(localPos, VectorSingle(box.z, box.w, 0.0f, 0.0f), cornerRadius);
+        }
+        const f32 aa = Max(FWidth(sd), 1.0e-4f);
+        const f32 coverage = Clamp(0.5f - sd / aa, 0.0f, 1.0f);
+        mask = mask * coverage;
+        offset = meta.y;
+    }
+    return mask;
+}
+
+VectorSingle NwbUiEvaluateGradient(in VectorSingle pos, in u32 bufferSlot, in u32 effectOffset, in VectorSingle vertexColor){
+    if(bufferSlot == s_ShaderUiInvalidHeapSlot || effectOffset == s_ShaderUiInvalidHeapSlot)
+        return VectorSingle(0.0f);
+    const ByteAddressBuffer buf = NwbHeapRawBufferUniform(bufferSlot);
+    const u32x4u hdr0 = buf.Load4(effectOffset);
+    const f32x4u hdr1 = AsFloat(buf.Load4(effectOffset + 16u));
+    const f32x4u hdr2 = AsFloat(buf.Load4(effectOffset + 32u));
+    const u32 kind = hdr0.x;
+    const u32 spread = hdr0.y;
+    const u32 stopCount = Min(hdr0.z, s_ShaderUiMaxGradientStops);
+    if(stopCount == 0u)
+        return VectorSingle(0.0f);
+
+    f32 rawT = 0.0f;
+    if(kind == s_ShaderUiGradientLinear){
+        const VectorSingle d = VectorSingle(hdr1.z - hdr1.x, hdr1.w - hdr1.y, 0.0f, 0.0f);
+        const VectorSingle rel = VectorSingle(pos.x - hdr1.x, pos.y - hdr1.y, 0.0f, 0.0f);
+        rawT = Dot(VectorSingle(rel.x, rel.y, 0.0f, 0.0f), VectorSingle(d.x, d.y, 0.0f, 0.0f)) * hdr2.z;
+    }
+    else if(kind == s_ShaderUiGradientConic){
+        const f32 deltaX = pos.x - hdr1.x;
+        const f32 deltaY = pos.y - hdr1.y;
+        const f32 angle = ATan2(deltaY, deltaX) - hdr1.z;
+        rawT = Frac(angle * 0.15915494309189533577f);
+    }
+    else{
+        const VectorSingle d = VectorSingle(hdr1.z - hdr1.x, hdr1.w - hdr1.y, 0.0f, 0.0f);
+        const f32 r0 = hdr2.x;
+        const f32 r1 = hdr2.y;
+        const f32 dr = r1 - r0;
+        const VectorSingle dp = VectorSingle(pos.x - hdr1.x, pos.y - hdr1.y, 0.0f, 0.0f);
+        const f32 dLenSq = Dot(d, d);
+        if(dLenSq <= 1.0e-8f){
+            const f32 dist = Length(dp);
+            if(Abs(dr) > 1.0e-6f)
+                rawT = (dist - r0) / dr;
+            else if(dist >= r0)
+                rawT = 1.0f;
+        }
+        else{
+            const f32 a = dLenSq - dr * dr;
+            const f32 halfB = -(Dot(dp, d) + r0 * dr);
+            const f32 c = Dot(dp, dp) - r0 * r0;
+            if(Abs(a) <= 1.0e-6f){
+                if(Abs(halfB) > 1.0e-6f)
+                    rawT = 0.5f * c / halfB;
+            }
+            else{
+                const f32 disc = halfB * halfB - a * c;
+                if(disc < 0.0f)
+                    return VectorSingle(0.0f);
+                const f32 sqrtDisc = Sqrt(disc);
+                f32 signedSqrt = sqrtDisc;
+                if(a < 0.0f)
+                    signedSqrt = -sqrtDisc;
+                rawT = (-halfB + signedSqrt) / a;
+                if(r0 + rawT * dr < 0.0f){
+                    const f32 otherT = (-halfB - signedSqrt) / a;
+                    if(r0 + otherT * dr >= 0.0f)
+                        rawT = otherT;
+                    else
+                        return VectorSingle(0.0f);
+                }
+            }
+        }
+    }
+
+    const f32 t = NwbUiApplySpread(spread, rawT);
+    const u32 stopsBase = effectOffset + s_ShaderUiGradientHeaderBytes;
+    const u32 offsetGroups = (stopCount + 3u) >> 2u;
+    const u32 colorsBase = stopsBase + offsetGroups * s_ShaderUiGradientOffsetGroupBytes;
+    f32 prevOffset = 0.0f;
+    f32 nextOffset = 0.0f;
+    u32 hi = stopCount;
+    for(u32 g = 0u; g < offsetGroups; ++g){
+        const u32 baseIdx = g * 4u;
+        const f32x4u grp = AsFloat(buf.Load4(stopsBase + g * s_ShaderUiGradientOffsetGroupBytes));
+        if(baseIdx < stopCount){
+            if(baseIdx == 0u){
+                if(t <= grp.x){
+                    hi = 0u;
+                    break;
+                }
+                prevOffset = grp.x;
+            }
+            else if(t <= grp.x){
+                nextOffset = grp.x;
+                hi = baseIdx;
+                break;
+            }
+            else
+                prevOffset = grp.x;
+        }
+        if(baseIdx + 1u < stopCount){
+            if(t <= grp.y){
+                nextOffset = grp.y;
+                hi = baseIdx + 1u;
+                break;
+            }
+            prevOffset = grp.y;
+        }
+        if(baseIdx + 2u < stopCount){
+            if(t <= grp.z){
+                nextOffset = grp.z;
+                hi = baseIdx + 2u;
+                break;
+            }
+            prevOffset = grp.z;
+        }
+        if(baseIdx + 3u < stopCount){
+            if(t <= grp.w){
+                nextOffset = grp.w;
+                hi = baseIdx + 3u;
+                break;
+            }
+            prevOffset = grp.w;
+        }
+    }
+    if(hi == 0u)
+        return VectorSingle(AsFloat(buf.Load4(colorsBase))) * vertexColor.w;
+    if(hi >= stopCount)
+        return VectorSingle(AsFloat(buf.Load4(colorsBase + (stopCount - 1u) * s_ShaderUiGradientColorBytes))) * vertexColor.w;
+    const VectorSingle c0 = VectorSingle(AsFloat(buf.Load4(colorsBase + (hi - 1u) * s_ShaderUiGradientColorBytes)));
+    const VectorSingle c1 = VectorSingle(AsFloat(buf.Load4(colorsBase + hi * s_ShaderUiGradientColorBytes)));
+    const f32 invSpan = 1.0f / Max(nextOffset - prevOffset, 1.0e-6f);
+    const f32 factor = Clamp((t - prevOffset) * invSpan, 0.0f, 1.0f);
+    return Lerp(c0, c1, factor) * vertexColor.w;
+}
+
+VectorSingle NwbUiEvaluateDropShadow(in VectorSingle pos, in u32 bufferSlot, in u32 effectOffset, in VectorSingle vertexColor){
+    if(bufferSlot == s_ShaderUiInvalidHeapSlot || effectOffset == s_ShaderUiInvalidHeapSlot)
+        return VectorSingle(0.0f);
+    const ByteAddressBuffer buf = NwbHeapRawBufferUniform(bufferSlot);
+    const f32x4u rec0 = AsFloat(buf.Load4(effectOffset));
+    const f32x4u rec1 = AsFloat(buf.Load4(effectOffset + 16u));
+    const VectorSingle p = VectorSingle(pos.x - rec0.x, pos.y - rec0.y, 0.0f, 0.0f);
+    const VectorSingle halfSize = Max(VectorSingle(rec0.z, rec0.w, 0.0f, 0.0f), VectorSingle(0.0f));
+    const f32 corner = Min(rec1.x, Min(halfSize.x, halfSize.y));
+    const f32 sigma = rec1.y;
+    const b8 isInset = rec1.z > 0.5f;
+    const f32 invSqrt2Sigma = rec1.w;
+
+    f32 coverage = 0.0f;
+    if(sigma <= 1.0e-3f){
+        const f32 sd = NwbUiSdRoundedBox(p, halfSize, corner);
+        coverage = Clamp(0.5f - sd / Max(FWidth(sd), 1.0e-4f), 0.0f, 1.0f);
+    }
+    else{
+        const f32 range = 3.5f * sigma;
+        const f32 fullRange = 4.0f * sigma;
+        const f32 absPx = Abs(p.x);
+        const f32 absPy = Abs(p.y);
+        const f32 innerHalfH = Max(halfSize.y - corner, 0.0f);
+        const f32 innerHalfW = Max(halfSize.x - corner, 0.0f);
+        if(absPx >= halfSize.x + range || absPy >= halfSize.y + range){
+            coverage = 0.0f;
+        }
+        else if(
+            absPx + fullRange <= halfSize.x
+            && absPy + fullRange <= halfSize.y
+            && (corner <= 1.0e-4f || NwbUiSdRoundedBox(p, halfSize, corner) <= -fullRange)
+        ){
+            coverage = 1.0f;
+        }
+        else{
+            const f32 yMin = Max(-halfSize.y - p.y, -range);
+            const f32 yMax = Min(halfSize.y - p.y, range);
+            if(yMax > yMin){
+                if(corner <= 1.0e-4f || absPy + range <= innerHalfH || absPx + fullRange <= innerHalfW){
+                    const f32 yCover = 0.5f * (NwbUiErf(yMax * invSqrt2Sigma) - NwbUiErf(yMin * invSqrt2Sigma));
+                    const f32 xCover = 0.5f * (
+                        NwbUiErf((p.x + halfSize.x) * invSqrt2Sigma)
+                        - NwbUiErf((p.x - halfSize.x) * invSqrt2Sigma)
+                    );
+                    coverage = Clamp(xCover * yCover, 0.0f, 1.0f);
+                }
+                else{
+                    const f32 stepY = (yMax - yMin) * 0.125f;
+                    f32 prevErfY = NwbUiErf(yMin * invSqrt2Sigma);
+                    for(u32 i = 0u; i < 8u; ++i){
+                        const f32 yNextOffset = yMin + cast<f32>(i + 1u) * stepY;
+                        const f32 yMidRelBox = p.y + (yMin + (cast<f32>(i) + 0.5f) * stepY);
+                        const f32 nextErfY = NwbUiErf(yNextOffset * invSqrt2Sigma);
+                        const f32 weightY = 0.5f * (nextErfY - prevErfY);
+                        prevErfY = nextErfY;
+
+                        const f32 dy = Max(Abs(yMidRelBox) - innerHalfH, 0.0f);
+                        f32 rowHalfWidth = halfSize.x;
+                        if(dy > 0.0f && corner > 0.0f)
+                            rowHalfWidth = innerHalfW + Sqrt(Max(corner * corner - dy * dy, 0.0f));
+                        const f32 xCover = 0.5f * (
+                            NwbUiErf((p.x + rowHalfWidth) * invSqrt2Sigma)
+                            - NwbUiErf((p.x - rowHalfWidth) * invSqrt2Sigma)
+                        );
+                        coverage = coverage + weightY * xCover;
+                    }
+                    coverage = Clamp(coverage, 0.0f, 1.0f);
+                }
+            }
+        }
+    }
+    if(isInset)
+        coverage = 1.0f - coverage;
+    return vertexColor * coverage;
+}
+
+VectorSingle NwbUiEvaluateBlur(in f32x2u uv, in u32 textureSlot, in u32 samplerSlot, in u32 bufferSlot, in u32 effectOffset){
+    if(textureSlot == s_ShaderUiInvalidHeapSlot || samplerSlot == s_ShaderUiInvalidHeapSlot || bufferSlot == s_ShaderUiInvalidHeapSlot || effectOffset == s_ShaderUiInvalidHeapSlot)
+        return VectorSingle(0.0f);
+    const Texture2D<f32x4> tex = NwbHeapSampledImage2D(textureSlot);
+    const SamplerState samp = NwbHeapSampler(samplerSlot);
+    const ByteAddressBuffer buf = NwbHeapRawBufferUniform(bufferSlot);
+    const u32x4u raw0 = buf.Load4(effectOffset);
+    const f32x2u texelStep = AsFloat(u32x2u(raw0.x, raw0.y));
+    const f32 centerWeight = AsFloat(raw0.z);
+    const u32 pairCount = Min(raw0.w, s_ShaderUiMaxBlurTapPairs);
+    const f32x4u uvClamp = AsFloat(buf.Load4(effectOffset + 16u));
+
+    const VectorSingle uvVec = VectorSingle(uv.x, uv.y, 0.0f, 0.0f);
+    const VectorSingle uvMin = VectorSingle(uvClamp.x, uvClamp.y, 0.0f, 0.0f);
+    const VectorSingle uvMax = VectorSingle(uvClamp.z, uvClamp.w, 0.0f, 0.0f);
+    const VectorSingle centerUv = Clamp(uvVec, uvMin, uvMax);
+    VectorSingle accum = VectorSingle(tex.SampleLevel(samp, f32x2u(centerUv.x, centerUv.y), 0.0f)) * centerWeight;
+    const u32 pairsBase = effectOffset + s_ShaderUiBlurHeaderBytes;
+    for(u32 p = 0u; p < pairCount; p += 2u){
+        const f32x4u packed = AsFloat(buf.Load4(pairsBase + (p >> 1u) * s_ShaderUiBlurPairGroupBytes));
+        const VectorSingle delta0 = VectorSingle(texelStep.x * packed.x, texelStep.y * packed.x, 0.0f, 0.0f);
+        const VectorSingle uv0Pos = Clamp(uvVec + delta0, uvMin, uvMax);
+        const VectorSingle uv0Neg = Clamp(uvVec - delta0, uvMin, uvMax);
+        accum = accum + (
+            VectorSingle(tex.SampleLevel(samp, f32x2u(uv0Pos.x, uv0Pos.y), 0.0f))
+            + VectorSingle(tex.SampleLevel(samp, f32x2u(uv0Neg.x, uv0Neg.y), 0.0f))
+        ) * packed.y;
+        if(p + 1u < pairCount){
+            const VectorSingle delta1 = VectorSingle(texelStep.x * packed.z, texelStep.y * packed.z, 0.0f, 0.0f);
+            const VectorSingle uv1Pos = Clamp(uvVec + delta1, uvMin, uvMax);
+            const VectorSingle uv1Neg = Clamp(uvVec - delta1, uvMin, uvMax);
+            accum = accum + (
+                VectorSingle(tex.SampleLevel(samp, f32x2u(uv1Pos.x, uv1Pos.y), 0.0f))
+                + VectorSingle(tex.SampleLevel(samp, f32x2u(uv1Neg.x, uv1Neg.y), 0.0f))
+            ) * packed.w;
+        }
+    }
+    return accum;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("fragment")]
+NwbUiPixelOutput main(in NwbUiPixelInput input){
+    NwbUiPixelOutput output;
+    const VectorSingle inputColor = VectorSingle(input.color);
+    const VectorSingle logicalPos = VectorSingle(input.logicalPos);
+    VectorSingle resolvedColor = VectorSingle(0.0f);
+
+    if(g_NwbUiPushConstants.material == s_ShaderUiMaterialSolid)
+        resolvedColor = inputColor;
+    else if(g_NwbUiPushConstants.material == s_ShaderUiMaterialGradient)
+        resolvedColor = NwbUiEvaluateGradient(logicalPos, g_NwbUiPushConstants.effectBufferSlot, g_NwbUiPushConstants.effectOffset, inputColor);
+    else if(g_NwbUiPushConstants.material == s_ShaderUiMaterialDropShadow)
+        resolvedColor = NwbUiEvaluateDropShadow(logicalPos, g_NwbUiPushConstants.effectBufferSlot, g_NwbUiPushConstants.effectOffset, inputColor);
+    else if(g_NwbUiPushConstants.material == s_ShaderUiMaterialBlur)
+        resolvedColor = NwbUiEvaluateBlur(input.uv, g_NwbUiPushConstants.textureSlot, g_NwbUiPushConstants.samplerSlot, g_NwbUiPushConstants.effectBufferSlot, g_NwbUiPushConstants.effectOffset);
+    else{
+        const Texture2D<f32x4> tex = NwbHeapSampledImage2D(g_NwbUiPushConstants.textureSlot);
+        const SamplerState samp = NwbHeapSampler(g_NwbUiPushConstants.samplerSlot);
+        const VectorSingle sampled = VectorSingle(tex.SampleLevel(samp, input.uv, 0.0f));
+        if(g_NwbUiPushConstants.material == s_ShaderUiMaterialGlyph)
+            resolvedColor = VectorSingle(NwbUiGlyphCoverageColor(inputColor, sampled.x));
+        else if(g_NwbUiPushConstants.material == s_ShaderUiMaterialSdfGlyph){
+            const f32 encoded = NwbUiSdfChannel(sampled, g_NwbUiPushConstants.sdfChannel);
+            const f32 distance = NwbUiSdfDistance(encoded, g_NwbUiPushConstants.sdfSpreadPixels);
+            resolvedColor = VectorSingle(NwbUiGlyphCoverageColor(inputColor, NwbUiSdfCoverage(distance, FWidth(distance))));
+        }
+        else if(g_NwbUiPushConstants.material == s_ShaderUiMaterialColorGlyph){
+            const f32 alpha = sampled.w * inputColor.w;
+            resolvedColor = VectorSingle(sampled.x * alpha, sampled.y * alpha, sampled.z * alpha, alpha);
+        }
+        else if(g_NwbUiPushConstants.material == s_ShaderUiMaterialEffectLayerComposite)
+            resolvedColor = sampled * inputColor.w;
+        else
+            resolvedColor = VectorSingle(
+                sampled.x * sampled.w * inputColor.x,
+                sampled.y * sampled.w * inputColor.y,
+                sampled.z * sampled.w * inputColor.z,
+                sampled.w * inputColor.w
+            );
+    }
+
+    if(g_NwbUiPushConstants.clipMaskOffset != s_ShaderUiInvalidHeapSlot)
+        resolvedColor = resolvedColor * NwbUiEvaluateAnalyticClipMask(logicalPos, g_NwbUiPushConstants.effectBufferSlot, g_NwbUiPushConstants.clipMaskOffset);
+
+    output.color = f32x4(resolvedColor);
+    return output;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

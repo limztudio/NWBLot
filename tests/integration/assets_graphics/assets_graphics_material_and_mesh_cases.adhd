@@ -327,7 +327,7 @@ void VerifyAssetsGraphics_MaterialBindCookRejectsMalformedParametersAndInterface
         s_BlockScopedMaterialMeta,
         UnboundMaterialShaderProbeText()
     );
-    const b8 cookedUnbound = CookSingleAssetRoot(testArena, shaderMismatchCase.root, shaderMismatchCase.outputDirectory, shaderMismatchAssetRoot);
+    const b8 cookedUnbound = CookMaterialBindAssetRoot(testArena, shaderMismatchCase.root, shaderMismatchCase.outputDirectory, shaderMismatchAssetRoot);
     EXPECT_TRUE(wroteUnboundAssets);
     EXPECT_FALSE(cookedUnbound);
     EXPECT_TRUE(SawCapturedError(logger, "does not include a generated material bind"));
@@ -345,7 +345,7 @@ void VerifyAssetsGraphics_MaterialBindCookRejectsMalformedParametersAndInterface
         s_OtherMaterialBindShaderProbeSource
     );
     const b8 wroteOtherBind = WriteGraphicsFixtureText(JoinGraphicsPath2(identityAssetRoot, s_MaterialInterfacesDirectory, "other_surface.bind"), s_MinimalMaterialBindSource);
-    const b8 cookedIdentity = CookSingleAssetRoot(testArena, identityMismatchCase.root, identityMismatchCase.outputDirectory, identityAssetRoot);
+    const b8 cookedIdentity = CookMaterialBindAssetRoot(testArena, identityMismatchCase.root, identityMismatchCase.outputDirectory, identityAssetRoot);
     EXPECT_TRUE(wroteIdentityAssets);
     EXPECT_TRUE(wroteOtherBind);
     EXPECT_FALSE(cookedIdentity);
@@ -365,7 +365,7 @@ void VerifyAssetsGraphics_ShadowSurfaceDispatchIsolatesOverlappingBindApis(){
     const b8 assetsWritten =
         WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, "shadow_dispatch_first.bind"), s_ShadowDispatchFirstMaterialBindSource)
         && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, "shadow_dispatch_second.bind"), s_ShadowDispatchSecondMaterialBindSource)
-        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch_shared_surface_helper.slangi"), s_ShadowDispatchSharedSurfaceHelperSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch_shared_surface_helper.adhd"), s_ShadowDispatchSharedSurfaceHelperSource)
         && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch_first.surface"), s_ShadowDispatchFirstMaterialSurfaceSource)
         && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch_second.surface"), s_ShadowDispatchSecondMaterialSurfaceSource)
         && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch.bxdf"), s_MaterialBindBxdfSource)
@@ -374,8 +374,13 @@ void VerifyAssetsGraphics_ShadowSurfaceDispatchIsolatesOverlappingBindApis(){
     ;
     ASSERT_TRUE(assetsWritten);
 
+    Vector<Path> engineShaders;
+    if(!CollectEngineAdhdShaderPaths(testArena, engineShaders)){
+        ADD_FAILURE();
+        return;
+    }
     const GraphicsTestPath engineAssetRoot = JoinGraphicsPath2(GetGraphicsTestRepoRoot(testArena), "impl", s_AssetsDirectory);
-    const b8 cooked = CookTwoAssetRoots(testArena, prepared.root, prepared.outputDirectory, engineAssetRoot, assetRoot);
+    const b8 cooked = CookTwoAssetRootsWithShaders(testArena, prepared.root, prepared.outputDirectory, engineAssetRoot, assetRoot, Span<Path>(engineShaders));
     EXPECT_TRUE(cooked);
     EXPECT_EQ(logger.errorCount(), 0u);
     EXPECT_TRUE(GraphicsRemoveAllIfExists(prepared.root));
@@ -400,7 +405,7 @@ void VerifyAssetsGraphics_MaterialRejectsMissingInterfaceCookIntegration(){
         s_MissingInterfaceMaterialMeta,
         UnboundMaterialShaderProbeText()
     );
-    const b8 cooked = CookSingleAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot);
+    const b8 cooked = CookMaterialBindAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot);
     EXPECT_TRUE(wroteAssets);
     EXPECT_FALSE(cooked);
     EXPECT_TRUE(SawCapturedError(logger, "interface is required"));
@@ -424,7 +429,7 @@ void VerifyAssetsGraphics_MaterialBindDependencyInvalidation(){
         s_MaterialBindShaderProbeSource
     ));
 
-    EXPECT_TRUE(CookSingleAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot));
+    EXPECT_TRUE(CookMaterialBindAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot));
 
     TestValueSlot<MaterialAsset> initialMaterialStorage;
     mut MaterialAsset initialMaterial = initialMaterialStorage.constructIn(testArena);
@@ -446,7 +451,7 @@ void VerifyAssetsGraphics_MaterialBindDependencyInvalidation(){
     const u64 initialPixelSourceChecksum = initialChecksumResult.value();
 
     EXPECT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, s_SurfaceBindFilename), s_UpdatedDefaultMaterialBindSource));
-    EXPECT_TRUE(CookSingleAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot));
+    EXPECT_TRUE(CookMaterialBindAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot));
 
     TestValueSlot<MaterialAsset> updatedMaterialStorage;
     mut MaterialAsset updatedMaterial = updatedMaterialStorage.constructIn(testArena);
@@ -594,7 +599,7 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsEngineRootedPolicySelectors(){
         "field 'bxdf' must use the project/ virtual root"
     ));
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.bind\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"engine/graphics/mesh/shared_ms\",\n    \"ps\": \"project/shaders/material_ps\",\n};\nasset.shader_variant = \"default\";\n",
+        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.bind\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"impl/ecs_render/mesh/shaders/shared_ms\",\n    \"ps\": \"project/shaders/material_ps\",\n};\nasset.shader_variant = \"default\";\n",
         "shader stage 'mesh' must use the project/ virtual root"
     ));
 
@@ -1053,43 +1058,48 @@ void VerifyAssetsGraphics_MeshCookerValidationFailures(){
 
 void VerifyAssetsGraphics_ObjectGeometryMetadataRejectsRetiredVertexSourceSelectors(){
     CapturingLogger logger = CapturingLogger();
-    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
-    GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
-    const Expected<GraphicsTestPath> rootResult = PrepareCaseRoot(testArena, "object_geometry_metadata");
-    ASSERT_TRUE(rootResult.has_value());
-    const GraphicsTestPath root = rootResult.value();
+    const Expected<CookCase> cookCaseResult = PrepareCookCase(testArena, "object_geometry_metadata");
+    ASSERT_TRUE(cookCaseResult.has_value());
+    const CookCase cookCase = cookCaseResult.value();
+    const GraphicsTestPath assetRoot = JoinGraphicsPath(cookCase.root, s_AssetsDirectory);
+    const GraphicsTestPath shaderPath = JoinGraphicsPath(cookCase.root, "shader.adhd");
 
-    const GraphicsTestPath metadataPath = JoinGraphicsPath(root, "shader.nwb");
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(root, "shader.slang"), "void main(){}\n"));
+    Vector<StringView> retiredNwbTypes = Vector<StringView>();
+    retiredNwbTypes.reserve(4u);
+    retiredNwbTypes.push_back("mesh_shader asset;\n");
+    retiredNwbTypes.push_back("pixel_shader asset;\n");
+    retiredNwbTypes.push_back("compute_shader asset;\n");
+    retiredNwbTypes.push_back("vertex_shader asset;\n");
+    for(in StringView retiredType : retiredNwbTypes){
+        const ScopedTestTrace traceType(retiredType);
+        const GraphicsTestPath nwbPath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "retired.nwb");
+        ASSERT_TRUE(WriteGraphicsFixtureText(nwbPath, retiredType));
+        const u32 priorErrors = logger.errorCount();
+        EXPECT_FALSE(BuildSingleAssetRoot(testArena, cookCase.root, cookCase.outputDirectory, assetRoot));
+        EXPECT_GT(logger.errorCount(), priorErrors);
+        EXPECT_TRUE(GraphicsRemoveFile(nwbPath).has_value());
+    }
 
     Vector<ObjectGeometryCase> cases = Vector<ObjectGeometryCase>();
-    cases.reserve(8u);
-    cases.push_back(ObjectGeometryCase("mesh_shader", "", true));
-    cases.push_back(ObjectGeometryCase("pixel_shader", "", true));
-    cases.push_back(ObjectGeometryCase("mesh_shader", "asset.mesh_object_vertex = \"object_vs.slang\";\n", false));
-    cases.push_back(ObjectGeometryCase("mesh_shader", "asset.mesh_object_vertex = \"\";\n", false));
-    cases.push_back(ObjectGeometryCase("compute_shader", "asset.mesh_object_vertex = \"object_vs.slang\";\n", false));
-    cases.push_back(ObjectGeometryCase("vertex_shader", "asset.mesh_object_vertex = \"object_vs.slang\";\n", false));
-    cases.push_back(ObjectGeometryCase("pixel_shader", "asset.mesh_object_vertex = \"object_vs.slang\";\n", false));
-    cases.push_back(ObjectGeometryCase("mesh_shader", "asset.mesh_object_cull = \"object_cull_cs.slang\";\n", false));
+    cases.reserve(4u);
+    cases.push_back(ObjectGeometryCase("mesh", "[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\")]\nvoid main(){}\n", true));
+    cases.push_back(ObjectGeometryCase("fragment", "[shader(\"fragment\")]\nvoid main(){}\n", true));
+    cases.push_back(ObjectGeometryCase("mesh_object_vertex", "[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\"), mesh_object_vertex(\"object_vs.adhd\")]\nvoid main(){}\n", false));
+    cases.push_back(ObjectGeometryCase("mesh_object_cull", "[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\"), mesh_object_cull(\"object_cull_cs.adhd\")]\nvoid main(){}\n", false));
 
     for(in ObjectGeometryCase testCase : cases){
         const ScopedTestTrace traceType(testCase.m_shaderType);
-        const ScopedTestTrace traceFields(testCase.m_fields);
-        TestAString metadata = TestAString();
-        metadata.append(testCase.m_shaderType);
-        metadata.append(" asset;\nasset.entry_point = \"main\";\n");
-        metadata.append(testCase.m_fields);
-        ASSERT_TRUE(WriteGraphicsFixtureText(metadataPath, StringView(metadata)));
+        ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, testCase.m_fields));
         const u32 priorErrors = logger.errorCount();
-        EXPECT_EQ(CanParseShaderEntryFile(metadataPath, testArena, scratch), testCase.m_accepted);
+        EXPECT_EQ(CanExtractTestShaderEntry(shaderPath, cookCase.root, testArena), testCase.m_accepted);
         if(testCase.m_accepted)
             EXPECT_EQ(logger.errorCount(), priorErrors);
         else
             EXPECT_GT(logger.errorCount(), priorErrors);
     }
-    EXPECT_TRUE(GraphicsRemoveAllIfExists(root));
+    EXPECT_TRUE(GraphicsRemoveAllIfExists(cookCase.root));
 }
 
 

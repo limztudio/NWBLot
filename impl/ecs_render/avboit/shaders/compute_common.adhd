@@ -1,0 +1,99 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "constants.adhd"
+#include "push_constants.adhd"
+#include "heap_resources.adhd"
+#include "extinction_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<NwbAvboitPushHeader> g_NwbAvboitCompute;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbAvboitPushHeader NwbAvboitComputePushHeader(){
+    return g_NwbAvboitCompute;
+}
+
+u32 NwbAvboitFullWidth(){
+    return NwbAvboitPushFullWidth(NwbAvboitComputePushHeader());
+}
+
+u32 NwbAvboitFullHeight(){
+    return NwbAvboitPushFullHeight(NwbAvboitComputePushHeader());
+}
+
+u32 NwbAvboitLowWidth(){
+    return NwbAvboitPushLowWidth(NwbAvboitComputePushHeader());
+}
+
+u32 NwbAvboitLowHeight(){
+    return NwbAvboitPushLowHeight(NwbAvboitComputePushHeader());
+}
+
+u32 NwbAvboitVirtualSliceCount(){
+    return NwbAvboitPushVirtualSliceCount(NwbAvboitComputePushHeader());
+}
+
+u32 NwbAvboitPhysicalSliceCount(){
+    return NwbAvboitPushPhysicalSliceCount(NwbAvboitComputePushHeader());
+}
+
+u32 NwbAvboitExtinctionWordCount(){
+    return NwbAvboitPushExtinctionWordCount(NwbAvboitComputePushHeader());
+}
+
+f32 NwbAvboitExtinctionFixedScale(){
+    return NwbAvboitPushExtinctionFixedScale(NwbAvboitComputePushHeader());
+}
+
+u32 NwbAvboitDeferredSlotsDescriptorSlot(){
+    return NwbAvboitPushDeferredSlotsDescriptorSlot(NwbAvboitComputePushHeader());
+}
+
+StructuredBuffer<u32, Std430DataLayout> NwbAvboitCoverageWords(){
+    return NwbAvboitHeapCoverageWords(NwbAvboitDeferredSlotsDescriptorSlot());
+}
+
+RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitDepthWarpUav(){
+    return NwbAvboitHeapDepthWarpUav(NwbAvboitDeferredSlotsDescriptorSlot());
+}
+
+StructuredBuffer<u32, Std430DataLayout> NwbAvboitControl(){
+    return NwbAvboitHeapControl(NwbAvboitDeferredSlotsDescriptorSlot());
+}
+
+RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitControlUav(){
+    return NwbAvboitHeapControlUav(NwbAvboitDeferredSlotsDescriptorSlot());
+}
+
+StructuredBuffer<u32, Std430DataLayout> NwbAvboitExtinction(){
+    return NwbAvboitHeapExtinction(NwbAvboitDeferredSlotsDescriptorSlot());
+}
+
+StructuredBuffer<u32, Std430DataLayout> NwbAvboitExtinctionOverflowDepth(){
+    return NwbAvboitHeapExtinctionOverflowDepth(NwbAvboitDeferredSlotsDescriptorSlot());
+}
+
+RWTexture3D<f32> NwbAvboitTransmittanceUav(){
+    return NwbAvboitHeapTransmittanceUav(NwbAvboitDeferredSlotsDescriptorSlot());
+}
+
+u32 NwbAvboitExtinctionWordIndex(in u32x2u lowPixel, in u32 physicalSlice){
+    return NwbAvboitExtinctionWordIndex(lowPixel, physicalSlice, NwbAvboitLowWidth(), NwbAvboitLowHeight());
+}
+
+f16 NwbAvboitUnpackExtinctionByte(in u32 packedWord, in u32 physicalSlice){
+    return NwbAvboitUnpackExtinctionByte(packedWord, physicalSlice, NwbAvboitExtinctionFixedScale());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

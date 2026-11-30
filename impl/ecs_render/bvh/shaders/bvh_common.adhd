@@ -1,0 +1,89 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "constants.adhd"
+#include "push_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbBvhNode{
+    public f32x3u aabbMin = f32x3u(0.0f);
+    public u32 leftChild = 0u;
+    public f32x3u aabbMax = f32x3u(0.0f);
+    public u32 rightChild = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_BvhKeyBitCount = 32u;
+const u32 s_BvhKeyHighestBit = 31u;
+
+const u32 s_BvhMortonExpandMultiply16 = 0x00010001u;
+const u32 s_BvhMortonExpandMask16 = 0xFF0000FFu;
+const u32 s_BvhMortonExpandMultiply8 = 0x00000101u;
+const u32 s_BvhMortonExpandMask8 = 0x0F00F00Fu;
+const u32 s_BvhMortonExpandMultiply4 = 0x00000011u;
+const u32 s_BvhMortonExpandMask4 = 0xC30C30C3u;
+const u32 s_BvhMortonExpandMultiply2 = 0x00000005u;
+const u32 s_BvhMortonExpandMask2 = 0x49249249u;
+
+const f32 s_BvhMortonAxisCellCount = 1024.0f;
+const f32 s_BvhMortonAxisCellMax = 1023.0f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbBvhNodeIsLeaf(in NwbBvhNode node){
+    return (node.leftChild & s_BvhLeafFlag) != 0u;
+}
+
+u32 NwbBvhLeafPrimitive(in NwbBvhNode node){
+    return node.leftChild & ~s_BvhLeafFlag;
+}
+
+u32 NwbBvhNodeRightChildIndex(in NwbBvhNode node){
+    if(node.rightChild == s_BvhInvalid)
+        return s_BvhInvalid;
+    return node.rightChild & s_BvhChildIndexMask;
+}
+
+b8 NwbBvhNodeContainsTransparentOccluder(in NwbBvhNode node){
+    return (node.rightChild & s_BvhTransparentSubtreeFlag) != 0u;
+}
+
+u32 NwbBvhClz(in u32 value){
+    if(value == 0u)
+        return s_BvhKeyBitCount;
+    return s_BvhKeyHighestBit - FloorLog2(value);
+}
+
+u32 NwbBvhExpandBits10(in u32 value){
+    u32 expanded = value;
+    expanded = (expanded * s_BvhMortonExpandMultiply16) & s_BvhMortonExpandMask16;
+    expanded = (expanded * s_BvhMortonExpandMultiply8) & s_BvhMortonExpandMask8;
+    expanded = (expanded * s_BvhMortonExpandMultiply4) & s_BvhMortonExpandMask4;
+    expanded = (expanded * s_BvhMortonExpandMultiply2) & s_BvhMortonExpandMask2;
+    return expanded;
+}
+
+u32 NwbBvhMorton3D(in VectorSingle normalizedPosition){
+    const VectorSingle scaled = Clamp(
+        VectorSingle(normalizedPosition.xyz, 0.0f) * s_BvhMortonAxisCellCount,
+        VectorSingle(0.0f),
+        VectorSingle(s_BvhMortonAxisCellMax, s_BvhMortonAxisCellMax, s_BvhMortonAxisCellMax, 0.0f)
+    );
+    const u32 x = NwbBvhExpandBits10(cast<u32>(scaled.x));
+    const u32 y = NwbBvhExpandBits10(cast<u32>(scaled.y));
+    const u32 z = NwbBvhExpandBits10(cast<u32>(scaled.z));
+    return (x << 2u) | (y << 1u) | z;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -2,6 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/caustic/shaders/resolve_binding_slots.adhd>
+#include <impl/ecs_render/caustic/shaders/sw_binding_slots.adhd>
 #include <impl/ecs_render/caustic/caustic_emission_target_builder.adhd>
 #include <impl/ecs_render/caustic/caustic_light_selector.adhd>
 #include <impl/ecs_render/caustic/rt_caustic_state.adhd>
@@ -13,11 +15,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/caustic/sw_binding_slots.h>"), cpp_name("NWB_CAUSTIC_SW_GROUP_SIZE")]
-extern const u32 s_CausticSwGroupSize;
-[cpp_header("<impl/assets/graphics/caustic/resolve_binding_slots.h>"), cpp_name("NWB_CAUSTIC_RESOLVE_LDS_MAX_STEP")]
-extern const u32 s_CausticResolveLdsMaxStep;
 
 enum<u8> CausticWaveletVariantKind{
     Generic = 0u,
@@ -246,7 +243,7 @@ Expected<Optional<GpuUploadBlobId>> RendererRayTracingSystem::retainPreparedCaus
     )
         return Optional<GpuUploadBlobId>();
 
-    const auto blob = graph.copyUploadBytes<NwbCausticEmissionTargetGpu>(Span<u8>(this.m_preparedCausticEmissionTargetBytes));
+    const auto blob = graph.copyUploadBytes<CausticEmissionTarget>(Span<u8>(this.m_preparedCausticEmissionTargetBytes));
     if(!blob.has_value())
         return MakeUnexpected(Failure());
     outHash = hash;
@@ -525,7 +522,7 @@ void RendererRayTracingSystem::dispatchCausticResolveWaveletPass(mut CommandList
 
     const u32 stepWidth = ResolveCausticWaveletStepWidth(passIndex);
     in CausticResolveState resolve = this.m_rayTracingState.caustics.m_causticResolve;
-    const CausticWaveletVariantKind waveletKind = ClassifyCausticWaveletStepWidth(stepWidth, cast<u32>(s_CausticResolveLdsMaxStep));
+    const CausticWaveletVariantKind waveletKind = ClassifyCausticWaveletStepWidth(stepWidth, s_ShaderCausticResolveLdsMaxStep);
     in CausticResolveStageState wavelet = CausticWaveletStage(resolve, waveletKind);
     assert(wavelet.m_pipeline.valid());
     DispatchCausticResolvePass(
@@ -595,7 +592,7 @@ b8 RendererRayTracingSystem::prepareCausticEmissionTargetResources(){
         return true;
 
     auto rendererView = this.m_world.view<RendererComponent>();
-    Vector<NwbCausticEmissionTargetGpu> targets;
+    Vector<CausticEmissionTarget> targets;
 
     VectorSingle combinedMin = VectorSingle(s_RayTracingFiniteInfinity);
     VectorSingle combinedMax = VectorSingle(-s_RayTracingFiniteInfinity);
@@ -649,7 +646,7 @@ b8 RendererRayTracingSystem::prepareCausticEmissionTargetResources(){
         this.m_rayTracingState.caustics.m_acceptedCausticEmissionTargetsValid = false;
 
     CausticEmissionTargetBuilder().captureBytes(
-        Span<NwbCausticEmissionTargetGpu>(targets),
+        Span<CausticEmissionTarget>(targets),
         this.m_preparedCausticEmissionTargetBytes,
         this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount
     );

@@ -6,9 +6,3 @@ asset.basic_shapes = [
     "engine/csg/plane/shape",
     "engine/csg/sphere/shape",
 ];
-asset.interval_cap_fill_ps = "engine/graphics/csg/interval_cap_fill_ps";
-asset.interval_combine_cs = "engine/graphics/csg/interval_combine_cs";
-asset.interval_peel_cs = "engine/graphics/csg/interval_peel_cs";
-asset.receiver_span_build_cs = "engine/graphics/csg/receiver_span_build_cs";
-asset.receiver_surface_ps = "engine/graphics/csg/receiver_surface_ps";
-asset.refraction_cap_fill_ps = "engine/graphics/csg/refraction_cap_fill_ps";

@@ -106,7 +106,7 @@ class LightSpaceCaptureIdentityBuilder{
     public u64 buildCsgBaseIdentityWithMaterialHash(
         in u64 captureGeometryIdentity,
         in u64 snapshotContentIdentity,
-        in Span<NwbRtInstanceMaterialGpu> materials,
+        in Span<NwbRtInstanceMaterial> materials,
         in Span<InstanceGpuData> instances,
         in usize materialByteCount,
         in u64 materialTypedHash,
@@ -116,7 +116,7 @@ class LightSpaceCaptureIdentityBuilder{
         u64 identity = UpdateFnv64U64(captureGeometryIdentity, snapshotContentIdentity);
         identity = UpdateFnv64U64(identity, cast<u64>(instanceCount));
         for(usize index = 0u; index < instanceCount; ++index){
-            const NwbRtInstanceMaterialGpu mat = materials[index];
+            const NwbRtInstanceMaterial mat = materials[index];
             identity = UpdateFnv64U32(identity, mat.surfaceDispatchId);
             identity = UpdateFnv64U32(identity, mat.flags);
             identity = UpdateFnv64U32(identity, mat.shadingModelId);

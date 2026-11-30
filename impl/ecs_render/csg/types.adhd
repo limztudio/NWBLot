@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/csg/shaders/ray_constants.adhd>
 #include <impl/assets_csg/shape_id.adhd>
 #include <impl/ecs_csg/frame_types.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
@@ -9,12 +10,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/csg/ray_constants.h>"), cpp_name("NWB_CSG_RAY_SHAPE_PLANE")]
-extern const u32 s_ShaderCsgRayShapePlane;
-
-[cpp_header("<impl/assets/graphics/csg/ray_constants.h>"), cpp_name("NWB_CSG_RAY_CONTEXT_BYTES")]
-extern const u32 s_ShaderCsgRayContextBytes;
 
 const usize s_RendererCsgStateByteSize = 360u;
 const usize s_CsgReceiverSpanResourceUseCapacity = 6u;

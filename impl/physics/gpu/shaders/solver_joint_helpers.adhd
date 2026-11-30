@@ -1,0 +1,2597 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "solver_body_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbPhysicsTestPathSegment(
+    in u32 auxSlot,
+    in u32 auxOff,
+    in u32 numPoints,
+    in u32 si,
+    in VectorSingle localPt,
+    mut f32 inOutBestDistSq,
+    mut u32 inOutBestSeg,
+    mut VectorSingle inOutClosest,
+    mut VectorSingle inOutTangent,
+    mut f32 inOutArcPos
+){
+    const VectorSingle p0Data = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 1u + si];
+    const VectorSingle p0 = VectorSingle(p0Data.xyz, 0.0f);
+    const VectorSingle segVecLen = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 1u + numPoints + si];
+    const VectorSingle seg = VectorSingle(segVecLen.xyz, 0.0f);
+    const f32 segLenSq = Dot(seg.xyz, seg.xyz);
+    f32 t = 0.0f;
+    if(segLenSq > 1.0e-12f)
+        t = Clamp(Dot((localPt - p0).xyz, seg.xyz) / segLenSq, 0.0f, 1.0f);
+    const VectorSingle cp = p0 + seg * t;
+    const VectorSingle diff = localPt - cp;
+    const f32 dSq = Dot(diff.xyz, diff.xyz);
+    if(dSq < inOutBestDistSq){
+        inOutBestDistSq = dSq;
+        inOutBestSeg = si;
+        inOutClosest = cp;
+        if(segLenSq > 1.0e-12f)
+            inOutTangent = seg * Rsqrt(segLenSq);
+        inOutArcPos = p0Data.w + t * segVecLen.w;
+    }
+}
+
+void NwbPhysicsEvaluatePathClosestPoint(
+    in u32 auxSlot,
+    in u32 auxOff,
+    in VectorSingle localPt,
+    mut VectorSingle outClosest,
+    mut VectorSingle outTangent,
+    mut f32 outArcPos,
+    mut f32 outTotalLen
+){
+    outClosest = VectorSingle(0.0f);
+    outTangent = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    outArcPos = 0.0f;
+    const VectorSingle hdr = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff];
+    const u32 numPoints = AsUInt(hdr.x);
+    const u32 numSegs = AsUInt(hdr.y);
+    const u32 hdrW = AsUInt(hdr.w);
+    const u32 pathFlags = hdrW & 3u;
+    outTotalLen = hdr.z;
+    if(numPoints == 0u)
+        return;
+    if(numPoints == 1u){
+        const VectorSingle p0Only = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 1u];
+        outClosest = VectorSingle(p0Only.xyz, 0.0f);
+        return;
+    }
+    if(numSegs == 0u)
+        return;
+
+    const VectorSingle lp3 = VectorSingle(localPt.xyz, 0.0f);
+    f32 bestDistSq = 1.0e30f;
+    u32 bestSeg = 0u;
+    if(numSegs > 8u){
+        const b8 pathClosed = (pathFlags & 1u) != 0u;
+        u32 cachedSeg = hdrW >> 2u;
+        if(cachedSeg >= numSegs)
+            cachedSeg = 0u;
+        u32 winStart = 0u;
+        if(pathClosed){
+            winStart = (cachedSeg + numSegs - 2u) % numSegs;
+            for(u32 wi = 0u; wi < 5u; ++wi){
+                const u32 si = (winStart + wi) % numSegs;
+                NwbPhysicsTestPathSegment(auxSlot, auxOff, numPoints, si, lp3, bestDistSq, bestSeg, outClosest, outTangent, outArcPos);
+            }
+        }
+        else{
+            const i32 startSigned = cast<i32>(cachedSeg) - 2;
+            const i32 maxStart = cast<i32>(numSegs) - 5;
+            winStart = cast<u32>(Max(0, Min(startSigned, maxStart)));
+            for(u32 wi = 0u; wi < 5u; ++wi)
+                NwbPhysicsTestPathSegment(auxSlot, auxOff, numPoints, winStart + wi, lp3, bestDistSq, bestSeg, outClosest, outTangent, outArcPos);
+        }
+        if(bestDistSq > 1.0e-6f){
+            for(u32 si = 0u; si < numSegs; ++si){
+                if(pathClosed){
+                    const u32 fwd = (si + numSegs - cachedSeg) % numSegs;
+                    const u32 bwd = (cachedSeg + numSegs - si) % numSegs;
+                    if(fwd <= 2u || bwd <= 2u)
+                        continue;
+                }
+                else if(si >= winStart && si < winStart + 5u){
+                    continue;
+                }
+                NwbPhysicsTestPathSegment(auxSlot, auxOff, numPoints, si, lp3, bestDistSq, bestSeg, outClosest, outTangent, outArcPos);
+            }
+        }
+        RWStructuredBuffer<f32x4, Std430DataLayout> auxBuf = g_NwbPhysicsFloat4Buffers[auxSlot];
+        auxBuf[auxOff] = VectorSingle(hdr.x, hdr.y, hdr.z, AsFloat(pathFlags | (bestSeg << 2u)));
+        return;
+    }
+
+    for(u32 si = 0u; si < numSegs; ++si)
+        NwbPhysicsTestPathSegment(auxSlot, auxOff, numPoints, si, lp3, bestDistSq, bestSeg, outClosest, outTangent, outArcPos);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbPhysicsClearJointAuxWarmStart(in u32 jointIdx, in u32 jointSlot){
+    const u32 auxSlot = AsUInt(g_NwbPhysicsPushConstants.gravitySpeculative.w);
+    if(auxSlot == s_NullIndex)
+        return;
+    const GpuPhysicsJointConstraint jc = g_NwbPhysicsJointConstraintBuffers[jointSlot][jointIdx];
+    const u32x4 indicesTypeFlags = jc.indicesTypeFlags;
+    if((indicesTypeFlags.w & s_GpuJointFlagHasAux) == 0u)
+        return;
+    const u32 jType = indicesTypeFlags.z;
+    const u32 auxOff = AsUInt(jc.projectionParams.z);
+    RWStructuredBuffer<f32x4, Std430DataLayout> auxBuf = g_NwbPhysicsFloat4Buffers[auxSlot];
+    if(jType == s_ShaderPhysicsJointTypeSpherical){
+        const VectorSingle prev = auxBuf[auxOff + 2u];
+        auxBuf[auxOff + 2u] = VectorSingle(0.0f, 0.0f, 0.0f, prev.w);
+    }
+    else if(jType == s_ShaderPhysicsJointTypeSixDof){
+        const VectorSingle prev0 = auxBuf[auxOff + 0u];
+        auxBuf[auxOff + 0u] = VectorSingle(prev0.x, prev0.y, prev0.z, 0.0f);
+        const VectorSingle prev3 = auxBuf[auxOff + 3u];
+        auxBuf[auxOff + 3u] = VectorSingle(0.0f, 0.0f, 0.0f, prev3.w);
+        for(u32 k = 0u; k < 6u; ++k)
+            auxBuf[auxOff + 4u + k * 4u + 3u] = VectorSingle(0.0f);
+    }
+}
+
+#ifdef NWB_PHYSICS_USE_LDS_JOINT_IMPULSES
+[groupshared] u32 g_NwbPhysicsLdsJointOffset;
+[groupshared] Array<f32x4, NWB_PHYSICS_ISLAND_LDS_MAX_JOINTS> g_NwbPhysicsLdsJointLinImp;
+[groupshared] Array<f32x4, NWB_PHYSICS_ISLAND_LDS_MAX_JOINTS> g_NwbPhysicsLdsJointAngImp;
+[groupshared] Array<f32x4, NWB_PHYSICS_ISLAND_LDS_MAX_JOINTS> g_NwbPhysicsLdsJointLimImp;
+
+void NwbPhysicsLoadInitialIslandJointsToLds(
+    in u32 tid,
+    in u32 jointOffset,
+    in u32 jointCount,
+    in u32 jointSlot,
+    in b8 warmStart
+){
+    if(tid == 0u)
+        g_NwbPhysicsLdsJointOffset = jointOffset;
+    for(u32 k = tid; k < jointCount && k < NWB_PHYSICS_ISLAND_LDS_MAX_JOINTS; k += s_GpuIslandWorkgroupSize){
+        const u32 jointIdx = jointOffset + k;
+        if(warmStart){
+            const GpuPhysicsJointConstraint jc = g_NwbPhysicsJointConstraintBuffers[jointSlot][jointIdx];
+            g_NwbPhysicsLdsJointLinImp[k] = jc.linearImpulse;
+            g_NwbPhysicsLdsJointAngImp[k] = jc.angularImpulse;
+            g_NwbPhysicsLdsJointLimImp[k] = jc.limitImpulses;
+        }
+        else{
+            g_NwbPhysicsLdsJointLinImp[k] = VectorSingle(0.0f);
+            g_NwbPhysicsLdsJointAngImp[k] = VectorSingle(0.0f);
+            g_NwbPhysicsLdsJointLimImp[k] = VectorSingle(0.0f);
+        }
+    }
+}
+
+void NwbPhysicsClearIslandJointWarmStartLds(in u32 tid, in u32 jointOffset, in u32 jointCount, in u32 jointSlot, in b8 hasJointAux){
+    for(u32 k = tid; k < jointCount; k += s_GpuIslandWorkgroupSize){
+        const VectorSingle prevLin = g_NwbPhysicsLdsJointLinImp[k];
+        const VectorSingle prevAng = g_NwbPhysicsLdsJointAngImp[k];
+        g_NwbPhysicsLdsJointLinImp[k] = VectorSingle(0.0f, 0.0f, 0.0f, prevLin.w);
+        g_NwbPhysicsLdsJointAngImp[k] = VectorSingle(0.0f, 0.0f, 0.0f, prevAng.w);
+        g_NwbPhysicsLdsJointLimImp[k] = VectorSingle(0.0f);
+        if(hasJointAux)
+            NwbPhysicsClearJointAuxWarmStart(jointOffset + k, jointSlot);
+    }
+}
+#endif
+
+void NwbPhysicsExportJointImpulses(in u32 jointIdx, in u32 jointSlot, in u32 outSlot){
+    GpuPhysicsJointImpulseOut outImp;
+    const GpuPhysicsJointConstraint jc = g_NwbPhysicsJointConstraintBuffers[jointSlot][jointIdx];
+    const u32 jFlags = jc.indicesTypeFlags.w;
+    RWStructuredBuffer<GpuPhysicsJointImpulseOut, Std430DataLayout> outBuf = g_NwbPhysicsJointImpulseOutBuffers[outSlot];
+    if((jFlags & s_GpuJointFlagBroken) != 0u){
+        outImp.linearImpulseMax = VectorSingle(0.0f);
+        outImp.angularImpulseMax = VectorSingle(0.0f);
+        outImp.limitImpulses = VectorSingle(0.0f);
+        outBuf[jointIdx] = outImp;
+        return;
+    }
+#ifdef NWB_PHYSICS_USE_LDS_JOINT_IMPULSES
+    const u32 ldsIdx = jointIdx - g_NwbPhysicsLdsJointOffset;
+    outImp.linearImpulseMax = g_NwbPhysicsLdsJointLinImp[ldsIdx];
+    outImp.angularImpulseMax = g_NwbPhysicsLdsJointAngImp[ldsIdx];
+    outImp.limitImpulses = g_NwbPhysicsLdsJointLimImp[ldsIdx];
+#else
+    outImp.linearImpulseMax = jc.linearImpulse;
+    outImp.angularImpulseMax = jc.angularImpulse;
+    outImp.limitImpulses = jc.limitImpulses;
+#endif
+    outBuf[jointIdx] = outImp;
+}
+
+void NwbPhysicsRefreshResidentJoint(
+    in u32 jointIdx,
+    in u32 bodySimSlot,
+    in u32 bodyStateSlot,
+    in u32 jointSlot,
+    in u32 metaSlot
+){
+    if(metaSlot == s_NullIndex)
+        return;
+    RWStructuredBuffer<GpuPhysicsJointConstraint, Std430DataLayout> jointBuf = g_NwbPhysicsJointConstraintBuffers[jointSlot];
+    const GpuPhysicsJointConstraint jc = jointBuf[jointIdx];
+    const u32x4 indicesTypeFlags = jc.indicesTypeFlags;
+    const u32 jFlags = indicesTypeFlags.w;
+    if((jFlags & s_GpuJointFlagBroken) != 0u)
+        return;
+
+    const u32 metaBase = jointIdx * 5u;
+    const VectorSingle m0 = g_NwbPhysicsFloat4Buffers[metaSlot][metaBase + 0u];
+    const VectorSingle m1 = g_NwbPhysicsFloat4Buffers[metaSlot][metaBase + 1u];
+
+    const u32 indexA = indicesTypeFlags.x;
+    const u32 indexB = indicesTypeFlags.y;
+    const u32 jType = indicesTypeFlags.z;
+
+    const VectorSingle prevLinImp = jc.linearImpulse;
+    const VectorSingle prevAngImp = jc.angularImpulse;
+    jointBuf[jointIdx].linearImpulse = VectorSingle(prevLinImp.x, prevLinImp.y, prevLinImp.z, 0.0f);
+    jointBuf[jointIdx].angularImpulse = VectorSingle(prevAngImp.x, prevAngImp.y, prevAngImp.z, 0.0f);
+
+    VectorSingle comA = VectorSingle(m0.xyz, 0.0f);
+    VectorSingle qA = jc.qA0;
+    if(indexA != s_NullIndex){
+        const GpuPhysicsBodySim simA = g_NwbPhysicsBodySimBuffers[bodySimSlot][indexA];
+        const VectorSingle deltaPosFlagsA = g_NwbPhysicsBodyStateBuffers[bodyStateSlot][indexA].deltaPositionFlags;
+        const u32 flagsA = AsUInt(deltaPosFlagsA.w);
+        const f32 invMassScaleA = g_NwbPhysicsFloat4Buffers[metaSlot][metaBase + 3u].w;
+        const VectorSingle simPosInvMassA = simA.positionInvMass;
+        const VectorSingle simLocalCenterA = simA.localCenterMinExtent;
+        comA = VectorSingle(simPosInvMassA.xyz, 0.0f);
+        qA = simA.rotation;
+        const VectorSingle rA = NwbPhysicsQuatRotate(VectorSingle(m0.xyz, 0.0f) - VectorSingle(simLocalCenterA.xyz, 0.0f), qA);
+        f32 invMassA = 0.0f;
+        if((flagsA & s_ShaderPhysicsBodyFlagDynamic) != 0u && (flagsA & 0x07u) != 0x07u)
+            invMassA = simPosInvMassA.w * invMassScaleA;
+        jointBuf[jointIdx].qA0 = qA;
+        jointBuf[jointIdx].rA0InvMassA = VectorSingle(rA.xyz, invMassA);
+    }
+
+    VectorSingle comB = VectorSingle(m1.xyz, 0.0f);
+    VectorSingle qB = jc.qB0;
+    if(indexB != s_NullIndex){
+        const GpuPhysicsBodySim simB = g_NwbPhysicsBodySimBuffers[bodySimSlot][indexB];
+        const VectorSingle deltaPosFlagsB = g_NwbPhysicsBodyStateBuffers[bodyStateSlot][indexB].deltaPositionFlags;
+        const u32 flagsB = AsUInt(deltaPosFlagsB.w);
+        const f32 invMassScaleB = g_NwbPhysicsFloat4Buffers[metaSlot][metaBase + 4u].z;
+        const VectorSingle simPosInvMassB = simB.positionInvMass;
+        const VectorSingle simLocalCenterB = simB.localCenterMinExtent;
+        comB = VectorSingle(simPosInvMassB.xyz, 0.0f);
+        qB = simB.rotation;
+        const VectorSingle rB = NwbPhysicsQuatRotate(VectorSingle(m1.xyz, 0.0f) - VectorSingle(simLocalCenterB.xyz, 0.0f), qB);
+        f32 invMassB = 0.0f;
+        if((flagsB & s_ShaderPhysicsBodyFlagDynamic) != 0u && (flagsB & 0x07u) != 0x07u)
+            invMassB = simPosInvMassB.w * invMassScaleB;
+        jointBuf[jointIdx].qB0 = qB;
+        jointBuf[jointIdx].rB0InvMassB = VectorSingle(rB.xyz, invMassB);
+    }
+
+    const VectorSingle prevBaseDelta = jc.baseCenterDeltaMaxMotor;
+    jointBuf[jointIdx].baseCenterDeltaMaxMotor = VectorSingle((comB - comA).xyz, prevBaseDelta.w);
+    if(jType == s_ShaderPhysicsJointTypePulley){
+        const VectorSingle m2 = g_NwbPhysicsFloat4Buffers[metaSlot][metaBase + 2u];
+        const VectorSingle m3 = g_NwbPhysicsFloat4Buffers[metaSlot][metaBase + 3u];
+        const VectorSingle prevLocalA = jc.localAxisALowerLimit;
+        const VectorSingle prevLocalB = jc.localAxisBUpperLimit;
+        jointBuf[jointIdx].localAxisALowerLimit = VectorSingle((comA - VectorSingle(m2.xyz, 0.0f)).xyz, prevLocalA.w);
+        jointBuf[jointIdx].localAxisBUpperLimit = VectorSingle((comB - VectorSingle(m3.xyz, 0.0f)).xyz, prevLocalB.w);
+    }
+
+    const u32 auxSlot = AsUInt(g_NwbPhysicsPushConstants.gravitySpeculative.w);
+    if((jFlags & s_GpuJointFlagHasAux) != 0u && auxSlot != s_NullIndex){
+        const u32 auxOff = AsUInt(jc.projectionParams.z);
+        RWStructuredBuffer<f32x4, Std430DataLayout> auxBuf = g_NwbPhysicsFloat4Buffers[auxSlot];
+        if(jType == s_ShaderPhysicsJointTypeGear || jType == s_ShaderPhysicsJointTypeRackAndPinion){
+            const VectorSingle gAux = auxBuf[auxOff];
+            auxBuf[auxOff] = VectorSingle(gAux.y, gAux.y, gAux.z, gAux.w);
+        }
+        else if(jType == s_ShaderPhysicsJointTypeRevolute){
+            const VectorSingle revAux = auxBuf[auxOff];
+            if(revAux.z != 0.0f){
+                const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+                const VectorSingle refRot = jc.referenceRotation;
+                const VectorSingle axisA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisALower.xyz, 0.0f), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                VectorSingle qSwing = VectorSingle(0.0f);
+                VectorSingle qTwist = VectorSingle(0.0f);
+                const f32 rawAngle = NwbPhysicsExtractJointTwistAngle(qA, qB, refRot, axisA, qSwing, qTwist);
+                const f32 newBase = revAux.x + NwbPhysicsWrapAnglePi(rawAngle - revAux.y);
+                auxBuf[auxOff] = VectorSingle(newBase, rawAngle, 1.0f, newBase);
+            }
+        }
+    }
+}
+
+void NwbPhysicsCheckResidentJointBreak(
+    in u32 jointIdx,
+    in u32 jointSlot,
+    in u32 outSlot,
+    in u32 metaSlot,
+    in u32 prepCountersSlot,
+    in u32 eventRingSlot,
+    in u32 maxEvents,
+    in f32 invH
+){
+    if(metaSlot == s_NullIndex || prepCountersSlot == s_NullIndex || eventRingSlot == s_NullIndex || maxEvents == 0u)
+        return;
+    RWStructuredBuffer<GpuPhysicsJointConstraint, Std430DataLayout> jointBuf = g_NwbPhysicsJointConstraintBuffers[jointSlot];
+    const GpuPhysicsJointConstraint jc = jointBuf[jointIdx];
+    const u32x4 indicesTypeFlags = jc.indicesTypeFlags;
+    const u32 jFlags = indicesTypeFlags.w;
+    if((jFlags & s_GpuJointFlagBreakable) == 0u || (jFlags & s_GpuJointFlagBroken) != 0u)
+        return;
+
+    const u32 metaBase = jointIdx * 5u;
+    const f32 breakForce = g_NwbPhysicsFloat4Buffers[metaSlot][metaBase + 1u].w;
+    const f32 breakTorque = g_NwbPhysicsFloat4Buffers[metaSlot][metaBase + 2u].w;
+
+    RWStructuredBuffer<GpuPhysicsJointImpulseOut, Std430DataLayout> outBuf = g_NwbPhysicsJointImpulseOutBuffers[outSlot];
+    const GpuPhysicsJointImpulseOut imp = outBuf[jointIdx];
+    const VectorSingle linImpMax = imp.linearImpulseMax;
+    const VectorSingle angImpMax = imp.angularImpulseMax;
+    const f32 peakForce = Max(Length(linImpMax.xyz), linImpMax.w) * invH;
+    const f32 peakTorque = Max(Length(angImpMax.xyz), angImpMax.w) * invH;
+    const b8 brokeForce = breakForce > 0.0f && peakForce > breakForce;
+    const b8 brokeTorque = breakTorque > 0.0f && peakTorque > breakTorque;
+    if(!brokeForce && !brokeTorque)
+        return;
+
+    const VectorSingle rA0InvMassA = jc.rA0InvMassA;
+    jointBuf[jointIdx].indicesTypeFlags = u32x4(indicesTypeFlags.x, indicesTypeFlags.y, indicesTypeFlags.z, jFlags | s_GpuJointFlagBroken);
+    jointBuf[jointIdx].linearImpulse = VectorSingle(0.0f);
+    jointBuf[jointIdx].angularImpulse = VectorSingle(0.0f);
+    jointBuf[jointIdx].limitImpulses = VectorSingle(0.0f);
+
+    GpuPhysicsJointImpulseOut zeroImp;
+    zeroImp.linearImpulseMax = VectorSingle(0.0f);
+    zeroImp.angularImpulseMax = VectorSingle(0.0f);
+    zeroImp.limitImpulses = VectorSingle(0.0f);
+    outBuf[jointIdx] = zeroImp;
+
+    const VectorSingle m0 = g_NwbPhysicsFloat4Buffers[metaSlot][metaBase + 0u];
+    const VectorSingle m4 = g_NwbPhysicsFloat4Buffers[metaSlot][metaBase + 4u];
+    NwbPhysicsEmitEvent(
+        prepCountersSlot,
+        eventRingSlot,
+        maxEvents,
+        s_GpuEventJointBreak,
+        AsUInt(m0.w),
+        indicesTypeFlags.x,
+        indicesTypeFlags.y,
+        VectorSingle(rA0InvMassA.xyz, peakForce),
+        VectorSingle(0.0f, 1.0f, 0.0f, peakTorque),
+        u32x4u(AsUInt(m4.x), AsUInt(m4.y), jointIdx, 0u)
+    );
+}
+
+void NwbPhysicsWarmStartSingleJoint(
+    in u32 jointIdx,
+    in u32 bodySimSlot,
+    in u32 bodyStateSlot,
+    in u32 jointSlot,
+    in u32 flags
+){
+    RWStructuredBuffer<GpuPhysicsJointConstraint, Std430DataLayout> jointBuf = g_NwbPhysicsJointConstraintBuffers[jointSlot];
+    const GpuPhysicsJointConstraint jc = jointBuf[jointIdx];
+    const u32x4 indicesTypeFlags = jc.indicesTypeFlags;
+    const u32 jFlags = indicesTypeFlags.w;
+    if((jFlags & s_GpuJointFlagBroken) != 0u)
+        return;
+    if((flags & s_GpuSolverFlagWarmStart) == 0u){
+#ifdef NWB_PHYSICS_USE_LDS_JOINT_IMPULSES
+        const u32 ldsIdx = jointIdx - g_NwbPhysicsLdsJointOffset;
+        const VectorSingle prevLin = g_NwbPhysicsLdsJointLinImp[ldsIdx];
+        const VectorSingle prevAng = g_NwbPhysicsLdsJointAngImp[ldsIdx];
+        g_NwbPhysicsLdsJointLinImp[ldsIdx] = VectorSingle(0.0f, 0.0f, 0.0f, prevLin.w);
+        g_NwbPhysicsLdsJointAngImp[ldsIdx] = VectorSingle(0.0f, 0.0f, 0.0f, prevAng.w);
+        g_NwbPhysicsLdsJointLimImp[ldsIdx] = VectorSingle(0.0f);
+#else
+        const VectorSingle prevLin = jc.linearImpulse;
+        const VectorSingle prevAng = jc.angularImpulse;
+        jointBuf[jointIdx].linearImpulse = VectorSingle(0.0f, 0.0f, 0.0f, prevLin.w);
+        jointBuf[jointIdx].angularImpulse = VectorSingle(0.0f, 0.0f, 0.0f, prevAng.w);
+        jointBuf[jointIdx].limitImpulses = VectorSingle(0.0f);
+#endif
+        NwbPhysicsClearJointAuxWarmStart(jointIdx, jointSlot);
+        return;
+    }
+
+    const u32 indexA = indicesTypeFlags.x;
+    const u32 indexB = indicesTypeFlags.y;
+    const u32 jType = indicesTypeFlags.z;
+    if(jType == s_ShaderPhysicsJointTypeMotor && (jFlags & s_GpuJointFlagEnableMotor) == 0u)
+        return;
+
+    const b8 hasAux = (jFlags & s_GpuJointFlagHasAux) != 0u;
+    u32 auxSlot = s_NullIndex;
+    u32 auxOff = 0u;
+    if(hasAux){
+        auxSlot = AsUInt(g_NwbPhysicsPushConstants.gravitySpeculative.w);
+        auxOff = AsUInt(jc.projectionParams.z);
+    }
+
+#ifdef NWB_PHYSICS_USE_LDS_JOINT_IMPULSES
+    const u32 ldsIdx = jointIdx - g_NwbPhysicsLdsJointOffset;
+    const VectorSingle linearImpulse = g_NwbPhysicsLdsJointLinImp[ldsIdx];
+    const VectorSingle angularImpulse = g_NwbPhysicsLdsJointAngImp[ldsIdx];
+    const VectorSingle limitImpulses = g_NwbPhysicsLdsJointLimImp[ldsIdx];
+#else
+    const VectorSingle linearImpulse = jc.linearImpulse;
+    const VectorSingle angularImpulse = jc.angularImpulse;
+    const VectorSingle limitImpulses = jc.limitImpulses;
+#endif
+    const b8 hasExtraWarmCarrier = hasAux && auxSlot != s_NullIndex && (jType == s_ShaderPhysicsJointTypeSixDof || jType == s_ShaderPhysicsJointTypeSpherical);
+    if(
+        !hasExtraWarmCarrier
+        && linearImpulse.x == 0.0f && linearImpulse.y == 0.0f && linearImpulse.z == 0.0f
+        && angularImpulse.x == 0.0f && angularImpulse.y == 0.0f && angularImpulse.z == 0.0f
+        && limitImpulses.x == 0.0f && limitImpulses.y == 0.0f && limitImpulses.z == 0.0f && limitImpulses.w == 0.0f
+    )
+        return;
+
+    VectorSingle vA = VectorSingle(0.0f);
+    VectorSingle wA = VectorSingle(0.0f);
+    u32 flagsA = 0u;
+    NwbPhysicsLoadBodyVelocity(bodyStateSlot, indexA, vA, wA, flagsA);
+
+    VectorSingle vB = VectorSingle(0.0f);
+    VectorSingle wB = VectorSingle(0.0f);
+    u32 flagsB = 0u;
+    NwbPhysicsLoadBodyVelocity(bodyStateSlot, indexB, vB, wB, flagsB);
+
+    VectorSingle rawIA0 = VectorSingle(0.0f);
+    VectorSingle rawIA1 = VectorSingle(0.0f);
+    NwbPhysicsLoadBodyInvInertiaOnly(bodySimSlot, indexA, flagsA, rawIA0, rawIA1);
+
+    VectorSingle rawIB0 = VectorSingle(0.0f);
+    VectorSingle rawIB1 = VectorSingle(0.0f);
+    NwbPhysicsLoadBodyInvInertiaOnly(bodySimSlot, indexB, flagsB, rawIB0, rawIB1);
+
+    const VectorSingle inertiaSwingRatio = jc.inertiaScaleSwingRatio;
+    const VectorSingle invIA0 = rawIA0 * inertiaSwingRatio.x;
+    const f32x2u invIA1 = f32x2u(rawIA1.x * inertiaSwingRatio.x, rawIA1.y * inertiaSwingRatio.x);
+    const VectorSingle invIB0 = rawIB0 * inertiaSwingRatio.y;
+    const f32x2u invIB1 = f32x2u(rawIB1.x * inertiaSwingRatio.y, rawIB1.y * inertiaSwingRatio.y);
+
+    const VectorSingle rA0InvMassA = jc.rA0InvMassA;
+    const VectorSingle rB0InvMassB = jc.rB0InvMassB;
+    const VectorSingle rA0 = VectorSingle(rA0InvMassA.xyz, 0.0f);
+    const VectorSingle rB0 = VectorSingle(rB0InvMassB.xyz, 0.0f);
+    f32 invMassA = 0.0f;
+    if(indexA != s_NullIndex && (flagsA & s_ShaderPhysicsBodyFlagDynamic) != 0u && (flagsA & 0x07u) != 0x07u)
+        invMassA = rA0InvMassA.w;
+    f32 invMassB = 0.0f;
+    if(indexB != s_NullIndex && (flagsB & s_ShaderPhysicsBodyFlagDynamic) != 0u && (flagsB & 0x07u) != 0x07u)
+        invMassB = rB0InvMassB.w;
+
+    if(jType == s_ShaderPhysicsJointTypeGear){
+        const f32 gImp = angularImpulse.x;
+        if(gImp == 0.0f)
+            return;
+        const VectorSingle qA0 = jc.qA0;
+        const VectorSingle qB0 = jc.qB0;
+        const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+        const VectorSingle localAxisBUpper = jc.localAxisBUpperLimit;
+        const VectorSingle axisA0 = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisALower.xyz, 0.0f), qA0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle axisB0 = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisBUpper.xyz, 0.0f), qB0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        wA += NwbPhysicsMulSymmetric3(invIA0, invIA1, axisA0 * gImp);
+        wB += NwbPhysicsMulSymmetric3(invIB0, invIB1, axisB0 * (inertiaSwingRatio.w * gImp));
+        NwbPhysicsStoreBodyVelocity(bodyStateSlot, indexA, vA, wA, flagsA);
+        NwbPhysicsStoreBodyVelocity(bodyStateSlot, indexB, vB, wB, flagsB);
+        return;
+    }
+
+    if(jType == s_ShaderPhysicsJointTypePulley){
+        const f32 pImp = linearImpulse.x;
+        if(pImp == 0.0f)
+            return;
+        const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+        const VectorSingle localAxisBUpper = jc.localAxisBUpperLimit;
+        const VectorSingle uA0 = NwbPhysicsSafeNormal(VectorSingle(localAxisALower.xyz, 0.0f) + rA0, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle uB0 = NwbPhysicsSafeNormal(VectorSingle(localAxisBUpper.xyz, 0.0f) + rB0, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle pA = uA0 * pImp;
+        const VectorSingle pB = uB0 * (inertiaSwingRatio.w * pImp);
+        vA += invMassA * pA;
+        wA += NwbPhysicsMulSymmetric3(invIA0, invIA1, Cross(rA0.xyz, pA.xyz));
+        vB += invMassB * pB;
+        wB += NwbPhysicsMulSymmetric3(invIB0, invIB1, Cross(rB0.xyz, pB.xyz));
+        NwbPhysicsStoreBodyVelocity(bodyStateSlot, indexA, vA, wA, flagsA);
+        NwbPhysicsStoreBodyVelocity(bodyStateSlot, indexB, vB, wB, flagsB);
+        return;
+    }
+
+    if(jType == s_ShaderPhysicsJointTypeRackAndPinion){
+        const f32 rpImp = linearImpulse.x;
+        if(rpImp == 0.0f)
+            return;
+        const VectorSingle qA0 = jc.qA0;
+        const VectorSingle qB0 = jc.qB0;
+        const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+        const VectorSingle localAxisBUpper = jc.localAxisBUpperLimit;
+        const VectorSingle axisA0 = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisALower.xyz, 0.0f), qA0), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        const VectorSingle axisB0 = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisBUpper.xyz, 0.0f), qB0), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        const VectorSingle wImpA = (Cross(rA0.xyz, axisA0.xyz) - axisB0 * inertiaSwingRatio.w) * rpImp;
+        const VectorSingle wImpB = (-Cross(rB0.xyz, axisA0.xyz) + axisB0 * inertiaSwingRatio.w) * rpImp;
+        vA += axisA0 * (invMassA * rpImp);
+        wA += NwbPhysicsMulSymmetric3(invIA0, invIA1, wImpA);
+        vB -= axisA0 * (invMassB * rpImp);
+        wB += NwbPhysicsMulSymmetric3(invIB0, invIB1, wImpB);
+        NwbPhysicsStoreBodyVelocity(bodyStateSlot, indexA, vA, wA, flagsA);
+        NwbPhysicsStoreBodyVelocity(bodyStateSlot, indexB, vB, wB, flagsB);
+        return;
+    }
+
+    VectorSingle rLinA = rA0;
+    VectorSingle linP = VectorSingle(linearImpulse.xyz, 0.0f);
+    VectorSingle angP = VectorSingle(angularImpulse.xyz, 0.0f);
+    if(jType == s_ShaderPhysicsJointTypeDistance){
+        const VectorSingle baseDelta = jc.baseCenterDeltaMaxMotor;
+        const VectorSingle u0 = NwbPhysicsSafeNormal(VectorSingle(baseDelta.xyz, 0.0f) + rB0 - rA0, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        linP = u0 * (linearImpulse.x + limitImpulses.x + limitImpulses.y);
+        angP = VectorSingle(0.0f);
+    }
+    else if(jType == s_ShaderPhysicsJointTypeRope){
+        if(limitImpulses.y == 0.0f)
+            return;
+        const VectorSingle baseDelta = jc.baseCenterDeltaMaxMotor;
+        const VectorSingle u0 = NwbPhysicsSafeNormal(VectorSingle(baseDelta.xyz, 0.0f) + rB0 - rA0, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        linP = u0 * limitImpulses.y;
+        angP = VectorSingle(0.0f);
+    }
+    else if(jType == s_ShaderPhysicsJointTypePrismatic || jType == s_ShaderPhysicsJointTypeWheel){
+        const VectorSingle qA0 = jc.qA0;
+        const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+        const VectorSingle axisA0 = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisALower.xyz, 0.0f), qA0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle baseDelta = jc.baseCenterDeltaMaxMotor;
+        rLinA = rA0 + (VectorSingle(baseDelta.xyz, 0.0f) + rB0 - rA0);
+        if(jType == s_ShaderPhysicsJointTypePrismatic){
+            f32 springLin = 0.0f;
+            if((jFlags & s_GpuJointFlagEnableSpring) != 0u)
+                springLin = limitImpulses.w;
+            linP += axisA0 * (limitImpulses.z + limitImpulses.x + limitImpulses.y + springLin);
+        }
+        else{
+            linP += axisA0 * (limitImpulses.w + limitImpulses.x + limitImpulses.y);
+            const VectorSingle localAxisBUpper = jc.localAxisBUpperLimit;
+            const VectorSingle refRot = jc.referenceRotation;
+            const VectorSingle axleA0 = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisBUpper.xyz, 0.0f), NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(qA0, refRot))), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+            angP += axleA0 * limitImpulses.z;
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypeRevolute){
+        const VectorSingle qA0 = jc.qA0;
+        const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+        const VectorSingle axisA0 = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisALower.xyz, 0.0f), qA0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        f32 springAng = 0.0f;
+        if((jFlags & s_GpuJointFlagEnableSpring) != 0u)
+            springAng = limitImpulses.w;
+        angP += axisA0 * (limitImpulses.z + limitImpulses.x + limitImpulses.y + springAng);
+    }
+    else if(jType == s_ShaderPhysicsJointTypeSpherical){
+        const f32 twistImp = limitImpulses.x + limitImpulses.y + limitImpulses.z;
+        if(twistImp != 0.0f || limitImpulses.w != 0.0f){
+            const VectorSingle qA0 = jc.qA0;
+            const VectorSingle qB0 = jc.qB0;
+            const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+            const VectorSingle localAxisBUpper = jc.localAxisBUpperLimit;
+            const VectorSingle axisA0 = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisALower.xyz, 0.0f), qA0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            const VectorSingle axisB0 = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisBUpper.xyz, 0.0f), qB0), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            angP += axisB0 * twistImp;
+            if(limitImpulses.w != 0.0f){
+                const f32 swingLim = jc.angularSoftnessSwingLimit.w;
+                VectorSingle swingAxis0 = VectorSingle(0.0f);
+                f32 dummyViol = 0.0f;
+                NwbPhysicsComputeSphericalConeSwingAxisAndViolation(VectorSingle(localAxisALower.xyz, 0.0f), qA0, axisA0, axisB0, swingLim, inertiaSwingRatio.z, swingAxis0, dummyViol);
+                angP += swingAxis0 * limitImpulses.w;
+            }
+        }
+        if(hasAux && auxSlot != s_NullIndex){
+            const VectorSingle slerpImpW = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 2u];
+            if(slerpImpW.w != 0.0f)
+                angP += VectorSingle(slerpImpW.xyz, 0.0f);
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypePath){
+        if(hasAux && auxSlot != s_NullIndex){
+            const VectorSingle qA0 = jc.qA0;
+            const VectorSingle baseDelta = jc.baseCenterDeltaMaxMotor;
+            const VectorSingle d0 = VectorSingle(baseDelta.xyz, 0.0f) + rB0 - rA0;
+            VectorSingle cpLocal0 = VectorSingle(0.0f);
+            VectorSingle tanLocal0 = VectorSingle(0.0f);
+            f32 arcPos0 = 0.0f;
+            f32 totalLen0 = 0.0f;
+            NwbPhysicsEvaluatePathClosestPoint(auxSlot, auxOff, NwbPhysicsQuatInvRotate(d0, qA0), cpLocal0, tanLocal0, arcPos0, totalLen0);
+            const VectorSingle cpWorld0 = NwbPhysicsQuatRotate(cpLocal0, qA0);
+            const VectorSingle tanWorld0 = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(tanLocal0, qA0), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+            rLinA = rA0 + cpWorld0;
+            linP += tanWorld0 * (limitImpulses.z + limitImpulses.x + limitImpulses.y);
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypeSixDof){
+        linP = VectorSingle(0.0f);
+        angP = VectorSingle(0.0f);
+        if(hasAux && auxSlot != s_NullIndex){
+            const VectorSingle qA0 = jc.qA0;
+            const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+            const VectorSingle localAxisBUpper = jc.localAxisBUpperLimit;
+            VectorSingle e0 = VectorSingle(0.0f);
+            VectorSingle e1 = VectorSingle(0.0f);
+            VectorSingle e2 = VectorSingle(0.0f);
+            NwbPhysicsComputeSixDofBasis(VectorSingle(localAxisALower.xyz, 0.0f), VectorSingle(localAxisBUpper.xyz, 0.0f), qA0, e0, e1, e2);
+            Array<f32, 3u> lSum(0.0f, 0.0f, 0.0f);
+            Array<f32, 3u> aSum(0.0f, 0.0f, 0.0f);
+            for(u32 k = 0u; k < 3u; ++k){
+                const VectorSingle li = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 4u + k * 4u + 3u];
+                const VectorSingle ai = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 4u + (3u + k) * 4u + 3u];
+                lSum[k] = NwbPhysicsSelectFloat4Lane(linearImpulse, k) + li.x + li.y + li.z + li.w;
+                aSum[k] = NwbPhysicsSelectFloat4Lane(angularImpulse, k) + ai.x + ai.y + ai.z + ai.w;
+            }
+            linP = e0 * lSum[0u] + e1 * lSum[1u] + e2 * lSum[2u];
+            angP = e0 * aSum[0u] + e1 * aSum[1u] + e2 * aSum[2u];
+            const VectorSingle baseDelta = jc.baseCenterDeltaMaxMotor;
+            rLinA = rA0 + (VectorSingle(baseDelta.xyz, 0.0f) + rB0 - rA0);
+            const VectorSingle slerpImpW = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 3u];
+            if(slerpImpW.w != 0.0f)
+                angP += VectorSingle(slerpImpW.xyz, 0.0f);
+            const VectorSingle swingHdr = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff];
+            const u32 swingMode = AsUInt(swingHdr.x);
+            if(swingMode == 1u && swingHdr.w != 0.0f){
+                const VectorSingle qB0 = jc.qB0;
+                const VectorSingle refRot = jc.referenceRotation;
+                VectorSingle qSwing0 = VectorSingle(0.0f);
+                VectorSingle qTwist0 = VectorSingle(0.0f);
+                NwbPhysicsExtractJointTwistAngle(qA0, qB0, refRot, e0, qSwing0, qTwist0);
+                const VectorSingle swingVec0 = NwbPhysicsExtractRotationAngleVec(qSwing0);
+                VectorSingle swingDir0 = VectorSingle(0.0f);
+                f32 swingViol0 = 0.0f;
+                if(NwbPhysicsComputeSixDofConeSwingAxisAndViolation(e1, e2, swingVec0, Dot(swingVec0.xyz, e1.xyz), Dot(swingVec0.xyz, e2.xyz), swingMode, swingHdr.y, swingHdr.z, swingDir0, swingViol0))
+                    angP += swingDir0 * swingHdr.w;
+            }
+        }
+    }
+    else if(jType != s_ShaderPhysicsJointTypeFixed && jType != s_ShaderPhysicsJointTypeMotor){
+        angP = VectorSingle(0.0f);
+    }
+
+    if(linP.x != 0.0f || linP.y != 0.0f || linP.z != 0.0f)
+        NwbPhysicsApplyPointImpulse(linP, rLinA, rB0, invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, true, true, flagsA, flagsB, vA, wA, vB, wB);
+    if(angP.x != 0.0f || angP.y != 0.0f || angP.z != 0.0f)
+        NwbPhysicsApplyAngularImpulsePair(invIA0, invIA1, invIB0, invIB1, angP, wA, wB);
+
+    NwbPhysicsStoreBodyVelocity(bodyStateSlot, indexA, vA, wA, flagsA);
+    NwbPhysicsStoreBodyVelocity(bodyStateSlot, indexB, vB, wB, flagsB);
+}
+
+void NwbPhysicsResolveJointAnchorFrame(
+    in u32 jointSlot,
+    in u32 jointIdx,
+    in u32 jType,
+    in b8 enableLimit,
+    in b8 enableTwistLimit,
+    in b8 enableMotor,
+    in b8 hasAux,
+    in u32 indexA,
+    in u32 flagsA,
+    in VectorSingle deltaPosA,
+    in VectorSingle deltaRotA,
+    in u32 indexB,
+    in u32 flagsB,
+    in VectorSingle deltaPosB,
+    in VectorSingle deltaRotB,
+    mut VectorSingle outRA0,
+    mut VectorSingle outRB0,
+    mut VectorSingle outBaseCenterDeltaMaxMotor,
+    mut b8 outHasDeltaRotA,
+    mut f32 outInvMassA,
+    mut f32 outInvMassB,
+    mut VectorSingle outRA,
+    mut VectorSingle outRB,
+    mut VectorSingle outD,
+    mut VectorSingle outQA,
+    mut VectorSingle outQB
+){
+    const GpuPhysicsJointConstraint jc = g_NwbPhysicsJointConstraintBuffers[jointSlot][jointIdx];
+    const VectorSingle rA0InvMassA = jc.rA0InvMassA;
+    const VectorSingle rB0InvMassB = jc.rB0InvMassB;
+    outRA0 = VectorSingle(rA0InvMassA.xyz, 0.0f);
+    outRB0 = VectorSingle(rB0InvMassB.xyz, 0.0f);
+    outInvMassA = 0.0f;
+    if(indexA != s_NullIndex && (flagsA & s_ShaderPhysicsBodyFlagDynamic) != 0u && (flagsA & 0x07u) != 0x07u)
+        outInvMassA = rA0InvMassA.w;
+    outInvMassB = 0.0f;
+    if(indexB != s_NullIndex && (flagsB & s_ShaderPhysicsBodyFlagDynamic) != 0u && (flagsB & 0x07u) != 0x07u)
+        outInvMassB = rB0InvMassB.w;
+    outBaseCenterDeltaMaxMotor = jc.baseCenterDeltaMaxMotor;
+
+    outHasDeltaRotA = (Dot(deltaRotA.xyz, deltaRotA.xyz) > 1.0e-12f);
+    const b8 hasDeltaRotB = (Dot(deltaRotB.xyz, deltaRotB.xyz) > 1.0e-12f);
+    if(outHasDeltaRotA)
+        outRA = NwbPhysicsQuatRotate(outRA0, deltaRotA);
+    else
+        outRA = outRA0;
+    if(hasDeltaRotB)
+        outRB = NwbPhysicsQuatRotate(outRB0, deltaRotB);
+    else
+        outRB = outRB0;
+    outD = VectorSingle(outBaseCenterDeltaMaxMotor.xyz, 0.0f) + VectorSingle(deltaPosB.xyz, 0.0f) - VectorSingle(deltaPosA.xyz, 0.0f) + outRB - outRA;
+
+    const b8 needQuats = (jType != s_ShaderPhysicsJointTypeDistance)
+        && (jType != s_ShaderPhysicsJointTypeRope)
+        && (jType != s_ShaderPhysicsJointTypePulley)
+        && (jType != s_ShaderPhysicsJointTypeSpherical || enableLimit || enableTwistLimit || enableMotor || hasAux);
+    outQA = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    outQB = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    if(needQuats){
+        const VectorSingle qA0 = jc.qA0;
+        const VectorSingle qB0 = jc.qB0;
+        if(outHasDeltaRotA)
+            outQA = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(deltaRotA, qA0));
+        else
+            outQA = qA0;
+        if(hasDeltaRotB)
+            outQB = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(deltaRotB, qB0));
+        else
+            outQB = qB0;
+    }
+}
+
+void NwbPhysicsSolveSingleJoint(
+    in u32 jointIdx,
+    in b8 useBias,
+    in u32 bodySimSlot,
+    in u32 bodyStateSlot,
+    in u32 jointSlot,
+    in f32 h
+){
+    const f32 maxBias = 10.0f;
+
+    RWStructuredBuffer<GpuPhysicsJointConstraint, Std430DataLayout> jointBuf = g_NwbPhysicsJointConstraintBuffers[jointSlot];
+    const GpuPhysicsJointConstraint jc = jointBuf[jointIdx];
+    const u32x4 indicesTypeFlags = jc.indicesTypeFlags;
+    const u32 indexA = indicesTypeFlags.x;
+    const u32 indexB = indicesTypeFlags.y;
+    const u32 jType = indicesTypeFlags.z;
+    const u32 jFlags = indicesTypeFlags.w;
+    if((jFlags & s_GpuJointFlagBroken) != 0u)
+        return;
+    const b8 enableLimit = (jFlags & s_GpuJointFlagEnableLimit) != 0u;
+    const b8 enableMotor = (jFlags & s_GpuJointFlagEnableMotor) != 0u;
+    const b8 enableTwistLimit = (jFlags & s_GpuJointFlagEnableTwistLimit) != 0u;
+    const b8 isSpring = (jFlags & s_GpuJointFlagEnableSpring) != 0u;
+    const b8 isBreakable = (jFlags & s_GpuJointFlagBreakable) != 0u;
+    const b8 hasAux = (jFlags & s_GpuJointFlagHasAux) != 0u;
+    u32 auxSlot = s_NullIndex;
+    u32 auxOff = 0u;
+    if(hasAux){
+        auxSlot = AsUInt(g_NwbPhysicsPushConstants.gravitySpeculative.w);
+        auxOff = AsUInt(jc.projectionParams.z);
+    }
+    if(jType == s_ShaderPhysicsJointTypeMotor && (!enableMotor || !useBias || h <= 0.0f))
+        return;
+
+#ifdef NWB_PHYSICS_USE_LDS_JOINT_IMPULSES
+    const u32 ldsIdx = jointIdx - g_NwbPhysicsLdsJointOffset;
+    VectorSingle linearImpulse = g_NwbPhysicsLdsJointLinImp[ldsIdx];
+    VectorSingle angularImpulse = g_NwbPhysicsLdsJointAngImp[ldsIdx];
+    VectorSingle limitImpulses = g_NwbPhysicsLdsJointLimImp[ldsIdx];
+#else
+    VectorSingle linearImpulse = jc.linearImpulse;
+    VectorSingle angularImpulse = jc.angularImpulse;
+    VectorSingle limitImpulses = jc.limitImpulses;
+#endif
+
+    VectorSingle vA = VectorSingle(0.0f);
+    VectorSingle wA = VectorSingle(0.0f);
+    VectorSingle deltaPosA = VectorSingle(0.0f);
+    VectorSingle deltaRotA = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    u32 flagsA = 0u;
+    NwbPhysicsLoadBodyState(bodyStateSlot, indexA, vA, wA, deltaPosA, deltaRotA, flagsA);
+
+    VectorSingle vB = VectorSingle(0.0f);
+    VectorSingle wB = VectorSingle(0.0f);
+    VectorSingle deltaPosB = VectorSingle(0.0f);
+    VectorSingle deltaRotB = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    u32 flagsB = 0u;
+    NwbPhysicsLoadBodyState(bodyStateSlot, indexB, vB, wB, deltaPosB, deltaRotB, flagsB);
+
+    VectorSingle rawIA0 = VectorSingle(0.0f);
+    VectorSingle rawIA1 = VectorSingle(0.0f);
+    NwbPhysicsLoadBodyInvInertiaOnly(bodySimSlot, indexA, flagsA, rawIA0, rawIA1);
+
+    VectorSingle rawIB0 = VectorSingle(0.0f);
+    VectorSingle rawIB1 = VectorSingle(0.0f);
+    NwbPhysicsLoadBodyInvInertiaOnly(bodySimSlot, indexB, flagsB, rawIB0, rawIB1);
+
+    const VectorSingle inertiaSwingRatio = jc.inertiaScaleSwingRatio;
+    const VectorSingle limitSoftRest = jc.limitSoftnessRestitution;
+    const VectorSingle invIA0 = rawIA0 * inertiaSwingRatio.x;
+    const f32x2u invIA1 = f32x2u(rawIA1.x * inertiaSwingRatio.x, rawIA1.y * inertiaSwingRatio.x);
+    const VectorSingle invIB0 = rawIB0 * inertiaSwingRatio.y;
+    const f32x2u invIB1 = f32x2u(rawIB1.x * inertiaSwingRatio.y, rawIB1.y * inertiaSwingRatio.y);
+
+    VectorSingle rA0 = VectorSingle(0.0f);
+    VectorSingle rB0 = VectorSingle(0.0f);
+    VectorSingle baseCenterDeltaMaxMotor = VectorSingle(0.0f);
+    b8 hasDeltaRotA = false;
+    f32 invMassA = 0.0f;
+    f32 invMassB = 0.0f;
+    VectorSingle rA = VectorSingle(0.0f);
+    VectorSingle rB = VectorSingle(0.0f);
+    VectorSingle d = VectorSingle(0.0f);
+    VectorSingle qA = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle qB = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    NwbPhysicsResolveJointAnchorFrame(jointSlot, jointIdx, jType, enableLimit, enableTwistLimit, enableMotor, hasAux, indexA, flagsA, deltaPosA, deltaRotA, indexB, flagsB, deltaPosB, deltaRotB, rA0, rB0, baseCenterDeltaMaxMotor, hasDeltaRotA, invMassA, invMassB, rA, rB, d, qA, qB);
+
+    b8 writeAng = false;
+    b8 writeLim = false;
+    f32 restThresh = s_RestitutionThreshold;
+    if(g_NwbPhysicsPushConstants.linearSlop >= 0.0f)
+        restThresh = g_NwbPhysicsPushConstants.linearSlop;
+    const b8 zeroDeltaRotB = Dot(deltaRotB.xyz, deltaRotB.xyz) <= 1.0e-12f;
+    b8 cachedSphAxes = false;
+    VectorSingle cachedSphAxisA = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle cachedSphAxisB = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    b8 cachedSphSwingAxis = false;
+    VectorSingle cachedSphSwing = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    b8 cachedPathTan = false;
+    VectorSingle cachedPathTanW = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    b8 cachedSixDofBasis = false;
+    VectorSingle cachedSixE0 = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    VectorSingle cachedSixE1 = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle cachedSixE2 = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    b8 cachedSixDofSwing = false;
+    b8 cachedSixDofConeActive = false;
+    VectorSingle cachedSixDofSwingDir = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    f32 cachedSixDofSwingImp = 0.0f;
+
+    if(jType == s_ShaderPhysicsJointTypeDistance){
+        const f32 dLenSq = Dot(d.xyz, d.xyz);
+        f32 dInvLen = 0.0f;
+        VectorSingle u = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        if(dLenSq > 1.0e-12f){
+            dInvLen = Rsqrt(dLenSq);
+            u = d * dInvLen;
+        }
+        const f32 dist = dLenSq * dInvLen;
+        const VectorSingle rnA = Cross(rA.xyz, u.xyz);
+        const VectorSingle rnB = Cross(rB.xyz, u.xyz);
+        const VectorSingle iRnA = NwbPhysicsMulSymmetric3(invIA0, invIA1, rnA);
+        const VectorSingle iRnB = NwbPhysicsMulSymmetric3(invIB0, invIB1, rnB);
+        const f32 k = NwbPhysicsLinearInvMassDot(u, u, invMassA, flagsA) + NwbPhysicsLinearInvMassDot(u, u, invMassB, flagsB)
+            + Dot(rnA.xyz, iRnA.xyz) + Dot(rnB.xyz, iRnB.xyz);
+        f32 effMass = 0.0f;
+        if(k > 1.0e-12f)
+            effMass = 1.0f / k;
+
+        const VectorSingle params0 = jc.params0;
+        if(!enableLimit || isSpring){
+            if(!isSpring || useBias){
+                const VectorSingle linSoft = jc.linearSoftnessMotorSpeed;
+                const VectorSingle dv = (vB + Cross(wB.xyz, rB.xyz)) - (vA + Cross(wA.xyz, rA.xyz));
+                const f32 cDot = Dot(dv.xyz, u.xyz);
+                const f32 cErr = dist - params0.x;
+                f32 bias = 0.0f;
+                f32 mScale = 1.0f;
+                f32 iScale = 0.0f;
+                if(useBias){
+                    bias = Clamp(linSoft.x * cErr, -maxBias, maxBias);
+                    mScale = linSoft.y;
+                    iScale = linSoft.z;
+                }
+                const f32 dImp = -effMass * mScale * (cDot + bias) - iScale * linearImpulse.x;
+                linearImpulse.x += dImp;
+                vA -= (invMassA * dImp) * u;
+                wA -= iRnA * dImp;
+                if((flagsA & 0x07u) != 0u)
+                    vA = NwbPhysicsApplyLinearLocks(vA, flagsA);
+                vB += (invMassB * dImp) * u;
+                wB += iRnB * dImp;
+                if((flagsB & 0x07u) != 0u)
+                    vB = NwbPhysicsApplyLinearLocks(vB, flagsB);
+            }
+        }
+        else if(useBias){
+            const f32 oldImp = linearImpulse.x;
+            if(oldImp != 0.0f){
+                linearImpulse.x = 0.0f;
+                vA += (invMassA * oldImp) * u;
+                wA += iRnA * oldImp;
+                if((flagsA & 0x07u) != 0u)
+                    vA = NwbPhysicsApplyLinearLocks(vA, flagsA);
+                vB -= (invMassB * oldImp) * u;
+                wB -= iRnB * oldImp;
+                if((flagsB & 0x07u) != 0u)
+                    vB = NwbPhysicsApplyLinearLocks(vB, flagsB);
+            }
+        }
+
+        if(enableLimit && params0.y <= params0.z){
+            writeLim = true;
+            f32 lowImp = limitImpulses.x;
+            f32 highImp = limitImpulses.y;
+            NwbPhysicsSolve1DLinearLimits(invMassA, invMassB, iRnA, iRnB, rA, rB, u, dist, params0.y, params0.z, effMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, flagsA, flagsB, lowImp, highImp, vA, wA, vB, wB);
+            limitImpulses.x = lowImp;
+            limitImpulses.y = highImp;
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypeSpherical || jType == s_ShaderPhysicsJointTypeFixed || jType == s_ShaderPhysicsJointTypeRevolute || jType == s_ShaderPhysicsJointTypeMotor){
+        const VectorSingle linSoftMotor = jc.linearSoftnessMotorSpeed;
+        if(jType == s_ShaderPhysicsJointTypeMotor){
+            const f32 correctionFactor = jc.params0.w;
+            const f32 maxMotorForce = baseCenterDeltaMaxMotor.w;
+            const VectorSingle linOffMaxTorque = jc.linearOffsetMaxTorque;
+            const f32 maxTorque = linOffMaxTorque.w;
+
+            if(maxMotorForce > 0.0f){
+                const VectorSingle linTarget = NwbPhysicsQuatRotate(VectorSingle(linOffMaxTorque.xyz, 0.0f), qA);
+                const VectorSingle linBias = (d - linTarget) * (correctionFactor / h);
+                VectorSingle linImp = VectorSingle(linearImpulse.xyz, 0.0f);
+                NwbPhysicsSolve3DPointRow(invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, rA, rB, linBias, 1.0f, 0.0f, maxMotorForce * h, flagsA, flagsB, linImp, vA, wA, vB, wB);
+                linearImpulse = VectorSingle(linImp.xyz, linearImpulse.w);
+            }
+
+            if(maxTorque > 0.0f){
+                writeAng = true;
+                const VectorSingle refRot = jc.referenceRotation;
+                VectorSingle angImp = VectorSingle(angularImpulse.xyz, 0.0f);
+                NwbPhysicsSolve3DAngularLockRow(invIA0, invIA1, invIB0, invIB1, qA, qB, refRot, correctionFactor / h, false, 1.0f, 0.0f, maxTorque * h, angImp, wA, wB);
+                angularImpulse = VectorSingle(angImp.xyz, angularImpulse.w);
+            }
+        }
+        else{
+            if(jType == s_ShaderPhysicsJointTypeRevolute || !isSpring || useBias){
+                VectorSingle ptBias = VectorSingle(0.0f);
+                f32 mScale = 1.0f;
+                f32 iScale = 0.0f;
+                if(useBias){
+                    ptBias = NwbPhysicsClampVecLen(d * linSoftMotor.x, maxBias);
+                    mScale = linSoftMotor.y;
+                    iScale = linSoftMotor.z;
+                }
+                VectorSingle linImp = VectorSingle(linearImpulse.xyz, 0.0f);
+                NwbPhysicsSolve3DPointRow(invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, rA, rB, ptBias, mScale, iScale, 0.0f, flagsA, flagsB, linImp, vA, wA, vB, wB);
+                linearImpulse = VectorSingle(linImp.xyz, linearImpulse.w);
+            }
+
+            if(jType == s_ShaderPhysicsJointTypeFixed){
+                writeAng = true;
+                if(!isSpring || useBias){
+                    const VectorSingle refRot = jc.referenceRotation;
+                    const VectorSingle angSoft = jc.angularSoftnessSwingLimit;
+                    VectorSingle angImp = VectorSingle(angularImpulse.xyz, 0.0f);
+                    f32 biasRate = 0.0f;
+                    f32 mScale = 1.0f;
+                    f32 iScale = 0.0f;
+                    if(useBias){
+                        biasRate = angSoft.x;
+                        mScale = angSoft.y;
+                        iScale = angSoft.z;
+                    }
+                    NwbPhysicsSolve3DAngularLockRow(invIA0, invIA1, invIB0, invIB1, qA, qB, refRot, biasRate, useBias, mScale, iScale, 0.0f, angImp, wA, wB);
+                    angularImpulse = VectorSingle(angImp.xyz, angularImpulse.w);
+                }
+            }
+            else if(jType == s_ShaderPhysicsJointTypeSpherical){
+                const VectorSingle localAxisLower = jc.localAxisALowerLimit;
+                const VectorSingle localAxisUpper = jc.localAxisBUpperLimit;
+                const VectorSingle angSoftSwing = jc.angularSoftnessSwingLimit;
+                const f32 swingLimit = angSoftSwing.w;
+                const f32 swingLimitY = inertiaSwingRatio.z;
+                const f32 lowLim = localAxisLower.w;
+                const f32 highLim = localAxisUpper.w;
+                const f32 maxMotorForce = baseCenterDeltaMaxMotor.w;
+                const b8 wantSphericalCone = enableLimit && (swingLimit > 0.0f || swingLimitY > 0.0f);
+                const b8 wantSphericalTwistLim = enableTwistLimit && (lowLim <= highLim);
+                const b8 wantSphericalMotor = enableMotor && (maxMotorForce > 0.0f);
+                b8 hasSlerpAux = false;
+                if(hasAux && auxSlot != s_NullIndex)
+                    hasSlerpAux = (g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 2u].w != 0.0f);
+                const b8 wantSphericalSlerp = useBias && hasSlerpAux;
+                if(wantSphericalCone || wantSphericalTwistLim || wantSphericalMotor || wantSphericalSlerp){
+                    const VectorSingle axisA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisLower.xyz, 0.0f), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                    const VectorSingle axisB = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisUpper.xyz, 0.0f), qB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                    cachedSphAxes = !hasDeltaRotA && zeroDeltaRotB;
+                    cachedSphAxisA = axisA;
+                    cachedSphAxisB = axisB;
+                    if(wantSphericalCone){
+                        writeLim = true;
+                        VectorSingle swingAxis = VectorSingle(0.0f);
+                        f32 swingViol = 0.0f;
+                        NwbPhysicsComputeSphericalConeSwingAxisAndViolation(VectorSingle(localAxisLower.xyz, 0.0f), qA, axisA, axisB, swingLimit, swingLimitY, swingAxis, swingViol);
+                        cachedSphSwingAxis = cachedSphAxes;
+                        cachedSphSwing = swingAxis;
+                        const VectorSingle iaSw = NwbPhysicsMulSymmetric3(invIA0, invIA1, swingAxis);
+                        const VectorSingle ibSw = NwbPhysicsMulSymmetric3(invIB0, invIB1, swingAxis);
+                        f32 appliedCone = 0.0f;
+                        f32 coneImp = limitImpulses.w;
+                        if(swingViol > 0.0f){
+                            const f32 kSwing = Dot(swingAxis.xyz, (iaSw + ibSw).xyz);
+                            f32 swingMass = 0.0f;
+                            if(kSwing > 1.0e-12f)
+                                swingMass = 1.0f / kSwing;
+                            const f32 wSwing = Dot((wB - wA).xyz, swingAxis.xyz);
+                            appliedCone = NwbPhysicsStepJointLimitScalar(true, swingViol, wSwing, swingMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, false, coneImp);
+                        }
+                        else{
+                            appliedCone = NwbPhysicsStepJointLimitScalar(false, 0.0f, 0.0f, 0.0f, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, false, coneImp);
+                        }
+                        limitImpulses.w = coneImp;
+                        if(appliedCone != 0.0f){
+                            wA -= iaSw * appliedCone;
+                            wB += ibSw * appliedCone;
+                        }
+                    }
+                    if(wantSphericalTwistLim || wantSphericalMotor){
+                        writeLim = true;
+                        const VectorSingle iaTw = NwbPhysicsMulSymmetric3(invIA0, invIA1, axisB);
+                        const VectorSingle ibTw = NwbPhysicsMulSymmetric3(invIB0, invIB1, axisB);
+                        const f32 kTwist = Dot(axisB.xyz, (iaTw + ibTw).xyz);
+                        f32 twistMass = 0.0f;
+                        if(kTwist > 1.0e-12f)
+                            twistMass = 1.0f / kTwist;
+                        if(wantSphericalMotor && twistMass > 0.0f){
+                            const f32 wTwist = Dot((wB - wA).xyz, axisB.xyz);
+                            const f32 maxMotImp = maxMotorForce * h;
+                            const f32 newMot = Clamp(limitImpulses.z - twistMass * (wTwist - linSoftMotor.w), -maxMotImp, maxMotImp);
+                            const f32 appliedMot = newMot - limitImpulses.z;
+                            limitImpulses.z = newMot;
+                            wA -= iaTw * appliedMot;
+                            wB += ibTw * appliedMot;
+                        }
+                        if(wantSphericalTwistLim && twistMass > 0.0f){
+                            const VectorSingle refRot = jc.referenceRotation;
+                            VectorSingle qSwing = VectorSingle(0.0f);
+                            VectorSingle qTwist = VectorSingle(0.0f);
+                            const f32 twistAngle = NwbPhysicsExtractJointTwistAngle(qA, qB, refRot, axisB, qSwing, qTwist);
+                            const f32 wTwist = Dot((wB - wA).xyz, axisB.xyz);
+                            f32 lowImp = limitImpulses.x;
+                            const f32 appliedLow = NwbPhysicsStepJointLimitScalar(twistAngle < lowLim, twistAngle - lowLim, wTwist, twistMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, true, lowImp);
+                            limitImpulses.x = lowImp;
+                            if(appliedLow != 0.0f){
+                                wA -= iaTw * appliedLow;
+                                wB += ibTw * appliedLow;
+                            }
+                            f32 highImp = limitImpulses.y;
+                            const f32 appliedHigh = NwbPhysicsStepJointLimitScalar(twistAngle > highLim, twistAngle - highLim, wTwist, twistMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, false, highImp);
+                            limitImpulses.y = highImp;
+                            if(appliedHigh != 0.0f){
+                                wA -= iaTw * appliedHigh;
+                                wB += ibTw * appliedHigh;
+                            }
+                        }
+                    }
+                    if(wantSphericalSlerp){
+                        const VectorSingle refRot = jc.referenceRotation;
+                        RWStructuredBuffer<f32x4, Std430DataLayout> auxBuf = g_NwbPhysicsFloat4Buffers[auxSlot];
+                        const VectorSingle targetOrient = auxBuf[auxOff + 0u];
+                        const VectorSingle slerpMeta = auxBuf[auxOff + 1u];
+                        const VectorSingle prevSlerp = auxBuf[auxOff + 2u];
+                        VectorSingle slerpImp = VectorSingle(prevSlerp.xyz, 0.0f);
+                        NwbPhysicsSolveSlerpAngularDrive(invIA0, invIA1, invIB0, invIB1, qA, qB, refRot, targetOrient, VectorSingle(slerpMeta.xyz, 0.0f), slerpMeta.w, true, h, slerpImp, wA, wB);
+                        auxBuf[auxOff + 2u] = VectorSingle(slerpImp.xyz, prevSlerp.w);
+                    }
+                }
+            }
+            else{
+                writeAng = true;
+                const VectorSingle localAxisLower = jc.localAxisALowerLimit;
+                const VectorSingle localAxisUpper = jc.localAxisBUpperLimit;
+                const VectorSingle angSoft = jc.angularSoftnessSwingLimit;
+
+                const VectorSingle axisA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisLower.xyz, 0.0f), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                const VectorSingle axisB = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisUpper.xyz, 0.0f), qB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                VectorSingle angImp = VectorSingle(angularImpulse.xyz, 0.0f);
+                NwbPhysicsSolve2DAngularPerpRows(invIA0, invIA1, invIB0, invIB1, axisA, axisB, VectorSingle(angSoft.xyz, 0.0f), useBias, angImp, wA, wB);
+                angularImpulse = VectorSingle(angImp.xyz, angularImpulse.w);
+
+                const f32 motorSpeed = linSoftMotor.w;
+                const f32 maxMotorForce = baseCenterDeltaMaxMotor.w;
+                const f32 lowLim = localAxisLower.w;
+                const f32 highLim = localAxisUpper.w;
+                const VectorSingle freeSpringRaw = jc.suspensionSoftness;
+                const b8 hasFreeSpring = useBias && isSpring && (freeSpringRaw.y > 0.0f);
+                const b8 hasRevAux = hasAux && auxSlot != s_NullIndex;
+                VectorSingle revAux = VectorSingle(0.0f);
+                if(hasRevAux)
+                    revAux = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff];
+                const b8 hasContAngle = hasRevAux && (revAux.z != 0.0f);
+                if(hasContAngle || (enableMotor && maxMotorForce > 0.0f) || (enableLimit && lowLim <= highLim) || hasFreeSpring){
+                    const VectorSingle iaAx = NwbPhysicsMulSymmetric3(invIA0, invIA1, axisA);
+                    const VectorSingle ibAx = NwbPhysicsMulSymmetric3(invIB0, invIB1, axisA);
+                    const f32 kAxis = Dot(axisA.xyz, (iaAx + ibAx).xyz);
+                    f32 axialMass = 0.0f;
+                    if(kAxis > 1.0e-12f)
+                        axialMass = 1.0f / kAxis;
+                    f32 angle = 0.0f;
+                    if(hasContAngle || (axialMass > 0.0f && (hasFreeSpring || (enableLimit && lowLim <= highLim)))){
+                        const VectorSingle refRot = jc.referenceRotation;
+                        VectorSingle qSwing = VectorSingle(0.0f);
+                        VectorSingle qTwist = VectorSingle(0.0f);
+                        const f32 rawAngle = NwbPhysicsExtractJointTwistAngle(qA, qB, refRot, axisA, qSwing, qTwist);
+                        if(hasContAngle){
+                            angle = revAux.x + NwbPhysicsWrapAnglePi(rawAngle - revAux.y);
+                            RWStructuredBuffer<f32x4, Std430DataLayout> auxBuf = g_NwbPhysicsFloat4Buffers[auxSlot];
+                            const VectorSingle prevAux = auxBuf[auxOff];
+                            auxBuf[auxOff] = VectorSingle(prevAux.x, prevAux.y, prevAux.z, angle);
+                        }
+                        else{
+                            angle = rawAngle;
+                        }
+                    }
+                    if((enableMotor && maxMotorForce > 0.0f) || (enableLimit && lowLim <= highLim) || hasFreeSpring){
+                        writeLim = true;
+                        if(hasFreeSpring && axialMass > 0.0f){
+                            const f32 wAxis = Dot((wB - wA).xyz, axisA.xyz);
+                            const f32 sBias = Clamp(freeSpringRaw.x * (angle - freeSpringRaw.w), -maxBias, maxBias);
+                            const f32 dSpr = -axialMass * freeSpringRaw.y * (wAxis + sBias) - freeSpringRaw.z * limitImpulses.w;
+                            f32 newSpr = limitImpulses.w + dSpr;
+                            if(maxMotorForce > 0.0f && !enableMotor){
+                                const f32 maxSpr = maxMotorForce * h;
+                                newSpr = Clamp(newSpr, -maxSpr, maxSpr);
+                            }
+                            const f32 appliedSpr = newSpr - limitImpulses.w;
+                            limitImpulses.w = newSpr;
+                            wA -= iaAx * appliedSpr;
+                            wB += ibAx * appliedSpr;
+                        }
+                        if(enableMotor && maxMotorForce > 0.0f && axialMass > 0.0f){
+                            const f32 wAxis = Dot((wB - wA).xyz, axisA.xyz);
+                            const f32 maxImp = maxMotorForce * h;
+                            const f32 newMot = Clamp(limitImpulses.z - axialMass * (wAxis - motorSpeed), -maxImp, maxImp);
+                            const f32 appliedMot = newMot - limitImpulses.z;
+                            limitImpulses.z = newMot;
+                            wA -= iaAx * appliedMot;
+                            wB += ibAx * appliedMot;
+                        }
+                        if(enableLimit && lowLim <= highLim && axialMass > 0.0f){
+                            const f32 wAxis = Dot((wB - wA).xyz, axisA.xyz);
+                            f32 lowImp = limitImpulses.x;
+                            const f32 appliedLow = NwbPhysicsStepJointLimitScalar(angle < lowLim, angle - lowLim, wAxis, axialMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, true, lowImp);
+                            limitImpulses.x = lowImp;
+                            if(appliedLow != 0.0f){
+                                wA -= iaAx * appliedLow;
+                                wB += ibAx * appliedLow;
+                            }
+                            f32 highImp = limitImpulses.y;
+                            const f32 appliedHigh = NwbPhysicsStepJointLimitScalar(angle > highLim, angle - highLim, wAxis, axialMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, false, highImp);
+                            limitImpulses.y = highImp;
+                            if(appliedHigh != 0.0f){
+                                wA -= iaAx * appliedHigh;
+                                wB += ibAx * appliedHigh;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypePrismatic || jType == s_ShaderPhysicsJointTypeWheel){
+        writeAng = true;
+        const VectorSingle localAxisLower = jc.localAxisALowerLimit;
+        const VectorSingle localAxisUpper = jc.localAxisBUpperLimit;
+        const VectorSingle linSoftMotor = jc.linearSoftnessMotorSpeed;
+        const VectorSingle refRot = jc.referenceRotation;
+        const VectorSingle angSoft = jc.angularSoftnessSwingLimit;
+        const VectorSingle suspSoftRaw = jc.suspensionSoftness;
+
+        const VectorSingle axisA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisLower.xyz, 0.0f), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        VectorSingle u1 = VectorSingle(0.0f);
+        VectorSingle u2 = VectorSingle(0.0f);
+        NwbPhysicsComputeTangentBasis(axisA, u1, u2);
+        const VectorSingle rAEff = rA + d;
+
+        if(jType == s_ShaderPhysicsJointTypePrismatic || !isSpring || useBias){
+            VectorSingle linImp = VectorSingle(linearImpulse.xyz, 0.0f);
+            NwbPhysicsSolve2DLinearPlaneRows(invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, rAEff, rB, u1, u2, Dot(d.xyz, u1.xyz), Dot(d.xyz, u2.xyz), VectorSingle(linSoftMotor.xyz, 0.0f), useBias, flagsA, flagsB, linImp, vA, wA, vB, wB);
+            linearImpulse = VectorSingle(linImp.xyz, linearImpulse.w);
+        }
+
+        const f32 lowLim = localAxisLower.w;
+        const f32 highLim = localAxisUpper.w;
+        const f32 maxMotorForce = baseCenterDeltaMaxMotor.w;
+        const f32 motorSpeed = linSoftMotor.w;
+
+        if(jType == s_ShaderPhysicsJointTypePrismatic){
+            VectorSingle angImp = VectorSingle(angularImpulse.xyz, 0.0f);
+            f32 biasRate = 0.0f;
+            f32 mScale = 1.0f;
+            f32 iScale = 0.0f;
+            if(useBias){
+                biasRate = angSoft.x;
+                mScale = angSoft.y;
+                iScale = angSoft.z;
+            }
+            NwbPhysicsSolve3DAngularLockRow(invIA0, invIA1, invIB0, invIB1, qA, qB, refRot, biasRate, useBias, mScale, iScale, 0.0f, angImp, wA, wB);
+            angularImpulse = VectorSingle(angImp.xyz, angularImpulse.w);
+
+            const b8 hasFreeSpring = useBias && isSpring && (suspSoftRaw.y > 0.0f);
+            if((enableMotor && maxMotorForce > 0.0f) || (enableLimit && lowLim <= highLim) || hasFreeSpring){
+                writeLim = true;
+                const VectorSingle rnA = Cross(rAEff.xyz, axisA.xyz);
+                const VectorSingle rnB = Cross(rB.xyz, axisA.xyz);
+                const VectorSingle iRnA = NwbPhysicsMulSymmetric3(invIA0, invIA1, rnA);
+                const VectorSingle iRnB = NwbPhysicsMulSymmetric3(invIB0, invIB1, rnB);
+                const f32 kAxis = NwbPhysicsLinearInvMassDot(axisA, axisA, invMassA, flagsA) + NwbPhysicsLinearInvMassDot(axisA, axisA, invMassB, flagsB)
+                    + Dot(rnA.xyz, iRnA.xyz) + Dot(rnB.xyz, iRnB.xyz);
+                f32 axialMass = 0.0f;
+                if(kAxis > 1.0e-12f)
+                    axialMass = 1.0f / kAxis;
+                const f32 trans = Dot(d.xyz, axisA.xyz);
+
+                if(hasFreeSpring && axialMass > 0.0f){
+                    const VectorSingle dv = (vB + Cross(wB.xyz, rB.xyz)) - (vA + Cross(wA.xyz, rAEff.xyz));
+                    const f32 vAxis = Dot(dv.xyz, axisA.xyz);
+                    const f32 sBias = Clamp(suspSoftRaw.x * (trans - suspSoftRaw.w), -maxBias, maxBias);
+                    const f32 dSpr = -axialMass * suspSoftRaw.y * (vAxis + sBias) - suspSoftRaw.z * limitImpulses.w;
+                    f32 newSpr = limitImpulses.w + dSpr;
+                    if(maxMotorForce > 0.0f && !enableMotor){
+                        const f32 maxSpr = maxMotorForce * h;
+                        newSpr = Clamp(newSpr, -maxSpr, maxSpr);
+                    }
+                    const f32 appliedSpr = newSpr - limitImpulses.w;
+                    limitImpulses.w = newSpr;
+                    vA -= (invMassA * appliedSpr) * axisA;
+                    wA -= iRnA * appliedSpr;
+                    if((flagsA & 0x07u) != 0u)
+                        vA = NwbPhysicsApplyLinearLocks(vA, flagsA);
+                    vB += (invMassB * appliedSpr) * axisA;
+                    wB += iRnB * appliedSpr;
+                    if((flagsB & 0x07u) != 0u)
+                        vB = NwbPhysicsApplyLinearLocks(vB, flagsB);
+                }
+
+                if(enableMotor && maxMotorForce > 0.0f && axialMass > 0.0f){
+                    const VectorSingle dv = (vB + Cross(wB.xyz, rB.xyz)) - (vA + Cross(wA.xyz, rAEff.xyz));
+                    const f32 vAxis = Dot(dv.xyz, axisA.xyz);
+                    const f32 maxImp = maxMotorForce * h;
+                    const f32 newMot = Clamp(limitImpulses.z - axialMass * (vAxis - motorSpeed), -maxImp, maxImp);
+                    const f32 appliedMot = newMot - limitImpulses.z;
+                    limitImpulses.z = newMot;
+                    vA -= (invMassA * appliedMot) * axisA;
+                    wA -= iRnA * appliedMot;
+                    if((flagsA & 0x07u) != 0u)
+                        vA = NwbPhysicsApplyLinearLocks(vA, flagsA);
+                    vB += (invMassB * appliedMot) * axisA;
+                    wB += iRnB * appliedMot;
+                    if((flagsB & 0x07u) != 0u)
+                        vB = NwbPhysicsApplyLinearLocks(vB, flagsB);
+                }
+
+                if(enableLimit && lowLim <= highLim && axialMass > 0.0f){
+                    f32 lowImp = limitImpulses.x;
+                    f32 highImp = limitImpulses.y;
+                    NwbPhysicsSolve1DLinearLimits(invMassA, invMassB, iRnA, iRnB, rAEff, rB, axisA, trans, lowLim, highLim, axialMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, flagsA, flagsB, lowImp, highImp, vA, wA, vB, wB);
+                    limitImpulses.x = lowImp;
+                    limitImpulses.y = highImp;
+                }
+            }
+        }
+        else{
+            writeLim = true;
+            const VectorSingle rnA = Cross(rAEff.xyz, axisA.xyz);
+            const VectorSingle rnB = Cross(rB.xyz, axisA.xyz);
+            const VectorSingle iRnA = NwbPhysicsMulSymmetric3(invIA0, invIA1, rnA);
+            const VectorSingle iRnB = NwbPhysicsMulSymmetric3(invIB0, invIB1, rnB);
+            const f32 kSusp = NwbPhysicsLinearInvMassDot(axisA, axisA, invMassA, flagsA) + NwbPhysicsLinearInvMassDot(axisA, axisA, invMassB, flagsB)
+                + Dot(rnA.xyz, iRnA.xyz) + Dot(rnB.xyz, iRnB.xyz);
+            f32 suspMass = 0.0f;
+            if(kSusp > 1.0e-12f)
+                suspMass = 1.0f / kSusp;
+
+            if(useBias && suspSoftRaw.y > 0.0f && suspMass > 0.0f){
+                const VectorSingle dv = (vB + Cross(wB.xyz, rB.xyz)) - (vA + Cross(wA.xyz, rAEff.xyz));
+                const f32 vSusp = Dot(dv.xyz, axisA.xyz);
+                const f32 cSusp = Dot(d.xyz, axisA.xyz) - suspSoftRaw.w;
+                const f32 sBias = Clamp(suspSoftRaw.x * cSusp, -maxBias, maxBias);
+                const f32 dSusp = -suspMass * suspSoftRaw.y * (vSusp + sBias) - suspSoftRaw.z * limitImpulses.w;
+                limitImpulses.w += dSusp;
+                vA -= (invMassA * dSusp) * axisA;
+                wA -= iRnA * dSusp;
+                if((flagsA & 0x07u) != 0u)
+                    vA = NwbPhysicsApplyLinearLocks(vA, flagsA);
+                vB += (invMassB * dSusp) * axisA;
+                wB += iRnB * dSusp;
+                if((flagsB & 0x07u) != 0u)
+                    vB = NwbPhysicsApplyLinearLocks(vB, flagsB);
+            }
+
+            if(enableLimit && lowLim <= highLim && suspMass > 0.0f){
+                f32 lowImp = limitImpulses.x;
+                f32 highImp = limitImpulses.y;
+                NwbPhysicsSolve1DLinearLimits(invMassA, invMassB, iRnA, iRnB, rAEff, rB, axisA, Dot(d.xyz, axisA.xyz), lowLim, highLim, suspMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, flagsA, flagsB, lowImp, highImp, vA, wA, vB, wB);
+                limitImpulses.x = lowImp;
+                limitImpulses.y = highImp;
+            }
+
+            const VectorSingle qTarget = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(qA, refRot));
+            const VectorSingle axleA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisUpper.xyz, 0.0f), qTarget), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+            const VectorSingle axleB = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisUpper.xyz, 0.0f), qB), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+            VectorSingle angImp = VectorSingle(angularImpulse.xyz, 0.0f);
+            NwbPhysicsSolve2DAngularPerpRows(invIA0, invIA1, invIB0, invIB1, axleA, axleB, VectorSingle(angSoft.xyz, 0.0f), useBias, angImp, wA, wB);
+            angularImpulse = VectorSingle(angImp.xyz, angularImpulse.w);
+
+            if(enableMotor && maxMotorForce > 0.0f){
+                const VectorSingle iaAx = NwbPhysicsMulSymmetric3(invIA0, invIA1, axleA);
+                const VectorSingle ibAx = NwbPhysicsMulSymmetric3(invIB0, invIB1, axleA);
+                const f32 kAxle = Dot(axleA.xyz, (iaAx + ibAx).xyz);
+                if(kAxle > 1.0e-12f){
+                    const f32 axleMass = 1.0f / kAxle;
+                    const f32 wAxle = Dot((wB - wA).xyz, axleA.xyz);
+                    const f32 maxImp = maxMotorForce * h;
+                    const f32 newMot = Clamp(limitImpulses.z - axleMass * (wAxle - motorSpeed), -maxImp, maxImp);
+                    const f32 appliedMot = newMot - limitImpulses.z;
+                    limitImpulses.z = newMot;
+                    wA -= iaAx * appliedMot;
+                    wB += ibAx * appliedMot;
+                }
+            }
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypeGear){
+        writeAng = true;
+        const f32 ratio = inertiaSwingRatio.w;
+        const f32 correctionFactor = jc.params0.w;
+        const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+        const VectorSingle localAxisBUpper = jc.localAxisBUpperLimit;
+        const VectorSingle axisA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisALower.xyz, 0.0f), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle axisB = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisBUpper.xyz, 0.0f), qB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle iaAx = NwbPhysicsMulSymmetric3(invIA0, invIA1, axisA);
+        const VectorSingle ibAx = NwbPhysicsMulSymmetric3(invIB0, invIB1, axisB);
+        const f32 kGear = Dot(axisA.xyz, iaAx.xyz) + ratio * ratio * Dot(axisB.xyz, ibAx.xyz);
+        if(kGear > 1.0e-12f){
+            f32 phaseErr0 = 0.0f;
+            if(hasAux && auxSlot != s_NullIndex)
+                phaseErr0 = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff].x;
+            f32 bias = 0.0f;
+            if((useBias && h > 0.0f) || (hasAux && auxSlot != s_NullIndex)){
+                const VectorSingle thetaDeltaA = NwbPhysicsExtractRotationAngleVec(deltaRotA);
+                const VectorSingle thetaDeltaB = NwbPhysicsExtractRotationAngleVec(deltaRotB);
+                const f32 cErr = phaseErr0 + Dot(thetaDeltaA.xyz, axisA.xyz) + ratio * Dot(thetaDeltaB.xyz, axisB.xyz);
+                if(hasAux && auxSlot != s_NullIndex){
+                    RWStructuredBuffer<f32x4, Std430DataLayout> auxBuf = g_NwbPhysicsFloat4Buffers[auxSlot];
+                    const VectorSingle prevAux = auxBuf[auxOff];
+                    auxBuf[auxOff] = VectorSingle(prevAux.x, cErr, prevAux.z, prevAux.w);
+                }
+                if(useBias && h > 0.0f)
+                    bias = Clamp((correctionFactor / h) * cErr, -maxBias, maxBias);
+            }
+            const f32 cDot = Dot(wA.xyz, axisA.xyz) + ratio * Dot(wB.xyz, axisB.xyz);
+            const f32 dImp = -(cDot + bias) / kGear;
+            angularImpulse.x += dImp;
+            wA += iaAx * dImp;
+            wB += ibAx * (ratio * dImp);
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypePulley){
+        const f32 pulleyLen = jc.params0.x;
+        const f32 ratio = inertiaSwingRatio.w;
+        const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+        const VectorSingle localAxisBUpper = jc.localAxisBUpperLimit;
+        const VectorSingle vecA = VectorSingle(localAxisALower.xyz, 0.0f) + VectorSingle(deltaPosA.xyz, 0.0f) + rA;
+        const VectorSingle vecB = VectorSingle(localAxisBUpper.xyz, 0.0f) + VectorSingle(deltaPosB.xyz, 0.0f) + rB;
+        const f32 lenASq = Dot(vecA.xyz, vecA.xyz);
+        const f32 lenBSq = Dot(vecB.xyz, vecB.xyz);
+        f32 invLenA = 0.0f;
+        VectorSingle uA = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        if(lenASq > 1.0e-12f){
+            invLenA = Rsqrt(lenASq);
+            uA = vecA * invLenA;
+        }
+        f32 invLenB = 0.0f;
+        VectorSingle uB = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        if(lenBSq > 1.0e-12f){
+            invLenB = Rsqrt(lenBSq);
+            uB = vecB * invLenB;
+        }
+        const f32 lenA = lenASq * invLenA;
+        const f32 lenB = lenBSq * invLenB;
+        const VectorSingle rnA = Cross(rA.xyz, uA.xyz);
+        const VectorSingle rnB = Cross(rB.xyz, uB.xyz);
+        const VectorSingle iRnA = NwbPhysicsMulSymmetric3(invIA0, invIA1, rnA);
+        const VectorSingle iRnB = NwbPhysicsMulSymmetric3(invIB0, invIB1, rnB);
+        const f32 kPull = NwbPhysicsLinearInvMassDot(uA, uA, invMassA, flagsA)
+            + Dot(rnA.xyz, iRnA.xyz)
+            + ratio * ratio * (NwbPhysicsLinearInvMassDot(uB, uB, invMassB, flagsB) + Dot(rnB.xyz, iRnB.xyz));
+        if(kPull > 1.0e-12f){
+            const f32 effM = 1.0f / kPull;
+            const f32 vRel = Dot((vA + Cross(wA.xyz, rA.xyz)).xyz, uA.xyz) + ratio * Dot((vB + Cross(wB.xyz, rB.xyz)).xyz, uB.xyz);
+            const f32 cErr = (lenA + ratio * lenB) - pulleyLen;
+            if(!enableLimit){
+                const VectorSingle linSoft = jc.linearSoftnessMotorSpeed;
+                f32 bias = 0.0f;
+                f32 mScale = 1.0f;
+                f32 iScale = 0.0f;
+                if(useBias){
+                    bias = Clamp(linSoft.x * cErr, -maxBias, maxBias);
+                    mScale = linSoft.y;
+                    iScale = linSoft.z;
+                }
+                const f32 dImp = -effM * mScale * (vRel + bias) - iScale * linearImpulse.x;
+                linearImpulse.x += dImp;
+                vA += (invMassA * dImp) * uA;
+                wA += iRnA * dImp;
+                vB += (invMassB * ratio * dImp) * uB;
+                wB += iRnB * (ratio * dImp);
+            }
+            else{
+                const f32 oldImp = linearImpulse.x;
+                f32 newImp = oldImp;
+                if(cErr >= 0.0f)
+                    newImp = NwbPhysicsComputeLimitImpulseStep(cErr, vRel, effM, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, false, oldImp);
+                else if(useBias && h > 0.0f && cErr + vRel * h > 0.0f)
+                    newImp = Min(oldImp - effM * (vRel + cErr / Max(h, 1.0e-6f)), 0.0f);
+                else if(!useBias && cErr >= -1.0e-4f && oldImp < 0.0f)
+                    newImp = NwbPhysicsComputeLimitImpulseStep(cErr, vRel, effM, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, false, false, oldImp);
+                else if(useBias)
+                    newImp = 0.0f;
+                const f32 applied = newImp - oldImp;
+                if(applied != 0.0f){
+                    linearImpulse.x = newImp;
+                    vA += (invMassA * applied) * uA;
+                    wA += iRnA * applied;
+                    vB += (invMassB * ratio * applied) * uB;
+                    wB += iRnB * (ratio * applied);
+                }
+            }
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypeRackAndPinion){
+        const f32 ratio = inertiaSwingRatio.w;
+        const f32 correctionFactor = jc.params0.w;
+        const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+        const VectorSingle localAxisBUpper = jc.localAxisBUpperLimit;
+        const VectorSingle axisA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisALower.xyz, 0.0f), qA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        const VectorSingle axisB = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisBUpper.xyz, 0.0f), qB), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        const VectorSingle jWA = Cross(rA.xyz, axisA.xyz) - axisB * ratio;
+        const VectorSingle jWB = -Cross(rB.xyz, axisA.xyz) + axisB * ratio;
+        const VectorSingle iJwA = NwbPhysicsMulSymmetric3(invIA0, invIA1, jWA);
+        const VectorSingle iJwB = NwbPhysicsMulSymmetric3(invIB0, invIB1, jWB);
+        const f32 kRp = NwbPhysicsLinearInvMassDot(axisA, axisA, invMassA, flagsA)
+            + NwbPhysicsLinearInvMassDot(axisA, axisA, invMassB, flagsB)
+            + Dot(jWA.xyz, iJwA.xyz) + Dot(jWB.xyz, iJwB.xyz);
+        if(kRp > 1.0e-12f){
+            f32 phaseErr0 = 0.0f;
+            if(hasAux && auxSlot != s_NullIndex)
+                phaseErr0 = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff].x;
+            f32 bias = 0.0f;
+            if((useBias && h > 0.0f) || (hasAux && auxSlot != s_NullIndex)){
+                const VectorSingle thetaDeltaA = NwbPhysicsExtractRotationAngleVec(deltaRotA);
+                const VectorSingle thetaDeltaB = NwbPhysicsExtractRotationAngleVec(deltaRotB);
+                const f32 linStep = Dot(((VectorSingle(deltaPosA.xyz, 0.0f) + (rA - rA0)) - (VectorSingle(deltaPosB.xyz, 0.0f) + (rB - rB0))).xyz, axisA.xyz);
+                const f32 angStep = Dot((thetaDeltaB - thetaDeltaA).xyz, axisB.xyz);
+                const f32 cErr = phaseErr0 + linStep + ratio * angStep;
+                if(hasAux && auxSlot != s_NullIndex){
+                    RWStructuredBuffer<f32x4, Std430DataLayout> auxBuf = g_NwbPhysicsFloat4Buffers[auxSlot];
+                    const VectorSingle prevAux = auxBuf[auxOff];
+                    auxBuf[auxOff] = VectorSingle(prevAux.x, cErr, prevAux.z, prevAux.w);
+                }
+                if(useBias && h > 0.0f)
+                    bias = Clamp((correctionFactor / h) * cErr, -maxBias, maxBias);
+            }
+            const VectorSingle pVelA = vA + Cross(wA.xyz, rA.xyz);
+            const VectorSingle pVelB = vB + Cross(wB.xyz, rB.xyz);
+            const f32 cDot = Dot((pVelA - pVelB).xyz, axisA.xyz) + ratio * Dot((wB - wA).xyz, axisB.xyz);
+            const f32 dImp = -(cDot + bias) / kRp;
+            linearImpulse.x += dImp;
+            vA += axisA * (invMassA * dImp);
+            wA += iJwA * dImp;
+            vB -= axisA * (invMassB * dImp);
+            wB += iJwB * dImp;
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypeSixDof){
+        if(hasAux && auxSlot != s_NullIndex){
+            RWStructuredBuffer<f32x4, Std430DataLayout> auxBuf = g_NwbPhysicsFloat4Buffers[auxSlot];
+            const VectorSingle localAxisLower = jc.localAxisALowerLimit;
+            const VectorSingle localAxisUpper = jc.localAxisBUpperLimit;
+            const VectorSingle linSoft = jc.linearSoftnessMotorSpeed;
+            const VectorSingle angSoft = jc.angularSoftnessSwingLimit;
+            VectorSingle e0 = VectorSingle(0.0f);
+            VectorSingle e1 = VectorSingle(0.0f);
+            VectorSingle e2 = VectorSingle(0.0f);
+            NwbPhysicsComputeSixDofBasis(VectorSingle(localAxisLower.xyz, 0.0f), VectorSingle(localAxisUpper.xyz, 0.0f), qA, e0, e1, e2);
+            cachedSixDofBasis = !hasDeltaRotA;
+            cachedSixE0 = e0;
+            cachedSixE1 = e1;
+            cachedSixE2 = e2;
+            Array<f32x4, 3u> axes;
+            axes[0u] = e0;
+            axes[1u] = e1;
+            axes[2u] = e2;
+            const VectorSingle rAEff = rA + d;
+
+            b8 needRelVel = true;
+            VectorSingle relPointVel = VectorSingle(0.0f);
+            for(u32 k = 0u; k < 3u; ++k){
+                const u32 aBase = auxOff + 4u + k * 4u;
+                const VectorSingle c0 = auxBuf[aBase + 0u];
+                const u32 bits = AsUInt(c0.x);
+                const u32 motion = bits & 3u;
+                const b8 enMot = (bits & 4u) != 0u;
+                const b8 enSpr = (bits & 8u) != 0u;
+                if(motion == 0u && !enMot && !enSpr)
+                    continue;
+                if(needRelVel){
+                    relPointVel = (vB + Cross(wB.xyz, rB.xyz)) - (vA + Cross(wA.xyz, rAEff.xyz));
+                    needRelVel = false;
+                }
+                const VectorSingle c1 = auxBuf[aBase + 1u];
+                const VectorSingle c2 = auxBuf[aBase + 2u];
+                VectorSingle c3 = auxBuf[aBase + 3u];
+                const VectorSingle axis = axes[k];
+                const VectorSingle rnA = Cross(rAEff.xyz, axis.xyz);
+                const VectorSingle rnB = Cross(rB.xyz, axis.xyz);
+                const VectorSingle iRnA = NwbPhysicsMulSymmetric3(invIA0, invIA1, rnA);
+                const VectorSingle iRnB = NwbPhysicsMulSymmetric3(invIB0, invIB1, rnB);
+                const f32 kLin = NwbPhysicsLinearInvMassDot(axis, axis, invMassA, flagsA) + NwbPhysicsLinearInvMassDot(axis, axis, invMassB, flagsB) + Dot(rnA.xyz, iRnA.xyz) + Dot(rnB.xyz, iRnB.xyz);
+                f32 effM = 0.0f;
+                if(kLin > 1.0e-12f)
+                    effM = 1.0f / kLin;
+                f32 lockImp = NwbPhysicsSelectFloat4Lane(linearImpulse, k);
+                f32 lowImp = c3.x;
+                f32 highImp = c3.y;
+                f32 motImp = c3.z;
+                f32 sprImp = c3.w;
+                f32 dAxisImp = 0.0f;
+                NwbPhysicsSolveSixDofAxisConstraint(
+                    motion, c0.y, c0.z, enMot, c0.w, enSpr, c1.w, c2.x, c2.y,
+                    VectorSingle(c1.xyz, 0.0f), VectorSingle(linSoft.xyz, 0.0f), VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh,
+                    Dot(d.xyz, axis.xyz), Dot(relPointVel.xyz, axis.xyz), effM, h, useBias,
+                    lockImp, lowImp, highImp, motImp, sprImp, dAxisImp
+                );
+                NwbPhysicsSetFloat4Lane(linearImpulse, k, lockImp);
+                auxBuf[aBase + 3u] = VectorSingle(lowImp, highImp, motImp, sprImp);
+                if(dAxisImp != 0.0f){
+                    NwbPhysicsApplyPointImpulse(axis * dAxisImp, rAEff, rB, invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, true, true, flagsA, flagsB, vA, wA, vB, wB);
+                    needRelVel = true;
+                }
+            }
+
+            const VectorSingle swingHdr = auxBuf[auxOff];
+            const u32 swingMode = AsUInt(swingHdr.x);
+            const VectorSingle slerpImpW = auxBuf[auxOff + 3u];
+            const b8 slerpActive = useBias && (slerpImpW.w != 0.0f);
+            b8 anyAng = (swingMode != 0u) || slerpActive;
+            if(!anyAng){
+                for(u32 k = 0u; k < 3u; ++k){
+                    const u32 bits = AsUInt(auxBuf[auxOff + 4u + (3u + k) * 4u].x);
+                    if((bits & 3u) != 0u || (bits & 12u) != 0u){
+                        anyAng = true;
+                        break;
+                    }
+                }
+            }
+            if(anyAng){
+                writeAng = true;
+                const VectorSingle refRot = jc.referenceRotation;
+                VectorSingle qSwing = VectorSingle(0.0f);
+                VectorSingle qTwist = VectorSingle(0.0f);
+                const f32 twistAngle = NwbPhysicsExtractJointTwistAngle(qA, qB, refRot, e0, qSwing, qTwist);
+                const VectorSingle swingVec = NwbPhysicsExtractRotationAngleVec(qSwing);
+                const f32 swingY = Dot(swingVec.xyz, e1.xyz);
+                const f32 swingZ = Dot(swingVec.xyz, e2.xyz);
+                const Array<f32, 3u> angErrs(twistAngle, swingY, swingZ);
+
+                for(u32 k = 0u; k < 3u; ++k){
+                    const u32 aBase = auxOff + 4u + (3u + k) * 4u;
+                    const VectorSingle c0 = auxBuf[aBase + 0u];
+                    const u32 bits = AsUInt(c0.x);
+                    u32 axisMotion = bits & 3u;
+                    f32 axisLo = c0.y;
+                    f32 axisHi = c0.z;
+                    if(k == 1u)
+                        NwbPhysicsResolveSixDofSwingAxisLimits(swingMode, swingHdr.y, axisMotion, axisLo, axisHi);
+                    else if(k == 2u)
+                        NwbPhysicsResolveSixDofSwingAxisLimits(swingMode, swingHdr.z, axisMotion, axisLo, axisHi);
+                    const b8 enMot = (bits & 4u) != 0u;
+                    const b8 enSpr = (bits & 8u) != 0u;
+                    if(axisMotion == 0u && !enMot && !enSpr)
+                        continue;
+                    const VectorSingle c1 = auxBuf[aBase + 1u];
+                    const VectorSingle c2 = auxBuf[aBase + 2u];
+                    VectorSingle c3 = auxBuf[aBase + 3u];
+                    const VectorSingle axis = axes[k];
+                    const VectorSingle iaAx = NwbPhysicsMulSymmetric3(invIA0, invIA1, axis);
+                    const VectorSingle ibAx = NwbPhysicsMulSymmetric3(invIB0, invIB1, axis);
+                    const f32 kAng = Dot(axis.xyz, (iaAx + ibAx).xyz);
+                    f32 effM = 0.0f;
+                    if(kAng > 1.0e-12f)
+                        effM = 1.0f / kAng;
+                    f32 lockImp = NwbPhysicsSelectFloat4Lane(angularImpulse, k);
+                    f32 lowImp = c3.x;
+                    f32 highImp = c3.y;
+                    f32 motImp = c3.z;
+                    f32 sprImp = c3.w;
+                    f32 dAxisImp = 0.0f;
+                    NwbPhysicsSolveSixDofAxisConstraint(
+                        axisMotion, axisLo, axisHi, enMot, c0.w, enSpr, c1.w, c2.x, c2.y,
+                        VectorSingle(c1.xyz, 0.0f), VectorSingle(angSoft.xyz, 0.0f), VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh,
+                        angErrs[k], Dot((wB - wA).xyz, axis.xyz), effM, h, useBias,
+                        lockImp, lowImp, highImp, motImp, sprImp, dAxisImp
+                    );
+                    NwbPhysicsSetFloat4Lane(angularImpulse, k, lockImp);
+                    auxBuf[aBase + 3u] = VectorSingle(lowImp, highImp, motImp, sprImp);
+                    if(dAxisImp != 0.0f){
+                        wA -= iaAx * dAxisImp;
+                        wB += ibAx * dAxisImp;
+                    }
+                }
+
+                if(swingMode == 1u && (swingHdr.y > 0.0f || swingHdr.z > 0.0f)){
+                    f32 swingImp = swingHdr.w;
+                    VectorSingle swingDir = VectorSingle(0.0f);
+                    f32 swingViol = 0.0f;
+                    const b8 coneViolated = NwbPhysicsComputeSixDofConeSwingAxisAndViolation(e1, e2, swingVec, swingY, swingZ, swingMode, swingHdr.y, swingHdr.z, swingDir, swingViol);
+                    cachedSixDofSwing = !hasDeltaRotA && zeroDeltaRotB;
+                    cachedSixDofConeActive = coneViolated;
+                    cachedSixDofSwingDir = swingDir;
+                    cachedSixDofSwingImp = swingImp;
+                    if(coneViolated){
+                        const VectorSingle iaSw = NwbPhysicsMulSymmetric3(invIA0, invIA1, swingDir);
+                        const VectorSingle ibSw = NwbPhysicsMulSymmetric3(invIB0, invIB1, swingDir);
+                        const f32 kSwing = Dot(swingDir.xyz, (iaSw + ibSw).xyz);
+                        f32 swingMass = 0.0f;
+                        if(kSwing > 1.0e-12f)
+                            swingMass = 1.0f / kSwing;
+                        const f32 appliedCone = NwbPhysicsStepJointLimitScalar(true, swingViol, Dot((wB - wA).xyz, swingDir.xyz), swingMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, false, swingImp);
+                        const VectorSingle prevHdr = auxBuf[auxOff];
+                        auxBuf[auxOff] = VectorSingle(prevHdr.x, prevHdr.y, prevHdr.z, swingImp);
+                        cachedSixDofSwingImp = swingImp;
+                        if(appliedCone != 0.0f){
+                            wA -= iaSw * appliedCone;
+                            wB += ibSw * appliedCone;
+                        }
+                    }
+                    else if(useBias && swingImp != 0.0f){
+                        const VectorSingle undoDir = NwbPhysicsSafeNormal(swingVec, e1);
+                        const f32 appliedCone = -swingImp;
+                        const VectorSingle prevHdr = auxBuf[auxOff];
+                        auxBuf[auxOff] = VectorSingle(prevHdr.x, prevHdr.y, prevHdr.z, 0.0f);
+                        cachedSixDofSwingImp = 0.0f;
+                        wA -= NwbPhysicsMulSymmetric3(invIA0, invIA1, undoDir * appliedCone);
+                        wB += NwbPhysicsMulSymmetric3(invIB0, invIB1, undoDir * appliedCone);
+                    }
+                }
+
+                if(slerpActive){
+                    const VectorSingle targetOrient = auxBuf[auxOff + 1u];
+                    const VectorSingle slerpMeta = auxBuf[auxOff + 2u];
+                    VectorSingle slerpImp = VectorSingle(slerpImpW.xyz, 0.0f);
+                    NwbPhysicsSolveSlerpAngularDrive(invIA0, invIA1, invIB0, invIB1, qA, qB, refRot, targetOrient, VectorSingle(slerpMeta.xyz, 0.0f), slerpMeta.w, true, h, slerpImp, wA, wB);
+                    auxBuf[auxOff + 3u] = VectorSingle(slerpImp.xyz, slerpImpW.w);
+                }
+            }
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypePath){
+        if(hasAux && auxSlot != s_NullIndex){
+            const VectorSingle hdr = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff];
+            const u32 pathFlags = AsUInt(hdr.w);
+            const b8 pathClosed = (pathFlags & 1u) != 0u;
+            const b8 pathLockRot = (pathFlags & 2u) != 0u;
+            const VectorSingle localAxisLower = jc.localAxisALowerLimit;
+            const VectorSingle localAxisUpper = jc.localAxisBUpperLimit;
+            const VectorSingle linSoftMotor = jc.linearSoftnessMotorSpeed;
+            const VectorSingle angSoft = jc.angularSoftnessSwingLimit;
+            const f32 lowLim = localAxisLower.w;
+            const f32 highLim = localAxisUpper.w;
+            const f32 maxMotorForce = baseCenterDeltaMaxMotor.w;
+            const f32 motorSpeed = linSoftMotor.w;
+
+            VectorSingle cpLocal = VectorSingle(0.0f);
+            VectorSingle tanLocal = VectorSingle(0.0f);
+            f32 arcPos = 0.0f;
+            f32 totalLen = 0.0f;
+            NwbPhysicsEvaluatePathClosestPoint(auxSlot, auxOff, NwbPhysicsQuatInvRotate(d, qA), cpLocal, tanLocal, arcPos, totalLen);
+            const VectorSingle cpWorldOff = NwbPhysicsQuatRotate(cpLocal, qA);
+            const VectorSingle tanWorld = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(tanLocal, qA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+            cachedPathTan = !hasDeltaRotA
+                && deltaPosA.x == 0.0f && deltaPosA.y == 0.0f && deltaPosA.z == 0.0f
+                && deltaPosB.x == 0.0f && deltaPosB.y == 0.0f && deltaPosB.z == 0.0f
+                && zeroDeltaRotB;
+            cachedPathTanW = tanWorld;
+            const VectorSingle errPath = d - cpWorldOff;
+            const VectorSingle rAEff = rA + cpWorldOff;
+            VectorSingle u1 = VectorSingle(0.0f);
+            VectorSingle u2 = VectorSingle(0.0f);
+            NwbPhysicsComputeTangentBasis(tanWorld, u1, u2);
+
+            VectorSingle linImp = VectorSingle(linearImpulse.xyz, 0.0f);
+            NwbPhysicsSolve2DLinearPlaneRows(invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, rAEff, rB, u1, u2, Dot(errPath.xyz, u1.xyz), Dot(errPath.xyz, u2.xyz), VectorSingle(linSoftMotor.xyz, 0.0f), useBias, flagsA, flagsB, linImp, vA, wA, vB, wB);
+            linearImpulse = VectorSingle(linImp.xyz, linearImpulse.w);
+
+            const VectorSingle rnA = Cross(rAEff.xyz, tanWorld.xyz);
+            const VectorSingle rnB = Cross(rB.xyz, tanWorld.xyz);
+            const VectorSingle iRnA = NwbPhysicsMulSymmetric3(invIA0, invIA1, rnA);
+            const VectorSingle iRnB = NwbPhysicsMulSymmetric3(invIB0, invIB1, rnB);
+            const f32 kTan = NwbPhysicsLinearInvMassDot(tanWorld, tanWorld, invMassA, flagsA) + NwbPhysicsLinearInvMassDot(tanWorld, tanWorld, invMassB, flagsB) + Dot(rnA.xyz, iRnA.xyz) + Dot(rnB.xyz, iRnB.xyz);
+            f32 tanMass = 0.0f;
+            if(kTan > 1.0e-12f)
+                tanMass = 1.0f / kTan;
+
+            const b8 usePathLimits = (!pathClosed || enableLimit);
+            if(usePathLimits && tanMass > 0.0f){
+                writeLim = true;
+                f32 pathMin = 0.0f;
+                f32 pathMax = totalLen;
+                if(enableLimit && lowLim <= highLim){
+                    if(pathClosed){
+                        pathMin = lowLim;
+                        pathMax = highLim;
+                    }
+                    else{
+                        pathMin = Clamp(lowLim, 0.0f, totalLen);
+                        pathMax = Clamp(highLim, pathMin, totalLen);
+                    }
+                }
+                const f32 sSigned = arcPos + Dot(errPath.xyz, tanWorld.xyz);
+                f32 vAlongL = 0.0f;
+                if(sSigned < pathMin || sSigned > pathMax)
+                    vAlongL = Dot(((vB + Cross(wB.xyz, rB.xyz)) - (vA + Cross(wA.xyz, rAEff.xyz))).xyz, tanWorld.xyz);
+                f32 lowImp = limitImpulses.x;
+                const f32 appliedLow = NwbPhysicsStepJointLimitScalar(sSigned < pathMin, sSigned - pathMin, vAlongL, tanMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, true, lowImp);
+                limitImpulses.x = lowImp;
+                if(appliedLow != 0.0f)
+                    NwbPhysicsApplyPointImpulse(tanWorld * appliedLow, rAEff, rB, invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, true, true, flagsA, flagsB, vA, wA, vB, wB);
+                f32 highImp = limitImpulses.y;
+                const f32 appliedHigh = NwbPhysicsStepJointLimitScalar(sSigned > pathMax, sSigned - pathMax, vAlongL, tanMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, false, highImp);
+                limitImpulses.y = highImp;
+                if(appliedHigh != 0.0f)
+                    NwbPhysicsApplyPointImpulse(tanWorld * appliedHigh, rAEff, rB, invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, true, true, flagsA, flagsB, vA, wA, vB, wB);
+            }
+
+            if(enableMotor && maxMotorForce > 0.0f && tanMass > 0.0f){
+                writeLim = true;
+                const f32 vAlong = Dot(((vB + Cross(wB.xyz, rB.xyz)) - (vA + Cross(wA.xyz, rAEff.xyz))).xyz, tanWorld.xyz);
+                const f32 maxImp = maxMotorForce * h;
+                const f32 newMot = Clamp(limitImpulses.z - tanMass * (vAlong - motorSpeed), -maxImp, maxImp);
+                const f32 appliedMot = newMot - limitImpulses.z;
+                limitImpulses.z = newMot;
+                NwbPhysicsApplyPointImpulse(tanWorld * appliedMot, rAEff, rB, invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, true, true, flagsA, flagsB, vA, wA, vB, wB);
+            }
+
+            if(pathLockRot){
+                writeAng = true;
+                const VectorSingle axisB = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisUpper.xyz, 0.0f), qB), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+                VectorSingle angImp = VectorSingle(angularImpulse.xyz, 0.0f);
+                NwbPhysicsSolve2DAngularPerpRows(invIA0, invIA1, invIB0, invIB1, tanWorld, axisB, VectorSingle(angSoft.xyz, 0.0f), useBias, angImp, wA, wB);
+                angularImpulse = VectorSingle(angImp.xyz, angularImpulse.w);
+            }
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypeRope){
+        writeLim = true;
+        const f32 dLenSq = Dot(d.xyz, d.xyz);
+        f32 dInvLen = 0.0f;
+        VectorSingle u = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        if(dLenSq > 1.0e-12f){
+            dInvLen = Rsqrt(dLenSq);
+            u = d * dInvLen;
+        }
+        const f32 dist = dLenSq * dInvLen;
+        const VectorSingle rnA = Cross(rA.xyz, u.xyz);
+        const VectorSingle rnB = Cross(rB.xyz, u.xyz);
+        const VectorSingle iRnA = NwbPhysicsMulSymmetric3(invIA0, invIA1, rnA);
+        const VectorSingle iRnB = NwbPhysicsMulSymmetric3(invIB0, invIB1, rnB);
+        const f32 k = NwbPhysicsLinearInvMassDot(u, u, invMassA, flagsA) + NwbPhysicsLinearInvMassDot(u, u, invMassB, flagsB)
+            + Dot(rnA.xyz, iRnA.xyz) + Dot(rnB.xyz, iRnB.xyz);
+        f32 effMass = 0.0f;
+        if(k > 1.0e-12f)
+            effMass = 1.0f / k;
+        const f32 maxLen = jc.params0.z;
+        const VectorSingle dv = (vB + Cross(wB.xyz, rB.xyz)) - (vA + Cross(wA.xyz, rA.xyz));
+        const f32 vRel = Dot(dv.xyz, u.xyz);
+        const f32 oldImp = limitImpulses.y;
+        f32 newImp = oldImp;
+        if(dist > maxLen)
+            newImp = NwbPhysicsComputeLimitImpulseStep(dist - maxLen, vRel, effMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, false, oldImp);
+        else if(useBias && h > 0.0f && dist + vRel * h > maxLen)
+            newImp = Min(oldImp - effMass * (vRel + (dist - maxLen) / Max(h, 1.0e-6f)), 0.0f);
+        else if(!useBias && dist >= maxLen - 1.0e-4f && oldImp < 0.0f)
+            newImp = NwbPhysicsComputeLimitImpulseStep(dist - maxLen, vRel, effMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, false, false, oldImp);
+        else if(useBias)
+            newImp = 0.0f;
+        const f32 applied = newImp - oldImp;
+        if(applied != 0.0f){
+            limitImpulses.y = newImp;
+            vA -= (invMassA * applied) * u;
+            wA -= iRnA * applied;
+            if((flagsA & 0x07u) != 0u)
+                vA = NwbPhysicsApplyLinearLocks(vA, flagsA);
+            vB += (invMassB * applied) * u;
+            wB += iRnB * applied;
+            if((flagsB & 0x07u) != 0u)
+                vB = NwbPhysicsApplyLinearLocks(vB, flagsB);
+        }
+    }
+
+    if(isBreakable){
+        writeAng = true;
+        f32 linNorm = 0.0f;
+        f32 angNorm = 0.0f;
+        if(jType == s_ShaderPhysicsJointTypeDistance){
+            linNorm = Abs(linearImpulse.x + limitImpulses.x + limitImpulses.y);
+            angNorm = Length(angularImpulse.xyz);
+        }
+        else if(jType == s_ShaderPhysicsJointTypeRope){
+            linNorm = Abs(limitImpulses.y);
+            angNorm = 0.0f;
+        }
+        else if(jType == s_ShaderPhysicsJointTypeGear){
+            linNorm = 0.0f;
+            angNorm = Abs(angularImpulse.x);
+        }
+        else if(jType == s_ShaderPhysicsJointTypePulley){
+            linNorm = Abs(linearImpulse.x);
+            angNorm = 0.0f;
+        }
+        else if(jType == s_ShaderPhysicsJointTypeRackAndPinion){
+            linNorm = Abs(linearImpulse.x);
+            angNorm = Abs(inertiaSwingRatio.w * linearImpulse.x);
+        }
+        else if(jType == s_ShaderPhysicsJointTypeFixed || jType == s_ShaderPhysicsJointTypeMotor){
+            linNorm = Length(linearImpulse.xyz);
+            angNorm = Length(angularImpulse.xyz);
+        }
+        else if(jType == s_ShaderPhysicsJointTypePrismatic){
+            f32 springAx = 0.0f;
+            if(isSpring)
+                springAx = limitImpulses.w;
+            const f32 axialLin = limitImpulses.z + limitImpulses.x + limitImpulses.y + springAx;
+            if(axialLin == 0.0f){
+                linNorm = Length(linearImpulse.xyz);
+            }
+            else if(!hasDeltaRotA){
+                linNorm = Sqrt(Dot(linearImpulse.xyz, linearImpulse.xyz) + axialLin * axialLin);
+            }
+            else{
+                const VectorSingle qA0n = jc.qA0;
+                const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+                const VectorSingle axisA0Tot = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisALower.xyz, 0.0f), qA0n), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                linNorm = Length((VectorSingle(linearImpulse.xyz, 0.0f) + axisA0Tot * axialLin).xyz);
+            }
+            angNorm = Length(angularImpulse.xyz);
+        }
+        else if(jType == s_ShaderPhysicsJointTypeRevolute){
+            linNorm = Length(linearImpulse.xyz);
+            f32 springAng = 0.0f;
+            if(isSpring)
+                springAng = limitImpulses.w;
+            const f32 axialAng = limitImpulses.z + limitImpulses.x + limitImpulses.y + springAng;
+            if(axialAng == 0.0f){
+                angNorm = Length(angularImpulse.xyz);
+            }
+            else if(!hasDeltaRotA){
+                angNorm = Sqrt(Dot(angularImpulse.xyz, angularImpulse.xyz) + axialAng * axialAng);
+            }
+            else{
+                const VectorSingle qA0n = jc.qA0;
+                const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+                const VectorSingle axisA0Tot = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisALower.xyz, 0.0f), qA0n), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                angNorm = Length((VectorSingle(angularImpulse.xyz, 0.0f) + axisA0Tot * axialAng).xyz);
+            }
+        }
+        else if(jType == s_ShaderPhysicsJointTypeWheel){
+            const f32 axialLin = limitImpulses.w + limitImpulses.x + limitImpulses.y;
+            if(axialLin == 0.0f){
+                linNorm = Length(linearImpulse.xyz);
+            }
+            else if(!hasDeltaRotA){
+                linNorm = Sqrt(Dot(linearImpulse.xyz, linearImpulse.xyz) + axialLin * axialLin);
+            }
+            else{
+                const VectorSingle qA0n = jc.qA0;
+                const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+                const VectorSingle axisA0Tot = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisALower.xyz, 0.0f), qA0n), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                linNorm = Length((VectorSingle(linearImpulse.xyz, 0.0f) + axisA0Tot * axialLin).xyz);
+            }
+            if(limitImpulses.z == 0.0f){
+                angNorm = Length(angularImpulse.xyz);
+            }
+            else{
+                const VectorSingle qA0n = jc.qA0;
+                const VectorSingle refRot = jc.referenceRotation;
+                const VectorSingle localAxisBUpper = jc.localAxisBUpperLimit;
+                const VectorSingle qTarget = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(qA0n, refRot));
+                const VectorSingle axleA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisBUpper.xyz, 0.0f), qTarget), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+                angNorm = Length((VectorSingle(angularImpulse.xyz, 0.0f) + axleA * limitImpulses.z).xyz);
+            }
+        }
+        else if(jType == s_ShaderPhysicsJointTypeSpherical){
+            linNorm = Length(linearImpulse.xyz);
+            const f32 twistTot = limitImpulses.x + limitImpulses.y + limitImpulses.z;
+            VectorSingle totalAngL = VectorSingle(angularImpulse.xyz, 0.0f);
+            if(twistTot != 0.0f || limitImpulses.w != 0.0f){
+                VectorSingle axisB0Tot = cachedSphAxisB;
+                if(!cachedSphAxes){
+                    const VectorSingle qB0n = jc.qB0;
+                    const VectorSingle localAxisBUpper = jc.localAxisBUpperLimit;
+                    axisB0Tot = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisBUpper.xyz, 0.0f), qB0n), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                }
+                totalAngL += axisB0Tot * twistTot;
+                if(limitImpulses.w != 0.0f){
+                    VectorSingle swingAxis = cachedSphSwing;
+                    if(!cachedSphSwingAxis){
+                        const VectorSingle qA0n = jc.qA0;
+                        const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+                        VectorSingle axisA0Tot = cachedSphAxisA;
+                        if(!cachedSphAxes)
+                            axisA0Tot = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisALower.xyz, 0.0f), qA0n), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                        const f32 swingLim = jc.angularSoftnessSwingLimit.w;
+                        f32 dummyViol = 0.0f;
+                        NwbPhysicsComputeSphericalConeSwingAxisAndViolation(VectorSingle(localAxisALower.xyz, 0.0f), qA0n, axisA0Tot, axisB0Tot, swingLim, inertiaSwingRatio.z, swingAxis, dummyViol);
+                    }
+                    totalAngL += swingAxis * limitImpulses.w;
+                }
+            }
+            if(hasAux && auxSlot != s_NullIndex){
+                const VectorSingle slerpImpW = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 2u];
+                if(slerpImpW.w != 0.0f)
+                    totalAngL += VectorSingle(slerpImpW.xyz, 0.0f);
+            }
+            angNorm = Length(totalAngL.xyz);
+        }
+        else if(jType == s_ShaderPhysicsJointTypePath){
+            const f32 axialLin = limitImpulses.z + limitImpulses.x + limitImpulses.y;
+            if(axialLin != 0.0f && hasAux && auxSlot != s_NullIndex){
+                VectorSingle tanW = cachedPathTanW;
+                if(!cachedPathTan){
+                    const VectorSingle qA0n = jc.qA0;
+                    const VectorSingle baseDelta = jc.baseCenterDeltaMaxMotor;
+                    const VectorSingle d0 = VectorSingle(baseDelta.xyz, 0.0f) + rB0 - rA0;
+                    VectorSingle cpL = VectorSingle(0.0f);
+                    VectorSingle tanL = VectorSingle(0.0f);
+                    f32 arcP = 0.0f;
+                    f32 totL = 0.0f;
+                    NwbPhysicsEvaluatePathClosestPoint(auxSlot, auxOff, NwbPhysicsQuatInvRotate(d0, qA0n), cpL, tanL, arcP, totL);
+                    tanW = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(tanL, qA0n), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+                }
+                linNorm = Length((VectorSingle(linearImpulse.xyz, 0.0f) + tanW * axialLin).xyz);
+            }
+            else{
+                linNorm = Length(linearImpulse.xyz);
+            }
+            angNorm = Length(angularImpulse.xyz);
+        }
+        else if(jType == s_ShaderPhysicsJointTypeSixDof){
+            if(hasAux && auxSlot != s_NullIndex){
+                VectorSingle e0 = cachedSixE0;
+                VectorSingle e1 = cachedSixE1;
+                VectorSingle e2 = cachedSixE2;
+                if(!cachedSixDofBasis){
+                    const VectorSingle qA0n = jc.qA0;
+                    const VectorSingle localAxisALower = jc.localAxisALowerLimit;
+                    const VectorSingle localAxisBUpper = jc.localAxisBUpperLimit;
+                    NwbPhysicsComputeSixDofBasis(VectorSingle(localAxisALower.xyz, 0.0f), VectorSingle(localAxisBUpper.xyz, 0.0f), qA0n, e0, e1, e2);
+                }
+                Array<f32, 3u> lSum(0.0f, 0.0f, 0.0f);
+                Array<f32, 3u> aSum(0.0f, 0.0f, 0.0f);
+                for(u32 k = 0u; k < 3u; ++k){
+                    const VectorSingle li = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 4u + k * 4u + 3u];
+                    const VectorSingle ai = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 4u + (3u + k) * 4u + 3u];
+                    lSum[k] = NwbPhysicsSelectFloat4Lane(linearImpulse, k) + li.x + li.y + li.z + li.w;
+                    aSum[k] = NwbPhysicsSelectFloat4Lane(angularImpulse, k) + ai.x + ai.y + ai.z + ai.w;
+                }
+                const VectorSingle totLinP = e0 * lSum[0u] + e1 * lSum[1u] + e2 * lSum[2u];
+                VectorSingle totAngP = e0 * aSum[0u] + e1 * aSum[1u] + e2 * aSum[2u];
+                const VectorSingle slerpImpW = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 3u];
+                if(slerpImpW.w != 0.0f)
+                    totAngP += VectorSingle(slerpImpW.xyz, 0.0f);
+                if(cachedSixDofSwing){
+                    if(cachedSixDofConeActive && cachedSixDofSwingImp != 0.0f)
+                        totAngP += cachedSixDofSwingDir * cachedSixDofSwingImp;
+                }
+                else{
+                    const VectorSingle swingHdr = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff];
+                    const u32 swingMode = AsUInt(swingHdr.x);
+                    if(swingMode == 1u && swingHdr.w != 0.0f){
+                        const VectorSingle qA0n = jc.qA0;
+                        const VectorSingle qB0n = jc.qB0;
+                        const VectorSingle refRot = jc.referenceRotation;
+                        VectorSingle qSwing0 = VectorSingle(0.0f);
+                        VectorSingle qTwist0 = VectorSingle(0.0f);
+                        NwbPhysicsExtractJointTwistAngle(qA0n, qB0n, refRot, e0, qSwing0, qTwist0);
+                        const VectorSingle swingVec0 = NwbPhysicsExtractRotationAngleVec(qSwing0);
+                        VectorSingle swingDir0 = VectorSingle(0.0f);
+                        f32 swingViol0 = 0.0f;
+                        if(NwbPhysicsComputeSixDofConeSwingAxisAndViolation(e1, e2, swingVec0, Dot(swingVec0.xyz, e1.xyz), Dot(swingVec0.xyz, e2.xyz), swingMode, swingHdr.y, swingHdr.z, swingDir0, swingViol0))
+                            totAngP += swingDir0 * swingHdr.w;
+                    }
+                }
+                linNorm = Length(totLinP.xyz);
+                angNorm = Length(totAngP.xyz);
+            }
+        }
+        else{
+            linNorm = Length(linearImpulse.xyz);
+            angNorm = Length(angularImpulse.xyz);
+        }
+        linearImpulse.w = Max(linearImpulse.w, linNorm);
+        angularImpulse.w = Max(angularImpulse.w, angNorm);
+    }
+
+#ifdef NWB_PHYSICS_USE_LDS_JOINT_IMPULSES
+    g_NwbPhysicsLdsJointLinImp[ldsIdx] = linearImpulse;
+    if(isBreakable || writeAng)
+        g_NwbPhysicsLdsJointAngImp[ldsIdx] = angularImpulse;
+    if(writeLim)
+        g_NwbPhysicsLdsJointLimImp[ldsIdx] = limitImpulses;
+#else
+    if(isBreakable){
+        jointBuf[jointIdx].linearImpulse = linearImpulse;
+        jointBuf[jointIdx].angularImpulse = angularImpulse;
+    }
+    else{
+        const VectorSingle prevLin = jc.linearImpulse;
+        jointBuf[jointIdx].linearImpulse = VectorSingle(linearImpulse.xyz, prevLin.w);
+        if(writeAng){
+            const VectorSingle prevAng = jc.angularImpulse;
+            jointBuf[jointIdx].angularImpulse = VectorSingle(angularImpulse.xyz, prevAng.w);
+        }
+    }
+    if(writeLim)
+        jointBuf[jointIdx].limitImpulses = limitImpulses;
+#endif
+    NwbPhysicsStoreBodyVelocity(bodyStateSlot, indexA, vA, wA, flagsA);
+    NwbPhysicsStoreBodyVelocity(bodyStateSlot, indexB, vB, wB, flagsB);
+}
+
+void NwbPhysicsLoadScaledJointInvInertias(
+    in u32 bodySimSlot,
+    in u32 indexA,
+    in u32 indexB,
+    in u32 flagsA,
+    in u32 flagsB,
+    in f32x2u inertiaScaleAB,
+    mut VectorSingle outInvIA0,
+    mut f32x2u outInvIA1,
+    mut VectorSingle outInvIB0,
+    mut f32x2u outInvIB1
+){
+    VectorSingle rawIA0 = VectorSingle(0.0f);
+    VectorSingle rawIA1 = VectorSingle(0.0f);
+    NwbPhysicsLoadBodyInvInertiaOnly(bodySimSlot, indexA, flagsA, rawIA0, rawIA1);
+    VectorSingle rawIB0 = VectorSingle(0.0f);
+    VectorSingle rawIB1 = VectorSingle(0.0f);
+    NwbPhysicsLoadBodyInvInertiaOnly(bodySimSlot, indexB, flagsB, rawIB0, rawIB1);
+    outInvIA0 = rawIA0 * inertiaScaleAB.x;
+    outInvIA1 = f32x2u(rawIA1.x * inertiaScaleAB.x, rawIA1.y * inertiaScaleAB.x);
+    outInvIB0 = rawIB0 * inertiaScaleAB.y;
+    outInvIB1 = f32x2u(rawIB1.x * inertiaScaleAB.y, rawIB1.y * inertiaScaleAB.y);
+}
+
+VectorSingle NwbPhysicsComputeAxisAlignmentError(in VectorSingle axisA, in VectorSingle axisB){
+    const f32 ang = ACos(Clamp(Dot(axisA.xyz, axisB.xyz), -1.0f, 1.0f));
+    if(ang <= 1.0e-6f)
+        return VectorSingle(0.0f);
+    VectorSingle u1 = VectorSingle(0.0f);
+    VectorSingle u2 = VectorSingle(0.0f);
+    NwbPhysicsComputeTangentBasis(axisA, u1, u2);
+    VectorSingle crossAB = Cross(axisA.xyz, axisB.xyz);
+    if(Dot(axisA.xyz, axisB.xyz) < -0.99f && Dot(crossAB.xyz, crossAB.xyz) < 1.0e-4f)
+        crossAB = u1;
+    return NwbPhysicsSafeNormal(crossAB, u1) * ang;
+}
+
+b8 NwbPhysicsProjectSingleJoint(
+    in u32 jointIdx,
+    in u32 bodySimSlot,
+    in u32 bodyStateSlot,
+    in u32 jointSlot
+){
+    const GpuPhysicsJointConstraint jc = g_NwbPhysicsJointConstraintBuffers[jointSlot][jointIdx];
+    const u32x4 indicesTypeFlags = jc.indicesTypeFlags;
+    const u32 indexA = indicesTypeFlags.x;
+    const u32 indexB = indicesTypeFlags.y;
+    const u32 jType = indicesTypeFlags.z;
+    const u32 jFlags = indicesTypeFlags.w;
+    if((jFlags & (s_GpuJointFlagEnableProjection | s_GpuJointFlagBroken)) != s_GpuJointFlagEnableProjection)
+        return false;
+
+    const b8 enableLimit = (jFlags & s_GpuJointFlagEnableLimit) != 0u;
+    const b8 enableMotor = (jFlags & s_GpuJointFlagEnableMotor) != 0u;
+    const b8 enableTwistLimit = (jFlags & s_GpuJointFlagEnableTwistLimit) != 0u;
+    const b8 hasAux = (jFlags & s_GpuJointFlagHasAux) != 0u;
+    u32 auxSlot = s_NullIndex;
+    u32 auxOff = 0u;
+    if(hasAux){
+        auxSlot = AsUInt(g_NwbPhysicsPushConstants.gravitySpeculative.w);
+        auxOff = AsUInt(jc.projectionParams.z);
+    }
+
+    VectorSingle deltaPosA = VectorSingle(0.0f);
+    VectorSingle deltaRotA = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    u32 flagsA = 0u;
+    NwbPhysicsLoadBodyDeltaPose(bodyStateSlot, indexA, deltaPosA, deltaRotA, flagsA);
+
+    VectorSingle deltaPosB = VectorSingle(0.0f);
+    VectorSingle deltaRotB = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    u32 flagsB = 0u;
+    NwbPhysicsLoadBodyDeltaPose(bodyStateSlot, indexB, deltaPosB, deltaRotB, flagsB);
+
+    VectorSingle rA0 = VectorSingle(0.0f);
+    VectorSingle rB0 = VectorSingle(0.0f);
+    VectorSingle baseCenterDeltaMaxMotor = VectorSingle(0.0f);
+    b8 hasDeltaRotA = false;
+    f32 invMassA = 0.0f;
+    f32 invMassB = 0.0f;
+    VectorSingle rA = VectorSingle(0.0f);
+    VectorSingle rB = VectorSingle(0.0f);
+    VectorSingle d = VectorSingle(0.0f);
+    VectorSingle qA = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle qB = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    NwbPhysicsResolveJointAnchorFrame(jointSlot, jointIdx, jType, enableLimit, enableTwistLimit, enableMotor, hasAux, indexA, flagsA, deltaPosA, deltaRotA, indexB, flagsB, deltaPosB, deltaRotB, rA0, rB0, baseCenterDeltaMaxMotor, hasDeltaRotA, invMassA, invMassB, rA, rB, d, qA, qB);
+
+    const VectorSingle params0 = jc.params0;
+    const VectorSingle localAxisLower = jc.localAxisALowerLimit;
+    const VectorSingle localAxisUpper = jc.localAxisBUpperLimit;
+    const VectorSingle projParams = jc.projectionParams;
+    const f32 projLinTol = projParams.x;
+    const f32 projAngTol = projParams.y;
+    const b8 isDynA = (indexA != s_NullIndex && (flagsA & s_ShaderPhysicsBodyFlagDynamic) != 0u);
+    const b8 isDynB = (indexB != s_NullIndex && (flagsB & s_ShaderPhysicsBodyFlagDynamic) != 0u);
+    b8 dirtyA = false;
+    b8 dirtyB = false;
+    b8 cachedProjPathTan = false;
+    VectorSingle cachedProjPathTanW = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    b8 cachedProjSixDofBasis = false;
+    VectorSingle cachedProjE0 = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    VectorSingle cachedProjE1 = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle cachedProjE2 = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+
+    VectorSingle linErr = VectorSingle(0.0f);
+    if(jType == s_ShaderPhysicsJointTypeSpherical || jType == s_ShaderPhysicsJointTypeFixed || jType == s_ShaderPhysicsJointTypeRevolute){
+        linErr = d;
+    }
+    else if(jType == s_ShaderPhysicsJointTypePrismatic || jType == s_ShaderPhysicsJointTypeWheel){
+        const VectorSingle axisA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisLower.xyz, 0.0f), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const f32 para = Dot(d.xyz, axisA.xyz);
+        linErr = d - axisA * para;
+        if(enableLimit && localAxisLower.w <= localAxisUpper.w){
+            if(para < localAxisLower.w)
+                linErr += axisA * (para - localAxisLower.w);
+            else if(para > localAxisUpper.w)
+                linErr += axisA * (para - localAxisUpper.w);
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypeDistance){
+        const f32 dLenSq = Dot(d.xyz, d.xyz);
+        f32 dInvLen = 0.0f;
+        VectorSingle u = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        if(dLenSq > 1.0e-12f){
+            dInvLen = Rsqrt(dLenSq);
+            u = d * dInvLen;
+        }
+        const f32 dist = dLenSq * dInvLen;
+        if(!enableLimit)
+            linErr = u * (dist - params0.x);
+        else if(dist < params0.y)
+            linErr = u * (dist - params0.y);
+        else if(dist > params0.z)
+            linErr = u * (dist - params0.z);
+    }
+    else if(jType == s_ShaderPhysicsJointTypeRope){
+        const f32 dLenSq = Dot(d.xyz, d.xyz);
+        f32 dInvLen = 0.0f;
+        VectorSingle u = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        if(dLenSq > 1.0e-12f){
+            dInvLen = Rsqrt(dLenSq);
+            u = d * dInvLen;
+        }
+        const f32 dist = dLenSq * dInvLen;
+        if(dist > params0.z)
+            linErr = u * (dist - params0.z);
+    }
+    else if(jType == s_ShaderPhysicsJointTypeMotor){
+        const f32 maxMotorForce = baseCenterDeltaMaxMotor.w;
+        if(enableMotor && maxMotorForce > 0.0f){
+            const VectorSingle linOffset = jc.linearOffsetMaxTorque;
+            const VectorSingle linTarget = NwbPhysicsQuatRotate(VectorSingle(linOffset.xyz, 0.0f), qA);
+            linErr = d - linTarget;
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypePath){
+        if(hasAux && auxSlot != s_NullIndex){
+            const VectorSingle hdr = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff];
+            const b8 pathClosed = (AsUInt(hdr.w) & 1u) != 0u;
+            VectorSingle cpLocal = VectorSingle(0.0f);
+            VectorSingle tanLocal = VectorSingle(0.0f);
+            f32 arcPos = 0.0f;
+            f32 totalLen = 0.0f;
+            NwbPhysicsEvaluatePathClosestPoint(auxSlot, auxOff, NwbPhysicsQuatInvRotate(d, qA), cpLocal, tanLocal, arcPos, totalLen);
+            const VectorSingle cpWorldOff = NwbPhysicsQuatRotate(cpLocal, qA);
+            const VectorSingle tanWorld = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(tanLocal, qA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+            cachedProjPathTan = true;
+            cachedProjPathTanW = tanWorld;
+            linErr = d - cpWorldOff;
+            if(!pathClosed || enableLimit){
+                f32 pathMin = 0.0f;
+                f32 pathMax = totalLen;
+                if(enableLimit && localAxisLower.w <= localAxisUpper.w){
+                    if(pathClosed){
+                        pathMin = localAxisLower.w;
+                        pathMax = localAxisUpper.w;
+                    }
+                    else{
+                        pathMin = Clamp(localAxisLower.w, 0.0f, totalLen);
+                        pathMax = Clamp(localAxisUpper.w, pathMin, totalLen);
+                    }
+                }
+                const f32 sSigned = arcPos + Dot(linErr.xyz, tanWorld.xyz);
+                if(sSigned < pathMin)
+                    linErr += tanWorld * (sSigned - pathMin);
+                else if(sSigned > pathMax)
+                    linErr += tanWorld * (sSigned - pathMax);
+            }
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypeSixDof){
+        if(hasAux && auxSlot != s_NullIndex){
+            VectorSingle e0 = VectorSingle(0.0f);
+            VectorSingle e1 = VectorSingle(0.0f);
+            VectorSingle e2 = VectorSingle(0.0f);
+            NwbPhysicsComputeSixDofBasis(VectorSingle(localAxisLower.xyz, 0.0f), VectorSingle(localAxisUpper.xyz, 0.0f), qA, e0, e1, e2);
+            cachedProjSixDofBasis = true;
+            cachedProjE0 = e0;
+            cachedProjE1 = e1;
+            cachedProjE2 = e2;
+            Array<f32x4, 3u> axes;
+            axes[0u] = e0;
+            axes[1u] = e1;
+            axes[2u] = e2;
+            for(u32 k = 0u; k < 3u; ++k){
+                const VectorSingle c0 = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 4u + k * 4u + 0u];
+                const u32 motion = AsUInt(c0.x) & 3u;
+                const VectorSingle axis = axes[k];
+                const f32 p = Dot(d.xyz, axis.xyz);
+                if(motion == 2u)
+                    linErr += axis * p;
+                else if(motion == 1u && c0.y <= c0.z){
+                    if(p < c0.y)
+                        linErr += axis * (p - c0.y);
+                    else if(p > c0.z)
+                        linErr += axis * (p - c0.z);
+                }
+            }
+        }
+    }
+
+    const f32 linMag = Length(linErr.xyz);
+    if(linMag > projLinTol){
+        const f32 totalInvM = invMassA + invMassB;
+        if(totalInvM > 1.0e-12f){
+            const VectorSingle corr = linErr * (1.0f / totalInvM);
+            if(isDynA){
+                deltaPosA += NwbPhysicsApplyLinearLocks(corr * invMassA, flagsA);
+                dirtyA = true;
+            }
+            if(isDynB){
+                deltaPosB += NwbPhysicsApplyLinearLocks(corr * (-invMassB), flagsB);
+                dirtyB = true;
+            }
+        }
+    }
+
+    const b8 linProjDirty = dirtyA || dirtyB;
+    const VectorSingle inertiaSwingRatio = jc.inertiaScaleSwingRatio;
+
+    if(jType == s_ShaderPhysicsJointTypePulley){
+        const VectorSingle vecA = VectorSingle(localAxisLower.xyz, 0.0f) + VectorSingle(deltaPosA.xyz, 0.0f) + rA;
+        const VectorSingle vecB = VectorSingle(localAxisUpper.xyz, 0.0f) + VectorSingle(deltaPosB.xyz, 0.0f) + rB;
+        const f32 lenASq = Dot(vecA.xyz, vecA.xyz);
+        const f32 lenBSq = Dot(vecB.xyz, vecB.xyz);
+        f32 invLenA = 0.0f;
+        VectorSingle uA = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        if(lenASq > 1.0e-12f){
+            invLenA = Rsqrt(lenASq);
+            uA = vecA * invLenA;
+        }
+        f32 invLenB = 0.0f;
+        VectorSingle uB = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        if(lenBSq > 1.0e-12f){
+            invLenB = Rsqrt(lenBSq);
+            uB = vecB * invLenB;
+        }
+        const f32 lenA = lenASq * invLenA;
+        const f32 lenB = lenBSq * invLenB;
+        const f32 ratio = inertiaSwingRatio.w;
+        const f32 cErr = (lenA + ratio * lenB) - params0.x;
+        b8 doPullProj = Abs(cErr) > projLinTol;
+        if(enableLimit)
+            doPullProj = cErr > projLinTol;
+        if(doPullProj){
+            const f32 kPull = invMassA + ratio * ratio * invMassB;
+            if(kPull > 1.0e-12f){
+                const f32 corrMag = cErr / kPull;
+                if(isDynA){
+                    deltaPosA += NwbPhysicsApplyLinearLocks(uA * (-invMassA * corrMag), flagsA);
+                    dirtyA = true;
+                }
+                if(isDynB){
+                    deltaPosB += NwbPhysicsApplyLinearLocks(uB * (-ratio * invMassB * corrMag), flagsB);
+                    dirtyB = true;
+                }
+            }
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypeGear){
+        const VectorSingle axisA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisLower.xyz, 0.0f), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle axisB = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisUpper.xyz, 0.0f), qB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle thetaDeltaA = NwbPhysicsExtractRotationAngleVec(deltaRotA);
+        const VectorSingle thetaDeltaB = NwbPhysicsExtractRotationAngleVec(deltaRotB);
+        const f32 ratio = inertiaSwingRatio.w;
+        f32 phaseErr0 = 0.0f;
+        if(hasAux && auxSlot != s_NullIndex)
+            phaseErr0 = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff].x;
+        f32 cErr = phaseErr0 + Dot(thetaDeltaA.xyz, axisA.xyz) + ratio * Dot(thetaDeltaB.xyz, axisB.xyz);
+        b8 appliedGear = false;
+        if(Abs(cErr) > projAngTol){
+            VectorSingle invIA0 = VectorSingle(0.0f);
+            f32x2u invIA1 = f32x2u(0.0f);
+            VectorSingle invIB0 = VectorSingle(0.0f);
+            f32x2u invIB1 = f32x2u(0.0f);
+            NwbPhysicsLoadScaledJointInvInertias(bodySimSlot, indexA, indexB, flagsA, flagsB, f32x2u(inertiaSwingRatio.x, inertiaSwingRatio.y), invIA0, invIA1, invIB0, invIB1);
+            const VectorSingle iaAx = NwbPhysicsMulSymmetric3(invIA0, invIA1, axisA);
+            const VectorSingle ibAx = NwbPhysicsMulSymmetric3(invIB0, invIB1, axisB);
+            const f32 kGear = Dot(axisA.xyz, iaAx.xyz) + ratio * ratio * Dot(axisB.xyz, ibAx.xyz);
+            if(kGear > 1.0e-12f){
+                const f32 corr = -cErr / kGear;
+                if(isDynA){
+                    const VectorSingle wCorrA = NwbPhysicsApplyAngularLocks(iaAx * corr, flagsA);
+                    deltaRotA = NwbPhysicsIntegrateDeltaQuat(deltaRotA, wCorrA, 1.0f);
+                    dirtyA = true;
+                    appliedGear = true;
+                }
+                if(isDynB){
+                    const VectorSingle wCorrB = NwbPhysicsApplyAngularLocks(ibAx * (ratio * corr), flagsB);
+                    deltaRotB = NwbPhysicsIntegrateDeltaQuat(deltaRotB, wCorrB, 1.0f);
+                    dirtyB = true;
+                    appliedGear = true;
+                }
+                if(appliedGear)
+                    cErr = 0.0f;
+            }
+        }
+        if(hasAux && auxSlot != s_NullIndex){
+            RWStructuredBuffer<f32x4, Std430DataLayout> auxBuf = g_NwbPhysicsFloat4Buffers[auxSlot];
+            const VectorSingle prevAux = auxBuf[auxOff];
+            auxBuf[auxOff] = VectorSingle(prevAux.x, cErr, prevAux.z, prevAux.w);
+        }
+    }
+    else if(jType == s_ShaderPhysicsJointTypeRackAndPinion){
+        const VectorSingle axisA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisLower.xyz, 0.0f), qA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        const VectorSingle axisB = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisUpper.xyz, 0.0f), qB), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        const VectorSingle thetaDeltaA = NwbPhysicsExtractRotationAngleVec(deltaRotA);
+        const VectorSingle thetaDeltaB = NwbPhysicsExtractRotationAngleVec(deltaRotB);
+        const f32 ratio = inertiaSwingRatio.w;
+        f32 phaseErr0 = 0.0f;
+        if(hasAux && auxSlot != s_NullIndex)
+            phaseErr0 = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff].x;
+        const f32 linStep = Dot(((VectorSingle(deltaPosA.xyz, 0.0f) + (rA - rA0)) - (VectorSingle(deltaPosB.xyz, 0.0f) + (rB - rB0))).xyz, axisA.xyz);
+        const f32 angStep = Dot((thetaDeltaB - thetaDeltaA).xyz, axisB.xyz);
+        f32 cErr = phaseErr0 + linStep + ratio * angStep;
+        b8 appliedRp = false;
+        if(Abs(cErr) > projLinTol){
+            VectorSingle invIA0 = VectorSingle(0.0f);
+            f32x2u invIA1 = f32x2u(0.0f);
+            VectorSingle invIB0 = VectorSingle(0.0f);
+            f32x2u invIB1 = f32x2u(0.0f);
+            NwbPhysicsLoadScaledJointInvInertias(bodySimSlot, indexA, indexB, flagsA, flagsB, f32x2u(inertiaSwingRatio.x, inertiaSwingRatio.y), invIA0, invIA1, invIB0, invIB1);
+            const VectorSingle jWA = Cross(rA.xyz, axisA.xyz) - axisB * ratio;
+            const VectorSingle jWB = -Cross(rB.xyz, axisA.xyz) + axisB * ratio;
+            const VectorSingle iJwA = NwbPhysicsMulSymmetric3(invIA0, invIA1, jWA);
+            const VectorSingle iJwB = NwbPhysicsMulSymmetric3(invIB0, invIB1, jWB);
+            const f32 kRp = NwbPhysicsLinearInvMassDot(axisA, axisA, invMassA, flagsA)
+                + NwbPhysicsLinearInvMassDot(axisA, axisA, invMassB, flagsB)
+                + Dot(jWA.xyz, iJwA.xyz) + Dot(jWB.xyz, iJwB.xyz);
+            if(kRp > 1.0e-12f){
+                const f32 corr = -cErr / kRp;
+                if(isDynA){
+                    deltaPosA += NwbPhysicsApplyLinearLocks(axisA * (invMassA * corr), flagsA);
+                    const VectorSingle wCorrA = NwbPhysicsApplyAngularLocks(iJwA * corr, flagsA);
+                    deltaRotA = NwbPhysicsIntegrateDeltaQuat(deltaRotA, wCorrA, 1.0f);
+                    dirtyA = true;
+                    appliedRp = true;
+                }
+                if(isDynB){
+                    deltaPosB += NwbPhysicsApplyLinearLocks(axisA * (-invMassB * corr), flagsB);
+                    const VectorSingle wCorrB = NwbPhysicsApplyAngularLocks(iJwB * corr, flagsB);
+                    deltaRotB = NwbPhysicsIntegrateDeltaQuat(deltaRotB, wCorrB, 1.0f);
+                    dirtyB = true;
+                    appliedRp = true;
+                }
+                if(appliedRp)
+                    cErr = 0.0f;
+            }
+        }
+        if(hasAux && auxSlot != s_NullIndex){
+            RWStructuredBuffer<f32x4, Std430DataLayout> auxBuf = g_NwbPhysicsFloat4Buffers[auxSlot];
+            const VectorSingle prevAux = auxBuf[auxOff];
+            auxBuf[auxOff] = VectorSingle(prevAux.x, cErr, prevAux.z, prevAux.w);
+        }
+    }
+    else if(jType != s_ShaderPhysicsJointTypeDistance && jType != s_ShaderPhysicsJointTypeRope && (jType != s_ShaderPhysicsJointTypeSpherical || enableLimit || enableTwistLimit)){
+        VectorSingle angErr = VectorSingle(0.0f);
+        if(jType == s_ShaderPhysicsJointTypeFixed || jType == s_ShaderPhysicsJointTypePrismatic || (jType == s_ShaderPhysicsJointTypeMotor && enableMotor && jc.linearOffsetMaxTorque.w > 0.0f)){
+            const VectorSingle refRot = jc.referenceRotation;
+            angErr = NwbPhysicsExtractRotationAngleVec(NwbPhysicsComputeJointRelQuatError(qA, qB, refRot));
+        }
+        else if(jType == s_ShaderPhysicsJointTypeSpherical && (enableLimit || enableTwistLimit)){
+            const VectorSingle axisA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisLower.xyz, 0.0f), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            const VectorSingle axisB = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisUpper.xyz, 0.0f), qB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            const f32 swingLimit = jc.angularSoftnessSwingLimit.w;
+            const f32 swingLimitY = inertiaSwingRatio.z;
+            if(enableLimit && (swingLimit > 0.0f || swingLimitY > 0.0f)){
+                VectorSingle swingAxis = VectorSingle(0.0f);
+                f32 swingViol = 0.0f;
+                NwbPhysicsComputeSphericalConeSwingAxisAndViolation(VectorSingle(localAxisLower.xyz, 0.0f), qA, axisA, axisB, swingLimit, swingLimitY, swingAxis, swingViol);
+                if(swingViol > 0.0f)
+                    angErr += swingAxis * swingViol;
+            }
+            const f32 lowLim = localAxisLower.w;
+            const f32 highLim = localAxisUpper.w;
+            const b8 wantSphTwist = enableTwistLimit && (lowLim <= highLim);
+            if(wantSphTwist){
+                const VectorSingle refRot = jc.referenceRotation;
+                VectorSingle qSwing = VectorSingle(0.0f);
+                VectorSingle qTwist = VectorSingle(0.0f);
+                const f32 twistAngle = NwbPhysicsExtractJointTwistAngle(qA, qB, refRot, axisB, qSwing, qTwist);
+                if(twistAngle < lowLim)
+                    angErr += axisB * (twistAngle - lowLim);
+                else if(twistAngle > highLim)
+                    angErr += axisB * (twistAngle - highLim);
+            }
+        }
+        else if(jType == s_ShaderPhysicsJointTypeRevolute){
+            const VectorSingle axisA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisLower.xyz, 0.0f), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            const VectorSingle axisB = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisUpper.xyz, 0.0f), qB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            angErr = NwbPhysicsComputeAxisAlignmentError(axisA, axisB);
+            const b8 hasRevAux = hasAux && auxSlot != s_NullIndex;
+            VectorSingle revAux = VectorSingle(0.0f);
+            if(hasRevAux)
+                revAux = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff];
+            const b8 hasContAngle = hasRevAux && (revAux.z != 0.0f);
+            if(hasContAngle || (enableLimit && localAxisLower.w <= localAxisUpper.w)){
+                const VectorSingle refRot = jc.referenceRotation;
+                VectorSingle qSwing = VectorSingle(0.0f);
+                VectorSingle qTwist = VectorSingle(0.0f);
+                const f32 rawAngle = NwbPhysicsExtractJointTwistAngle(qA, qB, refRot, axisA, qSwing, qTwist);
+                f32 angle = rawAngle;
+                if(hasContAngle){
+                    angle = revAux.x + NwbPhysicsWrapAnglePi(rawAngle - revAux.y);
+                    RWStructuredBuffer<f32x4, Std430DataLayout> auxBuf = g_NwbPhysicsFloat4Buffers[auxSlot];
+                    const VectorSingle prevAux = auxBuf[auxOff];
+                    auxBuf[auxOff] = VectorSingle(prevAux.x, prevAux.y, prevAux.z, angle);
+                }
+                if(enableLimit && localAxisLower.w <= localAxisUpper.w){
+                    if(angle < localAxisLower.w)
+                        angErr += axisA * (angle - localAxisLower.w);
+                    else if(angle > localAxisUpper.w)
+                        angErr += axisA * (angle - localAxisUpper.w);
+                }
+            }
+        }
+        else if(jType == s_ShaderPhysicsJointTypePath){
+            if(hasAux && auxSlot != s_NullIndex){
+                const VectorSingle hdr = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff];
+                const b8 pathLockRot = (AsUInt(hdr.w) & 2u) != 0u;
+                if(pathLockRot){
+                    VectorSingle tanWorld = cachedProjPathTanW;
+                    if(!cachedProjPathTan || linProjDirty){
+                        VectorSingle cpLocal = VectorSingle(0.0f);
+                        VectorSingle tanLocal = VectorSingle(0.0f);
+                        f32 arcPos = 0.0f;
+                        f32 totalLen = 0.0f;
+                        NwbPhysicsEvaluatePathClosestPoint(auxSlot, auxOff, NwbPhysicsQuatInvRotate(d, qA), cpLocal, tanLocal, arcPos, totalLen);
+                        tanWorld = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(tanLocal, qA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+                    }
+                    const VectorSingle axisB = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisUpper.xyz, 0.0f), qB), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+                    angErr = NwbPhysicsComputeAxisAlignmentError(tanWorld, axisB);
+                }
+            }
+        }
+        else if(jType == s_ShaderPhysicsJointTypeWheel){
+            const VectorSingle refRot = jc.referenceRotation;
+            const VectorSingle qTarget = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(qA, refRot));
+            const VectorSingle axleA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisUpper.xyz, 0.0f), qTarget), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+            const VectorSingle axleB = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisUpper.xyz, 0.0f), qB), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+            angErr = NwbPhysicsComputeAxisAlignmentError(axleA, axleB);
+        }
+        else if(jType == s_ShaderPhysicsJointTypeSixDof){
+            if(hasAux && auxSlot != s_NullIndex){
+                VectorSingle e0 = cachedProjE0;
+                VectorSingle e1 = cachedProjE1;
+                VectorSingle e2 = cachedProjE2;
+                if(!cachedProjSixDofBasis || linProjDirty)
+                    NwbPhysicsComputeSixDofBasis(VectorSingle(localAxisLower.xyz, 0.0f), VectorSingle(localAxisUpper.xyz, 0.0f), qA, e0, e1, e2);
+                Array<f32x4, 3u> axes;
+                axes[0u] = e0;
+                axes[1u] = e1;
+                axes[2u] = e2;
+                const VectorSingle refRot = jc.referenceRotation;
+                VectorSingle qSwing = VectorSingle(0.0f);
+                VectorSingle qTwist = VectorSingle(0.0f);
+                const f32 twistAngle = NwbPhysicsExtractJointTwistAngle(qA, qB, refRot, e0, qSwing, qTwist);
+                const VectorSingle swingVec = NwbPhysicsExtractRotationAngleVec(qSwing);
+                const f32 swingY = Dot(swingVec.xyz, e1.xyz);
+                const f32 swingZ = Dot(swingVec.xyz, e2.xyz);
+                const Array<f32, 3u> angErrs(twistAngle, swingY, swingZ);
+                const VectorSingle swingHdr = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff];
+                const u32 swingMode = AsUInt(swingHdr.x);
+                for(u32 k = 0u; k < 3u; ++k){
+                    const VectorSingle c0 = g_NwbPhysicsFloat4Buffers[auxSlot][auxOff + 4u + (3u + k) * 4u + 0u];
+                    u32 axisMotion = AsUInt(c0.x) & 3u;
+                    f32 axisLo = c0.y;
+                    f32 axisHi = c0.z;
+                    if(k == 1u)
+                        NwbPhysicsResolveSixDofSwingAxisLimits(swingMode, swingHdr.y, axisMotion, axisLo, axisHi);
+                    else if(k == 2u)
+                        NwbPhysicsResolveSixDofSwingAxisLimits(swingMode, swingHdr.z, axisMotion, axisLo, axisHi);
+                    const VectorSingle axis = axes[k];
+                    const f32 p = angErrs[k];
+                    if(axisMotion == 2u)
+                        angErr += axis * p;
+                    else if(axisMotion == 1u && axisLo <= axisHi){
+                        if(p < axisLo)
+                            angErr += axis * (p - axisLo);
+                        else if(p > axisHi)
+                            angErr += axis * (p - axisHi);
+                    }
+                }
+                VectorSingle swingDir = VectorSingle(0.0f);
+                f32 swingViol = 0.0f;
+                if(NwbPhysicsComputeSixDofConeSwingAxisAndViolation(e1, e2, swingVec, swingY, swingZ, swingMode, swingHdr.y, swingHdr.z, swingDir, swingViol))
+                    angErr += swingDir * swingViol;
+            }
+        }
+
+        const f32 angMag = Length(angErr.xyz);
+        if(angMag > projAngTol){
+            VectorSingle invIA0 = VectorSingle(0.0f);
+            f32x2u invIA1 = f32x2u(0.0f);
+            VectorSingle invIB0 = VectorSingle(0.0f);
+            f32x2u invIB1 = f32x2u(0.0f);
+            NwbPhysicsLoadScaledJointInvInertias(bodySimSlot, indexA, indexB, flagsA, flagsB, f32x2u(inertiaSwingRatio.x, inertiaSwingRatio.y), invIA0, invIA1, invIB0, invIB1);
+            const VectorSingle angDir = angErr * (1.0f / angMag);
+            const VectorSingle iaAx = NwbPhysicsMulSymmetric3(invIA0, invIA1, angDir);
+            const VectorSingle ibAx = NwbPhysicsMulSymmetric3(invIB0, invIB1, angDir);
+            const f32 kAng = Dot(angDir.xyz, (iaAx + ibAx).xyz);
+            if(kAng > 1.0e-12f){
+                const f32 thetaScale = angMag / kAng;
+                if(isDynA){
+                    const VectorSingle wCorrA = NwbPhysicsApplyAngularLocks(iaAx * thetaScale, flagsA);
+                    deltaRotA = NwbPhysicsIntegrateDeltaQuat(deltaRotA, wCorrA, 1.0f);
+                    dirtyA = true;
+                }
+                if(isDynB){
+                    const VectorSingle wCorrB = NwbPhysicsApplyAngularLocks(ibAx * (-thetaScale), flagsB);
+                    deltaRotB = NwbPhysicsIntegrateDeltaQuat(deltaRotB, wCorrB, 1.0f);
+                    dirtyB = true;
+                }
+            }
+        }
+    }
+
+    if(dirtyA)
+        NwbPhysicsWriteBodyDeltaPose(bodyStateSlot, indexA, deltaPosA, deltaRotA);
+    if(dirtyB)
+        NwbPhysicsWriteBodyDeltaPose(bodyStateSlot, indexB, deltaPosB, deltaRotB);
+    return dirtyA || dirtyB;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

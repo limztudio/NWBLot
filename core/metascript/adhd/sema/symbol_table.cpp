@@ -6,6 +6,8 @@
 #include <core/metascript/adhd/ast/operator_semantics.h>
 
 #include "symbol_table.h"
+
+#include <core/metascript/adhd/shader_metadata.h>
 #include "type_substitution.h"
 #include "type_comparator.h"
 #include "callable_overload_selector.h"
@@ -258,6 +260,16 @@ b8 SymbolTable::build(TranslationUnit& unit, MVector<ParseError>& errors){
         }
     }
 
+    m_shaderGlobalMap.reserve(unit.shaderGlobals.size());
+    for(ShaderGlobalDecl* sg : unit.shaderGlobals){
+        if(!sg)
+            continue;
+        if(m_globalConstantMap.find(sg->name) != m_globalConstantMap.end() || !m_shaderGlobalMap.emplace(sg->name, sg).second){
+            ReportAdhdDiagnostic(m_arena, errors, sg->span, "duplicate file-level 'const' or shader global name");
+            ok = false;
+        }
+    }
+
     return ok;
 }
 
@@ -295,6 +307,16 @@ MethodDecl* SymbolTable::findFreeFunction(const MStringView name, const usize* p
     return bestMatch;
 }
 
+void SymbolTable::collectFreeFunctionOverloads(const MStringView name, MVector<MethodDecl*>& outMethods)const{
+    const auto it = m_freeFunctionHead.find(name);
+    if(it == m_freeFunctionHead.end())
+        return;
+    for(usize idx = it->second; idx != s_InvalidFreeFunctionIndex; idx = m_freeFunctionNext[idx]){
+        if(m_freeFunctions[idx])
+            outMethods.push_back(m_freeFunctions[idx]);
+    }
+}
+
 const MethodDecl* SymbolTable::findUniqueFreeFunction(const MStringView name, b8& outAmbiguous)const noexcept{
     outAmbiguous = false;
     const auto it = m_freeFunctionHead.find(name);
@@ -324,6 +346,46 @@ const MethodDecl* SymbolTable::findUniqueFreeFunction(const MStringView name, b8
 Stmt* SymbolTable::findGlobalConstant(const MStringView name)const noexcept{
     const auto it = m_globalConstantMap.find(name);
     return (it != m_globalConstantMap.end()) ? it->second : nullptr;
+}
+
+ShaderGlobalDecl* SymbolTable::findShaderGlobal(const MStringView name)const noexcept{
+    const auto it = m_shaderGlobalMap.find(name);
+    return (it != m_shaderGlobalMap.end()) ? it->second : nullptr;
+}
+
+b8 SymbolTable::IsShaderEntrypoint(const MethodDecl& method)noexcept{
+    return !method.shaderStage.empty() || method.isGpuKernel;
+}
+
+b8 SymbolTable::IsValidShaderStageName(const MStringView stage)noexcept{
+    return ShaderMetadataExtractor::IsValidStageName(stage);
+}
+
+b8 SymbolTable::IsShaderWritableResourceType(const MStringView baseTypeName, const TypeRef* const typeRef)noexcept{
+    if(baseTypeName == "RWStructuredBuffer"
+        || baseTypeName == "RWByteAddressBuffer"
+        || baseTypeName == "RWTexture2D"
+        || baseTypeName == "RWTexture2DArray"
+        || baseTypeName == "RWTexture3D"
+        || baseTypeName == "OutputVertices"
+        || baseTypeName == "OutputIndices"
+        || baseTypeName == "OutputPrimitives"){
+        return true;
+    }
+    if(baseTypeName == "UnboundedArray" && typeRef && !typeRef->templateArgs.empty() && typeRef->templateArgs[0].type){
+        const TypeRef* inner = typeRef->templateArgs[0].type;
+        return IsShaderWritableResourceType(inner->name, inner);
+    }
+    return false;
+}
+
+b8 SymbolTable::IsShaderOpaqueHandleType(const MStringView baseTypeName)noexcept{
+    if(baseTypeName.empty())
+        return false;
+    return IsShaderOnlyBuiltinType(baseTypeName)
+        && !BuiltinTypeSemantics::IsScalarType(baseTypeName)
+        && !IsUnalignedVectorType(baseTypeName)
+        && baseTypeName != "RayDesc";
 }
 
 b8 SymbolTable::hasMultipleFreeFunctions(const MStringView name)const noexcept{

@@ -1,0 +1,24 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderShadowResolveStageWavelet = 1u;
+const u32 s_ShaderShadowResolveStageUpsample = 2u;
+
+const u32 s_ShaderShadowResolveGroupSize = 8u;
+
+const u32 s_ShaderShadowResolveChannelsScalar = 1u;
+const u32 s_ShaderShadowResolveChannelsRgb = 3u;
+const u32 s_ShaderShadowResolveChannelsCombined = 4u;
+
+const u32 s_ShaderShadowResolvePassCount = 1u;
+
+const u32 s_ShaderShadowResolveTransparentPassCount = 1u;
+
+const u32 s_ShaderShadowResolveLdsMaxStep = 1u;
+const u32 s_ShaderShadowResolveTileSide = s_ShaderShadowResolveGroupSize + 4u * s_ShaderShadowResolveLdsMaxStep;
+const u32 s_ShaderShadowResolveTileTexels = s_ShaderShadowResolveTileSide * s_ShaderShadowResolveTileSide;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

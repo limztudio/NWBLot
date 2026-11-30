@@ -1,0 +1,160 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "binding_slots.adhd"
+#include "impl/ecs_render/scene/shaders/binding_slots.adhd"
+#include "impl/ecs_render/mesh/shaders/runtime_constants.adhd"
+#include "impl/ecs_render/refraction/shaders/ior.adhd"
+#include "common.adhd"
+#include "impl/ecs_render/scene/shaders/lighting.adhd"
+#include "impl/ecs_render/mesh/shaders/gbuffer_io.adhd"
+#include "material_context_authoring.adhd"
+#include "impl/ecs_render/mesh/shaders/material_typed_accessors.adhd"
+#include "impl/ecs_render/mesh/shaders/surface.adhd"
+#include "impl/ecs_render/deferred/shaders/bxdf_surface.adhd"
+#include "accumulate_transmittance.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorHalf NwbDeferredBxdfLightTransmittance(in i32x2u pixel, in u32 lightIndex){
+    return VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
+}
+
+VectorHalf NwbDeferredBxdfCausticIrradiance(in i32x2u pixel){
+    return VectorHalf(0.0h, 0.0h, 0.0h, 0.0h);
+}
+
+u32 NwbDeferredSceneLightCount(){
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbAvboitDeferredBindlessResources();
+    return NwbSceneLightCount(resources.avboitSlots.z);
+}
+
+NwbSceneLight NwbDeferredSceneLight(in u32 lightIndex){
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbAvboitDeferredBindlessResources();
+    return NwbHeapSceneLights(resources.avboitSlots.w)[lightIndex];
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "deferred/generated/bxdf_dispatch.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+type NwbAvboitAccumulatePixelInput = NwbMeshPixelInput;
+
+class NwbAvboitAccumulatePixelOutput{
+    [vk_location(s_ShaderAvboitAccumColorLocation), semantic("SV_Target0")] public f32x4 accumColor = f32x4(0.0f);
+    [vk_location(s_ShaderAvboitAccumExtinctionLocation), semantic("SV_Target1")] public f32x4 accumExtinction = f32x4(0.0f);
+    [vk_location(s_ShaderAvboitAccumForegroundColorLocation), semantic("SV_Target2")] public f32x4 foregroundColor = f32x4(0.0f);
+    [vk_location(s_ShaderAvboitAccumForegroundExtinctionLocation), semantic("SV_Target3")] public f32x4 foregroundExtinction = f32x4(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMaterialSurfaceProvider>(in TProvider provider, in NwbAvboitAccumulatePixelInput input){
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbAvboitDeferredBindlessResources();
+    const NwbMeshMaterialContext materialContext = NwbAvboitMaterialContext();
+    const b8 refractionCapture = NwbAvboitRefractionCapture();
+    const i32x3u fullTexel = i32x3u(cast<i32>(input.position.x), cast<i32>(input.position.y), 0);
+    f32 refractionDepth = s_SceneBackgroundDepth;
+    if(refractionCapture){
+        const f32 opaqueDepth = NwbHeapSampledImage2D(resources.gbufferSlots.w).Load(fullTexel).x;
+        if(input.position.z > opaqueDepth)
+            discard;
+    }
+    else if(NwbAvboitRefractionEnabled()){
+        refractionDepth = NwbHeapSampledImage2D(resources.refractionSlots0.x).Load(fullTexel).x;
+        if(refractionDepth < s_SceneBackgroundDepth){
+            const f32x4 idSample = NwbHeapSampledImage2D(resources.refractionSlots1.w).Load(fullTexel);
+            const u32 primaryEntityId = NwbAvboitUnpackRefractionEntityId(f32x2u(idSample.x, idSample.y));
+            if(primaryEntityId == NwbAvboitLoadMeshInstance(materialContext).entityId)
+                discard;
+        }
+    }
+
+    const NwbMeshSurfaceInputs surfaceInputs = NwbAvboitSurfaceInputs(input, materialContext);
+#if NWB_CSG_ENABLED
+    if(NwbAvboitCsgPixelDiscard(VectorSingle(input.position), VectorSingle(input.worldPosition)))
+        discard;
+#endif
+
+    const NwbMeshSurface surface = provider.evaluate(surfaceInputs);
+
+    const f16 alpha = Clamp(surface.renderCoverage, 0.0h, 1.0h);
+    const VectorSingle surfaceNormal = NwbSafeNormalize(VectorSingle(surface.normal.x, surface.normal.y, surface.normal.z, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+
+    if(refractionCapture){
+        const f32 ior = cast<f32>(surface.refractionIor);
+        if(!NwbRefractionIorEligible(ior))
+            discard;
+
+        NwbAvboitAccumulatePixelOutput capture;
+        capture.accumColor = f32x4(surfaceNormal.x, surfaceNormal.y, surfaceNormal.z, ior);
+        const VectorHalf absorptionTint = Clamp(VectorHalf(surface.shadowAbsorptionTint.x, surface.shadowAbsorptionTint.y, surface.shadowAbsorptionTint.z, 0.0h), VectorHalf(0.0h), VectorHalf(1.0h));
+        capture.accumExtinction = f32x4(cast<f32>(absorptionTint.x), cast<f32>(absorptionTint.y), cast<f32>(absorptionTint.z), cast<f32>(alpha));
+#if NWB_CSG_ENABLED
+        const b8 frontBoundary = false;
+#else
+        const b8 frontBoundary = input.frontFace;
+#endif
+        const f32x2u identity = NwbAvboitPackRefractionIdentity(NwbAvboitLoadMeshInstance(materialContext).entityId, frontBoundary);
+        capture.foregroundColor = f32x4(identity.x, identity.y, 0.0f, 0.0f);
+        const VectorHalf reflection = VectorHalf(NwbPackMeshSurfaceReflection(VectorHalf(surface.specularF0.x, surface.specularF0.y, surface.specularF0.z, 0.0h), surface.roughness));
+        capture.foregroundExtinction = f32x4(cast<f32>(reflection.x), cast<f32>(reflection.y), cast<f32>(reflection.z), cast<f32>(reflection.w));
+        return capture;
+    }
+
+    if(alpha <= 0.0h)
+        discard;
+    const f16 volumeTransmittance = NwbAvboitLinearBiasedTransmittance(f32x2u(input.position.x, input.position.y), input.position.z);
+    const f16 weightedAlpha = alpha * volumeTransmittance;
+
+    VectorHalf shadedColor = VectorHalf(0.0h);
+    if(weightedAlpha > 0.0h){
+        const VectorSingle worldPosition = VectorSingle(input.worldPosition.x, input.worldPosition.y, input.worldPosition.z, 0.0f);
+        const VectorSingle cameraPosition = NwbSceneCameraPosition(resources.avboitSlots.z);
+        const VectorSingle viewVector = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - worldPosition, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        const VectorHalf indirect = NwbBxdfIndirectIrradiance(worldPosition, surfaceNormal);
+
+        NwbBxdfSurface bxdfSurface;
+        bxdfSurface.baseColor = f16x4(surface.albedo.x, surface.albedo.y, surface.albedo.z, 0.0h);
+        bxdfSurface.normal = f32x4(surfaceNormal.x, surfaceNormal.y, surfaceNormal.z, 0.0f);
+        bxdfSurface.worldPosition = f32x4(worldPosition.x, worldPosition.y, worldPosition.z, 0.0f);
+        bxdfSurface.viewVector = f32x4(viewVector.x, viewVector.y, viewVector.z, 0.0f);
+        bxdfSurface.shadingModel = materialContext.shadingModelId;
+        bxdfSurface.param0 = surface.param0;
+        bxdfSurface.param1 = surface.param1;
+        bxdfSurface.isBackground = false;
+        bxdfSurface.indirectIrradiance = f16x4(indirect.x, indirect.y, indirect.z, 0.0h);
+
+        const VectorHalf resolvedColor = NwbDeferredDispatchBxdf(bxdfSurface.shadingModel, bxdfSurface, i32x2u(-1, -1));
+        shadedColor = Max(VectorHalf(resolvedColor.xyz, 0.0h), VectorHalf(0.0h));
+    }
+
+    const VectorHalf premultipliedColor = shadedColor * weightedAlpha;
+    NwbAvboitAccumulatePixelOutput output;
+    output.accumColor = f32x4(cast<f32>(premultipliedColor.x), cast<f32>(premultipliedColor.y), cast<f32>(premultipliedColor.z), cast<f32>(weightedAlpha));
+    output.accumExtinction = f32x4(NwbAvboitExtinctionFromAlpha(alpha), 0.0f, 0.0f, 0.0f);
+    output.foregroundColor = f32x4(0.0f);
+    output.foregroundExtinction = f32x4(0.0f);
+    if(refractionDepth < s_SceneBackgroundDepth && input.position.z < refractionDepth){
+        output.foregroundColor = output.accumColor;
+        output.foregroundExtinction = output.accumExtinction;
+        output.accumColor = f32x4(0.0f);
+        output.accumExtinction = f32x4(0.0f);
+    }
+    return output;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -2,10 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/gi/shaders/surfel/surfel_binding_slots.adhd>
+#include <impl/ecs_render/gi/shaders/surfel/surfel_coverage.adhd>
+#include <impl/ecs_render/gi/shaders/surfel/surfel_hash.adhd>
+#include <impl/ecs_render/gi/shaders/surfel/surfel_spawn_policy.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/memory.adhd>
 #include <tests/common/value_storage.adhd>
-#include <tests/unit/ecs_graphics/surfel_shader_types.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
 #include <impl/ecs_render/gi/lifecycle_types.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
@@ -25,29 +28,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<tests/unit/ecs_graphics/surfel_shader_host.h>"), cpp_name("::NWB::Tests::SurfelShaderHost::nwbSurfelGatherCoverage")]
-extern f32 nwbSurfelGatherCoverage(in f32 totalWeight);
-[cpp_header("<tests/unit/ecs_graphics/surfel_shader_host.h>"), cpp_name("::NWB::Tests::SurfelShaderHost::nwbSurfelUpsampleNormalCompatible")]
-extern b8 nwbSurfelUpsampleNormalCompatible(in f32 normalDot);
-[cpp_header("<tests/unit/ecs_graphics/surfel_shader_host.h>"), cpp_name("::NWB::Tests::SurfelShaderHost::nwbSurfelUpsampleGeometryWeight")]
-extern f32 nwbSurfelUpsampleGeometryWeight(in f32 bilinearWeight, in f32 distanceSquared, in f32 inverseWeight);
-[cpp_header("<tests/unit/ecs_graphics/surfel_shader_host.h>"), cpp_name("::NWB::Tests::SurfelShaderHost::nwbSurfelUpsampleCoveredWeight")]
-extern f32 nwbSurfelUpsampleCoveredWeight(in f32 weight, in f32 coverage);
-[cpp_header("<tests/unit/ecs_graphics/surfel_shader_host.h>"), cpp_name("::NWB::Tests::SurfelShaderHost::nwbSurfelUpsampleFinalize")]
-extern SurfelCoverageFloat4 nwbSurfelUpsampleFinalize(in SurfelCoverageFloat3 color, in f32 coveredWeight, in f32 compatibleWeight);
-[cpp_header("<tests/unit/ecs_graphics/surfel_shader_host.h>"), cpp_name("::NWB::Tests::SurfelShaderHost::nwbSurfelCellCoord")]
-extern SurfelHashInt3 nwbSurfelCellCoord(in f32x3u position, in f32 cellSize);
-[cpp_header("<tests/unit/ecs_graphics/surfel_shader_host.h>"), cpp_name("::NWB::Tests::SurfelShaderHost::nwbSurfelSameCell")]
-extern b8 nwbSurfelSameCell(in SurfelHashInt3 owner, in SurfelHashInt3 visited);
-[cpp_header("<tests/unit/ecs_graphics/surfel_shader_host.h>"), cpp_name("::NWB::Tests::SurfelShaderHost::nwbSurfelHashCell")]
-extern u32 nwbSurfelHashCell(in SurfelHashInt3 cell, in u32 count);
-[cpp_header("<tests/unit/ecs_graphics/surfel_shader_host.h>"), cpp_name("::NWB::Tests::SurfelShaderHost::nwbSurfelSpawnCoversCandidate")]
-extern b8 nwbSurfelSpawnCoversCandidate(in b8 sameCell, in f32 alignment, in f32 distanceSquared, in f32 planeDistance, in f32 radius, in f32 normalBias);
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_GATHER_FULL_COVERAGE_WEIGHT")]
-extern const f32 s_TestSurfelGatherFullCoverageWeight;
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_UPSAMPLE_NORMAL_GATE")]
-extern const f32 s_TestSurfelUpsampleNormalGate;
 
 type CommandQueueEnum = CommandQueue;
 type TransparentShadowSamplingEnum = TransparentShadowSampling;
@@ -185,11 +165,11 @@ class ShadowPacketPlan{
 class SurfelFieldRecord{
     public f32x3u position;
     public f32 radiance;
-    public SurfelHashInt3 cell;
+    public i32x3u cell;
     public SurfelFieldRecord(in f32x3u position, in f32 radiance){
         this.position = position;
         this.radiance = radiance;
-        this.cell = nwbSurfelCellCoord(position, s_ShaderSurfelCellSize);
+        this.cell = NwbSurfelCellCoord(VectorSingle(position.x, position.y, position.z, 0.0f), s_ShaderSurfelCellSize);
     }
 }
 
@@ -217,20 +197,19 @@ QueueSubmissionToken MakeQueueToken(in u64 value, in u16 physicalQueueIndex, in 
 
 f32 GatherBoundaryValue(in VectorSingle position, in b8 validateCell){
     const VectorSingle biasedPositionVec = position + VectorSingle(0.0f, 0.0f, 0.05f, 0.0f);
-    const f32x3u biasedPosition = f32x3u(biasedPositionVec);
-    const SurfelHashInt3 baseCell = nwbSurfelCellCoord(biasedPosition, s_ShaderSurfelCellSize);
+    const i32x3u baseCell = NwbSurfelCellCoord(biasedPositionVec, s_ShaderSurfelCellSize);
     const Array<SurfelFieldRecord, 2> records(SurfelFieldRecord(f32x3u(0.61f, 0.61f, 0.0f), 1.0f), SurfelFieldRecord(f32x3u(1.21f, 0.61f, 0.0f), 0.0f));
     f32 irradiance = 0.0f;
     f32 totalWeight = 0.0f;
     for(i32 z = -2; z <= 2; ++z)
     for(i32 y = -2; y <= 2; ++y)
     for(i32 x = -2; x <= 2; ++x){
-        const SurfelHashInt3 visitedCell(baseCell.x + x, baseCell.y + y, baseCell.z + z);
-        const u32 visitedBucket = nwbSurfelHashCell(visitedCell, s_ShaderSurfelHashCellCount);
+        const i32x3u visitedCell(baseCell.x + x, baseCell.y + y, baseCell.z + z);
+        const u32 visitedBucket = NwbSurfelHashCell(visitedCell, s_ShaderSurfelHashCellCount);
         for(in SurfelFieldRecord record : records){
-            if(nwbSurfelHashCell(record.cell, s_ShaderSurfelHashCellCount) != visitedBucket)
+            if(NwbSurfelHashCell(record.cell, s_ShaderSurfelHashCellCount) != visitedBucket)
                 continue;
-            if(validateCell && !nwbSurfelSameCell(record.cell, visitedCell))
+            if(validateCell && !NwbSurfelSameCell(record.cell, visitedCell))
                 continue;
             const VectorSingle delta = biasedPositionVec - VectorSingle(record.position.x, record.position.y, record.position.z, 0.0f);
             const f32 distance = VectorSqrt(Vector3LengthSq(delta)).x;
@@ -254,7 +233,7 @@ void VerifyShadowMaterialContext_TypedByteCountPreservesAlignmentAndWrapping(){
 
 void CaptureShadowMaterialContextBytes(
     in ShadowMaterialContextPolicy policy,
-    in Span<NwbRtInstanceMaterialGpu> materials,
+    in Span<NwbRtInstanceMaterial> materials,
     in Span<InstanceGpuData> instances,
     in Span<u8> typed,
     mut Vector<u8> materialBytes,
@@ -303,7 +282,7 @@ void VerifyShadowMaterialContext_RetainedPayloadUsesActualInstanceStrideAndRejec
     const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
     {
         const ShadowMaterialContextPolicy policy = ShadowMaterialContextPolicy();
-        const Array<NwbRtInstanceMaterialGpu, 2> materials = Array<NwbRtInstanceMaterialGpu, 2>();
+        const Array<NwbRtInstanceMaterial, 2> materials = Array<NwbRtInstanceMaterial, 2>();
         const Array<InstanceGpuData, 2> instances = Array<InstanceGpuData, 2>();
         Array<u8, 4> typed = Array<u8, 4>();
         typed[0u] = 1u;
@@ -753,43 +732,43 @@ void VerifySoftwareTransparentSampling_EveryLightInputAndSlotOrderInvalidatesTru
 }
 
 void VerifySurfelCoverage_EmptyAndSaturatedGatherCoverageStayWithinEndpoints(){
-    const f32 full = s_TestSurfelGatherFullCoverageWeight;
+    const f32 full = s_ShaderSurfelGatherFullCoverageWeight;
     ASSERT_GT(full, 0.0f);
-    EXPECT_FLOAT_EQ(nwbSurfelGatherCoverage(0.0f), 0.0f);
-    EXPECT_FLOAT_EQ(nwbSurfelGatherCoverage(full), 1.0f);
-    EXPECT_FLOAT_EQ(nwbSurfelGatherCoverage(full * 2.0f), 1.0f);
+    EXPECT_FLOAT_EQ(NwbSurfelGatherCoverage(0.0f), 0.0f);
+    EXPECT_FLOAT_EQ(NwbSurfelGatherCoverage(full), 1.0f);
+    EXPECT_FLOAT_EQ(NwbSurfelGatherCoverage(full * 2.0f), 1.0f);
 }
 
 void VerifySurfelCoverage_UpsampleRejectsIncompatibleNormalsAndDistantGeometry(){
-    const f32 gate = s_TestSurfelUpsampleNormalGate;
-    EXPECT_TRUE(nwbSurfelUpsampleNormalCompatible(gate));
-    EXPECT_FALSE(nwbSurfelUpsampleNormalCompatible(gate - 0.01f));
-    EXPECT_FALSE(nwbSurfelUpsampleNormalCompatible(0.0f));
+    const f32 gate = s_ShaderSurfelUpsampleNormalGate;
+    EXPECT_TRUE(NwbSurfelUpsampleNormalCompatible(gate));
+    EXPECT_FALSE(NwbSurfelUpsampleNormalCompatible(gate - 0.01f));
+    EXPECT_FALSE(NwbSurfelUpsampleNormalCompatible(0.0f));
 
-    EXPECT_FLOAT_EQ(nwbSurfelUpsampleGeometryWeight(0.25f, 0.0f, 2.0f), 0.25f);
-    EXPECT_LT(nwbSurfelUpsampleGeometryWeight(0.25f, 4.0f, 2.0f), 0.001f);
+    EXPECT_FLOAT_EQ(NwbSurfelUpsampleGeometryWeight(0.25f, 0.0f, 2.0f), 0.25f);
+    EXPECT_LT(NwbSurfelUpsampleGeometryWeight(0.25f, 4.0f, 2.0f), 0.001f);
 }
 
 void VerifySurfelCoverage_MissingAndPartialTapsRetainFractionalAlpha(){
-    const f32 weight = nwbSurfelUpsampleGeometryWeight(0.25f, 0.0f, 1.0f);
-    const f32 partial = nwbSurfelUpsampleCoveredWeight(weight, 0.5f);
-    const f32 full = nwbSurfelUpsampleCoveredWeight(weight, 1.0f);
+    const f32 weight = NwbSurfelUpsampleGeometryWeight(0.25f, 0.0f, 1.0f);
+    const f32 partial = NwbSurfelUpsampleCoveredWeight(weight, 0.5f);
+    const f32 full = NwbSurfelUpsampleCoveredWeight(weight, 1.0f);
     EXPECT_FLOAT_EQ(partial, 0.125f);
     EXPECT_FLOAT_EQ(full, 0.25f);
 
-    const SurfelCoverageFloat4 result = nwbSurfelUpsampleFinalize(SurfelCoverageFloat3(0.5f, 0.25f, 0.125f), full, weight * 2.0f);
+    const f32x4 result = NwbSurfelUpsampleFinalize(VectorSingle(0.5f, 0.25f, 0.125f, 0.0f), full, weight * 2.0f);
     EXPECT_FLOAT_EQ(result.x, 2.0f);
     EXPECT_FLOAT_EQ(result.y, 1.0f);
     EXPECT_FLOAT_EQ(result.z, 0.5f);
     EXPECT_FLOAT_EQ(result.w, 0.5f);
 
-    const SurfelCoverageFloat4 partialOnly = nwbSurfelUpsampleFinalize(SurfelCoverageFloat3(0.125f, 0.0f, 0.0f), partial, weight);
+    const f32x4 partialOnly = NwbSurfelUpsampleFinalize(VectorSingle(0.125f, 0.0f, 0.0f, 0.0f), partial, weight);
     EXPECT_FLOAT_EQ(partialOnly.x, 1.0f);
     EXPECT_FLOAT_EQ(partialOnly.w, 0.5f);
 }
 
 void VerifySurfelCoverage_EmptyUpsampleWeightRemainsFiniteAndZero(){
-    const SurfelCoverageFloat4 empty = nwbSurfelUpsampleFinalize(SurfelCoverageFloat3(0.0f), 0.0f, 1.0f);
+    const f32x4 empty = NwbSurfelUpsampleFinalize(VectorSingle(0.0f), 0.0f, 1.0f);
     EXPECT_FLOAT_EQ(empty.x, 0.0f);
     EXPECT_FLOAT_EQ(empty.y, 0.0f);
     EXPECT_FLOAT_EQ(empty.z, 0.0f);
@@ -910,27 +889,27 @@ void VerifySurfelGiQualitySettings_EmptyAndLargestExtentsDoNotWrapTheReducedSize
 }
 
 void VerifySurfelHash_SymmetricHashCollisionAdmitsEachResidentCellOnce(){
-    const SurfelHashInt3 negative = SurfelHashInt3(-1, -1, 0);
-    const SurfelHashInt3 positive = SurfelHashInt3(1, 1, 0);
-    ASSERT_EQ(nwbSurfelHashCell(negative, s_ShaderSurfelHashCellCount), nwbSurfelHashCell(positive, s_ShaderSurfelHashCellCount));
-    Array<f32x3u, 2> residents = Array<f32x3u, 2>();
-    residents[0u] = f32x3u(-0.01f, -0.01f, 0.0f);
-    residents[1u] = f32x3u(0.61f, 0.61f, 0.0f);
-    Array<SurfelHashInt3, 2> residentCells = Array<SurfelHashInt3, 2>();
-    residentCells[0u] = nwbSurfelCellCoord(residents[0u], s_ShaderSurfelCellSize);
-    residentCells[1u] = nwbSurfelCellCoord(residents[1u], s_ShaderSurfelCellSize);
+    const i32x3u negative = i32x3u(-1, -1, 0);
+    const i32x3u positive = i32x3u(1, 1, 0);
+    ASSERT_EQ(NwbSurfelHashCell(negative, s_ShaderSurfelHashCellCount), NwbSurfelHashCell(positive, s_ShaderSurfelHashCellCount));
+    Array<f32x4, 2> residents = Array<f32x4, 2>();
+    residents[0u] = f32x4(-0.01f, -0.01f, 0.0f, 0.0f);
+    residents[1u] = f32x4(0.61f, 0.61f, 0.0f, 0.0f);
+    Array<i32x3u, 2> residentCells = Array<i32x3u, 2>();
+    residentCells[0u] = NwbSurfelCellCoord(VectorSingle(residents[0u]), s_ShaderSurfelCellSize);
+    residentCells[1u] = NwbSurfelCellCoord(VectorSingle(residents[1u]), s_ShaderSurfelCellSize);
     Array<u32, 2> bucketVisits = Array<u32, 2>();
     Array<u32, 2> admittedVisits = Array<u32, 2>();
     for(i32 z = -2; z <= 2; ++z){
         for(i32 y = -2; y <= 2; ++y){
             for(i32 x = -2; x <= 2; ++x){
-                const SurfelHashInt3 visitedCell = SurfelHashInt3(x, y, z);
-                const u32 visitedBucket = nwbSurfelHashCell(visitedCell, s_ShaderSurfelHashCellCount);
+                const i32x3u visitedCell = i32x3u(x, y, z);
+                const u32 visitedBucket = NwbSurfelHashCell(visitedCell, s_ShaderSurfelHashCellCount);
                 for(usize index = 0u; index < 2u; ++index){
-                    if(nwbSurfelHashCell(residentCells[index], s_ShaderSurfelHashCellCount) != visitedBucket)
+                    if(NwbSurfelHashCell(residentCells[index], s_ShaderSurfelHashCellCount) != visitedBucket)
                         continue;
                     ++bucketVisits[index];
-                    if(nwbSurfelSameCell(residentCells[index], visitedCell))
+                    if(NwbSurfelSameCell(residentCells[index], visitedCell))
                         ++admittedVisits[index];
                 }
             }
@@ -945,38 +924,36 @@ void VerifySurfelHash_SymmetricHashCollisionAdmitsEachResidentCellOnce(){
 void VerifySurfelHash_NeighborCellBoundaryPreservesTheNormalizedField(){
     const VectorSingle beforeVec(1.2f - 1e-6f, 0.61f, 0.0f, 0.0f);
     const VectorSingle afterVec(1.2f + 1e-6f, 0.61f, 0.0f, 0.0f);
-    const f32x3u before = f32x3u(beforeVec);
-    const f32x3u after = f32x3u(afterVec);
-    ASSERT_EQ(nwbSurfelCellCoord(before, s_ShaderSurfelCellSize).x, 1);
-    ASSERT_EQ(nwbSurfelCellCoord(after, s_ShaderSurfelCellSize).x, 2);
+    ASSERT_EQ(NwbSurfelCellCoord(beforeVec, s_ShaderSurfelCellSize).x, 1);
+    ASSERT_EQ(NwbSurfelCellCoord(afterVec, s_ShaderSurfelCellSize).x, 2);
     EXPECT_GT(VectorAbs(VectorSingle(GatherBoundaryValue(beforeVec, false) - GatherBoundaryValue(afterVec, false))).x, 0.1f);
     EXPECT_NEAR(GatherBoundaryValue(beforeVec, true), GatherBoundaryValue(afterVec, true), 1e-5f);
 }
 
 void VerifySurfelHash_CollidingDistantCellsRetainUpperCoordinateBits(){
-    const SurfelHashInt3 nearCell = SurfelHashInt3(1, -1, 0);
-    const SurfelHashInt3 distantCell = SurfelHashInt3(1 + cast<i32>(s_ShaderSurfelHashCellCount), -1, 0);
-    ASSERT_EQ(nwbSurfelHashCell(nearCell, s_ShaderSurfelHashCellCount), nwbSurfelHashCell(distantCell, s_ShaderSurfelHashCellCount));
-    EXPECT_FALSE(nwbSurfelSameCell(distantCell, nearCell));
-    EXPECT_FALSE(nwbSurfelSameCell(nearCell, distantCell));
+    const i32x3u nearCell = i32x3u(1, -1, 0);
+    const i32x3u distantCell = i32x3u(1 + cast<i32>(s_ShaderSurfelHashCellCount), -1, 0);
+    ASSERT_EQ(NwbSurfelHashCell(nearCell, s_ShaderSurfelHashCellCount), NwbSurfelHashCell(distantCell, s_ShaderSurfelHashCellCount));
+    EXPECT_FALSE(NwbSurfelSameCell(distantCell, nearCell));
+    EXPECT_FALSE(NwbSurfelSameCell(nearCell, distantCell));
 }
 
 void VerifySurfelSpawnPolicy_PerpendicularSurfaceInTheSameCellNeedsItsOwnSurfel(){
     const f32 radius = 0.9f;
     const f32 normalBias = 0.05f;
-    EXPECT_FALSE(nwbSurfelSpawnCoversCandidate(true, 0.0f, 0.1f * 0.1f, 0.0f, radius, normalBias));
-    EXPECT_FALSE(nwbSurfelSpawnCoversCandidate(true, 0.8f, 0.1f * 0.1f, 0.0f, radius, normalBias));
+    EXPECT_FALSE(NwbSurfelSpawnCoversCandidate(true, 0.0f, 0.1f * 0.1f, 0.0f, radius, normalBias));
+    EXPECT_FALSE(NwbSurfelSpawnCoversCandidate(true, 0.8f, 0.1f * 0.1f, 0.0f, radius, normalBias));
 }
 
 void VerifySurfelSpawnPolicy_DifferentCellsSharingAHashBucketDoNotDeduplicate(){
-    EXPECT_FALSE(nwbSurfelSpawnCoversCandidate(false, 1.0f, 0.0f, 0.0f, 0.9f, 0.05f));
+    EXPECT_FALSE(NwbSurfelSpawnCoversCandidate(false, 1.0f, 0.0f, 0.0f, 0.9f, 0.05f));
 }
 
 void VerifySurfelSpawnPolicy_DistantOrOffsetParallelSurfaceNeedsItsOwnSurfel(){
     const f32 radius = 0.9f;
     const f32 normalBias = 0.05f;
-    EXPECT_FALSE(nwbSurfelSpawnCoversCandidate(true, 1.0f, 0.8f * 0.8f, 0.0f, radius, normalBias));
-    EXPECT_FALSE(nwbSurfelSpawnCoversCandidate(true, 1.0f, 0.1f * 0.1f, 0.08f, radius, normalBias));
+    EXPECT_FALSE(NwbSurfelSpawnCoversCandidate(true, 1.0f, 0.8f * 0.8f, 0.0f, radius, normalBias));
+    EXPECT_FALSE(NwbSurfelSpawnCoversCandidate(true, 1.0f, 0.1f * 0.1f, 0.08f, radius, normalBias));
 }
 
 GpuTaskTimingKey MakeTaskTimingKey(in Name task, in CommandQueueEnum queue){

@@ -1,0 +1,16 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderMeshObjectVertexByteSize = 48u;
+const u32 s_ShaderMeshObjectVertexPositionByteOffset = 0u;
+const u32 s_ShaderMeshObjectVertexNormalByteOffset = 16u;
+const u32 s_ShaderMeshObjectVertexTangentByteOffset = 24u;
+const u32 s_ShaderMeshObjectVertexUv0ByteOffset = 32u;
+const u32 s_ShaderMeshObjectVertexColorByteOffset = 40u;
+const u32 s_ShaderMeshObjectSentinelVertexIndex = 0u;
+const u32 s_ShaderMeshObjectFirstVertexIndex = 1u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

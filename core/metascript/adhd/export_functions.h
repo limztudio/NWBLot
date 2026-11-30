@@ -92,16 +92,47 @@
 #define NWB_ADHD_EXPORT_SPECIAL_METHOD_SEMANTICS_AUTO_UNDEF
 #endif
 
+#ifndef NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD
+#define NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD(receiverTypeName, methodName, returnTypeName, returnsFirstTypeArg, isMutating)
+#define NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD_AUTO_UNDEF
+#endif
+
+#ifndef NWB_ADHD_EXPORT_SHADER_FUNCTION
+#define NWB_ADHD_EXPORT_SHADER_FUNCTION(adhdName, slangName, minArity, arity, returnRule, returnTypeName, arg0Rule, arg1Rule, arg2Rule, arg3Rule)
+#define NWB_ADHD_EXPORT_SHADER_FUNCTION_AUTO_UNDEF
+#endif
+
+#ifndef NWB_ADHD_EXPORT_SHADER_CONSTANT
+#define NWB_ADHD_EXPORT_SHADER_CONSTANT(adhdName, adhdTypeName)
+#define NWB_ADHD_EXPORT_SHADER_CONSTANT_AUTO_UNDEF
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 #include "export_global_functions.h"
 #include "export_core_functions.h"
+#include "export_shader_functions.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+#ifdef NWB_ADHD_EXPORT_SHADER_CONSTANT_AUTO_UNDEF
+#undef NWB_ADHD_EXPORT_SHADER_CONSTANT_AUTO_UNDEF
+#undef NWB_ADHD_EXPORT_SHADER_CONSTANT
+#endif
+
+#ifdef NWB_ADHD_EXPORT_SHADER_FUNCTION_AUTO_UNDEF
+#undef NWB_ADHD_EXPORT_SHADER_FUNCTION_AUTO_UNDEF
+#undef NWB_ADHD_EXPORT_SHADER_FUNCTION
+#endif
+
+#ifdef NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD_AUTO_UNDEF
+#undef NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD_AUTO_UNDEF
+#undef NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD
+#endif
 
 #ifdef NWB_ADHD_EXPORT_SPECIAL_METHOD_SEMANTICS_AUTO_UNDEF
 #undef NWB_ADHD_EXPORT_SPECIAL_METHOD_SEMANTICS_AUTO_UNDEF

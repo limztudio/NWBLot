@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/mesh/shaders/object_geometry_constants.adhd>
 #include <impl/ecs_render/material/material_internal.adhd>
 #include <impl/ecs_render/material/material_pass_draw_recorder.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
@@ -12,21 +13,7 @@
 #include <impl/ecs_render/kernel/renderer_constants_private.adhd>
 #include <impl/assets_graphics/mesh_subsystem.adhd>
 #include <impl/ecs_render/shader/shader_system.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_header("<impl/assets/graphics/mesh/object_geometry_constants.h>"), cpp_name("NWB_MESH_OBJECT_VERTEX_POSITION_BYTE_OFFSET")]
-extern const u32 s_ObjectVertexPositionOffset;
-[cpp_header("<impl/assets/graphics/mesh/object_geometry_constants.h>"), cpp_name("NWB_MESH_OBJECT_VERTEX_NORMAL_BYTE_OFFSET")]
-extern const u32 s_ObjectVertexNormalOffset;
-[cpp_header("<impl/assets/graphics/mesh/object_geometry_constants.h>"), cpp_name("NWB_MESH_OBJECT_VERTEX_TANGENT_BYTE_OFFSET")]
-extern const u32 s_ObjectVertexTangentOffset;
-[cpp_header("<impl/assets/graphics/mesh/object_geometry_constants.h>"), cpp_name("NWB_MESH_OBJECT_VERTEX_UV0_BYTE_OFFSET")]
-extern const u32 s_ObjectVertexUv0Offset;
-[cpp_header("<impl/assets/graphics/mesh/object_geometry_constants.h>"), cpp_name("NWB_MESH_OBJECT_VERTEX_COLOR_BYTE_OFFSET")]
-extern const u32 s_ObjectVertexColorOffset;
+#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -694,7 +681,7 @@ b8 RendererMaterialSystem::createObjectGeometryPipelineResources(mut MaterialPip
         return false;
     mut Device device = this.m_graphics.getDevice();
     if(!this.m_materialState.m_objectGeometryDecodePipeline.valid()){
-        if(!this.m_shaderSystem.loadShader<ComputeShader, MeshSubsystem>(lambda[](in MeshSubsystem s) -> AssetRef<ComputeShader>{ return s.objectDecodeCs; }, s_ShaderArchiveDefaultVariant,
+        if(!this.m_shaderSystem.loadShader<ComputeShader, MeshSubsystem>(s_ObjectDecodeCsShader, s_ShaderArchiveDefaultVariant,
             s_ObjectGeometryDecodeDebugName, this.m_materialState.m_objectGeometryDecodeShader))
             return false;
         const Expected<ComputePipelineHandle> pipeline = CreateHeapComputePipeline(device, this.m_materialState.m_objectGeometryDecodeShader, this.m_materialState.m_computeBindingLayout, false);
@@ -704,12 +691,12 @@ b8 RendererMaterialSystem::createObjectGeometryPipelineResources(mut MaterialPip
         }
         this.m_materialState.m_objectGeometryDecodePipeline = pipeline.value();
     }
-    if(!this.m_shaderSystem.loadShader<VertexShader, MeshSubsystem>(lambda[](in MeshSubsystem s) -> AssetRef<VertexShader>{ return s.objectVs; }, s_ShaderArchiveDefaultVariant, s_ObjectGeometryVsDebugName, resources.objectGeometryVertexShader))
+    if(!this.m_shaderSystem.loadShader<VertexShader, MeshSubsystem>(s_ObjectVsShader, s_ShaderArchiveDefaultVariant, s_ObjectGeometryVsDebugName, resources.objectGeometryVertexShader))
         return false;
     if(!this.m_materialState.m_objectGeometryInputLayout.valid()){
         Array<VertexAttributeDesc, s_ObjectGeometryVertexAttributeCount> attributes;
         const Array<Format, 5u> formats(Format::RGBA32_FLOAT, Format::RGBA16_FLOAT, Format::RGBA16_FLOAT, Format::RG32_FLOAT, Format::RGBA16_FLOAT);
-        const Array<u32, 5u> offsets(s_ObjectVertexPositionOffset, s_ObjectVertexNormalOffset, s_ObjectVertexTangentOffset, s_ObjectVertexUv0Offset, s_ObjectVertexColorOffset);
+        const Array<u32, 5u> offsets(s_ShaderMeshObjectVertexPositionByteOffset, s_ShaderMeshObjectVertexNormalByteOffset, s_ShaderMeshObjectVertexTangentByteOffset, s_ShaderMeshObjectVertexUv0ByteOffset, s_ShaderMeshObjectVertexColorByteOffset);
         const Array<Name, 5u> names(s_VertexAttributePositionName, s_VertexAttributeNormalName, s_VertexAttributeTangentName, s_VertexAttributeTexCoordName, s_VertexAttributeColorName);
         for(u32 index = 0u; index < LengthOf(attributes); ++index)
             attributes[index].setFormat(formats[index]).setBufferIndex(s_MeshEmulationVertexBufferIndex).setOffset(offsets[index]).setElementStride(cast<u32>(s_MeshObjectVertexByteSize)).setName(names[index]);

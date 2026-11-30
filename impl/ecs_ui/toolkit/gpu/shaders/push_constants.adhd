@@ -1,0 +1,43 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "binding_slots.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderUiPushConstantsByteSize = 48u;
+const u32 s_ShaderUiPushConstantsScaleByteOffset = 0u;
+const u32 s_ShaderUiPushConstantsTranslateByteOffset = 8u;
+const u32 s_ShaderUiPushConstantsTextureSlotByteOffset = 16u;
+const u32 s_ShaderUiPushConstantsSamplerSlotByteOffset = 20u;
+const u32 s_ShaderUiPushConstantsMaterialByteOffset = 24u;
+const u32 s_ShaderUiPushConstantsSdfChannelByteOffset = 28u;
+const u32 s_ShaderUiPushConstantsSdfSpreadByteOffset = 32u;
+const u32 s_ShaderUiPushConstantsEffectBufferSlotByteOffset = 36u;
+const u32 s_ShaderUiPushConstantsEffectOffsetByteOffset = 40u;
+const u32 s_ShaderUiPushConstantsClipMaskOffsetByteOffset = 44u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(4)]
+class NwbUiPushConstants{
+    public f32x2u scale = f32x2u(0.0f, 0.0f);
+    public f32x2u translate = f32x2u(0.0f, 0.0f);
+    public u32 textureSlot = s_ShaderUiInvalidHeapSlot;
+    public u32 samplerSlot = s_ShaderUiInvalidHeapSlot;
+    public u32 material = 0u;
+    public u32 sdfChannel = 0u;
+    public u32 sdfSpreadPixels = 0u;
+    public u32 effectBufferSlot = s_ShaderUiInvalidHeapSlot;
+    public u32 effectOffset = s_ShaderUiInvalidHeapSlot;
+    public u32 clipMaskOffset = s_ShaderUiInvalidHeapSlot;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

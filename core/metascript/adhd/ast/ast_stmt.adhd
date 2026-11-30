@@ -16,10 +16,12 @@ extern enum AdhdStmtKind : u8{
     DoWhile,
     Break,
     Continue,
+    Discard,
     ParallelForRange,
     ParallelForIndex,
     ParallelBlock,
     ParallelCall,
+    GpuFor,
     Diagnostic
 };
 

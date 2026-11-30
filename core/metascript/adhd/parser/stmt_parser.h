@@ -37,16 +37,19 @@ private:
     [[nodiscard]] Expr* expectParenthesizedExpr(MStringView missingLeftParenMsg, MStringView missingRightParenMsg);
     [[nodiscard]] Stmt* parseSimpleKeywordStatement(StmtKind::Enum kind, SourceSpan span, Span<const ParsedAttribute> attributes, MStringView rejectAttrMsg, MStringView missingSemiMsg);
     [[nodiscard]] b8 parseScopedBodyStatements(MVector<Stmt*>& outStatements);
-    [[nodiscard]] Stmt* parseIfStatement(SourceSpan span);
-    [[nodiscard]] Stmt* parseSwitchStatement(SourceSpan span);
+    [[nodiscard]] Stmt* parseIfStatement(SourceSpan span, Span<const ParsedAttribute> attributes);
+    [[nodiscard]] Stmt* parseSwitchStatement(SourceSpan span, Span<const ParsedAttribute> attributes);
     [[nodiscard]] Stmt* parseForOrParallelFor(SourceSpan span, b8 isParallel, Span<const ParsedAttribute> attributes);
-    [[nodiscard]] Stmt* parseWhileStatement(SourceSpan span);
-    [[nodiscard]] Stmt* parseDoWhileStatement(SourceSpan span);
+    [[nodiscard]] Stmt* parseGpuFor(SourceSpan span, Span<const ParsedAttribute> attributes);
+    [[nodiscard]] Stmt* parseWhileStatement(SourceSpan span, Span<const ParsedAttribute> attributes);
+    [[nodiscard]] Stmt* parseDoWhileStatement(SourceSpan span, Span<const ParsedAttribute> attributes);
     [[nodiscard]] Stmt* parseReturnStatement(SourceSpan span);
     [[nodiscard]] Stmt* parseParallelStatement(SourceSpan span, Span<const ParsedAttribute> attributes);
     [[nodiscard]] Stmt* parseDiagnosticStatement(SourceSpan span, DiagnosticKind::Enum kind, Span<const ParsedAttribute> attributes);
     [[nodiscard]] Stmt* parseVarDeclWithType(TypeRef& varType, SourceSpan span, b8 isConst, b8 isExtern = false);
     [[nodiscard]] b8 applySchedulingAttributes(Span<const ParsedAttribute> attributes, ParallelCoreKind::Enum& outCore, ParallelPriorityKind::Enum& outPriority);
+    [[nodiscard]] b8 applyBranchHintAttributes(Span<const ParsedAttribute> attributes, BranchHintKind::Enum& outHint);
+    [[nodiscard]] b8 applyLoopHintAttributes(Span<const ParsedAttribute> attributes, LoopHintKind::Enum& outHint, MStringView& outUnrollCount);
 
 
 private:

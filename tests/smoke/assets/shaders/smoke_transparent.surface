@@ -2,19 +2,20 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "smoke_material_color.slangi"
+#include "smoke_material_color.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshSurface nwbMaterialSurface(){
-    const NwbMeshInstanceData instance = nwbMeshLoadInstance();
-    const NwbSmokeSurfaceMaterial surface = nwbMaterialBindLoadSurface(instance);
-    const NwbSmokeRuntimeMaterial runtime = nwbMaterialBindLoadRuntime(instance);
-    const half4 tinted = half4(surface.base_color * runtime.color_tint);
-    const half3 baseColor = nwbSmokeMaterialVertexColor(tinted.rgb);
-    return nwbMakeGlassSurface(baseColor, inNormal, NWB_SURFACE_IOR_GLASS, tinted.rgb, tinted.a);
+NwbMeshSurface NWB_MATERIAL_SURFACE_FUNCTION(in NwbMeshSurfaceInputs inputs){
+    const NwbMeshInstanceData instance = NwbMeshLoadInstance(inputs.material);
+    const NwbSmokeSurfaceMaterial surface = NwbMaterialBindLoadSurface(inputs.material, instance);
+    const NwbSmokeRuntimeMaterial runtime = NwbMaterialBindLoadRuntime(inputs.material, instance);
+    const VectorHalf tinted = VectorHalf(surface.base_color) * VectorHalf(runtime.color_tint);
+    const VectorHalf tintedRgb = VectorHalf(tinted.xyz, 0.0h);
+    const VectorHalf baseColor = NwbSmokeMaterialVertexColor(tintedRgb);
+    return NwbMakeGlassSurface(baseColor, VectorSingle(inputs.normal), s_ShaderMeshSurfaceIorGlass, tintedRgb, tinted.w);
 }
 
 

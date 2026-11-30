@@ -1,0 +1,143 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "surfel_heap_resources.adhd"
+#include "surfel_hash.adhd"
+#include "surfel_sh.adhd"
+#include "surfel_coverage.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbSurfelGatherFieldIndexValid<const b8 boundedByPoolCapacity>(in u32 id, in u32 poolCapacity){
+    if(boundedByPoolCapacity)
+        return id < poolCapacity;
+    return id != s_ShaderSurfelCellInvalid;
+}
+
+b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
+    in StructuredBuffer<NwbSurfel, Std430DataLayout> pool,
+    in StructuredBuffer<u32, Std430DataLayout> cellHead,
+    in ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants,
+    in VectorSingle worldPosition,
+    in VectorSingle normal,
+    in u32 poolCapacity,
+    mut VectorHalf outIrradiance,
+    mut f16 outCoverage
+){
+    outIrradiance = VectorHalf(0.0h);
+    outCoverage = 0.0h;
+
+    const f32 cellSize = constants.cellSizeRadiusBiasAccum.x;
+    const f32 safeCellSize = Max(cellSize, s_ShaderSurfelHashCellSizeMin);
+    const u32 cellMask = cast<u32>(constants.hashPoolFrameDivisor.x) - 1u;
+    const f32 normalBias = constants.cellSizeRadiusBiasAccum.z;
+    const f32 radius = Max(constants.cellSizeRadiusBiasAccum.y, s_ShaderSurfelRadiusMin);
+    const f32 radiusSq = radius * radius;
+    const f32 invRadius = 1.0f / radius;
+    const f16 invFullConf = cast<f16>(1.0f / s_ShaderSurfelGatherFullConfidenceSampleCount);
+    const VectorSingle normal3 = VectorSingle(normal.xyz, 0.0f);
+    const VectorHalf shBasis = NwbSurfelShReconstructionBasis(VectorHalf(cast<f16>(normal3.x), cast<f16>(normal3.y), cast<f16>(normal3.z), 0.0h));
+    const VectorSingle biasedPosition = VectorSingle(worldPosition.xyz, 0.0f) + normal3 * normalBias;
+
+    VectorHalf irradianceSum = VectorHalf(0.0h);
+    f16 totalWeight = 0.0h;
+    const i32x3u baseCell = NwbSurfelCellCoord(biasedPosition, safeCellSize);
+    const i32x3u radiusMinCell = NwbSurfelCellCoord(biasedPosition - VectorSingle(radius, radius, radius, 0.0f), safeCellSize);
+    const i32x3u radiusMaxCell = NwbSurfelCellCoord(biasedPosition + VectorSingle(radius, radius, radius, 0.0f), safeCellSize);
+    const i32 minCellX = Max(radiusMinCell.x, baseCell.x - s_ShaderSurfelGatherCellExtent);
+    const i32 minCellY = Max(radiusMinCell.y, baseCell.y - s_ShaderSurfelGatherCellExtent);
+    const i32 minCellZ = Max(radiusMinCell.z, baseCell.z - s_ShaderSurfelGatherCellExtent);
+    const i32 maxCellX = Min(radiusMaxCell.x, baseCell.x + s_ShaderSurfelGatherCellExtent);
+    const i32 maxCellY = Min(radiusMaxCell.y, baseCell.y + s_ShaderSurfelGatherCellExtent);
+    const i32 maxCellZ = Min(radiusMaxCell.z, baseCell.z + s_ShaderSurfelGatherCellExtent);
+
+    for(i32 cz = minCellZ; cz <= maxCellZ; ++cz){
+        const f32 minZ = cast<f32>(cz) * safeCellSize;
+        const f32 maxZ = minZ + safeCellSize;
+        const f32 dz = biasedPosition.z - Clamp(biasedPosition.z, minZ, maxZ);
+        const f32 dzSq = dz * dz;
+        if(dzSq >= radiusSq)
+            continue;
+        const u32 hashZ = cast<u32>(cz) * s_ShaderSurfelHashPrimeZ;
+
+        for(i32 cy = minCellY; cy <= maxCellY; ++cy){
+            const f32 minY = cast<f32>(cy) * safeCellSize;
+            const f32 maxY = minY + safeCellSize;
+            const f32 dy = biasedPosition.y - Clamp(biasedPosition.y, minY, maxY);
+            const f32 dyzSq = dzSq + dy * dy;
+            if(dyzSq >= radiusSq)
+                continue;
+            const u32 hashYZ = (cast<u32>(cy) * s_ShaderSurfelHashPrimeY) ^ hashZ;
+
+            for(i32 cx = minCellX; cx <= maxCellX; ++cx){
+                const f32 minX = cast<f32>(cx) * safeCellSize;
+                const f32 maxX = minX + safeCellSize;
+                const f32 dx = biasedPosition.x - Clamp(biasedPosition.x, minX, maxX);
+                if(dyzSq + dx * dx >= radiusSq)
+                    continue;
+
+                const i32x3u cell = i32x3u(cx, cy, cz);
+                const u32 bucket = (hashYZ ^ (cast<u32>(cx) * s_ShaderSurfelHashPrimeX)) & cellMask;
+                u32 id = cellHead[bucket];
+                u32 walk = 0u;
+                [loop] while(NwbSurfelGatherFieldIndexValid<boundedByPoolCapacity>(id, poolCapacity) && walk < s_ShaderSurfelMaxWalk){
+                    const NwbSurfel surfel = pool[id];
+                    const u32 nextInCell = surfel.nextInCell;
+                    const u32 sampleState = surfel.sampleState;
+                    const u32 sampleCount = NwbSurfelSampleCount(sampleState);
+                    if(NwbSurfelIsAlive(sampleState) && sampleCount != 0u){
+                        const VectorSingle delta = biasedPosition - VectorSingle(surfel.position, 0.0f);
+                        const f32 distSq = Dot(delta.xyz, delta.xyz);
+                        if(distSq < radiusSq){
+                            const VectorSingle surfelNormal = VectorSingle(surfel.normal, 0.0f);
+                            const f16 normalWeight = cast<f16>(Saturate(Dot(normal3.xyz, surfelNormal.xyz)));
+                            if(normalWeight > 0.0h && NwbSurfelSameCell(surfel.cell, cell)){
+                                const f16 distanceWeight = cast<f16>(Saturate(1.0f - Sqrt(distSq) * invRadius));
+                                const f16 confidence = Saturate(cast<f16>(sampleCount) * invFullConf);
+                                const f16 weight = normalWeight * distanceWeight * confidence;
+                                if(weight > 0.0h){
+                                    const VectorSingle shRSingle = VectorSingle(surfel.shR);
+                                    const VectorSingle shGSingle = VectorSingle(surfel.shG);
+                                    const VectorSingle shBSingle = VectorSingle(surfel.shB);
+                                    const VectorHalf shR = VectorHalf(cast<f16>(shRSingle.x), cast<f16>(shRSingle.y), cast<f16>(shRSingle.z), cast<f16>(shRSingle.w));
+                                    const VectorHalf shG = VectorHalf(cast<f16>(shGSingle.x), cast<f16>(shGSingle.y), cast<f16>(shGSingle.z), cast<f16>(shGSingle.w));
+                                    const VectorHalf shB = VectorHalf(cast<f16>(shBSingle.x), cast<f16>(shBSingle.y), cast<f16>(shBSingle.z), cast<f16>(shBSingle.w));
+                                    irradianceSum = irradianceSum + VectorHalf((NwbSurfelShReconstructWithScaledBasis(shR, shG, shB, shBasis) * weight).xyz, 0.0h);
+                                    totalWeight = totalWeight + weight;
+                                }
+                            }
+                        }
+                    }
+                    id = nextInCell;
+                    ++walk;
+                }
+            }
+        }
+    }
+
+    if(totalWeight < cast<f16>(s_ShaderSurfelGatherWeightEpsilon))
+        return false;
+    outIrradiance = VectorHalf((irradianceSum / totalWeight).xyz, 0.0h);
+    outCoverage = cast<f16>(NwbSurfelGatherCoverage(cast<f32>(totalWeight)));
+    return true;
+}
+
+b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
+    in StructuredBuffer<NwbSurfel, Std430DataLayout> pool,
+    in StructuredBuffer<u32, Std430DataLayout> cellHead,
+    in ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants,
+    in VectorSingle worldPosition,
+    in VectorSingle normal,
+    in u32 poolCapacity,
+    mut VectorHalf outIrradiance
+){
+    f16 ignoredCoverage = 0.0h;
+    return NwbSurfelGatherField<boundedByPoolCapacity>(pool, cellHead, constants, worldPosition, normal, poolCapacity, outIrradiance, ignoredCoverage);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,57 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "runtime.adhd"
+#include "culling.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if NWB_MESH_EMULATION_INDEXED_OUTPUT
+const u32 s_ShaderMeshEmulationIndexByteSize = 4u;
+
+void NwbMeshStoreGeneratedIndices(in u32 primitiveBase, in u32x3u indices){
+    const u32 byteOffset = g_NwbMeshPushConstants.emulationOutput.x + primitiveBase * s_ShaderMeshEmulationIndexByteSize;
+    RWByteAddressBuffer generatedBuffer = g_NwbHeapStorageBuffers[NwbMeshFrameGeneratedVertexHeapSlot()];
+    generatedBuffer.Store3(byteOffset, indices);
+}
+
+void NwbMeshInitializeCulledVertex(){
+    RWStructuredBuffer<NwbMeshGeneratedVertex, Std430DataLayout> generatedVertices = NwbMeshGeneratedVertices();
+    generatedVertices[s_ShaderMeshEmulationSentinelVertexIndex] = NwbMeshBuildGeneratedVertexWithRasterFlags(
+        VectorSingle(s_ShaderMeshCulledClipPosition),
+        VectorSingle(0.0f, 0.0f, 1.0f, 0.0f),
+        VectorSingle(1.0f, 0.0f, 0.0f, 1.0f),
+        f32x2u(0.0f),
+        VectorHalf(0.0h),
+        VectorSingle(0.0f),
+        0u
+    );
+}
+#endif
+
+void NwbMeshStoreCulledEmulationPrimitive(in u32 primitiveBase){
+#if NWB_MESH_EMULATION_INDEXED_OUTPUT
+    NwbMeshStoreGeneratedIndices(primitiveBase, u32x3u(s_ShaderMeshEmulationSentinelVertexIndex));
+#else
+    NwbMeshStoreCulledPrimitive(primitiveBase);
+#endif
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

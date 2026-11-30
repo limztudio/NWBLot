@@ -2,33 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/reflection/shaders/depth_constants.adhd>
+#include <impl/ecs_render/reflection/shaders/frame_constants.adhd>
+#include <impl/ecs_render/reflection/shaders/push_constants.adhd>
+#include <impl/ecs_render/reflection/shaders/spatial_constants.adhd>
+#include <impl/ecs_render/reflection/shaders/temporal_constants.adhd>
 #include <impl/ecs_render/reflection/types.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_header("<impl/assets/graphics/reflection/depth_constants.h>"), cpp_name("NWB_REFLECTION_DEPTH_PUSH_CONSTANT_BYTES")]
-extern const u32 s_ReflectionShaderDepthPushBytes;
-[cpp_header("<impl/assets/graphics/reflection/frame_constants.h>"), cpp_name("NWB_REFLECTION_CSG_PUSH_CONSTANT_BYTES")]
-extern const u32 s_ReflectionShaderCsgPushBytes;
-[cpp_header("<impl/assets/graphics/reflection/temporal_constants.h>"), cpp_name("NWB_REFLECTION_TEMPORAL_PUSH_CONSTANT_BYTES")]
-extern const u32 s_ReflectionShaderTemporalPushBytes;
-
-[cpp_header("<impl/assets/graphics/reflection/spatial_constants.h>"), cpp_name("NWB_REFLECTION_SPATIAL_PUSH_CONSTANT_BYTES")]
-extern const u32 s_ReflectionShaderSpatialPushBytes;
-[cpp_header("<impl/assets/graphics/reflection/temporal_constants.h>"), cpp_name("NWB_REFLECTION_TEMPORAL_GROUP_SIZE")]
-extern const u32 s_ReflectionShaderTemporalGroupSize;
-[cpp_header("<impl/assets/graphics/reflection/spatial_constants.h>"), cpp_name("NWB_REFLECTION_SPATIAL_GROUP_SIZE")]
-extern const u32 s_ReflectionShaderSpatialGroupSize;
-[cpp_header("<impl/assets/graphics/reflection/depth_constants.h>"), cpp_name("NWB_REFLECTION_DEPTH_GROUP_SIZE")]
-extern const u32 s_ReflectionShaderDepthGroupSize;
-[cpp_header("<impl/assets/graphics/reflection/frame_constants.h>"), cpp_name("NWB_REFLECTION_CLASSIFY_GROUP_SIZE")]
-extern const u32 s_ReflectionShaderClassifyGroupSize;
-[cpp_header("<impl/assets/graphics/reflection/frame_constants.h>"), cpp_name("NWB_REFLECTION_MODE_SCREEN")]
-extern const u32 s_ReflectionShaderModeScreen;
-[cpp_header("<impl/assets/graphics/reflection/frame_constants.h>"), cpp_name("NWB_REFLECTION_MODE_HYBRID")]
-extern const u32 s_ReflectionShaderModeHybrid;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -80,47 +59,6 @@ class ReflectionFrameParameters{
     public f32 screenEdgeFade = s_ReflectionDefaultScreenEdgeFade;
     public u32 padding0 = 0u;
     public u32 padding1 = 0u;
-}
-
-[serialize]
-class ReflectionTemporalPushConstants{
-    public u32 width = 0u;
-    public u32 height = 0u;
-    public u32 currentRadianceUavSlot = 0u;
-    public u32 previousRadianceSrvSlot = 0u;
-    public u32 opaqueSpecularSlot = 0u;
-    public u32 previousSampleCount = 0u;
-    public u32 maxSampleCount = 0u;
-    public u32 historyValid = 0u;
-    public u32 sampleIndex = 0u;
-    public u32 samplingSeed = 0u;
-}
-
-[serialize]
-class ReflectionSpatialPushConstants{
-    public u32 width = 0u;
-    public u32 height = 0u;
-    public u32 sourceRadianceSrvSlot = 0u;
-    public u32 destinationRadianceUavSlot = 0u;
-    public u32 deferredResourcesSlot = 0u;
-    public u32 opaqueSpecularSlot = 0u;
-    public u32 viewSlot = 0u;
-}
-
-[serialize]
-class ReflectionDepthReducePushConstants{
-    public u32 sourceSlot = 0u;
-    public u32 destinationSlot = 0u;
-    public u32 sourceWidth = 0u;
-    public u32 sourceHeight = 0u;
-    public u32 destinationWidth = 0u;
-    public u32 destinationHeight = 0u;
-}
-
-[serialize]
-class ReflectionCsgDispatchPushConstants{
-    public u32 frameParametersSlot = 0u;
-    public u32 rayOffset = 0u;
 }
 
 

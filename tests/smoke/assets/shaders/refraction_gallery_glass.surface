@@ -2,11 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshSurface nwbMaterialSurface(){
-    const NwbMeshInstanceData instance = nwbMeshLoadInstance();
-    const NwbSmokeRuntimeMaterial runtime = nwbMaterialBindLoadRuntime(instance);
-    NwbMeshSurface result = nwbMakeGlassSurface(runtime.color_tint.rgb, inNormal, NWB_SURFACE_IOR_GLASS, runtime.color_tint.rgb, runtime.color_tint.a);
-    result.shadowAbsorptionTint = runtime.color_tint.rgb;
+NwbMeshSurface NWB_MATERIAL_SURFACE_FUNCTION(in NwbMeshSurfaceInputs inputs){
+    const NwbMeshInstanceData instance = NwbMeshLoadInstance(inputs.material);
+    const NwbSmokeRuntimeMaterial runtime = NwbMaterialBindLoadRuntime(inputs.material, instance);
+    const VectorHalf tint = VectorHalf(runtime.color_tint.x, runtime.color_tint.y, runtime.color_tint.z, 0.0h);
+    NwbMeshSurface result = NwbMakeGlassSurface(tint, VectorSingle(inputs.normal), s_ShaderMeshSurfaceIorGlass, tint, runtime.color_tint.w);
+    result.shadowAbsorptionTint = f16x4(tint.x, tint.y, tint.z, 1.0h);
     return result;
 }
 

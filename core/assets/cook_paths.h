@@ -51,6 +51,7 @@ struct AssetRootResolutionError{
 struct ResolvedCookPaths{
     Path repoRoot;
     CookVector<ResolvedAssetRoot> assetRoots;
+    CookVector<Path> shaderSources;
     Path outputDirectory;
     Path cacheDirectory;
 
@@ -59,6 +60,7 @@ public:
     explicit ResolvedCookPaths(CookArena& arena)noexcept
         : repoRoot(arena)
         , assetRoots(arena)
+        , shaderSources(arena)
         , outputDirectory(arena)
         , cacheDirectory(arena)
     {}

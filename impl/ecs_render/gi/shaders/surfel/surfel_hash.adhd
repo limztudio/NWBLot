@@ -1,0 +1,35 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "surfel_binding_slots.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderSurfelHashPrimeX = 73856093u;
+const u32 s_ShaderSurfelHashPrimeY = 19349663u;
+const u32 s_ShaderSurfelHashPrimeZ = 83492791u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+i32x3u NwbSurfelCellCoord(in VectorSingle worldPosition, in f32 cellSize){
+    const VectorSingle scaled = Floor(VectorSingle(worldPosition.xyz, 0.0f) / Max(cellSize, s_ShaderSurfelHashCellSizeMin));
+    return i32x3u(cast<i32>(scaled.x), cast<i32>(scaled.y), cast<i32>(scaled.z));
+}
+
+b8 NwbSurfelSameCell(in i32x3u ownerCell, in i32x3u visitedCell){
+    return ownerCell.x == visitedCell.x && ownerCell.y == visitedCell.y && ownerCell.z == visitedCell.z;
+}
+
+u32 NwbSurfelHashCell(in i32x3u cell, in u32 cellCount){
+    const u32 hash = (cast<u32>(cell.x) * s_ShaderSurfelHashPrimeX) ^ (cast<u32>(cell.y) * s_ShaderSurfelHashPrimeY) ^ (cast<u32>(cell.z) * s_ShaderSurfelHashPrimeZ);
+    return hash & (cellCount - 1u);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

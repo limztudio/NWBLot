@@ -56,7 +56,7 @@ MStringView DeclParser::currentTokenImportedNamespace()const noexcept{
     return m_preprocessor->resolveIncludedNamespaceAtOffset(offset);
 }
 
-b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, MStringView& outCppExportName, MStringView& outRequiredHeader, const b8 isExtern, b8& outMatched){
+b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, ExternBindingAttrs& outAttrs, const b8 isExtern, b8& outMatched){
     outMatched = false;
     MStringView duplicateError;
     MStringView argError;
@@ -65,7 +65,7 @@ b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, MStringView&
         return true;
 
     if(!isExtern){
-        m_cursor.error(attr.line, attr.column, "'[cpp_name(...)]' and '[cpp_header(...)]' are only permitted on 'extern' declarations");
+        m_cursor.error(attr.line, attr.column, "'[cpp_name(...)]', '[cpp_header(...)]', '[slang_name(...)]', and '[slang_header(...)]' are only permitted on 'extern' declarations");
         return false;
     }
     if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
@@ -74,14 +74,14 @@ b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, MStringView&
     }
 
     if(kind == ExternAttributeKind::CppName){
-        if(!outCppExportName.empty()){
+        if(!outAttrs.cppExportName.empty()){
             m_cursor.error(attr.line, attr.column, duplicateError);
             return false;
         }
-        outCppExportName = attr.arguments[0].text;
+        outAttrs.cppExportName = attr.arguments[0].text;
     }
-    else{
-        if(!outRequiredHeader.empty()){
+    else if(kind == ExternAttributeKind::CppHeader){
+        if(!outAttrs.cppRequiredHeader.empty()){
             m_cursor.error(attr.line, attr.column, duplicateError);
             return false;
         }
@@ -89,12 +89,150 @@ b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, MStringView&
         b8 hadAngles = false;
         b8 hadQuotes = false;
         const MStringView strippedHdr = StripHeaderDelimiters(rawHdr, &hadAngles, &hadQuotes);
-        outRequiredHeader = (hadAngles || hadQuotes)
+        outAttrs.cppRequiredHeader = (hadAngles || hadQuotes)
             ? rawHdr
             : InternAngleBracketHeader(m_cursor.arena(), strippedHdr);
     }
+    else if(kind == ExternAttributeKind::SlangName){
+        if(!outAttrs.slangExportName.empty()){
+            m_cursor.error(attr.line, attr.column, duplicateError);
+            return false;
+        }
+        outAttrs.slangExportName = attr.arguments[0].text;
+        outAttrs.isSlangExtern = true;
+    }
+    else{
+        if(!outAttrs.slangRequiredHeader.empty()){
+            m_cursor.error(attr.line, attr.column, duplicateError);
+            return false;
+        }
+        const MStringView rawHdr = attr.arguments[0].text;
+        b8 hadAngles = false;
+        b8 hadQuotes = false;
+        const MStringView strippedHdr = StripHeaderDelimiters(rawHdr, &hadAngles, &hadQuotes);
+        outAttrs.slangRequiredHeader = (hadAngles || hadQuotes)
+            ? rawHdr
+            : InternQuotedHeader(m_cursor.arena(), strippedHdr);
+        outAttrs.isSlangExtern = true;
+    }
 
     outMatched = true;
+    return true;
+}
+
+b8 DeclParser::parseShaderGlobalDecl(
+    TranslationUnit& outUnit,
+    const SourceSpan span,
+    const Span<const ParsedAttribute> attributes,
+    const b8 isExtern,
+    const b8 isImported,
+    const MStringView importedNamespace
+){
+    if(isExtern){
+        m_cursor.error(span.line, span.column, "shader global variables ('groupshared', 'vk_binding', 'push_constant') cannot be marked 'extern'");
+        return false;
+    }
+
+    b8 hasKind = false;
+    ShaderGlobalKind::Enum kind = ShaderGlobalKind::GroupShared;
+    MStringView bindingText;
+    MStringView setText;
+    b8 isGloballyCoherent = false;
+
+    for(const ParsedAttribute& attr : attributes){
+        if(attr.name == KeywordSemantics::s_GroupShared){
+            if(hasKind){
+                m_cursor.error(attr.line, attr.column, "'groupshared', 'vk_binding', and 'push_constant' cannot be combined on the same declaration");
+                return false;
+            }
+            if(!attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[groupshared]' does not accept arguments");
+                return false;
+            }
+            kind = ShaderGlobalKind::GroupShared;
+            hasKind = true;
+        }
+        else if(attr.name == KeywordSemantics::s_PushConstant){
+            if(hasKind){
+                m_cursor.error(attr.line, attr.column, "'groupshared', 'vk_binding', and 'push_constant' cannot be combined on the same declaration");
+                return false;
+            }
+            if(!attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[push_constant]' does not accept arguments");
+                return false;
+            }
+            kind = ShaderGlobalKind::PushConstant;
+            hasKind = true;
+        }
+        else if(attr.name == KeywordSemantics::s_VkBinding){
+            if(hasKind){
+                m_cursor.error(attr.line, attr.column, "'groupshared', 'vk_binding', and 'push_constant' cannot be combined on the same declaration");
+                return false;
+            }
+            if(attr.arguments.size() != 2u
+                || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier)
+                || (attr.arguments[1].kind != TokenType::IntegerLiteral && attr.arguments[1].kind != TokenType::Identifier)
+            ){
+                m_cursor.error(attr.line, attr.column, "'[vk_binding(binding, set)]' expects two integer or identifier arguments");
+                return false;
+            }
+            kind = ShaderGlobalKind::Binding;
+            bindingText = attr.arguments[0].text;
+            setText = attr.arguments[1].text;
+            hasKind = true;
+        }
+        else if(attr.name == KeywordSemantics::s_GloballyCoherent){
+            if(!attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[globallycoherent]' does not accept arguments");
+                return false;
+            }
+            isGloballyCoherent = true;
+        }
+        else{
+            m_cursor.error(attr.line, attr.column, "unsupported attribute on shader global declaration");
+            return false;
+        }
+    }
+
+    if(!hasKind){
+        m_cursor.error(span.line, span.column, "'[globallycoherent]' requires '[vk_binding(binding, set)]' on the same declaration");
+        return false;
+    }
+    if(isGloballyCoherent && kind != ShaderGlobalKind::Binding){
+        m_cursor.error(span.line, span.column, "'[globallycoherent]' can only be used with '[vk_binding(binding, set)]'");
+        return false;
+    }
+
+    TypeRef* varType = m_typeParser.parseType(false, false);
+    if(!varType)
+        return false;
+
+    if(!m_cursor.check(TokenType::Identifier)){
+        m_cursor.errorExpected("expected shader global variable name");
+        return false;
+    }
+    const MStringView name = m_cursor.current().text;
+    m_cursor.advance();
+
+    if(m_cursor.check(TokenType::LeftBracket)){
+        m_cursor.error(s_ProhibitedCStyleArrayError);
+        return false;
+    }
+
+    if(!m_cursor.expect(TokenType::Semicolon, "expected ';' after shader global declaration"))
+        return false;
+
+    ShaderGlobalDecl* decl = AllocateAstNode<ShaderGlobalDecl>(m_cursor.arena());
+    decl->kind = kind;
+    decl->type = varType;
+    decl->name = name;
+    decl->bindingText = bindingText;
+    decl->setText = setText;
+    decl->span = span;
+    decl->cppNamespace = importedNamespace;
+    decl->isImported = isImported;
+    decl->isGloballyCoherent = isGloballyCoherent;
+    outUnit.shaderGlobals.push_back(decl);
     return true;
 }
 
@@ -127,15 +265,18 @@ b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttr
     const RegistrationBinding* const existing = FindIfPointer(unit.registrationBindings, [name](const RegistrationBinding& binding){ return binding.name == name; });
     if(isExtern){
         RegistrationBinding binding{ name, {}, {}, arguments.size() };
+        ExternBindingAttrs extAttrs;
         for(const ParsedAttribute& attr : attributes){
             b8 matched = false;
-            if(!tryParseExternAttribute(attr, binding.cppName, binding.header, true, matched))
+            if(!tryParseExternAttribute(attr, extAttrs, true, matched))
                 return false;
-            if(!matched){
+            if(!matched || extAttrs.isSlangExtern){
                 m_cursor.error(attr.line, attr.column, "unsupported registration attribute");
                 return false;
             }
         }
+        binding.cppName = extAttrs.cppExportName;
+        binding.header = extAttrs.cppRequiredHeader;
         if(binding.header.empty() || !IsAsciiIdentifier(binding.cppName)){
             m_cursor.error(span.line, span.column, "extern registration requires cpp_header and an identifier in cpp_name");
             return false;
@@ -276,8 +417,17 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         MStringView inner = StripHeaderDelimiters(rawHeader, nullptr, nullptr);
         inner = StripHeaderDelimiters(inner, &hasAngles, nullptr);
         if(inner.empty()){
-            m_cursor.error(span.line, span.column, "C++ header path in 'extern \"...\"' cannot be empty");
+            m_cursor.error(span.line, span.column, "header path in 'extern \"...\"' cannot be empty");
             return false;
+        }
+
+        if(HasSlangExternExtension(inner)){
+            ImportedSlangHeader hdr;
+            hdr.headerPath = rawHeader;
+            hdr.span = span;
+            hdr.isSystemHeader = hasAngles;
+            outUnit.importedSlangHeaders.push_back(hdr);
+            return true;
         }
 
         ImportedCppHeader hdr;
@@ -297,15 +447,14 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
     }
 
     if(m_cursor.matchIdentifier(KeywordSemantics::s_Const)){
-        MStringView extCppExportName;
-        MStringView extRequiredHeader;
+        ExternBindingAttrs extAttrs;
         for(const ParsedAttribute& attr : attributes){
             b8 matchedExtern = false;
-            if(!tryParseExternAttribute(attr, extCppExportName, extRequiredHeader, isExtern, matchedExtern))
+            if(!tryParseExternAttribute(attr, extAttrs, isExtern, matchedExtern))
                 return false;
             if(!matchedExtern){
                 m_cursor.error(span.line, span.column, isExtern
-                    ? "unsupported attribute on 'extern const' declaration; only '[cpp_name(\"...\")]' and '[cpp_header(\"...\")]' are permitted"
+                    ? "unsupported attribute on 'extern const' declaration; only extern name/header attributes are permitted"
                     : "attributes are not permitted on file-level 'const' declarations");
                 return false;
             }
@@ -314,10 +463,13 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         if(!stmt)
             return false;
         stmt->cppNamespace = importedNamespace;
-        stmt->cppExportName = extCppExportName;
-        stmt->requiredHeader = extRequiredHeader;
+        stmt->cppExportName = extAttrs.cppExportName;
+        stmt->requiredHeader = extAttrs.cppRequiredHeader;
+        stmt->slangExportName = extAttrs.slangExportName;
+        stmt->slangRequiredHeader = extAttrs.slangRequiredHeader;
         stmt->isImported = isImported || isExtern;
         stmt->isExtern = isExtern;
+        stmt->isSlangExtern = extAttrs.isSlangExtern;
         outUnit.globalConstants.push_back(stmt);
         return true;
     }
@@ -364,15 +516,25 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         classDecl->cppNamespace = importedNamespace;
         classDecl->isImported = isImported || isExtern;
         classDecl->isExtern = isExtern;
+        const b8 classIsCppExtern = classDecl->isCppExtern();
         for(MethodDecl* m : classDecl->methods){
             m->cppNamespace = importedNamespace;
             m->isImported = isImported || isExtern;
             m->isExtern = isExtern;
+            m->isSlangExtern = m->isSlangExtern || classDecl->isSlangExtern;
+            m->isCppExternMember = classIsCppExtern;
             if(m->requiredHeader.empty())
                 m->requiredHeader = classDecl->requiredHeader;
+            if(m->slangRequiredHeader.empty())
+                m->slangRequiredHeader = classDecl->slangRequiredHeader;
         }
         outUnit.classes.push_back(classDecl);
         return true;
+    }
+
+    for(const ParsedAttribute& attr : attributes){
+        if(attr.name == KeywordSemantics::s_GroupShared || attr.name == KeywordSemantics::s_VkBinding || attr.name == KeywordSemantics::s_PushConstant || attr.name == KeywordSemantics::s_GloballyCoherent)
+            return parseShaderGlobalDecl(outUnit, span, attributes, isExtern, isImported, importedNamespace);
     }
 
     MethodDecl* callable = parseFreeOrOutOfLineCallable(span, attributes, isExtern, isImported);
@@ -391,15 +553,14 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
 }
 
 TypeAliasDecl* DeclParser::parseTypeAlias(const SourceSpan span, const Span<const ParsedAttribute> attributes, const b8 isExtern){
-    MStringView extCppExportName;
-    MStringView extRequiredHeader;
+    ExternBindingAttrs extAttrs;
     for(const ParsedAttribute& attr : attributes){
         b8 matchedExtern = false;
-        if(!tryParseExternAttribute(attr, extCppExportName, extRequiredHeader, isExtern, matchedExtern))
+        if(!tryParseExternAttribute(attr, extAttrs, isExtern, matchedExtern))
             return nullptr;
         if(!matchedExtern){
             m_cursor.error(span.line, span.column, isExtern
-                ? "unsupported attribute on 'extern type' declaration; only '[cpp_name(\"...\")]' and '[cpp_header(\"...\")]' are permitted"
+                ? "unsupported attribute on 'extern type' declaration; only extern name/header attributes are permitted"
                 : "attributes are not permitted on 'type' alias declarations");
             return nullptr;
         }
@@ -412,10 +573,13 @@ TypeAliasDecl* DeclParser::parseTypeAlias(const SourceSpan span, const Span<cons
     TypeAliasDecl* decl = AllocateAstNode<TypeAliasDecl>(m_cursor.arena());
     decl->name = m_cursor.current().text;
     decl->span = span;
-    decl->cppExportName = extCppExportName;
-    decl->requiredHeader = extRequiredHeader;
+    decl->cppExportName = extAttrs.cppExportName;
+    decl->requiredHeader = extAttrs.cppRequiredHeader;
+    decl->slangExportName = extAttrs.slangExportName;
+    decl->slangRequiredHeader = extAttrs.slangRequiredHeader;
     decl->isImported = isExtern;
     decl->isExtern = isExtern;
+    decl->isSlangExtern = extAttrs.isSlangExtern;
     m_cursor.advance();
 
     if(m_cursor.check(TokenType::Less)){
@@ -440,17 +604,16 @@ TypeAliasDecl* DeclParser::parseTypeAlias(const SourceSpan span, const Span<cons
 }
 
 EnumDecl* DeclParser::parseEnumDecl(const SourceSpan span, const Span<const ParsedAttribute> attributes, const b8 isFlag, const b8 isExtern){
-    MStringView extCppExportName;
-    MStringView extRequiredHeader;
+    ExternBindingAttrs extAttrs;
     for(const ParsedAttribute& attr : attributes){
         b8 matchedAttr = false;
-        if(!tryParseExternAttribute(attr, extCppExportName, extRequiredHeader, isExtern, matchedAttr))
+        if(!tryParseExternAttribute(attr, extAttrs, isExtern, matchedAttr))
             return nullptr;
         if(!matchedAttr){
             if(attr.name == "reflect")
                 m_cursor.error(attr.line, attr.column, "'reflect' attribute is prohibited on 'enum' and 'flag' in adhd; enum and flag reflection is decided automatically by the adhd compiler");
             else if(isExtern)
-                m_cursor.error(attr.line, attr.column, isFlag ? "unsupported attribute on 'extern flag'; only '[cpp_name(\"...\")]' and '[cpp_header(\"...\")]' are permitted" : "unsupported attribute on 'extern enum'; only '[cpp_name(\"...\")]' and '[cpp_header(\"...\")]' are permitted");
+                m_cursor.error(attr.line, attr.column, isFlag ? "unsupported attribute on 'extern flag'; only extern name/header attributes are permitted" : "unsupported attribute on 'extern enum'; only extern name/header attributes are permitted");
             else
                 m_cursor.error(attr.line, attr.column, isFlag ? "attributes are not permitted on 'flag'" : "attributes are not permitted on 'enum'");
             return nullptr;
@@ -521,12 +684,15 @@ EnumDecl* DeclParser::parseEnumDecl(const SourceSpan span, const Span<const Pars
     decl->underlyingAlign = underlyingAlign;
     decl->span = span;
     decl->isFlag = isFlag;
-    decl->cppExportName = extCppExportName;
-    decl->requiredHeader = extRequiredHeader;
+    decl->cppExportName = extAttrs.cppExportName;
+    decl->requiredHeader = extAttrs.cppRequiredHeader;
+    decl->slangExportName = extAttrs.slangExportName;
+    decl->slangRequiredHeader = extAttrs.slangRequiredHeader;
     decl->isImported = isExtern;
     decl->isExtern = isExtern;
-    if(isExtern && !extCppExportName.empty()){
-        const b8 hasWrappedSuffix = ContractSemantics::HasWrappedNwbEnumSuffix(extCppExportName);
+    decl->isSlangExtern = extAttrs.isSlangExtern;
+    if(isExtern && !extAttrs.cppExportName.empty()){
+        const b8 hasWrappedSuffix = ContractSemantics::HasWrappedNwbEnumSuffix(extAttrs.cppExportName);
         decl->isDirectCppEnum = !hasWrappedSuffix;
     }
 
@@ -575,9 +741,10 @@ InterfaceDecl* DeclParser::parseInterfaceDecl(const SourceSpan span, const Span<
     decl->span = span;
     decl->isImported = isExtern;
     decl->isExtern = isExtern;
+    ExternBindingAttrs extAttrs;
     for(const ParsedAttribute& attr : attributes){
         b8 matchedAttr = false;
-        if(!tryParseExternAttribute(attr, decl->cppExportName, decl->requiredHeader, isExtern, matchedAttr))
+        if(!tryParseExternAttribute(attr, extAttrs, isExtern, matchedAttr))
             return nullptr;
 #define NWB_ADHD_EXPORT_INTERFACE_STRING_ATTRIBUTE(attrName, declField) \
         if(!matchedAttr && attr.name == attrName && attr.arguments.size() == 1u && attr.arguments[0].kind == TokenType::StringLiteral){ \
@@ -594,6 +761,11 @@ InterfaceDecl* DeclParser::parseInterfaceDecl(const SourceSpan span, const Span<
             return nullptr;
         }
     }
+    decl->cppExportName = extAttrs.cppExportName;
+    decl->requiredHeader = extAttrs.cppRequiredHeader;
+    decl->slangExportName = extAttrs.slangExportName;
+    decl->slangRequiredHeader = extAttrs.slangRequiredHeader;
+    decl->isSlangExtern = extAttrs.isSlangExtern;
     if(!m_cursor.check(TokenType::Identifier)){
         m_cursor.errorExpected("expected interface name");
         return nullptr;
@@ -646,9 +818,14 @@ InterfaceDecl* DeclParser::parseInterfaceDecl(const SourceSpan span, const Span<
         method->isImported = isExtern;
         method->isExtern = isExtern;
         method->allowsCppUnwind = isExtern;
-        method->requiredHeader = decl->requiredHeader;
-        if(!applyCallableAttributes(methodAttrs, *method))
+        if(!applyCallableAttributes(methodAttrs, *method, false))
             return nullptr;
+        method->isSlangExtern = method->isSlangExtern || decl->isSlangExtern;
+        method->isCppExternMember = decl->isCppExtern();
+        if(method->requiredHeader.empty())
+            method->requiredHeader = decl->requiredHeader;
+        if(method->slangRequiredHeader.empty())
+            method->slangRequiredHeader = decl->slangRequiredHeader;
         if(method->isReflect){
             m_cursor.error(methodSpan.line, methodSpan.column, "'reflect' attribute is prohibited on 'interface' methods; interface reflection is decided automatically by the adhd compiler");
             return nullptr;

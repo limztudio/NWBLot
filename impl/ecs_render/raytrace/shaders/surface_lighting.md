@@ -1,0 +1,23 @@
+# Shared ray-hit lighting
+
+`surface_hit.adhd` owns nearest geometric hit traversal (`NwbRayTraceClosestOrdinaryGeometryHit`, `NwbRayTraceClosestGeometryHit`, and `NwbRayTraceClosestSurfaceHit`), dispatching to `csg_surface_hit.adhd` (`NwbRayTraceCsgClosestGeometryHit`, requiring `NWB_RT_CSG_ENABLED`, `NWB_RT_CSG_CONTEXT_SLOT`, and `NWB_RT_CSG_MATERIAL_SLOT`) when enabled, and includes `surface_reconstruct.adhd`, which owns `NwbRayTraceGeometryHit`, `NwbRayTraceSurfaceHit`, `NwbRayTraceTransformSurfaceNormal`, `NwbRayTraceReconstructSurfaceHit`, and `NwbRayTraceReconstructValidatedSurfaceHit`. Together they complete a force-opaque ray query, reconstruct triangle positions, interpolated normals and UVs, and evaluate the cook-generated material surface hook, taking the instance-material table heap slot explicitly. `surface_lighting.adhd` evaluates the hit with the material's actual BXDF ID and an explicit direction from the hit toward the observer.
+
+The caller must establish its frozen material context before including the helpers:
+
+1. Include `raytrace/material_context_slots.adhd` (which declares `NwbRayTraceMaterialContextSlots` and the global heap alias) and read slots via `NwbHeapMaterialContextSlots(...)`.
+2. Implement `INwbMeshFrameHeapSlotsProvider` for that same frame context, then include `mesh/bindless_heap_mesh.adhd`.
+3. Define `NwbRayTraceSceneShadingHeapSlot()` and `NwbRayTraceSceneLightListHeapSlot()` from retained scene-light resources.
+4. Include `raytrace/surface_lighting.adhd` before any direct inclusion of `scene/lighting.adhd`. It includes `surface_hit.adhd` itself. The shader cook needs both generated include roots: `shadow/generated/surface_dispatch.adhd` and `deferred/generated/bxdf_dispatch.adhd`.
+5. Trace with `NwbRayTraceClosestSurfaceHit(instanceMaterialHeapSlot, origin, direction, minDistance, maxDistance)` and evaluate an accepted hit with `NwbRayTraceSurfaceRadiance(hit, -direction)`.
+
+The CPU ray-tracing domain supplies `RayTracingSceneGraphResources` via `RendererRayTracingSystem::snapshotSceneGraphResources()const` (`impl/ecs_render/raytrace/raytracing_system.adhd`) after `prepareSceneQueryResources()`. Its handles and descriptor selectors are immutable during graph recording. Graph declarations must also retain and declare the existing frozen trace-geometry and material sampled-texture bundles, plus the view and light buffers selected by the caller. Snapshot validity permits scheduling; a hardware dispatch additionally requires the shared scene-preparation task to have succeeded. Effects own their fallback policy.
+
+Authored BXDFs consume `NwbBxdfSurface.viewVector`; they must not reconstruct that direction from the primary camera. They return linear radiance, which all current deferred, AVBOIT and ray-hit harnesses require. The ray-hit harness dispatches the actual material BXDF rather than substituting a fixed engine BRDF. It disables screen-space shadow and caustic sampling and passes a negative pixel coordinate, since those primary-camera textures do not describe a general secondary hit. Indirect light uses the existing hemispheric fallback. Secondary shadow, GI and recursive reflection rays are outside this harness.
+
+Reconstruction retains the existing RT attribute contract: normals and UVs are available; material surface inputs receive neutral color and tangent defaults. Materials depending on richer vertex attributes, raster derivatives, or raster-only instance semantics require a richer ray surface contract before they can match raster shading exactly. Force-opaque traversal returns geometry regardless of coverage; the calling effect decides how to handle transparent or refractive hits.
+
+# Linear transport and display migration
+
+Deferred lighting, AVBOIT, refraction and reflection exchange nonnegative linear scene radiance in floating-point targets. The final presentation shader applies exposure and then the selected display transform. `PresentationSettings` defaults to SDR Reinhard with exposure `1` and shoulder `0.65`; `LinearClamp` supports projects that want untonemapped SDR output. HDR10 keeps the existing reference-white, mastering-peak and PQ mapping, with the same exposure input and without an additional SDR curve.
+
+Moving the common Lambert curve from individual materials to final presentation preserves that curve for an isolated opaque Lambert surface. It intentionally changes compositions because tone mapping does not commute with transparency or reflection blending. Toon and unlit materials also share the selected final display policy. Projects that previously returned display-mapped BXDF colors must migrate those outputs to linear radiance; the renderer does not invert a material tone map or evaluate a BXDF twice.

@@ -140,6 +140,7 @@ extern class CompileResult{
     CompilerSymbolTable symbols;
     GlobalString generatedHeader;
     GlobalString generatedSource;
+    GlobalString generatedSlang;
     HeapStorageVector<MetascriptParseError> errors;
 };
 
@@ -148,6 +149,7 @@ extern class CompilerOptions{
     StringView source;
     StringView virtualFilePath;
     StringView customNamespace;
+    b8 emitCpp;
 };
 
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::SetCompilerResolver")]
@@ -155,6 +157,9 @@ extern void SetCompilerResolver(mut CompilerOptions options, mut MetascriptIIncl
 
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::SetExternOutput")]
 extern void SetExternOutput(mut CompilerOptions options, mut GlobalString output);
+
+[cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::SetSlangImportDirsAndOutput")]
+extern void SetSlangImportDirsAndOutput(mut CompilerOptions options, in HeapStorageVector<GlobalString> cppIncludeDirs, in HeapStorageVector<GlobalString> slangIncludeDirs, mut GlobalString emittedSlangExterns);
 
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Core::Metascript::Adhd::Compiler::Compile")]
 extern b8 Compile(in StringView source, in StringView path, mut HeapStorage arena, mut CompileResult result);
@@ -176,6 +181,18 @@ extern void SetConstantType(mut CompilerTemplateParam param, mut CompilerTypeRef
 
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::BorrowSubstitutedType")]
 extern Optional<in CompilerTypeRef> BorrowSubstitutedType(in CompilerSymbolTable symbols, in CompilerTypeRef original, in CompilerTemplateParam param, in CompilerTypeArg argument);
+
+[cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::ShaderMetadataTestResult")]
+extern class CompilerShaderMetadataTestResult{
+    GlobalString formattedIds;
+    GlobalString summary;
+    GlobalString firstError;
+    usize entryCount;
+    b8 ok;
+};
+
+[cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::RunExtractShaderMetadata")]
+extern void RunExtractShaderMetadata(in HeapStorageVector<GlobalString> sources, in HeapStorageVector<GlobalString> relPaths, mut HeapStorage arena, mut CompilerShaderMetadataTestResult result);
 
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::MacroMap")]
 extern class CompilerMacroMap{

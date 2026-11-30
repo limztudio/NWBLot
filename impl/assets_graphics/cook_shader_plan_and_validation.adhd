@@ -201,41 +201,18 @@ b8 AppendShaderIncludeDirectory(in Path path, in ShaderCookEntry entry, mut Vect
     return true;
 }
 
-b8 BuildShaderIncludeDirectories(in CookResolvedPaths paths, in Vector<Path> implicitRoots, in ShaderCookEntry entry, mut Vector<Path> directories){
-    const Expected<usize> capacity = TryComputeShaderIncludeRootCapacity(entry.name, entry.includeRoots.size(), implicitRoots.size());
-    if(!capacity.has_value())
-        return false;
+b8 BuildShaderIncludeDirectories(in Vector<Path> implicitRoots, in ShaderCookEntry entry, mut Vector<Path> directories){
     HashSet<String> seen;
-    seen.reserve(capacity.value());
-    directories.reserve(capacity.value());
+    seen.reserve(implicitRoots.size());
+    directories.reserve(implicitRoots.size());
     for(in Path root : implicitRoots){
         if(!AppendShaderIncludeDirectory(root, entry, directories, seen))
             return false;
     }
-    for(in String root : entry.includeRoots){
-        const Expected<Path> virtualPath = ResolveCookVirtualAssetPath(paths, root);
-        if(virtualPath.has_value()){
-            if(!AppendShaderIncludeDirectory(virtualPath.value(), entry, directories, seen))
-                return false;
-        }
-        else{
-            if(HasReservedAssetVirtualRoot(root)){
-                error("GraphicsCook: failed to resolve virtual include root '{}' for entry '{}'", root, entry.name);
-                return false;
-            }
-            const Expected<Path, ErrorCode> resolved = ResolveAbsolutePath(Path(paths.repoRoot), StringView(root));
-            if(!resolved.has_value()){
-                error("GraphicsCook: failed to resolve include root '{}' for entry '{}': {}", root, entry.name, ErrorCodeMessage(resolved.error()));
-                return false;
-            }
-            if(!AppendShaderIncludeDirectory(resolved.value(), entry, directories, seen))
-                return false;
-        }
-    }
     return true;
 }
 
-b8 PrepareShaderSource(in CookResolvedPaths paths, in Vector<Path> implicitRoots, in IncludeMetadataMap includes, mut PreparedShaderEntry target){
+b8 PrepareShaderSource(in CookResolvedPaths paths, in Vector<Path> implicitRoots, mut PreparedShaderEntry target){
     mut ShaderCookEntry entry = target.entry;
     const Expected<Path, ErrorCode> source = ResolveAbsolutePath(Path(paths.repoRoot), StringView(entry.source));
     if(!source.has_value()){
@@ -261,14 +238,10 @@ b8 PrepareShaderSource(in CookResolvedPaths paths, in Vector<Path> implicitRoots
         error("Shader source is not a regular file for entry '{}': '{}'", entry.name, target.sourcePath);
         return false;
     }
-    if(!BuildShaderIncludeDirectories(paths, implicitRoots, entry, target.includeDirectories) || !GatherShaderSourceDependencies(target.sourcePath, target.includeDirectories, s_ExternallyPlannedMacroIncludes, target.dependencies))
+    if(!BuildShaderIncludeDirectories(implicitRoots, entry, target.includeDirectories) || !GatherShaderSourceDependencies(target.sourcePath, target.includeDirectories, s_ExternallyPlannedMacroIncludes, target.dependencies))
         return false;
-    MergeInheritedShaderDefines(target.dependencies, includes, entry);
-    const usize count = target.dependencies.size();
     if(!CollectCsgEvaluatorDependencies(entry, target.includeDirectories, target.dependencies))
         return false;
-    if(target.dependencies.size() != count)
-        MergeInheritedShaderDefines(target.dependencies, includes, entry);
     return ValidateShaderReservedImplicitDefines(entry.name, s_MaterialBindTypedBindingImplicitDefineText, entry.defineValues.contains(s_MaterialBindTypedBindingImplicitDefineText),
         entry.defineValues.contains(s_CsgClipImplicitDefineName), entry.defineValues.contains(s_CsgIntervalSampleEnabledImplicitDefineName));
 }
@@ -294,7 +267,6 @@ b8 PrepareShaderMaterialDependencies(in CookResolvedPaths paths, in Path bindRoo
     if(!dependency.has_value())
         return false;
     target.dependencyChecksum = dependency.value().checksum;
-    target.compilerInputsHaveBom = dependency.value().compilerInputsHaveBom;
     if(!material.value().interfaceSources.empty()){
         ShaderChecksumRoots interfaceRoots;
         if(!interfaceRoots.append(paths.repoRoot, s_DependencyRepoRootAlias) || !interfaceRoots.append(paths.cacheDirectory, s_DependencyGeneratedCacheRootAlias))
@@ -314,7 +286,6 @@ Expected<PreparedShaderPlan> PrepareShaderEntriesForCook(
     in Path csgRoot,
     in Path bxdfRoot,
     in Path shadowRoot,
-    in IncludeMetadataMap includes,
     in Span<MaterialBindEntry> binds,
     in Span<MaterialCookEntry> materials,
     mut Vector<ShaderCookEntry> entries
@@ -331,14 +302,15 @@ Expected<PreparedShaderPlan> PrepareShaderEntriesForCook(
         error("GraphicsCook: invalid generated AVBOIT shader identity (failure {})", cast<u32>(avboitKeys.error()));
         return MakeUnexpected(Failure());
     }
+    const b8 hasRepoRoot = !paths.repoRoot.empty();
     Vector<Path> implicitRoots;
     usize count = CountFixedImplicitShaderIncludeRoots(!bindRoot.empty(), !bxdfRoot.empty(), !shadowRoot.empty(), !csgRoot.empty());
-    if(!csgRoot.empty()){
-        const Expected<usize> size = TryComputeImplicitShaderIncludeRootCapacity(count, paths.assetRoots.size());
-        if(!size.has_value())
-            return MakeUnexpected(Failure());
-        count = size.value();
-    }
+    if(hasRepoRoot)
+        ++count;
+    const Expected<usize> size = TryComputeImplicitShaderIncludeRootCapacity(count, paths.assetRoots.size());
+    if(!size.has_value())
+        return MakeUnexpected(Failure());
+    count = size.value();
     implicitRoots.reserve(count);
     if(!bindRoot.empty())
         AppendOwnedPath(implicitRoots, bindRoot);
@@ -346,16 +318,17 @@ Expected<PreparedShaderPlan> PrepareShaderEntriesForCook(
         AppendOwnedPath(implicitRoots, bxdfRoot);
     if(!shadowRoot.empty())
         AppendOwnedPath(implicitRoots, shadowRoot);
-    if(!csgRoot.empty()){
+    if(!csgRoot.empty())
         AppendOwnedPath(implicitRoots, csgRoot);
-        for(in ResolvedAssetRoot root : paths.assetRoots)
-            AppendOwnedPath(implicitRoots, root.path);
-    }
+    if(hasRepoRoot)
+        AppendOwnedPath(implicitRoots, paths.repoRoot);
+    for(in ResolvedAssetRoot root : paths.assetRoots)
+        AppendOwnedPath(implicitRoots, root.path);
     for(mut ShaderCookEntry entry : entries){
         AppendArenaElement<PreparedShaderEntry>(plan.preparedEntries);
         mut PreparedShaderEntry target = plan.preparedEntries[plan.preparedEntries.size() - 1u];
         target.entry = entry;
-        if(!PrepareShaderSource(paths, implicitRoots, includes, target) || !PrepareShaderMaterialDependencies(paths, bindRoot, csgRoot, binds, target))
+        if(!PrepareShaderSource(paths, implicitRoots, target) || !PrepareShaderMaterialDependencies(paths, bindRoot, csgRoot, binds, target))
             return MakeUnexpected(Failure());
         const Expected<b8, NameTextError> clip = SupportsClipVariant(materialKeys, target.entry);
         const Expected<b8, NameTextError> avboit = SupportsClipVariant(avboitKeys.value(), target.entry);

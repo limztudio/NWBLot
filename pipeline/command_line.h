@@ -50,6 +50,11 @@ inline constexpr AStringView s_PipelineDefineOption = "-D,--define";
 inline constexpr AStringView s_PipelineCppDefineOption = "--cpp-define";
 inline constexpr AStringView s_PipelineCppArgOption = "--cpp-arg";
 inline constexpr AStringView s_PipelineEmitCppExternsOption = "--emit-cpp-externs";
+inline constexpr AStringView s_PipelineSlangHeaderOption = "--slang-header";
+inline constexpr AStringView s_PipelineSlangIncludeDirOption = "--slang-include-dir";
+inline constexpr AStringView s_PipelineSlangDefineOption = "--slang-define";
+inline constexpr AStringView s_PipelineEmitSlangExternsOption = "--emit-slang-externs";
+inline constexpr AStringView s_PipelineEmitShaderIdsOption = "--emit-shader-ids";
 inline constexpr AStringView s_PipelineCliHelpRequestName = "CallForHelp";
 
 struct PipelineOptions{
@@ -60,11 +65,16 @@ struct PipelineOptions{
     Core::Assets::AssetVector<Core::Assets::AssetString> macroDefinitions;
     Core::Assets::AssetVector<Core::Assets::AssetString> cppDefines;
     Core::Assets::AssetVector<Core::Assets::AssetString> cppCompilerArgs;
+    Core::Assets::AssetVector<Core::Assets::AssetString> slangHeaders;
+    Core::Assets::AssetVector<Core::Assets::AssetString> slangIncludeDirectories;
+    Core::Assets::AssetVector<Core::Assets::AssetString> slangDefines;
     Core::Assets::AssetString outputPath;
     Core::Assets::AssetString depfilePath;
     Core::Assets::AssetString customNamespace;
     Core::Assets::AssetString namespaceMapPath;
     Core::Assets::AssetString emitCppExternsPath;
+    Core::Assets::AssetString emitSlangExternsPath;
+    Core::Assets::AssetString emitShaderIdsPath;
 
 
 public:
@@ -76,11 +86,16 @@ public:
         , macroDefinitions(arena)
         , cppDefines(arena)
         , cppCompilerArgs(arena)
+        , slangHeaders(arena)
+        , slangIncludeDirectories(arena)
+        , slangDefines(arena)
         , outputPath(arena)
         , depfilePath(arena)
         , customNamespace(arena)
         , namespaceMapPath(arena)
         , emitCppExternsPath(arena)
+        , emitSlangExternsPath(arena)
+        , emitShaderIdsPath(arena)
     {}
 };
 
@@ -113,12 +128,17 @@ private:
     InteropVector<AInteropString> m_macroDefinitions;
     InteropVector<AInteropString> m_cppDefines;
     InteropVector<AInteropString> m_cppCompilerArgs;
+    InteropVector<AInteropString> m_slangHeaders;
+    InteropVector<AInteropString> m_slangIncludeDirectories;
+    InteropVector<AInteropString> m_slangDefines;
     AInteropString m_inputList;
     AInteropString m_outputPath;
     AInteropString m_depfilePath;
     AInteropString m_customNamespace;
     AInteropString m_namespaceMapPath;
     AInteropString m_emitCppExternsPath;
+    AInteropString m_emitSlangExternsPath;
+    AInteropString m_emitShaderIdsPath;
     CLI::App m_app;
 };
 

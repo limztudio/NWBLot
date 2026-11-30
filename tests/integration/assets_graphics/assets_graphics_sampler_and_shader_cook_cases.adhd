@@ -19,42 +19,25 @@ const StringView s_SamplersDirectory = "samplers";
 const StringView s_LinearClampMetadataFilename = "linear_clamp.nwb";
 const StringView s_SamplerTestMetadata = "sampler asset;\n\nasset.min_filter = \"nearest\";\nasset.mag_filter = \"linear\";\nasset.mip_filter = \"nearest\";\nasset.address_u = \"wrap\";\nasset.address_v = \"mirror\";\nasset.address_w = \"border\";\nasset.reduction = \"standard\";\nasset.max_anisotropy = 4.0;\nasset.mip_bias = -0.25;\n";
 
-const StringView s_CompilerProbeIncludeFilename = "bom_compiler_probe_include.slangi";
+const StringView s_CompilerProbeIncludeFilename = "bom_compiler_probe_include.adhd";
 const StringView s_ShaderStageCs = "cs";
 const StringView s_ExactEntryPointShaderPath = "project/shaders/exact_entry_point_ps";
 const StringView s_ProjectShadersStandalonePs = "project/shaders/standalone_ps";
 const StringView s_ShaderMainCase = "MainCase";
-const StringView s_ShaderAssetHead = "pixel_shader asset;\n\n";
-const StringView s_AssetEntryMain = "asset.entry_point = \"main\";\n";
 
 
 b8 WriteStandaloneShaderProbe(in GraphicsTestPath assetRoot){
-    TestAString shaderMetadata = TestAString();
-    shaderMetadata.append(s_ShaderAssetHead);
-    shaderMetadata.append(s_AssetEntryMain);
-    if(!WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "standalone_ps.nwb"), StringView(shaderMetadata)))
-        return false;
-    return WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "standalone_ps.slang"), s_StandaloneShaderProbeSource);
+    return WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "standalone_ps.adhd"), s_StandaloneShaderProbeSource);
 }
 
 b8 WriteBomCompilerProbe(in GraphicsTestPath assetRoot){
-    TestAString shaderMetadata = TestAString();
-    shaderMetadata.append(s_ShaderAssetHead);
-    shaderMetadata.append(s_AssetEntryMain);
-    if(!WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "bom_compiler_probe_ps.nwb"), StringView(shaderMetadata)))
-        return false;
     if(!WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, s_CompilerProbeIncludeFilename), s_BomCompilerProbeIncludeSource))
         return false;
-    return WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "bom_compiler_probe_ps.slang"), s_BomCompilerProbeSource);
+    return WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "bom_compiler_probe_ps.adhd"), s_BomCompilerProbeSource);
 }
 
 b8 WriteExactEntryPointShaderProbe(in GraphicsTestPath assetRoot){
-    TestAString shaderMetadata = TestAString();
-    shaderMetadata.append(s_ShaderAssetHead);
-    shaderMetadata.append("asset.entry_point = \"MainCase\";\n");
-    if(!WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "exact_entry_point_ps.nwb"), StringView(shaderMetadata)))
-        return false;
-    return WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "exact_entry_point_ps.slang"), s_ExactEntryPointShaderProbeSource);
+    return WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "exact_entry_point_ps.adhd"), s_ExactEntryPointShaderProbeSource);
 }
 
 
@@ -487,47 +470,7 @@ void VerifyAssetsGraphics_CompilerPathTextCapacityChecksWideOverflow(){
     EXPECT_EQ(narrowCapacity.value(), limit);
 }
 
-void VerifyAssetsGraphics_CompilerArgumentCapacitiesRejectOverflow(){
-    CapturingLogger logger = CapturingLogger();
-    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
-    const usize limit = usize.max;
-    const usize prefixBytes = s_SlangWorkspaceRootKeyPrefix.size();
-    const usize rootBytes = (limit - prefixBytes) / 2u;
-    const Expected<usize> rootCapacity = TryComputeCompilerOverlayRootKeyCapacity(rootBytes);
-    ASSERT_TRUE(rootCapacity.has_value());
-    EXPECT_EQ(rootCapacity.value(), prefixBytes + rootBytes * 2u);
-    EXPECT_FALSE(TryComputeCompilerOverlayRootKeyCapacity(rootBytes + 1u).has_value());
-    const Expected<usize> defineCapacity = TryComputeCompilerDefineArgumentCapacity(2u, limit - 3u, 1u);
-    ASSERT_TRUE(defineCapacity.has_value());
-    EXPECT_EQ(defineCapacity.value(), limit);
-    EXPECT_FALSE(TryComputeCompilerDefineArgumentCapacity(2u, limit - 1u, 0u).has_value());
-    EXPECT_FALSE(TryComputeCompilerDefineArgumentCapacity(2u, limit - 3u, 2u).has_value());
-    const Expected<usize> quotedCapacity = TryComputeQuotedCompilerPathCapacity(limit - 2u);
-    ASSERT_TRUE(quotedCapacity.has_value());
-    EXPECT_EQ(quotedCapacity.value(), limit);
-    EXPECT_FALSE(TryComputeQuotedCompilerPathCapacity(limit - 1u).has_value());
-    const Expected<usize> includeCapacity = TryComputeCompilerIncludeDirectoryCapacity("test", limit / 2u);
-    ASSERT_TRUE(includeCapacity.has_value());
-    EXPECT_EQ(includeCapacity.value(), (limit / 2u) * 2u);
-    EXPECT_FALSE(TryComputeCompilerIncludeDirectoryCapacity("test", limit / 2u + 1u).has_value());
-    EXPECT_TRUE(SawCapturedError(logger, "too many include directories"));
-    const Expected<usize> replacementBytes = TryComputeCompilerReplacementOutputBytes(5u, 3u, limit - 2u);
-    ASSERT_TRUE(replacementBytes.has_value());
-    EXPECT_EQ(replacementBytes.value(), limit);
-    EXPECT_FALSE(TryComputeCompilerReplacementOutputBytes(5u, 3u, limit - 1u).has_value());
-    const Expected<usize> wrappedRemoval = TryComputeCompilerReplacementOutputBytes(0u, 1u, 0u);
-    ASSERT_TRUE(wrappedRemoval.has_value());
-    EXPECT_EQ(wrappedRemoval.value(), limit);
-}
-
 void VerifyAssetsGraphics_ShaderCombinationCountsPreserveStateOnOverflow(){
-    usize reserveCount = usize.max - 1u;
-    EXPECT_TRUE(TryAccumulateInheritedShaderDefineReserve(1u, reserveCount));
-    EXPECT_EQ(reserveCount, usize.max);
-
-    EXPECT_FALSE(TryAccumulateInheritedShaderDefineReserve(1u, reserveCount));
-    EXPECT_EQ(reserveCount, usize.max);
-
     const Expected<usize> expanded = TryComputeShaderExpandedCombinationCount(usize.max / 2u, 2u);
     ASSERT_TRUE(expanded.has_value());
     EXPECT_EQ(expanded.value(), (usize.max / 2u) * 2u);
@@ -548,10 +491,16 @@ void VerifyAssetsGraphics_ConcreteShaderAdmissionRejectsWrongStageAndPreservesLo
     const GraphicsTestPath outputDirectory = cookCase.outputDirectory;
 
     const GraphicsTestPath assetRoot = JoinGraphicsPath(root, s_AssetsDirectory);
+    const GraphicsTestPath standalonePath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "standalone_ps.adhd");
+    const GraphicsTestPath computePathSource = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "stage_cs.adhd");
     ASSERT_TRUE(WriteStandaloneShaderProbe(assetRoot));
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "stage_cs.nwb"), "compute_shader asset;\nasset.entry_point = \"MainC\";\n"));
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "stage_cs.slang"), "[numthreads(1, 1, 1)] void MainC(){}\n"));
-    ASSERT_TRUE(CookSingleAssetRoot(testArena, root, outputDirectory, assetRoot));
+    ASSERT_TRUE(WriteGraphicsFixtureText(computePathSource, "[shader(\"compute\"), numthreads(1, 1, 1), shader_name(\"project/shaders/stage_cs\")]\nvoid MainC(){}\n"));
+    {
+        Vector<Path> shaderSources;
+        shaderSources.emplace_back(standalonePath);
+        shaderSources.emplace_back(computePathSource);
+        ASSERT_TRUE(CookSingleAssetRootWithShaders(testArena, root, outputDirectory, assetRoot, Span<Path>(shaderSources)));
+    }
     const Expected<Name> pixelPathResult = BuildVirtualPathName(Name(s_ProjectShadersStandalonePs), s_DefaultVariant, Name(s_ShaderStagePs));
     const Expected<Name> computePathResult = BuildVirtualPathName(Name(s_AssetCaseProjectShadersStageCs), s_DefaultVariant, Name(s_ShaderStageCs));
     ASSERT_TRUE(pixelPathResult.has_value());
@@ -674,13 +623,27 @@ void VerifyAssetsGraphics_GatherIndependentShaderBuildsWithoutSources(){
     const GraphicsTestPath secondBuilt = JoinGraphicsPath(root, "second_built");
     const GraphicsTestPath conflictingBuilt = JoinGraphicsPath(root, "conflicting_built");
     const GraphicsTestPath outputDirectory = JoinGraphicsPath(root, "gathered");
+    const GraphicsTestPath firstShader = JoinGraphicsPath2(firstAssetRoot, s_ShadersDirectory, "standalone_ps.adhd");
+    const GraphicsTestPath secondShader = JoinGraphicsPath2(secondAssetRoot, s_ShadersDirectory, "exact_entry_point_ps.adhd");
     ASSERT_TRUE(WriteStandaloneShaderProbe(firstAssetRoot));
     ASSERT_TRUE(WriteExactEntryPointShaderProbe(secondAssetRoot));
-    ASSERT_TRUE(BuildSingleAssetRoot(testArena, root, firstBuilt, firstAssetRoot));
-    ASSERT_TRUE(BuildSingleAssetRoot(testArena, root, secondBuilt, secondAssetRoot));
+    {
+        Vector<Path> firstShaders;
+        firstShaders.emplace_back(firstShader);
+        ASSERT_TRUE(BuildSingleAssetRootWithShaders(testArena, root, firstBuilt, firstAssetRoot, Span<Path>(firstShaders)));
+    }
+    {
+        Vector<Path> secondShaders;
+        secondShaders.emplace_back(secondShader);
+        ASSERT_TRUE(BuildSingleAssetRootWithShaders(testArena, root, secondBuilt, secondAssetRoot, Span<Path>(secondShaders)));
+    }
 
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath2(firstAssetRoot, s_ShadersDirectory, "standalone_ps.slang"), "float4 main() : SV_Target0{ return float4(0.0, 1.0, 0.0, 1.0); }\n"));
-    ASSERT_TRUE(BuildSingleAssetRoot(testArena, root, conflictingBuilt, firstAssetRoot));
+    ASSERT_TRUE(WriteGraphicsFixtureText(firstShader, "class NwbStandaloneGreenOutput{\n    [semantic(\"SV_Target0\")] public f32x4 color = f32x4(0.0f);\n}\n\n[shader(\"fragment\"), shader_name(\"project/shaders/standalone_ps\")]\nNwbStandaloneGreenOutput main(){\n    NwbStandaloneGreenOutput output;\n    output.color = f32x4(0.0f, 1.0f, 0.0f, 1.0f);\n    return output;\n}\n"));
+    {
+        Vector<Path> conflictShaders;
+        conflictShaders.emplace_back(firstShader);
+        ASSERT_TRUE(BuildSingleAssetRootWithShaders(testArena, root, conflictingBuilt, firstAssetRoot, Span<Path>(conflictShaders)));
+    }
 
     ASSERT_TRUE(GraphicsRemoveAllIfExists(firstAssetRoot).has_value());
     ASSERT_TRUE(GraphicsRemoveAllIfExists(secondAssetRoot).has_value());
@@ -736,15 +699,14 @@ void VerifyAssetsGraphics_ShaderCookCompilesBomPrefixedSourceAndExternalIncludeA
     const GraphicsTestPath outputDirectory = cookCase.outputDirectory;
 
     const GraphicsTestPath assetRoot = JoinGraphicsPath(root, s_AssetsDirectory);
+    const GraphicsTestPath probePath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "bom_compiler_probe_ps.adhd");
     ASSERT_TRUE(WriteBomCompilerProbe(assetRoot));
     const GraphicsTestPath externalIncludeRoot = JoinGraphicsPath2(root, "external", "includes");
     ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(externalIncludeRoot, s_CompilerProbeIncludeFilename), s_BomCompilerProbeIncludeSource));
     const Expected<b8, ErrorCode> removedInclude = GraphicsRemoveFile(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, s_CompilerProbeIncludeFilename));
     ASSERT_TRUE(removedInclude.has_value());
     ASSERT_TRUE(removedInclude.value());
-    const AssetString shaderMetadata = FormatShaderIncludeRootsMetadata(testArena, s_ShaderAssetHead, s_AssetEntryMain, externalIncludeRoot);
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "bom_compiler_probe_ps.nwb"), StringView(shaderMetadata)));
-    ASSERT_TRUE(CookSingleAssetRoot(testArena, root, outputDirectory, assetRoot));
+    ASSERT_TRUE(CookSingleShaderRoot(testArena, root, outputDirectory, assetRoot, probePath));
     EXPECT_EQ(logger.errorCount(), 0u);
     ExpectNoShaderCompilerWorkDirectories(JoinGraphicsPath(root, s_CacheDirectory));
     const Expected<Name> shaderPathResult = BuildVirtualPathName(Name(s_AssetCaseProjectShadersBomCompilerProbePs), s_DefaultVariant, Name(s_ShaderStagePs));
@@ -752,19 +714,19 @@ void VerifyAssetsGraphics_ShaderCookCompilesBomPrefixedSourceAndExternalIncludeA
     ASSERT_TRUE(LoadCookedPixelShader(testArena, outputDirectory, shaderPathResult.value(), 2u).has_value());
 
     const AssetString absoluteSource = FormatBomAbsoluteIncludeSource(testArena, JoinGraphicsPath(externalIncludeRoot, s_CompilerProbeIncludeFilename));
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "bom_compiler_probe_ps.slang"), StringView(absoluteSource)));
-    ASSERT_TRUE(CookSingleAssetRoot(testArena, root, outputDirectory, assetRoot));
+    ASSERT_TRUE(WriteGraphicsFixtureText(probePath, StringView(absoluteSource)));
+    ASSERT_TRUE(CookSingleShaderRoot(testArena, root, outputDirectory, assetRoot, probePath));
     EXPECT_EQ(logger.errorCount(), 0u);
     ExpectNoShaderCompilerWorkDirectories(JoinGraphicsPath(root, s_CacheDirectory));
 
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "bom_compiler_probe_ps.slang"), s_BomCleanupRegressionSource));
-    EXPECT_FALSE(CookSingleAssetRoot(testArena, root, outputDirectory, assetRoot));
+    ASSERT_TRUE(WriteGraphicsFixtureText(probePath, s_BomCleanupRegressionSource));
+    EXPECT_FALSE(CookSingleShaderRoot(testArena, root, outputDirectory, assetRoot, probePath));
     EXPECT_TRUE(SawCapturedError(logger, "BOM_CLEANUP_REGRESSION"));
-    EXPECT_TRUE(SawCapturedError(logger, "compiler exit code"));
+    EXPECT_TRUE(SawCapturedError(logger, "Shader compile failed"));
     ExpectNoShaderCompilerWorkDirectories(JoinGraphicsPath(root, s_CacheDirectory));
     const usize failureErrors = logger.errorCount();
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "bom_compiler_probe_ps.slang"), s_BomCompilerProbeSource));
-    EXPECT_TRUE(CookSingleAssetRoot(testArena, root, outputDirectory, assetRoot));
+    ASSERT_TRUE(WriteGraphicsFixtureText(probePath, s_BomCompilerProbeSource));
+    EXPECT_TRUE(CookSingleShaderRoot(testArena, root, outputDirectory, assetRoot, probePath));
     EXPECT_EQ(logger.errorCount(), failureErrors);
     ExpectNoShaderCompilerWorkDirectories(JoinGraphicsPath(root, s_CacheDirectory));
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());
@@ -781,9 +743,10 @@ void VerifyAssetsGraphics_ShaderCookPreservesExactEntryPoint(){
     const GraphicsTestPath outputDirectory = cookCase.outputDirectory;
 
     const GraphicsTestPath assetRoot = JoinGraphicsPath(root, s_AssetsDirectory);
+    const GraphicsTestPath exactPath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "exact_entry_point_ps.adhd");
     EXPECT_TRUE(WriteExactEntryPointShaderProbe(assetRoot));
 
-    const b8 cooked = CookSingleAssetRoot(testArena, root, outputDirectory, assetRoot);
+    const b8 cooked = CookSingleShaderRoot(testArena, root, outputDirectory, assetRoot, exactPath);
     EXPECT_TRUE(cooked);
     if(cooked){
         const Expected<Name> shaderVirtualPathResult = BuildVirtualPathName(Name(s_ExactEntryPointShaderPath), s_DefaultVariant, Name(s_ShaderStagePs));
@@ -816,8 +779,9 @@ void VerifyAssetsGraphics_ShaderCookRebuildsTruncatedMalformedAndWrongStageBytec
     const GraphicsTestPath outputDirectory = cookCase.outputDirectory;
 
     const GraphicsTestPath assetRoot = JoinGraphicsPath(root, s_AssetsDirectory);
+    const GraphicsTestPath standalonePath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "standalone_ps.adhd");
     ASSERT_TRUE(WriteStandaloneShaderProbe(assetRoot));
-    ASSERT_TRUE(CookSingleAssetRoot(testArena, root, outputDirectory, assetRoot));
+    ASSERT_TRUE(CookSingleShaderRoot(testArena, root, outputDirectory, assetRoot, standalonePath));
     const Expected<GraphicsTestPath> bytecodeCachePathResult = FindSingleShaderBytecodeCachePath(JoinGraphicsPath(root, s_CacheDirectory), testArena);
     ASSERT_TRUE(bytecodeCachePathResult.has_value());
     const GraphicsTestPath bytecodeCachePath = bytecodeCachePathResult.value();
@@ -828,9 +792,9 @@ void VerifyAssetsGraphics_ShaderCookRebuildsTruncatedMalformedAndWrongStageBytec
     const GraphicsTestPath computeRoot = JoinGraphicsPath(root, "compute_probe");
     const GraphicsTestPath computeAssets = JoinGraphicsPath(computeRoot, s_AssetsDirectory);
     const GraphicsTestPath computeOutput = JoinGraphicsPath(computeRoot, "cooked");
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath2(computeAssets, s_ShadersDirectory, "cache_stage_cs.nwb"), "compute_shader asset;\nasset.entry_point = \"main\";\n"));
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath2(computeAssets, s_ShadersDirectory, "cache_stage_cs.slang"), "[numthreads(1, 1, 1)] void main(){}\n"));
-    ASSERT_TRUE(CookSingleAssetRoot(testArena, computeRoot, computeOutput, computeAssets));
+    const GraphicsTestPath computeShaderSource = JoinGraphicsPath2(computeAssets, s_ShadersDirectory, "cache_stage_cs.adhd");
+    ASSERT_TRUE(WriteGraphicsFixtureText(computeShaderSource, "[shader(\"compute\"), numthreads(1, 1, 1), shader_name(\"project/shaders/cache_stage_cs\")]\nvoid main(){}\n"));
+    ASSERT_TRUE(CookSingleShaderRoot(testArena, computeRoot, computeOutput, computeAssets, computeShaderSource));
     const Expected<Name> computePathResult = BuildVirtualPathName(Name(s_AssetCaseProjectShadersCacheStageCs), s_DefaultVariant, Name(s_ShaderStageCs));
     ASSERT_TRUE(computePathResult.has_value());
     const Expected<ComputeShaderAsset> computeAssetResult = LoadCookedComputeShader(testArena, computeOutput, computePathResult.value(), 2u);
@@ -860,7 +824,7 @@ void VerifyAssetsGraphics_ShaderCookRebuildsTruncatedMalformedAndWrongStageBytec
             CopyAssetBytes(compute.bytecode(), corrupted);
 
         ASSERT_TRUE(GraphicsWriteBinaryFile(bytecodeCachePath, corrupted));
-        ASSERT_TRUE(CookSingleAssetRoot(testArena, root, outputDirectory, assetRoot));
+        ASSERT_TRUE(CookSingleShaderRoot(testArena, root, outputDirectory, assetRoot, standalonePath));
         ASSERT_TRUE(ReadTestBinaryFile(bytecodeCachePath, repaired));
         const Expected<StringView, SpirvLookupError> resolvedEntryPoint = ResolveSpirvBytesEntryPoint(repaired, s_ShaderEntryMain, ShaderTypeMask::Pixel);
         ASSERT_TRUE(resolvedEntryPoint.has_value());
@@ -869,6 +833,57 @@ void VerifyAssetsGraphics_ShaderCookRebuildsTruncatedMalformedAndWrongStageBytec
         ASSERT_TRUE(pixelAssetResult.has_value());
         EXPECT_EQ(StringView(pixelAssetResult.value().entryPoint()), s_ShaderEntryMain);
     }
+    EXPECT_EQ(logger.errorCount(), 0u);
+    EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());
+}
+
+void VerifyAssetsGraphics_ShaderCookCompilesSlangExternAndTracksChecksum(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    TestArena testArena = TestArena();
+    GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
+    const Expected<CookCase> cookCaseResult = PrepareCookCase(testArena, "shader_cook_slang_extern");
+    ASSERT_TRUE(cookCaseResult.has_value());
+    const CookCase cookCase = cookCaseResult.value();
+    const GraphicsTestPath root = cookCase.root;
+    const GraphicsTestPath outputDirectory = cookCase.outputDirectory;
+    const GraphicsTestPath assetRoot = JoinGraphicsPath(root, s_AssetsDirectory);
+    const GraphicsTestPath shadersDir = JoinGraphicsPath(assetRoot, s_ShadersDirectory);
+
+    const GraphicsTestPath nativeSub = JoinGraphicsPath(shadersDir, "native_helper_sub.slangi");
+    const GraphicsTestPath nativeHelper = JoinGraphicsPath(shadersDir, "native_helper.slang");
+    const GraphicsTestPath nativeManual = JoinGraphicsPath(shadersDir, "native_manual.slang");
+    const GraphicsTestPath computeSource = JoinGraphicsPath(shadersDir, "slang_extern_cs.adhd");
+
+    ASSERT_TRUE(WriteGraphicsFixtureText(nativeSub, "#pragma once\nstatic const float kSubGain = 2.0f;\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(nativeHelper, "#pragma once\n#include \"native_helper_sub.slangi\"\nfloat NwbNativeScale(float v){ return v * kSubGain; }\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(nativeManual, "#pragma once\nfloat NwbNativeBoostImpl(float v){ return v + 1.0f; }\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(
+        computeSource,
+        "extern \"native_helper.slang\";\n[slang_header(\"native_manual.slang\"), slang_name(\"NwbNativeBoostImpl\")]\nextern f32 NativeBoost(in f32 v);\n[vk_binding(0, 0)] RWStructuredBuffer<f32> g_Out;\n[shader(\"compute\"), numthreads(1, 1, 1), shader_name(\"project/shaders/slang_extern_cs\")]\nvoid main([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n    g_Out[tid.x] = NativeBoost(NwbNativeScale(cast<f32>(tid.x)));\n}\n"
+    ));
+
+    ShaderCookPathVector includeDirectories(testArena.arena);
+    ShaderCookPathVector dependencies(testArena.arena);
+    ASSERT_TRUE(GatherShaderDependencies(computeSource, includeDirectories, scratch, dependencies));
+    EXPECT_TRUE(PathVectorContains(dependencies, nativeHelper));
+    EXPECT_TRUE(PathVectorContains(dependencies, nativeSub));
+    EXPECT_TRUE(PathVectorContains(dependencies, nativeManual));
+
+    const Expected<u64> beforeChecksum = ComputeSingleAliasShaderDependencyChecksum(dependencies, includeDirectories, shadersDir, "shaders", scratch);
+    ASSERT_TRUE(beforeChecksum.has_value());
+    ASSERT_TRUE(WriteGraphicsFixtureText(nativeSub, "#pragma once\nstatic const float kSubGain = 4.0f;\n"));
+    const Expected<u64> afterChecksum = ComputeSingleAliasShaderDependencyChecksum(dependencies, includeDirectories, shadersDir, "shaders", scratch);
+    ASSERT_TRUE(afterChecksum.has_value());
+    EXPECT_NE(beforeChecksum.value(), afterChecksum.value());
+
+    ASSERT_TRUE(CookSingleShaderRoot(testArena, root, outputDirectory, assetRoot, computeSource));
+    const Expected<Name> shaderVirtualPathResult = BuildVirtualPathName(Name("project/shaders/slang_extern_cs"), s_DefaultVariant, Name(s_ShaderStageCs));
+    ASSERT_TRUE(shaderVirtualPathResult.has_value());
+    const Expected<ComputeShaderAsset> cookedAsset = LoadCookedComputeShader(testArena, outputDirectory, shaderVirtualPathResult.value(), 2u);
+    ASSERT_TRUE(cookedAsset.has_value());
+    const GraphicsWordVector words = CopyBytecodeToWords(testArena, cookedAsset.value().bytecode());
+    EXPECT_TRUE(ResolveSpirvEntryPointName(words, s_ShaderEntryMain, ShaderTypeMask::Compute).has_value());
     EXPECT_EQ(logger.errorCount(), 0u);
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());
 }
@@ -889,13 +904,13 @@ NWB_ADHD_GTEST(AssetsGraphics, WrongStageAndMalformedEntryInstructionsAreRejecte
 NWB_ADHD_GTEST(AssetsGraphics, SpirvExecutionModelsAcceptMeshStageAliasesAndRejectUnknown, VerifyAssetsGraphics_SpirvExecutionModelsAcceptMeshStageAliasesAndRejectUnknown)
 NWB_ADHD_GTEST(AssetsGraphics, SpirvEntryPointViewsRebindCopiedWordsAndRejectMalformedMatches, VerifyAssetsGraphics_SpirvEntryPointViewsRebindCopiedWordsAndRejectMalformedMatches)
 NWB_ADHD_GTEST(AssetsGraphics, CompilerPathTextCapacityChecksWideOverflow, VerifyAssetsGraphics_CompilerPathTextCapacityChecksWideOverflow)
-NWB_ADHD_GTEST(AssetsGraphics, CompilerArgumentCapacitiesRejectOverflow, VerifyAssetsGraphics_CompilerArgumentCapacitiesRejectOverflow)
 NWB_ADHD_GTEST(AssetsGraphics, ShaderCombinationCountsPreserveStateOnOverflow, VerifyAssetsGraphics_ShaderCombinationCountsPreserveStateOnOverflow)
 NWB_ADHD_GTEST(AssetsGraphics, ConcreteShaderAdmissionRejectsWrongStageAndPreservesLoadedState, VerifyAssetsGraphics_ConcreteShaderAdmissionRejectsWrongStageAndPreservesLoadedState)
 NWB_ADHD_GTEST(AssetsGraphics, GatherIndependentShaderBuildsWithoutSources, VerifyAssetsGraphics_GatherIndependentShaderBuildsWithoutSources)
 NWB_ADHD_GTEST(AssetsGraphics, ShaderCookCompilesBomPrefixedSourceAndExternalIncludeAndCleansFailedInvocation, VerifyAssetsGraphics_ShaderCookCompilesBomPrefixedSourceAndExternalIncludeAndCleansFailedInvocation)
 NWB_ADHD_GTEST(AssetsGraphics, ShaderCookPreservesExactEntryPoint, VerifyAssetsGraphics_ShaderCookPreservesExactEntryPoint)
 NWB_ADHD_GTEST(AssetsGraphics, ShaderCookRebuildsTruncatedMalformedAndWrongStageBytecodeCaches, VerifyAssetsGraphics_ShaderCookRebuildsTruncatedMalformedAndWrongStageBytecodeCaches)
+NWB_ADHD_GTEST(AssetsGraphics, ShaderCookCompilesSlangExternAndTracksChecksum, VerifyAssetsGraphics_ShaderCookCompilesSlangExternAndTracksChecksum)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1,0 +1,41 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "push_constants.adhd"
+#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<DeferredDebugLinePushConstants> g_NwbDeferredDebugLinePushConstants;
+
+class NwbDeferredDebugLineVertexOutput{
+    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
+    [vk_location(0), semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("vertex")]
+NwbDeferredDebugLineVertexOutput main([semantic("SV_VertexID")] in u32 vertexIndex){
+    const u32 baseByte = vertexIndex * 32u;
+    const ByteAddressBuffer buf = NwbHeapRawBufferUniform(g_NwbDeferredDebugLinePushConstants.vertexBufferSlot);
+    const VectorSingle posPad = VectorSingle(AsFloat(buf.Load4(baseByte)));
+    const f32x4 vertColor = AsFloat(buf.Load4(baseByte + 16u));
+
+    const MatrixSingle viewProj = MatrixSingle(g_NwbDeferredDebugLinePushConstants.viewProj);
+    const VectorSingle clipPos = Mul(viewProj, VectorSingle(posPad.xyz, 1.0f));
+    NwbDeferredDebugLineVertexOutput output;
+    output.position = f32x4(clipPos.x, clipPos.y, clipPos.z, clipPos.w);
+    output.color = vertColor;
+    return output;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -2,16 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/avboit/shaders/constants.adhd>
 #include <impl/ecs_render/avboit/avboit_stage_internal_types.adhd>
 #include <impl/ecs_render/avboit/avboit_refraction_capture_tasks.adhd>
 #include <impl/ecs_render/avboit/avboit_stage_record_and_tasks.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_header("<impl/assets/graphics/avboit/constants.h>"), cpp_name("NWB_AVBOIT_OVERFLOW_INVALID")]
-extern const u32 s_AvboitOverflowInvalid;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -456,7 +450,7 @@ Expected<AvboitClearChainResult> DeclareAvboitClearChain(mut GpuTaskGraph graph,
             || !appendAvboitBufferClear(s_AvboitClearDepthWarpIdentity, s_AvboitClearDepthWarpLabel, inputs.depthWarp, 0u)
             || !appendAvboitBufferClear(s_AvboitClearControlIdentity, s_AvboitClearControlLabel, inputs.control, 0u)
             || !appendAvboitBufferClear(s_AvboitClearExtinctionIdentity, s_AvboitClearExtinctionLabel, inputs.extinction, 0u)
-            || !appendAvboitBufferClear(s_AvboitClearExtinctionOverflowIdentity, s_AvboitClearExtinctionOverflowLabel, inputs.extinctionOverflow, s_AvboitOverflowInvalid)
+            || !appendAvboitBufferClear(s_AvboitClearExtinctionOverflowIdentity, s_AvboitClearExtinctionOverflowLabel, inputs.extinctionOverflow, s_ShaderAvboitOverflowInvalid)
         ){
             stageState.m_clearFirstTask = GpuTaskId();
             stageState.m_clearTask = GpuTaskId();

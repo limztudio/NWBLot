@@ -4,7 +4,6 @@
 
 #include <impl/ecs_render/shadow/rt_shadow_prepare_internal_types.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_visibility_targets_and_recorders.adhd>
-#include <impl/assets_graphics/shadow_subsystem.adhd>
 #include <impl/ecs_render/kernel/task_graph_float_clear_tasks.adhd>
 #include <impl/ecs_render/raytrace/raytracing_scene_identity_builder.adhd>
 #include <impl/ecs_render/shadow/hardware_transparent_shadow_resources.adhd>

@@ -24,7 +24,7 @@ TypeRef* TypeResolver::extractUnderlyingFuncType(TypeRef* type)const noexcept{
                 continue;
             }
         }
-        if(const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(type->name); genericInfo && genericInfo->paramKind != GenericParamKind::TwoType && !type->templateArgs.empty() && type->templateArgs[0].type){
+        if(const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(type->name); genericInfo && genericInfo->paramKind != GenericParamKind::TwoType && genericInfo->paramKind != GenericParamKind::SingleConst && !type->templateArgs.empty() && type->templateArgs[0].type){
             type = type->templateArgs[0].type;
             continue;
         }

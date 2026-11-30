@@ -6,6 +6,7 @@
 #include <impl/assets_graphics/deferred_subsystem.adhd>
 #include <impl/assets_graphics/components.adhd>
 #include <impl/assets_shader/loader.adhd>
+#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -14,7 +15,6 @@
 const StringView s_RendererAssetOwnerName = "RendererSystem";
 const StringView s_ShaderArchiveDefaultVariant = "default";
 type RendererShaderPathResolveCallback = ShaderArchivePathResolver;
-type SubsystemAssetSelector<SubsystemT, TAsset> = Func<64u, AssetRef<TAsset>(in SubsystemT)>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -37,16 +37,8 @@ class RendererShaderSystem : NoCopy{
         this.m_activeSceneSubsystems = subsystems;
     }
 
-    public Name resolveSubsystemAsset<SubsystemT, TAsset>(in SubsystemAssetSelector<SubsystemT, TAsset> selector)const{
-        if(!this.m_activeSceneSubsystems.has_value())
-            return s_NameNone;
-        const auto subsystem = this.m_activeSceneSubsystems.value().findSubsystem<SubsystemT>();
-        if(!subsystem.has_value())
-            return s_NameNone;
-        const AssetRef<TAsset> ref = selector(subsystem.value());
-        if(!ref.valid())
-            return s_NameNone;
-        return ref.name();
+    public b8 hasSubsystem<SubsystemT>()const{
+        return this.m_activeSceneSubsystems.has_value() && this.m_activeSceneSubsystems.value().hasSubsystem<SubsystemT>();
     }
 
     public void invalidateResources(){
@@ -54,28 +46,26 @@ class RendererShaderSystem : NoCopy{
     }
 
     public b8 loadShader<TShader : IShader, SubsystemT>(
-        in SubsystemAssetSelector<SubsystemT, TShader> selector,
+        in AssetRef<TShader> shaderRef,
         in StringView variantName,
         in Name debugName,
         mut ShaderHandle outShader
     ){
-        const Name resolvedShaderName = this.resolveSubsystemAsset<SubsystemT, TShader>(selector);
-        if(!resolvedShaderName)
+        if(!this.hasSubsystem<SubsystemT>() || !shaderRef.valid())
             return false;
-        return this.loadShader<TShader>(resolvedShaderName, variantName, debugName, outShader);
+        return this.loadShader<TShader>(shaderRef.name(), variantName, debugName, outShader);
     }
 
     public b8 loadShader<TShader : IShader, SubsystemT>(
-        in SubsystemAssetSelector<SubsystemT, TShader> selector,
+        in AssetRef<TShader> shaderRef,
         in StringView variantName,
         in Name debugName,
         in Name archiveStageName,
         mut ShaderHandle outShader
     ){
-        const Name resolvedShaderName = this.resolveSubsystemAsset<SubsystemT, TShader>(selector);
-        if(!resolvedShaderName)
+        if(!this.hasSubsystem<SubsystemT>() || !shaderRef.valid())
             return false;
-        return this.loadShader<TShader>(resolvedShaderName, variantName, debugName, archiveStageName, outShader);
+        return this.loadShader<TShader>(shaderRef.name(), variantName, debugName, archiveStageName, outShader);
     }
 
     public b8 loadShader<TShader : IShader>(
@@ -103,7 +93,7 @@ class RendererShaderSystem : NoCopy{
 
     public b8 loadDeferredCompositeVertexShader(){
         return this.loadShader<VertexShader, DeferredSubsystem>(
-            lambda[](in DeferredSubsystem sub) -> AssetRef<VertexShader>{ return sub.compositeVs; },
+            s_CompositeVsShader,
             s_ShaderArchiveDefaultVariant,
             Name("ECSRender_DeferredCompositeVS"),
             this.m_deferredCompositeVertexShader

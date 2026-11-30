@@ -1,0 +1,113 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "binding_slots.adhd"
+#include "bvh_heap_resources.adhd"
+#include "push_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<BvhSortPushConstants> g_NwbBvhBitonicSortPushConstants;
+
+[groupshared] Array<u32, s_ShaderBvhSortGroupSize> g_NwbBvhSortTileKeys;
+[groupshared] Array<u32, s_ShaderBvhSortGroupSize> g_NwbBvhSortTilePayload;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbBvhSortPairLess(in u32 keyA, in u32 payloadA, in u32 keyB, in u32 payloadB){
+    if(keyA != keyB)
+        return keyA < keyB;
+    return payloadA < payloadB;
+}
+
+void NwbBvhSortTileCompareSwap(in u32 localIndex, in u32 partner, in b8 ascending){
+    const u32 keyA = g_NwbBvhSortTileKeys[localIndex];
+    const u32 payloadA = g_NwbBvhSortTilePayload[localIndex];
+    const u32 keyB = g_NwbBvhSortTileKeys[partner];
+    const u32 payloadB = g_NwbBvhSortTilePayload[partner];
+    const b8 aLessB = NwbBvhSortPairLess(keyA, payloadA, keyB, payloadB);
+    if(ascending != aLessB){
+        g_NwbBvhSortTileKeys[localIndex] = keyB;
+        g_NwbBvhSortTilePayload[localIndex] = payloadB;
+        g_NwbBvhSortTileKeys[partner] = keyA;
+        g_NwbBvhSortTilePayload[partner] = payloadA;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderBvhSortGroupSize, 1, 1)]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupID")] in u32x3u groupID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID){
+    const u32 mode = g_NwbBvhBitonicSortPushConstants.mode;
+    RWStructuredBuffer<u32, Std430DataLayout> keysBuffer = g_NwbHeapBvhWritableUintBuffers[g_NwbBvhBitonicSortPushConstants.keysHeapSlot];
+    RWStructuredBuffer<u32, Std430DataLayout> payloadBuffer = g_NwbHeapBvhWritableUintBuffers[g_NwbBvhBitonicSortPushConstants.payloadHeapSlot];
+
+    if(mode == s_ShaderBvhSortModeGlobal){
+        const u32 compareDistance = g_NwbBvhBitonicSortPushConstants.compareDistance;
+        const u32 lowMask = compareDistance - 1u;
+        const u32 pairIndex = dispatchThreadID.x;
+        const u32 index = ((pairIndex & ~lowMask) << 1u) | (pairIndex & lowMask);
+        const u32 partner = index | compareDistance;
+
+        const u32 keyA = keysBuffer[index];
+        const u32 payloadA = payloadBuffer[index];
+        const u32 keyB = keysBuffer[partner];
+        const u32 payloadB = payloadBuffer[partner];
+
+        const b8 ascending = (index & g_NwbBvhBitonicSortPushConstants.sequenceSize) == 0u;
+        const b8 aLessB = NwbBvhSortPairLess(keyA, payloadA, keyB, payloadB);
+        if(ascending != aLessB){
+            keysBuffer[index] = keyB;
+            payloadBuffer[index] = payloadB;
+            keysBuffer[partner] = keyA;
+            payloadBuffer[partner] = payloadA;
+        }
+        return;
+    }
+
+    const u32 tileBase = groupID.x * s_ShaderBvhSortGroupSize;
+    const u32 localIndex = groupThreadID.x;
+    const u32 globalIndex = tileBase + localIndex;
+
+    g_NwbBvhSortTileKeys[localIndex] = keysBuffer[globalIndex];
+    g_NwbBvhSortTilePayload[localIndex] = payloadBuffer[globalIndex];
+    GroupMemoryBarrierWithGroupSync();
+
+    if(mode == s_ShaderBvhSortModeLocalTile){
+        for(u32 sequenceSize = 2u; sequenceSize <= s_ShaderBvhSortGroupSize; sequenceSize <<= 1u){
+            for(u32 compareDistance = sequenceSize >> 1u; compareDistance > 0u; compareDistance >>= 1u){
+                const u32 partner = localIndex ^ compareDistance;
+                if(partner > localIndex){
+                    const b8 ascending = (globalIndex & sequenceSize) == 0u;
+                    NwbBvhSortTileCompareSwap(localIndex, partner, ascending);
+                }
+                GroupMemoryBarrierWithGroupSync();
+            }
+        }
+    }
+    else{
+        const u32 sequenceSize = g_NwbBvhBitonicSortPushConstants.sequenceSize;
+        const b8 ascending = (globalIndex & sequenceSize) == 0u;
+        for(u32 compareDistance = s_ShaderBvhSortGroupSize >> 1u; compareDistance > 0u; compareDistance >>= 1u){
+            const u32 partner = localIndex ^ compareDistance;
+            if(partner > localIndex)
+                NwbBvhSortTileCompareSwap(localIndex, partner, ascending);
+            GroupMemoryBarrierWithGroupSync();
+        }
+    }
+
+    keysBuffer[globalIndex] = g_NwbBvhSortTileKeys[localIndex];
+    payloadBuffer[globalIndex] = g_NwbBvhSortTilePayload[localIndex];
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

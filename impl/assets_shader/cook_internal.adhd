@@ -10,39 +10,6 @@ b8 ValidateTemporarySequenceNotOverflowed(in u64 sequence){
     return false;
 }
 
-b8 ValidateCompilerRequestHasDependencies(in StringView shaderName, in b8 dependenciesEmpty){
-    if(!dependenciesEmpty)
-        return true;
-
-    error("ShaderCook: compiler request for '{}' has no resolved source dependencies", shaderName);
-    return false;
-}
-
-usize AdvanceLineScanBegin(in usize lineEnd, in usize textSize){
-    if(lineEnd < textSize)
-        return lineEnd + 1u;
-    return lineEnd;
-}
-
-b8 IsSlangCompilerDependencyPath(in Span<Path> dependencies, in Path candidate){
-    for(in Path dependency : dependencies){
-        if(dependency == candidate)
-            return true;
-    }
-    return false;
-}
-
-String FormatCompilerOverlayRootKey(in StringView prefix, in StringView hexDigits, in StringView rootText, in usize capacity){
-    String rootKey(prefix);
-    rootKey.reserve(capacity);
-    for(usize i = 0u; i < rootText.size(); ++i){
-        const u8 byteVal = rootText[i];
-        rootKey.push_back(hexDigits[cast<usize>(byteVal >> 4u)]);
-        rootKey.push_back(hexDigits[cast<usize>(byteVal & 15u)]);
-    }
-    return rootKey;
-}
-
 b8 ValidateNonEmptyCompilerVersionText(in StringView compilerPathText, in StringView versionText){
     if(!TrimView(versionText).empty())
         return true;

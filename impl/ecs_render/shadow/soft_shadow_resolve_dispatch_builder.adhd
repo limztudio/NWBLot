@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/shadow/shaders/shadow_resolve_binding_slots.adhd>
 #include <impl/ecs_render/shadow/soft_shadow_wavelet.adhd>
 #include <impl/ecs_render/raytrace/renderer_raytracing_state.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
@@ -10,11 +11,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets/graphics/shadow/shadow_resolve_binding_slots.h>"), cpp_name("NWB_SHADOW_RESOLVE_PASS_COUNT")]
-extern const u32 s_ShadowWaveletResolvePassCount;
-
-[cpp_header("<impl/assets/graphics/shadow/shadow_resolve_binding_slots.h>"), cpp_name("NWB_SHADOW_RESOLVE_TRANSPARENT_PASS_COUNT")]
-extern const u32 s_ShadowWaveletTransparentResolvePassCount;
+const u32 s_ShadowWaveletResolvePassCount = s_ShaderShadowResolvePassCount;
+const u32 s_ShadowWaveletTransparentResolvePassCount = s_ShaderShadowResolveTransparentPassCount;
 
 class SoftShadowResolveOwnershipFlags{
     public b8 graphOwnsFirstWaveletInputState = false;

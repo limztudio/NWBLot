@@ -18,12 +18,9 @@ const StringView s_DependencyGeneratedCacheRootAlias = "generated_cache";
 const usize s_MaxPreparedEntriesPerShaderEntry = 2u;
 const StringView s_ShaderVariantBytecodeExtension = ".spv";
 const u32 s_ShaderVariantCookKeyVersion = 2u;
-const Name s_ShaderNonStandaloneAssetTypeName = "shader";
 const Name s_GraphicsVolumeMetadataExtensionName = "assets_graphics/volume_metadata";
-const Name s_IncludeAssetTypeName = "include";
 const StringView s_MaterialBxdfSourceLabel = "bxdf";
 const StringView s_MaterialSurfaceSourceLabel = "surface";
-const StringView s_EngineGraphicsIncludeRoot = "engine/graphics";
 const StringView s_GraphicsComponentAssetField = "asset";
 const StringView s_RendererComponentMaterialField = "material";
 const StringView s_RendererComponentVisibleField = "visible";
@@ -126,14 +123,6 @@ b8 ValidateShaderMergedDefineCount(in StringView entryName, in usize count){
         return false;
     }
     return true;
-}
-
-Expected<usize> TryComputeShaderIncludeRootCapacity(in StringView entryName, in usize authoredCount, in usize implicitCount){
-    if(authoredCount > usize.max - implicitCount){
-        error("GraphicsCook: include root count overflow for entry '{}'", entryName);
-        return MakeUnexpected(Failure());
-    }
-    return authoredCount + implicitCount;
 }
 
 Expected<usize> TryComputePreparedShaderEntryCapacity(in usize entryCount){

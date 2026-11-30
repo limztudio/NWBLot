@@ -1,0 +1,344 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "slang_type_emitter.h"
+#include "slang_semantics.h"
+#include "../../sema/type_utils.h"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_BEGIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 SlangTypeEmitter::HasExplicitDefaultCtor(const ClassDecl& decl)noexcept{
+    for(const MethodDecl* method : decl.methods){
+        if(method && method->isConstructor && method->params.empty())
+            return true;
+    }
+    return false;
+}
+
+b8 SlangTypeEmitter::HasSynthesizedDefaultCtor(const ClassDecl& decl)noexcept{
+    b8 hasDefaultedField = false;
+    for(const FieldDecl* field : decl.fields){
+        if(field && !field->isStatic && (field->defaultExpr || field->hasCtorInit)){
+            hasDefaultedField = true;
+            break;
+        }
+    }
+    if(!hasDefaultedField)
+        return false;
+    return !HasExplicitDefaultCtor(decl);
+}
+
+void SlangTypeEmitter::emitCleanNumericLiteral(MString& out, const MStringView text)const{
+    for(const MChar ch : text){
+        if(ch != '\'')
+            out.push_back(ch);
+    }
+}
+
+void SlangTypeEmitter::emitConstantText(MString& out, const MStringView text, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
+    if(atGlobalScope || !qualifyNamespace.empty()){
+        if(const Stmt* gc = m_symbols.findGlobalConstant(text)){
+            const MStringView nsPrefix = !gc->cppNamespace.empty()
+                ? gc->cppNamespace
+                : (gc->isImported ? MStringView{} : qualifyNamespace);
+            if(!nsPrefix.empty()){
+                out.append(nsPrefix.data(), nsPrefix.size());
+                out.append("::");
+            }
+            out.append(text.data(), text.size());
+            return;
+        }
+    }
+    emitCleanNumericLiteral(out, text);
+}
+
+void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MStringView qualifyNamespace)const{
+    const MStringView baseName = m_symbols.resolveBaseTypeName(type.name);
+
+    if(baseName == "Array" && type.templateArgs.size() >= 2u){
+        if(type.templateArgs[0].type)
+            emitType(out, *type.templateArgs[0].type, qualifyNamespace);
+        out.push_back('[');
+        emitTypeArg(out, type.templateArgs[1], qualifyNamespace);
+        out.push_back(']');
+        return;
+    }
+
+    if(baseName == "GpuSpan" && type.templateArgs.size() == 1u && type.templateArgs[0].type){
+        out.append("__AdhdGpuSpanRO<");
+        emitType(out, *type.templateArgs[0].type, qualifyNamespace);
+        out.push_back('>');
+        return;
+    }
+
+    if(baseName == "Optional" && type.templateArgs.size() == 1u && type.templateArgs[0].type){
+        out.append("Optional<");
+        emitType(out, *type.templateArgs[0].type, qualifyNamespace);
+        out.push_back('>');
+        return;
+    }
+
+    if(const MStringView slangBuiltin = SlangSemantics::MapBuiltinValueType(baseName); !slangBuiltin.empty()){
+        out.append(slangBuiltin.data(), slangBuiltin.size());
+        return;
+    }
+
+    if(const MStringView shaderType = FindShaderBuiltinTypeSlangName(baseName); !shaderType.empty()){
+        out.append(shaderType.data(), shaderType.size());
+        if(!type.templateArgs.empty())
+            emitTypeArgList(out, type.templateArgs, qualifyNamespace);
+        return;
+    }
+
+    if(m_symbols.hasTypeSymbol(type.name)){
+        b8 isImportedType = false;
+        b8 isSlangExternType = false;
+        MStringView slangExportName;
+        if(const ClassDecl* cls = m_symbols.findClass(type.name)){
+            isImportedType = cls->isImported;
+            isSlangExternType = cls->isSlangExtern;
+            slangExportName = cls->slangExportName;
+        }
+        else if(const EnumDecl* e = m_symbols.findEnum(type.name)){
+            isImportedType = e->isImported;
+            isSlangExternType = e->isSlangExtern;
+            slangExportName = e->slangExportName;
+        }
+        else if(const InterfaceDecl* iface = m_symbols.findInterface(type.name)){
+            isImportedType = iface->isImported;
+            isSlangExternType = iface->isSlangExtern;
+            slangExportName = iface->slangExportName;
+        }
+        else if(const TypeAliasDecl* alias = m_symbols.findTypeAlias(type.name)){
+            isImportedType = alias->isImported;
+            isSlangExternType = alias->isSlangExtern;
+            slangExportName = alias->slangExportName;
+        }
+        if(isSlangExternType){
+            const MStringView emittedName = !slangExportName.empty() ? slangExportName : type.name;
+            out.append(emittedName.data(), emittedName.size());
+            if(!type.templateArgs.empty())
+                emitTypeArgList(out, type.templateArgs, qualifyNamespace);
+            return;
+        }
+        if(!qualifyNamespace.empty()){
+            const MStringView typeNs = m_symbols.findTypeNamespace(type.name);
+            const MStringView nsPrefix = !typeNs.empty() ? typeNs : (isImportedType ? MStringView{} : qualifyNamespace);
+            if(!nsPrefix.empty()){
+                out.append(nsPrefix.data(), nsPrefix.size());
+                out.append("::");
+            }
+        }
+    }
+
+    out.append(type.name.data(), type.name.size());
+    if(!type.templateArgs.empty())
+        emitTypeArgList(out, type.templateArgs, qualifyNamespace);
+}
+
+void SlangTypeEmitter::emitTypeArg(MString& out, const TypeArg& arg, const MStringView qualifyNamespace)const{
+    if(arg.type)
+        emitType(out, *arg.type, qualifyNamespace);
+    else
+        emitConstantText(out, arg.constantText, qualifyNamespace);
+}
+
+void SlangTypeEmitter::emitTypeArgList(MString& out, const Span<const TypeArg> args, const MStringView qualifyNamespace)const{
+    if(args.empty())
+        return;
+    out.push_back('<');
+    for(usize i = 0u; i < args.size(); ++i){
+        if(i > 0u)
+            out.append(", ");
+        emitTypeArg(out, args[i], qualifyNamespace);
+    }
+    out.push_back('>');
+}
+
+void SlangTypeEmitter::emitTemplateParams(MString& out, const Span<const TemplateParamDecl> params)const{
+    if(params.empty())
+        return;
+    out.push_back('<');
+    for(usize i = 0u; i < params.size(); ++i){
+        if(i > 0u)
+            out.append(", ");
+        const TemplateParamDecl& tp = params[i];
+        if(tp.constValueType){
+            out.append("let ");
+            out.append(tp.name.data(), tp.name.size());
+            out.append(" : ");
+            emitType(out, *tp.constValueType);
+        }
+        else{
+            out.append(tp.name.data(), tp.name.size());
+            if(tp.interfaceBounds.size() == 1u && tp.interfaceBounds[0]){
+                out.append(" : ");
+                emitType(out, *tp.interfaceBounds[0]);
+            }
+        }
+    }
+    out.push_back('>');
+}
+
+void SlangTypeEmitter::emitTemplateWhereClauses(MString& out, const Span<const TemplateParamDecl> params)const{
+    for(const TemplateParamDecl& tp : params){
+        if(tp.constValueType || tp.interfaceBounds.size() < 2u)
+            continue;
+        for(const TypeRef* bound : tp.interfaceBounds){
+            if(!bound)
+                continue;
+            out.append(" where ");
+            out.append(tp.name.data(), tp.name.size());
+            out.append(" : ");
+            emitType(out, *bound);
+        }
+    }
+}
+
+void SlangTypeEmitter::emitShaderFieldOrParamQualifiers(MString& out, const u8 interpMask, const b8 isRowMajor)const{
+    if((interpMask & ShaderInterpolationFlags::NoInterpolation) != 0u)
+        out.append("nointerpolation ");
+    if((interpMask & ShaderInterpolationFlags::NoPerspective) != 0u)
+        out.append("noperspective ");
+    if((interpMask & ShaderInterpolationFlags::Centroid) != 0u)
+        out.append("centroid ");
+    if((interpMask & ShaderInterpolationFlags::Sample) != 0u)
+        out.append("sample ");
+    if(isRowMajor)
+        out.append("row_major ");
+}
+
+void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> params, const MStringView qualifyNamespace)const{
+    out.push_back('(');
+    for(usize i = 0u; i < params.size(); ++i){
+        if(i > 0u)
+            out.append(", ");
+        const ParamDecl& p = params[i];
+        const MStringView paramBase = p.type ? m_symbols.resolveBaseTypeName(p.type->name) : MStringView{};
+        if((paramBase == "OutputVertices" || paramBase == "OutputIndices" || paramBase == "OutputPrimitives")
+            && p.type && p.type->templateArgs.size() >= 2u && p.type->templateArgs[0].type){
+            out.append(paramBase == "OutputVertices" ? "out vertices " : (paramBase == "OutputIndices" ? "out indices " : "out primitives "));
+            emitType(out, *p.type->templateArgs[0].type, qualifyNamespace);
+            if(!p.name.empty()){
+                out.push_back(' ');
+                out.append(p.name.data(), p.name.size());
+            }
+            out.push_back('[');
+            emitTypeArg(out, p.type->templateArgs[1], qualifyNamespace);
+            out.push_back(']');
+            continue;
+        }
+        if(paramBase == "GpuSpan" && p.type && p.type->templateArgs.size() == 1u && p.type->templateArgs[0].type){
+            out.append(p.mode == ParamPassingMode::Mut ? "inout __AdhdGpuSpanRW<" : "in __AdhdGpuSpanRO<");
+            emitType(out, *p.type->templateArgs[0].type, qualifyNamespace);
+            out.push_back('>');
+            if(!p.name.empty()){
+                out.push_back(' ');
+                out.append(p.name.data(), p.name.size());
+            }
+            continue;
+        }
+        if(p.hasVkLocation){
+            out.append("[[vk::location(");
+            emitConstantText(out, p.vkLocationText, qualifyNamespace);
+            out.append(")]] ");
+        }
+        emitShaderFieldOrParamQualifiers(out, p.shaderInterpolationMask, p.isRowMajor);
+        if(p.mode == ParamPassingMode::Mut)
+            out.append("inout ");
+        else if(p.mode == ParamPassingMode::Out)
+            out.append("out ");
+        else if(p.mode == ParamPassingMode::In)
+            out.append("in ");
+        if(p.isShaderPayload)
+            out.append("payload ");
+        if(p.type)
+            emitType(out, *p.type, qualifyNamespace);
+        if(!p.name.empty()){
+            out.push_back(' ');
+            out.append(p.name.data(), p.name.size());
+        }
+        if(!p.shaderSemantic.empty()){
+            out.append(" : ");
+            out.append(p.shaderSemantic.data(), p.shaderSemantic.size());
+        }
+    }
+    out.push_back(')');
+}
+
+void SlangTypeEmitter::emitTypeDefaultValue(MString& out, const TypeRef& type)const{
+    const MStringView baseName = m_symbols.resolveBaseTypeName(type.name);
+    if(baseName == "Optional"){
+        out.append("none");
+        return;
+    }
+    if(baseName == "Array"){
+        out.append("{}");
+        return;
+    }
+    if(baseName == "b8"){
+        out.append("false");
+        return;
+    }
+    if(baseName == "f16"){
+        out.append("0.0h");
+        return;
+    }
+    if(baseName == "f32"){
+        out.append("0.0f");
+        return;
+    }
+    if(baseName == "f64"){
+        out.append("0.0");
+        return;
+    }
+    if(const MStringView scalar = SlangSemantics::MapScalarType(baseName); !scalar.empty()){
+        out.push_back('0');
+        return;
+    }
+    if(const MStringView vec = SlangSemantics::MapVectorType(baseName); !vec.empty()){
+        out.append(vec.data(), vec.size());
+        out.append("(0)");
+        return;
+    }
+    if(const MStringView mat = SlangSemantics::MapMatrixType(baseName); !mat.empty()){
+        out.append(mat.data(), mat.size());
+        out.append("(0)");
+        return;
+    }
+    if(m_symbols.findEnum(type.name)){
+        out.append(type.name.data(), type.name.size());
+        out.append("(0)");
+        return;
+    }
+    if(const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(&type); unwrapped && unwrapped != &type){
+        emitTypeDefaultValue(out, *unwrapped);
+        return;
+    }
+    if(const ClassDecl* cls = m_symbols.findClass(baseName)){
+        if(HasExplicitDefaultCtor(*cls) || HasSynthesizedDefaultCtor(*cls)){
+            emitType(out, type);
+            out.append("()");
+            return;
+        }
+    }
+    out.append("{}");
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_END
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

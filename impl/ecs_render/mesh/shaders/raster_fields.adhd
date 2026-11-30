@@ -1,0 +1,40 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "runtime_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbMeshRasterVertex{
+    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
+    [vk_location(s_ShaderMeshRasterColorLocation), semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
+    [vk_location(s_ShaderMeshRasterNormalLocation), semantic("NORMAL0")] public f32x3u normal = f32x3u(0.0f);
+    [vk_location(s_ShaderMeshRasterTangentLocation), semantic("TANGENT0")] public f32x4 tangent = f32x4(0.0f);
+    [vk_location(s_ShaderMeshRasterUv0Location), semantic("TEXCOORD0")] public f32x2u uv0 = f32x2u(0.0f);
+    [vk_location(s_ShaderMeshRasterWorldPositionLocation), semantic("TEXCOORD1")] public f32x4 worldPosition = f32x4(0.0f);
+}
+
+NwbMeshRasterVertex NwbMeshBuildRasterVertex(
+    in VectorSingle position,
+    in VectorHalf color,
+    in VectorHalf normal,
+    in VectorHalf tangent,
+    in f32x2u uv0,
+    in VectorSingle worldPosition
+){
+    NwbMeshRasterVertex vertex;
+    vertex.position = f32x4(position);
+    vertex.color = f32x4(cast<f32>(color.x), cast<f32>(color.y), cast<f32>(color.z), cast<f32>(color.w));
+    vertex.normal = f32x3u(cast<f32>(normal.x), cast<f32>(normal.y), cast<f32>(normal.z));
+    vertex.tangent = f32x4(cast<f32>(tangent.x), cast<f32>(tangent.y), cast<f32>(tangent.z), cast<f32>(tangent.w));
+    vertex.uv0 = uv0;
+    vertex.worldPosition = f32x4(worldPosition);
+    return vertex;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

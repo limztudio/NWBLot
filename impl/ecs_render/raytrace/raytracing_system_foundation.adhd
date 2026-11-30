@@ -34,7 +34,7 @@
 
 
 class RayTracingSceneGatherScratch : NoCopy{
-    public Vector<NwbRtInstanceMaterialGpu> instanceMaterials;
+    public Vector<NwbRtInstanceMaterial> instanceMaterials;
     public InstanceGpuDataVector shadowInstanceData;
     public MaterialTypedByteDataVector shadowMaterialTypedBytes;
     public MaterialTypedConstantRangeMap shadowConstantTypedRanges;

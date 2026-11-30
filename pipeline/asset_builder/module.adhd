@@ -27,6 +27,7 @@ i32 RunPipelineOptions(mut PipelineOptions options){
         return s_PipelineExitFailure;
     build.assetRoots = roots.value();
     build.inputs = options.inputs;
+    build.shaderSources = options.shaderSources;
     const b8 built = BuildAssets(build);
     scheduler.wait();
     if(built)

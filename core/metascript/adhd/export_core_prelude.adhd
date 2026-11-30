@@ -115,7 +115,7 @@
 #include <core/metascript/adhd/ast/ast_common.adhd>
 #include <core/metascript/adhd/ast/ast_expr.adhd>
 #include <core/metascript/adhd/ast/ast_stmt.adhd>
-#include <core/metascript/adhd/codegen/simd_codegen_utils.adhd>
+#include <core/metascript/adhd/codegen/cpp/simd_codegen_utils.adhd>
 #include <core/metascript/adhd/sema/type_utils.adhd>
 #include <core/metascript/arena_names.adhd>
 #include <core/metascript/attribute_parser.adhd>

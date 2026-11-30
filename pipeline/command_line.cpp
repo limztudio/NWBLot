@@ -66,7 +66,7 @@ PipelineCommandLine::PipelineCommandLine()
 {
     m_app.add_option(s_PipelineInputOption.data(), m_inputs, "Input assets; accepts multiple paths and repeated options");
     m_app.add_option(s_PipelineInputListOption.data(), m_inputList, "UTF-8 newline-separated input paths");
-    m_app.add_option(s_PipelineOutputOption.data(), m_outputPath, "Output directory")->required();
+    m_app.add_option(s_PipelineOutputOption.data(), m_outputPath, "Output directory");
     m_app.add_option(s_PipelineIncludeDirOption.data(), m_includeDirectories, "Include search directories");
     m_app.add_option(s_PipelineDepfileOption.data(), m_depfilePath, "Output Makefile-style dependency file");
     m_app.add_option(s_PipelineNamespaceOption.data(), m_customNamespace, "Generated C++ enclosing namespace");
@@ -77,6 +77,11 @@ PipelineCommandLine::PipelineCommandLine()
     m_app.add_option(s_PipelineCppDefineOption.data(), m_cppDefines, "C++ preprocessor macro definitions for imported headers");
     m_app.add_option(s_PipelineCppArgOption.data(), m_cppCompilerArgs, "Additional Clang compiler arguments for imported headers");
     m_app.add_option(s_PipelineEmitCppExternsOption.data(), m_emitCppExternsPath, "Output file path for generated C++ extern ADHD declarations");
+    m_app.add_option(s_PipelineSlangHeaderOption.data(), m_slangHeaders, "Pre-imported Slang header paths");
+    m_app.add_option(s_PipelineSlangIncludeDirOption.data(), m_slangIncludeDirectories, "Slang header include search directories");
+    m_app.add_option(s_PipelineSlangDefineOption.data(), m_slangDefines, "Slang preprocessor macro definitions for imported headers");
+    m_app.add_option(s_PipelineEmitSlangExternsOption.data(), m_emitSlangExternsPath, "Output file path for generated Slang extern ADHD declarations");
+    m_app.add_option(s_PipelineEmitShaderIdsOption.data(), m_emitShaderIdsPath, "Output file path for generated typed shader AssetRef ADHD declarations");
 }
 
 Expected<PipelineOptions> PipelineCommandLine::parse(const int argc, char** argv, Core::Assets::AssetArena& arena, Core::Alloc::ScratchArena& scratchArena){
@@ -95,15 +100,20 @@ Expected<PipelineOptions> PipelineCommandLine::parse(const int argc, char** argv
         || !__hidden_pipeline_command_line::AssignInputs(m_macroDefinitions, options.macroDefinitions)
         || !__hidden_pipeline_command_line::AssignInputs(m_cppDefines, options.cppDefines)
         || !__hidden_pipeline_command_line::AssignInputs(m_cppCompilerArgs, options.cppCompilerArgs)
+        || !__hidden_pipeline_command_line::AssignInputs(m_slangHeaders, options.slangHeaders)
+        || !__hidden_pipeline_command_line::AssignInputs(m_slangIncludeDirectories, options.slangIncludeDirectories)
+        || !__hidden_pipeline_command_line::AssignInputs(m_slangDefines, options.slangDefines)
         || !__hidden_pipeline_command_line::AssignText(m_outputPath, options.outputPath)
         || !__hidden_pipeline_command_line::AssignText(m_depfilePath, options.depfilePath)
         || !__hidden_pipeline_command_line::AssignText(m_customNamespace, options.customNamespace)
         || !__hidden_pipeline_command_line::AssignText(m_namespaceMapPath, options.namespaceMapPath)
         || !__hidden_pipeline_command_line::AssignText(m_emitCppExternsPath, options.emitCppExternsPath)
+        || !__hidden_pipeline_command_line::AssignText(m_emitSlangExternsPath, options.emitSlangExternsPath)
+        || !__hidden_pipeline_command_line::AssignText(m_emitShaderIdsPath, options.emitShaderIdsPath)
     )
         return MakeUnexpected(Failure{});
-    if(options.outputPath.empty()){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Pipeline: output path must not be empty"));
+    if(options.outputPath.empty() && options.emitShaderIdsPath.empty()){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Pipeline: provide --output or --emit-shader-ids"));
         return MakeUnexpected(Failure{});
     }
     if(!m_inputList.empty()){

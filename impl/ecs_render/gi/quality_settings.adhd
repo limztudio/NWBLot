@@ -2,14 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_HASH_CELL_COUNT")]
-extern const u32 s_ShaderSurfelHashCellCount;
+#include <impl/ecs_render/gi/shaders/surfel/surfel_binding_slots.adhd>
+#include <impl/ecs_render/gi/shaders/surfel/surfel_constants.adhd>
+#include <impl/ecs_render/gi/shaders/surfel/surfel_push_constants.adhd>
 
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_CELL_SIZE")]
-extern const f32 s_ShaderSurfelCellSize;
 
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_DEFAULT_RADIUS")]
-extern const f32 s_ShaderSurfelDefaultRadius;
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 const Name s_FrameGraphNameRenderSurfelGiCounterReadbackComplete = "render.surfel_gi.counter_readback_complete";
 
@@ -91,33 +90,6 @@ class SurfelGiResolveSize{
     public u32 height = 0u;
 }
 
-[serialize]
-class NwbSurfelConstantsGpu{
-    public f32x4 hashPoolFrameDivisor(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 cellSizeRadiusBiasAccum(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 ageRaysTileScreen(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 screenHeightPad(0.0f, 0.0f, 0.0f, 0.0f);
-}
-
-[serialize]
-class SurfelHeapPushConstants{
-    public u32 constantsHeapSlot = 0u;
-    public u32 poolHeapSlot = 0u;
-    public u32 cellHeadHeapSlot = 0u;
-    public u32 counterHeapSlot = 0u;
-    public u32 freeListHeapSlot = 0u;
-    public u32 snapshotPoolHeapSlot = 0u;
-    public u32 snapshotCellHeadHeapSlot = 0u;
-    public u32 traceIndirectArgsHeapSlot = 0u;
-    public u32 deferredResourcesHeapSlot = 0u;
-    public u32 materialContextSlotsHeapSlot = 0u;
-    public u32 worldPositionSlot = 0u;
-    public u32 normalSlot = 0u;
-    public u32 outputStorageHeapSlot = 0u;
-    public u32 halfIrradianceSlot = 0u;
-    public u32 guidePoolHeapSlot = 0u;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -154,12 +126,12 @@ SurfelGiResolveSize MakeSurfelGiResolveSize(in u32 width, in u32 height, in u32 
     return size;
 }
 
-NwbSurfelConstantsGpu BuildSurfelFrameConstants(in b8 surfelSeeded, in u32 surfelHashCellCount, in u32 surfelPoolCapacity, in u32 surfelFrameIndex, in u32 width, in u32 height, in u32 surfelResolveFactor){
+NwbSurfelConstants BuildSurfelFrameConstants(in b8 surfelSeeded, in u32 surfelHashCellCount, in u32 surfelPoolCapacity, in u32 surfelFrameIndex, in u32 width, in u32 height, in u32 surfelResolveFactor){
     u32 updateDivisor = 1u;
     if(surfelSeeded)
         updateDivisor = Max(s_SurfelUpdateDivisor, 1u);
 
-    NwbSurfelConstantsGpu params;
+    NwbSurfelConstants params;
     params.hashPoolFrameDivisor = f32x4(cast<f32>(surfelHashCellCount), cast<f32>(surfelPoolCapacity), cast<f32>(surfelFrameIndex), cast<f32>(updateDivisor));
     params.cellSizeRadiusBiasAccum = f32x4(s_SurfelCellSize, s_SurfelDefaultRadius, s_SurfelNormalBias, cast<f32>(s_SurfelMaxAccum));
     params.ageRaysTileScreen = f32x4(cast<f32>(s_SurfelMaxAge), cast<f32>(s_SurfelRaysPerSurfel), cast<f32>(s_SurfelSpawnTile), cast<f32>(width));

@@ -1,0 +1,45 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "photon_push_constants.adhd"
+#include "resolve_binding_slots.adhd"
+#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+#include "impl/ecs_render/scene/shaders/binding_slots.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<CausticGeometryDownsamplePushConstants> g_NwbCausticGeometryDownsamplePushConstants;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderCausticResolveGroupSize, s_ShaderCausticResolveGroupSize, 1)]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    const u32x2u halfTexel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+    if(halfTexel.x >= g_NwbCausticGeometryDownsamplePushConstants.halfWidth || halfTexel.y >= g_NwbCausticGeometryDownsamplePushConstants.halfHeight)
+        return;
+
+    const i32x2u full = i32x2u(
+        Min(cast<i32>(halfTexel.x) * 2, cast<i32>(g_NwbCausticGeometryDownsamplePushConstants.width) - 1),
+        Min(cast<i32>(halfTexel.y) * 2, cast<i32>(g_NwbCausticGeometryDownsamplePushConstants.height) - 1)
+    );
+
+    const VectorSingle worldSample = VectorSingle(NwbHeapSampledImage2D(g_NwbCausticGeometryDownsamplePushConstants.worldPositionSlot).Load(i32x3u(full.x, full.y, 0)));
+    const VectorHalf world = VectorHalf(cast<f16>(worldSample.x), cast<f16>(worldSample.y), cast<f16>(worldSample.z), 0.0h);
+    const f32 depth = NwbHeapSampledImage2D(g_NwbCausticGeometryDownsamplePushConstants.depthSlot).Load(i32x3u(full.x, full.y, 0)).x;
+    f16 validity = 1.0h;
+    if(depth >= s_SceneBackgroundDepth)
+        validity = 0.0h;
+
+    RWTexture2D<f32x4> outputImage = NwbHeapStorageImage2DFloat4(g_NwbCausticGeometryDownsamplePushConstants.outputStorageSlot);
+    outputImage.Store(halfTexel, f32x4(cast<f32>(world.x), cast<f32>(world.y), cast<f32>(world.z), cast<f32>(validity)));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

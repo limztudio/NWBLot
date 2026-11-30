@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/deferred/shaders/binding_slots.adhd>
 #include <impl/assets_graphics/deferred_subsystem.adhd>
 #include <impl/ecs_render/caustic/caustic_light_selector.adhd>
 #include <impl/ecs_render/shared/renderer_scene_private.adhd>
@@ -16,15 +17,11 @@
 #include <impl/ecs_render/kernel/task_graph_scheduling.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/material/renderer_render_state_private.adhd>
+#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/deferred/binding_slots.h>"), cpp_name("NWB_DEFERRED_LIGHTING_GROUP_SIZE")]
-extern const u32 s_ShaderDeferredLightingGroupSize;
-[cpp_header("<impl/assets/graphics/deferred/binding_slots.h>"), cpp_name("NWB_DEFERRED_COMPOSITE_GROUP_SIZE")]
-extern const u32 s_ShaderDeferredCompositeGroupSize;
 
 const usize s_DeferredSceneMaxLights = 64u;
 const u32 s_DeferredLightingGroupSize = 8u;
@@ -237,7 +234,7 @@ b8 RendererDeferredSystem::createDeferredLightingResources(){
         return false;
     }
 
-    if(!this.m_shaderSystem.loadShader<ComputeShader, DeferredSubsystem>(lambda[](in DeferredSubsystem s) -> AssetRef<ComputeShader>{ return s.lightingCs; }, s_ShaderArchiveDefaultVariant, s_DeferredLightingShaderDebugName, this.m_deferredState.m_lightingComputeShader))
+    if(!this.m_shaderSystem.loadShader<ComputeShader, DeferredSubsystem>(s_LightingCsShader, s_ShaderArchiveDefaultVariant, s_DeferredLightingShaderDebugName, this.m_deferredState.m_lightingComputeShader))
         return false;
 
     return true;
@@ -313,19 +310,19 @@ b8 RendererDeferredSystem::createDeferredCompositeResources(){
         return false;
     }
 
-    if(!this.m_shaderSystem.loadShader<ComputeShader, DeferredSubsystem>(lambda[](in DeferredSubsystem s) -> AssetRef<ComputeShader>{ return s.compositeCs; }, s_ShaderArchiveDefaultVariant, s_DeferredCompositeShaderDebugName, this.m_deferredState.m_compositeComputeShader))
+    if(!this.m_shaderSystem.loadShader<ComputeShader, DeferredSubsystem>(s_CompositeCsShader, s_ShaderArchiveDefaultVariant, s_DeferredCompositeShaderDebugName, this.m_deferredState.m_compositeComputeShader))
         return false;
 
     if(!this.m_shaderSystem.loadDeferredCompositeVertexShader())
         return false;
 
-    if(!this.m_shaderSystem.loadShader<PixelShader, DeferredSubsystem>(lambda[](in DeferredSubsystem s) -> AssetRef<PixelShader>{ return s.compositePs; }, s_ShaderArchiveDefaultVariant, s_DeferredPresentShaderDebugName, this.m_deferredState.m_presentPixelShader))
+    if(!this.m_shaderSystem.loadShader<PixelShader, DeferredSubsystem>(s_CompositePsShader, s_ShaderArchiveDefaultVariant, s_DeferredPresentShaderDebugName, this.m_deferredState.m_presentPixelShader))
         return false;
 
-    if(!this.m_shaderSystem.loadShader<VertexShader, DeferredSubsystem>(lambda[](in DeferredSubsystem s) -> AssetRef<VertexShader>{ return s.debugLineVs; }, s_ShaderArchiveDefaultVariant, s_DeferredDebugLineVertexShaderDebugName, this.m_deferredState.m_debugLineVertexShader))
+    if(!this.m_shaderSystem.loadShader<VertexShader, DeferredSubsystem>(s_DebugLineVsShader, s_ShaderArchiveDefaultVariant, s_DeferredDebugLineVertexShaderDebugName, this.m_deferredState.m_debugLineVertexShader))
         return false;
 
-    if(!this.m_shaderSystem.loadShader<PixelShader, DeferredSubsystem>(lambda[](in DeferredSubsystem s) -> AssetRef<PixelShader>{ return s.debugLinePs; }, s_ShaderArchiveDefaultVariant, s_DeferredDebugLinePixelShaderDebugName, this.m_deferredState.m_debugLinePixelShader))
+    if(!this.m_shaderSystem.loadShader<PixelShader, DeferredSubsystem>(s_DebugLinePsShader, s_ShaderArchiveDefaultVariant, s_DeferredDebugLinePixelShaderDebugName, this.m_deferredState.m_debugLinePixelShader))
         return false;
 
     return true;
@@ -552,7 +549,7 @@ b8 RendererDeferredSystem::renderDeferredPresent(mut CommandList commandList, mu
         targets.bindless.slotsBufferDescriptor.slot(),
         this.m_graphics.isHDR10OutputActive(),
         this.m_deferredState.m_presentationSettings,
-        SelectDeferredPresentOutputLayerSlot(outputLayerImage.valid(), outputLayerImage.slot(), s_DeferredInvalidHeapSlot)
+        SelectDeferredPresentOutputLayerSlot(outputLayerImage.valid(), outputLayerImage.slot(), s_ShaderDeferredInvalidHeapSlot)
     );
     commandList.setPushConstants(pushConstants);
 

@@ -16,38 +16,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets/graphics/csg/constants.h>"), cpp_name("NWB_CSG_CAP_NORMAL_CORE_FORMAT")]
-extern const Format s_ShaderCsgCapNormalCoreFormat;
-
-[cpp_header("<impl/assets/graphics/csg/constants.h>"), cpp_name("NWB_CSG_INTERVAL_DEPTH_CORE_FORMAT")]
-extern const Format s_ShaderCsgIntervalDepthCoreFormat;
-
-[cpp_header("<impl/assets/graphics/csg/constants.h>"), cpp_name("NWB_CSG_INTERVAL_ID_CORE_FORMAT")]
-extern const Format s_ShaderCsgIntervalIdCoreFormat;
-
-[cpp_header("<impl/assets/graphics/csg/constants.h>"), cpp_name("NWB_CSG_RECEIVER_EVENT_DATA_CORE_FORMAT")]
-extern const Format s_ShaderCsgReceiverEventDataCoreFormat;
-
-[cpp_header("<impl/assets/graphics/csg/constants.h>"), cpp_name("NWB_CSG_RECEIVER_EVENT_COUNT_CORE_FORMAT")]
-extern const Format s_ShaderCsgReceiverEventCountCoreFormat;
-
-[cpp_header("<impl/assets/graphics/csg/constants.h>"), cpp_name("NWB_CSG_RECEIVER_SPAN_DATA_CORE_FORMAT")]
-extern const Format s_ShaderCsgReceiverSpanDataCoreFormat;
-
-[cpp_header("<impl/assets/graphics/csg/constants.h>"), cpp_name("NWB_CSG_RECEIVER_SPAN_COUNT_CORE_FORMAT")]
-extern const Format s_ShaderCsgReceiverSpanCountCoreFormat;
-
-[cpp_header("<impl/assets/graphics/csg/constants.h>"), cpp_name("NWB_CSG_REMOVED_INTERVAL_DEPTH_CORE_FORMAT")]
-extern const Format s_ShaderCsgRemovedIntervalDepthCoreFormat;
-
-[cpp_header("<impl/assets/graphics/csg/constants.h>"), cpp_name("NWB_CSG_REMOVED_INTERVAL_CAP_NORMAL_CORE_FORMAT")]
-extern const Format s_ShaderCsgRemovedIntervalCapNormalCoreFormat;
-
-[cpp_header("<impl/assets/graphics/csg/constants.h>"), cpp_name("NWB_CSG_REMOVED_INTERVAL_DATA_CORE_FORMAT")]
-extern const Format s_ShaderCsgRemovedIntervalDataCoreFormat;
-
-[cpp_header("<impl/assets/graphics/csg/constants.h>"), cpp_name("NWB_CSG_REMOVED_INTERVAL_COUNT_CORE_FORMAT")]
-extern const Format s_ShaderCsgRemovedIntervalCountCoreFormat;
+const Format s_ShaderCsgCapNormalCoreFormat = Format::RGBA16_FLOAT;
+const Format s_ShaderCsgIntervalDepthCoreFormat = Format::RGBA32_FLOAT;
+const Format s_ShaderCsgIntervalIdCoreFormat = Format::R32_UINT;
+const Format s_ShaderCsgReceiverEventDataCoreFormat = Format::RGBA32_UINT;
+const Format s_ShaderCsgReceiverEventCountCoreFormat = Format::R32_UINT;
+const Format s_ShaderCsgReceiverSpanDataCoreFormat = Format::RGBA32_UINT;
+const Format s_ShaderCsgReceiverSpanCountCoreFormat = Format::RG32_UINT;
+const Format s_ShaderCsgRemovedIntervalDepthCoreFormat = Format::RGBA32_FLOAT;
+const Format s_ShaderCsgRemovedIntervalCapNormalCoreFormat = Format::RGBA16_FLOAT;
+const Format s_ShaderCsgRemovedIntervalDataCoreFormat = Format::RGBA32_UINT;
+const Format s_ShaderCsgRemovedIntervalCountCoreFormat = Format::RG32_UINT;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

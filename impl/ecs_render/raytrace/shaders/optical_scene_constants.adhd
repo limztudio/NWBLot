@@ -1,0 +1,27 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderRtOpticalBoundaryUnspecified = 0u;
+const u32 s_ShaderRtOpticalBoundaryClosedNested = 1u;
+const u32 s_ShaderRtOpticalBoundaryClosedPriority = 2u;
+
+const u32 s_ShaderRtOpticalTransparentInstanceMask = 0x2u;
+
+const u32 s_ShaderRtOpticalSceneHeaderBytes = 32u;
+const u32 s_ShaderRtOpticalSceneBoundsMinOffset = 0u;
+const u32 s_ShaderRtOpticalSceneTransparentCountOffset = 12u;
+const u32 s_ShaderRtOpticalSceneBoundsMaxOffset = 16u;
+const u32 s_ShaderRtOpticalSceneFlagsOffset = 28u;
+const u32 s_ShaderRtOpticalSceneFlagBoundsValid = 1u;
+
+const u32 s_ShaderRtOpticalInstanceBytes = 16u;
+const u32 s_ShaderRtOpticalInstancePriorityOffset = 4u;
+const u32 s_ShaderRtOpticalInstanceBoundaryOffset = 8u;
+const u32 s_ShaderRtOpticalInstanceFlagsOffset = 12u;
+const u32 s_ShaderRtOpticalInstanceFlagTransparent = 1u;
+const u32 s_ShaderRtOpticalInstanceFlagBoundsValid = 2u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

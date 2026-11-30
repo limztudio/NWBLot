@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshSurface nwbMaterialSurface(){
-    return nwbMakeMeshSurface(half3(1.0h), inNormal);
+NwbMeshSurface NWB_MATERIAL_SURFACE_FUNCTION(in NwbMeshSurfaceInputs inputs){
+    return NwbMakeMeshSurface(VectorHalf(1.0h, 1.0h, 1.0h, 0.0h), VectorSingle(inputs.normal));
 }
 
 

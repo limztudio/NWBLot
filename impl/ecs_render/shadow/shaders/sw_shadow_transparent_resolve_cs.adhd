@@ -1,0 +1,78 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sw_binding_slots.adhd"
+#include "sw_shadow_heap_resources.adhd"
+#include "sw_shadow_gbuffer.adhd"
+#include "sw_shadow_ray.adhd"
+#include "sw_shadow_coarse_samples.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<SwShadowHeapPushConstants> g_NwbSwShadowPush;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+    if(pixel.x >= g_NwbSwShadowPush.width || pixel.y >= g_NwbSwShadowPush.height)
+        return;
+    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+
+    if(NwbSwShadowIsBackground(g_NwbSwShadowPush.deferredResourcesHeapSlot, texel))
+        return;
+
+    const VectorSingle worldPosition = NwbSwShadowLoadWorldPosition(g_NwbSwShadowPush.deferredResourcesHeapSlot, texel);
+    const VectorSingle normal = NwbSwShadowLoadNormal(g_NwbSwShadowPush.deferredResourcesHeapSlot, texel);
+
+    const NwbSwShadowCoarseLocation coarseLocation = NwbSwShadowLocateCoarseSample(pixel, u32x2u(g_NwbSwShadowPush.coarseWidth, g_NwbSwShadowPush.coarseHeight));
+    const f16 edgeThreshold = cast<f16>(g_NwbSwShadowPush.edgeThreshold);
+
+    const u32 lightCount = Min(NwbSwShadowSceneLightCount(g_NwbSwShadowPush.deferredResourcesHeapSlot), s_ShaderMaxSceneLights);
+    const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbSwShadowSceneLights(g_NwbSwShadowPush.deferredResourcesHeapSlot);
+    RWTexture2DArray<f32x4> visibility = NwbHeapStorageImage2DArrayFloat4(g_NwbSwShadowPush.visibilityStorageSlot);
+
+    for(u32 i = 0u; i < lightCount; ++i){
+        const NwbSceneLight light = lights[i];
+        NwbSwShadowCoarseLight coarseLight;
+        if(!NwbSwShadowLoadCoarseLight(g_NwbSwShadowPush.coarseStorageSlot, coarseLocation, light, edgeThreshold, coarseLight))
+            continue;
+
+        const u32 slot = coarseLight.slot;
+        VectorHalf transmittance = VectorHalf(0.0h);
+        if(coarseLight.isEdge){
+            transmittance = NwbSwShadowLightVisible<s_ShaderSwShadowOccluderTransparent, false>(
+                g_NwbSwShadowPush.materialContextSlotsHeapSlot,
+                g_NwbSwShadowPush.instanceCount,
+                worldPosition,
+                normal,
+                light,
+                f32x2u(0.0f, 0.0f)
+            );
+        }
+        else{
+            transmittance = NwbSwShadowInterpolateCoarse(coarseLight.samples, coarseLocation.weights);
+        }
+
+        const VectorSingle opaqueSample = VectorSingle(visibility[u32x3u(pixel.x, pixel.y, slot)]);
+        const VectorHalf opaqueMask = VectorHalf(cast<f16>(opaqueSample.x), cast<f16>(opaqueSample.y), cast<f16>(opaqueSample.z), 0.0h);
+        const VectorHalf combined = opaqueMask * transmittance;
+        visibility[u32x3u(pixel.x, pixel.y, slot)] = f32x4(
+            cast<f32>(combined.x),
+            cast<f32>(combined.y),
+            cast<f32>(combined.z),
+            1.0f
+        );
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

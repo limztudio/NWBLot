@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/shadow/shaders/sw_binding_slots.adhd>
 #include <impl/ecs_render/shadow/soft_shadow_resolve_dispatch_builder.adhd>
 #include <impl/ecs_render/shadow/shadow_visibility_target_builder.adhd>
 #include <impl/ecs_render/raytrace/rt_private.adhd>
@@ -11,15 +12,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/shadow/sw_binding_slots.h>"), cpp_name("NWB_SW_SHADOW_GROUP_SIZE")]
-extern const u32 s_ShaderSwShadowGroupSize;
-[cpp_header("<impl/assets/graphics/shadow/sw_binding_slots.h>"), cpp_name("NWB_SW_SHADOW_TRACE_GROUP")]
-extern const u32 s_ShaderSwShadowTraceGroup;
-[cpp_header("<impl/assets/graphics/shadow/sw_binding_slots.h>"), cpp_name("NWB_SW_SHADOW_COARSE_FACTOR")]
-extern const u32 s_ShaderSwShadowCoarseFactor;
-[cpp_header("<impl/assets/graphics/shadow/sw_binding_slots.h>"), cpp_name("NWB_SW_SHADOW_EDGE_RECORD_WORDS")]
-extern const u32 s_ShaderSwShadowEdgeRecordWords;
 
 const Name s_ShadowVisibilityTargetName = "engine/shadow/visibility";
 const Name s_ShadowCoarseTransmittanceTargetName = "engine/shadow/coarse_transmittance";
@@ -428,7 +420,7 @@ void SoftShadowTemporalMergeRecorder::record(
     this.m_commandList.commitBarriers();
 
     const ShadowReprojectMergePushConstants push = MakeShadowReprojectMergePushConstants(
-        Span<f32>(this.m_state.softShadow.m_prevWorldToClip.raw),
+        LoadFloat(this.m_state.softShadow.m_prevWorldToClip),
         this.m_targets.width,
         this.m_targets.height,
         this.m_halfWidth,
@@ -565,7 +557,7 @@ void RecordSoftwareTransparentShadowTrace(in SoftwareTransparentShadowTraceInput
         commandList.commitBarriers();
     }
     const SoftwareTransparentSamplingPush tracePush = MakeSoftwareTransparentSamplingPush(
-        Span<f32>(state.softShadow.m_prevWorldToClip.raw),
+        LoadFloat(state.softShadow.m_prevWorldToClip),
         targets.width,
         targets.height,
         state.sceneBvh.m_sceneBvhInstanceCount,

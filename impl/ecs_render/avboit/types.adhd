@@ -2,26 +2,21 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/avboit/shaders/constants.adhd>
 #include <impl/ecs_render/avboit/phase_identities.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets/graphics/avboit/constants.h>"), cpp_name("NWB_AVBOIT_TRANSMITTANCE_CORE_FORMAT")]
-extern const Format s_ShaderAvboitTransmittanceCoreFormat;
+const Format s_ShaderAvboitTransmittanceCoreFormat = Format::R16_FLOAT;
 
 const u32 s_AvboitDownsample = 4u;
 const u32 s_AvboitVirtualSlices = 128u;
 const u32 s_AvboitPhysicalSlices = 64u;
-const u32 s_AvboitExtinctionSlicesPerWord = 4u;
-const u32 s_AvboitCoverageSlicesPerWord = 32u;
 const f32 s_AvboitExtinctionFixedScale = 45.985905f;
 const f32 s_AvboitSelfOcclusionSliceBias = 2.0f;
 const usize s_AvboitControlWordCount = 8u;
-const f32 s_AvboitRefractionDisabled = 0.0f;
-const f32 s_AvboitRefractionCapture = 1.0f;
-const f32 s_AvboitRefractionAccumulate = 2.0f;
 const usize s_AvboitTaskGraphTimingTicketCapacity = 7u;
 const usize s_AvboitTransparentTimingTicketCount = 4u;
 const usize s_AvboitOccupancyResourceBaseCount = 13u;
@@ -118,12 +113,12 @@ Expected<AvboitTargetLayout> TryResolveAvboitTargetLayout(
     const u32 lowHeight = cast<u32>(lowHeight64);
     const u32 virtualSliceCount = s_AvboitVirtualSlices;
     const u32 physicalSliceCount = s_AvboitPhysicalSlices;
-    const u64 coverageWordCount = cast<u64>(DivideUpWrappingU32(virtualSliceCount, s_AvboitCoverageSlicesPerWord));
+    const u64 coverageWordCount = cast<u64>(DivideUpWrappingU32(virtualSliceCount, s_ShaderAvboitCoverageSlicesPerWord));
     const u64 depthWarpWordCount = cast<u64>(virtualSliceCount);
     const u64 pixelCount = cast<u64>(lowWidth) * cast<u64>(lowHeight);
     if(pixelCount > cast<u64>(4294967295u))
         return MakeUnexpected(Failure());
-    const u32 physicalExtinctionWordCount = DivideUpWrappingU32(physicalSliceCount, s_AvboitExtinctionSlicesPerWord);
+    const u32 physicalExtinctionWordCount = DivideUpWrappingU32(physicalSliceCount, s_ShaderAvboitExtinctionSlicesPerWord);
     if(physicalExtinctionWordCount == 0u || pixelCount > cast<u64>(4294967295u) / cast<u64>(physicalExtinctionWordCount))
         return MakeUnexpected(Failure());
     const u64 extinctionWordCount = pixelCount * cast<u64>(physicalExtinctionWordCount);
@@ -161,12 +156,12 @@ RendererAvboitPushConstants ResolveRendererAvboitPushConstants(
     pushConstants.frame[3u] = lowHeight;
     pushConstants.volume[0u] = virtualSliceCount;
     pushConstants.volume[1u] = physicalSliceCount;
-    const u32 physicalExtinctionWordCount = DivideUpWrappingU32(physicalSliceCount, s_AvboitExtinctionSlicesPerWord);
+    const u32 physicalExtinctionWordCount = DivideUpWrappingU32(physicalSliceCount, s_ShaderAvboitExtinctionSlicesPerWord);
     pushConstants.volume[2u] = cast<u32>(cast<u64>(lowWidth) * cast<u64>(lowHeight) * cast<u64>(physicalExtinctionWordCount));
-    pushConstants.volume[3u] = DivideUpWrappingU32(virtualSliceCount, s_AvboitCoverageSlicesPerWord);
-    f32 refractionMode = s_AvboitRefractionDisabled;
+    pushConstants.volume[3u] = DivideUpWrappingU32(virtualSliceCount, s_ShaderAvboitCoverageSlicesPerWord);
+    f32 refractionMode = s_ShaderAvboitRefractionDisabled;
     if(hasRefractionFramebuffer)
-        refractionMode = s_AvboitRefractionAccumulate;
+        refractionMode = s_ShaderAvboitRefractionAccumulate;
     pushConstants.params = f32x4(
         0.0f,
         s_AvboitExtinctionFixedScale,

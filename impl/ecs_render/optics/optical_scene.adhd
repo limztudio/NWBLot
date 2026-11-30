@@ -2,55 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/raytrace/shaders/optical_scene_constants.adhd>
+#include <impl/ecs_render/raytrace/shaders/optical_bounds_finalize_constants.adhd>
 #include <impl/ecs_render/optics/optical_scene_identity_builder.adhd>
 #include <impl/ecs_render/optics/optical_bounds_evaluator.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_header("<impl/assets/graphics/raytrace/optical_scene_constants.h>"), cpp_name("NWB_RT_OPTICAL_SCENE_HEADER_BYTES")]
-extern const u32 s_ShaderRtOpticalSceneHeaderBytes;
-[cpp_header("<impl/assets/graphics/raytrace/optical_scene_constants.h>"), cpp_name("NWB_RT_OPTICAL_SCENE_TRANSPARENT_COUNT_OFFSET")]
-extern const u32 s_ShaderRtOpticalSceneTransparentCountOffset;
-[cpp_header("<impl/assets/graphics/raytrace/optical_scene_constants.h>"), cpp_name("NWB_RT_OPTICAL_SCENE_FLAGS_OFFSET")]
-extern const u32 s_ShaderRtOpticalSceneFlagsOffset;
-[cpp_header("<impl/assets/graphics/raytrace/optical_scene_constants.h>"), cpp_name("NWB_RT_OPTICAL_INSTANCE_BYTES")]
-extern const u32 s_ShaderRtOpticalInstanceBytes;
-[cpp_header("<impl/assets/graphics/raytrace/optical_scene_constants.h>"), cpp_name("NWB_RT_OPTICAL_INSTANCE_PRIORITY_OFFSET")]
-extern const u32 s_ShaderRtOpticalInstancePriorityOffset;
-[cpp_header("<impl/assets/graphics/raytrace/optical_scene_constants.h>"), cpp_name("NWB_RT_OPTICAL_INSTANCE_BOUNDARY_OFFSET")]
-extern const u32 s_ShaderRtOpticalInstanceBoundaryOffset;
-[cpp_header("<impl/assets/graphics/raytrace/optical_scene_constants.h>"), cpp_name("NWB_RT_OPTICAL_INSTANCE_FLAGS_OFFSET")]
-extern const u32 s_ShaderRtOpticalInstanceFlagsOffset;
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_SIGN_BIT")]
-extern const u32 s_ShaderOpticalBoundsSignBit;
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_MAGNITUDE_MASK")]
-extern const u32 s_ShaderOpticalBoundsMagnitudeMask;
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_FRACTION_MASK")]
-extern const u32 s_ShaderOpticalBoundsFractionMask;
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_HIDDEN_BIT")]
-extern const u32 s_ShaderOpticalBoundsHiddenBit;
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_MANTISSA_BITS")]
-extern const i32 s_ShaderOpticalBoundsMantissaBits;
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_EXPONENT_BIAS")]
-extern const i32 s_ShaderOpticalBoundsExponentBias;
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_ONE_BITS")]
-extern const u32 s_ShaderOpticalBoundsOneBits;
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_MIN_INPUT_EXPONENT")]
-extern const i32 s_ShaderOpticalBoundsMinInputExponent;
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_MAX_INPUT_EXPONENT")]
-extern const i32 s_ShaderOpticalBoundsMaxInputExponent;
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_MAX_MAGNITUDE_EXPONENT")]
-extern const i32 s_ShaderOpticalBoundsMaxMagnitudeExponent;
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_ZERO_EXPONENT")]
-extern const i32 s_ShaderOpticalBoundsZeroExponent;
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_FIXED_BITS")]
-extern const i32 s_ShaderOpticalBoundsFixedBits;
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_RELATIVE_MARGIN_SHIFT")]
-extern const i32 s_ShaderOpticalBoundsRelativeMarginShift;
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_MIN_MARGIN_EXPONENT")]
-extern const i32 s_ShaderOpticalBoundsMinMarginExponent;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

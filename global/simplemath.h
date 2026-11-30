@@ -252,6 +252,126 @@ template<typename T>
     return signbit(value);
 }
 
+template<typename T>
+    requires IsFloatingPoint_V<T>
+[[nodiscard]] FOUNDATION_INLINE T Rcp(const T value)noexcept{
+    return static_cast<T>(1) / value;
+}
+
+template<typename T>
+    requires IsFloatingPoint_V<T>
+[[nodiscard]] FOUNDATION_INLINE T Frac(const T value)noexcept{
+    return value - Floor(value);
+}
+
+template<typename T>
+    requires IsArithmetic_V<T>
+[[nodiscard]] constexpr FOUNDATION_INLINE T Step(const T edge, const T value)noexcept{
+    return (value >= edge) ? static_cast<T>(1) : static_cast<T>(0);
+}
+
+template<typename T>
+    requires IsFloatingPoint_V<T>
+[[nodiscard]] FOUNDATION_INLINE T SmoothStep(const T edge0, const T edge1, const T value)noexcept{
+    const T t = Saturate((value - edge0) / (edge1 - edge0));
+    return t * t * (static_cast<T>(3) - static_cast<T>(2) * t);
+}
+
+template<typename T>
+    requires IsArithmetic_V<T>
+[[nodiscard]] constexpr FOUNDATION_INLINE T Sign(const T value)noexcept{
+    return (value > static_cast<T>(0)) ? static_cast<T>(1) : ((value < static_cast<T>(0)) ? static_cast<T>(-1) : static_cast<T>(0));
+}
+
+template<typename T>
+    requires IsFloatingPoint_V<T>
+[[nodiscard]] FOUNDATION_INLINE T Fma(const T a, const T b, const T c)noexcept{
+    using std::fma;
+    return static_cast<T>(fma(a, b, c));
+}
+
+template<typename T>
+    requires IsArithmetic_V<T>
+[[nodiscard]] constexpr FOUNDATION_INLINE T Mad(const T a, const T b, const T c)noexcept{
+    return (a * b) + c;
+}
+
+template<typename T>
+    requires IsFloatingPoint_V<T>
+[[nodiscard]] constexpr FOUNDATION_INLINE T Radians(const T degrees)noexcept{
+    return degrees * static_cast<T>(0.01745329251994329576923690768489);
+}
+
+template<typename T>
+    requires IsFloatingPoint_V<T>
+[[nodiscard]] constexpr FOUNDATION_INLINE T Degrees(const T radians)noexcept{
+    return radians * static_cast<T>(57.295779513082320876798154814105);
+}
+
+template<typename T, typename ExpT>
+    requires (IsFloatingPoint_V<T> && IsIntegral_V<ExpT>)
+[[nodiscard]] FOUNDATION_INLINE T LdExp(const T value, const ExpT exp)noexcept{
+    using std::ldexp;
+    return static_cast<T>(ldexp(value, static_cast<int>(exp)));
+}
+
+template<typename T>
+    requires IsFloatingPoint_V<T>
+[[nodiscard]] FOUNDATION_INLINE T LdExp(const T value, const T exp)noexcept{
+    return value * Exp2(exp);
+}
+
+template<typename T>
+    requires IsFloatingPoint_V<T>
+FOUNDATION_INLINE void SinCos(const T value, T& outSin, T& outCos)noexcept{
+    outSin = Sin(value);
+    outCos = Cos(value);
+}
+
+template<typename T>
+    requires IsArithmetic_V<T>
+[[nodiscard]] FOUNDATION_INLINE b8 IsInf(const T value)noexcept{
+    using std::isinf;
+    return isinf(value);
+}
+
+template<typename T>
+[[nodiscard]] constexpr FOUNDATION_INLINE T Select(const b8 condition, const T trueValue, const T falseValue)noexcept{
+    return condition ? trueValue : falseValue;
+}
+
+template<typename T>
+    requires IsFloatingPoint_V<T>
+[[nodiscard]] constexpr FOUNDATION_INLINE T Reflect(const T incident, const T normal)noexcept{
+    return incident - static_cast<T>(2) * (incident * normal) * normal;
+}
+
+template<typename T>
+    requires IsFloatingPoint_V<T>
+[[nodiscard]] FOUNDATION_INLINE T Refract(const T incident, const T normal, const T eta)noexcept{
+    const T d = incident * normal;
+    const T k = static_cast<T>(1) - eta * eta * (static_cast<T>(1) - d * d);
+    return (k < static_cast<T>(0)) ? static_cast<T>(0) : (eta * incident - (eta * d + Sqrt(k)) * normal);
+}
+
+template<typename T>
+    requires (IsArithmetic_V<T> && sizeof(T) == sizeof(u32))
+[[nodiscard]] constexpr FOUNDATION_INLINE u32 AsUInt(const T value)noexcept{
+    return BitCast<u32>(value);
+}
+
+template<typename T>
+    requires (IsArithmetic_V<T> && sizeof(T) == sizeof(i32))
+[[nodiscard]] constexpr FOUNDATION_INLINE i32 AsInt(const T value)noexcept{
+    return BitCast<i32>(value);
+}
+
+template<typename T>
+    requires (IsArithmetic_V<T> && sizeof(T) == sizeof(f32))
+[[nodiscard]] constexpr FOUNDATION_INLINE f32 AsFloat(const T value)noexcept{
+    return BitCast<f32>(value);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

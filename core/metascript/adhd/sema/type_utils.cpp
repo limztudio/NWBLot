@@ -147,10 +147,13 @@ inline constexpr BuiltinMemberMethodInfo s_BuiltinMemberMethods[] = {
 
 inline constexpr BuiltinReceiverMethodInfo s_BuiltinReceiverMethods[] = {
 #define NWB_ADHD_EXPORT_RECEIVER_METHOD(receiverTypeName, methodName, returnTypeName, synthesizeTypeRef, allowsCppUnwind) \
-    BuiltinReceiverMethodInfo{ receiverTypeName, methodName, returnTypeName, "", "", "", synthesizeTypeRef, false, false, ParamPassingMode::None, allowsCppUnwind },
+    BuiltinReceiverMethodInfo{ receiverTypeName, methodName, returnTypeName, "", "", "", synthesizeTypeRef, false, false, ParamPassingMode::None, allowsCppUnwind, false, false },
 #define NWB_ADHD_EXPORT_RECEIVER_METHOD_MUT(receiverTypeName, methodName, returnTypeName, returnTypeArgName, returnErrorTypeName, synthesizeTypeRef, isMutating, allowsCppUnwind) \
-    BuiltinReceiverMethodInfo{ receiverTypeName, methodName, returnTypeName, returnTypeArgName, "", returnErrorTypeName, synthesizeTypeRef, isMutating, false, ParamPassingMode::None, allowsCppUnwind },
+    BuiltinReceiverMethodInfo{ receiverTypeName, methodName, returnTypeName, returnTypeArgName, "", returnErrorTypeName, synthesizeTypeRef, isMutating, false, ParamPassingMode::None, allowsCppUnwind, false, false },
+#define NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD(receiverTypeName, methodName, returnTypeName, returnsFirstTypeArg, isMutating) \
+    BuiltinReceiverMethodInfo{ receiverTypeName, methodName, returnTypeName, "", "", "", true, isMutating, false, ParamPassingMode::None, false, returnsFirstTypeArg, true },
 #include "../export_functions.h"
+#undef NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD
 #undef NWB_ADHD_EXPORT_RECEIVER_METHOD_MUT
 #undef NWB_ADHD_EXPORT_RECEIVER_METHOD
 };
@@ -184,15 +187,44 @@ static_assert(AreStaticArgRulesDense());
 
 inline constexpr BuiltinFunctionInfo s_BuiltinFunctions[] = {
 #define NWB_ADHD_EXPORT_FUNCTION(adhdName, cppExportName, arity, returnRule, returnTypeName, returnTypeArgName, arg0Rule, arg1Rule, arg2Rule) \
-    BuiltinFunctionInfo{ adhdName, cppExportName, returnTypeName, returnTypeArgName, "", "", "", arity, arity, BuiltinFunctionReturnRule::returnRule, false, false, false, false, false, false, false, false, { BuiltinFunctionArgRule::arg0Rule, BuiltinFunctionArgRule::arg1Rule, BuiltinFunctionArgRule::arg2Rule, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any } },
+    BuiltinFunctionInfo{ adhdName, cppExportName, returnTypeName, returnTypeArgName, "", "", "", arity, arity, BuiltinFunctionReturnRule::returnRule, false, false, false, false, false, false, false, false, { BuiltinFunctionArgRule::arg0Rule, BuiltinFunctionArgRule::arg1Rule, BuiltinFunctionArgRule::arg2Rule, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any }, 0u, 0u, 0u, 0u, false, false },
 #define NWB_ADHD_EXPORT_FUNCTION_EX(adhdName, cppExportName, minArity, arity, returnRule, returnTypeName, returnTypeArgName, returnNestedTypeArgName, returnErrorTypeName, requiredHeader, prependsScratchArena, isVariadic, wrapsFormatArgs, allowsCppUnwind, arg0Rule, arg1Rule, arg2Rule, arg3Rule, arg4Rule) \
-    BuiltinFunctionInfo{ adhdName, cppExportName, returnTypeName, returnTypeArgName, returnNestedTypeArgName, returnErrorTypeName, requiredHeader, minArity, arity, BuiltinFunctionReturnRule::returnRule, prependsScratchArena, isVariadic, wrapsFormatArgs, (BuiltinFunctionReturnRule::returnRule == BuiltinFunctionReturnRule::CallTemplateArg0), false, false, false, allowsCppUnwind, { BuiltinFunctionArgRule::arg0Rule, BuiltinFunctionArgRule::arg1Rule, BuiltinFunctionArgRule::arg2Rule, BuiltinFunctionArgRule::arg3Rule, BuiltinFunctionArgRule::arg4Rule, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any } },
+    BuiltinFunctionInfo{ adhdName, cppExportName, returnTypeName, returnTypeArgName, returnNestedTypeArgName, returnErrorTypeName, requiredHeader, minArity, arity, BuiltinFunctionReturnRule::returnRule, prependsScratchArena, isVariadic, wrapsFormatArgs, (BuiltinFunctionReturnRule::returnRule == BuiltinFunctionReturnRule::CallTemplateArg0), false, false, false, allowsCppUnwind, { BuiltinFunctionArgRule::arg0Rule, BuiltinFunctionArgRule::arg1Rule, BuiltinFunctionArgRule::arg2Rule, BuiltinFunctionArgRule::arg3Rule, BuiltinFunctionArgRule::arg4Rule, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any }, 0u, 0u, 0u, 0u, false, false },
 #define NWB_ADHD_EXPORT_FUNCTION_CALL(adhdName, cppExportName, minArity, arity, returnRule, returnTypeName, returnTypeArgName, returnNestedTypeArgName, returnErrorTypeName, requiredHeader, prependsScratchArena, isVariadic, wrapsFormatArgs, requiresExplicitTypeArg, returnsBorrowedView, rejectsSimdStorage, allowsCppUnwind, arg0Rule, arg1Rule, arg2Rule, arg3Rule, arg4Rule, arg5Rule, arg6Rule, arg7Rule, arg8Rule) \
-    BuiltinFunctionInfo{ adhdName, cppExportName, returnTypeName, returnTypeArgName, returnNestedTypeArgName, returnErrorTypeName, requiredHeader, minArity, arity, BuiltinFunctionReturnRule::returnRule, prependsScratchArena, isVariadic, wrapsFormatArgs, requiresExplicitTypeArg, returnsBorrowedView, rejectsSimdStorage, false, allowsCppUnwind, { BuiltinFunctionArgRule::arg0Rule, BuiltinFunctionArgRule::arg1Rule, BuiltinFunctionArgRule::arg2Rule, BuiltinFunctionArgRule::arg3Rule, BuiltinFunctionArgRule::arg4Rule, BuiltinFunctionArgRule::arg5Rule, BuiltinFunctionArgRule::arg6Rule, BuiltinFunctionArgRule::arg7Rule, BuiltinFunctionArgRule::arg8Rule } },
+    BuiltinFunctionInfo{ adhdName, cppExportName, returnTypeName, returnTypeArgName, returnNestedTypeArgName, returnErrorTypeName, requiredHeader, minArity, arity, BuiltinFunctionReturnRule::returnRule, prependsScratchArena, isVariadic, wrapsFormatArgs, requiresExplicitTypeArg, returnsBorrowedView, rejectsSimdStorage, false, allowsCppUnwind, { BuiltinFunctionArgRule::arg0Rule, BuiltinFunctionArgRule::arg1Rule, BuiltinFunctionArgRule::arg2Rule, BuiltinFunctionArgRule::arg3Rule, BuiltinFunctionArgRule::arg4Rule, BuiltinFunctionArgRule::arg5Rule, BuiltinFunctionArgRule::arg6Rule, BuiltinFunctionArgRule::arg7Rule, BuiltinFunctionArgRule::arg8Rule }, 0u, 0u, 0u, 0u, false, false },
+#define NWB_ADHD_EXPORT_SHADER_FUNCTION(adhdName, slangName, minArity, arity, returnRule, returnTypeName, arg0Rule, arg1Rule, arg2Rule, arg3Rule) \
+    BuiltinFunctionInfo{ adhdName, slangName, returnTypeName, "", "", "", "", minArity, arity, BuiltinFunctionReturnRule::returnRule, false, false, false, false, false, false, false, false, { BuiltinFunctionArgRule::arg0Rule, BuiltinFunctionArgRule::arg1Rule, BuiltinFunctionArgRule::arg2Rule, BuiltinFunctionArgRule::arg3Rule, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any, BuiltinFunctionArgRule::Any }, 0u, 0u, 0u, 0u, false, true },
 #include "../export_functions.h"
+#undef NWB_ADHD_EXPORT_SHADER_FUNCTION
 #undef NWB_ADHD_EXPORT_FUNCTION_CALL
 #undef NWB_ADHD_EXPORT_FUNCTION_EX
 #undef NWB_ADHD_EXPORT_FUNCTION
+};
+
+struct ShaderSlangNameEntry{
+    MStringView adhdName;
+    MStringView slangName;
+};
+
+inline constexpr ShaderSlangNameEntry s_ShaderOnlyTypeEntries[] = {
+#define NWB_ADHD_EXPORT_SHADER_ONLY_TYPE(adhdName, slangName) \
+    ShaderSlangNameEntry{ adhdName, slangName },
+#include "../export_types.h"
+#undef NWB_ADHD_EXPORT_SHADER_ONLY_TYPE
+};
+
+inline constexpr ShaderSlangNameEntry s_ShaderFunctionSlangEntries[] = {
+#define NWB_ADHD_EXPORT_SHADER_FUNCTION(adhdName, slangName, minArity, arity, returnRule, returnTypeName, arg0Rule, arg1Rule, arg2Rule, arg3Rule) \
+    ShaderSlangNameEntry{ adhdName, slangName },
+#include "../export_functions.h"
+#undef NWB_ADHD_EXPORT_SHADER_FUNCTION
+};
+
+inline constexpr BuiltinGlobalConstantInfo s_ShaderGlobalConstants[] = {
+#define NWB_ADHD_EXPORT_SHADER_CONSTANT(adhdName, adhdTypeName) \
+    BuiltinGlobalConstantInfo{ adhdName, adhdName, adhdTypeName, "", true },
+#include "../export_functions.h"
+#undef NWB_ADHD_EXPORT_SHADER_CONSTANT
 };
 
 inline constexpr BuiltinContainerArgConstraintInfo s_ContainerArgConstraints[] = {
@@ -337,6 +369,9 @@ public:
         , m_specialFunctionByName(m_arena)
         , m_simdLaneZeroRuleByName(m_arena)
         , m_specialMethodByName(m_arena)
+        , m_shaderOnlyTypeSlangByName(m_arena)
+        , m_shaderFunctionSlangByName(m_arena)
+        , m_shaderConstantByName(m_arena)
         , m_simdRegisterFieldReceivers(m_arena)
     {
         for(const BuiltinObjectTypeInfo& info : s_BuiltinObjectTypes)
@@ -372,6 +407,12 @@ public:
             m_simdLaneZeroRuleByName.emplace(info.adhdName, info.ruleKind);
         for(const BuiltinSpecialMethodInfo& info : s_SpecialMethods)
             m_specialMethodByName.emplace(info.methodName, info.kind);
+        for(const ShaderSlangNameEntry& entry : s_ShaderOnlyTypeEntries)
+            m_shaderOnlyTypeSlangByName.emplace(entry.adhdName, entry.slangName);
+        for(const ShaderSlangNameEntry& entry : s_ShaderFunctionSlangEntries)
+            m_shaderFunctionSlangByName.emplace(entry.adhdName, entry.slangName);
+        for(const BuiltinGlobalConstantInfo& info : s_ShaderGlobalConstants)
+            m_shaderConstantByName.emplace(info.adhdName, &info);
     }
 
     template<typename MapT, typename KeyT>
@@ -403,6 +444,17 @@ public:
         const auto it = m_specialMethodByName.find(name);
         return (it != m_specialMethodByName.end()) ? it->second : SpecialMethodKind::None;
     }
+    [[nodiscard]] MStringView findShaderOnlyTypeSlangName(const MStringView name)const noexcept{
+        const auto it = m_shaderOnlyTypeSlangByName.find(name);
+        return (it != m_shaderOnlyTypeSlangByName.end()) ? it->second : MStringView{};
+    }
+    [[nodiscard]] MStringView findShaderFunctionSlangName(const MStringView name)const noexcept{
+        const auto it = m_shaderFunctionSlangByName.find(name);
+        return (it != m_shaderFunctionSlangByName.end()) ? it->second : MStringView{};
+    }
+    [[nodiscard]] const BuiltinGlobalConstantInfo* findShaderConstant(const MStringView name)const noexcept{
+        return FindPtr(m_shaderConstantByName, name);
+    }
 
 
 private:
@@ -420,6 +472,9 @@ private:
     HashMap<MStringView, SpecialFunctionKind::Enum, MetaArena, MStringViewHash> m_specialFunctionByName;
     HashMap<MStringView, SimdLaneZeroRuleKind::Enum, MetaArena, MStringViewHash> m_simdLaneZeroRuleByName;
     HashMap<MStringView, SpecialMethodKind::Enum, MetaArena, MStringViewHash> m_specialMethodByName;
+    HashMap<MStringView, MStringView, MetaArena, MStringViewHash> m_shaderOnlyTypeSlangByName;
+    HashMap<MStringView, MStringView, MetaArena, MStringViewHash> m_shaderFunctionSlangByName;
+    HashMap<MStringView, const BuiltinGlobalConstantInfo*, MetaArena, MStringViewHash> m_shaderConstantByName;
     HashSet<MStringView, MetaArena, MStringViewHash> m_simdRegisterFieldReceivers;
 };
 
@@ -893,7 +948,7 @@ private:
         if(!param.type)
             return BuiltinFunctionArgRule::Any;
         const TypeRef& type = *param.type;
-        const b8 isMut = (param.mode == ParamPassingMode::Mut);
+        const b8 isMut = (param.mode == ParamPassingMode::Mut || param.mode == ParamPassingMode::Out);
 
         if(type.isFuncType){
             MStringView keyType;
@@ -1350,7 +1405,7 @@ private:
                 const ParamDecl& param = fn->params[pi];
                 if(!fnTplName.empty() && param.type && param.type->name == fnTplName && param.type->templateArgs.empty()){
                     info.explicitTypeParamMask |= 1u << pi;
-                    info.argRules[pi] = param.mode == ParamPassingMode::Mut ? BuiltinFunctionArgRule::MutAny : BuiltinFunctionArgRule::Any;
+                    info.argRules[pi] = (param.mode == ParamPassingMode::Mut || param.mode == ParamPassingMode::Out) ? BuiltinFunctionArgRule::MutAny : BuiltinFunctionArgRule::Any;
                 }
                 else
                     info.argRules[pi] = resolveArgRule(param);
@@ -2652,11 +2707,25 @@ const BuiltinFunctionInfo* FindBuiltinScopedFunction(const MStringView scopeType
 }
 
 const BuiltinGlobalConstantInfo* FindBuiltinGlobalConstant(const MStringView name)noexcept{
+    if(const BuiltinGlobalConstantInfo* shaderConst = __hidden_adhd_type_utils::GetStaticBuiltinTableIndex().findShaderConstant(name))
+        return shaderConst;
     return __hidden_adhd_type_utils::GetCoreExternRegistry().findGlobalConstant(name);
 }
 
 const BuiltinGlobalConstantInfo* FindBuiltinScopedConstant(const MStringView scopeTypeName, const MStringView memberName)noexcept{
     return __hidden_adhd_type_utils::GetCoreExternRegistry().findScopedConstant(scopeTypeName, memberName);
+}
+
+b8 IsShaderOnlyBuiltinType(const MStringView name)noexcept{
+    return !__hidden_adhd_type_utils::GetStaticBuiltinTableIndex().findShaderOnlyTypeSlangName(name).empty();
+}
+
+MStringView FindShaderBuiltinTypeSlangName(const MStringView adhdName)noexcept{
+    return __hidden_adhd_type_utils::GetStaticBuiltinTableIndex().findShaderOnlyTypeSlangName(adhdName);
+}
+
+MStringView FindShaderBuiltinFunctionSlangName(const MStringView adhdName)noexcept{
+    return __hidden_adhd_type_utils::GetStaticBuiltinTableIndex().findShaderFunctionSlangName(adhdName);
 }
 
 b8 IsBorrowViewType(const MStringView name)noexcept{
@@ -2851,7 +2920,7 @@ i32 ScoreCallableParams(const SymbolTable& symbols, const Span<const ParamDecl> 
     const usize count = params.size();
     for(usize i = 0u; i < count; ++i){
         if(i < argIsMut.size()){
-            const b8 paramMut = params[i].mode == ParamPassingMode::Mut;
+            const b8 paramMut = (params[i].mode == ParamPassingMode::Mut || params[i].mode == ParamPassingMode::Out);
             if(paramMut == (argIsMut[i] != 0u))
                 score += 8;
         }
@@ -2947,7 +3016,7 @@ const BuiltinFormatArgWrapInfo* FindFormatArgWrapInfo(const u8 wrapKindId)noexce
 
 MStringView FindFloatSimdRegisterTypeName(const b8 isDouble)noexcept{
     for(const BuiltinSimdVectorInfo& info : __hidden_adhd_type_utils::s_BuiltinSimdVectorTypes){
-        if(info.cppExportName == info.regCppType && info.isFloatReg && !info.isIntReg && !info.isMixed && info.isDoubleReg == isDouble)
+        if(info.cppExportName == info.regCppType && info.isFloatReg && !info.isIntReg && !info.isMixed && info.isDoubleReg == isDouble && info.xyzScalarType != BuiltinTypeSemantics::Float16ScalarTypeName())
             return info.adhdName;
     }
     return {};

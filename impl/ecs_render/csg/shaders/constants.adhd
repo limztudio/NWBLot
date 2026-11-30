@@ -1,0 +1,62 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderCsgMeshletClassUnaffected = 0u;
+const u32 s_ShaderCsgMeshletClassIntersecting = 1u;
+const u32 s_ShaderCsgMeshletClassFullyRemoved = 2u;
+
+const u32 s_ShaderCsgBoundsValidFlag = 1u;
+const u32 s_ShaderCsgBoundsFiniteFlag = 2u;
+
+const u32 s_ShaderCsgPeelLayerCount = 4u;
+const u32 s_ShaderCsgReceiverEventLayerCount = 32u;
+const u32 s_ShaderCsgReceiverSpanLayerCount = 16u;
+const u32 s_ShaderCsgRemovedIntervalLayerCount = 16u;
+const u32 s_ShaderCsgIntervalPeelGroupSizeX = 8u;
+const u32 s_ShaderCsgIntervalPeelGroupSizeY = 8u;
+
+const u32 s_ShaderCsgIntervalPeelStepCount = 128u;
+const u32 s_ShaderCsgIntervalPeelRefineStepCount = 6u;
+const f32 s_ShaderCsgHomogeneousWEpsilon = 0.000001f;
+const f32 s_ShaderCsgNormalizationLengthSquaredEpsilon = 0.00000001f;
+const f32 s_ShaderCsgIntervalSampleNormalizationLengthSquaredEpsilon = 0.000001f;
+const f32 s_ShaderCsgCapNormalizationLengthSquaredEpsilon = 0.000001f;
+const f32 s_ShaderCsgRayParallelDirectionEpsilon = 0.000001f;
+const f32 s_ShaderCsgIntervalOverlapEpsilon = 0.000001f;
+const f32 s_ShaderCsgBoundsEpsilon = 0.001f;
+const f32 s_ShaderCsgInvalidDistance = 1.0e30f;
+const f32 s_ShaderCsgReceiverIntervalWorldToleranceScale = 2.0f;
+const f32 s_ShaderCsgReceiverIntervalLinearDepthToleranceScale = 2.0f;
+const f32 s_ShaderCsgReceiverDiscardMaxWorldTolerance = 0.005f;
+const i32 s_ShaderCsgReceiverIntervalDiscardNeighborRadius = 0;
+const i32 s_ShaderCsgRemovedIntervalCapNeighborRadius = 1;
+
+const u32 s_ShaderCsgReceiverIndexMask = 0x3ffu;
+const u32 s_ShaderCsgInvalidReceiverIndex = 0xffffffffu;
+const u32 s_ShaderCsgReceiverEventFaceBack = 0u;
+const u32 s_ShaderCsgReceiverEventFaceFront = 1u;
+const u32 s_ShaderCsgReceiverSpanAmbiguousFlag = 1u;
+const u32 s_ShaderCsgReceiverSpanOverflowFlag = 2u;
+const u32 s_ShaderCsgReceiverSpanEventOverflowFlag = 4u;
+const u32 s_ShaderCsgRemovedIntervalBackCapVisibleFlag = 1u;
+const u32 s_ShaderCsgRemovedIntervalOverflowFlag = 2u;
+const u32 s_ShaderCsgRemovedIntervalReceiverSpanAmbiguousFlag = 4u;
+const u32 s_ShaderCsgRemovedIntervalReceiverSpanOverflowFlag = 8u;
+const u32 s_ShaderCsgRemovedIntervalReceiverEventOverflowFlag = 16u;
+
+const u32 s_ShaderCsgIntervalDispatchPushFrameWidth = 0u;
+const u32 s_ShaderCsgIntervalDispatchPushFrameHeight = 1u;
+const u32 s_ShaderCsgIntervalDispatchPushReceiverCount = 2u;
+const u32 s_ShaderCsgIntervalDispatchPushLayerCount = 3u;
+const u32 s_ShaderCsgIntervalDispatchPushWorkOffsetX = 0u;
+const u32 s_ShaderCsgIntervalDispatchPushWorkOffsetY = 1u;
+const u32 s_ShaderCsgIntervalDispatchPushWorkExtentX = 2u;
+const u32 s_ShaderCsgIntervalDispatchPushWorkExtentY = 3u;
+const u32 s_ShaderCsgIntervalDispatchPushResourceSlotView = 0u;
+const u32 s_ShaderCsgIntervalDispatchPushResourceSlotContext = 1u;
+const u32 s_ShaderCsgIntervalDispatchPushConstantByteSize = 48u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

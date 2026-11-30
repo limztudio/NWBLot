@@ -1,0 +1,53 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "binding_slots.adhd"
+#include "runtime_constants.adhd"
+#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+#include "pixel_input.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbMeshInstanceData{
+    public f32x4 rotation = f32x4(0.0f);
+    public f32x3u translation = f32x3u(0.0f);
+    public u32 materialMutableByteOffset = 0u;
+    public f32x3u scale = f32x3u(1.0f);
+    public u32 entityId = 0u;
+    public Array<u32, s_ShaderMeshInstanceGeometrySlotCount> geometryHeapSlots;
+}
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<StructuredBuffer<u32, Std430DataLayout>> g_NwbHeapMeshMaterialTypedBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<StructuredBuffer<NwbMeshInstanceData, Std430DataLayout>> g_NwbHeapMeshInstanceBuffers;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+StructuredBuffer<u32, Std430DataLayout> NwbHeapMeshMaterialTypedWords(in u32 slot){
+    return g_NwbHeapMeshMaterialTypedBuffers[slot];
+}
+
+StructuredBuffer<NwbMeshInstanceData, Std430DataLayout> NwbHeapMeshInstances(in u32 slot){
+    if(s_ShaderMeshInstanceGeometrySlotCount == 0u)
+        return g_NwbHeapMeshInstanceBuffers[0u];
+    return g_NwbHeapMeshInstanceBuffers[slot];
+}
+
+StructuredBuffer<u32, Std430DataLayout> NwbMeshMaterialTypedWords(in NwbMeshMaterialContext material){
+    return NwbHeapMeshMaterialTypedWords(material.materialTypedHeapSlot);
+}
+
+NwbMeshInstanceData NwbMeshLoadInstance(in NwbMeshMaterialContext material){
+    return NwbHeapMeshInstances(material.instanceHeapSlot)[material.meshInstanceIndex];
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

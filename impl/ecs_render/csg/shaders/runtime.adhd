@@ -1,0 +1,268 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "clip_context.adhd"
+#include "constants.adhd"
+
+#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+#include "impl/ecs_render/mesh/shaders/runtime_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_CsgNormalizationLengthSquaredEpsilon = s_ShaderCsgNormalizationLengthSquaredEpsilon;
+const f32 s_CsgInvalidDistance = s_ShaderCsgInvalidDistance;
+
+class NwbCsgCutter{
+    public u32 shapeType = 0u;
+    public f32 worldToShapeScaleBound = 1.0f;
+    public u32 padding0 = 0u;
+    public u32 padding1 = 0u;
+    public f32x4 worldToShapeRow0 = f32x4(0.0f);
+    public f32x4 worldToShapeRow1 = f32x4(0.0f);
+    public f32x4 worldToShapeRow2 = f32x4(0.0f);
+    public f32x4 parameter0 = f32x4(0.0f);
+    public f32x4 parameter1 = f32x4(0.0f);
+}
+
+class NwbCsgBounds{
+    public f32x3u minBounds = f32x3u(0.0f);
+    public i32 minFlags = 0;
+    public f32x3u maxBounds = f32x3u(0.0f);
+    public i32 maxFlags = 0;
+}
+
+class NwbCsgReceiverRange{
+    public u32x4 rangeInfo = u32x4(0u);
+    public f32x4 worldToReceiverRow0 = f32x4(0.0f);
+    public f32x4 worldToReceiverRow1 = f32x4(0.0f);
+    public f32x4 worldToReceiverRow2 = f32x4(0.0f);
+    public NwbCsgBounds localBounds;
+    public u32x4 materialContext = u32x4(0u);
+    public u32x4 screenWorkRect = u32x4(0u);
+}
+
+class NwbCsgSample{
+    public f32 distance = 0.0f;
+    public f32x3u normal = f32x3u(0.0f, 1.0f, 0.0f);
+}
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<StructuredBuffer<NwbCsgReceiverRange, Std430DataLayout>> g_NwbHeapCsgReceiverRangeBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<StructuredBuffer<NwbCsgCutter, Std430DataLayout>> g_NwbHeapCsgCutterBuffers;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+StructuredBuffer<NwbCsgReceiverRange, Std430DataLayout> NwbHeapCsgReceiverRanges(in u32 slot){
+    return g_NwbHeapCsgReceiverRangeBuffers[slot];
+}
+
+StructuredBuffer<NwbCsgCutter, Std430DataLayout> NwbHeapCsgCutters(in u32 slot){
+    return g_NwbHeapCsgCutterBuffers[slot];
+}
+
+ConstantBuffer<NwbCsgClipContextSlots, Std140DataLayout> NwbCsgClipContextSlotsCurrent(in u32 csgContextHeapSlot){
+    return NwbHeapCsgClipContextSlots(csgContextHeapSlot);
+}
+
+StructuredBuffer<NwbCsgReceiverRange, Std430DataLayout> NwbCsgReceiverRanges(in u32 csgContextHeapSlot){
+    return NwbHeapCsgReceiverRanges(NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).receiverRanges);
+}
+
+StructuredBuffer<NwbCsgCutter, Std430DataLayout> NwbCsgCutters(in u32 csgContextHeapSlot){
+    return NwbHeapCsgCutters(NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).cutters);
+}
+
+VectorSingle NwbCsgNormalizeOr(in VectorSingle value, in VectorSingle fallback){
+    const VectorSingle v3 = VectorSingle(value.xyz, 0.0f);
+    const f32 lengthSquared = Dot(v3.xyz, v3.xyz);
+    if(lengthSquared <= s_CsgNormalizationLengthSquaredEpsilon || !IsFinite(lengthSquared))
+        return VectorSingle(fallback.xyz, 0.0f);
+    return VectorSingle((v3 * Rsqrt(lengthSquared)).xyz, 0.0f);
+}
+
+f16 NwbCsgNonZeroSign(in f32 value){
+    if(value < 0.0f)
+        return -1.0h;
+    return 1.0h;
+}
+
+NwbCsgSample NwbInvalidCsgShapeSample(){
+    NwbCsgSample sample;
+    sample.distance = s_CsgInvalidDistance;
+    sample.normal = f32x3u(0.0f, 1.0f, 0.0f);
+    return sample;
+}
+
+VectorSingle NwbCsgTransformWorldToShape(in VectorSingle worldPosition, in NwbCsgCutter cutter){
+    const VectorSingle p = VectorSingle(worldPosition.xyz, 1.0f);
+    return VectorSingle(
+        Dot(VectorSingle(cutter.worldToShapeRow0), p),
+        Dot(VectorSingle(cutter.worldToShapeRow1), p),
+        Dot(VectorSingle(cutter.worldToShapeRow2), p),
+        0.0f
+    );
+}
+
+VectorSingle NwbCsgTransformShapeNormalToWorld(in VectorSingle shapeNormal, in NwbCsgCutter cutter, in VectorSingle fallback){
+    const VectorSingle row0 = VectorSingle(cutter.worldToShapeRow0);
+    const VectorSingle row1 = VectorSingle(cutter.worldToShapeRow1);
+    const VectorSingle row2 = VectorSingle(cutter.worldToShapeRow2);
+    const VectorSingle worldNormal = VectorSingle(row0.xyz, 0.0f) * shapeNormal.x
+        + VectorSingle(row1.xyz, 0.0f) * shapeNormal.y
+        + VectorSingle(row2.xyz, 0.0f) * shapeNormal.z;
+    return NwbCsgNormalizeOr(worldNormal, fallback);
+}
+
+VectorSingle NwbCsgTransformWorldToReceiverLocal(in VectorSingle worldPosition, in NwbCsgReceiverRange receiverRange){
+    const VectorSingle p = VectorSingle(worldPosition.xyz, 1.0f);
+    return VectorSingle(
+        Dot(VectorSingle(receiverRange.worldToReceiverRow0), p),
+        Dot(VectorSingle(receiverRange.worldToReceiverRow1), p),
+        Dot(VectorSingle(receiverRange.worldToReceiverRow2), p),
+        0.0f
+    );
+}
+
+b8 NwbCsgBoundsValid(in NwbCsgBounds bounds){
+    return (cast<u32>(bounds.minFlags) & s_ShaderCsgBoundsValidFlag) != 0u;
+}
+
+b8 NwbCsgBoundsFinite(in NwbCsgBounds bounds){
+    return (cast<u32>(bounds.minFlags) & s_ShaderCsgBoundsFiniteFlag) != 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbTryEvalEmptyCsgShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample){
+    outSample = NwbInvalidCsgShapeSample();
+    return false;
+}
+
+#define NWB_CSG_ENABLE_SHAPE_EVAL_CHAIN 1
+#if !defined(NWB_CSG_SHAPE_EVAL_CHAIN)
+#define NWB_CSG_SHAPE_EVAL_CHAIN NwbTryEvalEmptyCsgShape
+#endif
+
+#if defined(NWB_CSG_PROJECT_EVALUATOR_MODULE)
+#include NWB_CSG_PROJECT_EVALUATOR_MODULE
+#endif
+
+#if !defined(NWB_CSG_HAS_PROJECT_EVALUATOR)
+NwbCsgSample NwbEvalProjectCsgShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter){
+    return NwbInvalidCsgShapeSample();
+}
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbTryEvalProjectCsgShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample){
+    outSample = NwbEvalProjectCsgShape(shapeType, shapePosition, cutter);
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if defined(NWB_CSG_SHAPE_EVAL_CHAIN)
+#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NWB_CSG_SHAPE_EVAL_CHAIN
+#else
+#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NwbTryEvalEmptyCsgShape
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbTryEvalProjectCsgShapeFallback(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample){
+    if(NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN(shapeType, shapePosition, cutter, outSample))
+        return true;
+    return NwbTryEvalProjectCsgShape(shapeType, shapePosition, cutter, outSample);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#undef NWB_CSG_SHAPE_EVAL_CHAIN
+#define NWB_CSG_SHAPE_EVAL_CHAIN NwbTryEvalProjectCsgShapeFallback
+#undef NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN
+
+#include "dispatch.adhd"
+
+#undef NWB_CSG_ENABLE_SHAPE_EVAL_CHAIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbCsgSample NwbCsgEvaluateShapeSample(in VectorSingle shapePosition, in NwbCsgCutter cutter){
+    return NwbEvalCsgShape(cutter.shapeType, shapePosition, cutter);
+}
+
+f32 NwbCsgEvaluateShapeDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter){
+    return NwbEvalCsgShapeDistance(cutter.shapeType, shapePosition, cutter);
+}
+
+NwbCsgSample NwbCsgEvaluateSample(in VectorSingle worldPosition, in NwbCsgCutter cutter){
+    return NwbCsgEvaluateShapeSample(NwbCsgTransformWorldToShape(worldPosition, cutter), cutter);
+}
+
+f32 NwbCsgEvaluateDistance(in VectorSingle worldPosition, in NwbCsgCutter cutter){
+    return NwbCsgEvaluateShapeDistance(NwbCsgTransformWorldToShape(worldPosition, cutter), cutter);
+}
+
+VectorSingle NwbCsgFlippedCutterWorldNormal(in VectorSingle worldPosition, in NwbCsgCutter cutter, in VectorSingle fallback){
+    const NwbCsgSample sample = NwbCsgEvaluateSample(worldPosition, cutter);
+    return -NwbCsgTransformShapeNormalToWorld(VectorSingle(sample.normal, 0.0f), cutter, fallback);
+}
+
+b8 NwbCsgReceiverPixelDiscardWithWorldTolerance(in u32 csgContextHeapSlot, in u32 receiverIndex, in VectorSingle worldPosition, in f32 worldDistanceTolerance){
+    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot)[receiverIndex];
+    const StructuredBuffer<NwbCsgCutter, Std430DataLayout> cutters = NwbCsgCutters(csgContextHeapSlot);
+    const f32 safeWorldDistanceTolerance = Max(worldDistanceTolerance, 0.0f);
+    for(u32 cutterIndex = 0u; cutterIndex < receiverRange.rangeInfo.y; ++cutterIndex){
+        const NwbCsgCutter cutter = cutters[receiverRange.rangeInfo.x + cutterIndex];
+
+        const f32 shapeDistanceTolerance = safeWorldDistanceTolerance * cutter.worldToShapeScaleBound;
+        if(NwbCsgEvaluateDistance(worldPosition, cutter) <= shapeDistanceTolerance)
+            return true;
+    }
+
+    return false;
+}
+
+u32 NwbCsgClassifyMeshlet(in u32 csgContextHeapSlot, in u32 receiverIndex, in VectorSingle center, in f32 radius){
+    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot)[receiverIndex];
+    const StructuredBuffer<NwbCsgCutter, Std430DataLayout> cutters = NwbCsgCutters(csgContextHeapSlot);
+    b8 intersectsAny = false;
+    for(u32 cutterIndex = 0u; cutterIndex < receiverRange.rangeInfo.y; ++cutterIndex){
+        const NwbCsgCutter cutter = cutters[receiverRange.rangeInfo.x + cutterIndex];
+
+        const f32 distance = NwbCsgEvaluateDistance(center, cutter);
+        const f32 radiusShape = radius * cutter.worldToShapeScaleBound;
+        if(distance < -radiusShape)
+            return s_ShaderCsgMeshletClassFullyRemoved;
+        if(distance <= radiusShape)
+            intersectsAny = true;
+    }
+
+    if(intersectsAny)
+        return s_ShaderCsgMeshletClassIntersecting;
+    return s_ShaderCsgMeshletClassUnaffected;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

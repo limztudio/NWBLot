@@ -288,6 +288,14 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoublePow(SIMDVect
     return VectorDoubleSet(Pow(VectorDoubleGetX(v0), VectorDoubleGetX(v1)), Pow(VectorDoubleGetY(v0), VectorDoubleGetY(v1)), Pow(VectorDoubleGetZ(v0), VectorDoubleGetZ(v1)), Pow(VectorDoubleGetW(v0), VectorDoubleGetW(v1)));
 }
 
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorLdExp(SIMDVectorSingle value, SIMDVectorSingle exponent)noexcept{
+    return VectorMultiply(value, VectorExp2(exponent));
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleLdExp(SIMDVectorDouble value, SIMDVectorDouble exponent)noexcept{
+    return VectorDoubleMultiply(value, VectorDoubleExp2(exponent));
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

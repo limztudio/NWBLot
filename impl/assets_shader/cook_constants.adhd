@@ -17,29 +17,14 @@ const StringView s_ShaderDefaultVariantText = "default";
 const StringView s_ShaderHighOptText = "high";
 const StringView s_ShaderMaximalOptText = "maximal";
 
-const StringView s_ShaderAssetTypeInclude = "include";
-const StringView s_SlangSourceExtension = ".slang";
-const StringView s_SlangIncludeExtension = ".slangi";
-const StringView s_ShaderDiagnosticPrefix = "Shader";
-const StringView s_ShaderMetaDiagnosticPrefix = "Shader meta";
-const StringView s_IncludeDiagnosticPrefix = "Include";
-const StringView s_IncludeMetaDiagnosticPrefix = "Include meta";
-
-const StringView s_ShaderRayQueryField = "ray_query";
-const StringView s_ShaderOptimizationLevelField = "optimization_level";
-const StringView s_ShaderEntryPointField = "entry_point";
-const StringView s_ShaderIncludeRootsField = "include_roots";
-const StringView s_ShaderDefinesField = "defines";
-const StringView s_ShaderEmitMeshComputeShadowField = "emit_mesh_compute_shadow";
-
 const u32 s_ShaderDependencyChecksumVersion = 3u;
-const StringView s_ShaderSourceChecksumVersionTag = "shader-source-v6";
+const StringView s_ShaderSourceChecksumVersionTag = "shader-source-v7";
 
 const StringView s_SlangCapabilityArgument = "-capability";
-const StringView s_SlangEntryPointArgument = "-entry";
-const StringView s_SlangStageArgument = "-stage";
 const StringView s_SlangIncludeArgument = "-I";
 const StringView s_SlangDefineArgument = "-D";
+const StringView s_SlangEntryPointArgument = "-entry";
+const StringView s_SlangStageArgument = "-stage";
 const StringView s_SlangOutputArgument = "-o";
 const StringView s_SlangTargetArgument = "-target";
 const StringView s_SlangTargetSpirv = "spirv";
@@ -64,21 +49,18 @@ const usize s_SlangMaxOptimizationArgumentCount = 1u;
 const usize s_MaxFixedArgumentCount = s_BaseCompilerArgumentCount + s_SlangMaxTargetProfileCapabilityCount * 2u + s_SlangMaxOptimizationArgumentCount;
 const usize s_SlangFixedOwnedArgumentCount = 2u;
 const usize s_SlangFingerprintReadBufferBytes = 8192u;
-const usize s_SlangQuotePairByteCount = 2u;
 
 const StringView s_CurrentDirectoryPathText = ".";
 const StringView s_CompilerDiagFileName = "compiler.diag";
+const StringView s_SlangLoweredModuleFileName = "module.slang";
 const StringView s_ModuleSpvFileName = "module.spv";
-const StringView s_SourcesDirName = "sources";
 const StringView s_ShaderWorkspacePrefix = ".nwb_shader_";
 const StringView s_SlangWorkspaceCleanupDiagnosticCategory = "shader_compiler_cleanup";
 const usize s_ShaderWorkspaceHexPidAndSeqReserveBytes = 33u;
 const usize s_MaxEncodedPathBytesPerCharUnit = 1u;
 const usize s_MaxEncodedPathBytesPerWideUnit = 4u;
 
-const StringView s_SlangWorkspaceRootKeyPrefix = "root_";
 const StringView s_SlangWorkspaceDiagnosticWarningEventName = "warning";
-const StringView s_SlangWorkspaceHexDigits = "0123456789abcdef";
 const StringView s_ShaderChecksumAbsolutePrefix = "absolute:";
 const StringView s_ShaderChecksumAliasPrefix = "alias:";
 const u8 s_ShaderChecksumNewlineByte = 10u;
@@ -122,12 +104,6 @@ enum<u8> IncludeKind{
     Unsupported
 }
 
-enum<u8> ShaderDefineNameStatus{
-    Valid,
-    Reserved,
-    Invalid
-}
-
 enum<u8> VariantSignatureSegmentError{
     None,
     EmptySegment,
@@ -146,7 +122,6 @@ class ShaderMacroDefinition{
 
 class DependencyChecksum{
     public u64 checksum = 0u;
-    public b8 compilerInputsHaveBom = false;
 }
 
 class SlangStageMapping{

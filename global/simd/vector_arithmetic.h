@@ -439,6 +439,80 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDouble3MaxComponen
     return VectorDouble4MaxComponent(VectorDoubleSwizzle<0, 1, 2, 0>(value));
 }
 
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorStep(SIMDVectorSingle edge, SIMDVectorSingle value)noexcept{
+    return VectorSelect(VectorZero(), s_SIMDOne, VectorGreaterOrEqual(value, edge));
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleStep(SIMDVectorDouble edge, SIMDVectorDouble value)noexcept{
+    return VectorDoubleSelect(VectorDoubleZero(), s_DoubleSIMDOne, VectorDoubleGreaterOrEqual(value, edge));
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorSmoothStep(SIMDVectorSingle edge0, SIMDVectorSingle edge1, SIMDVectorSingle value)noexcept{
+    const SIMDVectorSingle t = VectorSaturate(VectorDivide(VectorSubtract(value, edge0), VectorSubtract(edge1, edge0)));
+    return VectorMultiply(VectorMultiply(t, t), VectorSubtract(VectorReplicate(3.0f), VectorScale(t, 2.0f)));
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleSmoothStep(SIMDVectorDouble edge0, SIMDVectorDouble edge1, SIMDVectorDouble value)noexcept{
+    const SIMDVectorDouble t = VectorDoubleSaturate(VectorDoubleDivide(VectorDoubleSubtract(value, edge0), VectorDoubleSubtract(edge1, edge0)));
+    return VectorDoubleMultiply(VectorDoubleMultiply(t, t), VectorDoubleSubtract(VectorDoubleReplicate(3.0), VectorDoubleScale(t, 2.0)));
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorSign(SIMDVectorSingle value)noexcept{
+    const SIMDVectorSingle zero = VectorZero();
+    const SIMDVectorSingle positive = VectorSelect(zero, s_SIMDOne, VectorGreater(value, zero));
+    return VectorSelect(positive, s_SIMDNegativeOne, VectorLess(value, zero));
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleSign(SIMDVectorDouble value)noexcept{
+    const SIMDVectorDouble zero = VectorDoubleZero();
+    const SIMDVectorDouble positive = VectorDoubleSelect(zero, s_DoubleSIMDOne, VectorDoubleGreater(value, zero));
+    return VectorDoubleSelect(positive, s_DoubleSIMDNegativeOne, VectorDoubleLess(value, zero));
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorRadians(SIMDVectorSingle degrees)noexcept{
+    return VectorScale(degrees, s_Pi / 180.0f);
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleRadians(SIMDVectorDouble degrees)noexcept{
+    return VectorDoubleScale(degrees, s_DoublePi / 180.0);
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorDegrees(SIMDVectorSingle radians)noexcept{
+    return VectorScale(radians, 180.0f / s_Pi);
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleDegrees(SIMDVectorDouble radians)noexcept{
+    return VectorDoubleScale(radians, 180.0 / s_DoublePi);
+}
+
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL AsFloat(const SIMDVectorSingle value)noexcept{ return value; }
+[[nodiscard]] FOUNDATION_INLINE Float4 AsFloat(const UInt4& value)noexcept{ return BitCast<Float4>(value); }
+[[nodiscard]] FOUNDATION_INLINE Float4 AsFloat(const Int4& value)noexcept{ return BitCast<Float4>(value); }
+[[nodiscard]] FOUNDATION_INLINE Float4U AsFloat(const UInt4U& value)noexcept{ return BitCast<Float4U>(value); }
+[[nodiscard]] FOUNDATION_INLINE Float4U AsFloat(const Int4U& value)noexcept{ return BitCast<Float4U>(value); }
+[[nodiscard]] FOUNDATION_INLINE Float3U AsFloat(const UInt3U& value)noexcept{ return BitCast<Float3U>(value); }
+[[nodiscard]] FOUNDATION_INLINE Float3U AsFloat(const Int3U& value)noexcept{ return BitCast<Float3U>(value); }
+[[nodiscard]] FOUNDATION_INLINE Float2U AsFloat(const UInt2U& value)noexcept{ return BitCast<Float2U>(value); }
+[[nodiscard]] FOUNDATION_INLINE Float2U AsFloat(const Int2U& value)noexcept{ return BitCast<Float2U>(value); }
+
+[[nodiscard]] FOUNDATION_INLINE UInt4 AsUInt(const Float4& value)noexcept{ return BitCast<UInt4>(value); }
+[[nodiscard]] FOUNDATION_INLINE UInt4 AsUInt(const Int4& value)noexcept{ return BitCast<UInt4>(value); }
+[[nodiscard]] FOUNDATION_INLINE UInt4U AsUInt(const Float4U& value)noexcept{ return BitCast<UInt4U>(value); }
+[[nodiscard]] FOUNDATION_INLINE UInt4U AsUInt(const Int4U& value)noexcept{ return BitCast<UInt4U>(value); }
+[[nodiscard]] FOUNDATION_INLINE UInt3U AsUInt(const Float3U& value)noexcept{ return BitCast<UInt3U>(value); }
+[[nodiscard]] FOUNDATION_INLINE UInt3U AsUInt(const Int3U& value)noexcept{ return BitCast<UInt3U>(value); }
+[[nodiscard]] FOUNDATION_INLINE UInt2U AsUInt(const Float2U& value)noexcept{ return BitCast<UInt2U>(value); }
+[[nodiscard]] FOUNDATION_INLINE UInt2U AsUInt(const Int2U& value)noexcept{ return BitCast<UInt2U>(value); }
+
+[[nodiscard]] FOUNDATION_INLINE Int4 AsInt(const Float4& value)noexcept{ return BitCast<Int4>(value); }
+[[nodiscard]] FOUNDATION_INLINE Int4 AsInt(const UInt4& value)noexcept{ return BitCast<Int4>(value); }
+[[nodiscard]] FOUNDATION_INLINE Int4U AsInt(const Float4U& value)noexcept{ return BitCast<Int4U>(value); }
+[[nodiscard]] FOUNDATION_INLINE Int4U AsInt(const UInt4U& value)noexcept{ return BitCast<Int4U>(value); }
+[[nodiscard]] FOUNDATION_INLINE Int3U AsInt(const Float3U& value)noexcept{ return BitCast<Int3U>(value); }
+[[nodiscard]] FOUNDATION_INLINE Int3U AsInt(const UInt3U& value)noexcept{ return BitCast<Int3U>(value); }
+[[nodiscard]] FOUNDATION_INLINE Int2U AsInt(const Float2U& value)noexcept{ return BitCast<Int2U>(value); }
+[[nodiscard]] FOUNDATION_INLINE Int2U AsInt(const UInt2U& value)noexcept{ return BitCast<Int2U>(value); }
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

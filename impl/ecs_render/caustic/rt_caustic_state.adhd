@@ -2,6 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/caustic/shaders/hw_binding_slots.adhd>
+#include <impl/ecs_render/caustic/shaders/resolve_binding_slots.adhd>
 #include <impl/ecs_render/caustic/caustic_resolve_state.adhd>
 #include <impl/ecs_render/caustic/caustic_emission_target_buffer.adhd>
 
@@ -9,16 +11,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets/graphics/caustic/hw_binding_slots.h>"), cpp_name("NWB_CAUSTIC_HW_GROUP_SIZE")]
-extern const u32 s_ShaderCausticHwGroupSize;
-
-[cpp_header("<impl/assets/graphics/caustic/resolve_binding_slots.h>"), cpp_name("NWB_CAUSTIC_ACCUMULATOR_CHANNEL_COUNT")]
-extern const u32 s_ShaderCausticAccumulatorChannelCount;
-
-[cpp_header("<impl/assets/graphics/caustic/sw_binding_slots.h>"), cpp_name("NWB_CAUSTIC_SW_GRID_SIDE")]
-extern const u32 s_ShaderCausticSwGridSide;
 static_assert(s_CausticAccumulatorChannelCount == s_ShaderCausticAccumulatorChannelCount, "s_CausticAccumulatorChannelCount must match NWB_CAUSTIC_ACCUMULATOR_CHANNEL_COUNT");
-static_assert(size_of<NwbCausticEmissionTargetGpu>() == size_of<f32x4>() * 2u, "NwbCausticEmissionTargetGpu must stay a tight 32-byte std430 record");
+static_assert(size_of<CausticEmissionTarget>() == size_of<f32x4>() * 2u, "CausticEmissionTarget must stay a tight 32-byte std430 record");
 static_assert(size_of<CausticPhotonPushConstants>() == size_of<u32>() * 25u, "CausticPhotonPushConstants must match the shader push-constant layout");
 static_assert(size_of<CausticResolvePushConstants>() == s_CausticResolvePushConstantsByteSize, "CausticResolvePushConstants must match the shader push-constant layout");
 static_assert(offset_of<CausticResolvePushConstants>(activityInputSlot) == s_CausticResolvePushConstantsActivityInputSlotOffset);

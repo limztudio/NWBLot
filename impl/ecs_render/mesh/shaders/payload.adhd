@@ -1,0 +1,78 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbMeshPosition{
+    public f32 x = 0.0f;
+    public f32 y = 0.0f;
+    public f32 z = 0.0f;
+}
+
+class NwbMeshUv0{
+    public f32 x = 0.0f;
+    public f32 y = 0.0f;
+}
+
+class NwbMeshHalf4{
+    public u32 xy = 0u;
+    public u32 zw = 0u;
+}
+
+class NwbMeshletPositionStreamRef{
+    public u32 position = 0u;
+    public u32 skin = 0u;
+}
+
+class NwbMeshletAttributeStreamRef{
+    public u32 normal = 0u;
+    public u32 tangent = 0u;
+    public u32 uv0 = 0u;
+    public u32 color = 0u;
+}
+
+class NwbMeshletLocalVertexRef{
+    public u32 packed = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle NwbMeshLoadPosition(in NwbMeshPosition value){
+    return VectorSingle(value.x, value.y, value.z, 0.0f);
+}
+
+NwbMeshPosition NwbMeshStorePosition(in VectorSingle value){
+    NwbMeshPosition storedValue;
+    storedValue.x = value.x;
+    storedValue.y = value.y;
+    storedValue.z = value.z;
+    return storedValue;
+}
+
+VectorSingle NwbMeshLoadUv0(in NwbMeshUv0 value){
+    return VectorSingle(value.x, value.y, 0.0f, 0.0f);
+}
+
+VectorSingle NwbMeshLoadHalf4AsVector(in NwbMeshHalf4 value){
+    const f32x2u xy = NwbUnpackHalf2x16(value.xy);
+    const f32x2u zw = NwbUnpackHalf2x16(value.zw);
+    return VectorSingle(xy, zw);
+}
+
+NwbMeshHalf4 NwbMeshStoreHalf4(in VectorSingle value){
+    NwbMeshHalf4 packedValue;
+    packedValue.xy = NwbPackHalf2x16(f32x2u(value.x, value.y));
+    packedValue.zw = NwbPackHalf2x16(f32x2u(value.z, value.w));
+    return packedValue;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -190,14 +190,12 @@ Expected<Path> EmitShadowSurfaceDispatch(in Path cache, in StringView configurat
         if(surfaces[id].empty())
             continue;
         const String bindNamespace = builder.buildBindNamespace(namespaceById[id]);
-        if(namespaceById[id] == cast<u32>(id))
-            builder.appendNamespaceInclude(bindNamespace, interfaces[id], source);
         in MaterialBindEntry bind = binds[bindById[id]];
         if(!builder.appendBindAliases(bind.virtualPath, bind.structs, bind.instances, bindNamespace, aliases, symbols, source))
             return MakeUnexpected(Failure());
-        builder.appendInputDefines(source);
+        if(namespaceById[id] == cast<u32>(id))
+            builder.appendInterfaceInclude(interfaces[id], source);
         builder.appendHookInclude(cast<u32>(id), surfaces[id], source);
-        builder.appendInputUndefines(source);
         builder.appendBindAliasUndefines(aliases, source);
     }
     builder.appendDispatchFunction(surfaces, source);

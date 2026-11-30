@@ -1,0 +1,113 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "runtime.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+interface INwbMeshVertexBuilder{
+    NwbMeshGeneratedVertex buildVertex(in u32 meshletIndex, in u32 localVertexIndex, in NwbMeshSourceVertex source, in NwbMeshInstanceData instance)const;
+}
+
+[groupshared] Array<f32x3u, s_MeshShaderMaxVertices> g_NwbMeshletSourcePositions;
+[groupshared] Array<f32x3u, s_MeshShaderMaxVertices> g_NwbMeshletWorldPositions;
+[groupshared] Array<f32x4, s_MeshShaderMaxVertices> g_NwbMeshletClipPositions;
+#if NWB_MESH_SHADER_EMULATION_COMPUTE && NWB_MESH_EMULATION_INDEXED_OUTPUT
+[groupshared] Array<f32x4, s_MeshShaderMaxVertices> g_NwbMeshletStagedClipPositions;
+#else
+[groupshared] Array<NwbMeshGeneratedVertex, s_MeshShaderMaxVertices> g_NwbMeshletStagedVertices;
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbMeshletPrimitiveBase(in NwbMeshletDesc meshlet, in u32 localPrimitiveIndex){
+    return meshlet.primitiveOffset + localPrimitiveIndex * s_MeshletTriangleIndexCount;
+}
+
+u32x3u NwbMeshLoadMeshletPrimitive(in u32 primitiveBase){
+    return u32x3u(
+        NwbMeshLoadMeshletPrimitiveIndex(primitiveBase + 0u),
+        NwbMeshLoadMeshletPrimitiveIndex(primitiveBase + 1u),
+        NwbMeshLoadMeshletPrimitiveIndex(primitiveBase + 2u)
+    );
+}
+
+void NwbMeshBuildMeshletPositions(in NwbMeshletDesc meshlet, in NwbMeshletRefDecodeInfo decodeInfo, in NwbMeshInstanceData instance, in u32 groupThreadIndex){
+    const u32 viewHeapSlot = NwbMeshFrameViewHeapSlot();
+    const u32 positionCount = Min(NwbMeshletPositionCount(meshlet), s_MeshShaderMaxVertices);
+    for(u32 localPositionIndex = groupThreadIndex; localPositionIndex < positionCount; localPositionIndex += s_MeshShaderGroupSizeX){
+        const NwbMeshletPositionStreamRef positionRef = NwbMeshLoadMeshletPositionRef(meshlet, decodeInfo, localPositionIndex);
+        const VectorSingle objectPosition = NwbMeshLoadPosition(NwbHeapMeshPositions(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingPosition))[positionRef.position]);
+        const VectorSingle worldPosition = NwbMeshTransformPosition(objectPosition, instance);
+        g_NwbMeshletSourcePositions[localPositionIndex] = f32x3u(objectPosition.x, objectPosition.y, objectPosition.z);
+        g_NwbMeshletWorldPositions[localPositionIndex] = f32x3u(worldPosition.x, worldPosition.y, worldPosition.z);
+        g_NwbMeshletClipPositions[localPositionIndex] = f32x4(NwbMeshTransformWorldToClip(viewHeapSlot, worldPosition));
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+}
+
+NwbMeshSourceVertex NwbMeshLoadMeshletSourceVertex(in NwbMeshletDesc meshlet, in NwbMeshletRefDecodeInfo decodeInfo, in u32 localVertexIndex){
+    const NwbMeshletLocalVertexRef localVertexRef = NwbMeshLoadMeshletLocalVertexRef(meshlet, localVertexIndex);
+    const u32 localPositionIndex = NwbMeshletLocalDeformedPosition(localVertexRef);
+    return NwbMeshLoadSourceVertex(
+        meshlet,
+        decodeInfo,
+        localVertexIndex,
+        VectorSingle(g_NwbMeshletSourcePositions[localPositionIndex], 0.0f),
+        VectorSingle(g_NwbMeshletWorldPositions[localPositionIndex], 0.0f),
+        VectorSingle(g_NwbMeshletClipPositions[localPositionIndex])
+    );
+}
+
+NwbMeshGeneratedVertex NwbMeshBuildMeshletVertex<TBuilder : INwbMeshVertexBuilder>(
+    in TBuilder builder,
+    in u32 meshletIndex,
+    in NwbMeshletDesc meshlet,
+    in NwbMeshletRefDecodeInfo decodeInfo,
+    in u32 localVertexIndex,
+    in NwbMeshInstanceData instance
+){
+    return builder.buildVertex(
+        meshletIndex,
+        localVertexIndex,
+        NwbMeshLoadMeshletSourceVertex(meshlet, decodeInfo, localVertexIndex),
+        instance
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if NWB_MESH_SHADER_EMULATION_COMPUTE == 0
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbMeshRasterVertex NwbMeshBuildRasterVertex(in NwbMeshGeneratedVertex generatedVertex){
+    return NwbMeshBuildRasterVertex(
+        VectorSingle(generatedVertex.position),
+        NwbMeshGeneratedVertexColor(generatedVertex),
+        NwbMeshGeneratedVertexNormal(generatedVertex),
+        NwbMeshGeneratedVertexTangent(generatedVertex),
+        generatedVertex.uv0,
+        VectorSingle(generatedVertex.worldPosition)
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

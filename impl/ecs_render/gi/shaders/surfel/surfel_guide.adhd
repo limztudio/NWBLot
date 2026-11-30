@@ -1,0 +1,112 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/gi/shaders/constants.adhd"
+#include "surfel_binding_slots.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbSurfelGuide{
+    public Array<f32x4, s_ShaderSurfelGuideFloat4sPerSurfel> weights;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderSurfelGuideHashOuterShift = 16u;
+const u32 s_ShaderSurfelGuideHashMiddleShift = 15u;
+const u32 s_ShaderSurfelGuideHashFirstMultiplier = 0x7feb352du;
+const u32 s_ShaderSurfelGuideHashSecondMultiplier = 0x846ca68bu;
+
+const u32 s_ShaderSurfelGuideRandomDroppedBits = 10u;
+const f32 s_ShaderSurfelGuideRandomUnitScale = 1.0f / 4194304.0f;
+
+const u32 s_ShaderSurfelGuideBinsPerFloat4 = 4u;
+const u32 s_ShaderSurfelGuideFloat4BinShift = 2u;
+const u32 s_ShaderSurfelGuideFloat4BinMask = 3u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbSurfelGuideHash(in u32 inputValue){
+    u32 value = inputValue;
+    value ^= value >> s_ShaderSurfelGuideHashOuterShift;
+    value *= s_ShaderSurfelGuideHashFirstMultiplier;
+    value ^= value >> s_ShaderSurfelGuideHashMiddleShift;
+    value *= s_ShaderSurfelGuideHashSecondMultiplier;
+    value ^= value >> s_ShaderSurfelGuideHashOuterShift;
+    return value;
+}
+
+f32 NwbSurfelGuideRandom(in u32 seed){
+    return (cast<f32>(NwbSurfelGuideHash(seed) >> s_ShaderSurfelGuideRandomDroppedBits) + 0.5f) * s_ShaderSurfelGuideRandomUnitScale;
+}
+
+f32 NwbSurfelGuideLaneComponent(in VectorSingle lane, in u32 comp){
+    if(comp == 0u)
+        return lane.x;
+    if(comp == 1u)
+        return lane.y;
+    if(comp == 2u)
+        return lane.z;
+    return lane.w;
+}
+
+f32 NwbSurfelGuideWeight(in NwbSurfelGuide guide, in u32 bin){
+    const u32 laneIndex = bin >> s_ShaderSurfelGuideFloat4BinShift;
+    f32x4 lane = guide.weights[3u];
+    if(laneIndex == 0u)
+        lane = guide.weights[0u];
+    else if(laneIndex == 1u)
+        lane = guide.weights[1u];
+    else if(laneIndex == 2u)
+        lane = guide.weights[2u];
+    return Max(NwbSurfelGuideLaneComponent(VectorSingle(lane), bin & s_ShaderSurfelGuideFloat4BinMask), s_ShaderSurfelGuideInitialWeight);
+}
+
+f32 NwbSurfelGuideTotal(in NwbSurfelGuide guide){
+    f32 total = 0.0f;
+    [unroll] for(u32 bin = 0u; bin < s_ShaderSurfelGuideBinCount; ++bin)
+        total += NwbSurfelGuideWeight(guide, bin);
+    return total;
+}
+
+u32 NwbSurfelGuideSelectBin(in NwbSurfelGuide guide, in f32 target){
+    f32 cumulative = 0.0f;
+    u32 selected = s_ShaderSurfelGuideBinCount - 1u;
+    b8 found = false;
+    [unroll] for(u32 bin = 0u; bin < s_ShaderSurfelGuideBinCount; ++bin){
+        cumulative += NwbSurfelGuideWeight(guide, bin);
+        if(!found && target < cumulative){
+            selected = bin;
+            found = true;
+        }
+    }
+    return selected;
+}
+
+VectorSingle NwbSurfelGuideDirection(in u32 bin, in f32x2u withinBin){
+    const f32 azimuth = (cast<f32>(bin % s_ShaderSurfelGuideAzimuthBins) + withinBin.x) * (s_ShaderGiFullTurnRadians / cast<f32>(s_ShaderSurfelGuideAzimuthBins));
+    const f32 z = (cast<f32>(bin / s_ShaderSurfelGuideAzimuthBins) + withinBin.y) / cast<f32>(s_ShaderSurfelGuideHeightBins);
+    const f32 radius = Sqrt(Max(1.0f - z * z, 0.0f));
+    return VectorSingle(Cos(azimuth) * radius, Sin(azimuth) * radius, z, 0.0f);
+}
+
+f32 NwbSurfelGuideInversePdf(in NwbSurfelGuide guide, in u32 bin, in u32 uniformRayCount, in u32 rayCount, in f32 guideTotal){
+    const u32 guidedRayCount = rayCount - uniformRayCount;
+    if(guidedRayCount == 0u)
+        return s_ShaderGiFullTurnRadians;
+
+    const f32 binWeight = NwbSurfelGuideWeight(guide, bin);
+    const f32 denominator = cast<f32>(uniformRayCount) * guideTotal + cast<f32>(guidedRayCount * s_ShaderSurfelGuideBinCount) * binWeight;
+    return s_ShaderGiFullTurnRadians * cast<f32>(rayCount) * guideTotal / denominator;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

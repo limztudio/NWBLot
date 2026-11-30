@@ -1,0 +1,150 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "optical_scene_constants.adhd"
+#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_OpticalBoundsSegmentEpsilonScale = 8.0f;
+const f32 s_OpticalBoundsRayParallelEpsilon = 1.0e-20f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbOpticalRayMissesBox(in VectorSingle origin, in VectorSingle rayDirection, in f32 maxDistance, in VectorSingle boxMin, in VectorSingle boxMax){
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle bMin3 = VectorSingle(boxMin.xyz, 0.0f);
+    const VectorSingle bMax3 = VectorSingle(boxMax.xyz, 0.0f);
+    if(!IsFinite(o3) || !IsFinite(bMin3) || !IsFinite(bMax3))
+        return false;
+    if(All(o3 >= bMin3) && All(o3 <= bMax3))
+        return false;
+
+    f32 tEnter = 0.0f;
+    f32 tExit = maxDistance;
+    [unroll] for(u32 axis = 0u; axis < 3u; ++axis){
+        const f32 dirAxis = rayDirection[axis];
+        if(Abs(dirAxis) < s_OpticalBoundsRayParallelEpsilon){
+            if(o3[axis] < bMin3[axis] || o3[axis] > bMax3[axis])
+                return true;
+            continue;
+        }
+        const f32 invAxis = 1.0f / dirAxis;
+        const f32 t0 = (bMin3[axis] - o3[axis]) * invAxis;
+        const f32 t1 = (bMax3[axis] - o3[axis]) * invAxis;
+        if(!IsFinite(t0) || !IsFinite(t1))
+            return false;
+        tEnter = Max(tEnter, Min(t0, t1));
+        tExit = Min(tExit, Max(t0, t1));
+    }
+    return IsFinite(tEnter) && IsFinite(tExit) && tEnter > tExit;
+}
+
+b8 NwbOpticalSegmentOutsideBounds(in VectorSingle origin, in VectorSingle normalizedDirection, in f32 maxDistance, in VectorSingle boundsMin, in VectorSingle boundsMax){
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(normalizedDirection.xyz, 0.0f);
+    const VectorSingle bMin3 = VectorSingle(boundsMin.xyz, 0.0f);
+    const VectorSingle bMax3 = VectorSingle(boundsMax.xyz, 0.0f);
+    if(!IsFinite(o3) || !IsFinite(d3) || !IsFinite(maxDistance) || maxDistance <= 0.0f || !IsFinite(bMin3) || !IsFinite(bMax3) || Any(bMin3 > bMax3))
+        return false;
+    const f32 directionLengthSquared = Dot(d3.xyz, d3.xyz);
+    if(!IsFinite(directionLengthSquared) || directionLengthSquared <= 0.0f)
+        return false;
+
+    const VectorSingle endpoint = o3 + d3 * maxDistance;
+    const VectorSingle magnitude = Abs(o3) + Abs(d3) * maxDistance + Max(Abs(bMin3), Abs(bMax3)) + VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+    if(!IsFinite(endpoint) || !IsFinite(magnitude))
+        return false;
+    const VectorSingle margin = magnitude * (s_OpticalBoundsSegmentEpsilonScale * s_FloatEpsilon);
+    const VectorSingle segmentMin = Min(o3, endpoint) - margin;
+    const VectorSingle segmentMax = Max(o3, endpoint) + margin;
+    if(!IsFinite(margin) || !IsFinite(segmentMin) || !IsFinite(segmentMax))
+        return false;
+    if(Any(segmentMax < bMin3) || Any(segmentMin > bMax3))
+        return true;
+
+    const VectorSingle boxMin = bMin3 - margin * 4.0f;
+    const VectorSingle boxMax = bMax3 + margin * 4.0f;
+    return NwbOpticalRayMissesBox(o3, d3, maxDistance, boxMin, boxMax);
+}
+
+#ifndef NWB_OPTICAL_BOUNDS_OUTSIDE_ONLY
+b8 NwbOpticalLoadSceneBounds(in u32 opticalSceneHeapSlot, mut b8 outEmpty, mut VectorSingle outBoundsMin, mut VectorSingle outBoundsMax){
+    outEmpty = false;
+    outBoundsMin = VectorSingle(0.0f);
+    outBoundsMax = VectorSingle(0.0f);
+    const ByteAddressBuffer opticalScene = NwbHeapRawBufferUniform(opticalSceneHeapSlot);
+    const u32 headerFlags = opticalScene.Load(s_ShaderRtOpticalSceneFlagsOffset);
+    if((headerFlags & s_ShaderRtOpticalSceneFlagBoundsValid) == 0u)
+        return false;
+    const u32 transparentCount = opticalScene.Load(s_ShaderRtOpticalSceneTransparentCountOffset);
+    if(transparentCount == 0u){
+        outEmpty = true;
+        return true;
+    }
+    outBoundsMin = VectorSingle(AsFloat(opticalScene.Load3(s_ShaderRtOpticalSceneBoundsMinOffset)), 0.0f);
+    outBoundsMax = VectorSingle(AsFloat(opticalScene.Load3(s_ShaderRtOpticalSceneBoundsMaxOffset)), 0.0f);
+    return true;
+}
+
+b8 NwbOpticalSegmentProvenExterior(in u32 opticalSceneHeapSlot, in VectorSingle origin, in VectorSingle initialDirection, in f32 minDistance, in f32 maxDistance, in u32 maxQueries){
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle initDir3 = VectorSingle(initialDirection.xyz, 0.0f);
+    if(opticalSceneHeapSlot == s_BindlessInvalidSlot || maxQueries == 0u || !IsFinite(o3) || !IsFinite(initDir3) || !IsFinite(minDistance) || !IsFinite(maxDistance) || minDistance < 0.0f || maxDistance <= minDistance)
+        return false;
+    const f32 directionLengthSquared = Dot(initDir3.xyz, initDir3.xyz);
+    if(!IsFinite(directionLengthSquared) || directionLengthSquared <= 0.0f)
+        return false;
+    const VectorSingle direction = VectorSingle(Normalize(initDir3.xyz), 0.0f);
+    const f32 normalizedLengthSquared = Dot(direction.xyz, direction.xyz);
+    if(!IsFinite(direction) || !IsFinite(normalizedLengthSquared) || normalizedLengthSquared <= 0.0f)
+        return false;
+
+    b8 empty = false;
+    VectorSingle boundsMin = VectorSingle(0.0f);
+    VectorSingle boundsMax = VectorSingle(0.0f);
+    if(!NwbOpticalLoadSceneBounds(opticalSceneHeapSlot, empty, boundsMin, boundsMax))
+        return false;
+    if(empty)
+        return true;
+    return NwbOpticalSegmentOutsideBounds(o3, direction, maxDistance, boundsMin, boundsMax);
+}
+
+b8 NwbOpticalHalfLineOutsideBounds(in u32 opticalSceneHeapSlot, in VectorSingle origin, in VectorSingle forwardDirection, in f32 sourceTolerance){
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle f3 = VectorSingle(forwardDirection.xyz, 0.0f);
+    if(opticalSceneHeapSlot == s_BindlessInvalidSlot || !IsFinite(o3) || !IsFinite(f3) || !IsFinite(sourceTolerance) || sourceTolerance < 0.0f)
+        return false;
+    const f32 dirLenSq = Dot(f3.xyz, f3.xyz);
+    if(!IsFinite(dirLenSq) || dirLenSq <= 0.0f)
+        return false;
+
+    b8 empty = false;
+    VectorSingle boundsMin = VectorSingle(0.0f);
+    VectorSingle boundsMax = VectorSingle(0.0f);
+    if(!NwbOpticalLoadSceneBounds(opticalSceneHeapSlot, empty, boundsMin, boundsMax))
+        return false;
+    if(empty)
+        return true;
+    if(!IsFinite(boundsMin) || !IsFinite(boundsMax) || Any(boundsMin > boundsMax))
+        return false;
+
+    const VectorSingle start = o3 + f3 * sourceTolerance;
+    const VectorSingle backwardDir = VectorSingle((-f3).xyz, 0.0f);
+    const VectorSingle magnitude = Abs(start) + Abs(o3) + Max(Abs(boundsMin), Abs(boundsMax)) + VectorSingle(sourceTolerance + 1.0f, sourceTolerance + 1.0f, sourceTolerance + 1.0f, 0.0f);
+    const VectorSingle margin = magnitude * (s_OpticalBoundsSegmentEpsilonScale * 4.0f * s_FloatEpsilon);
+    const VectorSingle boxMin = boundsMin - margin;
+    const VectorSingle boxMax = boundsMax + margin;
+    return NwbOpticalRayMissesBox(start, backwardDir, s_FloatMax, boxMin, boxMax);
+}
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,18 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderSceneShadingBufferFloatCount = 4u;
+const u32 s_ShaderSceneLightRecordFloatCount = 20u;
+const u32 s_ShaderMaxSceneLights = 64u;
+
+const f32 s_SceneLightTypeDirectionalMax = 0.5f;
+const f32 s_SceneLightTypePointMax = 1.5f;
+
+const f32 s_SceneBackgroundDepth = 0.999999f;
+
+const u32 s_ShaderSceneShadowSlotCount = 8u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

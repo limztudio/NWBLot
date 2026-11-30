@@ -1,0 +1,47 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "surfel_binding_slots.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 NwbSurfelCoverageClamp01(in f32 value){
+    if(value <= 0.0f)
+        return 0.0f;
+    if(value >= 1.0f)
+        return 1.0f;
+    return value;
+}
+
+f32 NwbSurfelGatherCoverage(in f32 totalWeight){
+    return NwbSurfelCoverageClamp01(totalWeight / s_ShaderSurfelGatherFullCoverageWeight);
+}
+
+b8 NwbSurfelUpsampleNormalCompatible(in f32 normalDot){
+    return normalDot >= s_ShaderSurfelUpsampleNormalGate;
+}
+
+f32 NwbSurfelUpsampleGeometryWeight(in f32 bilinearWeight, in f32 worldDistanceSquared, in f32 invTwoSigmaWorldSq){
+    return bilinearWeight * Exp(-worldDistanceSquared * invTwoSigmaWorldSq);
+}
+
+f32 NwbSurfelUpsampleCoveredWeight(in f32 geometryWeight, in f32 tapCoverage){
+    return geometryWeight * NwbSurfelCoverageClamp01(tapCoverage);
+}
+
+f32x4 NwbSurfelUpsampleFinalize(in VectorSingle weightedIrradianceSum, in f32 coveredWeightSum, in f32 compatibleWeightSum){
+    VectorSingle irradiance = VectorSingle(0.0f);
+    if(coveredWeightSum > 0.0f)
+        irradiance = VectorSingle((weightedIrradianceSum / coveredWeightSum).xyz, 0.0f);
+    f32 coverage = 0.0f;
+    if(compatibleWeightSum > 0.0f)
+        coverage = NwbSurfelCoverageClamp01(coveredWeightSum / compatibleWeightSum);
+    return f32x4(irradiance.x, irradiance.y, irradiance.z, coverage);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

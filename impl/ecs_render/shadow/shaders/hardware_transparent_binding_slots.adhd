@@ -1,0 +1,20 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderHwTransparentCrossingCapacity = 24u;
+const u32 s_ShaderHwTransparentRemainingMaskBits = 32u;
+static_assert(s_ShaderHwTransparentCrossingCapacity > 0u && s_ShaderHwTransparentCrossingCapacity < s_ShaderHwTransparentRemainingMaskBits, "Hardware transparent crossing capacity must fit the evaluator's 32-bit remaining mask.");
+const u32 s_ShaderHwTransparentCrossingWords = 5u;
+const u32 s_ShaderHwTransparentWordsPerRay = 1u + s_ShaderHwTransparentCrossingCapacity * s_ShaderHwTransparentCrossingWords;
+const u32 s_ShaderHwTransparentOverflowCount = s_ShaderHwTransparentCrossingCapacity + 1u;
+const u32 s_ShaderHwTransparentGroupSize = 8u;
+const u32 s_ShaderHwTransparentOverflowGroupSize = 64u;
+const u32 s_ShaderHwTransparentPushConstantBytes = 52u;
+const u32 s_ShaderHwTransparentOverflowArgsWords = 4u;
+const u32 s_ShaderHwTransparentOverflowArgsGroupsX = 0u;
+const u32 s_ShaderHwTransparentOverflowArgsCount = 3u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

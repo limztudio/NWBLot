@@ -8,6 +8,7 @@ extern enum MetascriptTokenType : u8{
     IntegerLiteral,
     DoubleLiteral,
     FloatLiteral,
+    HalfLiteral,
     StringLiteral,
     Plus,
     Minus,

@@ -60,7 +60,7 @@ prefix tokens before reusing its resources. An incomplete prefix cannot expose a
 old acquired generation to a new final consumer.
 
 Coordinates use the snapshot's logical units and saved pixel scales. Vertex RGB is
-premultiplied linear Rec.709. The UI shaders (`impl/assets/graphics/ui/{vs,ps}.slang` with 52-byte `GpuPaintPushConstants`) support ten `PaintMaterial` modes (`Solid`, `Skin`, `Glyph`, `SdfGlyph`, `Image`, `ColorGlyph`, `Gradient` [linear/radial/conic, up to 16 stops, clamp/repeat/mirror], `DropShadow` [including inset], `Blur` [tap radius up to 24], and `EffectLayerComposite`), up to 8 nested per-draw analytic clip masks (`RoundedRect`, `Ellipse`), and six `PaintBlendMode` pipelines (`Normal`, `Additive`, `Multiply`, `Screen`, `Erase`, `Replace`). The skin shader reads the atlas at base mip with a
+premultiplied linear Rec.709. The UI shaders (`impl/ecs_ui/toolkit/gpu/shaders/{vs,ps}.adhd` with 48-byte `NwbUiPushConstants`) support ten `PaintMaterial` modes (`Solid`, `Skin`, `Glyph`, `SdfGlyph`, `Image`, `ColorGlyph`, `Gradient` [linear/radial/conic, up to 16 stops, clamp/repeat/mirror], `DropShadow` [including inset], `Blur` [tap radius up to 24], and `EffectLayerComposite`), up to 8 nested per-draw analytic clip masks (`RoundedRect`, `Ellipse`), and six `PaintBlendMode` pipelines (`Normal`, `Additive`, `Multiply`, `Screen`, `Erase`, `Replace`). The skin shader reads the atlas at base mip with a
 linear clamp sampler. Texture RGB is already linear from offline preparation;
 sampled straight alpha is combined with premultiplied tint (color glyphs use sampled RGB multiplied by input alpha without RGB tinting). Ordinary raster blends
 source-one over inverse-source-alpha and keeps the layer linear. The default skin

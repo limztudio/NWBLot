@@ -1,0 +1,53 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "hardware_transparent_evaluate.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if NWB_BINDLESS_TLAS
+
+b8 NwbHwShadowFindNextCrossing(in RayDesc ray, in b8 hasPrevious, in NwbHardwareTransparentCrossing previous, mut NwbHardwareTransparentCrossing next){
+    next = NwbHardwareTransparentCrossing();
+    b8 found = false;
+    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
+    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtShadowTransparentInstanceMask, ray);
+    while(query.Proceed()){
+        if(query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE)
+            continue;
+        NwbHardwareTransparentCrossing candidate;
+        candidate.distance = query.CandidateTriangleRayT();
+        candidate.instance = query.CandidateInstanceID();
+        candidate.primitive = query.CandidatePrimitiveIndex();
+        candidate.barycentrics = query.CandidateTriangleBarycentrics();
+        if(hasPrevious && !NwbHwShadowCrossingBefore(previous, candidate))
+            continue;
+        if(!found || NwbHwShadowCrossingBefore(candidate, next)){
+            next = candidate;
+            found = true;
+        }
+    }
+    return found;
+}
+
+VectorHalf NwbHwShadowEvaluateContinuation(in RayDesc ray){
+    NwbHardwareTransparentStream stream = NwbHwShadowStreamBegin();
+    NwbHardwareTransparentCrossing previous;
+    b8 hasPrevious = false;
+    NwbHardwareTransparentCrossing next;
+    while(NwbHwShadowFindNextCrossing(ray, hasPrevious, previous, next)){
+        NwbHwShadowConsumeCrossing(stream, ray, next);
+        previous = next;
+        hasPrevious = true;
+    }
+    return NwbHwShadowStreamFinish(stream, ray);
+}
+
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

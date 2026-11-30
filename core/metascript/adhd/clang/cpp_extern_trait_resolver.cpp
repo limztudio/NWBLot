@@ -3306,15 +3306,15 @@ void CppExternTraitResolver::ResolveTranslationUnitTraits(
     MVector<MethodDecl*> externFreeFns(arena);
 
     for(ClassDecl* cls : unit.classes){
-        if(cls && cls->isExtern)
+        if(cls && cls->isCppExtern())
             externClasses.push_back(cls);
     }
     for(InterfaceDecl* iface : unit.interfaces){
-        if(iface && iface->isExtern)
+        if(iface && iface->isCppExtern())
             externIfaces.push_back(iface);
     }
     for(MethodDecl* fn : unit.freeFunctions){
-        if(fn && fn->isExtern)
+        if(fn && fn->isCppExtern())
             externFreeFns.push_back(fn);
     }
 
@@ -3351,14 +3351,14 @@ void CppExternTraitResolver::ResolveTranslationUnitTraits(
     for(const ClassDecl* cls : externClasses){
         addDeclHeader(cls->requiredHeader);
         for(const MethodDecl* m : cls->methods){
-            if(m && m->isExtern)
+            if(m && m->isCppExtern())
                 addDeclHeader(m->requiredHeader);
         }
     }
     for(const InterfaceDecl* iface : externIfaces){
         addDeclHeader(iface->requiredHeader);
         for(const MethodDecl* m : iface->methods){
-            if(m && m->isExtern)
+            if(m && m->isCppExtern())
                 addDeclHeader(m->requiredHeader);
         }
     }

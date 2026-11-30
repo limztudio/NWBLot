@@ -13,11 +13,6 @@ class SlangCompilerValidatedInputs{
     public StringView optimization = "";
 }
 
-class SlangCompilerArgumentCounts{
-    public usize argumentReserve = 0u;
-    public usize ownedArgumentCount = 0u;
-}
-
 class SlangCompilerRequestValidator{
     private Expected<StringView> mapStage(in StringView stage, in Span<SlangStageMapping> mappings)const{
         for(in SlangStageMapping mapping : mappings){
@@ -60,21 +55,6 @@ class SlangCompilerRequestValidator{
         SlangCompilerValidatedInputs result = SlangCompilerValidatedInputs();
         result.stage = slangStage.value();
         result.optimization = SlangOptimizationArgument(cast<ShaderOptimizationLevel>(optimizationLevelValue));
-        return result;
-    }
-
-    public Expected<SlangCompilerArgumentCounts> argumentCounts(
-        in StringView shaderName,
-        in usize includeDirectoryCount,
-        in usize defineCount
-    )const{
-        if(defineCount > usize.max - s_MaxFixedArgumentCount || includeDirectoryCount > (usize.max - s_MaxFixedArgumentCount - defineCount) / 2u){
-            error("ShaderCook: compiler request for '{}' has too many arguments", shaderName);
-            return MakeUnexpected(Failure());
-        }
-        SlangCompilerArgumentCounts result = SlangCompilerArgumentCounts();
-        result.argumentReserve = s_MaxFixedArgumentCount + includeDirectoryCount * 2u + defineCount;
-        result.ownedArgumentCount = s_SlangFixedOwnedArgumentCount + includeDirectoryCount + defineCount;
         return result;
     }
 }

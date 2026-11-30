@@ -2,42 +2,57 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_SLANGI
-#include "csg/constants.h"
+#ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
+#include "impl/ecs_render/csg/shaders/constants.adhd"
 #endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-half3 NWB_DEFERRED_BXDF_FUNCTION(NwbBxdfSurface surface, int2 pixel){
-#ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_SLANGI
-    const uint peelIdSlot = g_NwbDeferredBindlessResources.csgPeelSlots.z;
-    uint width;
-    uint height;
-    uint layers;
-    nwbHeapStorageImage2DArrayUint(peelIdSlot).GetDimensions(width, height, layers);
-    if(any(pixel < 0) || any(uint2(pixel) >= uint2(width, height)))
-        return half3(0.0h);
-    const uint spanCountSlot = g_NwbDeferredBindlessResources.csgSpanSlots.z;
-    const uint spanCount = nwbHeapStorageImage2DArrayUint2(spanCountSlot).Load(int3(pixel, 0)).x;
-    bool hasPeel = false;
-    bool hasPeelCap = false;
-    [unroll] for(uint layer = 0u; layer < NWB_CSG_PEEL_LAYER_COUNT; ++layer){
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+#ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    const u32 peelIdSlot = resources.csgPeelSlots.z;
+    u32 width = 0u;
+    u32 height = 0u;
+    u32 layers = 0u;
+    NwbHeapStorageImage2DArrayUint(peelIdSlot).GetDimensions(width, height, layers);
+    if(pixel.x < 0 || pixel.y < 0 || cast<u32>(pixel.x) >= width || cast<u32>(pixel.y) >= height)
+        return VectorHalf(0.0h);
+
+    const u32 spanCountSlot = resources.csgSpanSlots.z;
+    const u32 spanCount = NwbHeapStorageImage2DArrayUint2(spanCountSlot).Load(i32x3u(pixel.x, pixel.y, 0)).x;
+    b8 hasPeel = false;
+    b8 hasPeelCap = false;
+    [unroll] for(u32 layer = 0u; layer < s_ShaderCsgPeelLayerCount; ++layer){
         if(layer >= layers)
             break;
-        const int3 texel = int3(pixel, int(layer));
-        const uint peelId = nwbHeapStorageImage2DArrayUint(peelIdSlot).Load(texel);
+        const i32x3u texel = i32x3u(pixel.x, pixel.y, cast<i32>(layer));
+        const u32 peelId = NwbHeapStorageImage2DArrayUint(peelIdSlot).Load(texel);
         if(peelId == 0u)
             continue;
         hasPeel = true;
-        const uint backCapSlot = g_NwbDeferredBindlessResources.csgPeelSlots.x;
-        const half capCoverage = half(nwbHeapStorageImage2DArrayFloat4(backCapSlot).Load(texel).w);
+        const u32 backCapSlot = resources.csgPeelSlots.x;
+        const f16 capCoverage = cast<f16>(NwbHeapStorageImage2DArrayFloat4(backCapSlot).Load(texel).w);
         hasPeelCap = hasPeelCap || capCoverage > 0.0h;
     }
-    return half3(spanCount > 0u ? 1.0h : 0.0h, hasPeel ? 1.0h : 0.0h, hasPeelCap ? 1.0h : 0.0h);
+
+    f16 hasSpan = 0.0h;
+    if(spanCount > 0u)
+        hasSpan = 1.0h;
+
+    f16 hasPeelValue = 0.0h;
+    if(hasPeel)
+        hasPeelValue = 1.0h;
+
+    f16 hasPeelCapValue = 0.0h;
+    if(hasPeelCap)
+        hasPeelCapValue = 1.0h;
+
+    return VectorHalf(hasSpan, hasPeelValue, hasPeelCapValue, 0.0h);
 #else
-    return half3(0.0h);
+    return VectorHalf(0.0h);
 #endif
 }
 

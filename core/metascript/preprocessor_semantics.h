@@ -69,9 +69,9 @@ public:
         return false;
     }
 
-    [[nodiscard]] static constexpr b8 IsAllowedIncludePath(const MStringView path, const b8 allowNwbInclude)noexcept{
-#define NWB_META_EXPORT_PREPROCESSOR_INCLUDE_EXTENSION(extText, requiresAllowNwbFlag) \
-        if(!(requiresAllowNwbFlag) || allowNwbInclude){ \
+    [[nodiscard]] static constexpr b8 IsAllowedIncludePath(const MStringView path, const b8 allowNwbInclude, const b8 allowShaderFragmentIncludes = false)noexcept{
+#define NWB_META_EXPORT_PREPROCESSOR_INCLUDE_EXTENSION(extText, requiresAllowNwbFlag, requiresShaderFragmentFlag) \
+        if((!(requiresAllowNwbFlag) || allowNwbInclude) && (!(requiresShaderFragmentFlag) || allowShaderFragmentIncludes)){ \
             constexpr MStringView s_Ext = extText; \
             if(path.size() > s_Ext.size() && path.ends_with(s_Ext)) \
                 return true; \

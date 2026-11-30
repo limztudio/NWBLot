@@ -1,0 +1,152 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "light_space_resources.adhd"
+#include "csg_shadow_resources.adhd"
+#include "light_space_deferred.adhd"
+#include "constants.adhd"
+#include "shadow_crossing.adhd"
+#include "impl/ecs_render/raytrace/shaders/optical_scene_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbLightSpaceOpticalBoundaryMode(in u32 instance){
+    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> contextSlots = NwbLightSpaceMaterialContextSlots();
+    if(instance >= contextSlots.materialSlots.z)
+        return s_ShaderRtOpticalBoundaryUnspecified;
+    return NwbHeapRawBuffer(contextSlots.materialSlots.y).Load(
+        s_ShaderRtOpticalSceneHeaderBytes
+        + instance * s_ShaderRtOpticalInstanceBytes
+        + s_ShaderRtOpticalInstanceBoundaryOffset
+    );
+}
+
+void NwbLightSpaceOpticalIntegrateInstance(
+    in u32 pixelIndex,
+    in u32 end,
+    in u32 instance,
+    in f32 receiverDepth,
+    in u32x4u csgRange,
+    in b8 closed,
+    mut u32 index,
+    mut VectorHalf opticalDepth,
+    mut f16 interfaceProduct
+){
+    const b8 csg = (csgRange.z & s_ShaderCsgRayReceiverActive) != 0u;
+    VectorHalf absorption = VectorHalf(0.0h);
+    f16 transmission = 1.0h;
+    f32 chord = 0.0f;
+    f32 start = 0.0f;
+    f32 first = 0.0f;
+    f32 last = 0.0f;
+    u32 crossings = 0u;
+    b8 inside = false;
+    while(index < end){
+        const NwbLightSpaceEvent event = NwbLightSpaceLoadEvent(pixelIndex, index);
+        if((event.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask) != instance)
+            break;
+        ++index;
+        if(event.depth >= receiverDepth - s_ShadowRayMinDistance)
+            continue;
+        if(csg && NwbCsgShadowEventClosed(csgRange, event.primitive) != closed)
+            continue;
+
+        const f32 distance = receiverDepth - event.depth;
+        u32 facing = s_ShadowFacingExiting;
+        if((event.instanceAndFacing & s_ShaderLightSpaceEventEntering) != 0u)
+            facing = s_ShadowFacingEntering;
+        while(index < end){
+            const NwbLightSpaceEvent next = NwbLightSpaceLoadEvent(pixelIndex, index);
+            if((next.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask) != instance || !NwbShadowCrossingMatchesEndpoint(distance, receiverDepth - next.depth))
+                break;
+            if(!csg || NwbCsgShadowEventClosed(csgRange, next.primitive) == closed){
+                if((next.instanceAndFacing & s_ShaderLightSpaceEventEntering) != 0u)
+                    facing |= s_ShadowFacingEntering;
+                else
+                    facing |= s_ShadowFacingExiting;
+            }
+            ++index;
+        }
+        if(closed && facing == s_ShadowFacingBoth)
+            continue;
+        if(crossings == 0u){
+            absorption = VectorHalf(
+                cast<f16>(F16ToF32(event.absorptionRG & s_HalfBitsMask)),
+                cast<f16>(F16ToF32(event.absorptionRG >> s_HalfBitCount)),
+                cast<f16>(F16ToF32(event.absorptionBInterface & s_HalfBitsMask)),
+                0.0h
+            );
+            first = distance;
+            if(closed && facing == s_ShadowFacingExiting)
+                inside = true;
+        }
+        last = distance;
+        transmission = transmission * cast<f16>(F16ToF32(event.absorptionBInterface >> s_HalfBitCount));
+        if(inside)
+            chord += Max(distance - start, 0.0f);
+        else
+            start = distance;
+        inside = !inside;
+        ++crossings;
+    }
+
+    if(closed && inside)
+        chord += Max(receiverDepth - start, 0.0f);
+    else if(!closed && (crossings & 1u) != 0u){
+        if(crossings > 1u)
+            chord = Max(last - first, 0.0f);
+        else
+            chord = 0.0f;
+    }
+
+    const VectorSingle deltaDepth = VectorSingle(
+        cast<f32>(absorption.x),
+        cast<f32>(absorption.y),
+        cast<f32>(absorption.z),
+        0.0f
+    ) * chord;
+    opticalDepth = opticalDepth + VectorHalf(cast<f16>(deltaDepth.x), cast<f16>(deltaDepth.y), cast<f16>(deltaDepth.z), 0.0h);
+    interfaceProduct = interfaceProduct * Lerp(1.0h, transmission, cast<f16>(SmoothStep(0.0f, s_ShadowInterfaceFadeDistance, chord)));
+}
+
+b8 NwbLightSpaceOpticalSample(in NwbLightSpaceView view, in u32x2u pixel, in f32 receiverDepth, mut VectorHalf visibility){
+    const u32 pixelIndex = NwbLightSpacePixelIndex(view, pixel);
+    const u32 count = NwbHeapRawBuffer(g_NwbLightSpacePush.countsSlot).Load(pixelIndex * s_ShaderLightSpacePixelWordBytes);
+    if(count > s_ShaderLightSpaceEventsPerTexel)
+        return false;
+    for(u32 record = 0u; record < count; ++record){
+        const NwbLightSpaceEvent event = NwbLightSpaceLoadEvent(pixelIndex, record);
+        if(!IsFinite(event.depth) || (event.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask) >= g_NwbLightSpacePush.instanceCount)
+            return false;
+    }
+
+    VectorHalf opticalDepth = VectorHalf(0.0h);
+    f16 interfaceProduct = 1.0h;
+    u32 index = 0u;
+    while(index < count){
+        const NwbLightSpaceEvent firstEvent = NwbLightSpaceLoadEvent(pixelIndex, index);
+        const u32 instance = firstEvent.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
+        const u32x4u csgRange = NwbCsgShadowRange(instance);
+        if((csgRange.z & s_ShaderCsgRayReceiverActive) != 0u){
+            const u32 begin = index;
+            NwbLightSpaceOpticalIntegrateInstance(pixelIndex, count, instance, receiverDepth, csgRange, true, index, opticalDepth, interfaceProduct);
+            u32 openIndex = begin;
+            NwbLightSpaceOpticalIntegrateInstance(pixelIndex, index, instance, receiverDepth, csgRange, false, openIndex, opticalDepth, interfaceProduct);
+        }
+        else{
+            const u32 mode = NwbLightSpaceOpticalBoundaryMode(instance);
+            const b8 closed = mode == s_ShaderRtOpticalBoundaryClosedNested || mode == s_ShaderRtOpticalBoundaryClosedPriority;
+            NwbLightSpaceOpticalIntegrateInstance(pixelIndex, count, instance, receiverDepth, csgRange, closed, index, opticalDepth, interfaceProduct);
+        }
+    }
+    const VectorHalf result = Saturate(interfaceProduct * Exp(-opticalDepth));
+    visibility = VectorHalf(result.xyz, 0.0h);
+    return IsFinite(VectorSingle(cast<f32>(visibility.x), cast<f32>(visibility.y), cast<f32>(visibility.z), 0.0f));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,42 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderOpticalBoundsFinalizeGroupSize = 64u;
+const u32 s_ShaderOpticalBoundsFinalizePushBytes = 24u;
+const u32 s_ShaderOpticalBoundsRuntimeInputBytes = 64u;
+const u32 s_ShaderOpticalBoundsRuntimeSlotOffset = 48u;
+const u32 s_ShaderOpticalBoundsRuntimeInstanceOffset = 52u;
+
+const u32 s_ShaderOpticalBoundsSignBit = 0x80000000u;
+const u32 s_ShaderOpticalBoundsMagnitudeMask = 0x7fffffffu;
+const u32 s_ShaderOpticalBoundsFractionMask = 0x007fffffu;
+const u32 s_ShaderOpticalBoundsHiddenBit = 0x00800000u;
+const u32 s_ShaderOpticalBoundsMantissaBits = 23u;
+const i32 s_ShaderOpticalBoundsExponentBias = 127;
+const u32 s_ShaderOpticalBoundsOneBits = 0x3f800000u;
+const i32 s_ShaderOpticalBoundsMinInputExponent = -100;
+const i32 s_ShaderOpticalBoundsMaxInputExponent = 124;
+const i32 s_ShaderOpticalBoundsMaxMagnitudeExponent = 125;
+const i32 s_ShaderOpticalBoundsZeroExponent = -256;
+const i32 s_ShaderOpticalBoundsFixedBits = 24;
+const i32 s_ShaderOpticalBoundsRelativeMarginShift = 19;
+const i32 s_ShaderOpticalBoundsMinMarginExponent = -120;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(4)]
+class OpticalBoundsFinalizePushConstants{
+    public u32 sourceSceneSlot = 0u;
+    public u32 runtimeInputsSlot = 0u;
+    public u32 outputSceneSlot = 0u;
+    public u32 instanceCount = 0u;
+    public u32 runtimeCount = 0u;
+    public u32 staticBoundsComplete = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

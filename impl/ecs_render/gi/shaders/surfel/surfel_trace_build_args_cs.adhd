@@ -1,0 +1,28 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "surfel_heap_resources.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderSurfelTraceBuildArgsGroupSizeX, s_ShaderSurfelTraceBuildArgsGroupSizeY, s_ShaderSurfelTraceBuildArgsGroupSizeZ)]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    if(dispatchThreadID.x != 0u)
+        return;
+    const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = g_NwbHeapSurfelConstantBuffers[g_NwbSurfelHeapPushConstants.constantsHeapSlot];
+    const RWStructuredBuffer<u32, Std430DataLayout> counter = g_NwbHeapSurfelWritableUintBuffers[g_NwbSurfelHeapPushConstants.counterHeapSlot];
+    RWStructuredBuffer<u32, Std430DataLayout> output = g_NwbHeapSurfelWritableUintBuffers[g_NwbSurfelHeapPushConstants.traceIndirectArgsHeapSlot];
+    const u32 bumpTop = counter[s_ShaderSurfelCounterBumpTop];
+    const u32 divisor = Max(cast<u32>(constants.hashPoolFrameDivisor.w), 1u);
+    const u32 groups = (bumpTop + divisor - 1u) / divisor;
+    output[s_ShaderSurfelTraceIndirectArgsGroupCountX] = groups;
+    output[s_ShaderSurfelTraceIndirectArgsGroupCountY] = 1u;
+    output[s_ShaderSurfelTraceIndirectArgsGroupCountZ] = 1u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

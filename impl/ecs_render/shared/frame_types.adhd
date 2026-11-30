@@ -100,7 +100,7 @@ TransparentDrawPushConstants ResolveTransparentDrawPushConstants(
             pushConstants.avboit.params.x,
             pushConstants.avboit.params.y,
             pushConstants.avboit.params.z,
-            s_AvboitRefractionCapture
+            s_ShaderAvboitRefractionCapture
         );
     }
     return pushConstants;

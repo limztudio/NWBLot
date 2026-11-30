@@ -1,0 +1,90 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_CausticTemporalDisabledPhaseCount = 1u;
+const u32 s_CausticTemporalPhaseCount = 2u;
+const u32 s_CausticSceneBoundsInvalid = 0u;
+const u32 s_CausticSceneBoundsExact = 1u;
+const u32 s_CausticSceneBoundsApproximate = 2u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(4)]
+class CausticPhotonPushConstants{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 instanceCount = 0u;
+    public u32 photonCount = 0u;
+    public u32 emissionTargetCount = 0u;
+    public u32 gridSide = 0u;
+    public u32 frameIndex = 0u;
+    public u32 depthSlot = 0u;
+    public u32 worldPositionSlot = 0u;
+    public u32 emissionTargetSlot = 0u;
+    public u32 viewSlot = 0u;
+    public u32 deferredResourcesHeapSlot = 0u;
+    public u32 materialContextSlotsHeapSlot = 0u;
+    public u32 accumulatorStorageSlot = 0u;
+    public u32 temporalPhaseCount = s_CausticTemporalDisabledPhaseCount;
+    public f32 sceneBoundsMinX = 0.0f;
+    public f32 sceneBoundsMinY = 0.0f;
+    public f32 sceneBoundsMinZ = 0.0f;
+    public f32 sceneBoundsMaxX = 0.0f;
+    public f32 sceneBoundsMaxY = 0.0f;
+    public f32 sceneBoundsMaxZ = 0.0f;
+    public u32 sceneBoundsFlags = 0u;
+    public u32 deferredArgsSlot = 0xffffffffu;
+    public u32 deferredQueueSlot = 0xffffffffu;
+    public u32 deferredCapacity = 0u;
+}
+
+[align(16)]
+class CausticEmissionTarget{
+    public f32x4 aabbMin = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 aabbMax = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+[align(4)]
+class CausticResolvePushConstants{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 halfWidth = 0u;
+    public u32 halfHeight = 0u;
+    public f32 causticIntensity = 0.0f;
+    public u32 stepWidth = 1u;
+    public u32 stage = 0u;
+    public u32 worldPositionSlot = 0u;
+    public u32 depthSlot = 0u;
+    public u32 inputColorSlot = 0u;
+    public u32 geometrySlot = 0u;
+    public u32 accumulatorSlot = 0u;
+    public u32 outputStorageSlot = 0u;
+    public u32 activityInputSlot = 0xffffffffu;
+    public u32 activityOutputSlot = 0xffffffffu;
+}
+
+[align(4)]
+class CausticGeometryDownsamplePushConstants{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 halfWidth = 0u;
+    public u32 halfHeight = 0u;
+    public u32 worldPositionSlot = 0u;
+    public u32 depthSlot = 0u;
+    public u32 outputStorageSlot = 0u;
+}
+
+[align(4)]
+class CausticAccumulatorDecayPushConstants{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public f32 decayFactor = 0.0f;
+    public u32 accumulatorStorageSlot = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/shadow/shaders/light_space_constants.adhd>
 #include <impl/ecs_render/shadow/light_space_plan.adhd>
 #include <impl/ecs_render/shadow/light_space_csg.adhd>
 
@@ -9,32 +10,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_PUSH_BYTES")]
-extern const usize s_SharedLightSpacePushBytes;
-
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_VIEW_BYTES")]
-extern const usize s_SharedLightSpaceViewBytes;
-
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_VIEW_DEPTH_RANGE_OFFSET")]
-extern const usize s_SharedLightSpaceViewDepthRangeOffset;
-
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_VIEW_LIGHT_OFFSET")]
-extern const usize s_SharedLightSpaceViewLightOffset;
-
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_VIEW_MAP_OFFSET")]
-extern const usize s_SharedLightSpaceViewMapOffset;
-
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_VIEW_ORIGIN_OFFSET")]
-extern const usize s_SharedLightSpaceViewOriginOffset;
-
 static_assert(align_of<LightSpaceViewGpu>() >= 16u);
-static_assert(size_of<LightSpaceViewGpu>() == s_SharedLightSpaceViewBytes);
-static_assert(offset_of<LightSpaceViewGpu>(originOrDirection) == s_SharedLightSpaceViewOriginOffset);
-static_assert(offset_of<LightSpaceViewGpu>(depthRange) == s_SharedLightSpaceViewDepthRangeOffset);
-static_assert(offset_of<LightSpaceViewGpu>(map) == s_SharedLightSpaceViewMapOffset);
-static_assert(offset_of<LightSpaceViewGpu>(light) == s_SharedLightSpaceViewLightOffset);
+static_assert(size_of<LightSpaceViewGpu>() == cast<usize>(s_ShaderLightSpaceViewBytes));
+static_assert(offset_of<LightSpaceViewGpu>(originOrDirection) == cast<usize>(s_ShaderLightSpaceViewOriginOffset));
+static_assert(offset_of<LightSpaceViewGpu>(depthRange) == cast<usize>(s_ShaderLightSpaceViewDepthRangeOffset));
+static_assert(offset_of<LightSpaceViewGpu>(map) == cast<usize>(s_ShaderLightSpaceViewMapOffset));
+static_assert(offset_of<LightSpaceViewGpu>(light) == cast<usize>(s_ShaderLightSpaceViewLightOffset));
 
-static_assert(size_of<LightSpaceShadowPush>() == s_SharedLightSpacePushBytes);
+static_assert(size_of<LightSpaceShadowPush>() == cast<usize>(s_ShaderLightSpacePushBytes));
 static_assert(offset_of<LightSpaceShadowPush>(receiverFactor) == 76u);
 static_assert(offset_of<LightSpaceShadowPush>(captureDrawCount) == 80u);
 static_assert(offset_of<LightSpaceShadowPush>(casterDrawOffset) == 84u);

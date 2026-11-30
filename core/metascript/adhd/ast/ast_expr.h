@@ -21,6 +21,7 @@ NWB_ADHD_BEGIN
 
 struct Stmt;
 struct Expr;
+struct MethodDecl;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -57,6 +58,7 @@ namespace ExprKind{
         IntegerLiteral,
         FloatLiteral,
         DoubleLiteral,
+        HalfLiteral,
         BoolLiteral,
         StringLiteral,
         Identifier,
@@ -146,6 +148,12 @@ struct ParamDecl{
     TypeRef* type = nullptr;
     MStringView name;
     SourceSpan span;
+    MStringView shaderSemantic;
+    MStringView vkLocationText;
+    u8 shaderInterpolationMask = 0u;
+    b8 hasVkLocation = false;
+    b8 isRowMajor = false;
+    b8 isShaderPayload = false;
     b8 retainsBorrow = false;
     b8 cppConstReference = false;
     b8 forwardsArgument = false;
@@ -214,7 +222,11 @@ struct Expr{
     b8 wrapInNotNull = false;
     b8 unwrapSimdResultValue = false;
     u8 formatArgWrapKind = 0u;
+    ShaderOnlyExprKind::Enum shaderOnlyKind = ShaderOnlyExprKind::None;
     const TypeRef* wrapInFuncType = nullptr;
+    const MethodDecl* resolvedGpuKernel = nullptr;
+    b8 isGpuDispatchCall = false;
+    b8 isGpuSpanIndex = false;
     b8 semanticChecked = false;
     mutable b8 hasCachedTypeRef = false;
     mutable const TypeRef* cachedTypeRef = nullptr;

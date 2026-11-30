@@ -1,0 +1,77 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "ray_geometry.adhd"
+#include "impl/ecs_render/bvh/shaders/ray_iterator.adhd"
+
+#ifndef NWB_CSG_RAY_SW_STACK_SIZE
+#error "The software CSG collector requires an explicit mesh traversal stack capacity"
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbCsgRayCollection NwbCsgRayCollectCrossings<T : NwbCsgRayOpenVisitor>(
+    in u32 contextSlot,
+    in u32 materialSlot,
+    in u32 instanceIndex,
+    in u32 membershipOffset,
+    in VectorSingle worldOrigin,
+    in VectorSingle worldDirection,
+    in f32 minimum,
+    in f32 maximum,
+    in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    in u32 cutCount,
+    mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
+    mut u32 crossingCount,
+    mut T openVisitor
+){
+    NwbCsgRayCollection result;
+    const NwbSwBvhInstance instance = NwbCsgRayLoadInstance(contextSlot, instanceIndex);
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+    NwbBvhRayIterator<NWB_CSG_RAY_SW_STACK_SIZE> iterator;
+    NwbBvhRayBeginWalk<NWB_CSG_RAY_SW_STACK_SIZE>(
+        material.nodeSlot,
+        NwbSwBvhTransformPoint(instance, worldOrigin),
+        NwbSwBvhTransformVector(instance, worldDirection),
+        0.0f,
+        AsFloat(s_FloatMaxBits),
+        iterator
+    );
+    const NwbCsgWoopRay woopRay = NwbCsgMakeWoopRay(VectorSingle(iterator.origin, 0.0f), VectorSingle(iterator.direction, 0.0f));
+    u32 primitive = 0u;
+    while(NwbBvhRayNextLeaf<NWB_CSG_RAY_SW_STACK_SIZE, true>(iterator, primitive)){
+        const b8 closed = NwbCsgRayPrimitiveClosed(contextSlot, membershipOffset, primitive);
+        const NwbCsgRayTriangleHit triangle = NwbCsgRayIntersectTriangleWoop(material, primitive, closed, woopRay);
+        if(triangle.failure != 0u){
+            result.failure = triangle.failure;
+            return result;
+        }
+        if(!triangle.hit)
+            continue;
+        if(!closed){
+            const u32 failure = openVisitor.visit(primitive, triangle.crossing.distance, triangle.crossing.barycentrics, minimum, maximum, cuts, cutCount);
+            if(failure != 0u){
+                result.failure = failure;
+                return result;
+            }
+            continue;
+        }
+        const u32 failure = NwbCsgRayInsertCrossing(materialSlot, instanceIndex, triangle.crossing, crossings, crossingCount);
+        if(failure != 0u){
+            result.failure = failure;
+            return result;
+        }
+    }
+    if(iterator.overflow)
+        result.failure = s_ShaderCsgRayFailureCapacity;
+    else
+        result.failure = 0u;
+    return result;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

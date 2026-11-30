@@ -3,6 +3,7 @@
 
 
 #include <impl/physics/constraint_graph.adhd>
+#include <impl/physics/shared/solver_constraints_common.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -177,11 +178,7 @@ void ApplyAngularImpulseToBody(
 }
 
 f32 LinearInvMassDot(in VectorSingle d1, in VectorSingle d2, in f32 invMass, in u32 bodyFlags){
-    if(invMass <= 0.0f)
-        return 0.0f;
-    if((bodyFlags & 0x07u) == 0u)
-        return invMass * Vector3Dot(d1, d2).x;
-    return invMass * Vector3Dot(d1, ApplyLinearLocks(d2, bodyFlags)).x;
+    return NwbPhysicsLinearInvMassDot(d1, d2, invMass, bodyFlags);
 }
 
 ContactSolverMaterialParams MakeContactSolverMaterialParamsFromContact(in Contact c){
@@ -288,24 +285,7 @@ void ComputeTangent2x2InverseMass(
     const f32 k00 = lin00 + Vector3Dot(rt1A, outIrt1A).x + Vector3Dot(rt1B, outIrt1B).x;
     const f32 k01 = lin01 + Vector3Dot(rt1A, outIrt2A).x + Vector3Dot(rt1B, outIrt2B).x;
     const f32 k11 = lin11 + Vector3Dot(rt2A, outIrt2A).x + Vector3Dot(rt2B, outIrt2B).x;
-    const f32 det = k00 * k11 - k01 * k01;
-    if(IsFinite(VectorSingle(det)) && Abs(VectorSingle(det)).x > 1.0e-18f){
-        const f32 invDet = 1.0f / det;
-        outMass00 = k11 * invDet;
-        outMass01 = -k01 * invDet;
-        outMass11 = k00 * invDet;
-    }
-    else{
-        if(k00 > 1.0e-12f)
-            outMass00 = 1.0f / k00;
-        else
-            outMass00 = 0.0f;
-        outMass01 = 0.0f;
-        if(k11 > 1.0e-12f)
-            outMass11 = 1.0f / k11;
-        else
-            outMass11 = 0.0f;
-    }
+    NwbPhysicsInvertSymmetric2(k00, k01, k11, 1.0e-18f, outMass00, outMass01, outMass11);
 }
 
 void ClampFrictionImpulse2D(
@@ -319,49 +299,10 @@ void ClampFrictionImpulse2D(
     mut f32 outFx,
     mut f32 outFy
 ){
-    outFx = rawFx;
-    outFy = rawFy;
-    if(frictionScale1 == 1.0f && frictionScale2 == 1.0f && staticFriction <= friction){
-        const f32 maxF = Max(friction, 0.0f) * Max(normalImp, 0.0f);
-        const f32 fLenSq = outFx * outFx + outFy * outFy;
-        if(maxF <= 0.0f){
-            outFx = 0.0f;
-            outFy = 0.0f;
-        }
-        else if(fLenSq > maxF * maxF && fLenSq > 1.0e-18f){
-            const f32 invLen = maxF * Rsqrt(VectorSingle(fLenSq)).x;
-            outFx *= invLen;
-            outFy *= invLen;
-        }
-        return;
-    }
-    const VectorSingle sVec = Max(VectorSingle(frictionScale1, frictionScale2, 0.0f, 0.0f), VectorSingle(0.0f));
-    const f32 sx = sVec.x;
-    const f32 sy = sVec.y;
-    f32 nx = 0.0f;
-    f32 ny = 0.0f;
-    if(sx > 1.0e-6f)
-        nx = outFx / sx;
-    else
-        outFx = 0.0f;
-    if(sy > 1.0e-6f)
-        ny = outFy / sy;
-    else
-        outFy = 0.0f;
-    const f32 normSq = nx * nx + ny * ny;
-    const VectorSingle fricVec = Max(VectorSingle(friction, staticFriction, 0.0f, 0.0f), VectorSingle(0.0f));
-    const f32 posNormal = Max(normalImp, 0.0f);
-    const f32 maxDyn = fricVec.x * posNormal;
-    const f32 maxStat = Max(fricVec.x, fricVec.y) * posNormal;
-    if(maxStat <= 0.0f){
-        outFx = 0.0f;
-        outFy = 0.0f;
-    }
-    else if(normSq > maxStat * maxStat && normSq > 1.0e-18f){
-        const f32 invLen = maxDyn * Rsqrt(VectorSingle(normSq)).x;
-        outFx = nx * invLen * sx;
-        outFy = ny * invLen * sy;
-    }
+    f32x2u f(rawFx, rawFy);
+    NwbPhysicsClampAnisoFrictionImpulse(frictionScale1, frictionScale2, friction, staticFriction, normalImp, f);
+    outFx = f.x;
+    outFy = f.y;
 }
 
 b8 PrepareContactConstraintSetup(

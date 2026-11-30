@@ -1,0 +1,317 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#define NWB_GRAPHICS_MESH_SHADER_RUNTIME_ADHD 1
+
+#include "raster_fields.adhd"
+#include "meshlet_payload.adhd"
+#include "binding_slots.adhd"
+#include "runtime_constants.adhd"
+#include "bindless_heap_mesh.adhd"
+
+#ifndef NWB_MESH_SHADER_EMULATION_COMPUTE
+#define NWB_MESH_SHADER_EMULATION_COMPUTE 0
+#endif
+
+#ifndef NWB_MESH_EMULATION_INDEXED_OUTPUT
+#define NWB_MESH_EMULATION_INDEXED_OUTPUT 0
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32x4 s_ShaderMeshCulledClipPosition = f32x4(2.0f, 2.0f, 0.0f, 1.0f);
+
+class NwbMeshSourceVertex{
+    public f32x3u position = f32x3u(0.0f);
+    public f32x3u worldPosition = f32x3u(0.0f);
+    public f32x4 clipPosition = f32x4(0.0f);
+    public f32x3u normal = f32x3u(0.0f);
+    public f32x4 tangent = f32x4(0.0f);
+    public f32x2u uv0 = f32x2u(0.0f);
+    public f16x4 color = f16x4(0.0h);
+}
+
+class NwbMeshGeneratedVertex{
+    public f32x4 position = f32x4(0.0f);
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+    public u32x2u normal = u32x2u(0u);
+    public u32x2u tangent = u32x2u(0u);
+#else
+    public f16x4 normal = f16x4(0.0h);
+    public f16x4 tangent = f16x4(0.0h);
+#endif
+    public f32x2u uv0 = f32x2u(0.0f);
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+    public u32x2u color = u32x2u(0u);
+#else
+    public f16x4 color = f16x4(0.0h);
+#endif
+    public f32x4 worldPosition = f32x4(0.0f);
+}
+
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<NwbMeshGeneratedVertex, Std430DataLayout>> g_NwbHeapMeshGeneratedVertexBuffers;
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32x2u NwbMeshPackGeneratedHalf4(in VectorHalf value){
+    return u32x2u(
+        NwbPackHalf2x16(f32x2u(cast<f32>(value.x), cast<f32>(value.y))),
+        NwbPackHalf2x16(f32x2u(cast<f32>(value.z), cast<f32>(value.w)))
+    );
+}
+
+VectorHalf NwbMeshUnpackGeneratedHalf4(in u32x2u value){
+    const f32x2u xy = NwbUnpackHalf2x16(value.x);
+    const f32x2u zw = NwbUnpackHalf2x16(value.y);
+    return VectorHalf(cast<f16>(xy.x), cast<f16>(xy.y), cast<f16>(zw.x), cast<f16>(zw.y));
+}
+
+void NwbMeshSetGeneratedVertexNormal(mut NwbMeshGeneratedVertex generatedVertex, in VectorHalf normal){
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+    generatedVertex.normal = NwbMeshPackGeneratedHalf4(normal);
+#else
+    generatedVertex.normal = f16x4(normal);
+#endif
+}
+
+void NwbMeshSetGeneratedVertexTangent(mut NwbMeshGeneratedVertex generatedVertex, in VectorHalf tangent){
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+    generatedVertex.tangent = NwbMeshPackGeneratedHalf4(tangent);
+#else
+    generatedVertex.tangent = f16x4(tangent);
+#endif
+}
+
+void NwbMeshSetGeneratedVertexColor(mut NwbMeshGeneratedVertex generatedVertex, in VectorHalf color){
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+    generatedVertex.color = NwbMeshPackGeneratedHalf4(color);
+#else
+    generatedVertex.color = f16x4(color);
+#endif
+}
+
+VectorHalf NwbMeshGeneratedVertexNormal(in NwbMeshGeneratedVertex generatedVertex){
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+    return NwbMeshUnpackGeneratedHalf4(generatedVertex.normal);
+#else
+    return VectorHalf(generatedVertex.normal);
+#endif
+}
+
+VectorHalf NwbMeshGeneratedVertexTangent(in NwbMeshGeneratedVertex generatedVertex){
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+    return NwbMeshUnpackGeneratedHalf4(generatedVertex.tangent);
+#else
+    return VectorHalf(generatedVertex.tangent);
+#endif
+}
+
+VectorHalf NwbMeshGeneratedVertexColor(in NwbMeshGeneratedVertex generatedVertex){
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+    return NwbMeshUnpackGeneratedHalf4(generatedVertex.color);
+#else
+    return VectorHalf(generatedVertex.color);
+#endif
+}
+
+[groupshared] u32 g_NwbMeshletRasterFlags;
+[groupshared] Array<u32, s_ShaderMeshInstanceGeometrySlotCount> g_NwbMeshGeometryHeapSlots;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbMeshSetMeshletRasterFlags(in u32 rasterFlags, in u32 groupThreadIndex){
+    if(groupThreadIndex == 0u)
+        g_NwbMeshletRasterFlags = rasterFlags;
+
+    GroupMemoryBarrierWithGroupSync();
+}
+
+NwbMeshGeneratedVertex NwbMeshBuildGeneratedVertexWithRasterFlags(
+    in VectorSingle position,
+    in VectorSingle normal,
+    in VectorSingle tangent,
+    in f32x2u uv0,
+    in VectorHalf color,
+    in VectorSingle worldPosition,
+    in u32 rasterFlags
+){
+    NwbMeshGeneratedVertex generatedVertex;
+    generatedVertex.position = f32x4(position);
+    NwbMeshSetGeneratedVertexNormal(generatedVertex, VectorHalf(cast<f16>(normal.x), cast<f16>(normal.y), cast<f16>(normal.z), 0.0h));
+    NwbMeshSetGeneratedVertexTangent(generatedVertex, VectorHalf(cast<f16>(tangent.x), cast<f16>(tangent.y), cast<f16>(tangent.z), cast<f16>(tangent.w)));
+    generatedVertex.uv0 = uv0;
+    NwbMeshSetGeneratedVertexColor(generatedVertex, color);
+    generatedVertex.worldPosition = f32x4(worldPosition.x, worldPosition.y, worldPosition.z, cast<f32>(rasterFlags));
+    return generatedVertex;
+}
+
+NwbMeshGeneratedVertex NwbMeshBuildGeneratedVertex(
+    in VectorSingle position,
+    in VectorSingle normal,
+    in VectorSingle tangent,
+    in f32x2u uv0,
+    in VectorHalf color,
+    in VectorSingle worldPosition
+){
+    return NwbMeshBuildGeneratedVertexWithRasterFlags(position, normal, tangent, uv0, color, worldPosition, g_NwbMeshletRasterFlags);
+}
+
+class NwbMeshPushConstants{
+    public u32x4 dispatch = u32x4(0u);
+    public f32x4 viewportRect = f32x4(0.0f);
+    public f32x4 scissorRect = f32x4(0.0f);
+    public u32x4 frameHeapSlots = u32x4(0u);
+#if NWB_MESH_SHADER_EMULATION_COMPUTE && NWB_MESH_EMULATION_INDEXED_OUTPUT
+    public u32x4 emulationOutput = u32x4(0u);
+#endif
+}
+
+[push_constant]
+ConstantBuffer<NwbMeshPushConstants> g_NwbMeshPushConstants;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+u32 NwbMeshFrameGeneratedVertexHeapSlot(){
+    return g_NwbMeshPushConstants.frameHeapSlots.w;
+}
+
+RWStructuredBuffer<NwbMeshGeneratedVertex, Std430DataLayout> NwbMeshGeneratedVertices(){
+    return g_NwbHeapMeshGeneratedVertexBuffers[NwbMeshFrameGeneratedVertexHeapSlot()];
+}
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbMeshletCount(){
+    return g_NwbMeshPushConstants.dispatch.x;
+}
+
+u32 NwbMeshInstanceIndex(){
+    return g_NwbMeshPushConstants.dispatch.y;
+}
+
+u32 NwbMeshMaterialConstantByteOffset(){
+    return g_NwbMeshPushConstants.dispatch.z;
+}
+
+u32 NwbMeshDispatchFlags(){
+    return g_NwbMeshPushConstants.dispatch.w;
+}
+
+u32 NwbMeshFrameInstanceHeapSlot(){
+    return g_NwbMeshPushConstants.frameHeapSlots.x;
+}
+
+u32 NwbMeshFrameMaterialTypedHeapSlot(){
+    return g_NwbMeshPushConstants.frameHeapSlots.y;
+}
+
+u32 NwbMeshFrameViewHeapSlot(){
+    return g_NwbMeshPushConstants.frameHeapSlots.z;
+}
+
+NwbMeshMaterialContext NwbMeshBuildPushConstantMaterialContext(){
+    NwbMeshMaterialContext material;
+    material.materialConstantByteOffset = NwbMeshMaterialConstantByteOffset();
+    material.meshInstanceIndex = NwbMeshInstanceIndex();
+    material.shadingModelId = (NwbMeshDispatchFlags() >> s_ShaderMeshDispatchShadingModelShift) & s_ShaderMeshDispatchShadingModelMask;
+    material.instanceHeapSlot = NwbMeshFrameInstanceHeapSlot();
+    material.materialTypedHeapSlot = NwbMeshFrameMaterialTypedHeapSlot();
+    material.viewHeapSlot = NwbMeshFrameViewHeapSlot();
+    return material;
+}
+
+NwbMeshInstanceData NwbMeshLoadPushConstantInstance(){
+    return NwbMeshLoadInstance(NwbMeshBuildPushConstantMaterialContext());
+}
+
+void NwbMeshLoadGeometryHeapSlots(in u32 groupThreadIndex){
+    if(groupThreadIndex == 0u){
+        const NwbMeshInstanceData instance = NwbMeshLoadPushConstantInstance();
+        for(u32 slotIndex = 0u; slotIndex < s_ShaderMeshInstanceGeometrySlotCount; ++slotIndex)
+            g_NwbMeshGeometryHeapSlots[slotIndex] = instance.geometryHeapSlots[slotIndex];
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+}
+
+u32 NwbMeshGeometryHeapSlot(in u32 meshBindingSlot){
+    return g_NwbMeshGeometryHeapSlots[meshBindingSlot];
+}
+
+VectorSingle NwbMeshTransformWorldToClip(in u32 viewHeapSlot, in VectorSingle worldPosition){
+    return Mul(NwbMeshWorldToClip(viewHeapSlot), VectorSingle(worldPosition.xyz, 1.0f));
+}
+
+VectorSingle NwbMeshTransformPosition(in VectorSingle position, in NwbMeshInstanceData instance){
+    const VectorSingle scaled = VectorSingle(position.xyz, 0.0f) * VectorSingle(instance.scale.x, instance.scale.y, instance.scale.z, 0.0f);
+    return NwbRotateVectorByQuaternion(scaled, VectorSingle(instance.rotation)) + VectorSingle(instance.translation.x, instance.translation.y, instance.translation.z, 0.0f);
+}
+
+VectorSingle NwbMeshTransformDirection(in VectorSingle direction, in NwbMeshInstanceData instance){
+    const VectorSingle scaled = VectorSingle(direction.xyz, 0.0f) * VectorSingle(instance.scale.x, instance.scale.y, instance.scale.z, 0.0f);
+    return NwbSafeNormalize(NwbRotateVectorByQuaternion(scaled, VectorSingle(instance.rotation)), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+}
+
+u32 NwbMeshLoadMeshletPrimitiveIndex(in u32 primitiveIndex){
+    const u32 byteOffset = primitiveIndex;
+    const u32 word = NwbHeapRawBuffer(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingMeshletPrimitiveIndices)).Load(byteOffset & ~s_MeshletPackedWordByteMask);
+    return (word >> ((byteOffset & s_MeshletPackedWordByteMask) * s_MeshletPackedByteBits)) & s_MeshletPackedByteMask;
+}
+
+NwbMeshletLocalVertexRef NwbMeshLoadMeshletLocalVertexRef(in NwbMeshletDesc meshlet, in u32 localVertexIndex){
+    return NwbHeapMeshletLocalVertexRefs(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingMeshletLocalVertexRefs))[meshlet.localVertexOffset + localVertexIndex];
+}
+
+NwbMeshletPositionStreamRef NwbMeshLoadMeshletPositionRef(in NwbMeshletDesc meshlet, in NwbMeshletRefDecodeInfo decodeInfo, in u32 localDeformedPosition){
+    return NwbMeshletDecodePositionRef(NwbHeapRawBuffer(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingMeshletPositionRefs)), meshlet, decodeInfo, localDeformedPosition, false);
+}
+
+NwbMeshletAttributeStreamRef NwbMeshLoadMeshletAttributeRef(in NwbMeshletDesc meshlet, in NwbMeshletRefDecodeInfo decodeInfo, in u32 localAttribute){
+    return NwbMeshletDecodeAttributeRef(NwbHeapRawBuffer(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingMeshletAttributeRefs)), meshlet, decodeInfo, localAttribute);
+}
+
+NwbMeshSourceVertex NwbMeshLoadSourceVertex(
+    in NwbMeshletDesc meshlet,
+    in NwbMeshletRefDecodeInfo decodeInfo,
+    in u32 localVertexIndex,
+    in VectorSingle objectPosition,
+    in VectorSingle worldPosition,
+    in VectorSingle clipPosition
+){
+    const NwbMeshletLocalVertexRef localVertexRef = NwbMeshLoadMeshletLocalVertexRef(meshlet, localVertexIndex);
+    const NwbMeshletAttributeStreamRef attributeRef = NwbMeshLoadMeshletAttributeRef(meshlet, decodeInfo, NwbMeshletLocalAttribute(localVertexRef));
+    const VectorSingle normalVec = NwbMeshLoadHalf4AsVector(NwbHeapMeshHalf4s(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingNormal))[attributeRef.normal]);
+    const VectorSingle tangentVec = NwbMeshLoadHalf4AsVector(NwbHeapMeshHalf4s(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingTangent))[attributeRef.tangent]);
+    const VectorSingle uv0Vec = NwbMeshLoadUv0(NwbHeapMeshUv0s(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingUv0))[attributeRef.uv0]);
+    const VectorSingle colorVec = NwbMeshLoadHalf4AsVector(NwbHeapMeshHalf4s(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingColor))[attributeRef.color]);
+
+    NwbMeshSourceVertex sourceVertex;
+    sourceVertex.position = f32x3u(objectPosition.x, objectPosition.y, objectPosition.z);
+    sourceVertex.worldPosition = f32x3u(worldPosition.x, worldPosition.y, worldPosition.z);
+    sourceVertex.clipPosition = f32x4(clipPosition);
+    sourceVertex.normal = f32x3u(normalVec.x, normalVec.y, normalVec.z);
+    sourceVertex.tangent = f32x4(tangentVec);
+    sourceVertex.uv0 = f32x2u(uv0Vec.x, uv0Vec.y);
+    sourceVertex.color = f16x4(cast<f16>(colorVec.x), cast<f16>(colorVec.y), cast<f16>(colorVec.z), cast<f16>(colorVec.w));
+    return sourceVertex;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

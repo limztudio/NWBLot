@@ -7,6 +7,7 @@
 
 #include <core/common/log.h>
 #include <core/metascript/adhd/sema/type_utils.h>
+#include <core/metascript/adhd/shader_metadata.h>
 
 #include <global/algorithm.h>
 #include <global/atomic.h>
@@ -837,6 +838,7 @@ struct CompileWorkerSlot{
     Core::Metascript::MVector<Core::Metascript::MString> resolvedIncludedFiles;
     Core::Metascript::MString generatedHeader;
     Core::Metascript::MString generatedSource;
+    Core::Metascript::MString generatedSlang;
 
 
 public:
@@ -846,6 +848,7 @@ public:
         , resolvedIncludedFiles(arena)
         , generatedHeader(arena)
         , generatedSource(arena)
+        , generatedSlang(arena)
     {}
 };
 
@@ -866,51 +869,81 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
     using namespace Core::Metascript;
 
     MetaArena& arena = options.arena;
+    const b8 hasNormalCompile = !options.outputDirectory.empty();
+    const b8 hasEmitShaderIds = !options.emitShaderIdsPath.empty();
+    if(!hasNormalCompile && !hasEmitShaderIds){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: provide output directory or --emit-shader-ids"));
+        return false;
+    }
     if(!options.emitCppExternsPath.empty() && options.inputs.size() > 1u){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: --emit-cpp-externs requires a single input file"));
         return false;
     }
+    if(!options.emitSlangExternsPath.empty() && options.inputs.size() > 1u){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: --emit-slang-externs requires a single input file"));
+        return false;
+    }
 
-    const Path<MetaArena> outDir(arena, options.outputDirectory);
+    const Path<MetaArena> outDir = hasNormalCompile ? Path<MetaArena>(arena, options.outputDirectory) : Path<MetaArena>(arena);
     MVector<Path<MetaArena>> inputPaths(arena);
     MVector<Path<MetaArena>> headerOutPaths(arena);
     MVector<Path<MetaArena>> sourceOutPaths(arena);
-    MVector<Path<MetaArena>> outputPaths(arena);
+    MVector<Path<MetaArena>> slangOutPaths(arena);
+    MVector<Path<MetaArena>> resolvedHeaderOutPaths(arena);
+    MVector<Path<MetaArena>> resolvedSourceOutPaths(arena);
+    MVector<Path<MetaArena>> resolvedSlangOutPaths(arena);
     __hidden_compile::OutputPathConflictIndex conflictIndex(arena);
     inputPaths.reserve(options.inputs.size());
-    headerOutPaths.reserve(options.inputs.size());
-    sourceOutPaths.reserve(options.inputs.size());
-    const usize expectedOutputCount = options.inputs.size() * 2u + (options.emitCppExternsPath.empty() ? 0u : 1u) + (options.depfilePath.empty() ? 0u : 1u);
-    outputPaths.reserve(expectedOutputCount);
+    if(hasNormalCompile){
+        headerOutPaths.reserve(options.inputs.size());
+        sourceOutPaths.reserve(options.inputs.size());
+        resolvedHeaderOutPaths.reserve(options.inputs.size());
+        resolvedSourceOutPaths.reserve(options.inputs.size());
+        slangOutPaths.resize(options.inputs.size(), Path<MetaArena>(arena));
+        resolvedSlangOutPaths.resize(options.inputs.size(), Path<MetaArena>(arena));
+    }
+
+    const usize expectedOutputCount = (hasNormalCompile ? options.inputs.size() * 3u : 0u)
+        + (options.emitCppExternsPath.empty() ? 0u : 1u)
+        + (options.emitSlangExternsPath.empty() ? 0u : 1u)
+        + (hasEmitShaderIds ? 1u : 0u)
+        + (options.depfilePath.empty() ? 0u : 1u);
     conflictIndex.reserveInputs(options.inputs.size());
     conflictIndex.reserveOutputs(expectedOutputCount);
     for(const MString& input : options.inputs){
-        Path<MetaArena> headerOutPath = outDir / Path<MetaArena>(arena, Adhd::Compiler::DeriveHeaderFilename(input, arena));
-        Path<MetaArena> sourceOutPath = outDir / Path<MetaArena>(arena, Adhd::Compiler::DeriveSourceFilename(input, arena));
         auto absoluteInput = ResolveComparisonPath(Path<MetaArena>(arena, input));
-        auto absoluteHeader = ResolveComparisonPath(headerOutPath);
-        auto absoluteSource = ResolveComparisonPath(sourceOutPath);
         if(!absoluteInput){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to resolve input path '{}': {}"), ConvertString(input), ConvertString(absoluteInput.error().message()));
-            return false;
-        }
-        if(!absoluteHeader){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to resolve header path for '{}': {}"), ConvertString(input), ConvertString(absoluteHeader.error().message()));
-            return false;
-        }
-        if(!absoluteSource){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to resolve source path for '{}': {}"), ConvertString(input), ConvertString(absoluteSource.error().message()));
             return false;
         }
         if(!conflictIndex.addInput(*absoluteInput))
             return false;
         inputPaths.push_back(Move(*absoluteInput));
-        headerOutPaths.push_back(Move(headerOutPath));
-        sourceOutPaths.push_back(Move(sourceOutPath));
-        outputPaths.push_back(Move(*absoluteHeader));
-        outputPaths.push_back(Move(*absoluteSource));
+
+        if(hasNormalCompile){
+            Path<MetaArena> headerOutPath = outDir / Path<MetaArena>(arena, Adhd::Compiler::DeriveHeaderFilename(input, arena));
+            Path<MetaArena> sourceOutPath = outDir / Path<MetaArena>(arena, Adhd::Compiler::DeriveSourceFilename(input, arena));
+            auto absoluteHeader = ResolveComparisonPath(headerOutPath);
+            auto absoluteSource = ResolveComparisonPath(sourceOutPath);
+            if(!absoluteHeader){
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to resolve header path for '{}': {}"), ConvertString(input), ConvertString(absoluteHeader.error().message()));
+                return false;
+            }
+            if(!absoluteSource){
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to resolve source path for '{}': {}"), ConvertString(input), ConvertString(absoluteSource.error().message()));
+                return false;
+            }
+            headerOutPaths.push_back(Move(headerOutPath));
+            sourceOutPaths.push_back(Move(sourceOutPath));
+            resolvedHeaderOutPaths.push_back(Move(*absoluteHeader));
+            resolvedSourceOutPaths.push_back(Move(*absoluteSource));
+        }
     }
-    for(const Path<MetaArena>& outPath : outputPaths){
+    for(const Path<MetaArena>& outPath : resolvedHeaderOutPaths){
+        if(!conflictIndex.addOutput(outPath))
+            return false;
+    }
+    for(const Path<MetaArena>& outPath : resolvedSourceOutPaths){
         if(!conflictIndex.addOutput(outPath))
             return false;
     }
@@ -926,25 +959,131 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
         if(!conflictIndex.addOutput(*resolved))
             return false;
         if(outResolvedPath)
-            *outResolvedPath = *resolved;
-        outputPaths.push_back(Move(*resolved));
+            *outResolvedPath = Move(*resolved);
         return true;
     };
 
     Path<MetaArena> emitCppExternsOutPath(arena);
+    Path<MetaArena> emitSlangExternsOutPath(arena);
+    Path<MetaArena> emitShaderIdsOutPath(arena);
     Path<MetaArena> depfileOutPath(arena);
     if(!registerOptionalOutput(options.emitCppExternsPath, FOUNDATION_TEXT("externs output"), &emitCppExternsOutPath))
+        return false;
+    if(!registerOptionalOutput(options.emitSlangExternsPath, FOUNDATION_TEXT("slang externs output"), &emitSlangExternsOutPath))
+        return false;
+    if(!registerOptionalOutput(options.emitShaderIdsPath, FOUNDATION_TEXT("shader IDs output"), &emitShaderIdsOutPath))
         return false;
     if(!registerOptionalOutput(options.depfilePath, FOUNDATION_TEXT("depfile"), &depfileOutPath))
         return false;
 
+    const auto ensureOptionalParentDir = [](const Path<MetaArena>& targetPath, const MStringView rawPath, const tchar* kindLabel) -> b8{
+        if(rawPath.empty())
+            return true;
+        const Path<MetaArena> parent = targetPath.parentPath();
+        if(!parent.empty() && !EnsureDirectories(parent)){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to create {} directory for '{}'"), kindLabel, ConvertString(rawPath));
+            return false;
+        }
+        return true;
+    };
+
+    const MVector<__hidden_compile::ResolvedIncludeDirectory> resolvedIncludeDirs = __hidden_compile::BuildResolvedIncludeDirectories(options.includeDirectories, arena);
+
+    MString emittedShaderIds(arena);
+    if(hasEmitShaderIds){
+        MVector<Adhd::ExtractedShaderEntry> allShaderEntries(arena);
+        for(usize inputIndex = 0u; inputIndex < options.inputs.size(); ++inputIndex){
+            const MString& inputPathText = options.inputs[inputIndex];
+            const MStringView inputView = inputPathText;
+            const Path<MetaArena> inputPath(arena, inputView);
+
+            MString sourceContent(arena);
+            if(!ReadTextFile(inputPath, sourceContent)){
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to read input file '{}'"), ConvertString(inputView));
+                return false;
+            }
+            const MString virtualPath = __hidden_compile::DeriveVirtualCompilePath(inputPath, inputPaths[inputIndex], inputView, resolvedIncludeDirs, arena);
+
+            MVector<Adhd::ExtractedShaderEntry> fileEntries(arena);
+            MVector<ParseError> extractErrors(arena);
+            if(!Adhd::ShaderMetadataExtractor::ExtractFromSource(
+                MStringView(sourceContent.data(), sourceContent.size()),
+                MStringView(virtualPath.data(), virtualPath.size()),
+                arena,
+                fileEntries,
+                extractErrors
+            )){
+                for(const ParseError& err : extractErrors)
+                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}:{}:{}: error: {}"), ConvertString(inputView), err.line, err.column, ConvertString(err.message));
+                return false;
+            }
+            if(fileEntries.empty()){
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: shader source '{}' declares no [shader(...)] entrypoints"), ConvertString(inputView));
+                return false;
+            }
+            for(Adhd::ExtractedShaderEntry& entry : fileEntries)
+                allShaderEntries.push_back(Move(entry));
+        }
+
+        MVector<ParseError> formatErrors(arena);
+        emittedShaderIds = Adhd::ShaderMetadataExtractor::FormatShaderIdsAdhd(allShaderEntries, arena, &formatErrors);
+        if(!formatErrors.empty()){
+            for(const ParseError& err : formatErrors)
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: {}"), ConvertString(err.message));
+            return false;
+        }
+    }
+
+    if(!hasNormalCompile){
+        MString shaderIdsDepContent(arena);
+        if(!options.depfilePath.empty()){
+            const Path<MetaArena> shaderIdsRawPath(arena, options.emitShaderIdsPath);
+            MString targetGenericStorage(arena);
+            const MStringView targetGeneric = GenericNativeTextView(shaderIdsRawPath.native(), targetGenericStorage);
+            if(!__hidden_compile::IsRepresentableDepfilePath(targetGeneric)){
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: depfile target '{}' cannot be represented safely"), ConvertString(options.emitShaderIdsPath));
+                return false;
+            }
+            AppendDepfileEscapedPath(targetGeneric, shaderIdsDepContent);
+            shaderIdsDepContent.push_back(':');
+            for(usize i = 0u; i < options.inputs.size(); ++i){
+                const Path<MetaArena> inputPath(arena, MStringView(options.inputs[i].data(), options.inputs[i].size()));
+                MString inputGenericStorage(arena);
+                const MStringView inputGeneric = GenericNativeTextView(inputPath.native(), inputGenericStorage);
+                if(!__hidden_compile::IsRepresentableDepfilePath(inputGeneric)){
+                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: depfile path for '{}' cannot be represented safely"), ConvertString(MStringView(options.inputs[i].data(), options.inputs[i].size())));
+                    return false;
+                }
+                shaderIdsDepContent.push_back(' ');
+                AppendDepfileEscapedPath(inputGeneric, shaderIdsDepContent);
+            }
+            shaderIdsDepContent.push_back('\n');
+        }
+
+        if(!ensureOptionalParentDir(emitShaderIdsOutPath, options.emitShaderIdsPath, FOUNDATION_TEXT("output")))
+            return false;
+        if(!ensureOptionalParentDir(depfileOutPath, options.depfilePath, FOUNDATION_TEXT("depfile")))
+            return false;
+
+        MVector<AdhdStagedOutput> stagedOutputs(arena);
+        stagedOutputs.emplace_back(Move(emitShaderIdsOutPath), emittedShaderIds, options.emitShaderIdsPath, AdhdOutputKind::ShaderIds);
+        if(!options.depfilePath.empty())
+            stagedOutputs.emplace_back(Move(depfileOutPath), shaderIdsDepContent, options.depfilePath, AdhdOutputKind::Depfile);
+
+        AdhdOutputTransaction transaction(arena, stagedOutputs);
+        return transaction.publish();
+    }
+
     const MStringView customNs = options.customNamespace;
     MString combinedDepContent(arena);
     MString emittedCppExterns(arena);
+    MString emittedSlangExterns(arena);
     MVector<MString> generatedHeaders(arena);
     MVector<MString> generatedSources(arena);
+    MVector<MString> generatedSlangs(arena);
     generatedHeaders.reserve(options.inputs.size());
     generatedSources.reserve(options.inputs.size());
+    generatedSlangs.reserve(options.inputs.size());
 
     __hidden_compile::NamespaceMap namespaceMap(0, __hidden_compile::NamespacePathHash(), __hidden_compile::NamespacePathEqual(), arena);
     const __hidden_compile::NamespaceMap* activeNamespaceMap = nullptr;
@@ -954,7 +1093,6 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
         activeNamespaceMap = &namespaceMap;
     }
 
-    const MVector<__hidden_compile::ResolvedIncludeDirectory> resolvedIncludeDirs = __hidden_compile::BuildResolvedIncludeDirectories(options.includeDirectories, arena);
     __hidden_compile::IncludeFileCache includeCache;
 
     HashSet<
@@ -964,7 +1102,23 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
         __hidden_compile::NamespacePathEqual
     > checkedIncludeKeys(0, __hidden_compile::NamespacePathHash(), __hidden_compile::NamespacePathEqual(), arena);
 
-    const auto validateAndAppendDepfile = [&](const usize inputIndex, const Path<MetaArena>& inputPath, const MStringView inputView, const Span<const MString> resolvedIncludedFiles) -> b8{
+    const auto registerAndValidateSlangOutput = [&](const usize inputIndex, const MStringView inputView, const MString& generatedSlang) -> b8{
+        if(generatedSlang.empty())
+            return true;
+        Path<MetaArena> slangOutPath = outDir / Path<MetaArena>(arena, Adhd::Compiler::DeriveSlangFilename(inputView, arena));
+        auto absoluteSlang = ResolveComparisonPath(slangOutPath);
+        if(!absoluteSlang){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to resolve slang path for '{}': {}"), ConvertString(inputView), ConvertString(absoluteSlang.error().message()));
+            return false;
+        }
+        if(!conflictIndex.addOutput(*absoluteSlang))
+            return false;
+        slangOutPaths[inputIndex] = Move(slangOutPath);
+        resolvedSlangOutPaths[inputIndex] = Move(*absoluteSlang);
+        return true;
+    };
+
+    const auto validateAndAppendDepfile = [&](const usize inputIndex, const Path<MetaArena>& inputPath, const MStringView inputView, const b8 hasSlangOutput, const Span<const MString> resolvedIncludedFiles) -> b8{
         for(const MString& includePath : resolvedIncludedFiles){
             const MStringView includeKeyView(includePath.data(), includePath.size());
             if(checkedIncludeKeys.find(includeKeyView) != checkedIncludeKeys.end())
@@ -980,17 +1134,18 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
         }
 
         if(!options.depfilePath.empty()){
-            const Path<MetaArena>& headerOutPath = headerOutPaths[inputIndex];
-            const Path<MetaArena>& sourceOutPath = sourceOutPaths[inputIndex];
             MString headerGenericStorage(arena);
             MString sourceGenericStorage(arena);
+            MString slangGenericStorage(arena);
             MString inputGenericStorage(arena);
-            const MStringView headerGeneric = GenericNativeTextView(headerOutPath.native(), headerGenericStorage);
-            const MStringView sourceGeneric = GenericNativeTextView(sourceOutPath.native(), sourceGenericStorage);
+            const MStringView headerGeneric = GenericNativeTextView(headerOutPaths[inputIndex].native(), headerGenericStorage);
+            const MStringView sourceGeneric = GenericNativeTextView(sourceOutPaths[inputIndex].native(), sourceGenericStorage);
+            const MStringView slangGeneric = hasSlangOutput ? GenericNativeTextView(slangOutPaths[inputIndex].native(), slangGenericStorage) : MStringView{};
             const MStringView inputGeneric = GenericNativeTextView(inputPath.native(), inputGenericStorage);
             if(
                 !__hidden_compile::IsRepresentableDepfilePath(headerGeneric)
                 || !__hidden_compile::IsRepresentableDepfilePath(sourceGeneric)
+                || (hasSlangOutput && !__hidden_compile::IsRepresentableDepfilePath(slangGeneric))
                 || !__hidden_compile::IsRepresentableDepfilePath(inputGeneric)
             ){
                 NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: depfile path for '{}' cannot be represented safely"), ConvertString(inputView));
@@ -1006,6 +1161,10 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
             AppendDepfileEscapedPath(headerGeneric, combinedDepContent);
             combinedDepContent.push_back(' ');
             AppendDepfileEscapedPath(sourceGeneric, combinedDepContent);
+            if(hasSlangOutput){
+                combinedDepContent.push_back(' ');
+                AppendDepfileEscapedPath(slangGeneric, combinedDepContent);
+            }
             combinedDepContent.append(": ");
             AppendDepfileEscapedPath(inputGeneric, combinedDepContent);
             for(const MString& depPath : resolvedIncludedFiles){
@@ -1045,7 +1204,14 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
             for(const MString& dir : options.cppIncludeDirectories)
                 cppIncludeDirs.push_back(dir);
             if(!inputParentText.empty())
-                cppIncludeDirs.push_back(Move(inputParentText));
+                cppIncludeDirs.push_back(inputParentText);
+
+            MVector<MString> slangIncludeDirs(arena);
+            slangIncludeDirs.reserve(options.slangIncludeDirectories.size() + 1u);
+            for(const MString& dir : options.slangIncludeDirectories)
+                slangIncludeDirs.push_back(dir);
+            if(!inputParentText.empty())
+                slangIncludeDirs.push_back(Move(inputParentText));
 
             Adhd::Compiler::CompileOptions compileOpts;
             compileOpts.source = sourceContent;
@@ -1057,8 +1223,13 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
             compileOpts.macroDefinitions = options.macroDefinitions;
             compileOpts.cppDefines = options.cppDefines;
             compileOpts.cppCompilerArgs = options.cppCompilerArgs;
+            compileOpts.slangHeaders = options.slangHeaders;
+            compileOpts.slangIncludeDirectories = slangIncludeDirs;
+            compileOpts.slangDefines = options.slangDefines;
             if(!options.emitCppExternsPath.empty())
                 compileOpts.outEmittedCppExterns = &emittedCppExterns;
+            if(!options.emitSlangExternsPath.empty())
+                compileOpts.outEmittedSlangExterns = &emittedSlangExterns;
 
             Adhd::CompileResult result(arena);
             if(!Adhd::Compiler::Compile(compileOpts, arena, result)){
@@ -1067,10 +1238,13 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                 return false;
             }
 
-            if(!validateAndAppendDepfile(inputIndex, inputPath, inputView, result.unit.resolvedIncludedFiles))
+            if(!registerAndValidateSlangOutput(inputIndex, inputView, result.generatedSlang))
+                return false;
+            if(!validateAndAppendDepfile(inputIndex, inputPath, inputView, !result.generatedSlang.empty(), result.unit.resolvedIncludedFiles))
                 return false;
             generatedHeaders.push_back(Move(result.generatedHeader));
             generatedSources.push_back(Move(result.generatedSource));
+            generatedSlangs.push_back(Move(result.generatedSlang));
         }
     }
     else{
@@ -1126,7 +1300,14 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                 for(const MString& dir : options.cppIncludeDirectories)
                     cppIncludeDirs.emplace_back(dir.data(), dir.size(), workerArena);
                 if(!inputParentText.empty())
-                    cppIncludeDirs.push_back(Move(inputParentText));
+                    cppIncludeDirs.push_back(inputParentText);
+
+                MVector<MString> slangIncludeDirs(workerArena);
+                slangIncludeDirs.reserve(options.slangIncludeDirectories.size() + 1u);
+                for(const MString& dir : options.slangIncludeDirectories)
+                    slangIncludeDirs.emplace_back(dir.data(), dir.size(), workerArena);
+                if(!inputParentText.empty())
+                    slangIncludeDirs.push_back(Move(inputParentText));
 
                 Adhd::Compiler::CompileOptions compileOpts;
                 compileOpts.source = sourceContent;
@@ -1138,6 +1319,9 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                 compileOpts.macroDefinitions = options.macroDefinitions;
                 compileOpts.cppDefines = options.cppDefines;
                 compileOpts.cppCompilerArgs = options.cppCompilerArgs;
+                compileOpts.slangHeaders = options.slangHeaders;
+                compileOpts.slangIncludeDirectories = slangIncludeDirs;
+                compileOpts.slangDefines = options.slangDefines;
 
                 Adhd::CompileResult result(workerArena);
                 const b8 ok = Adhd::Compiler::Compile(compileOpts, workerArena, result);
@@ -1170,6 +1354,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                     slot.resolvedIncludedFiles.emplace_back(dep.data(), dep.size(), arena);
                 slot.generatedHeader.assign(result.generatedHeader.data(), result.generatedHeader.size());
                 slot.generatedSource.assign(result.generatedSource.data(), result.generatedSource.size());
+                slot.generatedSlang.assign(result.generatedSlang.data(), result.generatedSlang.size());
             }
         };
 
@@ -1200,10 +1385,13 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                     NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}:{}:{}: error: {}"), ConvertString(inputView), err.line, err.column, ConvertString(err.message));
                 return false;
             }
-            if(!validateAndAppendDepfile(inputIndex, inputPath, inputView, slot.resolvedIncludedFiles))
+            if(!registerAndValidateSlangOutput(inputIndex, inputView, slot.generatedSlang))
+                return false;
+            if(!validateAndAppendDepfile(inputIndex, inputPath, inputView, !slot.generatedSlang.empty(), slot.resolvedIncludedFiles))
                 return false;
             generatedHeaders.push_back(Move(slot.generatedHeader));
             generatedSources.push_back(Move(slot.generatedSource));
+            generatedSlangs.push_back(Move(slot.generatedSlang));
         }
     }
 
@@ -1211,34 +1399,34 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to create output directory '{}'"), ConvertString(options.outputDirectory));
         return false;
     }
-    const auto ensureOptionalParentDir = [](const Path<MetaArena>& targetPath, const MStringView rawPath, const tchar* kindLabel) -> b8{
-        if(rawPath.empty())
-            return true;
-        const Path<MetaArena> parent = targetPath.parentPath();
-        if(!parent.empty() && !EnsureDirectories(parent)){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to create {} directory for '{}'"), kindLabel, ConvertString(rawPath));
-            return false;
-        }
-        return true;
-    };
     if(!ensureOptionalParentDir(emitCppExternsOutPath, options.emitCppExternsPath, FOUNDATION_TEXT("output")))
+        return false;
+    if(!ensureOptionalParentDir(emitSlangExternsOutPath, options.emitSlangExternsPath, FOUNDATION_TEXT("output")))
+        return false;
+    if(!ensureOptionalParentDir(emitShaderIdsOutPath, options.emitShaderIdsPath, FOUNDATION_TEXT("output")))
         return false;
     if(!ensureOptionalParentDir(depfileOutPath, options.depfilePath, FOUNDATION_TEXT("depfile")))
         return false;
 
-    const usize totalOutputs = outputPaths.size();
-    MVector<MStringView> outputContents(arena);
-    outputContents.reserve(totalOutputs);
+    MVector<AdhdStagedOutput> stagedOutputs(arena);
+    stagedOutputs.reserve(expectedOutputCount);
     for(usize i = 0u; i < options.inputs.size(); ++i){
-        outputContents.push_back(generatedHeaders[i]);
-        outputContents.push_back(generatedSources[i]);
+        const MStringView inputLabel(options.inputs[i].data(), options.inputs[i].size());
+        stagedOutputs.emplace_back(Move(resolvedHeaderOutPaths[i]), generatedHeaders[i], inputLabel, AdhdOutputKind::GeneratedFile);
+        stagedOutputs.emplace_back(Move(resolvedSourceOutPaths[i]), generatedSources[i], inputLabel, AdhdOutputKind::GeneratedFile);
+        if(!generatedSlangs[i].empty())
+            stagedOutputs.emplace_back(Move(resolvedSlangOutPaths[i]), generatedSlangs[i], inputLabel, AdhdOutputKind::GeneratedFile);
     }
     if(!options.emitCppExternsPath.empty())
-        outputContents.push_back(emittedCppExterns);
+        stagedOutputs.emplace_back(Move(emitCppExternsOutPath), emittedCppExterns, options.emitCppExternsPath, AdhdOutputKind::CppExterns);
+    if(!options.emitSlangExternsPath.empty())
+        stagedOutputs.emplace_back(Move(emitSlangExternsOutPath), emittedSlangExterns, options.emitSlangExternsPath, AdhdOutputKind::SlangExterns);
+    if(hasEmitShaderIds)
+        stagedOutputs.emplace_back(Move(emitShaderIdsOutPath), emittedShaderIds, options.emitShaderIdsPath, AdhdOutputKind::ShaderIds);
     if(!options.depfilePath.empty())
-        outputContents.push_back(combinedDepContent);
+        stagedOutputs.emplace_back(Move(depfileOutPath), combinedDepContent, options.depfilePath, AdhdOutputKind::Depfile);
 
-    AdhdOutputTransaction transaction(arena, outputPaths, outputContents, options.inputs, options.depfilePath, options.emitCppExternsPath);
+    AdhdOutputTransaction transaction(arena, stagedOutputs);
     return transaction.publish();
 }
 

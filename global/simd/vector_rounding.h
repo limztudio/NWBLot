@@ -245,6 +245,14 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleModAngles(SI
     return VectorDoubleSet(Remainder(angles[0], s_DoubleTwoPi), Remainder(angles[1], s_DoubleTwoPi), Remainder(angles[2], s_DoubleTwoPi), Remainder(angles[3], s_DoubleTwoPi));
 }
 
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorFrac(SIMDVectorSingle value)noexcept{
+    return VectorSubtract(value, VectorFloor(value));
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleFrac(SIMDVectorDouble value)noexcept{
+    return VectorDoubleSubtract(value, VectorDoubleFloor(value));
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

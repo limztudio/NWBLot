@@ -49,19 +49,12 @@ class ShaderSourceFingerprint{
         return inOutChecksum;
     }
 
-    private b8 hasDependencyUtf8Bom(in Span<u8> bytes)const{
-        return bytes.size() >= 3u && bytes[0u] == 0xEFu && bytes[1u] == 0xBBu && bytes[2u] == 0xBFu;
-    }
-
     public void appendDependencyChecksum(
         in StringView canonicalPath,
         in Span<u8> dependencyBytes,
-        mut u64 inOutChecksum,
-        mut b8 inOutCompilerInputsHaveBom
+        mut u64 inOutChecksum
     )const{
         this.appendChecksumLine(canonicalPath, inOutChecksum);
-        if(this.hasDependencyUtf8Bom(dependencyBytes))
-            inOutCompilerInputsHaveBom = true;
         for(in u8 b : dependencyBytes)
             inOutChecksum = UpdateFnv64Byte(inOutChecksum, b);
         inOutChecksum = UpdateFnv64Byte(inOutChecksum, s_ShaderChecksumZeroByte);
@@ -89,8 +82,6 @@ class ShaderSourceFingerprint{
         this.appendFingerprintText(s_SpvRayQueryCapabilityText, inOutFingerprint);
         this.appendFingerprintText(s_SlangEntryPointArgument, inOutFingerprint);
         this.appendFingerprintText(s_SlangStageArgument, inOutFingerprint);
-        this.appendFingerprintText(s_SlangIncludeArgument, inOutFingerprint);
-        this.appendFingerprintText(s_SlangDefineArgument, inOutFingerprint);
         this.appendFingerprintText(s_SlangOutputArgument, inOutFingerprint);
         for(in SlangStageMapping mapping : stageMappings){
             this.appendFingerprintText(mapping.stage, inOutFingerprint);

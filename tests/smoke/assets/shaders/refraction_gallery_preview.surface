@@ -2,20 +2,23 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static const half NWB_SMOKE_REFRACTION_PREVIEW_AMBIENT_SHADE = 0.3h;
-static const half NWB_SMOKE_REFRACTION_PREVIEW_DIFFUSE_SHADE = 0.7h;
-static const float3 NWB_SMOKE_REFRACTION_PREVIEW_LIGHT_DIRECTION = float3(-0.45, 0.65, -0.60);
+const f16 s_SmokeRefractionPreviewAmbientShade = 0.3h;
+const f16 s_SmokeRefractionPreviewDiffuseShade = 0.7h;
+const f32x4 s_SmokeRefractionPreviewLightDirection = f32x4(-0.45f, 0.65f, -0.60f, 0.0f);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshSurface nwbMaterialSurface(){
-    const NwbMeshInstanceData instance = nwbMeshLoadInstance();
-    const NwbSmokeRuntimeMaterial runtime = nwbMaterialBindLoadRuntime(instance);
-    const half shade = NWB_SMOKE_REFRACTION_PREVIEW_AMBIENT_SHADE + NWB_SMOKE_REFRACTION_PREVIEW_DIFFUSE_SHADE * half(abs(dot(inNormal, normalize(NWB_SMOKE_REFRACTION_PREVIEW_LIGHT_DIRECTION))));
-    NwbMeshSurface result = nwbMakeMeshSurface(runtime.color_tint.rgb * shade, inNormal);
-    result.renderCoverage = runtime.color_tint.a;
+NwbMeshSurface NWB_MATERIAL_SURFACE_FUNCTION(in NwbMeshSurfaceInputs inputs){
+    const NwbMeshInstanceData instance = NwbMeshLoadInstance(inputs.material);
+    const NwbSmokeRuntimeMaterial runtime = NwbMaterialBindLoadRuntime(inputs.material, instance);
+    const VectorSingle normal = VectorSingle(inputs.normal);
+    const VectorSingle lightDir = VectorSingle(Normalize(VectorSingle(s_SmokeRefractionPreviewLightDirection).xyz).xyz, 0.0f);
+    const f16 shade = s_SmokeRefractionPreviewAmbientShade + s_SmokeRefractionPreviewDiffuseShade * cast<f16>(Abs(Dot(normal.xyz, lightDir.xyz)));
+    const VectorHalf color = VectorHalf(runtime.color_tint.x, runtime.color_tint.y, runtime.color_tint.z, 0.0h) * shade;
+    NwbMeshSurface result = NwbMakeMeshSurface(color, normal);
+    result.renderCoverage = runtime.color_tint.w;
     return result;
 }
 

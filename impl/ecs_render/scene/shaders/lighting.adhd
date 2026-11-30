@@ -1,0 +1,117 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/assets_graphics/common/math.adhd"
+#include "buffer.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f16 s_SceneLightRadianceColorMax = 1.5h;
+const f16 s_SceneLightRadianceIntensityMax = 2.0h;
+const f32 s_SceneLightRangeMin = 0.0001f;
+
+const f16 s_GiHemiAmbientSkyR = 0.045h;
+const f16 s_GiHemiAmbientSkyG = 0.055h;
+const f16 s_GiHemiAmbientSkyB = 0.075h;
+const f16 s_GiHemiAmbientGroundR = 0.008h;
+const f16 s_GiHemiAmbientGroundG = 0.012h;
+const f16 s_GiHemiAmbientGroundB = 0.02h;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorHalf NwbBxdfLightTransmittance(in i32x2u pixel, in u32 lightListSlot, in u32 shadowVisibilitySlot, in u32 lightIndex){
+    if(shadowVisibilitySlot == s_BindlessInvalidSlot || lightListSlot == s_BindlessInvalidSlot || pixel.x < 0)
+        return VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
+
+    const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbHeapSceneLights(lightListSlot);
+    const f32 slot = lights[lightIndex].params.z;
+    if(slot < 0.0f)
+        return VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
+
+    const Texture2DArray<f32x4> shadowVisibility = NwbHeapSampledImage2DArray(shadowVisibilitySlot);
+    const VectorSingle sampled = VectorSingle(shadowVisibility.Load(i32x4u(pixel.x, pixel.y, cast<i32>(slot), 0)));
+    return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), 0.0h);
+}
+
+VectorHalf NwbBxdfCausticIrradiance(in i32x2u pixel, in u32 causticIrradianceSlot){
+    if(causticIrradianceSlot == s_BindlessInvalidSlot || pixel.x < 0)
+        return VectorHalf(0.0h, 0.0h, 0.0h, 0.0h);
+
+    const Texture2D<f32x4> causticIrradiance = NwbHeapSampledImage2D(causticIrradianceSlot);
+    const VectorSingle sampled = VectorSingle(causticIrradiance.Load(i32x3u(pixel.x, pixel.y, 0)));
+    return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), 0.0h);
+}
+
+void NwbSceneResolveLight(in NwbSceneLight light, in VectorSingle worldPosition, mut VectorSingle lightVector, mut VectorHalf radiance){
+    const VectorSingle lightPosition = VectorSingle(light.position);
+    const VectorSingle lightDirection = VectorSingle(light.direction);
+    const VectorSingle lightColorIntensity = VectorSingle(light.colorIntensity);
+    const VectorSingle lightParams = VectorSingle(light.params);
+
+    const VectorHalf baseColor = Clamp(
+        VectorHalf(cast<f16>(lightColorIntensity.x), cast<f16>(lightColorIntensity.y), cast<f16>(lightColorIntensity.z), 0.0h),
+        VectorHalf(0.0h),
+        VectorHalf(s_SceneLightRadianceColorMax, s_SceneLightRadianceColorMax, s_SceneLightRadianceColorMax, 0.0h)
+    );
+    const f16 baseIntensity = Clamp(cast<f16>(lightColorIntensity.w), 0.0h, s_SceneLightRadianceIntensityMax);
+    const VectorHalf baseRadiance = VectorHalf((baseColor * baseIntensity).xyz, 0.0h);
+    const f32 lightType = lightParams.y;
+    const VectorSingle fallbackDirection = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);
+
+    if(lightType < s_SceneLightTypeDirectionalMax){
+        lightVector = NwbSafeNormalize(VectorSingle(lightDirection.xyz, 0.0f), fallbackDirection);
+        radiance = baseRadiance;
+        return;
+    }
+
+    const VectorSingle toLight = VectorSingle(lightPosition.xyz, 0.0f) - VectorSingle(worldPosition.xyz, 0.0f);
+    const f32 range = Max(lightParams.x, s_SceneLightRangeMin);
+    const f32 distSq = Dot(toLight.xyz, toLight.xyz);
+    if(distSq >= range * range){
+        lightVector = fallbackDirection;
+        radiance = VectorHalf(0.0h);
+        return;
+    }
+
+    f32 invDist = 0.0f;
+    if(distSq > s_SafeNormalizeMinLengthSquared)
+        invDist = Rsqrt(distSq);
+    if(invDist > 0.0f)
+        lightVector = toLight * invDist;
+    else
+        lightVector = fallbackDirection;
+
+    const f32 dist = distSq * invDist;
+    f16 attenuation = cast<f16>(Saturate(1.0f - dist / range));
+    attenuation = attenuation * attenuation;
+
+    if(lightType > s_SceneLightTypePointMax){
+        const f32 innerConeCos = lightPosition.w;
+        const f32 outerConeCos = lightDirection.w;
+        const VectorSingle emission = NwbSafeNormalize(VectorSingle(lightDirection.xyz, 0.0f), fallbackDirection);
+        const VectorSingle negLightVec = VectorSingle((-lightVector).xyz, 0.0f);
+        attenuation = attenuation * cast<f16>(SmoothStep(outerConeCos, innerConeCos, Dot(negLightVec.xyz, emission.xyz)));
+    }
+
+    radiance = VectorHalf((baseRadiance * attenuation).xyz, 0.0h);
+}
+
+VectorHalf NwbGiHemiAmbient(in VectorSingle normalVector){
+    const VectorHalf ground = VectorHalf(s_GiHemiAmbientGroundR, s_GiHemiAmbientGroundG, s_GiHemiAmbientGroundB, 0.0h);
+    const VectorHalf sky = VectorHalf(s_GiHemiAmbientSkyR, s_GiHemiAmbientSkyG, s_GiHemiAmbientSkyB, 0.0h);
+    const f16 skyAmount = cast<f16>(normalVector.z) * 0.5h + 0.5h;
+    return VectorHalf(Lerp(ground, sky, skyAmount).xyz, 0.0h);
+}
+
+VectorHalf NwbBxdfIndirectIrradiance(in VectorSingle worldPosition, in VectorSingle normalVector){
+    return NwbGiHemiAmbient(normalVector);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

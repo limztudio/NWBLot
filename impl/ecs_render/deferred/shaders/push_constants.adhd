@@ -1,0 +1,46 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "binding_slots.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(16)]
+class DeferredDebugLinePushConstants{
+    [row_major] public f32x4x4 viewProj(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+    public u32 vertexBufferSlot = 0u;
+    public u32 pad0 = 0u;
+    public u32 pad1 = 0u;
+    public u32 pad2 = 0u;
+}
+
+[align(4)]
+class DeferredCompositePushConstants{
+    public u32 resourceSlots = 0u;
+    public u32 refractionResources = 0u;
+    public u32 opaqueReflectionSlot = s_ShaderDeferredInvalidHeapSlot;
+    public u32 glassReflectionSlot = s_ShaderDeferredInvalidHeapSlot;
+    public u32 reflectionDebugView = 0u;
+}
+
+[align(4)]
+class DeferredPresentPushConstants{
+    public u32 resourceSlots = 0u;
+    public u32 presentationMode = s_ShaderDeferredPresentationSdr;
+    public u32 toneMap = s_ShaderDeferredToneMapReinhard;
+    public f32 exposure = 1.0f;
+    public f32 shoulder = s_ShaderDeferredDefaultShoulder;
+    public u32 outputLayerSlot = s_ShaderDeferredInvalidHeapSlot;
+}
+
+[align(4)]
+class DeferredLightingPushConstants{
+    public u32 resourceSlots = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

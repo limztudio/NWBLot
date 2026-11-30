@@ -11,7 +11,6 @@
 
 const StringView s_SubsystemStringValueRequirement = "must be a string";
 
-type SubsystemCookEntry<T> = PreparedAssetCookEntry<T>;
 type SubsystemCookRegistration<T> = FamilyCookRegistration<ISubsystem, T, TypedSubsystemAssetCodec<T>, SubsystemCookPolicy>;
 
 
@@ -190,6 +189,12 @@ b8 ReadSubsystemAssetField(
 
 b8 ParseSubsystemMetadataFields(in Path file, in MetascriptValue asset, mut ISubsystem subsystem){
     const usize count = subsystem.fieldCount();
+    if(asset.isNull() && count == 0u){
+        subsystem.editParentRefs().clear();
+        return subsystem.validatePayload();
+    }
+    if(!CheckMetadataAssetMap(file, asset, s_SubsystemDiagnosticPrefix))
+        return false;
     if(!ValidateMetadataAssetFields(file, asset, s_SubsystemDiagnosticPrefix, lambda[mut subsystem, in count](in StringView field) -> b8{
         if(IsReservedSubsystemFieldName(field))
             return true;

@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/gi/shaders/surfel/surfel_binding_slots.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
 #include <impl/ecs_render/gi/lifecycle_types.adhd>
 #include <impl/ecs_render/gi/rt_surfel_internal.adhd>
@@ -20,9 +21,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_CELL_INVALID")]
-extern const u32 s_SurfelInvalidCell;
 
 const StringView s_SurfelIrradianceClearMarkerLabel = "Surfel Irradiance Clear";
 const StringView s_SurfelAgeFreeMarkerLabel = "Surfel GI Age Free";
@@ -294,7 +292,7 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
             .setDependency(this.m_deferredSurfelGiAgeFreeTask)
             .setExternalStateSources(Span<GpuTaskExternalStateSource>(computeStates).first(cast<usize>(surfelGiComputeStateSource.hasState())))
         ;
-        const auto deferredSurfelGiCellHeadClearTaskResult = context.graph.addClearBufferTask(cellHeadClearDesc, SurfelBufferClear(surfelGiResourcePlan.surfelCellHead, s_SurfelInvalidCell));
+        const auto deferredSurfelGiCellHeadClearTaskResult = context.graph.addClearBufferTask(cellHeadClearDesc, SurfelBufferClear(surfelGiResourcePlan.surfelCellHead, s_ShaderSurfelCellInvalid));
         if(!deferredSurfelGiCellHeadClearTaskResult.has_value()){
             this.m_deferredSurfelGiCellHeadClearTask = GpuTaskId();
             warning("RendererSystem: could not declare graph-owned deferred surfel cell-head clear");
@@ -460,7 +458,7 @@ void SurfelGiCounterReadbackBuilder::declare(in RayTracingSurfelPersistentResour
     const GpuGraphResourceId counter = counterResult.value();
     const GpuGraphResourceId readback = readbackResult.value();
 
-    const Array<GpuCopyBufferTaskRegion, 1u> regions(SurfelBufferCopy(counter, readback, ComputeSurfelWordBufferByteSize(cast<u32>(s_SurfelReadbackCounterCount))));
+    const Array<GpuCopyBufferTaskRegion, 1u> regions(SurfelBufferCopy(counter, readback, ComputeSurfelWordBufferByteSize(s_ShaderSurfelCounterSize)));
     GpuTaskSchedulingHint scheduling;
     scheduling.cost = GpuTaskCostHint::Small;
     scheduling.forceSubmissionBoundary = true;
@@ -531,7 +529,7 @@ Expected<SurfelGiLifecycleResult> SurfelGiLifecycleBuilder::declare(in SurfelGiL
                 Name(s_SurfelGraphInitializeCellHeadClear),
                 s_SurfelInitCellHeadClearMarkerLabel,
                 inputs.surfelCellHead,
-                s_SurfelInvalidCell,
+                s_ShaderSurfelCellInvalid,
                 inputs.computeStateSource
             ).has_value()
             || !AddSurfelInitializationClear(this.m_graph, chainedInitializationScheduling, initializationDependency,

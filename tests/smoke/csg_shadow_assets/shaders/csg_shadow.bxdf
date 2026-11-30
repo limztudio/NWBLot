@@ -2,8 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-half3 NWB_DEFERRED_BXDF_FUNCTION(NwbBxdfSurface surface, int2 pixel){
-    return nwbSceneLightCount() == 1u ? nwbBxdfLightTransmittance(pixel, 0u) : half3(1.0h, 0.0h, 1.0h);
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+    if(NwbDeferredSceneLightCount() == 1u)
+        return NwbDeferredBxdfLightTransmittance(pixel, 0u);
+    return VectorHalf(1.0h, 0.0h, 1.0h, 0.0h);
 }
 
 

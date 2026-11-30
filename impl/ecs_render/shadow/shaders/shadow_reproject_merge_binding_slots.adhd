@@ -1,0 +1,27 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "shadow_resolve_binding_slots.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderShadowReprojectMergeGroupSize = s_ShaderShadowResolveGroupSize;
+
+const f32 s_ShaderShadowTemporalGamma = 5.0f;
+const f32 s_ShaderShadowTemporalAntilag = 4.0f;
+const f32 s_ShaderShadowTemporalAntilagSupportFraction = 0.5f;
+const u32 s_ShaderShadowTemporalAntilagMinSupport = 3u;
+const f32 s_ShaderShadowTemporalNoiseSlack = 2.0f;
+const f32 s_ShaderShadowTemporalAlphaMin = 0.1f;
+const f32 s_ShaderShadowTemporalPlaneK = 1.0f;
+const f32 s_ShaderShadowTemporalNormalMin = 0.9f;
+const f32 s_ShaderShadowTemporalMaxHistory = 32.0f;
+const f32 s_ShaderShadowTemporalWorldSpacingScale = 0.02f;
+const f32 s_ShaderShadowTemporalWorldSpacingMin = 1.0e-3f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

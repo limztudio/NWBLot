@@ -22,9 +22,40 @@ NWB_ADHD_COMPILER_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+namespace AdhdOutputKind{
+    enum Enum : u8{
+        GeneratedFile = 0u,
+        CppExterns,
+        SlangExterns,
+        ShaderIds,
+        Depfile,
+    };
+};
+
+struct AdhdStagedOutput{
+    Path<Core::Metascript::MetaArena> path;
+    Core::Metascript::MStringView content;
+    Core::Metascript::MStringView sourceLabel;
+    AdhdOutputKind::Enum kind = AdhdOutputKind::GeneratedFile;
+
+
+public:
+    explicit AdhdStagedOutput(
+        Path<Core::Metascript::MetaArena> inPath,
+        const Core::Metascript::MStringView inContent,
+        const Core::Metascript::MStringView inSourceLabel,
+        const AdhdOutputKind::Enum inKind = AdhdOutputKind::GeneratedFile
+    )noexcept
+        : path(Move(inPath))
+        , content(inContent)
+        , sourceLabel(inSourceLabel)
+        , kind(inKind)
+    {}
+};
+
 class AdhdOutputTransaction final : NoCopy{
 public:
-    AdhdOutputTransaction(Core::Metascript::MetaArena& arena, Span<const Path<Core::Metascript::MetaArena>> outputPaths, Span<const Core::Metascript::MStringView> outputContents, Span<const Core::Metascript::MString> inputs, Core::Metascript::MStringView depfilePath, Core::Metascript::MStringView emitCppExternsPath = {});
+    AdhdOutputTransaction(Core::Metascript::MetaArena& arena, Span<const AdhdStagedOutput> outputs);
 
 
 public:
@@ -38,11 +69,7 @@ private:
 
 
 private:
-    Span<const Path<Core::Metascript::MetaArena>> m_outputPaths;
-    Span<const Core::Metascript::MStringView> m_outputContents;
-    Span<const Core::Metascript::MString> m_inputs;
-    Core::Metascript::MStringView m_depfilePath;
-    Core::Metascript::MStringView m_emitCppExternsPath;
+    Span<const AdhdStagedOutput> m_outputs;
     Core::Metascript::MVector<b8> m_hadExisting;
     Core::Metascript::MVector<b8> m_unchanged;
     Core::Metascript::MVector<b8> m_hasStaged;
@@ -60,4 +87,3 @@ NWB_ADHD_COMPILER_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

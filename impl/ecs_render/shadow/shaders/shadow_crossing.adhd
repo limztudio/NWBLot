@@ -1,0 +1,26 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_ShadowCrossingMergeMinEpsilon = 1.0e-4f;
+const f32 s_ShadowCrossingMergeRelEpsilon = 1.0e-5f;
+const f32 s_ShadowInterfaceFadeDistance = 2.0e-3f;
+const u32 s_ShadowFacingEntering = 1u;
+const u32 s_ShadowFacingExiting = 2u;
+const u32 s_ShadowFacingBoth = 3u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 NwbShadowCrossingMergeEpsilon(in f32 t){
+    return Max(s_ShadowCrossingMergeMinEpsilon, Abs(t) * s_ShadowCrossingMergeRelEpsilon);
+}
+
+b8 NwbShadowCrossingMatchesEndpoint(in f32 t, in f32 endpointT){
+    return Abs(t - endpointT) <= NwbShadowCrossingMergeEpsilon(Max(Abs(t), Abs(endpointT)));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

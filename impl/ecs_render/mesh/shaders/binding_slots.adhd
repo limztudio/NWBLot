@@ -1,0 +1,19 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderMeshBindingPosition = 0u;
+const u32 s_ShaderMeshBindingNormal = 1u;
+const u32 s_ShaderMeshBindingTangent = 2u;
+const u32 s_ShaderMeshBindingUv0 = 3u;
+const u32 s_ShaderMeshBindingColor = 4u;
+const u32 s_ShaderMeshBindingMeshletDesc = 5u;
+const u32 s_ShaderMeshBindingMeshletBounds = 7u;
+const u32 s_ShaderMeshBindingMeshletPositionRefs = 8u;
+const u32 s_ShaderMeshBindingMeshletAttributeRefs = 9u;
+const u32 s_ShaderMeshBindingMeshletLocalVertexRefs = 10u;
+const u32 s_ShaderMeshBindingMeshletPrimitiveIndices = 11u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

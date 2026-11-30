@@ -49,7 +49,7 @@ public:
 
 
 public:
-    PreprocessorIncludes(MetaArena& arena, MVector<ParseError>& errors, IIncludeResolver* includeResolver, b8 allowNwbInclude);
+    PreprocessorIncludes(MetaArena& arena, MVector<ParseError>& errors, IIncludeResolver* includeResolver, b8 allowNwbInclude, b8 allowShaderFragmentIncludes = false);
 
 
 public:
@@ -75,6 +75,7 @@ private:
     IncludedRangeList m_includedByteRanges;
     IncludedRangeList m_topLevelByteRanges;
     b8 m_allowNwbInclude = true;
+    b8 m_allowShaderFragmentIncludes = false;
 };
 
 

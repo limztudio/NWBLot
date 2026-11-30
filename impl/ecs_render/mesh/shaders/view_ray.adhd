@@ -1,0 +1,68 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "bindless_heap_mesh_view.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbMeshViewRayBasis{
+    public f32x3u horizontal = f32x3u(0.0f);
+    public f32x3u vertical = f32x3u(0.0f);
+    public f32x3u forward = f32x3u(0.0f);
+}
+
+f32x2u NwbMeshViewPixelNdc(in u32x2u pixel, in u32x2u extent){
+    const VectorSingle uv = (VectorSingle(cast<f32>(pixel.x), cast<f32>(pixel.y), 0.0f, 0.0f) + VectorSingle(0.5f)) / VectorSingle(cast<f32>(extent.x), cast<f32>(extent.y), 1.0f, 1.0f);
+    return f32x2u(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f);
+}
+
+NwbMeshViewRayBasis NwbMeshViewBuildRayBasis(in u32 viewHeapSlot){
+    const MatrixSingle worldToClip = NwbMeshWorldToClip(viewHeapSlot);
+    const VectorSingle clipX = Mul(worldToClip, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    const VectorSingle clipY = Mul(worldToClip, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorSingle clipZ = Mul(worldToClip, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+
+    NwbMeshViewRayBasis result;
+    result.horizontal = f32x3u(clipX.x, clipY.x, clipZ.x);
+    result.vertical = f32x3u(clipX.y, clipY.y, clipZ.y);
+    result.forward = f32x3u(clipX.w, clipY.w, clipZ.w);
+    return result;
+}
+
+VectorSingle NwbMeshViewBasisRayDirection(in f32x2u ndc, in NwbMeshViewRayBasis basis){
+    const VectorSingle horizontal = VectorSingle(basis.horizontal, 0.0f);
+    const VectorSingle vertical = VectorSingle(basis.vertical, 0.0f);
+    const VectorSingle forward = VectorSingle(basis.forward, 0.0f);
+    const VectorSingle xPlane = horizontal - ndc.x * forward;
+    const VectorSingle yPlane = vertical - ndc.y * forward;
+    const VectorSingle direction = Cross(xPlane.xyz, yPlane.xyz);
+
+    VectorSingle oriented = direction;
+    if(Dot(direction.xyz, forward.xyz) < 0.0f)
+        oriented = -direction;
+    return VectorSingle(Normalize(oriented.xyz).xyz, 0.0f);
+}
+
+VectorSingle NwbMeshViewRayDirection(in u32 viewHeapSlot, in f32x2u ndc){
+    return NwbMeshViewBasisRayDirection(ndc, NwbMeshViewBuildRayBasis(viewHeapSlot));
+}
+
+VectorSingle NwbMeshViewRadialPosition(in u32 viewHeapSlot, in u32x2u outputPixel, in u32x2u sourcePixel, in u32x2u extent, in f32 distance){
+    const NwbMeshViewRayBasis basis = NwbMeshViewBuildRayBasis(viewHeapSlot);
+    const VectorSingle direction = NwbMeshViewBasisRayDirection(NwbMeshViewPixelNdc(outputPixel, extent), basis);
+    const VectorSingle forward = VectorSingle(basis.forward, 0.0f);
+    f32 radialDistance = distance;
+    if(Any(outputPixel != sourcePixel)){
+        const VectorSingle sourceDirection = NwbMeshViewBasisRayDirection(NwbMeshViewPixelNdc(sourcePixel, extent), basis);
+        radialDistance = radialDistance * (Dot(sourceDirection.xyz, forward.xyz) / Dot(direction.xyz, forward.xyz));
+    }
+    return VectorSingle((VectorSingle(NwbMeshCameraPosition(viewHeapSlot).xyz, 0.0f) + direction * radialDistance).xyz, 0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

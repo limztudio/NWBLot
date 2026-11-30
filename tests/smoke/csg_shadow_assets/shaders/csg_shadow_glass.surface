@@ -2,15 +2,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static const half3 NWB_SMOKE_CSG_SHADOW_GLASS_ABSORPTION_TINT = half3(0.25h, 0.5h, 0.75h);
+const f16x4 s_SmokeCsgShadowGlassAbsorptionTint = f16x4(0.25h, 0.5h, 0.75h, 1.0h);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshSurface nwbMaterialSurface(){
-    NwbMeshSurface result = nwbMakeGlassSurface(half3(1.0h), inNormal, half(1.0h), NWB_SMOKE_CSG_SHADOW_GLASS_ABSORPTION_TINT, half(1.0h));
-    result.shadowAbsorptionTint = NWB_SMOKE_CSG_SHADOW_GLASS_ABSORPTION_TINT;
+NwbMeshSurface NWB_MATERIAL_SURFACE_FUNCTION(in NwbMeshSurfaceInputs inputs){
+    const VectorHalf tint = VectorHalf(s_SmokeCsgShadowGlassAbsorptionTint.x, s_SmokeCsgShadowGlassAbsorptionTint.y, s_SmokeCsgShadowGlassAbsorptionTint.z, 0.0h);
+    NwbMeshSurface result = NwbMakeGlassSurface(VectorHalf(1.0h, 1.0h, 1.0h, 0.0h), VectorSingle(inputs.normal), 1.0h, tint, 1.0h);
+    result.shadowAbsorptionTint = s_SmokeCsgShadowGlassAbsorptionTint;
     return result;
 }
 

@@ -22,7 +22,7 @@ class CausticEmissionTargetBuilder{
         inOutLocalMax = center + half;
     }
 
-    public NwbCausticEmissionTargetGpu makeTarget(
+    public CausticEmissionTarget makeTarget(
         in VectorSingle worldMin,
         in VectorSingle worldMax,
         mut VectorSingle inOutCombinedMin,
@@ -30,7 +30,7 @@ class CausticEmissionTargetBuilder{
     )const{
         inOutCombinedMin = Min(inOutCombinedMin, worldMin);
         inOutCombinedMax = Max(inOutCombinedMax, worldMax);
-        NwbCausticEmissionTargetGpu target;
+        CausticEmissionTarget target;
         target.aabbMin = f32x4(worldMin, 0.0f);
         target.aabbMax = f32x4(worldMax, 0.0f);
         return target;
@@ -75,11 +75,11 @@ class CausticEmissionTargetBuilder{
     }
 
     public void captureBytes(
-        in Span<NwbCausticEmissionTargetGpu> targets,
+        in Span<CausticEmissionTarget> targets,
         mut Vector<u8> outPreparedBytes,
         mut u32 outRefractiveInstanceCount
     )const{
-        const Span<u8> targetSpan = PodArrayBytes<NwbCausticEmissionTargetGpu>(targets);
+        const Span<u8> targetSpan = PodArrayBytes<CausticEmissionTarget>(targets);
         outPreparedBytes.assign(targetSpan.begin(), targetSpan.end());
         outRefractiveInstanceCount = cast<u32>(targets.size());
     }

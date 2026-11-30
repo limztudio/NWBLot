@@ -1,0 +1,18 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderBvhSortGroupSize = 256u;
+
+const u32 s_ShaderBvhSortModeLocalTile = 0u;
+const u32 s_ShaderBvhSortModeGlobal = 1u;
+const u32 s_ShaderBvhSortModeGlobalTail = 2u;
+const u32 s_ShaderBvhSortPushConstantWordCount = 5u;
+
+const u32 s_ShaderBvhBuildGroupSize = 256u;
+const u32 s_ShaderBvhBuildModeFull = 0u;
+const u32 s_ShaderBvhBuildModeRefit = 1u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

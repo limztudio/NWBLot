@@ -1,0 +1,63 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/bvh/shaders/constants.adhd"
+#include "bindless_resources.adhd"
+#include "constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbSkinnedMeshRepackPushConstants{
+    public u32x2u payload0 = u32x2u(0u);
+}
+
+[push_constant]
+ConstantBuffer<NwbSkinnedMeshRepackPushConstants> g_NwbSkinnedMeshRepackPushConstants;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbSkinnedMeshRepackMeshletCount(){
+    return g_NwbSkinnedMeshRepackPushConstants.payload0.x;
+}
+
+u32 NwbSkinnedMeshRepackLoadPrimitiveIndex(in u32 slot, in u32 primitiveIndex){
+    const u32 word = NwbHeapRawBuffer(slot).Load(primitiveIndex & ~s_MeshletPackedWordByteMask);
+    return (word >> ((primitiveIndex & s_MeshletPackedWordByteMask) * s_MeshletPackedByteBits)) & s_MeshletPackedByteMask;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_SkinnedMeshRepackGroupSizeX, 1, 1)]
+void main([semantic("SV_GroupThreadID")] in u32x3u groupThreadID, [semantic("SV_GroupID")] in u32x3u groupID){
+    const u32 meshletIndex = groupID.x;
+    if(meshletIndex >= NwbSkinnedMeshRepackMeshletCount())
+        return;
+
+    const NwbSkinnedMeshBindlessResources res = NwbSkinnedMeshHeapBindlessResources(g_NwbSkinnedMeshRepackPushConstants.payload0.y);
+    const NwbMeshletDesc meshlet = NwbSkinnedMeshHeapMeshlets(res.streamSlots1.z)[meshletIndex];
+    const NwbMeshletRefDecodeInfo decodeInfo = NwbMeshletBuildRefDecodeInfo(meshlet);
+    const u32 primitiveCornerCount = NwbMeshletPrimitiveCount(meshlet) * s_MeshletTriangleIndexCount;
+
+    for(u32 primitiveCorner = groupThreadID.x; primitiveCorner < primitiveCornerCount; primitiveCorner += s_SkinnedMeshRepackGroupSizeX){
+        const u32 primitiveByte = meshlet.primitiveOffset + primitiveCorner;
+        const u32 localVertex = NwbSkinnedMeshRepackLoadPrimitiveIndex(res.streamSlots3.y, primitiveByte);
+        const NwbMeshletLocalVertexRef localVertexRef = NwbSkinnedMeshHeapLocalVertexRefs(res.streamSlots3.x)[meshlet.localVertexOffset + localVertex];
+        const u32 localAttributeIndex = NwbMeshletLocalAttribute(localVertexRef);
+        const NwbMeshletAttributeStreamRef attributeRef = NwbMeshletDecodeAttributeRef(NwbHeapRawBuffer(res.streamSlots2.x), meshlet, decodeInfo, localAttributeIndex);
+
+        const NwbMeshHalf4 skinnedNormal = NwbSkinnedMeshHeapHalf4s(res.streamSlots0.w)[attributeRef.normal];
+        RWByteAddressBuffer writableRaw = NwbSkinnedMeshHeapWritableRawBuffer(res.streamSlots3.w);
+        writableRaw.Store2(primitiveByte * s_RaytraceVertexAttributeStrideBytes, u32x2u(skinnedNormal.xy, skinnedNormal.zw));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

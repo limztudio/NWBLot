@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/adhd_shader_bridge.adhd>
 #include <impl/assets_shader/slang_workspace.adhd>
 #include <impl/assets_shader/slang_compiler.adhd>
 #include <impl/assets_shader/slang_compiler_request_validator.adhd>
@@ -134,66 +135,26 @@ Expected<u64> ComputeSlangCompilerFingerprint(in Path temporaryRoot){
     }
     if(!ValidateNonEmptyCompilerVersionText(executable, version))
         return MakeUnexpected(Failure());
+    const StringView adhdVersion = AdhdShaderCompilerVersionTag();
+    for(usize i = 0u; i < adhdVersion.size(); ++i)
+        fingerprint = UpdateFnv64Byte(fingerprint, cast<u8>(adhdVersion[i]));
     return ShaderSourceFingerprint().finalizeCompilerFingerprint(version, s_CommonCompilerArguments, s_SpirvBaselineCapabilities, BuildSlangStageMappings(), fingerprint);
 }
 
-Expected<String> BuildSlangDefineArgument(in ShaderMacroDefinition define, in ShaderCompilerRequest request, in Path overlay){
-    usize valueCapacity = define.value.size();
-    String mappedValue;
-    if(IsPlannedMacroIncludeDefine(request.compilerInputsHaveBom, request.externallyPlannedMacroIncludes, define.name)){
-        const StringView name = UnquoteDoubleQuotedView(define.value);
-        const Path includePath(name);
-        if(!name.empty() && includePath.isAbsolute()){
-            const Expected<Path, ErrorCode> absolute = AbsolutePath(includePath);
-            if(!absolute.has_value()){
-                error("ShaderCook: failed to resolve planned macro include '{}': {}", includePath, ErrorCodeMessage(absolute.error()));
-                return MakeUnexpected(Failure());
-            }
-            const Path normalized = absolute.value().lexicallyNormal();
-            const Expected<Path> mappedPath = BuildSlangOverlayPath(overlay, normalized);
-            if(!IsSlangCompilerDependencyPath(request.dependencies, normalized) || !mappedPath.has_value()){
-                error("ShaderCook: planned macro include '{}' is not a mapped compiler dependency", name);
-                return MakeUnexpected(Failure());
-            }
-            const Expected<String> mapped = BuildSlangPathText(mappedPath.value());
-            if(!mapped.has_value())
-                return MakeUnexpected(Failure());
-            mappedValue.assign(StringView(mapped.value()));
-            const Expected<usize> quoted = TryComputeQuotedCompilerPathCapacity(mappedValue.size());
-            if(!quoted.has_value())
-                return MakeUnexpected(Failure());
-            valueCapacity = quoted.value();
-        }
-    }
-    const usize fixed = ComputeCompilerDefineFixedArgumentBytes(s_SlangDefineArgument.size(), !define.value.empty());
-    const Expected<usize> capacity = TryComputeCompilerDefineArgumentCapacity(fixed, define.name.size(), valueCapacity);
-    if(!capacity.has_value())
-        return MakeUnexpected(Failure());
-    String argument;
-    argument.reserve(capacity.value());
-    argument.append(s_SlangDefineArgument);
-    argument.append(define.name);
-    if(!define.value.empty()){
-        argument.push_back('=');
-        if(!mappedValue.empty()){
-            argument.push_back('"');
-            argument.append(StringView(mappedValue));
-            argument.push_back('"');
-        }
-        else
-            argument.append(define.value);
-    }
-    return argument;
-}
+b8 RunSlangShaderCompiler(in ShaderCompilerRequest request, in Path loweredSourcePath, in Path output, in Path diagnostics, in StringView slangStage, in StringView optimization){
+    const Path sourceParent = request.sourcePath.parentPath();
+    const b8 hasSourceParent = !sourceParent.empty();
+    usize dirCount = request.includeDirectories.size();
+    if(hasSourceParent)
+        ++dirCount;
+    const usize defineCount = request.defines.size();
+    const usize extraViewCount = dirCount * 2u + defineCount * 2u;
+    const usize ownedCount = s_SlangFixedOwnedArgumentCount + dirCount + defineCount;
 
-b8 RunSlangShaderCompiler(in ShaderCompilerRequest request, in Path overlay, in SlangCompilerInputs inputs, in Path output, in Path diagnostics, in StringView slangStage, in StringView optimization){
-    const Expected<SlangCompilerArgumentCounts> counts = SlangCompilerRequestValidator().argumentCounts(request.shaderName, inputs.includeDirectories.size(), request.defines.size());
-    if(!counts.has_value())
-        return false;
     SlangArguments args;
-    args.reserve(counts.value().argumentReserve, counts.value().ownedArgumentCount);
+    args.reserve(s_MaxFixedArgumentCount + extraViewCount, ownedCount);
     args.views.push_back(ConfiguredSlangExecutable());
-    if(!args.appendOwned(BuildSlangPathText(inputs.sourcePath)))
+    if(!args.appendOwned(BuildSlangPathText(loweredSourcePath)))
         return false;
     for(in StringView arg : s_CommonCompilerArguments)
         args.views.push_back(arg);
@@ -207,19 +168,32 @@ b8 RunSlangShaderCompiler(in ShaderCompilerRequest request, in Path overlay, in 
         args.views.push_back(s_SlangCapabilityArgument);
         args.views.push_back(capability);
     }
+    if(hasSourceParent){
+        args.views.push_back(s_SlangIncludeArgument);
+        if(!args.appendOwned(BuildSlangPathText(sourceParent)))
+            return false;
+    }
+    for(in Path includeDir : request.includeDirectories){
+        args.views.push_back(s_SlangIncludeArgument);
+        if(!args.appendOwned(BuildSlangPathText(includeDir)))
+            return false;
+    }
+    for(in ShaderMacroDefinition define : request.defines){
+        if(define.name.empty())
+            continue;
+        String defText(define.name);
+        if(!define.value.empty()){
+            defText.push_back('=');
+            defText.append(define.value);
+        }
+        args.views.push_back(s_SlangDefineArgument);
+        if(!args.appendOwned(Expected<String>(defText)))
+            return false;
+    }
     args.views.push_back(s_SlangEntryPointArgument);
     args.views.push_back(request.entryPoint);
     args.views.push_back(s_SlangStageArgument);
     args.views.push_back(slangStage);
-    for(in Path directory : inputs.includeDirectories){
-        args.views.push_back(s_SlangIncludeArgument);
-        if(!args.appendOwned(BuildSlangPathText(directory)))
-            return false;
-    }
-    for(in ShaderMacroDefinition define : request.defines){
-        if(!args.appendOwned(BuildSlangDefineArgument(define, request, overlay)))
-            return false;
-    }
     args.views.push_back(s_SlangOutputArgument);
     if(!args.appendOwned(BuildSlangPathText(output)))
         return false;
@@ -267,9 +241,18 @@ b8 CompileSlangShaderVariant(in ShaderCompilerRequest request, mut Vector<u8> by
     SlangWorkspaceCleanup cleanup(directory.value());
     const Path diagnostics = directory.value() / s_CompilerDiagFileName;
     const Path output = directory.value() / s_ModuleSpvFileName;
-    const Path overlay = directory.value() / s_SourcesDirName;
-    const Expected<SlangCompilerInputs> inputs = PrepareSlangCompilerInputs(request, overlay);
-    if(!inputs.has_value() || !RunSlangShaderCompiler(request, overlay, inputs.value(), output, diagnostics, validated.value().stage, validated.value().optimization))
+    String loweredSlang;
+    String adhdError;
+    if(!CompileAdhdShaderToSlang(request.sourcePath, Span<Path>(request.includeDirectories), request.defines, loweredSlang, adhdError)){
+        error("Shader compile failed for '{}' (variant '{}'):\n{}", request.shaderName, request.variantName, adhdError);
+        return false;
+    }
+    const Path loweredSource = directory.value() / s_SlangLoweredModuleFileName;
+    if(!WriteBinaryFile(loweredSource, loweredSlang)){
+        error("ShaderCook: failed to write lowered shader source '{}' for '{}' (variant '{}')", loweredSource, request.shaderName, request.variantName);
+        return false;
+    }
+    if(!RunSlangShaderCompiler(request, loweredSource, output, diagnostics, validated.value().stage, validated.value().optimization))
         return false;
     const Expected<void, ErrorCode> read = ReadBinaryFile(output, bytecode);
     if(!read.has_value()){

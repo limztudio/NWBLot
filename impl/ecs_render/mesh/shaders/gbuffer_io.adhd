@@ -1,0 +1,57 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "surface.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+#include "bindless_heap_mesh.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbMeshGBufferOutput{
+    [vk_location(s_ShaderMeshGbufferBaseColorLocation), semantic("SV_Target0")] public f32x4 baseColor = f32x4(0.0f);
+    [vk_location(s_ShaderMeshGbufferNormalLocation), semantic("SV_Target1")] public f32x4 normal = f32x4(0.0f);
+    [vk_location(s_ShaderMeshGbufferWorldPositionLocation), semantic("SV_Target2")] public f32x4 worldPosition = f32x4(0.0f);
+    [vk_location(s_ShaderMeshGbufferSpecularRoughnessLocation), semantic("SV_Target3")] public f32x4 specularRoughness = f32x4(0.0f);
+#if NWB_CSG_ENABLED
+    [semantic("SV_Depth")] public f32 depth = 0.0f;
+#endif
+}
+
+VectorHalf NwbGBufferEncodeNormal(in VectorSingle normal){
+    const VectorSingle n3 = VectorSingle(normal.xyz, 0.0f);
+    const f32 lengthSquared = Dot(n3.xyz, n3.xyz);
+    VectorSingle normalVector = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    if(lengthSquared > s_SafeNormalizeMinLengthSquared)
+        normalVector = n3 * Rsqrt(lengthSquared);
+    const VectorSingle encoded = normalVector * 0.5f + VectorSingle(0.5f);
+    return VectorHalf(cast<f16>(encoded.x), cast<f16>(encoded.y), cast<f16>(encoded.z), 0.0h);
+}
+
+VectorSingle NwbMeshCameraToSurfaceDirection(in u32 viewHeapSlot, in VectorSingle worldPosition){
+    const VectorSingle cameraPosition = NwbMeshCameraPosition(viewHeapSlot);
+    return NwbSafeNormalize(VectorSingle(worldPosition.xyz, 0.0f) - VectorSingle(cameraPosition.xyz, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+}
+
+NwbMeshGBufferOutput NwbBuildMeshGBufferOutput(in NwbMeshSurface surface, in NwbMeshSurfaceInputs inputs){
+    const VectorHalf clampedColor = Clamp(VectorHalf(surface.albedo), VectorHalf(0.0h), VectorHalf(1.0h));
+    const VectorHalf encodedNormal = NwbGBufferEncodeNormal(VectorSingle(surface.normal));
+    const VectorSingle worldPosition = VectorSingle(inputs.worldPosition);
+    const VectorHalf reflection = NwbPackMeshSurfaceReflection(VectorHalf(surface.specularF0), surface.roughness);
+
+    NwbMeshGBufferOutput output;
+    output.baseColor = f32x4(cast<f32>(clampedColor.x), cast<f32>(clampedColor.y), cast<f32>(clampedColor.z), cast<f32>(inputs.material.shadingModelId));
+    output.normal = f32x4(cast<f32>(encodedNormal.x), cast<f32>(encodedNormal.y), cast<f32>(encodedNormal.z), cast<f32>(surface.param0));
+    output.worldPosition = f32x4(worldPosition.x, worldPosition.y, worldPosition.z, cast<f32>(surface.param1));
+    output.specularRoughness = f32x4(cast<f32>(reflection.x), cast<f32>(reflection.y), cast<f32>(reflection.z), cast<f32>(reflection.w));
+#if NWB_CSG_ENABLED
+    output.depth = inputs.pixelDepth;
+#endif
+    return output;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -9,7 +9,9 @@
 #include "callable_template_deduction.h"
 
 #include "borrow_lifetime_analyzer.h"
+#include "gpu_partition_analyzer.h"
 #include "lambda_capture_analyzer.h"
+#include "type_comparator.h"
 #include "type_layout_analyzer.h"
 #include "type_resolver.h"
 
@@ -84,7 +86,92 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<const ScopedVarI
                 reportError(errors, expr.span, "'wait' can only be used as a standalone join statement");
                 ok = false;
             }
+            if(
+                expr.lhs->text == "GpuDispatch"
+                && !m_symbols.findFreeFunction(expr.lhs->text)
+                && !FindScopedVar(scope, expr.lhs->text)
+            ){
+                expr.isBuiltinCall = true;
+                expr.isGpuDispatchCall = true;
+                if(isMutationTarget){
+                    reportError(errors, expr.span, "'GpuDispatch' returns 'void' and cannot be used as a 'mut' target");
+                    ok = false;
+                }
+                if(!expr.callTemplateArgs.empty()){
+                    reportError(errors, expr.span, "'GpuDispatch' does not accept template arguments");
+                    ok = false;
+                }
+                if(expr.arguments.size() < 3u){
+                    reportError(errors, expr.span, "'GpuDispatch' requires command list, '[gpu_kernel]' name, and dispatch count(s)");
+                    return false;
+                }
+                if(!expr.arguments[0] || !checkExpr(ownerClass, scope, true, method, *expr.arguments[0], errors))
+                    ok = false;
+                const Expr* kernelIdent = expr.arguments[1];
+                if(!kernelIdent || kernelIdent->kind != ExprKind::Identifier){
+                    reportError(errors, expr.span, "second argument to 'GpuDispatch' must name a '[gpu_kernel]' function");
+                    return false;
+                }
+                b8 kernelAmbiguous = false;
+                const MethodDecl* kernel = m_symbols.findUniqueFreeFunction(kernelIdent->text, kernelAmbiguous);
+                if(kernelAmbiguous || !kernel || !kernel->isGpuKernel){
+                    reportError(errors, kernelIdent->span, "second argument to 'GpuDispatch' must name a '[gpu_kernel]' function");
+                    return false;
+                }
+                expr.resolvedGpuKernel = kernel;
+                const usize dimCount = kernel->gpuKernelDim;
+                const usize expectedArgs = 2u + dimCount + kernel->params.size();
+                if(expr.arguments.size() != expectedArgs){
+                    reportError(errors, expr.span, "wrong number of arguments in 'GpuDispatch' for '[gpu_kernel]'");
+                    ok = false;
+                }
+                const usize countLimit = expr.arguments.size() < (2u + dimCount) ? expr.arguments.size() : (2u + dimCount);
+                for(usize i = 2u; i < countLimit; ++i){
+                    Expr* cntArg = expr.arguments[i];
+                    if(!cntArg)
+                        continue;
+                    if(!checkExpr(ownerClass, scope, false, method, *cntArg, errors))
+                        ok = false;
+                    const MStringView cntBase = inferExprBaseType(ownerClass, &method, *cntArg, scope);
+                    if(!cntBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(cntBase)){
+                        reportError(errors, cntArg->span, "'GpuDispatch' thread count must be an integer scalar");
+                        ok = false;
+                    }
+                }
+                for(usize pi = 0u; pi < kernel->params.size() && (2u + dimCount + pi) < expr.arguments.size(); ++pi){
+                    Expr* arg = expr.arguments[2u + dimCount + pi];
+                    const ParamDecl& kp = kernel->params[pi];
+                    if(!arg)
+                        continue;
+                    const b8 paramNeedsMut = (kp.mode == ParamPassingMode::Mut);
+                    if(paramNeedsMut)
+                        arg->isMutArg = true;
+                    if(!checkExpr(ownerClass, scope, paramNeedsMut, method, *arg, errors))
+                        ok = false;
+                    const TypeRef* argTypeRef = inferExprTypeRef(ownerClass, &method, *arg, scope);
+                    if(argTypeRef && kp.type){
+                        if(!TypeComparator(m_symbols).areEquivalentIgnoringRefMode(argTypeRef, kp.type)){
+                            reportError(errors, arg->span, "argument type does not match '[gpu_kernel]' parameter type");
+                            ok = false;
+                        }
+                    }
+                    else if(kp.type){
+                        const MStringView argBase = inferExprBaseType(ownerClass, &method, *arg, scope);
+                        const TypeRef* kpUnwrapped = m_symbols.unwrapTypeAlias(kp.type);
+                        const MStringView kpBase = m_symbols.resolveBaseTypeName(kpUnwrapped ? kpUnwrapped->name : kp.type->name);
+                        if(!argBase.empty() && !kpBase.empty() && argBase != kpBase){
+                            reportError(errors, arg->span, "argument type does not match '[gpu_kernel]' parameter type");
+                            ok = false;
+                        }
+                    }
+                }
+                return ok;
+            }
             targetCallable = m_symbols.findFreeFunction(expr.lhs->text, &callArgCount, argTypeHints, argIsMutHints);
+            if(targetCallable && targetCallable->isGpuKernel){
+                reportError(errors, expr.span, "cannot call '[gpu_kernel]' directly; launch it with 'GpuDispatch(cmd, ...)'");
+                ok = false;
+            }
             if(!targetCallable){
                 localCallable = FindScopedVar(scope, expr.lhs->text);
                 if(localCallable && localCallable->type)

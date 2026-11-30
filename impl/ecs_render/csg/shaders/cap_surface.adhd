@@ -1,0 +1,63 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/deferred/shaders/binding_slots.adhd"
+#include "impl/ecs_render/mesh/shaders/runtime_constants.adhd"
+#include "runtime.adhd"
+
+#define NWB_CSG_REMOVED_INTERVAL_SAMPLE_ENABLED 1
+#include "interval_sample.adhd"
+#undef NWB_CSG_REMOVED_INTERVAL_SAMPLE_ENABLED
+
+#include "impl/ecs_render/mesh/shaders/bindless_heap_mesh.adhd"
+#include "impl/ecs_render/shadow/shaders/shadow_surface.adhd"
+#include "shadow/generated/surface_dispatch.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbCsgCapFillPushConstants{
+    public u32x4 dispatch = u32x4(0u);
+    public f32x4 viewportRect = f32x4(0.0f);
+    public f32x4 scissorRect = f32x4(0.0f);
+    public u32x4 frameHeapSlots = u32x4(0u);
+}
+
+[push_constant]
+ConstantBuffer<NwbCsgCapFillPushConstants> g_NwbCsgCapFillPushConstants;
+
+class NwbCsgCapFillPixelInput{
+    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
+    [vk_location(s_ShaderDeferredFullscreenUvLocation), semantic("TEXCOORD0")] public f32x2u uv = f32x2u(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbCsgCapFillContextHeapSlot(){
+    return g_NwbCsgCapFillPushConstants.frameHeapSlots[s_ShaderMeshFrameHeapSlotGeneratedVertex];
+}
+
+NwbMeshSurface NwbCsgCapSurface(in u32 csgContextHeapSlot, in NwbCsgIntervalCapPixel cap, in NwbCsgReceiverRange receiver, in VectorSingle incidentDirection){
+    NwbShadowHit hit;
+    hit.meshInstanceIndex = receiver.materialContext.z;
+    hit.surfaceDispatchId = receiver.materialContext.x;
+    hit.materialConstantByteOffset = receiver.materialContext.y;
+    hit.uv0 = f32x2u(0.0f);
+    hit.worldNormal = cap.normal;
+    hit.worldPosition = cap.worldPosition;
+    hit.rayDirection = f32x3u(incidentDirection.x, incidentDirection.y, incidentDirection.z);
+
+    const ConstantBuffer<NwbCsgClipContextSlots, Std140DataLayout> contextSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
+    const u32 viewHeapSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).resourceSlots.x;
+    const NwbMeshMaterialContext material = NwbShadowBuildMaterialContext(hit, contextSlots.meshInstances, contextSlots.materialTyped, viewHeapSlot);
+    const NwbMeshSurfaceInputs inputs = NwbShadowBuildSurfaceInputs(hit, material);
+    return NwbShadowDispatchSurface(hit.surfaceDispatchId, inputs);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -79,6 +79,7 @@ b8 GatherShaderSourceDependencies<Directories, Dependencies>(
         AppendOwnedPath(dependencies, path);
 
         const StringView text = StringView(sourceText);
+        Vector<IncludeDirective> slangDirectives;
         usize start = 0u;
         while(start < text.size()){
             const Expected<StringView> lineResult = NextTextLine(text, start);
@@ -86,22 +87,34 @@ b8 GatherShaderSourceDependencies<Directories, Dependencies>(
                 return false;
             const StringView line = lineResult.value();
             const Expected<IncludeDirective> directive = TryExtractIncludeDirective(line);
-            if(!directive.has_value())
+            if(directive.has_value()){
+                const StringView name = directive.value().name;
+                const IncludeKind kind = directive.value().kind;
+                if(kind == IncludeKind::Macro || kind == IncludeKind::Unsupported){
+                    if(kind == IncludeKind::Macro && IsExternallyPlannedMacroInclude(plannedMacroIncludes, name))
+                        continue;
+                    error("ShaderCook: unsupported or untracked dependency directive '{}' in '{}'", TrimView(line), path);
+                    return false;
+                }
+                const Expected<Path> include = ResolveShaderIncludeFile(name, kind, path.parentPath(), directories);
+                if(!include.has_value()){
+                    error("Unable to resolve include '{}' from '{}'", name, path);
+                    return false;
+                }
+                pending.push_back(include.value());
                 continue;
-            const StringView name = directive.value().name;
-            const IncludeKind kind = directive.value().kind;
-            if(kind == IncludeKind::Macro || kind == IncludeKind::Unsupported){
-                if(kind == IncludeKind::Macro && IsExternallyPlannedMacroInclude(plannedMacroIncludes, name))
-                    continue;
-                error("ShaderCook: unsupported or untracked dependency directive '{}' in '{}'", TrimView(line), path);
-                return false;
             }
-            const Expected<Path> include = ResolveShaderIncludeFile(name, kind, path.parentPath(), directories);
-            if(!include.has_value()){
-                error("Unable to resolve include '{}' from '{}'", name, path);
-                return false;
+
+            slangDirectives.clear();
+            AppendSlangHeaderDependencies(line, slangDirectives);
+            for(in IncludeDirective ext : slangDirectives){
+                const Expected<Path> extFile = ResolveShaderIncludeFile(ext.name, ext.kind, path.parentPath(), directories);
+                if(!extFile.has_value()){
+                    error("Unable to resolve Slang extern header '{}' from '{}'", ext.name, path);
+                    return false;
+                }
+                pending.push_back(extFile.value());
             }
-            pending.push_back(include.value());
         }
     }
     return true;

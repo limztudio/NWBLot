@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/shadow/shaders/light_space_constants.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
 #include <impl/ecs_render/shadow/light_space_resource_set.adhd>
 #include <impl/ecs_render/shadow/light_space_capture_identity_builder.adhd>
@@ -9,13 +10,11 @@
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/assets_graphics/shadow_subsystem.adhd>
+#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_FALLBACK_ARGS_WORDS")]
-extern const u32 s_ShaderLightSpaceFallbackArgsWords;
 
 const usize s_LightSpaceComputePipelineTableCount = 12u;
 const usize s_LightSpaceCsgStorageBufferCount = 2u;
@@ -108,36 +107,36 @@ b8 CanScheduleLightSpaceDiagnosticReadback(in b8 hasCsg, in b8 hasReadbackBuffer
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-AssetRef<ComputeShader> SelectLightSpaceComputeShader(in ShadowSubsystem subsystem, in u32 stage, in b8 hardwareCsg){
+AssetRef<ComputeShader> SelectLightSpaceComputeShader(in u32 stage, in b8 hardwareCsg){
     switch(stage){
         case 0u:
-            return subsystem.lightSpaceViewCs;
+            return s_LightSpaceViewCsShader;
         case 1u:
-            return subsystem.lightSpaceResolveCs;
+            return s_LightSpaceResolveCsShader;
         case 2u:
-            return subsystem.lightSpaceResolveCs;
+            return s_LightSpaceResolveCsShader;
         case 3u:
-            return subsystem.lightSpaceFallbackCs;
+            return s_LightSpaceFallbackCsShader;
         case 4u:
-            return subsystem.lightSpaceFallbackCs;
+            return s_LightSpaceFallbackCsShader;
         case 5u:
-            return subsystem.lightSpaceShadeCs;
+            return s_LightSpaceShadeCsShader;
         case 6u:
-            return subsystem.lightSpaceShadeCs;
+            return s_LightSpaceShadeCsShader;
         case 7u:
             if(hardwareCsg)
-                return subsystem.lightSpaceResolveHwCs;
-            return subsystem.lightSpaceResolveCs;
+                return s_LightSpaceResolveHwCsShader;
+            return s_LightSpaceResolveCsShader;
         case 8u:
             if(hardwareCsg)
-                return subsystem.lightSpaceResolveHwCs;
-            return subsystem.lightSpaceResolveCs;
+                return s_LightSpaceResolveHwCsShader;
+            return s_LightSpaceResolveCsShader;
         case 9u:
-            return subsystem.lightSpaceFallbackCs;
+            return s_LightSpaceFallbackCsShader;
         case 10u:
-            return subsystem.lightSpaceFallbackCs;
+            return s_LightSpaceFallbackCsShader;
         case 11u:
-            return subsystem.lightSpaceCullCs;
+            return s_LightSpaceCullCsShader;
         default:
             return AssetRef<ComputeShader>();
     }
@@ -502,8 +501,7 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
     for(u32 index = 0u; index < computeVariants.size(); ++index){
         if(ShouldSkipLightSpacePipeline(index, csg, hardwareCsg))
             continue;
-        if(!state.m_shaders[index].valid() && !this.m_shaderSystem.loadShader<ComputeShader, ShadowSubsystem>(lambda[in index,
-            in hardwareCsg](in ShadowSubsystem subsystem) -> AssetRef<ComputeShader>{ return SelectLightSpaceComputeShader(subsystem, index, hardwareCsg); }, computeVariants[index], (s_LightSpaceShaderScope), state.m_shaders[index])){
+        if(!state.m_shaders[index].valid() && !this.m_shaderSystem.loadShader<ComputeShader, ShadowSubsystem>(SelectLightSpaceComputeShader(index, hardwareCsg), computeVariants[index], (s_LightSpaceShaderScope), state.m_shaders[index])){
             state.m_pipelineFailed = true;
             return false;
         }
@@ -511,8 +509,8 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
     mut ShaderHandle captureVs = state.m_shaders[s_LightSpaceCaptureVertexShaderIndex];
     mut ShaderHandle capturePs = state.m_shaders[s_LightSpaceCapturePixelShaderIndex];
     if(
-        (!captureVs.valid() && !this.m_shaderSystem.loadShader<VertexShader, ShadowSubsystem>(lambda[](in ShadowSubsystem s) -> AssetRef<VertexShader>{ return s.lightSpaceCaptureVs; }, s_ShaderArchiveDefaultVariant, (s_LightSpaceShaderScope), captureVs))
-        || (!capturePs.valid() && !this.m_shaderSystem.loadShader<PixelShader, ShadowSubsystem>(lambda[](in ShadowSubsystem s) -> AssetRef<PixelShader>{ return s.lightSpaceCapturePs; }, s_ShaderArchiveDefaultVariant, (s_LightSpaceShaderScope), capturePs))
+        (!captureVs.valid() && !this.m_shaderSystem.loadShader<VertexShader, ShadowSubsystem>(s_LightSpaceCaptureVsShader, s_ShaderArchiveDefaultVariant, (s_LightSpaceShaderScope), captureVs))
+        || (!capturePs.valid() && !this.m_shaderSystem.loadShader<PixelShader, ShadowSubsystem>(s_LightSpaceCapturePsShader, s_ShaderArchiveDefaultVariant, (s_LightSpaceShaderScope), capturePs))
     ){
         state.m_pipelineFailed = true;
         return false;

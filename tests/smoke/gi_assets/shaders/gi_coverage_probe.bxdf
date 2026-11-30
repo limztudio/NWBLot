@@ -2,21 +2,23 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static const float NWB_SMOKE_GI_COVERAGE_PROBE_FACE_NORMAL_THRESHOLD = -0.7;
+const f32 s_SmokeGiCoverageProbeFaceNormalThreshold = -0.7f;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-half3 NWB_DEFERRED_BXDF_FUNCTION(NwbBxdfSurface surface, int2 pixel){
-#ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_SLANGI
-    const half coverage = saturate(half(nwbHeapSampledImage2D(g_NwbDeferredBindlessResources.lightingSlots.z).Load(int3(pixel, 0)).a));
-    if(surface.normal.z < NWB_SMOKE_GI_COVERAGE_PROBE_FACE_NORMAL_THRESHOLD)
-        return half3(coverage, 1.0h - coverage, 0.0h);
-    if(surface.normal.x < NWB_SMOKE_GI_COVERAGE_PROBE_FACE_NORMAL_THRESHOLD)
-        return half3(coverage, 1.0h - coverage, 1.0h);
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+#ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    const VectorSingle resolvedSample = VectorSingle(NwbHeapSampledImage2D(resources.lightingSlots.z).Load(i32x3u(pixel.x, pixel.y, 0)));
+    const f16 coverage = Saturate(cast<f16>(resolvedSample.w));
+    if(surface.normal.z < s_SmokeGiCoverageProbeFaceNormalThreshold)
+        return VectorHalf(coverage, 1.0h - coverage, 0.0h, 0.0h);
+    if(surface.normal.x < s_SmokeGiCoverageProbeFaceNormalThreshold)
+        return VectorHalf(coverage, 1.0h - coverage, 1.0h, 0.0h);
 #endif
-    return half3(0.0h);
+    return VectorHalf(0.0h);
 }
 
 

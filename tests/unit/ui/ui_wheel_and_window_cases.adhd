@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_ui/toolkit/gpu/shaders/glyph_sdf.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/unit/ui/ui_fixture_widget_base.adhd>
 #include <tests/common/floating_point_environment_guard.adhd>
@@ -11,11 +12,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<tests/unit/ui/glyph_shader_host.h>"), cpp_name("::NWB::Tests::UiShaderHost::nwbUiSdfDistance")]
-extern f32 UiGlyphSdfDistance(in f32 encoded, in u32 spreadPixels);
-
-[cpp_header("<tests/unit/ui/glyph_shader_host.h>"), cpp_name("::NWB::Tests::UiShaderHost::nwbUiSdfCoverage")]
-extern f32 UiGlyphSdfCoverage(in f32 distance, in f32 pixelWidth);
+f32 UiGlyphSdfDistance(in f32 encoded, in u32 spreadPixels){ return NwbUiSdfDistance(encoded, spreadPixels); }
+f32 UiGlyphSdfCoverage(in f32 distance, in f32 pixelWidth){ return NwbUiSdfCoverage(distance, pixelWidth); }
 
 type UiWindowTests = WidgetFixture;
 const u32 s_UiWheelWindowQuietNaNF32Bits = 0x7fc00000u;

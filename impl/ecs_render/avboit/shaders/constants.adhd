@@ -1,0 +1,50 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderAvboitWarpInvalid = 0xffffffffu;
+const u32 s_ShaderAvboitOverflowInvalid = 0xffffffffu;
+const u32 s_ShaderAvboitExtinctionSlicesPerWord = 4u;
+const u32 s_ShaderAvboitExtinctionByteMask = 0xffu;
+const u32 s_ShaderAvboitExtinctionByteBits = 8u;
+const f32 s_ShaderAvboitExtinctionSaturation = 16.0f;
+const u32 s_ShaderAvboitCoverageSlicesPerWord = 32u;
+const u32 s_ShaderAvboitCoverageWordShift = 5u;
+const u32 s_ShaderAvboitCoverageBitMask = 31u;
+const u32 s_ShaderAvboitDepthWarpGroupSizeX = 1u;
+const u32 s_ShaderAvboitIntegrateGroupSizeX = 64u;
+
+const u32 s_ShaderAvboitControlActivePhysicalSlices = 0u;
+const u32 s_ShaderAvboitControlCompressionShift = 1u;
+const u32 s_ShaderAvboitControlVirtualSliceCount = 2u;
+const u32 s_ShaderAvboitControlPhysicalSliceCount = 3u;
+const u32 s_ShaderAvboitControlLowWidth = 4u;
+const u32 s_ShaderAvboitControlLowHeight = 5u;
+const u32 s_ShaderAvboitControlFullWidth = 6u;
+const u32 s_ShaderAvboitControlFullHeight = 7u;
+
+const u32 s_ShaderAvboitPushFrameWordOffset = 0u;
+const u32 s_ShaderAvboitPushVolumeWordOffset = 4u;
+const u32 s_ShaderAvboitPushParamsWordOffset = 8u;
+const u32 s_ShaderAvboitPushHeapSlotsWordOffset = 12u;
+const u32 s_ShaderAvboitPushFrameFullWidth = 0u;
+const u32 s_ShaderAvboitPushFrameFullHeight = 1u;
+const u32 s_ShaderAvboitPushFrameLowWidth = 2u;
+const u32 s_ShaderAvboitPushFrameLowHeight = 3u;
+const u32 s_ShaderAvboitPushVolumeVirtualSliceCount = 0u;
+const u32 s_ShaderAvboitPushVolumePhysicalSliceCount = 1u;
+const u32 s_ShaderAvboitPushVolumeExtinctionWordCount = 2u;
+const u32 s_ShaderAvboitPushParamsExtinctionFixedScale = 1u;
+const u32 s_ShaderAvboitPushParamsSelfOcclusionSliceBias = 2u;
+const u32 s_ShaderAvboitPushParamsRefractionCapture = 3u;
+const f32 s_ShaderAvboitRefractionDisabled = 0.0f;
+const f32 s_ShaderAvboitRefractionCapture = 1.0f;
+const f32 s_ShaderAvboitRefractionAccumulate = 2.0f;
+const u32 s_ShaderAvboitPushHeapSlotDeferredBindlessResources = 0u;
+const u32 s_ShaderAvboitPushHeapSlotCsgContext = 1u;
+const u32 s_ShaderAvboitPushConstantByteSize = 64u;
+const u32 s_ShaderAvboitDrawPushConstantByteSize = 128u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

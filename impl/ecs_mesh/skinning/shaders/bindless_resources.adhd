@@ -1,0 +1,130 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+#include "impl/ecs_render/mesh/shaders/meshlet_payload.adhd"
+#include "constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbSkinnedMeshSkinInfluence{
+    public u32x2u packedJoint = u32x2u(0u);
+    public f32x2u weight01 = f32x2u(0.0f);
+    public f32x2u weight23 = f32x2u(0.0f);
+}
+
+u32x4 NwbSkinnedMeshSkinJoints(in NwbSkinnedMeshSkinInfluence skin){
+    return u32x4(
+        skin.packedJoint.x & s_SkinnedMeshSkinJointMask,
+        skin.packedJoint.x >> s_SkinnedMeshSkinJointBits,
+        skin.packedJoint.y & s_SkinnedMeshSkinJointMask,
+        skin.packedJoint.y >> s_SkinnedMeshSkinJointBits
+    );
+}
+
+VectorSingle NwbSkinnedMeshSkinWeights(in NwbSkinnedMeshSkinInfluence skin){
+    return VectorSingle(skin.weight01, skin.weight23);
+}
+
+class NwbSkinnedMeshJointMatrix{
+    public f32x4 row0 = f32x4(0.0f);
+    public f32x4 row1 = f32x4(0.0f);
+    public f32x4 row2 = f32x4(0.0f);
+}
+
+class NwbSkinnedMeshBindlessResources{
+    public u32x4 streamSlots0 = u32x4(0u);
+    public u32x4 streamSlots1 = u32x4(0u);
+    public u32x4 streamSlots2 = u32x4(0u);
+    public u32x4 streamSlots3 = u32x4(0u);
+    public u32x4 streamSlots4 = u32x4(0u);
+}
+
+[vk_binding(s_BindlessUniformBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<ConstantBuffer<NwbSkinnedMeshBindlessResources, Std140DataLayout>> g_NwbHeapSkinnedMeshBindlessResources;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<StructuredBuffer<NwbMeshPosition, Std430DataLayout>> g_NwbHeapSkinnedMeshPositionBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<NwbMeshPosition, Std430DataLayout>> g_NwbHeapSkinnedMeshWritablePositionBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<StructuredBuffer<NwbMeshHalf4, Std430DataLayout>> g_NwbHeapSkinnedMeshHalf4Buffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<NwbMeshHalf4, Std430DataLayout>> g_NwbHeapSkinnedMeshWritableHalf4Buffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<StructuredBuffer<NwbMeshletDesc, Std430DataLayout>> g_NwbHeapSkinnedMeshletDescBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<StructuredBuffer<NwbMeshletLocalVertexRef, Std430DataLayout>> g_NwbHeapSkinnedMeshletLocalVertexRefBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<StructuredBuffer<u32, Std430DataLayout>> g_NwbHeapSkinnedMeshUintBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<StructuredBuffer<NwbSkinnedMeshSkinInfluence, Std430DataLayout>> g_NwbHeapSkinnedMeshSkinInfluenceBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<StructuredBuffer<NwbSkinnedMeshJointMatrix, Std430DataLayout>> g_NwbHeapSkinnedMeshJointMatrixBuffers;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+StructuredBuffer<NwbMeshPosition, Std430DataLayout> NwbSkinnedMeshHeapPositions(in u32 slot){
+    return g_NwbHeapSkinnedMeshPositionBuffers[NonUniformResourceIndex(slot)];
+}
+
+RWStructuredBuffer<NwbMeshPosition, Std430DataLayout> NwbSkinnedMeshHeapWritablePositions(in u32 slot){
+    return g_NwbHeapSkinnedMeshWritablePositionBuffers[NonUniformResourceIndex(slot)];
+}
+
+StructuredBuffer<NwbMeshHalf4, Std430DataLayout> NwbSkinnedMeshHeapHalf4s(in u32 slot){
+    return g_NwbHeapSkinnedMeshHalf4Buffers[NonUniformResourceIndex(slot)];
+}
+
+RWStructuredBuffer<NwbMeshHalf4, Std430DataLayout> NwbSkinnedMeshHeapWritableHalf4s(in u32 slot){
+    return g_NwbHeapSkinnedMeshWritableHalf4Buffers[NonUniformResourceIndex(slot)];
+}
+
+StructuredBuffer<NwbMeshletDesc, Std430DataLayout> NwbSkinnedMeshHeapMeshlets(in u32 slot){
+    return g_NwbHeapSkinnedMeshletDescBuffers[NonUniformResourceIndex(slot)];
+}
+
+StructuredBuffer<NwbMeshletLocalVertexRef, Std430DataLayout> NwbSkinnedMeshHeapLocalVertexRefs(in u32 slot){
+    return g_NwbHeapSkinnedMeshletLocalVertexRefBuffers[NonUniformResourceIndex(slot)];
+}
+
+StructuredBuffer<u32, Std430DataLayout> NwbSkinnedMeshHeapUints(in u32 slot){
+    return g_NwbHeapSkinnedMeshUintBuffers[NonUniformResourceIndex(slot)];
+}
+
+StructuredBuffer<NwbSkinnedMeshSkinInfluence, Std430DataLayout> NwbSkinnedMeshHeapSkinInfluences(in u32 slot){
+    return g_NwbHeapSkinnedMeshSkinInfluenceBuffers[NonUniformResourceIndex(slot)];
+}
+
+StructuredBuffer<NwbSkinnedMeshJointMatrix, Std430DataLayout> NwbSkinnedMeshHeapJointPalette(in u32 slot){
+    return g_NwbHeapSkinnedMeshJointMatrixBuffers[NonUniformResourceIndex(slot)];
+}
+
+RWByteAddressBuffer NwbSkinnedMeshHeapWritableRawBuffer(in u32 slot){
+    return g_NwbHeapStorageBuffers[NonUniformResourceIndex(slot)];
+}
+
+ConstantBuffer<NwbSkinnedMeshBindlessResources, Std140DataLayout> NwbSkinnedMeshHeapBindlessResources(in u32 slot){
+    return g_NwbHeapSkinnedMeshBindlessResources[slot];
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

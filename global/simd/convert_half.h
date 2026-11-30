@@ -269,6 +269,14 @@ FOUNDATION_INLINE NotNull<f32*> ConvertHalfBufferToFloat(const NotNull<f32*> out
     return result;
 }
 
+[[nodiscard]] FOUNDATION_INLINE f32 F16ToF32(const u32 halfBits)noexcept{
+    return ConvertHalfToFloat(static_cast<Half>(halfBits & 0xffffu));
+}
+
+[[nodiscard]] FOUNDATION_INLINE u32 F32ToF16(const f32 value)noexcept{
+    return static_cast<u32>(ConvertFloatToHalf(value));
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

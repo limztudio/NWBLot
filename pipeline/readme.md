@@ -49,8 +49,8 @@ Entity metadata may provide a `name` alongside its required component references
 python -m launcher run nwb_dependency_computer --config dbg --working-directory . -- --repo-root . --asset-root impl/assets project/assets --output dependencies.list
 ```
 
-`asset_builder` compiles selected `.nwb` assets into standalone runtime binary
-artifacts. It accepts files or directories as inputs. `--asset-root` supplies
+`asset_builder` compiles selected `.nwb` assets and code-owned ADHD shaders into standalone runtime binary
+artifacts. It accepts `.nwb` files or directories as `--input`/`--input-list` inputs alongside code-owned shader `.adhd` sources supplied via `--shader-source` or newline-separated `--shader-list` (can be used even when no `.nwb` inputs are provided). `--asset-root` supplies
 the roots used to resolve references and shader includes; roots under `impl`
 use the `engine/` virtual namespace, and other roots use `project/`. When omitted,
 the builder finds the nearest `assets` ancestor of each input, or uses the input's
@@ -59,7 +59,7 @@ The builder only parses selected inputs; it does not expand their dependencies.
 Related assets required by metadata validation must be included in the inputs.
 
 ```console
-python -m launcher run nwb_asset_builder --config dbg --working-directory . -- --input-list dependencies.list --repo-root . --asset-root impl/assets project/assets --output-directory built --configuration dbg
+python -m launcher run nwb_asset_builder --config dbg --working-directory . -- --input-list dependencies.list --shader-list __cmake/build/linux-clang-x64/adhd_shaders.list --repo-root . --asset-root impl/assets project/assets --output-directory built --configuration dbg
 ```
 
 Standalone `.nwb` cooked assets are published directly under `__asset_cache/` as `<sha1(lower(absolute path))>.nwba` so projects share cached cooked assets. `assets.list` in the output directory references those shared `__asset_cache/*.nwba` paths alongside relative filenames for project-scoped `.nwba` files built in the output directory. When a standalone asset (or cached shader bytecode variant) is already cached and up to date, the cook notifies via `info(...)`.
@@ -86,7 +86,7 @@ python -m launcher run nwb_asset_gatherer --config dbg --working-directory . -- 
 `pipeline/launch.py` is discovered by the root launcher as the `pipeline` command,
 using the same convention as the repository's other runnable directories. It validates
 asset roots and optional input overrides, configures and
-builds `nwb_pipeline`, calls `dependency_computer`, passes that result to
+builds `nwb_pipeline`, calls `dependency_computer`, passes that result plus `--shader-list` (defaulting to `<build_dir>/adhd_shaders.list` when present) to
 `asset_builder`, then passes the builder manifest to `asset_gatherer`. Discovery
 errors and failed stages stop the pipeline. A failed publication follows the recovery behavior described above.
 

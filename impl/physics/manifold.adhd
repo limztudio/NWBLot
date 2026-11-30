@@ -183,7 +183,7 @@ void SetManifoldPoint(
 }
 
 u32 MakeFeatureId(in u8 owner1, in u8 index1, in u8 owner2, in u8 index2){
-    return (cast<u32>(owner1) << 24u) | (cast<u32>(index1) << 16u) | (cast<u32>(owner2) << 8u) | cast<u32>(index2);
+    return NwbPhysicsMakeFeatureId(cast<u32>(owner1), cast<u32>(index1), cast<u32>(owner2), cast<u32>(index2));
 }
 
 
@@ -197,54 +197,7 @@ void ClosestPointsBetweenSegments(
     mut VectorSingle outC1,
     mut VectorSingle outC2
 ){
-    const VectorSingle d1 = VectorSingle(q1 - p1, 0.0f);
-    const VectorSingle d2 = VectorSingle(q2 - p2, 0.0f);
-    const VectorSingle r = VectorSingle(p1 - p2, 0.0f);
-    const f32 a = Vector3Dot(d1, d1).x;
-    const f32 e = Vector3Dot(d2, d2).x;
-    const f32 f = Vector3Dot(d2, r).x;
-
-    f32 s = 0.0f;
-    f32 t = 0.0f;
-
-    if(a <= s_NormalizeEpsilonSq && e <= s_NormalizeEpsilonSq){
-        s = 0.0f;
-        t = 0.0f;
-    }
-    else if(a <= s_NormalizeEpsilonSq){
-        s = 0.0f;
-        t = Clamp(f / e, 0.0f, 1.0f);
-    }
-    else{
-        const f32 c = Vector3Dot(d1, r).x;
-        if(e <= s_NormalizeEpsilonSq){
-            t = 0.0f;
-            s = Clamp(-c / a, 0.0f, 1.0f);
-        }
-        else{
-            const f32 b = Vector3Dot(d1, d2).x;
-            const f32 denom = a * e - b * b;
-            if(denom > s_NormalizeEpsilonSq)
-                s = Clamp((b * f - c * e) / denom, 0.0f, 1.0f);
-            else
-                s = 0.0f;
-
-            t = (b * s + f) / e;
-            if(t < 0.0f){
-                t = 0.0f;
-                s = Clamp(-c / a, 0.0f, 1.0f);
-            }
-            else if(t > 1.0f){
-                t = 1.0f;
-                s = Clamp((b - c) / a, 0.0f, 1.0f);
-            }
-        }
-    }
-
-    outS = s;
-    outT = t;
-    outC1 = p1 + d1 * s;
-    outC2 = p2 + d2 * t;
+    NwbPhysicsClosestPointsSegments(p1, q1, p2, q2, outS, outT, outC1, outC2);
 }
 
 Manifold CollideSpheres(
@@ -684,22 +637,7 @@ void ClosestPointSegmentToBoxLocal(
 }
 
 void ClipCapsuleIntervalAxis(in f32 p0, in f32 d, in f32 hExt, mut f32 tMin, mut f32 tMax){
-    if(Abs(VectorSingle(d)).x < 1.0e-8f){
-        if(p0 < -hExt || p0 > hExt){
-            tMin = 1.0f;
-            tMax = 0.0f;
-        }
-        return;
-    }
-    f32 t0 = (-hExt - p0) / d;
-    f32 t1 = (hExt - p0) / d;
-    if(t0 > t1){
-        const f32 tmp = t0;
-        t0 = t1;
-        t1 = tmp;
-    }
-    tMin = Max(tMin, t0);
-    tMax = Min(tMax, t1);
+    NwbPhysicsClipIntervalAxis(p0, d, hExt, tMin, tMax);
 }
 
 b8 TryClipSegmentAgainstHullFace(
@@ -1272,15 +1210,7 @@ Manifold FlipManifoldNormalAndAnchors(in Manifold source){
 }
 
 b8 IsPointOnMeshTriangleEdgeLocal(in VectorSingle p, in VectorSingle a, in VectorSingle b){
-    const VectorSingle ab = VectorSingle(b - a, 0.0f);
-    const f32 abLenSq = Vector3LengthSq(ab).x;
-    if(abLenSq <= 1.0e-12f)
-        return false;
-    const f32 t = Vector3Dot(VectorSingle(p - a, 0.0f), ab).x / abLenSq;
-    if(t <= 0.0f || t >= 1.0f)
-        return false;
-    const VectorSingle proj = a + ab * t;
-    return Vector3LengthSq(VectorSingle(p - proj, 0.0f)).x <= 1.0e-8f;
+    return NwbPhysicsIsPointOnEdge(p, a, b);
 }
 
 b8 SmoothMeshContactNormal(
@@ -1293,34 +1223,7 @@ b8 SmoothMeshContactNormal(
     in VectorSingle rawNormalMeshToOtherLocal,
     mut VectorSingle outNormalLocal
 ){
-    outNormalLocal = rawNormalMeshToOtherLocal;
-    if(edgeFlags == 0u)
-        return false;
-
-    if(Vector3Dot(rawNormalMeshToOtherLocal, triN).x <= 0.0f)
-        return false;
-
-    const f32 vertEpsSq = 1.0e-10f;
-
-    b8 hitSmooth = false;
-    if(Vector3LengthSq(VectorSingle(closestPt - v0, 0.0f)).x <= vertEpsSq)
-        hitSmooth = (edgeFlags & 0x08u) != 0u;
-    else if(Vector3LengthSq(VectorSingle(closestPt - v1, 0.0f)).x <= vertEpsSq)
-        hitSmooth = (edgeFlags & 0x10u) != 0u;
-    else if(Vector3LengthSq(VectorSingle(closestPt - v2, 0.0f)).x <= vertEpsSq)
-        hitSmooth = (edgeFlags & 0x20u) != 0u;
-    else if((edgeFlags & 0x01u) != 0u && IsPointOnMeshTriangleEdgeLocal(closestPt, v0, v1))
-        hitSmooth = true;
-    else if((edgeFlags & 0x02u) != 0u && IsPointOnMeshTriangleEdgeLocal(closestPt, v1, v2))
-        hitSmooth = true;
-    else if((edgeFlags & 0x04u) != 0u && IsPointOnMeshTriangleEdgeLocal(closestPt, v2, v0))
-        hitSmooth = true;
-
-    if(!hitSmooth)
-        return false;
-
-    outNormalLocal = triN;
-    return true;
+    return NwbPhysicsSmoothMeshNormal(triN, cast<u32>(edgeFlags), closestPt, v0, v1, v2, rawNormalMeshToOtherLocal, outNormalLocal);
 }
 
 void CollideSphereAndMeshCore(
@@ -2169,32 +2072,7 @@ void UpdateFourthManifoldPointCandidate(
     mut f32 bestOutsideArea,
     mut u32 idx3
 ){
-    const f32 maxAbs = Vector3MaxComponent(Abs(VectorSingle(a0, a1, a2, 0.0f))).x;
-    if(maxAbs > bestFallbackArea){
-        bestFallbackArea = maxAbs;
-        fallbackIdx3 = candidateIdx;
-    }
-    f32 outsideArea = -1.0f;
-    if(baseSign >= 0.0f){
-        if(a0 < 0.0f && -a0 > outsideArea)
-            outsideArea = -a0;
-        if(a1 < 0.0f && -a1 > outsideArea)
-            outsideArea = -a1;
-        if(a2 < 0.0f && -a2 > outsideArea)
-            outsideArea = -a2;
-    }
-    else{
-        if(a0 > 0.0f && a0 > outsideArea)
-            outsideArea = a0;
-        if(a1 > 0.0f && a1 > outsideArea)
-            outsideArea = a1;
-        if(a2 > 0.0f && a2 > outsideArea)
-            outsideArea = a2;
-    }
-    if(outsideArea > bestOutsideArea){
-        bestOutsideArea = outsideArea;
-        idx3 = candidateIdx;
-    }
+    NwbPhysicsUpdateFourthManifoldPoint(a0, a1, a2, baseSign, candidateIdx, bestFallbackArea, fallbackIdx3, bestOutsideArea, idx3);
 }
 
 void ReduceContactPointsTo4(in VectorSingle refNormal, mut FixedVector<ClipVertex, s_MaxClipPoints> candidates){

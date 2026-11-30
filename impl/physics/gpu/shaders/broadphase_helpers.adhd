@@ -1,0 +1,163 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "physics_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbPhysicsShouldCollideFields(in u32x4u metaA, in u32x4u filterA, in u32x4u metaB, in u32x4u filterB){
+    const u32 bodyIdxA = metaA.x;
+    const u32 bodyIdxB = metaB.x;
+    if(bodyIdxA == bodyIdxB)
+        return false;
+
+    const u32 flagsUnion = metaA.w | metaB.w;
+    const b8 anyAwake = (flagsUnion & s_GpuShapeFlagAwakeBody) != 0u;
+    if(!anyAwake)
+        return false;
+
+    const b8 anyDynamic = (flagsUnion & s_GpuShapeFlagDynamicBody) != 0u;
+    const b8 anySensor = (flagsUnion & s_GpuShapeFlagSensor) != 0u;
+    const b8 anyKinematic = (flagsUnion & s_GpuShapeFlagKinematicBody) != 0u;
+    if(!anyDynamic && !(anySensor && anyKinematic))
+        return false;
+
+    return NwbPhysicsFiltersMatch(filterA.x, filterA.y, AsInt(filterA.z), filterB.x, filterB.y, AsInt(filterB.z));
+}
+
+u32 NwbPhysicsBroadphasePairBucket(in u32x4u metaA, in u32x4u metaB){
+    const u32 typeA = metaA.y;
+    const u32 typeB = metaB.y;
+    const b8 hasH = (typeA == s_ShaderPhysicsShapeTypeHeightfield || typeB == s_ShaderPhysicsShapeTypeHeightfield
+        || typeA == s_ShaderPhysicsShapeTypeSdf || typeB == s_ShaderPhysicsShapeTypeSdf);
+    const b8 hasM = (typeA == s_ShaderPhysicsShapeTypeMesh || typeB == s_ShaderPhysicsShapeTypeMesh);
+    const b8 bothM = (typeA == s_ShaderPhysicsShapeTypeMesh && typeB == s_ShaderPhysicsShapeTypeMesh);
+    if(hasH || bothM)
+        return 3u;
+    if(hasM)
+        return 2u;
+    const b8 isBoxA = (typeA == s_ShaderPhysicsShapeTypeHull) && ((metaA.w & s_GpuShapeFlagIsBox) != 0u);
+    const b8 isBoxB = (typeB == s_ShaderPhysicsShapeTypeHull) && ((metaB.w & s_GpuShapeFlagIsBox) != 0u);
+    if(
+        (typeA >= s_ShaderPhysicsShapeTypeCylinder)
+        || (typeB >= s_ShaderPhysicsShapeTypeCylinder)
+        || (typeA == s_ShaderPhysicsShapeTypeHull && !isBoxA)
+        || (typeB == s_ShaderPhysicsShapeTypeHull && !isBoxB)
+    )
+        return 1u;
+    return 0u;
+}
+
+void NwbPhysicsEmitBroadphasePair(
+    in u32 pairSlot,
+    in u32 surfacePairSlot,
+    in u32 counterSlot,
+    in u32 maxPairs,
+    in u32 idxA,
+    in u32 idxB,
+    in u32 bodyA,
+    in u32 bodyB,
+    in u32 bucket
+){
+    const u32 off0 = WavePrefixCountBits(bucket == 0u);
+    const u32 cnt0 = WaveActiveCountBits(bucket == 0u);
+    const u32 off1 = WavePrefixCountBits(bucket == 1u);
+    const u32 cnt1 = WaveActiveCountBits(bucket == 1u);
+    const u32 off2 = WavePrefixCountBits(bucket == 2u);
+    const u32 cnt2 = WaveActiveCountBits(bucket == 2u);
+    const u32 off3 = WavePrefixCountBits(bucket == 3u);
+    const u32 cnt3 = WaveActiveCountBits(bucket == 3u);
+    u32 base0 = 0u;
+    u32 base1 = 0u;
+    u32 base2 = 0u;
+    u32 base3 = 0u;
+    if(WaveIsFirstLane()){
+        RWStructuredBuffer<u32, Std430DataLayout> counters = g_NwbPhysicsUintBuffers[counterSlot];
+        if(cnt0 > 0u)
+            InterlockedAdd(counters[0u], cnt0, base0);
+        if(cnt1 > 0u)
+            InterlockedAdd(counters[1u], cnt1, base1);
+        if(cnt2 > 0u)
+            InterlockedAdd(counters[5u], cnt2, base2);
+        if(cnt3 > 0u)
+            InterlockedAdd(counters[6u], cnt3, base3);
+    }
+    base0 = WaveReadLaneFirst(base0);
+    base1 = WaveReadLaneFirst(base1);
+    base2 = WaveReadLaneFirst(base2);
+    base3 = WaveReadLaneFirst(base3);
+    u32 writeIndex = base3 + off3;
+    if(bucket == 0u)
+        writeIndex = base0 + off0;
+    else if(bucket == 1u)
+        writeIndex = base1 + off1;
+    else if(bucket == 2u)
+        writeIndex = base2 + off2;
+    if(writeIndex < maxPairs){
+        GpuPhysicsBroadphasePair pairOut;
+        pairOut.indices = u32x4(idxA, idxB, bodyA, bodyB);
+        const b8 isBackward = (bucket == 1u) || (bucket == 3u);
+        u32 dstSlot = pairSlot;
+        if(bucket >= 2u && surfacePairSlot != s_NullIndex)
+            dstSlot = surfacePairSlot;
+        u32 dstIdx = writeIndex;
+        if(isBackward)
+            dstIdx = maxPairs - 1u - writeIndex;
+        RWStructuredBuffer<GpuPhysicsBroadphasePair, Std430DataLayout> pairBuf = g_NwbPhysicsBroadphasePairBuffers[dstSlot];
+        pairBuf[dstIdx] = pairOut;
+    }
+}
+
+void NwbPhysicsEmitCanonicalBroadphasePairIfAllowed(
+    in u32 idxA,
+    in u32x4u metaA,
+    in u32 idxB,
+    in u32x4u metaB,
+    in u32 nonCollideSlot,
+    in u32 nonCollideMask,
+    in u32 pairSlot,
+    in u32 surfacePairSlot,
+    in u32 counterSlot,
+    in u32 maxPairs
+){
+    if(((metaA.w & metaB.w) & s_GpuShapeFlagHasNonCollideJoint) != 0u && ((metaA.w | metaB.w) & s_GpuShapeFlagSensor) == 0u && NwbPhysicsIsNonCollidingBodyPair(nonCollideSlot, nonCollideMask, metaA.x, metaB.x))
+        return;
+    const b8 aFirst = idxA < idxB;
+    u32 outA = idxB;
+    u32 outB = idxA;
+    u32 bodyOutA = metaB.x;
+    u32 bodyOutB = metaA.x;
+    if(aFirst){
+        outA = idxA;
+        outB = idxB;
+        bodyOutA = metaA.x;
+        bodyOutB = metaB.x;
+    }
+    NwbPhysicsEmitBroadphasePair(pairSlot, surfacePairSlot, counterSlot, maxPairs, outA, outB, bodyOutA, bodyOutB, NwbPhysicsBroadphasePairBucket(metaA, metaB));
+}
+
+void NwbPhysicsTryEmitBroadphasePair(
+    in u32 idxA,
+    in u32x4u metaA,
+    in u32x4u filterA,
+    in u32 idxB,
+    in u32x4u metaB,
+    in u32x4u filterB,
+    in u32 nonCollideSlot,
+    in u32 nonCollideMask,
+    in u32 pairSlot,
+    in u32 surfacePairSlot,
+    in u32 counterSlot,
+    in u32 maxPairs
+){
+    if(!NwbPhysicsShouldCollideFields(metaA, filterA, metaB, filterB))
+        return;
+    NwbPhysicsEmitCanonicalBroadphasePairIfAllowed(idxA, metaA, idxB, metaB, nonCollideSlot, nonCollideMask, pairSlot, surfacePairSlot, counterSlot, maxPairs);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

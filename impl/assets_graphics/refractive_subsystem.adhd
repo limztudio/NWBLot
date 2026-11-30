@@ -4,15 +4,6 @@
 
 [subsystem("refractive_subsystem")]
 class RefractiveSubsystem{
-    public AssetRef<ComputeShader> causticAccumulatorDecayCs;
-    public AssetRef<ComputeShader> causticGeometryDownsampleCs;
-    public AssetRef<ComputeShader> causticPhotonHwCs;
-    public AssetRef<ComputeShader> causticPhotonSwCs;
-    public AssetRef<ComputeShader> causticResolveCs;
-    public AssetRef<ComputeShader> refractionClassifyTilesCs;
-    public AssetRef<ComputeShader> refractionFinalizeTilesCs;
-    public AssetRef<ComputeShader> refractionResolveHwCs;
-    public AssetRef<ComputeShader> refractionResolveScreenCs;
 }
 
 

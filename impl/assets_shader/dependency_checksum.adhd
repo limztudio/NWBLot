@@ -199,7 +199,7 @@ Expected<DependencyChecksum> ComputeShaderDependencyChecksum<Dependencies, Inclu
                 error("Failed to read dependency file '{}'", item.source);
             return MakeUnexpected(Failure());
         }
-        fingerprint.appendDependencyChecksum(item.canonicalPath, bytes, result.checksum, result.compilerInputsHaveBom);
+        fingerprint.appendDependencyChecksum(item.canonicalPath, bytes, result.checksum);
     }
     return result;
 }

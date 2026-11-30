@@ -779,7 +779,7 @@ class SolverSet{
 b8 ShouldCollideFilters(in Filter filterA, in Filter filterB){
     if(filterA.groupIndex == filterB.groupIndex && filterA.groupIndex != 0)
         return filterA.groupIndex > 0;
-    return ((filterA.categoryBits & filterB.maskBits) != 0u) && ((filterB.categoryBits & filterA.maskBits) != 0u);
+    return ((filterA.categoryBits & filterB.maskBits) != cast<u64>(0u)) && ((filterB.categoryBits & filterA.maskBits) != cast<u64>(0u));
 }
 
 b8 ShouldCollideFiltersWithLayers(in Filter filterA, in Filter filterB, in Array<u32, 32u> layerMasks){
@@ -5730,42 +5730,16 @@ Manifold CollideShapePair(
     return primary;
 }
 
-f32 CombineMaterialFriction(in f32 a, in f32 b){
-    const VectorSingle pair(a, b, 0.0f, 0.0f);
-    const VectorSingle clamped = VectorSelect(VectorZero(), pair, VectorGreater(pair, VectorZero()));
-    return Sqrt(VectorSingle(clamped.x * clamped.y)).x;
-}
-
 MaterialCombineMode ResolveMaterialCombineMode(
     in MaterialCombineMode a,
     in MaterialCombineMode b,
     in MaterialCombineMode defaultMode
 ){
-    if(a == b)
-        return a;
-    if(a == defaultMode)
-        return b;
-    if(b == defaultMode)
-        return a;
-    if(cast<u8>(a) >= cast<u8>(b))
-        return a;
-    return b;
+    return cast<MaterialCombineMode>(NwbPhysicsResolveCombineMode(cast<u32>(a), cast<u32>(b), cast<u32>(defaultMode)));
 }
 
 f32 CombineMaterialWithMode(in f32 a, in f32 b, in MaterialCombineMode mode){
-    switch(mode){
-    case MaterialCombineMode::Average:
-        return 0.5f * (a + b);
-    case MaterialCombineMode::Min:
-        return Min(a, b);
-    case MaterialCombineMode::Multiply:
-        return a * b;
-    case MaterialCombineMode::Max:
-        return Max(a, b);
-    case MaterialCombineMode::GeometricMean:
-    default:
-        return CombineMaterialFriction(a, b);
-    }
+    return NwbPhysicsCombineMaterialVal(a, b, cast<u32>(mode));
 }
 
 void CombineResolvedSurfaceMaterialsCore(

@@ -1,0 +1,75 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "solver_contact_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_GpuWorkgroupSize, 1, 1), shader_opt("maximal"), shader_define("NWB_PHYSICS_ENABLE_BLOCK_SOLVER", "0", "1")]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID){
+    u32 itemCount = g_NwbPhysicsPushConstants.itemCount;
+    u32 itemOffset = g_NwbPhysicsPushConstants.itemOffset;
+    const u32 mode = g_NwbPhysicsPushConstants.modeOrSecondaryCount;
+    const u32 flags = g_NwbPhysicsPushConstants.flags;
+    const u32 bodySimSlot = g_NwbPhysicsPushConstants.slots0.x;
+    const u32 bodyStateSlot = g_NwbPhysicsPushConstants.slots0.y;
+    const u32 constraintSlot = g_NwbPhysicsPushConstants.slots0.w;
+    const f32 invH = g_NwbPhysicsPushConstants.invDeltaTime;
+
+    if((flags & s_GpuSolverFlagFusedColors) != 0u){
+        const u32 sliceMetaSlot = g_NwbPhysicsPushConstants.slots1.w;
+        const u32 startColor = g_NwbPhysicsUintBuffers[sliceMetaSlot][s_ShaderPhysicsGraphColorCount * 2u + 2u];
+        const u32 localTid = groupThreadID.x;
+        const u32 parallelFlags = flags & ~s_GpuSolverFlagSerialLoop;
+        for(u32 c = startColor; c < s_ShaderPhysicsOverflowColorIndex; ++c){
+            const u32 cOff = g_NwbPhysicsUintBuffers[sliceMetaSlot][c * 2u + 0u];
+            const u32 cCnt = g_NwbPhysicsUintBuffers[sliceMetaSlot][c * 2u + 1u];
+            if(cCnt == 0u)
+                continue;
+            for(u32 k = localTid; k < cCnt; k += s_GpuWorkgroupSize)
+                NwbPhysicsSolveSingleContact(cOff + k, mode, bodySimSlot, bodyStateSlot, constraintSlot, invH, parallelFlags, true);
+            DeviceMemoryBarrierWithGroupSync();
+        }
+        const u32 ovOff = g_NwbPhysicsUintBuffers[sliceMetaSlot][s_ShaderPhysicsOverflowColorIndex * 2u + 0u];
+        const u32 ovCnt = g_NwbPhysicsUintBuffers[sliceMetaSlot][s_ShaderPhysicsOverflowColorIndex * 2u + 1u];
+        if(ovCnt > 0u && localTid == 0u){
+            for(u32 k = 0u; k < ovCnt; ++k)
+                NwbPhysicsSolveSingleContact(ovOff + k, mode, bodySimSlot, bodyStateSlot, constraintSlot, invH, flags | s_GpuSolverFlagSerialLoop, true);
+        }
+        return;
+    }
+
+    if((flags & s_GpuSolverFlagIndirectSlice) != 0u){
+        const u32 sliceMetaSlot = g_NwbPhysicsPushConstants.slots1.w;
+        const u32 colorIdx = g_NwbPhysicsPushConstants.itemOffset;
+        itemOffset = g_NwbPhysicsUintBuffers[sliceMetaSlot][colorIdx * 2u + 0u];
+        itemCount = g_NwbPhysicsUintBuffers[sliceMetaSlot][colorIdx * 2u + 1u];
+        if(itemCount == 0u)
+            return;
+    }
+
+    const b8 isSerial = (flags & s_GpuSolverFlagSerialLoop) != 0u;
+    if(isSerial){
+        if(dispatchThreadID.x != 0u)
+            return;
+    }
+    else if(dispatchThreadID.x >= itemCount){
+        return;
+    }
+
+    u32 startIdx = dispatchThreadID.x;
+    u32 endIdx = dispatchThreadID.x + 1u;
+    if(isSerial){
+        startIdx = 0u;
+        endIdx = itemCount;
+    }
+    for(u32 k = startIdx; k < endIdx; ++k)
+        NwbPhysicsSolveSingleContact(itemOffset + k, mode, bodySimSlot, bodyStateSlot, constraintSlot, invH, flags, true);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

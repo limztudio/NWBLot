@@ -339,6 +339,16 @@ b8 TypeChecker::checkTypeRef(const TypeRef& typeRef, const ClassDecl* enclosingC
                 reportError(errors, typeRef.span, "built-in generic type requires 1 or 2 type arguments");
                 ok = false;
             }
+            else if(
+                typeRef.templateArgs.size() == 2u
+                && (typeRef.name == "ConstantBuffer" || typeRef.name == "StructuredBuffer" || typeRef.name == "RWStructuredBuffer")
+            ){
+                const MStringView layoutBase = m_symbols.resolveBaseTypeName(typeRef.templateArgs[1].type->name);
+                if(layoutBase != "Std430DataLayout" && layoutBase != "Std140DataLayout" && layoutBase != "ScalarDataLayout"){
+                    reportError(errors, typeRef.span, "second template argument on GPU buffer must be 'Std430DataLayout', 'Std140DataLayout', or 'ScalarDataLayout'");
+                    ok = false;
+                }
+            }
             break;
         }
         case GenericParamKind::TypeAndCount:{
@@ -358,6 +368,15 @@ b8 TypeChecker::checkTypeRef(const TypeRef& typeRef, const ClassDecl* enclosingC
             }
             if(!validCapacity){
                 reportError(errors, typeRef.span, "built-in bounded container requires 1 element type argument and 1 positive integer compile-time constant capacity argument");
+                ok = false;
+            }
+            break;
+        }
+        case GenericParamKind::SingleConst:{
+            const b8 validConstArg = typeRef.templateArgs.size() == 1u
+                && NormalizeConstantTemplateArg(const_cast<TypeArg&>(typeRef.templateArgs[0]), enclosingClass, enclosingMethod, m_symbols);
+            if(!validConstArg){
+                reportError(errors, typeRef.span, "built-in shader type requires 1 compile-time constant argument");
                 ok = false;
             }
             break;

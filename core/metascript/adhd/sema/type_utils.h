@@ -29,6 +29,7 @@ namespace GenericParamKind{
         TwoType,
         OneOrTwoType,
         TypeAndCount,
+        SingleConst,
     };
 };
 
@@ -68,6 +69,7 @@ namespace BuiltinFunctionReturnRule{
     enum Enum : u8{
         FixedType,
         PromoteSimd,
+        SecondArg,
         LaneScalar,
         MatrixMultiply,
         Unexpected,
@@ -284,6 +286,8 @@ struct BuiltinReceiverMethodInfo{
     b8 returnsReference;
     ParamPassingMode::Enum returnTypeArgRefMode = ParamPassingMode::None;
     b8 allowsCppUnwind = false;
+    b8 returnsFirstTypeArg = false;
+    b8 isShaderOnly = false;
 };
 
 struct BuiltinReceiverSignatureInfo{
@@ -346,6 +350,7 @@ struct BuiltinFunctionInfo{
     u32 byteViewArgMask = 0u;
     u32 platformLiteralArgMask = 0u;
     b8 isResolvedExtern = false;
+    b8 isShaderOnly = false;
 };
 
 struct BuiltinGlobalConstantInfo{
@@ -353,6 +358,7 @@ struct BuiltinGlobalConstantInfo{
     MStringView cppExportName;
     MStringView adhdTypeName;
     MStringView requiredHeader;
+    b8 isShaderOnly = false;
 };
 
 struct BuiltinFormatArgWrapInfo{
@@ -428,6 +434,9 @@ struct BuiltinSpecialMethodInfo{
 [[nodiscard]] const BuiltinFunctionInfo* FindBuiltinScopedFunction(MStringView scopeTypeName, MStringView memberName)noexcept;
 [[nodiscard]] const BuiltinGlobalConstantInfo* FindBuiltinGlobalConstant(MStringView name)noexcept;
 [[nodiscard]] const BuiltinGlobalConstantInfo* FindBuiltinScopedConstant(MStringView scopeTypeName, MStringView memberName)noexcept;
+[[nodiscard]] b8 IsShaderOnlyBuiltinType(MStringView name)noexcept;
+[[nodiscard]] MStringView FindShaderBuiltinTypeSlangName(MStringView adhdName)noexcept;
+[[nodiscard]] MStringView FindShaderBuiltinFunctionSlangName(MStringView adhdName)noexcept;
 [[nodiscard]] b8 IsBorrowViewType(MStringView name)noexcept;
 [[nodiscard]] b8 IsNonSerializableBuiltinType(MStringView name)noexcept;
 [[nodiscard]] b8 IsSingleValueCtorBuiltinType(MStringView name)noexcept;

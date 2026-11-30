@@ -41,7 +41,7 @@ Do not use this exception to justify these shapes:
 - Compatibility aliases in `core/*` that expose implementation ECS types.
 - Engine default assets owning project-specific material/BXDF policy (the engine ships no default BXDF; every material declares its own).
 - Material/surface shader stages, material includes, material interfaces, per-material BXDF lighting models, or material metadata selectors placed under `impl/assets` or referenced as `engine/...`.
-- Project-specific shader or material implementations placed under `impl/assets/graphics/` or `impl/assets/shaders/` only because an engine path needs a default.
+- Project-specific shader or material implementations placed under engine shader/asset directories (`impl/ecs_render/`, `impl/assets_graphics/`, or `impl/assets/`) only because an engine path needs a default.
 - Engine shaders depending on arbitrary project shader internals instead of a narrow declared hook.
 - Hardcoded engine lookups of one project asset when the project should provide metadata or typed `AssetRef<T>` selection.
 - Moving shader asset binary payload ownership into `core/graphics` solely to share SPIR-V validation details with Vulkan runtime code.

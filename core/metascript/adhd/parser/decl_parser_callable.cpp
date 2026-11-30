@@ -5,6 +5,8 @@
 #include <core/metascript/adhd/ast/keyword_semantics.h>
 
 #include <core/metascript/adhd/ast/operator_semantics.h>
+#include <core/metascript/adhd/sema/symbol_table.h>
+#include <core/metascript/adhd/shader_metadata.h>
 
 #include "decl_parser.h"
 
@@ -58,7 +60,7 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
     decl->isExtern = isExtern;
     decl->allowsCppUnwind = isExtern;
 
-    if(!applyCallableAttributes(attributes, *decl))
+    if(!applyCallableAttributes(attributes, *decl, !isExtern))
         return nullptr;
 
     if(!isExtern && m_cursor.check(TokenType::Identifier)){
@@ -139,6 +141,11 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
         decl->name = firstName;
     }
 
+    if(!decl->ownerClassName.empty() && (!decl->shaderStage.empty() || decl->isGpuKernel || decl->hasNumThreads || !decl->outputTopology.empty() || decl->isEarlyDepthStencil || !decl->returnSemantic.empty() || !decl->shaderRequireCapabilities.empty())){
+        m_cursor.error(span.line, span.column, "shader stage attributes are only permitted on free functions");
+        return nullptr;
+    }
+
     if(!m_cursor.check(TokenType::LeftParen)){
         m_cursor.error(span.line, span.column, "mutable global variables are prohibited in adhd; use 'const' for compile-time constants");
         return nullptr;
@@ -182,11 +189,36 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
     return decl;
 }
 
-b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attributes, MethodDecl& decl){
+b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attributes, MethodDecl& decl, const b8 allowShaderAttributes){
+    const auto isValidOutputTopology = [](const MStringView topo)noexcept{
+        return topo == "triangle" || topo == "line" || topo == "point";
+    };
+
+    ExternBindingAttrs extAttrs;
+    ShaderCookAttrs shaderCookAttrs(m_cursor.arena());
     for(const ParsedAttribute& attr : attributes){
         b8 matchedAttr = false;
-        if(!tryParseExternAttribute(attr, decl.cppExportName, decl.requiredHeader, decl.isExtern, matchedAttr))
+        if(!tryParseExternAttribute(attr, extAttrs, decl.isExtern, matchedAttr))
             return false;
+        if(matchedAttr){
+            if(!extAttrs.cppExportName.empty())
+                decl.cppExportName = extAttrs.cppExportName;
+            if(!extAttrs.cppRequiredHeader.empty())
+                decl.requiredHeader = extAttrs.cppRequiredHeader;
+            if(!extAttrs.slangExportName.empty())
+                decl.slangExportName = extAttrs.slangExportName;
+            if(!extAttrs.slangRequiredHeader.empty())
+                decl.slangRequiredHeader = extAttrs.slangRequiredHeader;
+            if(extAttrs.isSlangExtern)
+                decl.isSlangExtern = true;
+        }
+        if(!matchedAttr && ShaderMetadataExtractor::IsShaderCookAttributeName(attr.name)){
+            MString cookErr(m_cursor.arena());
+            if(!ShaderMetadataExtractor::TryParseCookAttribute(attr, shaderCookAttrs, m_cursor.arena(), cookErr, matchedAttr)){
+                m_cursor.error(attr.line, attr.column, MStringView(cookErr.data(), cookErr.size()));
+                return false;
+            }
+        }
         if(attr.name == KeywordSemantics::s_CppExplicitBool || attr.name == KeywordSemantics::s_CppTakeAssignment){
             b8& enabled = attr.name == KeywordSemantics::s_CppExplicitBool ? decl.exportsExplicitBool : decl.exportsTakingAssignment;
             if(enabled || !attr.arguments.empty() || decl.isExtern){
@@ -212,6 +244,116 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
             decl.returnsFromOwnerArena = true;
             matchedAttr = true;
         }
+        if(attr.name == KeywordSemantics::s_Shader){
+            if(!allowShaderAttributes || decl.isExtern){
+                m_cursor.error(attr.line, attr.column, "'[shader(...)]' is only permitted on authored free shader functions");
+                return false;
+            }
+            if(decl.isGpuKernel || !decl.shaderStage.empty()){
+                m_cursor.error(attr.line, attr.column, "'[shader(...)]' cannot be duplicated or combined with '[gpu_kernel]'");
+                return false;
+            }
+            if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || !SymbolTable::IsValidShaderStageName(attr.arguments[0].text)){
+                m_cursor.error(attr.line, attr.column, "'[shader(\"...\")]' expects one stage name (e.g. \"compute\", \"vertex\", \"fragment\", \"mesh\")");
+                return false;
+            }
+            decl.shaderStage = attr.arguments[0].text;
+            matchedAttr = true;
+        }
+        if(attr.name == KeywordSemantics::s_GpuKernel){
+            if(!allowShaderAttributes || decl.isExtern){
+                m_cursor.error(attr.line, attr.column, "'[gpu_kernel]' is only permitted on authored free functions");
+                return false;
+            }
+            if(decl.isGpuKernel || !decl.shaderStage.empty() || decl.hasNumThreads){
+                m_cursor.error(attr.line, attr.column, "'[gpu_kernel]' cannot be duplicated or combined with '[shader(...)]' or '[numthreads(...)]'");
+                return false;
+            }
+            if(attr.arguments.size() > 3u){
+                m_cursor.error(attr.line, attr.column, "'[gpu_kernel]' accepts at most 3 threadgroup dimensions");
+                return false;
+            }
+            decl.numThreads[0] = "64";
+            decl.numThreads[1] = "1";
+            decl.numThreads[2] = "1";
+            for(usize i = 0u; i < attr.arguments.size(); ++i){
+                if(attr.arguments[i].kind != TokenType::IntegerLiteral && attr.arguments[i].kind != TokenType::Identifier){
+                    m_cursor.error(attr.line, attr.column, "'[gpu_kernel(...)]' expects integer or identifier threadgroup dimensions");
+                    return false;
+                }
+                decl.numThreads[i] = attr.arguments[i].text;
+            }
+            decl.gpuKernelDim = attr.arguments.size() == 2u ? 2u : (attr.arguments.size() == 3u ? 3u : 1u);
+            decl.isGpuKernel = true;
+            decl.hasNumThreads = true;
+            decl.shaderStage = "compute";
+            matchedAttr = true;
+        }
+        if(attr.name == KeywordSemantics::s_NumThreads){
+            if(!allowShaderAttributes || decl.isExtern){
+                m_cursor.error(attr.line, attr.column, "'[numthreads(...)]' is only permitted on authored free shader functions");
+                return false;
+            }
+            if(decl.isGpuKernel){
+                m_cursor.error(attr.line, attr.column, "'[numthreads(...)]' cannot be combined with '[gpu_kernel]'");
+                return false;
+            }
+            if(attr.arguments.size() != 3u){
+                m_cursor.error(attr.line, attr.column, "'[numthreads(x, y, z)]' expects three integer or identifier arguments");
+                return false;
+            }
+            for(usize i = 0u; i < 3u; ++i){
+                if(attr.arguments[i].kind != TokenType::IntegerLiteral && attr.arguments[i].kind != TokenType::Identifier){
+                    m_cursor.error(attr.line, attr.column, "'[numthreads(x, y, z)]' expects integer or identifier threadgroup dimensions");
+                    return false;
+                }
+                decl.numThreads[i] = attr.arguments[i].text;
+            }
+            decl.hasNumThreads = true;
+            matchedAttr = true;
+        }
+        if(attr.name == KeywordSemantics::s_OutputTopology){
+            if(!allowShaderAttributes || decl.isExtern){
+                m_cursor.error(attr.line, attr.column, "'[outputtopology(...)]' is only permitted on authored free shader functions");
+                return false;
+            }
+            if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || !isValidOutputTopology(attr.arguments[0].text)){
+                m_cursor.error(attr.line, attr.column, "'[outputtopology(\"...\")]' expects \"triangle\", \"line\", or \"point\"");
+                return false;
+            }
+            decl.outputTopology = attr.arguments[0].text;
+            matchedAttr = true;
+        }
+        if(attr.name == KeywordSemantics::s_EarlyDepthStencil){
+            if(!allowShaderAttributes || decl.isExtern || !attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[earlydepthstencil]' takes no arguments and is only permitted on authored free shader functions");
+                return false;
+            }
+            decl.isEarlyDepthStencil = true;
+            matchedAttr = true;
+        }
+        if(attr.name == KeywordSemantics::s_ReturnSemantic){
+            if(!allowShaderAttributes || decl.isExtern || attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
+                m_cursor.error(attr.line, attr.column, "'[return_semantic(\"...\")]' expects one non-empty string literal argument on authored free shader functions");
+                return false;
+            }
+            decl.returnSemantic = attr.arguments[0].text;
+            matchedAttr = true;
+        }
+        if(attr.name == KeywordSemantics::s_Require){
+            if(!allowShaderAttributes || decl.isExtern || attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[require(...)]' expects one or more capability identifiers on authored free shader functions");
+                return false;
+            }
+            for(const ParsedAttributeArg& capArg : attr.arguments){
+                if(capArg.kind != TokenType::Identifier || capArg.text.empty()){
+                    m_cursor.error(attr.line, attr.column, "'[require(...)]' arguments must be capability identifiers");
+                    return false;
+                }
+                decl.shaderRequireCapabilities.push_back(capArg.text);
+            }
+            matchedAttr = true;
+        }
 #define NWB_ADHD_EXPORT_CALLABLE_ATTRIBUTE(attrName, declField) \
         if(!matchedAttr && attr.name == attrName && attr.arguments.empty()){ \
             decl.declField = true; \
@@ -231,6 +373,24 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
                 m_cursor.error(attr.line, attr.column, "unsupported attribute on callable");
             return false;
         }
+    }
+
+    if(shaderCookAttrs.hasAnyCookAttr){
+        shaderCookAttrs.stage = decl.shaderStage;
+        MString cookErr(m_cursor.arena());
+        u32 cookErrLine = decl.span.line;
+        u32 cookErrCol = decl.span.column;
+        if(!ShaderMetadataExtractor::ValidateCookAttributes(shaderCookAttrs, !decl.shaderStage.empty(), decl.isGpuKernel, cookErr, cookErrLine, cookErrCol)){
+            m_cursor.error(cookErrLine, cookErrCol, MStringView(cookErr.data(), cookErr.size()));
+            return false;
+        }
+        decl.shaderOptLevel = shaderCookAttrs.optLevel;
+        decl.shaderCustomName = shaderCookAttrs.customName;
+        decl.shaderDefines = Move(shaderCookAttrs.defines);
+        decl.shaderRayQuery = shaderCookAttrs.rayQuery;
+        decl.shaderEmitMeshComputeShadow = shaderCookAttrs.emitMeshComputeShadow;
+        decl.hasShaderOpt = shaderCookAttrs.hasOpt;
+        decl.hasShaderEmitMeshComputeShadow = shaderCookAttrs.hasEmitMeshComputeShadow;
     }
     return true;
 }

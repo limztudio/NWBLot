@@ -420,7 +420,7 @@ class RendererRayTracingSystem : NoCopy{
         in PreparedShadowMaterialContextRoute route,
         in b8 staticScene,
         in u64 hash,
-        in Span<NwbRtInstanceMaterialGpu> instanceMaterials,
+        in Span<NwbRtInstanceMaterial> instanceMaterials,
         in Span<InstanceGpuData> instances,
         in Span<u8> materialTypedBytes
     );

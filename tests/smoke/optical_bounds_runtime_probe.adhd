@@ -2,21 +2,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/raytrace/shaders/optical_bounds_finalize_constants.adhd>
+#include <impl/ecs_render/mesh/shaders/runtime_bounds_constants.adhd>
 #include <impl/ecs_render/optics/types.adhd>
 #include <impl/ecs_render/optics/optical_bounds_finalize.adhd>
 #include <impl/assets_scene/asset.adhd>
+#include <impl/ecs_render/shader_ids.adhd>
 #include "gpu_probe_resources.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_FINALIZE_GROUP_SIZE")]
-extern const u32 s_OpticalProbeGroupSize;
-[cpp_header("<impl/assets/graphics/mesh/runtime_bounds_constants.h>"), cpp_name("NWB_RUNTIME_MESH_BOUNDS_FLAGS_OFFSET")]
-extern const u32 s_OpticalProbeMeshFlagsOffset;
-[cpp_header("<impl/assets/graphics/mesh/runtime_bounds_constants.h>"), cpp_name("NWB_RUNTIME_MESH_BOUNDS_FLAG_VALID")]
-extern const u32 s_OpticalProbeMeshValid;
 
 const u32 s_OpticalProbeSentinel = 0xa5e0317bu;
 const u32 s_OpticalProbeScenarioCount = 8u;
@@ -99,7 +95,7 @@ Expected<void> BuildOpticalProbeScenario(mut OpticalProbeScenario data){
     if(ordinal == 2u)
         data.runtimeCount = 1u;
     else if(ordinal > 2u)
-        data.runtimeCount = s_OpticalProbeGroupSize + 1u;
+        data.runtimeCount = s_ShaderOpticalBoundsFinalizeGroupSize + 1u;
     u32 staticCount = 0u;
     if(ordinal == 1u || ordinal >= 3u)
         staticCount = 1u;
@@ -111,19 +107,19 @@ Expected<void> BuildOpticalProbeScenario(mut OpticalProbeScenario data){
     data.source.resize(sceneWords, 0u);
     data.inputs.resize(Max(1u, data.runtimeCount) * s_ShaderOpticalBoundsRuntimeInputBytes / cast<u32>(size_of<u32>()), 0u);
     data.source[s_ShaderRtOpticalSceneTransparentCountOffset / cast<u32>(size_of<u32>())] = transparentCount;
-    data.source[s_ShaderRtOpticalSceneFlagsOffset / cast<u32>(size_of<u32>())] = 0x400u | s_RtOpticalSceneFlagBoundsValid;
+    data.source[s_ShaderRtOpticalSceneFlagsOffset / cast<u32>(size_of<u32>())] = 0x400u | s_ShaderRtOpticalSceneFlagBoundsValid;
     for(u32 instance = 0u; instance < data.instanceCount; ++instance){
         const u32 word = (s_ShaderRtOpticalSceneHeaderBytes + instance * s_ShaderRtOpticalInstanceBytes) / cast<u32>(size_of<u32>());
         data.source[word] = 0x81000000u + instance;
         data.source[word + 1u] = 17u;
         data.source[word + 2u] = s_ShaderRtOpticalBoundaryClosedNested;
-        data.source[word + 3u] = 0x40u | s_RtOpticalInstanceFlagBoundsValid;
+        data.source[word + 3u] = 0x40u | s_ShaderRtOpticalInstanceFlagBoundsValid;
         if(instance < transparentCount)
-            data.source[word + 3u] |= s_RtOpticalInstanceFlagTransparent;
+            data.source[word + 3u] |= s_ShaderRtOpticalInstanceFlagTransparent;
     }
-    data.local = Array<u32, 8u>(0x3f7fffffu, 0x3f800000u, 0u, s_OpticalProbeMeshValid, 0x3f7fffffu, 0x3f800000u, 0u, 0x7f800123u);
+    data.local = Array<u32, 8u>(0x3f7fffffu, 0x3f800000u, 0u, s_RuntimeMeshBoundsFlagValid, 0x3f7fffffu, 0x3f800000u, 0u, 0x7f800123u);
     data.invalidLocal = data.local;
-    data.invalidLocal[s_OpticalProbeMeshFlagsOffset / cast<u32>(size_of<u32>())] = 0u;
+    data.invalidLocal[s_RuntimeMeshBoundsFlagsOffset / cast<u32>(size_of<u32>())] = 0u;
     VectorSingle minimum = VectorSingle(bit_cast<f32>(0x7f7fffffu));
     VectorSingle maximum = VectorSingle(bit_cast<f32>(0xff7fffffu));
     if(staticCount != 0u){
@@ -173,9 +169,9 @@ Expected<void> BuildOpticalProbeScenario(mut OpticalProbeScenario data){
         const b8 valid = instance < data.instanceCount && !invalidLocal && bounds.has_value();
         if(instance < data.instanceCount){
             const u32 flags = (s_ShaderRtOpticalSceneHeaderBytes + instance * s_ShaderRtOpticalInstanceBytes + s_ShaderRtOpticalInstanceFlagsOffset) / cast<u32>(size_of<u32>());
-            data.expected[flags] &= ~s_RtOpticalInstanceFlagBoundsValid;
+            data.expected[flags] &= ~s_ShaderRtOpticalInstanceFlagBoundsValid;
             if(valid)
-                data.expected[flags] |= s_RtOpticalInstanceFlagBoundsValid;
+                data.expected[flags] |= s_ShaderRtOpticalInstanceFlagBoundsValid;
         }
         if(valid){
             minimum = VectorMin(minimum, VectorSingle(bounds.value().minimum));
@@ -194,7 +190,7 @@ Expected<void> BuildOpticalProbeScenario(mut OpticalProbeScenario data){
     }
     data.expected[7u] = 0x400u;
     if(complete)
-        data.expected[7u] |= s_RtOpticalSceneFlagBoundsValid;
+        data.expected[7u] |= s_ShaderRtOpticalSceneFlagBoundsValid;
     return Expected<void>();
 }
 
@@ -224,12 +220,11 @@ b8 RunOpticalBoundsProbe(in ActiveSceneSubsystems scene, mut ProjectRuntimeConte
     mut GraphicsRuntime graphics = context.graphics;
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    const auto transparent = scene.findSubsystem<TransparentSubsystem>();
-    if(!transparent.has_value() || !transparent.value().opticalBoundsFinalizeCs.valid()){
+    if(!scene.hasSubsystem<TransparentSubsystem>()){
         error("OpticalBoundsProbe: production shader is unavailable");
         return false;
     }
-    const Expected<ComputePipelineHandle> pipelineResult = LoadGpuProbePipeline(context, transparent.value().opticalBoundsFinalizeCs.name(), s_DefaultVariant, Name("tests/optical_bounds/shader"),
+    const Expected<ComputePipelineHandle> pipelineResult = LoadGpuProbePipeline(context, s_OpticalBoundsFinalizeCsShader.name(), s_DefaultVariant, Name("tests/optical_bounds/shader"),
         "OpticalBoundsProbe", size_of<OpticalBoundsFinalizePushConstants>());
     if(!pipelineResult.has_value())
         return false;

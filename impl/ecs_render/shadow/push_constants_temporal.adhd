@@ -50,7 +50,7 @@ ShadowCombinedTemporalPushConstants MakeShadowCombinedTemporalPushConstants(
 }
 
 ShadowReprojectMergePushConstants MakeShadowReprojectMergePushConstants(
-    in Span<f32> prevWorldToClip,
+    in MatrixSingle prevWorldToClip,
     in u32 width,
     in u32 height,
     in u32 halfWidth,
@@ -68,8 +68,7 @@ ShadowReprojectMergePushConstants MakeShadowReprojectMergePushConstants(
     in u32 receiverFactor
 ){
     ShadowReprojectMergePushConstants push;
-    for(usize i = 0u; i < 16u && i < prevWorldToClip.size(); ++i)
-        push.prevWorldToClip[i] = prevWorldToClip[i];
+    push.prevWorldToClip = f32x4x4(prevWorldToClip);
     push.width = width;
     push.height = height;
     push.halfWidth = halfWidth;
@@ -90,7 +89,7 @@ ShadowReprojectMergePushConstants MakeShadowReprojectMergePushConstants(
 }
 
 SoftwareTransparentSamplingPush MakeSoftwareTransparentSamplingPush(
-    in Span<f32> prevWorldToClip,
+    in MatrixSingle prevWorldToClip,
     in u32 width,
     in u32 height,
     in u32 instanceCount,
@@ -119,8 +118,7 @@ SoftwareTransparentSamplingPush MakeSoftwareTransparentSamplingPush(
     push.geometryCurrSlot = geometryCurrSlot;
     push.geometryPrevSlot = geometryPrevSlot;
     push.momentsInSlot = momentsInSlot;
-    for(usize i = 0u; i < 16u && i < prevWorldToClip.size(); ++i)
-        push.prevWorldToClip[i] = prevWorldToClip[i];
+    push.prevWorldToClip = f32x4x4(prevWorldToClip);
     push.receiverFactor = receiverFactor;
     return push;
 }

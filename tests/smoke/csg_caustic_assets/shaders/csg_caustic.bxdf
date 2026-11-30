@@ -2,14 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static const half NWB_SMOKE_CSG_CAUSTIC_EXPOSURE_SCALE = 0.1h;
+const f16 s_SmokeCsgCausticExposureScale = 0.1h;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-half3 NWB_DEFERRED_BXDF_FUNCTION(NwbBxdfSurface surface, int2 pixel){
-    return nwbBxdfCausticIrradiance(pixel) * NWB_SMOKE_CSG_CAUSTIC_EXPOSURE_SCALE;
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+    return NwbDeferredBxdfCausticIrradiance(pixel) * s_SmokeCsgCausticExposureScale;
 }
 
 

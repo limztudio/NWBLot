@@ -100,8 +100,8 @@ class RayTracingOpticalSceneResources : NoCopy{
         if(this.m_resources.upload.valid()){
             const Span<u8> bytes = Span<u8>(this.m_resources.upload.deref().bytes);
             if(bytes.size() == byteCount){
-                samePayload = BytesMatch(bytes.first(s_RayTracingOpticalSceneHeaderBytes), PodBytes(gather.header))
-                    && BytesMatch(bytes.subspan(s_RayTracingOpticalSceneHeaderBytes), PodArrayBytes<RayTracingOpticalInstanceGpu>(Span<RayTracingOpticalInstanceGpu>(gather.instances)));
+                samePayload = BytesMatch(bytes.first(cast<usize>(s_ShaderRtOpticalSceneHeaderBytes)), PodBytes(gather.header))
+                    && BytesMatch(bytes.subspan(cast<usize>(s_ShaderRtOpticalSceneHeaderBytes)), PodArrayBytes<RayTracingOpticalInstanceGpu>(Span<RayTracingOpticalInstanceGpu>(gather.instances)));
             }
         }
         if(!samePayload){
@@ -127,7 +127,7 @@ class RayTracingOpticalSceneResources : NoCopy{
         }
         this.m_resources.transparentCount = gather.header.transparentCount;
         this.m_resources.unspecifiedBoundariesOnly = gather.unspecifiedBoundariesOnly;
-        this.m_resources.boundsComplete = (gather.header.flags & s_RtOpticalSceneFlagBoundsValid) != 0u;
+        this.m_resources.boundsComplete = (gather.header.flags & s_ShaderRtOpticalSceneFlagBoundsValid) != 0u;
         this.m_prepared = this.m_resources.valid();
         return this.m_prepared;
     }

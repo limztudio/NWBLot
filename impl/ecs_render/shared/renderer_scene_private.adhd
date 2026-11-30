@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/scene/shaders/binding_slots.adhd>
 #include <impl/ecs_render/caustic/settings.adhd>
 #include <impl/ecs_render/shadow/light_space_settings.adhd>
 #include <impl/ecs_render/shadow/push_constants.adhd>
@@ -13,9 +14,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/scene/binding_slots.h>"), cpp_name("NWB_SCENE_MAX_LIGHTS")]
-extern const u32 s_ShaderMaxSceneLights;
 
 static_assert(s_SceneMaxLights == s_ShaderMaxSceneLights);
 static_assert(size_of<RayTracingLightingClassificationInput>() == size_of<u32>());

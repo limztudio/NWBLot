@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_shader/shader_define_planner.adhd>
 #include <impl/assets_shader/dependency_checksum.adhd>
 #include <impl/assets_shader/variant_planner.adhd>
 #include <impl/assets_shader/cook_slang_compiler.adhd>

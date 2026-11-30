@@ -41,29 +41,6 @@ StringView SlangOptimizationArgument(in ShaderOptimizationLevel optimizationLeve
     return "";
 }
 
-b8 IsAllowedShaderMetadataField(in StringView field, in b8 isMesh){
-    return
-        field == s_ShaderRayQueryField
-        || field == s_ShaderOptimizationLevelField
-        || field == s_ShaderEntryPointField
-        || field == s_ShaderIncludeRootsField
-        || field == s_ShaderDefinesField
-        || (isMesh && field == s_ShaderEmitMeshComputeShadowField)
-    ;
-}
-
-b8 IsReservedShaderEngineDefineName(in StringView defineName){
-    return defineName == "NWB_BINDLESS_TLAS" || defineName == "NWB_CAUSTIC_PHOTON_TRANSPORT";
-}
-
-ShaderDefineNameStatus ClassifyShaderDefineName(in StringView defineName){
-    if(IsReservedShaderEngineDefineName(defineName))
-        return ShaderDefineNameStatus::Reserved;
-    if(!IsAsciiIdentifier(defineName))
-        return ShaderDefineNameStatus::Invalid;
-    return ShaderDefineNameStatus::Valid;
-}
-
 Expected<IncludeDirective> TryExtractIncludeDirective(in StringView line){
     IncludeDirective include;
 
@@ -121,19 +98,104 @@ Expected<IncludeDirective> TryExtractIncludeDirective(in StringView line){
     return include;
 }
 
-b8 IsAllowedIncludeMetadataField(in StringView field){
-    return field == s_ShaderDefinesField;
-}
-
-b8 IsValidShaderDefineValueText(in StringView valueView){
-    if(valueView.empty() || TrimView(valueView) != valueView)
+b8 AsciiEqualIgnoreCase(in StringView a, in StringView b){
+    if(a.size() != b.size())
         return false;
-    for(usize i = 0u; i < valueView.size(); ++i){
-        const i8 ch = valueView[i];
-        if(ch == ';' || ch == '\0' || ch == '\r' || ch == '\n')
+    for(usize i = 0u; i < a.size(); ++i){
+        i8 ca = a[i];
+        i8 cb = b[i];
+        if(ca >= 'A' && ca <= 'Z')
+            ca = ca + 32;
+        if(cb >= 'A' && cb <= 'Z')
+            cb = cb + 32;
+        if(ca != cb)
             return false;
     }
     return true;
+}
+
+b8 HasSlangExternHeaderExtension(in StringView path){
+    if(path.size() >= 6u && AsciiEqualIgnoreCase(path.substr(path.size() - 6u, 6u), ".slang"))
+        return true;
+    if(path.size() >= 7u && AsciiEqualIgnoreCase(path.substr(path.size() - 7u, 7u), ".slangi"))
+        return true;
+    return false;
+}
+
+b8 ParseDelimitedHeaderSpec(in StringView rawPath, mut IncludeDirective outDirective){
+    StringView trimmed = TrimView(rawPath);
+    if(trimmed.size() >= 2u && trimmed[0u] == '<' && trimmed[trimmed.size() - 1u] == '>'){
+        outDirective.kind = IncludeKind::Standard;
+        outDirective.name = TrimView(trimmed.substr(1u, trimmed.size() - 2u));
+        return !outDirective.name.empty();
+    }
+    outDirective.kind = IncludeKind::Relative;
+    outDirective.name = trimmed;
+    return !outDirective.name.empty();
+}
+
+void AppendSlangHeaderDependencies(in StringView line, mut Vector<IncludeDirective> outDirectives){
+    const usize lineSize = line.size();
+
+    usize cursor = 0u;
+    while(cursor < lineSize && IsAsciiSpace(line[cursor]))
+        ++cursor;
+    if(cursor + 6u <= lineSize && line.substr(cursor, 6u) == "extern" && (cursor + 6u == lineSize || IsAsciiSpace(line[cursor + 6u]))){
+        usize p = cursor + 6u;
+        while(p < lineSize && IsAsciiSpace(line[p]))
+            ++p;
+        if(p < lineSize && line[p] == '"'){
+            ++p;
+            const usize strStart = p;
+            while(p < lineSize && line[p] != '"'){
+                if(line[p] == '\\' && p + 1u < lineSize)
+                    p += 2u;
+                else
+                    ++p;
+            }
+            if(p < lineSize && p > strStart){
+                IncludeDirective directive;
+                if(ParseDelimitedHeaderSpec(line.substr(strStart, p - strStart), directive) && HasSlangExternHeaderExtension(directive.name))
+                    outDirectives.push_back(directive);
+            }
+        }
+    }
+
+    const StringView attrName = "slang_header";
+    usize searchPos = 0u;
+    while(searchPos + attrName.size() <= lineSize){
+        if(line.substr(searchPos, attrName.size()) == attrName){
+            const b8 leftOk = searchPos == 0u || !IsAsciiIdentifierChar(line[searchPos - 1u]);
+            const usize afterAttr = searchPos + attrName.size();
+            const b8 rightOk = afterAttr == lineSize || !IsAsciiIdentifierChar(line[afterAttr]);
+            if(leftOk && rightOk){
+                usize p = afterAttr;
+                while(p < lineSize && IsAsciiSpace(line[p]))
+                    ++p;
+                if(p < lineSize && line[p] == '('){
+                    ++p;
+                    while(p < lineSize && IsAsciiSpace(line[p]))
+                        ++p;
+                    if(p < lineSize && line[p] == '"'){
+                        ++p;
+                        const usize strStart = p;
+                        while(p < lineSize && line[p] != '"'){
+                            if(line[p] == '\\' && p + 1u < lineSize)
+                                p += 2u;
+                            else
+                                ++p;
+                        }
+                        if(p < lineSize && p > strStart){
+                            IncludeDirective directive;
+                            if(ParseDelimitedHeaderSpec(line.substr(strStart, p - strStart), directive))
+                                outDirectives.push_back(directive);
+                        }
+                    }
+                }
+            }
+        }
+        ++searchPos;
+    }
 }
 
 Expected<ShaderVariantAssignment, ShaderVariantSegmentFailure> TryParseVariantSignatureSegment(
@@ -279,55 +341,6 @@ b8 ValidateVariantSignatureSeenCount(
     return false;
 }
 
-Expected<ShaderOptimizationLevel> TryParseShaderOptimizationLevelText(in StringView text){
-    if(text == s_ShaderNoneOptText)
-        return ShaderOptimizationLevel::None;
-    if(text == s_ShaderDefaultVariantText)
-        return ShaderOptimizationLevel::Default;
-    if(text == s_ShaderHighOptText)
-        return ShaderOptimizationLevel::High;
-    if(text == s_ShaderMaximalOptText)
-        return ShaderOptimizationLevel::Maximal;
-    return MakeUnexpected(Failure());
-}
-
-b8 ValidateShaderDefineEntrySpec(
-    in StringView nwbFilePathText,
-    in StringView authoredName,
-    in Span<StringView> defineValues
-){
-    const ShaderDefineNameStatus nameStatus = ClassifyShaderDefineName(authoredName);
-    if(nameStatus == ShaderDefineNameStatus::Reserved){
-        error("Meta '{}': define '{}' is an engine transport feature selected in shader source", nwbFilePathText, authoredName);
-        return false;
-    }
-    if(nameStatus == ShaderDefineNameStatus::Invalid){
-        error("Meta '{}': define '{}' must be an ASCII shader identifier", nwbFilePathText, authoredName);
-        return false;
-    }
-    if(defineValues.empty()){
-        error("Meta '{}': define '{}' must provide at least one value", nwbFilePathText, authoredName);
-        return false;
-    }
-    for(in StringView defineValue : defineValues){
-        if(!IsValidShaderDefineValueText(defineValue)){
-            error("Meta '{}': define '{}' values must be nonempty variant text without semicolons, line breaks, nulls, or surrounding whitespace", nwbFilePathText, authoredName);
-            return false;
-        }
-    }
-    return true;
-}
-
-b8 ValidateShaderIncludeRoots(in StringView nwbFilePathText, in Span<StringView> includeRoots){
-    for(in StringView includeRoot : includeRoots){
-        if(includeRoot.empty()){
-            error("Shader meta '{}': include_roots entries must not be empty", nwbFilePathText);
-            return false;
-        }
-    }
-    return true;
-}
-
 Expected<usize> TryComputeCompilerPathTextCapacity(in usize pathUnitCount, in b8 narrowPath){
     usize bytesPerUnit = s_MaxEncodedPathBytesPerWideUnit;
     if(narrowPath)
@@ -339,50 +352,10 @@ Expected<usize> TryComputeCompilerPathTextCapacity(in usize pathUnitCount, in b8
     return pathUnitCount * bytesPerUnit;
 }
 
-Expected<usize> TryComputeCompilerOverlayRootKeyCapacity(in usize rootTextBytes){
-    if(rootTextBytes > (usize.max - s_SlangWorkspaceRootKeyPrefix.size()) / 2u)
-        return MakeUnexpected(Failure());
-    return s_SlangWorkspaceRootKeyPrefix.size() + rootTextBytes * 2u;
-}
-
-Expected<usize> TryComputeQuotedCompilerPathCapacity(in usize pathTextBytes){
-    if(pathTextBytes > usize.max - s_SlangQuotePairByteCount)
-        return MakeUnexpected(Failure());
-    return pathTextBytes + s_SlangQuotePairByteCount;
-}
-
-Expected<usize> TryComputeCompilerIncludeDirectoryCapacity(in StringView shaderName, in usize includeDirectoryCount){
-    if(includeDirectoryCount > usize.max / 2u){
-        error("ShaderCook: compiler request for '{}' has too many include directories", shaderName);
-        return MakeUnexpected(Failure());
-    }
-    return includeDirectoryCount * 2u;
-}
-
-b8 TryAccumulateInheritedShaderDefineReserve(in usize additionalCount, mut usize inOutCount){
-    if(additionalCount > usize.max - inOutCount)
-        return false;
-    inOutCount += additionalCount;
-    return true;
-}
-
 Expected<usize> TryComputeShaderExpandedCombinationCount(in usize combinationCount, in usize valueCount){
     if(valueCount != 0u && combinationCount > usize.max / valueCount)
         return MakeUnexpected(Failure());
     return combinationCount * valueCount;
-}
-
-Expected<usize> TryComputeCompilerReplacementOutputBytes(in usize outputBytes, in usize removedBytes, in usize addedBytes){
-    const usize remainingBytes = outputBytes - removedBytes;
-    if(addedBytes > usize.max - remainingBytes)
-        return MakeUnexpected(Failure());
-    return remainingBytes + addedBytes;
-}
-
-Expected<usize> TryComputeCompilerDefineArgumentCapacity(in usize fixedBytes, in usize nameBytes, in usize valueBytes){
-    if(nameBytes > usize.max - fixedBytes || valueBytes > usize.max - fixedBytes - nameBytes)
-        return MakeUnexpected(Failure());
-    return fixedBytes + nameBytes + valueBytes;
 }
 
 

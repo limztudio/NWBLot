@@ -1,0 +1,38 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_BINDLESS_TLAS
+#define NWB_BINDLESS_TLAS 1
+#elif NWB_BINDLESS_TLAS != 1
+#error "NWB_BINDLESS_TLAS is fixed by this hardware shader source"
+#endif
+
+#include "hardware_transparent_evaluate.adhd"
+#include "hardware_transparent_ray.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderHwTransparentGroupSize, s_ShaderHwTransparentGroupSize, 1), shader_ray_query]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId){
+    const u32x2u halfPixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
+    const u32x2u extent = NwbHwShadowTraceExtent();
+    if(halfPixel.x >= extent.x || halfPixel.y >= extent.y)
+        return;
+    const u32 pixel = halfPixel.y * extent.x + halfPixel.x;
+    RWStructuredBuffer<u32, Std430DataLayout> crossings = NwbHwShadowCrossingsBuffer();
+    const u32 count = crossings[pixel];
+    if(count > s_ShaderHwTransparentCrossingCapacity)
+        return;
+    VectorHalf visibility = VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
+    RayDesc ray;
+    if(count != 0u && NwbHwShadowBuildRay(halfPixel, ray))
+        visibility = NwbHwShadowEvaluateGathered(ray, pixel, extent.x * extent.y);
+    NwbHwShadowStoreVisibility(halfPixel, visibility);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

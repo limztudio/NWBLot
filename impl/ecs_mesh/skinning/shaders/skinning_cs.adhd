@@ -1,0 +1,371 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "bindless_resources.adhd"
+#include "constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbSkinnedMeshPushConstants{
+    public u32 meshletCount = 0u;
+    public u32 skinCount = 0u;
+    public u32 jointCount = 0u;
+    public u32 skinningMode = 0u;
+    public u32 bindlessResourceSlots = 0u;
+}
+
+[push_constant]
+ConstantBuffer<NwbSkinnedMeshPushConstants> g_NwbSkinnedMeshPushConstants;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbSkinnedMeshMeshletCount(){
+    return g_NwbSkinnedMeshPushConstants.meshletCount;
+}
+
+u32 NwbSkinnedMeshSkinCount(){
+    return g_NwbSkinnedMeshPushConstants.skinCount;
+}
+
+u32 NwbSkinnedMeshJointCount(){
+    return g_NwbSkinnedMeshPushConstants.jointCount;
+}
+
+u32 NwbSkinnedMeshSkinningMode(){
+    return g_NwbSkinnedMeshPushConstants.skinningMode;
+}
+
+u32 NwbSkinnedMeshSelectJoint(in NwbSkinnedMeshSkinInfluence skin, in u32 index){
+    if(index == 0u)
+        return skin.packedJoint.x & s_SkinnedMeshSkinJointMask;
+    if(index == 1u)
+        return skin.packedJoint.x >> s_SkinnedMeshSkinJointBits;
+    if(index == 2u)
+        return skin.packedJoint.y & s_SkinnedMeshSkinJointMask;
+    return skin.packedJoint.y >> s_SkinnedMeshSkinJointBits;
+}
+
+f32 NwbSkinnedMeshSelectF32(in VectorSingle v, in u32 index){
+    if(index == 0u)
+        return v.x;
+    if(index == 1u)
+        return v.y;
+    if(index == 2u)
+        return v.z;
+    return v.w;
+}
+
+b8 NwbSkinnedMeshTransformJointNormal(
+    in VectorSingle row0,
+    in VectorSingle row1,
+    in VectorSingle row2,
+    in VectorSingle normal,
+    out VectorSingle transformedNormal
+){
+    const VectorSingle r0 = VectorSingle(row0.xyz, 0.0f);
+    const VectorSingle r1 = VectorSingle(row1.xyz, 0.0f);
+    const VectorSingle r2 = VectorSingle(row2.xyz, 0.0f);
+    const VectorSingle c12 = Cross(r1.xyz, r2.xyz);
+    const VectorSingle c20 = Cross(r2.xyz, r0.xyz);
+    const VectorSingle c01 = Cross(r0.xyz, r1.xyz);
+    const f32 determinant = Dot(r0.xyz, c12.xyz);
+    if(!NwbFiniteFloat(determinant) || Abs(determinant) <= s_SkinnedMeshEpsilon){
+        transformedNormal = VectorSingle(normal.xyz, 0.0f);
+        return false;
+    }
+
+    const f32 inverseDeterminant = 1.0f / determinant;
+    const VectorSingle n0 = c12 * inverseDeterminant;
+    const VectorSingle n1 = c20 * inverseDeterminant;
+    const VectorSingle n2 = c01 * inverseDeterminant;
+    const VectorSingle n3 = VectorSingle(normal.xyz, 0.0f);
+    transformedNormal = VectorSingle(Dot(n0.xyz, n3.xyz), Dot(n1.xyz, n3.xyz), Dot(n2.xyz, n3.xyz), 0.0f);
+    return NwbFiniteFloat3(transformedNormal);
+}
+
+b8 NwbSkinnedMeshNormalizeDualQuaternion(mut VectorSingle real, mut VectorSingle dual){
+    const f32 lengthSquared = Dot(real, real);
+    if(!NwbFiniteFloat(lengthSquared) || lengthSquared <= s_SkinnedMeshEpsilon)
+        return false;
+
+    const f32 invLength = Rsqrt(lengthSquared);
+    real = real * invLength;
+    dual = dual * invLength;
+    dual = dual - real * Dot(real, dual);
+    return NwbFiniteFloat4(real) && NwbFiniteFloat4(dual);
+}
+
+VectorSingle NwbSkinnedMeshTransformDualQuaternionPosition(in VectorSingle real, in VectorSingle dual, in VectorSingle position){
+    const VectorSingle rotatedPosition = NwbRotateVectorByQuaternion(position, real);
+    const VectorSingle conjReal = VectorSingle(-real.x, -real.y, -real.z, real.w);
+    const VectorSingle translation = 2.0f * NwbQuaternionMultiply(dual, conjReal);
+    return VectorSingle((rotatedPosition + translation).xyz, 0.0f);
+}
+
+b8 NwbSkinnedMeshApplyLinearSkinPosition(in u32 skinIndex, mut VectorSingle position){
+    const u32 jointCount = NwbSkinnedMeshJointCount();
+    if(skinIndex >= NwbSkinnedMeshSkinCount() || jointCount == 0u)
+        return true;
+
+    const NwbSkinnedMeshBindlessResources res = NwbSkinnedMeshHeapBindlessResources(g_NwbSkinnedMeshPushConstants.bindlessResourceSlots);
+    const NwbSkinnedMeshSkinInfluence skin = NwbSkinnedMeshHeapSkinInfluences(res.streamSlots2.z)[skinIndex];
+    const VectorSingle skinWeights = NwbSkinnedMeshSkinWeights(skin);
+    VectorSingle skinnedPosition = VectorSingle(0.0f);
+    f16 totalWeight = 0.0h;
+    const f16 eps = cast<f16>(s_SkinnedMeshEpsilon);
+    const VectorSingle influenceValidationNormal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+
+    for(u32 influenceIndex = 0u; influenceIndex < s_MeshSkinMaxInfluenceCount; ++influenceIndex){
+        const f16 weight = cast<f16>(NwbSkinnedMeshSelectF32(skinWeights, influenceIndex));
+        const u32 jointId = NwbSkinnedMeshSelectJoint(skin, influenceIndex);
+        if((weight >= -eps && weight <= eps) || jointId >= jointCount)
+            continue;
+
+        const NwbSkinnedMeshJointMatrix jointMatrix = NwbSkinnedMeshHeapJointPalette(res.streamSlots2.w)[jointId];
+        const VectorSingle row0 = VectorSingle(jointMatrix.row0);
+        const VectorSingle row1 = VectorSingle(jointMatrix.row1);
+        const VectorSingle row2 = VectorSingle(jointMatrix.row2);
+        VectorSingle transformedValidationNormal = VectorSingle(0.0f);
+        if(!NwbSkinnedMeshTransformJointNormal(row0, row1, row2, influenceValidationNormal, transformedValidationNormal))
+            continue;
+
+        const VectorSingle pos4 = VectorSingle(position.xyz, 1.0f);
+        const VectorSingle xfPos = VectorSingle(Dot(row0, pos4), Dot(row1, pos4), Dot(row2, pos4), 0.0f);
+        skinnedPosition = skinnedPosition + cast<f32>(weight) * xfPos;
+        totalWeight = totalWeight + weight;
+    }
+
+    if(totalWeight >= -eps && totalWeight <= eps)
+        return true;
+
+    const f32 inverseTotalWeight = 1.0f / cast<f32>(totalWeight);
+    position = VectorSingle((skinnedPosition * inverseTotalWeight).xyz, 0.0f);
+    return true;
+}
+
+b8 NwbSkinnedMeshApplyLinearSkinFrame(in u32 skinIndex, mut VectorSingle normal, mut VectorSingle tangent){
+    const u32 jointCount = NwbSkinnedMeshJointCount();
+    if(skinIndex >= NwbSkinnedMeshSkinCount() || jointCount == 0u)
+        return true;
+
+    const NwbSkinnedMeshBindlessResources res = NwbSkinnedMeshHeapBindlessResources(g_NwbSkinnedMeshPushConstants.bindlessResourceSlots);
+    const NwbSkinnedMeshSkinInfluence skin = NwbSkinnedMeshHeapSkinInfluences(res.streamSlots2.z)[skinIndex];
+    const VectorSingle skinWeights = NwbSkinnedMeshSkinWeights(skin);
+    VectorSingle skinnedNormal = VectorSingle(0.0f);
+    VectorSingle skinnedTangent = VectorSingle(0.0f);
+    f16 totalWeight = 0.0h;
+    const f16 eps = cast<f16>(s_SkinnedMeshEpsilon);
+
+    for(u32 influenceIndex = 0u; influenceIndex < s_MeshSkinMaxInfluenceCount; ++influenceIndex){
+        const f16 weight = cast<f16>(NwbSkinnedMeshSelectF32(skinWeights, influenceIndex));
+        const u32 jointId = NwbSkinnedMeshSelectJoint(skin, influenceIndex);
+        if((weight >= -eps && weight <= eps) || jointId >= jointCount)
+            continue;
+
+        const NwbSkinnedMeshJointMatrix jointMatrix = NwbSkinnedMeshHeapJointPalette(res.streamSlots2.w)[jointId];
+        const VectorSingle row0 = VectorSingle(jointMatrix.row0);
+        const VectorSingle row1 = VectorSingle(jointMatrix.row1);
+        const VectorSingle row2 = VectorSingle(jointMatrix.row2);
+        VectorSingle transformedNormal = VectorSingle(0.0f);
+        if(!NwbSkinnedMeshTransformJointNormal(row0, row1, row2, normal, transformedNormal))
+            continue;
+
+        const VectorSingle transformedTangent = VectorSingle(
+            Dot(row0.xyz, tangent.xyz),
+            Dot(row1.xyz, tangent.xyz),
+            Dot(row2.xyz, tangent.xyz),
+            0.0f
+        );
+        const f32 weightF = cast<f32>(weight);
+        skinnedNormal = skinnedNormal + weightF * transformedNormal;
+        skinnedTangent = skinnedTangent + weightF * transformedTangent;
+        totalWeight = totalWeight + weight;
+    }
+
+    if(totalWeight >= -eps && totalWeight <= eps)
+        return true;
+
+    const f32 inverseTotalWeight = 1.0f / cast<f32>(totalWeight);
+    normal = VectorSingle((skinnedNormal * inverseTotalWeight).xyz, 0.0f);
+    const VectorSingle scaledTangent = skinnedTangent * inverseTotalWeight;
+    tangent = VectorSingle(scaledTangent.xyz, tangent.w);
+    return true;
+}
+
+b8 NwbSkinnedMeshBuildDualQuaternionSkin(in u32 skinIndex, out b8 hasSkin, out VectorSingle blendedReal, out VectorSingle blendedDual){
+    hasSkin = false;
+    blendedReal = VectorSingle(0.0f);
+    blendedDual = VectorSingle(0.0f);
+
+    const u32 jointCount = NwbSkinnedMeshJointCount();
+    if(skinIndex >= NwbSkinnedMeshSkinCount() || jointCount == 0u)
+        return true;
+
+    const NwbSkinnedMeshBindlessResources res = NwbSkinnedMeshHeapBindlessResources(g_NwbSkinnedMeshPushConstants.bindlessResourceSlots);
+    const NwbSkinnedMeshSkinInfluence skin = NwbSkinnedMeshHeapSkinInfluences(res.streamSlots2.z)[skinIndex];
+    const VectorSingle skinWeights = NwbSkinnedMeshSkinWeights(skin);
+    VectorSingle referenceReal = VectorSingle(0.0f);
+    b8 hasReference = false;
+    f16 totalWeight = 0.0h;
+    const f16 eps = cast<f16>(s_SkinnedMeshEpsilon);
+
+    for(u32 influenceIndex = 0u; influenceIndex < s_MeshSkinMaxInfluenceCount; ++influenceIndex){
+        const f16 weight = cast<f16>(NwbSkinnedMeshSelectF32(skinWeights, influenceIndex));
+        const u32 jointId = NwbSkinnedMeshSelectJoint(skin, influenceIndex);
+        if((weight >= -eps && weight <= eps) || jointId >= jointCount)
+            continue;
+
+        const NwbSkinnedMeshJointMatrix jointPayload = NwbSkinnedMeshHeapJointPalette(res.streamSlots2.w)[jointId];
+        VectorSingle real = VectorSingle(jointPayload.row0);
+        VectorSingle dual = VectorSingle(jointPayload.row1);
+        if(!NwbFiniteFloat4(real) || !NwbFiniteFloat4(dual))
+            return false;
+
+        if(!hasReference){
+            referenceReal = real;
+            hasReference = true;
+        }
+        else if(Dot(referenceReal, real) < 0.0f){
+            real = -real;
+            dual = -dual;
+        }
+
+        const f32 weightF = cast<f32>(weight);
+        blendedReal = blendedReal + real * weightF;
+        blendedDual = blendedDual + dual * weightF;
+        totalWeight = totalWeight + weight;
+    }
+
+    if(totalWeight >= -eps && totalWeight <= eps)
+        return true;
+    if(!NwbSkinnedMeshNormalizeDualQuaternion(blendedReal, blendedDual))
+        return false;
+
+    hasSkin = true;
+    return true;
+}
+
+b8 NwbSkinnedMeshApplyDualQuaternionSkinPosition(in u32 skinIndex, mut VectorSingle position){
+    b8 hasSkin = false;
+    VectorSingle blendedReal = VectorSingle(0.0f);
+    VectorSingle blendedDual = VectorSingle(0.0f);
+    if(!NwbSkinnedMeshBuildDualQuaternionSkin(skinIndex, hasSkin, blendedReal, blendedDual))
+        return false;
+    if(!hasSkin)
+        return true;
+
+    position = NwbSkinnedMeshTransformDualQuaternionPosition(blendedReal, blendedDual, position);
+    return true;
+}
+
+b8 NwbSkinnedMeshApplyDualQuaternionSkinFrame(in u32 skinIndex, mut VectorSingle normal, mut VectorSingle tangent){
+    b8 hasSkin = false;
+    VectorSingle blendedReal = VectorSingle(0.0f);
+    VectorSingle blendedDual = VectorSingle(0.0f);
+    if(!NwbSkinnedMeshBuildDualQuaternionSkin(skinIndex, hasSkin, blendedReal, blendedDual))
+        return false;
+    if(!hasSkin)
+        return true;
+
+    normal = NwbRotateVectorByQuaternion(normal, blendedReal);
+    const VectorSingle rotatedTangent = NwbRotateVectorByQuaternion(tangent, blendedReal);
+    tangent = VectorSingle(rotatedTangent.xyz, tangent.w);
+    return true;
+}
+
+void NwbSkinnedMeshApplySkinPosition(in u32 skinIndex, mut VectorSingle position){
+    b8 skinApplied = false;
+    if(NwbSkinnedMeshSkinningMode() == s_ShaderSkinnedMeshSkinningModeDualQuaternion)
+        skinApplied = NwbSkinnedMeshApplyDualQuaternionSkinPosition(skinIndex, position);
+    else
+        skinApplied = NwbSkinnedMeshApplyLinearSkinPosition(skinIndex, position);
+    if(!skinApplied)
+        return;
+}
+
+void NwbSkinnedMeshApplySkinFrame(in u32 skinIndex, mut VectorSingle normal, mut VectorSingle tangent){
+    b8 skinApplied = false;
+    if(NwbSkinnedMeshSkinningMode() == s_ShaderSkinnedMeshSkinningModeDualQuaternion)
+        skinApplied = NwbSkinnedMeshApplyDualQuaternionSkinFrame(skinIndex, normal, tangent);
+    else
+        skinApplied = NwbSkinnedMeshApplyLinearSkinFrame(skinIndex, normal, tangent);
+    if(!skinApplied)
+        return;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbSkinnedMeshSkinPosition(in NwbMeshletDesc meshlet, in NwbMeshletRefDecodeInfo decodeInfo, in u32 localPositionIndex){
+    const NwbSkinnedMeshBindlessResources res = NwbSkinnedMeshHeapBindlessResources(g_NwbSkinnedMeshPushConstants.bindlessResourceSlots);
+    const NwbMeshletPositionStreamRef positionRef = NwbMeshletDecodePositionRef(NwbHeapRawBuffer(res.streamSlots1.w), meshlet, decodeInfo, localPositionIndex, true);
+    VectorSingle position = NwbMeshLoadPosition(NwbSkinnedMeshHeapPositions(res.streamSlots0.x)[positionRef.position]);
+    const VectorSingle preSkinPosition = position;
+    NwbSkinnedMeshApplySkinPosition(positionRef.skin, position);
+    if(!NwbFiniteFloat3(position))
+        position = preSkinPosition;
+
+    RWStructuredBuffer<NwbMeshPosition, Std430DataLayout> writablePositions = NwbSkinnedMeshHeapWritablePositions(res.streamSlots0.y);
+    writablePositions[positionRef.position] = NwbMeshStorePosition(position);
+}
+
+void NwbSkinnedMeshSkinAttribute(in NwbMeshletDesc meshlet, in NwbMeshletRefDecodeInfo decodeInfo, in u32 localAttributeIndex){
+    const NwbSkinnedMeshBindlessResources res = NwbSkinnedMeshHeapBindlessResources(g_NwbSkinnedMeshPushConstants.bindlessResourceSlots);
+    const NwbMeshletAttributeStreamRef attributeRef = NwbMeshletDecodeAttributeRef(NwbHeapRawBuffer(res.streamSlots2.x), meshlet, decodeInfo, localAttributeIndex);
+    const u32 attributeId = attributeRef.normal;
+
+    const VectorSingle loadedNormal = NwbMeshLoadHalf4AsVector(NwbSkinnedMeshHeapHalf4s(res.streamSlots0.z)[attributeId]);
+    VectorSingle normal = VectorSingle(loadedNormal.xyz, 0.0f);
+    VectorSingle tangent = NwbMeshLoadHalf4AsVector(NwbSkinnedMeshHeapHalf4s(res.streamSlots1.x)[attributeId]);
+    const VectorSingle restNormal = normal;
+    const VectorSingle restTangent = tangent;
+
+    NwbOrthonormalizeFrame(normal, tangent, restNormal, restTangent);
+    const VectorSingle preSkinNormal = normal;
+    const VectorSingle preSkinTangent = tangent;
+    NwbSkinnedMeshApplySkinFrame(NwbSkinnedMeshHeapUints(res.streamSlots2.y)[attributeId], normal, tangent);
+    if(!NwbFiniteFloat3(normal))
+        normal = preSkinNormal;
+    if(!NwbFiniteFloat4(tangent))
+        tangent = preSkinTangent;
+    NwbOrthonormalizeFrame(normal, tangent, preSkinNormal, preSkinTangent);
+
+    RWStructuredBuffer<NwbMeshHalf4, Std430DataLayout> writableNormals = NwbSkinnedMeshHeapWritableHalf4s(res.streamSlots0.w);
+    RWStructuredBuffer<NwbMeshHalf4, Std430DataLayout> writableTangents = NwbSkinnedMeshHeapWritableHalf4s(res.streamSlots1.y);
+    writableNormals[attributeId] = NwbMeshStoreHalf4(VectorSingle(normal.xyz, 0.0f));
+    writableTangents[attributeId] = NwbMeshStoreHalf4(tangent);
+}
+
+void NwbSkinnedMeshMain(in u32 meshletIndex, in u32 groupThreadIndex){
+    if(meshletIndex >= NwbSkinnedMeshMeshletCount())
+        return;
+
+    const NwbSkinnedMeshBindlessResources res = NwbSkinnedMeshHeapBindlessResources(g_NwbSkinnedMeshPushConstants.bindlessResourceSlots);
+    const NwbMeshletDesc meshlet = NwbSkinnedMeshHeapMeshlets(res.streamSlots1.z)[meshletIndex];
+    const NwbMeshletRefDecodeInfo decodeInfo = NwbMeshletBuildRefDecodeInfo(meshlet);
+    const u32 positionCount = NwbMeshletPositionCount(meshlet);
+    const u32 attributeCount = NwbMeshletAttributeCount(meshlet);
+    for(u32 localPositionIndex = groupThreadIndex; localPositionIndex < positionCount; localPositionIndex += s_SkinnedMeshGroupSizeX)
+        NwbSkinnedMeshSkinPosition(meshlet, decodeInfo, localPositionIndex);
+    for(u32 localAttributeIndex = groupThreadIndex; localAttributeIndex < attributeCount; localAttributeIndex += s_SkinnedMeshGroupSizeX)
+        NwbSkinnedMeshSkinAttribute(meshlet, decodeInfo, localAttributeIndex);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_SkinnedMeshGroupSizeX, 1, 1)]
+void main([semantic("SV_GroupThreadID")] in u32x3u groupThreadID, [semantic("SV_GroupID")] in u32x3u groupID){
+    NwbSkinnedMeshMain(groupID.x, groupThreadID.x);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

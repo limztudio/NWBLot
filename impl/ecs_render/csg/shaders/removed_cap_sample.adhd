@@ -1,0 +1,95 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "constants.adhd"
+#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbCsgRemovedCapSample{
+    public f32 depth = 0.0f;
+    public f32 linearDepth = 0.0f;
+    public u32 receiverIndex = 0u;
+    public u32 layerIndex = 0u;
+    public u32x2u pixel = u32x2u(0u);
+    public b8 visible = false;
+}
+
+NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixel(in u32x2u pixel, in u32x4u workRect, in u32x3u slots, in u32 receiverIndex){
+    NwbCsgRemovedCapSample result;
+    result.depth = s_ShaderCsgInvalidDistance;
+    if(pixel.x < workRect.x || pixel.y < workRect.y || pixel.x >= workRect.z || pixel.y >= workRect.w)
+        return result;
+
+    u32 width = 0u;
+    u32 height = 0u;
+    u32 layers = 0u;
+    NwbHeapStorageImage2DArrayFloat4(slots.x).GetDimensions(width, height, layers);
+    if(pixel.x >= width || pixel.y >= height)
+        return result;
+
+    const u32 rawCount = NwbHeapStorageImage2DArrayUint2(slots.z).Load(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0)).x;
+    const u32 count = Min(rawCount, Min(layers, s_ShaderCsgRemovedIntervalLayerCount));
+    [unroll] for(u32 index = 0u; index < s_ShaderCsgRemovedIntervalLayerCount; ++index){
+        if(index >= count)
+            break;
+
+        const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), cast<i32>(index));
+        const u32x4 data = NwbHeapStorageImage2DArrayUint4(slots.y).Load(texel);
+        if((receiverIndex != s_ShaderCsgInvalidReceiverIndex && data.x != receiverIndex) || (data.y & s_ShaderCsgRemovedIntervalBackCapVisibleFlag) == 0u)
+            continue;
+
+        const VectorSingle depth = VectorSingle(NwbHeapStorageImage2DArrayFloat4(slots.x).Load(texel));
+        if(!IsFinite(depth.y) || depth.y >= result.depth)
+            continue;
+
+        result.visible = true;
+        result.depth = depth.y;
+        result.linearDepth = depth.w;
+        result.receiverIndex = data.x;
+        result.layerIndex = index;
+        result.pixel = pixel;
+    }
+    return result;
+}
+
+NwbCsgRemovedCapSample NwbCsgSampleNearestRemovedCap(in u32x2u pixel, in u32x4u workRect, in u32x3u slots, in u32 receiverIndex){
+    NwbCsgRemovedCapSample unavailable;
+    unavailable.depth = s_ShaderCsgInvalidDistance;
+    if(workRect.x >= workRect.z || workRect.y >= workRect.w)
+        return unavailable;
+
+    const u32 nearestX = Clamp(pixel.x, workRect.x, workRect.z - 1u);
+    const u32 nearestY = Clamp(pixel.y, workRect.y, workRect.w - 1u);
+    const u32 distanceX = Max(pixel.x, nearestX) - Min(pixel.x, nearestX);
+    const u32 distanceY = Max(pixel.y, nearestY) - Min(pixel.y, nearestY);
+    if(distanceX > cast<u32>(s_ShaderCsgRemovedIntervalCapNeighborRadius) || distanceY > cast<u32>(s_ShaderCsgRemovedIntervalCapNeighborRadius))
+        return unavailable;
+
+    NwbCsgRemovedCapSample result = NwbCsgSampleRemovedCapAtPixel(pixel, workRect, slots, receiverIndex);
+    if(result.visible)
+        return result;
+
+    [unroll] for(i32 y = -s_ShaderCsgRemovedIntervalCapNeighborRadius; y <= s_ShaderCsgRemovedIntervalCapNeighborRadius; ++y){
+        [unroll] for(i32 x = -s_ShaderCsgRemovedIntervalCapNeighborRadius; x <= s_ShaderCsgRemovedIntervalCapNeighborRadius; ++x){
+            if(x == 0 && y == 0)
+                continue;
+
+            const i32x2u neighbor = i32x2u(cast<i32>(pixel.x) + x, cast<i32>(pixel.y) + y);
+            if(neighbor.x < 0 || neighbor.y < 0)
+                continue;
+
+            const NwbCsgRemovedCapSample candidate = NwbCsgSampleRemovedCapAtPixel(u32x2u(cast<u32>(neighbor.x), cast<u32>(neighbor.y)), workRect, slots, receiverIndex);
+            if(candidate.visible && candidate.depth < result.depth)
+                result = candidate;
+        }
+    }
+    return result;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

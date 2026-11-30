@@ -5,7 +5,7 @@
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 #include <core/metascript/adhd/ast/contract_semantics.h>
 #include <core/metascript/adhd/ast/operator_semantics.h>
-#include <core/metascript/adhd/codegen/source_emitter.h>
+#include <core/metascript/adhd/codegen/cpp/source_emitter.h>
 
 #include "exception_spec_analyzer.h"
 #include "type_checker.h"
@@ -776,6 +776,17 @@ void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const 
         }
         analyzeStatementList(ownerClass, method, stmt.statements, scope, currentNode, graph);
         break;
+    case StmtKind::GpuFor:
+        graph.markUnwinds(currentNode);
+        if(stmt.gpuCommandExpr)
+            analyzeExpr(ownerClass, method, *stmt.gpuCommandExpr, scope, currentNode, graph);
+        if(stmt.expr)
+            analyzeExpr(ownerClass, method, *stmt.expr, scope, currentNode, graph);
+        for(Expr* arg : stmt.arguments){
+            if(arg)
+                analyzeExpr(ownerClass, method, *arg, scope, currentNode, graph);
+        }
+        break;
     case StmtKind::Diagnostic:
         if(stmt.diagnosticKind != DiagnosticKind::Assert)
             graph.markUnwinds(currentNode);
@@ -786,6 +797,7 @@ void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const 
         break;
     case StmtKind::Break:
     case StmtKind::Continue:
+    case StmtKind::Discard:
         break;
     }
 }
@@ -795,6 +807,7 @@ void ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const Metho
     case ExprKind::IntegerLiteral:
     case ExprKind::FloatLiteral:
     case ExprKind::DoubleLiteral:
+    case ExprKind::HalfLiteral:
     case ExprKind::BoolLiteral:
     case ExprKind::StringLiteral:
     case ExprKind::Identifier:
@@ -844,7 +857,7 @@ void ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const Metho
     case ExprKind::Unary:{
         if(expr.lhs){
             analyzeExpr(ownerClass, method, *expr.lhs, scope, currentNode, graph);
-            if(expr.lhs->kind != ExprKind::IntegerLiteral && expr.lhs->kind != ExprKind::FloatLiteral && expr.lhs->kind != ExprKind::DoubleLiteral && expr.lhs->kind != ExprKind::BoolLiteral){
+            if(expr.lhs->kind != ExprKind::IntegerLiteral && expr.lhs->kind != ExprKind::FloatLiteral && expr.lhs->kind != ExprKind::DoubleLiteral && expr.lhs->kind != ExprKind::HalfLiteral && expr.lhs->kind != ExprKind::BoolLiteral){
                 const TypeRef* lhsTypeRef = nullptr;
                 const MStringView lhsBase = m_checker.inferExprBaseType(ownerClass, method, *expr.lhs, scope, &lhsTypeRef);
                 const MStringView opSym = OperatorSemantics::MapTokenTypeToOperatorSymbol(expr.op);
@@ -865,7 +878,7 @@ void ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const Metho
         if(!expr.lhs)
             break;
         const b8 isAssign = OperatorSemantics::IsCompoundOrSimpleAssignment(expr.op);
-        if(!isAssign && (expr.lhs->kind == ExprKind::IntegerLiteral || expr.lhs->kind == ExprKind::FloatLiteral || expr.lhs->kind == ExprKind::DoubleLiteral || expr.lhs->kind == ExprKind::BoolLiteral))
+        if(!isAssign && (expr.lhs->kind == ExprKind::IntegerLiteral || expr.lhs->kind == ExprKind::FloatLiteral || expr.lhs->kind == ExprKind::DoubleLiteral || expr.lhs->kind == ExprKind::HalfLiteral || expr.lhs->kind == ExprKind::BoolLiteral))
             break;
 
         const TypeRef* lhsTypeRef = nullptr;
@@ -2088,6 +2101,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                         case StmtKind::ParallelForIndex:
                         case StmtKind::ParallelBlock:
                         case StmtKind::ParallelCall:
+                        case StmtKind::GpuFor:
                             abortSynthesis = true;
                             break;
                         case StmtKind::Diagnostic:
@@ -2109,6 +2123,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                             break;
                         case StmtKind::Break:
                         case StmtKind::Continue:
+                        case StmtKind::Discard:
                             break;
                         }
                     };

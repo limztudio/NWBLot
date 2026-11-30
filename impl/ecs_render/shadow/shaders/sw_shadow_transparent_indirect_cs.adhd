@@ -1,0 +1,68 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sw_binding_slots.adhd"
+#include "sw_shadow_heap_resources.adhd"
+#include "sw_shadow_gbuffer.adhd"
+#include "sw_shadow_edge_record.adhd"
+#include "sw_shadow_ray.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<SwShadowHeapPushConstants> g_NwbSwShadowPush;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbSwShadowIndirectTrace(in u32 linearId){
+    RWStructuredBuffer<u32, Std430DataLayout> edgeCounter = NwbHeapShadowWritableUintBuffer(g_NwbSwShadowPush.edgeCounterStorageSlot);
+    if(linearId >= edgeCounter[s_ShaderSwShadowEdgeCounterTrace])
+        return;
+
+    const RWStructuredBuffer<u32, Std430DataLayout> edgeList = NwbHeapShadowWritableUintBuffer(g_NwbSwShadowPush.edgeListStorageSlot);
+    const u32 base = linearId * s_ShaderSwShadowEdgeRecordWords;
+    const u32x2u pixel = NwbSwShadowUnpackPixel(edgeList[base]);
+    const u32 lightIndex = edgeList[base + 1u];
+    const NwbSceneLight light = NwbSwShadowSceneLights(g_NwbSwShadowPush.deferredResourcesHeapSlot)[lightIndex];
+    const u32 slot = cast<u32>(light.params.z);
+    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+    const VectorSingle worldPosition = NwbSwShadowLoadWorldPosition(g_NwbSwShadowPush.deferredResourcesHeapSlot, texel);
+    const VectorSingle normal = NwbSwShadowLoadNormal(g_NwbSwShadowPush.deferredResourcesHeapSlot, texel);
+    const VectorHalf transmittance = NwbSwShadowLightVisible<s_ShaderSwShadowOccluderTransparent, false>(
+        g_NwbSwShadowPush.materialContextSlotsHeapSlot,
+        g_NwbSwShadowPush.instanceCount,
+        worldPosition,
+        normal,
+        light,
+        f32x2u(0.0f, 0.0f)
+    );
+
+    RWTexture2DArray<f32x4> visibility = NwbHeapStorageImage2DArrayFloat4(g_NwbSwShadowPush.visibilityStorageSlot);
+    const VectorSingle opaqueSample = VectorSingle(visibility[u32x3u(pixel.x, pixel.y, slot)]);
+    const VectorHalf opaqueMask = VectorHalf(cast<f16>(opaqueSample.x), cast<f16>(opaqueSample.y), cast<f16>(opaqueSample.z), 0.0h);
+    const VectorHalf combined = opaqueMask * transmittance;
+    visibility[u32x3u(pixel.x, pixel.y, slot)] = f32x4(
+        cast<f32>(combined.x),
+        cast<f32>(combined.y),
+        cast<f32>(combined.z),
+        1.0f
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+void main([semantic("SV_GroupID")] in u32x3u groupID, [semantic("SV_GroupIndex")] in u32 groupIndex){
+    NwbSwShadowIndirectTrace(groupID.x * g_NwbSwShadowPush.traceGroupSize + groupIndex);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

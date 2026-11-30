@@ -8,6 +8,7 @@
 
 #include "type_checker.h"
 #include "constructor_argument_checker.h"
+#include "gpu_partition_analyzer.h"
 
 #include "type_comparator.h"
 #include "type_layout_analyzer.h"
@@ -500,6 +501,10 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
                     reportError(errors, p.span, "SIMD memory-layout type cannot be used as a parameter; use 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble' instead");
                     ok = false;
                 }
+                if(p.isRowMajor && !SymbolTable::IsSimdMatrixType(paramBase) && !FindTemplateParam(enclosingClass, &method, p.type->name)){
+                    reportError(errors, p.span, "'[row_major]' requires a matrix type");
+                    ok = false;
+                }
             }
         }
         if(!method.hasBody && !method.isExtern && !p.name.empty()){
@@ -508,6 +513,42 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
                     reportError(errors, p.span, "duplicate parameter name");
                     ok = false;
                     break;
+                }
+            }
+        }
+    }
+    if(method.isGpuKernel){
+        if(enclosingClass || !method.ownerClassName.empty()){
+            reportError(errors, method.span, "'[gpu_kernel]' is only permitted on free functions");
+            ok = false;
+        }
+        if(!method.templateParams.empty()){
+            reportError(errors, method.span, "'[gpu_kernel]' cannot declare template parameters");
+            ok = false;
+        }
+        if(method.hasDefaultArgs || method.isVariadic){
+            reportError(errors, method.span, "'[gpu_kernel]' cannot use default or variadic arguments");
+            ok = false;
+        }
+        const MStringView retBase = method.returnType ? m_symbols.resolveBaseTypeName(method.returnType->name) : MStringView{};
+        if(method.returnsReference || (method.returnType && retBase != "void")){
+            reportError(errors, method.span, "'[gpu_kernel]' must return 'void'");
+            ok = false;
+        }
+        for(const ParamDecl& p : method.params){
+            if(p.retainsBorrow || p.forwardsArgument || p.copiesArgument){
+                reportError(errors, p.span, "'[gpu_kernel]' parameters cannot use 'borrow', 'forward', or 'copy'");
+                ok = false;
+            }
+            if(!p.shaderSemantic.empty() || p.hasVkLocation || p.isShaderPayload || p.shaderInterpolationMask != 0u || p.isRowMajor){
+                reportError(errors, p.span, "'[gpu_kernel]' parameters cannot use low-level shader IO attributes");
+                ok = false;
+            }
+            if(p.type){
+                MStringView gpuParamErr;
+                if(!GpuPartitionAnalyzer::IsValidGpuKernelParam(*p.type, p.mode, m_symbols, gpuParamErr)){
+                    reportError(errors, p.span, gpuParamErr);
+                    ok = false;
                 }
             }
         }
@@ -723,10 +764,6 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
     if(!classDecl.subsystemTypeName.empty()){
         if(classDecl.isSerialize || !classDecl.assetTypeName.empty() || !classDecl.componentTypeName.empty() || !classDecl.templateParams.empty() || !classDecl.implementedInterfaces.empty() || !classDecl.methods.empty()){
             reportError(errors, classDecl.span, "'[subsystem(\"...\")]' class may only declare 'public' AssetRef<T> or Vector<AssetRef<T>> fields");
-            ok = false;
-        }
-        if(classDecl.fields.empty()){
-            reportError(errors, classDecl.span, "'[subsystem(\"...\")]' class must declare at least one asset field");
             ok = false;
         }
         for(const FieldDecl* field : classDecl.fields){
@@ -964,6 +1001,10 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     reportError(errors, field->span, "class member cannot hold SIMD calculation type ('VectorSingle', 'VectorDouble', 'MatrixSingle', 'MatrixDouble'); use memory-layout types instead");
                     ok = false;
                 }
+                if(field->isRowMajor && !SymbolTable::IsSimdMatrixType(baseFieldType) && !FindTemplateParam(&classDecl, nullptr, field->type->name)){
+                    reportError(errors, field->span, "'[row_major]' requires a matrix type");
+                    ok = false;
+                }
             }
         }
         const TypeRef* unwrappedFieldType = field->type ? m_symbols.unwrapTypeAlias(field->type) : nullptr;
@@ -1053,6 +1094,147 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
         if(!checkMethodBody(&classDecl, *m, errors))
             ok = false;
         m_recordGlobalHeaders = prevRecordHeaders;
+    }
+
+    if(classDecl.isGpuPipeline){
+        if(!classDecl.fields.empty()){
+            reportError(errors, classDecl.fields[0]->span, "'[gpu_pipeline]' class cannot declare fields; pass parameters to stage methods");
+            ok = false;
+        }
+        MVector<MStringView> seenStages(m_arena);
+        const MethodDecl* vsMethod = nullptr;
+        const MethodDecl* msMethod = nullptr;
+        const MethodDecl* fsMethod = nullptr;
+        struct SeenPushParam{
+            const ParamDecl* param;
+        };
+        MVector<SeenPushParam> seenPushParams(m_arena);
+
+        for(const MethodDecl* m : classDecl.methods){
+            if(!m)
+                continue;
+            if(m->isConstructor || m->isDestructor || m->isOperator || !m->templateParams.empty()){
+                reportError(errors, m->span, "'[gpu_pipeline]' cannot declare constructors, destructors, operators, or template methods");
+                ok = false;
+                continue;
+            }
+            if(m->access != AccessSpecifier::Public)
+                continue;
+            if(!SymbolTable::IsValidShaderStageName(m->name)){
+                reportError(errors, m->span, "'public' method in '[gpu_pipeline]' must be a shader stage name ('vertex', 'fragment', 'mesh', 'amplification', 'compute', etc.)");
+                ok = false;
+                continue;
+            }
+            if(ContainsStringView(seenStages, m->name)){
+                reportError(errors, m->span, "duplicate shader stage method in '[gpu_pipeline]'");
+                ok = false;
+                continue;
+            }
+            seenStages.push_back(m->name);
+            if(m->name == "vertex")
+                vsMethod = m;
+            else if(m->name == "mesh")
+                msMethod = m;
+            else if(m->name == "fragment")
+                fsMethod = m;
+
+            for(usize pi = 0u; pi < m->params.size(); ++pi){
+                const ParamDecl& p = m->params[pi];
+                if(GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(classDecl, *m, pi, p, m_symbols))
+                    continue;
+                if(!p.type)
+                    continue;
+                MStringView gpuParamErr;
+                if(!GpuPartitionAnalyzer::IsValidGpuKernelParam(*p.type, p.mode, m_symbols, gpuParamErr)){
+                    reportError(errors, p.span, gpuParamErr);
+                    ok = false;
+                    continue;
+                }
+                const SeenPushParam* prevPush = nullptr;
+                for(const SeenPushParam& existing : seenPushParams){
+                    if(existing.param->name == p.name){
+                        prevPush = &existing;
+                        break;
+                    }
+                }
+                if(prevPush){
+                    if(prevPush->param->mode != p.mode || !TypeComparator(m_symbols).areEquivalent(prevPush->param->type, p.type)){
+                        reportError(errors, p.span, "shared parameter across '[gpu_pipeline]' stages must have matching 'in'/'mut' mode and type");
+                        ok = false;
+                    }
+                }
+                else{
+                    seenPushParams.push_back(SeenPushParam{ &p });
+                }
+            }
+        }
+
+        if(seenStages.empty()){
+            reportError(errors, classDecl.span, "'[gpu_pipeline]' must define at least one 'public' shader stage method");
+            ok = false;
+        }
+
+        if(vsMethod){
+            if(!vsMethod->params.empty() && vsMethod->params[0].type && vsMethod->params[0].mode == ParamPassingMode::In
+                && GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(classDecl, *vsMethod, 0u, vsMethod->params[0], m_symbols)
+                && vsMethod->params[0].shaderSemantic.empty()){
+                const TypeRef* inUnwrapped = m_symbols.unwrapTypeAlias(vsMethod->params[0].type);
+                const MStringView inBase = m_symbols.resolveBaseTypeName(inUnwrapped ? inUnwrapped->name : vsMethod->params[0].type->name);
+                if(ClassDecl* inCls = m_symbols.findClass(inBase); inCls && !inCls->isExtern && !inCls->isGpuPipeline)
+                    inCls->isGpuStageIo = true;
+            }
+            const TypeRef* vsRetUnwrapped = vsMethod->returnType ? m_symbols.unwrapTypeAlias(vsMethod->returnType) : nullptr;
+            const MStringView vsRetBase = vsRetUnwrapped ? m_symbols.resolveBaseTypeName(vsRetUnwrapped->name) : MStringView{};
+            ClassDecl* vsOutCls = !vsRetBase.empty() ? m_symbols.findClass(vsRetBase) : nullptr;
+            if(!vsOutCls || vsOutCls->isExtern || vsOutCls->isGpuPipeline){
+                reportError(errors, vsMethod->span, "'vertex' stage in '[gpu_pipeline]' must return a stage output class");
+                ok = false;
+            }
+            else{
+                vsOutCls->isGpuStageIo = true;
+                if(fsMethod){
+                    const TypeRef* fsInUnwrapped = (!fsMethod->params.empty() && fsMethod->params[0].type) ? m_symbols.unwrapTypeAlias(fsMethod->params[0].type) : nullptr;
+                    const MStringView fsInBase = fsInUnwrapped ? m_symbols.resolveBaseTypeName(fsInUnwrapped->name) : MStringView{};
+                    if(fsMethod->params.empty() || fsMethod->params[0].mode != ParamPassingMode::In || fsInBase != vsOutCls->name){
+                        reportError(errors, fsMethod->span, "'fragment' stage first parameter must match the 'in' output class returned by 'vertex'");
+                        ok = false;
+                    }
+                }
+            }
+        }
+        else if(msMethod){
+            const TypeRef* meshVertType = nullptr;
+            for(const ParamDecl& p : msMethod->params){
+                if(!p.type)
+                    continue;
+                const TypeRef* pu = m_symbols.unwrapTypeAlias(p.type);
+                const MStringView pb = pu ? m_symbols.resolveBaseTypeName(pu->name) : MStringView{};
+                if(pb == "OutputVertices" && pu->templateArgs.size() >= 2u && pu->templateArgs[0].type){
+                    meshVertType = m_symbols.unwrapTypeAlias(pu->templateArgs[0].type);
+                    break;
+                }
+            }
+            ClassDecl* meshVertCls = meshVertType ? m_symbols.findClass(m_symbols.resolveBaseTypeName(meshVertType->name)) : nullptr;
+            if(meshVertCls && !meshVertCls->isExtern && !meshVertCls->isGpuPipeline){
+                meshVertCls->isGpuStageIo = true;
+                if(fsMethod){
+                    const TypeRef* fsInUnwrapped = (!fsMethod->params.empty() && fsMethod->params[0].type) ? m_symbols.unwrapTypeAlias(fsMethod->params[0].type) : nullptr;
+                    const MStringView fsInBase = fsInUnwrapped ? m_symbols.resolveBaseTypeName(fsInUnwrapped->name) : MStringView{};
+                    if(fsMethod->params.empty() || fsMethod->params[0].mode != ParamPassingMode::In || fsInBase != meshVertCls->name){
+                        reportError(errors, fsMethod->span, "'fragment' stage first parameter must match 'OutputVertices' vertex class of 'mesh'");
+                        ok = false;
+                    }
+                }
+            }
+        }
+        else if(fsMethod && !fsMethod->params.empty() && fsMethod->params[0].type && fsMethod->params[0].mode == ParamPassingMode::In
+            && GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(classDecl, *fsMethod, 0u, fsMethod->params[0], m_symbols)
+            && fsMethod->params[0].shaderSemantic.empty()){
+            const TypeRef* fsInUnwrapped = m_symbols.unwrapTypeAlias(fsMethod->params[0].type);
+            const MStringView fsInBase = fsInUnwrapped ? m_symbols.resolveBaseTypeName(fsInUnwrapped->name) : MStringView{};
+            if(ClassDecl* fsInCls = m_symbols.findClass(fsInBase); fsInCls && !fsInCls->isExtern && !fsInCls->isGpuPipeline)
+                fsInCls->isGpuStageIo = true;
+        }
     }
 
     return ok;

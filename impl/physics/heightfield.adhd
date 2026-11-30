@@ -521,30 +521,7 @@ void ExtractHeightfieldCellTriangle(
     mut VectorSingle outV1,
     mut VectorSingle outV2
 ){
-    if(!flipDiag){
-        if(ti == 0u){
-            outV0 = v00;
-            outV1 = v01;
-            outV2 = v10;
-        }
-        else{
-            outV0 = v10;
-            outV1 = v01;
-            outV2 = v11;
-        }
-    }
-    else{
-        if(ti == 0u){
-            outV0 = v00;
-            outV1 = v01;
-            outV2 = v11;
-        }
-        else{
-            outV0 = v00;
-            outV1 = v11;
-            outV2 = v10;
-        }
-    }
+    NwbPhysicsHfExtractTriangle(flipDiag, cast<u32>(ti), v00, v10, v01, v11, outV0, outV1, outV2);
 }
 
 b8 IsHeightfieldBlockOverlappingY(
@@ -1765,11 +1742,11 @@ b8 LoadHeightfieldCellVertices(
 }
 
 VectorSingle ComputeHeightfieldTriNormal(in VectorSingle p0, in VectorSingle p1, in VectorSingle p2){
-    return SafeNormalizeVec3(Cross(VectorSingle(p1 - p0, 0.0f), VectorSingle(p2 - p0, 0.0f)), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    return NwbPhysicsHfTriNormal(p0, p1, p2);
 }
 
 b8 IsHeightfieldDihedralSmooth(in VectorSingle nA, in VectorSingle edgePt, in VectorSingle oppPtB, in VectorSingle nB){
-    return Vector3Dot(nA, nB).x >= 0.999f || Vector3Dot(nA, VectorSingle(oppPtB - edgePt, 0.0f)).x > 1.0e-5f;
+    return NwbPhysicsHfDihedralSmooth(nA, edgePt, oppPtB, nB);
 }
 
 b8 IsHeightfieldGridVertexSmooth(in HeightfieldShape hf, in u32 vx, in u32 vz){

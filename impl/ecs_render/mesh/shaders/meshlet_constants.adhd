@@ -1,0 +1,49 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_MESH_SHADER_GROUP_SIZE_X
+const u32 s_MeshShaderGroupSizeX = 128u;
+#else
+const u32 s_MeshShaderGroupSizeX = NWB_MESH_SHADER_GROUP_SIZE_X;
+#endif
+
+const u32 s_MeshShaderMaxVertices = 96u;
+const u32 s_MeshShaderMaxTriangles = 126u;
+
+const u32 s_MeshletBoundsStride = 20u;
+const u32 s_MeshletBoundsSphereByteOffset = 0u;
+const u32 s_MeshletBoundsConeByteOffset = 16u;
+const u32 s_MeshletConeFlagEnabled = 1u;
+const u32 s_MeshletCountMask = 0xffu;
+const u32 s_MeshletPrimitiveCountShift = 8u;
+const u32 s_MeshletPositionCountShift = 16u;
+const u32 s_MeshletAttributeCountShift = 24u;
+const u32 s_MeshletConeAxisXShift = 0u;
+const u32 s_MeshletConeAxisYShift = 8u;
+const u32 s_MeshletConeCutoffShift = 16u;
+const u32 s_MeshletConeFlagShift = 24u;
+const u32 s_MeshMissingStreamIndex = 0xffffffffu;
+const u32 s_MeshletPackedByteBits = 8u;
+const u32 s_MeshletPackedByteMask = 0xffu;
+const f32 s_MeshletUnorm8Max = 255.0f;
+const f32 s_MeshletUnorm8RoundingBias = 0.5f;
+const u32 s_MeshletPackedWordByteMask = 0x3u;
+const u32 s_MeshletPackedHalfwordBits = 16u;
+const u32 s_MeshletPackedHalfwordMask = 0xffffu;
+const u32 s_MeshletTriangleIndexCount = 3u;
+const u32 s_MeshletConeAxisFallback = 0x8080u;
+const f32 s_MeshletConeAxisLengthEpsilon = 0.000001f;
+const u32 s_MeshletRefWidthU8 = 0u;
+const u32 s_MeshletRefWidthU16 = 1u;
+const u32 s_MeshletRefEncodingWidthMask = 0x3u;
+const u32 s_MeshletRefEncodingPositionShift = 0u;
+const u32 s_MeshletRefEncodingSkinShift = 2u;
+const u32 s_MeshletRefEncodingNormalShift = 4u;
+const u32 s_MeshletRefEncodingTangentShift = 6u;
+const u32 s_MeshletRefEncodingUv0Shift = 8u;
+const u32 s_MeshletRefEncodingColorShift = 10u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

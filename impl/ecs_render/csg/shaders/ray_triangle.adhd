@@ -1,0 +1,334 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "ray_constants.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbCsgRayTriangleIntersection{
+    public u32 failure = 0u;
+    public b8 hit = false;
+    public b8 owned = false;
+    public f32 distance = 0.0f;
+    public f32x2u barycentrics = f32x2u(0.0f);
+    public i32 windingDelta = 0;
+}
+
+class NwbCsgWoopRay{
+    public f32x3u origin = f32x3u(0.0f);
+    public f32x2u shear = f32x2u(0.0f);
+    public f32 dirZ = 1.0f;
+    public u32 x = 0u;
+    public u32 y = 1u;
+    public u32 z = 2u;
+    public b8 validRay = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32x3u NwbCsgRayExactProduct(in f32 first, in f32 second){
+    const u32 a = AsUInt(first) & s_FloatMagnitudeBitsMask;
+    const u32 b = AsUInt(second) & s_FloatMagnitudeBitsMask;
+    u32 aImplicit = 0u;
+    if(a >= s_FloatMinNormalBits)
+        aImplicit = s_FloatMinNormalBits;
+    u32 bImplicit = 0u;
+    if(b >= s_FloatMinNormalBits)
+        bImplicit = s_FloatMinNormalBits;
+    const u32 aMantissa = (a & 0x7fffffu) | aImplicit;
+    const u32 bMantissa = (b & 0x7fffffu) | bImplicit;
+    if(aMantissa == 0u || bMantissa == 0u)
+        return u32x3u(0u);
+
+    const u32 aLow = aMantissa & s_HalfBitsMask;
+    const u32 bLow = bMantissa & s_HalfBitsMask;
+    const u32 middle = (aMantissa >> s_HalfBitCount) * bLow + aLow * (bMantissa >> s_HalfBitCount);
+    const u32 low = aLow * bLow;
+    const u32 sum = low + (middle << s_HalfBitCount);
+    u32 carry = 0u;
+    if(sum < low)
+        carry = 1u;
+    const u32 high = (aMantissa >> s_HalfBitCount) * (bMantissa >> s_HalfBitCount) + (middle >> s_HalfBitCount) + carry;
+    u32 leading = 0u;
+    if(high != 0u)
+        leading = 32u + cast<u32>(FloorLog2(high));
+    else
+        leading = cast<u32>(FloorLog2(sum));
+    const u32 shift = 47u - leading;
+    u32 normalizedHigh = 0u;
+    if(shift == 0u)
+        normalizedHigh = high;
+    else if(shift < 32u)
+        normalizedHigh = (high << shift) | (sum >> (32u - shift));
+    else
+        normalizedHigh = sum << (shift - 32u);
+    u32 normalizedLow = 0u;
+    if(shift < 32u)
+        normalizedLow = sum << shift;
+    return u32x3u(normalizedLow, normalizedHigh, Max(a >> s_FloatMantissaBitCount, 1u) + Max(b >> s_FloatMantissaBitCount, 1u) + leading);
+}
+
+i32 NwbCsgRayEdgeSign(in f32x2u first, in f32x2u second){
+    const f32 left = first.x * second.y;
+    const f32 right = first.y * second.x;
+    const f32 edge = left - right;
+    const f32 error = 0.00000095367431640625f * (Abs(left) + Abs(right));
+    if(IsFinite(edge) && Abs(edge) > Max(error, AsFloat(s_FloatMinNormalBits))){
+        if(edge > 0.0f)
+            return 1;
+        return -1;
+    }
+
+    const u32x3u a = NwbCsgRayExactProduct(first.x, second.y);
+    const u32x3u b = NwbCsgRayExactProduct(first.y, second.x);
+    const b8 aNegative = ((AsUInt(first.x) ^ AsUInt(second.y)) >> 31u) != 0u;
+    const b8 bNegative = ((AsUInt(first.y) ^ AsUInt(second.x)) >> 31u) != 0u;
+    if(a.z == 0u){
+        if(b.z == 0u)
+            return 0;
+        if(bNegative)
+            return 1;
+        return -1;
+    }
+    if(b.z == 0u || aNegative != bNegative){
+        if(aNegative)
+            return -1;
+        return 1;
+    }
+    if(a.x == b.x && a.y == b.y && a.z == b.z)
+        return 0;
+    const b8 greater = a.z > b.z || (a.z == b.z && (a.y > b.y || (a.y == b.y && a.x > b.x)));
+    if(greater != aNegative)
+        return 1;
+    return -1;
+}
+
+b8 NwbCsgRayOwnsEdge(in f32x2u first, in f32x2u second, in i32 orientation){
+    f32x2u a = second;
+    f32x2u b = first;
+    if(orientation > 0){
+        a = first;
+        b = second;
+    }
+    return a.y < b.y || (a.y == b.y && a.x > b.x);
+}
+
+f32 NwbCsgRayEdgeMagnitude(in f32x2u first, in f32x2u second){
+    const f32 product = first.y * second.x;
+    return Abs(Fma(first.x, second.y, -product) + Fma(-first.y, second.x, product));
+}
+
+u32x2u NwbCsgRayShiftProduct(in u32x3u product, in u32 exponent){
+    const u32 low = product.x << 15u;
+    const u32 high = (product.y << 15u) | (product.x >> 17u);
+    const u32 shift = exponent - product.z;
+    if(shift >= 64u || product.z == 0u)
+        return u32x2u(0u);
+    if(shift == 0u)
+        return u32x2u(low, high);
+    if(shift >= 32u)
+        return u32x2u(high >> (shift - 32u), 0u);
+    return u32x2u((low >> shift) | (high << (32u - shift)), high >> shift);
+}
+
+f32x2u NwbCsgRayExactEdgeMagnitude(in f32x2u first, in f32x2u second){
+    const u32x3u a = NwbCsgRayExactProduct(first.x, second.y);
+    const u32x3u b = NwbCsgRayExactProduct(first.y, second.x);
+    const u32 exponent = Max(a.z, b.z);
+    const u32x2u x = NwbCsgRayShiftProduct(a, exponent);
+    const u32x2u y = NwbCsgRayShiftProduct(b, exponent);
+    u32x2u magnitude = u32x2u(0u);
+    if(((AsUInt(first.x) ^ AsUInt(second.y) ^ AsUInt(first.y) ^ AsUInt(second.x)) >> 31u) != 0u){
+        magnitude.x = x.x + y.x;
+        u32 carry = 0u;
+        if(magnitude.x < x.x)
+            carry = 1u;
+        magnitude.y = x.y + y.y + carry;
+    }
+    else{
+        const b8 greater = x.y > y.y || (x.y == y.y && x.x >= y.x);
+        u32x2u large = y;
+        u32x2u small = x;
+        if(greater){
+            large = x;
+            small = y;
+        }
+        magnitude.x = large.x - small.x;
+        u32 borrow = 0u;
+        if(large.x < small.x)
+            borrow = 1u;
+        magnitude.y = large.y - small.y - borrow;
+    }
+    const f32 value = cast<f32>(magnitude.y) + cast<f32>(magnitude.x) * 0.00000000023283064365386962890625f;
+    f32 resultExponent = 0.0f;
+    if(value != 0.0f)
+        resultExponent = cast<f32>(exponent);
+    return f32x2u(value, resultExponent);
+}
+
+f32 NwbCsgRayEdgeDistance(in VectorSingle first, in VectorSingle second, in f32 direction){
+    const b8 ordered = first.x < second.x || (first.x == second.x && (first.y < second.y || (first.y == second.y && first.z <= second.z)));
+    VectorSingle a = VectorSingle(second.xyz, 0.0f);
+    VectorSingle b = VectorSingle(first.xyz, 0.0f);
+    if(ordered){
+        a = VectorSingle(first.xyz, 0.0f);
+        b = VectorSingle(second.xyz, 0.0f);
+    }
+    const f32 deltaX = b.x - a.x;
+    const f32 deltaY = b.y - a.y;
+    f32 weight = -a.y / deltaY;
+    if(Abs(deltaX) >= Abs(deltaY))
+        weight = -a.x / deltaX;
+    return Fma(weight, b.z - a.z, a.z) / direction;
+}
+
+NwbCsgWoopRay NwbCsgMakeWoopRay(in VectorSingle origin, in VectorSingle direction){
+    NwbCsgWoopRay woop;
+    woop.origin = origin.xyz;
+    woop.validRay = IsFinite(VectorSingle(origin.xyz, 0.0f))
+        && IsFinite(VectorSingle(direction.xyz, 0.0f))
+        && (direction.x != 0.0f || direction.y != 0.0f || direction.z != 0.0f);
+    if(!woop.validRay)
+        return woop;
+
+    const VectorSingle absoluteDirection = Abs(VectorSingle(direction.xyz, 0.0f));
+    u32 z = 2u;
+    if(absoluteDirection.x > absoluteDirection.y){
+        if(absoluteDirection.x > absoluteDirection.z)
+            z = 0u;
+    }
+    else if(absoluteDirection.y > absoluteDirection.z){
+        z = 1u;
+    }
+    u32 x = (z + 1u) % 3u;
+    u32 y = (z + 2u) % 3u;
+    if(direction[z] < 0.0f){
+        x = (z + 2u) % 3u;
+        y = (z + 1u) % 3u;
+    }
+    woop.x = x;
+    woop.y = y;
+    woop.z = z;
+    woop.dirZ = direction[z];
+    woop.shear = f32x2u(direction[x] / woop.dirZ, direction[y] / woop.dirZ);
+    return woop;
+}
+
+NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop(in VectorSingle v0, in VectorSingle v1, in VectorSingle v2, in NwbCsgWoopRay woop, in b8 closed){
+    NwbCsgRayTriangleIntersection result;
+    const VectorSingle edge0 = VectorSingle(v1.xyz, 0.0f) - VectorSingle(v0.xyz, 0.0f);
+    const VectorSingle edge1 = VectorSingle(v2.xyz, 0.0f) - VectorSingle(v0.xyz, 0.0f);
+    const VectorSingle magnitude = Max(Abs(edge0), Abs(edge1));
+    const f32 edgeScale = Max(magnitude.x, Max(magnitude.y, magnitude.z));
+    if(!IsFinite(edge0) || !IsFinite(edge1) || !woop.validRay || !IsFinite(edgeScale)){
+        result.failure = s_ShaderCsgRayFailureTopology;
+        return result;
+    }
+    const VectorSingle scaledCross = Cross((edge0 / edgeScale).xyz, (edge1 / edgeScale).xyz);
+    if(edgeScale == 0.0f || (scaledCross.x == 0.0f && scaledCross.y == 0.0f && scaledCross.z == 0.0f)){
+        if(closed)
+            result.failure = s_ShaderCsgRayFailureTopology;
+        return result;
+    }
+
+    const u32 x = woop.x;
+    const u32 y = woop.y;
+    const u32 z = woop.z;
+    const VectorSingle woopOrigin = VectorSingle(woop.origin, 0.0f);
+    const VectorSingle a = VectorSingle(v0.xyz, 0.0f) - woopOrigin;
+    const VectorSingle b = VectorSingle(v1.xyz, 0.0f) - woopOrigin;
+    const VectorSingle c = VectorSingle(v2.xyz, 0.0f) - woopOrigin;
+    const VectorSingle p0 = VectorSingle(Fma(-woop.shear.x, a[z], a[x]), Fma(-woop.shear.y, a[z], a[y]), a[z], 0.0f);
+    const VectorSingle p1 = VectorSingle(Fma(-woop.shear.x, b[z], b[x]), Fma(-woop.shear.y, b[z], b[y]), b[z], 0.0f);
+    const VectorSingle p2 = VectorSingle(Fma(-woop.shear.x, c[z], c[x]), Fma(-woop.shear.y, c[z], c[y]), c[z], 0.0f);
+    if(!IsFinite(p0) || !IsFinite(p1) || !IsFinite(p2)){
+        result.failure = s_ShaderCsgRayFailureTopology;
+        return result;
+    }
+
+    const i32 sign0 = NwbCsgRayEdgeSign(f32x2u(p1.x, p1.y), f32x2u(p2.x, p2.y));
+    const i32 sign1 = NwbCsgRayEdgeSign(f32x2u(p2.x, p2.y), f32x2u(p0.x, p0.y));
+    const i32 sign2 = NwbCsgRayEdgeSign(f32x2u(p0.x, p0.y), f32x2u(p1.x, p1.y));
+    const b8 anyNeg = sign0 < 0 || sign1 < 0 || sign2 < 0;
+    const b8 anyPos = sign0 > 0 || sign1 > 0 || sign2 > 0;
+    if((anyNeg && anyPos) || (sign0 == 0 && sign1 == 0 && sign2 == 0))
+        return result;
+
+    i32 orientation = -1;
+    if(anyPos)
+        orientation = 1;
+    result.owned = !closed || (
+        (sign0 != 0 || NwbCsgRayOwnsEdge(f32x2u(p1.x, p1.y), f32x2u(p2.x, p2.y), orientation))
+        && (sign1 != 0 || NwbCsgRayOwnsEdge(f32x2u(p2.x, p2.y), f32x2u(p0.x, p0.y), orientation))
+        && (sign2 != 0 || NwbCsgRayOwnsEdge(f32x2u(p0.x, p0.y), f32x2u(p1.x, p1.y), orientation))
+    );
+
+    const VectorSingle projectedMagnitude = Max(Abs(VectorSingle(p0.x, p0.y, 0.0f, 0.0f)), Max(Abs(VectorSingle(p1.x, p1.y, 0.0f, 0.0f)), Abs(VectorSingle(p2.x, p2.y, 0.0f, 0.0f))));
+    const f32 scale = AsFloat(Max(AsUInt(Max(projectedMagnitude.x, projectedMagnitude.y)) & 0x7f800000u, s_FloatMinNormalBits));
+    const f32x2u q0 = f32x2u(p0.x / scale, p0.y / scale);
+    const f32x2u q1 = f32x2u(p1.x / scale, p1.y / scale);
+    const f32x2u q2 = f32x2u(p2.x / scale, p2.y / scale);
+    f32 w0 = 0.0f;
+    if(sign0 != 0)
+        w0 = NwbCsgRayEdgeMagnitude(q1, q2);
+    f32 w1 = 0.0f;
+    if(sign1 != 0)
+        w1 = NwbCsgRayEdgeMagnitude(q2, q0);
+    f32 w2 = 0.0f;
+    if(sign2 != 0)
+        w2 = NwbCsgRayEdgeMagnitude(q0, q1);
+
+    if((sign0 != 0 && w0 == 0.0f) || (sign1 != 0 && w1 == 0.0f) || (sign2 != 0 && w2 == 0.0f)){
+        const f32x2u e0 = NwbCsgRayExactEdgeMagnitude(f32x2u(p1.x, p1.y), f32x2u(p2.x, p2.y));
+        const f32x2u e1 = NwbCsgRayExactEdgeMagnitude(f32x2u(p2.x, p2.y), f32x2u(p0.x, p0.y));
+        const f32x2u e2 = NwbCsgRayExactEdgeMagnitude(f32x2u(p0.x, p0.y), f32x2u(p1.x, p1.y));
+        const f32 exponent = Max(e0.y, Max(e1.y, e2.y));
+        w0 = LdExp(e0.x, cast<i32>(e0.y - exponent));
+        w1 = LdExp(e1.x, cast<i32>(e1.y - exponent));
+        w2 = LdExp(e2.x, cast<i32>(e2.y - exponent));
+    }
+
+    const f32 determinant = w0 + w1 + w2;
+    f32 distance = 0.0f;
+    if(sign1 == 0 && sign2 == 0)
+        distance = p0.z / woop.dirZ;
+    else if(sign2 == 0 && sign0 == 0)
+        distance = p1.z / woop.dirZ;
+    else if(sign0 == 0 && sign1 == 0)
+        distance = p2.z / woop.dirZ;
+    else if(sign0 == 0)
+        distance = NwbCsgRayEdgeDistance(p1, p2, woop.dirZ);
+    else if(sign1 == 0)
+        distance = NwbCsgRayEdgeDistance(p2, p0, woop.dirZ);
+    else if(sign2 == 0)
+        distance = NwbCsgRayEdgeDistance(p0, p1, woop.dirZ);
+    else
+        distance = Dot((VectorSingle(w0, w1, w2, 0.0f) / determinant).xyz, VectorSingle(p0.z, p1.z, p2.z, 0.0f).xyz) / woop.dirZ;
+
+    if(determinant == 0.0f || !IsFinite(determinant) || !IsFinite(distance)){
+        result.failure = s_ShaderCsgRayFailureTopology;
+        return result;
+    }
+    if(distance <= 0.0f)
+        return result;
+
+    result.hit = true;
+    result.distance = distance;
+    result.barycentrics = f32x2u(w1 / determinant, w2 / determinant);
+    result.windingDelta = -orientation;
+    return result;
+}
+
+NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersection(in VectorSingle v0, in VectorSingle v1, in VectorSingle v2, in VectorSingle origin, in VectorSingle direction, in b8 closed){
+    return NwbCsgRayTriangleIntersectionWoop(v0, v1, v2, NwbCsgMakeWoopRay(origin, direction), closed);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

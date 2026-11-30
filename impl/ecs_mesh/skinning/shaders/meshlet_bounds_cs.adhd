@@ -1,0 +1,317 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "bindless_resources.adhd"
+#include "constants.adhd"
+#include "impl/ecs_render/mesh/shaders/runtime_bounds_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_SkinnedMeshBoundsRadiusInflation = 1.25f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbSkinnedMeshBoundsPushConstants{
+    public u32x2u payload0 = u32x2u(0u);
+}
+
+[push_constant]
+ConstantBuffer<NwbSkinnedMeshBoundsPushConstants> g_NwbSkinnedMeshBoundsPushConstants;
+
+[groupshared] Array<f32x3u, s_SkinnedMeshBoundsGroupSizeX> g_NwbSkinnedMeshBoundsMin;
+[groupshared] Array<f32x3u, s_SkinnedMeshBoundsGroupSizeX> g_NwbSkinnedMeshBoundsMax;
+[groupshared] Array<f32, s_SkinnedMeshBoundsGroupSizeX> g_NwbSkinnedMeshBoundsRadiusSq;
+[groupshared] Array<f32x3u, s_SkinnedMeshBoundsGroupSizeX> g_NwbSkinnedMeshBoundsAreaNormal;
+[groupshared] Array<f32, s_SkinnedMeshBoundsGroupSizeX> g_NwbSkinnedMeshBoundsConeCutoff;
+[groupshared] Array<u32, s_SkinnedMeshBoundsGroupSizeX> g_NwbSkinnedMeshBoundsValidPositionCount;
+[groupshared] Array<u32, s_SkinnedMeshBoundsGroupSizeX> g_NwbSkinnedMeshBoundsValidFaceNormalCount;
+[groupshared] f32x3u g_NwbSkinnedMeshBoundsCenter;
+[groupshared] f32x3u g_NwbSkinnedMeshBoundsConeAxis;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbSkinnedMeshBoundsMeshletCount(){
+    return g_NwbSkinnedMeshBoundsPushConstants.payload0.x;
+}
+
+u32 NwbSkinnedMeshBoundsLoadPrimitiveIndex(in u32 slot, in u32 primitiveIndex){
+    const u32 word = NwbHeapRawBuffer(slot).Load(primitiveIndex & ~s_MeshletPackedWordByteMask);
+    return (word >> ((primitiveIndex & s_MeshletPackedWordByteMask) * s_MeshletPackedByteBits)) & s_MeshletPackedByteMask;
+}
+
+u32x3u NwbSkinnedMeshBoundsLoadPrimitive(in u32 slot, in NwbMeshletDesc meshlet, in u32 localPrimitiveIndex){
+    const u32 primitiveBase = meshlet.primitiveOffset + localPrimitiveIndex * s_MeshletTriangleIndexCount;
+    return u32x3u(
+        NwbSkinnedMeshBoundsLoadPrimitiveIndex(slot, primitiveBase + 0u),
+        NwbSkinnedMeshBoundsLoadPrimitiveIndex(slot, primitiveBase + 1u),
+        NwbSkinnedMeshBoundsLoadPrimitiveIndex(slot, primitiveBase + 2u)
+    );
+}
+
+b8 NwbSkinnedMeshBoundsLoadLocalPosition(
+    in NwbSkinnedMeshBindlessResources res,
+    in NwbMeshletDesc meshlet,
+    in NwbMeshletRefDecodeInfo decodeInfo,
+    in u32 localPositionIndex,
+    out VectorSingle outPosition
+){
+    const NwbMeshletPositionStreamRef positionRef = NwbMeshletDecodePositionRef(NwbHeapRawBuffer(res.streamSlots1.w), meshlet, decodeInfo, localPositionIndex, true);
+    outPosition = NwbMeshLoadPosition(NwbSkinnedMeshHeapPositions(res.streamSlots0.y)[positionRef.position]);
+    return NwbFiniteFloat3(outPosition);
+}
+
+b8 NwbSkinnedMeshBoundsLoadLocalVertexPosition(
+    in NwbSkinnedMeshBindlessResources res,
+    in NwbMeshletDesc meshlet,
+    in NwbMeshletRefDecodeInfo decodeInfo,
+    in u32 localVertexIndex,
+    out VectorSingle outPosition
+){
+    const NwbMeshletLocalVertexRef localVertexRef = NwbSkinnedMeshHeapLocalVertexRefs(res.streamSlots3.x)[meshlet.localVertexOffset + localVertexIndex];
+    return NwbSkinnedMeshBoundsLoadLocalPosition(res, meshlet, decodeInfo, NwbMeshletLocalDeformedPosition(localVertexRef), outPosition);
+}
+
+b8 NwbSkinnedMeshBoundsFaceNormal(
+    in NwbSkinnedMeshBindlessResources res,
+    in NwbMeshletDesc meshlet,
+    in NwbMeshletRefDecodeInfo decodeInfo,
+    in u32 localPrimitiveIndex,
+    out VectorSingle outFaceNormal
+){
+    const u32x3u localVertices = NwbSkinnedMeshBoundsLoadPrimitive(res.streamSlots3.y, meshlet, localPrimitiveIndex);
+    VectorSingle p0 = VectorSingle(0.0f);
+    VectorSingle p1 = VectorSingle(0.0f);
+    VectorSingle p2 = VectorSingle(0.0f);
+    if(!NwbSkinnedMeshBoundsLoadLocalVertexPosition(res, meshlet, decodeInfo, localVertices.x, p0)
+        || !NwbSkinnedMeshBoundsLoadLocalVertexPosition(res, meshlet, decodeInfo, localVertices.y, p1)
+        || !NwbSkinnedMeshBoundsLoadLocalVertexPosition(res, meshlet, decodeInfo, localVertices.z, p2)
+    ){
+        outFaceNormal = VectorSingle(0.0f);
+        return false;
+    }
+
+    const VectorSingle edge1 = VectorSingle((p1 - p0).xyz, 0.0f);
+    const VectorSingle edge2 = VectorSingle((p2 - p0).xyz, 0.0f);
+    outFaceNormal = Cross(edge1.xyz, edge2.xyz);
+    return NwbValidFrameDirection(outFaceNormal);
+}
+
+void NwbSkinnedMeshBoundsStoreLocalPartial(in NwbSkinnedMeshBindlessResources res, in u32 meshletIndex, in VectorSingle minimum, in VectorSingle maximum, in b8 valid){
+    const u32 byteOffset = meshletIndex * s_RuntimeMeshBoundsByteSize;
+    RWByteAddressBuffer output = NwbSkinnedMeshHeapWritableRawBuffer(res.streamSlots4.x);
+    f32x3u minOut = f32x3u(0.0f);
+    f32x3u maxOut = f32x3u(0.0f);
+    u32 validFlag = 0u;
+    if(valid){
+        minOut = minimum.xyz;
+        maxOut = maximum.xyz;
+        validFlag = s_RuntimeMeshBoundsFlagValid;
+    }
+    output.Store3(byteOffset + s_RuntimeMeshBoundsMinOffset, AsUInt(minOut));
+    output.Store(byteOffset + s_RuntimeMeshBoundsFlagsOffset, validFlag);
+    output.Store3(byteOffset + s_RuntimeMeshBoundsMaxOffset, AsUInt(maxOut));
+    output.Store(byteOffset + s_RuntimeMeshBoundsReservedOffset, 0u);
+}
+
+void NwbSkinnedMeshBoundsStore(in NwbSkinnedMeshBindlessResources res, in u32 meshletIndex, in VectorSingle sphere, in u32 conePacked){
+    const u32 byteOffset = NwbMeshletBoundsByteOffset(meshletIndex);
+    RWByteAddressBuffer output = NwbSkinnedMeshHeapWritableRawBuffer(res.streamSlots3.z);
+    output.Store4(byteOffset + s_MeshletBoundsSphereByteOffset, AsUInt(f32x4(sphere)));
+    output.Store(byteOffset + s_MeshletBoundsConeByteOffset, conePacked);
+}
+
+void NwbSkinnedMeshBoundsReduceMinMax(in u32 groupThreadIndex){
+    GroupMemoryBarrierWithGroupSync();
+    for(u32 stride = s_SkinnedMeshBoundsGroupSizeX >> 1u; stride > 0u; stride >>= 1u){
+        if(groupThreadIndex < stride){
+            const VectorSingle aMin = VectorSingle(g_NwbSkinnedMeshBoundsMin[groupThreadIndex], 0.0f);
+            const VectorSingle bMin = VectorSingle(g_NwbSkinnedMeshBoundsMin[groupThreadIndex + stride], 0.0f);
+            g_NwbSkinnedMeshBoundsMin[groupThreadIndex] = Min(aMin, bMin).xyz;
+
+            const VectorSingle aMax = VectorSingle(g_NwbSkinnedMeshBoundsMax[groupThreadIndex], 0.0f);
+            const VectorSingle bMax = VectorSingle(g_NwbSkinnedMeshBoundsMax[groupThreadIndex + stride], 0.0f);
+            g_NwbSkinnedMeshBoundsMax[groupThreadIndex] = Max(aMax, bMax).xyz;
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+}
+
+void NwbSkinnedMeshBoundsReduceValidPositionCount(in u32 groupThreadIndex){
+    GroupMemoryBarrierWithGroupSync();
+    for(u32 stride = s_SkinnedMeshBoundsGroupSizeX >> 1u; stride > 0u; stride >>= 1u){
+        if(groupThreadIndex < stride)
+            g_NwbSkinnedMeshBoundsValidPositionCount[groupThreadIndex] += g_NwbSkinnedMeshBoundsValidPositionCount[groupThreadIndex + stride];
+        GroupMemoryBarrierWithGroupSync();
+    }
+}
+
+void NwbSkinnedMeshBoundsReduceRadius(in u32 groupThreadIndex){
+    GroupMemoryBarrierWithGroupSync();
+    for(u32 stride = s_SkinnedMeshBoundsGroupSizeX >> 1u; stride > 0u; stride >>= 1u){
+        if(groupThreadIndex < stride)
+            g_NwbSkinnedMeshBoundsRadiusSq[groupThreadIndex] = Max(g_NwbSkinnedMeshBoundsRadiusSq[groupThreadIndex], g_NwbSkinnedMeshBoundsRadiusSq[groupThreadIndex + stride]);
+        GroupMemoryBarrierWithGroupSync();
+    }
+}
+
+void NwbSkinnedMeshBoundsReduceAreaNormal(in u32 groupThreadIndex){
+    GroupMemoryBarrierWithGroupSync();
+    for(u32 stride = s_SkinnedMeshBoundsGroupSizeX >> 1u; stride > 0u; stride >>= 1u){
+        if(groupThreadIndex < stride){
+            const VectorSingle sumNormal = VectorSingle(g_NwbSkinnedMeshBoundsAreaNormal[groupThreadIndex], 0.0f) + VectorSingle(g_NwbSkinnedMeshBoundsAreaNormal[groupThreadIndex + stride], 0.0f);
+            g_NwbSkinnedMeshBoundsAreaNormal[groupThreadIndex] = sumNormal.xyz;
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+}
+
+void NwbSkinnedMeshBoundsReduceValidFaceNormalCount(in u32 groupThreadIndex){
+    GroupMemoryBarrierWithGroupSync();
+    for(u32 stride = s_SkinnedMeshBoundsGroupSizeX >> 1u; stride > 0u; stride >>= 1u){
+        if(groupThreadIndex < stride)
+            g_NwbSkinnedMeshBoundsValidFaceNormalCount[groupThreadIndex] += g_NwbSkinnedMeshBoundsValidFaceNormalCount[groupThreadIndex + stride];
+        GroupMemoryBarrierWithGroupSync();
+    }
+}
+
+void NwbSkinnedMeshBoundsReduceConeCutoff(in u32 groupThreadIndex){
+    GroupMemoryBarrierWithGroupSync();
+    for(u32 stride = s_SkinnedMeshBoundsGroupSizeX >> 1u; stride > 0u; stride >>= 1u){
+        if(groupThreadIndex < stride)
+            g_NwbSkinnedMeshBoundsConeCutoff[groupThreadIndex] = Min(g_NwbSkinnedMeshBoundsConeCutoff[groupThreadIndex], g_NwbSkinnedMeshBoundsConeCutoff[groupThreadIndex + stride]);
+        GroupMemoryBarrierWithGroupSync();
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_SkinnedMeshBoundsGroupSizeX, 1, 1)]
+void main([semantic("SV_GroupThreadID")] in u32x3u groupThreadID, [semantic("SV_GroupID")] in u32x3u groupID){
+    const u32 groupThreadIndex = groupThreadID.x;
+    const u32 meshletIndex = groupID.x;
+    if(meshletIndex >= NwbSkinnedMeshBoundsMeshletCount())
+        return;
+
+    const NwbSkinnedMeshBindlessResources res = NwbSkinnedMeshHeapBindlessResources(g_NwbSkinnedMeshBoundsPushConstants.payload0.y);
+    const NwbMeshletDesc meshlet = NwbSkinnedMeshHeapMeshlets(res.streamSlots1.z)[meshletIndex];
+    const NwbMeshletRefDecodeInfo decodeInfo = NwbMeshletBuildRefDecodeInfo(meshlet);
+    const u32 positionCount = NwbMeshletPositionCount(meshlet);
+    const u32 primitiveCount = NwbMeshletPrimitiveCount(meshlet);
+    if(positionCount == 0u || primitiveCount == 0u){
+        if(groupThreadIndex == 0u){
+            NwbSkinnedMeshBoundsStore(res, meshletIndex, VectorSingle(0.0f), 0u);
+            NwbSkinnedMeshBoundsStoreLocalPartial(res, meshletIndex, VectorSingle(0.0f), VectorSingle(0.0f), false);
+        }
+        return;
+    }
+
+    VectorSingle localMin = VectorSingle(s_FloatMax, s_FloatMax, s_FloatMax, 0.0f);
+    VectorSingle localMax = VectorSingle(-s_FloatMax, -s_FloatMax, -s_FloatMax, 0.0f);
+    u32 localValidPositionCount = 0u;
+    for(u32 localPositionIndex = groupThreadIndex; localPositionIndex < positionCount; localPositionIndex += s_SkinnedMeshBoundsGroupSizeX){
+        VectorSingle position = VectorSingle(0.0f);
+        if(!NwbSkinnedMeshBoundsLoadLocalPosition(res, meshlet, decodeInfo, localPositionIndex, position))
+            continue;
+
+        localMin = Min(localMin, position);
+        localMax = Max(localMax, position);
+        ++localValidPositionCount;
+    }
+    g_NwbSkinnedMeshBoundsMin[groupThreadIndex] = localMin.xyz;
+    g_NwbSkinnedMeshBoundsMax[groupThreadIndex] = localMax.xyz;
+    g_NwbSkinnedMeshBoundsValidPositionCount[groupThreadIndex] = localValidPositionCount;
+    NwbSkinnedMeshBoundsReduceMinMax(groupThreadIndex);
+    NwbSkinnedMeshBoundsReduceValidPositionCount(groupThreadIndex);
+
+    if(groupThreadIndex == 0u){
+        const VectorSingle min0 = VectorSingle(g_NwbSkinnedMeshBoundsMin[0u], 0.0f);
+        const VectorSingle max0 = VectorSingle(g_NwbSkinnedMeshBoundsMax[0u], 0.0f);
+        NwbSkinnedMeshBoundsStoreLocalPartial(res, meshletIndex, min0, max0, g_NwbSkinnedMeshBoundsValidPositionCount[0u] == positionCount);
+    }
+
+    if(g_NwbSkinnedMeshBoundsValidPositionCount[0u] == 0u){
+        if(groupThreadIndex == 0u)
+            NwbSkinnedMeshBoundsStore(res, meshletIndex, VectorSingle(0.0f), 0u);
+        return;
+    }
+
+    if(groupThreadIndex == 0u){
+        const VectorSingle center = (VectorSingle(g_NwbSkinnedMeshBoundsMin[0u], 0.0f) + VectorSingle(g_NwbSkinnedMeshBoundsMax[0u], 0.0f)) * 0.5f;
+        g_NwbSkinnedMeshBoundsCenter = center.xyz;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    const VectorSingle centerVec = VectorSingle(g_NwbSkinnedMeshBoundsCenter, 0.0f);
+    f32 localRadiusSq = 0.0f;
+    for(u32 localPositionIndex = groupThreadIndex; localPositionIndex < positionCount; localPositionIndex += s_SkinnedMeshBoundsGroupSizeX){
+        VectorSingle position = VectorSingle(0.0f);
+        if(!NwbSkinnedMeshBoundsLoadLocalPosition(res, meshlet, decodeInfo, localPositionIndex, position))
+            continue;
+
+        const VectorSingle delta = VectorSingle((position - centerVec).xyz, 0.0f);
+        localRadiusSq = Max(localRadiusSq, Dot(delta.xyz, delta.xyz));
+    }
+    g_NwbSkinnedMeshBoundsRadiusSq[groupThreadIndex] = localRadiusSq;
+    NwbSkinnedMeshBoundsReduceRadius(groupThreadIndex);
+
+    VectorSingle localAreaNormal = VectorSingle(0.0f);
+    u32 localValidFaceNormalCount = 0u;
+    for(u32 localPrimitiveIndex = groupThreadIndex; localPrimitiveIndex < primitiveCount; localPrimitiveIndex += s_SkinnedMeshBoundsGroupSizeX){
+        VectorSingle faceNormal = VectorSingle(0.0f);
+        if(NwbSkinnedMeshBoundsFaceNormal(res, meshlet, decodeInfo, localPrimitiveIndex, faceNormal)){
+            localAreaNormal = localAreaNormal + faceNormal;
+            ++localValidFaceNormalCount;
+        }
+    }
+    g_NwbSkinnedMeshBoundsAreaNormal[groupThreadIndex] = localAreaNormal.xyz;
+    g_NwbSkinnedMeshBoundsValidFaceNormalCount[groupThreadIndex] = localValidFaceNormalCount;
+    NwbSkinnedMeshBoundsReduceAreaNormal(groupThreadIndex);
+    NwbSkinnedMeshBoundsReduceValidFaceNormalCount(groupThreadIndex);
+
+    if(groupThreadIndex == 0u){
+        const VectorSingle coneAxis = NwbSafeNormalize(VectorSingle(g_NwbSkinnedMeshBoundsAreaNormal[0u], 0.0f), VectorSingle(0.0f));
+        g_NwbSkinnedMeshBoundsConeAxis = coneAxis.xyz;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    const VectorSingle sharedConeAxis = VectorSingle(g_NwbSkinnedMeshBoundsConeAxis, 0.0f);
+    f16 localConeCutoff = 1.0h;
+    for(u32 localPrimitiveIndex = groupThreadIndex; localPrimitiveIndex < primitiveCount; localPrimitiveIndex += s_SkinnedMeshBoundsGroupSizeX){
+        VectorSingle areaFaceNormal = VectorSingle(0.0f);
+        if(!NwbSkinnedMeshBoundsFaceNormal(res, meshlet, decodeInfo, localPrimitiveIndex, areaFaceNormal))
+            continue;
+
+        const VectorSingle faceNormal = NwbSafeNormalize(areaFaceNormal, VectorSingle(0.0f));
+        if(NwbValidFrameDirection(faceNormal)){
+            const f16 faceDot = cast<f16>(Dot(sharedConeAxis.xyz, faceNormal.xyz));
+            if(faceDot < localConeCutoff)
+                localConeCutoff = faceDot;
+        }
+    }
+    g_NwbSkinnedMeshBoundsConeCutoff[groupThreadIndex] = cast<f32>(localConeCutoff);
+    NwbSkinnedMeshBoundsReduceConeCutoff(groupThreadIndex);
+
+    if(groupThreadIndex != 0u)
+        return;
+
+    const f32 radius = Sqrt(g_NwbSkinnedMeshBoundsRadiusSq[0u]) * s_SkinnedMeshBoundsRadiusInflation;
+    const f32 coneCutoff = g_NwbSkinnedMeshBoundsConeCutoff[0u];
+    const b8 coneValid = g_NwbSkinnedMeshBoundsValidFaceNormalCount[0u] == primitiveCount && NwbValidFrameDirection(sharedConeAxis) && coneCutoff > 0.0f;
+    u32 conePacked = 0u;
+    if(coneValid)
+        conePacked = NwbMeshPackCone(sharedConeAxis, coneCutoff);
+    NwbSkinnedMeshBoundsStore(res, meshletIndex, VectorSingle(g_NwbSkinnedMeshBoundsCenter, radius), conePacked);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

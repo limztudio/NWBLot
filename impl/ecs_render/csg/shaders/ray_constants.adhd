@@ -1,0 +1,58 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_CSG_RAY_OPTICAL_REUSE
+#define NWB_CSG_RAY_OPTICAL_REUSE 0
+#endif
+#if NWB_CSG_RAY_OPTICAL_REUSE != 0 && NWB_CSG_RAY_OPTICAL_REUSE != 1
+#error NWB_CSG_RAY_OPTICAL_REUSE must be zero or one
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderCsgRayReceiverActive = 1u;
+const u32 s_ShaderCsgRayReceiverUnsupported = 2u;
+const u32 s_ShaderCsgRayShapeUnsupported = 0u;
+const u32 s_ShaderCsgRayShapePlane = 1u;
+const u32 s_ShaderCsgRayShapeBox = 2u;
+const u32 s_ShaderCsgRayShapeSphere = 3u;
+const u32 s_ShaderCsgRayShapeCapsule = 4u;
+const u32 s_ShaderCsgRayMaxCutters = 8u;
+const u32 s_ShaderCsgRayContextBytes = 32u;
+const u32 s_ShaderCsgRayRangeBytes = 16u;
+const u32 s_ShaderCsgRayCutterBytes = 96u;
+const u32 s_ShaderCsgRayInstanceBytes = 96u;
+const u32 s_ShaderCsgRayActiveIndexBytes = 4u;
+const u32 s_ShaderCsgRayLaneBytes = 16u;
+
+const u32 s_ShaderCsgRayContextCutterBaseOffset = 8u;
+const u32 s_ShaderCsgRayContextCutterCountOffset = 12u;
+const u32 s_ShaderCsgRayContextInstanceBaseOffset = 16u;
+const u32 s_ShaderCsgRayContextActiveBaseOffset = 20u;
+const u32 s_ShaderCsgRayContextActiveCountOffset = 24u;
+
+const u32 s_ShaderCsgRayCutterRow0Offset = 16u;
+const u32 s_ShaderCsgRayCutterRow1Offset = 32u;
+const u32 s_ShaderCsgRayCutterRow2Offset = 48u;
+const u32 s_ShaderCsgRayCutterParameter0Offset = 64u;
+const u32 s_ShaderCsgRayInstanceRow1Offset = 16u;
+const u32 s_ShaderCsgRayInstanceRow2Offset = 32u;
+const u32 s_ShaderCsgRayInstanceTailOffset = 48u;
+const u32 s_ShaderCsgRayInstanceLocalMinOffset = 64u;
+
+const u32 s_ShaderCsgRayMembershipWordBits = 32u;
+const u32 s_ShaderCsgRayMembershipWordBytes = 4u;
+const u32 s_ShaderCsgRayCrossingCapacity = 64u;
+const u32 s_ShaderCsgRayInvalidIndex = 0xffffffffu;
+const u32 s_ShaderCsgRayFailureUnsupported = 1u;
+const u32 s_ShaderCsgRayFailureCapacity = 2u;
+const u32 s_ShaderCsgRayFailureTopology = 4u;
+const u32 s_ShaderCsgRayFailureAmbiguousNormal = 8u;
+const u32 s_ShaderCsgRayFailureOpenCapacity = 16u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

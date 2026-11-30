@@ -1,0 +1,87 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "shadow_reproject_merge_binding_slots.adhd"
+#include "shadow_heap_resources.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_SwTransparentStableHistory = 8.0f;
+const f32 s_SwTransparentStableVariance = 0.0001f;
+const f16 s_SwTransparentVarianceRoundingSlack = 0.002h;
+const f32 s_SwTransparentMaxReprojectionMotion = 0.25f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbSwTransparentSamplingReproject(
+    in u32x2u pixel,
+    in u32x2u fullExtent,
+    in u32 receiverFactor,
+    in VectorSingle world,
+    in MatrixSingle previousWorldToClip,
+    in b8 historyValid,
+    mut i32x2u previousPixel
+){
+    previousPixel = i32x2u(0);
+    if(!historyValid || fullExtent.x == 0u || fullExtent.y == 0u || !NwbFiniteFloat3(world))
+        return false;
+    const VectorSingle clip = Mul(previousWorldToClip, VectorSingle(world.xyz, 1.0f));
+    if(!NwbFiniteFloat4(clip) || clip.w <= 0.0f)
+        return false;
+    const VectorSingle ndc = VectorSingle(clip.xyz, 0.0f) / clip.w;
+    const f32 uvX = ndc.x * 0.5f + 0.5f;
+    const f32 uvY = 0.5f - ndc.y * 0.5f;
+    if(!NwbFiniteFloat3(ndc) || uvX < 0.0f || uvX > 1.0f || uvY < 0.0f || uvY > 1.0f || ndc.z < 0.0f || ndc.z > 1.0f)
+        return false;
+    const u32 extentX = (fullExtent.x + receiverFactor - 1u) / receiverFactor;
+    const u32 extentY = (fullExtent.y + receiverFactor - 1u) / receiverFactor;
+    const f32 projX = uvX * cast<f32>(extentX) - 0.5f;
+    const f32 projY = uvY * cast<f32>(extentY) - 0.5f;
+    const f32 curX = (cast<f32>(pixel.x) * cast<f32>(receiverFactor) + 0.5f) / cast<f32>(fullExtent.x) * cast<f32>(extentX) - 0.5f;
+    const f32 curY = (cast<f32>(pixel.y) * cast<f32>(receiverFactor) + 0.5f) / cast<f32>(fullExtent.y) * cast<f32>(extentY) - 0.5f;
+    if(Abs(projX - curX) * cast<f32>(receiverFactor) > s_SwTransparentMaxReprojectionMotion * 2.0f || Abs(projY - curY) * cast<f32>(receiverFactor) > s_SwTransparentMaxReprojectionMotion * 2.0f)
+        return false;
+    previousPixel = i32x2u(
+        Clamp(cast<i32>(Round(projX)), 0, cast<i32>(extentX) - 1),
+        Clamp(cast<i32>(Round(projY)), 0, cast<i32>(extentY) - 1)
+    );
+    return true;
+}
+
+b8 NwbSwTransparentSamplingGeometryMatches(in VectorHalf current, in VectorHalf previous){
+    const VectorSingle currentSingle = VectorSingle(cast<f32>(current.x), cast<f32>(current.y), cast<f32>(current.z), cast<f32>(current.w));
+    const VectorSingle previousSingle = VectorSingle(cast<f32>(previous.x), cast<f32>(previous.y), cast<f32>(previous.z), cast<f32>(previous.w));
+    if(!NwbFiniteFloat4(currentSingle) || !NwbFiniteFloat4(previousSingle) || current.w <= s_ShadowGeometryValidThreshold || previous.w <= s_ShadowGeometryValidThreshold)
+        return false;
+    const f32 spacing = Max(cast<f32>(current.z) * s_ShaderShadowTemporalWorldSpacingScale, s_ShaderShadowTemporalWorldSpacingMin);
+    const VectorSingle currentNormal = NwbOctDecodeNormal(f32x2u(cast<f32>(current.x), cast<f32>(current.y)));
+    const VectorSingle previousNormal = NwbOctDecodeNormal(f32x2u(cast<f32>(previous.x), cast<f32>(previous.y)));
+    return current.z >= 0.0h
+        && previous.z >= 0.0h
+        && Abs(cast<f32>(current.z) - cast<f32>(previous.z)) < s_ShaderShadowTemporalPlaneK * spacing
+        && Dot(currentNormal.xyz, previousNormal.xyz) > s_ShaderShadowTemporalNormalMin;
+}
+
+u32 NwbSwTransparentSamplingBudget(in b8 geometryAccepted, in VectorHalf previousMoments, in u32 maximumSamples){
+    const f16 variance = previousMoments.y - previousMoments.x * previousMoments.x;
+    const VectorSingle momentsSingle = VectorSingle(cast<f32>(previousMoments.x), cast<f32>(previousMoments.y), cast<f32>(previousMoments.z), 0.0f);
+    const b8 settled = geometryAccepted
+        && NwbFiniteFloat3(momentsSingle)
+        && previousMoments.x >= 0.0h && previousMoments.x <= 1.0h
+        && previousMoments.y >= 0.0h && previousMoments.y <= 1.0h
+        && previousMoments.z >= cast<f16>(s_SwTransparentStableHistory) && previousMoments.z <= cast<f16>(s_ShaderShadowTemporalMaxHistory)
+        && variance >= -s_SwTransparentVarianceRoundingSlack && variance <= cast<f16>(s_SwTransparentStableVariance);
+    if(settled)
+        return 1u;
+    return maximumSamples;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

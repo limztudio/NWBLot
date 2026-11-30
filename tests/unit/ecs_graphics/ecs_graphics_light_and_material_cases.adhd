@@ -2,6 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/avboit/shaders/constants.adhd>
+#include <impl/ecs_render/shadow/shaders/light_space_constants.adhd>
 #include <impl/ecs_render/shadow/quality_settings.adhd>
 #include <impl/ecs_render/kernel/frame_graph_runtime_statistics.adhd>
 #include <tests/common/gtest_macros.adhd>
@@ -33,17 +35,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/avboit/constants.h>"), cpp_name("NWB_AVBOIT_PUSH_PARAMS_REFRACTION_CAPTURE")]
-extern const u32 s_TestLayoutAvboitPushParamsRefractionCapture;
-[cpp_header("<impl/assets/graphics/avboit/constants.h>"), cpp_name("NWB_AVBOIT_REFRACTION_DISABLED")]
-extern const f32 s_TestLayoutAvboitRefractionDisabled;
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_EVENTS_PER_TEXEL")]
-extern const u64 s_TestLayoutLightSpaceEventsPerTexel;
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_EVENT_BYTES")]
-extern const u64 s_TestLayoutLightSpaceEventBytes;
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_MESHLETS_PER_DRAW")]
-extern const u32 s_TestLayoutLightSpaceMeshletsPerDraw;
 
 type RuntimeMeshDirtyFlagMask = RuntimeMeshDirtyFlag;
 type RenderPathEnum = RenderPath;
@@ -575,7 +566,7 @@ void VerifyEcsGraphics_MissingOpticalAttachmentsDisableAuxiliarySampling(){
         hasRefractionFramebuffer,
         targets.deferredSlotsBufferDescriptor.slot()
     );
-    EXPECT_FLOAT_EQ(VectorGetByIndex(LoadFloat(pushConstants.params), s_TestLayoutAvboitPushParamsRefractionCapture), s_TestLayoutAvboitRefractionDisabled);
+    EXPECT_FLOAT_EQ(VectorGetByIndex(LoadFloat(pushConstants.params), s_ShaderAvboitPushParamsRefractionCapture), s_ShaderAvboitRefractionDisabled);
 }
 
 void VerifyEcsGraphics_MeshSkinningSubmissionCommitRejectKeepsPoseAndSelectorPending(){
@@ -684,7 +675,7 @@ void VerifyEcsGraphics_MaterialPipelineCacheRejectsReplacedCsgEvaluatorInclude()
     ASSERT_TRUE(foundShape.has_value());
     CsgShapeTypeDesc desc = foundShape.value().desc;
     desc.shaderModule = Name(s_EcsCaseTestsCsgPipelineEvaluator);
-    desc.shaderModuleInclude = "tests/csg/pipeline_evaluator_a.slangi";
+    desc.shaderModuleInclude = "tests/csg/pipeline_evaluator_a.adhd";
     const Expected<u32> registered = context.registry.registerShapeType(desc, true);
     ASSERT_TRUE(registered.has_value());
 
@@ -695,13 +686,13 @@ void VerifyEcsGraphics_MaterialPipelineCacheRejectsReplacedCsgEvaluatorInclude()
     original.csgShapeRegistryRevision = context.registry.revision();
     ASSERT_TRUE(context.insert(original, 17u));
 
-    desc.shaderModuleInclude = "tests/csg/pipeline_evaluator_b.slangi";
+    desc.shaderModuleInclude = "tests/csg/pipeline_evaluator_b.adhd";
     const Expected<u32> replaced = context.registry.registerShapeType(desc, true);
     ASSERT_TRUE(replaced.has_value());
     EXPECT_EQ(registered.value(), replaced.value());
     const Optional<StringView> include = context.findShaderModuleIncludeView(original.csgEvaluatorVariant);
     ASSERT_TRUE(include.has_value());
-    EXPECT_EQ(include.value(), "tests/csg/pipeline_evaluator_b.slangi");
+    EXPECT_EQ(include.value(), "tests/csg/pipeline_evaluator_b.adhd");
 
     MaterialPipelineKey updated = original;
     updated.csgShapeRegistryRevision = context.registry.revision();
@@ -1236,7 +1227,7 @@ void VerifyLightSpacePlan_RespectsDeviceDescriptorRangeAndRetainsLaterFittingLig
     Array<LightSpaceLightRequest, 2> requests = Array<LightSpaceLightRequest, 2>();
     requests[0u] = MakeLightRequest(0u, 0u, LightType::Point);
     requests[1u] = MakeLightRequest(1u, 1u, LightType::Directional);
-    const u64 directionalEventBytes = 512uLL * 512uLL * s_TestLayoutLightSpaceEventsPerTexel * s_TestLayoutLightSpaceEventBytes;
+    const u64 directionalEventBytes = 512uLL * 512uLL * cast<u64>(s_ShaderLightSpaceEventsPerTexel) * cast<u64>(s_ShaderLightSpaceEventBytes);
     Expected<LightSpacePlan> plan = TryBuildLightSpacePlan(settings, requests, directionalEventBytes, 20u, false);
     ASSERT_TRUE(plan.has_value());
     ASSERT_EQ(plan.value().lightCount, 1u);
@@ -1357,13 +1348,13 @@ void VerifyLightSpaceShadowStorage_PipelineSelectionRespectsCsgRangeBoundaries()
 void VerifyLightSpaceShadowStorage_ReservesWholeCasterAndRoundedMeshletGroupDraws(){
     Array<LightSpaceShadowCaster, 4> casters = Array<LightSpaceShadowCaster, 4>();
     casters[1u].meshletCount = 1u;
-    casters[2u].meshletCount = s_TestLayoutLightSpaceMeshletsPerDraw + 1u;
-    casters[3u].meshletCount = 2u * s_TestLayoutLightSpaceMeshletsPerDraw + 1u;
+    casters[2u].meshletCount = s_ShaderLightSpaceMeshletsPerDraw + 1u;
+    casters[3u].meshletCount = 2u * s_ShaderLightSpaceMeshletsPerDraw + 1u;
     const Expected<u32> counted = LightSpaceShadowDrawCount(casters);
     ASSERT_TRUE(counted.has_value());
     const u32 drawCount = counted.value();
     ASSERT_EQ(drawCount, 7u);
-    casters[1u].meshletCount = s_TestLayoutLightSpaceMeshletsPerDraw;
+    casters[1u].meshletCount = s_ShaderLightSpaceMeshletsPerDraw;
     const Expected<u32> recounted = LightSpaceShadowDrawCount(casters);
     ASSERT_TRUE(recounted.has_value());
     EXPECT_EQ(recounted.value(), drawCount);

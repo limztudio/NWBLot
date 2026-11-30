@@ -12,12 +12,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const StringView s_BuildInputANwb = "a.nwb";
 const StringView s_BuildInputAssetsANwb = "assets/a.nwb";
 const StringView s_CsgAuthoredDefine = "AUTHORED";
-const StringView s_CsgModuleOptionDefine = "MODULE_OPTION";
 const StringView s_CsgModulePath = "project/csg/module";
-const StringView s_CsgGeneratedModulePath = "project/csg/generated/module.slangi";
+const StringView s_CsgGeneratedModulePath = "project/csg/generated/module.adhd";
 const StringView s_RendererComponentMetadata = "renderer_component asset;\nasset.material = \"project/materials/glass\";\nasset.visible = 1;\nasset.optical_volume_coincidence = \"shared_group\";\nasset.optical_volume_group = \"lens_assembly\";\nasset.optical_volume_priority = 4;\nasset.optical_boundary_mode = \"closed_priority\";\nasset.optical_medium_priority = 9;\n";
 
 
@@ -363,11 +361,6 @@ void VerifyAssetsGraphics_ShaderPlanningCapacityBoundaries(){
     EXPECT_EQ(clipCapacity.value(), maxSize);
     EXPECT_FALSE(TryComputeCsgClipDefineCapacity("edge", maxSize - clipExtra + 1u).has_value());
 
-    const Expected<usize> includeCapacity = TryComputeShaderIncludeRootCapacity("edge", maxSize - 1u, 1u);
-    ASSERT_TRUE(includeCapacity.has_value());
-    EXPECT_EQ(includeCapacity.value(), maxSize);
-    EXPECT_FALSE(TryComputeShaderIncludeRootCapacity("edge", maxSize, 1u).has_value());
-
     const Expected<usize> generatedCapacity = TryAccumulateGeneratedShaderEntryCapacity(maxSize - 4u, 1u, 1u, 1u, 1u);
     ASSERT_TRUE(generatedCapacity.has_value());
     EXPECT_EQ(generatedCapacity.value(), maxSize);
@@ -399,40 +392,35 @@ void VerifyAssetsGraphics_ShaderPlanMergesEvaluatorDependenciesOnceAndKeepsInher
 
     const GraphicsTestPath bindRoot = JoinGraphicsPath(root, "bind");
     const GraphicsTestPath csgRoot = JoinGraphicsPath(root, "csg");
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(bindRoot, "unused.slangi"), "// Empty bind root.\n"));
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(root, "shader.slang"), "#include \"common.slangi\"\nvoid main(){}\n"));
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(root, "common.slangi"), "static const uint sharedValue = 1u;\n"));
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(csgRoot, "first.slangi"), "#include \"../common.slangi\"\n"));
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(csgRoot, "second.slangi"), "#include \"../common.slangi\"\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(bindRoot, "unused.adhd"), "// Empty bind root.\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(root, "shader.adhd"), "#include \"common.adhd\"\nvoid main(){}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(root, "common.adhd"), "const u32 s_SharedValue = 1u;\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(csgRoot, "first.adhd"), "#include \"../common.adhd\"\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(csgRoot, "second.adhd"), "#include \"../common.adhd\"\n"));
 
     ResolvedCookPaths paths(testArena.arena);
     paths.repoRoot = root;
     paths.cacheDirectory = JoinGraphicsPath(root, s_CacheDirectory);
-    TestValueSlot<IncludeMetadataMap> includeMetadataStorage;
-    mut IncludeMetadataMap includeMetadata = includeMetadataStorage.constructIn(testArena);
-    AddEvaluatorIncludeMetadata2(testArena, JoinGraphicsPath(root, "common.slangi"), "SHARED_OPTION", "0", "1", s_CsgAuthoredDefine, includeMetadata);
-    AddEvaluatorIncludeMetadata2(testArena, JoinGraphicsPath(csgRoot, "first.slangi"), s_CsgModuleOptionDefine, "0", "1", s_CsgAuthoredDefine, includeMetadata);
-    AddEvaluatorIncludeMetadata1(testArena, JoinGraphicsPath(csgRoot, "second.slangi"), s_CsgModuleOptionDefine, "2", s_CsgAuthoredDefine, includeMetadata);
 
     for(u32 mode = 0u; mode < 3u; ++mode){
         const ScopedTestTrace trace(mode);
         PreparedShaderPlan plan(testArena.arena);
         {
-            Expected<PreparedShaderPlan> planResult = PrepareEvaluatorShaderPlan(testArena, scratch, paths, bindRoot, csgRoot, includeMetadata, s_CsgAuthoredDefine, mode);
+            Expected<PreparedShaderPlan> planResult = PrepareEvaluatorShaderPlan(testArena, scratch, paths, bindRoot, csgRoot, s_CsgAuthoredDefine, mode);
             ASSERT_TRUE(planResult.has_value());
             plan = planResult.value();
         }
         ASSERT_EQ(plan.preparedEntries.size(), 1u);
         const PreparedShaderEntry prepared = plan.preparedEntries[0u];
         usize expectedDependencyCount = 2u;
-        u64 expectedVariantCount = 2u;
+        u64 expectedVariantCount = 1u;
         if(mode == 2u){
             expectedDependencyCount = 4u;
-            expectedVariantCount = 8u;
+            expectedVariantCount = 2u;
         }
         ASSERT_EQ(prepared.dependencies.size(), expectedDependencyCount);
-        EXPECT_EQ(prepared.dependencies[0u], JoinGraphicsPath(root, "shader.slang"));
-        EXPECT_EQ(prepared.dependencies[1u], JoinGraphicsPath(root, "common.slangi"));
+        EXPECT_EQ(prepared.dependencies[0u], JoinGraphicsPath(root, "shader.adhd"));
+        EXPECT_EQ(prepared.dependencies[1u], JoinGraphicsPath(root, "common.adhd"));
         ASSERT_TRUE(HasPreparedShaderDefine(prepared, s_CsgAuthoredDefine));
         const Vector<String> authoredValues = GetPreparedShaderDefineValues(prepared, s_CsgAuthoredDefine);
         ASSERT_EQ(authoredValues.size(), 1u);
@@ -440,17 +428,12 @@ void VerifyAssetsGraphics_ShaderPlanMergesEvaluatorDependenciesOnceAndKeepsInher
         EXPECT_EQ(prepared.variantCount, expectedVariantCount);
         EXPECT_EQ(plan.plannedFileCount, prepared.variantCount + 1u);
         if(mode == 2u){
-            EXPECT_EQ(prepared.dependencies[2u], JoinGraphicsPath(csgRoot, "first.slangi"));
-            EXPECT_EQ(prepared.dependencies[3u], JoinGraphicsPath(csgRoot, "second.slangi"));
-            ASSERT_TRUE(HasPreparedShaderDefine(prepared, s_CsgModuleOptionDefine));
-            const Vector<String> inheritedValues = GetPreparedShaderDefineValues(prepared, s_CsgModuleOptionDefine);
-            ASSERT_EQ(inheritedValues.size(), 2u);
-            EXPECT_EQ(StringView(inheritedValues[0u]), "0");
-            EXPECT_EQ(StringView(inheritedValues[1u]), "1");
-            ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(csgRoot, "second.slangi"), "#include \"../common.slangi\"\n// Changed module.\n"));
+            EXPECT_EQ(prepared.dependencies[2u], JoinGraphicsPath(csgRoot, "first.adhd"));
+            EXPECT_EQ(prepared.dependencies[3u], JoinGraphicsPath(csgRoot, "second.adhd"));
+            ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(csgRoot, "second.adhd"), "#include \"../common.adhd\"\n// Changed module.\n"));
             PreparedShaderPlan changedPlan(testArena.arena);
             {
-                Expected<PreparedShaderPlan> changedResult = PrepareEvaluatorShaderPlan(testArena, scratch, paths, bindRoot, csgRoot, includeMetadata, s_CsgAuthoredDefine, mode);
+                Expected<PreparedShaderPlan> changedResult = PrepareEvaluatorShaderPlan(testArena, scratch, paths, bindRoot, csgRoot, s_CsgAuthoredDefine, mode);
                 ASSERT_TRUE(changedResult.has_value());
                 changedPlan = changedResult.value();
             }
@@ -470,8 +453,8 @@ void VerifyAssetsGraphics_CsgShapeCookAndRuntimeUseCanonicalIdsRegardlessOfRegis
     const Name zebraShape = s_ProjectCsgZebraShape;
     const Name alphaModule = s_ProjectCsgAlphaModule;
     const Name zebraModule = s_ProjectCsgZebraModule;
-    const StringView alphaInclude = "project/csg/generated/alpha.slangi";
-    const StringView zebraInclude = "project/csg/generated/zebra.slangi";
+    const StringView alphaInclude = "project/csg/generated/alpha.adhd";
+    const StringView zebraInclude = "project/csg/generated/zebra.adhd";
 
     TestValueSlot<CsgShapeCookEntryVector> cookedEntriesStorage;
     mut CsgShapeCookEntryVector cookedEntries = cookedEntriesStorage.constructIn(testArena);
@@ -522,11 +505,11 @@ void VerifyAssetsGraphics_CsgMixedCaseModuleIncludeRetainsCookedPathAndRuntimeId
     ASSERT_TRUE(rootResult.has_value());
     const GraphicsTestPath root = rootResult.value();
     MetaDocument document(testArena.arena);
-    ASSERT_TRUE(document.parse("csg_shape asset;\nasset.shape = \"project/csg/mixed_case_shape\";\nasset.module = \"project/csg/mixed_case_module\";\nasset.module_include = \"project/csg/Generated/MixedCaseEvaluator.slangi\";\nasset.eval = \"project/csg/MixedCaseEval.slangi\";\n"));
+    ASSERT_TRUE(document.parse("csg_shape asset;\nasset.shape = \"project/csg/mixed_case_shape\";\nasset.module = \"project/csg/mixed_case_module\";\nasset.module_include = \"project/csg/Generated/MixedCaseEvaluator.adhd\";\nasset.eval = \"project/csg/MixedCaseEval.adhd\";\n"));
     const Expected<CsgShapeCookEntry> cookedResult = ParseCsgShapeCookMetadata(JoinGraphicsPath(root, "shape.nwb"), document);
     ASSERT_TRUE(cookedResult.has_value());
     const CsgShapeCookEntry cooked = cookedResult.value();
-    const StringView moduleInclude = "project/csg/Generated/MixedCaseEvaluator.slangi";
+    const StringView moduleInclude = "project/csg/Generated/MixedCaseEvaluator.adhd";
     EXPECT_EQ(StringView(cooked.moduleInclude), moduleInclude);
     TestValueSlot<CsgShapeCookEntryVector> entriesStorage;
     mut CsgShapeCookEntryVector entries = entriesStorage.constructIn(testArena);
@@ -556,7 +539,7 @@ void VerifyAssetsGraphics_CsgRegistryOwnsExactModuleTextAfterSourceRetirementAnd
     mut CsgShapeRegistry registry = registryStorage.constructIn(registryArena);
     const Name shapeName = s_ProjectCsgExactTextShape;
     const Name moduleName = s_ProjectCsgExactTextModule;
-    const StringView originalInclude = "project/csg/Generated/LongMixedCaseEvaluatorOwnedByTheRegistry.slangi";
+    const StringView originalInclude = "project/csg/Generated/LongMixedCaseEvaluatorOwnedByTheRegistry.adhd";
     {
         TestArena sourceArena = TestArena();
         const CsgShapeTypeDesc source = MakeCsgCookTestShapeDesc(shapeName, moduleName, originalInclude, sourceArena);
@@ -579,7 +562,7 @@ void VerifyAssetsGraphics_CsgRegistryOwnsExactModuleTextAfterSourceRetirementAnd
     in CsgShapeTypeInfo stored = storedResult.value();
     EXPECT_EQ(StringView(stored.desc.shaderModuleInclude), originalInclude);
     EXPECT_TRUE(TestUsesStorage(stored.desc.shaderModuleInclude, registryArena));
-    const StringView replacementInclude = "project/csg/Generated/ReplacementMixedCaseEvaluatorOwnedByTheRegistry.slangi";
+    const StringView replacementInclude = "project/csg/Generated/ReplacementMixedCaseEvaluatorOwnedByTheRegistry.adhd";
     const CsgShapeTypeDesc replacement = MakeCsgCookTestShapeDesc(shapeName, moduleName, replacementInclude, registryArena);
     ASSERT_TRUE(registry.registerShapeType(replacement, true).has_value());
     TestValueSlot<Expected<String>> currentResultStorage;
@@ -598,7 +581,7 @@ void VerifyAssetsGraphics_CsgRegistryRejectsQuotedIncludeControlBytesWithoutRepl
     mut CsgShapeRegistry registry = registryStorage.constructIn(testArena);
     const Name shapeName = s_ProjectCsgControlByteShape;
     const Name moduleName = s_ProjectCsgControlByteModule;
-    const StringView originalInclude = "project/csg/Generated/OriginalEvaluator.slangi";
+    const StringView originalInclude = "project/csg/Generated/OriginalEvaluator.adhd";
     const Expected<CsgShapeTypeId> original = registry.registerShapeType(MakeCsgCookTestShapeDesc(shapeName, moduleName, originalInclude, testArena));
     ASSERT_TRUE(original.has_value());
     const u64 revision = registry.revision();
@@ -613,7 +596,7 @@ void VerifyAssetsGraphics_CsgRegistryRejectsQuotedIncludeControlBytesWithoutRepl
     for(in u8 forbidden : forbiddenBytes){
         CsgShapeTypeDesc replacement = MakeCsgCookTestShapeDesc(shapeName, moduleName, originalInclude, testArena);
         AppendByteToShapeModuleInclude(replacement, forbidden);
-        replacement.shaderModuleInclude.append("InjectedEvaluator.slangi");
+        replacement.shaderModuleInclude.append("InjectedEvaluator.adhd");
         EXPECT_FALSE(registry.registerShapeType(replacement, true).has_value());
         EXPECT_EQ(registry.revision(), revision);
         EXPECT_EQ(registry.shapeTypeCount(), count);
@@ -643,8 +626,8 @@ void VerifyAssetsGraphics_CsgShapeCookRejectsGeneratedModuleIncludeCollisions(){
     GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
     TestValueSlot<CsgShapeCookEntryVector> entriesStorage;
     mut CsgShapeCookEntryVector entries = entriesStorage.constructIn(testArena);
-    AddCsgShapeCookEntry(Name(s_AssetCaseProjectCsgFirstShape), Name(s_AssetCaseProjectCsgFirstModule), "project/csg/generated/shared.slangi", testArena, entries);
-    AddCsgShapeCookEntry(Name(s_AssetCaseProjectCsgSecondShape), Name(s_AssetCaseProjectCsgSecondModule), "project/csg/generated/SHARED.slangi", testArena, entries);
+    AddCsgShapeCookEntry(Name(s_AssetCaseProjectCsgFirstShape), Name(s_AssetCaseProjectCsgFirstModule), "project/csg/generated/shared.adhd", testArena, entries);
+    AddCsgShapeCookEntry(Name(s_AssetCaseProjectCsgSecondShape), Name(s_AssetCaseProjectCsgSecondModule), "project/csg/generated/SHARED.adhd", testArena, entries);
     const b8 emitted = EmitTestCsgShapeModules(JoinGraphicsPath(root, s_CacheDirectory), "tests", entries, scratch).has_value();
     EXPECT_FALSE(emitted);
     EXPECT_TRUE(SawCapturedError(logger, "generated include"));
@@ -783,12 +766,12 @@ void VerifyMaterialAvboitShaderGenerator_MissingInterfaceRejectsTransparentEntry
     mut MaterialCookEntryVector entries = entriesStorage.constructIn(testArena);
     MaterialCookEntry opaqueEntry(testArena.arena);
     opaqueEntry.virtualPath.assign("project/materials/opaque");
-    opaqueEntry.surfaceSource.assign("opaque.slang");
+    opaqueEntry.surfaceSource.assign("opaque.adhd");
     entries.push_back(opaqueEntry);
 
     MaterialCookEntry transparentEntry(testArena.arena);
     transparentEntry.virtualPath.assign("project/materials/transparent");
-    transparentEntry.surfaceSource.assign("transparent.slang");
+    transparentEntry.surfaceSource.assign("transparent.adhd");
     transparentEntry.transparent = true;
     entries.push_back(transparentEntry);
 

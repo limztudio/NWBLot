@@ -2,12 +2,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/avboit/shaders/constants.adhd>
+#include <impl/ecs_render/refraction/shaders/push_constants.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
 #include <impl/ecs_render/avboit/avboit_pass_and_geometry_reuse.adhd>
 #include <impl/ecs_render/refraction/rt_refraction.adhd>
 #include <impl/assets_graphics/refractive_subsystem.adhd>
 #include <impl/assets_graphics/transparent_subsystem.adhd>
 #include <impl/assets_scene/asset.adhd>
+#include <impl/ecs_render/shader_ids.adhd>
+#include <tests/smoke/shaders/refraction_tile_probe_shader_ids.adhd>
 #include "bitmap_capture_writer.adhd"
 #include "gpu_probe_resources.adhd"
 #include "scene_types.adhd"
@@ -17,12 +21,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets/graphics/avboit/constants.h>"), cpp_name("NWB_AVBOIT_CONTROL_ACTIVE_PHYSICAL_SLICES")]
-extern const u32 s_IntegrationProbeActiveSlicesIndex;
-[cpp_header("<impl/assets/graphics/avboit/constants.h>"), cpp_name("NWB_AVBOIT_PUSH_PARAMS_EXTINCTION_FIXED_SCALE")]
-extern const u32 s_IntegrationProbeExtinctionScaleIndex;
-[cpp_header("<impl/assets/graphics/refraction/push_constants.h>"), cpp_name("NWB_REFRACTION_TILE_COUNTER_OFFSET")]
-extern const u32 s_RefractionProbeShaderCounterOffset;
 [cpp_header("<tests/smoke/assets/shaders/refraction_tile_probe_layout.h>"), cpp_name("NWB_SMOKE_REFRACTION_PROBE_GUARD_WORDS")]
 extern const u32 s_RefractionProbeShaderGuardWords;
 [cpp_header("<tests/smoke/assets/shaders/refraction_tile_probe_layout.h>"), cpp_name("NWB_SMOKE_REFRACTION_PROBE_HEADER_WORDS")]
@@ -299,7 +297,7 @@ class RefractionTileProbeTask{
         RefractionPushConstants verifyPush = this.push;
         verifyPush.tileListSlot = this.denseTileListSlot;
         commands.setPushConstants(verifyPush);
-        commands.dispatchIndirect(s_RefractionDenseArgumentOffset);
+        commands.dispatchIndirect(cast<u64>(s_ShaderRefractionDenseArgumentOffset));
 
         this.progress.stage = "counter and queue readback";
         const Array<BufferHandle, 3u> buffers(this.arguments, this.queue, this.visits);
@@ -324,7 +322,7 @@ class RefractionTileProbeTask{
 
 static_assert(size_of<RefractionPushConstants>() == 11u * size_of<u32>());
 static_assert(s_RefractionTileProbeTileCount == 66049u && s_RefractionTileProbeTileCount > s_RefractionTileProbeMaxGroupCountX);
-static_assert(s_RefractionShaderTileArgumentBytes == 32u && s_RefractionProbeShaderCounterOffset == 12u && s_RefractionShaderDenseArgumentOffset == 16u);
+static_assert(s_ShaderRefractionTileArgumentBytes == 32u && s_ShaderRefractionTileCounterOffset == 12u && s_ShaderRefractionDenseArgumentOffset == 16u);
 static_assert(s_RefractionProbeShaderGuardWords == s_RefractionTileProbeGuardWords && s_RefractionProbeShaderHeaderWords == s_RefractionTileProbeHeaderWords);
 
 
@@ -499,10 +497,9 @@ b8 RunAvboitIntegrationProbe(in ActiveSceneSubsystems sceneSubsystems, mut Proje
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     const Name probeName = s_SmokeNameAvboitIntegrationProbe;
-    const auto transparent = sceneSubsystems.findSubsystem<TransparentSubsystem>();
-    if(!transparent.has_value() || !transparent.value().avboitIntegrateCs.valid())
+    if(!sceneSubsystems.hasSubsystem<TransparentSubsystem>())
         return false;
-    const Expected<ComputePipelineHandle> pipelineResult = LoadGpuProbePipeline(context, transparent.value().avboitIntegrateCs.name(), s_DefaultVariant, probeName, "AvboitIntegrationProbe", size_of<RendererAvboitPushConstants>());
+    const Expected<ComputePipelineHandle> pipelineResult = LoadGpuProbePipeline(context, s_IntegrateCsShader.name(), s_DefaultVariant, probeName, "AvboitIntegrationProbe", size_of<RendererAvboitPushConstants>());
     if(!pipelineResult.has_value())
         return false;
     const ComputePipelineHandle pipeline = pipelineResult.value();
@@ -564,7 +561,7 @@ b8 RunAvboitIntegrationProbe(in ActiveSceneSubsystems sceneSubsystems, mut Proje
     payload.push.frame[3] = s_AvboitIntegrationProbeHeight;
     payload.push.volume[1] = s_AvboitIntegrationProbeSliceCount;
     payload.push.volume[2] = s_AvboitIntegrationProbeWordCount;
-    payload.push.params = f32x4(VectorSetByIndex(VectorZero(), cast<f32>(s_AvboitIntegrationProbeFixedScale), s_IntegrationProbeExtinctionScaleIndex));
+    payload.push.params = f32x4(VectorSetByIndex(VectorZero(), cast<f32>(s_AvboitIntegrationProbeFixedScale), s_ShaderAvboitPushParamsExtinctionFixedScale));
     payload.push.heapSlots[0] = descriptors[4u].slot();
     for(u32 phase = 0u; phase < s_AvboitIntegrationProbePhaseCount; ++phase){
         phaseState.prepare(phase);
@@ -574,7 +571,7 @@ b8 RunAvboitIntegrationProbe(in ActiveSceneSubsystems sceneSubsystems, mut Proje
         payload.words = phaseState.words;
         payload.overflowSlices = phaseState.overflowSlices;
         payload.controlWords.fill(0u);
-        payload.controlWords[s_IntegrationProbeActiveSlicesIndex] = phaseState.activeSlices;
+        payload.controlWords[s_ShaderAvboitControlActivePhysicalSlices] = phaseState.activeSlices;
         const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
             lambda[in payload](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareAvboitIntegrationProbe(payload, graph); }, GpuPhysicalQueueId());
         if(!token.has_value()){
@@ -807,15 +804,13 @@ b8 RunRefractionTileProbe(in ActiveSceneSubsystems sceneSubsystems, mut ProjectR
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     const Name probeName = s_SmokeNameRefractionTileProbe;
-    const auto subsystem = sceneSubsystems.findSubsystem<RefractiveSubsystem>();
-    const auto verify = sceneSubsystems.findSceneAsset<ComputeShader>(s_SmokeNameRefractionTileProbeCs);
-    if(!subsystem.has_value() || !subsystem.value().refractionClassifyTilesCs.valid() || !subsystem.value().refractionFinalizeTilesCs.valid() || !verify.valid())
+    if(!sceneSubsystems.hasSubsystem<RefractiveSubsystem>())
         return false;
     const u32 pushBytes = size_of<RefractionPushConstants>();
-    const Expected<ComputePipelineHandle> classifyResult = LoadGpuProbePipeline(context, subsystem.value().refractionClassifyTilesCs.name(), s_DefaultVariant, probeName, "RefractionTileProbe", pushBytes);
-    const Expected<ComputePipelineHandle> finalizeResult = LoadGpuProbePipeline(context, subsystem.value().refractionFinalizeTilesCs.name(), s_DefaultVariant, probeName, "RefractionTileProbe", pushBytes);
-    const Expected<ComputePipelineHandle> verifyCompactResult = LoadGpuProbePipeline(context, verify.name(), "NWB_REFRACTION_DENSE_GRID=0", probeName, "RefractionTileProbe", pushBytes);
-    const Expected<ComputePipelineHandle> verifyDenseResult = LoadGpuProbePipeline(context, verify.name(), "NWB_REFRACTION_DENSE_GRID=1", probeName, "RefractionTileProbe", pushBytes);
+    const Expected<ComputePipelineHandle> classifyResult = LoadGpuProbePipeline(context, s_ClassifyTilesCsShader.name(), s_DefaultVariant, probeName, "RefractionTileProbe", pushBytes);
+    const Expected<ComputePipelineHandle> finalizeResult = LoadGpuProbePipeline(context, s_FinalizeTilesCsShader.name(), s_DefaultVariant, probeName, "RefractionTileProbe", pushBytes);
+    const Expected<ComputePipelineHandle> verifyCompactResult = LoadGpuProbePipeline(context, s_RefractionTileProbeCsShader.name(), "NWB_REFRACTION_DENSE_GRID=0", probeName, "RefractionTileProbe", pushBytes);
+    const Expected<ComputePipelineHandle> verifyDenseResult = LoadGpuProbePipeline(context, s_RefractionTileProbeCsShader.name(), "NWB_REFRACTION_DENSE_GRID=1", probeName, "RefractionTileProbe", pushBytes);
     if(!classifyResult.has_value() || !finalizeResult.has_value() || !verifyCompactResult.has_value() || !verifyDenseResult.has_value())
         return false;
     const ComputePipelineHandle classify = classifyResult.value();

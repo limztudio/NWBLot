@@ -2,6 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/bvh/shaders/instance_material.adhd>
+#include <impl/ecs_render/bvh/shaders/push_constants.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
 #include <impl/ecs_render/mesh/instance_gpu_data.adhd>
 #include <impl/ecs_render/optics/coincident_volume_types.adhd>
@@ -13,7 +15,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_NwbRtInstanceMaterialGpuByteSize = 36u;
 const usize s_NwbBvhNodeGpuByteSize = 32u;
 const u32 s_BlasMaxRefitsBeforeRebuild = 8u;
 const u32 s_BlasMinRefitsBeforeRebuild = 4u;
@@ -59,19 +60,6 @@ class RayTraceMaterialContextSlots{
     public u32 opticalScene = 0u;
     public u32 opticalInstanceCount = 0u;
     public u32 csgContext = 4294967295u;
-}
-
-[serialize]
-class NwbRtInstanceMaterialGpu{
-    public u32 surfaceDispatchId = s_RtInvalidSlot;
-    public u32 flags = 0u;
-    public u32 shadingModelId = 0u;
-    public u32 materialConstantByteOffset = 0u;
-    public u32 meshInstanceIndex = 0u;
-    public u32 indexSlot = s_RtInvalidSlot;
-    public u32 attributeSlot = s_RtInvalidSlot;
-    public u32 positionSlot = s_RtInvalidSlot;
-    public u32 nodeSlot = s_RtInvalidSlot;
 }
 
 [serialize]
@@ -128,42 +116,6 @@ TlasInstanceGpuData PackTlasInstanceGpuData(in RayTracingInstanceDesc desc, in R
     packed.blasAddressLow = cast<u32>(blasAddr & 0xFFFFFFFFu);
     packed.blasAddressHigh = cast<u32>((blasAddr >> 32u) & 0xFFFFFFFFu);
     return packed;
-}
-
-[serialize]
-class BvhSortPushConstants{
-    public u32 compareDistance = 0u;
-    public u32 sequenceSize = 0u;
-    public u32 mode = s_BvhSortModeLocalTile;
-    public u32 keysHeapSlot = s_RtInvalidSlot;
-    public u32 payloadHeapSlot = s_RtInvalidSlot;
-}
-
-[serialize]
-class SoftwareSceneRefitPushConstants{
-    public u32 nodeCount = 0u;
-    public u32 sceneNodeSlot = 0u;
-    public u32 instanceInputSlot = 0u;
-    public u32 instanceCount = 0u;
-    public u32 parentSlot = s_RtInvalidSlot;
-    public u32 visitCounterSlot = s_RtInvalidSlot;
-    public u32 passMode = 0u;
-}
-
-[serialize]
-class BvhBuildPushConstants{
-    public u32 primitiveCount = 0u;
-    public u32 internalCount = 0u;
-    public u32 refitMode = s_BvhBuildModeFull;
-    public u32 positionHeapSlot = s_RtInvalidSlot;
-    public u32 triangleIndexHeapSlot = s_RtInvalidSlot;
-    public u32 keysHeapSlot = s_RtInvalidSlot;
-    public u32 payloadHeapSlot = s_RtInvalidSlot;
-    public u32 nodeHeapSlot = s_RtInvalidSlot;
-    public f32x3u aabbMin(0.0f, 0.0f, 0.0f);
-    public u32 parentHeapSlot = s_RtInvalidSlot;
-    public f32x3u aabbMax(0.0f, 0.0f, 0.0f);
-    public u32 visitCounterHeapSlot = s_RtInvalidSlot;
 }
 
 

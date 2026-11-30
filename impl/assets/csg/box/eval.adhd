@@ -1,0 +1,74 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if defined(NWB_CSG_EVAL_SHAPE_ID)
+#define NWB_CSG_HAS_SHAPE_ID_BOX 1
+const u32 s_NwbCsgBoxShapeId = NWB_CSG_EVAL_SHAPE_ID;
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 NwbCsgBoxDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter){
+    const VectorSingle param0 = cutter.parameter0;
+    const VectorSingle q = Abs(VectorSingle(shapePosition.xyz, 0.0f)) - VectorSingle(param0.xyz, 0.0f);
+    const VectorSingle clamped = Max(q, VectorSingle(0.0f));
+    return Length(clamped.xyz) + Min(Max(q.x, Max(q.y, q.z)), 0.0f);
+}
+
+VectorSingle NwbCsgBoxNormal(in VectorSingle shapePosition, in NwbCsgCutter cutter){
+    const VectorSingle param0 = cutter.parameter0;
+    const VectorSingle q = Abs(VectorSingle(shapePosition.xyz, 0.0f)) - VectorSingle(param0.xyz, 0.0f);
+    const VectorSingle outside = Max(q, VectorSingle(0.0f));
+    if(Dot(outside.xyz, outside.xyz) > s_CsgNormalizationLengthSquaredEpsilon){
+        const VectorSingle signs = VectorSingle(NwbCsgNonZeroSign(shapePosition.x), NwbCsgNonZeroSign(shapePosition.y), NwbCsgNonZeroSign(shapePosition.z), 0.0f);
+        return NwbCsgNormalizeOr(outside * signs, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    }
+
+    if(q.x >= q.y && q.x >= q.z)
+        return VectorSingle(NwbCsgNonZeroSign(shapePosition.x), 0.0f, 0.0f, 0.0f);
+    if(q.y >= q.z)
+        return VectorSingle(0.0f, NwbCsgNonZeroSign(shapePosition.y), 0.0f, 0.0f);
+    return VectorSingle(0.0f, 0.0f, NwbCsgNonZeroSign(shapePosition.z), 0.0f);
+}
+
+NwbCsgSample NwbEvalCsgBoxShape(in VectorSingle shapePosition, in NwbCsgCutter cutter){
+    NwbCsgSample sample;
+    sample.distance = NwbCsgBoxDistance(shapePosition, cutter);
+    sample.normal = NwbCsgBoxNormal(shapePosition, cutter).xyz;
+    return sample;
+}
+
+#if defined(NWB_CSG_ENABLE_SHAPE_EVAL_CHAIN)
+#if defined(NWB_CSG_SHAPE_EVAL_CHAIN)
+#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NWB_CSG_SHAPE_EVAL_CHAIN
+#else
+#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NwbTryEvalProjectCsgShape
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbTryEvalCsgBoxShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample){
+    if(shapeType == NWB_CSG_EVAL_SHAPE_ID){
+        outSample = NwbEvalCsgBoxShape(shapePosition, cutter);
+        return true;
+    }
+    return NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN(shapeType, shapePosition, cutter, outSample);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#undef NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN
+#undef NWB_CSG_SHAPE_EVAL_CHAIN
+#define NWB_CSG_SHAPE_EVAL_CHAIN NwbTryEvalCsgBoxShape
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

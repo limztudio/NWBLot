@@ -508,226 +508,40 @@ void GetSimplexWitnessPoints(in Simplex s, mut VectorSingle outA, mut VectorSing
     outB = outA;
 }
 
+void ApplySimplexSlotSolution(mut Simplex s, in Array<u32, 4u> slots, in Array<f32, 4u> weights, in u32 count){
+    Array<SimplexVertex, 4u> prev = s.v;
+    for(u32 k = 0u; k < count; ++k){
+        s.v[k] = prev[slots[k]];
+        s.v[k].setU(weights[k]);
+    }
+    s.count = count;
+}
+
 void SolveSimplex2(mut Simplex s){
-    const VectorSingle w1 = s.v[0u].w();
-    const VectorSingle w2 = s.v[1u].w();
-    const VectorSingle e12 = VectorSingle(w2 - w1, 0.0f);
-
-    const f32 d12_2 = -Vector3Dot(w1, e12).x;
-    if(d12_2 <= 0.0f){
-        s.v[0u].setU(1.0f);
-        s.count = 1u;
-        return;
-    }
-
-    const f32 d12_1 = Vector3Dot(w2, e12).x;
-    if(d12_1 <= 0.0f){
-        s.v[1u].setU(1.0f);
-        s.count = 1u;
-        s.v[0u] = s.v[1u];
-        return;
-    }
-
-    const f32 invD = 1.0f / (d12_1 + d12_2);
-    s.v[0u].setU(d12_1 * invD);
-    s.v[1u].setU(d12_2 * invD);
-    s.count = 2u;
+    Array<u32, 4u> slots;
+    Array<f32, 4u> weights;
+    u32 count = 0u;
+    NwbPhysicsSolveSimplex2Slots(s.v[0u].w(), s.v[1u].w(), slots, weights, count);
+    ApplySimplexSlotSolution(s, slots, weights, count);
 }
 
 void SolveSimplex3(mut Simplex s){
-    const VectorSingle a = s.v[0u].w();
-    const VectorSingle b = s.v[1u].w();
-    const VectorSingle c = s.v[2u].w();
-
-    const VectorSingle ab = VectorSingle(b - a, 0.0f);
-    const VectorSingle ac = VectorSingle(c - a, 0.0f);
-    const VectorSingle bc = VectorSingle(c - b, 0.0f);
-
-    const f32 dAB_1 = Vector3Dot(b, ab).x;
-    const f32 dAB_2 = -Vector3Dot(a, ab).x;
-    const f32 dAC_1 = Vector3Dot(c, ac).x;
-    const f32 dAC_2 = -Vector3Dot(a, ac).x;
-    const f32 dBC_1 = Vector3Dot(c, bc).x;
-    const f32 dBC_2 = -Vector3Dot(b, bc).x;
-
-    if(dAB_2 <= 0.0f && dAC_2 <= 0.0f){
-        s.v[0u].setU(1.0f);
-        s.count = 1u;
-        return;
-    }
-    if(dAB_1 <= 0.0f && dBC_2 <= 0.0f){
-        s.v[1u].setU(1.0f);
-        s.v[0u] = s.v[1u];
-        s.count = 1u;
-        return;
-    }
-    if(dAC_1 <= 0.0f && dBC_1 <= 0.0f){
-        s.v[2u].setU(1.0f);
-        s.v[0u] = s.v[2u];
-        s.count = 1u;
-        return;
-    }
-
-    const VectorSingle n = Cross(ab, ac);
-    const VectorSingle na = Cross(b, c);
-    const VectorSingle nb = Cross(c, a);
-    const VectorSingle nc = Cross(a, b);
-
-    const f32 dABC_A = Vector3Dot(n, na).x;
-    const f32 dABC_B = Vector3Dot(n, nb).x;
-    const f32 dABC_C = Vector3Dot(n, nc).x;
-
-    if(dAB_1 > 0.0f && dAB_2 > 0.0f && dABC_C <= 0.0f){
-        const f32 inv = 1.0f / (dAB_1 + dAB_2);
-        s.v[0u].setU(dAB_1 * inv);
-        s.v[1u].setU(dAB_2 * inv);
-        s.count = 2u;
-        return;
-    }
-    if(dAC_1 > 0.0f && dAC_2 > 0.0f && dABC_B <= 0.0f){
-        const f32 inv = 1.0f / (dAC_1 + dAC_2);
-        s.v[0u].setU(dAC_1 * inv);
-        s.v[2u].setU(dAC_2 * inv);
-        s.v[1u] = s.v[2u];
-        s.count = 2u;
-        return;
-    }
-    if(dBC_1 > 0.0f && dBC_2 > 0.0f && dABC_A <= 0.0f){
-        const f32 inv = 1.0f / (dBC_1 + dBC_2);
-        s.v[1u].setU(dBC_1 * inv);
-        s.v[2u].setU(dBC_2 * inv);
-        s.v[0u] = s.v[2u];
-        s.count = 2u;
-        return;
-    }
-
-    const f32 sum = dABC_A + dABC_B + dABC_C;
-    if(Abs(VectorSingle(sum)).x <= 1.0e-12f){
-        s.v[0u].setU(1.0f / 3.0f);
-        s.v[1u].setU(1.0f / 3.0f);
-        s.v[2u].setU(1.0f / 3.0f);
-        s.count = 3u;
-        return;
-    }
-    const f32 inv = 1.0f / sum;
-    s.v[0u].setU(dABC_A * inv);
-    s.v[1u].setU(dABC_B * inv);
-    s.v[2u].setU(dABC_C * inv);
-    s.count = 3u;
+    Array<u32, 4u> slots;
+    Array<f32, 4u> weights;
+    u32 count = 0u;
+    NwbPhysicsSolveSimplex3Slots(s.v[0u].w(), s.v[1u].w(), s.v[2u].w(), slots, weights, count);
+    ApplySimplexSlotSolution(s, slots, weights, count);
 }
 
 void SolveSimplex4(mut Simplex s){
-    const SimplexVertex va = s.v[0u];
-    const SimplexVertex vb = s.v[1u];
-    const SimplexVertex vc = s.v[2u];
-    const SimplexVertex vd = s.v[3u];
-
-    const VectorSingle a = va.w();
-    const VectorSingle b = vb.w();
-    const VectorSingle c = vc.w();
-    const VectorSingle d = vd.w();
-
-    const f32 signDet = Vector3Dot(VectorSingle(b - a, 0.0f), Cross(VectorSingle(c - a, 0.0f), VectorSingle(d - a, 0.0f))).x;
-    f32 sign = -1.0f;
-    if(signDet >= 0.0f)
-        sign = 1.0f;
-
-    const f32 dABCD_D = sign * Vector3Dot(a, Cross(b, c)).x;
-    const f32 dABCD_C = sign * Vector3Dot(d, Cross(b, a)).x;
-    const f32 dABCD_B = sign * Vector3Dot(c, Cross(d, a)).x;
-    const f32 dABCD_A = sign * Vector3Dot(b, Cross(d, c)).x;
-
-    b8 outABC = (dABCD_D > 0.0f);
-    b8 outABD = (dABCD_C > 0.0f);
-    b8 outACD = (dABCD_B > 0.0f);
-    b8 outBCD = (dABCD_A > 0.0f);
-
-    if(Abs(VectorSingle(signDet)).x <= 1.0e-10f){
-        outABC = true;
-        outABD = true;
-        outACD = true;
-        outBCD = true;
-    }
-
-    if(!outABC && !outABD && !outACD && !outBCD){
-        const f32 total = dABCD_A + dABCD_B + dABCD_C + dABCD_D;
-        if(Abs(VectorSingle(total)).x > 1.0e-12f){
-            const f32 inv = 1.0f / total;
-            s.v[0u].setU(dABCD_A * inv);
-            s.v[1u].setU(dABCD_B * inv);
-            s.v[2u].setU(dABCD_C * inv);
-            s.v[3u].setU(dABCD_D * inv);
-        }
-        else{
-            s.v[0u].setU(0.25f);
-            s.v[1u].setU(0.25f);
-            s.v[2u].setU(0.25f);
-            s.v[3u].setU(0.25f);
-        }
-        s.count = 4u;
-        return;
-    }
-
-    Simplex bestSimplex;
-    bestSimplex.count = 1u;
-    bestSimplex.v[0u] = vd;
-    bestSimplex.v[0u].setU(1.0f);
-    f32 bestDistSq = Vector3LengthSq(d).x;
-
-    if(outABD){
-        Simplex cand;
-        cand.v[0u] = va;
-        cand.v[1u] = vb;
-        cand.v[2u] = vd;
-        cand.count = 3u;
-        SolveSimplex3(cand);
-        const f32 dSq = Vector3LengthSq(ComputeSimplexClosestPoint(cand)).x;
-        if(dSq < bestDistSq){
-            bestDistSq = dSq;
-            bestSimplex = cand;
-        }
-    }
-    if(outACD){
-        Simplex cand;
-        cand.v[0u] = va;
-        cand.v[1u] = vc;
-        cand.v[2u] = vd;
-        cand.count = 3u;
-        SolveSimplex3(cand);
-        const f32 dSq = Vector3LengthSq(ComputeSimplexClosestPoint(cand)).x;
-        if(dSq < bestDistSq){
-            bestDistSq = dSq;
-            bestSimplex = cand;
-        }
-    }
-    if(outBCD){
-        Simplex cand;
-        cand.v[0u] = vb;
-        cand.v[1u] = vc;
-        cand.v[2u] = vd;
-        cand.count = 3u;
-        SolveSimplex3(cand);
-        const f32 dSq = Vector3LengthSq(ComputeSimplexClosestPoint(cand)).x;
-        if(dSq < bestDistSq){
-            bestDistSq = dSq;
-            bestSimplex = cand;
-        }
-    }
-    if(outABC){
-        Simplex cand;
-        cand.v[0u] = va;
-        cand.v[1u] = vb;
-        cand.v[2u] = vc;
-        cand.count = 3u;
-        SolveSimplex3(cand);
-        const f32 dSq = Vector3LengthSq(ComputeSimplexClosestPoint(cand)).x;
-        if(dSq < bestDistSq){
-            bestDistSq = dSq;
-            bestSimplex = cand;
-        }
-    }
-
-    s = bestSimplex;
+    Array<f32x4, 4u> w;
+    for(u32 i = 0u; i < 4u; ++i)
+        w[i] = s.v[i].wU;
+    Array<u32, 4u> slots;
+    Array<f32, 4u> weights;
+    u32 count = 0u;
+    NwbPhysicsSolveSimplex4Slots(w, slots, weights, count);
+    ApplySimplexSlotSolution(s, slots, weights, count);
 }
 
 DistanceOutput ShapeDistanceCoreWithSimplexViews(
@@ -999,38 +813,12 @@ DistanceOutput ShapeDistance(in DistanceInput input, mut SimplexCache cache){
 LocalRayHit RayCastSphere(in SphereShape sphere, in VectorSingle xfPos, in VectorSingle xfRot, in VectorSingle origin, in VectorSingle translation, in f32 maxFraction){
     LocalRayHit hit;
     const VectorSingle c = TransformPointValues(xfPos, xfRot, VectorSingle(sphere.centerRadius, 0.0f));
-    const VectorSingle m = VectorSingle(origin - c, 0.0f);
-    const VectorSingle d = VectorSingle(translation, 0.0f);
-    const f32 r = sphere.centerRadius.w;
-    const f32 cTerm = Vector3Dot(m, m).x - r * r;
-
-    if(cTerm <= 0.0f){
-        hit.pointFraction = f32x4(origin, 0.0f);
-        const VectorSingle hitN = SafeNormalizeVec3(m, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    f32 t = 0.0f;
+    VectorSingle hitN(0.0f, 1.0f, 0.0f, 0.0f);
+    if(NwbPhysicsQueryRaySphere(origin, translation, maxFraction, c, sphere.centerRadius.w, t, hitN)){
+        hit.pointFraction = f32x4(origin + VectorSingle(translation, 0.0f) * t, t);
         hit.normalHit = f32x3_u32(hitN.x, hitN.y, hitN.z, 1u);
-        return hit;
     }
-
-    const f32 a = Vector3Dot(d, d).x;
-    if(a <= 1.0e-12f)
-        return hit;
-
-    const f32 b = Vector3Dot(m, d).x;
-    if(b > 0.0f)
-        return hit;
-
-    const f32 discr = b * b - a * cTerm;
-    if(discr < 0.0f)
-        return hit;
-
-    const f32 t = (-b - Sqrt(discr)) / a;
-    if(t < 0.0f || t > maxFraction)
-        return hit;
-
-    const VectorSingle pt = origin + d * t;
-    hit.pointFraction = f32x4(pt, t);
-    const VectorSingle hitN = SafeNormalizeVec3(pt - c, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    hit.normalHit = f32x3_u32(hitN.x, hitN.y, hitN.z, 1u);
     return hit;
 }
 
@@ -1045,74 +833,11 @@ LocalRayHit RayCastCapsule(
     LocalRayHit hit;
     const VectorSingle a = TransformPointValues(xfPos, xfRot, VectorSingle(capsule.center1Radius, 0.0f));
     const VectorSingle b = TransformPointValues(xfPos, xfRot, VectorSingle(capsule.center2, 0.0f));
-    const VectorSingle ab = VectorSingle(b - a, 0.0f);
-    const VectorSingle d = VectorSingle(translation, 0.0f);
-    const f32 r = capsule.center1Radius.w;
-    const f32 abLenSq = Vector3Dot(ab, ab).x;
-    if(abLenSq <= 1.0e-12f){
-        SphereShape sp;
-        sp.centerRadius = capsule.center1Radius;
-        return RayCastSphere(sp, xfPos, xfRot, origin, translation, maxFraction);
-    }
-
-    const VectorSingle m = VectorSingle(origin - a, 0.0f);
-
-    const f32 proj = Clamp(Vector3Dot(m, ab).x / abLenSq, 0.0f, 1.0f);
-    const VectorSingle closest0 = a + ab * proj;
-    if(Vector3LengthSq(VectorSingle(origin - closest0, 0.0f)).x <= r * r){
-        hit.pointFraction = f32x4(origin, 0.0f);
-        const VectorSingle hitN = SafeNormalizeVec3(origin - closest0, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    f32 t = 0.0f;
+    VectorSingle hitN(0.0f, 1.0f, 0.0f, 0.0f);
+    if(NwbPhysicsQueryRayCapsule(origin, translation, maxFraction, a, b, capsule.center1Radius.w, t, hitN)){
+        hit.pointFraction = f32x4(origin + VectorSingle(translation, 0.0f) * t, t);
         hit.normalHit = f32x3_u32(hitN.x, hitN.y, hitN.z, 1u);
-        return hit;
-    }
-
-    const f32 md = Vector3Dot(m, ab).x;
-    const f32 nd = Vector3Dot(d, ab).x;
-    const f32 dd = Vector3Dot(d, d).x;
-    const f32 mm = Vector3Dot(m, m).x;
-    const f32 nn = Vector3Dot(d, ab).x;
-    const f32 qa = abLenSq * dd - nd * nd;
-    const f32 qb = abLenSq * Vector3Dot(m, d).x - md * nn;
-    const f32 qc = abLenSq * (mm - r * r) - md * md;
-
-    f32 bestT = maxFraction + 1.0f;
-    VectorSingle bestNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-
-    if(Abs(VectorSingle(qa)).x > 1.0e-12f){
-        const f32 discr = qb * qb - qa * qc;
-        if(discr >= 0.0f){
-            const f32 t = (-qb - Sqrt(discr)) / qa;
-            if(t >= 0.0f && t <= maxFraction){
-                const f32 axisProj = md + t * nd;
-                if(axisProj >= 0.0f && axisProj <= abLenSq){
-                    bestT = t;
-                    const VectorSingle pt = origin + d * t;
-                    const VectorSingle segPt = a + ab * (axisProj / abLenSq);
-                    bestNormal = SafeNormalizeVec3(pt - segPt, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                }
-            }
-        }
-    }
-
-    SphereShape capA;
-    capA.centerRadius = capsule.center1Radius;
-    const LocalRayHit hitA = RayCastSphere(capA, xfPos, xfRot, origin, translation, maxFraction);
-    if(hitA.hit() && hitA.fraction() < bestT){
-        bestT = hitA.fraction();
-        bestNormal = hitA.normal();
-    }
-
-    SphereShape capB;
-    capB.centerRadius = f32x4(VectorSingle(capsule.center2, 0.0f), r);
-    const LocalRayHit hitB = RayCastSphere(capB, xfPos, xfRot, origin, translation, maxFraction);
-    if(hitB.hit() && hitB.fraction() < bestT){
-        bestT = hitB.fraction();
-        bestNormal = hitB.normal();
-    }
-
-    if(bestT <= maxFraction){
-        hit.pointFraction = f32x4(origin + d * bestT, bestT);
-        hit.normalHit = f32x3_u32(bestNormal.x, bestNormal.y, bestNormal.z, 1u);
     }
     return hit;
 }
@@ -1658,49 +1383,7 @@ LocalRayHit RayCastTriangleDetailed(
 }
 
 VectorSingle ClosestPointOnTriangleLocal(in VectorSingle p, in VectorSingle a, in VectorSingle b, in VectorSingle c){
-    const VectorSingle ab = VectorSingle(b - a, 0.0f);
-    const VectorSingle ac = VectorSingle(c - a, 0.0f);
-    const VectorSingle ap = VectorSingle(p - a, 0.0f);
-
-    const f32 d1 = Vector3Dot(ab, ap).x;
-    const f32 d2 = Vector3Dot(ac, ap).x;
-    if(d1 <= 0.0f && d2 <= 0.0f)
-        return a;
-
-    const VectorSingle bp = VectorSingle(p - b, 0.0f);
-    const f32 d3 = Vector3Dot(ab, bp).x;
-    const f32 d4 = Vector3Dot(ac, bp).x;
-    if(d3 >= 0.0f && d4 <= d3)
-        return b;
-
-    const f32 vc = d1 * d4 - d3 * d2;
-    if(vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f){
-        const f32 v = d1 / Max(1.0e-12f, d1 - d3);
-        return a + ab * v;
-    }
-
-    const VectorSingle cp = VectorSingle(p - c, 0.0f);
-    const f32 d5 = Vector3Dot(ab, cp).x;
-    const f32 d6 = Vector3Dot(ac, cp).x;
-    if(d6 >= 0.0f && d5 <= d6)
-        return c;
-
-    const f32 vb = d5 * d2 - d1 * d6;
-    if(vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f){
-        const f32 w = d2 / Max(1.0e-12f, d2 - d6);
-        return a + ac * w;
-    }
-
-    const f32 va = d3 * d6 - d5 * d4;
-    if(va <= 0.0f && (d4 - d3) >= 0.0f && (d5 - d6) >= 0.0f){
-        const f32 w = (d4 - d3) / Max(1.0e-12f, (d4 - d3) + (d5 - d6));
-        return b + VectorSingle(c - b, 0.0f) * w;
-    }
-
-    const f32 denom = 1.0f / Max(1.0e-12f, va + vb + vc);
-    const f32 v = vb * denom;
-    const f32 w = vc * denom;
-    return a + ab * v + ac * w;
+    return NwbPhysicsClosestPointOnTriangle(p, a, b, c);
 }
 
 void PushClosestPointMeshChildrenOrderedWithSpill(

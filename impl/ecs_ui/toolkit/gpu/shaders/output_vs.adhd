@@ -1,0 +1,40 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "binding_slots.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f16 s_ShaderUiFullscreenClipMin = -1.0h;
+const f16 s_ShaderUiFullscreenClipMax = 3.0h;
+
+class NwbUiOutputVertexOutput{
+    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
+    [vk_location(s_ShaderUiFullscreenUvLocation), semantic("TEXCOORD0")] public f32x2u uv = f32x2u(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("vertex")]
+NwbUiOutputVertexOutput main([semantic("SV_VertexID")] in u32 vertexIndex){
+    VectorHalf position = VectorHalf(s_ShaderUiFullscreenClipMin, s_ShaderUiFullscreenClipMax, 0.0h, 0.0h);
+    if(vertexIndex == 0u)
+        position = VectorHalf(s_ShaderUiFullscreenClipMin, s_ShaderUiFullscreenClipMin, 0.0h, 0.0h);
+    else if(vertexIndex == 1u)
+        position = VectorHalf(s_ShaderUiFullscreenClipMax, s_ShaderUiFullscreenClipMin, 0.0h, 0.0h);
+
+    const VectorHalf uv = position * VectorHalf(0.5h, -0.5h, 0.0h, 0.0h) + VectorHalf(0.5h);
+    NwbUiOutputVertexOutput output;
+    output.position = f32x4(cast<f32>(position.x), cast<f32>(position.y), 0.0f, 1.0f);
+    output.uv = f32x2u(cast<f32>(uv.x), cast<f32>(uv.y));
+    return output;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

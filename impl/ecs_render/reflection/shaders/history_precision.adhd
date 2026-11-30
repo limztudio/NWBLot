@@ -1,0 +1,58 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sampling.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ReflectionHistoryHalfMinNormalBits = 0x38800000u;
+const u32 s_ReflectionHistoryHalfDroppedMask = 0x1fffu;
+const u32 s_ReflectionHistoryHalfUnitBits = 0x2000u;
+const u32 s_ReflectionHistoryHalfKeptMask = 0xffffe000u;
+const u32 s_ReflectionHistorySubnormalShiftBase = 126u;
+const u32 s_ReflectionHistoryImplicitBit = 0x800000u;
+const u32 s_ReflectionHistoryMantissaMask = 0x7fffffu;
+const f32 s_ReflectionHistoryHalfSubnormalUnit = 0.000000059604644775390625f;
+const u32 s_ReflectionHistoryRoundingSampleSeed = 0xa511e9b3u;
+const u32 s_ReflectionHistoryRoundingGreenSeed = 0x63d83595u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 NwbReflectionRoundHistoryHalf(in f32 value, in u32 random){
+    const u32 bits = AsUInt(value);
+    if(bits == 0u)
+        return value;
+    if(bits >= s_ReflectionHistoryHalfMinNormalBits){
+        u32 increment = 0u;
+        if((random & s_ReflectionHistoryHalfDroppedMask) < (bits & s_ReflectionHistoryHalfDroppedMask))
+            increment = s_ReflectionHistoryHalfUnitBits;
+        return AsFloat((bits & s_ReflectionHistoryHalfKeptMask) + increment);
+    }
+    const u32 shift = s_ReflectionHistorySubnormalShiftBase - (bits >> s_FloatMantissaBitCount);
+    const u32 significand = s_ReflectionHistoryImplicitBit | (bits & s_ReflectionHistoryMantissaMask);
+    const u32 mask = (1u << shift) - 1u;
+    u32 increment = 0u;
+    if((random & mask) < (significand & mask))
+        increment = 1u;
+    return cast<f32>((significand >> shift) + increment) * s_ReflectionHistoryHalfSubnormalUnit;
+}
+
+VectorHalf NwbReflectionRoundHistory(in VectorSingle radiance, in u32x2u pixel, in u32 sampleIndex, in u32 samplingSeed){
+    const u32 pixelSeed = NwbReflectionSamplingHash(pixel.x ^ NwbReflectionSamplingHash(pixel.y ^ samplingSeed));
+    const u32 roundingSeed = pixelSeed ^ NwbReflectionSamplingHash(sampleIndex ^ s_ReflectionHistoryRoundingSampleSeed);
+    return VectorHalf(
+        cast<f16>(NwbReflectionRoundHistoryHalf(radiance.x, NwbReflectionSamplingHash(roundingSeed))),
+        cast<f16>(NwbReflectionRoundHistoryHalf(radiance.y, NwbReflectionSamplingHash(roundingSeed ^ s_ReflectionHistoryRoundingGreenSeed))),
+        cast<f16>(NwbReflectionRoundHistoryHalf(radiance.z, NwbReflectionSamplingHash(roundingSeed ^ s_ReflectionSamplingGoldenRatioSeed))),
+        0.0h
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

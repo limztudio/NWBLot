@@ -2,6 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/csg/shaders/ray_constants.adhd>
+#include <impl/ecs_render/mesh/shaders/runtime_constants.adhd>
 #include <impl/ecs_render/csg/types.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <tests/common/capturing_logger.adhd>
@@ -44,17 +46,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/csg/ray_constants.h>"), cpp_name("NWB_CSG_RAY_RECEIVER_ACTIVE")]
-extern const u32 s_SuiteCsgRayReceiverActive;
-[cpp_header("<impl/assets/graphics/csg/ray_constants.h>"), cpp_name("NWB_CSG_RAY_RECEIVER_UNSUPPORTED")]
-extern const u32 s_SuiteCsgRayReceiverUnsupported;
-[cpp_header("<impl/assets/graphics/csg/ray_constants.h>"), cpp_name("NWB_CSG_RAY_MAX_CUTTERS")]
-extern const u32 s_SuiteCsgRayMaxCutters;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_EMULATION_VERTEX_BYTE_SIZE")]
-extern const u64 s_EmulationVertexByteSize;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_EMULATION_FIRST_VERTEX_INDEX")]
-extern const u64 s_EmulationFirstVertexIndex;
 
 type SoftwareShadowCaptureCadenceEnum = SoftwareShadowCaptureCadence;
 type SuiteMeshAssetRef = AssetRef<Mesh>;
@@ -211,7 +202,7 @@ b8 RegisterCustomCsgShape(mut CsgShadowSnapshotContext context, in Name name){
     CsgShapeTypeDesc desc;
     desc.name = name;
     desc.shaderModule = s_EcsCaseTestsCsgShadowEvaluator;
-    desc.shaderModuleInclude = "tests/csg_shadow/evaluator.slangi";
+    desc.shaderModuleInclude = "tests/csg_shadow/evaluator.adhd";
     desc.boundsCallback = lambda[](in MatrixSingle shapeToWorld, in Span<u8> parameters) -> Expected<CsgShapeBounds>{
         if(!parameters.empty())
             return MakeUnexpected(Failure());
@@ -240,11 +231,11 @@ void SetSuiteInstancePitchAndX(in f32 x, mut InstanceGpuData instance){
     instance.rotation = f32x4u(QuaternionRotationRollPitchYaw(0.0f, x, 0.0f));
 }
 
-u64 BuildSuiteLightSpaceCsgCaptureIdentity(in LightSpaceCsgState state, in Span<NwbRtInstanceMaterialGpu> materials, in Span<InstanceGpuData> instances, in Span<u8> materialBytes){
+u64 BuildSuiteLightSpaceCsgCaptureIdentity(in LightSpaceCsgState state, in Span<NwbRtInstanceMaterial> materials, in Span<InstanceGpuData> instances, in Span<u8> materialBytes){
     return BuildLightSpaceCsgCaptureIdentityWithMaterialHash(state, materials, instances, materialBytes.size(), UpdateFnv64(s_Fnv64OffsetBasis, materialBytes), Span<TextureHandle>());
 }
 
-u64 BuildSuiteLightSpaceCsgCaptureIdentityEmptyBytes(in LightSpaceCsgState state, in Span<NwbRtInstanceMaterialGpu> materials, in Span<InstanceGpuData> instances){
+u64 BuildSuiteLightSpaceCsgCaptureIdentityEmptyBytes(in LightSpaceCsgState state, in Span<NwbRtInstanceMaterial> materials, in Span<InstanceGpuData> instances){
     return BuildSuiteLightSpaceCsgCaptureIdentity(state, materials, instances, Span<u8>());
 }
 
@@ -908,8 +899,8 @@ void VerifyComputeEmulationLayoutTests_TinyMeshReservesSentinelAndPadsTheUnified
     const MeshGeometryBufferPolicy policy = MeshGeometryBufferPolicy();
     const Expected<ComputeEmulationLayout> layout = policy.resolveComputeEmulationLayout(3u * s_MeshletLocalVertexRefBytes, 3u);
     ASSERT_TRUE(layout.has_value());
-    EXPECT_EQ(layout.value().indexByteOffset, 4u * s_EmulationVertexByteSize);
-    EXPECT_EQ(layout.value().bufferByteSize, 5u * s_EmulationVertexByteSize);
+    EXPECT_EQ(layout.value().indexByteOffset, 4u * cast<u64>(s_ShaderMeshEmulationVertexByteSize));
+    EXPECT_EQ(layout.value().bufferByteSize, 5u * cast<u64>(s_ShaderMeshEmulationVertexByteSize));
     EXPECT_GE(layout.value().bufferByteSize, cast<u64>(layout.value().indexByteOffset) + 3u * 4u);
 }
 
@@ -928,11 +919,11 @@ void VerifyComputeEmulationLayoutTests_RejectsInvalidSourceSizes(){
 void VerifyComputeEmulationLayoutTests_LastIndexWordMayEndAtTheUintAddressBoundary(){
     const MeshGeometryBufferPolicy policy = MeshGeometryBufferPolicy();
     const u64 addressableBytes = cast<u64>(u32.max) + 1u;
-    const u64 vertexCapacity = addressableBytes / s_EmulationVertexByteSize - 1u;
-    const u64 refBytes = (vertexCapacity - s_EmulationFirstVertexIndex) * s_MeshletLocalVertexRefBytes;
+    const u64 vertexCapacity = addressableBytes / cast<u64>(s_ShaderMeshEmulationVertexByteSize) - 1u;
+    const u64 refBytes = (vertexCapacity - cast<u64>(s_ShaderMeshEmulationFirstVertexIndex)) * s_MeshletLocalVertexRefBytes;
     const Expected<ComputeEmulationLayout> layout = policy.resolveComputeEmulationLayout(refBytes, 16u);
     ASSERT_TRUE(layout.has_value());
-    EXPECT_EQ(layout.value().indexByteOffset, addressableBytes - s_EmulationVertexByteSize);
+    EXPECT_EQ(layout.value().indexByteOffset, addressableBytes - cast<u64>(s_ShaderMeshEmulationVertexByteSize));
     EXPECT_EQ(layout.value().bufferByteSize, addressableBytes);
     EXPECT_FALSE(policy.resolveComputeEmulationLayout(refBytes, 17u).has_value());
     EXPECT_FALSE(policy.resolveComputeEmulationLayout(refBytes + s_MeshletLocalVertexRefBytes, 1u).has_value());
@@ -1020,7 +1011,7 @@ void VerifyCsgShadowSnapshot_ResolvesGroupsAndMaterialPassesInShadowInstanceOrde
     ASSERT_EQ(context.snapshot.receiverRanges.size(), 3u);
     EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, 0u);
     EXPECT_EQ(context.snapshot.receiverRanges[1u].flags, 0u);
-    EXPECT_EQ(context.snapshot.receiverRanges[2u].flags, s_SuiteCsgRayReceiverActive);
+    EXPECT_EQ(context.snapshot.receiverRanges[2u].flags, s_ShaderCsgRayReceiverActive);
     EXPECT_EQ(context.snapshot.receiverRanges[2u].cutterCount, 1u);
     ASSERT_EQ(context.snapshot.cutters.size(), 1u);
 }
@@ -1061,13 +1052,13 @@ void VerifyCsgShadowSnapshot_CustomEvaluatorUsesConservativeUncutFallbackOnlyWhe
     ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
     ASSERT_TRUE(context.snapshot.hasCsg);
     ASSERT_EQ(context.snapshot.receiverRanges.size(), 1u);
-    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_SuiteCsgRayReceiverActive | s_SuiteCsgRayReceiverUnsupported);
+    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_ShaderCsgRayReceiverActive | s_ShaderCsgRayReceiverUnsupported);
     EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 0u);
     EXPECT_TRUE(context.snapshot.cutters.empty());
 
     SuiteSetCutterTranslation(context, customEntity, 10.0f, 0.0f, 0.0f);
     ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_SuiteCsgRayReceiverActive);
+    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_ShaderCsgRayReceiverActive);
     EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 1u);
 }
 
@@ -1076,17 +1067,17 @@ void VerifyCsgShadowSnapshot_CutterLimitFallsBackForTheWholeReceiverWithoutParti
     ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(context.registry));
     Array<CsgShadowReceiverInput, 1> inputs = Array<CsgShadowReceiverInput, 1>();
     inputs[0u] = MakeCsgReceiverInput(context.addReceiver());
-    for(u32 index = 0u; index < s_SuiteCsgRayMaxCutters; ++index){
+    for(u32 index = 0u; index < s_ShaderCsgRayMaxCutters; ++index){
         const EntityID cutterEntity = context.addCutter(s_CsgPlaneShapeName);
         ASSERT_TRUE(cutterEntity.valid());
     }
     ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    ASSERT_EQ(context.snapshot.cutters.size(), s_SuiteCsgRayMaxCutters);
-    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_SuiteCsgRayReceiverActive);
+    ASSERT_EQ(context.snapshot.cutters.size(), s_ShaderCsgRayMaxCutters);
+    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_ShaderCsgRayReceiverActive);
     const EntityID overflowCutter = context.addCutter(s_CsgPlaneShapeName);
     ASSERT_TRUE(overflowCutter.valid());
     ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_SuiteCsgRayReceiverActive | s_SuiteCsgRayReceiverUnsupported);
+    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_ShaderCsgRayReceiverActive | s_ShaderCsgRayReceiverUnsupported);
     EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 0u);
     EXPECT_TRUE(context.snapshot.cutters.empty());
 }
@@ -1105,7 +1096,7 @@ void VerifyCsgShadowSnapshot_MalformedAndUnregisteredCuttersFollowRasterSkipSema
     ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
     ASSERT_EQ(context.snapshot.cutters.size(), 1u);
     EXPECT_EQ(context.snapshot.cutters[0u].shapeType, s_ShaderCsgRayShapePlane);
-    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_SuiteCsgRayReceiverActive);
+    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_ShaderCsgRayReceiverActive);
 }
 
 void VerifyCsgShadowSnapshot_RepeatedSameSizeBuildsClearDisabledAndUnsupportedReceiverRanges(){
@@ -1133,11 +1124,11 @@ void VerifyCsgShadowSnapshot_RepeatedSameSizeBuildsClearDisabledAndUnsupportedRe
     context.testWorld.world.entity(inputs[0u].entity).getComponent<StaticCsgMeshComponent>().enabled = true;
     context.testWorld.world.entity(firstCutter).getComponent<CsgCutterComponent>().shapeType = s_CsgShadowCustomShape;
     ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    EXPECT_NE(context.snapshot.receiverRanges[0u].flags & s_SuiteCsgRayReceiverUnsupported, 0u);
+    EXPECT_NE(context.snapshot.receiverRanges[0u].flags & s_ShaderCsgRayReceiverUnsupported, 0u);
     EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 0u);
     context.testWorld.world.entity(firstCutter).getComponent<CsgCutterComponent>().shapeType = s_CsgBoxShapeName;
     ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_SuiteCsgRayReceiverActive);
+    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_ShaderCsgRayReceiverActive);
     EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 1u);
     EXPECT_EQ(context.snapshot.receiverRanges[1u].firstCutter, 1u);
     EXPECT_EQ(context.snapshot.cutters.size(), 2u);
@@ -1237,7 +1228,7 @@ void VerifyCsgShadowSnapshot_BoundedCaptureReuseAllowsOnlyTransformLagAndRefresh
         mesh.runtimeGeometryContentRevision = 7u;
         mesh.meshletPrimitiveIndexCount = 3u;
         mesh.solidTriangleWords = s_OpenTriangleWords;
-        Array<NwbRtInstanceMaterialGpu, 1> materials = Array<NwbRtInstanceMaterialGpu, 1>();
+        Array<NwbRtInstanceMaterial, 1> materials = Array<NwbRtInstanceMaterial, 1>();
         Array<InstanceGpuData, 1> instances = Array<InstanceGpuData, 1>();
         LightSpaceCaptureHistory history = LightSpaceCaptureHistory();
         u64 previousExact = 0u;
@@ -1287,7 +1278,7 @@ b8 BuildSuiteCaptureReuseGather(
 
 LightSpaceCaptureIdentity MakeSuiteCaptureReuseIdentity(
     in LightSpaceCsgState state,
-    in Span<NwbRtInstanceMaterialGpu> materials,
+    in Span<NwbRtInstanceMaterial> materials,
     in Span<InstanceGpuData> instances,
     in Span<u8> materialBytes
 ){
@@ -1304,7 +1295,7 @@ void ExpectSuiteCaptureReuseRefresh(
     mut LightSpaceCsgState state,
     in Span<EntityID> receivers,
     in MeshRayTracingResourceSnapshot mesh,
-    in Span<NwbRtInstanceMaterialGpu> materials,
+    in Span<NwbRtInstanceMaterial> materials,
     in Span<InstanceGpuData> instances,
     in Span<u8> materialBytes,
     in Func<void()> change
@@ -1344,7 +1335,7 @@ void VerifyCsgShadowSnapshot_CaptureReuseRefreshesForContentTopologyMembershipAn
     mesh.runtimeGeometryContentRevision = 7u;
     mesh.meshletPrimitiveIndexCount = 3u;
     mesh.solidTriangleWords = s_OpenTriangleWords;
-    Array<NwbRtInstanceMaterialGpu, 2> materials = Array<NwbRtInstanceMaterialGpu, 2>();
+    Array<NwbRtInstanceMaterial, 2> materials = Array<NwbRtInstanceMaterial, 2>();
     Array<InstanceGpuData, 2> instances = Array<InstanceGpuData, 2>();
     Array<u8, 4> materialBytes = Array<u8, 4>();
     materialBytes[0u] = 1u;
@@ -1421,7 +1412,7 @@ void VerifyCsgShadowSnapshot_UnknownOrPendingRuntimePoseCannotReuseAnAcceptedCap
         mesh.runtimeMesh = true;
         mesh.meshletPrimitiveIndexCount = 3u;
         mesh.solidTriangleWords = s_OpenTriangleWords;
-        Array<NwbRtInstanceMaterialGpu, 1> materials = Array<NwbRtInstanceMaterialGpu, 1>();
+        Array<NwbRtInstanceMaterial, 1> materials = Array<NwbRtInstanceMaterial, 1>();
         Array<InstanceGpuData, 1> instances = Array<InstanceGpuData, 1>();
         LightSpaceCaptureHistory history = LightSpaceCaptureHistory();
         for(in u64 revision : revisions){
@@ -1619,7 +1610,7 @@ void VerifyEcsGraphics_CsgCutterWorkBoundsKeepUnknownReceiverFallbacksAndResetPr
     CsgShapeTypeDesc custom = shape.desc;
     custom.name = s_EcsCaseTestsCsgFiniteCustomCutter;
     custom.shaderModule = s_EcsCaseTestsCsgFiniteCustomCutterEval;
-    custom.shaderModuleInclude = "tests/csg/finite_custom_cutter_eval.slangi";
+    custom.shaderModuleInclude = "tests/csg/finite_custom_cutter_eval.adhd";
     const Expected<u32> customId = registry.registerShapeType(custom);
     ASSERT_TRUE(customId.has_value());
     const Expected<CsgShapeTypeInfo> foundShape5 = registry.findShapeType(customId.value());

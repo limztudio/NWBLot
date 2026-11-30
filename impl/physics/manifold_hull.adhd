@@ -69,11 +69,7 @@ f32 HullSupportDot(in HullShape hull, in VectorSingle dir){
 }
 
 b8 IsMinkowskiFace(in VectorSingle a, in VectorSingle b, in VectorSingle edgeBA, in VectorSingle c, in VectorSingle d, in VectorSingle edgeDC){
-    const f32 cba = Vector3Dot(c, edgeBA).x;
-    const f32 dba = Vector3Dot(d, edgeBA).x;
-    const f32 adc = Vector3Dot(a, edgeDC).x;
-    const f32 bdc = Vector3Dot(b, edgeDC).x;
-    return (cba * dba < 0.0f) && (adc * bdc < 0.0f) && (cba * bdc > 0.0f);
+    return NwbPhysicsIsMinkowskiFace(a, b, edgeBA, c, d, edgeDC);
 }
 
 void QueryFaceAxesA(in HullShape hullA, in HullShape hullB, in VectorSingle relPosBtoA, in VectorSingle relRotBtoA, in f32 cullDist, mut SeparatingAxisResult outBest){

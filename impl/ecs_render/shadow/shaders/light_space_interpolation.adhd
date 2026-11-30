@@ -1,0 +1,61 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbLightSpaceInterpolateBarycentrics(
+    in u32x2u pixel,
+    in u32x2u extent,
+    in VectorSingle clip0,
+    in VectorSingle clip1,
+    in VectorSingle clip2,
+    mut VectorSingle weights
+){
+    weights = VectorSingle(0.0f);
+    if(extent.x == 0u || extent.y == 0u || pixel.x >= extent.x || pixel.y >= extent.y)
+        return false;
+    if(!IsFinite(clip0) || !IsFinite(clip1) || !IsFinite(clip2))
+        return false;
+
+    const VectorSingle ndc = VectorSingle(
+        (cast<f32>(pixel.x) + 0.5f) * 2.0f / cast<f32>(extent.x) - 1.0f,
+        1.0f - (cast<f32>(pixel.y) + 0.5f) * 2.0f / cast<f32>(extent.y),
+        0.0f,
+        0.0f
+    );
+    const VectorSingle q0 = VectorSingle(clip0.xy - ndc.xy * clip0.w, 0.0f, 0.0f);
+    const VectorSingle q1 = VectorSingle(clip1.xy - ndc.xy * clip1.w, 0.0f, 0.0f);
+    const VectorSingle q2 = VectorSingle(clip2.xy - ndc.xy * clip2.w, 0.0f, 0.0f);
+    const VectorSingle magnitude = Max(Abs(q0), Max(Abs(q1), Abs(q2)));
+    const f32 scale = Max(magnitude.x, magnitude.y);
+    if(!IsFinite(scale) || scale < s_FloatMinNormal)
+        return false;
+
+    const VectorSingle a = q0 / scale;
+    const VectorSingle b = q1 / scale;
+    const VectorSingle c = q2 / scale;
+    const VectorSingle areas = VectorSingle(
+        b.x * c.y - b.y * c.x,
+        c.x * a.y - c.y * a.x,
+        a.x * b.y - a.y * b.x,
+        0.0f
+    );
+    const f32 denominator = areas.x + areas.y + areas.z;
+    if(!IsFinite(VectorSingle(areas.xyz, 0.0f)) || !IsFinite(denominator) || denominator == 0.0f)
+        return false;
+
+    const f32 baryX = areas.y / denominator;
+    const f32 baryY = areas.z / denominator;
+    weights = VectorSingle(1.0f - baryX - baryY, baryX, baryY, 0.0f);
+    const f32 interpolatedW = Dot(weights.xyz, VectorSingle(clip0.w, clip1.w, clip2.w, 0.0f).xyz);
+    return IsFinite(VectorSingle(weights.xyz, 0.0f)) && IsFinite(interpolatedW) && interpolatedW > 0.0f;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

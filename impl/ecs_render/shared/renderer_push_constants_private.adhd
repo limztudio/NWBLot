@@ -2,6 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/avboit/shaders/constants.adhd>
+#include <impl/ecs_render/mesh/shaders/runtime_constants.adhd>
 #include <impl/ecs_render/avboit/avboit.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
 #include <impl/ecs_render/shared/renderer_frame_bindings.adhd>
@@ -10,68 +12,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_FRAME_HEAP_SLOT_COUNT")]
-extern const u32 s_ShaderMeshFrameHeapSlotCount;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_FRAME_HEAP_SLOT_INSTANCE")]
-extern const u32 s_ShaderMeshFrameHeapSlotInstance;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_FRAME_HEAP_SLOT_MATERIAL_TYPED")]
-extern const u32 s_ShaderMeshFrameHeapSlotMaterialTyped;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_FRAME_HEAP_SLOT_VIEW")]
-extern const u32 s_ShaderMeshFrameHeapSlotView;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_FRAME_HEAP_SLOT_GENERATED_VERTEX")]
-extern const u32 s_ShaderMeshFrameHeapSlotGeneratedVertex;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_PUSH_CONSTANT_BYTE_SIZE")]
-extern const u32 s_ShaderMeshPushConstantByteSize;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_PUSH_DISPATCH_MESHLET_COUNT")]
-extern const u32 s_ShaderMeshPushDispatchMeshletCount;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_PUSH_DISPATCH_INSTANCE_INDEX")]
-extern const u32 s_ShaderMeshPushDispatchInstanceIndex;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_PUSH_DISPATCH_MATERIAL_CONSTANT_BYTE_OFFSET")]
-extern const u32 s_ShaderMeshPushDispatchMaterialConstantByteOffset;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_PUSH_DISPATCH_FLAGS")]
-extern const u32 s_ShaderMeshPushDispatchFlags;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_PUSH_FRAME_HEAP_SLOT_WORD_OFFSET")]
-extern const u32 s_ShaderMeshPushFrameHeapSlotWordOffset;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_COMPUTE_PUSH_CONSTANT_BYTE_SIZE")]
-extern const u32 s_ShaderMeshComputePushConstantByteSize;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_COMPUTE_INDEX_BYTE_OFFSET")]
-extern const u32 s_ShaderMeshComputeIndexByteOffset;
-
-[cpp_header("<impl/assets/graphics/avboit/constants.h>"), cpp_name("NWB_AVBOIT_DRAW_PUSH_CONSTANT_BYTE_SIZE")]
-extern const u32 s_ShaderAvboitDrawPushConstantByteSize;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_EMULATION_VERTEX_POSITION_BYTE_OFFSET")]
-extern const u32 s_ShaderMeshEmulationVertexPositionByteOffset;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_EMULATION_VERTEX_NORMAL_BYTE_OFFSET")]
-extern const u32 s_ShaderMeshEmulationVertexNormalByteOffset;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_EMULATION_VERTEX_TANGENT_BYTE_OFFSET")]
-extern const u32 s_ShaderMeshEmulationVertexTangentByteOffset;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_EMULATION_VERTEX_UV0_BYTE_OFFSET")]
-extern const u32 s_ShaderMeshEmulationVertexUv0ByteOffset;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_EMULATION_VERTEX_COLOR_BYTE_OFFSET")]
-extern const u32 s_ShaderMeshEmulationVertexColorByteOffset;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_EMULATION_VERTEX_WORLD_POSITION_BYTE_OFFSET")]
-extern const u32 s_ShaderMeshEmulationVertexWorldPositionByteOffset;
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_EMULATION_VERTEX_BUFFER_INDEX")]
-extern const u32 s_ShaderMeshEmulationVertexBufferIndex;
 static_assert(size_of<MeshFrameHeapSlots>() == size_of<u32>() * s_ShaderMeshFrameHeapSlotCount, "Mesh frame heap-slot payload must stay a uint4");
 static_assert(offset_of<MeshFrameHeapSlots>(instance) == size_of<u32>() * s_ShaderMeshFrameHeapSlotInstance, "Instance heap slot must map to frame heap lane x");
 static_assert(offset_of<MeshFrameHeapSlots>(materialTyped) == size_of<u32>() * s_ShaderMeshFrameHeapSlotMaterialTyped, "Material heap slot must map to frame heap lane y");

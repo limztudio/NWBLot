@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/mesh/shaders/runtime_bounds_constants.adhd>
 #include <impl/assets_mesh/payload_validation.adhd>
 
 
@@ -9,8 +10,6 @@
 
 
 const RuntimeMeshHandle s_InvalidRuntimeMeshHandle();
-[cpp_header("<impl/assets/graphics/mesh/runtime_bounds_constants.h>"), cpp_name("NWB_RUNTIME_MESH_BOUNDS_BYTE_SIZE")]
-extern const u32 s_RuntimeMeshBoundsByteSize;
 
 const i32 s_RuntimeMeshBoundsValidFlag = 1 << 0;
 const i32 s_RuntimeMeshBoundsFiniteFlag = 1 << 1;

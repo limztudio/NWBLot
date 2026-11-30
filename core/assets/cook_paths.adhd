@@ -6,6 +6,7 @@
 extern class CookResolvedPaths{
     Path repoRoot;
     Vector<ResolvedAssetRoot> assetRoots;
+    Vector<Path> shaderSources;
     Path outputDirectory;
     Path cacheDirectory;
 };

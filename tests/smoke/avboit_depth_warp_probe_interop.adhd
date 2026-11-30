@@ -8,6 +8,7 @@
 #include "gpu_probe_resources.adhd"
 #include "avboit_integration_and_refraction_tile_probes.adhd"
 #include "optical_bounds_runtime_probe.adhd"
+#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -208,10 +209,9 @@ b8 InitializeDepthWarpProbeProject(
     }
     if(!sceneSubsystems.loadProjectStartScene(context.assetManager))
         return false;
-    const auto transparent = sceneSubsystems.findSubsystem<TransparentSubsystem>();
-    if(!transparent.has_value() || !transparent.value().avboitDepthWarpCs.valid())
+    if(!sceneSubsystems.hasSubsystem<TransparentSubsystem>())
         return false;
-    if(!Load<ComputeShader, ShaderArchivePathResolver>(transparent.value().avboitDepthWarpCs.name(), s_DefaultVariant,
+    if(!Load<ComputeShader, ShaderArchivePathResolver>(s_DepthWarpCsShader.name(), s_DefaultVariant,
         s_SmokeNameAvboitDepthWarpProbe, "AvboitDepthWarpProbe", graphics, context.assetManager, context.shaderPathResolver, Optional<Name>(), outShader))
         return false;
     if(!EnsurePushConstantBindingLayout(device, size_of<RendererAvboitPushConstants>(), ShaderTypeMask::Compute, outPushLayout)){

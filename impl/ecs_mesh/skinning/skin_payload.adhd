@@ -2,23 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_mesh/skinning/shaders/constants.adhd>
 #include <impl/ecs_mesh/skinning/runtime_instance.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_header("<impl/assets/graphics/skinned_mesh/constants.h>"), cpp_name("NWB_SKINNED_MESH_SKIN_JOINT_WORD_COUNT")]
-extern const u32 s_ShaderSkinnedMeshSkinJointWordCount;
-
-[cpp_header("<impl/assets/graphics/skinned_mesh/constants.h>"), cpp_name("NWB_SKINNED_MESH_SKIN_INFLUENCE_BYTE_SIZE")]
-extern const u32 s_ShaderSkinnedMeshSkinInfluenceByteSize;
-
-[cpp_header("<impl/assets/graphics/skinned_mesh/constants.h>"), cpp_name("NWB_SKINNED_MESH_SKIN_INFLUENCE_ALIGNMENT")]
-extern const u32 s_ShaderSkinnedMeshSkinInfluenceAlignment;
-
-[cpp_header("<impl/assets/graphics/skinned_mesh/constants.h>"), cpp_name("NWB_SKINNED_MESH_SKIN_WEIGHT_BYTE_OFFSET")]
-extern const u32 s_ShaderSkinnedMeshSkinWeightByteOffset;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -18,13 +18,8 @@ namespace __hidden_assets_graphics_cook_registration{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-struct GraphicsCookKindsAutoRegistrar final{
-    GraphicsCookKindsAutoRegistrar(){ RegisterGraphicsCookKinds(); }
-};
-
 static Core::Assets::AssetMetadataParserAutoRegistrar s_GraphicsMetadataParserRegistrar(&ParseGraphicsDocumentMetadata, nullptr);
 static Core::Assets::AssetsVolumeCookDetail::AssetVolumePrepareAutoRegistrar s_GraphicsVolumePrepareRegistrar(&PrepareGraphicsVolumeAssets);
-[[maybe_unused]] static const GraphicsCookKindsAutoRegistrar s_GraphicsCookKindsRegistrar;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

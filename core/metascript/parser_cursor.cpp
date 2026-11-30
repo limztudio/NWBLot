@@ -39,7 +39,8 @@ struct TokenDescription{
     case TokenType::Identifier: return { "identifier '", token.text, "'" };
     case TokenType::IntegerLiteral:
     case TokenType::DoubleLiteral:
-    case TokenType::FloatLiteral: return { "number '", token.text, "'" };
+    case TokenType::FloatLiteral:
+    case TokenType::HalfLiteral: return { "number '", token.text, "'" };
     case TokenType::StringLiteral: return { "string literal", {}, {} };
     case TokenType::Plus: return { "'+'", {}, {} };
     case TokenType::Minus: return { "'-'", {}, {} };

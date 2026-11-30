@@ -2,28 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const StringView s_ShaderOptionalBoolMetaPrefix = "Meta";
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-usize ComputeCompilerDefineFixedArgumentBytes(in usize prefixBytes, in b8 hasValue){
-    if(hasValue)
-        return prefixBytes + 1u;
-    return prefixBytes;
-}
-
-b8 IsPlannedMacroIncludeDefine(in b8 compilerInputsHaveBom, in Span<StringView> externallyPlannedMacroIncludes, in StringView defineName){
-    if(!compilerInputsHaveBom)
-        return false;
-    for(in StringView plannedName : externallyPlannedMacroIncludes){
-        if(plannedName == defineName)
-            return true;
-    }
-    return false;
-}
-
 b8 ValidateUnexpectedCompilerDiagnosticsEmpty(
     in StringView shaderName,
     in StringView variantName,

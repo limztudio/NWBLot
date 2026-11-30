@@ -1,0 +1,37 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderUiVertexAttributeCount = 3u;
+const u32 s_ShaderUiVertexBufferIndex = 0u;
+const u32 s_ShaderUiVertexPositionLocation = 0u;
+const u32 s_ShaderUiVertexUvLocation = 1u;
+const u32 s_ShaderUiVertexColorLocation = 2u;
+const u32 s_ShaderUiVertexPositionByteOffset = 0u;
+const u32 s_ShaderUiVertexUvByteOffset = 8u;
+const u32 s_ShaderUiVertexColorByteOffset = 16u;
+const u32 s_ShaderUiVertexByteSize = 32u;
+const u32 s_ShaderUiRasterUvLocation = 0u;
+const u32 s_ShaderUiRasterColorLocation = 1u;
+const u32 s_ShaderUiRasterLogicalPosLocation = 2u;
+const u32 s_ShaderUiColorTargetLocation = 0u;
+const u32 s_ShaderUiFullscreenUvLocation = 0u;
+const u32 s_ShaderUiFullscreenTriangleVertexCount = 3u;
+const u32 s_ShaderUiInvalidHeapSlot = 0xffffffffu;
+
+const u32 s_ShaderUiMaterialSolid = 0u;
+const u32 s_ShaderUiMaterialSkin = 1u;
+const u32 s_ShaderUiMaterialGlyph = 2u;
+const u32 s_ShaderUiMaterialSdfGlyph = 3u;
+const u32 s_ShaderUiMaterialImage = 4u;
+const u32 s_ShaderUiMaterialColorGlyph = 5u;
+const u32 s_ShaderUiMaterialGradient = 6u;
+const u32 s_ShaderUiMaterialDropShadow = 7u;
+const u32 s_ShaderUiMaterialBlur = 8u;
+const u32 s_ShaderUiMaterialEffectLayerComposite = 9u;
+const u32 s_ShaderUiPresentationSdr = 0u;
+const u32 s_ShaderUiPresentationHdr10 = 1u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

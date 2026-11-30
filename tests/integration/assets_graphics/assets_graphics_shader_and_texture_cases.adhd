@@ -79,11 +79,11 @@ void VerifyAssetsGraphics_ShaderDependenciesTrackContinuedIncludesAndRejectUnpla
     ASSERT_TRUE(rootResult.has_value());
     const GraphicsTestPath root = rootResult.value();
 
-    const GraphicsTestPath sourcePath = JoinGraphicsPath(root, "source.slang");
-    const GraphicsTestPath trackedInclude = JoinGraphicsPath(root, "tracked.slangi");
-    const StringView validSource = "/*\n#include \"missing_block.slangi\"\n*/\n// #include \"missing_line.slangi\"\n#include \\\r\n\"tracked.slangi\"\n";
+    const GraphicsTestPath sourcePath = JoinGraphicsPath(root, "source.adhd");
+    const GraphicsTestPath trackedInclude = JoinGraphicsPath(root, "tracked.adhd");
+    const StringView validSource = "/*\n#include \"missing_block.adhd\"\n*/\n// #include \"missing_line.adhd\"\n#include \\\r\n\"tracked.adhd\"\n";
     ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, validSource));
-    ASSERT_TRUE(WriteGraphicsFixtureText(trackedInclude, "static const uint trackedValue = 1u;\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(trackedInclude, "const u32 s_TrackedValue = 1u;\n"));
 
     ShaderCookPathVector includeDirectories(testArena.arena);
     ShaderCookPathVector dependencies(testArena.arena);
@@ -93,7 +93,7 @@ void VerifyAssetsGraphics_ShaderDependenciesTrackContinuedIncludesAndRejectUnpla
 
     const Expected<u64> beforeChecksum = ComputeSingleAliasShaderDependencyChecksum(dependencies, includeDirectories, root, "source", scratch);
     ASSERT_TRUE(beforeChecksum.has_value());
-    ASSERT_TRUE(WriteGraphicsFixtureText(trackedInclude, "static const uint trackedValue = 2u;\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(trackedInclude, "const u32 s_TrackedValue = 2u;\n"));
     const Expected<u64> afterChecksum = ComputeSingleAliasShaderDependencyChecksum(dependencies, includeDirectories, root, "source", scratch);
     ASSERT_TRUE(afterChecksum.has_value());
     EXPECT_NE(beforeChecksum.value(), afterChecksum.value());
@@ -101,9 +101,9 @@ void VerifyAssetsGraphics_ShaderDependenciesTrackContinuedIncludesAndRejectUnpla
 
     Vector<StringView> unplannedIncludes = Vector<StringView>();
     unplannedIncludes.reserve(3u);
-    unplannedIncludes.push_back("#define GENERATED_INCLUDE \"tracked.slangi\"\n#include GENERATED_INCLUDE\n");
-    unplannedIncludes.push_back("#include_next \"tracked.slangi\"\n");
-    unplannedIncludes.push_back("#import \"tracked.slangi\"\n");
+    unplannedIncludes.push_back("#define GENERATED_INCLUDE \"tracked.adhd\"\n#include GENERATED_INCLUDE\n");
+    unplannedIncludes.push_back("#include_next \"tracked.adhd\"\n");
+    unplannedIncludes.push_back("#import \"tracked.adhd\"\n");
     for(in StringView source : unplannedIncludes){
         const ScopedTestTrace trace(source);
         ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, source));
@@ -150,7 +150,7 @@ void VerifyAssetsGraphics_ShaderDependencyChecksumAliasesGeneratedRoot(){
     EXPECT_NE(firstChecksum.value(), changedChecksum.value());
 
     if(AssetsGraphicsTestConfigurationName() == "fin"){
-        const GraphicsTestPath unaliasedDependency = JoinGraphicsPath2(root, "outside", "unaliased.slangi");
+        const GraphicsTestPath unaliasedDependency = JoinGraphicsPath2(root, "outside", "unaliased.adhd");
         EXPECT_TRUE(WriteGraphicsFixtureText(unaliasedDependency, "outside alias root\n"));
         ShaderCookPathVector unaliasedDependencies(testArena.arena);
         unaliasedDependencies.push_back(unaliasedDependency);
@@ -173,10 +173,10 @@ void VerifyAssetsGraphics_ShaderDependencyChecksumIncludesOrderedSearchRootsWith
     const GraphicsTestPath root = rootResult.value();
     const GraphicsTestPath firstRoot = JoinGraphicsPath(root, "first");
     const GraphicsTestPath secondRoot = JoinGraphicsPath(root, "second");
-    const GraphicsTestPath sourcePath = JoinGraphicsPath(root, "source.slang");
-    ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, "#include <choice.slangi>\nstatic const uint selectedValue = NWB_TEST_SELECTED;\n"));
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(firstRoot, "choice.slangi"), "#ifndef NWB_TEST_FIRST\n#define NWB_TEST_FIRST\n#ifndef NWB_TEST_SELECTED\n#define NWB_TEST_SELECTED 1\n#endif\n#include \"../second/choice.slangi\"\n#endif\n"));
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(secondRoot, "choice.slangi"), "#ifndef NWB_TEST_SECOND\n#define NWB_TEST_SECOND\n#ifndef NWB_TEST_SELECTED\n#define NWB_TEST_SELECTED 2\n#endif\n#include \"../first/choice.slangi\"\n#endif\n"));
+    const GraphicsTestPath sourcePath = JoinGraphicsPath(root, "source.adhd");
+    ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, "#include <choice.adhd>\nconst u32 s_SelectedValue = NWB_TEST_SELECTED;\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(firstRoot, "choice.adhd"), "#ifndef NWB_TEST_FIRST\n#define NWB_TEST_FIRST\n#ifndef NWB_TEST_SELECTED\n#define NWB_TEST_SELECTED 1\n#endif\n#include \"../second/choice.adhd\"\n#endif\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(secondRoot, "choice.adhd"), "#ifndef NWB_TEST_SECOND\n#define NWB_TEST_SECOND\n#ifndef NWB_TEST_SELECTED\n#define NWB_TEST_SELECTED 2\n#endif\n#include \"../first/choice.adhd\"\n#endif\n"));
 
     ShaderCookPathVector firstDirectories(testArena.arena);
     ShaderCookPathVector secondDirectories(testArena.arena);
@@ -233,8 +233,8 @@ void VerifyAssetsGraphics_ShaderDependencyChecksumPreservesPhysicalPathCaseAcros
     const GraphicsTestPath root = rootResult.value();
     const GraphicsTestPath firstRoot = JoinGraphicsPath(root, "first");
     const GraphicsTestPath secondRoot = JoinGraphicsPath(root, "second");
-    const GraphicsTestPath upperPath = JoinGraphicsPath(firstRoot, "Case.slangi");
-    const GraphicsTestPath lowerPath = JoinGraphicsPath(secondRoot, "case.slangi");
+    const GraphicsTestPath upperPath = JoinGraphicsPath(firstRoot, "Case.adhd");
+    const GraphicsTestPath lowerPath = JoinGraphicsPath(secondRoot, "case.adhd");
     ASSERT_TRUE(WriteGraphicsFixtureText(upperPath, "same dependency bytes\n"));
     ASSERT_TRUE(WriteGraphicsFixtureText(lowerPath, "same dependency bytes\n"));
 
@@ -263,12 +263,12 @@ void VerifyAssetsGraphics_ShaderDependencyCollectionRetainsCaseDistinctPhysicalI
     ASSERT_TRUE(rootResult.has_value());
     const GraphicsTestPath root = rootResult.value();
 
-    const GraphicsTestPath sourcePath = JoinGraphicsPath(root, "source.slang");
-    const GraphicsTestPath upperPath = JoinGraphicsPath(root, "Case.slangi");
-    const GraphicsTestPath lowerPath = JoinGraphicsPath(root, "case.slangi");
-    const StringView upperExpected = "static const uint upperValue = 1;\n";
+    const GraphicsTestPath sourcePath = JoinGraphicsPath(root, "source.adhd");
+    const GraphicsTestPath upperPath = JoinGraphicsPath(root, "Case.adhd");
+    const GraphicsTestPath lowerPath = JoinGraphicsPath(root, "case.adhd");
+    const StringView upperExpected = "const u32 s_UpperValue = 1u;\n";
     ASSERT_TRUE(WriteGraphicsFixtureText(upperPath, upperExpected));
-    ASSERT_TRUE(WriteGraphicsFixtureText(lowerPath, "static const uint lowerValue = 2;\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(lowerPath, "const u32 s_LowerValue = 2u;\n"));
 
     const Expected<b8, ErrorCode> caseDistinct = ReadTextFileMatches(upperPath, upperExpected, scratch);
     ASSERT_TRUE(caseDistinct.has_value());
@@ -278,7 +278,7 @@ void VerifyAssetsGraphics_ShaderDependencyCollectionRetainsCaseDistinctPhysicalI
         return;
     }
 
-    ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, "#include \"Case.slangi\"\n#include \"case.slangi\"\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, "#include \"Case.adhd\"\n#include \"case.adhd\"\n"));
     ShaderCookPathVector noDirectories(testArena.arena);
     ShaderCookPathVector dependencies(testArena.arena);
     ASSERT_TRUE(GatherShaderDependencies(sourcePath, noDirectories, scratch, dependencies));
@@ -288,7 +288,7 @@ void VerifyAssetsGraphics_ShaderDependencyCollectionRetainsCaseDistinctPhysicalI
 
     const Expected<u64> firstKey = ComputeSingleAliasShaderDependencyChecksum(dependencies, noDirectories, root, "source", scratch);
     ASSERT_TRUE(firstKey.has_value());
-    ASSERT_TRUE(WriteGraphicsFixtureText(lowerPath, "static const uint lowerValue = 3;\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(lowerPath, "const u32 s_LowerValue = 3u;\n"));
     const Expected<u64> changedKey = ComputeSingleAliasShaderDependencyChecksum(dependencies, noDirectories, root, "source", scratch);
     ASSERT_TRUE(changedKey.has_value());
     EXPECT_NE(firstKey.value(), changedKey.value());
@@ -302,113 +302,114 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsDefaultVariantAlias(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
-    const Expected<GraphicsTestPath> rootResult = PrepareCaseRoot(testArena, "shader_default_variant_alias");
-    ASSERT_TRUE(rootResult.has_value());
-    const GraphicsTestPath root = rootResult.value();
+    const Expected<CookCase> cookCaseResult = PrepareCookCase(testArena, "shader_default_variant_alias");
+    ASSERT_TRUE(cookCaseResult.has_value());
+    const CookCase cookCase = cookCaseResult.value();
 
-    const GraphicsTestPath assetRoot = JoinGraphicsPath(root, "assets");
+    const GraphicsTestPath assetRoot = JoinGraphicsPath(cookCase.root, "assets");
     const GraphicsTestPath includeMetaPath = JoinGraphicsPath2(assetRoot, "shaders", "default_variant_include.nwb");
-    const GraphicsTestPath includeSourcePath = JoinGraphicsPath2(assetRoot, "shaders", "default_variant_include.slangi");
-    EXPECT_TRUE(WriteGraphicsFixtureText(includeMetaPath, "include asset;\n\nasset.default_variant = \"NWB_FEATURE=0\";\nasset.defines = {\n    \"NWB_FEATURE\": [\"0\", \"1\"],\n};\n"));
-    EXPECT_TRUE(WriteGraphicsFixtureText(includeSourcePath, ""));
-
-    GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
-    EXPECT_FALSE(CanParseIncludeEntryFile(includeMetaPath, testArena, scratch));
-    EXPECT_TRUE(SawCapturedError(logger, "unsupported asset field 'default_variant'"));
-    EXPECT_TRUE(GraphicsRemoveAllIfExists(root));
+    EXPECT_TRUE(WriteGraphicsFixtureText(includeMetaPath, "include asset;\n\nasset.defines = {\n    \"NWB_FEATURE\": [\"0\", \"1\"],\n};\n"));
+    EXPECT_FALSE(BuildSingleAssetRoot(testArena, cookCase.root, cookCase.outputDirectory, assetRoot));
+    EXPECT_GT(logger.errorCount(), 0u);
+    EXPECT_TRUE(GraphicsRemoveAllIfExists(cookCase.root));
 }
 
 void VerifyAssetsGraphics_ShaderMetadataRejectsRetiredGenericTypeAndStageField(){
     CapturingLogger logger = CapturingLogger();
-    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
-    GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
 
-    const Expected<GraphicsTestPath> rootResult = PrepareCaseRoot(testArena, "shader_retired_type_and_stage");
-    ASSERT_TRUE(rootResult.has_value());
-    const GraphicsTestPath root = rootResult.value();
+    const Expected<CookCase> cookCaseResult = PrepareCookCase(testArena, "shader_retired_type_and_stage");
+    ASSERT_TRUE(cookCaseResult.has_value());
+    const CookCase cookCase = cookCaseResult.value();
+    const GraphicsTestPath assetRoot = JoinGraphicsPath(cookCase.root, s_AssetsDirectory);
+    const GraphicsTestPath shaderPath = JoinGraphicsPath(cookCase.root, "shader.adhd");
+    const GraphicsTestPath retiredMetaPath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "retired.nwb");
 
-    const GraphicsTestPath metadataPath = JoinGraphicsPath(root, "shader.nwb");
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(root, "shader.slang"), "[numthreads(1, 1, 1)] void main(){}\n"));
-    const StringView validMetadata = "compute_shader asset;\nasset.entry_point = \"main\";\n";
-
-    Vector<StringView> retiredMetadata = Vector<StringView>();
-    retiredMetadata.reserve(4u);
-    retiredMetadata.push_back("shader asset;\nasset.stage = \"cs\";\nasset.entry_point = \"main\";\n");
-    retiredMetadata.push_back("shader asset;\nasset.entry_point = \"main\";\n");
-    retiredMetadata.push_back("compute_shader asset;\nasset.stage = \"cs\";\nasset.entry_point = \"main\";\n");
-    retiredMetadata.push_back("compute_shader asset;\nasset.stage = \"ps\";\nasset.entry_point = \"main\";\n");
-
-    for(in StringView metadata : retiredMetadata){
-        const ScopedTestTrace trace(metadata);
-        ASSERT_TRUE(WriteGraphicsFixtureText(metadataPath, validMetadata));
-        ASSERT_TRUE(CanParseShaderEntryFile(metadataPath, testArena, scratch));
-        ASSERT_TRUE(WriteGraphicsFixtureText(metadataPath, metadata));
-        EXPECT_FALSE(CanParseShaderEntryFile(metadataPath, testArena, scratch));
-        ASSERT_TRUE(WriteGraphicsFixtureText(metadataPath, validMetadata));
-        EXPECT_TRUE(CanParseShaderEntryFile(metadataPath, testArena, scratch));
+    Vector<StringView> retiredNwb = Vector<StringView>();
+    retiredNwb.reserve(3u);
+    retiredNwb.push_back("shader asset;\nasset.stage = \"cs\";\n");
+    retiredNwb.push_back("compute_shader asset;\nasset.entry_point = \"main\";\n");
+    retiredNwb.push_back("pixel_shader asset;\nasset.entry_point = \"main\";\n");
+    for(in StringView meta : retiredNwb){
+        const ScopedTestTrace trace(meta);
+        ASSERT_TRUE(WriteGraphicsFixtureText(retiredMetaPath, meta));
+        EXPECT_FALSE(BuildSingleAssetRoot(testArena, cookCase.root, cookCase.outputDirectory, assetRoot));
     }
-    EXPECT_TRUE(GraphicsRemoveAllIfExists(root));
+    EXPECT_TRUE(GraphicsRemoveFile(retiredMetaPath).has_value());
+
+    const StringView validShader = "[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid main(){}\n";
+    Vector<StringView> invalidShaders = Vector<StringView>();
+    invalidShaders.reserve(3u);
+    invalidShaders.push_back("void main(){}\n");
+    invalidShaders.push_back("[shader(\"invalid_stage\"), numthreads(1, 1, 1)]\nvoid main(){}\n");
+    invalidShaders.push_back("[shader_opt(\"maximal\")]\nvoid main(){}\n");
+
+    for(in StringView badShader : invalidShaders){
+        const ScopedTestTrace trace(badShader);
+        ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, validShader));
+        ASSERT_TRUE(CanExtractTestShaderEntry(shaderPath, cookCase.root, testArena));
+        ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, badShader));
+        EXPECT_FALSE(CanExtractTestShaderEntry(shaderPath, cookCase.root, testArena));
+        ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, validShader));
+        EXPECT_TRUE(CanExtractTestShaderEntry(shaderPath, cookCase.root, testArena));
+    }
+    EXPECT_TRUE(GraphicsRemoveAllIfExists(cookCase.root));
 }
 
 void VerifyAssetsGraphics_ShaderMetadataRejectsObsoleteProfilesAndInvalidConditionalFlags(){
     CapturingLogger logger = CapturingLogger();
-    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
-    GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
 
     const Expected<GraphicsTestPath> rootResult = PrepareCaseRoot(testArena, "shader_ray_query_metadata");
     ASSERT_TRUE(rootResult.has_value());
     const GraphicsTestPath root = rootResult.value();
-
-    const GraphicsTestPath metadataPath = JoinGraphicsPath(root, "shader.nwb");
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(root, "shader.slang"), "void main(){}\n"));
+    const GraphicsTestPath shaderPath = JoinGraphicsPath(root, "shader.adhd");
 
     Vector<ShaderRayQueryMetadataCase> cases = Vector<ShaderRayQueryMetadataCase>();
-    cases.reserve(13u);
+    cases.reserve(9u);
     cases.push_back(ShaderRayQueryMetadataCase("", true));
-    cases.push_back(ShaderRayQueryMetadataCase("asset.ray_query = 0;\n", true));
-    cases.push_back(ShaderRayQueryMetadataCase("asset.ray_query = 1;\n", true));
-    cases.push_back(ShaderRayQueryMetadataCase("asset.ray_query = -1;\n", false));
-    cases.push_back(ShaderRayQueryMetadataCase("asset.ray_query = 2;\n", false));
-    cases.push_back(ShaderRayQueryMetadataCase("asset.ray_query = 1.0;\n", false));
-    cases.push_back(ShaderRayQueryMetadataCase("asset.ray_query = \"1\";\n", false));
-    cases.push_back(ShaderRayQueryMetadataCase("asset.ray_query = [];\n", false));
-    cases.push_back(ShaderRayQueryMetadataCase("asset.ray_query = {};\n", false));
-    cases.push_back(ShaderRayQueryMetadataCase("asset.target_profile = \"spirv_1_5\";\n", false));
-    cases.push_back(ShaderRayQueryMetadataCase("asset.target_profile = \"spirv_1_5+spvRayQueryKHR\";\n", false));
-    cases.push_back(ShaderRayQueryMetadataCase("asset.emit_mesh_compute_shadow = 0;\n", false));
-    cases.push_back(ShaderRayQueryMetadataCase("asset.emit_mesh_compute_shadow = 1;\n", false));
+    cases.push_back(ShaderRayQueryMetadataCase(", shader_ray_query", true));
+    cases.push_back(ShaderRayQueryMetadataCase(", shader_opt(\"none\")", true));
+    cases.push_back(ShaderRayQueryMetadataCase(", shader_opt(\"maximal\")", true));
+    cases.push_back(ShaderRayQueryMetadataCase(", shader_ray_query(1)", false));
+    cases.push_back(ShaderRayQueryMetadataCase(", shader_opt(\"ultra\")", false));
+    cases.push_back(ShaderRayQueryMetadataCase(", target_profile(\"spirv_1_5\")", false));
+    cases.push_back(ShaderRayQueryMetadataCase(", shader_mesh_compute_shadow(false)", false));
+    cases.push_back(ShaderRayQueryMetadataCase(", shader_mesh_compute_shadow(true)", false));
 
     for(in ShaderRayQueryMetadataCase testCase : cases){
         const ScopedTestTrace trace(testCase.m_fields);
-        TestAString metadata = TestAString();
-        metadata.append("compute_shader asset;\nasset.entry_point = \"main\";\n");
-        metadata.append(testCase.m_fields);
-        ASSERT_TRUE(WriteGraphicsFixtureText(metadataPath, StringView(metadata)));
-        EXPECT_EQ(CanParseShaderEntryFile(metadataPath, testArena, scratch), testCase.m_accepted);
+        TestAString source = TestAString();
+        source.append("[shader(\"compute\"), numthreads(1, 1, 1)");
+        source.append(testCase.m_fields);
+        source.append("]\nvoid main(){}\n");
+        ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, StringView(source)));
+        EXPECT_EQ(CanExtractTestShaderEntry(shaderPath, root, testArena), testCase.m_accepted);
     }
 
-    Vector<StringView> shaderAssetTypes = Vector<StringView>();
-    shaderAssetTypes.reserve(3u);
-    shaderAssetTypes.push_back("vertex_shader");
-    shaderAssetTypes.push_back("pixel_shader");
-    shaderAssetTypes.push_back("ray_generation_shader");
-    for(in StringView shaderAssetType : shaderAssetTypes){
-        TestAString metadata = TestAString();
-        metadata.append(shaderAssetType);
-        metadata.append(" asset;\nasset.entry_point = \"main\";\nasset.emit_mesh_compute_shadow = 1;\n");
-        ASSERT_TRUE(WriteGraphicsFixtureText(metadataPath, StringView(metadata)));
-        EXPECT_FALSE(CanParseShaderEntryFile(metadataPath, testArena, scratch));
+    Vector<StringView> nonMeshStages = Vector<StringView>();
+    nonMeshStages.reserve(3u);
+    nonMeshStages.push_back("vertex");
+    nonMeshStages.push_back("fragment");
+    nonMeshStages.push_back("raygeneration");
+    for(in StringView stage : nonMeshStages){
+        TestAString source = TestAString();
+        source.append("[shader(\"");
+        source.append(stage);
+        source.append("\"), shader_mesh_compute_shadow(true)]\nvoid main(){}\n");
+        ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, StringView(source)));
+        EXPECT_FALSE(CanExtractTestShaderEntry(shaderPath, root, testArena));
     }
-    ASSERT_TRUE(WriteGraphicsFixtureText(metadataPath, "mesh_shader asset;\nasset.entry_point = \"main\";\nasset.emit_mesh_compute_shadow = 0;\n"));
-    ASSERT_TRUE(CanParseShaderEntryFile(metadataPath, testArena, scratch));
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\"), shader_mesh_compute_shadow(false)]\nvoid main(){}\n"));
+    ASSERT_TRUE(CanExtractTestShaderEntry(shaderPath, root, testArena));
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root));
 }
 
 void VerifyAssetsGraphics_ShaderMetadataRejectsEngineTransportDefinesAndRecoversWithRealVariants(){
     CapturingLogger logger = CapturingLogger();
-    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
 
@@ -416,24 +417,8 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsEngineTransportDefinesAndRecovers
     ASSERT_TRUE(rootResult.has_value());
     const GraphicsTestPath root = rootResult.value();
 
-    const GraphicsTestPath shaderPath = JoinGraphicsPath(root, "shader.nwb");
-    const GraphicsTestPath includePath = JoinGraphicsPath(root, "include.nwb");
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(root, "shader.slang"), "void main(){}\n"));
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(root, "include.slangi"), "static const uint sourceValue = 1u;\n"));
-
-    const StringView shaderDeclaration = "compute_shader asset;\nasset.entry_point = \"main\";\n";
-    const StringView realDefines = "asset.defines = { \"PROJECT_QUALITY\": [\"0\", \"1\"] };\n";
-    TestAString validShaderMetadata = TestAString();
-    validShaderMetadata.append(shaderDeclaration);
-    validShaderMetadata.append(realDefines);
-    TestAString validIncludeMetadata = TestAString();
-    validIncludeMetadata.append("include asset;\n");
-    validIncludeMetadata.append(realDefines);
-
-    TestValueSlot<ShaderCookShaderEntry> shaderEntryStorage;
-    mut ShaderCookShaderEntry shaderEntry = shaderEntryStorage.constructIn(testArena);
-    TestValueSlot<ShaderCookIncludeEntry> includeEntryStorage;
-    mut ShaderCookIncludeEntry includeEntry = includeEntryStorage.constructIn(testArena);
+    const GraphicsTestPath shaderPath = JoinGraphicsPath(root, "shader.adhd");
+    const StringView validSource = "[shader(\"compute\"), numthreads(1, 1, 1), shader_define(\"PROJECT_QUALITY\", \"0\", \"1\")]\nvoid main(){}\n";
 
     Vector<StringView> transportNames = Vector<StringView>();
     transportNames.reserve(2u);
@@ -449,70 +434,31 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsEngineTransportDefinesAndRecovers
         const ScopedTestTrace traceTransport(transportName);
         for(in StringView retiredValue : retiredValues){
             const ScopedTestTrace traceRetired(retiredValue);
-            ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, StringView(validShaderMetadata)));
-            {
-                Expected<ShaderCookShaderEntry> metadataResult5 = ParseTestShaderEntryFile(shaderPath, testArena, scratch);
-                ASSERT_TRUE(metadataResult5.has_value());
-                shaderEntry = metadataResult5.value();
-            }
-            ASSERT_FALSE(shaderEntry.defineValues.empty());
+            ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, validSource));
+            const Expected<ShaderCookEntry> validParsed = ExtractSingleTestShaderEntry(shaderPath, root, testArena);
+            ASSERT_TRUE(validParsed.has_value());
+            ASSERT_FALSE(validParsed.value().defineValues.empty());
 
-            TestAString obsoleteShaderMetadata = TestAString();
-            obsoleteShaderMetadata.append(shaderDeclaration);
-            obsoleteShaderMetadata.append("asset.defines = { \"");
-            obsoleteShaderMetadata.append(transportName);
-            obsoleteShaderMetadata.append("\": [\"");
-            obsoleteShaderMetadata.append(retiredValue);
-            obsoleteShaderMetadata.append("\"] };\n");
-            ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, StringView(obsoleteShaderMetadata)));
-            EXPECT_FALSE(CanParseShaderEntryFile(shaderPath, testArena, scratch));
-            EXPECT_FALSE(shaderEntry.defineValues.empty());
+            TestAString obsoleteSource = TestAString();
+            obsoleteSource.append("[shader(\"compute\"), numthreads(1, 1, 1), shader_define(\"");
+            obsoleteSource.append(transportName);
+            obsoleteSource.append("\", \"");
+            obsoleteSource.append(retiredValue);
+            obsoleteSource.append("\")]\nvoid main(){}\n");
+            ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, StringView(obsoleteSource)));
+            EXPECT_FALSE(CanExtractTestShaderEntry(shaderPath, root, testArena));
+            EXPECT_TRUE(SawCapturedError(logger, "reserved engine implicit define"));
 
-            TestAString expectedDiagnostic = TestAString();
-            expectedDiagnostic.append("define '");
-            expectedDiagnostic.append(transportName);
-            expectedDiagnostic.append("' is an engine transport feature");
-            EXPECT_TRUE(SawCapturedError(logger, StringView(expectedDiagnostic)));
-
-            ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, StringView(validShaderMetadata)));
-            {
-                Expected<ShaderCookShaderEntry> metadataResult4 = ParseTestShaderEntryFile(shaderPath, testArena, scratch);
-                ASSERT_TRUE(metadataResult4.has_value());
-                shaderEntry = metadataResult4.value();
-            }
-            EXPECT_TRUE(ValidateShaderEntryVariantSignature("project/shader", "PROJECT_QUALITY=0", shaderEntry, scratch));
-            EXPECT_TRUE(ValidateShaderEntryVariantSignature("project/shader", "PROJECT_QUALITY=1", shaderEntry, scratch));
+            ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, validSource));
+            const Expected<ShaderCookEntry> recovered = ExtractSingleTestShaderEntry(shaderPath, root, testArena);
+            ASSERT_TRUE(recovered.has_value());
+            EXPECT_TRUE(ValidateShaderEntryVariantSignature("project/shader", "PROJECT_QUALITY=0", recovered.value(), scratch));
+            EXPECT_TRUE(ValidateShaderEntryVariantSignature("project/shader", "PROJECT_QUALITY=1", recovered.value(), scratch));
 
             TestAString invalidSignature = TestAString();
             invalidSignature.append(transportName);
             invalidSignature.append("=1;PROJECT_QUALITY=1");
-            EXPECT_FALSE(ValidateShaderEntryVariantSignature("project/shader", StringView(invalidSignature), shaderEntry, scratch));
-
-            ASSERT_TRUE(WriteGraphicsFixtureText(includePath, StringView(validIncludeMetadata)));
-            {
-                Expected<ShaderCookIncludeEntry> metadataResult3 = ParseTestIncludeEntryFile(includePath, testArena, scratch);
-                ASSERT_TRUE(metadataResult3.has_value());
-                includeEntry = metadataResult3.value();
-            }
-            ASSERT_FALSE(includeEntry.defineValues.empty());
-
-            TestAString obsoleteIncludeMetadata = TestAString();
-            obsoleteIncludeMetadata.append("include asset;\nasset.defines = { \"");
-            obsoleteIncludeMetadata.append(transportName);
-            obsoleteIncludeMetadata.append("\": [\"");
-            obsoleteIncludeMetadata.append(retiredValue);
-            obsoleteIncludeMetadata.append("\"] };\n");
-            ASSERT_TRUE(WriteGraphicsFixtureText(includePath, StringView(obsoleteIncludeMetadata)));
-            EXPECT_FALSE(CanParseIncludeEntryFile(includePath, testArena, scratch));
-            EXPECT_FALSE(includeEntry.defineValues.empty());
-
-            ASSERT_TRUE(WriteGraphicsFixtureText(includePath, StringView(validIncludeMetadata)));
-            {
-                Expected<ShaderCookIncludeEntry> metadataResult2 = ParseTestIncludeEntryFile(includePath, testArena, scratch);
-                ASSERT_TRUE(metadataResult2.has_value());
-                includeEntry = metadataResult2.value();
-            }
-            EXPECT_TRUE(ValidateIncludeEntryVariantSignature("project/include", "PROJECT_QUALITY=1", includeEntry, scratch));
+            EXPECT_FALSE(ValidateShaderEntryVariantSignature("project/shader", StringView(invalidSignature), recovered.value(), scratch));
         }
     }
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root));
@@ -522,109 +468,54 @@ void VerifyAssetsGraphics_InvalidShaderDefineNamePrecedesInvalidValueShape(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
-    GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
 
     const Expected<GraphicsTestPath> rootResult = PrepareCaseRoot(testArena, "shader_invalid_define_name_and_value");
     ASSERT_TRUE(rootResult.has_value());
     const GraphicsTestPath root = rootResult.value();
-    const GraphicsTestPath metadataPath = JoinGraphicsPath(root, "shader.nwb");
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(root, "shader.slang"), "void main(){}\n"));
-    ASSERT_TRUE(WriteGraphicsFixtureText(metadataPath, "compute_shader asset;\nasset.entry_point = \"main\";\nasset.defines = { \"9BAD\": 1 };\n"));
-    EXPECT_FALSE(CanParseShaderEntryFile(metadataPath, testArena, scratch));
-    EXPECT_TRUE(SawCapturedError(logger, "must be an ASCII shader identifier"));
-    EXPECT_FALSE(SawCapturedError(logger, "values must be a list of strings"));
+    const GraphicsTestPath shaderPath = JoinGraphicsPath(root, "shader.adhd");
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[shader(\"compute\"), numthreads(1, 1, 1), shader_define(\"9BAD\", \"1\")]\nvoid main(){}\n"));
+    EXPECT_FALSE(CanExtractTestShaderEntry(shaderPath, root, testArena));
+    EXPECT_TRUE(SawCapturedError(logger, "ASCII identifier"));
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root));
 }
 
 void VerifyAssetsGraphics_ShaderMetadataRejectsDefinesThatCannotRoundTripVariantSignatures(){
     CapturingLogger logger = CapturingLogger();
-    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
 
     const Expected<GraphicsTestPath> rootResult = PrepareCaseRoot(testArena, "shader_invalid_define_tokens");
     ASSERT_TRUE(rootResult.has_value());
     const GraphicsTestPath root = rootResult.value();
-
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(root, "shader.slang"), "void main(){}\n"));
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(root, "include.slangi"), "static const uint sourceValue = 1u;\n"));
+    const GraphicsTestPath shaderPath = JoinGraphicsPath(root, "shader.adhd");
 
     Vector<StringView> invalidDefinesList = Vector<StringView>();
     invalidDefinesList.reserve(6u);
-    invalidDefinesList.push_back("\"\": [\"1\"]");
-    invalidDefinesList.push_back("\"9QUALITY\": [\"1\"]");
-    invalidDefinesList.push_back("\"PROJECT-QUALITY\": [\"1\"]");
-    invalidDefinesList.push_back("\"PROJECT_QUALITY\": [\"1;OTHER=0\"]");
-    invalidDefinesList.push_back("\"PROJECT_QUALITY\": [\" 1\"]");
-    invalidDefinesList.push_back("\"PROJECT_QUALITY\": [\"1 \"]");
+    invalidDefinesList.push_back("\"\", \"1\"");
+    invalidDefinesList.push_back("\"9QUALITY\", \"1\"");
+    invalidDefinesList.push_back("\"PROJECT-QUALITY\", \"1\"");
+    invalidDefinesList.push_back("\"PROJECT_QUALITY\", \"1;OTHER=0\"");
+    invalidDefinesList.push_back("\"PROJECT_QUALITY\", \" 1\"");
+    invalidDefinesList.push_back("\"PROJECT_QUALITY\", \"1 \"");
 
-    TestValueSlot<ShaderCookShaderEntry> shaderEntryStorage;
-    mut ShaderCookShaderEntry shaderEntry = shaderEntryStorage.constructIn(testArena);
-    TestValueSlot<ShaderCookIncludeEntry> includeEntryStorage;
-    mut ShaderCookIncludeEntry includeEntry = includeEntryStorage.constructIn(testArena);
+    const StringView validSource = "[shader(\"compute\"), numthreads(1, 1, 1), shader_define(\"PROJECT_QUALITY\", \"1\")]\nvoid main(){}\n";
+    for(in StringView invalidDefineArgs : invalidDefinesList){
+        const ScopedTestTrace traceDefines(invalidDefineArgs);
+        ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, validSource));
+        ASSERT_TRUE(CanExtractTestShaderEntry(shaderPath, root, testArena));
 
-    for(u32 modeIndex = 0u; modeIndex < 2u; ++modeIndex){
-        const b8 isInclude = modeIndex == 1u;
-        StringView modeLabel = "shader";
-        StringView filename = "shader.nwb";
-        StringView declaration = "compute_shader asset;\nasset.entry_point = \"main\";\n";
-        if(isInclude){
-            modeLabel = "include";
-            filename = "include.nwb";
-            declaration = "include asset;\n";
-        }
-        const ScopedTestTrace traceMode(modeLabel);
-        const GraphicsTestPath metadataPath = JoinGraphicsPath(root, filename);
+        TestAString invalidSource = TestAString();
+        invalidSource.append("[shader(\"compute\"), numthreads(1, 1, 1), shader_define(");
+        invalidSource.append(invalidDefineArgs);
+        invalidSource.append(")]\nvoid main(){}\n");
+        ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, StringView(invalidSource)));
+        EXPECT_FALSE(CanExtractTestShaderEntry(shaderPath, root, testArena));
 
-        TestAString validMetadata = TestAString();
-        validMetadata.append(declaration);
-        validMetadata.append("asset.defines = { \"PROJECT_QUALITY\": [\"1\"] };\n");
-
-        for(in StringView invalidDefines : invalidDefinesList){
-            const ScopedTestTrace traceDefines(invalidDefines);
-            ASSERT_TRUE(WriteGraphicsFixtureText(metadataPath, StringView(validMetadata)));
-            if(isInclude){
-                Expected<ShaderCookIncludeEntry> parsedValid = ParseTestIncludeEntryFile(metadataPath, testArena, scratch);
-                ASSERT_TRUE(parsedValid.has_value());
-                includeEntry = parsedValid.value();
-                ASSERT_FALSE(includeEntry.defineValues.empty());
-            }
-            else{
-                Expected<ShaderCookShaderEntry> parsedValid = ParseTestShaderEntryFile(metadataPath, testArena, scratch);
-                ASSERT_TRUE(parsedValid.has_value());
-                shaderEntry = parsedValid.value();
-                ASSERT_FALSE(shaderEntry.defineValues.empty());
-            }
-
-            TestAString invalidMetadata = TestAString();
-            invalidMetadata.append(declaration);
-            invalidMetadata.append("asset.defines = { ");
-            invalidMetadata.append(invalidDefines);
-            invalidMetadata.append(" };\n");
-            ASSERT_TRUE(WriteGraphicsFixtureText(metadataPath, StringView(invalidMetadata)));
-            if(isInclude){
-                EXPECT_FALSE(CanParseIncludeEntryFile(metadataPath, testArena, scratch));
-                EXPECT_FALSE(includeEntry.defineValues.empty());
-            }
-            else{
-                EXPECT_FALSE(CanParseShaderEntryFile(metadataPath, testArena, scratch));
-                EXPECT_FALSE(shaderEntry.defineValues.empty());
-            }
-
-            ASSERT_TRUE(WriteGraphicsFixtureText(metadataPath, StringView(validMetadata)));
-            if(isInclude){
-                Expected<ShaderCookIncludeEntry> parsedRecovered = ParseTestIncludeEntryFile(metadataPath, testArena, scratch);
-                ASSERT_TRUE(parsedRecovered.has_value());
-                includeEntry = parsedRecovered.value();
-                EXPECT_TRUE(ValidateIncludeEntryVariantSignature("project/define_probe", "PROJECT_QUALITY=1", includeEntry, scratch));
-            }
-            else{
-                Expected<ShaderCookShaderEntry> parsedRecovered = ParseTestShaderEntryFile(metadataPath, testArena, scratch);
-                ASSERT_TRUE(parsedRecovered.has_value());
-                shaderEntry = parsedRecovered.value();
-                EXPECT_TRUE(ValidateShaderEntryVariantSignature("project/define_probe", "PROJECT_QUALITY=1", shaderEntry, scratch));
-            }
-        }
+        ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, validSource));
+        const Expected<ShaderCookEntry> parsedRecovered = ExtractSingleTestShaderEntry(shaderPath, root, testArena);
+        ASSERT_TRUE(parsedRecovered.has_value());
+        EXPECT_TRUE(ValidateShaderEntryVariantSignature("project/define_probe", "PROJECT_QUALITY=1", parsedRecovered.value(), scratch));
     }
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root));
 }

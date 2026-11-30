@@ -51,7 +51,7 @@ b8 PreparedShadowMaterialContext::capture(
     in PreparedShadowMaterialContextRoute route,
     in b8 staticScene,
     in u64 hash,
-    in Span<NwbRtInstanceMaterialGpu> instanceMaterials,
+    in Span<NwbRtInstanceMaterial> instanceMaterials,
     in Span<InstanceGpuData> instances,
     in Span<u8> materialTypedBytes
 ){
@@ -146,7 +146,7 @@ Expected<PreparedShadowMaterialContextUploads> PreparedShadowMaterialContext::re
     if(!this.m_uploadRequired)
         return result;
 
-    const Expected<GpuUploadBlobId> instanceMaterialResult = graph.copyUploadBytes<NwbRtInstanceMaterialGpu>(Span<u8>(this.m_instanceMaterialBytes));
+    const Expected<GpuUploadBlobId> instanceMaterialResult = graph.copyUploadBytes<NwbRtInstanceMaterial>(Span<u8>(this.m_instanceMaterialBytes));
     const Expected<GpuUploadBlobId> instanceResult = graph.copyUploadBytes<InstanceGpuData>(Span<u8>(this.m_instanceBytes));
     const Expected<GpuUploadBlobId> materialTypedResult = graph.copyUploadBytes<u32>(Span<u8>(this.m_materialTypedBytes));
     if(!(instanceMaterialResult.has_value() && instanceResult.has_value() && materialTypedResult.has_value()))
@@ -169,8 +169,8 @@ b8 RayTraceMaterialResources::ensureShadowInstanceMaterialBuffer(in usize instan
 
     BufferDesc materialBufferDesc;
     materialBufferDesc
-        .setByteSize(cast<u64>(sizeof(NwbRtInstanceMaterialGpu) * capacity))
-        .setStructStride(sizeof(NwbRtInstanceMaterialGpu))
+        .setByteSize(cast<u64>(sizeof(NwbRtInstanceMaterial) * capacity))
+        .setStructStride(sizeof(NwbRtInstanceMaterial))
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
         .setDebugName(s_ShadowResourceInstanceMaterial)
         .enableAutomaticStateTracking(ResourceStates::Common)
@@ -266,7 +266,7 @@ b8 RendererRayTracingSystem::capturePreparedShadowMaterialContext(
     in PreparedShadowMaterialContextRoute route,
     in b8 staticScene,
     in u64 hash,
-    in Span<NwbRtInstanceMaterialGpu> instanceMaterials,
+    in Span<NwbRtInstanceMaterial> instanceMaterials,
     in Span<InstanceGpuData> instances,
     in Span<u8> materialTypedBytes
 ){

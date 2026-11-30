@@ -2,19 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/csg/shaders/constants.adhd>
 #include <impl/ecs_render/csg/clip_bounds.adhd>
 #include <impl/ecs_csg/shape_registry.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_header("<impl/assets/graphics/csg/constants.h>"), cpp_name("NWB_CSG_BOUNDS_VALID_FLAG")]
-extern const u32 s_ShaderCsgBoundsValidFlag;
-[cpp_header("<impl/assets/graphics/csg/constants.h>"), cpp_name("NWB_CSG_BOUNDS_FINITE_FLAG")]
-extern const u32 s_ShaderCsgBoundsFiniteFlag;
-[cpp_header("<impl/assets/graphics/csg/constants.h>"), cpp_name("NWB_CSG_INTERVAL_DISPATCH_PUSH_CONSTANT_BYTE_SIZE")]
-extern const u32 s_ShaderCsgIntervalDispatchPushConstantByteSize;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

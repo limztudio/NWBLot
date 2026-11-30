@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/shadow/shaders/light_space_constants.adhd>
 #include <impl/ecs_render/shadow/light_space_settings.adhd>
 #include <impl/ecs_render/mesh/renderer_mesh_types.adhd>
 #include <impl/ecs_render/shadow/light_space_shadow.adhd>
@@ -10,24 +11,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_VIEW_GROUP_SIZE")]
-extern const u32 s_ShaderLightSpaceViewGroupSize;
-
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_CULL_GROUP_SIZE")]
-extern const u32 s_ShaderLightSpaceCullGroupSize;
-
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_CULL_MAX_GROUPS_X")]
-extern const u32 s_ShaderLightSpaceCullMaxGroupsX;
-
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_SHADE_GROUP_SIZE")]
-extern const u32 s_ShaderLightSpaceShadeGroupSize;
-
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_SHADE_MAX_GROUPS_X")]
-extern const u32 s_ShaderLightSpaceShadeMaxGroupsX;
-
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_GROUP_SIZE")]
-extern const u32 s_ShaderLightSpaceGroupSize;
 
 static_assert(size_of<DrawIndexedIndirectArguments>() == s_ShaderLightSpaceDrawArgumentBytes);
 

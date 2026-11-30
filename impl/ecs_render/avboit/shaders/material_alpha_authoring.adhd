@@ -1,0 +1,52 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "material_alpha_context_authoring.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbAvboitLoadAcceptedMaterialAlpha<TProvider : INwbMaterialSurfaceProvider>(in TProvider provider, in NwbAvboitMaterialAlphaPixelInput input, out f16 outAlpha){
+    outAlpha = 0.0h;
+
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbAvboitDeferredBindlessResources();
+    const NwbMeshMaterialContext materialContext = NwbAvboitMaterialContext();
+    const f32x2u lowFragCoord = f32x2u(input.position.x, input.position.y);
+
+    if(NwbAvboitRefractionEnabled()){
+        const f32x2u fullUv = NwbAvboitFullUvFromLowFragCoord(lowFragCoord);
+        const u32 fullWidth = NwbAvboitFullWidth();
+        const u32 fullHeight = NwbAvboitFullHeight();
+        const u32 tx = Min(cast<u32>(fullUv.x * cast<f32>(fullWidth)), fullWidth - 1u);
+        const u32 ty = Min(cast<u32>(fullUv.y * cast<f32>(fullHeight)), fullHeight - 1u);
+        const i32x3u fullTexel = i32x3u(cast<i32>(tx), cast<i32>(ty), 0);
+        if(NwbHeapSampledImage2D(resources.refractionSlots0.x).Load(fullTexel).x < s_SceneBackgroundDepth){
+            const f32x4 idSample = NwbHeapSampledImage2D(resources.refractionSlots1.w).Load(fullTexel);
+            const u32 primaryEntityId = NwbAvboitUnpackRefractionEntityId(f32x2u(idSample.x, idSample.y));
+            if(primaryEntityId == NwbAvboitLoadMeshInstance(materialContext).entityId)
+                return false;
+        }
+    }
+
+    const f32 opaqueDepthValue = NwbAvboitOpaqueDepthFromLowFragCoord(NwbHeapSampledImage2D(resources.gbufferSlots.w), NwbHeapSampler(resources.lightingSlots.w), lowFragCoord);
+    if(input.position.z > opaqueDepthValue)
+        return false;
+
+    const NwbMeshSurfaceInputs surfaceInputs = NwbAvboitSurfaceInputs(input, materialContext);
+
+#if NWB_CSG_ENABLED
+    if(NwbAvboitCsgPixelDiscard(NwbAvboitFullRasterPositionFromLowFragCoord(VectorSingle(input.position)), VectorSingle(input.worldPosition)))
+        return false;
+#endif
+
+    const NwbMeshSurface surface = provider.evaluate(surfaceInputs);
+
+    outAlpha = Clamp(surface.renderCoverage, 0.0h, 1.0h);
+    return outAlpha > 0.0h;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

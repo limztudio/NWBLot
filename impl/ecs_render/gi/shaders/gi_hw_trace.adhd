@@ -1,0 +1,157 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "constants.adhd"
+#include "impl/ecs_render/bvh/shaders/constants.adhd"
+#include "impl/ecs_render/bvh/shaders/ray_vertex_attrib.adhd"
+#include "impl/ecs_render/raytrace/shaders/constants.adhd"
+#include "impl/ecs_render/deferred/shaders/bindless_resources.adhd"
+#include "impl/ecs_render/raytrace/shaders/material_context_slots.adhd"
+#include "impl/ecs_render/bvh/shaders/bindless_heap_rt.adhd"
+#include "surfel/surfel_heap_resources.adhd"
+
+#include "gi_trace_bindless.adhd"
+
+#if NWB_GI_CSG_ENABLED
+#define NWB_CSG_RAY_HARDWARE 1
+#endif
+#include "gi_geometry.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if NWB_GI_CSG_ENABLED
+b8 NwbGiHwWalkCsgReceivers<const b8 occlusionOnly>(
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut NwbGiGeometryHit closest
+){
+    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbGiMaterialContextSlots();
+    const u32 contextSlot = slots.materialSlots.w;
+    const u32 materialSlot = slots.sceneSlots.z;
+    const ByteAddressBuffer contextBuffer = NwbHeapRawBufferUniform(contextSlot);
+    const u32 activeOffset = contextBuffer.Load(s_ShaderCsgRayContextActiveBaseOffset);
+    const u32 activeCount = contextBuffer.Load(s_ShaderCsgRayContextActiveCountOffset);
+    for(u32 index = 0u; index < activeCount; ++index){
+        const u32 instanceIndex = contextBuffer.Load(activeOffset + index * s_ShaderCsgRayActiveIndexBytes);
+        const NwbSwBvhInstance instance = NwbCsgRayLoadInstance(contextSlot, instanceIndex);
+        const NwbBvhNode root = NwbCsgRayReceiverRoot(contextSlot, instanceIndex, instance);
+        f32 maxDistance = closest.distance;
+        if(occlusionOnly)
+            maxDistance = maximum;
+        if(!NwbCsgRayBoundsIntersect(instance, root, origin, direction, minimum, maxDistance))
+            continue;
+        if(occlusionOnly){
+            if(NwbGiCsgOccluded(contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum))
+                return true;
+        }
+        else{
+            const NwbGiGeometryHit geometry = NwbGiCsgGeometryHit(contextSlot, materialSlot, instanceIndex, origin, direction, minimum, closest.distance);
+            if(geometry.hit)
+                closest = geometry;
+            if(closest.failure != 0u)
+                return false;
+        }
+    }
+    return false;
+}
+#endif
+
+NwbGiTraceHit NwbGiTraceClosest(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax){
+    NwbGiGeometryHit geometry = NwbGiEmptyGeometryHit(tMax);
+    RayDesc ray;
+    ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
+    ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
+    ray.TMin = tMin;
+    ray.TMax = tMax;
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
+#if NWB_GI_CSG_ENABLED
+    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRtShadowBaseInstanceMask, ray);
+#else
+    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+#endif
+    while(query.Proceed()){}
+    f32x3x4u worldToObject = f32x3x4u(0.0f);
+    if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+        geometry.hit = true;
+        geometry.instance = query.CommittedInstanceID();
+        geometry.primitive = query.CommittedPrimitiveIndex();
+        geometry.distance = query.CommittedRayT();
+        geometry.barycentrics = query.CommittedTriangleBarycentrics();
+        worldToObject = query.CommittedWorldToObject3x4();
+#if NWB_GI_CSG_ENABLED
+        geometry.cutter = s_ShaderCsgRayInvalidIndex;
+#endif
+    }
+    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbGiMaterialContextSlots();
+#if NWB_GI_CSG_ENABLED
+    NwbGiHwWalkCsgReceivers<false>(origin, direction, tMin, tMax, geometry);
+    if(geometry.hit && geometry.failure == 0u){
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(slots.sceneSlots.z)[geometry.instance];
+        if((material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
+            worldToObject = NwbCsgRayWorldToObject(NwbCsgRayLoadInstance(slots.materialSlots.w, geometry.instance));
+    }
+#endif
+    if(
+        geometry.hit && geometry.failure == 0u
+#if NWB_GI_CSG_ENABLED
+        && geometry.cutter == s_ShaderCsgRayInvalidIndex
+#endif
+    ){
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(slots.sceneSlots.z)[geometry.instance];
+#if NWB_GI_CSG_ENABLED
+        if((material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u)
+#endif
+        {
+            const u32x3u indices = NwbHeapRawBuffer(material.indexSlot).Load3(geometry.primitive * s_RaytraceTriangleCornerCount * s_RaytraceIndexStrideBytes);
+            const ByteAddressBuffer positionBuffer = NwbHeapRawBuffer(material.positionSlot);
+            const VectorSingle v0 = VectorSingle(AsFloat(positionBuffer.Load3(indices.x * s_RaytracePositionStrideBytes)), 0.0f);
+            const VectorSingle v1 = VectorSingle(AsFloat(positionBuffer.Load3(indices.y * s_RaytracePositionStrideBytes)), 0.0f);
+            const VectorSingle v2 = VectorSingle(AsFloat(positionBuffer.Load3(indices.z * s_RaytracePositionStrideBytes)), 0.0f);
+            const VectorSingle objectNormal = Normalize(Cross((v1 - v0).xyz, (v2 - v0).xyz));
+            geometry.normal = NwbSafeNormalize(NwbGiTransformNormal(worldToObject, objectNormal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)).xyz;
+        }
+    }
+    return NwbGiReconstructHit(geometry, slots.sceneSlots.z, worldToObject, origin, direction);
+}
+
+b8 NwbGiTraceOccluded(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax){
+    RayDesc ray;
+    ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
+    ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
+    ray.TMin = tMin;
+    ray.TMax = tMax;
+    RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
+#if NWB_GI_CSG_ENABLED
+    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtShadowBaseInstanceMask, ray);
+#else
+    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRayTracingAllInstanceMask, ray);
+#endif
+    while(query.Proceed()){}
+    if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
+        return true;
+#if NWB_GI_CSG_ENABLED
+    NwbGiGeometryHit unusedHit = NwbGiEmptyGeometryHit(tMax);
+    return NwbGiHwWalkCsgReceivers<true>(origin, direction, tMin, tMax, unusedHit);
+#else
+    return false;
+#endif
+}
+
+class NwbGiHwTraceBackend : INwbGiTraceBackend{
+    public NwbGiTraceHit traceClosest(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
+        return NwbGiTraceClosest(origin, direction, tMin, tMax);
+    }
+
+    public b8 traceOccluded(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
+        return NwbGiTraceOccluded(origin, direction, tMin, tMax);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

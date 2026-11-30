@@ -3,6 +3,7 @@
 
 
 #include <impl/physics/world.adhd>
+#include <impl/physics/shared/solver_body_common.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -4419,21 +4420,14 @@ void CollideContactsCpu(mut PhysicsWorld world, in f32 dt, mut CpuTaskScheduler 
 }
 
 VectorSingle ApplyGyroscopicTorqueStep(in Span<Body> bodies, in BodySim sim, in VectorSingle curRot, in VectorSingle w, in f32 h){
-    const VectorSingle wLocal = Vector3InverseRotate(w, curRot);
-    MatrixSingle iLocal(0.0f);
-    if(sim.bodyId < bodies.size())
-        iLocal = Matrix3FromSymMat3(bodies[sim.bodyId].inertiaLocal);
-    else
-        iLocal = Matrix3InvertSymmetric(Matrix3FromSymMat3(sim.invInertiaLocal));
-    const VectorSingle iOmega = Matrix3MulVec(iLocal, wLocal);
-    const VectorSingle residual = Cross(wLocal, iOmega) * h;
-    const MatrixSingle skewW = Matrix3SkewSymmetric(wLocal);
-    const MatrixSingle skewIOmega = Matrix3SkewSymmetric(iOmega);
-    const MatrixSingle jacobian = Matrix3Add(iLocal, Matrix3Scale(Matrix3Sub(Matrix3Mul(skewW, iLocal), skewIOmega), h));
-    const VectorSingle deltaW = Matrix3SolveLinear(jacobian, -residual);
-    if(IsFinite(deltaW.xyz))
-        return Vector3Rotate(wLocal + deltaW, curRot);
-    return w;
+    VectorSingle outW = w;
+    if(sim.bodyId < bodies.size()){
+        in SymMat3 inertiaLocal = bodies[sim.bodyId].inertiaLocal;
+        NwbPhysicsApplyGyroscopicStepFromInertia(curRot, SymMat3PackM0(inertiaLocal), SymMat3PackM1(inertiaLocal), h, outW);
+        return outW;
+    }
+    NwbPhysicsApplyGyroscopicStep(curRot, SymMat3PackM0(sim.invInertiaLocal), SymMat3PackM1(sim.invInertiaLocal), h, outW);
+    return outW;
 }
 
 void ClampAngularVelocityForBody(
@@ -4446,18 +4440,8 @@ void ClampAngularVelocityForBody(
 ){
     if(h <= 0.0f)
         return;
-    f32 maxAngSpeed = -1.0f;
-    if((stateFlags & cast<u32>(BodyFlags::HasCustomMaxAngularVelocity)) != 0u)
-        maxAngSpeed = sim.maxAngularVelocity;
-    else if((stateFlags & cast<u32>(BodyFlags::AllowFastRotation)) == 0u)
-        maxAngSpeed = defaultMaxAngSpeed;
-    if(maxAngSpeed > 0.0f){
-        const f32 wLenSq = Vector3LengthSq(VectorSingle(w, 0.0f)).x;
-        if(wLenSq > maxAngSpeed * maxAngSpeed && wLenSq > s_NormalizeEpsilonSq){
-            w = w * (maxAngSpeed * Rsqrt(VectorSingle(wLenSq)).x);
-            outFlags |= cast<u32>(BodyFlags::IsSpeedCapped);
-        }
-    }
+    const f32 maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(stateFlags, sim.maxAngularVelocity, defaultMaxAngSpeed);
+    NwbPhysicsClampBodyAngVel(maxAngSpeed, w, outFlags);
 }
 
 void IntegrateBodyVelocitiesRange(
@@ -4511,18 +4495,11 @@ void IntegrateBodyVelocitiesRange(
     if(angDamp > 0.0f)
         w = w * (1.0f / (1.0f + h * angDamp));
 
-    if((stateFlags & 0x07u) != 0u)
-        v = ApplyLinearLocks(v, stateFlags);
-    if((stateFlags & 0x38u) != 0u)
-        w = ApplyAngularLocks(w, stateFlags);
-
     u32 outFlags = stateFlags;
-    const f32 speedSq = Vector3LengthSq(VectorSingle(v, 0.0f)).x;
-    if(speedSq > maxLinearVelocity * maxLinearVelocity && speedSq > s_NormalizeEpsilonSq){
-        v = v * (maxLinearVelocity * Rsqrt(VectorSingle(speedSq)).x);
-        outFlags |= cast<u32>(BodyFlags::IsSpeedCapped);
-    }
-    ClampAngularVelocityForBody(sim, stateFlags, h, defaultMaxAngSpeed, w, outFlags);
+    f32 maxAngSpeed = -1.0f;
+    if(h > 0.0f)
+        maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(stateFlags, sim.maxAngularVelocity, defaultMaxAngSpeed);
+    NwbPhysicsFinalizeIntegratedBodyVelocity(maxLinearVelocity, maxAngSpeed, v, w, outFlags);
 
     state.linearVelocity = f32x4(v, 0.0f);
     state.angularVelocity = f32x4(w, 0.0f);
@@ -4531,20 +4508,21 @@ void IntegrateBodyVelocitiesRange(
 
 void IntegrateBodyStatePosition(in BodySim sim, in f32 h, in f32 defaultMaxAngSpeed, mut BodyState state){
     const u32 stateFlags = state.flags();
-    VectorSingle v = VectorSingle(state.linearVelocity);
-    if((stateFlags & 0x07u) != 0u)
-        v = ApplyLinearLocks(v, stateFlags);
+    const VectorSingle v = VectorSingle(state.linearVelocity);
     VectorSingle w = VectorSingle(state.angularVelocity);
-    if((stateFlags & 0x38u) != 0u)
-        w = ApplyAngularLocks(w, stateFlags);
     u32 outFlags = stateFlags;
-    ClampAngularVelocityForBody(sim, stateFlags, h, defaultMaxAngSpeed, w, outFlags);
+    f32 maxAngSpeed = -1.0f;
+    if(h > 0.0f)
+        maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(stateFlags, sim.maxAngularVelocity, defaultMaxAngSpeed);
+    VectorSingle deltaPos = state.deltaPosition();
+    VectorSingle deltaRot = VectorSingle(state.deltaRotation);
+    NwbPhysicsIntegrateBodyPositionWithMaxAng(v, h, maxAngSpeed, w, outFlags, deltaPos, deltaRot);
     if((stateFlags & cast<u32>(BodyFlags::Dynamic)) != 0u){
         state.angularVelocity = f32x4(w, 0.0f);
         state.setFlags(outFlags);
     }
-    state.setDeltaPosition(state.deltaPosition() + v * h);
-    state.deltaRotation = f32x4(IntegrateDeltaQuaternion(VectorSingle(state.deltaRotation), w, h));
+    state.setDeltaPosition(deltaPos);
+    state.deltaRotation = f32x4(deltaRot);
 }
 
 void BuildMovingKinematicSubstepTable(

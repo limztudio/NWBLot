@@ -31,10 +31,12 @@ namespace StmtKind{
         DoWhile,
         Break,
         Continue,
+        Discard,
         ParallelForRange,
         ParallelForIndex,
         ParallelBlock,
         ParallelCall,
+        GpuFor,
         Diagnostic,
     };
 };
@@ -50,6 +52,8 @@ namespace StmtKind{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+struct MethodDecl;
 
 struct SwitchCase{
     Expr* matchExpr = nullptr;
@@ -83,6 +87,8 @@ struct Stmt{
     Expr* stepExpr = nullptr;
     Stmt* initStmt = nullptr;
     MVector<Expr*> arguments;
+    Expr* gpuCommandExpr = nullptr;
+    MethodDecl* synthesizedGpuKernel = nullptr;
 
     ParamPassingMode::Enum rangeMode = ParamPassingMode::None;
     MVector<SwitchCase> switchCases;
@@ -90,10 +96,16 @@ struct Stmt{
     MStringView cppNamespace;
     MStringView cppExportName;
     MStringView requiredHeader;
+    MStringView slangExportName;
+    MStringView slangRequiredHeader;
+    Array<MStringView, 3u> gpuNumThreads{};
 
     ParallelCoreKind::Enum parallelCore = ParallelCoreKind::Any;
     ParallelPriorityKind::Enum parallelPriority = ParallelPriorityKind::Normal;
     DiagnosticKind::Enum diagnosticKind = DiagnosticKind::Assert;
+    LoopHintKind::Enum loopHint = LoopHintKind::None;
+    MStringView loopUnrollCount;
+    BranchHintKind::Enum branchHint = BranchHintKind::None;
 
     b8 isConst = false;
     b8 isCtorInit = false;
@@ -104,6 +116,10 @@ struct Stmt{
     b8 wrapReturnNotNull = false;
     b8 isImported = false;
     b8 isExtern = false;
+    b8 isSlangExtern = false;
+    b8 hasGpuNumThreads = false;
+    b8 isGpuReachable = false;
+    b8 isGpuOnly = false;
 
 
 public:
@@ -114,6 +130,10 @@ public:
         , switchCases(arena)
         , parallelDependencies(arena)
     {}
+
+    [[nodiscard]] constexpr b8 isCppExtern()const noexcept{
+        return isExtern && (!isSlangExtern || !requiredHeader.empty() || !cppExportName.empty());
+    }
 };
 
 [[nodiscard]] constexpr b8 IsThisMemberSimpleAssignStmt(const Stmt& stmt, const MStringView expectedFieldName = {})noexcept{

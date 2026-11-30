@@ -168,6 +168,18 @@ template<typename To, typename From>
     return BitCast<u64>(lhs) != BitCast<u64>(rhs);
 }
 
+[[nodiscard]] constexpr FOUNDATION_INLINE u32 ReverseBits(u32 value)noexcept{
+#if __has_builtin(__builtin_bitreverse32)
+    return __builtin_bitreverse32(value);
+#else
+    value = ((value >> 1u) & 0x55555555u) | ((value & 0x55555555u) << 1u);
+    value = ((value >> 2u) & 0x33333333u) | ((value & 0x33333333u) << 2u);
+    value = ((value >> 4u) & 0x0f0f0f0fu) | ((value & 0x0f0f0f0fu) << 4u);
+    value = ((value >> 8u) & 0x00ff00ffu) | ((value & 0x00ff00ffu) << 8u);
+    return (value >> 16u) | (value << 16u);
+#endif
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

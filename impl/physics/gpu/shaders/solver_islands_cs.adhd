@@ -1,0 +1,109 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_PHYSICS_ISLAND_TIER
+#define NWB_PHYSICS_ISLAND_TIER 0
+#endif
+
+#define NWB_PHYSICS_USE_LDS_BODY_STATES 1
+#define NWB_PHYSICS_USE_LDS_CONTACT_IMPULSES 1
+#if NWB_PHYSICS_ISLAND_TIER == 1
+#define NWB_PHYSICS_ISLAND_LDS_MAX_BODIES s_GpuLargeContactIslandMaxBodies
+#define NWB_PHYSICS_ISLAND_LDS_MAX_CONTACTS s_GpuLargeContactIslandMaxContacts
+#define NWB_PHYSICS_ISLAND_ACTIVE_WG_SIZE s_GpuLargeIslandWorkgroupSize
+#endif
+
+#include "solver_contact_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(NWB_PHYSICS_ISLAND_ACTIVE_WG_SIZE, 1, 1), shader_opt("maximal"), shader_define("NWB_PHYSICS_ENABLE_BLOCK_SOLVER", "0", "1"), shader_define("NWB_PHYSICS_ISLAND_TIER", "0", "1")]
+void main([semantic("SV_GroupID")] in u32x3u groupID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID){
+    const u32 localIdx = groupID.x;
+    if(localIdx >= g_NwbPhysicsPushConstants.itemCount)
+        return;
+
+    const u32 islandSliceSlot = g_NwbPhysicsPushConstants.slots1.w;
+    const GpuPhysicsIslandSlice slice = g_NwbPhysicsIslandSliceBuffers[islandSliceSlot][g_NwbPhysicsPushConstants.itemOffset + localIdx];
+
+    const u32 bodyOffset = slice.bodyContact.x;
+    const u32 bodyCount = slice.bodyContact.y;
+    const u32 contactOffset = slice.bodyContact.z;
+    const u32 contactCount = slice.bodyContact.w;
+    const u32 islandFlags = slice.jointFlags.z;
+    const u32 denseColorCount = Min(slice.jointFlags.w & s_GpuIslandDenseColorMask, s_ShaderPhysicsOverflowColorIndex);
+    const u32 overflowContactCount = (slice.jointFlags.w >> s_GpuIslandOverflowCountShift) & s_GpuIslandOverflowCountMask;
+    const b8 hasRolling = (islandFlags & s_GpuIslandFlagHasRolling) != 0u;
+
+    const u32 subStepCount = g_NwbPhysicsPushConstants.modeOrSecondaryCount;
+    const f32 dt = g_NwbPhysicsPushConstants.deltaTime;
+    if(bodyCount == 0u || bodyCount > NWB_PHYSICS_ISLAND_LDS_MAX_BODIES || contactCount == 0u || contactCount > NWB_PHYSICS_ISLAND_LDS_MAX_CONTACTS || subStepCount == 0u || dt <= 0.0f)
+        return;
+
+    const f32 h = dt / cast<f32>(subStepCount);
+    const f32 invH = g_NwbPhysicsPushConstants.invDeltaTime;
+    const f32 maxAngSpeed = s_MaxRotation * invH;
+    const f32 maxLinearVelocity = g_NwbPhysicsPushConstants.maxLinearVelocity;
+    const VectorSingle gravitySpec = g_NwbPhysicsPushConstants.gravitySpeculative;
+    const VectorSingle gravity = VectorSingle(gravitySpec.xyz, 0.0f);
+    const u32 flags = g_NwbPhysicsPushConstants.flags;
+    const b8 warmStart = (flags & s_GpuSolverFlagWarmStart) != 0u;
+    const b8 hasHitEvents = (flags & s_GpuSolverFlagHasHitEvents) != 0u;
+
+    const u32 bodySimSlot = g_NwbPhysicsPushConstants.slots0.x;
+    const u32 bodyStateSlot = g_NwbPhysicsPushConstants.slots0.y;
+    const u32 bodyOutSlot = g_NwbPhysicsPushConstants.slots0.z;
+    const u32 constraintSlot = g_NwbPhysicsPushConstants.slots0.w;
+
+    const u32 tid = groupThreadID.x;
+    if(tid == 0u)
+        g_NwbPhysicsLdsBodyOffset = bodyOffset;
+
+    b8 invMassPositive = false;
+    VectorSingle dvStep = VectorSingle(0.0f);
+    f32 linDampScale = 1.0f;
+    VectorSingle dwStep = VectorSingle(0.0f);
+    f32 angDampScale = 1.0f;
+    if(tid < bodyCount)
+        NwbPhysicsLoadInitialIslandBodyToLds(bodySimSlot, bodyStateSlot, bodyOffset + tid, tid, h, gravity, invMassPositive, dvStep, linDampScale, dwStep, angDampScale);
+    NwbPhysicsLoadInitialIslandContactsToLds(tid, contactOffset, contactCount, constraintSlot, warmStart);
+
+    const u32x4 counts0Raw = slice.contactColorCounts0;
+    const u32x4 counts1Raw = slice.contactColorCounts1;
+    const u32x4u counts0 = u32x4u(counts0Raw.x, counts0Raw.y, counts0Raw.z, counts0Raw.w);
+    const u32x4u counts1 = u32x4u(counts1Raw.x, counts1Raw.y, counts1Raw.z, counts1Raw.w);
+
+    for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
+        if(tid < bodyCount)
+            NwbPhysicsIntegrateIslandBodyVelocity(invMassPositive, dvStep, linDampScale, dwStep, angDampScale, bodySimSlot, bodyOffset + tid, tid, h, maxLinearVelocity);
+        GroupMemoryBarrierWithGroupSync();
+
+        NwbPhysicsIslandWarmStartOrClearContactsPass(tid, contactOffset, contactCount, counts0, counts1, denseColorCount, overflowContactCount, bodySimSlot, bodyStateSlot, constraintSlot, invH, warmStart, subStep, hasRolling);
+
+        const u32 blockFlag = flags & s_GpuSolverFlagBlockSolver;
+        NwbPhysicsIslandSolveContactsPass(tid, contactOffset, counts0, counts1, denseColorCount, overflowContactCount, s_GpuSolverModeSolveBias, bodySimSlot, bodyStateSlot, constraintSlot, invH, blockFlag, hasRolling);
+        if(tid < bodyCount)
+            NwbPhysicsIntegrateIslandBodyPosition(bodySimSlot, bodyOffset + tid, tid, h, maxAngSpeed);
+        GroupMemoryBarrierWithGroupSync();
+        NwbPhysicsIslandSolveContactsPass(tid, contactOffset, counts0, counts1, denseColorCount, overflowContactCount, s_GpuSolverModeRelax, bodySimSlot, bodyStateSlot, constraintSlot, invH, blockFlag, hasRolling);
+    }
+
+    if((islandFlags & s_GpuIslandFlagHasRestitution) != 0u)
+        NwbPhysicsIslandSolveContactsPass(tid, contactOffset, counts0, counts1, denseColorCount, overflowContactCount, s_GpuSolverModeRestitution, bodySimSlot, bodyStateSlot, constraintSlot, invH, 0u, hasRolling);
+
+    const u32 impulseOutSlot = g_NwbPhysicsPushConstants.slots1.y;
+    if(hasRolling)
+        AllMemoryBarrierWithGroupSync();
+    for(u32 k = tid; k < contactCount; k += NWB_PHYSICS_ISLAND_ACTIVE_WG_SIZE)
+        NwbPhysicsExportContactImpulses(contactOffset + k, constraintSlot, impulseOutSlot, hasRolling, hasHitEvents, false);
+
+    if(tid < bodyCount)
+        NwbPhysicsFinalizeIslandBodyToOut(bodySimSlot, bodyOutSlot, bodyOffset + tid, tid, dt);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

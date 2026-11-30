@@ -2,13 +2,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/mesh/shaders/object_geometry_constants.adhd>
+#include <impl/ecs_render/raytrace/shaders/optical_scene_constants.adhd>
 #include <impl/ecs_render/avboit/avboit_stage_graph_tasks.adhd>
 #include <impl/ecs_render/deferred/opaque_gbuffer_resource_uses.adhd>
 #include <impl/ecs_render/mesh/renderer_mesh_types.adhd>
+#include <impl/assets_graphics/common/hdr10.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/test_helpers.adhd>
 #include <tests/common/memory.adhd>
-#include <tests/unit/ecs_graphics/hdr10_shader_types.adhd>
 #include <tests/common/floating_point_environment_guard.adhd>
 #include <impl/assets_mesh/payload_types.adhd>
 #include <impl/ecs_render/components.adhd>
@@ -35,23 +37,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<tests/unit/ecs_graphics/hdr10_shader_host.h>"), cpp_name("::NWB::Tests::HdrShaderHost::nwbHdr10SceneToNits")]
-extern ShaderFloat3 nwbHdr10SceneToNits(in ShaderFloat3 color);
-[cpp_header("<tests/unit/ecs_graphics/hdr10_shader_host.h>"), cpp_name("::NWB::Tests::HdrShaderHost::nwbHdr10PqEncodeNits")]
-extern ShaderFloat3 nwbHdr10PqEncodeNits(in ShaderFloat3 color);
-[cpp_header("<tests/unit/ecs_graphics/hdr10_shader_host.h>"), cpp_name("::NWB::Tests::HdrShaderHost::nwbHdr10EncodeScene")]
-extern ShaderFloat3 nwbHdr10EncodeScene(in ShaderFloat3 color);
-[cpp_header("<tests/unit/ecs_graphics/hdr10_shader_host.h>"), cpp_name("::NWB::Tests::HdrShaderHost::nwbHdr10EncodeUiLinear")]
-extern ShaderFloat3 nwbHdr10EncodeUiLinear(in ShaderFloat3 color);
-[cpp_header("<tests/unit/ecs_graphics/hdr10_shader_host.h>"), cpp_name("::NWB::Tests::HdrShaderHost::nwbHdr10EncodeSceneWithUi")]
-extern ShaderFloat3 nwbHdr10EncodeSceneWithUi(in ShaderFloat3 scene, in ShaderFloat3 ui, in f32 alpha);
-[cpp_header("<impl/assets/graphics/mesh/object_geometry_constants.h>"), cpp_name("NWB_MESH_OBJECT_VERTEX_BYTE_SIZE")]
-extern const u64 s_TestShaderMeshObjectVertexByteSize;
-[cpp_header("<impl/assets/graphics/raytrace/optical_scene_constants.h>"), cpp_name("NWB_RT_OPTICAL_SCENE_FLAG_BOUNDS_VALID")]
-extern const u32 s_TestShaderRtOpticalSceneFlagBoundsValid;
-[cpp_header("<impl/assets/graphics/raytrace/optical_scene_constants.h>"), cpp_name("NWB_RT_OPTICAL_INSTANCE_FLAG_TRANSPARENT")]
-extern const u32 s_TestShaderRtOpticalInstanceFlagTransparent;
 
 type MeshRayTracingSnapshot = MeshRayTracingResourceSnapshot;
 type MeshViewByteArray = Array<u8, s_MeshViewGpuDataBytes>;
@@ -177,7 +162,7 @@ b8 TryImportRaySceneGraphReads(in RayTracingSceneGraphResources resources, mut R
 
 f32x3x4u ZeroOpticalAffineMatrix(){ return f32x3x4u(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f); }
 
-void OutputLayerColor_ExpectColorNear(in ShaderFloat3 actual, in ShaderFloat3 expected, in f64 tolerance){
+void OutputLayerColor_ExpectColorNear(in VectorSingle actual, in VectorSingle expected, in f32 tolerance){
     EXPECT_NEAR(actual.x, expected.x, tolerance);
     EXPECT_NEAR(actual.y, expected.y, tolerance);
     EXPECT_NEAR(actual.z, expected.z, tolerance);
@@ -279,8 +264,8 @@ void VerifyObjectGeometryCacheTests_LayoutKeepsSentinelVerticesAndPersistentIndi
     const MeshGeometryBufferPolicy policy = MeshGeometryBufferPolicy();
     const Expected<ObjectGeometryCacheLayout> layout = policy.resolveObjectCacheLayout(3u * s_MeshletLocalVertexRefBytes, 3u);
     ASSERT_TRUE(layout.has_value());
-    EXPECT_EQ(layout.value().indexByteOffset, 4u * s_TestShaderMeshObjectVertexByteSize);
-    EXPECT_EQ(layout.value().bufferByteSize, 5u * s_TestShaderMeshObjectVertexByteSize);
+    EXPECT_EQ(layout.value().indexByteOffset, 4u * cast<u64>(s_ShaderMeshObjectVertexByteSize));
+    EXPECT_EQ(layout.value().bufferByteSize, 5u * cast<u64>(s_ShaderMeshObjectVertexByteSize));
 }
 
 void VerifyObjectGeometryCacheTests_LayoutRejectsEmptyMisalignedAndOverflowingInputs(){
@@ -299,14 +284,14 @@ void VerifyObjectGeometryCacheTests_LayoutRejectsEmptyMisalignedAndOverflowingIn
 void VerifyObjectGeometryCacheTests_LayoutChecksFinalStructuredPaddingWithinUintByteAddressing(){
     const MeshGeometryBufferPolicy policy = MeshGeometryBufferPolicy();
     const u64 addressableBytes = cast<u64>(u32.max) + 1u;
-    const u64 maximumRecords = addressableBytes / s_TestShaderMeshObjectVertexByteSize;
+    const u64 maximumRecords = addressableBytes / cast<u64>(s_ShaderMeshObjectVertexByteSize);
     const u64 lastValidRefBytes = (maximumRecords - 2u) * s_MeshletLocalVertexRefBytes;
     const Expected<ObjectGeometryCacheLayout> layout = policy.resolveObjectCacheLayout(lastValidRefBytes, 3u);
     ASSERT_TRUE(layout.has_value());
     EXPECT_LE(layout.value().bufferByteSize, addressableBytes);
-    EXPECT_EQ(layout.value().bufferByteSize % s_TestShaderMeshObjectVertexByteSize, 0u);
+    EXPECT_EQ(layout.value().bufferByteSize % cast<u64>(s_ShaderMeshObjectVertexByteSize), 0u);
     EXPECT_EQ(layout.value().indexByteOffset + 3u * 4u, layout.value().bufferByteSize - 36u);
-    EXPECT_LE(maximumRecords * s_TestShaderMeshObjectVertexByteSize + 3u * 4u, addressableBytes);
+    EXPECT_LE(maximumRecords * cast<u64>(s_ShaderMeshObjectVertexByteSize) + 3u * 4u, addressableBytes);
     EXPECT_FALSE(policy.resolveObjectCacheLayout(lastValidRefBytes + s_MeshletLocalVertexRefBytes, 3u).has_value());
 }
 
@@ -495,7 +480,7 @@ void VerifyOpticalRuntimeBounds_MissingRuntimeBoundsPoisonsUnionWithoutDroppingI
     EXPECT_EQ(gather.header.transparentCount, 1u);
     EXPECT_TRUE(gather.runtimeBounds.empty());
     EXPECT_FALSE(gather.boundsCompleteExceptRuntime);
-    EXPECT_EQ(gather.header.flags & s_TestShaderRtOpticalSceneFlagBoundsValid, 0u);
+    EXPECT_EQ(gather.header.flags & s_ShaderRtOpticalSceneFlagBoundsValid, 0u);
 }
 
 void VerifyOpticalRuntimeBounds_RejectedUploadControlDoesNotAllocateOrPublish(){
@@ -523,7 +508,7 @@ void VerifyOpticalScene_OnlyEmittedTransparentPoliciesRequireClosedMedia(){
     renderer.opticalBoundaryMode = OpticalBoundaryMode::Unspecified;
     context.gather.append(EntityID(3u, 0u), renderer, true, zeroVec, oneVec, true);
     EXPECT_TRUE(context.gather.unspecifiedBoundariesOnly);
-    EXPECT_EQ(context.gather.header.flags, s_TestShaderRtOpticalSceneFlagBoundsValid);
+    EXPECT_EQ(context.gather.header.flags, s_ShaderRtOpticalSceneFlagBoundsValid);
 }
 
 void VerifyOpticalScene_ClosedAndUnknownTransparentPoliciesRequireGeneralTransport(){
@@ -548,7 +533,7 @@ void VerifyOpticalScene_ClosedAndUnknownTransparentPoliciesRequireGeneralTranspo
             EXPECT_FALSE(context.gather.unspecifiedBoundariesOnly);
             u32 expectedFlags = 0u;
             if(boundsValid)
-                expectedFlags = s_TestShaderRtOpticalSceneFlagBoundsValid;
+                expectedFlags = s_ShaderRtOpticalSceneFlagBoundsValid;
             EXPECT_EQ(context.gather.header.flags, expectedFlags);
         }
     }
@@ -562,7 +547,7 @@ void VerifyOpticalScene_IncompleteBoundsRemainRejectedWithUnspecifiedPolicySpeci
     context.gather.append(EntityID(1u, 0u), renderer, true, VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), false);
     EXPECT_TRUE(context.gather.unspecifiedBoundariesOnly);
     EXPECT_EQ(context.gather.header.flags, 0u);
-    EXPECT_EQ(context.gather.instances[0u].flags, s_TestShaderRtOpticalInstanceFlagTransparent);
+    EXPECT_EQ(context.gather.instances[0u].flags, s_ShaderRtOpticalInstanceFlagTransparent);
 }
 
 void VerifyOpticalScene_OpaqueInstancesPreserveOrderWithoutExpandingOpticalBounds(){
@@ -576,7 +561,7 @@ void VerifyOpticalScene_OpaqueInstancesPreserveOrderWithoutExpandingOpticalBound
     EXPECT_EQ(context.gather.instances[0u].flags, 0u);
     EXPECT_EQ(context.gather.header.transparentCount, 1u);
     EXPECT_EQ(context.gather.header.boundsMin.x, -1.0f);
-    EXPECT_EQ(context.gather.header.flags, s_TestShaderRtOpticalSceneFlagBoundsValid);
+    EXPECT_EQ(context.gather.header.flags, s_ShaderRtOpticalSceneFlagBoundsValid);
 }
 
 void VerifyOpticalScene_UntrustedTransparentBoundsCannotBecomeAnAirShortcut(){
@@ -587,7 +572,7 @@ void VerifyOpticalScene_UntrustedTransparentBoundsCannotBecomeAnAirShortcut(){
 
     EXPECT_EQ(context.gather.header.transparentCount, 2u);
     EXPECT_EQ(context.gather.header.flags, 0u);
-    EXPECT_EQ(context.gather.instances[0u].flags, s_TestShaderRtOpticalInstanceFlagTransparent);
+    EXPECT_EQ(context.gather.instances[0u].flags, s_ShaderRtOpticalInstanceFlagTransparent);
 }
 
 void VerifyOpticalScene_NonfiniteAndInvertedBoundsRejectTheProof(){
@@ -600,13 +585,13 @@ void VerifyOpticalScene_NonfiniteAndInvertedBoundsRejectTheProof(){
         RayTracingOpticalSceneGather gather = context.scratch.makeValue<RayTracingOpticalSceneGather>(1u);
         gather.append(EntityID(1u, 0u), renderer, true, VectorSingle(boundsMin), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), true);
         EXPECT_EQ(gather.header.flags, 0u);
-        EXPECT_EQ(gather.instances[0u].flags, s_TestShaderRtOpticalInstanceFlagTransparent);
+        EXPECT_EQ(gather.instances[0u].flags, s_ShaderRtOpticalInstanceFlagTransparent);
     }
 }
 
 void VerifyOpticalScene_MissingGeometryInvalidatesEvenAnOtherwiseEmptyScene(){
     OpticalSceneContext context = OpticalSceneContext();
-    EXPECT_EQ(context.gather.header.flags, s_TestShaderRtOpticalSceneFlagBoundsValid);
+    EXPECT_EQ(context.gather.header.flags, s_ShaderRtOpticalSceneFlagBoundsValid);
     context.gather.markIncomplete();
     EXPECT_EQ(context.gather.header.transparentCount, 0u);
     EXPECT_EQ(context.gather.header.flags, 0u);
@@ -801,24 +786,24 @@ void VerifyOpticalScene_NonfiniteAffineBoundsNeverPublishAPartialResult(){
 }
 
 void VerifyOutputLayerColor_TransparentHdrLayerPreservesSceneAndOpaqueUiIgnoresSceneExposure(){
-    const ShaderFloat3 scene = ShaderFloat3(0.1, 3.0, 100.0);
-    OutputLayerColor_ExpectColorNear(nwbHdr10EncodeSceneWithUi(scene, ShaderFloat3(0.0), 0.0f), nwbHdr10EncodeScene(scene), 0.000001);
-    const ShaderFloat3 ui = ShaderFloat3(0.2, 0.5, 0.9);
-    const ShaderFloat3 expected = nwbHdr10EncodeUiLinear(ui);
-    OutputLayerColor_ExpectColorNear(nwbHdr10EncodeSceneWithUi(scene, ui, 1.0f), expected, 0.000001);
-    OutputLayerColor_ExpectColorNear(nwbHdr10EncodeSceneWithUi(HdrMultiply(scene, ShaderFloat3(64.0)), ui, 1.0f), expected, 0.000001);
+    const VectorSingle scene = VectorSingle(0.1f, 3.0f, 100.0f, 0.0f);
+    OutputLayerColor_ExpectColorNear(NwbHdr10EncodeSceneWithUi(scene, VectorSingle(0.0f), 0.0f), NwbHdr10EncodeScene(scene), 0.00001f);
+    const VectorSingle ui = VectorSingle(0.2f, 0.5f, 0.9f, 0.0f);
+    const VectorSingle expected = NwbHdr10EncodeUiLinear(ui);
+    OutputLayerColor_ExpectColorNear(NwbHdr10EncodeSceneWithUi(scene, ui, 1.0f), expected, 0.00001f);
+    OutputLayerColor_ExpectColorNear(NwbHdr10EncodeSceneWithUi(scene * 64.0f, ui, 1.0f), expected, 0.00001f);
 }
 
 void VerifyOutputLayerColor_HdrBlendsInLinearNitsBeforeOnePqEncoding(){
-    const ShaderFloat3 actual = nwbHdr10EncodeSceneWithUi(ShaderFloat3(0.0), ShaderFloat3(0.5), 0.5f);
-    OutputLayerColor_ExpectColorNear(actual, nwbHdr10PqEncodeNits(ShaderFloat3(101.5)), 0.000001);
-    const ShaderFloat3 encodedBlend = HdrMultiply(nwbHdr10EncodeUiLinear(ShaderFloat3(1.0)), ShaderFloat3(0.5));
-    EXPECT_GT(actual.x - encodedBlend.x, 0.1);
+    const VectorSingle actual = NwbHdr10EncodeSceneWithUi(VectorSingle(0.0f), VectorSingle(0.5f, 0.5f, 0.5f, 0.0f), 0.5f);
+    OutputLayerColor_ExpectColorNear(actual, NwbHdr10PqEncodeNits(VectorSingle(101.5f, 101.5f, 101.5f, 0.0f)), 0.00001f);
+    const VectorSingle encodedBlend = NwbHdr10EncodeUiLinear(VectorSingle(1.0f, 1.0f, 1.0f, 0.0f)) * 0.5f;
+    EXPECT_GT(actual.x - encodedBlend.x, 0.1f);
 }
 
 void VerifyOutputLayerColor_NegativeUiRadianceClampsAndHighlightsRemainBelowTheOutputBound(){
-    EXPECT_LT(nwbHdr10SceneToNits(ShaderFloat3(100.0)).x, 1000.0);
-    OutputLayerColor_ExpectColorNear(nwbHdr10EncodeUiLinear(ShaderFloat3(-1.0)), nwbHdr10EncodeUiLinear(ShaderFloat3(0.0)), 0.000001);
+    EXPECT_LT(NwbHdr10SceneToNits(VectorSingle(100.0f, 100.0f, 100.0f, 0.0f)).x, 1000.0f);
+    OutputLayerColor_ExpectColorNear(NwbHdr10EncodeUiLinear(VectorSingle(-1.0f, -1.0f, -1.0f, 0.0f)), NwbHdr10EncodeUiLinear(VectorSingle(0.0f)), 0.00001f);
 }
 
 void PublishRecordingOutputLayer(mut RecordingLayerContributor contributor, in u64 frameGeneration, in QueueSubmissionToken token){

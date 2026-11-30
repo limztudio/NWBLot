@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/mesh/shaders/runtime_constants.adhd>
 #include <impl/assets_graphics/mesh_subsystem.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/csg/cutter_gpu_data.adhd>
@@ -9,23 +10,11 @@
 #include <impl/ecs_render/material/instance_typed_ranges.adhd>
 #include <impl/ecs_render/material/material_internal.adhd>
 #include <impl/ecs_render/material/renderer_draw_types.adhd>
+#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_EMULATION_VERTEX_POSITION_LOCATION")]
-extern const u32 s_EmulationVertexPositionLocation;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_EMULATION_VERTEX_NORMAL_LOCATION")]
-extern const u32 s_EmulationVertexNormalLocation;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_EMULATION_VERTEX_TANGENT_LOCATION")]
-extern const u32 s_EmulationVertexTangentLocation;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_EMULATION_VERTEX_UV0_LOCATION")]
-extern const u32 s_EmulationVertexUv0Location;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_EMULATION_VERTEX_COLOR_LOCATION")]
-extern const u32 s_EmulationVertexColorLocation;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_EMULATION_VERTEX_WORLD_POSITION_LOCATION")]
-extern const u32 s_EmulationVertexWorldPositionLocation;
 
 const Name s_MeshEmulationVsDebugName = "ECSRender_MeshEmulationVS";
 
@@ -1164,18 +1153,18 @@ b8 RendererMaterialSystem::createComputeEmulationResources(){
         return false;
 
     if(!this.m_materialState.m_emulationVertexShader.valid()){
-        if(!this.m_shaderSystem.loadShader<VertexShader, MeshSubsystem>(lambda[](in MeshSubsystem s) -> AssetRef<VertexShader>{ return s.emulationVs; }, s_ShaderArchiveDefaultVariant, s_MeshEmulationVsDebugName, this.m_materialState.m_emulationVertexShader))
+        if(!this.m_shaderSystem.loadShader<VertexShader, MeshSubsystem>(s_EmulationVsShader, s_ShaderArchiveDefaultVariant, s_MeshEmulationVsDebugName, this.m_materialState.m_emulationVertexShader))
             return false;
     }
 
     if(!this.m_materialState.m_emulationInputLayout.valid()){
         Array<VertexAttributeDesc, 6u> attributes;
-        SetEmulatedVertexAttribute(Format::RGBA32_FLOAT, s_ShaderMeshEmulationVertexPositionByteOffset, "POSITION", attributes[s_EmulationVertexPositionLocation]);
-        SetEmulatedVertexAttribute(Format::RGBA16_FLOAT, s_ShaderMeshEmulationVertexNormalByteOffset, "NORMAL", attributes[s_EmulationVertexNormalLocation]);
-        SetEmulatedVertexAttribute(Format::RGBA16_FLOAT, s_ShaderMeshEmulationVertexTangentByteOffset, "TANGENT", attributes[s_EmulationVertexTangentLocation]);
-        SetEmulatedVertexAttribute(Format::RG32_FLOAT, s_ShaderMeshEmulationVertexUv0ByteOffset, "TEXCOORD", attributes[s_EmulationVertexUv0Location]);
-        SetEmulatedVertexAttribute(Format::RGBA16_FLOAT, s_ShaderMeshEmulationVertexColorByteOffset, "COLOR", attributes[s_EmulationVertexColorLocation]);
-        SetEmulatedVertexAttribute(Format::RGBA32_FLOAT, s_ShaderMeshEmulationVertexWorldPositionByteOffset, "POSITION1", attributes[s_EmulationVertexWorldPositionLocation]);
+        SetEmulatedVertexAttribute(Format::RGBA32_FLOAT, s_ShaderMeshEmulationVertexPositionByteOffset, "POSITION", attributes[s_ShaderMeshEmulationVertexPositionLocation]);
+        SetEmulatedVertexAttribute(Format::RGBA16_FLOAT, s_ShaderMeshEmulationVertexNormalByteOffset, "NORMAL", attributes[s_ShaderMeshEmulationVertexNormalLocation]);
+        SetEmulatedVertexAttribute(Format::RGBA16_FLOAT, s_ShaderMeshEmulationVertexTangentByteOffset, "TANGENT", attributes[s_ShaderMeshEmulationVertexTangentLocation]);
+        SetEmulatedVertexAttribute(Format::RG32_FLOAT, s_ShaderMeshEmulationVertexUv0ByteOffset, "TEXCOORD", attributes[s_ShaderMeshEmulationVertexUv0Location]);
+        SetEmulatedVertexAttribute(Format::RGBA16_FLOAT, s_ShaderMeshEmulationVertexColorByteOffset, "COLOR", attributes[s_ShaderMeshEmulationVertexColorLocation]);
+        SetEmulatedVertexAttribute(Format::RGBA32_FLOAT, s_ShaderMeshEmulationVertexWorldPositionByteOffset, "POSITION1", attributes[s_ShaderMeshEmulationVertexWorldPositionLocation]);
 
         mut Device device = this.m_graphics.getDevice();
         auto emulationInputLayoutResult = device.createInputLayout(attributes, this.m_materialState.m_emulationVertexShader.deref());

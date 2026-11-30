@@ -66,11 +66,11 @@ b8 ValidateCsgIncludePath(in Path nwbFilePath, in StringView fieldName, in Strin
     return true;
 }
 
-b8 ValidateCsgSlangIncludeExtension(in Path nwbFilePath, in StringView fieldName, in b8 hasSlangIncludeExtension){
-    if(hasSlangIncludeExtension)
+b8 ValidateCsgIncludeExtension(in Path nwbFilePath, in StringView fieldName, in b8 hasIncludeExtension){
+    if(hasIncludeExtension)
         return true;
 
-    error("{} '{}': field '{}' must reference a .slangi file", s_CsgShapeMetaDiagnosticPrefix, nwbFilePath, fieldName);
+    error("{} '{}': field '{}' must reference a .adhd file", s_CsgShapeMetaDiagnosticPrefix, nwbFilePath, fieldName);
     return false;
 }
 
@@ -78,7 +78,7 @@ b8 ValidateCsgReservedVirtualRoot(in Path nwbFilePath, in StringView fieldName, 
     if(hasReservedVirtualRoot)
         return true;
 
-    error("{} '{}': field '{}' must be a project/- or engine/-rooted virtual path (e.g. 'engine/csg/box/eval.slangi')", s_CsgShapeMetaDiagnosticPrefix, nwbFilePath, fieldName);
+    error("{} '{}': field '{}' must be a project/- or engine/-rooted virtual path (e.g. 'engine/csg/box/eval.adhd')", s_CsgShapeMetaDiagnosticPrefix, nwbFilePath, fieldName);
     return false;
 }
 
@@ -104,11 +104,11 @@ b8 ValidateCsgIncludePathValue(in Path nwbFilePath, in StringView fieldName, in 
     );
 }
 
-b8 HasCsgSlangIncludeExtension(in StringView includePath){
+b8 HasCsgIncludeExtension(in StringView includePath){
     const Path includePathValue = Path(includePath);
-    Array<StringView, 1u> slangIncludeExtensions;
-    slangIncludeExtensions[0u] = s_CsgSlangIncludeExtension;
-    return PathHasListedExtension(includePathValue, slangIncludeExtensions);
+    Array<StringView, 1u> includeExtensions;
+    includeExtensions[0u] = s_CsgIncludeExtension;
+    return PathHasListedExtension(includePathValue, includeExtensions);
 }
 
 b8 ValidateCsgReservedVirtualRootPath(in Path nwbFilePath, in StringView fieldName, in StringView includePath){
@@ -145,8 +145,8 @@ b8 ReadCsgShapeMetadata(in Path file, in MetascriptValue asset, mut CsgShapeCook
     }
     return ValidateCsgIncludePathValue(file, s_CsgEvalField, entry.evalInclude)
         && ValidateCsgIncludePathValue(file, s_CsgModuleIncludeField, entry.moduleInclude)
-        && ValidateCsgSlangIncludeExtension(file, s_CsgEvalField, HasCsgSlangIncludeExtension(entry.evalInclude))
-        && ValidateCsgSlangIncludeExtension(file, s_CsgModuleIncludeField, HasCsgSlangIncludeExtension(entry.moduleInclude))
+        && ValidateCsgIncludeExtension(file, s_CsgEvalField, HasCsgIncludeExtension(entry.evalInclude))
+        && ValidateCsgIncludeExtension(file, s_CsgModuleIncludeField, HasCsgIncludeExtension(entry.moduleInclude))
         && ValidateCsgReservedVirtualRootPath(file, s_CsgEvalField, entry.evalInclude)
         && ValidateCsgReservedVirtualRootPath(file, s_CsgModuleIncludeField, entry.moduleInclude);
 }

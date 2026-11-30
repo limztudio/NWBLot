@@ -278,7 +278,7 @@ template<typename EntryT>
     for(const Core::Assets::NwbFileAssetCacheRecord& record : context.parsedMetadata.fileCacheRecords){
         if(!record.loadedFromCache)
             continue;
-        for(const Name cachedPath : record.cachedVirtualPaths)
+        for(const Name& cachedPath : record.cachedVirtualPaths)
             cachedPaths.push_back(cachedPath);
     }
 

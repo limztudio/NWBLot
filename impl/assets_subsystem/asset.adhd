@@ -79,14 +79,6 @@ class SubsystemAssetPolicy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateSubsystemHasDeclaredFields(in usize fieldCount){
-    if(fieldCount > 0u)
-        return true;
-
-    error("ISubsystem::validatePayload failed: subsystem must declare at least one asset field");
-    return false;
-}
-
 b8 ValidateNonEmptySubsystemAssetRefName(in Name assetName){
     if(assetName != s_NameNone)
         return true;
@@ -114,9 +106,6 @@ b8 ValidateSubsystemPayload(in ISubsystem subsystem){
     }
 
     const usize count = subsystem.fieldCount();
-    if(!ValidateSubsystemHasDeclaredFields(count))
-        return false;
-
     for(usize i = 0u; i < count; ++i){
         const SubsystemFieldValueDescriptor descriptor = subsystem.fieldDescriptor(i);
         const usize valueCount = subsystem.fieldValueCount(i);

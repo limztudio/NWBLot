@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/reflection/shaders/frame_constants.adhd>
 #include <impl/ecs_render/shared/statistics_readback_detail.adhd>
 #include <impl/ecs_render/reflection/types.adhd>
 #include <impl/ecs_render/reflection/history_planning.adhd>
@@ -12,10 +13,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets/graphics/reflection/frame_constants.h>"), cpp_name("NWB_REFLECTION_COUNTER_SIZE")]
-extern const usize s_ReflectionReadbackCounterBytes;
-[cpp_header("<impl/assets/graphics/reflection/frame_constants.h>"), cpp_name("NWB_REFLECTION_COUNTER_BUFFER_BYTES")]
-extern const usize s_ReflectionCounterBufferBytes;
+const usize s_ReflectionReadbackCounterBytes = cast<usize>(s_ShaderReflectionCounterSize);
+const usize s_ReflectionCounterBufferBytes = cast<usize>(s_ShaderReflectionCounterBufferBytes);
 
 const usize s_ReflectionReadbackCounterCount = s_ReflectionReadbackCounterBytes / size_of<u32>();
 type ReflectionStatisticsState = StatisticsReadbackState<ReflectionStatistics, ReflectionStatisticsOutcome>;

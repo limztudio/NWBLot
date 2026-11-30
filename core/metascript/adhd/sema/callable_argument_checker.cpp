@@ -188,7 +188,7 @@ b8 CallableArgumentChecker::check(
         if(targetCallable && i < targetCallable->params.size()){
             const ParamDecl& param = targetCallable->params[i];
             const b8 forwardedTemporary = param.forwardsArgument && m_checker.isRvalueTemporaryExpr(ownerClass, &method, *arg, scope);
-            paramIsMut = param.mode == ParamPassingMode::Mut && !param.copiesArgument && !forwardedTemporary;
+            paramIsMut = (param.mode == ParamPassingMode::Mut || param.mode == ParamPassingMode::Out) && !param.copiesArgument && !forwardedTemporary;
             if(targetCallable->params[i].type){
                 TypeRef* subParamType = targetCallable->params[i].type;
                 if(targetOwnerCls)
@@ -227,7 +227,7 @@ b8 CallableArgumentChecker::check(
             }
         }
         else if(invokedFuncType && invokedFuncType->isFuncType && i < invokedFuncType->funcParams.size()){
-            paramIsMut = (invokedFuncType->funcParams[i].mode == ParamPassingMode::Mut);
+            paramIsMut = (invokedFuncType->funcParams[i].mode == ParamPassingMode::Mut || invokedFuncType->funcParams[i].mode == ParamPassingMode::Out);
             if(invokedFuncType->funcParams[i].type){
                 expectedParamTypeRef = invokedFuncType->funcParams[i].type;
                 expectedParamType = m_checker.m_symbols.resolveBaseTypeName(invokedFuncType->funcParams[i].type->name);
@@ -235,7 +235,7 @@ b8 CallableArgumentChecker::check(
             }
         }
         else if(localCallable && localCallable->lambdaExpr && i < localCallable->lambdaExpr->lambdaParams.size()){
-            paramIsMut = (localCallable->lambdaExpr->lambdaParams[i].mode == ParamPassingMode::Mut);
+            paramIsMut = (localCallable->lambdaExpr->lambdaParams[i].mode == ParamPassingMode::Mut || localCallable->lambdaExpr->lambdaParams[i].mode == ParamPassingMode::Out);
             if(localCallable->lambdaExpr->lambdaParams[i].type){
                 expectedParamTypeRef = localCallable->lambdaExpr->lambdaParams[i].type;
                 expectedParamType = m_checker.m_symbols.resolveBaseTypeName(localCallable->lambdaExpr->lambdaParams[i].type->name);

@@ -1,0 +1,33 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_ShaderUiSdfByteMax = 255.0f;
+const f32 s_ShaderUiSdfZeroLevel = 128.0f;
+const f32 s_ShaderUiSdfPixelWidthMin = 0.001f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 NwbUiSdfChannel(in VectorSingle sampled, in u32 channel){
+    if(channel == 0u)
+        return sampled.x;
+    if(channel == 1u)
+        return sampled.y;
+    if(channel == 2u)
+        return sampled.z;
+    return sampled.w;
+}
+
+f32 NwbUiSdfDistance(in f32 encoded, in u32 spreadPixels){
+    return (encoded * s_ShaderUiSdfByteMax - s_ShaderUiSdfZeroLevel) * cast<f32>(spreadPixels) / s_ShaderUiSdfZeroLevel;
+}
+
+f32 NwbUiSdfCoverage(in f32 distance, in f32 pixelWidth){
+    return Saturate(0.5f + distance / Max(pixelWidth, s_ShaderUiSdfPixelWidthMin));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

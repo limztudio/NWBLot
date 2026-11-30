@@ -1,0 +1,48 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "push_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<NwbUiPushConstants> g_NwbUiPushConstants;
+
+class NwbUiVertexInput{
+    [vk_location(s_ShaderUiVertexPositionLocation), semantic("POSITION0")] public f32x2u position = f32x2u(0.0f);
+    [vk_location(s_ShaderUiVertexUvLocation), semantic("TEXCOORD0")] public f32x2u uv = f32x2u(0.0f);
+    [vk_location(s_ShaderUiVertexColorLocation), semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
+}
+
+class NwbUiVertexOutput{
+    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
+    [vk_location(s_ShaderUiRasterUvLocation), semantic("TEXCOORD0")] public f32x2u uv = f32x2u(0.0f);
+    [vk_location(s_ShaderUiRasterColorLocation), semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
+    [vk_location(s_ShaderUiRasterLogicalPosLocation), semantic("TEXCOORD1")] public f32x2u logicalPos = f32x2u(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("vertex")]
+NwbUiVertexOutput main(in NwbUiVertexInput input){
+    const VectorSingle pos = VectorSingle(input.position);
+    const VectorSingle scale = VectorSingle(g_NwbUiPushConstants.scale);
+    const VectorSingle translate = VectorSingle(g_NwbUiPushConstants.translate);
+    const VectorSingle transformed = pos * scale + translate;
+
+    NwbUiVertexOutput output;
+    output.position = f32x4(transformed.x, transformed.y, 0.0f, 1.0f);
+    output.uv = input.uv;
+    output.color = input.color;
+    output.logicalPos = input.position;
+    return output;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,201 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/physics/shared/math_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 NwbPhysicsFieldFalloff(
+    in u32 falloffMode,
+    in f32 distSq,
+    in f32 invDist,
+    in f32 minDist,
+    in f32 falloffPow,
+    in f32 radius
+){
+    if(falloffMode == 0u)
+        return 1.0f;
+    const f32 minD = Max(0.05f, minDist);
+    if(falloffMode == 1u){
+        if(falloffPow <= 0.0f)
+            return 1.0f;
+        const f32 minDSq = minD * minD;
+        if(distSq <= minDSq){
+            if(falloffPow == 2.0f)
+                return 1.0f / minDSq;
+            if(falloffPow == 1.0f)
+                return 1.0f / minD;
+            return 1.0f / Pow(minD, falloffPow);
+        }
+        if(falloffPow == 2.0f)
+            return 1.0f / distSq;
+        if(falloffPow == 1.0f)
+            return invDist;
+        return 1.0f / Pow(distSq * invDist, falloffPow);
+    }
+    const f32 rawDist = distSq * invDist;
+    const f32 effDist = Max(minD, rawDist);
+    if(falloffMode == 2u){
+        if(radius <= minD)
+            return 1.0f;
+        return Clamp(1.0f - (effDist - minD) / (radius - minD), 0.0f, 1.0f);
+    }
+    if(falloffMode == 3u)
+        return Exp(-Max(0.0f, falloffPow) * (effDist - minD));
+    if(falloffMode == 4u){
+        if(radius <= minD)
+            return 1.0f;
+        const f32 t = Clamp((effDist - minD) / (radius - minD), 0.0f, 1.0f);
+        const f32 u = 1.0f - t;
+        return u * u * (3.0f - 2.0f * u);
+    }
+    return 1.0f;
+}
+
+b8 NwbPhysicsComputeRadialFalloff(
+    in u32 falloffMode,
+    in VectorSingle diff,
+    in f32 minDist,
+    in f32 falloffPow,
+    in f32 radius,
+    in VectorSingle zeroDirFallback,
+    in b8 rejectZeroDist,
+    mut f32 outDistSq,
+    mut f32 outInvD,
+    mut VectorSingle outDir,
+    mut f32 outFalloff
+){
+    const VectorSingle diff3 = VectorSingle(diff.xyz, 0.0f);
+    outDistSq = Dot(diff3.xyz, diff3.xyz);
+    outInvD = 1.0f / Max(0.05f, minDist);
+    outDir = VectorSingle(zeroDirFallback.xyz, 0.0f);
+    outFalloff = 0.0f;
+    if((rejectZeroDist && outDistSq <= 1.0e-12f) || (radius > 0.0f && outDistSq > radius * radius))
+        return false;
+    if(outDistSq > 1.0e-12f){
+        outInvD = Rsqrt(outDistSq);
+        outDir = diff3 * outInvD;
+    }
+    outFalloff = NwbPhysicsFieldFalloff(falloffMode, outDistSq, outInvD, minDist, falloffPow, radius);
+    return true;
+}
+
+f32 NwbPhysicsFluidWaveOffsetValues(
+    in f32 waveAmp,
+    in f32 waveFreq,
+    in f32 waveSpd,
+    in f32 phaseOffsetU,
+    in f32 phaseOffsetV,
+    in VectorSingle pos,
+    in VectorSingle t1,
+    in VectorSingle t2,
+    in f32 timeSec,
+    mut VectorSingle outSlope
+){
+    outSlope = VectorSingle(0.0f);
+    if(waveAmp == 0.0f)
+        return 0.0f;
+    const VectorSingle p3 = VectorSingle(pos.xyz, 0.0f);
+    const VectorSingle t1_3 = VectorSingle(t1.xyz, 0.0f);
+    const VectorSingle t2_3 = VectorSingle(t2.xyz, 0.0f);
+    const f32 u = Dot(p3.xyz, t1_3.xyz) * waveFreq + phaseOffsetU + timeSec * waveSpd;
+    const f32 v = Dot(p3.xyz, t2_3.xyz) * (waveFreq * 0.77f) + phaseOffsetV - timeSec * (waveSpd * 0.83f);
+    VectorSingle sV = VectorSingle(0.0f);
+    VectorSingle cV = VectorSingle(0.0f);
+    SinCos(VectorSingle(u, v, 0.0f, 0.0f), sV, cV);
+    outSlope = t1_3 * (waveAmp * waveFreq * cV.x * cV.y) + t2_3 * (-waveAmp * (waveFreq * 0.77f) * sV.x * sV.y);
+    return waveAmp * (sV.x * cV.y);
+}
+
+void NwbPhysicsComputeFluidDragLiftForceValues(
+    in f32 fluidDensity,
+    in f32 linearDrag,
+    in f32 quadraticDrag,
+    in f32 liftCoeff,
+    in f32 addedMassCoeff,
+    in f32 bodyMass,
+    in f32 subFrac,
+    in f32 subArea,
+    in f32 dispMass,
+    in f32 invDt,
+    in VectorSingle grav,
+    in f32 gravScale,
+    in VectorSingle flowVel,
+    in VectorSingle pointVel,
+    in VectorSingle localSurfN,
+    mut VectorSingle outTotalForce,
+    mut VectorSingle outForceAtCob
+){
+    const VectorSingle scaledGrav = VectorSingle(grav.xyz, 0.0f) * gravScale;
+    const VectorSingle buoyancyForce = (-scaledGrav) * dispMass;
+    VectorSingle fluidForce = buoyancyForce;
+    VectorSingle forceAtCob = buoyancyForce;
+
+    const VectorSingle relV = VectorSingle(flowVel.xyz, 0.0f) - VectorSingle(pointVel.xyz, 0.0f);
+    const f32 spSq = Dot(relV.xyz, relV.xyz);
+    if(spSq > 1.0e-10f){
+        const f32 invSp = Rsqrt(spSq);
+        const f32 sp = spSq * invSp;
+        const VectorSingle relDir = relV * invSp;
+        const f32 mag = linearDrag * sp * subFrac * bodyMass + 0.5f * fluidDensity * quadraticDrag * subArea * spSq;
+        const VectorSingle dragF = relDir * Min(mag, bodyMass * sp * invDt * 0.9f);
+        fluidForce += dragF;
+        forceAtCob += dragF;
+        if(liftCoeff != 0.0f){
+            const VectorSingle localSurfN3 = VectorSingle(localSurfN.xyz, 0.0f);
+            const VectorSingle liftDir = NwbPhysicsSafeNormal(localSurfN3 - relDir * Dot(localSurfN3.xyz, relDir.xyz), localSurfN3);
+            const f32 rawLift = 0.5f * fluidDensity * liftCoeff * subArea * spSq;
+            const f32 maxLift = bodyMass * sp * invDt * 2.0f;
+            const VectorSingle liftF = liftDir * Clamp(rawLift, -maxLift, maxLift);
+            fluidForce += liftF;
+            forceAtCob += liftF;
+        }
+    }
+
+    const f32 addedMass = Max(0.0f, addedMassCoeff) * dispMass;
+    if(addedMass > 1.0e-7f){
+        const f32 effRatio = bodyMass / (bodyMass + addedMass);
+        fluidForce = fluidForce * effRatio - scaledGrav * (addedMass * effRatio);
+    }
+    outTotalForce = fluidForce;
+    outForceAtCob = forceAtCob;
+}
+
+void NwbPhysicsExtractPolarRotationQuat(
+    in VectorSingle col0,
+    in VectorSingle col1,
+    in VectorSingle col2,
+    in u32 maxIterations,
+    in f32 minWSq,
+    in f32 denomEps,
+    mut VectorSingle inOutQ
+){
+    VectorSingle q = NwbPhysicsQuatNormalize(inOutQ);
+    const VectorSingle c0 = VectorSingle(col0.xyz, 0.0f);
+    const VectorSingle c1 = VectorSingle(col1.xyz, 0.0f);
+    const VectorSingle c2 = VectorSingle(col2.xyz, 0.0f);
+    for(u32 iter = 0u; iter < maxIterations; ++iter){
+        VectorSingle rx = VectorSingle(0.0f);
+        VectorSingle ry = VectorSingle(0.0f);
+        VectorSingle rz = VectorSingle(0.0f);
+        NwbPhysicsQuatToAxes(q, rx, ry, rz);
+        const f32 denom = Abs(Dot(rx.xyz, c0.xyz) + Dot(ry.xyz, c1.xyz) + Dot(rz.xyz, c2.xyz)) + denomEps;
+        const VectorSingle omega = (Cross(rx.xyz, c0.xyz) + Cross(ry.xyz, c1.xyz) + Cross(rz.xyz, c2.xyz)) * (1.0f / denom);
+        const f32 wSq = Dot(omega.xyz, omega.xyz);
+        if(wSq <= minWSq)
+            break;
+        const f32 invW = Rsqrt(wSq);
+        const f32 w = wSq * invW;
+        const f32 halfW = 0.5f * w;
+        const VectorSingle dqAxis = (omega * invW) * Sin(halfW);
+        const VectorSingle dq = VectorSingle(dqAxis.xyz, Cos(halfW));
+        q = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(dq, q));
+    }
+    inOutQ = q;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1,0 +1,27 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderOpticalMaxCandidateEvents = 32u;
+const u32 s_ShaderOpticalMaxWinding = 32u;
+
+#if defined(NWB_CAUSTIC_PHOTON_TRANSPORT)
+const u32 s_ShaderOpticalMaxQueries = 3u * 16u + 2u + 2u * s_ShaderOpticalMaxCandidateEvents;
+const u32 s_ShaderOpticalMaxMedia = 16u;
+#else
+const u32 s_ShaderOpticalMaxQueries = 16u;
+const u32 s_ShaderOpticalMaxMedia = 4u;
+#endif
+
+const u32 s_ShaderOpticalTerminationOpaque = 0u;
+const u32 s_ShaderOpticalTerminationMissOutside = 1u;
+const u32 s_ShaderOpticalTerminationRange = 2u;
+const u32 s_ShaderOpticalTerminationUnsupported = 3u;
+const u32 s_ShaderOpticalTerminationQueryLimit = 4u;
+const u32 s_ShaderOpticalTerminationEventLimit = 5u;
+const u32 s_ShaderOpticalTerminationMediumLimit = 6u;
+const u32 s_ShaderOpticalTerminationAmbiguous = 7u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,42 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderRefractionDiagnosticWordBytes = 4u;
+const u32 s_ShaderRefractionDiagnosticCounterSize = 128u;
+const u32 s_ShaderRefractionDiagnosticWordCount = s_ShaderRefractionDiagnosticCounterSize / s_ShaderRefractionDiagnosticWordBytes;
+const u32 s_ShaderRefractionDiagnosticCounterMax = 0xffffffffu;
+
+const u32 s_ShaderRefractionCounterHardwarePixels = 0u;
+const u32 s_ShaderRefractionCounterEntryQueries = 4u;
+const u32 s_ShaderRefractionCounterEntryAssociationMisses = 8u;
+const u32 s_ShaderRefractionCounterEntryWrongEntities = 12u;
+const u32 s_ShaderRefractionCounterEntryFailures = 16u;
+const u32 s_ShaderRefractionCounterAssociatedEntries = 20u;
+const u32 s_ShaderRefractionCounterInvalidEntryDirections = 24u;
+const u32 s_ShaderRefractionCounterExitQueries = 28u;
+const u32 s_ShaderRefractionCounterExitMisses = 32u;
+const u32 s_ShaderRefractionCounterExitFailures = 36u;
+const u32 s_ShaderRefractionCounterTirEvents = 40u;
+const u32 s_ShaderRefractionCounterTirCappedPixels = 44u;
+const u32 s_ShaderRefractionCounterVolumeExits = 48u;
+const u32 s_ShaderRefractionCounterBackgroundQueries = 52u;
+const u32 s_ShaderRefractionCounterBackgroundMisses = 56u;
+const u32 s_ShaderRefractionCounterBackgroundFailures = 60u;
+const u32 s_ShaderRefractionCounterSecondaryGlassPixels = 64u;
+const u32 s_ShaderRefractionCounterTransparentHits = 68u;
+const u32 s_ShaderRefractionCounterBackgroundLayerCapPixels = 72u;
+const u32 s_ShaderRefractionCounterCachedOpaqueReturns = 76u;
+const u32 s_ShaderRefractionCounterShadedOpaqueReturns = 80u;
+const u32 s_ShaderRefractionCounterExitScreenBackgroundReturns = 84u;
+const u32 s_ShaderRefractionCounterExitStraightFallbackPixels = 88u;
+const u32 s_ShaderRefractionCounterMaterialShadeCalls = 92u;
+const u32 s_ShaderRefractionCounterCachedHitAttempts = 96u;
+const u32 s_ShaderRefractionCounterCachedHitMisses = 100u;
+const u32 s_ShaderRefractionCounterPhysicalQueries = 104u;
+const u32 s_ShaderRefractionCounterQueryBudgetUnits = 108u;
+const u32 s_ShaderRefractionCounterOverflowFlags = 112u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

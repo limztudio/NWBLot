@@ -1,0 +1,121 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "ray_intersect.adhd"
+#include "bindless_heap_bvh.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbBvhRayIterator<const u32 capacity>{
+    public f32x3u origin = f32x3u(0.0f);
+    public f32x3u direction = f32x3u(0.0f);
+    public f32x3u inverseDirection = f32x3u(0.0f);
+    public f32x3u negOriginInvDir = f32x3u(0.0f);
+    public f32 minimum = 0.0f;
+    public f32 maximum = 0.0f;
+    public u32 nodeSlot = 0u;
+    public Array<u32, capacity> stack;
+    public u32 stackPointer = 0u;
+    public b8 overflow = false;
+}
+
+void NwbBvhRayBeginWalk<const u32 capacity>(
+    in u32 nodeSlot,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut NwbBvhRayIterator<capacity> iterator
+){
+    const VectorSingle origin3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle direction3 = VectorSingle(direction.xyz, 0.0f);
+    const VectorSingle invDir = NwbBvhSafeInvDir(direction3);
+    const VectorSingle negOriginInvDir = -origin3 * invDir;
+    iterator.origin = origin3.xyz;
+    iterator.direction = direction3.xyz;
+    iterator.inverseDirection = invDir.xyz;
+    iterator.negOriginInvDir = negOriginInvDir.xyz;
+    iterator.minimum = minimum;
+    iterator.maximum = maximum;
+    iterator.nodeSlot = nodeSlot;
+    iterator.stack[0u] = 0u;
+    iterator.stackPointer = 1u;
+    iterator.overflow = false;
+}
+
+b8 NwbBvhRayNextLeaf<const u32 capacity, const b8 conservative>(mut NwbBvhRayIterator<capacity> iterator, mut u32 primitive){
+    primitive = 0u;
+    const VectorSingle origin = VectorSingle(iterator.origin, 0.0f);
+    const VectorSingle direction = VectorSingle(iterator.direction, 0.0f);
+    const VectorSingle inverseDirection = VectorSingle(iterator.inverseDirection, 0.0f);
+    const VectorSingle negOriginInvDir = VectorSingle(iterator.negOriginInvDir, 0.0f);
+    const StructuredBuffer<NwbBvhNode> nodes = NwbHeapBvhNodes(iterator.nodeSlot);
+
+    while(iterator.stackPointer > 0u){
+        --iterator.stackPointer;
+        NwbBvhNode node = nodes[iterator.stack[iterator.stackPointer]];
+        f32 entry = 0.0f;
+        b8 hit = false;
+        if(conservative)
+            hit = NwbBvhRayConservativeAabb(origin, direction, iterator.minimum, iterator.maximum, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), entry);
+        else
+            hit = NwbBvhRayAabbIntervalFma(inverseDirection, negOriginInvDir, iterator.minimum, iterator.maximum, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), entry);
+        if(!hit)
+            continue;
+        while(true){
+            if(NwbBvhNodeIsLeaf(node)){
+                primitive = NwbBvhLeafPrimitive(node);
+                return true;
+            }
+            const NwbBvhNode leftNode = nodes[node.leftChild];
+            const u32 right = NwbBvhNodeRightChildIndex(node);
+            const NwbBvhNode rightNode = nodes[right];
+            NwbBvhNode descendNode;
+            u32 farChild = 0u;
+            f32 unusedFarEntryT = 0.0f;
+            b8 bothHit = false;
+            if(conservative){
+                f32 leftEntry = 0.0f;
+                f32 rightEntry = 0.0f;
+                const b8 leftHit = NwbBvhRayConservativeAabb(origin, direction, iterator.minimum, iterator.maximum, VectorSingle(leftNode.aabbMin, 0.0f), VectorSingle(leftNode.aabbMax, 0.0f), leftEntry);
+                const b8 rightHit = NwbBvhRayConservativeAabb(origin, direction, iterator.minimum, iterator.maximum, VectorSingle(rightNode.aabbMin, 0.0f), VectorSingle(rightNode.aabbMax, 0.0f), rightEntry);
+                if(!leftHit && !rightHit)
+                    break;
+                const b8 leftFirst = leftHit && (!rightHit || leftEntry <= rightEntry);
+                if(leftFirst){
+                    descendNode = leftNode;
+                    farChild = right;
+                }
+                else{
+                    descendNode = rightNode;
+                    farChild = node.leftChild;
+                }
+                bothHit = leftHit && rightHit;
+            }
+            else if(!NwbBvhPickNearChildFma(inverseDirection, negOriginInvDir, iterator.minimum, iterator.maximum, node, leftNode, right, rightNode, descendNode, farChild, unusedFarEntryT, bothHit))
+                break;
+            if(bothHit){
+                if(iterator.stackPointer == capacity){
+                    iterator.overflow = true;
+                    iterator.stackPointer = 0u;
+                    return false;
+                }
+                iterator.stack[iterator.stackPointer] = farChild;
+                ++iterator.stackPointer;
+            }
+            node = descendNode;
+        }
+    }
+    return false;
+}
+
+b8 NwbBvhRayNextLeaf<const u32 capacity>(mut NwbBvhRayIterator<capacity> iterator, mut u32 primitive){
+    return NwbBvhRayNextLeaf<capacity, false>(iterator, primitive);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

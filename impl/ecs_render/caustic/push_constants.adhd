@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/caustic/shaders/photon_push_constants.adhd>
 #include <impl/ecs_render/mesh/instance_gpu_data.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
 
@@ -31,11 +32,6 @@ const f32 s_CausticSlotEnabledThreshold = -1.5f;
 const u32 s_SceneCausticSlotCount = 4u;
 const u32 s_CausticReducedBaseGridSide = 128u;
 const u32 s_CausticFullBaseGridSide = 512u;
-const u32 s_CausticTemporalDisabledPhaseCount = 1u;
-const u32 s_CausticTemporalPhaseCount = 2u;
-const u32 s_CausticSceneBoundsInvalid = 0u;
-const u32 s_CausticSceneBoundsExact = 1u;
-const u32 s_CausticSceneBoundsApproximate = 2u;
 const f32 s_DefaultCausticTemporalDecay = 0.85f;
 const u32 s_CausticHalfPhotonGridDivisor = 2u;
 const u32 s_CausticQuarterPhotonGridDivisor = 4u;
@@ -88,83 +84,10 @@ class CausticPhotonBudget{
     public u32 photonsPerFrame = 0u;
 }
 
-[serialize]
-class CausticPhotonPushConstants{
-    public u32 width = 0u;
-    public u32 height = 0u;
-    public u32 instanceCount = 0u;
-    public u32 photonCount = 0u;
-    public u32 emissionTargetCount = 0u;
-    public u32 gridSide = 0u;
-    public u32 frameIndex = 0u;
-    public u32 depthSlot = 0u;
-    public u32 worldPositionSlot = 0u;
-    public u32 emissionTargetSlot = 0u;
-    public u32 viewSlot = 0u;
-    public u32 deferredResourcesHeapSlot = 0u;
-    public u32 materialContextSlotsHeapSlot = 0u;
-    public u32 accumulatorStorageSlot = 0u;
-    public u32 temporalPhaseCount = s_CausticTemporalDisabledPhaseCount;
-    public f32 sceneBoundsMinX = 0.0f;
-    public f32 sceneBoundsMinY = 0.0f;
-    public f32 sceneBoundsMinZ = 0.0f;
-    public f32 sceneBoundsMaxX = 0.0f;
-    public f32 sceneBoundsMaxY = 0.0f;
-    public f32 sceneBoundsMaxZ = 0.0f;
-    public u32 sceneBoundsFlags = 0u;
-    public u32 deferredArgsSlot = s_RtInvalidSlot;
-    public u32 deferredQueueSlot = s_RtInvalidSlot;
-    public u32 deferredCapacity = 0u;
-}
-
 class CausticResolveActivityLayout{
     public u64 bufferByteSize = 0u;
     public u32 tilesX = 0u;
     public u32 tilesY = 0u;
-}
-
-[serialize]
-class NwbCausticEmissionTargetGpu{
-    public f32x4 aabbMin(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 aabbMax(0.0f, 0.0f, 0.0f, 0.0f);
-}
-
-[serialize]
-class CausticResolvePushConstants{
-    public u32 width = 0u;
-    public u32 height = 0u;
-    public u32 halfWidth = 0u;
-    public u32 halfHeight = 0u;
-    public f32 causticIntensity = 0.0f;
-    public u32 stepWidth = 1u;
-    public u32 stage = 0u;
-    public u32 worldPositionSlot = 0u;
-    public u32 depthSlot = 0u;
-    public u32 inputColorSlot = 0u;
-    public u32 geometrySlot = 0u;
-    public u32 accumulatorSlot = 0u;
-    public u32 outputStorageSlot = 0u;
-    public u32 activityInputSlot = s_RtInvalidSlot;
-    public u32 activityOutputSlot = s_RtInvalidSlot;
-}
-
-[serialize]
-class CausticGeometryDownsamplePushConstants{
-    public u32 width = 0u;
-    public u32 height = 0u;
-    public u32 halfWidth = 0u;
-    public u32 halfHeight = 0u;
-    public u32 worldPositionSlot = 0u;
-    public u32 depthSlot = 0u;
-    public u32 outputStorageSlot = 0u;
-}
-
-[serialize]
-class CausticAccumulatorDecayPushConstants{
-    public u32 width = 0u;
-    public u32 height = 0u;
-    public f32 decayFactor = 0.0f;
-    public u32 accumulatorStorageSlot = 0u;
 }
 
 class CausticResolveActivitySlots{

@@ -2,24 +2,18 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/raytrace/shaders/optical_bounds_finalize_constants.adhd>
 #include <impl/ecs_render/optics/optical_scene.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/assets_graphics/transparent_subsystem.adhd>
 #include <impl/ecs_mesh/skinning/local_bounds.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
+#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_RUNTIME_INPUT_BYTES")]
-extern const u32 s_ShaderOpticalBoundsRuntimeInputBytes;
-
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_RUNTIME_SLOT_OFFSET")]
-extern const u32 s_ShaderOpticalBoundsRuntimeSlotOffset;
-
-[cpp_header("<impl/assets/graphics/raytrace/optical_bounds_finalize_constants.h>"), cpp_name("NWB_OPTICAL_BOUNDS_RUNTIME_INSTANCE_OFFSET")]
-extern const u32 s_ShaderOpticalBoundsRuntimeInstanceOffset;
 static_assert(align_of<RayTracingOpticalRuntimeInputGpu>() >= 16u);
 static_assert(size_of<RayTracingOpticalRuntimeInputGpu>() == s_ShaderOpticalBoundsRuntimeInputBytes);
 static_assert(offset_of<RayTracingOpticalRuntimeInputGpu>(localBoundsSlot) == s_ShaderOpticalBoundsRuntimeSlotOffset);
@@ -127,7 +121,7 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
             return MakeUnexpected(Failure());
         mut Device device = this.m_graphics.getDevice();
         const usize inputBytes = ComputeOpticalRuntimeInputsByteSize(gather.runtimeBounds.size(), size_of<RayTracingOpticalRuntimeInputGpu>());
-        const usize outputBytes = ComputeOpticalResolvedSceneByteSize(s_RayTracingOpticalSceneHeaderBytes, gather.instances.size(), s_RayTracingOpticalInstanceBytes);
+        const usize outputBytes = ComputeOpticalResolvedSceneByteSize(cast<usize>(s_ShaderRtOpticalSceneHeaderBytes), gather.instances.size(), cast<usize>(s_ShaderRtOpticalInstanceBytes));
         const b8 inputReady = this.ensureBuffer(this.m_inputBuffer, this.m_inputDescriptor, inputBytes, Name(s_RenderNameRaytraceOpticalRuntimeInputs), false);
         const b8 outputReady = inputReady && this.ensureBuffer(this.m_outputBuffer, this.m_outputDescriptor, outputBytes, Name(s_RenderNameRaytraceOpticalResolvedScene), true);
         if(!outputReady){
@@ -202,7 +196,7 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
         if(!EnsurePushConstantComputePipeline<TransparentSubsystem>(
             this.m_graphics.getDevice(),
             shaderSystem,
-            lambda[](in TransparentSubsystem subsystem) -> AssetRef<ComputeShader>{ return subsystem.opticalBoundsFinalizeCs; },
+            s_OpticalBoundsFinalizeCsShader,
             s_DefaultVariant,
             Name(s_RenderNameRayOpticalBoundsFinalize),
             size_of<OpticalBoundsFinalizePushConstants>(),

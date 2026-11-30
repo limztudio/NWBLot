@@ -1,0 +1,47 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "runtime.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbMeshGeneratedVertex NwbMeshTransformObjectVertex(
+    in VectorSingle position,
+    in VectorSingle normal,
+    in VectorSingle tangent,
+    in f32x2u uv0,
+    in VectorHalf color,
+    in NwbMeshInstanceData instance
+){
+    if(position.w == 0.0f){
+        return NwbMeshBuildGeneratedVertexWithRasterFlags(
+            VectorSingle(s_ShaderMeshCulledClipPosition),
+            VectorSingle(0.0f, 0.0f, 1.0f, 0.0f),
+            VectorSingle(1.0f, 0.0f, 0.0f, 1.0f),
+            f32x2u(0.0f),
+            VectorHalf(0.0h),
+            VectorSingle(0.0f),
+            0u
+        );
+    }
+
+    const VectorSingle worldPosition = NwbMeshTransformPosition(VectorSingle(position.xyz, 0.0f), instance);
+    const VectorSingle transformedNormal = NwbMeshTransformDirection(VectorSingle(normal.xyz, 0.0f), instance);
+    const VectorSingle transformedTangent = NwbMeshTransformDirection(VectorSingle(tangent.xyz, 0.0f), instance);
+    return NwbMeshBuildGeneratedVertexWithRasterFlags(
+        NwbMeshTransformWorldToClip(NwbMeshFrameViewHeapSlot(), worldPosition),
+        transformedNormal,
+        VectorSingle(transformedTangent.xyz, tangent.w),
+        uv0,
+        color,
+        worldPosition,
+        0u
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

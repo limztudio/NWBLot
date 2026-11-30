@@ -2,15 +2,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "shaders/smoke_lambert_shading.slangi"
+#include "shaders/smoke_lambert_shading.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-half3 NWB_DEFERRED_BXDF_FUNCTION(NwbBxdfSurface surface, int2 pixel){
-    surface.indirectIrradiance = half3(0.0h);
-    return nwbSmokeLambertShadeSurface(surface, pixel);
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+    NwbBxdfSurface localSurface = surface;
+    localSurface.indirectIrradiance = f16x4(0.0h);
+    return NwbSmokeLambertShadeSurface(localSurface, pixel);
 }
 
 

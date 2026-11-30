@@ -7,7 +7,10 @@
 #include "cache_utils.h"
 #include "clang/cpp_extern_trait_resolver.h"
 #include "clang/cpp_header_importer.h"
-#include "codegen/header_emitter.h"
+#include "slang/slang_extern_resolver.h"
+#include "slang/slang_header_importer.h"
+#include "codegen/cpp/cpp_backend.h"
+#include "codegen/slang/slang_backend.h"
 #include "parser/decl_parser.h"
 #include "sema/type_checker.h"
 #include "sema/type_utils.h"
@@ -40,7 +43,7 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
 
     Alloc::ScratchArena scratchArena(MetascriptArenaScope::s_ParserScratch);
 
-    Preprocessor preprocessor(arena, scratchArena, outResult.errors, options.includeResolver, false);
+    Preprocessor preprocessor(arena, scratchArena, outResult.errors, options.includeResolver, false, options.allowShaderFragmentIncludes);
     for(const MString& defText : options.macroDefinitions){
         const MStringView defView(defText.data(), defText.size());
         if(defView.empty())
@@ -55,11 +58,13 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
         return false;
 
     for(const MString& inc : preprocessor.includedFiles()){
-        if(!HasAdhdExtension(MStringView(inc.data(), inc.size()))){
+        const MStringView incView(inc.data(), inc.size());
+        if(!HasAdhdExtension(incView) && !(options.allowShaderFragmentIncludes && HasShaderFragmentExtension(incView))){
             outResult.errors.push_back(ParseError{1u, 1u, MString("#include in adhd may only include '.adhd' files; bind C++ headers via typed 'extern' declarations and separate '.h'/'.cpp' files", arena)});
             return false;
         }
-        outResult.unit.includedAdhdFiles.push_back(inc);
+        if(HasAdhdExtension(incView))
+            outResult.unit.includedAdhdFiles.push_back(inc);
     }
     for(const MString& resInc : preprocessor.resolvedIncludedFiles())
         outResult.unit.resolvedIncludedFiles.push_back(resInc);
@@ -111,55 +116,121 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
             outResult.unit.extraPreambleHeaders.push_back(InternArenaString(arena, MStringView(extraHdr.data(), extraHdr.size())));
     }
 
-    MVector<ImportedCppHeader> allCppHeaders(arena);
-    for(const ImportedCppHeader& hdr : outResult.unit.importedCppHeaders)
-        allCppHeaders.push_back(hdr);
-    for(const MString& cliHdr : options.cppHeaders){
-        if(cliHdr.empty())
-            continue;
-        ImportedCppHeader entry;
-        entry.headerPath = MStringView(cliHdr.data(), cliHdr.size());
-        entry.span = SourceSpan{ 1u, 1u };
-        b8 isQuoted = false;
-        const MStringView strippedPath = StripHeaderDelimiters(entry.headerPath, nullptr, &isQuoted);
-        if(strippedPath.empty())
-            continue;
-        entry.isSystemHeader = !isQuoted;
-        allCppHeaders.push_back(entry);
-    }
+    {
+        MVector<ImportedCppHeader> allCppHeaders(arena);
+        for(const ImportedCppHeader& hdr : outResult.unit.importedCppHeaders)
+            allCppHeaders.push_back(hdr);
+        for(const MString& cliHdr : options.cppHeaders){
+            if(cliHdr.empty())
+                continue;
+            ImportedCppHeader entry;
+            entry.headerPath = MStringView(cliHdr.data(), cliHdr.size());
+            entry.span = SourceSpan{ 1u, 1u };
+            b8 isQuoted = false;
+            const MStringView strippedPath = StripHeaderDelimiters(entry.headerPath, nullptr, &isQuoted);
+            if(strippedPath.empty())
+                continue;
+            entry.isSystemHeader = !isQuoted;
+            allCppHeaders.push_back(entry);
+        }
 
-    if(!allCppHeaders.empty()){
-        CppHeaderImportOptions importOptions;
-        importOptions.headers = Span<const ImportedCppHeader>(allCppHeaders.data(), allCppHeaders.size());
-        importOptions.includeDirectories = options.cppIncludeDirectories;
-        importOptions.defines = options.cppDefines;
-        importOptions.compilerArgs = options.cppCompilerArgs;
-        importOptions.enableAutoProjectIncludes = options.enableAutoProjectCppIncludes;
+        if(!allCppHeaders.empty()){
+            CppHeaderImportOptions importOptions;
+            importOptions.headers = Span<const ImportedCppHeader>(allCppHeaders.data(), allCppHeaders.size());
+            importOptions.includeDirectories = options.cppIncludeDirectories;
+            importOptions.defines = options.cppDefines;
+            importOptions.compilerArgs = options.cppCompilerArgs;
+            importOptions.enableAutoProjectIncludes = options.enableAutoProjectCppIncludes;
 
-        if(!CppHeaderImporter::ImportHeaders(importOptions, arena, outResult.unit, outResult.errors))
-            return false;
+            if(!CppHeaderImporter::ImportHeaders(importOptions, arena, outResult.unit, outResult.errors))
+                return false;
+        }
     }
 
     if(options.outEmittedCppExterns)
         *options.outEmittedCppExterns = CppHeaderImporter::FormatExternAdhd(outResult.unit, arena);
 
+    {
+        MVector<MString> slangSearchDirs(arena);
+        SlangRuntime::BuildSearchDirectories(options.virtualFilePath, options.slangIncludeDirectories, arena, slangSearchDirs);
+
+        MVector<MString> allSlangDefines(arena);
+        MStringMap<u8> seenSlangDefines(arena);
+        const auto addSlangDefine = [&](const MString& def){
+            if(!def.empty())
+                CacheDetail::AddExistingUnique(allSlangDefines, seenSlangDefines, def);
+        };
+        for(const MString& def : options.slangDefines)
+            addSlangDefine(def);
+        for(const MString& def : options.macroDefinitions)
+            addSlangDefine(def);
+
+        SlangExternResolveOptions slangResolveOpts;
+        slangResolveOpts.searchDirectories = Span<const MString>(slangSearchDirs.data(), slangSearchDirs.size());
+        slangResolveOpts.defines = Span<const MString>(allSlangDefines.data(), allSlangDefines.size());
+        if(!SlangExternResolver::ResolveTranslationUnit(slangResolveOpts, arena, outResult.unit, outResult.errors))
+            return false;
+
+        MVector<ImportedSlangHeader> allSlangHeaders(arena);
+        for(const ImportedSlangHeader& hdr : outResult.unit.importedSlangHeaders)
+            allSlangHeaders.push_back(hdr);
+        for(const MString& cliHdr : options.slangHeaders){
+            if(cliHdr.empty())
+                continue;
+            ImportedSlangHeader entry;
+            entry.headerPath = MStringView(cliHdr.data(), cliHdr.size());
+            entry.span = SourceSpan{ 1u, 1u };
+            b8 hasAngles = false;
+            const MStringView strippedPath = StripHeaderDelimiters(entry.headerPath, &hasAngles, nullptr);
+            if(strippedPath.empty())
+                continue;
+            entry.isSystemHeader = hasAngles;
+            allSlangHeaders.push_back(entry);
+        }
+
+        if(!allSlangHeaders.empty()){
+            SlangHeaderImportOptions slangImportOpts;
+            slangImportOpts.headers = Span<const ImportedSlangHeader>(allSlangHeaders.data(), allSlangHeaders.size());
+            slangImportOpts.searchDirectories = Span<const MString>(slangSearchDirs.data(), slangSearchDirs.size());
+            slangImportOpts.defines = Span<const MString>(allSlangDefines.data(), allSlangDefines.size());
+
+            if(!SlangHeaderImporter::ImportHeaders(slangImportOpts, arena, outResult.unit, outResult.errors))
+                return false;
+        }
+    }
+
+    if(options.outEmittedSlangExterns)
+        *options.outEmittedSlangExterns = SlangHeaderImporter::FormatExternAdhd(outResult.unit, arena);
+
     const MString derivedNamespace = options.customNamespace.empty() ? DeriveNamespaceFromPath(options.virtualFilePath, arena) : MString(arena);
-    const MStringView namespacePath = options.customNamespace.empty() ? MStringView(derivedNamespace.data(), derivedNamespace.size()) : options.customNamespace;
-    outResult.unit.cppNamespace = InternArenaString(arena, namespacePath);
+    const MStringView rawNamespacePath = options.customNamespace.empty() ? MStringView(derivedNamespace.data(), derivedNamespace.size()) : options.customNamespace;
+    const MStringView namespacePath = InternArenaString(arena, rawNamespacePath);
+    outResult.unit.cppNamespace = namespacePath;
 
     TypeChecker typeChecker(arena, outResult.symbols);
     if(!typeChecker.checkTranslationUnit(outResult.unit, outResult.errors))
         return false;
 
-    const MString headerFilename = DeriveHeaderFilename(options.virtualFilePath, arena);
+    if(options.emitCpp){
+        const MString headerFilename = DeriveHeaderFilename(options.virtualFilePath, arena);
+        if(!CppBackend::Emit(
+            outResult.unit,
+            outResult.symbols,
+            namespacePath,
+            MStringView(headerFilename.data(), headerFilename.size()),
+            arena,
+            outResult.generatedHeader,
+            outResult.generatedSource,
+            outResult.errors
+        )){
+            return false;
+        }
+    }
 
-    HeaderEmitter headerEmitter(arena, outResult.symbols);
-    SourceEmitter sourceEmitter(arena, outResult.symbols);
-
-    MString generatedHeader = headerEmitter.emitHeader(outResult.unit, namespacePath);
-    MString generatedSource = sourceEmitter.emitSource(outResult.unit, MStringView(headerFilename.data(), headerFilename.size()), namespacePath);
-    outResult.generatedHeader = Move(generatedHeader);
-    outResult.generatedSource = Move(generatedSource);
+    if(outResult.unit.hasGpuCode){
+        if(!SlangBackend::Emit(outResult.unit, outResult.symbols, namespacePath, arena, outResult.generatedSlang, outResult.errors))
+            return false;
+    }
 
     return outResult.errors.empty();
 }

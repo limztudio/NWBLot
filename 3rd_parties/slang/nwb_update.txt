@@ -1,0 +1,5 @@
+package: slang
+version: 2026.10.2
+updated_utc: 2026-11-30
+source: https://github.com/shader-slang/slang/releases/tag/v2026.10.2
+notes: Official Slang C/C++ API headers matching the dynamically loaded libslang-compiler / slang-compiler runtime library. Registered as nwb::slang_headers via nwb_declare_vendor_headers; consumers use nwb_apply_slang_runtime() to locate the runtime library alongside __cmake/slang, VULKAN_SDK, or 3rd_parties/slang/lib.

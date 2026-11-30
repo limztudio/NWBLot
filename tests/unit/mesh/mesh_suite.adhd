@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_mesh/skinning/shaders/constants.adhd>
 #include <impl/assets_mesh/meshlet_ref_validation.adhd>
 #include <impl/ecs_mesh/skinning/deformation_state.adhd>
 #include <impl/ecs_mesh/skinning/graph_resource_uses.adhd>
@@ -16,9 +17,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/skinned_mesh/constants.h>"), cpp_name("NWB_SKINNED_MESH_SKIN_JOINT_MASK")]
-extern const u32 s_SkinnedMeshSkinJointMask;
 
 [cpp_header("<tests/unit/mesh/graph_callbacks.h>"), cpp_name("::NWB::Tests::SkinningCases::InvokeRecordedWithoutState")]
 extern b8 InvokeRecordedWithoutState(in GpuTaskGraphTaskRecordedCallback callback, in b8 hasObserver);

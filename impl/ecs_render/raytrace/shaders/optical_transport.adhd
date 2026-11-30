@@ -1,0 +1,216 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "optical_geometry_query.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+interface INwbOpticalRadianceProvider{
+    VectorHalf surfaceRadiance(in NwbRayTraceSurfaceHit hit, in VectorSingle observerDirection)const;
+    VectorHalf environmentRadiance(in VectorSingle direction)const;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
+    in TProvider provider,
+    in NwbOpticalTraceConfig config,
+    in VectorSingle initialOrigin,
+    in VectorSingle initialDirection
+){
+    NwbOpticalTraceResult result;
+    result.termination = s_ShaderOpticalTerminationUnsupported;
+    const VectorSingle initOrigin3 = VectorSingle(initialOrigin.xyz, 0.0f);
+    const VectorSingle initDir3 = VectorSingle(initialDirection.xyz, 0.0f);
+    if(
+        !IsFinite(initOrigin3) || !IsFinite(initDir3) || Dot(initDir3.xyz, initDir3.xyz) <= 0.0f
+        || !IsFinite(config.minDistance) || !IsFinite(config.maxDistance) || config.minDistance < 0.0f
+        || config.maxDistance <= config.minDistance || config.opticalSceneHeapSlot == s_BindlessInvalidSlot
+    )
+        return result;
+
+    VectorSingle direction = VectorSingle(Normalize(initDir3.xyz), 0.0f);
+    VectorSingle origin = initOrigin3;
+    VectorSingle physicalOrigin = initOrigin3;
+    NwbOpticalMedia media;
+    if(!NwbOpticalBootstrap(config, origin, direction, media, result))
+        return result;
+
+    VectorHalf throughput = VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
+    f32 minDistance = config.minDistance;
+    f32 continuationUncertainty = 0.0f;
+    [loop] for(u32 step = 0u; step < s_ShaderOpticalMaxQueries; ++step){
+        const f32 remaining = config.maxDistance - result.distance;
+        if(remaining <= minDistance){
+            result.termination = s_ShaderOpticalTerminationRange;
+            return result;
+        }
+        if(!NwbOpticalConsumeQuery(config, result))
+            return result;
+
+        NwbRayTraceSurfaceHit hit;
+#if NWB_CSG_RAY_OPTICAL_REUSE
+        NwbRayTraceCsgBoundaryCertificate certificate;
+#endif
+        if(!NwbOpticalQueryClosestSurfaceHit(
+            config,
+            origin,
+            direction,
+            minDistance,
+            remaining,
+            hit,
+#if NWB_CSG_RAY_OPTICAL_REUSE
+            certificate,
+#endif
+            result
+        ))
+            return result;
+
+        if(!hit.hit){
+            if(media.count != 0u){
+                result.termination = s_ShaderOpticalTerminationRange;
+                return result;
+            }
+            const VectorHalf updatedRadiance = VectorHalf(result.radiance) + throughput * provider.environmentRadiance(direction);
+            result.radiance = f16x4(updatedRadiance.x, updatedRadiance.y, updatedRadiance.z, 0.0h);
+            result.termination = s_ShaderOpticalTerminationMissOutside;
+            return result;
+        }
+#if NWB_RT_CSG_ENABLED
+        if(hit.failure != 0u){
+            result.surfaceHit = true;
+            result.transparentPath = (hit.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
+            if((hit.failure & s_ShaderCsgRayFailureAmbiguousNormal) != 0u)
+                result.termination = s_ShaderOpticalTerminationAmbiguous;
+            else
+                result.termination = s_ShaderOpticalTerminationUnsupported;
+            return result;
+        }
+#endif
+        result.surfaceHit = true;
+        const VectorSingle hitPos3 = VectorSingle(hit.position.x, hit.position.y, hit.position.z, 0.0f);
+        const VectorSingle hitGeomNormal3 = VectorSingle(hit.geometricNormal.x, hit.geometricNormal.y, hit.geometricNormal.z, 0.0f);
+        if(!IsFinite(hit.distance) || !IsFinite(hitPos3) || !IsFinite(hitGeomNormal3) || Dot(hitGeomNormal3.xyz, hitGeomNormal3.xyz) == 0.0f || hit.distance <= continuationUncertainty){
+            result.termination = s_ShaderOpticalTerminationAmbiguous;
+            return result;
+        }
+        const f32 segmentDistance = Length((hitPos3 - physicalOrigin).xyz);
+        if(!IsFinite(segmentDistance) || segmentDistance <= 0.0f){
+            result.termination = s_ShaderOpticalTerminationAmbiguous;
+            return result;
+        }
+        if(segmentDistance > remaining){
+            result.termination = s_ShaderOpticalTerminationRange;
+            return result;
+        }
+
+        result.distance += segmentDistance;
+        const NwbOpticalMedium incidentMedium = NwbOpticalDominantMedium(media);
+        if(media.count != 0u)
+            throughput = throughput * NwbDielectricBeerTransmission(VectorHalf(incidentMedium.absorption), segmentDistance);
+
+        NwbOpticalInstance optical;
+        if(!NwbOpticalReadInstance(config, hit.instance, optical, result))
+            return result;
+        if((optical.flags & s_ShaderRtOpticalInstanceFlagTransparent) == 0u){
+            const VectorHalf updatedRadiance = VectorHalf(result.radiance) + throughput * provider.surfaceRadiance(hit, VectorSingle((-direction).xyz, 0.0f));
+            result.radiance = f16x4(updatedRadiance.x, updatedRadiance.y, updatedRadiance.z, 0.0h);
+            result.termination = s_ShaderOpticalTerminationOpaque;
+            return result;
+        }
+
+        result.transparentPath = true;
+        NwbOpticalMedium boundaryMedium;
+        boundaryMedium.instance = hit.instance;
+        boundaryMedium.entityId = optical.entityId;
+        boundaryMedium.mode = optical.mode;
+        boundaryMedium.priority = optical.priority;
+        if(!NwbOpticalSetMediumProperties(hit.surface, boundaryMedium, result))
+            return result;
+        if(optical.mode == s_ShaderRtOpticalBoundaryUnspecified && boundaryMedium.ior != 1.0f){
+            result.termination = s_ShaderOpticalTerminationUnsupported;
+            return result;
+        }
+        if(!NwbOpticalQueryCheckBoundary(
+            config,
+            origin,
+            direction,
+            hit,
+#if NWB_CSG_RAY_OPTICAL_REUSE
+            certificate,
+#endif
+            result
+        ))
+            return result;
+
+        if(optical.mode == s_ShaderRtOpticalBoundaryUnspecified){
+            const f16 coverage = hit.surface.renderCoverage;
+            if(!IsFinite(cast<f32>(coverage))){
+                result.termination = s_ShaderOpticalTerminationUnsupported;
+                return result;
+            }
+            const f16 alpha = Saturate(coverage);
+            if(alpha > 0.0h){
+                const VectorHalf updatedRadiance = VectorHalf(result.radiance) + throughput * alpha * provider.surfaceRadiance(hit, VectorSingle((-direction).xyz, 0.0f));
+                result.radiance = f16x4(updatedRadiance.x, updatedRadiance.y, updatedRadiance.z, 0.0h);
+            }
+            throughput = throughput * (1.0h - alpha);
+            if(alpha == 1.0h){
+                result.termination = s_ShaderOpticalTerminationOpaque;
+                return result;
+            }
+        }
+        else{
+#if NWB_OPTICAL_CLOSED_MEDIA
+            if(optical.mode != s_ShaderRtOpticalBoundaryClosedNested && optical.mode != s_ShaderRtOpticalBoundaryClosedPriority){
+                result.termination = s_ShaderOpticalTerminationUnsupported;
+                return result;
+            }
+            const f32 facing = Dot(direction.xyz, hitGeomNormal3.xyz);
+            if(Abs(facing) <= s_OpticalFacingEpsilon){
+                result.termination = s_ShaderOpticalTerminationAmbiguous;
+                return result;
+            }
+            const b8 entering = facing < 0.0f;
+            NwbOpticalMedia transmittedMedia = media;
+            if(!NwbOpticalApplyBoundary(boundaryMedium, entering, transmittedMedia, result))
+                return result;
+            const NwbOpticalMedium transmittedMedium = NwbOpticalDominantMedium(transmittedMedia);
+            VectorSingle opposingNormal = VectorSingle((-hitGeomNormal3).xyz, 0.0f);
+            if(entering)
+                opposingNormal = hitGeomNormal3;
+            const NwbDielectricInterface boundary = NwbDielectricTransmit(direction, opposingNormal, cast<f16>(incidentMedium.ior), cast<f16>(transmittedMedium.ior));
+            direction = VectorSingle(boundary.direction.x, boundary.direction.y, boundary.direction.z, 0.0f);
+            if(boundary.totalInternalReflection){
+                ++result.tirCount;
+            }
+            else{
+                throughput = throughput * boundary.radianceTransmission;
+                media = transmittedMedia;
+            }
+#else
+            result.termination = s_ShaderOpticalTerminationUnsupported;
+            return result;
+#endif
+        }
+
+        physicalOrigin = hitPos3;
+        continuationUncertainty = NwbOpticsPositionUncertainty(hitPos3);
+        VectorSingle offsetNormal = VectorSingle((-hitGeomNormal3).xyz, 0.0f);
+        if(Dot(direction.xyz, hitGeomNormal3.xyz) >= 0.0f)
+            offsetNormal = hitGeomNormal3;
+        origin = hitPos3 + offsetNormal * continuationUncertainty;
+        minDistance = 0.0f;
+    }
+    result.termination = s_ShaderOpticalTerminationQueryLimit;
+    return result;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

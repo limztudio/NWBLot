@@ -199,11 +199,27 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDouble4ClampLength
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL Vector4Reflect(SIMDVectorSingle incident, SIMDVectorSingle normal)noexcept{
+    const SIMDVectorSingle d = Vector4Dot(incident, normal);
+    return VectorSubtract(incident, VectorMultiply(VectorAdd(d, d), normal));
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDouble4Reflect(SIMDVectorDouble incident, SIMDVectorDouble normal)noexcept{
+    const SIMDVectorDouble d = VectorDouble4Dot(incident, normal);
+    return VectorDoubleSubtract(incident, VectorDoubleMultiply(VectorDoubleAdd(d, d), normal));
+}
+
 FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL Vector4RefractV(SIMDVectorSingle incident, SIMDVectorSingle normal, SIMDVectorSingle refractionIndex)noexcept{
     return SIMDVectorDetail::RefractV(incident, normal, refractionIndex, Vector4Dot(incident, normal));
 }
 
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDouble4RefractV(SIMDVectorDouble incident, SIMDVectorDouble normal, SIMDVectorDouble refractionIndex)noexcept{
+    return SIMDVectorDoubleDetail::RefractV(incident, normal, refractionIndex, VectorDouble4Dot(incident, normal));
+}
+
 FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL Vector4Refract(SIMDVectorSingle incident, SIMDVectorSingle normal, f32 refractionIndex)noexcept{ return Vector4RefractV(incident, normal, VectorReplicate(refractionIndex)); }
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDouble4Refract(SIMDVectorDouble incident, SIMDVectorDouble normal, f64 refractionIndex)noexcept{ return VectorDouble4RefractV(incident, normal, VectorDoubleReplicate(refractionIndex)); }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

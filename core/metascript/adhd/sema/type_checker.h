@@ -72,6 +72,7 @@ public:
         , m_parallelValidator(arena)
         , m_recordedRequiredHeaders(arena)
         , m_recordedTypeHeaders(arena)
+        , m_synthesizedGpuKernels(arena)
     {}
 
 
@@ -180,11 +181,14 @@ private:
     ParallelGraphValidator m_parallelValidator;
     HashMap<MStringView, u8, MetaArena, MStringViewHash> m_recordedRequiredHeaders;
     HashMap<MStringView, u8, MetaArena, MStringViewHash> m_recordedTypeHeaders;
+    MVector<MethodDecl*> m_synthesizedGpuKernels;
     TranslationUnit* m_activeUnit = nullptr;
     const TypeRef* m_activeLambdaReturnType = nullptr;
     u32 m_parallelDepth = 0u;
     u32 m_loopDepth = 0u;
     u32 m_switchDepth = 0u;
+    u32 m_gpuForCounter = 0u;
+    b8 m_inGpuContext = false;
     b8 m_inLambda = false;
     b8 m_activeLambdaMutatesContainer = false;
     b8 m_inClassArenaContext = false;

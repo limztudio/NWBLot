@@ -1,0 +1,362 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "interval_dispatch.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_CsgIntervalSourceBitCount = 16u;
+const u32 s_CsgIntervalSourceMask = 0xffffu;
+
+static_assert(s_ShaderCsgReceiverSpanLayerCount * s_ShaderCsgPeelLayerCount <= s_CsgIntervalSourceMask, "CSG interval source pairs require each span/peel index to fit 16 bits");
+
+class NwbCsgRemovedIntervalCandidate{
+    public f32 sortDepth = 0.0f;
+    public u32 sourcePair = 0u;
+}
+
+class NwbCsgClippedInterval{
+    public f32x2u linearDepth = f32x2u(0.0f);
+    public f32 cutterExit = 0.0f;
+    public u32 intervalIndex = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32x2u NwbCsgIntervalCombineFrameExtent(in u32 csgContextHeapSlot){
+    u32 width = 1u;
+    u32 height = 1u;
+    u32 layerCount = 1u;
+    NwbHeapStorageImage2DArrayUint2(NwbCsgBindlessResources(csgContextHeapSlot).csgRemovedSlots.z).GetDimensions(width, height, layerCount);
+    return u32x2u(width, height);
+}
+
+u32 NwbCsgIntervalCombineIntervalLayerCount(in u32 csgContextHeapSlot){
+    u32 width = 1u;
+    u32 height = 1u;
+    u32 layerCount = 1u;
+    NwbHeapStorageImage2DArrayUint(NwbCsgBindlessResources(csgContextHeapSlot).csgPeelSlots.z).GetDimensions(width, height, layerCount);
+    return Min(layerCount, s_ShaderCsgPeelLayerCount);
+}
+
+u32 NwbCsgIntervalCombineIdReceiverIndex(in u32 id){
+    const u32 receiverBits = id & s_ShaderCsgReceiverIndexMask;
+    if(receiverBits == 0u)
+        return s_ShaderCsgInvalidReceiverIndex;
+    return receiverBits - 1u;
+}
+
+u32 NwbCsgIntervalCombineReceiverSpanFlagsToRemovedFlags(in u32 spanFlags){
+    u32 flags = 0u;
+    if((spanFlags & s_ShaderCsgReceiverSpanAmbiguousFlag) != 0u)
+        flags |= s_ShaderCsgRemovedIntervalReceiverSpanAmbiguousFlag;
+    if((spanFlags & s_ShaderCsgReceiverSpanOverflowFlag) != 0u)
+        flags |= s_ShaderCsgRemovedIntervalReceiverSpanOverflowFlag;
+    if((spanFlags & s_ShaderCsgReceiverSpanEventOverflowFlag) != 0u)
+        flags |= s_ShaderCsgRemovedIntervalReceiverEventOverflowFlag;
+    return flags;
+}
+
+void NwbCsgIntervalCombineInsertEntry(
+    in NwbCsgRemovedIntervalCandidate candidate,
+    in u32 removedIntervalLayerCount,
+    mut Array<NwbCsgRemovedIntervalCandidate, s_ShaderCsgRemovedIntervalLayerCount> entries,
+    mut u32 inOutRemovedIntervalCount,
+    mut u32 inOutFlags
+){
+    const u32 entryIndex = inOutRemovedIntervalCount;
+    ++inOutRemovedIntervalCount;
+    if(entryIndex >= removedIntervalLayerCount){
+        inOutFlags |= s_ShaderCsgRemovedIntervalOverflowFlag;
+        return;
+    }
+
+    [loop] for(u32 layerIndex = 0u; layerIndex < removedIntervalLayerCount; ++layerIndex){
+        if(candidate.sortDepth >= entries[layerIndex].sortDepth)
+            continue;
+
+        NwbCsgRemovedIntervalCandidate displaced = entries[layerIndex];
+        entries[layerIndex] = candidate;
+        [loop] for(u32 shiftIndex = layerIndex + 1u; shiftIndex < removedIntervalLayerCount; ++shiftIndex){
+            const NwbCsgRemovedIntervalCandidate next = entries[shiftIndex];
+            entries[shiftIndex] = displaced;
+            displaced = next;
+        }
+        return;
+    }
+}
+
+b8 NwbCsgIntervalCombineBackCapVisible(in f32x2u spanDepth, in VectorSingle cutterDepth, in VectorHalf capNormal){
+    return capNormal.w > 0.0h
+        && cutterDepth.w + s_ShaderCsgIntervalOverlapEpsilon >= spanDepth.x
+        && cutterDepth.w <= spanDepth.y + s_ShaderCsgIntervalOverlapEpsilon;
+}
+
+VectorHalf NwbCsgIntervalCombineLoadCapNormal(
+    in RWTexture2DArray<f32x4> backCapNormalTex,
+    in u32x2u pixel,
+    in u32 intervalIndex,
+    mut Array<f16x4, s_ShaderCsgPeelLayerCount> cachedCapNormals,
+    mut u32 inOutCachedCapNormalMask
+){
+    const u32 bit = 1u << intervalIndex;
+    if((inOutCachedCapNormalMask & bit) == 0u){
+        const VectorSingle loaded = VectorSingle(backCapNormalTex.Load(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), cast<i32>(intervalIndex))));
+        cachedCapNormals[intervalIndex] = f16x4(cast<f16>(loaded.x), cast<f16>(loaded.y), cast<f16>(loaded.z), cast<f16>(loaded.w));
+        inOutCachedCapNormalMask |= bit;
+    }
+    return VectorHalf(cachedCapNormals[intervalIndex]);
+}
+
+void NwbCsgIntervalCombineAppendUnion(
+    in RWTexture2DArray<f32x4> backCapNormalTex,
+    in u32x2u pixel,
+    in f32x2u spanDepth,
+    in u32 spanIndex,
+    in u32 firstInterval,
+    in u32 lastInterval,
+    in u32 removedIntervalLayerCount,
+    in Array<f32x4, s_ShaderCsgPeelLayerCount> intervalDepths,
+    mut Array<f16x4, s_ShaderCsgPeelLayerCount> cachedCapNormals,
+    mut u32 inOutCachedCapNormalMask,
+    mut Array<NwbCsgRemovedIntervalCandidate, s_ShaderCsgRemovedIntervalLayerCount> entries,
+    mut u32 inOutRemovedIntervalCount,
+    mut u32 inOutFlags
+){
+    const VectorSingle firstDepth = VectorSingle(intervalDepths[firstInterval]);
+    const VectorSingle lastDepth = VectorSingle(intervalDepths[lastInterval]);
+    const VectorHalf capNormal = NwbCsgIntervalCombineLoadCapNormal(backCapNormalTex, pixel, lastInterval, cachedCapNormals, inOutCachedCapNormalMask);
+    const b8 backCapVisible = NwbCsgIntervalCombineBackCapVisible(spanDepth, lastDepth, capNormal);
+
+    NwbCsgRemovedIntervalCandidate entry;
+    if(backCapVisible)
+        entry.sortDepth = lastDepth.w;
+    else
+        entry.sortDepth = Max(spanDepth.x, firstDepth.z);
+    const u32 firstSource = 1u + spanIndex * s_ShaderCsgPeelLayerCount + firstInterval;
+    const u32 lastSource = 1u + spanIndex * s_ShaderCsgPeelLayerCount + lastInterval;
+    entry.sourcePair = firstSource | (lastSource << s_CsgIntervalSourceBitCount);
+    NwbCsgIntervalCombineInsertEntry(entry, removedIntervalLayerCount, entries, inOutRemovedIntervalCount, inOutFlags);
+}
+
+void NwbCsgIntervalCombineSpan(
+    in RWTexture2DArray<f32x4> backCapNormalTex,
+    in u32x2u pixel,
+    in u32x4u spanData,
+    in u32 spanIndex,
+    in u32 intervalLayerCount,
+    in u32 removedIntervalLayerCount,
+    in Array<u32, s_ShaderCsgPeelLayerCount> intervalIds,
+    in Array<f32x4, s_ShaderCsgPeelLayerCount> intervalDepths,
+    mut Array<f16x4, s_ShaderCsgPeelLayerCount> cachedCapNormals,
+    mut u32 inOutCachedCapNormalMask,
+    mut Array<NwbCsgRemovedIntervalCandidate, s_ShaderCsgRemovedIntervalLayerCount> entries,
+    mut u32 inOutRemovedIntervalCount,
+    mut u32 inOutFlags
+){
+    const f32x2u spanDepth = f32x2u(AsFloat(spanData.y), AsFloat(spanData.z));
+    Array<NwbCsgClippedInterval, s_ShaderCsgPeelLayerCount> intervals;
+    u32 intervalCount = 0u;
+    [unroll] for(u32 intervalIndex = 0u; intervalIndex < s_ShaderCsgPeelLayerCount; ++intervalIndex){
+        if(intervalIndex >= intervalLayerCount)
+            break;
+        const u32 intervalId = intervalIds[intervalIndex];
+        if(intervalId == 0u || NwbCsgIntervalCombineIdReceiverIndex(intervalId) != spanData.x)
+            continue;
+
+        const VectorSingle depthVec = VectorSingle(intervalDepths[intervalIndex]);
+        const f32x2u cutterDepth = f32x2u(depthVec.z, depthVec.w);
+        NwbCsgClippedInterval candidate;
+        candidate.linearDepth = f32x2u(Max(spanDepth.x, cutterDepth.x), Min(spanDepth.y, cutterDepth.y));
+        if(candidate.linearDepth.y <= candidate.linearDepth.x + s_ShaderCsgIntervalOverlapEpsilon)
+            continue;
+        candidate.cutterExit = cutterDepth.y;
+        candidate.intervalIndex = intervalIndex;
+
+        i32 insertIndex = cast<i32>(intervalCount);
+        while(insertIndex > 0 && candidate.linearDepth.x < intervals[cast<u32>(insertIndex - 1)].linearDepth.x){
+            intervals[cast<u32>(insertIndex)] = intervals[cast<u32>(insertIndex - 1)];
+            --insertIndex;
+        }
+        intervals[cast<u32>(insertIndex)] = candidate;
+        ++intervalCount;
+    }
+    if(intervalCount == 0u)
+        return;
+
+    u32 firstInterval = intervals[0u].intervalIndex;
+    u32 lastInterval = firstInterval;
+    f32 unionExit = intervals[0u].linearDepth.y;
+    f32 unionCutterExit = intervals[0u].cutterExit;
+    [unroll] for(u32 intervalIndex = 1u; intervalIndex < s_ShaderCsgPeelLayerCount; ++intervalIndex){
+        if(intervalIndex >= intervalCount)
+            break;
+        const NwbCsgClippedInterval candidate = intervals[intervalIndex];
+        if(candidate.linearDepth.x > unionExit + s_ShaderCsgIntervalOverlapEpsilon){
+            NwbCsgIntervalCombineAppendUnion(backCapNormalTex, pixel, spanDepth, spanIndex, firstInterval, lastInterval, removedIntervalLayerCount, intervalDepths, cachedCapNormals, inOutCachedCapNormalMask, entries, inOutRemovedIntervalCount, inOutFlags);
+            firstInterval = candidate.intervalIndex;
+            lastInterval = firstInterval;
+            unionExit = candidate.linearDepth.y;
+            unionCutterExit = candidate.cutterExit;
+        }
+        else if(candidate.cutterExit > unionCutterExit){
+            lastInterval = candidate.intervalIndex;
+            unionExit = candidate.linearDepth.y;
+            unionCutterExit = candidate.cutterExit;
+        }
+    }
+    NwbCsgIntervalCombineAppendUnion(backCapNormalTex, pixel, spanDepth, spanIndex, firstInterval, lastInterval, removedIntervalLayerCount, intervalDepths, cachedCapNormals, inOutCachedCapNormalMask, entries, inOutRemovedIntervalCount, inOutFlags);
+}
+
+void NwbCsgIntervalCombineWriteEntries(
+    in ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources,
+    in RWTexture2DArray<f32x4> backCapNormalTex,
+    in RWTexture2DArray<u32x4> receiverSpanDataTex,
+    in u32x2u pixel,
+    in Array<u32x4, s_ShaderCsgReceiverSpanLayerCount> cachedSpanData,
+    in Array<f32x4, s_ShaderCsgPeelLayerCount> intervalDepths,
+    mut Array<f16x4, s_ShaderCsgPeelLayerCount> cachedCapNormals,
+    mut u32 inOutCachedCapNormalMask,
+    in Array<NwbCsgRemovedIntervalCandidate, s_ShaderCsgRemovedIntervalLayerCount> entries,
+    in u32 removedIntervalLayerCount,
+    in u32 removedIntervalCount,
+    in u32 flags
+){
+    RWTexture2DArray<f32x4> removedIntervalDepthTex = NwbHeapStorageImage2DArrayFloat4(resources.csgSpanSlots.w);
+    RWTexture2DArray<f32x4> removedIntervalCapNormalTex = NwbHeapStorageImage2DArrayFloat4(resources.csgRemovedSlots.x);
+    RWTexture2DArray<u32x4> removedIntervalDataTex = NwbHeapStorageImage2DArrayUint4(resources.csgRemovedSlots.y);
+    RWTexture2DArray<u32x2u> removedIntervalCountTex = NwbHeapStorageImage2DArrayUint2(resources.csgRemovedSlots.z);
+
+    const u32 storedIntervalCount = Min(removedIntervalCount, removedIntervalLayerCount);
+    [loop] for(u32 layerIndex = 0u; layerIndex < storedIntervalCount; ++layerIndex){
+        const u32x3u texel = u32x3u(pixel.x, pixel.y, layerIndex);
+        const u32 sourcePair = entries[layerIndex].sourcePair;
+        if(sourcePair == 0u){
+            removedIntervalDepthTex[texel] = f32x4(0.0f);
+            removedIntervalCapNormalTex[texel] = f32x4(0.0f);
+            removedIntervalDataTex[texel] = u32x4(0u);
+            continue;
+        }
+
+        const u32 firstSource = sourcePair & s_CsgIntervalSourceMask;
+        const u32 lastSource = sourcePair >> s_CsgIntervalSourceBitCount;
+        const u32 spanIndex = (firstSource - 1u) / s_ShaderCsgPeelLayerCount;
+        const u32 firstInterval = (firstSource - 1u) % s_ShaderCsgPeelLayerCount;
+        const u32 lastInterval = (lastSource - 1u) % s_ShaderCsgPeelLayerCount;
+        u32x4 spanData = u32x4(0u);
+        if(spanIndex < s_ShaderCsgReceiverSpanLayerCount)
+            spanData = cachedSpanData[spanIndex];
+        else
+            spanData = receiverSpanDataTex.Load(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), cast<i32>(spanIndex)));
+        const f32x2u spanDepth = f32x2u(AsFloat(spanData.y), AsFloat(spanData.z));
+        const VectorSingle firstDepth = VectorSingle(intervalDepths[firstInterval]);
+        const VectorSingle lastDepth = VectorSingle(intervalDepths[lastInterval]);
+        const f32 removedEnterLinearDepth = Max(spanDepth.x, firstDepth.z);
+        const f32 removedExitLinearDepth = Min(spanDepth.y, lastDepth.w);
+        const VectorHalf capNormal = NwbCsgIntervalCombineLoadCapNormal(backCapNormalTex, pixel, lastInterval, cachedCapNormals, inOutCachedCapNormalMask);
+        const b8 backCapVisible = NwbCsgIntervalCombineBackCapVisible(spanDepth, lastDepth, capNormal);
+        u32 entryFlags = 0u;
+        if(backCapVisible)
+            entryFlags = s_ShaderCsgRemovedIntervalBackCapVisibleFlag;
+
+        removedIntervalDepthTex[texel] = f32x4(firstDepth.x, lastDepth.y, removedEnterLinearDepth, removedExitLinearDepth);
+        removedIntervalCapNormalTex[texel] = f32x4(cast<f32>(capNormal.x), cast<f32>(capNormal.y), cast<f32>(capNormal.z), cast<f32>(capNormal.w));
+        removedIntervalDataTex[texel] = u32x4(spanData.x, entryFlags, spanIndex, lastInterval);
+    }
+
+    removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(removedIntervalCount, flags);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderCsgIntervalPeelGroupSizeX, s_ShaderCsgIntervalPeelGroupSizeY, 1)]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    const u32 csgContextHeapSlot = NwbCsgIntervalDispatchContextHeapSlot();
+    const u32x2u frameExtent = NwbCsgIntervalCombineFrameExtent(csgContextHeapSlot);
+    const u32x2u workExtent = NwbCsgIntervalDispatchWorkExtent();
+    if(dispatchThreadID.x >= workExtent.x || dispatchThreadID.y >= workExtent.y)
+        return;
+
+    const u32x2u workOffset = NwbCsgIntervalDispatchWorkOffset();
+    const u32x2u pixel = u32x2u(dispatchThreadID.x + workOffset.x, dispatchThreadID.y + workOffset.y);
+    if(pixel.x >= frameExtent.x || pixel.y >= frameExtent.y)
+        return;
+
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbCsgBindlessResources(csgContextHeapSlot);
+    const RWTexture2DArray<u32x2u> receiverSpanCountTex = NwbHeapStorageImage2DArrayUint2(resources.csgSpanSlots.z);
+    RWTexture2DArray<u32x2u> removedIntervalCountTex = NwbHeapStorageImage2DArrayUint2(resources.csgRemovedSlots.z);
+
+    const u32x2u spanCounts = receiverSpanCountTex.Load(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0));
+    const u32 spanLayerCount = NwbCsgReceiverSpanLayerCount(csgContextHeapSlot);
+    u32 flags = NwbCsgIntervalCombineReceiverSpanFlagsToRemovedFlags(spanCounts.y);
+
+    const u32 rawSpanCount = spanCounts.x;
+    if(rawSpanCount > spanLayerCount)
+        flags |= s_ShaderCsgRemovedIntervalReceiverSpanOverflowFlag;
+    const u32 spanCount = Min(rawSpanCount, spanLayerCount);
+    if(spanCount == 0u){
+        removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+        return;
+    }
+
+    const RWTexture2DArray<u32> intervalIdTex = NwbHeapStorageImage2DArrayUint(resources.csgPeelSlots.z);
+    const RWTexture2DArray<f32x4> intervalDepthTex = NwbHeapStorageImage2DArrayFloat4(resources.csgPeelSlots.y);
+    const RWTexture2DArray<f32x4> backCapNormalTex = NwbHeapStorageImage2DArrayFloat4(resources.csgPeelSlots.x);
+    const RWTexture2DArray<u32x4> receiverSpanDataTex = NwbHeapStorageImage2DArrayUint4(resources.csgSpanSlots.y);
+
+    const u32 intervalLayerCount = Min(NwbCsgIntervalCombineIntervalLayerCount(csgContextHeapSlot), s_ShaderCsgPeelLayerCount);
+    Array<u32, s_ShaderCsgPeelLayerCount> intervalIds;
+    Array<f32x4, s_ShaderCsgPeelLayerCount> intervalDepths;
+    Array<f16x4, s_ShaderCsgPeelLayerCount> cachedCapNormals;
+    u32 cachedCapNormalMask = 0u;
+    u32 loadedIntervalCount = 0u;
+    [loop] for(u32 intervalIndex = 0u; intervalIndex < intervalLayerCount; ++intervalIndex){
+        const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), cast<i32>(intervalIndex));
+        const u32 intervalId = intervalIdTex.Load(texel);
+        if(intervalId == 0u)
+            break;
+        intervalIds[intervalIndex] = intervalId;
+        intervalDepths[intervalIndex] = intervalDepthTex.Load(texel);
+        cachedCapNormals[intervalIndex] = f16x4(0.0h);
+        ++loadedIntervalCount;
+    }
+    if(loadedIntervalCount == 0u){
+        removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+        return;
+    }
+
+    const u32 removedIntervalLayerCount = NwbCsgRemovedIntervalLayerCount(csgContextHeapSlot);
+    Array<NwbCsgRemovedIntervalCandidate, s_ShaderCsgRemovedIntervalLayerCount> entries;
+    [unroll] for(u32 layerIndex = 0u; layerIndex < s_ShaderCsgRemovedIntervalLayerCount; ++layerIndex){
+        entries[layerIndex].sortDepth = s_ShaderCsgInvalidDistance;
+        entries[layerIndex].sourcePair = 0u;
+    }
+
+    Array<u32x4, s_ShaderCsgReceiverSpanLayerCount> cachedSpanData;
+    const u32 cachedSpanCount = Min(spanCount, s_ShaderCsgReceiverSpanLayerCount);
+    [loop] for(u32 spanIndex = 0u; spanIndex < cachedSpanCount; ++spanIndex)
+        cachedSpanData[spanIndex] = receiverSpanDataTex.Load(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), cast<i32>(spanIndex)));
+
+    u32 removedIntervalCount = 0u;
+    [loop] for(u32 spanIndex = 0u; spanIndex < spanCount; ++spanIndex){
+        u32x4 spanData = u32x4(0u);
+        if(spanIndex < s_ShaderCsgReceiverSpanLayerCount)
+            spanData = cachedSpanData[spanIndex];
+        else
+            spanData = receiverSpanDataTex.Load(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), cast<i32>(spanIndex)));
+        NwbCsgIntervalCombineSpan(backCapNormalTex, pixel, u32x4u(spanData.x, spanData.y, spanData.z, spanData.w), spanIndex, loadedIntervalCount, removedIntervalLayerCount, intervalIds, intervalDepths, cachedCapNormals, cachedCapNormalMask, entries, removedIntervalCount, flags);
+    }
+
+    NwbCsgIntervalCombineWriteEntries(resources, backCapNormalTex, receiverSpanDataTex, pixel, cachedSpanData, intervalDepths, cachedCapNormals, cachedCapNormalMask, entries, removedIntervalLayerCount, removedIntervalCount, flags);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

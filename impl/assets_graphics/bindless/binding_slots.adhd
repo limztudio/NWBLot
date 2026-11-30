@@ -1,0 +1,25 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_BindlessResourceSetIndex = 0u;
+const u32 s_BindlessSamplerSetIndex = 1u;
+const u32 s_BindlessAccelStructSetIndex = 2u;
+
+const u32 s_BindlessSampledImageBinding = 0u;
+const u32 s_BindlessStorageImageBinding = 1u;
+const u32 s_BindlessSampledBufferBinding = 2u;
+const u32 s_BindlessStorageBufferBinding = 3u;
+const u32 s_BindlessUniformBufferBinding = 4u;
+const u32 s_BindlessSampledImage2DArrayBinding = 5u;
+const u32 s_BindlessSampledImage3DBinding = 6u;
+const u32 s_BindlessSampledImage2DArrayUintBinding = 7u;
+const u32 s_BindlessSampledImageCubeBinding = 8u;
+const u32 s_BindlessSamplerBinding = 0u;
+const u32 s_BindlessAccelStructBinding = 0u;
+
+const u32 s_BindlessInvalidSlot = 0xffffffffu;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -22,15 +22,18 @@ if(TARGET nwb_logserver)
 endif()
 
 if(TARGET nwb_asset_builder)
-    file(GLOB_RECURSE _nwb_testbed_asset_inputs CONFIGURE_DEPENDS LIST_DIRECTORIES false "${PROJECT_SOURCE_DIR}/impl/assets/*" "${PROJECT_SOURCE_DIR}/global/slang/*" "${PROJECT_SOURCE_DIR}/CoolStuff/Testbed/assets/*")
+    get_property(_nwb_testbed_shader_deps GLOBAL PROPERTY _NWB_ADHD_SHADER_FILES)
+    file(GLOB_RECURSE _nwb_testbed_asset_inputs CONFIGURE_DEPENDS LIST_DIRECTORIES false "${PROJECT_SOURCE_DIR}/impl/assets/*" "${PROJECT_SOURCE_DIR}/CoolStuff/Testbed/assets/*")
 
     set(_nwb_testbed_asset_stamp "${NWB_OUTPUT_ROOT}/res/.nwb_testbed_assets_$<CONFIG>.stamp")
     add_custom_command(OUTPUT "${_nwb_testbed_asset_stamp}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${NWB_OUTPUT_ROOT}/res" COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/pipeline/launch.py" --skip-build
-            --tool-directory "$<TARGET_FILE_DIR:nwb_asset_builder>" --repo-root "${PROJECT_SOURCE_DIR}" --asset-root "impl/assets" --asset-root "CoolStuff/Testbed/assets" --output-directory "${NWB_OUTPUT_ROOT}/res"
+            --tool-directory "$<TARGET_FILE_DIR:nwb_asset_builder>" --repo-root "${PROJECT_SOURCE_DIR}" --asset-root "impl/assets" --asset-root "CoolStuff/Testbed/assets"
+            --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list" --output-directory "${NWB_OUTPUT_ROOT}/res"
             --configuration "$<CONFIG>" COMMAND "${CMAKE_COMMAND}" -E touch "${_nwb_testbed_asset_stamp}" DEPENDS nwb_dependency_computer nwb_asset_builder nwb_asset_gatherer
-            "${PROJECT_SOURCE_DIR}/pipeline/launch.py" ${_nwb_testbed_asset_inputs} WORKING_DIRECTORY "${NWB_OUTPUT_ROOT}" COMMENT "Cooking NWB graphics assets for $<CONFIG>..." VERBATIM USES_TERMINAL)
+            "${PROJECT_SOURCE_DIR}/pipeline/launch.py" "${CMAKE_BINARY_DIR}/adhd_shaders.list" ${_nwb_testbed_shader_deps} ${_nwb_testbed_asset_inputs} WORKING_DIRECTORY "${NWB_OUTPUT_ROOT}" COMMENT "Cooking NWB graphics assets for $<CONFIG>..." VERBATIM USES_TERMINAL)
     add_custom_target(nwb_testbed_assets DEPENDS "${_nwb_testbed_asset_stamp}")
     add_dependencies(testbed nwb_testbed_assets)
     unset(_nwb_testbed_asset_stamp)
     unset(_nwb_testbed_asset_inputs)
+    unset(_nwb_testbed_shader_deps)
 endif()

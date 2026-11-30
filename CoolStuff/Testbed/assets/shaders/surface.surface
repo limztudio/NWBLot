@@ -2,14 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "material_color.slangi"
+#include "material_color.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshSurface nwbMaterialSurface(){
-    return nwbMakeMeshSurface(nwbMaterialSurfaceBaseColor(), inNormal);
+NwbMeshSurface NWB_MATERIAL_SURFACE_FUNCTION(in NwbMeshSurfaceInputs inputs){
+    return NwbMakeMeshSurface(NwbMaterialSurfaceBaseColor(inputs.material), VectorSingle(inputs.normal));
 }
 
 

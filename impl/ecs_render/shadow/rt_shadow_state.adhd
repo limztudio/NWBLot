@@ -2,6 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/shadow/shaders/binding_slots.adhd>
+#include <impl/ecs_render/shadow/shaders/shadow_reproject_merge_binding_slots.adhd>
+#include <impl/ecs_render/shadow/shaders/sw_binding_slots.adhd>
 #include <impl/ecs_render/shadow/types.adhd>
 #include <impl/ecs_render/shadow/soft_shadow_resolve_state.adhd>
 #include <impl/ecs_render/shadow/push_constants.adhd>
@@ -10,19 +13,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets/graphics/shadow/binding_slots.h>"), cpp_name("NWB_SHADOW_RT_GROUP_SIZE")]
-extern const u32 s_ShaderShadowRtGroupSize;
 const u32 s_ShadowRtGroupSize = s_ShaderShadowRtGroupSize;
-
-[cpp_header("<impl/assets/graphics/shadow/shadow_reproject_merge_binding_slots.h>"), cpp_name("NWB_SHADOW_REPROJECT_MERGE_GROUP_SIZE")]
-extern const u32 s_ShaderShadowReprojectMergeGroupSize;
 const u32 s_ShadowReprojectMergeGroupSize = s_ShaderShadowReprojectMergeGroupSize;
 
-[cpp_header("<impl/assets/graphics/shadow/sw_binding_slots.h>"), cpp_name("NWB_SW_SHADOW_SOFT_TEMPORAL_SPP")]
-extern const u32 s_ShaderSwShadowSoftTemporalSpp;
-
-[cpp_header("<impl/assets/graphics/shadow/sw_binding_slots.h>"), cpp_name("NWB_SW_SHADOW_SOFT_SPP")]
-extern const u32 s_ShaderSwShadowSoftSpp;
 static_assert(s_ShaderSwShadowSoftTemporalSpp >= 1u && s_ShaderSwShadowSoftTemporalSpp <= s_ShaderSwShadowSoftSpp, "temporal soft-shadow sample budget must be within the bootstrap budget");
 static_assert(size_of<SwShadowHeapPushConstants>() == size_of<u32>() * 20u, "SwShadowHeapPushConstants must match the shader push-constant layout");
 static_assert(offset_of<SwShadowHeapPushConstants>(receiverFactor) == 76u);
@@ -45,7 +38,7 @@ static_assert(offset_of<ShadowCombinedTemporalPushConstants>(receiverFactor) == 
 static_assert(offset_of<ShadowCombinedTemporalPushConstants>(opaqueSoftTraceSlot) == 88u);
 static_assert(offset_of<ShadowCombinedTemporalPushConstants>(transparentSoftTraceSlot) == 108u);
 static_assert(offset_of<ShadowCombinedTemporalPushConstants>(transparentMomentsOutSlot) == 124u);
-static_assert(size_of<SoftwareTransparentSamplingPush>() == 116u);
+static_assert(size_of<SoftwareTransparentSamplingPush>() == 128u);
 static_assert(offset_of<SoftwareTransparentSamplingPush>(receiverFactor) == s_SoftwareTransparentSamplingReceiverFactorOffset);
 static_assert(offset_of<SoftwareTransparentSamplingPush>(prevWorldToClip) == s_SoftwareTransparentSamplingPushPrevWorldToClipOffset);
 

@@ -71,7 +71,7 @@ class RayTracingSceneIdentityBuilder{
         in u32 meshletPrimitiveIndexCount,
         in u32 runtimeMeshVersion,
         in u64 runtimeGeometryContentRevision,
-        in NwbRtInstanceMaterialGpu instanceMaterial,
+        in NwbRtInstanceMaterial instanceMaterial,
         in f32 translationW,
         in Span<u32> geometryHeapSlots,
         in RayTracingOpticalInstanceGpu opticalInstance,

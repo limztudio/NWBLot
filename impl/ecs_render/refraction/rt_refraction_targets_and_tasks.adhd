@@ -114,7 +114,7 @@ b8 RefractionTargetBuilder::createImages(
 
 b8 RefractionTargetBuilder::createTileBuffers(in u64 tileCount, mut AvboitFrameTargets avboitTargets){
     Expected<BufferHandle> tileList = CreateRefractionTileBuffer(this.m_graphics, ComputeRefractionTileListByteSize(tileCount), s_RenderIdentityEngineRefractionTileList, false);
-    Expected<BufferHandle> tileArguments = CreateRefractionTileBuffer(this.m_graphics, cast<u64>(s_RefractionTileArgumentBytes), s_RenderIdentityEngineRefractionTileArguments, true);
+    Expected<BufferHandle> tileArguments = CreateRefractionTileBuffer(this.m_graphics, cast<u64>(s_ShaderRefractionTileArgumentBytes), s_RenderIdentityEngineRefractionTileArguments, true);
     if(!tileList.has_value() || !tileArguments.has_value()){
         LogFailedRefractionTileBuffers();
         return false;

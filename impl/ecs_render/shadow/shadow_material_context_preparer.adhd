@@ -27,7 +27,7 @@ class ShadowMaterialContextPreparer : NoCopy{
         in PreparedShadowMaterialContextRoute route,
         in b8 staticScene,
         in usize sceneInstanceCount,
-        in Span<NwbRtInstanceMaterialGpu> instanceMaterials,
+        in Span<NwbRtInstanceMaterial> instanceMaterials,
         in Span<InstanceGpuData> shadowInstanceData,
         mut MaterialTypedByteDataVector shadowMaterialTypedBytes,
         mut u64 outMaterialTypedHash
@@ -45,7 +45,7 @@ class ShadowMaterialContextPreparer : NoCopy{
         in PreparedShadowMaterialContextRoute route,
         in b8 staticScene,
         in usize sceneInstanceCount,
-        in Span<NwbRtInstanceMaterialGpu> instanceMaterials,
+        in Span<NwbRtInstanceMaterial> instanceMaterials,
         in Span<InstanceGpuData> shadowInstanceData,
         mut MaterialTypedByteDataVector shadowMaterialTypedBytes
     ){
@@ -57,7 +57,7 @@ class ShadowMaterialContextPreparer : NoCopy{
         in PreparedShadowMaterialContextRoute route,
         in b8 staticScene,
         in usize sceneInstanceCount,
-        in Span<NwbRtInstanceMaterialGpu> instanceMaterials,
+        in Span<NwbRtInstanceMaterial> instanceMaterials,
         in Span<InstanceGpuData> shadowInstanceData,
         in Span<u8> shadowMaterialTypedBytes,
         in u64 materialTypedHash

@@ -2,26 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/avboit/shaders/constants.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_header("<impl/assets/graphics/avboit/constants.h>"), cpp_name("NWB_AVBOIT_PUSH_CONSTANT_BYTE_SIZE")]
-extern const u32 s_ShaderAvboitPushConstantByteSize;
-
-[cpp_header("<impl/assets/graphics/avboit/constants.h>"), cpp_name("NWB_AVBOIT_PUSH_FRAME_WORD_OFFSET")]
-extern const u32 s_ShaderAvboitPushFrameWordOffset;
-
-[cpp_header("<impl/assets/graphics/avboit/constants.h>"), cpp_name("NWB_AVBOIT_PUSH_VOLUME_WORD_OFFSET")]
-extern const u32 s_ShaderAvboitPushVolumeWordOffset;
-
-[cpp_header("<impl/assets/graphics/avboit/constants.h>"), cpp_name("NWB_AVBOIT_PUSH_PARAMS_WORD_OFFSET")]
-extern const u32 s_ShaderAvboitPushParamsWordOffset;
-
-[cpp_header("<impl/assets/graphics/avboit/constants.h>"), cpp_name("NWB_AVBOIT_PUSH_HEAP_SLOTS_WORD_OFFSET")]
-extern const u32 s_ShaderAvboitPushHeapSlotsWordOffset;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

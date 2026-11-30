@@ -33,6 +33,17 @@ target_sources(nwb_metascript PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/adhd/*/*.inl"
     "${CMAKE_CURRENT_LIST_DIR}/adhd/*/*.ipp"
     "${CMAKE_CURRENT_LIST_DIR}/adhd/*/*.ixx"
+    "${CMAKE_CURRENT_LIST_DIR}/adhd/*/*/*.c"
+    "${CMAKE_CURRENT_LIST_DIR}/adhd/*/*/*.cc"
+    "${CMAKE_CURRENT_LIST_DIR}/adhd/*/*/*.cxx"
+    "${CMAKE_CURRENT_LIST_DIR}/adhd/*/*/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/adhd/*/*/*.h"
+    "${CMAKE_CURRENT_LIST_DIR}/adhd/*/*/*.hh"
+    "${CMAKE_CURRENT_LIST_DIR}/adhd/*/*/*.hxx"
+    "${CMAKE_CURRENT_LIST_DIR}/adhd/*/*/*.hpp"
+    "${CMAKE_CURRENT_LIST_DIR}/adhd/*/*/*.inl"
+    "${CMAKE_CURRENT_LIST_DIR}/adhd/*/*/*.ipp"
+    "${CMAKE_CURRENT_LIST_DIR}/adhd/*/*/*.ixx"
 )
 target_link_libraries(nwb_metascript
     PUBLIC
@@ -40,10 +51,15 @@ target_link_libraries(nwb_metascript
         nwb::tbb
     PRIVATE
         nwb::libclang
+        nwb::slang_headers
 )
+if(NOT WIN32)
+    target_link_libraries(nwb_metascript PRIVATE dl)
+endif()
 target_compile_definitions(nwb_metascript
     PRIVATE
         NWB_PROJECT_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
 )
 nwb_apply_libclang_runtime(nwb_metascript)
+nwb_apply_slang_runtime(nwb_metascript)
 

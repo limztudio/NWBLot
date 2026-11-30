@@ -11,6 +11,8 @@
 
 const StringView s_SuiteDedupAdhdSource =
     "#include \"shared_defs.adhd\"\r\n#include \"shared_defs.adhd\"\r\nu32 Compute(in u32 x) {\r\n    return x + kSharedLimit;\r\n}\r\n";
+const StringView s_SuiteMacroIncludeAdhdSource =
+    "#define SHARED_PATH \"shared_defs.adhd\"\r\n#if defined(SHARED_PATH)\r\n#include SHARED_PATH\r\n#endif\r\n#undef SHARED_PATH\r\nu32 Compute(in u32 x) {\r\n    return x + kSharedLimit;\r\n}\r\n";
 const StringView s_SuiteReorderFieldsSource =
     "flag<u8> NodeFlags {\r\n    Active,\r\n    Visible,\r\n}\r\nclass TransformNode {\r\n    public b8 dirty = false;\r\n    public u32 entityId = 0;\r\n    public f32x4 translation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);\r\n    public u64 handle = 0;\r\n    public NodeFlags flags = NodeFlags::Active;\r\n    public u16 layer = 1;\r\n}\r\n";
 const StringView s_SuiteBinaryHeaderSource =
@@ -246,6 +248,15 @@ void VerifyAdhdPreprocessor_DeduplicatesRepeatedIncludes(){
 
     CompileResult result = CompileResult(arena.arena);
     ASSERT_TRUE(CompileWithResolver(s_SuiteDedupAdhdSource, "impl/math/compute.adhd", resolver, arena.arena, result));
+    EXPECT_EQ(resolver.resolveCallCount, 1u);
+}
+
+void VerifyAdhdPreprocessor_ExpandsMacroIncludePath(){
+    AdhdTestArena arena = AdhdTestArena();
+    MockIncludeResolver resolver = MockIncludeResolver();
+
+    CompileResult result = CompileResult(arena.arena);
+    ASSERT_TRUE(CompileWithResolver(s_SuiteMacroIncludeAdhdSource, "impl/math/compute.adhd", resolver, arena.arena, result));
     EXPECT_EQ(resolver.resolveCallCount, 1u);
 }
 
@@ -1216,9 +1227,12 @@ void VerifyAdhdCompiler_CompilesExternHeaderAndDeclEdgeCases(){
 
 void VerifyAdhdCompiler_CompilesModularClassEdgeCases(){
     AdhdTestArena arena = AdhdTestArena();
-    ExpectCompileFailsWithMessage(arena, "[modular]\r\nclass BadModular {\r\n    public void step();\r\n}\r\n", "impl/bad_modular.adhd", "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'");
+    ExpectCompileFailsWithMessage(arena, "[modular]\r\nclass BadModular {\r\n    public void step();\r\n}\r\n", "impl/bad_modular.adhd", "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'");
     ExpectCompileFails(arena, "class BadTmpl<T> {\r\n    public T item;\r\n    public void act(in T val);\r\n}\r\n", "impl/bad_tmpl_bodyless.adhd");
-    ExpectCompileFails(arena, "[subsystem(\"bad\")]\r\nclass BadSub {\r\n}\r\n", "impl/bad_sub.adhd");
+    ExpectCompileFails(arena, "[subsystem(\"bad\")]\r\nclass BadSub {\r\n    public void act();\r\n}\r\n", "impl/bad_sub.adhd");
+    CompileResult markerSubRes(arena.arena);
+    ASSERT_TRUE(Compile("[subsystem(\"marker_sub\")]\r\nclass MarkerSub {\r\n}\r\n", "impl/marker_sub.adhd", arena.arena, markerSubRes));
+    EXPECT_NE(markerSubRes.generatedHeader.find("usize fieldCount()const noexcept override{ return 0u; }"), usize.max);
     ExpectCompileFails(arena, "class BadMethodTmpl {\r\n    public void act<T>(in T val);\r\n}\r\n", "impl/bad_method_tmpl.adhd");
     ExpectCompileFails(arena, "class BadArenaPoly {\r\n    public void act(in Vector<u32> val);\r\n}\r\n", "impl/bad_arena_poly_bodyless.adhd");
     RunModularClassEdgeCases();
@@ -1559,13 +1573,13 @@ void RunCoreCppHeaderImportVerification(){
         arena,
         "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(borrow_view)]\nextern class BadFlagsCls;",
         "impl/edge_cases/bad_extern_flags.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,
         "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(non_thread_safe)]\nextern class BadNtsCls;",
         "impl/edge_cases/bad_extern_nts_flags.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,
@@ -1631,13 +1645,13 @@ void VerifyAdhdCompiler_ProhibitsOrderedAttributeAndAutoPreservesDependentFieldO
         arena,
         "[ordered]\r\nclass BadOrdered {\r\n    public u32 x = 0u;\r\n}\r\n",
         "impl/test_bad_ordered.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,
         "[layout(8)]\r\nclass BadLayout {\r\n    public u32 x = 0u;\r\n}\r\n",
         "impl/test_bad_layout.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
 
     const StringView alignedRecordSource = "[align(16)]\r\nclass AlignedRecord {\r\n    public u8 tag = 0u;\r\n    public u32 value = 0u;\r\n}\r\n";
@@ -1716,7 +1730,7 @@ void VerifyAdhdCompiler_ProhibitsMoveOnlyAttributeAndSupportsMoveOnlyBaseClass()
         arena,
         "[move_only]\r\nclass BadAttr : MoveOnly {\r\n    public u32 x = 0u;\r\n}\r\n",
         "impl/test_bad_move_only_attr.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,
@@ -1821,6 +1835,8 @@ void VerifyAdhdCompiler_InfersExceptionSpecificationsAutomatically(){
 }
 
 NWB_ADHD_GTEST(AdhdPreprocessor, DeduplicatesRepeatedIncludes, VerifyAdhdPreprocessor_DeduplicatesRepeatedIncludes)
+
+NWB_ADHD_GTEST(AdhdPreprocessor, ExpandsMacroIncludePath, VerifyAdhdPreprocessor_ExpandsMacroIncludePath)
 
 NWB_ADHD_GTEST(AdhdPreprocessor, BorrowedExpansionPreservesAliasingAndFailures, VerifyAdhdPreprocessor_BorrowedExpansionPreservesAliasingAndFailures)
 

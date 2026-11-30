@@ -318,7 +318,7 @@ void VerifyGlobal_PathViewAccessorsAndSelfAliasingMutationsPreserveBoundariesWit
             && multiDotPath.extensionView() == PlatformTextLiteral(".NWB")
         ;
 
-        const Array<StringView, 2u> extensions = Array<StringView, 2u>(".nwb", ".slang");
+        const Array<StringView, 2u> extensions = Array<StringView, 2u>(".nwb", ".adhd");
         multiDotListed = PathHasListedExtension(multiDotPath, extensions);
         hiddenListed = PathHasListedExtension(hiddenPath, extensions);
         afterViewsUsedBytes = storage.memoryStats().usedBytes;

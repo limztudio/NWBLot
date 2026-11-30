@@ -1,0 +1,48 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "caustic_resolve_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbCausticResolvePrepareRun(in u32x3u dispatchThreadID, in u32x3u groupThreadID, in u32x3u groupID){
+    const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+    const i32x2u texel = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
+    const b8 inBounds = pixel.x < g_NwbCausticResolvePushConstants.halfWidth && pixel.y < g_NwbCausticResolvePushConstants.halfHeight;
+    VectorHalf result = VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
+    if(inBounds){
+        if(NwbCausticResolveValidAtHalf(texel)){
+            const i32 fw = cast<i32>(g_NwbCausticResolvePushConstants.width);
+            const i32 fh = cast<i32>(g_NwbCausticResolvePushConstants.height);
+            const i32x2u base = i32x2u(texel.x * 2, texel.y * 2);
+            const Texture2DArray<u32> accumulator = NwbHeapSampledImage2DArrayUint(g_NwbCausticResolvePushConstants.accumulatorSlot);
+            VectorSingle flux = VectorSingle(0.0f);
+            [unroll] for(i32 oy = 0; oy < 2; ++oy){
+                [unroll] for(i32 ox = 0; ox < 2; ++ox){
+                    const i32x2u fpx = i32x2u(Min(base.x + ox, fw - 1), Min(base.y + oy, fh - 1));
+                    flux += VectorSingle(
+                        cast<f32>(accumulator.Load(i32x4u(fpx.x, fpx.y, cast<i32>(s_ShaderCausticAccumulatorChannelRed), 0))),
+                        cast<f32>(accumulator.Load(i32x4u(fpx.x, fpx.y, cast<i32>(s_ShaderCausticAccumulatorChannelGreen), 0))),
+                        cast<f32>(accumulator.Load(i32x4u(fpx.x, fpx.y, cast<i32>(s_ShaderCausticAccumulatorChannelBlue), 0))),
+                        0.0f
+                    );
+                }
+            }
+            flux = flux / s_CausticFixedPointScale;
+            const f32 area = NwbCausticResolveHalfPixelArea(texel);
+            const VectorSingle scaled = (flux / area) * g_NwbCausticResolvePushConstants.causticIntensity;
+            result = VectorHalf(cast<f16>(scaled.x), cast<f16>(scaled.y), cast<f16>(scaled.z), 1.0h);
+        }
+        RWTexture2D<f32x4> resolveOutput = NwbCausticResolveOutput();
+        resolveOutput.Store(pixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), cast<f32>(result.w)));
+    }
+    const u32 threadIndex = groupThreadID.y * s_ShaderCausticResolveGroupSize + groupThreadID.x;
+    NwbCausticResolvePublishActivity(VectorHalf(result.x, result.y, result.z, 0.0h), inBounds, u32x2u(groupID.x, groupID.y), threadIndex);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,129 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "physics_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_GpuWorkgroupSize, 1, 1), shader_opt("maximal")]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    const u32 tid = dispatchThreadID.x;
+    if(tid >= g_NwbPhysicsPushConstants.itemCount)
+        return;
+
+    const u32 sourceBodyCount = g_NwbPhysicsPushConstants.itemOffset;
+    const u32 exportMode = g_NwbPhysicsPushConstants.modeOrSecondaryCount;
+    const u32 sourceMode = g_NwbPhysicsPushConstants.flags;
+    const u32 bindingSlot = g_NwbPhysicsPushConstants.slots0.x;
+    const u32 sourceSlot = g_NwbPhysicsPushConstants.slots0.y;
+    const u32 bodySimSlot = g_NwbPhysicsPushConstants.slots0.z;
+    const u32 outSlot = g_NwbPhysicsPushConstants.slots0.w;
+    const u32 strideFloat4 = Max(g_NwbPhysicsPushConstants.slots1.x, 3u);
+    u32 bindingOffset = 0u;
+    if(g_NwbPhysicsPushConstants.slots1.y != s_NullIndex)
+        bindingOffset = g_NwbPhysicsPushConstants.slots1.y;
+    u32 poseBase = 0u;
+    if(g_NwbPhysicsPushConstants.slots1.z != s_NullIndex)
+        poseBase = g_NwbPhysicsPushConstants.slots1.z;
+    u32 baseFloat4Offset = 0u;
+    if(g_NwbPhysicsPushConstants.slots1.w != s_NullIndex)
+        baseFloat4Offset = g_NwbPhysicsPushConstants.slots1.w;
+
+    const GpuPhysicsRenderTransformBinding b = g_NwbPhysicsRenderBindingBuffers[bindingSlot][bindingOffset + tid];
+    const u32 bodyIdx = b.bodyDestFlags.x;
+    const u32 dstIdx = b.bodyDestFlags.y;
+    if(bodyIdx >= sourceBodyCount)
+        return;
+
+    const VectorSingle bScalePad = b.scalePad;
+
+    VectorSingle origin = VectorSingle(0.0f);
+    VectorSingle rot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle linVel = VectorSingle(0.0f);
+    f32 sleepTime = 0.0f;
+
+    if(sourceMode == s_GpuExportSourceBodyOut){
+        const GpuPhysicsBodyOut bo = g_NwbPhysicsBodyOutBuffers[sourceSlot][bodyIdx];
+        const VectorSingle localCenter = g_NwbPhysicsBodySimBuffers[bodySimSlot][bodyIdx].localCenterMinExtent;
+        const VectorSingle boPos = bo.positionSleepTime;
+        const VectorSingle boVel = bo.linearVelocityFlags;
+        rot = bo.rotation;
+        origin = VectorSingle(boPos.xyz, 0.0f) - NwbPhysicsQuatRotate(localCenter, rot);
+        if(exportMode == s_GpuExportModeStructuredTrs){
+            linVel = VectorSingle(boVel.xyz, 0.0f);
+            sleepTime = boPos.w;
+        }
+    }
+    else{
+        const GpuPhysicsBodyPose bp = g_NwbPhysicsBodyPoseBuffers[sourceSlot][poseBase + bodyIdx];
+        const VectorSingle bpOrig = bp.originPad;
+        const VectorSingle bpVel = bp.sweepDispFlags;
+        origin = VectorSingle(bpOrig.xyz, 0.0f);
+        rot = bp.rotation;
+        if(exportMode == s_GpuExportModeStructuredTrs){
+            linVel = VectorSingle(bpVel.xyz, 0.0f);
+            sleepTime = bpOrig.w;
+        }
+    }
+
+    if(exportMode == s_GpuExportModePatchInstanceBuffer){
+        const u32 baseIdx = baseFloat4Offset + dstIdx * strideFloat4;
+        RWStructuredBuffer<f32x4, Std430DataLayout> outBuf = g_NwbPhysicsFloat4Buffers[outSlot];
+        outBuf[baseIdx + 0u] = rot;
+        const f32 prevW1 = outBuf[baseIdx + 1u].w;
+        outBuf[baseIdx + 1u] = VectorSingle(origin.xyz, prevW1);
+        const f32 prevW2 = outBuf[baseIdx + 2u].w;
+        outBuf[baseIdx + 2u] = VectorSingle(bScalePad.xyz, prevW2);
+        return;
+    }
+
+    if(exportMode == s_GpuExportModePatchAffine3x4ObjToWorld){
+        VectorSingle ax = VectorSingle(0.0f);
+        VectorSingle ay = VectorSingle(0.0f);
+        VectorSingle az = VectorSingle(0.0f);
+        NwbPhysicsQuatToAxes(rot, ax, ay, az);
+        const VectorSingle s = bScalePad;
+        const u32 baseIdx = baseFloat4Offset + dstIdx * strideFloat4;
+        RWStructuredBuffer<f32x4, Std430DataLayout> outBuf = g_NwbPhysicsFloat4Buffers[outSlot];
+        outBuf[baseIdx + 0u] = VectorSingle(ax.x * s.x, ay.x * s.y, az.x * s.z, origin.x);
+        outBuf[baseIdx + 1u] = VectorSingle(ax.y * s.x, ay.y * s.y, az.y * s.z, origin.y);
+        outBuf[baseIdx + 2u] = VectorSingle(ax.z * s.x, ay.z * s.y, az.z * s.z, origin.z);
+        return;
+    }
+
+    if(exportMode == s_GpuExportModePatchAffine3x4WorldToObj){
+        VectorSingle ax = VectorSingle(0.0f);
+        VectorSingle ay = VectorSingle(0.0f);
+        VectorSingle az = VectorSingle(0.0f);
+        NwbPhysicsQuatToAxes(rot, ax, ay, az);
+        const VectorSingle rawS = bScalePad;
+        VectorSingle invS = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+        if(Abs(rawS.x) > 1.0e-6f)
+            invS.x = 1.0f / rawS.x;
+        if(Abs(rawS.y) > 1.0e-6f)
+            invS.y = 1.0f / rawS.y;
+        if(Abs(rawS.z) > 1.0e-6f)
+            invS.z = 1.0f / rawS.z;
+        const u32 baseIdx = baseFloat4Offset + dstIdx * strideFloat4;
+        RWStructuredBuffer<f32x4, Std430DataLayout> outBuf = g_NwbPhysicsFloat4Buffers[outSlot];
+        outBuf[baseIdx + 0u] = VectorSingle(ax.x * invS.x, ax.y * invS.x, ax.z * invS.x, -Dot(ax.xyz, origin.xyz) * invS.x);
+        outBuf[baseIdx + 1u] = VectorSingle(ay.x * invS.y, ay.y * invS.y, ay.z * invS.y, -Dot(ay.xyz, origin.xyz) * invS.y);
+        outBuf[baseIdx + 2u] = VectorSingle(az.x * invS.z, az.y * invS.z, az.z * invS.z, -Dot(az.xyz, origin.xyz) * invS.z);
+        return;
+    }
+
+    GpuPhysicsRenderTransformOut outTrs;
+    outTrs.rotation = rot;
+    outTrs.translationFlags = VectorSingle(origin.xyz, AsFloat(b.bodyDestFlags.w));
+    outTrs.scaleEntityId = VectorSingle(bScalePad.xyz, AsFloat(b.bodyDestFlags.z));
+    outTrs.linearVelSleep = VectorSingle(linVel.xyz, sleepTime);
+    RWStructuredBuffer<GpuPhysicsRenderTransformOut, Std430DataLayout> trsBuf = g_NwbPhysicsRenderTransformOutBuffers[outSlot];
+    trsBuf[dstIdx] = outTrs;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

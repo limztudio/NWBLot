@@ -2,6 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/shadow/shaders/csg_shadow_constants.adhd>
+#include <impl/ecs_render/csg/shaders/ray_constants.adhd>
 #include <impl/ecs_render/csg/types.adhd>
 #include <impl/ecs_render/shadow/light_space_plan.adhd>
 #include <impl/ecs_render/csg/shadow_cutter_snapshot.adhd>
@@ -16,32 +18,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets/graphics/shadow/csg_shadow_constants.h>"), cpp_name("NWB_CSG_SHADOW_RAY_FAILURE_OFFSET")]
-extern const u32 s_ShaderCsgShadowRayFailureOffset;
 const u32 s_CsgShadowRayFailureOffset = s_ShaderCsgShadowRayFailureOffset;
-
-[cpp_header("<impl/assets/graphics/shadow/csg_shadow_constants.h>"), cpp_name("NWB_CSG_SHADOW_FLAG_NO_ORDINARY_TRANSPARENT")]
-extern const u32 s_ShaderCsgShadowFlagNoOrdinaryTransparent;
 const u32 s_CsgShadowFlagNoOrdinaryTransparent = s_ShaderCsgShadowFlagNoOrdinaryTransparent;
-
-[cpp_header("<impl/assets/graphics/shadow/csg_shadow_constants.h>"), cpp_name("NWB_CSG_SHADOW_FLAG_HW_COMPOSE")]
-extern const u32 s_ShaderCsgShadowFlagHwCompose;
 const u32 s_CsgShadowFlagHwCompose = s_ShaderCsgShadowFlagHwCompose;
-
-[cpp_header("<impl/assets/graphics/shadow/csg_shadow_constants.h>"), cpp_name("NWB_CSG_SHADOW_FLAG_ENABLED")]
-extern const u32 s_ShaderCsgShadowFlagEnabled;
 const u32 s_CsgShadowFlagEnabled = s_ShaderCsgShadowFlagEnabled;
-
-[cpp_header("<impl/assets/graphics/shadow/csg_shadow_constants.h>"), cpp_name("NWB_CSG_SHADOW_FLAG_CURRENT_RECEIVER_CAPS")]
-extern const u32 s_ShaderCsgShadowFlagCurrentReceiverCaps;
 const u32 s_CsgShadowFlagCurrentReceiverCaps = s_ShaderCsgShadowFlagCurrentReceiverCaps;
 
-[cpp_header("<impl/assets/graphics/csg/ray_constants.h>"), cpp_name("NWB_CSG_RAY_INSTANCE_BYTES")]
-extern const u32 s_ShaderCsgRayInstanceBytes;
-
-
-[cpp_header("<impl/assets/graphics/csg/ray_constants.h>"), cpp_name("NWB_CSG_RAY_MEMBERSHIP_WORD_BYTES")]
-extern const u32 s_ShaderCsgRayMembershipWordBytes;
 static_assert(size_of<LightSpaceCsgInstanceGpu>() == s_ShaderCsgRayInstanceBytes);
 static_assert(offset_of<LightSpaceCsgInstanceGpu>(runtimeBoundsSlot) == size_of<f32x3x4>());
 static_assert(offset_of<LightSpaceCsgInstanceGpu>(localMin) == size_of<f32x3x4>() + size_of<u32>() * 4u);
@@ -79,7 +61,7 @@ class LightSpaceCsgState{
 
 u64 BuildLightSpaceCsgCaptureIdentityWithMaterialHash(
     in LightSpaceCsgState state,
-    in Span<NwbRtInstanceMaterialGpu> materials,
+    in Span<NwbRtInstanceMaterial> materials,
     in Span<InstanceGpuData> instances,
     in usize materialByteCount,
     in u64 materialTypedHash,

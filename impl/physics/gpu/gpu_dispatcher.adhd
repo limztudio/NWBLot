@@ -6,6 +6,7 @@
 #include <impl/assets_scene/asset.adhd>
 #include <impl/assets_shader/loader.adhd>
 #include <impl/physics/gpu/gpu_types.adhd>
+#include <impl/physics/gpu/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -5242,41 +5243,37 @@ class PhysicsGpuDispatcher{
     }
 
     private Name resolveShaderAssetName(in u32 shaderIndex)const{
-        if(!this.m_activeSceneSubsystems.has_value())
+        if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<PhysicsSubsystem>())
             return s_NameNone;
-        const auto sub = this.m_activeSceneSubsystems.value().findSubsystem<PhysicsSubsystem>();
-        if(!sub.has_value())
-            return s_NameNone;
-        in PhysicsSubsystem phys = sub.value();
         if(shaderIndex == 0u)
-            return phys.broadphaseAabbCs.name();
+            return s_BroadphaseAabbCsShader.name();
         if(shaderIndex == 1u)
-            return phys.narrowphaseCs.name();
+            return s_NarrowphaseCsShader.name();
         if(shaderIndex == 2u)
-            return phys.solverIntegrateVelocitiesCs.name();
+            return s_SolverIntegrateVelocitiesCsShader.name();
         if(shaderIndex == 3u)
-            return phys.solverContactsCs.name();
+            return s_SolverContactsCsShader.name();
         if(shaderIndex == 4u)
-            return phys.solverIntegratePositionsCs.name();
+            return s_SolverIntegratePositionsCsShader.name();
         if(shaderIndex == 5u)
-            return phys.solverFinalizeBodiesCs.name();
+            return s_SolverFinalizeBodiesCsShader.name();
         if(shaderIndex == 6u)
-            return phys.solverJointsCs.name();
+            return s_SolverJointsCsShader.name();
         if(shaderIndex == 7u)
-            return phys.solverIslandsCs.name();
+            return s_SolverIslandsCsShader.name();
         if(shaderIndex == 8u)
-            return phys.solverJointIslandsCs.name();
+            return s_SolverJointIslandsCsShader.name();
         if(shaderIndex == 9u)
-            return phys.lbvhBroadphaseCs.name();
+            return s_LbvhBroadphaseCsShader.name();
         if(shaderIndex == 10u)
-            return phys.gpuResidentStepCs.name();
+            return s_GpuResidentStepCsShader.name();
         if(shaderIndex == 11u)
-            return phys.spatialQueryCs.name();
+            return s_SpatialQueryCsShader.name();
         if(shaderIndex == 12u)
-            return phys.exportRenderTransformsCs.name();
+            return s_ExportRenderTransformsCsShader.name();
         if(shaderIndex == 13u)
-            return phys.gpuResidentContactPrepCs.name();
-        return phys.gpuSubsystemsCs.name();
+            return s_GpuResidentContactPrepCsShader.name();
+        return s_GpuSubsystemsCsShader.name();
     }
 
     private void resetStaticGeomSlotCaches(){

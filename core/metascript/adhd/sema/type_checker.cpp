@@ -14,6 +14,7 @@
 #include "borrow_lifetime_analyzer.h"
 #include "callable_declaration_linker.h"
 #include "exception_spec_analyzer.h"
+#include "gpu_partition_analyzer.h"
 #include "type_layout_analyzer.h"
 
 
@@ -197,6 +198,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     m_recordGlobalHeaders = false;
     m_recordedRequiredHeaders.clear();
     m_recordedTypeHeaders.clear();
+    m_synthesizedGpuKernels.clear();
 
     if(!m_symbols.build(unit, errors))
         ok = false;
@@ -281,6 +283,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
                     if(
                         entry.valueExpr->kind == ExprKind::FloatLiteral
                         || entry.valueExpr->kind == ExprKind::DoubleLiteral
+                        || entry.valueExpr->kind == ExprKind::HalfLiteral
                         || entry.valueExpr->kind == ExprKind::StringLiteral
                         || BuiltinTypeSemantics::IsFloatScalarType(valType)
                         || SymbolTable::IsStringSwitchType(valType)
@@ -438,6 +441,44 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         }
     }
 
+    for(ShaderGlobalDecl* sg : unit.shaderGlobals){
+        if(!sg)
+            continue;
+        if(sg->isImported){
+            m_recordGlobalHeaders = false;
+            if(sg->type && !checkTypeRef(*sg->type, nullptr, nullptr, errors))
+                ok = false;
+            continue;
+        }
+        m_recordGlobalHeaders = true;
+        if(!sg->type){
+            reportError(errors, sg->span, "shader global declaration requires an explicit type");
+            ok = false;
+            continue;
+        }
+        if(!checkTypeRef(*sg->type, nullptr, nullptr, errors))
+            ok = false;
+        if(m_symbols.resolveRefMode(sg->type) != ParamPassingMode::None){
+            reportError(errors, sg->span, "shader global declaration cannot have 'in', 'mut', or 'out' reference semantics");
+            ok = false;
+        }
+        const MStringView baseSgType = m_symbols.resolveBaseTypeName(sg->type->name);
+        if(m_symbols.isInterfaceOrAbstractType(baseSgType)){
+            reportError(errors, sg->span, "shader global declaration cannot have an 'interface' type");
+            ok = false;
+        }
+        if(sg->kind == ShaderGlobalKind::GroupShared){
+            if(SymbolTable::IsShaderOpaqueHandleType(baseSgType)){
+                reportError(errors, sg->span, "'groupshared' variable cannot hold an opaque GPU resource or ray-query handle");
+                ok = false;
+            }
+        }
+        if(sg->isGloballyCoherent && !SymbolTable::IsShaderWritableResourceType(baseSgType, sg->type)){
+            reportError(errors, sg->span, "'[globallycoherent]' requires a writable RW* GPU resource type");
+            ok = false;
+        }
+    }
+
     for(InterfaceDecl* iface : unit.interfaces){
         m_recordGlobalHeaders = !iface->isImported && !iface->isExtern;
         if(!checkInterfaceDecl(*iface, errors))
@@ -460,7 +501,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         if(fn->isImported || fn->isExtern)
             continue;
         m_recordGlobalHeaders = true;
-        if(!fn->isOperator && !fn->name.empty() && !IsAsciiUpper(fn->name[0])){
+        if(!fn->isOperator && !SymbolTable::IsShaderEntrypoint(*fn) && !fn->name.empty() && !IsAsciiUpper(fn->name[0])){
             reportError(errors, fn->span, "global function name must start with an uppercase letter");
             ok = false;
         }
@@ -477,6 +518,12 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             ok = false;
         fn->isInline = __hidden_adhd_type_checker::ShouldAutoInlineCallable(*fn);
     }
+
+    for(MethodDecl* gpuKernel : m_synthesizedGpuKernels){
+        if(gpuKernel)
+            unit.freeFunctions.push_back(gpuKernel);
+    }
+    m_synthesizedGpuKernels.clear();
 
     ExceptionSpecAnalyzer(m_arena, *this, m_symbols).analyze(unit);
 
@@ -513,6 +560,79 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     }
 
     m_recordGlobalHeaders = false;
+    GpuPartitionAnalyzer::Analyze(unit, m_symbols, m_arena);
+
+    HashSet<const void*, MetaArena> checkedImported(m_arena);
+    if(unit.hasGpuCode){
+        b8 checkedAny = true;
+        while(checkedAny){
+            checkedAny = false;
+            for(Stmt* gc : unit.globalConstants){
+                if(!gc || !gc->isImported || gc->isExtern || !gc->isGpuReachable)
+                    continue;
+                if(!checkedImported.insert(gc).second)
+                    continue;
+                checkedAny = true;
+                MethodDecl dummyScope(m_arena);
+                if(gc->expr && !checkExpr(nullptr, {}, false, dummyScope, *gc->expr, errors))
+                    ok = false;
+                for(Expr* arg : gc->arguments){
+                    if(arg && !checkExpr(nullptr, {}, false, dummyScope, *arg, errors))
+                        ok = false;
+                }
+            }
+            for(ClassDecl* owner : unit.classes){
+                if(!owner || !owner->isImported || owner->isExtern || !owner->isGpuReachable)
+                    continue;
+                b8 isNonGpuTemplate = false;
+                if(!owner->templateParams.empty()){
+                    for(const ClassTemplateInstantiation* inst : unit.templateInstantiations){
+                        if(inst && !inst->isImported && inst->templateDecl == owner){
+                            isNonGpuTemplate = true;
+                            break;
+                        }
+                    }
+                }
+                if(isNonGpuTemplate)
+                    continue;
+                if(checkedImported.insert(owner).second){
+                    checkedAny = true;
+                    MethodDecl fieldCtx(m_arena);
+                    for(FieldDecl* f : owner->fields){
+                        if(!f)
+                            continue;
+                        if(f->defaultExpr && !checkExpr(owner, {}, false, fieldCtx, *f->defaultExpr, errors))
+                            ok = false;
+                        for(Expr* arg : f->ctorArgs){
+                            if(arg && !checkExpr(owner, {}, false, fieldCtx, *arg, errors))
+                                ok = false;
+                        }
+                    }
+                }
+                for(MethodDecl* method : owner->methods){
+                    if(!method || !method->isImported || method->isExtern || !method->hasBody || !method->isGpuReachable)
+                        continue;
+                    if(!checkedImported.insert(method).second)
+                        continue;
+                    checkedAny = true;
+                    if(!checkMethodBody(owner, *method, errors))
+                        ok = false;
+                }
+            }
+            for(MethodDecl* fn : unit.freeFunctions){
+                if(!fn || !fn->isImported || fn->isExtern || !fn->hasBody || !fn->isGpuReachable)
+                    continue;
+                if(!checkedImported.insert(fn).second)
+                    continue;
+                checkedAny = true;
+                if(!checkMethodBody(nullptr, *fn, errors))
+                    ok = false;
+            }
+            if(checkedAny)
+                GpuPartitionAnalyzer::Analyze(unit, m_symbols, m_arena);
+        }
+    }
+
     if(!m_layoutOptimizer.optimizeTranslationUnit(unit, errors))
         ok = false;
 
@@ -530,7 +650,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         if(!emitsMethods)
             continue;
         for(MethodDecl* method : owner->methods){
-            if(method->hasBody && !method->isExtern && !checkMethodBody(owner, *method, errors))
+            if(method->hasBody && !method->isExtern && checkedImported.find(method) == checkedImported.end() && !checkMethodBody(owner, *method, errors))
                 ok = false;
         }
     }
@@ -721,10 +841,44 @@ b8 TypeChecker::checkBuiltinVectorOrMatrixCtorCall(
     const b8 isBuiltin = !m_symbols.hasTypeSymbol(baseCallee);
     b8 checkedVectorArity = false;
     if(isBuiltin){
+        const auto tryCompositeVectorCtor = [&]()noexcept -> b8{
+            u32 targetLanes = 0u;
+            if(const BuiltinSimdVectorInfo* vInfo = FindBuiltinSimdVectorType(baseCallee); vInfo && !vInfo->isMixed)
+                targetLanes = vInfo->lanes;
+            else if(const BuiltinUnalignedVectorInfo* uInfo = FindBuiltinUnalignedVectorType(baseCallee))
+                targetLanes = uInfo->lanes;
+            if(targetLanes < 2u || arguments.size() < 2u)
+                return false;
+            u32 totalLanes = 0u;
+            for(const Expr* arg : arguments){
+                if(!arg)
+                    return false;
+                const MStringView argType = inferExprTypeName(ownerClass, &method, *arg, scope);
+                if(BuiltinTypeSemantics::IsScalarType(argType)){
+                    totalLanes += 1u;
+                }
+                else if(const BuiltinSimdVectorInfo* av = FindBuiltinSimdVectorType(argType); av && !av->isMixed){
+                    totalLanes += av->lanes;
+                }
+                else if(const BuiltinUnalignedVectorInfo* au = FindBuiltinUnalignedVectorType(argType)){
+                    totalLanes += au->lanes;
+                }
+                else{
+                    return false;
+                }
+            }
+            return totalLanes == targetLanes;
+        };
+
         if(!IsValidBuiltinVectorOrMatrixCtorArity(baseCallee, arguments.size())){
-            reportError(errors, errorSpan, "wrong number of arguments to built-in vector/matrix constructor");
-            ok = false;
-            checkedVectorArity = true;
+            if(tryCompositeVectorCtor()){
+                checkedVectorArity = true;
+            }
+            else{
+                reportError(errors, errorSpan, "wrong number of arguments to built-in vector/matrix constructor");
+                ok = false;
+                checkedVectorArity = true;
+            }
         }
         else if(arguments.size() == 2u && arguments[0] && !SymbolTable::IsSimdRegisterVectorType(baseCallee)){
             const BuiltinSimdVectorInfo* simdVecInfo = FindBuiltinSimdVectorType(baseCallee);
@@ -732,9 +886,14 @@ b8 TypeChecker::checkBuiltinVectorOrMatrixCtorCall(
             const b8 requiresSimdRegArg0 = (simdVecInfo && simdVecInfo->lanes == 4u && simdVecInfo->altCtorArity != 2u)
                 || (unalignedInfo && unalignedInfo->lanes == 4u && unalignedInfo->altCtorArity != 2u);
             if(requiresSimdRegArg0 && !SymbolTable::IsSimdRegisterVectorType(inferExprTypeName(ownerClass, &method, *arguments[0], scope))){
-                reportError(errors, errorSpan, "wrong number of arguments to built-in vector/matrix constructor");
-                ok = false;
-                checkedVectorArity = true;
+                if(tryCompositeVectorCtor()){
+                    checkedVectorArity = true;
+                }
+                else{
+                    reportError(errors, errorSpan, "wrong number of arguments to built-in vector/matrix constructor");
+                    ok = false;
+                    checkedVectorArity = true;
+                }
             }
         }
         if(const BuiltinSimdVectorInfo* simdVecInfo = FindBuiltinSimdVectorType(baseCallee); simdVecInfo && simdVecInfo->isMixed && arguments.size() == 1u && arguments[0]){

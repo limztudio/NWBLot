@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_ui/toolkit/gpu/renderer_internal.adhd>
+#include <impl/ecs_ui/toolkit/gpu/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -88,16 +89,12 @@ b8 GpuRendererState::createResources(){
     if(!resourcesResult.has_value())
         return false;
     GpuVersion<GpuSharedResources> resources = resourcesResult.value();
-    if(!this.m_activeSceneSubsystems.has_value())
+    if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<UiSubsystem>())
         return false;
-    const auto subsystem = this.m_activeSceneSubsystems.value().findSubsystem<UiSubsystem>();
-    if(!subsystem.has_value())
-        return false;
-    in UiSubsystem ui = subsystem.value();
-    if(!this.loadShader<VertexShader>(ui.vs, s_GpuVertexShaderName, resources.deref().m_vertexShader)
-        || !this.loadShader<PixelShader>(ui.ps, s_GpuPixelShaderName, resources.deref().m_pixelShader)
-        || !this.loadShader<VertexShader>(ui.outputVs, s_GpuOutputVertexShaderName, resources.deref().m_outputVertexShader)
-        || !this.loadShader<PixelShader>(ui.outputPs, s_GpuOutputPixelShaderName, resources.deref().m_outputPixelShader))
+    if(!this.loadShader<VertexShader>(s_VsShader, s_GpuVertexShaderName, resources.deref().m_vertexShader)
+        || !this.loadShader<PixelShader>(s_PsShader, s_GpuPixelShaderName, resources.deref().m_pixelShader)
+        || !this.loadShader<VertexShader>(s_OutputVsShader, s_GpuOutputVertexShaderName, resources.deref().m_outputVertexShader)
+        || !this.loadShader<PixelShader>(s_OutputPsShader, s_GpuOutputPixelShaderName, resources.deref().m_outputPixelShader))
         return false;
     Array<VertexAttributeDesc, s_ShaderUiVertexAttributeCount> attributes;
     attributes[s_ShaderUiVertexPositionLocation].setFormat(Format::RG32_FLOAT).setBufferIndex(s_ShaderUiVertexBufferIndex).setOffset(s_ShaderUiVertexPositionByteOffset).setElementStride(size_of<Vertex>()).setName(s_GpuVertexPositionSemantic);
@@ -111,14 +108,14 @@ b8 GpuRendererState::createResources(){
     if(!inputLayoutResult.has_value())
         return false;
     BindingLayoutDesc paintLayout;
-    paintLayout.setVisibility(ShaderTypeMask::AllGraphics).addItem(BindingLayoutItemPushConstants(0u, size_of<GpuPaintPushConstants>()));
+    paintLayout.setVisibility(ShaderTypeMask::AllGraphics).addItem(BindingLayoutItemPushConstants(0u, size_of<NwbUiPushConstants>()));
     auto layoutResult = device.createBindingLayout(paintLayout);
     if(layoutResult.has_value())
         resources.deref().m_layout = layoutResult.value();
     else
         resources.deref().m_layout.reset();
     BindingLayoutDesc outputLayout;
-    outputLayout.setVisibility(ShaderTypeMask::AllGraphics).addItem(BindingLayoutItemPushConstants(0u, size_of<GpuOutputPushConstants>()));
+    outputLayout.setVisibility(ShaderTypeMask::AllGraphics).addItem(BindingLayoutItemPushConstants(0u, size_of<NwbUiOutputPushConstants>()));
     auto outputLayoutResult = device.createBindingLayout(outputLayout);
     if(outputLayoutResult.has_value())
         resources.deref().m_outputLayout = outputLayoutResult.value();

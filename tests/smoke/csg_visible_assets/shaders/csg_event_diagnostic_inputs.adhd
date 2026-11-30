@@ -1,0 +1,80 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_CSG_EVENT_DIAGNOSTIC_INPUTS_ADHD
+#define NWB_CSG_EVENT_DIAGNOSTIC_INPUTS_ADHD
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/csg/shaders/constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f16 s_ShaderCsgDiagnosticMaxDisplayLevel = 33.0h;
+const u32 s_ShaderCsgDiagnosticExpectedPairEventCount = 2u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbCsgDiagnosticEventBounds(in i32x2u pixel, out u32 eventDataSlot, out u32 eventLayers){
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    eventDataSlot = resources.csgPeelSlots.w;
+    u32 width = 0u;
+    u32 height = 0u;
+    eventLayers = 0u;
+    NwbHeapStorageImage2DArrayUint4(eventDataSlot).GetDimensions(width, height, eventLayers);
+    return pixel.x >= 0 && pixel.y >= 0 && cast<u32>(pixel.x) < width && cast<u32>(pixel.y) < height;
+}
+
+f16 NwbCsgDiagnosticSpanState(in i32x2u pixel){
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    const u32 spanCountSlot = resources.csgSpanSlots.z;
+    const u32x2u spanCounts = NwbHeapStorageImage2DArrayUint2(spanCountSlot).Load(i32x3u(pixel.x, pixel.y, 0));
+    if(spanCounts.x > 0u)
+        return 1.0h;
+    return cast<f16>(spanCounts.y) / s_ShaderCsgDiagnosticMaxDisplayLevel;
+}
+
+b8 NwbCsgDiagnosticReceiverIndex(in i32x2u pixel, out u32 receiverIndex){
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    const u32 peelIdSlot = resources.csgPeelSlots.z;
+    u32 peelWidth = 0u;
+    u32 peelHeight = 0u;
+    u32 peelLayers = 0u;
+    NwbHeapStorageImage2DArrayUint(peelIdSlot).GetDimensions(peelWidth, peelHeight, peelLayers);
+    receiverIndex = s_ShaderCsgInvalidReceiverIndex;
+    if(pixel.x < 0 || pixel.y < 0 || cast<u32>(pixel.x) >= peelWidth || cast<u32>(pixel.y) >= peelHeight)
+        return false;
+
+    u32 selectedPeelId = 0u;
+    [unroll] for(u32 layer = 0u; layer < s_ShaderCsgPeelLayerCount; ++layer){
+        if(layer >= peelLayers)
+            break;
+        selectedPeelId = NwbHeapStorageImage2DArrayUint(peelIdSlot).Load(i32x3u(pixel.x, pixel.y, cast<i32>(layer)));
+        if(selectedPeelId != 0u)
+            break;
+    }
+
+    const u32 receiverBits = selectedPeelId & s_ShaderCsgReceiverIndexMask;
+    if(receiverBits == 0u)
+        receiverIndex = s_ShaderCsgInvalidReceiverIndex;
+    else
+        receiverIndex = receiverBits - 1u;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

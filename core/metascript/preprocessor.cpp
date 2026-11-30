@@ -190,12 +190,12 @@ b8 Preprocessor::FindRawStringClosing(const MStringView text, const usize search
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Preprocessor::Preprocessor(MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, IIncludeResolver* includeResolver, const b8 allowNwbInclude)
+Preprocessor::Preprocessor(MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, IIncludeResolver* includeResolver, const b8 allowNwbInclude, const b8 allowShaderFragmentIncludes)
     : m_arena(arena)
     , m_scratchArena(scratchArena)
     , m_errors(errors)
     , m_macros(0, TransparentStringHash<MString>(), TransparentStringEqual<MString>(), arena)
-    , m_includes(arena, errors, includeResolver, allowNwbInclude)
+    , m_includes(arena, errors, includeResolver, allowNwbInclude, allowShaderFragmentIncludes)
 {
 #if defined(NWB_DEBUG) && NWB_DEBUG
     defineObjectMacro(PreprocessorSemantics::s_DebugConfigMacro, PreprocessorSemantics::s_DefaultDefinedMacroBody);
@@ -605,8 +605,21 @@ b8 Preprocessor::handleDirective(const MStringView directiveLine, const u32 line
         return handleDefine(rest, line);
     if(kind == PreprocessorDirectiveKind::Undef)
         return handleUndef(rest, line);
-    if(kind == PreprocessorDirectiveKind::Include)
+    if(kind == PreprocessorDirectiveKind::Include){
+        if(m_metadataScanMode)
+            return true;
         return m_includes.process(*this, rest, line, depth, currentFileKey, outProcessed);
+    }
+    if(kind == PreprocessorDirectiveKind::Error){
+        if(m_metadataScanMode)
+            return true;
+        const MStringView message = rest.empty() ? MStringView("#error") : rest;
+        m_errors.push_back(ParseError{line, 1u, MString(message.data(), message.size(), m_arena)});
+        return false;
+    }
+
+    if(m_metadataScanMode)
+        return true;
 
     m_errors.push_back(ParseError{line, 1u, MString("unknown preprocessor directive", m_arena)});
     return false;

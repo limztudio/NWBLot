@@ -2,18 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/scene/shaders/binding_slots.adhd>
 #include <impl/ecs_csg/shape_types.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/scene/binding_slots.h>"), cpp_name("NWB_SCENE_SHADING_BUFFER_FLOAT_COUNT")]
-extern const u32 s_ShaderSceneShadingBufferFloatCount;
-
-[cpp_header("<impl/assets/graphics/scene/binding_slots.h>"), cpp_name("NWB_SCENE_LIGHT_RECORD_FLOAT_COUNT")]
-extern const u32 s_ShaderSceneLightRecordFloatCount;
 
 const u32 s_RtInvalidSlot = 0xffffffffu;
 const usize s_SmallInlineIndexCapacity = 32u;

@@ -1,0 +1,28 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderCausticResolveGroupSize = 8u;
+
+const u32 s_ShaderCausticResolveStagePrepareDownsample = 0u;
+const u32 s_ShaderCausticResolveStageWavelet = 1u;
+const u32 s_ShaderCausticResolveStageUpsample = 2u;
+
+const u32 s_ShaderCausticResolveCompiledStageDynamic = 3u;
+const u32 s_ShaderCausticResolveCompiledStageWaveletDirect = 4u;
+const u32 s_ShaderCausticResolveCompiledStageWaveletStepOne = 5u;
+const u32 s_ShaderCausticResolveCompiledStageWaveletStepTwo = 6u;
+
+const u32 s_ShaderCausticAccumulatorChannelCount = 3u;
+const u32 s_ShaderCausticAccumulatorChannelRed = 0u;
+const u32 s_ShaderCausticAccumulatorChannelGreen = 1u;
+const u32 s_ShaderCausticAccumulatorChannelBlue = 2u;
+
+const u32 s_ShaderCausticResolvePassCount = 5u;
+const u32 s_ShaderCausticResolveActivityInvalidSlot = 0xffffffffu;
+
+const u32 s_ShaderCausticResolveLdsMaxStep = 4u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

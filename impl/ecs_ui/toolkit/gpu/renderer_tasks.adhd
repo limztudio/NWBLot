@@ -224,7 +224,7 @@ b8 RecordRasterCommandIr(
     const auto initialPush = TryInitializeGpuPaintPushConstants(geometry, frame.deref().m_resources.deref().m_samplerDescriptor.slot());
     if(!initialPush.has_value())
         return false;
-    GpuPaintPushConstants push = initialPush.value();
+    NwbUiPushConstants push = initialPush.value();
     const Viewport viewport(0.0f, cast<f32>(target.width), 0.0f, cast<f32>(target.height), 0.0f, 1.0f);
     GpuCommandIrRasterStateDesc rasterState;
     rasterState.colorAttachment = payload.color;
@@ -241,7 +241,7 @@ b8 RecordRasterCommandIr(
     rasterState.indexFormat = Format::R32_UINT;
     GpuScissorRect boundScissor = GpuScissorRect();
     PaintBlendMode boundBlendMode = PaintBlendMode::Normal;
-    GpuPaintPushConstants boundPush;
+    NwbUiPushConstants boundPush;
     b8 hasPush = false;
     b8 hasRasterState = false;
     b8 hasDraw = false;
@@ -311,7 +311,7 @@ b8 RecordOutputCommandIr(in GpuOutputTask payload, in GpuTaskRecordContext conte
     const Viewport viewport(0.0f, cast<f32>(target.width), 0.0f, cast<f32>(target.height), 0.0f, 1.0f);
     if(!CaptureOutputState(payload, context, descriptorOwner.value(), viewport, heap, capture))
         return false;
-    const GpuOutputPushConstants push = MakeGpuOutputPushConstants(frame.deref().m_target.deref().m_sampledImage.slot(), frame.deref().m_resources.deref().m_samplerDescriptor.slot(), payload.presentationMode);
+    const NwbUiOutputPushConstants push = MakeGpuOutputPushConstants(frame.deref().m_target.deref().m_sampledImage.slot(), frame.deref().m_resources.deref().m_samplerDescriptor.slot(), payload.presentationMode);
     if(!capture.capturePushValue(context.task, context.packet, context.queue, push))
         return false;
     DrawArguments draw;
@@ -333,7 +333,7 @@ b8 ResolvePaintPushConstants(
     in DrawCommand draw,
     in u32 effectBufferSlot,
     in u32 sampledScratchSlot,
-    mut GpuPaintPushConstants push
+    mut NwbUiPushConstants push
 ){
     u32 textureSlot = s_ShaderUiInvalidHeapSlot;
     u32 sdfSpreadPixels = 0u;
@@ -461,7 +461,7 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
     const auto initialPush = TryInitializeGpuPaintPushConstants(geometry, frame.deref().m_resources.deref().m_samplerDescriptor.slot());
     if(!initialPush.has_value())
         return false;
-    GpuPaintPushConstants push = initialPush.value();
+    NwbUiPushConstants push = initialPush.value();
     mut GpuDescriptorHeap heap = frame.deref().m_resources.deref().graphics().getDevice().getDescriptorHeap();
     const Viewport viewport(0.0f, cast<f32>(target.width), 0.0f, cast<f32>(target.height), 0.0f, 1.0f);
     VertexBufferBinding vertices;
@@ -476,7 +476,7 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
     ;
     GpuScissorRect boundScissor = GpuScissorRect();
     PaintBlendMode boundBlendMode = PaintBlendMode::Normal;
-    GpuPaintPushConstants boundPush;
+    NwbUiPushConstants boundPush;
     b8 hasPush = false;
     b8 heapBound = false;
     const usize commandCount = ResolveGpuPassDrawCommandCount(payload, frame.deref().m_snapshot);
@@ -538,7 +538,7 @@ b8 RecordGpuOutput(in GpuOutputTask payload, mut CommandList commands, in GpuTas
     commands.setGraphicsState(state);
     mut GpuDescriptorHeap heap = frame.deref().m_resources.deref().graphics().getDevice().getDescriptorHeap();
     heap.bindGraphics(commands, payload.pipeline.deref());
-    const GpuOutputPushConstants push = MakeGpuOutputPushConstants(frame.deref().m_target.deref().m_sampledImage.slot(), frame.deref().m_resources.deref().m_samplerDescriptor.slot(), payload.presentationMode);
+    const NwbUiOutputPushConstants push = MakeGpuOutputPushConstants(frame.deref().m_target.deref().m_sampledImage.slot(), frame.deref().m_resources.deref().m_samplerDescriptor.slot(), payload.presentationMode);
     commands.setPushConstants(push);
     DrawArguments draw;
     draw.setVertexCount(s_GpuFullscreenTriangleVertexCount);

@@ -1,0 +1,35 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderAvboitEntityIdChannelBits = 16u;
+const u32 s_ShaderAvboitEntityIdChannelMask = (1u << s_ShaderAvboitEntityIdChannelBits) - 1u;
+const u32 s_ShaderAvboitRefractionFrontBoundaryBit = 1u << s_ShaderAvboitEntityIdChannelBits;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32x2u NwbAvboitPackRefractionIdentity(in u32 entityId, in b8 frontBoundary){
+    u32 boundaryBit = 0u;
+    if(frontBoundary)
+        boundaryBit = s_ShaderAvboitRefractionFrontBoundaryBit;
+    const u32 low = (entityId & s_ShaderAvboitEntityIdChannelMask) | boundaryBit;
+    return f32x2u(cast<f32>(low), cast<f32>(entityId >> s_ShaderAvboitEntityIdChannelBits));
+}
+
+f32x2u NwbAvboitPackRefractionEntityId(in u32 entityId){
+    return NwbAvboitPackRefractionIdentity(entityId, false);
+}
+
+b8 NwbAvboitUnpackRefractionFrontBoundary(in f32x2u channels){
+    return (cast<u32>(channels.x) & s_ShaderAvboitRefractionFrontBoundaryBit) != 0u;
+}
+
+u32 NwbAvboitUnpackRefractionEntityId(in f32x2u channels){
+    return (cast<u32>(channels.x) & s_ShaderAvboitEntityIdChannelMask) | (cast<u32>(channels.y) << s_ShaderAvboitEntityIdChannelBits);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

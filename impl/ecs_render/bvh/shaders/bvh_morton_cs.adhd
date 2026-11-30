@@ -1,0 +1,38 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "bvh_triangle_input.adhd"
+#include "bvh_heap_resources.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderBvhBuildGroupSize, 1, 1)]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    const u32 triangle = dispatchThreadID.x;
+    if(triangle >= g_NwbBvhBuildPushConstants.primitiveCount)
+        return;
+
+    VectorSingle p0 = VectorSingle(0.0f);
+    VectorSingle p1 = VectorSingle(0.0f);
+    VectorSingle p2 = VectorSingle(0.0f);
+    NwbBvhLoadTrianglePositions(triangle, p0, p1, p2);
+
+    const VectorSingle centroid = (p0 + p1 + p2) * (1.0f / 3.0f);
+    const VectorSingle boundsMin = VectorSingle(g_NwbBvhBuildPushConstants.aabbMin, 0.0f);
+    const VectorSingle boundsMax = VectorSingle(g_NwbBvhBuildPushConstants.aabbMax, 0.0f);
+    const VectorSingle minExtent = VectorSingle(s_BvhMortonBoundsExtentMin, s_BvhMortonBoundsExtentMin, s_BvhMortonBoundsExtentMin, 1.0f);
+    const VectorSingle boundsExtent = Max(boundsMax - boundsMin, minExtent);
+    const VectorSingle normalized = VectorSingle(((centroid - boundsMin) / boundsExtent).xyz, 0.0f);
+
+    RWStructuredBuffer<u32, Std430DataLayout> keysBuffer = g_NwbHeapBvhWritableUintBuffers[g_NwbBvhBuildPushConstants.keysHeapSlot];
+    RWStructuredBuffer<u32, Std430DataLayout> payloadBuffer = g_NwbHeapBvhWritableUintBuffers[g_NwbBvhBuildPushConstants.payloadHeapSlot];
+    keysBuffer[triangle] = NwbBvhMorton3D(normalized);
+    payloadBuffer[triangle] = triangle;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

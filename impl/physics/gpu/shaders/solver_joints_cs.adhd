@@ -1,0 +1,65 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "solver_joint_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_GpuWorkgroupSize, 1, 1), shader_opt("maximal")]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    const u32 itemCount = g_NwbPhysicsPushConstants.itemCount;
+    const u32 itemOffset = g_NwbPhysicsPushConstants.itemOffset;
+    const u32 mode = g_NwbPhysicsPushConstants.modeOrSecondaryCount;
+    const u32 flags = g_NwbPhysicsPushConstants.flags;
+    const u32 bodySimSlot = g_NwbPhysicsPushConstants.slots0.x;
+    const u32 bodyStateSlot = g_NwbPhysicsPushConstants.slots0.y;
+    const u32 metaSlot = g_NwbPhysicsPushConstants.slots0.w;
+    const u32 jointSlot = g_NwbPhysicsPushConstants.slots1.x;
+    const u32 outSlot = g_NwbPhysicsPushConstants.slots1.z;
+    const f32 h = g_NwbPhysicsPushConstants.deltaTime;
+
+    const b8 isSerial = (flags & s_GpuSolverFlagSerialLoop) != 0u;
+    if(isSerial){
+        if(dispatchThreadID.x != 0u)
+            return;
+    }
+    else if(dispatchThreadID.x >= itemCount){
+        return;
+    }
+
+    u32 startIdx = dispatchThreadID.x;
+    u32 endIdx = dispatchThreadID.x + 1u;
+    if(isSerial){
+        startIdx = 0u;
+        endIdx = itemCount;
+    }
+    for(u32 k = startIdx; k < endIdx; ++k){
+        const u32 idx = itemOffset + k;
+        if(mode == s_GpuSolverModeRefreshResident){
+            NwbPhysicsRefreshResidentJoint(idx, bodySimSlot, bodyStateSlot, jointSlot, metaSlot);
+        }
+        else if(mode == s_GpuSolverModeExportImpulses){
+            NwbPhysicsExportJointImpulses(idx, jointSlot, outSlot);
+            if((flags & s_GpuSolverFlagHasHitEvents) != 0u){
+                const u32 eventRingSlot = AsUInt(g_NwbPhysicsPushConstants.gravitySpeculative.x);
+                const u32 prepCountersSlot = AsUInt(g_NwbPhysicsPushConstants.gravitySpeculative.y);
+                const u32 maxEvents = AsUInt(g_NwbPhysicsPushConstants.gravitySpeculative.z);
+                NwbPhysicsCheckResidentJointBreak(idx, jointSlot, outSlot, metaSlot, prepCountersSlot, eventRingSlot, maxEvents, g_NwbPhysicsPushConstants.invDeltaTime);
+            }
+        }
+        else if(mode == s_GpuSolverModeWarmStart)
+            NwbPhysicsWarmStartSingleJoint(idx, bodySimSlot, bodyStateSlot, jointSlot, flags);
+        else if(mode == s_GpuSolverModeProject){
+            NwbPhysicsProjectSingleJoint(idx, bodySimSlot, bodyStateSlot, jointSlot);
+        }
+        else
+            NwbPhysicsSolveSingleJoint(idx, mode == s_GpuSolverModeSolveBias, bodySimSlot, bodyStateSlot, jointSlot, h);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

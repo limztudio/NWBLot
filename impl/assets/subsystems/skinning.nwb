@@ -1,6 +1,1 @@
 skinning_subsystem asset;
-
-asset.local_bounds_cs = "engine/graphics/skinned_mesh/local_bounds_cs";
-asset.meshlet_bounds_cs = "engine/graphics/skinned_mesh/meshlet_bounds_cs";
-asset.repack_normals_cs = "engine/graphics/skinned_mesh/repack_normals_cs";
-asset.skinning_cs = "engine/graphics/skinned_mesh/skinning_cs";

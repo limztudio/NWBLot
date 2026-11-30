@@ -1,0 +1,42 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderLightSpaceEventsPerTexel = 16u;
+const u32 s_ShaderLightSpaceEventBytes = 20u;
+const u32 s_ShaderLightSpaceEventInstanceMask = 0x7fffffffu;
+const u32 s_ShaderLightSpaceEventEntering = 0x80000000u;
+const u32 s_ShaderLightSpaceEventTailOffset = 16u;
+const u32 s_ShaderLightSpacePixelWordBytes = 4u;
+const u32 s_ShaderLightSpaceViewRowCount = 4u;
+const u32 s_ShaderLightSpaceViewBytes = 128u;
+const u32 s_ShaderLightSpaceViewRowBytes = 16u;
+const u32 s_ShaderLightSpaceAabbCornerCount = 8u;
+const f32 s_ShaderLightSpaceSpatialDimensionCount = 3.0f;
+const u32 s_ShaderLightSpaceViewOriginOffset = 64u;
+const u32 s_ShaderLightSpaceViewDepthRangeOffset = 80u;
+const u32 s_ShaderLightSpaceViewMapOffset = 96u;
+const u32 s_ShaderLightSpaceViewLightOffset = 112u;
+const u32 s_ShaderLightSpaceCubeFaceCount = 6u;
+const u32 s_ShaderLightSpaceDrawArgumentBytes = 20u;
+const u32 s_ShaderLightSpaceDrawFirstInstanceOffset = 16u;
+const u32 s_ShaderLightSpacePushBytes = 116u;
+const u32 s_ShaderLightSpaceFlagPoint = 1u << 0u;
+const u32 s_ShaderLightSpaceFlagEligible = 1u << 1u;
+const u32 s_ShaderLightSpaceFlagFittedCoverage = 1u << 2u;
+const u32 s_ShaderLightSpaceFlagCompactBlockers = 1u << 3u;
+const u32 s_ShaderLightSpaceFlagCenterBlocker = 1u << 4u;
+const u32 s_ShaderLightSpaceGroupSize = 8u;
+const u32 s_ShaderLightSpaceFallbackGroupSize = 64u;
+const u32 s_ShaderLightSpaceFallbackArgsWords = 4u;
+const u32 s_ShaderLightSpaceFallbackCountOffset = 12u;
+const u32 s_ShaderLightSpaceViewGroupSize = 64u;
+const u32 s_ShaderLightSpaceCullGroupSize = 64u;
+const u32 s_ShaderLightSpaceCullMaxGroupsX = 65535u;
+const u32 s_ShaderLightSpaceMeshletsPerDraw = 32u;
+const u32 s_ShaderLightSpaceShadeGroupSize = 64u;
+const u32 s_ShaderLightSpaceShadeMaxGroupsX = 65535u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

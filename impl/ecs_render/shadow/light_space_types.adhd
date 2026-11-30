@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/shadow/shaders/push_constants.adhd>
 #include <impl/ecs_render/shadow/light_space_settings.adhd>
 
 
@@ -59,39 +60,6 @@ class LightSpaceCsgContextHeader{
     public u32 activeReceiverByteOffset = 0u;
     public u32 activeReceiverCount = 0u;
     public u32 rayFailureFlags = 0u;
-}
-
-[serialize]
-class LightSpaceShadowPush{
-    public u32 viewSlot = 0u;
-    public u32 viewIndex = 0u;
-    public u32 materialContextSlot = 0u;
-    public u32 countsSlot = 0u;
-    public u32 eventsSlot = 0u;
-    public u32 depthSlot = 0u;
-    public u32 instanceIndex = 0u;
-    public u32 instanceCount = 0u;
-    public u32 width = 0u;
-    public u32 height = 0u;
-    public u32 frameIndex = 0u;
-    public u32 sampleCount = 0u;
-    public u32 deferredResourcesSlot = 0u;
-    public u32 outputSlot = 0u;
-    public u32 sceneRootSlot = 0u;
-    public u32 viewCount = 0u;
-    public u32 csgContextSlot = 0u;
-    public u32 csgOpaqueDepthSlot = 0u;
-    public u32 csgFlags = 0u;
-    public u32 receiverFactor = s_ShadowReceiverFactorHalf;
-    public u32 captureDrawCount = 0u;
-    public u32 casterDrawOffset = 0u;
-    public u32 meshletDescSlot = 0u;
-    public u32 meshletBoundsSlot = 0u;
-    public u32 meshletCount = 0u;
-    public u32 receiverViewSlot = 0u;
-    public u32 receiverCsgSampleStateSlot = 0u;
-    public u32 fallbackListSlot = s_LightSpaceInvalidGpuDescriptorSlot;
-    public u32 fallbackArgsSlot = s_LightSpaceInvalidGpuDescriptorSlot;
 }
 
 class LightSpaceShadowStorageCapacity{

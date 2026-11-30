@@ -1,0 +1,97 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "caustic_resolve_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbCausticResolveUpsampleInactive(in i32x2u baseTexel){
+    if(g_NwbCausticResolvePushConstants.activityInputSlot == s_ShaderCausticResolveActivityInvalidSlot)
+        return false;
+    const i32 maxX = cast<i32>(g_NwbCausticResolvePushConstants.halfWidth) - 1;
+    const i32 maxY = cast<i32>(g_NwbCausticResolvePushConstants.halfHeight) - 1;
+    const u32 firstTileX = cast<u32>(Clamp(baseTexel.x, 0, maxX)) / s_ShaderCausticResolveGroupSize;
+    const u32 firstTileY = cast<u32>(Clamp(baseTexel.y, 0, maxY)) / s_ShaderCausticResolveGroupSize;
+    const u32 lastTileX = cast<u32>(Clamp(baseTexel.x + 1, 0, maxX)) / s_ShaderCausticResolveGroupSize;
+    const u32 lastTileY = cast<u32>(Clamp(baseTexel.y + 1, 0, maxY)) / s_ShaderCausticResolveGroupSize;
+    const u32 tilesX = (g_NwbCausticResolvePushConstants.halfWidth + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
+    const ByteAddressBuffer activityInput = NwbHeapRawBufferUniform(g_NwbCausticResolvePushConstants.activityInputSlot);
+    for(u32 y = firstTileY; y <= lastTileY; ++y){
+        for(u32 x = firstTileX; x <= lastTileX; ++x){
+            if(activityInput.Load((y * tilesX + x) * s_CausticResolveActivityWordBytes) != 0u)
+                return false;
+        }
+    }
+    return true;
+}
+
+void NwbCausticResolveUpsampleRun(in u32x3u dispatchThreadID){
+    const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+    if(pixel.x >= g_NwbCausticResolvePushConstants.width || pixel.y >= g_NwbCausticResolvePushConstants.height)
+        return;
+
+    RWTexture2D<f32x4> resolveOutput = NwbCausticResolveOutput();
+    const i32 hw = cast<i32>(g_NwbCausticResolvePushConstants.halfWidth);
+    const i32 hh = cast<i32>(g_NwbCausticResolvePushConstants.halfHeight);
+    const f32 srcX = (cast<f32>(pixel.x) + 0.5f) * 0.5f - 0.5f;
+    const f32 srcY = (cast<f32>(pixel.y) + 0.5f) * 0.5f - 0.5f;
+    const i32x2u baseTexel = i32x2u(cast<i32>(Floor(srcX)), cast<i32>(Floor(srcY)));
+    const f16 lerpFracX = cast<f16>(srcX - cast<f32>(baseTexel.x));
+    const f16 lerpFracY = cast<f16>(srcY - cast<f32>(baseTexel.y));
+    if(NwbCausticResolveUpsampleInactive(baseTexel)){
+        resolveOutput.Store(pixel, f32x4(0.0f, 0.0f, 0.0f, 1.0f));
+        return;
+    }
+
+    const i32 fw = cast<i32>(g_NwbCausticResolvePushConstants.width);
+    const i32 fh = cast<i32>(g_NwbCausticResolvePushConstants.height);
+    const i32x2u fullTexel = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
+    if(NwbHeapSampledImage2D(g_NwbCausticResolvePushConstants.depthSlot).Load(i32x3u(fullTexel.x, fullTexel.y, 0)).x >= s_SceneBackgroundDepth){
+        resolveOutput.Store(pixel, f32x4(0.0f, 0.0f, 0.0f, 1.0f));
+        return;
+    }
+
+    const VectorSingle centerWorld = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtFull(fullTexel));
+    const i32x2u rightFull = i32x2u(Min(fullTexel.x + 1, fw - 1), fullTexel.y);
+    const i32x2u downFull = i32x2u(fullTexel.x, Min(fullTexel.y + 1, fh - 1));
+    const VectorSingle dxWorld = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtFull(rightFull)) - centerWorld;
+    const VectorSingle dyWorld = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtFull(downFull)) - centerWorld;
+    const f32 spacing = Max(Max(Length(dxWorld.xyz), Length(dyWorld.xyz)), s_CausticResolveMinPixelSpacing);
+    const f32 sigmaWorld = spacing * s_CausticResolveUpsampleSigmaScale;
+    const f32 invTwoSigmaWorldSq = 1.0f / (2.0f * sigmaWorld * sigmaWorld);
+    const Texture2D<f32x4> inputColorImage = NwbHeapSampledImage2D(g_NwbCausticResolvePushConstants.inputColorSlot);
+
+    VectorHalf sum = VectorHalf(0.0h);
+    f16 weightSum = 0.0h;
+    [unroll] for(i32 j = 0; j < 2; ++j){
+        f16 wy = lerpFracY;
+        if(j == 0)
+            wy = 1.0h - lerpFracY;
+        [unroll] for(i32 i = 0; i < 2; ++i){
+            const i32x2u tap = i32x2u(Clamp(baseTexel.x + i, 0, hw - 1), Clamp(baseTexel.y + j, 0, hh - 1));
+            if(!NwbCausticResolveValidAtHalf(tap))
+                continue;
+            f16 wx = lerpFracX;
+            if(i == 0)
+                wx = 1.0h - lerpFracX;
+            const f16 bilinearWeight = wx * wy;
+            const VectorSingle d = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(tap)) - centerWorld;
+            const f16 weight = bilinearWeight * cast<f16>(Exp(-Dot(d.xyz, d.xyz) * invTwoSigmaWorldSq));
+            const VectorSingle sampledColor = VectorSingle(inputColorImage.Load(i32x3u(tap.x, tap.y, 0)));
+            const VectorHalf tapColor = VectorHalf(cast<f16>(sampledColor.x), cast<f16>(sampledColor.y), cast<f16>(sampledColor.z), 0.0h);
+            sum += tapColor * weight;
+            weightSum += weight;
+        }
+    }
+    if(weightSum > 0.0h)
+        resolveOutput.Store(pixel, f32x4(cast<f32>(sum.x / weightSum), cast<f32>(sum.y / weightSum), cast<f32>(sum.z / weightSum), 1.0f));
+    else
+        resolveOutput.Store(pixel, f32x4(0.0f, 0.0f, 0.0f, 1.0f));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

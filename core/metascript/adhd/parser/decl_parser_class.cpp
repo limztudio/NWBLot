@@ -36,9 +36,10 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
     SourceSpan explicitArenaSpan{};
     b8 seenExplicitReflect = false;
     SourceSpan explicitReflectSpan{};
+    ExternBindingAttrs extAttrs;
     for(const ParsedAttribute& attr : attributes){
         b8 matchedAttr = false;
-        if(!tryParseExternAttribute(attr, decl->cppExportName, decl->requiredHeader, isExtern, matchedAttr))
+        if(!tryParseExternAttribute(attr, extAttrs, isExtern, matchedAttr))
             return nullptr;
 #define NWB_ADHD_EXPORT_CLASS_FLAG_ATTRIBUTE(attrName, declField) \
         if(!matchedAttr && !isExtern && attr.name == attrName && attr.arguments.empty()){ \
@@ -101,11 +102,24 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             decl->recordAlignment = static_cast<usize>(alignment);
             matchedAttr = true;
         }
+        if(!matchedAttr && attr.name == KeywordSemantics::s_GpuPipeline){
+            if(isExtern || decl->isGpuPipeline || !attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[gpu_pipeline]' takes no arguments and may appear once on an authored class");
+                return nullptr;
+            }
+            decl->isGpuPipeline = true;
+            matchedAttr = true;
+        }
         if(!matchedAttr){
-            m_cursor.error(attr.line, attr.column, "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'");
+            m_cursor.error(attr.line, attr.column, "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'");
             return nullptr;
         }
     }
+    decl->cppExportName = extAttrs.cppExportName;
+    decl->requiredHeader = extAttrs.cppRequiredHeader;
+    decl->slangExportName = extAttrs.slangExportName;
+    decl->slangRequiredHeader = extAttrs.slangRequiredHeader;
+    decl->isSlangExtern = extAttrs.isSlangExtern;
     if(!isExtern){
         if(seenExplicitArena && (!decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty())){
             m_cursor.error(explicitArenaSpan.line, explicitArenaSpan.column, "'arena' attribute is prohibited on 'asset', 'system', 'subsystem', and 'component' classes; arena ownership is decided automatically by the adhd compiler");
@@ -124,6 +138,11 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
 
     if(!parseColonTypeList(decl->implementedInterfaces, "expected implemented interface name after ':'", true))
         return nullptr;
+
+    if(decl->isGpuPipeline && (decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty() || !decl->implementedInterfaces.empty())){
+        m_cursor.error(span.line, span.column, "'[gpu_pipeline]' cannot be combined with other class roles, templates, alignment, or base interfaces");
+        return nullptr;
+    }
 
     if(decl->recordAlignment && (decl->isArenaOwner || !decl->implementedInterfaces.empty() || !decl->subsystemTypeName.empty() || !decl->assetTypeName.empty() || !decl->componentTypeName.empty() || !decl->systemTypeName.empty())){
         m_cursor.error(span.line, span.column, "align is only supported on plain value records");
@@ -229,11 +248,16 @@ b8 DeclParser::parseClassMethodOrOperatorTail(
     method->isImported = classDecl.isImported || isExtern;
     method->isExtern = isExtern;
     method->allowsCppUnwind = isExtern;
-    method->requiredHeader = classDecl.requiredHeader;
     method->span = span;
 
     if(!applyCallableAttributes(attributes, *method))
         return false;
+    method->isSlangExtern = method->isSlangExtern || classDecl.isSlangExtern;
+    method->isCppExternMember = classDecl.isCppExtern();
+    if(method->requiredHeader.empty())
+        method->requiredHeader = classDecl.requiredHeader;
+    if(method->slangRequiredHeader.empty())
+        method->slangRequiredHeader = classDecl.slangRequiredHeader;
     if(method->isReflect){
         if(access == AccessSpecifier::Public){
             m_cursor.error(span.line, span.column, "'reflect' attribute is prohibited on 'public' methods; public methods in reflected classes are reflected automatically");
@@ -310,11 +334,16 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
         dtor->isImported = classDecl.isImported || isMemberExtern;
         dtor->isExtern = isMemberExtern;
         dtor->allowsCppUnwind = isMemberExtern;
-        dtor->requiredHeader = classDecl.requiredHeader;
         dtor->span = span;
 
         if(!applyCallableAttributes(attributes, *dtor))
             return false;
+        dtor->isSlangExtern = dtor->isSlangExtern || classDecl.isSlangExtern;
+        dtor->isCppExternMember = classDecl.isCppExtern();
+        if(dtor->requiredHeader.empty())
+            dtor->requiredHeader = classDecl.requiredHeader;
+        if(dtor->slangRequiredHeader.empty())
+            dtor->slangRequiredHeader = classDecl.slangRequiredHeader;
         if(!initializeDestructorDecl(*dtor, classDecl.name, "expected '(' for destructor"))
             return false;
         if(!parseClassMemberCallableBody(classDecl, *dtor, "expected '{' or ';' after destructor declaration"))
@@ -333,11 +362,16 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
             ctor->isImported = classDecl.isImported || isMemberExtern;
             ctor->isExtern = isMemberExtern;
             ctor->allowsCppUnwind = isMemberExtern;
-            ctor->requiredHeader = classDecl.requiredHeader;
             ctor->span = span;
 
             if(!applyCallableAttributes(attributes, *ctor))
                 return false;
+            ctor->isSlangExtern = ctor->isSlangExtern || classDecl.isSlangExtern;
+            ctor->isCppExternMember = classDecl.isCppExtern();
+            if(ctor->requiredHeader.empty())
+                ctor->requiredHeader = classDecl.requiredHeader;
+            if(ctor->slangRequiredHeader.empty())
+                ctor->slangRequiredHeader = classDecl.slangRequiredHeader;
             if(!initializeConstructorDecl(*ctor, classDecl.name))
                 return false;
             if(!parseClassMemberCallableBody(classDecl, *ctor, "expected '{' or ';' after constructor declaration"))
@@ -443,9 +477,23 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
 #include "../export_keywords.h"
 #undef NWB_ADHD_EXPORT_FIELD_ATTRIBUTE
         if(!matchedAttr){
-            m_cursor.error(attr.line, attr.column, "unsupported attribute on field; expected 'transient' or 'reflect'");
+            const char* ioErr = nullptr;
+            if(TryParseShaderIoAttribute(attr, !isMemberStatic, field->shaderSemantic, field->vkLocationText, field->hasVkLocation, field->shaderInterpolationMask, field->isRowMajor, ioErr)){
+                matchedAttr = true;
+            }
+            else if(ioErr){
+                m_cursor.error(attr.line, attr.column, ioErr);
+                return false;
+            }
+        }
+        if(!matchedAttr){
+            m_cursor.error(attr.line, attr.column, "unsupported attribute on field; expected 'transient', 'reflect', 'semantic(\"...\")', 'vk_location(...)', 'row_major', or interpolation qualifier");
             return false;
         }
+    }
+    if((!field->shaderSemantic.empty() || field->hasVkLocation || field->isRowMajor || field->shaderInterpolationMask != 0u) && (field->isReflect || field->isTransient)){
+        m_cursor.error(span.line, span.column, "shader field attributes ('semantic', 'vk_location', 'row_major', interpolation qualifiers) cannot be combined with 'reflect' or 'transient'");
+        return false;
     }
     if(field->isReflect && field->access == AccessSpecifier::Public){
         m_cursor.error(span.line, span.column, "'reflect' attribute is prohibited on 'public' fields; public fields in reflected classes are reflected automatically");

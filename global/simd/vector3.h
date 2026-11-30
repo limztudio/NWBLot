@@ -250,6 +250,16 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDouble3ClampLength
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL Vector3Reflect(SIMDVectorSingle incident, SIMDVectorSingle normal)noexcept{
+    const SIMDVectorSingle d = Vector3Dot(incident, normal);
+    return VectorSubtract(incident, VectorMultiply(VectorAdd(d, d), normal));
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDouble3Reflect(SIMDVectorDouble incident, SIMDVectorDouble normal)noexcept{
+    const SIMDVectorDouble d = VectorDouble3Dot(incident, normal);
+    return VectorDoubleSubtract(incident, VectorDoubleMultiply(VectorDoubleAdd(d, d), normal));
+}
+
 FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL Vector3RefractV(SIMDVectorSingle incident, SIMDVectorSingle normal, SIMDVectorSingle refractionIndex)noexcept{
     return SIMDVectorDetail::RefractV(incident, normal, refractionIndex, Vector3Dot(incident, normal));
 }

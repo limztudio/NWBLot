@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/reflection/shaders/depth_constants.adhd>
 #include <loader/project_entry.adhd>
 #include <loader/runtime_constants.adhd>
 #include "reflection_suite_scenes.adhd"
@@ -11,9 +12,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/reflection/depth_constants.h>"), cpp_name("NWB_REFLECTION_MAX_DEPTH_MIPS")]
-extern const u32 s_ReflectionMaxDepthMipsCap;
 
 const u64 s_ReflectionCpuTimingPrepPresentations = 64u;
 const u32 s_ReflectionCpuTimingMinPositiveIntervals = 11u;
@@ -44,7 +42,7 @@ class ReflectionTimingRenderPass{
         u32 mipCount = 0u;
         for(u32 extent = Max(width, height); extent > 0u; extent >>= 1u)
             ++mipCount;
-        if(width == 0u || height == 0u || mipCount > s_ReflectionMaxDepthMipsCap){
+        if(width == 0u || height == 0u || mipCount > s_ShaderReflectionMaxDepthMips){
             error("ReflectionSmokeProject: invalid extent for depth timing capacity");
             return false;
         }

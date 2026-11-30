@@ -11,6 +11,7 @@
 #include "callable_argument_checker.h"
 
 #include "borrow_lifetime_analyzer.h"
+#include "gpu_partition_analyzer.h"
 #include "lambda_capture_analyzer.h"
 #include "last_use_move_analyzer.h"
 #include "type_layout_analyzer.h"
@@ -20,6 +21,324 @@
 
 
 NWB_ADHD_BEGIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+namespace __hidden_adhd_adhd_stmt{
+
+
+struct GpuForCaptureInfo{
+    const ScopedVarInfo* outerVar = nullptr;
+    b8 mutated = false;
+};
+
+[[nodiscard]] b8 IsCompoundOrAssignOp(const TokenType::Enum op)noexcept{
+    switch(op){
+    case TokenType::Equal:
+    case TokenType::PlusEqual:
+    case TokenType::MinusEqual:
+    case TokenType::StarEqual:
+    case TokenType::SlashEqual:
+    case TokenType::PercentEqual:
+    case TokenType::AmpersandEqual:
+    case TokenType::PipeEqual:
+    case TokenType::CaretEqual:
+    case TokenType::LessLessEqual:
+    case TokenType::GreaterGreaterEqual:
+        return true;
+    default:
+        return false;
+    }
+}
+
+[[nodiscard]] const Expr* ExtractRootIdent(const Expr* e)noexcept{
+    while(e && (e->kind == ExprKind::MemberAccess || e->kind == ExprKind::Index))
+        e = e->lhs;
+    return (e && e->kind == ExprKind::Identifier) ? e : nullptr;
+}
+
+class GpuForCaptureCollector final{
+public:
+    GpuForCaptureCollector(
+        MetaArena& arena,
+        const SymbolTable& symbols,
+        const Span<const ScopedVarInfo> outerScope,
+        MStringView indexName,
+        MVector<GpuForCaptureInfo>& outCaptures
+    )noexcept
+        : m_symbols(symbols)
+        , m_outerScope(outerScope)
+        , m_captures(outCaptures)
+        , m_localNames(arena)
+    {
+        if(!indexName.empty())
+            m_localNames.push_back(indexName);
+    }
+
+    b8 sawThisCapture = false;
+    SourceSpan firstThisSpan{};
+    b8 sawNestedGpuFor = false;
+    SourceSpan nestedGpuForSpan{};
+
+    void scanStmtList(const Span<Stmt* const> stmts){
+        const usize savedLocals = m_localNames.size();
+        for(const Stmt* s : stmts){
+            if(s)
+                scanStmt(*s);
+        }
+        while(m_localNames.size() > savedLocals)
+            m_localNames.pop_back();
+    }
+
+    void scanStmt(const Stmt& stmt){
+        switch(stmt.kind){
+        case StmtKind::GpuFor:
+            if(!sawNestedGpuFor){
+                sawNestedGpuFor = true;
+                nestedGpuForSpan = stmt.span;
+            }
+            return;
+        case StmtKind::VarDecl:
+            if(stmt.expr)
+                scanExpr(*stmt.expr, false);
+            for(const Expr* a : stmt.arguments){
+                if(a)
+                    scanExpr(*a, false);
+            }
+            if(!stmt.name.empty() && !ContainsStringView(m_localNames, stmt.name))
+                m_localNames.push_back(stmt.name);
+            return;
+        case StmtKind::Block:
+        case StmtKind::ParallelBlock:
+            scanStmtList(stmt.statements);
+            return;
+        case StmtKind::ExprStmt:
+        case StmtKind::ParallelCall:
+        case StmtKind::Return:
+            if(stmt.expr)
+                scanExpr(*stmt.expr, false);
+            return;
+        case StmtKind::If:
+            if(stmt.condition)
+                scanExpr(*stmt.condition, false);
+            scanStmtList(stmt.statements);
+            scanStmtList(stmt.elseStatements);
+            return;
+        case StmtKind::Switch:
+            if(stmt.expr)
+                scanExpr(*stmt.expr, false);
+            for(const SwitchCase& sc : stmt.switchCases){
+                if(sc.matchExpr)
+                    scanExpr(*sc.matchExpr, false);
+                scanStmtList(sc.statements);
+            }
+            return;
+        case StmtKind::ForRange:
+        case StmtKind::ParallelForRange:{
+            const usize savedLocals = m_localNames.size();
+            if(stmt.expr)
+                scanExpr(*stmt.expr, false);
+            if(!stmt.name.empty() && !ContainsStringView(m_localNames, stmt.name))
+                m_localNames.push_back(stmt.name);
+            scanStmtList(stmt.statements);
+            while(m_localNames.size() > savedLocals)
+                m_localNames.pop_back();
+            return;
+        }
+        case StmtKind::ForIndex:
+        case StmtKind::ParallelForIndex:{
+            const usize savedLocals = m_localNames.size();
+            if(stmt.initStmt)
+                scanStmt(*stmt.initStmt);
+            if(stmt.condition)
+                scanExpr(*stmt.condition, false);
+            if(stmt.stepExpr)
+                scanExpr(*stmt.stepExpr, false);
+            scanStmtList(stmt.statements);
+            while(m_localNames.size() > savedLocals)
+                m_localNames.pop_back();
+            return;
+        }
+        case StmtKind::While:
+        case StmtKind::DoWhile:
+            if(stmt.condition)
+                scanExpr(*stmt.condition, false);
+            scanStmtList(stmt.statements);
+            return;
+        case StmtKind::Diagnostic:
+            for(const Expr* a : stmt.arguments){
+                if(a)
+                    scanExpr(*a, false);
+            }
+            return;
+        default:
+            return;
+        }
+    }
+
+    void scanExpr(const Expr& expr, const b8 isMutatedUse){
+        switch(expr.kind){
+        case ExprKind::ThisMember:
+            if(!sawThisCapture){
+                sawThisCapture = true;
+                firstThisSpan = expr.span;
+            }
+            return;
+        case ExprKind::Identifier:
+            if(KeywordSemantics::IsThisKeyword(expr.text)){
+                if(!sawThisCapture){
+                    sawThisCapture = true;
+                    firstThisSpan = expr.span;
+                }
+                return;
+            }
+            recordCapture(expr.text, isMutatedUse);
+            return;
+        case ExprKind::MemberAccess:
+            if(expr.lhs)
+                scanExpr(*expr.lhs, isMutatedUse);
+            return;
+        case ExprKind::Index:
+            if(expr.lhs)
+                scanExpr(*expr.lhs, isMutatedUse);
+            if(expr.rhs)
+                scanExpr(*expr.rhs, false);
+            return;
+        case ExprKind::Unary:{
+            const b8 incDec = (expr.op == TokenType::PlusPlus || expr.op == TokenType::MinusMinus);
+            if(expr.lhs)
+                scanExpr(*expr.lhs, isMutatedUse || incDec);
+            return;
+        }
+        case ExprKind::Binary:
+            if(IsCompoundOrAssignOp(expr.op)){
+                if(expr.lhs)
+                    scanExpr(*expr.lhs, true);
+                if(expr.rhs)
+                    scanExpr(*expr.rhs, false);
+            }
+            else{
+                if(expr.lhs)
+                    scanExpr(*expr.lhs, false);
+                if(expr.rhs)
+                    scanExpr(*expr.rhs, false);
+            }
+            return;
+        case ExprKind::Cast:
+        case ExprKind::BitCast:
+            if(expr.lhs)
+                scanExpr(*expr.lhs, false);
+            return;
+        case ExprKind::Call:{
+            const MethodDecl* freeCallee = nullptr;
+            if(expr.lhs){
+                if(expr.lhs->kind == ExprKind::Identifier){
+                    const usize argCount = expr.arguments.size();
+                    freeCallee = m_symbols.findFreeFunction(expr.lhs->text, &argCount);
+                    if(!freeCallee && FindOuterVar(expr.lhs->text))
+                        scanExpr(*expr.lhs, false);
+                }
+                else{
+                    scanExpr(*expr.lhs, false);
+                }
+            }
+            for(usize ai = 0u; ai < expr.arguments.size(); ++ai){
+                const Expr* arg = expr.arguments[ai];
+                if(!arg)
+                    continue;
+                b8 argMut = arg->isMutArg;
+                if(freeCallee && ai < freeCallee->params.size()){
+                    const ParamPassingMode::Enum pm = freeCallee->params[ai].mode;
+                    if(pm == ParamPassingMode::Mut || pm == ParamPassingMode::Out)
+                        argMut = true;
+                }
+                scanExpr(*arg, argMut);
+            }
+            return;
+        }
+        case ExprKind::Lambda:{
+            const usize savedLocals = m_localNames.size();
+            for(const ParamDecl& p : expr.lambdaParams){
+                if(!p.name.empty() && !ContainsStringView(m_localNames, p.name))
+                    m_localNames.push_back(p.name);
+            }
+            scanStmtList(expr.lambdaBody);
+            while(m_localNames.size() > savedLocals)
+                m_localNames.pop_back();
+            return;
+        }
+        default:
+            return;
+        }
+    }
+
+private:
+    [[nodiscard]] const ScopedVarInfo* FindOuterVar(const MStringView name)const noexcept{
+        for(usize i = m_outerScope.size(); i > 0u; --i){
+            if(m_outerScope[i - 1u].name == name)
+                return &m_outerScope[i - 1u];
+        }
+        return nullptr;
+    }
+
+    void recordCapture(const MStringView name, const b8 mutated){
+        if(name.empty() || ContainsStringView(m_localNames, name))
+            return;
+        const ScopedVarInfo* outer = FindOuterVar(name);
+        if(!outer)
+            return;
+        for(GpuForCaptureInfo& existing : m_captures){
+            if(existing.outerVar && existing.outerVar->name == name){
+                existing.mutated |= mutated;
+                return;
+            }
+        }
+        m_captures.push_back(GpuForCaptureInfo{ outer, mutated });
+    }
+
+private:
+    const SymbolTable& m_symbols;
+    Span<const ScopedVarInfo> m_outerScope;
+    MVector<GpuForCaptureInfo>& m_captures;
+    MVector<MStringView> m_localNames;
+};
+
+void AppendUnsignedDec(MString& out, u32 val){
+    char buf[16];
+    usize len = 0u;
+    do{
+        buf[len++] = static_cast<char>('0' + (val % 10u));
+        val /= 10u;
+    }while(val > 0u);
+    while(len > 0u)
+        out.push_back(buf[--len]);
+}
+
+[[nodiscard]] MString BuildGpuForKernelName(MetaArena& arena, const ClassDecl* ownerClass, const MethodDecl& method, const SourceSpan span, const u32 seq){
+    MString out(arena);
+    out.reserve(64u);
+    out.append("GpuFor_");
+    if(ownerClass && !ownerClass->name.empty()){
+        out.append(ownerClass->name.data(), ownerClass->name.size());
+        out.push_back('_');
+    }
+    if(!method.name.empty())
+        out.append(method.name.data(), method.name.size());
+    else
+        out.append("Fn");
+    out.append("_L");
+    AppendUnsignedDec(out, span.line);
+    out.append("_C");
+    AppendUnsignedDec(out, span.column);
+    out.push_back('_');
+    AppendUnsignedDec(out, seq);
+    return out;
+}
+
+
+};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -62,8 +381,11 @@ b8 TypeChecker::checkMethodBody(ClassDecl* ownerClass, MethodDecl& method, MVect
         scope.push_back(info);
     }
 
+    const b8 savedGpuCtx = m_inGpuContext;
+    m_inGpuContext = SymbolTable::IsShaderEntrypoint(method) || (ownerClass != nullptr && ownerClass->isGpuPipeline);
     if(!checkStatementList(ownerClass, method, method.body, scope, errors))
         ok = false;
+    m_inGpuContext = savedGpuCtx;
     if(!method.isConstructor && !method.isDestructor && !IsVoidTypeRef(m_symbols.unwrapTypeAlias(method.returnType))){
         if(!StatementsContainReturn(method.body)){
             reportError(errors, method.span, "non-void function or method must contain a 'return' statement");
@@ -201,6 +523,9 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             reportError(errors, stmt.span, "'continue' cannot be used outside of a sequential loop");
             ok = false;
         }
+        break;
+    }
+    case StmtKind::Discard:{
         break;
     }
     case StmtKind::ParallelCall:{
@@ -387,7 +712,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             reportError(errors, stmt.span, "duplicate variable or parameter name in scope");
             ok = false;
         }
-        if(stmt.expr && !checkExpr(ownerClass, scope, stmt.rangeMode == ParamPassingMode::Mut, method, *stmt.expr, errors))
+        if(stmt.expr && !checkExpr(ownerClass, scope, stmt.rangeMode == ParamPassingMode::Mut || stmt.rangeMode == ParamPassingMode::Out, method, *stmt.expr, errors))
             ok = false;
         const TypeRef* elemTypeRef = nullptr;
         MStringView resolvedElemName;
@@ -522,6 +847,259 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         if(!checkStatementList(ownerClass, method, stmt.statements, scope, errors))
             ok = false;
         --m_loopDepth;
+        break;
+    }
+    case StmtKind::GpuFor:{
+        if(m_inGpuContext){
+            reportError(errors, stmt.span, "cannot launch 'gpu_for' from inside a GPU kernel or shader");
+            ok = false;
+            break;
+        }
+        if(!m_activeUnit || !stmt.gpuCommandExpr){
+            ok = false;
+            break;
+        }
+        if(!checkExpr(ownerClass, scope, true, method, *stmt.gpuCommandExpr, errors))
+            ok = false;
+
+        const Stmt* initStmt = stmt.initStmt;
+        const MStringView idxName = initStmt ? initStmt->name : MStringView{};
+        if(!initStmt || initStmt->kind != StmtKind::VarDecl || idxName.empty() || !initStmt->varType || !initStmt->expr){
+            reportError(errors, stmt.span, "'gpu_for' requires a canonical loop initializer ('u32 i = 0u; i < count; ++i')");
+            ok = false;
+            break;
+        }
+        if(FindScopedVar(scope, idxName)){
+            reportError(errors, initStmt->span, "duplicate variable or parameter name in scope");
+            ok = false;
+        }
+        if(initStmt->expr && !checkExpr(ownerClass, scope, false, method, *initStmt->expr, errors))
+            ok = false;
+        i64 initConstVal = -1;
+        if(!TryEvaluateExprConstant(initStmt->expr, m_symbols, 0u, nullptr, initConstVal) || initConstVal != 0){
+            reportError(errors, initStmt->expr->span, "'gpu_for' loop index must initialize to 0");
+            ok = false;
+        }
+
+        TypeRef* idxTypeRef = initStmt->varType;
+        if(idxTypeRef->isAuto){
+            const TypeRef* deduced = inferExprTypeRef(ownerClass, &method, *initStmt->expr, scope);
+            if(deduced){
+                idxTypeRef = const_cast<TypeRef*>(deduced);
+            }
+            else{
+                idxTypeRef = AllocateAstNode<TypeRef>(m_arena);
+                idxTypeRef->name = BuiltinTypeSemantics::UInt32ScalarTypeName();
+                idxTypeRef->span = initStmt->span;
+            }
+        }
+        else if(!checkTypeRef(*idxTypeRef, ownerClass, &method, errors)){
+            ok = false;
+        }
+        const TypeRef* idxUnwrapped = m_symbols.unwrapTypeAlias(idxTypeRef);
+        const MStringView idxBase = m_symbols.resolveBaseTypeName(idxUnwrapped ? idxUnwrapped->name : idxTypeRef->name);
+        if(!idxBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(idxBase)){
+            reportError(errors, initStmt->span, "'gpu_for' loop variable must have an integer scalar type");
+            ok = false;
+        }
+
+        const b8 validCond = stmt.condition
+            && stmt.condition->kind == ExprKind::Binary
+            && stmt.condition->op == TokenType::Less
+            && stmt.condition->lhs != nullptr
+            && stmt.condition->lhs->kind == ExprKind::Identifier
+            && stmt.condition->lhs->text == idxName
+            && stmt.condition->rhs != nullptr;
+        if(!validCond){
+            reportError(errors, stmt.condition ? stmt.condition->span : stmt.span, "'gpu_for' condition must be '<index> < <count>'");
+            ok = false;
+        }
+        else{
+            stmt.expr = stmt.condition->rhs;
+            if(!checkExpr(ownerClass, scope, false, method, *stmt.expr, errors))
+                ok = false;
+            const MStringView cntBase = inferExprBaseType(ownerClass, &method, *stmt.expr, scope);
+            if(!cntBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(cntBase)){
+                reportError(errors, stmt.expr->span, "'gpu_for' bound must be an integer scalar");
+                ok = false;
+            }
+        }
+
+        const b8 validStep = stmt.stepExpr
+            && stmt.stepExpr->kind == ExprKind::Unary
+            && stmt.stepExpr->op == TokenType::PlusPlus
+            && stmt.stepExpr->lhs != nullptr
+            && stmt.stepExpr->lhs->kind == ExprKind::Identifier
+            && stmt.stepExpr->lhs->text == idxName;
+        if(!validStep){
+            reportError(errors, stmt.stepExpr ? stmt.stepExpr->span : stmt.span, "'gpu_for' step must be '++<index>' or '<index>++'");
+            ok = false;
+        }
+
+        if(stmt.hasGpuNumThreads){
+            for(usize di = 0u; di < 3u; ++di){
+                if(stmt.gpuNumThreads[di] == "0"){
+                    reportError(errors, stmt.span, "'[numthreads(...)]' on 'gpu_for' requires dimensions >= 1");
+                    ok = false;
+                    break;
+                }
+            }
+        }
+
+        MVector<__hidden_adhd_adhd_stmt::GpuForCaptureInfo> captures(m_arena);
+        __hidden_adhd_adhd_stmt::GpuForCaptureCollector collector(m_arena, m_symbols, scope, idxName, captures);
+        collector.scanStmtList(stmt.statements);
+        if(collector.sawThisCapture){
+            reportError(errors, collector.firstThisSpan, "'gpu_for' cannot capture 'this' or class fields directly; copy values or 'GpuSpan<T>' into local variables first");
+            ok = false;
+        }
+        if(collector.sawNestedGpuFor){
+            reportError(errors, collector.nestedGpuForSpan, "nested 'gpu_for' is not supported");
+            ok = false;
+        }
+
+        MVector<ScopedVarInfo> gpuScope(m_arena);
+        ScopedVarInfo idxVar;
+        idxVar.name = idxName;
+        idxVar.type = idxTypeRef;
+        idxVar.inferredTypeName = idxBase;
+        idxVar.isConst = true;
+        gpuScope.push_back(idxVar);
+
+        MethodDecl* kernel = AllocateAstNode<MethodDecl>(m_arena);
+        const MString kernelNameStr = __hidden_adhd_adhd_stmt::BuildGpuForKernelName(m_arena, ownerClass, method, stmt.span, m_gpuForCounter++);
+        kernel->name = InternArenaString(m_arena, MStringView(kernelNameStr.data(), kernelNameStr.size()));
+        kernel->span = stmt.span;
+        kernel->hasBody = true;
+        kernel->isGpuKernel = true;
+        kernel->gpuKernelDim = 1u;
+        kernel->shaderStage = "compute";
+        kernel->hasNumThreads = true;
+        kernel->numThreads = stmt.gpuNumThreads;
+        kernel->isGpuReachable = true;
+        kernel->isGpuOnly = true;
+        kernel->returnType = AllocateAstNode<TypeRef>(m_arena);
+        kernel->returnType->name = BuiltinTypeSemantics::VoidTypeName();
+        kernel->returnType->span = stmt.span;
+
+        stmt.arguments.clear();
+        for(const __hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap : captures){
+            if(!cap.outerVar)
+                continue;
+            const MStringView capBase = resolveScopedVarBaseType(*cap.outerVar);
+            TypeRef* capType = cap.outerVar->type;
+            if(!capType && !capBase.empty()){
+                capType = AllocateAstNode<TypeRef>(m_arena);
+                capType->name = capBase;
+                capType->span = stmt.span;
+            }
+            if(!capType){
+                reportError(errors, stmt.span, "cannot deduce captured variable type in 'gpu_for'");
+                ok = false;
+                continue;
+            }
+
+            ParamPassingMode::Enum capMode = ParamPassingMode::In;
+            if(capBase == "GpuSpan"){
+                if(cap.mutated){
+                    if(cap.outerVar->isConst || cap.outerVar->mode == ParamPassingMode::In){
+                        reportError(errors, stmt.span, "cannot mutate read-only 'GpuSpan<T>' inside 'gpu_for'");
+                        ok = false;
+                    }
+                    else{
+                        capMode = ParamPassingMode::Mut;
+                    }
+                }
+            }
+            else if(cap.mutated){
+                reportError(errors, stmt.span, "'gpu_for' cannot mutate captured CPU variable; write results to a 'GpuSpan<T>'");
+                ok = false;
+            }
+
+            MStringView paramErr;
+            if(!GpuPartitionAnalyzer::IsValidGpuKernelParam(*capType, capMode, m_symbols, paramErr)){
+                reportError(errors, stmt.span, paramErr);
+                ok = false;
+            }
+
+            ParamDecl kp;
+            kp.mode = capMode;
+            kp.type = capType;
+            kp.name = cap.outerVar->name;
+            kp.span = stmt.span;
+            kernel->params.push_back(kp);
+
+            ScopedVarInfo gvar;
+            gvar.name = cap.outerVar->name;
+            gvar.type = capType;
+            gvar.inferredTypeName = capBase;
+            gvar.mode = capMode;
+            gvar.isConst = (capMode == ParamPassingMode::In);
+            gvar.isParam = true;
+            gpuScope.push_back(gvar);
+
+            Expr* passArg = AllocateAstNode<Expr>(m_arena);
+            passArg->kind = ExprKind::Identifier;
+            passArg->text = cap.outerVar->name;
+            passArg->span = stmt.span;
+            passArg->isMutArg = (capMode == ParamPassingMode::Mut);
+            if(!checkExpr(ownerClass, scope, passArg->isMutArg, method, *passArg, errors))
+                ok = false;
+            stmt.arguments.push_back(passArg);
+        }
+
+        const b8 savedGpu = m_inGpuContext;
+        const u32 savedLoop = m_loopDepth;
+        const u32 savedSwitch = m_switchDepth;
+        const b8 savedInLambda = m_inLambda;
+        m_inGpuContext = true;
+        m_loopDepth = 0u;
+        m_switchDepth = 0u;
+        m_inLambda = false;
+        if(!checkStatementList(nullptr, *kernel, stmt.statements, gpuScope, errors))
+            ok = false;
+        m_inLambda = savedInLambda;
+        m_switchDepth = savedSwitch;
+        m_loopDepth = savedLoop;
+        m_inGpuContext = savedGpu;
+
+        Expr* gpuIdxIdent = AllocateAstNode<Expr>(m_arena);
+        gpuIdxIdent->kind = ExprKind::Identifier;
+        gpuIdxIdent->text = "GpuIndex";
+        gpuIdxIdent->span = initStmt->span;
+
+        Expr* gpuIdxCall = AllocateAstNode<Expr>(m_arena);
+        gpuIdxCall->kind = ExprKind::Call;
+        gpuIdxCall->lhs = gpuIdxIdent;
+        gpuIdxCall->isBuiltinCall = true;
+        gpuIdxCall->span = initStmt->span;
+
+        Expr* idxInitExpr = gpuIdxCall;
+        if(idxBase != BuiltinTypeSemantics::UInt32ScalarTypeName()){
+            Expr* castExpr = AllocateAstNode<Expr>(m_arena);
+            castExpr->kind = ExprKind::Cast;
+            castExpr->targetType = idxTypeRef;
+            castExpr->lhs = gpuIdxCall;
+            castExpr->span = initStmt->span;
+            idxInitExpr = castExpr;
+        }
+
+        Stmt* idxDecl = AllocateAstNode<Stmt>(m_arena);
+        idxDecl->kind = StmtKind::VarDecl;
+        idxDecl->isConst = true;
+        idxDecl->varType = idxTypeRef;
+        idxDecl->name = idxName;
+        idxDecl->expr = idxInitExpr;
+        idxDecl->span = initStmt->span;
+
+        kernel->body.push_back(idxDecl);
+        for(Stmt* bodyStmt : stmt.statements){
+            if(bodyStmt)
+                kernel->body.push_back(bodyStmt);
+        }
+
+        stmt.synthesizedGpuKernel = kernel;
+        m_synthesizedGpuKernels.push_back(kernel);
         break;
     }
     case StmtKind::Diagnostic:{

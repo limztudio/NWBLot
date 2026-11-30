@@ -1,0 +1,60 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if defined(NWB_CSG_EVAL_SHAPE_ID)
+#define NWB_CSG_HAS_SHAPE_ID_SPHERE 1
+const u32 s_NwbCsgSphereShapeId = NWB_CSG_EVAL_SHAPE_ID;
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 NwbCsgSphereDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter){
+    const VectorSingle p3 = VectorSingle(shapePosition.xyz, 0.0f);
+    return Length(p3.xyz) - cutter.parameter0.x;
+}
+
+VectorSingle NwbCsgSphereNormal(in VectorSingle shapePosition){
+    return NwbCsgNormalizeOr(VectorSingle(shapePosition.xyz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+}
+
+NwbCsgSample NwbEvalCsgSphereShape(in VectorSingle shapePosition, in NwbCsgCutter cutter){
+    NwbCsgSample sample;
+    sample.distance = NwbCsgSphereDistance(shapePosition, cutter);
+    sample.normal = NwbCsgSphereNormal(shapePosition).xyz;
+    return sample;
+}
+
+#if defined(NWB_CSG_ENABLE_SHAPE_EVAL_CHAIN)
+#if defined(NWB_CSG_SHAPE_EVAL_CHAIN)
+#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NWB_CSG_SHAPE_EVAL_CHAIN
+#else
+#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NwbTryEvalProjectCsgShape
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbTryEvalCsgSphereShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample){
+    if(shapeType == NWB_CSG_EVAL_SHAPE_ID){
+        outSample = NwbEvalCsgSphereShape(shapePosition, cutter);
+        return true;
+    }
+    return NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN(shapeType, shapePosition, cutter, outSample);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#undef NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN
+#undef NWB_CSG_SHAPE_EVAL_CHAIN
+#define NWB_CSG_SHAPE_EVAL_CHAIN NwbTryEvalCsgSphereShape
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

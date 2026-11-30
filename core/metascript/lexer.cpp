@@ -359,13 +359,18 @@ Token Lexer::readNumber()noexcept{
             Optional<Token> errorToken;
             if(!consumeExponentAndTrailingSeparator(errorToken))
                 return *errorToken;
+            b8 isHalf = false;
             if(!isAtEnd() && (peek() == 'f' || peek() == 'F')){
                 isFloat = true;
                 advance();
             }
+            else if(!isAtEnd() && (peek() == 'h' || peek() == 'H')){
+                isHalf = true;
+                advance();
+            }
             if(!isAtEnd() && (IsAsciiIdentifierChar(peek()) || peek() == '.'))
                 return consumeInvalidSuffix(MStringView("invalid suffix on hexadecimal integer literal"));
-            return makeNumberToken(isFloat ? TokenType::FloatLiteral : TokenType::DoubleLiteral);
+            return makeNumberToken(isFloat ? TokenType::FloatLiteral : (isHalf ? TokenType::HalfLiteral : TokenType::DoubleLiteral));
         }
         if(isDouble)
             return consumeInvalidSuffix(MStringView("invalid suffix on hexadecimal integer literal"));
@@ -383,7 +388,7 @@ Token Lexer::readNumber()noexcept{
 
     if(!isAtEnd() && peek() == '.'){
         const MChar afterDot = peekNext();
-        const b8 isTrailingFloatSuffix = (afterDot == 'f' || afterDot == 'F') && !IsAsciiIdentifierChar(peekAt(2u));
+        const b8 isTrailingFloatSuffix = (afterDot == 'f' || afterDot == 'F' || afterDot == 'h' || afterDot == 'H') && !IsAsciiIdentifierChar(peekAt(2u));
         const b8 isTrailingExponent = (afterDot == 'e' || afterDot == 'E') && (IsAsciiDigit(peekAt(2u)) || ((peekAt(2u) == '+' || peekAt(2u) == '-') && IsAsciiDigit(peekAt(3u))));
         const b8 isBareTrailingDot = afterDot != '.' && !IsAsciiIdentifierStart(afterDot);
         if(IsAsciiDigit(afterDot) || isTrailingFloatSuffix || isTrailingExponent || isBareTrailingDot){
@@ -404,8 +409,13 @@ Token Lexer::readNumber()noexcept{
         return makeErrorToken(MStringView("invalid digit separator in numeric literal"), startLine, startColumn);
     }
 
+    b8 isHalf = false;
     if(isDouble && !isAtEnd() && (peek() == 'f' || peek() == 'F')){
         isFloat = true;
+        advance();
+    }
+    else if(isDouble && !isAtEnd() && (peek() == 'h' || peek() == 'H')){
+        isHalf = true;
         advance();
     }
     else if(!isDouble){
@@ -416,7 +426,7 @@ Token Lexer::readNumber()noexcept{
     if(!isAtEnd() && (IsAsciiIdentifierChar(peek()) || (isDouble && peek() == '.' && IsAsciiDigit(peekNext()))))
         return consumeInvalidSuffix(MStringView("invalid suffix on numeric literal"));
 
-    return makeNumberToken(isFloat ? TokenType::FloatLiteral : (isDouble ? TokenType::DoubleLiteral : TokenType::IntegerLiteral));
+    return makeNumberToken(isFloat ? TokenType::FloatLiteral : (isHalf ? TokenType::HalfLiteral : (isDouble ? TokenType::DoubleLiteral : TokenType::IntegerLiteral)));
 }
 
 Token Lexer::readString()noexcept{

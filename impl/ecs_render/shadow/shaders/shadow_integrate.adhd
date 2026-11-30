@@ -1,0 +1,171 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "shadow_crossing.adhd"
+#include "shadow_surface.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShadowMaxCrossingsPerOccluder = 4u;
+const f32 s_ShadowCosineLengthSquaredMin = 1.0e-20f;
+const f32 s_ShadowSmoothNormalSpreadMin = 1.0e-5f;
+const f32 s_ShadowSmoothNormalSpreadMax = 2.0e-3f;
+
+class NwbShadowVisibilityAccumulator{
+    public f16x3 transmittance = f16x3(1.0h, 1.0h, 1.0h);
+    public f16x3 opticalDepth = f16x3(0.0h, 0.0h, 0.0h);
+    public f16 interfaceTransmittance = 1.0h;
+}
+
+class NwbShadowInstanceOptics{
+    public f32x3u absorptionCoeff = f32x3u(0.0f);
+    public f16 interfaceTransmittance = 1.0h;
+    public f32 tMin = 0.0f;
+    public f32 tMax = 0.0f;
+    public u32 crossingCount = 0u;
+    public u32 crossingOverflow = 0u;
+    public Array<f32, s_ShadowMaxCrossingsPerOccluder> crossingT;
+}
+
+enum<u32> NwbShadowInstanceStatus{
+    Completed,
+    NoIntersection,
+    OpaqueBlocked,
+    StackOverflow
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbShadowVisibilityAccumulator NwbShadowVisibilityBegin(){
+    NwbShadowVisibilityAccumulator acc;
+    acc.transmittance = f16x3(1.0h, 1.0h, 1.0h);
+    acc.opticalDepth = f16x3(0.0h, 0.0h, 0.0h);
+    acc.interfaceTransmittance = 1.0h;
+    return acc;
+}
+
+void NwbShadowInstanceOpticsBegin(mut NwbShadowInstanceOptics optics){
+    optics.absorptionCoeff = f32x3u(0.0f);
+    optics.interfaceTransmittance = 1.0h;
+    optics.tMin = 0.0f;
+    optics.tMax = 0.0f;
+    optics.crossingCount = 0u;
+    optics.crossingOverflow = 0u;
+    [unroll] for(u32 i = 0u; i < s_ShadowMaxCrossingsPerOccluder; ++i)
+        optics.crossingT[i] = 0.0f;
+}
+
+void NwbShadowInstanceIntegrateCrossing(
+    mut NwbShadowInstanceOptics optics,
+    mut b8 hasAbsorption,
+    in f16 ior,
+    in VectorHalf transmission,
+    in f16 cosI,
+    in f32 t
+){
+    for(u32 i = 0u; i < optics.crossingCount; ++i){
+        if(NwbShadowCrossingMatchesEndpoint(t, optics.crossingT[i]))
+            return;
+    }
+    if(!hasAbsorption){
+        const VectorHalf coeff = NwbShadowAbsorptionCoefficient(transmission);
+        optics.absorptionCoeff = f32x3u(cast<f32>(coeff.x), cast<f32>(coeff.y), cast<f32>(coeff.z));
+        hasAbsorption = true;
+    }
+    optics.interfaceTransmittance = optics.interfaceTransmittance * NwbShadowFresnelTransmittedFraction(ior, cosI);
+    if(optics.crossingCount == 0u){
+        optics.tMin = t;
+        optics.tMax = t;
+    }
+    else{
+        optics.tMin = Min(optics.tMin, t);
+        optics.tMax = Max(optics.tMax, t);
+    }
+    if(optics.crossingCount < s_ShadowMaxCrossingsPerOccluder){
+        optics.crossingT[optics.crossingCount] = t;
+        optics.crossingCount = optics.crossingCount + 1u;
+    }
+    else{
+        optics.crossingOverflow = 1u;
+    }
+}
+
+f32 NwbShadowInstanceChordLength(in NwbShadowInstanceOptics optics){
+    Array<f32, s_ShadowMaxCrossingsPerOccluder> sortedT;
+    const u32 crossingCount = Min(optics.crossingCount, s_ShadowMaxCrossingsPerOccluder);
+    for(u32 j = 0u; j < crossingCount; ++j)
+        sortedT[j] = optics.crossingT[j];
+    for(u32 j = 0u; j < crossingCount; ++j){
+        u32 minIndex = j;
+        for(u32 k = j + 1u; k < crossingCount; ++k){
+            if(sortedT[k] < sortedT[minIndex])
+                minIndex = k;
+        }
+        const f32 previousCrossingDistance = sortedT[j];
+        sortedT[j] = sortedT[minIndex];
+        sortedT[minIndex] = previousCrossingDistance;
+    }
+    if(optics.crossingOverflow != 0u)
+        return Max(optics.tMax - optics.tMin, 0.0f);
+    f32 chordLength = 0.0f;
+    for(u32 j = 0u; (j + 1u) < crossingCount; j += 2u)
+        chordLength = chordLength + Max(sortedT[j + 1u] - sortedT[j], 0.0f);
+    if(crossingCount > 1u && (crossingCount & 1u) != 0u)
+        chordLength = Max(chordLength, Max(optics.tMax - optics.tMin, 0.0f));
+    return chordLength;
+}
+
+f16 NwbShadowCosineToRay(in VectorSingle normal, in VectorSingle rayDirection){
+    const VectorSingle n3 = VectorSingle(normal.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(rayDirection.xyz, 0.0f);
+    return cast<f16>(Saturate(
+        Abs(Dot(d3.xyz, n3.xyz))
+        * Rsqrt(Max(Dot(n3.xyz, n3.xyz), s_ShadowCosineLengthSquaredMin))
+        * Rsqrt(Max(Dot(d3.xyz, d3.xyz), s_ShadowCosineLengthSquaredMin))
+    ));
+}
+
+f16 NwbShadowSmoothNormalWeight(in VectorSingle n0, in VectorSingle n1, in VectorSingle n2){
+    const VectorSingle d01 = VectorSingle(n0.xyz, 0.0f) - VectorSingle(n1.xyz, 0.0f);
+    const VectorSingle d12 = VectorSingle(n1.xyz, 0.0f) - VectorSingle(n2.xyz, 0.0f);
+    const VectorSingle d20 = VectorSingle(n2.xyz, 0.0f) - VectorSingle(n0.xyz, 0.0f);
+    const f32 spread = Max(Max(Dot(d01.xyz, d01.xyz), Dot(d12.xyz, d12.xyz)), Dot(d20.xyz, d20.xyz));
+    return cast<f16>(SmoothStep(s_ShadowSmoothNormalSpreadMin, s_ShadowSmoothNormalSpreadMax, spread));
+}
+
+void NwbShadowAccumulateChord(
+    mut NwbShadowVisibilityAccumulator acc,
+    in f32 chordLength,
+    in VectorSingle absorptionCoeff,
+    in f16 interfaceTransmittance
+){
+    const f16 interfaceWeight = cast<f16>(SmoothStep(0.0f, s_ShadowInterfaceFadeDistance, chordLength));
+    acc.interfaceTransmittance = acc.interfaceTransmittance * Lerp(1.0h, interfaceTransmittance, interfaceWeight);
+    const VectorSingle deltaDepth = VectorSingle(absorptionCoeff.xyz, 0.0f) * chordLength;
+    const VectorHalf totalDepth = VectorHalf(acc.opticalDepth, 0.0h) + VectorHalf(cast<f16>(deltaDepth.x), cast<f16>(deltaDepth.y), cast<f16>(deltaDepth.z), 0.0h);
+    acc.opticalDepth = f16x3(totalDepth.x, totalDepth.y, totalDepth.z);
+}
+
+void NwbShadowAccumulateInstance(mut NwbShadowVisibilityAccumulator acc, in NwbShadowInstanceOptics optics){
+    const f32 pairedChord = NwbShadowInstanceChordLength(optics);
+    const f32 endpoint = optics.tMin + pairedChord;
+    const f32 chordLength = Max(endpoint - optics.tMin, 0.0f);
+    NwbShadowAccumulateChord(acc, chordLength, VectorSingle(optics.absorptionCoeff, 0.0f), optics.interfaceTransmittance);
+}
+
+VectorHalf NwbShadowFinalizeVisibility(in NwbShadowVisibilityAccumulator acc){
+    const VectorHalf transmittance = VectorHalf(acc.transmittance, 0.0h);
+    const VectorHalf opticalDepth = Max(VectorHalf(acc.opticalDepth, 0.0h), VectorHalf(0.0h));
+    const VectorHalf result = Saturate(transmittance * acc.interfaceTransmittance * Exp(-opticalDepth));
+    return VectorHalf(result.xyz, 0.0h);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

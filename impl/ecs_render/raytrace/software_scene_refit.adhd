@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/bvh/shaders/scene_refit_constants.adhd>
 #include <impl/ecs_render/raytrace/graph_types.adhd>
 #include <impl/ecs_render/raytrace/types.adhd>
 #include <impl/ecs_render/raytrace/push_constants.adhd>
@@ -10,23 +11,11 @@
 #include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
 #include <impl/ecs_render/kernel/instance_transform_patch.adhd>
 #include <impl/assets_graphics/bvh_subsystem.adhd>
+#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/bvh/scene_refit_constants.h>"), cpp_name("NWB_SCENE_BVH_REFIT_PUSH_BYTES")]
-extern const u32 s_ShaderSceneBvhRefitPushBytes;
-[cpp_header("<impl/assets/graphics/bvh/scene_refit_constants.h>"), cpp_name("NWB_SCENE_BVH_REFIT_INSTANCE_BYTES")]
-extern const u32 s_ShaderSceneBvhRefitInstanceBytes;
-[cpp_header("<impl/assets/graphics/bvh/scene_refit_constants.h>"), cpp_name("NWB_SCENE_BVH_REFIT_MESH_SLOT_OFFSET")]
-extern const u32 s_ShaderSceneBvhRefitMeshSlotOffset;
-[cpp_header("<impl/assets/graphics/bvh/scene_refit_constants.h>"), cpp_name("NWB_SCENE_BVH_REFIT_GROUP_SIZE")]
-extern const u32 s_ShaderSceneBvhRefitGroupSize;
-[cpp_header("<impl/assets/graphics/bvh/scene_refit_constants.h>"), cpp_name("NWB_SCENE_BVH_REFIT_MODE_INIT_PARENTS")]
-extern const u32 s_ShaderSceneBvhRefitModeInitParents;
-[cpp_header("<impl/assets/graphics/bvh/scene_refit_constants.h>"), cpp_name("NWB_SCENE_BVH_REFIT_MODE_REFIT")]
-extern const u32 s_ShaderSceneBvhRefitModeRefit;
 
 type SoftwareSceneRefitHandle = Shared<SoftwareSceneRefitSnapshot>;
 
@@ -351,7 +340,7 @@ class SoftwareSceneRefitResources : NoCopy{
 
     private b8 ensurePipeline(mut RendererShaderSystem shaderSystem){
         return EnsurePushConstantComputePipeline<BvhSubsystem>(
-            this.m_graphics.getDevice(), shaderSystem, lambda[](in BvhSubsystem subsystem) -> AssetRef<ComputeShader>{ return subsystem.sceneRefitCs; }, s_DefaultVariant, Name(s_RenderNameSoftwareSceneRefit),
+            this.m_graphics.getDevice(), shaderSystem, s_SceneRefitCsShader, s_DefaultVariant, Name(s_RenderNameSoftwareSceneRefit),
                 size_of<SoftwareSceneRefitPushConstants>(), false, this.m_bindingLayout, this.m_shader, this.m_pipeline
         );
     }

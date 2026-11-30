@@ -2,41 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/gi/shaders/surfel/surfel_binding_slots.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_COUNTER_SIZE")]
-extern const usize s_SurfelReadbackCounterCount;
-
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_CONVERGED_RAYS_PER_SURFEL")]
-extern const u32 s_ShaderSurfelConvergedRaysPerSurfel;
-
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_RAYS_PER_SURFEL")]
-extern const u32 s_ShaderSurfelRaysPerSurfel;
-
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_CONVERGED_UNIFORM_RAYS_PER_SURFEL")]
-extern const u32 s_ShaderSurfelConvergedUniformRaysPerSurfel;
-
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_CONVERGED_SAMPLE_COUNT")]
-extern const u32 s_ShaderSurfelConvergedSampleCount;
-
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_MAX_ACCUM")]
-extern const u32 s_ShaderSurfelMaxAccum;
-
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_GUIDE_BIN_COUNT")]
-extern const u32 s_ShaderSurfelGuideBinCount;
-
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_RECORD_SIZE")]
-extern const u32 s_ShaderSurfelRecordSize;
-
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_GUIDE_FLOAT4_STRIDE")]
-extern const u32 s_ShaderSurfelGuideFloat4Stride;
-
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_POOL_CAPACITY")]
-extern const u32 s_ShaderSurfelPoolCapacity;
 
 static_assert(size_of<SurfelHeapPushConstants>() == size_of<u32>() * 15u, "SurfelHeapPushConstants must match NwbSurfelHeapPushConstants");
 static_assert(s_ShaderSurfelConvergedRaysPerSurfel >= 1u && s_ShaderSurfelConvergedRaysPerSurfel <= s_ShaderSurfelRaysPerSurfel);

@@ -2,12 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-half3 NWB_DEFERRED_BXDF_FUNCTION(NwbBxdfSurface surface, int2 pixel){
-    const half3 bounceColor = max(surface.baseColor * surface.indirectIrradiance, half3(0.0h));
-    return bounceColor;
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+    const VectorHalf bounceColor = Max(VectorHalf(surface.baseColor) * VectorHalf(surface.indirectIrradiance), VectorHalf(0.0h));
+    return VectorHalf(bounceColor.xyz, 0.0h);
 }
 
 

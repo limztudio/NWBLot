@@ -30,6 +30,7 @@ MAIN_ENTRY = "__main__"
 INPUT_LIST_LINE_END = "\n"
 ASSET_EXTENSION = ".nwb"
 INPUT_LIST_NAME = "inputs.list"
+SHADER_LIST_NAME = "adhd_shaders.list"
 ASSET_CACHE_DIRECTORY = "__asset_cache"
 ACTION_EXTEND = "extend"
 OPTION_OUTPUT_SHORT = "-o"
@@ -39,6 +40,7 @@ OPTION_ASSET_ROOT = "--asset-root"
 OPTION_CONFIGURATION = "--configuration"
 OPTION_ASSET_TYPE = "--asset-type"
 OPTION_INPUT_LIST = "--input-list"
+OPTION_SHADER_LIST = "--shader-list"
 OPTION_REPO_ROOT = "--repo-root"
 
 
@@ -47,6 +49,7 @@ def make_parser() -> argparse.ArgumentParser:
     LauncherCli.add_build_options(parser)
     parser.add_argument(OPTION_ASSET_ROOT, type=Path, action=ACTION_EXTEND, nargs="+", required=True)
     parser.add_argument("--input", type=Path, action=ACTION_EXTEND, nargs="+", help="Explicit .nwb files or directories; defaults to the project.nwb root manifest")
+    parser.add_argument(OPTION_SHADER_LIST, type=Path, help="Optional newline-separated code-owned ADHD shader source list (defaults to <build_dir>/adhd_shaders.list when present)")
     parser.add_argument(OPTION_OUTPUT_SHORT, OPTION_OUTPUT, OPTION_OUTPUT_DIRECTORY, type=Path, required=True)
     parser.add_argument("--build-directory", type=Path, help="Directory for build manifest and project-scoped .nwba artifacts")
     parser.add_argument(OPTION_CONFIGURATION, help="Asset configuration label; defaults to the selected --config")
@@ -111,7 +114,7 @@ def run_stage(executable: Path, arguments: list[str], repo_root: Path) -> None:
     subprocess.run([str(executable), *arguments], cwd=repo_root, check=True)
 
 
-def pipeline_commands(options: argparse.Namespace, repo_root: Path, roots: list[Path], output: Path, built: Path, configuration: str, tools: tuple[Path, Path, Path], workspace: Path,) -> list[tuple[Path, list[str]]]:
+def pipeline_commands(options: argparse.Namespace, repo_root: Path, roots: list[Path], shader_list: Path | None, output: Path, built: Path, configuration: str, tools: tuple[Path, Path, Path], workspace: Path,) -> list[tuple[Path, list[str]]]:
     dependency, builder, gatherer = tools
     dependency_list = workspace / "dependencies.list"
     dependency_arguments = [OPTION_REPO_ROOT, str(repo_root), OPTION_OUTPUT, str(dependency_list)]
@@ -123,6 +126,8 @@ def pipeline_commands(options: argparse.Namespace, repo_root: Path, roots: list[
     builder_arguments = [OPTION_INPUT_LIST, str(dependency_list), OPTION_REPO_ROOT, str(repo_root), OPTION_OUTPUT_DIRECTORY, str(built), OPTION_ASSET_TYPE, options.asset_type,]
     for root in roots:
         builder_arguments.extend([OPTION_ASSET_ROOT, str(root)])
+    if shader_list is not None:
+        builder_arguments.extend([OPTION_SHADER_LIST, str(shader_list)])
     gatherer_arguments = [OPTION_INPUT_LIST, str(built / "assets.list"), OPTION_OUTPUT_DIRECTORY, str(output)]
     if configuration:
         builder_arguments.extend([OPTION_CONFIGURATION, configuration])
@@ -145,11 +150,20 @@ def cook(options: argparse.Namespace) -> None:
         CmakeSettings.maybe_configure(options, settings, {"NWB_BUILD_PIPELINE": "ON"}, env)
         settings = CmakeSettings.refresh_launch_settings(settings, options.domain)
         BuildController.build_target(options, settings, TARGET, env)
+    shader_list: Path | None = None
+    if options.shader_list is not None:
+        shader_list = resolve_path(repo_root, options.shader_list)
+        if not options.dry_run and not shader_list.is_file():
+            raise ValueError(f"Shader list file does not exist: {shader_list}")
+    else:
+        candidate = settings.build_dir / SHADER_LIST_NAME
+        if candidate.is_file():
+            shader_list = candidate
     tools = resolve_tools(options, settings)
     if options.dry_run:
         workspace = cache / "pipeline-dry-run"
         built = explicit_built or (workspace / "built")
-        for executable, arguments in pipeline_commands(options, repo_root, roots, output, built, configuration, tools, workspace):
+        for executable, arguments in pipeline_commands(options, repo_root, roots, shader_list, output, built, configuration, tools, workspace):
             CmakeSettings.run_checked([executable, *arguments], repo_root, env, dry_run=True)
         return
 
@@ -159,7 +173,7 @@ def cook(options: argparse.Namespace) -> None:
         built = explicit_built or (workspace / "built")
         if options.input is not None:
             write_inputs(workspace / INPUT_LIST_NAME, inputs)
-        for executable, arguments in pipeline_commands(options, repo_root, roots, output, built, configuration, tools, workspace):
+        for executable, arguments in pipeline_commands(options, repo_root, roots, shader_list, output, built, configuration, tools, workspace):
             run_stage(executable, arguments, repo_root)
 
 

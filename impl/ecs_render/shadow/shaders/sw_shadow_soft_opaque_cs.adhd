@@ -1,0 +1,39 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sw_binding_slots.adhd"
+#include "sw_shadow_heap_resources.adhd"
+#include "sw_shadow_soft_trace.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<SwShadowHeapPushConstants> g_NwbSwShadowPush;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    NwbSwShadowSoftTraceConfig config;
+    config.width = g_NwbSwShadowPush.width;
+    config.height = g_NwbSwShadowPush.height;
+    config.instanceCount = g_NwbSwShadowPush.instanceCount;
+    config.frameIndex = g_NwbSwShadowPush.frameIndex;
+    config.deferredResourcesHeapSlot = g_NwbSwShadowPush.deferredResourcesHeapSlot;
+    config.materialContextSlotsHeapSlot = g_NwbSwShadowPush.materialContextSlotsHeapSlot;
+    config.outputStorageSlot = g_NwbSwShadowPush.softHalfStorageSlot;
+    config.softSampleCount = g_NwbSwShadowPush.softSampleCount;
+    config.receiverFactor = g_NwbSwShadowPush.receiverFactor;
+    config.maxSpp = s_ShaderSwShadowSoftSpp;
+    config.jitterSalt = 0u;
+    NwbSwShadowTraceSoft<s_ShaderSwShadowOccluderOpaque, false>(dispatchThreadID, config);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

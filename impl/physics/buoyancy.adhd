@@ -3,6 +3,7 @@
 
 
 #include <impl/physics/world.adhd>
+#include <impl/physics/shared/subsystems_common.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1079,18 +1080,7 @@ class FluidVolume{
     }
 
     private f32 computeWaveHeightOffset(in VectorSingle p, in VectorSingle waveT1, in VectorSingle waveT2, in f32 timeSec, mut VectorSingle outSlope)const{
-        outSlope = VectorSingle(0.0f);
-        if(this.waveAmplitude == 0.0f)
-            return 0.0f;
-        const f32 u = Vector3Dot(p, waveT1).x * this.waveFrequency + this.wavePhaseOffsetU + timeSec * this.waveSpeed;
-        const f32 v = Vector3Dot(p, waveT2).x * (this.waveFrequency * 0.77f) + this.wavePhaseOffsetV - timeSec * (this.waveSpeed * 0.83f);
-        VectorSingle sinWave(0.0f);
-        VectorSingle cosWave(0.0f);
-        VectorSinCos(sinWave, cosWave, VectorSingle(u, v, 0.0f, 0.0f));
-        const f32 dhDu = this.waveAmplitude * this.waveFrequency * cosWave.x * cosWave.y;
-        const f32 dhDv = -this.waveAmplitude * (this.waveFrequency * 0.77f) * sinWave.x * sinWave.y;
-        outSlope = waveT1 * dhDu + waveT2 * dhDv;
-        return this.waveAmplitude * (sinWave.x * cosWave.y);
+        return NwbPhysicsFluidWaveOffsetValues(this.waveAmplitude, this.waveFrequency, this.waveSpeed, this.wavePhaseOffsetU, this.wavePhaseOffsetV, p, waveT1, waveT2, timeSec, outSlope);
     }
 
     private void evaluateSurfaceInternal(
@@ -3851,49 +3841,8 @@ b8 TryBuildFluidQueryAabb(in FluidVolume fluid, in VectorSingle surfNorm, mut Aa
     return false;
 }
 
-f32 ComputeForceFieldRadialFalloff(in f32 distSq, in f32 invDist, in f32 minDistance, in f32 falloffPower){
-    if(falloffPower <= 0.0f)
-        return 1.0f;
-    const f32 minD = Max(0.05f, minDistance);
-    const f32 minDSq = minD * minD;
-    if(distSq <= minDSq){
-        if(falloffPower == 2.0f)
-            return 1.0f / minDSq;
-        if(falloffPower == 1.0f)
-            return 1.0f / minD;
-        return 1.0f / Pow(VectorSingle(minD), VectorSingle(falloffPower)).x;
-    }
-    if(falloffPower == 2.0f)
-        return 1.0f / distSq;
-    if(falloffPower == 1.0f)
-        return invDist;
-    return 1.0f / Pow(VectorSingle(distSq * invDist), VectorSingle(falloffPower)).x;
-}
-
 f32 ComputeForceFieldFalloff(in ForceField field, in f32 distSq, in f32 invDist){
-    if(field.falloffMode == ForceFieldFalloffMode::None)
-        return 1.0f;
-    if(field.falloffMode == ForceFieldFalloffMode::Power)
-        return ComputeForceFieldRadialFalloff(distSq, invDist, field.minDistance, field.falloffPower);
-
-    const f32 minD = Max(0.05f, field.minDistance);
-    const f32 rawDist = distSq * invDist;
-    const f32 effDist = Max(minD, rawDist);
-    if(field.falloffMode == ForceFieldFalloffMode::Linear){
-        if(field.radius <= minD)
-            return 1.0f;
-        return Clamp(1.0f - (effDist - minD) / (field.radius - minD), 0.0f, 1.0f);
-    }
-    if(field.falloffMode == ForceFieldFalloffMode::Exponential)
-        return Exp(VectorSingle(-Max(0.0f, field.falloffPower) * (effDist - minD))).x;
-    if(field.falloffMode == ForceFieldFalloffMode::Smoothstep){
-        if(field.radius <= minD)
-            return 1.0f;
-        const f32 t = Clamp((effDist - minD) / (field.radius - minD), 0.0f, 1.0f);
-        const f32 u = 1.0f - t;
-        return u * u * (3.0f - 2.0f * u);
-    }
-    return 1.0f;
+    return NwbPhysicsFieldFalloff(cast<u32>(field.falloffMode), distSq, invDist, field.minDistance, field.falloffPower, field.radius);
 }
 
 b8 ComputeFluidBodyWrenchWithSubmersion(
@@ -3939,46 +3888,37 @@ b8 ComputeFluidBodyWrenchWithSubmersion(
 
     const f32 effDensity = fluid.effectiveDensityAtDepth(Max(0.0f, cobDepth));
     const f32 displacedMass = effDensity * sub.submergedVolume;
-    const VectorSingle buoyancyForce = (-grav) * (displacedMass * sim.gravityScale);
     const VectorSingle simCenter = sim.center();
     const VectorSingle relCob(cob - simCenter, 0.0f);
-
-    VectorSingle totalForce = VectorSingle(buoyancyForce, 0.0f);
-    VectorSingle forceAtCob = totalForce;
-
     const f32 bodyMass = 1.0f / sim.invMass();
     const VectorSingle linV = VectorSingle(state.linearVelocity);
     const VectorSingle angV = VectorSingle(state.angularVelocity);
-    const VectorSingle relV = localFlowVel - (linV + Cross(angV, relCob));
-    const f32 relSpeedSq = Vector3LengthSq(VectorSingle(relV, 0.0f)).x;
-    if(relSpeedSq > 1.0e-10f){
-        const f32 invRelSpeed = Rsqrt(VectorSingle(relSpeedSq)).x;
-        const f32 relSpeed = relSpeedSq * invRelSpeed;
-        const VectorSingle relDir = relV * invRelSpeed;
-        const f32 linMag = fluid.linearDrag * relSpeed * sub.submergedFraction * bodyMass
-            + 0.5f * effDensity * fluid.quadraticDrag * sub.surfaceAreaEstimate * relSpeedSq;
-        const f32 maxSafeForce = (bodyMass * relSpeed) * invDt;
-        const f32 clampedMag = Min(linMag, maxSafeForce * 0.9f);
-        const VectorSingle dragF(relDir * clampedMag, 0.0f);
-        totalForce = totalForce + dragF;
-        forceAtCob = forceAtCob + dragF;
-
-        if(fluid.liftCoeff != 0.0f){
-            const VectorSingle liftDir = SafeNormalizeVec3(localSurfNorm - relDir * Vector3Dot(localSurfNorm, relDir).x, localSurfNorm);
-            const f32 rawLiftMag = 0.5f * effDensity * fluid.liftCoeff * sub.surfaceAreaEstimate * relSpeedSq;
-            const f32 maxSafeLift = (bodyMass * relSpeed) * invDt * 2.0f;
-            const f32 clampedLift = Clamp(rawLiftMag, -maxSafeLift, maxSafeLift);
-            const VectorSingle liftF(liftDir * clampedLift, 0.0f);
-            totalForce = totalForce + liftF;
-            forceAtCob = forceAtCob + liftF;
-        }
-    }
+    const VectorSingle pointVel = linV + Cross(angV, relCob);
+    VectorSingle totalForce(0.0f);
+    VectorSingle forceAtCob(0.0f);
+    NwbPhysicsComputeFluidDragLiftForceValues(
+        effDensity,
+        fluid.linearDrag,
+        fluid.quadraticDrag,
+        fluid.liftCoeff,
+        fluid.addedMassCoeff,
+        bodyMass,
+        sub.submergedFraction,
+        sub.surfaceAreaEstimate,
+        displacedMass,
+        invDt,
+        grav,
+        sim.gravityScale,
+        localFlowVel,
+        pointVel,
+        localSurfNorm,
+        totalForce,
+        forceAtCob
+    );
 
     VectorSingle totalTorque = Cross(relCob, forceAtCob);
     const f32 addedMass = Max(0.0f, fluid.addedMassCoeff) * displacedMass;
     if(addedMass > 1.0e-7f){
-        const f32 effRatio = bodyMass / (bodyMass + addedMass);
-        totalForce = totalForce * effRatio - (grav * sim.gravityScale) * (addedMass * effRatio);
         const f32 rSq = Max(Pow(Max(sub.submergedVolume * 0.2387324f, 1.0e-6f), 2.0f / 3.0f), 1.0e-4f);
         const f32 addedInertia = addedMass * 0.4f * rSq;
         const f32 tLenSq = Vector3LengthSq(totalTorque).x;
@@ -4137,27 +4077,21 @@ b8 ComputeForceFieldBodyForceDirectWithGravFlag(
         appliedForce = hoistedDir * (field.strength * bodyMass * sim.gravityScale * zoneFalloff);
     }
     else if(field.type == ForceFieldType::PointGravity){
-        const VectorSingle diff = VectorSingle(field.originOrDirection, 0.0f) - pos;
-        const f32 distSq = Vector3LengthSq(VectorSingle(diff, 0.0f)).x;
-        if(distSq <= 1.0e-12f)
+        f32 distSq = 0.0f;
+        f32 invDist = 0.0f;
+        VectorSingle dir(0.0f);
+        f32 falloff = 0.0f;
+        if(!NwbPhysicsComputeRadialFalloff(cast<u32>(field.falloffMode), VectorSingle(field.originOrDirection, 0.0f) - pos, field.minDistance, field.falloffPower, field.radius, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), true, distSq, invDist, dir, falloff))
             return false;
-        if(field.radius > 0.0f && distSq > field.radius * field.radius)
-            return false;
-        const f32 invDist = Rsqrt(VectorSingle(distSq)).x;
-        const VectorSingle dir = diff * invDist;
-        const f32 falloff = ComputeForceFieldFalloff(field, distSq, invDist);
         appliedForce = dir * (field.strength * bodyMass * falloff);
     }
     else if(field.type == ForceFieldType::Attractor){
-        const VectorSingle diff = VectorSingle(field.originOrDirection, 0.0f) - pos;
-        const f32 distSq = Vector3LengthSq(VectorSingle(diff, 0.0f)).x;
-        if(distSq <= 1.0e-12f)
+        f32 distSq = 0.0f;
+        f32 invDist = 0.0f;
+        VectorSingle dir(0.0f);
+        f32 falloff = 0.0f;
+        if(!NwbPhysicsComputeRadialFalloff(cast<u32>(field.falloffMode), VectorSingle(field.originOrDirection, 0.0f) - pos, field.minDistance, field.falloffPower, field.radius, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), true, distSq, invDist, dir, falloff))
             return false;
-        if(field.radius > 0.0f && distSq > field.radius * field.radius)
-            return false;
-        const f32 invDist = Rsqrt(VectorSingle(distSq)).x;
-        const VectorSingle dir = diff * invDist;
-        const f32 falloff = ComputeForceFieldFalloff(field, distSq, invDist);
         appliedForce = dir * (field.strength * bodyMass * falloff);
         if(field.inwardSuction > 0.0f && distSq < Max(0.05f, field.minDistance) * Max(0.05f, field.minDistance)){
             const f32 vOut = -Vector3Dot(VectorSingle(state.linearVelocity), dir).x;
@@ -4166,17 +4100,12 @@ b8 ComputeForceFieldBodyForceDirectWithGravFlag(
         }
     }
     else if(field.type == ForceFieldType::RadialImpulse){
-        const VectorSingle diff = pos - VectorSingle(field.originOrDirection, 0.0f);
-        const f32 distSq = Vector3LengthSq(VectorSingle(diff, 0.0f)).x;
-        if(field.radius > 0.0f && distSq > field.radius * field.radius)
+        f32 distSq = 0.0f;
+        f32 invDist = 0.0f;
+        VectorSingle dir(0.0f);
+        f32 falloff = 0.0f;
+        if(!NwbPhysicsComputeRadialFalloff(cast<u32>(field.falloffMode), pos - VectorSingle(field.originOrDirection, 0.0f), field.minDistance, field.falloffPower, field.radius, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), false, distSq, invDist, dir, falloff))
             return false;
-        VectorSingle dir(0.0f, 1.0f, 0.0f, 0.0f);
-        f32 invDist = 1.0f / Max(0.05f, field.minDistance);
-        if(distSq > 1.0e-12f){
-            invDist = Rsqrt(VectorSingle(distSq)).x;
-            dir = diff * invDist;
-        }
-        const f32 falloff = ComputeForceFieldFalloff(field, distSq, invDist);
         appliedForce = dir * (field.strength * bodyMass * falloff);
     }
     else if(field.type == ForceFieldType::BoxWind){

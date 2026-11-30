@@ -1,43 +1,44 @@
-# Shader assets
+# Shaders
 
-Declare a shader by its physical stage and pair the `.nwb` file with a same-stem `.slang` source. For example, `filter.nwb` and `filter.slang` define one compute shader:
+Standalone engine and smoke shaders live alongside their owning C++/ADHD modules as `.adhd` sources (not under `assets/` as `.nwb` files). Register shader entrypoints on owning targets via `nwb_target_adhd_sources(<target> ... SHADERS ...)`, which invokes `adhd_compiler --emit-shader-ids` to generate typed `const AssetRef<TShader> s_*Shader` constants into `shader_ids.adhd` and collects all code-owned shader paths into `${CMAKE_BINARY_DIR}/adhd_shaders.list` via `nwb_finalize_adhd_shaders()`.
+
+Author entrypoints using `[shader("stage")]` (mapping to concrete runtime asset types below):
 
 ```cpp
-compute_shader asset;
-
-asset.entry_point = "main";
+[shader("compute"), numthreads(8, 8, 1), shader_opt("maximal"), shader_ray_query, shader_define("MODE", "0", "1")]
+void main([semantic("SV_DispatchThreadID")] in u32x3u tid){
+    // ...
+}
 ```
 
-The declaration supplies the stage. The retired generic `shader` declaration and `asset.stage` field are rejected, even if the field repeats the concrete type's stage. Rebuild cooked assets after migrating metadata.
-
-| Authored type | Runtime type | Physical stage |
+| `[shader("...")]` stage | Runtime type | Physical stage |
 | --- | --- | --- |
-| `vertex_shader` | `VertexShader` | `Vertex` |
-| `hull_shader` | `HullShader` | `Hull` |
-| `domain_shader` | `DomainShader` | `Domain` |
-| `geometry_shader` | `GeometryShader` | `Geometry` |
-| `pixel_shader` | `PixelShader` | `Pixel` |
-| `compute_shader` | `ComputeShader` | `Compute` |
-| `amplification_shader` | `AmplificationShader` | `Amplification` |
-| `mesh_shader` | `MeshShader` | `Mesh` |
-| `ray_generation_shader` | `RayGenerationShader` | `RayGeneration` |
-| `any_hit_shader` | `AnyHitShader` | `AnyHit` |
-| `closest_hit_shader` | `ClosestHitShader` | `ClosestHit` |
-| `miss_shader` | `MissShader` | `Miss` |
-| `intersection_shader` | `IntersectionShader` | `Intersection` |
-| `callable_shader` | `CallableShader` | `Callable` |
+| `"vertex"` | `VertexShader` | `Vertex` |
+| `"hull"` | `HullShader` | `Hull` |
+| `"domain"` | `DomainShader` | `Domain` |
+| `"geometry"` | `GeometryShader` | `Geometry` |
+| `"fragment"` | `PixelShader` | `Pixel` |
+| `"compute"` | `ComputeShader` | `Compute` |
+| `"amplification"` | `AmplificationShader` | `Amplification` |
+| `"mesh"` | `MeshShader` | `Mesh` |
+| `"raygeneration"` | `RayGenerationShader` | `RayGeneration` |
+| `"anyhit"` | `AnyHitShader` | `AnyHit` |
+| `"closesthit"` | `ClosestHitShader` | `ClosestHit` |
+| `"miss"` | `MissShader` | `Miss` |
+| `"intersection"` | `IntersectionShader` | `Intersection` |
+| `"callable"` | `CallableShader` | `Callable` |
 
-`entry_point` retains exact, case-sensitive spelling. Optional fields are `include_roots`, `defines`, integer `ray_query` (0 or 1), and `optimization_level` (`none`, `default`, `high`, or `maximal`). Mesh shaders additionally accept integer `emit_mesh_compute_shadow` (0 or 1, default 1); the fixed shared engine mesh requires 1. Identity, source path, physical stage, archive role, backend profiles, fixed auxiliary filenames, and payload versions remain derived or engine-owned. Reserved engine transport defines such as `NWB_BINDLESS_TLAS` and `NWB_CAUSTIC_PHOTON_TRANSPORT` belong in shader source and are rejected in authored define sets. Define names must be ASCII identifiers; values cannot contain semicolons, NUL/CR/LF, or leading/trailing whitespace because variant signatures must round-trip exactly.
+Optional cook attributes permitted on `[shader(...)]` declarations are `[shader_opt("none"|"default"|"high"|"maximal")]`, `[shader_ray_query]`, `[shader_define("NAME", "v0", ...)]` (repeatable per define axis), `[shader_mesh_compute_shadow(true|false)]` (mesh stage only; defaults to `true`), and `[shader_name("virtual/name")]` (defaults to the repo-relative source path without `.adhd`, with `/<EntryPoint>` appended when the entrypoint function is not named `main`). The compiler evaluates `#if`/`#ifdef`/`#else` guards in metadata-scan mode so guarded dual-stage files (such as `mesh` + `NWB_MESH_SHADER_EMULATION_COMPUTE` compute emulation) extract cleanly without collision. Standalone shader and include `.nwb` files are retired. Reserved engine implicit defines such as `NWB_BINDLESS_TLAS`, `NWB_CAUSTIC_PHOTON_TRANSPORT`, `NWB_CSG_ENABLED`, `NWB_CSG_INTERVAL_SAMPLE_ENABLED`, `NWB_MATERIAL_BIND_TYPED_BINDING`, and `NWB_MESH_SHADER_EMULATION_COMPUTE` belong in shader source and are rejected in `[shader_define(...)]`. Define names must be ASCII identifiers; values cannot contain semicolons, NUL/CR/LF, or leading/trailing whitespace because variant signatures must round-trip exactly.
 
 `interface IShader` (`asset.adhd`) declares the pure contract (`entryPoint()`, `bytecode()`, `loadBinary(...)`) without owning member fields; each final concrete stage type stores its entry-point range and bytecode and delegates `loadBinary` to shared `LoadShaderBinaryForStage(...)`, with physical stages mapped via `s_ShaderAssetTypes` (`shader_types.adhd`) and resolved via `RequireAssetTypeIndex<ShaderT>` (`loader.adhd`). Each type has a registered codec such as `ComputeShaderAssetCodec` or `PixelShaderAssetCodec`; serialization, payload layout, compiler invocation, variants, and dependency handling remain shared. Concrete types add no per-object stage storage or bytecode copies.
 
-Metadata discovery passes each metascript document to `ReadShaderMetadata` or `ReadShaderIncludeMetadata` (`cook_shader_metadata.adhd`). Shader cooking expands the defines from those records, hashes the compiler inputs, and calls `ComputeSlangCompilerFingerprint` and `CompileSlangShaderVariant` (`cook_slang_compiler.adhd`, reading `NWB_SLANGC_EXECUTABLE` via `ConfiguredSlangExecutable()`) to build and validate the bytecode. `global/source_text.{h,adhd}` owns source-line splicing (`SpliceSourceLines`) and comment masking (`MaskCStyleSourceComments`), `cook_types.adhd` owns `TryExtractIncludeDirective`, and `source_dependencies.adhd` owns `CheckShaderIncludeCandidate`, `ResolveShaderIncludeFile`, and `GatherShaderSourceDependencies`. There is no compiler interface, factory, injection path, or production file-parsing convenience overload. All 14 physical stages remain supported through the compiler and archive mappings.
+During graphics cooking, `asset_builder` receives code-owned shaders via `--shader-source` / `--shader-list` (supplied automatically from `${CMAKE_BINARY_DIR}/adhd_shaders.list` by `pipeline/launch.py`) and calls `ExtractAdhdShaderCookEntries` (`cook_shader_metadata.adhd` -> `ExtractAdhdShaderMetadata` in `adhd_shader_bridge.*` -> `Core::Metascript::Adhd::ShaderMetadataExtractor::ExtractFromSource`). Shader cooking expands the defines from those records, hashes the compiler inputs, and calls `ComputeSlangCompilerFingerprint` and `CompileSlangShaderVariant` (`cook_slang_compiler.adhd`, reading `NWB_SLANGC_EXECUTABLE` via `ConfiguredSlangExecutable()`) to build and validate the bytecode. `global/source_text.{h,adhd}` owns source-line splicing (`SpliceSourceLines`) and comment masking (`MaskCStyleSourceComments`), `cook_types.adhd` owns `TryExtractIncludeDirective`, and `source_dependencies.adhd` owns `CheckShaderIncludeCandidate`, `ResolveShaderIncludeFile`, and `GatherShaderSourceDependencies`. There is no compiler interface, factory, injection path, or production file-parsing convenience overload. All 14 physical stages remain supported through the compiler and archive mappings.
 
 Shader-volume cooking computes a fingerprint of the configured compiler executable/version and shared flags, capabilities, stage mappings, and optimization options once per nonempty append. That fingerprint participates in each source checksum. The cache stores one `<16-hex-source-checksum>.spv` record under the cache/configuration directory, without a paired checksum file. A cache hit must satisfy the same complete SPIR-V, exact entry-point, and physical-stage validation as freshly compiled output; a malformed or wrong-stage record is rebuilt. Each compilation uses an isolated temporary directory and promotes its output atomically after required diagnostic and bytecode checks.
 
 Dependency discovery ignores commented directives and resolves literal includes across escaped line endings. Unplanned macro includes, `#include_next`, and `#import` are rejected so cache keys cannot omit compiler inputs. The existing generated CSG evaluator macro is explicitly declared by its preparation caller, which separately tracks its generated source. Language-level Slang import dependency discovery is not implemented; current first-party shaders use includes.
 
-Dependency checksums also record whether any compiler input has a UTF-8 BOM. Inputs without BOMs compile directly. BOM inputs use a stripped overlay that preserves nested relative includes and encodes each absolute root into a safe directory component. Cleanup of temporary source overlays and diagnostics is attempted on success and failure; a removal failure emits a diagnostic.
+UTF-8 BOMs on shader sources and included files are stripped in memory when lowering ADHD shaders before passing the lowered module to Slang. Cleanup of temporary compiler directories and diagnostics is attempted on success and failure; a removal failure emits a diagnostic.
 
 Use `Core::Assets::AssetRef<ComputeShader>` or the required concrete type for a known stage. `ShaderAssetLoader::Load<ComputeShader>(...)` derives the stage from that type. A heterogeneous material stage array uses `AssetRef<IShader>`, while known AVBOIT pixel bindings use `AssetRef<PixelShader>`. `IShader` is abstract and is not registered as a generic loadable asset.
 

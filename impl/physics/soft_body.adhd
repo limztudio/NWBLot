@@ -3,6 +3,7 @@
 
 
 #include <impl/physics/buoyancy.adhd>
+#include <impl/physics/shared/subsystems_common.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1433,27 +1434,10 @@ f32 ComputeSoftBodyDihedralAngle(
 }
 
 void ExtractPolarRotationQuat(in MatrixSingle aMat, mut VectorSingle inOutQ){
-    VectorSingle q = SafeNormalizeQuat(inOutQ);
     const VectorSingle col0(aMat[0u].x, aMat[1u].x, aMat[2u].x, 0.0f);
     const VectorSingle col1(aMat[0u].y, aMat[1u].y, aMat[2u].y, 0.0f);
     const VectorSingle col2(aMat[0u].z, aMat[1u].z, aMat[2u].z, 0.0f);
-    for(u32 it = 0u; it < 6u; ++it){
-        const MatrixSingle rMat = MatrixRotationQuaternion(q);
-        const VectorSingle r0(rMat[0u].x, rMat[1u].x, rMat[2u].x, 0.0f);
-        const VectorSingle r1(rMat[0u].y, rMat[1u].y, rMat[2u].y, 0.0f);
-        const VectorSingle r2(rMat[0u].z, rMat[1u].z, rMat[2u].z, 0.0f);
-        const VectorSingle num = Cross(r0, col0) + Cross(r1, col1) + Cross(r2, col2);
-        const f32 den = Abs(VectorSingle(Vector3Dot(r0, col0).x + Vector3Dot(r1, col1).x + Vector3Dot(r2, col2).x)).x + 1.0e-8f;
-        const VectorSingle omega = num * (1.0f / den);
-        const f32 wSq = Vector3LengthSq(VectorSingle(omega, 0.0f)).x;
-        if(wSq <= 1.0e-12f)
-            break;
-        const f32 invW = Rsqrt(VectorSingle(wSq)).x;
-        const f32 w = wSq * invW;
-        const VectorSingle dq = QuaternionRotationNormal(omega * invW, w);
-        q = SafeNormalizeQuat(QuaternionMultiply(dq, q));
-    }
-    inOutQ = q;
+    NwbPhysicsExtractPolarRotationQuat(col0, col1, col2, 6u, 1.0e-12f, 1.0e-8f, inOutQ);
 }
 
 u32 FindFirstAvailableColorBit64(in u64 usedMask){

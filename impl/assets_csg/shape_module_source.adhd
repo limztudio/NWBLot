@@ -31,11 +31,11 @@ class CsgShapeModuleSource{
             return MakeUnexpected(Failure());
 
         String include = "";
-        include.reserve(s_DefaultGeneratedIncludeDirectory.size() + s_CsgGeneratedIncludePathSeparator.size() + safeModuleName.size() + s_CsgSlangIncludeExtension.size());
+        include.reserve(s_DefaultGeneratedIncludeDirectory.size() + s_CsgGeneratedIncludePathSeparator.size() + safeModuleName.size() + s_CsgIncludeExtension.size());
         include += s_DefaultGeneratedIncludeDirectory;
         include += s_CsgGeneratedIncludePathSeparator;
         include += safeModuleName;
-        include += s_CsgSlangIncludeExtension;
+        include += s_CsgIncludeExtension;
         return include;
     }
 

@@ -1,0 +1,100 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "constants.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShadowHashShift0 = 17u;
+const u32 s_ShadowHashMultiplier0 = 0xed5ad4bbu;
+const u32 s_ShadowHashShift1 = 11u;
+const u32 s_ShadowHashMultiplier1 = 0xac4c1b51u;
+const u32 s_ShadowHashShift2 = 15u;
+const u32 s_ShadowHashMultiplier2 = 0x31848babu;
+const u32 s_ShadowHashShift3 = 14u;
+const u32 s_ShadowSeedMultiplierX = 0x9e3779b1u;
+const u32 s_ShadowSeedMultiplierY = 0x85ebca77u;
+const u32 s_ShadowSeedMultiplierFrame = 0xc2b2ae3du;
+const u32 s_ShadowSampleFieldMask = 0xffffu;
+const u32 s_ShadowSampleFieldBits = 16u;
+const f32 s_ShadowSampleFieldRange = 65536.0f;
+const f32 s_ShadowR2Alpha1 = 0.75487766624669276005f;
+const f32 s_ShadowR2Alpha2 = 0.56984029099805326591f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbShadowHashU32(in u32 value){
+    u32 hashed = value;
+    hashed ^= hashed >> s_ShadowHashShift0;
+    hashed *= s_ShadowHashMultiplier0;
+    hashed ^= hashed >> s_ShadowHashShift1;
+    hashed *= s_ShadowHashMultiplier1;
+    hashed ^= hashed >> s_ShadowHashShift2;
+    hashed *= s_ShadowHashMultiplier2;
+    hashed ^= hashed >> s_ShadowHashShift3;
+    return hashed;
+}
+
+u32 NwbShadowSeed(in u32x2u pixel, in u32 frameIndex){
+    return NwbShadowHashU32(pixel.x * s_ShadowSeedMultiplierX + pixel.y * s_ShadowSeedMultiplierY + frameIndex * s_ShadowSeedMultiplierFrame);
+}
+
+f32x2u NwbShadowLowDiscrepancy2D(in u32x2u pixel, in u32 frameIndex){
+    const f32 indexF = cast<f32>((frameIndex & s_ShadowSampleFieldMask) + 1u);
+    const VectorSingle r2 = Frac(VectorSingle(s_ShadowR2Alpha1, s_ShadowR2Alpha2, 0.0f, 0.0f) * indexF);
+
+    const u32 seed = NwbShadowSeed(pixel, frameIndex);
+    const VectorSingle offset = VectorSingle(
+        cast<f32>(seed & s_ShadowSampleFieldMask),
+        cast<f32>((seed >> s_ShadowSampleFieldBits) & s_ShadowSampleFieldMask),
+        0.0f,
+        0.0f
+    ) * (1.0f / s_ShadowSampleFieldRange);
+
+    const VectorSingle jitter = Frac(r2 + offset);
+    return f32x2u(jitter.x, jitter.y);
+}
+
+void NwbShadowBuildBasis(in VectorSingle axis, mut VectorSingle tangent, mut VectorSingle bitangent){
+    f32 sign = -1.0f;
+    if(axis.z >= 0.0f)
+        sign = 1.0f;
+    const f32 a = -1.0f / (sign + axis.z);
+    const f32 b = axis.x * axis.y * a;
+    tangent = VectorSingle(1.0f + sign * axis.x * axis.x * a, sign * b, -sign * axis.x, 0.0f);
+    bitangent = VectorSingle(b, sign + axis.y * axis.y * a, -axis.y, 0.0f);
+}
+
+VectorSingle NwbShadowJitterConeCos(in VectorSingle axis, in f32 cosHalfAngle, in f32x2u u){
+    const VectorSingle axis3 = VectorSingle(axis.xyz, 0.0f);
+    if(cosHalfAngle >= 1.0f)
+        return axis3;
+
+    const f32 cosTheta = Lerp(cosHalfAngle, 1.0f, u.x);
+    const f32 sinTheta = Sqrt(Max(1.0f - cosTheta * cosTheta, 0.0f));
+    const f32 phi = s_ShadowFullTurnRadians * u.y;
+
+    VectorSingle tangent = VectorSingle(0.0f);
+    VectorSingle bitangent = VectorSingle(0.0f);
+    NwbShadowBuildBasis(axis3, tangent, bitangent);
+
+    const VectorSingle dir = Cos(phi) * sinTheta * tangent + Sin(phi) * sinTheta * bitangent + cosTheta * axis3;
+    return VectorSingle(Normalize(dir.xyz).xyz, 0.0f);
+}
+
+VectorSingle NwbShadowJitterCone(in VectorSingle axis, in f32 halfAngle, in f32x2u u){
+    if(halfAngle <= 0.0f)
+        return VectorSingle(axis.xyz, 0.0f);
+
+    return NwbShadowJitterConeCos(axis, Cos(halfAngle), u);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,204 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/physics/shared/math_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbPhysicsApplyPointImpulse(
+    in VectorSingle pointImpulse,
+    in VectorSingle rA,
+    in VectorSingle rB,
+    in f32 invMassA,
+    in f32 invMassB,
+    in VectorSingle invIA0,
+    in f32x2u invIA1,
+    in VectorSingle invIB0,
+    in f32x2u invIB1,
+    in b8 dynA,
+    in b8 dynB,
+    in u32 flagsA,
+    in u32 flagsB,
+    mut VectorSingle vA,
+    mut VectorSingle wA,
+    mut VectorSingle vB,
+    mut VectorSingle wB
+){
+    const VectorSingle imp3 = VectorSingle(pointImpulse.xyz, 0.0f);
+    if(dynA){
+        vA -= imp3 * invMassA;
+        wA -= NwbPhysicsMulSymmetric3(invIA0, invIA1, Cross(rA.xyz, imp3.xyz));
+        if((flagsA & 0x07u) != 0u)
+            vA = NwbPhysicsApplyLinearLocks(vA, flagsA);
+    }
+    if(dynB){
+        vB += imp3 * invMassB;
+        wB += NwbPhysicsMulSymmetric3(invIB0, invIB1, Cross(rB.xyz, imp3.xyz));
+        if((flagsB & 0x07u) != 0u)
+            vB = NwbPhysicsApplyLinearLocks(vB, flagsB);
+    }
+}
+
+void NwbPhysicsApplyAngularImpulsePair(
+    in VectorSingle invIA0,
+    in f32x2u invIA1,
+    in VectorSingle invIB0,
+    in f32x2u invIB1,
+    in VectorSingle impulse,
+    mut VectorSingle wA,
+    mut VectorSingle wB
+){
+    wA -= NwbPhysicsMulSymmetric3(invIA0, invIA1, impulse);
+    wB += NwbPhysicsMulSymmetric3(invIB0, invIB1, impulse);
+}
+
+void NwbPhysicsApplyGyroscopicStepFromInertia(
+    in VectorSingle q,
+    in VectorSingle inertiaLocal0,
+    in f32x2u inertiaLocal1,
+    in f32 h,
+    mut VectorSingle w
+){
+    if(Dot(w.xyz, w.xyz) <= s_NormalizeEpsilonSq)
+        return;
+    if(inertiaLocal0.x == 0.0f && inertiaLocal0.w == 0.0f && inertiaLocal1.y == 0.0f && inertiaLocal0.y == 0.0f && inertiaLocal0.z == 0.0f && inertiaLocal1.x == 0.0f)
+        return;
+
+    const VectorSingle wLocal = NwbPhysicsQuatInvRotate(w, q);
+    const VectorSingle i0 = VectorSingle(inertiaLocal0.x, inertiaLocal0.y, inertiaLocal0.z, 0.0f);
+    const VectorSingle i1 = VectorSingle(inertiaLocal0.y, inertiaLocal0.w, inertiaLocal1.x, 0.0f);
+    const VectorSingle i2 = VectorSingle(inertiaLocal0.z, inertiaLocal1.x, inertiaLocal1.y, 0.0f);
+
+    const VectorSingle iOmega = NwbPhysicsMulSymmetric3(inertiaLocal0, inertiaLocal1, wLocal);
+    const VectorSingle residual = Cross(wLocal.xyz, iOmega.xyz) * h;
+
+    const VectorSingle swI0 = -wLocal.z * i1 + wLocal.y * i2;
+    const VectorSingle swI1 = wLocal.z * i0 - wLocal.x * i2;
+    const VectorSingle swI2 = -wLocal.y * i0 + wLocal.x * i1;
+    const VectorSingle jacobianRow0 = i0 + h * (swI0 - VectorSingle(0.0f, -iOmega.z, iOmega.y, 0.0f));
+    const VectorSingle jacobianRow1 = i1 + h * (swI1 - VectorSingle(iOmega.z, 0.0f, -iOmega.x, 0.0f));
+    const VectorSingle jacobianRow2 = i2 + h * (swI2 - VectorSingle(-iOmega.y, iOmega.x, 0.0f, 0.0f));
+
+    const VectorSingle jc0 = Cross(jacobianRow1.xyz, jacobianRow2.xyz);
+    const f32 detJ = Dot(jacobianRow0.xyz, jc0.xyz);
+    if(!IsFinite(detJ) || Abs(detJ) <= 1.0e-30f)
+        return;
+
+    const f32 invDet = 1.0f / detJ;
+    if(!IsFinite(invDet))
+        return;
+
+    const VectorSingle jc1 = Cross(jacobianRow2.xyz, jacobianRow0.xyz);
+    const VectorSingle jc2 = Cross(jacobianRow0.xyz, jacobianRow1.xyz);
+    const VectorSingle rhs = -residual;
+    const VectorSingle dw = (jc0 * rhs.x + jc1 * rhs.y + jc2 * rhs.z) * invDet;
+    if(IsFinite(VectorSingle(dw.xyz, 0.0f)))
+        w = NwbPhysicsQuatRotate(wLocal + dw, q);
+}
+
+void NwbPhysicsApplyGyroscopicStep(
+    in VectorSingle q,
+    in VectorSingle invInertiaLocal0,
+    in f32x2u invInertiaLocal1,
+    in f32 h,
+    mut VectorSingle w
+){
+    if(Dot(w.xyz, w.xyz) <= s_NormalizeEpsilonSq)
+        return;
+    VectorSingle invI0 = VectorSingle(0.0f);
+    f32x2u invI1 = f32x2u(0.0f, 0.0f);
+    NwbPhysicsInvertSymmetric3(invInertiaLocal0, invInertiaLocal1, invI0, invI1);
+    NwbPhysicsApplyGyroscopicStepFromInertia(q, invI0, invI1, h, w);
+}
+
+void NwbPhysicsClampBodyAngVel(in f32 maxAngSpeed, mut VectorSingle w, mut u32 flags){
+    if(maxAngSpeed > 0.0f){
+        const f32 wLenSq = Dot(w.xyz, w.xyz);
+        if(wLenSq > maxAngSpeed * maxAngSpeed && wLenSq > s_NormalizeEpsilonSq){
+            w *= maxAngSpeed * Rsqrt(wLenSq);
+            flags |= s_ShaderPhysicsBodyFlagIsSpeedCapped;
+        }
+    }
+}
+
+f32 NwbPhysicsResolveBodyMaxAngSpeed(in u32 flags, in f32 customMaxAngSpeed, in f32 defaultMaxAngSpeed){
+    if((flags & s_ShaderPhysicsBodyFlagHasCustomMaxAngularVel) != 0u)
+        return customMaxAngSpeed;
+    if((flags & s_ShaderPhysicsBodyFlagAllowFastRotation) == 0u)
+        return defaultMaxAngSpeed;
+    return -1.0f;
+}
+
+void NwbPhysicsApplyBodyTorqueAndGyroStep(
+    in VectorSingle baseRot,
+    in VectorSingle deltaRot,
+    in b8 hasDeltaRot,
+    in b8 hasTorque,
+    in b8 hasGyro,
+    in VectorSingle torque,
+    in VectorSingle preRotDwStep,
+    in VectorSingle invInertiaLocal0,
+    in f32x2u invInertiaLocal1,
+    in f32 h,
+    mut VectorSingle w
+){
+    VectorSingle curRot = baseRot;
+    if(hasDeltaRot && (hasTorque || hasGyro))
+        curRot = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(deltaRot, curRot));
+    if(hasTorque){
+        if(hasDeltaRot){
+            VectorSingle curI0 = VectorSingle(0.0f);
+            f32x2u curI1 = f32x2u(0.0f, 0.0f);
+            NwbPhysicsRotateSymMat3(curRot, invInertiaLocal0, invInertiaLocal1, curI0, curI1);
+            w += h * NwbPhysicsMulSymmetric3(curI0, curI1, torque);
+        }
+        else{
+            w += preRotDwStep;
+        }
+    }
+    if(hasGyro)
+        NwbPhysicsApplyGyroscopicStep(curRot, invInertiaLocal0, invInertiaLocal1, h, w);
+}
+
+void NwbPhysicsFinalizeIntegratedBodyVelocity(
+    in f32 maxLinearVelocity,
+    in f32 maxAngSpeed,
+    mut VectorSingle v,
+    mut VectorSingle w,
+    mut u32 flags
+){
+    v = NwbPhysicsApplyLinearLocks(v, flags);
+    w = NwbPhysicsApplyAngularLocks(w, flags);
+
+    const f32 vLenSq = Dot(v.xyz, v.xyz);
+    if(vLenSq > maxLinearVelocity * maxLinearVelocity && vLenSq > s_NormalizeEpsilonSq){
+        v *= maxLinearVelocity * Rsqrt(vLenSq);
+        flags |= s_ShaderPhysicsBodyFlagIsSpeedCapped;
+    }
+    NwbPhysicsClampBodyAngVel(maxAngSpeed, w, flags);
+}
+
+void NwbPhysicsIntegrateBodyPositionWithMaxAng(
+    in VectorSingle v,
+    in f32 h,
+    in f32 maxAngSpeed,
+    mut VectorSingle w,
+    mut u32 flags,
+    mut VectorSingle deltaPos,
+    mut VectorSingle deltaRot
+){
+    if((flags & s_ShaderPhysicsBodyFlagSleeping) != 0u)
+        return;
+    const VectorSingle maskedV = NwbPhysicsApplyLinearLocks(v, flags);
+    w = NwbPhysicsApplyAngularLocks(w, flags);
+    NwbPhysicsClampBodyAngVel(maxAngSpeed, w, flags);
+
+    deltaPos += h * maskedV;
+    deltaRot = NwbPhysicsIntegrateDeltaQuat(deltaRot, w, h);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -138,7 +138,7 @@ class ReflectionDispatchTask : MoveOnly{
         else if(this.m_stage == ReflectionDispatchStage::BuildArgs)
             commandList.dispatch(1u, 1u, 1u);
         else
-            commandList.dispatch(DivideUpWrapping(resources.parameters.width, s_ReflectionShaderClassifyGroupSize), DivideUpWrapping(resources.parameters.height, s_ReflectionShaderClassifyGroupSize), 1u);
+            commandList.dispatch(DivideUpWrapping(resources.parameters.width, s_ShaderReflectionClassifyGroupSize), DivideUpWrapping(resources.parameters.height, s_ShaderReflectionClassifyGroupSize), 1u);
         return true;
     }
 
@@ -283,7 +283,7 @@ class ReflectionOpticalHardwareStageTask{
     public void discarded(){ DiscardReflectionDispatchTiming(this.m_dispatch); }
 }
 
-static_assert(size_of<ReflectionCsgDispatchPushConstants>() == s_ReflectionShaderCsgPushBytes, "CSG reflection push constants must match the shader");
+static_assert(size_of<ReflectionCsgDispatchPushConstants>() == s_ShaderReflectionCsgPushConstantBytes, "CSG reflection push constants must match the shader");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -430,7 +430,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     GpuTaskId dependency = initialDependency;
     if(!resources.valid() || inputs.surfaceReads.empty())
         return MakeUnexpected(Failure());
-    const b8 screen = ReflectionTraceModeUsesScreenInputs(resources.parameters.traceMode, s_ReflectionShaderModeScreen, s_ReflectionShaderModeHybrid);
+    const b8 screen = ReflectionTraceModeUsesScreenInputs(resources.parameters.traceMode, s_ShaderReflectionModeScreen, s_ShaderReflectionModeHybrid);
     if(screen && (!inputs.opaqueDepth.valid() || !inputs.opaqueColor.valid()))
         return MakeUnexpected(Failure());
     ReflectionFeedbackReservation feedbackReservation(resources.feedback.control, resources.feedback.plan);

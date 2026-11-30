@@ -1,0 +1,70 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_DielectricRadianceTransmissionMax = 65504.0f;
+
+class NwbDielectricInterface{
+    public f32x3u direction = f32x3u(0.0f);
+    public f32 reflectedFraction = 0.0f;
+    public f16 radianceTransmission = 0.0h;
+    public b8 totalInternalReflection = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbDielectricInterface NwbDielectricTransmit(in VectorSingle direction, in VectorSingle opposingNormal, in f16 incidentIor, in f16 transmittedIor){
+    NwbDielectricInterface result;
+    const VectorSingle dir3 = VectorSingle(direction.xyz, 0.0f);
+    const VectorSingle norm3 = VectorSingle(opposingNormal.xyz, 0.0f);
+    if(incidentIor == transmittedIor){
+        result.direction = dir3.xyz;
+        result.radianceTransmission = 1.0h;
+        return result;
+    }
+
+    const f32 cosineIncident = Saturate(-Dot(dir3.xyz, norm3.xyz));
+    const f32 incidentIorF = cast<f32>(incidentIor);
+    const f32 transmittedIorF = cast<f32>(transmittedIor);
+    const f32 eta = incidentIorF / transmittedIorF;
+    const f32 sineTransmittedSquared = eta * eta * Max(0.0f, 1.0f - cosineIncident * cosineIncident);
+    if(sineTransmittedSquared >= 1.0f){
+        const VectorSingle reflected = Reflect(dir3.xyz, norm3.xyz);
+        result.direction = reflected.xyz;
+        result.reflectedFraction = 1.0f;
+        result.totalInternalReflection = true;
+        return result;
+    }
+
+    const f32 cosineTransmitted = Sqrt(Max(0.0f, 1.0f - sineTransmittedSquared));
+    const f32 perpendicular = (incidentIorF * cosineIncident - transmittedIorF * cosineTransmitted) / (incidentIorF * cosineIncident + transmittedIorF * cosineTransmitted);
+    const f32 parallel = (transmittedIorF * cosineIncident - incidentIorF * cosineTransmitted) / (transmittedIorF * cosineIncident + incidentIorF * cosineTransmitted);
+    result.reflectedFraction = Saturate(0.5f * (perpendicular * perpendicular + parallel * parallel));
+    result.direction = NwbSafeNormalize(eta * dir3 + (eta * cosineIncident - cosineTransmitted) * norm3, dir3).xyz;
+    result.radianceTransmission = cast<f16>(Min((1.0f - result.reflectedFraction) * (eta * eta), s_DielectricRadianceTransmissionMax));
+    return result;
+}
+
+VectorHalf NwbDielectricAbsorptionCoefficient(in VectorHalf unitSurvival){
+    const VectorHalf minSurvival = VectorHalf(cast<f16>(s_AbsorptionSurvivalMin));
+    const VectorHalf clamped = Clamp(VectorHalf(unitSurvival.xyz, 1.0h), minSurvival, VectorHalf(1.0h));
+    return VectorHalf((-Log(clamped)).xyz, 0.0h);
+}
+
+VectorHalf NwbDielectricBeerTransmission(in VectorHalf absorption, in f32 distance){
+    const VectorSingle absorption3 = VectorSingle(cast<f32>(absorption.x), cast<f32>(absorption.y), cast<f32>(absorption.z), 0.0f);
+    const VectorSingle transmitted = Exp(-absorption3 * Max(distance, 0.0f));
+    return VectorHalf(cast<f16>(transmitted.x), cast<f16>(transmitted.y), cast<f16>(transmitted.z), 0.0h);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

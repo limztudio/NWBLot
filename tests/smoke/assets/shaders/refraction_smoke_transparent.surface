@@ -2,13 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshSurface nwbMaterialSurface(){
-    const NwbMeshInstanceData instance = nwbMeshLoadInstance();
-    const NwbSmokeSurfaceMaterial surface = nwbMaterialBindLoadSurface(instance);
-    const NwbSmokeRuntimeMaterial runtime = nwbMaterialBindLoadRuntime(instance);
-    const half4 tinted = surface.base_color * runtime.color_tint;
-    NwbMeshSurface result = nwbMakeMeshSurface(tinted.rgb, inNormal);
-    result.renderCoverage = tinted.a;
+NwbMeshSurface NWB_MATERIAL_SURFACE_FUNCTION(in NwbMeshSurfaceInputs inputs){
+    const NwbMeshInstanceData instance = NwbMeshLoadInstance(inputs.material);
+    const NwbSmokeSurfaceMaterial surface = NwbMaterialBindLoadSurface(inputs.material, instance);
+    const NwbSmokeRuntimeMaterial runtime = NwbMaterialBindLoadRuntime(inputs.material, instance);
+    const VectorHalf tinted = VectorHalf(surface.base_color) * VectorHalf(runtime.color_tint);
+    NwbMeshSurface result = NwbMakeMeshSurface(VectorHalf(tinted.xyz, 0.0h), VectorSingle(inputs.normal));
+    result.renderCoverage = tinted.w;
     return result;
 }
 

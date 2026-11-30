@@ -2,16 +2,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-half3 NWB_DEFERRED_BXDF_FUNCTION(NwbBxdfSurface surface, int2 pixel){
-    half3 result = half3(0.0h);
-    const uint lightCount = nwbSceneLightCount();
-    for(uint index = 0u; index < lightCount; ++index){
-        float3 direction;
-        half3 radiance;
-        nwbSceneResolveLight(g_NwbSceneLights[index], surface.worldPosition, direction, radiance);
-        result += surface.baseColor * radiance * half(abs(dot(surface.normal, direction)));
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+    VectorHalf result = VectorHalf(0.0h);
+    const VectorHalf baseColor = VectorHalf(surface.baseColor);
+    const VectorSingle normal = VectorSingle(surface.normal);
+    const VectorSingle worldPosition = VectorSingle(surface.worldPosition);
+    const u32 lightCount = NwbDeferredSceneLightCount();
+    for(u32 index = 0u; index < lightCount; ++index){
+        VectorSingle direction = VectorSingle(0.0f);
+        VectorHalf radiance = VectorHalf(0.0h);
+        NwbSceneResolveLight(NwbDeferredSceneLight(index), worldPosition, direction, radiance);
+        result = result + baseColor * radiance * cast<f16>(Abs(Dot(normal.xyz, direction.xyz)));
     }
-    return result;
+    return VectorHalf(result.xyz, 0.0h);
 }
 
 

@@ -2,17 +2,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static const half NWB_SMOKE_REFLECTION_GLASS_IOR = 3.8h;
+const f16 s_SmokeReflectionGlassIor = 3.8h;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshSurface nwbMaterialSurface(){
-    const NwbMeshInstanceData instance = nwbMeshLoadInstance();
-    const NwbSmokeRuntimeMaterial runtime = nwbMaterialBindLoadRuntime(instance);
-    NwbMeshSurface result = nwbMakeGlassSurface(half3(0.0h), inNormal, NWB_SMOKE_REFLECTION_GLASS_IOR, NWB_SURFACE_ABSORPTION_NONE, half(0.0h));
-    nwbSetMeshSurfaceReflection(result, runtime.specular_f0, runtime.perceptual_roughness);
+NwbMeshSurface NWB_MATERIAL_SURFACE_FUNCTION(in NwbMeshSurfaceInputs inputs){
+    const NwbMeshInstanceData instance = NwbMeshLoadInstance(inputs.material);
+    const NwbSmokeRuntimeMaterial runtime = NwbMaterialBindLoadRuntime(inputs.material, instance);
+    NwbMeshSurface result = NwbMakeGlassSurface(VectorHalf(0.0h), VectorSingle(inputs.normal), s_SmokeReflectionGlassIor, VectorHalf(1.0h, 1.0h, 1.0h, 1.0h), 0.0h);
+    NwbSetMeshSurfaceReflection(result, VectorHalf(runtime.specular_f0.x, runtime.specular_f0.y, runtime.specular_f0.z, 0.0h), runtime.perceptual_roughness);
     return result;
 }
 

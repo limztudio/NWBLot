@@ -550,10 +550,10 @@ void VerifyMetadataExtensionOwnership_GraphicsParserFailureReleasesItsActualExte
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
 
     MetaDocument document(fixtureArena.arena);
-    ASSERT_TRUE(document.parse("compute_shader asset;"));
+    ASSERT_TRUE(document.parse("csg_shape asset;"));
     const GraphicsTestPath root(fixtureArena.arena, "tests/metadata_extension/assets");
-    const GraphicsTestPath path = JoinGraphicsPath(root, "invalid_shader.nwb");
-    const DiscoveredNwbFile file(fixtureArena.arena, root, path, "tests/metadata_extension/assets/invalid_shader.nwb", s_ProjectVirtualRoot);
+    const GraphicsTestPath path = JoinGraphicsPath(root, "invalid_shape.nwb");
+    const DiscoveredNwbFile file(fixtureArena.arena, root, path, "tests/metadata_extension/assets/invalid_shape.nwb", s_ProjectVirtualRoot);
     for(usize iteration = 0u; iteration < 4u; ++iteration){
         EXPECT_TRUE(RunGraphicsParserFailureIteration(ownerArena, file, document, scratch));
         EXPECT_EQ(ownerArena.arena.memoryStats().usedBytes, 0u);

@@ -53,6 +53,7 @@ add_subdirectory(blake3)
 add_subdirectory(xxhash)
 add_subdirectory(llvm)
 add_subdirectory(libclang)
+add_subdirectory(slang)
 add_subdirectory(googletest)                       # unit-test framework (gtest) for the engine test suites
 nwb_match_engine_runtime(gtest)
 add_subdirectory(wmi)

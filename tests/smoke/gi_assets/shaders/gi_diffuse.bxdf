@@ -2,25 +2,24 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+    const VectorSingle normalVector = NwbSafeNormalize(VectorSingle(surface.normal), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorHalf baseColor = VectorHalf(surface.baseColor);
+    const VectorSingle worldPosition = VectorSingle(surface.worldPosition);
+    VectorHalf litColor = baseColor * VectorHalf(surface.indirectIrradiance);
 
-
-half3 NWB_DEFERRED_BXDF_FUNCTION(NwbBxdfSurface surface, int2 pixel){
-    const float3 normalVector = nwbSafeNormalize(surface.normal, float3(0.0, 1.0, 0.0));
-    half3 litColor = surface.baseColor * surface.indirectIrradiance;
-
-    const uint lightCount = nwbSceneLightCount();
-    for(uint i = 0u; i < lightCount; ++i){
-        float3 lightVector;
-        half3 lightRadiance;
-        nwbSceneResolveLight(g_NwbSceneLights[i], surface.worldPosition, lightVector, lightRadiance);
-        const half ndotl = half(max(dot(normalVector, lightVector), 0.0h));
-        const half3 transmittance = nwbBxdfLightTransmittance(pixel, i);
-        litColor += surface.baseColor * transmittance * lightRadiance * ndotl;
+    const u32 lightCount = NwbDeferredSceneLightCount();
+    for(u32 i = 0u; i < lightCount; ++i){
+        VectorSingle lightVector = VectorSingle(0.0f);
+        VectorHalf lightRadiance = VectorHalf(0.0h);
+        NwbSceneResolveLight(NwbDeferredSceneLight(i), worldPosition, lightVector, lightRadiance);
+        const f16 ndotl = cast<f16>(Max(Dot(normalVector.xyz, lightVector.xyz), 0.0f));
+        const VectorHalf transmittance = NwbDeferredBxdfLightTransmittance(pixel, i);
+        litColor = litColor + baseColor * transmittance * lightRadiance * ndotl;
     }
 
-    litColor += nwbBxdfCausticIrradiance(pixel) * surface.baseColor;
-    return max(litColor, half3(0.0h));
+    litColor = litColor + NwbDeferredBxdfCausticIrradiance(pixel) * baseColor;
+    return Max(VectorHalf(litColor.xyz, 0.0h), VectorHalf(0.0h));
 }
 
 

@@ -98,6 +98,41 @@ static const TypeRef* SynthesizeCallTemplateArg0ReturnType(
     return synth;
 }
 
+[[nodiscard]] static MStringView ResolveBuiltinFixedReturnOverride(
+    const BuiltinFunctionInfo& fnInfo,
+    const MStringView arg0Base
+)noexcept{
+    if(fnInfo.adhdName == "AsUInt" || fnInfo.adhdName == "AsInt" || fnInfo.adhdName == "AsFloat"){
+        const b8 toUInt = (fnInfo.adhdName == "AsUInt");
+        const b8 toInt = (fnInfo.adhdName == "AsInt");
+        if(arg0Base == BuiltinTypeSemantics::VectorSingleTypeName() || arg0Base == "f32x4" || arg0Base == "u32x4" || arg0Base == "i32x4"){
+            if(toUInt) return MStringView("u32x4");
+            if(toInt) return MStringView("i32x4");
+            return (arg0Base == BuiltinTypeSemantics::VectorSingleTypeName()) ? arg0Base : MStringView("f32x4");
+        }
+        if(arg0Base == "f32x4u" || arg0Base == "u32x4u" || arg0Base == "i32x4u"){
+            if(toUInt) return MStringView("u32x4u");
+            if(toInt) return MStringView("i32x4u");
+            return MStringView("f32x4u");
+        }
+        if(arg0Base == "f32x3u" || arg0Base == "u32x3u" || arg0Base == "i32x3u"){
+            if(toUInt) return MStringView("u32x3u");
+            if(toInt) return MStringView("i32x3u");
+            return MStringView("f32x3u");
+        }
+        if(arg0Base == "f32x2u" || arg0Base == "u32x2u" || arg0Base == "i32x2u"){
+            if(toUInt) return MStringView("u32x2u");
+            if(toInt) return MStringView("i32x2u");
+            return MStringView("f32x2u");
+        }
+    }
+    if(fnInfo.adhdName == "Determinant"){
+        if(const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(arg0Base); matInfo && matInfo->isDoubleReg)
+            return BuiltinTypeSemantics::Float64ScalarTypeName();
+    }
+    return {};
+}
+
 template<typename InferBaseFn>
 [[nodiscard]] static const TypeRef* InferBuiltinFunctionReturnTypeRef(
     MetaArena& arena,
@@ -108,6 +143,11 @@ template<typename InferBaseFn>
 )noexcept{
     if(fnInfo.returnRule == BuiltinFunctionReturnRule::CallTemplateArg0OrFixedType && !expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
         return symbols.unwrapTypeAlias(expr.callTemplateArgs[0].type);
+    if(fnInfo.returnRule == BuiltinFunctionReturnRule::FixedType && !expr.arguments.empty() && expr.arguments[0]){
+        const MStringView overridden = ResolveBuiltinFixedReturnOverride(fnInfo, inferArg0Base(*expr.arguments[0], nullptr));
+        if(!overridden.empty())
+            return SynthesizeBuiltinReturnTypeRef(arena, overridden, {}, {}, {});
+    }
     if((fnInfo.returnRule == BuiltinFunctionReturnRule::FixedType || fnInfo.returnRule == BuiltinFunctionReturnRule::CallTemplateArg0OrFixedType) && !fnInfo.returnTypeName.empty())
         return SynthesizeBuiltinReturnTypeRef(arena, fnInfo.returnTypeName, fnInfo.returnTypeArgName, fnInfo.returnNestedTypeArgName, fnInfo.returnErrorTypeName);
     if(fnInfo.returnRule == BuiltinFunctionReturnRule::CallTemplateArg0){
@@ -196,7 +236,7 @@ MStringView TypeChecker::inferExprTypeNameFastPrefix(const ClassDecl* ownerClass
     if(expr.kind == ExprKind::Identifier){
         if(const ScopedVarInfo* local = FindScopedVar(scope, expr.text))
             return resolveScopedVarBaseType(*local);
-        if(!m_symbols.findGlobalConstant(expr.text) && !HasConstValueTemplateParam(ownerClass, method, expr.text)){
+        if(!m_symbols.findGlobalConstant(expr.text) && !m_symbols.findShaderGlobal(expr.text) && !HasConstValueTemplateParam(ownerClass, method, expr.text)){
             if(const BuiltinGlobalConstantInfo* builtinConst = FindBuiltinGlobalConstant(expr.text))
                 return builtinConst->adhdTypeName;
         }
@@ -208,12 +248,16 @@ MStringView TypeChecker::inferExprTypeNameFastPrefix(const ClassDecl* ownerClass
                 return resolvedBaseType;
         }
         const MStringView lhsType = inferExprTypeName(ownerClass, method, *expr.lhs, scope);
-        if(const BuiltinSimdVectorInfo* simdInfo = FindBuiltinSimdVectorType(lhsType); simdInfo && expr.text.size() == 1u){
-            u32 lane = 0u;
-            return (TryMapSwizzleCharToLane(expr.text[0], lane) && lane == 3u) ? simdInfo->wScalarType : simdInfo->xyzScalarType;
+        if(const BuiltinSimdVectorInfo* simdInfo = FindBuiltinSimdVectorType(lhsType)){
+            if(expr.text.size() == 1u){
+                u32 lane = 0u;
+                return (TryMapSwizzleCharToLane(expr.text[0], lane) && lane == 3u) ? simdInfo->wScalarType : simdInfo->xyzScalarType;
+            }
         }
-        if(const BuiltinUnalignedVectorInfo* unalignedInfo = FindBuiltinUnalignedVectorType(lhsType); unalignedInfo && expr.text.size() == 1u)
-            return unalignedInfo->laneScalarType;
+        if(const BuiltinUnalignedVectorInfo* unalignedInfo = FindBuiltinUnalignedVectorType(lhsType)){
+            if(expr.text.size() == 1u)
+                return unalignedInfo->laneScalarType;
+        }
         if(expr.isSwizzle)
             return lhsType;
     }
@@ -246,6 +290,12 @@ MStringView TypeChecker::inferExprTypeNameFallbackSuffix(const ClassDecl* ownerC
             const MStringView mName = expr.lhs->text;
             if(!m_symbols.hasTypeSymbol(recvBase) && !FindTemplateParam(ownerClass, method, recvBase)){
                 if(const BuiltinReceiverMethodInfo* recvMethod = FindBuiltinReceiverMethod(recvBase, mName)){
+                    if(recvMethod->returnsFirstTypeArg){
+                        const TypeRef* recvTypeRef = nullptr;
+                        (void)inferExprBaseType(ownerClass, method, *expr.lhs->lhs, scope, &recvTypeRef);
+                        if(recvTypeRef && !recvTypeRef->templateArgs.empty() && recvTypeRef->templateArgs[0].type)
+                            return m_symbols.resolveBaseTypeName(recvTypeRef->templateArgs[0].type->name);
+                    }
                     if(recvMethod->returnTypeName.empty() && !expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
                         return m_symbols.resolveBaseTypeName(expr.callTemplateArgs[0].type->name);
                     return recvMethod->returnTypeName;
@@ -272,8 +322,16 @@ MStringView TypeChecker::inferExprTypeNameFallbackSuffix(const ClassDecl* ownerC
                 fnInfo = FindBuiltinScopedFunction(expr.lhs->scopeChain[0], expr.lhs->scopeChain[1]);
         }
         if(fnInfo){
-            if(fnInfo->returnRule == BuiltinFunctionReturnRule::FixedType)
+            if(fnInfo->returnRule == BuiltinFunctionReturnRule::FixedType){
+                if(!expr.arguments.empty() && expr.arguments[0]){
+                    const MStringView overridden = __hidden_adhd_type_infer::ResolveBuiltinFixedReturnOverride(*fnInfo, inferExprTypeName(ownerClass, method, *expr.arguments[0], scope));
+                    if(!overridden.empty())
+                        return overridden;
+                }
                 return fnInfo->returnTypeName;
+            }
+            if(fnInfo->returnRule == BuiltinFunctionReturnRule::SecondArg)
+                return expr.arguments.size() >= 2u && expr.arguments[1] ? inferExprTypeName(ownerClass, method, *expr.arguments[1], scope) : MStringView{};
             if(fnInfo->returnRule == BuiltinFunctionReturnRule::CallTemplateArg0OrFixedType){
                 if(!expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
                     return m_symbols.resolveBaseTypeName(expr.callTemplateArgs[0].type->name);
@@ -293,6 +351,8 @@ MStringView TypeChecker::inferExprTypeNameFallbackSuffix(const ClassDecl* ownerC
                     const MStringView argType = inferExprTypeName(ownerClass, method, *expr.arguments[0], scope);
                     if(const BuiltinSimdVectorInfo* vecInfo = FindBuiltinSimdVectorType(argType))
                         return vecInfo->xyzScalarType;
+                    if(const BuiltinUnalignedVectorInfo* unalignedInfo = FindBuiltinUnalignedVectorType(argType))
+                        return unalignedInfo->isHalfFloat ? BuiltinTypeSemantics::Float16ScalarTypeName() : unalignedInfo->laneScalarType;
                     return argType;
                 }
                 if(fnInfo->returnRule == BuiltinFunctionReturnRule::MatrixMultiply){
@@ -300,8 +360,17 @@ MStringView TypeChecker::inferExprTypeNameFallbackSuffix(const ClassDecl* ownerC
                     if(expr.arguments.size() == 2u && expr.arguments[1]){
                         const MStringView rhsT = inferExprTypeName(ownerClass, method, *expr.arguments[1], scope);
                         u32 rhsLanes = 0u;
-                        if(SymbolTable::IsSimdMatrixType(lhsT) && SymbolTable::IsSimdVectorType(rhsT, rhsLanes))
+                        if(SymbolTable::IsSimdMatrixType(lhsT) && (SymbolTable::IsSimdVectorType(rhsT, rhsLanes) || SymbolTable::IsUnalignedVectorType(rhsT, rhsLanes))){
+                            if(lhsT == "f32x3x4" || lhsT == "f32x3x4u")
+                                return "f32x3u";
+                            if(lhsT == "f64x3x4" || lhsT == "f64x3x4u")
+                                return "f64x3";
+                            if(lhsT == "f32x3x3u")
+                                return "f32x3u";
+                            if(lhsT == "f64x3x3" || lhsT == "f64x3x3u")
+                                return "f64x3";
                             return rhsT;
+                        }
                     }
                     return lhsT;
                 }
@@ -316,7 +385,7 @@ MStringView TypeChecker::inferExprTypeNameFallbackSuffix(const ClassDecl* ownerC
                             firstArgType = argT;
                             haveFirst = true;
                         }
-                        if(arg && SymbolTable::IsSimdType(argT))
+                        if(arg && (SymbolTable::IsSimdType(argT) || SymbolTable::IsUnalignedVectorType(argT)))
                             return argT;
                         if(allScalar){
                             if(!BuiltinTypeSemantics::IsScalarType(argT))
@@ -431,6 +500,8 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
         }
         if(const Stmt* gc = m_symbols.findGlobalConstant(expr.text))
             return m_symbols.unwrapTypeAlias(gc->varType);
+        if(const ShaderGlobalDecl* sg = m_symbols.findShaderGlobal(expr.text))
+            return m_symbols.unwrapTypeAlias(sg->type);
     }
     else if(expr.kind == ExprKind::ThisMember && ownerClass){
         if(expr.text.empty()){
@@ -470,11 +541,20 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
     else if(expr.kind == ExprKind::MemberAccess && expr.lhs){
         const TypeRef* lhsTypeRef = nullptr;
         const MStringView lhsType = inferExprBaseType(ownerClass, method, *expr.lhs, scope, &lhsTypeRef);
-        if(const ClassDecl* cls = m_symbols.findClass(lhsType)){
+        const TypeRef* effectiveLhsTypeRef = lhsTypeRef;
+        const ClassDecl* cls = m_symbols.findClass(lhsType);
+        if(!cls && lhsType == "ConstantBuffer" && lhsTypeRef && !lhsTypeRef->templateArgs.empty() && lhsTypeRef->templateArgs[0].type){
+            const TypeRef* innerType = m_symbols.unwrapTypeAlias(lhsTypeRef->templateArgs[0].type);
+            if(innerType){
+                cls = m_symbols.findClass(m_symbols.resolveBaseTypeName(innerType->name));
+                effectiveLhsTypeRef = innerType;
+            }
+        }
+        if(cls){
             if(const FieldDecl* field = SymbolTable::FindClassField(*cls, expr.text)){
                 if(!field->type)
                     return nullptr;
-                const TypeRef* ft = m_symbols.substituteTypeParams(field->type, cls->templateParams, lhsTypeRef);
+                const TypeRef* ft = m_symbols.substituteTypeParams(field->type, cls->templateParams, effectiveLhsTypeRef);
                 return m_symbols.unwrapTypeAlias(ft);
             }
         }
@@ -579,6 +659,8 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
             }
             if(!m_symbols.hasTypeSymbol(baseCallee)){
                 if(const BuiltinFunctionInfo* fnInfo = FindBuiltinFunction(expr.lhs->text)){
+                    if(fnInfo->returnRule == BuiltinFunctionReturnRule::SecondArg && expr.arguments.size() >= 2u && expr.arguments[1])
+                        return inferExprTypeRef(ownerClass, method, *expr.arguments[1], scope);
                     if(const TypeRef* builtinRet = __hidden_adhd_type_infer::InferBuiltinFunctionReturnTypeRef(m_arena, m_symbols, *fnInfo, expr, inferArg0Base))
                         return builtinRet;
                 }
@@ -641,6 +723,8 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
             }
             else if(!m_symbols.hasTypeSymbol(lhsType)){
                 if(const BuiltinReceiverMethodInfo* recvMethod = FindBuiltinReceiverMethod(lhsType, mName); recvMethod && recvMethod->synthesizeTypeRef){
+                    if(recvMethod->returnsFirstTypeArg && recvTypeRef && !recvTypeRef->templateArgs.empty() && recvTypeRef->templateArgs[0].type)
+                        return m_symbols.unwrapTypeAlias(recvTypeRef->templateArgs[0].type);
                     if(recvMethod->returnTypeName.empty() && !expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
                         return m_symbols.unwrapTypeAlias(expr.callTemplateArgs[0].type);
                     return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, recvMethod->returnTypeName, recvMethod->returnTypeArgName, recvMethod->returnNestedTypeArgName, recvMethod->returnErrorTypeName, recvMethod->returnTypeArgRefMode);
@@ -741,8 +825,14 @@ MStringView TypeChecker::inferExprBaseType(const ClassDecl* ownerClass, const Me
         }
         if(outTypeRef)
             *outTypeRef = nullptr;
-        if(OperatorSemantics::IsBoolReturnOperatorToken(expr.op))
+        if(OperatorSemantics::IsBoolReturnOperatorToken(expr.op)){
+            if(expr.shaderOnlyKind == ShaderOnlyExprKind::VectorBoolOperator){
+                if(expr.kind == ExprKind::Unary && (lhsT == "b8x2" || lhsT == "b8x3" || lhsT == "b8x4"))
+                    return lhsT;
+                return MStringView("b8x4");
+            }
             return BuiltinTypeSemantics::BoolScalarTypeName();
+        }
         if(expr.kind == ExprKind::Unary){
             if(SymbolTable::IsSimdType(lhsT))
                 const_cast<Expr&>(expr).resolvedSimdType = lhsT;

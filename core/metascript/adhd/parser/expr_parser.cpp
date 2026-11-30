@@ -85,9 +85,12 @@ b8 ExprParser::parseArgumentList(MVector<Expr*>& outArgs){
 
     if(!m_cursor.check(TokenType::RightParen)){
         for(;;){
-            if(m_cursor.check(TokenType::Identifier) && KeywordSemantics::ParseParamPassingModeKeyword(m_cursor.current().text) != ParamPassingMode::None){
-                m_cursor.error("do not write 'in' or 'mut' at call sites in adhd");
-                return false;
+            if(m_cursor.check(TokenType::Identifier)){
+                const ParamPassingMode::Enum argMode = KeywordSemantics::ParseParamPassingModeKeyword(m_cursor.current().text);
+                if(argMode == ParamPassingMode::In || argMode == ParamPassingMode::Mut || (argMode == ParamPassingMode::Out && m_cursor.peekNextToken().type == TokenType::Identifier)){
+                    m_cursor.error("do not write 'in', 'mut', or 'out' at call sites in adhd");
+                    return false;
+                }
             }
             Expr* arg = parseExpression();
             if(!arg)
@@ -513,7 +516,7 @@ Expr* ExprParser::parseLambda(const SourceSpan span){
                 LambdaCapture cap;
                 cap.span = SourceSpan{m_cursor.current().line, m_cursor.current().column};
                 cap.mode = MatchParamPassingMode(m_cursor);
-                if(cap.mode == ParamPassingMode::None){
+                if(cap.mode == ParamPassingMode::None || cap.mode == ParamPassingMode::Out){
                     m_cursor.error("lambda capture must explicitly specify 'in' or 'mut'");
                     return nullptr;
                 }

@@ -1,0 +1,39 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "surfel_runtime.adhd"
+#include "surfel_hash.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderSurfelLinearGroupSize, 1, 1)]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    const u32 surfelIndex = dispatchThreadID.x;
+    const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = NwbSurfelConstantsBuffer();
+    const u32 poolCapacity = cast<u32>(constants.hashPoolFrameDivisor.y);
+    if(surfelIndex >= poolCapacity)
+        return;
+
+    RWStructuredBuffer<NwbSurfel, Std430DataLayout> pool = NwbSurfelWritablePool();
+    const NwbSurfel surfel = pool[surfelIndex];
+    if(!NwbSurfelIsAlive(surfel.sampleState))
+        return;
+
+    const f32 cellSize = constants.cellSizeRadiusBiasAccum.x;
+    const u32 cellCount = cast<u32>(constants.hashPoolFrameDivisor.x);
+    const i32x3u cell = NwbSurfelCellCoord(VectorSingle(surfel.position, 0.0f), cellSize);
+    const u32 bucket = NwbSurfelHashCell(cell, cellCount);
+
+    RWStructuredBuffer<u32, Std430DataLayout> cellHead = g_NwbHeapSurfelWritableUintBuffers[g_NwbSurfelHeapPushConstants.cellHeadHeapSlot];
+    u32 previousHead = s_ShaderSurfelCellInvalid;
+    InterlockedExchange(cellHead[bucket], surfelIndex, previousHead);
+    pool[surfelIndex].cell = cell;
+    pool[surfelIndex].nextInCell = previousHead;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,44 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "photon_push_constants.adhd"
+#include "resolve_binding_slots.adhd"
+#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<CausticAccumulatorDecayPushConstants> g_NwbCausticAccumulatorDecayPushConstants;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderCausticResolveGroupSize, s_ShaderCausticResolveGroupSize, 1)]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    const u32x2u texel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+    if(texel.x >= g_NwbCausticAccumulatorDecayPushConstants.width || texel.y >= g_NwbCausticAccumulatorDecayPushConstants.height)
+        return;
+
+    const f32 decayFactor = g_NwbCausticAccumulatorDecayPushConstants.decayFactor;
+    RWTexture2DArray<u32> accumulator = NwbHeapStorageImage2DArrayUint(g_NwbCausticAccumulatorDecayPushConstants.accumulatorStorageSlot);
+
+    [unroll] for(u32 layer = 0u; layer < s_ShaderCausticAccumulatorChannelCount; ++layer){
+        const u32x3u coord = u32x3u(texel.x, texel.y, layer);
+        const u32 value = accumulator.Load(i32x3u(cast<i32>(texel.x), cast<i32>(texel.y), cast<i32>(layer)));
+        if(value != 0u){
+            const u32 decayed = cast<u32>(Round(Max(cast<f32>(value) * decayFactor, 0.0f)));
+            u32 stored = decayed;
+            if(decayFactor < 1.0f)
+                stored = Min(value - 1u, decayed);
+            accumulator.Store(coord, stored);
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -11,8 +11,8 @@
 
 const GpuTimingScopeDefinition s_UiFrameTimingScope("render.frame");
 
-Expected<GpuPaintPushConstants> TryInitializeGpuPaintPushConstants(in GpuRasterGeometry geometry, in u32 samplerSlot){
-    GpuPaintPushConstants outPush;
+Expected<NwbUiPushConstants> TryInitializeGpuPaintPushConstants(in GpuRasterGeometry geometry, in u32 samplerSlot){
+    NwbUiPushConstants outPush;
     const VectorSingle projection = VectorSingle(s_GpuClipSpaceExtent, -s_GpuClipSpaceExtent, s_GpuClipSpaceExtent, -s_GpuClipSpaceExtent) * VectorSingle(geometry.pixelScale);
     const VectorSingle projectionScale = projection / VectorSingle(geometry.targetSize);
     outPush.scale.x = projectionScale.x;
@@ -38,8 +38,8 @@ Expected<GpuScissorRect> TryComputeGpuScissorBounds(in GpuRasterGeometry geometr
     return GpuScissorRect(cast<i32>(minimum.x), cast<i32>(maximum.x), cast<i32>(minimum.y), cast<i32>(maximum.y));
 }
 
-GpuOutputPushConstants MakeGpuOutputPushConstants(in u32 textureSlot, in u32 samplerSlot, in u32 presentationMode){
-    GpuOutputPushConstants push;
+NwbUiOutputPushConstants MakeGpuOutputPushConstants(in u32 textureSlot, in u32 samplerSlot, in u32 presentationMode){
+    NwbUiOutputPushConstants push;
     push.textureSlot = textureSlot;
     push.samplerSlot = samplerSlot;
     push.presentationMode = presentationMode;
@@ -170,7 +170,7 @@ void AssignGpuPaintMaterialPushConstants(
     in u32 effectBufferSlot,
     in u32 effectOffset,
     in u32 clipMaskOffset,
-    mut GpuPaintPushConstants inOutPush
+    mut NwbUiPushConstants inOutPush
 ){
     inOutPush.material = cast<u32>(material);
     inOutPush.textureSlot = textureSlot;
@@ -183,7 +183,7 @@ void AssignGpuPaintMaterialPushConstants(
     inOutPush.clipMaskOffset = clipMaskOffset;
 }
 
-b8 SameGpuPaintPushConstants(in GpuPaintPushConstants lhs, in GpuPaintPushConstants rhs){
+b8 SameGpuPaintPushConstants(in NwbUiPushConstants lhs, in NwbUiPushConstants rhs){
     if(
         lhs.material != rhs.material
         || lhs.textureSlot != rhs.textureSlot

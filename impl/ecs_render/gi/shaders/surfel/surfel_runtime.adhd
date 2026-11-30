@@ -1,0 +1,25 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "surfel_heap_resources.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+ConstantBuffer<NwbSurfelConstants, Std140DataLayout> NwbSurfelConstantsBuffer(){
+    return g_NwbHeapSurfelConstantBuffers[g_NwbSurfelHeapPushConstants.constantsHeapSlot];
+}
+
+RWStructuredBuffer<NwbSurfel, Std430DataLayout> NwbSurfelWritablePool(){
+    return g_NwbHeapSurfelWritablePools[g_NwbSurfelHeapPushConstants.poolHeapSlot];
+}
+
+RWStructuredBuffer<f32x4, Std430DataLayout> NwbSurfelWritableGuidePool(){
+    return g_NwbHeapSurfelWritableGuidePools[g_NwbSurfelHeapPushConstants.guidePoolHeapSlot];
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

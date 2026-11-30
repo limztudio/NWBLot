@@ -150,7 +150,8 @@ b8 ParseAssetMetadata(
     CookArena& cookArena,
     Core::CpuTaskScheduler& cpuScheduler,
     ScratchArena& scratchArena,
-    ParsedAssetMetadata& outMetadata
+    ParsedAssetMetadata& outMetadata,
+    const b8 allowEmptyMetadata
 ){
     CookEntryPathHashSet seenPropertyAssetPathHashes(0, Hasher<NameHash>(), EqualTo<NameHash>(), scratchArena);
 
@@ -391,7 +392,7 @@ b8 ParseAssetMetadata(
         parsedAnyMetadata = true;
     }
 
-    if(!parsedAnyMetadata){
+    if(!parsedAnyMetadata && !allowEmptyMetadata){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: no asset metadata found in asset roots"));
         return false;
     }

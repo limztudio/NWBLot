@@ -1,0 +1,272 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "shadow_resolve_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShadowUpsampleMaxTileSide = s_ShaderShadowResolveGroupSize + 2u * cast<u32>(s_ShadowResolveGuidedRadius);
+const u32 s_ShadowUpsampleMaxTileTexels = s_ShadowUpsampleMaxTileSide * s_ShadowUpsampleMaxTileSide;
+
+[groupshared] Array<f16x4, s_ShadowUpsampleMaxTileTexels> g_NwbShadowUpsampleVis;
+[groupshared] Array<f16x4, s_ShadowUpsampleMaxTileTexels> g_NwbShadowUpsampleGeom;
+[groupshared] u32 g_NwbShadowUpsampleAnyForeground;
+[groupshared] u32 g_NwbShadowUpsampleNonLit;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbShadowUpsampleAnyNonLit(in VectorHalf vis){
+    return Any(vis != VectorHalf(1.0h));
+}
+
+void NwbShadowGuidedUpsampleRun(
+    in u32x3u dispatchThreadID,
+    in u32x3u groupThreadID,
+    in u32x3u groupID,
+    in u32 slotStart,
+    in u32 slotEnd
+){
+    const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+    const b8 inBounds = pixel.x < g_NwbShadowResolvePushConstants.width && pixel.y < g_NwbShadowResolvePushConstants.height;
+    const u32 lane = groupThreadID.y * s_ShaderShadowResolveGroupSize + groupThreadID.x;
+    const u32 threadCount = s_ShaderShadowResolveGroupSize * s_ShaderShadowResolveGroupSize;
+
+    const i32x2u fullTexel = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
+    const b8 background = !inBounds || NwbHeapSampledImage2D(g_NwbShadowResolvePushConstants.depthSlot).Load(i32x3u(fullTexel.x, fullTexel.y, 0)).x >= s_SceneBackgroundDepth;
+
+#if NWB_SHADOW_RESOLVE_CHANNELS == 3
+    const u32 fold = g_NwbShadowResolvePushConstants.upsampleFold;
+#endif
+
+    if(lane == 0u)
+        g_NwbShadowUpsampleAnyForeground = 0u;
+    GroupMemoryBarrierWithGroupSync();
+    if(!background)
+        InterlockedOr(g_NwbShadowUpsampleAnyForeground, 1u);
+    GroupMemoryBarrierWithGroupSync();
+
+    RWTexture2DArray<f32x4> visibilityOut = NwbShadowResolveVisibility();
+    if(inBounds && background){
+        for(u32 slot = slotStart; slot < slotEnd; ++slot){
+#if NWB_SHADOW_RESOLVE_CHANNELS == 3
+            if(fold == 0u)
+#endif
+                visibilityOut[u32x3u(pixel.x, pixel.y, slot)] = f32x4(1.0f, 1.0f, 1.0f, 1.0f);
+        }
+    }
+    if(g_NwbShadowUpsampleAnyForeground == 0u)
+        return;
+
+    const i32 hw = cast<i32>(g_NwbShadowResolvePushConstants.halfWidth);
+    const i32 hh = cast<i32>(g_NwbShadowResolvePushConstants.halfHeight);
+    const i32 maxHw = Max(hw - 1, 0);
+    const i32 maxHh = Max(hh - 1, 0);
+    const u32 factor = Max(g_NwbShadowResolvePushConstants.receiverFactor, 1u);
+    const f32 invFactor = 1.0f / cast<f32>(factor);
+    const f32 groupBaseX = cast<f32>(groupID.x * s_ShaderShadowResolveGroupSize) * invFactor;
+    const f32 groupBaseY = cast<f32>(groupID.y * s_ShaderShadowResolveGroupSize) * invFactor;
+    const f32 groupEndX = cast<f32>(groupID.x * s_ShaderShadowResolveGroupSize + (s_ShaderShadowResolveGroupSize - 1u)) * invFactor;
+    const f32 groupEndY = cast<f32>(groupID.y * s_ShaderShadowResolveGroupSize + (s_ShaderShadowResolveGroupSize - 1u)) * invFactor;
+    const i32x2u minGroupBase = i32x2u(cast<i32>(Round(groupBaseX)) - s_ShadowResolveGuidedRadius, cast<i32>(Round(groupBaseY)) - s_ShadowResolveGuidedRadius);
+    const i32x2u maxGroupBase = i32x2u(cast<i32>(Round(groupEndX)) + s_ShadowResolveGuidedRadius, cast<i32>(Round(groupEndY)) + s_ShadowResolveGuidedRadius);
+    const i32x2u tileExtent = i32x2u(maxGroupBase.x - minGroupBase.x + 1, maxGroupBase.y - minGroupBase.y + 1);
+    const u32 tileTexels = Min(cast<u32>(tileExtent.x * tileExtent.y), s_ShadowUpsampleMaxTileTexels);
+
+    const f32 srcX = cast<f32>(pixel.x) * invFactor;
+    const f32 srcY = cast<f32>(pixel.y) * invFactor;
+    const i32x2u baseTexel = i32x2u(cast<i32>(Round(srcX)), cast<i32>(Round(srcY)));
+    const i32x2u relBase = i32x2u(baseTexel.x - minGroupBase.x, baseTexel.y - minGroupBase.y);
+
+    b8 groupGeomPrepared = false;
+    u32 tapMask = 0u;
+    b8 hasGuidedTaps = false;
+    Array<f32, s_ShadowResolveGuidedTapCount> tapCoefficients;
+    [unroll] for(u32 tapInit = 0u; tapInit < s_ShadowResolveGuidedTapCount; ++tapInit)
+        tapCoefficients[tapInit] = 0.0f;
+
+    for(u32 slot = slotStart; slot < slotEnd; ++slot){
+        if(lane == 0u)
+            g_NwbShadowUpsampleNonLit = 0u;
+        GroupMemoryBarrierWithGroupSync();
+        b8 localNonLit = false;
+        for(u32 index = lane; index < tileTexels; index += threadCount){
+            const i32 tileOffX = cast<i32>(index % cast<u32>(tileExtent.x));
+            const i32 tileOffY = cast<i32>(index / cast<u32>(tileExtent.x));
+            const i32x2u tap = i32x2u(Clamp(minGroupBase.x + tileOffX, 0, maxHw), Clamp(minGroupBase.y + tileOffY, 0, maxHh));
+            const VectorHalf vis = NwbShadowResolveLoadInput(tap, slot);
+            g_NwbShadowUpsampleVis[index] = f16x4(vis.x, vis.y, vis.z, vis.w);
+            localNonLit = localNonLit || NwbShadowUpsampleAnyNonLit(vis);
+        }
+        if(localNonLit)
+            InterlockedOr(g_NwbShadowUpsampleNonLit, 1u);
+        GroupMemoryBarrierWithGroupSync();
+
+        if(g_NwbShadowUpsampleNonLit == 0u){
+            if(!background){
+#if NWB_SHADOW_RESOLVE_CHANNELS == 3
+                if(fold == 0u)
+#endif
+                    visibilityOut[u32x3u(pixel.x, pixel.y, slot)] = f32x4(1.0f, 1.0f, 1.0f, 1.0f);
+            }
+            if(slot + 1u < slotEnd)
+                GroupMemoryBarrierWithGroupSync();
+            continue;
+        }
+
+        if(!groupGeomPrepared){
+            for(u32 index = lane; index < tileTexels; index += threadCount){
+                const i32 tileOffX = cast<i32>(index % cast<u32>(tileExtent.x));
+                const i32 tileOffY = cast<i32>(index / cast<u32>(tileExtent.x));
+                const i32x2u tap = i32x2u(Clamp(minGroupBase.x + tileOffX, 0, maxHw), Clamp(minGroupBase.y + tileOffY, 0, maxHh));
+                const VectorHalf tapGeom = NwbShadowResolveGeomAtHalf(tap);
+                f16x4 packedGeom = f16x4(0.0h, 0.0h, 0.0h, -1.0h);
+                if(tapGeom.w > s_ShadowGeometryValidThreshold){
+                    const VectorSingle decoded = NwbOctDecodeNormal(f32x2u(cast<f32>(tapGeom.x), cast<f32>(tapGeom.y)));
+                    packedGeom = f16x4(cast<f16>(decoded.x), cast<f16>(decoded.y), cast<f16>(decoded.z), tapGeom.z);
+                }
+                g_NwbShadowUpsampleGeom[index] = packedGeom;
+            }
+            GroupMemoryBarrierWithGroupSync();
+
+            if(!background){
+                const f16 offsetX = cast<f16>(srcX - cast<f32>(baseTexel.x));
+                const f16 offsetY = cast<f16>(srcY - cast<f32>(baseTexel.y));
+                const VectorHalf weightsX = NwbShadowResolveSpatialWeights(offsetX);
+                const VectorHalf weightsY = NwbShadowResolveSpatialWeights(offsetY);
+                const VectorSingle centerWorldSample = VectorSingle(NwbHeapSampledImage2D(g_NwbShadowResolvePushConstants.worldPositionSlot).Load(i32x3u(fullTexel.x, fullTexel.y, 0)));
+                const VectorSingle centerNormalSample = VectorSingle(NwbHeapSampledImage2D(g_NwbShadowResolvePushConstants.normalSlot).Load(i32x3u(fullTexel.x, fullTexel.y, 0)));
+                const VectorSingle centerWorld = VectorSingle(
+                    cast<f32>(cast<f16>(centerWorldSample.x)),
+                    cast<f32>(cast<f16>(centerWorldSample.y)),
+                    cast<f32>(cast<f16>(centerWorldSample.z)),
+                    0.0f
+                );
+                const VectorSingle centerNormalRaw = VectorSingle(
+                    cast<f32>(cast<f16>(centerNormalSample.x)),
+                    cast<f32>(cast<f16>(centerNormalSample.y)),
+                    cast<f32>(cast<f16>(centerNormalSample.z)),
+                    0.0f
+                ) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+                const VectorSingle centerNormal = VectorSingle(Normalize(centerNormalRaw.xyz).xyz, 0.0f);
+                const VectorSingle cameraPos = NwbSceneCameraPosition(g_NwbShadowResolvePushConstants.sceneShadingSlot);
+                const f32 centerDist = Length((centerWorld - VectorSingle(cameraPos.xyz, 0.0f)).xyz);
+                const f32 guidedEps = s_ShadowResolveGuidedEpsFrac * centerDist;
+                const f32 guidedEpsSq = guidedEps * guidedEps;
+
+                u32 validTapMask = 0u;
+                u32 guidedTapMask = 0u;
+                f32 sumG = 0.0f;
+                f32 sumG2 = 0.0f;
+                f32 guidedWeightSum = 0.0f;
+                f32 validWeightSum = 0.0f;
+                [unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
+                    [unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
+                        const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
+                        const u32 tapBit = 1u << tapIndex;
+                        const f32 spatialWeight = cast<f32>(weightsX[dx + s_ShadowResolveGuidedRadius] * weightsY[dy + s_ShadowResolveGuidedRadius]);
+                        if(spatialWeight <= 0.0f)
+                            continue;
+                        const u32 tileIdx = cast<u32>((relBase.y + dy) * tileExtent.x + (relBase.x + dx));
+                        const VectorHalf tileGeom = VectorHalf(g_NwbShadowUpsampleGeom[tileIdx]);
+                        if(tileGeom.w < 0.0h)
+                            continue;
+                        validTapMask |= tapBit;
+                        validWeightSum = validWeightSum + spatialWeight;
+                        const VectorSingle tapNormal = VectorSingle(cast<f32>(tileGeom.x), cast<f32>(tileGeom.y), cast<f32>(tileGeom.z), 0.0f);
+                        if(Dot(centerNormal.xyz, tapNormal.xyz) < s_ShadowResolveGuidedNormalGate)
+                            continue;
+                        const f32 g = cast<f32>(tileGeom.w) - centerDist;
+                        guidedTapMask |= tapBit;
+                        tapCoefficients[tapIndex] = g;
+                        sumG = sumG + spatialWeight * g;
+                        sumG2 = sumG2 + spatialWeight * g * g;
+                        guidedWeightSum = guidedWeightSum + spatialWeight;
+                    }
+                }
+                hasGuidedTaps = guidedWeightSum > 0.0f;
+                if(hasGuidedTaps)
+                    tapMask = guidedTapMask;
+                else
+                    tapMask = validTapMask;
+                f32 weightSum = validWeightSum;
+                if(hasGuidedTaps)
+                    weightSum = guidedWeightSum;
+                f32 invWeightSum = 0.0f;
+                if(weightSum > 0.0f)
+                    invWeightSum = 1.0f / weightSum;
+                const f32 guidedMeanG = sumG * invWeightSum;
+                const f32 guidedVarG = Max(sumG2 * invWeightSum - guidedMeanG * guidedMeanG, 0.0f);
+                f32 regressionScale = 0.0f;
+                if(hasGuidedTaps)
+                    regressionScale = guidedMeanG / (guidedVarG + guidedEpsSq);
+                [unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
+                    [unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
+                        const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
+                        if((tapMask & (1u << tapIndex)) == 0u)
+                            continue;
+                        const f32 spatialWeight = cast<f32>(weightsX[dx + s_ShadowResolveGuidedRadius] * weightsY[dy + s_ShadowResolveGuidedRadius]);
+                        f32 regressionWeight = 1.0f;
+                        if(hasGuidedTaps)
+                            regressionWeight = 1.0f - regressionScale * (tapCoefficients[tapIndex] - guidedMeanG);
+                        tapCoefficients[tapIndex] = spatialWeight * invWeightSum * regressionWeight;
+                    }
+                }
+            }
+            groupGeomPrepared = true;
+        }
+
+        if(!background){
+            VectorSingle result = VectorSingle(1.0f);
+            if(tapMask != 0u){
+                const u32 anchorTap = LowestSetBit(tapMask);
+                const i32 anchorOffX = cast<i32>(anchorTap % cast<u32>(s_ShadowResolveGuidedTapSide)) - s_ShadowResolveGuidedRadius;
+                const i32 anchorOffY = cast<i32>(anchorTap / cast<u32>(s_ShadowResolveGuidedTapSide)) - s_ShadowResolveGuidedRadius;
+                const u32 anchorTileIdx = cast<u32>((relBase.y + anchorOffY) * tileExtent.x + (relBase.x + anchorOffX));
+                const VectorHalf anchorHalf = VectorHalf(g_NwbShadowUpsampleVis[anchorTileIdx]);
+                const VectorSingle anchor = VectorSingle(cast<f32>(anchorHalf.x), cast<f32>(anchorHalf.y), cast<f32>(anchorHalf.z), cast<f32>(anchorHalf.w));
+                result = anchor;
+                [unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
+                    [unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
+                        const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
+                        if(tapIndex == anchorTap || (tapMask & (1u << tapIndex)) == 0u)
+                            continue;
+                        const u32 tileIdx = cast<u32>((relBase.y + dy) * tileExtent.x + (relBase.x + dx));
+                        const VectorHalf valueHalf = VectorHalf(g_NwbShadowUpsampleVis[tileIdx]);
+                        const VectorSingle value = VectorSingle(cast<f32>(valueHalf.x), cast<f32>(valueHalf.y), cast<f32>(valueHalf.z), cast<f32>(valueHalf.w));
+                        result = result + tapCoefficients[tapIndex] * (value - anchor);
+                    }
+                }
+                if(hasGuidedTaps)
+                    result = Clamp(result, VectorSingle(0.0f), VectorSingle(1.0f));
+            }
+#if NWB_SHADOW_RESOLVE_CHANNELS == 3
+            if(fold == 0u){
+                visibilityOut[u32x3u(pixel.x, pixel.y, slot)] = NwbShadowResolveStore(result);
+            }
+            else{
+                const VectorSingle priorSample = VectorSingle(visibilityOut[u32x3u(pixel.x, pixel.y, slot)]);
+                const VectorHalf prior = VectorHalf(cast<f16>(priorSample.x), cast<f16>(priorSample.y), cast<f16>(priorSample.z), 0.0h);
+                visibilityOut[u32x3u(pixel.x, pixel.y, slot)] = f32x4(
+                    cast<f32>(prior.x) * result.x,
+                    cast<f32>(prior.y) * result.y,
+                    cast<f32>(prior.z) * result.z,
+                    1.0f
+                );
+            }
+#else
+            visibilityOut[u32x3u(pixel.x, pixel.y, slot)] = NwbShadowResolveStore(result);
+#endif
+        }
+        if(slot + 1u < slotEnd)
+            GroupMemoryBarrierWithGroupSync();
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,45 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "constants.adhd"
+#include "bindless_resources.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbCsgIntervalDispatchPushConstants{
+    public u32x4 frame = u32x4(0u);
+    public u32x4 workRegion = u32x4(0u);
+    public u32x4 resourceSlots = u32x4(0u);
+}
+
+[push_constant]
+ConstantBuffer<NwbCsgIntervalDispatchPushConstants> g_NwbCsgIntervalDispatchPushConstants;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbCsgIntervalDispatchContextHeapSlot(){
+    return g_NwbCsgIntervalDispatchPushConstants.resourceSlots[s_ShaderCsgIntervalDispatchPushResourceSlotContext];
+}
+
+u32x2u NwbCsgIntervalDispatchWorkOffset(){
+    return u32x2u(
+        g_NwbCsgIntervalDispatchPushConstants.workRegion[s_ShaderCsgIntervalDispatchPushWorkOffsetX],
+        g_NwbCsgIntervalDispatchPushConstants.workRegion[s_ShaderCsgIntervalDispatchPushWorkOffsetY]
+    );
+}
+
+u32x2u NwbCsgIntervalDispatchWorkExtent(){
+    return u32x2u(
+        g_NwbCsgIntervalDispatchPushConstants.workRegion[s_ShaderCsgIntervalDispatchPushWorkExtentX],
+        g_NwbCsgIntervalDispatchPushConstants.workRegion[s_ShaderCsgIntervalDispatchPushWorkExtentY]
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

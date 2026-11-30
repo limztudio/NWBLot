@@ -28,11 +28,16 @@ struct AdhdCompileOptions{
     Span<const Core::Metascript::MString> macroDefinitions;
     Span<const Core::Metascript::MString> cppDefines;
     Span<const Core::Metascript::MString> cppCompilerArgs;
+    Span<const Core::Metascript::MString> slangHeaders;
+    Span<const Core::Metascript::MString> slangIncludeDirectories;
+    Span<const Core::Metascript::MString> slangDefines;
     Core::Metascript::MStringView outputDirectory;
     Core::Metascript::MStringView customNamespace;
     Core::Metascript::MStringView namespaceMapPath;
     Core::Metascript::MStringView depfilePath;
     Core::Metascript::MStringView emitCppExternsPath;
+    Core::Metascript::MStringView emitSlangExternsPath;
+    Core::Metascript::MStringView emitShaderIdsPath;
 
 
 public:

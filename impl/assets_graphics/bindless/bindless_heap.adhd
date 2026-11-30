@@ -1,0 +1,138 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "binding_slots.adhd"
+
+#ifndef NWB_BINDLESS_TLAS
+#define NWB_BINDLESS_TLAS 0
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[vk_binding(s_BindlessSampledImageBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<Texture2D<f32x4>> g_NwbHeapSampledImages;
+
+[vk_binding(s_BindlessSampledImage2DArrayBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<Texture2DArray<f32x4>> g_NwbHeapSampledImage2DArrays;
+
+[vk_binding(s_BindlessSampledImage3DBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<Texture3D<f32x4>> g_NwbHeapSampledImage3Ds;
+
+[vk_binding(s_BindlessStorageImageBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWTexture2D<f32x4>> g_NwbHeapStorageImages;
+
+[vk_binding(s_BindlessStorageImageBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWTexture3D<f32>> g_NwbHeapStorageImage3DFloats;
+
+[vk_binding(s_BindlessStorageImageBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWTexture2DArray<f32x4>> g_NwbHeapStorageImage2DArrayFloat4s;
+
+[vk_binding(s_BindlessStorageImageBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWTexture2DArray<u32>> g_NwbHeapStorageImage2DArrayUints;
+
+[vk_binding(s_BindlessStorageImageBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWTexture2DArray<u32x2u>> g_NwbHeapStorageImage2DArrayUint2s;
+
+[vk_binding(s_BindlessStorageImageBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWTexture2DArray<u32x4>> g_NwbHeapStorageImage2DArrayUint4s;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWByteAddressBuffer> g_NwbHeapStorageBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<ByteAddressBuffer> g_NwbHeapRawBuffers;
+
+[vk_binding(s_BindlessSamplerBinding, s_BindlessSamplerSetIndex)]
+UnboundedArray<SamplerState> g_NwbHeapSamplers;
+
+#if NWB_BINDLESS_TLAS
+[vk_binding(s_BindlessAccelStructBinding, s_BindlessAccelStructSetIndex)]
+RaytracingAccelerationStructure g_NwbHeapAccelStruct;
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+ByteAddressBuffer NwbHeapRawBuffer(in u32 slot){
+    return g_NwbHeapRawBuffers[NonUniformResourceIndex(slot)];
+}
+
+ByteAddressBuffer NwbHeapRawBufferUniform(in u32 slot){
+    return g_NwbHeapRawBuffers[slot];
+}
+
+Texture2D<f32x4> NwbHeapSampledImage2D(in u32 slot){
+    return g_NwbHeapSampledImages[slot];
+}
+
+Texture2D<f32x4> NwbHeapSampledImage2DNonUniform(in u32 slot){
+    return g_NwbHeapSampledImages[NonUniformResourceIndex(slot)];
+}
+
+Texture2DArray<f32x4> NwbHeapSampledImage2DArray(in u32 slot){
+    return g_NwbHeapSampledImage2DArrays[slot];
+}
+
+Texture3D<f32x4> NwbHeapSampledImage3D(in u32 slot){
+    return g_NwbHeapSampledImage3Ds[slot];
+}
+
+RWTexture2DArray<f32x4> NwbHeapStorageImage2DArrayFloat4(in u32 slot){
+    return g_NwbHeapStorageImage2DArrayFloat4s[slot];
+}
+
+RWTexture2DArray<u32> NwbHeapStorageImage2DArrayUint(in u32 slot){
+    return g_NwbHeapStorageImage2DArrayUints[slot];
+}
+
+RWTexture2DArray<u32x2u> NwbHeapStorageImage2DArrayUint2(in u32 slot){
+    return g_NwbHeapStorageImage2DArrayUint2s[slot];
+}
+
+RWTexture2DArray<u32x4> NwbHeapStorageImage2DArrayUint4(in u32 slot){
+    return g_NwbHeapStorageImage2DArrayUint4s[slot];
+}
+
+RWTexture2D<f32x4> NwbHeapStorageImage2DFloat4(in u32 slot){
+    return g_NwbHeapStorageImages[slot];
+}
+
+RWTexture3D<f32> NwbHeapStorageImage3DFloat(in u32 slot){
+    return g_NwbHeapStorageImage3DFloats[slot];
+}
+
+SamplerState NwbHeapSampler(in u32 slot){
+    return g_NwbHeapSamplers[slot];
+}
+
+SamplerState NwbHeapSamplerNonUniform(in u32 slot){
+    return g_NwbHeapSamplers[NonUniformResourceIndex(slot)];
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if NWB_BINDLESS_TLAS
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+RaytracingAccelerationStructure NwbHeapAccelStruct(){
+    return g_NwbHeapAccelStruct;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

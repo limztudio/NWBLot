@@ -1,0 +1,23 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderUiGradientLinear = 0u;
+const u32 s_ShaderUiGradientConic = 2u;
+const u32 s_ShaderUiGradientSpreadRepeat = 1u;
+const u32 s_ShaderUiGradientSpreadMirror = 2u;
+const u32 s_ShaderUiClipEllipse = 2u;
+const u32 s_ShaderUiMaxGradientStops = 16u;
+const u32 s_ShaderUiMaxAnalyticClipDepth = 8u;
+const u32 s_ShaderUiGradientHeaderBytes = 48u;
+const u32 s_ShaderUiGradientOffsetGroupBytes = 16u;
+const u32 s_ShaderUiGradientColorBytes = 16u;
+const u32 s_ShaderUiDropShadowRecordBytes = 32u;
+const u32 s_ShaderUiClipMaskRecordBytes = 48u;
+const u32 s_ShaderUiMaxBlurTapPairs = 12u;
+const u32 s_ShaderUiBlurHeaderBytes = 32u;
+const u32 s_ShaderUiBlurPairGroupBytes = 16u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

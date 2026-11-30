@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/avboit/shaders/binding_slots.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
 #include <impl/assets_graphics/transparent_subsystem.adhd>
 #include <impl/ecs_render/avboit/avboit_raster_configuration.adhd>
@@ -14,22 +15,7 @@
 #include <impl/ecs_render/refraction/refraction_target_builder.adhd>
 #include <impl/ecs_render/refraction/types.adhd>
 #include <impl/ecs_render/shader/shader_system.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_header("<impl/assets/graphics/avboit/binding_slots.h>"), cpp_name("NWB_AVBOIT_ACCUM_COLOR_LOCATION")]
-extern const u32 s_ShaderAvboitAccumColorLocation;
-
-[cpp_header("<impl/assets/graphics/avboit/binding_slots.h>"), cpp_name("NWB_AVBOIT_ACCUM_EXTINCTION_LOCATION")]
-extern const u32 s_ShaderAvboitAccumExtinctionLocation;
-
-[cpp_header("<impl/assets/graphics/avboit/binding_slots.h>"), cpp_name("NWB_AVBOIT_ACCUM_FOREGROUND_COLOR_LOCATION")]
-extern const u32 s_ShaderAvboitAccumForegroundColorLocation;
-
-[cpp_header("<impl/assets/graphics/avboit/binding_slots.h>"), cpp_name("NWB_AVBOIT_ACCUM_FOREGROUND_EXTINCTION_LOCATION")]
-extern const u32 s_ShaderAvboitAccumForegroundExtinctionLocation;
+#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -131,13 +117,13 @@ b8 RendererAvboitSystem::createAvboitResources(){
 
     if(
         !this.m_shaderSystem.loadShader<ComputeShader, TransparentSubsystem>(
-            lambda[](in TransparentSubsystem s) -> AssetRef<ComputeShader>{ return s.avboitDepthWarpCs; },
+            s_DepthWarpCsShader,
             s_ShaderArchiveDefaultVariant,
             s_AvboitDepthWarpShaderDebugName,
             this.m_avboitState.m_depthWarpComputeShader
         )
         || !this.m_shaderSystem.loadShader<ComputeShader, TransparentSubsystem>(
-            lambda[](in TransparentSubsystem s) -> AssetRef<ComputeShader>{ return s.avboitIntegrateCs; },
+            s_IntegrateCsShader,
             s_ShaderArchiveDefaultVariant,
             s_AvboitIntegrateShaderDebugName,
             this.m_avboitState.m_integrateComputeShader
@@ -219,7 +205,7 @@ b8 RendererAvboitSystem::createAvboitFrameTargets(mut DeferredFrameTargets creat
         return false;
     }
 
-    const Expected<AvboitTargetLayout> layoutResult = TryResolveAvboitTargetLayout(createdTargets.width, createdTargets.height, s_RefractionGroupSize);
+    const Expected<AvboitTargetLayout> layoutResult = TryResolveAvboitTargetLayout(createdTargets.width, createdTargets.height, s_ShaderRefractionGroupSize);
     if(!layoutResult.has_value()){
         error("RendererSystem: invalid AVBOIT target layout dimensions");
         return false;

@@ -193,7 +193,7 @@ b8 LayoutOptimizer::optimizeTranslationUnit(TranslationUnit& unit, MVector<Parse
         meta.hasPolyBase = m_symbols.hasPolymorphicBase(classDecl);
         if(!classDecl.isExtern){
             meta.packSerialize = classDecl.isSerialize && !classDecl.recordAlignment && analyzer.shouldPackSerializeClass(classDecl.fields);
-            meta.keepFieldOrder = analyzer.requiresDeclarationFieldOrder(classDecl, Span<const FieldDecl* const>(classDecl.fields.data(), classDecl.fields.size()));
+            meta.keepFieldOrder = classDecl.isGpuReachable || analyzer.requiresDeclarationFieldOrder(classDecl, Span<const FieldDecl* const>(classDecl.fields.data(), classDecl.fields.size()));
         }
         if(!validateAndInitClassLayout(classDecl, meta.hasPolyBase, meta.packSerialize, meta.keepFieldOrder, errors))
             ok = false;
@@ -245,7 +245,7 @@ b8 LayoutOptimizer::optimizeTranslationUnit(TranslationUnit& unit, MVector<Parse
         ClassLayoutMeta& meta = instMeta[ii];
         meta.hasPolyBase = m_symbols.hasPolymorphicBase(tmpl);
         meta.packSerialize = tmpl.isSerialize && !tmpl.recordAlignment && analyzer.shouldPackSerializeClass(Span<const FieldDecl* const>(inst->orderedFields.data(), inst->orderedFields.size()));
-        meta.keepFieldOrder = analyzer.requiresDeclarationFieldOrder(tmpl, Span<const FieldDecl* const>(inst->orderedFields.data(), inst->orderedFields.size()));
+        meta.keepFieldOrder = tmpl.isGpuReachable || analyzer.requiresDeclarationFieldOrder(tmpl, Span<const FieldDecl* const>(inst->orderedFields.data(), inst->orderedFields.size()));
     }
 
     const usize maxPostPasses = unit.classes.size() + unit.templateInstantiations.size() + 1u;
@@ -452,7 +452,7 @@ void LayoutOptimizer::recomputeClassLayout(ClassDecl& classDecl, const b8 hasPol
 void LayoutOptimizer::finalizeClassFieldLayouts(const ClassDecl& decl, const b8 hasVtablePointer, const b8 hasMotherArenaPointer, MVector<FieldDecl*>& orderedFields, usize& outTotalSize, usize& outTotalAlign)const noexcept{
     const TypeLayoutAnalyzer analyzer(m_symbols);
     const b8 packSerialize = decl.isSerialize && !decl.recordAlignment && analyzer.shouldPackSerializeClass(orderedFields);
-    const b8 keepFieldOrder = analyzer.requiresDeclarationFieldOrder(decl, Span<const FieldDecl* const>(orderedFields.data(), orderedFields.size()));
+    const b8 keepFieldOrder = decl.isGpuReachable || analyzer.requiresDeclarationFieldOrder(decl, Span<const FieldDecl* const>(orderedFields.data(), orderedFields.size()));
     finalizeClassFieldLayouts(decl, hasVtablePointer, hasMotherArenaPointer, packSerialize, keepFieldOrder, orderedFields, outTotalSize, outTotalAlign);
 }
 

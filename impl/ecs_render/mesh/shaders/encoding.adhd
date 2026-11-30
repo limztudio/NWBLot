@@ -1,0 +1,25 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "meshlet_payload.adhd"
+#include "runtime.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbMeshletBounds NwbMeshLoadMeshletBounds(in u32 meshletIndex){
+    const u32 byteOffset = NwbMeshletBoundsByteOffset(meshletIndex);
+
+    NwbMeshletBounds bounds;
+    const ByteAddressBuffer meshletBounds = NwbHeapRawBuffer(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingMeshletBounds));
+    const f32x4u sphere = AsFloat(meshletBounds.Load4(byteOffset + s_MeshletBoundsSphereByteOffset));
+    bounds.sphere = f32x4(sphere.x, sphere.y, sphere.z, sphere.w);
+    bounds.conePacked = meshletBounds.Load(byteOffset + s_MeshletBoundsConeByteOffset);
+    return bounds;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

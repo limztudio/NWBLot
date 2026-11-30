@@ -1,0 +1,229 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "constants.adhd"
+#include "refraction_identity.adhd"
+#include "impl/ecs_render/scene/shaders/binding_slots.adhd"
+#include "push_constants.adhd"
+#include "heap_resources.adhd"
+#include "extinction_common.adhd"
+
+#ifndef NWB_CSG_ENABLED
+#define NWB_CSG_ENABLED 0
+#endif
+
+#if NWB_CSG_ENABLED
+#ifndef NWB_CSG_INTERVAL_SAMPLE_ENABLED
+#define NWB_CSG_INTERVAL_SAMPLE_ENABLED 0
+#endif
+
+#include "impl/ecs_render/mesh/shaders/runtime_constants.adhd"
+#include "impl/ecs_render/csg/shaders/pixel_runtime.adhd"
+
+#if NWB_CSG_INTERVAL_SAMPLE_ENABLED
+#define NWB_CSG_REMOVED_INTERVAL_SAMPLE_ENABLED 1
+#include "impl/ecs_render/csg/shaders/interval_sample.adhd"
+#undef NWB_CSG_REMOVED_INTERVAL_SAMPLE_ENABLED
+#endif
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_ShaderAvboitAlphaEpsilon = 0.0001f;
+const f16 s_ShaderAvboitSplatWeightEpsilon = 0.00001h;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbAvboitDrawPushConstants{
+    public u32x4 nwbMeshDispatch = u32x4(0u);
+    public f32x4 nwbMeshViewportRect = f32x4(0.0f);
+    public f32x4 nwbMeshScissorRect = f32x4(0.0f);
+    public u32x4 nwbMeshFrameHeapSlots = u32x4(0u);
+    public u32x4 nwbAvboitFrame = u32x4(0u);
+    public u32x4 nwbAvboitVolume = u32x4(0u);
+    public f32x4 nwbAvboitParams = f32x4(0.0f);
+    public u32x4 nwbAvboitHeapSlots = u32x4(0u);
+}
+
+[push_constant]
+ConstantBuffer<NwbAvboitDrawPushConstants> g_NwbAvboitDraw;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbAvboitPushHeader NwbAvboitDrawPushHeader(){
+    NwbAvboitPushHeader header;
+    header.nwbAvboitFrame = g_NwbAvboitDraw.nwbAvboitFrame;
+    header.nwbAvboitVolume = g_NwbAvboitDraw.nwbAvboitVolume;
+    header.nwbAvboitParams = g_NwbAvboitDraw.nwbAvboitParams;
+    header.nwbAvboitHeapSlots = g_NwbAvboitDraw.nwbAvboitHeapSlots;
+    return header;
+}
+
+u32 NwbAvboitFullWidth(){
+    return NwbAvboitPushFullWidth(NwbAvboitDrawPushHeader());
+}
+
+u32 NwbAvboitFullHeight(){
+    return NwbAvboitPushFullHeight(NwbAvboitDrawPushHeader());
+}
+
+u32 NwbAvboitLowWidth(){
+    return NwbAvboitPushLowWidth(NwbAvboitDrawPushHeader());
+}
+
+u32 NwbAvboitLowHeight(){
+    return NwbAvboitPushLowHeight(NwbAvboitDrawPushHeader());
+}
+
+u32 NwbAvboitVirtualSliceCount(){
+    return NwbAvboitPushVirtualSliceCount(NwbAvboitDrawPushHeader());
+}
+
+u32 NwbAvboitPhysicalSliceCount(){
+    return NwbAvboitPushPhysicalSliceCount(NwbAvboitDrawPushHeader());
+}
+
+u32 NwbAvboitExtinctionWordCount(){
+    return NwbAvboitPushExtinctionWordCount(NwbAvboitDrawPushHeader());
+}
+
+f32 NwbAvboitExtinctionFixedScale(){
+    return NwbAvboitPushExtinctionFixedScale(NwbAvboitDrawPushHeader());
+}
+
+b8 NwbAvboitRefractionCapture(){
+    return NwbAvboitPushRefractionCapture(NwbAvboitDrawPushHeader());
+}
+
+b8 NwbAvboitRefractionEnabled(){
+    return NwbAvboitPushRefractionEnabled(NwbAvboitDrawPushHeader());
+}
+
+u32 NwbAvboitDeferredSlotsDescriptorSlot(){
+    return NwbAvboitPushDeferredSlotsDescriptorSlot(NwbAvboitDrawPushHeader());
+}
+
+ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> NwbAvboitDeferredBindlessResources(){
+    return NwbHeapDeferredBindlessResources(NwbAvboitDeferredSlotsDescriptorSlot());
+}
+
+RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitCoverageWordsUav(){
+    return NwbAvboitHeapCoverageWordsUav(NwbAvboitDeferredSlotsDescriptorSlot());
+}
+
+StructuredBuffer<u32, Std430DataLayout> NwbAvboitDepthWarp(){
+    return NwbAvboitHeapDepthWarp(NwbAvboitDeferredSlotsDescriptorSlot());
+}
+
+StructuredBuffer<u32, Std430DataLayout> NwbAvboitControl(){
+    return NwbAvboitHeapControl(NwbAvboitDeferredSlotsDescriptorSlot());
+}
+
+RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitExtinctionUav(){
+    return NwbAvboitHeapExtinctionUav(NwbAvboitDeferredSlotsDescriptorSlot());
+}
+
+RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitExtinctionOverflowDepthUav(){
+    return NwbAvboitHeapExtinctionOverflowDepthUav(NwbAvboitDeferredSlotsDescriptorSlot());
+}
+
+u32 NwbAvboitExtinctionWordIndex(in u32x2u lowPixel, in u32 physicalSlice){
+    return NwbAvboitExtinctionWordIndex(lowPixel, physicalSlice, NwbAvboitLowWidth(), NwbAvboitLowHeight());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if NWB_CSG_ENABLED
+b8 NwbAvboitCsgPixelDiscard(in VectorSingle rasterPosition, in VectorSingle worldPosition){
+    const u32 rasterFlags = cast<u32>(worldPosition.w + 0.5f);
+    if((rasterFlags & s_ShaderMeshRasterFlagCsgUnaffected) != 0u)
+        return false;
+
+    const u32 receiverIndex = g_NwbAvboitDraw.nwbMeshDispatch[s_ShaderMeshPushDispatchInstanceIndex];
+    const u32 csgContextHeapSlot = g_NwbAvboitDraw.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotCsgContext];
+    const VectorSingle worldPos3 = VectorSingle(worldPosition.xyz, 0.0f);
+    const f32 worldDistanceTolerance = NwbCsgPixelWorldDistanceTolerance(worldPos3);
+    b8 csgPixelDiscard = NwbCsgReceiverPixelDiscardWithWorldTolerance(csgContextHeapSlot, receiverIndex, worldPos3, worldDistanceTolerance);
+#if NWB_CSG_INTERVAL_SAMPLE_ENABLED
+    if(!csgPixelDiscard)
+        csgPixelDiscard = NwbCsgReceiverIntervalPixelDiscard(csgContextHeapSlot, rasterPosition, receiverIndex, worldPos3, worldDistanceTolerance);
+#endif
+    return csgPixelDiscard;
+}
+#endif
+
+f32 NwbAvboitExtinctionSaturation(){
+    return cast<f32>(s_ShaderAvboitExtinctionByteMask) / NwbAvboitExtinctionFixedScale();
+}
+
+f32 NwbAvboitSelfOcclusionSliceBias(){
+    return Max(g_NwbAvboitDraw.nwbAvboitParams[s_ShaderAvboitPushParamsSelfOcclusionSliceBias], 0.0f);
+}
+
+void NwbAvboitLinearVirtualSlicesFromDepth(in f32 depth, out u32 outSlice0, out u32 outSlice1, out f16 outWeight0, out f16 outWeight1){
+    const u32 virtualSliceCount = NwbAvboitVirtualSliceCount();
+    const f32 virtualSliceMax = Max(cast<f32>(virtualSliceCount) - 1.0f, 0.0f);
+    const f32 slicePosition = Clamp(depth * cast<f32>(virtualSliceCount), 0.0f, virtualSliceMax);
+    const f32 sliceBase = Floor(slicePosition);
+
+    outSlice0 = cast<u32>(sliceBase);
+    outSlice1 = Min(outSlice0 + 1u, virtualSliceCount - 1u);
+    f16 blendWeight1 = 0.0h;
+    if(outSlice1 != outSlice0)
+        blendWeight1 = cast<f16>(slicePosition - sliceBase);
+    outWeight1 = blendWeight1;
+    outWeight0 = 1.0h - blendWeight1;
+}
+
+u32 NwbAvboitLowPixelIndex(in u32x2u lowPixel){
+    return lowPixel.y * NwbAvboitLowWidth() + lowPixel.x;
+}
+
+f32x2u NwbAvboitFullUvFromFragCoord(in f32x2u fragCoord){
+    const VectorSingle fullSize = Max(VectorSingle(cast<f32>(NwbAvboitFullWidth()), cast<f32>(NwbAvboitFullHeight()), 0.0f, 0.0f), VectorSingle(1.0f));
+    const VectorSingle uv = Clamp(VectorSingle(fragCoord.x, fragCoord.y, 0.0f, 0.0f) / fullSize, VectorSingle(0.0f), VectorSingle(1.0f));
+    return f32x2u(uv.x, uv.y);
+}
+
+f32x2u NwbAvboitFullUvFromLowFragCoord(in f32x2u fragCoord){
+    const VectorSingle lowSize = Max(VectorSingle(cast<f32>(NwbAvboitLowWidth()), cast<f32>(NwbAvboitLowHeight()), 0.0f, 0.0f), VectorSingle(1.0f));
+    const VectorSingle uv = Clamp(VectorSingle(fragCoord.x, fragCoord.y, 0.0f, 0.0f) / lowSize, VectorSingle(0.0f), VectorSingle(1.0f));
+    return f32x2u(uv.x, uv.y);
+}
+
+VectorSingle NwbAvboitFullRasterPositionFromLowFragCoord(in VectorSingle fragCoord){
+    const VectorSingle fullSize = VectorSingle(cast<f32>(NwbAvboitFullWidth()), cast<f32>(NwbAvboitFullHeight()), 0.0f, 0.0f);
+    const f32x2u fullUv = NwbAvboitFullUvFromLowFragCoord(f32x2u(fragCoord.x, fragCoord.y));
+    return VectorSingle(fullUv.x * fullSize.x, fullUv.y * fullSize.y, fragCoord.z, fragCoord.w);
+}
+
+u32x2u NwbAvboitLowPixelFromLowFragCoord(in f32x2u fragCoord){
+    const VectorSingle lowMax = VectorSingle(cast<f32>(NwbAvboitLowWidth() - 1u), cast<f32>(NwbAvboitLowHeight() - 1u), 0.0f, 0.0f);
+    const VectorSingle clamped = Clamp(VectorSingle(fragCoord.x, fragCoord.y, 0.0f, 0.0f), VectorSingle(0.0f), lowMax);
+    return u32x2u(cast<u32>(clamped.x), cast<u32>(clamped.y));
+}
+
+f32 NwbAvboitOpaqueDepthFromLowFragCoord(in Texture2D<f32x4> opaqueDepth, in SamplerState pointSampler, in f32x2u fragCoord){
+    return opaqueDepth.SampleLevel(pointSampler, NwbAvboitFullUvFromLowFragCoord(fragCoord), 0.0f).x;
+}
+
+f32 NwbAvboitExtinctionFromAlpha(in f16 alpha){
+    return -Log(Max(1.0f - cast<f32>(Clamp(alpha, 0.0h, 1.0h)), s_ShaderAvboitAlphaEpsilon));
+}
+
+u32 NwbAvboitPackExtinctionByte(in f32 extinction){
+    return cast<u32>(Clamp(Ceil(extinction * NwbAvboitExtinctionFixedScale()), 0.0f, cast<f32>(s_ShaderAvboitExtinctionByteMask)));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

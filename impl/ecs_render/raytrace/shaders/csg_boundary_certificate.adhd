@@ -1,0 +1,21 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbRayTraceCsgBoundaryCheck{
+    public b8 hit = false;
+    public u32 failure = 0u;
+    public u32 primitive = 0u;
+    public u32 cutter = 0u;
+    public f32 distance = 0.0f;
+}
+
+class NwbRayTraceCsgBoundaryCertificate{
+    public b8 reusable = false;
+    public NwbRayTraceCsgBoundaryCheck window;
+    public NwbRayTraceCsgBoundaryCheck next;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

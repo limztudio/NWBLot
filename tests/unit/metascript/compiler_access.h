@@ -6,6 +6,7 @@
 
 
 #include <core/metascript/adhd/compiler.h>
+#include <core/metascript/adhd/shader_metadata.h>
 #include <core/metascript/adhd/clang/cpp_header_importer.h>
 #include <core/metascript/preprocessor_macro_expander.h>
 #include <core/graphics/backend_selection/backend.h>
@@ -62,6 +63,16 @@ inline void ConfigureNativeImport(CompilerApi::CppHeaderImportOptions& options, 
 
 inline void SetCompilerResolver(CompilerApi::Compiler::CompileOptions& options, MetaApi::IIncludeResolver& resolver)noexcept{ options.includeResolver = &resolver; }
 inline void SetExternOutput(CompilerApi::Compiler::CompileOptions& options, MetaApi::MString& output)noexcept{ options.outEmittedCppExterns = &output; }
+inline void SetSlangImportDirsAndOutput(
+    CompilerApi::Compiler::CompileOptions& options,
+    const MetaApi::MVector<MetaApi::MString>& cppIncludeDirs,
+    const MetaApi::MVector<MetaApi::MString>& slangIncludeDirs,
+    MetaApi::MString& emittedSlangExterns
+)noexcept{
+    options.cppIncludeDirectories = Span<const MetaApi::MString>(cppIncludeDirs.data(), cppIncludeDirs.size());
+    options.slangIncludeDirectories = Span<const MetaApi::MString>(slangIncludeDirs.data(), slangIncludeDirs.size());
+    options.outEmittedSlangExterns = &emittedSlangExterns;
+}
 
 inline void SetConstantType(CompilerApi::TemplateParamDecl& parameter, CompilerApi::TypeRef& type)noexcept{ parameter.constValueType = &type; }
 
@@ -83,6 +94,100 @@ public:
         return MakeNotNull(&entry.value());
     }
 };
+
+struct ShaderMetadataTestResult{
+    MetaApi::MString formattedIds;
+    MetaApi::MString summary;
+    MetaApi::MString firstError;
+    usize entryCount = 0u;
+    b8 ok = false;
+
+
+public:
+    explicit ShaderMetadataTestResult(MetaApi::MetaArena& arena)noexcept
+        : formattedIds(arena)
+        , summary(arena)
+        , firstError(arena)
+    {}
+};
+
+inline void RunExtractShaderMetadata(
+    const Span<const MetaApi::MString> sources,
+    const Span<const MetaApi::MString> relPaths,
+    MetaApi::MetaArena& arena,
+    ShaderMetadataTestResult& out
+){
+    out.formattedIds.clear();
+    out.summary.clear();
+    out.firstError.clear();
+    out.entryCount = 0u;
+    out.ok = false;
+    if(sources.size() != relPaths.size()){
+        out.firstError.assign("mismatched source and path counts");
+        return;
+    }
+
+    MetaApi::MVector<CompilerApi::ExtractedShaderEntry> allEntries(arena);
+    for(usize i = 0u; i < sources.size(); ++i){
+        MetaApi::MVector<CompilerApi::ExtractedShaderEntry> entries(arena);
+        MetaApi::MVector<MetaApi::ParseError> errors(arena);
+        if(!CompilerApi::ShaderMetadataExtractor::ExtractFromSource(
+            MetaApi::MStringView(sources[i].data(), sources[i].size()),
+            MetaApi::MStringView(relPaths[i].data(), relPaths[i].size()),
+            arena,
+            entries,
+            errors
+        )){
+            if(!errors.empty())
+                out.firstError.assign(errors[0].message.data(), errors[0].message.size());
+            return;
+        }
+        for(CompilerApi::ExtractedShaderEntry& e : entries)
+            allEntries.push_back(Move(e));
+    }
+
+    out.entryCount = allEntries.size();
+    for(const CompilerApi::ExtractedShaderEntry& e : allEntries){
+        out.summary.append(e.name.data(), e.name.size());
+        out.summary.push_back('|');
+        out.summary.append(e.stage.data(), e.stage.size());
+        out.summary.push_back('|');
+        out.summary.append(e.slangStage.data(), e.slangStage.size());
+        out.summary.push_back('|');
+        out.summary.append(e.shaderAssetType.data(), e.shaderAssetType.size());
+        out.summary.push_back('|');
+        out.summary.append(e.entryPoint.data(), e.entryPoint.size());
+        out.summary.push_back('|');
+        out.summary.append(e.sourcePath.data(), e.sourcePath.size());
+        out.summary.push_back('|');
+        out.summary.append(e.optimizationLevel.data(), e.optimizationLevel.size());
+        out.summary.push_back('|');
+        out.summary.append(e.rayQuery ? "1" : "0");
+        out.summary.push_back('|');
+        out.summary.append(e.emitMeshComputeShadow ? "1" : "0");
+        out.summary.push_back('|');
+        for(usize d = 0u; d < e.defines.size(); ++d){
+            if(d > 0u)
+                out.summary.push_back(';');
+            out.summary.append(e.defines[d].name.data(), e.defines[d].name.size());
+            out.summary.push_back('=');
+            for(usize v = 0u; v < e.defines[d].values.size(); ++v){
+                if(v > 0u)
+                    out.summary.push_back(',');
+                out.summary.append(e.defines[d].values[v].data(), e.defines[d].values[v].size());
+            }
+        }
+        out.summary.push_back('\n');
+    }
+
+    MetaApi::MVector<MetaApi::ParseError> formatErrors(arena);
+    out.formattedIds = CompilerApi::ShaderMetadataExtractor::FormatShaderIdsAdhd(allEntries, arena, &formatErrors);
+    if(!formatErrors.empty()){
+        out.firstError.assign(formatErrors[0].message.data(), formatErrors[0].message.size());
+        return;
+    }
+    out.ok = true;
+}
 
 };
 NWB_END

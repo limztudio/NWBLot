@@ -100,7 +100,7 @@ class ReflectionTemporalTask : MoveOnly{
             this.m_snapshot.history.settings.temporalMaxSamples, outcome.sampleIndex, this.m_snapshot.history.settings.samplingSeed
         );
         DispatchReflectionPostprocess(commandList, this.m_graphics, this.m_snapshot.temporalPipeline.deref(), parameters,
-            s_TimingScopeReflectionTemporal, this.m_width, this.m_height, s_ReflectionShaderTemporalGroupSize);
+            s_TimingScopeReflectionTemporal, this.m_width, this.m_height, s_ShaderReflectionTemporalGroupSize);
         return !commandList.commandRecordingFailed();
     }
     public void accepted(in QueueSubmissionToken token){ this.reservation.accept(token, this.m_hardwareEnabled && this.m_hardwarePreparationReady); }
@@ -151,9 +151,9 @@ class ReflectionStatisticsReadbackTask : MoveOnly{
     public void discarded(){ this.reservation.discard(); }
 }
 
-static_assert(size_of<ReflectionTemporalPushConstants>() == s_ReflectionShaderTemporalPushBytes, "Temporal push constants must match the shader");
-static_assert(size_of<ReflectionSpatialPushConstants>() == s_ReflectionShaderSpatialPushBytes, "Spatial push constants must match the shader");
-static_assert(size_of<ReflectionDepthReducePushConstants>() == s_ReflectionShaderDepthPushBytes, "Depth-reduce push constants must match the shader");
+static_assert(size_of<ReflectionTemporalPushConstants>() == s_ShaderReflectionTemporalPushConstantBytes, "Temporal push constants must match the shader");
+static_assert(size_of<ReflectionSpatialPushConstants>() == s_ShaderReflectionSpatialPushConstantBytes, "Spatial push constants must match the shader");
+static_assert(size_of<ReflectionDepthReducePushConstants>() == s_ShaderReflectionDepthPushConstantBytes, "Depth-reduce push constants must match the shader");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -247,7 +247,7 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
         GpuTaskDesc depthDesc = ReflectionTaskDesc(destination.taskIdentity, s_ReflectionDepthReduceTaskLabel, dependency);
         depthDesc.setResourceUses(depthUses);
         depthDesc.setTiming(ReflectionPacketTiming());
-        const auto depthTask = graph.addPayloadTask(depthDesc, ReflectionDepthReduceTask(graphics, pyramid.pipeline, parameters, s_ReflectionShaderDepthGroupSize));
+        const auto depthTask = graph.addPayloadTask(depthDesc, ReflectionDepthReduceTask(graphics, pyramid.pipeline, parameters, s_ShaderReflectionDepthGroupSize));
         if(!depthTask.has_value())
             return MakeUnexpected(Failure());
         dependency = depthTask.value();
@@ -316,7 +316,7 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
         snapshot.opaqueSpecularSlot,
         snapshot.viewSlot
     );
-    const auto spatialTask = graph.addPayloadTask(desc, ReflectionSpatialTask(graphics, snapshot.spatialPipeline, spatialParameters, s_ReflectionShaderSpatialGroupSize));
+    const auto spatialTask = graph.addPayloadTask(desc, ReflectionSpatialTask(graphics, snapshot.spatialPipeline, spatialParameters, s_ShaderReflectionSpatialGroupSize));
     if(!spatialTask.has_value())
         return MakeUnexpected(spatialTask.error());
     dependency = spatialTask.value();

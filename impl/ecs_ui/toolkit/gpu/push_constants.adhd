@@ -2,6 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_ui/toolkit/gpu/shaders/push_constants.adhd>
+#include <impl/ecs_ui/toolkit/gpu/shaders/output_push_constants.adhd>
 #include <impl/ecs_ui/toolkit/paint_types.adhd>
 
 
@@ -124,27 +126,6 @@ enum<u8> GpuCommandRecordingMode{
 enum<u8> GpuSampledTextureImportError{
     Completion,
     Texture,
-}
-
-[serialize]
-class GpuPaintPushConstants{
-    public Point scale;
-    public Point translate;
-    public u32 textureSlot = 0xffffffffu;
-    public u32 samplerSlot = 0xffffffffu;
-    public u32 material = 0u;
-    public u32 sdfChannel = 0u;
-    public u32 sdfSpreadPixels = 0u;
-    public u32 effectBufferSlot = 0xffffffffu;
-    public u32 effectOffset = 0xffffffffu;
-    public u32 clipMaskOffset = 0xffffffffu;
-}
-
-[serialize]
-class GpuOutputPushConstants{
-    public u32 textureSlot = 0xffffffffu;
-    public u32 samplerSlot = 0xffffffffu;
-    public u32 presentationMode = 0u;
 }
 
 class GpuRasterGeometry{

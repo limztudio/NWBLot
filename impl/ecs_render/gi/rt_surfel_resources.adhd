@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/gi/shaders/surfel/surfel_binding_slots.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
 #include <impl/ecs_render/gi/lifecycle_types.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
@@ -16,16 +17,6 @@
 #include <impl/ecs_render/raytrace/task_graph_scene_resources.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
 #include <impl/ecs_render/gi/rt_surfel_graph_builders.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_GUIDE_FLOAT4S_PER_SURFEL")]
-extern const u32 s_ShaderSurfelGuideFloat4SPerSurfel;
-
-[cpp_header("<impl/assets/graphics/gi/surfel/surfel_binding_slots.h>"), cpp_name("NWB_SURFEL_TRACE_INDIRECT_ARGS_WORD_COUNT")]
-extern const u32 s_ShaderSurfelTraceIndirectArgsWordCount;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -448,7 +439,7 @@ Expected<Optional<GpuUploadBlobId>> RendererRayTracingSystem::retainPreparedSurf
         return MakeUnexpected(Failure());
     }
 
-    const NwbSurfelConstantsGpu params = BuildSurfelFrameConstants(
+    const NwbSurfelConstants params = BuildSurfelFrameConstants(
         this.m_rayTracingState.surfelGi.m_surfelSeeded,
         this.m_rayTracingState.surfelGi.m_surfelHashCellCount,
         this.m_rayTracingState.surfelGi.m_surfelPoolCapacity,
@@ -504,11 +495,11 @@ b8 RendererRayTracingSystem::ensureSurfelResources(){
     }
 
     BufferDesc readbackDesc;
-    readbackDesc.setByteSize(ComputeSurfelWordBufferByteSize(cast<u32>(s_SurfelReadbackCounterCount))).setCpuAccess(CpuAccessMode::Read).setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer).setDebugName(Name(s_SurfelResourceCounterReadback)).enableAutomaticStateTracking(ResourceStates::CopyDest);
+    readbackDesc.setByteSize(ComputeSurfelWordBufferByteSize(s_ShaderSurfelCounterSize)).setCpuAccess(CpuAccessMode::Read).setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer).setDebugName(Name(s_SurfelResourceCounterReadback)).enableAutomaticStateTracking(ResourceStates::CopyDest);
     BufferDesc constantsDesc;
-    constantsDesc.setByteSize(size_of<NwbSurfelConstantsGpu>()).setIsConstantBuffer(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_SurfelResourceConstants)).enableAutomaticStateTracking(ResourceStates::Common);
+    constantsDesc.setByteSize(size_of<NwbSurfelConstants>()).setIsConstantBuffer(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_SurfelResourceConstants)).enableAutomaticStateTracking(ResourceStates::Common);
 
-    const u64 guidePoolStride = cast<u64>(s_ShaderSurfelGuideFloat4Stride) * s_ShaderSurfelGuideFloat4SPerSurfel;
+    const u64 guidePoolStride = cast<u64>(s_ShaderSurfelGuideFloat4Stride) * s_ShaderSurfelGuideFloat4sPerSurfel;
     if(
         !EnsureSurfelBuffer(this.m_graphics, this.m_rayTracingState.surfelGi, MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(s_ShaderSurfelRecordSize, poolCapacity), s_ShaderSurfelRecordSize, true, false,
             ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name(s_SurfelResourcePool)), "RendererSystem: failed to create surfel pool buffer", true, true, this.m_rayTracingState.surfelGi.m_surfelPoolBuffer)
@@ -516,7 +507,7 @@ b8 RendererRayTracingSystem::ensureSurfelResources(){
             ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name(s_SurfelResourceGuidePool)), "RendererSystem: failed to create surfel guide pool buffer", true, false, this.m_rayTracingState.surfelGi.m_surfelGuidePoolBuffer)
         || !EnsureSurfelBuffer(this.m_graphics, this.m_rayTracingState.surfelGi, MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(size_of<u32>(), cellCount), size_of<u32>(), true, false,
             ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name(s_SurfelResourceCellHead)), "RendererSystem: failed to create surfel cell-head buffer", true, false, this.m_rayTracingState.surfelGi.m_surfelCellHeadBuffer)
-        || !EnsureSurfelBuffer(this.m_graphics, this.m_rayTracingState.surfelGi, MakeSurfelStructuredDesc(ComputeSurfelWordBufferByteSize(cast<u32>(s_SurfelReadbackCounterCount)), size_of<u32>(), true, false,
+        || !EnsureSurfelBuffer(this.m_graphics, this.m_rayTracingState.surfelGi, MakeSurfelStructuredDesc(ComputeSurfelWordBufferByteSize(s_ShaderSurfelCounterSize), size_of<u32>(), true, false,
             ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name(s_SurfelResourceCounter)), "RendererSystem: failed to create surfel counter buffer", true, false, this.m_rayTracingState.surfelGi.m_surfelCounterBuffer)
         || !EnsureSurfelBuffer(this.m_graphics, this.m_rayTracingState.surfelGi, MakeSurfelStructuredDesc(ComputeSurfelWordBufferByteSize(s_ShaderSurfelTraceIndirectArgsWordCount), size_of<u32>(), true, true,
             ResourceQueueSharing::GraphicsAndAsyncCompute, Name(s_SurfelResourceTraceIndirectArgs)), "RendererSystem: failed to create surfel trace indirect-args buffer", false, false, this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsBuffer)

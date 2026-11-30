@@ -1,0 +1,43 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_BINDLESS_TLAS
+#define NWB_BINDLESS_TLAS 1
+#elif NWB_BINDLESS_TLAS != 1
+#error "NWB_BINDLESS_TLAS is fixed by this hardware shader source"
+#endif
+#define NWB_CSG_SHADOW_HW_TRACE 1
+
+#ifndef NWB_LIGHT_SPACE_CSG_ENABLED
+#define NWB_LIGHT_SPACE_CSG_ENABLED 1
+#endif
+#if !NWB_LIGHT_SPACE_CSG_ENABLED
+#error "hardware light-space resolve requires CSG receivers"
+#endif
+#ifndef NWB_LIGHT_SPACE_OCCLUDER
+#define NWB_LIGHT_SPACE_OCCLUDER 0
+#endif
+#if NWB_LIGHT_SPACE_OCCLUDER != 0 && NWB_LIGHT_SPACE_OCCLUDER != 1
+#error "light-space resolve requires the opaque or transparent compile-time class"
+#endif
+#define NWB_CSG_RAY_HARDWARE 1
+#define NWB_LIGHT_SPACE_MAP_ONLY 1
+
+#include "light_space_resolve.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderLightSpaceGroupSize, s_ShaderLightSpaceGroupSize, 1), shader_ray_query, shader_define("NWB_LIGHT_SPACE_CSG_ENABLED", "1"), shader_define("NWB_LIGHT_SPACE_OCCLUDER", "0", "1")]
+void main(
+    [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+    [semantic("SV_GroupIndex")] in u32 groupIndex
+){
+    NwbLightSpaceResolveDispatch(dispatchThreadID, groupIndex);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

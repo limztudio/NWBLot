@@ -2,34 +2,35 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "material_color.slangi"
+#include "material_color.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static const half NWB_TESTBED_UV_DEBUG_CHECKER_CELLS_PER_AXIS = 8.0h;
-static const half NWB_TESTBED_UV_DEBUG_CHECKER_PERIOD = 2.0h;
-static const half NWB_TESTBED_UV_DEBUG_CHECKER_DARK_SCALE = 0.55h;
+const f16 s_TestbedUvDebugCheckerCellsPerAxis = 8.0h;
+const f16 s_TestbedUvDebugCheckerPeriod = 2.0h;
+const f16 s_TestbedUvDebugCheckerDarkScale = 0.55h;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-half3 nwbProjectUvDebug(const float2 uv0){
-    const half2 wrappedUv = half2(frac(uv0));
-    const half2 checkerCell = floor(wrappedUv * NWB_TESTBED_UV_DEBUG_CHECKER_CELLS_PER_AXIS);
-    const half checker = fmod(checkerCell.x + checkerCell.y, NWB_TESTBED_UV_DEBUG_CHECKER_PERIOD);
-    const half3 uvColor = half3(wrappedUv, 1.0h - wrappedUv.x);
-    return lerp(uvColor * NWB_TESTBED_UV_DEBUG_CHECKER_DARK_SCALE, uvColor, checker);
+VectorHalf NwbProjectUvDebug(in f32x2u uv0){
+    const VectorHalf wrappedUv = VectorHalf(cast<f16>(Frac(uv0.x)), cast<f16>(Frac(uv0.y)), 0.0h, 0.0h);
+    const VectorHalf checkerCell = Floor(wrappedUv * s_TestbedUvDebugCheckerCellsPerAxis);
+    const f16 checkerSum = checkerCell.x + checkerCell.y;
+    const f16 checker = checkerSum - Floor(checkerSum / s_TestbedUvDebugCheckerPeriod) * s_TestbedUvDebugCheckerPeriod;
+    const VectorHalf uvColor = VectorHalf(wrappedUv.x, wrappedUv.y, 1.0h - wrappedUv.x, 0.0h);
+    return VectorHalf(Lerp(uvColor * s_TestbedUvDebugCheckerDarkScale, uvColor, checker).xyz, 0.0h);
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshSurface nwbMaterialSurface(){
-    return nwbMakeMeshSurface(nwbProjectUvDebug(inUv0) * nwbMaterialSurfaceBaseColor(), inNormal);
+NwbMeshSurface NWB_MATERIAL_SURFACE_FUNCTION(in NwbMeshSurfaceInputs inputs){
+    return NwbMakeMeshSurface(NwbProjectUvDebug(inputs.uv0) * NwbMaterialSurfaceBaseColor(inputs.material), VectorSingle(inputs.normal));
 }
 
 

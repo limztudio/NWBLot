@@ -1,0 +1,256 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "payload.adhd"
+#include "meshlet_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbMeshletDesc{
+    public u32 localVertexOffset = 0u;
+    public u32 primitiveOffset = 0u;
+    public u32 positionRefOffset = 0u;
+    public u32 attributeRefOffset = 0u;
+    public u32 counts = 0u;
+    public u32 positionBase = 0u;
+    public u32 skinBase = 0u;
+    public u32 normalBase = 0u;
+    public u32 tangentBase = 0u;
+    public u32 uv0Base = 0u;
+    public u32 colorBase = 0u;
+    public u32 encoding = 0u;
+}
+
+class NwbMeshletBounds{
+    public f32x4 sphere = f32x4(0.0f);
+    public u32 conePacked = 0u;
+}
+
+class NwbMeshletRefDecodeInfo{
+    public u32 positionWidth = 0u;
+    public u32 skinWidth = 0u;
+    public u32 normalWidth = 0u;
+    public u32 tangentWidth = 0u;
+    public u32 uv0Width = 0u;
+    public u32 colorWidth = 0u;
+    public u32 positionByteOffset = 0u;
+    public u32 skinByteOffset = 0u;
+    public u32 normalByteOffset = 0u;
+    public u32 tangentByteOffset = 0u;
+    public u32 uv0ByteOffset = 0u;
+    public u32 colorByteOffset = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbMeshletVertexCount(in NwbMeshletDesc meshlet){
+    return meshlet.counts & s_MeshletCountMask;
+}
+
+u32 NwbMeshletPrimitiveCount(in NwbMeshletDesc meshlet){
+    return (meshlet.counts >> s_MeshletPrimitiveCountShift) & s_MeshletCountMask;
+}
+
+u32 NwbMeshletPositionCount(in NwbMeshletDesc meshlet){
+    return (meshlet.counts >> s_MeshletPositionCountShift) & s_MeshletCountMask;
+}
+
+u32 NwbMeshletAttributeCount(in NwbMeshletDesc meshlet){
+    return meshlet.counts >> s_MeshletAttributeCountShift;
+}
+
+u32 NwbMeshletRefEncodingWidth(in u32 encoding, in u32 shift){
+    return (encoding >> shift) & s_MeshletRefEncodingWidthMask;
+}
+
+u32 NwbMeshletRefDeltaByteWidth(in u32 width){
+    if(width == s_MeshletRefWidthU8)
+        return 1u;
+    if(width == s_MeshletRefWidthU16)
+        return 2u;
+    return 4u;
+}
+
+u32 NwbMeshletDecodeRefByte(in ByteAddressBuffer buffer, in u32 byteOffset){
+    const u32 word = buffer.Load(byteOffset & ~s_MeshletPackedWordByteMask);
+    return (word >> ((byteOffset & s_MeshletPackedWordByteMask) * s_MeshletPackedByteBits)) & s_MeshletPackedByteMask;
+}
+
+u32 NwbMeshletDecodeRefDeltaAtOffset(in ByteAddressBuffer buffer, in u32 byteOffset, in u32 width){
+    u32 delta = NwbMeshletDecodeRefByte(buffer, byteOffset);
+    if(width == s_MeshletRefWidthU8)
+        return delta;
+
+    delta = delta | (NwbMeshletDecodeRefByte(buffer, byteOffset + 1u) << s_MeshletPackedByteBits);
+    if(width == s_MeshletRefWidthU16)
+        return delta;
+
+    delta = delta | (NwbMeshletDecodeRefByte(buffer, byteOffset + 2u) << (s_MeshletPackedByteBits * 2u));
+    delta = delta | (NwbMeshletDecodeRefByte(buffer, byteOffset + 3u) << (s_MeshletPackedByteBits * 3u));
+    return delta;
+}
+
+u32 NwbMeshletDecodeRefDelta(in ByteAddressBuffer buffer, in u32 channelByteOffset, in u32 localIndex, in u32 width){
+    return NwbMeshletDecodeRefDeltaAtOffset(buffer, channelByteOffset + localIndex * NwbMeshletRefDeltaByteWidth(width), width);
+}
+
+NwbMeshletRefDecodeInfo NwbMeshletBuildRefDecodeInfo(in NwbMeshletDesc meshlet){
+    const u32 positionCount = NwbMeshletPositionCount(meshlet);
+    const u32 attributeCount = NwbMeshletAttributeCount(meshlet);
+
+    NwbMeshletRefDecodeInfo decodeResult;
+    decodeResult.positionWidth = NwbMeshletRefEncodingWidth(meshlet.encoding, s_MeshletRefEncodingPositionShift);
+    decodeResult.skinWidth = NwbMeshletRefEncodingWidth(meshlet.encoding, s_MeshletRefEncodingSkinShift);
+    decodeResult.normalWidth = NwbMeshletRefEncodingWidth(meshlet.encoding, s_MeshletRefEncodingNormalShift);
+    decodeResult.tangentWidth = NwbMeshletRefEncodingWidth(meshlet.encoding, s_MeshletRefEncodingTangentShift);
+    decodeResult.uv0Width = NwbMeshletRefEncodingWidth(meshlet.encoding, s_MeshletRefEncodingUv0Shift);
+    decodeResult.colorWidth = NwbMeshletRefEncodingWidth(meshlet.encoding, s_MeshletRefEncodingColorShift);
+    decodeResult.positionByteOffset = meshlet.positionRefOffset;
+    decodeResult.skinByteOffset = decodeResult.positionByteOffset + positionCount * NwbMeshletRefDeltaByteWidth(decodeResult.positionWidth);
+    decodeResult.normalByteOffset = meshlet.attributeRefOffset;
+    decodeResult.tangentByteOffset = decodeResult.normalByteOffset + attributeCount * NwbMeshletRefDeltaByteWidth(decodeResult.normalWidth);
+    decodeResult.uv0ByteOffset = decodeResult.tangentByteOffset + attributeCount * NwbMeshletRefDeltaByteWidth(decodeResult.tangentWidth);
+    decodeResult.colorByteOffset = decodeResult.uv0ByteOffset + attributeCount * NwbMeshletRefDeltaByteWidth(decodeResult.uv0Width);
+    return decodeResult;
+}
+
+NwbMeshletPositionStreamRef NwbMeshletDecodePositionRef(
+    in ByteAddressBuffer buffer,
+    in NwbMeshletDesc meshlet,
+    in NwbMeshletRefDecodeInfo decodeInfo,
+    in u32 localPositionIndex,
+    in b8 skinRequired
+){
+    const u32 positionDelta = NwbMeshletDecodeRefDelta(buffer, decodeInfo.positionByteOffset, localPositionIndex, decodeInfo.positionWidth);
+    NwbMeshletPositionStreamRef ref;
+    ref.position = meshlet.positionBase + positionDelta;
+    ref.skin = s_MeshMissingStreamIndex;
+    if(!skinRequired)
+        return ref;
+
+    ref.skin = meshlet.skinBase + NwbMeshletDecodeRefDelta(buffer, decodeInfo.skinByteOffset, localPositionIndex, decodeInfo.skinWidth);
+    return ref;
+}
+
+NwbMeshletAttributeStreamRef NwbMeshletDecodeAttributeRef(
+    in ByteAddressBuffer buffer,
+    in NwbMeshletDesc meshlet,
+    in NwbMeshletRefDecodeInfo decodeInfo,
+    in u32 localAttributeIndex
+){
+    NwbMeshletAttributeStreamRef ref;
+    ref.normal = meshlet.normalBase + NwbMeshletDecodeRefDelta(buffer, decodeInfo.normalByteOffset, localAttributeIndex, decodeInfo.normalWidth);
+    ref.tangent = meshlet.tangentBase + NwbMeshletDecodeRefDelta(buffer, decodeInfo.tangentByteOffset, localAttributeIndex, decodeInfo.tangentWidth);
+    ref.uv0 = meshlet.uv0Base + NwbMeshletDecodeRefDelta(buffer, decodeInfo.uv0ByteOffset, localAttributeIndex, decodeInfo.uv0Width);
+    ref.color = meshlet.colorBase + NwbMeshletDecodeRefDelta(buffer, decodeInfo.colorByteOffset, localAttributeIndex, decodeInfo.colorWidth);
+    return ref;
+}
+
+u32 NwbMeshletBoundsByteOffset(in u32 meshletIndex){
+    return meshletIndex * s_MeshletBoundsStride;
+}
+
+u32 NwbMeshletLocalDeformedPosition(in NwbMeshletLocalVertexRef localVertexRef){
+    return localVertexRef.packed & s_MeshletPackedHalfwordMask;
+}
+
+u32 NwbMeshletLocalAttribute(in NwbMeshletLocalVertexRef localVertexRef){
+    return localVertexRef.packed >> s_MeshletPackedHalfwordBits;
+}
+
+u32 NwbMeshPackUnorm8(in f32 value){
+    return cast<u32>(Saturate(value) * s_MeshletUnorm8Max + s_MeshletUnorm8RoundingBias);
+}
+
+u32 NwbMeshPackConeCutoffUnorm8(in f32 value){
+    return cast<u32>(Saturate(value) * s_MeshletUnorm8Max);
+}
+
+f32 NwbMeshUnpackUnorm8(in u32 value, in u32 bitShift){
+    return cast<f32>((value >> bitShift) & s_MeshletPackedByteMask) / s_MeshletUnorm8Max;
+}
+
+u32 NwbMeshPackConeOct16(in VectorSingle axisInput){
+    const f32 axisLen = Abs(axisInput.x) + Abs(axisInput.y) + Abs(axisInput.z);
+    if(!NwbFiniteFloat(axisLen) || axisLen <= s_MeshletConeAxisLengthEpsilon)
+        return s_MeshletConeAxisFallback;
+
+    f32 ax = axisInput.x / axisLen;
+    f32 ay = axisInput.y / axisLen;
+    if(axisInput.z < 0.0f){
+        f32 sx = 1.0f;
+        if(ax < 0.0f)
+            sx = -1.0f;
+        f32 sy = 1.0f;
+        if(ay < 0.0f)
+            sy = -1.0f;
+        const f32 foldedX = (1.0f - Abs(ay)) * sx;
+        const f32 foldedY = (1.0f - Abs(ax)) * sy;
+        ax = foldedX;
+        ay = foldedY;
+    }
+
+    return (NwbMeshPackUnorm8(ax * 0.5f + 0.5f) << s_MeshletConeAxisXShift) | (NwbMeshPackUnorm8(ay * 0.5f + 0.5f) << s_MeshletConeAxisYShift);
+}
+
+VectorSingle NwbMeshUnpackConeOct16Axis(in u32 conePacked){
+    const f32 octX = NwbMeshUnpackUnorm8(conePacked, s_MeshletConeAxisXShift) * 2.0f - 1.0f;
+    const f32 octY = NwbMeshUnpackUnorm8(conePacked, s_MeshletConeAxisYShift) * 2.0f - 1.0f;
+    f32 ax = octX;
+    f32 ay = octY;
+    const f32 az = 1.0f - Abs(octX) - Abs(octY);
+    if(az < 0.0f){
+        f32 sx = 1.0f;
+        if(ax < 0.0f)
+            sx = -1.0f;
+        f32 sy = 1.0f;
+        if(ay < 0.0f)
+            sy = -1.0f;
+        const f32 fx = (1.0f - Abs(ay)) * sx;
+        const f32 fy = (1.0f - Abs(ax)) * sy;
+        ax = fx;
+        ay = fy;
+    }
+
+    return NwbSafeNormalize(VectorSingle(ax, ay, az, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+}
+
+f32 NwbMeshConservativePackedConeCutoff(in VectorSingle axis, in f32 cutoff, in u32 packedAxis){
+    const VectorSingle unpackedAxis = NwbMeshUnpackConeOct16Axis(packedAxis);
+    const f32 axisDot = Clamp(Dot(NwbSafeNormalize(axis, unpackedAxis).xyz, unpackedAxis.xyz), -1.0f, 1.0f);
+    const f32 safeCutoff = Saturate(cutoff);
+    const f32 sinTheta = Sqrt(Max(0.0f, 1.0f - safeCutoff * safeCutoff));
+    const f32 sinAxisError = Sqrt(Max(0.0f, 1.0f - axisDot * axisDot));
+    return safeCutoff * axisDot - sinTheta * sinAxisError;
+}
+
+u32 NwbMeshPackCone(in VectorSingle axis, in f32 cutoff){
+    if(cutoff <= 0.0f)
+        return 0u;
+
+    const u32 packedAxis = NwbMeshPackConeOct16(axis);
+    const u32 packedCutoff = NwbMeshPackConeCutoffUnorm8(NwbMeshConservativePackedConeCutoff(axis, cutoff, packedAxis));
+    if(packedCutoff == 0u)
+        return 0u;
+
+    return packedAxis | (packedCutoff << s_MeshletConeCutoffShift) | (s_MeshletConeFlagEnabled << s_MeshletConeFlagShift);
+}
+
+VectorSingle NwbMeshUnpackConeAxis(in u32 conePacked){
+    return NwbMeshUnpackConeOct16Axis(conePacked);
+}
+
+f32 NwbMeshUnpackConeCutoff(in u32 conePacked){
+    if(((conePacked >> s_MeshletConeFlagShift) & s_MeshletConeFlagEnabled) != 0u)
+        return NwbMeshUnpackUnorm8(conePacked, s_MeshletConeCutoffShift);
+    return -1.0f;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -89,7 +89,8 @@ public:
 
     [[nodiscard]] b8 registerEntryTypes(){ return Core::Assets::RegisterAutoCollectedCookEntryTypes(m_parsed.entryRegistry, m_workspace.scratch); }
     [[nodiscard]] b8 parse(Core::CpuTaskScheduler& scheduler){
-        return Core::Assets::ParseAssetMetadata(m_catalog.files, m_catalog.paths.cacheDirectory, m_workspace.arena, scheduler, m_workspace.scratch, m_parsed);
+        const b8 allowEmptyMetadata = !m_catalog.paths.shaderSources.empty();
+        return Core::Assets::ParseAssetMetadata(m_catalog.files, m_catalog.paths.cacheDirectory, m_workspace.arena, scheduler, m_workspace.scratch, m_parsed, allowEmptyMetadata);
     }
     void setConfiguration(const AStringView value){ m_configuration.assign(value); }
     [[nodiscard]] b8 registerPreparers(){ return Core::Assets::AssetsVolumeCookDetail::RegisterAutoCollectedAssetVolumePreparers(m_context); }

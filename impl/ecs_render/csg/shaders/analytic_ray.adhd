@@ -1,0 +1,116 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "ray_constants.adhd"
+#include "impl/assets/csg/analytic_intervals.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbCsgAnalyticCutterInterval(
+    in u32 shapeType,
+    in VectorSingle worldToShapeRow0,
+    in VectorSingle worldToShapeRow1,
+    in VectorSingle worldToShapeRow2,
+    in VectorSingle parameter0,
+    in VectorSingle rayOrigin,
+    in VectorSingle rayDirection,
+    mut f32x2u interval
+){
+    interval = f32x2u(1.0f, 0.0f);
+    const VectorSingle point = VectorSingle(rayOrigin.xyz, 1.0f);
+    const VectorSingle origin = VectorSingle(
+        Dot(worldToShapeRow0, point),
+        Dot(worldToShapeRow1, point),
+        Dot(worldToShapeRow2, point),
+        0.0f
+    );
+    const VectorSingle rayDir3 = VectorSingle(rayDirection.xyz, 0.0f);
+    const VectorSingle direction = VectorSingle(
+        Dot(worldToShapeRow0.xyz, rayDir3.xyz),
+        Dot(worldToShapeRow1.xyz, rayDir3.xyz),
+        Dot(worldToShapeRow2.xyz, rayDir3.xyz),
+        0.0f
+    );
+    if(!IsFinite(origin) || !IsFinite(direction) || Dot(direction.xyz, direction.xyz) <= 0.0f || !IsFinite(parameter0))
+        return false;
+    if(shapeType == s_ShaderCsgRayShapePlane)
+        return NwbCsgAnalyticPlaneInterval(origin, direction, parameter0, interval);
+    if(shapeType == s_ShaderCsgRayShapeBox)
+        return NwbCsgAnalyticBoxInterval(origin, direction, VectorSingle(parameter0.xyz, 0.0f), interval);
+    if(shapeType == s_ShaderCsgRayShapeSphere)
+        return NwbCsgAnalyticSphereInterval(origin, direction, parameter0.x, interval);
+    if(shapeType == s_ShaderCsgRayShapeCapsule)
+        return NwbCsgAnalyticCapsuleInterval(origin, direction, parameter0.x, parameter0.y, interval);
+    return false;
+}
+
+b8 NwbCsgAnalyticCutterNormal(
+    in u32 shapeType,
+    in VectorSingle worldToShapeRow0,
+    in VectorSingle worldToShapeRow1,
+    in VectorSingle worldToShapeRow2,
+    in VectorSingle parameter0,
+    in VectorSingle worldPosition,
+    mut VectorSingle normal
+){
+    normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    const VectorSingle point = VectorSingle(worldPosition.xyz, 1.0f);
+    const VectorSingle local = VectorSingle(
+        Dot(worldToShapeRow0, point),
+        Dot(worldToShapeRow1, point),
+        Dot(worldToShapeRow2, point),
+        0.0f
+    );
+    VectorSingle shapeNormal = VectorSingle(0.0f);
+    if(shapeType == s_ShaderCsgRayShapePlane){
+        shapeNormal = VectorSingle(parameter0.xyz, 0.0f);
+    }
+    else if(shapeType == s_ShaderCsgRayShapeSphere){
+        shapeNormal = local;
+    }
+    else if(shapeType == s_ShaderCsgRayShapeCapsule){
+        shapeNormal = local - VectorSingle(0.0f, Clamp(local.y, -parameter0.y, parameter0.y), 0.0f, 0.0f);
+    }
+    else if(shapeType == s_ShaderCsgRayShapeBox){
+        const VectorSingle q = Abs(local) - VectorSingle(parameter0.xyz, 0.0f);
+        if(q.x >= q.y && q.x >= q.z){
+            f32 sx = 1.0f;
+            if(local.x < 0.0f)
+                sx = -1.0f;
+            shapeNormal = VectorSingle(sx, 0.0f, 0.0f, 0.0f);
+        }
+        else if(q.y >= q.z){
+            f32 sy = 1.0f;
+            if(local.y < 0.0f)
+                sy = -1.0f;
+            shapeNormal = VectorSingle(0.0f, sy, 0.0f, 0.0f);
+        }
+        else{
+            f32 sz = 1.0f;
+            if(local.z < 0.0f)
+                sz = -1.0f;
+            shapeNormal = VectorSingle(0.0f, 0.0f, sz, 0.0f);
+        }
+    }
+    else{
+        return false;
+    }
+
+    const VectorSingle worldNormal = -(
+        VectorSingle(worldToShapeRow0.xyz, 0.0f) * shapeNormal.x
+        + VectorSingle(worldToShapeRow1.xyz, 0.0f) * shapeNormal.y
+        + VectorSingle(worldToShapeRow2.xyz, 0.0f) * shapeNormal.z
+    );
+    const f32 lengthSquared = Dot(worldNormal.xyz, worldNormal.xyz);
+    if(!IsFinite(worldNormal) || !IsFinite(lengthSquared) || lengthSquared <= 0.0f)
+        return false;
+    normal = VectorSingle((worldNormal * Rsqrt(lengthSquared)).xyz, 0.0f);
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

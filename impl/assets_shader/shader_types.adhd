@@ -31,27 +31,11 @@ static_assert(s_ShaderAssetTypes.size() == cast<usize>(ShaderType::kCount), "Sha
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ShaderType ShaderTypeFromAssetTypeText(in StringView assetType){
-    for(usize i = 0u; i < s_ShaderAssetTypes.size(); ++i){
-        if(s_ShaderAssetTypes[i].text == assetType)
-            return cast<ShaderType>(i);
-    }
-    return ShaderType::Invalid;
-}
-
 Name AssetTypeNameFromShaderType(in ShaderType stage){
     const usize index = cast<usize>(stage);
     if(index >= s_ShaderAssetTypes.size())
         return s_NameNone;
     return s_ShaderAssetTypes[index].name;
-}
-
-ShaderType ShaderTypeFromAssetType(in Name assetType){
-    for(usize i = 0u; i < s_ShaderAssetTypes.size(); ++i){
-        if(s_ShaderAssetTypes[i].name == assetType)
-            return cast<ShaderType>(i);
-    }
-    return ShaderType::Invalid;
 }
 
 

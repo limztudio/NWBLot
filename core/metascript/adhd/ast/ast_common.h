@@ -91,6 +91,47 @@ namespace DiagnosticKind{
     };
 };
 
+namespace ShaderGlobalKind{
+    enum Enum : u8{
+        GroupShared,
+        Binding,
+        PushConstant,
+    };
+};
+
+namespace LoopHintKind{
+    enum Enum : u8{
+        None = 0u,
+        Unroll,
+        Loop,
+    };
+};
+
+namespace BranchHintKind{
+    enum Enum : u8{
+        None = 0u,
+        Branch,
+        Flatten,
+    };
+};
+
+namespace ShaderInterpolationFlags{
+    enum Enum : u8{
+        None = 0u,
+        NoInterpolation = 1u << 0u,
+        NoPerspective = 1u << 1u,
+        Centroid = 1u << 2u,
+        Sample = 1u << 3u,
+    };
+};
+
+namespace ShaderOnlyExprKind{
+    enum Enum : u8{
+        None = 0u,
+        VectorBoolOperator,
+    };
+};
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -278,9 +319,40 @@ inline void CopyArenaChars(MChar* dst, const MStringView text)noexcept{
     return MStringView(buf, totalLen);
 }
 
+[[nodiscard]] constexpr MStringView StripScopePrefix(const MStringView text)noexcept{
+    const usize pos = text.rfind("::");
+    return (pos == MStringView::npos) ? text : text.substr(pos + 2u);
+}
+
 [[nodiscard]] constexpr b8 HasAdhdExtension(const MStringView path)noexcept{
     constexpr MStringView s_Ext = ContractSemantics::s_AdhdExtension;
     return path.size() > s_Ext.size() && path.ends_with(s_Ext);
+}
+
+[[nodiscard]] constexpr b8 HasShaderFragmentExtension(const MStringView path)noexcept{
+    constexpr MStringView s_BindExt = ".bind";
+    constexpr MStringView s_SurfaceExt = ".surface";
+    constexpr MStringView s_BxdfExt = ".bxdf";
+    return (path.size() > s_BindExt.size() && path.ends_with(s_BindExt))
+        || (path.size() > s_SurfaceExt.size() && path.ends_with(s_SurfaceExt))
+        || (path.size() > s_BxdfExt.size() && path.ends_with(s_BxdfExt));
+}
+
+[[nodiscard]] constexpr b8 HasSlangExternExtension(const MStringView path)noexcept{
+    constexpr MStringView s_SlangExt = ".slang";
+    constexpr MStringView s_SlangiExt = ".slangi";
+    return (path.size() > s_SlangExt.size() && path.ends_with(s_SlangExt))
+        || (path.size() > s_SlangiExt.size() && path.ends_with(s_SlangiExt));
+}
+
+[[nodiscard]] inline MStringView InternQuotedHeader(MetaArena& arena, const MStringView innerPath){
+    const usize totalLen = innerPath.size() + 2u;
+    auto* buf = static_cast<MChar*>(arena.allocate(alignof(MChar), totalLen + 1u));
+    buf[0] = '"';
+    CopyArenaChars(buf + 1u, innerPath);
+    buf[totalLen - 1u] = '"';
+    buf[totalLen] = '\0';
+    return MStringView(buf, totalLen);
 }
 
 [[nodiscard]] constexpr MStringView StripAdhdExtension(const MStringView path)noexcept{

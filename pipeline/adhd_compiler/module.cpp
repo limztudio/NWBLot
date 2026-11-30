@@ -4,6 +4,7 @@
 
 #include "compile.h"
 
+#include <core/common/log.h>
 #include <pipeline/command_line.h>
 
 
@@ -47,11 +48,16 @@ int RunPipelineTool(const int argc, char** argv){
         compileOptions.macroDefinitions = options.macroDefinitions;
         compileOptions.cppDefines = options.cppDefines;
         compileOptions.cppCompilerArgs = options.cppCompilerArgs;
+        compileOptions.slangHeaders = options.slangHeaders;
+        compileOptions.slangIncludeDirectories = options.slangIncludeDirectories;
+        compileOptions.slangDefines = options.slangDefines;
         compileOptions.outputDirectory = options.outputPath;
         compileOptions.customNamespace = options.customNamespace;
         compileOptions.namespaceMapPath = options.namespaceMapPath;
         compileOptions.depfilePath = options.depfilePath;
         compileOptions.emitCppExternsPath = options.emitCppExternsPath;
+        compileOptions.emitSlangExternsPath = options.emitSlangExternsPath;
+        compileOptions.emitShaderIdsPath = options.emitShaderIdsPath;
         return AdhdCompiler::CompileAdhd(compileOptions) ? s_PipelineExitSuccess : s_PipelineExitFailure;
     }, arena, scratchArena);
 }

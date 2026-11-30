@@ -1,5 +1,1 @@
 transparent_subsystem asset;
-
-asset.avboit_depth_warp_cs = "engine/graphics/avboit/depth_warp_cs";
-asset.avboit_integrate_cs = "engine/graphics/avboit/integrate_cs";
-asset.optical_bounds_finalize_cs = "engine/graphics/raytrace/optical_bounds_finalize_cs";

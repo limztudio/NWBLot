@@ -4,6 +4,7 @@
 
 #include "preprocessor_includes.h"
 #include "preprocessor.h"
+#include "preprocessor_macro_expander.h"
 #include "preprocessor_semantics.h"
 
 
@@ -16,7 +17,7 @@ NWB_METASCRIPT_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-PreprocessorIncludes::PreprocessorIncludes(MetaArena& arena, MVector<ParseError>& errors, IIncludeResolver* includeResolver, const b8 allowNwbInclude)
+PreprocessorIncludes::PreprocessorIncludes(MetaArena& arena, MVector<ParseError>& errors, IIncludeResolver* includeResolver, const b8 allowNwbInclude, const b8 allowShaderFragmentIncludes)
     : m_arena(arena)
     , m_errors(errors)
     , m_includeResolver(includeResolver)
@@ -26,6 +27,7 @@ PreprocessorIncludes::PreprocessorIncludes(MetaArena& arena, MVector<ParseError>
     , m_includedByteRanges(arena)
     , m_topLevelByteRanges(arena)
     , m_allowNwbInclude(allowNwbInclude)
+    , m_allowShaderFragmentIncludes(allowShaderFragmentIncludes)
 {}
 
 
@@ -73,30 +75,39 @@ MStringView PreprocessorIncludes::resolveNamespaceAtOffset(const usize offset)co
 
 
 b8 PreprocessorIncludes::process(Preprocessor& owner, const MStringView rest, const u32 line, const u32 depth, const MStringView currentFileKey, MString& outProcessed){
-    if(rest.size() < 3u){
+    MString expandedRest(m_arena);
+    MStringView effectiveRest = TrimView(rest);
+    if(!effectiveRest.empty() && effectiveRest[0] != '"' && effectiveRest[0] != '<' && !owner.m_macros.empty()){
+        PreprocessorMacroExpander macroExpander(m_arena, owner.m_macros, m_errors, &owner.m_macroFilter);
+        if(!macroExpander.expand(effectiveRest, line, expandedRest))
+            return false;
+        effectiveRest = TrimView(MStringView(expandedRest.data(), expandedRest.size()));
+    }
+
+    if(effectiveRest.size() < 3u){
         m_errors.push_back(ParseError{line, 1u, MString("invalid #include syntax", m_arena)});
         return false;
     }
 
-    const MChar openChar = rest[0];
+    const MChar openChar = effectiveRest[0];
     const MChar closeChar = (openChar == '"') ? '"' : ((openChar == '<') ? '>' : '\0');
     if(closeChar == '\0'){
         m_errors.push_back(ParseError{line, 1u, MString("expected '\"' or '<' after #include", m_arena)});
         return false;
     }
 
-    const usize closePos = rest.find(closeChar, 1u);
+    const usize closePos = effectiveRest.find(closeChar, 1u);
     if(closePos == MStringView::npos || closePos <= 1u){
         m_errors.push_back(ParseError{line, 1u, MString("unterminated #include path", m_arena)});
         return false;
     }
-    if(!TrimView(rest.substr(closePos + 1u)).empty()){
+    if(!TrimView(effectiveRest.substr(closePos + 1u)).empty()){
         m_errors.push_back(ParseError{line, 1u, MString("unexpected tokens after #include path", m_arena)});
         return false;
     }
 
-    const MStringView includePath = rest.substr(1u, closePos - 1u);
-    if(!PreprocessorSemantics::IsAllowedIncludePath(includePath, m_allowNwbInclude)){
+    const MStringView includePath = effectiveRest.substr(1u, closePos - 1u);
+    if(!PreprocessorSemantics::IsAllowedIncludePath(includePath, m_allowNwbInclude, m_allowShaderFragmentIncludes)){
         m_errors.push_back(ParseError{line, 1u, MString("#include may only include '.adhd' or '.nwb' files; bind C++ headers via typed 'extern' declarations and C++ sources", m_arena)});
         return false;
     }

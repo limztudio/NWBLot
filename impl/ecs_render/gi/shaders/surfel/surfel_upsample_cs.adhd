@@ -1,0 +1,126 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "surfel_heap_resources.adhd"
+#include "surfel_gbuffer.adhd"
+#include "surfel_coverage.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Texture2D<f32x4> NwbSurfelUpsampleHalfIrradiance(){
+    return NwbHeapSampledImage2D(g_NwbSurfelHeapPushConstants.halfIrradianceSlot);
+}
+
+Texture2D<f32x4> NwbSurfelUpsampleGbufferNormal(){
+    return NwbHeapSampledImage2D(g_NwbSurfelHeapPushConstants.normalSlot);
+}
+
+Texture2D<f32x4> NwbSurfelUpsampleGbufferWorldPosition(){
+    return NwbHeapSampledImage2D(g_NwbSurfelHeapPushConstants.worldPositionSlot);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderSurfelUpsampleGroupSize, s_ShaderSurfelUpsampleGroupSize, 1)]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    const Texture2D<f32x4> gbufferNormal = NwbSurfelUpsampleGbufferNormal();
+    const Texture2D<f32x4> gbufferWorldPosition = NwbSurfelUpsampleGbufferWorldPosition();
+    const Texture2D<f32x4> halfIrradiance = NwbSurfelUpsampleHalfIrradiance();
+    RWTexture2D<f32x4> output = NwbHeapStorageImage2DFloat4(g_NwbSurfelHeapPushConstants.outputStorageHeapSlot);
+
+    u32 fullWidth = 0u;
+    u32 fullHeight = 0u;
+    gbufferNormal.GetDimensions(fullWidth, fullHeight);
+    const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+    if(pixel.x >= fullWidth || pixel.y >= fullHeight)
+        return;
+
+    const i32x3u fullCoord = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+    const VectorSingle rawNormalLoad = VectorSingle(gbufferNormal.Load(fullCoord));
+    const VectorHalf rawNormalSample = VectorHalf(cast<f16>(rawNormalLoad.x), cast<f16>(rawNormalLoad.y), cast<f16>(rawNormalLoad.z), 0.0h);
+    const VectorSingle rawNormal = VectorSingle(cast<f32>(rawNormalSample.x), cast<f32>(rawNormalSample.y), cast<f32>(rawNormalSample.z), 0.0f);
+    if(Dot(rawNormal.xyz, rawNormal.xyz) < s_ShaderSurfelGbufferNormalLengthSquaredMin){
+        output.Store(pixel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+        return;
+    }
+    const VectorHalf decodedCenterNormal = NwbSurfelDecodeGbufferNormal(rawNormalSample);
+    const VectorSingle centerNormal = VectorSingle(cast<f32>(decodedCenterNormal.x), cast<f32>(decodedCenterNormal.y), cast<f32>(decodedCenterNormal.z), 0.0f);
+    const VectorSingle centerWorldLoad = VectorSingle(gbufferWorldPosition.Load(fullCoord));
+    const VectorHalf centerWorldSample = VectorHalf(cast<f16>(centerWorldLoad.x), cast<f16>(centerWorldLoad.y), cast<f16>(centerWorldLoad.z), 0.0h);
+    const VectorSingle centerWorld = VectorSingle(cast<f32>(centerWorldSample.x), cast<f32>(centerWorldSample.y), cast<f32>(centerWorldSample.z), 0.0f);
+
+    const i32x3u rightFull = i32x3u(Min(cast<i32>(pixel.x) + 1, cast<i32>(fullWidth) - 1), cast<i32>(pixel.y), 0);
+    const i32x3u downFull = i32x3u(cast<i32>(pixel.x), Min(cast<i32>(pixel.y) + 1, cast<i32>(fullHeight) - 1), 0);
+    const VectorSingle rightWorldLoad = VectorSingle(gbufferWorldPosition.Load(rightFull));
+    const VectorSingle downWorldLoad = VectorSingle(gbufferWorldPosition.Load(downFull));
+    const VectorHalf rightWorldSample = VectorHalf(cast<f16>(rightWorldLoad.x), cast<f16>(rightWorldLoad.y), cast<f16>(rightWorldLoad.z), 0.0h);
+    const VectorHalf downWorldSample = VectorHalf(cast<f16>(downWorldLoad.x), cast<f16>(downWorldLoad.y), cast<f16>(downWorldLoad.z), 0.0h);
+    const VectorSingle dxWorld = VectorSingle(cast<f32>(rightWorldSample.x), cast<f32>(rightWorldSample.y), cast<f32>(rightWorldSample.z), 0.0f) - centerWorld;
+    const VectorSingle dyWorld = VectorSingle(cast<f32>(downWorldSample.x), cast<f32>(downWorldSample.y), cast<f32>(downWorldSample.z), 0.0f) - centerWorld;
+    const f32 spacing = Max(Max(Length(dxWorld.xyz), Length(dyWorld.xyz)), s_ShaderSurfelUpsampleWorldSpacingMin);
+    const f32 sigmaWorld = spacing * s_ShaderSurfelUpsampleWorldSigmaScale;
+    const f32 invTwoSigmaWorldSq = 1.0f / (2.0f * sigmaWorld * sigmaWorld);
+
+    u32 halfWidth = 0u;
+    u32 halfHeight = 0u;
+    halfIrradiance.GetDimensions(halfWidth, halfHeight);
+    const u32 factor = cast<u32>(g_NwbHeapSurfelConstantBuffers[g_NwbSurfelHeapPushConstants.constantsHeapSlot].screenHeightPad.y);
+
+    const f32 srcX = cast<f32>(pixel.x) / cast<f32>(factor);
+    const f32 srcY = cast<f32>(pixel.y) / cast<f32>(factor);
+    const i32 baseTexelX = cast<i32>(Floor(srcX));
+    const i32 baseTexelY = cast<i32>(Floor(srcY));
+    const f32 lerpFracX = srcX - cast<f32>(baseTexelX);
+    const f32 lerpFracY = srcY - cast<f32>(baseTexelY);
+
+    VectorSingle irradianceSum = VectorSingle(0.0f);
+    f32 compatibleWeightSum = 0.0f;
+    f32 coveredWeightSum = 0.0f;
+    [unroll] for(i32 j = 0; j < s_ShaderSurfelUpsampleTapSide; ++j){
+        [unroll] for(i32 i = 0; i < s_ShaderSurfelUpsampleTapSide; ++i){
+            const i32 tapX = Clamp(baseTexelX + i, 0, cast<i32>(halfWidth) - 1);
+            const i32 tapY = Clamp(baseTexelY + j, 0, cast<i32>(halfHeight) - 1);
+            const VectorSingle tapLoad = VectorSingle(halfIrradiance.Load(i32x3u(tapX, tapY, 0)));
+            const VectorHalf tapValue = VectorHalf(cast<f16>(tapLoad.x), cast<f16>(tapLoad.y), cast<f16>(tapLoad.z), cast<f16>(tapLoad.w));
+            const i32 tapFullX = cast<i32>(Min(cast<u32>(tapX) * factor, fullWidth - 1u));
+            const i32 tapFullY = cast<i32>(Min(cast<u32>(tapY) * factor, fullHeight - 1u));
+            const i32x3u tapFullCoord = i32x3u(tapFullX, tapFullY, 0);
+            const VectorSingle tapRawNormalLoad = VectorSingle(gbufferNormal.Load(tapFullCoord));
+            const VectorHalf tapRawNormalSample = VectorHalf(cast<f16>(tapRawNormalLoad.x), cast<f16>(tapRawNormalLoad.y), cast<f16>(tapRawNormalLoad.z), 0.0h);
+            const VectorSingle tapRawNormal = VectorSingle(cast<f32>(tapRawNormalSample.x), cast<f32>(tapRawNormalSample.y), cast<f32>(tapRawNormalSample.z), 0.0f);
+            if(Dot(tapRawNormal.xyz, tapRawNormal.xyz) < s_ShaderSurfelGbufferNormalLengthSquaredMin)
+                continue;
+            const VectorHalf decodedTapNormal = NwbSurfelDecodeGbufferNormal(tapRawNormalSample);
+            const VectorSingle tapNormal = VectorSingle(cast<f32>(decodedTapNormal.x), cast<f32>(decodedTapNormal.y), cast<f32>(decodedTapNormal.z), 0.0f);
+            if(!NwbSurfelUpsampleNormalCompatible(Dot(tapNormal.xyz, centerNormal.xyz)))
+                continue;
+            const VectorSingle tapWorldLoad = VectorSingle(gbufferWorldPosition.Load(tapFullCoord));
+            const VectorHalf tapWorldSample = VectorHalf(cast<f16>(tapWorldLoad.x), cast<f16>(tapWorldLoad.y), cast<f16>(tapWorldLoad.z), 0.0h);
+            const VectorSingle tapWorld = VectorSingle(cast<f32>(tapWorldSample.x), cast<f32>(tapWorldSample.y), cast<f32>(tapWorldSample.z), 0.0f);
+            const VectorSingle d = tapWorld - centerWorld;
+            f32 weightX = lerpFracX;
+            if(i == 0)
+                weightX = 1.0f - lerpFracX;
+            f32 weightY = lerpFracY;
+            if(j == 0)
+                weightY = 1.0f - lerpFracY;
+            const f32 bilinearWeight = weightX * weightY;
+            const f32 weight = NwbSurfelUpsampleGeometryWeight(bilinearWeight, Dot(d.xyz, d.xyz), invTwoSigmaWorldSq);
+            const f32 coveredWeight = NwbSurfelUpsampleCoveredWeight(weight, cast<f32>(tapValue.w));
+            compatibleWeightSum += weight;
+            coveredWeightSum += coveredWeight;
+            irradianceSum = irradianceSum + VectorSingle(cast<f32>(tapValue.x), cast<f32>(tapValue.y), cast<f32>(tapValue.z), 0.0f) * coveredWeight;
+        }
+    }
+
+    output.Store(pixel, NwbSurfelUpsampleFinalize(irradianceSum, coveredWeightSum, compatibleWeightSum));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

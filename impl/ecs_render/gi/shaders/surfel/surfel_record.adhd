@@ -1,0 +1,39 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "surfel_binding_slots.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbSurfel{
+    public f32x3u position = f32x3u(0.0f);
+    public u32 nextInCell = 0u;
+    public f32x3u normal = f32x3u(0.0f);
+    public u32 sampleState = 0u;
+    public i32x3u cell = i32x3u(0);
+    public u32 lastSeenFrame = 0u;
+    public f32x4 shR = f32x4(0.0f);
+    public f32x4 shG = f32x4(0.0f);
+    public f32x4 shB = f32x4(0.0f);
+}
+
+b8 NwbSurfelIsAlive(in u32 sampleState){
+    return sampleState != 0u;
+}
+
+u32 NwbSurfelSampleCount(in u32 sampleState){
+    if(sampleState != 0u)
+        return sampleState - 1u;
+    return 0u;
+}
+
+u32 NwbSurfelLiveSampleState(in u32 sampleCount){
+    return sampleCount + 1u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

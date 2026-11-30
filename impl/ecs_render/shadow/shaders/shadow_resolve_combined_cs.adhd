@@ -1,0 +1,28 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#define NWB_SHADOW_RESOLVE_CHANNELS 4
+#define NWB_SHADOW_RESOLVE_COMPILED_STAGE 2
+
+#include "shadow_resolve_binding_slots.adhd"
+#include "shadow_guided_upsample.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize, 1)]
+void main(
+    [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+    [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+    [semantic("SV_GroupID")] in u32x3u groupID
+){
+    const u32 slotStart = g_NwbShadowResolvePushConstants.lightSlotStart;
+    const u32 slotEnd = Min(slotStart + g_NwbShadowResolvePushConstants.lightSlotCount, s_ShaderSceneShadowSlotCount);
+    NwbShadowGuidedUpsampleRun(dispatchThreadID, groupThreadID, groupID, slotStart, slotEnd);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

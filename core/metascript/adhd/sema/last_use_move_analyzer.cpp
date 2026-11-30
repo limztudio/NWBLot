@@ -157,6 +157,7 @@ void ScanStmtForMoveBatch(
         ScanStmtForMoveBatch(stmt->initStmt, candidateNames, activeMask, symbols, nextEndedScope, localRefMask, inOutPreventMask);
 
     ScanExprForMoveBatch(stmt->expr, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
+    ScanExprForMoveBatch(stmt->gpuCommandExpr, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
     ScanExprForMoveBatch(stmt->condition, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
     ScanExprForMoveBatch(stmt->stepExpr, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
     for(const Expr* arg : stmt->arguments)
@@ -176,7 +177,7 @@ void ScanStmtForMoveBatch(
     if(relevantRefs == 0ull)
         return;
 
-    if(stmt->kind == StmtKind::ParallelBlock || stmt->kind == StmtKind::ParallelCall){
+    if(stmt->kind == StmtKind::ParallelBlock || stmt->kind == StmtKind::ParallelCall || stmt->kind == StmtKind::GpuFor){
         inOutPreventMask |= relevantRefs;
         return;
     }

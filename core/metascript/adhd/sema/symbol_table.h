@@ -37,6 +37,11 @@ public:
     [[nodiscard]] static b8 IsSimdOrUnalignedStorageType(MStringView typeName)noexcept;
     [[nodiscard]] static b8 IsSimdStorageOrUnalignedVectorType(MStringView typeName, u32& outLanes)noexcept;
     [[nodiscard]] static b8 IsStringSwitchType(MStringView typeName)noexcept;
+    [[nodiscard]] static b8 IsShaderEntrypoint(const MethodDecl& method)noexcept;
+    [[nodiscard]] static b8 IsValidShaderStageName(MStringView stage)noexcept;
+    [[nodiscard]] static b8 IsShaderWritableResourceType(MStringView baseTypeName, const TypeRef* typeRef = nullptr)noexcept;
+    [[nodiscard]] static b8 IsShaderOpaqueHandleType(MStringView baseTypeName)noexcept;
+    [[nodiscard]] ShaderGlobalDecl* findShaderGlobal(MStringView name)const noexcept;
     [[nodiscard]] static const FieldDecl* FindClassField(const ClassDecl& classDecl, MStringView name)noexcept;
     [[nodiscard]] b8 canAccessMember(const ClassDecl& receiver, const ClassDecl* caller, const ClassDecl* declaringClass, AccessSpecifier::Enum access)const noexcept;
     [[nodiscard]] b8 canAccessPrivateMembers(const ClassDecl& target, const ClassDecl* caller)const noexcept;
@@ -49,6 +54,7 @@ public:
         , m_unit(unit)
         , m_typeMap(arena)
         , m_globalConstantMap(arena)
+        , m_shaderGlobalMap(arena)
         , m_freeFunctions(arena)
         , m_freeFunctionHead(arena)
         , m_freeFunctionNext(arena)
@@ -63,6 +69,7 @@ public:
     [[nodiscard]] ClassDecl* findClass(MStringView name)const noexcept;
     [[nodiscard]] TypeAliasDecl* findTypeAlias(MStringView name)const noexcept;
     [[nodiscard]] MethodDecl* findFreeFunction(MStringView name, const usize* preferredArgCount = nullptr, Span<const MStringView> argTypeNames = {}, Span<const u8> argIsMut = {})const noexcept;
+    void collectFreeFunctionOverloads(MStringView name, MVector<MethodDecl*>& outMethods)const;
     [[nodiscard]] const MethodDecl* findUniqueFreeFunction(MStringView name, b8& outAmbiguous)const noexcept;
     [[nodiscard]] Stmt* findGlobalConstant(MStringView name)const noexcept;
     [[nodiscard]] b8 hasMultipleFreeFunctions(MStringView name)const noexcept;
@@ -143,6 +150,7 @@ private:
     TranslationUnit& m_unit;
     HashMap<MStringView, TypeSymbolEntry, MetaArena, MStringViewHash> m_typeMap;
     HashMap<MStringView, Stmt*, MetaArena, MStringViewHash> m_globalConstantMap;
+    HashMap<MStringView, ShaderGlobalDecl*, MetaArena, MStringViewHash> m_shaderGlobalMap;
     MVector<MethodDecl*> m_freeFunctions;
     HashMap<MStringView, usize, MetaArena, MStringViewHash> m_freeFunctionHead;
     MVector<usize> m_freeFunctionNext;

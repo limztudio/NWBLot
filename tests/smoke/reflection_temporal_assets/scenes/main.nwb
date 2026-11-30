@@ -50,7 +50,6 @@ asset.assets = {
     "tetrahedron": "project/meshes/tetrahedron",
     "two_sided_plane": "project/meshes/two_sided_plane",
     "uv_seam_quad": "project/meshes/uv_seam_quad",
-    "refraction_tile_probe_cs": "project/shaders/refraction_tile_probe_cs",
     "csg_visible_solid": "project/smoke/csg_visible/materials/solid",
     "reflection_glass": "project/smoke/reflection/materials/glass",
     "reflection_opaque": "project/smoke/reflection/materials/opaque",

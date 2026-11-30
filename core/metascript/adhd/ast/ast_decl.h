@@ -35,6 +35,20 @@ struct EnumEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] constexpr b8 IsDeclCppExtern(
+    const b8 isExtern,
+    const b8 isSlangExtern,
+    const MStringView cppRequiredHeader,
+    const MStringView cppExportName,
+    const b8 hasCppExternParent = false
+)noexcept{
+    return isExtern && (!isSlangExtern || !cppRequiredHeader.empty() || !cppExportName.empty() || hasCppExternParent);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 struct EnumDecl{
     MStringView name;
     MStringView sizeTypeName;
@@ -45,16 +59,25 @@ struct EnumDecl{
     MStringView cppNamespace;
     MStringView cppExportName;
     MStringView requiredHeader;
+    MStringView slangExportName;
+    MStringView slangRequiredHeader;
     b8 isFlag = false;
     b8 isImported = false;
     b8 isExtern = false;
+    b8 isSlangExtern = false;
     b8 isDirectCppEnum = false;
+    b8 isGpuReachable = false;
+    b8 isGpuOnly = false;
 
 
 public:
     explicit EnumDecl(MetaArena& arena)noexcept
         : entries(arena)
     {}
+
+    [[nodiscard]] constexpr b8 isCppExtern()const noexcept{
+        return IsDeclCppExtern(isExtern, isSlangExtern, requiredHeader, cppExportName);
+    }
 };
 
 
@@ -69,14 +92,23 @@ struct TypeAliasDecl{
     MStringView cppNamespace;
     MStringView cppExportName;
     MStringView requiredHeader;
+    MStringView slangExportName;
+    MStringView slangRequiredHeader;
     b8 isImported = false;
     b8 isExtern = false;
+    b8 isSlangExtern = false;
+    b8 isGpuReachable = false;
+    b8 isGpuOnly = false;
 
 
 public:
     explicit TypeAliasDecl(MetaArena& arena)noexcept
         : templateParams(arena)
     {}
+
+    [[nodiscard]] constexpr b8 isCppExtern()const noexcept{
+        return IsDeclCppExtern(isExtern, isSlangExtern, requiredHeader, cppExportName);
+    }
 };
 
 
@@ -93,10 +125,15 @@ struct FieldDecl{
     Expr* defaultExpr = nullptr;
     MVector<Expr*> ctorArgs;
     SourceSpan span;
+    MStringView shaderSemantic;
+    MStringView vkLocationText;
     usize resolvedSize = 0u;
     usize resolvedAlign = 1u;
     usize resolvedOffset = 0u;
     usize originalIndex = 0u;
+    u8 shaderInterpolationMask = 0u;
+    b8 hasVkLocation = false;
+    b8 isRowMajor = false;
     b8 hasCtorInit = false;
     b8 usesClassArena = false;
     b8 arenaFirstDefaultInit = false;
@@ -114,6 +151,17 @@ public:
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+struct ShaderDefineAxis{
+    MStringView name;
+    MVector<MStringView> values;
+
+
+public:
+    explicit ShaderDefineAxis(MetaArena& arena)noexcept
+        : values(arena)
+    {}
+};
 
 struct MethodDecl{
     const ClassDecl* declaringClass = nullptr;
@@ -163,12 +211,34 @@ struct MethodDecl{
     MStringView cppNamespace;
     MStringView cppExportName;
     MStringView requiredHeader;
+    MStringView slangExportName;
+    MStringView slangRequiredHeader;
+    MStringView shaderStage;
+    MStringView outputTopology;
+    MStringView returnSemantic;
+    MVector<MStringView> shaderRequireCapabilities;
+    MStringView shaderOptLevel;
+    MStringView shaderCustomName;
+    MVector<ShaderDefineAxis> shaderDefines;
+    Array<MStringView, 3u> numThreads{};
     usize minArgCount = 0u;
+    b8 hasNumThreads = false;
+    b8 shaderRayQuery = false;
+    b8 shaderEmitMeshComputeShadow = true;
+    b8 hasShaderOpt = false;
+    b8 hasShaderEmitMeshComputeShadow = false;
+    b8 isGpuKernel = false;
+    u8 gpuKernelDim = 1u;
+    b8 isGpuReachable = false;
+    b8 isGpuOnly = false;
+    b8 isEarlyDepthStencil = false;
     b8 hasDefaultArgs = false;
     b8 isStatic = false;
     b8 returnsReference = false;
     b8 isImported = false;
     b8 isExtern = false;
+    b8 isSlangExtern = false;
+    b8 isCppExternMember = false;
     b8 isResolvedExtern = false;
     b8 isVariadic = false;
     b8 returnsBorrowedView = false;
@@ -185,7 +255,13 @@ public:
         , body(arena)
         , deducedCppBaseInits(arena)
         , synthesizedNoexceptClauses(arena)
+        , shaderRequireCapabilities(arena)
+        , shaderDefines(arena)
     {}
+
+    [[nodiscard]] constexpr b8 isCppExtern()const noexcept{
+        return IsDeclCppExtern(isExtern, isSlangExtern, requiredHeader, cppExportName, isCppExternMember);
+    }
 
     [[nodiscard]] constexpr b8 acceptsArgCount(const usize count)const noexcept{
         if(isVariadic)
@@ -208,8 +284,13 @@ struct InterfaceDecl{
     MStringView cppNamespace;
     MStringView cppExportName;
     MStringView requiredHeader;
+    MStringView slangExportName;
+    MStringView slangRequiredHeader;
     b8 isImported = false;
     b8 isExtern = false;
+    b8 isSlangExtern = false;
+    b8 isGpuReachable = false;
+    b8 isGpuOnly = false;
 
 
 public:
@@ -218,6 +299,10 @@ public:
         , baseInterfaces(arena)
         , methods(arena)
     {}
+
+    [[nodiscard]] constexpr b8 isCppExtern()const noexcept{
+        return IsDeclCppExtern(isExtern, isSlangExtern, requiredHeader, cppExportName);
+    }
 };
 
 
@@ -250,8 +335,11 @@ struct ClassDecl{
     MStringView cppNamespace;
     MStringView cppExportName;
     MStringView requiredHeader;
+    MStringView slangExportName;
+    MStringView slangRequiredHeader;
     b8 isImported = false;
     b8 isExtern = false;
+    b8 isSlangExtern = false;
     b8 isAbstract = false;
     b8 isCopyConstructible = true;
     b8 isMoveConstructible = true;
@@ -270,6 +358,10 @@ struct ClassDecl{
     b8 isNonThreadSafeContainer = false;
     b8 isPolymorphicBase = false;
     b8 isEmptyBase = false;
+    b8 isGpuPipeline = false;
+    b8 isGpuStageIo = false;
+    b8 isGpuReachable = false;
+    b8 isGpuOnly = false;
     struct ExternBaseCtorParam{
         MStringView canonicalType;
         b8 isConst = false;
@@ -310,6 +402,10 @@ public:
 
     [[nodiscard]] constexpr b8 canBorrowMotherArena()const noexcept{
         return !isSerialize && !usesStaticClassArena() && subsystemTypeName.empty();
+    }
+
+    [[nodiscard]] constexpr b8 isCppExtern()const noexcept{
+        return IsDeclCppExtern(isExtern, isSlangExtern, requiredHeader, cppExportName);
     }
 
     [[nodiscard]] constexpr b8 usesArenaCtor()const noexcept{
@@ -372,6 +468,12 @@ struct ImportedCppHeader{
     b8 isSystemHeader = true;
 };
 
+struct ImportedSlangHeader{
+    MStringView headerPath;
+    SourceSpan span;
+    b8 isSystemHeader = false;
+};
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -397,6 +499,23 @@ struct RegistrationCall{
 struct StaticAssertion{
     Expr* condition;
     Expr* message;
+};
+
+struct ShaderGlobalDecl{
+    ShaderGlobalKind::Enum kind = ShaderGlobalKind::GroupShared;
+    TypeRef* type = nullptr;
+    MStringView name;
+    MStringView bindingText;
+    MStringView setText;
+    SourceSpan span;
+    MStringView cppNamespace;
+    b8 isImported = false;
+    b8 isGloballyCoherent = false;
+    b8 isGpuReachable = false;
+
+
+public:
+    explicit ShaderGlobalDecl(MetaArena&)noexcept{}
 };
 
 
@@ -425,7 +544,10 @@ struct TranslationUnit{
     MVector<ClassTemplateInstantiation*> templateInstantiations;
     MVector<MethodDecl*> freeFunctions;
     MVector<MethodDecl*> outOfLineMethods;
+    MVector<ShaderGlobalDecl*> shaderGlobals;
     MVector<ImportedCppHeader> importedCppHeaders;
+    MVector<ImportedSlangHeader> importedSlangHeaders;
+    b8 hasGpuCode = false;
 
 
 public:
@@ -449,7 +571,9 @@ public:
         , templateInstantiations(arena)
         , freeFunctions(arena)
         , outOfLineMethods(arena)
+        , shaderGlobals(arena)
         , importedCppHeaders(arena)
+        , importedSlangHeaders(arena)
     {}
 };
 

@@ -1,0 +1,91 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "resolve_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize, 1), shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1")]
+void main(
+    [semantic("SV_GroupID")] in u32x3u groupId,
+    [semantic("SV_GroupThreadID")] in u32x3u groupThreadId
+){
+    u32x2u pixel = u32x2u(0u, 0u);
+    if(!NwbRefractionResolvePixel(groupId, groupThreadId, pixel))
+        return;
+
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbRefractionResources();
+    RWTexture2D<f32x4> outputImage = NwbRefractionOutput();
+    const i32x3u pixelTexel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+    const f32 depth = NwbHeapSampledImage2D(resources.refractionSlots0.x).Load(pixelTexel).x;
+    if(depth >= 1.0f){
+        outputImage.Store(pixel, f32x4(0.0f));
+        return;
+    }
+    const VectorSingle normalIor = VectorSingle(NwbHeapSampledImage2D(resources.refractionSlots0.y).Load(pixelTexel));
+    if(!NwbRefractionIorEligible(normalIor.w)){
+        outputImage.Store(pixel, f32x4(0.0f));
+        return;
+    }
+
+    NwbRefractionEntry entry;
+    const VectorSingle position = NwbRefractionReconstruct(pixel, depth);
+    entry.position = f32x4(position.x, position.y, position.z, 0.0f);
+    const VectorSingle cameraPosition = VectorSingle(NwbRefractionViewBuffer().cameraPosition);
+    const VectorSingle cameraRay = VectorSingle((position - cameraPosition).xyz, 0.0f);
+    entry.cameraDistance = Length(cameraRay.xyz);
+    const VectorSingle incident = NwbSafeNormalize(cameraRay, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    entry.incident = f32x4(incident.x, incident.y, incident.z, 0.0f);
+    const VectorSingle rawNormal = NwbSafeNormalize(VectorSingle(normalIor.xyz, 0.0f), VectorSingle((-incident).xyz, 0.0f));
+    const f32 incidentDotNormal = Dot(incident.xyz, rawNormal.xyz);
+    VectorSingle resolvedNormal = rawNormal;
+    if(incidentDotNormal > 0.0f)
+        resolvedNormal = VectorSingle((-rawNormal).xyz, 0.0f);
+    entry.normal = f32x4(resolvedNormal.x, resolvedNormal.y, resolvedNormal.z, 0.0f);
+    entry.ior = Clamp(cast<f16>(normalIor.w), 1.0h, s_RefractionIorMax);
+    entry.cosine = cast<f16>(Saturate(Abs(incidentDotNormal)));
+    entry.bias = Max(s_RefractionMinDistance, entry.cameraDistance * s_RefractionBiasDistanceScale);
+
+    u32x2u samplePixel = pixel;
+    b8 displaced = false;
+    if(g_NwbRefractionPush.refractionEnabled != 0u){
+        const VectorSingle direction = Refract(incident.xyz, resolvedNormal.xyz, 1.0f / cast<f32>(entry.ior));
+        if(Dot(direction.xyz, direction.xyz) > s_RefractionDirectionLengthSquaredMin)
+            displaced = NwbRefractionScreenBackgroundPixel(entry, direction, samplePixel);
+    }
+
+    u32x2u resolvedPixel = pixel;
+    if(displaced)
+        resolvedPixel = samplePixel;
+    const i32x3u resolvedTexel = i32x3u(cast<i32>(resolvedPixel.x), cast<i32>(resolvedPixel.y), 0);
+    const VectorHalf opaque = NwbRefractionOpaqueBackground(resolvedPixel);
+    const f16 behindExtinction = cast<f16>(NwbHeapSampledImage2D(resources.compositeSlots.z).Load(resolvedTexel).x);
+    VectorHalf background = opaque;
+    if(behindExtinction > 0.0h){
+        b8 allowTransparency = true;
+        if(displaced && (samplePixel.x != pixel.x || samplePixel.y != pixel.y)){
+            if(NwbHeapSampledImage2D(resources.refractionSlots0.x).Load(resolvedTexel).x >= 1.0f)
+                allowTransparency = false;
+            else{
+                const VectorSingle pixelPacked = VectorSingle(NwbHeapSampledImage2D(resources.refractionSlots1.w).Load(pixelTexel));
+                const VectorSingle resolvedPacked = VectorSingle(NwbHeapSampledImage2D(resources.refractionSlots1.w).Load(resolvedTexel));
+                const u32 primaryEntityId = NwbAvboitUnpackRefractionEntityId(f32x2u(pixelPacked.x, pixelPacked.y));
+                if(NwbAvboitUnpackRefractionEntityId(f32x2u(resolvedPacked.x, resolvedPacked.y)) != primaryEntityId)
+                    allowTransparency = false;
+            }
+        }
+        if(allowTransparency)
+            background = NwbRefractionCompositeBehindBackground(resolvedTexel, opaque, behindExtinction);
+    }
+    const VectorSingle tintSample = VectorSingle(NwbHeapSampledImage2D(resources.refractionSlots0.z).Load(pixelTexel));
+    const VectorHalf tint = Saturate(VectorHalf(cast<f16>(tintSample.x), cast<f16>(tintSample.y), cast<f16>(tintSample.z), 0.0h));
+    const VectorHalf resolvedColor = VectorHalf((background * NwbRefractionFallbackAttenuation(tint, entry.ior, entry.cosine)).xyz, 1.0h);
+    outputImage.Store(pixel, f32x4(cast<f32>(resolvedColor.x), cast<f32>(resolvedColor.y), cast<f32>(resolvedColor.z), cast<f32>(resolvedColor.w)));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

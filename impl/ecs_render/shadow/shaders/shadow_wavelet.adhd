@@ -1,0 +1,195 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "shadow_resolve_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbShadowWaveletRun(
+    in u32x3u dispatchThreadID,
+    in u32x3u groupThreadID,
+    in u32x3u groupID,
+    in u32 slotStart,
+    in u32 slotEnd
+){
+    const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+    const i32 hw = cast<i32>(g_NwbShadowResolvePushConstants.halfWidth);
+    const i32 hh = cast<i32>(g_NwbShadowResolvePushConstants.halfHeight);
+    const i32x2u texel = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
+    const b8 inBounds = pixel.x < g_NwbShadowResolvePushConstants.halfWidth && pixel.y < g_NwbShadowResolvePushConstants.halfHeight;
+
+    const i32 step = cast<i32>(Max(g_NwbShadowResolvePushConstants.stepWidth, 1u));
+
+    VectorHalf centerGeom = VectorHalf(0.0h);
+    if(inBounds)
+        centerGeom = NwbShadowResolveGeomAtHalf(texel);
+    const f32 centerGeomDistance = cast<f32>(centerGeom.z);
+    const f32 sigmaDist = Max(centerGeomDistance * s_ShadowResolveWaveletDistFrac * cast<f32>(step), s_ShadowResolveSigmaDistanceMin);
+    const f32 invTwoSigmaDistSq = 1.0f / (2.0f * sigmaDist * sigmaDist);
+    const VectorSingle centerNormalWavelet = NwbOctDecodeNormal(f32x2u(cast<f32>(centerGeom.x), cast<f32>(centerGeom.y)));
+
+    const u32 momentsValid = g_NwbShadowResolvePushConstants.momentsValid;
+    const b8 centerValid = inBounds && centerGeom.w > s_ShadowGeometryValidThreshold;
+    const i32 kernelSide = s_ShadowResolveKernelSide;
+
+    RWTexture2DArray<f32x4> resolveOutput = NwbShadowResolveOutput();
+
+    if(step <= cast<i32>(s_ShaderShadowResolveLdsMaxStep)){
+        const i32 groupSize = cast<i32>(s_ShaderShadowResolveGroupSize);
+        const i32 tileW = groupSize + s_ShadowResolveKernelHalo * step;
+        const i32 tileOriginX = cast<i32>(groupID.x) * groupSize - s_ShadowResolveKernelRadius * step;
+        const i32 tileOriginY = cast<i32>(groupID.y) * groupSize - s_ShadowResolveKernelRadius * step;
+        const u32 threadCount = s_ShaderShadowResolveGroupSize * s_ShaderShadowResolveGroupSize;
+        const u32 threadIndex = groupThreadID.y * s_ShaderShadowResolveGroupSize + groupThreadID.x;
+        const u32 tileTexels = Min(cast<u32>(tileW * tileW), s_ShaderShadowResolveTileTexels);
+
+        for(u32 i = threadIndex; i < tileTexels; i += threadCount){
+            const i32x2u t = i32x2u(tileOriginX + cast<i32>(i % cast<u32>(tileW)), tileOriginY + cast<i32>(i / cast<u32>(tileW)));
+            f16x4 tapNormal = f16x4(0.0h);
+            f16 tapDist = 0.0h;
+            u32 tapValid = 0u;
+            if(t.x >= 0 && t.y >= 0 && t.x < hw && t.y < hh){
+                const VectorHalf g = NwbShadowResolveGeomAtHalf(t);
+                if(g.w > s_ShadowGeometryValidThreshold){
+                    const VectorSingle decoded = NwbOctDecodeNormal(f32x2u(cast<f32>(g.x), cast<f32>(g.y)));
+                    tapNormal = f16x4(cast<f16>(decoded.x), cast<f16>(decoded.y), cast<f16>(decoded.z), 0.0h);
+                    tapDist = g.z;
+                    tapValid = 1u;
+                }
+            }
+            g_NwbShadowResolveTileNormal[i] = tapNormal;
+            g_NwbShadowResolveTileDist[i] = tapDist;
+            g_NwbShadowResolveTileValid[i] = tapValid;
+        }
+        GroupMemoryBarrierWithGroupSync();
+
+        Array<f16, s_ShadowResolveKernelCount> geoWeights;
+        [unroll] for(u32 k = 0u; k < s_ShadowResolveKernelCount; ++k)
+            geoWeights[k] = 0.0h;
+        if(centerValid){
+            [unroll] for(i32 ky = -s_ShadowResolveKernelRadius; ky <= s_ShadowResolveKernelRadius; ++ky){
+                const f16 kwY = NwbShadowResolveKernelWeight(ky);
+                [unroll] for(i32 kx = -s_ShadowResolveKernelRadius; kx <= s_ShadowResolveKernelRadius; ++kx){
+                    const u32 idx = cast<u32>((cast<i32>(groupThreadID.y) + (ky + s_ShadowResolveKernelRadius) * step) * tileW + (cast<i32>(groupThreadID.x) + (kx + s_ShadowResolveKernelRadius) * step));
+                    if(g_NwbShadowResolveTileValid[idx] == 0u)
+                        continue;
+                    const f32 dDist = cast<f32>(g_NwbShadowResolveTileDist[idx]) - centerGeomDistance;
+                    const f16 distWeight = cast<f16>(Exp(-dDist * dDist * invTwoSigmaDistSq));
+                    const f16 normalWeight = NwbShadowResolveNormalWeightDecoded(centerNormalWavelet, VectorHalf(g_NwbShadowResolveTileNormal[idx]));
+                    const f16 kwX = NwbShadowResolveKernelWeight(kx);
+                    geoWeights[(ky + s_ShadowResolveKernelRadius) * kernelSide + (kx + s_ShadowResolveKernelRadius)] = kwX * kwY * distWeight * normalWeight;
+                }
+            }
+        }
+
+        for(u32 slot = slotStart; slot < slotEnd; ++slot){
+            for(u32 i = threadIndex; i < tileTexels; i += threadCount){
+                if(g_NwbShadowResolveTileValid[i] == 0u)
+                    continue;
+                const i32x2u t = i32x2u(tileOriginX + cast<i32>(i % cast<u32>(tileW)), tileOriginY + cast<i32>(i / cast<u32>(tileW)));
+                const VectorHalf vis = NwbShadowResolveLoadInput(t, slot);
+                g_NwbShadowResolveTileVis[i] = f16x4(vis.x, vis.y, vis.z, vis.w);
+            }
+            GroupMemoryBarrierWithGroupSync();
+
+            if(inBounds){
+                if(!centerValid){
+                    resolveOutput[u32x3u(pixel.x, pixel.y, slot)] = f32x4(1.0f, 1.0f, 1.0f, 1.0f);
+                }
+                else{
+                    const u32 centerIdx = cast<u32>((cast<i32>(groupThreadID.y) + s_ShadowResolveKernelRadius * step) * tileW + (cast<i32>(groupThreadID.x) + s_ShadowResolveKernelRadius * step));
+                    const VectorHalf centerVis = VectorHalf(g_NwbShadowResolveTileVis[centerIdx]);
+                    const f16 centerLuma = NwbShadowResolveLuma(centerVis);
+                    const f32 sigmaLum = NwbShadowResolveCenterSigmaLum(texel, slot, hw, hh, momentsValid);
+                    const f16 invSigmaLum = cast<f16>(1.0f / sigmaLum);
+                    VectorSingle sum = VectorSingle(0.0f);
+                    f16 weightSum = 0.0h;
+                    [unroll] for(i32 ky = -s_ShadowResolveKernelRadius; ky <= s_ShadowResolveKernelRadius; ++ky){
+                        [unroll] for(i32 kx = -s_ShadowResolveKernelRadius; kx <= s_ShadowResolveKernelRadius; ++kx){
+                            const f16 geoWeight = geoWeights[(ky + s_ShadowResolveKernelRadius) * kernelSide + (kx + s_ShadowResolveKernelRadius)];
+                            if(geoWeight <= 0.0h)
+                                continue;
+                            const u32 idx = cast<u32>((cast<i32>(groupThreadID.y) + (ky + s_ShadowResolveKernelRadius) * step) * tileW + (cast<i32>(groupThreadID.x) + (kx + s_ShadowResolveKernelRadius) * step));
+                            const VectorHalf tapVis = VectorHalf(g_NwbShadowResolveTileVis[idx]);
+                            const f16 valueWeight = NwbShadowResolveValueWeightPrecomputed(centerLuma, tapVis, invSigmaLum);
+                            const f16 weight = geoWeight * valueWeight;
+                            const VectorSingle tapSingle = VectorSingle(cast<f32>(tapVis.x), cast<f32>(tapVis.y), cast<f32>(tapVis.z), cast<f32>(tapVis.w));
+                            sum = sum + cast<f32>(weight) * tapSingle;
+                            weightSum = weightSum + weight;
+                        }
+                    }
+                    VectorSingle vis = VectorSingle(1.0f);
+                    if(weightSum > 0.0h)
+                        vis = sum / cast<f32>(weightSum);
+                    resolveOutput[u32x3u(pixel.x, pixel.y, slot)] = NwbShadowResolveStore(vis);
+                }
+            }
+            if(slot + 1u < slotEnd)
+                GroupMemoryBarrierWithGroupSync();
+        }
+        return;
+    }
+
+    if(!inBounds)
+        return;
+    if(!centerValid){
+        for(u32 slot = slotStart; slot < slotEnd; ++slot)
+            resolveOutput[u32x3u(pixel.x, pixel.y, slot)] = f32x4(1.0f, 1.0f, 1.0f, 1.0f);
+        return;
+    }
+
+    Array<f16, s_ShadowResolveKernelCount> geoWeights;
+    [unroll] for(i32 ky = -s_ShadowResolveKernelRadius; ky <= s_ShadowResolveKernelRadius; ++ky){
+        const f16 kwY = NwbShadowResolveKernelWeight(ky);
+        [unroll] for(i32 kx = -s_ShadowResolveKernelRadius; kx <= s_ShadowResolveKernelRadius; ++kx){
+            const i32 tapIndex = (ky + s_ShadowResolveKernelRadius) * kernelSide + (kx + s_ShadowResolveKernelRadius);
+            const i32x2u tap = i32x2u(texel.x + kx * step, texel.y + ky * step);
+            f16 geoWeight = 0.0h;
+            if(tap.x >= 0 && tap.y >= 0 && tap.x < hw && tap.y < hh){
+                const VectorHalf tapGeom = NwbShadowResolveGeomAtHalf(tap);
+                if(tapGeom.w > s_ShadowGeometryValidThreshold){
+                    const f32 dDist = cast<f32>(tapGeom.z) - centerGeomDistance;
+                    const f16 distWeight = cast<f16>(Exp(-dDist * dDist * invTwoSigmaDistSq));
+                    const f16 normalWeight = NwbShadowResolveNormalWeightVec(centerNormalWavelet, f16x2(tapGeom.x, tapGeom.y));
+                    const f16 kwX = NwbShadowResolveKernelWeight(kx);
+                    geoWeight = kwX * kwY * distWeight * normalWeight;
+                }
+            }
+            geoWeights[tapIndex] = geoWeight;
+        }
+    }
+
+    for(u32 slot = slotStart; slot < slotEnd; ++slot){
+        const VectorHalf centerVis = NwbShadowResolveLoadInput(texel, slot);
+        const f16 centerLuma = NwbShadowResolveLuma(centerVis);
+        const f32 sigmaLum = NwbShadowResolveCenterSigmaLum(texel, slot, hw, hh, momentsValid);
+        const f16 invSigmaLum = cast<f16>(1.0f / sigmaLum);
+        VectorSingle sum = VectorSingle(0.0f);
+        f16 weightSum = 0.0h;
+        [unroll] for(i32 ky = -s_ShadowResolveKernelRadius; ky <= s_ShadowResolveKernelRadius; ++ky){
+            [unroll] for(i32 kx = -s_ShadowResolveKernelRadius; kx <= s_ShadowResolveKernelRadius; ++kx){
+                const f16 geoWeight = geoWeights[(ky + s_ShadowResolveKernelRadius) * kernelSide + (kx + s_ShadowResolveKernelRadius)];
+                if(geoWeight <= 0.0h)
+                    continue;
+                const i32x2u tap = i32x2u(texel.x + kx * step, texel.y + ky * step);
+                const VectorHalf tapVis = NwbShadowResolveLoadInput(tap, slot);
+                const f16 valueWeight = NwbShadowResolveValueWeightPrecomputed(centerLuma, tapVis, invSigmaLum);
+                const f16 weight = geoWeight * valueWeight;
+                const VectorSingle tapSingle = VectorSingle(cast<f32>(tapVis.x), cast<f32>(tapVis.y), cast<f32>(tapVis.z), cast<f32>(tapVis.w));
+                sum = sum + cast<f32>(weight) * tapSingle;
+                weightSum = weightSum + weight;
+            }
+        }
+        VectorSingle vis = VectorSingle(1.0f);
+        if(weightSum > 0.0h)
+            vis = sum / cast<f32>(weightSum);
+        resolveOutput[u32x3u(pixel.x, pixel.y, slot)] = NwbShadowResolveStore(vis);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,23 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/csg/shaders/ray_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderCsgShadowFlagEnabled = 1u;
+const u32 s_ShaderCsgShadowFlagHwCompose = 2u;
+const u32 s_ShaderCsgShadowFlagNoOrdinaryTransparent = 4u;
+const u32 s_ShaderCsgShadowFlagCurrentReceiverCaps = 8u;
+const u32 s_ShaderCsgShadowConservativeCount = 0xfffffffeu;
+const u32 s_ShaderCsgShadowCapPrimitive = 0xffffffffu;
+const u32 s_ShaderCsgShadowRayFailureOffset = 28u;
+const u32 s_ShaderCsgShadowSpanEventCount = 2u;
+const f32 s_ShaderCsgShadowCutoffMarginEpsilons = 32.0f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

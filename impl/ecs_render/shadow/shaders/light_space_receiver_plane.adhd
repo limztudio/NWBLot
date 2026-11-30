@@ -1,0 +1,225 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_LIGHT_SPACE_CSG_ENABLED
+#define NWB_LIGHT_SPACE_CSG_ENABLED 0
+#endif
+
+#include "light_space_resources.adhd"
+#include "light_space_receiver.adhd"
+#include "constants.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_LightSpacePlaneNormalQuantizationSteps = 1024.0f;
+const f32 s_LightSpacePlaneRoundoffEpsilons = 8.0f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbLightSpaceIntersectReceiverPlane(
+    in NwbLightSpaceView view,
+    in u32x2u pixel,
+    in VectorSingle origin,
+    in VectorSingle receiverNormal,
+    mut f32x2u outNdc,
+    mut b8 outPoint,
+    mut VectorSingle outDirection,
+    mut VectorSingle outRelativeAnchor,
+    mut f32 outFootprint,
+    mut f32 outNormalError,
+    mut f32 outRoundoff,
+    mut f32 outDenominator,
+    mut f32 outDenominatorError,
+    mut f32 outDistance
+){
+    outNdc = f32x2u(
+        (cast<f32>(pixel.x) + 0.5f) * 2.0f / cast<f32>(view.map.x) - 1.0f,
+        1.0f - (cast<f32>(pixel.y) + 0.5f) * 2.0f / cast<f32>(view.map.y)
+    );
+    outPoint = (view.light.w & s_ShaderLightSpaceFlagPoint) != 0u;
+    outDirection = VectorSingle(0.0f);
+    outRelativeAnchor = VectorSingle(0.0f);
+    outFootprint = 0.0f;
+    outNormalError = 0.0f;
+    outRoundoff = 0.0f;
+    outDenominator = 0.0f;
+    outDenominatorError = 0.0f;
+    outDistance = 0.0f;
+
+    const VectorSingle origin3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle normal3 = VectorSingle(receiverNormal.xyz, 0.0f);
+    const VectorSingle row0 = VectorSingle(view.worldToClipRows[0u]);
+    const VectorSingle row1 = VectorSingle(view.worldToClipRows[1u]);
+    const VectorSingle row3 = VectorSingle(view.worldToClipRows[3u]);
+    const VectorSingle viewOriginOrDir = VectorSingle(view.originOrDirection);
+
+    if(outPoint){
+        const VectorSingle unnormalized = VectorSingle(row3.xyz, 0.0f) + VectorSingle(row0.xyz, 0.0f) * outNdc.x + VectorSingle(row1.xyz, 0.0f) * outNdc.y;
+        outDirection = VectorSingle(Normalize(unnormalized.xyz).xyz, 0.0f);
+        outRelativeAnchor = VectorSingle(viewOriginOrDir.xyz, 0.0f) - origin3;
+    }
+    else{
+        const VectorSingle xRow = VectorSingle(row0.xyz, 0.0f);
+        const VectorSingle yRow = VectorSingle(row1.xyz, 0.0f);
+        const f32 xScale = Dot(xRow.xyz, xRow.xyz);
+        const f32 yScale = Dot(yRow.xyz, yRow.xyz);
+        if(xScale <= 0.0f || yScale <= 0.0f || !IsFinite(xScale) || !IsFinite(yScale))
+            return false;
+        const VectorSingle pos4 = VectorSingle(origin3.xyz, 1.0f);
+        outRelativeAnchor = xRow * ((outNdc.x - Dot(row0, pos4)) / xScale) + yRow * ((outNdc.y - Dot(row1, pos4)) / yScale);
+        outDirection = -VectorSingle(viewOriginOrDir.xyz, 0.0f);
+        outFootprint = Min(2.0f / (Sqrt(xScale) * cast<f32>(view.map.x)), 2.0f / (Sqrt(yScale) * cast<f32>(view.map.y)));
+    }
+
+    const f32 rawNormalError = Sqrt(s_ShaderLightSpaceSpatialDimensionCount) / s_LightSpacePlaneNormalQuantizationSteps;
+    outNormalError = 2.0f * rawNormalError / (1.0f - rawNormalError);
+    outRoundoff = s_LightSpacePlaneRoundoffEpsilons * s_FloatEpsilon;
+    outDenominator = Dot(normal3.xyz, outDirection.xyz);
+    outDenominatorError = outNormalError + outRoundoff;
+    if(!IsFinite(outDirection) || !IsFinite(outRelativeAnchor) || Abs(outDenominator) <= outDenominatorError)
+        return false;
+    outDistance = -Dot(normal3.xyz, outRelativeAnchor.xyz) / outDenominator;
+    return IsFinite(outDistance) && (!outPoint || outDistance > 0.0f);
+}
+
+b8 NwbLightSpaceReceiverDepth(
+    in NwbLightSpaceView view,
+    in u32x2u pixel,
+    in VectorSingle origin,
+    in VectorSingle receiverNormal,
+    in VectorSingle receiverPositionError,
+    mut f32 projectedDepth,
+    mut f32 linearDepth
+){
+    projectedDepth = 0.0f;
+    linearDepth = 0.0f;
+    const VectorSingle origin3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle normal3 = VectorSingle(receiverNormal.xyz, 0.0f);
+    if(!IsFinite(origin3) || !IsFinite(normal3) || view.map.x == 0u || view.map.y == 0u)
+        return false;
+#if NWB_LIGHT_SPACE_CSG_ENABLED
+    if(!IsFinite(VectorSingle(receiverPositionError.xyz, 0.0f)))
+        return false;
+#endif
+
+    f32x2u ndc = f32x2u(0.0f);
+    b8 point = false;
+    VectorSingle direction = VectorSingle(0.0f);
+    VectorSingle relativeAnchor = VectorSingle(0.0f);
+    f32 footprint = 0.0f;
+    f32 normalError = 0.0f;
+    f32 roundoff = 0.0f;
+    f32 denominator = 0.0f;
+    f32 denominatorError = 0.0f;
+    f32 distance = 0.0f;
+    if(!NwbLightSpaceIntersectReceiverPlane(view, pixel, origin3, normal3, ndc, point, direction, relativeAnchor, footprint, normalError, roundoff, denominator, denominatorError, distance))
+        return false;
+
+    const VectorSingle relativeHit = relativeAnchor + direction * distance;
+    const VectorSingle hit = origin3 + relativeHit;
+    if(!IsFinite(hit))
+        return false;
+    if(point)
+        footprint = 2.0f * distance / cast<f32>(Max(view.map.x, view.map.y));
+
+#if NWB_LIGHT_SPACE_CSG_ENABLED
+    const VectorSingle positionError = VectorSingle(receiverPositionError.xyz, 0.0f) + Abs(origin3) * roundoff + VectorSingle(normalError * s_ShadowRayMinDistance, normalError * s_ShadowRayMinDistance, normalError * s_ShadowRayMinDistance, 0.0f);
+#else
+    const VectorSingle storedPosition = origin3 - normal3 * s_ShadowRayMinDistance;
+    const VectorSingle positionError = NwbLightSpacePositionQuantization(storedPosition) + Abs(origin3) * roundoff + VectorSingle(normalError * s_ShadowRayMinDistance, normalError * s_ShadowRayMinDistance, normalError * s_ShadowRayMinDistance, 0.0f);
+#endif
+    const f32 planeError = Dot(Abs(normal3).xyz, positionError.xyz)
+        + normalError * Length(relativeHit.xyz)
+        + roundoff * (Length(relativeAnchor.xyz) + Abs(distance));
+    const f32 depthError = planeError / (Abs(denominator) - denominatorError);
+    if(!IsFinite(depthError) || !IsFinite(footprint) || footprint <= 0.0f || depthError > 0.25f * footprint)
+        return false;
+
+    const VectorSingle corrected = hit - direction * depthError;
+    const VectorSingle clip = NwbLightSpaceProject(view, corrected);
+    if(!IsFinite(clip) || clip.w <= 0.0f)
+        return false;
+
+    const f32 depth = clip.z / clip.w;
+    if(!IsFinite(depth) || depth <= 0.0f)
+        return false;
+
+    if(depth > 1.0f){
+        if((view.light.w & s_ShaderLightSpaceFlagFittedCoverage) == 0u)
+            return false;
+        projectedDepth = 1.0f;
+        if(point)
+            linearDepth = distance - depthError;
+        else
+            linearDepth = NwbLightSpaceLinearDepth(view, corrected);
+        return IsFinite(linearDepth) && linearDepth >= 0.0f;
+    }
+
+    projectedDepth = AsFloat(AsUInt(depth) - 1u);
+    if(point){
+        const f32 scale = view.depthRange.x * view.depthRange.y;
+        const f32 span = view.depthRange.y - view.depthRange.x;
+        const f32 viewZ = scale / (view.depthRange.y - projectedDepth * span);
+        const VectorSingle ndc2 = VectorSingle(ndc.x, ndc.y, 0.0f, 0.0f);
+        linearDepth = viewZ * Sqrt(1.0f + Dot(ndc2.xy, ndc2.xy));
+        if(!IsFinite(linearDepth) || distance - linearDepth > footprint)
+            return false;
+    }
+    else{
+        linearDepth = projectedDepth * view.depthRange.y;
+        if(depthError + (depth - projectedDepth) * view.depthRange.y > footprint)
+            return false;
+    }
+    return IsFinite(linearDepth) && linearDepth >= 0.0f;
+}
+
+b8 NwbLightSpaceReceiverEstimateDepth(
+    in NwbLightSpaceView view,
+    in u32x2u pixel,
+    in VectorSingle origin,
+    in VectorSingle receiverNormal,
+    mut f32 linearDepth
+){
+    linearDepth = 0.0f;
+    const VectorSingle origin3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle normal3 = VectorSingle(receiverNormal.xyz, 0.0f);
+    if(!IsFinite(origin3) || !IsFinite(normal3) || view.map.x == 0u || view.map.y == 0u)
+        return false;
+
+    f32x2u ndc = f32x2u(0.0f);
+    b8 point = false;
+    VectorSingle direction = VectorSingle(0.0f);
+    VectorSingle relativeAnchor = VectorSingle(0.0f);
+    f32 footprint = 0.0f;
+    f32 normalError = 0.0f;
+    f32 roundoff = 0.0f;
+    f32 denominator = 0.0f;
+    f32 denominatorError = 0.0f;
+    f32 distance = 0.0f;
+    if(!NwbLightSpaceIntersectReceiverPlane(view, pixel, origin3, normal3, ndc, point, direction, relativeAnchor, footprint, normalError, roundoff, denominator, denominatorError, distance))
+        return false;
+
+    if(point)
+        linearDepth = distance;
+    else
+        linearDepth = NwbLightSpaceLinearDepth(view, origin3) + Dot((relativeAnchor + direction * distance).xyz, direction.xyz);
+    if(!IsFinite(linearDepth) || linearDepth < 0.0f)
+        return false;
+
+    f32 viewDepth = linearDepth;
+    if(point)
+        viewDepth = distance * Dot(direction.xyz, VectorSingle(view.worldToClipRows[3u]).xyz);
+    if(!IsFinite(viewDepth) || viewDepth <= view.depthRange.x)
+        return false;
+    return (view.light.w & s_ShaderLightSpaceFlagFittedCoverage) != 0u || viewDepth <= view.depthRange.y;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

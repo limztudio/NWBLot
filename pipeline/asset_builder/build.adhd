@@ -18,6 +18,7 @@ type AssetBuildRoot = PipelineAssetRoot;
 class AssetBuildOptions{
     public Path repoRoot;
     public Vector<AssetBuildRoot> assetRoots;
+    public Vector<String> shaderSources;
     public Path outputDirectory;
     public CompactString configuration;
     public CompactString assetType = CompactString(s_CookAssetVolumeName);
@@ -78,6 +79,15 @@ b8 ResolveCookPaths(in AssetBuildOptions options, mut CookFileCatalog catalog){
         return false;
     }
     catalog.setOutputDirectory(output.value());
+    catalog.paths.shaderSources.reserve(options.shaderSources.size());
+    for(in String shaderSource : options.shaderSources){
+        const auto resolvedShader = ResolveAbsolutePath(repo.value(), Path(shaderSource));
+        if(!resolvedShader.has_value()){
+            error("AssetBuilder: failed to resolve shader source '{}': {}", shaderSource, ErrorCodeMessage(resolvedShader.error()));
+            return false;
+        }
+        AppendOwnedPath(catalog.paths.shaderSources, resolvedShader.value());
+    }
     const Path cache = repo.value() / s_AssetCacheDirectory;
     const auto created = EnsureDirectories(cache);
     if(!created.has_value()){

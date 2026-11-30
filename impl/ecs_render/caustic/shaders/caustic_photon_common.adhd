@@ -1,0 +1,160 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "photon_push_constants.adhd"
+#include "photon_types.adhd"
+#include "impl/ecs_render/bvh/shaders/constants.adhd"
+#include "impl/ecs_render/mesh/shaders/runtime_constants.adhd"
+#include "impl/ecs_render/deferred/shaders/bindless_resources.adhd"
+#include "impl/ecs_render/raytrace/shaders/material_context_slots.adhd"
+#include "impl/ecs_render/bvh/shaders/bindless_heap_rt.adhd"
+#include "impl/ecs_render/mesh/shaders/bindless_heap_mesh.adhd"
+#include "impl/ecs_render/scene/shaders/buffer.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+#include "splat_constants.adhd"
+#include "light_pick.adhd"
+#include "caustic_photon_emission.adhd"
+#include "splat.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_CausticMaxBounces = 16u;
+const f32 s_CausticFluxEpsilon = 1.0e-6f;
+const f32 s_CausticExteriorMarginMinimum = 1.0e-3f;
+const f32 s_CausticTraceTMax = 1.0e7f;
+
+[push_constant]
+ConstantBuffer<CausticPhotonPushConstants> g_NwbCausticPushConstants;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<StructuredBuffer<CausticEmissionTarget, Std430DataLayout>> g_NwbHeapCausticEmissionTargets;
+
+[vk_binding(s_BindlessUniformBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<ConstantBuffer<NwbCausticPhotonView, Std140DataLayout>> g_NwbHeapCausticViews;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> NwbCausticBindlessResources(){
+    return NwbHeapDeferredBindlessResources(g_NwbCausticPushConstants.deferredResourcesHeapSlot);
+}
+
+ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> NwbCausticMaterialContextSlots(){
+    return NwbHeapMaterialContextSlots(g_NwbCausticPushConstants.materialContextSlotsHeapSlot);
+}
+
+u32 NwbCausticSceneShadingHeapSlot(){
+    return NwbCausticBindlessResources().avboitSlots.z;
+}
+
+u32 NwbCausticSceneLightListHeapSlot(){
+    return NwbCausticBindlessResources().avboitSlots.w;
+}
+
+Texture2D<f32x4> NwbCausticGbufferDepth(){
+    return NwbHeapSampledImage2D(g_NwbCausticPushConstants.depthSlot);
+}
+
+Texture2D<f32x4> NwbCausticGbufferWorldPosition(){
+    return NwbHeapSampledImage2D(g_NwbCausticPushConstants.worldPositionSlot);
+}
+
+StructuredBuffer<CausticEmissionTarget, Std430DataLayout> NwbCausticEmissionTargets(){
+    return g_NwbHeapCausticEmissionTargets[g_NwbCausticPushConstants.emissionTargetSlot];
+}
+
+ConstantBuffer<NwbCausticPhotonView, Std140DataLayout> NwbCausticView(){
+    if(s_ShaderMeshViewFrustumPlaneCount == 0u)
+        return g_NwbHeapCausticViews[0u];
+    return g_NwbHeapCausticViews[g_NwbCausticPushConstants.viewSlot];
+}
+
+b8 NwbCausticSceneBounds(mut VectorSingle boundsMin, mut VectorSingle boundsMax, mut u32 flags){
+    boundsMin = VectorSingle(
+        g_NwbCausticPushConstants.sceneBoundsMinX,
+        g_NwbCausticPushConstants.sceneBoundsMinY,
+        g_NwbCausticPushConstants.sceneBoundsMinZ,
+        0.0f
+    );
+    boundsMax = VectorSingle(
+        g_NwbCausticPushConstants.sceneBoundsMaxX,
+        g_NwbCausticPushConstants.sceneBoundsMaxY,
+        g_NwbCausticPushConstants.sceneBoundsMaxZ,
+        0.0f
+    );
+    flags = g_NwbCausticPushConstants.sceneBoundsFlags;
+    return flags != s_CausticSceneBoundsInvalid;
+}
+
+b8 NwbCausticEmitPhoton(in u32 photonIndex, mut NwbCausticPhoton outPhoton){
+    outPhoton = NwbCausticPhoton();
+    if(
+        photonIndex >= g_NwbCausticPushConstants.photonCount
+        || g_NwbCausticPushConstants.emissionTargetCount == 0u
+        || g_NwbCausticPushConstants.instanceCount == 0u
+    )
+        return false;
+
+    NwbSceneLight light;
+    u32 targetIndex = 0u;
+    u32 localIndex = 0u;
+    u32 localCount = 0u;
+    u32 combo = 0u;
+    u32 totalCombos = 0u;
+    if(!NwbCausticSelectLightAndTarget(
+        NwbCausticSceneShadingHeapSlot(),
+        NwbCausticSceneLightListHeapSlot(),
+        photonIndex,
+        g_NwbCausticPushConstants.photonCount,
+        g_NwbCausticPushConstants.emissionTargetCount,
+        light,
+        targetIndex,
+        localIndex,
+        localCount,
+        combo,
+        totalCombos
+    ))
+        return false;
+
+    const VectorSingle lightDir = NwbSafeNormalize(VectorSingle(-VectorSingle(light.direction).xyz, 0.0f), VectorSingle(0.0f, 0.0f, -1.0f, 0.0f));
+    const CausticEmissionTarget target = NwbCausticEmissionTargets()[targetIndex];
+    f32x2u cell = f32x2u(0.0f);
+    if(totalCombos == 1u)
+        cell = NwbCausticTemporalCell(photonIndex, g_NwbCausticPushConstants.gridSide, g_NwbCausticPushConstants.frameIndex, g_NwbCausticPushConstants.temporalPhaseCount);
+    else
+        cell = NwbCausticStratifiedBlockCell(localIndex, localCount, g_NwbCausticPushConstants.frameIndex, g_NwbCausticPushConstants.temporalPhaseCount, combo);
+    const NwbCausticEmission emission = NwbCausticEmitAtTarget(lightDir, VectorSingle(target.aabbMin), VectorSingle(target.aabbMax), cell);
+    if(!emission.valid)
+        return false;
+
+    outPhoton = NwbCausticCreatePhoton(
+        emission,
+        NwbCausticLightColor(VectorSingle(light.colorIntensity)),
+        g_NwbCausticPushConstants.emissionTargetCount,
+        g_NwbCausticPushConstants.photonCount,
+        light.params.y >= s_SceneLightTypeDirectionalMax,
+        VectorSingle(light.position)
+    );
+    return true;
+}
+
+void NwbCausticSplatPhoton(in VectorSingle worldPos, in VectorHalf flux){
+    NwbCausticSplatWrite(
+        MatrixSingle(NwbCausticView().worldToClip),
+        g_NwbCausticPushConstants.width,
+        g_NwbCausticPushConstants.height,
+        g_NwbCausticPushConstants.depthSlot,
+        g_NwbCausticPushConstants.worldPositionSlot,
+        g_NwbCausticPushConstants.accumulatorStorageSlot,
+        worldPos,
+        flux
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

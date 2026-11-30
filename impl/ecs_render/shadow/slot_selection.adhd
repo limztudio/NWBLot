@@ -119,7 +119,7 @@ b8 SoftShadowTemporalHistoryUsable(in b8 softShadowTemporalReady, in b8 prevWorl
 }
 
 u64 ComputeShadowMaterialContextHashWithTypedHash(
-    in Span<NwbRtInstanceMaterialGpu> instanceMaterials,
+    in Span<NwbRtInstanceMaterial> instanceMaterials,
     in Span<InstanceGpuData> instanceData,
     in usize materialTypedByteCount,
     in u64 materialTypedHash
@@ -128,7 +128,7 @@ u64 ComputeShadowMaterialContextHashWithTypedHash(
 
     u64 hash = s_Fnv64OffsetBasis;
     hash = UpdateFnv64U32(hash, s_SceneStaticCacheHashVersion);
-    for(in NwbRtInstanceMaterialGpu material : instanceMaterials){
+    for(in NwbRtInstanceMaterial material : instanceMaterials){
         hash = UpdateFnv64U32(hash, material.surfaceDispatchId);
         hash = UpdateFnv64U32(hash, material.flags);
         hash = UpdateFnv64U32(hash, material.shadingModelId);

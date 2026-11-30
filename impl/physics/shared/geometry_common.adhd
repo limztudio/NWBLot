@@ -1,0 +1,736 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/physics/shared/math_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbPhysicsMakeFeatureId(in u32 o1, in u32 i1, in u32 o2, in u32 i2){
+    return ((o1 & 0xffu) << 24u) | ((i1 & 0xffu) << 16u) | ((o2 & 0xffu) << 8u) | (i2 & 0xffu);
+}
+
+VectorSingle NwbPhysicsClosestPointOnSegmentOut(in VectorSingle p, in VectorSingle a, in VectorSingle b, mut f32 outT){
+    const VectorSingle a3 = VectorSingle(a.xyz, 0.0f);
+    const VectorSingle p3 = VectorSingle(p.xyz, 0.0f);
+    const VectorSingle ab = VectorSingle(b.xyz, 0.0f) - a3;
+    const f32 lenSq = Dot(ab.xyz, ab.xyz);
+    outT = 0.0f;
+    if(lenSq > s_NormalizeEpsilonSq)
+        outT = Clamp(Dot((p3 - a3).xyz, ab.xyz) / lenSq, 0.0f, 1.0f);
+    return VectorSingle((a3 + ab * outT).xyz, 0.0f);
+}
+
+VectorSingle NwbPhysicsClosestPointOnSegment(in VectorSingle p, in VectorSingle a, in VectorSingle b){
+    f32 dummyT = 0.0f;
+    return NwbPhysicsClosestPointOnSegmentOut(p, a, b, dummyT);
+}
+
+void NwbPhysicsClosestPointsSegments(
+    in VectorSingle p1,
+    in VectorSingle q1,
+    in VectorSingle p2,
+    in VectorSingle q2,
+    mut f32 outS,
+    mut f32 outT,
+    mut VectorSingle outC1,
+    mut VectorSingle outC2
+){
+    const VectorSingle p13 = VectorSingle(p1.xyz, 0.0f);
+    const VectorSingle q13 = VectorSingle(q1.xyz, 0.0f);
+    const VectorSingle p23 = VectorSingle(p2.xyz, 0.0f);
+    const VectorSingle q23 = VectorSingle(q2.xyz, 0.0f);
+    const VectorSingle d1 = q13 - p13;
+    const VectorSingle d2 = q23 - p23;
+    const VectorSingle r = p13 - p23;
+    const f32 a = Dot(d1.xyz, d1.xyz);
+    const f32 e = Dot(d2.xyz, d2.xyz);
+    const f32 f = Dot(d2.xyz, r.xyz);
+
+    f32 s = 0.0f;
+    f32 t = 0.0f;
+
+    if(a <= s_NormalizeEpsilonSq && e <= s_NormalizeEpsilonSq){
+        s = 0.0f;
+        t = 0.0f;
+    }
+    else if(a <= s_NormalizeEpsilonSq){
+        s = 0.0f;
+        t = Clamp(f / e, 0.0f, 1.0f);
+    }
+    else{
+        const f32 c = Dot(d1.xyz, r.xyz);
+        if(e <= s_NormalizeEpsilonSq){
+            t = 0.0f;
+            s = Clamp(-c / a, 0.0f, 1.0f);
+        }
+        else{
+            const f32 b = Dot(d1.xyz, d2.xyz);
+            const f32 denom = a * e - b * b;
+            if(denom > s_NormalizeEpsilonSq)
+                s = Clamp((b * f - c * e) / denom, 0.0f, 1.0f);
+            else
+                s = 0.0f;
+
+            t = (b * s + f) / e;
+            if(t < 0.0f){
+                t = 0.0f;
+                s = Clamp(-c / a, 0.0f, 1.0f);
+            }
+            else if(t > 1.0f){
+                t = 1.0f;
+                s = Clamp((b - c) / a, 0.0f, 1.0f);
+            }
+        }
+    }
+
+    outS = s;
+    outT = t;
+    outC1 = p13 + d1 * s;
+    outC2 = p23 + d2 * t;
+}
+
+VectorSingle NwbPhysicsClosestPointBaryTriangle(in VectorSingle p, in VectorSingle a, in VectorSingle b, in VectorSingle c){
+    const VectorSingle p3 = VectorSingle(p.xyz, 0.0f);
+    const VectorSingle a3 = VectorSingle(a.xyz, 0.0f);
+    const VectorSingle b3 = VectorSingle(b.xyz, 0.0f);
+    const VectorSingle c3 = VectorSingle(c.xyz, 0.0f);
+    const VectorSingle ab = b3 - a3;
+    const VectorSingle ac = c3 - a3;
+    const VectorSingle ap = p3 - a3;
+    const f32 d1 = Dot(ab.xyz, ap.xyz);
+    const f32 d2 = Dot(ac.xyz, ap.xyz);
+    if(d1 <= 0.0f && d2 <= 0.0f)
+        return VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+
+    const VectorSingle bp = p3 - b3;
+    const f32 d3 = Dot(ab.xyz, bp.xyz);
+    const f32 d4 = Dot(ac.xyz, bp.xyz);
+    if(d3 >= 0.0f && d4 <= d3)
+        return VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+
+    const f32 vc = d1 * d4 - d3 * d2;
+    if(vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f){
+        const f32 v = d1 / Max(s_NormalizeEpsilonSq, d1 - d3);
+        return VectorSingle(1.0f - v, v, 0.0f, 0.0f);
+    }
+
+    const VectorSingle cp = p3 - c3;
+    const f32 d5 = Dot(ab.xyz, cp.xyz);
+    const f32 d6 = Dot(ac.xyz, cp.xyz);
+    if(d6 >= 0.0f && d5 <= d6)
+        return VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+
+    const f32 vb = d5 * d2 - d1 * d6;
+    if(vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f){
+        const f32 w = d2 / Max(s_NormalizeEpsilonSq, d2 - d6);
+        return VectorSingle(1.0f - w, 0.0f, w, 0.0f);
+    }
+
+    const f32 va = d3 * d6 - d5 * d4;
+    if(va <= 0.0f && (d4 - d3) >= 0.0f && (d5 - d6) >= 0.0f){
+        const f32 denomBc = (d4 - d3) + (d5 - d6);
+        f32 w = 0.0f;
+        if(denomBc > s_NormalizeEpsilonSq)
+            w = (d4 - d3) / denomBc;
+        return VectorSingle(0.0f, 1.0f - w, w, 0.0f);
+    }
+
+    const f32 denom = va + vb + vc;
+    if(denom <= s_NormalizeEpsilonSq)
+        return VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    const f32 invDenom = 1.0f / denom;
+    const f32 v = vb * invDenom;
+    const f32 w = vc * invDenom;
+    return VectorSingle(1.0f - v - w, v, w, 0.0f);
+}
+
+VectorSingle NwbPhysicsClosestPointOnTriangle(in VectorSingle p, in VectorSingle a, in VectorSingle b, in VectorSingle c){
+    const VectorSingle bary = NwbPhysicsClosestPointBaryTriangle(p, a, b, c);
+    return VectorSingle(a.xyz, 0.0f) * bary.x + VectorSingle(b.xyz, 0.0f) * bary.y + VectorSingle(c.xyz, 0.0f) * bary.z;
+}
+
+void NwbPhysicsSolveSimplex2Slots(
+    in VectorSingle a,
+    in VectorSingle b,
+    mut Array<u32, 4u> outSlots,
+    mut Array<f32, 4u> outU,
+    mut u32 outCount
+){
+    outSlots[0u] = 0u;
+    outSlots[1u] = 1u;
+    outSlots[2u] = 2u;
+    outSlots[3u] = 3u;
+    outU[0u] = 0.0f;
+    outU[1u] = 0.0f;
+    outU[2u] = 0.0f;
+    outU[3u] = 0.0f;
+    const VectorSingle a3 = VectorSingle(a.xyz, 0.0f);
+    const VectorSingle ab = VectorSingle(b.xyz, 0.0f) - a3;
+    const f32 lenSq = Dot(ab.xyz, ab.xyz);
+    if(lenSq <= s_NormalizeEpsilonSq){
+        outU[0u] = 1.0f;
+        outCount = 1u;
+        return;
+    }
+    const f32 t = Clamp(-Dot(a3.xyz, ab.xyz) / lenSq, 0.0f, 1.0f);
+    if(t <= 0.0f){
+        outU[0u] = 1.0f;
+        outCount = 1u;
+    }
+    else if(t >= 1.0f){
+        outSlots[0u] = 1u;
+        outU[0u] = 1.0f;
+        outCount = 1u;
+    }
+    else{
+        outU[0u] = 1.0f - t;
+        outU[1u] = t;
+        outCount = 2u;
+    }
+}
+
+void NwbPhysicsSolveSimplex3Slots(
+    in VectorSingle a,
+    in VectorSingle b,
+    in VectorSingle c,
+    mut Array<u32, 4u> outSlots,
+    mut Array<f32, 4u> outU,
+    mut u32 outCount
+){
+    outSlots[0u] = 0u;
+    outSlots[1u] = 1u;
+    outSlots[2u] = 2u;
+    outSlots[3u] = 3u;
+    outU[0u] = 0.0f;
+    outU[1u] = 0.0f;
+    outU[2u] = 0.0f;
+    outU[3u] = 0.0f;
+    const VectorSingle a3 = VectorSingle(a.xyz, 0.0f);
+    const VectorSingle b3 = VectorSingle(b.xyz, 0.0f);
+    const VectorSingle c3 = VectorSingle(c.xyz, 0.0f);
+    const VectorSingle ab = b3 - a3;
+    const VectorSingle ac = c3 - a3;
+    const f32 d1 = -Dot(a3.xyz, ab.xyz);
+    const f32 d2 = -Dot(a3.xyz, ac.xyz);
+    const f32 d3 = -Dot(b3.xyz, ab.xyz);
+    const f32 d4 = -Dot(b3.xyz, ac.xyz);
+    const f32 d5 = -Dot(c3.xyz, ab.xyz);
+    const f32 d6 = -Dot(c3.xyz, ac.xyz);
+    const f32 edgeAbWeightB = d1;
+    const f32 edgeAbWeightA = -d3;
+    const f32 edgeAcWeightC = d2;
+    const f32 edgeAcWeightA = -d6;
+    const f32 edgeBcWeightC = d4 - d3;
+    const f32 edgeBcWeightB = d5 - d6;
+    const f32 triangleWeightC = d1 * d4 - d3 * d2;
+    const f32 triangleWeightB = d5 * d2 - d1 * d6;
+    const f32 triangleWeightA = d3 * d6 - d5 * d4;
+
+    if(edgeAbWeightB <= 0.0f && edgeAcWeightC <= 0.0f){
+        outU[0u] = 1.0f;
+        outCount = 1u;
+        return;
+    }
+    if(edgeAbWeightA <= 0.0f && edgeBcWeightC <= 0.0f){
+        outSlots[0u] = 1u;
+        outU[0u] = 1.0f;
+        outCount = 1u;
+        return;
+    }
+    if(edgeAcWeightA <= 0.0f && edgeBcWeightB <= 0.0f){
+        outSlots[0u] = 2u;
+        outU[0u] = 1.0f;
+        outCount = 1u;
+        return;
+    }
+    if(triangleWeightC <= 0.0f && edgeAbWeightA >= 0.0f && edgeAbWeightB >= 0.0f && (edgeAbWeightA + edgeAbWeightB) > s_NormalizeEpsilonSq){
+        const f32 inv = 1.0f / (edgeAbWeightA + edgeAbWeightB);
+        outU[0u] = edgeAbWeightA * inv;
+        outU[1u] = edgeAbWeightB * inv;
+        outCount = 2u;
+        return;
+    }
+    if(triangleWeightB <= 0.0f && edgeAcWeightA >= 0.0f && edgeAcWeightC >= 0.0f && (edgeAcWeightA + edgeAcWeightC) > s_NormalizeEpsilonSq){
+        const f32 inv = 1.0f / (edgeAcWeightA + edgeAcWeightC);
+        outSlots[1u] = 2u;
+        outU[0u] = edgeAcWeightA * inv;
+        outU[1u] = edgeAcWeightC * inv;
+        outCount = 2u;
+        return;
+    }
+    if(triangleWeightA <= 0.0f && edgeBcWeightB >= 0.0f && edgeBcWeightC >= 0.0f && (edgeBcWeightB + edgeBcWeightC) > s_NormalizeEpsilonSq){
+        const f32 inv = 1.0f / (edgeBcWeightB + edgeBcWeightC);
+        outSlots[0u] = 1u;
+        outSlots[1u] = 2u;
+        outU[0u] = edgeBcWeightB * inv;
+        outU[1u] = edgeBcWeightC * inv;
+        outCount = 2u;
+        return;
+    }
+    const f32 sum = triangleWeightA + triangleWeightB + triangleWeightC;
+    if(sum <= s_NormalizeEpsilonSq){
+        NwbPhysicsSolveSimplex2Slots(a3, b3, outSlots, outU, outCount);
+        return;
+    }
+    const f32 inv = 1.0f / sum;
+    outU[0u] = triangleWeightA * inv;
+    outU[1u] = triangleWeightB * inv;
+    outU[2u] = triangleWeightC * inv;
+    outCount = 3u;
+}
+
+u32x3u NwbPhysicsSimplexFaceIndices(in u32 faceIdx){
+    if(faceIdx == 0u)
+        return u32x3u(0u, 1u, 3u);
+    if(faceIdx == 1u)
+        return u32x3u(0u, 2u, 3u);
+    if(faceIdx == 2u)
+        return u32x3u(1u, 2u, 3u);
+    return u32x3u(0u, 1u, 2u);
+}
+
+u32 NwbPhysicsSimplexFaceSlotComponent(in u32x3u faceSlots, in u32 idx){
+    if(idx == 0u)
+        return faceSlots.x;
+    if(idx == 1u)
+        return faceSlots.y;
+    return faceSlots.z;
+}
+
+void NwbPhysicsSolveSimplex4Slots(
+    in Array<f32x4, 4u> w,
+    mut Array<u32, 4u> outSlots,
+    mut Array<f32, 4u> outU,
+    mut u32 outCount
+){
+    outSlots[0u] = 0u;
+    outSlots[1u] = 1u;
+    outSlots[2u] = 2u;
+    outSlots[3u] = 3u;
+    outU[0u] = 0.0f;
+    outU[1u] = 0.0f;
+    outU[2u] = 0.0f;
+    outU[3u] = 0.0f;
+    const VectorSingle w0 = w[0u];
+    const VectorSingle w1 = w[1u];
+    const VectorSingle w2 = w[2u];
+    const VectorSingle w3 = w[3u];
+    const VectorSingle a = VectorSingle(w0.xyz, 0.0f);
+    const VectorSingle b = VectorSingle(w1.xyz, 0.0f);
+    const VectorSingle c = VectorSingle(w2.xyz, 0.0f);
+    const VectorSingle d = VectorSingle(w3.xyz, 0.0f);
+
+    const f32 signDet = Dot((b - a).xyz, Cross((c - a).xyz, (d - a).xyz).xyz);
+    f32 signVal = -1.0f;
+    if(signDet >= 0.0f)
+        signVal = 1.0f;
+
+    const f32 tetrahedronWeightD = signVal * Dot(a.xyz, Cross(b.xyz, c.xyz).xyz);
+    const f32 tetrahedronWeightC = signVal * Dot(d.xyz, Cross(b.xyz, a.xyz).xyz);
+    const f32 tetrahedronWeightB = signVal * Dot(c.xyz, Cross(d.xyz, a.xyz).xyz);
+    const f32 tetrahedronWeightA = signVal * Dot(b.xyz, Cross(d.xyz, c.xyz).xyz);
+
+    b8 outABC = (tetrahedronWeightD > 0.0f);
+    b8 outABD = (tetrahedronWeightC > 0.0f);
+    b8 outACD = (tetrahedronWeightB > 0.0f);
+    b8 outBCD = (tetrahedronWeightA > 0.0f);
+
+    if(Abs(signDet) <= 1.0e-10f){
+        outABC = true;
+        outABD = true;
+        outACD = true;
+        outBCD = true;
+    }
+
+    if(!outABC && !outABD && !outACD && !outBCD){
+        const f32 total = tetrahedronWeightA + tetrahedronWeightB + tetrahedronWeightC + tetrahedronWeightD;
+        if(Abs(total) > s_NormalizeEpsilonSq){
+            const f32 inv = 1.0f / total;
+            outU[0u] = tetrahedronWeightA * inv;
+            outU[1u] = tetrahedronWeightB * inv;
+            outU[2u] = tetrahedronWeightC * inv;
+            outU[3u] = tetrahedronWeightD * inv;
+        }
+        else{
+            outU[0u] = 0.25f;
+            outU[1u] = 0.25f;
+            outU[2u] = 0.25f;
+            outU[3u] = 0.25f;
+        }
+        outCount = 4u;
+        return;
+    }
+
+    Array<u32, 4u> bestSlots;
+    bestSlots[0u] = 3u;
+    bestSlots[1u] = 0u;
+    bestSlots[2u] = 0u;
+    bestSlots[3u] = 0u;
+    Array<f32, 4u> bestU;
+    bestU[0u] = 1.0f;
+    bestU[1u] = 0.0f;
+    bestU[2u] = 0.0f;
+    bestU[3u] = 0.0f;
+    u32 bestCount = 1u;
+    f32 bestDistSq = Dot(d.xyz, d.xyz);
+
+    Array<b8, 4u> faceActive;
+    faceActive[0u] = outABD;
+    faceActive[1u] = outACD;
+    faceActive[2u] = outBCD;
+    faceActive[3u] = outABC;
+    for(u32 face = 0u; face < 4u; ++face){
+        if(!faceActive[face])
+            continue;
+        Array<u32, 4u> fSlots;
+        Array<f32, 4u> fU;
+        u32 fCount = 3u;
+        const u32x3u fm = NwbPhysicsSimplexFaceIndices(face);
+        const VectorSingle fa = VectorSingle(VectorSingle(w[fm.x]).xyz, 0.0f);
+        const VectorSingle fb = VectorSingle(VectorSingle(w[fm.y]).xyz, 0.0f);
+        const VectorSingle fc = VectorSingle(VectorSingle(w[fm.z]).xyz, 0.0f);
+        NwbPhysicsSolveSimplex3Slots(fa, fb, fc, fSlots, fU, fCount);
+        VectorSingle p = VectorSingle(0.0f);
+        for(u32 k = 0u; k < fCount; ++k){
+            const VectorSingle wk = VectorSingle(w[NwbPhysicsSimplexFaceSlotComponent(fm, fSlots[k])]);
+            p = p + VectorSingle(wk.xyz, 0.0f) * fU[k];
+        }
+        const f32 dSq = Dot(p.xyz, p.xyz);
+        if(dSq < bestDistSq){
+            bestDistSq = dSq;
+            bestCount = fCount;
+            for(u32 k = 0u; k < 4u; ++k){
+                if(k < fCount)
+                    bestSlots[k] = NwbPhysicsSimplexFaceSlotComponent(fm, fSlots[k]);
+                else
+                    bestSlots[k] = 0u;
+                bestU[k] = fU[k];
+            }
+        }
+    }
+
+    outCount = bestCount;
+    for(u32 k = 0u; k < 4u; ++k){
+        outSlots[k] = bestSlots[k];
+        outU[k] = bestU[k];
+    }
+}
+
+void NwbPhysicsClipIntervalAxis(in f32 p0, in f32 d, in f32 hExt, mut f32 tMin, mut f32 tMax){
+    if(Abs(d) < 1.0e-8f){
+        if(p0 < -hExt || p0 > hExt){
+            tMin = 1.0f;
+            tMax = 0.0f;
+        }
+        return;
+    }
+    f32 t0 = (-hExt - p0) / d;
+    f32 t1 = (hExt - p0) / d;
+    if(t0 > t1){
+        const f32 tmp = t0;
+        t0 = t1;
+        t1 = tmp;
+    }
+    tMin = Max(tMin, t0);
+    tMax = Min(tMax, t1);
+}
+
+void NwbPhysicsUpdateFourthManifoldPoint(
+    in f32 a0,
+    in f32 a1,
+    in f32 a2,
+    in f32 baseSign,
+    in u32 idx,
+    mut f32 bestFallbackArea,
+    mut u32 fallbackIdx3,
+    mut f32 bestOutsideArea,
+    mut u32 idx3
+){
+    const f32 maxAbs = Max(Abs(a0), Max(Abs(a1), Abs(a2)));
+    if(maxAbs > bestFallbackArea){
+        bestFallbackArea = maxAbs;
+        fallbackIdx3 = idx;
+    }
+    f32 outsideArea = -1.0f;
+    if(baseSign >= 0.0f){
+        if(a0 < 0.0f && -a0 > outsideArea)
+            outsideArea = -a0;
+        if(a1 < 0.0f && -a1 > outsideArea)
+            outsideArea = -a1;
+        if(a2 < 0.0f && -a2 > outsideArea)
+            outsideArea = -a2;
+    }
+    else{
+        if(a0 > 0.0f && a0 > outsideArea)
+            outsideArea = a0;
+        if(a1 > 0.0f && a1 > outsideArea)
+            outsideArea = a1;
+        if(a2 > 0.0f && a2 > outsideArea)
+            outsideArea = a2;
+    }
+    if(outsideArea > bestOutsideArea){
+        bestOutsideArea = outsideArea;
+        idx3 = idx;
+    }
+}
+
+b8 NwbPhysicsIsMinkowskiFace(
+    in VectorSingle a,
+    in VectorSingle b,
+    in VectorSingle edgeBA,
+    in VectorSingle c,
+    in VectorSingle d,
+    in VectorSingle edgeDC
+){
+    const f32 cba = Dot(c.xyz, edgeBA.xyz);
+    const f32 dba = Dot(d.xyz, edgeBA.xyz);
+    const f32 adc = Dot(a.xyz, edgeDC.xyz);
+    const f32 bdc = Dot(b.xyz, edgeDC.xyz);
+    return (cba * dba < 0.0f) && (adc * bdc < 0.0f) && (cba * bdc > 0.0f);
+}
+
+b8 NwbPhysicsIsPointOnEdge(in VectorSingle p, in VectorSingle a, in VectorSingle b){
+    const VectorSingle p3 = VectorSingle(p.xyz, 0.0f);
+    const VectorSingle a3 = VectorSingle(a.xyz, 0.0f);
+    const VectorSingle ab = VectorSingle(b.xyz, 0.0f) - a3;
+    const f32 abLenSq = Dot(ab.xyz, ab.xyz);
+    if(abLenSq <= s_NormalizeEpsilonSq)
+        return false;
+    const f32 t = Dot((p3 - a3).xyz, ab.xyz) / abLenSq;
+    if(t <= 0.0f || t >= 1.0f)
+        return false;
+    const VectorSingle proj = a3 + ab * t;
+    const VectorSingle d = p3 - proj;
+    return Dot(d.xyz, d.xyz) <= 1.0e-8f;
+}
+
+b8 NwbPhysicsSmoothMeshNormal(
+    in VectorSingle triN,
+    in u32 edgeFlags,
+    in VectorSingle localPt,
+    in VectorSingle v0,
+    in VectorSingle v1,
+    in VectorSingle v2,
+    in VectorSingle rawMeshToOtherN,
+    mut VectorSingle outSmoothedN
+){
+    const VectorSingle raw3 = VectorSingle(rawMeshToOtherN.xyz, 0.0f);
+    const VectorSingle triN3 = VectorSingle(triN.xyz, 0.0f);
+    outSmoothedN = raw3;
+    if(edgeFlags == 0u)
+        return false;
+    if(Dot(raw3.xyz, triN3.xyz) <= 0.0f)
+        return false;
+
+    const VectorSingle lp3 = VectorSingle(localPt.xyz, 0.0f);
+    const VectorSingle v03 = VectorSingle(v0.xyz, 0.0f);
+    const VectorSingle v13 = VectorSingle(v1.xyz, 0.0f);
+    const VectorSingle v23 = VectorSingle(v2.xyz, 0.0f);
+    const f32 vertEpsSq = 1.0e-10f;
+    const VectorSingle dv0 = lp3 - v03;
+    const VectorSingle dv1 = lp3 - v13;
+    const VectorSingle dv2 = lp3 - v23;
+    b8 smoothFeature = false;
+    if(Dot(dv0.xyz, dv0.xyz) <= vertEpsSq)
+        smoothFeature = (edgeFlags & 8u) != 0u;
+    else if(Dot(dv1.xyz, dv1.xyz) <= vertEpsSq)
+        smoothFeature = (edgeFlags & 16u) != 0u;
+    else if(Dot(dv2.xyz, dv2.xyz) <= vertEpsSq)
+        smoothFeature = (edgeFlags & 32u) != 0u;
+    else if((edgeFlags & 1u) != 0u && NwbPhysicsIsPointOnEdge(lp3, v03, v13))
+        smoothFeature = true;
+    else if((edgeFlags & 2u) != 0u && NwbPhysicsIsPointOnEdge(lp3, v13, v23))
+        smoothFeature = true;
+    else if((edgeFlags & 4u) != 0u && NwbPhysicsIsPointOnEdge(lp3, v23, v03))
+        smoothFeature = true;
+
+    if(!smoothFeature)
+        return false;
+
+    outSmoothedN = triN3;
+    return true;
+}
+
+void NwbPhysicsHfExtractTriangle(
+    in b8 flipDiag,
+    in u32 ti,
+    in VectorSingle v00,
+    in VectorSingle v10,
+    in VectorSingle v01,
+    in VectorSingle v11,
+    mut VectorSingle outV0,
+    mut VectorSingle outV1,
+    mut VectorSingle outV2
+){
+    if(!flipDiag){
+        if(ti == 0u){
+            outV0 = VectorSingle(v00.xyz, 0.0f);
+            outV1 = VectorSingle(v01.xyz, 0.0f);
+            outV2 = VectorSingle(v10.xyz, 0.0f);
+        }
+        else{
+            outV0 = VectorSingle(v10.xyz, 0.0f);
+            outV1 = VectorSingle(v01.xyz, 0.0f);
+            outV2 = VectorSingle(v11.xyz, 0.0f);
+        }
+        return;
+    }
+    if(ti == 0u){
+        outV0 = VectorSingle(v00.xyz, 0.0f);
+        outV1 = VectorSingle(v01.xyz, 0.0f);
+        outV2 = VectorSingle(v11.xyz, 0.0f);
+    }
+    else{
+        outV0 = VectorSingle(v00.xyz, 0.0f);
+        outV1 = VectorSingle(v11.xyz, 0.0f);
+        outV2 = VectorSingle(v10.xyz, 0.0f);
+    }
+}
+
+VectorSingle NwbPhysicsHfTriNormal(in VectorSingle p0, in VectorSingle p1, in VectorSingle p2){
+    const VectorSingle a = VectorSingle(p0.xyz, 0.0f);
+    const VectorSingle c = Cross((VectorSingle(p1.xyz, 0.0f) - a).xyz, (VectorSingle(p2.xyz, 0.0f) - a).xyz);
+    const f32 lSq = Dot(c.xyz, c.xyz);
+    if(lSq > s_NormalizeEpsilonSq)
+        return VectorSingle((c * Rsqrt(lSq)).xyz, 0.0f);
+    return VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+}
+
+b8 NwbPhysicsHfDihedralSmooth(in VectorSingle nA, in VectorSingle edgePt, in VectorSingle oppPtB, in VectorSingle nB){
+    return Dot(nA.xyz, nB.xyz) >= 0.999f || Dot(nA.xyz, (VectorSingle(oppPtB.xyz, 0.0f) - VectorSingle(edgePt.xyz, 0.0f)).xyz) > 1.0e-5f;
+}
+
+b8 NwbPhysicsQueryRaySphere(
+    in VectorSingle origin,
+    in VectorSingle dir,
+    in f32 maxFrac,
+    in VectorSingle center,
+    in f32 radius,
+    mut f32 outT,
+    mut VectorSingle outNormal
+){
+    const VectorSingle m = VectorSingle(origin.xyz, 0.0f) - VectorSingle(center.xyz, 0.0f);
+    const VectorSingle dir3 = VectorSingle(dir.xyz, 0.0f);
+    const f32 c = Dot(m.xyz, m.xyz) - radius * radius;
+    if(c <= 0.0f && maxFrac >= 0.0f){
+        outT = 0.0f;
+        outNormal = NwbPhysicsSafeNormal(m, NwbPhysicsSafeNormal(-dir3, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));
+        return true;
+    }
+    const f32 b = Dot(m.xyz, dir3.xyz);
+    const f32 a = Dot(dir3.xyz, dir3.xyz);
+    if(a <= s_NormalizeEpsilonSq || b > 0.0f){
+        outT = 0.0f;
+        outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        return false;
+    }
+    const f32 disc = b * b - a * c;
+    if(disc < 0.0f){
+        outT = 0.0f;
+        outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        return false;
+    }
+    const f32 t = (-b - Sqrt(disc)) / a;
+    if(t < 0.0f || t > maxFrac){
+        outT = 0.0f;
+        outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        return false;
+    }
+    outT = t;
+    outNormal = NwbPhysicsSafeNormal((VectorSingle(origin.xyz, 0.0f) + dir3 * t) - VectorSingle(center.xyz, 0.0f), NwbPhysicsSafeNormal(-dir3, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));
+    return true;
+}
+
+b8 NwbPhysicsQueryRayCapsule(
+    in VectorSingle origin,
+    in VectorSingle dir,
+    in f32 maxFrac,
+    in VectorSingle p0,
+    in VectorSingle p1,
+    in f32 radius,
+    mut f32 outT,
+    mut VectorSingle outNormal
+){
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle dir3 = VectorSingle(dir.xyz, 0.0f);
+    const VectorSingle p03 = VectorSingle(p0.xyz, 0.0f);
+    const VectorSingle p13 = VectorSingle(p1.xyz, 0.0f);
+    const VectorSingle d = p13 - p03;
+    const f32 dLenSq = Dot(d.xyz, d.xyz);
+    if(dLenSq <= 1.0e-10f)
+        return NwbPhysicsQueryRaySphere(o3, dir3, maxFrac, (p03 + p13) * 0.5f, radius, outT, outNormal);
+
+    const f32 tProj = Clamp(Dot((o3 - p03).xyz, d.xyz) / dLenSq, 0.0f, 1.0f);
+    const VectorSingle closestPt = p03 + d * tProj;
+    const VectorSingle toOrig = o3 - closestPt;
+    const f32 distSqStart = Dot(toOrig.xyz, toOrig.xyz);
+    if(distSqStart <= radius * radius){
+        outT = 0.0f;
+        if(distSqStart > s_NormalizeEpsilonSq){
+            outNormal = toOrig * Rsqrt(distSqStart);
+        }
+        else{
+            const VectorSingle axis0 = d * Rsqrt(dLenSq);
+            VectorSingle radial = Cross(axis0.xyz, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f).xyz);
+            if(Dot(radial.xyz, radial.xyz) < 1.0e-6f)
+                radial = Cross(axis0.xyz, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f).xyz);
+            outNormal = NwbPhysicsSafeNormal(radial, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        }
+        return true;
+    }
+
+    b8 anyHit = false;
+    f32 bestT = maxFrac;
+    VectorSingle bestN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+
+    f32 tCap = 0.0f;
+    VectorSingle nCap = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    if(NwbPhysicsQueryRaySphere(o3, dir3, bestT, p03, radius, tCap, nCap)){
+        anyHit = true;
+        bestT = tCap;
+        bestN = nCap;
+    }
+    if(NwbPhysicsQueryRaySphere(o3, dir3, bestT, p13, radius, tCap, nCap)){
+        anyHit = true;
+        bestT = tCap;
+        bestN = nCap;
+    }
+
+    const VectorSingle axis = d * Rsqrt(dLenSq);
+    const VectorSingle m = o3 - p03;
+    const f32 mDotA = Dot(m.xyz, axis.xyz);
+    const f32 dirDotA = Dot(dir3.xyz, axis.xyz);
+    const VectorSingle mPerp = m - axis * mDotA;
+    const VectorSingle dirPerp = dir3 - axis * dirDotA;
+    const f32 a = Dot(dirPerp.xyz, dirPerp.xyz);
+    const f32 b = Dot(mPerp.xyz, dirPerp.xyz);
+    const f32 c = Dot(mPerp.xyz, mPerp.xyz) - radius * radius;
+    if(a > s_NormalizeEpsilonSq){
+        const f32 disc = b * b - a * c;
+        if(disc >= 0.0f){
+            const f32 sqrtDisc = Sqrt(disc);
+            const f32 t = (-b - sqrtDisc) / a;
+            if(t >= 0.0f && t <= bestT){
+                const f32 s = mDotA + t * dirDotA;
+                const f32 dLen = Sqrt(dLenSq);
+                if(s >= 0.0f && s <= dLen){
+                    const VectorSingle hitP = o3 + dir3 * t;
+                    const VectorSingle axisPt = p03 + axis * s;
+                    anyHit = true;
+                    bestT = t;
+                    bestN = NwbPhysicsSafeNormal(hitP - axisPt, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                }
+            }
+        }
+    }
+
+    outT = bestT;
+    outNormal = bestN;
+    return anyHit;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -63,10 +63,12 @@ b8 AttributeParser::parseAttributeItem(MVector<ParsedAttribute>& outAttributes){
     attr.column = m_cursor.current().column;
     m_cursor.advance();
 
-    for(const ParsedAttribute& existing : outAttributes){
-        if(existing.name == attr.name){
-            m_cursor.error(attr.line, attr.column, "duplicate attribute in '[...]' list");
-            return false;
+    if(attr.name != "shader_define"){
+        for(const ParsedAttribute& existing : outAttributes){
+            if(existing.name == attr.name){
+                m_cursor.error(attr.line, attr.column, "duplicate attribute in '[...]' list");
+                return false;
+            }
         }
     }
 

@@ -1,0 +1,48 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(4)]
+class ReflectionTemporalPushConstants{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 currentRadianceUavSlot = 0u;
+    public u32 previousRadianceSrvSlot = 0u;
+    public u32 opaqueSpecularSlot = 0u;
+    public u32 previousSampleCount = 0u;
+    public u32 maxSampleCount = 0u;
+    public u32 historyValid = 0u;
+    public u32 sampleIndex = 0u;
+    public u32 samplingSeed = 0u;
+}
+
+[align(4)]
+class ReflectionSpatialPushConstants{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 sourceRadianceSrvSlot = 0u;
+    public u32 destinationRadianceUavSlot = 0u;
+    public u32 deferredResourcesSlot = 0u;
+    public u32 opaqueSpecularSlot = 0u;
+    public u32 viewSlot = 0u;
+}
+
+[align(4)]
+class ReflectionDepthReducePushConstants{
+    public u32 sourceSlot = 0u;
+    public u32 destinationSlot = 0u;
+    public u32 sourceWidth = 0u;
+    public u32 sourceHeight = 0u;
+    public u32 destinationWidth = 0u;
+    public u32 destinationHeight = 0u;
+}
+
+[align(4)]
+class ReflectionCsgDispatchPushConstants{
+    public u32 frameParametersSlot = 0u;
+    public u32 rayOffset = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

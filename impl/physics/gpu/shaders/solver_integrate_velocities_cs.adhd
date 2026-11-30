@@ -1,0 +1,31 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "solver_body_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_GpuWorkgroupSize, 1, 1), shader_opt("maximal")]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    const u32 localIdx = dispatchThreadID.x;
+    if(localIdx >= g_NwbPhysicsPushConstants.itemCount)
+        return;
+
+    const u32 idx = g_NwbPhysicsPushConstants.itemOffset + localIdx;
+    const VectorSingle gravitySpec = g_NwbPhysicsPushConstants.gravitySpeculative;
+    NwbPhysicsIntegrateBodyVelocity(
+        g_NwbPhysicsPushConstants.slots0.x,
+        g_NwbPhysicsPushConstants.slots0.y,
+        idx,
+        g_NwbPhysicsPushConstants.deltaTime,
+        g_NwbPhysicsPushConstants.maxLinearVelocity,
+        VectorSingle(gravitySpec.xyz, 0.0f)
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

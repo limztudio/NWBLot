@@ -1,0 +1,144 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "scene_refit_constants.adhd"
+#include "bvh_heap_resources.adhd"
+#include "bindless_heap_bvh.adhd"
+#include "push_constants.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<SoftwareSceneRefitPushConstants> g_NwbSceneBvhRefitPush;
+
+const f32 s_SceneBvhRefitRoundoffEpsilonScale = 16.0f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbSceneRefitAxis(in VectorSingle row, in VectorSingle localMin, in VectorSingle localMax, mut f32 minimum, mut f32 maximum){
+    const VectorSingle r3 = VectorSingle(row.xyz, 0.0f);
+    const VectorSingle lMin = VectorSingle(localMin.xyz, 0.0f);
+    const VectorSingle lMax = VectorSingle(localMax.xyz, 0.0f);
+    const VectorSingle first = r3 * lMin;
+    const VectorSingle second = r3 * lMax;
+    const VectorSingle low = Min(first, second);
+    const VectorSingle high = Max(first, second);
+    const VectorSingle terms = Max(Abs(first), Abs(second));
+    const f32 magnitude = Abs(row.w) + terms.x + terms.y + terms.z + 1.0f;
+    const VectorSingle inputFlush = Abs(r3) * s_FloatMinNormal;
+    const f32 relativeError = s_SceneBvhRefitRoundoffEpsilonScale * s_FloatEpsilon;
+    const f32 flushError = (inputFlush.x + inputFlush.y + inputFlush.z) * (1.0f + relativeError);
+    const f32 margin = magnitude * relativeError + flushError;
+    minimum = ((row.w + low.x) + low.y) + low.z - margin;
+    maximum = ((row.w + high.x) + high.y) + high.z + margin;
+    return IsFinite(row) && IsFinite(first) && IsFinite(second) && IsFinite(minimum) && IsFinite(maximum) && minimum <= maximum;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderSceneBvhRefitGroupSize, 1, 1)]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    const u32 nodeCount = g_NwbSceneBvhRefitPush.nodeCount;
+    const u32 index = dispatchThreadID.x;
+    if(index >= nodeCount)
+        return;
+
+    const u32 sceneSlot = g_NwbSceneBvhRefitPush.sceneNodeSlot;
+    const u32 parentSlot = g_NwbSceneBvhRefitPush.parentSlot;
+    const u32 visitCounterSlot = g_NwbSceneBvhRefitPush.visitCounterSlot;
+    RWStructuredBuffer<NwbBvhNode, Std430DataLayout> sceneBuffer = g_NwbHeapBvhWritableNodeBuffers[sceneSlot];
+    RWStructuredBuffer<u32, Std430DataLayout> parentBuffer = g_NwbHeapBvhWritableUintBuffers[parentSlot];
+    RWStructuredBuffer<u32, Std430DataLayout> visitCounterBuffer = g_NwbHeapBvhWritableUintBuffers[visitCounterSlot];
+
+    if(g_NwbSceneBvhRefitPush.passMode == s_ShaderSceneBvhRefitModeInitParents){
+        if(index == 0u)
+            parentBuffer[0u] = s_BvhInvalid;
+        visitCounterBuffer[index] = 0u;
+        const NwbBvhNode node = sceneBuffer[index];
+        if(!NwbBvhNodeIsLeaf(node)){
+            parentBuffer[node.leftChild] = index;
+            parentBuffer[NwbBvhNodeRightChildIndex(node)] = index;
+        }
+        return;
+    }
+
+    NwbBvhNode node = sceneBuffer[index];
+    if(!NwbBvhNodeIsLeaf(node))
+        return;
+
+    const f32 finiteMax = s_FloatMax;
+    VectorSingle worldMin = VectorSingle(-finiteMax, -finiteMax, -finiteMax, 0.0f);
+    VectorSingle worldMax = VectorSingle(finiteMax, finiteMax, finiteMax, 0.0f);
+    const u32 instance = NwbBvhLeafPrimitive(node);
+    if(instance < g_NwbSceneBvhRefitPush.instanceCount){
+        const u32 offset = instance * s_ShaderSceneBvhRefitInstanceBytes;
+        const ByteAddressBuffer inputs = NwbHeapRawBuffer(g_NwbSceneBvhRefitPush.instanceInputSlot);
+        const u32 meshSlot = inputs.Load(offset + s_ShaderSceneBvhRefitMeshSlotOffset);
+        const NwbBvhNode root = NwbHeapBvhNodes(meshSlot)[0u];
+        const VectorSingle rootMin = VectorSingle(root.aabbMin, 0.0f);
+        const VectorSingle rootMax = VectorSingle(root.aabbMax, 0.0f);
+        Array<f32, 3u> lower;
+        Array<f32, 3u> upper;
+        lower[0u] = 0.0f;
+        lower[1u] = 0.0f;
+        lower[2u] = 0.0f;
+        upper[0u] = 0.0f;
+        upper[1u] = 0.0f;
+        upper[2u] = 0.0f;
+        b8 valid = IsFinite(rootMin) && IsFinite(rootMax) && All(rootMin <= rootMax);
+        for(u32 axis = 0u; axis < 3u; ++axis){
+            const VectorSingle row = AsFloat(inputs.Load4(offset + axis * s_ShaderSceneBvhRefitRowBytes));
+            f32 axisMin = 0.0f;
+            f32 axisMax = 0.0f;
+            const b8 axisValid = NwbSceneRefitAxis(row, rootMin, rootMax, axisMin, axisMax);
+            lower[axis] = axisMin;
+            upper[axis] = axisMax;
+            valid = axisValid && valid;
+        }
+        if(valid){
+            worldMin = VectorSingle(lower[0u], lower[1u], lower[2u], 0.0f);
+            worldMax = VectorSingle(upper[0u], upper[1u], upper[2u], 0.0f);
+        }
+    }
+    node.aabbMin = worldMin.xyz;
+    node.aabbMax = worldMax.xyz;
+    sceneBuffer[index] = node;
+
+    DeviceMemoryBarrier();
+
+    u32 current = parentBuffer[index];
+    while(current != s_BvhInvalid){
+        u32 previousVisits = 0u;
+        InterlockedAdd(visitCounterBuffer[current], 1u, previousVisits);
+        if(previousVisits == 0u)
+            break;
+        visitCounterBuffer[current] = 0u;
+
+        NwbBvhNode internalNode = sceneBuffer[current];
+        const NwbBvhNode left = sceneBuffer[internalNode.leftChild];
+        const NwbBvhNode right = sceneBuffer[NwbBvhNodeRightChildIndex(internalNode)];
+        const VectorSingle minAabb = Min(VectorSingle(left.aabbMin, 0.0f), VectorSingle(right.aabbMin, 0.0f));
+        const VectorSingle maxAabb = Max(VectorSingle(left.aabbMax, 0.0f), VectorSingle(right.aabbMax, 0.0f));
+        internalNode.aabbMin = minAabb.xyz;
+        internalNode.aabbMax = maxAabb.xyz;
+        sceneBuffer[current] = internalNode;
+
+        DeviceMemoryBarrier();
+
+        if(current == 0u)
+            break;
+        current = parentBuffer[current];
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -62,10 +62,152 @@ class MaterialBindSourceEmitter{
         }
     }
 
-    private StringView resourceSlangTypeName(in MaterialLayoutFieldType fieldType)const{
+    private StringView adhdFieldTypeName(in MaterialLayoutFieldType fieldType)const{
+        switch(fieldType){
+            case MaterialLayoutFieldType::b8: return "b8";
+            case MaterialLayoutFieldType::b8x2: return "b8x2";
+            case MaterialLayoutFieldType::b8x3: return "b8x3";
+            case MaterialLayoutFieldType::b8x4: return "b8x4";
+            case MaterialLayoutFieldType::i8: return "i8";
+            case MaterialLayoutFieldType::i8x2: return "i8x2";
+            case MaterialLayoutFieldType::i8x3: return "i8x3";
+            case MaterialLayoutFieldType::i8x4: return "i8x4";
+            case MaterialLayoutFieldType::u8: return "u8";
+            case MaterialLayoutFieldType::u8x2: return "u8x2";
+            case MaterialLayoutFieldType::u8x3: return "u8x3";
+            case MaterialLayoutFieldType::u8x4: return "u8x4";
+            case MaterialLayoutFieldType::i16: return "i16";
+            case MaterialLayoutFieldType::i16x2: return "i16x2";
+            case MaterialLayoutFieldType::i16x3: return "i16x3";
+            case MaterialLayoutFieldType::i16x4: return "i16x4";
+            case MaterialLayoutFieldType::u16: return "u16";
+            case MaterialLayoutFieldType::u16x2: return "u16x2";
+            case MaterialLayoutFieldType::u16x3: return "u16x3";
+            case MaterialLayoutFieldType::u16x4: return "u16x4";
+            case MaterialLayoutFieldType::i32: return "i32";
+            case MaterialLayoutFieldType::i32x2: return "i32x2u";
+            case MaterialLayoutFieldType::i32x3: return "i32x3u";
+            case MaterialLayoutFieldType::i32x4: return "i32x4";
+            case MaterialLayoutFieldType::u32: return "u32";
+            case MaterialLayoutFieldType::u32x2: return "u32x2u";
+            case MaterialLayoutFieldType::u32x3: return "u32x3u";
+            case MaterialLayoutFieldType::u32x4: return "u32x4";
+            case MaterialLayoutFieldType::f16: return "f16";
+            case MaterialLayoutFieldType::f16x2: return "f16x2";
+            case MaterialLayoutFieldType::f16x3: return "f16x3";
+            case MaterialLayoutFieldType::f16x4: return "f16x4";
+            case MaterialLayoutFieldType::f32: return "f32";
+            case MaterialLayoutFieldType::f32x2: return "f32x2u";
+            case MaterialLayoutFieldType::f32x3: return "f32x3u";
+            case MaterialLayoutFieldType::f32x4: return "f32x4";
+            default: return "";
+        }
+    }
+
+    private StringView adhdScalarTypeName(in MaterialParameterValueType valueType)const{
+        switch(valueType){
+            case MaterialParameterValueType::b8: return "b8";
+            case MaterialParameterValueType::i8: return "i8";
+            case MaterialParameterValueType::u8: return "u8";
+            case MaterialParameterValueType::i16: return "i16";
+            case MaterialParameterValueType::u16: return "u16";
+            case MaterialParameterValueType::i32: return "i32";
+            case MaterialParameterValueType::u32: return "u32";
+            case MaterialParameterValueType::f16: return "f16";
+            case MaterialParameterValueType::f32: return "f32";
+            default: return "";
+        }
+    }
+
+    private void appendAdhdFloatComponentLiteral(in StringView token, in i8 suffixChar, mut String inOutText)const{
+        const b8 hasDecimalOrExponent = token.contains('.') || token.contains('e') || token.contains('E');
+        inOutText.append(token);
+        if(!hasDecimalOrExponent)
+            inOutText.append(".0");
+        else if(!token.empty() && token[token.size() - 1u] == '.')
+            inOutText.push_back('0');
+        inOutText.push_back(suffixChar);
+    }
+
+    private void appendAdhdComponentLiteral(in MaterialParameterValueType valueType, in StringView rawToken, mut String inOutText)const{
+        const StringView token = NormalizeMaterialParameterNumericToken(TrimView(rawToken), valueType);
+        switch(valueType){
+            case MaterialParameterValueType::b8:
+                if(token == s_MaterialBoolTrueTextToken || token == s_MaterialBoolTrueNumberToken)
+                    inOutText.append(s_MaterialBoolTrueTextToken);
+                else
+                    inOutText.append(s_MaterialBoolFalseTextToken);
+                break;
+            case MaterialParameterValueType::i8:
+            case MaterialParameterValueType::i16:{
+                inOutText.append("cast<");
+                inOutText.append(this.adhdScalarTypeName(valueType));
+                inOutText.append(">(");
+                inOutText.append(token);
+                inOutText.push_back(')');
+                break;
+            }
+            case MaterialParameterValueType::u8:
+            case MaterialParameterValueType::u16:{
+                inOutText.append("cast<");
+                inOutText.append(this.adhdScalarTypeName(valueType));
+                inOutText.append(">(");
+                inOutText.append(token);
+                inOutText.append("u)");
+                break;
+            }
+            case MaterialParameterValueType::i32:
+                inOutText.append(token);
+                break;
+            case MaterialParameterValueType::u32:
+                inOutText.append(token);
+                inOutText.push_back('u');
+                break;
+            case MaterialParameterValueType::f16:
+                this.appendAdhdFloatComponentLiteral(token, 'h', inOutText);
+                break;
+            case MaterialParameterValueType::f32:
+                this.appendAdhdFloatComponentLiteral(token, 'f', inOutText);
+                break;
+            default:
+                inOutText.append(token);
+                break;
+        }
+    }
+
+    private String formatAdhdDefaultExpression(in MaterialLayoutFieldType fieldType, in StringView defaultAttribute)const{
+        String formatted = "";
+        const MaterialParameterValueType valueType = MaterialLayoutFieldValueType(fieldType);
+        const u32 count = MaterialLayoutFieldComponentCount(fieldType);
+        const Expected<MaterialParameterCall> call = SplitMaterialParameterCall(defaultAttribute);
+        if(!call.has_value()){
+            formatted.append(defaultAttribute);
+            return formatted;
+        }
+        const Expected<MaterialParameterTokens> tokens = SplitMaterialParameterTokens(call.value().arguments);
+        if(!tokens.has_value() || tokens.value().count != count){
+            formatted.append(defaultAttribute);
+            return formatted;
+        }
+        if(count > 1u){
+            formatted.append(this.adhdFieldTypeName(fieldType));
+            formatted.push_back('(');
+            for(u32 i = 0u; i < count; ++i){
+                if(i > 0u)
+                    formatted.append(", ");
+                this.appendAdhdComponentLiteral(valueType, tokens.value().values[cast<usize>(i)], formatted);
+            }
+            formatted.push_back(')');
+            return formatted;
+        }
+        this.appendAdhdComponentLiteral(valueType, tokens.value().values[0u], formatted);
+        return formatted;
+    }
+
+    private StringView resourceAdhdTypeName(in MaterialLayoutFieldType fieldType)const{
         switch(fieldType){
             case MaterialLayoutFieldType::SampledImage2D:
-                return "Texture2D<float4>";
+                return "Texture2D<f32x4>";
             case MaterialLayoutFieldType::Sampler:
                 return "SamplerState";
             default:
@@ -76,9 +218,9 @@ class MaterialBindSourceEmitter{
     private StringView resourceHeapAccessorName(in MaterialLayoutFieldType fieldType)const{
         switch(fieldType){
             case MaterialLayoutFieldType::SampledImage2D:
-                return "nwbHeapSampledImage2DNonUniform";
+                return "NwbHeapSampledImage2DNonUniform";
             case MaterialLayoutFieldType::Sampler:
-                return "nwbHeapSamplerNonUniform";
+                return "NwbHeapSamplerNonUniform";
             default:
                 return "";
         }
@@ -90,9 +232,9 @@ class MaterialBindSourceEmitter{
         in StringView functionName,
         mut String inOutSource
     )const{
-        const StringView slangTypeName = this.resourceSlangTypeName(fieldType);
+        const StringView adhdTypeName = this.resourceAdhdTypeName(fieldType);
         const StringView heapAccessorName = this.resourceHeapAccessorName(fieldType);
-        inOutSource.append(slangTypeName);
+        inOutSource.append(adhdTypeName);
         inOutSource.push_back(' ');
         inOutSource.append(functionName);
         inOutSource.append(s_MaterialBindAccessorInstanceParameter);
@@ -235,12 +377,14 @@ class MaterialBindSourceEmitter{
 
         const StringView storageName = this.fieldLookupStorageName(blockClass);
         const StringView typeName = this.fieldLookupTypeName(layoutField.fieldType);
-        assert(!storageName.empty() && !typeName.empty());
+        const StringView adhdType = this.adhdFieldTypeName(layoutField.fieldType);
+        assert(!storageName.empty() && !typeName.empty() && !adhdType.empty());
         const String keySymbol = BuildMaterialBindGeneratedSymbol(instanceName, fieldName, s_MaterialBindKeySymbolSuffix);
         const String defaultSymbol = BuildMaterialBindGeneratedSymbol(instanceName, fieldName, s_MaterialBindDefaultSymbolSuffix);
-        if(!this.appendMaterialBindFieldConstants(includePath, instanceName, fieldName, fieldType, defaultAttribute, keySymbol, defaultSymbol, inOutSymbols, inOutSource))
+        const String defaultExpression = this.formatAdhdDefaultExpression(layoutField.fieldType, defaultAttribute);
+        if(!this.appendMaterialBindFieldConstants(includePath, instanceName, fieldName, adhdType, defaultExpression, keySymbol, defaultSymbol, inOutSymbols, inOutSource))
             return false;
-        AppendMaterialBindFieldAccessor(fieldType, byteOffsetSymbol, functionName, storageName, typeName, inOutSource);
+        AppendMaterialBindFieldAccessor(adhdType, byteOffsetSymbol, functionName, storageName, typeName, blockClass == MaterialBlockClass::MaterialMutable, inOutSource);
         inOutSource.push_back('\n');
         return true;
     }
@@ -431,7 +575,9 @@ class MaterialBindSourceEmitter{
                 if(TryParseMaterialBindResourceFieldTypeText(field.type).has_value())
                     continue;
 
-                AppendMaterialBindStructField(field.type, field.name, outSource);
+                const Expected<MaterialLayoutFieldType> parsedFieldType = TryParseMaterialLayoutFieldTypeText(field.type);
+                assert(parsedFieldType.has_value());
+                AppendMaterialBindStructField(this.adhdFieldTypeName(parsedFieldType.value()), field.name, outSource);
             }
             AppendMaterialBindStructFooter(outSource);
         }

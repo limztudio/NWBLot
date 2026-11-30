@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/deferred/shaders/push_constants.adhd>
 #include <impl/ecs_render/reflection/settings.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
 
@@ -9,10 +10,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const f32 s_PresentationDefaultShoulder = 0.65f;
-const u32 s_DeferredInvalidHeapSlot = 0xffffffffu;
-const u32 s_DeferredPresentationSdr = 0u;
-const u32 s_DeferredPresentationHdr10 = 1u;
 const Name s_SceneShadingBufferName = "ecs_render/scene_shading_data";
 const Name s_SceneLightBufferName = "ecs_render/scene_light_data";
 const u32 s_IrradianceHistoryCopyRegionCount = 2u;
@@ -30,53 +27,18 @@ const usize s_PresentMaxDependencyCount = 4u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class DeferredDebugLinePushConstants{
-    public f32x4x4 viewProj(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
-    public u32 vertexBufferSlot = 0u;
-    public u32 pad0 = 0u;
-    public u32 pad1 = 0u;
-    public u32 pad2 = 0u;
-}
-static_assert(size_of<DeferredDebugLinePushConstants>() == 80u);
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 enum<u32> PresentationToneMap{
     LinearClamp = 0u,
     Reinhard = 1u
 }
 
+static_assert(size_of<DeferredDebugLinePushConstants>() == 80u);
+
 [reflect]
 class PresentationSettings{
     public PresentationToneMap toneMap = PresentationToneMap::Reinhard;
     public f32 exposure = 1.0f;
-    public f32 shoulder = s_PresentationDefaultShoulder;
-}
-
-[serialize]
-class DeferredCompositePushConstants{
-    public u32 resourceSlots = 0u;
-    public u32 refractionResources = 0u;
-    public u32 opaqueReflectionSlot = s_DeferredInvalidHeapSlot;
-    public u32 glassReflectionSlot = s_DeferredInvalidHeapSlot;
-    public u32 reflectionDebugView = 0u;
-}
-
-[serialize]
-class DeferredPresentPushConstants{
-    public u32 resourceSlots = 0u;
-    public u32 presentationMode = s_DeferredPresentationSdr;
-    public u32 toneMap = cast<u32>(PresentationToneMap::Reinhard);
-    public f32 exposure = 1.0f;
-    public f32 shoulder = s_PresentationDefaultShoulder;
-    public u32 outputLayerSlot = s_DeferredInvalidHeapSlot;
-}
-
-[serialize]
-class DeferredLightingPushConstants{
-    public u32 resourceSlots = 0u;
+    public f32 shoulder = s_ShaderDeferredDefaultShoulder;
 }
 
 
@@ -111,7 +73,7 @@ DeferredPresentPushConstants ResolveDeferredPresentPushConstants(
     DeferredPresentPushConstants pushConstants;
     pushConstants.resourceSlots = resourceSlots;
     if(hdr10OutputActive)
-        pushConstants.presentationMode = s_DeferredPresentationHdr10;
+        pushConstants.presentationMode = s_ShaderDeferredPresentationHdr10;
     pushConstants.toneMap = cast<u32>(settings.toneMap);
     pushConstants.exposure = settings.exposure;
     pushConstants.shoulder = settings.shoulder;

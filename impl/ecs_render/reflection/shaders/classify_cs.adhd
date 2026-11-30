@@ -1,0 +1,351 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "common.adhd"
+#include "screen_trace.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ReflectionClassifyRequiredLaneCount = 64u;
+
+static_assert(s_ShaderReflectionClassifyGroupSize * s_ShaderReflectionClassifyGroupSize == s_ReflectionClassifyRequiredLaneCount, "Reflection candidate compaction requires a 64-lane workgroup");
+static_assert(s_ShaderReflectionFeedbackGroupSize == s_ShaderReflectionClassifyGroupSize, "Reflection feedback tiles must match classify workgroups");
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ReflectionObservationFieldMask = 127u;
+const u32 s_ReflectionRoughObservationShift = 7u;
+const u32 s_ReflectionAttemptObservationShift = 14u;
+const u32 s_ReflectionReturnObservationShift = 21u;
+const u32 s_ReflectionPotentialObservation = 1u;
+const u32 s_ReflectionRoughObservation = 1u << s_ReflectionRoughObservationShift;
+const u32 s_ReflectionAttemptObservation = 1u << s_ReflectionAttemptObservationShift;
+const u32 s_ReflectionReturnObservation = 1u << s_ReflectionReturnObservationShift;
+
+const u32 s_ReflectionCandidateMaskWordsPerSurface = 2u;
+const u32 s_ReflectionCandidateMaskCount = 4u;
+const u32 s_ReflectionObservationSurfaceCount = 2u;
+const u32 s_ReflectionCandidateWordShift = 5u;
+const u32 s_ReflectionCandidateWordLaneMask = 31u;
+
+const u32 s_ReflectionScreenWorkIterationMask = 0xffffu;
+const u32 s_ReflectionScreenWorkLimitShift = 16u;
+const u32 s_ReflectionScreenWorkLimitMask = 255u;
+const u32 s_ReflectionScreenWorkBypassShift = 24u;
+
+[groupshared] Array<u32, s_ReflectionCandidateMaskCount> g_NwbReflectionCandidateMasks;
+[groupshared] u32 g_NwbReflectionCandidateBase;
+[groupshared] Array<u32, s_ReflectionObservationSurfaceCount> g_NwbReflectionObservations;
+[groupshared] Array<u32, s_ReflectionObservationSurfaceCount> g_NwbReflectionFeedbackTiles;
+[groupshared] u32 g_NwbReflectionScreenWork;
+
+class NwbReflectionFeedbackTile{
+    public u32 state = 0u;
+    public b8 previousValid = false;
+    public b8 bypass = false;
+    public b8 probe = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbReflectionFeedbackTile NwbReflectionUnpackFeedbackTile(in u32 packed){
+    NwbReflectionFeedbackTile tile;
+    tile.state = packed & 0xffu;
+    tile.previousValid = (packed & 0x100u) != 0u;
+    tile.bypass = (packed & 0x200u) != 0u;
+    tile.probe = (packed & 0x400u) != 0u;
+    return tile;
+}
+
+u32 NwbReflectionBuildFeedbackTileWord(in u32 entry, in u32 entryIndex, in u32 headerX, in u32 budget){
+    if(entry > s_ShaderReflectionFeedbackDormant)
+        return 0u;
+    u32 packed = (entry & 0xffu) | 0x100u;
+    if(entry == s_ShaderReflectionFeedbackDormant && headerX <= budget){
+        const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer();
+        const u32 phase = NwbReflectionSamplingHash(entryIndex) & (s_ShaderReflectionFeedbackProbePeriod - 1u);
+        const b8 probe = (params.feedbackProbeIndex & (s_ShaderReflectionFeedbackProbePeriod - 1u)) == phase;
+        if(probe)
+            packed |= 0x400u;
+        else
+            packed |= 0x200u;
+    }
+    return packed;
+}
+
+u32 NwbReflectionNextFeedbackState(in NwbReflectionFeedbackTile tile, in u32 observations){
+    const u32 potential = observations & s_ReflectionObservationFieldMask;
+    const u32 rough = (observations >> s_ReflectionRoughObservationShift) & s_ReflectionObservationFieldMask;
+    const u32 attempts = (observations >> s_ReflectionAttemptObservationShift) & s_ReflectionObservationFieldMask;
+    const u32 returns = (observations >> s_ReflectionReturnObservationShift) & s_ReflectionObservationFieldMask;
+    if(potential == 0u || rough != 0u || returns != 0u)
+        return s_ShaderReflectionFeedbackActive;
+    if(attempts == potential){
+        u32 previous = s_ShaderReflectionFeedbackActive;
+        if(tile.previousValid)
+            previous = tile.state;
+        return Min(previous + 1u, s_ShaderReflectionFeedbackDormant);
+    }
+    if(tile.bypass && attempts == 0u)
+        return s_ShaderReflectionFeedbackDormant;
+    return s_ShaderReflectionFeedbackActive;
+}
+
+b8 NwbReflectionClassifySurface(
+    in u32x2u pixel,
+    in b8 glass,
+    in NwbReflectionFeedbackTile tile,
+    mut VectorHalf result,
+    mut u32 observations,
+    mut u32 screenWork
+){
+    result = VectorHalf(0.0h);
+    observations = 0u;
+    screenWork = 0u;
+
+    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer();
+    if(params.dimensionsAndRoute.z == s_ShaderReflectionModeDisabled)
+        return false;
+
+    NwbReflectionSurface surface;
+    b8 stableTraceEligible = false;
+    const b8 valid = NwbReflectionLoadSurface(pixel, glass, surface, stableTraceEligible);
+    if(stableTraceEligible){
+        observations = s_ReflectionPotentialObservation;
+        if(!glass && surface.roughness > 0.0h)
+            observations |= s_ReflectionRoughObservation;
+    }
+    if(!valid)
+        return false;
+
+    if(glass)
+        NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterGlassPixels, 1u);
+    else
+        NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterOpaquePixels, 1u);
+
+    const VectorHalf surfaceWeight = VectorHalf(surface.weight);
+    if(Max(surfaceWeight.x, Max(surfaceWeight.y, surfaceWeight.z)) <= 0.0h){
+        result = VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
+        return false;
+    }
+
+    const VectorSingle surfaceDir = VectorSingle(surface.direction);
+    const VectorHalf environment = NwbReflectionEnvironment(surfaceDir);
+    const VectorHalf envWeighted = surfaceWeight * environment;
+    result = VectorHalf(envWeighted.x, envWeighted.y, envWeighted.z, 1.0h);
+
+    const b8 screen = params.dimensionsAndRoute.z == s_ShaderReflectionModeScreen || params.dimensionsAndRoute.z == s_ShaderReflectionModeHybrid;
+    if(screen && stableTraceEligible){
+        if(tile.bypass && surface.roughness == 0.0h){
+            screenWork = 1u << s_ReflectionScreenWorkBypassShift;
+        }
+        else{
+            observations |= s_ReflectionAttemptObservation;
+            NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterScreenAttempts, 1u);
+            VectorHalf radiance = VectorHalf(0.0h);
+            f16 confidence = 0.0h;
+            u32 iterations = 0u;
+            b8 limited = false;
+            const b8 returned = NwbReflectionTraceScreen(pixel, surface, radiance, confidence, iterations, limited);
+            u32 limitFlag = 0u;
+            if(limited)
+                limitFlag = 1u << s_ReflectionScreenWorkLimitShift;
+            screenWork = iterations | limitFlag;
+            if(returned){
+                observations |= s_ReflectionReturnObservation;
+                const VectorHalf blended = surfaceWeight * Lerp(environment, radiance, confidence);
+                const f16 encodedSource = cast<f16>(s_ShaderReflectionSourceScreen + s_ShaderReflectionSourceConfidenceEncodeScale * cast<f32>(confidence));
+                result = VectorHalf(blended.x, blended.y, blended.z, encodedSource);
+                if(cast<f32>(confidence) >= params.screenConfidenceThreshold){
+                    NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterScreenHits, 1u);
+                    return false;
+                }
+            }
+        }
+    }
+
+    NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterFallbackPixels, 1u);
+    const b8 hardware = params.dimensionsAndRoute.w != 0u && (params.dimensionsAndRoute.z == s_ShaderReflectionModeHardware || params.dimensionsAndRoute.z == s_ShaderReflectionModeHybrid);
+    return hardware && stableTraceEligible;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderReflectionClassifyGroupSize, s_ShaderReflectionClassifyGroupSize, 1)]
+void main(
+    [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId,
+    [semantic("SV_GroupID")] in u32x3u groupId,
+    [semantic("SV_GroupIndex")] in u32 groupIndex
+){
+    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer();
+    const u32x2u pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
+    const b8 hardware = params.dimensionsAndRoute.w != 0u && (params.dimensionsAndRoute.z == s_ShaderReflectionModeHardware || params.dimensionsAndRoute.z == s_ShaderReflectionModeHybrid);
+    const b8 diagnostics = params.diagnosticsEnabled != 0u;
+    const b8 feedbackWrites = NwbReflectionFeedbackWriting();
+    const b8 feedbackReadEnabled = feedbackWrites && (params.feedbackFlags & s_ShaderReflectionFeedbackPreviousValid) != 0u;
+    const b8 observe = diagnostics || feedbackWrites;
+    const b8 sharedWork = hardware || observe;
+
+    if(hardware && groupIndex < s_ReflectionCandidateMaskCount)
+        g_NwbReflectionCandidateMasks[groupIndex] = 0u;
+    if(observe && groupIndex < s_ReflectionObservationSurfaceCount)
+        g_NwbReflectionObservations[groupIndex] = 0u;
+    if(diagnostics && groupIndex == 0u)
+        g_NwbReflectionScreenWork = 0u;
+
+    NwbReflectionFeedbackTile opaqueTile;
+    NwbReflectionFeedbackTile glassTile;
+    if(feedbackReadEnabled){
+        if(groupIndex == 0u){
+            g_NwbReflectionFeedbackTiles[0u] = 0u;
+            g_NwbReflectionFeedbackTiles[1u] = 0u;
+            const u32 tilesX = (params.dimensionsAndRoute.x + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
+            const u32 tilesY = (params.dimensionsAndRoute.y + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
+            if(groupId.x < tilesX && groupId.y < tilesY){
+                const u32x4 header = NwbHeapRawBufferUniform(params.feedbackReadSlot).Load4(0u);
+                if((header.w & s_ShaderReflectionFeedbackHeaderValid) != 0u && header.z == tilesX * tilesY && header.y == params.feedbackProbeIndex - 1u){
+                    const u32 tileIndex = groupId.y * tilesX + groupId.x;
+                    const u32 baseEntryIndex = tileIndex * s_ShaderReflectionFeedbackSurfaceCount;
+                    const u32 byteOffset = s_ShaderReflectionFeedbackHeaderBytes + baseEntryIndex * s_ShaderReflectionFeedbackEntryBytes;
+                    const u32x2u entries = NwbHeapRawBufferUniform(params.feedbackReadSlot).Load2(byteOffset);
+                    const u32 budget = Min(params.maxHardwareRays, params.queueCapacity);
+                    g_NwbReflectionFeedbackTiles[0u] = NwbReflectionBuildFeedbackTileWord(entries.x, baseEntryIndex, header.x, budget);
+                    g_NwbReflectionFeedbackTiles[1u] = NwbReflectionBuildFeedbackTileWord(entries.y, baseEntryIndex + 1u, header.x, budget);
+                }
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
+        opaqueTile = NwbReflectionUnpackFeedbackTile(g_NwbReflectionFeedbackTiles[0u]);
+        glassTile = NwbReflectionUnpackFeedbackTile(g_NwbReflectionFeedbackTiles[1u]);
+    }
+
+    b8 opaqueCandidate = false;
+    b8 glassCandidate = false;
+    u32 opaqueObservations = 0u;
+    u32 glassObservations = 0u;
+    u32 opaqueWork = 0u;
+    u32 glassWork = 0u;
+    if(pixel.x < params.dimensionsAndRoute.x && pixel.y < params.dimensionsAndRoute.y){
+        VectorHalf opaqueResult = VectorHalf(0.0h);
+        VectorHalf glassResult = VectorHalf(0.0h);
+        opaqueCandidate = NwbReflectionClassifySurface(pixel, false, opaqueTile, opaqueResult, opaqueObservations, opaqueWork);
+        glassCandidate = NwbReflectionClassifySurface(pixel, true, glassTile, glassResult, glassObservations, glassWork);
+        NwbReflectionStore(pixel, false, VectorHalf(opaqueResult.xyz, 0.0h), opaqueResult.w);
+        NwbReflectionStore(pixel, true, VectorHalf(glassResult.xyz, 0.0h), glassResult.w);
+    }
+
+    if(sharedWork){
+        if(!feedbackReadEnabled)
+            GroupMemoryBarrierWithGroupSync();
+        const u32 maskIndex = groupIndex >> s_ReflectionCandidateWordShift;
+        const u32 bit = 1u << (groupIndex & s_ReflectionCandidateWordLaneMask);
+        if(opaqueCandidate)
+            InterlockedOr(g_NwbReflectionCandidateMasks[maskIndex], bit);
+        if(glassCandidate)
+            InterlockedOr(g_NwbReflectionCandidateMasks[maskIndex + s_ReflectionCandidateMaskWordsPerSurface], bit);
+        if(observe){
+            if(opaqueObservations != 0u)
+                InterlockedAdd(g_NwbReflectionObservations[0u], opaqueObservations);
+            if(glassObservations != 0u)
+                InterlockedAdd(g_NwbReflectionObservations[1u], glassObservations);
+        }
+        const u32 localWork = opaqueWork + glassWork;
+        if(diagnostics && localWork != 0u)
+            InterlockedAdd(g_NwbReflectionScreenWork, localWork);
+        GroupMemoryBarrierWithGroupSync();
+
+        RWByteAddressBuffer counters = NwbReflectionCounters();
+        if(groupIndex == 0u){
+            if(hardware){
+                const u32 candidates = NwbReflectionCountBits(g_NwbReflectionCandidateMasks[0u])
+                    + NwbReflectionCountBits(g_NwbReflectionCandidateMasks[1u])
+                    + NwbReflectionCountBits(g_NwbReflectionCandidateMasks[2u])
+                    + NwbReflectionCountBits(g_NwbReflectionCandidateMasks[3u]);
+                g_NwbReflectionCandidateBase = 0u;
+                if(candidates != 0u){
+                    u32 firstCandidate = 0u;
+                    counters.InterlockedAdd(s_ShaderReflectionCounterCandidates, candidates, firstCandidate);
+                    g_NwbReflectionCandidateBase = firstCandidate;
+                }
+            }
+            if(observe){
+                const u32 opaque = g_NwbReflectionObservations[0u];
+                const u32 glass = g_NwbReflectionObservations[1u];
+                const u32 potential = (opaque & s_ReflectionObservationFieldMask) + (glass & s_ReflectionObservationFieldMask);
+                if(potential != 0u){
+                    u32 prior = 0u;
+                    counters.InterlockedAdd(s_ShaderReflectionCounterPotentialReceivers, potential, prior);
+                }
+                NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterScreenReturns, (opaque >> s_ReflectionReturnObservationShift) + (glass >> s_ReflectionReturnObservationShift));
+                if(feedbackWrites){
+                    const u32 tilesX = (params.dimensionsAndRoute.x + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
+                    const u32 tileIndex = (pixel.y / s_ShaderReflectionFeedbackGroupSize) * tilesX + pixel.x / s_ShaderReflectionFeedbackGroupSize;
+                    const u32 byteOffset = s_ShaderReflectionFeedbackHeaderBytes + tileIndex * s_ShaderReflectionFeedbackSurfaceCount * s_ShaderReflectionFeedbackEntryBytes;
+                    RWByteAddressBuffer feedbackWriteBuffer = g_NwbHeapStorageBuffers[params.feedbackWriteSlot];
+                    feedbackWriteBuffer.Store2(byteOffset, u32x2u(NwbReflectionNextFeedbackState(opaqueTile, opaque), NwbReflectionNextFeedbackState(glassTile, glass)));
+                    u32 probes = 0u;
+                    if(opaqueTile.probe && ((opaque >> s_ReflectionAttemptObservationShift) & s_ReflectionObservationFieldMask) != 0u)
+                        probes = probes + 1u;
+                    if(glassTile.probe && ((glass >> s_ReflectionAttemptObservationShift) & s_ReflectionObservationFieldMask) != 0u)
+                        probes = probes + 1u;
+                    NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterFeedbackProbeTiles, probes);
+                }
+            }
+            if(diagnostics){
+                const u32 work = g_NwbReflectionScreenWork;
+                const u32 iterations = work & s_ReflectionScreenWorkIterationMask;
+                if(iterations != 0u){
+                    u32 prior = 0u;
+                    counters.InterlockedAdd(s_ShaderReflectionCounterScreenIterationsLow, iterations, prior);
+                    if(prior + iterations < prior)
+                        NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterScreenIterationsHigh, 1u);
+                }
+                NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterScreenLimitMisses, (work >> s_ReflectionScreenWorkLimitShift) & s_ReflectionScreenWorkLimitMask);
+                NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterFeedbackBypassedPixels, work >> s_ReflectionScreenWorkBypassShift);
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
+
+        if(hardware){
+            const u32 precedingBits = bit - 1u;
+            const u32 budget = Min(params.maxHardwareRays, params.queueCapacity);
+            RWByteAddressBuffer queueBuffer = NwbReflectionQueue();
+            u32 mask0Bits = 0u;
+            if(maskIndex != 0u)
+                mask0Bits = NwbReflectionCountBits(g_NwbReflectionCandidateMasks[0u]);
+            if(opaqueCandidate){
+                const u32 prefix = NwbReflectionCountBits(g_NwbReflectionCandidateMasks[maskIndex] & precedingBits) + mask0Bits;
+                const u32 queueIndex = g_NwbReflectionCandidateBase + prefix;
+                if(queueIndex < budget)
+                    queueBuffer.Store(queueIndex * s_ShaderReflectionQueueEntryBytes, pixel.y * params.dimensionsAndRoute.x + pixel.x);
+            }
+            if(glassCandidate){
+                u32 mask2Bits = 0u;
+                if(maskIndex != 0u)
+                    mask2Bits = NwbReflectionCountBits(g_NwbReflectionCandidateMasks[2u]);
+                const u32 prefix = NwbReflectionCountBits(g_NwbReflectionCandidateMasks[0u])
+                    + NwbReflectionCountBits(g_NwbReflectionCandidateMasks[1u])
+                    + NwbReflectionCountBits(g_NwbReflectionCandidateMasks[maskIndex + s_ReflectionCandidateMaskWordsPerSurface] & precedingBits)
+                    + mask2Bits;
+                const u32 queueIndex = g_NwbReflectionCandidateBase + prefix;
+                if(queueIndex < budget){
+                    const u32 packedPixel = pixel.y * params.dimensionsAndRoute.x + pixel.x + params.dimensionsAndRoute.x * params.dimensionsAndRoute.y;
+                    queueBuffer.Store(queueIndex * s_ShaderReflectionQueueEntryBytes, packedPixel);
+                }
+            }
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

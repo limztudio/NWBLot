@@ -126,6 +126,14 @@ FOUNDATION_INLINE void FOUNDATION_SIMD_CALL VectorDoubleSinCos(SIMDVectorDouble&
     outCos = VectorDoubleCos(value);
 }
 
+FOUNDATION_INLINE void FOUNDATION_SIMD_CALL SinCos(SIMDVectorSingle value, SIMDVectorSingle& outSin, SIMDVectorSingle& outCos)noexcept{
+    VectorSinCos(outSin, outCos, value);
+}
+
+FOUNDATION_INLINE void FOUNDATION_SIMD_CALL SinCos(SIMDVectorDouble value, SIMDVectorDouble& outSin, SIMDVectorDouble& outCos)noexcept{
+    VectorDoubleSinCos(outSin, outCos, value);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

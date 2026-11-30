@@ -1,0 +1,56 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if !defined(NWB_SW_TRANSPARENT_ADAPTIVE) || (NWB_SW_TRANSPARENT_ADAPTIVE != 0 && NWB_SW_TRANSPARENT_ADAPTIVE != 1)
+#error "software transparent sampling requires an explicit fixed or adaptive variant"
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sw_binding_slots.adhd"
+#include "sw_shadow_soft_trace.adhd"
+#include "push_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<SoftwareTransparentSamplingPush> g_NwbSwShadowPush;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1), shader_define("NWB_SW_TRANSPARENT_ADAPTIVE", "0", "1")]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    NwbSwShadowSoftTraceConfig config;
+    config.width = g_NwbSwShadowPush.width;
+    config.height = g_NwbSwShadowPush.height;
+    config.instanceCount = g_NwbSwShadowPush.instanceCount;
+    config.frameIndex = g_NwbSwShadowPush.frameIndex;
+    config.deferredResourcesHeapSlot = g_NwbSwShadowPush.deferredResourcesHeapSlot;
+    config.materialContextSlotsHeapSlot = g_NwbSwShadowPush.materialContextSlotsHeapSlot;
+    config.outputStorageSlot = g_NwbSwShadowPush.transparentSoftHalfStorageSlot;
+    config.softSampleCount = g_NwbSwShadowPush.softSampleCount;
+    config.receiverFactor = g_NwbSwShadowPush.receiverFactor;
+    config.maxSpp = s_ShaderSwShadowTransparentSpp;
+    config.jitterSalt = s_ShaderSwShadowTransparentJitterSalt;
+    config.historyValid = g_NwbSwShadowPush.historyValid;
+    config.geometryCurrSlot = g_NwbSwShadowPush.geometryCurrSlot;
+    config.geometryPrevSlot = g_NwbSwShadowPush.geometryPrevSlot;
+    config.momentsInSlot = g_NwbSwShadowPush.momentsInSlot;
+    config.prevWorldToClip = g_NwbSwShadowPush.prevWorldToClip;
+#if NWB_SW_TRANSPARENT_ADAPTIVE
+    NwbSwShadowTraceSoft<s_ShaderSwShadowOccluderTransparent, true>(dispatchThreadID, config);
+#else
+    NwbSwShadowTraceSoft<s_ShaderSwShadowOccluderTransparent, false>(dispatchThreadID, config);
+#endif
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

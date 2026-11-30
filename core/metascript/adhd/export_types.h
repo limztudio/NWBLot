@@ -97,16 +97,27 @@
 #define NWB_ADHD_EXPORT_FORMAT_ARG_WRAP_AUTO_UNDEF
 #endif
 
+#ifndef NWB_ADHD_EXPORT_SHADER_ONLY_TYPE
+#define NWB_ADHD_EXPORT_SHADER_ONLY_TYPE(adhdName, slangName)
+#define NWB_ADHD_EXPORT_SHADER_ONLY_TYPE_AUTO_UNDEF
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 #include "export_global_types.h"
 #include "export_core_types.h"
+#include "export_shader_types.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+#ifdef NWB_ADHD_EXPORT_SHADER_ONLY_TYPE_AUTO_UNDEF
+#undef NWB_ADHD_EXPORT_SHADER_ONLY_TYPE_AUTO_UNDEF
+#undef NWB_ADHD_EXPORT_SHADER_ONLY_TYPE
+#endif
 
 #ifdef NWB_ADHD_EXPORT_FORMAT_ARG_WRAP_AUTO_UNDEF
 #undef NWB_ADHD_EXPORT_FORMAT_ARG_WRAP_AUTO_UNDEF

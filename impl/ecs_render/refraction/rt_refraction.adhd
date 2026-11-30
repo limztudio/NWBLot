@@ -2,7 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/refraction/shaders/push_constants.adhd>
 #include <impl/assets_graphics/refractive_subsystem.adhd>
+#include <impl/ecs_render/shader_ids.adhd>
 #include <impl/ecs_render/raytrace/ray_trace_material_resources.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/raytrace/rt_private.adhd>
@@ -15,16 +17,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets/graphics/refraction/push_constants.h>"), cpp_name("NWB_REFRACTION_DENSE_ARGUMENT_OFFSET")]
-extern const usize s_RefractionShaderDenseArgumentOffset;
-[cpp_header("<impl/assets/graphics/refraction/push_constants.h>"), cpp_name("NWB_REFRACTION_TILE_ARGUMENT_BYTES")]
-extern const usize s_RefractionShaderTileArgumentBytes;
-[cpp_header("<impl/assets/graphics/refraction/push_constants.h>"), cpp_name("NWB_REFRACTION_GROUP_SIZE")]
-extern const u32 s_RefractionShaderGroupSize;
-
-static_assert(size_of<RefractionPushConstants>() == s_RefractionPushConstantsByteSize, "Refraction push constants must match the shader");
-static_assert(s_RefractionShaderDenseArgumentOffset == s_RefractionDenseArgumentOffset, "Dense refraction argument offset must match the shader");
-static_assert(s_RefractionShaderTileArgumentBytes == s_RefractionTileArgumentBytes, "Refraction tile argument bytes must match the shader");
+static_assert(size_of<RefractionPushConstants>() == size_of<u32>() * 11u, "Refraction push constants must match the shader");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -65,9 +58,9 @@ b8 EnsureRefractionProgram(mut RendererShaderSystem shaders, mut Device device, 
     const Name debugName = ResolveRefractionPipelineDebugName(hardware, dense);
     b8 loaded = false;
     if(hardware)
-        loaded = shaders.loadShader<ComputeShader, RefractiveSubsystem>(lambda[](in RefractiveSubsystem subsystem) -> AssetRef<ComputeShader>{ return subsystem.refractionResolveHwCs; }, variant, debugName, program.shader);
+        loaded = shaders.loadShader<ComputeShader, RefractiveSubsystem>(s_RefractionShadersResolveHwCsShader, variant, debugName, program.shader);
     else
-        loaded = shaders.loadShader<ComputeShader, RefractiveSubsystem>(lambda[](in RefractiveSubsystem subsystem) -> AssetRef<ComputeShader>{ return subsystem.refractionResolveScreenCs; }, variant, debugName, program.shader);
+        loaded = shaders.loadShader<ComputeShader, RefractiveSubsystem>(s_ResolveScreenCsShader, variant, debugName, program.shader);
     if(!loaded){
         program.failed = true;
         return false;
@@ -94,7 +87,7 @@ b8 RefractionRenderer::prepareRefractionResources(){
         !EnsurePushConstantComputePipeline<RefractiveSubsystem>(
             device,
             this.m_system.m_shaderSystem,
-            lambda[](in RefractiveSubsystem s) -> AssetRef<ComputeShader>{ return s.refractionClassifyTilesCs; },
+            s_ClassifyTilesCsShader,
             s_ShaderArchiveDefaultVariant,
             s_RefractionClassifyTilesDebugName,
             sizeof(RefractionPushConstants),
@@ -106,7 +99,7 @@ b8 RefractionRenderer::prepareRefractionResources(){
         || !EnsurePushConstantComputePipeline<RefractiveSubsystem>(
             device,
             this.m_system.m_shaderSystem,
-            lambda[](in RefractiveSubsystem s) -> AssetRef<ComputeShader>{ return s.refractionFinalizeTilesCs; },
+            s_FinalizeTilesCsShader,
             s_ShaderArchiveDefaultVariant,
             s_RefractionFinalizeTilesDebugName,
             sizeof(RefractionPushConstants),
@@ -232,7 +225,7 @@ b8 RefractionRenderer::recordRefractionTileClassification(mut CommandList comman
     commandList.setPushConstants(push);
     GpuTimingMeasure timing(this.m_system.m_graphics.gpuTiming(), s_TimingScopeRefractionClassifyTiles, this.m_system.m_graphics.getDevice(), commandList);
 
-    commandList.dispatch(ComputeRefractionTileDispatchGroups(targets.width, s_RefractionShaderGroupSize), ComputeRefractionTileDispatchGroups(targets.height, s_RefractionShaderGroupSize), 1u);
+    commandList.dispatch(ComputeRefractionTileDispatchGroups(targets.width, s_ShaderRefractionGroupSize), ComputeRefractionTileDispatchGroups(targets.height, s_ShaderRefractionGroupSize), 1u);
     commandList.setBufferState(targets.avboit.refractionTileArguments.deref(), ResourceStates::UnorderedAccess, true);
     commandList.commitBarriers();
     state.setPipeline(resources.finalizeTilesPipeline.deref());
@@ -263,7 +256,7 @@ b8 RefractionRenderer::recordRefractionResolve(mut CommandList commandList, in D
         commandList.setComputeState(state);
         this.m_system.m_graphics.getDevice().getDescriptorHeap().bindCompute(commandList, resources.densePipeline.deref(), resources.tlasHeapHandle);
         commandList.setPushConstants(push);
-        commandList.dispatchIndirect(s_RefractionDenseArgumentOffset);
+        commandList.dispatchIndirect(cast<u64>(s_ShaderRefractionDenseArgumentOffset));
     }
     return true;
 }

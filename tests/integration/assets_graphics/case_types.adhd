@@ -5,8 +5,6 @@
 const Name s_AssetInputNameProjectSamplersFailing = "project/samplers/failing";
 const Name s_AssetInputNameRoot = "root";
 const Name s_AssetInputNameReplacement = "replacement";
-const Name s_AssetInputNameProjectExample = "project/example";
-const Name s_AssetInputNameExample = "example";
 const Name s_AssetInputNameTestsAssetConstructorImplicitName = "tests/asset_constructor/implicit_name";
 const Name s_AssetInputNameProjectTestsNameConversion = "project/tests/name_conversion";
 const Name s_AssetInputNameProjectTestsShaderNameConversion = "project/tests/shader_name_conversion";
@@ -98,8 +96,6 @@ const Name s_AssetCaseTestsMetadataRegistryConcurrentTokens = "tests/metadata_re
 const Name s_AssetCaseTestsAssetCodecNullAllocation = "tests/asset_codec/null_allocation";
 const Name s_AssetCaseProjectTestsNullAsset = "project/tests/null_asset";
 const Name s_AssetCaseTestsModelCookMetadataMetadata = "tests/model_cook_metadata/metadata";
-const Name s_AssetCaseTestsModelCookMetadataOutput = "tests/model_cook_metadata/output";
-const Name s_AssetCaseTestsModelCookMetadataScratch = "tests/model_cook_metadata/scratch";
 const Name s_AssetCaseTestsModelCookMetadataModel = "tests/model_cook_metadata/model";
 const Name s_AssetCaseTestsModelPayloadInputs = "tests/model_payload/inputs";
 const Name s_AssetCaseTestsModelPayloadValidationScratch = "tests/model_payload/validation_scratch";
@@ -146,7 +142,6 @@ const Name s_ProjectCsgExactTextShape = "project/csg/exact_text_shape";
 const Name s_ProjectCsgExactTextModule = "project/csg/exact_text_module";
 const Name s_ProjectCsgControlByteShape = "project/csg/control_byte_shape";
 const Name s_ProjectCsgControlByteModule = "project/csg/control_byte_module";
-const Name s_MetadataRegistryNullAllocation = "tests/metadata_registry/null_allocation";
 const Name s_MetadataExtensionAligned = "tests/metadata_extension/aligned";
 const Name s_MetadataExtensionText = "tests/metadata_extension/text";
 const Name s_MetadataExtensionOther = "tests/metadata_extension/other";
@@ -181,13 +176,6 @@ const StringView s_FieldTarget = "target";
 const StringView s_LinearWrapSamplerMetadata = "sampler asset;\nasset.min_filter = \"linear\";\nasset.mag_filter = \"linear\";\nasset.mip_filter = \"linear\";\nasset.address_u = \"wrap\";\nasset.address_v = \"wrap\";\nasset.address_w = \"wrap\";\nasset.reduction = \"standard\";\nasset.max_anisotropy = 1.0;\nasset.mip_bias = 0.0;\n";
 
 
-class ShaderMetadataCase{
-    public StringView shaderAssetType = "";
-    public StringView fields = "";
-    public b8 accepted = false;
-}
-
-
 class MaterialBinaryTypedLayoutOffsets{
     public usize layoutHashOffset = 0u;
     public usize blockByteCountOffset = 0u;
@@ -197,11 +185,6 @@ class MetadataExtensionState{
     public usize constructions = 0u;
     public usize destructions = 0u;
     public usize memberDestructions = 0u;
-}
-
-class TextureMipCorruptionCase{
-    public usize fieldOffset = 0u;
-    public u32 value = 0u;
 }
 
 

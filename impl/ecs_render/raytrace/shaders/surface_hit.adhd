@@ -1,0 +1,86 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "surface_reconstruct.adhd"
+#if NWB_RT_CSG_ENABLED
+#ifndef NWB_CSG_RAY_HARDWARE
+#define NWB_CSG_RAY_HARDWARE 1
+#endif
+#ifndef NWB_CSG_RAY_STRICT_NORMALS
+#define NWB_CSG_RAY_STRICT_NORMALS 1
+#endif
+#include "impl/ecs_render/csg/shaders/ray_collect.adhd"
+#include "csg_surface_hit.adhd"
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbRayTraceGeometryHit NwbRayTraceClosestOrdinaryGeometryHit(in VectorSingle origin, in VectorSingle direction, in f32 minDistance, in f32 maxDistance){
+    RayDesc ray;
+    ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
+    ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
+    ray.TMin = minDistance;
+    ray.TMax = maxDistance;
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
+#if NWB_RT_CSG_ENABLED
+    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRtShadowBaseInstanceMask, ray);
+#else
+    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+#endif
+    while(query.Proceed()){}
+
+    NwbRayTraceGeometryHit hit;
+    hit.distance = maxDistance;
+#if NWB_RT_CSG_ENABLED
+    hit.queryBudgetUnits = 1u;
+    hit.physicalQueries = 1u;
+    hit.cutter = s_ShaderCsgRayInvalidIndex;
+#endif
+    if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+        hit.hit = true;
+        hit.frontFace = query.CommittedTriangleFrontFace();
+        hit.instance = query.CommittedInstanceID();
+        hit.primitive = query.CommittedPrimitiveIndex();
+        hit.distance = query.CommittedRayT();
+        hit.barycentrics = query.CommittedTriangleBarycentrics();
+        hit.worldToObject = query.CommittedWorldToObject3x4();
+    }
+    return hit;
+}
+
+NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHit(
+    in u32 csgContextSlot,
+    in u32 csgMaterialSlot,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minDistance,
+    in f32 maxDistance
+){
+    NwbRayTraceGeometryHit hit = NwbRayTraceClosestOrdinaryGeometryHit(origin, direction, minDistance, maxDistance);
+#if NWB_RT_CSG_ENABLED
+    NwbRayTraceCsgClosestGeometryHit(csgContextSlot, csgMaterialSlot, origin, direction, minDistance, hit);
+#endif
+    return hit;
+}
+
+NwbRayTraceSurfaceHit NwbRayTraceClosestSurfaceHit(
+    in u32 instanceMaterialHeapSlot,
+    in u32 instanceHeapSlot,
+    in u32 materialTypedHeapSlot,
+    in u32 viewHeapSlot,
+    in u32 csgContextSlot,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minDistance,
+    in f32 maxDistance
+){
+    const NwbRayTraceGeometryHit geometry = NwbRayTraceClosestGeometryHit(csgContextSlot, instanceMaterialHeapSlot, origin, direction, minDistance, maxDistance);
+    return NwbRayTraceReconstructSurfaceHit(instanceMaterialHeapSlot, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, origin, direction, geometry);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

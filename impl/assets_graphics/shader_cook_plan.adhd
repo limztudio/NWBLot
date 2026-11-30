@@ -9,7 +9,6 @@
 
 
 type ShaderEntryVector = Vector<ShaderCookEntry>;
-type IncludeMetadataMap = ShaderIncludeMap;
 
 class PreparedShaderEntry{
     public ShaderCookEntry entry;
@@ -20,7 +19,6 @@ class PreparedShaderEntry{
     public u64 variantCount = 0u;
     public String materialTypedBindingInterfacePath;
     public Name materialTypedBindingInterface = s_NameNone;
-    public b8 compilerInputsHaveBom = false;
     public b8 usesMaterialTypedBinding = false;
     public b8 supportsCsgClipVariant = false;
     public b8 supportsAvboitCsgClipVariant = false;

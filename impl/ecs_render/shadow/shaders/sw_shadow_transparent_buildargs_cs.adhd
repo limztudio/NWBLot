@@ -1,0 +1,38 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sw_binding_slots.adhd"
+#include "sw_shadow_heap_resources.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<SwShadowHeapPushConstants> g_NwbSwShadowPush;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    if(dispatchThreadID.x != 0u || dispatchThreadID.y != 0u)
+        return;
+
+    RWStructuredBuffer<u32, Std430DataLayout> edgeCounter = NwbHeapShadowWritableUintBuffer(g_NwbSwShadowPush.edgeCounterStorageSlot);
+    RWStructuredBuffer<u32, Std430DataLayout> indirectArgs = NwbHeapShadowWritableUintBuffer(g_NwbSwShadowPush.indirectArgsStorageSlot);
+
+    const u32 groupSize = Max(g_NwbSwShadowPush.traceGroupSize, 1u);
+    const u32 count = Min(edgeCounter[s_ShaderSwShadowEdgeCounterAppend], g_NwbSwShadowPush.edgeCapacity);
+    const u32 groups = (count + groupSize - 1u) / groupSize;
+    indirectArgs[s_ShaderSwShadowIndirectArgsGroupCountX] = groups;
+    indirectArgs[s_ShaderSwShadowIndirectArgsGroupCountY] = 1u;
+    indirectArgs[s_ShaderSwShadowIndirectArgsGroupCountZ] = 1u;
+    edgeCounter[s_ShaderSwShadowEdgeCounterTrace] = count;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

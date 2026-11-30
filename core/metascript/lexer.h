@@ -32,6 +32,7 @@ namespace TokenType{
         IntegerLiteral,
         DoubleLiteral,
         FloatLiteral,
+        HalfLiteral,
         StringLiteral,
 
         Plus,

@@ -2,28 +2,18 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/shadow/shaders/hardware_transparent_binding_slots.adhd>
 #include <impl/assets_graphics/shadow_subsystem.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
 #include <impl/ecs_render/shadow/hardware_transparent_shadow_resources.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/shadow/quality_settings.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_state.adhd>
+#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/shadow/hardware_transparent_binding_slots.h>"), cpp_name("NWB_HW_TRANSPARENT_PUSH_CONSTANT_BYTES")]
-extern const u32 s_ShaderHwTransparentPushConstantBytes;
-
-[cpp_header("<impl/assets/graphics/shadow/hardware_transparent_binding_slots.h>"), cpp_name("NWB_HW_TRANSPARENT_WORDS_PER_RAY")]
-extern const u32 s_ShaderHwTransparentWordsPerRay;
-
-[cpp_header("<impl/assets/graphics/shadow/hardware_transparent_binding_slots.h>"), cpp_name("NWB_HW_TRANSPARENT_OVERFLOW_ARGS_WORDS")]
-extern const u32 s_ShaderHwTransparentOverflowArgsWords;
-
-[cpp_header("<impl/assets/graphics/shadow/hardware_transparent_binding_slots.h>"), cpp_name("NWB_HW_TRANSPARENT_GROUP_SIZE")]
-extern const u32 s_ShaderHwTransparentGroupSize;
 
 static_assert(size_of<HardwareTransparentShadowPushConstants>() == s_ShaderHwTransparentPushConstantBytes);
 static_assert(offset_of<HardwareTransparentShadowPushConstants>(receiverFactor) == s_HwTransparentReceiverFactorByteOffset);
@@ -91,14 +81,13 @@ b8 HardwareTransparentShadowResources::prepareHardwareTransparentShadowResources
     for(u32 i = 0u; i < state.m_pipelines.size(); ++i){
         if(state.m_pipelines[i].valid())
             continue;
+        AssetRef<ComputeShader> stageShader = s_HardwareTransparentOverflowCsShader;
+        if(i == s_HwTransparentGatherStage)
+            stageShader = s_HardwareTransparentGatherCsShader;
+        else if(i == s_HwTransparentEvaluateStage)
+            stageShader = s_HardwareTransparentEvaluateCsShader;
         if(!this.m_shaderSystem.loadShader<ComputeShader, ShadowSubsystem>(
-            lambda[in i](in ShadowSubsystem subsystem) -> AssetRef<ComputeShader>{
-                if(i == s_HwTransparentGatherStage)
-                    return subsystem.hardwareTransparentGatherCs;
-                if(i == s_HwTransparentEvaluateStage)
-                    return subsystem.hardwareTransparentEvaluateCs;
-                return subsystem.hardwareTransparentOverflowCs;
-            },
+            stageShader,
             s_ShaderArchiveDefaultVariant,
             s_HardwareTransparentShadowDebugName,
             state.m_shaders[i]

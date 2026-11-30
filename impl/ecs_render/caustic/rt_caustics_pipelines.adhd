@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/caustic/shaders/resolve_binding_slots.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
 #include <impl/ecs_render/raytrace/ray_trace_material_resources.adhd>
 #include <impl/assets_graphics/refractive_subsystem.adhd>
@@ -11,15 +12,11 @@
 #include <impl/ecs_render/caustic/settings.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
+#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/caustic/resolve_binding_slots.h>"), cpp_name("NWB_CAUSTIC_RESOLVE_PASS_COUNT")]
-extern const u32 s_ShaderCausticResolvePassCount;
-[cpp_header("<impl/assets/graphics/caustic/resolve_binding_slots.h>"), cpp_name("NWB_CAUSTIC_RESOLVE_GROUP_SIZE")]
-extern const u32 s_ShaderCausticResolveGroupSize;
 
 static_assert(s_CausticResolvePassCount == s_ShaderCausticResolvePassCount);
 static_assert(s_CausticResolveGroupThreadCount == s_ShaderCausticResolveGroupSize);
@@ -79,7 +76,7 @@ b8 EnsureSwCausticPipelineVariant(
     if(!EnsurePushConstantComputePipeline<RefractiveSubsystem>(
         device,
         shaderSystem,
-        lambda[](in RefractiveSubsystem s) -> AssetRef<ComputeShader>{ return s.causticPhotonSwCs; },
+        s_CausticPhotonSwCsShader,
         SelectRayTracingCsgVariant(csg),
         s_CausticSwPhotonShaderDebugName,
         sizeof(CausticPhotonPushConstants),
@@ -104,7 +101,7 @@ b8 EnsureCausticResolveStagePipeline(
 ){
     if(stage.m_pipeline.valid())
         return true;
-    if(!shaderSystem.loadShader<ComputeShader, RefractiveSubsystem>(lambda[](in RefractiveSubsystem s) -> AssetRef<ComputeShader>{ return s.causticResolveCs; }, variant, s_CausticResolveShaderDebugName, stage.m_shader)){
+    if(!shaderSystem.loadShader<ComputeShader, RefractiveSubsystem>(s_CausticResolveCsShader, variant, s_CausticResolveShaderDebugName, stage.m_shader)){
         error("RendererSystem: failed to create specialized caustic resolve pipeline");
         return false;
     }
@@ -139,7 +136,7 @@ b8 EnsureHwCausticPipelineVariant(
     if(!EnsurePushConstantComputePipeline<RefractiveSubsystem>(
         graphics.getDevice(),
         shaderSystem,
-        lambda[](in RefractiveSubsystem s) -> AssetRef<ComputeShader>{ return s.causticPhotonHwCs; },
+        s_CausticPhotonHwCsShader,
         variant,
         s_CausticHwPhotonShaderDebugName,
         sizeof(CausticPhotonPushConstants),
@@ -257,7 +254,7 @@ b8 CausticPipelineSet::ensureCausticGeometryDownsamplePipeline(){
     if(!EnsurePushConstantComputePipeline<RefractiveSubsystem>(
         this.m_graphics.getDevice(),
         this.m_shaderSystem,
-        lambda[](in RefractiveSubsystem s) -> AssetRef<ComputeShader>{ return s.causticGeometryDownsampleCs; },
+        s_CausticGeometryDownsampleCsShader,
         s_ShaderArchiveDefaultVariant,
         s_CausticGeometryDownsampleShaderDebugName,
         sizeof(CausticGeometryDownsamplePushConstants),
@@ -282,7 +279,7 @@ b8 CausticPipelineSet::ensureCausticAccumulatorDecayPipeline(){
     if(!EnsurePushConstantComputePipeline<RefractiveSubsystem>(
         this.m_graphics.getDevice(),
         this.m_shaderSystem,
-        lambda[](in RefractiveSubsystem s) -> AssetRef<ComputeShader>{ return s.causticAccumulatorDecayCs; },
+        s_CausticAccumulatorDecayCsShader,
         s_ShaderArchiveDefaultVariant,
         s_CausticAccumulatorDecayShaderDebugName,
         sizeof(CausticAccumulatorDecayPushConstants),

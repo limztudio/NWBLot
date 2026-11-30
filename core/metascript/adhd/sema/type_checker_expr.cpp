@@ -34,6 +34,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
     case ExprKind::IntegerLiteral:
     case ExprKind::FloatLiteral:
     case ExprKind::DoubleLiteral:
+    case ExprKind::HalfLiteral:
     case ExprKind::BoolLiteral:
     case ExprKind::StringLiteral:{
         if(isMutationTarget){
@@ -54,7 +55,13 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
             if(globalConstDecl->varType)
                 recordBuiltinTypeHeader(globalConstDecl->varType->name);
         }
-        const BuiltinGlobalConstantInfo* builtinConst = (!local && !globalConstDecl && !HasConstValueTemplateParam(ownerClass, &method, expr.text))
+        const ShaderGlobalDecl* shaderGlobalDecl = !local ? m_symbols.findShaderGlobal(expr.text) : nullptr;
+        if(shaderGlobalDecl){
+            expr.resolvedCppNamespace = shaderGlobalDecl->cppNamespace;
+            if(shaderGlobalDecl->type)
+                recordBuiltinTypeHeader(shaderGlobalDecl->type->name);
+        }
+        const BuiltinGlobalConstantInfo* builtinConst = (!local && !globalConstDecl && !shaderGlobalDecl && !HasConstValueTemplateParam(ownerClass, &method, expr.text))
             ? FindBuiltinGlobalConstant(expr.text)
             : nullptr;
         expr.isBuiltinConstant = (builtinConst != nullptr);
@@ -92,11 +99,25 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
                 reportedUnqualifiedMember = true;
             }
             if(!reportedUnqualifiedMember && isMutationTarget){
-                if(m_symbols.findGlobalConstant(expr.text) || HasConstValueTemplateParam(ownerClass, &method, expr.text))
+                if(shaderGlobalDecl){
+                    const MStringView sgBase = shaderGlobalDecl->type ? m_symbols.resolveBaseTypeName(shaderGlobalDecl->type->name) : MStringView{};
+                    if(shaderGlobalDecl->kind == ShaderGlobalKind::PushConstant){
+                        reportError(errors, expr.span, "cannot mutate 'push_constant' shader resource");
+                        ok = false;
+                    }
+                    else if(shaderGlobalDecl->kind == ShaderGlobalKind::Binding && !SymbolTable::IsShaderWritableResourceType(sgBase, shaderGlobalDecl->type)){
+                        reportError(errors, expr.span, "cannot mutate read-only shader resource");
+                        ok = false;
+                    }
+                }
+                else if(m_symbols.findGlobalConstant(expr.text) || HasConstValueTemplateParam(ownerClass, &method, expr.text)){
                     reportError(errors, expr.span, "cannot mutate 'const' variable");
-                else
+                    ok = false;
+                }
+                else{
                     reportError(errors, expr.span, "cannot mutate non-variable identifier");
-                ok = false;
+                    ok = false;
+                }
             }
         }
         break;
@@ -344,15 +365,30 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
                     }
                 }
             }
-            else if(u32 unalignedLanes = 0u; SymbolTable::IsUnalignedVectorType(baseType, unalignedLanes)){
+            else if(const BuiltinUnalignedVectorInfo* unalignedInfo = FindBuiltinUnalignedVectorType(baseType)){
                 b8 isSwizzlePattern = false;
                 b8 validLanes = true;
-                if(!CheckSwizzlePattern(expr.text, unalignedLanes, isSwizzlePattern, validLanes) || !isSwizzlePattern || !validLanes || expr.text.size() != 1u){
-                    reportError(errors, expr.span, "invalid component access on unaligned vector type; only single-lane .x/.y/.z/.w or .r/.g/.b/.a within vector width is supported");
+                if(!CheckSwizzlePattern(expr.text, unalignedInfo->lanes, isSwizzlePattern, validLanes) || !isSwizzlePattern || !validLanes || expr.text.size() != 1u){
+                    reportError(errors, expr.span, "invalid component access on unaligned vector type; only .x/.y/.z/.w or .r/.g/.b/.a within vector width is supported");
                     ok = false;
                 }
             }
-            else if(const ClassDecl* targetCls = m_symbols.findClass(baseType)){
+            else if(const ClassDecl* foundCls = m_symbols.findClass(baseType);
+                foundCls || (baseType == "ConstantBuffer" && lhsTypeRef && !lhsTypeRef->templateArgs.empty() && lhsTypeRef->templateArgs[0].type)){
+                const TypeRef* effectiveLhsTypeRef = lhsTypeRef;
+                const ClassDecl* targetCls = foundCls;
+                if(!targetCls && lhsTypeRef && !lhsTypeRef->templateArgs.empty() && lhsTypeRef->templateArgs[0].type){
+                    const TypeRef* innerType = m_symbols.unwrapTypeAlias(lhsTypeRef->templateArgs[0].type);
+                    if(innerType){
+                        targetCls = m_symbols.findClass(m_symbols.resolveBaseTypeName(innerType->name));
+                        effectiveLhsTypeRef = innerType;
+                    }
+                }
+                if(!targetCls){
+                    reportError(errors, expr.span, "unknown member on class");
+                    ok = false;
+                    break;
+                }
                 const FieldDecl* field = SymbolTable::FindClassField(*targetCls, expr.text);
                 const MethodDecl* memberMethod = m_symbols.findClassMethod(*targetCls, expr.text);
                 const b8 isInheritedBuiltinMethod = m_symbols.findInheritedBuiltinReceiverMethod(targetCls, nullptr, expr.text) != nullptr;
@@ -365,7 +401,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
                         reportError(errors, expr.span, "cannot access 'private' or 'protected' field outside of its declaring class");
                         ok = false;
                     }
-                    const TypeRef* ft = m_symbols.substituteTypeParams(field->type, targetCls->templateParams, lhsTypeRef);
+                    const TypeRef* ft = m_symbols.substituteTypeParams(field->type, targetCls->templateParams, effectiveLhsTypeRef);
                     const ParamPassingMode::Enum fieldRefMode = m_symbols.resolveRefMode(ft);
                     if(fieldRefMode != ParamPassingMode::None)
                         expr.derefNotNull = true;
@@ -400,6 +436,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
         const MStringView lhsBaseType = expr.lhs
             ? inferExprBaseType(ownerClass, &method, *expr.lhs, scope, &containerTypeRef)
             : MStringView{};
+        expr.isGpuSpanIndex = (lhsBaseType == "GpuSpan");
         const BuiltinGenericTypeInfo* genericInfo = m_symbols.hasTypeSymbol(lhsBaseType) ? nullptr : FindBuiltinGenericType(lhsBaseType);
         const BuiltinReceiverMethodInfo* builtinOpIdx = m_symbols.hasTypeSymbol(lhsBaseType) ? nullptr : FindBuiltinReceiverMethod(lhsBaseType, OperatorSemantics::s_SubscriptSymbol);
         if(builtinOpIdx)
@@ -527,6 +564,9 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
                 else if((expr.op == TokenType::Minus || expr.op == TokenType::Tilde) && SymbolTable::IsSimdOrUnalignedStorageType(lhsType)){
                     reportError(errors, expr.span, "SIMD unary operators require 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
                     ok = false;
+                }
+                else if(expr.op == TokenType::Bang && (lhsType == "b8x2" || lhsType == "b8x3" || lhsType == "b8x4")){
+                    expr.shaderOnlyKind = ShaderOnlyExprKind::VectorBoolOperator;
                 }
                 else if(expr.op == TokenType::Minus && !lhsType.empty() && !BuiltinTypeSemantics::IsNumericScalarType(lhsType) && !SymbolTable::IsSimdRegisterType(lhsType) && ConcreteTypeAnalyzer(m_symbols).isKnownConcreteTypeName(lhsType)){
                     reportError(errors, expr.span, "unary '-' requires a numeric scalar or SIMD operand");
@@ -723,6 +763,13 @@ b8 TypeChecker::isReceiverConst(const ClassDecl* ownerClass, const MethodDecl& m
                 return localRefMode == ParamPassingMode::In;
             return false;
         }
+        if(const ShaderGlobalDecl* sg = m_symbols.findShaderGlobal(recv.text)){
+            if(sg->kind == ShaderGlobalKind::PushConstant)
+                return true;
+            if(sg->kind == ShaderGlobalKind::GroupShared)
+                return false;
+            return !SymbolTable::IsShaderWritableResourceType(sg->type ? m_symbols.resolveBaseTypeName(sg->type->name) : MStringView{}, sg->type);
+        }
         if(m_symbols.findGlobalConstant(recv.text))
             return true;
     }
@@ -757,6 +804,13 @@ b8 TypeChecker::isReceiverConst(const ClassDecl* ownerClass, const MethodDecl& m
 b8 TypeChecker::isPotentiallyMutableLvalueExpr(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& expr, const Span<const ScopedVarInfo> scope)const noexcept{
     switch(expr.kind){
     case ExprKind::Identifier:{
+        if(const ShaderGlobalDecl* sg = m_symbols.findShaderGlobal(expr.text)){
+            if(sg->kind == ShaderGlobalKind::GroupShared)
+                return true;
+            if(sg->kind == ShaderGlobalKind::Binding && sg->type)
+                return SymbolTable::IsShaderWritableResourceType(m_symbols.resolveBaseTypeName(sg->type->name), sg->type);
+            return false;
+        }
         const ScopedVarInfo* local = FindScopedVar(scope, expr.text);
         return local != nullptr && !isReceiverConst(ownerClass, method, expr, scope);
     }

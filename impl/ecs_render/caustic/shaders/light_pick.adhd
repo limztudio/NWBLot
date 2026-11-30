@@ -1,0 +1,105 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/assets_graphics/common/math.adhd"
+#include "impl/ecs_render/scene/shaders/buffer.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbCausticSelectLightAndTarget(
+    in u32 shadingHeapSlot,
+    in u32 lightListHeapSlot,
+    in u32 photonIndex,
+    in u32 photonCount,
+    in u32 emissionTargetCount,
+    mut NwbSceneLight outLight,
+    mut u32 outTargetIndex,
+    mut u32 outLocalIndex,
+    mut u32 outLocalCount,
+    mut u32 outCombo,
+    mut u32 outTotalCombos
+){
+    const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbHeapSceneLights(lightListHeapSlot);
+    const u32 lightCount = Min(NwbSceneLightCount(shadingHeapSlot), s_ShaderMaxSceneLights);
+    u32 causticLightCount = 0u;
+    u32 firstLightIndex = 0u;
+    for(u32 i = 0u; i < lightCount; ++i){
+        if(lights[i].params.w >= 0.0f){
+            if(causticLightCount == 0u)
+                firstLightIndex = i;
+            ++causticLightCount;
+        }
+    }
+    outLight = lights[firstLightIndex];
+    outTargetIndex = 0u;
+    outLocalIndex = 0u;
+    outLocalCount = 0u;
+    outCombo = 0u;
+    outTotalCombos = 0u;
+    if(causticLightCount == 0u || emissionTargetCount == 0u || photonCount == 0u)
+        return false;
+
+    const u32 totalCombos = causticLightCount * emissionTargetCount;
+    outTotalCombos = totalCombos;
+    u32 combo = 0u;
+    u32 localIndex = 0u;
+    u32 localCount = 0u;
+    if(totalCombos == 1u){
+        combo = 0u;
+        localIndex = photonIndex;
+        localCount = photonCount;
+    }
+    else if(totalCombos >= photonCount){
+        if(photonIndex >= photonCount)
+            return false;
+        combo = photonIndex % totalCombos;
+        localIndex = 0u;
+        localCount = 1u;
+    }
+    else{
+        const u32 baseCount = photonCount / totalCombos;
+        const u32 rem = photonCount % totalCombos;
+        const u32 split = rem * (baseCount + 1u);
+        if(photonIndex < split){
+            const u32 blockSize = baseCount + 1u;
+            combo = photonIndex / blockSize;
+            localIndex = photonIndex % blockSize;
+            localCount = blockSize;
+        }
+        else{
+            const u32 tail = photonIndex - split;
+            combo = rem + tail / baseCount;
+            localIndex = tail % baseCount;
+            localCount = baseCount;
+        }
+    }
+
+    const u32 pick = combo / emissionTargetCount;
+    outTargetIndex = combo % emissionTargetCount;
+    outLocalIndex = localIndex;
+    outLocalCount = localCount;
+    outCombo = combo;
+
+    if(pick == 0u){
+        outLight = lights[firstLightIndex];
+        return true;
+    }
+    u32 seen = 1u;
+    for(u32 i = firstLightIndex + 1u; i < lightCount; ++i){
+        if(lights[i].params.w < 0.0f)
+            continue;
+        if(seen == pick){
+            outLight = lights[i];
+            return true;
+        }
+        ++seen;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

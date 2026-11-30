@@ -1,0 +1,20 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderMaterialTypedBindingRequiredValue = 1u;
+const u32 s_ShaderMaterialTypedWordBytes = 4u;
+const u32 s_ShaderMaterialTypedWordByteShift = 2u;
+const u32 s_ShaderMaterialTypedByteBits = 8u;
+const u32 s_ShaderMaterialTypedByteLaneMask = 0x3u;
+const u32 s_ShaderMaterialTypedU16ByteLaneMask = 0x2u;
+const u32 s_ShaderMaterialTypedByteMask = 0xffu;
+const u32 s_ShaderMaterialTypedU16Mask = 0xffffu;
+const u32 s_ShaderMaterialTypedSignedByteValueMask = 0x7fu;
+const u32 s_ShaderMaterialTypedSignedByteSignMask = 0x80u;
+const u32 s_ShaderMaterialTypedSignedU16ValueMask = 0x7fffu;
+const u32 s_ShaderMaterialTypedSignedU16SignMask = 0x8000u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

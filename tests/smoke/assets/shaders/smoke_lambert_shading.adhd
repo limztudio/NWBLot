@@ -1,0 +1,105 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_SMOKE_LAMBERT_SHADING_ADHD
+#define NWB_SMOKE_LAMBERT_SHADING_ADHD
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f16 s_SmokeLambertRimExponent = 3.0h;
+const f16 s_SmokeLambertPrimarySpecularExponent = 72.0h;
+const f16 s_SmokeLambertPrimarySpecularWeight = 0.85h;
+const f16 s_SmokeLambertSecondarySpecularExponent = 18.0h;
+const f16 s_SmokeLambertSecondarySpecularWeight = 0.18h;
+const f16 s_SmokeLambertViewSpecularExponent = 22.0h;
+const f16 s_SmokeLambertViewSpecularWeight = 0.28h;
+const f16 s_SmokeLambertAnisotropicLobeExponent = 18.0h;
+const f16x4 s_SmokeLambertSpecularTintNeutral = f16x4(0.78h, 0.78h, 0.78h, 0.0h);
+const f16x4 s_SmokeLambertSpecularTintWarm = f16x4(1.0h, 0.9h, 0.68h, 0.0h);
+const f16 s_SmokeLambertSpecularTintMix = 0.65h;
+const f16 s_SmokeLambertDiffuseFloor = 0.02h;
+const f16 s_SmokeLambertDiffuseScale = 0.98h;
+const f16 s_SmokeLambertSpecularNdotlFloor = 0.08h;
+const f16 s_SmokeLambertSpecularNdotlScale = 0.92h;
+const f16x4 s_SmokeLambertRimTint = f16x4(0.12h, 0.26h, 0.52h, 0.0h);
+const f16 s_SmokeLambertRimRadianceMix = 0.25h;
+const f16 s_SmokeLambertRimNdotlFloor = 0.04h;
+const f16 s_SmokeLambertRimNdotlScale = 0.96h;
+const f16 s_SmokeLambertFrameCueWeight = 0.16h;
+const f16x4 s_SmokeLambertTangentCueColor = f16x4(1.0h, 0.35h, 0.2h, 0.0h);
+const f16x4 s_SmokeLambertBitangentCueColor = f16x4(0.2h, 0.7h, 1.0h, 0.0h);
+const f16x4 s_SmokeLambertBacklightCueColor = f16x4(0.012h, 0.02h, 0.04h, 0.0h);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorHalf NwbSmokeLambertShadeLight(
+    in NwbSceneLight light,
+    in VectorHalf baseColor,
+    in VectorSingle normalVector,
+    in VectorSingle tangentVector,
+    in VectorSingle bitangentVector,
+    in VectorSingle viewVector,
+    in f16 ndotv,
+    in VectorSingle worldPosition
+){
+    VectorSingle lightVector = VectorSingle(0.0f);
+    VectorHalf lightRadiance = VectorHalf(0.0h);
+    NwbSceneResolveLight(light, worldPosition, lightVector, lightRadiance);
+    if(All(VectorHalf(lightRadiance.xyz, 0.0h) <= VectorHalf(0.0h)))
+        return VectorHalf(0.0h);
+
+    const VectorSingle halfVector = NwbSafeNormalize(lightVector + viewVector, lightVector);
+    const f16 ndotl = cast<f16>(Max(Dot(normalVector.xyz, lightVector.xyz), 0.0f));
+    const f16 keyDiffuse = ndotl * ndotl;
+    const f16 rim = Pow(Max(1.0h - ndotv, 0.0h), s_SmokeLambertRimExponent);
+    const f16 halfDotNormal = cast<f16>(Max(Dot(normalVector.xyz, halfVector.xyz), 0.0f));
+    const f16 specular = Pow(halfDotNormal, s_SmokeLambertPrimarySpecularExponent) * s_SmokeLambertPrimarySpecularWeight + Pow(halfDotNormal, s_SmokeLambertSecondarySpecularExponent) * s_SmokeLambertSecondarySpecularWeight;
+    const f16 viewSpecular = Pow(ndotv, s_SmokeLambertViewSpecularExponent) * s_SmokeLambertViewSpecularWeight;
+    const f16 tangentLobe = Pow(cast<f16>(Abs(Dot(tangentVector.xyz, halfVector.xyz))), s_SmokeLambertAnisotropicLobeExponent);
+    const f16 bitangentLobe = Pow(cast<f16>(Abs(Dot(bitangentVector.xyz, halfVector.xyz))), s_SmokeLambertAnisotropicLobeExponent);
+    const f16 backLight = cast<f16>(Max(-Dot(normalVector.xyz, lightVector.xyz), 0.0f));
+
+    const VectorHalf specularTint = Lerp(VectorHalf(s_SmokeLambertSpecularTintNeutral), VectorHalf(s_SmokeLambertSpecularTintWarm), s_SmokeLambertSpecularTintMix);
+    const VectorHalf diffuse = baseColor * lightRadiance * (s_SmokeLambertDiffuseFloor + s_SmokeLambertDiffuseScale * keyDiffuse);
+    const VectorHalf specularColor = lightRadiance * specularTint * (specular * (s_SmokeLambertSpecularNdotlFloor + s_SmokeLambertSpecularNdotlScale * ndotl) + viewSpecular);
+    const VectorHalf rimColor = Lerp(VectorHalf(s_SmokeLambertRimTint), lightRadiance, s_SmokeLambertRimRadianceMix) * (rim * (s_SmokeLambertRimNdotlFloor + s_SmokeLambertRimNdotlScale * ndotl));
+    const VectorHalf frameCue = s_SmokeLambertFrameCueWeight * (VectorHalf(s_SmokeLambertTangentCueColor) * tangentLobe + VectorHalf(s_SmokeLambertBitangentCueColor) * bitangentLobe);
+    const VectorHalf backLightCue = VectorHalf(s_SmokeLambertBacklightCueColor) * backLight;
+
+    return VectorHalf((diffuse + specularColor + rimColor + frameCue + backLightCue).xyz, 0.0h);
+}
+
+VectorHalf NwbSmokeLambertShadeSurface(in NwbBxdfSurface surface, in i32x2u pixel){
+    const VectorSingle normalVector = NwbSafeNormalize(VectorSingle(surface.normal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    const VectorSingle tangentVector = NwbFrameOrthonormalTangent(VectorSingle(0.0f), normalVector);
+    const VectorSingle bitangentVector = NwbSafeNormalize(Cross(normalVector.xyz, tangentVector.xyz), Cross(normalVector.xyz, NwbFrameFallbackTangent(normalVector).xyz));
+    const VectorSingle viewVector = NwbSafeNormalize(VectorSingle(surface.viewVector), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    const f16 ndotv = cast<f16>(Max(Dot(normalVector.xyz, viewVector.xyz), 0.0f));
+
+    const VectorHalf baseColor = VectorHalf(surface.baseColor);
+    const VectorSingle worldPosition = VectorSingle(surface.worldPosition);
+    VectorHalf litColor = baseColor * VectorHalf(surface.indirectIrradiance);
+    const u32 lightCount = NwbDeferredSceneLightCount();
+    for(u32 i = 0u; i < lightCount; ++i){
+        const VectorHalf transmittance = NwbDeferredBxdfLightTransmittance(pixel, i);
+        litColor = litColor + transmittance * NwbSmokeLambertShadeLight(NwbDeferredSceneLight(i), baseColor, normalVector, tangentVector, bitangentVector, viewVector, ndotv, worldPosition);
+    }
+
+    litColor = litColor + NwbDeferredBxdfCausticIrradiance(pixel) * baseColor;
+    return Max(VectorHalf(litColor.xyz, 0.0h), VectorHalf(0.0h));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

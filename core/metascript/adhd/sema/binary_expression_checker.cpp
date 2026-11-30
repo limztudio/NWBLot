@@ -252,6 +252,12 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<const Scoped
                 m_checker.reportError(errors, expr.span, "SIMD arithmetic and bitwise operators require 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
                 ok = false;
             }
+            else if(
+                (expr.op == TokenType::Less || expr.op == TokenType::LessEqual || expr.op == TokenType::Greater || expr.op == TokenType::GreaterEqual)
+                && (SymbolTable::IsSimdRegisterVectorType(lhsType) || SymbolTable::IsSimdRegisterVectorType(rhsType))
+            ){
+                expr.shaderOnlyKind = ShaderOnlyExprKind::VectorBoolOperator;
+            }
         }
         else if(expr.op == TokenType::Equal){
             if(expr.lhs->kind == ExprKind::ThisMember && expr.lhs->text.empty() && !lhsType.empty() && !rhsType.empty() && lhsType != rhsType){

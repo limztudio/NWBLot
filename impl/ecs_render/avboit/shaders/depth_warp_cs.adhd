@@ -1,0 +1,161 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "compute_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderAvboitCoverageMarkerMaskBin2 = 0x55555555u;
+const u32 s_ShaderAvboitCoverageMarkerMaskBin4 = 0x11111111u;
+const u32 s_ShaderAvboitCoverageMarkerMaskBin8 = 0x01010101u;
+const u32 s_ShaderAvboitCoverageMarkerMaskBin16 = 0x00010001u;
+const u32 s_ShaderAvboitCoverageMarkerMaskBin32 = 0x00000001u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbAvboitCoverageWord(in StructuredBuffer<u32, Std430DataLayout> coverageWords, in u32 wordIndex, in u32 virtualSliceCount){
+    const u32 validSliceCount = Min(s_ShaderAvboitCoverageSlicesPerWord, virtualSliceCount - (wordIndex << s_ShaderAvboitCoverageWordShift));
+    return coverageWords[wordIndex] & (~0u >> (s_ShaderAvboitCoverageSlicesPerWord - validSliceCount));
+}
+
+u32 NwbAvboitCoarsenCoverageWord(in u32 initialWord, in u32 compressionShift){
+    u32 coverageWord = initialWord;
+    if(compressionShift > 0u)
+        coverageWord = (coverageWord | (coverageWord >> 1u)) & s_ShaderAvboitCoverageMarkerMaskBin2;
+    if(compressionShift > 1u)
+        coverageWord = (coverageWord | (coverageWord >> 2u)) & s_ShaderAvboitCoverageMarkerMaskBin4;
+    if(compressionShift > 2u)
+        coverageWord = (coverageWord | (coverageWord >> 4u)) & s_ShaderAvboitCoverageMarkerMaskBin8;
+    if(compressionShift > 3u)
+        coverageWord = (coverageWord | (coverageWord >> 8u)) & s_ShaderAvboitCoverageMarkerMaskBin16;
+    if(compressionShift > 4u)
+        coverageWord = (coverageWord | (coverageWord >> 16u)) & s_ShaderAvboitCoverageMarkerMaskBin32;
+    return coverageWord;
+}
+
+u32 NwbAvboitCoarseBinCount(in u32 virtualSliceCount, in u32 compressionShift){
+    u32 remainder = 0u;
+    if((virtualSliceCount & ((1u << compressionShift) - 1u)) != 0u)
+        remainder = 1u;
+    return (virtualSliceCount >> compressionShift) + remainder;
+}
+
+b8 NwbAvboitCoarseBinOccupied(
+    in StructuredBuffer<u32, Std430DataLayout> coverageWords,
+    in u32 virtualSliceCount,
+    in u32 coarseBin,
+    in u32 compressionShift,
+    mut u32 cachedWordIndex,
+    mut u32 cachedCoverageWord
+){
+    const u32 beginSlice = coarseBin << compressionShift;
+    if(compressionShift <= s_ShaderAvboitCoverageWordShift){
+        const u32 wordIndex = beginSlice >> s_ShaderAvboitCoverageWordShift;
+        if(wordIndex != cachedWordIndex){
+            cachedWordIndex = wordIndex;
+            cachedCoverageWord = NwbAvboitCoarsenCoverageWord(NwbAvboitCoverageWord(coverageWords, wordIndex, virtualSliceCount), compressionShift);
+        }
+        return (cachedCoverageWord & (1u << (beginSlice & s_ShaderAvboitCoverageBitMask))) != 0u;
+    }
+
+    const u32 endSlice = beginSlice + Min(1u << compressionShift, virtualSliceCount - beginSlice);
+    const u32 beginWord = beginSlice >> s_ShaderAvboitCoverageWordShift;
+    const u32 endWord = ((endSlice - 1u) >> s_ShaderAvboitCoverageWordShift) + 1u;
+    for(u32 wordIndex = beginWord; wordIndex < endWord; ++wordIndex){
+        if(NwbAvboitCoverageWord(coverageWords, wordIndex, virtualSliceCount) != 0u)
+            return true;
+    }
+    return false;
+}
+
+u32 NwbAvboitCountOccupiedBins(in StructuredBuffer<u32, Std430DataLayout> coverageWords, in u32 virtualSliceCount, in u32 compressionShift){
+    u32 occupiedCount = 0u;
+    if(compressionShift <= s_ShaderAvboitCoverageWordShift){
+        u32 remainder = 0u;
+        if((virtualSliceCount & s_ShaderAvboitCoverageBitMask) != 0u)
+            remainder = 1u;
+        const u32 wordCount = (virtualSliceCount >> s_ShaderAvboitCoverageWordShift) + remainder;
+        for(u32 wordIndex = 0u; wordIndex < wordCount; ++wordIndex)
+            occupiedCount = occupiedCount + cast<u32>(CountSetBits(NwbAvboitCoarsenCoverageWord(NwbAvboitCoverageWord(coverageWords, wordIndex, virtualSliceCount), compressionShift)));
+    }
+    else{
+        const u32 binCount = NwbAvboitCoarseBinCount(virtualSliceCount, compressionShift);
+        u32 cachedWordIndex = s_ShaderAvboitWarpInvalid;
+        u32 cachedCoverageWord = 0u;
+        for(u32 bin = 0u; bin < binCount; ++bin){
+            if(NwbAvboitCoarseBinOccupied(coverageWords, virtualSliceCount, bin, compressionShift, cachedWordIndex, cachedCoverageWord))
+                ++occupiedCount;
+        }
+    }
+    return occupiedCount;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbAvboitDepthWarpMain(){
+    const StructuredBuffer<u32, Std430DataLayout> coverageWords = NwbAvboitCoverageWords();
+    RWStructuredBuffer<u32, Std430DataLayout> depthWarp = NwbAvboitDepthWarpUav();
+    RWStructuredBuffer<u32, Std430DataLayout> control = NwbAvboitControlUav();
+
+    const u32 virtualSliceCount = NwbAvboitVirtualSliceCount();
+    const u32 physicalSliceCount = NwbAvboitPhysicalSliceCount();
+
+    u32 compressionShift = 0u;
+    u32 occupiedCount = NwbAvboitCountOccupiedBins(coverageWords, virtualSliceCount, compressionShift);
+    while(occupiedCount > physicalSliceCount && ((1u << compressionShift) < virtualSliceCount)){
+        ++compressionShift;
+        occupiedCount = NwbAvboitCountOccupiedBins(coverageWords, virtualSliceCount, compressionShift);
+    }
+
+    const u32 binCount = NwbAvboitCoarseBinCount(virtualSliceCount, compressionShift);
+    u32 physicalIndex = 0u;
+    u32 previousPhysicalIndex = 0u;
+    u32 cachedWordIndex = s_ShaderAvboitWarpInvalid;
+    u32 cachedCoverageWord = 0u;
+
+    for(u32 bin = 0u; bin < binCount; ++bin){
+        const b8 occupied = NwbAvboitCoarseBinOccupied(coverageWords, virtualSliceCount, bin, compressionShift, cachedWordIndex, cachedCoverageWord);
+        u32 mappedIndex = previousPhysicalIndex;
+        if(occupied)
+            mappedIndex = Min(physicalIndex, physicalSliceCount - 1u);
+        const u32 beginSlice = bin << compressionShift;
+        const u32 endSlice = beginSlice + Min(1u << compressionShift, virtualSliceCount - beginSlice);
+
+        for(u32 virtualSlice = beginSlice; virtualSlice < endSlice; ++virtualSlice)
+            depthWarp[virtualSlice] = mappedIndex;
+
+        if(occupied){
+            previousPhysicalIndex = mappedIndex;
+            ++physicalIndex;
+        }
+    }
+
+    control[s_ShaderAvboitControlActivePhysicalSlices] = Min(Max(occupiedCount, 1u), physicalSliceCount);
+    control[s_ShaderAvboitControlCompressionShift] = compressionShift;
+    control[s_ShaderAvboitControlVirtualSliceCount] = virtualSliceCount;
+    control[s_ShaderAvboitControlPhysicalSliceCount] = physicalSliceCount;
+    control[s_ShaderAvboitControlLowWidth] = NwbAvboitLowWidth();
+    control[s_ShaderAvboitControlLowHeight] = NwbAvboitLowHeight();
+    control[s_ShaderAvboitControlFullWidth] = NwbAvboitFullWidth();
+    control[s_ShaderAvboitControlFullHeight] = NwbAvboitFullHeight();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderAvboitDepthWarpGroupSizeX, 1, 1)]
+void main(){
+    NwbAvboitDepthWarpMain();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

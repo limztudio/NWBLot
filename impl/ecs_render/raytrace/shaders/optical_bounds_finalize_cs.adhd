@@ -1,0 +1,317 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "optical_bounds_finalize_constants.adhd"
+#include "optical_scene_constants.adhd"
+#include "impl/ecs_render/mesh/shaders/runtime_bounds_constants.adhd"
+#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_OpticalBoundsRuntimeRowBytes = 16u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<OpticalBoundsFinalizePushConstants> g_NwbOpticalBoundsFinalize;
+
+[groupshared] Array<f32x3u, s_ShaderOpticalBoundsFinalizeGroupSize> g_NwbOpticalMinimum;
+[groupshared] Array<f32x3u, s_ShaderOpticalBoundsFinalizeGroupSize> g_NwbOpticalMaximum;
+[groupshared] Array<u32, s_ShaderOpticalBoundsFinalizeGroupSize> g_NwbOpticalInvalid;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbOpticalAdmittedInput(in u32 bits){
+    const u32 magnitude = bits & s_ShaderOpticalBoundsMagnitudeMask;
+    if(magnitude == 0u)
+        return true;
+    const i32 exponent = cast<i32>(magnitude >> s_ShaderOpticalBoundsMantissaBits) - s_ShaderOpticalBoundsExponentBias;
+    return exponent >= s_ShaderOpticalBoundsMinInputExponent && exponent <= s_ShaderOpticalBoundsMaxInputExponent;
+}
+
+u32 NwbOpticalOrderedBits(in u32 bits){
+    if((bits & s_ShaderOpticalBoundsMagnitudeMask) == 0u)
+        return s_ShaderOpticalBoundsSignBit;
+    if((bits & s_ShaderOpticalBoundsSignBit) != 0u)
+        return ~bits;
+    return bits ^ s_ShaderOpticalBoundsSignBit;
+}
+
+i32 NwbOpticalCeilingExponent(in u32 magnitude){
+    const i32 exponent = cast<i32>(magnitude >> s_ShaderOpticalBoundsMantissaBits) - s_ShaderOpticalBoundsExponentBias;
+    if((magnitude & s_ShaderOpticalBoundsFractionMask) != 0u)
+        return exponent + 1;
+    return exponent;
+}
+
+b8 NwbOpticalMagnitudeExponent(in u32x4u row, in u32x3u localMagnitude, mut i32 exponent){
+    exponent = s_ShaderOpticalBoundsZeroExponent;
+    i32 largest = s_ShaderOpticalBoundsZeroExponent;
+    u32 count = 0u;
+    for(u32 lane = 0u; lane < 4u; ++lane){
+        const u32 rowLane = row[lane];
+        if(!NwbOpticalAdmittedInput(rowLane))
+            return false;
+        const u32 coefficient = rowLane & s_ShaderOpticalBoundsMagnitudeMask;
+        u32 coordinate = s_ShaderOpticalBoundsOneBits;
+        if(lane < 3u)
+            coordinate = localMagnitude[lane];
+        if(coefficient != 0u && coordinate != 0u){
+            largest = Max(largest, NwbOpticalCeilingExponent(coefficient) + NwbOpticalCeilingExponent(coordinate));
+            ++count;
+        }
+    }
+    exponent = s_ShaderOpticalBoundsZeroExponent;
+    if(count == 0u)
+        return true;
+    i32 countAdjust = 0;
+    if(count > 2u)
+        countAdjust = 2;
+    else if(count > 1u)
+        countAdjust = 1;
+    exponent = largest + countAdjust;
+    return exponent <= s_ShaderOpticalBoundsMaxMagnitudeExponent;
+}
+
+u32 NwbOpticalFixedBits(in i32 value, in i32 exponent){
+    if(value == 0)
+        return 0u;
+    u32 sign = 0u;
+    u32 magnitude = cast<u32>(value);
+    if(value < 0){
+        sign = s_ShaderOpticalBoundsSignBit;
+        magnitude = cast<u32>(-value);
+    }
+    const i32 highest = cast<i32>(FloorLog2(magnitude));
+    const i32 resultExponent = exponent - s_ShaderOpticalBoundsFixedBits + highest;
+    if(resultExponent < -126)
+        return 0u;
+    u32 significand = 0u;
+    if(highest > 23)
+        significand = magnitude >> (cast<u32>(highest - 23) & 31u);
+    else
+        significand = magnitude << (cast<u32>(23 - highest) & 31u);
+    return sign | (cast<u32>(resultExponent + s_ShaderOpticalBoundsExponentBias) << s_ShaderOpticalBoundsMantissaBits) | (significand & s_ShaderOpticalBoundsFractionMask);
+}
+
+void NwbOpticalMantissaProduct(in u32 a, in u32 b, mut u32 low, mut u32 high){
+    const u32 aLow = a & 0xfffu;
+    const u32 bLow = b & 0xfffu;
+    const u32 aHigh = a >> 12u;
+    const u32 bHigh = b >> 12u;
+    const u32 first = aLow * bLow;
+    const u32 middle = (first >> 12u) + aHigh * bLow + aLow * bHigh;
+    const u32 upper = (middle >> 12u) + aHigh * bHigh;
+    low = (first & 0xfffu) | ((middle & 0xfffu) << 12u) | (upper << 24u);
+    high = upper >> 8u;
+}
+
+u32 NwbOpticalEndpoint(in u32x4u row, in u32x3u localMin, in u32x3u localMax, in i32 exponent, in b8 upper){
+    Array<u32, 4u> point;
+    point[0u] = localMin.x;
+    point[1u] = localMin.y;
+    point[2u] = localMin.z;
+    point[3u] = s_ShaderOpticalBoundsOneBits;
+    for(u32 lane = 0u; lane < 3u; ++lane){
+        if(upper != ((row[lane] & s_ShaderOpticalBoundsSignBit) != 0u))
+            point[lane] = localMax[lane];
+    }
+
+    i32 total = 0;
+    for(u32 lane = 0u; lane < 4u; ++lane){
+        const u32 rowLane = row[lane];
+        const u32 pointLane = point[lane];
+        if((rowLane & s_ShaderOpticalBoundsMagnitudeMask) == 0u || (pointLane & s_ShaderOpticalBoundsMagnitudeMask) == 0u)
+            continue;
+        const u32 a = (rowLane & s_ShaderOpticalBoundsFractionMask) | s_ShaderOpticalBoundsHiddenBit;
+        const u32 b = (pointLane & s_ShaderOpticalBoundsFractionMask) | s_ShaderOpticalBoundsHiddenBit;
+        u32 low = 0u;
+        u32 high = 0u;
+        NwbOpticalMantissaProduct(a, b, low, high);
+        const i32 aExponent = cast<i32>((rowLane & s_ShaderOpticalBoundsMagnitudeMask) >> s_ShaderOpticalBoundsMantissaBits);
+        const i32 bExponent = cast<i32>((pointLane & s_ShaderOpticalBoundsMagnitudeMask) >> s_ShaderOpticalBoundsMantissaBits);
+        const i32 shift = exponent + 2 * (s_ShaderOpticalBoundsExponentBias + cast<i32>(s_ShaderOpticalBoundsMantissaBits)) - s_ShaderOpticalBoundsFixedBits - aExponent - bExponent;
+        if(shift < 64){
+            u32 scaled = 0u;
+            if(shift >= 32)
+                scaled = high >> (cast<u32>(shift - 32) & 31u);
+            else
+                scaled = (low >> (cast<u32>(shift) & 31u)) | (high << (cast<u32>(32 - shift) & 31u));
+            if(((rowLane ^ pointLane) & s_ShaderOpticalBoundsSignBit) != 0u)
+                total -= cast<i32>(scaled);
+            else
+                total += cast<i32>(scaled);
+        }
+    }
+    return NwbOpticalFixedBits(total, exponent);
+}
+
+u32 NwbOpticalExpandedBits(in u32 bits, in i32 exponent, in b8 upper){
+    const i32 marginExponent = Max(exponent - s_ShaderOpticalBoundsRelativeMarginShift, s_ShaderOpticalBoundsMinMarginExponent);
+    const u32 twiceMargin = cast<u32>(marginExponent + 1 + s_ShaderOpticalBoundsExponentBias) << s_ShaderOpticalBoundsMantissaBits;
+    u32 magnitude = bits & s_ShaderOpticalBoundsMagnitudeMask;
+    if(magnitude < twiceMargin){
+        const u32 result = cast<u32>(marginExponent + 2 + s_ShaderOpticalBoundsExponentBias) << s_ShaderOpticalBoundsMantissaBits;
+        if(upper)
+            return result;
+        return result | s_ShaderOpticalBoundsSignBit;
+    }
+    const i32 valueExponent = cast<i32>(magnitude >> s_ShaderOpticalBoundsMantissaBits) - s_ShaderOpticalBoundsExponentBias;
+    const u32 step = 1u << cast<u32>(Max(0, marginExponent - valueExponent + 24));
+    if(upper != ((bits & s_ShaderOpticalBoundsSignBit) != 0u))
+        magnitude += step;
+    else
+        magnitude -= step;
+    return (bits & s_ShaderOpticalBoundsSignBit) | magnitude;
+}
+
+b8 NwbOpticalNormalBounds(in VectorSingle value){
+    const VectorSingle v3 = VectorSingle(value.xyz, 0.0f);
+    for(u32 lane = 0u; lane < 3u; ++lane){
+        const u32 magnitude = AsUInt(v3[lane]) & s_ShaderOpticalBoundsMagnitudeMask;
+        if(magnitude > s_FloatMaxBits)
+            return false;
+        if(magnitude != 0u && magnitude < s_FloatMinNormalBits)
+            return false;
+    }
+    return true;
+}
+
+b8 NwbOpticalTransformRuntimeBounds(in u32 inputOffset, mut VectorSingle boundsMin, mut VectorSingle boundsMax){
+    boundsMin = VectorSingle(0.0f);
+    boundsMax = VectorSingle(0.0f);
+    const ByteAddressBuffer inputs = NwbHeapRawBuffer(g_NwbOpticalBoundsFinalize.runtimeInputsSlot);
+    const u32 localSlot = inputs.Load(inputOffset + s_ShaderOpticalBoundsRuntimeSlotOffset);
+    if(localSlot == s_BindlessInvalidSlot)
+        return false;
+    const ByteAddressBuffer localBounds = NwbHeapRawBuffer(localSlot);
+    if((localBounds.Load(s_RuntimeMeshBoundsFlagsOffset) & s_RuntimeMeshBoundsFlagValid) == 0u)
+        return false;
+    const u32x3u localMin = localBounds.Load3(s_RuntimeMeshBoundsMinOffset);
+    const u32x3u localMax = localBounds.Load3(s_RuntimeMeshBoundsMaxOffset);
+    for(u32 axis = 0u; axis < 3u; ++axis){
+        if(!NwbOpticalAdmittedInput(localMin[axis]) || !NwbOpticalAdmittedInput(localMax[axis]) || NwbOpticalOrderedBits(localMin[axis]) > NwbOpticalOrderedBits(localMax[axis]))
+            return false;
+    }
+    const u32x3u magnitude = u32x3u(
+        Max(localMin.x & s_ShaderOpticalBoundsMagnitudeMask, localMax.x & s_ShaderOpticalBoundsMagnitudeMask),
+        Max(localMin.y & s_ShaderOpticalBoundsMagnitudeMask, localMax.y & s_ShaderOpticalBoundsMagnitudeMask),
+        Max(localMin.z & s_ShaderOpticalBoundsMagnitudeMask, localMax.z & s_ShaderOpticalBoundsMagnitudeMask)
+    );
+    Array<f32, 3u> lower;
+    Array<f32, 3u> upper;
+    for(u32 rowIndex = 0u; rowIndex < 3u; ++rowIndex){
+        const u32x4u row = inputs.Load4(inputOffset + rowIndex * s_OpticalBoundsRuntimeRowBytes);
+        i32 exponent = s_ShaderOpticalBoundsZeroExponent;
+        if(!NwbOpticalMagnitudeExponent(row, magnitude, exponent))
+            return false;
+        lower[rowIndex] = AsFloat(NwbOpticalExpandedBits(NwbOpticalEndpoint(row, localMin, localMax, exponent, false), exponent, false));
+        upper[rowIndex] = AsFloat(NwbOpticalExpandedBits(NwbOpticalEndpoint(row, localMin, localMax, exponent, true), exponent, true));
+    }
+    boundsMin = VectorSingle(lower[0u], lower[1u], lower[2u], 0.0f);
+    boundsMax = VectorSingle(upper[0u], upper[1u], upper[2u], 0.0f);
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderOpticalBoundsFinalizeGroupSize, 1, 1)]
+void main([semantic("SV_GroupThreadID")] in u32x3u groupThreadId){
+    const u32 lane = groupThreadId.x;
+    const ByteAddressBuffer source = NwbHeapRawBuffer(g_NwbOpticalBoundsFinalize.sourceSceneSlot);
+    RWByteAddressBuffer destination = g_NwbHeapStorageBuffers[g_NwbOpticalBoundsFinalize.outputSceneSlot];
+    for(u32 index = lane; index < g_NwbOpticalBoundsFinalize.instanceCount; index += s_ShaderOpticalBoundsFinalizeGroupSize){
+        const u32 offset = s_ShaderRtOpticalSceneHeaderBytes + index * s_ShaderRtOpticalInstanceBytes;
+        destination.Store4(offset, source.Load4(offset));
+    }
+    DeviceMemoryBarrierWithGroupSync();
+
+    const f32 largest = s_FloatMax;
+    VectorSingle minimum = VectorSingle(largest, largest, largest, 0.0f);
+    VectorSingle maximum = VectorSingle(-largest, -largest, -largest, 0.0f);
+    u32 invalid = 0u;
+    if(g_NwbOpticalBoundsFinalize.staticBoundsComplete == 0u)
+        invalid = 1u;
+    const u32 transparentCount = source.Load(s_ShaderRtOpticalSceneTransparentCountOffset);
+    if(g_NwbOpticalBoundsFinalize.runtimeCount > transparentCount || transparentCount > g_NwbOpticalBoundsFinalize.instanceCount)
+        invalid = 1u;
+    if(lane == 0u && transparentCount > g_NwbOpticalBoundsFinalize.runtimeCount){
+        minimum = VectorSingle(AsFloat(source.Load3(s_ShaderRtOpticalSceneBoundsMinOffset)), 0.0f);
+        maximum = VectorSingle(AsFloat(source.Load3(s_ShaderRtOpticalSceneBoundsMaxOffset)), 0.0f);
+        if(!NwbOpticalNormalBounds(minimum) || !NwbOpticalNormalBounds(maximum) || Any(minimum > maximum))
+            invalid = 1u;
+    }
+    const ByteAddressBuffer inputs = NwbHeapRawBuffer(g_NwbOpticalBoundsFinalize.runtimeInputsSlot);
+    for(u32 index = lane; index < g_NwbOpticalBoundsFinalize.runtimeCount; index += s_ShaderOpticalBoundsFinalizeGroupSize){
+        const u32 inputOffset = index * s_ShaderOpticalBoundsRuntimeInputBytes;
+        const u32 instanceIndex = inputs.Load(inputOffset + s_ShaderOpticalBoundsRuntimeInstanceOffset);
+        if(instanceIndex >= g_NwbOpticalBoundsFinalize.instanceCount){
+            invalid = 1u;
+            continue;
+        }
+        const u32 flagOffset = s_ShaderRtOpticalSceneHeaderBytes + instanceIndex * s_ShaderRtOpticalInstanceBytes + s_ShaderRtOpticalInstanceFlagsOffset;
+        u32 flags = source.Load(flagOffset) & ~s_ShaderRtOpticalInstanceFlagBoundsValid;
+        VectorSingle boundsMin = VectorSingle(0.0f);
+        VectorSingle boundsMax = VectorSingle(0.0f);
+        const b8 valid = (flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u && NwbOpticalTransformRuntimeBounds(inputOffset, boundsMin, boundsMax);
+        if(valid){
+            minimum = Min(minimum, boundsMin);
+            maximum = Max(maximum, boundsMax);
+            flags |= s_ShaderRtOpticalInstanceFlagBoundsValid;
+        }
+        else{
+            invalid = 1u;
+        }
+        destination.Store(flagOffset, flags);
+    }
+    g_NwbOpticalMinimum[lane] = minimum.xyz;
+    g_NwbOpticalMaximum[lane] = maximum.xyz;
+    g_NwbOpticalInvalid[lane] = invalid;
+    GroupMemoryBarrierWithGroupSync();
+
+    for(u32 stride = s_ShaderOpticalBoundsFinalizeGroupSize >> 1u; stride != 0u; stride >>= 1u){
+        if(lane < stride){
+            const VectorSingle aMin = VectorSingle(g_NwbOpticalMinimum[lane], 0.0f);
+            const VectorSingle bMin = VectorSingle(g_NwbOpticalMinimum[lane + stride], 0.0f);
+            g_NwbOpticalMinimum[lane] = Min(aMin, bMin).xyz;
+
+            const VectorSingle aMax = VectorSingle(g_NwbOpticalMaximum[lane], 0.0f);
+            const VectorSingle bMax = VectorSingle(g_NwbOpticalMaximum[lane + stride], 0.0f);
+            g_NwbOpticalMaximum[lane] = Max(aMax, bMax).xyz;
+
+            g_NwbOpticalInvalid[lane] |= g_NwbOpticalInvalid[lane + stride];
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+
+    if(lane == 0u){
+        const b8 complete = g_NwbOpticalInvalid[0u] == 0u;
+        f32x3u finalMin = f32x3u(0.0f);
+        f32x3u finalMax = f32x3u(0.0f);
+        if(complete && transparentCount != 0u){
+            finalMin = g_NwbOpticalMinimum[0u];
+            finalMax = g_NwbOpticalMaximum[0u];
+        }
+        u32 flags = source.Load(s_ShaderRtOpticalSceneFlagsOffset) & ~s_ShaderRtOpticalSceneFlagBoundsValid;
+        if(complete)
+            flags |= s_ShaderRtOpticalSceneFlagBoundsValid;
+        const u32x3u finalMinBits = AsUInt(finalMin);
+        const u32x3u finalMaxBits = AsUInt(finalMax);
+        destination.Store4(s_ShaderRtOpticalSceneBoundsMinOffset, u32x4(finalMinBits.x, finalMinBits.y, finalMinBits.z, transparentCount));
+        destination.Store4(s_ShaderRtOpticalSceneBoundsMaxOffset, u32x4(finalMaxBits.x, finalMaxBits.y, finalMaxBits.z, flags));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

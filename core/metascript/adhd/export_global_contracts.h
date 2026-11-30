@@ -5,6 +5,7 @@
 NWB_ADHD_EXPORT_FILE_CONVENTION(AdhdExtension,            ".adhd")
 NWB_ADHD_EXPORT_FILE_CONVENTION(GeneratedHeaderSuffix,    ".adhd.h")
 NWB_ADHD_EXPORT_FILE_CONVENTION(GeneratedSourceSuffix,    ".adhd.cpp")
+NWB_ADHD_EXPORT_FILE_CONVENTION(GeneratedSlangSuffix,     ".adhd.slangi")
 NWB_ADHD_EXPORT_FILE_CONVENTION(DefaultRootNamespace,     "NWB")
 NWB_ADHD_EXPORT_FILE_CONVENTION(EngineNamespaceHeader,    "<engine_namespace.h>")
 NWB_ADHD_EXPORT_FILE_CONVENTION(FallbackModuleStem,       "module")

@@ -4,7 +4,6 @@
 
 #include <impl/assets_graphics/cook_types.adhd>
 #include <impl/assets_graphics/cook_shader_plan_and_validation.adhd>
-#include <impl/assets_graphics/mesh_subsystem.adhd>
 #include <impl/assets_material/cook.adhd>
 #include <impl/assets_material/material_avboit_shader_generator.adhd>
 #include <impl/assets_csg/shape_module_writer.adhd>
@@ -21,17 +20,13 @@
 const StringView s_CsgShapeOwnerKindLabel = "CSG shape";
 const StringView s_CsgShapeEvalFieldLabel = "eval";
 const StringView s_MaterialOwnerKindLabel = "material";
-const StringView s_MeshSubsystemNonStandaloneKindLabel = "mesh_subsystem";
-const StringView s_IncludeNonStandaloneKindLabel = "include";
-const StringView s_ShaderNonStandaloneKindLabel = "shader";
-const StringView s_ShaderFirstTokenSuffixLabel = "_shader";
+const Name s_SharedMeshShaderAssetName = "impl/ecs_render/mesh/shaders/shared_ms";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 class GraphicsVolumeMetadata{
-    public IncludeMetadataMap includeMetadata;
     public ShaderEntryVector shaderEntries;
     public Vector<MaterialBindEntry> materialBindEntries;
     public Vector<CsgShapeCookEntry> csgShapeEntries;
@@ -40,7 +35,7 @@ class GraphicsVolumeMetadata{
 
     [owner_result]
     private Expected<PreparedShaderPlan> buildPlan(in CookResolvedPaths paths, in Path bindRoot, in Path csgRoot, in Path bxdfRoot, in Path shadowRoot, in Span<MaterialCookEntry> materials){
-        return PrepareShaderEntriesForCook(paths, bindRoot, csgRoot, bxdfRoot, shadowRoot, this.includeMetadata, this.materialBindEntries, materials, this.shaderEntries);
+        return PrepareShaderEntriesForCook(paths, bindRoot, csgRoot, bxdfRoot, shadowRoot, this.materialBindEntries, materials, this.shaderEntries);
     }
 
     public b8 prepareShaders(in CookResolvedPaths paths, in Path bindRoot, in Path csgRoot, in Path bxdfRoot, in Path shadowRoot, in Span<MaterialCookEntry> materials){
@@ -169,42 +164,6 @@ b8 AppendUniqueShaderEntry(in Path file, mut ShaderCookEntry entry, mut Graphics
 }
 
 AssetMetadataParseResult ParseGraphicsDocumentMetadata(mut AssetDocumentMetadataParseContext context){
-    if(ShaderTypeFromAssetType(context.assetType) != ShaderType::Invalid){
-        mut GraphicsVolumeMetadata metadata = GetCookMetadata<GraphicsVolumeMetadata>(s_GraphicsVolumeMetadataExtensionName, context.parsedMetadata);
-        Expected<ShaderCookEntry> parsed = ReadShaderMetadata(context.discoveredNwbFile.filePath, context.doc);
-        if(!parsed.has_value())
-            return AssetMetadataParseResult::Error;
-        const Expected<String> name = DeriveAssetVirtualPathText(context.discoveredNwbFile.assetRoot, context.discoveredNwbFile.virtualRoot.view(), Path(StringView(parsed.value().source)));
-        if(!name.has_value())
-            return AssetMetadataParseResult::Error;
-        parsed.value().name.assign(StringView(name.value()));
-        const Path file(context.discoveredNwbFile.filePath);
-        if(!AppendUniqueShaderEntry(file, parsed.value(), metadata))
-            return AssetMetadataParseResult::Error;
-        return AssetMetadataParseResult::Parsed;
-    }
-    if(context.assetType == s_IncludeAssetTypeName){
-        mut GraphicsVolumeMetadata metadata = GetCookMetadata<GraphicsVolumeMetadata>(s_GraphicsVolumeMetadataExtensionName, context.parsedMetadata);
-        const Expected<ShaderIncludeEntry> parsed = ReadShaderIncludeMetadata(context.discoveredNwbFile.filePath, context.doc);
-        if(!parsed.has_value())
-            return AssetMetadataParseResult::Error;
-        if(!parsed.value().source.empty()){
-            const Expected<Path, ErrorCode> absolute = AbsolutePath(Path(StringView(parsed.value().source)));
-            if(!absolute.has_value()){
-                error("GraphicsCook: failed to resolve include source '{}' from meta '{}': {}", parsed.value().source, context.discoveredNwbFile.filePath, ErrorCodeMessage(absolute.error()));
-                return AssetMetadataParseResult::Error;
-            }
-            const Path path = absolute.value().lexicallyNormal();
-            const String key = NativePathComparisonKey(path);
-            if(metadata.includeMetadata.contains(key)){
-                error("GraphicsCook: duplicate include metadata for source '{}'", path);
-                return AssetMetadataParseResult::Error;
-            }
-            mut ShaderIncludeEntry target = GetOrCreateTextRecord<ShaderIncludeEntry>(metadata.includeMetadata, key);
-            target = parsed.value();
-        }
-        return AssetMetadataParseResult::Parsed;
-    }
     if(context.assetType == CsgShape::AssetTypeName()){
         mut GraphicsVolumeMetadata metadata = GetCookMetadata<GraphicsVolumeMetadata>(s_GraphicsVolumeMetadataExtensionName, context.parsedMetadata);
         if(!AppendParsedValue<CsgShapeCookEntry>(metadata.csgShapeEntries, ParseCsgShapeCookMetadata(context.discoveredNwbFile.filePath, context.doc)))
@@ -253,14 +212,11 @@ b8 ReadOrCompileShaderVariant(in PreparedShaderEntry prepared, in StringView var
     request.entryPoint = entry.entryPoint;
     request.variantName = variant;
     request.defines = arguments;
-    request.externallyPlannedMacroIncludes = s_ExternallyPlannedMacroIncludes;
     request.sourcePath = prepared.sourcePath;
     request.outputPath = cachePath;
     request.optimizationLevel = entry.optimizationLevel;
     request.rayQuery = entry.rayQuery;
-    request.compilerInputsHaveBom = prepared.compilerInputsHaveBom;
     request.includeDirectories = prepared.includeDirectories;
-    request.dependencies = prepared.dependencies;
     return CompileSlangShaderVariant(request, bytecode);
 }
 
@@ -389,8 +345,6 @@ b8 AppendGeneratedShaderEntries(in Vector<GeneratedMaterialPixelShader> list, mu
         entry.source.assign(StringView(shader.source));
         entry.stage = ArchiveStageTextFromShaderType(ShaderType::PixelStage);
         entry.archiveStage = entry.stage;
-        AppendArenaElement<String>(entry.includeRoots);
-        entry.includeRoots[0u].assign(s_EngineGraphicsIncludeRoot);
         entry.emitMeshComputeShadow = false;
         if(!AppendUniqueShaderEntry(Path(), entry, metadata))
             return false;
@@ -424,13 +378,7 @@ b8 PrepareGraphicsMaterials(mut CookVolumePrepareContext context, mut GraphicsVo
     const Expected<Path> shadowRoot = EmitShadowSurfaceDispatch(context.resolvedPaths.cacheDirectory, context.configurationSafeName, metadata.materialBindEntries, materials);
     if(!shadowRoot.has_value())
         return false;
-    Name sharedMesh = s_NameNone;
-    if(CookBucketSize(context.parsedMetadata, MeshSubsystem::AssetTypeName()) > 0u && !VisitCookEntries<SubsystemCookEntry<MeshSubsystem>>(context.parsedMetadata, MeshSubsystem::AssetTypeName(),
-        lambda[mut sharedMesh](mut Span<SubsystemCookEntry<MeshSubsystem>> entries) -> b8{
-        sharedMesh = entries[0u].asset.sharedMs.name();
-        return true;
-    }))
-        return false;
+    const Name sharedMesh = s_SharedMeshShaderAssetName;
     const Expected<Vector<GeneratedMaterialPixelShader>> surface = EmitMaterialPassPixelShaders(context.resolvedPaths.cacheDirectory, context.configurationSafeName, sharedMesh, MaterialPixelPass::Surface, materials);
     if(!surface.has_value())
         return false;
@@ -459,10 +407,12 @@ b8 PrepareGraphicsMaterials(mut CookVolumePrepareContext context, mut GraphicsVo
 }
 
 b8 PrepareGraphicsVolumeAssets(mut CookVolumePrepareContext context){
-    if(ShouldSkipGraphicsVolumePreparation(HasCookMetadata<GraphicsVolumeMetadata>(s_GraphicsVolumeMetadataExtensionName, context.parsedMetadata), CookBucketSize(context.parsedMetadata, Material::AssetTypeName())))
+    const b8 hasSelectedGraphics = HasCookMetadata<GraphicsVolumeMetadata>(s_GraphicsVolumeMetadataExtensionName, context.parsedMetadata)
+        || !context.resolvedPaths.shaderSources.empty();
+    if(ShouldSkipGraphicsVolumePreparation(hasSelectedGraphics, CookBucketSize(context.parsedMetadata, Material::AssetTypeName())))
         return true;
-    mut GraphicsVolumeMetadata metadata = GetCookMetadata<GraphicsVolumeMetadata>(s_GraphicsVolumeMetadataExtensionName, context.parsedMetadata);
-    if(!VisitCookFiles(context, s_MaterialBindSourceExtensionText, lambda[mut metadata](in DiscoveredNwbFile file) -> b8{
+    Vector<MaterialBindEntry> discoveredBinds;
+    if(!VisitCookFiles(context, s_MaterialBindSourceExtensionText, lambda[mut discoveredBinds](in DiscoveredNwbFile file) -> b8{
         Expected<MaterialBindEntry> parsed = ParseMaterialBindSource(file.filePath);
         if(!parsed.has_value())
             return false;
@@ -470,19 +420,28 @@ b8 PrepareGraphicsVolumeAssets(mut CookVolumePrepareContext context){
         if(!name.has_value())
             return false;
         parsed.value().virtualPath.assign(StringView(name.value()));
-        return AppendParsedValue<MaterialBindEntry>(metadata.materialBindEntries, parsed);
-    }) || !AssignCsgShapeCookIds(metadata.csgShapeEntries))
+        return AppendParsedValue<MaterialBindEntry>(discoveredBinds, parsed);
+    }))
+        return false;
+    mut GraphicsVolumeMetadata metadata = GetCookMetadata<GraphicsVolumeMetadata>(s_GraphicsVolumeMetadataExtensionName, context.parsedMetadata);
+    metadata.materialBindEntries.reserve(metadata.materialBindEntries.size() + discoveredBinds.size());
+    for(mut MaterialBindEntry bindEntry : discoveredBinds)
+        AppendOwned<MaterialBindEntry>(metadata.materialBindEntries, bindEntry);
+    Vector<ShaderCookEntry> extractedShaders;
+    for(in auto rawShaderPath : context.resolvedPaths.shaderSources){
+        const Path shaderPath(rawShaderPath);
+        if(!ExtractAdhdShaderCookEntries(shaderPath, context.resolvedPaths.repoRoot, extractedShaders))
+            return false;
+        for(mut ShaderCookEntry shaderEntry : extractedShaders){
+            if(!AppendUniqueShaderEntry(shaderPath, shaderEntry, metadata))
+                return false;
+        }
+    }
+    if(!AssignCsgShapeCookIds(metadata.csgShapeEntries))
         return false;
     return VisitCookEntries<MaterialCookEntry>(context.parsedMetadata, Material::AssetTypeName(), lambda[mut context, mut metadata](mut Span<MaterialCookEntry> entries) -> b8{
         return PrepareGraphicsMaterials(context, metadata, entries);
     });
-}
-
-void RegisterGraphicsCookKinds(){
-    RegisterNonStandaloneAssetType(MeshSubsystem::AssetTypeName(), s_MeshSubsystemNonStandaloneKindLabel);
-    RegisterNonStandaloneAssetType(s_IncludeAssetTypeName, s_IncludeNonStandaloneKindLabel);
-    RegisterNonStandaloneAssetType(s_ShaderNonStandaloneAssetTypeName, s_ShaderNonStandaloneKindLabel);
-    RegisterNonStandaloneFirstTokenSuffix(s_ShaderFirstTokenSuffixLabel);
 }
 
 

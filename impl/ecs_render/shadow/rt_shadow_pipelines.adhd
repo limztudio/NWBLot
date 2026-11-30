@@ -2,29 +2,20 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/shadow/shaders/sw_binding_slots.adhd>
+#include <impl/ecs_render/shadow/shaders/shadow_resolve_binding_slots.adhd>
 #include <impl/assets_graphics/shadow_subsystem.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/shadow/shadow_pipeline_set.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_state.adhd>
+#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets/graphics/shadow/sw_binding_slots.h>"), cpp_name("NWB_SW_SHADOW_EDGE_COUNTER_SIZE")]
-extern const u32 s_ShaderSwEdgeCounterSize;
-
-[cpp_header("<impl/assets/graphics/shadow/sw_binding_slots.h>"), cpp_name("NWB_SW_SHADOW_INDIRECT_ARGS_WORD_COUNT")]
-extern const u32 s_ShaderSwIndirectArgsWordCount;
-
-[cpp_header("<impl/assets/graphics/shadow/shadow_resolve_binding_slots.h>"), cpp_name("NWB_SHADOW_RESOLVE_STAGE_WAVELET")]
-extern const u32 s_ShaderResolveWavelet;
-
-[cpp_header("<impl/assets/graphics/shadow/shadow_resolve_binding_slots.h>"), cpp_name("NWB_SHADOW_RESOLVE_STAGE_UPSAMPLE")]
-extern const u32 s_ShaderResolveUpsample;
-
-static_assert(s_ShaderResolveWavelet == 1u && s_ShaderResolveUpsample == 2u);
+static_assert(s_ShaderShadowResolveStageWavelet == 1u && s_ShaderShadowResolveStageUpsample == 2u);
 static_assert(size_of<ShadowRqSoftPushConstants>() >= size_of<ShadowRqPushConstants>());
 
 
@@ -62,7 +53,7 @@ b8 CanPrepareSoftCombinedResolvePipelines(in b8 softShadowReady, in b8 softTrans
 
 b8 EnsureShadowResolveStage(
     in BindingLayoutHandle layout,
-    in Func<64u, AssetRef<ComputeShader>(in ShadowSubsystem)> selector,
+    in AssetRef<ComputeShader> shaderRef,
     mut RendererShaderSystem shaders,
     mut Device device,
     in StringView variant,
@@ -71,7 +62,7 @@ b8 EnsureShadowResolveStage(
 ){
     if(stage.m_pipeline.valid())
         return true;
-    if(!shaders.loadShader<ComputeShader, ShadowSubsystem>(selector, variant, debugScope, stage.m_shader))
+    if(!shaders.loadShader<ComputeShader, ShadowSubsystem>(shaderRef, variant, debugScope, stage.m_shader))
         return false;
     const Expected<ComputePipelineHandle> pipeline = CreateHeapComputePipeline(device, stage.m_shader, layout, false);
     if(!pipeline.has_value()){
@@ -84,13 +75,13 @@ b8 EnsureShadowResolveStage(
 
 b8 EnsureResolveChannel(
     in BindingLayoutHandle layout,
-    in Func<64u, AssetRef<ComputeShader>(in ShadowSubsystem)> selector,
+    in AssetRef<ComputeShader> shaderRef,
     mut RendererShaderSystem shaders,
     mut Device device,
     mut SoftShadowResolveChannelState channel
 ){
-    if(EnsureShadowResolveStage(layout, selector, shaders, device, s_ShadowResolveWaveletVariant, s_SoftShadowResolveShaderScope, channel.m_wavelet)
-        && EnsureShadowResolveStage(layout, selector, shaders, device, s_ShadowResolveUpsampleVariant, s_SoftShadowResolveShaderScope, channel.m_upsample))
+    if(EnsureShadowResolveStage(layout, shaderRef, shaders, device, s_ShadowResolveWaveletVariant, s_SoftShadowResolveShaderScope, channel.m_wavelet)
+        && EnsureShadowResolveStage(layout, shaderRef, shaders, device, s_ShadowResolveUpsampleVariant, s_SoftShadowResolveShaderScope, channel.m_upsample))
         return true;
     error("RendererSystem: failed to create specialized shadow resolve pipeline");
     channel.m_failed = true;
@@ -100,7 +91,7 @@ b8 EnsureResolveChannel(
 b8 EnsurePushConstantShadowPipeline(
     mut GraphicsRuntime graphics,
     mut RendererShaderSystem shaderSystem,
-    in Func<64u, AssetRef<ComputeShader>(in ShadowSubsystem)> selector,
+    in AssetRef<ComputeShader> shaderRef,
     in Name debugScope,
     in u32 pushConstantBytes,
     mut BindingLayoutHandle inOutLayout,
@@ -116,7 +107,7 @@ b8 EnsurePushConstantShadowPipeline(
     if(!EnsurePushConstantComputePipeline<ShadowSubsystem>(
         graphics.getDevice(),
         shaderSystem,
-        selector,
+        shaderRef,
         s_ShaderArchiveDefaultVariant,
         debugScope,
         pushConstantBytes,
@@ -134,7 +125,7 @@ b8 EnsurePushConstantShadowPipeline(
 b8 EnsureRayQueryShadowPipeline(
     mut GraphicsRuntime graphics,
     mut RendererShaderSystem shaderSystem,
-    in Func<64u, AssetRef<ComputeShader>(in ShadowSubsystem)> selector,
+    in AssetRef<ComputeShader> shaderRef,
     in Name debugName,
     in b8 createBindingLayout,
     in StringView tlasHeapError,
@@ -175,7 +166,7 @@ b8 EnsureRayQueryShadowPipeline(
         return false;
     }
 
-    if(!shaderSystem.loadShader<ComputeShader, ShadowSubsystem>(selector, s_ShaderArchiveDefaultVariant, debugName, outShader)){
+    if(!shaderSystem.loadShader<ComputeShader, ShadowSubsystem>(shaderRef, s_ShaderArchiveDefaultVariant, debugName, outShader)){
         error("{}", pipelineFailError);
         outFailed = true;
         return false;
@@ -198,13 +189,13 @@ b8 EnsureSwShadowPassPipeline(
     in BindingLayoutHandle bindingLayout,
     mut ShaderHandle shader,
     mut ComputePipelineHandle pipeline,
-    in Func<64u, AssetRef<ComputeShader>(in ShadowSubsystem)> selector,
+    in AssetRef<ComputeShader> shaderRef,
     in Name debugLabel
 ){
     if(pipeline.valid())
         return true;
 
-    if(!shaderSystem.loadShader<ComputeShader, ShadowSubsystem>(selector, s_ShaderArchiveDefaultVariant, debugLabel, shader))
+    if(!shaderSystem.loadShader<ComputeShader, ShadowSubsystem>(shaderRef, s_ShaderArchiveDefaultVariant, debugLabel, shader))
         return false;
     const Expected<ComputePipelineHandle> createdPipeline = CreateHeapComputePipeline(graphics.getDevice(), shader, bindingLayout, false);
     if(!createdPipeline.has_value()){
@@ -221,7 +212,7 @@ b8 ShadowPipelineSet::ensureShadowPipeline(){
     return EnsureRayQueryShadowPipeline(
         this.m_graphics,
         this.m_shaderSystem,
-        lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.shadowRayqueryCs; },
+        s_ShadowRayqueryCsShader,
         s_ShadowRayQueryShaderDebugName,
         true,
         "RendererSystem: RayQuery shadows require the descriptor-buffer TLAS heap layout",
@@ -238,7 +229,7 @@ b8 ShadowPipelineSet::ensureShadowSoftPipeline(){
     return EnsureRayQueryShadowPipeline(
         this.m_graphics,
         this.m_shaderSystem,
-        lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.shadowRayquerySoftCs; },
+        s_ShadowRayquerySoftCsShader,
         s_ShadowRayQuerySoftShaderDebugName,
         false,
         "RendererSystem: soft RayQuery shadows require the descriptor-buffer TLAS heap layout",
@@ -324,19 +315,19 @@ b8 ShadowPipelineSet::ensureSwShadowPipeline(){
 
     const b8 passesReady =
         EnsureSwShadowPassPipeline(this.m_shaderSystem, this.m_graphics, this.m_shadow.m_swShadowBindingLayout, this.m_shadow.m_swShadowOpaquePrepassShader, this.m_shadow.m_swShadowOpaquePrepassPipeline,
-            lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.swShadowOpaquePrepassCs; }, "ECSRender_SwShadowOpaquePrepass")
+            s_SwShadowOpaquePrepassCsShader, "ECSRender_SwShadowOpaquePrepass")
         && EnsureSwShadowPassPipeline(this.m_shaderSystem, this.m_graphics, this.m_shadow.m_swShadowBindingLayout, this.m_shadow.m_swShadowSoftOpaqueShader, this.m_shadow.m_swShadowSoftOpaquePipeline,
-            lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.swShadowSoftOpaqueCs; }, "ECSRender_SwShadowSoftOpaque")
+            s_SwShadowSoftOpaqueCsShader, "ECSRender_SwShadowSoftOpaque")
         && EnsureSwShadowPassPipeline(this.m_shaderSystem, this.m_graphics, this.m_shadow.m_swShadowBindingLayout, this.m_shadow.m_swShadowTransparentCoarseShader, this.m_shadow.m_swShadowTransparentCoarsePipeline,
-            lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.swShadowTransparentCoarseCs; }, "ECSRender_SwShadowTransparentCoarse")
+            s_SwShadowTransparentCoarseCsShader, "ECSRender_SwShadowTransparentCoarse")
         && EnsureSwShadowPassPipeline(this.m_shaderSystem, this.m_graphics, this.m_shadow.m_swShadowBindingLayout, this.m_shadow.m_swShadowTransparentResolveShader, this.m_shadow.m_swShadowTransparentResolvePipeline,
-            lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.swShadowTransparentResolveCs; }, "ECSRender_SwShadowTransparentResolve")
+            s_SwShadowTransparentResolveCsShader, "ECSRender_SwShadowTransparentResolve")
         && EnsureSwShadowPassPipeline(this.m_shaderSystem, this.m_graphics, this.m_shadow.m_swShadowBindingLayout, this.m_shadow.m_swShadowTransparentClassifyShader, this.m_shadow.m_swShadowTransparentClassifyPipeline,
-            lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.swShadowTransparentClassifyCs; }, "ECSRender_SwShadowTransparentClassify")
+            s_SwShadowTransparentClassifyCsShader, "ECSRender_SwShadowTransparentClassify")
         && EnsureSwShadowPassPipeline(this.m_shaderSystem, this.m_graphics, this.m_shadow.m_swShadowBindingLayout, this.m_shadow.m_swShadowTransparentBuildArgsShader, this.m_shadow.m_swShadowTransparentBuildArgsPipeline,
-            lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.swShadowTransparentBuildargsCs; }, "ECSRender_SwShadowTransparentBuildArgs")
+            s_SwShadowTransparentBuildargsCsShader, "ECSRender_SwShadowTransparentBuildArgs")
         && EnsureSwShadowPassPipeline(this.m_shaderSystem, this.m_graphics, this.m_shadow.m_swShadowBindingLayout, this.m_shadow.m_swShadowTransparentIndirectShader, this.m_shadow.m_swShadowTransparentIndirectPipeline,
-            lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.swShadowTransparentIndirectCs; }, "ECSRender_SwShadowTransparentIndirect")
+            s_SwShadowTransparentIndirectCsShader, "ECSRender_SwShadowTransparentIndirect")
         && this.ensureSoftwareTransparentSamplingPipeline()
     ;
     if(!passesReady){
@@ -360,14 +351,14 @@ b8 ShadowPipelineSet::ensureSoftShadowResolvePipeline(){
         resolve.m_scalar.m_failed = true;
         return false;
     }
-    return EnsureResolveChannel(resolve.m_bindingLayout, lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.shadowResolveCs; }, this.m_shaderSystem, device, resolve.m_scalar);
+    return EnsureResolveChannel(resolve.m_bindingLayout, s_ShadowResolveCsShader, this.m_shaderSystem, device, resolve.m_scalar);
 }
 
 b8 ShadowPipelineSet::ensureShadowGeometryDownsamplePipeline(){
     return EnsurePushConstantShadowPipeline(
         this.m_graphics,
         this.m_shaderSystem,
-        lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.shadowGeometryDownsampleCs; },
+        s_ShadowGeometryDownsampleCsShader,
         s_ShadowGeometryDownsampleShaderScope,
         sizeof(ShadowGeometryDownsamplePushConstants),
         this.m_softShadow.m_shadowGeometryDownsampleBindingLayout,
@@ -387,14 +378,14 @@ b8 ShadowPipelineSet::ensureSoftTransparentResolvePipeline(){
     mut Device device = this.m_graphics.getDevice();
     if(!device.getDescriptorHeap().isInitialized())
         return false;
-    return EnsureResolveChannel(resolve.m_bindingLayout, lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.shadowResolveRgbCs; }, this.m_shaderSystem, device, resolve.m_rgb);
+    return EnsureResolveChannel(resolve.m_bindingLayout, s_ShadowResolveRgbCsShader, this.m_shaderSystem, device, resolve.m_rgb);
 }
 
 b8 ShadowPipelineSet::ensureShadowReprojectMergePipeline(){
     return EnsurePushConstantShadowPipeline(
         this.m_graphics,
         this.m_shaderSystem,
-        lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.shadowReprojectMergeCs; },
+        s_ShadowReprojectMergeCsShader,
         s_SoftShadowReprojectMergeShaderScope,
         sizeof(ShadowReprojectMergePushConstants),
         this.m_softShadow.m_shadowReprojectMergeBindingLayout,
@@ -427,7 +418,7 @@ b8 ShadowPipelineSet::ensureSoftwareTransparentSamplingPipeline(){
         if(!EnsurePushConstantComputePipeline<ShadowSubsystem>(
             device,
             this.m_shaderSystem,
-            lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.swShadowTransparentSoftCs; },
+            s_SwShadowTransparentSoftCsShader,
             variants[index],
             s_SoftwareShadowShaderScope,
             sizeof(SoftwareTransparentSamplingPush),
@@ -449,7 +440,7 @@ b8 ShadowPipelineSet::ensureSoftCombinedUpsamplePipeline(){
         return false;
     if(!EnsureShadowResolveStage(
         resolve.m_bindingLayout,
-        lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.shadowResolveCombinedCs; },
+        s_ShadowResolveCombinedCsShader,
         this.m_shaderSystem,
         this.m_graphics.getDevice(),
         s_ShaderArchiveDefaultVariant,
@@ -467,7 +458,7 @@ b8 ShadowPipelineSet::ensureSoftCombinedWaveletPipeline(){
     return EnsurePushConstantShadowPipeline(
         this.m_graphics,
         this.m_shaderSystem,
-        lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.shadowResolveWaveletCombinedCs; },
+        s_ShadowResolveWaveletCombinedCsShader,
         s_CombinedShadowWaveletShaderScope,
         sizeof(ShadowCombinedWaveletPushConstants),
         resolve.m_combinedWaveletBindingLayout,
@@ -482,7 +473,7 @@ b8 ShadowPipelineSet::ensureSoftCombinedTemporalPipeline(){
     return EnsurePushConstantShadowPipeline(
         this.m_graphics,
         this.m_shaderSystem,
-        lambda[](in ShadowSubsystem s) -> AssetRef<ComputeShader>{ return s.shadowReprojectMergeCombinedCs; },
+        s_ShadowReprojectMergeCombinedCsShader,
         s_CombinedShadowTemporalShaderScope,
         sizeof(ShadowCombinedTemporalPushConstants),
         resolve.m_combinedTemporalBindingLayout,

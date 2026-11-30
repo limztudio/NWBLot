@@ -1,0 +1,51 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/cook_constants.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::AdhdExtractedShaderDefine")]
+extern class AdhdExtractedShaderDefine{
+    String name;
+    Vector<String> values;
+};
+
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::AdhdExtractedShaderEntry")]
+extern class AdhdExtractedShaderEntry{
+    String name;
+    String archiveStage;
+    String entryPoint;
+    String sourcePath;
+    ShaderOptimizationLevel optimizationLevel;
+    b8 rayQuery;
+    b8 emitMeshComputeShadow;
+    Vector<AdhdExtractedShaderDefine> defines;
+};
+
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::AdhdShaderCompilerVersionTag")]
+extern StringView AdhdShaderCompilerVersionTag();
+
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ExtractAdhdShaderMetadata")]
+extern b8 ExtractAdhdShaderMetadata(
+    in Path sourcePath,
+    in Path repoRoot,
+    mut Vector<AdhdExtractedShaderEntry> outEntries,
+    mut String outErrorMessage
+);
+
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::CompileAdhdShaderToSlang")]
+extern b8 CompileAdhdShaderToSlang(
+    in Path sourcePath,
+    in Span<Path> includeDirectories,
+    in Span<ShaderMacroDefinition> defines,
+    mut String outSlangSource,
+    mut String outErrorMessage
+);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

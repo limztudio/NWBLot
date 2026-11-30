@@ -125,8 +125,8 @@ u32 ResolveWrappingRayTracingDispatchGroup(in u32 dimension, in u32 receiverFact
     return DivideUp(DivideUpWrappingU32(dimension, receiverFactor), groupSize);
 }
 
-NwbRtInstanceMaterialGpu ResolveInstanceShadowMaterialData(in u32 surfaceDispatchId, in u32 shadingModelId, in b8 transparent, in b8 refractive, in u32 materialConstantByteOffset, in u32 meshInstanceIndex){
-    NwbRtInstanceMaterialGpu material;
+NwbRtInstanceMaterial ResolveInstanceShadowMaterialData(in u32 surfaceDispatchId, in u32 shadingModelId, in b8 transparent, in b8 refractive, in u32 materialConstantByteOffset, in u32 meshInstanceIndex){
+    NwbRtInstanceMaterial material;
     material.surfaceDispatchId = surfaceDispatchId;
     material.shadingModelId = shadingModelId;
     u32 flags = cast<u32>(RtInstanceMaterialFlag::None);

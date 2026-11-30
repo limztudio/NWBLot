@@ -79,12 +79,13 @@ public:
 
 
 public:
-    Preprocessor(MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, IIncludeResolver* includeResolver = nullptr, b8 allowNwbInclude = true);
+    Preprocessor(MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, IIncludeResolver* includeResolver = nullptr, b8 allowNwbInclude = true, b8 allowShaderFragmentIncludes = false);
 
 
 public:
     void defineObjectMacro(MStringView name, MStringView body);
     void undefineMacro(MStringView name)noexcept;
+    void setMetadataScanMode(const b8 enabled)noexcept{ m_metadataScanMode = enabled; }
     [[nodiscard]] b8 isOffsetInIncludedRange(usize offset)const noexcept;
     [[nodiscard]] MStringView includedFileAtOffset(usize offset)const noexcept{ return m_includes.includedFileAtOffset(offset); }
     [[nodiscard]] MStringView resolveIncludedNamespaceAtOffset(usize offset)const noexcept;
@@ -112,6 +113,7 @@ private:
     MacroFilter m_macroFilter;
     PreprocessorIncludes m_includes;
     u32 m_functionMacroCount = 0u;
+    b8 m_metadataScanMode = false;
 };
 
 

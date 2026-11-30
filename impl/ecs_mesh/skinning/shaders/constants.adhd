@@ -1,0 +1,39 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_MeshSkinMaxInfluenceCount = 4u;
+
+const u32 s_ShaderSkinnedMeshSkinningModeLinearBlend = 0u;
+const u32 s_ShaderSkinnedMeshSkinningModeDualQuaternion = 1u;
+
+const u32 s_SkinnedMeshGroupSizeX = 64u;
+const u32 s_SkinnedMeshBoundsGroupSizeX = 128u;
+
+const f32 s_SkinnedMeshEpsilon = 0.000001f;
+const u32 s_ShaderSkinnedMeshSkinJointWordCount = 2u;
+const u32 s_SkinnedMeshSkinJointBits = 16u;
+const u32 s_SkinnedMeshSkinJointMask = 0xffffu;
+const u32 s_ShaderSkinnedMeshSkinWeightByteOffset = 8u;
+const u32 s_ShaderSkinnedMeshSkinInfluenceByteSize = 24u;
+const u32 s_ShaderSkinnedMeshSkinInfluenceAlignment = 8u;
+
+const u32 s_ShaderSkinnedMeshPushMeshletCount = 0u;
+const u32 s_ShaderSkinnedMeshPushSkinCount = 1u;
+const u32 s_ShaderSkinnedMeshPushJointCount = 2u;
+const u32 s_ShaderSkinnedMeshPushSkinningMode = 3u;
+const u32 s_ShaderSkinnedMeshPushBindlessResourcesSlot = 4u;
+const u32 s_ShaderSkinnedMeshPushConstantByteSize = 20u;
+
+const u32 s_ShaderSkinnedMeshBoundsPushMeshletCount = 0u;
+const u32 s_ShaderSkinnedMeshBoundsPushBindlessResourcesSlot = 1u;
+const u32 s_ShaderSkinnedMeshBoundsPushConstantByteSize = 8u;
+
+const u32 s_SkinnedMeshRepackGroupSizeX = 64u;
+const u32 s_ShaderSkinnedMeshRepackPushMeshletCount = 0u;
+const u32 s_ShaderSkinnedMeshRepackPushBindlessResourcesSlot = 1u;
+const u32 s_ShaderSkinnedMeshRepackPushConstantByteSize = 8u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

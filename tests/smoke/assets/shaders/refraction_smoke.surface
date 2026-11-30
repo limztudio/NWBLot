@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshSurface nwbMaterialSurface(){
-    return nwbMakeGlassSurface(half3(0.0h), inNormal, NWB_SURFACE_IOR_GLASS, NWB_SURFACE_ABSORPTION_NONE, half(0.0h));
+NwbMeshSurface NWB_MATERIAL_SURFACE_FUNCTION(in NwbMeshSurfaceInputs inputs){
+    return NwbMakeGlassSurface(VectorHalf(0.0h), VectorSingle(inputs.normal), s_ShaderMeshSurfaceIorGlass, VectorHalf(1.0h, 1.0h, 1.0h, 1.0h), 0.0h);
 }
 
 

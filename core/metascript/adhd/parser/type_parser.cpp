@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <core/metascript/attribute_parser.h>
 #include <core/metascript/literal_decoder.h>
 
 #include <core/metascript/adhd/ast/keyword_semantics.h>
@@ -24,6 +25,30 @@ namespace __hidden_adhd_type_parser{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] b8 ConsumeBitwiseOrConstantTail(const MChar* const startPtr, const MChar* endPtr, ParserCursor& cursor, MStringView& outConstantText){
+    while(cursor.match(TokenType::Pipe)){
+        if(!cursor.check(TokenType::Identifier) && !cursor.check(TokenType::IntegerLiteral)){
+            cursor.errorExpected("expected identifier or integer literal after '|' in template constant argument");
+            return false;
+        }
+        endPtr = cursor.current().text.data() + cursor.current().text.size();
+        const b8 isIdent = cursor.check(TokenType::Identifier);
+        cursor.advance();
+        if(isIdent){
+            while(cursor.match(TokenType::ColonColon)){
+                if(!cursor.check(TokenType::Identifier)){
+                    cursor.errorExpected("expected identifier after '::' in template argument");
+                    return false;
+                }
+                endPtr = cursor.current().text.data() + cursor.current().text.size();
+                cursor.advance();
+            }
+        }
+    }
+    outConstantText = MStringView(startPtr, static_cast<usize>(endPtr - startPtr));
+    return true;
+}
+
 [[nodiscard]] b8 ConsumeScopedConstantTail(const MChar* const startPtr, const MChar* endPtr, ParserCursor& cursor, MStringView& outConstantText){
     while(cursor.match(TokenType::ColonColon)){
         if(!cursor.check(TokenType::Identifier)){
@@ -33,8 +58,7 @@ namespace __hidden_adhd_type_parser{
         endPtr = cursor.current().text.data() + cursor.current().text.size();
         cursor.advance();
     }
-    outConstantText = MStringView(startPtr, static_cast<usize>(endPtr - startPtr));
-    return true;
+    return ConsumeBitwiseOrConstantTail(startPtr, endPtr, cursor, outConstantText);
 }
 
 
@@ -58,6 +82,70 @@ ParamPassingMode::Enum MatchParamPassingMode(ParserCursor& cursor){
     return ParamPassingMode::None;
 }
 
+b8 TryParseShaderIoAttribute(
+    const ParsedAttribute& attr,
+    const b8 allowIoAttributes,
+    MStringView& inOutSemantic,
+    MStringView& inOutVkLocation,
+    b8& inOutHasVkLocation,
+    u8& inOutInterpMask,
+    b8& inOutRowMajor,
+    const char*& outErrorMsg
+)noexcept{
+    outErrorMsg = nullptr;
+    if(attr.name == KeywordSemantics::s_Semantic){
+        if(!allowIoAttributes || attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
+            outErrorMsg = "'[semantic(\"...\")]' expects one non-empty string literal argument";
+            return false;
+        }
+        inOutSemantic = attr.arguments[0].text;
+        return true;
+    }
+    if(attr.name == KeywordSemantics::s_VkLocation){
+        if(!allowIoAttributes || attr.arguments.size() != 1u || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier)){
+            outErrorMsg = "'[vk_location(index)]' expects one integer or identifier argument";
+            return false;
+        }
+        inOutVkLocation = attr.arguments[0].text;
+        inOutHasVkLocation = true;
+        return true;
+    }
+    auto requireNoArgs = [&]()noexcept -> b8{
+        if(!attr.arguments.empty()){
+            outErrorMsg = "shader qualifier attribute does not accept arguments";
+            return false;
+        }
+        return true;
+    };
+    u8 bit = 0u;
+    if(attr.name == KeywordSemantics::s_RowMajor){
+        if(!requireNoArgs())
+            return false;
+        inOutRowMajor = true;
+        return true;
+    }
+    if(attr.name == KeywordSemantics::s_NoInterpolation)
+        bit = ShaderInterpolationFlags::NoInterpolation;
+    else if(attr.name == KeywordSemantics::s_NoPerspective)
+        bit = ShaderInterpolationFlags::NoPerspective;
+    else if(attr.name == KeywordSemantics::s_Centroid)
+        bit = ShaderInterpolationFlags::Centroid;
+    else if(attr.name == KeywordSemantics::s_Sample)
+        bit = ShaderInterpolationFlags::Sample;
+    else
+        return false;
+
+    if(!requireNoArgs())
+        return false;
+    const u8 nextMask = static_cast<u8>(inOutInterpMask | bit);
+    if((nextMask & ShaderInterpolationFlags::NoInterpolation) != 0u && (nextMask & ~ShaderInterpolationFlags::NoInterpolation) != 0u){
+        outErrorMsg = "'nointerpolation' cannot be combined with 'noperspective', 'centroid', or 'sample'";
+        return false;
+    }
+    inOutInterpMask = nextMask;
+    return true;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -66,8 +154,21 @@ TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto){
     ParamPassingMode::Enum refMode = ParamPassingMode::None;
     const SourceSpan startSpan{m_cursor.current().line, m_cursor.current().column};
 
-    if(allowRefMode)
-        refMode = MatchParamPassingMode(m_cursor);
+    if(allowRefMode){
+        const ParamPassingMode::Enum mode = (m_cursor.check(TokenType::Identifier))
+            ? KeywordSemantics::ParseParamPassingModeKeyword(m_cursor.current().text)
+            : ParamPassingMode::None;
+        if(mode == ParamPassingMode::Out){
+            if(m_cursor.peekNextToken().type == TokenType::Identifier){
+                m_cursor.error("'out' is only permitted on callable parameters");
+                return nullptr;
+            }
+        }
+        else if(mode != ParamPassingMode::None){
+            refMode = mode;
+            m_cursor.advance();
+        }
+    }
 
     if(m_cursor.check(TokenType::Identifier)){
         const MStringView prohibitedErr = KeywordSemantics::FindProhibitedTypeKeywordError(m_cursor.current().text);
@@ -126,7 +227,7 @@ TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto){
                 FuncParamType param;
                 param.mode = MatchParamPassingMode(m_cursor);
                 if(param.mode == ParamPassingMode::None){
-                    m_cursor.error("Func parameter must explicitly specify 'in' or 'mut'");
+                    m_cursor.error("Func parameter must explicitly specify 'in', 'mut', or 'out'");
                     return nullptr;
                 }
 
@@ -245,8 +346,12 @@ b8 TypeParser::parseTypeArgList(MVector<TypeArg>& outArgs){
     for(;;){
         TypeArg arg;
         if(m_cursor.check(TokenType::IntegerLiteral)){
+            const MChar* const startPtr = m_cursor.current().text.data();
+            const MChar* const endPtr = startPtr + m_cursor.current().text.size();
             arg.constantText = m_cursor.current().text;
             m_cursor.advance();
+            if(m_cursor.check(TokenType::Pipe) && !__hidden_adhd_type_parser::ConsumeBitwiseOrConstantTail(startPtr, endPtr, m_cursor, arg.constantText))
+                return false;
         }
         else if(m_cursor.check(TokenType::Minus) || m_cursor.check(TokenType::Plus)){
             const MChar* const signStartPtr = m_cursor.current().text.data();
@@ -284,7 +389,7 @@ b8 TypeParser::parseTypeArgList(MVector<TypeArg>& outArgs){
             arg.type = parseType(true, false);
             if(!arg.type)
                 return false;
-            if(m_pendingRightAngles == 0u && arg.type->refMode == ParamPassingMode::None && !arg.type->isFuncType && arg.type->templateArgs.empty() && m_cursor.check(TokenType::ColonColon)){
+            if(m_pendingRightAngles == 0u && arg.type->refMode == ParamPassingMode::None && !arg.type->isFuncType && arg.type->templateArgs.empty() && (m_cursor.check(TokenType::ColonColon) || m_cursor.check(TokenType::Pipe))){
                 const MChar* const startPtr = arg.type->name.data();
                 const MChar* const endPtr = startPtr + arg.type->name.size();
                 if(!__hidden_adhd_type_parser::ConsumeScopedConstantTail(startPtr, endPtr, m_cursor, arg.constantText))
@@ -332,12 +437,37 @@ b8 TypeParser::parseParamList(MVector<ParamDecl>& outParams, const b8 allowAuto,
 
             ParamDecl param;
             param.span = SourceSpan{m_cursor.current().line, m_cursor.current().column};
+
+            MVector<ParsedAttribute> paramAttrs(m_cursor.arena());
+            if(!AttributeParser::ParseOptionalList(m_cursor, paramAttrs))
+                return false;
+            for(const ParsedAttribute& attr : paramAttrs){
+                if(isExtern){
+                    m_cursor.error(attr.line, attr.column, "shader parameter attributes are not permitted on 'extern' parameters");
+                    return false;
+                }
+                if(attr.name == KeywordSemantics::s_Payload){
+                    if(!attr.arguments.empty()){
+                        m_cursor.error(attr.line, attr.column, "'[payload]' does not accept arguments");
+                        return false;
+                    }
+                    param.isShaderPayload = true;
+                }
+                else{
+                    const char* ioErr = nullptr;
+                    if(!TryParseShaderIoAttribute(attr, true, param.shaderSemantic, param.vkLocationText, param.hasVkLocation, param.shaderInterpolationMask, param.isRowMajor, ioErr)){
+                        m_cursor.error(attr.line, attr.column, ioErr ? ioErr : "unsupported attribute on parameter; expected 'semantic(\"...\")', 'vk_location(...)', 'payload', 'row_major', or interpolation qualifier");
+                        return false;
+                    }
+                }
+            }
+
             param.mode = MatchParamPassingMode(m_cursor);
             if(param.mode == ParamPassingMode::None){
                 if(isExtern)
                     param.mode = ParamPassingMode::In;
                 else{
-                    m_cursor.error("every parameter in adhd must explicitly specify 'in' or 'mut'");
+                    m_cursor.error("every parameter in adhd must explicitly specify 'in', 'mut', or 'out'");
                     return false;
                 }
             }

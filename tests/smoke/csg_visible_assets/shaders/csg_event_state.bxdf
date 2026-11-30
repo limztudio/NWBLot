@@ -2,36 +2,42 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_SLANGI
-#include "csg_event_diagnostic_inputs.slangi"
+#ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
+#include "csg_event_diagnostic_inputs.adhd"
 #endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-half3 NWB_DEFERRED_BXDF_FUNCTION(NwbBxdfSurface surface, int2 pixel){
-#ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_SLANGI
-    uint eventDataSlot;
-    uint layers;
-    if(!nwbCsgDiagnosticEventBounds(pixel, eventDataSlot, layers))
-        return half3(0.0h);
-    const uint eventCountSlot = g_NwbDeferredBindlessResources.csgSpanSlots.x;
-    const uint eventCount = nwbHeapStorageImage2DArrayUint(eventCountSlot).Load(int3(pixel, 0));
-    const uint count = min(eventCount, min(layers, NWB_CSG_RECEIVER_EVENT_LAYER_COUNT));
-    uint frontCount = 0u;
-    uint backCount = 0u;
-    [unroll] for(uint index = 0u; index < NWB_CSG_RECEIVER_EVENT_LAYER_COUNT; ++index){
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+#ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
+    u32 eventDataSlot = 0u;
+    u32 layers = 0u;
+    if(!NwbCsgDiagnosticEventBounds(pixel, eventDataSlot, layers))
+        return VectorHalf(0.0h);
+
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    const u32 eventCountSlot = resources.csgSpanSlots.x;
+    const u32 eventCount = NwbHeapStorageImage2DArrayUint(eventCountSlot).Load(i32x3u(pixel.x, pixel.y, 0));
+    const u32 count = Min(eventCount, Min(layers, s_ShaderCsgReceiverEventLayerCount));
+    u32 frontCount = 0u;
+    u32 backCount = 0u;
+    [unroll] for(u32 index = 0u; index < s_ShaderCsgReceiverEventLayerCount; ++index){
         if(index >= count)
             break;
-        const uint faceSign = nwbHeapStorageImage2DArrayUint4(eventDataSlot).Load(int3(pixel, int(index))).y;
-        frontCount += faceSign == NWB_CSG_RECEIVER_EVENT_FACE_FRONT ? 1u : 0u;
-        backCount += faceSign == NWB_CSG_RECEIVER_EVENT_FACE_BACK ? 1u : 0u;
+        const u32 faceSign = NwbHeapStorageImage2DArrayUint4(eventDataSlot).Load(i32x3u(pixel.x, pixel.y, cast<i32>(index))).y;
+        if(faceSign == s_ShaderCsgReceiverEventFaceFront)
+            frontCount += 1u;
+        else if(faceSign == s_ShaderCsgReceiverEventFaceBack)
+            backCount += 1u;
     }
-    const uint overflowCount = NWB_CSG_RECEIVER_EVENT_LAYER_COUNT + 1u;
-    return half3(half(min(eventCount, overflowCount)), half(frontCount), half(backCount)) / half(overflowCount);
+
+    const u32 overflowCount = s_ShaderCsgReceiverEventLayerCount + 1u;
+    const VectorHalf result = VectorHalf(cast<f16>(Min(eventCount, overflowCount)), cast<f16>(frontCount), cast<f16>(backCount), 0.0h) / cast<f16>(overflowCount);
+    return VectorHalf(result.xyz, 0.0h);
 #else
-    return half3(0.0h);
+    return VectorHalf(0.0h);
 #endif
 }
 

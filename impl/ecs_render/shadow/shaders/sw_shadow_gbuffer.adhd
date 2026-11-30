@@ -1,0 +1,57 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sw_binding_slots.adhd"
+#include "impl/ecs_render/deferred/shaders/bindless_resources.adhd"
+#include "impl/ecs_render/raytrace/shaders/material_context_slots.adhd"
+#include "impl/ecs_render/scene/shaders/buffer.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> NwbSwShadowDeferredResources(in u32 deferredResourcesHeapSlot){
+    return NwbHeapDeferredBindlessResources(deferredResourcesHeapSlot);
+}
+
+ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> NwbSwShadowMaterialContextSlots(in u32 materialContextSlotsHeapSlot){
+    return NwbHeapMaterialContextSlots(materialContextSlotsHeapSlot);
+}
+
+u32 NwbSwShadowSceneShadingHeapSlot(in u32 deferredResourcesHeapSlot){
+    return NwbSwShadowDeferredResources(deferredResourcesHeapSlot).avboitSlots.z;
+}
+
+u32 NwbSwShadowSceneLightListHeapSlot(in u32 deferredResourcesHeapSlot){
+    return NwbSwShadowDeferredResources(deferredResourcesHeapSlot).avboitSlots.w;
+}
+
+u32 NwbSwShadowSceneLightCount(in u32 deferredResourcesHeapSlot){
+    return NwbSceneLightCount(NwbSwShadowSceneShadingHeapSlot(deferredResourcesHeapSlot));
+}
+
+StructuredBuffer<NwbSceneLight, Std430DataLayout> NwbSwShadowSceneLights(in u32 deferredResourcesHeapSlot){
+    return NwbHeapSceneLights(NwbSwShadowSceneLightListHeapSlot(deferredResourcesHeapSlot));
+}
+
+b8 NwbSwShadowIsBackground(in u32 deferredResourcesHeapSlot, in i32x3u texel){
+    return NwbHeapSampledImage2D(NwbSwShadowDeferredResources(deferredResourcesHeapSlot).gbufferSlots.w).Load(texel).x >= s_ShaderSwShadowBackgroundDepth;
+}
+
+VectorSingle NwbSwShadowLoadWorldPosition(in u32 deferredResourcesHeapSlot, in i32x3u texel){
+    const VectorSingle sampled = VectorSingle(NwbHeapSampledImage2D(NwbSwShadowDeferredResources(deferredResourcesHeapSlot).gbufferSlots.z).Load(texel));
+    const VectorHalf worldPositionSample = VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), 0.0h);
+    return VectorSingle(cast<f32>(worldPositionSample.x), cast<f32>(worldPositionSample.y), cast<f32>(worldPositionSample.z), 0.0f);
+}
+
+VectorSingle NwbSwShadowLoadNormal(in u32 deferredResourcesHeapSlot, in i32x3u texel){
+    const VectorSingle sampled = VectorSingle(NwbHeapSampledImage2D(NwbSwShadowDeferredResources(deferredResourcesHeapSlot).gbufferSlots.y).Load(texel));
+    const VectorHalf normalSample = VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), 0.0h);
+    const VectorSingle unpacked = VectorSingle(cast<f32>(normalSample.x), cast<f32>(normalSample.y), cast<f32>(normalSample.z), 0.0f) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+    return VectorSingle(Normalize(unpacked.xyz).xyz, 0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

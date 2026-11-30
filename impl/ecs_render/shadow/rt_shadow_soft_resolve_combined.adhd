@@ -2,18 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/shadow/shaders/shadow_resolve_binding_slots.adhd>
 #include <impl/ecs_render/shadow/soft_shadow_resolve_dispatch_builder.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/shadow/slot_selection.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_state.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_header("<impl/assets/graphics/shadow/shadow_resolve_binding_slots.h>"), cpp_name("NWB_SHADOW_RESOLVE_GROUP_SIZE")]
-extern const u32 s_ShaderShadowResolveGroupSize;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

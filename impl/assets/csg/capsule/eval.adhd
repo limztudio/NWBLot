@@ -1,0 +1,65 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if defined(NWB_CSG_EVAL_SHAPE_ID)
+#define NWB_CSG_HAS_SHAPE_ID_CAPSULE 1
+const u32 s_NwbCsgCapsuleShapeId = NWB_CSG_EVAL_SHAPE_ID;
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 NwbCsgCapsuleDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter){
+    const VectorSingle param0 = cutter.parameter0;
+    const f32 radius = param0.x;
+    const f32 halfHeight = param0.y;
+    const VectorSingle q = VectorSingle(shapePosition.xyz, 0.0f) - VectorSingle(0.0f, Clamp(shapePosition.y, -halfHeight, halfHeight), 0.0f, 0.0f);
+    return Length(q.xyz) - radius;
+}
+
+VectorSingle NwbCsgCapsuleNormal(in VectorSingle shapePosition, in NwbCsgCutter cutter){
+    const f32 halfHeight = cutter.parameter0.y;
+    const VectorSingle axisPoint = VectorSingle(0.0f, Clamp(shapePosition.y, -halfHeight, halfHeight), 0.0f, 0.0f);
+    return NwbCsgNormalizeOr(VectorSingle(shapePosition.xyz, 0.0f) - axisPoint, VectorSingle(0.0f, NwbCsgNonZeroSign(shapePosition.y), 0.0f, 0.0f));
+}
+
+NwbCsgSample NwbEvalCsgCapsuleShape(in VectorSingle shapePosition, in NwbCsgCutter cutter){
+    NwbCsgSample sample;
+    sample.distance = NwbCsgCapsuleDistance(shapePosition, cutter);
+    sample.normal = NwbCsgCapsuleNormal(shapePosition, cutter).xyz;
+    return sample;
+}
+
+#if defined(NWB_CSG_ENABLE_SHAPE_EVAL_CHAIN)
+#if defined(NWB_CSG_SHAPE_EVAL_CHAIN)
+#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NWB_CSG_SHAPE_EVAL_CHAIN
+#else
+#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NwbTryEvalProjectCsgShape
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbTryEvalCsgCapsuleShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample){
+    if(shapeType == NWB_CSG_EVAL_SHAPE_ID){
+        outSample = NwbEvalCsgCapsuleShape(shapePosition, cutter);
+        return true;
+    }
+    return NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN(shapeType, shapePosition, cutter, outSample);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#undef NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN
+#undef NWB_CSG_SHAPE_EVAL_CHAIN
+#define NWB_CSG_SHAPE_EVAL_CHAIN NwbTryEvalCsgCapsuleShape
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

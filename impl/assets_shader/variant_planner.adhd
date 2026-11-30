@@ -9,8 +9,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-type ShaderIncludeMap = HashMap<String, ShaderIncludeEntry>;
-
 String ShaderVariantDiagnosticLabel(in StringView owner, in Optional<Name> stage){
     String label(owner);
     if(stage.has_value()){
@@ -93,31 +91,6 @@ u64 ComputeShaderSourceChecksum(in ShaderCookEntry entry, in StringView signatur
         }
     }
     return fingerprint.finalizeSourceChecksum(dependency, compiler, checksum);
-}
-
-void MergeInheritedShaderDefines<Dependencies>(in Dependencies dependencies, in ShaderIncludeMap metadata, mut ShaderCookEntry entry){
-    Vector<String> inherited;
-    inherited.reserve(SequenceSize(dependencies));
-    usize reserveCount = entry.defineValues.size();
-    b8 canReserve = true;
-    for(in auto dependency : dependencies){
-        const String key = NativePathComparisonKey(dependency);
-        if(!metadata.contains(key))
-            continue;
-        inherited.push_back(key);
-        if(!TryAccumulateInheritedShaderDefineReserve(metadata.at(key).defineValues.size(), reserveCount))
-            canReserve = false;
-    }
-    if(ShouldReserveMergedShaderDefines(canReserve, reserveCount, entry.defineValues.size()))
-        entry.defineValues.reserve(reserveCount);
-    for(in String included : inherited){
-        for(in auto define : metadata.at(included).defineValues){
-            if(entry.defineValues.contains(define.first))
-                continue;
-            mut ShaderDefineEntry inserted = GetOrCreateTextRecord<ShaderDefineEntry>(entry.defineValues, define.first);
-            inserted.values = define.second.values;
-        }
-    }
 }
 
 Expected<Vector<ShaderDefineCombo>> ExpandShaderDefineCombinations(in ShaderDefineMap defines){

@@ -2,6 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/mesh/shaders/binding_slots.adhd>
+#include <impl/ecs_render/mesh/shaders/runtime_constants.adhd>
 #include <impl/ecs_render/csg/renderer_csg_types.adhd>
 #include <impl/ecs_render/mesh/object_geometry_cache.adhd>
 #include <impl/ecs_mesh/runtime/mesh.adhd>
@@ -11,47 +13,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/mesh/binding_slots.h>"), cpp_name("NWB_MESH_BINDING_POSITION")]
-extern const u32 s_ShaderMeshBindingPosition;
-[cpp_header("<impl/assets/graphics/mesh/binding_slots.h>"), cpp_name("NWB_MESH_BINDING_NORMAL")]
-extern const u32 s_ShaderMeshBindingNormal;
-[cpp_header("<impl/assets/graphics/mesh/binding_slots.h>"), cpp_name("NWB_MESH_BINDING_TANGENT")]
-extern const u32 s_ShaderMeshBindingTangent;
-[cpp_header("<impl/assets/graphics/mesh/binding_slots.h>"), cpp_name("NWB_MESH_BINDING_UV0")]
-extern const u32 s_ShaderMeshBindingUv0;
-[cpp_header("<impl/assets/graphics/mesh/binding_slots.h>"), cpp_name("NWB_MESH_BINDING_COLOR")]
-extern const u32 s_ShaderMeshBindingColor;
-[cpp_header("<impl/assets/graphics/mesh/binding_slots.h>"), cpp_name("NWB_MESH_BINDING_MESHLET_DESC")]
-extern const u32 s_ShaderMeshBindingMeshletDesc;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_INSTANCE_CSG_CONTEXT_HEAP_SLOT")]
-extern const u32 s_ShaderMeshInstanceCsgContextHeapSlot;
-[cpp_header("<impl/assets/graphics/mesh/binding_slots.h>"), cpp_name("NWB_MESH_BINDING_MESHLET_BOUNDS")]
-extern const u32 s_ShaderMeshBindingMeshletBounds;
-[cpp_header("<impl/assets/graphics/mesh/binding_slots.h>"), cpp_name("NWB_MESH_BINDING_MESHLET_POSITION_REFS")]
-extern const u32 s_ShaderMeshBindingMeshletPositionRefs;
-[cpp_header("<impl/assets/graphics/mesh/binding_slots.h>"), cpp_name("NWB_MESH_BINDING_MESHLET_ATTRIBUTE_REFS")]
-extern const u32 s_ShaderMeshBindingMeshletAttributeRefs;
-[cpp_header("<impl/assets/graphics/mesh/binding_slots.h>"), cpp_name("NWB_MESH_BINDING_MESHLET_LOCAL_VERTEX_REFS")]
-extern const u32 s_ShaderMeshBindingMeshletLocalVertexRefs;
-[cpp_header("<impl/assets/graphics/mesh/binding_slots.h>"), cpp_name("NWB_MESH_BINDING_MESHLET_PRIMITIVE_INDICES")]
-extern const u32 s_ShaderMeshBindingMeshletPrimitiveIndices;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_INSTANCE_GEOMETRY_SLOT_COUNT")]
-extern const u32 s_ShaderMeshInstanceGeometrySlotCount;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_INSTANCE_ROTATION_FLOAT_OFFSET")]
-extern const u32 s_ShaderMeshInstanceRotationFloatOffset;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_INSTANCE_TRANSLATION_FLOAT_OFFSET")]
-extern const u32 s_ShaderMeshInstanceTranslationFloatOffset;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_INSTANCE_MATERIAL_MUTABLE_BYTE_OFFSET_FLOAT_OFFSET")]
-extern const u32 s_ShaderMeshInstanceMaterialMutableByteOffsetFloatOffset;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_INSTANCE_SCALE_FLOAT_OFFSET")]
-extern const u32 s_ShaderMeshInstanceScaleFloatOffset;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_INSTANCE_ENTITY_ID_WORD_OFFSET")]
-extern const u32 s_ShaderMeshInstanceEntityIdWordOffset;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_INSTANCE_GEOMETRY_SLOT_FLOAT_OFFSET")]
-extern const u32 s_ShaderMeshInstanceGeometrySlotFloatOffset;
-[cpp_header("<impl/assets/graphics/mesh/runtime_constants.h>"), cpp_name("NWB_MESH_INSTANCE_FLOAT_COUNT")]
-extern const u32 s_ShaderMeshInstanceFloatCount;
 
 type InstanceGpuDataVector = Vector<InstanceGpuData>;
 

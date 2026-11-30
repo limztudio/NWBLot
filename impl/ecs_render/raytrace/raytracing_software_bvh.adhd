@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/bvh/shaders/binding_slots.adhd>
 #include <impl/assets_graphics/bvh_subsystem.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
@@ -12,13 +13,7 @@
 #include <impl/ecs_render/raytrace/types.adhd>
 #include <impl/ecs_render/shader/shader_system.adhd>
 #include <impl/ecs_render/raytrace/raytrace_internal.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_header("<impl/assets/graphics/bvh/binding_slots.h>"), cpp_name("NWB_BVH_BUILD_GROUP_SIZE")]
-extern const u32 s_ShaderBvhBuildGroupSize;
+#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -169,7 +164,7 @@ b8 SoftwareBvhBuilder::ensureBvhSortPipeline(){
         return false;
     }
 
-    if(!this.m_shaderSystem.loadShader<ComputeShader, BvhSubsystem>(lambda[](in BvhSubsystem subsystem) -> AssetRef<ComputeShader>{ return subsystem.bitonicSortCs; }, s_ShaderArchiveDefaultVariant,
+    if(!this.m_shaderSystem.loadShader<ComputeShader, BvhSubsystem>(s_BvhBitonicSortCsShader, s_ShaderArchiveDefaultVariant,
         Name("ECSRender_BvhBitonicSort"), this.m_state.m_bvhSortShader)){
         this.m_state.m_bvhSortPipelineFailed = true;
         return false;
@@ -301,11 +296,11 @@ b8 SoftwareBvhBuilder::ensureBvhBuildPipeline(){
     }
 
     if(
-        !EnsurePushConstantComputePipeline<BvhSubsystem>(device, this.m_shaderSystem, lambda[](in BvhSubsystem subsystem) -> AssetRef<ComputeShader>{ return subsystem.mortonCs; }, s_ShaderArchiveDefaultVariant,
+        !EnsurePushConstantComputePipeline<BvhSubsystem>(device, this.m_shaderSystem, s_BvhMortonCsShader, s_ShaderArchiveDefaultVariant,
             Name("ECSRender_BvhMorton"), size_of<BvhBuildPushConstants>(), false, this.m_state.m_bvhBuildBindingLayout, this.m_state.m_bvhMortonShader, this.m_state.m_bvhMortonPipeline)
-        || !EnsurePushConstantComputePipeline<BvhSubsystem>(device, this.m_shaderSystem, lambda[](in BvhSubsystem subsystem) -> AssetRef<ComputeShader>{ return subsystem.topologyCs; }, s_ShaderArchiveDefaultVariant,
+        || !EnsurePushConstantComputePipeline<BvhSubsystem>(device, this.m_shaderSystem, s_BvhTopologyCsShader, s_ShaderArchiveDefaultVariant,
             Name("ECSRender_BvhTopology"), size_of<BvhBuildPushConstants>(), false, this.m_state.m_bvhBuildBindingLayout, this.m_state.m_bvhTopologyShader, this.m_state.m_bvhTopologyPipeline)
-        || !EnsurePushConstantComputePipeline<BvhSubsystem>(device, this.m_shaderSystem, lambda[](in BvhSubsystem subsystem) -> AssetRef<ComputeShader>{ return subsystem.fitCs; }, s_ShaderArchiveDefaultVariant,
+        || !EnsurePushConstantComputePipeline<BvhSubsystem>(device, this.m_shaderSystem, s_BvhFitCsShader, s_ShaderArchiveDefaultVariant,
             Name("ECSRender_BvhFit"), size_of<BvhBuildPushConstants>(), false, this.m_state.m_bvhBuildBindingLayout, this.m_state.m_bvhFitShader, this.m_state.m_bvhFitPipeline)
     ){
         error("RendererSystem: failed to create BVH build compute pipeline");

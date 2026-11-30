@@ -1,0 +1,26 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(4)]
+class SurfelHeapPushConstants{
+    public u32 constantsHeapSlot = 0u;
+    public u32 poolHeapSlot = 0u;
+    public u32 cellHeadHeapSlot = 0u;
+    public u32 counterHeapSlot = 0u;
+    public u32 freeListHeapSlot = 0u;
+    public u32 snapshotPoolHeapSlot = 0u;
+    public u32 snapshotCellHeadHeapSlot = 0u;
+    public u32 traceIndirectArgsHeapSlot = 0u;
+    public u32 deferredResourcesHeapSlot = 0u;
+    public u32 materialContextSlotsHeapSlot = 0u;
+    public u32 worldPositionSlot = 0u;
+    public u32 normalSlot = 0u;
+    public u32 outputStorageHeapSlot = 0u;
+    public u32 halfIrradianceSlot = 0u;
+    public u32 guidePoolHeapSlot = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

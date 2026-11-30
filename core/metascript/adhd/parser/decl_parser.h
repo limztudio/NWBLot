@@ -38,10 +38,19 @@ public:
 
 
 private:
+    struct ExternBindingAttrs{
+        MStringView cppExportName;
+        MStringView cppRequiredHeader;
+        MStringView slangExportName;
+        MStringView slangRequiredHeader;
+        b8 isSlangExtern = false;
+    };
+
     [[nodiscard]] b8 computeCurrentTokenOffset(usize& outOffset)const noexcept;
     [[nodiscard]] b8 isCurrentTokenImported()const noexcept;
     [[nodiscard]] MStringView currentTokenImportedNamespace()const noexcept;
-    [[nodiscard]] b8 tryParseExternAttribute(const ParsedAttribute& attr, MStringView& outCppExportName, MStringView& outRequiredHeader, b8 isExtern, b8& outMatched);
+    [[nodiscard]] b8 tryParseExternAttribute(const ParsedAttribute& attr, ExternBindingAttrs& outAttrs, b8 isExtern, b8& outMatched);
+    [[nodiscard]] b8 parseShaderGlobalDecl(TranslationUnit& outUnit, SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern, b8 isImported, MStringView importedNamespace);
     [[nodiscard]] b8 parseRegistration(TranslationUnit& unit, const MVector<ParsedAttribute>& attributes, b8 isExtern, b8 isImported);
     [[nodiscard]] b8 parseTopLevelDeclaration(TranslationUnit& outUnit);
     [[nodiscard]] TypeAliasDecl* parseTypeAlias(SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern = false);
@@ -84,7 +93,7 @@ private:
     [[nodiscard]] b8 parseClassMember(ClassDecl& classDecl);
     [[nodiscard]] b8 parseCallableOwnerOrTemplateHeader(b8 failOnInvalidTemplateParams, MVector<MStringView>& outOwnerTemplateParams, MVector<TemplateParamDecl>& outOwnerTemplateParamDecls, MVector<TemplateParamDecl>& outTemplateParams);
     [[nodiscard]] MethodDecl* parseFreeOrOutOfLineCallable(SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern = false, b8 isImported = false);
-    [[nodiscard]] b8 applyCallableAttributes(Span<const ParsedAttribute> attributes, MethodDecl& decl);
+    [[nodiscard]] b8 applyCallableAttributes(Span<const ParsedAttribute> attributes, MethodDecl& decl, b8 allowShaderAttributes = false);
     [[nodiscard]] b8 parseOperatorName(MStringView& outOpName);
 
 

@@ -54,6 +54,10 @@ if(NWB_BUILD_PIPELINE)
             ${_nwb_assets_shader_cook_adhd_sources}
     )
     unset(_nwb_assets_shader_cook_adhd_sources)
+    target_sources(nwb_assets_shader_cook PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/adhd_shader_bridge.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/adhd_shader_bridge.h"
+    )
     target_link_libraries(nwb_assets_shader_cook PUBLIC nwb_assets nwb_assets_cook nwb_assets_shader_types nwb_metascript PRIVATE nwb_shader_bytecode)
     target_compile_definitions(nwb_assets_shader_cook PRIVATE NWB_COOK=1)
     nwb_target_adhd_definitions(nwb_assets_shader_cook "NWB_SLANGC_EXECUTABLE=\"${NWB_SLANGC_EXECUTABLE}\"")

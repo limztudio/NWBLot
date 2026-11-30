@@ -2,18 +2,21 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static const float NWB_SMOKE_GI_CSG_CAP_PLANE_Z = 0.4;
-static const float NWB_SMOKE_GI_CSG_CAP_PLANE_Z_TOLERANCE = 0.015;
-static const float NWB_SMOKE_GI_CSG_CAP_NORMAL_Z_THRESHOLD = -0.9;
-static const half3 NWB_SMOKE_GI_CSG_CAP_COLOR = half3(0.02h, 1.0h, 0.02h);
+const f32 s_SmokeGiCsgCapPlaneZ = 0.4f;
+const f32 s_SmokeGiCsgCapPlaneZTolerance = 0.015f;
+const f32 s_SmokeGiCsgCapNormalZThreshold = -0.9f;
+const f16x4 s_SmokeGiCsgCapColor = f16x4(0.02h, 1.0h, 0.02h, 0.0h);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshSurface nwbMaterialSurface(){
-    const bool cap = abs(inWorldPosition.z - NWB_SMOKE_GI_CSG_CAP_PLANE_Z) < NWB_SMOKE_GI_CSG_CAP_PLANE_Z_TOLERANCE && inNormal.z < NWB_SMOKE_GI_CSG_CAP_NORMAL_Z_THRESHOLD;
-    return nwbMakeMeshSurface(cap ? NWB_SMOKE_GI_CSG_CAP_COLOR : half3(0.0h), inNormal);
+NwbMeshSurface NWB_MATERIAL_SURFACE_FUNCTION(in NwbMeshSurfaceInputs inputs){
+    const b8 cap = Abs(inputs.worldPosition.z - s_SmokeGiCsgCapPlaneZ) < s_SmokeGiCsgCapPlaneZTolerance && inputs.normal.z < s_SmokeGiCsgCapNormalZThreshold;
+    VectorHalf albedo = VectorHalf(0.0h);
+    if(cap)
+        albedo = VectorHalf(s_SmokeGiCsgCapColor);
+    return NwbMakeMeshSurface(albedo, VectorSingle(inputs.normal));
 }
 
 

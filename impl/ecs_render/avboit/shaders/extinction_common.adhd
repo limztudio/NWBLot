@@ -1,0 +1,27 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbAvboitExtinctionWordIndex(in u32x2u lowPixel, in u32 physicalSlice, in u32 lowWidth, in u32 lowHeight){
+    const u32 physicalWord = physicalSlice / s_ShaderAvboitExtinctionSlicesPerWord;
+    return (physicalWord * lowHeight + lowPixel.y) * lowWidth + lowPixel.x;
+}
+
+u32 NwbAvboitExtinctionByteShift(in u32 physicalSlice){
+    return (physicalSlice & (s_ShaderAvboitExtinctionSlicesPerWord - 1u)) * s_ShaderAvboitExtinctionByteBits;
+}
+
+f16 NwbAvboitUnpackExtinctionByte(in u32 packedWord, in u32 physicalSlice, in f32 extinctionFixedScale){
+    const u32 packedByte = (packedWord >> NwbAvboitExtinctionByteShift(physicalSlice)) & s_ShaderAvboitExtinctionByteMask;
+    return cast<f16>(packedByte) / cast<f16>(extinctionFixedScale);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

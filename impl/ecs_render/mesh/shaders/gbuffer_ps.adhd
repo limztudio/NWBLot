@@ -1,0 +1,50 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "gbuffer_io.adhd"
+#include "surface.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbMeshGBufferDrawConstants{
+    public u32x4 dispatch = u32x4(0u);
+    public f32x4 viewportRect = f32x4(0.0f);
+    public f32x4 scissorRect = f32x4(0.0f);
+    public u32x4 frameHeapSlots = u32x4(0u);
+}
+
+[push_constant]
+ConstantBuffer<NwbMeshGBufferDrawConstants> g_NwbMeshGBufferDrawConstants;
+
+NwbMeshMaterialContext NwbMeshDrawMaterialContext(){
+    NwbMeshMaterialContext material;
+    material.materialConstantByteOffset = g_NwbMeshGBufferDrawConstants.dispatch.z;
+    material.meshInstanceIndex = g_NwbMeshGBufferDrawConstants.dispatch.y;
+    material.shadingModelId = (g_NwbMeshGBufferDrawConstants.dispatch.w >> s_ShaderMeshDispatchShadingModelShift) & s_ShaderMeshDispatchShadingModelMask;
+    material.instanceHeapSlot = g_NwbMeshGBufferDrawConstants.frameHeapSlots.x;
+    material.materialTypedHeapSlot = g_NwbMeshGBufferDrawConstants.frameHeapSlots.y;
+    material.viewHeapSlot = g_NwbMeshGBufferDrawConstants.frameHeapSlots.z;
+    return material;
+}
+
+NwbMeshSurfaceInputs NwbMeshBeginGBufferPixel(in NwbMeshPixelInput input){
+    const NwbMeshMaterialContext material = NwbMeshDrawMaterialContext();
+    const NwbMeshSurfaceInputs inputs = NwbBuildMeshSurfaceInputs(input, material);
+#if NWB_CSG_ENABLED
+    NwbMeshCsgClipPixel(g_NwbMeshGBufferDrawConstants.frameHeapSlots.w, input, material.meshInstanceIndex);
+#endif
+    return inputs;
+}
+
+NwbMeshGBufferOutput NwbMeshRunGBufferPixel<TProvider : INwbMaterialSurfaceProvider>(in TProvider provider, in NwbMeshPixelInput input){
+    const NwbMeshSurfaceInputs inputs = NwbMeshBeginGBufferPixel(input);
+    const NwbMeshSurface surface = provider.evaluate(inputs);
+    return NwbBuildMeshGBufferOutput(surface, inputs);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

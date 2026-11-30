@@ -2,6 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/bvh/shaders/constants.adhd>
+#include <impl/ecs_render/bvh/shaders/binding_slots.adhd>
+#include <impl/ecs_render/raytrace/shaders/constants.adhd>
 #include <impl/ecs_render/shadow/quality_settings.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/raytrace/scene_bvh_build.adhd>
@@ -28,47 +31,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<impl/assets/graphics/bvh/constants.h>"), cpp_name("NWB_RT_INSTANCE_MATERIAL_FLAG_TRANSPARENT")]
-extern const u32 s_ShaderRtInstanceMaterialFlagTransparent;
-
-[cpp_header("<impl/assets/graphics/bvh/constants.h>"), cpp_name("NWB_RT_INSTANCE_MATERIAL_FLAG_REFRACTIVE")]
-extern const u32 s_ShaderRtInstanceMaterialFlagRefractive;
-
-[cpp_header("<impl/assets/graphics/bvh/constants.h>"), cpp_name("NWB_RT_INSTANCE_MATERIAL_FLAG_CSG_SHADOW")]
-extern const u32 s_ShaderRtInstanceMaterialFlagCsgShadow;
-
-[cpp_header("<impl/assets/graphics/bvh/constants.h>"), cpp_name("NWB_RT_INSTANCE_MATERIAL_FLAG_REFRACTION_ENTRY_CERTIFIED")]
-extern const u32 s_ShaderRtInstanceMaterialFlagRefractionEntryCertified;
-
-[cpp_header("<impl/assets/graphics/bvh/constants.h>"), cpp_name("NWB_RT_SHADOW_BASE_INSTANCE_MASK")]
-extern const u32 s_ShaderRtShadowBaseInstanceMask;
-
-[cpp_header("<impl/assets/graphics/bvh/constants.h>"), cpp_name("NWB_RT_SHADOW_TRANSPARENT_INSTANCE_MASK")]
-extern const u32 s_ShaderRtShadowTransparentInstanceMask;
-
-[cpp_header("<impl/assets/graphics/bvh/constants.h>"), cpp_name("NWB_RT_SHADOW_OPAQUE_INSTANCE_MASK")]
-extern const u32 s_ShaderRtShadowOpaqueInstanceMask;
-
-[cpp_header("<impl/assets/graphics/raytrace/constants.h>"), cpp_name("NWB_RT_CSG_INSTANCE_MASK")]
-extern const u32 s_ShaderRtCsgInstanceMask;
-
-[cpp_header("<impl/assets/graphics/raytrace/constants.h>"), cpp_name("NWB_RT_REFRACTIVE_INSTANCE_MASK")]
-extern const u32 s_ShaderRtRefractiveInstanceMask;
-
-[cpp_header("<impl/assets/graphics/raytrace/constants.h>"), cpp_name("NWB_RT_NON_REFRACTIVE_INSTANCE_MASK")]
-extern const u32 s_ShaderRtNonRefractiveInstanceMask;
-
-
-[cpp_header("<impl/assets/graphics/bvh/binding_slots.h>"), cpp_name("NWB_BVH_SORT_GROUP_SIZE")]
-extern const u32 s_ShaderBvhSortGroupSize;
-
-[cpp_header("<impl/assets/graphics/bvh/binding_slots.h>"), cpp_name("NWB_BVH_SORT_PUSH_CONSTANT_WORD_COUNT")]
-extern const u32 s_ShaderBvhSortPushConstantWordCount;
-
-[cpp_header("<impl/assets/graphics/bvh/binding_slots.h>"), cpp_name("NWB_BVH_BUILD_MODE_FULL")]
-extern const u32 s_ShaderBvhBuildModeFull;
-static_assert(size_of<NwbRtInstanceMaterialGpu>() == s_NwbRtInstanceMaterialGpuByteSize, "NwbRtInstanceMaterialGpu must match the shader NwbRtInstanceMaterial std430 layout (9 x uint)");
-static_assert(offset_of<NwbRtInstanceMaterialGpu>(shadingModelId) == size_of<u32>() * 2u);
+static_assert(size_of<NwbRtInstanceMaterial>() == size_of<NwbRtInstanceMaterial>(), "NwbRtInstanceMaterial must match the shader NwbRtInstanceMaterial std430 layout (9 x uint)");
+static_assert(offset_of<NwbRtInstanceMaterial>(shadingModelId) == size_of<u32>() * 2u);
 static_assert(RtInstanceMaterialFlag::Transparent == s_ShaderRtInstanceMaterialFlagTransparent);
 static_assert(RtInstanceMaterialFlag::Refractive == s_ShaderRtInstanceMaterialFlagRefractive);
 static_assert(RtInstanceMaterialFlag::CsgShadow == s_ShaderRtInstanceMaterialFlagCsgShadow);

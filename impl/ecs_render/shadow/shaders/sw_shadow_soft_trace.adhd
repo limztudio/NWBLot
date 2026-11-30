@@ -1,0 +1,122 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sw_binding_slots.adhd"
+#include "sw_shadow_heap_resources.adhd"
+#include "sw_shadow_gbuffer.adhd"
+#include "sw_shadow_ray.adhd"
+#include "software_transparent_sampling.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbSwShadowSoftTraceConfig{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 instanceCount = 0u;
+    public u32 frameIndex = 0u;
+    public u32 deferredResourcesHeapSlot = 0u;
+    public u32 materialContextSlotsHeapSlot = 0u;
+    public u32 outputStorageSlot = 0u;
+    public u32 softSampleCount = 0u;
+    public u32 receiverFactor = 1u;
+    public u32 maxSpp = 1u;
+    public u32 jitterSalt = 0u;
+    public u32 historyValid = 0u;
+    public u32 geometryCurrSlot = 0u;
+    public u32 geometryPrevSlot = 0u;
+    public u32 momentsInSlot = 0u;
+    public f32x4x4 prevWorldToClip = f32x4x4(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbSwShadowTransparentSampleCount(
+    in u32x2u pixel,
+    in u32 lightSlot,
+    in u32 maximumSamples,
+    in VectorSingle world,
+    in NwbSwShadowSoftTraceConfig config
+){
+    if(config.historyValid == 0u)
+        return maximumSamples;
+    const u32x2u extent = u32x2u(config.width, config.height);
+    i32x2u previousPixel = i32x2u(0);
+    if(!NwbSwTransparentSamplingReproject(pixel, extent, config.receiverFactor, world, MatrixSingle(config.prevWorldToClip), config.historyValid != 0u, previousPixel))
+        return maximumSamples;
+    const VectorSingle currentSingle = VectorSingle(NwbHeapSampledImage2D(config.geometryCurrSlot).Load(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0)));
+    const VectorSingle previousSingle = VectorSingle(NwbHeapSampledImage2D(config.geometryPrevSlot).Load(i32x3u(previousPixel.x, previousPixel.y, 0)));
+    const VectorHalf current = VectorHalf(cast<f16>(currentSingle.x), cast<f16>(currentSingle.y), cast<f16>(currentSingle.z), cast<f16>(currentSingle.w));
+    const VectorHalf previous = VectorHalf(cast<f16>(previousSingle.x), cast<f16>(previousSingle.y), cast<f16>(previousSingle.z), cast<f16>(previousSingle.w));
+    if(!NwbSwTransparentSamplingGeometryMatches(current, previous))
+        return maximumSamples;
+    const VectorSingle momentsSingle = VectorSingle(NwbHeapSampledImage2DArray(config.momentsInSlot).Load(i32x4u(previousPixel.x, previousPixel.y, cast<i32>(lightSlot), 0)));
+    const VectorHalf moments = VectorHalf(cast<f16>(momentsSingle.x), cast<f16>(momentsSingle.y), cast<f16>(momentsSingle.z), 0.0h);
+    return NwbSwTransparentSamplingBudget(true, moments, maximumSamples);
+}
+
+void NwbSwShadowTraceSoft<const u32 occluder, const b8 adaptive>(in u32x3u dispatchThreadID, in NwbSwShadowSoftTraceConfig config){
+    const u32x2u halfPixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+    const u32 halfWidth = (config.width + config.receiverFactor - 1u) / config.receiverFactor;
+    const u32 halfHeight = (config.height + config.receiverFactor - 1u) / config.receiverFactor;
+    if(halfPixel.x >= halfWidth || halfPixel.y >= halfHeight)
+        return;
+
+    const u32x2u base = u32x2u(halfPixel.x * config.receiverFactor, halfPixel.y * config.receiverFactor);
+    const i32x3u texel = i32x3u(cast<i32>(Min(base.x, config.width - 1u)), cast<i32>(Min(base.y, config.height - 1u)), 0);
+    const u32 lightCount = Min(NwbSwShadowSceneLightCount(config.deferredResourcesHeapSlot), s_ShaderMaxSceneLights);
+    const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbSwShadowSceneLights(config.deferredResourcesHeapSlot);
+    RWTexture2DArray<f32x4> output = NwbHeapStorageImage2DArrayFloat4(config.outputStorageSlot);
+    const u32 maximumSamples = Min(Max(config.softSampleCount, 1u), config.maxSpp);
+
+    if(NwbSwShadowIsBackground(config.deferredResourcesHeapSlot, texel)){
+        for(u32 i = 0u; i < lightCount; ++i){
+            const f32 slot = lights[i].params.z;
+            if(slot < 0.0f)
+                continue;
+            output[u32x3u(halfPixel.x, halfPixel.y, cast<u32>(slot))] = f32x4(1.0f, 1.0f, 1.0f, 1.0f);
+        }
+        return;
+    }
+
+    const VectorSingle worldPosition = NwbSwShadowLoadWorldPosition(config.deferredResourcesHeapSlot, texel);
+    const VectorSingle normal = NwbSwShadowLoadNormal(config.deferredResourcesHeapSlot, texel);
+    for(u32 i = 0u; i < lightCount; ++i){
+        const NwbSceneLight light = lights[i];
+        const f32 slot = light.params.z;
+        if(slot < 0.0f)
+            continue;
+
+        u32 sampleCount = maximumSamples;
+        if(adaptive)
+            sampleCount = NwbSwShadowTransparentSampleCount(halfPixel, cast<u32>(slot), maximumSamples, worldPosition, config);
+
+        VectorHalf accum = VectorHalf(0.0h);
+        [loop] for(u32 s = 0u; s < sampleCount; ++s){
+            const f32x2u sampleJitter = NwbShadowLowDiscrepancy2D(halfPixel, config.frameIndex * config.maxSpp + s + config.jitterSalt);
+            accum = accum + NwbSwShadowLightVisible<occluder, false>(
+                config.materialContextSlotsHeapSlot,
+                config.instanceCount,
+                worldPosition,
+                normal,
+                light,
+                sampleJitter
+            );
+        }
+        const VectorHalf transmittance = accum * (1.0h / cast<f16>(sampleCount));
+        output[u32x3u(halfPixel.x, halfPixel.y, cast<u32>(slot))] = f32x4(
+            cast<f32>(transmittance.x),
+            cast<f32>(transmittance.y),
+            cast<f32>(transmittance.z),
+            1.0f
+        );
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

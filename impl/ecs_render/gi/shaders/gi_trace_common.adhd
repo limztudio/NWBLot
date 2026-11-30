@@ -1,0 +1,96 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "constants.adhd"
+#include "impl/ecs_render/scene/shaders/buffer.adhd"
+#include "impl/ecs_render/scene/shaders/lighting.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+#include "impl/ecs_render/bvh/shaders/instance_material.adhd"
+#include "gi_trace_bindless.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_GI_SW_TRACE_DEFAULT_ALBEDO
+#define NWB_GI_SW_TRACE_DEFAULT_ALBEDO 0.5h
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbGiTraceHit{
+    public b8 hit = false;
+    public f32 t = 0.0f;
+    public f32x3u worldPos = f32x3u(0.0f);
+    public f32x3u normal = f32x3u(0.0f, 0.0f, 1.0f);
+    public f16x3 albedo = f16x3(0.0h);
+}
+
+interface INwbGiTraceBackend{
+    NwbGiTraceHit traceClosest(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const;
+    b8 traceOccluded(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorHalf NwbGiShadeHit<T : INwbGiTraceBackend>(in T backend, in NwbGiTraceHit hit, in VectorSingle rayDir){
+    VectorHalf irradiance = VectorHalf(0.0h);
+
+    const VectorSingle normal = VectorSingle(hit.normal, 0.0f);
+    const VectorSingle rayDir3 = VectorSingle(rayDir.xyz, 0.0f);
+    VectorSingle facingNormal = normal;
+    if(Dot(normal.xyz, rayDir3.xyz) >= 0.0f)
+        facingNormal = VectorSingle((-normal).xyz, 0.0f);
+
+    const VectorSingle hitWorldPos = VectorSingle(hit.worldPos, 0.0f);
+    const u32 lightListSlot = NwbGiSceneLightListHeapSlot();
+    const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbHeapSceneLights(lightListSlot);
+    const u32 lightCount = Min(NwbSceneLightCount(NwbGiSceneShadingHeapSlot()), s_ShaderMaxSceneLights);
+    f16 bestNdotl = 0.0h;
+    VectorSingle dominantLightDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    u32 dominantLightIndex = s_ShaderGiInvalidLightIndex;
+    for(u32 i = 0u; i < lightCount; ++i){
+        const NwbSceneLight light = lights[i];
+        VectorSingle lightVector = VectorSingle(0.0f);
+        VectorHalf lightRadiance = VectorHalf(0.0h);
+        NwbSceneResolveLight(light, hitWorldPos, lightVector, lightRadiance);
+        if(All(VectorHalf(lightRadiance.xyz, 0.0h) <= VectorHalf(0.0h)))
+            continue;
+        const f16 ndotl = cast<f16>(Max(Dot(facingNormal.xyz, lightVector.xyz), 0.0f));
+        irradiance = irradiance + VectorHalf((lightRadiance * ndotl).xyz, 0.0h);
+        if(ndotl > bestNdotl){
+            bestNdotl = ndotl;
+            dominantLightDir = lightVector;
+            dominantLightIndex = i;
+        }
+    }
+
+    if(dominantLightIndex != s_ShaderGiInvalidLightIndex && bestNdotl > 0.0h){
+        const VectorSingle shadowOrigin = hitWorldPos + facingNormal * s_ShaderGiTraceRayMinDistance;
+        f32 shadowMaximum = s_ShaderGiTraceRayMaxDistance;
+        const NwbSceneLight dominantLight = lights[dominantLightIndex];
+        if(dominantLight.params.y >= s_SceneLightTypeDirectionalMax){
+            const VectorSingle lightPosition = VectorSingle(dominantLight.position);
+            const VectorSingle toLight = VectorSingle(lightPosition.xyz, 0.0f) - shadowOrigin;
+            const f32 dist = Length(toLight.xyz);
+            shadowMaximum = Min(shadowMaximum, dist - s_ShaderGiTraceRayMinDistance);
+            if(dist > 0.0f)
+                dominantLightDir = toLight / dist;
+        }
+        const b8 occluded = shadowMaximum > s_ShaderGiTraceRayMinDistance && backend.traceOccluded(shadowOrigin, dominantLightDir, s_ShaderGiTraceRayMinDistance, shadowMaximum);
+        if(occluded)
+            irradiance = VectorHalf(0.0h);
+    }
+
+    const VectorHalf albedo = VectorHalf(hit.albedo.x, hit.albedo.y, hit.albedo.z, 0.0h);
+    return VectorHalf((irradiance * albedo).xyz, 0.0h);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

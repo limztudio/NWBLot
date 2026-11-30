@@ -1,0 +1,50 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "solver_body_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_GpuWorkgroupSize, 1, 1), shader_opt("maximal")]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+    const u32 localIdx = dispatchThreadID.x;
+    if(localIdx >= g_NwbPhysicsPushConstants.itemCount)
+        return;
+
+    const u32 idx = g_NwbPhysicsPushConstants.itemOffset + localIdx;
+    const u32 subStepCount = g_NwbPhysicsPushConstants.modeOrSecondaryCount;
+    const f32 dt = g_NwbPhysicsPushConstants.deltaTime;
+    if(subStepCount > 0u && dt > 0.0f){
+        const f32 h = dt / cast<f32>(subStepCount);
+        const VectorSingle gravitySpec = g_NwbPhysicsPushConstants.gravitySpeculative;
+        GpuPhysicsBodySim unusedSim;
+        NwbPhysicsSolveFreeBodyAndReturnOut(
+            g_NwbPhysicsPushConstants.slots0.x,
+            g_NwbPhysicsPushConstants.slots0.y,
+            g_NwbPhysicsPushConstants.slots0.z,
+            idx,
+            dt,
+            subStepCount,
+            h,
+            g_NwbPhysicsPushConstants.maxLinearVelocity,
+            VectorSingle(gravitySpec.xyz, 0.0f),
+            unusedSim
+        );
+        return;
+    }
+
+    NwbPhysicsFinalizeBodyToOut(
+        g_NwbPhysicsPushConstants.slots0.x,
+        g_NwbPhysicsPushConstants.slots0.y,
+        g_NwbPhysicsPushConstants.slots0.z,
+        idx,
+        dt
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

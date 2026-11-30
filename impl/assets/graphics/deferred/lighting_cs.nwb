@@ -1,5 +1,0 @@
-compute_shader asset;
-
-asset.optimization_level = "none";
-asset.entry_point = "main";
-asset.include_roots = ["engine/graphics"];

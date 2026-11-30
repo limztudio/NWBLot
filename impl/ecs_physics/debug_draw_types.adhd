@@ -182,6 +182,26 @@ b8 TestSphereAgainstFrustumPlanesSoa(in PhysicsDebugFrustumPlanesSoa frustum, in
     return (VectorMoveMask(VectorGreaterOrEqual(sum45, VectorZero())) & 0x3u) == 0x3u;
 }
 
+b8 ClipProjectorHalfSpace(in f32 a0, in f32 dA, mut f32 t0, mut f32 t1){
+    const f32 p = -dA;
+    if(Abs(VectorSingle(p)).x <= 1.0e-12f)
+        return a0 >= 0.0f;
+    const f32 r = a0 / p;
+    if(p < 0.0f){
+        if(r > t1)
+            return false;
+        if(r > t0)
+            t0 = r;
+    }
+    else{
+        if(r < t0)
+            return false;
+        if(r < t1)
+            t1 = r;
+    }
+    return true;
+}
+
 class PhysicsDebugScreenProjector{
     private f32x4 m_projCol0(1.0f, 0.0f, 0.0f, 0.0f);
     private f32x4 m_projCol1(0.0f, 1.0f, 0.0f, 0.0f);
@@ -354,6 +374,76 @@ class PhysicsDebugScreenProjector{
             return false;
         const VectorSingle screen = ndc * VectorSingle(this.m_screenScale) + VectorSingle(this.m_screenBias);
         outScreenPosDepth = VectorSingle(screen.x, screen.y, v.z, 1.0f);
+        return true;
+    }
+
+    public b8 projectSegment(
+        in VectorSingle worldP0,
+        in VectorSingle worldP1,
+        mut VectorSingle outSegment
+    )const{
+        if(!this.m_valid)
+            return false;
+
+        const VectorSingle v0 = this.projectPointToView(worldP0);
+        const VectorSingle v1 = this.projectPointToView(worldP1);
+        if(v0.z < this.m_zMin && v1.z < this.m_zMin)
+            return false;
+        if(this.m_hasFarPlane && v0.z > this.m_zMax && v1.z > this.m_zMax)
+            return false;
+
+        const VectorSingle xy01(v0.x, v0.y, v1.x, v1.y);
+        const VectorSingle zVec(v0.z, v0.z, v1.z, v1.z);
+        const VectorSingle gVec = zVec * 1.5f;
+        const b8 zInside = v0.z >= this.m_zMin && v1.z >= this.m_zMin && (!this.m_hasFarPlane || (v0.z <= this.m_zMax && v1.z <= this.m_zMax));
+        if(zInside && Vector4LessOrEqual(Abs(xy01), gVec)){
+            const VectorSingle ndc = xy01 / zVec;
+            if(!IsFinite(ndc))
+                return false;
+            outSegment = ndc * VectorSingle(this.m_screenScale) + VectorSingle(this.m_screenBias);
+            return true;
+        }
+
+        const VectorSingle v0Sides(v0.x, -v0.x, v0.y, -v0.y);
+        const VectorSingle v1Sides(v1.x, -v1.x, v1.y, -v1.y);
+        const VectorSingle g0v(gVec.x);
+        const VectorSingle g1v(gVec.z);
+        if((VectorMoveMask(VectorAndInt(VectorLess(v0Sides, -g0v), VectorLess(v1Sides, -g1v))) & 0xFu) != 0u)
+            return false;
+
+        const VectorSingle dv = v1 - v0;
+        f32 t0 = 0.0f;
+        f32 t1 = 1.0f;
+        if(!ClipProjectorHalfSpace(v0.z - this.m_zMin, dv.z, t0, t1))
+            return false;
+        if(this.m_hasFarPlane && !ClipProjectorHalfSpace(this.m_zMax - v0.z, -dv.z, t0, t1))
+            return false;
+
+        const VectorSingle dgVec(1.5f * dv.z);
+        const VectorSingle dvSides(dv.x, -dv.x, dv.y, -dv.y);
+        const VectorSingle a0 = v0Sides + g0v;
+        const VectorSingle p = -(dvSides + dgVec);
+        const VectorSingle parallel = VectorLessOrEqual(Abs(p), VectorSingle(1.0e-12f));
+        if((VectorMoveMask(VectorAndInt(parallel, VectorLess(a0, VectorZero()))) & 0xFu) != 0u)
+            return false;
+        const VectorSingle safeP = VectorSelect(p, VectorSingle(1.0f), parallel);
+        const VectorSingle r = a0 / safeP;
+        const VectorSingle rEnter = VectorSelect(VectorZero(), r, VectorAndCInt(VectorLess(p, VectorZero()), parallel));
+        const VectorSingle rExit = VectorSelect(VectorSingle(1.0f), r, VectorAndCInt(VectorGreater(p, VectorZero()), parallel));
+        t0 = Max(t0, Max(Max(rEnter.x, rEnter.y), Max(rEnter.z, rEnter.w)));
+        t1 = Min(t1, Min(Min(rExit.x, rExit.y), Min(rExit.z, rExit.w)));
+        if(!IsFinite(VectorSingle(t0, t1, 0.0f, 0.0f).xy) || t0 > t1)
+            return false;
+
+        const VectorSingle c0 = v0 + dv * t0;
+        const VectorSingle c1 = v0 + dv * t1;
+        if(c0.z <= this.m_zMin * 0.5f || c1.z <= this.m_zMin * 0.5f)
+            return false;
+
+        const VectorSingle ndc = VectorSingle(c0.x, c0.y, c1.x, c1.y) / VectorSingle(c0.z, c0.z, c1.z, c1.z);
+        if(!IsFinite(ndc))
+            return false;
+        outSegment = ndc * VectorSingle(this.m_screenScale) + VectorSingle(this.m_screenBias);
         return true;
     }
 }

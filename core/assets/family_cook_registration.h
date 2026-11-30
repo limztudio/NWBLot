@@ -48,8 +48,6 @@ private:
 
     [[nodiscard]] static Expected<Entry> Read(const Name path, const Path& file, const Core::Metascript::Value& value, AssetArena& arena, ScratchArena&){
         const Policy policy;
-        if(!CheckMetadataAssetMap(file, value, policy.prefix()))
-            return MakeUnexpected(Failure{});
         Entry entry(arena, path);
         if(!AssignCookEntryVirtualPath(path, file, policy.prefix(), entry) || !policy.read(file, value, entry.asset))
             return MakeUnexpected(Failure{});

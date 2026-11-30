@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/csg/shaders/ray_constants.adhd>
 #include <impl/ecs_render/csg/types.adhd>
 #include <impl/ecs_render/csg/renderer_csg_types.adhd>
 #include <impl/ecs_csg/frame_state.adhd>
@@ -11,25 +12,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<impl/assets/graphics/csg/ray_constants.h>"), cpp_name("NWB_CSG_RAY_RANGE_BYTES")]
-extern const u32 s_ShaderCsgRayRangeBytes;
-
-[cpp_header("<impl/assets/graphics/csg/ray_constants.h>"), cpp_name("NWB_CSG_RAY_CUTTER_BYTES")]
-extern const u32 s_ShaderCsgRayCutterBytes;
-
-[cpp_header("<impl/assets/graphics/csg/ray_constants.h>"), cpp_name("NWB_CSG_RAY_SHAPE_UNSUPPORTED")]
-extern const u32 s_ShaderCsgRayShapeUnsupported;
-
-
-[cpp_header("<impl/assets/graphics/csg/ray_constants.h>"), cpp_name("NWB_CSG_RAY_SHAPE_BOX")]
-extern const u32 s_ShaderCsgRayShapeBox;
-
-[cpp_header("<impl/assets/graphics/csg/ray_constants.h>"), cpp_name("NWB_CSG_RAY_SHAPE_SPHERE")]
-extern const u32 s_ShaderCsgRayShapeSphere;
-
-[cpp_header("<impl/assets/graphics/csg/ray_constants.h>"), cpp_name("NWB_CSG_RAY_SHAPE_CAPSULE")]
-extern const u32 s_ShaderCsgRayShapeCapsule;
 
 static_assert(size_of<CsgShadowReceiverRangeGpu>() == s_ShaderCsgRayRangeBytes);
 static_assert(offset_of<CsgShadowReceiverRangeGpu>(solidTriangleWordOffset) == size_of<u32>() * 3u);

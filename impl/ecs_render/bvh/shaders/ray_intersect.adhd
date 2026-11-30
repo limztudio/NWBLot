@@ -1,0 +1,154 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "bvh_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_BvhRayDirectionEpsilon = 1.0e-8f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbBvhRayConservativeAabb(
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    in VectorSingle boxMin,
+    in VectorSingle boxMax,
+    mut f32 entry
+){
+    entry = minimum;
+    f32 farDistance = maximum;
+    if(!IsFinite(VectorSingle(origin.xyz, 0.0f)) || !IsFinite(VectorSingle(direction.xyz, 0.0f)) || !IsFinite(VectorSingle(boxMin.xyz, 0.0f)) || !IsFinite(VectorSingle(boxMax.xyz, 0.0f)) || Any(boxMin.xyz > boxMax.xyz))
+        return true;
+    for(u32 axis = 0u; axis < 3u; ++axis){
+        const f32 error = 0.00000095367431640625f * (Max(Abs(boxMin[axis]), Abs(boxMax[axis])) + Abs(origin[axis])) + AsFloat(0x00800000u);
+        if(direction[axis] == 0.0f){
+            if(origin[axis] < boxMin[axis] - error || origin[axis] > boxMax[axis] + error)
+                return false;
+        }
+        else{
+            const f32 first = (boxMin[axis] - origin[axis]) / direction[axis];
+            const f32 second = (boxMax[axis] - origin[axis]) / direction[axis];
+            const f32 uncertainty = error / Abs(direction[axis]) + 0.00000095367431640625f * Max(Abs(first), Abs(second));
+            if(!IsFinite(first) || !IsFinite(second) || !IsFinite(uncertainty))
+                continue;
+            entry = Max(entry, Min(first, second) - uncertainty);
+            farDistance = Min(farDistance, Max(first, second) + uncertainty);
+        }
+    }
+    return entry <= farDistance;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 NwbBvhSafeDirLane(in f32 lane){
+    if(Abs(lane) > s_BvhRayDirectionEpsilon)
+        return lane;
+    if(lane < 0.0f)
+        return -s_BvhRayDirectionEpsilon;
+    return s_BvhRayDirectionEpsilon;
+}
+
+VectorSingle NwbBvhSafeInvDir(in VectorSingle direction){
+    const VectorSingle safe = VectorSingle(
+        NwbBvhSafeDirLane(direction.x),
+        NwbBvhSafeDirLane(direction.y),
+        NwbBvhSafeDirLane(direction.z),
+        1.0f
+    );
+    return VectorSingle((VectorSingle(1.0f) / safe).xyz, 0.0f);
+}
+
+b8 NwbBvhRayAabbIntervalPaddedFma(
+    in VectorSingle invDir,
+    in VectorSingle minBias,
+    in VectorSingle maxBias,
+    in f32 tMin,
+    in f32 tMax,
+    in VectorSingle boxMin,
+    in VectorSingle boxMax,
+    mut f32 outTEntry
+){
+    const VectorSingle invDir3 = VectorSingle(invDir.xyz, 0.0f);
+    const VectorSingle t0 = Fma(VectorSingle(boxMin.xyz, 0.0f), invDir3, VectorSingle(minBias.xyz, 0.0f));
+    const VectorSingle t1 = Fma(VectorSingle(boxMax.xyz, 0.0f), invDir3, VectorSingle(maxBias.xyz, 0.0f));
+    const VectorSingle tSmall = Min(t0, t1);
+    const VectorSingle tLarge = Max(t0, t1);
+    const f32 tNear = Max(Max(tSmall.x, tSmall.y), Max(tSmall.z, tMin));
+    const f32 tFar = Min(Min(tLarge.x, tLarge.y), Min(tLarge.z, tMax));
+    outTEntry = tNear;
+    return tNear <= tFar;
+}
+
+b8 NwbBvhRayAabbIntervalFma(
+    in VectorSingle invDir,
+    in VectorSingle negOriginInvDir,
+    in f32 tMin,
+    in f32 tMax,
+    in VectorSingle boxMin,
+    in VectorSingle boxMax,
+    mut f32 outTEntry
+){
+    return NwbBvhRayAabbIntervalPaddedFma(invDir, negOriginInvDir, negOriginInvDir, tMin, tMax, boxMin, boxMax, outTEntry);
+}
+
+b8 NwbBvhPickNearChildFma(
+    in VectorSingle invDir,
+    in VectorSingle negOriginInvDir,
+    in f32 tMin,
+    in f32 tMax,
+    in NwbBvhNode node,
+    in NwbBvhNode leftNode,
+    in u32 rightChildIndex,
+    in NwbBvhNode rightNode,
+    mut NwbBvhNode descendNode,
+    mut u32 farChildIndex,
+    mut f32 farEntryT,
+    mut b8 bothHit
+){
+    f32 tLeft = 0.0f;
+    const b8 hitLeft = NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, tMax, VectorSingle(leftNode.aabbMin, 0.0f), VectorSingle(leftNode.aabbMax, 0.0f), tLeft);
+    f32 tRight = 0.0f;
+    const b8 hitRight = NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, tMax, VectorSingle(rightNode.aabbMin, 0.0f), VectorSingle(rightNode.aabbMax, 0.0f), tRight);
+    bothHit = hitLeft && hitRight;
+    farEntryT = 0.0f;
+    if(bothHit){
+        if(tLeft <= tRight){
+            descendNode = leftNode;
+            farChildIndex = rightChildIndex;
+            farEntryT = tRight;
+        }
+        else{
+            descendNode = rightNode;
+            farChildIndex = node.leftChild;
+            farEntryT = tLeft;
+        }
+        return true;
+    }
+    if(hitLeft){
+        descendNode = leftNode;
+        farChildIndex = node.leftChild;
+        return true;
+    }
+    if(hitRight){
+        descendNode = rightNode;
+        farChildIndex = rightChildIndex;
+        return true;
+    }
+    descendNode = NwbBvhNode();
+    farChildIndex = 0u;
+    return false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

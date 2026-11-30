@@ -1,0 +1,164 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "optical_scene.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbOpticalBootstrapEvent{
+    public f32 distance = 0.0f;
+    public u32 instance = 0u;
+    public u32 primitive = 0u;
+    public u32 entering = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if NWB_OPTICAL_CLOSED_MEDIA
+b8 NwbOpticalReplayBootstrap(
+    in NwbOpticalTraceConfig config,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 tolerance,
+    in Array<NwbOpticalBootstrapEvent, s_ShaderOpticalMaxCandidateEvents> events,
+    in u32 eventCount,
+    mut NwbOpticalMedia media,
+    mut NwbOpticalTraceResult result
+){
+    media = NwbOpticalMedia();
+    Array<u32, s_ShaderOpticalMaxCandidateEvents> eventOrder;
+    [unroll] for(u32 initIndex = 0u; initIndex < s_ShaderOpticalMaxCandidateEvents; ++initIndex)
+        eventOrder[initIndex] = initIndex;
+
+    [loop] for(u32 index = 1u; index < eventCount; ++index){
+        u32 insertion = index;
+        [loop] while(insertion != 0u){
+            if(events[eventOrder[insertion - 1u]].distance <= events[index].distance)
+                break;
+            eventOrder[insertion] = eventOrder[insertion - 1u];
+            --insertion;
+        }
+        eventOrder[insertion] = index;
+    }
+
+    u32 duplicateEvents = 0u;
+    [loop] for(u32 index = 1u; index < eventCount; ++index){
+        const NwbOpticalBootstrapEvent event = events[eventOrder[index]];
+        const NwbOpticalBootstrapEvent previous = events[eventOrder[index - 1u]];
+        if(event.distance - previous.distance <= tolerance){
+            if(
+                event.instance != previous.instance || event.entering != previous.entering
+#if NWB_RT_CSG_ENABLED
+                || event.primitive == s_ShaderCsgRayInvalidIndex || previous.primitive == s_ShaderCsgRayInvalidIndex
+#endif
+                || !NwbRayTraceCoplanarSeam(config.instanceMaterialHeapSlot, event.instance, event.primitive, previous.primitive)
+            ){
+                result.termination = s_ShaderOpticalTerminationAmbiguous;
+                return false;
+            }
+            duplicateEvents |= (1u << index);
+        }
+    }
+
+    Array<u32, s_ShaderOpticalMaxMedia> activeEventIndices;
+    Array<u32, s_ShaderOpticalMaxMedia> activeEntryIndices;
+    Array<u32, s_ShaderOpticalMaxMedia> activeWindings;
+    [unroll] for(u32 initMediaIndex = 0u; initMediaIndex < s_ShaderOpticalMaxMedia; ++initMediaIndex){
+        activeEventIndices[initMediaIndex] = 0u;
+        activeEntryIndices[initMediaIndex] = 0u;
+        activeWindings[initMediaIndex] = 0u;
+    }
+
+    u32 activeMode = s_ShaderRtOpticalBoundaryUnspecified;
+    [loop] for(u32 index = 0u; index < eventCount; ++index){
+        const NwbOpticalBootstrapEvent event = events[eventOrder[index]];
+        if((duplicateEvents & (1u << index)) != 0u)
+            continue;
+        b8 firstOccurrence = true;
+        [loop] for(u32 previous = 0u; previous < index; ++previous){
+            if(events[eventOrder[previous]].instance == event.instance)
+                firstOccurrence = false;
+        }
+        if(!firstOccurrence)
+            continue;
+        i32 winding = 0;
+        u32 activeEntry = index;
+        [loop] for(u32 crossing = index; crossing < eventCount; ++crossing){
+            const NwbOpticalBootstrapEvent candidate = events[eventOrder[crossing]];
+            if(candidate.instance != event.instance || (duplicateEvents & (1u << crossing)) != 0u)
+                continue;
+            if(candidate.entering == 1u){
+                if(winding == 0)
+                    activeEntry = crossing;
+                ++winding;
+            }
+            else{
+                --winding;
+            }
+            if(winding < 0){
+                result.termination = s_ShaderOpticalTerminationAmbiguous;
+                return false;
+            }
+        }
+        if(winding == 0)
+            continue;
+        if(media.count == s_ShaderOpticalMaxMedia || cast<u32>(winding) > s_ShaderOpticalMaxWinding){
+            result.termination = s_ShaderOpticalTerminationMediumLimit;
+            return false;
+        }
+        NwbOpticalInstance optical;
+        if(!NwbOpticalReadInstance(config, event.instance, optical, result))
+            return false;
+        if(media.count != 0u && activeMode != optical.mode){
+            result.termination = s_ShaderOpticalTerminationAmbiguous;
+            return false;
+        }
+        activeMode = optical.mode;
+        u32 insertion = media.count;
+        [unroll] for(u32 shift = 0u; shift < s_ShaderOpticalMaxMedia; ++shift){
+            if(insertion == 0u)
+                break;
+            if(activeEntryIndices[insertion - 1u] < activeEntry)
+                break;
+            activeEventIndices[insertion] = activeEventIndices[insertion - 1u];
+            activeEntryIndices[insertion] = activeEntryIndices[insertion - 1u];
+            activeWindings[insertion] = activeWindings[insertion - 1u];
+            --insertion;
+        }
+        activeEventIndices[insertion] = eventOrder[index];
+        activeEntryIndices[insertion] = activeEntry;
+        activeWindings[insertion] = cast<u32>(winding);
+        ++media.count;
+    }
+
+    [unroll] for(u32 index = 0u; index < s_ShaderOpticalMaxMedia; ++index){
+        if(index < media.count){
+            NwbOpticalInstance optical;
+            const u32 instance = events[activeEventIndices[index]].instance;
+            if(!NwbOpticalReadInstance(config, instance, optical, result))
+                return false;
+            NwbOpticalMedium medium;
+            medium.instance = instance;
+            medium.entityId = optical.entityId;
+            medium.mode = optical.mode;
+            medium.priority = optical.priority;
+            medium.winding = activeWindings[index];
+            medium.ior = 1.0f;
+            if(!NwbOpticalLoadHomogeneousMedium(config, origin, direction, medium, result))
+                return false;
+            media.entries[index] = medium;
+        }
+    }
+    result.transparentPath = media.count != 0u;
+    return true;
+}
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

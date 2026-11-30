@@ -103,6 +103,7 @@ public:
     [[nodiscard]] static constexpr MStringView UsizeScalarTypeName()noexcept{ return SpecialTypeName(SpecialBuiltinTypeKind::Usize); }
     [[nodiscard]] static constexpr MStringView Float32ScalarTypeName()noexcept{ return SpecialTypeName(SpecialBuiltinTypeKind::Float32); }
     [[nodiscard]] static constexpr MStringView Float64ScalarTypeName()noexcept{ return SpecialTypeName(SpecialBuiltinTypeKind::Float64); }
+    [[nodiscard]] static constexpr MStringView Float16ScalarTypeName()noexcept{ return MStringView("f16"); }
     [[nodiscard]] static constexpr MStringView StringViewTypeName()noexcept{ return SpecialTypeName(SpecialBuiltinTypeKind::StringView); }
     [[nodiscard]] static constexpr MStringView NameTypeName()noexcept{ return SpecialTypeName(SpecialBuiltinTypeKind::Name); }
     [[nodiscard]] static constexpr MStringView PathTypeName()noexcept{ return SpecialTypeName(SpecialBuiltinTypeKind::Path); }
@@ -128,6 +129,9 @@ public:
         const MStringView f32Name = Float32ScalarTypeName();
         if(lhs == f32Name || rhs == f32Name)
             return f32Name;
+        const MStringView f16Name = Float16ScalarTypeName();
+        if(lhs == f16Name || rhs == f16Name)
+            return f16Name;
         return {};
     }
 

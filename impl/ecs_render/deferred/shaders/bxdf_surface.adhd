@@ -1,0 +1,19 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbBxdfSurface{
+    public f16x4 baseColor = f16x4(0.0h);
+    public f32x4 normal = f32x4(0.0f);
+    public f32x4 worldPosition = f32x4(0.0f);
+    public f32x4 viewVector = f32x4(0.0f);
+    public u32 shadingModel = 0u;
+    public f16 param0 = 0.0h;
+    public f16 param1 = 0.0h;
+    public b8 isBackground = false;
+    public f16x4 indirectIrradiance = f16x4(0.0h);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

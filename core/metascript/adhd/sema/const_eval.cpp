@@ -385,13 +385,33 @@ b8 TryEvaluateTextConstant(MStringView text, const SymbolTable& symbols, const u
 b8 IsConcreteConstTemplateArgText(const MStringView text, const SymbolTable& symbols)noexcept{
     if(text.empty())
         return false;
-    i64 dummyVal = 0;
-    if(TryEvaluateTextConstant(text, symbols, dummyVal))
+    const auto isSingleAtom = [&](const MStringView atom)noexcept -> b8{
+        const MStringView trimmed = TrimView(atom);
+        if(trimmed.empty())
+            return false;
+        i64 dummyVal = 0;
+        if(TryEvaluateTextConstant(trimmed, symbols, dummyVal))
+            return true;
+        MStringView ident = trimmed;
+        if(!ident.empty() && (ident.front() == '+' || ident.front() == '-'))
+            ident = TrimView(ident.substr(1u));
+        return __hidden_adhd_const_eval::IsValidConstTemplateArgGlobal(symbols.findGlobalConstant(ident), symbols)
+            || FindBuiltinGlobalConstant(ident) != nullptr;
+    };
+    if(text.find('|') != MStringView::npos){
+        usize start = 0u;
+        while(start <= text.size()){
+            const usize sep = text.find('|', start);
+            const MStringView part = (sep == MStringView::npos) ? text.substr(start) : text.substr(start, sep - start);
+            if(!isSingleAtom(part))
+                return false;
+            if(sep == MStringView::npos)
+                break;
+            start = sep + 1u;
+        }
         return true;
-    MStringView ident = TrimView(text);
-    if(!ident.empty() && (ident.front() == '+' || ident.front() == '-'))
-        ident = TrimView(ident.substr(1u));
-    return __hidden_adhd_const_eval::IsValidConstTemplateArgGlobal(symbols.findGlobalConstant(ident), symbols);
+    }
+    return isSingleAtom(text);
 }
 
 b8 AreConstantTemplateArgsEquivalent(const MStringView a, const MStringView b, const SymbolTable& symbols)noexcept{

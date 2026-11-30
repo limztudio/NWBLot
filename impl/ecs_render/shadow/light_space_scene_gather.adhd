@@ -2,17 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/shadow/shaders/light_space_constants.adhd>
 #include <impl/ecs_render/shadow/light_space_shadow.adhd>
 #include <impl/ecs_render/raytrace/raytracing_scene_identity_builder.adhd>
 #include <impl/ecs_render/raytrace/rt_private.adhd>
 #include <impl/ecs_render/raytrace/rt_swbvh_helpers.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[cpp_header("<impl/assets/graphics/shadow/light_space_constants.h>"), cpp_name("NWB_LIGHT_SPACE_EVENT_INSTANCE_MASK")]
-extern const u32 s_SharedLightSpaceEventInstanceMask;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -111,12 +105,12 @@ class LightSpaceShadowSceneGather : NoCopy{
         AppendLightSpaceSceneBuffers(mesh, true, this.m_state.m_sceneBuffers);
     }
 
-    public b8 finishSoftware(in Span<SceneSwBvhInstanceGpu> instances, mut Span<NwbRtInstanceMaterialGpu> materials, in b8 contentComplete){
+    public b8 finishSoftware(in Span<SceneSwBvhInstanceGpu> instances, mut Span<NwbRtInstanceMaterial> materials, in b8 contentComplete){
         if(!FinishLightSpaceCsgGather(this.m_registry, this.m_state.m_csg, this.m_world))
             return false;
         in CsgShadowSnapshot csg = this.m_state.m_csg.snapshot;
         const u32 instanceCount = cast<u32>(instances.size());
-        this.m_state.m_sceneEligible = contentComplete && instanceCount <= s_SharedLightSpaceEventInstanceMask;
+        this.m_state.m_sceneEligible = contentComplete && instanceCount <= s_ShaderLightSpaceEventInstanceMask;
         this.m_state.m_casters.clear();
         this.m_state.m_casters.reserve(instanceCount);
         for(u32 index = 0u; index < instanceCount; ++index){
@@ -148,7 +142,7 @@ class LightSpaceShadowSceneGather : NoCopy{
         return true;
     }
 
-    public b8 finishHardware(mut Span<RayTracingInstanceDesc> instances, mut Span<NwbRtInstanceMaterialGpu> materials, in b8 contentComplete, mut b8 sceneHasTransparentOccluder){
+    public b8 finishHardware(mut Span<RayTracingInstanceDesc> instances, mut Span<NwbRtInstanceMaterial> materials, in b8 contentComplete, mut b8 sceneHasTransparentOccluder){
         if(!FinishLightSpaceCsgGather(this.m_registry, this.m_state.m_csg, this.m_world))
             return false;
         in CsgShadowSnapshot csg = this.m_state.m_csg.snapshot;
@@ -177,7 +171,7 @@ class LightSpaceShadowSceneGather : NoCopy{
         in EntityID entity,
         in b8 runtimeMesh,
         in MeshRayTracingResourceSnapshot mesh,
-        in NwbRtInstanceMaterialGpu material,
+        in NwbRtInstanceMaterial material,
         in InstanceGpuData instance,
         in RayTracingOpticalInstanceGpu opticalInstance
     ){
@@ -206,7 +200,7 @@ class LightSpaceShadowSceneGather : NoCopy{
 
     public void publishSoftwareCaptureIdentity(
         in u32 instanceCount,
-        in Span<NwbRtInstanceMaterialGpu> materials,
+        in Span<NwbRtInstanceMaterial> materials,
         in Span<InstanceGpuData> instances,
         in usize materialByteCount,
         in u64 materialTypedHash,
@@ -234,7 +228,7 @@ class LightSpaceShadowSceneGather : NoCopy{
         in u64 tlasHash,
         in b8 staticScene,
         in b8 contentComplete,
-        in Span<NwbRtInstanceMaterialGpu> materials,
+        in Span<NwbRtInstanceMaterial> materials,
         in Span<InstanceGpuData> instances,
         in usize materialByteCount,
         in u64 materialTypedHash,

@@ -50,7 +50,7 @@ Expected<ComputePipelineHandle> CreateHeapComputePipeline(
 b8 EnsurePushConstantComputePipeline<SubsystemT>(
     mut Device device,
     mut RendererShaderSystem shaderSystem,
-    in SubsystemAssetSelector<SubsystemT, ComputeShader> selector,
+    in AssetRef<ComputeShader> shaderRef,
     in StringView variantName,
     in Name debugName,
     in u32 pushConstantBytes,
@@ -67,7 +67,7 @@ b8 EnsurePushConstantComputePipeline<SubsystemT>(
         return false;
     if(!EnsurePushConstantBindingLayout(device, pushConstantBytes, ShaderTypeMask::Compute, inOutLayout))
         return false;
-    if(!shaderSystem.loadShader<ComputeShader, SubsystemT>(selector, variantName, debugName, inOutShader))
+    if(!shaderSystem.loadShader<ComputeShader, SubsystemT>(shaderRef, variantName, debugName, inOutShader))
         return false;
     const Expected<ComputePipelineHandle> pipelineResult = CreateHeapComputePipeline(device, inOutShader, inOutLayout, includeAccelStruct);
     if(!pipelineResult.has_value()){

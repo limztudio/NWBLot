@@ -19,12 +19,8 @@ NWB_ADHD_COMPILER_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-AdhdOutputTransaction::AdhdOutputTransaction(Core::Metascript::MetaArena& arena, const Span<const Path<Core::Metascript::MetaArena>> outputPaths, const Span<const Core::Metascript::MStringView> outputContents, const Span<const Core::Metascript::MString> inputs, const Core::Metascript::MStringView depfilePath, const Core::Metascript::MStringView emitCppExternsPath)
-    : m_outputPaths(outputPaths)
-    , m_outputContents(outputContents)
-    , m_inputs(inputs)
-    , m_depfilePath(depfilePath)
-    , m_emitCppExternsPath(emitCppExternsPath)
+AdhdOutputTransaction::AdhdOutputTransaction(Core::Metascript::MetaArena& arena, const Span<const AdhdStagedOutput> outputs)
+    : m_outputs(outputs)
     , m_hadExisting(arena)
     , m_unchanged(arena)
     , m_hasStaged(arena)
@@ -33,7 +29,7 @@ AdhdOutputTransaction::AdhdOutputTransaction(Core::Metascript::MetaArena& arena,
     , m_stagedPaths(arena)
     , m_backupPaths(arena)
 {
-    const usize totalOutputs = m_outputPaths.size();
+    const usize totalOutputs = m_outputs.size();
     m_hadExisting.resize(totalOutputs, false);
     m_unchanged.resize(totalOutputs, false);
     m_hasStaged.resize(totalOutputs, false);
@@ -49,25 +45,26 @@ AdhdOutputTransaction::AdhdOutputTransaction(Core::Metascript::MetaArena& arena,
 
 
 b8 AdhdOutputTransaction::publish(){
-    const usize totalOutputs = m_outputPaths.size();
+    const usize totalOutputs = m_outputs.size();
     for(usize k = 0u; k < totalOutputs; ++k){
-        if(!CanRepresentStreamSize(static_cast<u64>(m_outputContents[k].size()))){
+        const AdhdStagedOutput& entry = m_outputs[k];
+        if(!CanRepresentStreamSize(static_cast<u64>(entry.content.size()))){
             logOutputWriteFailure(k);
             return false;
         }
-        const auto exists = FileExistsNoFollow(m_outputPaths[k]);
+        const auto exists = FileExistsNoFollow(entry.path);
         if(!exists){
             logOutputWriteFailure(k);
             return false;
         }
         if(*exists){
-            const auto regular = IsRegularFile(m_outputPaths[k]);
+            const auto regular = IsRegularFile(entry.path);
             if(!regular || !*regular){
                 logOutputWriteFailure(k);
                 return false;
             }
             m_hadExisting[k] = true;
-            if(!isDepfileOutput(k) && VerifyBinaryFileBytes(m_outputPaths[k], m_outputContents[k].data(), m_outputContents[k].size()))
+            if(!isDepfileOutput(k) && VerifyBinaryFileBytes(entry.path, entry.content.data(), entry.content.size()))
                 m_unchanged[k] = true;
         }
     }
@@ -75,7 +72,8 @@ b8 AdhdOutputTransaction::publish(){
     for(usize k = 0u; k < totalOutputs; ++k){
         if(m_unchanged[k])
             continue;
-        const auto staged = StagedFileWriter(m_outputPaths[k]).stageUnique(m_outputContents[k].data(), m_outputContents[k].size());
+        const AdhdStagedOutput& entry = m_outputs[k];
+        const auto staged = StagedFileWriter(entry.path).stageUnique(entry.content.data(), entry.content.size());
         if(!staged){
             logOutputWriteFailure(k);
             rollbackOutputs();
@@ -88,7 +86,8 @@ b8 AdhdOutputTransaction::publish(){
     for(usize k = 0u; k < totalOutputs; ++k){
         if(!m_hadExisting[k] || m_unchanged[k])
             continue;
-        const auto stillExists = FileExistsNoFollow(m_outputPaths[k]);
+        const AdhdStagedOutput& entry = m_outputs[k];
+        const auto stillExists = FileExistsNoFollow(entry.path);
         if(!stillExists){
             logOutputWriteFailure(k);
             rollbackOutputs();
@@ -98,13 +97,13 @@ b8 AdhdOutputTransaction::publish(){
             m_hadExisting[k] = false;
             continue;
         }
-        const auto reservedBackup = StagedFileWriter(m_outputPaths[k]).stageUnique(nullptr, 0u, FOUNDATION_TEXT("backup"));
+        const auto reservedBackup = StagedFileWriter(entry.path).stageUnique(nullptr, 0u, FOUNDATION_TEXT("backup"));
         if(!reservedBackup){
             logOutputWriteFailure(k);
             rollbackOutputs();
             return false;
         }
-        const auto backedUp = RenamePath(m_outputPaths[k], *reservedBackup);
+        const auto backedUp = RenamePath(entry.path, *reservedBackup);
         if(!backedUp){
             const auto removedBackup = RemoveFile(*reservedBackup);
             if(!removedBackup)
@@ -120,7 +119,7 @@ b8 AdhdOutputTransaction::publish(){
     for(usize k = 0u; k < totalOutputs; ++k){
         if(m_unchanged[k])
             continue;
-        const auto finalized = RenamePath(m_stagedPaths[k], m_outputPaths[k]);
+        const auto finalized = RenamePath(m_stagedPaths[k], m_outputs[k].path);
         if(!finalized){
             logOutputWriteFailure(k);
             rollbackOutputs();
@@ -142,31 +141,44 @@ b8 AdhdOutputTransaction::publish(){
 
 
 b8 AdhdOutputTransaction::isDepfileOutput(const usize outputIndex)const noexcept{
-    return !m_depfilePath.empty() && outputIndex + 1u == m_outputPaths.size();
+    return m_outputs[outputIndex].kind == AdhdOutputKind::Depfile;
 }
 
 void AdhdOutputTransaction::logOutputWriteFailure(const usize outputIndex)const{
-    if(isDepfileOutput(outputIndex))
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write depfile '{}'"), ConvertString(m_depfilePath));
-    else if(!m_emitCppExternsPath.empty() && outputIndex == m_inputs.size() * 2u)
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write emitted C++ externs '{}'"), ConvertString(m_emitCppExternsPath));
-    else
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write generated output for '{}'"), ConvertString(m_inputs[outputIndex / 2u]));
+    const AdhdStagedOutput& entry = m_outputs[outputIndex];
+    switch(entry.kind){
+    case AdhdOutputKind::Depfile:
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write depfile '{}'"), ConvertString(entry.sourceLabel));
+        break;
+    case AdhdOutputKind::CppExterns:
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write emitted C++ externs '{}'"), ConvertString(entry.sourceLabel));
+        break;
+    case AdhdOutputKind::SlangExterns:
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write emitted Slang externs '{}'"), ConvertString(entry.sourceLabel));
+        break;
+    case AdhdOutputKind::ShaderIds:
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write emitted shader IDs '{}'"), ConvertString(entry.sourceLabel));
+        break;
+    case AdhdOutputKind::GeneratedFile:
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write generated output for '{}'"), ConvertString(entry.sourceLabel));
+        break;
+    }
 }
 
 void AdhdOutputTransaction::rollbackOutputs()noexcept{
-    const usize totalOutputs = m_outputPaths.size();
+    const usize totalOutputs = m_outputs.size();
     for(usize rev = totalOutputs; rev > 0u; --rev){
         const usize k = rev - 1u;
+        const AdhdStagedOutput& entry = m_outputs[k];
         if(m_promoted[k]){
-            const auto removed = RemoveFile(m_outputPaths[k]);
+            const auto removed = RemoveFile(entry.path);
             if(!removed)
-                NWB_LOGGER_WARNING(FOUNDATION_TEXT("AdhdCompiler: rollback failed removing '{}'"), PathToString<tchar>(m_outputPaths[k]));
+                NWB_LOGGER_WARNING(FOUNDATION_TEXT("AdhdCompiler: rollback failed removing '{}'"), PathToString<tchar>(entry.path));
         }
         if(m_hasBackup[k]){
-            const auto restored = RenamePath(m_backupPaths[k], m_outputPaths[k]);
+            const auto restored = RenamePath(m_backupPaths[k], entry.path);
             if(!restored)
-                NWB_LOGGER_WARNING(FOUNDATION_TEXT("AdhdCompiler: rollback failed restoring '{}'"), PathToString<tchar>(m_outputPaths[k]));
+                NWB_LOGGER_WARNING(FOUNDATION_TEXT("AdhdCompiler: rollback failed restoring '{}'"), PathToString<tchar>(entry.path));
         }
         if(m_hasStaged[k]){
             const auto removed = RemoveFile(m_stagedPaths[k]);
@@ -184,4 +196,3 @@ NWB_ADHD_COMPILER_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

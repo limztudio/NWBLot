@@ -7,11 +7,13 @@
 
 #include "global.h"
 
+#include <core/alloc/general.h>
 #include <global/atomic.h>
 #include <global/environment.h>
 #include <global/filesystem.h>
 #include <global/filesystem/operations.h>
 #include <global/numeric_text.h>
+#include <global/sync.h>
 #include <global/text_utils.h>
 
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
@@ -284,6 +286,36 @@ private:
     const u8* m_data = nullptr;
     usize m_size = 0u;
     usize m_cursor = 0u;
+};
+
+
+template<typename CacheT, typename EntryT>
+struct InFlightCacheGuard final : NoCopy{
+    CacheT& cache;
+    MStringView key;
+    GlobalUniquePtr<EntryT> entry;
+    usize maxEntries = 0u;
+
+    explicit InFlightCacheGuard(CacheT& inCache, const MStringView inKey, const usize inMaxEntries)noexcept
+        : cache(inCache)
+        , key(inKey)
+        , maxEntries(inMaxEntries)
+    {}
+
+    ~InFlightCacheGuard(){
+        UniqueLock<Futex> guardLock(cache.lock);
+        entry.reset();
+        if(const auto it = cache.inFlight.find(key); it != cache.inFlight.end())
+            cache.inFlight.erase(it);
+        cache.cv.notify_all();
+    }
+
+    void commitToCache(){
+        UniqueLock<Futex> guardLock(cache.lock);
+        if(cache.entries.size() >= maxEntries)
+            cache.entries.clear();
+        cache.entries.emplace(MString(key.data(), key.size(), cache.mapArena), Move(entry));
+    }
 };
 
 

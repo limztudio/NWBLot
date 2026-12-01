@@ -61,4 +61,5 @@ target_compile_definitions(nwb_metascript
         NWB_PROJECT_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
 )
 nwb_apply_libclang_runtime(nwb_metascript)
+nwb_optimize_host_compiler(nwb_metascript)
 

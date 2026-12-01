@@ -183,6 +183,10 @@ b8 SymbolTable::build(TranslationUnit& unit, MVector<ParseError>& errors){
     m_freeFunctions.clear();
     m_freeFunctionHead.clear();
     m_freeFunctionNext.clear();
+    m_indexedClasses.clear();
+    m_classMethods.clear();
+    m_classMethodHead.clear();
+    m_classMethodNext.clear();
 
     const usize totalTypes = unit.enums.size() + unit.interfaces.size() + unit.classes.size() + unit.typeAliases.size();
     m_typeMap.reserve(totalTypes);
@@ -201,12 +205,38 @@ b8 SymbolTable::build(TranslationUnit& unit, MVector<ParseError>& errors){
     registerTypeSymbols(unit.classes, TypeSymbolKind::ClassDeclKind);
     registerTypeSymbols(unit.typeAliases, TypeSymbolKind::TypeAliasDeclKind);
 
+    m_indexedClasses.reserve(unit.classes.size());
+    usize totalClassMethods = 0u;
+    for(const ClassDecl* cls : unit.classes)
+        totalClassMethods += cls->methods.size();
+    m_classMethods.reserve(totalClassMethods);
+    m_classMethodNext.reserve(totalClassMethods);
+    m_classMethodHead.reserve(totalClassMethods);
+    HashMap<ClassMethodKey, usize, MetaArena, ClassMethodKeyHash> classMethodTail(m_arena);
+    classMethodTail.reserve(totalClassMethods);
+
     for(ClassDecl* cls : unit.classes){
         cls->concreteBase = nullptr;
+        m_indexedClasses.insert(cls);
         for(FieldDecl* field : cls->fields)
             field->declaringClass = cls;
-        for(MethodDecl* method : cls->methods)
+        for(MethodDecl* method : cls->methods){
             method->declaringClass = cls;
+            if(method->isConstructor || method->isDestructor)
+                continue;
+            const usize idx = m_classMethods.size();
+            m_classMethods.push_back(method);
+            m_classMethodNext.push_back(s_InvalidCallableIndex);
+            const ClassMethodKey key{ cls, method->name };
+            auto [tailIt, inserted] = classMethodTail.emplace(key, idx);
+            if(inserted){
+                m_classMethodHead.emplace(key, idx);
+            }
+            else{
+                m_classMethodNext[tailIt->second] = idx;
+                tailIt.value() = idx;
+            }
+        }
         for(const TypeRef* baseRef : cls->implementedInterfaces){
             const auto* base = baseRef ? findClass(resolveBaseTypeName(baseRef->name)) : nullptr;
             if(!base || !base->isExtensible)
@@ -239,7 +269,7 @@ b8 SymbolTable::build(TranslationUnit& unit, MVector<ParseError>& errors){
     for(MethodDecl* fn : unit.freeFunctions){
         const usize idx = m_freeFunctions.size();
         m_freeFunctions.push_back(fn);
-        m_freeFunctionNext.push_back(s_InvalidFreeFunctionIndex);
+        m_freeFunctionNext.push_back(s_InvalidCallableIndex);
         if(!fn)
             continue;
         auto [tailIt, inserted] = freeFunctionTail.emplace(fn->name, idx);
@@ -299,7 +329,7 @@ MethodDecl* SymbolTable::findFreeFunction(const MStringView name, const usize* p
         return nullptr;
     MethodDecl* bestMatch = nullptr;
     i32 bestScore = -1;
-    for(usize idx = it->second; idx != s_InvalidFreeFunctionIndex; idx = m_freeFunctionNext[idx]){
+    for(usize idx = it->second; idx != s_InvalidCallableIndex; idx = m_freeFunctionNext[idx]){
         MethodDecl* const fn = m_freeFunctions[idx];
         if(CallableOverloadSelector::ConsiderScoredCallableCandidate(*this, preferredArgCount, argTypeNames, argIsMut, *fn, bestMatch, bestScore))
             return bestMatch;
@@ -311,7 +341,7 @@ void SymbolTable::collectFreeFunctionOverloads(const MStringView name, MVector<M
     const auto it = m_freeFunctionHead.find(name);
     if(it == m_freeFunctionHead.end())
         return;
-    for(usize idx = it->second; idx != s_InvalidFreeFunctionIndex; idx = m_freeFunctionNext[idx]){
+    for(usize idx = it->second; idx != s_InvalidCallableIndex; idx = m_freeFunctionNext[idx]){
         if(m_freeFunctions[idx])
             outMethods.push_back(m_freeFunctions[idx]);
     }
@@ -324,7 +354,7 @@ const MethodDecl* SymbolTable::findUniqueFreeFunction(const MStringView name, b8
         return nullptr;
     const MethodDecl* function = nullptr;
     const TypeComparator comparator(*this);
-    for(usize idx = it->second; idx != s_InvalidFreeFunctionIndex; idx = m_freeFunctionNext[idx]){
+    for(usize idx = it->second; idx != s_InvalidCallableIndex; idx = m_freeFunctionNext[idx]){
         const MethodDecl* const candidate = m_freeFunctions[idx];
         if(
             !candidate->templateParams.empty()
@@ -390,11 +420,32 @@ b8 SymbolTable::IsShaderOpaqueHandleType(const MStringView baseTypeName)noexcept
 
 b8 SymbolTable::hasMultipleFreeFunctions(const MStringView name)const noexcept{
     const auto it = m_freeFunctionHead.find(name);
-    return it != m_freeFunctionHead.end() && m_freeFunctionNext[it->second] != s_InvalidFreeFunctionIndex;
+    return it != m_freeFunctionHead.end() && m_freeFunctionNext[it->second] != s_InvalidCallableIndex;
 }
 
 b8 SymbolTable::hasMultipleClassMethods(const ClassDecl& classDecl, const MStringView name, const b8 staticOnly)const noexcept{
     for(auto* owner = &classDecl; owner; owner = owner->concreteBase){
+        if(m_indexedClasses.find(owner) != m_indexedClasses.end()){
+            const auto it = m_classMethodHead.find(ClassMethodKey{ owner, name });
+            if(it == m_classMethodHead.end())
+                continue;
+            u32 matchCount = 0u;
+            b8 anyNonOp = false;
+            for(usize idx = it->second; idx != s_InvalidCallableIndex; idx = m_classMethodNext[idx]){
+                const MethodDecl* m = m_classMethods[idx];
+                if(m->isOperator)
+                    continue;
+                anyNonOp = true;
+                if(staticOnly && !m->isStatic)
+                    continue;
+                ++matchCount;
+                if(matchCount > 1u)
+                    return true;
+            }
+            if(matchCount > 0u || anyNonOp)
+                return false;
+            continue;
+        }
         u32 matchCount = 0u;
         b8 anyWithName = false;
         for(const MethodDecl* m : owner->methods){
@@ -458,6 +509,31 @@ const MethodDecl* SymbolTable::findClassMethod(
     const b8 staticOnly
 )const noexcept{
     for(auto* owner = &classDecl; owner; owner = owner->concreteBase){
+        if(m_indexedClasses.find(owner) != m_indexedClasses.end()){
+            const auto it = m_classMethodHead.find(ClassMethodKey{ owner, name });
+            if(it != m_classMethodHead.end()){
+                const MethodDecl* bestMatch = nullptr;
+                i32 bestScore = -1;
+                for(usize idx = it->second; idx != s_InvalidCallableIndex; idx = m_classMethodNext[idx]){
+                    const MethodDecl* m = m_classMethods[idx];
+                    if(m->isOperator || (staticOnly && !m->isStatic))
+                        continue;
+                    const i32 score = CallableOverloadSelector::ScoreClassCallableCandidate(*this, *m, preferredArgCount, preferConst, requirePublic, argTypeNames, argIsMut);
+                    if(score > bestScore){
+                        bestScore = score;
+                        bestMatch = m;
+                    }
+                }
+                return bestMatch;
+            }
+            if(name == owner->name){
+                for(const MethodDecl* local : owner->methods){
+                    if(local && local->name == name)
+                        return nullptr;
+                }
+            }
+            continue;
+        }
         if(const MethodDecl* method = CallableOverloadSelector::FindScoredClassCallable(*this, *owner, name, false, preferredArgCount, preferConst, requirePublic, argTypeNames, argIsMut, staticOnly))
             return method;
         for(const MethodDecl* local : owner->methods){
@@ -477,6 +553,24 @@ const MethodDecl* SymbolTable::findClassOperator(
     const Span<const MStringView> argTypeNames,
     const Span<const u8> argIsMut
 )const noexcept{
+    if(m_indexedClasses.find(&classDecl) != m_indexedClasses.end()){
+        const auto it = m_classMethodHead.find(ClassMethodKey{ &classDecl, opName });
+        if(it == m_classMethodHead.end())
+            return nullptr;
+        const MethodDecl* bestMatch = nullptr;
+        i32 bestScore = -1;
+        for(usize idx = it->second; idx != s_InvalidCallableIndex; idx = m_classMethodNext[idx]){
+            const MethodDecl* m = m_classMethods[idx];
+            if(!m->isOperator)
+                continue;
+            const i32 score = CallableOverloadSelector::ScoreClassCallableCandidate(*this, *m, preferredArgCount, preferConst, requirePublic, argTypeNames, argIsMut);
+            if(score > bestScore){
+                bestScore = score;
+                bestMatch = m;
+            }
+        }
+        return bestMatch;
+    }
     return CallableOverloadSelector::FindScoredClassCallable(*this, classDecl, opName, true, preferredArgCount, preferConst, requirePublic, argTypeNames, argIsMut);
 }
 

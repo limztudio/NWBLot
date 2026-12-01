@@ -144,7 +144,7 @@ b8 CppPortabilityChecker::checkCallable(const MethodDecl& method, MVector<ParseE
         ok = false;
 
     for(const ParamDecl& param : method.params){
-        if(!param.shaderSemantic.empty() || param.hasVkLocation || param.isShaderPayload || param.isRowMajor || param.shaderInterpolationMask != 0u){
+        if(!param.shaderSemantic.empty() || param.hasVkLocation || param.isRowMajor || param.shaderInterpolationMask != 0u){
             ReportAdhdDiagnostic(m_arena, errors, param.span, "shader parameter attributes ('semantic', 'vk_location', 'row_major', interpolation qualifiers) can only be used in GPU/shader callables");
             ok = false;
         }

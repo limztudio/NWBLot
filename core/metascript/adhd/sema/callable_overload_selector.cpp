@@ -58,6 +58,23 @@ NWB_ADHD_BEGIN
     return false;
 }
 
+[[nodiscard]] i32 CallableOverloadSelector::ScoreClassCallableCandidate(
+    const SymbolTable& symbols,
+    const MethodDecl& candidate,
+    const usize* preferredArgCount,
+    const b8 preferConst,
+    const b8 requirePublic,
+    const Span<const MStringView> argTypeNames,
+    const Span<const u8> argIsMut
+)noexcept{
+    i32 score = ScoreCandidateParams(symbols, candidate, preferredArgCount, argTypeNames, argIsMut);
+    if(!requirePublic || candidate.access == AccessSpecifier::Public)
+        score += s_OverloadPublicBonusScore;
+    if(candidate.isConst == preferConst)
+        score += s_OverloadConstMatchScore;
+    return score;
+}
+
 [[nodiscard]] const MethodDecl* CallableOverloadSelector::FindScoredClassCallable(
     const SymbolTable& symbols,
     const ClassDecl& classDecl,
@@ -77,11 +94,7 @@ NWB_ADHD_BEGIN
             continue;
         if(staticOnly && !m->isStatic)
             continue;
-        i32 score = ScoreCandidateParams(symbols, *m, preferredArgCount, argTypeNames, argIsMut);
-        if(!requirePublic || m->access == AccessSpecifier::Public)
-            score += s_OverloadPublicBonusScore;
-        if(m->isConst == preferConst)
-            score += s_OverloadConstMatchScore;
+        const i32 score = ScoreClassCallableCandidate(symbols, *m, preferredArgCount, preferConst, requirePublic, argTypeNames, argIsMut);
         if(score > bestScore){
             bestScore = score;
             bestMatch = m;

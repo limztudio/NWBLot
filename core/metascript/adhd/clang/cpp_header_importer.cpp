@@ -1257,32 +1257,6 @@ b8 CppHeaderImporter::ImportHeaders(
     const MStringView cacheKeyView(cacheKey.data(), cacheKey.size());
 
     __hidden_cpp_header_importer::HeaderImportCache& cache = __hidden_cpp_header_importer::GetHeaderImportCache();
-    struct InFlightImportGuard final : NoCopy{
-        __hidden_cpp_header_importer::HeaderImportCache& cache;
-        MStringView key;
-        GlobalUniquePtr<__hidden_cpp_header_importer::CachedHeaderImport> entry;
-
-        explicit InFlightImportGuard(__hidden_cpp_header_importer::HeaderImportCache& inCache, const MStringView inKey)noexcept
-            : cache(inCache)
-            , key(inKey)
-        {}
-
-        ~InFlightImportGuard(){
-            UniqueLock<Futex> guardLock(cache.lock);
-            entry.reset();
-            if(const auto it = cache.inFlight.find(key); it != cache.inFlight.end())
-                cache.inFlight.erase(it);
-            cache.cv.notify_all();
-        }
-
-        void commitToCache(){
-            UniqueLock<Futex> guardLock(cache.lock);
-            if(cache.entries.size() >= __hidden_cpp_header_importer::HeaderImportCache::s_MaxEntries)
-                cache.entries.clear();
-            cache.entries.emplace(MString(key.data(), key.size(), cache.mapArena), Move(entry));
-        }
-    };
-
     GlobalUniquePtr<__hidden_cpp_header_importer::CachedHeaderImport> acquired;
     {
         UniqueLock<Futex> lock(cache.lock);
@@ -1305,7 +1279,11 @@ b8 CppHeaderImporter::ImportHeaders(
         }
     }
 
-    InFlightImportGuard inFlightGuard(cache, cacheKeyView);
+    CacheDetail::InFlightCacheGuard<__hidden_cpp_header_importer::HeaderImportCache, __hidden_cpp_header_importer::CachedHeaderImport> inFlightGuard(
+        cache,
+        cacheKeyView,
+        __hidden_cpp_header_importer::HeaderImportCache::s_MaxEntries
+    );
     inFlightGuard.entry = Move(acquired);
 
     CXUnsavedFile unsavedFile{};

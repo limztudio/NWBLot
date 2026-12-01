@@ -3411,33 +3411,6 @@ void CppExternTraitResolver::ResolveTranslationUnitTraits(
 
     if(options.useDiskCache){
         TraitResolutionMemoryCache& memCache = GetMemoryCache();
-        struct InFlightResolutionGuard final : NoCopy{
-            TraitResolutionMemoryCache& cache;
-            MStringView key;
-            GlobalUniquePtr<CachedTraitResolution> entry;
-
-            explicit InFlightResolutionGuard(TraitResolutionMemoryCache& inCache, const MStringView inKey)noexcept
-                : cache(inCache)
-                , key(inKey)
-            {}
-
-            ~InFlightResolutionGuard(){
-                UniqueLock<Futex> guardLock(cache.lock);
-                entry.reset();
-                if(const auto it = cache.inFlight.find(key); it != cache.inFlight.end())
-                    cache.inFlight.erase(it);
-                cache.cv.notify_all();
-            }
-
-            void commitToCache(){
-                UniqueLock<Futex> guardLock(cache.lock);
-                if(cache.entries.size() >= s_MaxMemoryCacheEntries)
-                    cache.entries.clear();
-                MString mapKey(key.data(), key.size(), cache.mapArena);
-                cache.entries.emplace(Move(mapKey), Move(entry));
-            }
-        };
-
         GlobalUniquePtr<CachedTraitResolution> acquired;
         {
             UniqueLock<Futex> lock(memCache.lock);
@@ -3460,7 +3433,7 @@ void CppExternTraitResolver::ResolveTranslationUnitTraits(
             }
         }
 
-        InFlightResolutionGuard inFlightGuard(memCache, cacheKeyView);
+        CacheDetail::InFlightCacheGuard<TraitResolutionMemoryCache, CachedTraitResolution> inFlightGuard(memCache, cacheKeyView, s_MaxMemoryCacheEntries);
         inFlightGuard.entry = Move(acquired);
         if(!inFlightGuard.entry)
             return;

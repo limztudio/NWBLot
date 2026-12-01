@@ -5,6 +5,8 @@
 #include "lexer.h"
 #include "literal_decoder.h"
 
+#include <global/array.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -28,6 +30,15 @@ inline constexpr MStringView s_NewlineInCharMessage = MStringView("newline in ch
 inline constexpr MStringView s_UnterminatedCharMessage = MStringView("unterminated character literal");
 constexpr usize s_CompoundAssignmentTokenLength = 2u;
 constexpr usize s_ThreeCharTokenLength = 3u;
+
+inline constexpr Array<u8, 256u> s_AsciiIdentCharTable = []()consteval noexcept{
+    Array<u8, 256u> table{};
+    for(usize i = 0u; i < 256u; ++i){
+        const char ch = static_cast<char>(i);
+        table[i] = IsAsciiIdentifierChar(ch) ? 1u : 0u;
+    }
+    return table;
+}();
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -185,27 +196,38 @@ Token Lexer::next()noexcept{
 
 
 void Lexer::skipWhitespaceAndComments()noexcept{
+    const MChar* const data = m_source.data();
+    const usize len = m_source.size();
     for(;;){
-        if(isAtEnd())
+        if(m_current >= len)
             return;
 
-        const MChar c = peek();
+        const MChar c = data[m_current];
         if(c == ' ' || c == '\t' || c == '\r'){
-            advance();
+            usize cur = m_current + 1u;
+            while(cur < len && (data[cur] == ' ' || data[cur] == '\t' || data[cur] == '\r'))
+                ++cur;
+            m_column += static_cast<u32>(cur - m_current);
+            m_current = cur;
             continue;
         }
         if(c == '\n'){
-            advance();
+            ++m_current;
+            ++m_line;
+            m_column = 1u;
             continue;
         }
 
-        if(c == '/' && peekNext() == '/'){
-            while(!isAtEnd() && peek() != '\n')
-                advance();
+        if(c == '/' && m_current + 1u < len && data[m_current + 1u] == '/'){
+            usize cur = m_current + 2u;
+            while(cur < len && data[cur] != '\n')
+                ++cur;
+            m_column += static_cast<u32>(cur - m_current);
+            m_current = cur;
             continue;
         }
 
-        if(c == '/' && peekNext() == '*'){
+        if(c == '/' && m_current + 1u < len && data[m_current + 1u] == '*'){
             const usize commentStart = m_current;
             const u32 commentLine = m_line;
             const u32 commentColumn = m_column;
@@ -255,12 +277,17 @@ Token Lexer::readIdentifier()noexcept{
     const u32 startLine = m_line;
     const u32 startColumn = m_column;
 
-    while(!isAtEnd() && IsAsciiIdentifierChar(peek()))
-        advance();
+    const MChar* const data = m_source.data();
+    const usize len = m_source.size();
+    usize cur = m_current;
+    while(cur < len && __hidden_metascript_lexer::s_AsciiIdentCharTable[static_cast<u8>(data[cur])] != 0u)
+        ++cur;
+    m_column += static_cast<u32>(cur - m_current);
+    m_current = cur;
 
     Token tok;
     tok.type = TokenType::Identifier;
-    tok.text = m_source.substr(start, m_current - start);
+    tok.text = m_source.substr(start, cur - start);
     tok.line = startLine;
     tok.column = startColumn;
     return tok;

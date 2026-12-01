@@ -134,40 +134,6 @@ namespace __hidden_adhd_exception_spec_analyzer{
     return false;
 }
 
-void ResetStmtLambdas(Span<Stmt* const> stmts)noexcept;
-
-void ResetExprLambdas(Expr* expr)noexcept{
-    if(!expr)
-        return;
-    if(expr->kind == ExprKind::Lambda)
-        expr->lambdaAllowsUnwind = false;
-    ResetExprLambdas(expr->lhs);
-    ResetExprLambdas(expr->rhs);
-    for(Expr* arg : expr->arguments)
-        ResetExprLambdas(arg);
-    ResetStmtLambdas(expr->lambdaBody);
-}
-
-void ResetStmtLambdas(const Span<Stmt* const> stmts)noexcept{
-    for(Stmt* s : stmts){
-        if(!s)
-            continue;
-        ResetExprLambdas(s->expr);
-        ResetExprLambdas(s->condition);
-        ResetExprLambdas(s->stepExpr);
-        for(Expr* arg : s->arguments)
-            ResetExprLambdas(arg);
-        if(s->initStmt){
-            Stmt* initPtr = s->initStmt;
-            ResetStmtLambdas(Span<Stmt* const>(&initPtr, 1u));
-        }
-        ResetStmtLambdas(s->statements);
-        ResetStmtLambdas(s->elseStatements);
-        for(SwitchCase& sc : s->switchCases)
-            ResetStmtLambdas(sc.statements);
-    }
-}
-
 [[nodiscard]] b8 CanClassHaveBodyUnwind(const MethodDecl& m)noexcept{
     return m.hasBody
         && !m.isExtern
@@ -1237,13 +1203,6 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                 break;
             }
         }
-        for(FieldDecl* f : cls->fields){
-            if(!f)
-                continue;
-            __hidden_adhd_exception_spec_analyzer::ResetExprLambdas(f->defaultExpr);
-            for(Expr* arg : f->ctorArgs)
-                __hidden_adhd_exception_spec_analyzer::ResetExprLambdas(arg);
-        }
         for(MethodDecl* m : cls->methods){
             if(!m || m->isExtern)
                 continue;
@@ -1273,7 +1232,6 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
             else
                 m->allowsCppUnwind = false;
 
-            __hidden_adhd_exception_spec_analyzer::ResetStmtLambdas(m->body);
             (void)graph.registerMethod(m, __hidden_adhd_exception_spec_analyzer::CanClassHaveBodyUnwind(*m));
         }
         (void)graph.registerClassDefaultCtor(cls);
@@ -1285,12 +1243,10 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
         fn->synthesizedNoexceptClauses.clear();
         if(__hidden_adhd_exception_spec_analyzer::IsEligibleGenericNoexceptFreeFunction(*fn)){
             fn->allowsCppUnwind = true;
-            __hidden_adhd_exception_spec_analyzer::ResetStmtLambdas(fn->body);
             (void)graph.registerMethod(fn, false);
             continue;
         }
         fn->allowsCppUnwind = !fn->hasBody || fn->declaredBodylessInImport;
-        __hidden_adhd_exception_spec_analyzer::ResetStmtLambdas(fn->body);
         (void)graph.registerMethod(fn, __hidden_adhd_exception_spec_analyzer::CanFreeFunctionHaveBodyUnwind(*fn));
     }
 

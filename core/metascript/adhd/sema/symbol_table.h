@@ -7,6 +7,8 @@
 
 #include "../ast/ast_decl.h"
 
+#include <global/hash_utils.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -58,6 +60,10 @@ public:
         , m_freeFunctions(arena)
         , m_freeFunctionHead(arena)
         , m_freeFunctionNext(arena)
+        , m_indexedClasses(arena)
+        , m_classMethods(arena)
+        , m_classMethodHead(arena)
+        , m_classMethodNext(arena)
     {}
 
 
@@ -138,7 +144,22 @@ private:
         MStringView cppNamespace;
     };
 
-    static constexpr usize s_InvalidFreeFunctionIndex = Limit<usize>::s_Max;
+    struct ClassMethodKey{
+        const ClassDecl* cls = nullptr;
+        MStringView name;
+
+        [[nodiscard]] b8 operator==(const ClassMethodKey& rhs)const noexcept = default;
+    };
+
+    struct ClassMethodKeyHash{
+        [[nodiscard]] usize operator()(const ClassMethodKey& key)const noexcept{
+            usize seed = static_cast<usize>(reinterpret_cast<uintptr_t>(key.cls));
+            HashCombineHash(seed, MStringViewHash{}(key.name));
+            return seed;
+        }
+    };
+
+    static constexpr usize s_InvalidCallableIndex = Limit<usize>::s_Max;
 
 
 private:
@@ -154,6 +175,10 @@ private:
     MVector<MethodDecl*> m_freeFunctions;
     HashMap<MStringView, usize, MetaArena, MStringViewHash> m_freeFunctionHead;
     MVector<usize> m_freeFunctionNext;
+    HashSet<const ClassDecl*, MetaArena> m_indexedClasses;
+    MVector<MethodDecl*> m_classMethods;
+    HashMap<ClassMethodKey, usize, MetaArena, ClassMethodKeyHash> m_classMethodHead;
+    MVector<usize> m_classMethodNext;
 };
 
 

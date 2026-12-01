@@ -59,6 +59,17 @@ function(nwb_configure_optimization)
     endif()
 endfunction()
 
+function(nwb_optimize_host_compiler target)
+    if(NOT TARGET ${target})
+        return()
+    endif()
+    if(NWB_COMPILER_FRONTEND_MSVC)
+        target_compile_options(${target} PRIVATE $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg>>:/O2> $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg>>:/Ob2>)
+    else()
+        target_compile_options(${target} PRIVATE $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg>>:-O2>)
+    endif()
+endfunction()
+
 function(nwb_apply_engine_runtime target)
     if(WIN32)
         set_property(TARGET ${target} PROPERTY

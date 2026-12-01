@@ -503,7 +503,7 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
                 reportError(errors, p.span, "'[gpu_kernel]' parameters cannot use 'borrow', 'forward', or 'copy'");
                 ok = false;
             }
-            if(!p.shaderSemantic.empty() || p.hasVkLocation || p.isShaderPayload || p.shaderInterpolationMask != 0u || p.isRowMajor){
+            if(!p.shaderSemantic.empty() || p.hasVkLocation || p.shaderInterpolationMask != 0u || p.isRowMajor){
                 reportError(errors, p.span, "'[gpu_kernel]' parameters cannot use low-level shader IO attributes");
                 ok = false;
             }

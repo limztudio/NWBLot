@@ -5,6 +5,8 @@
 #include "preprocessor_macro_expander.h"
 #include "preprocessor_semantics.h"
 
+#include <global/array.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -13,6 +15,33 @@ NWB_METASCRIPT_BEGIN
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+namespace __hidden_metascript_macro_expander{
+
+inline constexpr Array<u8, 256u> s_AsciiIdentCharTable = []()consteval noexcept{
+    Array<u8, 256u> table{};
+    for(usize i = 0u; i < 256u; ++i){
+        const char ch = static_cast<char>(i);
+        table[i] = IsAsciiIdentifierChar(ch) ? 1u : 0u;
+    }
+    return table;
+}();
+
+inline void RecordPreprocessorTerminatorOutcome(const MStringView text, const usize stepStart, PreprocessorMacroExpander::LineScanOutcome& outOutcome)noexcept{
+    if(text[stepStart] == '"' && stepStart > 0u){
+        MStringView delim;
+        if(PreprocessorSemantics::TryParseRawStringOpening(text, stepStart, delim)){
+            outOutcome.enteredRawString = true;
+            outOutcome.rawStringDelimiter = delim;
+        }
+    }
+    else if(stepStart + 1u < text.size() && text[stepStart] == '/' && text[stepStart + 1u] == '*'){
+        outOutcome.enteredBlockComment = true;
+    }
+}
+
+};
 
 
 usize PreprocessorMacroExpander::AppendDefinedOperand(const MStringView source, const usize i, MString& out){
@@ -52,23 +81,17 @@ b8 PreprocessorMacroExpander::expandToView(const MStringView lineText, const u32
         if(outScanOutcome){
             usize i = 0u;
             while(i < lineText.size()){
-                const usize stepStart = i;
-                b8 hitTerminator = false;
-                if(PreprocessorSemantics::AdvancePreprocessorScanStep(lineText, i, 0u, true, hitTerminator)){
-                    if(hitTerminator){
-                        if(lineText[stepStart] == '"' && stepStart > 0u){
-                            MStringView delim;
-                            if(PreprocessorSemantics::TryParseRawStringOpening(lineText, stepStart, delim)){
-                                outScanOutcome->enteredRawString = true;
-                                outScanOutcome->rawStringDelimiter = delim;
-                            }
+                const MChar ch = lineText[i];
+                if(ch == '"' || ch == '\'' || ch == '/'){
+                    const usize stepStart = i;
+                    b8 hitTerminator = false;
+                    if(PreprocessorSemantics::AdvancePreprocessorScanStep(lineText, i, 0u, true, hitTerminator)){
+                        if(hitTerminator){
+                            __hidden_metascript_macro_expander::RecordPreprocessorTerminatorOutcome(lineText, stepStart, *outScanOutcome);
+                            break;
                         }
-                        else if(stepStart + 1u < lineText.size() && lineText[stepStart] == '/' && lineText[stepStart + 1u] == '*'){
-                            outScanOutcome->enteredBlockComment = true;
-                        }
-                        break;
+                        continue;
                     }
-                    continue;
                 }
                 ++i;
             }
@@ -88,35 +111,29 @@ b8 PreprocessorMacroExpander::expandToView(const MStringView lineText, const u32
 
         usize i = 0u;
         while(i < currentView.size()){
-            const usize stepStart = i;
-            b8 hitTerminator = false;
-            if(PreprocessorSemantics::AdvancePreprocessorScanStep(currentView, i, 0u, true, hitTerminator)){
-                if(hitTerminator){
-                    if(outScanOutcome && pass == 0u && !anyReplaced){
-                        if(currentView[stepStart] == '"' && stepStart > 0u){
-                            MStringView delim;
-                            if(PreprocessorSemantics::TryParseRawStringOpening(currentView, stepStart, delim)){
-                                outScanOutcome->enteredRawString = true;
-                                outScanOutcome->rawStringDelimiter = delim;
-                            }
-                        }
-                        else if(stepStart + 1u < currentView.size() && currentView[stepStart] == '/' && currentView[stepStart + 1u] == '*'){
-                            outScanOutcome->enteredBlockComment = true;
-                        }
+            const MChar ch = currentView[i];
+            if(ch == '"' || ch == '\'' || ch == '/'){
+                const usize stepStart = i;
+                b8 hitTerminator = false;
+                if(PreprocessorSemantics::AdvancePreprocessorScanStep(currentView, i, 0u, true, hitTerminator)){
+                    if(hitTerminator){
+                        if(outScanOutcome && pass == 0u && !anyReplaced)
+                            __hidden_metascript_macro_expander::RecordPreprocessorTerminatorOutcome(currentView, stepStart, *outScanOutcome);
+                        break;
                     }
-                    break;
+                    continue;
                 }
-                continue;
             }
 
-            if(IsAsciiDigit(currentView[i])){
+            if(IsAsciiDigit(ch)){
                 i = PreprocessorSemantics::SkipPreprocessorNumber(currentView, i, true);
                 continue;
             }
 
-            if(IsAsciiIdentifierStart(currentView[i])){
+            if(IsAsciiIdentifierStart(ch)){
                 const usize idStart = i;
-                while(i < currentView.size() && IsAsciiIdentifierChar(currentView[i]))
+                ++i;
+                while(i < currentView.size() && __hidden_metascript_macro_expander::s_AsciiIdentCharTable[static_cast<u8>(currentView[i])] != 0u)
                     ++i;
                 const usize idLen = i - idStart;
                 const MStringView ident(currentView.data() + idStart, idLen);

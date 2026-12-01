@@ -27,15 +27,27 @@ const usize s_FixedShapeSourceBytes = s_CsgFixedShapeSourceTemplate.size() + 2u 
 
 class CsgShapeModuleSource{
     public Expected<String> buildDefaultPath(in Name shaderModule, in StringView safeModuleName)const{
-        if(shaderModule == s_NameNone || safeModuleName.empty())
+        if(shaderModule == s_NameNone)
             return MakeUnexpected(Failure());
 
+        const b8 isBuiltIn = shaderModule == s_CsgBuiltInModuleName;
+        if(!isBuiltIn && safeModuleName.empty())
+            return MakeUnexpected(Failure());
+
+        usize suffixSize = safeModuleName.size() + s_CsgIncludeExtension.size();
+        if(isBuiltIn)
+            suffixSize = s_CsgBuiltInModuleIncludeFileName.size();
         String include = "";
-        include.reserve(s_DefaultGeneratedIncludeDirectory.size() + s_CsgGeneratedIncludePathSeparator.size() + safeModuleName.size() + s_CsgIncludeExtension.size());
+        include.reserve(s_DefaultGeneratedIncludeDirectory.size() + s_CsgGeneratedIncludePathSeparator.size() + suffixSize);
         include += s_DefaultGeneratedIncludeDirectory;
         include += s_CsgGeneratedIncludePathSeparator;
-        include += safeModuleName;
-        include += s_CsgIncludeExtension;
+        if(isBuiltIn){
+            include += s_CsgBuiltInModuleIncludeFileName;
+        }
+        else{
+            include += safeModuleName;
+            include += s_CsgIncludeExtension;
+        }
         return include;
     }
 
@@ -57,23 +69,6 @@ class CsgShapeModuleSource{
         inOutSource.append(s_CsgEvalShapeIdDefineName);
         inOutSource.append(s_CsgUndefDirectiveEnd);
     }
-}
-
-b8 ValidateCsgModuleIncludeConsistency(
-    in Name shaderModule,
-    in StringView expectedModuleInclude,
-    in StringView entryModuleInclude
-){
-    if(entryModuleInclude == expectedModuleInclude)
-        return true;
-
-    error(
-        "CSG shape include generation: module '{}' uses multiple generated include paths ('{}' and '{}')"
-        , shaderModule.resolvedText()
-        , expectedModuleInclude
-        , entryModuleInclude
-    );
-    return false;
 }
 
 

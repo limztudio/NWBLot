@@ -15,7 +15,6 @@
 const StringView s_BuildInputAssetsANwb = "assets/a.nwb";
 const StringView s_CsgAuthoredDefine = "AUTHORED";
 const StringView s_CsgModulePath = "project/csg/module";
-const StringView s_CsgGeneratedModulePath = "project/csg/generated/module.adhd";
 const StringView s_RendererComponentMetadata = "renderer_component asset;\nasset.material = \"project/materials/glass\";\nasset.visible = 1;\nasset.optical_volume_coincidence = \"shared_group\";\nasset.optical_volume_group = \"lens_assembly\";\nasset.optical_volume_priority = 4;\nasset.optical_boundary_mode = \"closed_priority\";\nasset.optical_medium_priority = 9;\n";
 
 
@@ -458,8 +457,8 @@ void VerifyAssetsGraphics_CsgShapeCookAndRuntimeUseCanonicalIdsRegardlessOfRegis
 
     TestValueSlot<CsgShapeCookEntryVector> cookedEntriesStorage;
     mut CsgShapeCookEntryVector cookedEntries = cookedEntriesStorage.constructIn(testArena);
-    AddCsgShapeCookEntry(zebraShape, zebraModule, zebraInclude, testArena, cookedEntries);
-    AddCsgShapeCookEntry(alphaShape, alphaModule, alphaInclude, testArena, cookedEntries);
+    AddCsgShapeCookEntry(zebraShape, zebraModule, testArena, cookedEntries);
+    AddCsgShapeCookEntry(alphaShape, alphaModule, testArena, cookedEntries);
     ASSERT_TRUE(AssignCsgShapeCookIds(cookedEntries));
 
     const CsgShapeTypeId cookedAlphaId = FindCookedCsgShapeTypeId(cookedEntries, alphaShape);
@@ -485,8 +484,8 @@ void VerifyAssetsGraphics_CsgShapeIdsRejectDuplicateCanonicalNamesBeforePublishi
     GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
     TestValueSlot<CsgShapeCookEntryVector> entriesStorage;
     mut CsgShapeCookEntryVector entries = entriesStorage.constructIn(testArena);
-    AddCsgShapeCookEntry(Name("project/csg/duplicate"), Name(s_CsgModulePath), s_CsgGeneratedModulePath, testArena, entries);
-    AddCsgShapeCookEntry(Name("PROJECT/CSG/DUPLICATE"), Name(s_CsgModulePath), s_CsgGeneratedModulePath, testArena, entries);
+    AddCsgShapeCookEntry(Name("project/csg/duplicate"), Name(s_CsgModulePath), testArena, entries);
+    AddCsgShapeCookEntry(Name("PROJECT/CSG/DUPLICATE"), Name(s_CsgModulePath), testArena, entries);
 
     EXPECT_FALSE(AssignCsgShapeCookIds(entries));
     ASSERT_EQ(entries.size(), 2u);
@@ -496,40 +495,60 @@ void VerifyAssetsGraphics_CsgShapeIdsRejectDuplicateCanonicalNamesBeforePublishi
     EXPECT_EQ(logger.errorCount(), 1u);
 }
 
-void VerifyAssetsGraphics_CsgMixedCaseModuleIncludeRetainsCookedPathAndRuntimeIdentity(){
+void VerifyAssetsGraphics_CsgCookAutoGeneratesModuleIncludeAndRejectsRetiredField(){
     CapturingLogger logger = CapturingLogger();
-    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
-    const Expected<GraphicsTestPath> rootResult = PrepareCaseRoot(testArena, "csg_mixed_case_module_include");
+    const Expected<GraphicsTestPath> rootResult = PrepareCaseRoot(testArena, "csg_auto_generated_module_include");
     ASSERT_TRUE(rootResult.has_value());
     const GraphicsTestPath root = rootResult.value();
-    MetaDocument document(testArena.arena);
-    ASSERT_TRUE(document.parse("csg_shape asset;\nasset.shape = \"project/csg/mixed_case_shape\";\nasset.module = \"project/csg/mixed_case_module\";\nasset.module_include = \"project/csg/Generated/MixedCaseEvaluator.adhd\";\nasset.eval = \"project/csg/MixedCaseEval.adhd\";\n"));
-    const Expected<CsgShapeCookEntry> cookedResult = ParseCsgShapeCookMetadata(JoinGraphicsPath(root, "shape.nwb"), document);
-    ASSERT_TRUE(cookedResult.has_value());
-    const CsgShapeCookEntry cooked = cookedResult.value();
-    const StringView moduleInclude = "project/csg/Generated/MixedCaseEvaluator.adhd";
-    EXPECT_EQ(StringView(cooked.moduleInclude), moduleInclude);
+
+    MetaDocument retiredDoc(testArena.arena);
+    ASSERT_TRUE(retiredDoc.parse("csg_shape asset;\nasset.shape = \"project/csg/retired_shape\";\nasset.module = \"project/csg/retired_module\";\nasset.module_include = \"project/csg/generated/retired.adhd\";\nasset.eval = \"project/csg/RetiredEval.adhd\";\n"));
+    EXPECT_FALSE(ParseCsgShapeCookMetadata(JoinGraphicsPath(root, "retired.nwb"), retiredDoc).has_value());
+    EXPECT_TRUE(SawCapturedError(logger, "unsupported asset field 'module_include'"));
+
+    MetaDocument builtInDoc(testArena.arena);
+    ASSERT_TRUE(builtInDoc.parse("csg_shape asset;\nasset.shape = \"engine/csg/test_box\";\nasset.module = \"engine/csg/built_in\";\nasset.eval = \"engine/csg/box/eval.adhd\";\n"));
+    const Expected<CsgShapeCookEntry> builtInCooked = ParseCsgShapeCookMetadata(JoinGraphicsPath(root, "built_in.nwb"), builtInDoc);
+    ASSERT_TRUE(builtInCooked.has_value());
+    const Expected<String> builtInInclude = BuildCsgModuleIncludePath(builtInCooked.value().shaderModule);
+    ASSERT_TRUE(builtInInclude.has_value());
+    EXPECT_EQ(StringView(builtInInclude.value()), "engine/csg/generated/built_in.adhd");
+
+    MetaDocument projectDoc(testArena.arena);
+    ASSERT_TRUE(projectDoc.parse("csg_shape asset;\nasset.shape = \"project/csg/mixed_case_shape\";\nasset.module = \"project/csg/mixed_case_module\";\nasset.eval = \"project/csg/MixedCaseEval.adhd\";\n"));
+    const Expected<CsgShapeCookEntry> projectCooked = ParseCsgShapeCookMetadata(JoinGraphicsPath(root, "project.nwb"), projectDoc);
+    ASSERT_TRUE(projectCooked.has_value());
+    const Expected<String> projectInclude = BuildCsgModuleIncludePath(projectCooked.value().shaderModule);
+    ASSERT_TRUE(projectInclude.has_value());
+    EXPECT_EQ(StringView(projectInclude.value()), "engine/csg/generated/project_csg_mixed_case_module.adhd");
+
     TestValueSlot<CsgShapeCookEntryVector> entriesStorage;
     mut CsgShapeCookEntryVector entries = entriesStorage.constructIn(testArena);
-    entries.push_back(cooked);
+    entries.push_back(builtInCooked.value());
+    entries.push_back(projectCooked.value());
     ASSERT_TRUE(AssignCsgShapeCookIds(entries));
     const Expected<GraphicsTestPath> generatedRoot = EmitTestCsgShapeModules(JoinGraphicsPath(root, s_CacheDirectory), "tests", entries, scratch);
     ASSERT_TRUE(generatedRoot.has_value());
-    const Expected<b8, ErrorCode> generatedExists = GraphicsFileExists(JoinGraphicsPath(generatedRoot.value(), moduleInclude));
-    ASSERT_TRUE(generatedExists.has_value());
-    EXPECT_TRUE(generatedExists.value());
+    const Expected<b8, ErrorCode> builtInExists = GraphicsFileExists(JoinGraphicsPath(generatedRoot.value(), StringView(builtInInclude.value())));
+    ASSERT_TRUE(builtInExists.has_value());
+    EXPECT_TRUE(builtInExists.value());
+    const Expected<b8, ErrorCode> projectExists = GraphicsFileExists(JoinGraphicsPath(generatedRoot.value(), StringView(projectInclude.value())));
+    ASSERT_TRUE(projectExists.has_value());
+    EXPECT_TRUE(projectExists.value());
+
     TestValueSlot<CsgShapeRegistry> registryStorage;
     mut CsgShapeRegistry registry = registryStorage.constructIn(testArena);
-    const Expected<CsgShapeTypeId> registered = registry.registerShapeType(MakeCsgCookTestShapeDesc(entries[0u].shapeName, entries[0u].shaderModule, StringView(entries[0u].moduleInclude), testArena));
+    const Expected<CsgShapeTypeId> registered = registry.registerShapeType(MakeCsgCookTestShapeDesc(projectCooked.value().shapeName, projectCooked.value().shaderModule, StringView(projectInclude.value()), testArena));
     ASSERT_TRUE(registered.has_value());
     TestValueSlot<Expected<String>> selectedIncludeResultStorage;
-    in Expected<String> selectedIncludeResult = selectedIncludeResultStorage.copy(CallGraphicsWithStorage<Expected<String>>(testArena, SelectRegistryInclude, registry, entries[0u].shaderModule));
+    in Expected<String> selectedIncludeResult = selectedIncludeResultStorage.copy(CallGraphicsWithStorage<Expected<String>>(testArena, SelectRegistryInclude, registry, projectCooked.value().shaderModule));
     ASSERT_TRUE(selectedIncludeResult.has_value());
-    EXPECT_EQ(StringView(selectedIncludeResult.value()), StringView(entries[0u].moduleInclude));
+    EXPECT_EQ(StringView(selectedIncludeResult.value()), StringView(projectInclude.value()));
     EXPECT_TRUE(TestUsesStorage(selectedIncludeResult.value(), testArena));
-    EXPECT_EQ(logger.errorCount(), 0u);
+    EXPECT_EQ(logger.errorCount(), 1u);
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());
 }
 
@@ -613,9 +632,6 @@ void VerifyAssetsGraphics_CsgRegistryRejectsQuotedIncludeControlBytesWithoutRepl
 }
 
 void VerifyAssetsGraphics_CsgShapeCookRejectsGeneratedModuleIncludeCollisions(){
-    if(AssetsGraphicsTestConfigurationName() != "fin")
-        return;
-
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
@@ -626,8 +642,8 @@ void VerifyAssetsGraphics_CsgShapeCookRejectsGeneratedModuleIncludeCollisions(){
     GraphicsScratchArena scratch = GraphicsScratchArena(s_ShaderScratchArena);
     TestValueSlot<CsgShapeCookEntryVector> entriesStorage;
     mut CsgShapeCookEntryVector entries = entriesStorage.constructIn(testArena);
-    AddCsgShapeCookEntry(Name(s_AssetCaseProjectCsgFirstShape), Name(s_AssetCaseProjectCsgFirstModule), "project/csg/generated/shared.adhd", testArena, entries);
-    AddCsgShapeCookEntry(Name(s_AssetCaseProjectCsgSecondShape), Name(s_AssetCaseProjectCsgSecondModule), "project/csg/generated/SHARED.adhd", testArena, entries);
+    AddCsgShapeCookEntry(Name(s_AssetCaseProjectCsgFirstShape), Name(s_AssetCaseProjectCsgSharedSlashModule), testArena, entries);
+    AddCsgShapeCookEntry(Name(s_AssetCaseProjectCsgSecondShape), Name(s_AssetCaseProjectCsgSharedUnderscoreModule), testArena, entries);
     const b8 emitted = EmitTestCsgShapeModules(JoinGraphicsPath(root, s_CacheDirectory), "tests", entries, scratch).has_value();
     EXPECT_FALSE(emitted);
     EXPECT_TRUE(SawCapturedError(logger, "generated include"));
@@ -811,7 +827,7 @@ NWB_ADHD_GTEST(AssetsGraphics, ShaderPlanningCapacityBoundaries, VerifyAssetsGra
 NWB_ADHD_GTEST(AssetsGraphics, ShaderPlanMergesEvaluatorDependenciesOnceAndKeepsInheritedDefines, VerifyAssetsGraphics_ShaderPlanMergesEvaluatorDependenciesOnceAndKeepsInheritedDefines)
 NWB_ADHD_GTEST(AssetsGraphics, CsgShapeCookAndRuntimeUseCanonicalIdsRegardlessOfRegistrationOrder, VerifyAssetsGraphics_CsgShapeCookAndRuntimeUseCanonicalIdsRegardlessOfRegistrationOrder)
 NWB_ADHD_GTEST(AssetsGraphics, CsgShapeIdsRejectDuplicateCanonicalNamesBeforePublishingTheDuplicate, VerifyAssetsGraphics_CsgShapeIdsRejectDuplicateCanonicalNamesBeforePublishingTheDuplicate)
-NWB_ADHD_GTEST(AssetsGraphics, CsgMixedCaseModuleIncludeRetainsCookedPathAndRuntimeIdentity, VerifyAssetsGraphics_CsgMixedCaseModuleIncludeRetainsCookedPathAndRuntimeIdentity)
+NWB_ADHD_GTEST(AssetsGraphics, CsgCookAutoGeneratesModuleIncludeAndRejectsRetiredField, VerifyAssetsGraphics_CsgCookAutoGeneratesModuleIncludeAndRejectsRetiredField)
 NWB_ADHD_GTEST(AssetsGraphics, CsgRegistryOwnsExactModuleTextAfterSourceRetirementAndReplacement, VerifyAssetsGraphics_CsgRegistryOwnsExactModuleTextAfterSourceRetirementAndReplacement)
 NWB_ADHD_GTEST(AssetsGraphics, CsgRegistryRejectsQuotedIncludeControlBytesWithoutReplacingPublishedState, VerifyAssetsGraphics_CsgRegistryRejectsQuotedIncludeControlBytesWithoutReplacingPublishedState)
 NWB_ADHD_GTEST(AssetsGraphics, CsgShapeCookRejectsGeneratedModuleIncludeCollisions, VerifyAssetsGraphics_CsgShapeCookRejectsGeneratedModuleIncludeCollisions)

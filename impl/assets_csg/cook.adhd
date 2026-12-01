@@ -13,7 +13,6 @@ class CsgShapeCookEntry{
     public Name shaderModule = s_NameNone;
     public u32 shapeTypeId = 0u;
     public String evalInclude;
-    public String moduleInclude;
 }
 
 type CsgShapeCookEntryVector = Vector<CsgShapeCookEntry>;
@@ -82,12 +81,10 @@ b8 ValidateCsgReservedVirtualRoot(in Path nwbFilePath, in StringView fieldName, 
     return false;
 }
 
-Expected<StringView> ParseCsgStringField(in Path nwbFilePath, in MetascriptValue asset, in StringView fieldName, in b8 required){
-    const Expected<MetadataStringField> textResult = ReadMetadataStringField(nwbFilePath, asset, s_CsgShapeMetaDiagnosticPrefix, fieldName, required);
+Expected<StringView> ParseCsgStringField(in Path nwbFilePath, in MetascriptValue asset, in StringView fieldName){
+    const Expected<MetadataStringField> textResult = ReadMetadataStringField(nwbFilePath, asset, s_CsgShapeMetaDiagnosticPrefix, fieldName, true);
     if(!textResult.has_value())
         return MakeUnexpected(Failure());
-    if(!textResult.value().present)
-        return StringView();
     if(!ValidateCsgNonEmptyMetadataField(nwbFilePath, fieldName, textResult.value().text))
         return MakeUnexpected(Failure());
     return textResult.value().text;
@@ -119,6 +116,11 @@ b8 ValidateCsgReservedVirtualRootPath(in Path nwbFilePath, in StringView fieldNa
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+Expected<String> BuildCsgModuleIncludePath(in Name shaderModule){
+    const String safeModuleName = BuildCanonicalSafeCacheName(shaderModule.resolvedText());
+    return CsgShapeModuleSource().buildDefaultPath(shaderModule, safeModuleName);
+}
+
 b8 ReadCsgShapeMetadata(in Path file, in MetascriptValue asset, mut CsgShapeCookEntry entry){
     if(!ValidateMetadataAssetFields(file, asset, s_CsgShapeMetaDiagnosticPrefix, IsAllowedCsgShapeAssetField))
         return false;
@@ -128,27 +130,18 @@ b8 ReadCsgShapeMetadata(in Path file, in MetascriptValue asset, mut CsgShapeCook
         return false;
     entry.shapeName = shape.value();
     entry.shaderModule = module.value();
-    const auto eval = ParseCsgStringField(file, asset, s_CsgEvalField, true);
-    const auto moduleInclude = ParseCsgStringField(file, asset, s_CsgModuleIncludeField, false);
-    if(!eval.has_value() || !moduleInclude.has_value())
+    const auto eval = ParseCsgStringField(file, asset, s_CsgEvalField);
+    if(!eval.has_value())
         return false;
     entry.evalInclude = eval.value();
-    entry.moduleInclude = moduleInclude.value();
-    if(entry.moduleInclude.empty()){
-        const String safeModuleName = BuildCanonicalSafeCacheName(entry.shaderModule.resolvedText());
-        const auto generated = CsgShapeModuleSource().buildDefaultPath(entry.shaderModule, safeModuleName);
-        if(!generated.has_value()){
-            error("CSG shape meta '{}': failed to build generated module include for '{}'", file, entry.shaderModule.resolvedText());
-            return false;
-        }
-        entry.moduleInclude = generated.value();
+    const auto generated = BuildCsgModuleIncludePath(entry.shaderModule);
+    if(!generated.has_value()){
+        error("CSG shape meta '{}': failed to build generated module include for '{}'", file, entry.shaderModule.resolvedText());
+        return false;
     }
     return ValidateCsgIncludePathValue(file, s_CsgEvalField, entry.evalInclude)
-        && ValidateCsgIncludePathValue(file, s_CsgModuleIncludeField, entry.moduleInclude)
         && ValidateCsgIncludeExtension(file, s_CsgEvalField, HasCsgIncludeExtension(entry.evalInclude))
-        && ValidateCsgIncludeExtension(file, s_CsgModuleIncludeField, HasCsgIncludeExtension(entry.moduleInclude))
-        && ValidateCsgReservedVirtualRootPath(file, s_CsgEvalField, entry.evalInclude)
-        && ValidateCsgReservedVirtualRootPath(file, s_CsgModuleIncludeField, entry.moduleInclude);
+        && ValidateCsgReservedVirtualRootPath(file, s_CsgEvalField, entry.evalInclude);
 }
 
 Expected<CsgShapeCookEntry> ParseCsgShapeCookMetadata(in Path file, in MetascriptDocument doc){

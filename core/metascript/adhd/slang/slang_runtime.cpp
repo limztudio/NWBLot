@@ -35,7 +35,6 @@ struct SlangRuntimeState{
     b8 loaded = false;
     MetaArena initErrorArena;
     MString initError;
-    SlangApi api;
     Slang::ComPtr<slang::IGlobalSession> globalSession;
 
 
@@ -46,57 +45,6 @@ public:
     {}
 };
 
-void BindAllSlangSymbols(SlangApi& api)noexcept{
-    api.createGlobalSession2 = &::slang_createGlobalSession2;
-    api.declGetName = &::spReflectionDecl_getName;
-    api.declGetKind = &::spReflectionDecl_getKind;
-    api.declGetChildrenCount = &::spReflectionDecl_getChildrenCount;
-    api.declGetChild = &::spReflectionDecl_getChild;
-    api.declGetType = &::spReflection_getTypeFromDecl;
-    api.declCastToVariable = &::spReflectionDecl_castToVariable;
-    api.declCastToFunction = &::spReflectionDecl_castToFunction;
-    api.declCastToGeneric = &::spReflectionDecl_castToGeneric;
-    api.declFindModifier = &::spReflectionDecl_findModifier;
-    api.fnGetName = &::spReflectionFunction_GetName;
-    api.fnGetResultType = &::spReflectionFunction_GetResultType;
-    api.fnGetParameterCount = &::spReflectionFunction_GetParameterCount;
-    api.fnGetParameter = &::spReflectionFunction_GetParameter;
-    api.fnFindModifier = &::spReflectionFunction_FindModifier;
-    api.fnGetGenericContainer = &::spReflectionFunction_GetGenericContainer;
-    api.fnIsOverloaded = &::spReflectionFunction_isOverloaded;
-    api.fnGetOverloadCount = &::spReflectionFunction_getOverloadCount;
-    api.fnGetOverload = &::spReflectionFunction_getOverload;
-    api.genGetName = &::spReflectionGeneric_GetName;
-    api.genGetTypeParamCount = &::spReflectionGeneric_GetTypeParameterCount;
-    api.genGetTypeParam = &::spReflectionGeneric_GetTypeParameter;
-    api.genGetValueParamCount = &::spReflectionGeneric_GetValueParameterCount;
-    api.genGetValueParam = &::spReflectionGeneric_GetValueParameter;
-    api.genGetTypeParamConstraintCount = &::spReflectionGeneric_GetTypeParameterConstraintCount;
-    api.genGetTypeParamConstraintType = &::spReflectionGeneric_GetTypeParameterConstraintType;
-    api.genGetInnerDecl = &::spReflectionGeneric_GetInnerDecl;
-    api.genGetInnerKind = &::spReflectionGeneric_GetInnerKind;
-    api.varGetName = &::spReflectionVariable_GetName;
-    api.varGetType = &::spReflectionVariable_GetType;
-    api.varFindModifier = &::spReflectionVariable_FindModifier;
-    api.varHasDefaultValue = &::spReflectionVariable_HasDefaultValue;
-    api.varGetDefaultValueInt = &::spReflectionVariable_GetDefaultValueInt;
-    api.varGetDefaultValueFloat = &::spReflectionVariable_GetDefaultValueFloat;
-    api.typeGetKind = &::spReflectionType_GetKind;
-    api.typeGetFieldCount = &::spReflectionType_GetFieldCount;
-    api.typeGetFieldByIndex = &::spReflectionType_GetFieldByIndex;
-    api.typeGetElementCount = &::spReflectionType_GetElementCount;
-    api.typeGetElementType = &::spReflectionType_GetElementType;
-    api.typeGetRowCount = &::spReflectionType_GetRowCount;
-    api.typeGetColumnCount = &::spReflectionType_GetColumnCount;
-    api.typeGetScalarType = &::spReflectionType_GetScalarType;
-    api.typeGetResourceResultType = &::spReflectionType_GetResourceResultType;
-    api.typeGetResourceShape = &::spReflectionType_GetResourceShape;
-    api.typeGetResourceAccess = &::spReflectionType_GetResourceAccess;
-    api.typeGetName = &::spReflectionType_GetName;
-    api.typeGetSpecializedArgCount = &::spReflectionType_getSpecializedTypeArgCount;
-    api.typeGetSpecializedArgType = &::spReflectionType_getSpecializedTypeArgType;
-}
-
 [[nodiscard]] SlangRuntimeState& GetState()noexcept{
     static SlangRuntimeState s_State;
     return s_State;
@@ -106,13 +54,12 @@ void BindAllSlangSymbols(SlangApi& api)noexcept{
     (void)errArena;
     if(!state.initialized){
         state.initialized = true;
-        BindAllSlangSymbols(state.api);
         SlangGlobalSessionDesc desc{};
         desc.structureSize = sizeof(SlangGlobalSessionDesc);
         desc.apiVersion = SLANG_API_VERSION;
         desc.minLanguageVersion = SLANG_LANGUAGE_VERSION_LATEST;
         desc.enableGLSL = false;
-        const SlangResult res = state.api.createGlobalSession2(&desc, state.globalSession.writeRef());
+        const SlangResult res = ::slang_createGlobalSession2(&desc, state.globalSession.writeRef());
         if(SLANG_FAILED(res) || state.globalSession.get() == nullptr){
             state.loaded = false;
             state.initError.assign("failed to create Slang global session for shader 'extern' resolution");
@@ -245,11 +192,9 @@ b8 SlangRuntime::LoadModuleFromFile(
     const Span<const MString> searchDirectories,
     const Span<const MString> defines,
     MetaArena& arena,
-    const SlangApi*& outApi,
     SlangLoadedModule& outModule,
     MString& outError
 ){
-    outApi = nullptr;
     outError.clear();
     outModule.module = nullptr;
     outModule.session = nullptr;
@@ -384,7 +329,6 @@ b8 SlangRuntime::LoadModuleFromFile(
         }
     }
 
-    outApi = &state.api;
     return true;
 }
 

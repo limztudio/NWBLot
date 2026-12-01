@@ -157,29 +157,29 @@ namespace __hidden_slang_type_mapper{
     return {};
 }
 
-[[nodiscard]] MStringView TryMapSlangBuiltinNameForComparison(const SlangApi& api, slang::TypeReflection* slangType, b8& outValid)noexcept{
+[[nodiscard]] MStringView TryMapSlangBuiltinNameForComparison(slang::TypeReflection* slangType, b8& outValid)noexcept{
     outValid = false;
     if(!slangType)
         return {};
-    const slang::TypeReflection::Kind kind = api.typeKind(slangType);
+    const slang::TypeReflection::Kind kind = SlangApi::typeKind(slangType);
     if(kind == slang::TypeReflection::Kind::Scalar){
         outValid = true;
-        return MapSlangScalarToAdhdName(api.typeScalar(slangType));
+        return MapSlangScalarToAdhdName(SlangApi::typeScalar(slangType));
     }
     if(kind == slang::TypeReflection::Kind::Vector){
-        slang::TypeReflection* elem = api.typeElementType(slangType);
-        const usize lanes = api.typeElementCount(slangType);
+        slang::TypeReflection* elem = SlangApi::typeElementType(slangType);
+        const usize lanes = SlangApi::typeElementCount(slangType);
         if(!elem || lanes < 2u || lanes > 4u)
             return {};
         outValid = true;
-        return MapSlangVectorToAdhdName(api.typeScalar(elem), static_cast<u32>(lanes), false);
+        return MapSlangVectorToAdhdName(SlangApi::typeScalar(elem), static_cast<u32>(lanes), false);
     }
     if(kind == slang::TypeReflection::Kind::Matrix){
-        slang::TypeReflection* elem = api.typeElementType(slangType);
+        slang::TypeReflection* elem = SlangApi::typeElementType(slangType);
         if(!elem)
             return {};
         outValid = true;
-        return MapSlangMatrixToAdhdName(api.typeScalar(elem), api.typeRowCount(slangType), api.typeColumnCount(slangType), false);
+        return MapSlangMatrixToAdhdName(SlangApi::typeScalar(elem), SlangApi::typeRowCount(slangType), SlangApi::typeColumnCount(slangType), false);
     }
     return {};
 }
@@ -215,7 +215,6 @@ MStringView MapSlangScalarToAdhdName(const slang::TypeReflection::ScalarType sca
 }
 
 TypeRef* MapSlangTypeToAdhd(
-    const SlangApi& api,
     slang::TypeReflection* slangType,
     const b8 preferRegisterVectorOrMatrix,
     MetaArena& arena
@@ -223,39 +222,39 @@ TypeRef* MapSlangTypeToAdhd(
     if(!slangType)
         return nullptr;
 
-    switch(api.typeKind(slangType)){
+    switch(SlangApi::typeKind(slangType)){
     case slang::TypeReflection::Kind::Scalar:{
-        const MStringView scalarName = MapSlangScalarToAdhdName(api.typeScalar(slangType));
+        const MStringView scalarName = MapSlangScalarToAdhdName(SlangApi::typeScalar(slangType));
         return scalarName.empty() ? nullptr : __hidden_slang_type_mapper::MakeSimpleTypeRef(arena, scalarName);
     }
     case slang::TypeReflection::Kind::Vector:{
-        slang::TypeReflection* elem = api.typeElementType(slangType);
-        const usize count = api.typeElementCount(slangType);
+        slang::TypeReflection* elem = SlangApi::typeElementType(slangType);
+        const usize count = SlangApi::typeElementCount(slangType);
         if(!elem || count < 2u || count > 4u)
             return nullptr;
         const MStringView vecName = __hidden_slang_type_mapper::MapSlangVectorToAdhdName(
-            api.typeScalar(elem),
+            SlangApi::typeScalar(elem),
             static_cast<u32>(count),
             preferRegisterVectorOrMatrix
         );
         return vecName.empty() ? nullptr : __hidden_slang_type_mapper::MakeSimpleTypeRef(arena, vecName);
     }
     case slang::TypeReflection::Kind::Matrix:{
-        slang::TypeReflection* elem = api.typeElementType(slangType);
+        slang::TypeReflection* elem = SlangApi::typeElementType(slangType);
         if(!elem)
             return nullptr;
         const MStringView matName = __hidden_slang_type_mapper::MapSlangMatrixToAdhdName(
-            api.typeScalar(elem),
-            api.typeRowCount(slangType),
-            api.typeColumnCount(slangType),
+            SlangApi::typeScalar(elem),
+            SlangApi::typeRowCount(slangType),
+            SlangApi::typeColumnCount(slangType),
             preferRegisterVectorOrMatrix
         );
         return matName.empty() ? nullptr : __hidden_slang_type_mapper::MakeSimpleTypeRef(arena, matName);
     }
     case slang::TypeReflection::Kind::Array:{
-        slang::TypeReflection* elem = api.typeElementType(slangType);
-        const usize count = api.typeElementCount(slangType);
-        TypeRef* mappedElem = MapSlangTypeToAdhd(api, elem, false, arena);
+        slang::TypeReflection* elem = SlangApi::typeElementType(slangType);
+        const usize count = SlangApi::typeElementCount(slangType);
+        TypeRef* mappedElem = MapSlangTypeToAdhd(elem, false, arena);
         if(!mappedElem || count == 0u || count == SLANG_UNBOUNDED_SIZE || count == SLANG_UNKNOWN_SIZE)
             return nullptr;
         TypeRef* arrRef = __hidden_slang_type_mapper::MakeSimpleTypeRef(arena, "Array");
@@ -272,8 +271,8 @@ TypeRef* MapSlangTypeToAdhd(
     }
     case slang::TypeReflection::Kind::ConstantBuffer:{
         TypeRef* cbRef = __hidden_slang_type_mapper::MakeSimpleTypeRef(arena, "ConstantBuffer");
-        slang::TypeReflection* elem = api.typeElementType(slangType);
-        if(TypeRef* mappedElem = MapSlangTypeToAdhd(api, elem, false, arena)){
+        slang::TypeReflection* elem = SlangApi::typeElementType(slangType);
+        if(TypeRef* mappedElem = MapSlangTypeToAdhd(elem, false, arena)){
             TypeArg arg;
             arg.type = mappedElem;
             cbRef->templateArgs.push_back(arg);
@@ -281,20 +280,20 @@ TypeRef* MapSlangTypeToAdhd(
         return cbRef;
     }
     case slang::TypeReflection::Kind::SamplerState:{
-        const char* rawName = api.typeName(slangType);
+        const char* rawName = SlangApi::typeName(slangType);
         if(rawName && MStringView(rawName) == "SamplerComparisonState")
             return __hidden_slang_type_mapper::MakeSimpleTypeRef(arena, "SamplerComparisonState");
         return __hidden_slang_type_mapper::MakeSimpleTypeRef(arena, "SamplerState");
     }
     case slang::TypeReflection::Kind::Resource:{
-        const SlangResourceShape shape = api.typeResourceShape(slangType);
-        const SlangResourceAccess access = api.typeResourceAccess(slangType);
+        const SlangResourceShape shape = SlangApi::typeResourceShape(slangType);
+        const SlangResourceAccess access = SlangApi::typeResourceAccess(slangType);
         const MStringView resName = __hidden_slang_type_mapper::MapResourceTypeName(shape, access);
         if(resName.empty())
             return nullptr;
         TypeRef* resRef = __hidden_slang_type_mapper::MakeSimpleTypeRef(arena, resName);
         if(resName != "ByteAddressBuffer" && resName != "RWByteAddressBuffer" && resName != "RaytracingAccelerationStructure"){
-            if(TypeRef* elemRef = MapSlangTypeToAdhd(api, api.typeResourceResult(slangType), false, arena)){
+            if(TypeRef* elemRef = MapSlangTypeToAdhd(SlangApi::typeResourceResult(slangType), false, arena)){
                 TypeArg arg;
                 arg.type = elemRef;
                 resRef->templateArgs.push_back(arg);
@@ -306,16 +305,16 @@ TypeRef* MapSlangTypeToAdhd(
     case slang::TypeReflection::Kind::Enum:
     case slang::TypeReflection::Kind::Interface:
     case slang::TypeReflection::Kind::GenericTypeParameter:{
-        const char* rawName = api.typeName(slangType);
+        const char* rawName = SlangApi::typeName(slangType);
         if(!rawName || rawName[0] == '\0')
             return nullptr;
         const MStringView cleanName = StripScopePrefix(MStringView(rawName));
         if(cleanName.empty())
             return nullptr;
         TypeRef* ref = __hidden_slang_type_mapper::MakeSimpleTypeRef(arena, cleanName);
-        const u32 argCount = api.typeSpecializedArgCount(slangType);
+        const u32 argCount = SlangApi::typeSpecializedArgCount(slangType);
         for(u32 i = 0u; i < argCount; ++i){
-            if(TypeRef* argType = MapSlangTypeToAdhd(api, api.typeSpecializedArgType(slangType, i), false, arena)){
+            if(TypeRef* argType = MapSlangTypeToAdhd(SlangApi::typeSpecializedArgType(slangType, i), false, arena)){
                 TypeArg arg;
                 arg.type = argType;
                 ref->templateArgs.push_back(arg);
@@ -324,7 +323,7 @@ TypeRef* MapSlangTypeToAdhd(
         return ref;
     }
     case slang::TypeReflection::Kind::Specialized:{
-        const char* rawName = api.typeName(slangType);
+        const char* rawName = SlangApi::typeName(slangType);
         if(!rawName || rawName[0] == '\0')
             return nullptr;
         const MStringView cleanName = StripScopePrefix(MStringView(rawName));
@@ -337,7 +336,6 @@ TypeRef* MapSlangTypeToAdhd(
 }
 
 b8 AreAdhdAndSlangTypesCompatible(
-    const SlangApi& api,
     const TypeRef& adhdType,
     slang::TypeReflection* slangType,
     const SymbolTable& symbols
@@ -349,14 +347,14 @@ b8 AreAdhdAndSlangTypesCompatible(
     const TypeRef& eff = unwrapped ? *unwrapped : adhdType;
     const MStringView baseName = symbols.resolveBaseTypeName(eff.name);
 
-    const slang::TypeReflection::Kind kind = api.typeKind(slangType);
+    const slang::TypeReflection::Kind kind = SlangApi::typeKind(slangType);
     if(kind == slang::TypeReflection::Kind::GenericTypeParameter)
         return true;
 
     const MStringView expectedSlang = SlangSemantics::MapBuiltinValueType(baseName);
     if(!expectedSlang.empty()){
         b8 mappedValid = false;
-        const MStringView actualAdhdCanonical = __hidden_slang_type_mapper::TryMapSlangBuiltinNameForComparison(api, slangType, mappedValid);
+        const MStringView actualAdhdCanonical = __hidden_slang_type_mapper::TryMapSlangBuiltinNameForComparison(slangType, mappedValid);
         if(mappedValid && !actualAdhdCanonical.empty()){
             const MStringView actualSlang = SlangSemantics::MapBuiltinValueType(actualAdhdCanonical);
             return actualSlang == expectedSlang;
@@ -366,11 +364,11 @@ b8 AreAdhdAndSlangTypesCompatible(
     if(kind == slang::TypeReflection::Kind::Array){
         if(baseName != "Array" || eff.templateArgs.empty() || !eff.templateArgs[0].type)
             return false;
-        return AreAdhdAndSlangTypesCompatible(api, *eff.templateArgs[0].type, api.typeElementType(slangType), symbols);
+        return AreAdhdAndSlangTypesCompatible(*eff.templateArgs[0].type, SlangApi::typeElementType(slangType), symbols);
     }
 
     if(kind == slang::TypeReflection::Kind::Struct || kind == slang::TypeReflection::Kind::Enum || kind == slang::TypeReflection::Kind::Interface){
-        const char* rawSlangName = api.typeName(slangType);
+        const char* rawSlangName = SlangApi::typeName(slangType);
         if(!rawSlangName)
             return true;
         const MStringView slangLeaf = StripScopePrefix(MStringView(rawSlangName));

@@ -2,5 +2,4 @@ csg_shape asset;
 
 asset.shape = "engine/csg/box";
 asset.module = "engine/csg/built_in";
-asset.module_include = "engine/csg/generated/built_in.adhd";
 asset.eval = "engine/csg/box/eval.adhd";

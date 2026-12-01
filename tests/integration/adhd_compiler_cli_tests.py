@@ -728,10 +728,6 @@ def find_slangc(compiler: pathlib.Path) -> pathlib.Path | None:
     same_dir = compiler.resolve().parent / exe_name
     if same_dir.is_file():
         return same_dir
-    for ancestor in compiler.resolve().parents:
-        sibling = ancestor / "slang" / exe_name
-        if sibling.is_file():
-            return sibling
     found = shutil.which("slangc")
     return pathlib.Path(found) if found else None
 

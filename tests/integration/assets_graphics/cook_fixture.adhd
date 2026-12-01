@@ -699,12 +699,11 @@ Expected<PreparedShaderPlan> PrepareEvaluatorShaderPlan(mut TestArena testArena,
     return PrepareShaderEntriesForCook(paths, bindRoot, csgRoot, empty, empty, binds, materials, entries);
 }
 
-void AddCsgShapeCookEntry(in Name shapeName, in Name shaderModule, in StringView moduleInclude, mut TestArena testArena, mut CsgShapeCookEntryVector outEntries){
+void AddCsgShapeCookEntry(in Name shapeName, in Name shaderModule, mut TestArena testArena, mut CsgShapeCookEntryVector outEntries){
     CsgShapeCookEntry entry;
     entry.shapeName = shapeName;
     entry.shaderModule = shaderModule;
     entry.evalInclude = "project/csg/tests/eval.adhd";
-    entry.moduleInclude = moduleInclude;
     outEntries.push_back(entry);
 }
 

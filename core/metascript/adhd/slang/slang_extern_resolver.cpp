@@ -42,7 +42,6 @@ public:
 }
 
 [[nodiscard]] slang::DeclReflection* FindChildDeclByScopedName(
-    const SlangApi& api,
     slang::DeclReflection* root,
     const MStringView targetName
 ){
@@ -53,18 +52,18 @@ public:
     const MStringView head = (sepPos == MStringView::npos) ? targetName : targetName.substr(0u, sepPos);
     const MStringView tail = (sepPos == MStringView::npos) ? MStringView{} : targetName.substr(sepPos + 2u);
 
-    const u32 count = api.declChildCount(root);
+    const u32 count = SlangApi::declChildCount(root);
     for(u32 i = 0u; i < count; ++i){
-        slang::DeclReflection* child = api.declChild(root, i);
+        slang::DeclReflection* child = SlangApi::declChild(root, i);
         if(!child)
             continue;
-        const slang::DeclReflection::Kind kind = api.declKind(child);
+        const slang::DeclReflection::Kind kind = SlangApi::declKind(child);
         if(kind == slang::DeclReflection::Kind::Module){
-            if(slang::DeclReflection* found = FindChildDeclByScopedName(api, child, targetName))
+            if(slang::DeclReflection* found = FindChildDeclByScopedName(child, targetName))
                 return found;
             continue;
         }
-        const char* childName = api.declName(child);
+        const char* childName = SlangApi::declName(child);
         if(!childName)
             continue;
         if(MStringView(childName) != head)
@@ -72,30 +71,29 @@ public:
         if(tail.empty())
             return child;
         if(kind == slang::DeclReflection::Kind::Namespace || kind == slang::DeclReflection::Kind::Struct)
-            return FindChildDeclByScopedName(api, child, tail);
+            return FindChildDeclByScopedName(child, tail);
         if(kind == slang::DeclReflection::Kind::Generic){
-            if(slang::GenericReflection* g = api.declAsGeneric(child))
-                return FindChildDeclByScopedName(api, api.genInnerDecl(g), tail);
+            if(slang::GenericReflection* g = SlangApi::declAsGeneric(child))
+                return FindChildDeclByScopedName(SlangApi::genInnerDecl(g), tail);
         }
     }
     return nullptr;
 }
 
 [[nodiscard]] b8 DoesSingleSlangFunctionMatch(
-    const SlangApi& api,
     slang::FunctionReflection* fn,
     const MethodDecl& decl,
     const SymbolTable& symbols
 ){
     if(!fn)
         return false;
-    const u32 slangParamCount = api.fnParamCount(fn);
+    const u32 slangParamCount = SlangApi::fnParamCount(fn);
     if(decl.params.size() > slangParamCount)
         return false;
 
     u32 requiredCount = 0u;
     for(u32 i = 0u; i < slangParamCount; ++i){
-        if(!api.varHasDefault(api.fnParam(fn, i)))
+        if(!SlangApi::varHasDefault(SlangApi::fnParam(fn, i)))
             ++requiredCount;
     }
     if(decl.params.size() < requiredCount)
@@ -103,22 +101,21 @@ public:
 
     for(usize i = 0u; i < decl.params.size(); ++i){
         const ParamDecl& p = decl.params[i];
-        slang::VariableReflection* sv = api.fnParam(fn, static_cast<u32>(i));
-        const ParamPassingMode::Enum expectedMode = api.varHasModifier(sv, slang::Modifier::Out)
+        slang::VariableReflection* sv = SlangApi::fnParam(fn, static_cast<u32>(i));
+        const ParamPassingMode::Enum expectedMode = SlangApi::varHasModifier(sv, slang::Modifier::Out)
             ? ParamPassingMode::Out
-            : (api.varHasModifier(sv, slang::Modifier::InOut) ? ParamPassingMode::Mut : ParamPassingMode::In);
+            : (SlangApi::varHasModifier(sv, slang::Modifier::InOut) ? ParamPassingMode::Mut : ParamPassingMode::In);
         if(p.mode != expectedMode)
             return false;
-        if(p.type && !AreAdhdAndSlangTypesCompatible(api, *p.type, api.varType(sv), symbols))
+        if(p.type && !AreAdhdAndSlangTypesCompatible(*p.type, SlangApi::varType(sv), symbols))
             return false;
     }
-    if(decl.returnType && !AreAdhdAndSlangTypesCompatible(api, *decl.returnType, api.fnReturnType(fn), symbols))
+    if(decl.returnType && !AreAdhdAndSlangTypesCompatible(*decl.returnType, SlangApi::fnReturnType(fn), symbols))
         return false;
     return true;
 }
 
 [[nodiscard]] b8 ValidateFunctionMatch(
-    const SlangApi& api,
     slang::DeclReflection* targetDecl,
     const MethodDecl& decl,
     const SymbolTable& symbols,
@@ -127,11 +124,11 @@ public:
     MString& outReason
 ){
     slang::DeclReflection* resolvedDecl = targetDecl;
-    if(api.declKind(resolvedDecl) == slang::DeclReflection::Kind::Generic){
-        if(slang::GenericReflection* g = api.declAsGeneric(resolvedDecl))
-            resolvedDecl = api.genInnerDecl(g);
+    if(SlangApi::declKind(resolvedDecl) == slang::DeclReflection::Kind::Generic){
+        if(slang::GenericReflection* g = SlangApi::declAsGeneric(resolvedDecl))
+            resolvedDecl = SlangApi::genInnerDecl(g);
     }
-    slang::FunctionReflection* fn = api.declAsFunction(resolvedDecl);
+    slang::FunctionReflection* fn = SlangApi::declAsFunction(resolvedDecl);
     if(!fn){
         outReason.assign("Slang declaration '");
         outReason.append(decl.name.data(), decl.name.size());
@@ -140,7 +137,7 @@ public:
     }
 
     if(isStructMethod){
-        const b8 slangStatic = api.fnHasModifier(fn, slang::Modifier::Static);
+        const b8 slangStatic = SlangApi::fnHasModifier(fn, slang::Modifier::Static);
         if(decl.isStatic != slangStatic){
             outReason.assign("Slang method '");
             outReason.append(decl.name.data(), decl.name.size());
@@ -148,7 +145,7 @@ public:
             return false;
         }
         if(!decl.isStatic && !decl.isConstructor){
-            const b8 slangMutating = api.fnHasModifier(fn, slang::Modifier::Mutating);
+            const b8 slangMutating = SlangApi::fnHasModifier(fn, slang::Modifier::Mutating);
             if(decl.isConst == slangMutating){
                 outReason.assign("Slang method '");
                 outReason.append(decl.name.data(), decl.name.size());
@@ -158,14 +155,14 @@ public:
         }
     }
 
-    if(api.fnOverloaded(fn)){
-        const u32 ovCount = api.fnOverloadCount(fn);
+    if(SlangApi::fnOverloaded(fn)){
+        const u32 ovCount = SlangApi::fnOverloadCount(fn);
         for(u32 oi = 0u; oi < ovCount; ++oi){
-            if(DoesSingleSlangFunctionMatch(api, api.fnOverload(fn, oi), decl, symbols))
+            if(DoesSingleSlangFunctionMatch(SlangApi::fnOverload(fn, oi), decl, symbols))
                 return true;
         }
     }
-    else if(DoesSingleSlangFunctionMatch(api, fn, decl, symbols)){
+    else if(DoesSingleSlangFunctionMatch(fn, decl, symbols)){
         return true;
     }
 
@@ -231,7 +228,6 @@ b8 SlangExternResolver::ResolveTranslationUnit(
         return true;
 
     MVector<__hidden_slang_extern_resolver::LoadedHeaderEntry> loadedHeaders(arena);
-    const SlangApi* api = nullptr;
     MStringMap<u8> seenResolvedFiles(arena);
     for(const MString& existing : unit.resolvedIncludedFiles)
         seenResolvedFiles.emplace(existing, 1u);
@@ -240,7 +236,7 @@ b8 SlangExternResolver::ResolveTranslationUnit(
         __hidden_slang_extern_resolver::LoadedHeaderEntry entry(arena);
         entry.key.assign(hdr.data(), hdr.size());
         MString errMsg(arena);
-        if(!SlangRuntime::LoadModuleFromFile(hdr, options.searchDirectories, options.defines, arena, api, entry.mod, errMsg)){
+        if(!SlangRuntime::LoadModuleFromFile(hdr, options.searchDirectories, options.defines, arena, entry.mod, errMsg)){
             outErrors.push_back(ParseError{ 1u, 1u, Move(errMsg) });
             return false;
         }
@@ -248,9 +244,6 @@ b8 SlangExternResolver::ResolveTranslationUnit(
             CacheDetail::AddExistingUnique(unit.resolvedIncludedFiles, seenResolvedFiles, dep);
         loadedHeaders.push_back(Move(entry));
     }
-
-    if(!api)
-        return true;
 
     SymbolTable tmpSymbols(arena, unit);
     auto findLoadedModule = [&](const MStringView rawHdr) -> slang::DeclReflection*{
@@ -273,8 +266,8 @@ b8 SlangExternResolver::ResolveTranslationUnit(
             continue;
         slang::DeclReflection* root = findLoadedModule(e->slangRequiredHeader);
         const MStringView target = __hidden_slang_extern_resolver::LookupExportOrName(e->slangExportName, e->name);
-        slang::DeclReflection* found = __hidden_slang_extern_resolver::FindChildDeclByScopedName(*api, root, target);
-        if(!found || api->declKind(found) != slang::DeclReflection::Kind::Enum){
+        slang::DeclReflection* found = __hidden_slang_extern_resolver::FindChildDeclByScopedName(root, target);
+        if(!found || SlangApi::declKind(found) != slang::DeclReflection::Kind::Enum){
             MString msg("Slang extern enum '", arena);
             msg.append(target.data(), target.size());
             msg.append("' was not found in '");
@@ -289,8 +282,8 @@ b8 SlangExternResolver::ResolveTranslationUnit(
             continue;
         slang::DeclReflection* root = findLoadedModule(c->slangRequiredHeader);
         const MStringView target = __hidden_slang_extern_resolver::LookupExportOrName(c->slangExportName, c->name);
-        slang::DeclReflection* found = __hidden_slang_extern_resolver::FindChildDeclByScopedName(*api, root, target);
-        if(!found || api->declKind(found) != slang::DeclReflection::Kind::Variable){
+        slang::DeclReflection* found = __hidden_slang_extern_resolver::FindChildDeclByScopedName(root, target);
+        if(!found || SlangApi::declKind(found) != slang::DeclReflection::Kind::Variable){
             MString msg("Slang extern constant '", arena);
             msg.append(target.data(), target.size());
             msg.append("' was not found in '");
@@ -300,8 +293,8 @@ b8 SlangExternResolver::ResolveTranslationUnit(
             continue;
         }
         if(c->varType){
-            if(slang::VariableReflection* v = api->declAsVariable(found)){
-                if(!AreAdhdAndSlangTypesCompatible(*api, *c->varType, api->varType(v), tmpSymbols)){
+            if(slang::VariableReflection* v = SlangApi::declAsVariable(found)){
+                if(!AreAdhdAndSlangTypesCompatible(*c->varType, SlangApi::varType(v), tmpSymbols)){
                     MString msg("Slang extern constant '", arena);
                     msg.append(c->name.data(), c->name.size());
                     msg.append("' has incompatible type in Slang header");
@@ -316,13 +309,13 @@ b8 SlangExternResolver::ResolveTranslationUnit(
             continue;
         slang::DeclReflection* root = findLoadedModule(cls->slangRequiredHeader);
         const MStringView target = __hidden_slang_extern_resolver::LookupExportOrName(cls->slangExportName, cls->name);
-        slang::DeclReflection* found = __hidden_slang_extern_resolver::FindChildDeclByScopedName(*api, root, target);
+        slang::DeclReflection* found = __hidden_slang_extern_resolver::FindChildDeclByScopedName(root, target);
         slang::DeclReflection* structDecl = found;
-        if(structDecl && api->declKind(structDecl) == slang::DeclReflection::Kind::Generic){
-            if(slang::GenericReflection* g = api->declAsGeneric(structDecl))
-                structDecl = api->genInnerDecl(g);
+        if(structDecl && SlangApi::declKind(structDecl) == slang::DeclReflection::Kind::Generic){
+            if(slang::GenericReflection* g = SlangApi::declAsGeneric(structDecl))
+                structDecl = SlangApi::genInnerDecl(g);
         }
-        if(!structDecl || api->declKind(structDecl) != slang::DeclReflection::Kind::Struct){
+        if(!structDecl || SlangApi::declKind(structDecl) != slang::DeclReflection::Kind::Struct){
             MString msg("Slang extern class '", arena);
             msg.append(target.data(), target.size());
             msg.append("' was not found as a struct in '");
@@ -332,15 +325,15 @@ b8 SlangExternResolver::ResolveTranslationUnit(
             continue;
         }
 
-        if(slang::TypeReflection* structType = api->declType(structDecl)){
-            const u32 fieldCount = api->typeFieldCount(structType);
+        if(slang::TypeReflection* structType = SlangApi::declType(structDecl)){
+            const u32 fieldCount = SlangApi::typeFieldCount(structType);
             for(const FieldDecl* f : cls->fields){
                 if(!f || f->isStatic)
                     continue;
                 slang::VariableReflection* matchedField = nullptr;
                 for(u32 fi = 0u; fi < fieldCount; ++fi){
-                    slang::VariableReflection* cand = api->typeField(structType, fi);
-                    const char* candName = api->varName(cand);
+                    slang::VariableReflection* cand = SlangApi::typeField(structType, fi);
+                    const char* candName = SlangApi::varName(cand);
                     if(candName && MStringView(candName) == f->name){
                         matchedField = cand;
                         break;
@@ -354,7 +347,7 @@ b8 SlangExternResolver::ResolveTranslationUnit(
                     msg.push_back('\'');
                     reportErr(f->span, MStringView(msg.data(), msg.size()));
                 }
-                else if(f->type && !AreAdhdAndSlangTypesCompatible(*api, *f->type, api->varType(matchedField), tmpSymbols)){
+                else if(f->type && !AreAdhdAndSlangTypesCompatible(*f->type, SlangApi::varType(matchedField), tmpSymbols)){
                     MString msg("Slang extern field '", arena);
                     msg.append(f->name.data(), f->name.size());
                     msg.append("' has incompatible type in Slang struct '");
@@ -372,7 +365,7 @@ b8 SlangExternResolver::ResolveTranslationUnit(
                 StripScopePrefix(m->slangExportName),
                 m->name
             );
-            slang::DeclReflection* mDecl = __hidden_slang_extern_resolver::FindChildDeclByScopedName(*api, structDecl, mTarget);
+            slang::DeclReflection* mDecl = __hidden_slang_extern_resolver::FindChildDeclByScopedName(structDecl, mTarget);
             if(!mDecl){
                 MString msg("Slang extern method '", arena);
                 msg.append(mTarget.data(), mTarget.size());
@@ -383,7 +376,7 @@ b8 SlangExternResolver::ResolveTranslationUnit(
                 continue;
             }
             MString reason(arena);
-            if(!__hidden_slang_extern_resolver::ValidateFunctionMatch(*api, mDecl, *m, tmpSymbols, true, arena, reason))
+            if(!__hidden_slang_extern_resolver::ValidateFunctionMatch(mDecl, *m, tmpSymbols, true, arena, reason))
                 reportErr(m->span, MStringView(reason.data(), reason.size()));
             else
                 m->isResolvedExtern = true;
@@ -395,7 +388,7 @@ b8 SlangExternResolver::ResolveTranslationUnit(
             continue;
         slang::DeclReflection* root = findLoadedModule(fn->slangRequiredHeader);
         const MStringView target = __hidden_slang_extern_resolver::LookupExportOrName(fn->slangExportName, fn->name);
-        slang::DeclReflection* found = __hidden_slang_extern_resolver::FindChildDeclByScopedName(*api, root, target);
+        slang::DeclReflection* found = __hidden_slang_extern_resolver::FindChildDeclByScopedName(root, target);
         if(!found){
             MString msg("Slang extern function '", arena);
             msg.append(target.data(), target.size());
@@ -406,7 +399,7 @@ b8 SlangExternResolver::ResolveTranslationUnit(
             continue;
         }
         MString reason(arena);
-        if(!__hidden_slang_extern_resolver::ValidateFunctionMatch(*api, found, *fn, tmpSymbols, false, arena, reason))
+        if(!__hidden_slang_extern_resolver::ValidateFunctionMatch(found, *fn, tmpSymbols, false, arena, reason))
             reportErr(fn->span, MStringView(reason.data(), reason.size()));
         else
             fn->isResolvedExtern = true;

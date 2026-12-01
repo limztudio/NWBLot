@@ -19,7 +19,6 @@ NWB_ADHD_BEGIN
 
 
 [[nodiscard]] TypeRef* MapSlangTypeToAdhd(
-    const SlangApi& api,
     slang::TypeReflection* slangType,
     b8 preferRegisterVectorOrMatrix,
     MetaArena& arena
@@ -28,7 +27,6 @@ NWB_ADHD_BEGIN
 [[nodiscard]] MStringView MapSlangScalarToAdhdName(slang::TypeReflection::ScalarType scalar)noexcept;
 
 [[nodiscard]] b8 AreAdhdAndSlangTypesCompatible(
-    const SlangApi& api,
     const TypeRef& adhdType,
     slang::TypeReflection* slangType,
     const SymbolTable& symbols

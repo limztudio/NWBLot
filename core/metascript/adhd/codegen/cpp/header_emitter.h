@@ -39,7 +39,6 @@ private:
     void emitClassDecl(MString& out, const ClassDecl& decl)const;
     void emitClassTemplateSpecialization(MString& out, const ClassTemplateInstantiation& inst, MStringView localNamespace)const;
     void emitClassMethodsCpp(MString& out, const ClassDecl& decl, Span<const FieldDecl* const> orderedFields, b8 forceInlineBody, b8 classNeedsArena)const;
-    void emitClassCppTypeAliases(MString& out, const ClassDecl& decl)const;
     void emitClassFieldsCpp(MString& out, const ClassDecl& decl, Span<const FieldDecl* const> orderedFields)const;
     void emitGpuKernelStruct(MString& out, const MethodDecl& kernel)const;
     void emitGpuPipelineStruct(MString& out, const ClassDecl& pipeline)const;

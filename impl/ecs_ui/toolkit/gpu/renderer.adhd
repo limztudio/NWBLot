@@ -108,7 +108,6 @@ class GpuRenderer : IGpuTaskGraphOutputLayerContributor, NoCopy{
         return true;
     }
 
-    [cpp_rvalue_overload]
     public b8 submit(mut DrawSnapshot snapshot){
         mut GpuRendererState state = this.m_state.value();
         if(!CanSubmitGpuSnapshotState(state.m_pending.valid(), state.m_resources.valid(), state.m_skin.valid(), snapshot.generation()))

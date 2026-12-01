@@ -628,7 +628,7 @@ void NwbPhysicsWriteResidentBodyPose(
 }
 #endif
 
-[require(spvGroupNonUniform, spvGroupNonUniformArithmetic, spvGroupNonUniformBallot, spvGroupNonUniformVote, spvGroupNonUniformShuffle), shader("compute"), numthreads(s_GpuWorkgroupSize, 1, 1), shader_opt("maximal"), shader_define("NWB_PHYSICS_RES_STEP_PROFILE", "0", "1")]
+[shader("compute"), numthreads(s_GpuWorkgroupSize, 1, 1), shader_opt("maximal"), shader_define("NWB_PHYSICS_RES_STEP_PROFILE", "0", "1")]
 void main(
     [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
     [semantic("SV_GroupID")] in u32x3u groupID,

@@ -23,6 +23,7 @@ extern class CompilerMethodDecl{
     StringView name;
     HeapStorageVector<CompilerTemplateParam> templateParams;
     HeapStorageVector<CompilerParam> params;
+    u32 deducedShaderCapabilityMask;
     b8 isConstructor;
     b8 hasDefaultArgs;
     usize minArgCount;
@@ -65,6 +66,7 @@ extern class CompilerTranslationUnit{
     AstPointerList<CompilerClassDecl> classes;
     AstPointerList<CompilerEnumDecl> enums;
     AstPointerList<CompilerTypeAliasDecl> typeAliases;
+    AstPointerList<CompilerMethodDecl> freeFunctions;
     AstPointerList<CompilerClassTemplateInstantiation> templateInstantiations;
     HeapStorageVector<GlobalString> includedAdhdFiles;
     HeapStorageVector<GlobalString> resolvedIncludedFiles;

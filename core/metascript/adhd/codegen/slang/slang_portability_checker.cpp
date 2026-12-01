@@ -168,8 +168,8 @@ b8 SlangPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MV
             ReportAdhdDiagnostic(m_arena, errors, classDecl->span, "destructors are not portable to Slang output");
             ok = false;
         }
-        if(!classDecl->cppTypeAliases.empty() || !classDecl->friendClasses.empty()){
-            ReportAdhdDiagnostic(m_arena, errors, classDecl->span, "C++ friend declarations and nested C++ type aliases are not portable to Slang output");
+        if(!classDecl->friendClasses.empty()){
+            ReportAdhdDiagnostic(m_arena, errors, classDecl->span, "C++ friend declarations are not portable to Slang output");
             ok = false;
         }
         if(!checkTemplateParams(classDecl->templateParams, classDecl->templateParams, {}, errors))
@@ -390,10 +390,7 @@ b8 SlangPortabilityChecker::checkCallable(
         ok = false;
     }
     if(
-        method.exportsExplicitBool
-        || method.exportsTakingAssignment
-        || method.exportsRvalueOverload
-        || method.usesScratchArena
+        method.usesScratchArena
         || method.usesTaskScope
         || method.injectsCallerArena
         || method.returnsFromOwnerArena

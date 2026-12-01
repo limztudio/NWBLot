@@ -137,7 +137,6 @@ void HeaderEmitter::emitClassDecl(MString& out, const ClassDecl& decl)const{
         }
     }
     out.append("{\r\n");
-    emitClassCppTypeAliases(out, decl);
     for(const MStringView peer : decl.friendClasses){
         out.append("    friend class ").append(peer).append(";\r\n");
     }
@@ -287,7 +286,6 @@ void HeaderEmitter::emitClassTemplateSpecialization(MString& out, const ClassTem
         }
     }
     out.append("{\r\n");
-    emitClassCppTypeAliases(out, decl);
     for(const MStringView peer : decl.friendClasses){
         out.append("    friend class ").append(peer).append(";\r\n");
     }
@@ -693,45 +691,7 @@ void HeaderEmitter::emitClassMethodsCpp(MString& out, const ClassDecl& decl, con
         else{
             out.append(";\r\n");
         }
-        if(method->exportsRvalueOverload){
-            out.append("    ");
-            m_typeEmitter.emitTypeCpp(out, *method->returnType);
-            out.append(" ").append(method->name).append("(");
-            m_typeEmitter.emitTypeCpp(out, *method->params.front().type);
-            out.append("&& value)");
-            if(method->isConst)
-                out.append("const ");
-            out.append("noexcept(noexcept(this->").append(method->name).append("(value))){ return this->").append(method->name).append("(value); }\r\n");
-        }
-        if(method->exportsExplicitBool){
-            out.append("    explicit operator b8()const noexcept(noexcept(this->").append(method->name).append("())){ return this->")
-                .append(method->name).append("(); }\r\n");
-        }
-        if(method->exportsTakingAssignment){
-            MString valueType(out.get_allocator().arena());
-            m_typeEmitter.emitTypeCpp(valueType, *method->params.front().type);
-            out.append("    template<typename __AdhdIncoming>\r\n")
-                .append("        requires (!::IsSame_V<::Decay_T<__AdhdIncoming>, ").append(decl.name)
-                .append("> && ::IsConstructible_V<").append(valueType).append(", __AdhdIncoming&&>)\r\n")
-                .append("    ").append(decl.name).append("& operator=(__AdhdIncoming&& incoming)noexcept(noexcept(").append(valueType)
-                .append("(::Forward<__AdhdIncoming>(incoming))) && noexcept(this->").append(method->name).append("(::DeclVal<")
-                .append(valueType).append("&>()))){\r\n")
-                .append("        ").append(valueType).append(" value(::Forward<__AdhdIncoming>(incoming));\r\n")
-                .append("        this->").append(method->name).append("(value);\r\n        return *this;\r\n    }\r\n");
-        }
     }
-}
-
-void HeaderEmitter::emitClassCppTypeAliases(MString& out, const ClassDecl& decl)const{
-    if(decl.cppTypeAliases.empty())
-        return;
-    out.append("public:\r\n");
-    for(const TypeAliasDecl* alias : decl.cppTypeAliases){
-        out.append("    using ").append(alias->name).append(" = ");
-        m_typeEmitter.emitTypeCpp(out, *alias->aliasedType);
-        out.append(";\r\n");
-    }
-    out.append("private:\r\n");
 }
 
 void HeaderEmitter::emitClassFieldsCpp(MString& out, const ClassDecl& decl, const Span<const FieldDecl* const> orderedFields)const{

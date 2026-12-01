@@ -125,9 +125,6 @@ TypeRef* TypeSubstitution::SubstituteAliasType(const TypeRef& origType, const Sp
     cloned->allowsCppUnwind = method->allowsCppUnwind;
     cloned->forceNothrowContract = method->forceNothrowContract;
     cloned->isOpenVirtualContract = method->isOpenVirtualContract;
-    cloned->exportsExplicitBool = method->exportsExplicitBool;
-    cloned->exportsTakingAssignment = method->exportsTakingAssignment;
-    cloned->exportsRvalueOverload = method->exportsRvalueOverload;
     return cloned;
 }
 

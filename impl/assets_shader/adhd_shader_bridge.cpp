@@ -310,8 +310,6 @@ b8 ExtractAdhdShaderMetadataViews(
             dst.optimizationLevel = ShaderBinaryPayload::ShaderOptimizationLevel::Maximal;
         else
             dst.optimizationLevel = ShaderBinaryPayload::ShaderOptimizationLevel::Default;
-        dst.rayQuery = src.rayQuery;
-        dst.emitMeshComputeShadow = src.emitMeshComputeShadow;
         dst.defines.reserve(src.defines.size());
         for(const Adhd::ExtractedShaderDefine& srcDef : src.defines){
             AdhdExtractedShaderDefine& dstDef = dst.defines.emplace_back(outArena);
@@ -326,14 +324,17 @@ b8 ExtractAdhdShaderMetadataViews(
 
 b8 CompileAdhdShaderToSlang(
     const ::Path<::ArenaBase>& sourcePath,
+    const AStringView entryPoint,
     const Span<const ::Path<::ArenaBase>> includeDirectories,
     const Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
     AString<::ArenaBase>& outSlangSource,
+    b8& outUsesRayQuery,
     AString<::ArenaBase>& outErrorMessage
 ){
     using namespace Core::Metascript;
 
     outSlangSource.clear();
+    outUsesRayQuery = false;
     outErrorMessage.clear();
 
     MetaArena metaArena(__hidden_adhd_shader_bridge::s_BridgeArenaName);
@@ -401,6 +402,17 @@ b8 CompileAdhdShaderToSlang(
         outErrorMessage.append(sourceGeneric.data(), sourceGeneric.size());
         outErrorMessage.append("' produced no GPU shader code");
         return false;
+    }
+
+    for(const Adhd::MethodDecl* fn : result.unit.freeFunctions){
+        if(!fn || fn->isImported || fn->isExtern || !Adhd::SymbolTable::IsShaderEntrypoint(*fn))
+            continue;
+        if(!entryPoint.empty() && fn->name != MStringView(entryPoint.data(), entryPoint.size()))
+            continue;
+        if((fn->deducedShaderCapabilityMask & Adhd::ShaderCapabilityBit::SpvRayQueryKHR) != 0u){
+            outUsesRayQuery = true;
+            break;
+        }
     }
 
     outSlangSource.assign(result.generatedSlang.data(), result.generatedSlang.size());

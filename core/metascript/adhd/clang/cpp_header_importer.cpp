@@ -183,12 +183,15 @@ struct HeaderImportCache{
     static constexpr usize s_MaxEntries = 128u;
 
     Futex lock;
+    ConditionVariableAny cv;
     MetaArena mapArena;
     MStringMap<GlobalUniquePtr<CachedHeaderImport>> entries;
+    MStringMap<u8> inFlight;
 
     HeaderImportCache()noexcept
         : mapArena(MetascriptArenaScope::s_ParserScratch)
         , entries(mapArena)
+        , inFlight(mapArena)
     {}
 };
 
@@ -1254,17 +1257,56 @@ b8 CppHeaderImporter::ImportHeaders(
     const MStringView cacheKeyView(cacheKey.data(), cacheKey.size());
 
     __hidden_cpp_header_importer::HeaderImportCache& cache = __hidden_cpp_header_importer::GetHeaderImportCache();
+    struct InFlightImportGuard final : NoCopy{
+        __hidden_cpp_header_importer::HeaderImportCache& cache;
+        MStringView key;
+        GlobalUniquePtr<__hidden_cpp_header_importer::CachedHeaderImport> entry;
+
+        explicit InFlightImportGuard(__hidden_cpp_header_importer::HeaderImportCache& inCache, const MStringView inKey)noexcept
+            : cache(inCache)
+            , key(inKey)
+        {}
+
+        ~InFlightImportGuard(){
+            UniqueLock<Futex> guardLock(cache.lock);
+            entry.reset();
+            if(const auto it = cache.inFlight.find(key); it != cache.inFlight.end())
+                cache.inFlight.erase(it);
+            cache.cv.notify_all();
+        }
+
+        void commitToCache(){
+            UniqueLock<Futex> guardLock(cache.lock);
+            if(cache.entries.size() >= __hidden_cpp_header_importer::HeaderImportCache::s_MaxEntries)
+                cache.entries.clear();
+            cache.entries.emplace(MString(key.data(), key.size(), cache.mapArena), Move(entry));
+        }
+    };
+
+    GlobalUniquePtr<__hidden_cpp_header_importer::CachedHeaderImport> acquired;
     {
-        FutexGuard lock(cache.lock);
-        if(const auto it = cache.entries.find(cacheKeyView); it != cache.entries.end() && it->second){
-            const auto& stamps = it->second->fileStamps;
-            if(CppHeaderImportDetail::VerifyCachedFileStamps(arena, Span<const CppHeaderImportDetail::CachedFileStamp>(stamps.data(), stamps.size()))){
-                __hidden_cpp_header_importer::MergeImportedUnitIntoTarget(it->second->unit, arena, outUnit);
-                return true;
+        UniqueLock<Futex> lock(cache.lock);
+        for(;;){
+            if(const auto it = cache.entries.find(cacheKeyView); it != cache.entries.end() && it->second){
+                const auto& stamps = it->second->fileStamps;
+                if(CppHeaderImportDetail::VerifyCachedFileStamps(arena, Span<const CppHeaderImportDetail::CachedFileStamp>(stamps.data(), stamps.size()))){
+                    __hidden_cpp_header_importer::MergeImportedUnitIntoTarget(it->second->unit, arena, outUnit);
+                    return true;
+                }
+                cache.entries.erase(it);
             }
-            cache.entries.erase(it);
+            if(cache.inFlight.find(cacheKeyView) != cache.inFlight.end()){
+                cache.cv.wait(lock);
+                continue;
+            }
+            cache.inFlight.emplace(MString(cacheKeyView.data(), cacheKeyView.size(), cache.mapArena), 1u);
+            acquired = MakeGlobalUnique<__hidden_cpp_header_importer::CachedHeaderImport>(cache.mapArena);
+            break;
         }
     }
+
+    InFlightImportGuard inFlightGuard(cache, cacheKeyView);
+    inFlightGuard.entry = Move(acquired);
 
     CXUnsavedFile unsavedFile{};
     unsavedFile.Filename = virtualTuPath.c_str();
@@ -1317,13 +1359,9 @@ b8 CppHeaderImporter::ImportHeaders(
         return false;
     }
 
-    GlobalUniquePtr<__hidden_cpp_header_importer::CachedHeaderImport> cached;
-    {
-        FutexGuard lock(cache.lock);
-        cached = MakeGlobalUnique<__hidden_cpp_header_importer::CachedHeaderImport>(cache.mapArena);
-    }
-    b8 allStamped = cached && !collectedIncludedFiles.empty();
+    b8 allStamped = inFlightGuard.entry && !collectedIncludedFiles.empty();
     if(allStamped){
+        auto& cached = inFlightGuard.entry;
         cached->fileStamps.reserve(collectedIncludedFiles.size());
         cached->unit.resolvedIncludedFiles.reserve(collectedIncludedFiles.size());
         for(const MString& file : collectedIncludedFiles){
@@ -1338,6 +1376,7 @@ b8 CppHeaderImporter::ImportHeaders(
     }
 
     if(allStamped){
+        auto& cached = inFlightGuard.entry;
         MVector<MString> cachedRoots(cached->arena);
         cachedRoots.reserve(normalizedRoots.size());
         for(const MString& root : normalizedRoots)
@@ -1349,17 +1388,8 @@ b8 CppHeaderImporter::ImportHeaders(
         ::clang_disposeIndex(index);
 
         __hidden_cpp_header_importer::MergeImportedUnitIntoTarget(cached->unit, arena, outUnit);
-
-        FutexGuard lock(cache.lock);
-        if(cache.entries.size() >= __hidden_cpp_header_importer::HeaderImportCache::s_MaxEntries)
-            cache.entries.clear();
-        cache.entries.emplace(MString(cacheKey.data(), cacheKey.size(), cache.mapArena), Move(cached));
+        inFlightGuard.commitToCache();
         return true;
-    }
-
-    {
-        FutexGuard lock(cache.lock);
-        cached.reset();
     }
 
     __hidden_cpp_header_importer::MergeResolvedIncludedFiles(arena, Span<const MString>(collectedIncludedFiles.data(), collectedIncludedFiles.size()), outUnit);

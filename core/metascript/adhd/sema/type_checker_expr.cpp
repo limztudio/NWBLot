@@ -616,8 +616,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
         if(expr.targetType && !checkTypeRef(*expr.targetType, ownerClass, &method, errors))
             ok = false;
         for(usize index = 0u; index < expr.callTemplateArgs.size(); ++index){
-            const b8 isMethodResult = expr.layoutQuery == LayoutQueryKind::NothrowRvalueMember && index == 0u;
-            if(!checkTypeRef(*expr.callTemplateArgs[index].type, ownerClass, &method, isMethodResult, errors))
+            if(!checkTypeRef(*expr.callTemplateArgs[index].type, ownerClass, &method, false, errors))
                 ok = false;
         }
         if(expr.layoutQuery == LayoutQueryKind::NothrowCall){

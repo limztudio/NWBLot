@@ -31,7 +31,6 @@ class RendererComponent{
     public i32 opticalMediumPriority = 0;
 }
 
-[reflect]
 class MaterialInstanceParameter{
     public Name parameterName = s_NameNone;
     public Name blockName = s_NameNone;

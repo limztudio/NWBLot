@@ -446,19 +446,14 @@ b8 TypeParser::parseParamList(MVector<ParamDecl>& outParams, const b8 allowAuto,
                     m_cursor.error(attr.line, attr.column, "shader parameter attributes are not permitted on 'extern' parameters");
                     return false;
                 }
-                if(attr.name == KeywordSemantics::s_Payload){
-                    if(!attr.arguments.empty()){
-                        m_cursor.error(attr.line, attr.column, "'[payload]' does not accept arguments");
-                        return false;
-                    }
-                    param.isShaderPayload = true;
+                if(attr.name == "payload"){
+                    m_cursor.error(attr.line, attr.column, "'payload' attribute is prohibited in adhd; mesh shader payload parameters are decided automatically by the adhd compiler");
+                    return false;
                 }
-                else{
-                    const char* ioErr = nullptr;
-                    if(!TryParseShaderIoAttribute(attr, true, param.shaderSemantic, param.vkLocationText, param.hasVkLocation, param.shaderInterpolationMask, param.isRowMajor, ioErr)){
-                        m_cursor.error(attr.line, attr.column, ioErr ? ioErr : "unsupported attribute on parameter; expected 'semantic(\"...\")', 'vk_location(...)', 'payload', 'row_major', or interpolation qualifier");
-                        return false;
-                    }
+                const char* ioErr = nullptr;
+                if(!TryParseShaderIoAttribute(attr, true, param.shaderSemantic, param.vkLocationText, param.hasVkLocation, param.shaderInterpolationMask, param.isRowMajor, ioErr)){
+                    m_cursor.error(attr.line, attr.column, ioErr ? ioErr : "unsupported attribute on parameter; expected 'semantic(\"...\")', 'vk_location(...)', 'row_major', or interpolation qualifier");
+                    return false;
                 }
             }
 

@@ -370,7 +370,7 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsObsoleteProfilesAndInvalidConditi
     Vector<ShaderRayQueryMetadataCase> cases = Vector<ShaderRayQueryMetadataCase>();
     cases.reserve(9u);
     cases.push_back(ShaderRayQueryMetadataCase("", true));
-    cases.push_back(ShaderRayQueryMetadataCase(", shader_ray_query", true));
+    cases.push_back(ShaderRayQueryMetadataCase(", shader_ray_query", false));
     cases.push_back(ShaderRayQueryMetadataCase(", shader_opt(\"none\")", true));
     cases.push_back(ShaderRayQueryMetadataCase(", shader_opt(\"maximal\")", true));
     cases.push_back(ShaderRayQueryMetadataCase(", shader_ray_query(1)", false));
@@ -403,7 +403,18 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsObsoleteProfilesAndInvalidConditi
         EXPECT_FALSE(CanExtractTestShaderEntry(shaderPath, root, testArena));
     }
     ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\"), shader_mesh_compute_shadow(false)]\nvoid main(){}\n"));
+    EXPECT_FALSE(CanExtractTestShaderEntry(shaderPath, root, testArena));
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\")]\nvoid main(){}\n"));
     ASSERT_TRUE(CanExtractTestShaderEntry(shaderPath, root, testArena));
+    Vector<Path> emptyMeshDeps;
+    emptyMeshDeps.push_back(Path(shaderPath));
+    const Expected<b8> withoutMacro = ShaderDependenciesReferenceMacro(Span<Path>(emptyMeshDeps), s_MeshComputeImplicitDefineText);
+    ASSERT_TRUE(withoutMacro.has_value());
+    EXPECT_FALSE(withoutMacro.value());
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "#ifdef NWB_MESH_SHADER_EMULATION_COMPUTE\n[shader(\"compute\"), numthreads(1, 1, 1)]\n#else\n[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\")]\n#endif\nvoid main(){}\n"));
+    const Expected<b8> withMacro = ShaderDependenciesReferenceMacro(Span<Path>(emptyMeshDeps), s_MeshComputeImplicitDefineText);
+    ASSERT_TRUE(withMacro.has_value());
+    EXPECT_TRUE(withMacro.value());
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root));
 }
 

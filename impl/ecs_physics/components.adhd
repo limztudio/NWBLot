@@ -75,7 +75,7 @@ class RigidBodyComponent{
     public BodyId runtimeBodyId;
 }
 
-[arena, reflect]
+[arena]
 class CompoundSubShapeEntry{
     public ShapeType shapeType = ShapeType::Hull;
     public f32x4 localPosition(0.0f, 0.0f, 0.0f, 0.0f);
@@ -117,7 +117,7 @@ class CompoundSubShapeEntry{
     public b8 cullBackfaces = false;
 }
 
-[arena, reflect]
+[arena]
 class ColliderShapeEntry{
     public ShapeType shapeType = ShapeType::Hull;
     public f32x4 center(0.0f, 0.0f, 0.0f, 0.0f);
@@ -230,7 +230,7 @@ class ColliderComponent{
     public BodyId boundBodyId;
 }
 
-[arena, reflect]
+[arena]
 class JointEntry{
     [transient]
     public EntityID bodyEntityA;

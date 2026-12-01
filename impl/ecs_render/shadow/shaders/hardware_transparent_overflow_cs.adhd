@@ -15,7 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_ShaderHwTransparentOverflowGroupSize, 1, 1), shader_ray_query]
+[shader("compute"), numthreads(s_ShaderHwTransparentOverflowGroupSize, 1, 1)]
 void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId){
     const u32 index = dispatchThreadId.x;
     RWStructuredBuffer<u32, Std430DataLayout> overflowArgs = NwbHwShadowOverflowArgsBuffer();

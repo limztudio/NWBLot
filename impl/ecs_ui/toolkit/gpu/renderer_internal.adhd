@@ -52,7 +52,6 @@ class GpuRendererState : NoCopy{
     }
 
     public mut GraphicsRuntime graphics(){ return this.m_graphics; }
-    [owner_result]
     private GpuFrameData emptyFrame()const{ return GpuFrameData(); }
 
     public Expected<GpuFrame> makeFrame(){

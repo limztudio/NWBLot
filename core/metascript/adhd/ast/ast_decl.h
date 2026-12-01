@@ -163,6 +163,16 @@ public:
     {}
 };
 
+namespace ShaderCapabilityBit{
+    inline constexpr u32 None                         = 0u;
+    inline constexpr u32 SpvGroupNonUniform           = 1u << 0u;
+    inline constexpr u32 SpvGroupNonUniformBallot     = 1u << 1u;
+    inline constexpr u32 SpvGroupNonUniformArithmetic = 1u << 2u;
+    inline constexpr u32 SpvGroupNonUniformVote       = 1u << 3u;
+    inline constexpr u32 SpvGroupNonUniformShuffle    = 1u << 4u;
+    inline constexpr u32 SpvRayQueryKHR               = 1u << 5u;
+};
+
 struct MethodDecl{
     const ClassDecl* declaringClass = nullptr;
     AccessSpecifier::Enum access = AccessSpecifier::None;
@@ -187,9 +197,6 @@ struct MethodDecl{
     b8 declaredBodylessInImport = false;
     b8 forceNothrowContract = false;
     b8 isOpenVirtualContract = false;
-    b8 exportsExplicitBool = false;
-    b8 exportsTakingAssignment = false;
-    b8 exportsRvalueOverload = false;
     b8 hasSeparateForwardDecl = false;
     struct DeducedCppBaseInit{
         MStringView baseName;
@@ -216,17 +223,14 @@ struct MethodDecl{
     MStringView shaderStage;
     MStringView outputTopology;
     MStringView returnSemantic;
-    MVector<MStringView> shaderRequireCapabilities;
     MStringView shaderOptLevel;
     MStringView shaderCustomName;
     MVector<ShaderDefineAxis> shaderDefines;
     Array<MStringView, 3u> numThreads{};
+    u32 deducedShaderCapabilityMask = ShaderCapabilityBit::None;
     usize minArgCount = 0u;
     b8 hasNumThreads = false;
-    b8 shaderRayQuery = false;
-    b8 shaderEmitMeshComputeShadow = true;
     b8 hasShaderOpt = false;
-    b8 hasShaderEmitMeshComputeShadow = false;
     b8 isGpuKernel = false;
     u8 gpuKernelDim = 1u;
     b8 isGpuReachable = false;
@@ -255,7 +259,6 @@ public:
         , body(arena)
         , deducedCppBaseInits(arena)
         , synthesizedNoexceptClauses(arena)
-        , shaderRequireCapabilities(arena)
         , shaderDefines(arena)
     {}
 
@@ -314,7 +317,6 @@ struct ClassDecl{
     MVector<TemplateParamDecl> templateParams;
     MVector<TypeRef*> implementedInterfaces;
     MVector<MStringView> friendClasses;
-    MVector<TypeAliasDecl*> cppTypeAliases;
     MVector<FieldDecl*> fields;
     MVector<FieldDecl*> orderedFields;
     MVector<MethodDecl*> methods;
@@ -385,7 +387,6 @@ public:
         : templateParams(arena)
         , implementedInterfaces(arena)
         , friendClasses(arena)
-        , cppTypeAliases(arena)
         , fields(arena)
         , orderedFields(arena)
         , methods(arena)

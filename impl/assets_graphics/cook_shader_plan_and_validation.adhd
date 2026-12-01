@@ -280,6 +280,52 @@ b8 PrepareShaderMaterialDependencies(in CookResolvedPaths paths, in Path bindRoo
     return true;
 }
 
+Expected<b8> ShaderDependenciesReferenceMacro(in Span<Path> dependencies, in StringView macroName){
+    String sourceText;
+    for(in Path depPath : dependencies){
+        sourceText.clear();
+        const Expected<void, ErrorCode> read = ReadTextFile(depPath, sourceText);
+        if(!read.has_value()){
+            error("GraphicsCook: failed to read dependency '{}' while inspecting macro '{}': {}", depPath, macroName, ErrorCodeMessage(read.error()));
+            return MakeUnexpected(Failure());
+        }
+        StripUtf8Bom(sourceText);
+        SpliceSourceLines(sourceText);
+        MaskCStyleSourceComments(sourceText);
+
+        const StringView text = StringView(sourceText);
+        usize i = 0u;
+        while(i < text.size()){
+            const auto ch = text[i];
+            if(ch == '"'){
+                ++i;
+                while(i < text.size()){
+                    if(text[i] == '\\' && i + 1u < text.size()){
+                        i += 2u;
+                        continue;
+                    }
+                    if(text[i] == '"'){
+                        ++i;
+                        break;
+                    }
+                    ++i;
+                }
+                continue;
+            }
+            if(IsAsciiIdentifierChar(ch)){
+                const usize start = i;
+                while(i < text.size() && IsAsciiIdentifierChar(text[i]))
+                    ++i;
+                if(text.substr(start, i - start) == macroName)
+                    return true;
+                continue;
+            }
+            ++i;
+        }
+    }
+    return false;
+}
+
 Expected<PreparedShaderPlan> PrepareShaderEntriesForCook(
     in CookResolvedPaths paths,
     in Path bindRoot,
@@ -349,17 +395,22 @@ Expected<PreparedShaderPlan> PrepareShaderEntriesForCook(
             return MakeUnexpected(Failure());
         if(!AddPlannedFileCount(target.variantCount, plan.plannedFileCount))
             return MakeUnexpected(Failure());
-        if(target.entry.archiveStage == ArchiveStageTextFromShaderType(ShaderType::MeshStage) && target.entry.emitMeshComputeShadow){
-            PreparedShaderEntry shadow = target;
-            shadow.entry.archiveStage = s_MeshComputeArchiveStageText;
-            shadow.entry.stage = ArchiveStageTextFromShaderType(ShaderType::ComputeStage);
-            if(!SetShaderImplicitDefine(s_MeshComputeImplicitDefineText, s_EnabledImplicitDefineValue, shadow.entry)){
-                error("GraphicsCook: failed to build mesh-compute shadow entry for '{}'", target.entry.name);
+        if(target.entry.archiveStage == ArchiveStageTextFromShaderType(ShaderType::MeshStage)){
+            const Expected<b8> hasComputeShadow = ShaderDependenciesReferenceMacro(Span<Path>(target.dependencies), s_MeshComputeImplicitDefineText);
+            if(!hasComputeShadow.has_value())
                 return MakeUnexpected(Failure());
+            if(hasComputeShadow.value()){
+                PreparedShaderEntry shadow = target;
+                shadow.entry.archiveStage = s_MeshComputeArchiveStageText;
+                shadow.entry.stage = ArchiveStageTextFromShaderType(ShaderType::ComputeStage);
+                if(!SetShaderImplicitDefine(s_MeshComputeImplicitDefineText, s_EnabledImplicitDefineValue, shadow.entry)){
+                    error("GraphicsCook: failed to build mesh-compute shadow entry for '{}'", target.entry.name);
+                    return MakeUnexpected(Failure());
+                }
+                if(!AddPlannedFileCount(shadow.variantCount, plan.plannedFileCount))
+                    return MakeUnexpected(Failure());
+                AppendOwned<PreparedShaderEntry>(plan.preparedEntries, shadow);
             }
-            if(!AddPlannedFileCount(shadow.variantCount, plan.plannedFileCount))
-                return MakeUnexpected(Failure());
-            AppendOwned<PreparedShaderEntry>(plan.preparedEntries, shadow);
         }
     }
     return plan;

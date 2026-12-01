@@ -72,7 +72,7 @@ String BuildCanonicalShaderVariantName(in ShaderDefineCombo combo){
 
 u64 ComputeShaderSourceChecksum(in ShaderCookEntry entry, in StringView signature, in u64 dependency, in u64 compiler){
     ShaderSourceFingerprint fingerprint;
-    u64 checksum = fingerprint.beginSourceChecksum(entry.name, entry.stage, entry.archiveStage, entry.rayQuery, entry.optimizationLevel, entry.entryPoint, signature);
+    u64 checksum = fingerprint.beginSourceChecksum(entry.name, entry.stage, entry.archiveStage, entry.optimizationLevel, entry.entryPoint, signature);
     if(entry.implicitDefines.size() <= 1u){
         for(in auto define : entry.implicitDefines){
             fingerprint.appendChecksumLine(define.first, checksum);

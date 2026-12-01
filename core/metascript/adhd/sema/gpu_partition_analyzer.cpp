@@ -51,8 +51,22 @@ namespace __hidden_adhd_gpu_partition{
         || method.hasNumThreads
         || !method.outputTopology.empty()
         || method.isEarlyDepthStencil
-        || !method.returnSemantic.empty()
-        || !method.shaderRequireCapabilities.empty();
+        || !method.returnSemantic.empty();
+}
+
+[[nodiscard]] u32 LookupWaveIntrinsicCapabilities(const MStringView fnName)noexcept{
+    if(fnName == "WaveIsFirstLane" || fnName == "WaveGetLaneIndex" || fnName == "WaveGetLaneCount")
+        return ShaderCapabilityBit::SpvGroupNonUniform;
+    if(fnName == "WavePrefixCountBits" || fnName == "WaveActiveCountBits" || fnName == "WaveReadLaneFirst")
+        return ShaderCapabilityBit::SpvGroupNonUniform | ShaderCapabilityBit::SpvGroupNonUniformBallot;
+    if(fnName == "WaveActiveSum" || fnName == "WaveActiveMin" || fnName == "WaveActiveMax"
+        || fnName == "WaveActiveBitOr" || fnName == "WaveActiveBitAnd")
+        return ShaderCapabilityBit::SpvGroupNonUniform | ShaderCapabilityBit::SpvGroupNonUniformArithmetic;
+    if(fnName == "WaveActiveAllTrue" || fnName == "WaveActiveAnyTrue")
+        return ShaderCapabilityBit::SpvGroupNonUniform | ShaderCapabilityBit::SpvGroupNonUniformVote;
+    if(fnName == "WaveReadLaneAt")
+        return ShaderCapabilityBit::SpvGroupNonUniform | ShaderCapabilityBit::SpvGroupNonUniformShuffle;
+    return ShaderCapabilityBit::None;
 }
 
 [[nodiscard]] b8 IsGpuSpanIndexExpr(const Expr& expr, const SymbolTable& symbols)noexcept{
@@ -124,6 +138,7 @@ public:
         m_unit.hasGpuCode = true;
 
         computeGpuReachability();
+        computeDeducedShaderCapabilities();
         computeIntrinsicallyShaderOnly();
         computeCpuReachability();
         finalizeGpuOnly();
@@ -169,6 +184,7 @@ private:
                 if(m){
                     m->isGpuReachable = false;
                     m->isGpuOnly = false;
+                    m->deducedShaderCapabilityMask = ShaderCapabilityBit::None;
                 }
             }
         }
@@ -176,6 +192,7 @@ private:
             if(fn){
                 fn->isGpuReachable = false;
                 fn->isGpuOnly = false;
+                fn->deducedShaderCapabilityMask = ShaderCapabilityBit::None;
             }
         }
     }
@@ -818,6 +835,187 @@ private:
             }
         }
         return false;
+    }
+
+    [[nodiscard]] u32 directShaderCapabilitiesInTypeRef(const TypeRef& typeRef, const u32 depth = 0u)const noexcept{
+        if(depth > 32u)
+            return ShaderCapabilityBit::None;
+        u32 mask = ShaderCapabilityBit::None;
+        if(typeRef.isFuncType){
+            if(typeRef.funcReturnType)
+                mask |= directShaderCapabilitiesInTypeRef(*typeRef.funcReturnType, depth + 1u);
+            for(const FuncParamType& fp : typeRef.funcParams){
+                if(fp.type)
+                    mask |= directShaderCapabilitiesInTypeRef(*fp.type, depth + 1u);
+            }
+            return mask;
+        }
+        const MStringView baseName = m_symbols.resolveBaseTypeName(typeRef.name);
+        if(typeRef.name == "RayQuery" || baseName == "RayQuery")
+            mask |= ShaderCapabilityBit::SpvRayQueryKHR;
+        for(const TypeArg& targ : typeRef.templateArgs){
+            if(targ.type)
+                mask |= directShaderCapabilitiesInTypeRef(*targ.type, depth + 1u);
+        }
+        return mask;
+    }
+
+    [[nodiscard]] u32 directShaderCapabilitiesInExpr(const Expr& expr)const noexcept{
+        u32 mask = ShaderCapabilityBit::None;
+        if(expr.targetType)
+            mask |= directShaderCapabilitiesInTypeRef(*expr.targetType);
+        if(expr.cachedTypeRef)
+            mask |= directShaderCapabilitiesInTypeRef(*expr.cachedTypeRef);
+        for(const TypeArg& ta : expr.callTemplateArgs){
+            if(ta.type)
+                mask |= directShaderCapabilitiesInTypeRef(*ta.type);
+        }
+        for(const TypeArg& ta : expr.deducedTemplateArgs){
+            if(ta.type)
+                mask |= directShaderCapabilitiesInTypeRef(*ta.type);
+        }
+        if(expr.kind == ExprKind::Call && expr.isBuiltinCall && !expr.isGpuDispatchCall && expr.lhs && expr.lhs->kind == ExprKind::Identifier)
+            mask |= __hidden_adhd_gpu_partition::LookupWaveIntrinsicCapabilities(expr.lhs->text);
+        if(expr.lhs)
+            mask |= directShaderCapabilitiesInExpr(*expr.lhs);
+        if(expr.rhs)
+            mask |= directShaderCapabilitiesInExpr(*expr.rhs);
+        for(const Expr* arg : expr.arguments){
+            if(arg)
+                mask |= directShaderCapabilitiesInExpr(*arg);
+        }
+        if(expr.kind == ExprKind::Lambda){
+            for(const ParamDecl& lp : expr.lambdaParams){
+                if(lp.type)
+                    mask |= directShaderCapabilitiesInTypeRef(*lp.type);
+            }
+            if(expr.lambdaReturnType)
+                mask |= directShaderCapabilitiesInTypeRef(*expr.lambdaReturnType);
+            for(const Stmt* s : expr.lambdaBody){
+                if(s)
+                    mask |= directShaderCapabilitiesInStmt(*s);
+            }
+        }
+        return mask;
+    }
+
+    [[nodiscard]] u32 directShaderCapabilitiesInStmt(const Stmt& stmt)const noexcept{
+        u32 mask = ShaderCapabilityBit::None;
+        if(stmt.varType)
+            mask |= directShaderCapabilitiesInTypeRef(*stmt.varType);
+        if(stmt.inferredAutoType)
+            mask |= directShaderCapabilitiesInTypeRef(*stmt.inferredAutoType);
+        if(stmt.kind == StmtKind::GpuFor){
+            if(stmt.gpuCommandExpr)
+                mask |= directShaderCapabilitiesInExpr(*stmt.gpuCommandExpr);
+            if(stmt.expr)
+                mask |= directShaderCapabilitiesInExpr(*stmt.expr);
+            for(const Expr* arg : stmt.arguments){
+                if(arg)
+                    mask |= directShaderCapabilitiesInExpr(*arg);
+            }
+            return mask;
+        }
+        if(stmt.initStmt)
+            mask |= directShaderCapabilitiesInStmt(*stmt.initStmt);
+        if(stmt.condition)
+            mask |= directShaderCapabilitiesInExpr(*stmt.condition);
+        if(stmt.stepExpr)
+            mask |= directShaderCapabilitiesInExpr(*stmt.stepExpr);
+        if(stmt.expr)
+            mask |= directShaderCapabilitiesInExpr(*stmt.expr);
+        for(const Expr* arg : stmt.arguments){
+            if(arg)
+                mask |= directShaderCapabilitiesInExpr(*arg);
+        }
+        for(const Stmt* s : stmt.statements){
+            if(s)
+                mask |= directShaderCapabilitiesInStmt(*s);
+        }
+        for(const Stmt* s : stmt.elseStatements){
+            if(s)
+                mask |= directShaderCapabilitiesInStmt(*s);
+        }
+        for(const SwitchCase& sc : stmt.switchCases){
+            if(sc.matchExpr)
+                mask |= directShaderCapabilitiesInExpr(*sc.matchExpr);
+            for(const Stmt* s : sc.statements){
+                if(s)
+                    mask |= directShaderCapabilitiesInStmt(*s);
+            }
+        }
+        return mask;
+    }
+
+    void computeDirectShaderCapabilities(MethodDecl& method)const noexcept{
+        u32 mask = ShaderCapabilityBit::None;
+        if(method.returnType)
+            mask |= directShaderCapabilitiesInTypeRef(*method.returnType);
+        for(const ParamDecl& p : method.params){
+            if(p.type)
+                mask |= directShaderCapabilitiesInTypeRef(*p.type);
+        }
+        if(method.hasBody){
+            for(const Stmt* s : method.body){
+                if(s)
+                    mask |= directShaderCapabilitiesInStmt(*s);
+            }
+        }
+        method.deducedShaderCapabilityMask = mask;
+    }
+
+    void computeDeducedShaderCapabilities(){
+        for(MethodDecl* fn : m_unit.freeFunctions){
+            if(fn && fn->isGpuReachable)
+                computeDirectShaderCapabilities(*fn);
+        }
+        for(ClassDecl* cls : m_unit.classes){
+            if(!cls || !cls->isGpuReachable)
+                continue;
+            for(MethodDecl* m : cls->methods){
+                if(m && m->isGpuReachable)
+                    computeDirectShaderCapabilities(*m);
+            }
+        }
+
+        const auto propagateMethod = [&](ClassDecl* ownerCls, MethodDecl& caller, b8& changed){
+            auto visitCallee = [&](void* const ptr, const DeclKind kind){
+                if(kind != DeclKind::Method || !ptr)
+                    return;
+                const MethodDecl* callee = static_cast<const MethodDecl*>(ptr);
+                const u32 merged = caller.deducedShaderCapabilityMask | callee->deducedShaderCapabilityMask;
+                if(merged != caller.deducedShaderCapabilityMask){
+                    caller.deducedShaderCapabilityMask = merged;
+                    changed = true;
+                }
+            };
+            if(caller.hasBody){
+                for(const Stmt* s : caller.body){
+                    if(!s)
+                        continue;
+                    visitStmt(*s, true, visitCallee);
+                    if(ownerCls)
+                        markClassThisCallsInStmt(*ownerCls, *s, true, visitCallee);
+                }
+            }
+        };
+
+        b8 changed = true;
+        while(changed){
+            changed = false;
+            for(MethodDecl* fn : m_unit.freeFunctions){
+                if(fn && fn->isGpuReachable)
+                    propagateMethod(nullptr, *fn, changed);
+            }
+            for(ClassDecl* cls : m_unit.classes){
+                if(!cls || !cls->isGpuReachable)
+                    continue;
+                for(MethodDecl* m : cls->methods){
+                    if(m && m->isGpuReachable)
+                        propagateMethod(cls, *m, changed);
+                }
+            }
+        }
     }
 
     [[nodiscard]] b8 isShaderOnlyDeclPtr(const void* const ptr)const noexcept{

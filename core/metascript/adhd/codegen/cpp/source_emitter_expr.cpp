@@ -577,24 +577,6 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             out.append("))");
             break;
         }
-        if(expr.layoutQuery == LayoutQueryKind::CppTypeAlias || expr.layoutQuery == LayoutQueryKind::NothrowRvalueMember){
-            if(expr.layoutQuery == LayoutQueryKind::CppTypeAlias){
-                out.append("[]<class Owner, class Expected>()constexpr{ return requires{ requires ::IsSame_V<typename Owner::")
-                    .append(expr.text).append(", Expected>; }; }.template operator()<");
-            }
-            else{
-                out.append("[]<class Owner, class Result, class Arg>()constexpr{ return requires(Owner& self, Arg&& arg){ { self.")
-                    .append(expr.text).append("(static_cast<Arg&&>(arg)) } noexcept; static_cast<Result(Owner::*)(Arg&&)noexcept>(&Owner::")
-                    .append(expr.text).append("); }; }.template operator()<");
-            }
-            m_typeEmitter.emitTypeCpp(out, *expr.targetType);
-            for(const TypeArg& argument : expr.callTemplateArgs){
-                out.append(", ");
-                m_typeEmitter.emitTypeCpp(out, *argument.type);
-            }
-            out.append(">()");
-            break;
-        }
         const LayoutQuery& query = s_LayoutQueries[expr.layoutQuery];
         out.append(query.cppPrefix.data(), query.cppPrefix.size());
         m_typeEmitter.emitTypeCpp(out, *expr.targetType);

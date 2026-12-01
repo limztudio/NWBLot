@@ -162,7 +162,6 @@ class CsgShapeRegistry : NoCopy{
         return this.registerShape<ShapeT>(false);
     }
 
-    [owner_result]
     private CsgShapeTypeInfo makeEntry(in CsgShapeTypeId id, in CsgShapeTypeDesc desc)const{
         CsgShapeTypeInfo item = CsgShapeTypeInfo();
         item.id = id;

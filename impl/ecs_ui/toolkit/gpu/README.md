@@ -17,8 +17,7 @@ and retains four CPU frame owners for the three GPU slots plus a pending generat
 `setSkin` can also rebind a later skin generation without a GPU idle wait. It loads and
 validates the referenced texture, creates its concrete GPU image and descriptor, and saves
 the loader's authoritative static-upload completion token. Skin identities and generation
-must match the snapshot submitted by `submit(snapshot)` (in `.adhd`; C++ callers can use
-`submit(Move(snapshot))` via `[cpp_rvalue_overload]`). Asset references identify assets;
+must match the snapshot submitted by `submit(snapshot)`. Asset references identify assets;
 the captured resource version owns the resolved GPU image.
 
 Each new target receives a graph-owned transparent clear from its actual unknown

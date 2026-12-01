@@ -33,7 +33,6 @@ class UiPaintLease : NoCopy{
 class UiPaintSlot{
     private LinkedSlot<UiPaintCallback> m_slot = LinkedSlot<UiPaintCallback>();
 
-    [cpp_take_assignment]
     public void setCallback(mut UiPaintCallback callback){
         this.m_slot.disconnect();
         if(cast<b8>(callback))
@@ -42,7 +41,6 @@ class UiPaintSlot{
             this.m_slot.resetValue();
     }
 
-    [cpp_explicit_bool]
     public b8 callable()const{ return this.m_slot.hasValue(); }
 
     public b8 present()const{ return this.callable() || this.m_slot.linked(); }

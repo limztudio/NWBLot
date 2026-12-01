@@ -19,7 +19,6 @@ class ShaderSourceFingerprint{
         in StringView name,
         in StringView stage,
         in StringView archiveStage,
-        in b8 rayQuery,
         in ShaderOptimizationLevel optimizationLevel,
         in StringView entryPoint,
         in StringView variantSignature
@@ -29,10 +28,7 @@ class ShaderSourceFingerprint{
         this.appendChecksumLine(name, checksum);
         this.appendChecksumLine(stage, checksum);
         this.appendChecksumLine(archiveStage, checksum);
-        if(rayQuery)
-            this.appendChecksumLine(s_Spirv15RayQueryTargetProfileText, checksum);
-        else
-            this.appendChecksumLine(s_Spirv15TargetProfileText, checksum);
+        this.appendChecksumLine(s_Spirv15TargetProfileText, checksum);
         this.appendChecksumLine(ShaderOptimizationLevelText(optimizationLevel), checksum);
         this.appendChecksumLine(entryPoint, checksum);
         this.appendChecksumLine(variantSignature, checksum);

@@ -32,7 +32,7 @@ using namespace CppHeaderImportDetail;
 
 
 inline constexpr u32 s_ExternTraitCacheMagic = 0x4E574254u;
-inline constexpr u32 s_ExternTraitCacheVersion = 12u;
+inline constexpr u32 s_ExternTraitCacheVersion = 13u;
 inline constexpr usize s_MaxMemoryCacheEntries = 256u;
 
 inline constexpr MStringView s_TraitProbeNamespace = "__nwb_adhd_trait_probe";
@@ -213,12 +213,15 @@ struct CachedTraitResolution{
 
 struct TraitResolutionMemoryCache{
     Futex lock;
+    ConditionVariableAny cv;
     MetaArena mapArena;
     MStringMap<GlobalUniquePtr<CachedTraitResolution>> entries;
+    MStringMap<u8> inFlight;
 
     TraitResolutionMemoryCache()noexcept
         : mapArena(MetascriptArenaScope::s_ParserScratch)
         , entries(mapArena)
+        , inFlight(mapArena)
     {}
 };
 
@@ -2508,8 +2511,7 @@ void SaveDiskCache(const u64 keyHash, const CachedTraitResolution& cached, MetaA
     for(const MString& inc : cached.projectIncludedFiles)
         writer.writeRawString(MStringView(inc.data(), inc.size()));
 
-    const auto writeMethodList = [&](const Span<const CachedMethodOutcome> list){
-        writer.writeValue(static_cast<u32>(list.size()));
+    const auto writeMethodItems = [&](const Span<const CachedMethodOutcome> list){
         for(const CachedMethodOutcome& mo : list){
             writer.writeBool(mo.allowsCppUnwind);
             writer.writeBool(mo.returnsBorrowedView);
@@ -2521,8 +2523,12 @@ void SaveDiskCache(const u64 keyHash, const CachedTraitResolution& cached, MetaA
         }
     };
 
-    const auto writeBaseCtorParamList = [&](const Span<const CachedBaseCtorParam> params){
-        writer.writeValue(static_cast<u32>(params.size()));
+    const auto writeMethodList = [&](const Span<const CachedMethodOutcome> list){
+        writer.writeValue(static_cast<u32>(list.size()));
+        writeMethodItems(list);
+    };
+
+    const auto writeBaseCtorParamItems = [&](const Span<const CachedBaseCtorParam> params){
         for(const CachedBaseCtorParam& bp : params){
             writer.writeRawString(MStringView(bp.canonicalType.data(), bp.canonicalType.size()));
             writer.writeBool(bp.isConst);
@@ -2553,21 +2559,14 @@ void SaveDiskCache(const u64 keyHash, const CachedTraitResolution& cached, MetaA
         writer.writeValue(static_cast<u32>(co.methods.size()));
         writer.writeValue(static_cast<u32>(co.baseConstructors.size()));
         writer.writeValue(static_cast<u32>(co.implicitConversions.size()));
-        for(const CachedMethodOutcome& mo : co.methods){
-            writer.writeBool(mo.allowsCppUnwind);
-            writer.writeBool(mo.returnsBorrowedView);
-            writer.writeValue(mo.byteViewArgMask);
-            writer.writeValue(mo.platformLiteralArgMask);
-            writer.writeValue(static_cast<u32>(mo.paramIsConstRef.size()));
-            for(const u8 flag : mo.paramIsConstRef)
-                writer.writeValue(flag);
-        }
+        writeMethodItems(Span<const CachedMethodOutcome>(co.methods.data(), co.methods.size()));
         for(const CachedBaseCtorInfo& bc : co.baseConstructors){
             writer.writeValue(bc.minArgs);
             writer.writeBool(bc.isNothrow);
-            writeBaseCtorParamList(Span<const CachedBaseCtorParam>(bc.params.data(), bc.params.size()));
+            writer.writeValue(static_cast<u32>(bc.params.size()));
+            writeBaseCtorParamItems(Span<const CachedBaseCtorParam>(bc.params.data(), bc.params.size()));
         }
-        writeBaseCtorParamList(Span<const CachedBaseCtorParam>(co.implicitConversions.data(), co.implicitConversions.size()));
+        writeBaseCtorParamItems(Span<const CachedBaseCtorParam>(co.implicitConversions.data(), co.implicitConversions.size()));
     }
 
     writer.writeValue(static_cast<u32>(cached.ifaceOutcomes.size()));
@@ -2913,8 +2912,7 @@ void RunClangTraitProbe(
         return;
 
     CXTranslationUnit tu = nullptr;
-    const unsigned parseFlags = CXTranslationUnit_PrecompiledPreamble
-        | CXTranslationUnit_SkipFunctionBodies
+    const unsigned parseFlags = CXTranslationUnit_SkipFunctionBodies
         | CXTranslationUnit_IgnoreNonErrorsFromIncludedFiles
         | CXTranslationUnit_KeepGoing;
     const auto parseVirtualTu = [&]() -> b8{
@@ -3044,13 +3042,11 @@ void RunClangTraitProbe(
                 syntheticSource = buildSyntheticSource(Span<const u8>(arenaTemplatedClasses.data(), arenaTemplatedClasses.size()));
                 unsavedFile.Contents = syntheticSource.c_str();
                 unsavedFile.Length = static_cast<unsigned long>(syntheticSource.size());
-                if(::clang_reparseTranslationUnit(tu, 1u, &unsavedFile, ::clang_defaultReparseOptions(tu)) != 0){
-                    ::clang_disposeTranslationUnit(tu);
-                    tu = nullptr;
-                    if(!parseVirtualTu()){
-                        ::clang_disposeIndex(index);
-                        return;
-                    }
+                ::clang_disposeTranslationUnit(tu);
+                tu = nullptr;
+                if(!parseVirtualTu()){
+                    ::clang_disposeIndex(index);
+                    return;
                 }
                 rootCursor = ::clang_getTranslationUnitCursor(tu);
                 scanProbeNamespace(rootCursor, concreteClassRecords, concreteIfaceRecords, classEvaluated, classFlags);
@@ -3276,16 +3272,7 @@ void RunClangTraitProbe(
     return false;
 }
 
-void StoreInMemoryCache(TraitResolutionMemoryCache& memCache, const MStringView cacheKey, GlobalUniquePtr<CachedTraitResolution>&& entry){
-    FutexGuard lock(memCache.lock);
-    if(memCache.entries.size() >= s_MaxMemoryCacheEntries)
-        memCache.entries.clear();
-    MString mapKey(cacheKey.data(), cacheKey.size(), memCache.mapArena);
-    memCache.entries.emplace(Move(mapKey), Move(entry));
-}
-
 };
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -3424,48 +3411,100 @@ void CppExternTraitResolver::ResolveTranslationUnitTraits(
 
     if(options.useDiskCache){
         TraitResolutionMemoryCache& memCache = GetMemoryCache();
-        GlobalUniquePtr<CachedTraitResolution> diskLoaded;
-        {
-            FutexGuard lock(memCache.lock);
-            if(const auto it = memCache.entries.find(cacheKeyView); it != memCache.entries.end() && it->second){
-                const auto& stamps = it->second->watchedStamps;
-                if(VerifyCachedFileStamps(arena, Span<const CachedFileStamp>(stamps.data(), stamps.size()))){
-                    applyOutcome(*it->second);
-                    return;
-                }
-                memCache.entries.erase(it);
+        struct InFlightResolutionGuard final : NoCopy{
+            TraitResolutionMemoryCache& cache;
+            MStringView key;
+            GlobalUniquePtr<CachedTraitResolution> entry;
+
+            explicit InFlightResolutionGuard(TraitResolutionMemoryCache& inCache, const MStringView inKey)noexcept
+                : cache(inCache)
+                , key(inKey)
+            {}
+
+            ~InFlightResolutionGuard(){
+                UniqueLock<Futex> guardLock(cache.lock);
+                entry.reset();
+                if(const auto it = cache.inFlight.find(key); it != cache.inFlight.end())
+                    cache.inFlight.erase(it);
+                cache.cv.notify_all();
             }
-            diskLoaded = MakeGlobalUnique<CachedTraitResolution>(memCache.mapArena);
+
+            void commitToCache(){
+                UniqueLock<Futex> guardLock(cache.lock);
+                if(cache.entries.size() >= s_MaxMemoryCacheEntries)
+                    cache.entries.clear();
+                MString mapKey(key.data(), key.size(), cache.mapArena);
+                cache.entries.emplace(Move(mapKey), Move(entry));
+            }
+        };
+
+        GlobalUniquePtr<CachedTraitResolution> acquired;
+        {
+            UniqueLock<Futex> lock(memCache.lock);
+            for(;;){
+                if(const auto it = memCache.entries.find(cacheKeyView); it != memCache.entries.end() && it->second){
+                    const auto& stamps = it->second->watchedStamps;
+                    if(VerifyCachedFileStamps(arena, Span<const CachedFileStamp>(stamps.data(), stamps.size()))){
+                        applyOutcome(*it->second);
+                        return;
+                    }
+                    memCache.entries.erase(it);
+                }
+                if(memCache.inFlight.find(cacheKeyView) != memCache.inFlight.end()){
+                    memCache.cv.wait(lock);
+                    continue;
+                }
+                memCache.inFlight.emplace(MString(cacheKeyView.data(), cacheKeyView.size(), memCache.mapArena), 1u);
+                acquired = MakeGlobalUnique<CachedTraitResolution>(memCache.mapArena);
+                break;
+            }
         }
 
-        if(diskLoaded && TryLoadDiskCache(
+        InFlightResolutionGuard inFlightGuard(memCache, cacheKeyView);
+        inFlightGuard.entry = Move(acquired);
+        if(!inFlightGuard.entry)
+            return;
+
+        if(TryLoadDiskCache(
             keyHash,
             cacheKeyView,
             externClasses.size(),
             externIfaces.size(),
             externFreeFns.size(),
             arena,
-            *diskLoaded
+            *inFlightGuard.entry
         )){
-            applyOutcome(*diskLoaded);
-            StoreInMemoryCache(memCache, cacheKeyView, Move(diskLoaded));
+            applyOutcome(*inFlightGuard.entry);
+            inFlightGuard.commitToCache();
             return;
         }
-        {
-            FutexGuard lock(memCache.lock);
-            diskLoaded.reset();
+
+        inFlightGuard.entry->cacheKey.assign(cacheKey.data(), cacheKey.size());
+        inFlightGuard.entry->watchedStamps.clear();
+        inFlightGuard.entry->projectIncludedFiles.clear();
+        inFlightGuard.entry->classOutcomes.clear();
+        inFlightGuard.entry->ifaceOutcomes.clear();
+        inFlightGuard.entry->freeFnOutcomes.clear();
+
+        RunClangTraitProbe(
+            Span<const MString>(orderedHeaders.data(), orderedHeaders.size()),
+            Span<const char*>(argPtrs.data(), argPtrs.size()),
+            Span<ClassDecl* const>(externClasses.data(), externClasses.size()),
+            Span<InterfaceDecl* const>(externIfaces.data(), externIfaces.size()),
+            Span<MethodDecl* const>(externFreeFns.data(), externFreeFns.size()),
+            *inFlightGuard.entry
+        );
+
+        applyOutcome(*inFlightGuard.entry);
+
+        if(!inFlightGuard.entry->watchedStamps.empty()){
+            SaveDiskCache(keyHash, *inFlightGuard.entry, arena);
+            inFlightGuard.commitToCache();
         }
+        return;
     }
 
-    GlobalUniquePtr<CachedTraitResolution> resolved;
-    if(options.useDiskCache){
-        TraitResolutionMemoryCache& memCache = GetMemoryCache();
-        FutexGuard lock(memCache.lock);
-        resolved = MakeGlobalUnique<CachedTraitResolution>(memCache.mapArena);
-    }
-    else{
-        resolved = MakeGlobalUnique<CachedTraitResolution>(arena);
-    }
+    GlobalUniquePtr<CachedTraitResolution> resolved = MakeGlobalUnique<CachedTraitResolution>(arena);
     if(!resolved)
         return;
 
@@ -3480,16 +3519,6 @@ void CppExternTraitResolver::ResolveTranslationUnitTraits(
     );
 
     applyOutcome(*resolved);
-
-    if(options.useDiskCache && !resolved->watchedStamps.empty()){
-        SaveDiskCache(keyHash, *resolved, arena);
-        StoreInMemoryCache(GetMemoryCache(), cacheKeyView, Move(resolved));
-    }
-    else if(options.useDiskCache){
-        TraitResolutionMemoryCache& memCache = GetMemoryCache();
-        FutexGuard lock(memCache.lock);
-        resolved.reset();
-    }
 }
 
 

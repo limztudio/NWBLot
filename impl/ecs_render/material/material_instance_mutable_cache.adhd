@@ -15,7 +15,6 @@ class MaterialInstanceMutableCache : NoCopy{
     private Vector<EntityID> m_deadEntities;
     private u64 m_componentMutationVersion = 0u;
 
-    [owner_result]
     private MaterialInstanceMutableCacheEntry emptyEntry()const{
         return MaterialInstanceMutableCacheEntry();
     }

@@ -137,7 +137,7 @@ Expected<u64> ComputeSlangCompilerFingerprint(in Path temporaryRoot){
     return ShaderSourceFingerprint().finalizeCompilerFingerprint(version, s_CommonCompilerArguments, s_SpirvBaselineCapabilities, BuildSlangStageMappings(), fingerprint);
 }
 
-b8 RunSlangShaderCompiler(in ShaderCompilerRequest request, in Path loweredSourcePath, in Path output, in Path diagnostics, in StringView slangStage, in StringView optimization){
+b8 RunSlangShaderCompiler(in ShaderCompilerRequest request, in Path loweredSourcePath, in Path output, in Path diagnostics, in StringView slangStage, in StringView optimization, in b8 usesRayQuery){
     const Path sourceParent = request.sourcePath.parentPath();
     const b8 hasSourceParent = !sourceParent.empty();
     usize dirCount = request.includeDirectories.size();
@@ -156,7 +156,7 @@ b8 RunSlangShaderCompiler(in ShaderCompilerRequest request, in Path loweredSourc
         args.views.push_back(arg);
     if(!optimization.empty())
         args.views.push_back(optimization);
-    if(request.rayQuery){
+    if(usesRayQuery){
         args.views.push_back(s_SlangCapabilityArgument);
         args.views.push_back(s_SpvRayQueryCapabilityText);
     }
@@ -238,8 +238,9 @@ b8 CompileSlangShaderVariant(in ShaderCompilerRequest request, mut Vector<u8> by
     const Path diagnostics = directory.value() / s_CompilerDiagFileName;
     const Path output = directory.value() / s_ModuleSpvFileName;
     String loweredSlang;
+    b8 usesRayQuery = false;
     String adhdError;
-    if(!CompileAdhdShaderToSlang(request.sourcePath, Span<Path>(request.includeDirectories), request.defines, loweredSlang, adhdError)){
+    if(!CompileAdhdShaderToSlang(request.sourcePath, request.entryPoint, Span<Path>(request.includeDirectories), request.defines, loweredSlang, usesRayQuery, adhdError)){
         error("Shader compile failed for '{}' (variant '{}'):\n{}", request.shaderName, request.variantName, adhdError);
         return false;
     }
@@ -248,7 +249,7 @@ b8 CompileSlangShaderVariant(in ShaderCompilerRequest request, mut Vector<u8> by
         error("ShaderCook: failed to write lowered shader source '{}' for '{}' (variant '{}')", loweredSource, request.shaderName, request.variantName);
         return false;
     }
-    if(!RunSlangShaderCompiler(request, loweredSource, output, diagnostics, validated.value().stage, validated.value().optimization))
+    if(!RunSlangShaderCompiler(request, loweredSource, output, diagnostics, validated.value().stage, validated.value().optimization, usesRayQuery))
         return false;
     const Expected<void, ErrorCode> read = ReadBinaryFile(output, bytecode);
     if(!read.has_value()){

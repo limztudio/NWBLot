@@ -9,7 +9,6 @@
 
 
 const StringView s_Spirv15TargetProfileText = "spirv_1_5";
-const StringView s_Spirv15RayQueryTargetProfileText = "spirv_1_5+spvrayquerykhr";
 const StringView s_SpvRayQueryCapabilityText = "spvRayQueryKHR";
 
 const StringView s_ShaderNoneOptText = "none";
@@ -18,7 +17,7 @@ const StringView s_ShaderHighOptText = "high";
 const StringView s_ShaderMaximalOptText = "maximal";
 
 const u32 s_ShaderDependencyChecksumVersion = 3u;
-const StringView s_ShaderSourceChecksumVersionTag = "shader-source-v7";
+const StringView s_ShaderSourceChecksumVersionTag = "shader-source-v8";
 
 const StringView s_SlangCapabilityArgument = "-capability";
 const StringView s_SlangIncludeArgument = "-I";

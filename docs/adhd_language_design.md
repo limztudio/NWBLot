@@ -84,8 +84,6 @@
 - **Compile-Time Checks (`static_assert`)**:
   - File-scope `static_assert(condition, "diagnostic");` (message optional) runs after generated C++ types are complete, supporting:
     - `size_of<T>()`, `align_of<T>()`, `offset_of<T>(field)`, `is_standard_layout<T>()`, `is_trivially_copyable<T>()`
-    - `is_cpp_type_alias<Owner, Expected>(Alias)`
-    - `has_nothrow_rvalue_member<Owner, Result, Argument>(method)`
     - `is_nothrow_call<in Mesh, mut usize>(FunctionName)` / `is_nothrow_call(FunctionName)` (`in T` tests const lvalue, `mut T` tests mutable lvalue, unqualified `T` tests rvalue)
     - `is_cpp_constructible<Owner, in Arg>()` / `is_cpp_constructible<Owner>()`
 
@@ -121,11 +119,6 @@
   - Member operators only (`this` is the left-hand side; free/static two-argument operators are prohibited):
     - Allowed: `+`, `-`, `*`, `/`, `%`, `+=`, `-=`, `*=`, `/=`, `%=`, `&`, `|`, `^`, `~`, `<<`, `>>`, `&=`, `|=`, `^=`, `<<=`, `>>=`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `[]`.
     - Forbidden: unary `*`, `->`, unary `&`, `,`, `&&`, `||`, `new`, `delete`, implicit conversion operators.
-  - **C++ Interop Exports**:
-    - `[cpp_explicit_bool]` on a parameterless `const` method returning `b8` also emits C++ `explicit operator b8()const`.
-    - `[cpp_take_assignment]` on a mutable `void` method taking one `mut T` parameter emits a C++ `operator=` accepting values constructible as `T`, preserving ordinary copy and move assignment.
-    - `[cpp_rvalue_overload]` on an ordinary instance method taking one `mut` value parameter and returning a scalar, enum, or `void` also emits an rvalue overload for C++ callers.
-    - `[cpp_type_alias(Name, Type)]` on a class publishes a public nested C++ `using Name = ...;` alias.
 
 ---
 
@@ -284,11 +277,11 @@ Numeric limits use postfix constants `T.min` and `T.max` (e.g., `u32.max`, `f32.
 
 - **Single-Bracket Rule**: Multiple attributes on a declaration must be comma-separated inside one `[...]` (`[align(16), serialize]`, `[arena, friend(Peer)]`); stacked `[...][...]` blocks are prohibited.
 - **Attributes by Declaration Kind**:
-  - `class`: `[arena]`, `[extensible]`, `[align(alignment)]`, `[serialize]`, `[reflect]` (prohibited on `[serialize]`, `[asset("...")]`, and `[component("...")]` classes where reflection is automatic), `[friend(PeerA, ...)]`, `[cpp_type_alias(Name, Type)]`, `[asset("type_name")]`, `[subsystem("type_name")]`, `[component("type_name")]`, `[system("type_name")]` (`[modular]`, `[ordered]`, `[layout(...)]`, and `[move_only]` are prohibited; `[arena]` cannot be combined with role attributes)
+  - `class`: `[arena]`, `[extensible]`, `[align(alignment)]`, `[serialize]`, `[reflect]` (prohibited on `[serialize]`, `[asset("...")]`, and `[component("...")]` classes where reflection is automatic; also auto-propagated within the same translation unit to plain value classes referenced by reflected fields), `[friend(PeerA, ...)]`, `[asset("type_name")]`, `[subsystem("type_name")]`, `[component("type_name")]`, `[system("type_name")]` (`[modular]`, `[ordered]`, `[layout(...)]`, and `[move_only]` are prohibited; `[arena]` cannot be combined with role attributes)
   - `interface`: `[asset("type_name")]` (`[reflect]` is prohibited on `interface` and `interface` methods; reflection is automatic)
   - `enum` / `flag`: `[reflect]` is prohibited (`enum`/`flag` reflection is automatic)
   - Member field: `[reflect]` (non-`public` fields only; `public` fields reflect automatically and cannot combine `[reflect]` with `[transient]`), `[transient]`
-  - Method / constructor: `[reflect]` (non-`public` regular methods only; prohibited on `public` methods, constructors, destructors, and `interface` methods), `[owner_result]`, `[cpp_rvalue_overload]`, `[cpp_explicit_bool]`, `[cpp_take_assignment]`
+  - Method / constructor: `[reflect]` (non-`public` regular methods only; prohibited on `public` methods, constructors, destructors, and `interface` methods), `[owner_result]` (`public`/non-`private` methods only; `private` arena-returning methods on arena-bearing classes deduce it automatically)
   - Diagnostics & scheduling: `[essential]` on `assert`/`info`/`warning`/`error`; `[core(...)]`, `[priority(...)]` on `parallel` / `parallel_for`
   - `extern`: `[cpp_name("...")]`, `[cpp_header("<...>")]` on `extern` declarations (layout/behavior traits are auto-deduced via libclang)
 - **Asset Runtime & Cooking Declarations**:

@@ -35,8 +35,6 @@ struct AdhdExtractedShaderEntry{
     AString<::ArenaBase> entryPoint;
     AString<::ArenaBase> sourcePath;
     ShaderBinaryPayload::ShaderOptimizationLevel::Enum optimizationLevel = ShaderBinaryPayload::ShaderOptimizationLevel::Default;
-    b8 rayQuery = false;
-    b8 emitMeshComputeShadow = true;
     Vector<AdhdExtractedShaderDefine, ::ArenaBase> defines;
 
 
@@ -73,9 +71,11 @@ template<typename SourcePathArenaT, typename RepoPathArenaT>
 
 [[nodiscard]] b8 CompileAdhdShaderToSlang(
     const ::Path<::ArenaBase>& sourcePath,
+    AStringView entryPoint,
     Span<const ::Path<::ArenaBase>> includeDirectories,
     Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
     AString<::ArenaBase>& outSlangSource,
+    b8& outUsesRayQuery,
     AString<::ArenaBase>& outErrorMessage
 );
 

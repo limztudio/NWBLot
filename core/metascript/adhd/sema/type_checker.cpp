@@ -206,6 +206,47 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     if(!CallableDeclarationLinker(m_arena, m_symbols).link(unit, errors))
         ok = false;
 
+    {
+        const auto isReflectedRoot = [](const ClassDecl& c)noexcept -> b8{
+            return c.isReflect || c.isSerialize || !c.assetTypeName.empty() || !c.componentTypeName.empty();
+        };
+        const auto markReferencedLocalClassesReflect = [&](auto& self, const TypeRef& ref, b8& changed, const u32 depth) -> void{
+            if(depth > 16u)
+                return;
+            const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(&ref);
+            const TypeRef& effective = unwrapped ? *unwrapped : ref;
+            const MStringView baseName = m_symbols.resolveBaseTypeName(effective.name);
+            ClassDecl* target = m_symbols.findClass(baseName);
+            if(target && !target->isImported && !target->isExtern && !target->isSerialize && !target->isGpuPipeline
+                && target->assetTypeName.empty() && target->componentTypeName.empty()
+                && target->systemTypeName.empty() && target->subsystemTypeName.empty()
+                && target->templateParams.empty() && !target->isReflect){
+                target->isReflect = true;
+                changed = true;
+            }
+            for(const TypeArg& ta : effective.templateArgs){
+                if(ta.type)
+                    self(self, *ta.type, changed, depth + 1u);
+            }
+        };
+
+        b8 reflectChanged = true;
+        while(reflectChanged){
+            reflectChanged = false;
+            for(ClassDecl* cls : unit.classes){
+                if(!cls || cls->isImported || cls->isExtern || !isReflectedRoot(*cls))
+                    continue;
+                for(const FieldDecl* field : cls->fields){
+                    if(!field || field->isStatic || field->isTransient || !field->type)
+                        continue;
+                    if(field->access != AccessSpecifier::Public && !field->isReflect)
+                        continue;
+                    markReferencedLocalClassesReflect(markReferencedLocalClassesReflect, *field->type, reflectChanged, 0u);
+                }
+            }
+        }
+    }
+
     for(const EnumDecl* enumDecl : unit.enums){
         if(!enumDecl)
             continue;
@@ -323,6 +364,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
 
     {
         const TypeLayoutAnalyzer preLayoutAnalyzer(m_symbols);
+        MVector<u8> classHasFieldOrBaseArena(unit.classes.size(), 0u, m_arena);
         for(ClassDecl* cls : unit.classes){
             if(!cls || cls->isExtern || !cls->canBorrowMotherArena())
                 continue;
@@ -336,24 +378,53 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         const usize maxArenaPasses = unit.classes.size() + 1u;
         for(usize pass = 0u; pass < maxArenaPasses; ++pass){
             b8 changed = false;
-            for(ClassDecl* cls : unit.classes){
-                if(!cls || cls->isExtern || cls->isSerialize || !cls->subsystemTypeName.empty() || cls->needsClassArena)
+            for(usize clsIdx = 0u; clsIdx < unit.classes.size(); ++clsIdx){
+                ClassDecl* cls = unit.classes[clsIdx];
+                if(!cls || cls->isExtern || cls->isSerialize || !cls->subsystemTypeName.empty())
                     continue;
-                if(cls->concreteBase && cls->concreteBase->canBorrowMotherArena() && cls->concreteBase->needsClassArena){
-                    cls->needsClassArena = true;
-                    changed = true;
-                    continue;
+                const b8 fromBase = cls->concreteBase && cls->concreteBase->canBorrowMotherArena() && cls->concreteBase->needsClassArena;
+                b8 fromField = false;
+                if(!fromBase){
+                    for(const FieldDecl* field : cls->fields){
+                        if(field && !field->isStatic && field->type && preLayoutAnalyzer.requiresMotherArena(*field->type)){
+                            fromField = true;
+                            break;
+                        }
+                    }
                 }
-                for(const FieldDecl* field : cls->fields){
-                    if(field && !field->isStatic && field->type && preLayoutAnalyzer.requiresMotherArena(*field->type)){
+                if(fromBase || fromField){
+                    if(classHasFieldOrBaseArena[clsIdx] == 0u){
+                        classHasFieldOrBaseArena[clsIdx] = 1u;
+                        changed = true;
+                    }
+                    if(!cls->needsClassArena){
                         cls->needsClassArena = true;
                         changed = true;
-                        break;
                     }
                 }
             }
             if(!changed)
                 break;
+        }
+        for(usize clsIdx = 0u; clsIdx < unit.classes.size(); ++clsIdx){
+            ClassDecl* cls = unit.classes[clsIdx];
+            if(!cls || cls->isExtern || cls->isSerialize || !cls->subsystemTypeName.empty())
+                continue;
+            if(!cls->usesStaticClassArena() && classHasFieldOrBaseArena[clsIdx] == 0u && cls->systemTypeName.empty())
+                continue;
+            for(MethodDecl* m : cls->methods){
+                if(!m || m->isExtern || m->access != AccessSpecifier::Private || m->isConstructor || m->isDestructor
+                    || m->isOverride || m->isStatic || m->isOperator || !m->returnType
+                    || m_symbols.resolveRefMode(m->returnType) != ParamPassingMode::None
+                    || !preLayoutAnalyzer.requiresMotherArena(*m->returnType)){
+                    continue;
+                }
+                if(!m->isImported && m->returnsFromOwnerArena){
+                    reportError(errors, m->span, "'[owner_result]' is prohibited on 'private' methods of arena-bearing classes; owner-arena return is decided automatically by the adhd compiler");
+                    ok = false;
+                }
+                m->returnsFromOwnerArena = true;
+            }
         }
         for(InterfaceDecl* iface : unit.interfaces){
             if(!iface || iface->isExtern)

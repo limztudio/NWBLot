@@ -6441,7 +6441,7 @@ void NwbPhysicsWriteManifoldSlot(in u32 manifoldSlot, in u32 slotIdx, in GpuPhys
 }
 #endif
 
-[require(spvGroupNonUniform, spvGroupNonUniformBallot), shader("compute"), numthreads(s_GpuWorkgroupSize, 1, 1), shader_opt("maximal"), shader_define("NWB_PHYSICS_NP_PROFILE", "0", "1", "2", "3", "4")]
+[shader("compute"), numthreads(s_GpuWorkgroupSize, 1, 1), shader_opt("maximal"), shader_define("NWB_PHYSICS_NP_PROFILE", "0", "1", "2", "3", "4")]
 void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID){
     const u32 idx = dispatchThreadID.x;
     const u32 maxPairs = g_NwbPhysicsPushConstants.itemCount;

@@ -158,9 +158,7 @@ b8 ShaderMetadataExtractor::IsValidShaderDefineValue(const MStringView value)noe
 
 b8 ShaderMetadataExtractor::IsShaderCookAttributeName(const MStringView attrName)noexcept{
     return attrName == KeywordSemantics::s_ShaderOpt
-        || attrName == KeywordSemantics::s_ShaderRayQuery
         || attrName == KeywordSemantics::s_ShaderDefine
-        || attrName == KeywordSemantics::s_ShaderMeshComputeShadow
         || attrName == KeywordSemantics::s_ShaderName;
 }
 
@@ -185,18 +183,6 @@ b8 ShaderMetadataExtractor::TryParseCookAttribute(
         }
         attrs.optLevel = attr.arguments[0].text;
         attrs.hasOpt = true;
-        outMatched = true;
-        return true;
-    }
-
-    if(attr.name == KeywordSemantics::s_ShaderRayQuery){
-        __hidden_adhd_shader_metadata::RecordCookAttrLocation(attrs, attr.line, attr.column);
-        if(attrs.hasRayQuery || !attr.arguments.empty()){
-            outErrorMsg.assign("'[shader_ray_query]' takes no arguments and may appear once");
-            return false;
-        }
-        attrs.rayQuery = true;
-        attrs.hasRayQuery = true;
         outMatched = true;
         return true;
     }
@@ -250,23 +236,6 @@ b8 ShaderMetadataExtractor::TryParseCookAttribute(
         return true;
     }
 
-    if(attr.name == KeywordSemantics::s_ShaderMeshComputeShadow){
-        __hidden_adhd_shader_metadata::RecordCookAttrLocation(attrs, attr.line, attr.column);
-        if(attrs.hasEmitMeshComputeShadow){
-            outErrorMsg.assign("duplicate '[shader_mesh_compute_shadow]' attribute");
-            return false;
-        }
-        i64 boolVal = 0;
-        if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::Identifier || !KeywordSemantics::TryParseBoolLiteral(attr.arguments[0].text, &boolVal)){
-            outErrorMsg.assign("'[shader_mesh_compute_shadow(bool)]' expects a single 'true' or 'false' argument");
-            return false;
-        }
-        attrs.emitMeshComputeShadow = (boolVal != 0);
-        attrs.hasEmitMeshComputeShadow = true;
-        outMatched = true;
-        return true;
-    }
-
     if(attr.name == KeywordSemantics::s_ShaderName){
         __hidden_adhd_shader_metadata::RecordCookAttrLocation(attrs, attr.line, attr.column);
         if(!attrs.customName.empty()){
@@ -299,13 +268,7 @@ b8 ShaderMetadataExtractor::ValidateCookAttributes(
     u32& outCol
 ){
     if(attrs.hasAnyCookAttr && (!hasShaderStage || isGpuKernel)){
-        outErrorMsg.assign("shader cook attributes ('shader_opt', 'shader_ray_query', 'shader_define', 'shader_mesh_compute_shadow', 'shader_name') require '[shader(\"...\")]'");
-        outLine = attrs.cookAttrLine;
-        outCol = attrs.cookAttrColumn;
-        return false;
-    }
-    if(attrs.hasEmitMeshComputeShadow && attrs.stage != "mesh"){
-        outErrorMsg.assign("'[shader_mesh_compute_shadow(...)]' is only permitted on '[shader(\"mesh\")]' entrypoints");
+        outErrorMsg.assign("shader cook attributes ('shader_opt', 'shader_define', 'shader_name') require '[shader(\"...\")]'");
         outLine = attrs.cookAttrLine;
         outCol = attrs.cookAttrColumn;
         return false;
@@ -465,19 +428,6 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                 }
                 continue;
             }
-            if(attr.name == KeywordSemantics::s_Require){
-                if(attr.arguments.empty()){
-                    cursor.error(attr.line, attr.column, "'[require(...)]' expects one or more capability identifiers");
-                    return false;
-                }
-                for(const ParsedAttributeArg& capArg : attr.arguments){
-                    if(capArg.kind != TokenType::Identifier || capArg.text.empty()){
-                        cursor.error(attr.line, attr.column, "'[require(...)]' arguments must be capability identifiers");
-                        return false;
-                    }
-                }
-                continue;
-            }
 
             b8 matchedExportCallable = false;
 #define NWB_ADHD_EXPORT_CALLABLE_ATTRIBUTE(attrName, declField) \
@@ -488,7 +438,15 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
             if(matchedExportCallable)
                 continue;
 
-            cursor.error(attr.line, attr.column, "unsupported attribute on shader entrypoint");
+            MStringView prohibitedErr;
+#define NWB_ADHD_EXPORT_PROHIBITED_CALLABLE_ATTRIBUTE(attrName, errorMessage) \
+            if(attr.name == (attrName)) prohibitedErr = (errorMessage);
+#include "export_keywords.h"
+#undef NWB_ADHD_EXPORT_PROHIBITED_CALLABLE_ATTRIBUTE
+            if(!prohibitedErr.empty())
+                cursor.error(attr.line, attr.column, prohibitedErr);
+            else
+                cursor.error(attr.line, attr.column, "unsupported attribute on shader entrypoint");
             return false;
         }
 
@@ -565,8 +523,6 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
         entry.sourcePath.assign(normalizedRel.data(), normalizedRel.size());
         const MStringView resolvedOpt = cookAttrs.hasOpt ? cookAttrs.optLevel : MStringView("default");
         entry.optimizationLevel.assign(resolvedOpt.data(), resolvedOpt.size());
-        entry.rayQuery = cookAttrs.rayQuery;
-        entry.emitMeshComputeShadow = cookAttrs.emitMeshComputeShadow;
         entry.defines.reserve(cookAttrs.defines.size());
         for(const ShaderDefineAxis& axis : cookAttrs.defines){
             ExtractedShaderDefine dstAxis(arena);

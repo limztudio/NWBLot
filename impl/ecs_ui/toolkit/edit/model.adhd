@@ -407,7 +407,7 @@ class EditModel : NoCopy{
         return result;
     }
 
-    [owner_result] private EditHistoryRecord createHistorySlot()const{
+    private EditHistoryRecord createHistorySlot()const{
         EditHistoryRecord slot;
         return slot;
     }

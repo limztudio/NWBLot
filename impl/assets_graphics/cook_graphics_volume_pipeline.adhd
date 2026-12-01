@@ -33,7 +33,6 @@ class GraphicsVolumeMetadata{
     public PreparedShaderPlan preparedPlan;
     public HashSet<ShaderStageKey> seenShaderIdentityKeys;
 
-    [owner_result]
     private Expected<PreparedShaderPlan> buildPlan(in CookResolvedPaths paths, in Path bindRoot, in Path csgRoot, in Path bxdfRoot, in Path shadowRoot, in Span<MaterialCookEntry> materials){
         return PrepareShaderEntriesForCook(paths, bindRoot, csgRoot, bxdfRoot, shadowRoot, this.materialBindEntries, materials, this.shaderEntries);
     }
@@ -215,7 +214,6 @@ b8 ReadOrCompileShaderVariant(in PreparedShaderEntry prepared, in StringView var
     request.sourcePath = prepared.sourcePath;
     request.outputPath = cachePath;
     request.optimizationLevel = entry.optimizationLevel;
-    request.rayQuery = entry.rayQuery;
     request.includeDirectories = prepared.includeDirectories;
     return CompileSlangShaderVariant(request, bytecode);
 }
@@ -345,7 +343,6 @@ b8 AppendGeneratedShaderEntries(in Vector<GeneratedMaterialPixelShader> list, mu
         entry.source.assign(StringView(shader.source));
         entry.stage = ArchiveStageTextFromShaderType(ShaderType::PixelStage);
         entry.archiveStage = entry.stage;
-        entry.emitMeshComputeShadow = false;
         if(!AppendUniqueShaderEntry(Path(), entry, metadata))
             return false;
     }

@@ -31,7 +31,6 @@ class RendererMeshSystem : NoCopy{
         this.m_meshState = meshState;
     }
 
-    [owner_result]
     private MeshResources emptyMesh()const{
         return MeshResources();
     }

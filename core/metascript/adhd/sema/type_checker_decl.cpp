@@ -404,43 +404,6 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
         ok = false;
     if(enclosingClass && method.isConstructor && !__hidden_adhd_type_checker_decl::DeduceExternalBaseConstructorInits(m_arena, m_symbols, *enclosingClass, method, errors))
         return false;
-    if(method.exportsRvalueOverload){
-        const MStringView result = method.returnType ? m_symbols.resolveBaseTypeName(method.returnType->name) : MStringView{};
-        if(!enclosingClass || enclosingClass->isExtern || method.isExtern || method.isOverride || method.isStatic || method.isOperator
-            || method.isConstructor || method.isDestructor || !method.templateParams.empty() || method.params.size() != 1u
-            || method.params[0].mode != ParamPassingMode::Mut || !method.params[0].type
-            || m_symbols.resolveRefMode(method.params[0].type) != ParamPassingMode::None
-            || !method.returnType || method.returnsReference || (result != "void" && !BuiltinTypeSemantics::IsScalarType(result) && !m_symbols.findEnum(result))){
-            reportError(errors, method.span, "'[cpp_rvalue_overload]' requires an ordinary instance method with one mutable value and a scalar, enum, or void result");
-            return false;
-        }
-    }
-    if(method.exportsExplicitBool || method.exportsTakingAssignment){
-        if(!enclosingClass || enclosingClass->isExtern || method.isExtern || method.isOverride || method.isStatic || method.isOperator
-            || method.isConstructor || method.isDestructor || !method.templateParams.empty() || method.returnsReference || !method.returnType){
-            reportError(errors, method.span, "C++ operator exports require an ordinary non-template instance method");
-            return false;
-        }
-        const MStringView result = m_symbols.resolveBaseTypeName(method.returnType->name);
-        if(method.exportsExplicitBool && (!method.isConst || !method.params.empty() || result != "b8")){
-            reportError(errors, method.span, "'[cpp_explicit_bool]' requires a const parameterless method returning b8");
-            return false;
-        }
-        if(method.exportsTakingAssignment && (method.isConst || method.params.size() != 1u || method.params[0].mode != ParamPassingMode::Mut
-            || !method.params[0].type || m_symbols.resolveRefMode(method.params[0].type) != ParamPassingMode::None
-            || m_symbols.resolveBaseTypeName(method.params[0].type->name) == enclosingClass->name || result != "void")){
-            reportError(errors, method.span, "'[cpp_take_assignment]' requires a mutable instance method taking one mutable value of another type and returning void");
-            return false;
-        }
-        for(const MethodDecl* other : enclosingClass->methods){
-            if(other == &method)
-                break;
-            if(other && ((method.exportsExplicitBool && other->exportsExplicitBool) || (method.exportsTakingAssignment && other->exportsTakingAssignment))){
-                reportError(errors, method.span, "the class already exports this C++ operator");
-                return false;
-            }
-        }
-    }
     if(method.returnsFromOwnerArena){
         TypeRef ownerType(m_arena);
         if(enclosingClass)
@@ -549,6 +512,28 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
                 if(!GpuPartitionAnalyzer::IsValidGpuKernelParam(*p.type, p.mode, m_symbols, gpuParamErr)){
                     reportError(errors, p.span, gpuParamErr);
                     ok = false;
+                }
+            }
+        }
+    }
+    if(!enclosingClass && method.ownerClassName.empty() && method.shaderStage == "mesh"){
+        b8 seenPayload = false;
+        for(ParamDecl& p : method.params){
+            p.isShaderPayload = false;
+            if(!p.type || !p.shaderSemantic.empty() || p.hasVkLocation)
+                continue;
+            const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(p.type);
+            const MStringView baseName = m_symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : p.type->name);
+            if(baseName == "OutputVertices" || baseName == "OutputIndices" || baseName == "OutputPrimitives")
+                continue;
+            if(p.mode == ParamPassingMode::In){
+                if(seenPayload){
+                    reportError(errors, p.span, "mesh shader entrypoint may have at most one payload parameter");
+                    ok = false;
+                }
+                else{
+                    seenPayload = true;
+                    p.isShaderPayload = true;
                 }
             }
         }
@@ -687,25 +672,6 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                 }
             }
         }
-    }
-    for(const TypeAliasDecl* alias : classDecl.cppTypeAliases){
-        const MStringView name = alias->name;
-        b8 collides = name == classDecl.name || name == alias->aliasedType->name || SymbolTable::FindClassField(classDecl, name)
-            || FindTemplateParam(&classDecl, nullptr, name) || BuiltinTypeSemantics::IsReservedPrimitiveOrContainerTypeName(name);
-        for(const MethodDecl* method : classDecl.methods)
-            collides |= method && method->name == name;
-        for(const TypeAliasDecl* previous : classDecl.cppTypeAliases){
-            if(previous == alias)
-                break;
-            collides |= previous->name == name;
-        }
-        if(collides){
-            reportError(errors, alias->span, "C++ nested alias must have a distinct member name");
-            ok = false;
-        }
-        if(!checkTypeRef(*alias->aliasedType, &classDecl, nullptr, errors))
-            ok = false;
-        recordBuiltinTypeHeader(alias->aliasedType->name);
     }
     for(const MStringView peer : classDecl.friendClasses){
         const ClassDecl* known = m_symbols.findClass(peer);

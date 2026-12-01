@@ -144,12 +144,10 @@ class Builder : NoCopy{
         return this.m_editBoxCacheEntries[frame.editViewCache].view;
     }
 
-    [owner_result]
     private BuilderListFrame makeListFrame()const{ return BuilderListFrame(); }
 
     private BuilderTooltipFrame makeTooltipFrame()const{ return BuilderTooltipFrame(); }
 
-    [owner_result]
     private RadioGroupFrame makeRadioGroupFrame(in borrow IListDataSource source, mut RadioGroupState state)const{
         return RadioGroupFrame(source, state);
     }

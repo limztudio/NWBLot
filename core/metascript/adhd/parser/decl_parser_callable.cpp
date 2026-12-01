@@ -141,7 +141,7 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
         decl->name = firstName;
     }
 
-    if(!decl->ownerClassName.empty() && (!decl->shaderStage.empty() || decl->isGpuKernel || decl->hasNumThreads || !decl->outputTopology.empty() || decl->isEarlyDepthStencil || !decl->returnSemantic.empty() || !decl->shaderRequireCapabilities.empty())){
+    if(!decl->ownerClassName.empty() && (!decl->shaderStage.empty() || decl->isGpuKernel || decl->hasNumThreads || !decl->outputTopology.empty() || decl->isEarlyDepthStencil || !decl->returnSemantic.empty())){
         m_cursor.error(span.line, span.column, "shader stage attributes are only permitted on free functions");
         return nullptr;
     }
@@ -218,23 +218,6 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
                 m_cursor.error(attr.line, attr.column, MStringView(cookErr.data(), cookErr.size()));
                 return false;
             }
-        }
-        if(attr.name == KeywordSemantics::s_CppExplicitBool || attr.name == KeywordSemantics::s_CppTakeAssignment){
-            b8& enabled = attr.name == KeywordSemantics::s_CppExplicitBool ? decl.exportsExplicitBool : decl.exportsTakingAssignment;
-            if(enabled || !attr.arguments.empty() || decl.isExtern){
-                m_cursor.error(attr.line, attr.column, "a C++ operator export takes no arguments and may appear once on an ADHD instance method");
-                return false;
-            }
-            enabled = true;
-            matchedAttr = true;
-        }
-        if(attr.name == KeywordSemantics::s_CppRvalueOverload){
-            if(decl.exportsRvalueOverload || !attr.arguments.empty() || decl.isExtern){
-                m_cursor.error(attr.line, attr.column, "'[cpp_rvalue_overload]' takes no arguments and may appear once on an ADHD instance method");
-                return false;
-            }
-            decl.exportsRvalueOverload = true;
-            matchedAttr = true;
         }
         if(attr.name == KeywordSemantics::s_OwnerResult){
             if(decl.returnsFromOwnerArena || !attr.arguments.empty() || decl.isExtern){
@@ -340,20 +323,6 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
             decl.returnSemantic = attr.arguments[0].text;
             matchedAttr = true;
         }
-        if(attr.name == KeywordSemantics::s_Require){
-            if(!allowShaderAttributes || decl.isExtern || attr.arguments.empty()){
-                m_cursor.error(attr.line, attr.column, "'[require(...)]' expects one or more capability identifiers on authored free shader functions");
-                return false;
-            }
-            for(const ParsedAttributeArg& capArg : attr.arguments){
-                if(capArg.kind != TokenType::Identifier || capArg.text.empty()){
-                    m_cursor.error(attr.line, attr.column, "'[require(...)]' arguments must be capability identifiers");
-                    return false;
-                }
-                decl.shaderRequireCapabilities.push_back(capArg.text);
-            }
-            matchedAttr = true;
-        }
 #define NWB_ADHD_EXPORT_CALLABLE_ATTRIBUTE(attrName, declField) \
         if(!matchedAttr && attr.name == attrName && attr.arguments.empty()){ \
             decl.declField = true; \
@@ -387,10 +356,7 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
         decl.shaderOptLevel = shaderCookAttrs.optLevel;
         decl.shaderCustomName = shaderCookAttrs.customName;
         decl.shaderDefines = Move(shaderCookAttrs.defines);
-        decl.shaderRayQuery = shaderCookAttrs.rayQuery;
-        decl.shaderEmitMeshComputeShadow = shaderCookAttrs.emitMeshComputeShadow;
         decl.hasShaderOpt = shaderCookAttrs.hasOpt;
-        decl.hasShaderEmitMeshComputeShadow = shaderCookAttrs.hasEmitMeshComputeShadow;
     }
     return true;
 }

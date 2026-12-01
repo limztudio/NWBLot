@@ -31,10 +31,7 @@ def run_layout_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         "public b8 prepareTaskGraphOutputLayer(in AcquiredPresentationFrame frame)override{ ProbeOpaque(); return frame.valid(); } "
         "public void acceptTaskGraphOutputLayer(in u64 generation, in QueueSubmissionToken token)override; }\n"
         "void OutputProbe::acceptTaskGraphOutputLayer(in u64 generation, in QueueSubmissionToken token){}\n"
-        "class Consumer{ [cpp_rvalue_overload] public b8 consume(mut u32 value){ ++value; return true; } }\n"
         "class Guard : NoCopy{ public Guard(){ ProbeOpaque(); } public ~Guard(){ ProbeOpaque(); } }\n"
-        "class Slot{ private u32 value = 0u; [cpp_explicit_bool] public b8 ready()const{ return this.value != 0u; } "
-        "[cpp_take_assignment] public void take(mut u32 incoming){ this.value = incoming; incoming = 0u; } }\n"
         "class CounterRef{ private mut u32 count; public CounterRef(mut u32 count){ this.count = count; } }\n"
         "class Owner{ private u8 first = 0u; private u32 count = 0u; private CounterRef last; "
         "public Owner(){ this.last = CounterRef(this.count); } }\n"
@@ -90,10 +87,11 @@ def run_layout_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
     for invalid, diagnostic in (
         ("[owner_result] Vector<u8> Read(){ return Vector<u8>(); }", "instance method"),
         ("class Item{ [owner_result] public u32 read()const{ return 1u; } }", "arena-backed result"),
-        ("class Item{ [cpp_explicit_bool] public i32 value()const{ return 1; } }", "returning b8"),
-        ("class Item{ [cpp_take_assignment] public void take(in u32 input){} }", "one mutable value"),
-        ("class Item{ [cpp_take_assignment] public void take(mut Item item){} }", "another type"),
-        ("class Item{ [cpp_explicit_bool] public b8 ready()const{ return true; } [cpp_explicit_bool] public b8 valid()const{ return true; } }", "already exports"),
+        ("class Item{ private Vector<u8> bytes; [owner_result] private Vector<u8> read()const{ return this.bytes; } }", "prohibited"),
+        ("class Item{ [cpp_explicit_bool] public b8 value()const{ return true; } }", "unsupported attribute on callable"),
+        ("class Item{ [cpp_take_assignment] public void take(mut u32 input){} }", "unsupported attribute on callable"),
+        ("class Item{ [cpp_rvalue_overload] public b8 read(mut u32 value){ return true; } }", "unsupported attribute on callable"),
+        ("[cpp_type_alias(Value, u32)] class Item{}", "unsupported attribute on class"),
         ("[cpp_unwind] void BadUnwind(){}", "unsupported attribute on callable"),
         ("class X : IGpuTaskGraphOutputLayerContributor{ public void acceptTaskGraphOutputLayer(in u64 generation, in QueueSubmissionToken token)override{} } [cpp_unwind] void Y(){}", "unsupported attribute on callable"),
         ("void Read(in cpp_ref u32 value){}", "expected"),
@@ -102,9 +100,6 @@ def run_layout_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         ("[cpp_flags(small_value)] extern class BadSmallValue;", "unsupported attribute on class"),
         ("[cpp_flags(scratch_arena)] extern void BadScratchArena();", "unsupported attribute on callable"),
         ("[arena] extern class BadExternArena;", "unsupported attribute on class"),
-        ("class Item{ [cpp_rvalue_overload] public b8 read(in u32 value){ return true; } }", "one mutable value"),
-        ("[cpp_type_alias(Item, u32)] class Item{}", "distinct member name"),
-        ("[cpp_type_alias(Value, u32)] class Item{ public u32 Value; }", "distinct member name"),
         ("class A{} class B{ public B(in A a){} } class Retains{ private in B b; public Retains(in B value){ this.b = value; } } "
          "void Bad(in A a){ Retains dangling(a); }", "a retained reference cannot bind to a temporary created by an implicit class conversion"),
         ("[align(3)] class Item{}", "power-of-two"),
@@ -322,6 +317,65 @@ def run_cpp_import_cli_tests(compiler: pathlib.Path, root: pathlib.Path, ninja: 
     if "#include <sdk/widget.h>" not in standalone_hdr or "::CliDemo::ComputeValue" not in (standalone_hdr + standalone_cpp):
         raise AssertionError("standalone compile did not emit C++ include/call from emitted externs")
 
+    cache_hdr = sdk_dir / "cache_box.h"
+    cache_hdr.write_text(
+        "#pragma once\n"
+        "namespace CliDemo{\n"
+        "class CacheBox{\n"
+        "public:\n"
+        "    CacheBox() noexcept = default;\n"
+        "    CacheBox(unsigned int v) noexcept : m_v(v){}\n"
+        "    unsigned int get() const noexcept { return m_v; }\n"
+        "private:\n"
+        "    unsigned int m_v = 0u;\n"
+        "};\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    cache_src = cpp_src / "cache_roundtrip.adhd"
+    cache_src.write_text(
+        '[cpp_header("<sdk/cache_box.h>"), cpp_name("::CliDemo::CacheBox")]\n'
+        "extern class CacheBox{\n"
+        "    CacheBox();\n"
+        "    CacheBox(in u32 v);\n"
+        "    u32 get()const;\n"
+        "}\n"
+        "u32 ReadCacheBox(in CacheBox b){ return b.get(); }\n"
+        "u32 MakeCacheBox(){ const CacheBox b(7u); return ReadCacheBox(b); }\n",
+        encoding="utf-8",
+    )
+    cache_tmp = cpp_root / "exttrait_tmp"
+    cache_tmp.mkdir()
+    cache_env = dict(os.environ)
+    cache_env["TMPDIR"] = str(cache_tmp)
+    cache_env["TEMP"] = str(cache_tmp)
+    cache_env["TMP"] = str(cache_tmp)
+    cache_out1 = cpp_root / "cache_out1"
+    cache_out2 = cpp_root / "cache_out2"
+    cache_cmd1 = [
+        str(compiler), "--input", str(cache_src), "--output", str(cache_out1), "--cpp-include-dir", str(cpp_inc),
+    ]
+    cache_cmd2 = [
+        str(compiler), "--input", str(cache_src), "--output", str(cache_out2), "--cpp-include-dir", str(cpp_inc),
+    ]
+    res_c1 = subprocess.run(cache_cmd1, cwd=root, env=cache_env, capture_output=True, text=True, errors="replace", timeout=30, check=False)
+    if res_c1.returncode != 0:
+        raise AssertionError(f"extern trait cache run 1 failed: {res_c1.stdout}\n{res_c1.stderr}")
+    cache_files = list(cache_tmp.glob("nwb_adhd_exttraits_*_v13.bin"))
+    if len(cache_files) != 1:
+        raise AssertionError(f"expected 1 v13 extern trait cache file after run 1, found: {cache_files}")
+    mtime_after_first = cache_files[0].stat().st_mtime_ns
+    res_c2 = subprocess.run(cache_cmd2, cwd=root, env=cache_env, capture_output=True, text=True, errors="replace", timeout=30, check=False)
+    if res_c2.returncode != 0:
+        raise AssertionError(f"extern trait cache run 2 failed: {res_c2.stdout}\n{res_c2.stderr}")
+    cache_files_after = list(cache_tmp.glob("nwb_adhd_exttraits_*_v13.bin"))
+    if len(cache_files_after) != 1 or cache_files_after[0].stat().st_mtime_ns != mtime_after_first:
+        raise AssertionError("extern trait v13 disk cache was not hit/reused on second invocation")
+    if (cache_out1 / "cache_roundtrip.adhd.h").read_text(encoding="utf-8") != (cache_out2 / "cache_roundtrip.adhd.h").read_text(encoding="utf-8"):
+        raise AssertionError("extern trait cache run 1 and run 2 produced differing headers")
+    if (cache_out1 / "cache_roundtrip.adhd.cpp").read_text(encoding="utf-8") != (cache_out2 / "cache_roundtrip.adhd.cpp").read_text(encoding="utf-8"):
+        raise AssertionError("extern trait cache run 1 and run 2 produced differing sources")
+
     err_other = cpp_src / "other.adhd"
     err_other.write_text("", encoding="utf-8")
     err_out = cpp_root / "err_out"
@@ -513,7 +567,7 @@ def run_shader_ids_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None
 
     cs_file = shader_dir / "lighting_cs.adhd"
     cs_file.write_text(
-        "[shader(\"compute\"), numthreads(8, 8, 1), shader_opt(\"maximal\"), shader_ray_query, shader_define(\"FOO\", \"0\", \"1\")]\r\n"
+        "[shader(\"compute\"), numthreads(8, 8, 1), shader_opt(\"maximal\"), shader_define(\"FOO\", \"0\", \"1\")]\r\n"
         "void main(){}\r\n",
         encoding="utf-8",
     )
@@ -611,20 +665,51 @@ def run_shader_ids_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None
     if res_empty.returncode == 0 or "declares no [shader(...)] entrypoints" not in res_empty.stdout + res_empty.stderr:
         raise AssertionError(f"non-shader input was unexpectedly accepted by --emit-shader-ids: {res_empty.stdout}\n{res_empty.stderr}")
 
-    # Verify failure on invalid shader cook attribute
+    # Verify failure on prohibited shader cook attributes
     bad_shader = src_root / "bad_cook.adhd"
-    bad_shader.write_text("[shader(\"compute\"), shader_mesh_compute_shadow(true)]\r\nvoid main(){}\r\n", encoding="utf-8")
-    res_bad = subprocess.run(
-        [str(compiler), "--input", str(bad_shader), "--emit-shader-ids", str(ids_out), "-I", str(src_root)],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        errors="replace",
-        timeout=30,
-        check=False,
+    for bad_text, expected_diag in (
+        ("[shader(\"compute\"), shader_mesh_compute_shadow(true)]\r\nvoid main(){}\r\n", "'shader_mesh_compute_shadow' attribute is prohibited"),
+        ("[shader(\"compute\"), shader_ray_query]\r\nvoid main(){}\r\n", "'shader_ray_query' attribute is prohibited"),
+        ("[shader(\"compute\"), require(spvGroupNonUniform)]\r\nvoid main(){}\r\n", "'require' attribute is prohibited"),
+    ):
+        bad_shader.write_text(bad_text, encoding="utf-8")
+        res_bad = subprocess.run(
+            [str(compiler), "--input", str(bad_shader), "--emit-shader-ids", str(ids_out), "-I", str(src_root)],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+        if res_bad.returncode == 0 or expected_diag not in res_bad.stdout + res_bad.stderr:
+            raise AssertionError(f"retired shader attr was unexpectedly accepted by --emit-shader-ids: {res_bad.stdout}\n{res_bad.stderr}")
+
+    # Verify same-TU [reflect] propagation & automatic private [owner_result] deduction
+    auto_src = root / "auto_deduce.adhd"
+    auto_out = root / "auto_deduce_out"
+    auto_src.write_text(
+        "class EmbeddedValue{ public u32 value = 1u; }\n"
+        "[reflect] class ReflectedOwner{\n"
+        "    public EmbeddedValue item;\n"
+        "    private Vector<u8> bytes;\n"
+        "    private Vector<u8> cloneBytes()const{ return this.bytes; }\n"
+        "    public usize run()const{ return this.cloneBytes().size(); }\n"
+        "}\n",
+        encoding="utf-8",
     )
-    if res_bad.returncode == 0 or "is only permitted on '[shader(\"mesh\")]'" not in res_bad.stdout + res_bad.stderr:
-        raise AssertionError(f"invalid shader cook attr was unexpectedly accepted by --emit-shader-ids: {res_bad.stdout}\n{res_bad.stderr}")
+    auto_res = subprocess.run(
+        [str(compiler), "--input", str(auto_src), "--output", str(auto_out)],
+        cwd=root, capture_output=True, text=True, errors="replace", timeout=30, check=False,
+    )
+    if auto_res.returncode != 0:
+        raise AssertionError(f"auto_deduce compile failed: {auto_res.stdout}\n{auto_res.stderr}")
+    auto_hdr = (auto_out / "auto_deduce.adhd.h").read_text(encoding="utf-8")
+    auto_cpp = (auto_out / "auto_deduce.adhd.cpp").read_text(encoding="utf-8")
+    if "class EmbeddedValue" not in auto_hdr or "EmbeddedValue::reflectedFieldName" not in auto_cpp:
+        raise AssertionError("same-TU [reflect] propagation did not emit reflection for EmbeddedValue")
+    if "__adhd_caller_arena = (*this->__adhd_arena)" not in (auto_hdr + auto_cpp):
+        raise AssertionError("private method on arena-bearing class did not auto-deduce owner-arena return")
 
 
 def check_conditional_exception_spec(compiler: pathlib.Path, root: pathlib.Path) -> None:
@@ -1131,7 +1216,7 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
             "class MeshPayload{ public u32 baseVertex = 0u; }\n"
             "class MeshVertex{ [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f); [vk_location(0)] public f16x4 color = f16x4(0.0h); }\n"
             "[shader(\"mesh\"), outputtopology(\"triangle\"), numthreads(1, 1, 1)]\n"
-            "void MeshMain(out OutputVertices<MeshVertex, 3> verts, out OutputIndices<u32x3u, 1> tris, [payload] in MeshPayload p){\n"
+            "void MeshMain(out OutputVertices<MeshVertex, 3> verts, out OutputIndices<u32x3u, 1> tris, in MeshPayload p){\n"
             "    SetMeshOutputCounts(3u, 1u);\n"
             "    MeshVertex v;\n"
             "    v.svPos = f32x4(0.0f, 0.0f, 0.0f, 1.0f);\n"
@@ -1390,7 +1475,7 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         "[vk_binding(s_RoBind, s_Set)] ByteAddressBuffer g_Ro;\r\n"
         "[vk_binding(s_RoBind, s_Set)] RWByteAddressBuffer g_AliasRw;\r\n"
         "[vk_binding(s_OutBind, s_Set)] RWByteAddressBuffer g_Out;\r\n"
-        "[require(spvGroupNonUniform, spvGroupNonUniformBallot, spvGroupNonUniformArithmetic), shader(\"compute\"), numthreads(s_GroupSize, 1, 1)]\r\n"
+        "[shader(\"compute\"), numthreads(s_GroupSize, 1, 1)]\r\n"
         "void CookFoundationMain([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\r\n"
         "    const f32x4u rawF = AsFloat(g_Ro.Load4(tid.x * 16u));\r\n"
         "    const u32x4u rawU = AsUInt(rawF);\r\n"

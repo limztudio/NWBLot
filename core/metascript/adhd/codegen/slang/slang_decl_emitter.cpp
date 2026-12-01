@@ -1105,12 +1105,28 @@ void SlangDeclEmitter::emitShaderGlobalDecl(MString& out, const ShaderGlobalDecl
 }
 
 void SlangDeclEmitter::emitShaderEntrypoint(MString& out, const MethodDecl& method, const MStringView namespacePath, const Span<const MStringView> importedNamespaces)const{
-    if(!method.shaderRequireCapabilities.empty()){
+    struct CapabilityNameMapping{
+        u32 bit;
+        MStringView name;
+    };
+    static constexpr CapabilityNameMapping s_RequireMappings[] = {
+        { ShaderCapabilityBit::SpvGroupNonUniform,           "spvGroupNonUniform" },
+        { ShaderCapabilityBit::SpvGroupNonUniformBallot,     "spvGroupNonUniformBallot" },
+        { ShaderCapabilityBit::SpvGroupNonUniformArithmetic, "spvGroupNonUniformArithmetic" },
+        { ShaderCapabilityBit::SpvGroupNonUniformVote,       "spvGroupNonUniformVote" },
+        { ShaderCapabilityBit::SpvGroupNonUniformShuffle,    "spvGroupNonUniformShuffle" },
+    };
+    const u32 requireMask = method.deducedShaderCapabilityMask & ~ShaderCapabilityBit::SpvRayQueryKHR;
+    if(requireMask != ShaderCapabilityBit::None){
         out.append("[require(");
-        for(usize i = 0u; i < method.shaderRequireCapabilities.size(); ++i){
-            if(i > 0u)
+        b8 firstCap = true;
+        for(const CapabilityNameMapping& mapping : s_RequireMappings){
+            if((requireMask & mapping.bit) == 0u)
+                continue;
+            if(!firstCap)
                 out.append(", ");
-            out.append(method.shaderRequireCapabilities[i].data(), method.shaderRequireCapabilities[i].size());
+            firstCap = false;
+            out.append(mapping.name.data(), mapping.name.size());
         }
         out.append(")]\r\n");
     }

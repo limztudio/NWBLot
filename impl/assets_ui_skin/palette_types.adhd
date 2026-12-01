@@ -96,7 +96,6 @@ enum<u8> UiSkinColorRole{
     kCount
 }
 
-[reflect]
 class UiSkinRect{
     public u32 x = 0u;
     public u32 y = 0u;
@@ -104,7 +103,6 @@ class UiSkinRect{
     public u32 height = 0u;
 }
 
-[reflect]
 class UiSkinSliceInsets{
     public u32 left = 0u;
     public u32 top = 0u;
@@ -112,7 +110,6 @@ class UiSkinSliceInsets{
     public u32 bottom = 0u;
 }
 
-[reflect]
 class UiSkinInsets{
     public f32 left = 0.0f;
     public f32 top = 0.0f;

@@ -26,7 +26,7 @@ ConstantBuffer<ShadowRqSoftPushConstants> g_NwbShadowRqSoftPushConstants;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_ShaderShadowRtGroupSize, s_ShaderShadowRtGroupSize, 1), shader_ray_query]
+[shader("compute"), numthreads(s_ShaderShadowRtGroupSize, s_ShaderShadowRtGroupSize, 1)]
 void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
     const u32x2u halfPixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
     const u32 halfWidth = (g_NwbShadowRqSoftPushConstants.width + g_NwbShadowRqSoftPushConstants.receiverFactor - 1u) / g_NwbShadowRqSoftPushConstants.receiverFactor;

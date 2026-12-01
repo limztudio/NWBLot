@@ -74,7 +74,7 @@ void NwbPhysicsBroadphaseEmitAabbRange(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[require(spvGroupNonUniform, spvGroupNonUniformBallot), shader("compute"), numthreads(s_GpuWorkgroupSize, 1, 1), shader_opt("maximal")]
+[shader("compute"), numthreads(s_GpuWorkgroupSize, 1, 1), shader_opt("maximal")]
 void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID){
     const u32 tid = dispatchThreadID.x;
     const u32 mode = g_NwbPhysicsPushConstants.modeOrSecondaryCount;

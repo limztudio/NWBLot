@@ -419,22 +419,11 @@ Expr* ExprParser::parsePrimary(){
             if(!m_cursor.expect(TokenType::Less, "expected '<type>' after layout query"))
                 return nullptr;
             node->targetType = m_typeParser.parseType(false, false);
-            const b8 aliasQuery = node->layoutQuery == LayoutQueryKind::CppTypeAlias;
-            const b8 rvalueMemberQuery = node->layoutQuery == LayoutQueryKind::NothrowRvalueMember;
-            const usize extraTypeCount = rvalueMemberQuery ? 2u : (aliasQuery ? 1u : 0u);
-            for(usize arg = 0u; arg < extraTypeCount; ++arg){
-                if(!m_cursor.expect(TokenType::Comma, "expected another type in C++ member query"))
-                    return nullptr;
-                TypeRef* type = m_typeParser.parseType();
-                if(!type)
-                    return nullptr;
-                node->callTemplateArgs.push_back(TypeArg{ type, {} });
-            }
             if(!node->targetType || !m_typeParser.expectClosingAngle() || !m_cursor.expect(TokenType::LeftParen, "expected '(' after layout query type"))
                 return nullptr;
-            if(node->layoutQuery == LayoutQueryKind::Offset || aliasQuery || rvalueMemberQuery){
+            if(node->layoutQuery == LayoutQueryKind::Offset){
                 if(!m_cursor.check(TokenType::Identifier)){
-                    m_cursor.error(node->layoutQuery == LayoutQueryKind::Offset ? "offset_of requires a field name" : "C++ member query requires a member name");
+                    m_cursor.error("offset_of requires a field name");
                     return nullptr;
                 }
                 node->text = m_cursor.current().text;

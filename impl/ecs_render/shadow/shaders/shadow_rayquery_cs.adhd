@@ -27,7 +27,7 @@ ConstantBuffer<ShadowRqPushConstants> g_NwbShadowRqPushConstants;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_ShaderShadowRtGroupSize, s_ShaderShadowRtGroupSize, 1), shader_ray_query]
+[shader("compute"), numthreads(s_ShaderShadowRtGroupSize, s_ShaderShadowRtGroupSize, 1)]
 void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
     RWTexture2DArray<f32x4> shadowVisibility = NwbShadowVisibilityStorage(g_NwbShadowRqPushConstants.visibilityStorageSlot);
     u32 width = 0u;

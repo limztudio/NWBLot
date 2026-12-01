@@ -94,7 +94,6 @@ class MeshSkinningRuntimeCache : NoCopy{
     private b8 ensureRuntimeMesh(in EntityID entity, mut SkinnedMeshBindingComponent component);
     private b8 ensureSourceLoaded(in AssetRef<Skin> ref);
     private b8 uploadRuntimeMeshBuffers(mut MeshSkinningRuntimeInstance instance);
-    [owner_result]
     private MeshSkinningRuntimeInstance emptyInstance()const{ return MeshSkinningRuntimeInstance(); }
 
     private void releaseRuntimeMesh(in EntityID entity){

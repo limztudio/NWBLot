@@ -78,9 +78,7 @@ class UiEditBoxHost : IEditBoxHost{
     private b8 applyNavigation(in UiEditBoxEvent event, in EditNavigationDirection direction, mut EditModel model, mut UiEditNavigationBorrow navigation);
     private b8 applyAction(in EditBoxOptions options, in EditAction action, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result, mut IEditActionSink actions, in Optional<mut UiEditNavigationBorrow> navigation);
     private void synchronizeSession(in EditBoxOptions options, in b8 inputMethod, mut UiEditBoxEntry entry, mut EditModel model);
-    [owner_result]
     private UiEditBoxEvent makeEvent()const{ return UiEditBoxEvent(); }
-    [owner_result]
     private EditModelSnapshot makeSnapshot()const{ return EditModelSnapshot(); }
 
     private TextInputRect nativeCaret(in UiEditBoxGeometry geometry)const{

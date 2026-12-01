@@ -30,11 +30,7 @@ struct ShaderCookAttrs{
     MStringView optLevel;
     MStringView customName;
     MVector<ShaderDefineAxis> defines;
-    b8 rayQuery = false;
-    b8 emitMeshComputeShadow = true;
     b8 hasOpt = false;
-    b8 hasRayQuery = false;
-    b8 hasEmitMeshComputeShadow = false;
     u32 cookAttrLine = 1u;
     u32 cookAttrColumn = 1u;
     b8 hasAnyCookAttr = false;
@@ -66,8 +62,6 @@ struct ExtractedShaderEntry{
     MString entryPoint;
     MString sourcePath;
     MString optimizationLevel;
-    b8 rayQuery = false;
-    b8 emitMeshComputeShadow = true;
     MVector<ExtractedShaderDefine> defines;
 
 

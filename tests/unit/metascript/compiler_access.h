@@ -162,10 +162,6 @@ inline void RunExtractShaderMetadata(
         out.summary.push_back('|');
         out.summary.append(e.optimizationLevel.data(), e.optimizationLevel.size());
         out.summary.push_back('|');
-        out.summary.append(e.rayQuery ? "1" : "0");
-        out.summary.push_back('|');
-        out.summary.append(e.emitMeshComputeShadow ? "1" : "0");
-        out.summary.push_back('|');
         for(usize d = 0u; d < e.defines.size(); ++d){
             if(d > 0u)
                 out.summary.push_back(';');

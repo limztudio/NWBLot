@@ -64,19 +64,6 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
 #include "../export_keywords.h"
 #undef NWB_ADHD_EXPORT_CLASS_STRING_ATTRIBUTE
 #undef NWB_ADHD_EXPORT_CLASS_FLAG_ATTRIBUTE
-        if(!matchedAttr && attr.name == KeywordSemantics::s_CppTypeAlias){
-            if(isExtern || attr.arguments.size() != 2u || attr.arguments[0].kind != TokenType::Identifier || attr.arguments[1].kind != TokenType::Identifier){
-                m_cursor.error(attr.line, attr.column, "'[cpp_type_alias(Name, Type)]' requires two names on an authored class");
-                return nullptr;
-            }
-            TypeAliasDecl* alias = AllocateAstNode<TypeAliasDecl>(m_cursor.arena());
-            alias->span = { attr.line, attr.column };
-            alias->name = attr.arguments[0].text;
-            alias->aliasedType = AllocateAstNode<TypeRef>(m_cursor.arena());
-            alias->aliasedType->name = attr.arguments[1].text;
-            decl->cppTypeAliases.push_back(alias);
-            matchedAttr = true;
-        }
         if(!matchedAttr && attr.name == KeywordSemantics::s_Friend){
             if(isExtern || !decl->friendClasses.empty() || attr.arguments.empty()){
                 m_cursor.error(attr.line, attr.column, "'[friend(...)]' requires one list of peer class names on an authored class");

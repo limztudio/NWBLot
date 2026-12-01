@@ -26,6 +26,17 @@ function(nwb_match_engine_runtime target)
     nwb_apply_engine_runtime(${target})
 endfunction()
 
+function(nwb_optimize_vendor_toolchain target)
+    if(NOT TARGET ${target})
+        return()
+    endif()
+    if(NWB_COMPILER_FRONTEND_MSVC)
+        target_compile_options(${target} PRIVATE $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg>>:/O2>)
+    else()
+        target_compile_options(${target} PRIVATE $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg>>:-O2>)
+    endif()
+endfunction()
+
 add_subdirectory(CLI11)
 add_subdirectory(cxxopts)
 add_subdirectory(tsl)
@@ -88,6 +99,19 @@ foreach(_nwb_engine_static_vendor_target
     nwb_vendor_slangc
 )
     nwb_match_engine_runtime(${_nwb_engine_static_vendor_target})
+endforeach()
+
+foreach(_nwb_vendor_toolchain_target
+    nwb_vendor_blake3
+    nwb_vendor_xxhash
+    nwb_vendor_llvm
+    nwb_vendor_libclang
+    nwb_vendor_spirv_tools
+    nwb_vendor_glslang
+    nwb_vendor_slang
+    nwb_vendor_slangc
+)
+    nwb_optimize_vendor_toolchain(${_nwb_vendor_toolchain_target})
 endforeach()
 
 # Radeon GPU Detective (RGD) in-process .rgd decoder + its vendored dependencies.

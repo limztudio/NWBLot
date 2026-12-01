@@ -21,8 +21,6 @@ extern class AdhdExtractedShaderEntry{
     String entryPoint;
     String sourcePath;
     ShaderOptimizationLevel optimizationLevel;
-    b8 rayQuery;
-    b8 emitMeshComputeShadow;
     Vector<AdhdExtractedShaderDefine> defines;
 };
 
@@ -43,9 +41,11 @@ extern b8 ExtractAdhdShaderMetadata(
 [cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::CompileAdhdShaderToSlang")]
 extern b8 CompileAdhdShaderToSlang(
     in Path sourcePath,
+    in StringView entryPoint,
     in Span<Path> includeDirectories,
     in Span<ShaderMacroDefinition> defines,
     mut String outSlangSource,
+    mut b8 outUsesRayQuery,
     mut String outErrorMessage
 );
 

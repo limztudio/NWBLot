@@ -1154,7 +1154,6 @@ const u32 s_GpuSubsysWaveSlotsDoubled = 32u;
 [groupshared] Array<f32x3u, s_GpuSubsysWaveSlots> s_SoftVec2;
 [groupshared] Array<f32, s_GpuSubsysWaveSlots> s_SoftScalar0;
 
-[require(spvGroupNonUniform, spvGroupNonUniformArithmetic)]
 void NwbPhysicsSubsysReduceShapeMoments(
     in u32 gtid,
     mut VectorSingle ioMassRelPos,
@@ -1216,7 +1215,6 @@ void NwbPhysicsSubsysReduceShapeMoments(
     }
 }
 
-[require(spvGroupNonUniform, spvGroupNonUniformArithmetic)]
 void NwbPhysicsSubsysReduceFloat2(
     in u32 gtid,
     mut f32 ioA,
@@ -1322,7 +1320,6 @@ const u32 s_GpuSubsysWaveSlots = 16u;
 [groupshared] Array<f32, s_GpuSubsysWaveSlots> s_SoftScalar0;
 [groupshared] Array<u32, s_GpuSubsysWaveSlots> s_SoftUint0;
 
-[require(spvGroupNonUniform, spvGroupNonUniformArithmetic)]
 void NwbPhysicsSubsysReduceMinMaxAndUintSum(
     in u32 gtid,
     in VectorSingle localMin,
@@ -1388,7 +1385,6 @@ void NwbPhysicsSubsysReduceMinMaxAndUintSum(
     outCount = s_SoftUint0[0u];
 }
 
-[require(spvGroupNonUniform, spvGroupNonUniformArithmetic)]
 f32 NwbPhysicsSubsysReduceFloatExtremum(in u32 gtid, in f32 localVal, in b8 isMin){
     f32 wVal = WaveActiveMax(localVal);
     if(isMin)
@@ -1428,7 +1424,6 @@ f32 NwbPhysicsSubsysReduceFloatExtremum(in u32 gtid, in f32 localVal, in b8 isMi
     return s_SoftScalar0[0u];
 }
 
-[require(spvGroupNonUniform, spvGroupNonUniformArithmetic)]
 void NwbPhysicsSubsysReduceSum3AndUint(
     in u32 gtid,
     in VectorSingle localVec,
@@ -1507,11 +1502,7 @@ void NwbPhysicsSubsysCommitResidentForceTorque(
 #endif
 
 
-#if NWB_PHYSICS_SUBSYS_PROFILE == 1 || NWB_PHYSICS_SUBSYS_PROFILE == 2 || NWB_PHYSICS_SUBSYS_PROFILE == 3
-[require(spvGroupNonUniform, spvGroupNonUniformArithmetic, spvGroupNonUniformBallot), shader("compute"), numthreads(s_GpuWorkgroupSize, 1, 1), shader_opt("maximal"), shader_define("NWB_PHYSICS_SUBSYS_PROFILE", "0", "1", "2", "3")]
-#else
 [shader("compute"), numthreads(s_GpuWorkgroupSize, 1, 1), shader_opt("maximal"), shader_define("NWB_PHYSICS_SUBSYS_PROFILE", "0", "1", "2", "3")]
-#endif
 void main(
     [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
     [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,

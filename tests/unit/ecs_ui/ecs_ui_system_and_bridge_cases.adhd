@@ -32,26 +32,6 @@ const TextInputRect s_SessionTestCaret = TextInputRect(100, 32, 1, 18);
 type TextInputPollResultEnum = TextInputPollResult;
 type TextInputAdmissionEnum = TextInputAdmission;
 
-[cpp_type_alias(TestTypeAlias, ShaderArchivePathResolver)]
-class TestTypeAliasedClass{}
-
-class NothrowRvalueProbe{
-    private i32 m_value = 0;
-
-    [cpp_rvalue_overload]
-    public b8 submit(mut i32 incoming){
-        this.m_value = incoming;
-        incoming = 0;
-        return this.m_value != 0;
-    }
-}
-
-static_assert(is_cpp_type_alias<TestTypeAliasedClass, ShaderArchivePathResolver>(TestTypeAlias));
-static_assert(!has_nothrow_rvalue_member<GpuRenderer, b8, DrawSnapshot>(submit));
-static_assert(has_nothrow_rvalue_member<NothrowRvalueProbe, b8, i32>(submit));
-static_assert(!has_nothrow_rvalue_member<GpuRenderer, void, DrawSnapshot>(submit));
-static_assert(!is_cpp_type_alias<TestTypeAliasedClass, DrawSnapshot>(TestTypeAlias));
-
 [cpp_header("<tests/unit/ecs_ui/ecs_ui_unwind_probe.h>"), cpp_name("::NWB::Tests::EcsUiUnwind::TriggerProbeOom")]
 extern void TriggerProbeOom();
 

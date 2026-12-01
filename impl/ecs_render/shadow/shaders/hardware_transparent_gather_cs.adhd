@@ -48,7 +48,7 @@ b8 NwbHwShadowRayOutsideTransparentBounds(in RayDesc ray){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_ShaderHwTransparentGroupSize, s_ShaderHwTransparentGroupSize, 1), shader_ray_query]
+[shader("compute"), numthreads(s_ShaderHwTransparentGroupSize, s_ShaderHwTransparentGroupSize, 1)]
 void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId){
     const u32x2u halfPixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
     const u32x2u extent = NwbHwShadowTraceExtent();

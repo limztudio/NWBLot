@@ -126,7 +126,7 @@ b8 CppPortabilityChecker::checkTypeRef(const TypeRef& typeRef, const SourceSpan&
 b8 CppPortabilityChecker::checkCallable(const MethodDecl& method, MVector<ParseError>& errors)const{
     b8 ok = true;
 
-    if(!method.shaderStage.empty() || method.hasNumThreads || !method.outputTopology.empty() || method.isEarlyDepthStencil || !method.returnSemantic.empty() || !method.shaderRequireCapabilities.empty()){
+    if(!method.shaderStage.empty() || method.hasNumThreads || !method.outputTopology.empty() || method.isEarlyDepthStencil || !method.returnSemantic.empty()){
         ReportAdhdDiagnostic(m_arena, errors, method.span, "shader stage and entrypoint attributes cannot be compiled as normal CPU callables");
         ok = false;
     }
@@ -145,7 +145,7 @@ b8 CppPortabilityChecker::checkCallable(const MethodDecl& method, MVector<ParseE
 
     for(const ParamDecl& param : method.params){
         if(!param.shaderSemantic.empty() || param.hasVkLocation || param.isShaderPayload || param.isRowMajor || param.shaderInterpolationMask != 0u){
-            ReportAdhdDiagnostic(m_arena, errors, param.span, "shader parameter attributes ('semantic', 'vk_location', 'payload', 'row_major', interpolation qualifiers) can only be used in GPU/shader callables");
+            ReportAdhdDiagnostic(m_arena, errors, param.span, "shader parameter attributes ('semantic', 'vk_location', 'row_major', interpolation qualifiers) can only be used in GPU/shader callables");
             ok = false;
         }
         if(param.type && !checkTypeRef(*param.type, param.span, errors))

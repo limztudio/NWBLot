@@ -1,0 +1,5 @@
+package: spirv_headers
+version: commit aaffbc59b41b
+updated_utc: 2026-12-01
+source: https://github.com/KhronosGroup/SPIRV-Headers
+notes: SPIR-V machine-readable grammars and headers lifted out of Slang v2026.10.2 (external/spirv-headers) to top-level 3rd_parties/spirv_headers. Registered as nwb::spirv_headers via nwb_declare_vendor_headers.

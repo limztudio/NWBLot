@@ -1,0 +1,2277 @@
+// GENERATED CODE; DO NOT EDIT
+//
+// input file: slang-ir.h
+
+// BEGIN FIDDLE SCRAPER OUTPUT
+#ifndef SLANG_IR_H_INCLUDED
+#define SLANG_IR_H_INCLUDED 1
+#ifdef FIDDLE
+#undef FIDDLE
+#undef FIDDLEX
+#undef FIDDLEY
+#endif
+#define FIDDLEY(ARG) FIDDLE_##ARG
+#define FIDDLEX(ARG) FIDDLEY(ARG)
+#define FIDDLE FIDDLEX(__LINE__)
+#ifdef FIDDLE_23
+#undef FIDDLE_23
+#endif
+#define FIDDLE_23(...) \
+/* end */
+
+#ifdef FIDDLE_44
+#undef FIDDLE_44
+#endif
+#define FIDDLE_44(...) \
+/* end */
+
+/*
+instStructForwardDecls() 
+*/
+#ifdef FIDDLE_44
+#undef FIDDLE_44
+#endif
+#define FIDDLE_44(...) \
+struct IRNop; \
+struct IRUnrecognized; \
+struct IRType; \
+struct IRBasicType; \
+struct IRVoidType; \
+struct IRBoolType; \
+struct IRInt8Type; \
+struct IRInt16Type; \
+struct IRIntType; \
+struct IRInt64Type; \
+struct IRUInt8Type; \
+struct IRUInt16Type; \
+struct IRUIntType; \
+struct IRUInt64Type; \
+struct IRHalfType; \
+struct IRFloatType; \
+struct IRDoubleType; \
+struct IRCharType; \
+struct IRIntPtrType; \
+struct IRUIntPtrType; \
+struct IRAfterBaseType; \
+struct IRStringTypeBase; \
+struct IRStringType; \
+struct IRNativeStringType; \
+struct IRPackedFloatType; \
+struct IRFloatE4M3Type; \
+struct IRFloatE5M2Type; \
+struct IRBFloat16Type; \
+struct IRCapabilitySetType; \
+struct IRDynamicType; \
+struct IRAnyValueType; \
+struct IRRawPointerTypeBase; \
+struct IRRawPointerType; \
+struct IRRTTIPointerType; \
+struct IRAfterRawPointerTypeBase; \
+struct IRArrayTypeBase; \
+struct IRArrayType; \
+struct IRUnsizedArrayType; \
+struct IRFuncType; \
+struct IRBasicBlockType; \
+struct IRVectorType; \
+struct IRMatrixType; \
+struct IRConjunctionType; \
+struct IRAttributedType; \
+struct IRResultType; \
+struct IROptionalType; \
+struct IRConditionalType; \
+struct IREnumType; \
+struct IRDifferentialPairTypeBase; \
+struct IRDifferentialPairType; \
+struct IRDifferentialPtrPairType; \
+struct IRTranslatedTypeBase; \
+struct IRBackwardDiffIntermediateContextType; \
+struct IRTrivialBackwardDiffIntermediateContextType; \
+struct IRBackwardContextFromLegacyBwdDiffFunc; \
+struct IRBackwardDiffMinimalContextType; \
+struct IRTrivialBackwardDiffMinimalContextType; \
+struct IRBackwardMinimalContextFromLegacyBwdDiffFunc; \
+struct IRForwardDiffFuncType; \
+struct IRBackwardDiffFuncType; \
+struct IRApplyForBwdFuncType; \
+struct IRBwdCallableFuncType; \
+struct IRRematFuncType; \
+struct IRTensorViewType; \
+struct IRTorchTensorType; \
+struct IRArrayListType; \
+struct IRAtomicType; \
+struct IRBindExistentialsTypeBase; \
+struct IRBindExistentialsType; \
+struct IRBoundInterfaceType; \
+struct IRRate; \
+struct IRConstExprRate; \
+struct IRSpecConstRate; \
+struct IRGroupSharedRate; \
+struct IRActualGlobalRate; \
+struct IRRateQualifiedType; \
+struct IRKind; \
+struct IRTypeKind; \
+struct IRTypeParameterPackKind; \
+struct IRRateKind; \
+struct IRGenericKind; \
+struct IRPtrTypeBase; \
+struct IRPtrType; \
+struct IRRefParamType; \
+struct IRBorrowInParamType; \
+struct IRPseudoPtrType; \
+struct IROutParamTypeBase; \
+struct IROutParamType; \
+struct IRBorrowInOutParamType; \
+struct IRComPtrType; \
+struct IRNativePtrType; \
+struct IRDescriptorHandleType; \
+struct IRGLSLAtomicUintType; \
+struct IRSamplerStateTypeBase; \
+struct IRSamplerStateType; \
+struct IRSamplerComparisonStateType; \
+struct IRDefaultBufferLayoutType; \
+struct IRDefaultPushConstantBufferLayoutType; \
+struct IRStd140BufferLayoutType; \
+struct IRStd430BufferLayoutType; \
+struct IRScalarBufferLayoutType; \
+struct IRCBufferLayoutType; \
+struct IRD3DConstantBufferLayoutType; \
+struct IRMetalParameterBlockLayoutType; \
+struct IRCUDABufferLayoutType; \
+struct IRLLVMBufferLayoutType; \
+struct IRSubpassInputType; \
+struct IRTextureFootprintType; \
+struct IRTextureShape1DType; \
+struct IRTextureShape2DType; \
+struct IRTextureShape3DType; \
+struct IRTextureShapeCubeType; \
+struct IRTextureShapeBufferType; \
+struct IRResourceTypeBase; \
+struct IRResourceType; \
+struct IRTextureTypeBase; \
+struct IRTextureType; \
+struct IRGLSLImageType; \
+struct IRUntypedBufferResourceType; \
+struct IRByteAddressBufferTypeBase; \
+struct IRHLSLByteAddressBufferType; \
+struct IRHLSLRWByteAddressBufferType; \
+struct IRHLSLRasterizerOrderedByteAddressBufferType; \
+struct IRRaytracingAccelerationStructureType; \
+struct IRHLSLPatchType; \
+struct IRHLSLInputPatchType; \
+struct IRHLSLOutputPatchType; \
+struct IRGLSLInputAttachmentType; \
+struct IRBuiltinGenericType; \
+struct IRHLSLStreamOutputType; \
+struct IRHLSLPointStreamType; \
+struct IRHLSLLineStreamType; \
+struct IRHLSLTriangleStreamType; \
+struct IRMeshOutputType; \
+struct IRVerticesType; \
+struct IRIndicesType; \
+struct IRPrimitivesType; \
+struct IRMetalMeshType; \
+struct IRMetalMeshGridPropertiesType; \
+struct IRHLSLStructuredBufferTypeBase; \
+struct IRHLSLStructuredBufferType; \
+struct IRHLSLRWStructuredBufferType; \
+struct IRHLSLRasterizerOrderedStructuredBufferType; \
+struct IRHLSLAppendStructuredBufferType; \
+struct IRHLSLConsumeStructuredBufferType; \
+struct IRPointerLikeType; \
+struct IRParameterGroupType; \
+struct IRUniformParameterGroupType; \
+struct IRConstantBufferType; \
+struct IRTextureBufferType; \
+struct IRParameterBlockType; \
+struct IRVaryingParameterGroupType; \
+struct IRGLSLInputParameterGroupType; \
+struct IRGLSLOutputParameterGroupType; \
+struct IRGLSLShaderStorageBufferType; \
+struct IRRayQueryType; \
+struct IRHitObjectType; \
+struct IRCoopVectorType; \
+struct IRCoopMatrixType; \
+struct IRTensorAddressingTensorLayoutType; \
+struct IRTensorAddressingTensorViewType; \
+struct IRMakeTensorAddressingTensorLayout; \
+struct IRMakeTensorAddressingTensorView; \
+struct IRDynamicResourceType; \
+struct IRStructType; \
+struct IRClassType; \
+struct IRInterfaceType; \
+struct IRAssociatedType; \
+struct IRThisType; \
+struct IRRTTIType; \
+struct IRRTTIHandleType; \
+struct IRTupleTypeBase; \
+struct IRTupleType; \
+struct IRTypePack; \
+struct IRTargetTupleType; \
+struct IRTupleNameType; \
+struct IRValuePackType; \
+struct IRExpandTypeOrVal; \
+struct IRSPIRVLiteralType; \
+struct IRTypeType; \
+struct IRWitnessTableTypeBase; \
+struct IRWitnessTableType; \
+struct IRWitnessTableIDType; \
+struct IRUntaggedUnionType; \
+struct IRElementOfSetType; \
+struct IRSetTagType; \
+struct IRTaggedUnionType; \
+struct IROptionalNoneType; \
+struct IRGlobalValueWithCode; \
+struct IRGlobalValueWithParams; \
+struct IRFunc; \
+struct IRGeneric; \
+struct IRGlobalVar; \
+struct IRGlobalParam; \
+struct IRGlobalConstant; \
+struct IRStructKey; \
+struct IRGlobalGenericParam; \
+struct IRWitnessTable; \
+struct IRIndexedFieldKey; \
+struct IRThisTypeWitness; \
+struct IRTypeEqualityWitness; \
+struct IRGlobalHashedStringLiterals; \
+struct IRModuleInst; \
+struct IRBlock; \
+struct IRSymbolAlias; \
+struct IRConstant; \
+struct IRBoolLit; \
+struct IRIntLit; \
+struct IRFloatLit; \
+struct IRPtrLit; \
+struct IRVoidLit; \
+struct IRStringLit; \
+struct IRBlobLit; \
+struct IRCapabilitySet; \
+struct IRCapabilityConjunction; \
+struct IRCapabilityDisjunction; \
+struct IRUndefined; \
+struct IRLoadFromUninitializedMemory; \
+struct IRPoison; \
+struct IRDefaultConstruct; \
+struct IRMakeDifferentialPairBase; \
+struct IRMakeDifferentialPair; \
+struct IRMakeDifferentialPtrPair; \
+struct IRDifferentialPairGetDifferentialBase; \
+struct IRDifferentialPairGetDifferential; \
+struct IRDifferentialPtrPairGetDifferential; \
+struct IRDifferentialPairGetPrimalBase; \
+struct IRDifferentialPairGetPrimal; \
+struct IRDifferentialPtrPairGetPrimal; \
+struct IRSpecialize; \
+struct IRLookupWitnessMethod; \
+struct IRPackBranch; \
+struct IRGetSequentialID; \
+struct IRBindGlobalGenericParam; \
+struct IRAllocObj; \
+struct IRGlobalValueRef; \
+struct IRMakeUInt64; \
+struct IRMakeVector; \
+struct IRMakeMatrix; \
+struct IRMakeMatrixFromScalar; \
+struct IRMatrixReshape; \
+struct IRVectorReshape; \
+struct IRMakeArray; \
+struct IRMakeArrayFromElement; \
+struct IRMakeCoopVector; \
+struct IRMakeCoopVectorFromValuePack; \
+struct IRMakeCoopMatrixFromScalar; \
+struct IRMakeStruct; \
+struct IRMakeTuple; \
+struct IRMakeTargetTuple; \
+struct IRMakeValuePack; \
+struct IRMakeCombinedTextureSampler; \
+struct IRGetTargetTupleElement; \
+struct IRGetTupleElement; \
+struct IRLoadResourceDescriptorFromHeap; \
+struct IRLoadSamplerDescriptorFromHeap; \
+struct IRSPIRVLoadDescriptorFromHeap; \
+struct IRSPIRVLoadTexelPointerFromHeap; \
+struct IRSPIRVResourceHeap; \
+struct IRSPIRVSamplerHeap; \
+struct IRMakeCombinedTextureSamplerFromHandle; \
+struct IRMakeWitnessPack; \
+struct IRDiffTypeInfo; \
+struct IRExpand; \
+struct IREach; \
+struct IRMakeResultValue; \
+struct IRMakeResultError; \
+struct IRIsResultError; \
+struct IRGetResultError; \
+struct IRGetResultValue; \
+struct IRGetOptionalValue; \
+struct IROptionalHasValue; \
+struct IRMakeOptionalValue; \
+struct IRMakeOptionalNone; \
+struct IRGetConditionalValue; \
+struct IRMakeConditionalValue; \
+struct IRCombinedTextureSamplerGetTexture; \
+struct IRCombinedTextureSamplerGetSampler; \
+struct IRCall; \
+struct IRRTTIObject; \
+struct IRAlloca; \
+struct IRUpdateElement; \
+struct IRDetachDerivative; \
+struct IRBitfieldExtract; \
+struct IRBitfieldInsert; \
+struct IRPackAnyValue; \
+struct IRUnpackAnyValue; \
+struct IRWitnessTableEntry; \
+struct IRInterfaceRequirementEntry; \
+struct IRGetWorkGroupSize; \
+struct IRGetCurrentStage; \
+struct IRParam; \
+struct IRStructField; \
+struct IRVar; \
+struct IRLoad; \
+struct IRStoreBase; \
+struct IRStore; \
+struct IRCopyLogical; \
+struct IRCUDALDG; \
+struct IRAtomicOperation; \
+struct IRAtomicLoad; \
+struct IRAtomicStore; \
+struct IRAtomicExchange; \
+struct IRAtomicCompareExchange; \
+struct IRAtomicAdd; \
+struct IRAtomicSub; \
+struct IRAtomicAnd; \
+struct IRAtomicOr; \
+struct IRAtomicXor; \
+struct IRAtomicMin; \
+struct IRAtomicMax; \
+struct IRAtomicInc; \
+struct IRAtomicDec; \
+struct IRIncrementCoverageCounter; \
+struct IRIncrementFunctionCoverageCounter; \
+struct IRIncrementBranchCoverageCounter; \
+struct IRLoadReverseGradient; \
+struct IRReverseGradientDiffPairRef; \
+struct IRPrimalParamRef; \
+struct IRDiffParamRef; \
+struct IRFieldExtract; \
+struct IRFieldAddress; \
+struct IRGetElement; \
+struct IRGetElementPtr; \
+struct IRGetOffsetPtr; \
+struct IRGetAddress; \
+struct IRAssumeAddress; \
+struct IRCastDynamicResource; \
+struct IRGetNativeStr; \
+struct IRMakeString; \
+struct IRGetNativePtr; \
+struct IRGetManagedPtrWriteRef; \
+struct IRManagedPtrAttach; \
+struct IRManagedPtrDetach; \
+struct IRImageSubscript; \
+struct IRImageLoad; \
+struct IRImageStore; \
+struct IRSubpassLoad; \
+struct IRByteAddressBufferLoad; \
+struct IRByteAddressBufferStore; \
+struct IRStructuredBufferLoad; \
+struct IRStructuredBufferLoadStatus; \
+struct IRRWStructuredBufferLoad; \
+struct IRRWStructuredBufferLoadStatus; \
+struct IRRWStructuredBufferStore; \
+struct IRRWStructuredBufferGetElementPtr; \
+struct IRStructuredBufferAppend; \
+struct IRStructuredBufferConsume; \
+struct IRStructuredBufferGetDimensions; \
+struct IRNonUniformResourceIndex; \
+struct IRGetNaturalStride; \
+struct IRMeshOutputRef; \
+struct IRMeshOutputSet; \
+struct IRMetalSetVertex; \
+struct IRMetalSetPrimitive; \
+struct IRMetalSetIndices; \
+struct IRMetalCastToDepthTexture; \
+struct IRMakeVectorFromScalar; \
+struct IRSwizzle; \
+struct IRSwizzleSet; \
+struct IRSwizzledStore; \
+struct IRMatrixSwizzleStore; \
+struct IRSumVectorElements; \
+struct IRSumMatrixElements; \
+struct IRTerminatorInst; \
+struct IRReturn; \
+struct IRYield; \
+struct IRUnconditionalBranch; \
+struct IRUnconditionalBranch; \
+struct IRLoop; \
+struct IRConditionalBranch; \
+struct IRConditionalBranch; \
+struct IRIfElse; \
+struct IRThrow; \
+struct IRTryCall; \
+struct IRSwitch; \
+struct IRTargetSwitch; \
+struct IRGenericAsm; \
+struct IRUnreachableBase; \
+struct IRMissingReturn; \
+struct IRUnreachable; \
+struct IRDefer; \
+struct IRDiscard; \
+struct IRRequirePrelude; \
+struct IRRequireTargetExtension; \
+struct IRRequireComputeDerivative; \
+struct IRStaticAssert; \
+struct IRPrintf; \
+struct IRRequireMaximallyReconverges; \
+struct IRRequireQuadDerivatives; \
+struct IRAdd; \
+struct IRSub; \
+struct IRMul; \
+struct IRDiv; \
+struct IRIRem; \
+struct IRFRem; \
+struct IRLsh; \
+struct IRRsh; \
+struct IREql; \
+struct IRNeq; \
+struct IRGreater; \
+struct IRLess; \
+struct IRGeq; \
+struct IRLeq; \
+struct IRBitAnd; \
+struct IRBitXor; \
+struct IRBitOr; \
+struct IRAnd; \
+struct IROr; \
+struct IRNeg; \
+struct IRNot; \
+struct IRBitNot; \
+struct IRSelect; \
+struct IRCheckpointObject; \
+struct IRLoopExitValue; \
+struct IRReportCheckpointStore; \
+struct IRGetStringHash; \
+struct IRWaveGetActiveMask; \
+struct IRWaveMaskBallot; \
+struct IRWaveMaskMatch; \
+struct IRSample; \
+struct IRSampleGrad; \
+struct IRGroupMemoryBarrierWithGroupSync; \
+struct IRControlBarrier; \
+struct IRGpuForeach; \
+struct IRGetOptiXRayPayloadPtr; \
+struct IRGetOptiXHitAttribute; \
+struct IRGetOptiXSbtDataPtr; \
+struct IRGetOptiXPayloadRegister; \
+struct IRSetOptiXPayloadRegister; \
+struct IRGetVulkanRayTracingPayloadLocation; \
+struct IRGetLegalizedSPIRVGlobalParamAddr; \
+struct IRGetPerVertexInputArray; \
+struct IRResolveVaryingInputRef; \
+struct IRForceVarIntoStructTemporarilyBase; \
+struct IRForceVarIntoStructTemporarily; \
+struct IRForceVarIntoRayPayloadStructTemporarily; \
+struct IRMetalAtomicCast; \
+struct IRIsTextureAccess; \
+struct IRIsTextureScalarAccess; \
+struct IRIsTextureArrayAccess; \
+struct IRExtractTextureFromTextureAccess; \
+struct IRExtractCoordFromTextureAccess; \
+struct IRExtractArrayCoordFromTextureAccess; \
+struct IRMakeArrayList; \
+struct IRMakeTensorView; \
+struct IRAllocateTorchTensor; \
+struct IRTorchGetCudaStream; \
+struct IRTorchTensorGetView; \
+struct IRCoopMatMapElementIFunc; \
+struct IRCoopMatMulAdd; \
+struct IRCoopVecMatMulAdd; \
+struct IRCoopVecOuterProductAccumulate; \
+struct IRCoopVecReduceSumAccumulate; \
+struct IRAllocateOpaqueHandle; \
+struct IRBindingQuery; \
+struct IRGetRegisterIndex; \
+struct IRGetRegisterSpace; \
+struct IRDecoration; \
+struct IRHighLevelDeclDecoration; \
+struct IRLayoutDecoration; \
+struct IRBranchDecoration; \
+struct IRFlattenDecoration; \
+struct IRLoopControlDecoration; \
+struct IRLoopMaxItersDecoration; \
+struct IRLoopExitPrimalValueDecoration; \
+struct IRIntrinsicOpDecoration; \
+struct IRTargetSpecificDecoration; \
+struct IRTargetSpecificDefinitionDecoration; \
+struct IRTargetDecoration; \
+struct IRTargetIntrinsicDecoration; \
+struct IRRequirePreludeDecoration; \
+struct IRGLSLOuterArrayDecoration; \
+struct IRTargetSystemValueDecoration; \
+struct IRInterpolationModeDecoration; \
+struct IRNameHintDecoration; \
+struct IRPhysicalTypeDecoration; \
+struct IRAlignedAddressDecoration; \
+struct IRBinaryInterfaceTypeDecoration; \
+struct IRTransitoryDecoration; \
+struct IRResultWitnessDecoration; \
+struct IRVulkanRayPayloadDecoration; \
+struct IRVulkanRayPayloadInDecoration; \
+struct IRVulkanHitAttributesDecoration; \
+struct IRVulkanHitObjectAttributesDecoration; \
+struct IRGlobalVariableShadowingGlobalParameterDecoration; \
+struct IRRequireSPIRVVersionDecoration; \
+struct IRRequireGLSLVersionDecoration; \
+struct IRRequireGLSLExtensionDecoration; \
+struct IRRequireWGSLExtensionDecoration; \
+struct IRRequireCUDASMVersionDecoration; \
+struct IRRequireCapabilityAtomDecoration; \
+struct IRHasExplicitHLSLBindingDecoration; \
+struct IRDefaultValueDecoration; \
+struct IRReadNoneDecoration; \
+struct IRVulkanCallablePayloadDecoration; \
+struct IRVulkanCallablePayloadInDecoration; \
+struct IREarlyDepthStencilDecoration; \
+struct IRPreciseDecoration; \
+struct IRPublicDecoration; \
+struct IRHLSLExportDecoration; \
+struct IRDownstreamModuleExportDecoration; \
+struct IRDownstreamModuleImportDecoration; \
+struct IRPatchConstantFuncDecoration; \
+struct IRMaxTessFactorDecoration; \
+struct IROutputControlPointsDecoration; \
+struct IROutputTopologyDecoration; \
+struct IRPartitioningDecoration; \
+struct IRDomainDecoration; \
+struct IRMaxVertexCountDecoration; \
+struct IRInstanceDecoration; \
+struct IRNumThreadsDecoration; \
+struct IRFpDenormalPreserveDecoration; \
+struct IRFpDenormalFlushToZeroDecoration; \
+struct IRWaveSizeDecoration; \
+struct IRAvailableInDownstreamIRDecoration; \
+struct IRGeometryInputPrimitiveTypeDecoration; \
+struct IRPointInputPrimitiveTypeDecoration; \
+struct IRLineInputPrimitiveTypeDecoration; \
+struct IRTriangleInputPrimitiveTypeDecoration; \
+struct IRLineAdjInputPrimitiveTypeDecoration; \
+struct IRTriangleAdjInputPrimitiveTypeDecoration; \
+struct IRStreamOutputTypeDecoration; \
+struct IREntryPointDecoration; \
+struct IRCudaKernelDecoration; \
+struct IRCudaHostDecoration; \
+struct IRTorchEntryPointDecoration; \
+struct IRAutoPyBindCudaDecoration; \
+struct IRCudaKernelForwardDerivativeDecoration; \
+struct IRCudaKernelBackwardDerivativeDecoration; \
+struct IRAutoPyBindExportInfoDecoration; \
+struct IRPyExportDecoration; \
+struct IREntryPointParamDecoration; \
+struct IRDependsOnDecoration; \
+struct IRKeepAliveDecoration; \
+struct IRNoSideEffectDecoration; \
+struct IRBindExistentialSlotsDecoration; \
+struct IRFormatDecoration; \
+struct IRUnsafeForceInlineEarlyDecoration; \
+struct IRForceInlineDecoration; \
+struct IRAllowPreTranslationInliningDecoration; \
+struct IRForceUnrollDecoration; \
+struct IRSizeAndAlignmentDecoration; \
+struct IROffsetDecoration; \
+struct IRLinkageDecoration; \
+struct IRImportDecoration; \
+struct IRExportDecoration; \
+struct IRTargetBuiltinVarDecoration; \
+struct IRUserExternDecoration; \
+struct IRExternCppDecoration; \
+struct IRExternCDecoration; \
+struct IRDllImportDecoration; \
+struct IRDllExportDecoration; \
+struct IRCudaDeviceExportDecoration; \
+struct IRComInterfaceDecoration; \
+struct IRKnownBuiltinDecoration; \
+struct IRRTTITypeSizeDecoration; \
+struct IRAnyValueSizeDecoration; \
+struct IRSpecializeDecoration; \
+struct IRSpecializationDepthDecoration; \
+struct IRSequentialIDDecoration; \
+struct IRDynamicDispatchWitnessDecoration; \
+struct IRStaticRequirementDecoration; \
+struct IRDispatchFuncDecoration; \
+struct IRTypeConstraintDecoration; \
+struct IRBuiltinDecoration; \
+struct IRRequiresNVAPIDecoration; \
+struct IRNVAPIMagicDecoration; \
+struct IRNVAPISlotDecoration; \
+struct IRNoInlineDecoration; \
+struct IRNoRefInlineDecoration; \
+struct IRDerivativeGroupQuadDecoration; \
+struct IRDerivativeGroupLinearDecoration; \
+struct IRMaximallyReconvergesDecoration; \
+struct IRQuadDerivativesDecoration; \
+struct IRRequireFullQuadsDecoration; \
+struct IRInParamProxyVarDecoration; \
+struct IRTempCallArgImmutableVarDecoration; \
+struct IRTempCallArgVarDecoration; \
+struct IRNonCopyableTypeDecoration; \
+struct IRDisableCopyEliminationDecoration; \
+struct IRDynamicUniformDecoration; \
+struct IRAlwaysFoldIntoUseSiteDecoration; \
+struct IRGlobalOutputDecoration; \
+struct IRGlobalInputDecoration; \
+struct IRGLSLLocationDecoration; \
+struct IRGLSLOffsetDecoration; \
+struct IRVkStructOffsetDecoration; \
+struct IRRayPayloadDecoration; \
+struct IRMeshOutputDecoration; \
+struct IRVerticesDecoration; \
+struct IRIndicesDecoration; \
+struct IRPrimitivesDecoration; \
+struct IRHLSLMeshPayloadDecoration; \
+struct IRGLSLPrimitivesRateDecoration; \
+struct IRGLPositionOutputDecoration; \
+struct IRGLPositionInputDecoration; \
+struct IRPerVertexDecoration; \
+struct IRStageAccessDecoration; \
+struct IRStageReadAccessDecoration; \
+struct IRStageWriteAccessDecoration; \
+struct IRSemanticDecoration; \
+struct IRConstructorDecoration; \
+struct IRMethodDecoration; \
+struct IRPackOffsetDecoration; \
+struct IRSpecializationConstantDecoration; \
+struct IRUserTypeNameDecoration; \
+struct IRCounterBufferDecoration; \
+struct IRRequireSPIRVDescriptorIndexingExtensionDecoration; \
+struct IRSPIRVOpDecoration; \
+struct IRAutoDiffOriginalValueDecoration; \
+struct IRAutoDiffBuiltinDecoration; \
+struct IRBackwardDerivativePrimalContextDecoration; \
+struct IRBackwardDerivativePrimalReturnDecoration; \
+struct IRPrimalContextDecoration; \
+struct IRLoopCounterDecoration; \
+struct IRLoopCounterUpdateDecoration; \
+struct IRParamsContextDecoration; \
+struct IRAutodiffInstDecoration; \
+struct IRPrimalInstDecoration; \
+struct IRDifferentialInstDecoration; \
+struct IRMixedDifferentialInstDecoration; \
+struct IRRecomputeBlockDecoration; \
+struct IRPrimalValueStructKeyDecoration; \
+struct IRPrimalElementTypeDecoration; \
+struct IRIntermediateContextFieldDifferentialTypeDecoration; \
+struct IRReturnValueContextFieldDecoration; \
+struct IRDerivativeMemberDecoration; \
+struct IRTreatCallAsDifferentiableDecoration; \
+struct IRDifferentiableCallDecoration; \
+struct IROptimizableTypeDecoration; \
+struct IRIgnoreSideEffectsDecoration; \
+struct IRCheckpointHintDecoration; \
+struct IRPreferCheckpointDecoration; \
+struct IRPreferRecomputeDecoration; \
+struct IRNonDynamicUniformReturnDecoration; \
+struct IRCOMWitnessDecoration; \
+struct IRDifferentiableTypeDictionaryDecoration; \
+struct IRFloatingPointModeOverrideDecoration; \
+struct IRSPIRVBufferBlockDecoration; \
+struct IRDebugLocationDecoration; \
+struct IRDebugFuncDecoration; \
+struct IRSPIRVBlockDecoration; \
+struct IRSPIRVNonUniformResourceDecoration; \
+struct IRMemoryQualifierSetDecoration; \
+struct IRBitFieldAccessorDecoration; \
+struct IRExperimentalModuleDecoration; \
+struct IRDisallowSpecializationWithExistentialsDecoration; \
+struct IRMakeExistential; \
+struct IRMakeExistentialWithRTTI; \
+struct IRCreateExistentialObject; \
+struct IRWrapExistential; \
+struct IRGetValueFromBoundInterface; \
+struct IRExtractExistentialValue; \
+struct IRExtractExistentialType; \
+struct IRExtractExistentialWitnessTable; \
+struct IRIsNullExistential; \
+struct IRExtractTaggedUnionTag; \
+struct IRExtractTaggedUnionPayload; \
+struct IRBuiltinCast; \
+struct IRBitCast; \
+struct IRReinterpret; \
+struct IRReinterpretOptional; \
+struct IRUnmodified; \
+struct IROutImplicitCast; \
+struct IRInOutImplicitCast; \
+struct IRIntCast; \
+struct IRFloatCast; \
+struct IRCastIntToFloat; \
+struct IRCastFloatToInt; \
+struct IRCastPtrToBool; \
+struct IRCastPtrToInt; \
+struct IRCastIntToPtr; \
+struct IRCastToVoid; \
+struct IRPtrCast; \
+struct IRCastEnumToInt; \
+struct IRCastIntToEnum; \
+struct IREnumCast; \
+struct IRCastUInt2ToDescriptorHandle; \
+struct IRCastDescriptorHandleToUInt2; \
+struct IRCastStorageToLogicalBase; \
+struct IRCastStorageToLogical; \
+struct IRCastStorageToLogicalDeref; \
+struct IRMakeStorageTypeLoweringConfig; \
+struct IRCastUInt64ToDescriptorHandle; \
+struct IRCastDescriptorHandleToUInt64; \
+struct IRCastDescriptorHandleToResource; \
+struct IRCastResourceToDescriptorHandle; \
+struct IRTreatAsDynamicUniform; \
+struct IRSizeOf; \
+struct IRAlignOf; \
+struct IRCountOf; \
+struct IRExtractFirstFromPack; \
+struct IRExtractLastFromPack; \
+struct IRTrimFirstOfPack; \
+struct IRTrimLastOfPack; \
+struct IRShapeConcat; \
+struct IRShapePermute; \
+struct IRShapeSwap; \
+struct IRShapeReduce; \
+struct IRNonEmptyPackWitness; \
+struct IRGetArrayLength; \
+struct IRIsType; \
+struct IRTypeEquals; \
+struct IRIsInt; \
+struct IRIsBool; \
+struct IRIsFloat; \
+struct IRIsCoopFloat; \
+struct IRIsHalf; \
+struct IRIsUnsignedInt; \
+struct IRIsSignedInt; \
+struct IRIsVector; \
+struct IRGetDynamicResourceHeap; \
+struct IRTranslateBase; \
+struct IRTrivialForwardDifferentiate; \
+struct IRBackwardDifferentiatePrimal; \
+struct IRBackwardRemat; \
+struct IRBackwardDifferentiatePropagate; \
+struct IRTrivialBackwardDifferentiate; \
+struct IRTrivialBackwardDifferentiatePrimal; \
+struct IRTrivialBackwardRemat; \
+struct IRTrivialBackwardDifferentiatePropagate; \
+struct IRFunctionCopy; \
+struct IRBackwardDifferentiate; \
+struct IRForwardDifferentiate; \
+struct IRLegacyBackwardDifferentiate; \
+struct IRBackwardPrimalFromLegacyBwdDiffFunc; \
+struct IRBackwardRematFromLegacyBwdDiffFunc; \
+struct IRBackwardPropagateFromLegacyBwdDiffFunc; \
+struct IRBackwardFromLegacyBwdDiffFunc; \
+struct IRForwardDifferentiatePropagate; \
+struct IRSynthesizedForwardDerivativeWitnessTable; \
+struct IRSynthesizedBackwardDerivativeWitnessTable; \
+struct IRMakeIDifferentiableWitness; \
+struct IRSynthesizedBackwardDerivativeWitnessTableFromLegacyBwdDiffFunc; \
+struct IRIdentityRemat; \
+struct IRDispatchKernel; \
+struct IRCudaKernelLaunch; \
+struct IRGetEquivalentStructuredBuffer; \
+struct IRGetStructuredBufferPtr; \
+struct IRGetUntypedBufferPtr; \
+struct IRLayout; \
+struct IRVarLayout; \
+struct IRTypeLayout; \
+struct IRTypeLayoutBase; \
+struct IRParameterGroupTypeLayout; \
+struct IRArrayTypeLayout; \
+struct IRStreamOutputTypeLayout; \
+struct IRMatrixTypeLayout; \
+struct IRExistentialTypeLayout; \
+struct IRStructTypeLayout; \
+struct IRTupleTypeLayout; \
+struct IRStructuredBufferTypeLayout; \
+struct IRPointerTypeLayout; \
+struct IREntryPointLayout; \
+struct IRAttr; \
+struct IRStageAttr; \
+struct IRStructFieldLayoutAttr; \
+struct IRTupleFieldLayoutAttr; \
+struct IRCaseTypeLayoutAttr; \
+struct IRUNormAttr; \
+struct IRSNormAttr; \
+struct IRNoDiffAttr; \
+struct IRNonUniformAttr; \
+struct IRAlignedAttr; \
+struct IRMemoryScopeAttr; \
+struct IRSemanticAttr; \
+struct IRUserSemanticAttr; \
+struct IRSystemValueSemanticAttr; \
+struct IRLayoutResourceInfoAttr; \
+struct IRTypeSizeAttr; \
+struct IRVarOffsetAttr; \
+struct IRFuncThrowTypeAttr; \
+struct IRLiveRangeMarker; \
+struct IRLiveRangeStart; \
+struct IRLiveRangeEnd; \
+struct IRDifferentiableTypeDictionaryItem; \
+struct IRDifferentiableTypeAnnotation; \
+struct IRWitnessTableAnnotation; \
+struct IRAnnotation; \
+struct IRBeginFragmentShaderInterlock; \
+struct IREndFragmentShaderInterlock; \
+struct IRDebugSource; \
+struct IRDebugLine; \
+struct IRDebugVar; \
+struct IRDebugValue; \
+struct IRDebugInlinedAt; \
+struct IRDebugFunction; \
+struct IRDebugInlinedVariable; \
+struct IRDebugScope; \
+struct IRDebugNoScope; \
+struct IRDebugBuildIdentifier; \
+struct IRDebugCompilationUnit; \
+struct IREmbeddedDownstreamIR; \
+struct IRSPIRVAsm; \
+struct IRSPIRVAsmInst; \
+struct IRSPIRVAsmOperand; \
+struct IRSPIRVAsmOperandLiteral; \
+struct IRSPIRVAsmOperandInst; \
+struct IRSPIRVAsmOperandConvertTexel; \
+struct IRSPIRVAsmOperandRayPayloadFromLocation; \
+struct IRSPIRVAsmOperandRayAttributeFromLocation; \
+struct IRSPIRVAsmOperandRayCallableFromLocation; \
+struct IRSPIRVAsmOperandEnum; \
+struct IRSPIRVAsmOperandBuiltinVar; \
+struct IRSPIRVAsmOperandGLSL450Set; \
+struct IRSPIRVAsmOperandDebugPrintfSet; \
+struct IRSPIRVAsmOperandId; \
+struct IRSPIRVAsmOperandResult; \
+struct IRSPIRVAsmOperandTruncate; \
+struct IRSPIRVAsmOperandEntryPoint; \
+struct IRSPIRVAsmOperandSampledType; \
+struct IRSPIRVAsmOperandImageType; \
+struct IRSPIRVAsmOperandSampledImageType; \
+struct IRSetBase; \
+struct IRTypeSet; \
+struct IRFuncSet; \
+struct IRWitnessTableSet; \
+struct IRGenericSet; \
+struct IRCastInterfaceToTaggedUnionPtr; \
+struct IRGetTagForSuperSet; \
+struct IRGetTagForSubSet; \
+struct IRGetTagForMappedSet; \
+struct IRGetTagForSpecializedSet; \
+struct IRGetTagFromSequentialID; \
+struct IRGetSequentialIDFromTag; \
+struct IRGetElementFromTag; \
+struct IRGetDispatcher; \
+struct IRGetSpecializedDispatcher; \
+struct IRGetTagFromTaggedUnion; \
+struct IRGetTypeTagFromTaggedUnion; \
+struct IRGetValueFromTaggedUnion; \
+struct IRMakeTaggedUnion; \
+struct IRGetTagOfElementInSet; \
+struct IRUnboundedTypeElement; \
+struct IRUnboundedFuncElement; \
+struct IRUnboundedWitnessTableElement; \
+struct IRUnboundedGenericElement; \
+struct IRUninitializedTypeElement; \
+struct IRUninitializedWitnessTableElement; \
+struct IRNoneTypeElement; \
+struct IRNoneWitnessTableElement; \
+struct IRWeakUse; \
+struct IRFuncTypeOf; \
+struct IRSpecializeExistentialsInFunc; \
+struct IRSpecializeExistentialsInType; \
+struct IRCompilerDictionaryEntry; \
+struct IRCompilerDictionaryValue; \
+struct IRCompilerDictionary; \
+struct IRCompilerDictionaryScope; \
+struct IRLateRequireCapability; \
+struct IRConstexprAdd; \
+struct IRConstexprSub; \
+struct IRConstexprMul; \
+struct IRConstexprNeg; \
+struct IRConstexprDiv; \
+struct IRConstexprIRem; \
+struct IRConstexprShl; \
+struct IRConstexprShr; \
+struct IRConstexprBitAnd; \
+struct IRConstexprBitOr; \
+struct IRConstexprBitXor; \
+struct IRConstexprBitNot; \
+struct IRConstexprNot; \
+struct IRConstexprEql; \
+struct IRConstexprNeq; \
+struct IRConstexprGreater; \
+struct IRConstexprLess; \
+struct IRConstexprGeq; \
+struct IRConstexprLeq; \
+struct IRConstexprAnd; \
+struct IRConstexprOr; \
+struct IRConstexprSelect; \
+struct IRConstexprIntCast; \
+struct IRConstexprCastIntToFloat; \
+struct IRConstexprCastFloatToInt; \
+struct IRConstexprFloatCast; \
+struct IRConstexprCastIntToEnum; \
+struct IRConstexprCastEnumToInt; \
+struct IRConstexprEnumCast; \
+/* end */
+
+#ifdef FIDDLE_540
+#undef FIDDLE_540
+#endif
+#define FIDDLE_540(...) \
+/* end */
+
+#ifdef FIDDLE_543
+#undef FIDDLE_543
+#endif
+#define FIDDLE_543(...) \
+public: \
+/* end */
+
+#ifdef FIDDLE_957
+#undef FIDDLE_957
+#endif
+#define FIDDLE_957(...) \
+/* end */
+
+#ifdef FIDDLE_960
+#undef FIDDLE_960
+#endif
+#define FIDDLE_960(...) \
+/* end */
+
+/*
+baseInst{noIsaImpl = true } 
+*/
+#ifdef FIDDLE_960
+#undef FIDDLE_960
+#endif
+#define FIDDLE_960(...) \
+ \
+/* end */
+
+#ifdef FIDDLE_976
+#undef FIDDLE_976
+#endif
+#define FIDDLE_976(...) \
+/* end */
+
+#ifdef FIDDLE_979
+#undef FIDDLE_979
+#endif
+#define FIDDLE_979(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_979
+#undef FIDDLE_979
+#endif
+#define FIDDLE_979(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstBasicType && op <= kIROp_LastBasicType; \
+    } \
+/* end */
+
+#ifdef FIDDLE_984
+#undef FIDDLE_984
+#endif
+#define FIDDLE_984(...) \
+/* end */
+
+#ifdef FIDDLE_987
+#undef FIDDLE_987
+#endif
+#define FIDDLE_987(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_987
+#undef FIDDLE_987
+#endif
+#define FIDDLE_987(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstStringTypeBase && op <= kIROp_LastStringTypeBase; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1041
+#undef FIDDLE_1041
+#endif
+#define FIDDLE_1041(...) \
+/* end */
+
+#ifdef FIDDLE_1044
+#undef FIDDLE_1044
+#endif
+#define FIDDLE_1044(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1044
+#undef FIDDLE_1044
+#endif
+#define FIDDLE_1044(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstConstant && op <= kIROp_LastConstant; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1105
+#undef FIDDLE_1105
+#endif
+#define FIDDLE_1105(...) \
+/* end */
+
+#ifdef FIDDLE_1108
+#undef FIDDLE_1108
+#endif
+#define FIDDLE_1108(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1108
+#undef FIDDLE_1108
+#endif
+#define FIDDLE_1108(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_IntLit; \
+    } \
+    enum { kOp = kIROp_IntLit };  \
+/* end */
+
+#ifdef FIDDLE_1112
+#undef FIDDLE_1112
+#endif
+#define FIDDLE_1112(...) \
+/* end */
+
+#ifdef FIDDLE_1115
+#undef FIDDLE_1115
+#endif
+#define FIDDLE_1115(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1115
+#undef FIDDLE_1115
+#endif
+#define FIDDLE_1115(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_FloatLit; \
+    } \
+    enum { kOp = kIROp_FloatLit };  \
+/* end */
+
+#ifdef FIDDLE_1119
+#undef FIDDLE_1119
+#endif
+#define FIDDLE_1119(...) \
+/* end */
+
+#ifdef FIDDLE_1122
+#undef FIDDLE_1122
+#endif
+#define FIDDLE_1122(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1122
+#undef FIDDLE_1122
+#endif
+#define FIDDLE_1122(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_BoolLit; \
+    } \
+    enum { kOp = kIROp_BoolLit };  \
+/* end */
+
+#ifdef FIDDLE_1126
+#undef FIDDLE_1126
+#endif
+#define FIDDLE_1126(...) \
+/* end */
+
+#ifdef FIDDLE_1129
+#undef FIDDLE_1129
+#endif
+#define FIDDLE_1129(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1129
+#undef FIDDLE_1129
+#endif
+#define FIDDLE_1129(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_StringLit; \
+    } \
+    enum { kOp = kIROp_StringLit };  \
+/* end */
+
+#ifdef FIDDLE_1142
+#undef FIDDLE_1142
+#endif
+#define FIDDLE_1142(...) \
+/* end */
+
+#ifdef FIDDLE_1145
+#undef FIDDLE_1145
+#endif
+#define FIDDLE_1145(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1145
+#undef FIDDLE_1145
+#endif
+#define FIDDLE_1145(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_PtrLit; \
+    } \
+    enum { kOp = kIROp_PtrLit };  \
+/* end */
+
+#ifdef FIDDLE_1152
+#undef FIDDLE_1152
+#endif
+#define FIDDLE_1152(...) \
+/* end */
+
+#ifdef FIDDLE_1155
+#undef FIDDLE_1155
+#endif
+#define FIDDLE_1155(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1155
+#undef FIDDLE_1155
+#endif
+#define FIDDLE_1155(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstTerminatorInst && op <= kIROp_LastTerminatorInst; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1166
+#undef FIDDLE_1166
+#endif
+#define FIDDLE_1166(...) \
+/* end */
+
+#ifdef FIDDLE_1169
+#undef FIDDLE_1169
+#endif
+#define FIDDLE_1169(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1169
+#undef FIDDLE_1169
+#endif
+#define FIDDLE_1169(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_Param; \
+    } \
+    enum { kOp = kIROp_Param };  \
+/* end */
+
+#ifdef FIDDLE_1201
+#undef FIDDLE_1201
+#endif
+#define FIDDLE_1201(...) \
+/* end */
+
+#ifdef FIDDLE_1204
+#undef FIDDLE_1204
+#endif
+#define FIDDLE_1204(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1204
+#undef FIDDLE_1204
+#endif
+#define FIDDLE_1204(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_Block; \
+    } \
+    enum { kOp = kIROp_Block };  \
+/* end */
+
+#ifdef FIDDLE_1360
+#undef FIDDLE_1360
+#endif
+#define FIDDLE_1360(...) \
+/* end */
+
+#ifdef FIDDLE_1363
+#undef FIDDLE_1363
+#endif
+#define FIDDLE_1363(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1363
+#undef FIDDLE_1363
+#endif
+#define FIDDLE_1363(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstResourceTypeBase && op <= kIROp_LastResourceTypeBase; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1433
+#undef FIDDLE_1433
+#endif
+#define FIDDLE_1433(...) \
+/* end */
+
+#ifdef FIDDLE_1436
+#undef FIDDLE_1436
+#endif
+#define FIDDLE_1436(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1436
+#undef FIDDLE_1436
+#endif
+#define FIDDLE_1436(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstResourceType && op <= kIROp_LastResourceType; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1443
+#undef FIDDLE_1443
+#endif
+#define FIDDLE_1443(...) \
+/* end */
+
+#ifdef FIDDLE_1446
+#undef FIDDLE_1446
+#endif
+#define FIDDLE_1446(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1446
+#undef FIDDLE_1446
+#endif
+#define FIDDLE_1446(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstTextureTypeBase && op <= kIROp_LastTextureTypeBase; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1449
+#undef FIDDLE_1449
+#endif
+#define FIDDLE_1449(...) \
+/* end */
+
+#ifdef FIDDLE_1452
+#undef FIDDLE_1452
+#endif
+#define FIDDLE_1452(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1452
+#undef FIDDLE_1452
+#endif
+#define FIDDLE_1452(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_SubpassInputType; \
+    } \
+    enum { kOp = kIROp_SubpassInputType };  \
+    IRType* getElementType() { return (IRType*)getOperand(0); } \
+    IRInst* getIsMultisampleInst() { return getOperand(1); } \
+/* end */
+
+#ifdef FIDDLE_1456
+#undef FIDDLE_1456
+#endif
+#define FIDDLE_1456(...) \
+/* end */
+
+#ifdef FIDDLE_1459
+#undef FIDDLE_1459
+#endif
+#define FIDDLE_1459(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1459
+#undef FIDDLE_1459
+#endif
+#define FIDDLE_1459(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstSamplerStateTypeBase && op <= kIROp_LastSamplerStateTypeBase; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1463
+#undef FIDDLE_1463
+#endif
+#define FIDDLE_1463(...) \
+/* end */
+
+#ifdef FIDDLE_1466
+#undef FIDDLE_1466
+#endif
+#define FIDDLE_1466(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1466
+#undef FIDDLE_1466
+#endif
+#define FIDDLE_1466(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstBuiltinGenericType && op <= kIROp_LastBuiltinGenericType; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1471
+#undef FIDDLE_1471
+#endif
+#define FIDDLE_1471(...) \
+/* end */
+
+#ifdef FIDDLE_1474
+#undef FIDDLE_1474
+#endif
+#define FIDDLE_1474(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1474
+#undef FIDDLE_1474
+#endif
+#define FIDDLE_1474(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstHLSLStructuredBufferTypeBase && op <= kIROp_LastHLSLStructuredBufferTypeBase; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1479
+#undef FIDDLE_1479
+#endif
+#define FIDDLE_1479(...) \
+/* end */
+
+#ifdef FIDDLE_1482
+#undef FIDDLE_1482
+#endif
+#define FIDDLE_1482(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1482
+#undef FIDDLE_1482
+#endif
+#define FIDDLE_1482(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstHLSLPatchType && op <= kIROp_LastHLSLPatchType; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1491
+#undef FIDDLE_1491
+#endif
+#define FIDDLE_1491(...) \
+/* end */
+
+#ifdef FIDDLE_1494
+#undef FIDDLE_1494
+#endif
+#define FIDDLE_1494(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1494
+#undef FIDDLE_1494
+#endif
+#define FIDDLE_1494(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstMeshOutputType && op <= kIROp_LastMeshOutputType; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1500
+#undef FIDDLE_1500
+#endif
+#define FIDDLE_1500(...) \
+/* end */
+
+#ifdef FIDDLE_1503
+#undef FIDDLE_1503
+#endif
+#define FIDDLE_1503(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1503
+#undef FIDDLE_1503
+#endif
+#define FIDDLE_1503(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstPointerLikeType && op <= kIROp_LastPointerLikeType; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1506
+#undef FIDDLE_1506
+#endif
+#define FIDDLE_1506(...) \
+/* end */
+
+#ifdef FIDDLE_1509
+#undef FIDDLE_1509
+#endif
+#define FIDDLE_1509(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1509
+#undef FIDDLE_1509
+#endif
+#define FIDDLE_1509(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstParameterGroupType && op <= kIROp_LastParameterGroupType; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1512
+#undef FIDDLE_1512
+#endif
+#define FIDDLE_1512(...) \
+/* end */
+
+#ifdef FIDDLE_1515
+#undef FIDDLE_1515
+#endif
+#define FIDDLE_1515(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1515
+#undef FIDDLE_1515
+#endif
+#define FIDDLE_1515(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstUniformParameterGroupType && op <= kIROp_LastUniformParameterGroupType; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1520
+#undef FIDDLE_1520
+#endif
+#define FIDDLE_1520(...) \
+/* end */
+
+#ifdef FIDDLE_1523
+#undef FIDDLE_1523
+#endif
+#define FIDDLE_1523(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1523
+#undef FIDDLE_1523
+#endif
+#define FIDDLE_1523(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_GLSLShaderStorageBufferType; \
+    } \
+    enum { kOp = kIROp_GLSLShaderStorageBufferType };  \
+    IRType* getValueType() { return (IRType*)getOperand(0); } \
+    IRType* getDataLayout() { return (IRType*)getOperand(1); } \
+/* end */
+
+#ifdef FIDDLE_1526
+#undef FIDDLE_1526
+#endif
+#define FIDDLE_1526(...) \
+/* end */
+
+#ifdef FIDDLE_1529
+#undef FIDDLE_1529
+#endif
+#define FIDDLE_1529(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1529
+#undef FIDDLE_1529
+#endif
+#define FIDDLE_1529(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstArrayTypeBase && op <= kIROp_LastArrayTypeBase; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1570
+#undef FIDDLE_1570
+#endif
+#define FIDDLE_1570(...) \
+/* end */
+
+#ifdef FIDDLE_1573
+#undef FIDDLE_1573
+#endif
+#define FIDDLE_1573(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1573
+#undef FIDDLE_1573
+#endif
+#define FIDDLE_1573(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstDifferentialPairTypeBase && op <= kIROp_LastDifferentialPairTypeBase; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1579
+#undef FIDDLE_1579
+#endif
+#define FIDDLE_1579(...) \
+/* end */
+
+#ifdef FIDDLE_1582
+#undef FIDDLE_1582
+#endif
+#define FIDDLE_1582(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1582
+#undef FIDDLE_1582
+#endif
+#define FIDDLE_1582(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstPtrTypeBase && op <= kIROp_LastPtrTypeBase; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1609
+#undef FIDDLE_1609
+#endif
+#define FIDDLE_1609(...) \
+/* end */
+
+#ifdef FIDDLE_1612
+#undef FIDDLE_1612
+#endif
+#define FIDDLE_1612(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1612
+#undef FIDDLE_1612
+#endif
+#define FIDDLE_1612(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstRawPointerTypeBase && op <= kIROp_LastRawPointerTypeBase; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1622
+#undef FIDDLE_1622
+#endif
+#define FIDDLE_1622(...) \
+/* end */
+
+#ifdef FIDDLE_1625
+#undef FIDDLE_1625
+#endif
+#define FIDDLE_1625(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1625
+#undef FIDDLE_1625
+#endif
+#define FIDDLE_1625(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_FuncType; \
+    } \
+    enum { kOp = kIROp_FuncType };  \
+    IRType* getResultType() { return (IRType*)getOperand(0); } \
+/* end */
+
+#ifdef FIDDLE_1646
+#undef FIDDLE_1646
+#endif
+#define FIDDLE_1646(...) \
+/* end */
+
+#ifdef FIDDLE_1649
+#undef FIDDLE_1649
+#endif
+#define FIDDLE_1649(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1649
+#undef FIDDLE_1649
+#endif
+#define FIDDLE_1649(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_TensorAddressingTensorViewType; \
+    } \
+    enum { kOp = kIROp_TensorAddressingTensorViewType };  \
+    IRInst* getDimension() { return getOperand(0); } \
+    IRInst* getHasDimension() { return getOperand(1); } \
+/* end */
+
+#ifdef FIDDLE_1664
+#undef FIDDLE_1664
+#endif
+#define FIDDLE_1664(...) \
+/* end */
+
+#ifdef FIDDLE_1667
+#undef FIDDLE_1667
+#endif
+#define FIDDLE_1667(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1667
+#undef FIDDLE_1667
+#endif
+#define FIDDLE_1667(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_StructKey; \
+    } \
+    enum { kOp = kIROp_StructKey };  \
+/* end */
+
+#ifdef FIDDLE_1678
+#undef FIDDLE_1678
+#endif
+#define FIDDLE_1678(...) \
+/* end */
+
+#ifdef FIDDLE_1681
+#undef FIDDLE_1681
+#endif
+#define FIDDLE_1681(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1681
+#undef FIDDLE_1681
+#endif
+#define FIDDLE_1681(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_StructField; \
+    } \
+    enum { kOp = kIROp_StructField };  \
+/* end */
+
+#ifdef FIDDLE_1700
+#undef FIDDLE_1700
+#endif
+#define FIDDLE_1700(...) \
+/* end */
+
+#ifdef FIDDLE_1703
+#undef FIDDLE_1703
+#endif
+#define FIDDLE_1703(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1703
+#undef FIDDLE_1703
+#endif
+#define FIDDLE_1703(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_StructType; \
+    } \
+    enum { kOp = kIROp_StructType };  \
+/* end */
+
+#ifdef FIDDLE_1710
+#undef FIDDLE_1710
+#endif
+#define FIDDLE_1710(...) \
+/* end */
+
+#ifdef FIDDLE_1713
+#undef FIDDLE_1713
+#endif
+#define FIDDLE_1713(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1713
+#undef FIDDLE_1713
+#endif
+#define FIDDLE_1713(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_ClassType; \
+    } \
+    enum { kOp = kIROp_ClassType };  \
+/* end */
+
+#ifdef FIDDLE_1720
+#undef FIDDLE_1720
+#endif
+#define FIDDLE_1720(...) \
+/* end */
+
+#ifdef FIDDLE_1723
+#undef FIDDLE_1723
+#endif
+#define FIDDLE_1723(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1723
+#undef FIDDLE_1723
+#endif
+#define FIDDLE_1723(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_ThisType; \
+    } \
+    enum { kOp = kIROp_ThisType };  \
+    IRType* getInterfaceType() { return (IRType*)getOperand(0); } \
+/* end */
+
+#ifdef FIDDLE_1728
+#undef FIDDLE_1728
+#endif
+#define FIDDLE_1728(...) \
+/* end */
+
+#ifdef FIDDLE_1731
+#undef FIDDLE_1731
+#endif
+#define FIDDLE_1731(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1731
+#undef FIDDLE_1731
+#endif
+#define FIDDLE_1731(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_ThisTypeWitness; \
+    } \
+    enum { kOp = kIROp_ThisTypeWitness };  \
+    IRInst* getType() { return getOperand(0); } \
+/* end */
+
+#ifdef FIDDLE_1736
+#undef FIDDLE_1736
+#endif
+#define FIDDLE_1736(...) \
+/* end */
+
+#ifdef FIDDLE_1739
+#undef FIDDLE_1739
+#endif
+#define FIDDLE_1739(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1739
+#undef FIDDLE_1739
+#endif
+#define FIDDLE_1739(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_InterfaceRequirementEntry; \
+    } \
+    enum { kOp = kIROp_InterfaceRequirementEntry };  \
+    IRInst* getRequirementKey() { return getOperand(0); } \
+    IRInst* getRequirementVal() { return getOperand(1); } \
+/* end */
+
+#ifdef FIDDLE_1744
+#undef FIDDLE_1744
+#endif
+#define FIDDLE_1744(...) \
+/* end */
+
+#ifdef FIDDLE_1747
+#undef FIDDLE_1747
+#endif
+#define FIDDLE_1747(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1747
+#undef FIDDLE_1747
+#endif
+#define FIDDLE_1747(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_InterfaceType; \
+    } \
+    enum { kOp = kIROp_InterfaceType };  \
+/* end */
+
+#ifdef FIDDLE_1752
+#undef FIDDLE_1752
+#endif
+#define FIDDLE_1752(...) \
+/* end */
+
+#ifdef FIDDLE_1755
+#undef FIDDLE_1755
+#endif
+#define FIDDLE_1755(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1755
+#undef FIDDLE_1755
+#endif
+#define FIDDLE_1755(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_ConjunctionType; \
+    } \
+    enum { kOp = kIROp_ConjunctionType };  \
+/* end */
+
+#ifdef FIDDLE_1763
+#undef FIDDLE_1763
+#endif
+#define FIDDLE_1763(...) \
+/* end */
+
+#ifdef FIDDLE_1766
+#undef FIDDLE_1766
+#endif
+#define FIDDLE_1766(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1766
+#undef FIDDLE_1766
+#endif
+#define FIDDLE_1766(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_IndexedFieldKey; \
+    } \
+    enum { kOp = kIROp_IndexedFieldKey };  \
+    IRInst* getBaseType() { return getOperand(0); } \
+    IRInst* getIndex() { return getOperand(1); } \
+/* end */
+
+#ifdef FIDDLE_1771
+#undef FIDDLE_1771
+#endif
+#define FIDDLE_1771(...) \
+/* end */
+
+#ifdef FIDDLE_1774
+#undef FIDDLE_1774
+#endif
+#define FIDDLE_1774(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1774
+#undef FIDDLE_1774
+#endif
+#define FIDDLE_1774(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_ExpandTypeOrVal; \
+    } \
+    enum { kOp = kIROp_ExpandTypeOrVal };  \
+    IRInst* getType() { return getOperand(0); } \
+/* end */
+
+#ifdef FIDDLE_1780
+#undef FIDDLE_1780
+#endif
+#define FIDDLE_1780(...) \
+/* end */
+
+#ifdef FIDDLE_1783
+#undef FIDDLE_1783
+#endif
+#define FIDDLE_1783(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1783
+#undef FIDDLE_1783
+#endif
+#define FIDDLE_1783(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstWitnessTableTypeBase && op <= kIROp_LastWitnessTableTypeBase; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1787
+#undef FIDDLE_1787
+#endif
+#define FIDDLE_1787(...) \
+/* end */
+
+#ifdef FIDDLE_1790
+#undef FIDDLE_1790
+#endif
+#define FIDDLE_1790(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1790
+#undef FIDDLE_1790
+#endif
+#define FIDDLE_1790(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_WitnessTableType; \
+    } \
+    enum { kOp = kIROp_WitnessTableType };  \
+    IRType* getBaseType() { return (IRType*)getOperand(0); } \
+/* end */
+
+#ifdef FIDDLE_1793
+#undef FIDDLE_1793
+#endif
+#define FIDDLE_1793(...) \
+/* end */
+
+#ifdef FIDDLE_1796
+#undef FIDDLE_1796
+#endif
+#define FIDDLE_1796(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1796
+#undef FIDDLE_1796
+#endif
+#define FIDDLE_1796(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstBindExistentialsTypeBase && op <= kIROp_LastBindExistentialsTypeBase; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1804
+#undef FIDDLE_1804
+#endif
+#define FIDDLE_1804(...) \
+/* end */
+
+#ifdef FIDDLE_1807
+#undef FIDDLE_1807
+#endif
+#define FIDDLE_1807(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1807
+#undef FIDDLE_1807
+#endif
+#define FIDDLE_1807(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_BoundInterfaceType; \
+    } \
+    enum { kOp = kIROp_BoundInterfaceType };  \
+/* end */
+
+#ifdef FIDDLE_1817
+#undef FIDDLE_1817
+#endif
+#define FIDDLE_1817(...) \
+/* end */
+
+#ifdef FIDDLE_1820
+#undef FIDDLE_1820
+#endif
+#define FIDDLE_1820(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1820
+#undef FIDDLE_1820
+#endif
+#define FIDDLE_1820(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstGlobalValueWithCode && op <= kIROp_LastGlobalValueWithCode; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1829
+#undef FIDDLE_1829
+#endif
+#define FIDDLE_1829(...) \
+/* end */
+
+#ifdef FIDDLE_1832
+#undef FIDDLE_1832
+#endif
+#define FIDDLE_1832(...) \
+/* end */
+
+/*
+baseInst() 
+*/
+#ifdef FIDDLE_1832
+#undef FIDDLE_1832
+#endif
+#define FIDDLE_1832(...) \
+static bool isaImpl(IROp opIn) \
+    { \
+        const int op = (kIROpMask_OpMask & opIn); \
+        return op >= kIROp_FirstGlobalValueWithParams && op <= kIROp_LastGlobalValueWithParams; \
+    } \
+/* end */
+
+#ifdef FIDDLE_1846
+#undef FIDDLE_1846
+#endif
+#define FIDDLE_1846(...) \
+/* end */
+
+#ifdef FIDDLE_1849
+#undef FIDDLE_1849
+#endif
+#define FIDDLE_1849(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1849
+#undef FIDDLE_1849
+#endif
+#define FIDDLE_1849(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_Func; \
+    } \
+    enum { kOp = kIROp_Func };  \
+/* end */
+
+#ifdef FIDDLE_1914
+#undef FIDDLE_1914
+#endif
+#define FIDDLE_1914(...) \
+/* end */
+
+#ifdef FIDDLE_1917
+#undef FIDDLE_1917
+#endif
+#define FIDDLE_1917(...) \
+/* end */
+
+/*
+leafInst() 
+*/
+#ifdef FIDDLE_1917
+#undef FIDDLE_1917
+#endif
+#define FIDDLE_1917(...) \
+static bool isaImpl(IROp op) \
+    { \
+        return (kIROpMask_OpMask & op) == kIROp_ModuleInst; \
+    } \
+    enum { kOp = kIROp_ModuleInst };  \
+/* end */
+
+#ifdef FIDDLE_2067
+#undef FIDDLE_2067
+#endif
+#define FIDDLE_2067(...) \
+/* end */
+
+#ifdef FIDDLE_2070
+#undef FIDDLE_2070
+#endif
+#define FIDDLE_2070(...) \
+private: typedef RefObject Super; \
+public: \
+/* end */
+
+#ifdef FIDDLE_2205
+#undef FIDDLE_2205
+#endif
+#define FIDDLE_2205(...) \
+/* end */
+
+#ifdef FIDDLE_2208
+#undef FIDDLE_2208
+#endif
+#define FIDDLE_2208(...) \
+/* end */
+
+#ifdef FIDDLE_2211
+#undef FIDDLE_2211
+#endif
+#define FIDDLE_2211(...) \
+/* end */
+
+
+#endif
+// END FIDDLE SCRAPER OUTPUT
+
+// END OF FIDDLE-GENERATED FILE

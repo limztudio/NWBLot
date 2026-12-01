@@ -1,0 +1,5 @@
+package: spirv_tools
+version: commit 2acb87f86d69
+updated_utc: 2026-12-01
+source: https://github.com/KhronosGroup/SPIRV-Tools
+notes: Static SPIRV-Tools core, validator (val/), optimizer (opt/), and linker (link/) lifted out of Slang v2026.10.2 (external/spirv-tools + external/spirv-tools-generated) to top-level 3rd_parties/spirv_tools. Consumes nwb::spirv_headers; mimalloc disabled. Includes pre-generated .inc/.h tables under generated/. Win32 builds define SPIRV_WINDOWS, _CRT_SECURE_NO_WARNINGS, _SCL_SECURE_NO_WARNINGS, NOMINMAX, WIN32_LEAN_AND_MEAN with COFF bigobj support. Unity build enabled with SKIP_UNITY_BUILD_INCLUSION on 9 colliding upstream sources.

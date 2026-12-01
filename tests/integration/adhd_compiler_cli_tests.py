@@ -725,13 +725,10 @@ def check_asset_cook_roles(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
 def find_slangc(compiler: pathlib.Path) -> pathlib.Path | None:
     exe_name = "slangc.exe" if sys.platform == "win32" else "slangc"
+    same_dir = compiler.resolve().parent / exe_name
+    if same_dir.is_file():
+        return same_dir
     for ancestor in compiler.resolve().parents:
-        direct = ancestor / "__cmake" / "slang" / exe_name
-        if direct.is_file():
-            return direct
-        pkg = ancestor / "__cmake" / "slangpkg" / "bin" / exe_name
-        if pkg.is_file():
-            return pkg
         sibling = ancestor / "slang" / exe_name
         if sibling.is_file():
             return sibling

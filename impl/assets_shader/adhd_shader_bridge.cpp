@@ -230,6 +230,10 @@ AStringView AdhdShaderCompilerVersionTag()noexcept{
     return AStringView(NWB_ADHD_COMPILER_VERSION);
 }
 
+AStringView ConfiguredSlangExecutable()noexcept{
+    return AStringView(NWB_SLANGC_EXECUTABLE);
+}
+
 b8 ExtractAdhdShaderMetadataViews(
     const TStringView sourcePathText,
     const TStringView repoRootText,

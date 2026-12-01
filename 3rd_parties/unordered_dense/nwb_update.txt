@@ -1,0 +1,5 @@
+package: unordered_dense
+version: 4.5.0 (commit 73f3cbb237e84d483afafc743f1f14ec53e12314)
+updated_utc: 2026-12-01
+source: https://github.com/martinus/unordered_dense
+notes: Header-only hash container library lifted out of Slang v2026.10.2 (external/unordered_dense) to top-level 3rd_parties/unordered_dense per NWBLot packaging policy. Registered as nwb::unordered_dense via nwb_declare_vendor_headers.

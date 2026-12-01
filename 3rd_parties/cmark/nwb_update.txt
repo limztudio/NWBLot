@@ -1,0 +1,5 @@
+package: cmark
+version: cmark-gfm swift fork (commit 924936d0427c)
+updated_utc: 2026-12-01
+source: https://github.com/swiftlang/swift-cmark
+notes: Static CommonMark/GFM library lifted out of Slang v2026.10.2 (external/cmark) to top-level 3rd_parties/cmark. Combines src and extensions into static target nwb::cmark with CMARK_GFM_STATIC_DEFINE, static single-threaded src/config.h (CMARK_THREADING=0), and Win32 _CRT_SECURE_NO_WARNINGS. CLI executable omitted. Unity build enabled with SKIP_UNITY_BUILD_INCLUSION on 4 colliding upstream sources.

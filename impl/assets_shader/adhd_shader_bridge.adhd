@@ -29,6 +29,9 @@ extern class AdhdExtractedShaderEntry{
 [cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::AdhdShaderCompilerVersionTag")]
 extern StringView AdhdShaderCompilerVersionTag();
 
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ConfiguredSlangExecutable")]
+extern StringView ConfiguredSlangExecutable();
+
 [cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ExtractAdhdShaderMetadata")]
 extern b8 ExtractAdhdShaderMetadata(
     in Path sourcePath,

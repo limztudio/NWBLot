@@ -52,6 +52,7 @@ public:
 
 
 [[nodiscard]] AStringView AdhdShaderCompilerVersionTag()noexcept;
+[[nodiscard]] AStringView ConfiguredSlangExecutable()noexcept;
 
 [[nodiscard]] b8 ExtractAdhdShaderMetadataViews(
     TStringView sourcePathText,

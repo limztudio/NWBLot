@@ -1,0 +1,5623 @@
+// GENERATED CODE; DO NOT EDIT
+//
+// input file: slang-ast-modifier.h
+
+// BEGIN FIDDLE SCRAPER OUTPUT
+#ifndef SLANG_AST_MODIFIER_H_INCLUDED
+#define SLANG_AST_MODIFIER_H_INCLUDED 1
+#ifdef FIDDLE
+#undef FIDDLE
+#undef FIDDLEX
+#undef FIDDLEY
+#endif
+#define FIDDLEY(ARG) FIDDLE_##ARG
+#define FIDDLEX(ARG) FIDDLEY(ARG)
+#define FIDDLE FIDDLEX(__LINE__)
+#ifdef FIDDLE_10
+#undef FIDDLE_10
+#endif
+#define FIDDLE_10(...) \
+/* end */
+
+#ifdef FIDDLE_18
+#undef FIDDLE_18
+#endif
+#define FIDDLE_18(...) \
+/* end */
+
+#ifdef FIDDLE_21
+#undef FIDDLE_21
+#endif
+#define FIDDLE_21(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::InModifier; \
+public: InModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_24
+#undef FIDDLE_24
+#endif
+#define FIDDLE_24(...) \
+/* end */
+
+#ifdef FIDDLE_27
+#undef FIDDLE_27
+#endif
+#define FIDDLE_27(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::OutModifier; \
+public: OutModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_30
+#undef FIDDLE_30
+#endif
+#define FIDDLE_30(...) \
+/* end */
+
+#ifdef FIDDLE_33
+#undef FIDDLE_33
+#endif
+#define FIDDLE_33(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ConstModifier; \
+public: ConstModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_36
+#undef FIDDLE_36
+#endif
+#define FIDDLE_36(...) \
+/* end */
+
+#ifdef FIDDLE_39
+#undef FIDDLE_39
+#endif
+#define FIDDLE_39(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::BuiltinModifier; \
+public: BuiltinModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_42
+#undef FIDDLE_42
+#endif
+#define FIDDLE_42(...) \
+/* end */
+
+#ifdef FIDDLE_45
+#undef FIDDLE_45
+#endif
+#define FIDDLE_45(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::InlineModifier; \
+public: InlineModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_48
+#undef FIDDLE_48
+#endif
+#define FIDDLE_48(...) \
+/* end */
+
+#ifdef FIDDLE_51
+#undef FIDDLE_51
+#endif
+#define FIDDLE_51(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::VisibilityModifier; \
+protected: VisibilityModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_54
+#undef FIDDLE_54
+#endif
+#define FIDDLE_54(...) \
+/* end */
+
+#ifdef FIDDLE_57
+#undef FIDDLE_57
+#endif
+#define FIDDLE_57(...) \
+private: typedef VisibilityModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::PublicModifier; \
+public: PublicModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_60
+#undef FIDDLE_60
+#endif
+#define FIDDLE_60(...) \
+/* end */
+
+#ifdef FIDDLE_63
+#undef FIDDLE_63
+#endif
+#define FIDDLE_63(...) \
+private: typedef VisibilityModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::PrivateModifier; \
+public: PrivateModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_66
+#undef FIDDLE_66
+#endif
+#define FIDDLE_66(...) \
+/* end */
+
+#ifdef FIDDLE_69
+#undef FIDDLE_69
+#endif
+#define FIDDLE_69(...) \
+private: typedef VisibilityModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::InternalModifier; \
+public: InternalModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_72
+#undef FIDDLE_72
+#endif
+#define FIDDLE_72(...) \
+/* end */
+
+#ifdef FIDDLE_75
+#undef FIDDLE_75
+#endif
+#define FIDDLE_75(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::OverrideModifier; \
+public: OverrideModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_79
+#undef FIDDLE_79
+#endif
+#define FIDDLE_79(...) \
+/* end */
+
+#ifdef FIDDLE_82
+#undef FIDDLE_82
+#endif
+#define FIDDLE_82(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::IsOverridingModifier; \
+public: IsOverridingModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_84
+#undef FIDDLE_84
+#endif
+#define FIDDLE_84(...) \
+/* end */
+
+#ifdef FIDDLE_87
+#undef FIDDLE_87
+#endif
+#define FIDDLE_87(...) \
+/* end */
+
+#ifdef FIDDLE_90
+#undef FIDDLE_90
+#endif
+#define FIDDLE_90(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RequireModifier; \
+public: RequireModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_93
+#undef FIDDLE_93
+#endif
+#define FIDDLE_93(...) \
+/* end */
+
+#ifdef FIDDLE_96
+#undef FIDDLE_96
+#endif
+#define FIDDLE_96(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ParamModifier; \
+public: ParamModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_99
+#undef FIDDLE_99
+#endif
+#define FIDDLE_99(...) \
+/* end */
+
+#ifdef FIDDLE_102
+#undef FIDDLE_102
+#endif
+#define FIDDLE_102(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ExternModifier; \
+public: ExternModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_105
+#undef FIDDLE_105
+#endif
+#define FIDDLE_105(...) \
+/* end */
+
+#ifdef FIDDLE_108
+#undef FIDDLE_108
+#endif
+#define FIDDLE_108(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::DynModifier; \
+public: DynModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_111
+#undef FIDDLE_111
+#endif
+#define FIDDLE_111(...) \
+/* end */
+
+#ifdef FIDDLE_114
+#undef FIDDLE_114
+#endif
+#define FIDDLE_114(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLExportModifier; \
+public: HLSLExportModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_117
+#undef FIDDLE_117
+#endif
+#define FIDDLE_117(...) \
+/* end */
+
+#ifdef FIDDLE_120
+#undef FIDDLE_120
+#endif
+#define FIDDLE_120(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::TransparentModifier; \
+public: TransparentModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_123
+#undef FIDDLE_123
+#endif
+#define FIDDLE_123(...) \
+/* end */
+
+#ifdef FIDDLE_126
+#undef FIDDLE_126
+#endif
+#define FIDDLE_126(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::FromCoreModuleModifier; \
+public: FromCoreModuleModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_129
+#undef FIDDLE_129
+#endif
+#define FIDDLE_129(...) \
+/* end */
+
+#ifdef FIDDLE_132
+#undef FIDDLE_132
+#endif
+#define FIDDLE_132(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::PrefixModifier; \
+public: PrefixModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_135
+#undef FIDDLE_135
+#endif
+#define FIDDLE_135(...) \
+/* end */
+
+#ifdef FIDDLE_138
+#undef FIDDLE_138
+#endif
+#define FIDDLE_138(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::PostfixModifier; \
+public: PostfixModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_141
+#undef FIDDLE_141
+#endif
+#define FIDDLE_141(...) \
+/* end */
+
+#ifdef FIDDLE_144
+#undef FIDDLE_144
+#endif
+#define FIDDLE_144(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ExportedModifier; \
+public: ExportedModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_147
+#undef FIDDLE_147
+#endif
+#define FIDDLE_147(...) \
+/* end */
+
+#ifdef FIDDLE_150
+#undef FIDDLE_150
+#endif
+#define FIDDLE_150(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ConstExprModifier; \
+public: ConstExprModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_153
+#undef FIDDLE_153
+#endif
+#define FIDDLE_153(...) \
+/* end */
+
+#ifdef FIDDLE_156
+#undef FIDDLE_156
+#endif
+#define FIDDLE_156(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ExternCppModifier; \
+public: ExternCppModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_159
+#undef FIDDLE_159
+#endif
+#define FIDDLE_159(...) \
+/* end */
+
+#ifdef FIDDLE_162
+#undef FIDDLE_162
+#endif
+#define FIDDLE_162(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLPrecisionModifier; \
+public: GLSLPrecisionModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_165
+#undef FIDDLE_165
+#endif
+#define FIDDLE_165(...) \
+/* end */
+
+#ifdef FIDDLE_168
+#undef FIDDLE_168
+#endif
+#define FIDDLE_168(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLModuleModifier; \
+public: GLSLModuleModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_172
+#undef FIDDLE_172
+#endif
+#define FIDDLE_172(...) \
+/* end */
+
+#ifdef FIDDLE_175
+#undef FIDDLE_175
+#endif
+#define FIDDLE_175(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ToBeSynthesizedModifier; \
+public: ToBeSynthesizedModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_179
+#undef FIDDLE_179
+#endif
+#define FIDDLE_179(...) \
+/* end */
+
+#ifdef FIDDLE_182
+#undef FIDDLE_182
+#endif
+#define FIDDLE_182(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::SynthesizedModifier; \
+public: SynthesizedModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_183
+#undef FIDDLE_183
+#endif
+#define FIDDLE_183(...) \
+/* end */
+
+#ifdef FIDDLE_184
+#undef FIDDLE_184
+#endif
+#define FIDDLE_184(...) \
+/* end */
+
+#ifdef FIDDLE_189
+#undef FIDDLE_189
+#endif
+#define FIDDLE_189(...) \
+/* end */
+
+#ifdef FIDDLE_192
+#undef FIDDLE_192
+#endif
+#define FIDDLE_192(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::SynthesizedStaticLambdaFuncModifier; \
+public: SynthesizedStaticLambdaFuncModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_195
+#undef FIDDLE_195
+#endif
+#define FIDDLE_195(...) \
+/* end */
+
+#ifdef FIDDLE_198
+#undef FIDDLE_198
+#endif
+#define FIDDLE_198(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ExplicitlyDeclaredCapabilityModifier; \
+public: ExplicitlyDeclaredCapabilityModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_199
+#undef FIDDLE_199
+#endif
+#define FIDDLE_199(...) \
+/* end */
+
+#ifdef FIDDLE_203
+#undef FIDDLE_203
+#endif
+#define FIDDLE_203(...) \
+/* end */
+
+#ifdef FIDDLE_206
+#undef FIDDLE_206
+#endif
+#define FIDDLE_206(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::LocalTempVarModifier; \
+public: LocalTempVarModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_213
+#undef FIDDLE_213
+#endif
+#define FIDDLE_213(...) \
+/* end */
+
+#ifdef FIDDLE_216
+#undef FIDDLE_216
+#endif
+#define FIDDLE_216(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ExistentialOpenedOnVarModifier; \
+public: ExistentialOpenedOnVarModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_222
+#undef FIDDLE_222
+#endif
+#define FIDDLE_222(...) \
+/* end */
+
+#ifdef FIDDLE_225
+#undef FIDDLE_225
+#endif
+#define FIDDLE_225(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::VarReassignedModifier; \
+public: VarReassignedModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_230
+#undef FIDDLE_230
+#endif
+#define FIDDLE_230(...) \
+/* end */
+
+#ifdef FIDDLE_233
+#undef FIDDLE_233
+#endif
+#define FIDDLE_233(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ExtensionExternVarModifier; \
+public: ExtensionExternVarModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_234
+#undef FIDDLE_234
+#endif
+#define FIDDLE_234(...) \
+/* end */
+
+#ifdef FIDDLE_239
+#undef FIDDLE_239
+#endif
+#define FIDDLE_239(...) \
+/* end */
+
+#ifdef FIDDLE_242
+#undef FIDDLE_242
+#endif
+#define FIDDLE_242(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ActualGlobalModifier; \
+public: ActualGlobalModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_247
+#undef FIDDLE_247
+#endif
+#define FIDDLE_247(...) \
+/* end */
+
+#ifdef FIDDLE_250
+#undef FIDDLE_250
+#endif
+#define FIDDLE_250(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::IgnoreForLookupModifier; \
+public: IgnoreForLookupModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_254
+#undef FIDDLE_254
+#endif
+#define FIDDLE_254(...) \
+/* end */
+
+#ifdef FIDDLE_257
+#undef FIDDLE_257
+#endif
+#define FIDDLE_257(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::OptionalConstraintModifier; \
+public: OptionalConstraintModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_264
+#undef FIDDLE_264
+#endif
+#define FIDDLE_264(...) \
+/* end */
+
+#ifdef FIDDLE_267
+#undef FIDDLE_267
+#endif
+#define FIDDLE_267(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::IntrinsicOpModifier; \
+public: IntrinsicOpModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_273
+#undef FIDDLE_273
+#endif
+#define FIDDLE_273(...) \
+/* end */
+
+#ifdef FIDDLE_278
+#undef FIDDLE_278
+#endif
+#define FIDDLE_278(...) \
+/* end */
+
+#ifdef FIDDLE_281
+#undef FIDDLE_281
+#endif
+#define FIDDLE_281(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::TargetIntrinsicModifier; \
+public: TargetIntrinsicModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_284
+#undef FIDDLE_284
+#endif
+#define FIDDLE_284(...) \
+/* end */
+
+#ifdef FIDDLE_289
+#undef FIDDLE_289
+#endif
+#define FIDDLE_289(...) \
+/* end */
+
+#ifdef FIDDLE_295
+#undef FIDDLE_295
+#endif
+#define FIDDLE_295(...) \
+/* end */
+
+#ifdef FIDDLE_301
+#undef FIDDLE_301
+#endif
+#define FIDDLE_301(...) \
+/* end */
+
+#ifdef FIDDLE_304
+#undef FIDDLE_304
+#endif
+#define FIDDLE_304(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::SpecializedForTargetModifier; \
+public: SpecializedForTargetModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_307
+#undef FIDDLE_307
+#endif
+#define FIDDLE_307(...) \
+/* end */
+
+#ifdef FIDDLE_312
+#undef FIDDLE_312
+#endif
+#define FIDDLE_312(...) \
+/* end */
+
+#ifdef FIDDLE_315
+#undef FIDDLE_315
+#endif
+#define FIDDLE_315(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RequiredGLSLExtensionModifier; \
+public: RequiredGLSLExtensionModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_316
+#undef FIDDLE_316
+#endif
+#define FIDDLE_316(...) \
+/* end */
+
+#ifdef FIDDLE_321
+#undef FIDDLE_321
+#endif
+#define FIDDLE_321(...) \
+/* end */
+
+#ifdef FIDDLE_324
+#undef FIDDLE_324
+#endif
+#define FIDDLE_324(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RequiredGLSLVersionModifier; \
+public: RequiredGLSLVersionModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_325
+#undef FIDDLE_325
+#endif
+#define FIDDLE_325(...) \
+/* end */
+
+#ifdef FIDDLE_331
+#undef FIDDLE_331
+#endif
+#define FIDDLE_331(...) \
+/* end */
+
+#ifdef FIDDLE_334
+#undef FIDDLE_334
+#endif
+#define FIDDLE_334(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RequiredSPIRVVersionModifier; \
+public: RequiredSPIRVVersionModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_335
+#undef FIDDLE_335
+#endif
+#define FIDDLE_335(...) \
+/* end */
+
+#ifdef FIDDLE_340
+#undef FIDDLE_340
+#endif
+#define FIDDLE_340(...) \
+/* end */
+
+#ifdef FIDDLE_343
+#undef FIDDLE_343
+#endif
+#define FIDDLE_343(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RequiredWGSLExtensionModifier; \
+public: RequiredWGSLExtensionModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_344
+#undef FIDDLE_344
+#endif
+#define FIDDLE_344(...) \
+/* end */
+
+#ifdef FIDDLE_349
+#undef FIDDLE_349
+#endif
+#define FIDDLE_349(...) \
+/* end */
+
+#ifdef FIDDLE_352
+#undef FIDDLE_352
+#endif
+#define FIDDLE_352(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RequiredCUDASMVersionModifier; \
+public: RequiredCUDASMVersionModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_353
+#undef FIDDLE_353
+#endif
+#define FIDDLE_353(...) \
+/* end */
+
+#ifdef FIDDLE_356
+#undef FIDDLE_356
+#endif
+#define FIDDLE_356(...) \
+/* end */
+
+#ifdef FIDDLE_359
+#undef FIDDLE_359
+#endif
+#define FIDDLE_359(...) \
+private: typedef OutModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::InOutModifier; \
+public: InOutModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_364
+#undef FIDDLE_364
+#endif
+#define FIDDLE_364(...) \
+/* end */
+
+#ifdef FIDDLE_367
+#undef FIDDLE_367
+#endif
+#define FIDDLE_367(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RefModifier; \
+public: RefModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_371
+#undef FIDDLE_371
+#endif
+#define FIDDLE_371(...) \
+/* end */
+
+#ifdef FIDDLE_374
+#undef FIDDLE_374
+#endif
+#define FIDDLE_374(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::BorrowModifier; \
+public: BorrowModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_391
+#undef FIDDLE_391
+#endif
+#define FIDDLE_391(...) \
+/* end */
+
+#ifdef FIDDLE_394
+#undef FIDDLE_394
+#endif
+#define FIDDLE_394(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::SharedModifiers; \
+public: SharedModifiers() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_398
+#undef FIDDLE_398
+#endif
+#define FIDDLE_398(...) \
+/* end */
+
+#ifdef FIDDLE_401
+#undef FIDDLE_401
+#endif
+#define FIDDLE_401(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLLayoutModifierGroupMarker; \
+protected: GLSLLayoutModifierGroupMarker() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_404
+#undef FIDDLE_404
+#endif
+#define FIDDLE_404(...) \
+/* end */
+
+#ifdef FIDDLE_407
+#undef FIDDLE_407
+#endif
+#define FIDDLE_407(...) \
+private: typedef GLSLLayoutModifierGroupMarker Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLLayoutModifierGroupBegin; \
+public: GLSLLayoutModifierGroupBegin() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_410
+#undef FIDDLE_410
+#endif
+#define FIDDLE_410(...) \
+/* end */
+
+#ifdef FIDDLE_413
+#undef FIDDLE_413
+#endif
+#define FIDDLE_413(...) \
+private: typedef GLSLLayoutModifierGroupMarker Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLLayoutModifierGroupEnd; \
+public: GLSLLayoutModifierGroupEnd() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_416
+#undef FIDDLE_416
+#endif
+#define FIDDLE_416(...) \
+/* end */
+
+#ifdef FIDDLE_419
+#undef FIDDLE_419
+#endif
+#define FIDDLE_419(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLUnparsedLayoutModifier; \
+public: GLSLUnparsedLayoutModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_422
+#undef FIDDLE_422
+#endif
+#define FIDDLE_422(...) \
+/* end */
+
+#ifdef FIDDLE_425
+#undef FIDDLE_425
+#endif
+#define FIDDLE_425(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLBufferDataLayoutModifier; \
+public: GLSLBufferDataLayoutModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_428
+#undef FIDDLE_428
+#endif
+#define FIDDLE_428(...) \
+/* end */
+
+#ifdef FIDDLE_431
+#undef FIDDLE_431
+#endif
+#define FIDDLE_431(...) \
+private: typedef GLSLBufferDataLayoutModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLStd140Modifier; \
+public: GLSLStd140Modifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_434
+#undef FIDDLE_434
+#endif
+#define FIDDLE_434(...) \
+/* end */
+
+#ifdef FIDDLE_437
+#undef FIDDLE_437
+#endif
+#define FIDDLE_437(...) \
+private: typedef GLSLBufferDataLayoutModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLStd430Modifier; \
+public: GLSLStd430Modifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_440
+#undef FIDDLE_440
+#endif
+#define FIDDLE_440(...) \
+/* end */
+
+#ifdef FIDDLE_443
+#undef FIDDLE_443
+#endif
+#define FIDDLE_443(...) \
+private: typedef GLSLBufferDataLayoutModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLScalarModifier; \
+public: GLSLScalarModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_448
+#undef FIDDLE_448
+#endif
+#define FIDDLE_448(...) \
+/* end */
+
+#ifdef FIDDLE_451
+#undef FIDDLE_451
+#endif
+#define FIDDLE_451(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::SimpleModifier; \
+public: SimpleModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_457
+#undef FIDDLE_457
+#endif
+#define FIDDLE_457(...) \
+/* end */
+
+#ifdef FIDDLE_460
+#undef FIDDLE_460
+#endif
+#define FIDDLE_460(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ImplicitParameterGroupVariableModifier; \
+public: ImplicitParameterGroupVariableModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_466
+#undef FIDDLE_466
+#endif
+#define FIDDLE_466(...) \
+/* end */
+
+#ifdef FIDDLE_469
+#undef FIDDLE_469
+#endif
+#define FIDDLE_469(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ImplicitParameterGroupElementTypeModifier; \
+public: ImplicitParameterGroupElementTypeModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_474
+#undef FIDDLE_474
+#endif
+#define FIDDLE_474(...) \
+/* end */
+
+#ifdef FIDDLE_477
+#undef FIDDLE_477
+#endif
+#define FIDDLE_477(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLSemantic; \
+protected: HLSLSemantic() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_478
+#undef FIDDLE_478
+#endif
+#define FIDDLE_478(...) \
+/* end */
+
+#ifdef FIDDLE_482
+#undef FIDDLE_482
+#endif
+#define FIDDLE_482(...) \
+/* end */
+
+#ifdef FIDDLE_485
+#undef FIDDLE_485
+#endif
+#define FIDDLE_485(...) \
+private: typedef HLSLSemantic Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLLayoutSemantic; \
+public: HLSLLayoutSemantic() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_486
+#undef FIDDLE_486
+#endif
+#define FIDDLE_486(...) \
+/* end */
+
+#ifdef FIDDLE_487
+#undef FIDDLE_487
+#endif
+#define FIDDLE_487(...) \
+/* end */
+
+#ifdef FIDDLE_491
+#undef FIDDLE_491
+#endif
+#define FIDDLE_491(...) \
+/* end */
+
+#ifdef FIDDLE_494
+#undef FIDDLE_494
+#endif
+#define FIDDLE_494(...) \
+private: typedef HLSLLayoutSemantic Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLRegisterSemantic; \
+public: HLSLRegisterSemantic() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_495
+#undef FIDDLE_495
+#endif
+#define FIDDLE_495(...) \
+/* end */
+
+#ifdef FIDDLE_499
+#undef FIDDLE_499
+#endif
+#define FIDDLE_499(...) \
+/* end */
+
+#ifdef FIDDLE_502
+#undef FIDDLE_502
+#endif
+#define FIDDLE_502(...) \
+private: typedef HLSLLayoutSemantic Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLPackOffsetSemantic; \
+public: HLSLPackOffsetSemantic() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_503
+#undef FIDDLE_503
+#endif
+#define FIDDLE_503(...) \
+/* end */
+
+#ifdef FIDDLE_508
+#undef FIDDLE_508
+#endif
+#define FIDDLE_508(...) \
+/* end */
+
+#ifdef FIDDLE_511
+#undef FIDDLE_511
+#endif
+#define FIDDLE_511(...) \
+private: typedef HLSLSemantic Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLSimpleSemantic; \
+public: HLSLSimpleSemantic() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_515
+#undef FIDDLE_515
+#endif
+#define FIDDLE_515(...) \
+/* end */
+
+#ifdef FIDDLE_518
+#undef FIDDLE_518
+#endif
+#define FIDDLE_518(...) \
+private: typedef HLSLSemantic Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RayPayloadAccessSemantic; \
+public: RayPayloadAccessSemantic() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_519
+#undef FIDDLE_519
+#endif
+#define FIDDLE_519(...) \
+/* end */
+
+#ifdef FIDDLE_522
+#undef FIDDLE_522
+#endif
+#define FIDDLE_522(...) \
+/* end */
+
+#ifdef FIDDLE_525
+#undef FIDDLE_525
+#endif
+#define FIDDLE_525(...) \
+private: typedef RayPayloadAccessSemantic Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RayPayloadReadSemantic; \
+public: RayPayloadReadSemantic() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_528
+#undef FIDDLE_528
+#endif
+#define FIDDLE_528(...) \
+/* end */
+
+#ifdef FIDDLE_531
+#undef FIDDLE_531
+#endif
+#define FIDDLE_531(...) \
+private: typedef RayPayloadAccessSemantic Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RayPayloadWriteSemantic; \
+public: RayPayloadWriteSemantic() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_539
+#undef FIDDLE_539
+#endif
+#define FIDDLE_539(...) \
+/* end */
+
+#ifdef FIDDLE_542
+#undef FIDDLE_542
+#endif
+#define FIDDLE_542(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLPreprocessorDirective; \
+public: GLSLPreprocessorDirective() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_547
+#undef FIDDLE_547
+#endif
+#define FIDDLE_547(...) \
+/* end */
+
+#ifdef FIDDLE_550
+#undef FIDDLE_550
+#endif
+#define FIDDLE_550(...) \
+private: typedef GLSLPreprocessorDirective Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLVersionDirective; \
+public: GLSLVersionDirective() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_552
+#undef FIDDLE_552
+#endif
+#define FIDDLE_552(...) \
+/* end */
+
+#ifdef FIDDLE_555
+#undef FIDDLE_555
+#endif
+#define FIDDLE_555(...) \
+/* end */
+
+#ifdef FIDDLE_559
+#undef FIDDLE_559
+#endif
+#define FIDDLE_559(...) \
+/* end */
+
+#ifdef FIDDLE_562
+#undef FIDDLE_562
+#endif
+#define FIDDLE_562(...) \
+private: typedef GLSLPreprocessorDirective Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLExtensionDirective; \
+public: GLSLExtensionDirective() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_564
+#undef FIDDLE_564
+#endif
+#define FIDDLE_564(...) \
+/* end */
+
+#ifdef FIDDLE_567
+#undef FIDDLE_567
+#endif
+#define FIDDLE_567(...) \
+/* end */
+
+#ifdef FIDDLE_570
+#undef FIDDLE_570
+#endif
+#define FIDDLE_570(...) \
+/* end */
+
+#ifdef FIDDLE_573
+#undef FIDDLE_573
+#endif
+#define FIDDLE_573(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ParameterGroupReflectionName; \
+public: ParameterGroupReflectionName() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_574
+#undef FIDDLE_574
+#endif
+#define FIDDLE_574(...) \
+/* end */
+
+#ifdef FIDDLE_578
+#undef FIDDLE_578
+#endif
+#define FIDDLE_578(...) \
+/* end */
+
+#ifdef FIDDLE_581
+#undef FIDDLE_581
+#endif
+#define FIDDLE_581(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::BuiltinTypeModifier; \
+public: BuiltinTypeModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_582
+#undef FIDDLE_582
+#endif
+#define FIDDLE_582(...) \
+/* end */
+
+#ifdef FIDDLE_588
+#undef FIDDLE_588
+#endif
+#define FIDDLE_588(...) \
+/* end */
+
+#ifdef FIDDLE_591
+#undef FIDDLE_591
+#endif
+#define FIDDLE_591(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::MagicTypeModifier; \
+public: MagicTypeModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_592
+#undef FIDDLE_592
+#endif
+#define FIDDLE_592(...) \
+/* end */
+
+#ifdef FIDDLE_595
+#undef FIDDLE_595
+#endif
+#define FIDDLE_595(...) \
+/* end */
+
+#ifdef FIDDLE_596
+#undef FIDDLE_596
+#endif
+#define FIDDLE_596(...) \
+/* end */
+
+#ifdef FIDDLE_600
+#undef FIDDLE_600
+#endif
+#define FIDDLE_600(...) \
+/* end */
+
+#ifdef FIDDLE_603
+#undef FIDDLE_603
+#endif
+#define FIDDLE_603(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::BuiltinRequirementModifier; \
+public: BuiltinRequirementModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_604
+#undef FIDDLE_604
+#endif
+#define FIDDLE_604(...) \
+/* end */
+
+#ifdef FIDDLE_612
+#undef FIDDLE_612
+#endif
+#define FIDDLE_612(...) \
+/* end */
+
+#ifdef FIDDLE_615
+#undef FIDDLE_615
+#endif
+#define FIDDLE_615(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::IntrinsicTypeModifier; \
+public: IntrinsicTypeModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_617
+#undef FIDDLE_617
+#endif
+#define FIDDLE_617(...) \
+/* end */
+
+#ifdef FIDDLE_623
+#undef FIDDLE_623
+#endif
+#define FIDDLE_623(...) \
+/* end */
+
+#ifdef FIDDLE_627
+#undef FIDDLE_627
+#endif
+#define FIDDLE_627(...) \
+/* end */
+
+#ifdef FIDDLE_630
+#undef FIDDLE_630
+#endif
+#define FIDDLE_630(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::MatrixLayoutModifier; \
+protected: MatrixLayoutModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_635
+#undef FIDDLE_635
+#endif
+#define FIDDLE_635(...) \
+/* end */
+
+#ifdef FIDDLE_638
+#undef FIDDLE_638
+#endif
+#define FIDDLE_638(...) \
+private: typedef MatrixLayoutModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RowMajorLayoutModifier; \
+protected: RowMajorLayoutModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_641
+#undef FIDDLE_641
+#endif
+#define FIDDLE_641(...) \
+/* end */
+
+#ifdef FIDDLE_644
+#undef FIDDLE_644
+#endif
+#define FIDDLE_644(...) \
+private: typedef MatrixLayoutModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ColumnMajorLayoutModifier; \
+protected: ColumnMajorLayoutModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_648
+#undef FIDDLE_648
+#endif
+#define FIDDLE_648(...) \
+/* end */
+
+#ifdef FIDDLE_651
+#undef FIDDLE_651
+#endif
+#define FIDDLE_651(...) \
+private: typedef RowMajorLayoutModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLRowMajorLayoutModifier; \
+public: HLSLRowMajorLayoutModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_654
+#undef FIDDLE_654
+#endif
+#define FIDDLE_654(...) \
+/* end */
+
+#ifdef FIDDLE_657
+#undef FIDDLE_657
+#endif
+#define FIDDLE_657(...) \
+private: typedef ColumnMajorLayoutModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLColumnMajorLayoutModifier; \
+public: HLSLColumnMajorLayoutModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_668
+#undef FIDDLE_668
+#endif
+#define FIDDLE_668(...) \
+/* end */
+
+#ifdef FIDDLE_671
+#undef FIDDLE_671
+#endif
+#define FIDDLE_671(...) \
+private: typedef ColumnMajorLayoutModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLRowMajorLayoutModifier; \
+public: GLSLRowMajorLayoutModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_674
+#undef FIDDLE_674
+#endif
+#define FIDDLE_674(...) \
+/* end */
+
+#ifdef FIDDLE_677
+#undef FIDDLE_677
+#endif
+#define FIDDLE_677(...) \
+private: typedef RowMajorLayoutModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLColumnMajorLayoutModifier; \
+public: GLSLColumnMajorLayoutModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_683
+#undef FIDDLE_683
+#endif
+#define FIDDLE_683(...) \
+/* end */
+
+#ifdef FIDDLE_686
+#undef FIDDLE_686
+#endif
+#define FIDDLE_686(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::InterpolationModeModifier; \
+protected: InterpolationModeModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_690
+#undef FIDDLE_690
+#endif
+#define FIDDLE_690(...) \
+/* end */
+
+#ifdef FIDDLE_693
+#undef FIDDLE_693
+#endif
+#define FIDDLE_693(...) \
+private: typedef InterpolationModeModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLNoInterpolationModifier; \
+public: HLSLNoInterpolationModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_698
+#undef FIDDLE_698
+#endif
+#define FIDDLE_698(...) \
+/* end */
+
+#ifdef FIDDLE_701
+#undef FIDDLE_701
+#endif
+#define FIDDLE_701(...) \
+private: typedef InterpolationModeModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLNoPerspectiveModifier; \
+public: HLSLNoPerspectiveModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_706
+#undef FIDDLE_706
+#endif
+#define FIDDLE_706(...) \
+/* end */
+
+#ifdef FIDDLE_709
+#undef FIDDLE_709
+#endif
+#define FIDDLE_709(...) \
+private: typedef InterpolationModeModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLLinearModifier; \
+public: HLSLLinearModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_714
+#undef FIDDLE_714
+#endif
+#define FIDDLE_714(...) \
+/* end */
+
+#ifdef FIDDLE_717
+#undef FIDDLE_717
+#endif
+#define FIDDLE_717(...) \
+private: typedef InterpolationModeModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLSampleModifier; \
+public: HLSLSampleModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_722
+#undef FIDDLE_722
+#endif
+#define FIDDLE_722(...) \
+/* end */
+
+#ifdef FIDDLE_725
+#undef FIDDLE_725
+#endif
+#define FIDDLE_725(...) \
+private: typedef InterpolationModeModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLCentroidModifier; \
+public: HLSLCentroidModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_729
+#undef FIDDLE_729
+#endif
+#define FIDDLE_729(...) \
+/* end */
+
+#ifdef FIDDLE_732
+#undef FIDDLE_732
+#endif
+#define FIDDLE_732(...) \
+private: typedef InterpolationModeModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::PerVertexModifier; \
+public: PerVertexModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_737
+#undef FIDDLE_737
+#endif
+#define FIDDLE_737(...) \
+/* end */
+
+#ifdef FIDDLE_740
+#undef FIDDLE_740
+#endif
+#define FIDDLE_740(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::PreciseModifier; \
+public: PreciseModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_746
+#undef FIDDLE_746
+#endif
+#define FIDDLE_746(...) \
+/* end */
+
+#ifdef FIDDLE_749
+#undef FIDDLE_749
+#endif
+#define FIDDLE_749(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLEffectSharedModifier; \
+public: HLSLEffectSharedModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_754
+#undef FIDDLE_754
+#endif
+#define FIDDLE_754(...) \
+/* end */
+
+#ifdef FIDDLE_757
+#undef FIDDLE_757
+#endif
+#define FIDDLE_757(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLGroupSharedModifier; \
+public: HLSLGroupSharedModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_763
+#undef FIDDLE_763
+#endif
+#define FIDDLE_763(...) \
+/* end */
+
+#ifdef FIDDLE_766
+#undef FIDDLE_766
+#endif
+#define FIDDLE_766(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLStaticModifier; \
+public: HLSLStaticModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_772
+#undef FIDDLE_772
+#endif
+#define FIDDLE_772(...) \
+/* end */
+
+#ifdef FIDDLE_775
+#undef FIDDLE_775
+#endif
+#define FIDDLE_775(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLUniformModifier; \
+public: HLSLUniformModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_780
+#undef FIDDLE_780
+#endif
+#define FIDDLE_780(...) \
+/* end */
+
+#ifdef FIDDLE_783
+#undef FIDDLE_783
+#endif
+#define FIDDLE_783(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLVolatileModifier; \
+public: HLSLVolatileModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_787
+#undef FIDDLE_787
+#endif
+#define FIDDLE_787(...) \
+/* end */
+
+#ifdef FIDDLE_790
+#undef FIDDLE_790
+#endif
+#define FIDDLE_790(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HasInterfaceDefaultImplModifier; \
+public: HasInterfaceDefaultImplModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_792
+#undef FIDDLE_792
+#endif
+#define FIDDLE_792(...) \
+/* end */
+
+#ifdef FIDDLE_795
+#undef FIDDLE_795
+#endif
+#define FIDDLE_795(...) \
+/* end */
+
+#ifdef FIDDLE_798
+#undef FIDDLE_798
+#endif
+#define FIDDLE_798(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::AttributeTargetModifier; \
+public: AttributeTargetModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_800
+#undef FIDDLE_800
+#endif
+#define FIDDLE_800(...) \
+/* end */
+
+#ifdef FIDDLE_805
+#undef FIDDLE_805
+#endif
+#define FIDDLE_805(...) \
+/* end */
+
+#ifdef FIDDLE_808
+#undef FIDDLE_808
+#endif
+#define FIDDLE_808(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::AttributeBase; \
+protected: AttributeBase() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_809
+#undef FIDDLE_809
+#endif
+#define FIDDLE_809(...) \
+/* end */
+
+#ifdef FIDDLE_814
+#undef FIDDLE_814
+#endif
+#define FIDDLE_814(...) \
+/* end */
+
+#ifdef FIDDLE_819
+#undef FIDDLE_819
+#endif
+#define FIDDLE_819(...) \
+/* end */
+
+#ifdef FIDDLE_822
+#undef FIDDLE_822
+#endif
+#define FIDDLE_822(...) \
+private: typedef AttributeBase Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UncheckedAttribute; \
+public: UncheckedAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_828
+#undef FIDDLE_828
+#endif
+#define FIDDLE_828(...) \
+/* end */
+
+#ifdef FIDDLE_831
+#undef FIDDLE_831
+#endif
+#define FIDDLE_831(...) \
+private: typedef AttributeBase Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UncheckedGLSLLayoutAttribute; \
+public: UncheckedGLSLLayoutAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_835
+#undef FIDDLE_835
+#endif
+#define FIDDLE_835(...) \
+/* end */
+
+#ifdef FIDDLE_838
+#undef FIDDLE_838
+#endif
+#define FIDDLE_838(...) \
+private: typedef UncheckedGLSLLayoutAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UncheckedGLSLBindingLayoutAttribute; \
+public: UncheckedGLSLBindingLayoutAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_842
+#undef FIDDLE_842
+#endif
+#define FIDDLE_842(...) \
+/* end */
+
+#ifdef FIDDLE_845
+#undef FIDDLE_845
+#endif
+#define FIDDLE_845(...) \
+private: typedef UncheckedGLSLLayoutAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UncheckedGLSLSetLayoutAttribute; \
+public: UncheckedGLSLSetLayoutAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_849
+#undef FIDDLE_849
+#endif
+#define FIDDLE_849(...) \
+/* end */
+
+#ifdef FIDDLE_852
+#undef FIDDLE_852
+#endif
+#define FIDDLE_852(...) \
+private: typedef UncheckedGLSLLayoutAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UncheckedGLSLOffsetLayoutAttribute; \
+public: UncheckedGLSLOffsetLayoutAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_855
+#undef FIDDLE_855
+#endif
+#define FIDDLE_855(...) \
+/* end */
+
+#ifdef FIDDLE_858
+#undef FIDDLE_858
+#endif
+#define FIDDLE_858(...) \
+private: typedef UncheckedGLSLLayoutAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UncheckedGLSLInputAttachmentIndexLayoutAttribute; \
+public: UncheckedGLSLInputAttachmentIndexLayoutAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_861
+#undef FIDDLE_861
+#endif
+#define FIDDLE_861(...) \
+/* end */
+
+#ifdef FIDDLE_864
+#undef FIDDLE_864
+#endif
+#define FIDDLE_864(...) \
+private: typedef UncheckedGLSLLayoutAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UncheckedGLSLLocationLayoutAttribute; \
+public: UncheckedGLSLLocationLayoutAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_867
+#undef FIDDLE_867
+#endif
+#define FIDDLE_867(...) \
+/* end */
+
+#ifdef FIDDLE_870
+#undef FIDDLE_870
+#endif
+#define FIDDLE_870(...) \
+private: typedef UncheckedGLSLLayoutAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UncheckedGLSLIndexLayoutAttribute; \
+public: UncheckedGLSLIndexLayoutAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_873
+#undef FIDDLE_873
+#endif
+#define FIDDLE_873(...) \
+/* end */
+
+#ifdef FIDDLE_876
+#undef FIDDLE_876
+#endif
+#define FIDDLE_876(...) \
+private: typedef UncheckedGLSLLayoutAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UncheckedGLSLConstantIdAttribute; \
+public: UncheckedGLSLConstantIdAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_879
+#undef FIDDLE_879
+#endif
+#define FIDDLE_879(...) \
+/* end */
+
+#ifdef FIDDLE_882
+#undef FIDDLE_882
+#endif
+#define FIDDLE_882(...) \
+private: typedef UncheckedGLSLLayoutAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UncheckedGLSLRayPayloadAttribute; \
+public: UncheckedGLSLRayPayloadAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_885
+#undef FIDDLE_885
+#endif
+#define FIDDLE_885(...) \
+/* end */
+
+#ifdef FIDDLE_888
+#undef FIDDLE_888
+#endif
+#define FIDDLE_888(...) \
+private: typedef UncheckedGLSLLayoutAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UncheckedGLSLRayPayloadInAttribute; \
+public: UncheckedGLSLRayPayloadInAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_891
+#undef FIDDLE_891
+#endif
+#define FIDDLE_891(...) \
+/* end */
+
+#ifdef FIDDLE_894
+#undef FIDDLE_894
+#endif
+#define FIDDLE_894(...) \
+private: typedef UncheckedGLSLLayoutAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UncheckedGLSLHitObjectAttributesAttribute; \
+public: UncheckedGLSLHitObjectAttributesAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_897
+#undef FIDDLE_897
+#endif
+#define FIDDLE_897(...) \
+/* end */
+
+#ifdef FIDDLE_900
+#undef FIDDLE_900
+#endif
+#define FIDDLE_900(...) \
+private: typedef UncheckedGLSLLayoutAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UncheckedGLSLCallablePayloadAttribute; \
+public: UncheckedGLSLCallablePayloadAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_903
+#undef FIDDLE_903
+#endif
+#define FIDDLE_903(...) \
+/* end */
+
+#ifdef FIDDLE_906
+#undef FIDDLE_906
+#endif
+#define FIDDLE_906(...) \
+private: typedef UncheckedGLSLLayoutAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UncheckedGLSLCallablePayloadInAttribute; \
+public: UncheckedGLSLCallablePayloadInAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_910
+#undef FIDDLE_910
+#endif
+#define FIDDLE_910(...) \
+/* end */
+
+#ifdef FIDDLE_913
+#undef FIDDLE_913
+#endif
+#define FIDDLE_913(...) \
+private: typedef AttributeBase Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::Attribute; \
+public: Attribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_914
+#undef FIDDLE_914
+#endif
+#define FIDDLE_914(...) \
+/* end */
+
+#ifdef FIDDLE_917
+#undef FIDDLE_917
+#endif
+#define FIDDLE_917(...) \
+/* end */
+
+#ifdef FIDDLE_920
+#undef FIDDLE_920
+#endif
+#define FIDDLE_920(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UserDefinedAttribute; \
+public: UserDefinedAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_923
+#undef FIDDLE_923
+#endif
+#define FIDDLE_923(...) \
+/* end */
+
+#ifdef FIDDLE_926
+#undef FIDDLE_926
+#endif
+#define FIDDLE_926(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::AttributeUsageAttribute; \
+public: AttributeUsageAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_927
+#undef FIDDLE_927
+#endif
+#define FIDDLE_927(...) \
+/* end */
+
+#ifdef FIDDLE_930
+#undef FIDDLE_930
+#endif
+#define FIDDLE_930(...) \
+/* end */
+
+#ifdef FIDDLE_933
+#undef FIDDLE_933
+#endif
+#define FIDDLE_933(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::NonDynamicUniformAttribute; \
+public: NonDynamicUniformAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_936
+#undef FIDDLE_936
+#endif
+#define FIDDLE_936(...) \
+/* end */
+
+#ifdef FIDDLE_939
+#undef FIDDLE_939
+#endif
+#define FIDDLE_939(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RequireCapabilityAttribute; \
+public: RequireCapabilityAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_940
+#undef FIDDLE_940
+#endif
+#define FIDDLE_940(...) \
+/* end */
+
+#ifdef FIDDLE_945
+#undef FIDDLE_945
+#endif
+#define FIDDLE_945(...) \
+/* end */
+
+#ifdef FIDDLE_948
+#undef FIDDLE_948
+#endif
+#define FIDDLE_948(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UnrollAttribute; \
+public: UnrollAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_952
+#undef FIDDLE_952
+#endif
+#define FIDDLE_952(...) \
+/* end */
+
+#ifdef FIDDLE_955
+#undef FIDDLE_955
+#endif
+#define FIDDLE_955(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ForceUnrollAttribute; \
+public: ForceUnrollAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_956
+#undef FIDDLE_956
+#endif
+#define FIDDLE_956(...) \
+/* end */
+
+#ifdef FIDDLE_960
+#undef FIDDLE_960
+#endif
+#define FIDDLE_960(...) \
+/* end */
+
+#ifdef FIDDLE_963
+#undef FIDDLE_963
+#endif
+#define FIDDLE_963(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::MaxItersAttribute; \
+public: MaxItersAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_964
+#undef FIDDLE_964
+#endif
+#define FIDDLE_964(...) \
+/* end */
+
+#ifdef FIDDLE_968
+#undef FIDDLE_968
+#endif
+#define FIDDLE_968(...) \
+/* end */
+
+#ifdef FIDDLE_971
+#undef FIDDLE_971
+#endif
+#define FIDDLE_971(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::InferredMaxItersAttribute; \
+public: InferredMaxItersAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_972
+#undef FIDDLE_972
+#endif
+#define FIDDLE_972(...) \
+/* end */
+
+#ifdef FIDDLE_973
+#undef FIDDLE_973
+#endif
+#define FIDDLE_973(...) \
+/* end */
+
+#ifdef FIDDLE_976
+#undef FIDDLE_976
+#endif
+#define FIDDLE_976(...) \
+/* end */
+
+#ifdef FIDDLE_979
+#undef FIDDLE_979
+#endif
+#define FIDDLE_979(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::LoopAttribute; \
+public: LoopAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_983
+#undef FIDDLE_983
+#endif
+#define FIDDLE_983(...) \
+/* end */
+
+#ifdef FIDDLE_986
+#undef FIDDLE_986
+#endif
+#define FIDDLE_986(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::FastOptAttribute; \
+public: FastOptAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_990
+#undef FIDDLE_990
+#endif
+#define FIDDLE_990(...) \
+/* end */
+
+#ifdef FIDDLE_993
+#undef FIDDLE_993
+#endif
+#define FIDDLE_993(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::AllowUAVConditionAttribute; \
+public: AllowUAVConditionAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_997
+#undef FIDDLE_997
+#endif
+#define FIDDLE_997(...) \
+/* end */
+
+#ifdef FIDDLE_1000
+#undef FIDDLE_1000
+#endif
+#define FIDDLE_1000(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::BranchAttribute; \
+public: BranchAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1004
+#undef FIDDLE_1004
+#endif
+#define FIDDLE_1004(...) \
+/* end */
+
+#ifdef FIDDLE_1007
+#undef FIDDLE_1007
+#endif
+#define FIDDLE_1007(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::FlattenAttribute; \
+public: FlattenAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1011
+#undef FIDDLE_1011
+#endif
+#define FIDDLE_1011(...) \
+/* end */
+
+#ifdef FIDDLE_1014
+#undef FIDDLE_1014
+#endif
+#define FIDDLE_1014(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ForceCaseAttribute; \
+public: ForceCaseAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1018
+#undef FIDDLE_1018
+#endif
+#define FIDDLE_1018(...) \
+/* end */
+
+#ifdef FIDDLE_1021
+#undef FIDDLE_1021
+#endif
+#define FIDDLE_1021(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::CallAttribute; \
+public: CallAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1029
+#undef FIDDLE_1029
+#endif
+#define FIDDLE_1029(...) \
+/* end */
+
+#ifdef FIDDLE_1032
+#undef FIDDLE_1032
+#endif
+#define FIDDLE_1032(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UnscopedEnumAttribute; \
+public: UnscopedEnumAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1037
+#undef FIDDLE_1037
+#endif
+#define FIDDLE_1037(...) \
+/* end */
+
+#ifdef FIDDLE_1040
+#undef FIDDLE_1040
+#endif
+#define FIDDLE_1040(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::EnumClassModifier; \
+public: EnumClassModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1044
+#undef FIDDLE_1044
+#endif
+#define FIDDLE_1044(...) \
+/* end */
+
+#ifdef FIDDLE_1047
+#undef FIDDLE_1047
+#endif
+#define FIDDLE_1047(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::FlagsAttribute; \
+public: FlagsAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1051
+#undef FIDDLE_1051
+#endif
+#define FIDDLE_1051(...) \
+/* end */
+
+#ifdef FIDDLE_1054
+#undef FIDDLE_1054
+#endif
+#define FIDDLE_1054(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::PushConstantAttribute; \
+public: PushConstantAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1058
+#undef FIDDLE_1058
+#endif
+#define FIDDLE_1058(...) \
+/* end */
+
+#ifdef FIDDLE_1061
+#undef FIDDLE_1061
+#endif
+#define FIDDLE_1061(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::SpecializationConstantAttribute; \
+public: SpecializationConstantAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1065
+#undef FIDDLE_1065
+#endif
+#define FIDDLE_1065(...) \
+/* end */
+
+#ifdef FIDDLE_1068
+#undef FIDDLE_1068
+#endif
+#define FIDDLE_1068(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::VkConstantIdAttribute; \
+public: VkConstantIdAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1069
+#undef FIDDLE_1069
+#endif
+#define FIDDLE_1069(...) \
+/* end */
+
+#ifdef FIDDLE_1073
+#undef FIDDLE_1073
+#endif
+#define FIDDLE_1073(...) \
+/* end */
+
+#ifdef FIDDLE_1076
+#undef FIDDLE_1076
+#endif
+#define FIDDLE_1076(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ShaderRecordAttribute; \
+public: ShaderRecordAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1081
+#undef FIDDLE_1081
+#endif
+#define FIDDLE_1081(...) \
+/* end */
+
+#ifdef FIDDLE_1084
+#undef FIDDLE_1084
+#endif
+#define FIDDLE_1084(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLBindingAttribute; \
+public: GLSLBindingAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1085
+#undef FIDDLE_1085
+#endif
+#define FIDDLE_1085(...) \
+/* end */
+
+#ifdef FIDDLE_1086
+#undef FIDDLE_1086
+#endif
+#define FIDDLE_1086(...) \
+/* end */
+
+#ifdef FIDDLE_1089
+#undef FIDDLE_1089
+#endif
+#define FIDDLE_1089(...) \
+/* end */
+
+#ifdef FIDDLE_1092
+#undef FIDDLE_1092
+#endif
+#define FIDDLE_1092(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::VkAliasedPointerAttribute; \
+public: VkAliasedPointerAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1095
+#undef FIDDLE_1095
+#endif
+#define FIDDLE_1095(...) \
+/* end */
+
+#ifdef FIDDLE_1098
+#undef FIDDLE_1098
+#endif
+#define FIDDLE_1098(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::VkRestrictPointerAttribute; \
+public: VkRestrictPointerAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1101
+#undef FIDDLE_1101
+#endif
+#define FIDDLE_1101(...) \
+/* end */
+
+#ifdef FIDDLE_1104
+#undef FIDDLE_1104
+#endif
+#define FIDDLE_1104(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLOffsetLayoutAttribute; \
+public: GLSLOffsetLayoutAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1105
+#undef FIDDLE_1105
+#endif
+#define FIDDLE_1105(...) \
+/* end */
+
+#ifdef FIDDLE_1109
+#undef FIDDLE_1109
+#endif
+#define FIDDLE_1109(...) \
+/* end */
+
+#ifdef FIDDLE_1112
+#undef FIDDLE_1112
+#endif
+#define FIDDLE_1112(...) \
+private: typedef AttributeBase Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLImplicitOffsetLayoutAttribute; \
+public: GLSLImplicitOffsetLayoutAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1115
+#undef FIDDLE_1115
+#endif
+#define FIDDLE_1115(...) \
+/* end */
+
+#ifdef FIDDLE_1118
+#undef FIDDLE_1118
+#endif
+#define FIDDLE_1118(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLSimpleIntegerLayoutAttribute; \
+public: GLSLSimpleIntegerLayoutAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1119
+#undef FIDDLE_1119
+#endif
+#define FIDDLE_1119(...) \
+/* end */
+
+#ifdef FIDDLE_1123
+#undef FIDDLE_1123
+#endif
+#define FIDDLE_1123(...) \
+/* end */
+
+#ifdef FIDDLE_1126
+#undef FIDDLE_1126
+#endif
+#define FIDDLE_1126(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLInputAttachmentIndexLayoutAttribute; \
+public: GLSLInputAttachmentIndexLayoutAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1127
+#undef FIDDLE_1127
+#endif
+#define FIDDLE_1127(...) \
+/* end */
+
+#ifdef FIDDLE_1131
+#undef FIDDLE_1131
+#endif
+#define FIDDLE_1131(...) \
+/* end */
+
+#ifdef FIDDLE_1134
+#undef FIDDLE_1134
+#endif
+#define FIDDLE_1134(...) \
+private: typedef GLSLSimpleIntegerLayoutAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLLocationAttribute; \
+public: GLSLLocationAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1139
+#undef FIDDLE_1139
+#endif
+#define FIDDLE_1139(...) \
+/* end */
+
+#ifdef FIDDLE_1142
+#undef FIDDLE_1142
+#endif
+#define FIDDLE_1142(...) \
+private: typedef GLSLSimpleIntegerLayoutAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLIndexAttribute; \
+public: GLSLIndexAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1146
+#undef FIDDLE_1146
+#endif
+#define FIDDLE_1146(...) \
+/* end */
+
+#ifdef FIDDLE_1149
+#undef FIDDLE_1149
+#endif
+#define FIDDLE_1149(...) \
+private: typedef GLSLSimpleIntegerLayoutAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::VkStructOffsetAttribute; \
+public: VkStructOffsetAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1153
+#undef FIDDLE_1153
+#endif
+#define FIDDLE_1153(...) \
+/* end */
+
+#ifdef FIDDLE_1156
+#undef FIDDLE_1156
+#endif
+#define FIDDLE_1156(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::SPIRVInstructionOpAttribute; \
+public: SPIRVInstructionOpAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1160
+#undef FIDDLE_1160
+#endif
+#define FIDDLE_1160(...) \
+/* end */
+
+#ifdef FIDDLE_1163
+#undef FIDDLE_1163
+#endif
+#define FIDDLE_1163(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::SPIRVTargetEnv13Attribute; \
+public: SPIRVTargetEnv13Attribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1167
+#undef FIDDLE_1167
+#endif
+#define FIDDLE_1167(...) \
+/* end */
+
+#ifdef FIDDLE_1170
+#undef FIDDLE_1170
+#endif
+#define FIDDLE_1170(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::DisableArrayFlatteningAttribute; \
+public: DisableArrayFlatteningAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1174
+#undef FIDDLE_1174
+#endif
+#define FIDDLE_1174(...) \
+/* end */
+
+#ifdef FIDDLE_1177
+#undef FIDDLE_1177
+#endif
+#define FIDDLE_1177(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLLayoutLocalSizeAttribute; \
+public: GLSLLayoutLocalSizeAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1182
+#undef FIDDLE_1182
+#endif
+#define FIDDLE_1182(...) \
+/* end */
+
+#ifdef FIDDLE_1184
+#undef FIDDLE_1184
+#endif
+#define FIDDLE_1184(...) \
+/* end */
+
+#ifdef FIDDLE_1189
+#undef FIDDLE_1189
+#endif
+#define FIDDLE_1189(...) \
+/* end */
+
+#ifdef FIDDLE_1192
+#undef FIDDLE_1192
+#endif
+#define FIDDLE_1192(...) \
+/* end */
+
+#ifdef FIDDLE_1195
+#undef FIDDLE_1195
+#endif
+#define FIDDLE_1195(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLLayoutDerivativeGroupQuadAttribute; \
+public: GLSLLayoutDerivativeGroupQuadAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1198
+#undef FIDDLE_1198
+#endif
+#define FIDDLE_1198(...) \
+/* end */
+
+#ifdef FIDDLE_1201
+#undef FIDDLE_1201
+#endif
+#define FIDDLE_1201(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLLayoutDerivativeGroupLinearAttribute; \
+public: GLSLLayoutDerivativeGroupLinearAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1207
+#undef FIDDLE_1207
+#endif
+#define FIDDLE_1207(...) \
+/* end */
+
+#ifdef FIDDLE_1210
+#undef FIDDLE_1210
+#endif
+#define FIDDLE_1210(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::MaxTessFactorAttribute; \
+public: MaxTessFactorAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1213
+#undef FIDDLE_1213
+#endif
+#define FIDDLE_1213(...) \
+/* end */
+
+#ifdef FIDDLE_1216
+#undef FIDDLE_1216
+#endif
+#define FIDDLE_1216(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::OutputControlPointsAttribute; \
+public: OutputControlPointsAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1219
+#undef FIDDLE_1219
+#endif
+#define FIDDLE_1219(...) \
+/* end */
+
+#ifdef FIDDLE_1222
+#undef FIDDLE_1222
+#endif
+#define FIDDLE_1222(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::OutputTopologyAttribute; \
+public: OutputTopologyAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1225
+#undef FIDDLE_1225
+#endif
+#define FIDDLE_1225(...) \
+/* end */
+
+#ifdef FIDDLE_1228
+#undef FIDDLE_1228
+#endif
+#define FIDDLE_1228(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::PartitioningAttribute; \
+public: PartitioningAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1231
+#undef FIDDLE_1231
+#endif
+#define FIDDLE_1231(...) \
+/* end */
+
+#ifdef FIDDLE_1234
+#undef FIDDLE_1234
+#endif
+#define FIDDLE_1234(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::PatchConstantFuncAttribute; \
+public: PatchConstantFuncAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1235
+#undef FIDDLE_1235
+#endif
+#define FIDDLE_1235(...) \
+/* end */
+
+#ifdef FIDDLE_1238
+#undef FIDDLE_1238
+#endif
+#define FIDDLE_1238(...) \
+/* end */
+
+#ifdef FIDDLE_1241
+#undef FIDDLE_1241
+#endif
+#define FIDDLE_1241(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::DomainAttribute; \
+public: DomainAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1245
+#undef FIDDLE_1245
+#endif
+#define FIDDLE_1245(...) \
+/* end */
+
+#ifdef FIDDLE_1248
+#undef FIDDLE_1248
+#endif
+#define FIDDLE_1248(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::EarlyDepthStencilAttribute; \
+public: EarlyDepthStencilAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1253
+#undef FIDDLE_1253
+#endif
+#define FIDDLE_1253(...) \
+/* end */
+
+#ifdef FIDDLE_1256
+#undef FIDDLE_1256
+#endif
+#define FIDDLE_1256(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::NumThreadsAttribute; \
+public: NumThreadsAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1261
+#undef FIDDLE_1261
+#endif
+#define FIDDLE_1261(...) \
+/* end */
+
+#ifdef FIDDLE_1266
+#undef FIDDLE_1266
+#endif
+#define FIDDLE_1266(...) \
+/* end */
+
+#ifdef FIDDLE_1269
+#undef FIDDLE_1269
+#endif
+#define FIDDLE_1269(...) \
+/* end */
+
+#ifdef FIDDLE_1272
+#undef FIDDLE_1272
+#endif
+#define FIDDLE_1272(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::WaveSizeAttribute; \
+public: WaveSizeAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1277
+#undef FIDDLE_1277
+#endif
+#define FIDDLE_1277(...) \
+/* end */
+
+#ifdef FIDDLE_1280
+#undef FIDDLE_1280
+#endif
+#define FIDDLE_1280(...) \
+/* end */
+
+#ifdef FIDDLE_1283
+#undef FIDDLE_1283
+#endif
+#define FIDDLE_1283(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::MaxVertexCountAttribute; \
+public: MaxVertexCountAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1288
+#undef FIDDLE_1288
+#endif
+#define FIDDLE_1288(...) \
+/* end */
+
+#ifdef FIDDLE_1291
+#undef FIDDLE_1291
+#endif
+#define FIDDLE_1291(...) \
+/* end */
+
+#ifdef FIDDLE_1294
+#undef FIDDLE_1294
+#endif
+#define FIDDLE_1294(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::InstanceAttribute; \
+public: InstanceAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1299
+#undef FIDDLE_1299
+#endif
+#define FIDDLE_1299(...) \
+/* end */
+
+#ifdef FIDDLE_1305
+#undef FIDDLE_1305
+#endif
+#define FIDDLE_1305(...) \
+/* end */
+
+#ifdef FIDDLE_1308
+#undef FIDDLE_1308
+#endif
+#define FIDDLE_1308(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::EntryPointAttribute; \
+public: EntryPointAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1310
+#undef FIDDLE_1310
+#endif
+#define FIDDLE_1310(...) \
+/* end */
+
+#ifdef FIDDLE_1317
+#undef FIDDLE_1317
+#endif
+#define FIDDLE_1317(...) \
+/* end */
+
+#ifdef FIDDLE_1320
+#undef FIDDLE_1320
+#endif
+#define FIDDLE_1320(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::VulkanRayPayloadAttribute; \
+public: VulkanRayPayloadAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1321
+#undef FIDDLE_1321
+#endif
+#define FIDDLE_1321(...) \
+/* end */
+
+#ifdef FIDDLE_1323
+#undef FIDDLE_1323
+#endif
+#define FIDDLE_1323(...) \
+/* end */
+
+#ifdef FIDDLE_1326
+#undef FIDDLE_1326
+#endif
+#define FIDDLE_1326(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::VulkanRayPayloadInAttribute; \
+public: VulkanRayPayloadInAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1327
+#undef FIDDLE_1327
+#endif
+#define FIDDLE_1327(...) \
+/* end */
+
+#ifdef FIDDLE_1334
+#undef FIDDLE_1334
+#endif
+#define FIDDLE_1334(...) \
+/* end */
+
+#ifdef FIDDLE_1337
+#undef FIDDLE_1337
+#endif
+#define FIDDLE_1337(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::VulkanCallablePayloadAttribute; \
+public: VulkanCallablePayloadAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1338
+#undef FIDDLE_1338
+#endif
+#define FIDDLE_1338(...) \
+/* end */
+
+#ifdef FIDDLE_1340
+#undef FIDDLE_1340
+#endif
+#define FIDDLE_1340(...) \
+/* end */
+
+#ifdef FIDDLE_1343
+#undef FIDDLE_1343
+#endif
+#define FIDDLE_1343(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::VulkanCallablePayloadInAttribute; \
+public: VulkanCallablePayloadInAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1344
+#undef FIDDLE_1344
+#endif
+#define FIDDLE_1344(...) \
+/* end */
+
+#ifdef FIDDLE_1351
+#undef FIDDLE_1351
+#endif
+#define FIDDLE_1351(...) \
+/* end */
+
+#ifdef FIDDLE_1354
+#undef FIDDLE_1354
+#endif
+#define FIDDLE_1354(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::VulkanHitAttributesAttribute; \
+public: VulkanHitAttributesAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1361
+#undef FIDDLE_1361
+#endif
+#define FIDDLE_1361(...) \
+/* end */
+
+#ifdef FIDDLE_1364
+#undef FIDDLE_1364
+#endif
+#define FIDDLE_1364(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::VulkanHitObjectAttributesAttribute; \
+public: VulkanHitObjectAttributesAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1365
+#undef FIDDLE_1365
+#endif
+#define FIDDLE_1365(...) \
+/* end */
+
+#ifdef FIDDLE_1372
+#undef FIDDLE_1372
+#endif
+#define FIDDLE_1372(...) \
+/* end */
+
+#ifdef FIDDLE_1375
+#undef FIDDLE_1375
+#endif
+#define FIDDLE_1375(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::MutatingAttribute; \
+public: MutatingAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1382
+#undef FIDDLE_1382
+#endif
+#define FIDDLE_1382(...) \
+/* end */
+
+#ifdef FIDDLE_1385
+#undef FIDDLE_1385
+#endif
+#define FIDDLE_1385(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::NonmutatingAttribute; \
+public: NonmutatingAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1391
+#undef FIDDLE_1391
+#endif
+#define FIDDLE_1391(...) \
+/* end */
+
+#ifdef FIDDLE_1394
+#undef FIDDLE_1394
+#endif
+#define FIDDLE_1394(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ConstRefAttribute; \
+public: ConstRefAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1400
+#undef FIDDLE_1400
+#endif
+#define FIDDLE_1400(...) \
+/* end */
+
+#ifdef FIDDLE_1403
+#undef FIDDLE_1403
+#endif
+#define FIDDLE_1403(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RefAttribute; \
+public: RefAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1411
+#undef FIDDLE_1411
+#endif
+#define FIDDLE_1411(...) \
+/* end */
+
+#ifdef FIDDLE_1414
+#undef FIDDLE_1414
+#endif
+#define FIDDLE_1414(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ReadNoneAttribute; \
+public: ReadNoneAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1421
+#undef FIDDLE_1421
+#endif
+#define FIDDLE_1421(...) \
+/* end */
+
+#ifdef FIDDLE_1424
+#undef FIDDLE_1424
+#endif
+#define FIDDLE_1424(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLRequireShaderInputParameterAttribute; \
+public: GLSLRequireShaderInputParameterAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1425
+#undef FIDDLE_1425
+#endif
+#define FIDDLE_1425(...) \
+/* end */
+
+#ifdef FIDDLE_1429
+#undef FIDDLE_1429
+#endif
+#define FIDDLE_1429(...) \
+/* end */
+
+#ifdef FIDDLE_1432
+#undef FIDDLE_1432
+#endif
+#define FIDDLE_1432(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLGeometryShaderInputPrimitiveTypeModifier; \
+public: HLSLGeometryShaderInputPrimitiveTypeModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1435
+#undef FIDDLE_1435
+#endif
+#define FIDDLE_1435(...) \
+/* end */
+
+#ifdef FIDDLE_1438
+#undef FIDDLE_1438
+#endif
+#define FIDDLE_1438(...) \
+private: typedef HLSLGeometryShaderInputPrimitiveTypeModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLPointModifier; \
+public: HLSLPointModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1441
+#undef FIDDLE_1441
+#endif
+#define FIDDLE_1441(...) \
+/* end */
+
+#ifdef FIDDLE_1444
+#undef FIDDLE_1444
+#endif
+#define FIDDLE_1444(...) \
+private: typedef HLSLGeometryShaderInputPrimitiveTypeModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLLineModifier; \
+public: HLSLLineModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1447
+#undef FIDDLE_1447
+#endif
+#define FIDDLE_1447(...) \
+/* end */
+
+#ifdef FIDDLE_1450
+#undef FIDDLE_1450
+#endif
+#define FIDDLE_1450(...) \
+private: typedef HLSLGeometryShaderInputPrimitiveTypeModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLTriangleModifier; \
+public: HLSLTriangleModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1453
+#undef FIDDLE_1453
+#endif
+#define FIDDLE_1453(...) \
+/* end */
+
+#ifdef FIDDLE_1456
+#undef FIDDLE_1456
+#endif
+#define FIDDLE_1456(...) \
+private: typedef HLSLGeometryShaderInputPrimitiveTypeModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLLineAdjModifier; \
+public: HLSLLineAdjModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1459
+#undef FIDDLE_1459
+#endif
+#define FIDDLE_1459(...) \
+/* end */
+
+#ifdef FIDDLE_1462
+#undef FIDDLE_1462
+#endif
+#define FIDDLE_1462(...) \
+private: typedef HLSLGeometryShaderInputPrimitiveTypeModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLTriangleAdjModifier; \
+public: HLSLTriangleAdjModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1467
+#undef FIDDLE_1467
+#endif
+#define FIDDLE_1467(...) \
+/* end */
+
+#ifdef FIDDLE_1470
+#undef FIDDLE_1470
+#endif
+#define FIDDLE_1470(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLMeshShaderOutputModifier; \
+public: HLSLMeshShaderOutputModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1473
+#undef FIDDLE_1473
+#endif
+#define FIDDLE_1473(...) \
+/* end */
+
+#ifdef FIDDLE_1476
+#undef FIDDLE_1476
+#endif
+#define FIDDLE_1476(...) \
+private: typedef HLSLMeshShaderOutputModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLVerticesModifier; \
+public: HLSLVerticesModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1479
+#undef FIDDLE_1479
+#endif
+#define FIDDLE_1479(...) \
+/* end */
+
+#ifdef FIDDLE_1482
+#undef FIDDLE_1482
+#endif
+#define FIDDLE_1482(...) \
+private: typedef HLSLMeshShaderOutputModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLIndicesModifier; \
+public: HLSLIndicesModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1485
+#undef FIDDLE_1485
+#endif
+#define FIDDLE_1485(...) \
+/* end */
+
+#ifdef FIDDLE_1488
+#undef FIDDLE_1488
+#endif
+#define FIDDLE_1488(...) \
+private: typedef HLSLMeshShaderOutputModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLPrimitivesModifier; \
+public: HLSLPrimitivesModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1491
+#undef FIDDLE_1491
+#endif
+#define FIDDLE_1491(...) \
+/* end */
+
+#ifdef FIDDLE_1494
+#undef FIDDLE_1494
+#endif
+#define FIDDLE_1494(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HLSLPayloadModifier; \
+public: HLSLPayloadModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1500
+#undef FIDDLE_1500
+#endif
+#define FIDDLE_1500(...) \
+/* end */
+
+#ifdef FIDDLE_1503
+#undef FIDDLE_1503
+#endif
+#define FIDDLE_1503(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ImplicitConversionModifier; \
+public: ImplicitConversionModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1505
+#undef FIDDLE_1505
+#endif
+#define FIDDLE_1505(...) \
+/* end */
+
+#ifdef FIDDLE_1508
+#undef FIDDLE_1508
+#endif
+#define FIDDLE_1508(...) \
+/* end */
+
+#ifdef FIDDLE_1511
+#undef FIDDLE_1511
+#endif
+#define FIDDLE_1511(...) \
+/* end */
+
+#ifdef FIDDLE_1514
+#undef FIDDLE_1514
+#endif
+#define FIDDLE_1514(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::FormatAttribute; \
+public: FormatAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1515
+#undef FIDDLE_1515
+#endif
+#define FIDDLE_1515(...) \
+/* end */
+
+#ifdef FIDDLE_1518
+#undef FIDDLE_1518
+#endif
+#define FIDDLE_1518(...) \
+/* end */
+
+#ifdef FIDDLE_1521
+#undef FIDDLE_1521
+#endif
+#define FIDDLE_1521(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::AllowAttribute; \
+public: AllowAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1522
+#undef FIDDLE_1522
+#endif
+#define FIDDLE_1522(...) \
+/* end */
+
+#ifdef FIDDLE_1528
+#undef FIDDLE_1528
+#endif
+#define FIDDLE_1528(...) \
+/* end */
+
+#ifdef FIDDLE_1531
+#undef FIDDLE_1531
+#endif
+#define FIDDLE_1531(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ExternAttribute; \
+public: ExternAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1538
+#undef FIDDLE_1538
+#endif
+#define FIDDLE_1538(...) \
+/* end */
+
+#ifdef FIDDLE_1541
+#undef FIDDLE_1541
+#endif
+#define FIDDLE_1541(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UnsafeForceInlineEarlyAttribute; \
+public: UnsafeForceInlineEarlyAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1547
+#undef FIDDLE_1547
+#endif
+#define FIDDLE_1547(...) \
+/* end */
+
+#ifdef FIDDLE_1550
+#undef FIDDLE_1550
+#endif
+#define FIDDLE_1550(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ForceInlineAttribute; \
+public: ForceInlineAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1556
+#undef FIDDLE_1556
+#endif
+#define FIDDLE_1556(...) \
+/* end */
+
+#ifdef FIDDLE_1559
+#undef FIDDLE_1559
+#endif
+#define FIDDLE_1559(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::InheritanceControlAttribute; \
+protected: InheritanceControlAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1564
+#undef FIDDLE_1564
+#endif
+#define FIDDLE_1564(...) \
+/* end */
+
+#ifdef FIDDLE_1567
+#undef FIDDLE_1567
+#endif
+#define FIDDLE_1567(...) \
+private: typedef InheritanceControlAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::OpenAttribute; \
+public: OpenAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1572
+#undef FIDDLE_1572
+#endif
+#define FIDDLE_1572(...) \
+/* end */
+
+#ifdef FIDDLE_1575
+#undef FIDDLE_1575
+#endif
+#define FIDDLE_1575(...) \
+private: typedef InheritanceControlAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::SealedAttribute; \
+public: SealedAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1579
+#undef FIDDLE_1579
+#endif
+#define FIDDLE_1579(...) \
+/* end */
+
+#ifdef FIDDLE_1582
+#undef FIDDLE_1582
+#endif
+#define FIDDLE_1582(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::BuiltinAttribute; \
+public: BuiltinAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1586
+#undef FIDDLE_1586
+#endif
+#define FIDDLE_1586(...) \
+/* end */
+
+#ifdef FIDDLE_1589
+#undef FIDDLE_1589
+#endif
+#define FIDDLE_1589(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::AutoDiffBuiltinAttribute; \
+public: AutoDiffBuiltinAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1594
+#undef FIDDLE_1594
+#endif
+#define FIDDLE_1594(...) \
+/* end */
+
+#ifdef FIDDLE_1597
+#undef FIDDLE_1597
+#endif
+#define FIDDLE_1597(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::AnyValueSizeAttribute; \
+public: AnyValueSizeAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1598
+#undef FIDDLE_1598
+#endif
+#define FIDDLE_1598(...) \
+/* end */
+
+#ifdef FIDDLE_1607
+#undef FIDDLE_1607
+#endif
+#define FIDDLE_1607(...) \
+/* end */
+
+#ifdef FIDDLE_1610
+#undef FIDDLE_1610
+#endif
+#define FIDDLE_1610(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::OverloadRankAttribute; \
+public: OverloadRankAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1611
+#undef FIDDLE_1611
+#endif
+#define FIDDLE_1611(...) \
+/* end */
+
+#ifdef FIDDLE_1616
+#undef FIDDLE_1616
+#endif
+#define FIDDLE_1616(...) \
+/* end */
+
+#ifdef FIDDLE_1619
+#undef FIDDLE_1619
+#endif
+#define FIDDLE_1619(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::SpecializeAttribute; \
+public: SpecializeAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1626
+#undef FIDDLE_1626
+#endif
+#define FIDDLE_1626(...) \
+/* end */
+
+#ifdef FIDDLE_1629
+#undef FIDDLE_1629
+#endif
+#define FIDDLE_1629(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::MaybeDifferentiableAttribute; \
+public: MaybeDifferentiableAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1633
+#undef FIDDLE_1633
+#endif
+#define FIDDLE_1633(...) \
+/* end */
+
+#ifdef FIDDLE_1636
+#undef FIDDLE_1636
+#endif
+#define FIDDLE_1636(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::DifferentiableAttribute; \
+public: DifferentiableAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1683
+#undef FIDDLE_1683
+#endif
+#define FIDDLE_1683(...) \
+/* end */
+
+#ifdef FIDDLE_1686
+#undef FIDDLE_1686
+#endif
+#define FIDDLE_1686(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::DllImportAttribute; \
+public: DllImportAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1687
+#undef FIDDLE_1687
+#endif
+#define FIDDLE_1687(...) \
+/* end */
+
+#ifdef FIDDLE_1689
+#undef FIDDLE_1689
+#endif
+#define FIDDLE_1689(...) \
+/* end */
+
+#ifdef FIDDLE_1692
+#undef FIDDLE_1692
+#endif
+#define FIDDLE_1692(...) \
+/* end */
+
+#ifdef FIDDLE_1695
+#undef FIDDLE_1695
+#endif
+#define FIDDLE_1695(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::DllExportAttribute; \
+public: DllExportAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1698
+#undef FIDDLE_1698
+#endif
+#define FIDDLE_1698(...) \
+/* end */
+
+#ifdef FIDDLE_1701
+#undef FIDDLE_1701
+#endif
+#define FIDDLE_1701(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::TorchEntryPointAttribute; \
+public: TorchEntryPointAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1704
+#undef FIDDLE_1704
+#endif
+#define FIDDLE_1704(...) \
+/* end */
+
+#ifdef FIDDLE_1707
+#undef FIDDLE_1707
+#endif
+#define FIDDLE_1707(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::CudaDeviceExportAttribute; \
+public: CudaDeviceExportAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1710
+#undef FIDDLE_1710
+#endif
+#define FIDDLE_1710(...) \
+/* end */
+
+#ifdef FIDDLE_1713
+#undef FIDDLE_1713
+#endif
+#define FIDDLE_1713(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::CudaKernelAttribute; \
+public: CudaKernelAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1716
+#undef FIDDLE_1716
+#endif
+#define FIDDLE_1716(...) \
+/* end */
+
+#ifdef FIDDLE_1719
+#undef FIDDLE_1719
+#endif
+#define FIDDLE_1719(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::CudaHostAttribute; \
+public: CudaHostAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1722
+#undef FIDDLE_1722
+#endif
+#define FIDDLE_1722(...) \
+/* end */
+
+#ifdef FIDDLE_1725
+#undef FIDDLE_1725
+#endif
+#define FIDDLE_1725(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::AutoPyBindCudaAttribute; \
+public: AutoPyBindCudaAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1726
+#undef FIDDLE_1726
+#endif
+#define FIDDLE_1726(...) \
+/* end */
+
+#ifdef FIDDLE_1727
+#undef FIDDLE_1727
+#endif
+#define FIDDLE_1727(...) \
+/* end */
+
+#ifdef FIDDLE_1730
+#undef FIDDLE_1730
+#endif
+#define FIDDLE_1730(...) \
+/* end */
+
+#ifdef FIDDLE_1733
+#undef FIDDLE_1733
+#endif
+#define FIDDLE_1733(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::PyExportAttribute; \
+public: PyExportAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1734
+#undef FIDDLE_1734
+#endif
+#define FIDDLE_1734(...) \
+/* end */
+
+#ifdef FIDDLE_1737
+#undef FIDDLE_1737
+#endif
+#define FIDDLE_1737(...) \
+/* end */
+
+#ifdef FIDDLE_1740
+#undef FIDDLE_1740
+#endif
+#define FIDDLE_1740(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::PreferRecomputeAttribute; \
+public: PreferRecomputeAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1748
+#undef FIDDLE_1748
+#endif
+#define FIDDLE_1748(...) \
+/* end */
+
+#ifdef FIDDLE_1751
+#undef FIDDLE_1751
+#endif
+#define FIDDLE_1751(...) \
+/* end */
+
+#ifdef FIDDLE_1754
+#undef FIDDLE_1754
+#endif
+#define FIDDLE_1754(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::PreferCheckpointAttribute; \
+public: PreferCheckpointAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1757
+#undef FIDDLE_1757
+#endif
+#define FIDDLE_1757(...) \
+/* end */
+
+#ifdef FIDDLE_1760
+#undef FIDDLE_1760
+#endif
+#define FIDDLE_1760(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::DerivativeMemberAttribute; \
+public: DerivativeMemberAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1761
+#undef FIDDLE_1761
+#endif
+#define FIDDLE_1761(...) \
+/* end */
+
+#ifdef FIDDLE_1765
+#undef FIDDLE_1765
+#endif
+#define FIDDLE_1765(...) \
+/* end */
+
+#ifdef FIDDLE_1768
+#undef FIDDLE_1768
+#endif
+#define FIDDLE_1768(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ComInterfaceAttribute; \
+public: ComInterfaceAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1769
+#undef FIDDLE_1769
+#endif
+#define FIDDLE_1769(...) \
+/* end */
+
+#ifdef FIDDLE_1774
+#undef FIDDLE_1774
+#endif
+#define FIDDLE_1774(...) \
+/* end */
+
+#ifdef FIDDLE_1777
+#undef FIDDLE_1777
+#endif
+#define FIDDLE_1777(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RequiresNVAPIAttribute; \
+public: RequiresNVAPIAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1782
+#undef FIDDLE_1782
+#endif
+#define FIDDLE_1782(...) \
+/* end */
+
+#ifdef FIDDLE_1785
+#undef FIDDLE_1785
+#endif
+#define FIDDLE_1785(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RequirePreludeAttribute; \
+public: RequirePreludeAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1786
+#undef FIDDLE_1786
+#endif
+#define FIDDLE_1786(...) \
+/* end */
+
+#ifdef FIDDLE_1787
+#undef FIDDLE_1787
+#endif
+#define FIDDLE_1787(...) \
+/* end */
+
+#ifdef FIDDLE_1792
+#undef FIDDLE_1792
+#endif
+#define FIDDLE_1792(...) \
+/* end */
+
+#ifdef FIDDLE_1795
+#undef FIDDLE_1795
+#endif
+#define FIDDLE_1795(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::AlwaysFoldIntoUseSiteAttribute; \
+public: AlwaysFoldIntoUseSiteAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1801
+#undef FIDDLE_1801
+#endif
+#define FIDDLE_1801(...) \
+/* end */
+
+#ifdef FIDDLE_1804
+#undef FIDDLE_1804
+#endif
+#define FIDDLE_1804(...) \
+private: typedef DifferentiableAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::TreatAsDifferentiableAttribute; \
+public: TreatAsDifferentiableAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1809
+#undef FIDDLE_1809
+#endif
+#define FIDDLE_1809(...) \
+/* end */
+
+#ifdef FIDDLE_1812
+#undef FIDDLE_1812
+#endif
+#define FIDDLE_1812(...) \
+private: typedef DifferentiableAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::HasTrivialForwardDerivativeAttribute; \
+public: HasTrivialForwardDerivativeAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1816
+#undef FIDDLE_1816
+#endif
+#define FIDDLE_1816(...) \
+/* end */
+
+#ifdef FIDDLE_1819
+#undef FIDDLE_1819
+#endif
+#define FIDDLE_1819(...) \
+private: typedef DifferentiableAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ForwardDifferentiableAttribute; \
+public: ForwardDifferentiableAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1822
+#undef FIDDLE_1822
+#endif
+#define FIDDLE_1822(...) \
+/* end */
+
+#ifdef FIDDLE_1825
+#undef FIDDLE_1825
+#endif
+#define FIDDLE_1825(...) \
+private: typedef DifferentiableAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UserDefinedDerivativeAttribute; \
+public: UserDefinedDerivativeAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1826
+#undef FIDDLE_1826
+#endif
+#define FIDDLE_1826(...) \
+/* end */
+
+#ifdef FIDDLE_1831
+#undef FIDDLE_1831
+#endif
+#define FIDDLE_1831(...) \
+/* end */
+
+#ifdef FIDDLE_1834
+#undef FIDDLE_1834
+#endif
+#define FIDDLE_1834(...) \
+private: typedef UserDefinedDerivativeAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ForwardDerivativeAttribute; \
+public: ForwardDerivativeAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1837
+#undef FIDDLE_1837
+#endif
+#define FIDDLE_1837(...) \
+/* end */
+
+#ifdef FIDDLE_1840
+#undef FIDDLE_1840
+#endif
+#define FIDDLE_1840(...) \
+private: typedef DifferentiableAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::DerivativeOfAttribute; \
+public: DerivativeOfAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1841
+#undef FIDDLE_1841
+#endif
+#define FIDDLE_1841(...) \
+/* end */
+
+#ifdef FIDDLE_1843
+#undef FIDDLE_1843
+#endif
+#define FIDDLE_1843(...) \
+/* end */
+
+#ifdef FIDDLE_1851
+#undef FIDDLE_1851
+#endif
+#define FIDDLE_1851(...) \
+/* end */
+
+#ifdef FIDDLE_1854
+#undef FIDDLE_1854
+#endif
+#define FIDDLE_1854(...) \
+private: typedef DerivativeOfAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ForwardDerivativeOfAttribute; \
+public: ForwardDerivativeOfAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1859
+#undef FIDDLE_1859
+#endif
+#define FIDDLE_1859(...) \
+/* end */
+
+#ifdef FIDDLE_1862
+#undef FIDDLE_1862
+#endif
+#define FIDDLE_1862(...) \
+private: typedef DifferentiableAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::BackwardDifferentiableAttribute; \
+public: BackwardDifferentiableAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1863
+#undef FIDDLE_1863
+#endif
+#define FIDDLE_1863(...) \
+/* end */
+
+#ifdef FIDDLE_1868
+#undef FIDDLE_1868
+#endif
+#define FIDDLE_1868(...) \
+/* end */
+
+#ifdef FIDDLE_1871
+#undef FIDDLE_1871
+#endif
+#define FIDDLE_1871(...) \
+private: typedef UserDefinedDerivativeAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::BackwardDerivativeAttribute; \
+public: BackwardDerivativeAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1876
+#undef FIDDLE_1876
+#endif
+#define FIDDLE_1876(...) \
+/* end */
+
+#ifdef FIDDLE_1879
+#undef FIDDLE_1879
+#endif
+#define FIDDLE_1879(...) \
+private: typedef DerivativeOfAttribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::BackwardDerivativeOfAttribute; \
+public: BackwardDerivativeOfAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1885
+#undef FIDDLE_1885
+#endif
+#define FIDDLE_1885(...) \
+/* end */
+
+#ifdef FIDDLE_1888
+#undef FIDDLE_1888
+#endif
+#define FIDDLE_1888(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::PrimalSubstituteAttribute; \
+public: PrimalSubstituteAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1889
+#undef FIDDLE_1889
+#endif
+#define FIDDLE_1889(...) \
+/* end */
+
+#ifdef FIDDLE_1894
+#undef FIDDLE_1894
+#endif
+#define FIDDLE_1894(...) \
+/* end */
+
+#ifdef FIDDLE_1897
+#undef FIDDLE_1897
+#endif
+#define FIDDLE_1897(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::PrimalSubstituteOfAttribute; \
+public: PrimalSubstituteOfAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1898
+#undef FIDDLE_1898
+#endif
+#define FIDDLE_1898(...) \
+/* end */
+
+#ifdef FIDDLE_1899
+#undef FIDDLE_1899
+#endif
+#define FIDDLE_1899(...) \
+/* end */
+
+#ifdef FIDDLE_1905
+#undef FIDDLE_1905
+#endif
+#define FIDDLE_1905(...) \
+/* end */
+
+#ifdef FIDDLE_1908
+#undef FIDDLE_1908
+#endif
+#define FIDDLE_1908(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::NoDiffThisAttribute; \
+public: NoDiffThisAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1915
+#undef FIDDLE_1915
+#endif
+#define FIDDLE_1915(...) \
+/* end */
+
+#ifdef FIDDLE_1918
+#undef FIDDLE_1918
+#endif
+#define FIDDLE_1918(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::NVAPIMagicModifier; \
+public: NVAPIMagicModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1924
+#undef FIDDLE_1924
+#endif
+#define FIDDLE_1924(...) \
+/* end */
+
+#ifdef FIDDLE_1927
+#undef FIDDLE_1927
+#endif
+#define FIDDLE_1927(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::NVAPISlotModifier; \
+public: NVAPISlotModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1936
+#undef FIDDLE_1936
+#endif
+#define FIDDLE_1936(...) \
+/* end */
+
+#ifdef FIDDLE_1945
+#undef FIDDLE_1945
+#endif
+#define FIDDLE_1945(...) \
+/* end */
+
+#ifdef FIDDLE_1954
+#undef FIDDLE_1954
+#endif
+#define FIDDLE_1954(...) \
+/* end */
+
+#ifdef FIDDLE_1957
+#undef FIDDLE_1957
+#endif
+#define FIDDLE_1957(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::NoInlineAttribute; \
+public: NoInlineAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1962
+#undef FIDDLE_1962
+#endif
+#define FIDDLE_1962(...) \
+/* end */
+
+#ifdef FIDDLE_1965
+#undef FIDDLE_1965
+#endif
+#define FIDDLE_1965(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::NoRefInlineAttribute; \
+public: NoRefInlineAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1968
+#undef FIDDLE_1968
+#endif
+#define FIDDLE_1968(...) \
+/* end */
+
+#ifdef FIDDLE_1971
+#undef FIDDLE_1971
+#endif
+#define FIDDLE_1971(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::DerivativeGroupQuadAttribute; \
+public: DerivativeGroupQuadAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1974
+#undef FIDDLE_1974
+#endif
+#define FIDDLE_1974(...) \
+/* end */
+
+#ifdef FIDDLE_1977
+#undef FIDDLE_1977
+#endif
+#define FIDDLE_1977(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::DerivativeGroupLinearAttribute; \
+public: DerivativeGroupLinearAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1980
+#undef FIDDLE_1980
+#endif
+#define FIDDLE_1980(...) \
+/* end */
+
+#ifdef FIDDLE_1983
+#undef FIDDLE_1983
+#endif
+#define FIDDLE_1983(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::MaximallyReconvergesAttribute; \
+public: MaximallyReconvergesAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1986
+#undef FIDDLE_1986
+#endif
+#define FIDDLE_1986(...) \
+/* end */
+
+#ifdef FIDDLE_1989
+#undef FIDDLE_1989
+#endif
+#define FIDDLE_1989(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::QuadDerivativesAttribute; \
+public: QuadDerivativesAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_1992
+#undef FIDDLE_1992
+#endif
+#define FIDDLE_1992(...) \
+/* end */
+
+#ifdef FIDDLE_1995
+#undef FIDDLE_1995
+#endif
+#define FIDDLE_1995(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RequireFullQuadsAttribute; \
+public: RequireFullQuadsAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2004
+#undef FIDDLE_2004
+#endif
+#define FIDDLE_2004(...) \
+/* end */
+
+#ifdef FIDDLE_2007
+#undef FIDDLE_2007
+#endif
+#define FIDDLE_2007(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RayPayloadAttribute; \
+public: RayPayloadAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2015
+#undef FIDDLE_2015
+#endif
+#define FIDDLE_2015(...) \
+/* end */
+
+#ifdef FIDDLE_2018
+#undef FIDDLE_2018
+#endif
+#define FIDDLE_2018(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::DeprecatedAttribute; \
+public: DeprecatedAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2019
+#undef FIDDLE_2019
+#endif
+#define FIDDLE_2019(...) \
+/* end */
+
+#ifdef FIDDLE_2025
+#undef FIDDLE_2025
+#endif
+#define FIDDLE_2025(...) \
+/* end */
+
+#ifdef FIDDLE_2028
+#undef FIDDLE_2028
+#endif
+#define FIDDLE_2028(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::RemovedSinceAttribute; \
+public: RemovedSinceAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2029
+#undef FIDDLE_2029
+#endif
+#define FIDDLE_2029(...) \
+/* end */
+
+#ifdef FIDDLE_2030
+#undef FIDDLE_2030
+#endif
+#define FIDDLE_2030(...) \
+/* end */
+
+#ifdef FIDDLE_2033
+#undef FIDDLE_2033
+#endif
+#define FIDDLE_2033(...) \
+/* end */
+
+#ifdef FIDDLE_2036
+#undef FIDDLE_2036
+#endif
+#define FIDDLE_2036(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::NonCopyableTypeAttribute; \
+public: NonCopyableTypeAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2039
+#undef FIDDLE_2039
+#endif
+#define FIDDLE_2039(...) \
+/* end */
+
+#ifdef FIDDLE_2042
+#undef FIDDLE_2042
+#endif
+#define FIDDLE_2042(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::NoSideEffectAttribute; \
+public: NoSideEffectAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2049
+#undef FIDDLE_2049
+#endif
+#define FIDDLE_2049(...) \
+/* end */
+
+#ifdef FIDDLE_2052
+#undef FIDDLE_2052
+#endif
+#define FIDDLE_2052(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::KnownBuiltinAttribute; \
+public: KnownBuiltinAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2053
+#undef FIDDLE_2053
+#endif
+#define FIDDLE_2053(...) \
+/* end */
+
+#ifdef FIDDLE_2071
+#undef FIDDLE_2071
+#endif
+#define FIDDLE_2071(...) \
+/* end */
+
+#ifdef FIDDLE_2074
+#undef FIDDLE_2074
+#endif
+#define FIDDLE_2074(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::TypeModifier; \
+public: TypeModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2079
+#undef FIDDLE_2079
+#endif
+#define FIDDLE_2079(...) \
+/* end */
+
+#ifdef FIDDLE_2082
+#undef FIDDLE_2082
+#endif
+#define FIDDLE_2082(...) \
+private: typedef TypeModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::WrappingTypeModifier; \
+public: WrappingTypeModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2088
+#undef FIDDLE_2088
+#endif
+#define FIDDLE_2088(...) \
+/* end */
+
+#ifdef FIDDLE_2091
+#undef FIDDLE_2091
+#endif
+#define FIDDLE_2091(...) \
+private: typedef TypeModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ResourceElementFormatModifier; \
+public: ResourceElementFormatModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2095
+#undef FIDDLE_2095
+#endif
+#define FIDDLE_2095(...) \
+/* end */
+
+#ifdef FIDDLE_2098
+#undef FIDDLE_2098
+#endif
+#define FIDDLE_2098(...) \
+private: typedef ResourceElementFormatModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::UNormModifier; \
+public: UNormModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2102
+#undef FIDDLE_2102
+#endif
+#define FIDDLE_2102(...) \
+/* end */
+
+#ifdef FIDDLE_2105
+#undef FIDDLE_2105
+#endif
+#define FIDDLE_2105(...) \
+private: typedef ResourceElementFormatModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::SNormModifier; \
+public: SNormModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2108
+#undef FIDDLE_2108
+#endif
+#define FIDDLE_2108(...) \
+/* end */
+
+#ifdef FIDDLE_2111
+#undef FIDDLE_2111
+#endif
+#define FIDDLE_2111(...) \
+private: typedef TypeModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::NoDiffModifier; \
+public: NoDiffModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2114
+#undef FIDDLE_2114
+#endif
+#define FIDDLE_2114(...) \
+/* end */
+
+#ifdef FIDDLE_2117
+#undef FIDDLE_2117
+#endif
+#define FIDDLE_2117(...) \
+private: typedef SimpleModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GloballyCoherentModifier; \
+public: GloballyCoherentModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2121
+#undef FIDDLE_2121
+#endif
+#define FIDDLE_2121(...) \
+/* end */
+
+#ifdef FIDDLE_2124
+#undef FIDDLE_2124
+#endif
+#define FIDDLE_2124(...) \
+private: typedef WrappingTypeModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLBufferModifier; \
+public: GLSLBufferModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2127
+#undef FIDDLE_2127
+#endif
+#define FIDDLE_2127(...) \
+/* end */
+
+#ifdef FIDDLE_2130
+#undef FIDDLE_2130
+#endif
+#define FIDDLE_2130(...) \
+private: typedef SimpleModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLWriteOnlyModifier; \
+public: GLSLWriteOnlyModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2133
+#undef FIDDLE_2133
+#endif
+#define FIDDLE_2133(...) \
+/* end */
+
+#ifdef FIDDLE_2136
+#undef FIDDLE_2136
+#endif
+#define FIDDLE_2136(...) \
+private: typedef SimpleModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLReadOnlyModifier; \
+public: GLSLReadOnlyModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2139
+#undef FIDDLE_2139
+#endif
+#define FIDDLE_2139(...) \
+/* end */
+
+#ifdef FIDDLE_2142
+#undef FIDDLE_2142
+#endif
+#define FIDDLE_2142(...) \
+private: typedef SimpleModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLVolatileModifier; \
+public: GLSLVolatileModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2145
+#undef FIDDLE_2145
+#endif
+#define FIDDLE_2145(...) \
+/* end */
+
+#ifdef FIDDLE_2148
+#undef FIDDLE_2148
+#endif
+#define FIDDLE_2148(...) \
+private: typedef SimpleModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLRestrictModifier; \
+public: GLSLRestrictModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2151
+#undef FIDDLE_2151
+#endif
+#define FIDDLE_2151(...) \
+/* end */
+
+#ifdef FIDDLE_2154
+#undef FIDDLE_2154
+#endif
+#define FIDDLE_2154(...) \
+private: typedef SimpleModifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::GLSLPatchModifier; \
+public: GLSLPatchModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2158
+#undef FIDDLE_2158
+#endif
+#define FIDDLE_2158(...) \
+/* end */
+
+#ifdef FIDDLE_2161
+#undef FIDDLE_2161
+#endif
+#define FIDDLE_2161(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::BitFieldModifier; \
+public: BitFieldModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2162
+#undef FIDDLE_2162
+#endif
+#define FIDDLE_2162(...) \
+/* end */
+
+#ifdef FIDDLE_2165
+#undef FIDDLE_2165
+#endif
+#define FIDDLE_2165(...) \
+/* end */
+
+#ifdef FIDDLE_2166
+#undef FIDDLE_2166
+#endif
+#define FIDDLE_2166(...) \
+/* end */
+
+#ifdef FIDDLE_2169
+#undef FIDDLE_2169
+#endif
+#define FIDDLE_2169(...) \
+/* end */
+
+#ifdef FIDDLE_2172
+#undef FIDDLE_2172
+#endif
+#define FIDDLE_2172(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::DynamicUniformModifier; \
+public: DynamicUniformModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2175
+#undef FIDDLE_2175
+#endif
+#define FIDDLE_2175(...) \
+/* end */
+
+#ifdef FIDDLE_2178
+#undef FIDDLE_2178
+#endif
+#define FIDDLE_2178(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::MemoryQualifierSetModifier; \
+public: MemoryQualifierSetModifier() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2179
+#undef FIDDLE_2179
+#endif
+#define FIDDLE_2179(...) \
+/* end */
+
+#ifdef FIDDLE_2181
+#undef FIDDLE_2181
+#endif
+#define FIDDLE_2181(...) \
+/* end */
+
+#ifdef FIDDLE_2207
+#undef FIDDLE_2207
+#endif
+#define FIDDLE_2207(...) \
+/* end */
+
+#ifdef FIDDLE_2210
+#undef FIDDLE_2210
+#endif
+#define FIDDLE_2210(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::ExperimentalModuleAttribute; \
+public: ExperimentalModuleAttribute() {} \
+public: \
+/* end */
+
+#ifdef FIDDLE_2213
+#undef FIDDLE_2213
+#endif
+#define FIDDLE_2213(...) \
+/* end */
+
+#ifdef FIDDLE_2216
+#undef FIDDLE_2216
+#endif
+#define FIDDLE_2216(...) \
+private: typedef Attribute Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::FunctionInterfaceAttribute; \
+public: FunctionInterfaceAttribute() {} \
+public: \
+/* end */
+
+
+#endif
+// END FIDDLE SCRAPER OUTPUT
+
+// END OF FIDDLE-GENERATED FILE

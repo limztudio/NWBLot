@@ -6,20 +6,12 @@
 
 #include "../cache_utils.h"
 
-#include <global/environment.h>
-#include <global/filesystem/executable_paths.h>
 #include <global/filesystem/operations.h>
 #include <global/filesystem/operations_file_io.h>
 #include <global/filesystem/path_identity.h>
 #include <global/hash_utils.h>
 #include <global/numeric_text.h>
 #include <global/sync.h>
-
-#if defined(FOUNDATION_PLATFORM_WINDOWS)
-#include <windows.h>
-#else
-#include <dlfcn.h>
-#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -45,11 +37,6 @@ struct SlangRuntimeState{
     MString initError;
     SlangApi api;
     Slang::ComPtr<slang::IGlobalSession> globalSession;
-#if defined(FOUNDATION_PLATFORM_WINDOWS)
-    HMODULE library = nullptr;
-#else
-    void* library = nullptr;
-#endif
 
 
 public:
@@ -59,169 +46,55 @@ public:
     {}
 };
 
-[[nodiscard]] void* LookupLibrarySymbol(const SlangRuntimeState& state, const char* name)noexcept{
-#if defined(FOUNDATION_PLATFORM_WINDOWS)
-    return state.library ? reinterpret_cast<void*>(::GetProcAddress(state.library, name)) : nullptr;
-#else
-    return state.library ? ::dlsym(state.library, name) : nullptr;
-#endif
-}
-
-template<typename FnPtr>
-[[nodiscard]] b8 BindSymbol(const SlangRuntimeState& state, FnPtr& outFn, const char* name, MString& outMissing)noexcept{
-    outFn = reinterpret_cast<FnPtr>(LookupLibrarySymbol(state, name));
-    if(outFn != nullptr)
-        return true;
-    outMissing.assign("failed to resolve Slang runtime symbol '");
-    outMissing.append(name);
-    outMissing.push_back('\'');
-    return false;
-}
-
-[[nodiscard]] b8 TryOpenLibraryPath(const MString& candidatePath, MetaArena& tempArena, SlangRuntimeState& state)noexcept{
-    if(candidatePath.empty())
-        return false;
-    const TString<MetaArena> nativePath = ConvertString(tempArena, MStringView(candidatePath.data(), candidatePath.size()));
-    const ::Path<MetaArena> filePath(tempArena, TStringView(nativePath.data(), nativePath.size()));
-    const auto isFile = IsRegularFile(filePath);
-    if(!isFile || !*isFile)
-        return false;
-
-#if defined(FOUNDATION_PLATFORM_WINDOWS)
-    state.library = ::LoadLibraryW(filePath.c_str());
-#else
-    state.library = ::dlopen(filePath.c_str(), RTLD_NOW | RTLD_LOCAL);
-#endif
-    return state.library != nullptr;
-}
-
-[[nodiscard]] b8 TryOpenSystemLibraryName(const char* libName, MetaArena& tempArena, SlangRuntimeState& state)noexcept{
-#if defined(FOUNDATION_PLATFORM_WINDOWS)
-    const TString<MetaArena> nativeName = ConvertString(tempArena, MStringView(libName));
-    state.library = ::LoadLibraryW(nativeName.c_str());
-#else
-    (void)tempArena;
-    state.library = ::dlopen(libName, RTLD_NOW | RTLD_LOCAL);
-#endif
-    return state.library != nullptr;
-}
-
-[[nodiscard]] b8 LoadSlangLibrary(SlangRuntimeState& state, MString& outError){
-    MetaArena tempArena(MetascriptArenaScope::s_ParserScratch);
-
-#if defined(NWB_SLANG_COMPILER_LIB_PATH)
-    {
-        const MString configuredPath(NWB_SLANG_COMPILER_LIB_PATH, tempArena);
-        if(TryOpenLibraryPath(configuredPath, tempArena, state))
-            return true;
-    }
-#endif
-
-#if defined(FOUNDATION_PLATFORM_WINDOWS)
-    constexpr MStringView s_LibNames[] = { "slang-compiler.dll" };
-#else
-    constexpr MStringView s_LibNames[] = { "libslang-compiler.so.0.2026.10.2", "libslang-compiler.so" };
-#endif
-
-    const auto tryOpenInDir = [&](const ::Path<MetaArena>& dir) -> b8{
-        for(const MStringView libName : s_LibNames){
-            const TString<MetaArena> nativeLib = ConvertString(tempArena, libName);
-            const ::Path<MetaArena> full = dir / TStringView(nativeLib.data(), nativeLib.size());
-            const AString<MetaArena> utf8 = PathToString<char>(tempArena, full);
-            const MString candidate(utf8.data(), utf8.size(), tempArena);
-            if(TryOpenLibraryPath(candidate, tempArena, state))
-                return true;
-        }
-        return false;
-    };
-
-    if(const auto exeDir = ExecutablePaths(tempArena).directory()){
-        if(tryOpenInDir(*exeDir))
-            return true;
-    }
-
-#if defined(NWB_PROJECT_SOURCE_DIR)
-    {
-        const TString<MetaArena> srcDirText = ConvertString(tempArena, MStringView(NWB_PROJECT_SOURCE_DIR "/__cmake/slang"));
-        const ::Path<MetaArena> cmakeSlangDir(tempArena, TStringView(srcDirText.data(), srcDirText.size()));
-        if(tryOpenInDir(cmakeSlangDir))
-            return true;
-    }
-#endif
-
-    if(const auto vulkanSdk = ReadEnvironmentVariable(tempArena, "VULKAN_SDK"); vulkanSdk && vulkanSdk->has_value() && !vulkanSdk->value().empty()){
-        const TString<MetaArena> nativeSdk = ConvertString(tempArena, MStringView((*vulkanSdk)->data(), (*vulkanSdk)->size()));
-        const ::Path<MetaArena> sdkDir(tempArena, TStringView(nativeSdk.data(), nativeSdk.size()));
-#if defined(FOUNDATION_PLATFORM_WINDOWS)
-        const TStringView subDirs[] = { FOUNDATION_TEXT("Bin") };
-#else
-        const TStringView subDirs[] = { FOUNDATION_TEXT("lib") };
-#endif
-        for(const TStringView sub : subDirs){
-            if(tryOpenInDir(sdkDir / sub))
-                return true;
-        }
-    }
-
-    for(const MStringView libName : s_LibNames){
-        MString nameZ(libName.data(), libName.size(), tempArena);
-        if(TryOpenSystemLibraryName(nameZ.c_str(), tempArena, state))
-            return true;
-    }
-
-    outError.assign("failed to load Slang compiler shared library for shader 'extern' resolution");
-    return false;
-}
-
-[[nodiscard]] b8 BindAllSlangSymbols(SlangRuntimeState& state, MString& outError){
-    return BindSymbol(state, state.api.createGlobalSession2, "slang_createGlobalSession2", outError)
-        && BindSymbol(state, state.api.declGetName, "spReflectionDecl_getName", outError)
-        && BindSymbol(state, state.api.declGetKind, "spReflectionDecl_getKind", outError)
-        && BindSymbol(state, state.api.declGetChildrenCount, "spReflectionDecl_getChildrenCount", outError)
-        && BindSymbol(state, state.api.declGetChild, "spReflectionDecl_getChild", outError)
-        && BindSymbol(state, state.api.declGetType, "spReflection_getTypeFromDecl", outError)
-        && BindSymbol(state, state.api.declCastToVariable, "spReflectionDecl_castToVariable", outError)
-        && BindSymbol(state, state.api.declCastToFunction, "spReflectionDecl_castToFunction", outError)
-        && BindSymbol(state, state.api.declCastToGeneric, "spReflectionDecl_castToGeneric", outError)
-        && BindSymbol(state, state.api.declFindModifier, "spReflectionDecl_findModifier", outError)
-        && BindSymbol(state, state.api.fnGetName, "spReflectionFunction_GetName", outError)
-        && BindSymbol(state, state.api.fnGetResultType, "spReflectionFunction_GetResultType", outError)
-        && BindSymbol(state, state.api.fnGetParameterCount, "spReflectionFunction_GetParameterCount", outError)
-        && BindSymbol(state, state.api.fnGetParameter, "spReflectionFunction_GetParameter", outError)
-        && BindSymbol(state, state.api.fnFindModifier, "spReflectionFunction_FindModifier", outError)
-        && BindSymbol(state, state.api.fnGetGenericContainer, "spReflectionFunction_GetGenericContainer", outError)
-        && BindSymbol(state, state.api.fnIsOverloaded, "spReflectionFunction_isOverloaded", outError)
-        && BindSymbol(state, state.api.fnGetOverloadCount, "spReflectionFunction_getOverloadCount", outError)
-        && BindSymbol(state, state.api.fnGetOverload, "spReflectionFunction_getOverload", outError)
-        && BindSymbol(state, state.api.genGetName, "spReflectionGeneric_GetName", outError)
-        && BindSymbol(state, state.api.genGetTypeParamCount, "spReflectionGeneric_GetTypeParameterCount", outError)
-        && BindSymbol(state, state.api.genGetTypeParam, "spReflectionGeneric_GetTypeParameter", outError)
-        && BindSymbol(state, state.api.genGetValueParamCount, "spReflectionGeneric_GetValueParameterCount", outError)
-        && BindSymbol(state, state.api.genGetValueParam, "spReflectionGeneric_GetValueParameter", outError)
-        && BindSymbol(state, state.api.genGetTypeParamConstraintCount, "spReflectionGeneric_GetTypeParameterConstraintCount", outError)
-        && BindSymbol(state, state.api.genGetTypeParamConstraintType, "spReflectionGeneric_GetTypeParameterConstraintType", outError)
-        && BindSymbol(state, state.api.genGetInnerDecl, "spReflectionGeneric_GetInnerDecl", outError)
-        && BindSymbol(state, state.api.genGetInnerKind, "spReflectionGeneric_GetInnerKind", outError)
-        && BindSymbol(state, state.api.varGetName, "spReflectionVariable_GetName", outError)
-        && BindSymbol(state, state.api.varGetType, "spReflectionVariable_GetType", outError)
-        && BindSymbol(state, state.api.varFindModifier, "spReflectionVariable_FindModifier", outError)
-        && BindSymbol(state, state.api.varHasDefaultValue, "spReflectionVariable_HasDefaultValue", outError)
-        && BindSymbol(state, state.api.varGetDefaultValueInt, "spReflectionVariable_GetDefaultValueInt", outError)
-        && BindSymbol(state, state.api.varGetDefaultValueFloat, "spReflectionVariable_GetDefaultValueFloat", outError)
-        && BindSymbol(state, state.api.typeGetKind, "spReflectionType_GetKind", outError)
-        && BindSymbol(state, state.api.typeGetFieldCount, "spReflectionType_GetFieldCount", outError)
-        && BindSymbol(state, state.api.typeGetFieldByIndex, "spReflectionType_GetFieldByIndex", outError)
-        && BindSymbol(state, state.api.typeGetElementCount, "spReflectionType_GetElementCount", outError)
-        && BindSymbol(state, state.api.typeGetElementType, "spReflectionType_GetElementType", outError)
-        && BindSymbol(state, state.api.typeGetRowCount, "spReflectionType_GetRowCount", outError)
-        && BindSymbol(state, state.api.typeGetColumnCount, "spReflectionType_GetColumnCount", outError)
-        && BindSymbol(state, state.api.typeGetScalarType, "spReflectionType_GetScalarType", outError)
-        && BindSymbol(state, state.api.typeGetResourceResultType, "spReflectionType_GetResourceResultType", outError)
-        && BindSymbol(state, state.api.typeGetResourceShape, "spReflectionType_GetResourceShape", outError)
-        && BindSymbol(state, state.api.typeGetResourceAccess, "spReflectionType_GetResourceAccess", outError)
-        && BindSymbol(state, state.api.typeGetName, "spReflectionType_GetName", outError)
-        && BindSymbol(state, state.api.typeGetSpecializedArgCount, "spReflectionType_getSpecializedTypeArgCount", outError)
-        && BindSymbol(state, state.api.typeGetSpecializedArgType, "spReflectionType_getSpecializedTypeArgType", outError);
+void BindAllSlangSymbols(SlangApi& api)noexcept{
+    api.createGlobalSession2 = &::slang_createGlobalSession2;
+    api.declGetName = &::spReflectionDecl_getName;
+    api.declGetKind = &::spReflectionDecl_getKind;
+    api.declGetChildrenCount = &::spReflectionDecl_getChildrenCount;
+    api.declGetChild = &::spReflectionDecl_getChild;
+    api.declGetType = &::spReflection_getTypeFromDecl;
+    api.declCastToVariable = &::spReflectionDecl_castToVariable;
+    api.declCastToFunction = &::spReflectionDecl_castToFunction;
+    api.declCastToGeneric = &::spReflectionDecl_castToGeneric;
+    api.declFindModifier = &::spReflectionDecl_findModifier;
+    api.fnGetName = &::spReflectionFunction_GetName;
+    api.fnGetResultType = &::spReflectionFunction_GetResultType;
+    api.fnGetParameterCount = &::spReflectionFunction_GetParameterCount;
+    api.fnGetParameter = &::spReflectionFunction_GetParameter;
+    api.fnFindModifier = &::spReflectionFunction_FindModifier;
+    api.fnGetGenericContainer = &::spReflectionFunction_GetGenericContainer;
+    api.fnIsOverloaded = &::spReflectionFunction_isOverloaded;
+    api.fnGetOverloadCount = &::spReflectionFunction_getOverloadCount;
+    api.fnGetOverload = &::spReflectionFunction_getOverload;
+    api.genGetName = &::spReflectionGeneric_GetName;
+    api.genGetTypeParamCount = &::spReflectionGeneric_GetTypeParameterCount;
+    api.genGetTypeParam = &::spReflectionGeneric_GetTypeParameter;
+    api.genGetValueParamCount = &::spReflectionGeneric_GetValueParameterCount;
+    api.genGetValueParam = &::spReflectionGeneric_GetValueParameter;
+    api.genGetTypeParamConstraintCount = &::spReflectionGeneric_GetTypeParameterConstraintCount;
+    api.genGetTypeParamConstraintType = &::spReflectionGeneric_GetTypeParameterConstraintType;
+    api.genGetInnerDecl = &::spReflectionGeneric_GetInnerDecl;
+    api.genGetInnerKind = &::spReflectionGeneric_GetInnerKind;
+    api.varGetName = &::spReflectionVariable_GetName;
+    api.varGetType = &::spReflectionVariable_GetType;
+    api.varFindModifier = &::spReflectionVariable_FindModifier;
+    api.varHasDefaultValue = &::spReflectionVariable_HasDefaultValue;
+    api.varGetDefaultValueInt = &::spReflectionVariable_GetDefaultValueInt;
+    api.varGetDefaultValueFloat = &::spReflectionVariable_GetDefaultValueFloat;
+    api.typeGetKind = &::spReflectionType_GetKind;
+    api.typeGetFieldCount = &::spReflectionType_GetFieldCount;
+    api.typeGetFieldByIndex = &::spReflectionType_GetFieldByIndex;
+    api.typeGetElementCount = &::spReflectionType_GetElementCount;
+    api.typeGetElementType = &::spReflectionType_GetElementType;
+    api.typeGetRowCount = &::spReflectionType_GetRowCount;
+    api.typeGetColumnCount = &::spReflectionType_GetColumnCount;
+    api.typeGetScalarType = &::spReflectionType_GetScalarType;
+    api.typeGetResourceResultType = &::spReflectionType_GetResourceResultType;
+    api.typeGetResourceShape = &::spReflectionType_GetResourceShape;
+    api.typeGetResourceAccess = &::spReflectionType_GetResourceAccess;
+    api.typeGetName = &::spReflectionType_GetName;
+    api.typeGetSpecializedArgCount = &::spReflectionType_getSpecializedTypeArgCount;
+    api.typeGetSpecializedArgType = &::spReflectionType_getSpecializedTypeArgType;
 }
 
 [[nodiscard]] SlangRuntimeState& GetState()noexcept{
@@ -230,27 +103,22 @@ template<typename FnPtr>
 }
 
 [[nodiscard]] b8 EnsureInitializedLocked(SlangRuntimeState& state, MetaArena& errArena, MString& outError){
+    (void)errArena;
     if(!state.initialized){
         state.initialized = true;
-        MString localErr(errArena);
-        if(!LoadSlangLibrary(state, localErr) || !BindAllSlangSymbols(state, localErr)){
+        BindAllSlangSymbols(state.api);
+        SlangGlobalSessionDesc desc{};
+        desc.structureSize = sizeof(SlangGlobalSessionDesc);
+        desc.apiVersion = SLANG_API_VERSION;
+        desc.minLanguageVersion = SLANG_LANGUAGE_VERSION_LATEST;
+        desc.enableGLSL = false;
+        const SlangResult res = state.api.createGlobalSession2(&desc, state.globalSession.writeRef());
+        if(SLANG_FAILED(res) || state.globalSession.get() == nullptr){
             state.loaded = false;
-            state.initError.assign(localErr.data(), localErr.size());
+            state.initError.assign("failed to create Slang global session for shader 'extern' resolution");
         }
         else{
-            SlangGlobalSessionDesc desc{};
-            desc.structureSize = sizeof(SlangGlobalSessionDesc);
-            desc.apiVersion = SLANG_API_VERSION;
-            desc.minLanguageVersion = SLANG_LANGUAGE_VERSION_LATEST;
-            desc.enableGLSL = false;
-            const SlangResult res = state.api.createGlobalSession2(&desc, state.globalSession.writeRef());
-            if(SLANG_FAILED(res) || state.globalSession.get() == nullptr){
-                state.loaded = false;
-                state.initError.assign("failed to create Slang global session for shader 'extern' resolution");
-            }
-            else{
-                state.loaded = true;
-            }
+            state.loaded = true;
         }
     }
     if(!state.loaded){

@@ -51,7 +51,7 @@ target_link_libraries(nwb_metascript
         nwb::tbb
     PRIVATE
         nwb::libclang
-        nwb::slang_headers
+        nwb::slang
 )
 if(NOT WIN32)
     target_link_libraries(nwb_metascript PRIVATE dl)
@@ -61,5 +61,4 @@ target_compile_definitions(nwb_metascript
         NWB_PROJECT_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
 )
 nwb_apply_libclang_runtime(nwb_metascript)
-nwb_apply_slang_runtime(nwb_metascript)
 

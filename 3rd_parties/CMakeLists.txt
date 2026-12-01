@@ -53,6 +53,12 @@ add_subdirectory(blake3)
 add_subdirectory(xxhash)
 add_subdirectory(llvm)
 add_subdirectory(libclang)
+add_subdirectory(unordered_dense)
+add_subdirectory(lz4)
+add_subdirectory(cmark)
+add_subdirectory(spirv_headers)
+add_subdirectory(spirv_tools)
+add_subdirectory(glslang)
 add_subdirectory(slang)
 add_subdirectory(googletest)                       # unit-test framework (gtest) for the engine test suites
 nwb_match_engine_runtime(gtest)
@@ -74,6 +80,12 @@ foreach(_nwb_engine_static_vendor_target
     nwb_vendor_blake3
     nwb_vendor_llvm
     nwb_vendor_libclang
+    nwb_vendor_lz4
+    nwb_vendor_cmark
+    nwb_vendor_spirv_tools
+    nwb_vendor_glslang
+    nwb_vendor_slang
+    nwb_vendor_slangc
 )
     nwb_match_engine_runtime(${_nwb_engine_static_vendor_target})
 endforeach()

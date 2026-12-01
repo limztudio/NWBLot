@@ -82,10 +82,6 @@ Array<SlangStageMapping, 14u> BuildSlangStageMappings(){
     return mappings;
 }
 
-StringView ConfiguredSlangExecutable(){
-    return NWB_SLANGC_EXECUTABLE;
-}
-
 Expected<u64> ComputeSlangCompilerFingerprint(in Path temporaryRoot){
     u64 fingerprint = s_Fnv64OffsetBasis;
     const StringView executable = ConfiguredSlangExecutable();

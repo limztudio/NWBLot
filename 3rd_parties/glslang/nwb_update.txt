@@ -1,0 +1,5 @@
+package: glslang
+version: commit d1f52c8993a5
+updated_utc: 2026-12-01
+source: https://github.com/KhronosGroup/glslang
+notes: Static glslang GLSL frontend and SPIRV backend lifted out of Slang v2026.10.2 (external/glslang + external/glslang-generated/glslang/build_info.h) to top-level 3rd_parties/glslang. Built with ENABLE_OPT=1 and ENABLE_SPIRV, HLSL frontend omitted (ENABLE_HLSL undefined), consuming nwb::spirv_headers and nwb::spirv_tools. Platform OS support selects GLSLANG_OSINCLUDE_WIN32 (+ _CRT_SECURE_NO_WARNINGS, NOMINMAX, WIN32_LEAN_AND_MEAN, COFF bigobj) on Win32 and GLSLANG_OSINCLUDE_UNIX elsewhere. Unity build enabled with SKIP_UNITY_BUILD_INCLUSION on 2 colliding upstream sources.

@@ -47,17 +47,22 @@ Path ResolveCsgModuleOutputPath(in Path includeRoot, in StringView moduleInclude
     return includeRoot / moduleInclude;
 }
 
+b8 WriteEmptyCsgModuleInclude(in Path includeRoot, in StringView moduleInclude){
+    return WriteGeneratedIncludeFile(ResolveCsgModuleOutputPath(includeRoot, moduleInclude), s_CsgEmptyGeneratedModule, s_CsgShapeIncludeGenerationLabel);
+}
+
 b8 WriteEmptyDefaultCsgModuleInclude(in Path includeRoot){
     const auto builtInInclude = BuildCsgModuleIncludePath(s_CsgBuiltInModuleName);
     if(!builtInInclude.has_value())
         return false;
-    return WriteGeneratedIncludeFile(ResolveCsgModuleOutputPath(includeRoot, builtInInclude.value()), s_CsgEmptyGeneratedModule, s_CsgShapeIncludeGenerationLabel);
+    return WriteEmptyCsgModuleInclude(includeRoot, builtInInclude.value());
 }
 
 Expected<Path> CsgShapeModuleWriter::emit(in Path cacheDirectory, in StringView configuration, in Span<CsgShapeCookEntry> entries)const{
     Path root = cacheDirectory / configuration / s_GeneratedIncludeCacheDirectory;
+    const String projectShapesInclude = CsgShapeModuleSource().buildProjectShapesPath();
     if(entries.empty()){
-        if(!PrepareGeneratedIncludeRoot(root, s_CsgShapeIncludeGenerationLabel) || !WriteEmptyDefaultCsgModuleInclude(root))
+        if(!PrepareGeneratedIncludeRoot(root, s_CsgShapeIncludeGenerationLabel) || !WriteEmptyDefaultCsgModuleInclude(root) || !WriteEmptyCsgModuleInclude(root, projectShapesInclude))
             return MakeUnexpected(Failure());
         return root;
     }
@@ -69,12 +74,21 @@ Expected<Path> CsgShapeModuleWriter::emit(in Path cacheDirectory, in StringView 
             return MakeUnexpected(Failure());
     }
 
+    String canonicalProjectShapesPath = projectShapesInclude;
+    CanonicalizeTextInPlace(canonicalProjectShapesPath);
+
     HashMap<NameHash, String> moduleIncludes;
     HashMap<String, Name> owners;
     moduleIncludes.reserve(entries.size());
     owners.reserve(entries.size());
     usize capacity = 0u;
+    usize projectShapesBytes = s_CsgModuleSourceHeader.size();
+    b8 hasProjectShapes = false;
     for(in CsgShapeCookEntry module : entries){
+        if(module.shaderModule != s_CsgBuiltInModuleName){
+            hasProjectShapes = true;
+            projectShapesBytes = AddSize(projectShapesBytes, AddSize(s_FixedShapeSourceBytes, module.evalInclude.size()));
+        }
         if(moduleIncludes.contains(module.shaderModule.hash()))
             continue;
         const auto moduleInclude = BuildCsgModuleIncludePath(module.shaderModule);
@@ -88,11 +102,20 @@ Expected<Path> CsgShapeModuleWriter::emit(in Path cacheDirectory, in StringView 
         capacity = Max(capacity, bytes);
         String path = moduleInclude.value();
         CanonicalizeTextInPlace(path);
+        if(path == canonicalProjectShapesPath){
+            error(
+                "CSG shape include generation: module '{}' collides with reserved aggregate include '{}'",
+                module.shaderModule.resolvedText(),
+                projectShapesInclude
+            );
+            return MakeUnexpected(Failure());
+        }
         const auto owner = owners.try_emplace(path, module.shaderModule);
         if(!ValidateSharedCsgGeneratedIncludeOwner(owner.second, owner.first.value(), module.shaderModule, moduleInclude.value()))
             return MakeUnexpected(Failure());
         moduleIncludes.try_emplace(module.shaderModule.hash(), moduleInclude.value());
     }
+    capacity = Max(capacity, projectShapesBytes);
     if(!PrepareGeneratedIncludeRoot(root, s_CsgShapeIncludeGenerationLabel))
         return MakeUnexpected(Failure());
     HashSet<NameHash> writtenModules;
@@ -110,6 +133,22 @@ Expected<Path> CsgShapeModuleWriter::emit(in Path cacheDirectory, in StringView 
         in String moduleInclude = moduleIncludes.at(module.shaderModule.hash());
         if(!WriteGeneratedIncludeFile(ResolveCsgModuleOutputPath(root, moduleInclude), source, s_CsgShapeIncludeGenerationLabel))
             return MakeUnexpected(Failure());
+    }
+    if(!moduleIncludes.contains(s_CsgBuiltInModuleName.hash())){
+        if(!WriteEmptyDefaultCsgModuleInclude(root))
+            return MakeUnexpected(Failure());
+    }
+    if(hasProjectShapes){
+        CsgShapeModuleSource().begin(source);
+        for(in CsgShapeCookEntry entry : entries){
+            if(entry.shaderModule != s_CsgBuiltInModuleName)
+                CsgShapeModuleSource().appendEval(entry.shapeTypeId, entry.evalInclude, source);
+        }
+        if(!WriteGeneratedIncludeFile(ResolveCsgModuleOutputPath(root, projectShapesInclude), source, s_CsgShapeIncludeGenerationLabel))
+            return MakeUnexpected(Failure());
+    }
+    else if(!WriteEmptyCsgModuleInclude(root, projectShapesInclude)){
+        return MakeUnexpected(Failure());
     }
     return root;
 }

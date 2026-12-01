@@ -15,11 +15,6 @@
 
 const u32 s_ShaderCsgRayReceiverActive = 1u;
 const u32 s_ShaderCsgRayReceiverUnsupported = 2u;
-const u32 s_ShaderCsgRayShapeUnsupported = 0u;
-const u32 s_ShaderCsgRayShapePlane = 1u;
-const u32 s_ShaderCsgRayShapeBox = 2u;
-const u32 s_ShaderCsgRayShapeSphere = 3u;
-const u32 s_ShaderCsgRayShapeCapsule = 4u;
 const u32 s_ShaderCsgRayMaxCutters = 8u;
 const u32 s_ShaderCsgRayContextBytes = 32u;
 const u32 s_ShaderCsgRayRangeBytes = 16u;
@@ -34,10 +29,12 @@ const u32 s_ShaderCsgRayContextInstanceBaseOffset = 16u;
 const u32 s_ShaderCsgRayContextActiveBaseOffset = 20u;
 const u32 s_ShaderCsgRayContextActiveCountOffset = 24u;
 
+const u32 s_ShaderCsgRayCutterScaleBoundOffset = 4u;
 const u32 s_ShaderCsgRayCutterRow0Offset = 16u;
 const u32 s_ShaderCsgRayCutterRow1Offset = 32u;
 const u32 s_ShaderCsgRayCutterRow2Offset = 48u;
 const u32 s_ShaderCsgRayCutterParameter0Offset = 64u;
+const u32 s_ShaderCsgRayCutterParameter1Offset = 80u;
 const u32 s_ShaderCsgRayInstanceRow1Offset = 16u;
 const u32 s_ShaderCsgRayInstanceRow2Offset = 32u;
 const u32 s_ShaderCsgRayInstanceTailOffset = 48u;

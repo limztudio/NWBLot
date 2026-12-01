@@ -1,0 +1,330 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "constants.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_CsgNormalizationLengthSquaredEpsilon = s_ShaderCsgNormalizationLengthSquaredEpsilon;
+const u32 s_CsgIntervalResultUnhandled = 0u;
+const u32 s_CsgIntervalResultOk = 1u;
+const u32 s_CsgIntervalResultInvalid = 2u;
+
+class NwbCsgCutter{
+    public u32 shapeType = 0u;
+    public f32 worldToShapeScaleBound = 1.0f;
+    public u32 padding0 = 0u;
+    public u32 padding1 = 0u;
+    public f32x4 worldToShapeRow0 = f32x4(0.0f);
+    public f32x4 worldToShapeRow1 = f32x4(0.0f);
+    public f32x4 worldToShapeRow2 = f32x4(0.0f);
+    public f32x4 parameter0 = f32x4(0.0f);
+    public f32x4 parameter1 = f32x4(0.0f);
+}
+
+class NwbCsgSample{
+    public f32 distance = 0.0f;
+    public f32x3u normal = f32x3u(0.0f, 1.0f, 0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle NwbCsgNormalizeOr(in VectorSingle value, in VectorSingle fallback){
+    const VectorSingle v3 = VectorSingle(value.xyz, 0.0f);
+    const f32 lengthSquared = Dot(v3.xyz, v3.xyz);
+    if(lengthSquared <= s_CsgNormalizationLengthSquaredEpsilon || !IsFinite(lengthSquared))
+        return VectorSingle(fallback.xyz, 0.0f);
+    return VectorSingle((v3 * Rsqrt(lengthSquared)).xyz, 0.0f);
+}
+
+f16 NwbCsgNonZeroSign(in f32 value){
+    if(value < 0.0f)
+        return -1.0h;
+    return 1.0h;
+}
+
+NwbCsgSample NwbInvalidCsgShapeSample(){
+    NwbCsgSample sample;
+    sample.distance = s_ShaderCsgInvalidDistance;
+    sample.normal = f32x3u(0.0f, 1.0f, 0.0f);
+    return sample;
+}
+
+VectorSingle NwbCsgTransformWorldToShape(in VectorSingle worldPosition, in NwbCsgCutter cutter){
+    const VectorSingle p = VectorSingle(worldPosition.xyz, 1.0f);
+    return VectorSingle(
+        Dot(VectorSingle(cutter.worldToShapeRow0), p),
+        Dot(VectorSingle(cutter.worldToShapeRow1), p),
+        Dot(VectorSingle(cutter.worldToShapeRow2), p),
+        0.0f
+    );
+}
+
+VectorSingle NwbCsgTransformWorldVectorToShape(in VectorSingle worldVector, in NwbCsgCutter cutter){
+    const VectorSingle v = VectorSingle(worldVector.xyz, 0.0f);
+    return VectorSingle(
+        Dot(VectorSingle(cutter.worldToShapeRow0).xyz, v.xyz),
+        Dot(VectorSingle(cutter.worldToShapeRow1).xyz, v.xyz),
+        Dot(VectorSingle(cutter.worldToShapeRow2).xyz, v.xyz),
+        0.0f
+    );
+}
+
+VectorSingle NwbCsgTransformShapeNormalToWorldUnnormalized(in VectorSingle shapeNormal, in NwbCsgCutter cutter){
+    const VectorSingle row0 = VectorSingle(cutter.worldToShapeRow0);
+    const VectorSingle row1 = VectorSingle(cutter.worldToShapeRow1);
+    const VectorSingle row2 = VectorSingle(cutter.worldToShapeRow2);
+    return VectorSingle(row0.xyz, 0.0f) * shapeNormal.x
+        + VectorSingle(row1.xyz, 0.0f) * shapeNormal.y
+        + VectorSingle(row2.xyz, 0.0f) * shapeNormal.z;
+}
+
+b8 NwbCsgIntersectRaySlab(in f32 origin, in f32 direction, in f32 minBound, in f32 maxBound, mut f32 inOutMinT, mut f32 inOutMaxT){
+    if(Abs(direction) <= s_ShaderCsgRayParallelDirectionEpsilon)
+        return origin >= minBound && origin <= maxBound;
+
+    const f32 invDirection = 1.0f / direction;
+    f32 slabMinT = (minBound - origin) * invDirection;
+    f32 slabMaxT = (maxBound - origin) * invDirection;
+    if(slabMinT > slabMaxT){
+        const f32 previousSlabMinT = slabMinT;
+        slabMinT = slabMaxT;
+        slabMaxT = previousSlabMinT;
+    }
+
+    inOutMinT = Max(inOutMinT, slabMinT);
+    inOutMaxT = Min(inOutMaxT, slabMaxT);
+    return inOutMinT <= inOutMaxT;
+}
+
+b8 NwbCsgIntersectRayAabb(in VectorSingle origin, in VectorSingle direction, in VectorSingle minBounds, in VectorSingle maxBounds, mut f32 inOutMinT, mut f32 inOutMaxT){
+    return NwbCsgIntersectRaySlab(origin.x, direction.x, minBounds.x, maxBounds.x, inOutMinT, inOutMaxT)
+        && NwbCsgIntersectRaySlab(origin.y, direction.y, minBounds.y, maxBounds.y, inOutMinT, inOutMaxT)
+        && NwbCsgIntersectRaySlab(origin.z, direction.z, minBounds.z, maxBounds.z, inOutMinT, inOutMaxT);
+}
+
+b8 NwbCsgAnalyticSlab(in f32 origin, in f32 direction, in f32 extent, mut f32x2u interval){
+    if(direction == 0.0f)
+        return Abs(origin) <= extent;
+    const f32 first = (-extent - origin) / direction;
+    const f32 second = (extent - origin) / direction;
+    if(!IsFinite(first) || !IsFinite(second))
+        return false;
+    interval.x = Max(interval.x, Min(first, second));
+    interval.y = Min(interval.y, Max(first, second));
+    return true;
+}
+
+b8 NwbCsgAnalyticQuadratic(in f32 a, in f32 b, in f32 c, mut f32x2u interval){
+    interval = f32x2u(1.0f, 0.0f);
+    if(!IsFinite(a) || !IsFinite(b) || !IsFinite(c) || a <= 0.0f)
+        return false;
+    const f32 discriminant = b * b - a * c;
+    if(!IsFinite(discriminant))
+        return false;
+    if(discriminant <= 0.0f)
+        return true;
+    const f32 root = Sqrt(discriminant);
+    f32 signedRoot = root;
+    if(b < 0.0f)
+        signedRoot = -root;
+    const f32 q = -b - signedRoot;
+    if(q == 0.0f)
+        return true;
+    const f32 first = q / a;
+    const f32 second = c / q;
+    if(!IsFinite(first) || !IsFinite(second))
+        return false;
+    interval = f32x2u(Min(first, second), Max(first, second));
+    return true;
+}
+
+void NwbCsgAnalyticUnionConvexPart(in f32x2u part, mut f32x2u interval){
+    if(part.y <= part.x)
+        return;
+    if(interval.y <= interval.x)
+        interval = part;
+    else
+        interval = f32x2u(Min(interval.x, part.x), Max(interval.y, part.y));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbTryEvalEmptyCsgShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample){
+    outSample = NwbInvalidCsgShapeSample();
+    return false;
+}
+
+u32 NwbTryEmptyCsgShapeInterval(in u32 shapeType, in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
+    interval = f32x2u(1.0f, 0.0f);
+    return s_CsgIntervalResultUnhandled;
+}
+
+b8 NwbTryDefaultCsgShapeNormalUnique(in u32 shapeType, in VectorSingle worldPosition, in NwbCsgCutter cutter){
+    return true;
+}
+
+#define NWB_CSG_ENABLE_SHAPE_EVAL_CHAIN 1
+#if !defined(NWB_CSG_SHAPE_EVAL_CHAIN)
+#define NWB_CSG_SHAPE_EVAL_CHAIN NwbTryEvalEmptyCsgShape
+#endif
+#if !defined(NWB_CSG_SHAPE_INTERVAL_CHAIN)
+#define NWB_CSG_SHAPE_INTERVAL_CHAIN NwbTryEmptyCsgShapeInterval
+#endif
+#if !defined(NWB_CSG_SHAPE_NORMAL_UNIQUE_CHAIN)
+#define NWB_CSG_SHAPE_NORMAL_UNIQUE_CHAIN NwbTryDefaultCsgShapeNormalUnique
+#endif
+
+#if defined(NWB_CSG_PROJECT_EVALUATOR_MODULE)
+#include NWB_CSG_PROJECT_EVALUATOR_MODULE
+#else
+#include "engine/csg/generated/project_shapes.adhd"
+#endif
+
+#include "dispatch.adhd"
+
+#undef NWB_CSG_ENABLE_SHAPE_EVAL_CHAIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 NwbCsgEvaluateDistance(in VectorSingle worldPosition, in NwbCsgCutter cutter){
+    return NwbEvalCsgShape(cutter.shapeType, NwbCsgTransformWorldToShape(worldPosition, cutter), cutter).distance;
+}
+
+VectorSingle NwbCsgFlippedCutterWorldNormal(in VectorSingle worldPosition, in NwbCsgCutter cutter, in VectorSingle fallback){
+    const NwbCsgSample sample = NwbEvalCsgShape(cutter.shapeType, NwbCsgTransformWorldToShape(worldPosition, cutter), cutter);
+    return -NwbCsgNormalizeOr(NwbCsgTransformShapeNormalToWorldUnnormalized(VectorSingle(sample.normal, 0.0f), cutter), fallback);
+}
+
+b8 NwbCsgCutterCapNormal(in NwbCsgCutter cutter, in VectorSingle worldPosition, mut VectorSingle normal){
+    normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    NwbCsgSample sample;
+    if(!NwbTryEvalCsgShape(cutter.shapeType, NwbCsgTransformWorldToShape(worldPosition, cutter), cutter, sample))
+        return false;
+
+    const VectorSingle worldNormal = -NwbCsgTransformShapeNormalToWorldUnnormalized(VectorSingle(sample.normal, 0.0f), cutter);
+    const f32 lengthSquared = Dot(worldNormal.xyz, worldNormal.xyz);
+    if(!IsFinite(worldNormal) || !IsFinite(lengthSquared) || lengthSquared <= 0.0f)
+        return false;
+    normal = VectorSingle((worldNormal * Rsqrt(lengthSquared)).xyz, 0.0f);
+    return true;
+}
+
+b8 NwbCsgCutterNormalUnique(in NwbCsgCutter cutter, in VectorSingle worldPosition){
+    return NwbCsgShapeNormalUnique(cutter.shapeType, worldPosition, cutter);
+}
+
+u32 NwbCsgTryAnalyticCutterInterval(in VectorSingle rayOrigin, in VectorSingle rayDirection, in NwbCsgCutter cutter, mut f32x2u interval){
+    interval = f32x2u(1.0f, 0.0f);
+    const VectorSingle origin = NwbCsgTransformWorldToShape(rayOrigin, cutter);
+    const VectorSingle direction = NwbCsgTransformWorldVectorToShape(rayDirection, cutter);
+    if(!IsFinite(origin) || !IsFinite(direction) || Dot(direction.xyz, direction.xyz) <= 0.0f)
+        return s_CsgIntervalResultInvalid;
+    return NwbTryEvalCsgShapeInterval(cutter.shapeType, origin, direction, cutter, interval);
+}
+
+f32 NwbCsgRefineSdfCrossing(in VectorSingle rayOrigin, in VectorSingle rayDirection, in NwbCsgCutter cutter, in f32 lowT, in f32 highT, in b8 entering){
+    f32 currentLowT = lowT;
+    f32 currentHighT = highT;
+    [unroll] for(u32 refineIndex = 0u; refineIndex < s_ShaderCsgIntervalPeelRefineStepCount; ++refineIndex){
+        const f32 midT = (currentLowT + currentHighT) * 0.5f;
+        const f32 midDistance = NwbCsgEvaluateDistance(VectorSingle(rayOrigin.xyz, 0.0f) + VectorSingle(rayDirection.xyz, 0.0f) * midT, cutter);
+        const b8 midInside = midDistance <= 0.0f;
+        if(midInside == entering)
+            currentHighT = midT;
+        else
+            currentLowT = midT;
+    }
+    return (currentLowT + currentHighT) * 0.5f;
+}
+
+b8 NwbCsgResolveCutterIntervals(
+    in NwbCsgCutter cutter,
+    in VectorSingle rayOrigin,
+    in VectorSingle rayDirection,
+    in f32 searchMin,
+    in f32 searchMax,
+    mut Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> outIntervals,
+    mut u32 outCount
+){
+    outCount = 0u;
+    f32x2u analyticInterval = f32x2u(1.0f, 0.0f);
+    const u32 analyticStatus = NwbCsgTryAnalyticCutterInterval(rayOrigin, rayDirection, cutter, analyticInterval);
+    if(analyticStatus == s_CsgIntervalResultInvalid)
+        return false;
+    if(analyticStatus == s_CsgIntervalResultOk){
+        if(analyticInterval.y > analyticInterval.x){
+            outIntervals[0u] = analyticInterval;
+            outCount = 1u;
+        }
+        return true;
+    }
+
+    const VectorSingle origin3 = VectorSingle(rayOrigin.xyz, 0.0f);
+    const VectorSingle direction3 = VectorSingle(rayDirection.xyz, 0.0f);
+    if(!IsFinite(origin3) || !IsFinite(direction3) || Dot(direction3.xyz, direction3.xyz) <= 0.0f || !IsFinite(searchMin) || !IsFinite(searchMax))
+        return false;
+
+    NwbCsgSample probeSample;
+    if(!NwbTryEvalCsgShape(cutter.shapeType, NwbCsgTransformWorldToShape(origin3 + direction3 * searchMin, cutter), cutter, probeSample))
+        return false;
+    if(!IsFinite(probeSample.distance))
+        return false;
+    if(searchMax <= searchMin)
+        return true;
+
+    const f32 unbounded = AsFloat(s_FloatMaxBits);
+    const f32 step = (searchMax - searchMin) / cast<f32>(s_ShaderCsgIntervalPeelStepCount);
+    f32 previousT = searchMin;
+    b8 inside = probeSample.distance <= 0.0f;
+    b8 hasFront = inside;
+    f32 frontT = -unbounded;
+
+    [loop] for(u32 stepIndex = 1u; stepIndex <= s_ShaderCsgIntervalPeelStepCount; ++stepIndex){
+        f32 t = searchMin + cast<f32>(stepIndex) * step;
+        if(stepIndex == s_ShaderCsgIntervalPeelStepCount)
+            t = searchMax;
+        const f32 distance = NwbCsgEvaluateDistance(origin3 + direction3 * t, cutter);
+        if(!IsFinite(distance))
+            return false;
+        const b8 nextInside = distance <= 0.0f;
+        if(nextInside != inside){
+            const b8 entering = nextInside;
+            const f32 hitT = NwbCsgRefineSdfCrossing(origin3, direction3, cutter, previousT, t, entering);
+            if(entering){
+                frontT = hitT;
+                hasFront = true;
+            }
+            else if(hasFront){
+                if(outCount >= s_ShaderCsgMaxIntervalsPerCutter)
+                    return false;
+                outIntervals[outCount] = f32x2u(frontT, hitT);
+                ++outCount;
+                hasFront = false;
+            }
+        }
+        inside = nextInside;
+        previousT = t;
+    }
+
+    if(inside && hasFront){
+        if(outCount >= s_ShaderCsgMaxIntervalsPerCutter)
+            return false;
+        outIntervals[outCount] = f32x2u(frontT, unbounded);
+        ++outCount;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

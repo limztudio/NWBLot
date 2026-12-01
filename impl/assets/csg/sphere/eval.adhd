@@ -2,15 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#if defined(NWB_CSG_EVAL_SHAPE_ID)
-#define NWB_CSG_HAS_SHAPE_ID_SPHERE 1
-const u32 s_NwbCsgSphereShapeId = NWB_CSG_EVAL_SHAPE_ID;
-#endif
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 f32 NwbCsgSphereDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter){
     const VectorSingle p3 = VectorSingle(shapePosition.xyz, 0.0f);
     return Length(p3.xyz) - cutter.parameter0.x;
@@ -27,11 +18,29 @@ NwbCsgSample NwbEvalCsgSphereShape(in VectorSingle shapePosition, in NwbCsgCutte
     return sample;
 }
 
+u32 NwbCsgSphereInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
+    interval = f32x2u(1.0f, 0.0f);
+    const VectorSingle param0 = VectorSingle(cutter.parameter0);
+    if(!IsFinite(param0) || param0.x < 0.0f)
+        return s_CsgIntervalResultInvalid;
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    if(!NwbCsgAnalyticQuadratic(Dot(d3.xyz, d3.xyz), Dot(o3.xyz, d3.xyz), Dot(o3.xyz, o3.xyz) - param0.x * param0.x, interval))
+        return s_CsgIntervalResultInvalid;
+    return s_CsgIntervalResultOk;
+}
+
 #if defined(NWB_CSG_ENABLE_SHAPE_EVAL_CHAIN)
 #if defined(NWB_CSG_SHAPE_EVAL_CHAIN)
 #define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NWB_CSG_SHAPE_EVAL_CHAIN
 #else
-#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NwbTryEvalProjectCsgShape
+#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NwbTryEvalEmptyCsgShape
+#endif
+
+#if defined(NWB_CSG_SHAPE_INTERVAL_CHAIN)
+#define NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN NWB_CSG_SHAPE_INTERVAL_CHAIN
+#else
+#define NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN NwbTryEmptyCsgShapeInterval
 #endif
 
 
@@ -46,6 +55,12 @@ b8 NwbTryEvalCsgSphereShape(in u32 shapeType, in VectorSingle shapePosition, in 
     return NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN(shapeType, shapePosition, cutter, outSample);
 }
 
+u32 NwbTryCsgSphereInterval(in u32 shapeType, in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
+    if(shapeType == NWB_CSG_EVAL_SHAPE_ID)
+        return NwbCsgSphereInterval(origin, direction, cutter, interval);
+    return NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN(shapeType, origin, direction, cutter, interval);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -53,8 +68,11 @@ b8 NwbTryEvalCsgSphereShape(in u32 shapeType, in VectorSingle shapePosition, in 
 #undef NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN
 #undef NWB_CSG_SHAPE_EVAL_CHAIN
 #define NWB_CSG_SHAPE_EVAL_CHAIN NwbTryEvalCsgSphereShape
+
+#undef NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN
+#undef NWB_CSG_SHAPE_INTERVAL_CHAIN
+#define NWB_CSG_SHAPE_INTERVAL_CHAIN NwbTryCsgSphereInterval
 #endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

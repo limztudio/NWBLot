@@ -11,20 +11,34 @@
 #if !defined(NWB_CSG_SHAPE_EVAL_CHAIN)
 #define NWB_CSG_SHAPE_EVAL_CHAIN NwbTryEvalEmptyCsgShape
 #endif
+#if !defined(NWB_CSG_SHAPE_INTERVAL_CHAIN)
+#define NWB_CSG_SHAPE_INTERVAL_CHAIN NwbTryEmptyCsgShapeInterval
+#endif
+#if !defined(NWB_CSG_SHAPE_NORMAL_UNIQUE_CHAIN)
+#define NWB_CSG_SHAPE_NORMAL_UNIQUE_CHAIN NwbTryDefaultCsgShapeNormalUnique
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 NwbTryEvalCsgShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample){
+    return NWB_CSG_SHAPE_EVAL_CHAIN(shapeType, shapePosition, cutter, outSample);
+}
+
 NwbCsgSample NwbEvalCsgShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter){
     NwbCsgSample sample;
-    if(NWB_CSG_SHAPE_EVAL_CHAIN(shapeType, shapePosition, cutter, sample))
+    if(NwbTryEvalCsgShape(shapeType, shapePosition, cutter, sample))
         return sample;
     return NwbInvalidCsgShapeSample();
 }
 
-f32 NwbEvalCsgShapeDistance(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter){
-    return NwbEvalCsgShape(shapeType, shapePosition, cutter).distance;
+u32 NwbTryEvalCsgShapeInterval(in u32 shapeType, in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
+    return NWB_CSG_SHAPE_INTERVAL_CHAIN(shapeType, origin, direction, cutter, interval);
+}
+
+b8 NwbCsgShapeNormalUnique(in u32 shapeType, in VectorSingle worldPosition, in NwbCsgCutter cutter){
+    return NWB_CSG_SHAPE_NORMAL_UNIQUE_CHAIN(shapeType, worldPosition, cutter);
 }
 
 
@@ -32,6 +46,8 @@ f32 NwbEvalCsgShapeDistance(in u32 shapeType, in VectorSingle shapePosition, in 
 
 
 #undef NWB_CSG_SHAPE_EVAL_CHAIN
+#undef NWB_CSG_SHAPE_INTERVAL_CHAIN
+#undef NWB_CSG_SHAPE_NORMAL_UNIQUE_CHAIN
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

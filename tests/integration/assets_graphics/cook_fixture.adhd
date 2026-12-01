@@ -699,12 +699,40 @@ Expected<PreparedShaderPlan> PrepareEvaluatorShaderPlan(mut TestArena testArena,
     return PrepareShaderEntriesForCook(paths, bindRoot, csgRoot, empty, empty, binds, materials, entries);
 }
 
-void AddCsgShapeCookEntry(in Name shapeName, in Name shaderModule, mut TestArena testArena, mut CsgShapeCookEntryVector outEntries){
+void AddCsgShapeCookEntryWithInclude(in Name shapeName, in Name shaderModule, in StringView evalInclude, mut TestArena testArena, mut CsgShapeCookEntryVector outEntries){
     CsgShapeCookEntry entry;
     entry.shapeName = shapeName;
     entry.shaderModule = shaderModule;
-    entry.evalInclude = "project/csg/tests/eval.adhd";
+    entry.evalInclude = evalInclude;
     outEntries.push_back(entry);
+}
+
+void AddCsgShapeCookEntry(in Name shapeName, in Name shaderModule, mut TestArena testArena, mut CsgShapeCookEntryVector outEntries){
+    AddCsgShapeCookEntryWithInclude(shapeName, shaderModule, "project/csg/tests/eval.adhd", testArena, outEntries);
+}
+
+b8 CompileTestCsgComputeShader(
+    in StringView shaderName,
+    in GraphicsTestPath sourcePath,
+    in GraphicsTestPath outputPath,
+    in GraphicsTestPath csgRoot,
+    in GraphicsTestPath fixtureRoot
+){
+    ShaderCompilerRequest request;
+    request.shaderName = shaderName;
+    request.stage = "cs";
+    request.entryPoint = "main";
+    request.variantName = s_DefaultVariant;
+    request.sourcePath = sourcePath;
+    request.outputPath = outputPath;
+    request.includeDirectories.reserve(3u);
+    request.includeDirectories.push_back(Path(StringView(PathToString(csgRoot))));
+    request.includeDirectories.push_back(Path(StringView(PathToString(fixtureRoot))));
+    request.includeDirectories.push_back(GraphicsRepoPath());
+    Vector<u8> bytecode;
+    if(!CompileSlangShaderVariant(request, bytecode))
+        return false;
+    return !bytecode.empty();
 }
 
 CsgShapeTypeDesc MakeCsgCookTestShapeDesc(in Name shapeName, in Name shaderModule, in StringView moduleInclude, mut TestArena testArena){

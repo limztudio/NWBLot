@@ -18,11 +18,6 @@ static_assert(offset_of<CsgShadowReceiverRangeGpu>(solidTriangleWordOffset) == s
 static_assert(is_standard_layout<CsgShadowReceiverRangeGpu>());
 static_assert(is_trivially_copyable<CsgShadowReceiverRangeGpu>());
 static_assert(size_of<CsgCutterGpuData>() == s_ShaderCsgRayCutterBytes);
-static_assert(s_CsgRayShapeUnsupported == s_ShaderCsgRayShapeUnsupported);
-static_assert(s_CsgRayShapePlane == s_ShaderCsgRayShapePlane);
-static_assert(s_CsgRayShapeBox == s_ShaderCsgRayShapeBox);
-static_assert(s_CsgRayShapeSphere == s_ShaderCsgRayShapeSphere);
-static_assert(s_CsgRayShapeCapsule == s_ShaderCsgRayShapeCapsule);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -78,8 +73,7 @@ void AppendReceiverCutters(in CsgShadowReceiverInput receiver, in CsgReceiverDra
         );
         const usize prevCutterCount = snapshot.cutters.size();
         AppendShadowCutterRecord(
-            cutter.hasShaderModule,
-            cutter.shapeName,
+            cutter.shapeTypeId,
             worldToShape,
             shapeToWorld,
             parameters,

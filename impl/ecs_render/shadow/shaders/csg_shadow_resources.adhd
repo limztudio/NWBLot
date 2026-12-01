@@ -53,7 +53,7 @@ b8 NwbCsgShadowEventClosed(in u32x4u range, in u32 primitive){
     return NwbCsgRayPrimitiveClosed(g_NwbLightSpacePush.csgContextSlot, range.w, primitive);
 }
 
-NwbCsgRayCutter NwbCsgShadowLoadCutter(in u32 index){
+NwbCsgCutter NwbCsgShadowLoadCutter(in u32 index){
     return NwbCsgRayLoadCutter(g_NwbLightSpacePush.csgContextSlot, index);
 }
 

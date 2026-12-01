@@ -6,7 +6,7 @@
 #include "ray_topology.adhd"
 #include "ray_triangle.adhd"
 #include "impl/ecs_render/bvh/shaders/ray_intersect.adhd"
-#include "analytic_ray.adhd"
+#include "shape_eval.adhd"
 #include "impl/ecs_render/bvh/shaders/triangle_geometry.adhd"
 #include "impl/ecs_render/bvh/shaders/sw_instance.adhd"
 #include "impl/ecs_render/bvh/shaders/bvh_common.adhd"
@@ -29,14 +29,6 @@
 #ifndef NWB_CSG_RAY_STRICT_NORMALS
 #define NWB_CSG_RAY_STRICT_NORMALS 0
 #endif
-
-class NwbCsgRayCutter{
-    public u32 shapeType = 0u;
-    public f32x4 worldToShapeRow0 = f32x4(0.0f);
-    public f32x4 worldToShapeRow1 = f32x4(0.0f);
-    public f32x4 worldToShapeRow2 = f32x4(0.0f);
-    public f32x4 parameter0 = f32x4(0.0f);
-}
 
 class NwbCsgRayCrossing{
     public f32 distance = 0.0f;
@@ -94,7 +86,6 @@ class NwbCsgRayResolution{
 #endif
 }
 
-const f32 s_CsgRayRoundoffEpsilonScale = 8.0f;
 const f32 s_CsgRayCutoffEpsilonScale = 32.0f;
 const f32 s_CsgRayDistanceMagnitudeMin = 1.0e-4f;
 
@@ -132,15 +123,17 @@ u32 NwbCsgRayValidateReceiverRange(in u32 contextSlot, in u32x4u range){
     return 0u;
 }
 
-NwbCsgRayCutter NwbCsgRayLoadCutter(in u32 contextSlot, in u32 cutterIndex){
+NwbCsgCutter NwbCsgRayLoadCutter(in u32 contextSlot, in u32 cutterIndex){
     const ByteAddressBuffer contextBuffer = NwbCsgRayContextBuffer(contextSlot);
     const u32 offset = contextBuffer.Load(s_ShaderCsgRayContextCutterBaseOffset) + cutterIndex * s_ShaderCsgRayCutterBytes;
-    NwbCsgRayCutter cutter;
+    NwbCsgCutter cutter;
     cutter.shapeType = contextBuffer.Load(offset);
+    cutter.worldToShapeScaleBound = AsFloat(contextBuffer.Load(offset + s_ShaderCsgRayCutterScaleBoundOffset));
     cutter.worldToShapeRow0 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayCutterRow0Offset));
     cutter.worldToShapeRow1 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayCutterRow1Offset));
     cutter.worldToShapeRow2 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayCutterRow2Offset));
     cutter.parameter0 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayCutterParameter0Offset));
+    cutter.parameter1 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayCutterParameter1Offset));
     return cutter;
 }
 
@@ -363,36 +356,27 @@ u32 NwbCsgRayInsertCrossing(in u32 materialSlot, in u32 instanceIndex, in NwbCsg
     return 0u;
 }
 
-b8 NwbCsgRayLoadCutUnion(in u32 contextSlot, in u32x4u range, in VectorSingle origin, in VectorSingle direction, mut Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, mut u32 cutCount){
-    cutCount = 0u;
-    for(u32 index = 0u; index < range.y; ++index){
-        const u32 cutterIndex = range.x + index;
-        const NwbCsgRayCutter cutter = NwbCsgRayLoadCutter(contextSlot, cutterIndex);
-        NwbCsgRayCutInterval cut;
-        cut.nearCutter = cutterIndex;
-        cut.farCutter = cutterIndex;
-        if(!NwbCsgAnalyticCutterInterval(
-            cutter.shapeType,
-            VectorSingle(cutter.worldToShapeRow0),
-            VectorSingle(cutter.worldToShapeRow1),
-            VectorSingle(cutter.worldToShapeRow2),
-            VectorSingle(cutter.parameter0),
-            origin,
-            direction,
-            cut.distance
-        ))
-            return false;
-        if(cut.distance.y <= cut.distance.x || cut.distance.y <= 0.0f)
-            continue;
-        u32 destination = cutCount;
-        while(destination > 0u && cuts[destination - 1u].distance.x > cut.distance.x){
-            cuts[destination] = cuts[destination - 1u];
-            --destination;
-        }
-        cuts[destination] = cut;
-        ++cutCount;
-    }
+b8 NwbCsgRaySearchRange(in NwbSwBvhInstance instance, in NwbBvhNode root, in VectorSingle worldOrigin, in VectorSingle worldDirection, in f32 minimum, in f32 maximum, mut f32x2u outRange){
+    outRange = f32x2u(1.0f, 0.0f);
+    const VectorSingle origin = NwbSwBvhTransformPoint(instance, worldOrigin);
+    const VectorSingle direction = NwbSwBvhTransformVector(instance, worldDirection);
+    const VectorSingle boundsEpsilon = VectorSingle(s_ShaderCsgBoundsEpsilon);
+    const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f) - boundsEpsilon;
+    const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f) + boundsEpsilon;
+    if(!IsFinite(origin) || !IsFinite(direction) || !IsFinite(boxMin) || !IsFinite(boxMax) || Any(boxMin.xyz > boxMax.xyz))
+        return false;
 
+    f32 enterT = Max(minimum, 0.0f);
+    f32 exitT = maximum;
+    if(!NwbCsgIntersectRayAabb(origin, direction, boxMin, boxMax, enterT, exitT))
+        return false;
+    if(!IsFinite(enterT) || !IsFinite(exitT) || exitT <= enterT)
+        return false;
+    outRange = f32x2u(enterT, exitT);
+    return true;
+}
+
+u32 NwbCsgRayCompactCutUnion(mut Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, in u32 cutCount){
     u32 unionCount = 0u;
     for(u32 index = 0u; index < cutCount; ++index){
         if(unionCount == 0u || cuts[index].distance.x > cuts[unionCount - 1u].distance.y){
@@ -404,7 +388,58 @@ b8 NwbCsgRayLoadCutUnion(in u32 contextSlot, in u32x4u range, in VectorSingle or
             cuts[unionCount - 1u].farCutter = cuts[index].farCutter;
         }
     }
-    cutCount = unionCount;
+    return unionCount;
+}
+
+b8 NwbCsgRayLoadCutUnion(
+    in u32 contextSlot,
+    in u32x4u range,
+    in NwbSwBvhInstance instance,
+    in NwbBvhNode root,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    mut u32 cutCount
+){
+    cutCount = 0u;
+    f32x2u searchRange = f32x2u(0.0f, 0.0f);
+    if(!NwbCsgRaySearchRange(instance, root, origin, direction, minimum, maximum, searchRange))
+        searchRange = f32x2u(0.0f, 0.0f);
+
+    for(u32 index = 0u; index < range.y; ++index){
+        const u32 cutterIndex = range.x + index;
+        const NwbCsgCutter cutter = NwbCsgRayLoadCutter(contextSlot, cutterIndex);
+        Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> resolvedIntervals;
+        u32 resolvedCount = 0u;
+        if(!NwbCsgResolveCutterIntervals(cutter, origin, direction, searchRange.x, searchRange.y, resolvedIntervals, resolvedCount))
+            return false;
+
+        for(u32 intervalIndex = 0u; intervalIndex < resolvedCount; ++intervalIndex){
+            const f32x2u interval = resolvedIntervals[intervalIndex];
+            if(interval.y <= interval.x || interval.y <= 0.0f)
+                continue;
+            if(cutCount == s_ShaderCsgRayMaxCutters){
+                cutCount = NwbCsgRayCompactCutUnion(cuts, cutCount);
+                if(cutCount == s_ShaderCsgRayMaxCutters)
+                    return false;
+            }
+            NwbCsgRayCutInterval cut;
+            cut.nearCutter = cutterIndex;
+            cut.farCutter = cutterIndex;
+            cut.distance = interval;
+            u32 destination = cutCount;
+            while(destination > 0u && cuts[destination - 1u].distance.x > cut.distance.x){
+                cuts[destination] = cuts[destination - 1u];
+                --destination;
+            }
+            cuts[destination] = cut;
+            ++cutCount;
+        }
+    }
+
+    cutCount = NwbCsgRayCompactCutUnion(cuts, cutCount);
     return true;
 }
 
@@ -596,16 +631,7 @@ b8 NwbCsgRaySubtractSpan(in NwbCsgRayBoundary nearBoundary, in NwbCsgRayBoundary
 }
 
 b8 NwbCsgRayBoundaryNormal(in u32 contextSlot, in NwbCsgRayBoundary boundary, in VectorSingle worldPosition, mut VectorSingle normal){
-    const NwbCsgRayCutter cutter = NwbCsgRayLoadCutter(contextSlot, boundary.cutter);
-    return NwbCsgAnalyticCutterNormal(
-        cutter.shapeType,
-        VectorSingle(cutter.worldToShapeRow0),
-        VectorSingle(cutter.worldToShapeRow1),
-        VectorSingle(cutter.worldToShapeRow2),
-        VectorSingle(cutter.parameter0),
-        worldPosition,
-        normal
-    );
+    return NwbCsgCutterCapNormal(NwbCsgRayLoadCutter(contextSlot, boundary.cutter), worldPosition, normal);
 }
 
 

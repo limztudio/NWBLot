@@ -17,7 +17,9 @@ const u32 s_ShaderCsgIntervalPeelGroupSizeX = 8u;
 const u32 s_ShaderCsgIntervalPeelGroupSizeY = 8u;
 
 const u32 s_ShaderCsgIntervalPeelStepCount = 128u;
-const u32 s_ShaderCsgIntervalPeelRefineStepCount = 6u;
+const u32 s_ShaderCsgIntervalPeelRefineStepCount = 12u;
+const u32 s_ShaderCsgMaxIntervalsPerCutter = 8u;
+const f32 s_CsgRayRoundoffEpsilonScale = 8.0f;
 const f32 s_ShaderCsgHomogeneousWEpsilon = 0.000001f;
 const f32 s_ShaderCsgNormalizationLengthSquaredEpsilon = 0.00000001f;
 const f32 s_ShaderCsgIntervalSampleNormalizationLengthSquaredEpsilon = 0.000001f;

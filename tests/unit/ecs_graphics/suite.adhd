@@ -1031,7 +1031,9 @@ void VerifyCsgShadowSnapshot_CullsOnlyFiniteOutsideCuttersWithTrustedReceiverBou
     ASSERT_EQ(context.snapshot.receiverRanges.size(), 2u);
     EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 1u);
     EXPECT_EQ(context.snapshot.receiverRanges[1u].cutterCount, 2u);
-    EXPECT_EQ(context.snapshot.cutters[0u].shapeType, s_ShaderCsgRayShapePlane);
+    const Expected<CsgShapeTypeId> planeId = TryResolveCsgShapeTypeIdFromName(s_CsgPlaneShapeName);
+    ASSERT_TRUE(planeId.has_value());
+    EXPECT_EQ(context.snapshot.cutters[0u].shapeType, planeId.value());
     EXPECT_EQ(context.snapshot.cutters.size(), 3u);
 
     inputs[0u].worldMin = f32x3u(2.0f, 2.0f, 2.0f);
@@ -1040,7 +1042,7 @@ void VerifyCsgShadowSnapshot_CullsOnlyFiniteOutsideCuttersWithTrustedReceiverBou
     EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 2u);
 }
 
-void VerifyCsgShadowSnapshot_CustomEvaluatorUsesConservativeUncutFallbackOnlyWhenItCanOverlap(){
+void VerifyCsgShadowSnapshot_CustomShapeIsIncludedWhenOverlappingAndCulledOutside(){
     CsgShadowSnapshotContext context = CsgShadowSnapshotContext();
     ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(context.registry));
     ASSERT_TRUE(SuiteRegisterCustomCsgShape(context));
@@ -1052,9 +1054,15 @@ void VerifyCsgShadowSnapshot_CustomEvaluatorUsesConservativeUncutFallbackOnlyWhe
     ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
     ASSERT_TRUE(context.snapshot.hasCsg);
     ASSERT_EQ(context.snapshot.receiverRanges.size(), 1u);
-    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_ShaderCsgRayReceiverActive | s_ShaderCsgRayReceiverUnsupported);
-    EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 0u);
-    EXPECT_TRUE(context.snapshot.cutters.empty());
+    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_ShaderCsgRayReceiverActive);
+    EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 2u);
+    ASSERT_EQ(context.snapshot.cutters.size(), 2u);
+    const Expected<CsgShapeTypeId> boxId = TryResolveCsgShapeTypeIdFromName(s_CsgBoxShapeName);
+    const Expected<CsgShapeTypeId> customId = TryResolveCsgShapeTypeIdFromName(s_CsgShadowCustomShape);
+    ASSERT_TRUE(boxId.has_value());
+    ASSERT_TRUE(customId.has_value());
+    EXPECT_EQ(context.snapshot.cutters[0u].shapeType, boxId.value());
+    EXPECT_EQ(context.snapshot.cutters[1u].shapeType, customId.value());
 
     SuiteSetCutterTranslation(context, customEntity, 10.0f, 0.0f, 0.0f);
     ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
@@ -1095,19 +1103,21 @@ void VerifyCsgShadowSnapshot_MalformedAndUnregisteredCuttersFollowRasterSkipSema
     context.testWorld.world.entity(malformedEntity).getComponent<CsgCutterComponent>().parameterBytes.push_back(0u);
     ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
     ASSERT_EQ(context.snapshot.cutters.size(), 1u);
-    EXPECT_EQ(context.snapshot.cutters[0u].shapeType, s_ShaderCsgRayShapePlane);
+    const Expected<CsgShapeTypeId> planeId = TryResolveCsgShapeTypeIdFromName(s_CsgPlaneShapeName);
+    ASSERT_TRUE(planeId.has_value());
+    EXPECT_EQ(context.snapshot.cutters[0u].shapeType, planeId.value());
     EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_ShaderCsgRayReceiverActive);
 }
 
 void VerifyCsgShadowSnapshot_RepeatedSameSizeBuildsClearDisabledAndUnsupportedReceiverRanges(){
     CsgShadowSnapshotContext context = CsgShadowSnapshotContext();
     ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(context.registry));
-    ASSERT_TRUE(SuiteRegisterCustomCsgShape(context));
     Array<CsgShadowReceiverInput, 2> inputs = Array<CsgShadowReceiverInput, 2>();
     inputs[0u] = MakeCsgReceiverInput(context.addReceiver());
     inputs[1u] = MakeCsgReceiverInput(context.addReceiver(s_CsgShadowOtherGroup));
     const EntityID firstCutter = context.addCutter(s_CsgBoxShapeName);
     const EntityID secondCutter = context.addCutter(s_CsgSphereShapeName, s_CsgShadowOtherGroup);
+    ASSERT_TRUE(firstCutter.valid());
     ASSERT_TRUE(secondCutter.valid());
     ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
     ASSERT_EQ(context.snapshot.receiverRanges.size(), 2u);
@@ -1122,11 +1132,17 @@ void VerifyCsgShadowSnapshot_RepeatedSameSizeBuildsClearDisabledAndUnsupportedRe
     EXPECT_EQ(context.snapshot.cutters.size(), 1u);
 
     context.testWorld.world.entity(inputs[0u].entity).getComponent<StaticCsgMeshComponent>().enabled = true;
-    context.testWorld.world.entity(firstCutter).getComponent<CsgCutterComponent>().shapeType = s_CsgShadowCustomShape;
+    Vector<EntityID> overflowCutters = Vector<EntityID>();
+    overflowCutters.resize(cast<usize>(s_ShaderCsgRayMaxCutters));
+    for(u32 index = 0u; index < s_ShaderCsgRayMaxCutters; ++index){
+        overflowCutters[cast<usize>(index)] = context.addCutter(s_CsgPlaneShapeName);
+        ASSERT_TRUE(overflowCutters[cast<usize>(index)].valid());
+    }
     ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
     EXPECT_NE(context.snapshot.receiverRanges[0u].flags & s_ShaderCsgRayReceiverUnsupported, 0u);
     EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 0u);
-    context.testWorld.world.entity(firstCutter).getComponent<CsgCutterComponent>().shapeType = s_CsgBoxShapeName;
+    for(u32 index = 0u; index < s_ShaderCsgRayMaxCutters; ++index)
+        context.testWorld.world.entity(overflowCutters[cast<usize>(index)]).getComponent<CsgCutterComponent>().active = false;
     ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
     EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_ShaderCsgRayReceiverActive);
     EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 1u);
@@ -1907,7 +1923,7 @@ NWB_ADHD_GTEST(CsgShadowSnapshot, ResolvesGroupsAndMaterialPassesInShadowInstanc
 
 NWB_ADHD_GTEST(CsgShadowSnapshot, CullsOnlyFiniteOutsideCuttersWithTrustedReceiverBounds, VerifyCsgShadowSnapshot_CullsOnlyFiniteOutsideCuttersWithTrustedReceiverBounds)
 
-NWB_ADHD_GTEST(CsgShadowSnapshot, CustomEvaluatorUsesConservativeUncutFallbackOnlyWhenItCanOverlap, VerifyCsgShadowSnapshot_CustomEvaluatorUsesConservativeUncutFallbackOnlyWhenItCanOverlap)
+NWB_ADHD_GTEST(CsgShadowSnapshot, CustomShapeIsIncludedWhenOverlappingAndCulledOutside, VerifyCsgShadowSnapshot_CustomShapeIsIncludedWhenOverlappingAndCulledOutside)
 
 NWB_ADHD_GTEST(CsgShadowSnapshot, CutterLimitFallsBackForTheWholeReceiverWithoutPartialSubtraction, VerifyCsgShadowSnapshot_CutterLimitFallsBackForTheWholeReceiverWithoutPartialSubtraction)
 

@@ -2,15 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#if defined(NWB_CSG_EVAL_SHAPE_ID)
-#define NWB_CSG_HAS_SHAPE_ID_BOX 1
-const u32 s_NwbCsgBoxShapeId = NWB_CSG_EVAL_SHAPE_ID;
-#endif
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 f32 NwbCsgBoxDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter){
     const VectorSingle param0 = cutter.parameter0;
     const VectorSingle q = Abs(VectorSingle(shapePosition.xyz, 0.0f)) - VectorSingle(param0.xyz, 0.0f);
@@ -41,11 +32,84 @@ NwbCsgSample NwbEvalCsgBoxShape(in VectorSingle shapePosition, in NwbCsgCutter c
     return sample;
 }
 
+u32 NwbCsgBoxInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
+    interval = f32x2u(1.0f, 0.0f);
+    const VectorSingle param0 = VectorSingle(cutter.parameter0);
+    if(!IsFinite(param0))
+        return s_CsgIntervalResultInvalid;
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    const VectorSingle he3 = VectorSingle(param0.xyz, 0.0f);
+    if(Any(he3 < VectorSingle(0.0f)))
+        return s_CsgIntervalResultInvalid;
+    const f32 unbounded = AsFloat(s_FloatMaxBits);
+    interval = f32x2u(-unbounded, unbounded);
+    if(d3.x == 0.0f && Abs(o3.x) > he3.x){
+        interval = f32x2u(1.0f, 0.0f);
+        return s_CsgIntervalResultOk;
+    }
+    if(!NwbCsgAnalyticSlab(o3.x, d3.x, he3.x, interval))
+        return s_CsgIntervalResultInvalid;
+    if(d3.y == 0.0f && Abs(o3.y) > he3.y){
+        interval = f32x2u(1.0f, 0.0f);
+        return s_CsgIntervalResultOk;
+    }
+    if(!NwbCsgAnalyticSlab(o3.y, d3.y, he3.y, interval))
+        return s_CsgIntervalResultInvalid;
+    if(d3.z == 0.0f && Abs(o3.z) > he3.z){
+        interval = f32x2u(1.0f, 0.0f);
+        return s_CsgIntervalResultOk;
+    }
+    if(!NwbCsgAnalyticSlab(o3.z, d3.z, he3.z, interval))
+        return s_CsgIntervalResultInvalid;
+    return s_CsgIntervalResultOk;
+}
+
+b8 NwbCsgBoxNormalUnique(in VectorSingle worldPosition, in NwbCsgCutter cutter){
+    const VectorSingle point = VectorSingle(worldPosition.xyz, 1.0f);
+    const VectorSingle row0 = VectorSingle(cutter.worldToShapeRow0);
+    const VectorSingle row1 = VectorSingle(cutter.worldToShapeRow1);
+    const VectorSingle row2 = VectorSingle(cutter.worldToShapeRow2);
+    const VectorSingle param0 = VectorSingle(cutter.parameter0);
+    const VectorSingle local = VectorSingle(Dot(row0, point), Dot(row1, point), Dot(row2, point), 0.0f);
+    const VectorSingle q = Abs(local) - VectorSingle(param0.xyz, 0.0f);
+    const VectorSingle absPoint = Abs(point);
+    const VectorSingle absLocalError = VectorSingle(
+        Dot(Abs(row0), absPoint),
+        Dot(Abs(row1), absPoint),
+        Dot(Abs(row2), absPoint),
+        0.0f
+    );
+    const VectorSingle error = (Abs(VectorSingle(param0.xyz, 0.0f)) + absLocalError) * (s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon);
+    const f32 maximum = Max(q.x, Max(q.y, q.z));
+    const f32 tolerance = 2.0f * Max(error.x, Max(error.y, error.z));
+    u32 faceCount = 0u;
+    if(q.x >= maximum - tolerance)
+        faceCount += 1u;
+    if(q.y >= maximum - tolerance)
+        faceCount += 1u;
+    if(q.z >= maximum - tolerance)
+        faceCount += 1u;
+    return faceCount == 1u;
+}
+
 #if defined(NWB_CSG_ENABLE_SHAPE_EVAL_CHAIN)
 #if defined(NWB_CSG_SHAPE_EVAL_CHAIN)
 #define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NWB_CSG_SHAPE_EVAL_CHAIN
 #else
-#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NwbTryEvalProjectCsgShape
+#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NwbTryEvalEmptyCsgShape
+#endif
+
+#if defined(NWB_CSG_SHAPE_INTERVAL_CHAIN)
+#define NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN NWB_CSG_SHAPE_INTERVAL_CHAIN
+#else
+#define NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN NwbTryEmptyCsgShapeInterval
+#endif
+
+#if defined(NWB_CSG_SHAPE_NORMAL_UNIQUE_CHAIN)
+#define NWB_CSG_PREVIOUS_SHAPE_NORMAL_UNIQUE_CHAIN NWB_CSG_SHAPE_NORMAL_UNIQUE_CHAIN
+#else
+#define NWB_CSG_PREVIOUS_SHAPE_NORMAL_UNIQUE_CHAIN NwbTryDefaultCsgShapeNormalUnique
 #endif
 
 
@@ -60,6 +124,18 @@ b8 NwbTryEvalCsgBoxShape(in u32 shapeType, in VectorSingle shapePosition, in Nwb
     return NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN(shapeType, shapePosition, cutter, outSample);
 }
 
+u32 NwbTryCsgBoxInterval(in u32 shapeType, in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
+    if(shapeType == NWB_CSG_EVAL_SHAPE_ID)
+        return NwbCsgBoxInterval(origin, direction, cutter, interval);
+    return NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN(shapeType, origin, direction, cutter, interval);
+}
+
+b8 NwbTryCsgBoxNormalUnique(in u32 shapeType, in VectorSingle worldPosition, in NwbCsgCutter cutter){
+    if(shapeType == NWB_CSG_EVAL_SHAPE_ID)
+        return NwbCsgBoxNormalUnique(worldPosition, cutter);
+    return NWB_CSG_PREVIOUS_SHAPE_NORMAL_UNIQUE_CHAIN(shapeType, worldPosition, cutter);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -67,8 +143,15 @@ b8 NwbTryEvalCsgBoxShape(in u32 shapeType, in VectorSingle shapePosition, in Nwb
 #undef NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN
 #undef NWB_CSG_SHAPE_EVAL_CHAIN
 #define NWB_CSG_SHAPE_EVAL_CHAIN NwbTryEvalCsgBoxShape
+
+#undef NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN
+#undef NWB_CSG_SHAPE_INTERVAL_CHAIN
+#define NWB_CSG_SHAPE_INTERVAL_CHAIN NwbTryCsgBoxInterval
+
+#undef NWB_CSG_PREVIOUS_SHAPE_NORMAL_UNIQUE_CHAIN
+#undef NWB_CSG_SHAPE_NORMAL_UNIQUE_CHAIN
+#define NWB_CSG_SHAPE_NORMAL_UNIQUE_CHAIN NwbTryCsgBoxNormalUnique
 #endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

@@ -25,38 +25,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#if NWB_CSG_RAY_STRICT_NORMALS
-b8 NwbRayTraceCsgCutterNormalUnique(in NwbCsgRayCutter cutter, in VectorSingle worldPosition){
-    if(cutter.shapeType != s_ShaderCsgRayShapeBox)
-        return true;
-    const VectorSingle point = VectorSingle(worldPosition.xyz, 1.0f);
-    const VectorSingle row0 = VectorSingle(cutter.worldToShapeRow0);
-    const VectorSingle row1 = VectorSingle(cutter.worldToShapeRow1);
-    const VectorSingle row2 = VectorSingle(cutter.worldToShapeRow2);
-    const VectorSingle param0 = VectorSingle(cutter.parameter0);
-    const VectorSingle local = VectorSingle(Dot(row0, point), Dot(row1, point), Dot(row2, point), 0.0f);
-    const VectorSingle q = Abs(local) - VectorSingle(param0.xyz, 0.0f);
-    const VectorSingle absPoint = Abs(point);
-    const VectorSingle absLocalError = VectorSingle(
-        Dot(Abs(row0), absPoint),
-        Dot(Abs(row1), absPoint),
-        Dot(Abs(row2), absPoint),
-        0.0f
-    );
-    const VectorSingle error = (Abs(VectorSingle(param0.xyz, 0.0f)) + absLocalError) * (s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon);
-    const f32 maximum = Max(q.x, Max(q.y, q.z));
-    const f32 tolerance = 2.0f * Max(error.x, Max(error.y, error.z));
-    u32 faceCount = 0u;
-    if(q.x >= maximum - tolerance)
-        faceCount += 1u;
-    if(q.y >= maximum - tolerance)
-        faceCount += 1u;
-    if(q.z >= maximum - tolerance)
-        faceCount += 1u;
-    return faceCount == 1u;
-}
-#endif
-
 NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
     in u32 contextSlot,
     in u32 materialSlot,
@@ -98,8 +66,8 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
     if(boundary.cutter != s_ShaderCsgRayInvalidIndex){
         const VectorSingle worldPosition = VectorSingle(origin.xyz, 0.0f) + dir3 * boundary.distance;
 #if NWB_CSG_RAY_STRICT_NORMALS
-        const NwbCsgRayCutter cutter = NwbCsgRayLoadCutter(contextSlot, boundary.cutter);
-        if(!NwbRayTraceCsgCutterNormalUnique(cutter, worldPosition)){
+        const NwbCsgCutter cutter = NwbCsgRayLoadCutter(contextSlot, boundary.cutter);
+        if(!NwbCsgCutterNormalUnique(cutter, worldPosition)){
             geometry.failure = s_ShaderCsgRayFailureAmbiguousNormal;
             geometry.distance = minimum;
             return geometry;
@@ -112,40 +80,37 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
         }
 #if NWB_CSG_RAY_STRICT_NORMALS
         const u32x4u range = NwbCsgRayReceiverRange(contextSlot, instanceIndex);
+        const f32 delta = Max(s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(boundary.distance), s_CsgRayDistanceMagnitudeMin) * 4.0f, s_ShaderCsgBoundsEpsilon);
+        const f32 searchMin = Max(0.0f, boundary.distance - delta);
+        const f32 searchMax = boundary.distance + delta;
         for(u32 index = 0u; index < range.y; ++index){
             const u32 cutterIndex = range.x + index;
             if(cutterIndex == boundary.cutter)
                 continue;
-            const NwbCsgRayCutter other = NwbCsgRayLoadCutter(contextSlot, cutterIndex);
-            f32x2u interval = f32x2u(0.0f);
-            if(!NwbCsgAnalyticCutterInterval(
-                other.shapeType,
-                VectorSingle(other.worldToShapeRow0),
-                VectorSingle(other.worldToShapeRow1),
-                VectorSingle(other.worldToShapeRow2),
-                VectorSingle(other.parameter0),
-                origin,
-                direction,
-                interval
-            )){
+            const NwbCsgCutter other = NwbCsgRayLoadCutter(contextSlot, cutterIndex);
+            Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> intervals;
+            u32 intervalCount = 0u;
+            if(!NwbCsgResolveCutterIntervals(other, origin, direction, searchMin, searchMax, intervals, intervalCount)){
                 geometry.failure = s_ShaderCsgRayFailureTopology;
                 geometry.distance = minimum;
                 return geometry;
             }
-            if(interval.y <= interval.x || interval.y <= 0.0f || (!NwbCsgRaySameDistance(interval.x, boundary.distance) && !NwbCsgRaySameDistance(interval.y, boundary.distance)))
+            b8 boundaryMatch = false;
+            for(u32 intervalIndex = 0u; intervalIndex < intervalCount; ++intervalIndex){
+                const f32x2u interval = intervals[intervalIndex];
+                if(interval.y <= interval.x || interval.y <= 0.0f)
+                    continue;
+                if(NwbCsgRaySameDistance(interval.x, boundary.distance) || NwbCsgRaySameDistance(interval.y, boundary.distance)){
+                    boundaryMatch = true;
+                    break;
+                }
+            }
+            if(!boundaryMatch)
                 continue;
             VectorSingle otherNormal = VectorSingle(0.0f);
             if(
-                !NwbRayTraceCsgCutterNormalUnique(other, worldPosition)
-                || !NwbCsgAnalyticCutterNormal(
-                    other.shapeType,
-                    VectorSingle(other.worldToShapeRow0),
-                    VectorSingle(other.worldToShapeRow1),
-                    VectorSingle(other.worldToShapeRow2),
-                    VectorSingle(other.parameter0),
-                    worldPosition,
-                    otherNormal
-                )
+                !NwbCsgCutterNormalUnique(other, worldPosition)
+                || !NwbCsgCutterCapNormal(other, worldPosition, otherNormal)
                 || Dot(otherNormal.xyz, geomNormal.xyz) < 1.0f - s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon
             ){
                 geometry.failure = s_ShaderCsgRayFailureAmbiguousNormal;

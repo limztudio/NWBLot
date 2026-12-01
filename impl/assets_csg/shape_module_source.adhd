@@ -51,6 +51,15 @@ class CsgShapeModuleSource{
         return include;
     }
 
+    public String buildProjectShapesPath()const{
+        String include = "";
+        include.reserve(s_DefaultGeneratedIncludeDirectory.size() + s_CsgGeneratedIncludePathSeparator.size() + s_CsgProjectShapesModuleIncludeFileName.size());
+        include += s_DefaultGeneratedIncludeDirectory;
+        include += s_CsgGeneratedIncludePathSeparator;
+        include += s_CsgProjectShapesModuleIncludeFileName;
+        return include;
+    }
+
     public void begin(mut String outSource)const{
         outSource.clear();
         outSource.append(s_CsgModuleSourceHeader);

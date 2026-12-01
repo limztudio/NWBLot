@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "csg_shadow_math.adhd"
+#include "csg_shadow_resources.adhd"
 #include "light_space_scene.adhd"
 #include "shadow_surface.adhd"
 #include "shadow/generated/surface_dispatch.adhd"
@@ -85,7 +85,7 @@ b8 NwbCsgShadowCapEvent(
     event = NwbLightSpaceEvent();
     const VectorSingle world = VectorSingle(rayOrigin.xyz, 0.0f) + VectorSingle(rayDirection.xyz, 0.0f) * depth;
     VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-    if(!NwbCsgShadowCapNormal(NwbCsgShadowLoadCutter(cutterIndex), world, normal))
+    if(!NwbCsgCutterCapNormal(NwbCsgShadowLoadCutter(cutterIndex), world, normal))
         return false;
 
     const NwbRtInstanceMaterial material = NwbLightSpaceMaterial(instance);
@@ -238,14 +238,34 @@ b8 NwbCsgShadowConvertEvents(in u32 pixel, in NwbLightSpaceView view, in u32x2u 
         const b8 bounded = range.x <= cutterCount && range.y <= cutterCount - range.x && range.y <= s_ShaderCsgRayMaxCutters;
         b8 supported = bounded && (range.z & s_ShaderCsgRayReceiverUnsupported) == 0u;
         if(supported){
+            f32 minEventDepth = input[first].depth;
+            f32 maxEventDepth = input[first].depth;
+            for(u32 eventIndex = first + 1u; eventIndex < end; ++eventIndex){
+                minEventDepth = Min(minEventDepth, input[eventIndex].depth);
+                maxEventDepth = Max(maxEventDepth, input[eventIndex].depth);
+            }
+            const f32 searchMargin = Max((maxEventDepth - minEventDepth) * 0.01f, s_ShaderCsgBoundsEpsilon);
+            const f32 searchMin = minEventDepth - searchMargin;
+            const f32 searchMax = maxEventDepth + searchMargin;
             for(u32 index = 0u; index < range.y; ++index){
-                NwbCsgShadowInterval interval;
-                interval.cutter = range.x + index;
-                if(!NwbCsgShadowCutterInterval(NwbCsgShadowLoadCutter(interval.cutter), rayOrigin, rayDirection, interval.depth)){
+                const u32 cutterIndex = range.x + index;
+                Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> resolvedIntervals;
+                u32 resolvedCount = 0u;
+                if(!NwbCsgResolveCutterIntervals(NwbCsgShadowLoadCutter(cutterIndex), rayOrigin, rayDirection, searchMin, searchMax, resolvedIntervals, resolvedCount)){
                     supported = false;
                     break;
                 }
-                if(interval.depth.y > interval.depth.x){
+                for(u32 intervalIndex = 0u; intervalIndex < resolvedCount; ++intervalIndex){
+                    const f32x2u depth = resolvedIntervals[intervalIndex];
+                    if(depth.y <= depth.x)
+                        continue;
+                    if(intervalCount == s_ShaderCsgRayMaxCutters){
+                        supported = false;
+                        break;
+                    }
+                    NwbCsgShadowInterval interval;
+                    interval.cutter = cutterIndex;
+                    interval.depth = depth;
                     u32 destination = intervalCount;
                     while(destination > 0u && intervals[destination - 1u].depth.y < interval.depth.y){
                         intervals[destination] = intervals[destination - 1u];
@@ -254,6 +274,8 @@ b8 NwbCsgShadowConvertEvents(in u32 pixel, in NwbLightSpaceView view, in u32x2u 
                     intervals[destination] = interval;
                     ++intervalCount;
                 }
+                if(!supported)
+                    break;
             }
         }
         if(!supported || range.w == 0u)

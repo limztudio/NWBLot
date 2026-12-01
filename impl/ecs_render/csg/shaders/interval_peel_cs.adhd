@@ -3,7 +3,6 @@
 
 
 #include "interval_dispatch.adhd"
-#include "impl/assets/csg/analytic_intervals.adhd"
 #include "impl/ecs_render/mesh/shaders/view_ray.adhd"
 
 
@@ -81,28 +80,6 @@ NwbCsgIntervalPeelEntry NwbCsgInvalidIntervalPeelEntry(){
     return entry;
 }
 
-f32 NwbCsgSampleCutterDistanceOnRay(in VectorSingle rayBegin, in VectorSingle rayVector, in f32 t, in NwbCsgCutter cutter){
-    return NwbCsgEvaluateDistance(VectorSingle(rayBegin.xyz, 0.0f) + VectorSingle(rayVector.xyz, 0.0f) * t, cutter);
-}
-
-b8 NwbCsgIntersectRaySlab(in f32 origin, in f32 direction, in f32 minBound, in f32 maxBound, mut f32 inOutMinT, mut f32 inOutMaxT){
-    if(Abs(direction) <= s_ShaderCsgRayParallelDirectionEpsilon)
-        return origin >= minBound && origin <= maxBound;
-
-    const f32 invDirection = 1.0f / direction;
-    f32 slabMinT = (minBound - origin) * invDirection;
-    f32 slabMaxT = (maxBound - origin) * invDirection;
-    if(slabMinT > slabMaxT){
-        const f32 previousSlabMinT = slabMinT;
-        slabMinT = slabMaxT;
-        slabMaxT = previousSlabMinT;
-    }
-
-    inOutMinT = Max(inOutMinT, slabMinT);
-    inOutMaxT = Min(inOutMaxT, slabMaxT);
-    return inOutMinT <= inOutMaxT;
-}
-
 b8 NwbCsgFindReceiverRayRange(in NwbCsgReceiverRange receiverRange, in VectorSingle rayBegin, in VectorSingle rayEnd, mut f32 outBeginT, mut f32 outEndT){
     outBeginT = 0.0f;
     outEndT = 1.0f;
@@ -119,60 +96,7 @@ b8 NwbCsgFindReceiverRayRange(in NwbCsgReceiverRange receiverRange, in VectorSin
     const VectorSingle minBounds = VectorSingle(receiverRange.localBounds.minBounds, 0.0f) - boundsEpsilon;
     const VectorSingle maxBounds = VectorSingle(receiverRange.localBounds.maxBounds, 0.0f) + boundsEpsilon;
 
-    return NwbCsgIntersectRaySlab(localBegin.x, localRay.x, minBounds.x, maxBounds.x, outBeginT, outEndT)
-        && NwbCsgIntersectRaySlab(localBegin.y, localRay.y, minBounds.y, maxBounds.y, outBeginT, outEndT)
-        && NwbCsgIntersectRaySlab(localBegin.z, localRay.z, minBounds.z, maxBounds.z, outBeginT, outEndT);
-}
-
-f32 NwbCsgRefineCutterIntersection(in VectorSingle rayBegin, in VectorSingle rayVector, in NwbCsgCutter cutter, in f32 lowT, in f32 highT, in b8 entering){
-    f32 currentLowT = lowT;
-    f32 currentHighT = highT;
-    [unroll] for(u32 refineIndex = 0u; refineIndex < s_ShaderCsgIntervalPeelRefineStepCount; ++refineIndex){
-        const f32 midT = (currentLowT + currentHighT) * 0.5f;
-        const f32 midDistance = NwbCsgSampleCutterDistanceOnRay(rayBegin, rayVector, midT, cutter);
-        const b8 midInside = midDistance <= 0.0f;
-        if(midInside == entering)
-            currentHighT = midT;
-        else
-            currentLowT = midT;
-    }
-
-    return (currentLowT + currentHighT) * 0.5f;
-}
-
-b8 NwbCsgTryAnalyticCutterInterval(in VectorSingle rayOrigin, in VectorSingle rayDirection, in NwbCsgCutter cutter, mut f32x2u interval){
-    interval = f32x2u(1.0f, 0.0f);
-    const VectorSingle origin = NwbCsgTransformWorldToShape(rayOrigin, cutter);
-    const VectorSingle row0 = VectorSingle(cutter.worldToShapeRow0);
-    const VectorSingle row1 = VectorSingle(cutter.worldToShapeRow1);
-    const VectorSingle row2 = VectorSingle(cutter.worldToShapeRow2);
-    const VectorSingle rayDir3 = VectorSingle(rayDirection.xyz, 0.0f);
-    const VectorSingle direction = VectorSingle(
-        Dot(row0.xyz, rayDir3.xyz),
-        Dot(row1.xyz, rayDir3.xyz),
-        Dot(row2.xyz, rayDir3.xyz),
-        0.0f
-    );
-    const VectorSingle param0 = VectorSingle(cutter.parameter0);
-    if(!IsFinite(origin) || !IsFinite(direction) || Dot(direction.xyz, direction.xyz) <= 0.0f || !IsFinite(param0))
-        return false;
-#if defined(NWB_CSG_HAS_SHAPE_ID_PLANE)
-    if(cutter.shapeType == s_NwbCsgPlaneShapeId)
-        return NwbCsgAnalyticPlaneInterval(origin, direction, param0, interval);
-#endif
-#if defined(NWB_CSG_HAS_SHAPE_ID_BOX)
-    if(cutter.shapeType == s_NwbCsgBoxShapeId)
-        return NwbCsgAnalyticBoxInterval(origin, direction, VectorSingle(param0.xyz, 0.0f), interval);
-#endif
-#if defined(NWB_CSG_HAS_SHAPE_ID_SPHERE)
-    if(cutter.shapeType == s_NwbCsgSphereShapeId)
-        return NwbCsgAnalyticSphereInterval(origin, direction, param0.x, interval);
-#endif
-#if defined(NWB_CSG_HAS_SHAPE_ID_CAPSULE)
-    if(cutter.shapeType == s_NwbCsgCapsuleShapeId)
-        return NwbCsgAnalyticCapsuleInterval(origin, direction, param0.x, param0.y, interval);
-#endif
-    return false;
+    return NwbCsgIntersectRayAabb(localBegin, localRay, minBounds, maxBounds, outBeginT, outEndT);
 }
 
 b8 NwbCsgBuildIntervalPeelEntry(
@@ -212,7 +136,7 @@ b8 NwbCsgBuildIntervalPeelEntry(
     return outEntry.backLinearDepth >= outEntry.frontLinearDepth && outEntry.id != 0u;
 }
 
-b8 NwbCsgFindCutterIntervalOnRay(
+void NwbCsgCollectCutterIntervalsOnRay(
     in StructuredBuffer<NwbCsgCutter, Std430DataLayout> cutters,
     in MatrixSingle worldToClip,
     in VectorSingle cameraPosition,
@@ -222,51 +146,24 @@ b8 NwbCsgFindCutterIntervalOnRay(
     in f32 endT,
     in u32 receiverIndex,
     in u32 cutterIndex,
-    mut NwbCsgIntervalPeelEntry outEntry
+    mut Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> entries
 ){
-    outEntry = NwbCsgInvalidIntervalPeelEntry();
     const NwbCsgCutter cutter = cutters[cutterIndex];
+    Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> intervals;
+    u32 intervalCount = 0u;
+    if(!NwbCsgResolveCutterIntervals(cutter, rayBegin, rayVector, beginT, endT, intervals, intervalCount))
+        return;
 
-    f32x2u analyticInterval = f32x2u(1.0f, 0.0f);
-    if(NwbCsgTryAnalyticCutterInterval(VectorSingle(rayBegin.xyz, 0.0f) + VectorSingle(rayVector.xyz, 0.0f) * beginT, rayVector, cutter, analyticInterval)){
-        const f32 frontT = Max(beginT, beginT + analyticInterval.x);
-        const f32 cutterBackT = beginT + analyticInterval.y;
+    for(u32 intervalIndex = 0u; intervalIndex < intervalCount; ++intervalIndex){
+        const f32 frontT = Max(beginT, intervals[intervalIndex].x);
+        const f32 cutterBackT = intervals[intervalIndex].y;
         const f32 backT = Min(endT, cutterBackT);
         if(backT <= frontT)
-            return false;
-        return NwbCsgBuildIntervalPeelEntry(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, receiverIndex, outEntry);
+            continue;
+        NwbCsgIntervalPeelEntry entry;
+        if(NwbCsgBuildIntervalPeelEntry(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, cutterBackT < endT, cutter, receiverIndex, entry))
+            NwbCsgInsertIntervalPeelEntry(entries, entry);
     }
-
-    const f32 step = (endT - beginT) / cast<f32>(s_ShaderCsgIntervalPeelStepCount);
-    f32 previousT = beginT;
-    b8 inside = NwbCsgSampleCutterDistanceOnRay(rayBegin, rayVector, previousT, cutter) <= 0.0f;
-    b8 hasFront = inside;
-    f32 frontT = beginT;
-
-    [loop] for(u32 stepIndex = 1u; stepIndex <= s_ShaderCsgIntervalPeelStepCount; ++stepIndex){
-        const f32 t = beginT + cast<f32>(stepIndex) * step;
-        const f32 distance = NwbCsgSampleCutterDistanceOnRay(rayBegin, rayVector, t, cutter);
-        const b8 nextInside = distance <= 0.0f;
-        if(nextInside != inside){
-            const b8 entering = nextInside;
-            const f32 hitT = NwbCsgRefineCutterIntersection(rayBegin, rayVector, cutter, previousT, t, entering);
-            if(entering){
-                frontT = hitT;
-                hasFront = true;
-            }
-            else if(hasFront){
-                const f32 backT = hitT;
-                return NwbCsgBuildIntervalPeelEntry(worldToClip, cameraPosition, rayBegin, rayVector, frontT, backT, true, cutter, receiverIndex, outEntry);
-            }
-        }
-
-        inside = nextInside;
-        previousT = t;
-    }
-
-    if(inside && hasFront && endT > frontT)
-        return NwbCsgBuildIntervalPeelEntry(worldToClip, cameraPosition, rayBegin, rayVector, frontT, endT, false, cutter, receiverIndex, outEntry);
-    return false;
 }
 
 void NwbCsgInsertIntervalPeelEntry(mut Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> entries, in NwbCsgIntervalPeelEntry candidate){
@@ -357,9 +254,7 @@ void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
             continue;
         [loop] for(u32 localCutterIndex = 0u; localCutterIndex < receiverRange.rangeInfo.y; ++localCutterIndex){
             const u32 cutterIndex = receiverRange.rangeInfo.x + localCutterIndex;
-            NwbCsgIntervalPeelEntry entry;
-            if(NwbCsgFindCutterIntervalOnRay(cutters, worldToClip, cameraPosition, rayBegin, rayVector, beginT, endT, receiverIndex, cutterIndex, entry))
-                NwbCsgInsertIntervalPeelEntry(entries, entry);
+            NwbCsgCollectCutterIntervalsOnRay(cutters, worldToClip, cameraPosition, rayBegin, rayVector, beginT, endT, receiverIndex, cutterIndex, entries);
         }
     }
 

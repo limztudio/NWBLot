@@ -150,7 +150,7 @@ u32 NwbCsgShadowRayInstanceOptics(
 
     Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts;
     u32 cutCount = 0u;
-    if(!NwbCsgRayLoadCutUnion(contextSlot, range, origin, direction, cuts, cutCount))
+    if(!NwbCsgRayLoadCutUnion(contextSlot, range, instance, root, origin, direction, minimum, maximum, cuts, cutCount))
         return s_ShaderCsgRayFailureUnsupported;
 
     f32x2u receiverSegment = f32x2u(0.0f);

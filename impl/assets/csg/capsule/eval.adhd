@@ -2,15 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#if defined(NWB_CSG_EVAL_SHAPE_ID)
-#define NWB_CSG_HAS_SHAPE_ID_CAPSULE 1
-const u32 s_NwbCsgCapsuleShapeId = NWB_CSG_EVAL_SHAPE_ID;
-#endif
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 f32 NwbCsgCapsuleDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter){
     const VectorSingle param0 = cutter.parameter0;
     const f32 radius = param0.x;
@@ -32,11 +23,62 @@ NwbCsgSample NwbEvalCsgCapsuleShape(in VectorSingle shapePosition, in NwbCsgCutt
     return sample;
 }
 
+b8 NwbCsgCapsuleEndCapInterval(in VectorSingle origin, in VectorSingle direction, in f32 radius, mut f32x2u interval){
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    return NwbCsgAnalyticQuadratic(Dot(d3.xyz, d3.xyz), Dot(o3.xyz, d3.xyz), Dot(o3.xyz, o3.xyz) - radius * radius, interval);
+}
+
+u32 NwbCsgCapsuleInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
+    interval = f32x2u(1.0f, 0.0f);
+    const VectorSingle param0 = VectorSingle(cutter.parameter0);
+    if(!IsFinite(param0))
+        return s_CsgIntervalResultInvalid;
+    const f32 radius = param0.x;
+    const f32 halfHeight = param0.y;
+    if(radius < 0.0f || halfHeight < 0.0f)
+        return s_CsgIntervalResultInvalid;
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    f32x2u lower = f32x2u(1.0f, 0.0f);
+    f32x2u upper = f32x2u(1.0f, 0.0f);
+    if(
+        !NwbCsgCapsuleEndCapInterval(o3 + VectorSingle(0.0f, halfHeight, 0.0f, 0.0f), d3, radius, lower)
+        || !NwbCsgCapsuleEndCapInterval(o3 - VectorSingle(0.0f, halfHeight, 0.0f, 0.0f), d3, radius, upper)
+    )
+        return s_CsgIntervalResultInvalid;
+    NwbCsgAnalyticUnionConvexPart(lower, interval);
+    NwbCsgAnalyticUnionConvexPart(upper, interval);
+    const f32 radialSpeed = d3.x * d3.x + d3.z * d3.z;
+    const f32 unbounded = AsFloat(s_FloatMaxBits);
+    f32x2u cylinder = f32x2u(-unbounded, unbounded);
+    if(radialSpeed == 0.0f){
+        if(o3.x * o3.x + o3.z * o3.z > radius * radius)
+            cylinder = f32x2u(1.0f, 0.0f);
+    }
+    else if(!NwbCsgAnalyticQuadratic(radialSpeed, o3.x * d3.x + o3.z * d3.z, (o3.x * o3.x + o3.z * o3.z) - radius * radius, cylinder))
+        return s_CsgIntervalResultInvalid;
+    if(cylinder.y > cylinder.x){
+        if(d3.y == 0.0f && Abs(o3.y) > halfHeight)
+            cylinder = f32x2u(1.0f, 0.0f);
+        else if(!NwbCsgAnalyticSlab(o3.y, d3.y, halfHeight, cylinder))
+            return s_CsgIntervalResultInvalid;
+    }
+    NwbCsgAnalyticUnionConvexPart(cylinder, interval);
+    return s_CsgIntervalResultOk;
+}
+
 #if defined(NWB_CSG_ENABLE_SHAPE_EVAL_CHAIN)
 #if defined(NWB_CSG_SHAPE_EVAL_CHAIN)
 #define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NWB_CSG_SHAPE_EVAL_CHAIN
 #else
-#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NwbTryEvalProjectCsgShape
+#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NwbTryEvalEmptyCsgShape
+#endif
+
+#if defined(NWB_CSG_SHAPE_INTERVAL_CHAIN)
+#define NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN NWB_CSG_SHAPE_INTERVAL_CHAIN
+#else
+#define NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN NwbTryEmptyCsgShapeInterval
 #endif
 
 
@@ -51,6 +93,12 @@ b8 NwbTryEvalCsgCapsuleShape(in u32 shapeType, in VectorSingle shapePosition, in
     return NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN(shapeType, shapePosition, cutter, outSample);
 }
 
+u32 NwbTryCsgCapsuleInterval(in u32 shapeType, in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
+    if(shapeType == NWB_CSG_EVAL_SHAPE_ID)
+        return NwbCsgCapsuleInterval(origin, direction, cutter, interval);
+    return NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN(shapeType, origin, direction, cutter, interval);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -58,8 +106,11 @@ b8 NwbTryEvalCsgCapsuleShape(in u32 shapeType, in VectorSingle shapePosition, in
 #undef NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN
 #undef NWB_CSG_SHAPE_EVAL_CHAIN
 #define NWB_CSG_SHAPE_EVAL_CHAIN NwbTryEvalCsgCapsuleShape
+
+#undef NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN
+#undef NWB_CSG_SHAPE_INTERVAL_CHAIN
+#define NWB_CSG_SHAPE_INTERVAL_CHAIN NwbTryCsgCapsuleInterval
 #endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

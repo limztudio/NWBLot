@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/bvh/shaders/binding_slots.adhd>
+#include <impl/ecs_render/bvh/gpu/binding_slots.adhd>
 #include <impl/assets_graphics/bvh_subsystem.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>

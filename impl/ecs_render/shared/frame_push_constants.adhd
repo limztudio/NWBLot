@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/scene/shaders/binding_slots.adhd>
+#include <impl/ecs_render/scene/gpu/binding_slots.adhd>
 #include <impl/ecs_csg/shape_types.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
 

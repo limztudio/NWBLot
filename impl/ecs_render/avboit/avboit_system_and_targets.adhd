@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/avboit/shaders/binding_slots.adhd>
+#include <impl/ecs_render/avboit/gpu/binding_slots.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
 #include <impl/assets_graphics/transparent_subsystem.adhd>
 #include <impl/ecs_render/avboit/avboit_raster_configuration.adhd>

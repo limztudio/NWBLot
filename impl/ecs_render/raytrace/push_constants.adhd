@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/bvh/shaders/instance_material.adhd>
-#include <impl/ecs_render/bvh/shaders/push_constants.adhd>
+#include <impl/ecs_render/bvh/gpu/instance_material.adhd>
+#include <impl/ecs_render/bvh/gpu/push_constants.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
 #include <impl/ecs_render/mesh/instance_gpu_data.adhd>
 #include <impl/ecs_render/optics/coincident_volume_types.adhd>

@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/shadow/shaders/csg_shadow_constants.adhd>
-#include <impl/ecs_render/csg/shaders/ray_constants.adhd>
+#include <impl/ecs_render/shadow/gpu/csg_shadow_constants.adhd>
+#include <impl/ecs_render/csg/gpu/ray_constants.adhd>
 #include <impl/ecs_render/csg/types.adhd>
 #include <impl/ecs_render/shadow/light_space_plan.adhd>
 #include <impl/ecs_render/csg/shadow_cutter_snapshot.adhd>

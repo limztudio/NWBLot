@@ -1,0 +1,639 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "ray_constants.adhd"
+#include "ray_topology.adhd"
+#include "ray_triangle.adhd"
+#include "impl/ecs_render/bvh/gpu/ray_intersect.adhd"
+#include "shape_eval.adhd"
+#include "impl/ecs_render/bvh/gpu/triangle_geometry.adhd"
+#include "impl/ecs_render/bvh/gpu/sw_instance.adhd"
+#include "impl/ecs_render/bvh/gpu/bvh_common.adhd"
+#include "impl/ecs_render/bvh/gpu/bindless_heap_bvh.adhd"
+#include "impl/ecs_render/mesh/gpu/runtime_bounds_constants.adhd"
+#if NWB_CSG_RAY_OPTICAL_REUSE
+#include "impl/ecs_render/optics/gpu/ray_precision.adhd"
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifdef NWB_CSG_RAY_HARDWARE
+#define NWB_CSG_RAY_SOFTWARE_CROSSINGS (1 - NWB_CSG_RAY_HARDWARE)
+#else
+#define NWB_CSG_RAY_SOFTWARE_CROSSINGS 0
+#endif
+
+#ifndef NWB_CSG_RAY_STRICT_NORMALS
+#define NWB_CSG_RAY_STRICT_NORMALS 0
+#endif
+
+class NwbCsgRayCrossing{
+    public f32 distance = 0.0f;
+    public u32 primitive = 0u;
+    public f32x2u barycentrics = f32x2u(0.0f);
+    public i32 windingDelta = 0;
+#if NWB_CSG_RAY_STRICT_NORMALS
+    public b8 normalAmbiguous = false;
+#endif
+}
+
+class NwbCsgRayTriangleHit{
+    public u32 failure = 0u;
+    public b8 hit = false;
+    public NwbCsgRayCrossing crossing;
+}
+
+class NwbCsgRayCutInterval{
+    public f32x2u distance = f32x2u(0.0f);
+    public u32 nearCutter = 0u;
+    public u32 farCutter = 0u;
+}
+
+class NwbCsgRayBoundary{
+    public u32 failure = 0u;
+    public b8 hit = false;
+    public u32 primitive = 0u;
+    public u32 cutter = 0u;
+    public f32 distance = 0.0f;
+    public f32x2u barycentrics = f32x2u(0.0f);
+#if NWB_CSG_RAY_STRICT_NORMALS
+    public b8 normalAmbiguous = false;
+#endif
+}
+
+class NwbCsgRayCollection{
+    public u32 failure = 0u;
+    public u32 physicalQueries = 0u;
+}
+
+#if NWB_CSG_RAY_OPTICAL_REUSE
+class NwbCsgRayClosedWindows{
+    public NwbCsgRayBoundary window;
+    public NwbCsgRayBoundary next;
+}
+#endif
+
+class NwbCsgRayResolution{
+    public NwbCsgRayBoundary boundary;
+    public u32 physicalQueries = 0u;
+#if NWB_CSG_RAY_OPTICAL_REUSE
+    public b8 reusable = false;
+    public NwbCsgRayBoundary window;
+    public NwbCsgRayBoundary next;
+#endif
+}
+
+const f32 s_CsgRayCutoffEpsilonScale = 32.0f;
+const f32 s_CsgRayDistanceMagnitudeMin = 1.0e-4f;
+
+interface NwbCsgRayOpenVisitor{
+    u32 visit(in u32 primitive, in f32 distance, in f32x2u barycentrics, in f32 minimum, in f32 maximum, in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, in u32 cutCount);
+}
+
+class NwbCsgRaySolidIterator{
+    public NwbCsgRayBoundary nearBoundary;
+    public u32 first = 0u;
+    public i32 winding = 0;
+}
+
+class NwbCsgRayCutIterator{
+    public NwbCsgRayBoundary cursor;
+    public u32 index = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32x4u NwbCsgRayReceiverRange(in u32 contextSlot, in u32 instanceIndex){
+    const ByteAddressBuffer contextBuffer = NwbCsgRayContextBuffer(contextSlot);
+    const u32x4u header = contextBuffer.Load4(0u);
+    if(instanceIndex >= header.x)
+        return u32x4u(0u);
+    return contextBuffer.Load4(header.y + instanceIndex * s_ShaderCsgRayRangeBytes);
+}
+
+u32 NwbCsgRayValidateReceiverRange(in u32 contextSlot, in u32x4u range){
+    const u32 cutterCount = NwbCsgRayContextBuffer(contextSlot).Load(s_ShaderCsgRayContextCutterCountOffset);
+    if((range.z & s_ShaderCsgRayReceiverUnsupported) != 0u || range.w == 0u || range.x > cutterCount || range.y > cutterCount - range.x || range.y > s_ShaderCsgRayMaxCutters)
+        return s_ShaderCsgRayFailureUnsupported;
+    return 0u;
+}
+
+NwbCsgCutter NwbCsgRayLoadCutter(in u32 contextSlot, in u32 cutterIndex){
+    const ByteAddressBuffer contextBuffer = NwbCsgRayContextBuffer(contextSlot);
+    const u32 offset = contextBuffer.Load(s_ShaderCsgRayContextCutterBaseOffset) + cutterIndex * s_ShaderCsgRayCutterBytes;
+    NwbCsgCutter cutter;
+    cutter.shapeType = contextBuffer.Load(offset);
+    cutter.worldToShapeScaleBound = AsFloat(contextBuffer.Load(offset + s_ShaderCsgRayCutterScaleBoundOffset));
+    cutter.worldToShapeRow0 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayCutterRow0Offset));
+    cutter.worldToShapeRow1 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayCutterRow1Offset));
+    cutter.worldToShapeRow2 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayCutterRow2Offset));
+    cutter.parameter0 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayCutterParameter0Offset));
+    cutter.parameter1 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayCutterParameter1Offset));
+    return cutter;
+}
+
+NwbSwBvhInstance NwbCsgRayLoadInstance(in u32 contextSlot, in u32 instanceIndex){
+    const ByteAddressBuffer contextBuffer = NwbCsgRayContextBuffer(contextSlot);
+    const u32 offset = contextBuffer.Load(s_ShaderCsgRayContextInstanceBaseOffset) + instanceIndex * s_ShaderCsgRayInstanceBytes;
+    NwbSwBvhInstance instance;
+    instance.worldToObjectRow0 = AsFloat(contextBuffer.Load4(offset));
+    instance.worldToObjectRow1 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayInstanceRow1Offset));
+    instance.worldToObjectRow2 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayInstanceRow2Offset));
+    const u32x4 tail = contextBuffer.Load4(offset + s_ShaderCsgRayInstanceTailOffset);
+    instance.reservedMeshIndex = tail.x;
+    instance.primitiveCount = tail.y;
+    instance.pad0 = tail.z;
+    instance.pad1 = tail.w;
+    return instance;
+}
+
+f32x3x4u NwbCsgRayWorldToObject(in NwbSwBvhInstance instance){
+    return f32x3x4u(
+        instance.worldToObjectRow0.x, instance.worldToObjectRow0.y, instance.worldToObjectRow0.z, instance.worldToObjectRow0.w,
+        instance.worldToObjectRow1.x, instance.worldToObjectRow1.y, instance.worldToObjectRow1.z, instance.worldToObjectRow1.w,
+        instance.worldToObjectRow2.x, instance.worldToObjectRow2.y, instance.worldToObjectRow2.z, instance.worldToObjectRow2.w
+    );
+}
+
+NwbBvhNode NwbCsgRayReceiverRoot(in u32 contextSlot, in u32 instanceIndex, in NwbSwBvhInstance instance){
+    if(instance.reservedMeshIndex != s_ShaderCsgRayInvalidIndex){
+        const ByteAddressBuffer boundsBuffer = NwbHeapRawBuffer(instance.reservedMeshIndex);
+        const u32x4 lower = boundsBuffer.Load4(s_RuntimeMeshBoundsMinOffset);
+        const u32x4 upper = boundsBuffer.Load4(s_RuntimeMeshBoundsMaxOffset);
+        NwbBvhNode root;
+        if((lower.w & s_RuntimeMeshBoundsFlagValid) != 0u)
+            root.aabbMin = AsFloat(u32x3u(lower.x, lower.y, lower.z));
+        else
+            root.aabbMin = f32x3u(AsFloat(s_FloatQuietNanBits));
+        root.aabbMax = AsFloat(u32x3u(upper.x, upper.y, upper.z));
+        return root;
+    }
+    if(instance.pad0 != s_ShaderCsgRayInvalidIndex)
+        return NwbHeapBvhNodes(instance.pad0)[0u];
+
+    const ByteAddressBuffer contextBuffer = NwbCsgRayContextBuffer(contextSlot);
+    const u32 offset = contextBuffer.Load(s_ShaderCsgRayContextInstanceBaseOffset) + instanceIndex * s_ShaderCsgRayInstanceBytes + s_ShaderCsgRayInstanceLocalMinOffset;
+    NwbBvhNode root;
+    root.aabbMin = AsFloat(contextBuffer.Load3(offset));
+    root.aabbMax = AsFloat(contextBuffer.Load3(offset + s_ShaderCsgRayLaneBytes));
+    return root;
+}
+
+u32 NwbCsgRayValidateReceiverOrigin(in VectorSingle localOrigin, in NwbBvhNode root){
+    const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
+    const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
+    if(!IsFinite(VectorSingle(localOrigin.xyz, 0.0f)) || !IsFinite(boxMin) || !IsFinite(boxMax) || Any(boxMin.xyz > boxMax.xyz))
+        return s_ShaderCsgRayFailureTopology;
+    return 0u;
+}
+
+b8 NwbCsgRayBoundsIntersect(in NwbSwBvhInstance instance, in NwbBvhNode root, in VectorSingle worldOrigin, in VectorSingle worldDirection, in f32 minimum, in f32 maximum){
+    const VectorSingle origin = NwbSwBvhTransformPoint(instance, worldOrigin);
+    const VectorSingle direction = NwbSwBvhTransformVector(instance, worldDirection);
+    const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
+    const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
+    if(!IsFinite(origin) || !IsFinite(direction) || !IsFinite(boxMin) || !IsFinite(boxMax) || Any(boxMin.xyz > boxMax.xyz))
+        return true;
+    f32 entry = 0.0f;
+    return NwbBvhRayConservativeAabb(origin, direction, minimum, maximum, boxMin, boxMax, entry);
+}
+
+b8 NwbCsgRaySameDistance(in f32 first, in f32 second){
+    return Abs(first - second) <= s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(first), Abs(second)), s_CsgRayDistanceMagnitudeMin);
+}
+
+b8 NwbCsgRayReceiverSegment(in NwbSwBvhInstance instance, in NwbBvhNode root, in VectorSingle worldOrigin, in VectorSingle worldDirection, in f32 minimum, in f32 maximum, mut f32x2u segment){
+    segment = f32x2u(minimum, maximum);
+    const VectorSingle origin = NwbSwBvhTransformPoint(instance, worldOrigin);
+    const VectorSingle direction = NwbSwBvhTransformVector(instance, worldDirection);
+    const f32 roundoff = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon;
+    const VectorSingle absRow0 = Abs(VectorSingle(instance.worldToObjectRow0));
+    const VectorSingle absRow1 = Abs(VectorSingle(instance.worldToObjectRow1));
+    const VectorSingle absRow2 = Abs(VectorSingle(instance.worldToObjectRow2));
+    const VectorSingle point = VectorSingle(Abs(worldOrigin).xyz, 1.0f);
+    const VectorSingle originError = VectorSingle(Dot(absRow0, point), Dot(absRow1, point), Dot(absRow2, point), 0.0f) * roundoff;
+    const VectorSingle absWorldDir = Abs(VectorSingle(worldDirection.xyz, 0.0f));
+    const VectorSingle directionError = VectorSingle(
+        Dot(absRow0.xyz, absWorldDir.xyz),
+        Dot(absRow1.xyz, absWorldDir.xyz),
+        Dot(absRow2.xyz, absWorldDir.xyz),
+        0.0f
+    ) * roundoff;
+    const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
+    const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
+    if(
+        !IsFinite(origin) || !IsFinite(direction) || !IsFinite(originError) || !IsFinite(directionError)
+        || !IsFinite(boxMin) || !IsFinite(boxMax) || Any(boxMin.xyz > boxMax.xyz)
+        || !IsFinite(segment.x) || !IsFinite(segment.y) || maximum <= minimum
+    )
+        return false;
+
+    [unroll] for(u32 axis = 0u; axis < 3u; ++axis){
+        const f32 denominator = Abs(direction[axis]) - directionError[axis];
+        if(direction[axis] == 0.0f){
+            if(origin[axis] - originError[axis] <= boxMin[axis] || origin[axis] + originError[axis] >= boxMax[axis])
+                return false;
+            continue;
+        }
+        if(denominator <= 0.0f)
+            return false;
+        const f32 first = (boxMin[axis] - origin[axis]) / direction[axis];
+        const f32 second = (boxMax[axis] - origin[axis]) / direction[axis];
+        const f32 firstError = (originError[axis] + roundoff * (Abs(boxMin[axis]) + Abs(origin[axis])) + Abs(first) * directionError[axis]) / denominator + roundoff * Abs(first);
+        const f32 secondError = (originError[axis] + roundoff * (Abs(boxMax[axis]) + Abs(origin[axis])) + Abs(second) * directionError[axis]) / denominator + roundoff * Abs(second);
+        const f32 endpointError = Max(firstError, secondError);
+        if(!IsFinite(first) || !IsFinite(second) || !IsFinite(endpointError))
+            return false;
+        segment.x = Max(segment.x, Min(first, second) - endpointError);
+        segment.y = Min(segment.y, Max(first, second) + endpointError);
+    }
+    return IsFinite(segment.x) && IsFinite(segment.y) && segment.y > segment.x;
+}
+
+b8 NwbCsgRayCutCoversSegment(in f32x2u cut, in f32x2u segment, in f32 margin){
+    return IsFinite(cut.x) && IsFinite(cut.y) && IsFinite(margin) && margin >= 0.0f && cut.x + margin < segment.x && cut.y - margin > segment.y;
+}
+
+NwbCsgRayTriangleHit NwbCsgRayIntersectTriangleWoop(in NwbRtInstanceMaterial material, in u32 primitive, in b8 closed, in NwbCsgWoopRay woopRay){
+    NwbCsgRayTriangleHit result;
+    const u32x3u indices = NwbHeapRawBuffer(material.indexSlot).Load3(primitive * s_RaytraceTriangleCornerCount * s_RaytraceIndexStrideBytes);
+    const ByteAddressBuffer positionBuffer = NwbHeapRawBuffer(material.positionSlot);
+    const VectorSingle v0 = VectorSingle(AsFloat(positionBuffer.Load3(indices.x * s_RaytracePositionStrideBytes)), 0.0f);
+    const VectorSingle v1 = VectorSingle(AsFloat(positionBuffer.Load3(indices.y * s_RaytracePositionStrideBytes)), 0.0f);
+    const VectorSingle v2 = VectorSingle(AsFloat(positionBuffer.Load3(indices.z * s_RaytracePositionStrideBytes)), 0.0f);
+    const NwbCsgRayTriangleIntersection triangle = NwbCsgRayTriangleIntersectionWoop(v0, v1, v2, woopRay, closed);
+    result.failure = triangle.failure;
+    result.hit = triangle.hit;
+    if(!triangle.hit)
+        return result;
+    if(closed && !triangle.owned){
+#if NWB_CSG_RAY_STRICT_NORMALS
+        result.crossing.windingDelta = 0;
+#else
+        result.hit = false;
+        return result;
+#endif
+    }
+    else{
+        result.crossing.windingDelta = triangle.windingDelta;
+    }
+    result.crossing.distance = triangle.distance;
+    result.crossing.primitive = primitive;
+    result.crossing.barycentrics = triangle.barycentrics;
+    return result;
+}
+
+b8 NwbCsgRaySameCrossingDistance(in f32 first, in f32 second){
+#if NWB_CSG_RAY_SOFTWARE_CROSSINGS
+    return first == second;
+#else
+    return NwbCsgRaySameDistance(first, second);
+#endif
+}
+
+u32 NwbCsgRayInsertCrossing(in u32 materialSlot, in u32 instanceIndex, in NwbCsgRayCrossing crossing, mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings, mut u32 crossingCount){
+#if NWB_CSG_RAY_SOFTWARE_CROSSINGS && NWB_CSG_RAY_STRICT_NORMALS
+    if(!IsFinite(crossing.distance) || crossing.distance <= 0.0f || Abs(crossing.windingDelta) > 1)
+#else
+    if(!IsFinite(crossing.distance) || crossing.distance <= 0.0f || Abs(crossing.windingDelta) != 1)
+#endif
+        return s_ShaderCsgRayFailureTopology;
+
+#if NWB_CSG_RAY_SOFTWARE_CROSSINGS
+    NwbCsgRayCrossing inserted = crossing;
+#if NWB_CSG_RAY_STRICT_NORMALS
+    for(u32 index = 0u; index < crossingCount; ++index){
+        if(crossings[index].distance != crossing.distance)
+            continue;
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+        if(!NwbRayTraceIncidentBoundary(material, crossings[index].primitive, crossings[index].barycentrics, crossing.primitive, crossing.barycentrics))
+            continue;
+        const b8 ambiguous = crossings[index].normalAmbiguous || !NwbRayTraceCoplanarSeam(materialSlot, instanceIndex, crossings[index].primitive, crossing.primitive);
+        if(ambiguous){
+            crossings[index].normalAmbiguous = true;
+            inserted.normalAmbiguous = true;
+        }
+        if(crossing.windingDelta == 0)
+            return 0u;
+        if(crossings[index].windingDelta == 0){
+            crossings[index] = inserted;
+            return 0u;
+        }
+    }
+#endif
+#else
+    for(u32 index = 0u; index < crossingCount; ++index){
+        if(crossings[index].windingDelta != crossing.windingDelta || !NwbCsgRaySameDistance(crossings[index].distance, crossing.distance))
+            continue;
+        if(NwbRayTraceCoplanarSeam(materialSlot, instanceIndex, crossings[index].primitive, crossing.primitive))
+            return 0u;
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+        if(NwbRayTraceIncidentBoundary(material, crossings[index].primitive, crossings[index].barycentrics, crossing.primitive, crossing.barycentrics)){
+#if NWB_CSG_RAY_STRICT_NORMALS
+            crossings[index].normalAmbiguous = true;
+#endif
+            return 0u;
+        }
+    }
+    const NwbCsgRayCrossing inserted = crossing;
+#endif
+
+    if(crossingCount == s_ShaderCsgRayCrossingCapacity)
+        return s_ShaderCsgRayFailureCapacity;
+
+    u32 destination = crossingCount;
+    while(destination > 0u && crossings[destination - 1u].distance > crossing.distance){
+        crossings[destination] = crossings[destination - 1u];
+        --destination;
+    }
+    crossings[destination] = inserted;
+    ++crossingCount;
+    return 0u;
+}
+
+b8 NwbCsgRaySearchRange(in NwbSwBvhInstance instance, in NwbBvhNode root, in VectorSingle worldOrigin, in VectorSingle worldDirection, in f32 minimum, in f32 maximum, mut f32x2u outRange){
+    outRange = f32x2u(1.0f, 0.0f);
+    const VectorSingle origin = NwbSwBvhTransformPoint(instance, worldOrigin);
+    const VectorSingle direction = NwbSwBvhTransformVector(instance, worldDirection);
+    const VectorSingle boundsEpsilon = VectorSingle(s_ShaderCsgBoundsEpsilon);
+    const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f) - boundsEpsilon;
+    const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f) + boundsEpsilon;
+    if(!IsFinite(origin) || !IsFinite(direction) || !IsFinite(boxMin) || !IsFinite(boxMax) || Any(boxMin.xyz > boxMax.xyz))
+        return false;
+
+    f32 enterT = Max(minimum, 0.0f);
+    f32 exitT = maximum;
+    if(!NwbCsgIntersectRayAabb(origin, direction, boxMin, boxMax, enterT, exitT))
+        return false;
+    if(!IsFinite(enterT) || !IsFinite(exitT) || exitT <= enterT)
+        return false;
+    outRange = f32x2u(enterT, exitT);
+    return true;
+}
+
+u32 NwbCsgRayCompactCutUnion(mut Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, in u32 cutCount){
+    u32 unionCount = 0u;
+    for(u32 index = 0u; index < cutCount; ++index){
+        if(unionCount == 0u || cuts[index].distance.x > cuts[unionCount - 1u].distance.y){
+            cuts[unionCount] = cuts[index];
+            ++unionCount;
+        }
+        else if(cuts[index].distance.y > cuts[unionCount - 1u].distance.y){
+            cuts[unionCount - 1u].distance.y = cuts[index].distance.y;
+            cuts[unionCount - 1u].farCutter = cuts[index].farCutter;
+        }
+    }
+    return unionCount;
+}
+
+b8 NwbCsgRayLoadCutUnion(
+    in u32 contextSlot,
+    in u32x4u range,
+    in NwbSwBvhInstance instance,
+    in NwbBvhNode root,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    mut u32 cutCount
+){
+    cutCount = 0u;
+    f32x2u searchRange = f32x2u(0.0f, 0.0f);
+    if(!NwbCsgRaySearchRange(instance, root, origin, direction, minimum, maximum, searchRange))
+        searchRange = f32x2u(0.0f, 0.0f);
+
+    for(u32 index = 0u; index < range.y; ++index){
+        const u32 cutterIndex = range.x + index;
+        const NwbCsgCutter cutter = NwbCsgRayLoadCutter(contextSlot, cutterIndex);
+        Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> resolvedIntervals;
+        u32 resolvedCount = 0u;
+        if(!NwbCsgResolveCutterIntervals(cutter, origin, direction, searchRange.x, searchRange.y, resolvedIntervals, resolvedCount))
+            return false;
+
+        for(u32 intervalIndex = 0u; intervalIndex < resolvedCount; ++intervalIndex){
+            const f32x2u interval = resolvedIntervals[intervalIndex];
+            if(interval.y <= interval.x || interval.y <= 0.0f)
+                continue;
+            if(cutCount == s_ShaderCsgRayMaxCutters){
+                cutCount = NwbCsgRayCompactCutUnion(cuts, cutCount);
+                if(cutCount == s_ShaderCsgRayMaxCutters)
+                    return false;
+            }
+            NwbCsgRayCutInterval cut;
+            cut.nearCutter = cutterIndex;
+            cut.farCutter = cutterIndex;
+            cut.distance = interval;
+            u32 destination = cutCount;
+            while(destination > 0u && cuts[destination - 1u].distance.x > cut.distance.x){
+                cuts[destination] = cuts[destination - 1u];
+                --destination;
+            }
+            cuts[destination] = cut;
+            ++cutCount;
+        }
+    }
+
+    cutCount = NwbCsgRayCompactCutUnion(cuts, cutCount);
+    return true;
+}
+
+b8 NwbCsgRayOpenBoundaryVisible(in f32 distance, in f32 minimum, in f32 maximum, in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, in u32 cutCount){
+    if(distance <= minimum || distance >= maximum)
+        return false;
+    for(u32 index = 0u; index < cutCount; ++index){
+        if(distance < cuts[index].distance.x)
+            break;
+        if(distance <= cuts[index].distance.y)
+            return false;
+    }
+    return true;
+}
+
+class NwbCsgRayNearestOpenVisitor : NwbCsgRayOpenVisitor{
+    public NwbCsgRayBoundary boundary;
+#if NWB_CSG_RAY_OPTICAL_REUSE
+    public b8 hasPositiveOpenEvent = false;
+#endif
+#if NWB_CSG_RAY_STRICT_NORMALS
+    public u32 materialSlot = 0u;
+    public u32 instanceIndex = 0u;
+#endif
+
+    public u32 visit(in u32 primitive, in f32 distance, in f32x2u barycentrics, in f32 minimum, in f32 maximum, in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, in u32 cutCount)override{
+#if NWB_CSG_RAY_OPTICAL_REUSE
+        this.hasPositiveOpenEvent = true;
+#endif
+#if NWB_CSG_RAY_STRICT_NORMALS
+        if(this.boundary.hit && NwbCsgRaySameDistance(distance, this.boundary.distance) && NwbCsgRayOpenBoundaryVisible(distance, minimum, maximum, cuts, cutCount)){
+            if(primitive != this.boundary.primitive && !NwbRayTraceCoplanarSeam(this.materialSlot, this.instanceIndex, primitive, this.boundary.primitive))
+                this.boundary.normalAmbiguous = true;
+            return 0u;
+        }
+#endif
+        if(!NwbCsgRayOpenBoundaryVisible(distance, minimum, this.boundary.distance, cuts, cutCount))
+            return 0u;
+        this.boundary.hit = true;
+#if NWB_CSG_RAY_STRICT_NORMALS
+        this.boundary.normalAmbiguous = false;
+#endif
+        this.boundary.primitive = primitive;
+        this.boundary.cutter = s_ShaderCsgRayInvalidIndex;
+        this.boundary.distance = distance;
+        this.boundary.barycentrics = barycentrics;
+        return 0u;
+    }
+}
+
+u32 NwbCsgRayBeginSolidWalk(in Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings, in u32 crossingCount, in VectorSingle localOrigin, in NwbBvhNode root, mut NwbCsgRaySolidIterator iterator){
+    iterator = NwbCsgRaySolidIterator();
+    iterator.nearBoundary.primitive = s_ShaderCsgRayInvalidIndex;
+    iterator.nearBoundary.cutter = s_ShaderCsgRayInvalidIndex;
+    for(u32 index = 0u; index < crossingCount; ++index)
+        iterator.winding -= crossings[index].windingDelta;
+    const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
+    const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
+    if(iterator.winding != 0 && (Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz)))
+        return s_ShaderCsgRayFailureTopology;
+    return 0u;
+}
+
+b8 NwbCsgRayNextSolidSpan(in Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings, in u32 crossingCount, mut NwbCsgRaySolidIterator iterator, mut NwbCsgRayBoundary nearBoundary, mut NwbCsgRayBoundary farBoundary){
+    nearBoundary = NwbCsgRayBoundary();
+    farBoundary = NwbCsgRayBoundary();
+    while(iterator.first < crossingCount){
+        const i32 previousWinding = iterator.winding;
+        const b8 inside = previousWinding != 0;
+        const u32 groupBegin = iterator.first;
+        const f32 distance = crossings[iterator.first].distance;
+        u32 boundaryCount = 0u;
+        do{
+            if(crossings[iterator.first].windingDelta != 0)
+                boundaryCount += 1u;
+            iterator.winding += crossings[iterator.first].windingDelta;
+            ++iterator.first;
+        }while(iterator.first < crossingCount && NwbCsgRaySameCrossingDistance(distance, crossings[iterator.first].distance));
+
+        if(inside == (iterator.winding != 0))
+            continue;
+
+        i32 boundaryDelta = 0;
+        if(inside){
+            if(previousWinding > 0)
+                boundaryDelta = -1;
+            else
+                boundaryDelta = 1;
+        }
+        else{
+            if(iterator.winding > 0)
+                boundaryDelta = 1;
+            else
+                boundaryDelta = -1;
+        }
+
+        NwbCsgRayCrossing boundary = crossings[groupBegin];
+        for(u32 index = groupBegin; index < iterator.first; ++index){
+            if(crossings[index].windingDelta == boundaryDelta)
+                boundary = crossings[index];
+        }
+
+        NwbCsgRayBoundary triangle;
+        triangle.primitive = boundary.primitive;
+        triangle.cutter = s_ShaderCsgRayInvalidIndex;
+        triangle.distance = boundary.distance;
+        triangle.barycentrics = boundary.barycentrics;
+#if NWB_CSG_RAY_STRICT_NORMALS
+        triangle.normalAmbiguous = boundary.normalAmbiguous || boundaryCount > 1u;
+#endif
+        if(!inside){
+            iterator.nearBoundary = triangle;
+        }
+        else{
+            nearBoundary = iterator.nearBoundary;
+            farBoundary = triangle;
+            return true;
+        }
+    }
+    return false;
+}
+
+NwbCsgRayCutIterator NwbCsgRayBeginCutWalk(in NwbCsgRayBoundary nearBoundary){
+    NwbCsgRayCutIterator iterator;
+    iterator.cursor = nearBoundary;
+    iterator.index = 0u;
+    return iterator;
+}
+
+b8 NwbCsgRayNextRetainedSpan(in NwbCsgRayBoundary farBoundary, in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, in u32 cutCount, mut NwbCsgRayCutIterator iterator, mut NwbCsgRayBoundary retainedNear, mut NwbCsgRayBoundary retainedFar){
+    retainedNear = NwbCsgRayBoundary();
+    retainedFar = NwbCsgRayBoundary();
+    if(iterator.cursor.distance >= farBoundary.distance)
+        return false;
+    while(iterator.index < cutCount){
+        const NwbCsgRayCutInterval cut = cuts[iterator.index];
+        ++iterator.index;
+        if(cut.distance.y <= iterator.cursor.distance || cut.distance.x >= farBoundary.distance)
+            continue;
+        const b8 retained = cut.distance.x > iterator.cursor.distance;
+        if(retained){
+            retainedNear = iterator.cursor;
+            retainedFar.primitive = s_ShaderCsgRayInvalidIndex;
+            retainedFar.cutter = cut.nearCutter;
+            retainedFar.distance = cut.distance.x;
+        }
+        if(cut.distance.y > iterator.cursor.distance){
+            iterator.cursor = NwbCsgRayBoundary();
+            iterator.cursor.primitive = s_ShaderCsgRayInvalidIndex;
+            iterator.cursor.cutter = cut.farCutter;
+            iterator.cursor.distance = cut.distance.y;
+        }
+        if(retained)
+            return true;
+        if(iterator.cursor.distance >= farBoundary.distance)
+            return false;
+    }
+    retainedNear = iterator.cursor;
+    retainedFar = farBoundary;
+    iterator.cursor = farBoundary;
+    return true;
+}
+
+b8 NwbCsgRaySelectSpanBoundary(in NwbCsgRayBoundary nearBoundary, in NwbCsgRayBoundary farBoundary, in f32 minimum, in f32 maximum, mut NwbCsgRayBoundary result){
+    if(farBoundary.distance <= nearBoundary.distance)
+        return false;
+    if(nearBoundary.distance > minimum && nearBoundary.distance < maximum){
+        result = nearBoundary;
+        result.hit = true;
+        return true;
+    }
+    if(farBoundary.distance > minimum && farBoundary.distance < maximum){
+        result = farBoundary;
+        result.hit = true;
+        return true;
+    }
+    return false;
+}
+
+b8 NwbCsgRaySubtractSpan(in NwbCsgRayBoundary nearBoundary, in NwbCsgRayBoundary farBoundary, in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts, in u32 cutCount, in f32 minimum, in f32 maximum, mut NwbCsgRayBoundary result){
+    NwbCsgRayCutIterator iterator = NwbCsgRayBeginCutWalk(nearBoundary);
+    NwbCsgRayBoundary retainedNear;
+    NwbCsgRayBoundary retainedFar;
+    while(NwbCsgRayNextRetainedSpan(farBoundary, cuts, cutCount, iterator, retainedNear, retainedFar)){
+        if(NwbCsgRaySelectSpanBoundary(retainedNear, retainedFar, minimum, maximum, result))
+            return true;
+    }
+    return false;
+}
+
+b8 NwbCsgRayBoundaryNormal(in u32 contextSlot, in NwbCsgRayBoundary boundary, in VectorSingle worldPosition, mut VectorSingle normal){
+    return NwbCsgCutterCapNormal(NwbCsgRayLoadCutter(contextSlot, boundary.cutter), worldPosition, normal);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

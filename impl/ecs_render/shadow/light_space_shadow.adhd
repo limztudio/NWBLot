@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/shadow/shaders/light_space_constants.adhd>
+#include <impl/ecs_render/shadow/gpu/light_space_constants.adhd>
 #include <impl/ecs_render/shadow/light_space_plan.adhd>
 #include <impl/ecs_render/shadow/light_space_csg.adhd>
 

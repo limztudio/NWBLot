@@ -1,0 +1,670 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_CAUSTIC_PHOTON_TRANSPORT
+#define NWB_CAUSTIC_PHOTON_TRANSPORT 1
+#elif NWB_CAUSTIC_PHOTON_TRANSPORT != 1
+#error "NWB_CAUSTIC_PHOTON_TRANSPORT is fixed by this photon shader source"
+#endif
+
+#ifndef NWB_BINDLESS_TLAS
+#define NWB_BINDLESS_TLAS 1
+#elif NWB_BINDLESS_TLAS != 1
+#error "NWB_BINDLESS_TLAS is fixed by this hardware shader source"
+#endif
+
+#ifndef NWB_CAUSTIC_HW_MODE
+#define NWB_CAUSTIC_HW_MODE 0
+#endif
+
+#ifndef NWB_RT_CSG_ENABLED
+#define NWB_RT_CSG_ENABLED 0
+#endif
+
+#define NWB_CAUSTIC_HW_FAST (NWB_CAUSTIC_HW_MODE == 1 && !NWB_RT_CSG_ENABLED)
+#define NWB_CAUSTIC_HW_DEFERRED (NWB_CAUSTIC_HW_MODE == 2 && !NWB_RT_CSG_ENABLED)
+
+#include "hw_binding_slots.adhd"
+#include "caustic_photon_common.adhd"
+#include "impl/ecs_render/raytrace/gpu/constants.adhd"
+#if NWB_CAUSTIC_HW_FAST
+#include "impl/ecs_render/shadow/gpu/shadow_surface.adhd"
+#include "impl/ecs_render/mesh/gpu/surface.adhd"
+#include "impl/ecs_render/optics/gpu/ray_precision.adhd"
+#include "impl/ecs_render/optics/gpu/dielectric.adhd"
+#include "impl/ecs_render/raytrace/gpu/optical_scene_constants.adhd"
+#include "impl/ecs_render/raytrace/gpu/optical_transport_constants.adhd"
+#include "impl/ecs_render/raytrace/gpu/optical_bounds.adhd"
+#include "impl/ecs_render/raytrace/gpu/surface_reconstruct.adhd"
+#else
+#include "caustic_trace.adhd"
+#if NWB_RT_CSG_ENABLED
+#define NWB_CSG_RAY_HARDWARE 1
+#include "csg_hit.adhd"
+#endif
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if NWB_CAUSTIC_HW_FAST
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_CausticOpticalFacingEpsilon = 1.0e-6f;
+
+[groupshared] u32 g_NwbCausticDeferMaskLow;
+[groupshared] u32 g_NwbCausticDeferMaskHigh;
+[groupshared] u32 g_NwbCausticDeferBaseIndex;
+
+class NwbCausticFastSplat{
+    public b8 valid = false;
+    public f32x3u worldPos = f32x3u(0.0f);
+    public f16x4 flux = f16x4(0.0h);
+}
+
+b8 NwbCausticFastCheckSingleBoundary(
+    in u32 instanceMaterialHeapSlot,
+    in u32 opticalSceneHeapSlot,
+    in u32 opticalInstanceCount,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 hitDistance,
+    in VectorSingle hitWorldPos,
+    in u32 hitInstance,
+    mut VectorSingle outGeometricNormal,
+    mut b8 outEntering
+){
+    outGeometricNormal = VectorSingle(0.0f);
+    outEntering = false;
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    const f32 tolerance = s_OpticsPositionToleranceScale * Max(
+        NwbOpticsPositionUncertainty(o3),
+        NwbOpticsPositionUncertainty(VectorSingle(hitWorldPos.xyz, 0.0f))
+    );
+    RayDesc ray;
+    ray.Origin = o3.xyz;
+    ray.Direction = d3.xyz;
+    ray.TMin = Max(0.0f, hitDistance - tolerance);
+    ray.TMax = hitDistance + tolerance;
+    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
+    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtRefractiveInstanceMask, ray);
+    b8 hasFirst = false;
+    const ByteAddressBuffer opticalScene = NwbHeapRawBufferUniform(opticalSceneHeapSlot);
+    while(query.Proceed()){
+        if(hasFirst || query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE){
+            query.Abort();
+            return false;
+        }
+        const u32 instance = query.CandidateInstanceID();
+        if(instance != hitInstance || instance >= opticalInstanceCount){
+            query.Abort();
+            return false;
+        }
+        const u32 opticalOffset = s_ShaderRtOpticalSceneHeaderBytes + instance * s_ShaderRtOpticalInstanceBytes;
+        const u32x4 opticalRecord = opticalScene.Load4(opticalOffset);
+        const u32 mode = opticalRecord.z;
+        const u32 flags = opticalRecord.w;
+        if(
+            (mode != s_ShaderRtOpticalBoundaryClosedNested && mode != s_ShaderRtOpticalBoundaryClosedPriority)
+            || ((flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u && (flags & s_ShaderRtOpticalInstanceFlagBoundsValid) == 0u)
+        ){
+            query.Abort();
+            return false;
+        }
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[instance];
+        const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, query.CandidatePrimitiveIndex(), query.CandidateWorldToObject3x4());
+        const f32 distance = query.CandidateTriangleRayT();
+        const VectorSingle position = o3 + d3 * distance;
+        const f32 facing = Dot(d3.xyz, normal.xyz);
+        if(!IsFinite(distance) || !IsFinite(position) || !IsFinite(facing) || Abs(facing) <= s_CausticOpticalFacingEpsilon){
+            query.Abort();
+            return false;
+        }
+        hasFirst = true;
+        outGeometricNormal = normal;
+        outEntering = facing < 0.0f;
+    }
+    return hasFirst;
+}
+
+void NwbCausticFastTracePhoton(in NwbCausticPhoton photon, mut NwbCausticFastSplat outSplat, mut b8 outDefer){
+    outSplat = NwbCausticFastSplat();
+    outDefer = false;
+    const VectorSingle initOrigin = VectorSingle(photon.origin, 0.0f);
+    if(!IsFinite(initOrigin))
+        return;
+
+    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbCausticMaterialContextSlots();
+    const u32 instanceMaterialHeapSlot = slots.sceneSlots.z;
+    const u32 opticalSceneHeapSlot = slots.materialSlots.y;
+    const u32 opticalInstanceCount = slots.materialSlots.z;
+    if(opticalSceneHeapSlot == s_BindlessInvalidSlot){
+        outDefer = true;
+        return;
+    }
+    const ByteAddressBuffer opticalScene = NwbHeapRawBufferUniform(opticalSceneHeapSlot);
+    const u32 headerFlags = opticalScene.Load(s_ShaderRtOpticalSceneFlagsOffset);
+    const u32 transparentCount = opticalScene.Load(s_ShaderRtOpticalSceneTransparentCountOffset);
+    const VectorSingle optMin = VectorSingle(AsFloat(opticalScene.Load3(s_ShaderRtOpticalSceneBoundsMinOffset)), 0.0f);
+    const VectorSingle optMax = VectorSingle(AsFloat(opticalScene.Load3(s_ShaderRtOpticalSceneBoundsMaxOffset)), 0.0f);
+    const b8 opticalBoundsValid = (headerFlags & s_ShaderRtOpticalSceneFlagBoundsValid) != 0u && IsFinite(optMin) && IsFinite(optMax) && All(optMin <= optMax);
+
+    VectorSingle origin = initOrigin;
+    VectorSingle physicalOrigin = initOrigin;
+    VectorSingle direction = VectorSingle(photon.direction, 0.0f);
+    VectorHalf flux = VectorHalf(photon.flux);
+    f32 backShiftDistance = 0.0f;
+    b8 needsBackwardCheck = false;
+    if(photon.finiteOrigin){
+        const f32 sourceTolerance = s_OpticsPositionToleranceScale * NwbOpticsPositionUncertainty(origin);
+        if(!NwbOpticalHalfLineOutsideBounds(opticalSceneHeapSlot, origin, direction, sourceTolerance)){
+            outDefer = true;
+            return;
+        }
+    }
+    else{
+        VectorSingle bMin = VectorSingle(0.0f);
+        VectorSingle bMax = VectorSingle(0.0f);
+        u32 bFlags = 0u;
+        if(!opticalBoundsValid || !NwbCausticSceneBounds(bMin, bMax, bFlags) || !IsFinite(bMin) || !IsFinite(bMax) || Any(bMin > bMax)){
+            outDefer = true;
+            return;
+        }
+        VectorSingle combinedMin = bMin;
+        VectorSingle combinedMax = bMax;
+        if(transparentCount != 0u){
+            combinedMin = Min(bMin, optMin);
+            combinedMax = Max(bMax, optMax);
+        }
+        const VectorSingle sceneCenter = (combinedMin + combinedMax) * 0.5f;
+        const VectorSingle sceneHalf = (combinedMax - combinedMin) * 0.5f;
+        const f32 backProj = Dot((sceneCenter - origin).xyz, (-direction).xyz) + Dot(Abs(direction).xyz, sceneHalf.xyz);
+        const f32 sceneMargin = s_CausticExteriorMarginMinimum + s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(combinedMin), NwbOpticsPositionUncertainty(combinedMax)) + 1.0e-3f * Length((combinedMax - combinedMin).xyz);
+        const f32 backDist = Max(0.0f, backProj + sceneMargin);
+        const VectorSingle shiftedOrigin = origin - direction * backDist;
+        if(!IsFinite(backDist) || !IsFinite(shiftedOrigin)){
+            outDefer = true;
+            return;
+        }
+        origin = shiftedOrigin;
+        backShiftDistance = backDist;
+        needsBackwardCheck = (bFlags != s_CausticSceneBoundsExact);
+    }
+
+    if(Max(Max(cast<f32>(flux.x), cast<f32>(flux.y)), cast<f32>(flux.z)) < s_CausticFluxEpsilon)
+        return;
+
+    const f32 maxDist0 = Max(s_CausticTraceTMax, backShiftDistance + s_CausticTraceTMax);
+    RayDesc ray0;
+    ray0.Origin = origin.xyz;
+    ray0.Direction = direction.xyz;
+    ray0.TMin = 0.0f;
+    ray0.TMax = maxDist0;
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> query0;
+    query0.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRtRefractiveInstanceMask, ray0);
+    while(query0.Proceed()){}
+    if(query0.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
+        return;
+
+    u32 hitInstance = query0.CommittedInstanceID();
+    f32 hitT = query0.CommittedRayT();
+    VectorSingle hitWorldPos = origin + direction * hitT;
+    b8 isRefractive = true;
+    if(hitT > 0.0f){
+        const f32 occMax = AsFloat(AsUInt(hitT) - 1u);
+        if(occMax >= 0.0f){
+            RayDesc occRay;
+            occRay.Origin = origin.xyz;
+            occRay.Direction = direction.xyz;
+            occRay.TMin = 0.0f;
+            occRay.TMax = occMax;
+            RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> occQuery;
+            occQuery.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtNonRefractiveInstanceMask, occRay);
+            while(occQuery.Proceed()){}
+            if(occQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
+                return;
+        }
+    }
+    if(needsBackwardCheck){
+        RayDesc backRay;
+        backRay.Origin = origin.xyz;
+        backRay.Direction = (-direction).xyz;
+        backRay.TMin = 0.0f;
+        backRay.TMax = s_FloatMax;
+        RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> backQuery;
+        backQuery.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRayTracingAllInstanceMask, backRay);
+        while(backQuery.Proceed()){}
+        if(backQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+            outDefer = true;
+            return;
+        }
+    }
+
+    b8 inside = false;
+    u32 activeInstance = 0u;
+    f16 activeIor = 1.0h;
+    VectorHalf activeAbsorption = VectorHalf(0.0h);
+    u32 refractiveCrossings = 0u;
+    u32 queryCount = 1u;
+    if(needsBackwardCheck)
+        queryCount = 2u;
+
+    [loop] for(u32 bounce = 0u; bounce < s_CausticMaxBounces; ++bounce){
+        if(bounce > 0u){
+            if(Max(Max(cast<f32>(flux.x), cast<f32>(flux.y)), cast<f32>(flux.z)) < s_CausticFluxEpsilon)
+                return;
+            if(queryCount + 2u >= s_ShaderOpticalMaxQueries){
+                outDefer = true;
+                return;
+            }
+            RayDesc ray;
+            ray.Origin = origin.xyz;
+            ray.Direction = direction.xyz;
+            ray.TMin = 0.0f;
+            ray.TMax = s_CausticTraceTMax;
+            RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
+            query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+            while(query.Proceed()){}
+            ++queryCount;
+            if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
+                return;
+            hitInstance = query.CommittedInstanceID();
+            hitT = query.CommittedRayT();
+            hitWorldPos = origin + direction * hitT;
+            isRefractive = (NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[hitInstance].flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
+        }
+
+        const f32 segmentDistance = Length((hitWorldPos - physicalOrigin).xyz);
+        if(!IsFinite(segmentDistance) || segmentDistance <= 0.0f)
+            return;
+        if(inside)
+            flux = VectorHalf((flux * NwbDielectricBeerTransmission(activeAbsorption, segmentDistance)).xyz, 0.0h);
+        if(!isRefractive){
+            if(refractiveCrossings == 0u && !inside)
+                return;
+            outSplat.valid = true;
+            outSplat.worldPos = hitWorldPos.xyz;
+            outSplat.flux = f16x4(flux.x, flux.y, flux.z, 0.0h);
+            return;
+        }
+
+        ++queryCount;
+        VectorSingle boundaryNormal = VectorSingle(0.0f);
+        b8 entering = false;
+        if(!NwbCausticFastCheckSingleBoundary(instanceMaterialHeapSlot, opticalSceneHeapSlot, opticalInstanceCount, origin, direction, hitT, hitWorldPos, hitInstance, boundaryNormal, entering)){
+            outDefer = true;
+            return;
+        }
+
+        NwbDielectricInterface dielectricInterface;
+        if(!inside){
+            if(!entering){
+                outDefer = true;
+                return;
+            }
+            const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[hitInstance];
+            NwbShadowHit input;
+            input.meshInstanceIndex = material.meshInstanceIndex;
+            input.surfaceDispatchId = material.surfaceDispatchId;
+            input.materialConstantByteOffset = material.materialConstantByteOffset;
+            input.worldPosition = hitWorldPos.xyz;
+            input.worldNormal = f32x3u(0.0f, 1.0f, 0.0f);
+            input.rayDirection = direction.xyz;
+            const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(input, slots.materialSlots.x, slots.sceneSlots.w, 0u);
+            const NwbMeshSurfaceInputs surfaceInputs = NwbShadowBuildSurfaceInputs(input, materialContext);
+            const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, surfaceInputs);
+            const f32 ior = cast<f32>(surface.refractionIor);
+            const VectorSingle absorptionTint = VectorSingle(
+                cast<f32>(surface.shadowAbsorptionTint.x),
+                cast<f32>(surface.shadowAbsorptionTint.y),
+                cast<f32>(surface.shadowAbsorptionTint.z),
+                0.0f
+            );
+            if(!IsFinite(ior) || ior < 1.0f || !IsFinite(absorptionTint)){
+                outDefer = true;
+                return;
+            }
+            dielectricInterface = NwbDielectricTransmit(direction, boundaryNormal, 1.0h, cast<f16>(ior));
+            if(dielectricInterface.totalInternalReflection)
+                return;
+            flux = VectorHalf((flux * (1.0h - cast<f16>(dielectricInterface.reflectedFraction))).xyz, 0.0h);
+            inside = true;
+            activeInstance = hitInstance;
+            activeIor = cast<f16>(ior);
+            activeAbsorption = NwbDielectricAbsorptionCoefficient(VectorHalf(surface.shadowAbsorptionTint));
+        }
+        else{
+            if(entering || hitInstance != activeInstance){
+                outDefer = true;
+                return;
+            }
+            dielectricInterface = NwbDielectricTransmit(direction, VectorSingle(-boundaryNormal.xyz, 0.0f), activeIor, 1.0h);
+            if(dielectricInterface.totalInternalReflection)
+                return;
+            flux = VectorHalf((flux * (1.0h - cast<f16>(dielectricInterface.reflectedFraction))).xyz, 0.0h);
+            inside = false;
+        }
+
+        ++refractiveCrossings;
+        physicalOrigin = hitWorldPos;
+        direction = VectorSingle(dielectricInterface.direction, 0.0f);
+        VectorSingle offsetNormal = VectorSingle(-boundaryNormal.xyz, 0.0f);
+        if(Dot(direction.xyz, boundaryNormal.xyz) >= 0.0f)
+            offsetNormal = boundaryNormal;
+        origin = hitWorldPos + offsetNormal * NwbOpticsPositionUncertainty(hitWorldPos);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#else
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbCausticHwWalkRefractiveCandidates<T : INwbCausticBoundaryVisitor>(
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut T visitor,
+    mut NwbOpticalTraceResult result
+){
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    RayDesc ray;
+    ray.Origin = o3.xyz;
+    ray.Direction = d3.xyz;
+    ray.TMin = minimum;
+    ray.TMax = maximum;
+    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
+    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtRefractiveInstanceMask, ray);
+    b8 complete = false;
+    const u32 instanceMaterialHeapSlot = NwbCausticMaterialContextSlots().sceneSlots.z;
+    [loop] for(u32 candidate = 0u; candidate <= s_ShaderOpticalMaxCandidateEvents; ++candidate){
+        if(!query.Proceed()){
+            complete = true;
+            break;
+        }
+        if(query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE){
+            result.termination = s_ShaderOpticalTerminationUnsupported;
+            query.Abort();
+            return false;
+        }
+        const u32 instance = query.CandidateInstanceID();
+        const u32 primitive = query.CandidatePrimitiveIndex();
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[instance];
+        const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, primitive, query.CandidateWorldToObject3x4());
+        if(!visitor.visit(instance, primitive, query.CandidateTriangleRayT(), normal, result)){
+            query.Abort();
+            return false;
+        }
+    }
+    if(!complete){
+        result.termination = s_ShaderOpticalTerminationEventLimit;
+        query.Abort();
+        return false;
+    }
+    return true;
+}
+
+class NwbCausticHwTraceBackend : INwbCausticTraceBackend{
+    public NwbCausticHit traceClosest(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
+        const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+        const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+        RayDesc ray;
+        ray.Origin = o3.xyz;
+        ray.Direction = d3.xyz;
+        ray.TMin = tMin;
+        ray.TMax = tMax;
+
+        RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
+#if NWB_RT_CSG_ENABLED
+        query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRtShadowBaseInstanceMask, ray);
+#else
+        query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+#endif
+        while(query.Proceed()){}
+
+        const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbCausticMaterialContextSlots();
+        NwbCausticHit hit;
+        hit.t = tMax;
+        if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+            hit.hit = true;
+            hit.instance = query.CommittedInstanceID();
+            hit.t = query.CommittedRayT();
+            hit.isRefractive = (NwbHeapRtInstanceMaterials(slots.sceneSlots.z)[hit.instance].flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
+            hit.worldPos = (o3 + d3 * hit.t).xyz;
+        }
+#if NWB_RT_CSG_ENABLED
+        hit = NwbCausticCsgClosestAll(slots.materialSlots.w, slots.sceneSlots.z, o3, d3, tMin, hit);
+#endif
+        return hit;
+    }
+
+#if !NWB_RT_CSG_ENABLED
+    public NwbCausticHit traceBounceZero(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
+        const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+        const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+        RayDesc ray;
+        ray.Origin = o3.xyz;
+        ray.Direction = d3.xyz;
+        ray.TMin = tMin;
+        ray.TMax = tMax;
+
+        RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
+        query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRtRefractiveInstanceMask, ray);
+        while(query.Proceed()){}
+
+        NwbCausticHit hit;
+        hit.t = tMax;
+        if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+            hit.hit = true;
+            hit.isRefractive = true;
+            hit.instance = query.CommittedInstanceID();
+            hit.t = query.CommittedRayT();
+            hit.worldPos = (o3 + d3 * hit.t).xyz;
+        }
+        if(!hit.hit || !hit.isRefractive)
+            return hit;
+        if(hit.t > tMin){
+            const f32 occMax = AsFloat(AsUInt(hit.t) - 1u);
+            if(occMax >= tMin){
+                RayDesc occRay;
+                occRay.Origin = o3.xyz;
+                occRay.Direction = d3.xyz;
+                occRay.TMin = tMin;
+                occRay.TMax = occMax;
+                RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> occQuery;
+                occQuery.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtNonRefractiveInstanceMask, occRay);
+                while(occQuery.Proceed()){}
+                if(occQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+                    hit.hit = false;
+                    hit.isRefractive = false;
+                }
+            }
+        }
+        return hit;
+    }
+#endif
+
+    public b8 collectRefractiveEvents(
+        in NwbOpticalTraceConfig config,
+        in VectorSingle origin,
+        in VectorSingle direction,
+        in f32 minimum,
+        in f32 maximum,
+        in b8 reverse,
+        mut Array<NwbOpticalBootstrapEvent, s_ShaderOpticalMaxCandidateEvents> events,
+        mut u32 eventCount,
+        mut NwbCausticBoundary boundary,
+        mut f32 tolerance,
+        mut NwbOpticalTraceResult result
+    )const override{
+        eventCount = 0u;
+        boundary = NwbCausticBoundary();
+        tolerance = s_OpticsPositionToleranceScale * NwbOpticsPositionUncertainty(origin);
+        if(!NwbOpticalConsumeQuery(config, result))
+            return false;
+
+        NwbCausticCollectVisitor visitor;
+        visitor.config = config;
+        visitor.origin = VectorSingle(origin.xyz, 0.0f).xyz;
+        visitor.direction = VectorSingle(direction.xyz, 0.0f).xyz;
+        visitor.reverse = reverse;
+        visitor.tolerance = tolerance;
+        if(!NwbCausticHwWalkRefractiveCandidates<NwbCausticCollectVisitor>(origin, direction, minimum, maximum, visitor, result))
+            return false;
+#if NWB_RT_CSG_ENABLED
+        if(!NwbCausticWalkCsgRefractiveCrossings<NwbCausticCollectVisitor>(config, NwbCausticMaterialContextSlots().materialSlots.w, origin, direction, minimum, maximum, visitor, result))
+            return false;
+#endif
+        events = visitor.events;
+        eventCount = visitor.eventCount;
+        boundary = visitor.boundary;
+        tolerance = visitor.tolerance;
+        return true;
+    }
+
+    public b8 checkRefractiveBoundary(
+        in NwbOpticalTraceConfig config,
+        in VectorSingle origin,
+        in VectorSingle direction,
+        in f32 minimum,
+        in f32 maximum,
+        in u32 expectedInstance,
+        mut b8 hasFirst,
+        mut NwbOpticalBootstrapEvent firstEvent,
+        mut u32 candidateCount,
+        mut NwbCausticBoundary boundary,
+        mut NwbOpticalInstance outOptical,
+        mut NwbOpticalTraceResult result
+    )const override{
+        if(!NwbOpticalConsumeQuery(config, result))
+            return false;
+
+        NwbCausticCheckBoundaryVisitor visitor;
+        visitor.config = config;
+        visitor.origin = VectorSingle(origin.xyz, 0.0f).xyz;
+        visitor.direction = VectorSingle(direction.xyz, 0.0f).xyz;
+        visitor.expectedInstance = expectedInstance;
+        visitor.hasFirst = hasFirst;
+        visitor.firstEvent = firstEvent;
+        visitor.candidateCount = candidateCount;
+        visitor.boundary = boundary;
+        visitor.optical = outOptical;
+        if(!NwbCausticHwWalkRefractiveCandidates<NwbCausticCheckBoundaryVisitor>(origin, direction, minimum, maximum, visitor, result))
+            return false;
+#if NWB_RT_CSG_ENABLED
+        if(!NwbCausticWalkCsgRefractiveCrossings<NwbCausticCheckBoundaryVisitor>(config, NwbCausticMaterialContextSlots().materialSlots.w, origin, direction, minimum, maximum, visitor, result))
+            return false;
+#endif
+        hasFirst = visitor.hasFirst;
+        firstEvent = visitor.firstEvent;
+        candidateCount = visitor.candidateCount;
+        boundary = visitor.boundary;
+        outOptical = visitor.optical;
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_ShaderCausticHwGroupSize, 1, 1), shader_define("NWB_CAUSTIC_HW_MODE", "0", "1", "2"), shader_define("NWB_RT_CSG_ENABLED", "0", "1")]
+void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID){
+#if NWB_CAUSTIC_HW_FAST
+    const u32 photonIndex = dispatchThreadID.x;
+    b8 defer = false;
+    NwbCausticPhoton photon;
+    if(NwbCausticEmitPhoton(photonIndex, photon)){
+        NwbCausticFastSplat splat;
+        NwbCausticFastTracePhoton(photon, splat, defer);
+        if(!defer && splat.valid)
+            NwbCausticSplatPhoton(VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux));
+    }
+
+    if(groupThreadID.x == 0u){
+        g_NwbCausticDeferMaskLow = 0u;
+        g_NwbCausticDeferMaskHigh = 0u;
+        g_NwbCausticDeferBaseIndex = 0u;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if(defer){
+        const u32 laneBit = 1u << (groupThreadID.x & 31u);
+        u32 previousMask = 0u;
+        if(groupThreadID.x < 32u)
+            InterlockedOr(g_NwbCausticDeferMaskLow, laneBit, previousMask);
+        else
+            InterlockedOr(g_NwbCausticDeferMaskHigh, laneBit, previousMask);
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if(groupThreadID.x == 0u){
+        const u32 totalDeferred = CountSetBits(g_NwbCausticDeferMaskLow) + CountSetBits(g_NwbCausticDeferMaskHigh);
+        if(totalDeferred != 0u){
+            RWByteAddressBuffer deferredArgs = g_NwbHeapStorageBuffers[g_NwbCausticPushConstants.deferredArgsSlot];
+            u32 baseIndex = 0u;
+            deferredArgs.InterlockedAdd(12u, totalDeferred, baseIndex);
+            g_NwbCausticDeferBaseIndex = baseIndex;
+            const u32 endCount = Min(baseIndex + totalDeferred, g_NwbCausticPushConstants.deferredCapacity);
+            const u32 groups = (endCount + s_ShaderCausticHwGroupSize - 1u) / s_ShaderCausticHwGroupSize;
+            u32 ignored = 0u;
+            deferredArgs.InterlockedMax(0u, groups, ignored);
+        }
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if(defer){
+        const u32 laneBit = 1u << (groupThreadID.x & 31u);
+        const u32 belowMask = laneBit - 1u;
+        u32 localOffset = 0u;
+        if(groupThreadID.x < 32u)
+            localOffset = CountSetBits(g_NwbCausticDeferMaskLow & belowMask);
+        else
+            localOffset = CountSetBits(g_NwbCausticDeferMaskLow) + CountSetBits(g_NwbCausticDeferMaskHigh & belowMask);
+        const u32 dstIndex = g_NwbCausticDeferBaseIndex + localOffset;
+        if(dstIndex < g_NwbCausticPushConstants.deferredCapacity){
+            RWByteAddressBuffer deferredQueue = g_NwbHeapStorageBuffers[g_NwbCausticPushConstants.deferredQueueSlot];
+            deferredQueue.Store(dstIndex * 4u, photonIndex);
+        }
+    }
+#else
+#if NWB_CAUSTIC_HW_DEFERRED
+    const u32 deferredCount = Min(NwbHeapRawBufferUniform(g_NwbCausticPushConstants.deferredArgsSlot).Load(12u), g_NwbCausticPushConstants.deferredCapacity);
+    if(dispatchThreadID.x >= deferredCount)
+        return;
+    const u32 photonIndex = NwbHeapRawBufferUniform(g_NwbCausticPushConstants.deferredQueueSlot).Load(dispatchThreadID.x * 4u);
+#else
+    const u32 photonIndex = dispatchThreadID.x;
+#endif
+    NwbCausticPhoton photon;
+    if(!NwbCausticEmitPhoton(photonIndex, photon))
+        return;
+
+    const NwbCausticHwTraceBackend backend = NwbCausticHwTraceBackend();
+    const NwbCausticSplat splat = NwbCausticTracePhoton<NwbCausticHwTraceBackend>(backend, photon);
+    if(!splat.valid)
+        return;
+
+    NwbCausticSplatPhoton(VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux));
+#endif
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

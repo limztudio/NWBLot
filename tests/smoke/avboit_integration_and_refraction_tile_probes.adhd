@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/avboit/shaders/constants.adhd>
-#include <impl/ecs_render/refraction/shaders/push_constants.adhd>
+#include <impl/ecs_render/avboit/gpu/constants.adhd>
+#include <impl/ecs_render/refraction/gpu/push_constants.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
 #include <impl/ecs_render/avboit/avboit_pass_and_geometry_reuse.adhd>
 #include <impl/ecs_render/refraction/rt_refraction.adhd>
@@ -11,7 +11,7 @@
 #include <impl/assets_graphics/transparent_subsystem.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/ecs_render/shader_ids.adhd>
-#include <tests/smoke/shaders/refraction_tile_probe_shader_ids.adhd>
+#include <tests/smoke/gpu/refraction_tile_probe_shader_ids.adhd>
 #include "bitmap_capture_writer.adhd"
 #include "gpu_probe_resources.adhd"
 #include "scene_types.adhd"

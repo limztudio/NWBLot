@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/bvh/shaders/scene_refit_constants.adhd>
+#include <impl/ecs_render/bvh/gpu/scene_refit_constants.adhd>
 #include <impl/ecs_render/raytrace/graph_types.adhd>
 #include <impl/ecs_render/raytrace/types.adhd>
 #include <impl/ecs_render/raytrace/push_constants.adhd>

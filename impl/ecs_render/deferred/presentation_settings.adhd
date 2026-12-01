@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/deferred/shaders/push_constants.adhd>
+#include <impl/ecs_render/deferred/gpu/push_constants.adhd>
 #include <impl/ecs_render/reflection/settings.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
 

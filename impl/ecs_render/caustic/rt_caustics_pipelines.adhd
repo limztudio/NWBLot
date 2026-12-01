@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/caustic/shaders/resolve_binding_slots.adhd>
+#include <impl/ecs_render/caustic/gpu/resolve_binding_slots.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
 #include <impl/ecs_render/raytrace/ray_trace_material_resources.adhd>
 #include <impl/assets_graphics/refractive_subsystem.adhd>

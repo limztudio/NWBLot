@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/csg/shaders/constants.adhd>
+#include <impl/ecs_render/csg/gpu/constants.adhd>
 #include <impl/ecs_render/csg/clip_bounds.adhd>
 #include <impl/ecs_csg/shape_registry.adhd>
 

@@ -1,0 +1,34 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/deferred/gpu/bindless_resources.adhd"
+#include "impl/ecs_render/raytrace/gpu/material_context_slots.adhd"
+#include "impl/ecs_render/mesh/gpu/bindless_heap_mesh.adhd"
+#include "impl/ecs_render/shadow/gpu/shadow_surface.adhd"
+#include "shadow/generated/surface_dispatch.adhd"
+#include "surfel/surfel_heap_resources.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> NwbGiBindlessResources(){
+    return NwbHeapDeferredBindlessResources(g_NwbSurfelHeapPushConstants.deferredResourcesHeapSlot);
+}
+
+u32 NwbGiSceneShadingHeapSlot(){
+    return NwbGiBindlessResources().avboitSlots.z;
+}
+
+u32 NwbGiSceneLightListHeapSlot(){
+    return NwbGiBindlessResources().avboitSlots.w;
+}
+
+ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> NwbGiMaterialContextSlots(){
+    return NwbHeapMaterialContextSlots(g_NwbSurfelHeapPushConstants.materialContextSlotsHeapSlot);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

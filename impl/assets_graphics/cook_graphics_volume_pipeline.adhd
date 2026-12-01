@@ -20,7 +20,7 @@
 const StringView s_CsgShapeOwnerKindLabel = "CSG shape";
 const StringView s_CsgShapeEvalFieldLabel = "eval";
 const StringView s_MaterialOwnerKindLabel = "material";
-const Name s_SharedMeshShaderAssetName = "impl/ecs_render/mesh/shaders/shared_ms";
+const Name s_SharedMeshShaderAssetName = "impl/ecs_render/mesh/gpu/shared_ms";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

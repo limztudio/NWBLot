@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/shadow/shaders/shadow_resolve_binding_slots.adhd>
+#include <impl/ecs_render/shadow/gpu/shadow_resolve_binding_slots.adhd>
 #include <impl/ecs_render/shadow/soft_shadow_wavelet.adhd>
 #include <impl/ecs_render/raytrace/renderer_raytracing_state.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>

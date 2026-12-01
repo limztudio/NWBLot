@@ -3,7 +3,7 @@
 
 
 #ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
-#include "impl/ecs_render/csg/shaders/constants.adhd"
+#include "impl/ecs_render/csg/gpu/constants.adhd"
 #endif
 
 

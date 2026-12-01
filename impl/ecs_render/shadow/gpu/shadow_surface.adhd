@@ -1,0 +1,53 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/mesh/gpu/material_typed_bindings.adhd"
+#include "impl/ecs_render/mesh/gpu/material_typed_accessors.adhd"
+#include "impl/ecs_render/mesh/gpu/surface.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbShadowHit{
+    public u32 meshInstanceIndex = 0u;
+    public u32 surfaceDispatchId = 0u;
+    public u32 materialConstantByteOffset = 0u;
+    public f32x2u uv0 = f32x2u(0.0f);
+    public f32x3u worldNormal = f32x3u(0.0f, 0.0f, 1.0f);
+    public f32x3u worldPosition = f32x3u(0.0f);
+    public f32x3u rayDirection = f32x3u(0.0f, 0.0f, 1.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbMeshMaterialContext NwbShadowBuildMaterialContext(in NwbShadowHit hit, in u32 instanceHeapSlot, in u32 materialTypedHeapSlot, in u32 viewHeapSlot){
+    NwbMeshMaterialContext material;
+    material.materialConstantByteOffset = hit.materialConstantByteOffset;
+    material.meshInstanceIndex = hit.meshInstanceIndex;
+    material.shadingModelId = hit.surfaceDispatchId;
+    material.instanceHeapSlot = instanceHeapSlot;
+    material.materialTypedHeapSlot = materialTypedHeapSlot;
+    material.viewHeapSlot = viewHeapSlot;
+    return material;
+}
+
+NwbMeshSurfaceInputs NwbShadowBuildSurfaceInputs(in NwbShadowHit hit, in NwbMeshMaterialContext material){
+    NwbMeshSurfaceInputs inputs;
+    inputs.color = f16x4(1.0h, 1.0h, 1.0h, 1.0h);
+    inputs.normal = f32x4(hit.worldNormal.x, hit.worldNormal.y, hit.worldNormal.z, 0.0f);
+    inputs.tangent = f32x4(1.0f, 0.0f, 0.0f, 1.0f);
+    inputs.uv0 = hit.uv0;
+    inputs.worldPosition = f32x4(hit.worldPosition.x, hit.worldPosition.y, hit.worldPosition.z, 0.0f);
+    inputs.incidentDirection = f32x4(hit.rayDirection.x, hit.rayDirection.y, hit.rayDirection.z, 0.0f);
+    inputs.pixelDepth = 0.0f;
+    inputs.material = material;
+    return inputs;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

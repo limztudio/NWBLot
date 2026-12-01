@@ -1,0 +1,100 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "raster_fields.adhd"
+#include "bindless_heap_mesh_view.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+
+#ifndef NWB_CSG_ENABLED
+#define NWB_CSG_ENABLED 0
+#endif
+
+#if NWB_CSG_ENABLED
+#include "impl/ecs_render/csg/gpu/pixel_runtime.adhd"
+#ifndef NWB_CSG_INTERVAL_SAMPLE_ENABLED
+#define NWB_CSG_INTERVAL_SAMPLE_ENABLED 0
+#endif
+
+#if NWB_CSG_INTERVAL_SAMPLE_ENABLED
+#define NWB_CSG_REMOVED_INTERVAL_SAMPLE_ENABLED 1
+#include "impl/ecs_render/csg/gpu/interval_sample.adhd"
+#undef NWB_CSG_REMOVED_INTERVAL_SAMPLE_ENABLED
+#endif
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbMeshMaterialContext{
+    public u32 materialConstantByteOffset = 0u;
+    public u32 meshInstanceIndex = 0u;
+    public u32 shadingModelId = 0u;
+    public u32 instanceHeapSlot = 0u;
+    public u32 materialTypedHeapSlot = 0u;
+    public u32 viewHeapSlot = 0u;
+}
+
+class NwbMeshPixelInput{
+    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
+    [semantic("SV_IsFrontFace")] public b8 frontFace = true;
+    [vk_location(s_ShaderMeshRasterColorLocation), semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
+    [vk_location(s_ShaderMeshRasterNormalLocation), semantic("NORMAL0")] public f32x3u normal = f32x3u(0.0f);
+    [vk_location(s_ShaderMeshRasterTangentLocation), semantic("TANGENT0")] public f32x4 tangent = f32x4(0.0f);
+    [vk_location(s_ShaderMeshRasterUv0Location), semantic("TEXCOORD0")] public f32x2u uv0 = f32x2u(0.0f);
+    [vk_location(s_ShaderMeshRasterWorldPositionLocation), semantic("TEXCOORD1")] public f32x4 worldPosition = f32x4(0.0f);
+}
+
+class NwbMeshSurfaceInputs{
+    public f16x4 color = f16x4(1.0h);
+    public f32x4 normal = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+    public f32x4 tangent = f32x4(1.0f, 0.0f, 0.0f, 1.0f);
+    public f32x2u uv0 = f32x2u(0.0f);
+    public f32x4 worldPosition = f32x4(0.0f);
+    public f32x4 incidentDirection = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+    public f32 pixelDepth = 0.0f;
+    public NwbMeshMaterialContext material = NwbMeshMaterialContext();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbMeshSurfaceInputs NwbBuildMeshSurfaceInputs(in NwbMeshPixelInput pixelInput, in NwbMeshMaterialContext material, in VectorSingle incidentDirection){
+    NwbMeshSurfaceInputs inputs;
+    inputs.color = f16x4(cast<f16>(pixelInput.color.x), cast<f16>(pixelInput.color.y), cast<f16>(pixelInput.color.z), cast<f16>(pixelInput.color.w));
+    inputs.normal = f32x4(pixelInput.normal.x, pixelInput.normal.y, pixelInput.normal.z, 0.0f);
+    inputs.tangent = pixelInput.tangent;
+    inputs.uv0 = pixelInput.uv0;
+    inputs.worldPosition = f32x4(pixelInput.worldPosition.x, pixelInput.worldPosition.y, pixelInput.worldPosition.z, 0.0f);
+    inputs.incidentDirection = f32x4(incidentDirection.x, incidentDirection.y, incidentDirection.z, 0.0f);
+    inputs.pixelDepth = pixelInput.position.z;
+    inputs.material = material;
+    return inputs;
+}
+
+NwbMeshSurfaceInputs NwbBuildMeshSurfaceInputs(in NwbMeshPixelInput pixelInput, in NwbMeshMaterialContext material){
+    const VectorSingle worldPosition = VectorSingle(pixelInput.worldPosition.x, pixelInput.worldPosition.y, pixelInput.worldPosition.z, 0.0f);
+    const VectorSingle cameraPosition = NwbMeshCameraPosition(material.viewHeapSlot);
+    const VectorSingle incidentDirection = NwbSafeNormalize(worldPosition - VectorSingle(cameraPosition.xyz, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    return NwbBuildMeshSurfaceInputs(pixelInput, material, incidentDirection);
+}
+
+#if NWB_CSG_ENABLED
+void NwbMeshCsgClipPixel(in u32 csgContextHeapSlot, in NwbMeshPixelInput pixelInput, in u32 receiverIndex){
+    const VectorSingle worldPosition = VectorSingle(pixelInput.worldPosition.x, pixelInput.worldPosition.y, pixelInput.worldPosition.z, 0.0f);
+    const f32 csgWorldDistanceTolerance = NwbCsgPixelWorldDistanceTolerance(worldPosition);
+    b8 csgPixelDiscard = NwbCsgReceiverPixelDiscardWithWorldTolerance(csgContextHeapSlot, receiverIndex, worldPosition, csgWorldDistanceTolerance);
+#if NWB_CSG_INTERVAL_SAMPLE_ENABLED
+    if(!csgPixelDiscard)
+        csgPixelDiscard = NwbCsgReceiverIntervalPixelDiscard(csgContextHeapSlot, VectorSingle(pixelInput.position), receiverIndex, worldPosition, csgWorldDistanceTolerance);
+#endif
+    if(csgPixelDiscard)
+        discard;
+}
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

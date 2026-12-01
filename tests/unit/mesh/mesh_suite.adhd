@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_mesh/skinning/shaders/constants.adhd>
+#include <impl/ecs_mesh/skinning/gpu/constants.adhd>
 #include <impl/assets_mesh/meshlet_ref_validation.adhd>
 #include <impl/ecs_mesh/skinning/deformation_state.adhd>
 #include <impl/ecs_mesh/skinning/graph_resource_uses.adhd>

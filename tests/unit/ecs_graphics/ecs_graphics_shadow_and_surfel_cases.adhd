@@ -2,10 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/gi/shaders/surfel/surfel_binding_slots.adhd>
-#include <impl/ecs_render/gi/shaders/surfel/surfel_coverage.adhd>
-#include <impl/ecs_render/gi/shaders/surfel/surfel_hash.adhd>
-#include <impl/ecs_render/gi/shaders/surfel/surfel_spawn_policy.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_binding_slots.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_coverage.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_hash.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_spawn_policy.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/memory.adhd>
 #include <tests/common/value_storage.adhd>

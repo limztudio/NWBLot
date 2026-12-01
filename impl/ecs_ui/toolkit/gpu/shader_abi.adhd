@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_ui/toolkit/gpu/shaders/binding_slots.adhd>
-#include <impl/ecs_ui/toolkit/gpu/shaders/effect_records.adhd>
-#include <impl/ecs_ui/toolkit/gpu/shaders/push_constants.adhd>
-#include <impl/ecs_ui/toolkit/gpu/shaders/output_push_constants.adhd>
+#include <impl/ecs_ui/toolkit/gpu/binding_slots.adhd>
+#include <impl/ecs_ui/toolkit/gpu/effect_records.adhd>
 #include <impl/ecs_ui/toolkit/gpu/push_constants.adhd>
+#include <impl/ecs_ui/toolkit/gpu/output_push_constants.adhd>
+#include <impl/ecs_ui/toolkit/gpu/renderer_constants.adhd>
 #include <impl/assets_font_atlas/types.adhd>
 
 

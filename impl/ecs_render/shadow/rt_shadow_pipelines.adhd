@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/shadow/shaders/sw_binding_slots.adhd>
-#include <impl/ecs_render/shadow/shaders/shadow_resolve_binding_slots.adhd>
+#include <impl/ecs_render/shadow/gpu/sw_binding_slots.adhd>
+#include <impl/ecs_render/shadow/gpu/shadow_resolve_binding_slots.adhd>
 #include <impl/assets_graphics/shadow_subsystem.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>

@@ -321,15 +321,15 @@ b8 RendererReflectionPipelines::prepare(in b8 prepareHardware, in b8 prepareCsgH
     const b8 rayQueryReady = CanPrepareReflectionHardwarePipelines(true, this.m_graphics.queryFeatureSupport(Feature::RayQuery), heap.hasAccelStructLayout());
     if(
         CanPrepareReflectionHardwarePipelines(prepareHardware, rayQueryReady, true)
-        && (!PrepareReflectionPipeline(this.m_shaders, device, resources.hardwarePipeline, this.m_hardwareShader, s_ReflectionShadersResolveHwCsShader,
+        && (!PrepareReflectionPipeline(this.m_shaders, device, resources.hardwarePipeline, this.m_hardwareShader, s_ReflectionGpuResolveHwCsShader,
             Name(s_RenderNameECSRenderReflectionOpticalHardware), true, this.m_bindingLayout, s_ReflectionHwOpticalVariant) || !PrepareReflectionPipeline(this.m_shaders, device,
             this.m_plainHardwarePipeline, this.m_plainHardwareShader,
-            s_ReflectionShadersResolveHwCsShader, Name(s_RenderNameECSRenderReflectionHardware), true, this.m_bindingLayout,
+            s_ReflectionGpuResolveHwCsShader, Name(s_RenderNameECSRenderReflectionHardware), true, this.m_bindingLayout,
             s_ReflectionHwPlainVariant
         ) || !PrepareReflectionPipeline(this.m_shaders, device, this.m_unspecifiedHardwarePipeline, this.m_unspecifiedHardwareShader,
-            s_ReflectionShadersResolveHwCsShader, Name(s_RenderNameECSRenderReflectionUnspecifiedOpticalHardware), true, this.m_bindingLayout, s_ReflectionHwUnspecifiedVariant
+            s_ReflectionGpuResolveHwCsShader, Name(s_RenderNameECSRenderReflectionUnspecifiedOpticalHardware), true, this.m_bindingLayout, s_ReflectionHwUnspecifiedVariant
         ) || !PrepareReflectionPipeline(this.m_shaders, device, this.m_fastHardwarePipeline, this.m_fastHardwareShader,
-            s_ReflectionShadersResolveHwCsShader, Name(s_RenderNameECSRenderReflectionFastOpticalHardware), true, this.m_bindingLayout, s_ReflectionHwFastOpticalVariant
+            s_ReflectionGpuResolveHwCsShader, Name(s_RenderNameECSRenderReflectionFastOpticalHardware), true, this.m_bindingLayout, s_ReflectionHwFastOpticalVariant
         ) || !PrepareReflectionPipeline(this.m_shaders, device, this.m_buildOpticalArgsPipeline, this.m_buildOpticalArgsShader,
             s_BuildArgsCsShader, Name(s_RenderNameECSRenderReflectionBuildOpticalArgs), false, this.m_bindingLayout, s_ReflectionOpticalBuildArgsVariant))
     )
@@ -342,12 +342,12 @@ b8 RendererReflectionPipelines::prepare(in b8 prepareHardware, in b8 prepareCsgH
         && (!PrepareReflectionPipeline(this.m_shaders, device, this.m_csgBuildArgsPipeline, this.m_csgBuildArgsShader, s_BuildArgsCsShader,
             Name(s_RenderNameECSRenderReflectionCsgBuildArgs), false, this.m_csgBindingLayout, s_ReflectionCsgBuildArgsVariant) || !PrepareReflectionPipeline(this.m_shaders, device,
             this.m_csgHardwarePipeline, this.m_csgHardwareShader,
-            s_ReflectionShadersResolveHwCsShader, Name(s_RenderNameECSRenderReflectionCsgOpticalHardware), true, this.m_csgBindingLayout,
+            s_ReflectionGpuResolveHwCsShader, Name(s_RenderNameECSRenderReflectionCsgOpticalHardware), true, this.m_csgBindingLayout,
             s_ReflectionHwCsgOpticalVariant
-        ) || !PrepareReflectionPipeline(this.m_shaders, device, this.m_csgPlainHardwarePipeline, this.m_csgPlainHardwareShader, s_ReflectionShadersResolveHwCsShader,
+        ) || !PrepareReflectionPipeline(this.m_shaders, device, this.m_csgPlainHardwarePipeline, this.m_csgPlainHardwareShader, s_ReflectionGpuResolveHwCsShader,
             Name(s_RenderNameECSRenderReflectionCsgHardware), true, this.m_csgBindingLayout, s_ReflectionHwCsgPlainVariant) || !PrepareReflectionPipeline(this.m_shaders, device,
             this.m_csgUnspecifiedHardwarePipeline, this.m_csgUnspecifiedHardwareShader,
-            s_ReflectionShadersResolveHwCsShader, Name(s_RenderNameECSRenderReflectionCsgUnspecifiedOpticalHardware), true, this.m_csgBindingLayout,
+            s_ReflectionGpuResolveHwCsShader, Name(s_RenderNameECSRenderReflectionCsgUnspecifiedOpticalHardware), true, this.m_csgBindingLayout,
             s_ReflectionHwCsgUnspecifiedVariant
         ))
     )

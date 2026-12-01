@@ -1,0 +1,74 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_LIGHT_SPACE_CSG_ENABLED
+#if defined(NWB_LIGHT_SPACE_CSG_SHADE)
+#define NWB_LIGHT_SPACE_CSG_ENABLED NWB_LIGHT_SPACE_CSG_SHADE
+#else
+#define NWB_LIGHT_SPACE_CSG_ENABLED 1
+#endif
+#endif
+
+#include "light_space_resources.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+#ifndef NWB_CSG_RAY_UNIFORM_CONTEXT
+#define NWB_CSG_RAY_UNIFORM_CONTEXT 0
+#endif
+#include "impl/ecs_render/csg/gpu/ray_geometry.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbCsgShadowEnabled(){
+#if !NWB_LIGHT_SPACE_CSG_ENABLED
+    return false;
+#else
+    return (g_NwbLightSpacePush.csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u;
+#endif
+}
+
+b8 NwbCsgShadowHardwareCompose(){
+#if !NWB_LIGHT_SPACE_CSG_ENABLED
+    return false;
+#else
+    return (g_NwbLightSpacePush.csgFlags & s_ShaderCsgShadowFlagHwCompose) != 0u;
+#endif
+}
+
+u32x4u NwbCsgShadowRange(in u32 instance){
+    if(!NwbCsgShadowEnabled() || instance >= g_NwbLightSpacePush.instanceCount)
+        return u32x4u(0u);
+    return NwbCsgRayReceiverRange(g_NwbLightSpacePush.csgContextSlot, instance);
+}
+
+b8 NwbCsgShadowReceiver(in u32 instance){
+    return (NwbCsgShadowRange(instance).z & s_ShaderCsgRayReceiverActive) != 0u;
+}
+
+b8 NwbCsgShadowEventClosed(in u32x4u range, in u32 primitive){
+    if(primitive == s_ShaderCsgShadowCapPrimitive)
+        return true;
+    return NwbCsgRayPrimitiveClosed(g_NwbLightSpacePush.csgContextSlot, range.w, primitive);
+}
+
+NwbCsgCutter NwbCsgShadowLoadCutter(in u32 index){
+    return NwbCsgRayLoadCutter(g_NwbLightSpacePush.csgContextSlot, index);
+}
+
+NwbSwBvhInstance NwbCsgShadowInstance(in u32 index){
+    return NwbCsgRayLoadInstance(g_NwbLightSpacePush.csgContextSlot, index);
+}
+
+NwbBvhNode NwbCsgShadowRoot(in u32 index){
+    return NwbCsgRayReceiverRoot(g_NwbLightSpacePush.csgContextSlot, index, NwbCsgShadowInstance(index));
+}
+
+f32 NwbCsgShadowOpaqueDepth(in u32 pixel){
+    return AsFloat(NwbHeapRawBuffer(g_NwbLightSpacePush.csgOpaqueDepthSlot).Load(pixel * s_ShaderLightSpacePixelWordBytes));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

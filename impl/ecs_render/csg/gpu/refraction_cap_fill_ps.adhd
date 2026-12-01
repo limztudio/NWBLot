@@ -1,0 +1,71 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "cap_surface.adhd"
+#include "impl/ecs_render/avboit/gpu/binding_slots.adhd"
+#include "impl/ecs_render/avboit/gpu/refraction_identity.adhd"
+#include "impl/ecs_render/refraction/gpu/ior.adhd"
+#include "impl/ecs_render/deferred/gpu/bindless_resources.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbCsgRefractionCapFillPixelOutput{
+    [vk_location(s_ShaderAvboitAccumColorLocation), semantic("SV_Target0")] public f32x4 normalIor = f32x4(0.0f);
+    [vk_location(s_ShaderAvboitAccumExtinctionLocation), semantic("SV_Target1")] public f32x4 tintCoverage = f32x4(0.0f);
+    [vk_location(s_ShaderAvboitAccumForegroundColorLocation), semantic("SV_Target2")] public f32x4 instance = f32x4(0.0f);
+    [vk_location(s_ShaderAvboitAccumForegroundExtinctionLocation), semantic("SV_Target3")] public f32x4 specularRoughness = f32x4(0.0f);
+    [semantic("SV_Depth")] public f32 depth = 0.0f;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("fragment")]
+NwbCsgRefractionCapFillPixelOutput main(in NwbCsgCapFillPixelInput input){
+    const u32 csgContextHeapSlot = NwbCsgCapFillContextHeapSlot();
+    const u32 receiverIndex = g_NwbCsgCapFillPushConstants.dispatch[s_ShaderMeshPushDispatchInstanceIndex];
+    const NwbCsgIntervalCapPixel cap = NwbCsgSampleNearestIntervalCap(csgContextHeapSlot, VectorSingle(input.position), receiverIndex);
+    if(!cap.visible)
+        discard;
+
+    const u32 frameSlot = g_NwbCsgCapFillPushConstants.frameHeapSlots[s_ShaderMeshFrameHeapSlotView];
+    const f32 opaqueDepth = NwbHeapSampledImage2D(NwbHeapDeferredBindlessResources(frameSlot).gbufferSlots.w).Load(i32x3u(cast<i32>(input.position.x), cast<i32>(input.position.y), 0)).x;
+    if(cap.depth > opaqueDepth)
+        discard;
+
+    const NwbCsgReceiverRange receiver = NwbCsgReceiverRanges(csgContextHeapSlot)[cap.receiverIndex];
+    const u32 viewSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).resourceSlots.x;
+    const VectorSingle cameraPosition = NwbMeshCameraPosition(viewSlot);
+    const VectorSingle incidentDirection = NwbCsgIntervalSampleNormalizeOr(VectorSingle(cap.worldPosition, 0.0f) - VectorSingle(cameraPosition.xyz, 0.0f), -VectorSingle(cap.normal, 0.0f));
+    const NwbMeshSurface surface = NwbCsgCapSurface(csgContextHeapSlot, cap, receiver, incidentDirection);
+    const f16 ior = surface.refractionIor;
+    if(!NwbRefractionIorEligible(cast<f32>(ior)))
+        discard;
+
+    const VectorSingle encodedNormal = NwbCsgIntervalSampleNormalizeOr(VectorSingle(surface.normal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    const VectorSingle clampedTint = Clamp(
+        VectorSingle(cast<f32>(surface.shadowAbsorptionTint.x), cast<f32>(surface.shadowAbsorptionTint.y), cast<f32>(surface.shadowAbsorptionTint.z), 0.0f),
+        VectorSingle(0.0f),
+        VectorSingle(1.0f)
+    );
+    const f16 clampedCoverage = cast<f16>(Clamp(cast<f32>(surface.renderCoverage), 0.0f, 1.0f));
+    const ConstantBuffer<NwbCsgClipContextSlots, Std140DataLayout> contextSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
+    const f32x2u packedEntity = NwbAvboitPackRefractionEntityId(NwbHeapMeshInstances(contextSlots.meshInstances)[receiver.materialContext.z].entityId);
+    const VectorHalf specularRoughness = NwbPackMeshSurfaceReflection(VectorHalf(surface.specularF0), surface.roughness);
+
+    NwbCsgRefractionCapFillPixelOutput output;
+    output.normalIor = f32x4(encodedNormal.x, encodedNormal.y, encodedNormal.z, cast<f32>(ior));
+    output.tintCoverage = f32x4(cast<f32>(cast<f16>(clampedTint.x)), cast<f32>(cast<f16>(clampedTint.y)), cast<f32>(cast<f16>(clampedTint.z)), cast<f32>(clampedCoverage));
+    output.instance = f32x4(packedEntity.x, packedEntity.y, 0.0f, 0.0f);
+    output.specularRoughness = f32x4(cast<f32>(specularRoughness.x), cast<f32>(specularRoughness.y), cast<f32>(specularRoughness.z), cast<f32>(specularRoughness.w));
+    output.depth = cap.depth;
+    return output;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

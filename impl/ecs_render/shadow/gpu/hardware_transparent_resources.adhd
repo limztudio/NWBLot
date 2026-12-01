@@ -1,0 +1,96 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "hardware_transparent_binding_slots.adhd"
+#include "constants.adhd"
+#include "shadow_heap_resources.adhd"
+#include "impl/ecs_render/raytrace/gpu/optical_scene_constants.adhd"
+#include "push_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbHardwareTransparentCrossing{
+    public f32 distance = 0.0f;
+    public u32 instance = 0u;
+    public u32 primitive = 0u;
+    public f32x2u barycentrics = f32x2u(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<HardwareTransparentShadowPushConstants> g_NwbHardwareTransparentPush;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> NwbHwShadowMaterialContextSlots(){
+    return NwbHeapMaterialContextSlots(g_NwbHardwareTransparentPush.materialContextSlotsHeapSlot);
+}
+
+RWStructuredBuffer<u32, Std430DataLayout> NwbHwShadowCrossingsBuffer(){
+    return NwbHeapShadowWritableUintBuffer(g_NwbHardwareTransparentPush.crossingsHeapSlot);
+}
+
+RWStructuredBuffer<u32, Std430DataLayout> NwbHwShadowOverflowListBuffer(){
+    return NwbHeapShadowWritableUintBuffer(g_NwbHardwareTransparentPush.overflowListHeapSlot);
+}
+
+RWStructuredBuffer<u32, Std430DataLayout> NwbHwShadowOverflowArgsBuffer(){
+    return NwbHeapShadowWritableUintBuffer(g_NwbHardwareTransparentPush.overflowArgsHeapSlot);
+}
+
+u32 NwbHwShadowCrossingAddress(in u32 pixel, in u32 rayCount, in u32 slot, in u32 word){
+    return (1u + slot * s_ShaderHwTransparentCrossingWords + word) * rayCount + pixel;
+}
+
+void NwbHwShadowStoreCrossing(in u32 pixel, in u32 rayCount, in u32 slot, in NwbHardwareTransparentCrossing crossing){
+    RWStructuredBuffer<u32, Std430DataLayout> crossings = NwbHwShadowCrossingsBuffer();
+    const u32 base = NwbHwShadowCrossingAddress(pixel, rayCount, slot, 0u);
+    crossings[base] = AsUInt(crossing.distance);
+    crossings[base + rayCount] = crossing.instance;
+    crossings[base + rayCount * 2u] = crossing.primitive;
+    crossings[base + rayCount * 3u] = AsUInt(crossing.barycentrics.x);
+    crossings[base + rayCount * 4u] = AsUInt(crossing.barycentrics.y);
+}
+
+NwbHardwareTransparentCrossing NwbHwShadowLoadCrossing(in u32 pixel, in u32 rayCount, in u32 slot){
+    RWStructuredBuffer<u32, Std430DataLayout> crossings = NwbHwShadowCrossingsBuffer();
+    const u32 base = NwbHwShadowCrossingAddress(pixel, rayCount, slot, 0u);
+    NwbHardwareTransparentCrossing crossing;
+    crossing.distance = AsFloat(crossings[base]);
+    crossing.instance = crossings[base + rayCount];
+    crossing.primitive = crossings[base + rayCount * 2u];
+    crossing.barycentrics = f32x2u(AsFloat(crossings[base + rayCount * 3u]), AsFloat(crossings[base + rayCount * 4u]));
+    return crossing;
+}
+
+b8 NwbHwShadowCrossingBefore(in NwbHardwareTransparentCrossing lhs, in NwbHardwareTransparentCrossing rhs){
+    if(lhs.instance != rhs.instance)
+        return lhs.instance < rhs.instance;
+    if(lhs.distance != rhs.distance)
+        return lhs.distance < rhs.distance;
+    return lhs.primitive < rhs.primitive;
+}
+
+void NwbHwShadowAppendOverflow(in u32 pixel){
+    RWStructuredBuffer<u32, Std430DataLayout> overflowArgs = NwbHwShadowOverflowArgsBuffer();
+    RWStructuredBuffer<u32, Std430DataLayout> overflowList = NwbHwShadowOverflowListBuffer();
+    u32 index = 0u;
+    InterlockedAdd(overflowArgs[s_ShaderHwTransparentOverflowArgsCount], 1u, index);
+    overflowList[index] = pixel;
+    if((index % s_ShaderHwTransparentOverflowGroupSize) == 0u){
+        u32 previousGroups = 0u;
+        InterlockedAdd(overflowArgs[s_ShaderHwTransparentOverflowArgsGroupsX], 1u, previousGroups);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

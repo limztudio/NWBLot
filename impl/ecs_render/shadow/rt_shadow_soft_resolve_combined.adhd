@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/shadow/shaders/shadow_resolve_binding_slots.adhd>
+#include <impl/ecs_render/shadow/gpu/shadow_resolve_binding_slots.adhd>
 #include <impl/ecs_render/shadow/soft_shadow_resolve_dispatch_builder.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>

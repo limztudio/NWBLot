@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/gi/shaders/surfel/surfel_binding_slots.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_binding_slots.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
 
 

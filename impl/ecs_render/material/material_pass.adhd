@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/mesh/shaders/object_geometry_constants.adhd>
+#include <impl/ecs_render/mesh/gpu/object_geometry_constants.adhd>
 #include <impl/ecs_render/material/material_internal.adhd>
 #include <impl/ecs_render/material/material_pass_draw_recorder.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>

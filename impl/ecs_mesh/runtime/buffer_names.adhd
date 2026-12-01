@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/mesh/shaders/runtime_bounds_constants.adhd>
+#include <impl/ecs_render/mesh/gpu/runtime_bounds_constants.adhd>
 #include <impl/assets_mesh/payload_validation.adhd>
 
 

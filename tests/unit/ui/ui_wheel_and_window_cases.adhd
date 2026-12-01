@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_ui/toolkit/gpu/shaders/glyph_sdf.adhd>
+#include <impl/ecs_ui/toolkit/gpu/glyph_sdf.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/unit/ui/ui_fixture_widget_base.adhd>
 #include <tests/common/floating_point_environment_guard.adhd>

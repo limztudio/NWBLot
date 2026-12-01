@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/avboit/shaders/constants.adhd>
+#include <impl/ecs_render/avboit/gpu/constants.adhd>
 #include <impl/ecs_render/avboit/phase_identities.adhd>
 
 

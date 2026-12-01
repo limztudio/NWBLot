@@ -1,0 +1,65 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "constants.adhd"
+#include "shadow_sampling.adhd"
+#include "impl/ecs_render/scene/gpu/binding_slots.adhd"
+#include "impl/ecs_render/scene/gpu/buffer.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbShadowBuildLightRay(
+    in VectorSingle worldPosition,
+    in VectorSingle normal,
+    in NwbSceneLight light,
+    in f32x2u jitter,
+    mut VectorSingle outDirection,
+    mut f32 outTMin,
+    mut f32 outTEnd
+){
+    outDirection = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    outTMin = s_ShadowRayMinDistance;
+    outTEnd = 0.0f;
+
+    const VectorSingle worldPos3 = VectorSingle(worldPosition.xyz, 0.0f);
+    const VectorSingle normal3 = VectorSingle(normal.xyz, 0.0f);
+    const VectorSingle lightPosition = VectorSingle(light.position);
+    const VectorSingle lightDirection = VectorSingle(light.direction);
+    const VectorSingle lightParams = VectorSingle(light.params);
+    const VectorSingle lightParams2 = VectorSingle(light.params2);
+
+    f32 tMax = 0.0f;
+    if(lightParams.y < s_SceneLightTypeDirectionalMax){
+        const VectorSingle dir = VectorSingle(Normalize(VectorSingle(lightDirection.xyz, 0.0f).xyz).xyz, 0.0f);
+        outDirection = NwbShadowJitterCone(dir, lightParams2.x, jitter);
+        tMax = s_ShadowDirectionalRayMaxDistance;
+    }
+    else{
+        const VectorSingle delta = VectorSingle(lightPosition.xyz, 0.0f) - worldPos3;
+        tMax = Length(delta.xyz);
+        VectorSingle centerDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        f32 sinHalf = 0.0f;
+        if(tMax > s_ShadowLightDirectionEpsilon){
+            centerDir = delta / tMax;
+            sinHalf = Min(lightParams2.y / tMax, s_ShadowPointLightSineHalfAngleMax);
+        }
+        const f32 cosHalf = Sqrt(Max(1.0f - sinHalf * sinHalf, 0.0f));
+        if(sinHalf > 0.0f)
+            outDirection = NwbShadowJitterConeCos(centerDir, cosHalf, jitter);
+        else
+            outDirection = centerDir;
+    }
+
+    if(Dot(normal3.xyz, outDirection.xyz) <= 0.0f)
+        return false;
+
+    outTEnd = tMax - s_ShadowRayEndDistanceBias;
+    return outTEnd > outTMin;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

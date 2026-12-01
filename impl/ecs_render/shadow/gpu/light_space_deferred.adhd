@@ -1,0 +1,39 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "light_space_resources.adhd"
+#include "impl/ecs_render/raytrace/gpu/material_context_slots.adhd"
+#include "impl/ecs_render/scene/gpu/buffer.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> NwbLightSpaceDeferredResources(){
+    return NwbHeapDeferredBindlessResources(g_NwbLightSpacePush.deferredResourcesSlot);
+}
+
+ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> NwbLightSpaceMaterialContextSlots(){
+    return NwbHeapMaterialContextSlots(g_NwbLightSpacePush.materialContextSlot);
+}
+
+u32 NwbLightSpaceSceneShadingSlot(){
+    return NwbLightSpaceDeferredResources().avboitSlots.z;
+}
+
+u32 NwbLightSpaceSceneLightListSlot(){
+    return NwbLightSpaceDeferredResources().avboitSlots.w;
+}
+
+u32 NwbLightSpaceSceneLightCount(){
+    return NwbSceneLightCount(NwbLightSpaceSceneShadingSlot());
+}
+
+StructuredBuffer<NwbSceneLight, Std430DataLayout> NwbLightSpaceSceneLights(){
+    return NwbHeapSceneLights(NwbLightSpaceSceneLightListSlot());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

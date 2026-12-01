@@ -1,0 +1,101 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "resolve_binding_slots.adhd"
+#include "impl/ecs_render/scene/gpu/binding_slots.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+#include "splat_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_CausticSplatMinClipW = 1.0e-6f;
+const f32 s_CausticSplatRejectTexelScale = 4.0f;
+const f32 s_CausticSplatRejectMinDistance = 0.05f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbCausticAccumulate(in u32 accumulatorStorageSlot, in u32 width, in u32 height, in i32x2u pixel, in u32 channel, in u32 value){
+    if(value == 0u)
+        return;
+    if(pixel.x < 0 || pixel.y < 0 || pixel.x >= cast<i32>(width) || pixel.y >= cast<i32>(height))
+        return;
+    RWTexture2DArray<u32> accumulator = NwbHeapStorageImage2DArrayUint(accumulatorStorageSlot);
+    InterlockedAdd(accumulator[u32x3u(cast<u32>(pixel.x), cast<u32>(pixel.y), channel)], value);
+}
+
+void NwbCausticSplatWrite(
+    in MatrixSingle worldToClip,
+    in u32 width,
+    in u32 height,
+    in u32 depthSlot,
+    in u32 worldPositionSlot,
+    in u32 accumulatorStorageSlot,
+    in VectorSingle worldPos,
+    in VectorHalf flux
+){
+    const VectorSingle worldPos3 = VectorSingle(worldPos.xyz, 0.0f);
+    const VectorSingle clip = Mul(worldToClip, VectorSingle(worldPos3.xyz, 1.0f));
+    if(clip.w <= s_CausticSplatMinClipW)
+        return;
+
+    const VectorSingle ndc = VectorSingle((clip / clip.w).xyz, 0.0f);
+    if(ndc.x < -1.0f || ndc.x > 1.0f || ndc.y < -1.0f || ndc.y > 1.0f)
+        return;
+    if(ndc.z < 0.0f || ndc.z > 1.0f)
+        return;
+
+    const f32 uvX = ndc.x * 0.5f + 0.5f;
+    const f32 uvY = 0.5f - ndc.y * 0.5f;
+    const f32 screenX = uvX * cast<f32>(width) - 0.5f;
+    const f32 screenY = uvY * cast<f32>(height) - 0.5f;
+    const i32x2u baseTexel = i32x2u(cast<i32>(Floor(screenX)), cast<i32>(Floor(screenY)));
+    if(baseTexel.x < 0 || baseTexel.y < 0 || baseTexel.x >= cast<i32>(width) || baseTexel.y >= cast<i32>(height))
+        return;
+
+    const f32 sceneDepth = NwbHeapSampledImage2D(depthSlot).Load(i32x3u(baseTexel.x, baseTexel.y, 0)).x;
+    if(sceneDepth >= s_SceneBackgroundDepth)
+        return;
+
+    const Texture2D<f32x4> worldPositionImage = NwbHeapSampledImage2D(worldPositionSlot);
+    const VectorSingle sceneWorldSample = VectorSingle(worldPositionImage.Load(i32x3u(baseTexel.x, baseTexel.y, 0)));
+    const VectorHalf sceneWorldPosHalf = VectorHalf(cast<f16>(sceneWorldSample.x), cast<f16>(sceneWorldSample.y), cast<f16>(sceneWorldSample.z), 0.0h);
+    const VectorSingle sceneWorldPos = VectorSingle(cast<f32>(sceneWorldPosHalf.x), cast<f32>(sceneWorldPosHalf.y), cast<f32>(sceneWorldPosHalf.z), 0.0f);
+
+    const i32x2u rightTexel = i32x2u(Min(baseTexel.x + 1, cast<i32>(width) - 1), baseTexel.y);
+    const VectorSingle sceneWorldRightSample = VectorSingle(worldPositionImage.Load(i32x3u(rightTexel.x, rightTexel.y, 0)));
+    const VectorHalf sceneWorldPosRightHalf = VectorHalf(cast<f16>(sceneWorldRightSample.x), cast<f16>(sceneWorldRightSample.y), cast<f16>(sceneWorldRightSample.z), 0.0h);
+    const VectorSingle sceneWorldPosRight = VectorSingle(cast<f32>(sceneWorldPosRightHalf.x), cast<f32>(sceneWorldPosRightHalf.y), cast<f32>(sceneWorldPosRightHalf.z), 0.0f);
+
+    const f32 rejectTolerance = Max(Length((sceneWorldPosRight - sceneWorldPos).xyz) * s_CausticSplatRejectTexelScale, s_CausticSplatRejectMinDistance);
+    if(Length((worldPos3 - sceneWorldPos).xyz) > rejectTolerance)
+        return;
+
+    const f16 fracX = cast<f16>(screenX - cast<f32>(baseTexel.x));
+    const f16 fracY = cast<f16>(screenY - cast<f32>(baseTexel.y));
+    const f16 w00 = (1.0h - fracX) * (1.0h - fracY);
+    const f16 w10 = fracX * (1.0h - fracY);
+    const f16 w01 = (1.0h - fracX) * fracY;
+    const f16 w11 = fracX * fracY;
+    const i32x2u t00 = baseTexel;
+    const i32x2u t10 = i32x2u(baseTexel.x + 1, baseTexel.y);
+    const i32x2u t01 = i32x2u(baseTexel.x, baseTexel.y + 1);
+    const i32x2u t11 = i32x2u(baseTexel.x + 1, baseTexel.y + 1);
+
+    for(u32 channel = 0u; channel < s_ShaderCausticAccumulatorChannelCount; ++channel){
+        const f32 fluxChannel = cast<f32>(flux[channel]);
+        NwbCausticAccumulate(accumulatorStorageSlot, width, height, t00, channel, NwbCausticFluxToFixedPoint(fluxChannel * cast<f32>(w00)));
+        NwbCausticAccumulate(accumulatorStorageSlot, width, height, t10, channel, NwbCausticFluxToFixedPoint(fluxChannel * cast<f32>(w10)));
+        NwbCausticAccumulate(accumulatorStorageSlot, width, height, t01, channel, NwbCausticFluxToFixedPoint(fluxChannel * cast<f32>(w01)));
+        NwbCausticAccumulate(accumulatorStorageSlot, width, height, t11, channel, NwbCausticFluxToFixedPoint(fluxChannel * cast<f32>(w11)));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

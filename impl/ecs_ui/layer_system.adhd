@@ -14,7 +14,7 @@
 #include <impl/ecs_ui/edit_box_host.adhd>
 #include <impl/ecs_ui/paint_context.adhd>
 #include <impl/ecs_ui/skin_selection.adhd>
-#include <impl/ecs_ui/toolkit/gpu/push_constants.adhd>
+#include <impl/ecs_ui/toolkit/gpu/renderer_constants.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/ecs_ui/layer_types.adhd>
 

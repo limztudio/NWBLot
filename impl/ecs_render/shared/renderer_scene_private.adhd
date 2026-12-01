@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/scene/shaders/binding_slots.adhd>
+#include <impl/ecs_render/scene/gpu/binding_slots.adhd>
 #include <impl/ecs_render/caustic/settings.adhd>
 #include <impl/ecs_render/shadow/light_space_settings.adhd>
 #include <impl/ecs_render/shadow/push_constants.adhd>

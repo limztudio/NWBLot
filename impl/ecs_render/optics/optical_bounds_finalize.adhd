@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/raytrace/shaders/optical_bounds_finalize_constants.adhd>
+#include <impl/ecs_render/raytrace/gpu/optical_bounds_finalize_constants.adhd>
 #include <impl/ecs_render/optics/optical_scene.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/assets_graphics/transparent_subsystem.adhd>

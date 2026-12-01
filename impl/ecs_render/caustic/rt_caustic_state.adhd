@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/caustic/shaders/hw_binding_slots.adhd>
-#include <impl/ecs_render/caustic/shaders/resolve_binding_slots.adhd>
+#include <impl/ecs_render/caustic/gpu/hw_binding_slots.adhd>
+#include <impl/ecs_render/caustic/gpu/resolve_binding_slots.adhd>
 #include <impl/ecs_render/caustic/caustic_resolve_state.adhd>
 #include <impl/ecs_render/caustic/caustic_emission_target_buffer.adhd>
 

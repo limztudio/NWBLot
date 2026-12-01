@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/reflection/shaders/spatial_constants.adhd>
+#include <impl/ecs_render/reflection/gpu/spatial_constants.adhd>
 #include <impl/ecs_render/reflection/types.adhd>
 #include <impl/ecs_render/reflection/history.adhd>
 #include <impl/ecs_render/shader/shader_system.adhd>

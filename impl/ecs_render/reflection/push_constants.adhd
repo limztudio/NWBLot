@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/reflection/shaders/depth_constants.adhd>
-#include <impl/ecs_render/reflection/shaders/frame_constants.adhd>
-#include <impl/ecs_render/reflection/shaders/push_constants.adhd>
-#include <impl/ecs_render/reflection/shaders/spatial_constants.adhd>
-#include <impl/ecs_render/reflection/shaders/temporal_constants.adhd>
+#include <impl/ecs_render/reflection/gpu/depth_constants.adhd>
+#include <impl/ecs_render/reflection/gpu/frame_constants.adhd>
+#include <impl/ecs_render/reflection/gpu/push_constants.adhd>
+#include <impl/ecs_render/reflection/gpu/spatial_constants.adhd>
+#include <impl/ecs_render/reflection/gpu/temporal_constants.adhd>
 #include <impl/ecs_render/reflection/types.adhd>
 
 

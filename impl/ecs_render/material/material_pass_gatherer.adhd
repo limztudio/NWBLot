@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/mesh/shaders/runtime_constants.adhd>
+#include <impl/ecs_render/mesh/gpu/runtime_constants.adhd>
 #include <impl/assets_graphics/mesh_subsystem.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/csg/cutter_gpu_data.adhd>

@@ -1,0 +1,326 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "push_constants.adhd"
+#include "ior.adhd"
+#include "impl/ecs_render/deferred/gpu/binding_slots.adhd"
+#include "impl/ecs_render/deferred/gpu/bindless_resources.adhd"
+#include "impl/ecs_render/avboit/gpu/constants.adhd"
+#include "impl/ecs_render/avboit/gpu/refraction_identity.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_REFRACTION_DENSE_GRID
+#define NWB_REFRACTION_DENSE_GRID 0
+#endif
+
+const f32 s_RefractionMaxDistance = 10000.0f;
+const f32 s_RefractionMinDistance = 0.001f;
+const f32 s_RefractionMinClipW = 1e-6f;
+const f16 s_RefractionFrontTransmittanceMin = 1e-4h;
+const f16 s_RefractionTintMin = 1e-4h;
+const f16 s_RefractionIorMax = 4.0h;
+const f32 s_RefractionBiasDistanceScale = 1e-5f;
+const f32 s_RefractionBiasToleranceScale = 8.0f;
+const f32 s_RefractionDirectionLengthSquaredMin = 0.5f;
+const u32 s_RefractionScreenStepCount = 24u;
+const f32 s_RefractionScreenMaxDistanceBiasScale = 32.0f;
+const f32 s_RefractionScreenStepToleranceScale = 1.5f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<RefractionPushConstants> g_NwbRefractionPush;
+
+class NwbRefractionView{
+    [row_major] public f32x4x4 worldToClip = f32x4x4(0.0f);
+    [row_major] public f32x4x4 clipToWorld = f32x4x4(0.0f);
+    public f32x4 cameraPosition = f32x4(0.0f);
+}
+
+[vk_binding(s_BindlessUniformBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<ConstantBuffer<NwbRefractionView, Std140DataLayout>> g_NwbHeapRefractionViews;
+
+class NwbRefractionEntry{
+    public u32 primaryEntityId = 0u;
+    public b8 frontBoundary = false;
+    public f32 cameraDistance = 0.0f;
+    public f32x4 position = f32x4(0.0f);
+    public f32x4 incident = f32x4(0.0f);
+    public f32x4 normal = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+    public f16x4 tint = f16x4(0.0h);
+    public f16 ior = 1.0h;
+    public f16 cosine = 0.0h;
+    public f32 bias = 0.0f;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> NwbRefractionResources(){
+    return NwbHeapDeferredBindlessResources(g_NwbRefractionPush.deferredResourcesHeapSlot);
+}
+
+ConstantBuffer<NwbRefractionView, Std140DataLayout> NwbRefractionViewBuffer(){
+    return g_NwbHeapRefractionViews[g_NwbRefractionPush.viewHeapSlot];
+}
+
+RWTexture2D<f32x4> NwbRefractionOutput(){
+    return NwbHeapStorageImage2DFloat4(NwbRefractionResources().refractionSlots0.w);
+}
+
+RWByteAddressBuffer NwbRefractionTileList(){
+    return g_NwbHeapStorageBuffers[g_NwbRefractionPush.tileListSlot];
+}
+
+RWByteAddressBuffer NwbRefractionTileArguments(){
+    return g_NwbHeapStorageBuffers[g_NwbRefractionPush.tileArgumentsSlot];
+}
+
+b8 NwbRefractionResolvePixel(in u32x3u groupId, in u32x3u groupThreadId, mut u32x2u pixel){
+    pixel = u32x2u(0u, 0u);
+#if NWB_REFRACTION_DENSE_GRID
+    pixel = u32x2u(
+        groupId.x * s_ShaderRefractionGroupSize + groupThreadId.x,
+        groupId.y * s_ShaderRefractionGroupSize + groupThreadId.y
+    );
+#else
+    const u32 queueIndex = groupId.y * s_ShaderRefractionMaxGroupCountX + groupId.x;
+    if(groupId.y != 0u && queueIndex >= NwbRefractionTileArguments().Load(s_ShaderRefractionTileCounterOffset))
+        return false;
+    const u32 tilesX = (g_NwbRefractionPush.width + s_ShaderRefractionGroupSize - 1u) / s_ShaderRefractionGroupSize;
+    const u32 tile = NwbRefractionTileList().Load(queueIndex * s_ShaderRefractionTileWordBytes);
+    pixel = u32x2u(
+        (tile % tilesX) * s_ShaderRefractionGroupSize + groupThreadId.x,
+        (tile / tilesX) * s_ShaderRefractionGroupSize + groupThreadId.y
+    );
+#endif
+    return pixel.x < g_NwbRefractionPush.width && pixel.y < g_NwbRefractionPush.height;
+}
+
+VectorSingle NwbRefractionReconstruct(in u32x2u pixel, in f32 depth){
+    const f32 u = (cast<f32>(pixel.x) + 0.5f) / cast<f32>(g_NwbRefractionPush.width);
+    const f32 v = (cast<f32>(pixel.y) + 0.5f) / cast<f32>(g_NwbRefractionPush.height);
+    const VectorSingle world = Mul(
+        MatrixSingle(NwbRefractionViewBuffer().clipToWorld),
+        VectorSingle(u * 2.0f - 1.0f, 1.0f - v * 2.0f, depth, 1.0f)
+    );
+    return VectorSingle((world / VectorSingle(world.w)).xyz, 0.0f);
+}
+
+b8 NwbRefractionProject(in VectorSingle world, mut u32x2u pixel, mut f32 depth){
+    pixel = u32x2u(0u, 0u);
+    depth = 1.0f;
+    const VectorSingle clip = Mul(
+        MatrixSingle(NwbRefractionViewBuffer().worldToClip),
+        VectorSingle(world.xyz, 1.0f)
+    );
+    if(clip.w <= s_RefractionMinClipW)
+        return false;
+    const VectorSingle ndc = clip / VectorSingle(clip.w);
+    const f32 u = ndc.x * 0.5f + 0.5f;
+    const f32 v = 0.5f - ndc.y * 0.5f;
+    const f32 d = ndc.z;
+    if(u < 0.0f || u >= 1.0f || v < 0.0f || v >= 1.0f || d < 0.0f || d >= 1.0f)
+        return false;
+    pixel = u32x2u(
+        cast<u32>(u * cast<f32>(g_NwbRefractionPush.width)),
+        cast<u32>(v * cast<f32>(g_NwbRefractionPush.height))
+    );
+    depth = d;
+    return true;
+}
+
+VectorHalf NwbRefractionOpaqueBackground(in u32x2u pixel){
+    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+    const VectorSingle opaqueSample = VectorSingle(NwbHeapSampledImage2D(NwbRefractionResources().compositeSlots.x).Load(texel));
+    VectorHalf opaque = VectorHalf(cast<f16>(opaqueSample.x), cast<f16>(opaqueSample.y), cast<f16>(opaqueSample.z), 0.0h);
+    if(g_NwbRefractionPush.opaqueReflectionSlot != s_ShaderDeferredInvalidHeapSlot){
+        const VectorSingle reflectionSample = VectorSingle(NwbHeapSampledImage2D(g_NwbRefractionPush.opaqueReflectionSlot).Load(texel));
+        opaque = opaque + VectorHalf(cast<f16>(reflectionSample.x), cast<f16>(reflectionSample.y), cast<f16>(reflectionSample.z), 0.0h);
+    }
+    return opaque;
+}
+
+VectorHalf NwbRefractionCompositeBehindBackground(in i32x3u texel, in VectorHalf opaque, in f16 behindExtinction){
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbRefractionResources();
+    const VectorSingle behindSample = VectorSingle(NwbHeapSampledImage2D(resources.compositeSlots.y).Load(texel));
+    const VectorHalf behind = VectorHalf(cast<f16>(behindSample.x), cast<f16>(behindSample.y), cast<f16>(behindSample.z), 0.0h);
+    const f16 frontExtinction = cast<f16>(NwbHeapSampledImage2D(resources.refractionSlots1.z).Load(texel).x);
+    const f16 extinctionSaturation = cast<f16>(s_ShaderAvboitExtinctionSaturation);
+    const f16 frontTransmittance = Exp(-Min(frontExtinction, extinctionSaturation));
+    const f16 backTransmittance = Exp(-Min(behindExtinction, extinctionSaturation));
+    return VectorHalf(
+        (
+            VectorHalf(behind.xyz, 0.0h) / VectorHalf(Max(frontTransmittance, s_RefractionFrontTransmittanceMin))
+            + VectorHalf(opaque.xyz, 0.0h) * backTransmittance
+        ).xyz,
+        0.0h
+    );
+}
+
+f16 NwbRefractionFresnelTransmissionFromR0(in f16 r0, in f16 cosine){
+    const f16 oneMinusCosine = 1.0h - Saturate(cosine);
+    const f16 oneMinusCosine2 = oneMinusCosine * oneMinusCosine;
+    const f16 oneMinusCosine5 = oneMinusCosine2 * oneMinusCosine2 * oneMinusCosine;
+    return 1.0h - (r0 + (1.0h - r0) * oneMinusCosine5);
+}
+
+f16 NwbRefractionFresnelTransmission(in f16 ior, in f16 cosine){
+    const f16 ratio = (ior - 1.0h) / (ior + 1.0h);
+    return NwbRefractionFresnelTransmissionFromR0(ratio * ratio, cosine);
+}
+
+VectorHalf NwbRefractionAttenuation(in VectorHalf tint, in f32 thickness, in f16 ior, in f16 entryCosine, in f16 exitCosine){
+    const f16 ratio = (ior - 1.0h) / (ior + 1.0h);
+    const f16 r0 = ratio * ratio;
+    const f16 fresnel = NwbRefractionFresnelTransmissionFromR0(r0, entryCosine) * NwbRefractionFresnelTransmissionFromR0(r0, exitCosine);
+    const VectorHalf clampedTint = Clamp(VectorHalf(tint.xyz, 1.0h), VectorHalf(s_RefractionTintMin), VectorHalf(1.0h));
+    const VectorHalf loggedHalf = Log(clampedTint);
+    const VectorSingle loggedSingle = VectorSingle(cast<f32>(loggedHalf.x), cast<f32>(loggedHalf.y), cast<f32>(loggedHalf.z), 0.0f);
+    const VectorSingle transmitted = Exp(loggedSingle * Max(thickness, 0.0f));
+    return VectorHalf(
+        cast<f16>(transmitted.x) * fresnel,
+        cast<f16>(transmitted.y) * fresnel,
+        cast<f16>(transmitted.z) * fresnel,
+        0.0h
+    );
+}
+
+VectorHalf NwbRefractionFallbackAttenuation(in VectorHalf tint, in f16 ior, in f16 cosine){
+    const f16 fresnel = NwbRefractionFresnelTransmission(ior, cosine);
+    const VectorHalf clampedTint = Clamp(VectorHalf(tint.xyz, 0.0h), VectorHalf(s_RefractionTintMin), VectorHalf(1.0h));
+    return VectorHalf((clampedTint * (fresnel * fresnel)).xyz, 0.0h);
+}
+
+b8 NwbRefractionLoadEntry(in u32x2u pixel, mut NwbRefractionEntry entry){
+    entry = NwbRefractionEntry();
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbRefractionResources();
+    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+    const f32 depth = NwbHeapSampledImage2D(resources.refractionSlots0.x).Load(texel).x;
+    if(depth >= 1.0f)
+        return false;
+    const VectorSingle normalIor = VectorSingle(NwbHeapSampledImage2D(resources.refractionSlots0.y).Load(texel));
+    if(!NwbRefractionIorEligible(normalIor.w))
+        return false;
+    const VectorSingle packedSample = VectorSingle(NwbHeapSampledImage2D(resources.refractionSlots1.w).Load(texel));
+    const f32x2u packedIdentity = f32x2u(packedSample.x, packedSample.y);
+    entry.primaryEntityId = NwbAvboitUnpackRefractionEntityId(packedIdentity);
+    entry.frontBoundary = NwbAvboitUnpackRefractionFrontBoundary(packedIdentity);
+    const VectorSingle tintSample = VectorSingle(NwbHeapSampledImage2D(resources.refractionSlots0.z).Load(texel));
+    const VectorSingle position = NwbRefractionReconstruct(pixel, depth);
+    entry.position = f32x4(position.x, position.y, position.z, 0.0f);
+    const VectorSingle cameraPosition = VectorSingle(NwbRefractionViewBuffer().cameraPosition);
+    const VectorSingle cameraRay = VectorSingle((position - cameraPosition).xyz, 0.0f);
+    entry.cameraDistance = Length(cameraRay.xyz);
+    const VectorSingle incident = NwbSafeNormalize(cameraRay, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    entry.incident = f32x4(incident.x, incident.y, incident.z, 0.0f);
+    const VectorSingle rawNormal = NwbSafeNormalize(VectorSingle(normalIor.xyz, 0.0f), VectorSingle((-incident).xyz, 0.0f));
+    const f32 incidentDotNormal = Dot(incident.xyz, rawNormal.xyz);
+    VectorSingle resolvedNormal = rawNormal;
+    if(incidentDotNormal > 0.0f)
+        resolvedNormal = VectorSingle((-rawNormal).xyz, 0.0f);
+    entry.normal = f32x4(resolvedNormal.x, resolvedNormal.y, resolvedNormal.z, 0.0f);
+    entry.ior = Clamp(cast<f16>(normalIor.w), 1.0h, s_RefractionIorMax);
+    const VectorHalf tint = Saturate(VectorHalf(cast<f16>(tintSample.x), cast<f16>(tintSample.y), cast<f16>(tintSample.z), 0.0h));
+    entry.tint = f16x4(tint.x, tint.y, tint.z, 0.0h);
+    entry.cosine = cast<f16>(Saturate(Abs(incidentDotNormal)));
+    entry.bias = Max(s_RefractionMinDistance, entry.cameraDistance * s_RefractionBiasDistanceScale);
+    return true;
+}
+
+VectorHalf NwbRefractionBackgroundForEntry(in u32x2u pixel, in NwbRefractionEntry entry, in b8 includeTransparency, in b8 requireMatchingPrimary){
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbRefractionResources();
+    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+    const VectorHalf opaque = NwbRefractionOpaqueBackground(pixel);
+    if(!includeTransparency)
+        return opaque;
+    const f16 behindExtinction = cast<f16>(NwbHeapSampledImage2D(resources.compositeSlots.z).Load(texel).x);
+    if(behindExtinction <= 0.0h)
+        return opaque;
+    if(requireMatchingPrimary){
+        if(NwbHeapSampledImage2D(resources.refractionSlots0.x).Load(texel).x >= 1.0f)
+            return opaque;
+        const VectorSingle packedSample = VectorSingle(NwbHeapSampledImage2D(resources.refractionSlots1.w).Load(texel));
+        if(NwbAvboitUnpackRefractionEntityId(f32x2u(packedSample.x, packedSample.y)) != entry.primaryEntityId)
+            return opaque;
+    }
+    return NwbRefractionCompositeBehindBackground(texel, opaque, behindExtinction);
+}
+
+b8 NwbRefractionScreenBackgroundPixel(in NwbRefractionEntry entry, in VectorSingle direction, mut u32x2u outSamplePixel){
+    outSamplePixel = u32x2u(0u, 0u);
+    const VectorSingle entryPosition = VectorSingle(entry.position);
+    u32x2u sourcePixel = u32x2u(0u, 0u);
+    f32 unusedDepth = 1.0f;
+    if(!NwbRefractionProject(entryPosition, sourcePixel, unusedDepth))
+        return false;
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbRefractionResources();
+    const f32 sourceOpaqueDepth = NwbHeapSampledImage2D(resources.gbufferSlots.w).Load(i32x3u(cast<i32>(sourcePixel.x), cast<i32>(sourcePixel.y), 0)).x;
+    if(sourceOpaqueDepth >= 1.0f)
+        return false;
+    const VectorSingle sourceOpaque = NwbRefractionReconstruct(sourcePixel, sourceOpaqueDepth);
+    const f32 maxDistance = Min(
+        Max(Length((sourceOpaque - entryPosition).xyz) * 2.0f, entry.bias * s_RefractionScreenMaxDistanceBiasScale),
+        s_RefractionMaxDistance
+    );
+    const f32 stepCountF = cast<f32>(s_RefractionScreenStepCount);
+    const f32 stepScale = maxDistance * (1.0f / (stepCountF * stepCountF));
+    const f32 entryCameraDistance = entry.cameraDistance;
+    const MatrixSingle worldToClip = MatrixSingle(NwbRefractionViewBuffer().worldToClip);
+    const VectorSingle clipOrigin = Mul(worldToClip, VectorSingle(entryPosition.xyz, 1.0f));
+    const VectorSingle dir3 = VectorSingle(direction.xyz, 0.0f);
+    const VectorSingle clipDirection = Mul(worldToClip, dir3);
+    const VectorSingle cameraPosition = VectorSingle(NwbRefractionViewBuffer().cameraPosition);
+    const f32 widthF = cast<f32>(g_NwbRefractionPush.width);
+    const f32 heightF = cast<f32>(g_NwbRefractionPush.height);
+    f32 previousT = entry.bias;
+    for(u32 step = 1u; step <= s_RefractionScreenStepCount; ++step){
+        const f32 stepF = cast<f32>(step);
+        const f32 t = stepScale * (stepF * stepF);
+        const VectorSingle clip = clipOrigin + clipDirection * t;
+        if(clip.w <= s_RefractionMinClipW)
+            return false;
+        const VectorSingle ndc = clip / VectorSingle(clip.w);
+        const f32 u = ndc.x * 0.5f + 0.5f;
+        const f32 v = 0.5f - ndc.y * 0.5f;
+        const f32 rayDepth = ndc.z;
+        if(u < 0.0f || u >= 1.0f || v < 0.0f || v >= 1.0f || rayDepth < 0.0f || rayDepth >= 1.0f)
+            return false;
+        const u32x2u samplePixel = u32x2u(cast<u32>(u * widthF), cast<u32>(v * heightF));
+        const f32 sceneDepth = NwbHeapSampledImage2D(resources.gbufferSlots.w).Load(i32x3u(cast<i32>(samplePixel.x), cast<i32>(samplePixel.y), 0)).x;
+        if(sceneDepth < 1.0f && rayDepth >= sceneDepth){
+            const VectorSingle sceneWorld = NwbRefractionReconstruct(samplePixel, sceneDepth);
+            const VectorSingle delta = VectorSingle((sceneWorld - entryPosition).xyz, 0.0f);
+            const f32 alongRay = Dot(delta.xyz, dir3.xyz);
+            if(alongRay <= entry.bias)
+                return false;
+            const f32 tolerance = Max(
+                entry.bias * s_RefractionBiasToleranceScale,
+                (t - previousT) * s_RefractionScreenStepToleranceScale
+            );
+            const VectorSingle perpendicular = VectorSingle((delta - dir3 * alongRay).xyz, 0.0f);
+            if(Dot(perpendicular.xyz, perpendicular.xyz) >= tolerance * tolerance)
+                return false;
+            const VectorSingle sceneCameraDelta = VectorSingle((sceneWorld - cameraPosition).xyz, 0.0f);
+            if(Dot(sceneCameraDelta.xyz, sceneCameraDelta.xyz) > entryCameraDistance * entryCameraDistance){
+                outSamplePixel = samplePixel;
+                return true;
+            }
+            return false;
+        }
+        previousT = t;
+    }
+    return false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/refraction/shaders/push_constants.adhd>
+#include <impl/ecs_render/refraction/gpu/push_constants.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
 
 

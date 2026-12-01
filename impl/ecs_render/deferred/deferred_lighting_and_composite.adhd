@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/deferred/shaders/binding_slots.adhd>
+#include <impl/ecs_render/deferred/gpu/binding_slots.adhd>
 #include <impl/assets_graphics/deferred_subsystem.adhd>
 #include <impl/ecs_render/caustic/caustic_light_selector.adhd>
 #include <impl/ecs_render/shared/renderer_scene_private.adhd>

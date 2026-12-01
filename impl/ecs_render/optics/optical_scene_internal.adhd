@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/raytrace/shaders/optical_scene_constants.adhd>
-#include <impl/ecs_render/raytrace/shaders/optical_bounds_finalize_constants.adhd>
+#include <impl/ecs_render/raytrace/gpu/optical_scene_constants.adhd>
+#include <impl/ecs_render/raytrace/gpu/optical_bounds_finalize_constants.adhd>
 #include <impl/ecs_render/optics/types.adhd>
 #include <impl/ecs_render/optics/graph_types.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>

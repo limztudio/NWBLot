@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/caustic/shaders/photon_push_constants.adhd>
+#include <impl/ecs_render/caustic/gpu/photon_push_constants.adhd>
 #include <impl/ecs_render/mesh/instance_gpu_data.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
 

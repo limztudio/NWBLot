@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/shadow/shaders/binding_slots.adhd>
-#include <impl/ecs_render/shadow/shaders/shadow_reproject_merge_binding_slots.adhd>
-#include <impl/ecs_render/shadow/shaders/sw_binding_slots.adhd>
+#include <impl/ecs_render/shadow/gpu/binding_slots.adhd>
+#include <impl/ecs_render/shadow/gpu/shadow_reproject_merge_binding_slots.adhd>
+#include <impl/ecs_render/shadow/gpu/sw_binding_slots.adhd>
 #include <impl/ecs_render/shadow/types.adhd>
 #include <impl/ecs_render/shadow/soft_shadow_resolve_state.adhd>
 #include <impl/ecs_render/shadow/push_constants.adhd>

@@ -1,0 +1,99 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "bindless_resources.adhd"
+#include "constants.adhd"
+#include "impl/ecs_render/mesh/gpu/runtime_bounds_constants.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_SkinnedMeshBoundsMarginScale = 4.76837158203125e-7f;
+
+class NwbSkinnedMeshLocalBoundsPushConstants{
+    public u32x2u payload0 = u32x2u(0u);
+}
+
+[push_constant]
+ConstantBuffer<NwbSkinnedMeshLocalBoundsPushConstants> g_NwbSkinnedMeshLocalBoundsPush;
+
+[groupshared] Array<f32x3u, s_SkinnedMeshBoundsGroupSizeX> g_NwbSkinnedMeshLocalBoundsMin;
+[groupshared] Array<f32x3u, s_SkinnedMeshBoundsGroupSizeX> g_NwbSkinnedMeshLocalBoundsMax;
+[groupshared] Array<u32, s_SkinnedMeshBoundsGroupSizeX> g_NwbSkinnedMeshLocalBoundsInvalid;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader("compute"), numthreads(s_SkinnedMeshBoundsGroupSizeX, 1, 1)]
+void main([semantic("SV_GroupThreadID")] in u32x3u groupThreadID){
+    const u32 lane = groupThreadID.x;
+    const u32 meshletCount = g_NwbSkinnedMeshLocalBoundsPush.payload0.x;
+    const u32 slots = g_NwbSkinnedMeshLocalBoundsPush.payload0.y;
+    const u32x4 boundsSlots = NwbSkinnedMeshHeapBindlessResources(slots).streamSlots4;
+    const f32 largest = AsFloat(s_FloatMaxBits);
+    VectorSingle minimum = VectorSingle(largest, largest, largest, 0.0f);
+    VectorSingle maximum = VectorSingle(-largest, -largest, -largest, 0.0f);
+    u32 invalid = 0u;
+    for(u32 index = lane; index < meshletCount; index += s_SkinnedMeshBoundsGroupSizeX){
+        const u32 byteOffset = index * s_RuntimeMeshBoundsByteSize;
+        const u32 flags = NwbHeapRawBuffer(boundsSlots.x).Load(byteOffset + s_RuntimeMeshBoundsFlagsOffset);
+        const VectorSingle partialMin = VectorSingle(AsFloat(NwbHeapRawBuffer(boundsSlots.x).Load3(byteOffset + s_RuntimeMeshBoundsMinOffset)), 0.0f);
+        const VectorSingle partialMax = VectorSingle(AsFloat(NwbHeapRawBuffer(boundsSlots.x).Load3(byteOffset + s_RuntimeMeshBoundsMaxOffset)), 0.0f);
+        const b8 valid = (flags & s_RuntimeMeshBoundsFlagValid) != 0u && IsFinite(partialMin) && IsFinite(partialMax) && All(partialMin <= partialMax);
+        if(!valid)
+            invalid = invalid | 1u;
+        else{
+            minimum = Min(minimum, partialMin);
+            maximum = Max(maximum, partialMax);
+        }
+    }
+    g_NwbSkinnedMeshLocalBoundsMin[lane] = minimum.xyz;
+    g_NwbSkinnedMeshLocalBoundsMax[lane] = maximum.xyz;
+    g_NwbSkinnedMeshLocalBoundsInvalid[lane] = invalid;
+    GroupMemoryBarrierWithGroupSync();
+    for(u32 stride = s_SkinnedMeshBoundsGroupSizeX >> 1u; stride > 0u; stride >>= 1u){
+        if(lane < stride){
+            const VectorSingle aMin = VectorSingle(g_NwbSkinnedMeshLocalBoundsMin[lane], 0.0f);
+            const VectorSingle bMin = VectorSingle(g_NwbSkinnedMeshLocalBoundsMin[lane + stride], 0.0f);
+            g_NwbSkinnedMeshLocalBoundsMin[lane] = Min(aMin, bMin).xyz;
+
+            const VectorSingle aMax = VectorSingle(g_NwbSkinnedMeshLocalBoundsMax[lane], 0.0f);
+            const VectorSingle bMax = VectorSingle(g_NwbSkinnedMeshLocalBoundsMax[lane + stride], 0.0f);
+            g_NwbSkinnedMeshLocalBoundsMax[lane] = Max(aMax, bMax).xyz;
+
+            g_NwbSkinnedMeshLocalBoundsInvalid[lane] = g_NwbSkinnedMeshLocalBoundsInvalid[lane] | g_NwbSkinnedMeshLocalBoundsInvalid[lane + stride];
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+    if(lane != 0u)
+        return;
+
+    VectorSingle lower = VectorSingle(g_NwbSkinnedMeshLocalBoundsMin[0u], 0.0f);
+    VectorSingle upper = VectorSingle(g_NwbSkinnedMeshLocalBoundsMax[0u], 0.0f);
+    const f32 minNormal = AsFloat(s_FloatMinNormalBits);
+    const VectorSingle margin = VectorSingle(Max(Max(Abs(lower), Abs(upper)) * s_SkinnedMeshBoundsMarginScale, VectorSingle(minNormal)).xyz, 0.0f);
+    lower = VectorSingle((lower - margin).xyz, 0.0f);
+    upper = VectorSingle((upper + margin).xyz, 0.0f);
+    const b8 valid = meshletCount != 0u && g_NwbSkinnedMeshLocalBoundsInvalid[0u] == 0u && IsFinite(lower) && IsFinite(upper) && All(lower <= upper);
+    RWByteAddressBuffer output = NwbSkinnedMeshHeapWritableRawBuffer(boundsSlots.y);
+    f32x3u outMin = f32x3u(0.0f);
+    f32x3u outMax = f32x3u(0.0f);
+    u32 outFlags = 0u;
+    if(valid){
+        outMin = lower.xyz;
+        outMax = upper.xyz;
+        outFlags = s_RuntimeMeshBoundsFlagValid;
+    }
+    output.Store3(s_RuntimeMeshBoundsMinOffset, AsUInt(outMin));
+    output.Store(s_RuntimeMeshBoundsFlagsOffset, outFlags);
+    output.Store3(s_RuntimeMeshBoundsMaxOffset, AsUInt(outMax));
+    output.Store(s_RuntimeMeshBoundsReservedOffset, 0u);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

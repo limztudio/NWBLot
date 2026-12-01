@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/shadow/shaders/push_constants.adhd>
+#include <impl/ecs_render/shadow/gpu/push_constants.adhd>
 #include <impl/ecs_render/shadow/types.adhd>
 
 

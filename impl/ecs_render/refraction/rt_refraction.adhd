@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/refraction/shaders/push_constants.adhd>
+#include <impl/ecs_render/refraction/gpu/push_constants.adhd>
 #include <impl/assets_graphics/refractive_subsystem.adhd>
 #include <impl/ecs_render/shader_ids.adhd>
 #include <impl/ecs_render/raytrace/ray_trace_material_resources.adhd>
@@ -58,7 +58,7 @@ b8 EnsureRefractionProgram(mut RendererShaderSystem shaders, mut Device device, 
     const Name debugName = ResolveRefractionPipelineDebugName(hardware, dense);
     b8 loaded = false;
     if(hardware)
-        loaded = shaders.loadShader<ComputeShader, RefractiveSubsystem>(s_RefractionShadersResolveHwCsShader, variant, debugName, program.shader);
+        loaded = shaders.loadShader<ComputeShader, RefractiveSubsystem>(s_RefractionGpuResolveHwCsShader, variant, debugName, program.shader);
     else
         loaded = shaders.loadShader<ComputeShader, RefractiveSubsystem>(s_ResolveScreenCsShader, variant, debugName, program.shader);
     if(!loaded){

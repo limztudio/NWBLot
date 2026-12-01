@@ -501,7 +501,7 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
 
     CompilerOptions compileOpts;
     compileOpts.source = validCompileSource;
-    compileOpts.virtualFilePath = "impl/ecs_render/deferred/shaders/lighting_cs.adhd";
+    compileOpts.virtualFilePath = "impl/ecs_render/deferred/gpu/lighting_cs.adhd";
     CompileResult compileRes(arena.arena);
     ASSERT_TRUE(CompileOptionsResult(compileOpts, arena.arena, compileRes));
     EXPECT_NE(GeneratedSlangView(compileRes).find("void main("), usize.max);
@@ -526,7 +526,7 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
     HeapStorageVector<GlobalString> extractSources(arena.arena);
     HeapStorageVector<GlobalString> extractPaths(arena.arena);
     extractSources.push_back(GlobalString(validShaderSource, arena.arena));
-    extractPaths.push_back(GlobalString("impl/ecs_render/deferred/shaders/lighting_cs.adhd", arena.arena));
+    extractPaths.push_back(GlobalString("impl/ecs_render/deferred/gpu/lighting_cs.adhd", arena.arena));
     // First test error on prohibited shader attributes during extraction
     HeapStorageVector<GlobalString> badExtractSources(arena.arena);
     HeapStorageVector<GlobalString> badExtractPaths(arena.arena);
@@ -549,7 +549,7 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
     EXPECT_EQ(metaRes.entryCount, 4u);
 
     const StringView summary(metaRes.summary);
-    EXPECT_NE(summary.find("custom/deferred/lighting_cs|cs|compute|ComputeShader|main|impl/ecs_render/deferred/shaders/lighting_cs.adhd|maximal|MODE=0,1;ENABLE_GI=1\n"), usize.max);
+    EXPECT_NE(summary.find("custom/deferred/lighting_cs|cs|compute|ComputeShader|main|impl/ecs_render/deferred/gpu/lighting_cs.adhd|maximal|MODE=0,1;ENABLE_GI=1\n"), usize.max);
     EXPECT_NE(summary.find("impl/ecs_render/alpha/common_ps|ps|fragment|PixelShader|main|impl/ecs_render/alpha/common_ps.adhd|none|\n"), usize.max);
     EXPECT_NE(summary.find("impl/ecs_render/beta/common_ps/FirstPass|ps|fragment|PixelShader|FirstPass|impl/ecs_render/beta/common_ps.adhd|default|\n"), usize.max);
     EXPECT_NE(summary.find("impl/ecs_render/beta/common_ps/SecondPass|mesh|mesh|MeshShader|SecondPass|impl/ecs_render/beta/common_ps.adhd|default|\n"), usize.max);

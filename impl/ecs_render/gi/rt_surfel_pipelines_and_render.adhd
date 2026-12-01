@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/gi/shaders/surfel/surfel_binding_slots.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_binding_slots.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
 #include <impl/ecs_render/gi/rt_surfel_gi_state.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>

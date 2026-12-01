@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/shadow/shaders/light_space_constants.adhd>
+#include <impl/ecs_render/shadow/gpu/light_space_constants.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
 #include <impl/ecs_render/shadow/light_space_resource_set.adhd>
 #include <impl/ecs_render/shadow/light_space_capture_identity_builder.adhd>

@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/gi/shaders/surfel/surfel_binding_slots.adhd>
-#include <impl/ecs_render/gi/shaders/surfel/surfel_constants.adhd>
-#include <impl/ecs_render/gi/shaders/surfel/surfel_push_constants.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_binding_slots.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_constants.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_push_constants.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

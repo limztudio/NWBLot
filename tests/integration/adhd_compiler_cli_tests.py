@@ -549,7 +549,7 @@ def run_slang_extern_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> No
 def run_shader_ids_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
     shader_root = root / "shader_ids_cli"
     src_root = shader_root / "src"
-    shader_dir = src_root / "impl" / "ecs_render" / "deferred" / "shaders"
+    shader_dir = src_root / "impl" / "ecs_render" / "deferred" / "gpu"
     shader_dir.mkdir(parents=True)
     mock_asset_dir = src_root / "impl" / "assets_shader"
     mock_asset_dir.mkdir(parents=True)
@@ -598,7 +598,7 @@ def run_shader_ids_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None
     if res1.returncode != 0:
         raise AssertionError(f"standalone --emit-shader-ids failed: {res1.stdout}\n{res1.stderr}")
     ids_text = ids_out.read_text(encoding="utf-8")
-    if 'const AssetRef<ComputeShader> s_LightingCsShader = AssetRef<ComputeShader>(Name("impl/ecs_render/deferred/shaders/lighting_cs"));' not in ids_text:
+    if 'const AssetRef<ComputeShader> s_LightingCsShader = AssetRef<ComputeShader>(Name("impl/ecs_render/deferred/gpu/lighting_cs"));' not in ids_text:
         raise AssertionError(f"missing compute shader constant in generated shader_ids:\n{ids_text}")
     if 'const AssetRef<PixelShader> s_OverlayPsShader = AssetRef<PixelShader>(Name("custom/ui/overlay_ps"));' not in ids_text:
         raise AssertionError(f"missing pixel shader constant in generated shader_ids:\n{ids_text}")

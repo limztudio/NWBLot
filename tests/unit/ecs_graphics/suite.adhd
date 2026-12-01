@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/csg/shaders/ray_constants.adhd>
-#include <impl/ecs_render/mesh/shaders/runtime_constants.adhd>
+#include <impl/ecs_render/csg/gpu/ray_constants.adhd>
+#include <impl/ecs_render/mesh/gpu/runtime_constants.adhd>
 #include <impl/ecs_render/csg/types.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <tests/common/capturing_logger.adhd>

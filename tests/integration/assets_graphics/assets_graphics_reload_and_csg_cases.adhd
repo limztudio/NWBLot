@@ -694,7 +694,7 @@ void VerifyAssetsGraphics_CsgProjectShapesCompileWithIntervalsAndSdfFallback(){
 
     ASSERT_TRUE(WriteGraphicsFixtureText(
         probeShaderPath,
-        "#include \"impl/ecs_render/shadow/shaders/csg_shadow_resources.adhd\"\n[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid main([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n    const NwbCsgCutter cutter = NwbCsgShadowLoadCutter(tid.x);\n    Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> intervals;\n    u32 count = 0u;\n    NwbCsgResolveCutterIntervals(cutter, VectorSingle(0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 0.0f, 10.0f, intervals, count);\n    VectorSingle normal = VectorSingle(0.0f);\n    NwbCsgCutterCapNormal(cutter, VectorSingle(0.0f), normal);\n    NwbCsgCutterNormalUnique(cutter, VectorSingle(0.0f));\n}\n"
+        "#include \"impl/ecs_render/shadow/gpu/csg_shadow_resources.adhd\"\n[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid main([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n    const NwbCsgCutter cutter = NwbCsgShadowLoadCutter(tid.x);\n    Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> intervals;\n    u32 count = 0u;\n    NwbCsgResolveCutterIntervals(cutter, VectorSingle(0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 0.0f, 10.0f, intervals, count);\n    VectorSingle normal = VectorSingle(0.0f);\n    NwbCsgCutterCapNormal(cutter, VectorSingle(0.0f), normal);\n    NwbCsgCutterNormalUnique(cutter, VectorSingle(0.0f));\n}\n"
     ));
 
     TestValueSlot<CsgShapeCookEntryVector> entriesStorage;
@@ -710,8 +710,8 @@ void VerifyAssetsGraphics_CsgProjectShapesCompileWithIntervalsAndSdfFallback(){
     const Expected<GraphicsTestPath> csgRoot = EmitTestCsgShapeModules(JoinGraphicsPath(root, s_CacheDirectory), "tests", entries, scratch);
     ASSERT_TRUE(csgRoot.has_value());
 
-    const GraphicsTestPath peelSource = JoinGraphicsPath(GetGraphicsTestRepoRoot(testArena), "impl/ecs_render/csg/shaders/interval_peel_cs.adhd");
-    EXPECT_TRUE(CompileTestCsgComputeShader("impl/ecs_render/csg/shaders/interval_peel_cs", peelSource, JoinGraphicsPath(root, "out/interval_peel_cs.spv"), csgRoot.value(), root));
+    const GraphicsTestPath peelSource = JoinGraphicsPath(GetGraphicsTestRepoRoot(testArena), "impl/ecs_render/csg/gpu/interval_peel_cs.adhd");
+    EXPECT_TRUE(CompileTestCsgComputeShader("impl/ecs_render/csg/gpu/interval_peel_cs", peelSource, JoinGraphicsPath(root, "out/interval_peel_cs.spv"), csgRoot.value(), root));
     EXPECT_TRUE(CompileTestCsgComputeShader("project/shaders/csg_ray_shadow_probe_cs", probeShaderPath, JoinGraphicsPath(root, "out/csg_ray_shadow_probe_cs.spv"), csgRoot.value(), root));
     EXPECT_EQ(logger.errorCount(), 0u);
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());

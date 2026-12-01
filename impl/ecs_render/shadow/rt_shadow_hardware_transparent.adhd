@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/shadow/shaders/hardware_transparent_binding_slots.adhd>
+#include <impl/ecs_render/shadow/gpu/hardware_transparent_binding_slots.adhd>
 #include <impl/assets_graphics/shadow_subsystem.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
 #include <impl/ecs_render/shadow/hardware_transparent_shadow_resources.adhd>

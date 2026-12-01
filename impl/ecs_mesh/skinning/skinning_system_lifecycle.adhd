@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_mesh/skinning/shaders/constants.adhd>
+#include <impl/ecs_mesh/skinning/gpu/constants.adhd>
 #include <impl/assets_shader/loader.adhd>
 #include <impl/ecs_mesh/skinning/shader_ids.adhd>
 #include <impl/ecs_mesh/skinning/skinning_internal.adhd>

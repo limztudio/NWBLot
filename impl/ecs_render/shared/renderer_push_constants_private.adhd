@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/avboit/shaders/constants.adhd>
-#include <impl/ecs_render/mesh/shaders/runtime_constants.adhd>
+#include <impl/ecs_render/avboit/gpu/constants.adhd>
+#include <impl/ecs_render/mesh/gpu/runtime_constants.adhd>
 #include <impl/ecs_render/avboit/avboit.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
 #include <impl/ecs_render/shared/renderer_frame_bindings.adhd>

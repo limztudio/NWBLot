@@ -5,7 +5,7 @@
 #include <impl/assets_physics/physics_subsystem.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/assets_shader/loader.adhd>
-#include <impl/physics/gpu/gpu_types.adhd>
+#include <impl/physics/gpu/dispatcher_types.adhd>
 #include <impl/physics/gpu/shader_ids.adhd>
 
 

@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/bvh/shaders/constants.adhd>
-#include <impl/ecs_render/bvh/shaders/binding_slots.adhd>
-#include <impl/ecs_render/raytrace/shaders/constants.adhd>
+#include <impl/ecs_render/bvh/gpu/constants.adhd>
+#include <impl/ecs_render/bvh/gpu/binding_slots.adhd>
+#include <impl/ecs_render/raytrace/gpu/constants.adhd>
 #include <impl/ecs_render/shadow/quality_settings.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/raytrace/scene_bvh_build.adhd>

@@ -1,0 +1,67 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/deferred/gpu/bindless_resources.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<StructuredBuffer<u32, Std430DataLayout>> g_NwbHeapAvboitReadBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<u32, Std430DataLayout>> g_NwbHeapAvboitWriteBuffers;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+StructuredBuffer<u32, Std430DataLayout> NwbAvboitHeapCoverageWords(in u32 deferredSlotsDescriptorSlot){
+    return g_NwbHeapAvboitReadBuffers[NwbHeapDeferredBindlessResources(deferredSlotsDescriptorSlot).avboitWorkSlots0.x];
+}
+
+RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitHeapCoverageWordsUav(in u32 deferredSlotsDescriptorSlot){
+    return g_NwbHeapAvboitWriteBuffers[NwbHeapDeferredBindlessResources(deferredSlotsDescriptorSlot).avboitWorkSlots0.x];
+}
+
+StructuredBuffer<u32, Std430DataLayout> NwbAvboitHeapDepthWarp(in u32 deferredSlotsDescriptorSlot){
+    return g_NwbHeapAvboitReadBuffers[NwbHeapDeferredBindlessResources(deferredSlotsDescriptorSlot).avboitWorkSlots0.y];
+}
+
+RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitHeapDepthWarpUav(in u32 deferredSlotsDescriptorSlot){
+    return g_NwbHeapAvboitWriteBuffers[NwbHeapDeferredBindlessResources(deferredSlotsDescriptorSlot).avboitWorkSlots0.y];
+}
+
+StructuredBuffer<u32, Std430DataLayout> NwbAvboitHeapControl(in u32 deferredSlotsDescriptorSlot){
+    return g_NwbHeapAvboitReadBuffers[NwbHeapDeferredBindlessResources(deferredSlotsDescriptorSlot).avboitWorkSlots0.z];
+}
+
+RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitHeapControlUav(in u32 deferredSlotsDescriptorSlot){
+    return g_NwbHeapAvboitWriteBuffers[NwbHeapDeferredBindlessResources(deferredSlotsDescriptorSlot).avboitWorkSlots0.z];
+}
+
+StructuredBuffer<u32, Std430DataLayout> NwbAvboitHeapExtinction(in u32 deferredSlotsDescriptorSlot){
+    return g_NwbHeapAvboitReadBuffers[NwbHeapDeferredBindlessResources(deferredSlotsDescriptorSlot).avboitWorkSlots0.w];
+}
+
+RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitHeapExtinctionUav(in u32 deferredSlotsDescriptorSlot){
+    return g_NwbHeapAvboitWriteBuffers[NwbHeapDeferredBindlessResources(deferredSlotsDescriptorSlot).avboitWorkSlots0.w];
+}
+
+StructuredBuffer<u32, Std430DataLayout> NwbAvboitHeapExtinctionOverflowDepth(in u32 deferredSlotsDescriptorSlot){
+    return g_NwbHeapAvboitReadBuffers[NwbHeapDeferredBindlessResources(deferredSlotsDescriptorSlot).avboitWorkSlots1.x];
+}
+
+RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitHeapExtinctionOverflowDepthUav(in u32 deferredSlotsDescriptorSlot){
+    return g_NwbHeapAvboitWriteBuffers[NwbHeapDeferredBindlessResources(deferredSlotsDescriptorSlot).avboitWorkSlots1.x];
+}
+
+RWTexture3D<f32> NwbAvboitHeapTransmittanceUav(in u32 deferredSlotsDescriptorSlot){
+    return NwbHeapStorageImage3DFloat(NwbHeapDeferredBindlessResources(deferredSlotsDescriptorSlot).avboitWorkSlots1.y);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

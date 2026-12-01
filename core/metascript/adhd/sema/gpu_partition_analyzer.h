@@ -17,12 +17,18 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+enum class GpuDataLayoutKind : u8{
+    Scalar,
+    Std430,
+    Std140,
+};
+
 struct GpuPipelineMergedParam{
     ParamPassingMode::Enum mode = ParamPassingMode::None;
     const TypeRef* type = nullptr;
     MStringView name;
     SourceSpan span;
-    b8 isGpuSpan = false;
+    GpuHandleKind handleKind = GpuHandleKind::None;
 };
 
 
@@ -31,7 +37,41 @@ struct GpuPipelineMergedParam{
 
 class GpuPartitionAnalyzer final{
 public:
+    static constexpr usize s_MaxGpuPushConstantBytes = 128u;
+
     static void Analyze(TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena);
+
+    [[nodiscard]] static b8 ComputeGpuTypeLayout(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols,
+        GpuDataLayoutKind layoutKind,
+        usize& outSize,
+        usize& outAlign,
+        u32 depth = 0u
+    )noexcept;
+
+    [[nodiscard]] static usize ComputeGpuKernelParamsByteSize(
+        const MethodDecl& kernel,
+        const SymbolTable& symbols
+    )noexcept;
+
+    [[nodiscard]] static usize ComputeGpuPipelineParamsByteSize(
+        const ClassDecl& pipeline,
+        const SymbolTable& symbols,
+        MetaArena& arena
+    );
+
+    [[nodiscard]] static b8 ValidateGpuStructAbiLayout(
+        const ClassDecl& cls,
+        const SymbolTable& symbols,
+        GpuDataLayoutKind layoutKind,
+        MString& outReason
+    );
+
+    [[nodiscard]] static b8 SupportsCpuKernelRun(
+        const MethodDecl& kernel,
+        const SymbolTable& symbols
+    )noexcept;
 
     [[nodiscard]] static b8 IsGpuPushConstantPassableType(
         const TypeRef& typeRef,

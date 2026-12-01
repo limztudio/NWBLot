@@ -526,6 +526,7 @@ public:
 struct TranslationUnit{
     AstNodePool astNodePool;
     List<MString, MetaArena> substitutedConstantTexts;
+    MStringView shaderVirtualFilePath;
     MStringView namespaceWrapper;
     MStringView cppNamespace;
     MVector<StaticAssertion> staticAssertions;

@@ -33,6 +33,7 @@ nwb_target_adhd_sources(nwb_assets_shader_loader
     NAMESPACE "NWB::Impl::ShaderAssetLoader"
     SOURCES
         "${CMAKE_CURRENT_LIST_DIR}/loader.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/gpu_kernel_dispatcher.adhd"
 )
 target_link_libraries(nwb_assets_shader_loader PUBLIC nwb_assets_shader nwb_graphics)
 
@@ -44,6 +45,7 @@ if(NWB_BUILD_PIPELINE)
         ${_nwb_assets_shader_type_adhd_sources}
         ${_nwb_assets_shader_runtime_only_adhd_sources}
         "${CMAKE_CURRENT_LIST_DIR}/loader.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/gpu_kernel_dispatcher.adhd"
     )
 
     nwb_declare_static_library(nwb_assets_shader_cook)

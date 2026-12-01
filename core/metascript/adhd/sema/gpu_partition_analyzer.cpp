@@ -7,6 +7,7 @@
 #include "type_utils.h"
 
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
+#include <global/algorithm.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -69,16 +70,52 @@ namespace __hidden_adhd_gpu_partition{
     return ShaderCapabilityBit::None;
 }
 
-[[nodiscard]] b8 IsGpuSpanIndexExpr(const Expr& expr, const SymbolTable& symbols)noexcept{
+[[nodiscard]] b8 IsGpuHandleIndexExpr(const Expr& expr, const SymbolTable& symbols)noexcept{
     if(expr.kind != ExprKind::Index || !expr.lhs)
         return false;
     const Expr* baseExpr = expr.lhs;
     if(baseExpr->cachedTypeRef){
         const TypeRef* unwrapped = symbols.unwrapTypeAlias(baseExpr->cachedTypeRef);
         const MStringView baseName = symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : baseExpr->cachedTypeRef->name);
-        return baseName == "GpuSpan";
+        return BuiltinTypeSemantics::IsGpuIndexableHandleKind(BuiltinTypeSemantics::ClassifyGpuHandleType(baseName));
     }
     return false;
+}
+
+[[nodiscard]] b8 IsValidTexturePixelElementType(const TypeRef& elemType, const SymbolTable& symbols)noexcept{
+    const TypeRef* unwrapped = symbols.unwrapTypeAlias(&elemType);
+    const TypeRef& effective = unwrapped ? *unwrapped : elemType;
+    if(effective.refMode != ParamPassingMode::None || !effective.templateArgs.empty())
+        return false;
+    const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
+    if(baseName == "f32" || baseName == "i32" || baseName == "u32")
+        return true;
+    if(const BuiltinSimdVectorInfo* simdInfo = FindBuiltinSimdVectorType(baseName)){
+        return !simdInfo->isMixed && !simdInfo->isDoubleReg && (simdInfo->lanes == 2u || simdInfo->lanes == 4u)
+            && (simdInfo->xyzScalarType == "f32" || simdInfo->xyzScalarType == "i32" || simdInfo->xyzScalarType == "u32");
+    }
+    if(const BuiltinUnalignedVectorInfo* unalignedInfo = FindBuiltinUnalignedVectorType(baseName)){
+        return !unalignedInfo->isHalfFloat && (unalignedInfo->lanes == 2u || unalignedInfo->lanes == 4u)
+            && (unalignedInfo->laneScalarType == "f32" || unalignedInfo->laneScalarType == "i32" || unalignedInfo->laneScalarType == "u32");
+    }
+    return false;
+}
+
+[[nodiscard]] b8 ParseUnsignedArrayExtent(const MStringView text, usize& outCount)noexcept{
+    if(text.empty())
+        return false;
+    usize acc = 0u;
+    for(const MChar ch : text){
+        if(ch == '\'' || ch == '_')
+            continue;
+        if(ch == 'u' || ch == 'U')
+            break;
+        if(ch < '0' || ch > '9')
+            return false;
+        acc = acc * 10u + static_cast<usize>(ch - '0');
+    }
+    outCount = acc;
+    return outCount > 0u;
 }
 
 enum class DeclKind : u8{
@@ -750,8 +787,14 @@ private:
                     return true;
             }
         }
-        if(__hidden_adhd_gpu_partition::IsGpuSpanIndexExpr(expr, m_symbols))
+        if(__hidden_adhd_gpu_partition::IsGpuHandleIndexExpr(expr, m_symbols))
             return true;
+        if(expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
+            const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(expr.lhs->lhs->cachedTypeRef);
+            const MStringView recvBase = m_symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : expr.lhs->lhs->cachedTypeRef->name);
+            if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, expr.lhs->text); recvInfo && recvInfo->isShaderOnly)
+                return true;
+        }
         if(expr.targetType && typeRefDirectlyShaderOnly(*expr.targetType))
             return true;
         for(const TypeArg& ta : expr.callTemplateArgs){
@@ -1498,30 +1541,81 @@ b8 GpuPartitionAnalyzer::IsValidGpuKernelParam(
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
     const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
+    const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
 
-    if(baseName == "GpuSpan"){
+    if(handleKind == GpuHandleKind::Span || handleKind == GpuHandleKind::Buffer){
         if(mode != ParamPassingMode::In && mode != ParamPassingMode::Mut){
-            outError = "'GpuSpan<T>' parameter must specify 'in' or 'mut'";
+            outError = (handleKind == GpuHandleKind::Span)
+                ? "'GpuSpan<T>' parameter must specify 'in' or 'mut'"
+                : "'GpuBuffer<T>' parameter must specify 'in' or 'mut'";
             return false;
         }
         if(effective.templateArgs.size() != 1u || !effective.templateArgs[0].type){
-            outError = "'GpuSpan<T>' requires exactly one element type";
+            outError = (handleKind == GpuHandleKind::Span)
+                ? "'GpuSpan<T>' requires exactly one element type"
+                : "'GpuBuffer<T>' requires exactly one element type";
             return false;
         }
         const TypeRef& elemType = *effective.templateArgs[0].type;
         if(symbols.resolveRefMode(&elemType) != ParamPassingMode::None){
-            outError = "'GpuSpan<T>' element type cannot be a reference";
+            outError = "GPU buffer element type cannot be a reference";
             return false;
         }
         if(TypeLayoutAnalyzer(symbols).containsSimdRegisterType(elemType)){
-            outError = "'GpuSpan<T>' holds GPU memory layout; use memory-layout vector/matrix types (e.g. 'f32x4', 'f32x3u', 'f16x4') instead of SIMD calculation types";
+            outError = "GPU buffer holds GPU memory layout; use memory-layout vector/matrix types (e.g. 'f32x4', 'f32x3u', 'f16x4') instead of SIMD calculation types";
             return false;
         }
         return IsGpuPushConstantPassableType(elemType, symbols, outError, 0u);
     }
 
+    if(handleKind == GpuHandleKind::Constant){
+        if(mode != ParamPassingMode::In){
+            outError = "'GpuConstant<T>' parameter must use 'in'";
+            return false;
+        }
+        if(effective.templateArgs.size() != 1u || !effective.templateArgs[0].type){
+            outError = "'GpuConstant<T>' requires exactly one element type";
+            return false;
+        }
+        const TypeRef& elemType = *effective.templateArgs[0].type;
+        if(symbols.resolveRefMode(&elemType) != ParamPassingMode::None || TypeLayoutAnalyzer(symbols).containsSimdRegisterType(elemType)){
+            outError = "'GpuConstant<T>' requires a plain memory-layout value type";
+            return false;
+        }
+        return IsGpuPushConstantPassableType(elemType, symbols, outError, 0u);
+    }
+
+    if(handleKind == GpuHandleKind::Texture2D || handleKind == GpuHandleKind::Texture3D || handleKind == GpuHandleKind::RWTexture2D || handleKind == GpuHandleKind::RWTexture3D){
+        const b8 writable = BuiltinTypeSemantics::IsGpuWritableHandleKind(handleKind);
+        if(!writable && mode != ParamPassingMode::In){
+            outError = "sampled 'GpuTexture*' parameter must use 'in'";
+            return false;
+        }
+        if(writable && mode != ParamPassingMode::In && mode != ParamPassingMode::Mut){
+            outError = "'GpuRWTexture*' parameter must specify 'in' or 'mut'";
+            return false;
+        }
+        if(effective.templateArgs.size() != 1u || !effective.templateArgs[0].type){
+            outError = "'GpuTexture*' requires one scalar or 2/4-lane float/int texel type";
+            return false;
+        }
+        if(!__hidden_adhd_gpu_partition::IsValidTexturePixelElementType(*effective.templateArgs[0].type, symbols)){
+            outError = "'GpuTexture*' element type must be 'f32', 'i32', 'u32', or a 2/4-lane non-half memory vector";
+            return false;
+        }
+        return true;
+    }
+
+    if(handleKind == GpuHandleKind::Sampler){
+        if(mode != ParamPassingMode::In){
+            outError = "'GpuSampler' parameter must use 'in'";
+            return false;
+        }
+        return true;
+    }
+
     if(mode != ParamPassingMode::In){
-        outError = "scalar/value parameters to GPU kernels must use 'in'; pass buffers as 'mut GpuSpan<T>'";
+        outError = "scalar/value parameters to GPU kernels must use 'in'; pass writable buffers as 'mut GpuSpan<T>' or 'mut GpuBuffer<T>'";
         return false;
     }
     return IsGpuPushConstantPassableType(effective, symbols, outError, 0u);
@@ -1544,7 +1638,7 @@ b8 GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(
     if(__hidden_adhd_gpu_partition::IsMeshStageOutputType(baseName))
         return true;
 
-    if(paramIndex == 0u && param.mode == ParamPassingMode::In && baseName != "GpuSpan"){
+    if(paramIndex == 0u && param.mode == ParamPassingMode::In && !BuiltinTypeSemantics::IsGpuHandleType(baseName)){
         const ClassDecl* paramCls = symbols.findClass(baseName);
         if(paramCls && !paramCls->isExtern && !paramCls->isGpuPipeline){
             if(stageMethod.name == "vertex" || stageMethod.name == "fragment"){
@@ -1585,10 +1679,401 @@ void GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(
                 p.type,
                 p.name,
                 p.span,
-                baseName == "GpuSpan"
+                BuiltinTypeSemantics::ClassifyGpuHandleType(baseName)
             });
         }
     }
+}
+
+b8 GpuPartitionAnalyzer::ComputeGpuTypeLayout(
+    const TypeRef& typeRef,
+    const SymbolTable& symbols,
+    const GpuDataLayoutKind layoutKind,
+    usize& outSize,
+    usize& outAlign,
+    const u32 depth
+)noexcept{
+    outSize = 0u;
+    outAlign = 1u;
+    if(depth > 16u || typeRef.isAuto || typeRef.isFuncType || typeRef.refMode != ParamPassingMode::None)
+        return false;
+
+    const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
+    const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
+    if(effective.refMode != ParamPassingMode::None)
+        return false;
+
+    const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
+    const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    if(handleKind == GpuHandleKind::Span){
+        outSize = 12u;
+        outAlign = 4u;
+        return true;
+    }
+    if(handleKind != GpuHandleKind::None){
+        outSize = 4u;
+        outAlign = 4u;
+        return true;
+    }
+
+    if(baseName == "b8"){
+        outSize = 4u;
+        outAlign = 4u;
+        return true;
+    }
+    if(baseName == "f16"){
+        outSize = 2u;
+        outAlign = 2u;
+        return true;
+    }
+    if(const BuiltinScalarTypeInfo* scalarInfo = BuiltinTypeSemantics::FindBuiltinScalarType(baseName)){
+        if(!scalarInfo->isFixedWidthInt && !scalarInfo->isFloat)
+            return false;
+        outSize = scalarInfo->byteSize;
+        outAlign = scalarInfo->byteAlign;
+        return true;
+    }
+
+    if(const EnumDecl* enumDecl = symbols.findEnum(baseName)){
+        if(const BuiltinScalarTypeInfo* scalarInfo = BuiltinTypeSemantics::FindBuiltinScalarType(enumDecl->sizeTypeName)){
+            outSize = scalarInfo->byteSize;
+            outAlign = scalarInfo->byteAlign;
+            return true;
+        }
+        outSize = 4u;
+        outAlign = 4u;
+        return true;
+    }
+
+    if(const BuiltinSimdVectorInfo* simdInfo = FindBuiltinSimdVectorType(baseName)){
+        if(baseName == "VectorSingle"){
+            outSize = 16u;
+            outAlign = (layoutKind == GpuDataLayoutKind::Scalar) ? 4u : 16u;
+            return true;
+        }
+        if(baseName == "VectorDouble"){
+            outSize = 32u;
+            outAlign = (layoutKind == GpuDataLayoutKind::Scalar) ? 8u : 16u;
+            return true;
+        }
+        const usize elemSize = simdInfo->isDoubleReg ? 8u : 4u;
+        outSize = 16u * (simdInfo->isDoubleReg ? 2u : 1u);
+        if(simdInfo->lanes == 2u)
+            outSize = elemSize * 2u;
+        else if(simdInfo->lanes == 3u)
+            outSize = simdInfo->isMixed ? (elemSize * 4u) : (elemSize * 3u);
+        outAlign = (layoutKind == GpuDataLayoutKind::Scalar) ? elemSize : (simdInfo->lanes == 2u ? elemSize * 2u : 16u);
+        return true;
+    }
+
+    if(const BuiltinUnalignedVectorInfo* uInfo = FindBuiltinUnalignedVectorType(baseName)){
+        const usize elemSize = uInfo->isHalfFloat ? 2u : (uInfo->byteSize / uInfo->lanes);
+        outSize = uInfo->byteSize;
+        if(layoutKind == GpuDataLayoutKind::Scalar)
+            outAlign = elemSize;
+        else
+            outAlign = (uInfo->lanes == 2u) ? (elemSize * 2u) : (uInfo->lanes == 4u && uInfo->isHalfFloat ? 8u : 16u);
+        return true;
+    }
+
+    if(const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(baseName)){
+        const usize elemSize = matInfo->isDoubleReg ? 8u : 4u;
+        const usize vecSize = matInfo->byteSize;
+        outSize = vecSize;
+        if(layoutKind == GpuDataLayoutKind::Scalar)
+            outAlign = elemSize;
+        else
+            outAlign = 16u;
+        return true;
+    }
+
+    if(baseName == "f16x2" || baseName == "b8x2"){
+        outSize = (baseName == "f16x2") ? 4u : 8u;
+        outAlign = (layoutKind == GpuDataLayoutKind::Scalar) ? (baseName == "f16x2" ? 2u : 4u) : 4u;
+        return true;
+    }
+    if(baseName == "f16x3" || baseName == "b8x3"){
+        outSize = (baseName == "f16x3") ? 6u : 12u;
+        outAlign = (layoutKind == GpuDataLayoutKind::Scalar) ? (baseName == "f16x3" ? 2u : 4u) : 16u;
+        return true;
+    }
+    if(baseName == "f16x4" || baseName == "b8x4"){
+        outSize = (baseName == "f16x4") ? 8u : 16u;
+        outAlign = (layoutKind == GpuDataLayoutKind::Scalar) ? (baseName == "f16x4" ? 2u : 4u) : 16u;
+        return true;
+    }
+
+    if(baseName == "Array" && effective.templateArgs.size() >= 2u && effective.templateArgs[0].type){
+        usize elemSize = 0u;
+        usize elemAlign = 1u;
+        if(!ComputeGpuTypeLayout(*effective.templateArgs[0].type, symbols, layoutKind, elemSize, elemAlign, depth + 1u))
+            return false;
+        usize count = 0u;
+        if(!__hidden_adhd_gpu_partition::ParseUnsignedArrayExtent(effective.templateArgs[1].constantText, count))
+            return false;
+        if(layoutKind == GpuDataLayoutKind::Std140)
+            elemAlign = ::AlignUp(elemAlign, static_cast<usize>(16u));
+        const usize stride = ::AlignUp(elemSize, elemAlign);
+        outSize = stride * count;
+        outAlign = elemAlign;
+        return true;
+    }
+
+    if(const ClassDecl* cls = symbols.findClass(baseName)){
+        if(cls->isExtern || cls->isGpuPipeline)
+            return false;
+        usize offset = 0u;
+        usize maxAlign = (layoutKind == GpuDataLayoutKind::Std140) ? 16u : 1u;
+        for(const FieldDecl* f : cls->fields){
+            if(!f || f->isStatic || !f->type)
+                continue;
+            usize fSize = 0u;
+            usize fAlign = 1u;
+            if(!ComputeGpuTypeLayout(*f->type, symbols, layoutKind, fSize, fAlign, depth + 1u))
+                return false;
+            offset = ::AlignUp(offset, fAlign);
+            offset += fSize;
+            if(fAlign > maxAlign)
+                maxAlign = fAlign;
+        }
+        outAlign = maxAlign;
+        outSize = ::AlignUp(offset, maxAlign);
+        return true;
+    }
+
+    return false;
+}
+
+namespace __hidden_adhd_gpu_partition{
+
+[[nodiscard]] b8 AccumulateGpuParamLayout(
+    const TypeRef& type,
+    const SymbolTable& symbols,
+    usize& inOutOffset,
+    usize& inOutMaxAlign
+)noexcept{
+    usize pSize = 0u;
+    usize pAlign = 1u;
+    if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(type, symbols, GpuDataLayoutKind::Scalar, pSize, pAlign))
+        return false;
+    inOutOffset = ::AlignUp(inOutOffset, pAlign);
+    inOutOffset += pSize;
+    if(pAlign > inOutMaxAlign)
+        inOutMaxAlign = pAlign;
+    return true;
+}
+
+}
+
+usize GpuPartitionAnalyzer::ComputeGpuKernelParamsByteSize(
+    const MethodDecl& kernel,
+    const SymbolTable& symbols
+)noexcept{
+    const u8 dim = (kernel.gpuKernelDim >= 1u && kernel.gpuKernelDim <= 3u) ? kernel.gpuKernelDim : 1u;
+    usize offset = 4u * static_cast<usize>(dim);
+    usize maxAlign = 4u;
+    for(const ParamDecl& p : kernel.params){
+        if(!p.type)
+            continue;
+        if(!__hidden_adhd_gpu_partition::AccumulateGpuParamLayout(*p.type, symbols, offset, maxAlign))
+            return s_MaxGpuPushConstantBytes + 1u;
+    }
+    return ::AlignUp(offset, maxAlign);
+}
+
+usize GpuPartitionAnalyzer::ComputeGpuPipelineParamsByteSize(
+    const ClassDecl& pipeline,
+    const SymbolTable& symbols,
+    MetaArena& arena
+){
+    MVector<GpuPipelineMergedParam> merged(arena);
+    CollectGpuPipelineMergedParams(pipeline, symbols, merged);
+    usize offset = 0u;
+    usize maxAlign = 1u;
+    for(const GpuPipelineMergedParam& mp : merged){
+        if(!mp.type)
+            continue;
+        if(!__hidden_adhd_gpu_partition::AccumulateGpuParamLayout(*mp.type, symbols, offset, maxAlign))
+            return s_MaxGpuPushConstantBytes + 1u;
+    }
+    return ::AlignUp(offset, maxAlign);
+}
+
+b8 GpuPartitionAnalyzer::ValidateGpuStructAbiLayout(
+    const ClassDecl& cls,
+    const SymbolTable& symbols,
+    const GpuDataLayoutKind layoutKind,
+    MString& outReason
+){
+    if(cls.isImported || cls.isExtern || cls.isGpuOnly || cls.isGpuPipeline || !cls.templateParams.empty())
+        return true;
+
+    usize gpuOffset = 0u;
+    for(const FieldDecl* f : cls.orderedFields){
+        if(!f || f->isStatic || !f->type)
+            continue;
+        usize fGpuSize = 0u;
+        usize fGpuAlign = 1u;
+        if(!ComputeGpuTypeLayout(*f->type, symbols, layoutKind, fGpuSize, fGpuAlign))
+            return true;
+        gpuOffset = ::AlignUp(gpuOffset, fGpuAlign);
+        if(f->resolvedOffset != gpuOffset){
+            outReason.assign("GPU ABI mismatch on '");
+            outReason.append(cls.name.data(), cls.name.size());
+            outReason.push_back('.');
+            outReason.append(f->name.data(), f->name.size());
+            outReason.append("': C++ and GPU field offsets diverge under target layout");
+            return false;
+        }
+        gpuOffset += fGpuSize;
+    }
+    return true;
+}
+
+b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
+    const MethodDecl& kernel,
+    const SymbolTable& symbols
+)noexcept{
+    if(!kernel.isGpuKernel || !kernel.hasBody)
+        return false;
+    for(const ParamDecl& p : kernel.params){
+        if(!p.type)
+            return false;
+        const TypeRef* unwrapped = symbols.unwrapTypeAlias(p.type);
+        const TypeRef& effective = unwrapped ? *unwrapped : *p.type;
+        const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
+        const GpuHandleKind hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+        if(hk != GpuHandleKind::None && !BuiltinTypeSemantics::IsGpuHandleCpuBufferCompatible(hk))
+            return false;
+    }
+
+    auto typeRefCpuOk = [&](const auto& self, const TypeRef& tr, const u32 depth)noexcept -> b8{
+        if(depth > 16u)
+            return false;
+        const TypeRef* unwrapped = symbols.unwrapTypeAlias(&tr);
+        const TypeRef& effective = unwrapped ? *unwrapped : tr;
+        const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
+        if(IsShaderOnlyBuiltinType(effective.name) || IsShaderOnlyBuiltinType(baseName))
+            return false;
+        const GpuHandleKind hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+        if(hk != GpuHandleKind::None && !BuiltinTypeSemantics::IsGpuHandleCpuBufferCompatible(hk))
+            return false;
+        if(const ClassDecl* c = symbols.findClass(baseName); c && c->isGpuOnly)
+            return false;
+        if(const EnumDecl* e = symbols.findEnum(baseName); e && e->isGpuOnly)
+            return false;
+        for(const TypeArg& ta : effective.templateArgs){
+            if(ta.type && !self(self, *ta.type, depth + 1u))
+                return false;
+        }
+        return true;
+    };
+
+    const auto isSlangOnlyDecl = [](const auto* d)noexcept -> b8{
+        return d && (d->isGpuOnly || (d->isExtern && d->isSlangExtern && !d->isCppExtern()));
+    };
+
+    auto exprCpuOk = [&](const auto& self, const auto& stmtCheck, const Expr& e)noexcept -> b8{
+        if(e.kind == ExprKind::HalfLiteral || e.shaderOnlyKind == ShaderOnlyExprKind::VectorBoolOperator)
+            return false;
+        if(e.kind == ExprKind::Identifier){
+            if(e.isBuiltinConstant){
+                if(const BuiltinGlobalConstantInfo* c = FindBuiltinGlobalConstant(e.text); c && c->isShaderOnly)
+                    return false;
+            }
+            if(symbols.findShaderGlobal(e.text) != nullptr)
+                return false;
+            if(isSlangOnlyDecl(symbols.findGlobalConstant(e.text)))
+                return false;
+        }
+        if(e.kind == ExprKind::ScopeAccess && !e.scopeChain.empty()){
+            if(isSlangOnlyDecl(symbols.findEnum(e.scopeChain[0])) || isSlangOnlyDecl(symbols.findClass(e.scopeChain[0])))
+                return false;
+        }
+        if(e.kind == ExprKind::Call && e.lhs){
+            if(e.lhs->kind == ExprKind::Identifier){
+                if(e.isBuiltinCall){
+                    const MStringView callee = e.lhs->text;
+                    if(callee != "GpuIndex" && callee != "GpuIndex2" && callee != "GpuIndex3"){
+                        if(const BuiltinFunctionInfo* fnInfo = FindBuiltinFunction(callee); fnInfo && fnInfo->isShaderOnly)
+                            return false;
+                    }
+                }
+                else if(e.isUserCallableCall){
+                    const usize argCount = e.arguments.size();
+                    const MethodDecl* fn = symbols.findFreeFunction(e.lhs->text, &argCount);
+                    if(!fn)
+                        fn = symbols.findFreeFunction(e.lhs->text);
+                    if(isSlangOnlyDecl(fn))
+                        return false;
+                }
+            }
+            else if(e.lhs->kind == ExprKind::MemberAccess && e.lhs->lhs && e.lhs->lhs->cachedTypeRef){
+                const TypeRef* unwrapped = symbols.unwrapTypeAlias(e.lhs->lhs->cachedTypeRef);
+                const MStringView recvBase = symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : e.lhs->lhs->cachedTypeRef->name);
+                if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, e.lhs->text); recvInfo && recvInfo->isShaderOnly)
+                    return false;
+                if(const ClassDecl* cls = symbols.findClass(recvBase)){
+                    const usize argCount = e.arguments.size();
+                    if(isSlangOnlyDecl(symbols.findClassMethod(*cls, e.lhs->text, &argCount)))
+                        return false;
+                }
+            }
+        }
+        if(e.targetType && !typeRefCpuOk(typeRefCpuOk, *e.targetType, 0u))
+            return false;
+        if(e.lhs && !self(self, stmtCheck, *e.lhs))
+            return false;
+        if(e.rhs && !self(self, stmtCheck, *e.rhs))
+            return false;
+        for(const Expr* arg : e.arguments){
+            if(arg && !self(self, stmtCheck, *arg))
+                return false;
+        }
+        return true;
+    };
+
+    auto stmtCpuOk = [&](const auto& self, const Stmt& s)noexcept -> b8{
+        if(s.loopHint != LoopHintKind::None || s.branchHint != BranchHintKind::None || s.kind == StmtKind::Discard || s.kind == StmtKind::GpuFor)
+            return false;
+        if(s.varType && !typeRefCpuOk(typeRefCpuOk, *s.varType, 0u))
+            return false;
+        if(s.initStmt && !self(self, *s.initStmt))
+            return false;
+        if(s.condition && !exprCpuOk(exprCpuOk, self, *s.condition))
+            return false;
+        if(s.stepExpr && !exprCpuOk(exprCpuOk, self, *s.stepExpr))
+            return false;
+        if(s.expr && !exprCpuOk(exprCpuOk, self, *s.expr))
+            return false;
+        for(const Expr* a : s.arguments){
+            if(a && !exprCpuOk(exprCpuOk, self, *a))
+                return false;
+        }
+        for(const Stmt* sub : s.statements){
+            if(sub && !self(self, *sub))
+                return false;
+        }
+        for(const Stmt* sub : s.elseStatements){
+            if(sub && !self(self, *sub))
+                return false;
+        }
+        for(const SwitchCase& sc : s.switchCases){
+            if(sc.matchExpr && !exprCpuOk(exprCpuOk, self, *sc.matchExpr))
+                return false;
+            for(const Stmt* sub : sc.statements){
+                if(sub && !self(self, *sub))
+                    return false;
+            }
+        }
+        return true;
+    };
+
+    for(const Stmt* s : kernel.body){
+        if(s && !stmtCpuOk(stmtCpuOk, *s))
+            return false;
+    }
+    return true;
 }
 
 

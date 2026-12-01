@@ -26,8 +26,12 @@ public:
 
 public:
     [[nodiscard]] const SymbolTable& symbols()const noexcept{ return m_symbols; }
+    void setDefaultNamespace(const MStringView ns)const noexcept{ m_defaultNamespace = ns; }
     [[nodiscard]] static b8 HasExplicitDefaultCtor(const ClassDecl& decl)noexcept;
     [[nodiscard]] static b8 HasSynthesizedDefaultCtor(const ClassDecl& decl)noexcept;
+
+    void appendGpuHandleMangledSuffix(MString& out, const TypeRef& elemType)const;
+    void emitGpuHandleType(MString& out, GpuHandleKind kind, ParamPassingMode::Enum mode, const TypeRef* elemType, MStringView qualifyNamespace = {})const;
 
     void emitCleanNumericLiteral(MString& out, MStringView text)const;
     void emitConstantText(MString& out, MStringView text, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
@@ -43,6 +47,7 @@ public:
 
 private:
     const SymbolTable& m_symbols;
+    mutable MStringView m_defaultNamespace;
 };
 
 

@@ -15,6 +15,7 @@
 #include "lambda_capture_analyzer.h"
 #include "last_use_move_analyzer.h"
 #include "type_layout_analyzer.h"
+#include "../shader_metadata.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -241,7 +242,8 @@ public:
                         scanExpr(*expr.lhs, false);
                 }
                 else{
-                    scanExpr(*expr.lhs, false);
+                    const b8 isMutMemberCall = (expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->text == "store");
+                    scanExpr(*expr.lhs, isMutMemberCall);
                 }
             }
             for(usize ai = 0u; ai < expr.arguments.size(); ++ai){
@@ -304,38 +306,6 @@ private:
     MVector<GpuForCaptureInfo>& m_captures;
     MVector<MStringView> m_localNames;
 };
-
-void AppendUnsignedDec(MString& out, u32 val){
-    char buf[16];
-    usize len = 0u;
-    do{
-        buf[len++] = static_cast<char>('0' + (val % 10u));
-        val /= 10u;
-    }while(val > 0u);
-    while(len > 0u)
-        out.push_back(buf[--len]);
-}
-
-[[nodiscard]] MString BuildGpuForKernelName(MetaArena& arena, const ClassDecl* ownerClass, const MethodDecl& method, const SourceSpan span, const u32 seq){
-    MString out(arena);
-    out.reserve(64u);
-    out.append("GpuFor_");
-    if(ownerClass && !ownerClass->name.empty()){
-        out.append(ownerClass->name.data(), ownerClass->name.size());
-        out.push_back('_');
-    }
-    if(!method.name.empty())
-        out.append(method.name.data(), method.name.size());
-    else
-        out.append("Fn");
-    out.append("_L");
-    AppendUnsignedDec(out, span.line);
-    out.append("_C");
-    AppendUnsignedDec(out, span.column);
-    out.push_back('_');
-    AppendUnsignedDec(out, seq);
-    return out;
-}
 
 
 };
@@ -967,7 +937,13 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         gpuScope.push_back(idxVar);
 
         MethodDecl* kernel = AllocateAstNode<MethodDecl>(m_arena);
-        const MString kernelNameStr = __hidden_adhd_adhd_stmt::BuildGpuForKernelName(m_arena, ownerClass, method, stmt.span, m_gpuForCounter++);
+        const MString kernelNameStr = ShaderMetadataExtractor::FormatGpuForKernelName(
+            m_arena,
+            ownerClass ? ownerClass->name : MStringView{},
+            method.name,
+            stmt.span,
+            m_gpuForCounter++
+        );
         kernel->name = InternArenaString(m_arena, MStringView(kernelNameStr.data(), kernelNameStr.size()));
         kernel->span = stmt.span;
         kernel->hasBody = true;
@@ -1000,10 +976,11 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             }
 
             ParamPassingMode::Enum capMode = ParamPassingMode::In;
-            if(capBase == "GpuSpan"){
+            const GpuHandleKind capHandleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(capBase);
+            if(BuiltinTypeSemantics::IsGpuWritableHandleKind(capHandleKind)){
                 if(cap.mutated){
                     if(cap.outerVar->isConst || cap.outerVar->mode == ParamPassingMode::In){
-                        reportError(errors, stmt.span, "cannot mutate read-only 'GpuSpan<T>' inside 'gpu_for'");
+                        reportError(errors, stmt.span, "cannot mutate read-only GPU buffer or texture inside 'gpu_for'");
                         ok = false;
                     }
                     else{
@@ -1012,7 +989,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 }
             }
             else if(cap.mutated){
-                reportError(errors, stmt.span, "'gpu_for' cannot mutate captured CPU variable; write results to a 'GpuSpan<T>'");
+                reportError(errors, stmt.span, "'gpu_for' cannot mutate captured CPU variable; write results to a mutable 'GpuSpan<T>', 'GpuBuffer<T>', or 'GpuRWTexture*<T>'");
                 ok = false;
             }
 

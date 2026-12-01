@@ -40,6 +40,18 @@ namespace SpecialBuiltinTypeKind{
     };
 };
 
+enum class GpuHandleKind : u8{
+    None,
+    Span,
+    Buffer,
+    Constant,
+    Texture2D,
+    RWTexture2D,
+    Texture3D,
+    RWTexture3D,
+    Sampler,
+};
+
 struct SpecialBuiltinTypeInfo{
     SpecialBuiltinTypeKind::Enum kind;
     MStringView adhdName;
@@ -221,6 +233,37 @@ public:
 
     [[nodiscard]] static b8 IsReservedPrimitiveOrContainerTypeName(MStringView name)noexcept;
     [[nodiscard]] static b8 IsBuiltinTypeName(MStringView name)noexcept;
+
+    [[nodiscard]] static constexpr GpuHandleKind ClassifyGpuHandleType(const MStringView baseName)noexcept{
+        if(baseName == "GpuSpan") return GpuHandleKind::Span;
+        if(baseName == "GpuBuffer") return GpuHandleKind::Buffer;
+        if(baseName == "GpuConstant") return GpuHandleKind::Constant;
+        if(baseName == "GpuTexture2D") return GpuHandleKind::Texture2D;
+        if(baseName == "GpuRWTexture2D") return GpuHandleKind::RWTexture2D;
+        if(baseName == "GpuTexture3D") return GpuHandleKind::Texture3D;
+        if(baseName == "GpuRWTexture3D") return GpuHandleKind::RWTexture3D;
+        if(baseName == "GpuSampler") return GpuHandleKind::Sampler;
+        return GpuHandleKind::None;
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuHandleType(const MStringView baseName)noexcept{
+        return ClassifyGpuHandleType(baseName) != GpuHandleKind::None;
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuWritableHandleKind(const GpuHandleKind kind)noexcept{
+        return kind == GpuHandleKind::Span
+            || kind == GpuHandleKind::Buffer
+            || kind == GpuHandleKind::RWTexture2D
+            || kind == GpuHandleKind::RWTexture3D;
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuIndexableHandleKind(const GpuHandleKind kind)noexcept{
+        return IsGpuWritableHandleKind(kind);
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuHandleCpuBufferCompatible(const GpuHandleKind kind)noexcept{
+        return kind == GpuHandleKind::Span || kind == GpuHandleKind::Buffer;
+    }
 };
 
 

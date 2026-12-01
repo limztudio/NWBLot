@@ -226,7 +226,8 @@ struct Expr{
     const TypeRef* wrapInFuncType = nullptr;
     const MethodDecl* resolvedGpuKernel = nullptr;
     b8 isGpuDispatchCall = false;
-    b8 isGpuSpanIndex = false;
+    b8 isGpuRunCpuCall = false;
+    b8 isGpuHandleIndex = false;
     b8 semanticChecked = false;
     mutable b8 hasCachedTypeRef = false;
     mutable const TypeRef* cachedTypeRef = nullptr;

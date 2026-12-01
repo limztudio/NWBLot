@@ -11,6 +11,20 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct GpuSlotHandle{
+    u32 slot = 0xffffffffu;
+
+
+    constexpr GpuSlotHandle()noexcept = default;
+    constexpr GpuSlotHandle(const u32 inSlot)noexcept
+        : slot(inSlot)
+    {}
+
+
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return slot != 0xffffffffu; }
+};
+
+
 template<typename T>
 struct GpuSpan{
     u32 slot = 0xffffffffu;
@@ -29,6 +43,84 @@ struct GpuSpan{
     [[nodiscard]] constexpr u32 size()const noexcept{ return count; }
     [[nodiscard]] constexpr b8 empty()const noexcept{ return count == 0u; }
     [[nodiscard]] constexpr b8 valid()const noexcept{ return slot != 0xffffffffu; }
+};
+
+
+template<typename T>
+struct GpuBuffer : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+template<typename T>
+struct GpuConstant : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+template<typename T>
+struct GpuTexture2D : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+template<typename T>
+struct GpuRWTexture2D : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+template<typename T>
+struct GpuTexture3D : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+template<typename T>
+struct GpuRWTexture3D : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+struct GpuSampler : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+enum class GpuResourceKind : u8{
+    Buffer,
+    ConstantBuffer,
+    Texture2D,
+    RWTexture2D,
+    Texture3D,
+    RWTexture3D,
+    Sampler,
+};
+
+enum class GpuResourceAccess : u8{
+    Read,
+    ReadWrite,
+};
+
+struct GpuResourceBinding{
+    u32 slot = 0xffffffffu;
+    GpuResourceKind kind = GpuResourceKind::Buffer;
+    GpuResourceAccess access = GpuResourceAccess::Read;
+};
+
+template<usize N>
+struct GpuResourceBindings{
+    static constexpr usize s_Count = N;
+    GpuResourceBinding entries[N > 0u ? N : 1u]{};
+
+
+    [[nodiscard]] constexpr usize size()const noexcept{ return N; }
+    [[nodiscard]] constexpr const GpuResourceBinding* data()const noexcept{ return entries; }
+    [[nodiscard]] constexpr GpuResourceBinding* data()noexcept{ return entries; }
+    [[nodiscard]] constexpr const GpuResourceBinding* begin()const noexcept{ return entries; }
+    [[nodiscard]] constexpr const GpuResourceBinding* end()const noexcept{ return entries + N; }
+    [[nodiscard]] constexpr const GpuResourceBinding& operator[](const usize idx)const noexcept{ return entries[idx]; }
+    [[nodiscard]] constexpr GpuResourceBinding& operator[](const usize idx)noexcept{ return entries[idx]; }
 };
 
 

@@ -58,6 +58,7 @@ namespace Compiler{
 struct CompileOptions{
     MStringView source;
     MStringView virtualFilePath;
+    MStringView shaderVirtualFilePath;
     IIncludeResolver* includeResolver = nullptr;
     MStringView customNamespace;
     Span<const MString> macroDefinitions;

@@ -11,6 +11,7 @@
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 #include <core/metascript/adhd/ast/operator_semantics.h>
 #include <core/metascript/adhd/sema/asset_type_analyzer.h>
+#include <core/metascript/adhd/sema/gpu_partition_analyzer.h>
 #include <core/metascript/adhd/sema/type_layout_analyzer.h>
 
 
@@ -434,6 +435,12 @@ MString SourceEmitter::emitSource(const TranslationUnit& unit, const MStringView
 
         emitOutOfClassCallable(out, nullptr, *fn, true, false, false);
     }
+    for(const MethodDecl* fn : unit.freeFunctions){
+        if(!fn || fn->isImported || fn->isExtern || !fn->isGpuKernel || !GpuPartitionAnalyzer::SupportsCpuKernelRun(*fn, m_symbols))
+            continue;
+
+        emitGpuKernelCpuRunner(out, *fn);
+    }
     for(const AssetRegistration& registration : unit.assetRegistrations){
         const TypeRef* registrar = m_symbols.unwrapTypeAlias(registration.registrar);
         const b8 cookOnly = registrar && (registrar->name == ContractSemantics::s_FamilyCookRegistrationType || registrar->name == ContractSemantics::s_CompositeRootRegistrationType || registrar->name == ContractSemantics::s_NonStandaloneAssetRegistrationType);
@@ -464,6 +471,86 @@ MString SourceEmitter::emitSource(const TranslationUnit& unit, const MStringView
 
     out.append("////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////\r\n\r\n");
     return out;
+}
+
+void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, const b8 isDefinition)const{
+    const u8 dim = kernel.gpuKernelDim >= 1u && kernel.gpuKernelDim <= 3u ? kernel.gpuKernelDim : 1u;
+    if(isDefinition){
+        out.append("void ").append(kernel.name).append("GpuKernel::RunCpu(const ::u32 countX");
+    }
+    else{
+        out.append("    static void RunCpu(const ::u32 countX");
+    }
+    if(dim >= 2u)
+        out.append(", const ::u32 countY");
+    if(dim >= 3u)
+        out.append(", const ::u32 countZ");
+    for(const ParamDecl& p : kernel.params){
+        if(!p.type)
+            continue;
+        out.append(", ");
+        const TypeRef* pUnwrapped = m_symbols.unwrapTypeAlias(p.type);
+        const TypeRef& pEff = pUnwrapped ? *pUnwrapped : *p.type;
+        const MStringView pBase = m_symbols.resolveBaseTypeName(pEff.name);
+        const GpuHandleKind pHk = BuiltinTypeSemantics::ClassifyGpuHandleType(pBase);
+        if(BuiltinTypeSemantics::IsGpuHandleCpuBufferCompatible(pHk) && pEff.templateArgs.size() == 1u && pEff.templateArgs[0].type){
+            out.append("const ::Span<");
+            if(p.mode != ParamPassingMode::Mut)
+                out.append("const ");
+            m_typeEmitter.emitTypeCpp(out, *pEff.templateArgs[0].type);
+            out.append("> ");
+            out.append(p.name.data(), p.name.size());
+        }
+        else{
+            m_typeEmitter.emitParamTypeCpp(out, p.mode, *p.type, true, false);
+            out.push_back(' ');
+            out.append(p.name.data(), p.name.size());
+        }
+    }
+    out.append(isDefinition ? "){\r\n" : ");\r\n");
+}
+
+void SourceEmitter::emitGpuKernelCpuRunner(MString& out, const MethodDecl& kernel)const{
+    const u8 dim = kernel.gpuKernelDim >= 1u && kernel.gpuKernelDim <= 3u ? kernel.gpuKernelDim : 1u;
+    const ClassDecl* prevOwnerClass = m_activeOwnerClass;
+    const b8 prevOwnerNeedsArena = m_activeOwnerNeedsArena;
+    const b8 prevInGpuCpuRunner = m_inGpuCpuRunner;
+    m_activeOwnerClass = nullptr;
+    m_activeOwnerNeedsArena = false;
+
+    emitGpuKernelCpuRunnerSignature(out, kernel, true);
+    emitUnusedParamSuppressions(out, kernel.params, kernel.body, 1u);
+    out.append("    if(countX == 0u");
+    if(dim >= 2u)
+        out.append(" || countY == 0u");
+    if(dim >= 3u)
+        out.append(" || countZ == 0u");
+    out.append(")\r\n        return;\r\n");
+
+    u32 indent = 1u;
+    if(dim >= 3u){
+        emitIndent(out, indent++);
+        out.append("for(::u32 __adhd_tid_z = 0u; __adhd_tid_z < countZ; ++__adhd_tid_z)\r\n");
+    }
+    if(dim >= 2u){
+        emitIndent(out, indent++);
+        out.append("for(::u32 __adhd_tid_y = 0u; __adhd_tid_y < countY; ++__adhd_tid_y)\r\n");
+    }
+    emitIndent(out, indent++);
+    out.append("for(::u32 __adhd_tid_x = 0u; __adhd_tid_x < countX; ++__adhd_tid_x){\r\n");
+    emitIndent(out, indent);
+    out.append("[&]() -> void {\r\n");
+    m_inGpuCpuRunner = true;
+    emitStatementList(out, kernel.body, indent + 1u);
+    m_inGpuCpuRunner = prevInGpuCpuRunner;
+    emitIndent(out, indent);
+    out.append("}();\r\n");
+    --indent;
+    emitIndent(out, indent);
+    out.append("}\r\n}\r\n\r\n");
+
+    m_activeOwnerClass = prevOwnerClass;
+    m_activeOwnerNeedsArena = prevOwnerNeedsArena;
 }
 
 void SourceEmitter::emitOutOfClassCallable(MString& out, const ClassDecl* ownerClass, const MethodDecl& callable, const b8 emitBody, const b8 emitInlineKeyword, const b8 includeTemplateDefaults)const{

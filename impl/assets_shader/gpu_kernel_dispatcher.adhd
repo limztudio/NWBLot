@@ -1,0 +1,313 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/loader.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuResourceKind")]
+extern enum GpuResourceKind : u8{
+    Buffer,
+    ConstantBuffer,
+    Texture2D,
+    RWTexture2D,
+    Texture3D,
+    RWTexture3D,
+    Sampler
+};
+
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuResourceAccess")]
+extern enum GpuResourceAccess : u8{
+    Read,
+    ReadWrite
+};
+
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuResourceBinding")]
+extern class GpuResourceBinding{
+    u32 slot;
+    GpuResourceKind kind;
+    GpuResourceAccess access;
+};
+
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuResourceBindings")]
+extern class GpuResourceBindings<const usize N>{
+    usize size(...)const;
+    in GpuResourceBinding operator[](in usize idx)const;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_GpuKernelDispatcherOwnerName = "GpuKernelDispatcher";
+const StringView s_GpuKernelDefaultVariantName = "default";
+const Name s_GpuKernelSpillBufferDebugName = "AdhdGpuKernelSpillBuffer";
+const u32 s_GpuKernelPushConstantBytes = 128u;
+const usize s_GpuKernelInitialSpillBytes = 65536u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuParamsSpillHandle{
+    public u32 slot = 0xffffffffu;
+    public u32 byteOffset = 0u;
+}
+
+
+class GpuKernelPipelineCache : NoCopy{
+    private mut GraphicsRuntime m_graphics;
+    private BindingLayoutHandle m_computePushLayout;
+    private HashMap<Name, ComputePipelineHandle> m_pipelines;
+
+    public GpuKernelPipelineCache(mut GraphicsRuntime graphics){
+        this.m_graphics = graphics;
+    }
+
+    public void reset(){
+        this.m_pipelines.clear();
+        this.m_computePushLayout.reset();
+    }
+
+    public b8 ensureBindingLayout(){
+        if(this.m_computePushLayout.valid())
+            return true;
+
+        mut Device device = this.m_graphics.getDevice();
+        BindingLayoutDesc desc;
+        desc.setVisibility(ShaderTypeMask::Compute);
+        desc.addItem(BindingLayoutItemPushConstants(0u, s_GpuKernelPushConstantBytes));
+        const Expected<BindingLayoutHandle> layoutResult = device.createBindingLayout(desc);
+        if(!layoutResult.has_value()){
+            this.m_computePushLayout.reset();
+            return false;
+        }
+        this.m_computePushLayout = layoutResult.value();
+        return true;
+    }
+
+    private Optional<ComputePipelineHandle> findPipelineByName(in Name key)const{
+        if(!this.m_pipelines.contains(key))
+            return Optional<ComputePipelineHandle>();
+        in ComputePipelineHandle cached = this.m_pipelines.at(key);
+        if(!cached.valid())
+            return Optional<ComputePipelineHandle>();
+        return Optional<ComputePipelineHandle>(cached);
+    }
+
+    public Optional<ComputePipelineHandle> findPipeline(in StringView shaderAssetName)const{
+        const auto keyRes = NameFromText(shaderAssetName);
+        if(!keyRes.has_value())
+            return Optional<ComputePipelineHandle>();
+        return this.findPipelineByName(keyRes.value());
+    }
+
+    public b8 registerPipeline(in StringView shaderAssetName, in ComputePipelineHandle pipeline){
+        if(!pipeline.valid() || shaderAssetName.empty())
+            return false;
+        const auto keyRes = NameFromText(shaderAssetName);
+        if(!keyRes.has_value())
+            return false;
+        this.m_pipelines[keyRes.value()] = pipeline;
+        return true;
+    }
+
+    public Expected<ComputePipelineHandle> acquire<PathResolverT>(
+        in StringView shaderAssetName,
+        in StringView variantName,
+        mut AssetManager assetManager,
+        mut PathResolverT shaderPathResolver
+    ){
+        const auto assetNameRes = NameFromText(shaderAssetName);
+        if(!assetNameRes.has_value())
+            return MakeUnexpected(Failure());
+        const Name assetName = assetNameRes.value();
+
+        const Optional<ComputePipelineHandle> existing = this.findPipelineByName(assetName);
+        if(existing.has_value())
+            return existing.value();
+        if(!this.ensureBindingLayout())
+            return MakeUnexpected(Failure());
+
+        mut Device device = this.m_graphics.getDevice();
+        in GpuDescriptorHeap heap = device.getDescriptorHeap();
+        if(!heap.isInitialized())
+            return MakeUnexpected(Failure());
+
+        StringView effectiveVariant = variantName;
+        if(effectiveVariant.empty())
+            effectiveVariant = s_GpuKernelDefaultVariantName;
+        ShaderHandle shader;
+        if(!Load<ComputeShader, PathResolverT>(
+            assetName,
+            effectiveVariant,
+            assetName,
+            s_GpuKernelDispatcherOwnerName,
+            this.m_graphics,
+            assetManager,
+            shaderPathResolver,
+            Optional<Name>(),
+            shader
+        ))
+            return MakeUnexpected(Failure());
+
+        ComputePipelineDesc desc;
+        desc.setComputeShader(shader)
+            .addBindingLayout(this.m_computePushLayout)
+            .addBindingLayout(heap.getResourceLayout())
+            .addBindingLayout(heap.getSamplerLayout())
+        ;
+        if(heap.hasAccelStructLayout())
+            desc.addBindingLayout(heap.getAccelStructLayout());
+
+        const Expected<ComputePipelineHandle> pipelineResult = device.createComputePipeline(desc);
+        if(!pipelineResult.has_value())
+            return MakeUnexpected(Failure());
+
+        this.m_pipelines[assetName] = pipelineResult.value();
+        return pipelineResult.value();
+    }
+
+    public b8 bind(mut CommandList commands, in StringView shaderAssetName)const{
+        const Optional<ComputePipelineHandle> pipelineOpt = this.findPipeline(shaderAssetName);
+        if(!pipelineOpt.has_value())
+            return false;
+        in ComputePipelineHandle pipeline = pipelineOpt.value();
+        ComputeState state;
+        state.setPipeline(pipeline.deref());
+        commands.setComputeState(state);
+        this.m_graphics.getDevice().getDescriptorHeap().bindCompute(commands, pipeline.deref());
+        return true;
+    }
+}
+
+
+class GpuKernelCommandContext : NoCopy{
+    private mut GraphicsRuntime m_graphics;
+    private mut GpuKernelPipelineCache m_pipelineCache;
+    private mut CommandList m_commandList;
+    private BufferHandle m_spillBuffer;
+    private GpuDescriptorHandle m_spillDescriptor;
+    private usize m_spillCapacityBytes = 0u;
+    private usize m_spillOffset = 0u;
+    private Vector<BufferHandle> m_retiredSpillBuffers;
+    private Vector<GpuResourceBinding> m_declaredResources;
+    private b8 m_lastBindOk = false;
+
+    public GpuKernelCommandContext(
+        mut GraphicsRuntime graphics,
+        mut GpuKernelPipelineCache pipelineCache,
+        mut CommandList commandList
+    ){
+        this.m_graphics = graphics;
+        this.m_pipelineCache = pipelineCache;
+        this.m_commandList = commandList;
+    }
+
+    public void resetSpillCursor(){
+        this.m_spillOffset = 0u;
+    }
+
+    public void releaseSpillResources(){
+        if(this.m_spillDescriptor.valid()){
+            this.m_graphics.getDevice().getDescriptorHeap().free(this.m_spillDescriptor);
+            this.m_spillDescriptor = GpuDescriptorHandleInvalid();
+        }
+        this.m_spillBuffer.reset();
+        this.m_spillCapacityBytes = 0u;
+        this.m_spillOffset = 0u;
+        this.m_retiredSpillBuffers.clear();
+        this.m_declaredResources.clear();
+    }
+
+    public b8 lastBindSucceeded()const{
+        return this.m_lastBindOk;
+    }
+
+    public in Vector<GpuResourceBinding> declaredResources()const{
+        return this.m_declaredResources;
+    }
+
+    public void bindKernel(in StringView shaderAssetName){
+        this.m_lastBindOk = this.m_pipelineCache.bind(this.m_commandList, shaderAssetName);
+    }
+
+    public void declareKernelResources<const usize N>(in GpuResourceBindings<N> bindings){
+        this.m_declaredResources.clear();
+        this.m_declaredResources.reserve(N);
+        for(usize i = 0u; i < N; ++i)
+            this.m_declaredResources.push_back(bindings[i]);
+    }
+
+    private b8 ensureSpillCapacity(in usize requiredBytes){
+        if(this.m_spillBuffer.valid() && this.m_spillDescriptor.valid() && this.m_spillOffset + requiredBytes <= this.m_spillCapacityBytes)
+            return true;
+
+        usize nextCapacity = s_GpuKernelInitialSpillBytes;
+        if(this.m_spillCapacityBytes > 0u)
+            nextCapacity = this.m_spillCapacityBytes * 2u;
+        while(nextCapacity < requiredBytes)
+            nextCapacity = nextCapacity * 2u;
+
+        mut Device device = this.m_graphics.getDevice();
+        mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+        if(!heap.isInitialized())
+            return false;
+
+        BufferDesc desc;
+        desc.setByteSize(cast<u64>(nextCapacity))
+            .setStructStride(cast<u32>(size_of<u32>()))
+            .setCanHaveRawViews(true)
+            .setDebugName(s_GpuKernelSpillBufferDebugName)
+            .enableAutomaticStateTracking(ResourceStates::Common)
+            .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+        ;
+        const Expected<BufferHandle> bufferResult = device.createBuffer(desc);
+        if(!bufferResult.has_value())
+            return false;
+
+        BufferHandle newBuffer = bufferResult.value();
+        if(!this.m_spillDescriptor.valid()){
+            const Expected<GpuDescriptorHandle> descRes = heap.allocate(GpuDescriptorClass::StorageBuffer);
+            if(!descRes.has_value())
+                return false;
+            this.m_spillDescriptor = descRes.value();
+        }
+        if(!heap.write(this.m_spillDescriptor, DescriptorWriteItemRawBufferSrv(0u, newBuffer.deref())))
+            return false;
+
+        if(this.m_spillBuffer.valid())
+            this.m_retiredSpillBuffers.push_back(this.m_spillBuffer);
+        this.m_spillBuffer = newBuffer;
+        this.m_spillCapacityBytes = nextCapacity;
+        this.m_spillOffset = 0u;
+        return true;
+    }
+
+    public GpuParamsSpillHandle uploadKernelParams<T>(in T params){
+        GpuParamsSpillHandle handle;
+        const usize bytes = size_of<T>();
+        if(!this.ensureSpillCapacity(bytes))
+            return handle;
+        this.m_commandList.writeBuffer(this.m_spillBuffer.deref(), params, cast<u64>(this.m_spillOffset));
+        handle.slot = this.m_spillDescriptor.slot();
+        handle.byteOffset = cast<u32>(this.m_spillOffset);
+        const usize aligned = (bytes + 15u) & (~cast<usize>(15u));
+        this.m_spillOffset = this.m_spillOffset + aligned;
+        return handle;
+    }
+
+    public void setPushConstants<T>(in T params){
+        this.m_commandList.setPushConstants(params);
+    }
+
+    public void dispatch(in u32 groupX, in u32 groupY, in u32 groupZ){
+        this.m_commandList.dispatch(groupX, groupY, groupZ);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

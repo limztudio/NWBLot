@@ -80,6 +80,8 @@ void HeaderPreambleEmitter::Emit(MString& out, const TranslationUnit& unit, cons
                 appendInclude("<global/gpu_span.h>");
             if(!hasGlobalHdr("<global/simplemath.h>"))
                 appendInclude("<global/simplemath.h>");
+            if(!hasGlobalHdr("<global/span.h>"))
+                appendInclude("<global/span.h>");
         }
         emitPreambleGroup(PreambleHeaderGroup::CoreBase);
         for(const MStringView hdr : unit.requiredGlobalHeaders){

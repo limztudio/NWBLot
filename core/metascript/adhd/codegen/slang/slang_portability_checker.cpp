@@ -5,6 +5,7 @@
 #include "slang_portability_checker.h"
 #include "slang_semantics.h"
 
+#include "../../sema/gpu_partition_analyzer.h"
 #include "../../sema/type_utils.h"
 
 
@@ -23,8 +24,42 @@ namespace __hidden_adhd_slang_portability_checker{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 IsSlangBuiltinReceiverMethod(const MStringView methodName)noexcept{
-    return methodName == "has_value" || methodName == "value" || methodName == "size" || methodName == "empty" || methodName == "valid";
+[[nodiscard]] b8 IsSlangBuiltinReceiverMethod(const MStringView recvBase, const MStringView methodName)noexcept{
+    if(methodName == "has_value"
+        || methodName == "value"
+        || methodName == "size"
+        || methodName == "empty"
+        || methodName == "valid")
+        return true;
+    if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, methodName))
+        return recvInfo->isShaderOnly;
+    return false;
+}
+
+[[nodiscard]] b8 ReportGpuAbiMismatchIfInvalid(
+    const ClassDecl& cls,
+    const SymbolTable& symbols,
+    const GpuDataLayoutKind layoutKind,
+    const SourceSpan span,
+    MetaArena& arena,
+    MVector<ParseError>& errors
+){
+    MString reason(arena);
+    if(GpuPartitionAnalyzer::ValidateGpuStructAbiLayout(cls, symbols, layoutKind, reason))
+        return true;
+    ReportAdhdDiagnostic(arena, errors, span, MStringView(reason.data(), reason.size()));
+    return false;
+}
+
+[[nodiscard]] GpuDataLayoutKind ResolveConstantBufferLayoutKind(const TypeRef& cbType, const SymbolTable& symbols)noexcept{
+    if(cbType.templateArgs.size() >= 2u && cbType.templateArgs[1].type){
+        const MStringView layoutName = symbols.resolveBaseTypeName(cbType.templateArgs[1].type->name);
+        if(layoutName == "ScalarDataLayout")
+            return GpuDataLayoutKind::Scalar;
+        if(layoutName == "Std430DataLayout")
+            return GpuDataLayoutKind::Std430;
+    }
+    return GpuDataLayoutKind::Std140;
 }
 
 [[nodiscard]] b8 IsSlangConstructibleBuiltinType(const MStringView typeName)noexcept{
@@ -105,6 +140,31 @@ b8 SlangPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MV
             continue;
         if(sg->type && !checkTypeRef(*sg->type, {}, {}, errors))
             ok = false;
+        if(sg->type){
+            const TypeRef* sgUnwrapped = m_symbols.unwrapTypeAlias(sg->type);
+            const TypeRef* checkCb = sgUnwrapped;
+            if(checkCb && m_symbols.resolveBaseTypeName(checkCb->name) == "UnboundedArray" && !checkCb->templateArgs.empty() && checkCb->templateArgs[0].type)
+                checkCb = m_symbols.unwrapTypeAlias(checkCb->templateArgs[0].type);
+            if(checkCb && m_symbols.resolveBaseTypeName(checkCb->name) == "ConstantBuffer" && !checkCb->templateArgs.empty() && checkCb->templateArgs[0].type){
+                const TypeRef* innerType = m_symbols.unwrapTypeAlias(checkCb->templateArgs[0].type);
+                const GpuDataLayoutKind cbLayout = __hidden_adhd_slang_portability_checker::ResolveConstantBufferLayoutKind(*checkCb, m_symbols);
+                if(innerType){
+                    if(sg->kind == ShaderGlobalKind::PushConstant){
+                        usize pcSize = 0u;
+                        usize pcAlign = 1u;
+                        if(GpuPartitionAnalyzer::ComputeGpuTypeLayout(*innerType, m_symbols, cbLayout, pcSize, pcAlign) && pcSize > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes){
+                            ReportAdhdDiagnostic(m_arena, errors, sg->span, "'[push_constant]' struct exceeds 128-byte push-constant limit");
+                            ok = false;
+                        }
+                    }
+                    const MStringView innerClsName = m_symbols.resolveBaseTypeName(innerType->name);
+                    if(const ClassDecl* innerCls = m_symbols.findClass(innerClsName)){
+                        if(!__hidden_adhd_slang_portability_checker::ReportGpuAbiMismatchIfInvalid(*innerCls, m_symbols, cbLayout, sg->span, m_arena, errors))
+                            ok = false;
+                    }
+                }
+            }
+        }
     }
 
     for(const InterfaceDecl* ifaceDecl : unit.interfaces){
@@ -256,9 +316,12 @@ b8 SlangPortabilityChecker::checkTypeRef(
         return checkTypeRef(*type.templateArgs[0].type, outerTemplateParams, innerTemplateParams, errors, depth + 1u);
     }
 
-    if(baseName == "GpuSpan"){
+    const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    if(handleKind != GpuHandleKind::None){
+        if(handleKind == GpuHandleKind::Sampler)
+            return true;
         if(type.templateArgs.size() != 1u || !type.templateArgs[0].type){
-            ReportAdhdDiagnostic(m_arena, errors, type.span, "'GpuSpan<T>' requires exactly one element type in Slang output");
+            ReportAdhdDiagnostic(m_arena, errors, type.span, "GPU handle type requires exactly one element type in Slang output");
             return false;
         }
         return checkTypeRef(*type.templateArgs[0].type, outerTemplateParams, innerTemplateParams, errors, depth + 1u);
@@ -421,6 +484,28 @@ b8 SlangPortabilityChecker::checkCallable(
         }
         if(param.type && !checkTypeRef(*param.type, outerTemplateParams, method.templateParams, errors))
             ok = false;
+        if(param.type && (method.isGpuKernel || (ownerClass && ownerClass->isGpuPipeline && method.access == AccessSpecifier::Public))){
+            const TypeRef* pUnwrapped = m_symbols.unwrapTypeAlias(param.type);
+            const TypeRef& pEff = pUnwrapped ? *pUnwrapped : *param.type;
+            const MStringView pBase = m_symbols.resolveBaseTypeName(pEff.name);
+            const GpuHandleKind pHk = BuiltinTypeSemantics::ClassifyGpuHandleType(pBase);
+            const ClassDecl* abiCls = nullptr;
+            GpuDataLayoutKind abiLayout = GpuDataLayoutKind::Scalar;
+            if((pHk == GpuHandleKind::Span || pHk == GpuHandleKind::Buffer || pHk == GpuHandleKind::Constant)
+                && pEff.templateArgs.size() == 1u && pEff.templateArgs[0].type){
+                const TypeRef* inner = m_symbols.unwrapTypeAlias(pEff.templateArgs[0].type);
+                const MStringView innerBase = m_symbols.resolveBaseTypeName(inner ? inner->name : pEff.templateArgs[0].type->name);
+                abiCls = m_symbols.findClass(innerBase);
+                abiLayout = (pHk == GpuHandleKind::Constant) ? GpuDataLayoutKind::Std140 : GpuDataLayoutKind::Scalar;
+            }
+            else if(pHk == GpuHandleKind::None){
+                abiCls = m_symbols.findClass(pBase);
+            }
+            if(abiCls){
+                if(!__hidden_adhd_slang_portability_checker::ReportGpuAbiMismatchIfInvalid(*abiCls, m_symbols, abiLayout, param.span, m_arena, errors))
+                    ok = false;
+            }
+        }
     }
 
     if(method.hasBody){
@@ -592,6 +677,10 @@ b8 SlangPortabilityChecker::checkExpr(
         ReportAdhdDiagnostic(m_arena, errors, expr.span, "'GpuDispatch' cannot be called from GPU/Slang code");
         return false;
     }
+    if(expr.isGpuRunCpuCall){
+        ReportAdhdDiagnostic(m_arena, errors, expr.span, "'GpuRunCpu' cannot be called from GPU/Slang code");
+        return false;
+    }
 
     b8 ok = true;
     switch(expr.kind){
@@ -704,13 +793,16 @@ b8 SlangPortabilityChecker::checkExpr(
                 }
             }
             else if(expr.lhs->kind == ExprKind::MemberAccess){
-                if(expr.isBuiltinCall && !__hidden_adhd_slang_portability_checker::IsSlangBuiltinReceiverMethod(expr.lhs->text)){
+                MStringView recvBase;
+                if(expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
+                    const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(expr.lhs->lhs->cachedTypeRef);
+                    recvBase = m_symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : expr.lhs->lhs->cachedTypeRef->name);
+                }
+                if(expr.isBuiltinCall && !__hidden_adhd_slang_portability_checker::IsSlangBuiltinReceiverMethod(recvBase, expr.lhs->text)){
                     ReportAdhdDiagnostic(m_arena, errors, expr.span, "builtin member call is not portable to Slang output");
                     ok = false;
                 }
-                else if(!expr.isBuiltinCall && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
-                    const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(expr.lhs->lhs->cachedTypeRef);
-                    const MStringView recvBase = m_symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : expr.lhs->lhs->cachedTypeRef->name);
+                else if(!expr.isBuiltinCall && !recvBase.empty()){
                     const usize argCount = expr.arguments.size();
                     if(const ClassDecl* cls = m_symbols.findClass(recvBase); cls && cls->isExtern){
                         const MethodDecl* m = m_symbols.findClassMethod(*cls, expr.lhs->text, &argCount);

@@ -205,6 +205,10 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
     const MString derivedNamespace = options.customNamespace.empty() ? DeriveNamespaceFromPath(options.virtualFilePath, arena) : MString(arena);
     const MStringView rawNamespacePath = options.customNamespace.empty() ? MStringView(derivedNamespace.data(), derivedNamespace.size()) : options.customNamespace;
     const MStringView namespacePath = InternArenaString(arena, rawNamespacePath);
+    outResult.unit.shaderVirtualFilePath = InternArenaString(
+        arena,
+        options.shaderVirtualFilePath.empty() ? options.virtualFilePath : options.shaderVirtualFilePath
+    );
     outResult.unit.cppNamespace = namespacePath;
 
     TypeChecker typeChecker(arena, outResult.symbols);

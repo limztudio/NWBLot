@@ -436,7 +436,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
         const MStringView lhsBaseType = expr.lhs
             ? inferExprBaseType(ownerClass, &method, *expr.lhs, scope, &containerTypeRef)
             : MStringView{};
-        expr.isGpuSpanIndex = (lhsBaseType == "GpuSpan");
+        expr.isGpuHandleIndex = BuiltinTypeSemantics::IsGpuIndexableHandleKind(BuiltinTypeSemantics::ClassifyGpuHandleType(lhsBaseType));
         const BuiltinGenericTypeInfo* genericInfo = m_symbols.hasTypeSymbol(lhsBaseType) ? nullptr : FindBuiltinGenericType(lhsBaseType);
         const BuiltinReceiverMethodInfo* builtinOpIdx = m_symbols.hasTypeSymbol(lhsBaseType) ? nullptr : FindBuiltinReceiverMethod(lhsBaseType, OperatorSemantics::s_SubscriptSymbol);
         if(builtinOpIdx)

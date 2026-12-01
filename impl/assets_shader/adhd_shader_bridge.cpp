@@ -290,7 +290,7 @@ b8 ExtractAdhdShaderMetadataViews(
     if(extracted.empty()){
         outErrorMessage.assign("ADHD shader source '");
         outErrorMessage.append(sourceGeneric.data(), sourceGeneric.size());
-        outErrorMessage.append("' declares no [shader(...)] entrypoints");
+        outErrorMessage.append("' declares no [shader(...)], [gpu_kernel], [gpu_pipeline], or gpu_for entrypoints");
         return false;
     }
 
@@ -412,6 +412,27 @@ b8 CompileAdhdShaderToSlang(
         if((fn->deducedShaderCapabilityMask & Adhd::ShaderCapabilityBit::SpvRayQueryKHR) != 0u){
             outUsesRayQuery = true;
             break;
+        }
+    }
+    if(!outUsesRayQuery && !entryPoint.empty()){
+        const MStringView epView(entryPoint.data(), entryPoint.size());
+        for(const Adhd::ClassDecl* cls : result.unit.classes){
+            if(!cls || cls->isImported || cls->isExtern || !cls->isGpuPipeline)
+                continue;
+            const usize clsLen = cls->name.size();
+            if(epView.size() <= clsLen + 1u || epView[clsLen] != '_' || epView.substr(0u, clsLen) != cls->name)
+                continue;
+            const MStringView stageName = epView.substr(clsLen + 1u);
+            for(const Adhd::MethodDecl* m : cls->methods){
+                if(!m || m->access != Adhd::AccessSpecifier::Public || m->isConstructor || m->isDestructor || m->isOperator || !m->hasBody)
+                    continue;
+                if(m->name == stageName && (m->deducedShaderCapabilityMask & Adhd::ShaderCapabilityBit::SpvRayQueryKHR) != 0u){
+                    outUsesRayQuery = true;
+                    break;
+                }
+            }
+            if(outUsesRayQuery)
+                break;
         }
     }
 

@@ -45,6 +45,20 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
         : nullptr;
     if(expr.isBuiltinCall && expr.lhs && (expr.lhs->kind == ExprKind::Identifier || scopedFn != nullptr)){
         const MStringView callee = (expr.lhs->kind == ExprKind::Identifier) ? expr.lhs->text : scopedFn->adhdName;
+        if(m_emitter.m_inGpuCpuRunner && expr.arguments.empty()){
+            if(callee == "GpuIndex"){
+                out.append("__adhd_tid_x");
+                return true;
+            }
+            if(callee == "GpuIndex2"){
+                out.append("::UInt2U(__adhd_tid_x, __adhd_tid_y)");
+                return true;
+            }
+            if(callee == "GpuIndex3"){
+                out.append("::UInt3U(__adhd_tid_x, __adhd_tid_y, __adhd_tid_z)");
+                return true;
+            }
+        }
         if(m_emitter.tryEmitSimdRegisterCall(out, callee, expr))
             return true;
         const MStringView arg0RegType = (!expr.arguments.empty() && expr.arguments[0]) ? expr.arguments[0]->resolvedSimdType : MStringView{};

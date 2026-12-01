@@ -173,6 +173,18 @@ function(nwb_target_adhd_sources target_name)
 
     _nwb_expand_unique_file_patterns(adhd_sources ${ADHD_SOURCES})
     _nwb_expand_unique_file_patterns(adhd_shaders ${ADHD_SHADERS})
+    foreach(_adhd_src IN LISTS adhd_sources)
+        get_filename_component(_adhd_src_abs "${_adhd_src}" ABSOLUTE)
+        file(STRINGS "${_adhd_src_abs}" _nwb_unified_shader_hits LIMIT_COUNT 1
+            REGEX "^[ \t]*(\\[[^]\"]*(gpu_kernel|gpu_pipeline)|gpu_for[ \t]*[\\(\\[])"
+        )
+        if(_nwb_unified_shader_hits)
+            list(APPEND adhd_shaders "${_adhd_src}")
+        endif()
+    endforeach()
+    if(adhd_shaders)
+        list(REMOVE_DUPLICATES adhd_shaders)
+    endif()
 
     set(out_root "${CMAKE_BINARY_DIR}/adhd_gen/${target_name}")
     file(MAKE_DIRECTORY "${out_root}")

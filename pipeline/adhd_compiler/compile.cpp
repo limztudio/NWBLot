@@ -96,11 +96,12 @@ public:
     return resolved;
 }
 
-[[nodiscard]] static Core::Metascript::MString DeriveVirtualCompilePath(
+[[nodiscard]] static Core::Metascript::MString DeriveRelativeCompilePath(
     const Path<Core::Metascript::MetaArena>& inputPath,
     const Path<Core::Metascript::MetaArena>& resolvedInputPath,
     const Core::Metascript::MStringView rawInputView,
     const Span<const ResolvedIncludeDirectory> includeDirs,
+    const b8 preferLongest,
     Core::Metascript::MetaArena& arena
 ){
     using namespace Core::Metascript;
@@ -114,7 +115,9 @@ public:
     const auto considerCandidate = [&](const MStringView candidateRelView)noexcept{
         if(candidateRelView.empty())
             return;
-        if(bestRelView.empty() || candidateRelView.size() < bestRelView.size())
+        const b8 better = bestRelView.empty()
+            || (preferLongest ? (candidateRelView.size() > bestRelView.size()) : (candidateRelView.size() < bestRelView.size()));
+        if(better)
             bestRelView = candidateRelView;
     };
     const auto tryPrefixMatch = [&](const MStringView fullView, MStringView dirGeneric)noexcept{
@@ -162,6 +165,26 @@ public:
     if(!bestRelView.empty())
         return MString(bestRelView, arena);
     return MString(rawInputView, arena);
+}
+
+[[nodiscard]] static Core::Metascript::MString DeriveVirtualCompilePath(
+    const Path<Core::Metascript::MetaArena>& inputPath,
+    const Path<Core::Metascript::MetaArena>& resolvedInputPath,
+    const Core::Metascript::MStringView rawInputView,
+    const Span<const ResolvedIncludeDirectory> includeDirs,
+    Core::Metascript::MetaArena& arena
+){
+    return DeriveRelativeCompilePath(inputPath, resolvedInputPath, rawInputView, includeDirs, false, arena);
+}
+
+[[nodiscard]] static Core::Metascript::MString DeriveShaderVirtualPath(
+    const Path<Core::Metascript::MetaArena>& inputPath,
+    const Path<Core::Metascript::MetaArena>& resolvedInputPath,
+    const Core::Metascript::MStringView rawInputView,
+    const Span<const ResolvedIncludeDirectory> includeDirs,
+    Core::Metascript::MetaArena& arena
+){
+    return DeriveRelativeCompilePath(inputPath, resolvedInputPath, rawInputView, includeDirs, true, arena);
 }
 
 
@@ -931,6 +954,7 @@ inline void CopyExtractedShaderEntry(
         resolverErrors
     );
     const MString virtualPath = DeriveVirtualCompilePath(inputPath, resolvedInputPath, inputView, resolvedIncludeDirs, fileArena);
+    const MString shaderVirtualPath = DeriveShaderVirtualPath(inputPath, resolvedInputPath, inputView, resolvedIncludeDirs, fileArena);
 
     MVector<MString> cppIncludeDirs(fileArena);
     cppIncludeDirs.reserve(options.cppIncludeDirectories.size() + 1u);
@@ -949,6 +973,7 @@ inline void CopyExtractedShaderEntry(
     Adhd::Compiler::CompileOptions compileOpts;
     compileOpts.source = sourceContent;
     compileOpts.virtualFilePath = virtualPath;
+    compileOpts.shaderVirtualFilePath = shaderVirtualPath;
     compileOpts.includeResolver = &resolver;
     compileOpts.customNamespace = options.customNamespace;
     compileOpts.cppHeaders = options.cppHeaders;
@@ -1115,7 +1140,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                     NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to read input file '{}'"), ConvertString(inputView));
                     return false;
                 }
-                const MString virtualPath = __hidden_compile::DeriveVirtualCompilePath(inputPath, inputPaths[inputIndex], inputView, resolvedIncludeDirs, arena);
+                const MString virtualPath = __hidden_compile::DeriveShaderVirtualPath(inputPath, inputPaths[inputIndex], inputView, resolvedIncludeDirs, arena);
 
                 MVector<Adhd::ExtractedShaderEntry> fileEntries(arena);
                 MVector<ParseError> extractErrors(arena);
@@ -1131,7 +1156,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                     return false;
                 }
                 if(fileEntries.empty()){
-                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: shader source '{}' declares no [shader(...)] entrypoints"), ConvertString(inputView));
+                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: shader source '{}' declares no [shader(...)], [gpu_kernel], [gpu_pipeline], or gpu_for entrypoints"), ConvertString(inputView));
                     return false;
                 }
                 for(Adhd::ExtractedShaderEntry& entry : fileEntries)
@@ -1166,7 +1191,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                     }
 
                     const Path<MetaArena> resolvedInput(fileArena, inputPaths[inputIndex].native());
-                    const MString virtualPath = __hidden_compile::DeriveVirtualCompilePath(inputPath, resolvedInput, inputView, resolvedIncludeDirs, fileArena);
+                    const MString virtualPath = __hidden_compile::DeriveShaderVirtualPath(inputPath, resolvedInput, inputView, resolvedIncludeDirs, fileArena);
                     MVector<Adhd::ExtractedShaderEntry> fileEntries(fileArena);
                     MVector<ParseError> extractErrors(fileArena);
                     const b8 ok = Adhd::ShaderMetadataExtractor::ExtractFromSource(

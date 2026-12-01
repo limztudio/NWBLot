@@ -71,6 +71,17 @@ NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("RWTexture3D",      "Load",          "", 
 NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("RWTexture3D",      "Store",         "void", false, true)
 NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("RWTexture3D",      "GetDimensions", "void", false, false)
 
+NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("GpuConstant",    "load",        "",     true,  false)
+NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("GpuTexture2D",   "sample",      "",     true,  false)
+NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("GpuTexture2D",   "sampleLevel", "",     true,  false)
+NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("GpuTexture2D",   "load",        "",     true,  false)
+NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("GpuRWTexture2D", "load",        "",     true,  false)
+NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("GpuRWTexture2D", "store",       "void", false, true)
+NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("GpuTexture3D",   "sampleLevel", "",     true,  false)
+NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("GpuTexture3D",   "load",        "",     true,  false)
+NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("GpuRWTexture3D", "load",        "",     true,  false)
+NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("GpuRWTexture3D", "store",       "void", false, true)
+
 NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("RayQuery", "TraceRayInline",               "void",   false, true)
 NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("RayQuery", "Proceed",                      "b8",     false, true)
 NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("RayQuery", "CommittedStatus",              "u32",    false, false)

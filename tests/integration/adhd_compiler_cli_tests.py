@@ -662,7 +662,7 @@ def run_shader_ids_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None
         timeout=30,
         check=False,
     )
-    if res_empty.returncode == 0 or "declares no [shader(...)] entrypoints" not in res_empty.stdout + res_empty.stderr:
+    if res_empty.returncode == 0 or "declares no [shader(...)], [gpu_kernel], [gpu_pipeline], or gpu_for entrypoints" not in res_empty.stdout + res_empty.stderr:
         raise AssertionError(f"non-shader input was unexpectedly accepted by --emit-shader-ids: {res_empty.stdout}\n{res_empty.stderr}")
 
     # Verify failure on prohibited shader cook attributes
@@ -874,6 +874,10 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         "    public u32 dispatchCalls = 0u;\n"
         "    public u32 lastGroupX = 0u;\n"
         "    public u32 lastCountX = 0u;\n"
+        "    public void bindKernel(in StringView shaderAssetName){\n"
+        "    }\n"
+        "    public void declareKernelResources<BindingsT>(in BindingsT bindings){\n"
+        "    }\n"
         "    public void setPushConstants<ParamsT>(in ParamsT p){\n"
         "        this.pushCalls = this.pushCalls + 1u;\n"
         "    }\n"
@@ -1077,6 +1081,11 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
             "    u32 lastGroupX = 0u;\n"
             "    u32 lastGroupY = 0u;\n"
             "    u32 lastGroupZ = 0u;\n"
+            "    void bindKernel(const char*){\n"
+            "    }\n"
+            "    template<usize N>\n"
+            "    void declareKernelResources(const ::GpuResourceBindings<N>&){\n"
+            "    }\n"
             "    void setPushConstants(const NWB::ShaderShared::StepBodiesGpuKernel::Params& p){\n"
             "        this->stepParams = p;\n"
             "        this->pushCount += 1u;\n"
@@ -1545,6 +1554,294 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
             raise AssertionError(f"invalid module {bad_name} unexpectedly succeeded")
 
 
+def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    slangc = find_slangc(compiler)
+    if slangc is None:
+        raise AssertionError("slangc executable was not found in repository build tree or PATH")
+
+    work = root / "seamless_gpu_e2e"
+    src_root = work / "src"
+    sub_dir = src_root / "impl" / "demo"
+    gen_root = work / "gen"
+    out_dir = work / "out"
+    sub_dir.mkdir(parents=True)
+    gen_root.mkdir()
+    out_dir.mkdir()
+
+    (out_dir / "stub_asset.h").write_text(
+        "#pragma once\n"
+        "#include <global/name.h>\n"
+        "struct ComputeShader{};\n"
+        "struct VertexShader{};\n"
+        "struct PixelShader{};\n"
+        "template<typename T>\n"
+        "struct AssetRef{\n"
+        "    ::Name name = s_NameNone;\n"
+        "    constexpr AssetRef()noexcept = default;\n"
+        "    constexpr explicit AssetRef(const ::Name n)noexcept : name(n){}\n"
+        "};\n",
+        encoding="utf-8",
+    )
+    asset_stub = src_root / "impl" / "assets_shader" / "asset.adhd"
+    asset_stub.parent.mkdir(parents=True)
+    asset_stub.write_text(
+        "[cpp_header(\"stub_asset.h\"), cpp_name(\"::ComputeShader\")]\r\n"
+        "extern class ComputeShader{};\r\n"
+        "[cpp_header(\"stub_asset.h\"), cpp_name(\"::VertexShader\")]\r\n"
+        "extern class VertexShader{};\r\n"
+        "[cpp_header(\"stub_asset.h\"), cpp_name(\"::PixelShader\")]\r\n"
+        "extern class PixelShader{};\r\n"
+        "[cpp_header(\"stub_asset.h\"), cpp_name(\"::AssetRef\")]\r\n"
+        "extern class AssetRef<T>{\r\n"
+        "    Name name;\r\n"
+        "};\r\n\r\n",
+        encoding="utf-8",
+    )
+
+    unified_adhd = sub_dir / "seamless_fx.adhd"
+    unified_adhd.write_text(
+        "class FrameConst{\r\n"
+        "    public f32x4u tint = f32x4u(1.0f);\r\n"
+        "    public f32 gain = 1.0f;\r\n"
+        "}\r\n"
+        "class PipeIn{\r\n"
+        "    public f32x3u pos = f32x3u(0.0f);\r\n"
+        "}\r\n"
+        "class PipeVertOut{\r\n"
+        "    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n"
+        "}\r\n"
+        "[gpu_kernel(8, 8)]\r\n"
+        "void TypedResourcesCs(in GpuBuffer<f32> inBuf, in GpuConstant<FrameConst> ubo, in GpuTexture2D<f32x4> tex2d, in GpuSampler smp, mut GpuRWTexture2D<f32x4> outTex, in f32x2u uv){\r\n"
+        "    const u32x2u tid = GpuIndex2();\r\n"
+        "    const FrameConst c = ubo.load();\r\n"
+        "    const f32x4 sampleVal = tex2d.sample(smp, uv);\r\n"
+        "    const f32 val = inBuf[tid.x] * c.gain + sampleVal.x;\r\n"
+        "    outTex.store(tid, f32x4(val, val, val, 1.0f));\r\n"
+        "}\r\n"
+        "[gpu_kernel(64)]\r\n"
+        "void SpilledCompute(mut GpuBuffer<f32> outBuf, in MatrixSingle m0, in MatrixSingle m1, in f32 scale){\r\n"
+        "    const u32 idx = GpuIndex();\r\n"
+        "    outBuf[idx] = Mul(m0, VectorSingle(1.0f, 0.0f, 0.0f, 1.0f)).x + m1[0].x + scale;\r\n"
+        "}\r\n"
+        "[gpu_pipeline]\r\n"
+        "class SpilledGraphics{\r\n"
+        "    public PipeVertOut vertex(in PipeIn v, in MatrixSingle m0, in MatrixSingle m1, in f32 gain){\r\n"
+        "        PipeVertOut o;\r\n"
+        "        o.svPos = f32x4(Mul(m0, VectorSingle(v.pos, 1.0f)) + m1[0] * gain);\r\n"
+        "        return o;\r\n"
+        "    }\r\n"
+        "    public f32x4 fragment(in PipeVertOut v){\r\n"
+        "        return f32x4(1.0f);\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "[gpu_kernel(8, 8)]\r\n"
+        "void GridScaleCpuKernel(mut GpuBuffer<f32> grid, in u32 width, in f32 bias){\r\n"
+        "    const u32x2u p = GpuIndex2();\r\n"
+        "    if(p.x == 0u && p.y == 0u){\r\n"
+        "        grid[0u] = -1.0f;\r\n"
+        "        return;\r\n"
+        "    }\r\n"
+        "    grid[p.y * width + p.x] = cast<f32>(p.x + p.y * 10u) + bias;\r\n"
+        "}\r\n"
+        "void RunHostAndDispatch(mut Span<f32> grid, in u32 width, in u32 height, in f32 bias){\r\n"
+        "    GpuRunCpu(GridScaleCpuKernel, width, height, grid, width, bias);\r\n"
+        "}\r\n"
+        "[shader(\"compute\"), numthreads(8, 1, 1), shader_define(\"MODE\", \"0\", \"1\"), shader_define(\"QUALITY\", \"low\", \"high\")]\r\n"
+        "void VariantCs(){}\r\n",
+        encoding="utf-8",
+    )
+
+    ids_out = gen_root / "impl" / "demo" / "shader_ids.adhd"
+    emit_ids_res = subprocess.run(
+        [
+            str(compiler),
+            "--input", str(unified_adhd),
+            "--emit-shader-ids", str(ids_out),
+            "-I", str(src_root),
+        ],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if emit_ids_res.returncode != 0:
+        raise AssertionError(f"--emit-shader-ids on unified source failed:\n{emit_ids_res.stdout}\n{emit_ids_res.stderr}")
+
+    asset_out_dir = out_dir / "impl" / "assets_shader"
+    asset_out_dir.mkdir(parents=True)
+    (out_dir / "impl" / "global.adhd.h").write_text("#pragma once\n", encoding="utf-8")
+    (asset_out_dir / "asset.adhd.h").write_text('#pragma once\n#include "stub_asset.h"\n', encoding="utf-8")
+
+    compile_res = subprocess.run(
+        [
+            str(compiler),
+            "--input", str(unified_adhd),
+            "--input", str(ids_out),
+            "-o", str(out_dir),
+            "-I", str(src_root),
+            "-I", str(gen_root),
+            "--cpp-include-dir", str(out_dir),
+            "--cpp-include-dir", str(pathlib.Path(__file__).resolve().parents[2]),
+        ],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if compile_res.returncode != 0:
+        raise AssertionError(f"compiling unified seamless_fx.adhd failed:\n{compile_res.stdout}\n{compile_res.stderr}")
+
+    slangi_path = out_dir / "seamless_fx.adhd.slangi"
+    if not slangi_path.is_file():
+        raise AssertionError(f"missing {slangi_path}")
+
+    for stage, entry in (
+        ("compute", "TypedResourcesCs"),
+        ("compute", "SpilledCompute"),
+        ("vertex", "SpilledGraphics_vertex"),
+        ("fragment", "SpilledGraphics_fragment"),
+        ("compute", "GridScaleCpuKernel"),
+        ("compute", "VariantCs"),
+    ):
+        spv_out = out_dir / f"{entry}.spv"
+        spv_res = subprocess.run(
+            [str(slangc), "-lang", "slang", str(slangi_path), "-target", "spirv", "-capability", "spirv_1_5", "-stage", stage, "-entry", entry, "-o", str(spv_out)],
+            cwd=out_dir,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+        if spv_res.returncode != 0 or not spv_out.is_file() or spv_out.stat().st_size == 0:
+            raise AssertionError(
+                f"slangc SPIR-V compilation of {entry} ({stage}) failed:\n{spv_res.stdout}\n{spv_res.stderr}\n"
+                f"Emitted Slang:\n{slangi_path.read_text(encoding='utf-8')}"
+            )
+
+    clang_exe = shutil.which("clang++")
+    if clang_exe is not None:
+        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        driver_cpp = out_dir / "seamless_e2e_driver.cpp"
+        driver_exe = out_dir / "seamless_e2e_driver"
+        driver_cpp.write_text(
+            '#include "seamless_fx.adhd.h"\n'
+            '#include "shader_ids.adhd.h"\n'
+            "#include <cassert>\n"
+            "#include <cstring>\n"
+            "#include <string>\n"
+            "#include <vector>\n\n"
+            "struct MockDispatcher final{\n"
+            "    std::string boundShader;\n"
+            "    std::vector<GpuResourceBinding> resources;\n"
+            "    bool spilled = false;\n"
+            "    u32 spillSlot = 0u;\n"
+            "    u32 spillOffset = 0u;\n"
+            "    u32 gx = 0u, gy = 0u, gz = 0u;\n"
+            "    struct SpillRef final{ u32 slot = 0u; u32 byteOffset = 0u; };\n"
+            "    void bindKernel(const char* name){ boundShader = name; }\n"
+            "    template<usize N>\n"
+            "    void declareKernelResources(const ::GpuResourceBindings<N>& b){\n"
+            "        resources.assign(b.begin(), b.end());\n"
+            "    }\n"
+            "    template<typename P>\n"
+            "    SpillRef uploadKernelParams(const P&){\n"
+            "        static_assert(sizeof(P) > 128u);\n"
+            "        spilled = true;\n"
+            "        return SpillRef{ 42u, 256u };\n"
+            "    }\n"
+            "    void setPushConstants(const SpillRef& s){\n"
+            "        spillSlot = s.slot;\n"
+            "        spillOffset = s.byteOffset;\n"
+            "    }\n"
+            "    template<typename P>\n"
+            "    void setPushConstants(const P&){\n"
+            "    }\n"
+            "    void dispatch(u32 x, u32 y, u32 z){ gx = x; gy = y; gz = z; }\n"
+            "};\n\n"
+            "int main(){\n"
+            "    // 1. Verify RunCpu / GpuRunCpu execution & early return\n"
+            "    std::vector<f32> grid(12u, 0.0f);\n"
+            "    NWB::Impl::Demo::RunHostAndDispatch(::Span<f32>(grid.data(), grid.size()), 4u, 3u, 0.5f);\n"
+            "    assert(grid[0] == -1.0f);\n"
+            "    assert(grid[1] == 1.5f);\n"
+            "    assert(grid[4 + 2] == 12.5f);\n"
+            "    assert(grid[2 * 4 + 3] == 23.5f);\n\n"
+            "    // 2. Verify Dispatch -> bindKernel + CollectResources + spill\n"
+            "    MockDispatcher ctx1;\n"
+            "    ::GpuRWTexture2D<Float4> rwTex(7u);\n"
+            "    NWB::Impl::Demo::TypedResourcesCsGpuKernel::Dispatch(\n"
+            "        ctx1, 8u, 8u,\n"
+            "        ::GpuBuffer<f32>(3u),\n"
+            "        ::GpuConstant<NWB::Impl::Demo::FrameConst>(4u),\n"
+            "        ::GpuTexture2D<Float4>(5u),\n"
+            "        ::GpuSampler(6u),\n"
+            "        rwTex,\n"
+            "        ::Float2U(0.5f, 0.5f)\n"
+            "    );\n"
+            "    assert(ctx1.boundShader == \"impl/demo/seamless_fx/TypedResourcesCs\");\n"
+            "    assert(NWB::Impl::Demo::s_SeamlessFxTypedResourcesCsShader.name == Name(\"impl/demo/seamless_fx/TypedResourcesCs\"));\n"
+            "    assert(ctx1.resources.size() == 5u);\n"
+            "    assert(ctx1.resources[0].slot == 3u && ctx1.resources[0].kind == ::GpuResourceKind::Buffer && ctx1.resources[0].access == ::GpuResourceAccess::Read);\n"
+            "    assert(ctx1.resources[1].slot == 4u && ctx1.resources[1].kind == ::GpuResourceKind::ConstantBuffer && ctx1.resources[1].access == ::GpuResourceAccess::Read);\n"
+            "    assert(ctx1.resources[4].slot == 7u && ctx1.resources[4].kind == ::GpuResourceKind::RWTexture2D && ctx1.resources[4].access == ::GpuResourceAccess::ReadWrite);\n"
+            "    assert(!ctx1.spilled && ctx1.gx == 1u);\n\n"
+            "    MockDispatcher ctx2;\n"
+            "    ::GpuBuffer<f32> spilledOut(9u);\n"
+            "    NWB::Impl::Demo::SpilledComputeGpuKernel::Dispatch(\n"
+            "        ctx2, 65u, spilledOut, ::MatrixIdentity(), ::MatrixIdentity(), 3.0f\n"
+            "    );\n"
+            "    assert(ctx2.spilled && ctx2.spillSlot == 42u && ctx2.spillOffset == 256u && ctx2.gx == 2u);\n\n"
+            "    // 3. Verify typed shader variant selector\n"
+            "    const ::AStringView variantSig = NWB::Impl::Demo::SeamlessFxVariantCsShaderVariant(\n"
+            "        NWB::Impl::Demo::SeamlessFxVariantCsMode::V1,\n"
+            "        NWB::Impl::Demo::SeamlessFxVariantCsQuality::High\n"
+            "    );\n"
+            "    assert(variantSig == \"MODE=1;QUALITY=high\");\n"
+            "    return 0;\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        cpp_build = subprocess.run(
+            [
+                clang_exe,
+                "-std=c++2c",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-fno-rtti",
+                "-mavx2",
+                "-mfma",
+                "-mf16c",
+                "-msse4.2",
+                "-DFOUNDATION_DEBUG",
+                "-I", str(repo_root),
+                "-I", str(out_dir),
+                "-isystem", str(repo_root / "3rd_parties" / "tsl"),
+                "-isystem", str(repo_root / "3rd_parties" / "oneTBB" / "include"),
+                str(driver_cpp),
+                str(out_dir / "seamless_fx.adhd.cpp"),
+                str(out_dir / "shader_ids.adhd.cpp"),
+                "-o", str(driver_exe),
+            ],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        if cpp_build.returncode != 0:
+            raise AssertionError(f"clang++ build of seamless_e2e_driver failed:\n{cpp_build.stdout}\n{cpp_build.stderr}")
+        run_res = subprocess.run([str(driver_exe)], cwd=out_dir, capture_output=True, text=True, timeout=15, check=False)
+        if run_res.returncode != 0:
+            raise AssertionError(f"seamless_e2e_driver failed ({run_res.returncode}):\n{run_res.stdout}\n{run_res.stderr}")
+
+
 def main() -> None:
     compiler = pathlib.Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="nwb_adhd_include_") as name:
@@ -1835,6 +2132,7 @@ def main() -> None:
         run_cpp_import_cli_tests(compiler, root, ninja)
         run_slang_extern_cli_tests(compiler, root)
         run_shader_ids_cli_tests(compiler, root)
+        run_seamless_gpu_end_to_end_cli_tests(compiler, root)
 
 
 if __name__ == "__main__":

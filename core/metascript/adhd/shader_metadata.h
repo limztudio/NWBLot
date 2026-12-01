@@ -112,6 +112,20 @@ public:
         MVector<ParseError>& outErrors
     );
 
+    [[nodiscard]] static MString FormatGpuForKernelName(
+        MetaArena& arena,
+        MStringView ownerClassName,
+        MStringView callableName,
+        SourceSpan span,
+        u32 seq
+    );
+
+    [[nodiscard]] static MString ComputeDefaultVirtualShaderName(
+        MStringView sourceRelPath,
+        MStringView entryPointName,
+        MetaArena& arena
+    );
+
     [[nodiscard]] static MString FormatShaderIdsAdhd(
         Span<const ExtractedShaderEntry> entries,
         MetaArena& arena,

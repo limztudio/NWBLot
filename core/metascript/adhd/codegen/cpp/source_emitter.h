@@ -68,6 +68,8 @@ public:
     }
 
     void emitOutOfClassCallable(MString& out, const ClassDecl* ownerClass, const MethodDecl& callable, b8 emitBody, b8 emitInlineKeyword, b8 includeTemplateDefaults = false)const;
+    void emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, b8 isDefinition)const;
+    void emitGpuKernelCpuRunner(MString& out, const MethodDecl& kernel)const;
     void emitMethodBodyBlock(MString& out, const MethodDecl& method, u32 indent)const;
     void emitConstructorNotNullInitializers(MString& out, Span<const FieldDecl* const> orderedFields, const MethodDecl& ctor)const;
     void emitExpr(MString& out, const Expr& expr, b8 omitOuterBinaryParens = false)const;
@@ -126,6 +128,7 @@ private:
     mutable Span<const TypeArg> m_activeTemplateArgs{};
     mutable Span<const FieldDecl* const> m_activeOrderedFields{};
     mutable b8 m_inFieldInitializer = false;
+    mutable b8 m_inGpuCpuRunner = false;
     mutable b8 m_allowsCppUnwind = false;
     mutable b8 m_inConditionalNoexcept = false;
     mutable b8 m_emittingScalarSimd = false;

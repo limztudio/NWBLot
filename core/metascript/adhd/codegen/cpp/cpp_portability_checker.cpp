@@ -228,8 +228,8 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
         ReportAdhdDiagnostic(m_arena, errors, expr.span, "vector relational/boolean operators producing 'b8x*' can only be used in GPU/shader code");
         ok = false;
     }
-    if(expr.isGpuSpanIndex){
-        ReportAdhdDiagnostic(m_arena, errors, expr.span, "cannot dereference/index 'GpuSpan<T>' on CPU; pass it to a '[gpu_kernel]' or 'gpu_for'");
+    if(expr.isGpuHandleIndex){
+        ReportAdhdDiagnostic(m_arena, errors, expr.span, "cannot dereference/index GPU buffer or RW texture handles on CPU; pass them to a '[gpu_kernel]' or 'gpu_for'");
         ok = false;
     }
 
@@ -260,6 +260,14 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
         }
         else if(const ClassDecl* c = m_symbols.findClass(expr.scopeChain[0]); c && c->isExtern && c->isSlangExtern && !c->isCppExtern()){
             ReportAdhdDiagnostic(m_arena, errors, expr.span, "Slang-only 'extern' class cannot be used in CPU code");
+            ok = false;
+        }
+    }
+    else if(expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
+        const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(expr.lhs->lhs->cachedTypeRef);
+        const MStringView recvBase = m_symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : expr.lhs->lhs->cachedTypeRef->name);
+        if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, expr.lhs->text); recvInfo && recvInfo->isShaderOnly){
+            ReportAdhdDiagnostic(m_arena, errors, expr.span, "shader-only GPU handle or texture method cannot be called in CPU code");
             ok = false;
         }
     }

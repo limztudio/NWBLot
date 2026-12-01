@@ -97,11 +97,18 @@ public:
 
     [[nodiscard]] static b8 ValidateCookAttributes(
         const ShaderCookAttrs& attrs,
-        b8 hasShaderStage,
-        b8 isGpuKernel,
+        b8 isShaderEntryOwner,
         MString& outErrorMsg,
         u32& outLine,
         u32& outCol
+    );
+
+    static void EmitVariantEnumsAndSelectorCpp(
+        MString& out,
+        Span<const ShaderDefineAxis> defines,
+        MetaArena& arena,
+        MVector<MString>* outEnumNames = nullptr,
+        b8* outOverflow = nullptr
     );
 
     [[nodiscard]] static b8 ExtractFromSource(

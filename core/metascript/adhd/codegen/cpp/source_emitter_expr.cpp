@@ -330,50 +330,107 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
         break;
     }
     case ExprKind::Call:{
-        if((expr.isGpuDispatchCall || expr.isGpuRunCpuCall) && expr.resolvedGpuKernel){
+        if(expr.gpuKernelCallKind != Expr::GpuKernelCallKind::None && expr.resolvedGpuKernel){
             const MethodDecl& kernel = *expr.resolvedGpuKernel;
             MString kernelStructName(m_arena);
             kernelStructName.append(kernel.name.data(), kernel.name.size());
             kernelStructName.append("GpuKernel");
             m_typeEmitter.appendQualifiedName(out, kernel.cppNamespace, MStringView(kernelStructName.data(), kernelStructName.size()));
-            out.append(expr.isGpuDispatchCall ? "::Dispatch(" : "::RunCpu(");
-            usize countOffset = 1u;
+            MStringView methodSuffix = "::Dispatch(";
+            if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::DispatchIndirect)
+                methodSuffix = "::DispatchIndirect(";
+            else if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpu)
+                methodSuffix = "::RunCpu(";
+            out.append(methodSuffix.data(), methodSuffix.size());
+
+            usize launchArgOffset = 1u;
             b8 hasPriorArg = false;
-            if(expr.isGpuDispatchCall){
+            if(expr.isGpuDispatchLike()){
                 if(!expr.arguments.empty() && expr.arguments[0]){
                     emitExpr(out, *expr.arguments[0]);
                     hasPriorArg = true;
                 }
-                countOffset = 2u;
+                launchArgOffset = 2u;
             }
-            const usize dimCount = kernel.gpuKernelDim;
-            for(usize i = 0u; i < dimCount && (countOffset + i) < expr.arguments.size(); ++i){
-                if(hasPriorArg)
-                    out.append(", ");
-                out.append("static_cast<::u32>(");
-                if(expr.arguments[countOffset + i])
-                    emitExpr(out, *expr.arguments[countOffset + i]);
-                out.push_back(')');
-                hasPriorArg = true;
+            if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::DispatchIndirect){
+                if(expr.arguments.size() > 2u && expr.arguments[2]){
+                    if(hasPriorArg) out.append(", ");
+                    emitExpr(out, *expr.arguments[2]);
+                    hasPriorArg = true;
+                }
+                if(expr.arguments.size() > 3u && expr.arguments[3]){
+                    if(hasPriorArg) out.append(", ");
+                    out.append("static_cast<::u32>(");
+                    emitExpr(out, *expr.arguments[3]);
+                    out.push_back(')');
+                    hasPriorArg = true;
+                }
+                for(usize i = 4u; i < expr.arguments.size(); ++i){
+                    if(hasPriorArg) out.append(", ");
+                    if(expr.arguments[i])
+                        emitExpr(out, *expr.arguments[i]);
+                    hasPriorArg = true;
+                }
             }
-            for(usize i = countOffset + dimCount; i < expr.arguments.size(); ++i){
-                if(hasPriorArg)
-                    out.append(", ");
-                if(expr.arguments[i])
-                    emitExpr(out, *expr.arguments[i]);
-                hasPriorArg = true;
+            else{
+                const usize dimCount = kernel.gpuKernelDim;
+                for(usize i = 0u; i < dimCount && (launchArgOffset + i) < expr.arguments.size(); ++i){
+                    if(hasPriorArg) out.append(", ");
+                    out.append("static_cast<::u32>(");
+                    if(expr.arguments[launchArgOffset + i])
+                        emitExpr(out, *expr.arguments[launchArgOffset + i]);
+                    out.push_back(')');
+                    hasPriorArg = true;
+                }
+                for(usize i = launchArgOffset + dimCount; i < expr.arguments.size(); ++i){
+                    if(hasPriorArg) out.append(", ");
+                    if(expr.arguments[i])
+                        emitExpr(out, *expr.arguments[i]);
+                    hasPriorArg = true;
+                }
             }
             out.push_back(')');
             break;
         }
-        if(m_inGpuCpuRunner && expr.arguments.empty() && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->text == "valid" && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
+        if(m_inGpuCpuRunner && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
             const TypeRef* lhsUnwrapped = m_symbols.unwrapTypeAlias(expr.lhs->lhs->cachedTypeRef);
             const MStringView lhsBase = m_symbols.resolveBaseTypeName(lhsUnwrapped ? lhsUnwrapped->name : expr.lhs->lhs->cachedTypeRef->name);
             if(BuiltinTypeSemantics::IsGpuHandleCpuBufferCompatible(BuiltinTypeSemantics::ClassifyGpuHandleType(lhsBase))){
-                out.append("((");
-                emitExpr(out, *expr.lhs->lhs);
-                out.append(").data() != nullptr)");
-                break;
+                const MStringView mName = expr.lhs->text;
+                if(expr.arguments.empty() && mName == "valid"){
+                    out.append("((");
+                    emitExpr(out, *expr.lhs->lhs);
+                    out.append(").data() != nullptr)");
+                    break;
+                }
+                if(BuiltinTypeSemantics::IsGpuAtomicMethodName(mName)
+                    && ((mName == "atomicCompareExchange" && expr.arguments.size() == 3u) || (mName != "atomicCompareExchange" && expr.arguments.size() == 2u))){
+                    const MStringView atomicOp = mName;
+                    out.append("([&](){ auto& __adhd_ref = (");
+                    emitExpr(out, *expr.lhs->lhs);
+                    out.append(")[static_cast<::usize>(");
+                    if(expr.arguments[0]) emitExpr(out, *expr.arguments[0]);
+                    out.append(")]; const auto __adhd_prev = __adhd_ref; ");
+                    if(atomicOp == "atomicAdd") out.append("__adhd_ref += (");
+                    else if(atomicOp == "atomicAnd") out.append("__adhd_ref &= (");
+                    else if(atomicOp == "atomicOr") out.append("__adhd_ref |= (");
+                    else if(atomicOp == "atomicXor") out.append("__adhd_ref ^= (");
+                    else if(atomicOp == "atomicExchange") out.append("__adhd_ref = (");
+                    else if(atomicOp == "atomicMin") out.append("const auto __adhd_rhs = (");
+                    else if(atomicOp == "atomicMax") out.append("const auto __adhd_rhs = (");
+                    else if(atomicOp == "atomicCompareExchange") out.append("if(__adhd_prev == (");
+                    if(expr.arguments[1]) emitExpr(out, *expr.arguments[1]);
+                    if(atomicOp == "atomicMin") out.append("); if(__adhd_rhs < __adhd_ref) __adhd_ref = __adhd_rhs;");
+                    else if(atomicOp == "atomicMax") out.append("); if(__adhd_rhs > __adhd_ref) __adhd_ref = __adhd_rhs;");
+                    else if(atomicOp == "atomicCompareExchange"){
+                        out.append(")) __adhd_ref = (");
+                        if(expr.arguments[2]) emitExpr(out, *expr.arguments[2]);
+                        out.append(");");
+                    }
+                    else out.append(");");
+                    out.append(" return __adhd_prev; }())");
+                    break;
+                }
             }
         }
         if(BuiltinCallEmitter(*this).tryEmit(out, expr))

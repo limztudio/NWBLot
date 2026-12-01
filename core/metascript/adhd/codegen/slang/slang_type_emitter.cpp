@@ -122,6 +122,28 @@ void SlangTypeEmitter::emitGpuHandleType(
     case GpuHandleKind::Sampler:
         out.append("__AdhdGpuSampler");
         return;
+    case GpuHandleKind::Texture2DArray:
+        out.append("__AdhdGpuTexture2DArray_");
+        if(elemType)
+            appendGpuHandleMangledSuffix(out, *elemType);
+        return;
+    case GpuHandleKind::TextureCube:
+        out.append("__AdhdGpuTextureCube_");
+        if(elemType)
+            appendGpuHandleMangledSuffix(out, *elemType);
+        return;
+    case GpuHandleKind::SamplerComparison:
+        out.append("__AdhdGpuSamplerComparison");
+        return;
+    case GpuHandleKind::RawBuffer:
+        out.append("__AdhdGpuRawBuffer");
+        return;
+    case GpuHandleKind::RWRawBuffer:
+        out.append("__AdhdGpuRWRawBuffer");
+        return;
+    case GpuHandleKind::AccelStruct:
+        out.append("__AdhdGpuAccelStruct");
+        return;
     default:
         return;
     }
@@ -142,7 +164,9 @@ void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MString
     const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind != GpuHandleKind::None){
         const TypeRef* elemType = !type.templateArgs.empty() ? type.templateArgs[0].type : nullptr;
-        emitGpuHandleType(out, handleKind, ParamPassingMode::In, elemType, qualifyNamespace);
+        const ParamPassingMode::Enum fieldOrLocalMode =
+            BuiltinTypeSemantics::IsGpuWritableHandleKind(handleKind) ? ParamPassingMode::Mut : ParamPassingMode::In;
+        emitGpuHandleType(out, handleKind, fieldOrLocalMode, elemType, qualifyNamespace);
         return;
     }
 

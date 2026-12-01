@@ -1,0 +1,107 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/common/memory.adhd>
+#include <tests/unit/ecs_graphics/suite.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyGpuResourceGraphRegistry(){
+    GpuResourceGraphRegistry registry;
+
+    GpuGraphResourceId bufReadId;
+    bufReadId.index = 1u;
+    bufReadId.generation = 10u;
+
+    GpuGraphResourceId texRwId;
+    texRwId.index = 2u;
+    texRwId.generation = 20u;
+
+    GpuGraphResourceId uboId;
+    uboId.index = 3u;
+    uboId.generation = 30u;
+
+    GpuGraphResourceId tlasId;
+    tlasId.index = 4u;
+    tlasId.generation = 40u;
+
+    // Deliberately reuse slot index 5 across normal resources and AccelStruct set 2 to verify separate namespaces.
+    const GpuBuffer<f32> inBuf(5u);
+    const GpuRWTexture2D<f32x4> outTex(6u);
+    const GpuConstant<u32> ubo(7u);
+    const GpuAccelStruct tlas(5u);
+
+    registry.registerHandle(inBuf, bufReadId);
+    registry.registerHandle(outTex, texRwId);
+    registry.registerHandle(ubo, uboId);
+    registry.registerAccelStruct(tlas, tlasId);
+
+    GpuResourceBindings<7> bindings;
+    bindings[0u].slot = 5u;
+    bindings[0u].kind = GpuResourceKind::RawBuffer;
+    bindings[0u].access = GpuResourceAccess::Read;
+
+    // Duplicate reference to bufReadId upgraded to ReadWrite within the same kernel.
+    bindings[1u].slot = 5u;
+    bindings[1u].kind = GpuResourceKind::RWRawBuffer;
+    bindings[1u].access = GpuResourceAccess::ReadWrite;
+
+    bindings[2u].slot = 6u;
+    bindings[2u].kind = GpuResourceKind::RWTexture2D;
+    bindings[2u].access = GpuResourceAccess::ReadWrite;
+
+    bindings[3u].slot = 7u;
+    bindings[3u].kind = GpuResourceKind::ConstantBuffer;
+    bindings[3u].access = GpuResourceAccess::Read;
+
+    // Samplers do not participate in task-graph resource transitions and should be skipped.
+    bindings[4u].slot = 999u;
+    bindings[4u].kind = GpuResourceKind::Sampler;
+    bindings[4u].access = GpuResourceAccess::Read;
+
+    bindings[5u].slot = 998u;
+    bindings[5u].kind = GpuResourceKind::SamplerComparison;
+    bindings[5u].access = GpuResourceAccess::Read;
+
+    bindings[6u].slot = 5u;
+    bindings[6u].kind = GpuResourceKind::AccelStruct;
+    bindings[6u].access = GpuResourceAccess::Read;
+
+    Vector<GpuTaskResourceUse> uses;
+    ASSERT_TRUE(registry.collectTaskResourceUses(bindings, uses));
+    ASSERT_EQ(uses.size(), 4u);
+
+    EXPECT_EQ(uses[0u].resource.index, 1u);
+    EXPECT_EQ(uses[0u].requiredState, ResourceStates::UnorderedAccess);
+    EXPECT_EQ(uses[0u].access, GpuTaskResourceAccess::ReadWrite);
+
+    EXPECT_EQ(uses[1u].resource.index, 2u);
+    EXPECT_EQ(uses[1u].requiredState, ResourceStates::UnorderedAccess);
+    EXPECT_EQ(uses[1u].access, GpuTaskResourceAccess::ReadWrite);
+
+    EXPECT_EQ(uses[2u].resource.index, 3u);
+    EXPECT_EQ(uses[2u].requiredState, ResourceStates::ConstantBuffer);
+    EXPECT_EQ(uses[2u].access, GpuTaskResourceAccess::Read);
+
+    EXPECT_EQ(uses[3u].resource.index, 4u);
+    EXPECT_EQ(uses[3u].requiredState, ResourceStates::AccelStructRead);
+    EXPECT_EQ(uses[3u].access, GpuTaskResourceAccess::Read);
+
+    // Missing resource slot should fail cleanly.
+    GpuResourceBindings<1> missingBindings;
+    missingBindings[0u].slot = 123u;
+    missingBindings[0u].kind = GpuResourceKind::TextureCube;
+    missingBindings[0u].access = GpuResourceAccess::Read;
+    Vector<GpuTaskResourceUse> missingUses;
+    EXPECT_FALSE(registry.collectTaskResourceUses(missingBindings, missingUses));
+}
+
+NWB_ADHD_GTEST(EcsGraphics, GpuResourceGraphRegistryCollectsAndMergesUses, VerifyGpuResourceGraphRegistry)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

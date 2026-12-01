@@ -197,6 +197,210 @@ void AppendVariantAxisParamName(const MStringView axisName, const usize index, M
     }
 }
 
+struct PreparedVariantAxes final{
+    MVector<const ShaderDefineAxis*> sortedAxes;
+    MVector<MString> enumNames;
+    MVector<MVector<MString>> memberNamesByAxis;
+    MVector<MString> paramNames;
+    MVector<usize> strides;
+    usize totalCombos = 1u;
+    b8 overflow = false;
+
+    explicit PreparedVariantAxes(MetaArena& arena)noexcept
+        : sortedAxes(arena)
+        , enumNames(arena)
+        , memberNamesByAxis(arena)
+        , paramNames(arena)
+        , strides(arena)
+    {}
+};
+
+void PrepareVariantAxes(
+    const Span<const ShaderDefineAxis> defines,
+    const MStringView enumPrefix,
+    const b8 useFallbackPrefix,
+    MetaArena& arena,
+    PreparedVariantAxes& out
+){
+    out.sortedAxes.clear();
+    out.sortedAxes.reserve(defines.size());
+    for(const ShaderDefineAxis& def : defines){
+        if(!def.values.empty())
+            out.sortedAxes.push_back(&def);
+    }
+    if(out.sortedAxes.empty())
+        return;
+
+    for(usize k = 1u; k < out.sortedAxes.size(); ++k){
+        const ShaderDefineAxis* key = out.sortedAxes[k];
+        usize j = k;
+        while(j > 0u && out.sortedAxes[j - 1u]->name > key->name){
+            out.sortedAxes[j] = out.sortedAxes[j - 1u];
+            --j;
+        }
+        out.sortedAxes[j] = key;
+    }
+
+    out.totalCombos = 1u;
+    out.overflow = false;
+    for(const ShaderDefineAxis* ax : out.sortedAxes){
+        if(out.totalCombos > 1024u / ax->values.size()){
+            out.overflow = true;
+            break;
+        }
+        out.totalCombos *= ax->values.size();
+    }
+
+    out.enumNames.reserve(out.sortedAxes.size());
+    out.memberNamesByAxis.reserve(out.sortedAxes.size());
+    out.paramNames.reserve(out.sortedAxes.size());
+    MStringMap<u8> seenEnumNames(arena);
+
+    for(usize ai = 0u; ai < out.sortedAxes.size(); ++ai){
+        const ShaderDefineAxis& axis = *out.sortedAxes[ai];
+        MString axisPascal(arena);
+        AppendPascalAxisIdentifier(axis.name, axisPascal);
+        MString enumName(enumPrefix, arena);
+        enumName.append(axisPascal.data(), axisPascal.size());
+        if(useFallbackPrefix && (enumName.empty() || !IsAsciiAlpha(enumName[0])))
+            enumName.insert(0u, "Variant");
+        if(!seenEnumNames.try_emplace(enumName, 1u).second){
+            enumName.push_back('_');
+            AppendUnsignedDecimal(enumName, static_cast<u32>(ai));
+        }
+
+        MVector<MString> members(arena);
+        members.reserve(axis.values.size());
+        for(usize vi = 0u; vi < axis.values.size(); ++vi)
+            members.push_back(FormatDefineEnumMemberName(axis.values[vi], members, arena));
+
+        out.enumNames.push_back(Move(enumName));
+        out.memberNamesByAxis.push_back(Move(members));
+
+        MString paramName(arena);
+        AppendVariantAxisParamName(axis.name, ai, paramName);
+        out.paramNames.push_back(Move(paramName));
+    }
+
+    if(!out.overflow && out.sortedAxes.size() > 1u){
+        out.strides.resize(out.sortedAxes.size(), 1u);
+        for(usize ai = out.sortedAxes.size() - 1u; ai > 0u; --ai)
+            out.strides[ai - 1u] = out.strides[ai] * out.sortedAxes[ai]->values.size();
+    }
+}
+
+void EmitPreparedVariantDeclsAndSelector(
+    MString& out,
+    const PreparedVariantAxes& prep,
+    const MStringView adhdSelectorBaseIdent,
+    const b8 isCpp,
+    MetaArena& arena
+){
+    if(prep.sortedAxes.empty())
+        return;
+
+    const MStringView declIndent = isCpp ? MStringView("    ") : MStringView("");
+    const MStringView memIndent = isCpp ? MStringView("        ") : MStringView("    ");
+
+    out.append(isCpp ? "" : "\r\n");
+    for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
+        const ShaderDefineAxis& axis = *prep.sortedAxes[ai];
+        out.append(declIndent).append(isCpp ? "enum class " : "enum<u32> ").append(prep.enumNames[ai])
+            .append(isCpp ? " : ::u32{\r\n" : "{\r\n");
+        for(usize vi = 0u; vi < axis.values.size(); ++vi){
+            out.append(memIndent).append(prep.memberNamesByAxis[ai][vi]);
+            if(vi + 1u < axis.values.size())
+                out.push_back(',');
+            out.append("\r\n");
+        }
+        out.append(declIndent).append(isCpp ? "};\r\n" : "}\r\n");
+    }
+
+    if(prep.overflow)
+        return;
+
+    if(isCpp)
+        out.append("\r\n    [[nodiscard]] static constexpr ::StringView VariantName(");
+    else
+        out.append("StringView ").append(adhdSelectorBaseIdent).append("ShaderVariant(");
+
+    for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
+        if(ai > 0u)
+            out.append(", ");
+        out.append(isCpp ? "const " : "in ").append(prep.enumNames[ai]).push_back(' ');
+        out.append(prep.paramNames[ai].data(), prep.paramNames[ai].size());
+    }
+    out.append(isCpp ? ")noexcept{\r\n" : "){\r\n");
+
+    const MStringView bodyIndent = isCpp ? MStringView("        ") : MStringView("    ");
+    if(prep.sortedAxes.size() == 1u){
+        const ShaderDefineAxis& axis = *prep.sortedAxes[0];
+        out.append(bodyIndent).append("switch(").append(prep.paramNames[0]).append("){\r\n");
+        for(usize vi = 0u; vi < axis.values.size(); ++vi){
+            MString sig(axis.name.data(), axis.name.size(), arena);
+            sig.push_back('=');
+            sig.append(axis.values[vi].data(), axis.values[vi].size());
+            out.append(bodyIndent).append("case ").append(prep.enumNames[0]).append("::").append(prep.memberNamesByAxis[0][vi]).append(": return ");
+            if(isCpp){
+                out.append("::StringView(");
+                AppendQuotedStringLiteral(out, MStringView(sig.data(), sig.size()));
+                out.append(");\r\n");
+            }
+            else{
+                AppendQuotedStringLiteral(out, MStringView(sig.data(), sig.size()));
+                out.append(";\r\n");
+            }
+        }
+        out.append(bodyIndent).append(isCpp ? "default: return ::StringView();\r\n" : "default: return \"\";\r\n");
+        out.append(bodyIndent).append("}\r\n");
+    }
+    else{
+        out.append(bodyIndent).append(isCpp ? "const ::u32 idx = " : "const u32 idx = ");
+        for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
+            if(ai > 0u)
+                out.append(" + ");
+            const MStringView castPrefix = isCpp ? MStringView("static_cast<::u32>(") : MStringView("cast<u32>(");
+            if(prep.strides[ai] > 1u){
+                out.append("(").append(castPrefix).append(prep.paramNames[ai]).append(") * ");
+                AppendUnsignedDecimal(out, static_cast<u32>(prep.strides[ai]));
+                out.append("u)");
+            }
+            else{
+                out.append(castPrefix).append(prep.paramNames[ai]).push_back(')');
+            }
+        }
+        out.append(";\r\n").append(bodyIndent).append("switch(idx){\r\n");
+        for(usize comboIdx = 0u; comboIdx < prep.totalCombos; ++comboIdx){
+            MString sig(arena);
+            for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
+                const usize valIdx = (comboIdx / prep.strides[ai]) % prep.sortedAxes[ai]->values.size();
+                if(ai > 0u)
+                    sig.push_back(';');
+                sig.append(prep.sortedAxes[ai]->name.data(), prep.sortedAxes[ai]->name.size());
+                sig.push_back('=');
+                sig.append(prep.sortedAxes[ai]->values[valIdx].data(), prep.sortedAxes[ai]->values[valIdx].size());
+            }
+            out.append(bodyIndent).append("case ");
+            AppendUnsignedDecimal(out, static_cast<u32>(comboIdx));
+            out.append("u: return ");
+            if(isCpp){
+                out.append("::StringView(");
+                AppendQuotedStringLiteral(out, MStringView(sig.data(), sig.size()));
+                out.append(");\r\n");
+            }
+            else{
+                AppendQuotedStringLiteral(out, MStringView(sig.data(), sig.size()));
+                out.append(";\r\n");
+            }
+        }
+        out.append(bodyIndent).append(isCpp ? "default: return ::StringView();\r\n" : "default: return \"\";\r\n");
+        out.append(bodyIndent).append("}\r\n");
+    }
+    out.append(declIndent).append("}\r\n");
+    if(isCpp)
+        out.append("\r\n");
+}
+
 
 };
 
@@ -347,14 +551,13 @@ b8 ShaderMetadataExtractor::TryParseCookAttribute(
 
 b8 ShaderMetadataExtractor::ValidateCookAttributes(
     const ShaderCookAttrs& attrs,
-    const b8 hasShaderStage,
-    const b8 isGpuKernel,
+    const b8 isShaderEntryOwner,
     MString& outErrorMsg,
     u32& outLine,
     u32& outCol
 ){
-    if(attrs.hasAnyCookAttr && (!hasShaderStage || isGpuKernel)){
-        outErrorMsg.assign("shader cook attributes ('shader_opt', 'shader_define', 'shader_name') require '[shader(\"...\")]'");
+    if(attrs.hasAnyCookAttr && !isShaderEntryOwner){
+        outErrorMsg.assign("shader cook attributes ('shader_opt', 'shader_define', 'shader_name') require '[shader(\"...\")]', '[gpu_kernel]', or '[gpu_pipeline]'");
         outLine = attrs.cookAttrLine;
         outCol = attrs.cookAttrColumn;
         return false;
@@ -493,6 +696,30 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                 declName = cursor.current().text;
                 cursor.advance();
             }
+
+            ShaderCookAttrs pipelineCookAttrs(arena);
+            if(hasGpuPipelineAttr && isClass){
+                for(const ParsedAttribute& attr : attrs){
+                    b8 matchedCook = false;
+                    MString errMsg(arena);
+                    if(!TryParseCookAttribute(attr, pipelineCookAttrs, arena, errMsg, matchedCook)){
+                        cursor.error(attr.line, attr.column, MStringView(errMsg.data(), errMsg.size()));
+                        return false;
+                    }
+                }
+                MString validateErr(arena);
+                u32 validateLine = 1u;
+                u32 validateCol = 1u;
+                if(!ValidateCookAttributes(pipelineCookAttrs, true, validateErr, validateLine, validateCol)){
+                    cursor.error(validateLine, validateCol, MStringView(validateErr.data(), validateErr.size()));
+                    return false;
+                }
+            }
+            else if(hasShaderOrKernelOrCookAttr){
+                cursor.error(cursor.current().line, cursor.current().column, "shader cook attributes require '[shader(\"...\")]', '[gpu_kernel]', or '[gpu_pipeline]'");
+                return false;
+            }
+
             while(!cursor.check(TokenType::EndOfFile) && !cursor.check(TokenType::Semicolon) && !cursor.check(TokenType::LeftBrace))
                 cursor.advance();
             if(cursor.check(TokenType::Semicolon)){
@@ -547,7 +774,22 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                                 epName.append(declName.data(), declName.size());
                                 epName.push_back('_');
                                 epName.append(memberName.data(), memberName.size());
-                                if(!appendShaderEntry({}, memberName, MStringView(epName.data(), epName.size()), {}, {}, memberLine, memberCol))
+                                MString stageCustomName(arena);
+                                if(!pipelineCookAttrs.customName.empty()){
+                                    stageCustomName.append(pipelineCookAttrs.customName.data(), pipelineCookAttrs.customName.size());
+                                    stageCustomName.push_back('/');
+                                    stageCustomName.append(memberName.data(), memberName.size());
+                                }
+                                const MStringView pipeOpt = pipelineCookAttrs.hasOpt ? pipelineCookAttrs.optLevel : MStringView("default");
+                                if(!appendShaderEntry(
+                                    MStringView(stageCustomName.data(), stageCustomName.size()),
+                                    memberName,
+                                    MStringView(epName.data(), epName.size()),
+                                    pipeOpt,
+                                    Span<const ShaderDefineAxis>(pipelineCookAttrs.defines.data(), pipelineCookAttrs.defines.size()),
+                                    memberLine,
+                                    memberCol
+                                ))
                                     return false;
                             }
                             scanBalancedBracesForGpuFor(declName, memberName, classGpuFors);
@@ -704,7 +946,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
             MString validateErr(arena);
             u32 validateLine = shaderLine;
             u32 validateCol = shaderCol;
-            if(!ValidateCookAttributes(cookAttrs, hasShader, hasGpuKernel, validateErr, validateLine, validateCol)){
+            if(!ValidateCookAttributes(cookAttrs, hasShader || hasGpuKernel, validateErr, validateLine, validateCol)){
                 cursor.error(validateLine, validateCol, MStringView(validateErr.data(), validateErr.size()));
                 return false;
             }
@@ -1046,149 +1288,63 @@ MString ShaderMetadataExtractor::FormatShaderIdsAdhd(
                 baseIdent.insert(0u, "Shader");
         }
 
-        // Sort defines alphabetically by key so linear combinations match BuildSortedShaderVariantName.
-        MVector<const ExtractedShaderDefine*> sortedAxes(arena);
-        sortedAxes.reserve(entry.defines.size());
-        for(const ExtractedShaderDefine& def : entry.defines){
-            if(!def.values.empty())
-                sortedAxes.push_back(&def);
-        }
-        if(sortedAxes.empty())
-            continue;
-        for(usize k = 1u; k < sortedAxes.size(); ++k){
-            const ExtractedShaderDefine* key = sortedAxes[k];
-            usize j = k;
-            while(j > 0u && sortedAxes[j - 1u]->name > key->name){
-                sortedAxes[j] = sortedAxes[j - 1u];
-                --j;
-            }
-            sortedAxes[j] = key;
+        MVector<ShaderDefineAxis> tmpAxes(arena);
+        tmpAxes.reserve(entry.defines.size());
+        for(const ExtractedShaderDefine& d : entry.defines){
+            ShaderDefineAxis ax(arena);
+            ax.name = MStringView(d.name.data(), d.name.size());
+            ax.values.reserve(d.values.size());
+            for(const MString& v : d.values)
+                ax.values.push_back(MStringView(v.data(), v.size()));
+            tmpAxes.push_back(Move(ax));
         }
 
-        usize totalCombos = 1u;
-        b8 overflow = false;
-        for(const ExtractedShaderDefine* ax : sortedAxes){
-            if(totalCombos > 1024u / ax->values.size()){
-                overflow = true;
-                break;
-            }
-            totalCombos *= ax->values.size();
-        }
-
-        MVector<MString> enumNames(arena);
-        enumNames.reserve(sortedAxes.size());
-        MVector<MVector<MString>> memberNamesByAxis(arena);
-        memberNamesByAxis.reserve(sortedAxes.size());
-        MVector<MString> paramNames(arena);
-        paramNames.reserve(sortedAxes.size());
-        MStringMap<u8> seenEnumNames(arena);
-
-        out.append("\r\n");
-        for(usize ai = 0u; ai < sortedAxes.size(); ++ai){
-            const ExtractedShaderDefine& axis = *sortedAxes[ai];
-            MString axisPascal(arena);
-            __hidden_adhd_shader_metadata::AppendPascalAxisIdentifier(MStringView(axis.name.data(), axis.name.size()), axisPascal);
-            MString enumName(baseIdent, arena);
-            enumName.append(axisPascal.data(), axisPascal.size());
-            if(!seenEnumNames.try_emplace(enumName, 1u).second){
-                enumName.push_back('_');
-                AppendUnsignedDecimal(enumName, static_cast<u32>(ai));
-            }
-
-            MVector<MString> members(arena);
-            members.reserve(axis.values.size());
-            out.append("enum<u32> ").append(enumName).append("{\r\n");
-            for(usize vi = 0u; vi < axis.values.size(); ++vi){
-                const MString& rawVal = axis.values[vi];
-                MString member = __hidden_adhd_shader_metadata::FormatDefineEnumMemberName(
-                    MStringView(rawVal.data(), rawVal.size()),
-                    members,
-                    arena
-                );
-                out.append("    ").append(member);
-                if(vi + 1u < axis.values.size())
-                    out.push_back(',');
-                out.append("\r\n");
-                members.push_back(Move(member));
-            }
-            out.append("}\r\n");
-            enumNames.push_back(Move(enumName));
-            memberNamesByAxis.push_back(Move(members));
-
-            MString paramName(arena);
-            __hidden_adhd_shader_metadata::AppendVariantAxisParamName(MStringView(axis.name.data(), axis.name.size()), ai, paramName);
-            paramNames.push_back(Move(paramName));
-        }
-
-        if(!overflow){
-            out.append("StringView ").append(baseIdent).append("ShaderVariant(");
-            for(usize ai = 0u; ai < sortedAxes.size(); ++ai){
-                if(ai > 0u)
-                    out.append(", ");
-                out.append("in ").append(enumNames[ai]).push_back(' ');
-                out.append(paramNames[ai].data(), paramNames[ai].size());
-            }
-            out.append("){\r\n");
-            if(sortedAxes.size() == 1u){
-                const ExtractedShaderDefine& axis = *sortedAxes[0];
-                out.append("    switch(").append(paramNames[0]).append("){\r\n");
-                for(usize vi = 0u; vi < axis.values.size(); ++vi){
-                    MString sig(axis.name, arena);
-                    sig.push_back('=');
-                    sig.append(axis.values[vi].data(), axis.values[vi].size());
-                    out.append("    case ").append(enumNames[0]).append("::").append(memberNamesByAxis[0][vi]).append(":\r\n");
-                    out.append("        return ");
-                    __hidden_adhd_shader_metadata::AppendQuotedStringLiteral(out, MStringView(sig.data(), sig.size()));
-                    out.append(";\r\n");
-                }
-                out.append("    default:\r\n        return \"\";\r\n    }\r\n");
-            }
-            else{
-                MVector<usize> strides(arena);
-                strides.resize(sortedAxes.size(), 1u);
-                for(usize ai = sortedAxes.size() - 1u; ai > 0u; --ai)
-                    strides[ai - 1u] = strides[ai] * sortedAxes[ai]->values.size();
-
-                out.append("    const u32 idx = ");
-                for(usize ai = 0u; ai < sortedAxes.size(); ++ai){
-                    if(ai > 0u)
-                        out.append(" + ");
-                    if(strides[ai] > 1u){
-                        out.append("(cast<u32>(").append(paramNames[ai]).append(") * ");
-                        AppendUnsignedDecimal(out, static_cast<u32>(strides[ai]));
-                        out.append("u)");
-                    }
-                    else{
-                        out.append("cast<u32>(").append(paramNames[ai]).push_back(')');
-                    }
-                }
-                out.append(";\r\n    switch(idx){\r\n");
-                for(usize comboIdx = 0u; comboIdx < totalCombos; ++comboIdx){
-                    MString sig(arena);
-                    for(usize ai = 0u; ai < sortedAxes.size(); ++ai){
-                        const usize valIdx = (comboIdx / strides[ai]) % sortedAxes[ai]->values.size();
-                        if(ai > 0u)
-                            sig.push_back(';');
-                        sig.append(sortedAxes[ai]->name.data(), sortedAxes[ai]->name.size());
-                        sig.push_back('=');
-                        sig.append(sortedAxes[ai]->values[valIdx].data(), sortedAxes[ai]->values[valIdx].size());
-                    }
-                    out.append("    case ");
-                    AppendUnsignedDecimal(out, static_cast<u32>(comboIdx));
-                    out.append("u:\r\n        return ");
-                    __hidden_adhd_shader_metadata::AppendQuotedStringLiteral(out, MStringView(sig.data(), sig.size()));
-                    out.append(";\r\n");
-                }
-                out.append("    default:\r\n        return \"\";\r\n    }\r\n");
-            }
-            out.append("}\r\n");
-        }
+        __hidden_adhd_shader_metadata::PreparedVariantAxes prep(arena);
+        __hidden_adhd_shader_metadata::PrepareVariantAxes(
+            Span<const ShaderDefineAxis>(tmpAxes.data(), tmpAxes.size()),
+            MStringView(baseIdent.data(), baseIdent.size()),
+            false,
+            arena,
+            prep
+        );
+        __hidden_adhd_shader_metadata::EmitPreparedVariantDeclsAndSelector(
+            out,
+            prep,
+            MStringView(baseIdent.data(), baseIdent.size()),
+            false,
+            arena
+        );
     }
 
     if(!entries.empty())
         out.append("\r\n\r\n");
     out.append("////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////\r\n\r\n");
     return out;
+}
+
+void ShaderMetadataExtractor::EmitVariantEnumsAndSelectorCpp(
+    MString& out,
+    const Span<const ShaderDefineAxis> defines,
+    MetaArena& arena,
+    MVector<MString>* const outEnumNames,
+    b8* const outOverflow
+){
+    if(outEnumNames)
+        outEnumNames->clear();
+    if(outOverflow)
+        *outOverflow = false;
+    if(defines.empty())
+        return;
+    __hidden_adhd_shader_metadata::PreparedVariantAxes prep(arena);
+    __hidden_adhd_shader_metadata::PrepareVariantAxes(defines, {}, true, arena, prep);
+    __hidden_adhd_shader_metadata::EmitPreparedVariantDeclsAndSelector(out, prep, {}, true, arena);
+    if(outOverflow)
+        *outOverflow = prep.overflow;
+    if(outEnumNames){
+        outEnumNames->reserve(prep.enumNames.size());
+        for(MString& n : prep.enumNames)
+            outEnumNames->push_back(Move(n));
+    }
 }
 
 

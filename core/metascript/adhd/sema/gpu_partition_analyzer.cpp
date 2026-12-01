@@ -340,7 +340,7 @@ private:
             break;
         }
         case ExprKind::Call:{
-            if(expr.isGpuDispatchCall && skipCpuDispatchTarget){
+            if(expr.isGpuDispatchLike() && skipCpuDispatchTarget){
                 for(usize i = 0u; i < expr.arguments.size(); ++i){
                     if(i == 1u)
                         continue;
@@ -777,7 +777,7 @@ private:
                 return true;
         }
         if(expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs){
-            if(!expr.isGpuDispatchCall){
+            if(!expr.isGpuDispatchLike()){
                 const BuiltinFunctionInfo* fnInfo = nullptr;
                 if(expr.lhs->kind == ExprKind::Identifier)
                     fnInfo = FindBuiltinFunction(expr.lhs->text);
@@ -801,7 +801,7 @@ private:
             if(ta.type && typeRefDirectlyShaderOnly(*ta.type))
                 return true;
         }
-        if(expr.isGpuDispatchCall){
+        if(expr.isGpuDispatchLike()){
             for(usize i = 0u; i < expr.arguments.size(); ++i){
                 if(i == 1u)
                     continue;
@@ -894,7 +894,8 @@ private:
             return mask;
         }
         const MStringView baseName = m_symbols.resolveBaseTypeName(typeRef.name);
-        if(typeRef.name == "RayQuery" || baseName == "RayQuery")
+        if(typeRef.name == "RayQuery" || baseName == "RayQuery"
+            || BuiltinTypeSemantics::ClassifyGpuHandleType(baseName) == GpuHandleKind::AccelStruct)
             mask |= ShaderCapabilityBit::SpvRayQueryKHR;
         for(const TypeArg& targ : typeRef.templateArgs){
             if(targ.type)
@@ -917,7 +918,7 @@ private:
             if(ta.type)
                 mask |= directShaderCapabilitiesInTypeRef(*ta.type);
         }
-        if(expr.kind == ExprKind::Call && expr.isBuiltinCall && !expr.isGpuDispatchCall && expr.lhs && expr.lhs->kind == ExprKind::Identifier)
+        if(expr.kind == ExprKind::Call && expr.isBuiltinCall && !expr.isGpuDispatchLike() && expr.lhs && expr.lhs->kind == ExprKind::Identifier)
             mask |= __hidden_adhd_gpu_partition::LookupWaveIntrinsicCapabilities(expr.lhs->text);
         if(expr.lhs)
             mask |= directShaderCapabilitiesInExpr(*expr.lhs);
@@ -1453,6 +1454,49 @@ private:
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] b8 ValidateGpuHandleTypeRef(
+    const TypeRef& effective,
+    const GpuHandleKind handleKind,
+    const SymbolTable& symbols,
+    MStringView& outError
+)noexcept{
+    if(handleKind == GpuHandleKind::Span || handleKind == GpuHandleKind::Buffer || handleKind == GpuHandleKind::Constant){
+        if(effective.templateArgs.size() != 1u || !effective.templateArgs[0].type){
+            outError = "GPU buffer or constant handle requires exactly one element type";
+            return false;
+        }
+        const TypeRef& elemType = *effective.templateArgs[0].type;
+        if(symbols.resolveRefMode(&elemType) != ParamPassingMode::None || TypeLayoutAnalyzer(symbols).containsSimdRegisterType(elemType)){
+            outError = "GPU buffer or constant handle requires a plain memory-layout element type";
+            return false;
+        }
+        return GpuPartitionAnalyzer::IsGpuPushConstantPassableType(elemType, symbols, outError, 0u);
+    }
+
+    if(handleKind == GpuHandleKind::Texture2D
+        || handleKind == GpuHandleKind::Texture3D
+        || handleKind == GpuHandleKind::RWTexture2D
+        || handleKind == GpuHandleKind::RWTexture3D
+        || handleKind == GpuHandleKind::Texture2DArray
+        || handleKind == GpuHandleKind::TextureCube){
+        if(effective.templateArgs.size() != 1u || !effective.templateArgs[0].type){
+            outError = "'GpuTexture*' requires one scalar or 2/4-lane float/int texel type";
+            return false;
+        }
+        if(!IsValidTexturePixelElementType(*effective.templateArgs[0].type, symbols)){
+            outError = "'GpuTexture*' element type must be 'f32', 'i32', 'u32', or a 2/4-lane non-half memory vector";
+            return false;
+        }
+        return true;
+    }
+
+    if(!effective.templateArgs.empty()){
+        outError = "non-generic GPU handle does not accept template arguments";
+        return false;
+    }
+    return true;
+}
+
 };
 
 
@@ -1462,6 +1506,31 @@ private:
 void GpuPartitionAnalyzer::Analyze(TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena){
     __hidden_adhd_gpu_partition::GpuAnalyzerState state(unit, symbols, arena);
     state.run();
+}
+
+b8 GpuPartitionAnalyzer::ContainsGpuHandleField(
+    const TypeRef& typeRef,
+    const SymbolTable& symbols,
+    const b8 writableOnly,
+    const u32 depth
+)noexcept{
+    if(depth > 16u || typeRef.isAuto || typeRef.isFuncType)
+        return false;
+    const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
+    const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
+    const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
+    const GpuHandleKind hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    if(hk != GpuHandleKind::None)
+        return writableOnly ? BuiltinTypeSemantics::IsGpuWritableHandleKind(hk) : true;
+    if(baseName == "Array" && effective.templateArgs.size() >= 1u && effective.templateArgs[0].type)
+        return ContainsGpuHandleField(*effective.templateArgs[0].type, symbols, writableOnly, depth + 1u);
+    if(const ClassDecl* cls = symbols.findClass(baseName); cls && !cls->isExtern && !cls->isGpuPipeline){
+        for(const FieldDecl* f : cls->fields){
+            if(f && !f->isStatic && f->type && ContainsGpuHandleField(*f->type, symbols, writableOnly, depth + 1u))
+                return true;
+        }
+    }
+    return false;
 }
 
 b8 GpuPartitionAnalyzer::IsGpuPushConstantPassableType(
@@ -1485,6 +1554,9 @@ b8 GpuPartitionAnalyzer::IsGpuPushConstantPassableType(
         return false;
     }
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
+    const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    if(handleKind != GpuHandleKind::None)
+        return __hidden_adhd_gpu_partition::ValidateGpuHandleTypeRef(effective, handleKind, symbols, outError);
     if(baseName == "void" || baseName == "usize" || baseName == "isize"){
         outError = "GPU parameters cannot use 'void', 'usize', or 'isize' (use fixed-width 'u32' or 'u64')";
         return false;
@@ -1535,7 +1607,7 @@ b8 GpuPartitionAnalyzer::IsValidGpuKernelParam(
         return false;
     }
     if(typeRef.isAuto || typeRef.isFuncType){
-        outError = "GPU parameter must have a concrete value or 'GpuSpan<T>' type";
+        outError = "GPU parameter must have a concrete value or GPU handle type";
         return false;
     }
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
@@ -1543,79 +1615,21 @@ b8 GpuPartitionAnalyzer::IsValidGpuKernelParam(
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
     const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
 
-    if(handleKind == GpuHandleKind::Span || handleKind == GpuHandleKind::Buffer){
-        if(mode != ParamPassingMode::In && mode != ParamPassingMode::Mut){
-            outError = (handleKind == GpuHandleKind::Span)
-                ? "'GpuSpan<T>' parameter must specify 'in' or 'mut'"
-                : "'GpuBuffer<T>' parameter must specify 'in' or 'mut'";
-            return false;
-        }
-        if(effective.templateArgs.size() != 1u || !effective.templateArgs[0].type){
-            outError = (handleKind == GpuHandleKind::Span)
-                ? "'GpuSpan<T>' requires exactly one element type"
-                : "'GpuBuffer<T>' requires exactly one element type";
-            return false;
-        }
-        const TypeRef& elemType = *effective.templateArgs[0].type;
-        if(symbols.resolveRefMode(&elemType) != ParamPassingMode::None){
-            outError = "GPU buffer element type cannot be a reference";
-            return false;
-        }
-        if(TypeLayoutAnalyzer(symbols).containsSimdRegisterType(elemType)){
-            outError = "GPU buffer holds GPU memory layout; use memory-layout vector/matrix types (e.g. 'f32x4', 'f32x3u', 'f16x4') instead of SIMD calculation types";
-            return false;
-        }
-        return IsGpuPushConstantPassableType(elemType, symbols, outError, 0u);
-    }
-
-    if(handleKind == GpuHandleKind::Constant){
-        if(mode != ParamPassingMode::In){
-            outError = "'GpuConstant<T>' parameter must use 'in'";
-            return false;
-        }
-        if(effective.templateArgs.size() != 1u || !effective.templateArgs[0].type){
-            outError = "'GpuConstant<T>' requires exactly one element type";
-            return false;
-        }
-        const TypeRef& elemType = *effective.templateArgs[0].type;
-        if(symbols.resolveRefMode(&elemType) != ParamPassingMode::None || TypeLayoutAnalyzer(symbols).containsSimdRegisterType(elemType)){
-            outError = "'GpuConstant<T>' requires a plain memory-layout value type";
-            return false;
-        }
-        return IsGpuPushConstantPassableType(elemType, symbols, outError, 0u);
-    }
-
-    if(handleKind == GpuHandleKind::Texture2D || handleKind == GpuHandleKind::Texture3D || handleKind == GpuHandleKind::RWTexture2D || handleKind == GpuHandleKind::RWTexture3D){
+    if(handleKind != GpuHandleKind::None){
         const b8 writable = BuiltinTypeSemantics::IsGpuWritableHandleKind(handleKind);
-        if(!writable && mode != ParamPassingMode::In){
-            outError = "sampled 'GpuTexture*' parameter must use 'in'";
-            return false;
-        }
         if(writable && mode != ParamPassingMode::In && mode != ParamPassingMode::Mut){
-            outError = "'GpuRWTexture*' parameter must specify 'in' or 'mut'";
+            outError = "writable GPU handle parameter must specify 'in' or 'mut'";
             return false;
         }
-        if(effective.templateArgs.size() != 1u || !effective.templateArgs[0].type){
-            outError = "'GpuTexture*' requires one scalar or 2/4-lane float/int texel type";
+        if(!writable && mode != ParamPassingMode::In){
+            outError = "read-only GPU handle parameter must use 'in'";
             return false;
         }
-        if(!__hidden_adhd_gpu_partition::IsValidTexturePixelElementType(*effective.templateArgs[0].type, symbols)){
-            outError = "'GpuTexture*' element type must be 'f32', 'i32', 'u32', or a 2/4-lane non-half memory vector";
-            return false;
-        }
-        return true;
+        return __hidden_adhd_gpu_partition::ValidateGpuHandleTypeRef(effective, handleKind, symbols, outError);
     }
 
-    if(handleKind == GpuHandleKind::Sampler){
-        if(mode != ParamPassingMode::In){
-            outError = "'GpuSampler' parameter must use 'in'";
-            return false;
-        }
-        return true;
-    }
-
-    if(mode != ParamPassingMode::In){
-        outError = "scalar/value parameters to GPU kernels must use 'in'; pass writable buffers as 'mut GpuSpan<T>' or 'mut GpuBuffer<T>'";
+    if(mode != ParamPassingMode::In && !(mode == ParamPassingMode::Mut && ContainsGpuHandleField(effective, symbols, true))){
+        outError = "scalar/value parameters to GPU kernels must use 'in'; pass writable buffers as 'mut GpuSpan<T>', 'mut GpuBuffer<T>', or a struct with writable handle fields";
         return false;
     }
     return IsGpuPushConstantPassableType(effective, symbols, outError, 0u);
@@ -1707,12 +1721,12 @@ b8 GpuPartitionAnalyzer::ComputeGpuTypeLayout(
     const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind == GpuHandleKind::Span){
         outSize = 12u;
-        outAlign = 4u;
+        outAlign = (layoutKind == GpuDataLayoutKind::Std140) ? 16u : 4u;
         return true;
     }
     if(handleKind != GpuHandleKind::None){
         outSize = 4u;
-        outAlign = 4u;
+        outAlign = (layoutKind == GpuDataLayoutKind::Std140) ? 16u : 4u;
         return true;
     }
 
@@ -1945,6 +1959,8 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
         const GpuHandleKind hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
         if(hk != GpuHandleKind::None && !BuiltinTypeSemantics::IsGpuHandleCpuBufferCompatible(hk))
             return false;
+        if(hk == GpuHandleKind::None && ContainsGpuHandleField(effective, symbols, false))
+            return false;
     }
 
     auto typeRefCpuOk = [&](const auto& self, const TypeRef& tr, const u32 depth)noexcept -> b8{
@@ -2011,8 +2027,13 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
             else if(e.lhs->kind == ExprKind::MemberAccess && e.lhs->lhs && e.lhs->lhs->cachedTypeRef){
                 const TypeRef* unwrapped = symbols.unwrapTypeAlias(e.lhs->lhs->cachedTypeRef);
                 const MStringView recvBase = symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : e.lhs->lhs->cachedTypeRef->name);
-                if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, e.lhs->text); recvInfo && recvInfo->isShaderOnly)
-                    return false;
+                const GpuHandleKind recvHk = BuiltinTypeSemantics::ClassifyGpuHandleType(recvBase);
+                const b8 isCpuAtomicCall = BuiltinTypeSemantics::IsGpuHandleCpuBufferCompatible(recvHk)
+                    && BuiltinTypeSemantics::IsGpuAtomicMethodName(e.lhs->text);
+                if(!isCpuAtomicCall){
+                    if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, e.lhs->text); recvInfo && recvInfo->isShaderOnly)
+                        return false;
+                }
                 if(const ClassDecl* cls = symbols.findClass(recvBase)){
                     const usize argCount = e.arguments.size();
                     if(isSlangOnlyDecl(symbols.findClassMethod(*cls, e.lhs->text, &argCount)))

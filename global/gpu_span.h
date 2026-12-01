@@ -87,6 +87,38 @@ struct GpuSampler : GpuSlotHandle{
 };
 
 
+template<typename T>
+struct GpuTexture2DArray : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+template<typename T>
+struct GpuTextureCube : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+struct GpuSamplerComparison : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+struct GpuRawBuffer : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+struct GpuRWRawBuffer : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+struct GpuAccelStruct : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
 enum class GpuResourceKind : u8{
     Buffer,
     ConstantBuffer,
@@ -95,6 +127,12 @@ enum class GpuResourceKind : u8{
     Texture3D,
     RWTexture3D,
     Sampler,
+    Texture2DArray,
+    TextureCube,
+    SamplerComparison,
+    RawBuffer,
+    RWRawBuffer,
+    AccelStruct,
 };
 
 enum class GpuResourceAccess : u8{

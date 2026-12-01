@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const StringView s_UnifiedSharedModuleSource = "const f32 kGain = 1.25f;\r\nconst u32 kSepLit = 1'024u;\r\ntype ScalarF = f32;\r\nenum<u32> BlendOp{\r\n    Add = 0u,\r\n    Multiply = 1u,\r\n}\r\nflag<u32> ShaderMask{\r\n    None = 0u,\r\n    Diffuse,\r\n    Specular,\r\n    Both = Diffuse | Specular,\r\n}\r\ninterface IWeightOp{\r\n    f32 evaluate(in f32 x)const;\r\n    void adjust(in f32 delta);\r\n}\r\nclass CpuOnlyRecord{\r\n    public u8 tag = 1u;\r\n    public u32 value = 0u;\r\n    public u8 tail = 2u;\r\n}\r\nclass ScaleWeight : IWeightOp{\r\n    public u8 tag = 1u;\r\n    public f32 factor;\r\n    public u8 tail = 3u;\r\n    public f32x4 tint(1.0f, 0.5f, 0.25f, 1.0f);\r\n    public ScaleWeight(in f32 f){\r\n        this.factor = f;\r\n    }\r\n    public f32 evaluate(in f32 x)const override{\r\n        return Clamp(x * this.factor, 0.0f, f32.max);\r\n    }\r\n    public void adjust(in f32 delta)override{\r\n        this.factor = this.factor + delta;\r\n    }\r\n}\r\nclass FixedLut<T, const i32 Capacity>{\r\n    public Array<T, Capacity> entries;\r\n    public T readAt(in i32 idx)const{\r\n        return this.entries[idx];\r\n    }\r\n}\r\nclass BodyState{\r\n    public u8 flags = 0u;\r\n    public f32x3u position = f32x3u(0.0f, 0.0f, 0.0f);\r\n    public u8 paddingTag = 1u;\r\n    public f32x3u velocity = f32x3u(0.0f, 0.0f, 0.0f);\r\n}\r\nclass MockGpuCommandList{\r\n    public u32 dispatchCount = 0u;\r\n    public u32 lastGroupsX = 0u;\r\n    public void bindKernel(in StringView shaderAssetName){\r\n    }\r\n    public void declareKernelResources<BindingsT>(in BindingsT bindings){\r\n    }\r\n    public void setPushConstants<ParamsT>(in ParamsT params){\r\n    }\r\n    public void dispatch(in u32 gx, in u32 gy, in u32 gz){\r\n        this.dispatchCount = this.dispatchCount + 1u;\r\n        this.lastGroupsX = gx;\r\n    }\r\n}\r\nvoid SplitValue(in f32 x, out f32 intPart, out f32 fracPart){\r\n    fracPart = ModF(x, intPart);\r\n}\r\nu32 PopCount(in u32 bits){\r\n    return CountSetBits(bits);\r\n}\r\nf32 Det4(in MatrixSingle m){\r\n    return Determinant(m) + MatrixDeterminant(m).x;\r\n}\r\nf32 ApplyOp<T : IWeightOp>(mut T op, in f32x3u pos, in BlendOp mode, in ShaderMask mask){\r\n    op.adjust(0.5f);\r\n    const VectorSingle p = VectorSingle(pos, 1.0f);\r\n    const VectorSingle n = Normalize(p.xyz);\r\n    const f32 d = Dot(n, Cross(n, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));\r\n    const MatrixSingle id = MatrixIdentity<MatrixSingle>();\r\n    const VectorSingle xf = Mul(p, id);\r\n    f32 intPart = 0.0f;\r\n    f32 fracPart = 0.0f;\r\n    SplitValue(d + cast<f32>(PopCount(3u)) + Det4(id), intPart, fracPart);\r\n    FixedLut<f32, 4> lut;\r\n    Array<f32, 4> arr = Array<f32, 4>(1.0f, 2.0f, 3.0f, 4.0f);\r\n    f32 sum = lut.readAt(0);\r\n    for(in f32 v : arr){\r\n        sum = sum + v;\r\n    }\r\n    Optional<f32> opt;\r\n    if(mask != ShaderMask::None){\r\n        opt = Optional<f32>(xf.x + intPart + fracPart);\r\n    }\r\n    f32 base = op.evaluate(sum + cast<f32>(kSepLit)) * kGain;\r\n    const u32 bits = bit_cast<u32>(base);\r\n    base = bit_cast<f32>(bits);\r\n    f32 resolved = base;\r\n    if(opt.has_value()){\r\n        resolved = opt.value();\r\n    }\r\n    switch(mode){\r\n    case BlendOp::Add:{\r\n        return resolved;\r\n    }\r\n    default:{\r\n        return Lerp(base, resolved, 0.5f);\r\n    }\r\n    }\r\n}\r\n[gpu_kernel(64)]\r\nvoid IntegrateBodies(mut GpuSpan<BodyState> bodies, in VectorSingle gravity, in f32 dt, in b8 enabled){\r\n    const u32 idx = GpuIndex();\r\n    if(!enabled){\r\n        return;\r\n    }\r\n    ScaleWeight w(1.0f);\r\n    const f32 gain = ApplyOp(w, bodies[idx].position, BlendOp::Add, ShaderMask::Diffuse);\r\n    const VectorSingle vel = VectorSingle(bodies[idx].velocity, 0.0f) + gravity * (dt * gain);\r\n    const VectorSingle pos = VectorSingle(bodies[idx].position, 0.0f) + vel * dt;\r\n    bodies[idx].velocity = vel.xyz;\r\n    bodies[idx].position = pos.xyz;\r\n}\r\nvoid RunMixedCpuAndGpu(mut MockGpuCommandList cmd, mut GpuSpan<BodyState> bodies, in VectorSingle gravity, in f32 dt){\r\n    Vector<f32> cpuWeights;\r\n    cpuWeights.resize(4u);\r\n    parallel_for(u32 c = 0u; c < 4u; ++c){\r\n        cpuWeights[c] = cast<f32>(c) * dt;\r\n    }\r\n    GpuDispatch(cmd, IntegrateBodies, bodies.size(), bodies, gravity, dt, true);\r\n    gpu_for(cmd, u32 i = 0u; i < bodies.size(); ++i){\r\n        bodies[i].position = f32x3u(VectorSingle(bodies[i].position) * dt);\r\n    }\r\n}\r\n";
+const StringView s_UnifiedSharedModuleSource = "const f32 kGain = 1.25f;\r\nconst u32 kSepLit = 1'024u;\r\ntype ScalarF = f32;\r\nenum<u32> BlendOp{\r\n    Add = 0u,\r\n    Multiply = 1u,\r\n}\r\nflag<u32> ShaderMask{\r\n    None = 0u,\r\n    Diffuse,\r\n    Specular,\r\n    Both = Diffuse | Specular,\r\n}\r\ninterface IWeightOp{\r\n    f32 evaluate(in f32 x)const;\r\n    void adjust(in f32 delta);\r\n}\r\nclass CpuOnlyRecord{\r\n    public u8 tag = 1u;\r\n    public u32 value = 0u;\r\n    public u8 tail = 2u;\r\n}\r\nclass ScaleWeight : IWeightOp{\r\n    public u8 tag = 1u;\r\n    public f32 factor;\r\n    public u8 tail = 3u;\r\n    public f32x4 tint(1.0f, 0.5f, 0.25f, 1.0f);\r\n    public ScaleWeight(in f32 f){\r\n        this.factor = f;\r\n    }\r\n    public f32 evaluate(in f32 x)const override{\r\n        return Clamp(x * this.factor, 0.0f, f32.max);\r\n    }\r\n    public void adjust(in f32 delta)override{\r\n        this.factor = this.factor + delta;\r\n    }\r\n}\r\nclass FixedLut<T, const i32 Capacity>{\r\n    public Array<T, Capacity> entries;\r\n    public T readAt(in i32 idx)const{\r\n        return this.entries[idx];\r\n    }\r\n}\r\nclass BodyState{\r\n    public u8 flags = 0u;\r\n    public f32x3u position = f32x3u(0.0f, 0.0f, 0.0f);\r\n    public u8 paddingTag = 1u;\r\n    public f32x3u velocity = f32x3u(0.0f, 0.0f, 0.0f);\r\n}\r\nclass MockGpuCommandList{\r\n    public u32 dispatchCount = 0u;\r\n    public u32 lastGroupsX = 0u;\r\n    public void bindKernel(in Name shaderAssetId, in StringView variantName){\r\n    }\r\n    public void declareKernelResources<BindingsT>(in BindingsT bindings){\r\n    }\r\n    public void setPushConstants<ParamsT>(in ParamsT params){\r\n    }\r\n    public void dispatch(in u32 gx, in u32 gy, in u32 gz){\r\n        this.dispatchCount = this.dispatchCount + 1u;\r\n        this.lastGroupsX = gx;\r\n    }\r\n}\r\nvoid SplitValue(in f32 x, out f32 intPart, out f32 fracPart){\r\n    fracPart = ModF(x, intPart);\r\n}\r\nu32 PopCount(in u32 bits){\r\n    return CountSetBits(bits);\r\n}\r\nf32 Det4(in MatrixSingle m){\r\n    return Determinant(m) + MatrixDeterminant(m).x;\r\n}\r\nf32 ApplyOp<T : IWeightOp>(mut T op, in f32x3u pos, in BlendOp mode, in ShaderMask mask){\r\n    op.adjust(0.5f);\r\n    const VectorSingle p = VectorSingle(pos, 1.0f);\r\n    const VectorSingle n = Normalize(p.xyz);\r\n    const f32 d = Dot(n, Cross(n, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));\r\n    const MatrixSingle id = MatrixIdentity<MatrixSingle>();\r\n    const VectorSingle xf = Mul(p, id);\r\n    f32 intPart = 0.0f;\r\n    f32 fracPart = 0.0f;\r\n    SplitValue(d + cast<f32>(PopCount(3u)) + Det4(id), intPart, fracPart);\r\n    FixedLut<f32, 4> lut;\r\n    Array<f32, 4> arr = Array<f32, 4>(1.0f, 2.0f, 3.0f, 4.0f);\r\n    f32 sum = lut.readAt(0);\r\n    for(in f32 v : arr){\r\n        sum = sum + v;\r\n    }\r\n    Optional<f32> opt;\r\n    if(mask != ShaderMask::None){\r\n        opt = Optional<f32>(xf.x + intPart + fracPart);\r\n    }\r\n    f32 base = op.evaluate(sum + cast<f32>(kSepLit)) * kGain;\r\n    const u32 bits = bit_cast<u32>(base);\r\n    base = bit_cast<f32>(bits);\r\n    f32 resolved = base;\r\n    if(opt.has_value()){\r\n        resolved = opt.value();\r\n    }\r\n    switch(mode){\r\n    case BlendOp::Add:{\r\n        return resolved;\r\n    }\r\n    default:{\r\n        return Lerp(base, resolved, 0.5f);\r\n    }\r\n    }\r\n}\r\n[gpu_kernel(64)]\r\nvoid IntegrateBodies(mut GpuSpan<BodyState> bodies, in VectorSingle gravity, in f32 dt, in b8 enabled){\r\n    const u32 idx = GpuIndex();\r\n    if(!enabled){\r\n        return;\r\n    }\r\n    ScaleWeight w(1.0f);\r\n    const f32 gain = ApplyOp(w, bodies[idx].position, BlendOp::Add, ShaderMask::Diffuse);\r\n    const VectorSingle vel = VectorSingle(bodies[idx].velocity, 0.0f) + gravity * (dt * gain);\r\n    const VectorSingle pos = VectorSingle(bodies[idx].position, 0.0f) + vel * dt;\r\n    bodies[idx].velocity = vel.xyz;\r\n    bodies[idx].position = pos.xyz;\r\n}\r\nvoid RunMixedCpuAndGpu(mut MockGpuCommandList cmd, mut GpuSpan<BodyState> bodies, in VectorSingle gravity, in f32 dt){\r\n    Vector<f32> cpuWeights;\r\n    cpuWeights.resize(4u);\r\n    parallel_for(u32 c = 0u; c < 4u; ++c){\r\n        cpuWeights[c] = cast<f32>(c) * dt;\r\n    }\r\n    GpuDispatch(cmd, IntegrateBodies, bodies.size(), bodies, gravity, dt, true);\r\n    gpu_for(cmd, u32 i = 0u; i < bodies.size(); ++i){\r\n        bodies[i].position = f32x3u(VectorSingle(bodies[i].position) * dt);\r\n    }\r\n}\r\n";
 
 const StringView s_UnifiedFullShaderSource = "class PushConstants{\r\n    public u32 slot = 0u;\r\n    public f16 gain = 0.0h;\r\n}\r\nclass VsIn{\r\n    [vk_location(0)] public f32x3u pos;\r\n    [vk_location(1)] public f32x2u uv;\r\n}\r\nclass VsOut{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n    [vk_location(0)] public f32x2u uv;\r\n}\r\nclass AutoVertIn{\r\n    public f32x3u pos;\r\n    public f32x2u uv;\r\n}\r\nclass AutoVertOut{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n    public f32x3u color = f32x3u(0.0f);\r\n}\r\n[gpu_pipeline]\r\nclass SimpleMesh{\r\n    private f32x4 mixTint(in f32x3u baseColor, in VectorSingle scale)const{\r\n        return f32x4(VectorSingle(baseColor, 1.0f) * scale);\r\n    }\r\n    public AutoVertOut vertex(in AutoVertIn v, in MatrixSingle mvp){\r\n        AutoVertOut o;\r\n        o.svPos = Mul(mvp, VectorSingle(v.pos, 1.0f));\r\n        o.color = f32x3u(VectorSingle(v.pos) * 0.5f + VectorSingle(0.5f));\r\n        return o;\r\n    }\r\n    public f32x4 fragment(in AutoVertOut v, in VectorSingle tint){\r\n        return this.mixTint(v.color, tint);\r\n    }\r\n}\r\nclass MeshPayload{\r\n    public u32 baseVertex = 0u;\r\n}\r\nclass MeshVertex{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n    [vk_location(0)] public f16x4 color = f16x4(0.0h);\r\n}\r\n[push_constant] ConstantBuffer<PushConstants> g_Push;\r\n[vk_binding(0, 0)] RWStructuredBuffer<u32> g_Out;\r\n[vk_binding(1, 0)] UnboundedArray<Texture2D<f32x4>> g_Textures;\r\n[vk_binding(2, 0)] SamplerState g_Sampler;\r\n[vk_binding(3, 0)] RaytracingAccelerationStructure g_Tlas;\r\n[groupshared] Array<u32, 64> s_Shared;\r\n[shader(\"compute\"), numthreads(64, 1, 1)]\r\nvoid ComputeMain([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, [semantic(\"SV_GroupIndex\")] in u32 gidx){\r\n    f16 acc = 1.0h;\r\n    [unroll(4)]\r\n    for(u32 i = 0u; i < 4u; ++i){\r\n        acc = acc + g_Push.gain;\r\n    }\r\n    s_Shared[gidx] = cast<u32>(acc);\r\n    GroupMemoryBarrierWithGroupSync();\r\n    if(gidx == 0u){\r\n        g_Out[tid.x] = s_Shared[0];\r\n    }\r\n}\r\n[shader(\"vertex\")]\r\nVsOut VertexMain(in VsIn input){\r\n    VsOut res;\r\n    res.svPos = f32x4(input.pos.x, input.pos.y, input.pos.z, 1.0f);\r\n    res.uv = input.uv;\r\n    return res;\r\n}\r\n[shader(\"fragment\"), earlydepthstencil, return_semantic(\"SV_Target0\")]\r\nf32x4 FragmentMain(in VsOut input){\r\n    const f32x4 sampled = g_Textures[NonUniformResourceIndex(g_Push.slot)].Sample(g_Sampler, input.uv);\r\n    [branch]\r\n    if(sampled.a < 0.5f){\r\n        discard;\r\n    }\r\n    return sampled;\r\n}\r\n[shader(\"mesh\"), outputtopology(\"triangle\"), numthreads(1, 1, 1)]\r\nvoid MeshMain(out OutputVertices<MeshVertex, 3> outVerts, out OutputIndices<u32x3u, 1> outTris, in MeshPayload p){\r\n    SetMeshOutputCounts(3u, 1u);\r\n    MeshVertex v;\r\n    v.svPos = f32x4(0.0f, 0.0f, 0.0f, 1.0f);\r\n    v.color = f16x4(1.0h, 0.5h, 0.25h, 1.0h);\r\n    [loop]\r\n    for(u32 i = 0u; i < 3u; ++i){\r\n        outVerts[i] = v;\r\n    }\r\n    outTris[0] = u32x3u(p.baseVertex, p.baseVertex + 1u, p.baseVertex + 2u);\r\n}\r\n[shader(\"compute\"), numthreads(1, 1, 1)]\r\nvoid RayQueryMain([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\r\n    RayDesc ray;\r\n    ray.Origin = f32x3u(0.0f, 0.0f, 0.0f);\r\n    ray.TMin = 0.001f;\r\n    ray.Direction = f32x3u(0.0f, 0.0f, 1.0f);\r\n    ray.TMax = 100.0f;\r\n    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;\r\n    query.TraceRayInline(g_Tlas, RAY_FLAG_NONE, 255u, ray);\r\n    while(query.Proceed()){\r\n    }\r\n    if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){\r\n        g_Out[tid.x] = 1u;\r\n    }\r\n}\r\n";
 
@@ -581,14 +581,12 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
         emptyDirs,
         "require '[shader(\"...\")]'"
     );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel(64), shader_opt(\"maximal\")]\r\nvoid KernelNotShader(){}\r\n",
-        "impl/shaders/bad_cook_kernel.adhd",
-        emptyDirs,
-        emptyDirs,
-        "require '[shader(\"...\")]'"
-    );
+    CompilerOptions kernelCookOpts;
+    kernelCookOpts.source = "[gpu_kernel(64), shader_opt(\"maximal\"), shader_define(\"USE_FAST\", \"0\", \"1\"), shader_name(\"impl/custom/fast_k\")]\r\nvoid KernelCookOk(){}\r\n";
+    kernelCookOpts.virtualFilePath = "impl/shaders/good_cook_kernel.adhd";
+    CompileResult kernelCookRes(arena.arena);
+    EXPECT_TRUE(CompileOptionsResult(kernelCookOpts, arena.arena, kernelCookRes));
+    EXPECT_NE(GeneratedHeaderView(kernelCookRes).find("s_ShaderAssetId = ::Name(\"impl/custom/fast_k\")"), usize.max);
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[shader(\"compute\"), numthreads(1, 1, 1), shader_mesh_compute_shadow(false)]\r\nvoid BadMeshAttr(){}\r\n",
@@ -702,7 +700,7 @@ void VerifyAdhdCompiler_SeamlessCpuGpuEnhancements(){
 
     const StringView typedHdr = GeneratedHeaderView(typedRes);
     const StringView typedSrc = GeneratedSourceView(typedRes);
-    EXPECT_NE(typedHdr.find("s_ShaderAssetName = \"impl/render/seamless_typed/TypedResourcesKernel\";"), usize.max);
+    EXPECT_NE(typedHdr.find("s_ShaderAssetId = ::Name(\"impl/render/seamless_typed/TypedResourcesKernel\");"), usize.max);
     EXPECT_NE(typedHdr.find("s_ResourceCount = 7u;"), usize.max);
     EXPECT_NE(typedHdr.find("s_SupportsCpuRun = false;"), usize.max);
     EXPECT_NE(typedHdr.find("::GpuResourceKind::Buffer"), usize.max);
@@ -790,6 +788,93 @@ void VerifyAdhdCompiler_SeamlessCpuGpuEnhancements(){
 }
 
 NWB_ADHD_GTEST(AdhdCompiler, SeamlessCpuGpuEnhancements, VerifyAdhdCompiler_SeamlessCpuGpuEnhancements)
+
+void VerifyAdhdCompiler_SeamlessCpuGpuNextGen(){
+    AdhdTestArena arena;
+    HeapStorageVector<GlobalString> emptyDirs(arena.arena);
+
+    const StringView nextGenSource = "class NestedView{\r\n    public GpuTexture2DArray<f32x4> slices;\r\n    public GpuTextureCube<f32x4> sky;\r\n    public GpuSamplerComparison cmpSmp;\r\n    public GpuSampler linearSmp;\r\n    public GpuRWRawBuffer rwRaw;\r\n}\r\nclass MeshOutVert{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n}\r\n[gpu_kernel(8, 8), shader_opt(\"maximal\"), shader_define(\"MODE\", \"a\", \"b\"), shader_name(\"impl/fx/nextgen_cs\")]\r\nvoid NextGenKernel(\r\n    mut NestedView view,\r\n    in GpuRawBuffer rawIn,\r\n    in GpuAccelStruct tlas,\r\n    mut GpuSpan<u32> counters,\r\n    in f32x3u uvz\r\n){\r\n    const u32x3u localId = GpuLocalIndex3();\r\n    const u32x3u groupId = GpuGroupId3();\r\n    const u32 flatLocal = GpuGroupIndex();\r\n    const f32 cmpVal = view.slices.sampleCmpLevelZero(view.cmpSmp, uvz, 0.5f);\r\n    const f32x4 cubeVal = view.sky.sampleLevel(view.linearSmp, uvz, 0.0f);\r\n    const u32 rawWord = rawIn.loadU32(0u);\r\n    const u32 oldRaw = view.rwRaw.atomicAdd(0u, flatLocal + localId.x + groupId.y);\r\n    const u32 prev = counters.atomicAdd(0u, rawWord);\r\n    const u32 casPrev = counters.atomicCompareExchange(0u, prev, prev + 1u);\r\n    RayQuery<1u> rq;\r\n    RayDesc ray;\r\n    ray.Origin = f32x3u(0.0f);\r\n    ray.TMin = 0.01f;\r\n    ray.Direction = f32x3u(0.0f, 0.0f, 1.0f);\r\n    ray.TMax = 100.0f;\r\n    rq.TraceRayInline(tlas.get(), 0u, 0xffu, ray);\r\n    if(cmpVal > 0.0f && cubeVal.x > -1.0f && casPrev == prev){\r\n        counters[1u] = oldRaw;\r\n    }\r\n}\r\n[gpu_kernel(64)]\r\nvoid AtomicCpuKernel(mut GpuBuffer<u32> words, mut GpuSpan<i32> signedWords, in u32 addend){\r\n    const u32 idx = GpuIndex();\r\n    const u32 prev = words.atomicAdd(idx, addend);\r\n    signedWords.atomicMax(idx, cast<i32>(prev));\r\n}\r\nclass DispatchMockCmd{\r\n    public void bindKernel(in Name id, in StringView v){}\r\n    public void declareKernelResources<B>(in B b){}\r\n    public void setPushConstants<P>(in P p){}\r\n    public void dispatchIndirect(in u32 buf, in u32 offset){}\r\n}\r\nvoid LaunchHost(mut DispatchMockCmd cmd, mut NestedView view, in GpuRawBuffer rawIn, in GpuAccelStruct tlas, mut GpuSpan<u32> counters, mut Span<u32> cpuWords, mut Span<i32> cpuSigned){\r\n    GpuDispatchIndirect(cmd, NextGenKernel, 99u, 16u, view, rawIn, tlas, counters, f32x3u(0.5f));\r\n    GpuRunCpu(AtomicCpuKernel, cpuWords.size(), cpuWords, cpuSigned, 3u);\r\n}\r\n[gpu_pipeline, shader_opt(\"maximal\"), shader_define(\"PASS\", \"opaque\", \"alpha\"), shader_name(\"impl/fx/mesh_pipe\")]\r\nclass DualModePipe{\r\n    public MeshOutVert vertex(in f32x3u pos, in GpuTextureCube<f32x4> env){\r\n        MeshOutVert o;\r\n        o.svPos = f32x4(pos, 1.0f);\r\n        return o;\r\n    }\r\n    public f32x4 fragment(in MeshOutVert v, in GpuSampler smp, in f32 tint){\r\n        return f32x4(VectorSingle(v.svPos) * tint);\r\n    }\r\n}\r\n";
+
+    CompilerOptions opts;
+    opts.source = nextGenSource;
+    opts.virtualFilePath = "impl/fx/nextgen.adhd";
+    CompileResult res(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
+
+    const StringView slang = GeneratedSlangView(res);
+    const StringView hdr = GeneratedHeaderView(res);
+    const StringView src = GeneratedSourceView(res);
+
+    // Slang checks: field lowering with *RW, new descriptor helpers, Interlocked atomics, workgroup semantics
+    EXPECT_NE(slang.find("__AdhdGpuRWRawBuffer rwRaw;"), usize.max);
+    EXPECT_NE(slang.find("Texture2DArray<"), usize.max);
+    EXPECT_NE(slang.find("TextureCube<"), usize.max);
+    EXPECT_NE(slang.find("SamplerComparisonState"), usize.max);
+    EXPECT_NE(slang.find("ByteAddressBuffer"), usize.max);
+    EXPECT_NE(slang.find("RWByteAddressBuffer"), usize.max);
+    EXPECT_NE(slang.find("RaytracingAccelerationStructure"), usize.max);
+    EXPECT_NE(slang.find("InterlockedAdd("), usize.max);
+    EXPECT_NE(slang.find("InterlockedCompareExchange("), usize.max);
+    EXPECT_NE(slang.find("SV_GroupThreadID"), usize.max);
+    EXPECT_NE(slang.find("SV_GroupID"), usize.max);
+    EXPECT_NE(slang.find("SV_GroupIndex"), usize.max);
+
+    // C++ wrapper checks: recursive CollectResources, ::Name s_ShaderAssetId, typed variants, DispatchIndirect, Draw/DrawIndexed
+    EXPECT_NE(hdr.find("static constexpr ::Name s_ShaderAssetId = ::Name(\"impl/fx/nextgen_cs\");"), usize.max);
+    EXPECT_NE(hdr.find("s_ResourceCount = 8u;"), usize.max);
+    EXPECT_NE(hdr.find("::GpuResourceKind::Texture2DArray"), usize.max);
+    EXPECT_NE(hdr.find("::GpuResourceKind::TextureCube"), usize.max);
+    EXPECT_NE(hdr.find("::GpuResourceKind::SamplerComparison"), usize.max);
+    EXPECT_NE(hdr.find("::GpuResourceKind::RawBuffer"), usize.max);
+    EXPECT_NE(hdr.find("::GpuResourceKind::RWRawBuffer"), usize.max);
+    EXPECT_NE(hdr.find("::GpuResourceKind::AccelStruct"), usize.max);
+    EXPECT_NE(hdr.find("enum class Mode"), usize.max);
+    EXPECT_NE(hdr.find("static constexpr ::StringView VariantName("), usize.max);
+    EXPECT_NE(hdr.find("static void DispatchIndirect("), usize.max);
+    EXPECT_NE(hdr.find("cmd.dispatchIndirect(indirectBuffer, byteOffset);"), usize.max);
+    EXPECT_NE(hdr.find("static constexpr ::Name s_VertexShaderAssetId = ::Name(\"impl/fx/mesh_pipe/vertex\");"), usize.max);
+    EXPECT_NE(hdr.find("static constexpr ::Name s_FragmentShaderAssetId = ::Name(\"impl/fx/mesh_pipe/fragment\");"), usize.max);
+    EXPECT_NE(hdr.find("static constexpr ::b8 s_HasVertexStage = true;"), usize.max);
+    EXPECT_NE(hdr.find("static constexpr ::b8 s_HasMeshStage = false;"), usize.max);
+    EXPECT_NE(hdr.find("static void DrawVariant("), usize.max);
+    EXPECT_NE(hdr.find("static void Draw("), usize.max);
+    EXPECT_NE(hdr.find("static void DrawIndexedVariant("), usize.max);
+    EXPECT_NE(hdr.find("static void DrawIndexed("), usize.max);
+    EXPECT_NE(src.find("__adhd_ref += ("), usize.max);
+
+    // Metadata extraction checks for cook attributes on [gpu_kernel] & [gpu_pipeline]
+    HeapStorageVector<GlobalString> metaSources(arena.arena);
+    HeapStorageVector<GlobalString> metaPaths(arena.arena);
+    metaSources.push_back(GlobalString(nextGenSource, arena.arena));
+    metaPaths.push_back(GlobalString("impl/fx/nextgen.adhd", arena.arena));
+    CompilerShaderMetadataTestResult metaRes(arena.arena);
+    RunExtractShaderMetadata(metaSources, metaPaths, arena.arena, metaRes);
+    ASSERT_TRUE(metaRes.ok);
+    const StringView summary(metaRes.summary);
+    EXPECT_NE(summary.find("impl/fx/nextgen_cs|cs|compute|ComputeShader|NextGenKernel|impl/fx/nextgen.adhd|maximal|MODE=a,b\n"), usize.max);
+    EXPECT_NE(summary.find("impl/fx/mesh_pipe/vertex|vs|vertex|VertexShader|DualModePipe_vertex|impl/fx/nextgen.adhd|maximal|PASS=opaque,alpha\n"), usize.max);
+    EXPECT_NE(summary.find("impl/fx/mesh_pipe/fragment|ps|fragment|PixelShader|DualModePipe_fragment|impl/fx/nextgen.adhd|maximal|PASS=opaque,alpha\n"), usize.max);
+
+    // Negative checks: read-only handle struct cannot be passed mut; immutable struct cannot mutate writable field
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class ReadOnlyWrap{ public GpuTexture2D<f32x4> tex; }\r\n[gpu_kernel] void BadMut(mut ReadOnlyWrap w){}\r\n",
+        "impl/fx/bad_mut_ro_wrap.adhd",
+        emptyDirs,
+        emptyDirs,
+        "pass writable buffers as 'mut GpuSpan<T>', 'mut GpuBuffer<T>', or a struct with writable handle fields"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class MutWrap{ public GpuSpan<f32> s; }\r\n[gpu_kernel] void BadMutWrite(in MutWrap w){ w.s[0u] = 1.0f; }\r\n",
+        "impl/fx/bad_mut_wrap.adhd",
+        emptyDirs,
+        emptyDirs,
+        "cannot mutate 'in' parameter"
+    );
+}
+
+NWB_ADHD_GTEST(AdhdCompiler, SeamlessCpuGpuNextGen, VerifyAdhdCompiler_SeamlessCpuGpuNextGen)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

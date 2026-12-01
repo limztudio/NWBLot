@@ -87,11 +87,15 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<const ScopedVarI
                 ok = false;
             }
             if(
-                (expr.lhs->text == "GpuDispatch" || expr.lhs->text == "GpuRunCpu")
+                (expr.lhs->text == "GpuDispatch" || expr.lhs->text == "GpuDispatchIndirect" || expr.lhs->text == "GpuRunCpu")
                 && !m_symbols.findFreeFunction(expr.lhs->text)
                 && !FindScopedVar(scope, expr.lhs->text)
-            )
-                return checkGpuKernelLaunchCall(ownerClass, scope, isMutationTarget, method, expr, expr.lhs->text == "GpuRunCpu", errors);
+            ){
+                const Expr::GpuKernelCallKind callKind = (expr.lhs->text == "GpuDispatchIndirect")
+                    ? Expr::GpuKernelCallKind::DispatchIndirect
+                    : ((expr.lhs->text == "GpuRunCpu") ? Expr::GpuKernelCallKind::RunCpu : Expr::GpuKernelCallKind::Dispatch);
+                return checkGpuKernelLaunchCall(ownerClass, scope, isMutationTarget, method, expr, callKind, errors);
+            }
             targetCallable = m_symbols.findFreeFunction(expr.lhs->text, &callArgCount, argTypeHints, argIsMutHints);
             if(targetCallable && targetCallable->isGpuKernel){
                 reportError(errors, expr.span, "cannot call '[gpu_kernel]' directly; launch it with 'GpuDispatch(cmd, ...)'");
@@ -608,45 +612,41 @@ b8 TypeChecker::checkGpuKernelLaunchCall(
     const b8 isMutationTarget,
     MethodDecl& method,
     Expr& expr,
-    const b8 isCpuRun,
+    const Expr::GpuKernelCallKind callKind,
     MVector<ParseError>& errors
 ){
     b8 ok = true;
+    const b8 isCpuRun = (callKind == Expr::GpuKernelCallKind::RunCpu);
+    const b8 isIndirect = (callKind == Expr::GpuKernelCallKind::DispatchIndirect);
+    const MStringView callName = isCpuRun ? MStringView("GpuRunCpu") : (isIndirect ? MStringView("GpuDispatchIndirect") : MStringView("GpuDispatch"));
     expr.isBuiltinCall = true;
-    expr.isGpuDispatchCall = !isCpuRun;
-    expr.isGpuRunCpuCall = isCpuRun;
+    expr.gpuKernelCallKind = callKind;
 
     if(isMutationTarget){
-        reportError(
-            errors,
-            expr.span,
-            isCpuRun
-                ? MStringView("'GpuRunCpu' returns 'void' and cannot be used as a 'mut' target")
-                : MStringView("'GpuDispatch' returns 'void' and cannot be used as a 'mut' target")
-        );
+        MString msg("'", m_arena);
+        msg.append(callName.data(), callName.size()).append("' returns 'void' and cannot be used as a 'mut' target");
+        reportError(errors, expr.span, MStringView(msg.data(), msg.size()));
         ok = false;
     }
     if(!expr.callTemplateArgs.empty()){
-        reportError(
-            errors,
-            expr.span,
-            isCpuRun
-                ? MStringView("'GpuRunCpu' does not accept template arguments")
-                : MStringView("'GpuDispatch' does not accept template arguments")
-        );
+        MString msg("'", m_arena);
+        msg.append(callName.data(), callName.size()).append("' does not accept template arguments");
+        reportError(errors, expr.span, MStringView(msg.data(), msg.size()));
         ok = false;
     }
 
     const usize kernelArgIdx = isCpuRun ? 0u : 1u;
     const usize firstCountArgIdx = isCpuRun ? 1u : 2u;
-    const usize minArgs = isCpuRun ? 2u : 3u;
+    const usize minArgs = isCpuRun ? 2u : (isIndirect ? 4u : 3u);
     if(expr.arguments.size() < minArgs){
         reportError(
             errors,
             expr.span,
             isCpuRun
                 ? MStringView("'GpuRunCpu' requires '[gpu_kernel]' name and dispatch count(s)")
-                : MStringView("'GpuDispatch' requires command list, '[gpu_kernel]' name, and dispatch count(s)")
+                : (isIndirect
+                    ? MStringView("'GpuDispatchIndirect' requires command list, '[gpu_kernel]' name, indirect buffer, and byte offset")
+                    : MStringView("'GpuDispatch' requires command list, '[gpu_kernel]' name, and dispatch count(s)"))
         );
         return false;
     }
@@ -658,7 +658,9 @@ b8 TypeChecker::checkGpuKernelLaunchCall(
     const Expr* kernelIdent = expr.arguments[kernelArgIdx];
     const MStringView invalidKernelMsg = isCpuRun
         ? MStringView("first argument to 'GpuRunCpu' must name a '[gpu_kernel]' function")
-        : MStringView("second argument to 'GpuDispatch' must name a '[gpu_kernel]' function");
+        : (isIndirect
+            ? MStringView("second argument to 'GpuDispatchIndirect' must name a '[gpu_kernel]' function")
+            : MStringView("second argument to 'GpuDispatch' must name a '[gpu_kernel]' function"));
     if(!kernelIdent || kernelIdent->kind != ExprKind::Identifier){
         reportError(errors, expr.span, invalidKernelMsg);
         return false;
@@ -676,39 +678,51 @@ b8 TypeChecker::checkGpuKernelLaunchCall(
 
     expr.resolvedGpuKernel = kernel;
     const usize dimCount = kernel->gpuKernelDim;
-    const usize expectedArgs = firstCountArgIdx + dimCount + kernel->params.size();
+    const usize launchArgCount = isIndirect ? 2u : dimCount;
+    const usize firstParamArgIdx = firstCountArgIdx + launchArgCount;
+    const usize expectedArgs = firstParamArgIdx + kernel->params.size();
     if(expr.arguments.size() != expectedArgs){
-        reportError(
-            errors,
-            expr.span,
-            isCpuRun
-                ? MStringView("wrong number of arguments in 'GpuRunCpu' for '[gpu_kernel]'")
-                : MStringView("wrong number of arguments in 'GpuDispatch' for '[gpu_kernel]'")
-        );
+        MString msg("wrong number of arguments in '", m_arena);
+        msg.append(callName.data(), callName.size()).append("' for '[gpu_kernel]'");
+        reportError(errors, expr.span, MStringView(msg.data(), msg.size()));
         ok = false;
     }
 
-    const usize countEndIdx = expr.arguments.size() < (firstCountArgIdx + dimCount) ? expr.arguments.size() : (firstCountArgIdx + dimCount);
-    for(usize i = firstCountArgIdx; i < countEndIdx; ++i){
-        Expr* cntArg = expr.arguments[i];
-        if(!cntArg)
-            continue;
-        if(!checkExpr(ownerClass, scope, false, method, *cntArg, errors))
+    if(isIndirect){
+        if(expr.arguments[2] && !checkExpr(ownerClass, scope, false, method, *expr.arguments[2], errors))
             ok = false;
-        const MStringView cntBase = inferExprBaseType(ownerClass, &method, *cntArg, scope);
-        if(!cntBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(cntBase)){
-            reportError(
-                errors,
-                cntArg->span,
-                isCpuRun
-                    ? MStringView("'GpuRunCpu' thread count must be an integer scalar")
-                    : MStringView("'GpuDispatch' thread count must be an integer scalar")
-            );
-            ok = false;
+        if(expr.arguments[3]){
+            if(!checkExpr(ownerClass, scope, false, method, *expr.arguments[3], errors))
+                ok = false;
+            const MStringView offBase = inferExprBaseType(ownerClass, &method, *expr.arguments[3], scope);
+            if(!offBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(offBase)){
+                reportError(errors, expr.arguments[3]->span, "'GpuDispatchIndirect' byte offset must be an integer scalar");
+                ok = false;
+            }
+        }
+    }
+    else{
+        const usize countEndIdx = expr.arguments.size() < firstParamArgIdx ? expr.arguments.size() : firstParamArgIdx;
+        for(usize i = firstCountArgIdx; i < countEndIdx; ++i){
+            Expr* cntArg = expr.arguments[i];
+            if(!cntArg)
+                continue;
+            if(!checkExpr(ownerClass, scope, false, method, *cntArg, errors))
+                ok = false;
+            const MStringView cntBase = inferExprBaseType(ownerClass, &method, *cntArg, scope);
+            if(!cntBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(cntBase)){
+                reportError(
+                    errors,
+                    cntArg->span,
+                    isCpuRun
+                        ? MStringView("'GpuRunCpu' thread count must be an integer scalar")
+                        : MStringView("'GpuDispatch' thread count must be an integer scalar")
+                );
+                ok = false;
+            }
         }
     }
 
-    const usize firstParamArgIdx = firstCountArgIdx + dimCount;
     for(usize pi = 0u; pi < kernel->params.size() && (firstParamArgIdx + pi) < expr.arguments.size(); ++pi){
         Expr* arg = expr.arguments[firstParamArgIdx + pi];
         const ParamDecl& kp = kernel->params[pi];

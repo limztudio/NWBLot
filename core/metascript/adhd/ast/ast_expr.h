@@ -225,9 +225,18 @@ struct Expr{
     ShaderOnlyExprKind::Enum shaderOnlyKind = ShaderOnlyExprKind::None;
     const TypeRef* wrapInFuncType = nullptr;
     const MethodDecl* resolvedGpuKernel = nullptr;
-    b8 isGpuDispatchCall = false;
-    b8 isGpuRunCpuCall = false;
+    enum class GpuKernelCallKind : u8{
+        None,
+        Dispatch,
+        DispatchIndirect,
+        RunCpu,
+    };
+    GpuKernelCallKind gpuKernelCallKind = GpuKernelCallKind::None;
     b8 isGpuHandleIndex = false;
+
+    [[nodiscard]] constexpr b8 isGpuDispatchLike()const noexcept{
+        return gpuKernelCallKind == GpuKernelCallKind::Dispatch || gpuKernelCallKind == GpuKernelCallKind::DispatchIndirect;
+    }
     b8 semanticChecked = false;
     mutable b8 hasCachedTypeRef = false;
     mutable const TypeRef* cachedTypeRef = nullptr;

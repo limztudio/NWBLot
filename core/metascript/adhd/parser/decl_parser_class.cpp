@@ -6,6 +6,7 @@
 
 #include <core/metascript/adhd/ast/keyword_semantics.h>
 #include <core/metascript/adhd/ast/operator_semantics.h>
+#include <core/metascript/adhd/shader_metadata.h>
 
 #include "decl_parser.h"
 
@@ -37,10 +38,18 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
     b8 seenExplicitReflect = false;
     SourceSpan explicitReflectSpan{};
     ExternBindingAttrs extAttrs;
+    ShaderCookAttrs classCookAttrs(m_cursor.arena());
     for(const ParsedAttribute& attr : attributes){
         b8 matchedAttr = false;
         if(!tryParseExternAttribute(attr, extAttrs, isExtern, matchedAttr))
             return nullptr;
+        if(!matchedAttr && !isExtern && ShaderMetadataExtractor::IsShaderCookAttributeName(attr.name)){
+            MString cookErr(m_cursor.arena());
+            if(!ShaderMetadataExtractor::TryParseCookAttribute(attr, classCookAttrs, m_cursor.arena(), cookErr, matchedAttr)){
+                m_cursor.error(attr.line, attr.column, MStringView(cookErr.data(), cookErr.size()));
+                return nullptr;
+            }
+        }
 #define NWB_ADHD_EXPORT_CLASS_FLAG_ATTRIBUTE(attrName, declField) \
         if(!matchedAttr && !isExtern && attr.name == attrName && attr.arguments.empty()){ \
             decl->declField = true; \
@@ -107,6 +116,19 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
     decl->slangExportName = extAttrs.slangExportName;
     decl->slangRequiredHeader = extAttrs.slangRequiredHeader;
     decl->isSlangExtern = extAttrs.isSlangExtern;
+    if(classCookAttrs.hasAnyCookAttr){
+        MString cookErr(m_cursor.arena());
+        u32 cookErrLine = span.line;
+        u32 cookErrCol = span.column;
+        if(!ShaderMetadataExtractor::ValidateCookAttributes(classCookAttrs, decl->isGpuPipeline, cookErr, cookErrLine, cookErrCol)){
+            m_cursor.error(cookErrLine, cookErrCol, MStringView(cookErr.data(), cookErr.size()));
+            return nullptr;
+        }
+        decl->shaderOptLevel = classCookAttrs.optLevel;
+        decl->shaderCustomName = classCookAttrs.customName;
+        decl->shaderDefines = Move(classCookAttrs.defines);
+        decl->hasShaderOpt = classCookAttrs.hasOpt;
+    }
     if(!isExtern){
         if(seenExplicitArena && (!decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty())){
             m_cursor.error(explicitArenaSpan.line, explicitArenaSpan.column, "'arena' attribute is prohibited on 'asset', 'system', 'subsystem', and 'component' classes; arena ownership is decided automatically by the adhd compiler");
@@ -418,9 +440,15 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
     if(m_cursor.check(TokenType::LeftParen)){
         const ParserCursor::Checkpoint cp = m_cursor.save();
         m_cursor.advance();
-        b8 isMethodSig = m_cursor.check(TokenType::RightParen)
-            || MatchParamPassingMode(m_cursor) != ParamPassingMode::None
-            || (isMemberExtern && m_cursor.check(TokenType::Dot));
+        b8 isMethodSig = m_cursor.check(TokenType::RightParen);
+        if(!isMethodSig){
+            if(m_cursor.check(TokenType::LeftBracket)){
+                MVector<ParsedAttribute> speculativeAttrs(m_cursor.arena());
+                (void)AttributeParser::ParseOptionalList(m_cursor, speculativeAttrs);
+            }
+            isMethodSig = MatchParamPassingMode(m_cursor) != ParamPassingMode::None
+                || (isMemberExtern && m_cursor.check(TokenType::Dot));
+        }
         if(!isMethodSig && m_cursor.check(TokenType::Identifier)){
             if(!KeywordSemantics::FindProhibitedTypeKeywordError(m_cursor.current().text).empty()){
                 isMethodSig = true;

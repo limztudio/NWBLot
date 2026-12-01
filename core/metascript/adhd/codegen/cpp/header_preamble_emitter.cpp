@@ -78,6 +78,8 @@ void HeaderPreambleEmitter::Emit(MString& out, const TranslationUnit& unit, cons
         if(hasGpuWrappers){
             if(!hasGlobalHdr("<global/gpu_span.h>"))
                 appendInclude("<global/gpu_span.h>");
+            if(!hasGlobalHdr("<global/name.h>"))
+                appendInclude("<global/name.h>");
             if(!hasGlobalHdr("<global/simplemath.h>"))
                 appendInclude("<global/simplemath.h>");
             if(!hasGlobalHdr("<global/span.h>"))

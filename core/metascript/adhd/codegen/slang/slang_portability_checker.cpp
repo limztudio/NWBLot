@@ -318,7 +318,7 @@ b8 SlangPortabilityChecker::checkTypeRef(
 
     const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind != GpuHandleKind::None){
-        if(handleKind == GpuHandleKind::Sampler)
+        if(!BuiltinTypeSemantics::IsGpuTemplatedHandleKind(handleKind))
             return true;
         if(type.templateArgs.size() != 1u || !type.templateArgs[0].type){
             ReportAdhdDiagnostic(m_arena, errors, type.span, "GPU handle type requires exactly one element type in Slang output");
@@ -673,11 +673,11 @@ b8 SlangPortabilityChecker::checkExpr(
         return false;
     }
 
-    if(expr.isGpuDispatchCall){
-        ReportAdhdDiagnostic(m_arena, errors, expr.span, "'GpuDispatch' cannot be called from GPU/Slang code");
+    if(expr.isGpuDispatchLike()){
+        ReportAdhdDiagnostic(m_arena, errors, expr.span, "'GpuDispatch'/'GpuDispatchIndirect' cannot be called from GPU/Slang code");
         return false;
     }
-    if(expr.isGpuRunCpuCall){
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpu){
         ReportAdhdDiagnostic(m_arena, errors, expr.span, "'GpuRunCpu' cannot be called from GPU/Slang code");
         return false;
     }

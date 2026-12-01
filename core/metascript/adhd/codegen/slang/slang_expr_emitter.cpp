@@ -547,7 +547,10 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
             case SlangBuiltinCallKind::Unsupported:{
                 if(const MStringView shaderFn = FindShaderBuiltinFunctionSlangName(callee); !shaderFn.empty()){
                     out.append(shaderFn.data(), shaderFn.size());
-                    if(shaderFn.starts_with("__adhd_tid"))
+                    if(shaderFn.starts_with("__adhd_tid")
+                        || shaderFn.starts_with("__adhd_gtid")
+                        || shaderFn.starts_with("__adhd_gid")
+                        || shaderFn == "__adhd_gidx")
                         return;
                     out.push_back('(');
                     for(usize i = 0u; i < expr.arguments.size(); ++i){

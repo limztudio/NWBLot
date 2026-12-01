@@ -50,6 +50,12 @@ enum class GpuHandleKind : u8{
     Texture3D,
     RWTexture3D,
     Sampler,
+    Texture2DArray,
+    TextureCube,
+    SamplerComparison,
+    RawBuffer,
+    RWRawBuffer,
+    AccelStruct,
 };
 
 struct SpecialBuiltinTypeInfo{
@@ -243,6 +249,12 @@ public:
         if(baseName == "GpuTexture3D") return GpuHandleKind::Texture3D;
         if(baseName == "GpuRWTexture3D") return GpuHandleKind::RWTexture3D;
         if(baseName == "GpuSampler") return GpuHandleKind::Sampler;
+        if(baseName == "GpuTexture2DArray") return GpuHandleKind::Texture2DArray;
+        if(baseName == "GpuTextureCube") return GpuHandleKind::TextureCube;
+        if(baseName == "GpuSamplerComparison") return GpuHandleKind::SamplerComparison;
+        if(baseName == "GpuRawBuffer") return GpuHandleKind::RawBuffer;
+        if(baseName == "GpuRWRawBuffer") return GpuHandleKind::RWRawBuffer;
+        if(baseName == "GpuAccelStruct") return GpuHandleKind::AccelStruct;
         return GpuHandleKind::None;
     }
 
@@ -254,15 +266,42 @@ public:
         return kind == GpuHandleKind::Span
             || kind == GpuHandleKind::Buffer
             || kind == GpuHandleKind::RWTexture2D
-            || kind == GpuHandleKind::RWTexture3D;
+            || kind == GpuHandleKind::RWTexture3D
+            || kind == GpuHandleKind::RWRawBuffer;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuIndexableHandleKind(const GpuHandleKind kind)noexcept{
-        return IsGpuWritableHandleKind(kind);
+        return kind == GpuHandleKind::Span
+            || kind == GpuHandleKind::Buffer
+            || kind == GpuHandleKind::RWTexture2D
+            || kind == GpuHandleKind::RWTexture3D;
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuTemplatedHandleKind(const GpuHandleKind kind)noexcept{
+        return kind == GpuHandleKind::Span
+            || kind == GpuHandleKind::Buffer
+            || kind == GpuHandleKind::Constant
+            || kind == GpuHandleKind::Texture2D
+            || kind == GpuHandleKind::RWTexture2D
+            || kind == GpuHandleKind::Texture3D
+            || kind == GpuHandleKind::RWTexture3D
+            || kind == GpuHandleKind::Texture2DArray
+            || kind == GpuHandleKind::TextureCube;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuHandleCpuBufferCompatible(const GpuHandleKind kind)noexcept{
         return kind == GpuHandleKind::Span || kind == GpuHandleKind::Buffer;
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuAtomicMethodName(const MStringView name)noexcept{
+        return name == "atomicAdd"
+            || name == "atomicMin"
+            || name == "atomicMax"
+            || name == "atomicAnd"
+            || name == "atomicOr"
+            || name == "atomicXor"
+            || name == "atomicExchange"
+            || name == "atomicCompareExchange";
     }
 };
 

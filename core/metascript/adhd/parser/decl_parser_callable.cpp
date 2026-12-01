@@ -349,7 +349,7 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
         MString cookErr(m_cursor.arena());
         u32 cookErrLine = decl.span.line;
         u32 cookErrCol = decl.span.column;
-        if(!ShaderMetadataExtractor::ValidateCookAttributes(shaderCookAttrs, !decl.shaderStage.empty(), decl.isGpuKernel, cookErr, cookErrLine, cookErrCol)){
+        if(!ShaderMetadataExtractor::ValidateCookAttributes(shaderCookAttrs, !decl.shaderStage.empty() || decl.isGpuKernel, cookErr, cookErrLine, cookErrCol)){
             m_cursor.error(cookErrLine, cookErrCol, MStringView(cookErr.data(), cookErr.size()));
             return false;
         }

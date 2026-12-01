@@ -73,6 +73,13 @@ public:
         const SymbolTable& symbols
     )noexcept;
 
+    [[nodiscard]] static b8 ContainsGpuHandleField(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols,
+        b8 writableOnly,
+        u32 depth = 0u
+    )noexcept;
+
     [[nodiscard]] static b8 IsGpuPushConstantPassableType(
         const TypeRef& typeRef,
         const SymbolTable& symbols,

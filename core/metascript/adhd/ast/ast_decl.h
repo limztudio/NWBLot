@@ -339,6 +339,10 @@ struct ClassDecl{
     MStringView requiredHeader;
     MStringView slangExportName;
     MStringView slangRequiredHeader;
+    MStringView shaderOptLevel;
+    MStringView shaderCustomName;
+    MVector<ShaderDefineAxis> shaderDefines;
+    b8 hasShaderOpt = false;
     b8 isImported = false;
     b8 isExtern = false;
     b8 isSlangExtern = false;
@@ -390,6 +394,7 @@ public:
         , fields(arena)
         , orderedFields(arena)
         , methods(arena)
+        , shaderDefines(arena)
         , externBaseConstructors(arena)
         , externImplicitConversions(arena)
     {}

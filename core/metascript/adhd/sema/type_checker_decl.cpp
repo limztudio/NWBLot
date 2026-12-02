@@ -398,6 +398,74 @@ b8 TypeChecker::checkInterfaceDecl(InterfaceDecl& iface, MVector<ParseError>& er
     return ok;
 }
 
+b8 TypeChecker::validateThreadgroupDimensions(const Array<MStringView, 3u>& dims, const SourceSpan span, MVector<ParseError>& errors)const{
+    b8 ok = true;
+    u64 totalThreads = 1u;
+    b8 allKnown = true;
+    for(const MStringView dimText : dims){
+        if(dimText.empty())
+            continue;
+        if(IsAsciiDigit(dimText[0])){
+            u64 val = 0u;
+            b8 parsed = false;
+            for(const MChar ch : dimText){
+                if(!IsAsciiDigit(ch))
+                    break;
+                val = val * 10u + static_cast<u64>(ch - '0');
+                parsed = true;
+            }
+            if(!parsed || val == 0u){
+                reportError(errors, span, "threadgroup dimension must be a positive integer >= 1");
+                ok = false;
+            }
+            else{
+                totalThreads = (val > 1024u || totalThreads > 1024u / val) ? 1025u : (totalThreads * val);
+            }
+            continue;
+        }
+        const Stmt* gc = m_symbols.findGlobalConstant(dimText);
+        if(!gc || !gc->isConst){
+            reportError(errors, span, "named threadgroup dimension must refer to a compile-time 'const' integer scalar");
+            ok = false;
+            allKnown = false;
+            continue;
+        }
+        const TypeRef* effectiveType = (gc->varType && !gc->varType->isAuto) ? gc->varType : gc->inferredAutoType;
+        const TypeRef* unwrapped = effectiveType ? m_symbols.unwrapTypeAlias(effectiveType) : nullptr;
+        const MStringView baseType = m_symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : (effectiveType ? effectiveType->name : MStringView{}));
+        if(!BuiltinTypeSemantics::IsIntegerScalarType(baseType)){
+            reportError(errors, span, "named threadgroup dimension must refer to a 'const' integer scalar ('u32', 'i32', 'usize')");
+            ok = false;
+            allKnown = false;
+            continue;
+        }
+        if(gc->expr){
+            i64 evalVal = 0;
+            if(TryEvaluateExprConstant(gc->expr, m_symbols, 0u, nullptr, evalVal)){
+                if(evalVal <= 0){
+                    reportError(errors, span, "threadgroup dimension constant must evaluate to >= 1");
+                    ok = false;
+                }
+                else{
+                    const u64 uval = static_cast<u64>(evalVal);
+                    totalThreads = (uval > 1024u || totalThreads > 1024u / uval) ? 1025u : (totalThreads * uval);
+                }
+            }
+            else{
+                allKnown = false;
+            }
+        }
+        else{
+            allKnown = false;
+        }
+    }
+    if(ok && allKnown && totalThreads > 1024u){
+        reportError(errors, span, "total threadgroup size exceeds maximum of 1024 threads");
+        ok = false;
+    }
+    return ok;
+}
+
 b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDecl& method, MVector<ParseError>& errors){
     b8 ok = checkTemplateParamBounds(method.templateParams, enclosingClass, &method, errors);
     if(method.returnType && !checkReturnTypeRef(*method.returnType, enclosingClass, &method, method.span, errors))
@@ -516,6 +584,8 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
             }
         }
     }
+    if(method.hasNumThreads && !validateThreadgroupDimensions(method.numThreads, method.span, errors))
+        ok = false;
     if(!enclosingClass && method.ownerClassName.empty() && method.shaderStage == "mesh"){
         b8 seenPayload = false;
         for(ParamDecl& p : method.params){

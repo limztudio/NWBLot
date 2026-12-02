@@ -189,7 +189,7 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
     return decl;
 }
 
-b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attributes, MethodDecl& decl, const b8 allowShaderAttributes){
+b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attributes, MethodDecl& decl, const b8 allowShaderAttributes, const b8 allowPipelineStageAttributes){
     const auto isValidOutputTopology = [](const MStringView topo)noexcept{
         return topo == "triangle" || topo == "line" || topo == "point";
     };
@@ -272,9 +272,10 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
             decl.shaderStage = "compute";
             matchedAttr = true;
         }
+        const b8 allowStageAttrs = (allowShaderAttributes || allowPipelineStageAttributes) && !decl.isExtern;
         if(attr.name == KeywordSemantics::s_NumThreads){
-            if(!allowShaderAttributes || decl.isExtern){
-                m_cursor.error(attr.line, attr.column, "'[numthreads(...)]' is only permitted on authored free shader functions");
+            if(!allowStageAttrs){
+                m_cursor.error(attr.line, attr.column, "'[numthreads(...)]' is only permitted on authored free shader functions or '[gpu_pipeline]' stage methods");
                 return false;
             }
             if(decl.isGpuKernel){
@@ -296,8 +297,8 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
             matchedAttr = true;
         }
         if(attr.name == KeywordSemantics::s_OutputTopology){
-            if(!allowShaderAttributes || decl.isExtern){
-                m_cursor.error(attr.line, attr.column, "'[outputtopology(...)]' is only permitted on authored free shader functions");
+            if(!allowStageAttrs){
+                m_cursor.error(attr.line, attr.column, "'[outputtopology(...)]' is only permitted on authored free shader functions or '[gpu_pipeline]' stage methods");
                 return false;
             }
             if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || !isValidOutputTopology(attr.arguments[0].text)){
@@ -308,16 +309,16 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
             matchedAttr = true;
         }
         if(attr.name == KeywordSemantics::s_EarlyDepthStencil){
-            if(!allowShaderAttributes || decl.isExtern || !attr.arguments.empty()){
-                m_cursor.error(attr.line, attr.column, "'[earlydepthstencil]' takes no arguments and is only permitted on authored free shader functions");
+            if(!allowStageAttrs || !attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[earlydepthstencil]' takes no arguments and is only permitted on authored free shader functions or '[gpu_pipeline]' stage methods");
                 return false;
             }
             decl.isEarlyDepthStencil = true;
             matchedAttr = true;
         }
         if(attr.name == KeywordSemantics::s_ReturnSemantic){
-            if(!allowShaderAttributes || decl.isExtern || attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
-                m_cursor.error(attr.line, attr.column, "'[return_semantic(\"...\")]' expects one non-empty string literal argument on authored free shader functions");
+            if(!allowStageAttrs || attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
+                m_cursor.error(attr.line, attr.column, "'[return_semantic(\"...\")]' expects one non-empty string literal argument on authored free shader functions or '[gpu_pipeline]' stage methods");
                 return false;
             }
             decl.returnSemantic = attr.arguments[0].text;

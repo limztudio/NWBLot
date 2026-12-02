@@ -166,6 +166,10 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omi
         break;
     case ExprKind::Identifier:{
         MStringView emittedIdent = expr.text;
+        if(!expr.isBuiltinConstant && m_groupSharedRemap){
+            if(const auto remapIt = m_groupSharedRemap->find(expr.text); remapIt != m_groupSharedRemap->end())
+                emittedIdent = MStringView(remapIt.value().data(), remapIt.value().size());
+        }
         if(const Stmt* globalConst = symbols.findGlobalConstant(expr.text); globalConst && globalConst->isSlangExtern && !globalConst->slangExportName.empty())
             emittedIdent = globalConst->slangExportName;
         out.append(emittedIdent.data(), emittedIdent.size());

@@ -673,12 +673,8 @@ b8 SlangPortabilityChecker::checkExpr(
         return false;
     }
 
-    if(expr.isGpuDispatchLike()){
-        ReportAdhdDiagnostic(m_arena, errors, expr.span, "'GpuDispatch'/'GpuDispatchIndirect' cannot be called from GPU/Slang code");
-        return false;
-    }
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpu){
-        ReportAdhdDiagnostic(m_arena, errors, expr.span, "'GpuRunCpu' cannot be called from GPU/Slang code");
+    if(expr.gpuKernelCallKind != Expr::GpuKernelCallKind::None){
+        ReportAdhdDiagnostic(m_arena, errors, expr.span, "GPU host launch and reflection intrinsics cannot be called from GPU/Slang code");
         return false;
     }
 

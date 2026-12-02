@@ -840,7 +840,8 @@ void VerifyAdhdCompiler_SeamlessCpuGpuNextGen(){
     EXPECT_NE(hdr.find("static void Draw("), usize.max);
     EXPECT_NE(hdr.find("static void DrawIndexedVariant("), usize.max);
     EXPECT_NE(hdr.find("static void DrawIndexed("), usize.max);
-    EXPECT_NE(src.find("__adhd_ref += ("), usize.max);
+    EXPECT_NE(hdr.find("__adhd_ref += ("), usize.max);
+    EXPECT_NE(src.find("AtomicCpuKernelGpuKernel::RunCpu("), usize.max);
 
     // Metadata extraction checks for cook attributes on [gpu_kernel] & [gpu_pipeline]
     HeapStorageVector<GlobalString> metaSources(arena.arena);
@@ -875,6 +876,131 @@ void VerifyAdhdCompiler_SeamlessCpuGpuNextGen(){
 }
 
 NWB_ADHD_GTEST(AdhdCompiler, SeamlessCpuGpuNextGen, VerifyAdhdCompiler_SeamlessCpuGpuNextGen)
+
+void VerifyAdhdCompiler_SeamlessWave4(){
+    AdhdTestArena arena;
+    HeapStorageVector<GlobalString> emptyDirs(arena.arena);
+
+    const StringView wave4Source = "const u32 s_TileW = 8u;\r\nconst u32 s_TileH = 4u;\r\nclass UboParams{\r\n    public f32x4u scale = f32x4u(1.0f);\r\n    public u32 bias = 0u;\r\n}\r\nclass PipeVertIn{\r\n    [semantic(\"POSITION\")] public f32x3u pos = f32x3u(0.0f);\r\n    [semantic(\"TEXCOORD0\")] public f32x2u uv = f32x2u(0.0f);\r\n    [semantic(\"COLOR0\")] public f32x4u color = f32x4u(1.0f);\r\n}\r\nclass PipeVertOut{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n    [vk_location(0u), semantic(\"TEXCOORD0\")] public f32x2u uv = f32x2u(0.0f);\r\n}\r\nclass MeshPrimOut{\r\n    [semantic(\"SV_PrimitiveID\")] public u32 primId = 0u;\r\n}\r\nclass VertexAttributeDescStub{\r\n    public u32 offset = 0u;\r\n    public u32 stride = 0u;\r\n    public u32 bufferIndex = 0u;\r\n    public void setFormat(in u32 fmt){}\r\n    public void setOffset(in u32 off){ this.offset = off; }\r\n    public void setElementStride(in u32 s){ this.stride = s; }\r\n    public void setBufferIndex(in u32 idx){ this.bufferIndex = idx; }\r\n    public void setName(in StringView n){}\r\n}\r\nenum<u32> FormatStub{\r\n    RG32_FLOAT = 1u,\r\n    RGB32_FLOAT = 2u,\r\n    RGBA32_FLOAT = 3u,\r\n}\r\n[gpu_kernel(s_TileW, s_TileH), shader_define(\"MODE\", \"fast\", \"hq\"), shader_name(\"impl/wave4/tiled_cs\")]\r\nvoid TiledComputeKernel(\r\n    in GpuTexture2D<f32x4> srcTex,\r\n    in GpuSampler smp,\r\n    in GpuSamplerComparison cmpSmp,\r\n    in GpuTexture2DArray<f32x4> slices,\r\n    mut GpuRWTexture2DArray<f32x4> rwSlices,\r\n    in GpuRawBuffer rawIn,\r\n    mut GpuRWRawBuffer rawOut,\r\n    mut GpuSpan<u32> outWords,\r\n    in f32x3u uvz\r\n){\r\n    [groupshared] Array<u32, 32u> s_Tile;\r\n    [groupshared] u32 s_Scalar;\r\n    const u32 flatIdx = GpuGroupIndex();\r\n    s_Tile[flatIdx] = rawIn.loadUniform<u32>(0u);\r\n    if(flatIdx == 0u){\r\n        s_Scalar = rawIn.loadU32Uniform(0u);\r\n    }\r\n    GroupMemoryBarrierWithGroupSync();\r\n    const f32x4 uSample = srcTex.sampleLevelUniform(smp, f32x2u(uvz.x, uvz.y), 0.0f);\r\n    const f32 uCmp = slices.sampleCmpLevelZeroUniform(cmpSmp, uvz, 0.5f);\r\n    const f32x4 uLoad = srcTex.loadUniform(i32x3u(0, 0, 0));\r\n    const u32 typedRaw = rawIn.load<u32>(4u);\r\n    const u32 combined = typedRaw + s_Tile[flatIdx] + s_Scalar;\r\n    rawOut.store<u32>(0u, combined);\r\n    rwSlices[u32x3u(flatIdx, 0u, 0u)] = f32x4(VectorSingle(uSample) + VectorSingle(uLoad) + uCmp);\r\n    outWords[flatIdx] = combined;\r\n}\r\n[gpu_kernel(64)]\r\nvoid CpuConstRawKernel(in GpuConstant<UboParams> cfg, in GpuRawBuffer bytesIn, mut GpuRWRawBuffer bytesOut, mut GpuSpan<u32> words){\r\n    const u32 idx = GpuIndex();\r\n    const UboParams p = cfg.load();\r\n    const u32 v = bytesIn.load<u32>(idx * 4u) + p.bias;\r\n    bytesOut.store<u32>(idx * 4u, v);\r\n    words[idx] = v;\r\n}\r\n[gpu_pipeline, shader_define(\"PASS\", \"color\", \"wire\"), shader_name(\"impl/wave4/gfx_pipe\")]\r\nclass GfxPipe{\r\n    public PipeVertOut vertex(in PipeVertIn v, in f32 gain){\r\n        PipeVertOut o;\r\n        o.svPos = f32x4(VectorSingle(v.pos, 1.0f) * gain);\r\n        o.uv = v.uv;\r\n        return o;\r\n    }\r\n    public f32x4 fragment(in PipeVertOut v, in GpuTexture2D<f32x4> tex, in GpuSampler smp, in f32 alpha){\r\n        const f32x4 c = tex.sampleLevelUniform(smp, v.uv, 0.0f);\r\n        return f32x4(VectorSingle(c) * alpha);\r\n    }\r\n}\r\n[gpu_pipeline, shader_define(\"MESH\", \"lod0\", \"lod1\"), shader_name(\"impl/wave4/mesh_pipe\")]\r\nclass MeshPipe{\r\n    [outputtopology(\"triangle\"), numthreads(1, 1, 1)]\r\n    public void mesh(in f32 scale, out OutputVertices<PipeVertOut, 3u> verts, out OutputIndices<u32x3u, 1u> tris, out OutputPrimitives<MeshPrimOut, 1u> prims){\r\n        SetMeshOutputCounts(3u, 1u);\r\n    }\r\n    public f32x4 fragment(in PipeVertOut v){\r\n        return v.svPos;\r\n    }\r\n}\r\n[gpu_pipeline, shader_name(\"impl/wave4/comp_pipe\")]\r\nclass CompPipe{\r\n    [numthreads(16, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, [semantic(\"SV_GroupIndex\")] in u32 gidx, mut GpuSpan<u32> outVals){\r\n        [groupshared] u32 s_PipeAcc;\r\n        if(gidx == 0u){ s_PipeAcc = 7u; }\r\n        GroupMemoryBarrierWithGroupSync();\r\n        outVals[tid.x] = s_PipeAcc;\r\n    }\r\n}\r\nclass HostCmdMock{\r\n    public void bindKernel(in Name id, in StringView v){}\r\n    public void bindGraphicsPipeline(in Name vs, in Name fs, in StringView v){}\r\n    public void bindMeshPipeline(in Name ms, in Name fs, in StringView v){}\r\n    public void declareKernelResources<B>(in B b){}\r\n    public void setPushConstants<P>(in P p){}\r\n    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n    public void dispatchIndirect(in u32 buf, in u32 off){}\r\n    public void draw(in u32 vc, in u32 ic, in u32 sv, in u32 si){}\r\n    public void drawIndexed(in u32 xc, in u32 ic, in u32 sx, in i32 bv, in u32 si){}\r\n    public void dispatchMesh(in u32 gx, in u32 gy, in u32 gz){}\r\n}\r\nvoid HostLaunchAll(\r\n    mut HostCmdMock cmd,\r\n    in GpuTexture2D<f32x4> srcTex,\r\n    in GpuSampler smp,\r\n    in GpuSamplerComparison cmpSmp,\r\n    in GpuTexture2DArray<f32x4> slices,\r\n    mut GpuRWTexture2DArray<f32x4> rwSlices,\r\n    in GpuRawBuffer rawIn,\r\n    mut GpuRWRawBuffer rawOut,\r\n    mut GpuSpan<u32> outWords,\r\n    in UboParams cfg,\r\n    in Vector<u8> bytesIn,\r\n    mut Vector<u8> bytesOut,\r\n    mut Span<u32> cpuWords\r\n){\r\n    const StringView vName = \"MODE=hq\";\r\n    GpuDispatchVariant(cmd, TiledComputeKernel, vName, 16u, 8u, srcTex, smp, cmpSmp, slices, rwSlices, rawIn, rawOut, outWords, f32x3u(0.5f));\r\n    GpuDispatchGroups(cmd, TiledComputeKernel, 2u, 2u, srcTex, smp, cmpSmp, slices, rwSlices, rawIn, rawOut, outWords, f32x3u(0.5f));\r\n    GpuDispatchGroupsVariant(cmd, TiledComputeKernel, vName, 2u, 2u, srcTex, smp, cmpSmp, slices, rwSlices, rawIn, rawOut, outWords, f32x3u(0.5f));\r\n    GpuDispatchIndirectVariant(cmd, TiledComputeKernel, vName, 5u, 0u, srcTex, smp, cmpSmp, slices, rwSlices, rawIn, rawOut, outWords, f32x3u(0.5f));\r\n    GpuDraw(cmd, GfxPipe, 3u, 1u, 1.5f, srcTex, smp, 0.75f);\r\n    GpuDrawVariant(cmd, GfxPipe, \"PASS=wire\", 3u, 1u, 1.5f, srcTex, smp, 0.75f);\r\n    GpuDrawIndexed(cmd, GfxPipe, 6u, 1u, 0u, 0, 1.5f, srcTex, smp, 0.75f);\r\n    GpuDrawIndexedVariant(cmd, GfxPipe, \"PASS=wire\", 6u, 1u, 0u, 0, 1.5f, srcTex, smp, 0.75f);\r\n    GpuDispatchMesh(cmd, MeshPipe, 4u, 1u, 1u, 2.0f);\r\n    GpuDispatchMeshVariant(cmd, MeshPipe, \"MESH=lod1\", 4u, 1u, 1u, 2.0f);\r\n    const auto packedPipe = GpuPackParams(GfxPipe, 1.5f, srcTex, smp, 0.75f);\r\n    const auto packedCs = GpuPackParams(TiledComputeKernel, 16u, 8u, srcTex, smp, cmpSmp, slices, rwSlices, rawIn, rawOut, outWords, f32x3u(0.5f));\r\n    const u32 byteSizePipe = GpuParamsByteSize(GfxPipe);\r\n    const u32 byteSizeCs = GpuParamsByteSize(TiledComputeKernel);\r\n    const auto resPipe = GpuCollectResources(GfxPipe, srcTex, smp);\r\n    const auto resCs = GpuCollectResources(TiledComputeKernel, srcTex, smp, cmpSmp, slices, rwSlices, rawIn, rawOut, outWords);\r\n    const Name csId = GpuShaderId(TiledComputeKernel);\r\n    const Name vsId = GpuShaderId(GfxPipe, \"vertex\");\r\n    const auto attrs = GpuBuildVertexAttributes<VertexAttributeDescStub, FormatStub>(GfxPipe, 0u);\r\n    GpuRunCpu(CpuConstRawKernel, cpuWords.size(), cfg, bytesIn, bytesOut, cpuWords);\r\n    GpuRunCpuParallel(CpuConstRawKernel, cpuWords.size(), cfg, bytesIn, bytesOut, cpuWords);\r\n}\r\n";
+
+    CompilerOptions opts;
+    opts.source = wave4Source;
+    opts.virtualFilePath = "impl/wave4/features.adhd";
+    CompileResult res(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
+
+    const StringView slang = GeneratedSlangView(res);
+    const StringView hdr = GeneratedHeaderView(res);
+    const StringView src = GeneratedSourceView(res);
+
+    // Workgroup size from named const, RWTexture2DArray, Uniform methods without NonUniformResourceIndex, raw typed load/store, hoisted groupshared
+    const usize numThreadsPos = slang.find("[numthreads(");
+    EXPECT_NE(numThreadsPos, usize.max);
+    EXPECT_NE(slang.find("s_TileW", numThreadsPos), usize.max);
+    EXPECT_NE(slang.find("s_TileH", numThreadsPos), usize.max);
+    EXPECT_NE(slang.find("groupshared "), usize.max);
+    EXPECT_NE(slang.find("groupshared uint[32u] __adhd_gs_TiledComputeKernel_s_Tile;"), usize.max);
+    EXPECT_NE(slang.find("groupshared uint __adhd_gs_TiledComputeKernel_s_Scalar;"), usize.max);
+    EXPECT_NE(slang.find("groupshared uint __adhd_gs_CompPipe_compute_s_PipeAcc;"), usize.max);
+    EXPECT_NE(slang.find("__adhd_gpu_rwtex2darr_"), usize.max);
+    EXPECT_NE(slang.find("__AdhdGpuRWTexture2DArray_float4"), usize.max);
+    EXPECT_NE(slang.find("__adhd_gpu_tex2d_float4[slot].SampleLevel(__adhd_gpu_samplers[s.slot]"), usize.max);
+    EXPECT_NE(slang.find("__adhd_gpu_tex2darr_float4[slot].SampleCmpLevelZero(__adhd_gpu_cmp_samplers[s.slot]"), usize.max);
+    EXPECT_NE(slang.find(".Load<"), usize.max);
+    EXPECT_NE(slang.find(".Store<"), usize.max);
+    EXPECT_NE(slang.find("__adhd_gpu_ro_buffers[slot].Load<T>(byteOffset)"), usize.max);
+
+    // Header: DispatchGroups*, BuildVertexAttributes, vertex attr metadata, RunCpuImpl/RunCpuWith, RWTexture2DArray, lowered inline HostLaunchAll
+    EXPECT_NE(hdr.find("static constexpr ::u32 s_ThreadGroupSizeX = static_cast<::u32>(s_TileW);"), usize.max);
+    EXPECT_NE(hdr.find("static constexpr ::u32 s_ThreadGroupSizeY = static_cast<::u32>(s_TileH);"), usize.max);
+    EXPECT_NE(hdr.find("static void DispatchGroupsVariant("), usize.max);
+    EXPECT_NE(hdr.find("static void DispatchGroups("), usize.max);
+    EXPECT_NE(hdr.find("static constexpr ::u32 s_VertexAttributeCount = 3u;"), usize.max);
+    EXPECT_NE(hdr.find("static constexpr ::u32 s_VertexStride = 36u;"), usize.max);
+    EXPECT_NE(hdr.find("static constexpr VertexAttributeInfo s_VertexAttributes[s_VertexAttributeCount]"), usize.max);
+    EXPECT_NE(hdr.find("BuildVertexAttributes(const ::u32 bufferIndex = 0u)noexcept"), usize.max);
+    EXPECT_NE(hdr.find("::GpuResourceKind::RWTexture2DArray"), usize.max);
+    EXPECT_NE(hdr.find("template<bool IsParallel, typename ParallelForFn>"), usize.max);
+    EXPECT_NE(hdr.find("static void RunCpuWith("), usize.max);
+    EXPECT_NE(hdr.find("template<typename ParallelForFn>"), usize.max);
+    EXPECT_NE(hdr.find("const UboParams& cfg"), usize.max);
+    EXPECT_NE(hdr.find("const ::Span<const ::u8> bytesIn"), usize.max);
+    EXPECT_NE(hdr.find("const ::Span<::u8> bytesOut"), usize.max);
+    EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::DispatchVariant("), usize.max);
+    EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::DispatchGroups("), usize.max);
+    EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::DispatchGroupsVariant("), usize.max);
+    EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::DispatchIndirectVariant("), usize.max);
+    EXPECT_NE(hdr.find("GfxPipe::Draw("), usize.max);
+    EXPECT_NE(hdr.find("GfxPipe::DrawVariant("), usize.max);
+    EXPECT_NE(hdr.find("GfxPipe::DrawIndexed("), usize.max);
+    EXPECT_NE(hdr.find("GfxPipe::DrawIndexedVariant("), usize.max);
+    EXPECT_NE(hdr.find("MeshPipe::DispatchMesh("), usize.max);
+    EXPECT_NE(hdr.find("MeshPipe::DispatchMeshVariant("), usize.max);
+    EXPECT_NE(hdr.find("GfxPipe::Pack("), usize.max);
+    EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::Pack("), usize.max);
+    EXPECT_NE(hdr.find("GfxPipe::s_ParamsByteSize"), usize.max);
+    EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::s_ParamsByteSize"), usize.max);
+    EXPECT_NE(hdr.find("GfxPipe::CollectResources("), usize.max);
+    EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::CollectResources("), usize.max);
+    EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::s_ShaderAssetId"), usize.max);
+    EXPECT_NE(hdr.find("GfxPipe::s_VertexShaderAssetId"), usize.max);
+    EXPECT_NE(hdr.find("GfxPipe::BuildVertexAttributes<"), usize.max);
+    EXPECT_NE(hdr.find("CpuConstRawKernelGpuKernel::RunCpu("), usize.max);
+    EXPECT_NE(hdr.find("CpuConstRawKernelGpuKernel::RunCpuWith("), usize.max);
+    EXPECT_NE(hdr.find("parallelForChecked("), usize.max);
+    EXPECT_NE(src.find("void CpuConstRawKernelGpuKernel::RunCpu("), usize.max);
+
+    // Negative tests
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "[gpu_pipeline]\r\nclass BadGsPipe{\r\n    public f32x4 vertex([semantic(\"SV_VertexID\")] in u32 vid){ [groupshared] u32 bad; return f32x4(0.0f); }\r\n    public f32x4 fragment(in f32x4 p){ return p; }\r\n}\r\n",
+        "impl/wave4/bad_gs_vs.adhd",
+        emptyDirs,
+        emptyDirs,
+        "'[groupshared]' local variable is only allowed inside '[gpu_kernel]' or compute shader entrypoints"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "[gpu_kernel] void GsK(mut GpuSpan<u32> outBuf){ [groupshared] u32 sh; if(GpuGroupIndex() == 0u){ sh = 1u; } GroupMemoryBarrierWithGroupSync(); outBuf[GpuIndex()] = sh; }\r\nvoid RunBad(mut Span<u32> buf){ GpuRunCpu(GsK, buf.size(), buf); }\r\n",
+        "impl/wave4/bad_gs_cpu.adhd",
+        emptyDirs,
+        emptyDirs,
+        "cannot run on CPU"
+    );
+    ExpectCompilationFails(
+        arena.arena,
+        "[gpu_kernel] void BadGsInit(){ [groupshared] u32 x = 1u; }\r\n",
+        "impl/wave4/bad_gs_init.adhd"
+    );
+    ExpectCompilationFails(
+        arena.arena,
+        "u32 g_MutDim = 64u;\r\n[gpu_kernel(g_MutDim)] void BadDim(){}\r\n",
+        "impl/wave4/bad_dim_nonconst.adhd"
+    );
+    ExpectCompilationFails(
+        arena.arena,
+        "const u32 s_TooBig = 2048u;\r\n[gpu_kernel(s_TooBig)] void BadBigDim(){}\r\n",
+        "impl/wave4/bad_dim_big.adhd"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "[gpu_kernel] void K(mut GpuSpan<u32> b){}\r\n[gpu_kernel] void Outer(mut GpuSpan<u32> b){ const u32 s = GpuParamsByteSize(K); }\r\n",
+        "impl/wave4/bad_intrinsic_gpu.adhd",
+        emptyDirs,
+        emptyDirs,
+        "GPU host launch and reflection intrinsics cannot be called from GPU/Slang code"
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class Ubo{ public u32 x = 0u; }\r\n[gpu_kernel] void K(in GpuConstant<Ubo> c, in GpuRawBuffer r){}\r\nvoid CallBad(in u32 wrongUbo, in Vector<u32> wrongBytes){ GpuRunCpu(K, 1u, wrongUbo, wrongBytes); }\r\n",
+        "impl/wave4/bad_cpu_types.adhd",
+        emptyDirs,
+        emptyDirs,
+        "must match the constant buffer element type"
+    );
+}
+
+NWB_ADHD_GTEST(AdhdCompiler, SeamlessWave4, VerifyAdhdCompiler_SeamlessWave4)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

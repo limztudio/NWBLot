@@ -94,6 +94,12 @@ struct GpuTexture2DArray : GpuSlotHandle{
 
 
 template<typename T>
+struct GpuRWTexture2DArray : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+template<typename T>
 struct GpuTextureCube : GpuSlotHandle{
     using GpuSlotHandle::GpuSlotHandle;
 };
@@ -128,6 +134,7 @@ enum class GpuResourceKind : u8{
     RWTexture3D,
     Sampler,
     Texture2DArray,
+    RWTexture2DArray,
     TextureCube,
     SamplerComparison,
     RawBuffer,

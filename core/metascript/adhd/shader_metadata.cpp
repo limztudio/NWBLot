@@ -872,6 +872,16 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                         cursor.error(attr.line, attr.column, "'[gpu_kernel]' cannot be duplicated or combined with '[numthreads(...)]'");
                         return false;
                     }
+                    if(attr.arguments.size() > 3u){
+                        cursor.error(attr.line, attr.column, "'[gpu_kernel]' accepts at most 3 threadgroup dimensions");
+                        return false;
+                    }
+                    for(usize k = 0u; k < attr.arguments.size(); ++k){
+                        if(attr.arguments[k].kind != TokenType::IntegerLiteral && attr.arguments[k].kind != TokenType::Identifier){
+                            cursor.error(attr.line, attr.column, "'[gpu_kernel(...)]' expects integer or identifier threadgroup dimensions");
+                            return false;
+                        }
+                    }
                     hasGpuKernel = true;
                     shaderLine = attr.line;
                     shaderCol = attr.column;

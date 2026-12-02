@@ -271,6 +271,10 @@ private:
         for(const TypeArg& targ : typeRef.templateArgs){
             if(targ.type)
                 visitTypeRef(*targ.type, visitDecl, depth + 1u);
+            else if(!targ.constantText.empty()){
+                if(Stmt* gc = m_symbols.findGlobalConstant(targ.constantText))
+                    visitDecl(gc, DeclKind::GlobalConst);
+            }
         }
     }
 
@@ -340,9 +344,10 @@ private:
             break;
         }
         case ExprKind::Call:{
-            if(expr.isGpuDispatchLike() && skipCpuDispatchTarget){
+            if(expr.isGpuHostIntrinsic() && skipCpuDispatchTarget){
+                const usize targetArgIdx = expr.gpuTargetArgIndex();
                 for(usize i = 0u; i < expr.arguments.size(); ++i){
-                    if(i == 1u)
+                    if(i == targetArgIdx)
                         continue;
                     if(expr.arguments[i])
                         visitExpr(*expr.arguments[i], skipCpuDispatchTarget, visitDecl);
@@ -801,9 +806,10 @@ private:
             if(ta.type && typeRefDirectlyShaderOnly(*ta.type))
                 return true;
         }
-        if(expr.isGpuDispatchLike()){
+        if(expr.isGpuHostIntrinsic()){
+            const usize targetArgIdx = expr.gpuTargetArgIndex();
             for(usize i = 0u; i < expr.arguments.size(); ++i){
-                if(i == 1u)
+                if(i == targetArgIdx)
                     continue;
                 if(expr.arguments[i] && exprDirectlyShaderOnly(*expr.arguments[i]))
                     return true;
@@ -834,7 +840,7 @@ private:
     }
 
     [[nodiscard]] b8 stmtDirectlyShaderOnly(const Stmt& stmt)const noexcept{
-        if(stmt.loopHint != LoopHintKind::None || stmt.branchHint != BranchHintKind::None || stmt.kind == StmtKind::Discard)
+        if(stmt.isGroupShared || stmt.loopHint != LoopHintKind::None || stmt.branchHint != BranchHintKind::None || stmt.kind == StmtKind::Discard)
             return true;
         if(stmt.varType && typeRefDirectlyShaderOnly(*stmt.varType))
             return true;
@@ -1478,6 +1484,7 @@ private:
         || handleKind == GpuHandleKind::RWTexture2D
         || handleKind == GpuHandleKind::RWTexture3D
         || handleKind == GpuHandleKind::Texture2DArray
+        || handleKind == GpuHandleKind::RWTexture2DArray
         || handleKind == GpuHandleKind::TextureCube){
         if(effective.templateArgs.size() != 1u || !effective.templateArgs[0].type){
             outError = "'GpuTexture*' requires one scalar or 2/4-lane float/int texel type";
@@ -1531,6 +1538,36 @@ b8 GpuPartitionAnalyzer::ContainsGpuHandleField(
         }
     }
     return false;
+}
+
+u32 GpuPartitionAnalyzer::CountGpuHandleLeaves(
+    const TypeRef& typeRef,
+    const SymbolTable& symbols,
+    const u32 depth
+)noexcept{
+    if(depth > 16u || typeRef.isAuto || typeRef.isFuncType)
+        return 0u;
+    const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
+    const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
+    const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
+    const GpuHandleKind hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    if(hk != GpuHandleKind::None)
+        return 1u;
+    if(baseName == "Array" && effective.templateArgs.size() >= 2u && effective.templateArgs[0].type){
+        u64 count = 0u;
+        if(LiteralDecoder::TryParseUnsignedIntegerLiteral(effective.templateArgs[1].constantText, count) && count <= 1024u)
+            return static_cast<u32>(count) * CountGpuHandleLeaves(*effective.templateArgs[0].type, symbols, depth + 1u);
+        return 0u;
+    }
+    if(const ClassDecl* cls = symbols.findClass(baseName); cls && !cls->isExtern && !cls->isGpuPipeline){
+        u32 total = 0u;
+        for(const FieldDecl* f : cls->orderedFields){
+            if(f && !f->isStatic && f->type)
+                total += CountGpuHandleLeaves(*f->type, symbols, depth + 1u);
+        }
+        return total;
+    }
+    return 0u;
 }
 
 b8 GpuPartitionAnalyzer::IsGpuPushConstantPassableType(
@@ -1662,6 +1699,26 @@ b8 GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(
         }
     }
     return false;
+}
+
+const MethodDecl* GpuPartitionAnalyzer::FindGpuPipelineStageMethod(const ClassDecl& pipeline, const MStringView stageName)noexcept{
+    for(const MethodDecl* pm : pipeline.methods){
+        if(pm && pm->access == AccessSpecifier::Public && !pm->isConstructor && !pm->isDestructor && !pm->isOperator && pm->hasBody && pm->name == stageName)
+            return pm;
+    }
+    return nullptr;
+}
+
+const ClassDecl* GpuPartitionAnalyzer::FindGpuPipelineVertexInputClass(const ClassDecl& pipeline, const SymbolTable& symbols)noexcept{
+    const MethodDecl* vsMethod = FindGpuPipelineStageMethod(pipeline, "vertex");
+    if(!vsMethod || vsMethod->params.empty() || vsMethod->params[0].mode != ParamPassingMode::In
+        || !vsMethod->params[0].shaderSemantic.empty() || !vsMethod->params[0].type){
+        return nullptr;
+    }
+    const TypeRef* vsInUnwrapped = symbols.unwrapTypeAlias(vsMethod->params[0].type);
+    const MStringView vsInBase = symbols.resolveBaseTypeName(vsInUnwrapped ? vsInUnwrapped->name : vsMethod->params[0].type->name);
+    const ClassDecl* cls = symbols.findClass(vsInBase);
+    return (cls && !cls->isExtern && !cls->isGpuPipeline) ? cls : nullptr;
 }
 
 void GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(
@@ -1950,6 +2007,9 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
 )noexcept{
     if(!kernel.isGpuKernel || !kernel.hasBody)
         return false;
+    const auto isCpuCompatibleKernelHandle = [](const GpuHandleKind hk)noexcept -> b8{
+        return BuiltinTypeSemantics::IsGpuHandleCpuBufferCompatible(hk) || hk == GpuHandleKind::Constant;
+    };
     for(const ParamDecl& p : kernel.params){
         if(!p.type)
             return false;
@@ -1957,7 +2017,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
         const TypeRef& effective = unwrapped ? *unwrapped : *p.type;
         const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
         const GpuHandleKind hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
-        if(hk != GpuHandleKind::None && !BuiltinTypeSemantics::IsGpuHandleCpuBufferCompatible(hk))
+        if(hk != GpuHandleKind::None && !isCpuCompatibleKernelHandle(hk))
             return false;
         if(hk == GpuHandleKind::None && ContainsGpuHandleField(effective, symbols, false))
             return false;
@@ -1972,7 +2032,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
         if(IsShaderOnlyBuiltinType(effective.name) || IsShaderOnlyBuiltinType(baseName))
             return false;
         const GpuHandleKind hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
-        if(hk != GpuHandleKind::None && !BuiltinTypeSemantics::IsGpuHandleCpuBufferCompatible(hk))
+        if(hk != GpuHandleKind::None && !isCpuCompatibleKernelHandle(hk))
             return false;
         if(const ClassDecl* c = symbols.findClass(baseName); c && c->isGpuOnly)
             return false;
@@ -2028,15 +2088,20 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
                 const TypeRef* unwrapped = symbols.unwrapTypeAlias(e.lhs->lhs->cachedTypeRef);
                 const MStringView recvBase = symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : e.lhs->lhs->cachedTypeRef->name);
                 const GpuHandleKind recvHk = BuiltinTypeSemantics::ClassifyGpuHandleType(recvBase);
-                const b8 isCpuAtomicCall = BuiltinTypeSemantics::IsGpuHandleCpuBufferCompatible(recvHk)
-                    && BuiltinTypeSemantics::IsGpuAtomicMethodName(e.lhs->text);
-                if(!isCpuAtomicCall){
-                    if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, e.lhs->text); recvInfo && recvInfo->isShaderOnly)
+                const MStringView mName = e.lhs->text;
+                const b8 isCpuHandleMethod =
+                    ((recvHk == GpuHandleKind::Span || recvHk == GpuHandleKind::Buffer)
+                        && (mName == "loadUniform" || BuiltinTypeSemantics::IsGpuAtomicMethodName(mName)))
+                    || ((recvHk == GpuHandleKind::RawBuffer || recvHk == GpuHandleKind::RWRawBuffer)
+                        && BuiltinTypeSemantics::IsGpuRawBufferMethodCpuCompatible(mName))
+                    || (recvHk == GpuHandleKind::Constant && (mName == "load" || mName == "valid"));
+                if(!isCpuHandleMethod){
+                    if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, mName); recvInfo && recvInfo->isShaderOnly)
                         return false;
                 }
                 if(const ClassDecl* cls = symbols.findClass(recvBase)){
                     const usize argCount = e.arguments.size();
-                    if(isSlangOnlyDecl(symbols.findClassMethod(*cls, e.lhs->text, &argCount)))
+                    if(isSlangOnlyDecl(symbols.findClassMethod(*cls, mName, &argCount)))
                         return false;
                 }
             }
@@ -2055,7 +2120,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
     };
 
     auto stmtCpuOk = [&](const auto& self, const Stmt& s)noexcept -> b8{
-        if(s.loopHint != LoopHintKind::None || s.branchHint != BranchHintKind::None || s.kind == StmtKind::Discard || s.kind == StmtKind::GpuFor)
+        if(s.isGroupShared || s.loopHint != LoopHintKind::None || s.branchHint != BranchHintKind::None || s.kind == StmtKind::Discard || s.kind == StmtKind::GpuFor)
             return false;
         if(s.varType && !typeRefCpuOk(typeRefCpuOk, *s.varType, 0u))
             return false;

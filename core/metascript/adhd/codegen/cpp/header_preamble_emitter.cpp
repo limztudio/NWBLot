@@ -76,6 +76,14 @@ void HeaderPreambleEmitter::Emit(MString& out, const TranslationUnit& unit, cons
                 appendInclude(hdr);
         }
         if(hasGpuWrappers){
+            if(!hasGlobalHdr("<atomic>"))
+                appendInclude("<atomic>");
+            if(!hasGlobalHdr("<cstddef>"))
+                appendInclude("<cstddef>");
+            if(!hasGlobalHdr("<cstring>"))
+                appendInclude("<cstring>");
+            if(!hasGlobalHdr("<type_traits>"))
+                appendInclude("<type_traits>");
             if(!hasGlobalHdr("<global/gpu_span.h>"))
                 appendInclude("<global/gpu_span.h>");
             if(!hasGlobalHdr("<global/name.h>"))
@@ -99,7 +107,8 @@ void HeaderPreambleEmitter::Emit(MString& out, const TranslationUnit& unit, cons
     const auto exprUsesTaskScopeLambda = [](const auto& self, const Expr* const expr)noexcept -> b8{
         if(!expr)
             return false;
-        if(expr->kind == ExprKind::Lambda && expr->lambdaUsesTaskScope)
+        if((expr->kind == ExprKind::Lambda && expr->lambdaUsesTaskScope)
+            || expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel)
             return true;
         if(self(self, expr->lhs) || self(self, expr->rhs))
             return true;

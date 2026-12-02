@@ -1952,6 +1952,301 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
             raise AssertionError(f"seamless_e2e_driver failed ({run_res.returncode}):\n{run_res.stdout}\n{run_res.stderr}")
 
 
+def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    slangc = find_slangc(compiler)
+    if slangc is None:
+        raise AssertionError("slangc executable was not found in repository build tree or PATH")
+
+    work = root / "seamless_wave4_e2e"
+    src_root = work / "src"
+    sub_dir = src_root / "impl" / "wave4"
+    out_dir = work / "out"
+    sub_dir.mkdir(parents=True)
+    out_dir.mkdir()
+
+    unified_adhd = sub_dir / "wave4_fx.adhd"
+    unified_adhd.write_text(
+        "const u32 s_TileX = 4u;\r\n"
+        "const u32 s_TileY = 2u;\r\n"
+        "class Wave4Ubo{\r\n"
+        "    public u32 offset = 0u;\r\n"
+        "    public u32 mul = 1u;\r\n"
+        "}\r\n"
+        "class Wave4VertIn{\r\n"
+        "    [semantic(\"POSITION\")] public f32x3u pos = f32x3u(0.0f);\r\n"
+        "    [semantic(\"TEXCOORD0\")] public f32x2u uv = f32x2u(0.0f);\r\n"
+        "    [semantic(\"COLOR0\")] public f32x4u color = f32x4u(1.0f);\r\n"
+        "}\r\n"
+        "class Wave4VertOut{\r\n"
+        "    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n"
+        "    [vk_location(0u), semantic(\"TEXCOORD0\")] public f32x2u uv = f32x2u(0.0f);\r\n"
+        "}\r\n"
+        "class Wave4PrimOut{\r\n"
+        "    [semantic(\"SV_PrimitiveID\")] public u32 primId = 0u;\r\n"
+        "}\r\n"
+        "[gpu_kernel(s_TileX, s_TileY), shader_define(\"PASS\", \"fast\", \"hq\"), shader_name(\"impl/wave4/tiled\")]\r\n"
+        "void TiledGsCs(\r\n"
+        "    in GpuTexture2D<f32x4> tex,\r\n"
+        "    in GpuSampler smp,\r\n"
+        "    mut GpuRWTexture2DArray<f32x4> rwSlices,\r\n"
+        "    in GpuRawBuffer rawIn,\r\n"
+        "    mut GpuRWRawBuffer rawOut\r\n"
+        "){\r\n"
+        "    [groupshared] Array<u32, 8u> s_Cache;\r\n"
+        "    const u32 g = GpuGroupIndex();\r\n"
+        "    s_Cache[g] = rawIn.loadUniform<u32>(0u);\r\n"
+        "    GroupMemoryBarrierWithGroupSync();\r\n"
+        "    const f32x4 c = tex.sampleLevelUniform(smp, f32x2u(0.5f, 0.5f), 0.0f);\r\n"
+        "    rawOut.store<u32>(0u, s_Cache[g]);\r\n"
+        "    rwSlices[u32x3u(GpuIndex(), GpuIndex2().y, 0u)] = c;\r\n"
+        "}\r\n"
+        "[gpu_kernel(64)]\r\n"
+        "void CpuConstRawCs(in GpuConstant<Wave4Ubo> cfg, in GpuRawBuffer inBytes, mut GpuRWRawBuffer outBytes, mut GpuSpan<u32> words){\r\n"
+        "    const u32 i = GpuIndex();\r\n"
+        "    const Wave4Ubo u = cfg.load();\r\n"
+        "    const u32 v = inBytes.load<u32>(i * 4u) * u.mul + u.offset;\r\n"
+        "    outBytes.store<u32>(i * 4u, v);\r\n"
+        "    words[i] = v;\r\n"
+        "}\r\n"
+        "[gpu_pipeline, shader_define(\"MODE\", \"opaque\", \"wire\"), shader_name(\"impl/wave4/gfx\")]\r\n"
+        "class Wave4GfxPipe{\r\n"
+        "    public Wave4VertOut vertex(in Wave4VertIn v, in f32 scale){\r\n"
+        "        Wave4VertOut o;\r\n"
+        "        o.svPos = f32x4(VectorSingle(v.pos, 1.0f) * scale);\r\n"
+        "        o.uv = v.uv;\r\n"
+        "        return o;\r\n"
+        "    }\r\n"
+        "    public f32x4 fragment(in Wave4VertOut v, in GpuTexture2D<f32x4> tex, in GpuSampler smp, in f32 gain){\r\n"
+        "        const f32x4 c = tex.sampleLevelUniform(smp, v.uv, 0.0f);\r\n"
+        "        return f32x4(VectorSingle(c) * gain);\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "[gpu_pipeline, shader_define(\"LOD\", \"l0\", \"l1\"), shader_name(\"impl/wave4/mesh\")]\r\n"
+        "class Wave4MeshPipe{\r\n"
+        "    [outputtopology(\"triangle\"), numthreads(1, 1, 1)]\r\n"
+        "    public void mesh(in f32 scale, out OutputVertices<Wave4VertOut, 3u> verts, out OutputIndices<u32x3u, 1u> tris, out OutputPrimitives<Wave4PrimOut, 1u> prims){\r\n"
+        "        SetMeshOutputCounts(3u, 1u);\r\n"
+        "        verts[0u].svPos = f32x4(0.0f, 0.0f, 0.0f, 1.0f);\r\n"
+        "        verts[1u].svPos = f32x4(scale, 0.0f, 0.0f, 1.0f);\r\n"
+        "        verts[2u].svPos = f32x4(0.0f, scale, 0.0f, 1.0f);\r\n"
+        "        tris[0u] = u32x3u(0u, 1u, 2u);\r\n"
+        "        prims[0u].primId = 0u;\r\n"
+        "    }\r\n"
+        "    public f32x4 fragment(in Wave4VertOut v){\r\n"
+        "        return v.svPos;\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "[gpu_pipeline, shader_name(\"impl/wave4/comp\")]\r\n"
+        "class Wave4CompPipe{\r\n"
+        "    [numthreads(8, 1, 1)]\r\n"
+        "    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, [semantic(\"SV_GroupIndex\")] in u32 gidx, mut GpuSpan<u32> outVals){\r\n"
+        "        [groupshared] u32 s_Seed;\r\n"
+        "        if(gidx == 0u){ s_Seed = 42u; }\r\n"
+        "        GroupMemoryBarrierWithGroupSync();\r\n"
+        "        outVals[tid.x] = s_Seed;\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "void HostRunCpu(\r\n"
+        "    in Wave4Ubo cfg,\r\n"
+        "    in Array<u8, 16u> inBytes,\r\n"
+        "    mut Span<u8> outBytes,\r\n"
+        "    mut Span<u32> words\r\n"
+        "){\r\n"
+        "    GpuRunCpu(CpuConstRawCs, words.size(), cfg, inBytes, outBytes, words);\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    (out_dir / "impl").mkdir(parents=True, exist_ok=True)
+    (out_dir / "impl" / "global.adhd.h").write_text("#pragma once\n", encoding="utf-8")
+
+    compile_res = subprocess.run(
+        [
+            str(compiler),
+            "--input", str(unified_adhd),
+            "--output", str(out_dir),
+            "--namespace", "NWB::Impl::Wave4",
+            "--include-dir", str(src_root),
+            "--cpp-include-dir", str(out_dir),
+        ],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if compile_res.returncode != 0:
+        raise AssertionError(f"compiling wave4_fx.adhd failed:\n{compile_res.stdout}\n{compile_res.stderr}")
+
+    slangi_path = out_dir / "wave4_fx.adhd.slangi"
+    for stage, entry in (
+        ("compute", "TiledGsCs"),
+        ("compute", "CpuConstRawCs"),
+        ("vertex", "Wave4GfxPipe_vertex"),
+        ("fragment", "Wave4GfxPipe_fragment"),
+        ("mesh", "Wave4MeshPipe_mesh"),
+        ("fragment", "Wave4MeshPipe_fragment"),
+        ("compute", "Wave4CompPipe_compute"),
+    ):
+        spv_out = out_dir / f"{entry}.spv"
+        spv_res = subprocess.run(
+            [str(slangc), "-lang", "slang", str(slangi_path), "-target", "spirv", "-capability", "spirv_1_5", "-stage", stage, "-entry", entry, "-o", str(spv_out)],
+            cwd=out_dir,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+        if spv_res.returncode != 0 or not spv_out.is_file() or spv_out.stat().st_size == 0:
+            raise AssertionError(
+                f"slangc SPIR-V compilation of {entry} ({stage}) failed:\n{spv_res.stdout}\n{spv_res.stderr}\n"
+                f"Emitted Slang:\n{slangi_path.read_text(encoding='utf-8')}"
+            )
+
+    clang_exe = shutil.which("clang++")
+    if clang_exe is not None:
+        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        driver_cpp = out_dir / "wave4_e2e_driver.cpp"
+        driver_exe = out_dir / "wave4_e2e_driver"
+        driver_cpp.write_text(
+            '#include "wave4_fx.adhd.h"\n'
+            "#include <cassert>\n"
+            "#include <cstdint>\n"
+            "#include <cstring>\n"
+            "#include <string>\n"
+            "#include <vector>\n\n"
+            "struct MockFmt final{ enum Enum : u32{ RG32_FLOAT = 1u, RGB32_FLOAT = 2u, RGBA32_FLOAT = 3u }; };\n"
+            "struct MockVertAttr final{\n"
+            "    MockFmt::Enum fmt = MockFmt::RG32_FLOAT;\n"
+            "    u32 offset = 0u;\n"
+            "    u32 stride = 0u;\n"
+            "    u32 bufIdx = 0u;\n"
+            "    ::AStringView name;\n"
+            "    MockVertAttr& setFormat(MockFmt::Enum f){ fmt = f; return *this; }\n"
+            "    MockVertAttr& setOffset(u32 o){ offset = o; return *this; }\n"
+            "    MockVertAttr& setElementStride(u32 s){ stride = s; return *this; }\n"
+            "    MockVertAttr& setBufferIndex(u32 b){ bufIdx = b; return *this; }\n"
+            "    MockVertAttr& setName(::AStringView n){ name = n; return *this; }\n"
+            "};\n\n"
+            "struct MockCmd final{\n"
+            "    ::Name csId;\n"
+            "    ::Name vsId;\n"
+            "    ::Name msId;\n"
+            "    ::Name fsId;\n"
+            "    std::string variant;\n"
+            "    std::vector<::GpuResourceBinding> resources;\n"
+            "    u32 gx = 0u, gy = 0u, gz = 0u;\n"
+            "    u32 indirectBuf = 0u, indirectOff = 0u;\n"
+            "    u32 drawCount = 0u, indexedCount = 0u, meshCount = 0u;\n"
+            "    void bindKernel(const ::Name id, ::AStringView v){ csId = id; variant = std::string(v); }\n"
+            "    void bindGraphicsPipeline(const ::Name vs, const ::Name fs, ::AStringView v){ vsId = vs; fsId = fs; variant = std::string(v); }\n"
+            "    void bindMeshletPipeline(const ::Name ms, const ::Name fs, ::AStringView v){ msId = ms; fsId = fs; variant = std::string(v); }\n"
+            "    template<usize N>\n"
+            "    void declareKernelResources(const ::GpuResourceBindings<N>& b){ resources.assign(b.begin(), b.end()); }\n"
+            "    template<typename P>\n"
+            "    void setPushConstants(const P&){}\n"
+            "    void dispatch(u32 x, u32 y, u32 z){ gx = x; gy = y; gz = z; }\n"
+            "    void dispatchIndirect(u32 b, u32 o){ indirectBuf = b; indirectOff = o; }\n"
+            "    void draw(u32, u32, u32, u32){ ++drawCount; }\n"
+            "    void drawIndexed(u32, u32, u32, i32, u32){ ++indexedCount; }\n"
+            "    void dispatchMesh(u32 x, u32 y, u32 z){ ++meshCount; gx = x; gy = y; gz = z; }\n"
+            "};\n\n"
+            "int main(){\n"
+            "    // 1. Verify named const workgroup size + DispatchGroups + typed Variant + DispatchIndirect + RWTexture2DArray\n"
+            "    static_assert(NWB::Impl::Wave4::TiledGsCsGpuKernel::s_ThreadGroupSizeX == 4u);\n"
+            "    static_assert(NWB::Impl::Wave4::TiledGsCsGpuKernel::s_ThreadGroupSizeY == 2u);\n"
+            "    MockCmd cmd;\n"
+            "    ::GpuTexture2D<Float4> tex(1u);\n"
+            "    ::GpuSampler smp(2u);\n"
+            "    ::GpuRWTexture2DArray<Float4> rwArr(3u);\n"
+            "    ::GpuRawBuffer rawIn(4u);\n"
+            "    ::GpuRWRawBuffer rawOut(5u);\n"
+            "    NWB::Impl::Wave4::TiledGsCsGpuKernel::DispatchGroups(\n"
+            "        cmd, NWB::Impl::Wave4::TiledGsCsGpuKernel::Pass::Hq,\n"
+            "        7u, 5u, tex, smp, rwArr, rawIn, rawOut\n"
+            "    );\n"
+            "    assert(cmd.csId == NWB::Impl::Wave4::TiledGsCsGpuKernel::s_ShaderAssetId);\n"
+            "    assert(cmd.variant == \"PASS=hq\");\n"
+            "    assert(cmd.gx == 7u && cmd.gy == 5u && cmd.gz == 1u);\n"
+            "    assert(cmd.resources.size() == 5u);\n"
+            "    assert(cmd.resources[2].kind == ::GpuResourceKind::RWTexture2DArray && cmd.resources[2].access == ::GpuResourceAccess::ReadWrite);\n"
+            "    NWB::Impl::Wave4::TiledGsCsGpuKernel::DispatchIndirect(\n"
+            "        cmd, NWB::Impl::Wave4::TiledGsCsGpuKernel::Pass::Fast,\n"
+            "        88u, 12u, tex, smp, rwArr, rawIn, rawOut\n"
+            "    );\n"
+            "    assert(cmd.variant == \"PASS=fast\" && cmd.indirectBuf == 88u && cmd.indirectOff == 12u);\n\n"
+            "    // 2. Verify typed pipeline Draw, DrawIndexed, DispatchMesh + vertex attribute metadata\n"
+            "    NWB::Impl::Wave4::Wave4GfxPipe::Draw(cmd, NWB::Impl::Wave4::Wave4GfxPipe::Mode::Wire, 3u, 1u, 1.0f, tex, smp, 0.5f);\n"
+            "    NWB::Impl::Wave4::Wave4GfxPipe::DrawIndexed(cmd, NWB::Impl::Wave4::Wave4GfxPipe::Mode::Opaque, 6u, 1u, 0u, 0, 1.0f, tex, smp, 0.5f);\n"
+            "    assert(cmd.vsId == ::Name(\"impl/wave4/gfx/vertex\") && cmd.fsId == ::Name(\"impl/wave4/gfx/fragment\"));\n"
+            "    assert(cmd.drawCount == 1u && cmd.indexedCount == 1u);\n"
+            "    NWB::Impl::Wave4::Wave4MeshPipe::DispatchMesh(cmd, NWB::Impl::Wave4::Wave4MeshPipe::Lod::L1, 3u, 2u, 1u, 1.0f);\n"
+            "    assert(cmd.msId == ::Name(\"impl/wave4/mesh/mesh\") && cmd.meshCount == 1u && cmd.variant == \"LOD=l1\");\n"
+            "    static_assert(NWB::Impl::Wave4::Wave4GfxPipe::s_VertexAttributeCount == 3u);\n"
+            "    static_assert(NWB::Impl::Wave4::Wave4GfxPipe::s_VertexStride == 36u);\n"
+            "    const auto attrs = NWB::Impl::Wave4::Wave4GfxPipe::BuildVertexAttributes<MockVertAttr, MockFmt::Enum>(2u);\n"
+            "    assert(attrs[0].fmt == MockFmt::RGB32_FLOAT && attrs[0].offset == 0u && attrs[0].stride == 36u && attrs[0].bufIdx == 2u);\n"
+            "    assert(attrs[1].fmt == MockFmt::RG32_FLOAT && attrs[1].offset == 12u);\n"
+            "    assert(attrs[2].fmt == MockFmt::RGBA32_FLOAT && attrs[2].offset == 20u);\n\n"
+            "    // 3. Verify richer GpuRunCpu (GpuConstant<T> + GpuRawBuffer/GpuRWRawBuffer)\n"
+            "    NWB::Impl::Wave4::Wave4Ubo ubo;\n"
+            "    ubo.offset = 10u;\n"
+            "    ubo.mul = 3u;\n"
+            "    ::Array<u8, 16u> inBytes{};\n"
+            "    std::vector<u8> outBytes(16u, static_cast<u8>(0u));\n"
+            "    for(u32 i = 0u; i < 4u; ++i){\n"
+            "        const u32 v = i + 1u;\n"
+            "        std::memcpy(inBytes.data() + i * 4u, &v, 4u);\n"
+            "    }\n"
+            "    std::vector<u32> words(4u, 0u);\n"
+            "    NWB::Impl::Wave4::HostRunCpu(ubo, inBytes, ::Span<u8>(outBytes.data(), outBytes.size()), ::Span<u32>(words.data(), words.size()));\n"
+            "    for(u32 i = 0u; i < 4u; ++i){\n"
+            "        u32 outVal = 0u;\n"
+            "        std::memcpy(&outVal, outBytes.data() + i * 4u, 4u);\n"
+            "        assert(outVal == (i + 1u) * 3u + 10u);\n"
+            "        assert(words[i] == (i + 1u) * 3u + 10u);\n"
+            "    }\n"
+            "    return 0;\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        cpp_build = subprocess.run(
+            [
+                clang_exe,
+                "-std=c++2c",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-fno-rtti",
+                "-mavx2",
+                "-mfma",
+                "-mf16c",
+                "-msse4.2",
+                "-DFOUNDATION_DEBUG",
+                "-I", str(repo_root),
+                "-I", str(out_dir),
+                "-isystem", str(repo_root / "3rd_parties" / "tsl"),
+                "-isystem", str(repo_root / "3rd_parties" / "oneTBB" / "include"),
+                str(driver_cpp),
+                str(out_dir / "wave4_fx.adhd.cpp"),
+                "-o", str(driver_exe),
+            ],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        if cpp_build.returncode != 0:
+            raise AssertionError(f"clang++ build of wave4_e2e_driver failed:\n{cpp_build.stdout}\n{cpp_build.stderr}")
+        run_res = subprocess.run([str(driver_exe)], cwd=out_dir, capture_output=True, text=True, timeout=15, check=False)
+        if run_res.returncode != 0:
+            raise AssertionError(f"wave4_e2e_driver failed ({run_res.returncode}):\n{run_res.stdout}\n{run_res.stderr}")
+
+
 def main() -> None:
     compiler = pathlib.Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="nwb_adhd_include_") as name:
@@ -2243,6 +2538,7 @@ def main() -> None:
         run_slang_extern_cli_tests(compiler, root)
         run_shader_ids_cli_tests(compiler, root)
         run_seamless_gpu_end_to_end_cli_tests(compiler, root)
+        run_seamless_wave4_end_to_end_cli_tests(compiler, root)
 
 
 if __name__ == "__main__":

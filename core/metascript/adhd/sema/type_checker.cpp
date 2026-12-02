@@ -199,6 +199,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     m_recordedRequiredHeaders.clear();
     m_recordedTypeHeaders.clear();
     m_synthesizedGpuKernels.clear();
+    m_activeComputeGroupSharedNames.clear();
 
     if(!m_symbols.build(unit, errors))
         ok = false;

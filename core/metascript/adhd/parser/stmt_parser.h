@@ -46,7 +46,7 @@ private:
     [[nodiscard]] Stmt* parseReturnStatement(SourceSpan span);
     [[nodiscard]] Stmt* parseParallelStatement(SourceSpan span, Span<const ParsedAttribute> attributes);
     [[nodiscard]] Stmt* parseDiagnosticStatement(SourceSpan span, DiagnosticKind::Enum kind, Span<const ParsedAttribute> attributes);
-    [[nodiscard]] Stmt* parseVarDeclWithType(TypeRef& varType, SourceSpan span, b8 isConst, b8 isExtern = false);
+    [[nodiscard]] Stmt* parseVarDeclWithType(TypeRef& varType, SourceSpan span, b8 isConst, b8 isExtern = false, b8 isGroupShared = false);
     [[nodiscard]] b8 applySchedulingAttributes(Span<const ParsedAttribute> attributes, ParallelCoreKind::Enum& outCore, ParallelPriorityKind::Enum& outPriority);
     [[nodiscard]] b8 applyBranchHintAttributes(Span<const ParsedAttribute> attributes, BranchHintKind::Enum& outHint);
     [[nodiscard]] b8 applyLoopHintAttributes(Span<const ParsedAttribute> attributes, LoopHintKind::Enum& outHint, MStringView& outUnrollCount);

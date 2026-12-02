@@ -26,6 +26,7 @@ public:
 
 
 public:
+    void setGroupSharedRemap(const HashMap<MStringView, MString, MetaArena, MStringViewHash>* const remap)const noexcept{ m_groupSharedRemap = remap; }
     void emitExpr(MString& out, const Expr& expr, b8 omitOuterBinaryParens = false)const;
     void emitBuiltinConstructExpr(MString& out, MStringView baseType, Span<const Expr* const> arguments)const;
 
@@ -38,6 +39,7 @@ private:
 private:
     MetaArena& m_arena;
     const SlangTypeEmitter& m_typeEmitter;
+    mutable const HashMap<MStringView, MString, MetaArena, MStringViewHash>* m_groupSharedRemap = nullptr;
 };
 
 

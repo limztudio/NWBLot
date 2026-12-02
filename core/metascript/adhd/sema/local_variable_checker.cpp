@@ -26,6 +26,37 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         ok = false;
     }
     const ParamPassingMode::Enum varRefMode = m_checker.m_symbols.resolveRefMode(stmt.varType);
+    if(stmt.isGroupShared){
+        const bool isComputeEntry = m_checker.m_inGpuContext && (ownerClass != nullptr ? method.name == "compute" : (method.isGpuKernel || method.shaderStage == "compute"));
+        if(!isComputeEntry){
+            m_checker.reportError(errors, stmt.span, "'[groupshared]' local variable is only allowed inside '[gpu_kernel]' or compute shader entrypoints");
+            ok = false;
+        }
+        for(const MStringView prevName : m_checker.m_activeComputeGroupSharedNames){
+            if(prevName == stmt.name){
+                m_checker.reportError(errors, stmt.span, "duplicate '[groupshared]' variable name in the same compute kernel");
+                ok = false;
+                break;
+            }
+        }
+        m_checker.m_activeComputeGroupSharedNames.push_back(stmt.name);
+        if(varRefMode != ParamPassingMode::None){
+            m_checker.reportError(errors, stmt.span, "'[groupshared]' local variable cannot use 'in', 'mut', or 'out' reference semantics");
+            ok = false;
+        }
+        if(stmt.varType){
+            const MStringView baseGsType = m_checker.m_symbols.resolveBaseTypeName(stmt.varType->name);
+            if(SymbolTable::IsShaderOpaqueHandleType(baseGsType) || BuiltinTypeSemantics::IsGpuHandleType(baseGsType)){
+                m_checker.reportError(errors, stmt.span, "'[groupshared]' variable cannot hold an opaque GPU resource handle");
+                ok = false;
+            }
+            if(TypeLayoutAnalyzer(m_checker.m_symbols).requiresMotherArena(*stmt.varType)
+                || (!m_checker.m_symbols.hasTypeSymbol(baseGsType) && SymbolTable::IsArenaBackedContainer(baseGsType))){
+                m_checker.reportError(errors, stmt.span, "'[groupshared]' variable cannot use an arena-backed container");
+                ok = false;
+            }
+        }
+    }
     if(stmt.varType){
         if(!m_checker.checkTypeRef(*stmt.varType, ownerClass, &method, errors))
             ok = false;
@@ -57,11 +88,11 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     isSelfDefaultedVar = false;
             }
         }
-        if(!stmt.expr && !stmt.isCtorInit && (varRefMode != ParamPassingMode::None || !isSelfDefaultedVar)){
+        if(!stmt.isGroupShared && !stmt.expr && !stmt.isCtorInit && (varRefMode != ParamPassingMode::None || !isSelfDefaultedVar)){
             m_checker.reportError(errors, stmt.span, "uninitialized variable declaration is prohibited in adhd; every local variable must be initialized at declaration");
             ok = false;
         }
-        if(varRefMode == ParamPassingMode::None){
+        if(!stmt.isGroupShared && varRefMode == ParamPassingMode::None){
             const TypeLayoutAnalyzer layoutAnalyzer(m_checker.m_symbols);
             const b8 isArenaContainer = !m_checker.m_symbols.hasTypeSymbol(baseVarTypeName) && SymbolTable::IsArenaBackedContainer(baseVarTypeName);
             const b8 isNonRootClass = !isArenaContainer && layoutAnalyzer.isNonRootMotherArenaType(*stmt.varType);

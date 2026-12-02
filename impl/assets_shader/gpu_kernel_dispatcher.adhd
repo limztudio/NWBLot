@@ -18,6 +18,7 @@ extern enum GpuResourceKind : u8{
     RWTexture3D,
     Sampler,
     Texture2DArray,
+    RWTexture2DArray,
     TextureCube,
     SamplerComparison,
     RawBuffer,
@@ -388,6 +389,15 @@ Expected<GpuTypedDescriptor<GpuTexture2DArray<T>>> RegisterGpuTexture2DArray<T>(
         texture.valid(),
         GpuDescriptorClass::SampledImage2DArray,
         DescriptorWriteItemTextureSrv(0u, texture.deref())
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture2DArray<T>>> RegisterGpuRWTexture2DArray<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+    return RegisterTypedSlotDescriptor<GpuRWTexture2DArray<T>>(
+        heap,
+        texture.valid(),
+        GpuDescriptorClass::StorageImage,
+        DescriptorWriteItemTextureUav(0u, texture.deref())
     );
 }
 
@@ -991,6 +1001,56 @@ class GpuGraphicsCommandContext : NoCopy{
     public void dispatchMesh(in u32 groupX, in u32 groupY, in u32 groupZ){
         this.m_commandList.dispatchMesh(groupX, groupY, groupZ);
     }
+}
+
+
+class GpuKernelPassTask{
+    private mut GraphicsRuntime m_graphics;
+    private mut GpuKernelPipelineCache m_pipelineCache;
+    private Func<void(mut GpuKernelCommandContext)> m_recordFn;
+
+    public GpuKernelPassTask(
+        mut GraphicsRuntime graphics,
+        mut GpuKernelPipelineCache pipelineCache,
+        in Func<void(mut GpuKernelCommandContext)> recordFn
+    ){
+        this.m_graphics = graphics;
+        this.m_pipelineCache = pipelineCache;
+        this.m_recordFn = recordFn;
+    }
+
+    public GpuTaskCommandRequirements commandRequirements()const{
+        GpuTaskCommandRequirements commands;
+        commands.requiredCapabilities = GpuQueueCapability::Compute;
+        return commands;
+    }
+
+    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
+        mut GraphicsRuntime graphics = this.m_graphics;
+        mut GpuKernelPipelineCache pipelineCache = this.m_pipelineCache;
+        GpuKernelCommandContext cmdContext(graphics, pipelineCache, commandList);
+        this.m_recordFn(cmdContext);
+        return cmdContext.lastBindSucceeded();
+    }
+}
+
+
+Expected<GpuTaskId> AddGpuKernelTask<const usize N>(
+    mut GpuTaskGraph graph,
+    in GpuTaskDesc baseDesc,
+    in GpuResourceGraphRegistry registry,
+    in GpuResourceBindings<N> bindings,
+    mut GraphicsRuntime graphics,
+    mut GpuKernelPipelineCache pipelineCache,
+    in Func<void(mut GpuKernelCommandContext)> recordFn
+){
+    Vector<GpuTaskResourceUse> uses;
+    if(!registry.collectTaskResourceUses(bindings, uses))
+        return MakeUnexpected(Failure());
+
+    GpuTaskDesc desc = baseDesc;
+    desc.setResourceUses(uses);
+    return graph.addPayloadTask(desc, GpuKernelPassTask(graphics, pipelineCache, recordFn));
 }
 
 

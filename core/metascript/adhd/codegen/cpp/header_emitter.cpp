@@ -45,6 +45,17 @@ struct GpuPushConstantSimdStorage final{
     return BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
 }
 
+void EmitGpuVariantArgs(MString& out, const Span<const MString> variantEnums, const b8 withTypes){
+    for(usize vi = 0u; vi < variantEnums.size(); ++vi){
+        if(vi > 0u)
+            out.append(", ");
+        if(withTypes)
+            out.append("const ").append(variantEnums[vi]).push_back(' ');
+        out.append("v");
+        AppendUnsignedDecimal(out, static_cast<u32>(vi));
+    }
+}
+
 [[nodiscard]] b8 TryResolveGpuPushConstantSimdStorage(
     const MStringView baseName,
     MString& ownedTypeBuf,
@@ -175,6 +186,7 @@ void EmitGpuPushConstantPackStmtCpp(
     case GpuHandleKind::RWTexture3D: return "RWTexture3D";
     case GpuHandleKind::Sampler: return "Sampler";
     case GpuHandleKind::Texture2DArray: return "Texture2DArray";
+    case GpuHandleKind::RWTexture2DArray: return "RWTexture2DArray";
     case GpuHandleKind::TextureCube: return "TextureCube";
     case GpuHandleKind::SamplerComparison: return "SamplerComparison";
     case GpuHandleKind::RawBuffer: return "RawBuffer";
@@ -755,6 +767,12 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
         m_sourceEmitter.emitOutOfClassCallable(out, nullptr, *fn, emitInlineBody, true, !hasPrototype);
     }
 
+    for(const MethodDecl* fn : unit.freeFunctions){
+        if(!fn || fn->isImported || fn->isExtern || !fn->isGpuKernel || !GpuPartitionAnalyzer::SupportsCpuKernelRun(*fn, m_symbols))
+            continue;
+        m_sourceEmitter.emitGpuKernelCpuRunnerImpl(out, *fn);
+    }
+
     for(const StaticAssertion& assertion : unit.staticAssertions){
         out.append("static_assert(");
         m_sourceEmitter.emitExpr(out, *assertion.condition);
@@ -849,17 +867,6 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
         emitParamTail(withTypes, true);
     };
 
-    const auto emitVariantArgs = [&](const b8 withTypes){
-        for(usize vi = 0u; vi < variantEnumNames.size(); ++vi){
-            if(vi > 0u)
-                out.append(", ");
-            if(withTypes)
-                out.append("const ").append(variantEnumNames[vi]).push_back(' ');
-            out.append("v");
-            AppendUnsignedDecimal(out, static_cast<u32>(vi));
-        }
-    };
-
     out.append("    [[nodiscard]] static Params Pack(");
     emitPackSignatureArgs(true);
     out.append(")noexcept{\r\n");
@@ -873,6 +880,51 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
         __hidden_adhd_header_emitter::EmitGpuPushConstantPackStmtCpp(out, m_symbols, p.type, p.name);
     out.append("        return params;\r\n");
     out.append("    }\r\n\r\n");
+
+    const auto emitBindResourcesAndParams = [&](){
+        __hidden_adhd_header_emitter::EmitGpuBindResourcesAndParamsCall(
+            out,
+            m_symbols,
+            Span<const __hidden_adhd_header_emitter::GpuParamView>(paramViews.data(), paramViews.size()),
+            resourceCount,
+            m_arena
+        );
+    };
+    const auto emitWildcardPackAndBind = [&](){
+        out.append("        cmd.bindKernel(s_ShaderAssetId, variantName);\r\n");
+        out.append("        const Params params = Pack(0xffffffffu");
+        if(dim >= 2u) out.append(", 0xffffffffu");
+        if(dim >= 3u) out.append(", 0xffffffffu");
+        emitParamTail(false, true);
+        out.append(");\r\n");
+        emitBindResourcesAndParams();
+    };
+    const auto emitKernelDefaultAndTypedOverloads = [&](
+        const MStringView extraTemplateParams,
+        const MStringView fnName,
+        const MStringView variantFnName,
+        const auto& emitArgsFn
+    ){
+        out.append("\r\n    template<typename CommandListT").append(extraTemplateParams).append(">\r\n");
+        out.append("    static void ").append(fnName).append("(CommandListT& cmd, ");
+        emitArgsFn(true);
+        out.append("){\r\n        ").append(variantFnName).append("(cmd, ::StringView(\"default\"), ");
+        emitArgsFn(false);
+        out.append(");\r\n    }\r\n");
+
+        if(emitTypedVariantOverloads){
+            out.append("\r\n    template<typename CommandListT").append(extraTemplateParams).append(">\r\n");
+            out.append("    static void ").append(fnName).append("(CommandListT& cmd, ");
+            __hidden_adhd_header_emitter::EmitGpuVariantArgs(out, Span<const MString>(variantEnumNames.data(), variantEnumNames.size()), true);
+            out.append(", ");
+            emitArgsFn(true);
+            out.append("){\r\n        ").append(variantFnName).append("(cmd, VariantName(");
+            __hidden_adhd_header_emitter::EmitGpuVariantArgs(out, Span<const MString>(variantEnumNames.data(), variantEnumNames.size()), false);
+            out.append("), ");
+            emitArgsFn(false);
+            out.append(");\r\n    }\r\n");
+        }
+    };
 
     out.append("    template<typename CommandListT>\r\n");
     out.append("    static void DispatchVariant(CommandListT& cmd, const ::StringView variantName, ");
@@ -888,13 +940,7 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
     out.append("        const Params params = Pack(");
     emitPackSignatureArgs(false);
     out.append(");\r\n");
-    __hidden_adhd_header_emitter::EmitGpuBindResourcesAndParamsCall(
-        out,
-        m_symbols,
-        Span<const __hidden_adhd_header_emitter::GpuParamView>(paramViews.data(), paramViews.size()),
-        resourceCount,
-        m_arena
-    );
+    emitBindResourcesAndParams();
     out.append("        const ::u32 groupX = (countX + s_ThreadGroupSizeX - 1u) / s_ThreadGroupSizeX;\r\n");
     out.append(dim >= 2u
         ? "        const ::u32 groupY = (countY + s_ThreadGroupSizeY - 1u) / s_ThreadGroupSizeY;\r\n"
@@ -903,61 +949,50 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
         ? "        const ::u32 groupZ = (countZ + s_ThreadGroupSizeZ - 1u) / s_ThreadGroupSizeZ;\r\n"
         : "        constexpr ::u32 groupZ = 1u;\r\n");
     out.append("        cmd.dispatch(groupX, groupY, groupZ);\r\n");
-    out.append("    }\r\n\r\n");
+    out.append("    }\r\n");
+    emitKernelDefaultAndTypedOverloads({}, "Dispatch", "DispatchVariant", emitPackSignatureArgs);
 
-    out.append("    template<typename CommandListT>\r\n");
-    out.append("    static void Dispatch(CommandListT& cmd, ");
-    emitPackSignatureArgs(true);
-    out.append("){\r\n");
-    out.append("        DispatchVariant(cmd, ::StringView(\"default\"), ");
-    emitPackSignatureArgs(false);
-    out.append(");\r\n    }\r\n");
-
-    if(emitTypedVariantOverloads){
-        out.append("\r\n    template<typename CommandListT>\r\n");
-        out.append("    static void Dispatch(CommandListT& cmd, ");
-        emitVariantArgs(true);
-        out.append(", ");
-        emitPackSignatureArgs(true);
-        out.append("){\r\n");
-        out.append("        DispatchVariant(cmd, VariantName(");
-        emitVariantArgs(false);
-        out.append("), ");
-        emitPackSignatureArgs(false);
-        out.append(");\r\n    }\r\n");
-    }
-
+    const auto emitIndirectArgs = [&](const b8 withTypes){
+        out.append(withTypes ? "const IndirectBufferT& indirectBuffer, const ::u32 byteOffset" : "indirectBuffer, byteOffset");
+        emitParamTail(withTypes, true);
+    };
     out.append("\r\n    template<typename CommandListT, typename IndirectBufferT>\r\n");
-    out.append("    static void DispatchIndirectVariant(CommandListT& cmd, const ::StringView variantName, const IndirectBufferT& indirectBuffer, const ::u32 byteOffset");
-    emitParamTail(true, true);
+    out.append("    static void DispatchIndirectVariant(CommandListT& cmd, const ::StringView variantName, ");
+    emitIndirectArgs(true);
     out.append("){\r\n");
-    out.append("        cmd.bindKernel(s_ShaderAssetId, variantName);\r\n");
-    out.append("        const Params params = Pack(0xffffffffu");
-    if(dim >= 2u) out.append(", 0xffffffffu");
-    if(dim >= 3u) out.append(", 0xffffffffu");
-    emitParamTail(false, true);
-    out.append(");\r\n");
-    __hidden_adhd_header_emitter::EmitGpuBindResourcesAndParamsCall(
-        out,
-        m_symbols,
-        Span<const __hidden_adhd_header_emitter::GpuParamView>(paramViews.data(), paramViews.size()),
-        resourceCount,
-        m_arena
-    );
+    emitWildcardPackAndBind();
     out.append("        cmd.dispatchIndirect(indirectBuffer, byteOffset);\r\n");
-    out.append("    }\r\n\r\n");
+    out.append("    }\r\n");
+    emitKernelDefaultAndTypedOverloads(", typename IndirectBufferT", "DispatchIndirect", "DispatchIndirectVariant", emitIndirectArgs);
 
-    out.append("    template<typename CommandListT, typename IndirectBufferT>\r\n");
-    out.append("    static void DispatchIndirect(CommandListT& cmd, const IndirectBufferT& indirectBuffer, const ::u32 byteOffset");
-    emitParamTail(true, true);
+    const auto emitGroupArgs = [&](const b8 withTypes){
+        out.append(withTypes ? "const ::u32 groupX" : "groupX");
+        if(dim >= 2u)
+            out.append(withTypes ? ", const ::u32 groupY" : ", groupY");
+        if(dim >= 3u)
+            out.append(withTypes ? ", const ::u32 groupZ" : ", groupZ");
+        emitParamTail(withTypes, true);
+    };
+    out.append("\r\n    template<typename CommandListT>\r\n");
+    out.append("    static void DispatchGroupsVariant(CommandListT& cmd, const ::StringView variantName, ");
+    emitGroupArgs(true);
     out.append("){\r\n");
-    out.append("        DispatchIndirectVariant(cmd, ::StringView(\"default\"), indirectBuffer, byteOffset");
-    emitParamTail(false, true);
-    out.append(");\r\n    }\r\n");
+    out.append("        if(groupX == 0u");
+    if(dim >= 2u)
+        out.append(" || groupY == 0u");
+    if(dim >= 3u)
+        out.append(" || groupZ == 0u");
+    out.append(")\r\n            return;\r\n");
+    emitWildcardPackAndBind();
+    out.append("        cmd.dispatch(groupX, ");
+    out.append(dim >= 2u ? "groupY, " : "1u, ");
+    out.append(dim >= 3u ? "groupZ);\r\n" : "1u);\r\n");
+    out.append("    }\r\n");
+    emitKernelDefaultAndTypedOverloads({}, "DispatchGroups", "DispatchGroupsVariant", emitGroupArgs);
 
     if(supportsCpuRun){
         out.append("\r\n");
-        m_sourceEmitter.emitGpuKernelCpuRunnerSignature(out, kernel, false);
+        m_sourceEmitter.emitGpuKernelCpuRunnerSignature(out, kernel, SourceEmitter::CpuRunnerEmitKind::DeclRunCpu);
     }
     out.append("};\r\n\r\n");
 }
@@ -973,7 +1008,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     for(const MethodDecl* method : pipeline.methods){
         if(!method || method->access != AccessSpecifier::Public || method->isConstructor || method->isDestructor || method->isOperator || !method->hasBody)
             continue;
-        if(method->name == "vertex") hasVertexStage = true;
+        if(method->name == "vertex"){ hasVertexStage = true; }
         else if(method->name == "fragment") hasFragmentStage = true;
         else if(method->name == "mesh") hasMeshStage = true;
         else if(method->name == "amplification") hasAmplificationStage = true;
@@ -997,14 +1032,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         }
 
         MString capName(m_arena);
-        if(!method->name.empty()){
-            MChar first = method->name[0];
-            if(first >= 'a' && first <= 'z')
-                first = static_cast<MChar>(first - 'a' + 'A');
-            capName.push_back(first);
-            if(method->name.size() > 1u)
-                capName.append(method->name.data() + 1u, method->name.size() - 1u);
-        }
+        AppendCapitalizedStageName(capName, method->name);
         out.append("    static constexpr const char* s_").append(capName).append("EntryName = \"").append(entryName).append("\";\r\n");
         out.append("    static constexpr ::Name s_").append(capName).append("ShaderAssetId = ::Name(\"").append(assetName).append("\");\r\n");
     }
@@ -1039,7 +1067,72 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     );
 
     const Span<const ShaderDefineAxis> pipeDefines(pipeline.shaderDefines.data(), pipeline.shaderDefines.size());
-    ShaderMetadataExtractor::EmitVariantEnumsAndSelectorCpp(out, pipeDefines, m_arena);
+    MVector<MString> pipeVariantEnums(m_arena);
+    b8 pipeVariantOverflow = false;
+    ShaderMetadataExtractor::EmitVariantEnumsAndSelectorCpp(out, pipeDefines, m_arena, &pipeVariantEnums, &pipeVariantOverflow);
+    const b8 emitTypedPipeVariants = !pipeVariantEnums.empty() && !pipeVariantOverflow;
+
+    if(const ClassDecl* vertCls = GpuPartitionAnalyzer::FindGpuPipelineVertexInputClass(pipeline, m_symbols)){
+            struct VertAttrEntry final{
+                MStringView semantic;
+                MStringView rhiFormat;
+                usize resolvedOffset = 0u;
+            };
+            MVector<VertAttrEntry> attrs(m_arena);
+            b8 allValid = true;
+            const Span<const FieldDecl* const> vertFields = vertCls->orderedFields.empty()
+                ? Span<const FieldDecl* const>(vertCls->fields.data(), vertCls->fields.size())
+                : Span<const FieldDecl* const>(vertCls->orderedFields.data(), vertCls->orderedFields.size());
+            for(const FieldDecl* f : vertFields){
+                if(!f || f->isStatic)
+                    continue;
+                const TypeRef* fUnwrapped = f->type ? m_symbols.unwrapTypeAlias(f->type) : nullptr;
+                const MStringView fBase = fUnwrapped ? m_symbols.resolveBaseTypeName(fUnwrapped->name) : (f->type ? m_symbols.resolveBaseTypeName(f->type->name) : MStringView{});
+                const MStringView fmt = BuiltinTypeSemantics::TryMapAdhdVertexTypeToRhiFormat(fBase);
+                if(f->shaderSemantic.empty() || fmt.empty()){
+                    allValid = false;
+                    break;
+                }
+                attrs.push_back(VertAttrEntry{ f->shaderSemantic, fmt, f->resolvedOffset });
+            }
+            if(allValid && !attrs.empty()){
+                out.append("    static constexpr ::u32 s_VertexAttributeCount = ");
+                AppendUnsignedDecimal(out, static_cast<u32>(attrs.size()));
+                out.append("u;\r\n");
+                out.append("    static constexpr ::u32 s_VertexStride = ");
+                AppendUnsignedDecimal(out, static_cast<u32>(vertCls->totalSize));
+                out.append("u;\r\n");
+                out.append("    struct VertexAttributeInfo final{\r\n");
+                out.append("        const char* semantic;\r\n");
+                out.append("        ::u32 offset;\r\n");
+                out.append("    };\r\n");
+                out.append("    static constexpr VertexAttributeInfo s_VertexAttributes[s_VertexAttributeCount] = {\r\n");
+                for(usize ai = 0u; ai < attrs.size(); ++ai){
+                    out.append("        VertexAttributeInfo{ \"").append(attrs[ai].semantic).append("\", ");
+                    AppendUnsignedDecimal(out, static_cast<u32>(attrs[ai].resolvedOffset));
+                    out.append("u }");
+                    if(ai + 1u < attrs.size())
+                        out.push_back(',');
+                    out.append("\r\n");
+                }
+                out.append("    };\r\n");
+                out.append("    template<typename VertexAttributeDescT, typename FormatEnumT>\r\n");
+                out.append("    [[nodiscard]] static ::Array<VertexAttributeDescT, s_VertexAttributeCount> BuildVertexAttributes(const ::u32 bufferIndex = 0u)noexcept{\r\n");
+                out.append("        ::Array<VertexAttributeDescT, s_VertexAttributeCount> result{};\r\n");
+                for(usize ai = 0u; ai < attrs.size(); ++ai){
+                    out.append("        result[");
+                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                    out.append("u].setFormat(FormatEnumT::").append(attrs[ai].rhiFormat)
+                        .append(").setBufferIndex(bufferIndex).setOffset(s_VertexAttributes[");
+                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                    out.append("u].offset).setElementStride(s_VertexStride).setName(s_VertexAttributes[");
+                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                    out.append("u].semantic);\r\n");
+                }
+                out.append("        return result;\r\n");
+                out.append("    }\r\n\r\n");
+            }
+        }
 
     const auto emitMergedArgs = [&](const b8 withTypes, const b8 leadingComma){
         for(usize i = 0u; i < mergedParams.size(); ++i){
@@ -1113,6 +1206,19 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         out.append("){\r\n        ").append(variantFn).append("(cmd, ::StringView(\"default\"), ").append(forwardLeadArgs);
         emitMergedArgs(false, true);
         out.append(");\r\n    }\r\n\r\n");
+
+        if(emitTypedPipeVariants){
+            out.append("    template<typename CommandListT>\r\n");
+            out.append("    static void ").append(defaultFn).append("(CommandListT& cmd, ");
+            __hidden_adhd_header_emitter::EmitGpuVariantArgs(out, Span<const MString>(pipeVariantEnums.data(), pipeVariantEnums.size()), true);
+            out.append(", ").append(typedLeadParams);
+            emitMergedArgs(true, true);
+            out.append("){\r\n        ").append(variantFn).append("(cmd, VariantName(");
+            __hidden_adhd_header_emitter::EmitGpuVariantArgs(out, Span<const MString>(pipeVariantEnums.data(), pipeVariantEnums.size()), false);
+            out.append("), ").append(forwardLeadArgs);
+            emitMergedArgs(false, true);
+            out.append(");\r\n    }\r\n\r\n");
+        }
     };
 
     if(hasVertexStage && hasFragmentStage){

@@ -80,6 +80,12 @@ public:
         u32 depth = 0u
     )noexcept;
 
+    [[nodiscard]] static u32 CountGpuHandleLeaves(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols,
+        u32 depth = 0u
+    )noexcept;
+
     [[nodiscard]] static b8 IsGpuPushConstantPassableType(
         const TypeRef& typeRef,
         const SymbolTable& symbols,
@@ -99,6 +105,16 @@ public:
         const MethodDecl& stageMethod,
         usize paramIndex,
         const ParamDecl& param,
+        const SymbolTable& symbols
+    )noexcept;
+
+    [[nodiscard]] static const MethodDecl* FindGpuPipelineStageMethod(
+        const ClassDecl& pipeline,
+        MStringView stageName
+    )noexcept;
+
+    [[nodiscard]] static const ClassDecl* FindGpuPipelineVertexInputClass(
+        const ClassDecl& pipeline,
         const SymbolTable& symbols
     )noexcept;
 

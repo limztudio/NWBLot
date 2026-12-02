@@ -127,6 +127,11 @@ void SlangTypeEmitter::emitGpuHandleType(
         if(elemType)
             appendGpuHandleMangledSuffix(out, *elemType);
         return;
+    case GpuHandleKind::RWTexture2DArray:
+        out.append("__AdhdGpuRWTexture2DArray_");
+        if(elemType)
+            appendGpuHandleMangledSuffix(out, *elemType);
+        return;
     case GpuHandleKind::TextureCube:
         out.append("__AdhdGpuTextureCube_");
         if(elemType)

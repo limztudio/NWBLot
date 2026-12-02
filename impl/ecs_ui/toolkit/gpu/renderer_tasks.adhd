@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_ui/toolkit/gpu/frame.adhd>
+#include <impl/ecs_ui/toolkit/gpu/output_pipeline.adhd>
 #include <impl/ecs_ui/toolkit/gpu/scissor.adhd>
 
 
@@ -311,7 +312,7 @@ b8 RecordOutputCommandIr(in GpuOutputTask payload, in GpuTaskRecordContext conte
     const Viewport viewport(0.0f, cast<f32>(target.width), 0.0f, cast<f32>(target.height), 0.0f, 1.0f);
     if(!CaptureOutputState(payload, context, descriptorOwner.value(), viewport, heap, capture))
         return false;
-    const NwbUiOutputPushConstants push = MakeGpuOutputPushConstants(frame.deref().m_target.deref().m_sampledImage.slot(), frame.deref().m_resources.deref().m_samplerDescriptor.slot(), payload.presentationMode);
+    const auto push = GpuPackParams(UiOutputPipeline, GpuTexture2D<f32x4>(frame.deref().m_target.deref().m_sampledImage.slot()), GpuSampler(frame.deref().m_resources.deref().m_samplerDescriptor.slot()), payload.presentationMode);
     if(!capture.capturePushValue(context.task, context.packet, context.queue, push))
         return false;
     DrawArguments draw;
@@ -538,7 +539,7 @@ b8 RecordGpuOutput(in GpuOutputTask payload, mut CommandList commands, in GpuTas
     commands.setGraphicsState(state);
     mut GpuDescriptorHeap heap = frame.deref().m_resources.deref().graphics().getDevice().getDescriptorHeap();
     heap.bindGraphics(commands, payload.pipeline.deref());
-    const NwbUiOutputPushConstants push = MakeGpuOutputPushConstants(frame.deref().m_target.deref().m_sampledImage.slot(), frame.deref().m_resources.deref().m_samplerDescriptor.slot(), payload.presentationMode);
+    const auto push = GpuPackParams(UiOutputPipeline, GpuTexture2D<f32x4>(frame.deref().m_target.deref().m_sampledImage.slot()), GpuSampler(frame.deref().m_resources.deref().m_samplerDescriptor.slot()), payload.presentationMode);
     commands.setPushConstants(push);
     DrawArguments draw;
     draw.setVertexCount(s_GpuFullscreenTriangleVertexCount);

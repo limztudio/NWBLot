@@ -119,7 +119,7 @@ Stmt* StmtParser::parseDiagnosticStatement(const SourceSpan span, const Diagnost
     return stmt;
 }
 
-Stmt* StmtParser::parseVarDeclWithType(TypeRef& varType, const SourceSpan span, const b8 isConst, const b8 isExtern){
+Stmt* StmtParser::parseVarDeclWithType(TypeRef& varType, const SourceSpan span, const b8 isConst, const b8 isExtern, const b8 isGroupShared){
     const MStringView varName = m_cursor.current().text;
     m_cursor.advance();
 
@@ -128,11 +128,23 @@ Stmt* StmtParser::parseVarDeclWithType(TypeRef& varType, const SourceSpan span, 
         return nullptr;
     }
 
+    if(isGroupShared){
+        if(isConst || m_cursor.check(TokenType::Equal) || m_cursor.check(TokenType::LeftParen)){
+            m_cursor.error(span.line, span.column, "'[groupshared]' local variable cannot be 'const' or have an initializer");
+            return nullptr;
+        }
+        if(varType.isAuto){
+            m_cursor.error(span.line, span.column, "'[groupshared]' local variable requires an explicit type");
+            return nullptr;
+        }
+    }
+
     Stmt* stmt = AllocateAstNode<Stmt>(m_cursor.arena());
     stmt->kind = StmtKind::VarDecl;
     stmt->varType = &varType;
     stmt->name = varName;
     stmt->isConst = isConst;
+    stmt->isGroupShared = isGroupShared;
     stmt->span = span;
 
     if(m_cursor.match(TokenType::Equal)){

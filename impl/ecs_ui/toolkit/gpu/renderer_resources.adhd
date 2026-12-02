@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_ui/toolkit/gpu/renderer_internal.adhd>
+#include <impl/ecs_ui/toolkit/gpu/output_pipeline.adhd>
 #include <impl/ecs_ui/toolkit/gpu/shader_ids.adhd>
 
 
@@ -93,8 +94,8 @@ b8 GpuRendererState::createResources(){
         return false;
     if(!this.loadShader<VertexShader>(s_VsShader, s_GpuVertexShaderName, resources.deref().m_vertexShader)
         || !this.loadShader<PixelShader>(s_PsShader, s_GpuPixelShaderName, resources.deref().m_pixelShader)
-        || !this.loadShader<VertexShader>(s_OutputVsShader, s_GpuOutputVertexShaderName, resources.deref().m_outputVertexShader)
-        || !this.loadShader<PixelShader>(s_OutputPsShader, s_GpuOutputPixelShaderName, resources.deref().m_outputPixelShader))
+        || !this.loadShader<VertexShader>(AssetRef<VertexShader>(GpuShaderId(UiOutputPipeline, "vertex")), s_GpuOutputVertexShaderName, resources.deref().m_outputVertexShader)
+        || !this.loadShader<PixelShader>(AssetRef<PixelShader>(GpuShaderId(UiOutputPipeline, "fragment")), s_GpuOutputPixelShaderName, resources.deref().m_outputPixelShader))
         return false;
     Array<VertexAttributeDesc, s_ShaderUiVertexAttributeCount> attributes;
     attributes[s_ShaderUiVertexPositionLocation].setFormat(Format::RG32_FLOAT).setBufferIndex(s_ShaderUiVertexBufferIndex).setOffset(s_ShaderUiVertexPositionByteOffset).setElementStride(size_of<Vertex>()).setName(s_GpuVertexPositionSemantic);
@@ -115,7 +116,7 @@ b8 GpuRendererState::createResources(){
     else
         resources.deref().m_layout.reset();
     BindingLayoutDesc outputLayout;
-    outputLayout.setVisibility(ShaderTypeMask::AllGraphics).addItem(BindingLayoutItemPushConstants(0u, size_of<NwbUiOutputPushConstants>()));
+    outputLayout.setVisibility(ShaderTypeMask::AllGraphics).addItem(BindingLayoutItemPushConstants(0u, GpuParamsByteSize(UiOutputPipeline)));
     auto outputLayoutResult = device.createBindingLayout(outputLayout);
     if(outputLayoutResult.has_value())
         resources.deref().m_outputLayout = outputLayoutResult.value();

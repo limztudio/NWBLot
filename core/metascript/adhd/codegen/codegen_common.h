@@ -56,6 +56,17 @@ inline void EmitCodegenIndent(MString& out, const u32 indent){
         out.append("    ");
 }
 
+inline void AppendCapitalizedStageName(MString& out, const MStringView stageName){
+    if(stageName.empty())
+        return;
+    MChar first = stageName[0];
+    if(first >= 'a' && first <= 'z')
+        first = static_cast<MChar>(first - 'a' + 'A');
+    out.push_back(first);
+    if(stageName.size() > 1u)
+        out.append(stageName.data() + 1u, stageName.size() - 1u);
+}
+
 void SplitNamespacePath(MStringView namespacePath, MVector<MStringView>& outSegments);
 void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena, PartitionedUnitDecls& out);
 

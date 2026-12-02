@@ -136,6 +136,21 @@ void EmitSlangMatrixInverseHelper(
     out.append("}\r\n#endif\r\n\r\n");
 }
 
+void EmitNumThreadsAttr(
+    MString& out,
+    const SlangTypeEmitter& typeEmitter,
+    const Array<MStringView, 3u>& numThreads,
+    const MStringView namespacePath
+){
+    out.append("[numthreads(");
+    for(usize i = 0u; i < 3u; ++i){
+        if(i > 0u)
+            out.append(", ");
+        typeEmitter.emitConstantText(out, numThreads[i], namespacePath, true);
+    }
+    out.append(")]\r\n");
+}
+
 struct KernelSemanticUsage{
     b8 usesGroupThreadId = false;
     b8 usesGroupId = false;
@@ -363,6 +378,7 @@ void EmitBindlessBufferPreamble(
             out.append("    bool empty() { return count == 0u; }\r\n");
         }
         out.append("    bool valid() { return slot != 0xFFFFFFFFu; }\r\n");
+        out.append("    T loadUniform(uint i) { return ").append(arrName).append("[slot].Load<T>(").append(offsetPrefix).append("i * sizeof(T)); }\r\n");
         if(isRw){
             MString atomOffset(out.get_allocator().arena());
             atomOffset.append(offsetPrefix).append("i * sizeof(T)");
@@ -388,11 +404,15 @@ void EmitBindlessBufferPreamble(
         out.append("struct ").append(structName).append("\r\n{\r\n");
         out.append("    uint slot;\r\n");
         out.append("    bool valid() { return slot != 0xFFFFFFFFu; }\r\n");
+        out.append("    T load<T>(uint byteOffset) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].Load<T>(byteOffset); }\r\n");
+        out.append("    T loadUniform<T>(uint byteOffset) { return ").append(arrName).append("[slot].Load<T>(byteOffset); }\r\n");
         out.append("    uint loadU32(uint byteOffset) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].Load(byteOffset); }\r\n");
+        out.append("    uint loadU32Uniform(uint byteOffset) { return ").append(arrName).append("[slot].Load(byteOffset); }\r\n");
         out.append("    uint2 loadU32x2(uint byteOffset) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].Load2(byteOffset); }\r\n");
         out.append("    uint3 loadU32x3(uint byteOffset) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].Load3(byteOffset); }\r\n");
         out.append("    uint4 loadU32x4(uint byteOffset) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].Load4(byteOffset); }\r\n");
         if(isRw){
+            out.append("    void store<T>(uint byteOffset, T value) { ").append(arrName).append("[NonUniformResourceIndex(slot)].Store<T>(byteOffset, value); }\r\n");
             out.append("    void storeU32(uint byteOffset, uint v) { ").append(arrName).append("[NonUniformResourceIndex(slot)].Store(byteOffset, v); }\r\n");
             out.append("    void storeU32x2(uint byteOffset, uint2 v) { ").append(arrName).append("[NonUniformResourceIndex(slot)].Store2(byteOffset, v); }\r\n");
             out.append("    void storeU32x3(uint byteOffset, uint3 v) { ").append(arrName).append("[NonUniformResourceIndex(slot)].Store3(byteOffset, v); }\r\n");
@@ -451,6 +471,7 @@ void EmitTypedTextureOrSamplerHandleDecl(
         out.append("    uint slot;\r\n");
         out.append("    bool valid() { return slot != 0xFFFFFFFFu; }\r\n");
         out.append("    ").append(slangT).append(" load(").append(coordType).append(" coord) { return ").append(arrName).append("[NonUniformResourceIndex(slot)][coord]; }\r\n");
+        out.append("    ").append(slangT).append(" loadUniform(").append(coordType).append(" coord) { return ").append(arrName).append("[slot][coord]; }\r\n");
         out.append("    void store(").append(coordType).append(" coord, ").append(slangT).append(" value) { ").append(arrName).append("[NonUniformResourceIndex(slot)][coord] = value; }\r\n");
         out.append("    __subscript(").append(coordType).append(" coord) -> ").append(slangT).append("\r\n    {\r\n");
         out.append("        get { return ").append(arrName).append("[NonUniformResourceIndex(slot)][coord]; }\r\n");
@@ -480,10 +501,15 @@ void EmitTypedTextureOrSamplerHandleDecl(
         if(hasSample)
             out.append("    ").append(slangT).append(" sample(__AdhdGpuSampler s, ").append(uvType).append(" uv) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].Sample(__adhd_gpu_samplers[NonUniformResourceIndex(s.slot)], uv); }\r\n");
         out.append("    ").append(slangT).append(" sampleLevel(__AdhdGpuSampler s, ").append(uvType).append(" uv, float lod) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].SampleLevel(__adhd_gpu_samplers[NonUniformResourceIndex(s.slot)], uv, lod); }\r\n");
-        if(hasSampleCmp && hasCmpSampler)
+        out.append("    ").append(slangT).append(" sampleLevelUniform(__AdhdGpuSampler s, ").append(uvType).append(" uv, float lod) { return ").append(arrName).append("[slot].SampleLevel(__adhd_gpu_samplers[s.slot], uv, lod); }\r\n");
+        if(hasSampleCmp && hasCmpSampler){
             out.append("    float sampleCmpLevelZero(__AdhdGpuSamplerComparison s, ").append(uvType).append(" uv, float cmp) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].SampleCmpLevelZero(__adhd_gpu_cmp_samplers[NonUniformResourceIndex(s.slot)], uv, cmp); }\r\n");
-        if(!loadCoordType.empty())
+            out.append("    float sampleCmpLevelZeroUniform(__AdhdGpuSamplerComparison s, ").append(uvType).append(" uv, float cmp) { return ").append(arrName).append("[slot].SampleCmpLevelZero(__adhd_gpu_cmp_samplers[s.slot], uv, cmp); }\r\n");
+        }
+        if(!loadCoordType.empty()){
             out.append("    ").append(slangT).append(" load(").append(loadCoordType).append(" coord) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].Load(coord); }\r\n");
+            out.append("    ").append(slangT).append(" loadUniform(").append(loadCoordType).append(" coord) { return ").append(arrName).append("[slot].Load(coord); }\r\n");
+        }
         out.append("};\r\n\r\n");
     };
 
@@ -518,6 +544,10 @@ void EmitTypedTextureOrSamplerHandleDecl(
     }
     if(entry.kind == GpuHandleKind::Texture2DArray){
         emitSampledTexture("Texture2DArray", "__adhd_gpu_tex2darr_", "__AdhdGpuTexture2DArray_", Texture2DArrayBindingIndex(symbols, entry.elemType), "float3", "int4", true, true);
+        return;
+    }
+    if(entry.kind == GpuHandleKind::RWTexture2DArray){
+        emitRWTexture("RWTexture2DArray", "__adhd_gpu_rwtex2darr_", "__AdhdGpuRWTexture2DArray_", "uint3");
         return;
     }
     if(entry.kind == GpuHandleKind::TextureCube){
@@ -576,6 +606,57 @@ void EmitUsingNamespaces(
         out.append(primaryNamespace.data(), primaryNamespace.size());
         out.append(";\r\n");
     }
+}
+
+void CollectGroupSharedLocalDecls(const Span<const Stmt* const> stmts, MVector<const Stmt*>& outDecls){
+    for(const Stmt* s : stmts){
+        if(!s)
+            continue;
+        if(s->kind == StmtKind::VarDecl && s->isGroupShared)
+            outDecls.push_back(s);
+        if(!s->statements.empty())
+            CollectGroupSharedLocalDecls(s->statements, outDecls);
+        if(!s->elseStatements.empty())
+            CollectGroupSharedLocalDecls(s->elseStatements, outDecls);
+        for(const SwitchCase& sc : s->switchCases){
+            if(!sc.statements.empty())
+                CollectGroupSharedLocalDecls(sc.statements, outDecls);
+        }
+    }
+}
+
+void EmitHoistedGroupSharedLocals(
+    MString& out,
+    const SlangTypeEmitter& typeEmitter,
+    const MStringView mangledOwnerPrefix,
+    const Span<const Stmt* const> stmts,
+    const MStringView qualifyNamespace,
+    MetaArena& arena,
+    HashMap<MStringView, MString, MetaArena, MStringViewHash>& outRemap
+){
+    outRemap.clear();
+    MVector<const Stmt*> gsDecls(arena);
+    CollectGroupSharedLocalDecls(stmts, gsDecls);
+    for(const Stmt* gs : gsDecls){
+        if(!gs || gs->name.empty())
+            continue;
+        const TypeRef* effectiveType = (gs->varType && !gs->varType->isAuto) ? gs->varType : gs->inferredAutoType;
+        if(!effectiveType)
+            continue;
+        MString mangled(arena);
+        mangled.append("__adhd_gs_");
+        mangled.append(mangledOwnerPrefix.data(), mangledOwnerPrefix.size());
+        mangled.push_back('_');
+        mangled.append(gs->name.data(), gs->name.size());
+        out.append("groupshared ");
+        typeEmitter.emitType(out, *effectiveType, qualifyNamespace);
+        out.push_back(' ');
+        out.append(mangled.data(), mangled.size());
+        out.append(";\r\n");
+        outRemap.try_emplace(gs->name, Move(mangled));
+    }
+    if(!gsDecls.empty())
+        out.append("\r\n");
 }
 
 void EmitPushConstantField(
@@ -1193,7 +1274,7 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
         if(th.kind == GpuHandleKind::Constant)
             continue;
         MStringView b = "0";
-        if(th.kind == GpuHandleKind::RWTexture2D || th.kind == GpuHandleKind::RWTexture3D)
+        if(th.kind == GpuHandleKind::RWTexture2D || th.kind == GpuHandleKind::RWTexture3D || th.kind == GpuHandleKind::RWTexture2DArray)
             b = "1";
         else if(th.kind == GpuHandleKind::Texture3D)
             b = "6";
@@ -1606,6 +1687,10 @@ void SlangDeclEmitter::emitShaderGlobalDecl(MString& out, const ShaderGlobalDecl
 }
 
 void SlangDeclEmitter::emitShaderEntrypoint(MString& out, const MethodDecl& method, const MStringView namespacePath, const Span<const MStringView> importedNamespaces)const{
+    HashMap<MStringView, MString, MetaArena, MStringViewHash> gsRemap(m_arena);
+    if(method.shaderStage == "compute")
+        __hidden_adhd_slang_decl_emitter::EmitHoistedGroupSharedLocals(out, m_typeEmitter, method.name, method.body, namespacePath, m_arena, gsRemap);
+
     struct CapabilityNameMapping{
         u32 bit;
         MStringView name;
@@ -1639,15 +1724,8 @@ void SlangDeclEmitter::emitShaderEntrypoint(MString& out, const MethodDecl& meth
         out.append(method.outputTopology.data(), method.outputTopology.size());
         out.append("\")]\r\n");
     }
-    if(method.hasNumThreads){
-        out.append("[numthreads(");
-        for(usize i = 0u; i < 3u; ++i){
-            if(i > 0u)
-                out.append(", ");
-            m_typeEmitter.emitConstantText(out, method.numThreads[i], namespacePath, true);
-        }
-        out.append(")]\r\n");
-    }
+    if(method.hasNumThreads)
+        __hidden_adhd_slang_decl_emitter::EmitNumThreadsAttr(out, m_typeEmitter, method.numThreads, namespacePath);
     if(method.isEarlyDepthStencil)
         out.append("[earlydepthstencil]\r\n");
 
@@ -1664,11 +1742,16 @@ void SlangDeclEmitter::emitShaderEntrypoint(MString& out, const MethodDecl& meth
     }
     out.append("{\r\n");
     __hidden_adhd_slang_decl_emitter::EmitUsingNamespaces(out, namespacePath, importedNamespaces, 1u);
+    m_exprEmitter.setGroupSharedRemap(gsRemap.empty() ? nullptr : &gsRemap);
     m_stmtEmitter.emitStatementList(out, method.body, 1u);
+    m_exprEmitter.setGroupSharedRemap(nullptr);
     out.append("}\r\n\r\n");
 }
 
 void SlangDeclEmitter::emitGpuKernel(MString& out, const MethodDecl& method, const MStringView namespacePath, const Span<const MStringView> importedNamespaces)const{
+    HashMap<MStringView, MString, MetaArena, MStringViewHash> gsRemap(m_arena);
+    __hidden_adhd_slang_decl_emitter::EmitHoistedGroupSharedLocals(out, m_typeEmitter, method.name, method.body, namespacePath, m_arena, gsRemap);
+
     const usize paramsByteSize = GpuPartitionAnalyzer::ComputeGpuKernelParamsByteSize(method, m_symbols);
     const b8 useSpill = (paramsByteSize > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes);
     __hidden_adhd_slang_decl_emitter::KernelSemanticUsage semUsage{};
@@ -1713,17 +1796,13 @@ void SlangDeclEmitter::emitGpuKernel(MString& out, const MethodDecl& method, con
     }
     out.append("){\r\n");
     __hidden_adhd_slang_decl_emitter::EmitUsingNamespaces(out, namespacePath, importedNamespaces, 1u);
+    m_exprEmitter.setGroupSharedRemap(gsRemap.empty() ? nullptr : &gsRemap);
     m_stmtEmitter.emitStatementList(out, method.body, 1u);
+    m_exprEmitter.setGroupSharedRemap(nullptr);
     out.append("}\r\n\r\n");
 
     out.append("[shader(\"compute\")]\r\n");
-    out.append("[numthreads(");
-    for(usize i = 0u; i < 3u; ++i){
-        if(i > 0u)
-            out.append(", ");
-        out.append(method.numThreads[i].data(), method.numThreads[i].size());
-    }
-    out.append(")]\r\n");
+    __hidden_adhd_slang_decl_emitter::EmitNumThreadsAttr(out, m_typeEmitter, method.numThreads, namespacePath);
     out.append("void ");
     out.append(method.name.data(), method.name.size());
     out.append("(uint3 __adhd_tid : SV_DispatchThreadID");
@@ -1777,6 +1856,16 @@ void SlangDeclEmitter::emitGpuKernel(MString& out, const MethodDecl& method, con
 }
 
 void SlangDeclEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipeline, const u32 indent)const{
+    HashMap<MStringView, MString, MetaArena, MStringViewHash> gsRemap(m_arena);
+    for(const MethodDecl* m : pipeline.methods){
+        if(m && m->access == AccessSpecifier::Public && !m->isExtern && m->isGpuReachable && m->hasBody && m->name == "compute"){
+            MString ownerPrefix(pipeline.name.data(), pipeline.name.size(), m_arena);
+            ownerPrefix.append("_compute");
+            __hidden_adhd_slang_decl_emitter::EmitHoistedGroupSharedLocals(out, m_typeEmitter, MStringView(ownerPrefix.data(), ownerPrefix.size()), m->body, {}, m_arena, gsRemap);
+            break;
+        }
+    }
+
     EmitCodegenIndent(out, indent);
     out.append("struct __AdhdPipeline_");
     out.append(pipeline.name.data(), pipeline.name.size());
@@ -1823,7 +1912,9 @@ void SlangDeclEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipe
                 }
             }
             out.append("){\r\n");
+            m_exprEmitter.setGroupSharedRemap((method->name == "compute" && !gsRemap.empty()) ? &gsRemap : nullptr);
             m_stmtEmitter.emitStatementList(out, method->body, indent + 2u);
+            m_exprEmitter.setGroupSharedRemap(nullptr);
             EmitCodegenIndent(out, indent + 1u);
             out.append("}\r\n\r\n");
         }
@@ -1871,15 +1962,8 @@ void SlangDeclEmitter::emitGpuPipelineEntrypoints(MString& out, const ClassDecl&
             out.append(method->outputTopology.data(), method->outputTopology.size());
             out.append("\")]\r\n");
         }
-        if(method->hasNumThreads){
-            out.append("[numthreads(");
-            for(usize i = 0u; i < 3u; ++i){
-                if(i > 0u)
-                    out.append(", ");
-                m_typeEmitter.emitConstantText(out, method->numThreads[i], namespacePath, true);
-            }
-            out.append(")]\r\n");
-        }
+        if(method->hasNumThreads)
+            __hidden_adhd_slang_decl_emitter::EmitNumThreadsAttr(out, m_typeEmitter, method->numThreads, namespacePath);
         if(method->isEarlyDepthStencil)
             out.append("[earlydepthstencil]\r\n");
 

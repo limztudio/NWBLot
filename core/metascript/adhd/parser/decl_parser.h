@@ -93,7 +93,7 @@ private:
     [[nodiscard]] b8 parseClassMember(ClassDecl& classDecl);
     [[nodiscard]] b8 parseCallableOwnerOrTemplateHeader(b8 failOnInvalidTemplateParams, MVector<MStringView>& outOwnerTemplateParams, MVector<TemplateParamDecl>& outOwnerTemplateParamDecls, MVector<TemplateParamDecl>& outTemplateParams);
     [[nodiscard]] MethodDecl* parseFreeOrOutOfLineCallable(SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern = false, b8 isImported = false);
-    [[nodiscard]] b8 applyCallableAttributes(Span<const ParsedAttribute> attributes, MethodDecl& decl, b8 allowShaderAttributes = false);
+    [[nodiscard]] b8 applyCallableAttributes(Span<const ParsedAttribute> attributes, MethodDecl& decl, b8 allowShaderAttributes = false, b8 allowPipelineStageAttributes = false);
     [[nodiscard]] b8 parseOperatorName(MStringView& outOpName);
 
 

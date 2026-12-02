@@ -126,8 +126,20 @@ Stmt* StmtParser::parseStatement(){
         }
     }
 
-    if(!rejectStatementAttributes(attributes, span, "unexpected attributes before statement"))
-        return nullptr;
+    b8 isLocalGroupShared = false;
+    if(!attributes.empty()){
+        if(attributes.size() == 1u && attributes[0].name == KeywordSemantics::s_GroupShared){
+            if(!attributes[0].arguments.empty()){
+                m_cursor.error(attributes[0].line, attributes[0].column, "'[groupshared]' does not accept arguments");
+                return nullptr;
+            }
+            isLocalGroupShared = true;
+        }
+        else{
+            m_cursor.error(span.line, span.column, "unexpected attributes before statement");
+            return nullptr;
+        }
+    }
 
     if(m_cursor.check(TokenType::Identifier)){
         const ParamPassingMode::Enum leadingMode = KeywordSemantics::ParseParamPassingModeKeyword(m_cursor.current().text);
@@ -151,7 +163,7 @@ Stmt* StmtParser::parseStatement(){
             const ParserCursor::Checkpoint cp = m_cursor.save();
             TypeRef* maybeType = m_typeParser.parseType(true, true);
             if(maybeType && !m_typeParser.hasPendingRightAngles() && m_cursor.check(TokenType::Identifier) && KeywordSemantics::FindProhibitedPostfixKeywordError(m_cursor.current().text).empty())
-                return parseVarDeclWithType(*maybeType, span, false);
+                return parseVarDeclWithType(*maybeType, span, false, false, isLocalGroupShared);
             if(startsWithRefOrProhibitedType){
                 if(maybeType)
                     m_cursor.errorExpected("expected variable name");
@@ -190,6 +202,11 @@ Stmt* StmtParser::parseStatement(){
             m_cursor.restore(cp);
             m_typeParser.resetPendingRightAngles();
         }
+    }
+
+    if(isLocalGroupShared){
+        m_cursor.error(span.line, span.column, "'[groupshared]' is only permitted on local variable declarations");
+        return nullptr;
     }
 
     Expr* expr = m_exprParser.parseExpression();

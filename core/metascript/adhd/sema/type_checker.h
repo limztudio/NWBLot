@@ -73,6 +73,7 @@ public:
         , m_recordedRequiredHeaders(arena)
         , m_recordedTypeHeaders(arena)
         , m_synthesizedGpuKernels(arena)
+        , m_activeComputeGroupSharedNames(arena)
     {}
 
 
@@ -165,7 +166,8 @@ private:
     [[nodiscard]] b8 isPotentiallyMutableLvalueExpr(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
 
     [[nodiscard]] b8 checkCallExpr(ClassDecl* ownerClass, Span<const ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
-    [[nodiscard]] b8 checkGpuKernelLaunchCall(ClassDecl* ownerClass, Span<const ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, Expr::GpuKernelCallKind callKind, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkGpuHostIntrinsicCall(ClassDecl* ownerClass, Span<const ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, Expr::GpuKernelCallKind callKind, MVector<ParseError>& errors);
+    [[nodiscard]] b8 validateThreadgroupDimensions(const Array<MStringView, 3u>& dims, SourceSpan span, MVector<ParseError>& errors)const;
 
     [[nodiscard]] MStringView inferExprTypeNameFastPrefix(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
     [[nodiscard]] MStringView inferExprTypeNameFallbackSuffix(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
@@ -183,6 +185,7 @@ private:
     HashMap<MStringView, u8, MetaArena, MStringViewHash> m_recordedRequiredHeaders;
     HashMap<MStringView, u8, MetaArena, MStringViewHash> m_recordedTypeHeaders;
     MVector<MethodDecl*> m_synthesizedGpuKernels;
+    MVector<MStringView> m_activeComputeGroupSharedNames;
     TranslationUnit* m_activeUnit = nullptr;
     const TypeRef* m_activeLambdaReturnType = nullptr;
     u32 m_parallelDepth = 0u;

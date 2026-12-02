@@ -51,6 +51,7 @@ enum class GpuHandleKind : u8{
     RWTexture3D,
     Sampler,
     Texture2DArray,
+    RWTexture2DArray,
     TextureCube,
     SamplerComparison,
     RawBuffer,
@@ -250,6 +251,7 @@ public:
         if(baseName == "GpuRWTexture3D") return GpuHandleKind::RWTexture3D;
         if(baseName == "GpuSampler") return GpuHandleKind::Sampler;
         if(baseName == "GpuTexture2DArray") return GpuHandleKind::Texture2DArray;
+        if(baseName == "GpuRWTexture2DArray") return GpuHandleKind::RWTexture2DArray;
         if(baseName == "GpuTextureCube") return GpuHandleKind::TextureCube;
         if(baseName == "GpuSamplerComparison") return GpuHandleKind::SamplerComparison;
         if(baseName == "GpuRawBuffer") return GpuHandleKind::RawBuffer;
@@ -267,6 +269,7 @@ public:
             || kind == GpuHandleKind::Buffer
             || kind == GpuHandleKind::RWTexture2D
             || kind == GpuHandleKind::RWTexture3D
+            || kind == GpuHandleKind::RWTexture2DArray
             || kind == GpuHandleKind::RWRawBuffer;
     }
 
@@ -274,7 +277,8 @@ public:
         return kind == GpuHandleKind::Span
             || kind == GpuHandleKind::Buffer
             || kind == GpuHandleKind::RWTexture2D
-            || kind == GpuHandleKind::RWTexture3D;
+            || kind == GpuHandleKind::RWTexture3D
+            || kind == GpuHandleKind::RWTexture2DArray;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuTemplatedHandleKind(const GpuHandleKind kind)noexcept{
@@ -286,11 +290,15 @@ public:
             || kind == GpuHandleKind::Texture3D
             || kind == GpuHandleKind::RWTexture3D
             || kind == GpuHandleKind::Texture2DArray
+            || kind == GpuHandleKind::RWTexture2DArray
             || kind == GpuHandleKind::TextureCube;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuHandleCpuBufferCompatible(const GpuHandleKind kind)noexcept{
-        return kind == GpuHandleKind::Span || kind == GpuHandleKind::Buffer;
+        return kind == GpuHandleKind::Span
+            || kind == GpuHandleKind::Buffer
+            || kind == GpuHandleKind::RawBuffer
+            || kind == GpuHandleKind::RWRawBuffer;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuAtomicMethodName(const MStringView name)noexcept{
@@ -302,6 +310,46 @@ public:
             || name == "atomicXor"
             || name == "atomicExchange"
             || name == "atomicCompareExchange";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuRawBufferMethodCpuCompatible(const MStringView name)noexcept{
+        return name == "valid"
+            || name == "load"
+            || name == "loadUniform"
+            || name == "loadU32"
+            || name == "loadU32Uniform"
+            || name == "loadU32x2"
+            || name == "loadU32x3"
+            || name == "loadU32x4"
+            || name == "store"
+            || name == "storeU32"
+            || name == "storeU32x2"
+            || name == "storeU32x3"
+            || name == "storeU32x4"
+            || IsGpuAtomicMethodName(name);
+    }
+
+    [[nodiscard]] static constexpr MStringView TryMapAdhdVertexTypeToRhiFormat(const MStringView baseType)noexcept{
+        if(baseType == "f32") return "R32_FLOAT";
+        if(baseType == "f32x2" || baseType == "f32x2u") return "RG32_FLOAT";
+        if(baseType == "f32x3" || baseType == "f32x3u") return "RGB32_FLOAT";
+        if(baseType == "f32x4" || baseType == "f32x4u") return "RGBA32_FLOAT";
+        if(baseType == "f16") return "R16_FLOAT";
+        if(baseType == "f16x2" || baseType == "f16x2u") return "RG16_FLOAT";
+        if(baseType == "f16x4" || baseType == "f16x4u") return "RGBA16_FLOAT";
+        if(baseType == "u32") return "R32_UINT";
+        if(baseType == "u32x2" || baseType == "u32x2u") return "RG32_UINT";
+        if(baseType == "u32x3" || baseType == "u32x3u") return "RGB32_UINT";
+        if(baseType == "u32x4" || baseType == "u32x4u") return "RGBA32_UINT";
+        if(baseType == "i32") return "R32_SINT";
+        if(baseType == "i32x2" || baseType == "i32x2u") return "RG32_SINT";
+        if(baseType == "i32x3" || baseType == "i32x3u") return "RGB32_SINT";
+        if(baseType == "i32x4" || baseType == "i32x4u") return "RGBA32_SINT";
+        if(baseType == "u16") return "R16_UINT";
+        if(baseType == "i16") return "R16_SINT";
+        if(baseType == "u8") return "R8_UINT";
+        if(baseType == "i8") return "R8_SINT";
+        return {};
     }
 };
 

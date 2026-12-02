@@ -95,7 +95,7 @@ b8 ParallelStatementEmitter::StmtUsesTaskScope(const Stmt& stmt)noexcept{
     case StmtKind::ParallelCall:
         return true;
     case StmtKind::ExprStmt:
-        return IsParallelWaitCallExpr(stmt.expr);
+        return IsParallelWaitCallExpr(stmt.expr) || (stmt.expr && stmt.expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel);
     case StmtKind::Block:
     case StmtKind::While:
     case StmtKind::DoWhile:

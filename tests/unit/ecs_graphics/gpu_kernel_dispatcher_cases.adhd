@@ -103,5 +103,44 @@ void VerifyGpuResourceGraphRegistry(){
 
 NWB_ADHD_GTEST(EcsGraphics, GpuResourceGraphRegistryCollectsAndMergesUses, VerifyGpuResourceGraphRegistry)
 
+Expected<GpuTaskId> TryAddWave4KernelTaskForCompilation(
+    mut GpuTaskGraph graph,
+    in GpuResourceGraphRegistry registry,
+    in GpuResourceBindings<1> bindings,
+    mut GraphicsRuntime graphics,
+    mut GpuKernelPipelineCache pipelineCache
+){
+    GpuTaskDesc desc;
+    desc.identity = Name("unit.wave4.kernel");
+    return AddGpuKernelTask(graph, desc, registry, bindings, graphics, pipelineCache, lambda(mut GpuKernelCommandContext ctx) -> void{
+        ctx.resetSpillCursor();
+    });
+}
+
+void VerifyGpuResourceGraphRegistryRwTexture2DArray(){
+    GpuResourceGraphRegistry registry;
+    GpuGraphResourceId texArrId;
+    texArrId.index = 7u;
+    texArrId.generation = 2u;
+
+    GpuRWTexture2DArray<f32x4> rwArrHandle(15u);
+    registry.registerHandle(rwArrHandle, texArrId);
+
+    GpuResourceBindings<1> bindings;
+    bindings[0].slot = rwArrHandle.slot;
+    bindings[0].kind = GpuResourceKind::RWTexture2DArray;
+    bindings[0].access = GpuResourceAccess::ReadWrite;
+
+    Vector<GpuTaskResourceUse> uses;
+    ASSERT_TRUE(registry.collectTaskResourceUses(bindings, uses));
+    ASSERT_EQ(uses.size(), 1u);
+    EXPECT_EQ(uses[0].resource.index, 7u);
+    EXPECT_EQ(uses[0].resource.generation, 2u);
+    EXPECT_EQ(uses[0].requiredState, ResourceStates::UnorderedAccess);
+    EXPECT_EQ(uses[0].access, GpuTaskResourceAccess::ReadWrite);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, GpuResourceGraphRegistryRWTexture2DArrayAndTaskCompile, VerifyGpuResourceGraphRegistryRwTexture2DArray)
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

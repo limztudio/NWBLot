@@ -5,7 +5,6 @@
 #include <impl/ecs_ui/toolkit/gpu/binding_slots.adhd>
 #include <impl/ecs_ui/toolkit/gpu/effect_records.adhd>
 #include <impl/ecs_ui/toolkit/gpu/push_constants.adhd>
-#include <impl/ecs_ui/toolkit/gpu/output_push_constants.adhd>
 #include <impl/ecs_ui/toolkit/gpu/renderer_constants.adhd>
 #include <impl/assets_font_atlas/types.adhd>
 
@@ -28,10 +27,6 @@ static_assert(offset_of<NwbUiPushConstants>(sdfSpreadPixels) == s_ShaderUiPushCo
 static_assert(offset_of<NwbUiPushConstants>(effectBufferSlot) == s_ShaderUiPushConstantsEffectBufferSlotByteOffset, "UI shader ABI requires NWB_UI_PUSH_CONSTANTS_EFFECT_BUFFER_SLOT_BYTE_OFFSET");
 static_assert(offset_of<NwbUiPushConstants>(effectOffset) == s_ShaderUiPushConstantsEffectOffsetByteOffset, "UI shader ABI requires NWB_UI_PUSH_CONSTANTS_EFFECT_OFFSET_BYTE_OFFSET");
 static_assert(offset_of<NwbUiPushConstants>(clipMaskOffset) == s_ShaderUiPushConstantsClipMaskOffsetByteOffset, "UI shader ABI requires NWB_UI_PUSH_CONSTANTS_CLIP_MASK_OFFSET_BYTE_OFFSET");
-static_assert(size_of<NwbUiOutputPushConstants>() == s_ShaderUiOutputPushConstantsByteSize, "UI shader ABI requires NWB_UI_OUTPUT_PUSH_CONSTANTS_BYTE_SIZE");
-static_assert(offset_of<NwbUiOutputPushConstants>(textureSlot) == s_ShaderUiOutputPushConstantsTextureSlotByteOffset, "UI shader ABI requires NWB_UI_OUTPUT_PUSH_CONSTANTS_TEXTURE_SLOT_BYTE_OFFSET");
-static_assert(offset_of<NwbUiOutputPushConstants>(samplerSlot) == s_ShaderUiOutputPushConstantsSamplerSlotByteOffset, "UI shader ABI requires NWB_UI_OUTPUT_PUSH_CONSTANTS_SAMPLER_SLOT_BYTE_OFFSET");
-static_assert(offset_of<NwbUiOutputPushConstants>(presentationMode) == s_ShaderUiOutputPushConstantsPresentationModeByteOffset, "UI shader ABI requires NWB_UI_OUTPUT_PUSH_CONSTANTS_PRESENTATION_MODE_BYTE_OFFSET");
 static_assert(cast<u32>(PaintMaterial::Solid) == s_ShaderUiMaterialSolid, "UI shader ABI requires NWB_UI_MATERIAL_SOLID");
 static_assert(cast<u32>(PaintMaterial::Skin) == s_ShaderUiMaterialSkin, "UI shader ABI requires NWB_UI_MATERIAL_SKIN");
 static_assert(cast<u32>(PaintMaterial::Glyph) == s_ShaderUiMaterialGlyph, "UI shader ABI requires NWB_UI_MATERIAL_GLYPH");

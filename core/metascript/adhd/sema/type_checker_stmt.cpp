@@ -352,9 +352,11 @@ b8 TypeChecker::checkMethodBody(ClassDecl* ownerClass, MethodDecl& method, MVect
     }
 
     const b8 savedGpuCtx = m_inGpuContext;
+    const usize savedGroupSharedCount = m_activeComputeGroupSharedNames.size();
     m_inGpuContext = SymbolTable::IsShaderEntrypoint(method) || (ownerClass != nullptr && ownerClass->isGpuPipeline);
     if(!checkStatementList(ownerClass, method, method.body, scope, errors))
         ok = false;
+    m_activeComputeGroupSharedNames.resize(savedGroupSharedCount);
     m_inGpuContext = savedGpuCtx;
     if(!method.isConstructor && !method.isDestructor && !IsVoidTypeRef(m_symbols.unwrapTypeAlias(method.returnType))){
         if(!StatementsContainReturn(method.body)){
@@ -907,13 +909,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         }
 
         if(stmt.hasGpuNumThreads){
-            for(usize di = 0u; di < 3u; ++di){
-                if(stmt.gpuNumThreads[di] == "0"){
-                    reportError(errors, stmt.span, "'[numthreads(...)]' on 'gpu_for' requires dimensions >= 1");
-                    ok = false;
-                    break;
-                }
-            }
+            if(!validateThreadgroupDimensions(stmt.gpuNumThreads, stmt.span, errors))
+                ok = false;
         }
 
         MVector<__hidden_adhd_adhd_stmt::GpuForCaptureInfo> captures(m_arena);

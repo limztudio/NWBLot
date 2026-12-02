@@ -96,6 +96,8 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         break;
     }
     case StmtKind::VarDecl:{
+        if(stmt.isGroupShared)
+            break;
         const TypeRef* effectiveType = (stmt.varType && !stmt.varType->isAuto) ? stmt.varType : stmt.inferredAutoType;
         const MStringView baseType = effectiveType ? symbols.resolveBaseTypeName(effectiveType->name) : MStringView{};
         EmitCodegenIndent(out, indent);

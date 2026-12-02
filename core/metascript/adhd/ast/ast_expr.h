@@ -22,6 +22,7 @@ NWB_ADHD_BEGIN
 struct Stmt;
 struct Expr;
 struct MethodDecl;
+struct ClassDecl;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -225,17 +226,63 @@ struct Expr{
     ShaderOnlyExprKind::Enum shaderOnlyKind = ShaderOnlyExprKind::None;
     const TypeRef* wrapInFuncType = nullptr;
     const MethodDecl* resolvedGpuKernel = nullptr;
+    const ClassDecl* resolvedGpuPipeline = nullptr;
+    u32 resolvedGpuResourceCount = 0u;
+    u32 resolvedGpuVertexAttrCount = 0u;
     enum class GpuKernelCallKind : u8{
         None,
         Dispatch,
+        DispatchVariant,
         DispatchIndirect,
+        DispatchIndirectVariant,
+        DispatchGroups,
+        DispatchGroupsVariant,
+        Draw,
+        DrawVariant,
+        DrawIndexed,
+        DrawIndexedVariant,
+        DispatchMesh,
+        DispatchMeshVariant,
+        PackParams,
+        ParamsByteSize,
+        CollectResources,
+        ShaderId,
+        BuildVertexAttributes,
         RunCpu,
+        RunCpuParallel,
     };
     GpuKernelCallKind gpuKernelCallKind = GpuKernelCallKind::None;
     b8 isGpuHandleIndex = false;
 
+    [[nodiscard]] constexpr b8 isGpuHostIntrinsic()const noexcept{
+        return gpuKernelCallKind != GpuKernelCallKind::None;
+    }
+
+    [[nodiscard]] constexpr b8 isGpuCpuRun()const noexcept{
+        return gpuKernelCallKind == GpuKernelCallKind::RunCpu || gpuKernelCallKind == GpuKernelCallKind::RunCpuParallel;
+    }
+
+    [[nodiscard]] constexpr b8 isGpuTargetArg0()const noexcept{
+        switch(gpuKernelCallKind){
+        case GpuKernelCallKind::PackParams:
+        case GpuKernelCallKind::ParamsByteSize:
+        case GpuKernelCallKind::CollectResources:
+        case GpuKernelCallKind::ShaderId:
+        case GpuKernelCallKind::BuildVertexAttributes:
+        case GpuKernelCallKind::RunCpu:
+        case GpuKernelCallKind::RunCpuParallel:
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    [[nodiscard]] constexpr usize gpuTargetArgIndex()const noexcept{
+        return isGpuTargetArg0() ? 0u : 1u;
+    }
+
     [[nodiscard]] constexpr b8 isGpuDispatchLike()const noexcept{
-        return gpuKernelCallKind == GpuKernelCallKind::Dispatch || gpuKernelCallKind == GpuKernelCallKind::DispatchIndirect;
+        return isGpuHostIntrinsic() && !isGpuCpuRun();
     }
     b8 semanticChecked = false;
     mutable b8 hasCachedTypeRef = false;

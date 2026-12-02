@@ -86,15 +86,32 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<const ScopedVarI
                 reportError(errors, expr.span, "'wait' can only be used as a standalone join statement");
                 ok = false;
             }
-            if(
-                (expr.lhs->text == "GpuDispatch" || expr.lhs->text == "GpuDispatchIndirect" || expr.lhs->text == "GpuRunCpu")
-                && !m_symbols.findFreeFunction(expr.lhs->text)
-                && !FindScopedVar(scope, expr.lhs->text)
-            ){
-                const Expr::GpuKernelCallKind callKind = (expr.lhs->text == "GpuDispatchIndirect")
-                    ? Expr::GpuKernelCallKind::DispatchIndirect
-                    : ((expr.lhs->text == "GpuRunCpu") ? Expr::GpuKernelCallKind::RunCpu : Expr::GpuKernelCallKind::Dispatch);
-                return checkGpuKernelLaunchCall(ownerClass, scope, isMutationTarget, method, expr, callKind, errors);
+            {
+                auto classifyGpuIntrinsic = [](const MStringView fnName, Expr::GpuKernelCallKind& outKind)noexcept -> b8{
+                    if(fnName == "GpuDispatch"){ outKind = Expr::GpuKernelCallKind::Dispatch; return true; }
+                    if(fnName == "GpuDispatchVariant"){ outKind = Expr::GpuKernelCallKind::DispatchVariant; return true; }
+                    if(fnName == "GpuDispatchIndirect"){ outKind = Expr::GpuKernelCallKind::DispatchIndirect; return true; }
+                    if(fnName == "GpuDispatchIndirectVariant"){ outKind = Expr::GpuKernelCallKind::DispatchIndirectVariant; return true; }
+                    if(fnName == "GpuDispatchGroups"){ outKind = Expr::GpuKernelCallKind::DispatchGroups; return true; }
+                    if(fnName == "GpuDispatchGroupsVariant"){ outKind = Expr::GpuKernelCallKind::DispatchGroupsVariant; return true; }
+                    if(fnName == "GpuDraw"){ outKind = Expr::GpuKernelCallKind::Draw; return true; }
+                    if(fnName == "GpuDrawVariant"){ outKind = Expr::GpuKernelCallKind::DrawVariant; return true; }
+                    if(fnName == "GpuDrawIndexed"){ outKind = Expr::GpuKernelCallKind::DrawIndexed; return true; }
+                    if(fnName == "GpuDrawIndexedVariant"){ outKind = Expr::GpuKernelCallKind::DrawIndexedVariant; return true; }
+                    if(fnName == "GpuDispatchMesh"){ outKind = Expr::GpuKernelCallKind::DispatchMesh; return true; }
+                    if(fnName == "GpuDispatchMeshVariant"){ outKind = Expr::GpuKernelCallKind::DispatchMeshVariant; return true; }
+                    if(fnName == "GpuPackParams"){ outKind = Expr::GpuKernelCallKind::PackParams; return true; }
+                    if(fnName == "GpuParamsByteSize"){ outKind = Expr::GpuKernelCallKind::ParamsByteSize; return true; }
+                    if(fnName == "GpuCollectResources"){ outKind = Expr::GpuKernelCallKind::CollectResources; return true; }
+                    if(fnName == "GpuShaderId"){ outKind = Expr::GpuKernelCallKind::ShaderId; return true; }
+                    if(fnName == "GpuBuildVertexAttributes"){ outKind = Expr::GpuKernelCallKind::BuildVertexAttributes; return true; }
+                    if(fnName == "GpuRunCpu"){ outKind = Expr::GpuKernelCallKind::RunCpu; return true; }
+                    if(fnName == "GpuRunCpuParallel"){ outKind = Expr::GpuKernelCallKind::RunCpuParallel; return true; }
+                    return false;
+                };
+                Expr::GpuKernelCallKind callKind = Expr::GpuKernelCallKind::None;
+                if(classifyGpuIntrinsic(expr.lhs->text, callKind) && !m_symbols.findFreeFunction(expr.lhs->text) && !FindScopedVar(scope, expr.lhs->text))
+                    return checkGpuHostIntrinsicCall(ownerClass, scope, isMutationTarget, method, expr, callKind, errors);
             }
             targetCallable = m_symbols.findFreeFunction(expr.lhs->text, &callArgCount, argTypeHints, argIsMutHints);
             if(targetCallable && targetCallable->isGpuKernel){
@@ -606,7 +623,7 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<const ScopedVarI
     return ok;
 }
 
-b8 TypeChecker::checkGpuKernelLaunchCall(
+b8 TypeChecker::checkGpuHostIntrinsicCall(
     ClassDecl* ownerClass,
     const Span<const ScopedVarInfo> scope,
     const b8 isMutationTarget,
@@ -616,152 +633,429 @@ b8 TypeChecker::checkGpuKernelLaunchCall(
     MVector<ParseError>& errors
 ){
     b8 ok = true;
-    const b8 isCpuRun = (callKind == Expr::GpuKernelCallKind::RunCpu);
-    const b8 isIndirect = (callKind == Expr::GpuKernelCallKind::DispatchIndirect);
-    const MStringView callName = isCpuRun ? MStringView("GpuRunCpu") : (isIndirect ? MStringView("GpuDispatchIndirect") : MStringView("GpuDispatch"));
+    const MStringView callName = (expr.lhs && expr.lhs->kind == ExprKind::Identifier) ? expr.lhs->text : MStringView("GpuDispatch");
     expr.isBuiltinCall = true;
     expr.gpuKernelCallKind = callKind;
+    expr.resolvedGpuKernel = nullptr;
+    expr.resolvedGpuPipeline = nullptr;
+    expr.resolvedGpuResourceCount = 0u;
+    expr.resolvedGpuVertexAttrCount = 0u;
+
+    const b8 isValueReturning =
+        callKind == Expr::GpuKernelCallKind::PackParams
+        || callKind == Expr::GpuKernelCallKind::ParamsByteSize
+        || callKind == Expr::GpuKernelCallKind::CollectResources
+        || callKind == Expr::GpuKernelCallKind::ShaderId
+        || callKind == Expr::GpuKernelCallKind::BuildVertexAttributes;
+    const b8 isCpuRun = (callKind == Expr::GpuKernelCallKind::RunCpu || callKind == Expr::GpuKernelCallKind::RunCpuParallel);
+    const b8 isVariant =
+        callKind == Expr::GpuKernelCallKind::DispatchVariant
+        || callKind == Expr::GpuKernelCallKind::DispatchIndirectVariant
+        || callKind == Expr::GpuKernelCallKind::DispatchGroupsVariant
+        || callKind == Expr::GpuKernelCallKind::DrawVariant
+        || callKind == Expr::GpuKernelCallKind::DrawIndexedVariant
+        || callKind == Expr::GpuKernelCallKind::DispatchMeshVariant;
+    const b8 isIndirect = (callKind == Expr::GpuKernelCallKind::DispatchIndirect || callKind == Expr::GpuKernelCallKind::DispatchIndirectVariant);
+    const b8 isPipelineOnlyLaunch =
+        callKind == Expr::GpuKernelCallKind::Draw
+        || callKind == Expr::GpuKernelCallKind::DrawVariant
+        || callKind == Expr::GpuKernelCallKind::DrawIndexed
+        || callKind == Expr::GpuKernelCallKind::DrawIndexedVariant
+        || callKind == Expr::GpuKernelCallKind::DispatchMesh
+        || callKind == Expr::GpuKernelCallKind::DispatchMeshVariant;
+    const b8 takesCmdArg = !expr.isGpuTargetArg0();
+
+    if(callKind == Expr::GpuKernelCallKind::RunCpuParallel)
+        method.usesTaskScope = true;
 
     if(isMutationTarget){
         MString msg("'", m_arena);
-        msg.append(callName.data(), callName.size()).append("' returns 'void' and cannot be used as a 'mut' target");
+        if(isValueReturning)
+            msg.append(callName.data(), callName.size()).append("' returns a temporary rvalue and cannot be used as a 'mut' target");
+        else
+            msg.append(callName.data(), callName.size()).append("' returns 'void' and cannot be used as a 'mut' target");
         reportError(errors, expr.span, MStringView(msg.data(), msg.size()));
         ok = false;
     }
-    if(!expr.callTemplateArgs.empty()){
+
+    if(callKind == Expr::GpuKernelCallKind::BuildVertexAttributes){
+        if(expr.callTemplateArgs.size() != 2u
+            || !expr.callTemplateArgs[0].type
+            || !expr.callTemplateArgs[1].type){
+            reportError(errors, expr.span, "'GpuBuildVertexAttributes' requires two type arguments '<VertexAttributeDesc, Format>'");
+            ok = false;
+        }
+        else if(!checkTemplateArgTypes(expr.callTemplateArgs, ownerClass, &method, expr.span, errors, false)){
+            ok = false;
+        }
+        recordBuiltinTypeHeader("Array");
+    }
+    else if(!expr.callTemplateArgs.empty()){
         MString msg("'", m_arena);
         msg.append(callName.data(), callName.size()).append("' does not accept template arguments");
         reportError(errors, expr.span, MStringView(msg.data(), msg.size()));
         ok = false;
     }
 
-    const usize kernelArgIdx = isCpuRun ? 0u : 1u;
-    const usize firstCountArgIdx = isCpuRun ? 1u : 2u;
-    const usize minArgs = isCpuRun ? 2u : (isIndirect ? 4u : 3u);
-    if(expr.arguments.size() < minArgs){
-        reportError(
-            errors,
-            expr.span,
-            isCpuRun
-                ? MStringView("'GpuRunCpu' requires '[gpu_kernel]' name and dispatch count(s)")
-                : (isIndirect
-                    ? MStringView("'GpuDispatchIndirect' requires command list, '[gpu_kernel]' name, indirect buffer, and byte offset")
-                    : MStringView("'GpuDispatch' requires command list, '[gpu_kernel]' name, and dispatch count(s)"))
-        );
+    if(callKind == Expr::GpuKernelCallKind::CollectResources || callKind == Expr::GpuKernelCallKind::BuildVertexAttributes)
+        recordRequiredHeader("<global/gpu_span.h>");
+    if(callKind == Expr::GpuKernelCallKind::ShaderId)
+        recordBuiltinTypeHeader(BuiltinTypeSemantics::NameTypeName());
+
+    const usize targetArgIdx = expr.gpuTargetArgIndex();
+    if(expr.arguments.size() <= targetArgIdx){
+        MString msg("'", m_arena);
+        msg.append(callName.data(), callName.size()).append("' requires more arguments");
+        reportError(errors, expr.span, MStringView(msg.data(), msg.size()));
         return false;
     }
-    if(!isCpuRun){
+
+    if(takesCmdArg){
         if(!expr.arguments[0] || !checkExpr(ownerClass, scope, true, method, *expr.arguments[0], errors))
             ok = false;
     }
 
-    const Expr* kernelIdent = expr.arguments[kernelArgIdx];
-    const MStringView invalidKernelMsg = isCpuRun
-        ? MStringView("first argument to 'GpuRunCpu' must name a '[gpu_kernel]' function")
-        : (isIndirect
-            ? MStringView("second argument to 'GpuDispatchIndirect' must name a '[gpu_kernel]' function")
-            : MStringView("second argument to 'GpuDispatch' must name a '[gpu_kernel]' function"));
-    if(!kernelIdent || kernelIdent->kind != ExprKind::Identifier){
-        reportError(errors, expr.span, invalidKernelMsg);
+    const Expr* targetIdent = expr.arguments[targetArgIdx];
+    if(!targetIdent || targetIdent->kind != ExprKind::Identifier){
+        reportError(errors, expr.span, "expected '[gpu_kernel]' function or '[gpu_pipeline]' class name argument");
         return false;
     }
+
     b8 kernelAmbiguous = false;
-    const MethodDecl* kernel = m_symbols.findUniqueFreeFunction(kernelIdent->text, kernelAmbiguous);
-    if(kernelAmbiguous || !kernel || !kernel->isGpuKernel){
-        reportError(errors, kernelIdent->span, invalidKernelMsg);
+    const MethodDecl* kernel = m_symbols.findUniqueFreeFunction(targetIdent->text, kernelAmbiguous);
+    if(kernelAmbiguous || !kernel || !kernel->isGpuKernel)
+        kernel = nullptr;
+    const ClassDecl* pipeline = nullptr;
+    if(const ClassDecl* cls = m_symbols.findClass(targetIdent->text); cls && cls->isGpuPipeline)
+        pipeline = cls;
+
+    const b8 acceptsKernel = !isPipelineOnlyLaunch && callKind != Expr::GpuKernelCallKind::BuildVertexAttributes;
+    const b8 acceptsPipeline =
+        isPipelineOnlyLaunch
+        || callKind == Expr::GpuKernelCallKind::PackParams
+        || callKind == Expr::GpuKernelCallKind::ParamsByteSize
+        || callKind == Expr::GpuKernelCallKind::CollectResources
+        || callKind == Expr::GpuKernelCallKind::ShaderId
+        || callKind == Expr::GpuKernelCallKind::BuildVertexAttributes;
+
+    if(kernel && !acceptsKernel)
+        kernel = nullptr;
+    if(pipeline && !acceptsPipeline)
+        pipeline = nullptr;
+
+    if(!kernel && !pipeline){
+        MString msg("argument '", m_arena);
+        msg.append(targetIdent->text.data(), targetIdent->text.size()).append("' in '")
+            .append(callName.data(), callName.size())
+            .append(acceptsPipeline && acceptsKernel
+                ? "' must name a '[gpu_kernel]' function or '[gpu_pipeline]' class"
+                : (acceptsPipeline ? "' must name a '[gpu_pipeline]' class" : "' must name a '[gpu_kernel]' function"));
+        reportError(errors, targetIdent->span, MStringView(msg.data(), msg.size()));
         return false;
-    }
-    if(isCpuRun && !GpuPartitionAnalyzer::SupportsCpuKernelRun(*kernel, m_symbols)){
-        reportError(errors, kernelIdent->span, "'[gpu_kernel]' uses shader-only intrinsics, barriers, or textures and cannot run on CPU via 'GpuRunCpu'");
-        ok = false;
     }
 
     expr.resolvedGpuKernel = kernel;
-    const usize dimCount = kernel->gpuKernelDim;
-    const usize launchArgCount = isIndirect ? 2u : dimCount;
-    const usize firstParamArgIdx = firstCountArgIdx + launchArgCount;
-    const usize expectedArgs = firstParamArgIdx + kernel->params.size();
+    expr.resolvedGpuPipeline = pipeline;
+
+    auto checkGpuParamArg = [&](Expr* arg, const ParamPassingMode::Enum kpMode, const TypeRef* kpType) -> b8{
+        if(!arg || !kpType)
+            return true;
+        b8 paramOk = true;
+        const b8 paramNeedsMut = (kpMode == ParamPassingMode::Mut);
+        if(paramNeedsMut)
+            arg->isMutArg = true;
+        if(!checkExpr(ownerClass, scope, paramNeedsMut, method, *arg, errors))
+            paramOk = false;
+
+        const TypeRef* argTypeRef = inferExprTypeRef(ownerClass, &method, *arg, scope);
+        const TypeRef* kpUnwrapped = m_symbols.unwrapTypeAlias(kpType);
+        const MStringView kpBase = kpUnwrapped ? m_symbols.resolveBaseTypeName(kpUnwrapped->name) : MStringView{};
+        const GpuHandleKind kpHandleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(kpBase);
+
+        const auto extractCpuBufferElemType = [&](const TypeRef* typeRef) -> const TypeRef*{
+            const TypeRef* unwrapped = typeRef ? m_symbols.unwrapTypeAlias(typeRef) : nullptr;
+            const MStringView baseName = unwrapped ? m_symbols.resolveBaseTypeName(unwrapped->name) : MStringView{};
+            const b8 isBufferLike = (baseName == "Span" || baseName == "Vector" || baseName == "Array" || baseName == "FixedVector");
+            if(!isBufferLike || !unwrapped || unwrapped->templateArgs.empty() || !unwrapped->templateArgs[0].type)
+                return nullptr;
+            return m_symbols.unwrapTypeAlias(unwrapped->templateArgs[0].type);
+        };
+
+        if(isCpuRun && (kpHandleKind == GpuHandleKind::Span || kpHandleKind == GpuHandleKind::Buffer)
+            && kpUnwrapped && kpUnwrapped->templateArgs.size() == 1u && kpUnwrapped->templateArgs[0].type){
+            const TypeRef* expectedElem = m_symbols.unwrapTypeAlias(kpUnwrapped->templateArgs[0].type);
+            const TypeRef* argElem = extractCpuBufferElemType(argTypeRef);
+            if(!argElem || !TypeComparator(m_symbols).areEquivalentIgnoringRefMode(argElem, expectedElem)){
+                reportError(errors, arg->span, "CPU buffer argument to 'GpuRunCpu'/'GpuRunCpuParallel' must be a 'Span<T>'/'Vector<T>'/'Array<T, N>' matching the kernel buffer element type");
+                paramOk = false;
+            }
+        }
+        else if(isCpuRun && kpHandleKind == GpuHandleKind::Constant
+            && kpUnwrapped && kpUnwrapped->templateArgs.size() == 1u && kpUnwrapped->templateArgs[0].type){
+            const TypeRef* expectedElem = m_symbols.unwrapTypeAlias(kpUnwrapped->templateArgs[0].type);
+            if(argTypeRef && expectedElem && !TypeComparator(m_symbols).areEquivalentIgnoringRefMode(argTypeRef, expectedElem)){
+                reportError(errors, arg->span, "CPU argument for 'GpuConstant<T>' must match the constant buffer element type 'T'");
+                paramOk = false;
+            }
+        }
+        else if(isCpuRun && (kpHandleKind == GpuHandleKind::RawBuffer || kpHandleKind == GpuHandleKind::RWRawBuffer)){
+            const TypeRef* argElem = extractCpuBufferElemType(argTypeRef);
+            const MStringView elemBase = argElem ? m_symbols.resolveBaseTypeName(argElem->name) : MStringView{};
+            if(!argElem || elemBase != "u8"){
+                reportError(errors, arg->span, "CPU buffer argument for 'GpuRawBuffer'/'GpuRWRawBuffer' must be a 'Span<u8>'/'Vector<u8>'/'Array<u8, N>'");
+                paramOk = false;
+            }
+        }
+        else if(argTypeRef){
+            if(!TypeComparator(m_symbols).areEquivalentIgnoringRefMode(argTypeRef, kpType)){
+                reportError(errors, arg->span, "argument type does not match GPU parameter type");
+                paramOk = false;
+            }
+        }
+        else if(!isCpuRun){
+            const MStringView argBase = inferExprBaseType(ownerClass, &method, *arg, scope);
+            if(!argBase.empty() && !kpBase.empty() && argBase != kpBase){
+                reportError(errors, arg->span, "argument type does not match GPU parameter type");
+                paramOk = false;
+            }
+        }
+        return paramOk;
+    };
+
+    usize argCursor = targetArgIdx + 1u;
+    if(isVariant){
+        if(argCursor >= expr.arguments.size() || !expr.arguments[argCursor]){
+            reportError(errors, expr.span, "variant launch intrinsic requires a variant name argument");
+            return false;
+        }
+        if(!checkExpr(ownerClass, scope, false, method, *expr.arguments[argCursor], errors))
+            ok = false;
+        const MStringView varBase = inferExprBaseType(ownerClass, &method, *expr.arguments[argCursor], scope);
+        if(!varBase.empty() && !IsStringLikeType(varBase)){
+            reportError(errors, expr.arguments[argCursor]->span, "variant name argument must be a string ('StringView', 'String', or string literal)");
+            ok = false;
+        }
+        ++argCursor;
+    }
+
+    if(callKind == Expr::GpuKernelCallKind::ParamsByteSize){
+        if(expr.arguments.size() != 1u){
+            reportError(errors, expr.span, "'GpuParamsByteSize' expects exactly 1 '[gpu_kernel]' or '[gpu_pipeline]' argument");
+            ok = false;
+        }
+        return ok;
+    }
+
+    if(callKind == Expr::GpuKernelCallKind::ShaderId){
+        if(kernel){
+            if(expr.arguments.size() != 1u){
+                reportError(errors, expr.span, "'GpuShaderId' for a '[gpu_kernel]' expects exactly 1 argument");
+                ok = false;
+            }
+            return ok;
+        }
+        if(expr.arguments.size() != 2u || !expr.arguments[1] || expr.arguments[1]->kind != ExprKind::StringLiteral || expr.arguments[1]->text.empty()){
+            reportError(errors, expr.span, "'GpuShaderId' for a '[gpu_pipeline]' requires a stage name string literal (e.g. \"vertex\", \"fragment\")");
+            return false;
+        }
+        if(!GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*pipeline, expr.arguments[1]->text)){
+            reportError(errors, expr.arguments[1]->span, "'[gpu_pipeline]' does not define the named public shader stage");
+            ok = false;
+        }
+        return ok;
+    }
+
+    if(callKind == Expr::GpuKernelCallKind::BuildVertexAttributes){
+        if(expr.arguments.size() < 1u || expr.arguments.size() > 2u){
+            reportError(errors, expr.span, "'GpuBuildVertexAttributes' expects 1 or 2 arguments: (Pipeline[, bufferIndex])");
+            return false;
+        }
+        if(expr.arguments.size() == 2u && expr.arguments[1]){
+            if(!checkExpr(ownerClass, scope, false, method, *expr.arguments[1], errors))
+                ok = false;
+            const MStringView idxBase = inferExprBaseType(ownerClass, &method, *expr.arguments[1], scope);
+            if(!idxBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(idxBase)){
+                reportError(errors, expr.arguments[1]->span, "'GpuBuildVertexAttributes' bufferIndex must be an integer scalar");
+                ok = false;
+            }
+        }
+        const ClassDecl* vertCls = GpuPartitionAnalyzer::FindGpuPipelineVertexInputClass(*pipeline, m_symbols);
+        if(!vertCls){
+            reportError(errors, targetIdent->span, "'[gpu_pipeline]' does not define a vertex input struct on its 'vertex' stage");
+            return false;
+        }
+        u32 attrCount = 0u;
+        const Span<const FieldDecl* const> vertFields = vertCls->orderedFields.empty()
+            ? Span<const FieldDecl* const>(vertCls->fields.data(), vertCls->fields.size())
+            : Span<const FieldDecl* const>(vertCls->orderedFields.data(), vertCls->orderedFields.size());
+        for(const FieldDecl* f : vertFields){
+            if(!f || f->isStatic)
+                continue;
+            if(f->shaderSemantic.empty()){
+                reportError(errors, f->span, "vertex input struct field requires '[semantic(\"...\")]' for 'GpuBuildVertexAttributes'");
+                ok = false;
+            }
+            const TypeRef* fUnwrapped = f->type ? m_symbols.unwrapTypeAlias(f->type) : nullptr;
+            const MStringView fBase = fUnwrapped ? m_symbols.resolveBaseTypeName(fUnwrapped->name) : (f->type ? m_symbols.resolveBaseTypeName(f->type->name) : MStringView{});
+            if(BuiltinTypeSemantics::TryMapAdhdVertexTypeToRhiFormat(fBase).empty()){
+                reportError(errors, f->span, "unsupported vertex attribute field type in 'GpuBuildVertexAttributes'");
+                ok = false;
+            }
+            ++attrCount;
+        }
+        if(attrCount == 0u){
+            reportError(errors, targetIdent->span, "vertex input struct contains no attribute fields");
+            ok = false;
+        }
+        expr.resolvedGpuVertexAttrCount = attrCount;
+        return ok;
+    }
+
+    if(callKind == Expr::GpuKernelCallKind::CollectResources){
+        MVector<ParamDecl> handleParams(m_arena);
+        u32 leafCount = 0u;
+        if(kernel){
+            for(const ParamDecl& p : kernel->params){
+                if(p.type && GpuPartitionAnalyzer::ContainsGpuHandleField(*p.type, m_symbols, false)){
+                    handleParams.push_back(p);
+                    leafCount += GpuPartitionAnalyzer::CountGpuHandleLeaves(*p.type, m_symbols);
+                }
+            }
+        }
+        else{
+            MVector<GpuPipelineMergedParam> merged(m_arena);
+            GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(*pipeline, m_symbols, merged);
+            for(const GpuPipelineMergedParam& mp : merged){
+                if(mp.type && GpuPartitionAnalyzer::ContainsGpuHandleField(*mp.type, m_symbols, false)){
+                    ParamDecl pd;
+                    pd.mode = mp.mode;
+                    pd.type = const_cast<TypeRef*>(mp.type);
+                    pd.name = mp.name;
+                    pd.span = mp.span;
+                    handleParams.push_back(pd);
+                    leafCount += GpuPartitionAnalyzer::CountGpuHandleLeaves(*mp.type, m_symbols);
+                }
+            }
+        }
+        expr.resolvedGpuResourceCount = leafCount;
+        if(expr.arguments.size() != argCursor + handleParams.size()){
+            reportError(errors, expr.span, "wrong number of resource arguments in 'GpuCollectResources'");
+            ok = false;
+        }
+        for(usize i = 0u; i < handleParams.size() && (argCursor + i) < expr.arguments.size(); ++i){
+            if(!checkGpuParamArg(expr.arguments[argCursor + i], ParamPassingMode::In, handleParams[i].type))
+                ok = false;
+        }
+        return ok;
+    }
+
+    if(kernel){
+        if(isCpuRun && !GpuPartitionAnalyzer::SupportsCpuKernelRun(*kernel, m_symbols)){
+            reportError(errors, targetIdent->span, "'[gpu_kernel]' uses shader-only intrinsics, '[groupshared]', barriers, or textures and cannot run on CPU");
+            ok = false;
+        }
+        const usize dimCount = kernel->gpuKernelDim;
+        const usize launchArgCount = isIndirect ? 2u : dimCount;
+        const usize firstParamIdx = argCursor + launchArgCount;
+        const usize expectedArgs = firstParamIdx + kernel->params.size();
+        if(expr.arguments.size() != expectedArgs){
+            MString msg("wrong number of arguments in '", m_arena);
+            msg.append(callName.data(), callName.size()).append("' for '[gpu_kernel]'");
+            reportError(errors, expr.span, MStringView(msg.data(), msg.size()));
+            ok = false;
+        }
+
+        if(isIndirect){
+            if(argCursor < expr.arguments.size() && expr.arguments[argCursor] && !checkExpr(ownerClass, scope, false, method, *expr.arguments[argCursor], errors))
+                ok = false;
+            if(argCursor + 1u < expr.arguments.size() && expr.arguments[argCursor + 1u]){
+                if(!checkExpr(ownerClass, scope, false, method, *expr.arguments[argCursor + 1u], errors))
+                    ok = false;
+                const MStringView offBase = inferExprBaseType(ownerClass, &method, *expr.arguments[argCursor + 1u], scope);
+                if(!offBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(offBase)){
+                    reportError(errors, expr.arguments[argCursor + 1u]->span, "indirect dispatch byte offset must be an integer scalar");
+                    ok = false;
+                }
+            }
+        }
+        else{
+            const usize countEndIdx = expr.arguments.size() < firstParamIdx ? expr.arguments.size() : firstParamIdx;
+            for(usize i = argCursor; i < countEndIdx; ++i){
+                Expr* cntArg = expr.arguments[i];
+                if(!cntArg)
+                    continue;
+                if(!checkExpr(ownerClass, scope, false, method, *cntArg, errors))
+                    ok = false;
+                const MStringView cntBase = inferExprBaseType(ownerClass, &method, *cntArg, scope);
+                if(!cntBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(cntBase)){
+                    reportError(errors, cntArg->span, "dispatch thread/group count must be an integer scalar");
+                    ok = false;
+                }
+            }
+        }
+
+        for(usize pi = 0u; pi < kernel->params.size() && (firstParamIdx + pi) < expr.arguments.size(); ++pi){
+            if(!checkGpuParamArg(expr.arguments[firstParamIdx + pi], kernel->params[pi].mode, kernel->params[pi].type))
+                ok = false;
+        }
+        return ok;
+    }
+
+    // Pipeline target: Draw*, DrawIndexed*, DispatchMesh*, PackParams
+    if(isPipelineOnlyLaunch){
+        const b8 hasFS = GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*pipeline, "fragment") != nullptr;
+        const b8 needsMesh = (callKind == Expr::GpuKernelCallKind::DispatchMesh || callKind == Expr::GpuKernelCallKind::DispatchMeshVariant);
+        const b8 hasPrimary = GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*pipeline, needsMesh ? MStringView("mesh") : MStringView("vertex")) != nullptr;
+        if(!hasPrimary || !hasFS){
+            reportError(errors, targetIdent->span, needsMesh
+                ? "'GpuDispatchMesh*' requires a '[gpu_pipeline]' with both 'mesh' and 'fragment' stages"
+                : "'GpuDraw*' requires a '[gpu_pipeline]' with both 'vertex' and 'fragment' stages");
+            ok = false;
+        }
+    }
+
+    MVector<GpuPipelineMergedParam> mergedParams(m_arena);
+    GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(*pipeline, m_symbols, mergedParams);
+
+    if(callKind == Expr::GpuKernelCallKind::PackParams && mergedParams.empty()){
+        reportError(errors, targetIdent->span, "'GpuPackParams' requires a '[gpu_pipeline]' with at least one stage parameter");
+        return false;
+    }
+
+    usize countArgCount = 0u;
+    if(callKind == Expr::GpuKernelCallKind::Draw || callKind == Expr::GpuKernelCallKind::DrawVariant)
+        countArgCount = 2u;
+    else if(callKind == Expr::GpuKernelCallKind::DrawIndexed || callKind == Expr::GpuKernelCallKind::DrawIndexedVariant)
+        countArgCount = 4u;
+    else if(callKind == Expr::GpuKernelCallKind::DispatchMesh || callKind == Expr::GpuKernelCallKind::DispatchMeshVariant)
+        countArgCount = 3u;
+
+    const usize firstParamIdx = argCursor + countArgCount;
+    const usize expectedArgs = firstParamIdx + mergedParams.size();
     if(expr.arguments.size() != expectedArgs){
         MString msg("wrong number of arguments in '", m_arena);
-        msg.append(callName.data(), callName.size()).append("' for '[gpu_kernel]'");
+        msg.append(callName.data(), callName.size()).append("' for '[gpu_pipeline]'");
         reportError(errors, expr.span, MStringView(msg.data(), msg.size()));
         ok = false;
     }
 
-    if(isIndirect){
-        if(expr.arguments[2] && !checkExpr(ownerClass, scope, false, method, *expr.arguments[2], errors))
-            ok = false;
-        if(expr.arguments[3]){
-            if(!checkExpr(ownerClass, scope, false, method, *expr.arguments[3], errors))
-                ok = false;
-            const MStringView offBase = inferExprBaseType(ownerClass, &method, *expr.arguments[3], scope);
-            if(!offBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(offBase)){
-                reportError(errors, expr.arguments[3]->span, "'GpuDispatchIndirect' byte offset must be an integer scalar");
-                ok = false;
-            }
-        }
-    }
-    else{
-        const usize countEndIdx = expr.arguments.size() < firstParamArgIdx ? expr.arguments.size() : firstParamArgIdx;
-        for(usize i = firstCountArgIdx; i < countEndIdx; ++i){
-            Expr* cntArg = expr.arguments[i];
-            if(!cntArg)
-                continue;
-            if(!checkExpr(ownerClass, scope, false, method, *cntArg, errors))
-                ok = false;
-            const MStringView cntBase = inferExprBaseType(ownerClass, &method, *cntArg, scope);
-            if(!cntBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(cntBase)){
-                reportError(
-                    errors,
-                    cntArg->span,
-                    isCpuRun
-                        ? MStringView("'GpuRunCpu' thread count must be an integer scalar")
-                        : MStringView("'GpuDispatch' thread count must be an integer scalar")
-                );
-                ok = false;
-            }
-        }
-    }
-
-    for(usize pi = 0u; pi < kernel->params.size() && (firstParamArgIdx + pi) < expr.arguments.size(); ++pi){
-        Expr* arg = expr.arguments[firstParamArgIdx + pi];
-        const ParamDecl& kp = kernel->params[pi];
-        if(!arg)
+    const usize countEndIdx = expr.arguments.size() < firstParamIdx ? expr.arguments.size() : firstParamIdx;
+    for(usize i = argCursor; i < countEndIdx; ++i){
+        Expr* cntArg = expr.arguments[i];
+        if(!cntArg)
             continue;
-        const b8 paramNeedsMut = (kp.mode == ParamPassingMode::Mut);
-        if(paramNeedsMut)
-            arg->isMutArg = true;
-        if(!checkExpr(ownerClass, scope, paramNeedsMut, method, *arg, errors))
+        if(!checkExpr(ownerClass, scope, false, method, *cntArg, errors))
             ok = false;
+        const MStringView cntBase = inferExprBaseType(ownerClass, &method, *cntArg, scope);
+        if(!cntBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(cntBase)){
+            reportError(errors, cntArg->span, "draw or mesh dispatch count must be an integer scalar");
+            ok = false;
+        }
+    }
 
-        const TypeRef* argTypeRef = inferExprTypeRef(ownerClass, &method, *arg, scope);
-        const TypeRef* kpUnwrapped = kp.type ? m_symbols.unwrapTypeAlias(kp.type) : nullptr;
-        const MStringView kpBase = kpUnwrapped ? m_symbols.resolveBaseTypeName(kpUnwrapped->name) : MStringView{};
-        const GpuHandleKind kpHandleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(kpBase);
-        if(isCpuRun && BuiltinTypeSemantics::IsGpuHandleCpuBufferCompatible(kpHandleKind) && kpUnwrapped && kpUnwrapped->templateArgs.size() == 1u && kpUnwrapped->templateArgs[0].type){
-            const TypeRef* expectedElem = m_symbols.unwrapTypeAlias(kpUnwrapped->templateArgs[0].type);
-            const TypeRef* argUnwrapped = argTypeRef ? m_symbols.unwrapTypeAlias(argTypeRef) : nullptr;
-            const MStringView argBase = argUnwrapped ? m_symbols.resolveBaseTypeName(argUnwrapped->name) : MStringView{};
-            const b8 isBufferLike = (argBase == "Span" || argBase == "Vector" || argBase == "Array" || argBase == "FixedVector");
-            if(!isBufferLike || !argUnwrapped || argUnwrapped->templateArgs.empty() || !argUnwrapped->templateArgs[0].type
-                || !TypeComparator(m_symbols).areEquivalentIgnoringRefMode(argUnwrapped->templateArgs[0].type, expectedElem)){
-                reportError(errors, arg->span, "CPU buffer argument to 'GpuRunCpu' must be a 'Span<T>'/'Vector<T>'/'Array<T, N>' matching the kernel buffer element type");
-                ok = false;
-            }
-        }
-        else if(argTypeRef && kp.type){
-            if(!TypeComparator(m_symbols).areEquivalentIgnoringRefMode(argTypeRef, kp.type)){
-                reportError(errors, arg->span, "argument type does not match '[gpu_kernel]' parameter type");
-                ok = false;
-            }
-        }
-        else if(!isCpuRun && kp.type){
-            const MStringView argBase = inferExprBaseType(ownerClass, &method, *arg, scope);
-            if(!argBase.empty() && !kpBase.empty() && argBase != kpBase){
-                reportError(errors, arg->span, "argument type does not match '[gpu_kernel]' parameter type");
-                ok = false;
-            }
-        }
+    for(usize pi = 0u; pi < mergedParams.size() && (firstParamIdx + pi) < expr.arguments.size(); ++pi){
+        if(!checkGpuParamArg(expr.arguments[firstParamIdx + pi], mergedParams[pi].mode, mergedParams[pi].type))
+            ok = false;
     }
 
     return ok;

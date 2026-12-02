@@ -259,7 +259,8 @@ b8 DeclParser::parseClassMethodOrOperatorTail(
     method->allowsCppUnwind = isExtern;
     method->span = span;
 
-    if(!applyCallableAttributes(attributes, *method))
+    const b8 allowPipelineStageAttrs = classDecl.isGpuPipeline && !isExtern && !isStatic && !isOperator && access == AccessSpecifier::Public;
+    if(!applyCallableAttributes(attributes, *method, false, allowPipelineStageAttrs))
         return false;
     method->isSlangExtern = method->isSlangExtern || classDecl.isSlangExtern;
     method->isCppExternMember = classDecl.isCppExtern();

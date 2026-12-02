@@ -108,6 +108,7 @@ struct Stmt{
     BranchHintKind::Enum branchHint = BranchHintKind::None;
 
     b8 isConst = false;
+    b8 isGroupShared = false;
     b8 isCtorInit = false;
     b8 isEssential = false;
     b8 lowerSwitchToIfChain = false;

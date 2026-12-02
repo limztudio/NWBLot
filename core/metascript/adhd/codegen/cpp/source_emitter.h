@@ -68,7 +68,13 @@ public:
     }
 
     void emitOutOfClassCallable(MString& out, const ClassDecl* ownerClass, const MethodDecl& callable, b8 emitBody, b8 emitInlineKeyword, b8 includeTemplateDefaults = false)const;
-    void emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, b8 isDefinition)const;
+    enum class CpuRunnerEmitKind : u8{
+        DeclRunCpu,
+        DefRunCpu,
+        DefRunCpuImpl,
+    };
+    void emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, CpuRunnerEmitKind kind)const;
+    void emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& kernel)const;
     void emitGpuKernelCpuRunner(MString& out, const MethodDecl& kernel)const;
     void emitMethodBodyBlock(MString& out, const MethodDecl& method, u32 indent)const;
     void emitConstructorNotNullInitializers(MString& out, Span<const FieldDecl* const> orderedFields, const MethodDecl& ctor)const;

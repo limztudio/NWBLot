@@ -163,6 +163,10 @@ b8 CppPortabilityChecker::checkCallable(const MethodDecl& method, MVector<ParseE
 b8 CppPortabilityChecker::checkStmt(const Stmt& stmt, MVector<ParseError>& errors)const{
     b8 ok = true;
 
+    if(stmt.isGroupShared){
+        ReportAdhdDiagnostic(m_arena, errors, stmt.span, "'[groupshared]' local variable can only be used inside GPU/shader code");
+        ok = false;
+    }
     if(stmt.loopHint != LoopHintKind::None){
         ReportAdhdDiagnostic(m_arena, errors, stmt.span, "shader loop attributes ('unroll', 'loop') can only be used inside GPU/shader code");
         ok = false;
@@ -263,7 +267,7 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
             ok = false;
         }
     }
-    else if(expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
+    else if(expr.kind == ExprKind::Call && expr.isBuiltinCall && !(expr.isGpuHostIntrinsic()) && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
         const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(expr.lhs->lhs->cachedTypeRef);
         const MStringView recvBase = m_symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : expr.lhs->lhs->cachedTypeRef->name);
         if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, expr.lhs->text); recvInfo && recvInfo->isShaderOnly){
@@ -271,7 +275,7 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
             ok = false;
         }
     }
-    else if(expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs){
+    else if(expr.kind == ExprKind::Call && expr.isBuiltinCall && !(expr.isGpuHostIntrinsic()) && expr.lhs){
         const BuiltinFunctionInfo* fnInfo = nullptr;
         if(expr.lhs->kind == ExprKind::Identifier)
             fnInfo = FindBuiltinFunction(expr.lhs->text);
@@ -282,7 +286,7 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
             ok = false;
         }
     }
-    else if(expr.kind == ExprKind::Call && expr.isUserCallableCall && !expr.isGpuDispatchLike() && expr.lhs && expr.lhs->kind == ExprKind::Identifier){
+    else if(expr.kind == ExprKind::Call && expr.isUserCallableCall && !(expr.isGpuHostIntrinsic()) && expr.lhs && expr.lhs->kind == ExprKind::Identifier){
         const usize argCount = expr.arguments.size();
         const MethodDecl* fn = m_symbols.findFreeFunction(expr.lhs->text, &argCount);
         if(!fn)
@@ -292,7 +296,7 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
             ok = false;
         }
     }
-    else if(expr.kind == ExprKind::Call && expr.isUserCallableCall && !expr.isGpuDispatchLike() && expr.lhs && expr.lhs->kind == ExprKind::ScopeAccess && expr.lhs->scopeChain.size() == 2u){
+    else if(expr.kind == ExprKind::Call && expr.isUserCallableCall && !(expr.isGpuHostIntrinsic()) && expr.lhs && expr.lhs->kind == ExprKind::ScopeAccess && expr.lhs->scopeChain.size() == 2u){
         const usize argCount = expr.arguments.size();
         if(const ClassDecl* cls = m_symbols.findClass(expr.lhs->scopeChain[0]); cls && cls->isExtern){
             const MethodDecl* m = m_symbols.findClassMethod(*cls, expr.lhs->scopeChain[1], &argCount);
@@ -302,7 +306,7 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
             }
         }
     }
-    else if(expr.kind == ExprKind::Call && expr.isUserCallableCall && !expr.isGpuDispatchLike() && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
+    else if(expr.kind == ExprKind::Call && expr.isUserCallableCall && !(expr.isGpuHostIntrinsic()) && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
         const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(expr.lhs->lhs->cachedTypeRef);
         const MStringView recvBase = m_symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : expr.lhs->lhs->cachedTypeRef->name);
         const usize argCount = expr.arguments.size();

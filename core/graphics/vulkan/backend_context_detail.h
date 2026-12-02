@@ -47,8 +47,10 @@ static constexpr f32 s_Hdr10MinimumLuminance = 0.005f;
 static constexpr f32 s_Hdr10MaximumFrameAverageLightLevel = 400.0f;
 static constexpr u32 s_Hdr10MetadataSwapChainCount = 1u;
 
+#if !defined(NWB_FINAL)
 inline constexpr StringView s_UnknownDebugLabel = "unknown";
 inline constexpr StringView s_DisabledQueueReason = "disabled";
+#endif
 inline constexpr AStringView s_ValidationLayerName = "VK_LAYER_KHRONOS_validation";
 
 
@@ -100,12 +102,14 @@ struct OptionalDeviceFeatureSet{
     return requested != VK_TRUE || supported == VK_TRUE;
 }
 
+#if !defined(NWB_FINAL)
 [[nodiscard]] ScratchString VulkanVersionToString(Alloc::ScratchArena& arena, u32 version);
 
 [[nodiscard]] AStringView PhysicalDeviceTypeToString(VkPhysicalDeviceType type)noexcept;
 [[nodiscard]] AStringView SwapChainFormatToString(VkFormat format)noexcept;
 [[nodiscard]] AStringView ColorSpaceToString(VkColorSpaceKHR colorSpace)noexcept;
 [[nodiscard]] AStringView PresentModeToString(VkPresentModeKHR mode)noexcept;
+#endif
 void SetHdr10Metadata(const VolkDeviceTable& deviceDispatch, VkDevice device, VkSwapchainKHR swapChain);
 [[nodiscard]] u64 GetDeviceLocalMemoryBytes(const VolkInstanceTable& instanceDispatch, VkPhysicalDevice physicalDevice);
 void PopulateAdapterInfo(const VolkInstanceTable& instanceDispatch, VkPhysicalDevice physicalDevice, AdapterInfo& outAdapter);
@@ -117,8 +121,10 @@ inline void AppendFeatureStruct(void*& pNext, FeatureT& feature)noexcept{
     pNext = &feature;
 }
 
+#if !defined(NWB_FINAL)
 [[nodiscard]] AStringView DebugUtilsSeverityToString(VkDebugUtilsMessageSeverityFlagBitsEXT severity)noexcept;
 VKAPI_ATTR VkBool32 VKAPI_CALL VulkanDebugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT severity, VkDebugUtilsMessageTypeFlagsEXT types, const VkDebugUtilsMessengerCallbackDataEXT* callbackData, void* userData);
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

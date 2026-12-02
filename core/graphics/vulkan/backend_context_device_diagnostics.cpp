@@ -15,7 +15,8 @@ NWB_VULKAN_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void BackendContext::logVulkanDeviceConfiguration(
+#if !defined(NWB_FINAL)
+void BackendContext::logVulkanDebugDeviceConfiguration(
     Alloc::ScratchArena& scratchArena,
     const VkPhysicalDeviceProperties& physicalDeviceProperties,
     const b8 maintenance4Enabled,
@@ -81,7 +82,11 @@ void BackendContext::logVulkanDeviceConfiguration(
         ;
         NWB_LOGGER_ESSENTIAL_INFO(ConvertString(ss.str()));
     }
+}
+#endif
 
+void BackendContext::finalizeVulkanQueueConfiguration(const b8 createComputeQueue){
+#if !defined(NWB_FINAL)
     const auto sameClassQueueCount = [this](const CommandQueue::Enum queueClass)noexcept{
         usize count = 0u;
         for(const VulkanPhysicalQueueDesc& queue : m_sameClassQueues){
@@ -107,6 +112,7 @@ void BackendContext::logVulkanDeviceConfiguration(
         , m_secondaryGraphicsQueueFamily
         , ConvertString(sameClassGraphicsQueueReason)
     );
+#endif
 
     const i32 schedulerComputeQueueFamily = m_asyncComputeQueueFamily != s_InvalidQueueFamilyIndex ? m_asyncComputeQueueFamily : m_computeQueueFamily;
     m_computeQueueEnabled =
@@ -116,6 +122,8 @@ void BackendContext::logVulkanDeviceConfiguration(
         && findNativeQueueIndex(static_cast<u32>(schedulerComputeQueueFamily), s_ComputeQueueIndex) != Limit<u32>::s_Max
     ;
     m_asyncComputeLaneEnabled = m_deviceParams.enableAsyncComputeLane && m_computeQueueEnabled;
+
+#if !defined(NWB_FINAL)
     const b8 asyncComputeLaneEffective = m_asyncComputeLaneEnabled;
     const AStringView asyncComputeLaneReason = !m_deviceParams.enableAsyncComputeLane ? VulkanDetail::s_DisabledQueueReason : asyncComputeLaneEffective ? "dedicated compute family selected" : "no dedicated compute-only family";
     NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: async compute lane requested={} effective={} graphicsFamily={} computeFamily={} ({})")
@@ -141,6 +149,7 @@ void BackendContext::logVulkanDeviceConfiguration(
         , m_secondaryComputeQueueFamily
         , ConvertString(sameClassComputeQueueReason)
     );
+#endif
 
     m_transferQueueEnabled =
         m_deviceParams.enableTransferQueue
@@ -149,6 +158,8 @@ void BackendContext::logVulkanDeviceConfiguration(
         && m_transferQueueFamily != m_computeQueueFamily
         && findNativeQueueIndex(static_cast<u32>(m_transferQueueFamily), s_TransferQueueIndex) != Limit<u32>::s_Max
     ;
+
+#if !defined(NWB_FINAL)
     const b8 transferQueueEffective = m_transferQueueEnabled;
     const AStringView transferQueueReason = !m_deviceParams.enableTransferQueue ? VulkanDetail::s_DisabledQueueReason : transferQueueEffective ? "dedicated transfer-only family selected" : "no dedicated transfer-only family";
     NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: transfer queue requested={} effective={} graphicsFamily={} computeFamily={} transferFamily={} ({})")
@@ -175,6 +186,7 @@ void BackendContext::logVulkanDeviceConfiguration(
         , m_secondaryTransferQueueFamily
         , ConvertString(sameClassTransferQueueReason)
     );
+#endif
 }
 
 

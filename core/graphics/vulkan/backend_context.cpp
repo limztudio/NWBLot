@@ -33,6 +33,7 @@ Format::Enum GetBackBufferFormat(const DeviceCreationParameters& params)noexcept
     return params.swapChainFormat;
 }
 
+#if !defined(NWB_FINAL)
 ScratchString VulkanVersionToString(Alloc::ScratchArena& arena, u32 version){
     auto ss = ScratchStringStream(s_FileOpenWrite, arena);
     ss << VK_API_VERSION_MAJOR(version) << "." << VK_API_VERSION_MINOR(version) << "." << VK_API_VERSION_PATCH(version);
@@ -80,6 +81,7 @@ AStringView PresentModeToString(VkPresentModeKHR mode)noexcept{
     default: return s_UnknownDebugLabel;
     }
 }
+#endif
 
 void SetHdr10Metadata(const VolkDeviceTable& deviceDispatch, const VkDevice device, const VkSwapchainKHR swapChain){
     if(!deviceDispatch.vkSetHdrMetadataEXT || !device || !swapChain)
@@ -142,6 +144,7 @@ void PopulateAdapterInfo(const VolkInstanceTable& instanceDispatch, VkPhysicalDe
 
 
 
+#if !defined(NWB_FINAL)
 AStringView DebugUtilsSeverityToString(const VkDebugUtilsMessageSeverityFlagBitsEXT severity)noexcept{
     switch(severity){
     case VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT: return "verbose";
@@ -152,18 +155,15 @@ AStringView DebugUtilsSeverityToString(const VkDebugUtilsMessageSeverityFlagBits
     }
 }
 
-VKAPI_ATTR VkBool32 VKAPI_CALL VulkanDebugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT severity, VkDebugUtilsMessageTypeFlagsEXT types, const VkDebugUtilsMessengerCallbackDataEXT* callbackData, void* userData){
+VKAPI_ATTR VkBool32 VKAPI_CALL VulkanDebugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT severity, VkDebugUtilsMessageTypeFlagsEXT types, const VkDebugUtilsMessengerCallbackDataEXT* callbackData, void*){
     const i32 messageId = callbackData ? callbackData->messageIdNumber : 0;
-    const auto* backend = static_cast<const BackendContext*>(userData);
-    if(backend && backend->isValidationMessageIdIgnored(messageId))
-        return VK_FALSE;
-
     const AStringView messageIdName = callbackData && callbackData->pMessageIdName ? callbackData->pMessageIdName : "";
     const AStringView message = callbackData && callbackData->pMessage ? callbackData->pMessage : "";
     NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan debug: [severity={} types=0x{:x} id={} name='{}'] {}"), ConvertString(DebugUtilsSeverityToString(severity)), static_cast<u32>(types), messageId, ConvertString(messageIdName), ConvertString(message));
 
     return VK_FALSE;
 }
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -195,14 +195,6 @@ BackendContext::BackendContext(const DeviceCreationParameters& params, SwapChain
     , m_framePresentation(*this)
 {
     initDefaultExtensions();
-}
-
-b8 BackendContext::isValidationMessageIdIgnored(i32 messageId)const noexcept{
-    for(const auto& ignored : m_deviceParams.ignoredValidationMessageIds){
-        if(ignored == messageId)
-            return true;
-    }
-    return false;
 }
 
 

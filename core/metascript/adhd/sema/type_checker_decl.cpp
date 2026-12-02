@@ -569,7 +569,7 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
                 reportError(errors, p.span, "'[gpu_kernel]' parameters cannot use 'borrow', 'forward', or 'copy'");
                 ok = false;
             }
-            if(!p.shaderSemantic.empty() || p.hasVkLocation || p.shaderInterpolationMask != 0u || p.isRowMajor){
+            if(!p.shaderSemantic.empty() || p.hasVkLocation || p.shaderInterpolationMask != 0u){
                 reportError(errors, p.span, "'[gpu_kernel]' parameters cannot use low-level shader IO attributes");
                 ok = false;
             }
@@ -602,6 +602,25 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
                 else{
                     seenPayload = true;
                     p.isShaderPayload = true;
+                }
+            }
+        }
+    }
+    else if(enclosingClass && enclosingClass->isGpuPipeline && method.access == AccessSpecifier::Public && method.name == "mesh"){
+        for(ParamDecl& p : method.params)
+            p.isShaderPayload = false;
+        if(GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*enclosingClass, "amplification") != nullptr){
+            for(ParamDecl& p : method.params){
+                if(p.mode != ParamPassingMode::In || !p.type || !p.shaderSemantic.empty() || p.hasVkLocation)
+                    continue;
+                const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(p.type);
+                const MStringView baseName = m_symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : p.type->name);
+                if(baseName == "OutputVertices" || baseName == "OutputIndices" || baseName == "OutputPrimitives" || BuiltinTypeSemantics::IsGpuHandleType(baseName))
+                    continue;
+                const ClassDecl* cls = m_symbols.findClass(baseName);
+                if(cls && !cls->isExtern && !cls->isGpuPipeline){
+                    p.isShaderPayload = true;
+                    break;
                 }
             }
         }

@@ -145,6 +145,8 @@ nwb_target_adhd_sources(nwb_ecs_render
     NAMESPACE "NWB::Impl"
     SOURCES
         ${_nwb_ecs_render_adhd_sources}
+        "${CMAKE_CURRENT_LIST_DIR}/deferred/gpu/composite_pipeline.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/deferred/gpu/debug_line_pipeline.adhd"
     SHADERS
         "${CMAKE_CURRENT_LIST_DIR}/avboit/gpu/depth_warp_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/avboit/gpu/integrate_cs.adhd"
@@ -165,10 +167,6 @@ nwb_target_adhd_sources(nwb_ecs_render
         "${CMAKE_CURRENT_LIST_DIR}/csg/gpu/receiver_surface_ps.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/csg/gpu/refraction_cap_fill_ps.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/deferred/gpu/composite_cs.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/deferred/gpu/composite_ps.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/deferred/gpu/composite_vs.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/deferred/gpu/debug_line_ps.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/deferred/gpu/debug_line_vs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/deferred/gpu/lighting_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gi/gpu/surfel/surfel_age_free_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gi/gpu/surfel/surfel_hash_build_cs.adhd"

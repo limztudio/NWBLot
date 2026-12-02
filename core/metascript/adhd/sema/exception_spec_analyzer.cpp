@@ -744,8 +744,10 @@ void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const 
         graph.markUnwinds(currentNode);
         if(stmt.gpuCommandExpr)
             analyzeExpr(ownerClass, method, *stmt.gpuCommandExpr, scope, currentNode, graph);
-        if(stmt.expr)
-            analyzeExpr(ownerClass, method, *stmt.expr, scope, currentNode, graph);
+        for(u8 axis = 0u; axis < stmt.effectiveGpuForDim(); ++axis){
+            if(stmt.gpuForCounts[axis])
+                analyzeExpr(ownerClass, method, *stmt.gpuForCounts[axis], scope, currentNode, graph);
+        }
         for(Expr* arg : stmt.arguments){
             if(arg)
                 analyzeExpr(ownerClass, method, *arg, scope, currentNode, graph);

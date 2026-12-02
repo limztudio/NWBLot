@@ -42,16 +42,16 @@ b8 DeclParser::computeCurrentTokenOffset(usize& outOffset)const noexcept{
     return true;
 }
 
-b8 DeclParser::isCurrentTokenImported()const noexcept{
+DeclParser::ImportedTokenOrigin DeclParser::currentTokenImportOrigin()const noexcept{
+    ImportedTokenOrigin origin;
     usize offset = 0u;
-    return computeCurrentTokenOffset(offset) && m_preprocessor->isOffsetInIncludedRange(offset);
-}
-
-MStringView DeclParser::currentTokenImportedNamespace()const noexcept{
-    usize offset = 0u;
-    if(!computeCurrentTokenOffset(offset))
-        return {};
-    return m_preprocessor->resolveIncludedNamespaceAtOffset(offset);
+    if(!computeCurrentTokenOffset(offset) || !m_preprocessor->isOffsetInIncludedRange(offset))
+        return origin;
+    origin.isImported = true;
+    origin.cppNamespace = m_preprocessor->resolveIncludedNamespaceAtOffset(offset);
+    origin.topInclude = m_preprocessor->topLevelIncludedFileAtOffset(offset);
+    origin.sourceFile = m_preprocessor->includedFileAtOffset(offset);
+    return origin;
 }
 
 b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, ExternBindingAttrs& outAttrs, const b8 isExtern, b8& outMatched){
@@ -124,7 +124,9 @@ b8 DeclParser::parseShaderGlobalDecl(
     const Span<const ParsedAttribute> attributes,
     const b8 isExtern,
     const b8 isImported,
-    const MStringView importedNamespace
+    const MStringView importedNamespace,
+    const MStringView importedTopInclude,
+    const MStringView importedSourceFile
 ){
     if(isExtern){
         m_cursor.error(span.line, span.column, "shader global variables ('groupshared', 'vk_binding', 'push_constant') cannot be marked 'extern'");
@@ -228,6 +230,8 @@ b8 DeclParser::parseShaderGlobalDecl(
     decl->setText = setText;
     decl->span = span;
     decl->cppNamespace = importedNamespace;
+    decl->importedTopInclude = importedTopInclude;
+    decl->importedSourceFile = importedSourceFile;
     decl->isImported = isImported;
     decl->isGloballyCoherent = isGloballyCoherent;
     outUnit.shaderGlobals.push_back(decl);
@@ -301,8 +305,11 @@ b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttr
 }
 
 b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
-    const b8 isImported = isCurrentTokenImported();
-    const MStringView importedNamespace = isImported ? currentTokenImportedNamespace() : MStringView{};
+    const ImportedTokenOrigin importOrigin = currentTokenImportOrigin();
+    const b8 isImported = importOrigin.isImported;
+    const MStringView importedNamespace = importOrigin.cppNamespace;
+    const MStringView importedTopInclude = importOrigin.topInclude;
+    const MStringView importedSourceFile = importOrigin.sourceFile;
 
     MVector<ParsedAttribute> attributes(m_cursor.arena());
     if(!AttributeParser::ParseOptionalList(m_cursor, attributes))
@@ -465,6 +472,8 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         stmt->requiredHeader = extAttrs.cppRequiredHeader;
         stmt->slangExportName = extAttrs.slangExportName;
         stmt->slangRequiredHeader = extAttrs.slangRequiredHeader;
+        stmt->importedTopInclude = importedTopInclude;
+        stmt->importedSourceFile = importedSourceFile;
         stmt->isImported = isImported || isExtern;
         stmt->isExtern = isExtern;
         stmt->isSlangExtern = extAttrs.isSlangExtern;
@@ -477,6 +486,8 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         if(!aliasDecl)
             return false;
         aliasDecl->cppNamespace = importedNamespace;
+        aliasDecl->importedTopInclude = importedTopInclude;
+        aliasDecl->importedSourceFile = importedSourceFile;
         aliasDecl->isImported = isImported || isExtern;
         aliasDecl->isExtern = isExtern;
         outUnit.typeAliases.push_back(aliasDecl);
@@ -490,6 +501,8 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         if(!enumDecl)
             return false;
         enumDecl->cppNamespace = importedNamespace;
+        enumDecl->importedTopInclude = importedTopInclude;
+        enumDecl->importedSourceFile = importedSourceFile;
         enumDecl->isImported = isImported || isExtern;
         enumDecl->isExtern = isExtern;
         outUnit.enums.push_back(enumDecl);
@@ -501,6 +514,8 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         if(!ifaceDecl)
             return false;
         ifaceDecl->cppNamespace = importedNamespace;
+        ifaceDecl->importedTopInclude = importedTopInclude;
+        ifaceDecl->importedSourceFile = importedSourceFile;
         ifaceDecl->isImported = isImported || isExtern;
         ifaceDecl->isExtern = isExtern;
         outUnit.interfaces.push_back(ifaceDecl);
@@ -512,11 +527,15 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         if(!classDecl)
             return false;
         classDecl->cppNamespace = importedNamespace;
+        classDecl->importedTopInclude = importedTopInclude;
+        classDecl->importedSourceFile = importedSourceFile;
         classDecl->isImported = isImported || isExtern;
         classDecl->isExtern = isExtern;
         const b8 classIsCppExtern = classDecl->isCppExtern();
         for(MethodDecl* m : classDecl->methods){
             m->cppNamespace = importedNamespace;
+            m->importedTopInclude = importedTopInclude;
+            m->importedSourceFile = importedSourceFile;
             m->isImported = isImported || isExtern;
             m->isExtern = isExtern;
             m->isSlangExtern = m->isSlangExtern || classDecl->isSlangExtern;
@@ -532,13 +551,15 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
 
     for(const ParsedAttribute& attr : attributes){
         if(attr.name == KeywordSemantics::s_GroupShared || attr.name == KeywordSemantics::s_VkBinding || attr.name == KeywordSemantics::s_PushConstant || attr.name == KeywordSemantics::s_GloballyCoherent)
-            return parseShaderGlobalDecl(outUnit, span, attributes, isExtern, isImported, importedNamespace);
+            return parseShaderGlobalDecl(outUnit, span, attributes, isExtern, isImported, importedNamespace, importedTopInclude, importedSourceFile);
     }
 
     MethodDecl* callable = parseFreeOrOutOfLineCallable(span, attributes, isExtern, isImported);
     if(!callable)
         return false;
     callable->cppNamespace = importedNamespace;
+    callable->importedTopInclude = importedTopInclude;
+    callable->importedSourceFile = importedSourceFile;
     callable->isImported = isImported || isExtern;
     callable->isExtern = isExtern;
 

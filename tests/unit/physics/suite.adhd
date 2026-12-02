@@ -2127,11 +2127,13 @@ void VerifyPhysicsEdgeCases_ParallelComponentSolverAndEcsSystem(){
     EXPECT_LT(tw.world.getComponent<TransformComponent>(dropEnt.id()).position.y, 0.35f);
     physSys.clearCustomFilterCallback();
 
-    Vector<TestPhysicsDebugLine> debugLines;
-    PhysicsDebugDrawOptions debugOpts;
-    debugOpts.drawAabbs = true;
-    CollectPhysicsDebugLinesForTest(physSys.physicsWorld(), debugOpts, debugLines);
-    EXPECT_FALSE(debugLines.empty());
+    if(CanEnableDebugRuntime()){
+        Vector<TestPhysicsDebugLine> debugLines;
+        PhysicsDebugDrawOptions debugOpts;
+        debugOpts.drawAabbs = true;
+        CollectPhysicsDebugLinesForTest(physSys.physicsWorld(), debugOpts, debugLines);
+        EXPECT_FALSE(debugLines.empty());
+    }
 
     const BodyId oldBody = tw.world.getComponent<RigidBodyComponent>(dropEnt.id()).runtimeBodyId;
     tw.world.destroyEntity(dropEnt.id());
@@ -3165,7 +3167,10 @@ void VerifyPhysicsEdgeCases_EcsLifecycleHierarchyAndDebugDraw(){
         ASSERT_TRUE(dbgWorld.createJoint(jTypes[ji]).has_value());
     }
     CollectPhysicsDebugLinesForTest(dbgWorld, dbgOpts, dbgLines);
-    EXPECT_GT(dbgLines.size(), cast<usize>(80u));
+    if(CanEnableDebugRuntime())
+        EXPECT_GT(dbgLines.size(), cast<usize>(80u));
+    else
+        EXPECT_EQ(dbgLines.size(), cast<usize>(0u));
 }
 
 void VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp(){
@@ -4163,7 +4168,10 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
         opts.drawSpeculativeContacts = true;
         opts.drawContactImpulses = true;
         CollectPhysicsDebugLinesForTest(dbgWorld, opts, lines);
-        EXPECT_GT(lines.size(), nonSpecContactLines);
+        if(CanEnableDebugRuntime())
+            EXPECT_GT(lines.size(), nonSpecContactLines);
+        else
+            EXPECT_EQ(lines.size(), cast<usize>(0u));
 
         opts.drawContacts = false;
         opts.drawShapes = true;
@@ -4175,7 +4183,10 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
         opts.drawDisabledBodies = true;
         opts.drawBodyAxes = true;
         CollectPhysicsDebugLinesForTest(dbgWorld, opts, lines);
-        EXPECT_GT(lines.size(), enabledOnlyLines);
+        if(CanEnableDebugRuntime())
+            EXPECT_GT(lines.size(), enabledOnlyLines);
+        else
+            EXPECT_EQ(lines.size(), cast<usize>(0u));
     }
 }
 
@@ -4408,7 +4419,10 @@ void VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle(){
         opts.drawJoints = true;
         Vector<TestPhysicsDebugLine> lines;
         CollectPhysicsDebugLinesForTest(dbgJ, opts, projector, lines);
-        EXPECT_GT(lines.size(), cast<usize>(0u));
+        if(CanEnableDebugRuntime())
+            EXPECT_GT(lines.size(), cast<usize>(0u));
+        else
+            EXPECT_EQ(lines.size(), cast<usize>(0u));
 
         EXPECT_TRUE(dbgJ.destroyJoint(prisId));
         JointDef motJd;
@@ -4419,7 +4433,10 @@ void VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle(){
         motJd.settings.maxMotorForce = 10.0f;
         ASSERT_TRUE(dbgJ.createJoint(motJd).has_value());
         CollectPhysicsDebugLinesForTest(dbgJ, opts, projector, lines);
-        EXPECT_GT(lines.size(), cast<usize>(0u));
+        if(CanEnableDebugRuntime())
+            EXPECT_GT(lines.size(), cast<usize>(0u));
+        else
+            EXPECT_EQ(lines.size(), cast<usize>(0u));
 
         const VectorSingle smallRot = QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, 0.002f, 0.0f, 0.0f));
         ASSERT_GT(Abs(smallRot).w, 0.99999f);
@@ -4428,12 +4445,16 @@ void VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle(){
         CollectPhysicsDebugBoxEdgesForTest(256u, VectorSingle(0.0f), QuaternionIdentity(), VectorSingle(0.0f), VectorSingle(2.0f, 1.0f, 2.0f, 0.0f), QuaternionIdentity(), VectorSingle(1.0f), idBoxLines);
         CollectPhysicsDebugBoxEdgesForTest(256u, VectorSingle(0.0f), QuaternionIdentity(), VectorSingle(0.0f), VectorSingle(2.0f, 1.0f, 2.0f, 0.0f), smallRot, VectorSingle(1.0f), rotBoxLines);
         ASSERT_EQ(idBoxLines.size(), rotBoxLines.size());
-        f32 maxDiff = 0.0f;
-        for(usize li = 0u; li < idBoxLines.size(); ++li){
-            maxDiff = Max(maxDiff, Vector3Length(VectorSingle(rotBoxLines[li].start) - VectorSingle(idBoxLines[li].start)).x);
-            maxDiff = Max(maxDiff, Vector3Length(VectorSingle(rotBoxLines[li].end) - VectorSingle(idBoxLines[li].end)).x);
+        if(CanEnableDebugRuntime()){
+            f32 maxDiff = 0.0f;
+            for(usize li = 0u; li < idBoxLines.size(); ++li){
+                maxDiff = Max(maxDiff, Vector3Length(VectorSingle(rotBoxLines[li].start) - VectorSingle(idBoxLines[li].start)).x);
+                maxDiff = Max(maxDiff, Vector3Length(VectorSingle(rotBoxLines[li].end) - VectorSingle(idBoxLines[li].end)).x);
+            }
+            EXPECT_GT(maxDiff, 1.0e-4f);
         }
-        EXPECT_GT(maxDiff, 1.0e-4f);
+        else
+            EXPECT_EQ(idBoxLines.size(), cast<usize>(0u));
     }
 }
 
@@ -5164,50 +5185,52 @@ void VerifyPhysicsEdgeCases_Wave6And7EcsAssetsAndDebugDrawEdgeCases(){
 
         StepPhysicsWorld(dbg, 1.0f / 60.0f, 1u, scheduler);
 
-        PhysicsDebugDrawOptions phaseOpts;
-        phaseOpts.maxLines = 120u;
-        phaseOpts.drawShapes = true;
-        phaseOpts.drawContacts = true;
-        phaseOpts.drawJoints = true;
-        phaseOpts.drawFatAabbs = true;
-        phaseOpts.drawBroadPhaseTree = true;
-        phaseOpts.drawIslands = true;
-        phaseOpts.drawVelocities = true;
-        phaseOpts.drawBodyOriginVsCom = true;
-        Vector<TestPhysicsDebugLine> tightLines;
-        const PhysicsDebugDrawStats tightStats = CollectPhysicsDebugLinesForTest(dbg, phaseOpts, tightLines);
-        EXPECT_TRUE(tightStats.truncated);
-        EXPECT_LE(tightLines.size(), cast<usize>(120u));
-        b8 sawContactLine = false;
-        b8 sawJointLine = false;
-        for(usize li = 0u; li < tightLines.size(); ++li){
-            in f32x4 c = tightLines[li].color;
-            const VectorSingle dc = Abs(VectorSingle(c) - VectorSingle(0.0f, 0.22f, 0.22f, 0.0f));
-            if(c.x > 0.98f && dc.y < 0.03f && dc.z < 0.03f)
-                sawContactLine = true;
-            const VectorSingle dj = Abs(VectorSingle(c) - VectorSingle(0.0f, 0.58f, 0.12f, 0.0f));
-            if(c.x > 0.98f && dj.y < 0.03f && dj.z < 0.03f)
-                sawJointLine = true;
-        }
-        EXPECT_TRUE(sawContactLine);
-        EXPECT_TRUE(sawJointLine);
+        if(CanEnableDebugRuntime()){
+            PhysicsDebugDrawOptions phaseOpts;
+            phaseOpts.maxLines = 120u;
+            phaseOpts.drawShapes = true;
+            phaseOpts.drawContacts = true;
+            phaseOpts.drawJoints = true;
+            phaseOpts.drawFatAabbs = true;
+            phaseOpts.drawBroadPhaseTree = true;
+            phaseOpts.drawIslands = true;
+            phaseOpts.drawVelocities = true;
+            phaseOpts.drawBodyOriginVsCom = true;
+            Vector<TestPhysicsDebugLine> tightLines;
+            const PhysicsDebugDrawStats tightStats = CollectPhysicsDebugLinesForTest(dbg, phaseOpts, tightLines);
+            EXPECT_TRUE(tightStats.truncated);
+            EXPECT_LE(tightLines.size(), cast<usize>(120u));
+            b8 sawContactLine = false;
+            b8 sawJointLine = false;
+            for(usize li = 0u; li < tightLines.size(); ++li){
+                in f32x4 c = tightLines[li].color;
+                const VectorSingle dc = Abs(VectorSingle(c) - VectorSingle(0.0f, 0.22f, 0.22f, 0.0f));
+                if(c.x > 0.98f && dc.y < 0.03f && dc.z < 0.03f)
+                    sawContactLine = true;
+                const VectorSingle dj = Abs(VectorSingle(c) - VectorSingle(0.0f, 0.58f, 0.12f, 0.0f));
+                if(c.x > 0.98f && dj.y < 0.03f && dj.z < 0.03f)
+                    sawJointLine = true;
+            }
+            EXPECT_TRUE(sawContactLine);
+            EXPECT_TRUE(sawJointLine);
 
-        PhysicsWorld meshWorld;
-        BodyDef meshBd;
-        meshBd.type = BodyType::Static;
-        const BodyId meshBody = meshWorld.createBody(meshBd).value();
-        ASSERT_TRUE(meshWorld.createMeshShape(meshBody, ShapeDef(), BuildQuadMeshFloor(1.0f, 0.0f, true).value()).has_value());
-        PhysicsDebugDrawOptions dedupOpts;
-        dedupOpts.drawContacts = false;
-        dedupOpts.drawJoints = false;
-        dedupOpts.deduplicateMeshEdges = true;
-        Vector<TestPhysicsDebugLine> dedupLines;
-        CollectPhysicsDebugLinesForTest(meshWorld, dedupOpts, dedupLines);
-        dedupOpts.deduplicateMeshEdges = false;
-        Vector<TestPhysicsDebugLine> rawMeshLines;
-        CollectPhysicsDebugLinesForTest(meshWorld, dedupOpts, rawMeshLines);
-        EXPECT_EQ(rawMeshLines.size(), cast<usize>(6u));
-        EXPECT_LT(dedupLines.size(), rawMeshLines.size());
+            PhysicsWorld meshWorld;
+            BodyDef meshBd;
+            meshBd.type = BodyType::Static;
+            const BodyId meshBody = meshWorld.createBody(meshBd).value();
+            ASSERT_TRUE(meshWorld.createMeshShape(meshBody, ShapeDef(), BuildQuadMeshFloor(1.0f, 0.0f, true).value()).has_value());
+            PhysicsDebugDrawOptions dedupOpts;
+            dedupOpts.drawContacts = false;
+            dedupOpts.drawJoints = false;
+            dedupOpts.deduplicateMeshEdges = true;
+            Vector<TestPhysicsDebugLine> dedupLines;
+            CollectPhysicsDebugLinesForTest(meshWorld, dedupOpts, dedupLines);
+            dedupOpts.deduplicateMeshEdges = false;
+            Vector<TestPhysicsDebugLine> rawMeshLines;
+            CollectPhysicsDebugLinesForTest(meshWorld, dedupOpts, rawMeshLines);
+            EXPECT_EQ(rawMeshLines.size(), cast<usize>(6u));
+            EXPECT_LT(dedupLines.size(), rawMeshLines.size());
+        }
     }
 }
 
@@ -5456,15 +5479,17 @@ void VerifyPhysicsEdgeCases_Wave5Through8EdgeCases(){
         artComp.links.push_back(childL);
         ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
 
-        PhysicsDebugDrawOptions subOpts;
-        subOpts.drawShapes = false;
-        subOpts.drawJoints = false;
-        subOpts.drawContacts = false;
-        subOpts.drawSubsystems = true;
-        Vector<TestPhysicsDebugLine> artLines;
-        const PhysicsDebugDrawStats artStats = CollectEcsPhysicsDebugLinesForTest(tw.world, physSys, subOpts, PhysicsDebugScreenProjector(), artLines);
-        EXPECT_FALSE(artStats.truncated);
-        EXPECT_GT(artStats.emittedLines, 0u);
+        if(CanEnableDebugRuntime()){
+            PhysicsDebugDrawOptions subOpts;
+            subOpts.drawShapes = false;
+            subOpts.drawJoints = false;
+            subOpts.drawContacts = false;
+            subOpts.drawSubsystems = true;
+            Vector<TestPhysicsDebugLine> artLines;
+            const PhysicsDebugDrawStats artStats = CollectEcsPhysicsDebugLinesForTest(tw.world, physSys, subOpts, PhysicsDebugScreenProjector(), artLines);
+            EXPECT_FALSE(artStats.truncated);
+            EXPECT_GT(artStats.emittedLines, 0u);
+        }
     }
 
     {
@@ -5480,30 +5505,32 @@ void VerifyPhysicsEdgeCases_Wave5Through8EdgeCases(){
         idx.push_back(0u); idx.push_back(1u); idx.push_back(2u);
         ASSERT_TRUE(triWorld.createMeshShape(tb, ShapeDef(), MakeMeshShape(Span<f32x4>(verts), Span<u32>(idx), 0.0f).value()).has_value());
 
-        PhysicsDebugDrawOptions opts;
-        opts.drawJoints = false;
-        opts.drawContacts = false;
-        opts.deduplicateMeshEdges = false;
-        opts.maxLines = 3u;
-        Vector<TestPhysicsDebugLine> lines;
-        const PhysicsDebugDrawStats exactFit = CollectPhysicsDebugLinesForTest(triWorld, opts, lines);
-        EXPECT_FALSE(exactFit.truncated);
-        EXPECT_EQ(exactFit.emittedLines, 3u);
-        EXPECT_EQ(exactFit.droppedLines, 0u);
+        if(CanEnableDebugRuntime()){
+            PhysicsDebugDrawOptions opts;
+            opts.drawJoints = false;
+            opts.drawContacts = false;
+            opts.deduplicateMeshEdges = false;
+            opts.maxLines = 3u;
+            Vector<TestPhysicsDebugLine> lines;
+            const PhysicsDebugDrawStats exactFit = CollectPhysicsDebugLinesForTest(triWorld, opts, lines);
+            EXPECT_FALSE(exactFit.truncated);
+            EXPECT_EQ(exactFit.emittedLines, 3u);
+            EXPECT_EQ(exactFit.droppedLines, 0u);
 
-        opts.maxLines = 2u;
-        const PhysicsDebugDrawStats overflowStats = CollectPhysicsDebugLinesForTest(triWorld, opts, lines);
-        EXPECT_TRUE(overflowStats.truncated);
-        EXPECT_EQ(overflowStats.emittedLines, 2u);
-        EXPECT_GE(overflowStats.droppedLines, 1u);
+            opts.maxLines = 2u;
+            const PhysicsDebugDrawStats overflowStats = CollectPhysicsDebugLinesForTest(triWorld, opts, lines);
+            EXPECT_TRUE(overflowStats.truncated);
+            EXPECT_EQ(overflowStats.emittedLines, 2u);
+            EXPECT_GE(overflowStats.droppedLines, 1u);
 
-        PhysicsDebugDrawOptions bvhOnlyOpts;
-        bvhOnlyOpts.drawShapes = false;
-        bvhOnlyOpts.drawMeshBvh = true;
-        bvhOnlyOpts.drawJoints = false;
-        bvhOnlyOpts.drawContacts = false;
-        const PhysicsDebugDrawStats bvhStats = CollectPhysicsDebugLinesForTest(triWorld, bvhOnlyOpts, lines);
-        EXPECT_GT(bvhStats.emittedLines, 0u);
+            PhysicsDebugDrawOptions bvhOnlyOpts;
+            bvhOnlyOpts.drawShapes = false;
+            bvhOnlyOpts.drawMeshBvh = true;
+            bvhOnlyOpts.drawJoints = false;
+            bvhOnlyOpts.drawContacts = false;
+            const PhysicsDebugDrawStats bvhStats = CollectPhysicsDebugLinesForTest(triWorld, bvhOnlyOpts, lines);
+            EXPECT_GT(bvhStats.emittedLines, 0u);
+        }
 
         PhysicsWorld sixWorld;
         BodyDef dDef;
@@ -5522,12 +5549,15 @@ void VerifyPhysicsEdgeCases_Wave5Through8EdgeCases(){
         jd.settings.sixDofAxes[4u].upperLimit = 0.5f;
         ASSERT_TRUE(sixWorld.createJoint(jd).has_value());
 
-        PhysicsDebugDrawOptions jointOpts;
-        jointOpts.drawShapes = false;
-        jointOpts.drawContacts = false;
-        jointOpts.drawJoints = true;
-        const PhysicsDebugDrawStats sixStats = CollectPhysicsDebugLinesForTest(sixWorld, jointOpts, lines);
-        EXPECT_GT(sixStats.emittedLines, 0u);
+        if(CanEnableDebugRuntime()){
+            Vector<TestPhysicsDebugLine> lines;
+            PhysicsDebugDrawOptions jointOpts;
+            jointOpts.drawShapes = false;
+            jointOpts.drawContacts = false;
+            jointOpts.drawJoints = true;
+            const PhysicsDebugDrawStats sixStats = CollectPhysicsDebugLinesForTest(sixWorld, jointOpts, lines);
+            EXPECT_GT(sixStats.emittedLines, 0u);
+        }
     }
 }
 
@@ -7422,6 +7452,7 @@ void VerifyPhysicsEdgeCases_Phase2DDebugDrawAndSingleStep(){
         customMass.inertia.row2 = f32x4(0.0f, 0.0f, 0.9f, 0.0f);
         ASSERT_TRUE(world.setBodyMassData(dynId, customMass));
 
+    if(CanEnableDebugRuntime()){
         PhysicsDebugDrawOptions opts;
         opts.drawShapes = false;
         opts.drawJoints = false;
@@ -7435,6 +7466,7 @@ void VerifyPhysicsEdgeCases_Phase2DDebugDrawAndSingleStep(){
             EXPECT_TRUE(IsFinite(VectorSingle(lines[li].start)) && IsFinite(VectorSingle(lines[li].end)));
             EXPECT_LT(lines[li].start.x, 5.0f);
         }
+    }
     }
 
     {
@@ -7457,23 +7489,25 @@ void VerifyPhysicsEdgeCases_Phase2DDebugDrawAndSingleStep(){
         jd.settings.ratio = 0.25f;
         ASSERT_TRUE(world.createJoint(jd).has_value());
 
-        PhysicsDebugDrawOptions opts;
-        opts.drawShapes = false;
-        opts.drawContacts = false;
-        opts.drawJoints = true;
-        Vector<TestPhysicsDebugLine> lines;
-        CollectPhysicsDebugLinesForTest(world, opts, lines);
-        u32 pinionCircleLinesAtB = 0u;
-        for(usize li = 0u; li < lines.size(); ++li){
-            const VectorSingle aS = Abs(VectorSingle(lines[li].start));
-            const VectorSingle aE = Abs(VectorSingle(lines[li].end));
-            if(lines[li].start.x > 0.7f && lines[li].end.x > 0.7f && aS.z < 0.01f && aE.z < 0.01f){
-                const f32 rS = Sqrt(VectorSingle((lines[li].start.x - 1.0f) * (lines[li].start.x - 1.0f) + lines[li].start.y * lines[li].start.y)).x;
-                if(Abs(VectorSingle(rS - 0.25f)).x < 0.02f)
-                    ++pinionCircleLinesAtB;
+        if(CanEnableDebugRuntime()){
+            PhysicsDebugDrawOptions opts;
+            opts.drawShapes = false;
+            opts.drawContacts = false;
+            opts.drawJoints = true;
+            Vector<TestPhysicsDebugLine> lines;
+            CollectPhysicsDebugLinesForTest(world, opts, lines);
+            u32 pinionCircleLinesAtB = 0u;
+            for(usize li = 0u; li < lines.size(); ++li){
+                const VectorSingle aS = Abs(VectorSingle(lines[li].start));
+                const VectorSingle aE = Abs(VectorSingle(lines[li].end));
+                if(lines[li].start.x > 0.7f && lines[li].end.x > 0.7f && aS.z < 0.01f && aE.z < 0.01f){
+                    const f32 rS = Sqrt(VectorSingle((lines[li].start.x - 1.0f) * (lines[li].start.x - 1.0f) + lines[li].start.y * lines[li].start.y)).x;
+                    if(Abs(VectorSingle(rS - 0.25f)).x < 0.02f)
+                        ++pinionCircleLinesAtB;
+                }
             }
+            EXPECT_GE(pinionCircleLinesAtB, 12u);
         }
-        EXPECT_GE(pinionCircleLinesAtB, 12u);
     }
 
     {
@@ -7496,20 +7530,22 @@ void VerifyPhysicsEdgeCases_Phase2DDebugDrawAndSingleStep(){
         jd.pathPoints.push_back(f32x4(0.5f, 0.5f, 0.0f, 0.0f));
         ASSERT_TRUE(world.createJoint(jd).has_value());
 
-        PhysicsDebugDrawOptions opts;
-        opts.drawShapes = false;
-        opts.drawContacts = false;
-        opts.drawJoints = true;
-        Vector<TestPhysicsDebugLine> lines;
-        CollectPhysicsDebugLinesForTest(world, opts, lines);
-        b8 foundPathSeg = false;
-        for(usize li = 0u; li < lines.size(); ++li){
-            const VectorSingle dS = Abs(VectorSingle(lines[li].start) - VectorSingle(2.5f, 1.0f, 0.0f, 0.0f));
-            const VectorSingle dE = Abs(VectorSingle(lines[li].end) - VectorSingle(2.5f, 1.5f, 0.0f, 0.0f));
-            if(dS.x < 0.01f && dS.y < 0.01f && dE.x < 0.01f && dE.y < 0.01f)
-                foundPathSeg = true;
+        if(CanEnableDebugRuntime()){
+            PhysicsDebugDrawOptions opts;
+            opts.drawShapes = false;
+            opts.drawContacts = false;
+            opts.drawJoints = true;
+            Vector<TestPhysicsDebugLine> lines;
+            CollectPhysicsDebugLinesForTest(world, opts, lines);
+            b8 foundPathSeg = false;
+            for(usize li = 0u; li < lines.size(); ++li){
+                const VectorSingle dS = Abs(VectorSingle(lines[li].start) - VectorSingle(2.5f, 1.0f, 0.0f, 0.0f));
+                const VectorSingle dE = Abs(VectorSingle(lines[li].end) - VectorSingle(2.5f, 1.5f, 0.0f, 0.0f));
+                if(dS.x < 0.01f && dS.y < 0.01f && dE.x < 0.01f && dE.y < 0.01f)
+                    foundPathSeg = true;
+            }
+            EXPECT_TRUE(foundPathSeg);
         }
-        EXPECT_TRUE(foundPathSeg);
     }
 
     {
@@ -7530,21 +7566,23 @@ void VerifyPhysicsEdgeCases_Phase2DDebugDrawAndSingleStep(){
         jd.settings.sixDofAxes[0u].upperLimit = 0.5f;
         ASSERT_TRUE(world.createJoint(jd).has_value());
 
-        PhysicsDebugDrawOptions opts;
-        opts.drawShapes = false;
-        opts.drawContacts = false;
-        opts.drawJoints = true;
-        Vector<TestPhysicsDebugLine> lines;
-        CollectPhysicsDebugLinesForTest(world, opts, lines);
-        f32 maxAbsY = 0.0f;
-        for(usize li = 0u; li < lines.size(); ++li){
-            const VectorSingle ay = Abs(VectorSingle(lines[li].start.y, lines[li].end.y, 0.0f, 0.0f));
-            maxAbsY = Max(maxAbsY, Max(ay.x, ay.y));
+        if(CanEnableDebugRuntime()){
+            PhysicsDebugDrawOptions opts;
+            opts.drawShapes = false;
+            opts.drawContacts = false;
+            opts.drawJoints = true;
+            Vector<TestPhysicsDebugLine> lines;
+            CollectPhysicsDebugLinesForTest(world, opts, lines);
+            f32 maxAbsY = 0.0f;
+            for(usize li = 0u; li < lines.size(); ++li){
+                const VectorSingle ay = Abs(VectorSingle(lines[li].start.y, lines[li].end.y, 0.0f, 0.0f));
+                maxAbsY = Max(maxAbsY, Max(ay.x, ay.y));
+            }
+            EXPECT_GE(maxAbsY, 0.45f);
         }
-        EXPECT_GE(maxAbsY, 0.45f);
     }
 
-    {
+    if(CanEnableDebugRuntime()){
         PhysicsWorld world;
         world.setGravity(VectorSingle(0.0f));
         BodyDef bd;
@@ -7636,22 +7674,24 @@ void VerifyPhysicsEdgeCases_Phase2DDebugDrawAndSingleStep(){
         ASSERT_TRUE(world.createHullShape(boxId, boxSd, MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value()).has_value());
         StepPhysicsWorld(world, dt, 4u, scheduler);
 
-        PhysicsDebugDrawOptions cOpts;
-        cOpts.drawShapes = false;
-        cOpts.drawJoints = false;
-        cOpts.drawContacts = true;
-        cOpts.drawContactDetails = true;
-        Vector<TestPhysicsDebugLine> cLines;
-        CollectPhysicsDebugLinesForTest(world, cOpts, cLines);
-        b8 foundZFriction = false;
-        for(usize li = 0u; li < cLines.size(); ++li){
-            if(cLines[li].color.z < 0.4f && cLines[li].color.y > 0.75f){
-                const VectorSingle dC = Abs(VectorSingle(cLines[li].end) - VectorSingle(cLines[li].start));
-                if(dC.z > dC.x && dC.z > 1.0e-3f)
-                    foundZFriction = true;
+        if(CanEnableDebugRuntime()){
+            PhysicsDebugDrawOptions cOpts;
+            cOpts.drawShapes = false;
+            cOpts.drawJoints = false;
+            cOpts.drawContacts = true;
+            cOpts.drawContactDetails = true;
+            Vector<TestPhysicsDebugLine> cLines;
+            CollectPhysicsDebugLinesForTest(world, cOpts, cLines);
+            b8 foundZFriction = false;
+            for(usize li = 0u; li < cLines.size(); ++li){
+                if(cLines[li].color.z < 0.4f && cLines[li].color.y > 0.75f){
+                    const VectorSingle dC = Abs(VectorSingle(cLines[li].end) - VectorSingle(cLines[li].start));
+                    if(dC.z > dC.x && dC.z > 1.0e-3f)
+                        foundZFriction = true;
+                }
             }
+            EXPECT_TRUE(foundZFriction);
         }
-        EXPECT_TRUE(foundZFriction);
     }
 
     {
@@ -7709,28 +7749,32 @@ void VerifyPhysicsEdgeCases_Phase2DDebugDrawAndSingleStep(){
         subOpts.drawJoints = false;
         subOpts.drawContacts = false;
         subOpts.drawSubsystems = true;
-        Vector<TestPhysicsDebugLine> subLines;
-        CollectEcsPhysicsDebugLinesForTest(tw.world, physSys, subOpts, PhysicsDebugScreenProjector(), subLines);
-        b8 foundFluidAt10 = false;
-        for(usize li = 0u; li < subLines.size(); ++li){
-            if(subLines[li].start.x > 8.5f && subLines[li].start.x < 11.5f)
-                foundFluidAt10 = true;
+        if(CanEnableDebugRuntime()){
+            Vector<TestPhysicsDebugLine> subLines;
+            CollectEcsPhysicsDebugLinesForTest(tw.world, physSys, subOpts, PhysicsDebugScreenProjector(), subLines);
+            b8 foundFluidAt10 = false;
+            for(usize li = 0u; li < subLines.size(); ++li){
+                if(subLines[li].start.x > 8.5f && subLines[li].start.x < 11.5f)
+                    foundFluidAt10 = true;
+            }
+            EXPECT_TRUE(foundFluidAt10);
         }
-        EXPECT_TRUE(foundFluidAt10);
 
         physSys.requestSingleStep();
         ASSERT_TRUE(tw.world.tick(0.0f).has_value());
         const f32 yAfterStep1 = tw.world.getComponent<TransformComponent>(ball.id()).position.y;
         EXPECT_LT(yAfterStep1, 5.0f);
 
-        Vector<TestPhysicsDebugLine> subLinesRag;
-        CollectEcsPhysicsDebugLinesForTest(tw.world, physSys, subOpts, PhysicsDebugScreenProjector(), subLinesRag);
-        b8 foundRagdollAtNeg8 = false;
-        for(usize li = 0u; li < subLinesRag.size(); ++li){
-            if(subLinesRag[li].start.x < -7.5f && subLinesRag[li].start.x > -8.5f)
-                foundRagdollAtNeg8 = true;
+        if(CanEnableDebugRuntime()){
+            Vector<TestPhysicsDebugLine> subLinesRag;
+            CollectEcsPhysicsDebugLinesForTest(tw.world, physSys, subOpts, PhysicsDebugScreenProjector(), subLinesRag);
+            b8 foundRagdollAtNeg8 = false;
+            for(usize li = 0u; li < subLinesRag.size(); ++li){
+                if(subLinesRag[li].start.x < -7.5f && subLinesRag[li].start.x > -8.5f)
+                    foundRagdollAtNeg8 = true;
+            }
+            EXPECT_TRUE(foundRagdollAtNeg8);
         }
-        EXPECT_TRUE(foundRagdollAtNeg8);
 
         ASSERT_TRUE(tw.world.tick(0.25f).has_value());
         EXPECT_FLOAT_EQ(tw.world.getComponent<TransformComponent>(ball.id()).position.y, yAfterStep1);
@@ -10377,56 +10421,58 @@ void VerifyPhysicsEdgeCases_Wave3BDebugDrawAndSubsystems(){
         EXPECT_EQ((pw.m_bodies[bA.index].flags & cast<u32>(BodyFlags::LastStepGpuSolved)), 0u);
         pw.m_bodies[bB.index].flags |= cast<u32>(BodyFlags::LastStepGpuSolved);
 
-        PhysicsDebugDrawOptions colOpts;
-        colOpts.colorMode = PhysicsDebugColorMode::Backend;
-        Vector<TestPhysicsDebugLine> backendLines;
-        CollectPhysicsDebugLinesForTest(pw, colOpts, backendLines);
-        ASSERT_FALSE(backendLines.empty());
-        const f32x4 firstColor = backendLines[0u].color;
-        b8 sawDistinctBackendColor = false;
-        for(usize i = 1u; i < backendLines.size(); ++i){
-            if(
-                Abs(VectorSingle(backendLines[i].color.x - firstColor.x)).x > 0.1f
-                || Abs(VectorSingle(backendLines[i].color.y - firstColor.y)).x > 0.1f
-                || Abs(VectorSingle(backendLines[i].color.z - firstColor.z)).x > 0.1f
-            ){
-                sawDistinctBackendColor = true;
-                break;
+        if(CanEnableDebugRuntime()){
+            PhysicsDebugDrawOptions colOpts;
+            colOpts.colorMode = PhysicsDebugColorMode::Backend;
+            Vector<TestPhysicsDebugLine> backendLines;
+            CollectPhysicsDebugLinesForTest(pw, colOpts, backendLines);
+            ASSERT_FALSE(backendLines.empty());
+            const f32x4 firstColor = backendLines[0u].color;
+            b8 sawDistinctBackendColor = false;
+            for(usize i = 1u; i < backendLines.size(); ++i){
+                if(
+                    Abs(VectorSingle(backendLines[i].color.x - firstColor.x)).x > 0.1f
+                    || Abs(VectorSingle(backendLines[i].color.y - firstColor.y)).x > 0.1f
+                    || Abs(VectorSingle(backendLines[i].color.z - firstColor.z)).x > 0.1f
+                ){
+                    sawDistinctBackendColor = true;
+                    break;
+                }
             }
-        }
-        EXPECT_TRUE(sawDistinctBackendColor);
+            EXPECT_TRUE(sawDistinctBackendColor);
 
-        colOpts.colorMode = PhysicsDebugColorMode::Speed;
-        Vector<TestPhysicsDebugLine> speedLines;
-        CollectPhysicsDebugLinesForTest(pw, colOpts, speedLines);
-        ASSERT_FALSE(speedLines.empty());
-        b8 sawDistinctSpeedColor = false;
-        for(usize i = 1u; i < speedLines.size(); ++i){
-            if(Abs(VectorSingle(speedLines[i].color.x - speedLines[0u].color.x)).x > 0.1f){
-                sawDistinctSpeedColor = true;
-                break;
+            colOpts.colorMode = PhysicsDebugColorMode::Speed;
+            Vector<TestPhysicsDebugLine> speedLines;
+            CollectPhysicsDebugLinesForTest(pw, colOpts, speedLines);
+            ASSERT_FALSE(speedLines.empty());
+            b8 sawDistinctSpeedColor = false;
+            for(usize i = 1u; i < speedLines.size(); ++i){
+                if(Abs(VectorSingle(speedLines[i].color.x - speedLines[0u].color.x)).x > 0.1f){
+                    sawDistinctSpeedColor = true;
+                    break;
+                }
             }
-        }
-        EXPECT_TRUE(sawDistinctSpeedColor);
+            EXPECT_TRUE(sawDistinctSpeedColor);
 
-        colOpts.colorMode = PhysicsDebugColorMode::Layer;
-        Vector<TestPhysicsDebugLine> layerLines;
-        CollectPhysicsDebugLinesForTest(pw, colOpts, layerLines);
-        ASSERT_FALSE(layerLines.empty());
-        b8 sawDistinctLayerColor = false;
-        for(usize i = 1u; i < layerLines.size(); ++i){
-            if(
-                Abs(VectorSingle(layerLines[i].color.x - layerLines[0u].color.x)).x > 0.05f
-                || Abs(VectorSingle(layerLines[i].color.y - layerLines[0u].color.y)).x > 0.05f
-            ){
-                sawDistinctLayerColor = true;
-                break;
+            colOpts.colorMode = PhysicsDebugColorMode::Layer;
+            Vector<TestPhysicsDebugLine> layerLines;
+            CollectPhysicsDebugLinesForTest(pw, colOpts, layerLines);
+            ASSERT_FALSE(layerLines.empty());
+            b8 sawDistinctLayerColor = false;
+            for(usize i = 1u; i < layerLines.size(); ++i){
+                if(
+                    Abs(VectorSingle(layerLines[i].color.x - layerLines[0u].color.x)).x > 0.05f
+                    || Abs(VectorSingle(layerLines[i].color.y - layerLines[0u].color.y)).x > 0.05f
+                ){
+                    sawDistinctLayerColor = true;
+                    break;
+                }
             }
+            EXPECT_TRUE(sawDistinctLayerColor);
         }
-        EXPECT_TRUE(sawDistinctLayerColor);
     }
 
-    {
+    if(CanEnableDebugRuntime()){
         PhysicsWorld hfWorld;
         hfWorld.setGravity(VectorSingle(0.0f));
         BodyDef bd;
@@ -10464,7 +10510,7 @@ void VerifyPhysicsEdgeCases_Wave3BDebugDrawAndSubsystems(){
         EXPECT_LT(holeLines.size(), solidLines.size());
     }
 
-    {
+    if(CanEnableDebugRuntime()){
         CpuTaskScheduler scheduler(1u);
         PhysicsWorld w;
         w.setGravity(VectorSingle(0.0f, -9.81f, 0.0f, 0.0f));
@@ -10575,22 +10621,24 @@ void VerifyPhysicsEdgeCases_Wave3BDebugDrawAndSubsystems(){
         EXPECT_TRUE(physSys.tryGetInterpolatedArticulationBaseTransform(artEnt.id()).has_value());
         EXPECT_TRUE(physSys.tryGetInterpolatedArticulationLinkTransform(artEnt.id(), 0u).has_value());
 
-        TransformComponent camXf;
-        camXf.position = f32x4(0.0f, 1.5f, 6.0f, 0.0f);
-        camXf.rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, s_Pi, 0.0f, 0.0f)));
-        const Expected<CameraProjection> projRes = TryBuildCameraProjection(s_Pi / 3.0f, 0.1f, 100.0f, 16.0f / 9.0f, 16.0f / 9.0f);
-        ASSERT_TRUE(projRes.has_value());
-        const PhysicsDebugScreenProjector proj(camXf, projRes.value(), 1280.0f, 720.0f);
-        PhysicsDebugDrawOptions lblOpts;
-        lblOpts.drawLabels = true;
-        lblOpts.drawSubsystems = true;
-        Vector<PhysicsDebugLabel> labels;
-        Vector<PhysicsDebugScreenLabel> screenLabels;
-        PhysicsDebugDrawScratch debugScratch;
-        BuildEcsPhysicsDebugLabels(tw.world, physSys, lblOpts, proj, debugScratch, labels);
-        EXPECT_FALSE(labels.empty());
-        ProjectPhysicsDebugLabels(proj, Span<PhysicsDebugLabel>(labels.data(), labels.size()), screenLabels);
-        EXPECT_FALSE(screenLabels.empty());
+        if(CanEnableDebugRuntime()){
+            TransformComponent camXf;
+            camXf.position = f32x4(0.0f, 1.5f, 6.0f, 0.0f);
+            camXf.rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, s_Pi, 0.0f, 0.0f)));
+            const Expected<CameraProjection> projRes = TryBuildCameraProjection(s_Pi / 3.0f, 0.1f, 100.0f, 16.0f / 9.0f, 16.0f / 9.0f);
+            ASSERT_TRUE(projRes.has_value());
+            const PhysicsDebugScreenProjector proj(camXf, projRes.value(), 1280.0f, 720.0f);
+            PhysicsDebugDrawOptions lblOpts;
+            lblOpts.drawLabels = true;
+            lblOpts.drawSubsystems = true;
+            Vector<PhysicsDebugLabel> labels;
+            Vector<PhysicsDebugScreenLabel> screenLabels;
+            PhysicsDebugDrawScratch debugScratch;
+            BuildEcsPhysicsDebugLabels(tw.world, physSys, lblOpts, proj, debugScratch, labels);
+            EXPECT_FALSE(labels.empty());
+            ProjectPhysicsDebugLabels(proj, Span<PhysicsDebugLabel>(labels.data(), labels.size()), screenLabels);
+            EXPECT_FALSE(screenLabels.empty());
+        }
         physSys.clearPreStepCallback();
     }
 }
@@ -15866,38 +15914,40 @@ void VerifyPhysicsEdgeCases_Wave3EcsAssetsDebugDrawAndSoftBodyMesh(){
         ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
         EXPECT_GE(physSys.ecsArticulationJointBreakEvents().size(), cast<usize>(1u));
 
-        PhysicsDebugDrawOptions dbgSubOpts;
-        dbgSubOpts.useInterpolatedTransforms = false;
-        dbgSubOpts.drawShapes = false;
-        dbgSubOpts.drawJoints = false;
-        dbgSubOpts.drawContacts = false;
-        dbgSubOpts.drawSubsystems = true;
-        dbgSubOpts.drawMeshBvh = true;
-        Vector<TestPhysicsDebugLine> subLines;
-        CollectEcsPhysicsDebugLinesForTest(tw.world, physSys, dbgSubOpts, PhysicsDebugScreenProjector(), subLines);
-        b8 sawCompChar = false;
-        b8 sawWaveGrid = false;
-        b8 sawVfArrow = false;
-        b8 sawCompBvh = false;
-        b8 sawRbConstraint = false;
-        for(usize li = 0u; li < subLines.size(); ++li){
-            in TestPhysicsDebugLine ln = subLines[li];
-            if(ln.start.x < -14.0f && ln.start.x > -16.0f)
-                sawCompChar = true;
-            if(ln.start.x < -24.0f && ln.start.x > -26.0f)
-                sawCompBvh = true;
-            if(ln.start.x > 2.5f && ln.start.x < 7.5f && ln.start.z < -0.5f)
-                sawWaveGrid = true;
-            if(ln.start.x > 17.5f && ln.start.x < 22.5f)
-                sawVfArrow = true;
-            if(ln.start.x < -5.5f && ln.start.x > -6.5f && ln.start.y > 0.2f)
-                sawRbConstraint = true;
+        if(CanEnableDebugRuntime()){
+            PhysicsDebugDrawOptions dbgSubOpts;
+            dbgSubOpts.useInterpolatedTransforms = false;
+            dbgSubOpts.drawShapes = false;
+            dbgSubOpts.drawJoints = false;
+            dbgSubOpts.drawContacts = false;
+            dbgSubOpts.drawSubsystems = true;
+            dbgSubOpts.drawMeshBvh = true;
+            Vector<TestPhysicsDebugLine> subLines;
+            CollectEcsPhysicsDebugLinesForTest(tw.world, physSys, dbgSubOpts, PhysicsDebugScreenProjector(), subLines);
+            b8 sawCompChar = false;
+            b8 sawWaveGrid = false;
+            b8 sawVfArrow = false;
+            b8 sawCompBvh = false;
+            b8 sawRbConstraint = false;
+            for(usize li = 0u; li < subLines.size(); ++li){
+                in TestPhysicsDebugLine ln = subLines[li];
+                if(ln.start.x < -14.0f && ln.start.x > -16.0f)
+                    sawCompChar = true;
+                if(ln.start.x < -24.0f && ln.start.x > -26.0f)
+                    sawCompBvh = true;
+                if(ln.start.x > 2.5f && ln.start.x < 7.5f && ln.start.z < -0.5f)
+                    sawWaveGrid = true;
+                if(ln.start.x > 17.5f && ln.start.x < 22.5f)
+                    sawVfArrow = true;
+                if(ln.start.x < -5.5f && ln.start.x > -6.5f && ln.start.y > 0.2f)
+                    sawRbConstraint = true;
+            }
+            EXPECT_TRUE(sawCompChar);
+            EXPECT_TRUE(sawCompBvh);
+            EXPECT_TRUE(sawWaveGrid);
+            EXPECT_TRUE(sawVfArrow);
+            EXPECT_TRUE(sawRbConstraint);
         }
-        EXPECT_TRUE(sawCompChar);
-        EXPECT_TRUE(sawCompBvh);
-        EXPECT_TRUE(sawWaveGrid);
-        EXPECT_TRUE(sawVfArrow);
-        EXPECT_TRUE(sawRbConstraint);
     }
 
     {
@@ -17648,39 +17698,60 @@ void VerifyPhysicsEdgeCases_Wave4AEcsDebugDrawAndSoftBodyMesh(){
 
         ASSERT_TRUE(tw.world.tick(dt).has_value());
 
-        PhysicsDebugDrawOptions dbgOpts;
-        dbgOpts.drawLabels = true;
-        dbgOpts.drawShapes = true;
-        dbgOpts.drawSubsystems = true;
-        dbgOpts.lineThickness = 3.0f;
-        physSys.setDebugDrawEnabled(true);
-        physSys.setDebugDrawOptions(dbgOpts);
+        if(CanEnableDebugRuntime()){
+            PhysicsDebugDrawOptions dbgOpts;
+            dbgOpts.drawLabels = true;
+            dbgOpts.drawShapes = true;
+            dbgOpts.drawSubsystems = true;
+            dbgOpts.lineThickness = 3.0f;
+            physSys.setDebugDrawEnabled(true);
+            physSys.setDebugDrawOptions(dbgOpts);
 
-        GpuDebugLineCollector thickCol;
-        physSys.collectDebugLines(thickCol, MatrixIdentity());
-        EXPECT_FALSE(physSys.debugWorldLabels().empty());
+            GpuDebugLineCollector thickCol;
+            physSys.collectDebugLines(thickCol, MatrixIdentity());
+            EXPECT_FALSE(physSys.debugWorldLabels().empty());
 
-        dbgOpts.lineThickness = 1.5f;
-        physSys.setDebugDrawOptions(dbgOpts);
-        GpuDebugLineCollector thinCol;
-        physSys.collectDebugLines(thinCol, MatrixIdentity());
-        EXPECT_GT(thickCol.depthTestedVertices().size(), thinCol.depthTestedVertices().size());
+            dbgOpts.lineThickness = 1.5f;
+            physSys.setDebugDrawOptions(dbgOpts);
+            GpuDebugLineCollector thinCol;
+            physSys.collectDebugLines(thinCol, MatrixIdentity());
+            EXPECT_GT(thickCol.depthTestedVertices().size(), thinCol.depthTestedVertices().size());
 
-        PhysicsDebugDrawOptions subOpts;
-        subOpts.drawShapes = false;
-        subOpts.drawSubsystems = true;
-        subOpts.lineThickness = 1.0f;
-        Vector<TestPhysicsDebugLine> hullCharLines;
-        CollectEcsPhysicsDebugLinesForTest(tw.world, physSys, subOpts, PhysicsDebugScreenProjector(), hullCharLines);
-        EXPECT_GT(hullCharLines.size(), 12u);
+            PhysicsDebugDrawOptions subOpts;
+            subOpts.drawShapes = false;
+            subOpts.drawSubsystems = true;
+            subOpts.lineThickness = 1.0f;
+            Vector<TestPhysicsDebugLine> hullCharLines;
+            CollectEcsPhysicsDebugLinesForTest(tw.world, physSys, subOpts, PhysicsDebugScreenProjector(), hullCharLines);
+            EXPECT_GT(hullCharLines.size(), 12u);
 
-        TransformComponent camXf;
-        camXf.position = f32x4(0.0f, 1.0f, -5.0f, 0.0f);
-        const Expected<CameraProjection> projRes = TryBuildCameraProjection(s_Pi / 3.0f, 0.1f, 100.0f, 16.0f / 9.0f, 16.0f / 9.0f);
-        ASSERT_TRUE(projRes.has_value());
-        const PhysicsDebugScreenProjector proj(camXf, projRes.value(), 1280.0f, 720.0f);
-        physSys.updateDebugLabels(proj);
-        EXPECT_FALSE(physSys.debugProjectedLabels().empty());
+            TransformComponent camXf;
+            camXf.position = f32x4(0.0f, 1.0f, -5.0f, 0.0f);
+            const Expected<CameraProjection> projRes = TryBuildCameraProjection(s_Pi / 3.0f, 0.1f, 100.0f, 16.0f / 9.0f, 16.0f / 9.0f);
+            ASSERT_TRUE(projRes.has_value());
+            const PhysicsDebugScreenProjector proj(camXf, projRes.value(), 1280.0f, 720.0f);
+            physSys.updateDebugLabels(proj);
+            EXPECT_FALSE(physSys.debugProjectedLabels().empty());
+        }
+        else{
+            PhysicsDebugDrawOptions dbgOpts;
+            dbgOpts.drawLabels = true;
+            dbgOpts.drawShapes = true;
+            dbgOpts.drawSubsystems = true;
+            physSys.setDebugDrawEnabled(true);
+            physSys.setDebugDrawOptions(dbgOpts);
+            EXPECT_FALSE(physSys.debugDrawEnabled());
+            EXPECT_FALSE(physSys.hasDebugLines());
+
+            GpuDebugLineCollector finCol;
+            physSys.collectDebugLines(finCol, MatrixIdentity());
+            EXPECT_TRUE(finCol.empty());
+            EXPECT_TRUE(physSys.debugWorldLabels().empty());
+
+            Vector<TestPhysicsDebugLine> finLines;
+            CollectEcsPhysicsDebugLinesForTest(tw.world, physSys, dbgOpts, PhysicsDebugScreenProjector(), finLines);
+            EXPECT_TRUE(finLines.empty());
+        }
     }
 
     {

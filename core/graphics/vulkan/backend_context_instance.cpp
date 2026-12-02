@@ -38,10 +38,12 @@ void BackendContext::initDefaultExtensions(){
         m_optionalExtensions.device.emplace(GraphicsString(e.name, m_arena), e.feature);
     }
 
+#if !defined(NWB_FINAL)
     if(m_deviceParams.enableDebugRuntime){
         for(const auto name : s_DebugRequiredInstanceExts)
             m_enabledExtensions.instance.emplace(GraphicsString(name, m_arena));
     }
+#endif
 
     for(const auto& e : s_RayTracingDeviceExtensions)
         m_rayTracingExtensions.emplace(GraphicsString(e.name, m_arena), e.feature);
@@ -97,15 +99,39 @@ b8 BackendContext::createVulkanInstance(Alloc::ScratchArena& scratchArena){
     }
 #endif
 
-    for(const auto& name : m_deviceParams.requiredBackendInstanceExtensions)
+    for(const auto& name : m_deviceParams.requiredBackendInstanceExtensions){
+#if defined(NWB_FINAL)
+        if(name == VK_EXT_DEBUG_UTILS_EXTENSION_NAME){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: VK_EXT_debug_utils cannot be requested in final builds."));
+            return false;
+        }
+#endif
         m_enabledExtensions.instance.insert(name);
-    for(const auto& name : m_deviceParams.optionalBackendInstanceExtensions)
+    }
+    for(const auto& name : m_deviceParams.optionalBackendInstanceExtensions){
+#if defined(NWB_FINAL)
+        if(name == VK_EXT_DEBUG_UTILS_EXTENSION_NAME)
+            continue;
+#endif
         m_optionalExtensions.instance.insert(name);
+    }
 
-    for(const auto& name : m_deviceParams.requiredBackendLayers)
+    for(const auto& name : m_deviceParams.requiredBackendLayers){
+#if defined(NWB_FINAL)
+        if(name == VulkanDetail::s_ValidationLayerName){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: VK_LAYER_KHRONOS_validation cannot be requested in final builds."));
+            return false;
+        }
+#endif
         m_enabledExtensions.layers.insert(name);
-    for(const auto& name : m_deviceParams.optionalBackendLayers)
+    }
+    for(const auto& name : m_deviceParams.optionalBackendLayers){
+#if defined(NWB_FINAL)
+        if(name == VulkanDetail::s_ValidationLayerName)
+            continue;
+#endif
         m_optionalExtensions.layers.insert(name);
+    }
 
     using ScratchExtensionSet = HashSet<VulkanDetail::ScratchString, Alloc::ScratchArena, ExtensionNameHasher, ExtensionNameEqualTo>;
     ScratchExtensionSet requiredExtensions(0, ExtensionNameHasher(), ExtensionNameEqualTo(), scratchArena);
@@ -244,6 +270,7 @@ b8 BackendContext::createVulkanInstance(Alloc::ScratchArena& scratchArena){
         return false;
     }
 
+#if !defined(NWB_FINAL)
     if(m_deviceParams.enableDebugRuntime){
         auto ss = VulkanDetail::ScratchStringStream(s_FileOpenWrite, scratchArena);
         ss << "Vulkan GPU debug: instance setup"
@@ -255,6 +282,7 @@ b8 BackendContext::createVulkanInstance(Alloc::ScratchArena& scratchArena){
         ;
         NWB_LOGGER_ESSENTIAL_INFO(ConvertString(ss.str()));
     }
+#endif
 
     VkInstanceCreateInfo createInfo = {};
     createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -279,6 +307,7 @@ b8 BackendContext::createVulkanInstance(Alloc::ScratchArena& scratchArena){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#if !defined(NWB_FINAL)
 void BackendContext::installDebugMessenger(){
     VkResult res = VK_SUCCESS;
 
@@ -292,7 +321,6 @@ void BackendContext::installDebugMessenger(){
     createInfo.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT;
     createInfo.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
     createInfo.pfnUserCallback = VulkanDetail::VulkanDebugCallback;
-    createInfo.pUserData = this;
 
     res = m_instanceDispatch.vkCreateDebugUtilsMessengerEXT(m_vulkanInstance, &createInfo, nullptr, &m_debugUtilsMessenger);
     if(res != VK_SUCCESS){
@@ -302,6 +330,7 @@ void BackendContext::installDebugMessenger(){
     else
         NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Vulkan GPU debug: debug utils messenger installed."));
 }
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

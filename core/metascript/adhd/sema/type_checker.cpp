@@ -720,6 +720,19 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         }
         if(!emitsMethods)
             continue;
+        if(checkedImported.insert(owner).second){
+            MethodDecl fieldCtx(m_arena);
+            for(FieldDecl* f : owner->fields){
+                if(!f)
+                    continue;
+                if(f->defaultExpr && !checkExpr(owner, {}, false, fieldCtx, *f->defaultExpr, errors))
+                    ok = false;
+                for(Expr* arg : f->ctorArgs){
+                    if(arg && !checkExpr(owner, {}, false, fieldCtx, *arg, errors))
+                        ok = false;
+                }
+            }
+        }
         for(MethodDecl* method : owner->methods){
             if(method->hasBody && !method->isExtern && checkedImported.find(method) == checkedImported.end() && !checkMethodBody(owner, *method, errors))
                 ok = false;

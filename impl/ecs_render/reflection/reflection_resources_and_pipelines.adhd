@@ -366,7 +366,7 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
     snapshot.depthPyramid.sourceDepthSlot = targets.bindless.gbufferDepth.slot();
     if(parameters.hardwareEnabled != 0u)
         snapshot.scene = scene;
-    if(settings.diagnosticsEnabled){
+    if(CanEnableDebugRuntime() && settings.diagnosticsEnabled){
         snapshot.statistics = this.m_statistics.snapshot(MakeReflectionStatisticsMetadata(
             settings,
             parameters,

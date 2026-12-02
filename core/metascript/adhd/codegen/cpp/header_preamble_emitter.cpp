@@ -227,7 +227,7 @@ void HeaderPreambleEmitter::Emit(MString& out, const TranslationUnit& unit, cons
     if(hasHeaderTaskScope)
         emitPreambleGroup(PreambleHeaderGroup::HeaderTaskScope);
 
-    for(const MString& inc : unit.includedAdhdFiles){
+    for(const MString& inc : unit.cppIncludedAdhdFiles){
         const MStringView incView = StripAdhdExtension(MStringView(inc.data(), inc.size()));
         out.append(CodegenSymbols::s_IncludePrefix.data(), CodegenSymbols::s_IncludePrefix.size());
         out.push_back('"');

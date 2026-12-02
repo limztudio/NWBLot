@@ -46,8 +46,8 @@ void main([semantic("SV_GroupThreadID")] in u32x3u groupThreadID, [semantic("SV_
 void main(
     [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
     [semantic("SV_GroupID")] in u32x3u groupID,
-    out OutputVertices<NwbMeshRasterVertex, s_MeshShaderMaxVertices> vertices,
-    out OutputIndices<u32x3u, s_MeshShaderMaxTriangles> triangles
+    out OutputVertices<NwbMeshRasterVertex, s_MeshMaxMeshletVertices> vertices,
+    out OutputIndices<u32x3u, s_MeshMaxMeshletTriangles> triangles
 ){
     const NwbSharedMeshVertexBuilder builder = NwbSharedMeshVertexBuilder();
     NwbMeshEntrypointMesh<NwbSharedMeshVertexBuilder>(builder, groupThreadID, groupID, vertices, triangles);

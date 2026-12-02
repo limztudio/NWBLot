@@ -2,6 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_mesh/skinning/gpu/skinning_cs.adhd>
+#include <impl/ecs_mesh/skinning/gpu/meshlet_bounds_cs.adhd>
+#include <impl/ecs_mesh/skinning/gpu/repack_normals_cs.adhd>
 #include <impl/ecs_mesh/skinning/skinning_internal.adhd>
 #include <impl/ecs_mesh/skinning/skin_payload.adhd>
 #include <impl/ecs_mesh/skinning/runtime_instance.adhd>
@@ -430,9 +433,8 @@ b8 DispatchSkinningDeformationPlan(
 
     BindSkinningComputePipeline(plan.skinningPipeline, skinningPipeline.value(), heap, commandList, inOutBoundPipeline);
 
-    const MeshSkinningPushConstants pushConstants = MakeMeshSkinningPushConstants(plan.meshletCount, plan.skinCount, plan.jointCount, plan.skinningMode, plan.bindlessResourceSlots);
-    commandList.setPushConstants(pushConstants);
-    commandList.dispatch(pushConstants.meshletCount, 1u, 1u);
+    commandList.setPushConstants(GpuPackParams(SkinningDeformPipeline, plan.meshletCount, plan.skinCount, plan.jointCount, plan.skinningMode, plan.bindlessResourceSlots));
+    commandList.dispatch(plan.meshletCount, 1u, 1u);
 
     return true;
 }
@@ -461,9 +463,8 @@ b8 DispatchSkinningBoundsPlan(
 
     BindSkinningComputePipeline(plan.boundsPipeline, boundsPipeline.value(), heap, commandList, inOutBoundPipeline);
 
-    const MeshletBoundsPushConstants boundsPushConstants = MakeMeshletBoundsPushConstants(plan.meshletCount, plan.bindlessResourceSlots);
-    commandList.setPushConstants(boundsPushConstants);
-    commandList.dispatch(boundsPushConstants.meshletCount, 1u, 1u);
+    commandList.setPushConstants(GpuPackParams(SkinningMeshletBoundsPipeline, plan.meshletCount, plan.bindlessResourceSlots));
+    commandList.dispatch(plan.meshletCount, 1u, 1u);
     return true;
 }
 
@@ -483,9 +484,8 @@ b8 DispatchSkinningRepackPlan(
 
     BindSkinningComputePipeline(plan.repackPipeline, repackPipeline.value(), heap, commandList, inOutBoundPipeline);
 
-    const MeshletBoundsPushConstants boundsPushConstants = MakeMeshletBoundsPushConstants(plan.meshletCount, plan.bindlessResourceSlots);
-    commandList.setPushConstants(boundsPushConstants);
-    commandList.dispatch(boundsPushConstants.meshletCount, 1u, 1u);
+    commandList.setPushConstants(GpuPackParams(SkinningRepackNormalsPipeline, plan.meshletCount, plan.bindlessResourceSlots));
+    commandList.dispatch(plan.meshletCount, 1u, 1u);
     return true;
 }
 

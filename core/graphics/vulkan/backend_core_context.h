@@ -90,7 +90,9 @@ struct VulkanContext{
         b8 bufferDeviceAddress = false;
         b8 extDescriptorBuffer = false;
         b8 extCalibratedTimestamps = false;
+#if !defined(NWB_FINAL)
         b8 extDebugUtils = false;
+#endif
         b8 khrSwapchain = false;
         b8 khrDynamicRendering = false;
         b8 extOpacityMicromap = false;

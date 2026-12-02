@@ -176,7 +176,10 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
     case ExprKind::FloatLiteral:
     case ExprKind::DoubleLiteral:
     case ExprKind::HalfLiteral:
-    case ExprKind::BoolLiteral:
+    case ExprKind::BoolLiteral:{
+        out.append(expr.text.data(), expr.text.size());
+        break;
+    }
     case ExprKind::Identifier:{
         if(m_noexceptLocalSubstitutions){
             if(const auto it = m_noexceptLocalSubstitutions->find(expr.text); it != m_noexceptLocalSubstitutions->end()){
@@ -198,8 +201,10 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 out.append(globalConst->cppExportName.data(), globalConst->cppExportName.size());
             else if(!expr.resolvedCppExportName.empty())
                 out.append(expr.resolvedCppExportName.data(), expr.resolvedCppExportName.size());
-            else
+            else if(expr.isNamespaceScopedSymbol || !expr.resolvedCppNamespace.empty())
                 m_typeEmitter.appendQualifiedName(out, expr.resolvedCppNamespace, expr.text);
+            else
+                out.append(expr.text.data(), expr.text.size());
         }
         break;
     }
@@ -410,6 +415,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             MStringView methodName = "Dispatch";
             b8 isVariant = false;
             b8 isIndirect = false;
+            usize indirectScalarCount = 1u;
             usize typedCastArgCount = kernel ? static_cast<usize>(kernel->gpuKernelDim) : 0u;
             i32 signedCastArgOffset = -1;
             switch(kind){
@@ -417,12 +423,16 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             case Expr::GpuKernelCallKind::DispatchVariant: methodName = "DispatchVariant"; isVariant = true; break;
             case Expr::GpuKernelCallKind::DispatchIndirect: methodName = "DispatchIndirect"; isIndirect = true; break;
             case Expr::GpuKernelCallKind::DispatchIndirectVariant: methodName = "DispatchIndirectVariant"; isVariant = true; isIndirect = true; break;
-            case Expr::GpuKernelCallKind::DispatchGroups: methodName = "DispatchGroups"; break;
-            case Expr::GpuKernelCallKind::DispatchGroupsVariant: methodName = "DispatchGroupsVariant"; isVariant = true; break;
+            case Expr::GpuKernelCallKind::DispatchGroups: methodName = "DispatchGroups"; if(!kernel) typedCastArgCount = 3u; break;
+            case Expr::GpuKernelCallKind::DispatchGroupsVariant: methodName = "DispatchGroupsVariant"; isVariant = true; if(!kernel) typedCastArgCount = 3u; break;
             case Expr::GpuKernelCallKind::Draw: methodName = "Draw"; typedCastArgCount = 2u; break;
             case Expr::GpuKernelCallKind::DrawVariant: methodName = "DrawVariant"; isVariant = true; typedCastArgCount = 2u; break;
             case Expr::GpuKernelCallKind::DrawIndexed: methodName = "DrawIndexed"; typedCastArgCount = 4u; signedCastArgOffset = 3; break;
             case Expr::GpuKernelCallKind::DrawIndexedVariant: methodName = "DrawIndexedVariant"; isVariant = true; typedCastArgCount = 4u; signedCastArgOffset = 3; break;
+            case Expr::GpuKernelCallKind::DrawIndirect: methodName = "DrawIndirect"; isIndirect = true; indirectScalarCount = 2u; break;
+            case Expr::GpuKernelCallKind::DrawIndirectVariant: methodName = "DrawIndirectVariant"; isVariant = true; isIndirect = true; indirectScalarCount = 2u; break;
+            case Expr::GpuKernelCallKind::DrawIndexedIndirect: methodName = "DrawIndexedIndirect"; isIndirect = true; indirectScalarCount = 2u; break;
+            case Expr::GpuKernelCallKind::DrawIndexedIndirectVariant: methodName = "DrawIndexedIndirectVariant"; isVariant = true; isIndirect = true; indirectScalarCount = 2u; break;
             case Expr::GpuKernelCallKind::DispatchMesh: methodName = "DispatchMesh"; typedCastArgCount = 3u; break;
             case Expr::GpuKernelCallKind::DispatchMeshVariant: methodName = "DispatchMeshVariant"; isVariant = true; typedCastArgCount = 3u; break;
             case Expr::GpuKernelCallKind::RunCpu: methodName = "RunCpu"; break;
@@ -467,13 +477,14 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     comma();
                     emitExpr(out, *expr.arguments[argCursor]);
                 }
-                if(argCursor + 1u < expr.arguments.size() && expr.arguments[argCursor + 1u]){
+                for(usize k = 1u; k <= indirectScalarCount && (argCursor + k) < expr.arguments.size(); ++k){
                     comma();
                     out.append("static_cast<::u32>(");
-                    emitExpr(out, *expr.arguments[argCursor + 1u]);
+                    if(expr.arguments[argCursor + k])
+                        emitExpr(out, *expr.arguments[argCursor + k]);
                     out.push_back(')');
                 }
-                for(usize i = argCursor + 2u; i < expr.arguments.size(); ++i){
+                for(usize i = argCursor + 1u + indirectScalarCount; i < expr.arguments.size(); ++i){
                     comma();
                     if(expr.arguments[i])
                         emitExpr(out, *expr.arguments[i]);

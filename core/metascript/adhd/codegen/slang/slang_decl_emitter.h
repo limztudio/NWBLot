@@ -41,10 +41,10 @@ private:
     void emitFieldDefaultInits(MString& out, const ClassDecl& decl, b8 onlyDefaulted, u32 indent)const;
     void emitClassDecl(MString& out, const ClassDecl& decl, u32 indent)const;
     void emitMethodDecl(MString& out, const ClassDecl* ownerClass, const MethodDecl& method, b8 emitBody, u32 indent)const;
-    void emitShaderEntrypoint(MString& out, const MethodDecl& method, MStringView namespacePath, Span<const MStringView> importedNamespaces)const;
-    void emitGpuKernel(MString& out, const MethodDecl& method, MStringView namespacePath, Span<const MStringView> importedNamespaces)const;
+    void emitShaderEntrypoint(MString& out, const MethodDecl& method, MStringView namespacePath)const;
+    void emitGpuKernel(MString& out, const MethodDecl& method, MStringView namespacePath)const;
     void emitGpuPipelineStruct(MString& out, const ClassDecl& pipeline, u32 indent)const;
-    void emitGpuPipelineEntrypoints(MString& out, const ClassDecl& pipeline, MStringView namespacePath, Span<const MStringView> importedNamespaces)const;
+    void emitGpuPipelineEntrypoints(MString& out, const ClassDecl& pipeline, MStringView namespacePath)const;
 
 
 private:

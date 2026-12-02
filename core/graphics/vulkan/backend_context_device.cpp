@@ -516,7 +516,8 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     m_textureCompressionAstcLdrFeatureEnabled = coreDeviceFeatures.textureCompressionASTC_LDR == VK_TRUE;
     m_textureCompressionAstcHdrFeatureEnabled = textureCompressionAstcHdrFeatureEnabled;
 
-    logVulkanDeviceConfiguration(
+#if !defined(NWB_FINAL)
+    logVulkanDebugDeviceConfiguration(
         scratchArena,
         physicalDeviceProperties,
         maintenance4Enabled,
@@ -528,6 +529,8 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
         createCrossFamilySecondaryTransferQueue,
         secondaryTransferQueueFamily
     );
+#endif
+    finalizeVulkanQueueConfiguration(createComputeQueue);
 
     return true;
 }

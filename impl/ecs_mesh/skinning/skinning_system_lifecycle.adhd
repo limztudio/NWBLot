@@ -3,8 +3,11 @@
 
 
 #include <impl/ecs_mesh/skinning/gpu/constants.adhd>
+#include <impl/ecs_mesh/skinning/gpu/local_bounds_cs.adhd>
+#include <impl/ecs_mesh/skinning/gpu/meshlet_bounds_cs.adhd>
+#include <impl/ecs_mesh/skinning/gpu/repack_normals_cs.adhd>
+#include <impl/ecs_mesh/skinning/gpu/skinning_cs.adhd>
 #include <impl/assets_shader/loader.adhd>
-#include <impl/ecs_mesh/skinning/shader_ids.adhd>
 #include <impl/ecs_mesh/skinning/skinning_internal.adhd>
 #include <impl/ecs_mesh/skinning/submission_state.adhd>
 
@@ -18,20 +21,10 @@ static_assert(s_RuntimeStorageDescriptorCount == cast<usize>(RuntimeStorageDescr
 static_assert(size_of<MeshSkinningBindlessResourceSlots>() == size_of<u32>() * 20u, "MeshSkinning bindless resource slots must stay five uint4 lanes");
 static_assert(size_of<MeshSkinningGraphDispatchPlan>() == s_MeshSkinningGraphDispatchPlanByteSize, "Graph-owned skinning plans should stay compact");
 
-static_assert(size_of<MeshSkinningPushConstants>() == cast<usize>(s_ShaderSkinnedMeshPushConstantByteSize), "MeshSkinning push constants layout must match the shader ABI");
-static_assert(offset_of<MeshSkinningPushConstants>(meshletCount) == size_of<u32>() * cast<usize>(s_ShaderSkinnedMeshPushMeshletCount), "MeshSkinning meshlet-count push offset drifted");
-static_assert(offset_of<MeshSkinningPushConstants>(skinCount) == size_of<u32>() * cast<usize>(s_ShaderSkinnedMeshPushSkinCount), "MeshSkinning skin-count push offset drifted");
-static_assert(offset_of<MeshSkinningPushConstants>(jointCount) == size_of<u32>() * cast<usize>(s_ShaderSkinnedMeshPushJointCount), "MeshSkinning joint-count push offset drifted");
-static_assert(offset_of<MeshSkinningPushConstants>(skinningMode) == size_of<u32>() * cast<usize>(s_ShaderSkinnedMeshPushSkinningMode), "MeshSkinning skinning-mode push offset drifted");
-static_assert(offset_of<MeshSkinningPushConstants>(bindlessResourceSlots) == size_of<u32>() * cast<usize>(s_ShaderSkinnedMeshPushBindlessResourcesSlot), "MeshSkinning bindless-resource slot push offset drifted");
-
-static_assert(size_of<MeshletBoundsPushConstants>() == cast<usize>(s_ShaderSkinnedMeshBoundsPushConstantByteSize), "MeshSkinning bounds push constants layout must match the shader ABI");
-static_assert(offset_of<MeshletBoundsPushConstants>(meshletCount) == size_of<u32>() * cast<usize>(s_ShaderSkinnedMeshBoundsPushMeshletCount), "MeshSkinning bounds meshlet-count push offset drifted");
-static_assert(offset_of<MeshletBoundsPushConstants>(bindlessResourceSlots) == size_of<u32>() * cast<usize>(s_ShaderSkinnedMeshBoundsPushBindlessResourcesSlot), "MeshSkinning bounds bindless-resource slot push offset drifted");
-
-static_assert(size_of<MeshletBoundsPushConstants>() == cast<usize>(s_ShaderSkinnedMeshRepackPushConstantByteSize), "MeshSkinning repack push constants layout must match the shader ABI");
-static_assert(offset_of<MeshletBoundsPushConstants>(meshletCount) == size_of<u32>() * cast<usize>(s_ShaderSkinnedMeshRepackPushMeshletCount), "MeshSkinning repack meshlet-count push offset drifted");
-static_assert(offset_of<MeshletBoundsPushConstants>(bindlessResourceSlots) == size_of<u32>() * cast<usize>(s_ShaderSkinnedMeshRepackPushBindlessResourcesSlot), "MeshSkinning repack bindless-resource slot push offset drifted");
+static_assert(GpuParamsByteSize(SkinningDeformPipeline) == cast<usize>(s_ShaderSkinnedMeshPushConstantByteSize), "MeshSkinning push constants layout must match the shader ABI");
+static_assert(GpuParamsByteSize(SkinningMeshletBoundsPipeline) == cast<usize>(s_ShaderSkinnedMeshBoundsPushConstantByteSize), "MeshSkinning bounds push constants layout must match the shader ABI");
+static_assert(GpuParamsByteSize(SkinningLocalBoundsPipeline) == cast<usize>(s_ShaderSkinnedMeshBoundsPushConstantByteSize), "MeshSkinning local-bounds push constants layout must match the shader ABI");
+static_assert(GpuParamsByteSize(SkinningRepackNormalsPipeline) == cast<usize>(s_ShaderSkinnedMeshRepackPushConstantByteSize), "MeshSkinning repack push constants layout must match the shader ABI");
 
 enum<u8> SkinningShaderPass{
     Deformation,
@@ -44,25 +37,8 @@ enum<u8> SkinningShaderPass{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AreMeshSkinningRuntimePipelinesReady(
-    in b8 skinningReady,
-    in b8 boundsReady,
-    in b8 hasAttributeBuffer,
-    in b8 repackReady
-){
-    if(!skinningReady || !boundsReady)
-        return false;
-    if(hasAttributeBuffer && !repackReady)
-        return false;
-    return true;
-}
-
 b8 CanRetainPreparedRuntimeResources(in b8 hasValidInstance, in u32 instanceEditRevision, in u32 resourceEditRevision){
     return hasValidInstance && instanceEditRevision == resourceEditRevision;
-}
-
-void MarkRebuiltRuntimeMeshDirtyFlags(mut RuntimeMeshDirtyFlag inOutDirtyFlags){
-    inOutDirtyFlags |= RuntimeMeshDirtyFlag::SkinningInputDirty | RuntimeMeshDirtyFlag::MeshletBoundsDirty;
 }
 
 void LogSkinningDescriptorHeapRequired(in StringView requirementLabel){
@@ -132,10 +108,10 @@ b8 EnsureLoadedComputePipeline(
 
 AssetRef<ComputeShader> ResolveSkinningPassShader(in SkinningShaderPass pass){
     switch(pass){
-    case SkinningShaderPass::Deformation: return s_SkinningCsShader;
-    case SkinningShaderPass::MeshletBounds: return s_MeshletBoundsCsShader;
-    case SkinningShaderPass::LocalBounds: return s_LocalBoundsCsShader;
-    case SkinningShaderPass::RepackNormals: return s_RepackNormalsCsShader;
+    case SkinningShaderPass::Deformation: return AssetRef<ComputeShader>(GpuShaderId(SkinningDeformPipeline, "compute"));
+    case SkinningShaderPass::MeshletBounds: return AssetRef<ComputeShader>(GpuShaderId(SkinningMeshletBoundsPipeline, "compute"));
+    case SkinningShaderPass::LocalBounds: return AssetRef<ComputeShader>(GpuShaderId(SkinningLocalBoundsPipeline, "compute"));
+    case SkinningShaderPass::RepackNormals: return AssetRef<ComputeShader>(GpuShaderId(SkinningRepackNormalsPipeline, "compute"));
     }
     return AssetRef<ComputeShader>();
 }
@@ -160,7 +136,8 @@ b8 EnsureSkinningComputePipeline(
     return EnsureLoadedComputePipeline(shader, layout, label, graphics, pipeline);
 }
 
-b8 EnsureSkinningPushConstantPipeline<T>(
+b8 EnsureSkinningPushConstantPipeline(
+    in usize pushConstantByteSize,
     mut GraphicsRuntime graphics,
     in AssetManager assets,
     mut ShaderArchivePathResolver resolver,
@@ -178,7 +155,7 @@ b8 EnsureSkinningPushConstantPipeline<T>(
         LogSkinningDescriptorHeapRequired(requirement);
         return false;
     }
-    if(!EnsurePushConstantBindingLayout(size_of<T>(), label, device, layout))
+    if(!EnsurePushConstantBindingLayout(pushConstantByteSize, label, device, layout))
         return false;
     return EnsureSkinningComputePipeline(graphics, assets, resolver, active, pass, debugName, layout, label, shader, pipeline);
 }
@@ -285,7 +262,8 @@ b8 MeshSkinningSystem::ensureActiveSceneSubsystems(){
 }
 
 b8 MeshSkinningSystem::ensureSkinningPipeline(){
-    return EnsureSkinningPushConstantPipeline<MeshSkinningPushConstants>(
+    return EnsureSkinningPushConstantPipeline(
+        GpuParamsByteSize(SkinningDeformPipeline),
         this.m_graphics,
         this.m_assetManager,
         this.m_shaderPathResolver,
@@ -301,7 +279,8 @@ b8 MeshSkinningSystem::ensureSkinningPipeline(){
 }
 
 b8 MeshSkinningSystem::ensureBoundsPipeline(){
-    return EnsureSkinningPushConstantPipeline<MeshletBoundsPushConstants>(
+    return EnsureSkinningPushConstantPipeline(
+        GpuParamsByteSize(SkinningMeshletBoundsPipeline),
         this.m_graphics,
         this.m_assetManager,
         this.m_shaderPathResolver,
@@ -336,7 +315,8 @@ b8 MeshSkinningSystem::ensureLocalBoundsPipeline(){
 }
 
 b8 MeshSkinningSystem::ensureRepackPipeline(){
-    return EnsureSkinningPushConstantPipeline<MeshletBoundsPushConstants>(
+    return EnsureSkinningPushConstantPipeline(
+        GpuParamsByteSize(SkinningRepackNormalsPipeline),
         this.m_graphics,
         this.m_assetManager,
         this.m_shaderPathResolver,

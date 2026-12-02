@@ -99,7 +99,9 @@ private:
 
 private:
     static constexpr Array<StringView, 1> s_EnabledInstanceExts = {{ VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME }};
+#if !defined(NWB_FINAL)
     static constexpr Array<StringView, 1> s_DebugRequiredInstanceExts = {{ VK_EXT_DEBUG_UTILS_EXTENSION_NAME }};
+#endif
     static constexpr Array<ExtEntry, 2> s_EnabledDeviceExts = {{
         { VK_KHR_MAINTENANCE1_EXTENSION_NAME, DeviceExtensionFeature::None },
         { VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME, DeviceExtensionFeature::DescriptorBuffer },
@@ -139,7 +141,6 @@ public:
 
     [[nodiscard]] Expected<GraphicsVector<AdapterInfo>> enumerateAdapters();
     [[nodiscard]] Expected<AdapterInfo> getSelectedAdapterInfo()const;
-    [[nodiscard]] b8 isValidationMessageIdIgnored(i32 messageId)const noexcept;
 
     [[nodiscard]] b8 isInstanceExtensionEnabled(AStringView extensionName)const noexcept{
         return m_enabledExtensions.instance.find(extensionName) != m_enabledExtensions.instance.end();
@@ -178,12 +179,15 @@ private:
     void initDefaultExtensions();
     b8 createVulkanInstance(Alloc::ScratchArena& scratchArena);
     b8 createWindowSurface();
+#if !defined(NWB_FINAL)
     void installDebugMessenger();
+#endif
     b8 pickPhysicalDevice(Alloc::ScratchArena& scratchArena);
     b8 findQueueFamilies(Alloc::ScratchArena& scratchArena, VkPhysicalDevice physicalDevice);
     [[nodiscard]] u32 findNativeQueueIndex(u32 familyIndex, u32 queueIndex)const noexcept;
     b8 createVulkanDevice(Alloc::ScratchArena& scratchArena);
-    void logVulkanDeviceConfiguration(
+#if !defined(NWB_FINAL)
+    void logVulkanDebugDeviceConfiguration(
         Alloc::ScratchArena& scratchArena,
         const VkPhysicalDeviceProperties& physicalDeviceProperties,
         b8 maintenance4Enabled,
@@ -195,6 +199,8 @@ private:
         b8 createCrossFamilySecondaryTransferQueue,
         i32 secondaryTransferQueueFamily
     );
+#endif
+    void finalizeVulkanQueueConfiguration(b8 createComputeQueue);
     b8 createVulkanSwapChain(Alloc::ScratchArena& scratchArena);
     [[nodiscard]] b8 prepareSwapChainImageRevocation();
     void commitPreparedSwapChainDestruction()noexcept;
@@ -229,7 +235,9 @@ private:
     VkInstance m_vulkanInstance = VK_NULL_HANDLE;
     PFN_vkGetInstanceProcAddr m_getInstanceProcAddr = nullptr;
     VolkInstanceTable m_instanceDispatch = {};
+#if !defined(NWB_FINAL)
     VkDebugUtilsMessengerEXT m_debugUtilsMessenger = VK_NULL_HANDLE;
+#endif
     VkPhysicalDevice m_vulkanPhysicalDevice = VK_NULL_HANDLE;
     i32 m_graphicsQueueFamily = s_InvalidQueueFamilyIndex;
     i32 m_secondaryGraphicsQueueFamily = s_InvalidQueueFamilyIndex;

@@ -125,7 +125,9 @@ private:
 
     struct MarkerStackEntry{
         CommandMarkerRecordingToken token;
+#if !defined(NWB_FINAL)
         b8 usesDebugUtils = false;
+#endif
         b8 usesGpuMarkers = false;
     };
 
@@ -736,6 +738,7 @@ private:
         TStringView operationName,
         const RayTracingInstanceDesc* instances = nullptr
     );
+    [[nodiscard]] b8 hasActiveGpuCrashMarkers()const noexcept;
     [[nodiscard]] CommandMarkerRecordingToken beginMarkerLease(const AStringView name);
     [[nodiscard]] b8 endMarkerLease(const CommandMarkerRecordingToken& token);
     void abandonMarkerLease(const CommandMarkerRecordingToken& token)noexcept;

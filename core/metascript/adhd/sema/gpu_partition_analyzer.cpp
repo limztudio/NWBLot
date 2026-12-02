@@ -171,6 +171,7 @@ public:
 
         if(!hasAnyGpuRoot){
             m_unit.hasGpuCode = false;
+            populateCppIncludedAdhdFiles();
             return;
         }
         m_unit.hasGpuCode = true;
@@ -180,6 +181,7 @@ public:
         computeIntrinsicallyShaderOnly();
         computeCpuReachability();
         finalizeGpuOnly();
+        populateCppIncludedAdhdFiles();
     }
 
 
@@ -440,8 +442,12 @@ private:
         if(stmt.kind == StmtKind::GpuFor){
             if(stmt.gpuCommandExpr)
                 visitExpr(*stmt.gpuCommandExpr, skipGpuForBody, visitDecl);
-            if(stmt.expr)
-                visitExpr(*stmt.expr, skipGpuForBody, visitDecl);
+            const u8 dim = stmt.effectiveGpuForDim();
+            for(u8 axis = 0u; axis < dim; ++axis){
+                const Expr* cnt = stmt.gpuForCounts[axis];
+                if(cnt)
+                    visitExpr(*cnt, skipGpuForBody, visitDecl);
+            }
             for(const Expr* arg : stmt.arguments){
                 if(arg)
                     visitExpr(*arg, skipGpuForBody, visitDecl);
@@ -568,8 +574,12 @@ private:
         if(stmt.kind == StmtKind::GpuFor){
             if(stmt.gpuCommandExpr)
                 markClassThisCallsInExpr(ownerCls, *stmt.gpuCommandExpr, skipGpuForBody, visitDecl);
-            if(stmt.expr)
-                markClassThisCallsInExpr(ownerCls, *stmt.expr, skipGpuForBody, visitDecl);
+            const u8 dim = stmt.effectiveGpuForDim();
+            for(u8 axis = 0u; axis < dim; ++axis){
+                const Expr* cnt = stmt.gpuForCounts[axis];
+                if(cnt)
+                    markClassThisCallsInExpr(ownerCls, *cnt, skipGpuForBody, visitDecl);
+            }
             return;
         }
         if(stmt.initStmt) markClassThisCallsInStmt(ownerCls, *stmt.initStmt, skipGpuForBody, visitDecl);
@@ -959,8 +969,12 @@ private:
         if(stmt.kind == StmtKind::GpuFor){
             if(stmt.gpuCommandExpr)
                 mask |= directShaderCapabilitiesInExpr(*stmt.gpuCommandExpr);
-            if(stmt.expr)
-                mask |= directShaderCapabilitiesInExpr(*stmt.expr);
+            const u8 dim = stmt.effectiveGpuForDim();
+            for(u8 axis = 0u; axis < dim; ++axis){
+                const Expr* cnt = stmt.gpuForCounts[axis];
+                if(cnt)
+                    mask |= directShaderCapabilitiesInExpr(*cnt);
+            }
             for(const Expr* arg : stmt.arguments){
                 if(arg)
                     mask |= directShaderCapabilitiesInExpr(*arg);
@@ -1448,6 +1462,280 @@ private:
         }
     }
 
+    void populateCppIncludedAdhdFiles(){
+        m_unit.cppIncludedAdhdFiles.clear();
+        if(m_unit.includedAdhdFiles.empty())
+            return;
+
+        MStringMap<u8> directShaderGlobalFiles(m_arena);
+        for(const ShaderGlobalDecl* sg : m_unit.shaderGlobals){
+            if(sg && sg->isImported && !sg->importedSourceFile.empty())
+                directShaderGlobalFiles.emplace(MString(sg->importedSourceFile.data(), sg->importedSourceFile.size(), m_arena), 1u);
+        }
+        MStringMap<u8> directSeamlessEntryFiles(m_arena);
+        for(const ClassDecl* cls : m_unit.classes){
+            if(cls && cls->isImported && cls->isGpuPipeline && !cls->importedSourceFile.empty())
+                directSeamlessEntryFiles.emplace(MString(cls->importedSourceFile.data(), cls->importedSourceFile.size(), m_arena), 1u);
+        }
+        for(const MethodDecl* fn : m_unit.freeFunctions){
+            if(fn && fn->isImported && fn->isGpuKernel && !fn->importedSourceFile.empty())
+                directSeamlessEntryFiles.emplace(MString(fn->importedSourceFile.data(), fn->importedSourceFile.size(), m_arena), 1u);
+        }
+        const auto isDirectShaderGlobalOnly = [&](const MStringView resolvedKey) -> b8{
+            return !resolvedKey.empty()
+                && directShaderGlobalFiles.find(resolvedKey) != directShaderGlobalFiles.end()
+                && directSeamlessEntryFiles.find(resolvedKey) == directSeamlessEntryFiles.end();
+        };
+
+        const auto stmtContainsGpuFor = [](const auto& self, const Stmt& s)noexcept -> b8{
+            if(s.kind == StmtKind::GpuFor)
+                return true;
+            if(s.initStmt && self(self, *s.initStmt))
+                return true;
+            for(const Stmt* sub : s.statements){
+                if(sub && self(self, *sub))
+                    return true;
+            }
+            for(const Stmt* sub : s.elseStatements){
+                if(sub && self(self, *sub))
+                    return true;
+            }
+            for(const SwitchCase& sc : s.switchCases){
+                for(const Stmt* sub : sc.statements){
+                    if(sub && self(self, *sub))
+                        return true;
+                }
+            }
+            return false;
+        };
+
+        b8 hasGpuEntrypoint = false;
+        b8 hasHostDecl = false;
+        for(const EnumDecl* e : m_unit.enums){
+            if(e && !e->isImported && !e->isExtern && !e->isGpuOnly)
+                hasHostDecl = true;
+        }
+        for(const TypeAliasDecl* a : m_unit.typeAliases){
+            if(a && !a->isImported && !a->isExtern && !a->isGpuOnly)
+                hasHostDecl = true;
+        }
+        for(const InterfaceDecl* i : m_unit.interfaces){
+            if(i && !i->isImported && !i->isExtern && !i->isGpuOnly)
+                hasHostDecl = true;
+        }
+        for(const ClassDecl* c : m_unit.classes){
+            if(!c || c->isImported || c->isExtern)
+                continue;
+            if(c->isGpuPipeline){
+                hasGpuEntrypoint = true;
+                continue;
+            }
+            if(!c->isGpuOnly){
+                hasHostDecl = true;
+                continue;
+            }
+        }
+        for(const MethodDecl* fn : m_unit.freeFunctions){
+            if(!fn || fn->isImported || fn->isExtern)
+                continue;
+            if(fn->isGpuKernel || SymbolTable::IsShaderEntrypoint(*fn))
+                hasGpuEntrypoint = true;
+            else if(!fn->isGpuOnly)
+                hasHostDecl = true;
+            for(const Stmt* s : fn->body){
+                if(s && stmtContainsGpuFor(stmtContainsGpuFor, *s)){
+                    hasHostDecl = true;
+                    break;
+                }
+            }
+        }
+        for(const MethodDecl* ool : m_unit.outOfLineMethods){
+            if(!ool || ool->isImported || ool->isExtern)
+                continue;
+            if(!ool->isGpuOnly)
+                hasHostDecl = true;
+        }
+        for(const ShaderGlobalDecl* sg : m_unit.shaderGlobals){
+            if(__hidden_adhd_gpu_partition::IsShaderGlobalDecl(sg))
+                hasGpuEntrypoint = true;
+        }
+
+        const b8 isPureGpuUnit = hasGpuEntrypoint && !hasHostDecl;
+        if(!isPureGpuUnit){
+            for(usize i = 0u; i < m_unit.includedAdhdFiles.size(); ++i){
+                const MStringView resolvedKey = (i < m_unit.includedAdhdResolvedKeys.size())
+                    ? MStringView(m_unit.includedAdhdResolvedKeys[i].data(), m_unit.includedAdhdResolvedKeys[i].size())
+                    : MStringView{};
+                if(!isDirectShaderGlobalOnly(resolvedKey))
+                    m_unit.cppIncludedAdhdFiles.push_back(m_unit.includedAdhdFiles[i]);
+            }
+            return;
+        }
+
+        MStringMap<u8> neededTopIncludes(m_arena);
+        MStringMap<u8> neededResolvedFiles(m_arena);
+        HashSet<const void*, MetaArena> visitedDecls(m_arena);
+        auto markNeededInclude = [&](const MStringView topInc, const MStringView srcFile){
+            if(!topInc.empty())
+                neededTopIncludes.emplace(MString(topInc.data(), topInc.size(), m_arena), 1u);
+            if(!srcFile.empty())
+                neededResolvedFiles.emplace(MString(srcFile.data(), srcFile.size(), m_arena), 1u);
+        };
+        auto markConstIdentNeeded = [&](const auto& markDeclFn, const MStringView name) -> void{
+            if(name.empty())
+                return;
+            if(Stmt* gc = m_symbols.findGlobalConstant(name))
+                markDeclFn(markDeclFn, gc, DeclKind::GlobalConst);
+        };
+        auto markDeclNeeded = [&](const auto& self, void* const ptr, const DeclKind::Enum kind) -> void{
+            if(!ptr || !visitedDecls.insert(ptr).second)
+                return;
+            auto forward = [&](void* const innerPtr, const DeclKind::Enum innerKind){
+                self(self, innerPtr, innerKind);
+            };
+            switch(kind){
+            case DeclKind::EnumType:{
+                const EnumDecl* e = static_cast<const EnumDecl*>(ptr);
+                if(e->isImported)
+                    markNeededInclude(e->importedTopInclude, e->importedSourceFile);
+                for(const EnumEntry& entry : e->entries){
+                    if(entry.valueExpr)
+                        visitExpr(*entry.valueExpr, false, forward);
+                }
+                break;
+            }
+            case DeclKind::TypeAlias:{
+                const TypeAliasDecl* a = static_cast<const TypeAliasDecl*>(ptr);
+                if(a->isImported)
+                    markNeededInclude(a->importedTopInclude, a->importedSourceFile);
+                visitTemplateParams(a->templateParams, forward);
+                if(a->aliasedType)
+                    visitTypeRef(*a->aliasedType, forward);
+                break;
+            }
+            case DeclKind::GlobalConst:{
+                const Stmt* gc = static_cast<const Stmt*>(ptr);
+                if(gc->isImported)
+                    markNeededInclude(gc->importedTopInclude, gc->importedSourceFile);
+                visitStmt(*gc, false, forward);
+                break;
+            }
+            case DeclKind::Interface:{
+                const InterfaceDecl* iface = static_cast<const InterfaceDecl*>(ptr);
+                if(iface->isImported)
+                    markNeededInclude(iface->importedTopInclude, iface->importedSourceFile);
+                visitTemplateParams(iface->templateParams, forward);
+                for(const TypeRef* base : iface->baseInterfaces){
+                    if(base) visitTypeRef(*base, forward);
+                }
+                for(const MethodDecl* m : iface->methods){
+                    if(m) visitCallableSignature(*m, forward);
+                }
+                break;
+            }
+            case DeclKind::Class:{
+                const ClassDecl* cls = static_cast<const ClassDecl*>(ptr);
+                if(cls->isImported)
+                    markNeededInclude(cls->importedTopInclude, cls->importedSourceFile);
+                visitTemplateParams(cls->templateParams, forward);
+                for(const FieldDecl* field : cls->fields){
+                    if(!field || field->isStatic)
+                        continue;
+                    if(field->type)
+                        visitTypeRef(*field->type, forward);
+                    if(field->defaultExpr)
+                        visitExpr(*field->defaultExpr, false, forward);
+                    for(const Expr* arg : field->ctorArgs){
+                        if(arg) visitExpr(*arg, false, forward);
+                    }
+                }
+                break;
+            }
+            case DeclKind::Method:{
+                const MethodDecl* fn = static_cast<const MethodDecl*>(ptr);
+                if(fn->isImported)
+                    markNeededInclude(fn->importedTopInclude, fn->importedSourceFile);
+                visitCallableSignature(*fn, forward);
+                for(const Stmt* s : fn->body){
+                    if(s) visitStmt(*s, false, forward);
+                }
+                break;
+            }
+            case DeclKind::ShaderGlobal:{
+                break;
+            }
+            }
+        };
+
+        auto visitNeeded = [&](void* const ptr, const DeclKind::Enum kind){
+            markDeclNeeded(markDeclNeeded, ptr, kind);
+        };
+
+        for(const MethodDecl* fn : m_unit.freeFunctions){
+            if(!fn || fn->isImported || fn->isExtern)
+                continue;
+            if(fn->isGpuKernel){
+                if(fn->hasNumThreads){
+                    for(const MStringView dimText : fn->numThreads)
+                        markConstIdentNeeded(markDeclNeeded, dimText);
+                }
+                visitCallableSignature(*fn, visitNeeded);
+                if(GpuPartitionAnalyzer::SupportsCpuKernelRun(*fn, m_symbols)){
+                    for(const Stmt* s : fn->body){
+                        if(s) visitStmt(*s, false, visitNeeded);
+                    }
+                }
+            }
+        }
+        for(const ClassDecl* cls : m_unit.classes){
+            if(!cls || cls->isImported || cls->isExtern || !cls->isGpuPipeline)
+                continue;
+            for(const MethodDecl* m : cls->methods){
+                if(!m || m->isExtern || m->access != AccessSpecifier::Public)
+                    continue;
+                if(m->name == "compute" && m->hasNumThreads){
+                    for(const MStringView dimText : m->numThreads)
+                        markConstIdentNeeded(markDeclNeeded, dimText);
+                }
+                for(usize pi = 0u; pi < m->params.size(); ++pi){
+                    if(GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(*cls, *m, pi, m->params[pi], m_symbols))
+                        continue;
+                    if(m->params[pi].type)
+                        visitTypeRef(*m->params[pi].type, visitNeeded);
+                }
+            }
+            if(const ClassDecl* vertIn = GpuPartitionAnalyzer::FindGpuPipelineVertexInputClass(*cls, m_symbols)){
+                for(const FieldDecl* field : vertIn->fields){
+                    if(field && !field->isStatic && field->type)
+                        visitTypeRef(*field->type, visitNeeded);
+                }
+            }
+        }
+        for(const Stmt* gc : m_unit.globalConstants){
+            if(gc && !gc->isImported && !gc->isExtern && !gc->isGpuOnly)
+                visitStmt(*gc, false, visitNeeded);
+        }
+        for(const StaticAssertion& assertion : m_unit.staticAssertions){
+            if(assertion.condition)
+                visitExpr(*assertion.condition, false, visitNeeded);
+            if(assertion.message)
+                visitExpr(*assertion.message, false, visitNeeded);
+        }
+
+        for(usize i = 0u; i < m_unit.includedAdhdFiles.size(); ++i){
+            const MString& inc = m_unit.includedAdhdFiles[i];
+            const MStringView incView(inc.data(), inc.size());
+            const MStringView resolvedKey = (i < m_unit.includedAdhdResolvedKeys.size())
+                ? MStringView(m_unit.includedAdhdResolvedKeys[i].data(), m_unit.includedAdhdResolvedKeys[i].size())
+                : MStringView{};
+            if(isDirectShaderGlobalOnly(resolvedKey))
+                continue;
+            if((!resolvedKey.empty() && neededResolvedFiles.find(resolvedKey) != neededResolvedFiles.end())
+                || neededTopIncludes.find(incView) != neededTopIncludes.end())
+                m_unit.cppIncludedAdhdFiles.push_back(inc);
+        }
+    }
+
 
 private:
     TranslationUnit& m_unit;
@@ -1753,7 +2041,8 @@ void GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(
                 p.type,
                 p.name,
                 p.span,
-                BuiltinTypeSemantics::ClassifyGpuHandleType(baseName)
+                BuiltinTypeSemantics::ClassifyGpuHandleType(baseName),
+                p.isRowMajor
             });
         }
     }
@@ -2004,15 +2293,60 @@ b8 GpuPartitionAnalyzer::ValidateGpuStructAbiLayout(
     return true;
 }
 
+b8 GpuPartitionAnalyzer::IsGpuHandleStructType(
+    const TypeRef& typeRef,
+    const SymbolTable& symbols
+)noexcept{
+    const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
+    const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
+    const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
+    return BuiltinTypeSemantics::ClassifyGpuHandleType(baseName) == GpuHandleKind::None
+        && ContainsGpuHandleField(effective, symbols, false);
+}
+
+b8 GpuPartitionAnalyzer::AreAllGpuHandleFieldsCpuCompatible(
+    const TypeRef& typeRef,
+    const SymbolTable& symbols,
+    const u32 depth
+)noexcept{
+    if(depth > 16u || typeRef.isFuncType)
+        return false;
+    const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
+    const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
+    const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
+    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    if(hk != GpuHandleKind::None)
+        return BuiltinTypeSemantics::IsGpuHandleCpuKernelCompatible(hk);
+    if(baseName == "Array")
+        return !ContainsGpuHandleField(effective, symbols, false, depth + 1u);
+    if(const ClassDecl* cls = symbols.findClass(baseName); cls && !cls->isExtern && !cls->isGpuPipeline && cls->templateParams.empty()){
+        for(const FieldDecl* f : cls->fields){
+            if(f && !f->isStatic && f->type && !AreAllGpuHandleFieldsCpuCompatible(*f->type, symbols, depth + 1u))
+                return false;
+        }
+        return true;
+    }
+    return true;
+}
+
+b8 GpuPartitionAnalyzer::HasCpuRunnerTemplatedStructParam(
+    const MethodDecl& kernel,
+    const SymbolTable& symbols
+)noexcept{
+    for(const ParamDecl& p : kernel.params){
+        if(p.type && IsGpuHandleStructType(*p.type, symbols))
+            return true;
+    }
+    return false;
+}
+
 b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
     const MethodDecl& kernel,
     const SymbolTable& symbols
 )noexcept{
     if(!kernel.isGpuKernel || !kernel.hasBody)
         return false;
-    const auto isCpuCompatibleKernelHandle = [](const GpuHandleKind::Enum hk)noexcept -> b8{
-        return BuiltinTypeSemantics::IsGpuHandleCpuBufferCompatible(hk) || hk == GpuHandleKind::Constant;
-    };
+    b8 hasHandleStructParam = false;
     for(const ParamDecl& p : kernel.params){
         if(!p.type)
             return false;
@@ -2020,10 +2354,14 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
         const TypeRef& effective = unwrapped ? *unwrapped : *p.type;
         const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
         const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
-        if(hk != GpuHandleKind::None && !isCpuCompatibleKernelHandle(hk))
+        if(hk != GpuHandleKind::None && !BuiltinTypeSemantics::IsGpuHandleCpuKernelCompatible(hk))
             return false;
-        if(hk == GpuHandleKind::None && ContainsGpuHandleField(effective, symbols, false))
-            return false;
+        if(IsGpuHandleStructType(*p.type, symbols)){
+            const ClassDecl* pCls = symbols.findClass(baseName);
+            if(!pCls || pCls->isExtern || pCls->isGpuPipeline || !pCls->templateParams.empty() || !AreAllGpuHandleFieldsCpuCompatible(effective, symbols))
+                return false;
+            hasHandleStructParam = true;
+        }
     }
 
     auto typeRefCpuOk = [&](const auto& self, const TypeRef& tr, const u32 depth)noexcept -> b8{
@@ -2035,7 +2373,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
         if(IsShaderOnlyBuiltinType(effective.name) || IsShaderOnlyBuiltinType(baseName))
             return false;
         const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
-        if(hk != GpuHandleKind::None && !isCpuCompatibleKernelHandle(hk))
+        if(hk != GpuHandleKind::None && !BuiltinTypeSemantics::IsGpuHandleCpuKernelCompatible(hk))
             return false;
         if(const ClassDecl* c = symbols.findClass(baseName); c && c->isGpuOnly)
             return false;
@@ -2070,6 +2408,12 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
                 return false;
         }
         if(e.kind == ExprKind::Call && e.lhs){
+            if(hasHandleStructParam && !e.isBuiltinCall){
+                for(const Expr* arg : e.arguments){
+                    if(arg && arg->cachedTypeRef && ContainsGpuHandleField(*arg->cachedTypeRef, symbols, false))
+                        return false;
+                }
+            }
             if(e.lhs->kind == ExprKind::Identifier){
                 if(e.isBuiltinCall){
                     const MStringView callee = e.lhs->text;
@@ -2097,7 +2441,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
                         && (mName == "loadUniform" || BuiltinTypeSemantics::IsGpuAtomicMethodName(mName)))
                     || ((recvHk == GpuHandleKind::RawBuffer || recvHk == GpuHandleKind::RWRawBuffer)
                         && BuiltinTypeSemantics::IsGpuRawBufferMethodCpuCompatible(mName))
-                    || (recvHk == GpuHandleKind::Constant && (mName == "load" || mName == "valid"));
+                    || (recvHk == GpuHandleKind::Constant && (mName == "load" || mName == "loadUniform" || mName == "valid"));
                 if(!isCpuHandleMethod){
                     if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, mName); recvInfo && recvInfo->isShaderOnly)
                         return false;
@@ -2123,7 +2467,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
     };
 
     auto stmtCpuOk = [&](const auto& self, const Stmt& s)noexcept -> b8{
-        if(s.isGroupShared || s.loopHint != LoopHintKind::None || s.branchHint != BranchHintKind::None || s.kind == StmtKind::Discard || s.kind == StmtKind::GpuFor)
+        if(s.isGroupShared || s.kind == StmtKind::Discard || s.kind == StmtKind::GpuFor)
             return false;
         if(s.varType && !typeRefCpuOk(typeRefCpuOk, *s.varType, 0u))
             return false;

@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_mesh/skinning/gpu/local_bounds_cs.adhd>
 #include <impl/ecs_mesh/skinning/graph_dispatch_plan.adhd>
 #include <impl/ecs_mesh/skinning/runtime_instance.adhd>
 #include <impl/ecs_mesh/skinning/timing_names.adhd>
@@ -41,8 +42,7 @@ class MeshSkinningLocalBoundsTask{
                 this.m_graphics.getDevice().getDescriptorHeap().bindCompute(commands, pipeline.value());
                 boundPipeline = plan.localBoundsPipeline;
             }
-            const MeshletBoundsPushConstants push = MakeMeshletBoundsPushConstants(plan.meshletCount, plan.bindlessResourceSlots);
-            commands.setPushConstants(push);
+            commands.setPushConstants(GpuPackParams(SkinningLocalBoundsPipeline, plan.meshletCount, plan.bindlessResourceSlots));
             commands.dispatch(1u, 1u, 1u);
         }
         return true;

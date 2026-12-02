@@ -304,19 +304,19 @@ void VerifyPaintEffects_IsolatedEffectLayerAndBlur(mut PaintEffectsTests self){
     EXPECT_EQ(compositeCmd.effectOffset, 0u);
     EXPECT_EQ(compositeCmd.blendMode, PaintBlendMode::Screen);
 
-    NwbUiPushConstants a;
-    NwbUiPushConstants b;
-    AssignGpuPaintMaterialPushConstants(PaintMaterial::Gradient, s_ShaderUiInvalidHeapSlot, 0u, 0u, 3u, 64u, 128u, a);
+    GpuPaintParams a;
+    GpuPaintParams b;
+    AssignGpuPaintMaterialParams(PaintMaterial::Gradient, s_ShaderUiInvalidHeapSlot, 0u, 0u, 3u, 64u, 128u, a);
     b = a;
-    EXPECT_TRUE(SameGpuPaintPushConstants(a, b));
+    EXPECT_TRUE(SameGpuPaintParams(a, b));
     b.effectBufferSlot = 4u;
-    EXPECT_FALSE(SameGpuPaintPushConstants(a, b));
+    EXPECT_FALSE(SameGpuPaintParams(a, b));
     b = a;
     b.effectOffset = 96u;
-    EXPECT_FALSE(SameGpuPaintPushConstants(a, b));
+    EXPECT_FALSE(SameGpuPaintParams(a, b));
     b = a;
     b.clipMaskOffset = 256u;
-    EXPECT_FALSE(SameGpuPaintPushConstants(a, b));
+    EXPECT_FALSE(SameGpuPaintParams(a, b));
 
     DrawSnapshotFaultFixture fault;
     const DrawCommand savedCmd = fault.command(snapshot, 0u);

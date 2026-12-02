@@ -141,6 +141,77 @@ void VerifyGpuResourceGraphRegistryRwTexture2DArray(){
 
 NWB_ADHD_GTEST(EcsGraphics, GpuResourceGraphRegistryRWTexture2DArrayAndTaskCompile, VerifyGpuResourceGraphRegistryRwTexture2DArray)
 
+Expected<GpuTaskId> TryAddWave5GraphicsTaskForCompilation(
+    mut GpuTaskGraph graph,
+    in GpuResourceGraphRegistry registry,
+    in GpuResourceBindings<1> bindings,
+    mut GraphicsRuntime graphics,
+    mut GpuGraphicsPipelineCache pipelineCache
+){
+    GpuTaskDesc desc;
+    desc.identity = Name("unit.wave5.graphics");
+    return AddGpuGraphicsTask(graph, desc, registry, bindings, Span<GpuTaskResourceUse>(), graphics, pipelineCache, lambda(mut GpuGraphicsCommandContext ctx) -> void{
+        ctx.setStateKey(42u);
+        ctx.clearScissorRect();
+        ctx.clearVertexBuffers();
+        ctx.clearIndexBuffer();
+        ctx.resetSpillCursor();
+    });
+}
+
+void VerifyGpuWave5RuntimeSurface(){
+    EXPECT_TRUE(IsGpuUintTextureElement<u32>());
+    EXPECT_TRUE(IsGpuUintTextureElement<u32x2u>());
+    EXPECT_TRUE(IsGpuUintTextureElement<u32x4>());
+    EXPECT_FALSE(IsGpuUintTextureElement<f32>());
+    EXPECT_FALSE(IsGpuUintTextureElement<f32x4>());
+
+    const GpuOwnedBuffer<GpuRawBuffer> defaultOwnedBuf = GpuOwnedBuffer<GpuRawBuffer>();
+    const GpuOwnedTexture<GpuTextureCube<f32x4>> defaultOwnedTex = GpuOwnedTexture<GpuTextureCube<f32x4>>();
+    const GpuOwnedSampler<GpuSampler> defaultOwnedSampler = GpuOwnedSampler<GpuSampler>();
+    EXPECT_FALSE(defaultOwnedBuf.valid());
+    EXPECT_FALSE(defaultOwnedTex.valid());
+    EXPECT_FALSE(defaultOwnedSampler.valid());
+
+    GpuResourceGraphRegistry registry;
+    GpuGraphResourceId rwTex3dId;
+    rwTex3dId.index = 9u;
+    rwTex3dId.generation = 1u;
+    GpuGraphResourceId cubeId;
+    cubeId.index = 10u;
+    cubeId.generation = 2u;
+    GpuGraphResourceId texArrU32Id;
+    texArrU32Id.index = 11u;
+    texArrU32Id.generation = 3u;
+
+    const GpuRWTexture3D<f32x4> rwTex3d(20u);
+    const GpuTextureCube<f32x4> cubeTex(21u);
+    const GpuTexture2DArray<u32> texArrU32(22u);
+    registry.registerHandle(rwTex3d, rwTex3dId);
+    registry.registerHandle(cubeTex, cubeId);
+    registry.registerHandle(texArrU32, texArrU32Id);
+
+    GpuResourceBindings<3> bindings;
+    bindings[0u].slot = rwTex3d.slot;
+    bindings[0u].kind = GpuResourceKind::RWTexture3D;
+    bindings[0u].access = GpuResourceAccess::ReadWrite;
+    bindings[1u].slot = cubeTex.slot;
+    bindings[1u].kind = GpuResourceKind::TextureCube;
+    bindings[1u].access = GpuResourceAccess::Read;
+    bindings[2u].slot = texArrU32.slot;
+    bindings[2u].kind = GpuResourceKind::Texture2DArray;
+    bindings[2u].access = GpuResourceAccess::Read;
+
+    Vector<GpuTaskResourceUse> uses;
+    ASSERT_TRUE(registry.collectTaskResourceUses(bindings, uses));
+    ASSERT_EQ(uses.size(), 3u);
+    EXPECT_EQ(uses[0u].requiredState, ResourceStates::UnorderedAccess);
+    EXPECT_EQ(uses[1u].requiredState, ResourceStates::ShaderResource);
+    EXPECT_EQ(uses[2u].requiredState, ResourceStates::ShaderResource);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, GpuWave5RuntimeSurfaceAndGraphicsTaskCompile, VerifyGpuWave5RuntimeSurface)
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

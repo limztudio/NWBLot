@@ -125,6 +125,18 @@ struct GpuAccelStruct : GpuSlotHandle{
 };
 
 
+template<typename T>
+[[nodiscard]] constexpr b8 IsGpuUintTextureElement()noexcept{
+    using BaseT = std::remove_cv_t<T>;
+    if constexpr(std::is_same_v<BaseT, u32>)
+        return true;
+    else if constexpr(requires(const BaseT& v){ v.x; })
+        return std::is_same_v<std::remove_cv_t<decltype(BaseT::x)>, u32>;
+    else
+        return false;
+}
+
+
 namespace GpuResourceKind{
     enum Enum : u8{
         Buffer,

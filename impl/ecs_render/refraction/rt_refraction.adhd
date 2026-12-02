@@ -111,13 +111,14 @@ b8 RefractionRenderer::prepareRefractionResources(){
     )
         return false;
 
-    if(this.m_diagnosticsEnabled && !this.m_statistics.prepareResources())
+    const b8 diagnosticsEnabled = this.diagnosticsEnabled();
+    if(diagnosticsEnabled && !this.m_statistics.prepareResources())
         return false;
     const b8 csg = this.m_system.m_lightSpaceShadow.m_csg.snapshot.hasCsg;
     mut RtRefractionState state = this.m_system.m_rayTracingState.m_refraction;
     const usize csgIndex = SelectRefractionVariantIndex(csg);
     for(usize dense = 0u; dense < s_RefractionDiagnosticDensityVariantCount; ++dense){
-        if(!EnsureRefractionProgram(this.m_system.m_shaderSystem, device, state.m_refractionBindingLayout, false, this.m_diagnosticsEnabled, csg, dense != 0u, state.screenPrograms[dense]))
+        if(!EnsureRefractionProgram(this.m_system.m_shaderSystem, device, state.m_refractionBindingLayout, false, diagnosticsEnabled, csg, dense != 0u, state.screenPrograms[dense]))
             return false;
     }
     const b8 hardwareReady = CanEnableRefractionHardwareTracing(
@@ -136,7 +137,7 @@ b8 RefractionRenderer::prepareRefractionResources(){
         if(materials.ensureRayTraceMaterialContextSlotsHeapHandle()){
             b8 prepared = true;
             for(usize dense = 0u; dense < s_RefractionDiagnosticDensityVariantCount; ++dense){
-                if(this.m_diagnosticsEnabled)
+                if(diagnosticsEnabled)
                     prepared = EnsureRefractionProgram(this.m_system.m_shaderSystem, device, state.m_refractionBindingLayout, true, true, csg, dense != 0u, state.diagnosticPrograms[csgIndex][dense]);
                 else
                     prepared = EnsureRefractionProgram(this.m_system.m_shaderSystem, device, state.m_refractionBindingLayout, true, false, csg, dense != 0u, state.hardwarePrograms[csgIndex][dense]);
@@ -164,11 +165,12 @@ RayTracingRefractionGraphResources RefractionRenderer::snapshotRefractionGraphRe
     resources.usesHardwareTrace = refractionState.m_refractionUseHardwareTrace;
     const b8 csg = this.m_system.m_lightSpaceShadow.m_csg.snapshot.hasCsg;
     const usize csgVariantIndex = SelectRefractionVariantIndex(csg);
+    const b8 diagnosticsEnabled = this.diagnosticsEnabled();
     if(!resources.usesHardwareTrace){
         resources.pipeline = resources.screenFallbackPipeline;
         resources.densePipeline = resources.denseScreenFallbackPipeline;
     }
-    else if(this.m_diagnosticsEnabled){
+    else if(diagnosticsEnabled){
         resources.pipeline = refractionState.diagnosticPrograms[csgVariantIndex][0u].pipeline;
         resources.densePipeline = refractionState.diagnosticPrograms[csgVariantIndex][1u].pipeline;
     }
@@ -176,7 +178,7 @@ RayTracingRefractionGraphResources RefractionRenderer::snapshotRefractionGraphRe
         resources.pipeline = refractionState.hardwarePrograms[csgVariantIndex][0u].pipeline;
         resources.densePipeline = refractionState.hardwarePrograms[csgVariantIndex][1u].pipeline;
     }
-    if(this.m_diagnosticsEnabled){
+    if(diagnosticsEnabled){
         const RefractionStatistics metadata = MakeRefractionSnapshotMetadata(
             frameIndex,
             this.m_system.m_graphics.getFrameIndex(),

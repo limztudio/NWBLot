@@ -21,6 +21,14 @@ b8 HasCompleteMeshRawBoundsBuffer(in b8 heapInitialized, in u64 bufferByteSize, 
     return heapInitialized && requiredBytes != 0u && bufferByteSize >= requiredBytes && canHaveRawViews;
 }
 
+b8 GeometryHeapHandlesEmpty(in Array<GpuDescriptorHandle, s_MeshInstanceGeometrySlotCount> geometryHeapHandles){
+    for(in GpuDescriptorHandle handle : geometryHeapHandles){
+        if(handle.valid())
+            return false;
+    }
+    return true;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -135,8 +143,7 @@ b8 RendererMeshSystem::createMeshGeometryHeapHandles(mut MeshResources mesh){
         return false;
     }
 
-    for(usize slot = 0u; slot < mesh.geometryHeapHandles.size(); ++slot)
-        assert(!mesh.geometryHeapHandles[slot].valid());
+    assert(GeometryHeapHandlesEmpty(mesh.geometryHeapHandles));
 
     Array<GpuDescriptorHandle, s_MeshInstanceGeometrySlotCount> acquired;
     GpuDescriptorRetirementGuard retireAcquired(heap, acquired);

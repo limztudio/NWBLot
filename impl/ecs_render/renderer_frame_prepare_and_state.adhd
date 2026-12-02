@@ -182,7 +182,7 @@ b8 RendererFramePipeline::validateResources(in u32 width, in u32 height, in u32 
         this.commitFrameTargets(createdTargetsResult.value());
         targetsReady = this.m_deferredSystem.createDeferredLightingPipeline()
             && this.m_deferredSystem.createDeferredCompositePipeline()
-            && this.m_deferredSystem.createDeferredDebugLinePipelines(this.m_frameTargets.compositeDebugFramebuffer.deref(), this.m_frameTargets.compositeFramebuffer.deref())
+            && (!CanEnableDebugRuntime() || this.m_deferredSystem.createDeferredDebugLinePipelines(this.m_frameTargets.compositeDebugFramebuffer.deref(), this.m_frameTargets.compositeFramebuffer.deref()))
         ;
         if(!targetsReady)
             this.resetFrameTargets();
@@ -405,6 +405,10 @@ void RendererFramePipeline::setInstanceTransformPatchContributor(in Optional<mut
 }
 
 void RendererFramePipeline::setDebugLineProvider(in Optional<mut IDebugLineProvider> provider){
+    if(!CanEnableDebugRuntime()){
+        this.m_debugLineProvider.reset();
+        return;
+    }
     this.m_debugLineProvider = provider;
 }
 

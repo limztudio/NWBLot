@@ -370,6 +370,7 @@ b8 BackendContext::createVulkanSwapChain(Alloc::ScratchArena& scratchArena){
     m_swapChainIndex = Limit<u32>::s_Max;
     m_swapChainState.swapChainReadbackAvailable = swapChainReadbackAvailable;
 
+#if !defined(NWB_FINAL)
     if(m_deviceParams.enableDebugRuntime){
         auto ss = VulkanDetail::ScratchStringStream(s_FileOpenWrite, scratchArena);
         ss << "Vulkan GPU debug: swap chain"
@@ -389,6 +390,7 @@ b8 BackendContext::createVulkanSwapChain(Alloc::ScratchArena& scratchArena){
         ;
         NWB_LOGGER_ESSENTIAL_INFO(ConvertString(ss.str()));
     }
+#endif
 
     return true;
 }

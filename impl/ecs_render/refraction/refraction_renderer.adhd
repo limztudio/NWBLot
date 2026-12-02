@@ -20,7 +20,8 @@ class RefractionRenderer : NoCopy{
         this.m_statistics = RefractionStatisticsReadback(graphics);
     }
 
-    public void setRefractionDiagnosticsEnabled(in b8 enabled){ this.m_diagnosticsEnabled = enabled; }
+    private b8 diagnosticsEnabled()const{ return CanEnableDebugRuntime() && this.m_diagnosticsEnabled; }
+    public void setRefractionDiagnosticsEnabled(in b8 enabled){ this.m_diagnosticsEnabled = CanEnableDebugRuntime() && enabled; }
     public void pollRefractionStatistics(){ this.m_statistics.pollCompleted(); }
     public Expected<RefractionStatistics> tryGetLatestRefractionStatistics()const{ return this.m_statistics.latestStatistics(); }
     public void invalidateResources(){ this.m_statistics.invalidateResources(); }

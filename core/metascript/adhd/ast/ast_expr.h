@@ -215,6 +215,7 @@ struct Expr{
     b8 isBuiltinCall = false;
     b8 isUserCallableCall = false;
     b8 isBuiltinConstant = false;
+    b8 isNamespaceScopedSymbol = false;
     b8 isStringSubstr = false;
     b8 isStringByteRead = false;
     b8 isStringByteConstRef = false;
@@ -242,6 +243,10 @@ struct Expr{
             DrawVariant,
             DrawIndexed,
             DrawIndexedVariant,
+            DrawIndirect,
+            DrawIndirectVariant,
+            DrawIndexedIndirect,
+            DrawIndexedIndirectVariant,
             DispatchMesh,
             DispatchMeshVariant,
             PackParams,

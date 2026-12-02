@@ -6,11 +6,14 @@
 #include <tests/common/ecs_test_world.adhd>
 #include <tests/common/value_storage.adhd>
 #include <impl/ecs_mesh/system.adhd>
+#include <impl/ecs_render/deferred/presentation_settings.adhd>
 #include <impl/ecs_render/deferred/scene_shading_upload_tracker.adhd>
 #include <impl/ecs_render/mesh/runtime_mesh_pruning.adhd>
 #include <impl/ecs_render/reflection/feedback.adhd>
 #include <impl/ecs_render/reflection/feedback_resources.adhd>
+#include <impl/ecs_render/reflection/frame_parameters.adhd>
 #include <impl/ecs_render/reflection/history.adhd>
+#include <impl/ecs_render/reflection/reflection_graph_tasks.adhd>
 #include <impl/ecs_render/reflection/reflection_system.adhd>
 #include <impl/ecs_render/reflection/settings.adhd>
 #include <impl/ecs_render/reflection/statistics_readback.adhd>
@@ -1401,6 +1404,43 @@ void VerifyShadowMaterialContextPolicy_RejectedAndCrossRouteUploadsDoNotAdmitSta
     EXPECT_TRUE(policy.softwareSnapshotAccepted(false, true, true, 22u, 22u, 2u, 2u));
 }
 
+void VerifyFinalConfiguration_DebugViewsDiagnosticsAndDebugLinesFollowBuildConfig(){
+    ReflectionSettings debugViewSettings = ReflectionSettings();
+    debugViewSettings.debugView = ReflectionDebugView::TraceSource;
+    ReflectionSettings diagnosticSettings = ReflectionSettings();
+    diagnosticSettings.diagnosticsEnabled = true;
+
+    ReflectionFrameParameters outParams;
+    PopulateReflectionFrameSettingsParameters(diagnosticSettings, outParams);
+
+    ReflectionCompositeInputs compositeInputs = MakeReflectionCompositeInputs(10u, 20u, ReflectionDebugView::TraceSource);
+    const DeferredCompositePushConstants pushConstants = ResolveDeferredCompositePushConstants(1u, false, compositeInputs);
+
+    GpuDebugLineCollector collector;
+    collector.reserve(cast<usize>(2u), cast<usize>(2u));
+    collector.pushDepthTestedLine(Float4(0.0f, 0.0f, 0.0f, 0.0f), Float4(1.0f, 0.0f, 0.0f, 0.0f), Float4(1.0f, 1.0f, 1.0f, 1.0f));
+    collector.pushOverlayLine(Float4(0.0f, 0.0f, 0.0f, 0.0f), Float4(0.0f, 1.0f, 0.0f, 0.0f), Float4(1.0f, 1.0f, 1.0f, 1.0f));
+
+    if(CanEnableDebugRuntime()){
+        EXPECT_TRUE(ValidateReflectionSettings(debugViewSettings));
+        EXPECT_TRUE(ValidateReflectionSettings(diagnosticSettings));
+        EXPECT_EQ(outParams.diagnosticsEnabled, 1u);
+        EXPECT_EQ(pushConstants.reflectionDebugView, cast<u32>(ReflectionDebugView::TraceSource));
+        EXPECT_FALSE(collector.empty());
+        EXPECT_EQ(collector.depthTestedVertices().size(), 2u);
+        EXPECT_EQ(collector.overlayVertices().size(), 2u);
+    }
+    else{
+        EXPECT_FALSE(ValidateReflectionSettings(debugViewSettings));
+        EXPECT_FALSE(ValidateReflectionSettings(diagnosticSettings));
+        EXPECT_EQ(outParams.diagnosticsEnabled, 0u);
+        EXPECT_EQ(pushConstants.reflectionDebugView, 0u);
+        EXPECT_TRUE(collector.empty());
+        EXPECT_EQ(collector.depthTestedVertices().size(), 0u);
+        EXPECT_EQ(collector.overlayVertices().size(), 0u);
+    }
+}
+
 NWB_ADHD_GTEST(ReflectionFeedback, ExtentAccountsForTwoSurfaceClassesAndPartialTiles, VerifyReflectionFeedback_ExtentAccountsForTwoSurfaceClassesAndPartialTiles)
 
 NWB_ADHD_GTEST(ReflectionFeedback, SpeculativePlansAndRejectedWriterDoNotAdvanceCadence, VerifyReflectionFeedback_SpeculativePlansAndRejectedWriterDoNotAdvanceCadence)
@@ -1510,6 +1550,8 @@ NWB_ADHD_GTEST(RuntimeMeshPruning, RequestedIdentitiesKeepFullNameAndVersionAcro
 NWB_ADHD_GTEST(SceneShadingUploads, EmptyLightTransitionInvalidatesThePreviousLightMirror, VerifySceneShadingUploads_EmptyLightTransitionInvalidatesThePreviousLightMirror)
 
 NWB_ADHD_GTEST(ShadowMaterialContextPolicy, RejectedAndCrossRouteUploadsDoNotAdmitStaleCache, VerifyShadowMaterialContextPolicy_RejectedAndCrossRouteUploadsDoNotAdmitStaleCache)
+
+NWB_ADHD_GTEST(FinalConfiguration, DebugViewsDiagnosticsAndDebugLinesFollowBuildConfig, VerifyFinalConfiguration_DebugViewsDiagnosticsAndDebugLinesFollowBuildConfig)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

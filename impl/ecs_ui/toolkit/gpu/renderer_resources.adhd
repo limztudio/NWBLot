@@ -4,7 +4,7 @@
 
 #include <impl/ecs_ui/toolkit/gpu/renderer_internal.adhd>
 #include <impl/ecs_ui/toolkit/gpu/output_pipeline.adhd>
-#include <impl/ecs_ui/toolkit/gpu/shader_ids.adhd>
+#include <impl/ecs_ui/toolkit/gpu/paint_pipeline.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -92,8 +92,8 @@ b8 GpuRendererState::createResources(){
     GpuVersion<GpuSharedResources> resources = resourcesResult.value();
     if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<UiSubsystem>())
         return false;
-    if(!this.loadShader<VertexShader>(s_VsShader, s_GpuVertexShaderName, resources.deref().m_vertexShader)
-        || !this.loadShader<PixelShader>(s_PsShader, s_GpuPixelShaderName, resources.deref().m_pixelShader)
+    if(!this.loadShader<VertexShader>(AssetRef<VertexShader>(GpuShaderId(UiPaintPipeline, "vertex")), s_GpuVertexShaderName, resources.deref().m_vertexShader)
+        || !this.loadShader<PixelShader>(AssetRef<PixelShader>(GpuShaderId(UiPaintPipeline, "fragment")), s_GpuPixelShaderName, resources.deref().m_pixelShader)
         || !this.loadShader<VertexShader>(AssetRef<VertexShader>(GpuShaderId(UiOutputPipeline, "vertex")), s_GpuOutputVertexShaderName, resources.deref().m_outputVertexShader)
         || !this.loadShader<PixelShader>(AssetRef<PixelShader>(GpuShaderId(UiOutputPipeline, "fragment")), s_GpuOutputPixelShaderName, resources.deref().m_outputPixelShader))
         return false;
@@ -109,7 +109,7 @@ b8 GpuRendererState::createResources(){
     if(!inputLayoutResult.has_value())
         return false;
     BindingLayoutDesc paintLayout;
-    paintLayout.setVisibility(ShaderTypeMask::AllGraphics).addItem(BindingLayoutItemPushConstants(0u, size_of<NwbUiPushConstants>()));
+    paintLayout.setVisibility(ShaderTypeMask::AllGraphics).addItem(BindingLayoutItemPushConstants(0u, GpuParamsByteSize(UiPaintPipeline)));
     auto layoutResult = device.createBindingLayout(paintLayout);
     if(layoutResult.has_value())
         resources.deref().m_layout = layoutResult.value();

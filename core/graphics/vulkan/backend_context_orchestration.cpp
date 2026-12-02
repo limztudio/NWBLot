@@ -35,9 +35,16 @@ b8 BackendContext::createInstance(){
     }
     initDefaultExtensions();
 
+#if !defined(NWB_FINAL)
     if(m_deviceParams.enableDebugRuntime){
         m_enabledExtensions.layers.emplace(VulkanDetail::s_ValidationLayerName, m_arena);
     }
+#else
+    if(m_deviceParams.enableDebugRuntime){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GPU debug runtime cannot be enabled in final builds."));
+        return false;
+    }
+#endif
 
     Alloc::ScratchArena scratchArena(VulkanArenaScope::s_InstanceCreateArena, s_DeviceSetupScratchArenaBytes);
     return createVulkanInstance(scratchArena);
@@ -49,8 +56,10 @@ b8 BackendContext::createDevice(){
         return false;
     }
 
+#if !defined(NWB_FINAL)
     if(m_deviceParams.enableDebugRuntime)
         installDebugMessenger();
+#endif
 
     m_maxFramesInFlight = m_deviceParams.maxFramesInFlight;
     if(m_maxFramesInFlight == 0){

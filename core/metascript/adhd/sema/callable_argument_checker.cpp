@@ -89,8 +89,10 @@ b8 CallableArgumentChecker::checkBuiltinVisitor(
         m_checker.reportError(errors, arg.span, "visitor must have a known callable signature");
         return false;
     }
-    if(directFunction)
+    if(directFunction){
+        arg.isNamespaceScopedSymbol = true;
         arg.resolvedCppNamespace = function->cppNamespace;
+    }
     const usize expectedCount = readsKeyValue ? 2u : 1u;
     const usize actualCount = lambda ? lambda->lambdaParams.size() : (callableType ? callableType->funcParams.size() : function->params.size());
     if(actualCount != expectedCount){

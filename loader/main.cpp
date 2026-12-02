@@ -43,7 +43,9 @@ using namespace NWB::LoaderDetail;
 using CrashArena = NWB::Core::Alloc::PersistentArena;
 
 struct LoaderRuntimeFlags{
+#if !defined(NWB_FINAL)
     b8 enableGpuDebug = false;
+#endif
     b8 forceSdrOutput = false;
     b8 disableHardwareRayTracing = false;
     b8 useStandaloneLogger = false;
@@ -170,6 +172,7 @@ b8 ApplyGraphicsOptions(NWB::Core::GraphicsRuntime& graphics, const LoaderRuntim
         NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: forcing SDR presentation"));
     }
 
+#if !defined(NWB_FINAL)
     if(flags.enableGpuDebug){
         if(!graphics.setDebugRuntimeEnabled(true)){
             NWB_LOGGER_FATAL(FOUNDATION_TEXT("Loader: GPU debug runtime must be enabled before graphics initialization"));
@@ -177,6 +180,7 @@ b8 ApplyGraphicsOptions(NWB::Core::GraphicsRuntime& graphics, const LoaderRuntim
         }
         NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: GPU debug validation enabled"));
     }
+#endif
 
     return true;
 }
@@ -340,15 +344,22 @@ int RunLoader(NWB::Core::Alloc::ScratchArena& scratchArena, const LoaderOptions&
     const auto setCrashMetadata = [](const AStringView key, const AStringView value) -> b8{
         return NWB::Core::Crash::SetCrashMetadata(key, value);
     };
+#if !defined(NWB_FINAL)
+    const b8 enableGpuDebug = options.flags.enableGpuDebug;
+#else
+    const b8 enableGpuDebug = false;
+#endif
+    const auto configureAndRunProject = [&](NWB::Log::Client* const logClient) -> int{
+        ConfigureCrashReporting(crashReportingInstalled, options.flags.useStandaloneLogger, logAddressView, crashTokenView, enableGpuDebug, setUploadDestination, setCrashMetadata);
+        return RunProjectRuntime(scratchArena, options, nativeInstance, logClient);
+    };
     if(options.flags.useStandaloneLogger){
         NWB::Log::ClientStandalone logger;
         if(!logger.init())
             return s_LoaderExitFailure;
         NWB::Core::Common::LoggerRegistrationGuard loggerRegistrationGuard(logger);
         NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: using standalone log output"));
-        ConfigureCrashReporting(crashReportingInstalled, options.flags.useStandaloneLogger, logAddressView, crashTokenView, options.flags.enableGpuDebug, setUploadDestination, setCrashMetadata);
-
-        return RunProjectRuntime(scratchArena, options, nativeInstance, nullptr);
+        return configureAndRunProject(nullptr);
     }
 
     NWB::Log::Client logger;
@@ -356,9 +367,7 @@ int RunLoader(NWB::Core::Alloc::ScratchArena& scratchArena, const LoaderOptions&
         return s_LoaderExitFailure;
     NWB::Core::Common::LoggerRegistrationGuard loggerRegistrationGuard(logger);
     NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: connected to log server '{}'"), ConvertString(options.logAddress));
-    ConfigureCrashReporting(crashReportingInstalled, options.flags.useStandaloneLogger, logAddressView, crashTokenView, options.flags.enableGpuDebug, setUploadDestination, setCrashMetadata);
-
-    return RunProjectRuntime(scratchArena, options, nativeInstance, &logger);
+    return configureAndRunProject(&logger);
 }
 
 template<typename CharT>

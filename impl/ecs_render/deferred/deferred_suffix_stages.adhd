@@ -145,7 +145,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     result.compositeTask = compositeTaskResult.value();
 
     GpuTaskId prePresentCompositeTask = result.compositeTask;
-    if(this.m_debugLineProvider.has_value() && this.m_debugLineProvider.value().hasDebugLines()){
+    if(CanEnableDebugRuntime() && this.m_debugLineProvider.has_value() && this.m_debugLineProvider.value().hasDebugLines()){
         const auto debugLinesTaskResult = this.m_deferredSystem.declareDeferredDebugLinesTasks(
             this.m_graph,
             inputs.targets,

@@ -54,7 +54,7 @@ void NwbMeshEntrypointCompute<TBuilder : INwbMeshVertexBuilder>(in TBuilder buil
 
     NwbMeshBuildMeshletPositions(meshlet, decodeInfo, instance, groupThreadID.x);
 
-    const u32 localVertexCount = Min(NwbMeshletVertexCount(meshlet), s_MeshShaderMaxVertices);
+    const u32 localVertexCount = Min(NwbMeshletVertexCount(meshlet), s_MeshMaxMeshletVertices);
 #if NWB_MESH_EMULATION_INDEXED_OUTPUT
     RWStructuredBuffer<NwbMeshGeneratedVertex, Std430DataLayout> generatedOutputVertices = NwbMeshGeneratedVertices();
 #endif
@@ -116,8 +116,8 @@ void NwbMeshEntrypointMesh<TBuilder : INwbMeshVertexBuilder>(
     in TBuilder builder,
     in u32x3u groupThreadID,
     in u32x3u groupID,
-    out OutputVertices<NwbMeshRasterVertex, s_MeshShaderMaxVertices> vertices,
-    out OutputIndices<u32x3u, s_MeshShaderMaxTriangles> triangles
+    out OutputVertices<NwbMeshRasterVertex, s_MeshMaxMeshletVertices> vertices,
+    out OutputIndices<u32x3u, s_MeshMaxMeshletTriangles> triangles
 ){
     const u32 meshletIndex = groupID.x;
     if(meshletIndex >= NwbMeshletCount()){
@@ -147,8 +147,8 @@ void NwbMeshEntrypointMesh<TBuilder : INwbMeshVertexBuilder>(
     NwbMeshSetMeshletRasterFlags(0u, groupThreadIndex);
 #endif
 
-    const u32 vertexCount = Min(NwbMeshletVertexCount(meshlet), s_MeshShaderMaxVertices);
-    const u32 primitiveCount = Min(NwbMeshletPrimitiveCount(meshlet), s_MeshShaderMaxTriangles);
+    const u32 vertexCount = Min(NwbMeshletVertexCount(meshlet), s_MeshMaxMeshletVertices);
+    const u32 primitiveCount = Min(NwbMeshletPrimitiveCount(meshlet), s_MeshMaxMeshletTriangles);
     NwbMeshBuildMeshletPositions(meshlet, decodeInfo, instance, groupThreadIndex);
 
     SetMeshOutputCounts(vertexCount, primitiveCount);

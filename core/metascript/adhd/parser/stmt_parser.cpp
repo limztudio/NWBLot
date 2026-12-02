@@ -604,55 +604,75 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
     if(!m_cursor.expect(TokenType::Comma, "expected ',' after command list expression in 'gpu_for'"))
         return nullptr;
 
-    TypeRef* indexType = m_typeParser.parseType(false, true);
-    if(!indexType)
-        return nullptr;
-
-    if(!m_cursor.check(TokenType::Identifier)){
-        m_cursor.errorExpected("expected loop variable name in 'gpu_for'");
-        return nullptr;
-    }
-    const MStringView indexName = m_cursor.current().text;
-    m_cursor.advance();
-
-    if(!m_cursor.expect(TokenType::Equal, "expected '=' to initialize 'gpu_for' index variable"))
-        return nullptr;
-
-    Expr* initExpr = m_exprParser.parseExpression();
-    if(!initExpr)
-        return nullptr;
-
-    if(!m_cursor.expect(TokenType::Semicolon, "expected ';' after 'gpu_for' initializer"))
-        return nullptr;
-
-    Expr* condExpr = m_exprParser.parseExpression();
-    if(!condExpr)
-        return nullptr;
-
-    if(!m_cursor.expect(TokenType::Semicolon, "expected ';' after 'gpu_for' condition"))
-        return nullptr;
-
-    Expr* stepExpr = m_exprParser.parseExpression();
-    if(!stepExpr)
-        return nullptr;
-
-    if(!m_cursor.expect(TokenType::RightParen, "expected ')' after 'gpu_for' step expression"))
-        return nullptr;
-
-    Stmt* initStmt = AllocateAstNode<Stmt>(m_cursor.arena());
-    initStmt->kind = StmtKind::VarDecl;
-    initStmt->varType = indexType;
-    initStmt->name = indexName;
-    initStmt->expr = initExpr;
-    initStmt->span = span;
-
     Stmt* stmt = AllocateAstNode<Stmt>(m_cursor.arena());
     stmt->kind = StmtKind::GpuFor;
     stmt->span = span;
     stmt->gpuCommandExpr = cmdExpr;
-    stmt->initStmt = initStmt;
-    stmt->condition = condExpr;
-    stmt->stepExpr = stepExpr;
+
+    u8 dim = 0u;
+    while(true){
+        if(dim >= 3u){
+            m_cursor.errorExpected("'gpu_for' supports at most 3 loop axes (x, y, z)");
+            return nullptr;
+        }
+        TypeRef* indexType = m_typeParser.parseType(false, true);
+        if(!indexType)
+            return nullptr;
+
+        if(!m_cursor.check(TokenType::Identifier)){
+            m_cursor.errorExpected("expected loop variable name in 'gpu_for'");
+            return nullptr;
+        }
+        const MStringView indexName = m_cursor.current().text;
+        m_cursor.advance();
+
+        if(!m_cursor.expect(TokenType::Equal, "expected '=' to initialize 'gpu_for' index variable"))
+            return nullptr;
+
+        Expr* initExpr = m_exprParser.parseExpression();
+        if(!initExpr)
+            return nullptr;
+
+        if(!m_cursor.expect(TokenType::Semicolon, "expected ';' after 'gpu_for' initializer"))
+            return nullptr;
+
+        Expr* condExpr = m_exprParser.parseExpression();
+        if(!condExpr)
+            return nullptr;
+
+        if(!m_cursor.expect(TokenType::Semicolon, "expected ';' after 'gpu_for' condition"))
+            return nullptr;
+
+        Expr* stepExpr = m_exprParser.parseExpression();
+        if(!stepExpr)
+            return nullptr;
+
+        Stmt* initStmt = AllocateAstNode<Stmt>(m_cursor.arena());
+        initStmt->kind = StmtKind::VarDecl;
+        initStmt->varType = indexType;
+        initStmt->name = indexName;
+        initStmt->expr = initExpr;
+        initStmt->span = span;
+
+        stmt->gpuForInitStmts[dim] = initStmt;
+        stmt->gpuForConditions[dim] = condExpr;
+        stmt->gpuForStepExprs[dim] = stepExpr;
+        ++dim;
+
+        if(!m_cursor.match(TokenType::Comma))
+            break;
+    }
+
+    if(!m_cursor.expect(TokenType::RightParen, "expected ')' after 'gpu_for' loop axis"))
+        return nullptr;
+
+    if(!hasGpuNumThreads){
+        if(dim == 2u)
+            gpuNumThreads = Array<MStringView, 3u>{ "8", "8", "1" };
+        else if(dim == 3u)
+            gpuNumThreads = Array<MStringView, 3u>{ "4", "4", "4" };
+    }
+    stmt->gpuForDim = dim;
     stmt->gpuNumThreads = gpuNumThreads;
     stmt->hasGpuNumThreads = hasGpuNumThreads;
 

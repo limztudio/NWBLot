@@ -249,11 +249,13 @@ b8 SwapChainLifecycle::commitDestroy(SwapChainTransitionTicket&& ticket)noexcept
         m_context.m_windowSurface = VK_NULL_HANDLE;
     }
 
+#if !defined(NWB_FINAL)
     if(m_context.m_debugUtilsMessenger){
         if(m_context.m_instanceDispatch.vkDestroyDebugUtilsMessengerEXT)
             m_context.m_instanceDispatch.vkDestroyDebugUtilsMessengerEXT(m_context.m_vulkanInstance, m_context.m_debugUtilsMessenger, nullptr);
         m_context.m_debugUtilsMessenger = VK_NULL_HANDLE;
     }
+#endif
 
     if(m_context.m_vulkanInstance){
         m_context.m_instanceDispatch.vkDestroyInstance(m_context.m_vulkanInstance, nullptr);

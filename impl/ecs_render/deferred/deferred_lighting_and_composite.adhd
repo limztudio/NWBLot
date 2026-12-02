@@ -3,6 +3,8 @@
 
 
 #include <impl/ecs_render/deferred/gpu/binding_slots.adhd>
+#include <impl/ecs_render/deferred/gpu/composite_pipeline.adhd>
+#include <impl/ecs_render/deferred/gpu/debug_line_pipeline.adhd>
 #include <impl/assets_graphics/deferred_subsystem.adhd>
 #include <impl/ecs_render/caustic/caustic_light_selector.adhd>
 #include <impl/ecs_render/shared/renderer_scene_private.adhd>
@@ -133,7 +135,8 @@ static_assert(s_DeferredLightingGroupSize == s_ShaderDeferredLightingGroupSize);
 static_assert(s_DeferredCompositeGroupSize == s_ShaderDeferredCompositeGroupSize);
 static_assert(size_of<DeferredLightingPushConstants>() == size_of<u32>());
 static_assert(size_of<DeferredCompositePushConstants>() == size_of<u32>() * 5u);
-static_assert(size_of<DeferredPresentPushConstants>() == size_of<u32>() * 6u);
+static_assert(GpuParamsByteSize(DeferredCompositePipeline) == size_of<u32>() * 7u);
+static_assert(GpuParamsByteSize(DeferredDebugLinePipeline) == size_of<f32x4x4>() + size_of<u32>());
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -295,14 +298,16 @@ b8 RendererDeferredSystem::createDeferredCompositeResources(){
         return false;
     }
 
-    if(!EnsurePushConstantBindingLayout(device, sizeof(DeferredPresentPushConstants), ShaderTypeMask::Pixel, this.m_deferredState.m_presentBindingLayout)){
+    if(!EnsurePushConstantBindingLayout(device, GpuParamsByteSize(DeferredCompositePipeline), ShaderTypeMask::AllGraphics, this.m_deferredState.m_presentBindingLayout)){
         error("RendererSystem: failed to create deferred presentation binding layout");
         return false;
     }
 
-    if(!EnsurePushConstantBindingLayout(device, sizeof(DeferredDebugLinePushConstants), ShaderTypeMask::Vertex, this.m_deferredState.m_debugLineBindingLayout)){
-        error("RendererSystem: failed to create deferred debug-line binding layout");
-        return false;
+    if(CanEnableDebugRuntime()){
+        if(!EnsurePushConstantBindingLayout(device, GpuParamsByteSize(DeferredDebugLinePipeline), ShaderTypeMask::AllGraphics, this.m_deferredState.m_debugLineBindingLayout)){
+            error("RendererSystem: failed to create deferred debug-line binding layout");
+            return false;
+        }
     }
 
     if(!CreateClampSampler(false, device, this.m_deferredState.m_sampler)){
@@ -316,14 +321,16 @@ b8 RendererDeferredSystem::createDeferredCompositeResources(){
     if(!this.m_shaderSystem.loadDeferredCompositeVertexShader())
         return false;
 
-    if(!this.m_shaderSystem.loadShader<PixelShader, DeferredSubsystem>(s_CompositePsShader, s_ShaderArchiveDefaultVariant, s_DeferredPresentShaderDebugName, this.m_deferredState.m_presentPixelShader))
+    if(!this.m_shaderSystem.loadShader<PixelShader, DeferredSubsystem>(AssetRef<PixelShader>(GpuShaderId(DeferredCompositePipeline, "fragment")), s_ShaderArchiveDefaultVariant, s_DeferredPresentShaderDebugName, this.m_deferredState.m_presentPixelShader))
         return false;
 
-    if(!this.m_shaderSystem.loadShader<VertexShader, DeferredSubsystem>(s_DebugLineVsShader, s_ShaderArchiveDefaultVariant, s_DeferredDebugLineVertexShaderDebugName, this.m_deferredState.m_debugLineVertexShader))
-        return false;
+    if(CanEnableDebugRuntime()){
+        if(!this.m_shaderSystem.loadShader<VertexShader, DeferredSubsystem>(AssetRef<VertexShader>(GpuShaderId(DeferredDebugLinePipeline, "vertex")), s_ShaderArchiveDefaultVariant, s_DeferredDebugLineVertexShaderDebugName, this.m_deferredState.m_debugLineVertexShader))
+            return false;
 
-    if(!this.m_shaderSystem.loadShader<PixelShader, DeferredSubsystem>(s_DebugLinePsShader, s_ShaderArchiveDefaultVariant, s_DeferredDebugLinePixelShaderDebugName, this.m_deferredState.m_debugLinePixelShader))
-        return false;
+        if(!this.m_shaderSystem.loadShader<PixelShader, DeferredSubsystem>(AssetRef<PixelShader>(GpuShaderId(DeferredDebugLinePipeline, "fragment")), s_ShaderArchiveDefaultVariant, s_DeferredDebugLinePixelShaderDebugName, this.m_deferredState.m_debugLinePixelShader))
+            return false;
+    }
 
     return true;
 }
@@ -415,6 +422,8 @@ b8 CreateDeferredDebugLinePipelineVariant(
 }
 
 b8 RendererDeferredSystem::createDeferredDebugLinePipelines(mut Framebuffer debugFramebuffer, mut Framebuffer colorOnlyFramebuffer){
+    if(!CanEnableDebugRuntime())
+        return true;
     const FramebufferInfo debugFbInfo = FramebufferInfo(debugFramebuffer.getFramebufferInfo());
     const FramebufferInfo colorOnlyFbInfo = FramebufferInfo(colorOnlyFramebuffer.getFramebufferInfo());
     if(
@@ -457,6 +466,8 @@ b8 RendererDeferredSystem::createDeferredDebugLinePipelines(mut Framebuffer debu
 }
 
 b8 RendererDeferredSystem::ensureDeferredDebugLineVertexBuffer(in usize requiredVertices){
+    if(!CanEnableDebugRuntime())
+        return false;
     if(requiredVertices == 0u)
         return true;
     if(requiredVertices > usize.max / size_of<GpuDebugLineVertex>())
@@ -545,11 +556,20 @@ b8 RendererDeferredSystem::renderDeferredPresent(mut CommandList commandList, mu
 
     commandList.setGraphicsState(graphicsState);
     this.m_graphics.getDevice().getDescriptorHeap().bindGraphics(commandList, this.m_deferredState.m_presentPipeline.deref());
-    const DeferredPresentPushConstants pushConstants = ResolveDeferredPresentPushConstants(
-        targets.bindless.slotsBufferDescriptor.slot(),
-        this.m_graphics.isHDR10OutputActive(),
-        this.m_deferredState.m_presentationSettings,
-        SelectDeferredPresentOutputLayerSlot(outputLayerImage.valid(), outputLayerImage.slot(), s_ShaderDeferredInvalidHeapSlot)
+    u32 presentationMode = s_ShaderDeferredPresentationSdr;
+    if(this.m_graphics.isHDR10OutputActive())
+        presentationMode = s_ShaderDeferredPresentationHdr10;
+    in PresentationSettings settings = this.m_deferredState.m_presentationSettings;
+    const b8 hasOutputLayer = outputLayerImage.valid();
+    const auto pushConstants = GpuPackParams(
+        DeferredCompositePipeline,
+        GpuTexture2D<f32x4>(targets.bindless.slots.compositeColor),
+        GpuSampler(targets.bindless.slots.sampler),
+        presentationMode,
+        cast<u32>(settings.toneMap),
+        settings.exposure,
+        settings.shoulder,
+        GpuTexture2D<f32x4>(SelectDeferredPresentOutputLayerSlot(hasOutputLayer, outputLayerImage.slot(), s_ShaderDeferredInvalidHeapSlot))
     );
     commandList.setPushConstants(pushConstants);
 
@@ -566,7 +586,8 @@ void RecordDeferredDebugLineDraw(
     mut GraphicsPipeline pipeline,
     mut Framebuffer framebuffer,
     in ViewportState viewportState,
-    in DeferredDebugLinePushConstants pushConstants,
+    in MatrixSingle viewProj,
+    in u32 vertexBufferSlot,
     in u32 vertexCount,
     in u32 startVertexLocation
 ){
@@ -576,7 +597,7 @@ void RecordDeferredDebugLineDraw(
     graphicsState.setViewport(viewportState);
     commandList.setGraphicsState(graphicsState);
     heap.bindGraphics(commandList, pipeline);
-    commandList.setPushConstants(pushConstants);
+    commandList.setPushConstants(GpuPackParams(DeferredDebugLinePipeline, viewProj, GpuRawBuffer(vertexBufferSlot)));
 
     DrawArguments drawArgs;
     drawArgs.setVertexCount(vertexCount).setStartVertexLocation(startVertexLocation);
@@ -593,7 +614,8 @@ b8 ExecuteDeferredDebugLineRenderPass(
     in u32 overlayCount,
     in u32 overlayFirstVertex,
     in b8 withDepth,
-    in DeferredDebugLinePushConstants pushConstants
+    in MatrixSingle viewProj,
+    in u32 vertexBufferSlot
 ){
     RenderPassParameters renderPassParameters;
     renderPassParameters.colorAttachmentActions[0u].loadAction = RenderPassLoadAction::Load;
@@ -608,9 +630,9 @@ b8 ExecuteDeferredDebugLineRenderPass(
 
     ViewportState viewportState;
     viewportState.addViewportAndScissorRect(framebuffer.getFramebufferInfo().getViewport());
-    RecordDeferredDebugLineDraw(commandList, heap, primaryPipeline, framebuffer, viewportState, pushConstants, primaryCount, 0u);
+    RecordDeferredDebugLineDraw(commandList, heap, primaryPipeline, framebuffer, viewportState, viewProj, vertexBufferSlot, primaryCount, 0u);
     if(overlayCount > 0u)
-        RecordDeferredDebugLineDraw(commandList, heap, overlayPipeline, framebuffer, viewportState, pushConstants, overlayCount, overlayFirstVertex);
+        RecordDeferredDebugLineDraw(commandList, heap, overlayPipeline, framebuffer, viewportState, viewProj, vertexBufferSlot, overlayCount, overlayFirstVertex);
 
     commandList.endRenderPass();
     return !commandList.isRenderPassActive();
@@ -623,6 +645,8 @@ b8 RendererDeferredSystem::renderDeferredDebugLines(
     in u32 depthVertexCount,
     in u32 overlayVertexCount
 ){
+    if(!CanEnableDebugRuntime())
+        return true;
     if(depthVertexCount == 0u && overlayVertexCount == 0u)
         return true;
     assert(targets.compositeFramebuffer.valid());
@@ -632,9 +656,7 @@ b8 RendererDeferredSystem::renderDeferredDebugLines(
     assert(this.m_deferredState.m_debugLineOverlayColorOnlyPipeline.valid());
     assert(this.m_deferredState.m_debugLineVertexHeapHandle.valid());
 
-    DeferredDebugLinePushConstants pushConstants;
-    pushConstants.viewProj = f32x4x4(viewProj);
-    pushConstants.vertexBufferSlot = this.m_deferredState.m_debugLineVertexHeapHandle.slot();
+    const u32 vertexBufferSlot = this.m_deferredState.m_debugLineVertexHeapHandle.slot();
 
     mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
     if(depthVertexCount == 0u){
@@ -648,7 +670,8 @@ b8 RendererDeferredSystem::renderDeferredDebugLines(
             0u,
             0u,
             false,
-            pushConstants
+            viewProj,
+            vertexBufferSlot
         );
     }
     return ExecuteDeferredDebugLineRenderPass(
@@ -661,7 +684,8 @@ b8 RendererDeferredSystem::renderDeferredDebugLines(
         overlayVertexCount,
         depthVertexCount,
         true,
-        pushConstants
+        viewProj,
+        vertexBufferSlot
     );
 }
 
@@ -727,6 +751,8 @@ Expected<Optional<GpuTaskId>> RendererDeferredSystem::declareDeferredDebugLinesT
     in MatrixSingle viewProj,
     mut IDebugLineProvider provider
 ){
+    if(!CanEnableDebugRuntime())
+        return Optional<GpuTaskId>();
     this.m_deferredState.m_debugLineCollector.clear();
     provider.collectDebugLines(this.m_deferredState.m_debugLineCollector, viewProj);
     if(this.m_deferredState.m_debugLineCollector.empty())

@@ -36,11 +36,13 @@ void VulkanDeviceFeatureSetup::Initialize(VulkanContext& context, const DeviceDe
     context.rayTracingInvocationReorderFeatureEnabled = desc.rayTracingInvocationReorderFeatureEnabled;
     context.rayTracingInvocationReorderExtFeatureEnabled = desc.rayTracingInvocationReorderExtFeatureEnabled;
 
+#if !defined(NWB_FINAL)
     for(usize i = 0u; i < desc.numInstanceExtensions; ++i){
         const AStringView ext = desc.instanceExtensions[i];
         if(ext == VK_EXT_DEBUG_UTILS_EXTENSION_NAME)
             context.extensions.extDebugUtils = true;
     }
+#endif
 
     for(usize i = 0u; i < desc.numDeviceExtensions; ++i){
         const AStringView ext = desc.deviceExtensions[i];
@@ -128,10 +130,12 @@ void VulkanDeviceFeatureSetup::Initialize(VulkanContext& context, const DeviceDe
         context.coopVecFeatures.cooperativeVectorTraining = desc.cooperativeVectorTrainingFeatureEnabled ? VK_TRUE : VK_FALSE;
     }
 
+#if !defined(NWB_FINAL)
     if(context.extensions.extDebugUtils && (!context.instanceDispatch.vkCmdBeginDebugUtilsLabelEXT || !context.instanceDispatch.vkCmdEndDebugUtilsLabelEXT)){
         NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Debug utils marker entry points are unavailable."));
         context.extensions.extDebugUtils = false;
     }
+#endif
 
     if(context.extensions.nvDeviceDiagnosticCheckpoints && (!context.deviceDispatch.vkCmdSetCheckpointNV || !context.deviceDispatch.vkGetQueueCheckpointDataNV)){
         NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Device diagnostic checkpoint entry points are unavailable."));

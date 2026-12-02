@@ -89,7 +89,6 @@ extern class DeviceCreationParameters{
     b8 enableCrossFamilySameClassQueueRouting;
     Vector<String> requiredBackendDeviceExtensions;
     Vector<String> optionalBackendDeviceExtensions;
-    Vector<i32> ignoredValidationMessageIds;
     GpuDescriptorHeapAbi bindlessHeapAbi;
     Path pipelineCacheDirectory;
 };

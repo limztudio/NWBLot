@@ -28,6 +28,26 @@ namespace __hidden_adhd_type_infer{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] static MStringView ResolveGpuTextureGatherReturnTypeName(
+    const BuiltinReceiverMethodInfo& recvMethod,
+    const TypeRef* recvTypeRef,
+    const SymbolTable& symbols
+)noexcept{
+    if(!BuiltinTypeSemantics::IsGpuTextureGatherMethodName(recvMethod.methodName))
+        return recvMethod.returnTypeName;
+    if(recvTypeRef && !recvTypeRef->templateArgs.empty() && recvTypeRef->templateArgs[0].type){
+        const TypeRef* elemUnwrapped = symbols.unwrapTypeAlias(recvTypeRef->templateArgs[0].type);
+        const MStringView elemBase = elemUnwrapped ? symbols.resolveBaseTypeName(elemUnwrapped->name) : MStringView{};
+        const GpuTextureElementCategory::Enum elemCat = BuiltinTypeSemantics::ClassifyGpuTextureElement(elemBase);
+        if(elemCat == GpuTextureElementCategory::UInt)
+            return "u32x4";
+        if(elemCat == GpuTextureElementCategory::SInt)
+            return "i32x4";
+    }
+    return recvMethod.returnTypeName;
+}
+
+
 template<typename ArenaT>
 static TypeRef* SynthesizeBuiltinReturnTypeRef(
     ArenaT& arena,
@@ -292,6 +312,11 @@ MStringView TypeChecker::inferExprTypeNameFallbackSuffix(const ClassDecl* ownerC
                         const MStringView inferredBase = inferExprBaseType(ownerClass, method, *expr.lhs->lhs, scope, &recvTypeRef);
                         if(!inferredBase.empty() && recvTypeRef && !recvTypeRef->templateArgs.empty() && recvTypeRef->templateArgs[0].type)
                             return m_symbols.resolveBaseTypeName(recvTypeRef->templateArgs[0].type->name);
+                    }
+                    if(BuiltinTypeSemantics::IsGpuTextureGatherMethodName(recvMethod->methodName)){
+                        const TypeRef* recvTypeRef = nullptr;
+                        (void)inferExprBaseType(ownerClass, method, *expr.lhs->lhs, scope, &recvTypeRef);
+                        return __hidden_adhd_type_infer::ResolveGpuTextureGatherReturnTypeName(*recvMethod, recvTypeRef, m_symbols);
                     }
                     if(recvMethod->returnTypeName.empty() && !expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
                         return m_symbols.resolveBaseTypeName(expr.callTemplateArgs[0].type->name);
@@ -792,7 +817,8 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
                         return m_symbols.unwrapTypeAlias(recvTypeRef->templateArgs[0].type);
                     if(recvMethod->returnTypeName.empty() && !expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
                         return m_symbols.unwrapTypeAlias(expr.callTemplateArgs[0].type);
-                    return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, recvMethod->returnTypeName, recvMethod->returnTypeArgName, recvMethod->returnNestedTypeArgName, recvMethod->returnErrorTypeName, recvMethod->returnTypeArgRefMode);
+                    const MStringView effRetName = __hidden_adhd_type_infer::ResolveGpuTextureGatherReturnTypeName(*recvMethod, recvTypeRef, m_symbols);
+                    return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, effRetName, recvMethod->returnTypeArgName, recvMethod->returnNestedTypeArgName, recvMethod->returnErrorTypeName, recvMethod->returnTypeArgRefMode);
                 }
                 if(recvTypeRef && FindSpecialMethodSemantics(mName) == SpecialMethodKind::CheckedElementAccess){
                     const BuiltinGenericTypeInfo* container = FindBuiltinGenericType(lhsType);

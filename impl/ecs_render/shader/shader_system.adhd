@@ -6,6 +6,7 @@
 #include <impl/assets_graphics/deferred_subsystem.adhd>
 #include <impl/assets_graphics/components.adhd>
 #include <impl/assets_shader/loader.adhd>
+#include <impl/ecs_render/deferred/gpu/composite_pipeline.adhd>
 #include <impl/ecs_render/shader_ids.adhd>
 
 
@@ -93,7 +94,7 @@ class RendererShaderSystem : NoCopy{
 
     public b8 loadDeferredCompositeVertexShader(){
         return this.loadShader<VertexShader, DeferredSubsystem>(
-            s_CompositeVsShader,
+            AssetRef<VertexShader>(GpuShaderId(DeferredCompositePipeline, "vertex")),
             s_ShaderArchiveDefaultVariant,
             Name("ECSRender_DeferredCompositeVS"),
             this.m_deferredCompositeVertexShader

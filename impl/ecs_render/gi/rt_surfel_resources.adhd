@@ -119,7 +119,7 @@ b8 ShouldCaptureSurfelCountReadbackState(
     in b8 hasPendingReadbackToken,
     in u32 frameIndex
 ){
-    return hasSurfelWork && hasCounterBuffer && hasCounterReadbackBuffer && !hasPendingReadbackToken && IsSurfelCountReadbackDue(frameIndex);
+    return CanEnableDebugRuntime() && hasSurfelWork && hasCounterBuffer && hasCounterReadbackBuffer && !hasPendingReadbackToken && IsSurfelCountReadbackDue(frameIndex);
 }
 
 
@@ -517,7 +517,7 @@ b8 RendererRayTracingSystem::ensureSurfelResources(){
             ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name(s_SurfelResourcePoolSnapshot)), "RendererSystem: failed to create surfel pool snapshot buffer", false, false, this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotBuffer)
         || !EnsureSurfelBuffer(this.m_graphics, this.m_rayTracingState.surfelGi, MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(size_of<u32>(), cellCount), size_of<u32>(), false, false,
             ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name(s_SurfelResourceCellHeadSnapshot)), "RendererSystem: failed to create surfel cell-head snapshot buffer", false, false, this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotBuffer)
-        || !EnsureSurfelBuffer(this.m_graphics, this.m_rayTracingState.surfelGi, readbackDesc, "RendererSystem: failed to create surfel counter readback buffer", false, false, this.m_rayTracingState.surfelGi.m_surfelCounterReadback)
+        || (CanEnableDebugRuntime() && !EnsureSurfelBuffer(this.m_graphics, this.m_rayTracingState.surfelGi, readbackDesc, "RendererSystem: failed to create surfel counter readback buffer", false, false, this.m_rayTracingState.surfelGi.m_surfelCounterReadback))
         || !EnsureSurfelBuffer(this.m_graphics, this.m_rayTracingState.surfelGi, constantsDesc, "RendererSystem: failed to create surfel constant buffer", false, false, this.m_rayTracingState.surfelGi.m_surfelConstants)
     )
         return false;

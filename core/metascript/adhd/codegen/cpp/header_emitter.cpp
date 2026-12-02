@@ -1004,6 +1004,8 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     b8 hasFragmentStage = false;
     b8 hasMeshStage = false;
     b8 hasAmplificationStage = false;
+    b8 hasComputeStage = false;
+    const MethodDecl* computeStageMethod = nullptr;
 
     for(const MethodDecl* method : pipeline.methods){
         if(!method || method->access != AccessSpecifier::Public || method->isConstructor || method->isDestructor || method->isOperator || !method->hasBody)
@@ -1012,6 +1014,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         else if(method->name == "fragment") hasFragmentStage = true;
         else if(method->name == "mesh") hasMeshStage = true;
         else if(method->name == "amplification") hasAmplificationStage = true;
+        else if(method->name == "compute"){ hasComputeStage = true; computeStageMethod = method; }
 
         MString entryName(m_arena);
         entryName.append(pipeline.name.data(), pipeline.name.size());
@@ -1041,6 +1044,12 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     out.append("    static constexpr ::b8 s_HasFragmentStage = ").append(hasFragmentStage ? "true" : "false").append(";\r\n");
     out.append("    static constexpr ::b8 s_HasMeshStage = ").append(hasMeshStage ? "true" : "false").append(";\r\n");
     out.append("    static constexpr ::b8 s_HasAmplificationStage = ").append(hasAmplificationStage ? "true" : "false").append(";\r\n");
+    out.append("    static constexpr ::b8 s_HasComputeStage = ").append(hasComputeStage ? "true" : "false").append(";\r\n");
+    if(computeStageMethod){
+        out.append("    static constexpr ::u32 s_ComputeThreadGroupSizeX = static_cast<::u32>(").append(computeStageMethod->numThreads[0].empty() ? MStringView("64") : computeStageMethod->numThreads[0]).append(");\r\n");
+        out.append("    static constexpr ::u32 s_ComputeThreadGroupSizeY = static_cast<::u32>(").append(computeStageMethod->numThreads[1].empty() ? MStringView("1") : computeStageMethod->numThreads[1]).append(");\r\n");
+        out.append("    static constexpr ::u32 s_ComputeThreadGroupSizeZ = static_cast<::u32>(").append(computeStageMethod->numThreads[2].empty() ? MStringView("1") : computeStageMethod->numThreads[2]).append(");\r\n");
+    }
 
     MVector<GpuPipelineMergedParam> mergedParams(m_arena);
     GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(pipeline, m_symbols, mergedParams);
@@ -1180,19 +1189,20 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     }
 
     const auto emitPipelineLaunchPair = [&](
+        const MStringView extraTemplateParams,
         const MStringView variantFn,
         const MStringView defaultFn,
         const MStringView bindFn,
-        const MStringView primaryAssetIdField,
+        const MStringView bindLeadArgs,
         const MStringView typedLeadParams,
         const MStringView forwardLeadArgs,
         const MStringView drawCallStmt
     ){
-        out.append("    template<typename CommandListT>\r\n");
+        out.append("    template<typename CommandListT").append(extraTemplateParams).append(">\r\n");
         out.append("    static void ").append(variantFn).append("(CommandListT& cmd, const ::StringView variantName, ").append(typedLeadParams);
         emitMergedArgs(true, true);
         out.append("){\r\n");
-        out.append("        cmd.").append(bindFn).append("(").append(primaryAssetIdField).append(", s_FragmentShaderAssetId, variantName);\r\n");
+        out.append("        cmd.").append(bindFn).append("(").append(bindLeadArgs).append(", variantName);\r\n");
         if(!mergedParams.empty()){
             out.append("        BindParams(cmd");
             emitMergedArgs(false, true);
@@ -1200,7 +1210,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         }
         out.append("        ").append(drawCallStmt).append("\r\n    }\r\n\r\n");
 
-        out.append("    template<typename CommandListT>\r\n");
+        out.append("    template<typename CommandListT").append(extraTemplateParams).append(">\r\n");
         out.append("    static void ").append(defaultFn).append("(CommandListT& cmd, ").append(typedLeadParams);
         emitMergedArgs(true, true);
         out.append("){\r\n        ").append(variantFn).append("(cmd, ::StringView(\"default\"), ").append(forwardLeadArgs);
@@ -1208,7 +1218,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         out.append(");\r\n    }\r\n\r\n");
 
         if(emitTypedPipeVariants){
-            out.append("    template<typename CommandListT>\r\n");
+            out.append("    template<typename CommandListT").append(extraTemplateParams).append(">\r\n");
             out.append("    static void ").append(defaultFn).append("(CommandListT& cmd, ");
             __hidden_adhd_header_emitter::EmitGpuVariantArgs(out, Span<const MString>(pipeVariantEnums.data(), pipeVariantEnums.size()), true);
             out.append(", ").append(typedLeadParams);
@@ -1221,36 +1231,90 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         }
     };
 
-    if(hasVertexStage && hasFragmentStage){
+    if(hasVertexStage){
+        const MStringView gfxBindLeadArgs = hasFragmentStage
+            ? MStringView("s_VertexShaderAssetId, s_FragmentShaderAssetId")
+            : MStringView("s_VertexShaderAssetId, ::Name()");
         emitPipelineLaunchPair(
+            {},
             "DrawVariant",
             "Draw",
             "bindGraphicsPipeline",
-            "s_VertexShaderAssetId",
+            gfxBindLeadArgs,
             "const ::u32 vertexCount, const ::u32 instanceCount",
             "vertexCount, instanceCount",
             "cmd.draw(vertexCount, instanceCount, 0u, 0u);"
         );
         emitPipelineLaunchPair(
+            {},
             "DrawIndexedVariant",
             "DrawIndexed",
             "bindGraphicsPipeline",
-            "s_VertexShaderAssetId",
+            gfxBindLeadArgs,
             "const ::u32 indexCount, const ::u32 instanceCount, const ::u32 startIndex, const ::i32 baseVertex",
             "indexCount, instanceCount, startIndex, baseVertex",
             "cmd.drawIndexed(indexCount, instanceCount, startIndex, baseVertex, 0u);"
         );
+        emitPipelineLaunchPair(
+            ", typename IndirectBufferT",
+            "DrawIndirectVariant",
+            "DrawIndirect",
+            "bindGraphicsPipeline",
+            gfxBindLeadArgs,
+            "const IndirectBufferT& indirectBuffer, const ::u32 byteOffset, const ::u32 drawCount",
+            "indirectBuffer, byteOffset, drawCount",
+            "cmd.drawIndirect(indirectBuffer, byteOffset, drawCount);"
+        );
+        emitPipelineLaunchPair(
+            ", typename IndirectBufferT",
+            "DrawIndexedIndirectVariant",
+            "DrawIndexedIndirect",
+            "bindGraphicsPipeline",
+            gfxBindLeadArgs,
+            "const IndirectBufferT& indirectBuffer, const ::u32 byteOffset, const ::u32 drawCount",
+            "indirectBuffer, byteOffset, drawCount",
+            "cmd.drawIndexedIndirect(indirectBuffer, byteOffset, drawCount);"
+        );
     }
 
-    if(hasMeshStage && hasFragmentStage){
+    if(hasMeshStage){
+        MString meshBindLeadArgs(m_arena);
+        meshBindLeadArgs
+            .append(hasAmplificationStage ? "s_AmplificationShaderAssetId" : "::Name()")
+            .append(", s_MeshShaderAssetId, ")
+            .append(hasFragmentStage ? "s_FragmentShaderAssetId" : "::Name()");
         emitPipelineLaunchPair(
+            {},
             "DispatchMeshVariant",
             "DispatchMesh",
             "bindMeshletPipeline",
-            "s_MeshShaderAssetId",
+            MStringView(meshBindLeadArgs.data(), meshBindLeadArgs.size()),
             "const ::u32 groupX, const ::u32 groupY, const ::u32 groupZ",
             "groupX, groupY, groupZ",
             "cmd.dispatchMesh(groupX, groupY, groupZ);"
+        );
+    }
+
+    if(hasComputeStage){
+        emitPipelineLaunchPair(
+            {},
+            "DispatchGroupsVariant",
+            "DispatchGroups",
+            "bindKernel",
+            "s_ComputeShaderAssetId",
+            "const ::u32 groupX, const ::u32 groupY, const ::u32 groupZ",
+            "groupX, groupY, groupZ",
+            "if(groupX != 0u && groupY != 0u && groupZ != 0u) cmd.dispatch(groupX, groupY, groupZ);"
+        );
+        emitPipelineLaunchPair(
+            ", typename IndirectBufferT",
+            "DispatchIndirectVariant",
+            "DispatchIndirect",
+            "bindKernel",
+            "s_ComputeShaderAssetId",
+            "const IndirectBufferT& indirectBuffer, const ::u32 byteOffset",
+            "indirectBuffer, byteOffset",
+            "cmd.dispatchIndirect(indirectBuffer, byteOffset);"
         );
     }
 

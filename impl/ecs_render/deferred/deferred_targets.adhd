@@ -304,18 +304,20 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
     }
     createdTargets.compositeFramebuffer = compositeFramebufferResult.value();
 
-    FramebufferAttachment compositeDebugDepthAttachment;
-    compositeDebugDepthAttachment.setTexture(createdTargets.depth.deref()).setSubresources(s_FramebufferSubresources).setIsReadOnly(true);
-    FramebufferDesc compositeDebugFramebufferDesc;
-    compositeDebugFramebufferDesc.addColorAttachment(compositeDebugColorAttachment);
-    compositeDebugFramebufferDesc.setDepthAttachment(compositeDebugDepthAttachment);
-    const Expected<FramebufferHandle> compositeDebugFramebufferResult = device.createFramebuffer(compositeDebugFramebufferDesc);
-    if(!compositeDebugFramebufferResult.has_value()){
-        createdTargets.compositeDebugFramebuffer.reset();
-        error("RendererSystem: failed to create deferred composite debug framebuffer");
-        return MakeUnexpected(Failure());
+    if(CanEnableDebugRuntime()){
+        FramebufferAttachment compositeDebugDepthAttachment;
+        compositeDebugDepthAttachment.setTexture(createdTargets.depth.deref()).setSubresources(s_FramebufferSubresources).setIsReadOnly(true);
+        FramebufferDesc compositeDebugFramebufferDesc;
+        compositeDebugFramebufferDesc.addColorAttachment(compositeDebugColorAttachment);
+        compositeDebugFramebufferDesc.setDepthAttachment(compositeDebugDepthAttachment);
+        const Expected<FramebufferHandle> compositeDebugFramebufferResult = device.createFramebuffer(compositeDebugFramebufferDesc);
+        if(!compositeDebugFramebufferResult.has_value()){
+            createdTargets.compositeDebugFramebuffer.reset();
+            error("RendererSystem: failed to create deferred composite debug framebuffer");
+            return MakeUnexpected(Failure());
+        }
+        createdTargets.compositeDebugFramebuffer = compositeDebugFramebufferResult.value();
     }
-    createdTargets.compositeDebugFramebuffer = compositeDebugFramebufferResult.value();
 
     return createdTargets;
 }
@@ -343,7 +345,7 @@ static_assert(s_MeshGbufferTargetCount == s_ShaderMeshGbufferTargetCount);
 
 b8 DeferredFrameTargets::valid()const{
     if(!s_RuntimeAssertionsEnabled)
-        return this.framebuffer.valid() && this.compositeFramebuffer.valid() && this.compositeDebugFramebuffer.valid();
+        return this.framebuffer.valid() && this.compositeFramebuffer.valid() && (!CanEnableDebugRuntime() || this.compositeDebugFramebuffer.valid());
     return
         ValidDeferredTargetExtent(this.width, this.height)
         && this.albedoFormat != Format::UNKNOWN
@@ -363,7 +365,7 @@ b8 DeferredFrameTargets::valid()const{
         && this.depth.valid()
         && this.framebuffer.valid()
         && this.compositeFramebuffer.valid()
-        && this.compositeDebugFramebuffer.valid()
+        && (!CanEnableDebugRuntime() || this.compositeDebugFramebuffer.valid())
         && this.bindless.valid()
         && this.avboit.valid()
     ;

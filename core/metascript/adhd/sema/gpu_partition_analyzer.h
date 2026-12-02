@@ -31,6 +31,7 @@ struct GpuPipelineMergedParam{
     MStringView name;
     SourceSpan span;
     GpuHandleKind::Enum handleKind = GpuHandleKind::None;
+    b8 isRowMajor = false;
 };
 
 
@@ -80,6 +81,22 @@ public:
         const SymbolTable& symbols,
         b8 writableOnly,
         u32 depth = 0u
+    )noexcept;
+
+    [[nodiscard]] static b8 IsGpuHandleStructType(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols
+    )noexcept;
+
+    [[nodiscard]] static b8 AreAllGpuHandleFieldsCpuCompatible(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols,
+        u32 depth = 0u
+    )noexcept;
+
+    [[nodiscard]] static b8 HasCpuRunnerTemplatedStructParam(
+        const MethodDecl& kernel,
+        const SymbolTable& symbols
     )noexcept;
 
     [[nodiscard]] static u32 CountGpuHandleLeaves(

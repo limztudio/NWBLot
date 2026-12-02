@@ -23,6 +23,7 @@ PreprocessorIncludes::PreprocessorIncludes(MetaArena& arena, MVector<ParseError>
     , m_includeResolver(includeResolver)
     , m_includedSet(0, TransparentStringHash<MString>(), TransparentStringEqual<MString>(), arena)
     , m_includedFiles(arena)
+    , m_includedFileResolvedKeys(arena)
     , m_resolvedIncludedFiles(arena)
     , m_includedByteRanges(arena)
     , m_topLevelByteRanges(arena)
@@ -62,6 +63,24 @@ MStringView PreprocessorIncludes::includedFileAtOffset(const usize offset)const 
         const IncludedByteRange& range = m_includedByteRanges[idx];
         if(offset >= range.startOffset && offset < range.endOffset && range.resolvedFileIndex < m_resolvedIncludedFiles.size())
             return MStringView(m_resolvedIncludedFiles[range.resolvedFileIndex].data(), m_resolvedIncludedFiles[range.resolvedFileIndex].size());
+    }
+    return {};
+}
+
+MStringView PreprocessorIncludes::topLevelIncludedFileAtOffset(const usize offset)const noexcept{
+    usize lo = 0u;
+    usize hi = m_topLevelByteRanges.size();
+    while(lo < hi){
+        const usize mid = lo + (hi - lo) / 2u;
+        if(m_topLevelByteRanges[mid].endOffset <= offset)
+            lo = mid + 1u;
+        else
+            hi = mid;
+    }
+    if(lo < m_topLevelByteRanges.size()){
+        const IncludedByteRange& range = m_topLevelByteRanges[lo];
+        if(offset >= range.startOffset && offset < range.endOffset && range.topLevelIncludeIndex < m_includedFiles.size())
+            return MStringView(m_includedFiles[range.topLevelIncludeIndex].data(), m_includedFiles[range.topLevelIncludeIndex].size());
     }
     return {};
 }
@@ -130,16 +149,20 @@ b8 PreprocessorIncludes::process(Preprocessor& owner, const MStringView rest, co
     }
 
     m_includedSet.emplace(Move(scopedIncludeKey), true);
+    usize topIncludeIndex = m_includedFiles.size();
     if(depth == 0u){
         b8 alreadyListed = false;
-        for(const MString& existing : m_includedFiles){
-            if(MStringView(existing.data(), existing.size()) == includePath){
+        for(usize i = 0u; i < m_includedFiles.size(); ++i){
+            if(MStringView(m_includedFiles[i].data(), m_includedFiles[i].size()) == includePath){
                 alreadyListed = true;
+                topIncludeIndex = i;
                 break;
             }
         }
-        if(!alreadyListed)
+        if(!alreadyListed){
             m_includedFiles.push_back(MString(includePath.data(), includePath.size(), m_arena));
+            m_includedFileResolvedKeys.push_back(MString(resolvedKey.data(), resolvedKey.size(), m_arena));
+        }
     }
     if(m_includedSet.find(resolvedKey) != m_includedSet.end()){
         m_includeResolver->popIncludeScope();
@@ -157,7 +180,7 @@ b8 PreprocessorIncludes::process(Preprocessor& owner, const MStringView rest, co
     m_includeResolver->popIncludeScope();
     if(!ok)
         return false;
-    const IncludedByteRange recordedRange{ startOffset, outProcessed.size(), fileIndex };
+    const IncludedByteRange recordedRange{ startOffset, outProcessed.size(), fileIndex, topIncludeIndex };
     m_includedByteRanges.push_back(recordedRange);
     if(depth == 0u)
         m_topLevelByteRanges.push_back(recordedRange);

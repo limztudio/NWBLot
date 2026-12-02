@@ -367,14 +367,21 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
         break;
     }
     case StmtKind::GpuFor:{
-        if(stmt.synthesizedGpuKernel && stmt.gpuCommandExpr && stmt.expr){
+        if(stmt.synthesizedGpuKernel && stmt.gpuCommandExpr){
             emitIndent(out, indent);
             out.append(stmt.synthesizedGpuKernel->name.data(), stmt.synthesizedGpuKernel->name.size());
             out.append("GpuKernel::Dispatch(");
             emitExpr(out, *stmt.gpuCommandExpr);
-            out.append(", static_cast<::u32>(");
-            emitExpr(out, *stmt.expr);
-            out.push_back(')');
+            const u8 dim = stmt.effectiveGpuForDim();
+            for(u8 axis = 0u; axis < dim; ++axis){
+                const Expr* cnt = stmt.gpuForCounts[axis];
+                out.append(", static_cast<::u32>(");
+                if(cnt)
+                    emitExpr(out, *cnt);
+                else
+                    out.append("0u");
+                out.push_back(')');
+            }
             for(const Expr* arg : stmt.arguments){
                 out.append(", ");
                 if(arg)

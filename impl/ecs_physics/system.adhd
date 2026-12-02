@@ -533,11 +533,13 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     public mut PhysicsWorld physicsWorld(){ return this.m_physicsWorld; }
     public in PhysicsWorld physicsWorld()const{ return this.m_physicsWorld; }
     public void setDebugDrawEnabled(in b8 enabled){
-        this.m_debugDrawEnabled = enabled;
+        this.m_debugDrawEnabled = CanEnableDebugRuntime() && enabled;
         this.m_debugDrawScratch.worldLabelsCacheValid = false;
     }
-    public b8 debugDrawEnabled()const{ return this.m_debugDrawEnabled; }
+    public b8 debugDrawEnabled()const{ return CanEnableDebugRuntime() && this.m_debugDrawEnabled; }
     public void setDebugDrawOptions(in PhysicsDebugDrawOptions options){
+        if(!CanEnableDebugRuntime())
+            return;
         this.m_debugDrawOptions = options;
         this.m_debugDrawScratch.worldLabelsCacheValid = false;
     }
@@ -547,7 +549,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     public void updateDebugLabels(in PhysicsDebugScreenProjector projector);
     public in Vector<PhysicsDebugLabel> debugWorldLabels()const{ return this.m_debugDrawScratch.worldLabels; }
     public in Vector<PhysicsDebugScreenLabel> debugProjectedLabels()const{ return this.m_debugDrawScratch.projectedLabels; }
-    public b8 hasDebugLines()const override{ return this.m_debugDrawEnabled; }
+    public b8 hasDebugLines()const override{ return this.debugDrawEnabled(); }
     public void collectDebugLines(mut GpuDebugLineCollector collector, in MatrixSingle viewProj)override;
     public in EcsScopedEntityNames scopedEntityNames()const{ return this.m_scopedNames; }
     public mut CsgShapeRegistry csgShapeRegistry(){ return this.m_csgShapeRegistry; }

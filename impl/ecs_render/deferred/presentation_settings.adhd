@@ -32,8 +32,6 @@ enum<u32> PresentationToneMap{
     Reinhard = 1u
 }
 
-static_assert(size_of<DeferredDebugLinePushConstants>() == 80u);
-
 [reflect]
 class PresentationSettings{
     public PresentationToneMap toneMap = PresentationToneMap::Reinhard;
@@ -60,24 +58,10 @@ DeferredCompositePushConstants ResolveDeferredCompositePushConstants(
         pushConstants.refractionResources = 1u;
     pushConstants.opaqueReflectionSlot = reflectionInputs.opaqueRadianceSlot;
     pushConstants.glassReflectionSlot = reflectionInputs.glassRadianceSlot;
-    pushConstants.reflectionDebugView = cast<u32>(reflectionInputs.debugView);
-    return pushConstants;
-}
-
-DeferredPresentPushConstants ResolveDeferredPresentPushConstants(
-    in u32 resourceSlots,
-    in b8 hdr10OutputActive,
-    in PresentationSettings settings,
-    in u32 outputLayerSlot
-){
-    DeferredPresentPushConstants pushConstants;
-    pushConstants.resourceSlots = resourceSlots;
-    if(hdr10OutputActive)
-        pushConstants.presentationMode = s_ShaderDeferredPresentationHdr10;
-    pushConstants.toneMap = cast<u32>(settings.toneMap);
-    pushConstants.exposure = settings.exposure;
-    pushConstants.shoulder = settings.shoulder;
-    pushConstants.outputLayerSlot = outputLayerSlot;
+    if(CanEnableDebugRuntime())
+        pushConstants.reflectionDebugView = cast<u32>(reflectionInputs.debugView);
+    else
+        pushConstants.reflectionDebugView = 0u;
     return pushConstants;
 }
 

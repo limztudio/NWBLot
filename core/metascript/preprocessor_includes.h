@@ -42,6 +42,7 @@ public:
         usize startOffset = 0u;
         usize endOffset = 0u;
         usize resolvedFileIndex = 0u;
+        usize topLevelIncludeIndex = 0u;
     };
     using IncludedSet = MStringMap<b8>;
     using IncludedList = MVector<MString>;
@@ -59,8 +60,10 @@ public:
     }
     [[nodiscard]] b8 containsOffset(usize offset)const noexcept;
     [[nodiscard]] MStringView includedFileAtOffset(usize offset)const noexcept;
+    [[nodiscard]] MStringView topLevelIncludedFileAtOffset(usize offset)const noexcept;
     [[nodiscard]] MStringView resolveNamespaceAtOffset(usize offset)const noexcept;
     [[nodiscard]] Span<const MString> includedFiles()const noexcept{ return {m_includedFiles.data(), m_includedFiles.size()}; }
+    [[nodiscard]] Span<const MString> includedFileResolvedKeys()const noexcept{ return {m_includedFileResolvedKeys.data(), m_includedFileResolvedKeys.size()}; }
     [[nodiscard]] Span<const MString> resolvedIncludedFiles()const noexcept{ return {m_resolvedIncludedFiles.data(), m_resolvedIncludedFiles.size()}; }
     [[nodiscard]] b8 process(Preprocessor& owner, MStringView rest, u32 line, u32 depth, MStringView currentFileKey, MString& outProcessed);
 
@@ -71,6 +74,7 @@ private:
     IIncludeResolver* m_includeResolver = nullptr;
     IncludedSet m_includedSet;
     IncludedList m_includedFiles;
+    IncludedList m_includedFileResolvedKeys;
     IncludedList m_resolvedIncludedFiles;
     IncludedRangeList m_includedByteRanges;
     IncludedRangeList m_topLevelByteRanges;

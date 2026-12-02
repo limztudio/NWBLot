@@ -89,6 +89,15 @@ struct Stmt{
     MVector<Expr*> arguments;
     Expr* gpuCommandExpr = nullptr;
     MethodDecl* synthesizedGpuKernel = nullptr;
+    Array<Stmt*, 3u> gpuForInitStmts{};
+    Array<Expr*, 3u> gpuForConditions{};
+    Array<Expr*, 3u> gpuForStepExprs{};
+    Array<Expr*, 3u> gpuForCounts{};
+    u8 gpuForDim = 1u;
+
+    [[nodiscard]] u8 effectiveGpuForDim()const noexcept{
+        return (gpuForDim >= 1u && gpuForDim <= 3u) ? gpuForDim : 1u;
+    }
 
     ParamPassingMode::Enum rangeMode = ParamPassingMode::None;
     MVector<SwitchCase> switchCases;
@@ -98,6 +107,8 @@ struct Stmt{
     MStringView requiredHeader;
     MStringView slangExportName;
     MStringView slangRequiredHeader;
+    MStringView importedTopInclude;
+    MStringView importedSourceFile;
     Array<MStringView, 3u> gpuNumThreads{};
 
     ParallelCoreKind::Enum parallelCore = ParallelCoreKind::Any;

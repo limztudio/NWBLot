@@ -139,6 +139,8 @@ b8 ValidateReflectionSettings(in ReflectionSettings settings){
         return false;
     if(cast<u8>(settings.traceMode) > cast<u8>(ReflectionTraceMode::Hybrid) || cast<u8>(settings.debugView) > cast<u8>(ReflectionDebugView::Confidence))
         return false;
+    if(!CanEnableDebugRuntime() && (settings.debugView != ReflectionDebugView::None || settings.diagnosticsEnabled))
+        return false;
     if(
         !IsFinite(VectorSingle(settings.maxRayDistance, settings.distanceFadeStart, settings.roughnessCutoff, 0.0f))
         || settings.maxRayDistance <= 0.0f

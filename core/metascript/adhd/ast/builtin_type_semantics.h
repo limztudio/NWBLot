@@ -61,6 +61,14 @@ namespace GpuHandleKind{
     };
 };
 
+namespace GpuTextureElementCategory{
+    enum Enum : u8{
+        Float,
+        UInt,
+        SInt,
+    };
+};
+
 struct SpecialBuiltinTypeInfo{
     SpecialBuiltinTypeKind::Enum kind;
     MStringView adhdName;
@@ -303,6 +311,10 @@ public:
             || kind == GpuHandleKind::RWRawBuffer;
     }
 
+    [[nodiscard]] static constexpr b8 IsGpuHandleCpuKernelCompatible(const GpuHandleKind::Enum kind)noexcept{
+        return IsGpuHandleCpuBufferCompatible(kind) || kind == GpuHandleKind::Constant;
+    }
+
     [[nodiscard]] static constexpr b8 IsGpuAtomicMethodName(const MStringView name)noexcept{
         return name == "atomicAdd"
             || name == "atomicMin"
@@ -314,6 +326,25 @@ public:
             || name == "atomicCompareExchange";
     }
 
+    [[nodiscard]] static constexpr b8 IsGpuTextureGatherMethodName(const MStringView name)noexcept{
+        return name == "gatherRed"
+            || name == "gatherRedUniform"
+            || name == "gatherGreen"
+            || name == "gatherGreenUniform"
+            || name == "gatherBlue"
+            || name == "gatherBlueUniform"
+            || name == "gatherAlpha"
+            || name == "gatherAlphaUniform";
+    }
+
+    [[nodiscard]] static constexpr GpuTextureElementCategory::Enum ClassifyGpuTextureElement(const MStringView baseType)noexcept{
+        if(baseType == "u32" || baseType == "u32x2" || baseType == "u32x2u" || baseType == "u32x3" || baseType == "u32x3u" || baseType == "u32x4" || baseType == "u32x4u")
+            return GpuTextureElementCategory::UInt;
+        if(baseType == "i32" || baseType == "i32x2" || baseType == "i32x2u" || baseType == "i32x3" || baseType == "i32x3u" || baseType == "i32x4" || baseType == "i32x4u")
+            return GpuTextureElementCategory::SInt;
+        return GpuTextureElementCategory::Float;
+    }
+
     [[nodiscard]] static constexpr b8 IsGpuRawBufferMethodCpuCompatible(const MStringView name)noexcept{
         return name == "valid"
             || name == "load"
@@ -321,13 +352,21 @@ public:
             || name == "loadU32"
             || name == "loadU32Uniform"
             || name == "loadU32x2"
+            || name == "loadU32x2Uniform"
             || name == "loadU32x3"
+            || name == "loadU32x3Uniform"
             || name == "loadU32x4"
+            || name == "loadU32x4Uniform"
             || name == "store"
+            || name == "storeUniform"
             || name == "storeU32"
+            || name == "storeU32Uniform"
             || name == "storeU32x2"
+            || name == "storeU32x2Uniform"
             || name == "storeU32x3"
+            || name == "storeU32x3Uniform"
             || name == "storeU32x4"
+            || name == "storeU32x4Uniform"
             || IsGpuAtomicMethodName(name);
     }
 

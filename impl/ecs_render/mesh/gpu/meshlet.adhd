@@ -12,13 +12,13 @@ interface INwbMeshVertexBuilder{
     NwbMeshGeneratedVertex buildVertex(in u32 meshletIndex, in u32 localVertexIndex, in NwbMeshSourceVertex source, in NwbMeshInstanceData instance)const;
 }
 
-[groupshared] Array<f32x3u, s_MeshShaderMaxVertices> g_NwbMeshletSourcePositions;
-[groupshared] Array<f32x3u, s_MeshShaderMaxVertices> g_NwbMeshletWorldPositions;
-[groupshared] Array<f32x4, s_MeshShaderMaxVertices> g_NwbMeshletClipPositions;
+[groupshared] Array<f32x3u, s_MeshMaxMeshletVertices> g_NwbMeshletSourcePositions;
+[groupshared] Array<f32x3u, s_MeshMaxMeshletVertices> g_NwbMeshletWorldPositions;
+[groupshared] Array<f32x4, s_MeshMaxMeshletVertices> g_NwbMeshletClipPositions;
 #if NWB_MESH_SHADER_EMULATION_COMPUTE && NWB_MESH_EMULATION_INDEXED_OUTPUT
-[groupshared] Array<f32x4, s_MeshShaderMaxVertices> g_NwbMeshletStagedClipPositions;
+[groupshared] Array<f32x4, s_MeshMaxMeshletVertices> g_NwbMeshletStagedClipPositions;
 #else
-[groupshared] Array<NwbMeshGeneratedVertex, s_MeshShaderMaxVertices> g_NwbMeshletStagedVertices;
+[groupshared] Array<NwbMeshGeneratedVertex, s_MeshMaxMeshletVertices> g_NwbMeshletStagedVertices;
 #endif
 
 
@@ -39,7 +39,7 @@ u32x3u NwbMeshLoadMeshletPrimitive(in u32 primitiveBase){
 
 void NwbMeshBuildMeshletPositions(in NwbMeshletDesc meshlet, in NwbMeshletRefDecodeInfo decodeInfo, in NwbMeshInstanceData instance, in u32 groupThreadIndex){
     const u32 viewHeapSlot = NwbMeshFrameViewHeapSlot();
-    const u32 positionCount = Min(NwbMeshletPositionCount(meshlet), s_MeshShaderMaxVertices);
+    const u32 positionCount = Min(NwbMeshletPositionCount(meshlet), s_MeshMaxMeshletVertices);
     for(u32 localPositionIndex = groupThreadIndex; localPositionIndex < positionCount; localPositionIndex += s_MeshShaderGroupSizeX){
         const NwbMeshletPositionStreamRef positionRef = NwbMeshLoadMeshletPositionRef(meshlet, decodeInfo, localPositionIndex);
         const VectorSingle objectPosition = NwbMeshLoadPosition(NwbHeapMeshPositions(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingPosition))[positionRef.position]);

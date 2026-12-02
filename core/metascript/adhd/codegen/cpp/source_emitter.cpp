@@ -437,7 +437,9 @@ MString SourceEmitter::emitSource(const TranslationUnit& unit, const MStringView
         emitOutOfClassCallable(out, nullptr, *fn, true, false, false);
     }
     for(const MethodDecl* fn : unit.freeFunctions){
-        if(!fn || fn->isImported || fn->isExtern || !fn->isGpuKernel || !GpuPartitionAnalyzer::SupportsCpuKernelRun(*fn, m_symbols))
+        if(!fn || fn->isImported || fn->isExtern || !fn->isGpuKernel
+            || !GpuPartitionAnalyzer::SupportsCpuKernelRun(*fn, m_symbols)
+            || GpuPartitionAnalyzer::HasCpuRunnerTemplatedStructParam(*fn, m_symbols))
             continue;
 
         emitGpuKernelCpuRunner(out, *fn);
@@ -476,6 +478,32 @@ MString SourceEmitter::emitSource(const TranslationUnit& unit, const MStringView
 
 void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, const CpuRunnerEmitKind::Enum kind)const{
     const u8 dim = kernel.gpuKernelDim >= 1u && kernel.gpuKernelDim <= 3u ? kernel.gpuKernelDim : 1u;
+    const b8 hasStructParams = GpuPartitionAnalyzer::HasCpuRunnerTemplatedStructParam(kernel, m_symbols);
+    const auto emitTemplateHeader = [&](const MStringView leadTemplateDecl){
+        b8 needHeader = !leadTemplateDecl.empty() || hasStructParams;
+        if(!needHeader)
+            return;
+        out.append("    template<");
+        b8 firstT = true;
+        if(!leadTemplateDecl.empty()){
+            out.append(leadTemplateDecl.data(), leadTemplateDecl.size());
+            firstT = false;
+        }
+        u32 structIdx = 0u;
+        for(const ParamDecl& p : kernel.params){
+            if(p.type && GpuPartitionAnalyzer::IsGpuHandleStructType(*p.type, m_symbols)){
+                if(!firstT)
+                    out.append(", ");
+                firstT = false;
+                out.append("typename __AdhdCpuParam_");
+                AppendUnsignedDecimal(out, structIdx++);
+            }
+            else{
+                ++structIdx;
+            }
+        }
+        out.append(">\r\n");
+    };
     const auto emitParamList = [&](const b8 includeParallelFnType, const b8 includeParallelFnParam, const b8 wrapRawOrConstName){
         b8 first = true;
         auto comma = [&](){
@@ -495,7 +523,8 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
             out.append(", const ::u32 countY");
         if(dim >= 3u)
             out.append(", const ::u32 countZ");
-        for(const ParamDecl& p : kernel.params){
+        for(usize pi = 0u; pi < kernel.params.size(); ++pi){
+            const ParamDecl& p = kernel.params[pi];
             if(!p.type)
                 continue;
             out.append(", ");
@@ -525,6 +554,16 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
                     out.append("__adhd_arg_");
                 out.append(p.name.data(), p.name.size());
             }
+            else if(GpuPartitionAnalyzer::IsGpuHandleStructType(*p.type, m_symbols)){
+                if(p.mode != ParamPassingMode::Mut)
+                    out.append("const ");
+                out.append("__AdhdCpuParam_");
+                AppendUnsignedDecimal(out, static_cast<u32>(pi));
+                out.append("& ");
+                if(wrapRawOrConstName)
+                    out.append("__adhd_arg_");
+                out.append(p.name.data(), p.name.size());
+            }
             else{
                 m_typeEmitter.emitParamTypeCpp(out, p.mode, *p.type, true, false);
                 out.push_back(' ');
@@ -549,17 +588,26 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
     if(kind == CpuRunnerEmitKind::DeclRunCpu){
         b8 needsRawRead = false;
         b8 needsRawWrite = false;
-        for(const ParamDecl& p : kernel.params){
-            if(!p.type)
-                continue;
-            const TypeRef* pUnwrapped = m_symbols.unwrapTypeAlias(p.type);
-            const TypeRef& pEff = pUnwrapped ? *pUnwrapped : *p.type;
-            const GpuHandleKind::Enum pHk = BuiltinTypeSemantics::ClassifyGpuHandleType(m_symbols.resolveBaseTypeName(pEff.name));
-            if(pHk == GpuHandleKind::RawBuffer)
+        auto scanRawKinds = [&](const auto& self, const TypeRef* tr, const u32 depth) -> void{
+            if(!tr || depth > 16u || tr->isFuncType)
+                return;
+            const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(tr);
+            const TypeRef& eff = unwrapped ? *unwrapped : *tr;
+            const MStringView baseName = m_symbols.resolveBaseTypeName(eff.name);
+            const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+            if(hk == GpuHandleKind::RawBuffer)
                 needsRawRead = true;
-            else if(pHk == GpuHandleKind::RWRawBuffer)
+            else if(hk == GpuHandleKind::RWRawBuffer)
                 needsRawWrite = true;
-        }
+            else if(const ClassDecl* cls = m_symbols.findClass(baseName); cls && !cls->isExtern && !cls->isGpuPipeline){
+                for(const FieldDecl* f : cls->fields){
+                    if(f && !f->isStatic && f->type)
+                        self(self, f->type, depth + 1u);
+                }
+            }
+        };
+        for(const ParamDecl& p : kernel.params)
+            scanRawKinds(scanRawKinds, p.type, 0u);
         const auto emitRawViewStruct = [&](const b8 isRW){
             out.append(isRW ? "    struct __AdhdCpuRawWrite final{\r\n" : "    struct __AdhdCpuRawRead final{\r\n");
             out.append(isRW ? "        const ::Span<::u8> data;\r\n        const bool isParallel = false;\r\n" : "        const ::Span<const ::u8> data;\r\n");
@@ -569,14 +617,22 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
             out.append("        [[nodiscard]] ::u32 loadU32(const ::u32 byteOffset)const noexcept{ return load<::u32>(byteOffset); }\r\n");
             out.append("        [[nodiscard]] ::u32 loadU32Uniform(const ::u32 byteOffset)const noexcept{ return load<::u32>(byteOffset); }\r\n");
             out.append("        [[nodiscard]] ::UInt2U loadU32x2(const ::u32 byteOffset)const noexcept{ return ::UInt2U(loadU32(byteOffset), loadU32(byteOffset + 4u)); }\r\n");
+            out.append("        [[nodiscard]] ::UInt2U loadU32x2Uniform(const ::u32 byteOffset)const noexcept{ return loadU32x2(byteOffset); }\r\n");
             out.append("        [[nodiscard]] ::UInt3U loadU32x3(const ::u32 byteOffset)const noexcept{ return ::UInt3U(loadU32(byteOffset), loadU32(byteOffset + 4u), loadU32(byteOffset + 8u)); }\r\n");
+            out.append("        [[nodiscard]] ::UInt3U loadU32x3Uniform(const ::u32 byteOffset)const noexcept{ return loadU32x3(byteOffset); }\r\n");
             out.append("        [[nodiscard]] ::UInt4 loadU32x4(const ::u32 byteOffset)const noexcept{ const ::UInt4U __u = load<::UInt4U>(byteOffset); return ::UInt4(__u.x, __u.y, __u.z, __u.w); }\r\n");
+            out.append("        [[nodiscard]] ::UInt4 loadU32x4Uniform(const ::u32 byteOffset)const noexcept{ return loadU32x4(byteOffset); }\r\n");
             if(isRW){
                 out.append("        template<typename ElemT> void store(const ::u32 byteOffset, const ElemT& v)const noexcept{ ::std::memcpy(data.data() + byteOffset, &v, sizeof(ElemT)); }\r\n");
+                out.append("        template<typename ElemT> void storeUniform(const ::u32 byteOffset, const ElemT& v)const noexcept{ store<ElemT>(byteOffset, v); }\r\n");
                 out.append("        void storeU32(const ::u32 byteOffset, const ::u32 v)const noexcept{ store<::u32>(byteOffset, v); }\r\n");
+                out.append("        void storeU32Uniform(const ::u32 byteOffset, const ::u32 v)const noexcept{ storeU32(byteOffset, v); }\r\n");
                 out.append("        void storeU32x2(const ::u32 byteOffset, const ::UInt2U& v)const noexcept{ store<::UInt2U>(byteOffset, v); }\r\n");
+                out.append("        void storeU32x2Uniform(const ::u32 byteOffset, const ::UInt2U& v)const noexcept{ storeU32x2(byteOffset, v); }\r\n");
                 out.append("        void storeU32x3(const ::u32 byteOffset, const ::UInt3U& v)const noexcept{ store<::UInt3U>(byteOffset, v); }\r\n");
+                out.append("        void storeU32x3Uniform(const ::u32 byteOffset, const ::UInt3U& v)const noexcept{ storeU32x3(byteOffset, v); }\r\n");
                 out.append("        void storeU32x4(const ::u32 byteOffset, const ::UInt4& v)const noexcept{ storeU32(byteOffset, v.x); storeU32(byteOffset + 4u, v.y); storeU32(byteOffset + 8u, v.z); storeU32(byteOffset + 12u, v.w); }\r\n");
+                out.append("        void storeU32x4Uniform(const ::u32 byteOffset, const ::UInt4& v)const noexcept{ storeU32x4(byteOffset, v); }\r\n");
                 struct RawAtomicDesc final{ MStringView methodName; MStringView atomicFn; MStringView assignOp; };
                 static constexpr RawAtomicDesc s_SimpleAtomics[] = {
                     { "atomicAdd", "fetch_add", "+=" },
@@ -605,21 +661,35 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
         if(needsRawWrite)
             emitRawViewStruct(true);
 
-        out.append("    template<bool IsParallel, typename ParallelForFn>\r\n");
+        emitTemplateHeader("bool IsParallel, typename ParallelForFn");
         out.append("    static void RunCpuImpl(");
         emitParamList(true, true, true);
         out.append(");\r\n\r\n");
 
-        out.append("    template<typename ParallelForFn>\r\n");
+        emitTemplateHeader("typename ParallelForFn");
         out.append("    static void RunCpuWith(");
         emitParamList(true, true, false);
         out.append("){\r\n        RunCpuImpl<true>(forEachIndex, ");
         emitForwardArgs();
         out.append(");\r\n    }\r\n\r\n");
 
-        out.append("    static void RunCpu(");
-        emitParamList(false, false, false);
-        out.append(");\r\n");
+        if(hasStructParams){
+            emitTemplateHeader({});
+            out.append("    static void RunCpu(");
+            emitParamList(false, false, false);
+            out.append("){\r\n");
+            out.append("        RunCpuImpl<false>([](const ::u32 __adhd_n, auto&& __adhd_fn){\r\n");
+            out.append("            for(::u32 __adhd_i = 0u; __adhd_i < __adhd_n; ++__adhd_i)\r\n");
+            out.append("                __adhd_fn(__adhd_i);\r\n");
+            out.append("        }, ");
+            emitForwardArgs();
+            out.append(");\r\n    }\r\n");
+        }
+        else{
+            out.append("    static void RunCpu(");
+            emitParamList(false, false, false);
+            out.append(");\r\n");
+        }
     }
     else if(kind == CpuRunnerEmitKind::DefRunCpu){
         out.append("void ").append(kernel.name).append("GpuKernel::RunCpu(");
@@ -627,7 +697,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
         out.append("){\r\n");
     }
     else{
-        out.append("template<bool IsParallel, typename ParallelForFn>\r\n");
+        emitTemplateHeader("bool IsParallel, typename ParallelForFn");
         out.append("inline void ").append(kernel.name).append("GpuKernel::RunCpuImpl(");
         emitParamList(true, true, true);
         out.append("){\r\n");
@@ -644,6 +714,21 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
     m_activeOwnerNeedsArena = false;
     m_emittingScalarSimd = true;
 
+    auto emitCpuConstantHelperStruct = [&](const MStringView structName, const TypeRef& elemType){
+        out.append("    struct ").append(structName).append(" final{\r\n");
+        out.append("        const ");
+        m_typeEmitter.emitTypeCpp(out, elemType);
+        out.append("& value;\r\n");
+        out.append("        [[nodiscard]] constexpr const ");
+        m_typeEmitter.emitTypeCpp(out, elemType);
+        out.append("& load()const noexcept{ return value; }\r\n");
+        out.append("        [[nodiscard]] constexpr const ");
+        m_typeEmitter.emitTypeCpp(out, elemType);
+        out.append("& loadUniform()const noexcept{ return value; }\r\n");
+        out.append("        [[nodiscard]] constexpr ::b8 valid()const noexcept{ return true; }\r\n");
+        out.append("    };\r\n");
+    };
+
     emitGpuKernelCpuRunnerSignature(out, kernel, CpuRunnerEmitKind::DefRunCpuImpl);
     for(const ParamDecl& p : kernel.params){
         if(!p.type)
@@ -653,16 +738,10 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
         const MStringView pBase = m_symbols.resolveBaseTypeName(pEff.name);
         const GpuHandleKind::Enum pHk = BuiltinTypeSemantics::ClassifyGpuHandleType(pBase);
         if(pHk == GpuHandleKind::Constant && pEff.templateArgs.size() == 1u && pEff.templateArgs[0].type){
-            out.append("    struct __AdhdCpuConst_").append(p.name).append(" final{\r\n");
-            out.append("        const ");
-            m_typeEmitter.emitTypeCpp(out, *pEff.templateArgs[0].type);
-            out.append("& value;\r\n");
-            out.append("        [[nodiscard]] constexpr const ");
-            m_typeEmitter.emitTypeCpp(out, *pEff.templateArgs[0].type);
-            out.append("& load()const noexcept{ return value; }\r\n");
-            out.append("        [[nodiscard]] constexpr ::b8 valid()const noexcept{ return true; }\r\n");
-            out.append("    };\r\n");
-            out.append("    const __AdhdCpuConst_").append(p.name).append(" ").append(p.name).append("{ __adhd_arg_").append(p.name).append(" };\r\n");
+            MString structName(m_arena);
+            structName.append("__AdhdCpuConst_").append(p.name);
+            emitCpuConstantHelperStruct(MStringView(structName.data(), structName.size()), *pEff.templateArgs[0].type);
+            out.append("    const ").append(structName).append(" ").append(p.name).append("{ __adhd_arg_").append(p.name).append(" };\r\n");
         }
         else if(pHk == GpuHandleKind::RawBuffer || pHk == GpuHandleKind::RWRawBuffer){
             const b8 isRW = (pHk == GpuHandleKind::RWRawBuffer);
@@ -671,6 +750,128 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
             if(isRW)
                 out.append(", IsParallel");
             out.append(" };\r\n");
+        }
+        else if(GpuPartitionAnalyzer::IsGpuHandleStructType(*p.type, m_symbols)){
+            if(const ClassDecl* pCls = m_symbols.findClass(pBase)){
+                const auto classFieldsSpan = [](const ClassDecl& cls)noexcept -> Span<const FieldDecl* const>{
+                    return cls.orderedFields.empty()
+                        ? Span<const FieldDecl* const>(cls.fields.data(), cls.fields.size())
+                        : Span<const FieldDecl* const>(cls.orderedFields.data(), cls.orderedFields.size());
+                };
+                const auto makeSubPrefix = [&](const MStringView prefix, const MStringView fieldName) -> MString{
+                    MString subPrefix(prefix.data(), prefix.size(), m_arena);
+                    subPrefix.push_back('_');
+                    subPrefix.append(fieldName.data(), fieldName.size());
+                    return subPrefix;
+                };
+                auto emitStructHelpersAndType = [&](const auto& self, const ClassDecl& cls, const MStringView prefix) -> void{
+                    const Span<const FieldDecl* const> fields = classFieldsSpan(cls);
+                    for(const FieldDecl* f : fields){
+                        if(!f || f->isStatic || !f->type)
+                            continue;
+                        const TypeRef* fUnw = m_symbols.unwrapTypeAlias(f->type);
+                        const TypeRef& fEff = fUnw ? *fUnw : *f->type;
+                        const MStringView fBase = m_symbols.resolveBaseTypeName(fEff.name);
+                        const GpuHandleKind::Enum fHk = BuiltinTypeSemantics::ClassifyGpuHandleType(fBase);
+                        const MString subPrefix = makeSubPrefix(prefix, f->name);
+                        if(fHk == GpuHandleKind::Constant && fEff.templateArgs.size() == 1u && fEff.templateArgs[0].type){
+                            MString cName(m_arena);
+                            cName.append("__AdhdCpuConst_").append(subPrefix);
+                            emitCpuConstantHelperStruct(MStringView(cName.data(), cName.size()), *fEff.templateArgs[0].type);
+                        }
+                        else if(fHk == GpuHandleKind::None && GpuPartitionAnalyzer::ContainsGpuHandleField(fEff, m_symbols, false)){
+                            if(const ClassDecl* subCls = m_symbols.findClass(fBase))
+                                self(self, *subCls, MStringView(subPrefix.data(), subPrefix.size()));
+                        }
+                    }
+                    out.append("    struct __AdhdCpuWrap_").append(prefix).append(" final{\r\n");
+                    for(const FieldDecl* f : fields){
+                        if(!f || f->isStatic || !f->type)
+                            continue;
+                        const TypeRef* fUnw = m_symbols.unwrapTypeAlias(f->type);
+                        const TypeRef& fEff = fUnw ? *fUnw : *f->type;
+                        const MStringView fBase = m_symbols.resolveBaseTypeName(fEff.name);
+                        const GpuHandleKind::Enum fHk = BuiltinTypeSemantics::ClassifyGpuHandleType(fBase);
+                        const MString subPrefix = makeSubPrefix(prefix, f->name);
+                        if((fHk == GpuHandleKind::Span || fHk == GpuHandleKind::Buffer) && fEff.templateArgs.size() == 1u && fEff.templateArgs[0].type){
+                            out.append("        const ::Span<");
+                            if(p.mode != ParamPassingMode::Mut)
+                                out.append("const ");
+                            m_typeEmitter.emitTypeCpp(out, *fEff.templateArgs[0].type);
+                            out.append("> ").append(f->name).append(";\r\n");
+                        }
+                        else if(fHk == GpuHandleKind::RawBuffer || fHk == GpuHandleKind::RWRawBuffer){
+                            out.append(fHk == GpuHandleKind::RawBuffer ? "        const __AdhdCpuRawRead " : "        const __AdhdCpuRawWrite ")
+                                .append(f->name).append(";\r\n");
+                        }
+                        else if(fHk == GpuHandleKind::Constant){
+                            out.append("        const __AdhdCpuConst_").append(subPrefix).append(" ").append(f->name).append(";\r\n");
+                        }
+                        else if(GpuPartitionAnalyzer::ContainsGpuHandleField(fEff, m_symbols, false)){
+                            out.append("        const __AdhdCpuWrap_").append(subPrefix).append(" ").append(f->name).append(";\r\n");
+                        }
+                        else{
+                            out.append("        ");
+                            m_typeEmitter.emitTypeCpp(out, *f->type);
+                            out.append(" ").append(f->name).append("{};\r\n");
+                        }
+                    }
+                    out.append("    };\r\n");
+                };
+                auto emitStructInit = [&](const auto& self, const ClassDecl& cls, const MStringView srcExpr, const MStringView prefix) -> void{
+                    out.append("{ ");
+                    const Span<const FieldDecl* const> fields = classFieldsSpan(cls);
+                    b8 firstInit = true;
+                    for(const FieldDecl* f : fields){
+                        if(!f || f->isStatic || !f->type)
+                            continue;
+                        if(!firstInit)
+                            out.append(", ");
+                        firstInit = false;
+                        const TypeRef* fUnw = m_symbols.unwrapTypeAlias(f->type);
+                        const TypeRef& fEff = fUnw ? *fUnw : *f->type;
+                        const MStringView fBase = m_symbols.resolveBaseTypeName(fEff.name);
+                        const GpuHandleKind::Enum fHk = BuiltinTypeSemantics::ClassifyGpuHandleType(fBase);
+                        MString fieldSrc(srcExpr.data(), srcExpr.size(), m_arena);
+                        fieldSrc.push_back('.');
+                        fieldSrc.append(f->name.data(), f->name.size());
+                        const MString subPrefix = makeSubPrefix(prefix, f->name);
+                        if((fHk == GpuHandleKind::Span || fHk == GpuHandleKind::Buffer) && fEff.templateArgs.size() == 1u && fEff.templateArgs[0].type){
+                            out.append("::Span<");
+                            if(p.mode != ParamPassingMode::Mut)
+                                out.append("const ");
+                            m_typeEmitter.emitTypeCpp(out, *fEff.templateArgs[0].type);
+                            out.append(">(").append(fieldSrc).append(".data(), static_cast<::usize>(").append(fieldSrc).append(".size()))");
+                        }
+                        else if(fHk == GpuHandleKind::RawBuffer){
+                            out.append("{ ::Span<const ::u8>(").append(fieldSrc).append(".data(), static_cast<::usize>(").append(fieldSrc).append(".size())) }");
+                        }
+                        else if(fHk == GpuHandleKind::RWRawBuffer){
+                            out.append("{ ::Span<::u8>(").append(fieldSrc).append(".data(), static_cast<::usize>(").append(fieldSrc).append(".size())), IsParallel }");
+                        }
+                        else if(fHk == GpuHandleKind::Constant){
+                            out.append("{ ").append(fieldSrc).append(" }");
+                        }
+                        else if(GpuPartitionAnalyzer::ContainsGpuHandleField(fEff, m_symbols, false)){
+                            if(const ClassDecl* subCls = m_symbols.findClass(fBase))
+                                self(self, *subCls, MStringView(fieldSrc.data(), fieldSrc.size()), MStringView(subPrefix.data(), subPrefix.size()));
+                            else
+                                out.append("{}");
+                        }
+                        else{
+                            out.append(fieldSrc.data(), fieldSrc.size());
+                        }
+                    }
+                    out.append(" }");
+                };
+                emitStructHelpersAndType(emitStructHelpersAndType, *pCls, p.name);
+                MString rootSrc("__adhd_arg_", m_arena);
+                rootSrc.append(p.name.data(), p.name.size());
+                out.append(p.mode == ParamPassingMode::Mut ? "    __AdhdCpuWrap_" : "    const __AdhdCpuWrap_");
+                out.append(p.name).append(" ").append(p.name);
+                emitStructInit(emitStructInit, *pCls, MStringView(rootSrc.data(), rootSrc.size()), p.name);
+                out.append(";\r\n");
+            }
         }
     }
     emitUnusedParamSuppressions(out, kernel.params, kernel.body, 1u);

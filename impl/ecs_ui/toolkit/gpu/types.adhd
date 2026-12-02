@@ -11,8 +11,21 @@
 
 const GpuTimingScopeDefinition s_UiFrameTimingScope("render.frame");
 
-Expected<NwbUiPushConstants> TryInitializeGpuPaintPushConstants(in GpuRasterGeometry geometry, in u32 samplerSlot){
-    NwbUiPushConstants outPush;
+class GpuPaintParams{
+    public f32x2u scale = f32x2u(0.0f, 0.0f);
+    public f32x2u translate = f32x2u(0.0f, 0.0f);
+    public u32 textureSlot = s_ShaderUiInvalidHeapSlot;
+    public u32 samplerSlot = s_ShaderUiInvalidHeapSlot;
+    public u32 material = 0u;
+    public u32 sdfChannel = 0u;
+    public u32 sdfSpreadPixels = 0u;
+    public u32 effectBufferSlot = s_ShaderUiInvalidHeapSlot;
+    public u32 effectOffset = s_ShaderUiInvalidHeapSlot;
+    public u32 clipMaskOffset = s_ShaderUiInvalidHeapSlot;
+}
+
+Expected<GpuPaintParams> TryInitializeGpuPaintParams(in GpuRasterGeometry geometry, in u32 samplerSlot){
+    GpuPaintParams outPush;
     const VectorSingle projection = VectorSingle(s_GpuClipSpaceExtent, -s_GpuClipSpaceExtent, s_GpuClipSpaceExtent, -s_GpuClipSpaceExtent) * VectorSingle(geometry.pixelScale);
     const VectorSingle projectionScale = projection / VectorSingle(geometry.targetSize);
     outPush.scale.x = projectionScale.x;
@@ -154,7 +167,7 @@ b8 IsValidGpuTextureImageResourceDesc(
         && cast<usize>(descMipLevels) == textureMipCount;
 }
 
-void AssignGpuPaintMaterialPushConstants(
+void AssignGpuPaintMaterialParams(
     in PaintMaterial material,
     in u32 textureSlot,
     in u32 sdfChannel,
@@ -162,7 +175,7 @@ void AssignGpuPaintMaterialPushConstants(
     in u32 effectBufferSlot,
     in u32 effectOffset,
     in u32 clipMaskOffset,
-    mut NwbUiPushConstants inOutPush
+    mut GpuPaintParams inOutPush
 ){
     inOutPush.material = cast<u32>(material);
     inOutPush.textureSlot = textureSlot;
@@ -175,7 +188,7 @@ void AssignGpuPaintMaterialPushConstants(
     inOutPush.clipMaskOffset = clipMaskOffset;
 }
 
-b8 SameGpuPaintPushConstants(in NwbUiPushConstants lhs, in NwbUiPushConstants rhs){
+b8 SameGpuPaintParams(in GpuPaintParams lhs, in GpuPaintParams rhs){
     if(
         lhs.material != rhs.material
         || lhs.textureSlot != rhs.textureSlot

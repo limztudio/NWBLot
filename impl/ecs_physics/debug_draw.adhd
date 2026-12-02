@@ -5523,6 +5523,8 @@ void BuildEcsPhysicsDebugLabels(
     mut Vector<PhysicsDebugLabel> outLabels
 ){
     outLabels.clear();
+    if(!CanEnableDebugRuntime())
+        return;
     if(!options.drawLabels || options.maxLabels == 0u)
         return;
     Optional<in PhysicsSystem> physOpt;
@@ -5765,6 +5767,8 @@ PhysicsDebugDrawStats BuildPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineSink
     mut PhysicsDebugDrawScratch scratch
 ){
     sink.clear();
+    if(!CanEnableDebugRuntime())
+        return PhysicsDebugDrawStats();
     PhysicsDebugPhaseBudget budget(options.maxLines);
     const Optional<in PhysicsSystem> noPhysicsSystem = Optional<in PhysicsSystem>();
     BuildPhysicsDebugLinesCore(world, options, projector, projector.valid(), false, noPhysicsSystem, scratch, sink, budget);
@@ -5780,6 +5784,8 @@ PhysicsDebugDrawStats BuildEcsPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineS
     mut PhysicsDebugDrawScratch scratch
 ){
     sink.clear();
+    if(!CanEnableDebugRuntime())
+        return PhysicsDebugDrawStats();
     PhysicsDebugPhaseBudget budget(options.maxLines);
 
     in PhysicsWorld physicsWorld = physicsSystem.physicsWorld();
@@ -5797,6 +5803,8 @@ PhysicsDebugDrawStats BuildEcsPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineS
 }
 
 void PhysicsSystem::refreshDebugWorldLabels(in PhysicsDebugScreenProjector projector, in b8 checkCache){
+    if(!CanEnableDebugRuntime())
+        return;
     const u64 fHash = projector.frustumHash();
     if(checkCache){
         const b8 cacheHit =
@@ -5820,7 +5828,7 @@ void PhysicsSystem::refreshDebugWorldLabels(in PhysicsDebugScreenProjector proje
 
 void PhysicsSystem::updateDebugLabels(in PhysicsDebugScreenProjector projector){
     this.m_debugDrawScratch.projectedLabels.clear();
-    if(!this.m_debugDrawEnabled || !this.m_debugDrawOptions.drawLabels){
+    if(!this.debugDrawEnabled() || !this.m_debugDrawOptions.drawLabels){
         this.m_debugDrawScratch.worldLabels.clear();
         this.m_debugDrawScratch.worldLabelsCacheValid = false;
         return;
@@ -5835,7 +5843,7 @@ void PhysicsSystem::updateDebugLabels(in PhysicsDebugScreenProjector projector){
 }
 
 void PhysicsSystem::collectDebugLines(mut GpuDebugLineCollector collector, in MatrixSingle viewProj){
-    if(!this.m_debugDrawEnabled)
+    if(!this.debugDrawEnabled())
         return;
     if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
         this.syncGpuResidentToWorld();

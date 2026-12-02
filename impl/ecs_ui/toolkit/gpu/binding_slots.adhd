@@ -17,6 +17,7 @@ const u32 s_ShaderUiRasterLogicalPosLocation = 2u;
 const u32 s_ShaderUiColorTargetLocation = 0u;
 const u32 s_ShaderUiFullscreenUvLocation = 0u;
 const u32 s_ShaderUiInvalidHeapSlot = 0xffffffffu;
+const u32 s_ShaderUiPaintParamsByteSize = 48u;
 
 const u32 s_ShaderUiMaterialSolid = 0u;
 const u32 s_ShaderUiMaterialSkin = 1u;

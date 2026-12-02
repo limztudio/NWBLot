@@ -47,6 +47,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
             ? m_symbols.findGlobalConstant(expr.text)
             : nullptr;
         if(globalConstDecl){
+            expr.isNamespaceScopedSymbol = true;
             expr.resolvedCppNamespace = globalConstDecl->cppNamespace;
             expr.resolvedCppExportName = globalConstDecl->cppExportName;
             recordRequiredHeader(globalConstDecl->requiredHeader);
@@ -55,6 +56,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
         }
         const ShaderGlobalDecl* shaderGlobalDecl = !local ? m_symbols.findShaderGlobal(expr.text) : nullptr;
         if(shaderGlobalDecl){
+            expr.isNamespaceScopedSymbol = true;
             expr.resolvedCppNamespace = shaderGlobalDecl->cppNamespace;
             if(shaderGlobalDecl->type)
                 recordBuiltinTypeHeader(shaderGlobalDecl->type->name);
@@ -625,6 +627,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
                 ok = false;
             }
             else{
+                expr.isNamespaceScopedSymbol = true;
                 expr.resolvedCppNamespace = callable->cppNamespace;
                 expr.resolvedCppExportName = callable->cppExportName;
                 recordRequiredHeader(callable->requiredHeader);

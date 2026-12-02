@@ -66,7 +66,7 @@ public:
         MetaArena& arena,
         const SymbolTable& symbols,
         const Span<const ScopedVarInfo> outerScope,
-        MStringView indexName,
+        const Span<const MStringView> indexNames,
         MVector<GpuForCaptureInfo>& outCaptures
     )noexcept
         : m_symbols(symbols)
@@ -74,8 +74,10 @@ public:
         , m_captures(outCaptures)
         , m_localNames(arena)
     {
-        if(!indexName.empty())
-            m_localNames.push_back(indexName);
+        for(const MStringView indexName : indexNames){
+            if(!indexName.empty() && !ContainsStringView(m_localNames, indexName))
+                m_localNames.push_back(indexName);
+        }
     }
 
     b8 sawThisCapture = false;
@@ -834,78 +836,99 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         if(!checkExpr(ownerClass, scope, true, method, *stmt.gpuCommandExpr, errors))
             ok = false;
 
-        const Stmt* initStmt = stmt.initStmt;
-        const MStringView idxName = initStmt ? initStmt->name : MStringView{};
-        if(!initStmt || initStmt->kind != StmtKind::VarDecl || idxName.empty() || !initStmt->varType || !initStmt->expr){
-            reportError(errors, stmt.span, "'gpu_for' requires a canonical loop initializer ('u32 i = 0u; i < count; ++i')");
-            ok = false;
-            break;
-        }
-        if(FindScopedVar(scope, idxName)){
-            reportError(errors, initStmt->span, "duplicate variable or parameter name in scope");
-            ok = false;
-        }
-        if(initStmt->expr && !checkExpr(ownerClass, scope, false, method, *initStmt->expr, errors))
-            ok = false;
-        i64 initConstVal = -1;
-        if(!TryEvaluateExprConstant(initStmt->expr, m_symbols, 0u, nullptr, initConstVal) || initConstVal != 0){
-            reportError(errors, initStmt->expr->span, "'gpu_for' loop index must initialize to 0");
-            ok = false;
-        }
+        const u8 dim = stmt.effectiveGpuForDim();
+        MVector<MStringView> axisNames(m_arena);
+        Array<TypeRef*, 3u> axisIdxTypeRefs{};
+        Array<MStringView, 3u> axisIdxBases{};
+        MVector<ScopedVarInfo> gpuScope(m_arena);
 
-        TypeRef* idxTypeRef = initStmt->varType;
-        if(idxTypeRef->isAuto){
-            const TypeRef* deduced = inferExprTypeRef(ownerClass, &method, *initStmt->expr, scope);
-            if(deduced){
-                idxTypeRef = const_cast<TypeRef*>(deduced);
+        for(u8 axis = 0u; axis < dim; ++axis){
+            Stmt* initStmt = stmt.gpuForInitStmts[axis];
+            Expr* condExpr = stmt.gpuForConditions[axis];
+            Expr* stepExpr = stmt.gpuForStepExprs[axis];
+            const MStringView idxName = initStmt ? initStmt->name : MStringView{};
+            if(!initStmt || initStmt->kind != StmtKind::VarDecl || idxName.empty() || !initStmt->varType || !initStmt->expr){
+                reportError(errors, stmt.span, "'gpu_for' requires a canonical loop initializer ('u32 i = 0u; i < count; ++i')");
+                ok = false;
+                continue;
+            }
+            if(FindScopedVar(scope, idxName) || ContainsStringView(axisNames, idxName)){
+                reportError(errors, initStmt->span, "duplicate variable or parameter name in scope");
+                ok = false;
+            }
+            axisNames.push_back(idxName);
+
+            if(initStmt->expr && !checkExpr(ownerClass, scope, false, method, *initStmt->expr, errors))
+                ok = false;
+            i64 initConstVal = -1;
+            if(!TryEvaluateExprConstant(initStmt->expr, m_symbols, 0u, nullptr, initConstVal) || initConstVal != 0){
+                reportError(errors, initStmt->expr->span, "'gpu_for' loop index must initialize to 0");
+                ok = false;
+            }
+
+            TypeRef* idxTypeRef = initStmt->varType;
+            if(idxTypeRef->isAuto){
+                const TypeRef* deduced = inferExprTypeRef(ownerClass, &method, *initStmt->expr, scope);
+                if(deduced){
+                    idxTypeRef = const_cast<TypeRef*>(deduced);
+                }
+                else{
+                    idxTypeRef = AllocateAstNode<TypeRef>(m_arena);
+                    idxTypeRef->name = BuiltinTypeSemantics::UInt32ScalarTypeName();
+                    idxTypeRef->span = initStmt->span;
+                }
+            }
+            else if(!checkTypeRef(*idxTypeRef, ownerClass, &method, errors)){
+                ok = false;
+            }
+            const TypeRef* idxUnwrapped = m_symbols.unwrapTypeAlias(idxTypeRef);
+            const MStringView idxBase = m_symbols.resolveBaseTypeName(idxUnwrapped ? idxUnwrapped->name : idxTypeRef->name);
+            if(!idxBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(idxBase)){
+                reportError(errors, initStmt->span, "'gpu_for' loop variable must have an integer scalar type");
+                ok = false;
+            }
+            axisIdxTypeRefs[axis] = idxTypeRef;
+            axisIdxBases[axis] = idxBase;
+
+            const b8 validCond = condExpr
+                && condExpr->kind == ExprKind::Binary
+                && condExpr->op == TokenType::Less
+                && condExpr->lhs != nullptr
+                && condExpr->lhs->kind == ExprKind::Identifier
+                && condExpr->lhs->text == idxName
+                && condExpr->rhs != nullptr;
+            if(!validCond){
+                reportError(errors, condExpr ? condExpr->span : stmt.span, "'gpu_for' condition must be '<index> < <count>'");
+                ok = false;
             }
             else{
-                idxTypeRef = AllocateAstNode<TypeRef>(m_arena);
-                idxTypeRef->name = BuiltinTypeSemantics::UInt32ScalarTypeName();
-                idxTypeRef->span = initStmt->span;
+                stmt.gpuForCounts[axis] = condExpr->rhs;
+                if(!checkExpr(ownerClass, scope, false, method, *condExpr->rhs, errors))
+                    ok = false;
+                const MStringView cntBase = inferExprBaseType(ownerClass, &method, *condExpr->rhs, scope);
+                if(!cntBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(cntBase)){
+                    reportError(errors, condExpr->rhs->span, "'gpu_for' bound must be an integer scalar");
+                    ok = false;
+                }
             }
-        }
-        else if(!checkTypeRef(*idxTypeRef, ownerClass, &method, errors)){
-            ok = false;
-        }
-        const TypeRef* idxUnwrapped = m_symbols.unwrapTypeAlias(idxTypeRef);
-        const MStringView idxBase = m_symbols.resolveBaseTypeName(idxUnwrapped ? idxUnwrapped->name : idxTypeRef->name);
-        if(!idxBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(idxBase)){
-            reportError(errors, initStmt->span, "'gpu_for' loop variable must have an integer scalar type");
-            ok = false;
-        }
 
-        const b8 validCond = stmt.condition
-            && stmt.condition->kind == ExprKind::Binary
-            && stmt.condition->op == TokenType::Less
-            && stmt.condition->lhs != nullptr
-            && stmt.condition->lhs->kind == ExprKind::Identifier
-            && stmt.condition->lhs->text == idxName
-            && stmt.condition->rhs != nullptr;
-        if(!validCond){
-            reportError(errors, stmt.condition ? stmt.condition->span : stmt.span, "'gpu_for' condition must be '<index> < <count>'");
-            ok = false;
-        }
-        else{
-            stmt.expr = stmt.condition->rhs;
-            if(!checkExpr(ownerClass, scope, false, method, *stmt.expr, errors))
-                ok = false;
-            const MStringView cntBase = inferExprBaseType(ownerClass, &method, *stmt.expr, scope);
-            if(!cntBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(cntBase)){
-                reportError(errors, stmt.expr->span, "'gpu_for' bound must be an integer scalar");
+            const b8 validStep = stepExpr
+                && stepExpr->kind == ExprKind::Unary
+                && stepExpr->op == TokenType::PlusPlus
+                && stepExpr->lhs != nullptr
+                && stepExpr->lhs->kind == ExprKind::Identifier
+                && stepExpr->lhs->text == idxName;
+            if(!validStep){
+                reportError(errors, stepExpr ? stepExpr->span : stmt.span, "'gpu_for' step must be '++<index>' or '<index>++'");
                 ok = false;
             }
-        }
 
-        const b8 validStep = stmt.stepExpr
-            && stmt.stepExpr->kind == ExprKind::Unary
-            && stmt.stepExpr->op == TokenType::PlusPlus
-            && stmt.stepExpr->lhs != nullptr
-            && stmt.stepExpr->lhs->kind == ExprKind::Identifier
-            && stmt.stepExpr->lhs->text == idxName;
-        if(!validStep){
-            reportError(errors, stmt.stepExpr ? stmt.stepExpr->span : stmt.span, "'gpu_for' step must be '++<index>' or '<index>++'");
-            ok = false;
+            ScopedVarInfo idxVar;
+            idxVar.name = idxName;
+            idxVar.type = idxTypeRef;
+            idxVar.inferredTypeName = idxBase;
+            idxVar.isConst = true;
+            gpuScope.push_back(idxVar);
         }
 
         if(stmt.hasGpuNumThreads){
@@ -914,7 +937,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         }
 
         MVector<__hidden_adhd_adhd_stmt::GpuForCaptureInfo> captures(m_arena);
-        __hidden_adhd_adhd_stmt::GpuForCaptureCollector collector(m_arena, m_symbols, scope, idxName, captures);
+        __hidden_adhd_adhd_stmt::GpuForCaptureCollector collector(m_arena, m_symbols, scope, Span<const MStringView>(axisNames.data(), axisNames.size()), captures);
         collector.scanStmtList(stmt.statements);
         if(collector.sawThisCapture){
             reportError(errors, collector.firstThisSpan, "'gpu_for' cannot capture 'this' or class fields directly; copy values or 'GpuSpan<T>' into local variables first");
@@ -924,14 +947,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             reportError(errors, collector.nestedGpuForSpan, "nested 'gpu_for' is not supported");
             ok = false;
         }
-
-        MVector<ScopedVarInfo> gpuScope(m_arena);
-        ScopedVarInfo idxVar;
-        idxVar.name = idxName;
-        idxVar.type = idxTypeRef;
-        idxVar.inferredTypeName = idxBase;
-        idxVar.isConst = true;
-        gpuScope.push_back(idxVar);
 
         MethodDecl* kernel = AllocateAstNode<MethodDecl>(m_arena);
         const MString kernelNameStr = ShaderMetadataExtractor::FormatGpuForKernelName(
@@ -945,7 +960,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         kernel->span = stmt.span;
         kernel->hasBody = true;
         kernel->isGpuKernel = true;
-        kernel->gpuKernelDim = 1u;
+        kernel->gpuKernelDim = dim;
         kernel->shaderStage = "compute";
         kernel->hasNumThreads = true;
         kernel->numThreads = stmt.gpuNumThreads;
@@ -1037,36 +1052,51 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         m_loopDepth = savedLoop;
         m_inGpuContext = savedGpu;
 
-        Expr* gpuIdxIdent = AllocateAstNode<Expr>(m_arena);
-        gpuIdxIdent->kind = ExprKind::Identifier;
-        gpuIdxIdent->text = "GpuIndex";
-        gpuIdxIdent->span = initStmt->span;
+        static constexpr MStringView s_AxisComponentNames[3u] = { "x", "y", "z" };
+        for(u8 axis = 0u; axis < dim && axis < axisNames.size(); ++axis){
+            const Stmt* axisInitStmt = stmt.gpuForInitStmts[axis];
+            const SourceSpan axisSpan = axisInitStmt ? axisInitStmt->span : stmt.span;
 
-        Expr* gpuIdxCall = AllocateAstNode<Expr>(m_arena);
-        gpuIdxCall->kind = ExprKind::Call;
-        gpuIdxCall->lhs = gpuIdxIdent;
-        gpuIdxCall->isBuiltinCall = true;
-        gpuIdxCall->span = initStmt->span;
+            Expr* gpuIdxIdent = AllocateAstNode<Expr>(m_arena);
+            gpuIdxIdent->kind = ExprKind::Identifier;
+            gpuIdxIdent->text = (dim == 1u) ? MStringView("GpuIndex") : (dim == 2u ? MStringView("GpuIndex2") : MStringView("GpuIndex3"));
+            gpuIdxIdent->span = axisSpan;
 
-        Expr* idxInitExpr = gpuIdxCall;
-        if(idxBase != BuiltinTypeSemantics::UInt32ScalarTypeName()){
-            Expr* castExpr = AllocateAstNode<Expr>(m_arena);
-            castExpr->kind = ExprKind::Cast;
-            castExpr->targetType = idxTypeRef;
-            castExpr->lhs = gpuIdxCall;
-            castExpr->span = initStmt->span;
-            idxInitExpr = castExpr;
+            Expr* gpuIdxCall = AllocateAstNode<Expr>(m_arena);
+            gpuIdxCall->kind = ExprKind::Call;
+            gpuIdxCall->lhs = gpuIdxIdent;
+            gpuIdxCall->isBuiltinCall = true;
+            gpuIdxCall->span = axisSpan;
+
+            Expr* rawIndexExpr = gpuIdxCall;
+            if(dim >= 2u){
+                Expr* compAccess = AllocateAstNode<Expr>(m_arena);
+                compAccess->kind = ExprKind::MemberAccess;
+                compAccess->lhs = gpuIdxCall;
+                compAccess->text = s_AxisComponentNames[axis];
+                compAccess->span = axisSpan;
+                rawIndexExpr = compAccess;
+            }
+
+            Expr* idxInitExpr = rawIndexExpr;
+            if(axisIdxTypeRefs[axis] && axisIdxBases[axis] != BuiltinTypeSemantics::UInt32ScalarTypeName()){
+                Expr* castExpr = AllocateAstNode<Expr>(m_arena);
+                castExpr->kind = ExprKind::Cast;
+                castExpr->targetType = axisIdxTypeRefs[axis];
+                castExpr->lhs = rawIndexExpr;
+                castExpr->span = axisSpan;
+                idxInitExpr = castExpr;
+            }
+
+            Stmt* idxDecl = AllocateAstNode<Stmt>(m_arena);
+            idxDecl->kind = StmtKind::VarDecl;
+            idxDecl->isConst = true;
+            idxDecl->varType = axisIdxTypeRefs[axis];
+            idxDecl->name = axisNames[axis];
+            idxDecl->expr = idxInitExpr;
+            idxDecl->span = axisSpan;
+            kernel->body.push_back(idxDecl);
         }
-
-        Stmt* idxDecl = AllocateAstNode<Stmt>(m_arena);
-        idxDecl->kind = StmtKind::VarDecl;
-        idxDecl->isConst = true;
-        idxDecl->varType = idxTypeRef;
-        idxDecl->name = idxName;
-        idxDecl->expr = idxInitExpr;
-        idxDecl->span = initStmt->span;
-
-        kernel->body.push_back(idxDecl);
         for(Stmt* bodyStmt : stmt.statements){
             if(bodyStmt)
                 kernel->body.push_back(bodyStmt);

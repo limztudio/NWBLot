@@ -233,7 +233,6 @@ struct DeviceCreationParameters{
 
     GraphicsVector<GraphicsString> requiredBackendDeviceExtensions;
     GraphicsVector<GraphicsString> optionalBackendDeviceExtensions;
-    GraphicsVector<i32> ignoredValidationMessageIds;
 
     GpuDescriptorHeapAbi bindlessHeapAbi;
     Path pipelineCacheDirectory;
@@ -248,7 +247,6 @@ public:
         , optionalBackendLayers(arena)
         , requiredBackendDeviceExtensions(arena)
         , optionalBackendDeviceExtensions(arena)
-        , ignoredValidationMessageIds(arena)
         , pipelineCacheDirectory(arena)
     {}
 };

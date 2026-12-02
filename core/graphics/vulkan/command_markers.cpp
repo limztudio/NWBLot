@@ -18,7 +18,15 @@ NWB_VULKAN_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 CommandList::hasActiveGpuCrashMarkers()const noexcept{
+    return m_device.isGpuCrashDiagnosticsEnabled() || m_device.isAmdBreadcrumbEnabled();
+}
+
 void CommandList::beginMarker(const AStringView name){
+#if defined(NWB_FINAL)
+    if(!hasActiveGpuCrashMarkers())
+        return;
+#endif
     const CommandMarkerRecordingToken token = beginMarkerLease(name);
     if(!token.valid())
         return;
@@ -27,6 +35,10 @@ void CommandList::beginMarker(const AStringView name){
 void CommandList::endMarker(){
     if(!publicCommandStateAccessible())
         return;
+#if defined(NWB_FINAL)
+    if(!hasActiveGpuCrashMarkers())
+        return;
+#endif
     if(m_markerStack.empty()){
         NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Ignoring an unmatched command-list marker end"));
         return;
@@ -49,6 +61,15 @@ CommandMarkerRecordingToken CommandList::beginMarkerLease(const AStringView name
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("begin command-list marker");
     if(!validateCommandRecordingScope(s_OperationName))
         return {};
+
+    const b8 useNvCheckpoint = m_device.isGpuCrashDiagnosticsEnabled();
+    const b8 useAmdBreadcrumb = m_device.isAmdBreadcrumbEnabled();
+    const b8 useGpuMarkers = useNvCheckpoint || useAmdBreadcrumb;
+#if defined(NWB_FINAL)
+    if(!useGpuMarkers)
+        return {};
+#endif
+
     if(m_nextMarkerSerial == Limit<u64>::s_Max){
         rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("marker identity space is exhausted"));
         return {};
@@ -56,10 +77,8 @@ CommandMarkerRecordingToken CommandList::beginMarkerLease(const AStringView name
 
     ++m_nextMarkerSerial;
     const CommandMarkerRecordingToken token{ .recordingLeaseSerial = m_recordingLeaseSerial, .nativeRecordingID = m_nativeRecordingID, .markerSerial = m_nextMarkerSerial, };
+#if !defined(NWB_FINAL)
     const b8 useDebugUtils = m_context.extensions.extDebugUtils;
-    const b8 useNvCheckpoint = m_device.isGpuCrashDiagnosticsEnabled();
-    const b8 useAmdBreadcrumb = m_device.isAmdBreadcrumbEnabled();
-    const b8 useGpuMarkers = useNvCheckpoint || useAmdBreadcrumb;
     if(!useDebugUtils && !useGpuMarkers){
         m_markerStack.push_back(MarkerStackEntry{ .token = token });
         return token;
@@ -80,6 +99,7 @@ CommandMarkerRecordingToken CommandList::beginMarkerLease(const AStringView name
             markerName = allocatedMarkerName->c_str();
         }
     }
+#endif
     usize gpuCrashMarker = 0u;
     Device::AmdBreadcrumbWrite breadcrumb;
     b8 crashMarkerArmed = false;
@@ -96,14 +116,20 @@ CommandMarkerRecordingToken CommandList::beginMarkerLease(const AStringView name
                 m_hostReadbackBarrierTracker.registerBuffer(breadcrumb.buffer);
         }
     }
+#if !defined(NWB_FINAL)
     m_markerStack.push_back(MarkerStackEntry{ .token = token, .usesDebugUtils = useDebugUtils, .usesGpuMarkers = useGpuMarkers, });
+#else
+    m_markerStack.push_back(MarkerStackEntry{ .token = token, .usesGpuMarkers = useGpuMarkers, });
+#endif
     crashMarkerRollback.release();
 
+#if !defined(NWB_FINAL)
     if(useDebugUtils){
         auto label = VulkanDetail::MakeVkStruct<VkDebugUtilsLabelEXT>(VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT);
         label.pLabelName = markerName;
         m_context.instanceDispatch.vkCmdBeginDebugUtilsLabelEXT(m_currentCmdBuf->m_cmdBuf, &label);
     }
+#endif
 
     if(useGpuMarkers){
         if(useNvCheckpoint)
@@ -160,8 +186,10 @@ void CommandList::closeTopMarkerWithoutCallbacks()noexcept{
         return;
 
     const MarkerStackEntry marker = m_markerStack.back();
+#if !defined(NWB_FINAL)
     if(m_isRecording && m_currentCmdBuf && m_currentCmdBuf->m_cmdBuf != VK_NULL_HANDLE && marker.usesDebugUtils)
         m_context.instanceDispatch.vkCmdEndDebugUtilsLabelEXT(m_currentCmdBuf->m_cmdBuf);
+#endif
     if(marker.usesGpuMarkers)
         m_gpuCrashMarkerTracker.popEvent();
     m_markerStack.pop_back();

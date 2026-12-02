@@ -49,7 +49,7 @@ void SlangTypeEmitter::emitConstantText(MString& out, const MStringView text, co
         if(const Stmt* gc = m_symbols.findGlobalConstant(text)){
             const MStringView nsPrefix = !gc->cppNamespace.empty()
                 ? gc->cppNamespace
-                : (gc->isImported ? MStringView{} : qualifyNamespace);
+                : (gc->isSlangExtern ? MStringView{} : qualifyNamespace);
             if(!nsPrefix.empty()){
                 out.append(nsPrefix.data(), nsPrefix.size());
                 out.append("::");
@@ -195,26 +195,21 @@ void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MString
     }
 
     if(m_symbols.hasTypeSymbol(type.name)){
-        b8 isImportedType = false;
         b8 isSlangExternType = false;
         MStringView slangExportName;
         if(const ClassDecl* cls = m_symbols.findClass(type.name)){
-            isImportedType = cls->isImported;
             isSlangExternType = cls->isSlangExtern;
             slangExportName = cls->slangExportName;
         }
         else if(const EnumDecl* e = m_symbols.findEnum(type.name)){
-            isImportedType = e->isImported;
             isSlangExternType = e->isSlangExtern;
             slangExportName = e->slangExportName;
         }
         else if(const InterfaceDecl* iface = m_symbols.findInterface(type.name)){
-            isImportedType = iface->isImported;
             isSlangExternType = iface->isSlangExtern;
             slangExportName = iface->slangExportName;
         }
         else if(const TypeAliasDecl* alias = m_symbols.findTypeAlias(type.name)){
-            isImportedType = alias->isImported;
             isSlangExternType = alias->isSlangExtern;
             slangExportName = alias->slangExportName;
         }
@@ -227,7 +222,7 @@ void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MString
         }
         if(!qualifyNamespace.empty()){
             const MStringView typeNs = m_symbols.findTypeNamespace(type.name);
-            const MStringView nsPrefix = !typeNs.empty() ? typeNs : (isImportedType ? MStringView{} : qualifyNamespace);
+            const MStringView nsPrefix = !typeNs.empty() ? typeNs : qualifyNamespace;
             if(!nsPrefix.empty()){
                 out.append(nsPrefix.data(), nsPrefix.size());
                 out.append("::");

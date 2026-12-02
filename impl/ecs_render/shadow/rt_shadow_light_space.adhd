@@ -100,7 +100,7 @@ b8 HasAnyOrdinaryTransparentLightSpaceCaster(in b8 hasCsg, in Span<LightSpaceSha
 }
 
 b8 CanScheduleLightSpaceDiagnosticReadback(in b8 hasCsg, in b8 hasReadbackBuffer, in b8 submissionValid, in u32 frameIndex, in u32 acceptedFrame){
-    return hasCsg && hasReadbackBuffer && !submissionValid && IsLightSpaceDiagnosticIntervalDue(frameIndex, acceptedFrame);
+    return CanEnableDebugRuntime() && hasCsg && hasReadbackBuffer && !submissionValid && IsLightSpaceDiagnosticIntervalDue(frameIndex, acceptedFrame);
 }
 
 
@@ -637,7 +637,7 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
     }
     if(this.m_state.m_csg.snapshot.hasCsg){
         mut LightSpaceShadowDiagnostics diagnostics = this.m_state.m_diagnostics;
-        if(!diagnostics.readback.valid()){
+        if(CanEnableDebugRuntime() && !diagnostics.readback.valid()){
             BufferDesc desc;
             desc
                 .setByteSize(sizeof(u32)).setCpuAccess(CpuAccessMode::Read)

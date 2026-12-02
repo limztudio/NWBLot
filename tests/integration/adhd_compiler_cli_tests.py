@@ -2141,6 +2141,7 @@ def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
             "struct MockCmd final{\n"
             "    ::Name csId;\n"
             "    ::Name vsId;\n"
+            "    ::Name asId;\n"
             "    ::Name msId;\n"
             "    ::Name fsId;\n"
             "    std::string variant;\n"
@@ -2150,7 +2151,7 @@ def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
             "    u32 drawCount = 0u, indexedCount = 0u, meshCount = 0u;\n"
             "    void bindKernel(const ::Name id, ::AStringView v){ csId = id; variant = std::string(v); }\n"
             "    void bindGraphicsPipeline(const ::Name vs, const ::Name fs, ::AStringView v){ vsId = vs; fsId = fs; variant = std::string(v); }\n"
-            "    void bindMeshletPipeline(const ::Name ms, const ::Name fs, ::AStringView v){ msId = ms; fsId = fs; variant = std::string(v); }\n"
+            "    void bindMeshletPipeline(const ::Name a, const ::Name ms, const ::Name fs, ::AStringView v){ asId = a; msId = ms; fsId = fs; variant = std::string(v); }\n"
             "    template<usize N>\n"
             "    void declareKernelResources(const ::GpuResourceBindings<N>& b){ resources.assign(b.begin(), b.end()); }\n"
             "    template<typename P>\n"
@@ -2240,6 +2241,263 @@ def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
         run_res = subprocess.run([str(driver_exe)], cwd=out_dir, capture_output=True, text=True, timeout=15, check=False)
         if run_res.returncode != 0:
             raise AssertionError(f"wave4_e2e_driver failed ({run_res.returncode}):\n{run_res.stdout}\n{run_res.stderr}")
+
+
+def run_seamless_wave5_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    slangc = find_slangc(compiler)
+    if slangc is None:
+        raise AssertionError("slangc executable was not found in repository build tree or PATH")
+
+    work = root / "seamless_wave5_e2e"
+    src_root = work / "src"
+    common_dir = src_root / "impl" / "wave5" / "common"
+    gpu_dir = src_root / "impl" / "wave5" / "gpu"
+    out_dir = work / "out"
+    common_dir.mkdir(parents=True)
+    gpu_dir.mkdir(parents=True)
+    (out_dir / "impl" / "wave5" / "common").mkdir(parents=True)
+    (out_dir / "impl" / "wave5" / "gpu").mkdir(parents=True)
+    (out_dir / "impl" / "global.adhd.h").write_text("#pragma once\n", encoding="utf-8")
+
+    slots_adhd = common_dir / "slots.adhd"
+    slots_adhd.write_text(
+        "const u32 s_Wave5BindIdx = 1u;\r\n"
+        "const u32 s_Wave5BindSet = 0u;\r\n",
+        encoding="utf-8",
+    )
+    unns_adhd = gpu_dir / "unns_math.adhd"
+    unns_adhd.write_text(
+        "const u32 s_Wave5Unused = 7u;\r\n"
+        "u32 OffsetSlot(in u32 x){ return x + s_Wave5BindIdx; }\r\n",
+        encoding="utf-8",
+    )
+    sg_child_adhd = gpu_dir / "sg_child.adhd"
+    sg_child_adhd.write_text(
+        "#include \"impl/wave5/common/slots.adhd\"\r\n"
+        "[vk_binding(s_Wave5BindIdx, s_Wave5BindSet)] RWStructuredBuffer<u32> g_Wave5RawOut;\r\n",
+        encoding="utf-8",
+    )
+
+    types_adhd = common_dir / "wave5_types.adhd"
+    types_adhd.write_text(
+        "class Wave5VertIn{\r\n"
+        "    [semantic(\"POSITION\")] public f32x3u pos = f32x3u(0.0f);\r\n"
+        "}\r\n"
+        "class Wave5VertOut{\r\n"
+        "    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n"
+        "}\r\n"
+        "class Wave5AmpPayload{\r\n"
+        "    public u32 scaleBits = 1u;\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    wave5_pipe_adhd = gpu_dir / "wave5_pipe.adhd"
+    wave5_pipe_adhd.write_text(
+        "#include \"impl/wave5/common/slots.adhd\"\r\n"
+        "#include \"impl/wave5/common/wave5_types.adhd\"\r\n"
+        "#include \"impl/wave5/gpu/unns_math.adhd\"\r\n"
+        "#include \"impl/wave5/gpu/sg_child.adhd\"\r\n"
+        "[gpu_pipeline, shader_name(\"impl/wave5/depth_only\")]\r\n"
+        "class Wave5DepthPipe{\r\n"
+        "    public Wave5VertOut vertex(in Wave5VertIn v, [row_major] in MatrixSingle mvp){\r\n"
+        "        Wave5VertOut o;\r\n"
+        "        o.svPos = f32x4(Mul(VectorSingle(v.pos, 1.0f), mvp));\r\n"
+        "        g_Wave5RawOut[OffsetSlot(0u)] = 1u;\r\n"
+        "        return o;\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "[gpu_pipeline, shader_name(\"impl/wave5/amp_mesh\")]\r\n"
+        "class Wave5AmpMeshPipe{\r\n"
+        "    [numthreads(1, 1, 1)]\r\n"
+        "    public void amplification(in f32 scale){\r\n"
+        "        Wave5AmpPayload payload;\r\n"
+        "        payload.scaleBits = cast<u32>(scale);\r\n"
+        "        DispatchMesh(1u, 1u, 1u, payload);\r\n"
+        "    }\r\n"
+        "    [outputtopology(\"triangle\"), numthreads(1, 1, 1)]\r\n"
+        "    public void mesh(in Wave5AmpPayload payload, out OutputVertices<Wave5VertOut, 3u> verts, out OutputIndices<u32x3u, 1u> tris){\r\n"
+        "        SetMeshOutputCounts(3u, 1u);\r\n"
+        "        verts[0u].svPos = f32x4(cast<f32>(payload.scaleBits), 0.0f, 0.0f, 1.0f);\r\n"
+        "        tris[0u] = u32x3u(0u, 1u, 2u);\r\n"
+        "    }\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    wave5_host_adhd = src_root / "impl" / "wave5" / "wave5_host.adhd"
+    wave5_host_adhd.write_text(
+        "#include \"impl/wave5/gpu/wave5_pipe.adhd\"\r\n"
+        "class Wave5StepCfg{\r\n"
+        "    public u32 add = 5u;\r\n"
+        "}\r\n"
+        "[gpu_kernel(64)]\r\n"
+        "void Wave5LoopCs(in Wave5StepCfg cfg, mut GpuSpan<u32> outVals){\r\n"
+        "    const u32 idx = GpuIndex();\r\n"
+        "    u32 acc = cfg.add;\r\n"
+        "    [unroll]\r\n"
+        "    for(u32 k = 0u; k < 2u; ++k){\r\n"
+        "        acc = acc + 3u;\r\n"
+        "    }\r\n"
+        "    outVals[idx] = acc + idx;\r\n"
+        "}\r\n"
+        "void HostWave5RunCpu(in Wave5StepCfg cfg, mut Span<u32> words){\r\n"
+        "    GpuRunCpu(Wave5LoopCs, words.size(), cfg, words);\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    ns_map = work / "namespaces.txt"
+    ns_map.write_text(
+        f"{slots_adhd}\tNWB::Impl::Wave5Common\n"
+        f"{types_adhd}\tNWB::Impl::Wave5Common\n"
+        f"{wave5_pipe_adhd}\tNWB::Impl::Wave5\n"
+        f"{wave5_host_adhd}\tNWB::Impl::Wave5\n",
+        encoding="utf-8",
+    )
+
+    for inp, rel_out, ns in (
+        (wave5_pipe_adhd, out_dir / "impl" / "wave5" / "gpu", "NWB::Impl::Wave5"),
+        (wave5_host_adhd, out_dir / "impl" / "wave5", "NWB::Impl::Wave5"),
+    ):
+        comp_res = subprocess.run(
+            [
+                str(compiler),
+                "--input", str(inp),
+                "--output", str(rel_out),
+                "--namespace", ns,
+                "--namespace-map", str(ns_map),
+                "--include-dir", str(src_root),
+                "--cpp-include-dir", str(out_dir),
+            ],
+            cwd=work,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+        if comp_res.returncode != 0:
+            raise AssertionError(f"compiling {inp.name} failed:\n{comp_res.stdout}\n{comp_res.stderr}")
+
+    pipe_hdr = (out_dir / "impl" / "wave5" / "gpu" / "wave5_pipe.adhd.h").read_text(encoding="utf-8")
+    host_hdr = (out_dir / "impl" / "wave5" / "wave5_host.adhd.h").read_text(encoding="utf-8")
+    if "sg_child.adhd.h" in pipe_hdr or "unns_math.adhd.h" in pipe_hdr or "slots.adhd.h" in pipe_hdr or "wave5_types.adhd.h" in pipe_hdr:
+        raise AssertionError(f"wave5_pipe.adhd.h did not prune Slang-only/unreferenced headers:\n{pipe_hdr}")
+    if "impl/wave5/gpu/wave5_pipe.adhd.h" not in host_hdr:
+        raise AssertionError(f"wave5_host.adhd.h wrongly pruned wave5_pipe.adhd.h:\n{host_hdr}")
+
+    pipe_slangi = out_dir / "impl" / "wave5" / "gpu" / "wave5_pipe.adhd.slangi"
+    for stage, entry in (
+        ("vertex", "Wave5DepthPipe_vertex"),
+        ("amplification", "Wave5AmpMeshPipe_amplification"),
+        ("mesh", "Wave5AmpMeshPipe_mesh"),
+    ):
+        spv_out = out_dir / f"{entry}.spv"
+        spv_res = subprocess.run(
+            [str(slangc), "-lang", "slang", "-emit-spirv-directly", "-fvk-use-entrypoint-name", "-target", "spirv", "-profile", "spirv_1_5", str(pipe_slangi), "-stage", stage, "-entry", entry, "-o", str(spv_out)],
+            cwd=out_dir,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+        if spv_res.returncode != 0 or not spv_out.is_file() or spv_out.stat().st_size == 0:
+            raise AssertionError(
+                f"slangc SPIR-V compilation of {entry} ({stage}) failed:\n{spv_res.stdout}\n{spv_res.stderr}\n"
+                f"Emitted Slang:\n{pipe_slangi.read_text(encoding='utf-8')}"
+            )
+
+    clang_exe = shutil.which("clang++")
+    if clang_exe is not None:
+        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        driver_cpp = out_dir / "wave5_e2e_driver.cpp"
+        driver_exe = out_dir / "wave5_e2e_driver"
+        driver_cpp.write_text(
+            '#include "impl/wave5/wave5_host.adhd.h"\n'
+            "#include <cassert>\n"
+            "#include <string>\n"
+            "#include <vector>\n\n"
+            "struct MockCmd5 final{\n"
+            "    ::Name vsId;\n"
+            "    ::Name asId;\n"
+            "    ::Name msId;\n"
+            "    ::Name fsId;\n"
+            "    u32 indCount = 0u;\n"
+            "    u32 idxIndCount = 0u;\n"
+            "    u32 meshCount = 0u;\n"
+            "    void bindKernel(const ::Name, ::AStringView){}\n"
+            "    void bindGraphicsPipeline(const ::Name vs, const ::Name fs, ::AStringView){ vsId = vs; fsId = fs; }\n"
+            "    void bindMeshletPipeline(const ::Name a, const ::Name ms, const ::Name fs, ::AStringView){ asId = a; msId = ms; fsId = fs; }\n"
+            "    template<usize N>\n"
+            "    void declareKernelResources(const ::GpuResourceBindings<N>&){}\n"
+            "    template<typename P>\n"
+            "    void setPushConstants(const P&){}\n"
+            "    void drawIndirect(u32, u32, u32 dc){ indCount += dc; }\n"
+            "    void drawIndexedIndirect(u32, u32, u32 dc){ idxIndCount += dc; }\n"
+            "    void dispatchMesh(u32, u32, u32){ ++meshCount; }\n"
+            "};\n\n"
+            "int main(){\n"
+            "    static_assert(NWB::Impl::Wave5::Wave5DepthPipe::s_HasVertexStage);\n"
+            "    static_assert(!NWB::Impl::Wave5::Wave5DepthPipe::s_HasFragmentStage);\n"
+            "    static_assert(NWB::Impl::Wave5::Wave5AmpMeshPipe::s_HasAmplificationStage);\n"
+            "    static_assert(NWB::Impl::Wave5::Wave5AmpMeshPipe::s_HasMeshStage);\n"
+            "    static_assert(!NWB::Impl::Wave5::Wave5AmpMeshPipe::s_HasFragmentStage);\n"
+            "    MockCmd5 cmd;\n"
+            "    ::SIMDMatrix idMat = ::MatrixIdentity();\n"
+            "    NWB::Impl::Wave5::Wave5DepthPipe::DrawIndirect(cmd, 1u, 0u, 2u, idMat);\n"
+            "    NWB::Impl::Wave5::Wave5DepthPipe::DrawIndexedIndirect(cmd, 2u, 4u, 3u, idMat);\n"
+            "    assert(cmd.vsId == ::Name(\"impl/wave5/depth_only/vertex\") && cmd.fsId == ::Name());\n"
+            "    assert(cmd.indCount == 2u && cmd.idxIndCount == 3u);\n"
+            "    NWB::Impl::Wave5::Wave5AmpMeshPipe::DispatchMesh(cmd, 1u, 1u, 1u, 4.0f);\n"
+            "    assert(cmd.asId == ::Name(\"impl/wave5/amp_mesh/amplification\") && cmd.msId == ::Name(\"impl/wave5/amp_mesh/mesh\") && cmd.fsId == ::Name());\n"
+            "    assert(cmd.meshCount == 1u);\n"
+            "    NWB::Impl::Wave5::Wave5StepCfg cfg;\n"
+            "    cfg.add = 7u;\n"
+            "    std::vector<u32> words(4u, 0u);\n"
+            "    NWB::Impl::Wave5::HostWave5RunCpu(cfg, ::Span<u32>(words.data(), words.size()));\n"
+            "    for(u32 i = 0u; i < 4u; ++i){\n"
+            "        assert(words[i] == 13u + i);\n"
+            "    }\n"
+            "    return 0;\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        cpp_build = subprocess.run(
+            [
+                clang_exe,
+                "-std=c++2c",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-fno-rtti",
+                "-mavx2",
+                "-mfma",
+                "-mf16c",
+                "-msse4.2",
+                "-DFOUNDATION_DEBUG",
+                "-I", str(repo_root),
+                "-I", str(out_dir),
+                "-isystem", str(repo_root / "3rd_parties" / "tsl"),
+                "-isystem", str(repo_root / "3rd_parties" / "oneTBB" / "include"),
+                str(driver_cpp),
+                str(out_dir / "impl" / "wave5" / "gpu" / "wave5_pipe.adhd.cpp"),
+                str(out_dir / "impl" / "wave5" / "wave5_host.adhd.cpp"),
+                "-o", str(driver_exe),
+            ],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        if cpp_build.returncode != 0:
+            raise AssertionError(f"clang++ build of wave5_e2e_driver failed:\n{cpp_build.stdout}\n{cpp_build.stderr}")
+        run_res = subprocess.run([str(driver_exe)], cwd=out_dir, capture_output=True, text=True, timeout=15, check=False)
+        if run_res.returncode != 0:
+            raise AssertionError(f"wave5_e2e_driver failed ({run_res.returncode}):\n{run_res.stdout}\n{run_res.stderr}")
 
 
 def main() -> None:
@@ -2534,6 +2792,7 @@ def main() -> None:
         run_shader_ids_cli_tests(compiler, root)
         run_seamless_gpu_end_to_end_cli_tests(compiler, root)
         run_seamless_wave4_end_to_end_cli_tests(compiler, root)
+        run_seamless_wave5_end_to_end_cli_tests(compiler, root)
 
 
 if __name__ == "__main__":

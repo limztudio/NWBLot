@@ -33,6 +33,7 @@ static_assert(sizeof(GpuDebugLineVertex) == 32u, "GpuDebugLineVertex must match 
 
 class GpuDebugLineCollector final : NoCopy{
 public:
+#if !defined(NWB_FINAL)
     void clear()noexcept{
         m_depthTestedVertices.clear();
         m_overlayVertices.clear();
@@ -71,6 +72,15 @@ public:
 private:
     InteropVector<GpuDebugLineVertex> m_depthTestedVertices;
     InteropVector<GpuDebugLineVertex> m_overlayVertices;
+#else
+    void clear()noexcept{}
+    void reserve(usize, usize)noexcept{}
+    void pushDepthTestedLine(const Float4&, const Float4&, const Float4&)noexcept{}
+    void pushOverlayLine(const Float4&, const Float4&, const Float4&)noexcept{}
+    [[nodiscard]] Span<const GpuDebugLineVertex> depthTestedVertices()const noexcept{ return {}; }
+    [[nodiscard]] Span<const GpuDebugLineVertex> overlayVertices()const noexcept{ return {}; }
+    [[nodiscard]] b8 empty()const noexcept{ return true; }
+#endif
 };
 
 

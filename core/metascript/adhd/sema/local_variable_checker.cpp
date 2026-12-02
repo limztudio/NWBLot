@@ -249,8 +249,10 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         else if(!m_checker.m_symbols.findGlobalConstant(stmt.expr->text)){
             b8 ambiguous = false;
             info.callableFunction = m_checker.m_symbols.findUniqueFreeFunction(stmt.expr->text, ambiguous);
-            if(info.callableFunction)
+            if(info.callableFunction){
+                stmt.expr->isNamespaceScopedSymbol = true;
                 stmt.expr->resolvedCppNamespace = info.callableFunction->cppNamespace;
+            }
         }
     }
     const MStringView effectiveVarBase = m_checker.resolveScopedVarBaseType(info);

@@ -46,11 +46,17 @@ private:
         b8 isSlangExtern = false;
     };
 
+    struct ImportedTokenOrigin{
+        b8 isImported = false;
+        MStringView cppNamespace;
+        MStringView topInclude;
+        MStringView sourceFile;
+    };
+
     [[nodiscard]] b8 computeCurrentTokenOffset(usize& outOffset)const noexcept;
-    [[nodiscard]] b8 isCurrentTokenImported()const noexcept;
-    [[nodiscard]] MStringView currentTokenImportedNamespace()const noexcept;
+    [[nodiscard]] ImportedTokenOrigin currentTokenImportOrigin()const noexcept;
     [[nodiscard]] b8 tryParseExternAttribute(const ParsedAttribute& attr, ExternBindingAttrs& outAttrs, b8 isExtern, b8& outMatched);
-    [[nodiscard]] b8 parseShaderGlobalDecl(TranslationUnit& outUnit, SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern, b8 isImported, MStringView importedNamespace);
+    [[nodiscard]] b8 parseShaderGlobalDecl(TranslationUnit& outUnit, SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern, b8 isImported, MStringView importedNamespace, MStringView importedTopInclude, MStringView importedSourceFile);
     [[nodiscard]] b8 parseRegistration(TranslationUnit& unit, const MVector<ParsedAttribute>& attributes, b8 isExtern, b8 isImported);
     [[nodiscard]] b8 parseTopLevelDeclaration(TranslationUnit& outUnit);
     [[nodiscard]] TypeAliasDecl* parseTypeAlias(SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern = false);

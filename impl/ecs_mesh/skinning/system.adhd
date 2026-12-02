@@ -27,6 +27,23 @@ class CachedSkinningSkeletonPoseEntry{
     public b8 valid = false;
 }
 
+b8 AreMeshSkinningRuntimePipelinesReady(
+    in b8 skinningReady,
+    in b8 boundsReady,
+    in b8 hasAttributeBuffer,
+    in b8 repackReady
+){
+    if(!skinningReady || !boundsReady)
+        return false;
+    if(hasAttributeBuffer && !repackReady)
+        return false;
+    return true;
+}
+
+void MarkRebuiltRuntimeMeshDirtyFlags(mut RuntimeMeshDirtyFlag inOutDirtyFlags){
+    inOutDirtyFlags |= RuntimeMeshDirtyFlag::SkinningInputDirty | RuntimeMeshDirtyFlag::MeshletBoundsDirty;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

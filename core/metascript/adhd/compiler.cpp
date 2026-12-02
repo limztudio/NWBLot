@@ -57,14 +57,22 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
     if(!preprocessor.process(options.source, outResult.preprocessedSource))
         return false;
 
-    for(const MString& inc : preprocessor.includedFiles()){
+    const Span<const MString> incFiles = preprocessor.includedFiles();
+    const Span<const MString> incResolvedKeys = preprocessor.includedFileResolvedKeys();
+    for(usize i = 0u; i < incFiles.size(); ++i){
+        const MString& inc = incFiles[i];
         const MStringView incView(inc.data(), inc.size());
         if(!HasAdhdExtension(incView) && !(options.allowShaderFragmentIncludes && HasShaderFragmentExtension(incView))){
             outResult.errors.push_back(ParseError{1u, 1u, MString("#include in adhd may only include '.adhd' files; bind C++ headers via typed 'extern' declarations and separate '.h'/'.cpp' files", arena)});
             return false;
         }
-        if(HasAdhdExtension(incView))
+        if(HasAdhdExtension(incView)){
             outResult.unit.includedAdhdFiles.push_back(inc);
+            if(i < incResolvedKeys.size())
+                outResult.unit.includedAdhdResolvedKeys.push_back(incResolvedKeys[i]);
+            else
+                outResult.unit.includedAdhdResolvedKeys.push_back(MString(arena));
+        }
     }
     for(const MString& resInc : preprocessor.resolvedIncludedFiles())
         outResult.unit.resolvedIncludedFiles.push_back(resInc);

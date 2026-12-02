@@ -32,23 +32,6 @@ void ApplyMeshSkinningSubmissionCommit(in b8 submissionAccepted, in u32 currentE
         inOutBindlessResourceSlotsUploaded = true;
 }
 
-MeshSkinningPushConstants MakeMeshSkinningPushConstants(in u32 meshletCount, in u32 skinCount, in u32 jointCount, in u32 skinningMode, in u32 bindlessResourceSlots){
-    MeshSkinningPushConstants out;
-    out.meshletCount = meshletCount;
-    out.skinCount = skinCount;
-    out.jointCount = jointCount;
-    out.skinningMode = skinningMode;
-    out.bindlessResourceSlots = bindlessResourceSlots;
-    return out;
-}
-
-MeshletBoundsPushConstants MakeMeshletBoundsPushConstants(in u32 meshletCount, in u32 bindlessResourceSlots){
-    MeshletBoundsPushConstants out;
-    out.meshletCount = meshletCount;
-    out.bindlessResourceSlots = bindlessResourceSlots;
-    return out;
-}
-
 b8 EqualSkeletonJointMatrixSpan(in Span<SkeletonJointMatrix> lhs, in Span<SkeletonJointMatrix> rhs){
     if(lhs.size() != rhs.size())
         return false;

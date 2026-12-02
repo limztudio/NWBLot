@@ -4,6 +4,7 @@
 
 #include <impl/ecs_ui/toolkit/gpu/frame.adhd>
 #include <impl/ecs_ui/toolkit/gpu/output_pipeline.adhd>
+#include <impl/ecs_ui/toolkit/gpu/paint_pipeline.adhd>
 #include <impl/ecs_ui/toolkit/gpu/scissor.adhd>
 
 
@@ -222,10 +223,10 @@ b8 RecordRasterCommandIr(
         return false;
     in TextureDesc target = targetColor.deref().getDescription();
     const GpuRasterGeometry geometry(frame.deref().m_snapshot.displayMetrics(), target.width, target.height);
-    const auto initialPush = TryInitializeGpuPaintPushConstants(geometry, frame.deref().m_resources.deref().m_samplerDescriptor.slot());
+    const auto initialPush = TryInitializeGpuPaintParams(geometry, frame.deref().m_resources.deref().m_samplerDescriptor.slot());
     if(!initialPush.has_value())
         return false;
-    NwbUiPushConstants push = initialPush.value();
+    GpuPaintParams push = initialPush.value();
     const Viewport viewport(0.0f, cast<f32>(target.width), 0.0f, cast<f32>(target.height), 0.0f, 1.0f);
     GpuCommandIrRasterStateDesc rasterState;
     rasterState.colorAttachment = payload.color;
@@ -242,7 +243,7 @@ b8 RecordRasterCommandIr(
     rasterState.indexFormat = Format::R32_UINT;
     GpuScissorRect boundScissor = GpuScissorRect();
     PaintBlendMode boundBlendMode = PaintBlendMode::Normal;
-    NwbUiPushConstants boundPush;
+    GpuPaintParams boundPush;
     b8 hasPush = false;
     b8 hasRasterState = false;
     b8 hasDraw = false;
@@ -270,10 +271,23 @@ b8 RecordRasterCommandIr(
             hasRasterState = true;
             hasPush = false;
         }
-        if(!ResolvePaintPushConstants(frame.deref(), draw, effectBufferSlot, payload.sampledScratchSlot, push))
+        if(!ResolvePaintParams(frame.deref(), draw, effectBufferSlot, payload.sampledScratchSlot, push))
             return false;
-        if(!hasPush || !SameGpuPaintPushConstants(push, boundPush)){
-            if(!capture.capturePushValue(context.task, context.packet, context.queue, push))
+        if(!hasPush || !SameGpuPaintParams(push, boundPush)){
+            const auto packed = GpuPackParams(
+                UiPaintPipeline,
+                push.scale,
+                push.translate,
+                GpuTexture2D<f32x4>(push.textureSlot),
+                GpuSampler(push.samplerSlot),
+                push.material,
+                push.sdfChannel,
+                push.sdfSpreadPixels,
+                GpuRawBuffer(push.effectBufferSlot),
+                push.effectOffset,
+                push.clipMaskOffset
+            );
+            if(!capture.capturePushValue(context.task, context.packet, context.queue, packed))
                 return false;
             boundPush = push;
             hasPush = true;
@@ -329,12 +343,12 @@ Optional<GpuScissorRect> ResolveGpuScissorRect(in GpuRasterGeometry geometry, in
     return Optional<GpuScissorRect>(bounds.value());
 }
 
-b8 ResolvePaintPushConstants(
+b8 ResolvePaintParams(
     in GpuFrameData frame,
     in DrawCommand draw,
     in u32 effectBufferSlot,
     in u32 sampledScratchSlot,
-    mut NwbUiPushConstants push
+    mut GpuPaintParams push
 ){
     u32 textureSlot = s_ShaderUiInvalidHeapSlot;
     u32 sdfSpreadPixels = 0u;
@@ -372,7 +386,7 @@ b8 ResolvePaintPushConstants(
         && effectBufferSlot == s_ShaderUiInvalidHeapSlot
     )
         return false;
-    AssignGpuPaintMaterialPushConstants(
+    AssignGpuPaintMaterialParams(
         draw.material, textureSlot, draw.sdfChannel, sdfSpreadPixels,
         effectBufferSlot, draw.effectOffset, draw.clipMaskOffset, push
     );
@@ -459,10 +473,10 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
         return false;
     in TextureDesc target = targetColor.deref().getDescription();
     const GpuRasterGeometry geometry(frame.deref().m_snapshot.displayMetrics(), target.width, target.height);
-    const auto initialPush = TryInitializeGpuPaintPushConstants(geometry, frame.deref().m_resources.deref().m_samplerDescriptor.slot());
+    const auto initialPush = TryInitializeGpuPaintParams(geometry, frame.deref().m_resources.deref().m_samplerDescriptor.slot());
     if(!initialPush.has_value())
         return false;
-    NwbUiPushConstants push = initialPush.value();
+    GpuPaintParams push = initialPush.value();
     mut GpuDescriptorHeap heap = frame.deref().m_resources.deref().graphics().getDevice().getDescriptorHeap();
     const Viewport viewport(0.0f, cast<f32>(target.width), 0.0f, cast<f32>(target.height), 0.0f, 1.0f);
     VertexBufferBinding vertices;
@@ -477,7 +491,7 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
     ;
     GpuScissorRect boundScissor = GpuScissorRect();
     PaintBlendMode boundBlendMode = PaintBlendMode::Normal;
-    NwbUiPushConstants boundPush;
+    GpuPaintParams boundPush;
     b8 hasPush = false;
     b8 heapBound = false;
     const usize commandCount = ResolveGpuPassDrawCommandCount(payload, frame.deref().m_snapshot);
@@ -505,10 +519,22 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
             commands.setScissorRect(scissor);
             boundScissor = scissor;
         }
-        if(!ResolvePaintPushConstants(frame.deref(), draw, effectBufferSlot, payload.sampledScratchSlot, push))
+        if(!ResolvePaintParams(frame.deref(), draw, effectBufferSlot, payload.sampledScratchSlot, push))
             return false;
-        if(!hasPush || !SameGpuPaintPushConstants(push, boundPush)){
-            commands.setPushConstants(push);
+        if(!hasPush || !SameGpuPaintParams(push, boundPush)){
+            commands.setPushConstants(GpuPackParams(
+                UiPaintPipeline,
+                push.scale,
+                push.translate,
+                GpuTexture2D<f32x4>(push.textureSlot),
+                GpuSampler(push.samplerSlot),
+                push.material,
+                push.sdfChannel,
+                push.sdfSpreadPixels,
+                GpuRawBuffer(push.effectBufferSlot),
+                push.effectOffset,
+                push.clipMaskOffset
+            ));
             boundPush = push;
             hasPush = true;
         }

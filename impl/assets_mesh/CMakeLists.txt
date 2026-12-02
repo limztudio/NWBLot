@@ -16,6 +16,7 @@ nwb_target_adhd_sources(nwb_assets_mesh_types
         "${CMAKE_CURRENT_LIST_DIR}/cook_types.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/mesh_binary_codec.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/meshlet_cone_packing.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/meshlet_constants.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/meshlet_ref_decoding.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/payload_types.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/payload_validation.adhd"

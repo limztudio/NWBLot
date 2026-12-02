@@ -4,7 +4,7 @@
 
 #include <impl/ecs_ui/toolkit/gpu/binding_slots.adhd>
 #include <impl/ecs_ui/toolkit/gpu/effect_records.adhd>
-#include <impl/ecs_ui/toolkit/gpu/push_constants.adhd>
+#include <impl/ecs_ui/toolkit/gpu/paint_pipeline.adhd>
 #include <impl/ecs_ui/toolkit/gpu/renderer_constants.adhd>
 #include <impl/assets_font_atlas/types.adhd>
 
@@ -16,17 +16,7 @@ static_assert(size_of<Vertex>() == s_ShaderUiVertexByteSize, "UI shader ABI requ
 static_assert(offset_of<Vertex>(position) == s_ShaderUiVertexPositionByteOffset, "UI shader ABI requires NWB_UI_VERTEX_POSITION_BYTE_OFFSET");
 static_assert(offset_of<Vertex>(texCoord) == s_ShaderUiVertexUvByteOffset, "UI shader ABI requires NWB_UI_VERTEX_UV_BYTE_OFFSET");
 static_assert(offset_of<Vertex>(color) == s_ShaderUiVertexColorByteOffset, "UI shader ABI requires NWB_UI_VERTEX_COLOR_BYTE_OFFSET");
-static_assert(size_of<NwbUiPushConstants>() == s_ShaderUiPushConstantsByteSize, "UI shader ABI requires NWB_UI_PUSH_CONSTANTS_BYTE_SIZE");
-static_assert(offset_of<NwbUiPushConstants>(scale) == s_ShaderUiPushConstantsScaleByteOffset, "UI shader ABI requires NWB_UI_PUSH_CONSTANTS_SCALE_BYTE_OFFSET");
-static_assert(offset_of<NwbUiPushConstants>(translate) == s_ShaderUiPushConstantsTranslateByteOffset, "UI shader ABI requires NWB_UI_PUSH_CONSTANTS_TRANSLATE_BYTE_OFFSET");
-static_assert(offset_of<NwbUiPushConstants>(textureSlot) == s_ShaderUiPushConstantsTextureSlotByteOffset, "UI shader ABI requires NWB_UI_PUSH_CONSTANTS_TEXTURE_SLOT_BYTE_OFFSET");
-static_assert(offset_of<NwbUiPushConstants>(samplerSlot) == s_ShaderUiPushConstantsSamplerSlotByteOffset, "UI shader ABI requires NWB_UI_PUSH_CONSTANTS_SAMPLER_SLOT_BYTE_OFFSET");
-static_assert(offset_of<NwbUiPushConstants>(material) == s_ShaderUiPushConstantsMaterialByteOffset, "UI shader ABI requires NWB_UI_PUSH_CONSTANTS_MATERIAL_BYTE_OFFSET");
-static_assert(offset_of<NwbUiPushConstants>(sdfChannel) == s_ShaderUiPushConstantsSdfChannelByteOffset, "UI shader ABI requires NWB_UI_PUSH_CONSTANTS_SDF_CHANNEL_BYTE_OFFSET");
-static_assert(offset_of<NwbUiPushConstants>(sdfSpreadPixels) == s_ShaderUiPushConstantsSdfSpreadByteOffset, "UI shader ABI requires NWB_UI_PUSH_CONSTANTS_SDF_SPREAD_BYTE_OFFSET");
-static_assert(offset_of<NwbUiPushConstants>(effectBufferSlot) == s_ShaderUiPushConstantsEffectBufferSlotByteOffset, "UI shader ABI requires NWB_UI_PUSH_CONSTANTS_EFFECT_BUFFER_SLOT_BYTE_OFFSET");
-static_assert(offset_of<NwbUiPushConstants>(effectOffset) == s_ShaderUiPushConstantsEffectOffsetByteOffset, "UI shader ABI requires NWB_UI_PUSH_CONSTANTS_EFFECT_OFFSET_BYTE_OFFSET");
-static_assert(offset_of<NwbUiPushConstants>(clipMaskOffset) == s_ShaderUiPushConstantsClipMaskOffsetByteOffset, "UI shader ABI requires NWB_UI_PUSH_CONSTANTS_CLIP_MASK_OFFSET_BYTE_OFFSET");
+static_assert(GpuParamsByteSize(UiPaintPipeline) == s_ShaderUiPaintParamsByteSize, "UI shader ABI requires 48-byte UiPaintPipeline params");
 static_assert(cast<u32>(PaintMaterial::Solid) == s_ShaderUiMaterialSolid, "UI shader ABI requires NWB_UI_MATERIAL_SOLID");
 static_assert(cast<u32>(PaintMaterial::Skin) == s_ShaderUiMaterialSkin, "UI shader ABI requires NWB_UI_MATERIAL_SKIN");
 static_assert(cast<u32>(PaintMaterial::Glyph) == s_ShaderUiMaterialGlyph, "UI shader ABI requires NWB_UI_MATERIAL_GLYPH");

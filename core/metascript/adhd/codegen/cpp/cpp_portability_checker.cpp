@@ -182,8 +182,12 @@ b8 CppPortabilityChecker::checkStmt(const Stmt& stmt, MVector<ParseError>& error
     if(stmt.kind == StmtKind::GpuFor){
         if(stmt.gpuCommandExpr && !checkExpr(*stmt.gpuCommandExpr, errors))
             ok = false;
-        if(stmt.expr && !checkExpr(*stmt.expr, errors))
-            ok = false;
+        const u8 dim = stmt.effectiveGpuForDim();
+        for(u8 axis = 0u; axis < dim; ++axis){
+            const Expr* cnt = stmt.gpuForCounts[axis];
+            if(cnt && !checkExpr(*cnt, errors))
+                ok = false;
+        }
         for(const Expr* arg : stmt.arguments){
             if(arg && !checkExpr(*arg, errors))
                 ok = false;

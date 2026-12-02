@@ -153,13 +153,24 @@ void ScanStmtForMoveBatch(
 
     u64 localRefMask = 0ull;
     const Stmt* const nextEndedScope = endedScope ? endedScope : stmt;
-    if(stmt->initStmt)
-        ScanStmtForMoveBatch(stmt->initStmt, candidateNames, activeMask, symbols, nextEndedScope, localRefMask, inOutPreventMask);
-
-    ScanExprForMoveBatch(stmt->expr, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
     ScanExprForMoveBatch(stmt->gpuCommandExpr, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
-    ScanExprForMoveBatch(stmt->condition, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
-    ScanExprForMoveBatch(stmt->stepExpr, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
+    if(stmt->kind == StmtKind::GpuFor){
+        for(u8 axis = 0u; axis < stmt->effectiveGpuForDim(); ++axis){
+            if(stmt->gpuForInitStmts[axis])
+                ScanStmtForMoveBatch(stmt->gpuForInitStmts[axis], candidateNames, activeMask, symbols, nextEndedScope, localRefMask, inOutPreventMask);
+            ScanExprForMoveBatch(stmt->gpuForConditions[axis], candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
+            ScanExprForMoveBatch(stmt->gpuForStepExprs[axis], candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
+            ScanExprForMoveBatch(stmt->gpuForCounts[axis], candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
+        }
+    }
+    else{
+        if(stmt->initStmt)
+            ScanStmtForMoveBatch(stmt->initStmt, candidateNames, activeMask, symbols, nextEndedScope, localRefMask, inOutPreventMask);
+
+        ScanExprForMoveBatch(stmt->expr, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
+        ScanExprForMoveBatch(stmt->condition, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
+        ScanExprForMoveBatch(stmt->stepExpr, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
+    }
     for(const Expr* arg : stmt->arguments)
         ScanExprForMoveBatch(arg, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
     for(const Stmt* child : stmt->statements)

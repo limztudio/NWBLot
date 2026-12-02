@@ -200,8 +200,10 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<const Scoped
                 if(!rhsLocal && tracksCallable && !m_checker.m_symbols.findGlobalConstant(expr.rhs->text)){
                     b8 ambiguous = false;
                     mutableLocal->callableFunction = m_checker.m_symbols.findUniqueFreeFunction(expr.rhs->text, ambiguous);
-                    if(mutableLocal->callableFunction)
+                    if(mutableLocal->callableFunction){
+                        expr.rhs->isNamespaceScopedSymbol = true;
                         expr.rhs->resolvedCppNamespace = mutableLocal->callableFunction->cppNamespace;
+                    }
                 }
             }
             else{

@@ -619,12 +619,14 @@ void CommandList::resetMarkerState(){
 }
 
 void CommandList::resetMarkerStateWithoutCallbacks()noexcept{
+#if !defined(NWB_FINAL)
     if(m_isRecording && m_currentCmdBuf && m_currentCmdBuf->m_cmdBuf != VK_NULL_HANDLE){
         for(usize markerIndex = m_markerStack.size(); markerIndex > 0u; --markerIndex){
             if(m_markerStack[markerIndex - 1u].usesDebugUtils)
                 m_context.instanceDispatch.vkCmdEndDebugUtilsLabelEXT(m_currentCmdBuf->m_cmdBuf);
         }
     }
+#endif
 
     m_gpuCrashMarkerTracker.resetEventStack();
     m_markerStack.clear();

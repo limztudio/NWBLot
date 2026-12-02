@@ -61,6 +61,8 @@ struct EnumDecl{
     MStringView requiredHeader;
     MStringView slangExportName;
     MStringView slangRequiredHeader;
+    MStringView importedTopInclude;
+    MStringView importedSourceFile;
     b8 isFlag = false;
     b8 isImported = false;
     b8 isExtern = false;
@@ -94,6 +96,8 @@ struct TypeAliasDecl{
     MStringView requiredHeader;
     MStringView slangExportName;
     MStringView slangRequiredHeader;
+    MStringView importedTopInclude;
+    MStringView importedSourceFile;
     b8 isImported = false;
     b8 isExtern = false;
     b8 isSlangExtern = false;
@@ -220,6 +224,8 @@ struct MethodDecl{
     MStringView requiredHeader;
     MStringView slangExportName;
     MStringView slangRequiredHeader;
+    MStringView importedTopInclude;
+    MStringView importedSourceFile;
     MStringView shaderStage;
     MStringView outputTopology;
     MStringView returnSemantic;
@@ -289,6 +295,8 @@ struct InterfaceDecl{
     MStringView requiredHeader;
     MStringView slangExportName;
     MStringView slangRequiredHeader;
+    MStringView importedTopInclude;
+    MStringView importedSourceFile;
     b8 isImported = false;
     b8 isExtern = false;
     b8 isSlangExtern = false;
@@ -339,6 +347,8 @@ struct ClassDecl{
     MStringView requiredHeader;
     MStringView slangExportName;
     MStringView slangRequiredHeader;
+    MStringView importedTopInclude;
+    MStringView importedSourceFile;
     MStringView shaderOptLevel;
     MStringView shaderCustomName;
     MVector<ShaderDefineAxis> shaderDefines;
@@ -515,6 +525,8 @@ struct ShaderGlobalDecl{
     MStringView setText;
     SourceSpan span;
     MStringView cppNamespace;
+    MStringView importedTopInclude;
+    MStringView importedSourceFile;
     b8 isImported = false;
     b8 isGloballyCoherent = false;
     b8 isGpuReachable = false;
@@ -542,6 +554,8 @@ struct TranslationUnit{
     MVector<MStringView> requiredGlobalHeaders;
     MVector<MStringView> extraPreambleHeaders;
     MVector<MString> includedAdhdFiles;
+    MVector<MString> includedAdhdResolvedKeys;
+    MVector<MString> cppIncludedAdhdFiles;
     MVector<MString> resolvedIncludedFiles;
     MVector<Stmt*> globalConstants;
     MVector<TypeAliasDecl*> typeAliases;
@@ -569,6 +583,8 @@ public:
         , requiredGlobalHeaders(arena)
         , extraPreambleHeaders(arena)
         , includedAdhdFiles(arena)
+        , includedAdhdResolvedKeys(arena)
+        , cppIncludedAdhdFiles(arena)
         , resolvedIncludedFiles(arena)
         , globalConstants(arena)
         , typeAliases(arena)

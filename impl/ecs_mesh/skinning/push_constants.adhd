@@ -147,21 +147,6 @@ class MeshSkinningBindlessResourceSlots{
     public u32 reserved1 = 0u;
 }
 
-[serialize]
-class MeshSkinningPushConstants{
-    public u32 meshletCount = 0u;
-    public u32 skinCount = 0u;
-    public u32 jointCount = 0u;
-    public u32 skinningMode = cast<u32>(SkeletonSkinningMode::LinearBlend);
-    public u32 bindlessResourceSlots = 0u;
-}
-
-[serialize]
-class MeshletBoundsPushConstants{
-    public u32 meshletCount = 0u;
-    public u32 bindlessResourceSlots = 0u;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

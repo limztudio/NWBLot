@@ -3,6 +3,7 @@
 
 
 #include <tests/common/gtest_macros.adhd>
+#include <tests/common/platform_features.adhd>
 #include <tests/common/test_context.adhd>
 #include <tests/common/value_storage.adhd>
 
@@ -149,6 +150,10 @@ void VerifyPresentationReceipt_ResetAtLifetimeBoundaryRemovesEarlierAcquisitionE
     EXPECT_EQ(receipt.status(acquired), PresentationReceiptStatus::Pending);
 }
 
+void VerifyFinalConfiguration_CanEnableDebugRuntimeContract(){
+    EXPECT_EQ(CanEnableDebugRuntime(), !s_IsFinalBuild);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -162,6 +167,7 @@ NWB_ADHD_GTEST(PresentationReceipt, EqualTimelineValuesOnDifferentQueuesDevicesO
 NWB_ADHD_GTEST(PresentationReceipt, InvalidTokensAndImageStatesNeverPublishEvidence, VerifyPresentationReceipt_InvalidTokensAndImageStatesNeverPublishEvidence)
 NWB_ADHD_GTEST(PresentationReceipt, UnknownInitialStateIsAValidDistinctAcquisitionState, VerifyPresentationReceipt_UnknownInitialStateIsAValidDistinctAcquisitionState)
 NWB_ADHD_GTEST(PresentationReceipt, ResetAtLifetimeBoundaryRemovesEarlierAcquisitionEvidence, VerifyPresentationReceipt_ResetAtLifetimeBoundaryRemovesEarlierAcquisitionEvidence)
+NWB_ADHD_GTEST(FinalConfiguration, CanEnableDebugRuntimeContract, VerifyFinalConfiguration_CanEnableDebugRuntimeContract)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

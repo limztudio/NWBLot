@@ -29,6 +29,7 @@ public:
         : m_arena(arena)
         , m_symbols(symbols)
         , m_optimizer(optimizer)
+        , m_activeInstantiations(arena)
     {}
 
 
@@ -51,6 +52,7 @@ private:
     MetaArena& m_arena;
     const SymbolTable& m_symbols;
     LayoutOptimizer& m_optimizer;
+    MVector<const ClassTemplateInstantiation*> m_activeInstantiations;
     b8 m_collectingImported = false;
 };
 

@@ -8,16 +8,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ConstantBuffer<NwbSurfelConstants, Std140DataLayout> NwbSurfelConstantsBuffer(){
-    return g_NwbHeapSurfelConstantBuffers[g_NwbSurfelHeapPushConstants.constantsHeapSlot];
+ConstantBuffer<NwbSurfelConstants, Std140DataLayout> NwbSurfelConstantsBuffer(in SurfelHeapPushConstants push){
+    return g_NwbHeapSurfelConstantBuffers[push.constantsHeapSlot];
 }
 
-RWStructuredBuffer<NwbSurfel, Std430DataLayout> NwbSurfelWritablePool(){
-    return g_NwbHeapSurfelWritablePools[g_NwbSurfelHeapPushConstants.poolHeapSlot];
+RWStructuredBuffer<NwbSurfel, Std430DataLayout> NwbSurfelWritablePool(in SurfelHeapPushConstants push){
+    return g_NwbHeapSurfelWritablePools[push.poolHeapSlot];
 }
 
-RWStructuredBuffer<f32x4, Std430DataLayout> NwbSurfelWritableGuidePool(){
-    return g_NwbHeapSurfelWritableGuidePools[g_NwbSurfelHeapPushConstants.guidePoolHeapSlot];
+RWStructuredBuffer<f32x4, Std430DataLayout> NwbSurfelWritableGuidePool(in SurfelHeapPushConstants push){
+    return g_NwbHeapSurfelWritableGuidePools[push.guidePoolHeapSlot];
 }
 
 

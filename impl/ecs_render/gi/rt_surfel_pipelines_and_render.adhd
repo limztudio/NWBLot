@@ -15,7 +15,23 @@
 #include <impl/ecs_render/gi/quality_settings.adhd>
 #include <impl/ecs_render/gi/rt_surfel_internal.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_age_free_cs.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_hash_build_cs.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_resolve_cs.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_spawn_cs.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_trace_build_args_cs.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_upsample_cs.adhd>
 #include <impl/ecs_render/shader_ids.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+static_assert(GpuParamsByteSize(SurfelAgeFreePipeline) == GpuParamsByteSize(SurfelHashBuildPipeline), "SurfelAgeFreePipeline params drifted");
+static_assert(GpuParamsByteSize(SurfelResolvePipeline) == GpuParamsByteSize(SurfelAgeFreePipeline), "SurfelResolvePipeline params drifted");
+static_assert(GpuParamsByteSize(SurfelSpawnPipeline) == GpuParamsByteSize(SurfelAgeFreePipeline), "SurfelSpawnPipeline params drifted");
+static_assert(GpuParamsByteSize(SurfelTraceBuildArgsPipeline) == GpuParamsByteSize(SurfelAgeFreePipeline), "SurfelTraceBuildArgsPipeline params drifted");
+static_assert(GpuParamsByteSize(SurfelUpsamplePipeline) == GpuParamsByteSize(SurfelAgeFreePipeline), "SurfelUpsamplePipeline params drifted");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -185,7 +201,7 @@ b8 EnsureSurfelComputePipeline(
         inOutFailed = true;
         return false;
     }
-    if(!EnsurePushConstantBindingLayout(device, sizeof(SurfelHeapPushConstants), ShaderTypeMask::Compute, inOutLayout)){
+    if(!EnsurePushConstantBindingLayout(device, GpuParamsByteSize(SurfelAgeFreePipeline), ShaderTypeMask::Compute, inOutLayout)){
         LogSurfelBindingLayoutCreateFailed(passLabel);
         inOutFailed = true;
         return false;
@@ -241,7 +257,7 @@ b8 EnsureSurfelHwTracePipelineVariant(
 
 b8 SurfelGiPipelineSet::ensureSurfelSpawnPipeline(){
     return EnsureSurfelComputePipeline(
-        s_SurfelSpawnCsShader,
+        AssetRef<ComputeShader>(GpuShaderId(SurfelSpawnPipeline, "compute")),
         s_ShaderArchiveDefaultVariant,
         s_SurfelSpawnShaderDebugName,
         false,
@@ -257,7 +273,7 @@ b8 SurfelGiPipelineSet::ensureSurfelSpawnPipeline(){
 
 b8 SurfelGiPipelineSet::ensureSurfelAgeFreePipeline(){
     return EnsureSurfelComputePipeline(
-        s_SurfelAgeFreeCsShader,
+        AssetRef<ComputeShader>(GpuShaderId(SurfelAgeFreePipeline, "compute")),
         s_ShaderArchiveDefaultVariant,
         s_SurfelAgeFreeShaderDebugName,
         false,
@@ -273,7 +289,7 @@ b8 SurfelGiPipelineSet::ensureSurfelAgeFreePipeline(){
 
 b8 SurfelGiPipelineSet::ensureSurfelHashBuildPipeline(){
     return EnsureSurfelComputePipeline(
-        s_SurfelHashBuildCsShader,
+        AssetRef<ComputeShader>(GpuShaderId(SurfelHashBuildPipeline, "compute")),
         s_ShaderArchiveDefaultVariant,
         s_SurfelHashBuildShaderDebugName,
         false,
@@ -326,7 +342,7 @@ b8 SurfelGiPipelineSet::ensureSurfelTraceHwPipeline(){
 
 b8 SurfelGiPipelineSet::ensureSurfelResolvePipeline(){
     return EnsureSurfelComputePipeline(
-        s_SurfelResolveCsShader,
+        AssetRef<ComputeShader>(GpuShaderId(SurfelResolvePipeline, "compute")),
         s_ShaderArchiveDefaultVariant,
         s_SurfelResolveShaderDebugName,
         false,
@@ -342,7 +358,7 @@ b8 SurfelGiPipelineSet::ensureSurfelResolvePipeline(){
 
 b8 SurfelGiPipelineSet::ensureSurfelUpsamplePipeline(){
     return EnsureSurfelComputePipeline(
-        s_SurfelUpsampleCsShader,
+        AssetRef<ComputeShader>(GpuShaderId(SurfelUpsamplePipeline, "compute")),
         s_ShaderArchiveDefaultVariant,
         s_SurfelUpsampleShaderDebugName,
         false,
@@ -358,7 +374,7 @@ b8 SurfelGiPipelineSet::ensureSurfelUpsamplePipeline(){
 
 b8 SurfelGiPipelineSet::ensureSurfelTraceBuildArgsPipeline(){
     return EnsureSurfelComputePipeline(
-        s_SurfelTraceBuildArgsCsShader,
+        AssetRef<ComputeShader>(GpuShaderId(SurfelTraceBuildArgsPipeline, "compute")),
         s_ShaderArchiveDefaultVariant,
         s_SurfelTraceBuildArgsShaderDebugName,
         false,

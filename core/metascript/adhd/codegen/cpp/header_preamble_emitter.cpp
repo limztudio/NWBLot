@@ -126,6 +126,7 @@ void HeaderPreambleEmitter::Emit(MString& out, const TranslationUnit& unit, cons
                 || s->kind == StmtKind::ParallelForIndex
                 || s->kind == StmtKind::ParallelBlock
                 || s->kind == StmtKind::ParallelCall
+                || (s->kind == StmtKind::GpuFor && s->gpuCpuThresholdParallel)
             )
                 return true;
             if(

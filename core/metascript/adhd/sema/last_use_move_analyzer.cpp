@@ -162,6 +162,7 @@ void ScanStmtForMoveBatch(
             ScanExprForMoveBatch(stmt->gpuForStepExprs[axis], candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
             ScanExprForMoveBatch(stmt->gpuForCounts[axis], candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
         }
+        ScanExprForMoveBatch(stmt->gpuCpuThresholdExpr, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
     }
     else{
         if(stmt->initStmt)

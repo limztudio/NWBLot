@@ -9,6 +9,7 @@
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/shadow/quality_settings.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_state.adhd>
+#include <impl/ecs_render/shadow/gpu/hardware_transparent_gather_cs.adhd>
 #include <impl/ecs_render/shader_ids.adhd>
 
 
@@ -73,7 +74,7 @@ b8 HardwareTransparentShadowResources::prepareHardwareTransparentShadowResources
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!heap.isInitialized() || !heap.hasAccelStructLayout())
         return false;
-    if(!EnsurePushConstantBindingLayout(device, sizeof(HardwareTransparentShadowPushConstants), ShaderTypeMask::Compute, state.m_bindingLayout)){
+    if(!EnsurePushConstantBindingLayout(device, GpuParamsByteSize(HardwareTransparentGatherPipeline), ShaderTypeMask::Compute, state.m_bindingLayout)){
         error("RendererSystem: failed to create hardware transparent-shadow binding layout");
         state.m_pipelineFailed = true;
         return false;
@@ -83,7 +84,7 @@ b8 HardwareTransparentShadowResources::prepareHardwareTransparentShadowResources
             continue;
         AssetRef<ComputeShader> stageShader = s_HardwareTransparentOverflowCsShader;
         if(i == s_HwTransparentGatherStage)
-            stageShader = s_HardwareTransparentGatherCsShader;
+            stageShader = AssetRef<ComputeShader>(GpuShaderId(HardwareTransparentGatherPipeline, "compute"));
         else if(i == s_HwTransparentEvaluateStage)
             stageShader = s_HardwareTransparentEvaluateCsShader;
         if(!this.m_shaderSystem.loadShader<ComputeShader, ShadowSubsystem>(

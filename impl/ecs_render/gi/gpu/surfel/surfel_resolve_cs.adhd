@@ -9,40 +9,43 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_ShaderSurfelResolveGroupSize, s_ShaderSurfelResolveGroupSize, 1)]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
-    const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = g_NwbHeapSurfelConstantBuffers[g_NwbSurfelHeapPushConstants.constantsHeapSlot];
-    const u32 factor = cast<u32>(constants.screenHeightPad.y);
-    const u32 screenWidth = cast<u32>(constants.ageRaysTileScreen.w);
-    const u32 screenHeight = cast<u32>(constants.screenHeightPad.x);
-    const u32 halfWidth = (screenWidth + factor - 1u) / factor;
-    const u32 halfHeight = (screenHeight + factor - 1u) / factor;
-    const u32x2u halfPixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
-    if(halfPixel.x >= halfWidth || halfPixel.y >= halfHeight)
-        return;
+[gpu_pipeline, shader_name("impl/ecs_render/gi/gpu/surfel/surfel_resolve_cs")]
+class SurfelResolvePipeline{
+    [numthreads(s_ShaderSurfelResolveGroupSize, s_ShaderSurfelResolveGroupSize, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in SurfelHeapPushConstants push){
+        const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = g_NwbHeapSurfelConstantBuffers[push.constantsHeapSlot];
+        const u32 factor = cast<u32>(constants.screenHeightPad.y);
+        const u32 screenWidth = cast<u32>(constants.ageRaysTileScreen.w);
+        const u32 screenHeight = cast<u32>(constants.screenHeightPad.x);
+        const u32 halfWidth = (screenWidth + factor - 1u) / factor;
+        const u32 halfHeight = (screenHeight + factor - 1u) / factor;
+        const u32x2u halfPixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+        if(halfPixel.x >= halfWidth || halfPixel.y >= halfHeight)
+            return;
 
-    RWTexture2D<f32x4> output = NwbHeapStorageImage2DFloat4(g_NwbSurfelHeapPushConstants.outputStorageHeapSlot);
-    const u32 fullPixelX = Min(halfPixel.x * factor, screenWidth - 1u);
-    const u32 fullPixelY = Min(halfPixel.y * factor, screenHeight - 1u);
-    const i32x3u loadCoord = i32x3u(cast<i32>(fullPixelX), cast<i32>(fullPixelY), 0);
-    const VectorSingle rawNormalLoad = VectorSingle(NwbHeapSampledImage2D(g_NwbSurfelHeapPushConstants.normalSlot).Load(loadCoord));
-    const VectorHalf rawNormalSample = VectorHalf(cast<f16>(rawNormalLoad.x), cast<f16>(rawNormalLoad.y), cast<f16>(rawNormalLoad.z), 0.0h);
-    const VectorSingle rawNormal = VectorSingle(cast<f32>(rawNormalSample.x), cast<f32>(rawNormalSample.y), cast<f32>(rawNormalSample.z), 0.0f);
-    if(Dot(rawNormal.xyz, rawNormal.xyz) < s_ShaderSurfelGbufferNormalLengthSquaredMin){
-        output.Store(halfPixel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
-        return;
+        RWTexture2D<f32x4> output = NwbHeapStorageImage2DFloat4(push.outputStorageHeapSlot);
+        const u32 fullPixelX = Min(halfPixel.x * factor, screenWidth - 1u);
+        const u32 fullPixelY = Min(halfPixel.y * factor, screenHeight - 1u);
+        const i32x3u loadCoord = i32x3u(cast<i32>(fullPixelX), cast<i32>(fullPixelY), 0);
+        const VectorSingle rawNormalLoad = VectorSingle(NwbHeapSampledImage2D(push.normalSlot).Load(loadCoord));
+        const VectorHalf rawNormalSample = VectorHalf(cast<f16>(rawNormalLoad.x), cast<f16>(rawNormalLoad.y), cast<f16>(rawNormalLoad.z), 0.0h);
+        const VectorSingle rawNormal = VectorSingle(cast<f32>(rawNormalSample.x), cast<f32>(rawNormalSample.y), cast<f32>(rawNormalSample.z), 0.0f);
+        if(Dot(rawNormal.xyz, rawNormal.xyz) < s_ShaderSurfelGbufferNormalLengthSquaredMin){
+            output.Store(halfPixel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+            return;
+        }
+
+        const VectorSingle worldPositionLoad = VectorSingle(NwbHeapSampledImage2D(push.worldPositionSlot).Load(loadCoord));
+        const VectorHalf worldPositionSample = VectorHalf(cast<f16>(worldPositionLoad.x), cast<f16>(worldPositionLoad.y), cast<f16>(worldPositionLoad.z), 0.0h);
+        const VectorSingle worldPosition = VectorSingle(cast<f32>(worldPositionSample.x), cast<f32>(worldPositionSample.y), cast<f32>(worldPositionSample.z), 0.0f);
+        const VectorHalf decodedNormal = NwbSurfelDecodeGbufferNormal(rawNormalSample);
+        const VectorSingle normal = VectorSingle(cast<f32>(decodedNormal.x), cast<f32>(decodedNormal.y), cast<f32>(decodedNormal.z), 0.0f);
+
+        VectorHalf halfGi = VectorHalf(0.0h);
+        f16 coverage = 0.0h;
+        NwbSurfelGather(push, worldPosition, normal, halfGi, coverage);
+        output.Store(halfPixel, f32x4(cast<f32>(halfGi.x), cast<f32>(halfGi.y), cast<f32>(halfGi.z), cast<f32>(coverage)));
     }
-
-    const VectorSingle worldPositionLoad = VectorSingle(NwbHeapSampledImage2D(g_NwbSurfelHeapPushConstants.worldPositionSlot).Load(loadCoord));
-    const VectorHalf worldPositionSample = VectorHalf(cast<f16>(worldPositionLoad.x), cast<f16>(worldPositionLoad.y), cast<f16>(worldPositionLoad.z), 0.0h);
-    const VectorSingle worldPosition = VectorSingle(cast<f32>(worldPositionSample.x), cast<f32>(worldPositionSample.y), cast<f32>(worldPositionSample.z), 0.0f);
-    const VectorHalf decodedNormal = NwbSurfelDecodeGbufferNormal(rawNormalSample);
-    const VectorSingle normal = VectorSingle(cast<f32>(decodedNormal.x), cast<f32>(decodedNormal.y), cast<f32>(decodedNormal.z), 0.0f);
-
-    VectorHalf halfGi = VectorHalf(0.0h);
-    f16 coverage = 0.0h;
-    NwbSurfelGather(worldPosition, normal, halfGi, coverage);
-    output.Store(halfPixel, f32x4(cast<f32>(halfGi.x), cast<f32>(halfGi.y), cast<f32>(halfGi.z), cast<f32>(coverage)));
 }
 
 

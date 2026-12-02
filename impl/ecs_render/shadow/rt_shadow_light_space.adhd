@@ -10,6 +10,7 @@
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/assets_graphics/shadow_subsystem.adhd>
+#include <impl/ecs_render/shadow/gpu/light_space_capture_ps.adhd>
 #include <impl/ecs_render/shader_ids.adhd>
 
 
@@ -482,7 +483,7 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
     const FormatSupport depthSupport = FormatSupport::Texture | FormatSupport::DepthStencil | FormatSupport::ShaderLoad;
     if(!heap.isInitialized() || (hardwareCsg && !heap.hasAccelStructLayout()) || (device.queryFormatSupport(Format::D32) & depthSupport) != depthSupport)
         return false;
-    if(!EnsurePushConstantBindingLayout(device, sizeof(LightSpaceShadowPush), ShaderTypeMask::All, snapshot.layout))
+    if(!EnsurePushConstantBindingLayout(device, GpuParamsByteSize(LightSpaceCapturePixelPipeline), ShaderTypeMask::All, snapshot.layout))
         return false;
     const Array<StringView, s_LightSpaceComputePipelineTableCount> computeVariants(
         s_ShaderArchiveDefaultVariant,
@@ -510,7 +511,7 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
     mut ShaderHandle capturePs = state.m_shaders[s_LightSpaceCapturePixelShaderIndex];
     if(
         (!captureVs.valid() && !this.m_shaderSystem.loadShader<VertexShader, ShadowSubsystem>(s_LightSpaceCaptureVsShader, s_ShaderArchiveDefaultVariant, (s_LightSpaceShaderScope), captureVs))
-        || (!capturePs.valid() && !this.m_shaderSystem.loadShader<PixelShader, ShadowSubsystem>(s_LightSpaceCapturePsShader, s_ShaderArchiveDefaultVariant, (s_LightSpaceShaderScope), capturePs))
+        || (!capturePs.valid() && !this.m_shaderSystem.loadShader<PixelShader, ShadowSubsystem>(AssetRef<PixelShader>(GpuShaderId(LightSpaceCapturePixelPipeline, "fragment")), s_ShaderArchiveDefaultVariant, (s_LightSpaceShaderScope), capturePs))
     ){
         state.m_pipelineFailed = true;
         return false;

@@ -13,9 +13,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[push_constant]
-ConstantBuffer<GpuPhysicsPushConstants> g_NwbPhysicsPushConstants;
-
 [vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
 UnboundedArray<RWStructuredBuffer<u32, Std430DataLayout>> g_NwbPhysicsUintBuffers;
 

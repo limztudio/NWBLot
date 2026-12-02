@@ -2,11 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#ifndef NWB_BINDLESS_TLAS
-#define NWB_BINDLESS_TLAS 1
-#elif NWB_BINDLESS_TLAS != 1
-#error "NWB_BINDLESS_TLAS is fixed by this hardware shader source"
-#endif
 #define NWB_CSG_SHADOW_HW_TRACE 1
 
 #ifndef NWB_LIGHT_SPACE_CSG_ENABLED

@@ -8,6 +8,9 @@
 #include <impl/ecs_render/raytrace/rt_private.adhd>
 #include <impl/ecs_render/shadow/quality_settings.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
+#include <impl/ecs_render/shadow/gpu/shadow_reproject_merge_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_buildargs_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_classify_cs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -440,7 +443,7 @@ void SoftShadowTemporalMergeRecorder::record(
 
     this.m_commandList.setComputeState(MakeComputePassState(this.m_state.softShadow.m_shadowReprojectMergePipeline));
     this.m_heap.bindCompute(this.m_commandList, this.m_state.softShadow.m_shadowReprojectMergePipeline.deref());
-    this.m_commandList.setPushConstants(push);
+    this.m_commandList.setPushConstants(GpuPackParams(ShadowReprojectMergePipeline, push));
     this.m_commandList.dispatch(this.m_groupsX, this.m_groupsY, 1u);
 }
 
@@ -491,7 +494,7 @@ void RecordSoftwareAdaptiveShadow(in Optional<in GraphOwnedAdaptiveShadowPlan> p
         PopulateSwShadowClassifyPush(targets.width, targets.height, coarseWidth, coarseHeight, state.shadow.m_swShadowEdgeListCapacity, classifyPush);
         commandList.setComputeState(MakeComputePassState(state.shadow.m_swShadowTransparentClassifyPipeline));
         heap.bindCompute(commandList, state.shadow.m_swShadowTransparentClassifyPipeline.deref());
-        commandList.setPushConstants(classifyPush);
+        commandList.setPushConstants(GpuPackParams(SwShadowTransparentClassifyPipeline, classifyPush));
         commandList.dispatch(fullGroupsX, fullGroupsY, 1u);
 
         commandList.setBufferState(state.shadow.m_swShadowEdgeCounterBuffer.get(), ResourceStates::UnorderedAccess);
@@ -505,7 +508,7 @@ void RecordSoftwareAdaptiveShadow(in Optional<in GraphOwnedAdaptiveShadowPlan> p
         PopulateSwShadowBuildArgsPush(cast<u32>(s_ShaderSwShadowTraceGroup), state.shadow.m_swShadowEdgeListCapacity, argsPush);
         commandList.setComputeState(MakeComputePassState(state.shadow.m_swShadowTransparentBuildArgsPipeline));
         heap.bindCompute(commandList, state.shadow.m_swShadowTransparentBuildArgsPipeline.deref());
-        commandList.setPushConstants(argsPush);
+        commandList.setPushConstants(GpuPackParams(SwShadowTransparentBuildArgsPipeline, argsPush));
         commandList.dispatch(1u, 1u, 1u);
 
         commandList.setBufferState(state.shadow.m_swShadowEdgeCounterBuffer.get(), ResourceStates::UnorderedAccess);

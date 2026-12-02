@@ -21,65 +21,69 @@ const u32 s_SmokeRefractionProbeHeaderWords = 6u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize, 1), shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1")]
-void main(
-    [semantic("SV_GroupID")] in u32x3u groupId,
-    [semantic("SV_GroupThreadID")] in u32x3u groupThreadId
-){
-    u32x2u pixel = u32x2u(0u, 0u);
-    const b8 accepted = NwbRefractionResolvePixel(groupId, groupThreadId, pixel);
-    const u32 tilesX = (g_NwbRefractionPush.width + s_ShaderRefractionGroupSize - 1u) / s_ShaderRefractionGroupSize;
+[gpu_pipeline, shader_name("tests/smoke/gpu/refraction_tile_probe_cs"), shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1")]
+class RefractionTileProbePipeline{
+    [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize, 1)]
+    public void compute(
+        [semantic("SV_GroupID")] in u32x3u groupId,
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadId,
+        in RefractionPushConstants push
+    ){
+        u32x2u pixel = u32x2u(0u, 0u);
+        const b8 accepted = NwbRefractionResolvePixel(push, groupId, groupThreadId, pixel);
+        const u32 tilesX = (push.width + s_ShaderRefractionGroupSize - 1u) / s_ShaderRefractionGroupSize;
 #if NWB_REFRACTION_DENSE_GRID
-    const u32 queueIndex = groupId.y * tilesX + groupId.x;
+        const u32 queueIndex = groupId.y * tilesX + groupId.x;
 #else
-    const u32 queueIndex = groupId.y * s_ShaderRefractionMaxGroupCountX + groupId.x;
+        const u32 queueIndex = groupId.y * s_ShaderRefractionMaxGroupCountX + groupId.x;
 #endif
-    const u32 count = NwbRefractionTileArguments().Load(s_ShaderRefractionTileCounterOffset);
-    const b8 firstLane = groupThreadId.x == 0u && groupThreadId.y == 0u && groupThreadId.z == 0u;
-    RWByteAddressBuffer probeVisits = g_NwbHeapStorageBuffers[g_NwbRefractionPush.materialContextSlotsHeapSlot];
-    u32 unused = 0u;
-    if(firstLane){
-        probeVisits.InterlockedAdd(s_SmokeRefractionProbeGroupCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
+        const u32 count = NwbRefractionTileArguments(push).Load(s_ShaderRefractionTileCounterOffset);
+        const b8 firstLane = groupThreadId.x == 0u && groupThreadId.y == 0u && groupThreadId.z == 0u;
+        RWByteAddressBuffer probeVisits = g_NwbHeapStorageBuffers[push.materialContextSlotsHeapSlot];
+        u32 unused = 0u;
+        if(firstLane){
+            probeVisits.InterlockedAdd(s_SmokeRefractionProbeGroupCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
 #if NWB_REFRACTION_DENSE_GRID
-        probeVisits.InterlockedAdd(s_SmokeRefractionProbeDenseGroupCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
+            probeVisits.InterlockedAdd(s_SmokeRefractionProbeDenseGroupCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
 #else
-        probeVisits.InterlockedAdd(s_SmokeRefractionProbeCompactGroupCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
+            probeVisits.InterlockedAdd(s_SmokeRefractionProbeCompactGroupCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
 #endif
-    }
+        }
 
-    if(queueIndex >= count){
-        if(firstLane)
-            probeVisits.InterlockedAdd(s_SmokeRefractionProbeTailGroupCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
-        if(accepted)
+        if(queueIndex >= count){
+            if(firstLane)
+                probeVisits.InterlockedAdd(s_SmokeRefractionProbeTailGroupCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
+            if(accepted)
+                probeVisits.InterlockedAdd(s_SmokeRefractionProbeMappingErrorCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
+            return;
+        }
+
+        if(!accepted){
+            if(firstLane)
+                probeVisits.InterlockedAdd(s_SmokeRefractionProbeMappingErrorCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
+            probeVisits.InterlockedAdd(s_SmokeRefractionProbeEdgeLaneCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
+            return;
+        }
+        if(pixel.x >= push.width || pixel.y >= push.height){
             probeVisits.InterlockedAdd(s_SmokeRefractionProbeMappingErrorCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
-        return;
-    }
+            return;
+        }
 
-    if(!accepted){
-        if(firstLane)
-            probeVisits.InterlockedAdd(s_SmokeRefractionProbeMappingErrorCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
-        probeVisits.InterlockedAdd(s_SmokeRefractionProbeEdgeLaneCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
-        return;
-    }
-    if(pixel.x >= g_NwbRefractionPush.width || pixel.y >= g_NwbRefractionPush.height){
-        probeVisits.InterlockedAdd(s_SmokeRefractionProbeMappingErrorCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
-        return;
-    }
-
-    const u32 tilesY = (g_NwbRefractionPush.height + s_ShaderRefractionGroupSize - 1u) / s_ShaderRefractionGroupSize;
-    const u32 tileCount = tilesX * tilesY;
-    const u32 tile = (pixel.y / s_ShaderRefractionGroupSize) * tilesX + pixel.x / s_ShaderRefractionGroupSize;
-    if(firstLane){
+        const u32 tilesY = (push.height + s_ShaderRefractionGroupSize - 1u) / s_ShaderRefractionGroupSize;
+        const u32 tileCount = tilesX * tilesY;
+        const u32 tile = (pixel.y / s_ShaderRefractionGroupSize) * tilesX + pixel.x / s_ShaderRefractionGroupSize;
+        if(firstLane){
 #if NWB_REFRACTION_DENSE_GRID
-        if(count != tileCount || tile != queueIndex)
+            if(count != tileCount || tile != queueIndex)
 #else
-        if(count == tileCount && tilesX <= s_ShaderRefractionMaxGroupCountX)
+            if(count == tileCount && tilesX <= s_ShaderRefractionMaxGroupCountX)
 #endif
-            probeVisits.InterlockedAdd(s_SmokeRefractionProbeMappingErrorCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
-        probeVisits.InterlockedAdd((s_SmokeRefractionProbeHeaderWords + tile) * s_SmokeRefractionProbeWordBytes, 1u, unused);
+                probeVisits.InterlockedAdd(s_SmokeRefractionProbeMappingErrorCount * s_SmokeRefractionProbeWordBytes, 1u, unused);
+            probeVisits.InterlockedAdd((s_SmokeRefractionProbeHeaderWords + tile) * s_SmokeRefractionProbeWordBytes, 1u, unused);
+        }
+        const u32 pixelIndex = pixel.y * push.width + pixel.x;
+        probeVisits.InterlockedAdd((s_SmokeRefractionProbeHeaderWords + tileCount + pixelIndex) * s_SmokeRefractionProbeWordBytes, 1u, unused);
     }
-    const u32 pixelIndex = pixel.y * g_NwbRefractionPush.width + pixel.x;
-    probeVisits.InterlockedAdd((s_SmokeRefractionProbeHeaderWords + tileCount + pixelIndex) * s_SmokeRefractionProbeWordBytes, 1u, unused);
 }
 
 

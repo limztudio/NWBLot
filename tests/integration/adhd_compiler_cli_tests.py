@@ -2500,6 +2500,443 @@ def run_seamless_wave5_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
             raise AssertionError(f"wave5_e2e_driver failed ({run_res.returncode}):\n{run_res.stdout}\n{run_res.stderr}")
 
 
+def run_seamless_high_leverage_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    slangc = find_slangc(compiler)
+    if slangc is None:
+        raise AssertionError("slangc executable was not found in repository build tree or PATH")
+
+    work = root / "seamless_hl_e2e"
+    src_root = work / "src"
+    out_dir = work / "out"
+    src_root.mkdir(parents=True)
+    out_dir.mkdir(parents=True)
+
+    hl_adhd = src_root / "hl_fx.adhd"
+    hl_adhd.write_text(
+        "class HlPipeState{\r\n"
+        "    public GpuSpan<u32> dst;\r\n"
+        "    public u32 bias = 0u;\r\n"
+        "}\r\n"
+        "class HlCpuState{\r\n"
+        "    public Array<u32, 8u> dst;\r\n"
+        "    public u32 bias = 0u;\r\n"
+        "}\r\n"
+        "class HlVertOut{\r\n"
+        "    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n"
+        "}\r\n"
+        "class HlMeshPrim{\r\n"
+        "    [semantic(\"SV_PrimitiveID\")] public u32 primId = 0u;\r\n"
+        "}\r\n"
+        "class HlRayPayload{\r\n"
+        "    public f32x4 color = f32x4(0.0f);\r\n"
+        "}\r\n"
+        "class MockCmdHl{\r\n"
+        "    public u32 dispatchCount = 0u;\r\n"
+        "    public u32 gx = 0u;\r\n"
+        "    public void bindKernel(in Name id, in StringView v){}\r\n"
+        "    public void bindMeshletPipeline(in Name asId, in Name ms, in Name fs, in StringView v){}\r\n"
+        "    public void bindRayTracingPipeline(in Name rgen, in Name miss, in Name chit, in Name ahit, in Name isect, in Name callId, in StringView v){}\r\n"
+        "    public void declareKernelResources<B>(in B b){}\r\n"
+        "    public void setPushConstants<P>(in P p){}\r\n"
+        "    public void dispatch(in u32 x, in u32 y, in u32 z){ ++this.dispatchCount; this.gx = x; }\r\n"
+        "    public void dispatchMeshIndirect(in u32 buf, in u32 off, in u32 dc){}\r\n"
+        "    public void dispatchRays(in u32 w, in u32 h, in u32 d){}\r\n"
+        "}\r\n"
+        "void FreeSpanHelper(in u32 idx, mut GpuSpan<u32> outSpan, in u32 extra){\r\n"
+        "    outSpan[idx] = outSpan[idx] + extra + idx;\r\n"
+        "}\r\n"
+        "[gpu_pipeline, shader_name(\"impl/hl/comp\")]\r\n"
+        "class HlCompPipe{\r\n"
+        "    private void applyStep(in u32 idx, mut HlPipeState st, in u32 factor){\r\n"
+        "        st.dst[idx] = idx * factor + st.bias;\r\n"
+        "        FreeSpanHelper(idx, st.dst, 2u);\r\n"
+        "    }\r\n"
+        "    [numthreads(8, 1, 1)]\r\n"
+        "    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut HlPipeState st, in u32 factor){\r\n"
+        "        if(tid.x >= st.dst.size()){ return; }\r\n"
+        "        this.applyStep(tid.x, st, factor);\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "[gpu_pipeline, shader_name(\"impl/hl/mesh_ind\")]\r\n"
+        "class HlMeshIndPipe{\r\n"
+        "    [outputtopology(\"triangle\"), numthreads(1, 1, 1)]\r\n"
+        "    public void mesh(in f32 scale, out OutputVertices<HlVertOut, 3u> verts, out OutputIndices<u32x3u, 1u> tris, out OutputPrimitives<HlMeshPrim, 1u> prims){\r\n"
+        "        SetMeshOutputCounts(3u, 1u);\r\n"
+        "        verts[0u].svPos = f32x4(scale, 0.0f, 0.0f, 1.0f);\r\n"
+        "        tris[0u] = u32x3u(0u, 1u, 2u);\r\n"
+        "        prims[0u].primId = 0u;\r\n"
+        "    }\r\n"
+        "    public f32x4 fragment(in HlVertOut v){ return v.svPos; }\r\n"
+        "}\r\n"
+        "[gpu_pipeline, shader_define(\"RT\", \"fast\", \"hq\"), shader_name(\"impl/hl/rt\")]\r\n"
+        "class HlRtPipe{\r\n"
+        "    public void raygeneration(in GpuAccelStruct tlas, mut GpuRWTexture2D<f32x4> outImg){\r\n"
+        "        HlRayPayload payload;\r\n"
+        "        outImg[u32x2u(0u, 0u)] = payload.color;\r\n"
+        "    }\r\n"
+        "    public void miss(mut HlRayPayload payload){\r\n"
+        "        payload.color = f32x4(0.1f, 0.2f, 0.3f, 1.0f);\r\n"
+        "    }\r\n"
+        "    public void closesthit(mut HlRayPayload payload, in BuiltInTriangleIntersectionAttributes attr){\r\n"
+        "        payload.color = f32x4(attr.barycentrics.x, attr.barycentrics.y, 0.0f, 1.0f);\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "class HlHostWorker{\r\n"
+        "    private u32 m_gain = 3u;\r\n"
+        "    private GpuDualSpan<u32> m_outDual;\r\n"
+        "    public void setDual(in GpuDualSpan<u32> d){\r\n"
+        "        this.m_outDual = d;\r\n"
+        "    }\r\n"
+        "    public void runStrided(mut MockCmdHl cmd, in u32 startIdx, in u32 endIdx, in u32 stride){\r\n"
+        "        [cpu_threshold(8u)]\r\n"
+        "        gpu_for(cmd, u32 i = startIdx; i < endIdx; i += stride){\r\n"
+        "            this.m_outDual[i] = i * this.m_gain + 1u;\r\n"
+        "        }\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "void HostCompRunCpu(mut HlCpuState st, in u32 factor){\r\n"
+        "    GpuRunCpu(HlCompPipe, 1u, 1u, 1u, st, factor);\r\n"
+        "}\r\n"
+        "u32 TestHostHlCompRunCpu(in u32 idx, in u32 bias, in u32 factor){\r\n"
+        "    HlCpuState st;\r\n"
+        "    st.bias = bias;\r\n"
+        "    HostCompRunCpu(st, factor);\r\n"
+        "    return st.dst[idx];\r\n"
+        "}\r\n"
+        "void HostLaunchMeshAndRays(mut MockCmdHl cmd, in GpuAccelStruct tlas, mut GpuRWTexture2D<f32x4> rtOut){\r\n"
+        "    GpuDispatchMeshIndirect(cmd, HlMeshIndPipe, 77u, 16u, 3u, 2.0f);\r\n"
+        "    GpuDispatchRaysVariant(cmd, HlRtPipe, \"RT=hq\", 64u, 32u, 1u, tlas, rtOut);\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    (out_dir / "impl").mkdir(parents=True, exist_ok=True)
+    (out_dir / "impl" / "global.adhd.h").write_text("#pragma once\n", encoding="utf-8")
+
+    compile_res = subprocess.run(
+        [
+            str(compiler),
+            "--input", str(hl_adhd),
+            "--output", str(out_dir),
+            "--namespace", "NWB::Impl::HighLeverage",
+            "--include-dir", str(src_root),
+            "--cpp-include-dir", str(out_dir),
+        ],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if compile_res.returncode != 0:
+        raise AssertionError(f"compiling hl_fx.adhd failed:\n{compile_res.stdout}\n{compile_res.stderr}")
+
+    slangi_path = out_dir / "hl_fx.adhd.slangi"
+    for stage, entry in (
+        ("compute", "HlCompPipe_compute"),
+        ("mesh", "HlMeshIndPipe_mesh"),
+        ("fragment", "HlMeshIndPipe_fragment"),
+        ("raygeneration", "HlRtPipe_raygeneration"),
+        ("miss", "HlRtPipe_miss"),
+        ("closesthit", "HlRtPipe_closesthit"),
+    ):
+        spv_out = out_dir / f"{entry}.spv"
+        spv_res = subprocess.run(
+            [str(slangc), "-lang", "slang", str(slangi_path), "-target", "spirv", "-capability", "spirv_1_5", "-stage", stage, "-entry", entry, "-o", str(spv_out)],
+            cwd=out_dir,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+        if spv_res.returncode != 0 or not spv_out.is_file() or spv_out.stat().st_size == 0:
+            raise AssertionError(
+                f"slangc SPIR-V compilation of {entry} ({stage}) failed:\n{spv_res.stdout}\n{spv_res.stderr}\n"
+                f"Emitted Slang:\n{slangi_path.read_text(encoding='utf-8')}"
+            )
+
+    clang_exe = shutil.which("clang++")
+    if clang_exe is not None:
+        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        driver_cpp = out_dir / "hl_e2e_driver.cpp"
+        driver_exe = out_dir / "hl_e2e_driver"
+        driver_cpp.write_text(
+            '#include "hl_fx.adhd.h"\n'
+            "#include <cassert>\n"
+            "#include <string>\n"
+            "#include <vector>\n\n"
+            "struct LocalCpuState final{\n"
+            "    ::Span<u32> dst;\n"
+            "    u32 bias = 0u;\n"
+            "};\n\n"
+            "struct SpyCmdHl final{\n"
+            "    ::Name msId, fsId, rgenId, missId, chitId;\n"
+            "    std::string variant;\n"
+            "    std::vector<::GpuResourceBinding> resources;\n"
+            "    u32 dispatchCount = 0u, gx = 0u, gy = 0u, gz = 0u;\n"
+            "    u32 meshIndCount = 0u, meshIndBuf = 0u, meshIndOff = 0u, meshIndDrawCount = 0u;\n"
+            "    u32 rtCount = 0u, rw = 0u, rh = 0u, rd = 0u;\n"
+            "    void bindKernel(const ::Name, ::AStringView v){ variant = std::string(v); }\n"
+            "    void bindMeshletPipeline(const ::Name, const ::Name ms, const ::Name fs, ::AStringView v){ msId = ms; fsId = fs; variant = std::string(v); }\n"
+            "    void bindRayTracingPipeline(const ::Name rg, const ::Name mi, const ::Name ch, const ::Name, const ::Name, const ::Name, ::AStringView v){\n"
+            "        rgenId = rg; missId = mi; chitId = ch; variant = std::string(v);\n"
+            "    }\n"
+            "    template<usize N>\n"
+            "    void declareKernelResources(const ::GpuResourceBindings<N>& b){ resources.assign(b.begin(), b.end()); }\n"
+            "    template<typename P>\n"
+            "    void setPushConstants(const P&){}\n"
+            "    void dispatch(u32 x, u32 y, u32 z){ ++dispatchCount; gx = x; gy = y; gz = z; }\n"
+            "    void dispatchMeshIndirect(u32 b, u32 o, u32 dc){ ++meshIndCount; meshIndBuf = b; meshIndOff = o; meshIndDrawCount = dc; }\n"
+            "    void dispatchRays(u32 w, u32 h, u32 d){ ++rtCount; rw = w; rh = h; rd = d; }\n"
+            "};\n\n"
+            "int main(){\n"
+            "    std::vector<u32> compWords(8u, 0u);\n"
+            "    LocalCpuState cpuState;\n"
+            "    cpuState.dst = ::Span<u32>(compWords.data(), compWords.size());\n"
+            "    cpuState.bias = 10u;\n"
+            "    static_assert(NWB::Impl::HighLeverage::HlCompPipe::s_SupportsCpuRun);\n"
+            "    NWB::Impl::HighLeverage::HlCompPipe::RunCpu(1u, 1u, 1u, cpuState, 4u);\n"
+            "    for(u32 i = 0u; i < 8u; ++i){\n"
+            "        assert(compWords[i] == (i * 4u + 10u) + 2u + i);\n"
+            "    }\n"
+            "    assert(NWB::Impl::HighLeverage::TestHostHlCompRunCpu(5u, 10u, 4u) == (5u * 4u + 10u) + 2u + 5u);\n\n"
+            "    std::vector<u32> dualWords(32u, 0u);\n"
+            "    ::GpuDualSpan<u32> dual(::GpuSpan<u32>(55u, 32u, 0u), dualWords);\n"
+            "    NWB::Impl::HighLeverage::HlHostWorker worker;\n"
+            "    worker.setDual(dual);\n"
+            "    NWB::Impl::HighLeverage::MockCmdHl adhdCmd;\n"
+            "    worker.runStrided(adhdCmd, 1u, 10u, 3u);\n"
+            "    assert(adhdCmd.dispatchCount == 0u);\n"
+            "    assert(dualWords[1] == 4u && dualWords[4] == 13u && dualWords[7] == 22u);\n"
+            "    assert(dualWords[0] == 0u && dualWords[2] == 0u && dualWords[10] == 0u);\n"
+            "    worker.runStrided(adhdCmd, 2u, 29u, 3u);\n"
+            "    assert(adhdCmd.dispatchCount == 1u && adhdCmd.gx == 1u);\n"
+            "    assert(dualWords[2] == 0u && dualWords[5] == 0u);\n\n"
+            "    SpyCmdHl spy;\n"
+            "    NWB::Impl::HighLeverage::HlMeshIndPipe::DispatchMeshIndirect(spy, 77u, 16u, 3u, 2.0f);\n"
+            "    assert(spy.msId == ::Name(\"impl/hl/mesh_ind/mesh\") && spy.fsId == ::Name(\"impl/hl/mesh_ind/fragment\"));\n"
+            "    assert(spy.meshIndCount == 1u && spy.meshIndBuf == 77u && spy.meshIndOff == 16u && spy.meshIndDrawCount == 3u);\n\n"
+            "    ::GpuRWTexture2D<Float4> rtOut(10u);\n"
+            "    NWB::Impl::HighLeverage::HlRtPipe::DispatchRays(\n"
+            "        spy,\n"
+            "        NWB::Impl::HighLeverage::HlRtPipe::Rt::Hq,\n"
+            "        64u, 32u, 1u,\n"
+            "        ::GpuAccelStruct(9u),\n"
+            "        rtOut\n"
+            "    );\n"
+            "    assert(spy.rgenId == ::Name(\"impl/hl/rt/raygeneration\"));\n"
+            "    assert(spy.missId == ::Name(\"impl/hl/rt/miss\"));\n"
+            "    assert(spy.chitId == ::Name(\"impl/hl/rt/closesthit\"));\n"
+            "    assert(spy.variant == \"RT=hq\");\n"
+            "    assert(spy.rtCount == 1u && spy.rw == 64u && spy.rh == 32u && spy.rd == 1u);\n"
+            "    assert(spy.resources.size() == 2u);\n"
+            "    assert(spy.resources[0].kind == ::GpuResourceKind::AccelStruct);\n"
+            "    assert(spy.resources[1].kind == ::GpuResourceKind::RWTexture2D);\n"
+            "    return 0;\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        cpp_build = subprocess.run(
+            [
+                clang_exe,
+                *clang_cpp_common_flags(clang_exe, repo_root, out_dir),
+                str(driver_cpp),
+                str(out_dir / "hl_fx.adhd.cpp"),
+                "-o", str(driver_exe),
+            ],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        if cpp_build.returncode != 0:
+            raise AssertionError(f"clang++ build of hl_e2e_driver failed:\n{cpp_build.stdout}\n{cpp_build.stderr}")
+        run_res = subprocess.run([str(driver_exe)], cwd=out_dir, capture_output=True, text=True, timeout=15, check=False)
+        if run_res.returncode != 0:
+            raise AssertionError(f"hl_e2e_driver failed ({run_res.returncode}):\n{run_res.stdout}\n{run_res.stderr}")
+
+    bad_stride_adhd = src_root / "bad_stride.adhd"
+    bad_stride_adhd.write_text(
+        "class BadStrideCmd{\r\n"
+        "    public void bindKernel(in Name id, in StringView v){}\r\n"
+        "    public void declareKernelResources<B>(in B b){}\r\n"
+        "    public void setPushConstants<P>(in P p){}\r\n"
+        "    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n"
+        "}\r\n"
+        "void RunZeroStride(mut BadStrideCmd cmd, mut GpuSpan<u32> dst){\r\n"
+        "    gpu_for(cmd, u32 i = 0u; i < 8u; i += 0u){\r\n"
+        "        dst[i] = i;\r\n"
+        "    }\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+    bad_stride_res = subprocess.run(
+        [
+            str(compiler),
+            "--input", str(bad_stride_adhd),
+            "--output", str(out_dir / "bad_stride_out"),
+            "--namespace", "NWB::Impl::HighLeverage",
+            "--include-dir", str(src_root),
+        ],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    bad_stride_diag = bad_stride_res.stdout + bad_stride_res.stderr
+    if bad_stride_res.returncode == 0 or "'gpu_for' stride must be a positive integer" not in bad_stride_diag:
+        raise AssertionError(f"expected non-positive constant stride diagnostic, got:\n{bad_stride_diag}")
+
+
+def run_canonical_include_regression_test(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    src_root = root / "canon_inc_src"
+    sub_a_gpu = src_root / "sub_a" / "gpu"
+    sub_b_gpu = src_root / "sub_b" / "gpu"
+    sub_a_gpu.mkdir(parents=True)
+    sub_b_gpu.mkdir(parents=True)
+
+    (sub_a_gpu / "push_constants.adhd").write_text(
+        "const u32 s_GroupSize = 16u;\n"
+        "class SubAPush{\n"
+        "    public u32 other = 0u;\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (sub_b_gpu / "push_constants.adhd").write_text(
+        "const u32 s_GroupSizeB = 8u;\n"
+        "class SubBPush{\n"
+        "    public u32 value = 1u;\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (sub_b_gpu / "helper.adhd").write_text(
+        '#include "push_constants.adhd"\n'
+        "u32 HelperBias(in SubBPush push){ GroupMemoryBarrierWithGroupSync(); return push.value + 1u; }\n",
+        encoding="utf-8",
+    )
+    pipe_adhd = sub_b_gpu / "pipe.adhd"
+    pipe_adhd.write_text(
+        '#include "helper.adhd"\n'
+        "[gpu_pipeline, shader_name(\"impl/canon/pipe\")]\n"
+        "class CanonTestPipeline{\n"
+        "    [numthreads(s_GroupSizeB, 1, 1)]\n"
+        "    public void compute(in SubBPush push){\n"
+        "        const u32 bias = HelperBias(push);\n"
+        "    }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+
+    out_dir = root / "canon_inc_out"
+    out_dir.mkdir()
+    result = subprocess.run(
+        [
+            str(compiler),
+            "--input", str(pipe_adhd),
+            "--output", str(out_dir),
+            "-I", str(src_root / "sub_b"),
+            "-I", str(src_root),
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise AssertionError(f"canonical include regression compile failed:\n{result.stdout}\n{result.stderr}")
+
+    pipe_hdr = (out_dir / "pipe.adhd.h").read_text(encoding="utf-8")
+    if '#include "sub_b/gpu/push_constants.adhd.h"' not in pipe_hdr:
+        raise AssertionError(f"pipe.adhd.h missing canonical push_constants include:\n{pipe_hdr}")
+    if "helper.adhd.h" in pipe_hdr:
+        raise AssertionError(f"pipe.adhd.h unexpectedly included GPU helper header:\n{pipe_hdr}")
+
+    gen_ids_demo = src_root / "gen_ids" / "impl" / "demo"
+    gen_ids_demo.mkdir(parents=True)
+    (gen_ids_demo / "shader_ids.adhd").write_text("const u32 s_DemoShaderCount = 1u;\n", encoding="utf-8")
+    host_dir = src_root / "impl" / "demo"
+    host_dir.mkdir(parents=True)
+    host_adhd = host_dir / "host.adhd"
+    host_adhd.write_text(
+        "#include <impl/demo/shader_ids.adhd>\n"
+        "u32 GetDemoCount(){ return s_DemoShaderCount; }\n",
+        encoding="utf-8",
+    )
+    host_out = root / "canon_inc_host_out"
+    host_out.mkdir()
+    host_result = subprocess.run(
+        [
+            str(compiler),
+            "--input", str(host_adhd),
+            "--output", str(host_out),
+            "-I", str(src_root),
+            "-I", str(src_root / "gen_ids"),
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if host_result.returncode != 0:
+        raise AssertionError(f"canonical nested include compile failed:\n{host_result.stdout}\n{host_result.stderr}")
+    host_hdr = (host_out / "host.adhd.h").read_text(encoding="utf-8")
+    if '#include "impl/demo/shader_ids.adhd.h"' not in host_hdr or "gen_ids/" in host_hdr:
+        raise AssertionError(f"host.adhd.h used wrong include path for nested -I root:\n{host_hdr}")
+
+    ns_consts = src_root / "impl" / "demo" / "consts.adhd"
+    ns_consts.write_text("const u32 s_CrossNsGroupSize = 16u;\n", encoding="utf-8")
+    ns_smoke_dir = src_root / "tests" / "smoke"
+    ns_smoke_dir.mkdir(parents=True)
+    ns_pipe = ns_smoke_dir / "cross_ns_pipe.adhd"
+    ns_pipe.write_text(
+        "#include <impl/demo/consts.adhd>\n"
+        "[gpu_pipeline, shader_name(\"tests/smoke/cross_ns_pipe\")]\n"
+        "class CrossNsPipePipeline{\n"
+        "    [numthreads(s_CrossNsGroupSize, 1, 1)]\n"
+        "    public void compute(in u32 value){}\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    ns_map = root / "canon_inc_namespaces.txt"
+    ns_map.write_text(
+        f"{ns_consts.resolve()}\tNWB::Impl\n{ns_pipe.resolve()}\tNWB::Tests::Smoke\n",
+        encoding="utf-8",
+    )
+    ns_out = root / "canon_inc_ns_out"
+    ns_out.mkdir()
+    ns_res = subprocess.run(
+        [
+            str(compiler),
+            "--input", str(ns_pipe),
+            "--output", str(ns_out),
+            "--namespace", "NWB::Tests::Smoke",
+            "--namespace-map", str(ns_map),
+            "-I", str(src_root),
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if ns_res.returncode != 0:
+        raise AssertionError(f"cross-ns numthreads compile failed:\n{ns_res.stdout}\n{ns_res.stderr}")
+    ns_hdr = (ns_out / "cross_ns_pipe.adhd.h").read_text(encoding="utf-8")
+    if "static_cast<::u32>(::NWB::Impl::s_CrossNsGroupSize)" not in ns_hdr:
+        raise AssertionError(f"cross_ns_pipe.adhd.h missing qualified cross-namespace numthreads constant:\n{ns_hdr}")
+
+
 def main() -> None:
     compiler = pathlib.Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="nwb_adhd_include_") as name:
@@ -2793,6 +3230,8 @@ def main() -> None:
         run_seamless_gpu_end_to_end_cli_tests(compiler, root)
         run_seamless_wave4_end_to_end_cli_tests(compiler, root)
         run_seamless_wave5_end_to_end_cli_tests(compiler, root)
+        run_seamless_high_leverage_end_to_end_cli_tests(compiler, root)
+        run_canonical_include_regression_test(compiler, root)
 
 
 if __name__ == "__main__":

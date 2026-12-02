@@ -3,11 +3,11 @@
 
 
 #include <impl/ecs_render/raytrace/gpu/optical_bounds_finalize_constants.adhd>
+#include <impl/ecs_render/raytrace/gpu/optical_bounds_finalize_cs.adhd>
 #include <impl/ecs_render/mesh/gpu/runtime_bounds_constants.adhd>
 #include <impl/ecs_render/optics/types.adhd>
 #include <impl/ecs_render/optics/optical_bounds_finalize.adhd>
 #include <impl/assets_scene/asset.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
 #include "gpu_probe_resources.adhd"
 
 
@@ -224,8 +224,8 @@ b8 RunOpticalBoundsProbe(in ActiveSceneSubsystems scene, mut ProjectRuntimeConte
         error("OpticalBoundsProbe: production shader is unavailable");
         return false;
     }
-    const Expected<ComputePipelineHandle> pipelineResult = LoadGpuProbePipeline(context, s_OpticalBoundsFinalizeCsShader.name(), s_DefaultVariant, Name("tests/optical_bounds/shader"),
-        "OpticalBoundsProbe", size_of<OpticalBoundsFinalizePushConstants>());
+    const Expected<ComputePipelineHandle> pipelineResult = LoadGpuProbePipeline(context, GpuShaderId(OpticalBoundsFinalizePipeline, "compute"), s_DefaultVariant, Name("tests/optical_bounds/shader"),
+        "OpticalBoundsProbe", GpuParamsByteSize(OpticalBoundsFinalizePipeline));
     if(!pipelineResult.has_value())
         return false;
     const ComputePipelineHandle pipeline = pipelineResult.value();

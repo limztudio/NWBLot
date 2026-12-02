@@ -2,12 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#ifndef NWB_BINDLESS_TLAS
-#define NWB_BINDLESS_TLAS 1
-#elif NWB_BINDLESS_TLAS != 1
-#error "NWB_BINDLESS_TLAS is fixed by this hardware shader source"
-#endif
-
 #include "impl/ecs_render/gi/gpu/gi_hw_trace.adhd"
 #include "surfel_trace_common.adhd"
 

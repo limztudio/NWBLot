@@ -10,6 +10,8 @@
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
 #include <impl/ecs_render/raytrace/rt_private.adhd>
+#include <impl/ecs_render/caustic/gpu/caustic_accumulator_decay_cs.adhd>
+#include <impl/ecs_render/caustic/gpu/caustic_geometry_downsample_cs.adhd>
 #include <impl/ecs_render/caustic/settings.adhd>
 
 
@@ -285,7 +287,7 @@ b8 RendererRayTracingSystem::dispatchCausticAccumulatorDecay(mut CommandList com
     mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
     assert(heap.isInitialized());
     heap.bindCompute(commandList, this.m_rayTracingState.caustics.m_causticAccumulatorDecayPipeline.deref());
-    commandList.setPushConstants(decayPush);
+    commandList.setPushConstants(GpuPackParams(CausticAccumulatorDecayPipeline, decayPush));
     commandList.dispatch(ComputeCausticFullDispatchGroups(targets.width), ComputeCausticFullDispatchGroups(targets.height), 1u);
     return true;
 }
@@ -479,7 +481,7 @@ void RendererRayTracingSystem::dispatchCausticGeometryDownsample(mut CommandList
     geometryState.setPipeline(this.m_rayTracingState.caustics.m_causticGeometryDownsamplePipeline.deref());
     commandList.setComputeState(geometryState);
     heap.bindCompute(commandList, this.m_rayTracingState.caustics.m_causticGeometryDownsamplePipeline.deref());
-    commandList.setPushConstants(geometryPush);
+    commandList.setPushConstants(GpuPackParams(CausticGeometryDownsamplePipeline, geometryPush));
     commandList.dispatch(groups.x, groups.y, 1u);
 }
 

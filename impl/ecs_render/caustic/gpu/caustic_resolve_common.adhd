@@ -14,7 +14,7 @@
 
 
 #ifndef NWB_CAUSTIC_RESOLVE_COMPILED_STAGE
-#error "NWB_CAUSTIC_RESOLVE_COMPILED_STAGE must select a resolve stage."
+#define NWB_CAUSTIC_RESOLVE_COMPILED_STAGE 3
 #endif
 #if NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 3 \
     && NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 1 \
@@ -25,10 +25,7 @@
 #error "NWB_CAUSTIC_RESOLVE_COMPILED_STAGE must select a supported resolve compilation."
 #endif
 
-#define NWB_CAUSTIC_RESOLVE_USE_LDS_TILE (NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 4 && NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 0 && NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 2)
-
-[push_constant]
-ConstantBuffer<CausticResolvePushConstants> g_NwbCausticResolvePushConstants;
+#define NWB_CAUSTIC_RESOLVE_USE_LDS_TILE (NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 4 && NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 2)
 
 #if NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 5
 const u32 s_CausticResolveTileCapacityStep = 1u;
@@ -66,36 +63,36 @@ const u32 s_CausticResolveLargeStepActivitySpan = 5u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbCausticResolveStepWidth(){
+u32 NwbCausticResolveStepWidth(in CausticResolvePushConstants push){
 #if NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 5
     return 1u;
 #elif NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 6
     return 2u;
 #else
-    return Max(g_NwbCausticResolvePushConstants.stepWidth, 1u);
+    return Max(push.stepWidth, 1u);
 #endif
 }
 
-RWTexture2D<f32x4> NwbCausticResolveOutput(){
-    return NwbHeapStorageImage2DFloat4(g_NwbCausticResolvePushConstants.outputStorageSlot);
+RWTexture2D<f32x4> NwbCausticResolveOutput(in CausticResolvePushConstants push){
+    return NwbHeapStorageImage2DFloat4(push.outputStorageSlot);
 }
 
-VectorHalf NwbCausticResolveGeometryAtHalf(in i32x2u halfTexel){
-    const VectorSingle sampled = VectorSingle(NwbHeapSampledImage2D(g_NwbCausticResolvePushConstants.geometrySlot).Load(i32x3u(halfTexel.x, halfTexel.y, 0)));
+VectorHalf NwbCausticResolveGeometryAtHalf(in CausticResolvePushConstants push, in i32x2u halfTexel){
+    const VectorSingle sampled = VectorSingle(NwbHeapSampledImage2D(push.geometrySlot).Load(i32x3u(halfTexel.x, halfTexel.y, 0)));
     return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), cast<f16>(sampled.w));
 }
 
-VectorHalf NwbCausticResolveWorldAtHalf(in i32x2u halfTexel){
-    const VectorHalf geom = NwbCausticResolveGeometryAtHalf(halfTexel);
+VectorHalf NwbCausticResolveWorldAtHalf(in CausticResolvePushConstants push, in i32x2u halfTexel){
+    const VectorHalf geom = NwbCausticResolveGeometryAtHalf(push, halfTexel);
     return VectorHalf(geom.x, geom.y, geom.z, 0.0h);
 }
 
-b8 NwbCausticResolveValidAtHalf(in i32x2u halfTexel){
-    return NwbCausticResolveGeometryAtHalf(halfTexel).w > s_CausticResolveValidThreshold;
+b8 NwbCausticResolveValidAtHalf(in CausticResolvePushConstants push, in i32x2u halfTexel){
+    return NwbCausticResolveGeometryAtHalf(push, halfTexel).w > s_CausticResolveValidThreshold;
 }
 
-VectorHalf NwbCausticResolveWorldAtFull(in i32x2u fullTexel){
-    const VectorSingle sampled = VectorSingle(NwbHeapSampledImage2D(g_NwbCausticResolvePushConstants.worldPositionSlot).Load(i32x3u(fullTexel.x, fullTexel.y, 0)));
+VectorHalf NwbCausticResolveWorldAtFull(in CausticResolvePushConstants push, in i32x2u fullTexel){
+    const VectorSingle sampled = VectorSingle(NwbHeapSampledImage2D(push.worldPositionSlot).Load(i32x3u(fullTexel.x, fullTexel.y, 0)));
     return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), 0.0h);
 }
 
@@ -103,12 +100,12 @@ VectorSingle NwbCausticResolveWorldHalfToSingle(in VectorHalf world){
     return VectorSingle(cast<f32>(world.x), cast<f32>(world.y), cast<f32>(world.z), 0.0f);
 }
 
-f32 NwbCausticResolveHalfPixelArea(in i32x2u halfTexel){
-    const VectorSingle center = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(halfTexel));
-    const i32x2u right = i32x2u(Min(halfTexel.x + 1, cast<i32>(g_NwbCausticResolvePushConstants.halfWidth) - 1), halfTexel.y);
-    const i32x2u down = i32x2u(halfTexel.x, Min(halfTexel.y + 1, cast<i32>(g_NwbCausticResolvePushConstants.halfHeight) - 1));
-    const VectorSingle dx = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(right)) - center;
-    const VectorSingle dy = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(down)) - center;
+f32 NwbCausticResolveHalfPixelArea(in CausticResolvePushConstants push, in i32x2u halfTexel){
+    const VectorSingle center = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(push, halfTexel));
+    const i32x2u right = i32x2u(Min(halfTexel.x + 1, cast<i32>(push.halfWidth) - 1), halfTexel.y);
+    const i32x2u down = i32x2u(halfTexel.x, Min(halfTexel.y + 1, cast<i32>(push.halfHeight) - 1));
+    const VectorSingle dx = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(push, right)) - center;
+    const VectorSingle dy = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(push, down)) - center;
     return Max(Length(Cross(dx.xyz, dy.xyz).xyz), s_CausticResolveMinPixelArea);
 }
 
@@ -121,10 +118,10 @@ f16 NwbCausticResolveKernelWeight(in i32 offset){
     return 0.0625h;
 }
 
-b8 NwbCausticResolveInputInactive(in u32x2u group, in u32 threadIndex){
-    const u32 step = NwbCausticResolveStepWidth();
+b8 NwbCausticResolveInputInactive(in CausticResolvePushConstants push, in u32x2u group, in u32 threadIndex){
+    const u32 step = NwbCausticResolveStepWidth(push);
     const b8 smallStep = step <= s_ShaderCausticResolveLdsMaxStep;
-    if(g_NwbCausticResolvePushConstants.activityInputSlot == s_ShaderCausticResolveActivityInvalidSlot || (!smallStep && step % s_ShaderCausticResolveGroupSize != 0u))
+    if(push.activityInputSlot == s_ShaderCausticResolveActivityInvalidSlot || (!smallStep && step % s_ShaderCausticResolveGroupSize != 0u))
         return false;
     if(threadIndex == 0u)
         g_NwbCausticResolveInputActivity = 0u;
@@ -133,8 +130,8 @@ b8 NwbCausticResolveInputInactive(in u32x2u group, in u32 threadIndex){
     if(smallStep)
         side = s_CausticResolveSmallStepActivitySpan;
     if(threadIndex < side * side){
-        const u32 tilesX = (g_NwbCausticResolvePushConstants.halfWidth + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
-        const u32 tilesY = (g_NwbCausticResolvePushConstants.halfHeight + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
+        const u32 tilesX = (push.halfWidth + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
+        const u32 tilesY = (push.halfHeight + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
         i32 strideScale = cast<i32>(step / s_ShaderCausticResolveGroupSize);
         if(smallStep)
             strideScale = 1;
@@ -145,7 +142,7 @@ b8 NwbCausticResolveInputInactive(in u32x2u group, in u32 threadIndex){
         const i32 tileY = cast<i32>(group.y) + offsetY;
         if(tileX >= 0 && tileY >= 0 && tileX < cast<i32>(tilesX) && tileY < cast<i32>(tilesY)){
             const u32 index = cast<u32>(tileY) * tilesX + cast<u32>(tileX);
-            if(NwbHeapRawBufferUniform(g_NwbCausticResolvePushConstants.activityInputSlot).Load(index * s_CausticResolveActivityWordBytes) != 0u)
+            if(NwbHeapRawBufferUniform(push.activityInputSlot).Load(index * s_CausticResolveActivityWordBytes) != 0u)
                 InterlockedOr(g_NwbCausticResolveInputActivity, 1u);
         }
     }
@@ -153,8 +150,8 @@ b8 NwbCausticResolveInputInactive(in u32x2u group, in u32 threadIndex){
     return g_NwbCausticResolveInputActivity == 0u;
 }
 
-void NwbCausticResolvePublishActivity(in VectorHalf color, in b8 inBounds, in u32x2u group, in u32 threadIndex){
-    if(g_NwbCausticResolvePushConstants.activityOutputSlot == s_ShaderCausticResolveActivityInvalidSlot)
+void NwbCausticResolvePublishActivity(in CausticResolvePushConstants push, in VectorHalf color, in b8 inBounds, in u32x2u group, in u32 threadIndex){
+    if(push.activityOutputSlot == s_ShaderCausticResolveActivityInvalidSlot)
         return;
     if(threadIndex == 0u)
         g_NwbCausticResolveOutputActivity = 0u;
@@ -164,8 +161,8 @@ void NwbCausticResolvePublishActivity(in VectorHalf color, in b8 inBounds, in u3
         InterlockedOr(g_NwbCausticResolveOutputActivity, 1u);
     GroupMemoryBarrierWithGroupSync();
     if(threadIndex == 0u){
-        const u32 tilesX = (g_NwbCausticResolvePushConstants.halfWidth + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
-        RWByteAddressBuffer activityOutput = g_NwbHeapStorageBuffers[g_NwbCausticResolvePushConstants.activityOutputSlot];
+        const u32 tilesX = (push.halfWidth + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
+        RWByteAddressBuffer activityOutput = g_NwbHeapStorageBuffers[push.activityOutputSlot];
         activityOutput.Store((group.y * tilesX + group.x) * s_CausticResolveActivityWordBytes, g_NwbCausticResolveOutputActivity);
     }
 }

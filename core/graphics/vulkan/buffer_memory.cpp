@@ -192,6 +192,30 @@ b8 Device::readMappedBufferBytes(Buffer& buffer, void* const outData, const usiz
     return true;
 }
 
+b8 Device::writeMappedBufferBytes(Buffer& buffer, const void* const data, const usize byteSize, const u64 dstOffsetBytes){
+    const u64 bufferByteSize = buffer.getDescription().byteSize;
+    if(dstOffsetBytes > bufferByteSize || byteSize > bufferByteSize - dstOffsetBytes){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to write mapped buffer: requested byte range exceeds buffer size"));
+        return false;
+    }
+    if(byteSize > 0u && !data){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to write mapped buffer: input source is null"));
+        return false;
+    }
+
+    const Expected<void*> mapped = mapBufferInternal(buffer, CpuAccessMode::Write, dstOffsetBytes, static_cast<u64>(byteSize));
+    if(!mapped)
+        return false;
+    if(!*mapped){
+        unmapBuffer(buffer);
+        return false;
+    }
+    if(byteSize > 0u)
+        FOUNDATION_MEMCPY(static_cast<u8*>(*mapped) + dstOffsetBytes, byteSize, data, byteSize);
+    unmapBuffer(buffer);
+    return true;
+}
+
 Expected<MemoryRequirements> Device::getBufferMemoryRequirements(Buffer& buffer){
     if(&buffer.m_context != &m_context || &buffer.m_allocator != &m_allocator){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to get buffer memory requirements: buffer belongs to another device"));

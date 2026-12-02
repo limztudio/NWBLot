@@ -417,7 +417,8 @@ b8 SymbolTable::IsShaderOpaqueHandleType(const MStringView baseTypeName)noexcept
     return IsShaderOnlyBuiltinType(baseTypeName)
         && !BuiltinTypeSemantics::IsScalarType(baseTypeName)
         && !IsUnalignedVectorType(baseTypeName)
-        && baseTypeName != "RayDesc";
+        && baseTypeName != "RayDesc"
+        && baseTypeName != "BuiltInTriangleIntersectionAttributes";
 }
 
 b8 SymbolTable::hasMultipleFreeFunctions(const MStringView name)const noexcept{

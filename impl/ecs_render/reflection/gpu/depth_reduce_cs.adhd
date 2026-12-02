@@ -10,64 +10,60 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[push_constant]
-ConstantBuffer<ReflectionDepthReducePushConstants> g_NwbReflectionDepthPush;
+[gpu_pipeline, shader_name("impl/ecs_render/reflection/gpu/depth_reduce_cs")]
+class ReflectionDepthReducePipeline{
+    [numthreads(s_ShaderReflectionDepthGroupSize, s_ShaderReflectionDepthGroupSize, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId, in ReflectionDepthReducePushConstants push){
+        const u32x2u destination = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
+        const u32x2u sourceExtent = u32x2u(push.sourceWidth, push.sourceHeight);
+        const u32x2u destinationExtent = u32x2u(push.destinationWidth, push.destinationHeight);
+        if(destination.x >= destinationExtent.x || destination.y >= destinationExtent.y)
+            return;
 
+        const Texture2D<f32x4> sourceTexture = NwbHeapSampledImage2D(push.sourceSlot);
+        RWTexture2D<f32x4> destinationTexture = NwbHeapStorageImage2DFloat4(push.destinationSlot);
 
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        f32 depthMin = 1.0f;
+        f32 depthMax = 0.0f;
+        if(sourceExtent.x == destinationExtent.x && sourceExtent.y == destinationExtent.y){
+            for(i32 y = -1; y <= 1; ++y){
+                for(i32 x = -1; x <= 1; ++x){
+                    const i32 sourceX = Clamp(cast<i32>(destination.x) + x, 0, cast<i32>(sourceExtent.x) - 1);
+                    const i32 sourceY = Clamp(cast<i32>(destination.y) + y, 0, cast<i32>(sourceExtent.y) - 1);
+                    const f32 depth = sourceTexture.Load(i32x3u(sourceX, sourceY, 0)).x;
+                    f32 validDepth = 1.0f;
+                    if(IsFinite(depth) && depth >= 0.0f)
+                        validDepth = Min(depth, 1.0f);
+                    depthMin = Min(depthMin, validDepth);
+                    depthMax = Max(depthMax, validDepth);
+                }
+            }
+            destinationTexture.Store(destination, f32x4(depthMin, depthMax, 0.0f, 0.0f));
+            return;
+        }
 
+        u32 beginX = destination.x * 2u;
+        u32 spanX = 2u + (sourceExtent.x & 1u);
+        if(sourceExtent.x == destinationExtent.x){
+            beginX = destination.x;
+            spanX = 1u;
+        }
+        u32 beginY = destination.y * 2u;
+        u32 spanY = 2u + (sourceExtent.y & 1u);
+        if(sourceExtent.y == destinationExtent.y){
+            beginY = destination.y;
+            spanY = 1u;
+        }
 
-[shader("compute"), numthreads(s_ShaderReflectionDepthGroupSize, s_ShaderReflectionDepthGroupSize, 1)]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId){
-    const u32x2u destination = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
-    const u32x2u sourceExtent = u32x2u(g_NwbReflectionDepthPush.sourceWidth, g_NwbReflectionDepthPush.sourceHeight);
-    const u32x2u destinationExtent = u32x2u(g_NwbReflectionDepthPush.destinationWidth, g_NwbReflectionDepthPush.destinationHeight);
-    if(destination.x >= destinationExtent.x || destination.y >= destinationExtent.y)
-        return;
-
-    const Texture2D<f32x4> sourceTexture = NwbHeapSampledImage2D(g_NwbReflectionDepthPush.sourceSlot);
-    RWTexture2D<f32x4> destinationTexture = NwbHeapStorageImage2DFloat4(g_NwbReflectionDepthPush.destinationSlot);
-
-    f32 depthMin = 1.0f;
-    f32 depthMax = 0.0f;
-    if(sourceExtent.x == destinationExtent.x && sourceExtent.y == destinationExtent.y){
-        for(i32 y = -1; y <= 1; ++y){
-            for(i32 x = -1; x <= 1; ++x){
-                const i32 sourceX = Clamp(cast<i32>(destination.x) + x, 0, cast<i32>(sourceExtent.x) - 1);
-                const i32 sourceY = Clamp(cast<i32>(destination.y) + y, 0, cast<i32>(sourceExtent.y) - 1);
-                const f32 depth = sourceTexture.Load(i32x3u(sourceX, sourceY, 0)).x;
-                f32 validDepth = 1.0f;
-                if(IsFinite(depth) && depth >= 0.0f)
-                    validDepth = Min(depth, 1.0f);
-                depthMin = Min(depthMin, validDepth);
-                depthMax = Max(depthMax, validDepth);
+        for(u32 y = 0u; y < spanY; ++y){
+            for(u32 x = 0u; x < spanX; ++x){
+                const VectorSingle interval = VectorSingle(sourceTexture.Load(i32x3u(cast<i32>(beginX + x), cast<i32>(beginY + y), 0)));
+                depthMin = Min(depthMin, interval.x);
+                depthMax = Max(depthMax, interval.y);
             }
         }
         destinationTexture.Store(destination, f32x4(depthMin, depthMax, 0.0f, 0.0f));
-        return;
     }
-
-    u32 beginX = destination.x * 2u;
-    u32 spanX = 2u + (sourceExtent.x & 1u);
-    if(sourceExtent.x == destinationExtent.x){
-        beginX = destination.x;
-        spanX = 1u;
-    }
-    u32 beginY = destination.y * 2u;
-    u32 spanY = 2u + (sourceExtent.y & 1u);
-    if(sourceExtent.y == destinationExtent.y){
-        beginY = destination.y;
-        spanY = 1u;
-    }
-
-    for(u32 y = 0u; y < spanY; ++y){
-        for(u32 x = 0u; x < spanX; ++x){
-            const VectorSingle interval = VectorSingle(sourceTexture.Load(i32x3u(cast<i32>(beginX + x), cast<i32>(beginY + y), 0)));
-            depthMin = Min(depthMin, interval.x);
-            depthMax = Max(depthMax, interval.y);
-        }
-    }
-    destinationTexture.Store(destination, f32x4(depthMin, depthMax, 0.0f, 0.0f));
 }
 
 

@@ -8,19 +8,22 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_GpuWorkgroupSize, 1, 1), shader_opt("maximal")]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
-    const u32 localIdx = dispatchThreadID.x;
-    if(localIdx >= g_NwbPhysicsPushConstants.itemCount)
-        return;
+[gpu_pipeline, shader_name("impl/physics/gpu/solver_integrate_positions_cs"), shader_opt("maximal")]
+class SolverIntegratePositionsPipeline{
+    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in GpuPhysicsPushConstants push){
+        const u32 localIdx = dispatchThreadID.x;
+        if(localIdx >= push.itemCount)
+            return;
 
-    const u32 idx = g_NwbPhysicsPushConstants.itemOffset + localIdx;
-    NwbPhysicsIntegrateBodyPosition(
-        g_NwbPhysicsPushConstants.slots0.x,
-        g_NwbPhysicsPushConstants.slots0.y,
-        idx,
-        g_NwbPhysicsPushConstants.deltaTime
-    );
+        const u32 idx = push.itemOffset + localIdx;
+        NwbPhysicsIntegrateBodyPosition(
+            push.slots0.x,
+            push.slots0.y,
+            idx,
+            push.deltaTime
+        );
+    }
 }
 
 

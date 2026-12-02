@@ -93,6 +93,11 @@ struct Stmt{
     Array<Expr*, 3u> gpuForConditions{};
     Array<Expr*, 3u> gpuForStepExprs{};
     Array<Expr*, 3u> gpuForCounts{};
+    Array<Expr*, 3u> gpuForStarts{};
+    Array<Expr*, 3u> gpuForSteps{};
+    Array<b8, 3u> gpuForNeedsStartParam{};
+    Array<b8, 3u> gpuForNeedsStepParam{};
+    MVector<u8> gpuForArgIsDualSpan;
     u8 gpuForDim = 1u;
 
     [[nodiscard]] u8 effectiveGpuForDim()const noexcept{
@@ -130,8 +135,11 @@ struct Stmt{
     b8 isExtern = false;
     b8 isSlangExtern = false;
     b8 hasGpuNumThreads = false;
+    b8 hasGpuCpuThreshold = false;
+    b8 gpuCpuThresholdParallel = false;
     b8 isGpuReachable = false;
     b8 isGpuOnly = false;
+    Expr* gpuCpuThresholdExpr = nullptr;
 
 
 public:
@@ -139,6 +147,7 @@ public:
         : statements(arena)
         , elseStatements(arena)
         , arguments(arena)
+        , gpuForArgIsDualSpan(arena)
         , switchCases(arena)
         , parallelDependencies(arena)
     {}

@@ -382,13 +382,27 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 out.push_back(')');
                 break;
             }
+            auto emitGpuParamArg = [&](const Expr* const arg, const b8 useCpuView) -> void{
+                if(!arg)
+                    return;
+                if(arg->cachedTypeRef){
+                    const TypeRef* unw = m_symbols.unwrapTypeAlias(arg->cachedTypeRef);
+                    const MStringView baseName = m_symbols.resolveBaseTypeName(unw ? unw->name : arg->cachedTypeRef->name);
+                    if(BuiltinTypeSemantics::IsGpuDualSpanTypeName(baseName)){
+                        out.push_back('(');
+                        emitExpr(out, *arg);
+                        out.append(useCpuView ? ").cpu" : ").gpu");
+                        return;
+                    }
+                }
+                emitExpr(out, *arg);
+            };
             if(kind == Expr::GpuKernelCallKind::CollectResources){
                 out.append("::CollectResources(");
                 for(usize i = 1u; i < expr.arguments.size(); ++i){
                     if(i > 1u)
                         out.append(", ");
-                    if(expr.arguments[i])
-                        emitExpr(out, *expr.arguments[i]);
+                    emitGpuParamArg(expr.arguments[i], false);
                 }
                 out.push_back(')');
                 break;
@@ -404,8 +418,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         if(expr.arguments[i]) emitExpr(out, *expr.arguments[i]);
                         out.push_back(')');
                     }
-                    else if(expr.arguments[i]){
-                        emitExpr(out, *expr.arguments[i]);
+                    else{
+                        emitGpuParamArg(expr.arguments[i], false);
                     }
                 }
                 out.push_back(')');
@@ -435,10 +449,15 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             case Expr::GpuKernelCallKind::DrawIndexedIndirectVariant: methodName = "DrawIndexedIndirectVariant"; isVariant = true; isIndirect = true; indirectScalarCount = 2u; break;
             case Expr::GpuKernelCallKind::DispatchMesh: methodName = "DispatchMesh"; typedCastArgCount = 3u; break;
             case Expr::GpuKernelCallKind::DispatchMeshVariant: methodName = "DispatchMeshVariant"; isVariant = true; typedCastArgCount = 3u; break;
-            case Expr::GpuKernelCallKind::RunCpu: methodName = "RunCpu"; break;
-            case Expr::GpuKernelCallKind::RunCpuParallel: methodName = "RunCpuWith"; break;
+            case Expr::GpuKernelCallKind::DispatchMeshIndirect: methodName = "DispatchMeshIndirect"; isIndirect = true; indirectScalarCount = 2u; break;
+            case Expr::GpuKernelCallKind::DispatchMeshIndirectVariant: methodName = "DispatchMeshIndirectVariant"; isVariant = true; isIndirect = true; indirectScalarCount = 2u; break;
+            case Expr::GpuKernelCallKind::DispatchRays: methodName = "DispatchRays"; typedCastArgCount = 3u; break;
+            case Expr::GpuKernelCallKind::DispatchRaysVariant: methodName = "DispatchRaysVariant"; isVariant = true; typedCastArgCount = 3u; break;
+            case Expr::GpuKernelCallKind::RunCpu: methodName = "RunCpu"; if(!kernel) typedCastArgCount = 3u; break;
+            case Expr::GpuKernelCallKind::RunCpuParallel: methodName = "RunCpuWith"; if(!kernel) typedCastArgCount = 3u; break;
             default: break;
             }
+            const b8 isCpuRunKind = (kind == Expr::GpuKernelCallKind::RunCpu || kind == Expr::GpuKernelCallKind::RunCpuParallel);
             out.append("::").append(methodName).push_back('(');
 
             b8 hasPriorArg = false;
@@ -456,12 +475,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             }
             else if(kind == Expr::GpuKernelCallKind::RunCpuParallel){
                 comma();
-                if(m_hasActiveTaskScope){
-                    out.append("[&](const ::u32 __adhd_par_n, auto&& __adhd_par_fn)noexcept{ __adhd_task_scope.parallelForChecked(static_cast<::usize>(0u), static_cast<::usize>(__adhd_par_n), static_cast<::usize>(1u), [&](const ::usize __adhd_par_i)noexcept{ __adhd_par_fn(static_cast<::u32>(__adhd_par_i)); }); }");
-                }
-                else{
-                    out.append("[&](const ::u32 __adhd_par_n, auto&& __adhd_par_fn)noexcept{ ::NWB::Core::CpuTaskScope __adhd_par_scope(s_AdhdTaskScheduler); __adhd_par_scope.parallelForChecked(static_cast<::usize>(0u), static_cast<::usize>(__adhd_par_n), static_cast<::usize>(1u), [&](const ::usize __adhd_par_i)noexcept{ __adhd_par_fn(static_cast<::u32>(__adhd_par_i)); }); }");
-                }
+                emitParallelForIndexLambda(out);
             }
 
             usize argCursor = expr.gpuTargetArgIndex() + 1u;
@@ -486,8 +500,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 }
                 for(usize i = argCursor + 1u + indirectScalarCount; i < expr.arguments.size(); ++i){
                     comma();
-                    if(expr.arguments[i])
-                        emitExpr(out, *expr.arguments[i]);
+                    emitGpuParamArg(expr.arguments[i], isCpuRunKind);
                 }
             }
             else{
@@ -500,8 +513,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 }
                 for(usize i = argCursor + typedCastArgCount; i < expr.arguments.size(); ++i){
                     comma();
-                    if(expr.arguments[i])
-                        emitExpr(out, *expr.arguments[i]);
+                    emitGpuParamArg(expr.arguments[i], isCpuRunKind);
                 }
             }
             out.push_back(')');
@@ -576,6 +588,43 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         if(expr.arguments[2]) emitExpr(out, *expr.arguments[2]);
                         out.append("); return __adhd_prev; } }())");
                     }
+                    break;
+                }
+            }
+        }
+        if(m_inGpuCpuRunner && m_cpuRunnerHelpers && !m_cpuRunnerHelpers->empty() && expr.lhs){
+            const MethodDecl* targetHelper = nullptr;
+            const usize argCount = expr.arguments.size();
+            if(expr.lhs->kind == ExprKind::Identifier && !expr.isBuiltinCall && expr.isUserCallableCall){
+                targetHelper = m_symbols.findFreeFunction(expr.lhs->text, &argCount);
+                if(!targetHelper)
+                    targetHelper = m_symbols.findFreeFunction(expr.lhs->text);
+            }
+            else if(expr.lhs->kind == ExprKind::ThisMember && m_cpuRunnerPipeline){
+                targetHelper = m_symbols.findClassMethod(*m_cpuRunnerPipeline, expr.lhs->text, &argCount);
+                if(!targetHelper)
+                    targetHelper = m_symbols.findClassMethod(*m_cpuRunnerPipeline, expr.lhs->text);
+            }
+            if(targetHelper){
+                usize helperIndex = m_cpuRunnerHelpers->size();
+                for(usize hi = 0u; hi < m_cpuRunnerHelpers->size(); ++hi){
+                    if((*m_cpuRunnerHelpers)[hi] == targetHelper){
+                        helperIndex = hi;
+                        break;
+                    }
+                }
+                if(helperIndex < m_cpuRunnerHelpers->size()){
+                    out.append("__adhd_cpu_helper_");
+                    AppendUnsignedDecimal(out, static_cast<u32>(helperIndex));
+                    out.push_back('_');
+                    out.append(targetHelper->name.data(), targetHelper->name.size());
+                    out.append("<IsParallel>(__adhd_tid_x, __adhd_tid_y, __adhd_tid_z");
+                    for(const Expr* arg : expr.arguments){
+                        out.append(", ");
+                        if(arg)
+                            emitExpr(out, *arg);
+                    }
+                    out.push_back(')');
                     break;
                 }
             }

@@ -274,6 +274,10 @@ public:
         return ClassifyGpuHandleType(baseName) != GpuHandleKind::None;
     }
 
+    [[nodiscard]] static constexpr b8 IsGpuDualSpanTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuDualSpan";
+    }
+
     [[nodiscard]] static constexpr b8 IsGpuWritableHandleKind(const GpuHandleKind::Enum kind)noexcept{
         return kind == GpuHandleKind::Span
             || kind == GpuHandleKind::Buffer
@@ -326,6 +330,23 @@ public:
             || name == "atomicCompareExchange";
     }
 
+    [[nodiscard]] static constexpr b8 IsGpuStoreMethodName(const MStringView name)noexcept{
+        return name == "store"
+            || name == "storeUniform"
+            || name == "storeU32"
+            || name == "storeU32Uniform"
+            || name == "storeU32x2"
+            || name == "storeU32x2Uniform"
+            || name == "storeU32x3"
+            || name == "storeU32x3Uniform"
+            || name == "storeU32x4"
+            || name == "storeU32x4Uniform";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuMutatingMethodName(const MStringView name)noexcept{
+        return IsGpuStoreMethodName(name) || IsGpuAtomicMethodName(name);
+    }
+
     [[nodiscard]] static constexpr b8 IsGpuTextureGatherMethodName(const MStringView name)noexcept{
         return name == "gatherRed"
             || name == "gatherRedUniform"
@@ -357,17 +378,7 @@ public:
             || name == "loadU32x3Uniform"
             || name == "loadU32x4"
             || name == "loadU32x4Uniform"
-            || name == "store"
-            || name == "storeUniform"
-            || name == "storeU32"
-            || name == "storeU32Uniform"
-            || name == "storeU32x2"
-            || name == "storeU32x2Uniform"
-            || name == "storeU32x3"
-            || name == "storeU32x3Uniform"
-            || name == "storeU32x4"
-            || name == "storeU32x4Uniform"
-            || IsGpuAtomicMethodName(name);
+            || IsGpuMutatingMethodName(name);
     }
 
     [[nodiscard]] static constexpr MStringView TryMapAdhdVertexTypeToRhiFormat(const MStringView baseType)noexcept{

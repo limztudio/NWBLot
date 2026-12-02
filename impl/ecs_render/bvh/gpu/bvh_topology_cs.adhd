@@ -10,86 +10,81 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[push_constant]
-ConstantBuffer<BvhBuildPushConstants> g_NwbBvhBuildPushConstants;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-i32 NwbBvhDelta(in i32 lhs, in i32 rhs, in u32 primitiveCount){
-    if(rhs < 0 || rhs >= cast<i32>(primitiveCount))
-        return -1;
-    const RWStructuredBuffer<u32, Std430DataLayout> keysBuffer = g_NwbHeapBvhWritableUintBuffers[g_NwbBvhBuildPushConstants.keysHeapSlot];
-    const u32 keyLhs = keysBuffer[lhs];
-    const u32 keyRhs = keysBuffer[rhs];
-    if(keyLhs != keyRhs)
-        return cast<i32>(NwbBvhClz(keyLhs ^ keyRhs));
-    return cast<i32>(s_BvhKeyBitCount + NwbBvhClz(cast<u32>(lhs) ^ cast<u32>(rhs)));
-}
-
-i32 NwbBvhFindSplit(in i32 first, in i32 last, in u32 primitiveCount){
-    const i32 commonPrefix = NwbBvhDelta(first, last, primitiveCount);
-    i32 split = first;
-    i32 step = last - first;
-    while(true){
-        step = (step + 1) >> 1;
-        const i32 candidate = split + step;
-        if(candidate < last && NwbBvhDelta(first, candidate, primitiveCount) > commonPrefix)
-            split = candidate;
-        if(step <= 1)
-            break;
+[gpu_pipeline, shader_name("impl/ecs_render/bvh/gpu/bvh_topology_cs")]
+class BvhTopologyPipeline{
+    private i32 delta(in i32 lhs, in i32 rhs, in u32 primitiveCount, in u32 keysHeapSlot)const{
+        if(rhs < 0 || rhs >= cast<i32>(primitiveCount))
+            return -1;
+        const RWStructuredBuffer<u32, Std430DataLayout> keysBuffer = g_NwbHeapBvhWritableUintBuffers[keysHeapSlot];
+        const u32 keyLhs = keysBuffer[lhs];
+        const u32 keyRhs = keysBuffer[rhs];
+        if(keyLhs != keyRhs)
+            return cast<i32>(NwbBvhClz(keyLhs ^ keyRhs));
+        return cast<i32>(s_BvhKeyBitCount + NwbBvhClz(cast<u32>(lhs) ^ cast<u32>(rhs)));
     }
-    return split;
-}
 
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[shader("compute"), numthreads(s_ShaderBvhBuildGroupSize, 1, 1)]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
-    const u32 internalIndex = dispatchThreadID.x;
-    const u32 primitiveCount = g_NwbBvhBuildPushConstants.primitiveCount;
-    if(internalIndex >= g_NwbBvhBuildPushConstants.internalCount)
-        return;
-
-    const i32 node = cast<i32>(internalIndex);
-
-    i32 direction = -1;
-    if((NwbBvhDelta(node, node + 1, primitiveCount) - NwbBvhDelta(node, node - 1, primitiveCount)) >= 0)
-        direction = 1;
-    const i32 deltaMin = NwbBvhDelta(node, node - direction, primitiveCount);
-
-    i32 lengthMax = 2;
-    while(NwbBvhDelta(node, node + lengthMax * direction, primitiveCount) > deltaMin)
-        lengthMax <<= 1;
-
-    i32 length = 0;
-    for(i32 step = lengthMax >> 1; step >= 1; step >>= 1){
-        if(NwbBvhDelta(node, node + (length + step) * direction, primitiveCount) > deltaMin)
-            length += step;
+    private i32 findSplit(in i32 first, in i32 last, in u32 primitiveCount, in u32 keysHeapSlot)const{
+        const i32 commonPrefix = this.delta(first, last, primitiveCount, keysHeapSlot);
+        i32 split = first;
+        i32 step = last - first;
+        while(true){
+            step = (step + 1) >> 1;
+            const i32 candidate = split + step;
+            if(candidate < last && this.delta(first, candidate, primitiveCount, keysHeapSlot) > commonPrefix)
+                split = candidate;
+            if(step <= 1)
+                break;
+        }
+        return split;
     }
-    const i32 other = node + length * direction;
 
-    const i32 first = Min(node, other);
-    const i32 last = Max(node, other);
-    const i32 split = NwbBvhFindSplit(first, last, primitiveCount);
+    [numthreads(s_ShaderBvhBuildGroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in BvhBuildPushConstants push
+    ){
+        const u32 internalIndex = dispatchThreadID.x;
+        const u32 primitiveCount = push.primitiveCount;
+        if(internalIndex >= push.internalCount)
+            return;
 
-    const u32 internalCount = primitiveCount - 1u;
-    u32 leftChild = cast<u32>(split);
-    if(split == first)
-        leftChild = internalCount + cast<u32>(split);
-    u32 rightChild = cast<u32>(split + 1);
-    if((split + 1) == last)
-        rightChild = internalCount + cast<u32>(split + 1);
+        const i32 node = cast<i32>(internalIndex);
 
-    RWStructuredBuffer<NwbBvhNode, Std430DataLayout> nodeBuffer = g_NwbHeapBvhWritableNodeBuffers[g_NwbBvhBuildPushConstants.nodeHeapSlot];
-    RWStructuredBuffer<u32, Std430DataLayout> parentBuffer = g_NwbHeapBvhWritableUintBuffers[g_NwbBvhBuildPushConstants.parentHeapSlot];
-    nodeBuffer[internalIndex].leftChild = leftChild;
-    nodeBuffer[internalIndex].rightChild = rightChild;
-    parentBuffer[leftChild] = internalIndex;
-    parentBuffer[rightChild] = internalIndex;
+        i32 direction = -1;
+        if((this.delta(node, node + 1, primitiveCount, push.keysHeapSlot) - this.delta(node, node - 1, primitiveCount, push.keysHeapSlot)) >= 0)
+            direction = 1;
+        const i32 deltaMin = this.delta(node, node - direction, primitiveCount, push.keysHeapSlot);
+
+        i32 lengthMax = 2;
+        while(this.delta(node, node + lengthMax * direction, primitiveCount, push.keysHeapSlot) > deltaMin)
+            lengthMax <<= 1;
+
+        i32 length = 0;
+        for(i32 step = lengthMax >> 1; step >= 1; step >>= 1){
+            if(this.delta(node, node + (length + step) * direction, primitiveCount, push.keysHeapSlot) > deltaMin)
+                length += step;
+        }
+        const i32 other = node + length * direction;
+
+        const i32 first = Min(node, other);
+        const i32 last = Max(node, other);
+        const i32 split = this.findSplit(first, last, primitiveCount, push.keysHeapSlot);
+
+        const u32 internalCount = primitiveCount - 1u;
+        u32 leftChild = cast<u32>(split);
+        if(split == first)
+            leftChild = internalCount + cast<u32>(split);
+        u32 rightChild = cast<u32>(split + 1);
+        if((split + 1) == last)
+            rightChild = internalCount + cast<u32>(split + 1);
+
+        RWStructuredBuffer<NwbBvhNode, Std430DataLayout> nodeBuffer = g_NwbHeapBvhWritableNodeBuffers[push.nodeHeapSlot];
+        RWStructuredBuffer<u32, Std430DataLayout> parentBuffer = g_NwbHeapBvhWritableUintBuffers[push.parentHeapSlot];
+        nodeBuffer[internalIndex].leftChild = leftChild;
+        nodeBuffer[internalIndex].rightChild = rightChild;
+        parentBuffer[leftChild] = internalIndex;
+        parentBuffer[rightChild] = internalIndex;
+    }
 }
 
 

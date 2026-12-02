@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_render/bvh/gpu/scene_refit_constants.adhd>
+#include <impl/ecs_render/bvh/gpu/scene_refit_cs.adhd>
 #include <impl/ecs_render/raytrace/graph_types.adhd>
 #include <impl/ecs_render/raytrace/types.adhd>
 #include <impl/ecs_render/raytrace/push_constants.adhd>
@@ -11,7 +12,6 @@
 #include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
 #include <impl/ecs_render/kernel/instance_transform_patch.adhd>
 #include <impl/assets_graphics/bvh_subsystem.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -340,8 +340,8 @@ class SoftwareSceneRefitResources : NoCopy{
 
     private b8 ensurePipeline(mut RendererShaderSystem shaderSystem){
         return EnsurePushConstantComputePipeline<BvhSubsystem>(
-            this.m_graphics.getDevice(), shaderSystem, s_SceneRefitCsShader, s_DefaultVariant, Name(s_RenderNameSoftwareSceneRefit),
-                size_of<SoftwareSceneRefitPushConstants>(), false, this.m_bindingLayout, this.m_shader, this.m_pipeline
+            this.m_graphics.getDevice(), shaderSystem, AssetRef<ComputeShader>(GpuShaderId(SceneRefitPipeline, "compute")), s_DefaultVariant, Name(s_RenderNameSoftwareSceneRefit),
+                GpuParamsByteSize(SceneRefitPipeline), false, this.m_bindingLayout, this.m_shader, this.m_pipeline
         );
     }
 }
@@ -377,7 +377,7 @@ class SoftwareSceneRefitTask{
             mut Buffer parentBuffer = snapshot.parentBuffer.deref();
             mut Buffer visitCounterBuffer = snapshot.visitCounterBuffer.deref();
             const SoftwareSceneRefitPushConstants initPush = MakeSoftwareSceneRefitPushConstants(snapshot, s_ShaderSceneBvhRefitModeInitParents);
-            commandList.setPushConstants(initPush);
+            commandList.setPushConstants(GpuPackParams(SceneRefitPipeline, initPush));
             commandList.dispatch(groupCount, 1u, 1u);
 
             commandList.setEnableUavBarriersForBuffer(parentBuffer, true);
@@ -388,7 +388,7 @@ class SoftwareSceneRefitTask{
         }
 
         const SoftwareSceneRefitPushConstants refitPush = MakeSoftwareSceneRefitPushConstants(snapshot, s_ShaderSceneBvhRefitModeRefit);
-        commandList.setPushConstants(refitPush);
+        commandList.setPushConstants(GpuPackParams(SceneRefitPipeline, refitPush));
         commandList.dispatch(groupCount, 1u, 1u);
         return true;
     }
@@ -397,7 +397,7 @@ class SoftwareSceneRefitTask{
 static_assert(align_of<SoftwareSceneRefitInstanceGpu>() >= 16u);
 static_assert(size_of<SoftwareSceneRefitInstanceGpu>() == s_ShaderSceneBvhRefitInstanceBytes);
 static_assert(offset_of<SoftwareSceneRefitInstanceGpu>(meshNodeSlot) == s_ShaderSceneBvhRefitMeshSlotOffset);
-static_assert(size_of<SoftwareSceneRefitPushConstants>() == s_ShaderSceneBvhRefitPushBytes);
+static_assert(GpuParamsByteSize(SceneRefitPipeline) == s_ShaderSceneBvhRefitPushBytes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -7,6 +7,9 @@
 #include <impl/ecs_render/shadow/rt_shadow_trace_and_materials.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_visibility_targets_and_recorders.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_state.adhd>
+#include <impl/ecs_render/shadow/gpu/shadow_geometry_downsample_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/shadow_rayquery_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/shadow_rayquery_soft_cs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -263,7 +266,7 @@ Expected<u32> RendererRayTracingSystem::renderShadowVisibility(
                 SelectSoftShadowOpaqueSampleCount(this.softShadowTemporalHistoryUsable(), s_ShaderSwShadowSoftTemporalSpp, s_ShaderSwShadowSoftSpp),
                 targets.shadowReceiverFactor
             );
-            commandList.setPushConstants(softPush);
+            commandList.setPushConstants(GpuPackParams(ShadowRayquerySoftPipeline, softPush));
             commandList.dispatch(softGroupsX, softGroupsY, 1u);
         }
 
@@ -301,7 +304,7 @@ Expected<u32> RendererRayTracingSystem::renderShadowVisibility(
             targets.bindless.slotsBufferDescriptor.slot(),
             targets.bindless.shadowVisibilityStorage.slot()
         );
-        commandList.setPushConstants(shadowPush);
+        commandList.setPushConstants(GpuPackParams(ShadowRayqueryPipeline, shadowPush));
         commandList.dispatch(DivideUp(targets.width, cast<u32>(s_ShadowRtGroupSize)), DivideUp(targets.height, cast<u32>(s_ShadowRtGroupSize)), 1u);
     }
     return producedFrameIndex;
@@ -540,7 +543,7 @@ void RendererRayTracingSystem::dispatchSoftShadowDenoiseAndTransparentFold(
             );
             commandList.setComputeState(MakeComputePassState(this.m_rayTracingState.softShadow.m_shadowGeometryDownsamplePipeline));
             heap.bindCompute(commandList, this.m_rayTracingState.softShadow.m_shadowGeometryDownsamplePipeline.deref());
-            commandList.setPushConstants(geometryPush);
+            commandList.setPushConstants(GpuPackParams(ShadowGeometryDownsamplePipeline, geometryPush));
             commandList.dispatch(softGroupsX, softGroupsY, 1u);
         }
     }

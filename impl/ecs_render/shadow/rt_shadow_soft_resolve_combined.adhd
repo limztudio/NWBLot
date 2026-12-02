@@ -8,6 +8,8 @@
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/shadow/slot_selection.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_state.adhd>
+#include <impl/ecs_render/shadow/gpu/shadow_reproject_merge_combined_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/shadow_resolve_wavelet_combined_cs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -135,7 +137,7 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedTemporalMerge(mut CommandLi
     state.setPipeline(resolve.m_combinedTemporal.m_pipeline.deref());
     commandList.setComputeState(state);
     this.m_graphics.getDevice().getDescriptorHeap().bindCompute(commandList, resolve.m_combinedTemporal.m_pipeline.deref());
-    commandList.setPushConstants(push);
+    commandList.setPushConstants(GpuPackParams(ShadowReprojectMergeCombinedPipeline, push));
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeShadowCombinedTemporal, this.m_graphics.getDevice(), commandList);
 
     commandList.dispatch(groupsX, groupsY, 1u);
@@ -197,7 +199,7 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut CommandList com
     state.setPipeline(resolve.m_combinedWavelet.m_pipeline.deref());
     commandList.setComputeState(state);
     this.m_graphics.getDevice().getDescriptorHeap().bindCompute(commandList, resolve.m_combinedWavelet.m_pipeline.deref());
-    commandList.setPushConstants(push);
+    commandList.setPushConstants(GpuPackParams(ShadowResolveWaveletCombinedPipeline, push));
     commandList.dispatch(groupsX, groupsY, 1u);
     return true;
 }

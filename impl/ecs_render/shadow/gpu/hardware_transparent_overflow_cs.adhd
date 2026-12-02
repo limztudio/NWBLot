@@ -2,12 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#ifndef NWB_BINDLESS_TLAS
-#define NWB_BINDLESS_TLAS 1
-#elif NWB_BINDLESS_TLAS != 1
-#error "NWB_BINDLESS_TLAS is fixed by this hardware shader source"
-#endif
-
 #include "hardware_transparent_continuation.adhd"
 #include "hardware_transparent_ray.adhd"
 
@@ -18,18 +12,18 @@
 [shader("compute"), numthreads(s_ShaderHwTransparentOverflowGroupSize, 1, 1)]
 void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId){
     const u32 index = dispatchThreadId.x;
-    RWStructuredBuffer<u32, Std430DataLayout> overflowArgs = NwbHwShadowOverflowArgsBuffer();
+    RWStructuredBuffer<u32, Std430DataLayout> overflowArgs = NwbHwShadowOverflowArgsBuffer(g_NwbHardwareTransparentPush);
     if(index >= overflowArgs[s_ShaderHwTransparentOverflowArgsCount])
         return;
-    const u32x2u extent = NwbHwShadowTraceExtent();
-    RWStructuredBuffer<u32, Std430DataLayout> overflowList = NwbHwShadowOverflowListBuffer();
+    const u32x2u extent = NwbHwShadowTraceExtent(g_NwbHardwareTransparentPush);
+    RWStructuredBuffer<u32, Std430DataLayout> overflowList = NwbHwShadowOverflowListBuffer(g_NwbHardwareTransparentPush);
     const u32 pixel = overflowList[index];
     const u32x2u halfPixel = u32x2u(pixel % extent.x, pixel / extent.x);
     VectorHalf visibility = VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
     RayDesc ray;
-    if(NwbHwShadowBuildRay(halfPixel, ray))
+    if(NwbHwShadowBuildRay(g_NwbHardwareTransparentPush, halfPixel, ray))
         visibility = NwbHwShadowEvaluateContinuation(ray);
-    NwbHwShadowStoreVisibility(halfPixel, visibility);
+    NwbHwShadowStoreVisibility(g_NwbHardwareTransparentPush, halfPixel, visibility);
 }
 
 

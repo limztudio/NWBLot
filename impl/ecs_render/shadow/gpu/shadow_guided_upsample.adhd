@@ -25,6 +25,7 @@ b8 NwbShadowUpsampleAnyNonLit(in VectorHalf vis){
 }
 
 void NwbShadowGuidedUpsampleRun(
+    in ShadowResolvePushConstants push,
     in u32x3u dispatchThreadID,
     in u32x3u groupThreadID,
     in u32x3u groupID,
@@ -32,15 +33,15 @@ void NwbShadowGuidedUpsampleRun(
     in u32 slotEnd
 ){
     const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
-    const b8 inBounds = pixel.x < g_NwbShadowResolvePushConstants.width && pixel.y < g_NwbShadowResolvePushConstants.height;
+    const b8 inBounds = pixel.x < push.width && pixel.y < push.height;
     const u32 lane = groupThreadID.y * s_ShaderShadowResolveGroupSize + groupThreadID.x;
     const u32 threadCount = s_ShaderShadowResolveGroupSize * s_ShaderShadowResolveGroupSize;
 
     const i32x2u fullTexel = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
-    const b8 background = !inBounds || NwbHeapSampledImage2D(g_NwbShadowResolvePushConstants.depthSlot).Load(i32x3u(fullTexel.x, fullTexel.y, 0)).x >= s_SceneBackgroundDepth;
+    const b8 background = !inBounds || NwbHeapSampledImage2D(push.depthSlot).Load(i32x3u(fullTexel.x, fullTexel.y, 0)).x >= s_SceneBackgroundDepth;
 
 #if NWB_SHADOW_RESOLVE_CHANNELS == 3
-    const u32 fold = g_NwbShadowResolvePushConstants.upsampleFold;
+    const u32 fold = push.upsampleFold;
 #endif
 
     if(lane == 0u)
@@ -50,7 +51,7 @@ void NwbShadowGuidedUpsampleRun(
         InterlockedOr(g_NwbShadowUpsampleAnyForeground, 1u);
     GroupMemoryBarrierWithGroupSync();
 
-    RWTexture2DArray<f32x4> visibilityOut = NwbShadowResolveVisibility();
+    RWTexture2DArray<f32x4> visibilityOut = NwbShadowResolveVisibility(push);
     if(inBounds && background){
         for(u32 slot = slotStart; slot < slotEnd; ++slot){
 #if NWB_SHADOW_RESOLVE_CHANNELS == 3
@@ -62,11 +63,11 @@ void NwbShadowGuidedUpsampleRun(
     if(g_NwbShadowUpsampleAnyForeground == 0u)
         return;
 
-    const i32 hw = cast<i32>(g_NwbShadowResolvePushConstants.halfWidth);
-    const i32 hh = cast<i32>(g_NwbShadowResolvePushConstants.halfHeight);
+    const i32 hw = cast<i32>(push.halfWidth);
+    const i32 hh = cast<i32>(push.halfHeight);
     const i32 maxHw = Max(hw - 1, 0);
     const i32 maxHh = Max(hh - 1, 0);
-    const u32 factor = Max(g_NwbShadowResolvePushConstants.receiverFactor, 1u);
+    const u32 factor = Max(push.receiverFactor, 1u);
     const f32 invFactor = 1.0f / cast<f32>(factor);
     const f32 groupBaseX = cast<f32>(groupID.x * s_ShaderShadowResolveGroupSize) * invFactor;
     const f32 groupBaseY = cast<f32>(groupID.y * s_ShaderShadowResolveGroupSize) * invFactor;
@@ -98,7 +99,7 @@ void NwbShadowGuidedUpsampleRun(
             const i32 tileOffX = cast<i32>(index % cast<u32>(tileExtent.x));
             const i32 tileOffY = cast<i32>(index / cast<u32>(tileExtent.x));
             const i32x2u tap = i32x2u(Clamp(minGroupBase.x + tileOffX, 0, maxHw), Clamp(minGroupBase.y + tileOffY, 0, maxHh));
-            const VectorHalf vis = NwbShadowResolveLoadInput(tap, slot);
+            const VectorHalf vis = NwbShadowResolveLoadInput(push, tap, slot);
             g_NwbShadowUpsampleVis[index] = f16x4(vis.x, vis.y, vis.z, vis.w);
             localNonLit = localNonLit || NwbShadowUpsampleAnyNonLit(vis);
         }
@@ -123,7 +124,7 @@ void NwbShadowGuidedUpsampleRun(
                 const i32 tileOffX = cast<i32>(index % cast<u32>(tileExtent.x));
                 const i32 tileOffY = cast<i32>(index / cast<u32>(tileExtent.x));
                 const i32x2u tap = i32x2u(Clamp(minGroupBase.x + tileOffX, 0, maxHw), Clamp(minGroupBase.y + tileOffY, 0, maxHh));
-                const VectorHalf tapGeom = NwbShadowResolveGeomAtHalf(tap);
+                const VectorHalf tapGeom = NwbShadowResolveGeomAtHalf(push, tap);
                 f16x4 packedGeom = f16x4(0.0h, 0.0h, 0.0h, -1.0h);
                 if(tapGeom.w > s_ShadowGeometryValidThreshold){
                     const VectorSingle decoded = NwbOctDecodeNormal(f32x2u(cast<f32>(tapGeom.x), cast<f32>(tapGeom.y)));
@@ -138,8 +139,8 @@ void NwbShadowGuidedUpsampleRun(
                 const f16 offsetY = cast<f16>(srcY - cast<f32>(baseTexel.y));
                 const VectorHalf weightsX = NwbShadowResolveSpatialWeights(offsetX);
                 const VectorHalf weightsY = NwbShadowResolveSpatialWeights(offsetY);
-                const VectorSingle centerWorldSample = VectorSingle(NwbHeapSampledImage2D(g_NwbShadowResolvePushConstants.worldPositionSlot).Load(i32x3u(fullTexel.x, fullTexel.y, 0)));
-                const VectorSingle centerNormalSample = VectorSingle(NwbHeapSampledImage2D(g_NwbShadowResolvePushConstants.normalSlot).Load(i32x3u(fullTexel.x, fullTexel.y, 0)));
+                const VectorSingle centerWorldSample = VectorSingle(NwbHeapSampledImage2D(push.worldPositionSlot).Load(i32x3u(fullTexel.x, fullTexel.y, 0)));
+                const VectorSingle centerNormalSample = VectorSingle(NwbHeapSampledImage2D(push.normalSlot).Load(i32x3u(fullTexel.x, fullTexel.y, 0)));
                 const VectorSingle centerWorld = VectorSingle(
                     cast<f32>(cast<f16>(centerWorldSample.x)),
                     cast<f32>(cast<f16>(centerWorldSample.y)),
@@ -153,7 +154,7 @@ void NwbShadowGuidedUpsampleRun(
                     0.0f
                 ) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
                 const VectorSingle centerNormal = VectorSingle(Normalize(centerNormalRaw.xyz).xyz, 0.0f);
-                const VectorSingle cameraPos = NwbSceneCameraPosition(g_NwbShadowResolvePushConstants.sceneShadingSlot);
+                const VectorSingle cameraPos = NwbSceneCameraPosition(push.sceneShadingSlot);
                 const f32 centerDist = Length((centerWorld - VectorSingle(cameraPos.xyz, 0.0f)).xyz);
                 const f32 guidedEps = s_ShadowResolveGuidedEpsFrac * centerDist;
                 const f32 guidedEpsSq = guidedEps * guidedEps;

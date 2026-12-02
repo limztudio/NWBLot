@@ -444,6 +444,15 @@ MString SourceEmitter::emitSource(const TranslationUnit& unit, const MStringView
 
         emitGpuKernelCpuRunner(out, *fn);
     }
+    for(const ClassDecl* cls : unit.classes){
+        if(!cls || cls->isImported || cls->isExtern || !cls->isGpuPipeline
+            || !GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*cls, m_symbols)
+            || GpuPartitionAnalyzer::HasCpuRunnerTemplatedStructParam(*cls, m_symbols))
+            continue;
+
+        if(const MethodDecl* computeMethod = GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*cls, "compute"))
+            emitGpuKernelCpuRunner(out, *computeMethod, cls);
+    }
     for(const AssetRegistration& registration : unit.assetRegistrations){
         const TypeRef* registrar = m_symbols.unwrapTypeAlias(registration.registrar);
         const b8 cookOnly = registrar && (registrar->name == ContractSemantics::s_FamilyCookRegistrationType || registrar->name == ContractSemantics::s_CompositeRootRegistrationType || registrar->name == ContractSemantics::s_NonStandaloneAssetRegistrationType);
@@ -476,9 +485,149 @@ MString SourceEmitter::emitSource(const TranslationUnit& unit, const MStringView
     return out;
 }
 
-void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, const CpuRunnerEmitKind::Enum kind)const{
-    const u8 dim = kernel.gpuKernelDim >= 1u && kernel.gpuKernelDim <= 3u ? kernel.gpuKernelDim : 1u;
-    const b8 hasStructParams = GpuPartitionAnalyzer::HasCpuRunnerTemplatedStructParam(kernel, m_symbols);
+struct SourceEmitter::CpuRunnerEmitScope final{
+    explicit CpuRunnerEmitScope(const SourceEmitter& self)noexcept
+        : m_self(self)
+        , m_prevOwnerClass(self.m_activeOwnerClass)
+        , m_prevOwnerNeedsArena(self.m_activeOwnerNeedsArena)
+        , m_prevInGpuCpuRunner(self.m_inGpuCpuRunner)
+        , m_prevScalarSimd(self.m_emittingScalarSimd)
+        , m_prevHelpers(self.m_cpuRunnerHelpers)
+        , m_prevPipeline(self.m_cpuRunnerPipeline)
+    {
+        m_self.m_activeOwnerClass = nullptr;
+        m_self.m_activeOwnerNeedsArena = false;
+        m_self.m_emittingScalarSimd = true;
+    }
+    CpuRunnerEmitScope(const CpuRunnerEmitScope&) = delete;
+    CpuRunnerEmitScope& operator=(const CpuRunnerEmitScope&) = delete;
+
+    void activateRunner(const MVector<const MethodDecl*>* const helpers, const ClassDecl* const ownerPipeline)noexcept{
+        m_self.m_inGpuCpuRunner = true;
+        m_self.m_cpuRunnerHelpers = helpers;
+        m_self.m_cpuRunnerPipeline = ownerPipeline;
+    }
+
+    ~CpuRunnerEmitScope()noexcept{
+        m_self.m_cpuRunnerPipeline = m_prevPipeline;
+        m_self.m_cpuRunnerHelpers = m_prevHelpers;
+        m_self.m_emittingScalarSimd = m_prevScalarSimd;
+        m_self.m_inGpuCpuRunner = m_prevInGpuCpuRunner;
+        m_self.m_activeOwnerNeedsArena = m_prevOwnerNeedsArena;
+        m_self.m_activeOwnerClass = m_prevOwnerClass;
+    }
+
+private:
+    const SourceEmitter& m_self;
+    const ClassDecl* m_prevOwnerClass;
+    b8 m_prevOwnerNeedsArena;
+    b8 m_prevInGpuCpuRunner;
+    b8 m_prevScalarSimd;
+    const MVector<const MethodDecl*>* m_prevHelpers;
+    const ClassDecl* m_prevPipeline;
+};
+
+b8 SourceEmitter::collectCpuRunnerHelpers(const MethodDecl& kernel, const ClassDecl* const ownerPipeline, MVector<const MethodDecl*>& outHelpers)const noexcept{
+    if(ownerPipeline)
+        return GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*ownerPipeline, m_symbols, &outHelpers);
+    return GpuPartitionAnalyzer::SupportsCpuKernelRun(kernel, m_symbols, &outHelpers);
+}
+
+void SourceEmitter::emitParallelForIndexLambda(MString& out)const{
+    if(m_hasActiveTaskScope){
+        out.append("[&](const ::u32 __adhd_par_n, auto&& __adhd_par_fn)noexcept{ __adhd_task_scope.parallelForChecked(static_cast<::usize>(0u), static_cast<::usize>(__adhd_par_n), static_cast<::usize>(1u), [&](const ::usize __adhd_par_i)noexcept{ __adhd_par_fn(static_cast<::u32>(__adhd_par_i)); }); }");
+    }
+    else{
+        out.append("[&](const ::u32 __adhd_par_n, auto&& __adhd_par_fn)noexcept{ ::NWB::Core::CpuTaskScope __adhd_par_scope(s_AdhdTaskScheduler); __adhd_par_scope.parallelForChecked(static_cast<::usize>(0u), static_cast<::usize>(__adhd_par_n), static_cast<::usize>(1u), [&](const ::usize __adhd_par_i)noexcept{ __adhd_par_fn(static_cast<::u32>(__adhd_par_i)); }); }");
+    }
+}
+
+void SourceEmitter::emitGpuCpuHelperMethods(MString& out, const ClassDecl* const ownerPipeline, const MVector<const MethodDecl*>& helpers)const{
+    if(helpers.empty())
+        return;
+
+    CpuRunnerEmitScope emitScope(*this);
+    emitScope.activateRunner(&helpers, ownerPipeline);
+
+    out.append("private:\r\n");
+    for(usize hi = 0u; hi < helpers.size(); ++hi){
+        const MethodDecl* h = helpers[hi];
+        if(!h)
+            continue;
+        MVector<u8> isTemplatedParam(h->params.size(), 0u, m_arena);
+        u32 templatedCount = 0u;
+        for(usize pi = 0u; pi < h->params.size(); ++pi){
+            const ParamDecl& p = h->params[pi];
+            if(!p.type)
+                continue;
+            const TypeRef* unw = m_symbols.unwrapTypeAlias(p.type);
+            const MStringView baseName = m_symbols.resolveBaseTypeName(unw ? unw->name : p.type->name);
+            if(BuiltinTypeSemantics::ClassifyGpuHandleType(baseName) != GpuHandleKind::None || GpuPartitionAnalyzer::IsGpuHandleStructType(*p.type, m_symbols)){
+                isTemplatedParam[pi] = 1u;
+                ++templatedCount;
+            }
+        }
+        out.append("    template<bool IsParallel");
+        for(u32 ti = 0u; ti < templatedCount; ++ti){
+            out.append(", typename __AdhdCpuH_");
+            AppendUnsignedDecimal(out, ti);
+        }
+        out.append(">\r\n    static ");
+        if(h->returnType)
+            m_typeEmitter.emitTypeCpp(out, *h->returnType);
+        else
+            out.append("void");
+        out.append(" __adhd_cpu_helper_");
+        AppendUnsignedDecimal(out, static_cast<u32>(hi));
+        out.push_back('_');
+        out.append(h->name.data(), h->name.size());
+        out.append("(const ::u32 __adhd_tid_x, const ::u32 __adhd_tid_y, const ::u32 __adhd_tid_z");
+        u32 curTIdx = 0u;
+        for(usize pi = 0u; pi < h->params.size(); ++pi){
+            out.append(", ");
+            const ParamDecl& p = h->params[pi];
+            if(isTemplatedParam[pi]){
+                if(p.mode == ParamPassingMode::Mut){
+                    out.append("__AdhdCpuH_");
+                    AppendUnsignedDecimal(out, curTIdx++);
+                    out.append("&& ");
+                }
+                else{
+                    out.append("const __AdhdCpuH_");
+                    AppendUnsignedDecimal(out, curTIdx++);
+                    out.append("& ");
+                }
+                out.append(p.name.data(), p.name.size());
+            }
+            else if(p.type){
+                m_typeEmitter.emitParamTypeCpp(out, p.mode, *p.type, true, false);
+                out.push_back(' ');
+                out.append(p.name.data(), p.name.size());
+            }
+        }
+        out.append("){\r\n");
+        out.append("        (void)__adhd_tid_x; (void)__adhd_tid_y; (void)__adhd_tid_z;\r\n");
+        emitUnusedParamSuppressions(out, h->params, h->body, 2u);
+        emitStatementList(out, h->body, 2u);
+        out.append("    }\r\n");
+    }
+    out.append("public:\r\n");
+}
+
+void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, const CpuRunnerEmitKind::Enum kind, const ClassDecl* const ownerPipeline)const{
+    const u8 dim = ownerPipeline ? 3u : (kernel.gpuKernelDim >= 1u && kernel.gpuKernelDim <= 3u ? kernel.gpuKernelDim : 1u);
+    const b8 hasStructParams = ownerPipeline
+        ? GpuPartitionAnalyzer::HasCpuRunnerTemplatedStructParam(*ownerPipeline, m_symbols)
+        : GpuPartitionAnalyzer::HasCpuRunnerTemplatedStructParam(kernel, m_symbols);
+    const auto isSkippedStageIo = [&](const usize paramIndex, const ParamDecl& p)noexcept -> b8{
+        return ownerPipeline != nullptr && GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(*ownerPipeline, kernel, paramIndex, p, m_symbols);
+    };
+    const auto appendTargetStructPrefix = [&](){
+        if(ownerPipeline)
+            out.append(ownerPipeline->name.data(), ownerPipeline->name.size());
+        else
+            out.append(kernel.name.data(), kernel.name.size()).append("GpuKernel");
+    };
     const auto emitTemplateHeader = [&](const MStringView leadTemplateDecl){
         b8 needHeader = !leadTemplateDecl.empty() || hasStructParams;
         if(!needHeader)
@@ -489,17 +638,16 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
             out.append(leadTemplateDecl.data(), leadTemplateDecl.size());
             firstT = false;
         }
-        u32 structIdx = 0u;
-        for(const ParamDecl& p : kernel.params){
+        for(usize pi = 0u; pi < kernel.params.size(); ++pi){
+            const ParamDecl& p = kernel.params[pi];
+            if(isSkippedStageIo(pi, p))
+                continue;
             if(p.type && GpuPartitionAnalyzer::IsGpuHandleStructType(*p.type, m_symbols)){
                 if(!firstT)
                     out.append(", ");
                 firstT = false;
                 out.append("typename __AdhdCpuParam_");
-                AppendUnsignedDecimal(out, structIdx++);
-            }
-            else{
-                ++structIdx;
+                AppendUnsignedDecimal(out, static_cast<u32>(pi));
             }
         }
         out.append(">\r\n");
@@ -518,14 +666,14 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
             out.append("forEachIndex");
         }
         comma();
-        out.append("const ::u32 countX");
+        out.append(ownerPipeline ? "const ::u32 groupX" : "const ::u32 countX");
         if(dim >= 2u)
-            out.append(", const ::u32 countY");
+            out.append(ownerPipeline ? ", const ::u32 groupY" : ", const ::u32 countY");
         if(dim >= 3u)
-            out.append(", const ::u32 countZ");
+            out.append(ownerPipeline ? ", const ::u32 groupZ" : ", const ::u32 countZ");
         for(usize pi = 0u; pi < kernel.params.size(); ++pi){
             const ParamDecl& p = kernel.params[pi];
-            if(!p.type)
+            if(!p.type || isSkippedStageIo(pi, p))
                 continue;
             out.append(", ");
             const TypeRef* pUnwrapped = m_symbols.unwrapTypeAlias(p.type);
@@ -572,13 +720,14 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
         }
     };
     const auto emitForwardArgs = [&](){
-        out.append("countX");
+        out.append(ownerPipeline ? "groupX" : "countX");
         if(dim >= 2u)
-            out.append(", countY");
+            out.append(ownerPipeline ? ", groupY" : ", countY");
         if(dim >= 3u)
-            out.append(", countZ");
-        for(const ParamDecl& p : kernel.params){
-            if(!p.type)
+            out.append(ownerPipeline ? ", groupZ" : ", countZ");
+        for(usize pi = 0u; pi < kernel.params.size(); ++pi){
+            const ParamDecl& p = kernel.params[pi];
+            if(!p.type || isSkippedStageIo(pi, p))
                 continue;
             out.append(", ");
             out.append(p.name.data(), p.name.size());
@@ -586,6 +735,10 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
     };
 
     if(kind == CpuRunnerEmitKind::DeclRunCpu){
+        MVector<const MethodDecl*> helpers(m_arena);
+        if(collectCpuRunnerHelpers(kernel, ownerPipeline, helpers))
+            emitGpuCpuHelperMethods(out, ownerPipeline, helpers);
+
         b8 needsRawRead = false;
         b8 needsRawWrite = false;
         auto scanRawKinds = [&](const auto& self, const TypeRef* tr, const u32 depth) -> void{
@@ -606,8 +759,10 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
                 }
             }
         };
-        for(const ParamDecl& p : kernel.params)
-            scanRawKinds(scanRawKinds, p.type, 0u);
+        for(usize pi = 0u; pi < kernel.params.size(); ++pi){
+            if(!isSkippedStageIo(pi, kernel.params[pi]))
+                scanRawKinds(scanRawKinds, kernel.params[pi].type, 0u);
+        }
         const auto emitRawViewStruct = [&](const b8 isRW){
             out.append(isRW ? "    struct __AdhdCpuRawWrite final{\r\n" : "    struct __AdhdCpuRawRead final{\r\n");
             out.append(isRW ? "        const ::Span<::u8> data;\r\n        const bool isParallel = false;\r\n" : "        const ::Span<const ::u8> data;\r\n");
@@ -692,27 +847,33 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
         }
     }
     else if(kind == CpuRunnerEmitKind::DefRunCpu){
-        out.append("void ").append(kernel.name).append("GpuKernel::RunCpu(");
+        out.append("void ");
+        appendTargetStructPrefix();
+        out.append("::RunCpu(");
         emitParamList(false, false, false);
         out.append("){\r\n");
     }
     else{
         emitTemplateHeader("bool IsParallel, typename ParallelForFn");
-        out.append("inline void ").append(kernel.name).append("GpuKernel::RunCpuImpl(");
+        out.append("inline void ");
+        appendTargetStructPrefix();
+        out.append("::RunCpuImpl(");
         emitParamList(true, true, true);
         out.append("){\r\n");
     }
 }
 
-void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& kernel)const{
+void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& kernel, const ClassDecl* const ownerPipeline)const{
     const u8 dim = kernel.gpuKernelDim >= 1u && kernel.gpuKernelDim <= 3u ? kernel.gpuKernelDim : 1u;
-    const ClassDecl* prevOwnerClass = m_activeOwnerClass;
-    const b8 prevOwnerNeedsArena = m_activeOwnerNeedsArena;
-    const b8 prevInGpuCpuRunner = m_inGpuCpuRunner;
-    const b8 prevScalarSimd = m_emittingScalarSimd;
-    m_activeOwnerClass = nullptr;
-    m_activeOwnerNeedsArena = false;
-    m_emittingScalarSimd = true;
+    CpuRunnerEmitScope emitScope(*this);
+
+    MVector<const MethodDecl*> helpers(m_arena);
+    if(!collectCpuRunnerHelpers(kernel, ownerPipeline, helpers))
+        return;
+
+    const auto isSkippedStageIo = [&](const usize paramIndex, const ParamDecl& p)noexcept -> b8{
+        return ownerPipeline != nullptr && GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(*ownerPipeline, kernel, paramIndex, p, m_symbols);
+    };
 
     auto emitCpuConstantHelperStruct = [&](const MStringView structName, const TypeRef& elemType){
         out.append("    struct ").append(structName).append(" final{\r\n");
@@ -729,9 +890,10 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
         out.append("    };\r\n");
     };
 
-    emitGpuKernelCpuRunnerSignature(out, kernel, CpuRunnerEmitKind::DefRunCpuImpl);
-    for(const ParamDecl& p : kernel.params){
-        if(!p.type)
+    emitGpuKernelCpuRunnerSignature(out, kernel, CpuRunnerEmitKind::DefRunCpuImpl, ownerPipeline);
+    for(usize pi = 0u; pi < kernel.params.size(); ++pi){
+        const ParamDecl& p = kernel.params[pi];
+        if(!p.type || isSkippedStageIo(pi, p))
             continue;
         const TypeRef* pUnwrapped = m_symbols.unwrapTypeAlias(p.type);
         const TypeRef& pEff = pUnwrapped ? *pUnwrapped : *p.type;
@@ -808,7 +970,8 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
                             out.append("        const __AdhdCpuConst_").append(subPrefix).append(" ").append(f->name).append(";\r\n");
                         }
                         else if(GpuPartitionAnalyzer::ContainsGpuHandleField(fEff, m_symbols, false)){
-                            out.append("        const __AdhdCpuWrap_").append(subPrefix).append(" ").append(f->name).append(";\r\n");
+                            out.append(p.mode == ParamPassingMode::Mut ? "        __AdhdCpuWrap_" : "        const __AdhdCpuWrap_")
+                                .append(subPrefix).append(" ").append(f->name).append(";\r\n");
                         }
                         else{
                             out.append("        ");
@@ -875,55 +1038,120 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
         }
     }
     emitUnusedParamSuppressions(out, kernel.params, kernel.body, 1u);
-    out.append("    if(countX == 0u");
-    if(dim >= 2u)
-        out.append(" || countY == 0u");
-    if(dim >= 3u)
-        out.append(" || countZ == 0u");
-    out.append(")\r\n        return;\r\n");
 
-    if(dim == 1u){
-        out.append("    forEachIndex(countX, [&](const ::u32 __adhd_tid_x){\r\n");
-    }
-    else if(dim == 2u){
-        out.append("    const ::u32 __adhd_total = countX * countY;\r\n");
-        out.append("    forEachIndex(__adhd_total, [&](const ::u32 __adhd_linear){\r\n");
-        out.append("        const ::u32 __adhd_tid_x = __adhd_linear % countX;\r\n");
-        out.append("        const ::u32 __adhd_tid_y = __adhd_linear / countX;\r\n");
+    if(ownerPipeline){
+        out.append("    if(groupX == 0u || groupY == 0u || groupZ == 0u)\r\n        return;\r\n");
+        out.append("    const ::u32 __adhd_gxy = groupX * groupY;\r\n");
+        out.append("    const ::u32 __adhd_total_groups = __adhd_gxy * groupZ;\r\n");
+        out.append("    forEachIndex(__adhd_total_groups, [&](const ::u32 __adhd_glinear){\r\n");
+        out.append("        const ::u32 __adhd_gid_z = __adhd_glinear / __adhd_gxy;\r\n");
+        out.append("        const ::u32 __adhd_grem = __adhd_glinear % __adhd_gxy;\r\n");
+        out.append("        const ::u32 __adhd_gid_y = __adhd_grem / groupX;\r\n");
+        out.append("        const ::u32 __adhd_gid_x = __adhd_grem % groupX;\r\n");
+        out.append("        for(::u32 __adhd_ltid_z = 0u; __adhd_ltid_z < s_ComputeThreadGroupSizeZ; ++__adhd_ltid_z){\r\n");
+        out.append("            for(::u32 __adhd_ltid_y = 0u; __adhd_ltid_y < s_ComputeThreadGroupSizeY; ++__adhd_ltid_y){\r\n");
+        out.append("                for(::u32 __adhd_ltid_x = 0u; __adhd_ltid_x < s_ComputeThreadGroupSizeX; ++__adhd_ltid_x){\r\n");
+        out.append("                    const ::u32 __adhd_tid_x = __adhd_gid_x * s_ComputeThreadGroupSizeX + __adhd_ltid_x;\r\n");
+        out.append("                    const ::u32 __adhd_tid_y = __adhd_gid_y * s_ComputeThreadGroupSizeY + __adhd_ltid_y;\r\n");
+        out.append("                    const ::u32 __adhd_tid_z = __adhd_gid_z * s_ComputeThreadGroupSizeZ + __adhd_ltid_z;\r\n");
+        out.append("                    const ::u32 __adhd_gidx = (__adhd_ltid_z * s_ComputeThreadGroupSizeY + __adhd_ltid_y) * s_ComputeThreadGroupSizeX + __adhd_ltid_x;\r\n");
+        out.append("                    (void)__adhd_tid_x; (void)__adhd_tid_y; (void)__adhd_tid_z; (void)__adhd_gidx;\r\n");
+        for(usize pi = 0u; pi < kernel.params.size(); ++pi){
+            const ParamDecl& p = kernel.params[pi];
+            if(!p.type || !isSkippedStageIo(pi, p))
+                continue;
+            const GpuComputeSemanticKind::Enum sem = GpuPartitionAnalyzer::ClassifyGpuComputeSemantic(p.shaderSemantic);
+            if(sem == GpuComputeSemanticKind::None)
+                continue;
+            const TypeRef* unw = m_symbols.unwrapTypeAlias(p.type);
+            const MStringView baseName = m_symbols.resolveBaseTypeName(unw ? unw->name : p.type->name);
+            out.append("                    const ");
+            m_typeEmitter.emitTypeCpp(out, *p.type);
+            out.push_back(' ');
+            out.append(p.name.data(), p.name.size());
+            out.append(" = ");
+            if(sem == GpuComputeSemanticKind::GroupIndex){
+                out.append("__adhd_gidx");
+            }
+            else{
+                const MStringView px = (sem == GpuComputeSemanticKind::DispatchThreadId)
+                    ? MStringView("__adhd_tid_x")
+                    : ((sem == GpuComputeSemanticKind::GroupId) ? MStringView("__adhd_gid_x") : MStringView("__adhd_ltid_x"));
+                const MStringView py = (sem == GpuComputeSemanticKind::DispatchThreadId)
+                    ? MStringView("__adhd_tid_y")
+                    : ((sem == GpuComputeSemanticKind::GroupId) ? MStringView("__adhd_gid_y") : MStringView("__adhd_ltid_y"));
+                const MStringView pz = (sem == GpuComputeSemanticKind::DispatchThreadId)
+                    ? MStringView("__adhd_tid_z")
+                    : ((sem == GpuComputeSemanticKind::GroupId) ? MStringView("__adhd_gid_z") : MStringView("__adhd_ltid_z"));
+                if(baseName == "u32x3u")
+                    out.append("::UInt3U(").append(px).append(", ").append(py).append(", ").append(pz).push_back(')');
+                else if(baseName == "u32x2u")
+                    out.append("::UInt2U(").append(px).append(", ").append(py).push_back(')');
+                else
+                    out.append(px.data(), px.size());
+            }
+            out.append(";\r\n");
+        }
+        out.append("                    [&]() -> void {\r\n");
+        emitScope.activateRunner(&helpers, ownerPipeline);
+        emitStatementList(out, kernel.body, 6u);
+        out.append("                    }();\r\n");
+        out.append("                }\r\n");
+        out.append("            }\r\n");
+        out.append("        }\r\n");
+        out.append("    });\r\n}\r\n\r\n");
     }
     else{
-        out.append("    const ::u32 __adhd_xy = countX * countY;\r\n");
-        out.append("    const ::u32 __adhd_total = __adhd_xy * countZ;\r\n");
-        out.append("    forEachIndex(__adhd_total, [&](const ::u32 __adhd_linear){\r\n");
-        out.append("        const ::u32 __adhd_tid_z = __adhd_linear / __adhd_xy;\r\n");
-        out.append("        const ::u32 __adhd_rem = __adhd_linear % __adhd_xy;\r\n");
-        out.append("        const ::u32 __adhd_tid_y = __adhd_rem / countX;\r\n");
-        out.append("        const ::u32 __adhd_tid_x = __adhd_rem % countX;\r\n");
+        out.append("    if(countX == 0u");
+        if(dim >= 2u)
+            out.append(" || countY == 0u");
+        if(dim >= 3u)
+            out.append(" || countZ == 0u");
+        out.append(")\r\n        return;\r\n");
+
+        if(dim == 1u){
+            out.append("    forEachIndex(countX, [&](const ::u32 __adhd_tid_x){\r\n");
+            out.append("        constexpr ::u32 __adhd_tid_y = 0u;\r\n        constexpr ::u32 __adhd_tid_z = 0u;\r\n");
+        }
+        else if(dim == 2u){
+            out.append("    const ::u32 __adhd_total = countX * countY;\r\n");
+            out.append("    forEachIndex(__adhd_total, [&](const ::u32 __adhd_linear){\r\n");
+            out.append("        const ::u32 __adhd_tid_x = __adhd_linear % countX;\r\n");
+            out.append("        const ::u32 __adhd_tid_y = __adhd_linear / countX;\r\n");
+            out.append("        constexpr ::u32 __adhd_tid_z = 0u;\r\n");
+        }
+        else{
+            out.append("    const ::u32 __adhd_xy = countX * countY;\r\n");
+            out.append("    const ::u32 __adhd_total = __adhd_xy * countZ;\r\n");
+            out.append("    forEachIndex(__adhd_total, [&](const ::u32 __adhd_linear){\r\n");
+            out.append("        const ::u32 __adhd_tid_z = __adhd_linear / __adhd_xy;\r\n");
+            out.append("        const ::u32 __adhd_rem = __adhd_linear % __adhd_xy;\r\n");
+            out.append("        const ::u32 __adhd_tid_y = __adhd_rem / countX;\r\n");
+            out.append("        const ::u32 __adhd_tid_x = __adhd_rem % countX;\r\n");
+        }
+        out.append("        (void)__adhd_tid_x; (void)__adhd_tid_y; (void)__adhd_tid_z;\r\n");
+
+        emitScope.activateRunner(&helpers, nullptr);
+        emitStatementList(out, kernel.body, 2u);
+        out.append("    });\r\n}\r\n\r\n");
     }
-
-    m_inGpuCpuRunner = true;
-    emitStatementList(out, kernel.body, 2u);
-    m_inGpuCpuRunner = prevInGpuCpuRunner;
-    out.append("    });\r\n}\r\n\r\n");
-
-    m_emittingScalarSimd = prevScalarSimd;
-    m_activeOwnerClass = prevOwnerClass;
-    m_activeOwnerNeedsArena = prevOwnerNeedsArena;
 }
 
-void SourceEmitter::emitGpuKernelCpuRunner(MString& out, const MethodDecl& kernel)const{
-    const u8 dim = kernel.gpuKernelDim >= 1u && kernel.gpuKernelDim <= 3u ? kernel.gpuKernelDim : 1u;
-    emitGpuKernelCpuRunnerSignature(out, kernel, CpuRunnerEmitKind::DefRunCpu);
+void SourceEmitter::emitGpuKernelCpuRunner(MString& out, const MethodDecl& kernel, const ClassDecl* const ownerPipeline)const{
+    const u8 dim = ownerPipeline ? 3u : (kernel.gpuKernelDim >= 1u && kernel.gpuKernelDim <= 3u ? kernel.gpuKernelDim : 1u);
+    emitGpuKernelCpuRunnerSignature(out, kernel, CpuRunnerEmitKind::DefRunCpu, ownerPipeline);
     out.append("    RunCpuImpl<false>([](const ::u32 __adhd_n, auto&& __adhd_fn){\r\n");
     out.append("        for(::u32 __adhd_i = 0u; __adhd_i < __adhd_n; ++__adhd_i)\r\n");
     out.append("            __adhd_fn(__adhd_i);\r\n");
-    out.append("    }, countX");
+    out.append("    }, ");
+    out.append(ownerPipeline ? "groupX" : "countX");
     if(dim >= 2u)
-        out.append(", countY");
+        out.append(ownerPipeline ? ", groupY" : ", countY");
     if(dim >= 3u)
-        out.append(", countZ");
-    for(const ParamDecl& p : kernel.params){
-        if(!p.type)
+        out.append(ownerPipeline ? ", groupZ" : ", countZ");
+    for(usize pi = 0u; pi < kernel.params.size(); ++pi){
+        const ParamDecl& p = kernel.params[pi];
+        if(!p.type || (ownerPipeline != nullptr && GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(*ownerPipeline, kernel, pi, p, m_symbols)))
             continue;
         out.append(", ");
         out.append(p.name.data(), p.name.size());

@@ -596,7 +596,9 @@ public:
         Core::Metascript::MetaArena& arena,
         Core::Metascript::MVector<IncludeResolveError>* deferredErrors = nullptr
     )
-        : m_resolvedParentDirTexts(arena)
+        : m_arena(arena)
+        , m_resolvedParentDirTexts(arena)
+        , m_directIncludePaths(arena)
         , m_includeDirs(includeDirs)
         , m_namespaceMap(namespaceMap)
         , m_cache(cache)
@@ -681,8 +683,18 @@ public:
                 outContent,
                 error
             );
-            if(result != IncludeFileCache::Status::Missing)
+            if(result != IncludeFileCache::Status::Missing){
+                if(result == IncludeFileCache::Status::Found){
+                    const MStringView resolvedView(outResolvedKey.data(), outResolvedKey.size());
+                    if(m_directIncludePaths.find(resolvedView) == m_directIncludePaths.end()){
+                        m_directIncludePaths.emplace(
+                            MString(resolvedView.data(), resolvedView.size(), m_arena),
+                            MString(includePath.data(), includePath.size(), m_arena)
+                        );
+                    }
+                }
                 return handleResult(result);
+            }
         }
 
         return false;
@@ -700,10 +712,46 @@ public:
             return {};
         return Core::Metascript::MStringView(it.value().data(), it.value().size());
     }
+    [[nodiscard]] virtual Core::Metascript::MString resolveCanonicalIncludePath(const Core::Metascript::MStringView resolvedKey, Core::Metascript::MetaArena& arena)const override{
+        using namespace Core::Metascript;
+
+        if(resolvedKey.empty())
+            return MString(arena);
+
+        if(const auto directIt = m_directIncludePaths.find(resolvedKey); directIt != m_directIncludePaths.end()){
+            const MStringView directView(directIt.value().data(), directIt.value().size());
+            return MString(directView.data(), directView.size(), arena);
+        }
+
+        MStringView bestRelView;
+        const auto tryPrefixMatch = [&](MStringView dirGeneric)noexcept{
+            while(dirGeneric.size() > 1u && dirGeneric.back() == '/')
+                dirGeneric.remove_suffix(1u);
+            if(dirGeneric.empty() || resolvedKey.size() <= dirGeneric.size() + 1u)
+                return;
+            if(SameGenericPrefixText(resolvedKey.substr(0u, dirGeneric.size()), dirGeneric) && resolvedKey[dirGeneric.size()] == '/'){
+                const MStringView candidate = resolvedKey.substr(dirGeneric.size() + 1u);
+                if(!candidate.empty() && (bestRelView.empty() || candidate.size() > bestRelView.size()))
+                    bestRelView = candidate;
+            }
+        };
+
+        for(const ResolvedIncludeDirectory& incDir : m_includeDirs){
+            tryPrefixMatch(MStringView(incDir.genericText.data(), incDir.genericText.size()));
+            if(!incDir.resolvedGenericText.empty())
+                tryPrefixMatch(MStringView(incDir.resolvedGenericText.data(), incDir.resolvedGenericText.size()));
+        }
+
+        if(!bestRelView.empty())
+            return MString(bestRelView.data(), bestRelView.size(), arena);
+        return MString(arena);
+    }
 
 
 private:
+    Core::Metascript::MetaArena& m_arena;
     Core::Metascript::MVector<Core::Metascript::MString> m_resolvedParentDirTexts;
+    Core::Metascript::MStringMap<Core::Metascript::MString> m_directIncludePaths;
     Span<const ResolvedIncludeDirectory> m_includeDirs;
     const NamespaceMap* m_namespaceMap = nullptr;
     IncludeFileCache& m_cache;

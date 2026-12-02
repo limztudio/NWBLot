@@ -12,24 +12,24 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32x2u NwbHwShadowTraceExtent(){
-    const u32 halfWidth = (g_NwbHardwareTransparentPush.width + g_NwbHardwareTransparentPush.receiverFactor - 1u) / g_NwbHardwareTransparentPush.receiverFactor;
-    const u32 halfHeight = (g_NwbHardwareTransparentPush.height + g_NwbHardwareTransparentPush.receiverFactor - 1u) / g_NwbHardwareTransparentPush.receiverFactor;
+u32x2u NwbHwShadowTraceExtent(in HardwareTransparentShadowPushConstants push){
+    const u32 halfWidth = (push.width + push.receiverFactor - 1u) / push.receiverFactor;
+    const u32 halfHeight = (push.height + push.receiverFactor - 1u) / push.receiverFactor;
     return u32x2u(halfWidth, halfHeight);
 }
 
-b8 NwbHwShadowBuildRay(in u32x2u halfPixel, mut RayDesc ray){
+b8 NwbHwShadowBuildRay(in HardwareTransparentShadowPushConstants push, in u32x2u halfPixel, mut RayDesc ray){
     ray.Origin = f32x3u(0.0f);
     ray.Direction = f32x3u(0.0f);
     ray.TMin = 0.0f;
     ray.TMax = 0.0f;
 
     const i32x3u texel = i32x3u(
-        cast<i32>(Min(halfPixel.x * g_NwbHardwareTransparentPush.receiverFactor, g_NwbHardwareTransparentPush.width - 1u)),
-        cast<i32>(Min(halfPixel.y * g_NwbHardwareTransparentPush.receiverFactor, g_NwbHardwareTransparentPush.height - 1u)),
+        cast<i32>(Min(halfPixel.x * push.receiverFactor, push.width - 1u)),
+        cast<i32>(Min(halfPixel.y * push.receiverFactor, push.height - 1u)),
         0
     );
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> deferredResources = NwbHeapDeferredBindlessResources(g_NwbHardwareTransparentPush.deferredResourcesHeapSlot);
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> deferredResources = NwbHeapDeferredBindlessResources(push.deferredResourcesHeapSlot);
     if(NwbHeapSampledImage2D(deferredResources.gbufferSlots.w).Load(texel).x >= s_ShaderSwShadowBackgroundDepth)
         return false;
 
@@ -51,13 +51,13 @@ b8 NwbHwShadowBuildRay(in u32x2u halfPixel, mut RayDesc ray){
 
     const f32x2u jitter = NwbShadowLowDiscrepancy2D(
         halfPixel,
-        g_NwbHardwareTransparentPush.frameIndex * s_ShaderSwShadowTransparentSpp
-            + g_NwbHardwareTransparentPush.sampleIndex
+        push.frameIndex * s_ShaderSwShadowTransparentSpp
+            + push.sampleIndex
             + s_ShaderSwShadowTransparentJitterSalt
     );
     const u32 lightCount = Min(NwbSceneLightCount(deferredResources.avboitSlots.z), s_ShaderMaxSceneLights);
     const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbHeapSceneLights(deferredResources.avboitSlots.w);
-    const f32 targetLightSlot = cast<f32>(g_NwbHardwareTransparentPush.lightSlot);
+    const f32 targetLightSlot = cast<f32>(push.lightSlot);
     for(u32 i = 0u; i < lightCount; ++i){
         const NwbSceneLight light = lights[i];
         if(light.params.z != targetLightSlot)
@@ -77,11 +77,11 @@ b8 NwbHwShadowBuildRay(in u32x2u halfPixel, mut RayDesc ray){
     return false;
 }
 
-void NwbHwShadowStoreVisibility(in u32x2u halfPixel, in VectorHalf visibility){
-    RWTexture2DArray<f32x4> outputImage = NwbHeapStorageImage2DArrayFloat4(g_NwbHardwareTransparentPush.outputStorageSlot);
-    const u32x3u texel = u32x3u(halfPixel.x, halfPixel.y, g_NwbHardwareTransparentPush.lightSlot);
-    VectorHalf accumulated = VectorHalf(visibility.xyz, 0.0h) / cast<f16>(g_NwbHardwareTransparentPush.sampleCount);
-    if(g_NwbHardwareTransparentPush.sampleIndex != 0u){
+void NwbHwShadowStoreVisibility(in HardwareTransparentShadowPushConstants push, in u32x2u halfPixel, in VectorHalf visibility){
+    RWTexture2DArray<f32x4> outputImage = NwbHeapStorageImage2DArrayFloat4(push.outputStorageSlot);
+    const u32x3u texel = u32x3u(halfPixel.x, halfPixel.y, push.lightSlot);
+    VectorHalf accumulated = VectorHalf(visibility.xyz, 0.0h) / cast<f16>(push.sampleCount);
+    if(push.sampleIndex != 0u){
         const VectorSingle prev = VectorSingle(outputImage[texel]);
         accumulated = accumulated + VectorHalf(cast<f16>(prev.x), cast<f16>(prev.y), cast<f16>(prev.z), 0.0h);
     }

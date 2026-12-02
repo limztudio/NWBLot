@@ -6,7 +6,21 @@
 #include <impl/assets_scene/asset.adhd>
 #include <impl/assets_shader/loader.adhd>
 #include <impl/physics/gpu/dispatcher_types.adhd>
-#include <impl/physics/gpu/shader_ids.adhd>
+#include <impl/physics/gpu/broadphase_aabb_cs.adhd>
+#include <impl/physics/gpu/export_render_transforms_cs.adhd>
+#include <impl/physics/gpu/gpu_resident_contact_prep_cs.adhd>
+#include <impl/physics/gpu/gpu_resident_step_cs.adhd>
+#include <impl/physics/gpu/gpu_subsystems_cs.adhd>
+#include <impl/physics/gpu/lbvh_broadphase_cs.adhd>
+#include <impl/physics/gpu/narrowphase_cs.adhd>
+#include <impl/physics/gpu/solver_contacts_cs.adhd>
+#include <impl/physics/gpu/solver_finalize_bodies_cs.adhd>
+#include <impl/physics/gpu/solver_integrate_positions_cs.adhd>
+#include <impl/physics/gpu/solver_integrate_velocities_cs.adhd>
+#include <impl/physics/gpu/solver_islands_cs.adhd>
+#include <impl/physics/gpu/solver_joint_islands_cs.adhd>
+#include <impl/physics/gpu/solver_joints_cs.adhd>
+#include <impl/physics/gpu/spatial_query_cs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -43,6 +57,22 @@ const usize s_GpuIslandJointOverflowColorIndex = cast<usize>(s_ShaderGpuIslandJo
 const usize s_SoftBodyGpuCacheSlotCount = 16u;
 const usize s_PhysicsGpuExportRingSlots = 3u;
 const usize s_PhysicsGpuComputeCmdRingSlots = 8u;
+
+static_assert(GpuParamsByteSize(BroadphaseAabbPipeline) == size_of<GpuPhysicsPushConstants>(), "BroadphaseAabbPipeline push mismatch");
+static_assert(GpuParamsByteSize(ExportRenderTransformsPipeline) == size_of<GpuPhysicsPushConstants>(), "ExportRenderTransformsPipeline push mismatch");
+static_assert(GpuParamsByteSize(GpuResidentContactPrepPipeline) == size_of<GpuPhysicsPushConstants>(), "GpuResidentContactPrepPipeline push mismatch");
+static_assert(GpuParamsByteSize(GpuResidentStepPipeline) == size_of<GpuPhysicsPushConstants>(), "GpuResidentStepPipeline push mismatch");
+static_assert(GpuParamsByteSize(GpuSubsystemsPipeline) == size_of<GpuPhysicsPushConstants>(), "GpuSubsystemsPipeline push mismatch");
+static_assert(GpuParamsByteSize(LbvhBroadphasePipeline) == size_of<GpuPhysicsPushConstants>(), "LbvhBroadphasePipeline push mismatch");
+static_assert(GpuParamsByteSize(NarrowphasePipeline) == size_of<GpuPhysicsPushConstants>(), "NarrowphasePipeline push mismatch");
+static_assert(GpuParamsByteSize(SolverContactsPipeline) == size_of<GpuPhysicsPushConstants>(), "SolverContactsPipeline push mismatch");
+static_assert(GpuParamsByteSize(SolverFinalizeBodiesPipeline) == size_of<GpuPhysicsPushConstants>(), "SolverFinalizeBodiesPipeline push mismatch");
+static_assert(GpuParamsByteSize(SolverIntegratePositionsPipeline) == size_of<GpuPhysicsPushConstants>(), "SolverIntegratePositionsPipeline push mismatch");
+static_assert(GpuParamsByteSize(SolverIntegrateVelocitiesPipeline) == size_of<GpuPhysicsPushConstants>(), "SolverIntegrateVelocitiesPipeline push mismatch");
+static_assert(GpuParamsByteSize(SolverIslandsPipeline) == size_of<GpuPhysicsPushConstants>(), "SolverIslandsPipeline push mismatch");
+static_assert(GpuParamsByteSize(SolverJointIslandsPipeline) == size_of<GpuPhysicsPushConstants>(), "SolverJointIslandsPipeline push mismatch");
+static_assert(GpuParamsByteSize(SolverJointsPipeline) == size_of<GpuPhysicsPushConstants>(), "SolverJointsPipeline push mismatch");
+static_assert(GpuParamsByteSize(SpatialQueryPipeline) == size_of<GpuPhysicsPushConstants>(), "SpatialQueryPipeline push mismatch");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -5246,34 +5276,34 @@ class PhysicsGpuDispatcher{
         if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<PhysicsSubsystem>())
             return s_NameNone;
         if(shaderIndex == 0u)
-            return s_BroadphaseAabbCsShader.name();
+            return GpuShaderId(BroadphaseAabbPipeline, "compute");
         if(shaderIndex == 1u)
-            return s_NarrowphaseCsShader.name();
+            return GpuShaderId(NarrowphasePipeline, "compute");
         if(shaderIndex == 2u)
-            return s_SolverIntegrateVelocitiesCsShader.name();
+            return GpuShaderId(SolverIntegrateVelocitiesPipeline, "compute");
         if(shaderIndex == 3u)
-            return s_SolverContactsCsShader.name();
+            return GpuShaderId(SolverContactsPipeline, "compute");
         if(shaderIndex == 4u)
-            return s_SolverIntegratePositionsCsShader.name();
+            return GpuShaderId(SolverIntegratePositionsPipeline, "compute");
         if(shaderIndex == 5u)
-            return s_SolverFinalizeBodiesCsShader.name();
+            return GpuShaderId(SolverFinalizeBodiesPipeline, "compute");
         if(shaderIndex == 6u)
-            return s_SolverJointsCsShader.name();
+            return GpuShaderId(SolverJointsPipeline, "compute");
         if(shaderIndex == 7u)
-            return s_SolverIslandsCsShader.name();
+            return GpuShaderId(SolverIslandsPipeline, "compute");
         if(shaderIndex == 8u)
-            return s_SolverJointIslandsCsShader.name();
+            return GpuShaderId(SolverJointIslandsPipeline, "compute");
         if(shaderIndex == 9u)
-            return s_LbvhBroadphaseCsShader.name();
+            return GpuShaderId(LbvhBroadphasePipeline, "compute");
         if(shaderIndex == 10u)
-            return s_GpuResidentStepCsShader.name();
+            return GpuShaderId(GpuResidentStepPipeline, "compute");
         if(shaderIndex == 11u)
-            return s_SpatialQueryCsShader.name();
+            return GpuShaderId(SpatialQueryPipeline, "compute");
         if(shaderIndex == 12u)
-            return s_ExportRenderTransformsCsShader.name();
+            return GpuShaderId(ExportRenderTransformsPipeline, "compute");
         if(shaderIndex == 13u)
-            return s_GpuResidentContactPrepCsShader.name();
-        return s_GpuSubsystemsCsShader.name();
+            return GpuShaderId(GpuResidentContactPrepPipeline, "compute");
+        return GpuShaderId(GpuSubsystemsPipeline, "compute");
     }
 
     private void resetStaticGeomSlotCaches(){
@@ -6189,7 +6219,7 @@ class PhysicsGpuDispatcher{
         if(!this.m_bindingLayout.valid()){
             BindingLayoutDesc desc;
             desc.setVisibility(ShaderTypeMask::Compute);
-            desc.addItem(BindingLayoutItemPushConstants(0u, s_GpuPushConstantsBytes));
+            desc.addItem(BindingLayoutItemPushConstants(0u, GpuParamsByteSize(BroadphaseAabbPipeline)));
             const Expected<BindingLayoutHandle> layoutRes = device.createBindingLayout(desc);
             if(!layoutRes.has_value())
                 return false;

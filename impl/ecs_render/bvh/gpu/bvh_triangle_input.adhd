@@ -11,18 +11,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[push_constant]
-ConstantBuffer<BvhBuildPushConstants> g_NwbBvhBuildPushConstants;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-void NwbBvhLoadTrianglePositions(in u32 triangle, mut VectorSingle outP0, mut VectorSingle outP1, mut VectorSingle outP2){
+void NwbBvhLoadTrianglePositions(
+    in u32 triangle,
+    in u32 triangleIndexHeapSlot,
+    in u32 positionHeapSlot,
+    mut VectorSingle outP0,
+    mut VectorSingle outP1,
+    mut VectorSingle outP2
+){
     const u32 indexBase = triangle * s_RaytraceTriangleCornerCount;
-    const u32 indexHeapSlot = g_NwbBvhBuildPushConstants.triangleIndexHeapSlot;
-    const u32 positionHeapSlot = g_NwbBvhBuildPushConstants.positionHeapSlot;
-    const ByteAddressBuffer indexBuffer = NwbHeapRawBuffer(indexHeapSlot);
+    const ByteAddressBuffer indexBuffer = NwbHeapRawBuffer(triangleIndexHeapSlot);
     const ByteAddressBuffer positionBuffer = NwbHeapRawBuffer(positionHeapSlot);
     const u32 i0 = indexBuffer.Load(indexBase * s_RaytraceIndexStrideBytes);
     const u32 i1 = indexBuffer.Load((indexBase + 1u) * s_RaytraceIndexStrideBytes);

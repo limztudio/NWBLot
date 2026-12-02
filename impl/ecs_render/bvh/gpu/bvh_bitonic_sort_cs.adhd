@@ -10,102 +10,112 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[push_constant]
-ConstantBuffer<BvhSortPushConstants> g_NwbBvhBitonicSortPushConstants;
-
-[groupshared] Array<u32, s_ShaderBvhSortGroupSize> g_NwbBvhSortTileKeys;
-[groupshared] Array<u32, s_ShaderBvhSortGroupSize> g_NwbBvhSortTilePayload;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-b8 NwbBvhSortPairLess(in u32 keyA, in u32 payloadA, in u32 keyB, in u32 payloadB){
-    if(keyA != keyB)
-        return keyA < keyB;
-    return payloadA < payloadB;
-}
-
-void NwbBvhSortTileCompareSwap(in u32 localIndex, in u32 partner, in b8 ascending){
-    const u32 keyA = g_NwbBvhSortTileKeys[localIndex];
-    const u32 payloadA = g_NwbBvhSortTilePayload[localIndex];
-    const u32 keyB = g_NwbBvhSortTileKeys[partner];
-    const u32 payloadB = g_NwbBvhSortTilePayload[partner];
-    const b8 aLessB = NwbBvhSortPairLess(keyA, payloadA, keyB, payloadB);
-    if(ascending != aLessB){
-        g_NwbBvhSortTileKeys[localIndex] = keyB;
-        g_NwbBvhSortTilePayload[localIndex] = payloadB;
-        g_NwbBvhSortTileKeys[partner] = keyA;
-        g_NwbBvhSortTilePayload[partner] = payloadA;
+[gpu_pipeline, shader_name("impl/ecs_render/bvh/gpu/bvh_bitonic_sort_cs")]
+class BvhBitonicSortPipeline{
+    private b8 sortPairLess(in u32 keyA, in u32 payloadA, in u32 keyB, in u32 payloadB)const{
+        if(keyA != keyB)
+            return keyA < keyB;
+        return payloadA < payloadB;
     }
-}
 
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[shader("compute"), numthreads(s_ShaderBvhSortGroupSize, 1, 1)]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupID")] in u32x3u groupID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID){
-    const u32 mode = g_NwbBvhBitonicSortPushConstants.mode;
-    RWStructuredBuffer<u32, Std430DataLayout> keysBuffer = g_NwbHeapBvhWritableUintBuffers[g_NwbBvhBitonicSortPushConstants.keysHeapSlot];
-    RWStructuredBuffer<u32, Std430DataLayout> payloadBuffer = g_NwbHeapBvhWritableUintBuffers[g_NwbBvhBitonicSortPushConstants.payloadHeapSlot];
-
-    if(mode == s_ShaderBvhSortModeGlobal){
-        const u32 compareDistance = g_NwbBvhBitonicSortPushConstants.compareDistance;
-        const u32 lowMask = compareDistance - 1u;
-        const u32 pairIndex = dispatchThreadID.x;
-        const u32 index = ((pairIndex & ~lowMask) << 1u) | (pairIndex & lowMask);
-        const u32 partner = index | compareDistance;
-
-        const u32 keyA = keysBuffer[index];
-        const u32 payloadA = payloadBuffer[index];
-        const u32 keyB = keysBuffer[partner];
-        const u32 payloadB = payloadBuffer[partner];
-
-        const b8 ascending = (index & g_NwbBvhBitonicSortPushConstants.sequenceSize) == 0u;
-        const b8 aLessB = NwbBvhSortPairLess(keyA, payloadA, keyB, payloadB);
+    private void swapPairIfNeeded(in b8 ascending, mut u32 keyA, mut u32 payloadA, mut u32 keyB, mut u32 payloadB)const{
+        const b8 aLessB = this.sortPairLess(keyA, payloadA, keyB, payloadB);
         if(ascending != aLessB){
-            keysBuffer[index] = keyB;
-            payloadBuffer[index] = payloadB;
-            keysBuffer[partner] = keyA;
-            payloadBuffer[partner] = payloadA;
+            const u32 tmpKey = keyA;
+            const u32 tmpPayload = payloadA;
+            keyA = keyB;
+            payloadA = payloadB;
+            keyB = tmpKey;
+            payloadB = tmpPayload;
         }
-        return;
     }
 
-    const u32 tileBase = groupID.x * s_ShaderBvhSortGroupSize;
-    const u32 localIndex = groupThreadID.x;
-    const u32 globalIndex = tileBase + localIndex;
+    [numthreads(s_ShaderBvhSortGroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        [semantic("SV_GroupID")] in u32x3u groupID,
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        in BvhSortPushConstants push
+    ){
+        [groupshared] Array<u32, s_ShaderBvhSortGroupSize> s_TileKeys;
+        [groupshared] Array<u32, s_ShaderBvhSortGroupSize> s_TilePayload;
 
-    g_NwbBvhSortTileKeys[localIndex] = keysBuffer[globalIndex];
-    g_NwbBvhSortTilePayload[localIndex] = payloadBuffer[globalIndex];
-    GroupMemoryBarrierWithGroupSync();
+        const u32 mode = push.mode;
+        RWStructuredBuffer<u32, Std430DataLayout> keysBuffer = g_NwbHeapBvhWritableUintBuffers[push.keysHeapSlot];
+        RWStructuredBuffer<u32, Std430DataLayout> payloadBuffer = g_NwbHeapBvhWritableUintBuffers[push.payloadHeapSlot];
 
-    if(mode == s_ShaderBvhSortModeLocalTile){
-        for(u32 sequenceSize = 2u; sequenceSize <= s_ShaderBvhSortGroupSize; sequenceSize <<= 1u){
-            for(u32 compareDistance = sequenceSize >> 1u; compareDistance > 0u; compareDistance >>= 1u){
+        if(mode == s_ShaderBvhSortModeGlobal){
+            const u32 compareDistance = push.compareDistance;
+            const u32 lowMask = compareDistance - 1u;
+            const u32 pairIndex = dispatchThreadID.x;
+            const u32 index = ((pairIndex & ~lowMask) << 1u) | (pairIndex & lowMask);
+            const u32 partner = index | compareDistance;
+
+            u32 keyA = keysBuffer[index];
+            u32 payloadA = payloadBuffer[index];
+            u32 keyB = keysBuffer[partner];
+            u32 payloadB = payloadBuffer[partner];
+
+            const b8 ascending = (index & push.sequenceSize) == 0u;
+            this.swapPairIfNeeded(ascending, keyA, payloadA, keyB, payloadB);
+            keysBuffer[index] = keyA;
+            payloadBuffer[index] = payloadA;
+            keysBuffer[partner] = keyB;
+            payloadBuffer[partner] = payloadB;
+            return;
+        }
+
+        const u32 tileBase = groupID.x * s_ShaderBvhSortGroupSize;
+        const u32 localIndex = groupThreadID.x;
+        const u32 globalIndex = tileBase + localIndex;
+
+        s_TileKeys[localIndex] = keysBuffer[globalIndex];
+        s_TilePayload[localIndex] = payloadBuffer[globalIndex];
+        GroupMemoryBarrierWithGroupSync();
+
+        if(mode == s_ShaderBvhSortModeLocalTile){
+            for(u32 sequenceSize = 2u; sequenceSize <= s_ShaderBvhSortGroupSize; sequenceSize <<= 1u){
+                for(u32 compareDistance = sequenceSize >> 1u; compareDistance > 0u; compareDistance >>= 1u){
+                    const u32 partner = localIndex ^ compareDistance;
+                    if(partner > localIndex){
+                        const b8 ascending = (globalIndex & sequenceSize) == 0u;
+                        u32 keyA = s_TileKeys[localIndex];
+                        u32 payloadA = s_TilePayload[localIndex];
+                        u32 keyB = s_TileKeys[partner];
+                        u32 payloadB = s_TilePayload[partner];
+                        this.swapPairIfNeeded(ascending, keyA, payloadA, keyB, payloadB);
+                        s_TileKeys[localIndex] = keyA;
+                        s_TilePayload[localIndex] = payloadA;
+                        s_TileKeys[partner] = keyB;
+                        s_TilePayload[partner] = payloadB;
+                    }
+                    GroupMemoryBarrierWithGroupSync();
+                }
+            }
+        }
+        else{
+            const u32 sequenceSize = push.sequenceSize;
+            const b8 ascending = (globalIndex & sequenceSize) == 0u;
+            for(u32 compareDistance = s_ShaderBvhSortGroupSize >> 1u; compareDistance > 0u; compareDistance >>= 1u){
                 const u32 partner = localIndex ^ compareDistance;
                 if(partner > localIndex){
-                    const b8 ascending = (globalIndex & sequenceSize) == 0u;
-                    NwbBvhSortTileCompareSwap(localIndex, partner, ascending);
+                    u32 keyA = s_TileKeys[localIndex];
+                    u32 payloadA = s_TilePayload[localIndex];
+                    u32 keyB = s_TileKeys[partner];
+                    u32 payloadB = s_TilePayload[partner];
+                    this.swapPairIfNeeded(ascending, keyA, payloadA, keyB, payloadB);
+                    s_TileKeys[localIndex] = keyA;
+                    s_TilePayload[localIndex] = payloadA;
+                    s_TileKeys[partner] = keyB;
+                    s_TilePayload[partner] = payloadB;
                 }
                 GroupMemoryBarrierWithGroupSync();
             }
         }
-    }
-    else{
-        const u32 sequenceSize = g_NwbBvhBitonicSortPushConstants.sequenceSize;
-        const b8 ascending = (globalIndex & sequenceSize) == 0u;
-        for(u32 compareDistance = s_ShaderBvhSortGroupSize >> 1u; compareDistance > 0u; compareDistance >>= 1u){
-            const u32 partner = localIndex ^ compareDistance;
-            if(partner > localIndex)
-                NwbBvhSortTileCompareSwap(localIndex, partner, ascending);
-            GroupMemoryBarrierWithGroupSync();
-        }
-    }
 
-    keysBuffer[globalIndex] = g_NwbBvhSortTileKeys[localIndex];
-    payloadBuffer[globalIndex] = g_NwbBvhSortTilePayload[localIndex];
+        keysBuffer[globalIndex] = s_TileKeys[localIndex];
+        payloadBuffer[globalIndex] = s_TilePayload[localIndex];
+    }
 }
 
 

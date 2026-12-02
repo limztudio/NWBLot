@@ -12,6 +12,9 @@
 #include <impl/ecs_render/caustic/settings.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
+#include <impl/ecs_render/caustic/gpu/caustic_accumulator_decay_cs.adhd>
+#include <impl/ecs_render/caustic/gpu/caustic_geometry_downsample_cs.adhd>
+#include <impl/ecs_render/caustic/gpu/caustic_resolve_cs.adhd>
 #include <impl/ecs_render/shader_ids.adhd>
 
 
@@ -101,7 +104,7 @@ b8 EnsureCausticResolveStagePipeline(
 ){
     if(stage.m_pipeline.valid())
         return true;
-    if(!shaderSystem.loadShader<ComputeShader, RefractiveSubsystem>(s_CausticResolveCsShader, variant, s_CausticResolveShaderDebugName, stage.m_shader)){
+    if(!shaderSystem.loadShader<ComputeShader, RefractiveSubsystem>(AssetRef<ComputeShader>(GpuShaderId(CausticResolvePipeline, "compute")), variant, s_CausticResolveShaderDebugName, stage.m_shader)){
         error("RendererSystem: failed to create specialized caustic resolve pipeline");
         return false;
     }
@@ -225,7 +228,7 @@ b8 CausticPipelineSet::ensureCausticResolvePipeline(){
         return false;
 
     mut Device device = this.m_graphics.getDevice();
-    if(!device.getDescriptorHeap().isInitialized() || !EnsurePushConstantBindingLayout(device, sizeof(CausticResolvePushConstants), ShaderTypeMask::Compute, resolve.m_bindingLayout)){
+    if(!device.getDescriptorHeap().isInitialized() || !EnsurePushConstantBindingLayout(device, GpuParamsByteSize(CausticResolvePipeline), ShaderTypeMask::Compute, resolve.m_bindingLayout)){
         error("RendererSystem: failed to create caustic resolve binding layout");
         resolve.m_failed = true;
         return false;
@@ -254,10 +257,10 @@ b8 CausticPipelineSet::ensureCausticGeometryDownsamplePipeline(){
     if(!EnsurePushConstantComputePipeline<RefractiveSubsystem>(
         this.m_graphics.getDevice(),
         this.m_shaderSystem,
-        s_CausticGeometryDownsampleCsShader,
+        AssetRef<ComputeShader>(GpuShaderId(CausticGeometryDownsamplePipeline, "compute")),
         s_ShaderArchiveDefaultVariant,
         s_CausticGeometryDownsampleShaderDebugName,
-        sizeof(CausticGeometryDownsamplePushConstants),
+        GpuParamsByteSize(CausticGeometryDownsamplePipeline),
         false,
         this.m_caustic.m_causticGeometryDownsampleBindingLayout,
         this.m_caustic.m_causticGeometryDownsampleShader,
@@ -279,10 +282,10 @@ b8 CausticPipelineSet::ensureCausticAccumulatorDecayPipeline(){
     if(!EnsurePushConstantComputePipeline<RefractiveSubsystem>(
         this.m_graphics.getDevice(),
         this.m_shaderSystem,
-        s_CausticAccumulatorDecayCsShader,
+        AssetRef<ComputeShader>(GpuShaderId(CausticAccumulatorDecayPipeline, "compute")),
         s_ShaderArchiveDefaultVariant,
         s_CausticAccumulatorDecayShaderDebugName,
-        sizeof(CausticAccumulatorDecayPushConstants),
+        GpuParamsByteSize(CausticAccumulatorDecayPipeline),
         false,
         this.m_caustic.m_causticAccumulatorDecayBindingLayout,
         this.m_caustic.m_causticAccumulatorDecayShader,

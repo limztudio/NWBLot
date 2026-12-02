@@ -11,87 +11,40 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[push_constant]
-ConstantBuffer<NwbAvboitPushHeader> g_NwbAvboitCompute;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-NwbAvboitPushHeader NwbAvboitComputePushHeader(){
-    return g_NwbAvboitCompute;
+StructuredBuffer<u32, Std430DataLayout> NwbAvboitCoverageWords(in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitHeapCoverageWords(NwbAvboitPushDeferredSlotsDescriptorSlot(pushHeader));
 }
 
-u32 NwbAvboitFullWidth(){
-    return NwbAvboitPushFullWidth(NwbAvboitComputePushHeader());
+RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitDepthWarpUav(in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitHeapDepthWarpUav(NwbAvboitPushDeferredSlotsDescriptorSlot(pushHeader));
 }
 
-u32 NwbAvboitFullHeight(){
-    return NwbAvboitPushFullHeight(NwbAvboitComputePushHeader());
+StructuredBuffer<u32, Std430DataLayout> NwbAvboitControl(in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitHeapControl(NwbAvboitPushDeferredSlotsDescriptorSlot(pushHeader));
 }
 
-u32 NwbAvboitLowWidth(){
-    return NwbAvboitPushLowWidth(NwbAvboitComputePushHeader());
+RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitControlUav(in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitHeapControlUav(NwbAvboitPushDeferredSlotsDescriptorSlot(pushHeader));
 }
 
-u32 NwbAvboitLowHeight(){
-    return NwbAvboitPushLowHeight(NwbAvboitComputePushHeader());
+StructuredBuffer<u32, Std430DataLayout> NwbAvboitExtinction(in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitHeapExtinction(NwbAvboitPushDeferredSlotsDescriptorSlot(pushHeader));
 }
 
-u32 NwbAvboitVirtualSliceCount(){
-    return NwbAvboitPushVirtualSliceCount(NwbAvboitComputePushHeader());
+StructuredBuffer<u32, Std430DataLayout> NwbAvboitExtinctionOverflowDepth(in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitHeapExtinctionOverflowDepth(NwbAvboitPushDeferredSlotsDescriptorSlot(pushHeader));
 }
 
-u32 NwbAvboitPhysicalSliceCount(){
-    return NwbAvboitPushPhysicalSliceCount(NwbAvboitComputePushHeader());
+RWTexture3D<f32> NwbAvboitTransmittanceUav(in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitHeapTransmittanceUav(NwbAvboitPushDeferredSlotsDescriptorSlot(pushHeader));
 }
 
-u32 NwbAvboitExtinctionWordCount(){
-    return NwbAvboitPushExtinctionWordCount(NwbAvboitComputePushHeader());
+u32 NwbAvboitExtinctionWordIndex(in u32x2u lowPixel, in u32 physicalSlice, in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitExtinctionWordIndex(lowPixel, physicalSlice, NwbAvboitPushLowWidth(pushHeader), NwbAvboitPushLowHeight(pushHeader));
 }
 
-f32 NwbAvboitExtinctionFixedScale(){
-    return NwbAvboitPushExtinctionFixedScale(NwbAvboitComputePushHeader());
-}
-
-u32 NwbAvboitDeferredSlotsDescriptorSlot(){
-    return NwbAvboitPushDeferredSlotsDescriptorSlot(NwbAvboitComputePushHeader());
-}
-
-StructuredBuffer<u32, Std430DataLayout> NwbAvboitCoverageWords(){
-    return NwbAvboitHeapCoverageWords(NwbAvboitDeferredSlotsDescriptorSlot());
-}
-
-RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitDepthWarpUav(){
-    return NwbAvboitHeapDepthWarpUav(NwbAvboitDeferredSlotsDescriptorSlot());
-}
-
-StructuredBuffer<u32, Std430DataLayout> NwbAvboitControl(){
-    return NwbAvboitHeapControl(NwbAvboitDeferredSlotsDescriptorSlot());
-}
-
-RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitControlUav(){
-    return NwbAvboitHeapControlUav(NwbAvboitDeferredSlotsDescriptorSlot());
-}
-
-StructuredBuffer<u32, Std430DataLayout> NwbAvboitExtinction(){
-    return NwbAvboitHeapExtinction(NwbAvboitDeferredSlotsDescriptorSlot());
-}
-
-StructuredBuffer<u32, Std430DataLayout> NwbAvboitExtinctionOverflowDepth(){
-    return NwbAvboitHeapExtinctionOverflowDepth(NwbAvboitDeferredSlotsDescriptorSlot());
-}
-
-RWTexture3D<f32> NwbAvboitTransmittanceUav(){
-    return NwbAvboitHeapTransmittanceUav(NwbAvboitDeferredSlotsDescriptorSlot());
-}
-
-u32 NwbAvboitExtinctionWordIndex(in u32x2u lowPixel, in u32 physicalSlice){
-    return NwbAvboitExtinctionWordIndex(lowPixel, physicalSlice, NwbAvboitLowWidth(), NwbAvboitLowHeight());
-}
-
-f16 NwbAvboitUnpackExtinctionByte(in u32 packedWord, in u32 physicalSlice){
-    return NwbAvboitUnpackExtinctionByte(packedWord, physicalSlice, NwbAvboitExtinctionFixedScale());
+f16 NwbAvboitUnpackExtinctionByte(in u32 packedWord, in u32 physicalSlice, in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitUnpackExtinctionByte(packedWord, physicalSlice, NwbAvboitPushExtinctionFixedScale(pushHeader));
 }
 
 

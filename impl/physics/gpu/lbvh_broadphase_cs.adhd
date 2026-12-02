@@ -3,686 +3,565 @@
 
 
 #include "broadphase_helpers.adhd"
+#include "lbvh_broadphase_helpers.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbPhysicsClz32(in u32 x){
-    if(x == 0u)
-        return 32u;
-    return 31u - FloorLog2(x);
-}
+[gpu_pipeline, shader_name("impl/physics/gpu/lbvh_broadphase_cs"), shader_opt("maximal")]
+class LbvhBroadphasePipeline{
+    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupID")] in u32x3u groupID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID, in GpuPhysicsPushConstants push){
+        const u32 tid = dispatchThreadID.x;
+        const u32 mode = push.modeOrSecondaryCount;
+        const u32 itemCount = push.itemCount;
+        const u32 itemOffset = push.itemOffset;
 
-u32 NwbPhysicsExpandBits10(in u32 vIn){
-    u32 v = vIn;
-    v = (v | (v << 16u)) & 0x030000ffu;
-    v = (v | (v << 8u)) & 0x0300f00fu;
-    v = (v | (v << 4u)) & 0x030c30c3u;
-    v = (v | (v << 2u)) & 0x09249249u;
-    return v;
-}
+        const u32 shapeAabbSlot = push.slots0.x;
+        const u32 shapeSlot = push.slots0.y;
+        const u32 mortonSlot = push.slots0.z;
+        const u32 lbvhNodeSlot = push.slots0.w;
 
-u32 NwbPhysicsMorton3D(in VectorSingle p){
-    const VectorSingle q = Clamp(VectorSingle(p.xyz, 0.0f), VectorSingle(0.0f), VectorSingle(1.0f));
-    const u32 ux = cast<u32>(Min(q.x * 1024.0f, 1023.0f));
-    const u32 uy = cast<u32>(Min(q.y * 1024.0f, 1023.0f));
-    const u32 uz = cast<u32>(Min(q.z * 1024.0f, 1023.0f));
-    return (NwbPhysicsExpandBits10(ux) << 2u) | (NwbPhysicsExpandBits10(uy) << 1u) | NwbPhysicsExpandBits10(uz);
-}
+        const u32 pairSlot = push.slots1.x;
+        const u32 lbvhMetaSlot = push.slots1.x;
+        const u32 counterSlot = push.slots1.y;
+        const u32 nonCollideSlot = push.slots1.z;
+        const u32 nonCollideMask = push.slots1.w;
 
-i32 NwbPhysicsLbvhClzDelta(in i32 i, in u32 ci, in i32 j, in u32 n, in u32 mortonSlot){
-    if(j < 0 || j >= cast<i32>(n))
-        return -1;
-    const u32 cj = g_NwbPhysicsUintBuffers[mortonSlot][cast<u32>(j) * 2u + 0u];
-    if(ci == cj)
-        return cast<i32>(32u + NwbPhysicsClz32(cast<u32>(i) ^ cast<u32>(j)));
-    return cast<i32>(NwbPhysicsClz32(ci ^ cj));
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-u32 NwbPhysicsFloatToOrderedUint(in f32 f){
-    const u32 u = AsUInt(f);
-    if((u & 0x80000000u) != 0u)
-        return ~u;
-    return u | 0x80000000u;
-}
-
-f32 NwbPhysicsOrderedUintToFloat(in u32 o){
-    u32 u = ~o;
-    if((o & 0x80000000u) != 0u)
-        u = o & 0x7fffffffu;
-    return AsFloat(u);
-}
-
-[groupshared] Array<u32, s_GpuLbvhLocalSortSize> s_LbvhSortMorton;
-[groupshared] Array<u32, s_GpuLbvhLocalSortSize> s_LbvhSortShape;
-[groupshared] Array<u32, 256u> s_RadixHist;
-[groupshared] Array<u32, 1024u> s_RadixLocalHist;
-[groupshared] Array<u32, 256u> s_RadixAux;
-[groupshared] Array<u32, 3u> s_BoundsMin;
-[groupshared] Array<u32, 3u> s_BoundsMax;
-
-void NwbPhysicsLbvhGroupPrefixScan64(in u32 localTid, in u32 val){
-    s_RadixAux[localTid] = val;
-    GroupMemoryBarrierWithGroupSync();
-    u32 scanVal = val;
-    for(u32 offset = 1u; offset < 64u; offset <<= 1u){
-        u32 addVal = 0u;
-        if(localTid >= offset)
-            addVal = s_RadixAux[localTid - offset];
-        GroupMemoryBarrierWithGroupSync();
-        scanVal += addVal;
-        s_RadixAux[localTid] = scanVal;
-        GroupMemoryBarrierWithGroupSync();
-    }
-}
-
-void NwbPhysicsLbvhLocalBitonicStep(
-    in u32 localTid,
-    in u32 blockBase,
-    in u32 halfLocal,
-    in u32 k,
-    in u32 j
-){
-    for(u32 p = localTid; p < halfLocal; p += s_GpuWorkgroupSize){
-        const u32 mask = j - 1u;
-        const u32 i0 = ((p & ~mask) << 1u) | (p & mask);
-        const u32 i1 = i0 + j;
-        const b8 ascending = (((blockBase + i0) & k) == 0u);
-        const u32 m0 = s_LbvhSortMorton[i0];
-        const u32 s0 = s_LbvhSortShape[i0];
-        const u32 m1 = s_LbvhSortMorton[i1];
-        const u32 s1 = s_LbvhSortShape[i1];
-        const b8 greater = (m0 > m1) || (m0 == m1 && s0 > s1);
-        if(greater == ascending){
-            s_LbvhSortMorton[i0] = m1;
-            s_LbvhSortShape[i0] = s1;
-            s_LbvhSortMorton[i1] = m0;
-            s_LbvhSortShape[i1] = s0;
-        }
-    }
-    GroupMemoryBarrierWithGroupSync();
-}
-
-void NwbPhysicsLbvhTestLeaf(
-    in u32 idxA,
-    in u32 idxB,
-    in u32 itemOffset,
-    in u32x4u metaA,
-    in u32x4u filterA,
-    in u32 shapeSlot,
-    in u32 pairSlot,
-    in u32 surfacePairSlot,
-    in u32 counterSlot,
-    in u32 maxPairs,
-    in u32 nonCollideSlot,
-    in u32 nonCollideMask
-){
-    if(idxB == idxA)
-        return;
-    if(idxB >= itemOffset && idxB <= idxA)
-        return;
-    const u32x4 metaBRaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].bodyIndexTypeShape;
-    const u32x4 filterBRaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].filterData;
-    const u32x4u metaB = u32x4u(metaBRaw.x, metaBRaw.y, metaBRaw.z, metaBRaw.w);
-    const u32x4u filterB = u32x4u(filterBRaw.x, filterBRaw.y, filterBRaw.z, filterBRaw.w);
-    NwbPhysicsTryEmitBroadphasePair(idxA, metaA, filterA, idxB, metaB, filterB, nonCollideSlot, nonCollideMask, pairSlot, surfacePairSlot, counterSlot, maxPairs);
-}
-
-[shader("compute"), numthreads(s_GpuWorkgroupSize, 1, 1), shader_opt("maximal")]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupID")] in u32x3u groupID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID){
-    const u32 tid = dispatchThreadID.x;
-    const u32 mode = g_NwbPhysicsPushConstants.modeOrSecondaryCount;
-    const u32 itemCount = g_NwbPhysicsPushConstants.itemCount;
-    const u32 itemOffset = g_NwbPhysicsPushConstants.itemOffset;
-
-    const u32 shapeAabbSlot = g_NwbPhysicsPushConstants.slots0.x;
-    const u32 shapeSlot = g_NwbPhysicsPushConstants.slots0.y;
-    const u32 mortonSlot = g_NwbPhysicsPushConstants.slots0.z;
-    const u32 lbvhNodeSlot = g_NwbPhysicsPushConstants.slots0.w;
-
-    const u32 pairSlot = g_NwbPhysicsPushConstants.slots1.x;
-    const u32 lbvhMetaSlot = g_NwbPhysicsPushConstants.slots1.x;
-    const u32 counterSlot = g_NwbPhysicsPushConstants.slots1.y;
-    const u32 nonCollideSlot = g_NwbPhysicsPushConstants.slots1.z;
-    const u32 nonCollideMask = g_NwbPhysicsPushConstants.slots1.w;
-
-    if(mode == s_GpuLbvhModeClearBounds){
-        if(tid == 0u){
-            const u32 infMin = NwbPhysicsFloatToOrderedUint(1.0e30f);
-            const u32 infMax = NwbPhysicsFloatToOrderedUint(-1.0e30f);
-            RWStructuredBuffer<u32, Std430DataLayout> lbvhMetaBuf = g_NwbPhysicsUintBuffers[lbvhMetaSlot];
-            lbvhMetaBuf[0u] = infMin;
-            lbvhMetaBuf[1u] = infMin;
-            lbvhMetaBuf[2u] = infMin;
-            lbvhMetaBuf[3u] = infMax;
-            lbvhMetaBuf[4u] = infMax;
-            lbvhMetaBuf[5u] = infMax;
-        }
-        return;
-    }
-
-    if(mode == s_GpuLbvhModeComputeBounds){
-        const u32 localTid = groupThreadID.x;
-        if(localTid < 3u){
-            s_BoundsMin[localTid] = NwbPhysicsFloatToOrderedUint(1.0e30f);
-            s_BoundsMax[localTid] = NwbPhysicsFloatToOrderedUint(-1.0e30f);
-        }
-        GroupMemoryBarrierWithGroupSync();
-
-        if(tid < itemCount){
-            const VectorSingle aMinRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][tid * 2u + 0u];
-            const VectorSingle aMaxRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][tid * 2u + 1u];
-            const VectorSingle aMin = VectorSingle(aMinRaw.xyz, 0.0f);
-            const VectorSingle aMax = VectorSingle(aMaxRaw.xyz, 0.0f);
-            const VectorSingle center = (aMin + aMax) * 0.5f;
-            if(IsFinite(center) && All(Abs(center) < VectorSingle(1.0e18f)) && All((aMax - aMin) < VectorSingle(1.9e4f))){
-                InterlockedMin(s_BoundsMin[0u], NwbPhysicsFloatToOrderedUint(center.x));
-                InterlockedMin(s_BoundsMin[1u], NwbPhysicsFloatToOrderedUint(center.y));
-                InterlockedMin(s_BoundsMin[2u], NwbPhysicsFloatToOrderedUint(center.z));
-                InterlockedMax(s_BoundsMax[0u], NwbPhysicsFloatToOrderedUint(center.x));
-                InterlockedMax(s_BoundsMax[1u], NwbPhysicsFloatToOrderedUint(center.y));
-                InterlockedMax(s_BoundsMax[2u], NwbPhysicsFloatToOrderedUint(center.z));
+        if(mode == s_GpuLbvhModeClearBounds){
+            if(tid == 0u){
+                const u32 infMin = NwbPhysicsFloatToOrderedUint(1.0e30f);
+                const u32 infMax = NwbPhysicsFloatToOrderedUint(-1.0e30f);
+                RWStructuredBuffer<u32, Std430DataLayout> lbvhMetaBuf = g_NwbPhysicsUintBuffers[lbvhMetaSlot];
+                lbvhMetaBuf[0u] = infMin;
+                lbvhMetaBuf[1u] = infMin;
+                lbvhMetaBuf[2u] = infMin;
+                lbvhMetaBuf[3u] = infMax;
+                lbvhMetaBuf[4u] = infMax;
+                lbvhMetaBuf[5u] = infMax;
             }
-        }
-        GroupMemoryBarrierWithGroupSync();
-
-        if(localTid < 3u){
-            RWStructuredBuffer<u32, Std430DataLayout> lbvhMetaBuf = g_NwbPhysicsUintBuffers[lbvhMetaSlot];
-            InterlockedMin(lbvhMetaBuf[localTid], s_BoundsMin[localTid]);
-            InterlockedMax(lbvhMetaBuf[3u + localTid], s_BoundsMax[localTid]);
-        }
-        return;
-    }
-
-    if(mode == s_GpuLbvhModeComputeMorton){
-        if(tid >= itemCount)
             return;
+        }
 
-        const u32 shapeCount = itemOffset;
-        RWStructuredBuffer<u32, Std430DataLayout> mortonBuf = g_NwbPhysicsUintBuffers[mortonSlot];
-        if(tid < shapeCount){
-            const VectorSingle aMinRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][tid * 2u + 0u];
-            const VectorSingle aMaxRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][tid * 2u + 1u];
-            const VectorSingle aMin = VectorSingle(aMinRaw.xyz, 0.0f);
-            const VectorSingle aMax = VectorSingle(aMaxRaw.xyz, 0.0f);
-            const VectorSingle center = (aMin + aMax) * 0.5f;
-            VectorSingle sceneMin = VectorSingle(
-                g_NwbPhysicsPushConstants.deltaTime,
-                g_NwbPhysicsPushConstants.invDeltaTime,
-                g_NwbPhysicsPushConstants.maxLinearVelocity,
-                0.0f
-            );
-            const VectorSingle gravSpec = g_NwbPhysicsPushConstants.gravitySpeculative;
-            VectorSingle invExtent = VectorSingle(gravSpec.xyz, 0.0f);
-            if((g_NwbPhysicsPushConstants.flags & 1u) != 0u){
-                const VectorSingle bMin = VectorSingle(
-                    NwbPhysicsOrderedUintToFloat(g_NwbPhysicsUintBuffers[lbvhMetaSlot][0u]),
-                    NwbPhysicsOrderedUintToFloat(g_NwbPhysicsUintBuffers[lbvhMetaSlot][1u]),
-                    NwbPhysicsOrderedUintToFloat(g_NwbPhysicsUintBuffers[lbvhMetaSlot][2u]),
-                    0.0f
-                );
-                const VectorSingle bMax = VectorSingle(
-                    NwbPhysicsOrderedUintToFloat(g_NwbPhysicsUintBuffers[lbvhMetaSlot][3u]),
-                    NwbPhysicsOrderedUintToFloat(g_NwbPhysicsUintBuffers[lbvhMetaSlot][4u]),
-                    NwbPhysicsOrderedUintToFloat(g_NwbPhysicsUintBuffers[lbvhMetaSlot][5u]),
-                    0.0f
-                );
-                if(All(bMin <= bMax)){
-                    const VectorSingle span = Max(bMax - bMin, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f));
-                    sceneMin = bMin - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
-                    invExtent = VectorSingle(1.0f / (span.x + 2.0f), 1.0f / (span.y + 2.0f), 1.0f / (span.z + 2.0f), 0.0f);
-                }
-                else{
-                    sceneMin = VectorSingle(-1.0f, -1.0f, -1.0f, 0.0f);
-                    invExtent = VectorSingle(0.5f, 0.5f, 0.5f, 0.0f);
+        if(mode == s_GpuLbvhModeComputeBounds){
+            const u32 localTid = groupThreadID.x;
+            if(localTid < 3u){
+                s_BoundsMin[localTid] = NwbPhysicsFloatToOrderedUint(1.0e30f);
+                s_BoundsMax[localTid] = NwbPhysicsFloatToOrderedUint(-1.0e30f);
+            }
+            GroupMemoryBarrierWithGroupSync();
+
+            if(tid < itemCount){
+                const VectorSingle aMinRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][tid * 2u + 0u];
+                const VectorSingle aMaxRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][tid * 2u + 1u];
+                const VectorSingle aMin = VectorSingle(aMinRaw.xyz, 0.0f);
+                const VectorSingle aMax = VectorSingle(aMaxRaw.xyz, 0.0f);
+                const VectorSingle center = (aMin + aMax) * 0.5f;
+                if(IsFinite(center) && All(Abs(center) < VectorSingle(1.0e18f)) && All((aMax - aMin) < VectorSingle(1.9e4f))){
+                    InterlockedMin(s_BoundsMin[0u], NwbPhysicsFloatToOrderedUint(center.x));
+                    InterlockedMin(s_BoundsMin[1u], NwbPhysicsFloatToOrderedUint(center.y));
+                    InterlockedMin(s_BoundsMin[2u], NwbPhysicsFloatToOrderedUint(center.z));
+                    InterlockedMax(s_BoundsMax[0u], NwbPhysicsFloatToOrderedUint(center.x));
+                    InterlockedMax(s_BoundsMax[1u], NwbPhysicsFloatToOrderedUint(center.y));
+                    InterlockedMax(s_BoundsMax[2u], NwbPhysicsFloatToOrderedUint(center.z));
                 }
             }
-            const u32 code = NwbPhysicsMorton3D((center - sceneMin) * invExtent);
-            mortonBuf[tid * 2u + 0u] = code;
-            mortonBuf[tid * 2u + 1u] = tid;
-        }
-        else{
-            mortonBuf[tid * 2u + 0u] = 0xffffffffu;
-            mortonBuf[tid * 2u + 1u] = s_NullIndex;
-        }
-        return;
-    }
+            GroupMemoryBarrierWithGroupSync();
 
-    if(mode == s_GpuLbvhModeBitonicSortLocal){
-        const u32 blockBase = groupID.x * s_GpuLbvhLocalSortSize;
-        if(blockBase >= itemCount)
+            if(localTid < 3u){
+                RWStructuredBuffer<u32, Std430DataLayout> lbvhMetaBuf = g_NwbPhysicsUintBuffers[lbvhMetaSlot];
+                InterlockedMin(lbvhMetaBuf[localTid], s_BoundsMin[localTid]);
+                InterlockedMax(lbvhMetaBuf[3u + localTid], s_BoundsMax[localTid]);
+            }
             return;
-        const u32 localN = Min(itemCount - blockBase, s_GpuLbvhLocalSortSize);
-        for(u32 i = groupThreadID.x; i < localN; i += s_GpuWorkgroupSize){
-            s_LbvhSortMorton[i] = g_NwbPhysicsUintBuffers[mortonSlot][(blockBase + i) * 2u + 0u];
-            s_LbvhSortShape[i] = g_NwbPhysicsUintBuffers[mortonSlot][(blockBase + i) * 2u + 1u];
-        }
-        GroupMemoryBarrierWithGroupSync();
-
-        const u32 halfLocal = localN >> 1u;
-        for(u32 k = 2u; k <= localN; k <<= 1u){
-            for(u32 j = k >> 1u; j >= 1u; j >>= 1u)
-                NwbPhysicsLbvhLocalBitonicStep(groupThreadID.x, blockBase, halfLocal, k, j);
         }
 
-        RWStructuredBuffer<u32, Std430DataLayout> mortonBuf = g_NwbPhysicsUintBuffers[mortonSlot];
-        for(u32 i = groupThreadID.x; i < localN; i += s_GpuWorkgroupSize){
-            mortonBuf[(blockBase + i) * 2u + 0u] = s_LbvhSortMorton[i];
-            mortonBuf[(blockBase + i) * 2u + 1u] = s_LbvhSortShape[i];
-        }
-        return;
-    }
-
-    if(mode == s_GpuLbvhModeRadixHistogram){
-        const u32 localTid = groupThreadID.x;
-        const u32 blockBase = groupID.x * s_GpuLbvhRadixBlockSize;
-        if(blockBase >= itemCount)
-            return;
-        const u32 numBlocks = itemOffset;
-        const u32 shift = g_NwbPhysicsPushConstants.flags;
-        const u32 srcMortonSlot = g_NwbPhysicsPushConstants.slots0.x;
-        const u32 radixHistSlot = g_NwbPhysicsPushConstants.slots0.z;
-        const u32 localN = Min(itemCount - blockBase, s_GpuLbvhRadixBlockSize);
-
-        for(u32 d = localTid; d < 256u; d += s_GpuWorkgroupSize)
-            s_RadixHist[d] = 0u;
-        GroupMemoryBarrierWithGroupSync();
-
-        for(u32 i = localTid; i < localN; i += s_GpuWorkgroupSize){
-            const u32 m = g_NwbPhysicsUintBuffers[srcMortonSlot][(blockBase + i) * 2u + 0u];
-            const u32 digit = (m >> shift) & 0xffu;
-            InterlockedAdd(s_RadixHist[digit], 1u);
-        }
-        GroupMemoryBarrierWithGroupSync();
-
-        RWStructuredBuffer<u32, Std430DataLayout> radixHistBuf = g_NwbPhysicsUintBuffers[radixHistSlot];
-        for(u32 d = localTid; d < 256u; d += s_GpuWorkgroupSize)
-            radixHistBuf[d * numBlocks + groupID.x] = s_RadixHist[d];
-        return;
-    }
-
-    if(mode == s_GpuLbvhModeRadixScan){
-        const u32 localTid = groupThreadID.x;
-        const u32 numBlocks = itemOffset;
-        const u32 scanMode = g_NwbPhysicsPushConstants.flags;
-        const u32 radixHistSlot = g_NwbPhysicsPushConstants.slots0.z;
-        RWStructuredBuffer<u32, Std430DataLayout> radixHistBuf = g_NwbPhysicsUintBuffers[radixHistSlot];
-
-        if(scanMode == 1u){
-            const u32 d = groupID.x;
-            if(d >= 256u)
+        if(mode == s_GpuLbvhModeComputeMorton){
+            if(tid >= itemCount)
                 return;
-            const u32 base = d * numBlocks;
-            u32 running = 0u;
-            for(u32 chunk = 0u; chunk < numBlocks; chunk += 256u){
-                for(u32 k = 0u; k < 4u; ++k){
-                    const u32 idx = k * 64u + localTid;
-                    u32 histVal = 0u;
-                    if(chunk + idx < numBlocks)
-                        histVal = radixHistBuf[base + chunk + idx];
-                    s_RadixHist[idx] = histVal;
+
+            const u32 shapeCount = itemOffset;
+            RWStructuredBuffer<u32, Std430DataLayout> mortonBuf = g_NwbPhysicsUintBuffers[mortonSlot];
+            if(tid < shapeCount){
+                const VectorSingle aMinRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][tid * 2u + 0u];
+                const VectorSingle aMaxRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][tid * 2u + 1u];
+                const VectorSingle aMin = VectorSingle(aMinRaw.xyz, 0.0f);
+                const VectorSingle aMax = VectorSingle(aMaxRaw.xyz, 0.0f);
+                const VectorSingle center = (aMin + aMax) * 0.5f;
+                VectorSingle sceneMin = VectorSingle(
+                    push.deltaTime,
+                    push.invDeltaTime,
+                    push.maxLinearVelocity,
+                    0.0f
+                );
+                const VectorSingle gravSpec = push.gravitySpeculative;
+                VectorSingle invExtent = VectorSingle(gravSpec.xyz, 0.0f);
+                if((push.flags & 1u) != 0u){
+                    const VectorSingle bMin = VectorSingle(
+                        NwbPhysicsOrderedUintToFloat(g_NwbPhysicsUintBuffers[lbvhMetaSlot][0u]),
+                        NwbPhysicsOrderedUintToFloat(g_NwbPhysicsUintBuffers[lbvhMetaSlot][1u]),
+                        NwbPhysicsOrderedUintToFloat(g_NwbPhysicsUintBuffers[lbvhMetaSlot][2u]),
+                        0.0f
+                    );
+                    const VectorSingle bMax = VectorSingle(
+                        NwbPhysicsOrderedUintToFloat(g_NwbPhysicsUintBuffers[lbvhMetaSlot][3u]),
+                        NwbPhysicsOrderedUintToFloat(g_NwbPhysicsUintBuffers[lbvhMetaSlot][4u]),
+                        NwbPhysicsOrderedUintToFloat(g_NwbPhysicsUintBuffers[lbvhMetaSlot][5u]),
+                        0.0f
+                    );
+                    if(All(bMin <= bMax)){
+                        const VectorSingle span = Max(bMax - bMin, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f));
+                        sceneMin = bMin - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+                        invExtent = VectorSingle(1.0f / (span.x + 2.0f), 1.0f / (span.y + 2.0f), 1.0f / (span.z + 2.0f), 0.0f);
+                    }
+                    else{
+                        sceneMin = VectorSingle(-1.0f, -1.0f, -1.0f, 0.0f);
+                        invExtent = VectorSingle(0.5f, 0.5f, 0.5f, 0.0f);
+                    }
                 }
-                GroupMemoryBarrierWithGroupSync();
-
-                const u32 bBase = localTid * 4u;
-                const u32 v0 = s_RadixHist[bBase + 0u];
-                const u32 v1 = s_RadixHist[bBase + 1u];
-                const u32 v2 = s_RadixHist[bBase + 2u];
-                const u32 v3 = s_RadixHist[bBase + 3u];
-                const u32 subTot = v0 + v1 + v2 + v3;
-                NwbPhysicsLbvhGroupPrefixScan64(localTid, subTot);
-
-                u32 auxPrefix = 0u;
-                if(localTid > 0u)
-                    auxPrefix = s_RadixAux[localTid - 1u];
-                const u32 lanePrefix = running + auxPrefix;
-                s_RadixHist[bBase + 0u] = lanePrefix;
-                s_RadixHist[bBase + 1u] = lanePrefix + v0;
-                s_RadixHist[bBase + 2u] = lanePrefix + v0 + v1;
-                s_RadixHist[bBase + 3u] = lanePrefix + v0 + v1 + v2;
-                GroupMemoryBarrierWithGroupSync();
-
-                for(u32 k = 0u; k < 4u; ++k){
-                    const u32 idx = k * 64u + localTid;
-                    if(chunk + idx < numBlocks)
-                        radixHistBuf[base + chunk + idx] = s_RadixHist[idx];
-                }
-                running += s_RadixAux[63u];
-                GroupMemoryBarrierWithGroupSync();
+                const u32 code = NwbPhysicsMorton3D((center - sceneMin) * invExtent);
+                mortonBuf[tid * 2u + 0u] = code;
+                mortonBuf[tid * 2u + 1u] = tid;
             }
-            if(localTid == 0u)
-                radixHistBuf[numBlocks * 256u + d] = running;
+            else{
+                mortonBuf[tid * 2u + 0u] = 0xffffffffu;
+                mortonBuf[tid * 2u + 1u] = s_NullIndex;
+            }
             return;
         }
 
-        if(groupID.x != 0u)
-            return;
-
-        if(scanMode == 2u){
-            for(u32 k = 0u; k < 4u; ++k){
-                const u32 d = k * 64u + localTid;
-                s_RadixHist[d] = radixHistBuf[numBlocks * 256u + d];
+        if(mode == s_GpuLbvhModeBitonicSortLocal){
+            const u32 blockBase = groupID.x * s_GpuLbvhLocalSortSize;
+            if(blockBase >= itemCount)
+                return;
+            const u32 localN = Min(itemCount - blockBase, s_GpuLbvhLocalSortSize);
+            for(u32 i = groupThreadID.x; i < localN; i += s_GpuWorkgroupSize){
+                s_LbvhSortMorton[i] = g_NwbPhysicsUintBuffers[mortonSlot][(blockBase + i) * 2u + 0u];
+                s_LbvhSortShape[i] = g_NwbPhysicsUintBuffers[mortonSlot][(blockBase + i) * 2u + 1u];
             }
             GroupMemoryBarrierWithGroupSync();
+
+            const u32 halfLocal = localN >> 1u;
+            for(u32 k = 2u; k <= localN; k <<= 1u){
+                for(u32 j = k >> 1u; j >= 1u; j >>= 1u)
+                    NwbPhysicsLbvhLocalBitonicStep(groupThreadID.x, blockBase, halfLocal, k, j);
+            }
+
+            RWStructuredBuffer<u32, Std430DataLayout> mortonBuf = g_NwbPhysicsUintBuffers[mortonSlot];
+            for(u32 i = groupThreadID.x; i < localN; i += s_GpuWorkgroupSize){
+                mortonBuf[(blockBase + i) * 2u + 0u] = s_LbvhSortMorton[i];
+                mortonBuf[(blockBase + i) * 2u + 1u] = s_LbvhSortShape[i];
+            }
+            return;
         }
-        else{
-            for(u32 pass = 0u; pass < 4u; ++pass){
-                const u32 b = pass * 64u + localTid;
+
+        if(mode == s_GpuLbvhModeRadixHistogram){
+            const u32 localTid = groupThreadID.x;
+            const u32 blockBase = groupID.x * s_GpuLbvhRadixBlockSize;
+            if(blockBase >= itemCount)
+                return;
+            const u32 numBlocks = itemOffset;
+            const u32 shift = push.flags;
+            const u32 srcMortonSlot = push.slots0.x;
+            const u32 radixHistSlot = push.slots0.z;
+            const u32 localN = Min(itemCount - blockBase, s_GpuLbvhRadixBlockSize);
+
+            for(u32 d = localTid; d < 256u; d += s_GpuWorkgroupSize)
+                s_RadixHist[d] = 0u;
+            GroupMemoryBarrierWithGroupSync();
+
+            for(u32 i = localTid; i < localN; i += s_GpuWorkgroupSize){
+                const u32 m = g_NwbPhysicsUintBuffers[srcMortonSlot][(blockBase + i) * 2u + 0u];
+                const u32 digit = (m >> shift) & 0xffu;
+                InterlockedAdd(s_RadixHist[digit], 1u);
+            }
+            GroupMemoryBarrierWithGroupSync();
+
+            RWStructuredBuffer<u32, Std430DataLayout> radixHistBuf = g_NwbPhysicsUintBuffers[radixHistSlot];
+            for(u32 d = localTid; d < 256u; d += s_GpuWorkgroupSize)
+                radixHistBuf[d * numBlocks + groupID.x] = s_RadixHist[d];
+            return;
+        }
+
+        if(mode == s_GpuLbvhModeRadixScan){
+            const u32 localTid = groupThreadID.x;
+            const u32 numBlocks = itemOffset;
+            const u32 scanMode = push.flags;
+            const u32 radixHistSlot = push.slots0.z;
+            RWStructuredBuffer<u32, Std430DataLayout> radixHistBuf = g_NwbPhysicsUintBuffers[radixHistSlot];
+
+            if(scanMode == 1u){
+                const u32 d = groupID.x;
+                if(d >= 256u)
+                    return;
+                const u32 base = d * numBlocks;
                 u32 running = 0u;
-                for(u32 g = 0u; g < numBlocks; ++g){
-                    const u32 addr = b * numBlocks + g;
-                    const u32 c = radixHistBuf[addr];
-                    radixHistBuf[addr] = running;
-                    running += c;
+                for(u32 chunk = 0u; chunk < numBlocks; chunk += 256u){
+                    for(u32 k = 0u; k < 4u; ++k){
+                        const u32 idx = k * 64u + localTid;
+                        u32 histVal = 0u;
+                        if(chunk + idx < numBlocks)
+                            histVal = radixHistBuf[base + chunk + idx];
+                        s_RadixHist[idx] = histVal;
+                    }
+                    GroupMemoryBarrierWithGroupSync();
+
+                    const u32 bBase = localTid * 4u;
+                    const u32 v0 = s_RadixHist[bBase + 0u];
+                    const u32 v1 = s_RadixHist[bBase + 1u];
+                    const u32 v2 = s_RadixHist[bBase + 2u];
+                    const u32 v3 = s_RadixHist[bBase + 3u];
+                    const u32 subTot = v0 + v1 + v2 + v3;
+                    NwbPhysicsLbvhGroupPrefixScan64(localTid, subTot);
+
+                    u32 auxPrefix = 0u;
+                    if(localTid > 0u)
+                        auxPrefix = s_RadixAux[localTid - 1u];
+                    const u32 lanePrefix = running + auxPrefix;
+                    s_RadixHist[bBase + 0u] = lanePrefix;
+                    s_RadixHist[bBase + 1u] = lanePrefix + v0;
+                    s_RadixHist[bBase + 2u] = lanePrefix + v0 + v1;
+                    s_RadixHist[bBase + 3u] = lanePrefix + v0 + v1 + v2;
+                    GroupMemoryBarrierWithGroupSync();
+
+                    for(u32 k = 0u; k < 4u; ++k){
+                        const u32 idx = k * 64u + localTid;
+                        if(chunk + idx < numBlocks)
+                            radixHistBuf[base + chunk + idx] = s_RadixHist[idx];
+                    }
+                    running += s_RadixAux[63u];
+                    GroupMemoryBarrierWithGroupSync();
                 }
-                s_RadixHist[b] = running;
+                if(localTid == 0u)
+                    radixHistBuf[numBlocks * 256u + d] = running;
+                return;
             }
-            GroupMemoryBarrierWithGroupSync();
-        }
 
-        const u32 bBase = localTid * 4u;
-        const u32 v0 = s_RadixHist[bBase + 0u];
-        const u32 v1 = s_RadixHist[bBase + 1u];
-        const u32 v2 = s_RadixHist[bBase + 2u];
-        const u32 v3 = s_RadixHist[bBase + 3u];
-        const u32 subTot = v0 + v1 + v2 + v3;
-        NwbPhysicsLbvhGroupPrefixScan64(localTid, subTot);
+            if(groupID.x != 0u)
+                return;
 
-        u32 basePrefix = 0u;
-        if(localTid > 0u)
-            basePrefix = s_RadixAux[localTid - 1u];
-        const u32 outBase = numBlocks * 256u + bBase;
-        radixHistBuf[outBase + 0u] = basePrefix;
-        radixHistBuf[outBase + 1u] = basePrefix + v0;
-        radixHistBuf[outBase + 2u] = basePrefix + v0 + v1;
-        radixHistBuf[outBase + 3u] = basePrefix + v0 + v1 + v2;
-        return;
-    }
-
-    if(mode == s_GpuLbvhModeRadixScatter){
-        const u32 localTid = groupThreadID.x;
-        const u32 blockBase = groupID.x * s_GpuLbvhRadixBlockSize;
-        if(blockBase >= itemCount)
-            return;
-        const u32 numBlocks = itemOffset;
-        const u32 shift = g_NwbPhysicsPushConstants.flags;
-        const u32 srcMortonSlot = g_NwbPhysicsPushConstants.slots0.x;
-        const u32 dstMortonSlot = g_NwbPhysicsPushConstants.slots0.y;
-        const u32 radixHistSlot = g_NwbPhysicsPushConstants.slots0.z;
-        const u32 localN = Min(itemCount - blockBase, s_GpuLbvhRadixBlockSize);
-
-        for(u32 i = localTid; i < localN; i += s_GpuWorkgroupSize){
-            s_LbvhSortMorton[i] = g_NwbPhysicsUintBuffers[srcMortonSlot][(blockBase + i) * 2u + 0u];
-            s_LbvhSortShape[i] = g_NwbPhysicsUintBuffers[srcMortonSlot][(blockBase + i) * 2u + 1u];
-        }
-        const u32 globalHistBase = numBlocks * 256u;
-        for(u32 d = localTid; d < 256u; d += s_GpuWorkgroupSize)
-            s_RadixHist[d] = g_NwbPhysicsUintBuffers[radixHistSlot][globalHistBase + d] + g_NwbPhysicsUintBuffers[radixHistSlot][d * numBlocks + groupID.x];
-        GroupMemoryBarrierWithGroupSync();
-
-        for(u32 subPass = 0u; subPass < 2u; ++subPass){
-            u32 srcBase = 256u;
-            u32 dstBase = 0u;
-            if(subPass == 0u){
-                srcBase = 0u;
-                dstBase = 256u;
-            }
-            const u32 subShift = shift + subPass * 4u;
-
-            for(u32 b = 0u; b < 16u; ++b)
-                s_RadixLocalHist[b * s_GpuWorkgroupSize + localTid] = 0u;
-            for(u32 k = 0u; k < 4u; ++k){
-                const u32 i = localTid * 4u + k;
-                if(i < localN){
-                    const u32 nib = (s_LbvhSortMorton[srcBase + i] >> subShift) & 0xfu;
-                    s_RadixLocalHist[nib * s_GpuWorkgroupSize + localTid] += 1u;
+            if(scanMode == 2u){
+                for(u32 k = 0u; k < 4u; ++k){
+                    const u32 d = k * 64u + localTid;
+                    s_RadixHist[d] = radixHistBuf[numBlocks * 256u + d];
                 }
+                GroupMemoryBarrierWithGroupSync();
             }
-            GroupMemoryBarrierWithGroupSync();
-
-            const u32 segBase = localTid * 16u;
-            u32 sum = 0u;
-            for(u32 i = 0u; i < 16u; ++i){
-                const u32 c = s_RadixLocalHist[segBase + i];
-                s_RadixLocalHist[segBase + i] = sum;
-                sum += c;
+            else{
+                for(u32 pass = 0u; pass < 4u; ++pass){
+                    const u32 b = pass * 64u + localTid;
+                    u32 running = 0u;
+                    for(u32 g = 0u; g < numBlocks; ++g){
+                        const u32 addr = b * numBlocks + g;
+                        const u32 c = radixHistBuf[addr];
+                        radixHistBuf[addr] = running;
+                        running += c;
+                    }
+                    s_RadixHist[b] = running;
+                }
+                GroupMemoryBarrierWithGroupSync();
             }
-            NwbPhysicsLbvhGroupPrefixScan64(localTid, sum);
 
-            u32 segPrefix = 0u;
+            const u32 bBase = localTid * 4u;
+            const u32 v0 = s_RadixHist[bBase + 0u];
+            const u32 v1 = s_RadixHist[bBase + 1u];
+            const u32 v2 = s_RadixHist[bBase + 2u];
+            const u32 v3 = s_RadixHist[bBase + 3u];
+            const u32 subTot = v0 + v1 + v2 + v3;
+            NwbPhysicsLbvhGroupPrefixScan64(localTid, subTot);
+
+            u32 basePrefix = 0u;
             if(localTid > 0u)
-                segPrefix = s_RadixAux[localTid - 1u];
-            for(u32 i = 0u; i < 16u; ++i)
-                s_RadixLocalHist[segBase + i] += segPrefix;
+                basePrefix = s_RadixAux[localTid - 1u];
+            const u32 outBase = numBlocks * 256u + bBase;
+            radixHistBuf[outBase + 0u] = basePrefix;
+            radixHistBuf[outBase + 1u] = basePrefix + v0;
+            radixHistBuf[outBase + 2u] = basePrefix + v0 + v1;
+            radixHistBuf[outBase + 3u] = basePrefix + v0 + v1 + v2;
+            return;
+        }
+
+        if(mode == s_GpuLbvhModeRadixScatter){
+            const u32 localTid = groupThreadID.x;
+            const u32 blockBase = groupID.x * s_GpuLbvhRadixBlockSize;
+            if(blockBase >= itemCount)
+                return;
+            const u32 numBlocks = itemOffset;
+            const u32 shift = push.flags;
+            const u32 srcMortonSlot = push.slots0.x;
+            const u32 dstMortonSlot = push.slots0.y;
+            const u32 radixHistSlot = push.slots0.z;
+            const u32 localN = Min(itemCount - blockBase, s_GpuLbvhRadixBlockSize);
+
+            for(u32 i = localTid; i < localN; i += s_GpuWorkgroupSize){
+                s_LbvhSortMorton[i] = g_NwbPhysicsUintBuffers[srcMortonSlot][(blockBase + i) * 2u + 0u];
+                s_LbvhSortShape[i] = g_NwbPhysicsUintBuffers[srcMortonSlot][(blockBase + i) * 2u + 1u];
+            }
+            const u32 globalHistBase = numBlocks * 256u;
+            for(u32 d = localTid; d < 256u; d += s_GpuWorkgroupSize)
+                s_RadixHist[d] = g_NwbPhysicsUintBuffers[radixHistSlot][globalHistBase + d] + g_NwbPhysicsUintBuffers[radixHistSlot][d * numBlocks + groupID.x];
             GroupMemoryBarrierWithGroupSync();
 
-            for(u32 k = 0u; k < 4u; ++k){
-                const u32 i = localTid * 4u + k;
-                if(i < localN){
-                    const u32 m = s_LbvhSortMorton[srcBase + i];
-                    const u32 s = s_LbvhSortShape[srcBase + i];
-                    const u32 nib = (m >> subShift) & 0xfu;
-                    const u32 dst = s_RadixLocalHist[nib * s_GpuWorkgroupSize + localTid];
-                    s_RadixLocalHist[nib * s_GpuWorkgroupSize + localTid] = dst + 1u;
-                    s_LbvhSortMorton[dstBase + dst] = m;
-                    s_LbvhSortShape[dstBase + dst] = s;
+            for(u32 subPass = 0u; subPass < 2u; ++subPass){
+                u32 srcBase = 256u;
+                u32 dstBase = 0u;
+                if(subPass == 0u){
+                    srcBase = 0u;
+                    dstBase = 256u;
                 }
+                const u32 subShift = shift + subPass * 4u;
+
+                for(u32 b = 0u; b < 16u; ++b)
+                    s_RadixLocalHist[b * s_GpuWorkgroupSize + localTid] = 0u;
+                for(u32 k = 0u; k < 4u; ++k){
+                    const u32 i = localTid * 4u + k;
+                    if(i < localN){
+                        const u32 nib = (s_LbvhSortMorton[srcBase + i] >> subShift) & 0xfu;
+                        s_RadixLocalHist[nib * s_GpuWorkgroupSize + localTid] += 1u;
+                    }
+                }
+                GroupMemoryBarrierWithGroupSync();
+
+                const u32 segBase = localTid * 16u;
+                u32 sum = 0u;
+                for(u32 i = 0u; i < 16u; ++i){
+                    const u32 c = s_RadixLocalHist[segBase + i];
+                    s_RadixLocalHist[segBase + i] = sum;
+                    sum += c;
+                }
+                NwbPhysicsLbvhGroupPrefixScan64(localTid, sum);
+
+                u32 segPrefix = 0u;
+                if(localTid > 0u)
+                    segPrefix = s_RadixAux[localTid - 1u];
+                for(u32 i = 0u; i < 16u; ++i)
+                    s_RadixLocalHist[segBase + i] += segPrefix;
+                GroupMemoryBarrierWithGroupSync();
+
+                for(u32 k = 0u; k < 4u; ++k){
+                    const u32 i = localTid * 4u + k;
+                    if(i < localN){
+                        const u32 m = s_LbvhSortMorton[srcBase + i];
+                        const u32 s = s_LbvhSortShape[srcBase + i];
+                        const u32 nib = (m >> subShift) & 0xfu;
+                        const u32 dst = s_RadixLocalHist[nib * s_GpuWorkgroupSize + localTid];
+                        s_RadixLocalHist[nib * s_GpuWorkgroupSize + localTid] = dst + 1u;
+                        s_LbvhSortMorton[dstBase + dst] = m;
+                        s_LbvhSortShape[dstBase + dst] = s;
+                    }
+                }
+                GroupMemoryBarrierWithGroupSync();
+            }
+
+            for(u32 i = localTid; i < localN; i += s_GpuWorkgroupSize){
+                const u32 d = (s_LbvhSortMorton[i] >> shift) & 0xffu;
+                if(i == 0u || ((s_LbvhSortMorton[i - 1u] >> shift) & 0xffu) != d)
+                    s_RadixAux[d] = i;
             }
             GroupMemoryBarrierWithGroupSync();
-        }
 
-        for(u32 i = localTid; i < localN; i += s_GpuWorkgroupSize){
-            const u32 d = (s_LbvhSortMorton[i] >> shift) & 0xffu;
-            if(i == 0u || ((s_LbvhSortMorton[i - 1u] >> shift) & 0xffu) != d)
-                s_RadixAux[d] = i;
-        }
-        GroupMemoryBarrierWithGroupSync();
-
-        RWStructuredBuffer<u32, Std430DataLayout> dstMortonBuf = g_NwbPhysicsUintBuffers[dstMortonSlot];
-        for(u32 i = localTid; i < localN; i += s_GpuWorkgroupSize){
-            const u32 m = s_LbvhSortMorton[i];
-            const u32 s = s_LbvhSortShape[i];
-            const u32 d = (m >> shift) & 0xffu;
-            const u32 dst = s_RadixHist[d] + (i - s_RadixAux[d]);
-            dstMortonBuf[dst * 2u + 0u] = m;
-            dstMortonBuf[dst * 2u + 1u] = s;
-        }
-        return;
-    }
-
-    if(mode == s_GpuLbvhModeBuildTree){
-        if(tid >= itemCount || itemCount < 2u)
+            RWStructuredBuffer<u32, Std430DataLayout> dstMortonBuf = g_NwbPhysicsUintBuffers[dstMortonSlot];
+            for(u32 i = localTid; i < localN; i += s_GpuWorkgroupSize){
+                const u32 m = s_LbvhSortMorton[i];
+                const u32 s = s_LbvhSortShape[i];
+                const u32 d = (m >> shift) & 0xffu;
+                const u32 dst = s_RadixHist[d] + (i - s_RadixAux[d]);
+                dstMortonBuf[dst * 2u + 0u] = m;
+                dstMortonBuf[dst * 2u + 1u] = s;
+            }
             return;
-
-        RWStructuredBuffer<u32, Std430DataLayout> lbvhMetaBuf = g_NwbPhysicsUintBuffers[lbvhMetaSlot];
-        RWStructuredBuffer<GpuPhysicsLbvhNode, Std430DataLayout> lbvhNodeReadBuf = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot];
-
-        if(tid == 0u)
-            lbvhMetaBuf[0u] = s_NullIndex;
-
-        const u32 shapeIdx = g_NwbPhysicsUintBuffers[mortonSlot][tid * 2u + 1u];
-        const u32 leafIdx = (itemCount - 1u) + tid;
-        if(shapeIdx != s_NullIndex){
-            const VectorSingle aMinRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdx * 2u + 0u];
-            const VectorSingle aMaxRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdx * 2u + 1u];
-            GpuPhysicsLbvhNode leafNode;
-            leafNode.minLeft = VectorSingle(aMinRaw.xyz, AsFloat(shapeIdx));
-            leafNode.maxRight = VectorSingle(aMaxRaw.xyz, AsFloat(shapeIdx));
-            lbvhNodeReadBuf[leafIdx] = leafNode;
         }
 
-        if(tid + 1u >= itemCount)
+        if(mode == s_GpuLbvhModeBuildTree){
+            if(tid >= itemCount || itemCount < 2u)
+                return;
+
+            RWStructuredBuffer<u32, Std430DataLayout> lbvhMetaBuf = g_NwbPhysicsUintBuffers[lbvhMetaSlot];
+            RWStructuredBuffer<GpuPhysicsLbvhNode, Std430DataLayout> lbvhNodeReadBuf = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot];
+
+            if(tid == 0u)
+                lbvhMetaBuf[0u] = s_NullIndex;
+
+            const u32 shapeIdx = g_NwbPhysicsUintBuffers[mortonSlot][tid * 2u + 1u];
+            const u32 leafIdx = (itemCount - 1u) + tid;
+            if(shapeIdx != s_NullIndex){
+                const VectorSingle aMinRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdx * 2u + 0u];
+                const VectorSingle aMaxRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdx * 2u + 1u];
+                GpuPhysicsLbvhNode leafNode;
+                leafNode.minLeft = VectorSingle(aMinRaw.xyz, AsFloat(shapeIdx));
+                leafNode.maxRight = VectorSingle(aMaxRaw.xyz, AsFloat(shapeIdx));
+                lbvhNodeReadBuf[leafIdx] = leafNode;
+            }
+
+            if(tid + 1u >= itemCount)
+                return;
+
+            const i32 i = cast<i32>(tid);
+            const u32 ci = g_NwbPhysicsUintBuffers[mortonSlot][tid * 2u + 0u];
+            const i32 dPlus = NwbPhysicsLbvhClzDelta(i, ci, i + 1, itemCount, mortonSlot);
+            const i32 dMinus = NwbPhysicsLbvhClzDelta(i, ci, i - 1, itemCount, mortonSlot);
+            i32 d = -1;
+            if(dPlus - dMinus >= 0)
+                d = 1;
+            i32 deltaMin = dPlus;
+            if(d > 0)
+                deltaMin = dMinus;
+            i32 lMax = 2;
+            while(NwbPhysicsLbvhClzDelta(i, ci, i + lMax * d, itemCount, mortonSlot) > deltaMin)
+                lMax *= 2;
+
+            i32 l = 0;
+            for(i32 step = lMax / 2; step >= 1; step /= 2){
+                if(NwbPhysicsLbvhClzDelta(i, ci, i + (l + step) * d, itemCount, mortonSlot) > deltaMin)
+                    l += step;
+            }
+            const i32 j = i + l * d;
+            const i32 deltaNode = NwbPhysicsLbvhClzDelta(i, ci, j, itemCount, mortonSlot);
+
+            i32 s = 0;
+            i32 t = (l + 1) / 2;
+            while(t >= 1){
+                if((s + t) < l && NwbPhysicsLbvhClzDelta(i, ci, i + (s + t) * d, itemCount, mortonSlot) > deltaNode)
+                    s += t;
+                if(t == 1)
+                    break;
+                t = (t + 1) / 2;
+            }
+            const i32 gamma = i + s * d + Min(d, 0);
+            const i32 first = Min(i, j);
+            const i32 last = Max(i, j);
+            const u32 leafOffset = itemCount - 1u;
+            u32 leftChild = cast<u32>(gamma);
+            if(first == gamma)
+                leftChild = leafOffset + cast<u32>(gamma);
+            u32 rightChild = cast<u32>(gamma + 1);
+            if(last == (gamma + 1))
+                rightChild = leafOffset + cast<u32>(gamma + 1);
+
+            GpuPhysicsLbvhNode internalNode;
+            internalNode.minLeft = VectorSingle(0.0f, 0.0f, 0.0f, AsFloat(leftChild));
+            internalNode.maxRight = VectorSingle(0.0f, 0.0f, 0.0f, AsFloat(rightChild));
+            lbvhNodeReadBuf[tid] = internalNode;
+            lbvhMetaBuf[tid * 2u + 1u] = 0u;
+            lbvhMetaBuf[leftChild * 2u + 0u] = tid;
+            lbvhMetaBuf[rightChild * 2u + 0u] = tid;
             return;
-
-        const i32 i = cast<i32>(tid);
-        const u32 ci = g_NwbPhysicsUintBuffers[mortonSlot][tid * 2u + 0u];
-        const i32 dPlus = NwbPhysicsLbvhClzDelta(i, ci, i + 1, itemCount, mortonSlot);
-        const i32 dMinus = NwbPhysicsLbvhClzDelta(i, ci, i - 1, itemCount, mortonSlot);
-        i32 d = -1;
-        if(dPlus - dMinus >= 0)
-            d = 1;
-        i32 deltaMin = dPlus;
-        if(d > 0)
-            deltaMin = dMinus;
-        i32 lMax = 2;
-        while(NwbPhysicsLbvhClzDelta(i, ci, i + lMax * d, itemCount, mortonSlot) > deltaMin)
-            lMax *= 2;
-
-        i32 l = 0;
-        for(i32 step = lMax / 2; step >= 1; step /= 2){
-            if(NwbPhysicsLbvhClzDelta(i, ci, i + (l + step) * d, itemCount, mortonSlot) > deltaMin)
-                l += step;
         }
-        const i32 j = i + l * d;
-        const i32 deltaNode = NwbPhysicsLbvhClzDelta(i, ci, j, itemCount, mortonSlot);
 
-        i32 s = 0;
-        i32 t = (l + 1) / 2;
-        while(t >= 1){
-            if((s + t) < l && NwbPhysicsLbvhClzDelta(i, ci, i + (s + t) * d, itemCount, mortonSlot) > deltaNode)
-                s += t;
-            if(t == 1)
-                break;
-            t = (t + 1) / 2;
-        }
-        const i32 gamma = i + s * d + Min(d, 0);
-        const i32 first = Min(i, j);
-        const i32 last = Max(i, j);
-        const u32 leafOffset = itemCount - 1u;
-        u32 leftChild = cast<u32>(gamma);
-        if(first == gamma)
-            leftChild = leafOffset + cast<u32>(gamma);
-        u32 rightChild = cast<u32>(gamma + 1);
-        if(last == (gamma + 1))
-            rightChild = leafOffset + cast<u32>(gamma + 1);
+        if(mode == s_GpuLbvhModeRefitAabbs){
+            if(tid >= itemCount || itemCount < 2u)
+                return;
 
-        GpuPhysicsLbvhNode internalNode;
-        internalNode.minLeft = VectorSingle(0.0f, 0.0f, 0.0f, AsFloat(leftChild));
-        internalNode.maxRight = VectorSingle(0.0f, 0.0f, 0.0f, AsFloat(rightChild));
-        lbvhNodeReadBuf[tid] = internalNode;
-        lbvhMetaBuf[tid * 2u + 1u] = 0u;
-        lbvhMetaBuf[leftChild * 2u + 0u] = tid;
-        lbvhMetaBuf[rightChild * 2u + 0u] = tid;
-        return;
-    }
+            RWStructuredBuffer<u32, Std430DataLayout> lbvhMetaBuf = g_NwbPhysicsUintBuffers[lbvhMetaSlot];
+            RWStructuredBuffer<GpuPhysicsLbvhNode, Std430DataLayout> lbvhNodeBuf = g_NwbPhysicsLbvhNodeBuffers[lbvhNodeSlot];
 
-    if(mode == s_GpuLbvhModeRefitAabbs){
-        if(tid >= itemCount || itemCount < 2u)
-            return;
-
-        RWStructuredBuffer<u32, Std430DataLayout> lbvhMetaBuf = g_NwbPhysicsUintBuffers[lbvhMetaSlot];
-        RWStructuredBuffer<GpuPhysicsLbvhNode, Std430DataLayout> lbvhNodeBuf = g_NwbPhysicsLbvhNodeBuffers[lbvhNodeSlot];
-
-        u32 cur = (itemCount - 1u) + tid;
-        const GpuPhysicsLbvhNode leafNode = lbvhNodeBuf[cur];
-        const VectorSingle leafMinRaw = leafNode.minLeft;
-        const VectorSingle leafMaxRaw = leafNode.maxRight;
-        VectorSingle curMin = VectorSingle(leafMinRaw.xyz, 0.0f);
-        VectorSingle curMax = VectorSingle(leafMaxRaw.xyz, 0.0f);
-        u32 parent = lbvhMetaBuf[cur * 2u + 0u];
-        b8 firstLevel = true;
-        while(parent != s_NullIndex){
-            if(!firstLevel)
+            u32 cur = (itemCount - 1u) + tid;
+            const GpuPhysicsLbvhNode leafNode = lbvhNodeBuf[cur];
+            const VectorSingle leafMinRaw = leafNode.minLeft;
+            const VectorSingle leafMaxRaw = leafNode.maxRight;
+            VectorSingle curMin = VectorSingle(leafMinRaw.xyz, 0.0f);
+            VectorSingle curMax = VectorSingle(leafMaxRaw.xyz, 0.0f);
+            u32 parent = lbvhMetaBuf[cur * 2u + 0u];
+            b8 firstLevel = true;
+            while(parent != s_NullIndex){
+                if(!firstLevel)
+                    DeviceMemoryBarrier();
+                firstLevel = false;
+                u32 prevVisits = 0u;
+                InterlockedAdd(lbvhMetaBuf[parent * 2u + 1u], 1u, prevVisits);
+                if(prevVisits == 0u)
+                    break;
                 DeviceMemoryBarrier();
-            firstLevel = false;
-            u32 prevVisits = 0u;
-            InterlockedAdd(lbvhMetaBuf[parent * 2u + 1u], 1u, prevVisits);
-            if(prevVisits == 0u)
-                break;
-            DeviceMemoryBarrier();
 
-            const GpuPhysicsLbvhNode pNode = lbvhNodeBuf[parent];
-            const u32 leftChild = AsUInt(pNode.minLeft.w);
-            const u32 rightChild = AsUInt(pNode.maxRight.w);
-            u32 sibling = leftChild;
-            if(cur == leftChild)
-                sibling = rightChild;
-            const GpuPhysicsLbvhNode sibNode = lbvhNodeBuf[sibling];
-            const VectorSingle sibMinRaw = sibNode.minLeft;
-            const VectorSingle sibMaxRaw = sibNode.maxRight;
+                const GpuPhysicsLbvhNode pNode = lbvhNodeBuf[parent];
+                const u32 leftChild = AsUInt(pNode.minLeft.w);
+                const u32 rightChild = AsUInt(pNode.maxRight.w);
+                u32 sibling = leftChild;
+                if(cur == leftChild)
+                    sibling = rightChild;
+                const GpuPhysicsLbvhNode sibNode = lbvhNodeBuf[sibling];
+                const VectorSingle sibMinRaw = sibNode.minLeft;
+                const VectorSingle sibMaxRaw = sibNode.maxRight;
 
-            curMin = Min(curMin, VectorSingle(sibMinRaw.xyz, 0.0f));
-            curMax = Max(curMax, VectorSingle(sibMaxRaw.xyz, 0.0f));
-            GpuPhysicsLbvhNode updatedNode;
-            updatedNode.minLeft = VectorSingle(curMin.xyz, AsFloat(leftChild));
-            updatedNode.maxRight = VectorSingle(curMax.xyz, AsFloat(rightChild));
-            lbvhNodeBuf[parent] = updatedNode;
+                curMin = Min(curMin, VectorSingle(sibMinRaw.xyz, 0.0f));
+                curMax = Max(curMax, VectorSingle(sibMaxRaw.xyz, 0.0f));
+                GpuPhysicsLbvhNode updatedNode;
+                updatedNode.minLeft = VectorSingle(curMin.xyz, AsFloat(leftChild));
+                updatedNode.maxRight = VectorSingle(curMax.xyz, AsFloat(rightChild));
+                lbvhNodeBuf[parent] = updatedNode;
 
-            cur = parent;
-            parent = lbvhMetaBuf[parent * 2u + 0u];
-        }
-        return;
-    }
-
-    if(mode == s_GpuLbvhModeQueryPairs){
-        const u32 totalShapes = AsUInt(g_NwbPhysicsPushConstants.gravitySpeculative.x);
-        const u32 surfacePairSlot = AsUInt(g_NwbPhysicsPushConstants.gravitySpeculative.y);
-        const u32 maxPairs = g_NwbPhysicsPushConstants.flags;
-        const b8 active = (tid < itemCount) && (totalShapes >= 2u);
-
-        u32 idxA = 0u;
-        VectorSingle minA = VectorSingle(0.0f);
-        VectorSingle maxA = VectorSingle(0.0f);
-        u32x4u metaA = u32x4u(0u, 0u, 0u, 0u);
-        u32x4u filterA = u32x4u(0u, 0u, 0u, 0u);
-
-        Array<u32, 64u> stack;
-        stack[0u] = 0u;
-        u32 sp = 0u;
-        if(active){
-            idxA = itemOffset + tid;
-            const VectorSingle aMinRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxA * 2u + 0u];
-            const VectorSingle aMaxRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxA * 2u + 1u];
-            minA = VectorSingle(aMinRaw.xyz, 0.0f);
-            maxA = VectorSingle(aMaxRaw.xyz, 0.0f);
-            const u32x4 metaARaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxA].bodyIndexTypeShape;
-            const u32x4 filterARaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxA].filterData;
-            metaA = u32x4u(metaARaw.x, metaARaw.y, metaARaw.z, metaARaw.w);
-            filterA = u32x4u(filterARaw.x, filterARaw.y, filterARaw.z, filterARaw.w);
-
-            const GpuPhysicsLbvhNode root = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][0u];
-            if(NwbPhysicsAabbOverlaps(minA, maxA, root.minLeft, root.maxRight)){
-                stack[sp] = 0u;
-                sp = sp + 1u;
+                cur = parent;
+                parent = lbvhMetaBuf[parent * 2u + 0u];
             }
+            return;
         }
 
-        const u32 leafStart = totalShapes - 1u;
-        b8 stackOverflow = false;
-        while(sp > 0u){
-            sp = sp - 1u;
-            const u32 nodeIdx = stack[sp];
-            const GpuPhysicsLbvhNode node = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][nodeIdx];
-            const Array<u32, 2u> childIndices(AsUInt(node.minLeft.w), AsUInt(node.maxRight.w));
-            [unroll] for(u32 ci = 0u; ci < 2u; ++ci){
-                const u32 childIdx = childIndices[ci];
-                const GpuPhysicsLbvhNode cNode = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][childIdx];
-                if(!NwbPhysicsAabbOverlaps(minA, maxA, cNode.minLeft, cNode.maxRight))
-                    continue;
-                if(childIdx >= leafStart){
-                    NwbPhysicsLbvhTestLeaf(idxA, AsUInt(cNode.minLeft.w), itemOffset, metaA, filterA, shapeSlot, pairSlot, surfacePairSlot, counterSlot, maxPairs, nonCollideSlot, nonCollideMask);
-                }
-                else if(sp < 64u){
-                    stack[sp] = childIdx;
+        if(mode == s_GpuLbvhModeQueryPairs){
+            const u32 totalShapes = AsUInt(push.gravitySpeculative.x);
+            const u32 surfacePairSlot = AsUInt(push.gravitySpeculative.y);
+            const u32 maxPairs = push.flags;
+            const b8 active = (tid < itemCount) && (totalShapes >= 2u);
+
+            u32 idxA = 0u;
+            VectorSingle minA = VectorSingle(0.0f);
+            VectorSingle maxA = VectorSingle(0.0f);
+            u32x4u metaA = u32x4u(0u, 0u, 0u, 0u);
+            u32x4u filterA = u32x4u(0u, 0u, 0u, 0u);
+
+            Array<u32, 64u> stack;
+            stack[0u] = 0u;
+            u32 sp = 0u;
+            if(active){
+                idxA = itemOffset + tid;
+                const VectorSingle aMinRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxA * 2u + 0u];
+                const VectorSingle aMaxRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxA * 2u + 1u];
+                minA = VectorSingle(aMinRaw.xyz, 0.0f);
+                maxA = VectorSingle(aMaxRaw.xyz, 0.0f);
+                const u32x4 metaARaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxA].bodyIndexTypeShape;
+                const u32x4 filterARaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxA].filterData;
+                metaA = u32x4u(metaARaw.x, metaARaw.y, metaARaw.z, metaARaw.w);
+                filterA = u32x4u(filterARaw.x, filterARaw.y, filterARaw.z, filterARaw.w);
+
+                const GpuPhysicsLbvhNode root = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][0u];
+                if(NwbPhysicsAabbOverlaps(minA, maxA, root.minLeft, root.maxRight)){
+                    stack[sp] = 0u;
                     sp = sp + 1u;
                 }
-                else{
-                    stackOverflow = true;
-                }
             }
-            if(stackOverflow)
-                break;
+
+            const u32 leafStart = totalShapes - 1u;
+            b8 stackOverflow = false;
+            while(sp > 0u){
+                sp = sp - 1u;
+                const u32 nodeIdx = stack[sp];
+                const GpuPhysicsLbvhNode node = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][nodeIdx];
+                const Array<u32, 2u> childIndices(AsUInt(node.minLeft.w), AsUInt(node.maxRight.w));
+                [unroll] for(u32 ci = 0u; ci < 2u; ++ci){
+                    const u32 childIdx = childIndices[ci];
+                    const GpuPhysicsLbvhNode cNode = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][childIdx];
+                    if(!NwbPhysicsAabbOverlaps(minA, maxA, cNode.minLeft, cNode.maxRight))
+                        continue;
+                    if(childIdx >= leafStart){
+                        NwbPhysicsLbvhTestLeaf(idxA, AsUInt(cNode.minLeft.w), itemOffset, metaA, filterA, shapeSlot, pairSlot, surfacePairSlot, counterSlot, maxPairs, nonCollideSlot, nonCollideMask);
+                    }
+                    else if(sp < 64u){
+                        stack[sp] = childIdx;
+                        sp = sp + 1u;
+                    }
+                    else{
+                        stackOverflow = true;
+                    }
+                }
+                if(stackOverflow)
+                    break;
+            }
+            if(stackOverflow){
+                RWStructuredBuffer<u32, Std430DataLayout> counterBuf = g_NwbPhysicsUintBuffers[counterSlot];
+                InterlockedOr(counterBuf[4u], 1u);
+            }
+            return;
         }
-        if(stackOverflow){
-            RWStructuredBuffer<u32, Std430DataLayout> counterBuf = g_NwbPhysicsUintBuffers[counterSlot];
-            InterlockedOr(counterBuf[4u], 1u);
-        }
-        return;
     }
 }
 

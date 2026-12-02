@@ -9,28 +9,24 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[push_constant]
-ConstantBuffer<SwShadowHeapPushConstants> g_NwbSwShadowPush;
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/gpu/sw_shadow_transparent_buildargs_cs")]
+class SwShadowTransparentBuildArgsPipeline{
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in SwShadowHeapPushConstants push){
+        if(dispatchThreadID.x != 0u || dispatchThreadID.y != 0u)
+            return;
 
+        RWStructuredBuffer<u32, Std430DataLayout> edgeCounter = NwbHeapShadowWritableUintBuffer(push.edgeCounterStorageSlot);
+        RWStructuredBuffer<u32, Std430DataLayout> indirectArgs = NwbHeapShadowWritableUintBuffer(push.indirectArgsStorageSlot);
 
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[shader("compute"), numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
-    if(dispatchThreadID.x != 0u || dispatchThreadID.y != 0u)
-        return;
-
-    RWStructuredBuffer<u32, Std430DataLayout> edgeCounter = NwbHeapShadowWritableUintBuffer(g_NwbSwShadowPush.edgeCounterStorageSlot);
-    RWStructuredBuffer<u32, Std430DataLayout> indirectArgs = NwbHeapShadowWritableUintBuffer(g_NwbSwShadowPush.indirectArgsStorageSlot);
-
-    const u32 groupSize = Max(g_NwbSwShadowPush.traceGroupSize, 1u);
-    const u32 count = Min(edgeCounter[s_ShaderSwShadowEdgeCounterAppend], g_NwbSwShadowPush.edgeCapacity);
-    const u32 groups = (count + groupSize - 1u) / groupSize;
-    indirectArgs[s_ShaderSwShadowIndirectArgsGroupCountX] = groups;
-    indirectArgs[s_ShaderSwShadowIndirectArgsGroupCountY] = 1u;
-    indirectArgs[s_ShaderSwShadowIndirectArgsGroupCountZ] = 1u;
-    edgeCounter[s_ShaderSwShadowEdgeCounterTrace] = count;
+        const u32 groupSize = Max(push.traceGroupSize, 1u);
+        const u32 count = Min(edgeCounter[s_ShaderSwShadowEdgeCounterAppend], push.edgeCapacity);
+        const u32 groups = (count + groupSize - 1u) / groupSize;
+        indirectArgs[s_ShaderSwShadowIndirectArgsGroupCountX] = groups;
+        indirectArgs[s_ShaderSwShadowIndirectArgsGroupCountY] = 1u;
+        indirectArgs[s_ShaderSwShadowIndirectArgsGroupCountZ] = 1u;
+        edgeCounter[s_ShaderSwShadowEdgeCounterTrace] = count;
+    }
 }
 
 

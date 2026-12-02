@@ -16,7 +16,7 @@
 
 
 #ifndef NWB_SHADOW_RESOLVE_COMPILED_STAGE
-#error "NWB_SHADOW_RESOLVE_COMPILED_STAGE must select a resolve stage."
+#define NWB_SHADOW_RESOLVE_COMPILED_STAGE 1
 #endif
 #if NWB_SHADOW_RESOLVE_COMPILED_STAGE != 1 && NWB_SHADOW_RESOLVE_COMPILED_STAGE != 2
 #error "NWB_SHADOW_RESOLVE_COMPILED_STAGE must select the wavelet or upsample stage."
@@ -31,9 +31,6 @@
 #error "Combined visibility is an upsample-only stage."
 #endif
 #endif
-
-[push_constant]
-ConstantBuffer<ShadowResolvePushConstants> g_NwbShadowResolvePushConstants;
 
 #if NWB_SHADOW_RESOLVE_COMPILED_STAGE == 1
 [groupshared] Array<f16x4, s_ShaderShadowResolveTileTexels> g_NwbShadowResolveTileVis;
@@ -60,16 +57,16 @@ const f32 s_ShadowResolveSigmaLumEps = s_ShadowResolveSigmaEpsBase * s_ShadowRes
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-RWTexture2DArray<f32x4> NwbShadowResolveOutput(){
-    return NwbHeapStorageImage2DArrayFloat4(g_NwbShadowResolvePushConstants.outputStorageSlot);
+RWTexture2DArray<f32x4> NwbShadowResolveOutput(in ShadowResolvePushConstants push){
+    return NwbHeapStorageImage2DArrayFloat4(push.outputStorageSlot);
 }
 
-RWTexture2DArray<f32x4> NwbShadowResolveVisibility(){
-    return NwbHeapStorageImage2DArrayFloat4(g_NwbShadowResolvePushConstants.visibilityStorageSlot);
+RWTexture2DArray<f32x4> NwbShadowResolveVisibility(in ShadowResolvePushConstants push){
+    return NwbHeapStorageImage2DArrayFloat4(push.visibilityStorageSlot);
 }
 
-VectorHalf NwbShadowResolveGeomAtHalf(in i32x2u halfTexel){
-    const VectorSingle sampled = VectorSingle(NwbHeapSampledImage2D(g_NwbShadowResolvePushConstants.geometrySlot).Load(i32x3u(halfTexel.x, halfTexel.y, 0)));
+VectorHalf NwbShadowResolveGeomAtHalf(in ShadowResolvePushConstants push, in i32x2u halfTexel){
+    const VectorSingle sampled = VectorSingle(NwbHeapSampledImage2D(push.geometrySlot).Load(i32x3u(halfTexel.x, halfTexel.y, 0)));
     return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), cast<f16>(sampled.w));
 }
 
@@ -110,10 +107,10 @@ f16 NwbShadowResolveValueWeightPrecomputed(in f16 centerLuma, in VectorHalf tapV
 }
 #endif
 
-VectorHalf NwbShadowResolveLoadInput(in i32x2u tap, in u32 slot){
-    const VectorSingle s = VectorSingle(NwbHeapSampledImage2DArray(g_NwbShadowResolvePushConstants.inputColorSlot).Load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
+VectorHalf NwbShadowResolveLoadInput(in ShadowResolvePushConstants push, in i32x2u tap, in u32 slot){
+    const VectorSingle s = VectorSingle(NwbHeapSampledImage2DArray(push.inputColorSlot).Load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
 #if NWB_SHADOW_RESOLVE_CHANNELS == 4
-    const f16 opaque = cast<f16>(NwbHeapSampledImage2DArray(g_NwbShadowResolvePushConstants.opaqueInputColorSlot).Load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)).x);
+    const f16 opaque = cast<f16>(NwbHeapSampledImage2DArray(push.opaqueInputColorSlot).Load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)).x);
     return VectorHalf(opaque, cast<f16>(s.x), cast<f16>(s.y), cast<f16>(s.z));
 #elif NWB_SHADOW_RESOLVE_CHANNELS == 3
     return VectorHalf(cast<f16>(s.x), cast<f16>(s.y), cast<f16>(s.z), 1.0h);
@@ -133,9 +130,9 @@ f32x4 NwbShadowResolveStore(in VectorSingle v){
 #endif
 }
 
-f32 NwbShadowResolveCenterSigmaLum(in i32x2u texel, in u32 slot, in i32 hw, in i32 hh, in u32 momentsValid){
+f32 NwbShadowResolveCenterSigmaLum(in ShadowResolvePushConstants push, in i32x2u texel, in u32 slot, in i32 hw, in i32 hh, in u32 momentsValid){
     if(momentsValid != 0u){
-        const VectorSingle momentSample = VectorSingle(NwbHeapSampledImage2DArray(g_NwbShadowResolvePushConstants.momentsSlot).Load(i32x4u(texel.x, texel.y, cast<i32>(slot), 0)));
+        const VectorSingle momentSample = VectorSingle(NwbHeapSampledImage2DArray(push.momentsSlot).Load(i32x4u(texel.x, texel.y, cast<i32>(slot), 0)));
         const VectorSingle mom = VectorSingle(
             cast<f32>(cast<f16>(momentSample.x)),
             cast<f32>(cast<f16>(momentSample.y)),
@@ -150,11 +147,11 @@ f32 NwbShadowResolveCenterSigmaLum(in i32x2u texel, in u32 slot, in i32 hw, in i
     f16 mean = 0.0h;
     f16 mean2 = 0.0h;
     i32 cnt = 0;
-    const Texture2DArray<f32x4> inputColorImage = NwbHeapSampledImage2DArray(g_NwbShadowResolvePushConstants.inputColorSlot);
+    const Texture2DArray<f32x4> inputColorImage = NwbHeapSampledImage2DArray(push.inputColorSlot);
     [unroll] for(i32 dy = -1; dy <= 1; ++dy){
         [unroll] for(i32 dx = -1; dx <= 1; ++dx){
             const i32x2u t = i32x2u(Clamp(texel.x + dx, 0, hw - 1), Clamp(texel.y + dy, 0, hh - 1));
-            if(NwbShadowResolveGeomAtHalf(t).w <= s_ShadowGeometryValidThreshold)
+            if(NwbShadowResolveGeomAtHalf(push, t).w <= s_ShadowGeometryValidThreshold)
                 continue;
             const VectorSingle sColor = VectorSingle(inputColorImage.Load(i32x4u(t.x, t.y, cast<i32>(slot), 0)));
 #if NWB_SHADOW_RESOLVE_CHANNELS == 3

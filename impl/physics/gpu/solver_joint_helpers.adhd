@@ -119,8 +119,8 @@ void NwbPhysicsEvaluatePathClosestPoint(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbPhysicsClearJointAuxWarmStart(in u32 jointIdx, in u32 jointSlot){
-    const u32 auxSlot = AsUInt(g_NwbPhysicsPushConstants.gravitySpeculative.w);
+void NwbPhysicsClearJointAuxWarmStart(in u32 jointIdx, in u32 jointSlot, in GpuPhysicsPushConstants push){
+    const u32 auxSlot = AsUInt(push.gravitySpeculative.w);
     if(auxSlot == s_NullIndex)
         return;
     const GpuPhysicsJointConstraint jc = g_NwbPhysicsJointConstraintBuffers[jointSlot][jointIdx];
@@ -175,7 +175,7 @@ void NwbPhysicsLoadInitialIslandJointsToLds(
     }
 }
 
-void NwbPhysicsClearIslandJointWarmStartLds(in u32 tid, in u32 jointOffset, in u32 jointCount, in u32 jointSlot, in b8 hasJointAux){
+void NwbPhysicsClearIslandJointWarmStartLds(in u32 tid, in u32 jointOffset, in u32 jointCount, in u32 jointSlot, in b8 hasJointAux, in GpuPhysicsPushConstants push){
     for(u32 k = tid; k < jointCount; k += s_GpuIslandWorkgroupSize){
         const VectorSingle prevLin = g_NwbPhysicsLdsJointLinImp[k];
         const VectorSingle prevAng = g_NwbPhysicsLdsJointAngImp[k];
@@ -183,7 +183,7 @@ void NwbPhysicsClearIslandJointWarmStartLds(in u32 tid, in u32 jointOffset, in u
         g_NwbPhysicsLdsJointAngImp[k] = VectorSingle(0.0f, 0.0f, 0.0f, prevAng.w);
         g_NwbPhysicsLdsJointLimImp[k] = VectorSingle(0.0f);
         if(hasJointAux)
-            NwbPhysicsClearJointAuxWarmStart(jointOffset + k, jointSlot);
+            NwbPhysicsClearJointAuxWarmStart(jointOffset + k, jointSlot, push);
     }
 }
 #endif
@@ -218,7 +218,8 @@ void NwbPhysicsRefreshResidentJoint(
     in u32 bodySimSlot,
     in u32 bodyStateSlot,
     in u32 jointSlot,
-    in u32 metaSlot
+    in u32 metaSlot,
+    in GpuPhysicsPushConstants push
 ){
     if(metaSlot == s_NullIndex)
         return;
@@ -291,7 +292,7 @@ void NwbPhysicsRefreshResidentJoint(
         jointBuf[jointIdx].localAxisBUpperLimit = VectorSingle((comB - VectorSingle(m3.xyz, 0.0f)).xyz, prevLocalB.w);
     }
 
-    const u32 auxSlot = AsUInt(g_NwbPhysicsPushConstants.gravitySpeculative.w);
+    const u32 auxSlot = AsUInt(push.gravitySpeculative.w);
     if((jFlags & s_GpuJointFlagHasAux) != 0u && auxSlot != s_NullIndex){
         const u32 auxOff = AsUInt(jc.projectionParams.z);
         RWStructuredBuffer<f32x4, Std430DataLayout> auxBuf = g_NwbPhysicsFloat4Buffers[auxSlot];
@@ -382,7 +383,8 @@ void NwbPhysicsWarmStartSingleJoint(
     in u32 bodySimSlot,
     in u32 bodyStateSlot,
     in u32 jointSlot,
-    in u32 flags
+    in u32 flags,
+    in GpuPhysicsPushConstants push
 ){
     RWStructuredBuffer<GpuPhysicsJointConstraint, Std430DataLayout> jointBuf = g_NwbPhysicsJointConstraintBuffers[jointSlot];
     const GpuPhysicsJointConstraint jc = jointBuf[jointIdx];
@@ -405,7 +407,7 @@ void NwbPhysicsWarmStartSingleJoint(
         jointBuf[jointIdx].angularImpulse = VectorSingle(0.0f, 0.0f, 0.0f, prevAng.w);
         jointBuf[jointIdx].limitImpulses = VectorSingle(0.0f);
 #endif
-        NwbPhysicsClearJointAuxWarmStart(jointIdx, jointSlot);
+        NwbPhysicsClearJointAuxWarmStart(jointIdx, jointSlot, push);
         return;
     }
 
@@ -419,7 +421,7 @@ void NwbPhysicsWarmStartSingleJoint(
     u32 auxSlot = s_NullIndex;
     u32 auxOff = 0u;
     if(hasAux){
-        auxSlot = AsUInt(g_NwbPhysicsPushConstants.gravitySpeculative.w);
+        auxSlot = AsUInt(push.gravitySpeculative.w);
         auxOff = AsUInt(jc.projectionParams.z);
     }
 
@@ -754,7 +756,8 @@ void NwbPhysicsSolveSingleJoint(
     in u32 bodySimSlot,
     in u32 bodyStateSlot,
     in u32 jointSlot,
-    in f32 h
+    in f32 h,
+    in GpuPhysicsPushConstants push
 ){
     const f32 maxBias = 10.0f;
 
@@ -776,7 +779,7 @@ void NwbPhysicsSolveSingleJoint(
     u32 auxSlot = s_NullIndex;
     u32 auxOff = 0u;
     if(hasAux){
-        auxSlot = AsUInt(g_NwbPhysicsPushConstants.gravitySpeculative.w);
+        auxSlot = AsUInt(push.gravitySpeculative.w);
         auxOff = AsUInt(jc.projectionParams.z);
     }
     if(jType == s_ShaderPhysicsJointTypeMotor && (!enableMotor || !useBias || h <= 0.0f))
@@ -838,8 +841,8 @@ void NwbPhysicsSolveSingleJoint(
     b8 writeAng = false;
     b8 writeLim = false;
     f32 restThresh = s_RestitutionThreshold;
-    if(g_NwbPhysicsPushConstants.linearSlop >= 0.0f)
-        restThresh = g_NwbPhysicsPushConstants.linearSlop;
+    if(push.linearSlop >= 0.0f)
+        restThresh = push.linearSlop;
     const b8 zeroDeltaRotB = Dot(deltaRotB.xyz, deltaRotB.xyz) <= 1.0e-12f;
     b8 cachedSphAxes = false;
     VectorSingle cachedSphAxisA = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
@@ -2090,7 +2093,8 @@ b8 NwbPhysicsProjectSingleJoint(
     in u32 jointIdx,
     in u32 bodySimSlot,
     in u32 bodyStateSlot,
-    in u32 jointSlot
+    in u32 jointSlot,
+    in GpuPhysicsPushConstants push
 ){
     const GpuPhysicsJointConstraint jc = g_NwbPhysicsJointConstraintBuffers[jointSlot][jointIdx];
     const u32x4 indicesTypeFlags = jc.indicesTypeFlags;
@@ -2108,7 +2112,7 @@ b8 NwbPhysicsProjectSingleJoint(
     u32 auxSlot = s_NullIndex;
     u32 auxOff = 0u;
     if(hasAux){
-        auxSlot = AsUInt(g_NwbPhysicsPushConstants.gravitySpeculative.w);
+        auxSlot = AsUInt(push.gravitySpeculative.w);
         auxOff = AsUInt(jc.projectionParams.z);
     }
 

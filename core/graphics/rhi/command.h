@@ -519,6 +519,12 @@ struct DispatchIndirectArguments{
     u32 groupsZ = 1;
 };
 
+struct DispatchMeshIndirectArguments{
+    u32 groupsX = 1;
+    u32 groupsY = 1;
+    u32 groupsZ = 1;
+};
+
 struct MeshletState{
     MeshletPipeline* pipeline = nullptr;
     Framebuffer* framebuffer = nullptr;

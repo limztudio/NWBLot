@@ -5,7 +5,8 @@
 NWB_ADHD_EXPORT_BUILTIN_FIELD("RayDesc", "Origin",    "f32x3u", "", "")
 NWB_ADHD_EXPORT_BUILTIN_FIELD("RayDesc", "TMin",      "f32",    "", "")
 NWB_ADHD_EXPORT_BUILTIN_FIELD("RayDesc", "Direction", "f32x3u", "", "")
-NWB_ADHD_EXPORT_BUILTIN_FIELD("RayDesc", "TMax",      "f32",    "", "")
+NWB_ADHD_EXPORT_BUILTIN_FIELD("RayDesc",                                "TMax",         "f32",    "", "")
+NWB_ADHD_EXPORT_BUILTIN_FIELD("BuiltInTriangleIntersectionAttributes",  "barycentrics", "f32x2u", "", "")
 
 NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("ByteAddressBuffer",   "Load",          "u32",    false, false)
 NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD("ByteAddressBuffer",   "Load2",         "u32x2u", false, false)

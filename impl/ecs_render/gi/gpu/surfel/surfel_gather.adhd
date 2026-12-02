@@ -9,10 +9,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbSurfelGather(in VectorSingle worldPosition, in VectorSingle normal, mut VectorHalf outIrradiance, mut f16 outCoverage){
-    const StructuredBuffer<NwbSurfel, Std430DataLayout> pool = g_NwbHeapSurfelReadOnlyPools[g_NwbSurfelHeapPushConstants.poolHeapSlot];
-    const StructuredBuffer<u32, Std430DataLayout> cellHead = g_NwbHeapSurfelReadOnlyUintBuffers[g_NwbSurfelHeapPushConstants.cellHeadHeapSlot];
-    const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = g_NwbHeapSurfelConstantBuffers[g_NwbSurfelHeapPushConstants.constantsHeapSlot];
+b8 NwbSurfelGather(in SurfelHeapPushConstants push, in VectorSingle worldPosition, in VectorSingle normal, mut VectorHalf outIrradiance, mut f16 outCoverage){
+    const StructuredBuffer<NwbSurfel, Std430DataLayout> pool = g_NwbHeapSurfelReadOnlyPools[push.poolHeapSlot];
+    const StructuredBuffer<u32, Std430DataLayout> cellHead = g_NwbHeapSurfelReadOnlyUintBuffers[push.cellHeadHeapSlot];
+    const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = g_NwbHeapSurfelConstantBuffers[push.constantsHeapSlot];
     return NwbSurfelGatherField<false>(pool, cellHead, constants, worldPosition, normal, 0u, outIrradiance, outCoverage);
 }
 

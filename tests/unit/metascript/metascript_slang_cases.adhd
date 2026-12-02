@@ -1115,5 +1115,74 @@ void VerifyAdhdCompiler_SeamlessWave5(){
 NWB_ADHD_GTEST(AdhdCompiler, SeamlessWave5, VerifyAdhdCompiler_SeamlessWave5)
 
 
+void VerifyAdhdCompiler_HighLeverageGaps(){
+    AdhdTestArena arena;
+    HeapStorageVector<GlobalString> emptyDirs(arena.arena);
+
+    const StringView source = "class HlPipeState{\r\n    public GpuSpan<u32> dst;\r\n    public u32 bias = 0u;\r\n}\r\nclass HlCpuState{\r\n    public Vector<u32> dst;\r\n    public u32 bias = 0u;\r\n}\r\nclass HlVertOut{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n}\r\nclass HlMeshPrim{\r\n    [semantic(\"SV_PrimitiveID\")] public u32 primId = 0u;\r\n}\r\nclass HlRayPayload{\r\n    public f32x4 color = f32x4(0.0f);\r\n}\r\nclass HlCallableData{\r\n    public f32 weight = 1.0f;\r\n}\r\nvoid FreeSpanHelper(in u32 idx, mut GpuSpan<u32> outSpan, in u32 val){\r\n    outSpan[idx] = outSpan[idx] + val + idx;\r\n}\r\n[gpu_pipeline, shader_name(\"impl/hl/comp\")]\r\nclass HlComputePipe{\r\n    private void applyState(in u32 idx, mut HlPipeState st, in u32 factor){\r\n        st.dst[idx] = idx * factor + st.bias;\r\n        FreeSpanHelper(idx, st.dst, st.bias);\r\n    }\r\n    [numthreads(8, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut HlPipeState st, in u32 factor){\r\n        if(tid.x >= st.dst.size()){ return; }\r\n        this.applyState(tid.x, st, factor);\r\n    }\r\n}\r\n[gpu_pipeline, shader_name(\"impl/hl/mesh_ind\")]\r\nclass HlMeshIndirectPipe{\r\n    [outputtopology(\"triangle\"), numthreads(1, 1, 1)]\r\n    public void mesh(in f32 scale, out OutputVertices<HlVertOut, 3u> verts, out OutputIndices<u32x3u, 1u> tris, out OutputPrimitives<HlMeshPrim, 1u> prims){\r\n        SetMeshOutputCounts(3u, 1u);\r\n        verts[0u].svPos = f32x4(scale, 0.0f, 0.0f, 1.0f);\r\n        tris[0u] = u32x3u(0u, 1u, 2u);\r\n        prims[0u].primId = 0u;\r\n    }\r\n    public f32x4 fragment(in HlVertOut v){ return v.svPos; }\r\n}\r\n[gpu_pipeline, shader_define(\"RT\", \"fast\", \"hq\"), shader_name(\"impl/hl/rt\")]\r\nclass HlRayTracingPipe{\r\n    public void raygeneration(in GpuAccelStruct tlas, mut GpuRWTexture2D<f32x4> outImg){\r\n        HlRayPayload payload;\r\n        outImg[u32x2u(0u, 0u)] = payload.color;\r\n    }\r\n    public void miss(mut HlRayPayload payload){\r\n        payload.color = f32x4(0.1f, 0.2f, 0.3f, 1.0f);\r\n    }\r\n    public void closesthit(mut HlRayPayload payload, in BuiltInTriangleIntersectionAttributes attr){\r\n        payload.color = f32x4(attr.barycentrics.x, attr.barycentrics.y, 0.0f, 1.0f);\r\n    }\r\n    public void anyhit(mut HlRayPayload payload, in BuiltInTriangleIntersectionAttributes attr){}\r\n    public void intersection(){}\r\n    public void callable(mut HlCallableData data){ data.weight = data.weight * 2.0f; }\r\n}\r\nclass MockCmdHl{\r\n    public void bindKernel(in Name id, in StringView v){}\r\n    public void bindMeshletPipeline(in Name asId, in Name ms, in Name fs, in StringView v){}\r\n    public void bindRayTracingPipeline(in Name rgen, in Name miss, in Name chit, in Name ahit, in Name isect, in Name callId, in StringView v){}\r\n    public void declareKernelResources<B>(in B b){}\r\n    public void setPushConstants<P>(in P p){}\r\n    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n    public void dispatchMeshIndirect(in u32 buf, in u32 off, in u32 dc){}\r\n    public void dispatchRays(in u32 w, in u32 h, in u32 d){}\r\n}\r\nclass HlHostRunner{\r\n    private u32 m_gain = 3u;\r\n    private GpuDualSpan<u32> m_dual;\r\n    private GpuSpan<u32> m_rawGpu;\r\n    public void setBuffers(in GpuDualSpan<u32> dual, mut GpuSpan<u32> rawGpu){\r\n        this.m_dual = dual;\r\n        this.m_rawGpu = rawGpu;\r\n    }\r\n    public void runThreshold(mut MockCmdHl cmd, in u32 startIdx, in u32 endIdx, in u32 stride, in u64 threshold){\r\n        [cpu_threshold(threshold, parallel)]\r\n        gpu_for(cmd, u32 i = startIdx; i < endIdx; i += stride){\r\n            this.m_dual[i] = i * this.m_gain + 1u;\r\n        }\r\n        gpu_for(cmd, u32 i = 2u; i < endIdx; i += 2u){\r\n            this.m_rawGpu[i] = i + this.m_gain;\r\n        }\r\n    }\r\n}\r\nvoid HostLaunchHighLeverage(\r\n    mut MockCmdHl cmd,\r\n    mut HlCpuState cpuState,\r\n    in GpuAccelStruct tlas,\r\n    mut GpuRWTexture2D<f32x4> rtOut\r\n){\r\n    GpuRunCpu(HlComputePipe, 1u, 1u, 1u, cpuState, 5u);\r\n    GpuRunCpuParallel(HlComputePipe, 1u, 1u, 1u, cpuState, 5u);\r\n    GpuDispatchMeshIndirect(cmd, HlMeshIndirectPipe, 99u, 16u, 3u, 1.5f);\r\n    GpuDispatchRays(cmd, HlRayTracingPipe, 64u, 32u, 1u, tlas, rtOut);\r\n    GpuDispatchRaysVariant(cmd, HlRayTracingPipe, \"RT=hq\", 32u, 16u, 1u, tlas, rtOut);\r\n}\r\n";
+
+    CompilerOptions opts;
+    opts.source = source;
+    opts.virtualFilePath = "impl/hl/features.adhd";
+    CompileResult res(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
+
+    const StringView slang = GeneratedSlangView(res);
+    const StringView hdr = GeneratedHeaderView(res);
+    const StringView src = GeneratedSourceView(res);
+
+    EXPECT_NE(hdr.find("static constexpr ::b8 s_SupportsCpuRun = true;"), usize.max);
+    EXPECT_NE(hdr.find("static constexpr ::b8 s_HasRayGenerationStage = true;"), usize.max);
+    EXPECT_NE(hdr.find("static constexpr ::b8 s_HasMissStage = true;"), usize.max);
+    EXPECT_NE(hdr.find("static constexpr ::b8 s_HasClosestHitStage = true;"), usize.max);
+    EXPECT_NE(hdr.find("static constexpr ::b8 s_HasAnyHitStage = true;"), usize.max);
+    EXPECT_NE(hdr.find("static constexpr ::b8 s_HasIntersectionStage = true;"), usize.max);
+    EXPECT_NE(hdr.find("static constexpr ::b8 s_HasCallableStage = true;"), usize.max);
+    EXPECT_NE(hdr.find("__adhd_cpu_helper_0_"), usize.max);
+    EXPECT_NE(hdr.find("__adhd_cpu_helper_1_"), usize.max);
+    EXPECT_NE(hdr.find("static void DispatchMeshIndirect("), usize.max);
+    EXPECT_NE(hdr.find("static void DispatchRays("), usize.max);
+    EXPECT_NE(hdr.find("static void DispatchRaysVariant("), usize.max);
+    EXPECT_NE(hdr.find("static void RunCpu("), usize.max);
+    EXPECT_NE(hdr.find("static void RunCpuWith("), usize.max);
+    EXPECT_NE(src.find("__adhd_gf_start_0"), usize.max);
+    EXPECT_NE(src.find("__adhd_gf_step_0"), usize.max);
+    EXPECT_NE(src.find("__adhd_gf_cnt_0"), usize.max);
+    EXPECT_NE(src.find("__adhd_gf_total"), usize.max);
+    EXPECT_NE(src.find("GpuKernel::RunCpuWith("), usize.max);
+    EXPECT_NE(src.find(").cpu"), usize.max);
+    EXPECT_NE(src.find(").gpu"), usize.max);
+    EXPECT_NE(src.find("HlComputePipe::RunCpu("), usize.max);
+    EXPECT_NE(src.find("HlComputePipe::RunCpuWith("), usize.max);
+    EXPECT_NE(src.find("HlMeshIndirectPipe::DispatchMeshIndirect("), usize.max);
+    EXPECT_NE(src.find("HlRayTracingPipe::DispatchRays("), usize.max);
+    EXPECT_NE(src.find("HlRayTracingPipe::DispatchRaysVariant("), usize.max);
+    EXPECT_NE(slang.find("[shader(\"raygeneration\")]"), usize.max);
+    EXPECT_NE(slang.find("[shader(\"miss\")]"), usize.max);
+    EXPECT_NE(slang.find("[shader(\"closesthit\")]"), usize.max);
+    EXPECT_NE(slang.find("BuiltInTriangleIntersectionAttributes"), usize.max);
+
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "[gpu_pipeline]\r\nclass BadCompCpuPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuSpan<u32> outBuf){\r\n        [groupshared] u32 sh;\r\n        sh = 1u;\r\n        GroupMemoryBarrierWithGroupSync();\r\n        outBuf[tid.x] = sh;\r\n    }\r\n}\r\nvoid RunBad(mut Span<u32> s){ GpuRunCpu(BadCompCpuPipe, 1u, 1u, 1u, s); }\r\n",
+        "impl/hl/bad_comp_cpu.adhd",
+        emptyDirs,
+        emptyDirs,
+        "cannot run on CPU"
+    );
+
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class MockCmdBad{\r\n    public void bindKernel(in Name id, in StringView v){}\r\n    public void declareKernelResources<B>(in B b){}\r\n    public void setPushConstants<P>(in P p){}\r\n    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n}\r\nvoid RunBadThreshold(mut MockCmdBad cmd, mut GpuSpan<u32> buf){\r\n    [cpu_threshold(16u)]\r\n    gpu_for(cmd, u32 i = 0u; i < 8u; ++i){\r\n        buf[i] = i;\r\n    }\r\n}\r\n",
+        "impl/hl/bad_threshold_span.adhd",
+        emptyDirs,
+        emptyDirs,
+        "requires all captured GPU buffers to use 'GpuDualSpan<T>'"
+    );
+}
+
+NWB_ADHD_GTEST(AdhdCompiler, HighLeverageGaps, VerifyAdhdCompiler_HighLeverageGaps)
+
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

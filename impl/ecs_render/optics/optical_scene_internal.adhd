@@ -4,6 +4,7 @@
 
 #include <impl/ecs_render/raytrace/gpu/optical_scene_constants.adhd>
 #include <impl/ecs_render/raytrace/gpu/optical_bounds_finalize_constants.adhd>
+#include <impl/ecs_render/raytrace/gpu/optical_bounds_finalize_cs.adhd>
 #include <impl/ecs_render/optics/types.adhd>
 #include <impl/ecs_render/optics/graph_types.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
@@ -17,7 +18,7 @@ static_assert(OpticalBoundaryMode::Unspecified == s_ShaderRtOpticalBoundaryUnspe
 static_assert(OpticalBoundaryMode::ClosedNested == s_ShaderRtOpticalBoundaryClosedNested);
 static_assert(OpticalBoundaryMode::ClosedPriority == s_ShaderRtOpticalBoundaryClosedPriority);
 
-static_assert(size_of<OpticalBoundsFinalizePushConstants>() == s_ShaderOpticalBoundsFinalizePushBytes);
+static_assert(GpuParamsByteSize(OpticalBoundsFinalizePipeline) == s_ShaderOpticalBoundsFinalizePushBytes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -83,7 +84,7 @@ class OpticalBoundsFinalizeTask{
             cast<u32>(resources.inputs.size()),
             resources.staticBoundsComplete
         );
-        commandList.setPushConstants(push);
+        commandList.setPushConstants(GpuPackParams(OpticalBoundsFinalizePipeline, push));
         {
             GpuTimingMeasure timing(resources.graphics.gpuTiming(), s_TimingScopeOpticalBoundsFinalize, resources.graphics.getDevice(), commandList);
 

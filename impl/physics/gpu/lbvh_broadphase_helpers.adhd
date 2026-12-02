@@ -1,0 +1,128 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbPhysicsClz32(in u32 x){
+    if(x == 0u)
+        return 32u;
+    return 31u - FloorLog2(x);
+}
+
+u32 NwbPhysicsExpandBits10(in u32 vIn){
+    u32 v = vIn;
+    v = (v | (v << 16u)) & 0x030000ffu;
+    v = (v | (v << 8u)) & 0x0300f00fu;
+    v = (v | (v << 4u)) & 0x030c30c3u;
+    v = (v | (v << 2u)) & 0x09249249u;
+    return v;
+}
+
+u32 NwbPhysicsMorton3D(in VectorSingle p){
+    const VectorSingle q = Clamp(VectorSingle(p.xyz, 0.0f), VectorSingle(0.0f), VectorSingle(1.0f));
+    const u32 ux = cast<u32>(Min(q.x * 1024.0f, 1023.0f));
+    const u32 uy = cast<u32>(Min(q.y * 1024.0f, 1023.0f));
+    const u32 uz = cast<u32>(Min(q.z * 1024.0f, 1023.0f));
+    return (NwbPhysicsExpandBits10(ux) << 2u) | (NwbPhysicsExpandBits10(uy) << 1u) | NwbPhysicsExpandBits10(uz);
+}
+
+i32 NwbPhysicsLbvhClzDelta(in i32 i, in u32 ci, in i32 j, in u32 n, in u32 mortonSlot){
+    if(j < 0 || j >= cast<i32>(n))
+        return -1;
+    const u32 cj = g_NwbPhysicsUintBuffers[mortonSlot][cast<u32>(j) * 2u + 0u];
+    if(ci == cj)
+        return cast<i32>(32u + NwbPhysicsClz32(cast<u32>(i) ^ cast<u32>(j)));
+    return cast<i32>(NwbPhysicsClz32(ci ^ cj));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbPhysicsFloatToOrderedUint(in f32 f){
+    const u32 u = AsUInt(f);
+    if((u & 0x80000000u) != 0u)
+        return ~u;
+    return u | 0x80000000u;
+}
+
+f32 NwbPhysicsOrderedUintToFloat(in u32 o){
+    u32 u = ~o;
+    if((o & 0x80000000u) != 0u)
+        u = o & 0x7fffffffu;
+    return AsFloat(u);
+}
+
+[groupshared] Array<u32, s_GpuLbvhLocalSortSize> s_LbvhSortMorton;
+[groupshared] Array<u32, s_GpuLbvhLocalSortSize> s_LbvhSortShape;
+[groupshared] Array<u32, 256u> s_RadixHist;
+[groupshared] Array<u32, 1024u> s_RadixLocalHist;
+[groupshared] Array<u32, 256u> s_RadixAux;
+[groupshared] Array<u32, 3u> s_BoundsMin;
+[groupshared] Array<u32, 3u> s_BoundsMax;
+
+void NwbPhysicsLbvhGroupPrefixScan64(in u32 localTid, in u32 val){
+    s_RadixAux[localTid] = val;
+    GroupMemoryBarrierWithGroupSync();
+    u32 scanVal = val;
+    for(u32 offset = 1u; offset < 64u; offset <<= 1u){
+        u32 addVal = 0u;
+        if(localTid >= offset)
+            addVal = s_RadixAux[localTid - offset];
+        GroupMemoryBarrierWithGroupSync();
+        scanVal += addVal;
+        s_RadixAux[localTid] = scanVal;
+        GroupMemoryBarrierWithGroupSync();
+    }
+}
+
+void NwbPhysicsLbvhLocalBitonicStep(
+    in u32 localTid,
+    in u32 blockBase,
+    in u32 halfLocal,
+    in u32 k,
+    in u32 j
+){
+    for(u32 p = localTid; p < halfLocal; p += s_GpuWorkgroupSize){
+        const u32 mask = j - 1u;
+        const u32 i0 = ((p & ~mask) << 1u) | (p & mask);
+        const u32 i1 = i0 + j;
+        const b8 ascending = (((blockBase + i0) & k) == 0u);
+        const u32 m0 = s_LbvhSortMorton[i0];
+        const u32 s0 = s_LbvhSortShape[i0];
+        const u32 m1 = s_LbvhSortMorton[i1];
+        const u32 s1 = s_LbvhSortShape[i1];
+        const b8 greater = (m0 > m1) || (m0 == m1 && s0 > s1);
+        if(greater == ascending){
+            s_LbvhSortMorton[i0] = m1;
+            s_LbvhSortShape[i0] = s1;
+            s_LbvhSortMorton[i1] = m0;
+            s_LbvhSortShape[i1] = s0;
+        }
+    }
+    GroupMemoryBarrierWithGroupSync();
+}
+
+void NwbPhysicsLbvhTestLeaf(
+    in u32 idxA,
+    in u32 idxB,
+    in u32 itemOffset,
+    in u32x4u metaA,
+    in u32x4u filterA,
+    in u32 shapeSlot,
+    in u32 pairSlot,
+    in u32 surfacePairSlot,
+    in u32 counterSlot,
+    in u32 maxPairs,
+    in u32 nonCollideSlot,
+    in u32 nonCollideMask
+){
+    if(idxB == idxA)
+        return;
+    if(idxB >= itemOffset && idxB <= idxA)
+        return;
+    const u32x4 metaBRaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].bodyIndexTypeShape;
+    const u32x4 filterBRaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].filterData;
+    const u32x4u metaB = u32x4u(metaBRaw.x, metaBRaw.y, metaBRaw.z, metaBRaw.w);
+    const u32x4u filterB = u32x4u(filterBRaw.x, filterBRaw.y, filterBRaw.z, filterBRaw.w);
+    NwbPhysicsTryEmitBroadphasePair(idxA, metaA, filterA, idxB, metaB, filterB, nonCollideSlot, nonCollideMask, pairSlot, surfacePairSlot, counterSlot, maxPairs);
+}

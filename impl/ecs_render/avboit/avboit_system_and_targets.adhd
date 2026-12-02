@@ -3,6 +3,8 @@
 
 
 #include <impl/ecs_render/avboit/gpu/binding_slots.adhd>
+#include <impl/ecs_render/avboit/gpu/depth_warp_cs.adhd>
+#include <impl/ecs_render/avboit/gpu/integrate_cs.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
 #include <impl/assets_graphics/transparent_subsystem.adhd>
 #include <impl/ecs_render/avboit/avboit_raster_configuration.adhd>
@@ -15,7 +17,6 @@
 #include <impl/ecs_render/refraction/refraction_target_builder.adhd>
 #include <impl/ecs_render/refraction/types.adhd>
 #include <impl/ecs_render/shader/shader_system.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -26,6 +27,8 @@ static_assert(s_AvboitAccumExtinctionLocation == s_ShaderAvboitAccumExtinctionLo
 static_assert(s_AvboitAccumForegroundColorLocation == s_ShaderAvboitAccumForegroundColorLocation, "AVBOIT accum foreground color location drifted");
 static_assert(s_AvboitAccumForegroundExtinctionLocation == s_ShaderAvboitAccumForegroundExtinctionLocation, "AVBOIT accum foreground extinction location drifted");
 static_assert(Format::R16_FLOAT == s_ShaderAvboitTransmittanceCoreFormat, "AVBOIT transmittance format drifted");
+static_assert(GpuParamsByteSize(AvboitDepthWarpPipeline) == size_of<NwbAvboitPushHeader>(), "AvboitDepthWarpPipeline params drifted");
+static_assert(GpuParamsByteSize(AvboitIntegratePipeline) == size_of<NwbAvboitPushHeader>(), "AvboitIntegratePipeline params drifted");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -117,13 +120,13 @@ b8 RendererAvboitSystem::createAvboitResources(){
 
     if(
         !this.m_shaderSystem.loadShader<ComputeShader, TransparentSubsystem>(
-            s_DepthWarpCsShader,
+            AssetRef<ComputeShader>(GpuShaderId(AvboitDepthWarpPipeline, "compute")),
             s_ShaderArchiveDefaultVariant,
             s_AvboitDepthWarpShaderDebugName,
             this.m_avboitState.m_depthWarpComputeShader
         )
         || !this.m_shaderSystem.loadShader<ComputeShader, TransparentSubsystem>(
-            s_IntegrateCsShader,
+            AssetRef<ComputeShader>(GpuShaderId(AvboitIntegratePipeline, "compute")),
             s_ShaderArchiveDefaultVariant,
             s_AvboitIntegrateShaderDebugName,
             this.m_avboitState.m_integrateComputeShader

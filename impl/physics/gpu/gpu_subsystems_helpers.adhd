@@ -1,0 +1,1491 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if NWB_PHYSICS_SUBSYS_PROFILE == 2
+#define NWB_PHYSICS_ENABLE_GJK 0
+#define NWB_PHYSICS_ENABLE_EPA 0
+#include "gjk_epa_helpers.adhd"
+#elif NWB_PHYSICS_SUBSYS_PROFILE == 3
+#include "impl/ecs_render/mesh/gpu/meshlet_payload.adhd"
+#include "impl/ecs_render/mesh/gpu/runtime_bounds_constants.adhd"
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<NwbMeshPosition, Std430DataLayout>> g_NwbPhysicsMeshPosBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<NwbMeshHalf4, Std430DataLayout>> g_NwbPhysicsMeshHalf4Buffers;
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if NWB_PHYSICS_SUBSYS_PROFILE == 0
+b8 NwbPhysicsSubsysBodyMatchesFilter(in u32 bodyFilterSlot, in u32 bodyIdx, in u32x4u targetFilter){
+    if(bodyFilterSlot == s_NullIndex)
+        return true;
+    const VectorSingle bfRaw = g_NwbPhysicsFloat4Buffers[bodyFilterSlot][bodyIdx];
+    const u32x4u bf = u32x4u(AsUInt(bfRaw.x), AsUInt(bfRaw.y), AsUInt(bfRaw.z), AsUInt(bfRaw.w));
+    if(NwbPhysicsFiltersMatch(bf.x, bf.y, AsInt(bf.z), targetFilter.x, targetFilter.y, AsInt(targetFilter.z)))
+        return true;
+    const u32 extraCnt = bf.w & 0xffu;
+    const u32 extraOff = bf.w >> 8u;
+    for(u32 ei = 0u; ei < extraCnt; ++ei){
+        const VectorSingle efRaw = g_NwbPhysicsFloat4Buffers[bodyFilterSlot][extraOff + ei];
+        const u32x4u ef = u32x4u(AsUInt(efRaw.x), AsUInt(efRaw.y), AsUInt(efRaw.z), AsUInt(efRaw.w));
+        if(NwbPhysicsFiltersMatch(ef.x, ef.y, AsInt(ef.z), targetFilter.x, targetFilter.y, AsInt(targetFilter.z)))
+            return true;
+    }
+    return false;
+}
+#endif
+
+#if NWB_PHYSICS_SUBSYS_PROFILE == 0 || NWB_PHYSICS_SUBSYS_PROFILE == 1
+b8 NwbPhysicsSubsysForceFieldContains(in GpuPhysicsForceField f, in u32 fieldShape, in VectorSingle pos){
+    const VectorSingle p3 = VectorSingle(pos.xyz, 0.0f);
+    const VectorSingle shapeCenterOrCapA = f.shapeCenterOrCapA;
+    const VectorSingle shapeRotOrCapB = f.shapeRotOrCapB;
+    const VectorSingle shapeHalfExt = f.shapeHalfExtentsExtra;
+    const VectorSingle boundsMinMeta = f.boundsMinMeta;
+    const VectorSingle boundsMaxSuction = f.boundsMaxSuction;
+    if(fieldShape == 1u){
+        const VectorSingle pL = Abs(NwbPhysicsQuatInvRotate(p3 - VectorSingle(shapeCenterOrCapA.xyz, 0.0f), shapeRotOrCapB));
+        return All(VectorSingle(pL.xyz, 0.0f) <= VectorSingle(shapeHalfExt.xyz, 0.0f));
+    }
+    if(fieldShape == 2u){
+        const f32 sr = Max(0.0f, shapeCenterOrCapA.w);
+        const VectorSingle d = p3 - VectorSingle(shapeCenterOrCapA.xyz, 0.0f);
+        return Dot(d.xyz, d.xyz) <= sr * sr;
+    }
+    if(fieldShape == 3u){
+        f32 segT = 0.0f;
+        const VectorSingle cp = NwbPhysicsClosestPointOnSegmentOut(p3, VectorSingle(shapeCenterOrCapA.xyz, 0.0f), VectorSingle(shapeRotOrCapB.xyz, 0.0f), segT);
+        const f32 cr = Max(0.0f, shapeCenterOrCapA.w);
+        const VectorSingle d = p3 - cp;
+        return Dot(d.xyz, d.xyz) <= cr * cr;
+    }
+    return All(p3 >= VectorSingle(boundsMinMeta.xyz, 0.0f)) && All(p3 <= VectorSingle(boundsMaxSuction.xyz, 0.0f));
+}
+
+f32 NwbPhysicsSubsysZoneFieldFalloff(
+    in GpuPhysicsForceField f,
+    in u32 fieldShape,
+    in u32 falloffMode,
+    in VectorSingle pos,
+    mut b8 outOutside
+){
+    outOutside = false;
+    const VectorSingle axisRadius = f.axisRadius;
+    const f32 radius = axisRadius.w;
+    if(radius <= 0.0f)
+        return 1.0f;
+    if(falloffMode != 2u && falloffMode != 3u && falloffMode != 4u)
+        return 1.0f;
+    const VectorSingle shapeCenterOrCapA = f.shapeCenterOrCapA;
+    const VectorSingle shapeHalfExt = f.shapeHalfExtentsExtra;
+    VectorSingle refPt = VectorSingle(shapeCenterOrCapA.xyz, 0.0f);
+    if(fieldShape == 3u)
+        refPt = VectorSingle(shapeHalfExt.xyz, 0.0f);
+    const VectorSingle diff = VectorSingle(pos.xyz, 0.0f) - refPt;
+    const f32 distSq = Dot(diff.xyz, diff.xyz);
+    if(distSq > radius * radius && falloffMode != 3u){
+        outOutside = true;
+        return 0.0f;
+    }
+    f32 invDist = 1.0f;
+    if(distSq > 1.0e-12f)
+        invDist = Rsqrt(distSq);
+    const VectorSingle minDistFalloffTurb = f.minDistFalloffTurb;
+    return NwbPhysicsFieldFalloff(falloffMode, distSq, invDist, minDistFalloffTurb.x, minDistFalloffTurb.y, radius);
+}
+
+b8 NwbPhysicsSubsysSampleVectorField(
+    in GpuPhysicsForceField f,
+    in u32 fieldShape,
+    in u32 vecGridSlot,
+    in VectorSingle pos,
+    in b8 computeCurl,
+    mut VectorSingle outVel,
+    mut VectorSingle outCurl
+){
+    outVel = VectorSingle(0.0f);
+    outCurl = VectorSingle(0.0f);
+    if(vecGridSlot == s_NullIndex)
+        return false;
+    const u32x4 fFilterData = f.filterData;
+    const u32 dims = fFilterData.w;
+    const u32 nx = dims & 0xffu;
+    const u32 ny = (dims >> 8u) & 0xffu;
+    const u32 nz = (dims >> 16u) & 0xffu;
+    const VectorSingle shapeHalfExt = f.shapeHalfExtentsExtra;
+    const u32 gridOff = AsUInt(shapeHalfExt.w);
+    if(nx < 2u || ny < 2u || nz < 2u)
+        return false;
+
+    const VectorSingle boundsMinMeta = f.boundsMinMeta;
+    const VectorSingle boundsMaxSuction = f.boundsMaxSuction;
+    const VectorSingle shapeCenterOrCapA = f.shapeCenterOrCapA;
+    const VectorSingle shapeRotOrCapB = f.shapeRotOrCapB;
+    const b8 isObb = (fieldShape == 1u);
+    VectorSingle obbQ = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle localPos = VectorSingle(pos.xyz, 0.0f);
+    VectorSingle gridMin = VectorSingle(boundsMinMeta.xyz, 0.0f);
+    VectorSingle gridMax = VectorSingle(boundsMaxSuction.xyz, 0.0f);
+    if(isObb){
+        obbQ = NwbPhysicsQuatNormalize(shapeRotOrCapB);
+        localPos = NwbPhysicsQuatInvRotate(localPos - VectorSingle(shapeCenterOrCapA.xyz, 0.0f), obbQ);
+        const VectorSingle he = Max(VectorSingle(shapeHalfExt.xyz, 0.0f), VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f));
+        gridMin = -he;
+        gridMax = he;
+    }
+    else{
+        const VectorSingle bDiff = gridMax - gridMin;
+        if(Dot(bDiff.xyz, bDiff.xyz) <= 1.0e-8f){
+            if(fieldShape == 2u){
+                const f32 r = Max(shapeCenterOrCapA.w, 1.0e-3f);
+                const VectorSingle rVec = VectorSingle(r, r, r, 0.0f);
+                gridMin = VectorSingle(shapeCenterOrCapA.xyz, 0.0f) - rVec;
+                gridMax = VectorSingle(shapeCenterOrCapA.xyz, 0.0f) + rVec;
+            }
+            else if(fieldShape == 3u){
+                const f32 r = Max(shapeCenterOrCapA.w, 1.0e-3f);
+                const VectorSingle rVec = VectorSingle(r, r, r, 0.0f);
+                const VectorSingle capA = VectorSingle(shapeCenterOrCapA.xyz, 0.0f);
+                const VectorSingle capB = VectorSingle(shapeRotOrCapB.xyz, 0.0f);
+                gridMin = Min(capA, capB) - rVec;
+                gridMax = Max(capA, capB) + rVec;
+            }
+        }
+    }
+
+    const VectorSingle span = Max(gridMax - gridMin, VectorSingle(1.0e-4f, 1.0e-4f, 1.0e-4f, 0.0f));
+    const VectorSingle safeSpan = VectorSingle(span.xyz, 1.0f);
+    const VectorSingle uvw = Clamp(VectorSingle(((localPos - gridMin) / safeSpan).xyz, 0.0f), VectorSingle(0.0f), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f));
+    const f32 fx = uvw.x * cast<f32>(nx - 1u);
+    const f32 fy = uvw.y * cast<f32>(ny - 1u);
+    const f32 fz = uvw.z * cast<f32>(nz - 1u);
+    const u32 x0 = Min(nx - 2u, cast<u32>(Floor(fx)));
+    const u32 y0 = Min(ny - 2u, cast<u32>(Floor(fy)));
+    const u32 z0 = Min(nz - 2u, cast<u32>(Floor(fz)));
+    const u32 x1 = x0 + 1u;
+    const u32 y1 = y0 + 1u;
+    const u32 z1 = z0 + 1u;
+    const f32 tx = fx - cast<f32>(x0);
+    const f32 ty = fy - cast<f32>(y0);
+    const f32 tz = fz - cast<f32>(z0);
+
+    const u32 rowStride = nx;
+    const u32 sliceStride = nx * ny;
+    const VectorSingle c000 = VectorSingle(VectorSingle(g_NwbPhysicsFloat4Buffers[vecGridSlot][gridOff + z0 * sliceStride + y0 * rowStride + x0]).xyz, 0.0f);
+    const VectorSingle c100 = VectorSingle(VectorSingle(g_NwbPhysicsFloat4Buffers[vecGridSlot][gridOff + z0 * sliceStride + y0 * rowStride + x1]).xyz, 0.0f);
+    const VectorSingle c010 = VectorSingle(VectorSingle(g_NwbPhysicsFloat4Buffers[vecGridSlot][gridOff + z0 * sliceStride + y1 * rowStride + x0]).xyz, 0.0f);
+    const VectorSingle c110 = VectorSingle(VectorSingle(g_NwbPhysicsFloat4Buffers[vecGridSlot][gridOff + z0 * sliceStride + y1 * rowStride + x1]).xyz, 0.0f);
+    const VectorSingle c001 = VectorSingle(VectorSingle(g_NwbPhysicsFloat4Buffers[vecGridSlot][gridOff + z1 * sliceStride + y0 * rowStride + x0]).xyz, 0.0f);
+    const VectorSingle c101 = VectorSingle(VectorSingle(g_NwbPhysicsFloat4Buffers[vecGridSlot][gridOff + z1 * sliceStride + y0 * rowStride + x1]).xyz, 0.0f);
+    const VectorSingle c011 = VectorSingle(VectorSingle(g_NwbPhysicsFloat4Buffers[vecGridSlot][gridOff + z1 * sliceStride + y1 * rowStride + x0]).xyz, 0.0f);
+    const VectorSingle c111 = VectorSingle(VectorSingle(g_NwbPhysicsFloat4Buffers[vecGridSlot][gridOff + z1 * sliceStride + y1 * rowStride + x1]).xyz, 0.0f);
+
+    const VectorSingle c00 = Lerp(c000, c100, tx);
+    const VectorSingle c10 = Lerp(c010, c110, tx);
+    const VectorSingle c01 = Lerp(c001, c101, tx);
+    const VectorSingle c11 = Lerp(c011, c111, tx);
+    const VectorSingle c0 = Lerp(c00, c10, ty);
+    const VectorSingle c1 = Lerp(c01, c11, ty);
+    const VectorSingle sampled = Lerp(c0, c1, tz);
+    if(isObb)
+        outVel = NwbPhysicsQuatRotate(sampled, obbQ);
+    else
+        outVel = sampled;
+
+    if(computeCurl){
+        f32 sx = 0.0f;
+        if(localPos.x >= gridMin.x && localPos.x <= gridMax.x)
+            sx = cast<f32>(nx - 1u) / span.x;
+        f32 sy = 0.0f;
+        if(localPos.y >= gridMin.y && localPos.y <= gridMax.y)
+            sy = cast<f32>(ny - 1u) / span.y;
+        f32 sz = 0.0f;
+        if(localPos.z >= gridMin.z && localPos.z <= gridMax.z)
+            sz = cast<f32>(nz - 1u) / span.z;
+        const VectorSingle dVdTx = Lerp(Lerp(c100 - c000, c110 - c010, ty), Lerp(c101 - c001, c111 - c011, ty), tz);
+        const VectorSingle dVdTy = Lerp(c10 - c00, c11 - c01, tz);
+        const VectorSingle dVdTz = c1 - c0;
+        const VectorSingle dVx = dVdTx * sx;
+        const VectorSingle dVy = dVdTy * sy;
+        const VectorSingle dVz = dVdTz * sz;
+        const VectorSingle curlLocal = VectorSingle(dVy.z - dVz.y, dVz.x - dVx.z, dVx.y - dVy.x, 0.0f);
+        if(isObb)
+            outCurl = NwbPhysicsQuatRotate(curlLocal, obbQ);
+        else
+            outCurl = curlLocal;
+    }
+    return true;
+}
+
+#if NWB_PHYSICS_SUBSYS_PROFILE == 0
+void NwbPhysicsSubsysApplyAngDampingOrDrag(
+    in b8 quadraticDrag,
+    in f32 coeff,
+    in f32 maxExtent,
+    in VectorSingle angVel,
+    in VectorSingle invI0,
+    in VectorSingle invI1,
+    in f32 invDt,
+    mut VectorSingle inoutTorque
+){
+    const VectorSingle angVel3 = VectorSingle(angVel.xyz, 0.0f);
+    const f32 wSq = Dot(angVel3.xyz, angVel3.xyz);
+    if(wSq <= 1.0e-12f)
+        return;
+    const f32 invW = Rsqrt(wSq);
+    const f32 wSp = wSq * invW;
+    const VectorSingle wDir = angVel3 * invW;
+    const f32 kInvI = Dot(wDir.xyz, NwbPhysicsMulSymmetric3Vec(invI0, invI1, wDir).xyz);
+    if(kInvI <= 1.0e-10f)
+        return;
+    const f32 effI = 1.0f / kInvI;
+    f32 rawT = coeff * effI * wSp;
+    if(quadraticDrag)
+        rawT = 0.25f * coeff * Max(0.1f, maxExtent) * wSp * wSp;
+    const f32 maxT = effI * wSp * invDt * 0.9f;
+    inoutTorque -= wDir * Min(rawT, maxT);
+}
+#endif
+
+VectorSingle NwbPhysicsSubsysEvalForceField(
+    in GpuPhysicsForceField f,
+    in u32 vecGridSlot,
+    in VectorSingle pos,
+    in VectorSingle linVel,
+    in VectorSingle angVel,
+    in f32 bodyMass,
+    in f32 maxExtent,
+    in VectorSingle invI0,
+    in VectorSingle invI1,
+    in f32 softParticleRadius,
+    in b8 hasInertia,
+    in f32 timeSec,
+    in f32 invDt,
+    in VectorSingle worldGrav,
+    in f32 gravScale,
+    mut VectorSingle inoutTorque,
+    mut b8 inoutLocalGravSubApplied
+){
+    const VectorSingle boundsMinMeta = f.boundsMinMeta;
+    const VectorSingle boundsMaxSuction = f.boundsMaxSuction;
+    const VectorSingle originOrDirStrength = f.originOrDirStrength;
+    const VectorSingle axisRadius = f.axisRadius;
+    const VectorSingle minDistFalloffTurb = f.minDistFalloffTurb;
+    const u32 packedMeta = AsUInt(boundsMinMeta.w);
+    const u32 fieldType = packedMeta & 0xffu;
+    const u32 fieldShape = (packedMeta >> 8u) & 0xffu;
+    const u32 falloffMode = (packedMeta >> 16u) & 0xffu;
+    const u32 enabledBounds = (packedMeta >> 24u) & 0xffu;
+    if((enabledBounds & 1u) == 0u || bodyMass <= 0.0f)
+        return VectorSingle(0.0f);
+    const VectorSingle p3 = VectorSingle(pos.xyz, 0.0f);
+    const VectorSingle linVel3 = VectorSingle(linVel.xyz, 0.0f);
+    if((enabledBounds & 2u) != 0u && !NwbPhysicsSubsysForceFieldContains(f, fieldShape, p3))
+        return VectorSingle(0.0f);
+
+    const f32 strength = originOrDirStrength.w;
+    const f32 radius = axisRadius.w;
+    const f32 minDist = minDistFalloffTurb.x;
+    const f32 falloffPow = minDistFalloffTurb.y;
+    const f32 turbAmp = minDistFalloffTurb.z;
+    const f32 turbFreq = minDistFalloffTurb.w;
+    const f32 inwardSuction = boundsMaxSuction.w;
+    const f32 safeExt = Max(0.1f, maxExtent);
+
+    VectorSingle hoistedDir = VectorSingle(0.0f);
+    if(fieldType == 0u || fieldType == 5u)
+        hoistedDir = NwbPhysicsSafeNormal(VectorSingle(originOrDirStrength.xyz, 0.0f), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
+    else if(fieldType == 2u || fieldType == 7u)
+        hoistedDir = NwbPhysicsSafeNormal(VectorSingle(originOrDirStrength.xyz, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    else
+        hoistedDir = NwbPhysicsSafeNormal(VectorSingle(axisRadius.xyz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+
+    b8 outsideZone = false;
+    f32 zoneFalloff = 1.0f;
+    if(fieldType == 0u || fieldType == 2u || fieldType == 8u || fieldType == 9u)
+        zoneFalloff = NwbPhysicsSubsysZoneFieldFalloff(f, fieldShape, falloffMode, p3, outsideZone);
+
+    if(fieldType == 0u){
+        if(outsideZone)
+            return VectorSingle(0.0f);
+        return hoistedDir * (strength * bodyMass * gravScale * zoneFalloff);
+    }
+
+    if(fieldType == 1u || fieldType == 10u){
+        f32 distSq = 0.0f;
+        f32 invD = 0.0f;
+        VectorSingle dir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        f32 fall = 0.0f;
+        if(!NwbPhysicsComputeRadialFalloff(falloffMode, VectorSingle(originOrDirStrength.xyz, 0.0f) - p3, minDist, falloffPow, radius, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), true, distSq, invD, dir, fall))
+            return VectorSingle(0.0f);
+        VectorSingle res = dir * (strength * bodyMass * fall);
+        if(fieldType == 10u && inwardSuction > 0.0f){
+            const f32 minD = Max(0.05f, minDist);
+            if(distSq < minD * minD){
+                const f32 vOut = -Dot(linVel3.xyz, dir.xyz);
+                if(vOut > 0.0f)
+                    res += dir * (vOut * inwardSuction * bodyMass);
+            }
+        }
+        return res;
+    }
+
+    if(fieldType == 6u){
+        f32 distSq = 0.0f;
+        f32 invD = 0.0f;
+        VectorSingle dir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        f32 fall = 0.0f;
+        if(!NwbPhysicsComputeRadialFalloff(falloffMode, p3 - VectorSingle(originOrDirStrength.xyz, 0.0f), minDist, falloffPow, radius, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), false, distSq, invD, dir, fall))
+            return VectorSingle(0.0f);
+        return dir * (strength * bodyMass * fall);
+    }
+
+    if(fieldType == 2u){
+        if(outsideZone)
+            return VectorSingle(0.0f);
+        VectorSingle windV = hoistedDir * strength;
+        VectorSingle windCurl = VectorSingle(0.0f);
+        if(turbAmp > 0.0f){
+            const f32 ph = timeSec * turbFreq + p3.x * 0.37f + p3.y * 0.53f + p3.z * 0.71f;
+            VectorSingle sV = VectorSingle(0.0f);
+            VectorSingle cV = VectorSingle(0.0f);
+            SinCos(VectorSingle(ph, ph * 1.31f, ph * 0.79f + 1.1f, 0.0f), sV, cV);
+            windV += VectorSingle(sV.x, cV.y, sV.z, 0.0f) * turbAmp;
+            f32 curlScale = 0.0f;
+            if(hasInertia)
+                curlScale = 0.5f;
+            windCurl = VectorSingle(cV.x, -sV.y, cV.z, 0.0f) * (turbAmp * safeExt * curlScale);
+        }
+        if(hasInertia && Dot(windCurl.xyz, windCurl.xyz) > 1.0e-12f)
+            inoutTorque += windCurl * (safeExt * zoneFalloff);
+        const VectorSingle relWind = windV - linVel3;
+        const f32 relSq = Dot(relWind.xyz, relWind.xyz);
+        if(relSq <= 1.0e-12f)
+            return VectorSingle(0.0f);
+        const f32 invRel = Rsqrt(relSq);
+        const f32 relSp = relSq * invRel;
+        f32 windCoeff = maxExtent;
+        if(hasInertia)
+            windCoeff = Max(0.05f, maxExtent * maxExtent) * 2.0f;
+        const f32 clampedMag = Min(relSp * windCoeff, bodyMass * relSp * invDt * 0.9f);
+        return relWind * (clampedMag * invRel * zoneFalloff);
+    }
+
+    if(fieldType == 7u){
+        f32 fall = 1.0f;
+        if(radius > 0.0f && falloffMode != 0u){
+            const VectorSingle shapeCenterOrCapA = f.shapeCenterOrCapA;
+            const VectorSingle shapeHalfExt = f.shapeHalfExtentsExtra;
+            VectorSingle refPt = VectorSingle(shapeCenterOrCapA.xyz, 0.0f);
+            if(fieldShape == 3u)
+                refPt = VectorSingle(shapeHalfExt.xyz, 0.0f);
+            const VectorSingle diff = p3 - refPt;
+            const f32 dSq = Dot(diff.xyz, diff.xyz);
+            if(dSq > radius * radius && falloffMode != 3u)
+                return VectorSingle(0.0f);
+            f32 invD = 1.0f;
+            if(dSq > 1.0e-12f)
+                invD = Rsqrt(dSq);
+            fall = NwbPhysicsFieldFalloff(falloffMode, dSq, invD, minDist, falloffPow, radius);
+        }
+        return hoistedDir * (strength * bodyMass * fall);
+    }
+
+    if(fieldType == 8u){
+        if(outsideZone)
+            return VectorSingle(0.0f);
+        const f32 freq = Max(0.05f, turbFreq);
+        const f32 ph = timeSec * freq + p3.x * 0.43f + p3.y * 0.67f + p3.z * 0.89f;
+        VectorSingle sV = VectorSingle(0.0f);
+        VectorSingle cV = VectorSingle(0.0f);
+        SinCos(VectorSingle(ph, ph * 1.37f + 0.7f, ph * 0.83f + 1.9f, 0.0f), sV, cV);
+        const VectorSingle turbDir = VectorSingle(sV.x - cV.z * 0.5f, sV.y - cV.x * 0.5f, sV.z - cV.y * 0.5f, 0.0f);
+        const f32 amp = (strength + turbAmp) * zoneFalloff;
+        if(hasInertia)
+            inoutTorque += VectorSingle(cV.x, sV.y, cV.z, 0.0f) * (amp * safeExt * bodyMass * 0.25f);
+        return turbDir * (amp * bodyMass);
+    }
+
+    if(fieldType == 9u){
+        if(outsideZone)
+            return VectorSingle(0.0f);
+        const f32 cd = Max(0.0f, strength) * zoneFalloff;
+#if NWB_PHYSICS_SUBSYS_PROFILE == 0
+        if(hasInertia && cd > 0.0f)
+            NwbPhysicsSubsysApplyAngDampingOrDrag(true, cd, maxExtent, angVel, invI0, invI1, invDt, inoutTorque);
+#endif
+        const VectorSingle relV = VectorSingle(originOrDirStrength.xyz, 0.0f) - linVel3;
+        const f32 relSq = Dot(relV.xyz, relV.xyz);
+        VectorSingle res = VectorSingle(0.0f);
+        if(relSq > 1.0e-12f && cd > 0.0f){
+            const f32 invRel = Rsqrt(relSq);
+            const f32 relSp = relSq * invRel;
+            f32 area = Max(1.0e-3f, 3.1415926535897932f * softParticleRadius * softParticleRadius);
+            if(hasInertia)
+                area = Max(0.05f, maxExtent * maxExtent);
+            const f32 dragMag = Min(0.5f * cd * area * relSq, bodyMass * relSp * invDt * 0.9f);
+            res = relV * (dragMag * invRel);
+        }
+        return res;
+    }
+
+    if(fieldType == 3u){
+        const VectorSingle diff = p3 - VectorSingle(originOrDirStrength.xyz, 0.0f);
+        const VectorSingle radPerp = diff - hoistedDir * Dot(diff.xyz, hoistedDir.xyz);
+        const f32 distSq = Dot(radPerp.xyz, radPerp.xyz);
+        if(distSq <= 1.0e-12f || (radius > 0.0f && distSq > radius * radius))
+            return VectorSingle(0.0f);
+        const f32 invD = Rsqrt(distSq);
+        const VectorSingle rDir = radPerp * invD;
+        const VectorSingle swDir = NwbPhysicsSafeNormal(Cross(hoistedDir.xyz, rDir.xyz), VectorSingle(0.0f));
+        const f32 fall = NwbPhysicsFieldFalloff(falloffMode, distSq, invD, minDist, falloffPow, radius);
+        VectorSingle res = swDir * (strength * bodyMass * fall);
+        if(inwardSuction != 0.0f)
+            res -= rDir * (inwardSuction * bodyMass * fall);
+        if(turbAmp > 0.0f){
+            const f32 ph = timeSec * turbFreq + p3.x * 0.37f + p3.y * 0.53f + p3.z * 0.71f;
+            VectorSingle sV = VectorSingle(0.0f);
+            VectorSingle cV = VectorSingle(0.0f);
+            SinCos(VectorSingle(ph, ph * 1.31f, ph * 0.79f + 1.1f, 0.0f), sV, cV);
+            res += VectorSingle(sV.x, cV.y, sV.z, 0.0f) * (turbAmp * bodyMass * fall);
+            if(hasInertia)
+                inoutTorque += hoistedDir * (turbAmp * safeExt * bodyMass * 0.1f * fall);
+        }
+        return res;
+    }
+
+    if(fieldType == 4u){
+        if(outsideZone)
+            return VectorSingle(0.0f);
+        const f32 damp = Max(strength, 0.0f) * zoneFalloff;
+#if NWB_PHYSICS_SUBSYS_PROFILE == 0
+        if(hasInertia && damp > 0.0f)
+            NwbPhysicsSubsysApplyAngDampingOrDrag(false, damp, maxExtent, angVel, invI0, invI1, invDt, inoutTorque);
+#endif
+        const f32 speedSq = Dot(linVel3.xyz, linVel3.xyz);
+        if(speedSq > 1.0e-12f && damp > 0.0f){
+            const f32 invSp = Rsqrt(speedSq);
+            const f32 sp = speedSq * invSp;
+            const f32 dampMag = Min(damp * bodyMass * sp, bodyMass * sp * invDt * 0.9f);
+            return (-linVel3) * (dampMag * invSp);
+        }
+        return VectorSingle(0.0f);
+    }
+
+    if(fieldType == 5u){
+        if(outsideZone)
+            return VectorSingle(0.0f);
+        const b8 subWorldGrav = !inoutLocalGravSubApplied;
+        inoutLocalGravSubApplied = true;
+        VectorSingle effAcc = hoistedDir * strength;
+        if(subWorldGrav)
+            effAcc = effAcc - VectorSingle(worldGrav.xyz, 0.0f);
+        return effAcc * (bodyMass * gravScale * zoneFalloff);
+    }
+
+    if(fieldType == 11u){
+        if(outsideZone)
+            return VectorSingle(0.0f);
+        VectorSingle vFlow = VectorSingle(0.0f);
+        VectorSingle curl = VectorSingle(0.0f);
+        if(!NwbPhysicsSubsysSampleVectorField(f, fieldShape, vecGridSlot, p3, hasInertia, vFlow, curl))
+            return VectorSingle(0.0f);
+        const f32 coupling = Max(strength, 0.0f) * zoneFalloff;
+#if NWB_PHYSICS_SUBSYS_PROFILE == 0
+        if(hasInertia && coupling > 0.0f){
+            const VectorSingle relSpin = curl * 0.5f - VectorSingle(angVel.xyz, 0.0f);
+            const f32 spinSq = Dot(relSpin.xyz, relSpin.xyz);
+            if(spinSq > 1.0e-12f){
+                const f32 invSpin = Rsqrt(spinSq);
+                const f32 spinSp = spinSq * invSpin;
+                const VectorSingle spinDir = relSpin * invSpin;
+                const f32 kInvI = Dot(spinDir.xyz, NwbPhysicsMulSymmetric3Vec(invI0, invI1, spinDir).xyz);
+                if(kInvI > 1.0e-10f){
+                    const f32 effI = 1.0f / kInvI;
+                    const f32 angMag = Min(coupling * effI * spinSp, effI * spinSp * invDt * 0.9f);
+                    inoutTorque += spinDir * angMag;
+                }
+            }
+        }
+#endif
+        const VectorSingle relFlow = vFlow - linVel3;
+        const f32 relSq = Dot(relFlow.xyz, relFlow.xyz);
+        if(coupling > 0.0f && relSq > 1.0e-12f){
+            const f32 invRel = Rsqrt(relSq);
+            const f32 relSp = relSq * invRel;
+            const f32 vecMag = Min(coupling * bodyMass * relSp, bodyMass * relSp * invDt * 0.9f);
+            return relFlow * (vecMag * invRel);
+        }
+        return VectorSingle(0.0f);
+    }
+
+    return VectorSingle(0.0f);
+}
+
+f32 NwbPhysicsSubsysFluidWaveOffset(
+    in GpuPhysicsFluidVolume fl,
+    in VectorSingle pos,
+    in VectorSingle t1,
+    in VectorSingle t2,
+    in f32 timeSec,
+    mut VectorSingle outSlope
+){
+    const VectorSingle dragLiftWaveAmpFreq = fl.dragLiftWaveAmpFreq;
+    const VectorSingle waveSpeedAngAddedFlags = fl.waveSpeedAngAddedFlags;
+    return NwbPhysicsFluidWaveOffsetValues(dragLiftWaveAmpFreq.z, dragLiftWaveAmpFreq.w, waveSpeedAngAddedFlags.x, 0.0f, 0.0f, pos, t1, t2, timeSec, outSlope);
+}
+
+void NwbPhysicsSubsysFluidEvalSurfaceWithBasis(
+    in GpuPhysicsFluidVolume fl,
+    in u32 gerstnerWaveSlot,
+    in VectorSingle pos,
+    in VectorSingle surfN,
+    in VectorSingle waveT1,
+    in VectorSingle waveT2,
+    in f32 timeSec,
+    mut f32 outDepth,
+    mut VectorSingle outFlowVel,
+    mut VectorSingle outSurfNormal
+){
+    const VectorSingle surfaceNormalOffset = fl.surfaceNormalOffset;
+    const VectorSingle boundsMinShape = fl.boundsMinShape;
+    const VectorSingle boundsMaxDensity = fl.boundsMaxDensity;
+    const VectorSingle flowVelLinDrag = fl.flowVelLinDrag;
+    const VectorSingle dragLiftWaveAmpFreq = fl.dragLiftWaveAmpFreq;
+    const VectorSingle waveSpeedAngAddedFlags = fl.waveSpeedAngAddedFlags;
+    const VectorSingle obbCenterSplash = fl.obbCenterSplash;
+    const VectorSingle obbHalfExtGerstner = fl.obbHalfExtentsGerstner;
+    const u32 shapeType = AsUInt(boundsMinShape.w);
+    const VectorSingle p3 = VectorSingle(pos.xyz, 0.0f);
+    const VectorSingle surfN3 = VectorSingle(surfN.xyz, 0.0f);
+    outFlowVel = VectorSingle(flowVelLinDrag.xyz, 0.0f);
+    outSurfNormal = surfN3;
+
+    if(shapeType == 0u){
+        VectorSingle slope = VectorSingle(0.0f);
+        const f32 waveOff = NwbPhysicsSubsysFluidWaveOffset(fl, p3, waveT1, waveT2, timeSec, slope);
+        outDepth = (surfaceNormalOffset.w + waveOff) - Dot(p3.xyz, surfN3.xyz);
+        outSurfNormal = NwbPhysicsSafeNormal(surfN3 - slope, surfN3);
+        return;
+    }
+
+    if(shapeType == 7u){
+        const u32 gerstnerPack = AsUInt(obbHalfExtGerstner.w);
+        const u32 gOff = gerstnerPack & 0xffffu;
+        const u32 gCnt = gerstnerPack >> 16u;
+        f32 waveSum = 0.0f;
+        VectorSingle slope = VectorSingle(0.0f);
+        VectorSingle orbitalVel = VectorSingle(0.0f);
+        const VectorSingle t1_3 = VectorSingle(waveT1.xyz, 0.0f);
+        if(gCnt == 0u || gerstnerWaveSlot == s_NullIndex){
+            const f32 waveAmp = dragLiftWaveAmpFreq.z;
+            if(waveAmp != 0.0f){
+                const f32 k = dragLiftWaveAmpFreq.w;
+                const f32 waveSpd = waveSpeedAngAddedFlags.x;
+                const f32 phase = Dot(p3.xyz, t1_3.xyz) * k - timeSec * waveSpd;
+                f32 sV = 0.0f;
+                f32 cV = 0.0f;
+                SinCos(phase, sV, cV);
+                waveSum = waveAmp * sV;
+                slope = t1_3 * (waveAmp * k * cV);
+                orbitalVel = t1_3 * (waveAmp * waveSpd * sV);
+            }
+        }
+        else{
+            for(u32 wi = 0u; wi < gCnt; ++wi){
+                const VectorSingle dirSteep = g_NwbPhysicsFloat4Buffers[gerstnerWaveSlot][(gOff + wi) * 2u + 0u];
+                const VectorSingle ampKSpdPh = g_NwbPhysicsFloat4Buffers[gerstnerWaveSlot][(gOff + wi) * 2u + 1u];
+                const VectorSingle projDir = VectorSingle(dirSteep.xyz, 0.0f);
+                const f32 steepHalfKAmp = dirSteep.w;
+                const f32 amp = ampKSpdPh.x;
+                const f32 k = ampKSpdPh.y;
+                const f32 kSpeed = ampKSpdPh.z;
+                const f32 phase = k * Dot(p3.xyz, projDir.xyz) - kSpeed * timeSec + ampKSpdPh.w;
+                f32 sV = 0.0f;
+                f32 cV = 0.0f;
+                SinCos(phase, sV, cV);
+                waveSum += amp * sV;
+                const f32 denom = Max(0.2f, 1.0f - steepHalfKAmp * sV);
+                slope += projDir * ((amp * k * cV) / denom);
+                orbitalVel += projDir * (amp * kSpeed * sV);
+            }
+        }
+        outFlowVel += orbitalVel;
+        outDepth = (surfaceNormalOffset.w + waveSum) - Dot(p3.xyz, surfN3.xyz);
+        outSurfNormal = NwbPhysicsSafeNormal(surfN3 - slope, surfN3);
+        return;
+    }
+
+    if(shapeType == 2u){
+        const f32 r = Max(0.0f, surfaceNormalOffset.w);
+        const VectorSingle diff = p3 - VectorSingle(surfaceNormalOffset.xyz, 0.0f);
+        outDepth = r - Length(diff.xyz);
+        outSurfNormal = NwbPhysicsSafeNormal(diff, surfN3);
+        return;
+    }
+
+    if(shapeType == 3u){
+        const VectorSingle c = VectorSingle(obbCenterSplash.xyz, 0.0f);
+        const VectorSingle r = NwbPhysicsQuatNormalize(fl.obbRotation);
+        const VectorSingle he = Max(VectorSingle(obbHalfExtGerstner.xyz, 0.0f), VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f));
+        const VectorSingle pL = NwbPhysicsQuatInvRotate(p3 - c, r);
+        const VectorSingle upObb = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), r), surfN3);
+        if(pL.x < -he.x || pL.x > he.x || pL.y < -he.y || pL.z < -he.z || pL.z > he.z){
+            const VectorSingle q = Clamp(pL, -he, he);
+            outDepth = -Length((pL - q).xyz);
+            if(pL.y > he.y && pL.x >= -he.x && pL.x <= he.x && pL.z >= -he.z && pL.z <= he.z)
+                outSurfNormal = upObb;
+            else
+                outSurfNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(pL - q, r), surfN3);
+            return;
+        }
+        VectorSingle slope = VectorSingle(0.0f);
+        const f32 waveOff = NwbPhysicsSubsysFluidWaveOffset(fl, p3, waveT1, waveT2, timeSec, slope);
+        outDepth = (he.y + waveOff) - pL.y;
+        outSurfNormal = NwbPhysicsSafeNormal(upObb - slope, surfN3);
+        return;
+    }
+
+    const VectorSingle bMin = VectorSingle(boundsMinShape.xyz, 0.0f);
+    const VectorSingle bMax = VectorSingle(boundsMaxDensity.xyz, 0.0f);
+    if(p3.x < bMin.x || p3.x > bMax.x || p3.y < bMin.y || p3.z < bMin.z || p3.z > bMax.z){
+        const VectorSingle q = Clamp(p3, bMin, bMax);
+        outDepth = -Length((p3 - q).xyz);
+        if(p3.y > bMax.y && p3.x >= bMin.x && p3.x <= bMax.x && p3.z >= bMin.z && p3.z <= bMax.z)
+            outSurfNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        else
+            outSurfNormal = NwbPhysicsSafeNormal(p3 - q, surfN3);
+        return;
+    }
+    VectorSingle boxSlope = VectorSingle(0.0f);
+    const f32 boxWaveOff = NwbPhysicsSubsysFluidWaveOffset(fl, p3, waveT1, waveT2, timeSec, boxSlope);
+    outDepth = (bMax.y + boxWaveOff) - p3.y;
+    outSurfNormal = NwbPhysicsSafeNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f) - boxSlope, surfN3);
+}
+
+void NwbPhysicsSubsysComputeFluidDragLiftForce(
+    in GpuPhysicsFluidVolume fl,
+    in f32 bodyMass,
+    in f32 subFrac,
+    in f32 subArea,
+    in f32 dispMass,
+    in f32 invDt,
+    in VectorSingle grav,
+    in f32 gravScale,
+    in VectorSingle flowVel,
+    in VectorSingle pointVel,
+    in VectorSingle localSurfN,
+    mut VectorSingle outTotalForce,
+    mut VectorSingle outForceAtCob
+){
+    const VectorSingle flBoundsMaxDens = fl.boundsMaxDensity;
+    const VectorSingle flFlowVelLinDrag = fl.flowVelLinDrag;
+    const VectorSingle flDragLiftWave = fl.dragLiftWaveAmpFreq;
+    const VectorSingle flWaveSpeedAngAddedFlags = fl.waveSpeedAngAddedFlags;
+    NwbPhysicsComputeFluidDragLiftForceValues(
+        flBoundsMaxDens.w,
+        flFlowVelLinDrag.w,
+        flDragLiftWave.y,
+        flDragLiftWave.x,
+        flWaveSpeedAngAddedFlags.z,
+        bodyMass,
+        subFrac,
+        subArea,
+        dispMass,
+        invDt,
+        grav,
+        gravScale,
+        flowVel,
+        pointVel,
+        localSurfN,
+        outTotalForce,
+        outForceAtCob
+    );
+}
+
+b8 NwbPhysicsSubsysFluidCoarseMayOverlap(
+    in GpuPhysicsFluidVolume fl,
+    in VectorSingle center,
+    in VectorSingle surfN,
+    in f32 boundRadius
+){
+    const VectorSingle surfaceNormalOffset = fl.surfaceNormalOffset;
+    const VectorSingle boundsMinShape = fl.boundsMinShape;
+    const VectorSingle boundsMaxDensity = fl.boundsMaxDensity;
+    const VectorSingle dragLiftWaveAmpFreq = fl.dragLiftWaveAmpFreq;
+    const VectorSingle obbCenterSplash = fl.obbCenterSplash;
+    const VectorSingle obbHalfExtGerstner = fl.obbHalfExtentsGerstner;
+    const u32 shapeType = AsUInt(boundsMinShape.w);
+    const VectorSingle center3 = VectorSingle(center.xyz, 0.0f);
+    const VectorSingle surfN3 = VectorSingle(surfN.xyz, 0.0f);
+    if(shapeType == 0u || shapeType == 7u)
+        return (Dot(center3.xyz, surfN3.xyz) - surfaceNormalOffset.w) <= (boundRadius + Abs(dragLiftWaveAmpFreq.z));
+    if(shapeType == 2u){
+        const VectorSingle d = center3 - VectorSingle(surfaceNormalOffset.xyz, 0.0f);
+        const f32 maxR = Max(0.0f, surfaceNormalOffset.w) + boundRadius;
+        return Dot(d.xyz, d.xyz) <= maxR * maxR;
+    }
+    if(shapeType == 3u){
+        const VectorSingle he = Max(VectorSingle(obbHalfExtGerstner.xyz, 0.0f), VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f));
+        const VectorSingle pL = NwbPhysicsQuatInvRotate(center3 - VectorSingle(obbCenterSplash.xyz, 0.0f), NwbPhysicsQuatNormalize(fl.obbRotation));
+        const VectorSingle padHe = he + VectorSingle(boundRadius, boundRadius + Abs(dragLiftWaveAmpFreq.z), boundRadius, 0.0f);
+        return All(VectorSingle(Abs(pL.xyz), 0.0f) <= padHe);
+    }
+    const VectorSingle rPad = VectorSingle(boundRadius, boundRadius, boundRadius, 0.0f);
+    const VectorSingle rPadY = VectorSingle(boundRadius, boundRadius + Abs(dragLiftWaveAmpFreq.z), boundRadius, 0.0f);
+    const VectorSingle bMin = VectorSingle(boundsMinShape.xyz, 0.0f) - rPad;
+    const VectorSingle bMax = VectorSingle(boundsMaxDensity.xyz, 0.0f) + rPadY;
+    return All(center3 >= bMin) && All(center3 <= bMax);
+}
+#endif
+
+#if NWB_PHYSICS_SUBSYS_PROFILE == 2
+b8 NwbPhysicsSubsysCollideParticleShape(
+    in GpuPhysicsShapeProxy sp,
+    in VectorSingle sOrig,
+    in VectorSingle sRot,
+    in u32 hullSlot,
+    in u32 meshBvhSlot,
+    in u32 meshTriSlot,
+    in VectorSingle curPos,
+    in f32 pRadius,
+    mut VectorSingle outNormal,
+    mut f32 outPen
+){
+    outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    outPen = 0.0f;
+    const VectorSingle localCenterRadius = sp.localCenterRadius;
+    const VectorSingle localExtentOrP1 = sp.localExtentOrP1;
+    const VectorSingle localRotationOrMeta = sp.localRotationOrMeta;
+    const u32 sType = sp.bodyIndexTypeShape.y;
+    const f32 sR = localCenterRadius.w;
+    const f32 sumR = sR + pRadius;
+    const VectorSingle lp = NwbPhysicsQuatInvRotate(VectorSingle(curPos.xyz, 0.0f) - VectorSingle(sOrig.xyz, 0.0f), sRot);
+
+    if(sType == s_ShaderPhysicsShapeTypeSphere){
+        const VectorSingle d = lp - VectorSingle(localCenterRadius.xyz, 0.0f);
+        const f32 dSq = Dot(d.xyz, d.xyz);
+        if(dSq >= sumR * sumR)
+            return false;
+        const f32 dist = Sqrt(dSq);
+        outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(d, sRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outPen = sumR - dist;
+        return outPen > 1.0e-5f;
+    }
+
+    if(sType == s_ShaderPhysicsShapeTypeCapsule || sType == s_ShaderPhysicsShapeTypeSegment || sType == s_ShaderPhysicsShapeTypeTaperedCapsule){
+        f32 tSeg = 0.0f;
+        const VectorSingle q = NwbPhysicsClosestPointOnSegmentOut(lp, VectorSingle(localCenterRadius.xyz, 0.0f), VectorSingle(localExtentOrP1.xyz, 0.0f), tSeg);
+        const VectorSingle d = lp - q;
+        f32 effR = sumR;
+        if(sType == s_ShaderPhysicsShapeTypeSegment)
+            effR = Max(sR, s_LinearSlop) + pRadius;
+        else if(sType == s_ShaderPhysicsShapeTypeTaperedCapsule)
+            effR += Lerp(localRotationOrMeta.x, localRotationOrMeta.y, tSeg);
+        const f32 dSq = Dot(d.xyz, d.xyz);
+        if(dSq >= effR * effR)
+            return false;
+        const f32 dist = Sqrt(dSq);
+        outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(d, sRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outPen = effR - dist;
+        return outPen > 1.0e-5f;
+    }
+
+    if(sType == s_ShaderPhysicsShapeTypePlane){
+        const VectorSingle pq = localRotationOrMeta;
+        const VectorSingle rel = NwbPhysicsQuatInvRotate(lp - VectorSingle(localCenterRadius.xyz, 0.0f), pq);
+        const VectorSingle hExt = VectorSingle(localExtentOrP1.xyz, 0.0f);
+        if(hExt.x > 0.0f && hExt.z > 0.0f){
+            if(Abs(rel.x) > hExt.x + pRadius || Abs(rel.y) > hExt.z + pRadius)
+                return false;
+        }
+        if(rel.z >= pRadius || rel.z < -Max(hExt.y, 0.25f) - pRadius)
+            return false;
+        const VectorSingle worldPlN = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(NwbPhysicsQuatRotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), pq), sRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outNormal = worldPlN;
+        outPen = pRadius - rel.z;
+        return outPen > 1.0e-5f;
+    }
+
+    if(sType == s_ShaderPhysicsShapeTypeHull && (sp.bodyIndexTypeShape.w & s_GpuShapeFlagIsBox) != 0u){
+        const VectorSingle bq = localRotationOrMeta;
+        const VectorSingle rel = NwbPhysicsQuatInvRotate(lp - VectorSingle(localCenterRadius.xyz, 0.0f), bq);
+        const VectorSingle h = VectorSingle(localExtentOrP1.xyz, 0.0f);
+        const VectorSingle clamped = Clamp(rel, -h, h);
+        const VectorSingle d = rel - clamped;
+        const f32 dSq = Dot(d.xyz, d.xyz);
+        if(dSq > 1.0e-12f){
+            if(dSq >= sumR * sumR)
+                return false;
+            outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(NwbPhysicsQuatRotate(d, bq), sRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            outPen = sumR - Sqrt(dSq);
+            return outPen > 1.0e-5f;
+        }
+        const VectorSingle dFace = h - Abs(rel);
+        f32 sx = -1.0f;
+        if(rel.x >= 0.0f)
+            sx = 1.0f;
+        VectorSingle nLoc = VectorSingle(sx, 0.0f, 0.0f, 0.0f);
+        f32 minD = dFace.x;
+        if(dFace.y < minD){
+            minD = dFace.y;
+            f32 sy = -1.0f;
+            if(rel.y >= 0.0f)
+                sy = 1.0f;
+            nLoc = VectorSingle(0.0f, sy, 0.0f, 0.0f);
+        }
+        if(dFace.z < minD){
+            minD = dFace.z;
+            f32 sz = -1.0f;
+            if(rel.z >= 0.0f)
+                sz = 1.0f;
+            nLoc = VectorSingle(0.0f, 0.0f, sz, 0.0f);
+        }
+        outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(NwbPhysicsQuatRotate(nLoc, bq), sRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outPen = minD + sumR;
+        return outPen > 1.0e-5f;
+    }
+
+    if(sType == s_ShaderPhysicsShapeTypeHull && hullSlot != s_NullIndex && sp.filterData.w != s_NullIndex){
+        const u32 vCnt = Min(NwbPhysicsHullVertexCount(sp), s_ShaderPhysicsMaxHullVertices);
+        const u32 fCnt = Min(NwbPhysicsHullFaceCount(sp), s_ShaderPhysicsMaxHullFaces);
+        if(vCnt == 0u || fCnt == 0u)
+            return false;
+        f32 maxD = -1.0e20f;
+        VectorSingle bestN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        for(u32 fi = 0u; fi < fCnt; ++fi){
+            const VectorSingle pl = NwbPhysicsHullLocalFacePlane(sp, hullSlot, fi);
+            const f32 d = Dot(lp.xyz, pl.xyz) - pl.w;
+            if(d > maxD){
+                maxD = d;
+                bestN = VectorSingle(pl.xyz, 0.0f);
+            }
+        }
+        if(maxD >= sumR)
+            return false;
+        if(maxD <= 0.0f){
+            outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(bestN, sRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            outPen = sumR - maxD;
+            return outPen > 1.0e-5f;
+        }
+        VectorSingle q = lp;
+        b8 gjkInside = false;
+        NwbPhysicsClosestPointOnHullGjk(hullSlot, sp.filterData.w, vCnt, lp, q, gjkInside);
+        const VectorSingle diff = lp - q;
+        const f32 dSq = Dot(diff.xyz, diff.xyz);
+        if(dSq >= sumR * sumR)
+            return false;
+        const f32 dist = Sqrt(dSq);
+        outPen = sumR - dist;
+        if(outPen <= 1.0e-5f)
+            return false;
+        VectorSingle localN = bestN;
+        if(dist > 1.0e-6f)
+            localN = diff / dist;
+        outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(localN, sRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        return true;
+    }
+
+    if(sType == s_ShaderPhysicsShapeTypeCylinder){
+        const VectorSingle cq = localRotationOrMeta;
+        const VectorSingle rel = NwbPhysicsQuatInvRotate(lp - VectorSingle(localCenterRadius.xyz, 0.0f), cq);
+        const f32 rC = Max(localExtentOrP1.x, 0.0f);
+        const f32 hh = Max(localExtentOrP1.y, 0.0f);
+        const f32 rad = Sqrt(rel.x * rel.x + rel.z * rel.z);
+        if(rad > rC + sumR || Abs(rel.y) > hh + sumR)
+            return false;
+        VectorSingle rDir = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        if(rad > 1.0e-6f)
+            rDir = VectorSingle(rel.x / rad, 0.0f, rel.z / rad, 0.0f);
+        const VectorSingle clamped = rDir * Min(rad, rC) + VectorSingle(0.0f, Clamp(rel.y, -hh, hh), 0.0f, 0.0f);
+        const VectorSingle d = rel - clamped;
+        const f32 dLen = Length(d.xyz);
+        if(dLen >= sumR)
+            return false;
+        VectorSingle nLoc = rDir;
+        if(dLen > 1.0e-6f)
+            nLoc = d / dLen;
+        else if(hh - Abs(rel.y) < rC - rad){
+            f32 sy = -1.0f;
+            if(rel.y >= 0.0f)
+                sy = 1.0f;
+            nLoc = VectorSingle(0.0f, sy, 0.0f, 0.0f);
+        }
+        outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(NwbPhysicsQuatRotate(nLoc, cq), sRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        if(dLen > 1.0e-6f)
+            outPen = sumR - dLen;
+        else
+            outPen = Min(rC - rad, hh - Abs(rel.y)) + sumR;
+        return outPen > 1.0e-5f;
+    }
+
+    if(sType == s_ShaderPhysicsShapeTypeCone){
+        const VectorSingle cq = localRotationOrMeta;
+        const VectorSingle rel = NwbPhysicsQuatInvRotate(lp - VectorSingle(localCenterRadius.xyz, 0.0f), cq);
+        const f32 rC = Max(localExtentOrP1.x, 1.0e-4f);
+        const f32 hh = Max(localExtentOrP1.y, 1.0e-4f);
+        const f32 rad = Sqrt(rel.x * rel.x + rel.z * rel.z);
+        if(rad > rC + sumR || rel.y < -hh - sumR || rel.y > hh + sumR)
+            return false;
+        const VectorSingle p2 = VectorSingle(rad, rel.y, 0.0f, 0.0f);
+        const VectorSingle apex = VectorSingle(0.0f, hh, 0.0f, 0.0f);
+        const VectorSingle rim = VectorSingle(rC, -hh, 0.0f, 0.0f);
+        const VectorSingle ba = rim - apex;
+        const f32 baLenSq = Max(Dot(ba.xyz, ba.xyz), 1.0e-12f);
+        const f32 tSlant = Clamp(Dot((p2 - apex).xyz, ba.xyz) / baLenSq, 0.0f, 1.0f);
+        const VectorSingle dSlant = p2 - (apex + ba * tSlant);
+        const VectorSingle dBase = p2 - VectorSingle(Clamp(rad, 0.0f, rC), -hh, 0.0f, 0.0f);
+        const f32 dSlantSq = Dot(dSlant.xyz, dSlant.xyz);
+        const f32 dBaseSq = Dot(dBase.xyz, dBase.xyz);
+        const b8 inside = (rel.y >= -hh) && (rel.y <= hh) && (2.0f * hh * rad + rC * (rel.y - hh) <= 0.0f);
+        const f32 bestSq = Min(dSlantSq, dBaseSq);
+        f32 sDist = Sqrt(bestSq);
+        if(inside)
+            sDist = -sDist;
+        if(sDist >= sumR)
+            return false;
+        VectorSingle n2 = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
+        if(dSlantSq <= dBaseSq){
+            if(!inside && dSlantSq > 1.0e-12f && (tSlant <= 1.0e-5f || tSlant >= 1.0f - 1.0e-5f))
+                n2 = dSlant * Rsqrt(dSlantSq);
+            else{
+                const VectorSingle slantN = VectorSingle(2.0f * hh, rC, 0.0f, 0.0f);
+                n2 = slantN * Rsqrt(Dot(slantN.xyz, slantN.xyz));
+            }
+        }
+        else if(!inside && dBaseSq > 1.0e-12f){
+            n2 = dBase * Rsqrt(dBaseSq);
+        }
+        VectorSingle rDir = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        if(rad > 1.0e-6f)
+            rDir = VectorSingle(rel.x / rad, 0.0f, rel.z / rad, 0.0f);
+        const VectorSingle nLoc = NwbPhysicsSafeNormal(rDir * n2.x + VectorSingle(0.0f, n2.y, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(NwbPhysicsQuatRotate(nLoc, cq), sRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outPen = sumR - sDist;
+        return outPen > 1.0e-5f;
+    }
+
+    if(sType == s_ShaderPhysicsShapeTypeHeightfield && hullSlot != s_NullIndex && sp.filterData.w != s_NullIndex){
+        const u32 hfBase = sp.filterData.w;
+        NwbPhysicsHfHeader hf;
+        if(!NwbPhysicsHfLoadHeader(hullSlot, hfBase, hf))
+            return false;
+        const VectorSingle hfOrg = VectorSingle(hf.origin, 0.0f);
+        const f32 sx = hf.sx;
+        const f32 sy = hf.sy;
+        const f32 sz = hf.sz;
+        const u32 cols = hf.cols;
+        const u32 rows = hf.rows;
+        const u32 hfFlags = hf.flags;
+        const f32 thick = Max(hf.thickness, 0.0f);
+        u32 minCxU = 0u;
+        u32 maxCxU = 0u;
+        u32 minCzU = 0u;
+        u32 maxCzU = 0u;
+        if(!NwbPhysicsHfComputeCellRange(cols, rows, hfOrg, sx, sz, f32x2u(lp.x - pRadius, lp.z - pRadius), f32x2u(lp.x + pRadius, lp.z + pRadius), minCxU, maxCxU, minCzU, maxCzU))
+            return false;
+        const i32 minCx = cast<i32>(minCxU);
+        const i32 maxCx = cast<i32>(maxCxU);
+        const i32 minCz = cast<i32>(minCzU);
+        const i32 maxCz = cast<i32>(maxCzU);
+        const b8 flipD = (hfFlags & s_GpuHfFlagFlipDiagonal) != 0u;
+        f32 bestPen = 0.0f;
+        VectorSingle bestNormLocal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        b8 hitTri = false;
+        for(i32 czI = minCz; czI <= maxCz; ++czI){
+            for(i32 cxI = minCx; cxI <= maxCx; ++cxI){
+                VectorSingle v00 = VectorSingle(0.0f);
+                VectorSingle v10 = VectorSingle(0.0f);
+                VectorSingle v01 = VectorSingle(0.0f);
+                VectorSingle v11 = VectorSingle(0.0f);
+                if(!NwbPhysicsHfLoadCellVertices(hullSlot, hfBase, cols, rows, hfOrg, sx, sz, sy, hfFlags, cast<u32>(cxI), cast<u32>(czI), v00, v10, v01, v11))
+                    continue;
+                for(u32 ti = 0u; ti < 2u; ++ti){
+                    VectorSingle tv0 = VectorSingle(0.0f);
+                    VectorSingle tv1 = VectorSingle(0.0f);
+                    VectorSingle tv2 = VectorSingle(0.0f);
+                    NwbPhysicsHfExtractTriangle(flipD, ti, v00, v10, v01, v11, tv0, tv1, tv2);
+                    const VectorSingle tN = NwbPhysicsHfTriNormal(tv0, tv1, tv2);
+                    const VectorSingle q = NwbPhysicsClosestPointOnTriangle(lp, tv0, tv1, tv2);
+                    const VectorSingle diff = lp - q;
+                    const f32 dSq = Dot(diff.xyz, diff.xyz);
+                    const f32 signedD = Dot(diff.xyz, tN.xyz);
+                    if(signedD > -(thick + pRadius) && signedD < pRadius && dSq < (pRadius + thick) * (pRadius + thick)){
+                        const f32 pen = pRadius - signedD;
+                        if(pen > bestPen){
+                            bestPen = pen;
+                            bestNormLocal = tN;
+                            if(dSq > 1.0e-12f && signedD >= 0.0f)
+                                bestNormLocal = diff * Rsqrt(dSq);
+                            hitTri = true;
+                        }
+                    }
+                }
+            }
+        }
+        if(!hitTri || bestPen <= 1.0e-5f)
+            return false;
+        outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(bestNormLocal, sRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outPen = bestPen;
+        return true;
+    }
+
+    if(sType == s_ShaderPhysicsShapeTypeSdf && hullSlot != s_NullIndex && sp.filterData.w != s_NullIndex){
+        const u32 sdfBase = sp.filterData.w;
+        NwbPhysicsSdfHeader sdf;
+        if(!NwbPhysicsSdfLoadHeader(hullSlot, sdfBase, sdf))
+            return false;
+        f32 sDist = 0.0f;
+        VectorSingle nLoc = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        NwbPhysicsSdfSampleEffectiveDistAndGrad(hullSlot, sdfBase, sdf, lp, sDist, nLoc);
+        if(sDist >= pRadius)
+            return false;
+        outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(nLoc, sRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        outPen = pRadius - sDist;
+        return outPen > 1.0e-5f;
+    }
+
+    if(
+        sType == s_ShaderPhysicsShapeTypeMesh
+        && meshBvhSlot != s_NullIndex
+        && meshTriSlot != s_NullIndex
+        && sp.filterData.w != s_NullIndex
+        && AsUInt(localRotationOrMeta.x) != s_NullIndex
+    ){
+        const u32 nodeBase = sp.filterData.w;
+        const u32 triBase = AsUInt(localRotationOrMeta.x);
+        const f32 rSqLimit = sumR * sumR;
+        const VectorSingle rVec = VectorSingle(sumR, sumR, sumR, 0.0f);
+        const VectorSingle qMin = lp - rVec;
+        const VectorSingle qMax = lp + rVec;
+
+        Array<u32, s_GpuMeshBvhStackSize> stack;
+        u32 spIdx = 1u;
+        stack[0u] = 0u;
+        f32 bestDistSq = rSqLimit;
+        VectorSingle bestDiff = VectorSingle(0.0f);
+        VectorSingle bestFaceCross = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        b8 found = false;
+
+        while(spIdx > 0u){
+            --spIdx;
+            const u32 ni = stack[spIdx];
+            const VectorSingle n0 = g_NwbPhysicsFloat4Buffers[meshBvhSlot][(nodeBase + ni) * 2u + 0u];
+            const VectorSingle n1 = g_NwbPhysicsFloat4Buffers[meshBvhSlot][(nodeBase + ni) * 2u + 1u];
+            if(!NwbPhysicsAabbOverlaps(qMin, qMax, VectorSingle(n0.xyz, 0.0f), VectorSingle(n1.xyz, 0.0f)))
+                continue;
+            const u32 meta = AsUInt(n1.w);
+            if((meta & 0x80000000u) != 0u){
+                const u32 firstTri = AsUInt(n0.w);
+                const u32 triCount = meta & 0x7fffffffu;
+                for(u32 ti = 0u; ti < triCount; ++ti){
+                    const u32 triIdx = triBase + firstTri + ti;
+                    const VectorSingle tv0Raw = g_NwbPhysicsFloat4Buffers[meshTriSlot][triIdx * 3u + 0u];
+                    const VectorSingle tv1Raw = g_NwbPhysicsFloat4Buffers[meshTriSlot][triIdx * 3u + 1u];
+                    const VectorSingle tv2Raw = g_NwbPhysicsFloat4Buffers[meshTriSlot][triIdx * 3u + 2u];
+                    const VectorSingle tv0 = VectorSingle(tv0Raw.xyz, 0.0f);
+                    const VectorSingle tv1 = VectorSingle(tv1Raw.xyz, 0.0f);
+                    const VectorSingle tv2 = VectorSingle(tv2Raw.xyz, 0.0f);
+                    const VectorSingle closePt = NwbPhysicsClosestPointOnTriangle(lp, tv0, tv1, tv2);
+                    const VectorSingle diff = lp - closePt;
+                    const f32 dSq = Dot(diff.xyz, diff.xyz);
+                    if(dSq < bestDistSq){
+                        bestDistSq = dSq;
+                        bestDiff = diff;
+                        bestFaceCross = Cross((tv1 - tv0).xyz, (tv2 - tv0).xyz);
+                        found = true;
+                    }
+                }
+            }
+            else if(spIdx + 2u <= s_GpuMeshBvhStackSize){
+                stack[spIdx] = AsUInt(n0.w);
+                ++spIdx;
+                stack[spIdx] = meta & 0x7fffffffu;
+                ++spIdx;
+            }
+        }
+        if(!found)
+            return false;
+        const f32 dist = Sqrt(bestDistSq);
+        outPen = sumR - dist;
+        if(outPen <= 1.0e-5f)
+            return false;
+        VectorSingle localN = NwbPhysicsSafeNormal(bestFaceCross, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        if(dist > 1.0e-6f)
+            localN = bestDiff / dist;
+        outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(localN, sRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        return true;
+    }
+
+    return false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_SoftVec0;
+[groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_SoftVec1;
+[groupshared] Array<u32, s_GpuWorkgroupSize> s_SoftTileIndices;
+[groupshared] u32 s_SoftTileCount;
+#elif NWB_PHYSICS_SUBSYS_PROFILE == 1
+const u32 s_GpuSubsysWaveSlots = 16u;
+const u32 s_GpuSubsysWaveSlotsDoubled = 32u;
+
+[groupshared] Array<f32x3u, s_GpuSubsysWaveSlotsDoubled> s_SoftVec0;
+[groupshared] Array<f32x3u, s_GpuSubsysWaveSlotsDoubled> s_SoftVec1;
+[groupshared] Array<f32x3u, s_GpuSubsysWaveSlots> s_SoftVec2;
+[groupshared] Array<f32, s_GpuSubsysWaveSlots> s_SoftScalar0;
+
+void NwbPhysicsSubsysReduceShapeMoments(
+    in u32 gtid,
+    mut VectorSingle ioMassRelPos,
+    mut f32 ioMass,
+    mut VectorSingle ioSumR,
+    mut VectorSingle ioCol0,
+    mut VectorSingle ioCol1,
+    mut VectorSingle ioCol2
+){
+    const VectorSingle wPos = WaveActiveSum(ioMassRelPos);
+    const f32 wMass = WaveActiveSum(ioMass);
+    const VectorSingle wSumR = WaveActiveSum(ioSumR);
+    const VectorSingle wCol0 = WaveActiveSum(ioCol0);
+    const VectorSingle wCol1 = WaveActiveSum(ioCol1);
+    const VectorSingle wCol2 = WaveActiveSum(ioCol2);
+    const u32 laneCnt = WaveGetLaneCount();
+    if(laneCnt >= s_GpuWorkgroupSize){
+        ioMassRelPos = wPos;
+        ioMass = wMass;
+        ioSumR = wSumR;
+        ioCol0 = wCol0;
+        ioCol1 = wCol1;
+        ioCol2 = wCol2;
+        return;
+    }
+    const u32 waveId = gtid / laneCnt;
+    const u32 numWaves = (s_GpuWorkgroupSize + laneCnt - 1u) / laneCnt;
+    if(WaveIsFirstLane() && waveId < s_GpuSubsysWaveSlots && (s_GpuSubsysWaveSlots + waveId) < s_GpuSubsysWaveSlotsDoubled){
+        s_SoftVec0[waveId] = wPos.xyz;
+        s_SoftScalar0[waveId] = wMass;
+        s_SoftVec2[waveId] = wSumR.xyz;
+        s_SoftVec0[s_GpuSubsysWaveSlots + waveId] = wCol0.xyz;
+        s_SoftVec1[waveId] = wCol1.xyz;
+        s_SoftVec1[s_GpuSubsysWaveSlots + waveId] = wCol2.xyz;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if(gtid == 0u){
+        VectorSingle accPos = VectorSingle(s_SoftVec0[0u], 0.0f);
+        f32 accMass = s_SoftScalar0[0u];
+        VectorSingle accSumR = VectorSingle(s_SoftVec2[0u], 0.0f);
+        VectorSingle accCol0 = VectorSingle(s_SoftVec0[s_GpuSubsysWaveSlots], 0.0f);
+        VectorSingle accCol1 = VectorSingle(s_SoftVec1[0u], 0.0f);
+        VectorSingle accCol2 = VectorSingle(s_SoftVec1[s_GpuSubsysWaveSlots], 0.0f);
+        const u32 cap = Min(numWaves, s_GpuSubsysWaveSlots);
+        for(u32 wi = 1u; wi < cap; ++wi){
+            accPos += VectorSingle(s_SoftVec0[wi], 0.0f);
+            accMass += s_SoftScalar0[wi];
+            accSumR += VectorSingle(s_SoftVec2[wi], 0.0f);
+            accCol0 += VectorSingle(s_SoftVec0[s_GpuSubsysWaveSlots + wi], 0.0f);
+            accCol1 += VectorSingle(s_SoftVec1[wi], 0.0f);
+            accCol2 += VectorSingle(s_SoftVec1[s_GpuSubsysWaveSlots + wi], 0.0f);
+        }
+        ioMassRelPos = accPos;
+        ioMass = accMass;
+        ioSumR = accSumR;
+        ioCol0 = accCol0;
+        ioCol1 = accCol1;
+        ioCol2 = accCol2;
+    }
+}
+
+void NwbPhysicsSubsysReduceFloat2(
+    in u32 gtid,
+    mut f32 ioA,
+    mut f32 ioB
+){
+    const f32 wA = WaveActiveSum(ioA);
+    const f32 wB = WaveActiveSum(ioB);
+    const u32 laneCnt = WaveGetLaneCount();
+    if(laneCnt >= s_GpuWorkgroupSize){
+        ioA = wA;
+        ioB = wB;
+        return;
+    }
+    const u32 waveId = gtid / laneCnt;
+    const u32 numWaves = (s_GpuWorkgroupSize + laneCnt - 1u) / laneCnt;
+    if(WaveIsFirstLane() && waveId < s_GpuSubsysWaveSlots)
+        s_SoftVec0[waveId] = f32x3u(wA, wB, 0.0f);
+    GroupMemoryBarrierWithGroupSync();
+    if(gtid == 0u){
+        VectorSingle acc = VectorSingle(s_SoftVec0[0u], 0.0f);
+        const u32 cap = Min(numWaves, s_GpuSubsysWaveSlots);
+        for(u32 wi = 1u; wi < cap; ++wi)
+            acc += VectorSingle(s_SoftVec0[wi], 0.0f);
+        ioA = acc.x;
+        ioB = acc.y;
+    }
+}
+
+void NwbPhysicsSubsysSolveShapeMatchQuat(
+    in u32 shapeOutSlot,
+    in VectorSingle com,
+    in VectorSingle a0,
+    in VectorSingle a1,
+    in VectorSingle a2
+){
+    const VectorSingle qRaw = g_NwbPhysicsFloat4Buffers[shapeOutSlot][1u];
+    const f32 qLenSq = Dot(qRaw, qRaw);
+    VectorSingle q = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    if(NwbFiniteFloat4(qRaw) && qLenSq > 1.0e-8f)
+        q = qRaw * Rsqrt(qLenSq);
+    NwbPhysicsExtractPolarRotationQuat(a0, a1, a2, 10u, 1.0e-18f, 1.0e-9f, q);
+    RWStructuredBuffer<f32x4, Std430DataLayout> shapeOutBuf = g_NwbPhysicsFloat4Buffers[shapeOutSlot];
+    shapeOutBuf[0u] = VectorSingle(com.xyz, 1.0f);
+    shapeOutBuf[1u] = q;
+}
+
+void NwbPhysicsSubsysFinalizeShapeMatch(
+    in u32 pSlot,
+    in u32 shapeOutSlot,
+    in VectorSingle pRef,
+    in VectorSingle sumMassRelPos,
+    in f32 sumMass,
+    in VectorSingle sumR,
+    in VectorSingle col0,
+    in VectorSingle col1,
+    in VectorSingle col2
+){
+    if(sumMass <= 1.0e-12f){
+        RWStructuredBuffer<f32x4, Std430DataLayout> shapeOutBuf = g_NwbPhysicsFloat4Buffers[shapeOutSlot];
+        shapeOutBuf[0u] = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
+        shapeOutBuf[1u] = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    }
+    else{
+        const VectorSingle relCom = sumMassRelPos / sumMass;
+        NwbPhysicsSubsysSolveShapeMatchQuat(
+            shapeOutSlot,
+            pRef + relCom,
+            col0 - relCom * sumR.x,
+            col1 - relCom * sumR.y,
+            col2 - relCom * sumR.z
+        );
+    }
+}
+
+void NwbPhysicsSubsysFinalizePressure(
+    in u32 shapeOutSlot,
+    in f32 sumVol,
+    in f32 sumDenom,
+    in f32 targetVol,
+    in f32 alphaTilde,
+    in b8 resetLam
+){
+    const f32 curVol = Abs(sumVol);
+    f32 gradSign = 1.0f;
+    if(sumVol < 0.0f)
+        gradSign = -1.0f;
+    RWStructuredBuffer<f32x4, Std430DataLayout> shapeOutBuf = g_NwbPhysicsFloat4Buffers[shapeOutSlot];
+    f32 prevLam = 0.0f;
+    if(!resetLam)
+        prevLam = shapeOutBuf[0u].z;
+    const f32 denomTot = sumDenom + alphaTilde;
+    f32 dLam = 0.0f;
+    if(denomTot > 1.0e-12f)
+        dLam = (-(curVol - targetVol) - alphaTilde * prevLam) / denomTot;
+    shapeOutBuf[0u] = VectorSingle(curVol, sumDenom, prevLam + dLam, dLam * gradSign);
+}
+#elif NWB_PHYSICS_SUBSYS_PROFILE == 3
+const u32 s_GpuSubsysWaveSlots = 16u;
+
+[groupshared] Array<f32x3u, s_GpuSubsysWaveSlots> s_SoftVec0;
+[groupshared] Array<f32x3u, s_GpuSubsysWaveSlots> s_SoftVec1;
+[groupshared] Array<f32x3u, s_GpuSubsysWaveSlots> s_SoftVec2;
+[groupshared] Array<f32, s_GpuSubsysWaveSlots> s_SoftScalar0;
+[groupshared] Array<u32, s_GpuSubsysWaveSlots> s_SoftUint0;
+
+void NwbPhysicsSubsysReduceMinMaxAndUintSum(
+    in u32 gtid,
+    in VectorSingle localMin,
+    in VectorSingle localMax,
+    in u32 localCount,
+    mut VectorSingle outMin,
+    mut VectorSingle outMax,
+    mut u32 outCount
+){
+    const VectorSingle wMin = WaveActiveMin(VectorSingle(localMin.xyz, 0.0f));
+    const VectorSingle wMax = WaveActiveMax(VectorSingle(localMax.xyz, 0.0f));
+    const u32 wCnt = WaveActiveSum(localCount);
+    const u32 laneCnt = WaveGetLaneCount();
+    if(laneCnt >= s_GpuWorkgroupSize){
+        outMin = VectorSingle(wMin.xyz, 0.0f);
+        outMax = VectorSingle(wMax.xyz, 0.0f);
+        outCount = wCnt;
+        return;
+    }
+    const u32 waveId = gtid / laneCnt;
+    const u32 numWaves = (s_GpuWorkgroupSize + laneCnt - 1u) / laneCnt;
+    if(WaveIsFirstLane() && waveId < s_GpuSubsysWaveSlots){
+        s_SoftVec0[waveId] = wMin.xyz;
+        s_SoftVec1[waveId] = wMax.xyz;
+        s_SoftUint0[waveId] = wCnt;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if(waveId == 0u && laneCnt >= numWaves){
+        VectorSingle laneMin = VectorSingle(1.0e30f, 1.0e30f, 1.0e30f, 0.0f);
+        VectorSingle laneMax = VectorSingle(-1.0e30f, -1.0e30f, -1.0e30f, 0.0f);
+        u32 laneCntVal = 0u;
+        if(gtid < numWaves && gtid < s_GpuSubsysWaveSlots){
+            laneMin = VectorSingle(s_SoftVec0[gtid], 0.0f);
+            laneMax = VectorSingle(s_SoftVec1[gtid], 0.0f);
+            laneCntVal = s_SoftUint0[gtid];
+        }
+        const VectorSingle rMin = WaveActiveMin(laneMin);
+        const VectorSingle rMax = WaveActiveMax(laneMax);
+        const u32 rCnt = WaveActiveSum(laneCntVal);
+        if(gtid == 0u){
+            s_SoftVec0[0u] = rMin.xyz;
+            s_SoftVec1[0u] = rMax.xyz;
+            s_SoftUint0[0u] = rCnt;
+        }
+    }
+    else if(gtid == 0u){
+        VectorSingle accMin = VectorSingle(s_SoftVec0[0u], 0.0f);
+        VectorSingle accMax = VectorSingle(s_SoftVec1[0u], 0.0f);
+        u32 accCnt = s_SoftUint0[0u];
+        const u32 cap = Min(numWaves, s_GpuSubsysWaveSlots);
+        for(u32 wi = 1u; wi < cap; ++wi){
+            accMin = Min(accMin, VectorSingle(s_SoftVec0[wi], 0.0f));
+            accMax = Max(accMax, VectorSingle(s_SoftVec1[wi], 0.0f));
+            accCnt += s_SoftUint0[wi];
+        }
+        s_SoftVec0[0u] = accMin.xyz;
+        s_SoftVec1[0u] = accMax.xyz;
+        s_SoftUint0[0u] = accCnt;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    outMin = VectorSingle(s_SoftVec0[0u], 0.0f);
+    outMax = VectorSingle(s_SoftVec1[0u], 0.0f);
+    outCount = s_SoftUint0[0u];
+}
+
+f32 NwbPhysicsSubsysReduceFloatExtremum(in u32 gtid, in f32 localVal, in b8 isMin){
+    f32 wVal = WaveActiveMax(localVal);
+    if(isMin)
+        wVal = WaveActiveMin(localVal);
+    const u32 laneCnt = WaveGetLaneCount();
+    if(laneCnt >= s_GpuWorkgroupSize)
+        return wVal;
+    const u32 waveId = gtid / laneCnt;
+    const u32 numWaves = (s_GpuWorkgroupSize + laneCnt - 1u) / laneCnt;
+    if(WaveIsFirstLane() && waveId < s_GpuSubsysWaveSlots)
+        s_SoftScalar0[waveId] = wVal;
+    GroupMemoryBarrierWithGroupSync();
+    if(waveId == 0u && laneCnt >= numWaves){
+        f32 elem = 0.0f;
+        if(isMin)
+            elem = 1.0f;
+        if(gtid < numWaves && gtid < s_GpuSubsysWaveSlots)
+            elem = s_SoftScalar0[gtid];
+        f32 rVal = WaveActiveMax(elem);
+        if(isMin)
+            rVal = WaveActiveMin(elem);
+        if(gtid == 0u)
+            s_SoftScalar0[0u] = rVal;
+    }
+    else if(gtid == 0u){
+        f32 acc = s_SoftScalar0[0u];
+        const u32 cap = Min(numWaves, s_GpuSubsysWaveSlots);
+        for(u32 wi = 1u; wi < cap; ++wi){
+            if(isMin)
+                acc = Min(acc, s_SoftScalar0[wi]);
+            else
+                acc = Max(acc, s_SoftScalar0[wi]);
+        }
+        s_SoftScalar0[0u] = acc;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    return s_SoftScalar0[0u];
+}
+
+void NwbPhysicsSubsysReduceSum3AndUint(
+    in u32 gtid,
+    in VectorSingle localVec,
+    in u32 localCount,
+    mut VectorSingle outVec,
+    mut u32 outCount
+){
+    const VectorSingle wVec = WaveActiveSum(VectorSingle(localVec.xyz, 0.0f));
+    const u32 wCnt = WaveActiveSum(localCount);
+    const u32 laneCnt = WaveGetLaneCount();
+    if(laneCnt >= s_GpuWorkgroupSize){
+        outVec = VectorSingle(wVec.xyz, 0.0f);
+        outCount = wCnt;
+        return;
+    }
+    const u32 waveId = gtid / laneCnt;
+    const u32 numWaves = (s_GpuWorkgroupSize + laneCnt - 1u) / laneCnt;
+    if(WaveIsFirstLane() && waveId < s_GpuSubsysWaveSlots){
+        s_SoftVec2[waveId] = wVec.xyz;
+        s_SoftUint0[waveId] = wCnt;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if(waveId == 0u && laneCnt >= numWaves){
+        VectorSingle laneVec = VectorSingle(0.0f);
+        u32 laneCntVal = 0u;
+        if(gtid < numWaves && gtid < s_GpuSubsysWaveSlots){
+            laneVec = VectorSingle(s_SoftVec2[gtid], 0.0f);
+            laneCntVal = s_SoftUint0[gtid];
+        }
+        const VectorSingle rVec = WaveActiveSum(laneVec);
+        const u32 rCnt = WaveActiveSum(laneCntVal);
+        if(gtid == 0u){
+            s_SoftVec2[0u] = rVec.xyz;
+            s_SoftUint0[0u] = rCnt;
+        }
+    }
+    else if(gtid == 0u){
+        VectorSingle accVec = VectorSingle(s_SoftVec2[0u], 0.0f);
+        u32 accCnt = s_SoftUint0[0u];
+        const u32 cap = Min(numWaves, s_GpuSubsysWaveSlots);
+        for(u32 wi = 1u; wi < cap; ++wi){
+            accVec += VectorSingle(s_SoftVec2[wi], 0.0f);
+            accCnt += s_SoftUint0[wi];
+        }
+        s_SoftVec2[0u] = accVec.xyz;
+        s_SoftUint0[0u] = accCnt;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    outVec = VectorSingle(s_SoftVec2[0u], 0.0f);
+    outCount = s_SoftUint0[0u];
+}
+#endif
+
+#if NWB_PHYSICS_SUBSYS_PROFILE == 0
+void NwbPhysicsSubsysCommitResidentForceTorque(
+    in u32 bodySimSlot,
+    in u32 bodyStateSlot,
+    in u32 prepCounterSlot,
+    in u32 eventRingSlot,
+    in u32 maxEvents,
+    in u32 tid,
+    in GpuPhysicsBodySim sim,
+    mut u32 bFlags,
+    in VectorSingle addForce,
+    in VectorSingle addTorque
+){
+    if(Any(addForce != VectorSingle(0.0f)) || Any(addTorque != VectorSingle(0.0f))){
+        const VectorSingle simForceLinDamp = sim.forceLinearDamping;
+        const VectorSingle simTorqueAngDamp = sim.torqueAngularDamping;
+        RWStructuredBuffer<GpuPhysicsBodySim, Std430DataLayout> bodySimBuf = g_NwbPhysicsBodySimBuffers[bodySimSlot];
+        bodySimBuf[tid].forceLinearDamping = VectorSingle((VectorSingle(simForceLinDamp.xyz, 0.0f) + addForce).xyz, simForceLinDamp.w);
+        bodySimBuf[tid].torqueAngularDamping = VectorSingle((VectorSingle(simTorqueAngDamp.xyz, 0.0f) + addTorque).xyz, simTorqueAngDamp.w);
+        NwbPhysicsWakeResidentBody(bodySimSlot, bodyStateSlot, prepCounterSlot, eventRingSlot, maxEvents, tid, VectorSingle(0.0f), 0u, bFlags);
+    }
+}
+#endif

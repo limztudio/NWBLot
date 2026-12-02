@@ -2,6 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/refraction/gpu/classify_tiles_cs.adhd>
+#include <impl/ecs_render/refraction/gpu/finalize_tiles_cs.adhd>
+#include <impl/ecs_render/refraction/gpu/resolve_screen_cs.adhd>
 #include <impl/ecs_render/refraction/gpu/push_constants.adhd>
 #include <impl/assets_graphics/refractive_subsystem.adhd>
 #include <impl/ecs_render/shader_ids.adhd>
@@ -17,7 +20,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(size_of<RefractionPushConstants>() == size_of<u32>() * 11u, "Refraction push constants must match the shader");
+static_assert(GpuParamsByteSize(RefractionClassifyTilesPipeline) == GpuParamsByteSize(RefractionFinalizeTilesPipeline), "Refraction classify/finalize params drifted");
+static_assert(GpuParamsByteSize(RefractionResolveScreenPipeline) == GpuParamsByteSize(RefractionClassifyTilesPipeline), "Refraction resolve-screen params drifted");
+static_assert(GpuParamsByteSize(RefractionClassifyTilesPipeline) == size_of<u32>() * 11u, "Refraction push constants must match the shader");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -60,7 +65,7 @@ b8 EnsureRefractionProgram(mut RendererShaderSystem shaders, mut Device device, 
     if(hardware)
         loaded = shaders.loadShader<ComputeShader, RefractiveSubsystem>(s_RefractionGpuResolveHwCsShader, variant, debugName, program.shader);
     else
-        loaded = shaders.loadShader<ComputeShader, RefractiveSubsystem>(s_ResolveScreenCsShader, variant, debugName, program.shader);
+        loaded = shaders.loadShader<ComputeShader, RefractiveSubsystem>(AssetRef<ComputeShader>(GpuShaderId(RefractionResolveScreenPipeline, "compute")), variant, debugName, program.shader);
     if(!loaded){
         program.failed = true;
         return false;
@@ -87,10 +92,10 @@ b8 RefractionRenderer::prepareRefractionResources(){
         !EnsurePushConstantComputePipeline<RefractiveSubsystem>(
             device,
             this.m_system.m_shaderSystem,
-            s_ClassifyTilesCsShader,
+            AssetRef<ComputeShader>(GpuShaderId(RefractionClassifyTilesPipeline, "compute")),
             s_ShaderArchiveDefaultVariant,
             s_RefractionClassifyTilesDebugName,
-            sizeof(RefractionPushConstants),
+            GpuParamsByteSize(RefractionClassifyTilesPipeline),
             false,
             this.m_system.m_rayTracingState.m_refraction.m_refractionBindingLayout,
             this.m_system.m_rayTracingState.m_refraction.m_refractionClassifyTilesShader,
@@ -99,10 +104,10 @@ b8 RefractionRenderer::prepareRefractionResources(){
         || !EnsurePushConstantComputePipeline<RefractiveSubsystem>(
             device,
             this.m_system.m_shaderSystem,
-            s_FinalizeTilesCsShader,
+            AssetRef<ComputeShader>(GpuShaderId(RefractionFinalizeTilesPipeline, "compute")),
             s_ShaderArchiveDefaultVariant,
             s_RefractionFinalizeTilesDebugName,
-            sizeof(RefractionPushConstants),
+            GpuParamsByteSize(RefractionFinalizeTilesPipeline),
             false,
             this.m_system.m_rayTracingState.m_refraction.m_refractionBindingLayout,
             this.m_system.m_rayTracingState.m_refraction.m_refractionFinalizeTilesShader,

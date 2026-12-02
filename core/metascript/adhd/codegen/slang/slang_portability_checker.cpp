@@ -65,7 +65,7 @@ namespace __hidden_adhd_slang_portability_checker{
         return true;
     if(!SlangSemantics::MapMatrixType(typeName).empty())
         return true;
-    return typeName == "Optional" || typeName == "Array" || typeName == "RayDesc";
+    return typeName == "Optional" || typeName == "Array" || typeName == "RayDesc" || typeName == "BuiltInTriangleIntersectionAttributes";
 }
 
 

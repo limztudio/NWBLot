@@ -127,7 +127,7 @@ class ReflectionDispatchTask : MoveOnly{
             indirectArgs = resources.indirectArgs;
             tlas = resources.scene.tlasHeapHandle;
         }
-        if(ReflectionUsesSlicedCsgPushConstants(resources.scene.csgTraceContextBuffer.valid(), hardware, this.m_stage == ReflectionDispatchStage::BuildArgs))
+        if(ReflectionUsesSlicedCsgPushConstants(resources.scene.csgTraceContextBuffer.valid(), hardware))
             BindReflectionComputeDispatch(this.m_graphics, commandList, pipeline, hardware, indirectArgs, tlas, MakeReflectionCsgDispatchPushConstants(resources.frameParametersSlot, 0u));
         else
             BindReflectionComputeDispatch(this.m_graphics, commandList, pipeline, hardware, indirectArgs, tlas, resources.frameParametersSlot);
@@ -289,8 +289,8 @@ static_assert(size_of<ReflectionCsgDispatchPushConstants>() == s_ShaderReflectio
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ReflectionUsesSlicedCsgPushConstants(in b8 hasCsgTraceContextBuffer, in b8 isHardwareStage, in b8 isBuildArgsStage){
-    return hasCsgTraceContextBuffer && (isHardwareStage || isBuildArgsStage);
+b8 ReflectionUsesSlicedCsgPushConstants(in b8 hasCsgTraceContextBuffer, in b8 isHardwareStage){
+    return hasCsgTraceContextBuffer && isHardwareStage;
 }
 
 u32 ReflectionCsgSliceRayOffset(in u32 slice, in u32 raysPerSlice){

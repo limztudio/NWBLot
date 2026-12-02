@@ -432,8 +432,7 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsEngineTransportDefinesAndRecovers
     const StringView validSource = "[shader(\"compute\"), numthreads(1, 1, 1), shader_define(\"PROJECT_QUALITY\", \"0\", \"1\")]\nvoid main(){}\n";
 
     Vector<StringView> transportNames = Vector<StringView>();
-    transportNames.reserve(2u);
-    transportNames.push_back("NWB_BINDLESS_TLAS");
+    transportNames.reserve(1u);
     transportNames.push_back("NWB_CAUSTIC_PHOTON_TRANSPORT");
 
     Vector<StringView> retiredValues = Vector<StringView>();

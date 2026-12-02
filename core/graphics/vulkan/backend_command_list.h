@@ -416,6 +416,7 @@ public:
 
     void setMeshletState(const MeshletState& state);
     void dispatchMesh(u32 groupsX, u32 groupsY = 1, u32 groupsZ = 1);
+    void dispatchMeshIndirect(u32 offsetBytes, u32 drawCount = 1);
 
     void setRayTracingState(const RayTracingState& state);
     void dispatchRays(const RayTracingDispatchRaysArguments& args);
@@ -567,6 +568,7 @@ private:
     [[nodiscard]] b8 validateGraphicsState(const GraphicsState& state, GraphicsBufferStateTable& outRequiredBufferStates);
     [[nodiscard]] b8 validateMeshletPipelineForFramebuffer(const MeshletPipeline& pipeline, const Framebuffer& framebuffer, TStringView operationName);
     [[nodiscard]] b8 validateMeshletState(const MeshletState& state);
+    [[nodiscard]] Expected<NotNull<MeshletPipeline*>> validateMeshDispatchState(TStringView operationName, b8 requireIndirect);
     [[nodiscard]] b8 validateGraphicsDrawState(TStringView operationName, b8 indexed);
     [[nodiscard]] b8 validateGraphicsDrawArguments(const DrawArguments& arguments, b8 indexed, TStringView operationName);
     void invalidateGraphicsDrawValidationCache()noexcept{

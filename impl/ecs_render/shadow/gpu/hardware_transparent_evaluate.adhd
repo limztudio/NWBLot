@@ -3,6 +3,18 @@
 
 
 #include "hardware_transparent_resources.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<HardwareTransparentShadowPushConstants> g_NwbHardwareTransparentPush;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 #include "impl/ecs_render/bvh/gpu/bindless_heap_rt.adhd"
 #include "impl/ecs_render/bvh/gpu/ray_vertex_attrib.adhd"
 #include "impl/ecs_render/mesh/gpu/bindless_heap_mesh.adhd"
@@ -84,7 +96,7 @@ u32 NwbHwShadowFacing(in VectorSingle geometricNormal, in VectorSingle objectDir
 }
 
 u32 NwbHwShadowCrossingFacing(in RayDesc ray, in NwbHardwareTransparentCrossing crossing){
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> contextSlots = NwbHwShadowMaterialContextSlots();
+    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> contextSlots = NwbHwShadowMaterialContextSlots(g_NwbHardwareTransparentPush);
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(contextSlots.sceneSlots.z)[crossing.instance];
     const NwbMeshInstanceData instance = NwbHeapMeshInstances(contextSlots.materialSlots.x)[material.meshInstanceIndex];
     return NwbHwShadowFacing(
@@ -94,7 +106,7 @@ u32 NwbHwShadowCrossingFacing(in RayDesc ray, in NwbHardwareTransparentCrossing 
 }
 
 NwbHardwareTransparentCrossingOptics NwbHwShadowShadeCrossing(in RayDesc ray, in NwbHardwareTransparentCrossing crossing){
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> contextSlots = NwbHwShadowMaterialContextSlots();
+    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> contextSlots = NwbHwShadowMaterialContextSlots(g_NwbHardwareTransparentPush);
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(contextSlots.sceneSlots.z)[crossing.instance];
     const NwbMeshInstanceData instance = NwbHeapMeshInstances(contextSlots.materialSlots.x)[material.meshInstanceIndex];
     const u32 corner = crossing.primitive * s_RaytraceTriangleCornerCount;
@@ -152,7 +164,7 @@ NwbHardwareTransparentCrossingOptics NwbHwShadowShadeCrossing(in RayDesc ray, in
 }
 
 u32 NwbHwShadowBoundaryMode(in u32 instance){
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> contextSlots = NwbHwShadowMaterialContextSlots();
+    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> contextSlots = NwbHwShadowMaterialContextSlots(g_NwbHardwareTransparentPush);
     if(instance >= contextSlots.materialSlots.z)
         return s_ShaderRtOpticalBoundaryUnspecified;
     return NwbHeapRawBuffer(contextSlots.materialSlots.y).Load(
@@ -253,7 +265,7 @@ VectorHalf NwbHwShadowStreamFinish(mut NwbHardwareTransparentStream stream, in R
 }
 
 VectorHalf NwbHwShadowEvaluateGathered(in RayDesc ray, in u32 pixel, in u32 rayCount){
-    RWStructuredBuffer<u32, Std430DataLayout> crossings = NwbHwShadowCrossingsBuffer();
+    RWStructuredBuffer<u32, Std430DataLayout> crossings = NwbHwShadowCrossingsBuffer(g_NwbHardwareTransparentPush);
     const u32 count = crossings[pixel];
     NwbHardwareTransparentStream stream = NwbHwShadowStreamBegin();
     u32 remaining = (1u << count) - 1u;
@@ -276,7 +288,7 @@ VectorHalf NwbHwShadowEvaluateGathered(in RayDesc ray, in u32 pixel, in u32 rayC
             }
         }
         remaining &= ~(1u << selected);
-        next = NwbHwShadowLoadCrossing(pixel, rayCount, selected);
+        next = NwbHwShadowLoadCrossing(g_NwbHardwareTransparentPush, pixel, rayCount, selected);
         NwbHwShadowConsumeCrossing(stream, ray, next);
     }
     return NwbHwShadowStreamFinish(stream, ray);

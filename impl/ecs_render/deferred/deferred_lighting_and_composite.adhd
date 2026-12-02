@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_render/deferred/gpu/binding_slots.adhd>
+#include <impl/ecs_render/deferred/gpu/composite_cs.adhd>
 #include <impl/ecs_render/deferred/gpu/composite_pipeline.adhd>
 #include <impl/ecs_render/deferred/gpu/debug_line_pipeline.adhd>
 #include <impl/assets_graphics/deferred_subsystem.adhd>
@@ -134,7 +135,7 @@ static_assert(s_DeferredSceneMaxLights == s_ShaderMaxSceneLights);
 static_assert(s_DeferredLightingGroupSize == s_ShaderDeferredLightingGroupSize);
 static_assert(s_DeferredCompositeGroupSize == s_ShaderDeferredCompositeGroupSize);
 static_assert(size_of<DeferredLightingPushConstants>() == size_of<u32>());
-static_assert(size_of<DeferredCompositePushConstants>() == size_of<u32>() * 5u);
+static_assert(GpuParamsByteSize(DeferredCompositeComputePipeline) == size_of<u32>() * 5u);
 static_assert(GpuParamsByteSize(DeferredCompositePipeline) == size_of<u32>() * 7u);
 static_assert(GpuParamsByteSize(DeferredDebugLinePipeline) == size_of<f32x4x4>() + size_of<u32>());
 
@@ -293,7 +294,7 @@ b8 RendererDeferredSystem::createDeferredCompositeResources(){
         return false;
     }
 
-    if(!EnsurePushConstantBindingLayout(device, sizeof(DeferredCompositePushConstants), ShaderTypeMask::Compute, this.m_deferredState.m_compositeComputeBindingLayout)){
+    if(!EnsurePushConstantBindingLayout(device, GpuParamsByteSize(DeferredCompositeComputePipeline), ShaderTypeMask::Compute, this.m_deferredState.m_compositeComputeBindingLayout)){
         error("RendererSystem: failed to create deferred composite-compute binding layout");
         return false;
     }
@@ -315,7 +316,7 @@ b8 RendererDeferredSystem::createDeferredCompositeResources(){
         return false;
     }
 
-    if(!this.m_shaderSystem.loadShader<ComputeShader, DeferredSubsystem>(s_CompositeCsShader, s_ShaderArchiveDefaultVariant, s_DeferredCompositeShaderDebugName, this.m_deferredState.m_compositeComputeShader))
+    if(!this.m_shaderSystem.loadShader<ComputeShader, DeferredSubsystem>(AssetRef<ComputeShader>(GpuShaderId(DeferredCompositeComputePipeline, "compute")), s_ShaderArchiveDefaultVariant, s_DeferredCompositeShaderDebugName, this.m_deferredState.m_compositeComputeShader))
         return false;
 
     if(!this.m_shaderSystem.loadDeferredCompositeVertexShader())
@@ -521,7 +522,7 @@ b8 RendererDeferredSystem::renderDeferredComposite(mut CommandList commandList, 
         targets.avboit.refractionFramebuffer.valid(),
         reflectionInputs
     );
-    commandList.setPushConstants(pushConstants);
+    commandList.setPushConstants(GpuPackParams(DeferredCompositeComputePipeline, pushConstants));
     const u32 groupCountX = ComputeDeferredDispatchGroupCount(targets.width, s_DeferredCompositeGroupSize);
     const u32 groupCountY = ComputeDeferredDispatchGroupCount(targets.height, s_DeferredCompositeGroupSize);
     commandList.dispatch(groupCountX, groupCountY, 1u);

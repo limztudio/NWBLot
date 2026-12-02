@@ -328,10 +328,16 @@ void TemplateInstantiationCollector::instantiateClassTemplate(const ClassDecl& t
     if(templateDecl.isExtern || !ConcreteTypeAnalyzer(m_symbols).isConcreteTemplateArgList(templateDecl.templateParams, templateArgs))
         return;
 
-    for(const ClassTemplateInstantiation* existing : unit.templateInstantiations){
-        if(existing->templateDecl == &templateDecl && TypeComparator(m_symbols).areTemplateArgListsEqual(existing->templateArgs, templateArgs))
-            return;
-    }
+    const auto hasInstantiation = [&](const Span<const ClassTemplateInstantiation* const> list)noexcept -> b8{
+        for(const ClassTemplateInstantiation* existing : list){
+            if(existing && existing->templateDecl == &templateDecl && TypeComparator(m_symbols).areTemplateArgListsEqual(existing->templateArgs, templateArgs))
+                return true;
+        }
+        return false;
+    };
+    if(hasInstantiation(Span<const ClassTemplateInstantiation* const>(unit.templateInstantiations.data(), unit.templateInstantiations.size()))
+        || hasInstantiation(Span<const ClassTemplateInstantiation* const>(m_activeInstantiations.data(), m_activeInstantiations.size())))
+        return;
 
     ClassTemplateInstantiation* inst = AllocateAstNode<ClassTemplateInstantiation>(m_arena);
     inst->templateDecl = &templateDecl;
@@ -339,6 +345,7 @@ void TemplateInstantiationCollector::instantiateClassTemplate(const ClassDecl& t
     inst->isImported = m_collectingImported;
     for(const TypeArg& targ : templateArgs)
         inst->templateArgs.push_back(targ);
+    m_activeInstantiations.push_back(inst);
 
     for(const FieldDecl* origField : templateDecl.fields){
         if(!origField || !origField->type)
@@ -367,7 +374,6 @@ void TemplateInstantiationCollector::instantiateClassTemplate(const ClassDecl& t
 
     const b8 hasMotherArenaPointer = templateDecl.canBorrowMotherArena() && inst->needsClassArena;
     m_optimizer.finalizeClassFieldLayouts(templateDecl, m_symbols.hasPolymorphicBase(templateDecl), hasMotherArenaPointer, inst->orderedFields, inst->totalSize, inst->totalAlign);
-    unit.templateInstantiations.push_back(inst);
 
     for(const TypeRef* implIface : templateDecl.implementedInterfaces){
         if(!implIface)
@@ -389,6 +395,9 @@ void TemplateInstantiationCollector::instantiateClassTemplate(const ClassDecl& t
                 collectTemplateInstantiationsInType(*resolvedParam, unit);
         }
     }
+
+    m_activeInstantiations.pop_back();
+    unit.templateInstantiations.push_back(inst);
 }
 
 

@@ -11,56 +11,52 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[push_constant]
-ConstantBuffer<ReflectionTemporalPushConstants> g_NwbReflectionTemporal;
+[gpu_pipeline, shader_name("impl/ecs_render/reflection/gpu/temporal_cs")]
+class ReflectionTemporalPipeline{
+    [numthreads(s_ShaderReflectionTemporalGroupSize, s_ShaderReflectionTemporalGroupSize, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId, in ReflectionTemporalPushConstants push){
+        const u32x2u pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
+        if(pixel.x >= push.width || pixel.y >= push.height)
+            return;
+        if(push.historyValid == 0u || push.previousSampleCount == 0u)
+            return;
 
+        const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+        const VectorSingle specSample = VectorSingle(NwbHeapSampledImage2D(push.opaqueSpecularSlot).Load(texel));
+        if(!IsFinite(specSample.w))
+            return;
+        const f16 specAlpha = cast<f16>(specSample.w);
+        const VectorHalf specRgb = VectorHalf(cast<f16>(specSample.x), cast<f16>(specSample.y), cast<f16>(specSample.z), 0.0h);
+        if(specAlpha <= 0.0h || Max(specRgb.x, Max(specRgb.y, specRgb.z)) <= 0.0h)
+            return;
 
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        RWTexture2D<f32x4> currentRadiance = NwbHeapStorageImage2DFloat4(push.currentRadianceUavSlot);
+        const VectorSingle currentSample = VectorSingle(currentRadiance.Load(i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y))));
+        if(!IsFinite(VectorSingle(currentSample.xyz, 0.0f)))
+            return;
+        const f16 currentAlpha = cast<f16>(currentSample.w);
+        if(currentAlpha <= 0.0h)
+            return;
+        const VectorHalf currentRgb = VectorHalf(cast<f16>(currentSample.x), cast<f16>(currentSample.y), cast<f16>(currentSample.z), 0.0h);
 
+        const VectorSingle previousSample = VectorSingle(NwbHeapSampledImage2D(push.previousRadianceSrvSlot).Load(texel));
+        if(!IsFinite(VectorSingle(previousSample.xyz, 0.0f)))
+            return;
+        const f16 previousAlpha = cast<f16>(previousSample.w);
+        if(previousAlpha <= 0.0h)
+            return;
+        const VectorHalf previousRgb = VectorHalf(cast<f16>(previousSample.x), cast<f16>(previousSample.y), cast<f16>(previousSample.z), 0.0h);
 
-[shader("compute"), numthreads(s_ShaderReflectionTemporalGroupSize, s_ShaderReflectionTemporalGroupSize, 1)]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId){
-    const u32x2u pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
-    if(pixel.x >= g_NwbReflectionTemporal.width || pixel.y >= g_NwbReflectionTemporal.height)
-        return;
-    if(g_NwbReflectionTemporal.historyValid == 0u || g_NwbReflectionTemporal.previousSampleCount == 0u)
-        return;
+        const u32 limit = Max(push.maxSampleCount, 1u);
+        const u32 count = Min(push.previousSampleCount, limit - 1u) + 1u;
+        if(count == 1u)
+            return;
 
-    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-    const VectorSingle specSample = VectorSingle(NwbHeapSampledImage2D(g_NwbReflectionTemporal.opaqueSpecularSlot).Load(texel));
-    if(!IsFinite(specSample.w))
-        return;
-    const f16 specAlpha = cast<f16>(specSample.w);
-    const VectorHalf specRgb = VectorHalf(cast<f16>(specSample.x), cast<f16>(specSample.y), cast<f16>(specSample.z), 0.0h);
-    if(specAlpha <= 0.0h || Max(specRgb.x, Max(specRgb.y, specRgb.z)) <= 0.0h)
-        return;
-
-    RWTexture2D<f32x4> currentRadiance = NwbHeapStorageImage2DFloat4(g_NwbReflectionTemporal.currentRadianceUavSlot);
-    const VectorSingle currentSample = VectorSingle(currentRadiance.Load(i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y))));
-    if(!IsFinite(VectorSingle(currentSample.xyz, 0.0f)))
-        return;
-    const f16 currentAlpha = cast<f16>(currentSample.w);
-    if(currentAlpha <= 0.0h)
-        return;
-    const VectorHalf currentRgb = VectorHalf(cast<f16>(currentSample.x), cast<f16>(currentSample.y), cast<f16>(currentSample.z), 0.0h);
-
-    const VectorSingle previousSample = VectorSingle(NwbHeapSampledImage2D(g_NwbReflectionTemporal.previousRadianceSrvSlot).Load(texel));
-    if(!IsFinite(VectorSingle(previousSample.xyz, 0.0f)))
-        return;
-    const f16 previousAlpha = cast<f16>(previousSample.w);
-    if(previousAlpha <= 0.0h)
-        return;
-    const VectorHalf previousRgb = VectorHalf(cast<f16>(previousSample.x), cast<f16>(previousSample.y), cast<f16>(previousSample.z), 0.0h);
-
-    const u32 limit = Max(g_NwbReflectionTemporal.maxSampleCount, 1u);
-    const u32 count = Min(g_NwbReflectionTemporal.previousSampleCount, limit - 1u) + 1u;
-    if(count == 1u)
-        return;
-
-    const VectorHalf radiance = previousRgb + (currentRgb - previousRgb) * (1.0h / cast<f16>(count));
-    const VectorSingle radianceSingle = VectorSingle(cast<f32>(radiance.x), cast<f32>(radiance.y), cast<f32>(radiance.z), 0.0f);
-    const VectorHalf roundedRadiance = NwbReflectionRoundHistory(radianceSingle, pixel, g_NwbReflectionTemporal.sampleIndex, g_NwbReflectionTemporal.samplingSeed);
-    currentRadiance.Store(pixel, f32x4(cast<f32>(roundedRadiance.x), cast<f32>(roundedRadiance.y), cast<f32>(roundedRadiance.z), cast<f32>(currentAlpha)));
+        const VectorHalf radiance = previousRgb + (currentRgb - previousRgb) * (1.0h / cast<f16>(count));
+        const VectorSingle radianceSingle = VectorSingle(cast<f32>(radiance.x), cast<f32>(radiance.y), cast<f32>(radiance.z), 0.0f);
+        const VectorHalf roundedRadiance = NwbReflectionRoundHistory(radianceSingle, pixel, push.sampleIndex, push.samplingSeed);
+        currentRadiance.Store(pixel, f32x4(cast<f32>(roundedRadiance.x), cast<f32>(roundedRadiance.y), cast<f32>(roundedRadiance.z), cast<f32>(currentAlpha)));
+    }
 }
 
 

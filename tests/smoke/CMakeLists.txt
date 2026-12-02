@@ -216,13 +216,11 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         nwb_declare_executable(nwb_avboit_depth_warp_probe_smoke)
         nwb_target_adhd_sources(nwb_avboit_depth_warp_probe_smoke
             NAMESPACE "NWB::Tests::Smoke"
-            SHADER_IDS_PATH "tests/smoke/gpu/refraction_tile_probe_shader_ids.adhd"
             SOURCES
                 "${CMAKE_CURRENT_LIST_DIR}/avboit_integration_and_refraction_tile_probes.adhd"
                 "${CMAKE_CURRENT_LIST_DIR}/optical_bounds_runtime_probe.adhd"
                 "${CMAKE_CURRENT_LIST_DIR}/avboit_depth_warp_probe_interop.adhd"
                 "${CMAKE_CURRENT_LIST_DIR}/avboit_depth_warp_probe.adhd"
-            SHADERS
                 "${CMAKE_CURRENT_LIST_DIR}/gpu/refraction_tile_probe_cs.adhd"
         )
         nwb_configure_runtime_smoke_target(nwb_avboit_depth_warp_probe_smoke "${_nwb_transparent_multi_runtime_root}" avboit_depth_warp_probe)

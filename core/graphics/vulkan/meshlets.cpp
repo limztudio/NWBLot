@@ -314,33 +314,64 @@ void CommandList::setMeshletState(const MeshletState& state){
         retainResource(state.indirectParams);
 }
 
-void CommandList::dispatchMesh(u32 groupsX, u32 groupsY, u32 groupsZ){
-    if(groupsX == 0 || groupsY == 0 || groupsZ == 0)
-        return;
-    if(!recordAndValidateCommandCapability(GpuQueueCapability::Graphics, VulkanArenaScope::s_DispatchMeshCommandLabel))
-        return;
+Expected<NotNull<MeshletPipeline*>> CommandList::validateMeshDispatchState(const TStringView operationLabel, const b8 requireIndirect){
+    if(!recordAndValidateCommandCapability(GpuQueueCapability::Graphics, operationLabel))
+        return MakeUnexpected(Failure{});
 
     MeshletPipeline* const pipeline = m_currentMeshletState.pipeline;
     if(!m_renderPassActive || !m_renderPassFramebuffer || !pipeline || pipeline->m_pipeline == VK_NULL_HANDLE || pipeline->m_framebufferInfo != m_renderPassFramebuffer->m_framebufferInfo){
-        rejectCommandRecording(VulkanArenaScope::s_DispatchMeshCommandLabel, FOUNDATION_TEXT("no compatible meshlet pipeline and render pass are active"));
-        return;
+        rejectCommandRecording(operationLabel, FOUNDATION_TEXT("no compatible meshlet pipeline and render pass are active"));
+        return MakeUnexpected(Failure{});
     }
     if(m_currentMeshletState.viewport.viewports.size() != 1u || m_currentMeshletState.viewport.scissorRects.size() > 1u){
-        rejectCommandRecording(VulkanArenaScope::s_DispatchMeshCommandLabel, FOUNDATION_TEXT("mesh dispatch requires one viewport and at most one explicit scissor"));
-        return;
+        rejectCommandRecording(operationLabel, FOUNDATION_TEXT("mesh dispatch requires one viewport and at most one explicit scissor"));
+        return MakeUnexpected(Failure{});
     }
     if(!m_context.extensions.extMeshShader || m_context.meshShaderFeatures.meshShader != VK_TRUE || !m_context.deviceDispatch.vkCmdDrawMeshTasksEXT){
-        rejectCommandRecording(VulkanArenaScope::s_DispatchMeshCommandLabel, s_MeshShaderUnavailableReason);
-        return;
+        rejectCommandRecording(operationLabel, s_MeshShaderUnavailableReason);
+        return MakeUnexpected(Failure{});
     }
+    if(requireIndirect && !m_context.deviceDispatch.vkCmdDrawMeshTasksIndirectEXT){
+        rejectCommandRecording(operationLabel, s_MeshShaderUnavailableReason);
+        return MakeUnexpected(Failure{});
+    }
+    return MakeNotNull(pipeline);
+}
 
-    const VulkanDetail::MeshDispatchLimits dispatchLimits = VulkanDetail::GetMeshDispatchLimits(m_context.meshShaderProperties, pipeline->m_desc.amplificationShader != nullptr);
+void CommandList::dispatchMesh(u32 groupsX, u32 groupsY, u32 groupsZ){
+    if(groupsX == 0 || groupsY == 0 || groupsZ == 0)
+        return;
+
+    const auto pipeline = validateMeshDispatchState(VulkanArenaScope::s_DispatchMeshCommandLabel, false);
+    if(!pipeline)
+        return;
+
+    const VulkanDetail::MeshDispatchLimits dispatchLimits = VulkanDetail::GetMeshDispatchLimits(m_context.meshShaderProperties, (*pipeline)->m_desc.amplificationShader != nullptr);
     if(!VulkanDetail::AreMeshDispatchGroupCountsValid(groupsX, groupsY, groupsZ, dispatchLimits.maximumGroupCounts, dispatchLimits.maximumTotalGroupCount)){
         rejectCommandRecording(VulkanArenaScope::s_DispatchMeshCommandLabel, FOUNDATION_TEXT("mesh dispatch group counts exceed device limits"));
         return;
     }
 
     m_context.deviceDispatch.vkCmdDrawMeshTasksEXT(m_currentCmdBuf->m_cmdBuf, groupsX, groupsY, groupsZ);
+}
+
+void CommandList::dispatchMeshIndirect(u32 offsetBytes, u32 drawCount){
+    static_assert(sizeof(DispatchMeshIndirectArguments) == sizeof(VkDrawMeshTasksIndirectCommandEXT));
+    if(drawCount == 0u)
+        return;
+
+    const auto pipeline = validateMeshDispatchState(VulkanArenaScope::s_DispatchMeshIndirectCommandLabel, true);
+    if(!pipeline)
+        return;
+    if(!VulkanDetail::IsIndirectDrawCountValid(drawCount, m_context.physicalDeviceProperties.limits.maxDrawIndirectCount, m_context.multiDrawIndirectFeatureEnabled)){
+        rejectCommandRecording(VulkanArenaScope::s_DispatchMeshIndirectCommandLabel, FOUNDATION_TEXT("indirect draw count is unsupported or exceeds the device limit"));
+        return;
+    }
+    if(!validateIndirectBuffer(m_currentMeshletState.indirectParams, offsetBytes, sizeof(VkDrawMeshTasksIndirectCommandEXT), drawCount, FOUNDATION_TEXT("dispatchMeshIndirect")))
+        return;
+
+    m_context.deviceDispatch.vkCmdDrawMeshTasksIndirectEXT(m_currentCmdBuf->m_cmdBuf, m_currentMeshletState.indirectParams->m_buffer, offsetBytes, drawCount, sizeof(VkDrawMeshTasksIndirectCommandEXT));
+    retainResource(m_currentMeshletState.indirectParams);
 }
 
 

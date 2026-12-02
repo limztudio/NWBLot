@@ -368,26 +368,217 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
     }
     case StmtKind::GpuFor:{
         if(stmt.synthesizedGpuKernel && stmt.gpuCommandExpr){
-            emitIndent(out, indent);
-            out.append(stmt.synthesizedGpuKernel->name.data(), stmt.synthesizedGpuKernel->name.size());
-            out.append("GpuKernel::Dispatch(");
-            emitExpr(out, *stmt.gpuCommandExpr);
             const u8 dim = stmt.effectiveGpuForDim();
+            b8 anyCustomBounds = false;
             for(u8 axis = 0u; axis < dim; ++axis){
-                const Expr* cnt = stmt.gpuForCounts[axis];
-                out.append(", static_cast<::u32>(");
-                if(cnt)
-                    emitExpr(out, *cnt);
+                const b8 hasStart = stmt.gpuForNeedsStartParam[axis] && stmt.gpuForStarts[axis] != nullptr;
+                const b8 hasStep = stmt.gpuForNeedsStepParam[axis] && stmt.gpuForSteps[axis] != nullptr;
+                if(hasStart || hasStep)
+                    anyCustomBounds = true;
+            }
+            const b8 needsBlock = anyCustomBounds || stmt.hasGpuCpuThreshold;
+
+            if(!needsBlock){
+                emitIndent(out, indent);
+                out.append(stmt.synthesizedGpuKernel->name.data(), stmt.synthesizedGpuKernel->name.size());
+                out.append("GpuKernel::Dispatch(");
+                emitExpr(out, *stmt.gpuCommandExpr);
+                for(u8 axis = 0u; axis < dim; ++axis){
+                    const Expr* cnt = stmt.gpuForCounts[axis];
+                    out.append(", static_cast<::u32>(");
+                    if(cnt)
+                        emitExpr(out, *cnt);
+                    else
+                        out.append("0u");
+                    out.push_back(')');
+                }
+                for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
+                    const Expr* arg = stmt.arguments[ai];
+                    out.append(", ");
+                    if(arg){
+                        const b8 isDual = ai < stmt.gpuForArgIsDualSpan.size() && stmt.gpuForArgIsDualSpan[ai] != 0u;
+                        if(isDual){
+                            out.push_back('(');
+                            emitExpr(out, *arg);
+                            out.append(").gpu");
+                        }
+                        else{
+                            emitExpr(out, *arg);
+                        }
+                    }
+                }
+                out.append(");\r\n");
+                break;
+            }
+
+            emitIndent(out, indent);
+            out.append("{\r\n");
+            for(u8 axis = 0u; axis < dim; ++axis){
+                const b8 hasStart = stmt.gpuForNeedsStartParam[axis] && stmt.gpuForStarts[axis] != nullptr;
+                const b8 hasStep = stmt.gpuForNeedsStepParam[axis] && stmt.gpuForSteps[axis] != nullptr;
+                if(hasStart){
+                    emitIndent(out, indent + 1u);
+                    out.append("const ::u32 __adhd_gf_start_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.append(" = static_cast<::u32>(");
+                    emitExpr(out, *stmt.gpuForStarts[axis]);
+                    out.append(");\r\n");
+                }
+                if(hasStep){
+                    emitIndent(out, indent + 1u);
+                    out.append("const ::u32 __adhd_gf_step_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.append(" = static_cast<::u32>(");
+                    emitExpr(out, *stmt.gpuForSteps[axis]);
+                    out.append(");\r\n");
+                }
+                emitIndent(out, indent + 1u);
+                out.append("const ::u32 __adhd_gf_end_");
+                AppendUnsignedDecimal(out, axis);
+                out.append(" = static_cast<::u32>(");
+                if(stmt.gpuForCounts[axis])
+                    emitExpr(out, *stmt.gpuForCounts[axis]);
                 else
                     out.append("0u");
-                out.push_back(')');
+                out.append(");\r\n");
+
+                emitIndent(out, indent + 1u);
+                out.append("const ::u32 __adhd_gf_cnt_");
+                AppendUnsignedDecimal(out, axis);
+                out.append(" = ");
+                if(!hasStart && !hasStep){
+                    out.append("__adhd_gf_end_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.append(";\r\n");
+                }
+                else if(hasStep){
+                    out.append("((__adhd_gf_step_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.append(" == 0u || __adhd_gf_end_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.append(" <= ");
+                    if(hasStart){
+                        out.append("__adhd_gf_start_");
+                        AppendUnsignedDecimal(out, axis);
+                    }
+                    else{
+                        out.append("0u");
+                    }
+                    out.append(") ? 0u : (((__adhd_gf_end_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.append(" - ");
+                    if(hasStart){
+                        out.append("__adhd_gf_start_");
+                        AppendUnsignedDecimal(out, axis);
+                    }
+                    else{
+                        out.append("0u");
+                    }
+                    out.append(" - 1u) / __adhd_gf_step_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.append(") + 1u));\r\n");
+                }
+                else{
+                    out.append("((__adhd_gf_end_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.append(" <= __adhd_gf_start_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.append(") ? 0u : (__adhd_gf_end_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.append(" - __adhd_gf_start_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.append("));\r\n");
+                }
             }
-            for(const Expr* arg : stmt.arguments){
-                out.append(", ");
-                if(arg)
-                    emitExpr(out, *arg);
+
+            auto emitGpuForTrailingArgs = [&](const b8 useCpuView) -> void{
+                for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
+                    const Expr* arg = stmt.arguments[ai];
+                    out.append(", ");
+                    if(arg){
+                        const b8 isDual = ai < stmt.gpuForArgIsDualSpan.size() && stmt.gpuForArgIsDualSpan[ai] != 0u;
+                        if(isDual){
+                            out.push_back('(');
+                            emitExpr(out, *arg);
+                            out.append(useCpuView ? ").cpu" : ").gpu");
+                        }
+                        else{
+                            emitExpr(out, *arg);
+                        }
+                    }
+                }
+                for(u8 axis = 0u; axis < dim; ++axis){
+                    if(stmt.gpuForNeedsStartParam[axis] && stmt.gpuForStarts[axis] != nullptr){
+                        out.append(", __adhd_gf_start_");
+                        AppendUnsignedDecimal(out, axis);
+                    }
+                    if(stmt.gpuForNeedsStepParam[axis] && stmt.gpuForSteps[axis] != nullptr){
+                        out.append(", __adhd_gf_step_");
+                        AppendUnsignedDecimal(out, axis);
+                    }
+                }
+            };
+            auto emitAxisCountArgs = [&](const b8 leadingComma) -> void{
+                for(u8 axis = 0u; axis < dim; ++axis){
+                    if(leadingComma || axis > 0u)
+                        out.append(", ");
+                    out.append("__adhd_gf_cnt_");
+                    AppendUnsignedDecimal(out, axis);
+                }
+            };
+            auto emitGpuDispatch = [&](const u32 callIndent) -> void{
+                emitIndent(out, callIndent);
+                out.append(stmt.synthesizedGpuKernel->name.data(), stmt.synthesizedGpuKernel->name.size());
+                out.append("GpuKernel::Dispatch(");
+                emitExpr(out, *stmt.gpuCommandExpr);
+                emitAxisCountArgs(true);
+                emitGpuForTrailingArgs(false);
+                out.append(");\r\n");
+            };
+
+            if(stmt.hasGpuCpuThreshold && stmt.gpuCpuThresholdExpr){
+                emitIndent(out, indent + 1u);
+                out.append("const ::u64 __adhd_gf_total = ");
+                for(u8 axis = 0u; axis < dim; ++axis){
+                    if(axis > 0u)
+                        out.append(" * ");
+                    out.append("static_cast<::u64>(__adhd_gf_cnt_");
+                    AppendUnsignedDecimal(out, axis);
+                    out.push_back(')');
+                }
+                out.append(";\r\n");
+
+                emitIndent(out, indent + 1u);
+                out.append("if(__adhd_gf_total < static_cast<::u64>(");
+                emitExpr(out, *stmt.gpuCpuThresholdExpr);
+                out.append(")){\r\n");
+                emitIndent(out, indent + 2u);
+                out.append(stmt.synthesizedGpuKernel->name.data(), stmt.synthesizedGpuKernel->name.size());
+                if(stmt.gpuCpuThresholdParallel){
+                    out.append("GpuKernel::RunCpuWith(");
+                    emitParallelForIndexLambda(out);
+                    emitAxisCountArgs(true);
+                }
+                else{
+                    out.append("GpuKernel::RunCpu(");
+                    emitAxisCountArgs(false);
+                }
+                emitGpuForTrailingArgs(true);
+                out.append(");\r\n");
+                emitIndent(out, indent + 1u);
+                out.append("}\r\n");
+                emitIndent(out, indent + 1u);
+                out.append("else{\r\n");
+                emitGpuDispatch(indent + 2u);
+                emitIndent(out, indent + 1u);
+                out.append("}\r\n");
             }
-            out.append(");\r\n");
+            else{
+                emitGpuDispatch(indent + 1u);
+            }
+
+            emitIndent(out, indent);
+            out.append("}\r\n");
         }
         break;
     }

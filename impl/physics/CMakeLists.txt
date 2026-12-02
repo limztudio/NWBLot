@@ -12,12 +12,10 @@ set_target_properties(nwb_physics PROPERTIES UNITY_BUILD_BATCH_SIZE 32)
 nwb_declare_static_library(nwb_physics_gpu)
 nwb_target_adhd_sources(nwb_physics_gpu
     NAMESPACE "NWB::Impl::Physics"
-    SHADER_IDS_PATH "impl/physics/gpu/shader_ids.adhd"
     SOURCES
         "${CMAKE_CURRENT_LIST_DIR}/gpu/gpu_types.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gpu/dispatcher_types.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gpu/gpu_dispatcher.adhd"
-    SHADERS
         "${CMAKE_CURRENT_LIST_DIR}/gpu/broadphase_aabb_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gpu/export_render_transforms_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gpu/gpu_resident_contact_prep_cs.adhd"

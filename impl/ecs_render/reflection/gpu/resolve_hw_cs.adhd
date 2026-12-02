@@ -2,12 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#ifndef NWB_BINDLESS_TLAS
-#define NWB_BINDLESS_TLAS 1
-#elif NWB_BINDLESS_TLAS != 1
-#error "NWB_BINDLESS_TLAS is fixed by this hardware shader source"
-#endif
-
 #ifndef NWB_RT_CSG_ENABLED
 #define NWB_RT_CSG_ENABLED 0
 #endif
@@ -27,6 +21,27 @@
 #endif
 
 #include "common.adhd"
+
+#if NWB_RT_CSG_ENABLED
+[push_constant]
+ConstantBuffer<ReflectionCsgDispatchPushConstants> g_NwbReflectionPush;
+#else
+class NwbReflectionPushConstants{
+    public u32 frameParametersSlot = 0u;
+}
+
+[push_constant]
+ConstantBuffer<NwbReflectionPushConstants> g_NwbReflectionPush;
+#endif
+
+u32 NwbRayTraceSceneShadingHeapSlot(){
+    return NwbReflectionResources(g_NwbReflectionPush.frameParametersSlot).avboitSlots.z;
+}
+
+u32 NwbRayTraceSceneLightListHeapSlot(){
+    return NwbReflectionResources(g_NwbReflectionPush.frameParametersSlot).avboitSlots.w;
+}
+
 #include "impl/ecs_render/raytrace/gpu/material_context_slots.adhd"
 #include "impl/ecs_render/mesh/gpu/bindless_heap_mesh.adhd"
 #include "impl/ecs_render/raytrace/gpu/surface_hit.adhd"
@@ -73,33 +88,33 @@ class NwbReflectionOpticalRadianceProvider : INwbOpticalRadianceProvider{
     }
 
     public VectorHalf environmentRadiance(in VectorSingle direction)const override{
-        return NwbReflectionEnvironment(direction);
+        return NwbReflectionEnvironment(g_NwbReflectionPush.frameParametersSlot, direction);
     }
 }
 
 void NwbReflectionRecordOpticalDiagnostics(in NwbOpticalTraceResult result){
-    NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterQueryBudgetUnits, result.queryBudgetUnits);
+    NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterQueryBudgetUnits, result.queryBudgetUnits);
 #if NWB_RT_CSG_ENABLED
-    NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterPhysicalQueries, result.physicalQueries);
+    NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterPhysicalQueries, result.physicalQueries);
 #endif
-    NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterBootstrapEvents, result.bootstrapEventCount);
+    NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterBootstrapEvents, result.bootstrapEventCount);
     u32 transparentCount = 0u;
     if(result.transparentPath)
         transparentCount = 1u;
-    NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterTransparentPaths, transparentCount);
-    NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterTirEvents, result.tirCount);
+    NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterTransparentPaths, transparentCount);
+    NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterTirEvents, result.tirCount);
     if(result.termination == s_ShaderOpticalTerminationUnsupported)
-        NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterUnsupportedPaths, 1u);
+        NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterUnsupportedPaths, 1u);
     else if(result.termination == s_ShaderOpticalTerminationMediumLimit)
-        NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterMediumOverflowPaths, 1u);
+        NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterMediumOverflowPaths, 1u);
     else if(result.termination == s_ShaderOpticalTerminationAmbiguous)
-        NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterAmbiguousPaths, 1u);
+        NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterAmbiguousPaths, 1u);
     else if(
         result.termination == s_ShaderOpticalTerminationQueryLimit
         || result.termination == s_ShaderOpticalTerminationEventLimit
         || result.termination == s_ShaderOpticalTerminationRange
     )
-        NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterLimitedPaths, 1u);
+        NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterLimitedPaths, 1u);
 }
 
 
@@ -117,13 +132,13 @@ void main(
     [semantic("SV_GroupID")] in u32x3u groupId,
     [semantic("SV_GroupThreadID")] in u32x3u groupThreadId
 ){
-    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer();
+    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer(g_NwbReflectionPush.frameParametersSlot);
     const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> materialContext = NwbHeapMaterialContextSlots(params.materialContextSlot);
-    const ConstantBuffer<NwbReflectionView, Std140DataLayout> view = NwbReflectionViewBuffer();
+    const ConstantBuffer<NwbReflectionView, Std140DataLayout> view = NwbReflectionViewBuffer(g_NwbReflectionPush.frameParametersSlot);
 
 #if NWB_REFLECTION_OPTICAL_FAST
-    RWByteAddressBuffer counters = NwbReflectionCounters();
-    RWByteAddressBuffer queueBuffer = NwbReflectionQueue();
+    RWByteAddressBuffer counters = NwbReflectionCounters(g_NwbReflectionPush.frameParametersSlot);
+    RWByteAddressBuffer queueBuffer = NwbReflectionQueue(g_NwbReflectionPush.frameParametersSlot);
     const u32 candidates = counters.Load(s_ShaderReflectionCounterCandidates);
     const u32 rayCount = Min(candidates, Min(params.maxHardwareRays, params.queueCapacity));
     const u32 groupCountX = Min((rayCount + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize, s_ShaderReflectionMaxGroupCountX);
@@ -141,7 +156,7 @@ void main(
         const u32x2u pixel = u32x2u(linearPixel % params.dimensionsAndRoute.x, linearPixel / params.dimensionsAndRoute.x);
 
         NwbReflectionSurface surface;
-        const b8 surfaceValid = NwbReflectionLoadSurface(pixel, glass, surface);
+        const b8 surfaceValid = NwbReflectionLoadSurface(g_NwbReflectionPush.frameParametersSlot, pixel, glass, surface);
         const VectorHalf surfaceWeight = VectorHalf(surface.weight);
         if(surfaceValid && Max(surfaceWeight.x, Max(surfaceWeight.y, surfaceWeight.z)) > 0.0h && surface.bias < params.maxRayDistance){
             const VectorSingle traceOrigin = VectorSingle(surface.position) + VectorSingle(surface.normal) * surface.bias;
@@ -261,16 +276,16 @@ void main(
                             query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
                             while(query.Proceed()){}
                             if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT){
-                                const VectorHalf radiance = NwbReflectionEnvironment(direction);
-                                NwbReflectionStore(pixel, glass, radiance * surfaceWeight, cast<f16>(s_ShaderReflectionSourceFallback));
-                                NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterHardwareRays, 1u);
+                                const VectorHalf radiance = NwbReflectionEnvironment(g_NwbReflectionPush.frameParametersSlot, direction);
+                                NwbReflectionStore(g_NwbReflectionPush.frameParametersSlot, pixel, glass, radiance * surfaceWeight, cast<f16>(s_ShaderReflectionSourceFallback));
+                                NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterHardwareRays, 1u);
                                 if(params.diagnosticsEnabled != 0u){
                                     u32 exteriorCount = 0u;
                                     if(exterior)
                                         exteriorCount = 1u;
-                                    NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterExteriorEligibleRays, exteriorCount);
+                                    NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterExteriorEligibleRays, exteriorCount);
                                 }
-                                NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterQueryBudgetUnits, requiredQueries);
+                                NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterQueryBudgetUnits, requiredQueries);
                             }
                             else{
                                 const u32 hitInstance = query.CommittedInstanceID();
@@ -315,18 +330,18 @@ void main(
                                         else{
                                             VectorHalf radiance = NwbRayTraceSurfaceRadiance(hit, VectorSingle((-direction).xyz, 0.0f));
                                             const f16 rangeWeight = 1.0h - cast<f16>(SmoothStep(params.distanceFadeStart, params.maxRayDistance, segmentDistance));
-                                            radiance = Lerp(NwbReflectionEnvironment(direction), radiance, rangeWeight);
-                                            NwbReflectionStore(pixel, glass, radiance * surfaceWeight, cast<f16>(s_ShaderReflectionSourceHardware));
-                                            NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterHardwareRays, 1u);
+                                            radiance = Lerp(NwbReflectionEnvironment(g_NwbReflectionPush.frameParametersSlot, direction), radiance, rangeWeight);
+                                            NwbReflectionStore(g_NwbReflectionPush.frameParametersSlot, pixel, glass, radiance * surfaceWeight, cast<f16>(s_ShaderReflectionSourceHardware));
+                                            NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterHardwareRays, 1u);
                                             if(params.diagnosticsEnabled != 0u){
                                                 u32 exteriorCount = 0u;
                                                 if(exterior)
                                                     exteriorCount = 1u;
-                                                NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterExteriorEligibleRays, exteriorCount);
+                                                NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterExteriorEligibleRays, exteriorCount);
                                             }
-                                            NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterQueryBudgetUnits, requiredQueries);
-                                            NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterHardwareHits, 1u);
-                                            NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterFallbackPixels, s_ShaderReflectionCounterSubtractOne);
+                                            NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterQueryBudgetUnits, requiredQueries);
+                                            NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterHardwareHits, 1u);
+                                            NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterFallbackPixels, s_ShaderReflectionCounterSubtractOne);
                                         }
                                     }
                                 }
@@ -378,7 +393,7 @@ void main(
     }
     return;
 #else
-    const RWByteAddressBuffer counters = NwbReflectionCounters();
+    const RWByteAddressBuffer counters = NwbReflectionCounters(g_NwbReflectionPush.frameParametersSlot);
 #if NWB_REFLECTION_OPTICAL_TRANSPORT == 1 && !NWB_RT_CSG_ENABLED
     const u32 candidates = counters.Load(s_ShaderReflectionCounterOpticalCandidates);
 #else
@@ -404,7 +419,7 @@ void main(
 #else
     const u32 queueIndex = rayIndex;
 #endif
-    const RWByteAddressBuffer queueBuffer = NwbReflectionQueue();
+    const RWByteAddressBuffer queueBuffer = NwbReflectionQueue(g_NwbReflectionPush.frameParametersSlot);
     const u32 packedPixel = queueBuffer.Load(queueIndex * s_ShaderReflectionQueueEntryBytes);
     const u32 pixelCount = params.dimensionsAndRoute.x * params.dimensionsAndRoute.y;
     const b8 glass = packedPixel >= pixelCount;
@@ -416,14 +431,14 @@ void main(
     NwbReflectionSurface surface;
     b8 surfaceValid = false;
     if(glass)
-        surfaceValid = NwbReflectionLoadSurface(pixel, true, surface);
+        surfaceValid = NwbReflectionLoadSurface(g_NwbReflectionPush.frameParametersSlot, pixel, true, surface);
     else
-        surfaceValid = NwbReflectionLoadSurface(pixel, false, surface);
+        surfaceValid = NwbReflectionLoadSurface(g_NwbReflectionPush.frameParametersSlot, pixel, false, surface);
     const VectorHalf surfaceWeight = VectorHalf(surface.weight);
     if(!surfaceValid || Max(surfaceWeight.x, Max(surfaceWeight.y, surfaceWeight.z)) <= 0.0h || surface.bias >= params.maxRayDistance)
         return;
 
-    NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterHardwareRays, 1u);
+    NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterHardwareRays, 1u);
     const VectorSingle surfaceDirection = VectorSingle(surface.direction);
     const VectorSingle traceOrigin = VectorSingle(surface.position) + VectorSingle(surface.normal) * surface.bias;
 
@@ -445,7 +460,7 @@ void main(
         u32 exteriorCount = 0u;
         if(exterior)
             exteriorCount = 1u;
-        NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterExteriorEligibleRays, exteriorCount);
+        NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterExteriorEligibleRays, exteriorCount);
     }
 
     b8 useExteriorFastPath = exterior;
@@ -522,15 +537,15 @@ void main(
     VectorHalf radiance = VectorHalf(result.radiance);
     if(!result.transparentPath && result.termination == s_ShaderOpticalTerminationOpaque){
         const f16 rangeWeight = 1.0h - cast<f16>(SmoothStep(params.distanceFadeStart, params.maxRayDistance, result.distance));
-        radiance = Lerp(NwbReflectionEnvironment(surfaceDirection), radiance, rangeWeight);
+        radiance = Lerp(NwbReflectionEnvironment(g_NwbReflectionPush.frameParametersSlot, surfaceDirection), radiance, rangeWeight);
     }
     f16 source = cast<f16>(s_ShaderReflectionSourceFallback);
     if(result.surfaceHit)
         source = cast<f16>(s_ShaderReflectionSourceHardware);
-    NwbReflectionStore(pixel, glass, radiance * surfaceWeight, source);
+    NwbReflectionStore(g_NwbReflectionPush.frameParametersSlot, pixel, glass, radiance * surfaceWeight, source);
     if(result.surfaceHit){
-        NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterHardwareHits, 1u);
-        NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterFallbackPixels, s_ShaderReflectionCounterSubtractOne);
+        NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterHardwareHits, 1u);
+        NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterFallbackPixels, s_ShaderReflectionCounterSubtractOne);
     }
 #else
     const NwbRayTraceSurfaceHit hit = NwbRayTraceClosestSurfaceHit(
@@ -545,12 +560,12 @@ void main(
         params.maxRayDistance
     );
 #if NWB_RT_CSG_ENABLED
-    NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterQueryBudgetUnits, hit.queryBudgetUnits);
-    NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterPhysicalQueries, hit.physicalQueries);
+    NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterQueryBudgetUnits, hit.queryBudgetUnits);
+    NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterPhysicalQueries, hit.physicalQueries);
 #else
-    NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterQueryBudgetUnits, 1u);
+    NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterQueryBudgetUnits, 1u);
 #endif
-    VectorHalf radiance = NwbReflectionEnvironment(surfaceDirection);
+    VectorHalf radiance = NwbReflectionEnvironment(g_NwbReflectionPush.frameParametersSlot, surfaceDirection);
     if(hit.hit
 #if NWB_RT_CSG_ENABLED
         && hit.failure == 0u
@@ -558,8 +573,8 @@ void main(
     ){
         const f16 rangeWeight = 1.0h - cast<f16>(SmoothStep(params.distanceFadeStart, params.maxRayDistance, hit.distance));
         radiance = Lerp(radiance, NwbRayTraceSurfaceRadiance(hit, VectorSingle((-surfaceDirection).xyz, 0.0f)), rangeWeight);
-        NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterHardwareHits, 1u);
-        NwbReflectionRecordDiagnostic(s_ShaderReflectionCounterFallbackPixels, s_ShaderReflectionCounterSubtractOne);
+        NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterHardwareHits, 1u);
+        NwbReflectionRecordDiagnostic(g_NwbReflectionPush.frameParametersSlot, s_ShaderReflectionCounterFallbackPixels, s_ShaderReflectionCounterSubtractOne);
     }
 #if NWB_RT_CSG_ENABLED
     if(hit.failure != 0u)
@@ -568,7 +583,7 @@ void main(
     f16 source = cast<f16>(s_ShaderReflectionSourceFallback);
     if(hit.hit)
         source = cast<f16>(s_ShaderReflectionSourceHardware);
-    NwbReflectionStore(pixel, glass, radiance * surfaceWeight, source);
+    NwbReflectionStore(g_NwbReflectionPush.frameParametersSlot, pixel, glass, radiance * surfaceWeight, source);
 #endif
 #endif
 }

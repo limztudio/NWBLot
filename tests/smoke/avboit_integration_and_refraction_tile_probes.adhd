@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_render/avboit/gpu/constants.adhd>
+#include <impl/ecs_render/avboit/gpu/integrate_cs.adhd>
 #include <impl/ecs_render/refraction/gpu/push_constants.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
 #include <impl/ecs_render/avboit/avboit_pass_and_geometry_reuse.adhd>
@@ -10,8 +11,9 @@
 #include <impl/assets_graphics/refractive_subsystem.adhd>
 #include <impl/assets_graphics/transparent_subsystem.adhd>
 #include <impl/assets_scene/asset.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
-#include <tests/smoke/gpu/refraction_tile_probe_shader_ids.adhd>
+#include <impl/ecs_render/refraction/gpu/classify_tiles_cs.adhd>
+#include <impl/ecs_render/refraction/gpu/finalize_tiles_cs.adhd>
+#include <tests/smoke/gpu/refraction_tile_probe_cs.adhd>
 #include "bitmap_capture_writer.adhd"
 #include "gpu_probe_resources.adhd"
 #include "scene_types.adhd"
@@ -499,7 +501,7 @@ b8 RunAvboitIntegrationProbe(in ActiveSceneSubsystems sceneSubsystems, mut Proje
     const Name probeName = s_SmokeNameAvboitIntegrationProbe;
     if(!sceneSubsystems.hasSubsystem<TransparentSubsystem>())
         return false;
-    const Expected<ComputePipelineHandle> pipelineResult = LoadGpuProbePipeline(context, s_IntegrateCsShader.name(), s_DefaultVariant, probeName, "AvboitIntegrationProbe", size_of<RendererAvboitPushConstants>());
+    const Expected<ComputePipelineHandle> pipelineResult = LoadGpuProbePipeline(context, GpuShaderId(AvboitIntegratePipeline, "compute"), s_DefaultVariant, probeName, "AvboitIntegrationProbe", size_of<RendererAvboitPushConstants>());
     if(!pipelineResult.has_value())
         return false;
     const ComputePipelineHandle pipeline = pipelineResult.value();
@@ -806,11 +808,11 @@ b8 RunRefractionTileProbe(in ActiveSceneSubsystems sceneSubsystems, mut ProjectR
     const Name probeName = s_SmokeNameRefractionTileProbe;
     if(!sceneSubsystems.hasSubsystem<RefractiveSubsystem>())
         return false;
-    const u32 pushBytes = size_of<RefractionPushConstants>();
-    const Expected<ComputePipelineHandle> classifyResult = LoadGpuProbePipeline(context, s_ClassifyTilesCsShader.name(), s_DefaultVariant, probeName, "RefractionTileProbe", pushBytes);
-    const Expected<ComputePipelineHandle> finalizeResult = LoadGpuProbePipeline(context, s_FinalizeTilesCsShader.name(), s_DefaultVariant, probeName, "RefractionTileProbe", pushBytes);
-    const Expected<ComputePipelineHandle> verifyCompactResult = LoadGpuProbePipeline(context, s_RefractionTileProbeCsShader.name(), "NWB_REFRACTION_DENSE_GRID=0", probeName, "RefractionTileProbe", pushBytes);
-    const Expected<ComputePipelineHandle> verifyDenseResult = LoadGpuProbePipeline(context, s_RefractionTileProbeCsShader.name(), "NWB_REFRACTION_DENSE_GRID=1", probeName, "RefractionTileProbe", pushBytes);
+    const u32 pushBytes = GpuParamsByteSize(RefractionClassifyTilesPipeline);
+    const Expected<ComputePipelineHandle> classifyResult = LoadGpuProbePipeline(context, GpuShaderId(RefractionClassifyTilesPipeline, "compute"), s_DefaultVariant, probeName, "RefractionTileProbe", pushBytes);
+    const Expected<ComputePipelineHandle> finalizeResult = LoadGpuProbePipeline(context, GpuShaderId(RefractionFinalizeTilesPipeline, "compute"), s_DefaultVariant, probeName, "RefractionTileProbe", pushBytes);
+    const Expected<ComputePipelineHandle> verifyCompactResult = LoadGpuProbePipeline(context, GpuShaderId(RefractionTileProbePipeline, "compute"), "NWB_REFRACTION_DENSE_GRID=0", probeName, "RefractionTileProbe", pushBytes);
+    const Expected<ComputePipelineHandle> verifyDenseResult = LoadGpuProbePipeline(context, GpuShaderId(RefractionTileProbePipeline, "compute"), "NWB_REFRACTION_DENSE_GRID=1", probeName, "RefractionTileProbe", pushBytes);
     if(!classifyResult.has_value() || !finalizeResult.has_value() || !verifyCompactResult.has_value() || !verifyDenseResult.has_value())
         return false;
     const ComputePipelineHandle classify = classifyResult.value();

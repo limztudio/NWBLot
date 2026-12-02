@@ -22,16 +22,18 @@ class NwbMeshEmulationVertexInput{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("vertex")]
-NwbMeshRasterVertex main(in NwbMeshEmulationVertexInput input){
-    return NwbMeshBuildRasterVertex(
-        VectorSingle(input.position),
-        VectorHalf(cast<f16>(input.color.x), cast<f16>(input.color.y), cast<f16>(input.color.z), cast<f16>(input.color.w)),
-        VectorHalf(cast<f16>(input.normal.x), cast<f16>(input.normal.y), cast<f16>(input.normal.z), 0.0h),
-        VectorHalf(cast<f16>(input.tangent.x), cast<f16>(input.tangent.y), cast<f16>(input.tangent.z), cast<f16>(input.tangent.w)),
-        input.uv0,
-        VectorSingle(input.worldPosition)
-    );
+[gpu_pipeline, shader_name("impl/ecs_render/mesh/gpu/emulation_vs")]
+class MeshEmulationVertexPipeline{
+    public NwbMeshRasterVertex vertex(in NwbMeshEmulationVertexInput input){
+        return NwbMeshBuildRasterVertex(
+            VectorSingle(input.position),
+            VectorHalf(cast<f16>(input.color.x), cast<f16>(input.color.y), cast<f16>(input.color.z), cast<f16>(input.color.w)),
+            VectorHalf(cast<f16>(input.normal.x), cast<f16>(input.normal.y), cast<f16>(input.normal.z), 0.0h),
+            VectorHalf(cast<f16>(input.tangent.x), cast<f16>(input.tangent.y), cast<f16>(input.tangent.z), cast<f16>(input.tangent.w)),
+            input.uv0,
+            VectorSingle(input.worldPosition)
+        );
+    }
 }
 
 

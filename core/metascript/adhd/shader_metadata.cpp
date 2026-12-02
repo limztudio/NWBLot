@@ -49,11 +49,9 @@ inline constexpr MStringView s_OptLevels[] = {
 };
 
 inline constexpr MStringView s_ReservedDefines[] = {
-    "NWB_BINDLESS_TLAS",
     "NWB_CAUSTIC_PHOTON_TRANSPORT",
     "NWB_CSG_ENABLED",
     "NWB_CSG_INTERVAL_SAMPLE_ENABLED",
-    "NWB_MATERIAL_BIND_TYPED_BINDING",
     "NWB_MESH_SHADER_EMULATION_COMPUTE",
 };
 

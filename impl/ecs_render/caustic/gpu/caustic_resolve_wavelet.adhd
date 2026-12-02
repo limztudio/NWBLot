@@ -17,24 +17,24 @@ class NwbCausticWaveletSpatialParameters{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbCausticWaveletSpatialParameters NwbCausticWaveletComputeSpatialParameters(in i32x2u texel, in i32 halfWidth, in i32 step){
+NwbCausticWaveletSpatialParameters NwbCausticWaveletComputeSpatialParameters(in CausticResolvePushConstants push, in i32x2u texel, in i32 halfWidth, in i32 step){
     NwbCausticWaveletSpatialParameters parameters;
-    const VectorSingle centerWorld = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(texel));
+    const VectorSingle centerWorld = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(push, texel));
     parameters.centerWorld = centerWorld.xyz;
     const i32x2u rightTexel = i32x2u(Min(texel.x + 1, halfWidth - 1), texel.y);
-    const VectorSingle rightWorld = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(rightTexel));
+    const VectorSingle rightWorld = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(push, rightTexel));
     const f32 pixelSpacing = Max(Length((rightWorld - centerWorld).xyz), s_CausticResolveMinPixelSpacing);
     const f32 sigmaWorld = pixelSpacing * cast<f32>(step) * s_CausticResolveWaveletSigmaScale;
     parameters.invTwoSigmaWorldSq = 1.0f / (2.0f * sigmaWorld * sigmaWorld);
     return parameters;
 }
 
-VectorHalf NwbCausticResolveWaveletFilter(in u32x2u pixel, in u32x3u groupThreadID, in u32x3u groupID){
-    const i32 hw = cast<i32>(g_NwbCausticResolvePushConstants.halfWidth);
-    const i32 hh = cast<i32>(g_NwbCausticResolvePushConstants.halfHeight);
+VectorHalf NwbCausticResolveWaveletFilter(in CausticResolvePushConstants push, in u32x2u pixel, in u32x3u groupThreadID, in u32x3u groupID){
+    const i32 hw = cast<i32>(push.halfWidth);
+    const i32 hh = cast<i32>(push.halfHeight);
     const i32x2u texel = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
-    const b8 inBounds = pixel.x < g_NwbCausticResolvePushConstants.halfWidth && pixel.y < g_NwbCausticResolvePushConstants.halfHeight;
-    const i32 step = cast<i32>(NwbCausticResolveStepWidth());
+    const b8 inBounds = pixel.x < push.halfWidth && pixel.y < push.halfHeight;
+    const i32 step = cast<i32>(NwbCausticResolveStepWidth(push));
 
 #if NWB_CAUSTIC_RESOLVE_USE_LDS_TILE
     if(step <= cast<i32>(s_ShaderCausticResolveLdsMaxStep)){
@@ -49,7 +49,7 @@ VectorHalf NwbCausticResolveWaveletFilter(in u32x2u pixel, in u32x3u groupThread
             g_NwbCausticResolveTileActive = 0u;
         GroupMemoryBarrierWithGroupSync();
 
-        const Texture2D<f32x4> inputColorImage = NwbHeapSampledImage2D(g_NwbCausticResolvePushConstants.inputColorSlot);
+        const Texture2D<f32x4> inputColorImage = NwbHeapSampledImage2D(push.inputColorSlot);
         for(u32 i = threadIndex; i < tileTexels; i += threadCount){
             const i32 tx = tileOriginX + cast<i32>(i % cast<u32>(tileW));
             const i32 ty = tileOriginY + cast<i32>(i / cast<u32>(tileW));
@@ -58,7 +58,7 @@ VectorHalf NwbCausticResolveWaveletFilter(in u32x2u pixel, in u32x3u groupThread
             u32 tapValid = 0u;
             if(tx >= 0 && ty >= 0 && tx < hw && ty < hh){
                 const i32x2u tapCoord = i32x2u(tx, ty);
-                const VectorHalf tapGeom = NwbCausticResolveGeometryAtHalf(tapCoord);
+                const VectorHalf tapGeom = NwbCausticResolveGeometryAtHalf(push, tapCoord);
                 if(tapGeom.w > s_CausticResolveValidThreshold){
                     const VectorSingle sampledColor = VectorSingle(inputColorImage.Load(i32x3u(tx, ty, 0)));
                     tapColor = VectorHalf(cast<f16>(sampledColor.x), cast<f16>(sampledColor.y), cast<f16>(sampledColor.z), 0.0h);
@@ -78,10 +78,10 @@ VectorHalf NwbCausticResolveWaveletFilter(in u32x2u pixel, in u32x3u groupThread
             return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
         if(!inBounds)
             return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
-        if(!NwbCausticResolveValidAtHalf(texel))
+        if(!NwbCausticResolveValidAtHalf(push, texel))
             return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
 
-        const NwbCausticWaveletSpatialParameters parameters = NwbCausticWaveletComputeSpatialParameters(texel, hw, step);
+        const NwbCausticWaveletSpatialParameters parameters = NwbCausticWaveletComputeSpatialParameters(push, texel, hw, step);
         const VectorSingle centerWorld = VectorSingle(parameters.centerWorld, 0.0f);
 
         VectorHalf sum = VectorHalf(0.0h);
@@ -106,12 +106,12 @@ VectorHalf NwbCausticResolveWaveletFilter(in u32x2u pixel, in u32x3u groupThread
 
     if(!inBounds)
         return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
-    if(!NwbCausticResolveValidAtHalf(texel))
+    if(!NwbCausticResolveValidAtHalf(push, texel))
         return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
 
-    const NwbCausticWaveletSpatialParameters parameters = NwbCausticWaveletComputeSpatialParameters(texel, hw, step);
+    const NwbCausticWaveletSpatialParameters parameters = NwbCausticWaveletComputeSpatialParameters(push, texel, hw, step);
     const VectorSingle centerWorld = VectorSingle(parameters.centerWorld, 0.0f);
-    const Texture2D<f32x4> inputColorImage = NwbHeapSampledImage2D(g_NwbCausticResolvePushConstants.inputColorSlot);
+    const Texture2D<f32x4> inputColorImage = NwbHeapSampledImage2D(push.inputColorSlot);
 
     VectorHalf sum = VectorHalf(0.0h);
     f16 weightSum = 0.0h;
@@ -121,7 +121,7 @@ VectorHalf NwbCausticResolveWaveletFilter(in u32x2u pixel, in u32x3u groupThread
             const i32x2u tap = i32x2u(texel.x + kx * step, texel.y + ky * step);
             if(tap.x < 0 || tap.y < 0 || tap.x >= hw || tap.y >= hh)
                 continue;
-            const VectorHalf tapGeom = NwbCausticResolveGeometryAtHalf(tap);
+            const VectorHalf tapGeom = NwbCausticResolveGeometryAtHalf(push, tap);
             if(tapGeom.w <= s_CausticResolveValidThreshold)
                 continue;
             const VectorSingle d = NwbCausticResolveWorldHalfToSingle(VectorHalf(tapGeom.x, tapGeom.y, tapGeom.z, 0.0h)) - centerWorld;
@@ -137,18 +137,18 @@ VectorHalf NwbCausticResolveWaveletFilter(in u32x2u pixel, in u32x3u groupThread
     return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
 }
 
-void NwbCausticResolveWaveletRun(in u32x3u dispatchThreadID, in u32x3u groupThreadID, in u32x3u groupID){
+void NwbCausticResolveWaveletRun(in CausticResolvePushConstants push, in u32x3u dispatchThreadID, in u32x3u groupThreadID, in u32x3u groupID){
     const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
-    const b8 inBounds = pixel.x < g_NwbCausticResolvePushConstants.halfWidth && pixel.y < g_NwbCausticResolvePushConstants.halfHeight;
+    const b8 inBounds = pixel.x < push.halfWidth && pixel.y < push.halfHeight;
     const u32 threadIndex = groupThreadID.y * s_ShaderCausticResolveGroupSize + groupThreadID.x;
     VectorHalf result = VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
-    if(!NwbCausticResolveInputInactive(u32x2u(groupID.x, groupID.y), threadIndex))
-        result = NwbCausticResolveWaveletFilter(pixel, groupThreadID, groupID);
+    if(!NwbCausticResolveInputInactive(push, u32x2u(groupID.x, groupID.y), threadIndex))
+        result = NwbCausticResolveWaveletFilter(push, pixel, groupThreadID, groupID);
     if(inBounds){
-        RWTexture2D<f32x4> resolveOutput = NwbCausticResolveOutput();
+        RWTexture2D<f32x4> resolveOutput = NwbCausticResolveOutput(push);
         resolveOutput.Store(pixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), cast<f32>(result.w)));
     }
-    NwbCausticResolvePublishActivity(VectorHalf(result.x, result.y, result.z, 0.0h), inBounds, u32x2u(groupID.x, groupID.y), threadIndex);
+    NwbCausticResolvePublishActivity(push, VectorHalf(result.x, result.y, result.z, 0.0h), inBounds, u32x2u(groupID.x, groupID.y), threadIndex);
 }
 
 

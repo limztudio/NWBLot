@@ -72,6 +72,7 @@ extern class CommandList{
     void dispatchIndirect(...);
     void setMeshletState(...);
     void dispatchMesh(...);
+    void dispatchMeshIndirect(...);
     void setRayTracingState(...);
     void dispatchRays(...);
     void buildBottomLevelAccelStruct(...);
@@ -124,6 +125,7 @@ extern class Device{
     Expected<BufferHandle> createBuffer(...);
     void unmapBuffer(...);
     b8 readMappedBuffer(...);
+    b8 writeMappedBuffer(...);
     Expected<MemoryRequirements> getBufferMemoryRequirements(...);
     b8 bindBufferMemory(...);
     b8 isBufferReadyForGpuUse(...)const;

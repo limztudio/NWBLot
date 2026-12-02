@@ -23,35 +23,31 @@ class NwbHardwareTransparentCrossing{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[push_constant]
-ConstantBuffer<HardwareTransparentShadowPushConstants> g_NwbHardwareTransparentPush;
-
-
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> NwbHwShadowMaterialContextSlots(){
-    return NwbHeapMaterialContextSlots(g_NwbHardwareTransparentPush.materialContextSlotsHeapSlot);
+ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> NwbHwShadowMaterialContextSlots(in HardwareTransparentShadowPushConstants push){
+    return NwbHeapMaterialContextSlots(push.materialContextSlotsHeapSlot);
 }
 
-RWStructuredBuffer<u32, Std430DataLayout> NwbHwShadowCrossingsBuffer(){
-    return NwbHeapShadowWritableUintBuffer(g_NwbHardwareTransparentPush.crossingsHeapSlot);
+RWStructuredBuffer<u32, Std430DataLayout> NwbHwShadowCrossingsBuffer(in HardwareTransparentShadowPushConstants push){
+    return NwbHeapShadowWritableUintBuffer(push.crossingsHeapSlot);
 }
 
-RWStructuredBuffer<u32, Std430DataLayout> NwbHwShadowOverflowListBuffer(){
-    return NwbHeapShadowWritableUintBuffer(g_NwbHardwareTransparentPush.overflowListHeapSlot);
+RWStructuredBuffer<u32, Std430DataLayout> NwbHwShadowOverflowListBuffer(in HardwareTransparentShadowPushConstants push){
+    return NwbHeapShadowWritableUintBuffer(push.overflowListHeapSlot);
 }
 
-RWStructuredBuffer<u32, Std430DataLayout> NwbHwShadowOverflowArgsBuffer(){
-    return NwbHeapShadowWritableUintBuffer(g_NwbHardwareTransparentPush.overflowArgsHeapSlot);
+RWStructuredBuffer<u32, Std430DataLayout> NwbHwShadowOverflowArgsBuffer(in HardwareTransparentShadowPushConstants push){
+    return NwbHeapShadowWritableUintBuffer(push.overflowArgsHeapSlot);
 }
 
 u32 NwbHwShadowCrossingAddress(in u32 pixel, in u32 rayCount, in u32 slot, in u32 word){
     return (1u + slot * s_ShaderHwTransparentCrossingWords + word) * rayCount + pixel;
 }
 
-void NwbHwShadowStoreCrossing(in u32 pixel, in u32 rayCount, in u32 slot, in NwbHardwareTransparentCrossing crossing){
-    RWStructuredBuffer<u32, Std430DataLayout> crossings = NwbHwShadowCrossingsBuffer();
+void NwbHwShadowStoreCrossing(in HardwareTransparentShadowPushConstants push, in u32 pixel, in u32 rayCount, in u32 slot, in NwbHardwareTransparentCrossing crossing){
+    RWStructuredBuffer<u32, Std430DataLayout> crossings = NwbHwShadowCrossingsBuffer(push);
     const u32 base = NwbHwShadowCrossingAddress(pixel, rayCount, slot, 0u);
     crossings[base] = AsUInt(crossing.distance);
     crossings[base + rayCount] = crossing.instance;
@@ -60,8 +56,8 @@ void NwbHwShadowStoreCrossing(in u32 pixel, in u32 rayCount, in u32 slot, in Nwb
     crossings[base + rayCount * 4u] = AsUInt(crossing.barycentrics.y);
 }
 
-NwbHardwareTransparentCrossing NwbHwShadowLoadCrossing(in u32 pixel, in u32 rayCount, in u32 slot){
-    RWStructuredBuffer<u32, Std430DataLayout> crossings = NwbHwShadowCrossingsBuffer();
+NwbHardwareTransparentCrossing NwbHwShadowLoadCrossing(in HardwareTransparentShadowPushConstants push, in u32 pixel, in u32 rayCount, in u32 slot){
+    RWStructuredBuffer<u32, Std430DataLayout> crossings = NwbHwShadowCrossingsBuffer(push);
     const u32 base = NwbHwShadowCrossingAddress(pixel, rayCount, slot, 0u);
     NwbHardwareTransparentCrossing crossing;
     crossing.distance = AsFloat(crossings[base]);
@@ -79,9 +75,9 @@ b8 NwbHwShadowCrossingBefore(in NwbHardwareTransparentCrossing lhs, in NwbHardwa
     return lhs.primitive < rhs.primitive;
 }
 
-void NwbHwShadowAppendOverflow(in u32 pixel){
-    RWStructuredBuffer<u32, Std430DataLayout> overflowArgs = NwbHwShadowOverflowArgsBuffer();
-    RWStructuredBuffer<u32, Std430DataLayout> overflowList = NwbHwShadowOverflowListBuffer();
+void NwbHwShadowAppendOverflow(in HardwareTransparentShadowPushConstants push, in u32 pixel){
+    RWStructuredBuffer<u32, Std430DataLayout> overflowArgs = NwbHwShadowOverflowArgsBuffer(push);
+    RWStructuredBuffer<u32, Std430DataLayout> overflowList = NwbHwShadowOverflowListBuffer(push);
     u32 index = 0u;
     InterlockedAdd(overflowArgs[s_ShaderHwTransparentOverflowArgsCount], 1u, index);
     overflowList[index] = pixel;

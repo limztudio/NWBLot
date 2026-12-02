@@ -16,8 +16,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#if NWB_BINDLESS_TLAS
-
 VectorHalf NwbShadowRqLightVisible(in VectorSingle worldPosition, in VectorSingle normal, in NwbSceneLight light, in f32x2u jitter){
     VectorSingle toLight = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     f32 tMin = 0.0f;
@@ -40,8 +38,6 @@ VectorHalf NwbShadowRqLightVisible(in VectorSingle worldPosition, in VectorSingl
         return VectorHalf(0.0h, 0.0h, 0.0h, 0.0h);
     return VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
 }
-
-#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

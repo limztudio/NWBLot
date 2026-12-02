@@ -27,7 +27,7 @@ void NwbRefractionInitializeDiagnostics(in u32 groupIndex){
     GroupMemoryBarrierWithGroupSync();
 }
 
-void NwbRefractionFlushDiagnostics(in u32 groupIndex){
+void NwbRefractionFlushDiagnostics(in RefractionPushConstants push, in u32 groupIndex){
     GroupMemoryBarrierWithGroupSync();
     if(groupIndex >= s_ShaderRefractionDiagnosticWordCount)
         return;
@@ -35,7 +35,7 @@ void NwbRefractionFlushDiagnostics(in u32 groupIndex){
     const u32 amount = g_NwbRefractionLocalDiagnostics[groupIndex];
     if(amount == 0u)
         return;
-    RWByteAddressBuffer diagnostics = g_NwbHeapStorageBuffers[g_NwbRefractionPush.diagnosticsSlot];
+    RWByteAddressBuffer diagnostics = g_NwbHeapStorageBuffers[push.diagnosticsSlot];
     u32 previous = 0u;
     if(offset == s_ShaderRefractionCounterOverflowFlags)
         diagnostics.InterlockedOr(offset, amount, previous);

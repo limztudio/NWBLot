@@ -12,53 +12,56 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(1, 1, 1), shader_define("NWB_RT_CSG_ENABLED", "0", "1"), shader_define("NWB_REFLECTION_OPTICAL_ARGS", "0", "1")]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId){
-    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer();
-    const RWByteAddressBuffer counters = NwbReflectionCounters();
-    RWByteAddressBuffer argsBuffer = g_NwbHeapStorageBuffers[params.argsSlot];
-    const u32 rayBudget = Min(params.maxHardwareRays, params.queueCapacity);
+[gpu_pipeline, shader_name("impl/ecs_render/reflection/gpu/build_args_cs"), shader_define("NWB_RT_CSG_ENABLED", "0", "1"), shader_define("NWB_REFLECTION_OPTICAL_ARGS", "0", "1")]
+class ReflectionBuildArgsPipeline{
+    [numthreads(1, 1, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId, in u32 frameParametersSlot){
+        const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer(frameParametersSlot);
+        const RWByteAddressBuffer counters = NwbReflectionCounters(frameParametersSlot);
+        RWByteAddressBuffer argsBuffer = g_NwbHeapStorageBuffers[params.argsSlot];
+        const u32 rayBudget = Min(params.maxHardwareRays, params.queueCapacity);
 
 #if NWB_REFLECTION_OPTICAL_ARGS && !NWB_RT_CSG_ENABLED
-    const u32 candidates = counters.Load(s_ShaderReflectionCounterOpticalCandidates);
-    const u32 rayCount = Min(candidates, rayBudget);
-    const u32 groupCount = (rayCount + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize;
-    const u32 groupCountX = Min(groupCount, s_ShaderReflectionMaxGroupCountX);
-    const u32 groupCountY = (groupCount + Max(groupCountX, 1u) - 1u) / Max(groupCountX, 1u);
-    argsBuffer.Store(s_ShaderReflectionIndirectArgumentBytes + 0u, groupCountX);
-    argsBuffer.Store(s_ShaderReflectionIndirectArgumentBytes + 4u, groupCountY);
-    argsBuffer.Store(s_ShaderReflectionIndirectArgumentBytes + 8u, 1u);
+        const u32 candidates = counters.Load(s_ShaderReflectionCounterOpticalCandidates);
+        const u32 rayCount = Min(candidates, rayBudget);
+        const u32 groupCount = (rayCount + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize;
+        const u32 groupCountX = Min(groupCount, s_ShaderReflectionMaxGroupCountX);
+        const u32 groupCountY = (groupCount + Max(groupCountX, 1u) - 1u) / Max(groupCountX, 1u);
+        argsBuffer.Store(s_ShaderReflectionIndirectArgumentBytes + 0u, groupCountX);
+        argsBuffer.Store(s_ShaderReflectionIndirectArgumentBytes + 4u, groupCountY);
+        argsBuffer.Store(s_ShaderReflectionIndirectArgumentBytes + 8u, 1u);
 #else
-    const u32 candidates = counters.Load(s_ShaderReflectionCounterCandidates);
-    const u32 rayCount = Min(candidates, rayBudget);
+        const u32 candidates = counters.Load(s_ShaderReflectionCounterCandidates);
+        const u32 rayCount = Min(candidates, rayBudget);
 #if NWB_RT_CSG_ENABLED
-    const u32 sliceCount = (rayBudget + s_ShaderReflectionTraceSliceRays - 1u) / s_ShaderReflectionTraceSliceRays;
-    for(u32 slice = 0u; slice < sliceCount; ++slice){
-        const u32 rayOffset = slice * s_ShaderReflectionTraceSliceRays;
-        u32 sliceRays = 0u;
-        if(rayOffset < rayCount)
-            sliceRays = Min(rayCount - rayOffset, s_ShaderReflectionTraceSliceRays);
-        const u32 sliceGroups = (sliceRays + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize;
-        argsBuffer.Store3(slice * s_ShaderReflectionIndirectArgumentBytes, u32x3u(sliceGroups, 1u, 1u));
-    }
+        const u32 sliceCount = (rayBudget + s_ShaderReflectionTraceSliceRays - 1u) / s_ShaderReflectionTraceSliceRays;
+        for(u32 slice = 0u; slice < sliceCount; ++slice){
+            const u32 rayOffset = slice * s_ShaderReflectionTraceSliceRays;
+            u32 sliceRays = 0u;
+            if(rayOffset < rayCount)
+                sliceRays = Min(rayCount - rayOffset, s_ShaderReflectionTraceSliceRays);
+            const u32 sliceGroups = (sliceRays + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize;
+            argsBuffer.Store3(slice * s_ShaderReflectionIndirectArgumentBytes, u32x3u(sliceGroups, 1u, 1u));
+        }
 #else
-    const u32 groupCount = (rayCount + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize;
-    const u32 groupCountX = Min(groupCount, s_ShaderReflectionMaxGroupCountX);
-    const u32 groupCountY = (groupCount + Max(groupCountX, 1u) - 1u) / Max(groupCountX, 1u);
-    argsBuffer.Store3(0u, u32x3u(groupCountX, groupCountY, 1u));
+        const u32 groupCount = (rayCount + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize;
+        const u32 groupCountX = Min(groupCount, s_ShaderReflectionMaxGroupCountX);
+        const u32 groupCountY = (groupCount + Max(groupCountX, 1u) - 1u) / Max(groupCountX, 1u);
+        argsBuffer.Store3(0u, u32x3u(groupCountX, groupCountY, 1u));
 #endif
-    if(NwbReflectionFeedbackWriting()){
-        const u32 tilesX = (params.dimensionsAndRoute.x + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
-        const u32 tilesY = (params.dimensionsAndRoute.y + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
-        RWByteAddressBuffer feedbackBuffer = g_NwbHeapStorageBuffers[params.feedbackWriteSlot];
-        feedbackBuffer.Store4(0u, u32x4u(
-            counters.Load(s_ShaderReflectionCounterPotentialReceivers),
-            params.feedbackProbeIndex,
-            tilesX * tilesY,
-            s_ShaderReflectionFeedbackHeaderValid
-        ));
+        if(NwbReflectionFeedbackWriting(frameParametersSlot)){
+            const u32 tilesX = (params.dimensionsAndRoute.x + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
+            const u32 tilesY = (params.dimensionsAndRoute.y + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
+            RWByteAddressBuffer feedbackBuffer = g_NwbHeapStorageBuffers[params.feedbackWriteSlot];
+            feedbackBuffer.Store4(0u, u32x4u(
+                counters.Load(s_ShaderReflectionCounterPotentialReceivers),
+                params.feedbackProbeIndex,
+                tilesX * tilesY,
+                s_ShaderReflectionFeedbackHeaderValid
+            ));
+        }
+#endif
     }
-#endif
 }
 
 

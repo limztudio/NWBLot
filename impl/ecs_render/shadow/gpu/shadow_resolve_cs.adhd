@@ -5,7 +5,7 @@
 #include "shadow_resolve_binding_slots.adhd"
 
 #ifndef NWB_SHADOW_RESOLVE_COMPILED_STAGE
-#error "NWB_SHADOW_RESOLVE_COMPILED_STAGE must select a resolve stage."
+#define NWB_SHADOW_RESOLVE_COMPILED_STAGE 1
 #endif
 #if NWB_SHADOW_RESOLVE_COMPILED_STAGE == 2
 #include "shadow_guided_upsample.adhd"
@@ -19,19 +19,23 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize, 1), shader_define("NWB_SHADOW_RESOLVE_COMPILED_STAGE", "1", "2")]
-void main(
-    [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-    [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
-    [semantic("SV_GroupID")] in u32x3u groupID
-){
-    const u32 slotStart = g_NwbShadowResolvePushConstants.lightSlotStart;
-    const u32 slotEnd = Min(slotStart + g_NwbShadowResolvePushConstants.lightSlotCount, s_ShaderSceneShadowSlotCount);
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/gpu/shadow_resolve_cs"), shader_define("NWB_SHADOW_RESOLVE_COMPILED_STAGE", "1", "2")]
+class ShadowResolvePipeline{
+    [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        [semantic("SV_GroupID")] in u32x3u groupID,
+        in ShadowResolvePushConstants push
+    ){
+        const u32 slotStart = push.lightSlotStart;
+        const u32 slotEnd = Min(slotStart + push.lightSlotCount, s_ShaderSceneShadowSlotCount);
 #if NWB_SHADOW_RESOLVE_COMPILED_STAGE == 2
-    NwbShadowGuidedUpsampleRun(dispatchThreadID, groupThreadID, groupID, slotStart, slotEnd);
+        NwbShadowGuidedUpsampleRun(push, dispatchThreadID, groupThreadID, groupID, slotStart, slotEnd);
 #else
-    NwbShadowWaveletRun(dispatchThreadID, groupThreadID, groupID, slotStart, slotEnd);
+        NwbShadowWaveletRun(push, dispatchThreadID, groupThreadID, groupID, slotStart, slotEnd);
 #endif
+    }
 }
 
 

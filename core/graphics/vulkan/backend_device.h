@@ -130,6 +130,14 @@ public:
     [[nodiscard]] b8 readMappedBuffer(Buffer& buffer, OutContainer&& outValues, u64 srcOffsetBytes = 0){
         return readMappedBufferBytes(buffer, outValues.data(), ContiguousContainerByteSize(outValues), srcOffsetBytes);
     }
+    template<GpuPodValue T>
+    [[nodiscard]] b8 writeMappedBuffer(Buffer& buffer, const T& value, u64 dstOffsetBytes = 0){
+        return writeMappedBufferBytes(buffer, &value, sizeof(T), dstOffsetBytes);
+    }
+    template<GpuContiguousPodContainer Container>
+    [[nodiscard]] b8 writeMappedBuffer(Buffer& buffer, const Container& values, u64 dstOffsetBytes = 0){
+        return writeMappedBufferBytes(buffer, values.data(), ContiguousContainerByteSize(values), dstOffsetBytes);
+    }
     [[nodiscard]] Expected<MemoryRequirements> getBufferMemoryRequirements(Buffer& buffer);
     b8 bindBufferMemory(Buffer& buffer, Heap& heap, u64 offset);
     [[nodiscard]] b8 isBufferReadyForGpuUse(Buffer* bufferResource, VkBufferUsageFlags requiredUsage = 0u)const noexcept;
@@ -290,6 +298,7 @@ private:
     };
 
     [[nodiscard]] b8 readMappedBufferBytes(Buffer& buffer, void* outData, usize byteSize, u64 srcOffsetBytes = 0);
+    [[nodiscard]] b8 writeMappedBufferBytes(Buffer& buffer, const void* data, usize byteSize, u64 dstOffsetBytes = 0);
     [[nodiscard]] Expected<QueueSubmissionReceipt> executeGraphCommandLists(CommandList* const* commandLists, usize numCommandLists, const GpuPhysicalQueueId& executionQueue, const QueueSubmissionDesc& submitDesc);
     [[nodiscard]] GraphCommandListBatchResult executeGraphCommandListsBatch(Span<const GraphCommandListBatchEntry> entries, const GpuPhysicalQueueId& executionQueue, Span<QueueSubmissionReceipt> outReceipts);
     [[nodiscard]] Expected<QueueSubmissionReceipt> executeCommandListsInternal(

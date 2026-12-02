@@ -37,6 +37,22 @@ struct GpuPushConstantSimdStorage final{
     MStringView storeFn;
 };
 
+void EmitThreadGroupSizeConstants(
+    MString& out,
+    const CppTypeEmitter& typeEmitter,
+    const MStringView prefix,
+    const Array<MStringView, 3u>& numThreads
+){
+    static constexpr char s_Axes[3] = { 'X', 'Y', 'Z' };
+    static constexpr MStringView s_Fallbacks[3] = { "64", "1", "1" };
+    for(usize axis = 0u; axis < 3u; ++axis){
+        out.append("    static constexpr ::u32 ").append(prefix).push_back(s_Axes[axis]);
+        out.append(" = static_cast<::u32>(");
+        typeEmitter.emitConstantTextCpp(out, numThreads[axis].empty() ? s_Fallbacks[axis] : numThreads[axis]);
+        out.append(");\r\n");
+    }
+}
+
 [[nodiscard]] GpuHandleKind::Enum ClassifyGpuParamHandle(const SymbolTable& symbols, const TypeRef* type)noexcept{
     if(!type)
         return GpuHandleKind::None;
@@ -772,6 +788,13 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
             continue;
         m_sourceEmitter.emitGpuKernelCpuRunnerImpl(out, *fn);
     }
+    for(const ClassDecl* cls : unit.classes){
+        if(!cls || cls->isImported || cls->isExtern || !cls->isGpuPipeline
+            || !GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*cls, m_symbols))
+            continue;
+        if(const MethodDecl* computeMethod = GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*cls, "compute"))
+            m_sourceEmitter.emitGpuKernelCpuRunnerImpl(out, *computeMethod, cls);
+    }
 
     for(const StaticAssertion& assertion : unit.staticAssertions){
         out.append("static_assert(");
@@ -803,9 +826,7 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
     out.append("struct ").append(kernel.name).append("GpuKernel final{\r\n");
     out.append("    static constexpr const char* s_EntryName = \"").append(kernel.name).append("\";\r\n");
     out.append("    static constexpr ::Name s_ShaderAssetId = ::Name(\"").append(shaderAssetName).append("\");\r\n");
-    out.append("    static constexpr ::u32 s_ThreadGroupSizeX = static_cast<::u32>(").append(kernel.numThreads[0].empty() ? MStringView("64") : kernel.numThreads[0]).append(");\r\n");
-    out.append("    static constexpr ::u32 s_ThreadGroupSizeY = static_cast<::u32>(").append(kernel.numThreads[1].empty() ? MStringView("1") : kernel.numThreads[1]).append(");\r\n");
-    out.append("    static constexpr ::u32 s_ThreadGroupSizeZ = static_cast<::u32>(").append(kernel.numThreads[2].empty() ? MStringView("1") : kernel.numThreads[2]).append(");\r\n");
+    __hidden_adhd_header_emitter::EmitThreadGroupSizeConstants(out, m_typeEmitter, "s_ThreadGroupSize", kernel.numThreads);
     out.append("    static constexpr ::u32 s_Dimension = ");
     AppendUnsignedDecimal(out, dim);
     out.append("u;\r\n");
@@ -1005,6 +1026,12 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     b8 hasMeshStage = false;
     b8 hasAmplificationStage = false;
     b8 hasComputeStage = false;
+    b8 hasRayGenerationStage = false;
+    b8 hasClosestHitStage = false;
+    b8 hasAnyHitStage = false;
+    b8 hasMissStage = false;
+    b8 hasIntersectionStage = false;
+    b8 hasCallableStage = false;
     const MethodDecl* computeStageMethod = nullptr;
 
     for(const MethodDecl* method : pipeline.methods){
@@ -1015,6 +1042,12 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         else if(method->name == "mesh") hasMeshStage = true;
         else if(method->name == "amplification") hasAmplificationStage = true;
         else if(method->name == "compute"){ hasComputeStage = true; computeStageMethod = method; }
+        else if(method->name == "raygeneration") hasRayGenerationStage = true;
+        else if(method->name == "closesthit") hasClosestHitStage = true;
+        else if(method->name == "anyhit") hasAnyHitStage = true;
+        else if(method->name == "miss") hasMissStage = true;
+        else if(method->name == "intersection") hasIntersectionStage = true;
+        else if(method->name == "callable") hasCallableStage = true;
 
         MString entryName(m_arena);
         entryName.append(pipeline.name.data(), pipeline.name.size());
@@ -1045,11 +1078,17 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     out.append("    static constexpr ::b8 s_HasMeshStage = ").append(hasMeshStage ? "true" : "false").append(";\r\n");
     out.append("    static constexpr ::b8 s_HasAmplificationStage = ").append(hasAmplificationStage ? "true" : "false").append(";\r\n");
     out.append("    static constexpr ::b8 s_HasComputeStage = ").append(hasComputeStage ? "true" : "false").append(";\r\n");
-    if(computeStageMethod){
-        out.append("    static constexpr ::u32 s_ComputeThreadGroupSizeX = static_cast<::u32>(").append(computeStageMethod->numThreads[0].empty() ? MStringView("64") : computeStageMethod->numThreads[0]).append(");\r\n");
-        out.append("    static constexpr ::u32 s_ComputeThreadGroupSizeY = static_cast<::u32>(").append(computeStageMethod->numThreads[1].empty() ? MStringView("1") : computeStageMethod->numThreads[1]).append(");\r\n");
-        out.append("    static constexpr ::u32 s_ComputeThreadGroupSizeZ = static_cast<::u32>(").append(computeStageMethod->numThreads[2].empty() ? MStringView("1") : computeStageMethod->numThreads[2]).append(");\r\n");
-    }
+    out.append("    static constexpr ::b8 s_HasRayGenerationStage = ").append(hasRayGenerationStage ? "true" : "false").append(";\r\n");
+    out.append("    static constexpr ::b8 s_HasClosestHitStage = ").append(hasClosestHitStage ? "true" : "false").append(";\r\n");
+    out.append("    static constexpr ::b8 s_HasAnyHitStage = ").append(hasAnyHitStage ? "true" : "false").append(";\r\n");
+    out.append("    static constexpr ::b8 s_HasMissStage = ").append(hasMissStage ? "true" : "false").append(";\r\n");
+    out.append("    static constexpr ::b8 s_HasIntersectionStage = ").append(hasIntersectionStage ? "true" : "false").append(";\r\n");
+    out.append("    static constexpr ::b8 s_HasCallableStage = ").append(hasCallableStage ? "true" : "false").append(";\r\n");
+    const b8 supportsComputeCpuRun = hasComputeStage && computeStageMethod && GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(pipeline, m_symbols);
+    if(hasComputeStage)
+        out.append("    static constexpr ::b8 s_SupportsCpuRun = ").append(supportsComputeCpuRun ? "true" : "false").append(";\r\n");
+    if(computeStageMethod)
+        __hidden_adhd_header_emitter::EmitThreadGroupSizeConstants(out, m_typeEmitter, "s_ComputeThreadGroupSize", computeStageMethod->numThreads);
 
     MVector<GpuPipelineMergedParam> mergedParams(m_arena);
     GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(pipeline, m_symbols, mergedParams);
@@ -1293,6 +1332,41 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
             "groupX, groupY, groupZ",
             "cmd.dispatchMesh(groupX, groupY, groupZ);"
         );
+        emitPipelineLaunchPair(
+            ", typename IndirectBufferT",
+            "DispatchMeshIndirectVariant",
+            "DispatchMeshIndirect",
+            "bindMeshletPipeline",
+            MStringView(meshBindLeadArgs.data(), meshBindLeadArgs.size()),
+            "const IndirectBufferT& indirectBuffer, const ::u32 byteOffset, const ::u32 drawCount",
+            "indirectBuffer, byteOffset, drawCount",
+            "cmd.dispatchMeshIndirect(indirectBuffer, byteOffset, drawCount);"
+        );
+    }
+
+    if(hasRayGenerationStage){
+        MString rtBindLeadArgs(m_arena);
+        rtBindLeadArgs
+            .append("s_RaygenerationShaderAssetId, ")
+            .append(hasMissStage ? "s_MissShaderAssetId" : "::Name()")
+            .append(", ")
+            .append(hasClosestHitStage ? "s_ClosesthitShaderAssetId" : "::Name()")
+            .append(", ")
+            .append(hasAnyHitStage ? "s_AnyhitShaderAssetId" : "::Name()")
+            .append(", ")
+            .append(hasIntersectionStage ? "s_IntersectionShaderAssetId" : "::Name()")
+            .append(", ")
+            .append(hasCallableStage ? "s_CallableShaderAssetId" : "::Name()");
+        emitPipelineLaunchPair(
+            {},
+            "DispatchRaysVariant",
+            "DispatchRays",
+            "bindRayTracingPipeline",
+            MStringView(rtBindLeadArgs.data(), rtBindLeadArgs.size()),
+            "const ::u32 width, const ::u32 height, const ::u32 depth",
+            "width, height, depth",
+            "if(width != 0u && height != 0u && depth != 0u) cmd.dispatchRays(width, height, depth);"
+        );
     }
 
     if(hasComputeStage){
@@ -1316,6 +1390,10 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
             "indirectBuffer, byteOffset",
             "cmd.dispatchIndirect(indirectBuffer, byteOffset);"
         );
+        if(supportsComputeCpuRun){
+            out.append("\r\n");
+            m_sourceEmitter.emitGpuKernelCpuRunnerSignature(out, *computeStageMethod, SourceEmitter::CpuRunnerEmitKind::DeclRunCpu, &pipeline);
+        }
     }
 
     out.append("};\r\n\r\n");

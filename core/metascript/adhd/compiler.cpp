@@ -74,8 +74,16 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
                 outResult.unit.includedAdhdResolvedKeys.push_back(MString(arena));
         }
     }
-    for(const MString& resInc : preprocessor.resolvedIncludedFiles())
+    for(const MString& resInc : preprocessor.resolvedIncludedFiles()){
         outResult.unit.resolvedIncludedFiles.push_back(resInc);
+        const MStringView resView(resInc.data(), resInc.size());
+        if(HasAdhdExtension(resView)){
+            MString canonical = options.includeResolver
+                ? options.includeResolver->resolveCanonicalIncludePath(resView, arena)
+                : MString(arena);
+            outResult.unit.resolvedAdhdIncludes.push_back(TranslationUnit::ResolvedAdhdInclude{ resInc, Move(canonical) });
+        }
+    }
 
     const MStringView activeSource(outResult.preprocessedSource.data(), outResult.preprocessedSource.size());
     ParserCursor cursor(activeSource, arena, scratchArena, outResult.errors);

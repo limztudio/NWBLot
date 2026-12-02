@@ -8,8 +8,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#if NWB_BINDLESS_TLAS
-
 b8 NwbHwShadowFindNextCrossing(in RayDesc ray, in b8 hasPrevious, in NwbHardwareTransparentCrossing previous, mut NwbHardwareTransparentCrossing next){
     next = NwbHardwareTransparentCrossing();
     b8 found = false;
@@ -45,8 +43,6 @@ VectorHalf NwbHwShadowEvaluateContinuation(in RayDesc ray){
     }
     return NwbHwShadowStreamFinish(stream, ray);
 }
-
-#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

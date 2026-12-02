@@ -6,6 +6,7 @@
 
 
 #include "type.h"
+#include "span.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -43,6 +44,39 @@ struct GpuSpan{
     [[nodiscard]] constexpr u32 size()const noexcept{ return count; }
     [[nodiscard]] constexpr b8 empty()const noexcept{ return count == 0u; }
     [[nodiscard]] constexpr b8 valid()const noexcept{ return slot != 0xffffffffu; }
+};
+
+
+template<typename T>
+struct GpuDualSpan{
+    GpuSpan<T> gpu{};
+    Span<T> cpu{};
+
+
+    constexpr GpuDualSpan()noexcept = default;
+    constexpr GpuDualSpan(const GpuSpan<T> inGpu, const Span<T> inCpu)noexcept
+        : gpu(inGpu)
+        , cpu(inCpu)
+    {}
+    constexpr GpuDualSpan(const GpuSpan<T> inGpu, T* const inCpuData, const usize inCpuSize)noexcept
+        : gpu(inGpu)
+        , cpu(inCpuData, inCpuSize)
+    {}
+    template<typename ContainerT>
+    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
+        && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
+    constexpr GpuDualSpan(const GpuSpan<T> inGpu, ContainerT& inCpuContainer)noexcept
+        : gpu(inGpu)
+        , cpu(inCpuContainer.data(), inCpuContainer.size())
+    {}
+
+
+    [[nodiscard]] constexpr u32 size()const noexcept{
+        return gpu.valid() ? gpu.count : static_cast<u32>(cpu.size());
+    }
+    [[nodiscard]] constexpr b8 empty()const noexcept{ return size() == 0u; }
+    [[nodiscard]] constexpr b8 validGpu()const noexcept{ return gpu.valid(); }
+    [[nodiscard]] constexpr b8 validCpu()const noexcept{ return cpu.data() != nullptr; }
 };
 
 
@@ -134,6 +168,12 @@ template<typename T>
         return std::is_same_v<std::remove_cv_t<decltype(BaseT::x)>, u32>;
     else
         return false;
+}
+
+
+template<typename T>
+[[nodiscard]] constexpr b8 IsGpuAccelStructHandle()noexcept{
+    return std::is_same_v<std::remove_cv_t<T>, GpuAccelStruct>;
 }
 
 

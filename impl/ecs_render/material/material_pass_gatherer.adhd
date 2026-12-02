@@ -10,7 +10,7 @@
 #include <impl/ecs_render/material/instance_typed_ranges.adhd>
 #include <impl/ecs_render/material/material_internal.adhd>
 #include <impl/ecs_render/material/renderer_draw_types.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
+#include <impl/ecs_render/mesh/gpu/emulation_vs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1153,7 +1153,7 @@ b8 RendererMaterialSystem::createComputeEmulationResources(){
         return false;
 
     if(!this.m_materialState.m_emulationVertexShader.valid()){
-        if(!this.m_shaderSystem.loadShader<VertexShader, MeshSubsystem>(s_EmulationVsShader, s_ShaderArchiveDefaultVariant, s_MeshEmulationVsDebugName, this.m_materialState.m_emulationVertexShader))
+        if(!this.m_shaderSystem.loadShader<VertexShader, MeshSubsystem>(AssetRef<VertexShader>(GpuShaderId(MeshEmulationVertexPipeline, "vertex")), s_ShaderArchiveDefaultVariant, s_MeshEmulationVsDebugName, this.m_materialState.m_emulationVertexShader))
             return false;
     }
 

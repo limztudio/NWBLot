@@ -3,12 +3,12 @@
 
 
 #include <impl/ecs_render/raytrace/gpu/optical_bounds_finalize_constants.adhd>
+#include <impl/ecs_render/raytrace/gpu/optical_bounds_finalize_cs.adhd>
 #include <impl/ecs_render/optics/optical_scene.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/assets_graphics/transparent_subsystem.adhd>
 #include <impl/ecs_mesh/skinning/local_bounds.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -196,10 +196,10 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
         if(!EnsurePushConstantComputePipeline<TransparentSubsystem>(
             this.m_graphics.getDevice(),
             shaderSystem,
-            s_OpticalBoundsFinalizeCsShader,
+            AssetRef<ComputeShader>(GpuShaderId(OpticalBoundsFinalizePipeline, "compute")),
             s_DefaultVariant,
             Name(s_RenderNameRayOpticalBoundsFinalize),
-            size_of<OpticalBoundsFinalizePushConstants>(),
+            GpuParamsByteSize(OpticalBoundsFinalizePipeline),
             false,
             this.m_bindingLayout,
             this.m_shader,

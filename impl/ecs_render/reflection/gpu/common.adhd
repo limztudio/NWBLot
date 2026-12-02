@@ -70,18 +70,6 @@ class NwbReflectionParameters{
     public u32 padding1 = 0u;
 }
 
-#if NWB_RT_CSG_ENABLED
-[push_constant]
-ConstantBuffer<ReflectionCsgDispatchPushConstants> g_NwbReflectionPush;
-#else
-class NwbReflectionPushConstants{
-    public u32 frameParametersSlot = 0u;
-}
-
-[push_constant]
-ConstantBuffer<NwbReflectionPushConstants> g_NwbReflectionPush;
-#endif
-
 class NwbReflectionView{
     [row_major] public f32x4x4 worldToClip = f32x4x4(0.0f);
     [row_major] public f32x4x4 clipToWorld = f32x4x4(0.0f);
@@ -98,32 +86,24 @@ UnboundedArray<ConstantBuffer<NwbReflectionView, Std140DataLayout>> g_NwbHeapRef
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ConstantBuffer<NwbReflectionParameters, Std140DataLayout> NwbReflectionParametersBuffer(){
-    return g_NwbHeapReflectionParameters[g_NwbReflectionPush.frameParametersSlot];
+ConstantBuffer<NwbReflectionParameters, Std140DataLayout> NwbReflectionParametersBuffer(in u32 frameParametersSlot){
+    return g_NwbHeapReflectionParameters[frameParametersSlot];
 }
 
-ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> NwbReflectionResources(){
-    return NwbHeapDeferredBindlessResources(NwbReflectionParametersBuffer().deferredResourcesSlot);
+ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> NwbReflectionResources(in u32 frameParametersSlot){
+    return NwbHeapDeferredBindlessResources(NwbReflectionParametersBuffer(frameParametersSlot).deferredResourcesSlot);
 }
 
-ConstantBuffer<NwbReflectionView, Std140DataLayout> NwbReflectionViewBuffer(){
-    return g_NwbHeapReflectionViews[NwbReflectionParametersBuffer().viewSlot];
+ConstantBuffer<NwbReflectionView, Std140DataLayout> NwbReflectionViewBuffer(in u32 frameParametersSlot){
+    return g_NwbHeapReflectionViews[NwbReflectionParametersBuffer(frameParametersSlot).viewSlot];
 }
 
-RWByteAddressBuffer NwbReflectionQueue(){
-    return g_NwbHeapStorageBuffers[NwbReflectionParametersBuffer().queueSlot];
+RWByteAddressBuffer NwbReflectionQueue(in u32 frameParametersSlot){
+    return g_NwbHeapStorageBuffers[NwbReflectionParametersBuffer(frameParametersSlot).queueSlot];
 }
 
-RWByteAddressBuffer NwbReflectionCounters(){
-    return g_NwbHeapStorageBuffers[NwbReflectionParametersBuffer().counterSlot];
-}
-
-u32 NwbRayTraceSceneShadingHeapSlot(){
-    return NwbReflectionResources().avboitSlots.z;
-}
-
-u32 NwbRayTraceSceneLightListHeapSlot(){
-    return NwbReflectionResources().avboitSlots.w;
+RWByteAddressBuffer NwbReflectionCounters(in u32 frameParametersSlot){
+    return g_NwbHeapStorageBuffers[NwbReflectionParametersBuffer(frameParametersSlot).counterSlot];
 }
 
 u32 NwbReflectionCountBits(in u32 value){
@@ -137,10 +117,10 @@ u32 NwbReflectionCountBits(in u32 value){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbReflectionRecordDiagnostic(in u32 byteOffset, in u32 value){
-    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer();
+void NwbReflectionRecordDiagnostic(in u32 frameParametersSlot, in u32 byteOffset, in u32 value){
+    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer(frameParametersSlot);
     if(params.diagnosticsEnabled != 0u && value != 0u){
-        RWByteAddressBuffer counters = NwbReflectionCounters();
+        RWByteAddressBuffer counters = NwbReflectionCounters(frameParametersSlot);
         u32 previousCount = 0u;
         counters.InterlockedAdd(byteOffset, value, previousCount);
     }
@@ -155,15 +135,15 @@ class NwbReflectionSurface{
     public f32 bias = 0.0f;
 }
 
-VectorHalf NwbReflectionEnvironment(in VectorSingle direction){
-    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer();
+VectorHalf NwbReflectionEnvironment(in u32 frameParametersSlot, in VectorSingle direction){
+    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer(frameParametersSlot);
     const VectorHalf top = VectorHalf(cast<f16>(params.environmentTopR), cast<f16>(params.environmentTopG), cast<f16>(params.environmentTopB), 0.0h);
     const VectorHalf bottom = VectorHalf(cast<f16>(params.environmentBottomR), cast<f16>(params.environmentBottomG), cast<f16>(params.environmentBottomB), 0.0h);
     return VectorHalf(Lerp(bottom, top, cast<f16>(Saturate(direction.y * 0.5f + 0.5f))).xyz, 0.0h);
 }
 
-void NwbReflectionStore(in u32x2u pixel, in b8 glass, in VectorHalf radiance, in f16 source){
-    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer();
+void NwbReflectionStore(in u32 frameParametersSlot, in u32x2u pixel, in b8 glass, in VectorHalf radiance, in f16 source){
+    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer(frameParametersSlot);
     const VectorHalf clampedRadiance = Max(VectorHalf(radiance.xyz, 0.0h), VectorHalf(0.0h));
     const f32x4 output = f32x4(cast<f32>(clampedRadiance.x), cast<f32>(clampedRadiance.y), cast<f32>(clampedRadiance.z), cast<f32>(source));
     if(glass){
@@ -176,21 +156,21 @@ void NwbReflectionStore(in u32x2u pixel, in b8 glass, in VectorHalf radiance, in
     }
 }
 
-b8 NwbReflectionFeedbackWriting(){
-    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer();
+b8 NwbReflectionFeedbackWriting(in u32 frameParametersSlot){
+    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer(frameParametersSlot);
     return (params.feedbackFlags & s_ShaderReflectionFeedbackWriteEnabled) != 0u
         && params.dimensionsAndRoute.z == s_ShaderReflectionModeHybrid
         && params.dimensionsAndRoute.w != 0u
         && Min(params.maxHardwareRays, params.queueCapacity) > 0u;
 }
 
-b8 NwbReflectionLoadSurface(in u32x2u pixel, in b8 glass, mut NwbReflectionSurface surface, mut b8 stableTraceEligible){
+b8 NwbReflectionLoadSurface(in u32 frameParametersSlot, in u32x2u pixel, in b8 glass, mut NwbReflectionSurface surface, mut b8 stableTraceEligible){
     stableTraceEligible = false;
     surface = NwbReflectionSurface();
 
-    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer();
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbReflectionResources();
-    const ConstantBuffer<NwbReflectionView, Std140DataLayout> view = NwbReflectionViewBuffer();
+    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer(frameParametersSlot);
+    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbReflectionResources(frameParametersSlot);
+    const ConstantBuffer<NwbReflectionView, Std140DataLayout> view = NwbReflectionViewBuffer(frameParametersSlot);
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
 
     VectorSingle packedNormal = VectorSingle(0.0f);
@@ -288,9 +268,9 @@ b8 NwbReflectionLoadSurface(in u32x2u pixel, in b8 glass, mut NwbReflectionSurfa
     return IsFinite(direction) && IsFinite(finalWeightF);
 }
 
-b8 NwbReflectionLoadSurface(in u32x2u pixel, in b8 glass, mut NwbReflectionSurface surface){
+b8 NwbReflectionLoadSurface(in u32 frameParametersSlot, in u32x2u pixel, in b8 glass, mut NwbReflectionSurface surface){
     b8 stableTraceEligible = false;
-    return NwbReflectionLoadSurface(pixel, glass, surface, stableTraceEligible);
+    return NwbReflectionLoadSurface(frameParametersSlot, pixel, glass, surface, stableTraceEligible);
 }
 
 

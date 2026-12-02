@@ -571,27 +571,60 @@ Stmt* StmtParser::parseForOrParallelFor(const SourceSpan span, const b8 isParall
 Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttribute> attributes){
     Array<MStringView, 3u> gpuNumThreads{ "64", "1", "1" };
     b8 hasGpuNumThreads = false;
+    b8 hasGpuCpuThreshold = false;
+    b8 gpuCpuThresholdParallel = false;
+    Expr* gpuCpuThresholdExpr = nullptr;
     for(const ParsedAttribute& attr : attributes){
-        if(attr.name != KeywordSemantics::s_NumThreads){
-            m_cursor.error(attr.line, attr.column, "'gpu_for' only accepts optional '[numthreads(x, y, z)]'");
-            return nullptr;
-        }
-        if(hasGpuNumThreads){
-            m_cursor.error(attr.line, attr.column, "duplicate '[numthreads(...)]' attribute on 'gpu_for'");
-            return nullptr;
-        }
-        if(attr.arguments.size() != 3u){
-            m_cursor.error(attr.line, attr.column, "'[numthreads(x, y, z)]' expects three integer or identifier arguments");
-            return nullptr;
-        }
-        for(usize i = 0u; i < 3u; ++i){
-            if(attr.arguments[i].kind != TokenType::IntegerLiteral && attr.arguments[i].kind != TokenType::Identifier){
-                m_cursor.error(attr.line, attr.column, "'[numthreads(x, y, z)]' expects integer or identifier threadgroup dimensions");
+        if(attr.name == KeywordSemantics::s_NumThreads){
+            if(hasGpuNumThreads){
+                m_cursor.error(attr.line, attr.column, "duplicate '[numthreads(...)]' attribute on 'gpu_for'");
                 return nullptr;
             }
-            gpuNumThreads[i] = attr.arguments[i].text;
+            if(attr.arguments.size() != 3u){
+                m_cursor.error(attr.line, attr.column, "'[numthreads(x, y, z)]' expects three integer or identifier arguments");
+                return nullptr;
+            }
+            for(usize i = 0u; i < 3u; ++i){
+                if(attr.arguments[i].kind != TokenType::IntegerLiteral && attr.arguments[i].kind != TokenType::Identifier){
+                    m_cursor.error(attr.line, attr.column, "'[numthreads(x, y, z)]' expects integer or identifier threadgroup dimensions");
+                    return nullptr;
+                }
+                gpuNumThreads[i] = attr.arguments[i].text;
+            }
+            hasGpuNumThreads = true;
+            continue;
         }
-        hasGpuNumThreads = true;
+        if(attr.name == "cpu_threshold"){
+            if(hasGpuCpuThreshold){
+                m_cursor.error(attr.line, attr.column, "duplicate '[cpu_threshold(...)]' attribute on 'gpu_for'");
+                return nullptr;
+            }
+            if(attr.arguments.empty() || attr.arguments.size() > 2u){
+                m_cursor.error(attr.line, attr.column, "'[cpu_threshold(N[, parallel])]' expects 1 or 2 arguments");
+                return nullptr;
+            }
+            if(attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier){
+                m_cursor.error(attr.line, attr.column, "'[cpu_threshold(...)]' threshold must be an integer literal or identifier");
+                return nullptr;
+            }
+            gpuCpuThresholdExpr = AllocateAstNode<Expr>(m_cursor.arena());
+            gpuCpuThresholdExpr->kind = (attr.arguments[0].kind == TokenType::IntegerLiteral)
+                ? ExprKind::IntegerLiteral
+                : ExprKind::Identifier;
+            gpuCpuThresholdExpr->text = attr.arguments[0].text;
+            gpuCpuThresholdExpr->span = SourceSpan{ attr.line, attr.column };
+            if(attr.arguments.size() == 2u){
+                if(attr.arguments[1].kind != TokenType::Identifier || attr.arguments[1].text != KeywordSemantics::s_Parallel){
+                    m_cursor.error(attr.line, attr.column, "'[cpu_threshold(...)]' optional second argument must be 'parallel'");
+                    return nullptr;
+                }
+                gpuCpuThresholdParallel = true;
+            }
+            hasGpuCpuThreshold = true;
+            continue;
+        }
+        m_cursor.error(attr.line, attr.column, "'gpu_for' only accepts '[numthreads(x, y, z)]' and '[cpu_threshold(N[, parallel])]'");
+        return nullptr;
     }
 
     if(!m_cursor.expect(TokenType::LeftParen, "expected '(' after 'gpu_for'"))
@@ -675,6 +708,9 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
     stmt->gpuForDim = dim;
     stmt->gpuNumThreads = gpuNumThreads;
     stmt->hasGpuNumThreads = hasGpuNumThreads;
+    stmt->hasGpuCpuThreshold = hasGpuCpuThreshold;
+    stmt->gpuCpuThresholdParallel = gpuCpuThresholdParallel;
+    stmt->gpuCpuThresholdExpr = gpuCpuThresholdExpr;
 
     if(!parseScopedBodyStatements(stmt->statements))
         return nullptr;

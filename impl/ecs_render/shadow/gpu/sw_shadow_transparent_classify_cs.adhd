@@ -12,61 +12,57 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[push_constant]
-ConstantBuffer<SwShadowHeapPushConstants> g_NwbSwShadowPush;
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/gpu/sw_shadow_transparent_classify_cs")]
+class SwShadowTransparentClassifyPipeline{
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in SwShadowHeapPushConstants push){
+        const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+        if(pixel.x >= push.width || pixel.y >= push.height)
+            return;
+        const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
 
+        if(NwbSwShadowIsBackground(push.deferredResourcesHeapSlot, texel))
+            return;
 
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        const NwbSwShadowCoarseLocation coarseLocation = NwbSwShadowLocateCoarseSample(pixel, u32x2u(push.coarseWidth, push.coarseHeight));
+        const f16 edgeThreshold = cast<f16>(push.edgeThreshold);
+        const u32 edgeCapacity = push.edgeCapacity;
 
+        const u32 lightCount = Min(NwbSwShadowSceneLightCount(push.deferredResourcesHeapSlot), s_ShaderMaxSceneLights);
+        const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbSwShadowSceneLights(push.deferredResourcesHeapSlot);
+        RWTexture2DArray<f32x4> visibility = NwbHeapStorageImage2DArrayFloat4(push.visibilityStorageSlot);
+        RWStructuredBuffer<u32, Std430DataLayout> edgeCounter = NwbHeapShadowWritableUintBuffer(push.edgeCounterStorageSlot);
+        RWStructuredBuffer<u32, Std430DataLayout> edgeList = NwbHeapShadowWritableUintBuffer(push.edgeListStorageSlot);
 
-[shader("compute"), numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
-    const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
-    if(pixel.x >= g_NwbSwShadowPush.width || pixel.y >= g_NwbSwShadowPush.height)
-        return;
-    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+        for(u32 i = 0u; i < lightCount; ++i){
+            NwbSwShadowCoarseLight coarseLight;
+            if(!NwbSwShadowLoadCoarseLight(push.coarseStorageSlot, coarseLocation, lights[i], edgeThreshold, coarseLight))
+                continue;
+            const u32 slot = coarseLight.slot;
 
-    if(NwbSwShadowIsBackground(g_NwbSwShadowPush.deferredResourcesHeapSlot, texel))
-        return;
-
-    const NwbSwShadowCoarseLocation coarseLocation = NwbSwShadowLocateCoarseSample(pixel, u32x2u(g_NwbSwShadowPush.coarseWidth, g_NwbSwShadowPush.coarseHeight));
-    const f16 edgeThreshold = cast<f16>(g_NwbSwShadowPush.edgeThreshold);
-    const u32 edgeCapacity = g_NwbSwShadowPush.edgeCapacity;
-
-    const u32 lightCount = Min(NwbSwShadowSceneLightCount(g_NwbSwShadowPush.deferredResourcesHeapSlot), s_ShaderMaxSceneLights);
-    const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbSwShadowSceneLights(g_NwbSwShadowPush.deferredResourcesHeapSlot);
-    RWTexture2DArray<f32x4> visibility = NwbHeapStorageImage2DArrayFloat4(g_NwbSwShadowPush.visibilityStorageSlot);
-    RWStructuredBuffer<u32, Std430DataLayout> edgeCounter = NwbHeapShadowWritableUintBuffer(g_NwbSwShadowPush.edgeCounterStorageSlot);
-    RWStructuredBuffer<u32, Std430DataLayout> edgeList = NwbHeapShadowWritableUintBuffer(g_NwbSwShadowPush.edgeListStorageSlot);
-
-    for(u32 i = 0u; i < lightCount; ++i){
-        NwbSwShadowCoarseLight coarseLight;
-        if(!NwbSwShadowLoadCoarseLight(g_NwbSwShadowPush.coarseStorageSlot, coarseLocation, lights[i], edgeThreshold, coarseLight))
-            continue;
-        const u32 slot = coarseLight.slot;
-
-        b8 enqueued = false;
-        if(coarseLight.isEdge){
-            u32 appendIndex = 0u;
-            InterlockedAdd(edgeCounter[s_ShaderSwShadowEdgeCounterAppend], 1u, appendIndex);
-            if(appendIndex < edgeCapacity){
-                const u32 base = appendIndex * s_ShaderSwShadowEdgeRecordWords;
-                edgeList[base] = NwbSwShadowPackPixel(pixel);
-                edgeList[base + 1u] = i;
-                enqueued = true;
+            b8 enqueued = false;
+            if(coarseLight.isEdge){
+                u32 appendIndex = 0u;
+                InterlockedAdd(edgeCounter[s_ShaderSwShadowEdgeCounterAppend], 1u, appendIndex);
+                if(appendIndex < edgeCapacity){
+                    const u32 base = appendIndex * s_ShaderSwShadowEdgeRecordWords;
+                    edgeList[base] = NwbSwShadowPackPixel(pixel);
+                    edgeList[base + 1u] = i;
+                    enqueued = true;
+                }
             }
-        }
-        if(!enqueued){
-            const VectorHalf interp = NwbSwShadowInterpolateCoarse(coarseLight.samples, coarseLocation.weights);
-            const VectorSingle opaqueSample = VectorSingle(visibility[u32x3u(pixel.x, pixel.y, slot)]);
-            const VectorHalf opaqueMask = VectorHalf(cast<f16>(opaqueSample.x), cast<f16>(opaqueSample.y), cast<f16>(opaqueSample.z), 0.0h);
-            const VectorHalf combined = opaqueMask * interp;
-            visibility[u32x3u(pixel.x, pixel.y, slot)] = f32x4(
-                cast<f32>(combined.x),
-                cast<f32>(combined.y),
-                cast<f32>(combined.z),
-                1.0f
-            );
+            if(!enqueued){
+                const VectorHalf interp = NwbSwShadowInterpolateCoarse(coarseLight.samples, coarseLocation.weights);
+                const VectorSingle opaqueSample = VectorSingle(visibility[u32x3u(pixel.x, pixel.y, slot)]);
+                const VectorHalf opaqueMask = VectorHalf(cast<f16>(opaqueSample.x), cast<f16>(opaqueSample.y), cast<f16>(opaqueSample.z), 0.0h);
+                const VectorHalf combined = opaqueMask * interp;
+                visibility[u32x3u(pixel.x, pixel.y, slot)] = f32x4(
+                    cast<f32>(combined.x),
+                    cast<f32>(combined.y),
+                    cast<f32>(combined.z),
+                    1.0f
+                );
+            }
         }
     }
 }

@@ -7,7 +7,6 @@
 #include <impl/assets_graphics/components.adhd>
 #include <impl/assets_shader/loader.adhd>
 #include <impl/ecs_render/deferred/gpu/composite_pipeline.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

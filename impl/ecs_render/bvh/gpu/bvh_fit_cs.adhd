@@ -9,64 +9,70 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_ShaderBvhBuildGroupSize, 1, 1)]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
-    const u32 leaf = dispatchThreadID.x;
-    const u32 primitiveCount = g_NwbBvhBuildPushConstants.primitiveCount;
-    if(leaf >= primitiveCount)
-        return;
+[gpu_pipeline, shader_name("impl/ecs_render/bvh/gpu/bvh_fit_cs")]
+class BvhFitPipeline{
+    [numthreads(s_ShaderBvhBuildGroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in BvhBuildPushConstants push
+    ){
+        const u32 leaf = dispatchThreadID.x;
+        const u32 primitiveCount = push.primitiveCount;
+        if(leaf >= primitiveCount)
+            return;
 
-    const u32 internalCount = g_NwbBvhBuildPushConstants.internalCount;
-    const u32 leafNodeIndex = internalCount + leaf;
+        const u32 internalCount = push.internalCount;
+        const u32 leafNodeIndex = internalCount + leaf;
 
-    RWStructuredBuffer<NwbBvhNode, Std430DataLayout> nodeBuffer = g_NwbHeapBvhWritableNodeBuffers[g_NwbBvhBuildPushConstants.nodeHeapSlot];
-    RWStructuredBuffer<u32, Std430DataLayout> payloadBuffer = g_NwbHeapBvhWritableUintBuffers[g_NwbBvhBuildPushConstants.payloadHeapSlot];
-    RWStructuredBuffer<u32, Std430DataLayout> parentBuffer = g_NwbHeapBvhWritableUintBuffers[g_NwbBvhBuildPushConstants.parentHeapSlot];
-    RWStructuredBuffer<u32, Std430DataLayout> visitCounterBuffer = g_NwbHeapBvhWritableUintBuffers[g_NwbBvhBuildPushConstants.visitCounterHeapSlot];
+        RWStructuredBuffer<NwbBvhNode, Std430DataLayout> nodeBuffer = g_NwbHeapBvhWritableNodeBuffers[push.nodeHeapSlot];
+        RWStructuredBuffer<u32, Std430DataLayout> payloadBuffer = g_NwbHeapBvhWritableUintBuffers[push.payloadHeapSlot];
+        RWStructuredBuffer<u32, Std430DataLayout> parentBuffer = g_NwbHeapBvhWritableUintBuffers[push.parentHeapSlot];
+        RWStructuredBuffer<u32, Std430DataLayout> visitCounterBuffer = g_NwbHeapBvhWritableUintBuffers[push.visitCounterHeapSlot];
 
-    const b8 refit = g_NwbBvhBuildPushConstants.refitMode != s_ShaderBvhBuildModeFull;
-    u32 triangle = 0u;
-    if(refit)
-        triangle = nodeBuffer[leafNodeIndex].leftChild & ~s_BvhLeafFlag;
-    else
-        triangle = payloadBuffer[leaf];
+        const b8 refit = push.refitMode != s_ShaderBvhBuildModeFull;
+        u32 triangle = 0u;
+        if(refit)
+            triangle = nodeBuffer[leafNodeIndex].leftChild & ~s_BvhLeafFlag;
+        else
+            triangle = payloadBuffer[leaf];
 
-    VectorSingle p0 = VectorSingle(0.0f);
-    VectorSingle p1 = VectorSingle(0.0f);
-    VectorSingle p2 = VectorSingle(0.0f);
-    NwbBvhLoadTrianglePositions(triangle, p0, p1, p2);
+        VectorSingle p0 = VectorSingle(0.0f);
+        VectorSingle p1 = VectorSingle(0.0f);
+        VectorSingle p2 = VectorSingle(0.0f);
+        NwbBvhLoadTrianglePositions(triangle, push.triangleIndexHeapSlot, push.positionHeapSlot, p0, p1, p2);
 
-    const VectorSingle leafMin = Min(p0, Min(p1, p2));
-    const VectorSingle leafMax = Max(p0, Max(p1, p2));
-    nodeBuffer[leafNodeIndex].aabbMin = leafMin.xyz;
-    nodeBuffer[leafNodeIndex].aabbMax = leafMax.xyz;
-    if(!refit){
-        nodeBuffer[leafNodeIndex].leftChild = s_BvhLeafFlag | triangle;
-        nodeBuffer[leafNodeIndex].rightChild = 1u;
-    }
-
-    DeviceMemoryBarrier();
-
-    u32 nodeIndex = parentBuffer[leafNodeIndex];
-    while(nodeIndex != s_BvhInvalid){
-        u32 previousVisits = 0u;
-        InterlockedAdd(visitCounterBuffer[nodeIndex], 1u, previousVisits);
-        if(previousVisits == 0u)
-            break;
-
-        const NwbBvhNode internalNode = nodeBuffer[nodeIndex];
-        const NwbBvhNode leftNode = nodeBuffer[internalNode.leftChild];
-        const NwbBvhNode rightNode = nodeBuffer[internalNode.rightChild];
-        const VectorSingle minAabb = Min(VectorSingle(leftNode.aabbMin, 0.0f), VectorSingle(rightNode.aabbMin, 0.0f));
-        const VectorSingle maxAabb = Max(VectorSingle(leftNode.aabbMax, 0.0f), VectorSingle(rightNode.aabbMax, 0.0f));
-        nodeBuffer[nodeIndex].aabbMin = minAabb.xyz;
-        nodeBuffer[nodeIndex].aabbMax = maxAabb.xyz;
+        const VectorSingle leafMin = Min(p0, Min(p1, p2));
+        const VectorSingle leafMax = Max(p0, Max(p1, p2));
+        nodeBuffer[leafNodeIndex].aabbMin = leafMin.xyz;
+        nodeBuffer[leafNodeIndex].aabbMax = leafMax.xyz;
+        if(!refit){
+            nodeBuffer[leafNodeIndex].leftChild = s_BvhLeafFlag | triangle;
+            nodeBuffer[leafNodeIndex].rightChild = 1u;
+        }
 
         DeviceMemoryBarrier();
 
-        if(nodeIndex == 0u)
-            break;
-        nodeIndex = parentBuffer[nodeIndex];
+        u32 nodeIndex = parentBuffer[leafNodeIndex];
+        while(nodeIndex != s_BvhInvalid){
+            u32 previousVisits = 0u;
+            InterlockedAdd(visitCounterBuffer[nodeIndex], 1u, previousVisits);
+            if(previousVisits == 0u)
+                break;
+
+            const NwbBvhNode internalNode = nodeBuffer[nodeIndex];
+            const NwbBvhNode leftNode = nodeBuffer[internalNode.leftChild];
+            const NwbBvhNode rightNode = nodeBuffer[internalNode.rightChild];
+            const VectorSingle minAabb = Min(VectorSingle(leftNode.aabbMin, 0.0f), VectorSingle(rightNode.aabbMin, 0.0f));
+            const VectorSingle maxAabb = Max(VectorSingle(leftNode.aabbMax, 0.0f), VectorSingle(rightNode.aabbMax, 0.0f));
+            nodeBuffer[nodeIndex].aabbMin = minAabb.xyz;
+            nodeBuffer[nodeIndex].aabbMax = maxAabb.xyz;
+
+            DeviceMemoryBarrier();
+
+            if(nodeIndex == 0u)
+                break;
+            nodeIndex = parentBuffer[nodeIndex];
+        }
     }
 }
 

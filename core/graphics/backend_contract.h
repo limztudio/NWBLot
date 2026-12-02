@@ -251,6 +251,7 @@ concept CommandListApi = requires(
     commandList.dispatchIndirect(u32{});
     commandList.setMeshletState(meshletState);
     commandList.dispatchMesh(u32{}, u32{}, u32{});
+    commandList.dispatchMeshIndirect(u32{}, u32{});
     commandList.setRayTracingState(rayTracingState);
     commandList.dispatchRays(rayTracingArguments);
 

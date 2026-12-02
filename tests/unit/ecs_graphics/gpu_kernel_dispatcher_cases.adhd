@@ -36,10 +36,20 @@ void VerifyGpuResourceGraphRegistry(){
     const GpuConstant<u32> ubo(7u);
     const GpuAccelStruct tlas(5u);
 
+    EXPECT_TRUE(IsGpuAccelStructHandle<GpuAccelStruct>());
+    EXPECT_FALSE(IsGpuAccelStructHandle<GpuBuffer<f32>>());
+
     registry.registerHandle(inBuf, bufReadId);
     registry.registerHandle(outTex, texRwId);
     registry.registerHandle(ubo, uboId);
-    registry.registerAccelStruct(tlas, tlasId);
+    registry.registerHandle(tlas, tlasId);
+
+    const Optional<GpuGraphResourceId> foundBuf = registry.findResource(5u);
+    const Optional<GpuGraphResourceId> foundTlas = registry.findAccelStruct(5u);
+    ASSERT_TRUE(foundBuf.has_value());
+    ASSERT_TRUE(foundTlas.has_value());
+    EXPECT_EQ(foundBuf.value().index, 1u);
+    EXPECT_EQ(foundTlas.value().index, 4u);
 
     GpuResourceBindings<7> bindings;
     bindings[0u].slot = 5u;
@@ -109,10 +119,11 @@ Expected<GpuTaskId> TryAddWave4KernelTaskForCompilation(
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache pipelineCache
 ){
+    pipelineCache.beginFrame();
     GpuTaskDesc desc;
     desc.identity = Name("unit.wave4.kernel");
     return AddGpuKernelTask(graph, desc, registry, bindings, graphics, pipelineCache, lambda(mut GpuKernelCommandContext ctx) -> void{
-        ctx.resetSpillCursor();
+        ctx.bindKernel(Name("unit.wave4.kernel"), "default");
     });
 }
 
@@ -148,6 +159,7 @@ Expected<GpuTaskId> TryAddWave5GraphicsTaskForCompilation(
     mut GraphicsRuntime graphics,
     mut GpuGraphicsPipelineCache pipelineCache
 ){
+    pipelineCache.beginFrame();
     GpuTaskDesc desc;
     desc.identity = Name("unit.wave5.graphics");
     return AddGpuGraphicsTask(graph, desc, registry, bindings, Span<GpuTaskResourceUse>(), graphics, pipelineCache, lambda(mut GpuGraphicsCommandContext ctx) -> void{
@@ -155,7 +167,6 @@ Expected<GpuTaskId> TryAddWave5GraphicsTaskForCompilation(
         ctx.clearScissorRect();
         ctx.clearVertexBuffers();
         ctx.clearIndexBuffer();
-        ctx.resetSpillCursor();
     });
 }
 
@@ -211,6 +222,298 @@ void VerifyGpuWave5RuntimeSurface(){
 }
 
 NWB_ADHD_GTEST(EcsGraphics, GpuWave5RuntimeSurfaceAndGraphicsTaskCompile, VerifyGpuWave5RuntimeSurface)
+
+
+void VerifyGpuSpillAllocatorInvariants(){
+    EXPECT_EQ(AlignGpuSpillBytes(0u), 0u);
+    EXPECT_EQ(AlignGpuSpillBytes(1u), 16u);
+    EXPECT_EQ(AlignGpuSpillBytes(16u), 16u);
+    EXPECT_EQ(AlignGpuSpillBytes(17u), 32u);
+    EXPECT_EQ(AlignGpuSpillBytes(129u), 144u);
+
+    EXPECT_EQ(ResolveGpuSpillRingSlot(0u, 0u), 0u);
+    EXPECT_EQ(ResolveGpuSpillRingSlot(5u, 0u), 0u);
+
+    for(u64 frame = 0u; frame < 8u; ++frame){
+        EXPECT_EQ(ResolveGpuSpillRingSlot(frame, 2u), cast<u32>(frame % 2u));
+        EXPECT_EQ(ResolveGpuSpillRingSlot(frame, 3u), cast<u32>(frame % 3u));
+    }
+
+    EXPECT_EQ(ComputeGpuSpillChunkCapacity(100u, 0u), s_GpuKernelInitialSpillBytes);
+    EXPECT_EQ(ComputeGpuSpillChunkCapacity(100000u, 0u), 131072u);
+    EXPECT_EQ(ComputeGpuSpillChunkCapacity(100u, s_GpuKernelInitialSpillBytes), s_GpuKernelInitialSpillBytes * 2u);
+
+    GpuSpillParamAllocator defaultAlloc;
+    EXPECT_EQ(defaultAlloc.ringSlotCount(), s_MaxFramesInFlight);
+    EXPECT_EQ(defaultAlloc.activeRingSlotIndex(), 0u);
+
+    GpuSpillParamAllocator tripleAlloc(3u);
+    EXPECT_EQ(tripleAlloc.ringSlotCount(), 3u);
+    EXPECT_EQ(tripleAlloc.activeRingSlotIndex(), 0u);
+
+    GpuSpillParamAllocator zeroAlloc(0u);
+    EXPECT_EQ(zeroAlloc.ringSlotCount(), s_MaxFramesInFlight);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, GpuSpillAllocatorRingAndCapacityInvariants, VerifyGpuSpillAllocatorInvariants)
+
+
+Expected<b8> TryCompileUnifiedGraphImports(
+    mut Device device,
+    mut GpuTaskGraph graph,
+    mut GpuResourceGraphRegistry registry,
+    in BufferHandle buffer,
+    in TextureHandle texture,
+    in RayTracingAccelStructHandle accelStruct,
+    in GpuGraphResourceDesc desc,
+    in RayTracingAccelStructDesc accelDesc,
+    in GpuGraphResourceId existingId
+){
+    const auto bufImport = registry.importBuffer(graph, buffer, GpuSpan<f32>(30u, 4u, 0u), desc);
+    const auto texImport = registry.importTexture(graph, texture, GpuTexture2D<f32x4>(31u), desc);
+    const auto asImport = registry.importAccelStruct(graph, accelStruct, GpuAccelStruct(32u), desc);
+
+    GpuOwnedBuffer<GpuRawBuffer> ownedBuf;
+    GpuOwnedTexture<GpuTexture2D<f32x4>> ownedTex;
+    const auto createdAs = CreateOwnedGpuAccelStruct(device, accelDesc);
+    if(!createdAs.has_value())
+        return false;
+    GpuOwnedAccelStruct ownedAs = createdAs.value();
+
+    const auto bufBind = ownedBuf.bindToGraph(graph, registry, desc);
+    const auto texBind = ownedTex.bindToGraph(graph, registry, desc);
+    const auto asBind = ownedAs.bindToGraph(graph, registry, desc);
+    const auto existingAs = ownedAs.bindExistingGraphId(registry, existingId);
+    ownedAs.clearGraphBinding();
+    return bufImport.has_value()
+        && texImport.has_value()
+        && asImport.has_value()
+        && bufBind.has_value()
+        && texBind.has_value()
+        && asBind.has_value()
+        && existingAs.valid();
+}
+
+void VerifyUnifiedGpuGraphHandles(){
+    const GpuGraphHandle<GpuSpan<f32>> emptySpanHandle = GpuGraphHandle<GpuSpan<f32>>();
+    EXPECT_FALSE(emptySpanHandle.valid());
+
+    GpuGraphResourceId spanId;
+    spanId.index = 41u;
+    spanId.generation = 2u;
+    const GpuSpan<f32> span(12u, 4u, 0u);
+    const GpuGraphHandle<GpuSpan<f32>> unifiedSpan(span, spanId);
+    EXPECT_TRUE(unifiedSpan.valid());
+    EXPECT_EQ(unifiedSpan.slot(), 12u);
+    EXPECT_EQ(unifiedSpan.handle().count, 4u);
+    EXPECT_EQ(unifiedSpan.resourceId().index, 41u);
+    EXPECT_EQ(unifiedSpan.resourceId().generation, 2u);
+
+    GpuGraphResourceId tlasId;
+    tlasId.index = 42u;
+    tlasId.generation = 3u;
+    const GpuGraphHandle<GpuAccelStruct> unifiedTlas(GpuAccelStruct(12u), tlasId);
+    EXPECT_TRUE(unifiedTlas.valid());
+
+    GpuResourceGraphRegistry registry;
+    registry.registerGraphHandle(unifiedSpan);
+    registry.registerGraphHandle(unifiedTlas);
+
+    const Optional<GpuGraphResourceId> resolvedSpan = registry.findResource(12u);
+    const Optional<GpuGraphResourceId> resolvedTlas = registry.findAccelStruct(12u);
+    ASSERT_TRUE(resolvedSpan.has_value());
+    ASSERT_TRUE(resolvedTlas.has_value());
+    EXPECT_EQ(resolvedSpan.value().index, 41u);
+    EXPECT_EQ(resolvedTlas.value().index, 42u);
+    EXPECT_FALSE(registry.findResource(999u).has_value());
+    EXPECT_FALSE(registry.findAccelStruct(999u).has_value());
+
+    const GpuTaskResourceUse spanUse = MakeGraphResourceUse(unifiedSpan, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
+    EXPECT_EQ(spanUse.resource.index, 41u);
+    EXPECT_EQ(spanUse.resource.generation, 2u);
+    EXPECT_EQ(spanUse.requiredState, ResourceStates::UnorderedAccess);
+    EXPECT_EQ(spanUse.access, GpuTaskResourceAccess::ReadWrite);
+
+    GpuGraphResourceId cachedBufId;
+    const GpuGraphHandle<GpuRawBuffer> invalidOwnedBind = BindExistingGraphResource(false, GpuRawBuffer(50u), cachedBufId, registry, spanId);
+    EXPECT_FALSE(invalidOwnedBind.valid());
+    EXPECT_FALSE(cachedBufId.valid());
+    EXPECT_FALSE(registry.findResource(50u).has_value());
+
+    const GpuGraphHandle<GpuRawBuffer> validOwnedBind = BindExistingGraphResource(true, GpuRawBuffer(50u), cachedBufId, registry, spanId);
+    EXPECT_TRUE(validOwnedBind.valid());
+    EXPECT_EQ(validOwnedBind.slot(), 50u);
+    EXPECT_EQ(cachedBufId.index, 41u);
+    ASSERT_TRUE(registry.findResource(50u).has_value());
+    EXPECT_EQ(registry.findResource(50u).value().index, 41u);
+
+    GpuGraphResourceId cachedAsId;
+    const GpuGraphHandle<GpuAccelStruct> validAsBind = BindExistingGraphResource(true, GpuAccelStruct(51u), cachedAsId, registry, tlasId);
+    EXPECT_TRUE(validAsBind.valid());
+    EXPECT_EQ(cachedAsId.index, 42u);
+    ASSERT_TRUE(registry.findAccelStruct(51u).has_value());
+    EXPECT_FALSE(registry.findResource(51u).has_value());
+
+    const GpuOwnedAccelStruct defaultOwnedAs = GpuOwnedAccelStruct();
+    EXPECT_FALSE(defaultOwnedAs.valid());
+    EXPECT_FALSE(defaultOwnedAs.hasGraphBinding());
+    EXPECT_FALSE(defaultOwnedAs.graphHandle().valid());
+}
+
+NWB_ADHD_GTEST(EcsGraphics, UnifiedGpuGraphHandlesAndOwnedBinding, VerifyUnifiedGpuGraphHandles)
+
+
+class DispatcherSpyCmd{
+    public Name kernelId;
+    public u32 dispatchCalls = 0u;
+    public u32 lastGx = 0u;
+    public u32 lastGy = 0u;
+    public u32 lastGz = 0u;
+    public Vector<GpuResourceBinding> resources;
+
+    public void bindKernel(in Name id, in StringView v){
+        this.kernelId = id;
+    }
+    public void declareKernelResources<const usize N>(in GpuResourceBindings<N> b){
+        this.resources.clear();
+        for(usize i = 0u; i < N; ++i)
+            this.resources.push_back(b[i]);
+    }
+    public void setPushConstants<P>(in P p){}
+    public void dispatch(in u32 x, in u32 y, in u32 z){
+        ++this.dispatchCalls;
+        this.lastGx = x;
+        this.lastGy = y;
+        this.lastGz = z;
+    }
+}
+
+void ParallelPipelineFreeAdd(mut GpuSpan<u32> outBuf, in u32 bias){
+    const u32 idx = GpuIndex();
+    outBuf[idx] = outBuf[idx] + bias;
+}
+
+[gpu_pipeline, shader_name("unit/hl/par_comp")]
+class ParallelComputePipe{
+    private void writeScaled(in u32 idx, mut GpuSpan<u32> outBuf, in u32 bias){
+        outBuf[idx] = idx * 3u;
+        ParallelPipelineFreeAdd(outBuf, bias);
+    }
+
+    [numthreads(8, 1, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u tid, mut GpuSpan<u32> outBuf, in u32 bias){
+        if(tid.x >= outBuf.size())
+            return;
+        this.writeScaled(tid.x, outBuf, bias);
+    }
+}
+
+class ParallelThresholdRunner{
+    private u32 m_offset = 5u;
+    private GpuDualSpan<u32> m_dual;
+
+    public void setDual(in GpuDualSpan<u32> d){
+        this.m_dual = d;
+    }
+
+    public void execute(mut DispatcherSpyCmd cmd, in u32 startIdx, in u32 endIdx, in u32 stride, in u64 threshold){
+        [numthreads(4, 1, 1), cpu_threshold(threshold, parallel)]
+        gpu_for(cmd, u32 i = startIdx; i < endIdx; i += stride){
+            this.m_dual[i] = i * 2u + this.m_offset;
+        }
+    }
+}
+
+Expected<GpuTaskId> TryAddWave6MeshIndirectAndRayTracingTasksForCompilation(
+    mut GpuTaskGraph graph,
+    in GpuResourceGraphRegistry registry,
+    in GpuResourceBindings<1> bindings,
+    mut GraphicsRuntime graphics,
+    mut GpuGraphicsPipelineCache gfxCache,
+    mut GpuRayTracingPipelineCache rtCache
+){
+    gfxCache.beginFrame();
+    rtCache.beginFrame();
+
+    GpuTaskDesc gfxDesc;
+    gfxDesc.identity = Name("unit.wave6.mesh_indirect");
+    const Expected<GpuTaskId> gfxRes = AddGpuGraphicsTask(
+        graph,
+        gfxDesc,
+        registry,
+        bindings,
+        Span<GpuTaskResourceUse>(),
+        graphics,
+        gfxCache,
+        lambda(mut GpuGraphicsCommandContext ctx) -> void{
+            BufferHandle indirectBuf;
+            ctx.bindMeshletPipeline(Name(), Name("unit.mesh"), Name("unit.frag"), "default");
+            ctx.dispatchMeshIndirect(indirectBuf, 0u, 1u);
+        }
+    );
+    if(!gfxRes.has_value())
+        return gfxRes;
+
+    GpuTaskDesc rtDesc;
+    rtDesc.identity = Name("unit.wave6.raytracing");
+    return AddGpuRayTracingTask(
+        graph,
+        rtDesc,
+        registry,
+        bindings,
+        graphics,
+        rtCache,
+        lambda(mut GpuRayTracingCommandContext ctx) -> void{
+            GpuResourceBindings<1> rtBindings;
+            ctx.setStateKey(7u);
+            ctx.setAccelStructHandle(GpuDescriptorHandleInvalid());
+            ctx.bindRayTracingPipeline(Name("unit.rgen"), Name("unit.miss"), Name("unit.chit"), Name(), Name(), Name(), "default");
+            ctx.declareKernelResources(rtBindings);
+            ctx.setPushConstants(42u);
+            ctx.dispatchRays(16u, 8u, 1u);
+            ctx.clearAccelStructHandle();
+        }
+    );
+}
+
+void VerifyHighLeverageParallelCpuAndRtCache(){
+    // 1. Verify [gpu_pipeline] compute GpuRunCpuParallel + helpers actually execute under real CpuTaskScheduler
+    Vector<u32> compWords(16u, 0u);
+    GpuRunCpuParallel(ParallelComputePipe, 1u, 1u, 1u, compWords, 7u);
+    for(u32 i = 0u; i < 8u; ++i)
+        EXPECT_EQ(compWords[i], i * 3u + 7u);
+    for(u32 i = 8u; i < 16u; ++i)
+        EXPECT_EQ(compWords[i], 0u);
+
+    // 2. Verify gpu_for [cpu_threshold(N, parallel)] + this.<field> + start/stride routes CPU vs GPU accurately
+    Vector<u32> dualWords(20u, 0u);
+    const GpuDualSpan<u32> dual(GpuSpan<u32>(88u, 20u, 0u), dualWords);
+
+    ParallelThresholdRunner runner;
+    runner.setDual(dual);
+    DispatcherSpyCmd cmd;
+
+    // [1, 4, 7, 10] => 4 iterations (< 8u) => parallel CPU execution
+    runner.execute(cmd, 1u, 12u, 3u, 8u);
+    EXPECT_EQ(cmd.dispatchCalls, 0u);
+    EXPECT_EQ(dualWords[1u], 7u);
+    EXPECT_EQ(dualWords[4u], 13u);
+    EXPECT_EQ(dualWords[7u], 19u);
+    EXPECT_EQ(dualWords[10u], 25u);
+    EXPECT_EQ(dualWords[0u], 0u);
+    EXPECT_EQ(dualWords[2u], 0u);
+
+    // [2, 4, 6, 8, 10, 12, 14, 16] => 8 iterations (>= 8u), numthreads(4,1,1) => 2 workgroups GPU dispatch
+    runner.execute(cmd, 2u, 18u, 2u, 8u);
+    EXPECT_EQ(cmd.dispatchCalls, 1u);
+    EXPECT_EQ(cmd.lastGx, 2u);
+    EXPECT_EQ(cmd.lastGy, 1u);
+    EXPECT_EQ(cmd.lastGz, 1u);
+    EXPECT_EQ(dualWords[2u], 0u);
+    EXPECT_EQ(dualWords[6u], 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, HighLeverageParallelCpuPipelineAndDualSpanThreshold, VerifyHighLeverageParallelCpuAndRtCache)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

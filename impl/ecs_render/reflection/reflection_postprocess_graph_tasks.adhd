@@ -9,6 +9,9 @@
 #include <impl/ecs_render/reflection/reflection_system.adhd>
 #include <impl/ecs_render/reflection/task_graph_reflection.adhd>
 #include <impl/ecs_render/reflection/feedback_planning.adhd>
+#include <impl/ecs_render/reflection/gpu/depth_reduce_cs.adhd>
+#include <impl/ecs_render/reflection/gpu/spatial_cs.adhd>
+#include <impl/ecs_render/reflection/gpu/temporal_cs.adhd>
 #include <impl/ecs_render/reflection/types.adhd>
 
 
@@ -32,7 +35,7 @@ class ReflectionDepthReduceTask{
     public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
         if(!this.m_pipeline.valid())
             return false;
-        DispatchReflectionPostprocess(commandList, this.m_graphics, this.m_pipeline.deref(), this.m_parameters, s_TimingScopeReflectionDepthPyramid, this.m_parameters.destinationWidth, this.m_parameters.destinationHeight, this.m_groupSize);
+        DispatchReflectionPostprocess(commandList, this.m_graphics, this.m_pipeline.deref(), GpuPackParams(ReflectionDepthReducePipeline, this.m_parameters), s_TimingScopeReflectionDepthPyramid, this.m_parameters.destinationWidth, this.m_parameters.destinationHeight, this.m_groupSize);
         return true;
     }
 }
@@ -52,7 +55,7 @@ class ReflectionSpatialTask{
 
     public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
     public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        DispatchReflectionPostprocess(commandList, this.m_graphics, this.m_pipeline.deref(), this.m_parameters, s_TimingScopeReflectionSpatial, this.m_parameters.width, this.m_parameters.height, this.m_groupSize);
+        DispatchReflectionPostprocess(commandList, this.m_graphics, this.m_pipeline.deref(), GpuPackParams(ReflectionSpatialPipeline, this.m_parameters), s_TimingScopeReflectionSpatial, this.m_parameters.width, this.m_parameters.height, this.m_groupSize);
         return !commandList.commandRecordingFailed();
     }
 }
@@ -99,7 +102,7 @@ class ReflectionTemporalTask : MoveOnly{
             this.m_snapshot.opaqueSpecularSlot, outcome.reused, this.m_snapshot.history.previousSampleCount,
             this.m_snapshot.history.settings.temporalMaxSamples, outcome.sampleIndex, this.m_snapshot.history.settings.samplingSeed
         );
-        DispatchReflectionPostprocess(commandList, this.m_graphics, this.m_snapshot.temporalPipeline.deref(), parameters,
+        DispatchReflectionPostprocess(commandList, this.m_graphics, this.m_snapshot.temporalPipeline.deref(), GpuPackParams(ReflectionTemporalPipeline, parameters),
             s_TimingScopeReflectionTemporal, this.m_width, this.m_height, s_ShaderReflectionTemporalGroupSize);
         return !commandList.commandRecordingFailed();
     }

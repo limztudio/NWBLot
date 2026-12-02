@@ -2,18 +2,23 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#ifndef NWB_BINDLESS_TLAS
-#define NWB_BINDLESS_TLAS 1
-#endif
-#if NWB_BINDLESS_TLAS != 1
-#error "NWB_BINDLESS_TLAS must be 1 for hardware refraction resolve"
-#endif
-
 #ifndef NWB_REFRACTION_DIAGNOSTICS
 #define NWB_REFRACTION_DIAGNOSTICS 0
 #endif
 
 #include "resolve_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[push_constant]
+ConstantBuffer<RefractionPushConstants> g_NwbRefractionPush;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 #include "impl/ecs_render/raytrace/gpu/material_context_slots.adhd"
 #include "impl/ecs_render/mesh/gpu/bindless_heap_mesh.adhd"
 #include "impl/ecs_render/scene/gpu/lighting.adhd"
@@ -64,7 +69,7 @@ b8 NwbRefractionTryAssociateCapturedEntry(
         return false;
     const f32 minDistance = Max(entryDistance - associationTolerance, entry.bias);
     const VectorSingle probeWorld = VectorSingle(camera.xyz, 0.0f) + VectorSingle(entry.incident.x, entry.incident.y, entry.incident.z, 0.0f) * minDistance;
-    const VectorSingle windowStartClip = Mul(MatrixSingle(NwbRefractionViewBuffer().worldToClip), VectorSingle(probeWorld.xyz, 1.0f));
+    const VectorSingle windowStartClip = Mul(MatrixSingle(NwbRefractionViewBuffer(g_NwbRefractionPush).worldToClip), VectorSingle(probeWorld.xyz, 1.0f));
     if(windowStartClip.w <= s_RefractionMinClipW || windowStartClip.z < 0.0f)
         return false;
     primaryInstance = candidate;
@@ -95,7 +100,7 @@ b8 NwbRefractionTryResolveHardware(
     const u32 csgContextSlot = materialContext.materialSlots.w;
     const u32 viewHeapSlot = g_NwbRefractionPush.viewHeapSlot;
 
-    const VectorSingle camera = VectorSingle(VectorSingle(NwbRefractionViewBuffer().cameraPosition).xyz, 0.0f);
+    const VectorSingle camera = VectorSingle(VectorSingle(NwbRefractionViewBuffer(g_NwbRefractionPush).cameraPosition).xyz, 0.0f);
     const VectorSingle entryIncident = VectorSingle(VectorSingle(entry.incident).xyz, 0.0f);
     const VectorSingle entryNormal = VectorSingle(VectorSingle(entry.normal).xyz, 0.0f);
     const f32 entryDistance = entry.cameraDistance;
@@ -197,6 +202,7 @@ b8 NwbRefractionTryResolveHardware(
     const VectorHalf attenuation = NwbRefractionAttenuation(VectorHalf(entry.tint), pathLength, entry.ior, entry.cosine, exitCosine);
 
     if(NwbRefractionHardwareTrace(
+        g_NwbRefractionPush,
         entry,
         instanceMaterialHeapSlot,
         instanceHeapSlot,
@@ -231,7 +237,7 @@ VectorHalf NwbRefractionResolveHardware(in u32x2u pixel, in NwbRefractionEntry e
     NwbRefractionEntry continuationEntry = entry;
     if(volumeExited){
         continuationEntry.position = f32x4(continuationOrigin.x, continuationOrigin.y, continuationOrigin.z, 0.0f);
-        const VectorSingle cameraPosition = VectorSingle(NwbRefractionViewBuffer().cameraPosition);
+        const VectorSingle cameraPosition = VectorSingle(NwbRefractionViewBuffer(g_NwbRefractionPush).cameraPosition);
         continuationEntry.cameraDistance = Length((continuationOrigin - cameraPosition).xyz);
     }
     else
@@ -239,7 +245,7 @@ VectorHalf NwbRefractionResolveHardware(in u32x2u pixel, in NwbRefractionEntry e
     u32x2u samplePixel = pixel;
     b8 displaced = false;
     if(Dot(continuationDirection.xyz, continuationDirection.xyz) > s_RefractionDirectionLengthSquaredMin)
-        displaced = NwbRefractionScreenBackgroundPixel(continuationEntry, continuationDirection, samplePixel);
+        displaced = NwbRefractionScreenBackgroundPixel(g_NwbRefractionPush, continuationEntry, continuationDirection, samplePixel);
     if(volumeExited){
         if(displaced)
             NwbRefractionCount(s_ShaderRefractionCounterExitScreenBackgroundReturns);
@@ -250,7 +256,7 @@ VectorHalf NwbRefractionResolveHardware(in u32x2u pixel, in NwbRefractionEntry e
     if(displaced)
         targetPixel = samplePixel;
     const b8 requireMatchingPrimary = displaced && (samplePixel.x != pixel.x || samplePixel.y != pixel.y);
-    const VectorHalf backgroundRadiance = NwbRefractionBackgroundForEntry(targetPixel, entry, true, requireMatchingPrimary);
+    const VectorHalf backgroundRadiance = NwbRefractionBackgroundForEntry(g_NwbRefractionPush, targetPixel, entry, true, requireMatchingPrimary);
     const VectorHalf resolvedColor = VectorHalf((backgroundRadiance * continuationAttenuation).xyz, 1.0h);
     return resolvedColor;
 }
@@ -265,13 +271,13 @@ void main(
     [semantic("SV_GroupThreadID")] in u32x3u groupThreadId,
     [semantic("SV_GroupIndex")] in u32 groupIndex
 ){
-    RWTexture2D<f32x4> outputImage = NwbRefractionOutput();
+    RWTexture2D<f32x4> outputImage = NwbRefractionOutput(g_NwbRefractionPush);
 #if NWB_REFRACTION_DIAGNOSTICS
     NwbRefractionInitializeDiagnostics(groupIndex);
     u32x2u pixel = u32x2u(0u, 0u);
-    if(NwbRefractionResolvePixel(groupId, groupThreadId, pixel)){
+    if(NwbRefractionResolvePixel(g_NwbRefractionPush, groupId, groupThreadId, pixel)){
         NwbRefractionEntry entry;
-        if(NwbRefractionLoadEntry(pixel, entry)){
+        if(NwbRefractionLoadEntry(g_NwbRefractionPush, pixel, entry)){
             const VectorHalf resolved = NwbRefractionResolveHardware(pixel, entry);
             outputImage.Store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
         }
@@ -279,13 +285,13 @@ void main(
             outputImage.Store(pixel, f32x4(0.0f));
         }
     }
-    NwbRefractionFlushDiagnostics(groupIndex);
+    NwbRefractionFlushDiagnostics(g_NwbRefractionPush, groupIndex);
 #else
     u32x2u pixel = u32x2u(0u, 0u);
-    if(!NwbRefractionResolvePixel(groupId, groupThreadId, pixel))
+    if(!NwbRefractionResolvePixel(g_NwbRefractionPush, groupId, groupThreadId, pixel))
         return;
     NwbRefractionEntry entry;
-    if(!NwbRefractionLoadEntry(pixel, entry)){
+    if(!NwbRefractionLoadEntry(g_NwbRefractionPush, pixel, entry)){
         outputImage.Store(pixel, f32x4(0.0f));
         return;
     }

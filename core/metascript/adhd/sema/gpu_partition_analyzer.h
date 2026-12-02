@@ -25,6 +25,16 @@ namespace GpuDataLayoutKind{
     };
 };
 
+namespace GpuComputeSemanticKind{
+    enum Enum : u8{
+        None,
+        DispatchThreadId,
+        GroupId,
+        GroupThreadId,
+        GroupIndex,
+    };
+};
+
 struct GpuPipelineMergedParam{
     ParamPassingMode::Enum mode = ParamPassingMode::None;
     const TypeRef* type = nullptr;
@@ -71,9 +81,18 @@ public:
         MString& outReason
     );
 
+    [[nodiscard]] static GpuComputeSemanticKind::Enum ClassifyGpuComputeSemantic(MStringView semantic)noexcept;
+
     [[nodiscard]] static b8 SupportsCpuKernelRun(
         const MethodDecl& kernel,
-        const SymbolTable& symbols
+        const SymbolTable& symbols,
+        MVector<const MethodDecl*>* outCpuHelpers = nullptr
+    )noexcept;
+
+    [[nodiscard]] static b8 SupportsCpuPipelineComputeRun(
+        const ClassDecl& pipeline,
+        const SymbolTable& symbols,
+        MVector<const MethodDecl*>* outCpuHelpers = nullptr
     )noexcept;
 
     [[nodiscard]] static b8 ContainsGpuHandleField(
@@ -96,6 +115,11 @@ public:
 
     [[nodiscard]] static b8 HasCpuRunnerTemplatedStructParam(
         const MethodDecl& kernel,
+        const SymbolTable& symbols
+    )noexcept;
+
+    [[nodiscard]] static b8 HasCpuRunnerTemplatedStructParam(
+        const ClassDecl& pipeline,
         const SymbolTable& symbols
     )noexcept;
 

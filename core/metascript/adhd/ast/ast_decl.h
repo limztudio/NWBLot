@@ -541,6 +541,11 @@ public:
 
 
 struct TranslationUnit{
+    struct ResolvedAdhdInclude{
+        MString resolvedKey;
+        MString canonicalPath;
+    };
+
     AstNodePool astNodePool;
     List<MString, MetaArena> substitutedConstantTexts;
     MStringView shaderVirtualFilePath;
@@ -555,6 +560,7 @@ struct TranslationUnit{
     MVector<MStringView> extraPreambleHeaders;
     MVector<MString> includedAdhdFiles;
     MVector<MString> includedAdhdResolvedKeys;
+    MVector<ResolvedAdhdInclude> resolvedAdhdIncludes;
     MVector<MString> cppIncludedAdhdFiles;
     MVector<MString> resolvedIncludedFiles;
     MVector<Stmt*> globalConstants;
@@ -584,6 +590,7 @@ public:
         , extraPreambleHeaders(arena)
         , includedAdhdFiles(arena)
         , includedAdhdResolvedKeys(arena)
+        , resolvedAdhdIncludes(arena)
         , cppIncludedAdhdFiles(arena)
         , resolvedIncludedFiles(arena)
         , globalConstants(arena)

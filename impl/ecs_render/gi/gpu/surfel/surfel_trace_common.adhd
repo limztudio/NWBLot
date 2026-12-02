@@ -42,7 +42,7 @@ const u32 s_ShaderSurfelTraceUniformBinStride = 5u;
 
 
 VectorHalf NwbSurfelBounceGather(in VectorSingle worldPosition, in VectorSingle queryNormal){
-    const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = NwbSurfelConstantsBuffer();
+    const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = NwbSurfelConstantsBuffer(g_NwbSurfelHeapPushConstants);
     const StructuredBuffer<NwbSurfel, Std430DataLayout> snapshotPool = g_NwbHeapSurfelReadOnlyPools[g_NwbSurfelHeapPushConstants.snapshotPoolHeapSlot];
     const StructuredBuffer<u32, Std430DataLayout> snapshotCellHead = g_NwbHeapSurfelReadOnlyUintBuffers[g_NwbSurfelHeapPushConstants.snapshotCellHeadHeapSlot];
     const u32 poolCapacity = cast<u32>(constants.hashPoolFrameDivisor.y);
@@ -53,9 +53,9 @@ VectorHalf NwbSurfelBounceGather(in VectorSingle worldPosition, in VectorSingle 
 
 void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(in T backend, in u32x3u groupID, in u32x3u groupThreadID){
     const u32 rayIndex = groupThreadID.x;
-    const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = NwbSurfelConstantsBuffer();
-    RWStructuredBuffer<NwbSurfel, Std430DataLayout> pool = NwbSurfelWritablePool();
-    RWStructuredBuffer<f32x4, Std430DataLayout> guidePool = NwbSurfelWritableGuidePool();
+    const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = NwbSurfelConstantsBuffer(g_NwbSurfelHeapPushConstants);
+    RWStructuredBuffer<NwbSurfel, Std430DataLayout> pool = NwbSurfelWritablePool(g_NwbSurfelHeapPushConstants);
+    RWStructuredBuffer<f32x4, Std430DataLayout> guidePool = NwbSurfelWritableGuidePool(g_NwbSurfelHeapPushConstants);
     const u32 poolCapacity = cast<u32>(constants.hashPoolFrameDivisor.y);
     const u32 frameIndex = cast<u32>(constants.hashPoolFrameDivisor.z);
     const u32 updateDivisor = Max(cast<u32>(constants.hashPoolFrameDivisor.w), 1u);

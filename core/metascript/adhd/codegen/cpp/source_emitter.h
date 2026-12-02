@@ -75,9 +75,11 @@ public:
             DefRunCpuImpl,
         };
     };
-    void emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, CpuRunnerEmitKind::Enum kind)const;
-    void emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& kernel)const;
-    void emitGpuKernelCpuRunner(MString& out, const MethodDecl& kernel)const;
+    void emitGpuCpuHelperMethods(MString& out, const ClassDecl* ownerPipeline, const MVector<const MethodDecl*>& helpers)const;
+    void emitParallelForIndexLambda(MString& out)const;
+    void emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, CpuRunnerEmitKind::Enum kind, const ClassDecl* ownerPipeline = nullptr)const;
+    void emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& kernel, const ClassDecl* ownerPipeline = nullptr)const;
+    void emitGpuKernelCpuRunner(MString& out, const MethodDecl& kernel, const ClassDecl* ownerPipeline = nullptr)const;
     void emitMethodBodyBlock(MString& out, const MethodDecl& method, u32 indent)const;
     void emitConstructorNotNullInitializers(MString& out, Span<const FieldDecl* const> orderedFields, const MethodDecl& ctor)const;
     void emitExpr(MString& out, const Expr& expr, b8 omitOuterBinaryParens = false)const;
@@ -140,8 +142,12 @@ private:
     mutable b8 m_allowsCppUnwind = false;
     mutable b8 m_inConditionalNoexcept = false;
     mutable b8 m_emittingScalarSimd = false;
+    mutable const MVector<const MethodDecl*>* m_cpuRunnerHelpers = nullptr;
+    mutable const ClassDecl* m_cpuRunnerPipeline = nullptr;
     mutable const MStringMap<MString>* m_noexceptLocalSubstitutions = nullptr;
     mutable const HashMap<const Expr*, MString, MetaArena>* m_noexceptSubexprSubstitutions = nullptr;
+    struct CpuRunnerEmitScope;
+    [[nodiscard]] b8 collectCpuRunnerHelpers(const MethodDecl& kernel, const ClassDecl* ownerPipeline, MVector<const MethodDecl*>& outHelpers)const noexcept;
     [[nodiscard]] b8 instantiatedStatementsNeedScratchArena(Span<const Stmt* const> statements)const;
     [[nodiscard]] b8 instantiatedExprNeedsScratchArena(const Expr* expr)const;
     mutable const TypeRef* m_activeCallerArenaReturnType = nullptr;

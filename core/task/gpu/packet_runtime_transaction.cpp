@@ -3,8 +3,6 @@
 
 
 #include "packet_runtime_internal.h"
-
-#include <global/simd/vector_arithmetic.h>
 #include "packet_runtime.h"
 #include "scheduler.h"
 #include "task_graph.h"
@@ -14,6 +12,7 @@
 
 #include <global/exception.h>
 #include <global/simd/vector.h>
+#include <global/simd/vector_arithmetic.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

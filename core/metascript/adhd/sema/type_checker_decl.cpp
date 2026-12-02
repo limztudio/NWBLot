@@ -2,18 +2,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <core/metascript/adhd/ast/builtin_type_semantics.h>
-
-#include <core/metascript/adhd/ast/operator_semantics.h>
-
 #include "type_checker.h"
+
 #include "constructor_argument_checker.h"
 #include "gpu_partition_analyzer.h"
-
 #include "type_comparator.h"
 #include "type_layout_analyzer.h"
 #include "type_resolver.h"
 
+#include <core/metascript/adhd/ast/builtin_type_semantics.h>
+#include <core/metascript/adhd/ast/operator_semantics.h>
 #include <core/metascript/adhd/sema/asset_type_analyzer.h>
 
 

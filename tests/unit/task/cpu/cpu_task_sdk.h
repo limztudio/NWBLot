@@ -8,6 +8,7 @@
 #include <engine_namespace.h>
 
 #include <core/task/cpu/scheduler.h>
+
 #include <global/atomic.h>
 #include <global/terminal_entry.h>
 #include <global/scope_exit.h>
@@ -41,17 +42,21 @@ auto RetireAfterTask(const State& state, Action&& action){
 }
 
 struct ThrowingMoveTask{
+    u32 code = 0u;
+
+
     explicit ThrowingMoveTask(u32 code)noexcept : code(code){}
     ThrowingMoveTask(ThrowingMoveTask&& other){ throw other.code; }
     void operator()()const noexcept{}
-    u32 code;
 };
 struct ThrowingCopyTask{
+    u32 code = 0u;
+
+
     explicit ThrowingCopyTask(u32 code)noexcept : code(code){}
     ThrowingCopyTask(const ThrowingCopyTask& other){ throw other.code; }
     ThrowingCopyTask(ThrowingCopyTask&&)noexcept = default;
     void operator()()const noexcept{}
-    u32 code;
 };
 template<typename T>
 constexpr bool TaskConstructible()noexcept{ return IsConstructible_V<InplaceFunction<128u>, T>; }

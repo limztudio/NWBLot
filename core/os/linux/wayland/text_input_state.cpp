@@ -5,6 +5,7 @@
 #include "text_input_state.h"
 
 #include <core/os/text_input_text.h>
+
 #include <global/bit.h>
 #include <global/simplemath.h>
 

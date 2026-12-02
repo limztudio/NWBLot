@@ -107,8 +107,7 @@ void HeaderPreambleEmitter::Emit(MString& out, const TranslationUnit& unit, cons
     const auto exprUsesTaskScopeLambda = [](const auto& self, const Expr* const expr)noexcept -> b8{
         if(!expr)
             return false;
-        if((expr->kind == ExprKind::Lambda && expr->lambdaUsesTaskScope)
-            || expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel)
+        if((expr->kind == ExprKind::Lambda && expr->lambdaUsesTaskScope) || expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel)
             return true;
         if(self(self, expr->lhs) || self(self, expr->rhs))
             return true;

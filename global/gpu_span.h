@@ -125,32 +125,36 @@ struct GpuAccelStruct : GpuSlotHandle{
 };
 
 
-enum class GpuResourceKind : u8{
-    Buffer,
-    ConstantBuffer,
-    Texture2D,
-    RWTexture2D,
-    Texture3D,
-    RWTexture3D,
-    Sampler,
-    Texture2DArray,
-    RWTexture2DArray,
-    TextureCube,
-    SamplerComparison,
-    RawBuffer,
-    RWRawBuffer,
-    AccelStruct,
+namespace GpuResourceKind{
+    enum Enum : u8{
+        Buffer,
+        ConstantBuffer,
+        Texture2D,
+        RWTexture2D,
+        Texture3D,
+        RWTexture3D,
+        Sampler,
+        Texture2DArray,
+        RWTexture2DArray,
+        TextureCube,
+        SamplerComparison,
+        RawBuffer,
+        RWRawBuffer,
+        AccelStruct,
+    };
 };
 
-enum class GpuResourceAccess : u8{
-    Read,
-    ReadWrite,
+namespace GpuResourceAccess{
+    enum Enum : u8{
+        Read,
+        ReadWrite,
+    };
 };
 
 struct GpuResourceBinding{
     u32 slot = 0xffffffffu;
-    GpuResourceKind kind = GpuResourceKind::Buffer;
-    GpuResourceAccess access = GpuResourceAccess::Read;
+    GpuResourceKind::Enum kind = GpuResourceKind::Buffer;
+    GpuResourceAccess::Enum access = GpuResourceAccess::Read;
 };
 
 template<usize N>
@@ -170,3 +174,4 @@ struct GpuResourceBindings{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

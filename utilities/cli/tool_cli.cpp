@@ -5,6 +5,7 @@
 #include "tool_cli.h"
 
 #include <core/common/log.h>
+
 #include <global/command_line.h>
 #include <global/text_utils.h>
 

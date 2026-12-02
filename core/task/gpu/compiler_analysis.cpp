@@ -3,8 +3,6 @@
 
 
 #include "accepted_queue_frontier_validator.h"
-
-#include <global/simd/vector_arithmetic.h>
 #include "compiler_analysis_internal.h"
 #include "compiler_internal.h"
 #include "dependency_pair_hash.h"
@@ -14,6 +12,7 @@
 
 #include <global/hash_utils.h>
 #include <global/simd/vector.h>
+#include <global/simd/vector_arithmetic.h>
 #include <global/timer.h>
 
 

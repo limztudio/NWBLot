@@ -2949,13 +2949,15 @@ class PhysicsWorld{
         )
             --this.m_dynamicMeshShapeCount;
         if(
-            (shape.type == ShapeType::Hull
-            || shape.type == ShapeType::Mesh
-            || shape.type == ShapeType::Heightfield
-            || shape.type == ShapeType::Compound
-            || shape.type == ShapeType::Scaled
-            || shape.type == ShapeType::Chain
-            || shape.type == ShapeType::Sdf)
+            (
+                shape.type == ShapeType::Hull
+                || shape.type == ShapeType::Mesh
+                || shape.type == ShapeType::Heightfield
+                || shape.type == ShapeType::Compound
+                || shape.type == ShapeType::Scaled
+                || shape.type == ShapeType::Chain
+                || shape.type == ShapeType::Sdf
+            )
             && shape.geometryIndex != s_NullIndex
         ){
             this.releaseChildGeometryRef(shape.type, shape.geometryIndex);

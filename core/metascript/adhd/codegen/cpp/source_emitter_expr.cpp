@@ -344,7 +344,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 m_typeEmitter.appendQualifiedName(out, pipeline->cppNamespace, pipeline->name);
             }
 
-            const Expr::GpuKernelCallKind kind = expr.gpuKernelCallKind;
+            const Expr::GpuKernelCallKind::Enum kind = expr.gpuKernelCallKind;
             if(kind == Expr::GpuKernelCallKind::ParamsByteSize){
                 out.append("::s_ParamsByteSize");
                 break;
@@ -499,7 +499,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
         if(m_inGpuCpuRunner && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
             const TypeRef* lhsUnwrapped = m_symbols.unwrapTypeAlias(expr.lhs->lhs->cachedTypeRef);
             const MStringView lhsBase = m_symbols.resolveBaseTypeName(lhsUnwrapped ? lhsUnwrapped->name : expr.lhs->lhs->cachedTypeRef->name);
-            const GpuHandleKind lhsHk = BuiltinTypeSemantics::ClassifyGpuHandleType(lhsBase);
+            const GpuHandleKind::Enum lhsHk = BuiltinTypeSemantics::ClassifyGpuHandleType(lhsBase);
             if(lhsHk == GpuHandleKind::Span || lhsHk == GpuHandleKind::Buffer){
                 const MStringView mName = expr.lhs->text;
                 if(expr.arguments.empty() && mName == "valid"){

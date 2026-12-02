@@ -31,7 +31,7 @@ public:
     [[nodiscard]] static b8 HasSynthesizedDefaultCtor(const ClassDecl& decl)noexcept;
 
     void appendGpuHandleMangledSuffix(MString& out, const TypeRef& elemType)const;
-    void emitGpuHandleType(MString& out, GpuHandleKind kind, ParamPassingMode::Enum mode, const TypeRef* elemType, MStringView qualifyNamespace = {})const;
+    void emitGpuHandleType(MString& out, GpuHandleKind::Enum kind, ParamPassingMode::Enum mode, const TypeRef* elemType, MStringView qualifyNamespace = {})const;
 
     void emitCleanNumericLiteral(MString& out, MStringView text)const;
     void emitConstantText(MString& out, MStringView text, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
@@ -58,3 +58,4 @@ NWB_ADHD_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

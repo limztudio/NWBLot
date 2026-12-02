@@ -5,6 +5,7 @@
 #include "cook_source_io.h"
 
 #include <global/filesystem/operations_file_io.h>
+#include <global/numeric_text.h>
 
 #pragma push_macro("interface")
 #undef interface
@@ -13,12 +14,6 @@
 #include <nlohmann/json.hpp>
 #include <miniz.h>
 #pragma pop_macro("interface")
-
-#include <charconv>
-#include <cmath>
-#include <cstdlib>
-#include <cstring>
-#include <utility>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -92,7 +87,7 @@ namespace __hidden_physics_cook_io{
 [[nodiscard]] f32 ReadFloat32(const u8* p, const b8 bigEndian)noexcept{
     const u32 bits = ReadU32Endian(p, bigEndian);
     f32 out = 0.0f;
-    std::memcpy(&out, &bits, sizeof(out));
+    FOUNDATION_MEMCPY(&out, sizeof(out), &bits, sizeof(bits));
     return out;
 }
 
@@ -111,7 +106,7 @@ namespace __hidden_physics_cook_io{
 [[nodiscard]] f64 ReadFloat64(const u8* p, const b8 bigEndian)noexcept{
     const u64 bits = ReadU64Endian(p, bigEndian);
     f64 out = 0.0;
-    std::memcpy(&out, &bits, sizeof(out));
+    FOUNDATION_MEMCPY(&out, sizeof(out), &bits, sizeof(bits));
     return out;
 }
 
@@ -124,25 +119,27 @@ namespace __hidden_physics_cook_io{
 [[nodiscard]] i32 ReadI32Endian(const u8* p, const b8 bigEndian)noexcept{
     const u32 bits = ReadU32Endian(p, bigEndian);
     i32 out = 0;
-    std::memcpy(&out, &bits, sizeof(out));
+    FOUNDATION_MEMCPY(&out, sizeof(out), &bits, sizeof(bits));
     return out;
 }
 
-enum class BinaryScalarType : u8{
-    Unknown = 0u,
-    I8,
-    U8,
-    I16,
-    U16,
-    I32,
-    U32,
-    I64,
-    U64,
-    F32,
-    F64,
+namespace BinaryScalarType{
+    enum Enum : u8{
+        Unknown = 0u,
+        I8,
+        U8,
+        I16,
+        U16,
+        I32,
+        U32,
+        I64,
+        U64,
+        F32,
+        F64,
+    };
 };
 
-[[nodiscard]] usize BinaryScalarByteSize(const BinaryScalarType t)noexcept{
+[[nodiscard]] usize BinaryScalarByteSize(const BinaryScalarType::Enum t)noexcept{
     switch(t){
     case BinaryScalarType::I8:
     case BinaryScalarType::U8:  return 1u;
@@ -158,7 +155,7 @@ enum class BinaryScalarType : u8{
     }
 }
 
-[[nodiscard]] f64 ReadBinaryScalarAsF64(const u8* p, const BinaryScalarType t, const b8 bigEndian)noexcept{
+[[nodiscard]] f64 ReadBinaryScalarAsF64(const u8* p, const BinaryScalarType::Enum t, const b8 bigEndian)noexcept{
     switch(t){
     case BinaryScalarType::I8:  return static_cast<f64>(static_cast<i8>(p[0]));
     case BinaryScalarType::U8:  return static_cast<f64>(p[0]);
@@ -169,7 +166,7 @@ enum class BinaryScalarType : u8{
     case BinaryScalarType::I64:{
         i64 sv = 0;
         const u64 bits = ReadU64Endian(p, bigEndian);
-        std::memcpy(&sv, &bits, sizeof(sv));
+        FOUNDATION_MEMCPY(&sv, sizeof(sv), &bits, sizeof(bits));
         return static_cast<f64>(sv);
     }
     case BinaryScalarType::U64: return static_cast<f64>(ReadU64Endian(p, bigEndian));
@@ -179,7 +176,7 @@ enum class BinaryScalarType : u8{
     }
 }
 
-[[nodiscard]] b8 ReadBinaryScalarAsI64(const u8* p, const BinaryScalarType t, const b8 bigEndian, i64& outVal)noexcept{
+[[nodiscard]] b8 ReadBinaryScalarAsI64(const u8* p, const BinaryScalarType::Enum t, const b8 bigEndian, i64& outVal)noexcept{
     switch(t){
     case BinaryScalarType::I8:  outVal = static_cast<i64>(static_cast<i8>(p[0])); return true;
     case BinaryScalarType::U8:  outVal = static_cast<i64>(p[0]); return true;
@@ -189,7 +186,7 @@ enum class BinaryScalarType : u8{
     case BinaryScalarType::U32: outVal = static_cast<i64>(ReadU32Endian(p, bigEndian)); return true;
     case BinaryScalarType::I64:{
         const u64 bits = ReadU64Endian(p, bigEndian);
-        std::memcpy(&outVal, &bits, sizeof(outVal));
+        FOUNDATION_MEMCPY(&outVal, sizeof(outVal), &bits, sizeof(bits));
         return true;
     }
     case BinaryScalarType::U64:{
@@ -233,7 +230,7 @@ enum class BinaryScalarType : u8{
         bits = sign | ((exp + (127u - 15u)) << 23u) | (mant << 13u);
     }
     f32 out = 0.0f;
-    std::memcpy(&out, &bits, sizeof(out));
+    FOUNDATION_MEMCPY(&out, sizeof(out), &bits, sizeof(bits));
     return out;
 }
 
@@ -362,28 +359,10 @@ inline constexpr Base64DecodeLut s_Base64DecodeLut = MakeBase64DecodeLut();
     const usize len = static_cast<usize>(tokEnd - tokStart);
     if(len == 0u || len >= 128u)
         return false;
-    const char* parseStart = tokStart;
-    if(*parseStart == '+'){
-        if(len == 1u || parseStart[1] == '-' || parseStart[1] == '+')
-            return false;
-        ++parseStart;
-    }
-    f32 v = 0.0f;
-    const std::from_chars_result res = std::from_chars(parseStart, tokEnd, v);
-    if(res.ec == std::errc::result_out_of_range && res.ptr == tokEnd){
-        char buf[128];
-        std::memcpy(buf, tokStart, len);
-        buf[len] = '\0';
-        char* parseEnd = nullptr;
-        v = std::strtof(buf, &parseEnd);
-        if(parseEnd != buf + len || !std::isfinite(v))
-            return false;
-        outVal = v;
-        return true;
-    }
-    if(res.ec != std::errc{} || res.ptr != tokEnd || !std::isfinite(v))
+    const auto parsed = ParseFiniteF32AllowUnderflow(AStringView(tokStart, len));
+    if(!parsed.has_value())
         return false;
-    outVal = v;
+    outVal = parsed.value();
     return true;
 }
 
@@ -398,11 +377,10 @@ inline constexpr Base64DecodeLut s_Base64DecodeLut = MakeBase64DecodeLut();
             return false;
         ++tokStart;
     }
-    i64 parsed = 0;
-    const std::from_chars_result res = std::from_chars(tokStart, tokEnd, parsed, 10);
-    if(res.ec != std::errc{} || res.ptr != tokEnd)
+    const auto parsed = ParseI64(AStringView(tokStart, static_cast<usize>(tokEnd - tokStart)));
+    if(!parsed.has_value())
         return false;
-    outVal = parsed;
+    outVal = parsed.value();
     return true;
 }
 
@@ -483,7 +461,7 @@ struct EarClipPoint2D{
     }
 
     const SIMDVectorSingle normal = Vector3Normalize(VectorSet(nx, ny, nz, 0.0f));
-    const f32 absNx = std::fabs(VectorGetX(normal));
+    const f32 absNx = Abs(VectorGetX(normal));
     const SIMDVectorSingle refAxis = (absNx > 0.9f) ? VectorSet(0.0f, 1.0f, 0.0f, 0.0f) : VectorSet(1.0f, 0.0f, 0.0f, 0.0f);
     const SIMDVectorSingle uAxis = Vector3Normalize(Vector3Cross(refAxis, normal));
     const SIMDVectorSingle vAxis = Vector3Cross(normal, uAxis);
@@ -603,28 +581,28 @@ void CompactReferencedVertices(
     Vector<Float4, Core::Alloc::ScratchArena>& verts,
     Vector<u32, Core::Alloc::ScratchArena>& indices
 )noexcept{
-    if(!std::isfinite(scaleF4.x) || !std::isfinite(scaleF4.y) || !std::isfinite(scaleF4.z))
+    const SIMDVectorSingle scaleVec = VectorSet(scaleF4.x, scaleF4.y, scaleF4.z, 0.0f);
+    const SIMDVectorSingle rawRotVec = VectorSet(rotationF4.x, rotationF4.y, rotationF4.z, rotationF4.w);
+    const SIMDVectorSingle offsetVec = VectorSet(offsetF4.x, offsetF4.y, offsetF4.z, 0.0f);
+    if(!Vector3IsFinite(scaleVec))
         return false;
-    if(std::fabs(scaleF4.x) <= 1.0e-6f || std::fabs(scaleF4.y) <= 1.0e-6f || std::fabs(scaleF4.z) <= 1.0e-6f)
+    if(Abs(scaleF4.x) <= 1.0e-6f || Abs(scaleF4.y) <= 1.0e-6f || Abs(scaleF4.z) <= 1.0e-6f)
         return false;
-    if(!std::isfinite(rotationF4.x) || !std::isfinite(rotationF4.y) || !std::isfinite(rotationF4.z) || !std::isfinite(rotationF4.w))
+    if(!VectorIsFinite(rawRotVec, VectorComponentMask::s_XYZW))
         return false;
-    if(!std::isfinite(offsetF4.x) || !std::isfinite(offsetF4.y) || !std::isfinite(offsetF4.z))
+    if(!Vector3IsFinite(offsetVec))
         return false;
 
-    const f32 rotLenSq = rotationF4.x * rotationF4.x + rotationF4.y * rotationF4.y + rotationF4.z * rotationF4.z + rotationF4.w * rotationF4.w;
+    const f32 rotLenSq = VectorGetX(Vector4LengthSq(rawRotVec));
     SIMDVectorSingle rotVec = VectorSet(0.0f, 0.0f, 0.0f, 1.0f);
     if(rotLenSq > 1.0e-8f)
-        rotVec = QuaternionNormalize(VectorSet(rotationF4.x, rotationF4.y, rotationF4.z, rotationF4.w));
+        rotVec = QuaternionNormalize(rawRotVec);
 
-    const b8 hasScale = std::fabs(scaleF4.x - 1.0f) > 1.0e-6f || std::fabs(scaleF4.y - 1.0f) > 1.0e-6f || std::fabs(scaleF4.z - 1.0f) > 1.0e-6f;
-    const b8 hasRot = rotLenSq > 1.0e-8f && (std::fabs(VectorGetX(rotVec)) > 1.0e-6f || std::fabs(VectorGetY(rotVec)) > 1.0e-6f || std::fabs(VectorGetZ(rotVec)) > 1.0e-6f);
-    const b8 hasOffset = std::fabs(offsetF4.x) > 1.0e-6f || std::fabs(offsetF4.y) > 1.0e-6f || std::fabs(offsetF4.z) > 1.0e-6f;
+    const b8 hasScale = Abs(scaleF4.x - 1.0f) > 1.0e-6f || Abs(scaleF4.y - 1.0f) > 1.0e-6f || Abs(scaleF4.z - 1.0f) > 1.0e-6f;
+    const b8 hasRot = rotLenSq > 1.0e-8f && (Abs(VectorGetX(rotVec)) > 1.0e-6f || Abs(VectorGetY(rotVec)) > 1.0e-6f || Abs(VectorGetZ(rotVec)) > 1.0e-6f);
+    const b8 hasOffset = Abs(offsetF4.x) > 1.0e-6f || Abs(offsetF4.y) > 1.0e-6f || Abs(offsetF4.z) > 1.0e-6f;
     if(!hasScale && !hasRot && !hasOffset)
         return true;
-
-    const SIMDVectorSingle scaleVec = VectorSet(scaleF4.x, scaleF4.y, scaleF4.z, 0.0f);
-    const SIMDVectorSingle offsetVec = VectorSet(offsetF4.x, offsetF4.y, offsetF4.z, 0.0f);
     for(usize i = 0u; i < verts.size(); ++i){
         const Float4& src = verts[i];
         SIMDVectorSingle p = VectorMultiply(VectorSet(src.x, src.y, src.z, 0.0f), scaleVec);
@@ -637,7 +615,7 @@ void CompactReferencedVertices(
 
     if((scaleF4.x * scaleF4.y * scaleF4.z) < 0.0f){
         for(usize i = 0u; i + 2u < indices.size(); i += 3u)
-            std::swap(indices[i + 1u], indices[i + 2u]);
+            Swap(indices[i + 1u], indices[i + 2u]);
     }
     return true;
 }
@@ -661,13 +639,13 @@ void LoadObjMtlMaterials(
     AStringView line;
     while(ReadNextAsciiLine(cur, end, line)){
         const AStringView trimmed = TrimAsciiView(line);
-        if(trimmed.size() >= 7u && std::memcmp(trimmed.data(), "newmtl", 6) == 0 && IsAsciiSpace(trimmed[6u])){
+        if(trimmed.size() >= 7u && FOUNDATION_MEMCMP(trimmed.data(), "newmtl", 6) == 0 && IsAsciiSpace(trimmed[6u])){
             const AStringView matName = StripHashCommentAndTrim(trimmed.substr(7u));
             if(!matName.empty() && inOutMatCount < static_cast<usize>(Limit<u16>::s_Max)){
                 if(matMap.find(matName) == matMap.end()){
                     AString<Core::Alloc::ScratchArena> ownedName(scratch);
                     ownedName.assign(matName.data(), matName.size());
-                    matMap.emplace(std::move(ownedName), static_cast<u16>(inOutMatCount));
+                    matMap.emplace(Move(ownedName), static_cast<u16>(inOutMatCount));
                     ++inOutMatCount;
                 }
             }
@@ -700,7 +678,7 @@ template<typename Fn>
         const char* lineEnd = p + line.size();
         while(p < lineEnd && IsAsciiSpace(*p))
             ++p;
-        if(p + 7 <= lineEnd && std::memcmp(p, "mtllib", 6) == 0 && IsAsciiSpace(p[6])){
+        if(p + 7 <= lineEnd && FOUNDATION_MEMCMP(p, "mtllib", 6) == 0 && IsAsciiSpace(p[6])){
             if(!ForEachObjMtllibLineToken(AStringView(p + 7, static_cast<usize>(lineEnd - (p + 7))), onLibTok))
                 return false;
         }
@@ -761,7 +739,7 @@ template<typename Fn>
         outIdx = static_cast<u16>(matCount);
         AString<Core::Alloc::ScratchArena> ownedName(scratch);
         ownedName.assign(matName.data(), matName.size());
-        matMap.emplace(std::move(ownedName), outIdx);
+        matMap.emplace(Move(ownedName), outIdx);
         ++matCount;
         return true;
     };
@@ -797,13 +775,14 @@ template<typename Fn>
             if(!submeshName.empty())
                 inSubmesh = (AStringView(curObj.data(), curObj.size()) == submeshName || ObjGroupListContains(AStringView(curGroup.data(), curGroup.size()), submeshName));
         }
-        else if(p + 7 <= lineEnd && std::memcmp(p, "mtllib", 6) == 0 && IsAsciiSpace(p[6])){
-            (void)ForEachObjMtllibLineToken(AStringView(p + 7, static_cast<usize>(lineEnd - (p + 7))), [&](const AStringView libTok) -> b8{
+        else if(p + 7 <= lineEnd && FOUNDATION_MEMCMP(p, "mtllib", 6) == 0 && IsAsciiSpace(p[6])){
+            if(!ForEachObjMtllibLineToken(AStringView(p + 7, static_cast<usize>(lineEnd - (p + 7))), [&](const AStringView libTok) -> b8{
                 LoadObjMtlMaterials(filePathUtf8, libTok, scratch, matMap, matCount);
                 return true;
-            });
+            }))
+                return false;
         }
-        else if(p + 7 <= lineEnd && std::memcmp(p, "usemtl", 6) == 0 && IsAsciiSpace(p[6])){
+        else if(p + 7 <= lineEnd && FOUNDATION_MEMCMP(p, "usemtl", 6) == 0 && IsAsciiSpace(p[6])){
             const AStringView matName = StripHashCommentAndTrim(AStringView(p + 7, static_cast<usize>(lineEnd - (p + 7))));
             if(!matName.empty()){
                 activeMatName.assign(matName.data(), matName.size());
@@ -933,7 +912,7 @@ template<typename Fn>
             const f32 x = static_cast<f32>(p.x);
             const f32 y = static_cast<f32>(p.y);
             const f32 z = static_cast<f32>(p.z);
-            if(!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)){
+            if(!Vector3IsFinite(VectorSet(x, y, z, 0.0f))){
                 ok = false;
                 break;
             }
@@ -1030,15 +1009,15 @@ struct StlVertexKeyHash{
     Vector<Float4, Core::Alloc::ScratchArena>& outVerts,
     Vector<u32, Core::Alloc::ScratchArena>& outIndices
 )noexcept{
-    if(!std::isfinite(rawX) || !std::isfinite(rawY) || !std::isfinite(rawZ))
+    if(!Vector3IsFinite(VectorSet(rawX, rawY, rawZ, 0.0f)))
         return false;
     const f32 x = (rawX == 0.0f) ? 0.0f : rawX;
     const f32 y = (rawY == 0.0f) ? 0.0f : rawY;
     const f32 z = (rawZ == 0.0f) ? 0.0f : rawZ;
     StlVertexKey key;
-    std::memcpy(&key.xBits, &x, sizeof(u32));
-    std::memcpy(&key.yBits, &y, sizeof(u32));
-    std::memcpy(&key.zBits, &z, sizeof(u32));
+    FOUNDATION_MEMCPY(&key.xBits, sizeof(key.xBits), &x, sizeof(x));
+    FOUNDATION_MEMCPY(&key.yBits, sizeof(key.yBits), &y, sizeof(y));
+    FOUNDATION_MEMCPY(&key.zBits, sizeof(key.zBits), &z, sizeof(z));
     const auto it = vertMap.find(key);
     if(it != vertMap.end()){
         outIndices.push_back(it->second);
@@ -1070,7 +1049,7 @@ struct StlVertexKeyHash{
     while(scan < end && IsAsciiSpace(*scan))
         ++scan;
     const AStringView trimmedStart(scan, static_cast<usize>(end - scan));
-    const b8 startsWithSolid = trimmedStart.size() >= 5u && std::memcmp(trimmedStart.data(), "solid", 5u) == 0;
+    const b8 startsWithSolid = trimmedStart.size() >= 5u && FOUNDATION_MEMCMP(trimmedStart.data(), "solid", 5u) == 0;
     const usize sniffLen = (trimmedStart.size() < 512u) ? trimmedStart.size() : 512u;
     const AStringView headView(trimmedStart.data(), sniffLen);
     const b8 looksLikeAscii = startsWithSolid
@@ -1146,7 +1125,7 @@ struct StlVertexKeyHash{
     return !outVerts.empty() && outIndices.size() >= 3u && (outIndices.size() % 3u) == 0u;
 }
 
-[[nodiscard]] b8 ParsePlyScalarType(const AStringView name, BinaryScalarType& outType, usize& outBytes)noexcept{
+[[nodiscard]] b8 ParsePlyScalarType(const AStringView name, BinaryScalarType::Enum& outType, usize& outBytes)noexcept{
     if(name == "char" || name == "int8") outType = BinaryScalarType::I8;
     else if(name == "uchar" || name == "uint8") outType = BinaryScalarType::U8;
     else if(name == "short" || name == "int16") outType = BinaryScalarType::I16;
@@ -1174,9 +1153,9 @@ struct StlVertexKeyHash{
     struct PlyProperty{
         AString<Core::Alloc::ScratchArena> name;
         b8 isList = false;
-        BinaryScalarType countType = BinaryScalarType::U8;
+        BinaryScalarType::Enum countType = BinaryScalarType::U8;
         usize countBytes = 1u;
-        BinaryScalarType valueType = BinaryScalarType::F32;
+        BinaryScalarType::Enum valueType = BinaryScalarType::F32;
         usize valueBytes = 4u;
         explicit PlyProperty(Core::Alloc::ScratchArena& arena)noexcept : name(arena){}
     };
@@ -1488,7 +1467,7 @@ struct StlVertexKeyHash{
                     if(isVertex && (pi == xIdx || pi == yIdx || pi == zIdx)){
                         const f64 dv = ReadBinaryScalarAsF64(bytes.data() + byteCursor, prop.valueType, bigEndian);
                         const f32 fv = static_cast<f32>(dv);
-                        if(!std::isfinite(fv))
+                        if(!IsFinite(fv))
                             return false;
                         if(pi == xIdx) vx = fv;
                         else if(pi == yIdx) vy = fv;
@@ -1563,7 +1542,7 @@ struct StlVertexKeyHash{
     if(!val.is_number())
         return false;
     const f64 num = val.get<f64>();
-    if(!std::isfinite(num))
+    if(!IsFinite(num))
         return false;
     outVal = static_cast<f32>(num);
     return true;
@@ -1812,7 +1791,7 @@ struct StlVertexKeyHash{
 [[nodiscard]] b8 ReadGltfPositionComponentAsF32(const u8* p, const u32 compType, const b8 normalized, f32& outVal)noexcept{
     if(compType == 5126u){
         outVal = ReadFloat32(p, false);
-        return std::isfinite(outVal);
+        return IsFinite(outVal);
     }
     if(compType == 5120u){
         const i8 v = static_cast<i8>(p[0]);
@@ -1895,7 +1874,7 @@ struct StlVertexKeyHash{
     const nlohmann::json& acc = doc["accessors"][accIndex];
     if(!acc.is_object() || !acc.contains("componentType") || !acc["componentType"].is_number_unsigned() || !acc.contains("count") || !acc["count"].is_number_unsigned() || !acc.contains("type") || !acc["type"].is_string())
         return false;
-    const std::string& typeStr = acc["type"].get_ref<const std::string&>();
+    const auto& typeStr = acc["type"].get_ref<const nlohmann::json::string_t&>();
     if(AStringView(typeStr.data(), typeStr.size()) != expectedType)
         return false;
     outAcc = &acc;
@@ -2077,7 +2056,7 @@ struct StlVertexKeyHash{
 
     b8 meshMatched = nodeMatched || submeshName.empty();
     if(!meshMatched && mesh.contains("name") && mesh["name"].is_string()){
-        const std::string& mName = mesh["name"].get_ref<const std::string&>();
+        const auto& mName = mesh["name"].get_ref<const nlohmann::json::string_t&>();
         if(AStringView(mName.data(), mName.size()) == submeshName)
             meshMatched = true;
     }
@@ -2091,7 +2070,7 @@ struct StlVertexKeyHash{
         effectiveWeights = &mesh["weights"];
 
     const f32 det = VectorGetX(Vector3Dot(worldMatrix.v[0], Vector3Cross(worldMatrix.v[1], worldMatrix.v[2])));
-    if(!std::isfinite(det))
+    if(!IsFinite(det))
         return false;
     const b8 flipWinding = (det < 0.0f);
 
@@ -2173,7 +2152,7 @@ struct StlVertexKeyHash{
                     if(!wVal.is_number())
                         return false;
                     weight = wVal.get<f32>();
-                    if(!std::isfinite(weight))
+                    if(!IsFinite(weight))
                         return false;
                 }
                 if(weight == 0.0f || !targetObj.contains("POSITION"))
@@ -2213,12 +2192,9 @@ struct StlVertexKeyHash{
         for(usize vi = 0u; vi < posCount; ++vi){
             const Float4& lp = localPositions[vi];
             const SIMDVectorSingle worldPt = Vector3Transform(VectorSet(lp.x, lp.y, lp.z, 1.0f), worldMatrix);
-            const f32 wx = VectorGetX(worldPt);
-            const f32 wy = VectorGetY(worldPt);
-            const f32 wz = VectorGetZ(worldPt);
-            if(!std::isfinite(wx) || !std::isfinite(wy) || !std::isfinite(wz))
+            if(!Vector3IsFinite(worldPt))
                 return false;
-            outVerts[oldVertSize + vi] = Float4(wx, wy, wz, 0.0f);
+            outVerts[oldVertSize + vi] = Float4(VectorGetX(worldPt), VectorGetY(worldPt), VectorGetZ(worldPt), 0.0f);
         }
 
         if(prim.contains("indices")){
@@ -2316,7 +2292,7 @@ struct StlVertexKeyHash{
 
     b8 nodeMatched = ancestorMatched || submeshName.empty();
     if(!nodeMatched && nodeJson.contains("name") && nodeJson["name"].is_string()){
-        const std::string& nName = nodeJson["name"].get_ref<const std::string&>();
+        const auto& nName = nodeJson["name"].get_ref<const nlohmann::json::string_t&>();
         if(AStringView(nName.data(), nName.size()) == submeshName)
             nodeMatched = true;
     }
@@ -2392,7 +2368,7 @@ struct StlVertexKeyHash{
             }
             if(!bJson.contains("uri") || !bJson["uri"].is_string())
                 return false;
-            const std::string& uri = bJson["uri"].get_ref<const std::string&>();
+            const auto& uri = bJson["uri"].get_ref<const nlohmann::json::string_t&>();
             const AStringView uriView(uri.data(), uri.size());
             ownedBuffers.emplace_back(scratch);
             Vector<u8, Core::Alloc::ScratchArena>& storage = ownedBuffers.back();
@@ -2489,10 +2465,12 @@ struct StlVertexKeyHash{
     return cByte;
 }
 
-enum class Png16SniffResult : u8{
-    OpenFailed,
-    NotPng16,
-    IsPng16,
+namespace Png16SniffResult{
+    enum Enum : u8{
+        OpenFailed,
+        NotPng16,
+        IsPng16,
+    };
 };
 
 static constexpr u8 s_PngSig[8] = { 0x89u, 0x50u, 0x4Eu, 0x47u, 0x0Du, 0x0Au, 0x1Au, 0x0Au };
@@ -2512,7 +2490,7 @@ void SetMaskBit(u8* dst, const usize idx)noexcept{
     dst[idx >> 3u] = static_cast<u8>(dst[idx >> 3u] | static_cast<u8>(1u << (idx & 7u)));
 }
 
-[[nodiscard]] Png16SniffResult TryReadPng16Bytes(
+[[nodiscard]] Png16SniffResult::Enum TryReadPng16Bytes(
     const AStringView filePathUtf8,
     Core::Alloc::ScratchArena& scratch,
     Vector<u8, Core::Alloc::ScratchArena>& outBytes
@@ -2526,27 +2504,27 @@ void SetMaskBit(u8* dst, const usize idx)noexcept{
     stream.read(reinterpret_cast<char*>(hdr), 33);
     if(stream.gcount() != 33)
         return Png16SniffResult::NotPng16;
-    if(std::memcmp(hdr, s_PngSig, 8u) != 0)
+    if(FOUNDATION_MEMCMP(hdr, s_PngSig, 8u) != 0)
         return Png16SniffResult::NotPng16;
-    if(ReadBe32(hdr + 8u) != 13u || std::memcmp(hdr + 12u, "IHDR", 4u) != 0)
+    if(ReadBe32(hdr + 8u) != 13u || FOUNDATION_MEMCMP(hdr + 12u, "IHDR", 4u) != 0)
         return Png16SniffResult::NotPng16;
     if(hdr[24u] != 16u)
         return Png16SniffResult::NotPng16;
 
     stream.seekg(0, InputFileStream::end);
-    const std::streamoff endPos = stream.tellg();
+    const StreamOffset endPos = stream.tellg();
     if(endPos < 33)
         return Png16SniffResult::OpenFailed;
     const u64 fileSize = static_cast<u64>(endPos);
     if(fileSize > static_cast<u64>(Limit<usize>::s_Max))
         return Png16SniffResult::OpenFailed;
     outBytes.resize(static_cast<usize>(fileSize));
-    std::memcpy(outBytes.data(), hdr, 33u);
+    FOUNDATION_MEMCPY(outBytes.data(), outBytes.size(), hdr, 33u);
     const usize remSize = static_cast<usize>(fileSize) - 33u;
     if(remSize > 0u){
         stream.seekg(33, InputFileStream::beg);
-        stream.read(reinterpret_cast<char*>(outBytes.data() + 33u), static_cast<std::streamsize>(remSize));
-        if(!stream.good() && !(stream.eof() && stream.gcount() == static_cast<std::streamsize>(remSize)))
+        stream.read(reinterpret_cast<char*>(outBytes.data() + 33u), static_cast<StreamSize>(remSize));
+        if(!stream.good() && !(stream.eof() && stream.gcount() == static_cast<StreamSize>(remSize)))
             return Png16SniffResult::OpenFailed;
     }
     return Png16SniffResult::IsPng16;
@@ -2561,7 +2539,7 @@ void SetMaskBit(u8* dst, const usize idx)noexcept{
     const usize step
 )noexcept{
     if(filterType == 0u){
-        std::memcpy(currRow, inRow, rowBytes);
+        FOUNDATION_MEMCPY(currRow, rowBytes, inRow, rowBytes);
         return true;
     }
     if(filterType == 1u){
@@ -2677,7 +2655,7 @@ static constexpr PngAdam7Pass s_PngAdam7Passes[7] = {
     Core::Alloc::ScratchArena& scratch,
     ParsedPng16& outPng
 )noexcept{
-    if(bytes.size() < 33u || std::memcmp(bytes.data(), s_PngSig, 8u) != 0)
+    if(bytes.size() < 33u || FOUNDATION_MEMCMP(bytes.data(), s_PngSig, 8u) != 0)
         return false;
 
     usize cursor = 8u;
@@ -2702,7 +2680,7 @@ static constexpr PngAdam7Pass s_PngAdam7Passes[7] = {
         const u8* payload = bytes.data() + cursor;
         cursor += chunkLen + 4u;
 
-        if(std::memcmp(typePtr, "IHDR", 4) == 0){
+        if(FOUNDATION_MEMCMP(typePtr, "IHDR", 4) == 0){
             if(seenIhdr || chunkLen != 13u)
                 return false;
             width = ReadBe32(payload);
@@ -2716,15 +2694,15 @@ static constexpr PngAdam7Pass s_PngAdam7Passes[7] = {
             if(bitDepth != 16u)
                 return false;
         }
-        else if(std::memcmp(typePtr, "IDAT", 4) == 0){
+        else if(FOUNDATION_MEMCMP(typePtr, "IDAT", 4) == 0){
             if(!seenIhdr)
                 return false;
             const usize oldSize = idatBytes.size();
             idatBytes.resize(oldSize + chunkLen);
             if(chunkLen > 0u)
-                std::memcpy(idatBytes.data() + oldSize, payload, chunkLen);
+                FOUNDATION_MEMCPY(idatBytes.data() + oldSize, chunkLen, payload, chunkLen);
         }
-        else if(std::memcmp(typePtr, "IEND", 4) == 0){
+        else if(FOUNDATION_MEMCMP(typePtr, "IEND", 4) == 0){
             seenIend = true;
             break;
         }
@@ -2789,7 +2767,7 @@ void DecodePng16RowToHeights(
         for(; x + 4u <= width; x += 4u){
             Float4U outVals;
             StoreFloat(vConst, outVals);
-            std::memcpy(dstRow + x, &outVals, sizeof(outVals));
+            FOUNDATION_MEMCPY(dstRow + x, sizeof(outVals), &outVals, sizeof(outVals));
         }
         for(; x < width; ++x)
             dstRow[x] = constHeight;
@@ -2807,7 +2785,7 @@ void DecodePng16RowToHeights(
             const SIMDVectorSingle hVec = VectorMultiplyAdd(SimdRgbLuminance(rVec, gVec, bVec), vCombinedScale, vMin);
             Float4U outVals;
             StoreFloat(hVec, outVals);
-            std::memcpy(dstRow + x, &outVals, sizeof(outVals));
+            FOUNDATION_MEMCPY(dstRow + x, sizeof(outVals), &outVals, sizeof(outVals));
         }
         for(; x < width; ++x){
             const u8* px = currRow + static_cast<usize>(x) * s_Step;
@@ -2831,7 +2809,7 @@ void DecodePng16RowToHeights(
             const SIMDVectorSingle sVec = VectorSet(static_cast<f32>(ReadBe16(p0)), static_cast<f32>(ReadBe16(p1)), static_cast<f32>(ReadBe16(p2)), static_cast<f32>(ReadBe16(p3)));
             Float4U outVals;
             StoreFloat(VectorMultiplyAdd(sVec, vScale, vMin), outVals);
-            std::memcpy(dstRow + x, &outVals, sizeof(outVals));
+            FOUNDATION_MEMCPY(dstRow + x, sizeof(outVals), &outVals, sizeof(outVals));
         }
         for(; x < width; ++x){
             const u8* px = currRow + static_cast<usize>(x) * s_Step + s_ChanOff;
@@ -2877,11 +2855,11 @@ void DispatchPng16HeightRowByChannels(
                 return false;
             Float4U outVals;
             StoreFloat(VectorMultiplyAdd(sVec, vRange, vMin), outVals);
-            std::memcpy(dstRow + x, &outVals, sizeof(outVals));
+            FOUNDATION_MEMCPY(dstRow + x, sizeof(outVals), &outVals, sizeof(outVals));
         }
         for(; x < width; ++x){
             const f32 s = rowSrc[x][channelMode];
-            if(!std::isfinite(s))
+            if(!IsFinite(s))
                 return false;
             dstRow[x] = heightMin + s * range;
         }
@@ -2896,12 +2874,12 @@ void DispatchPng16HeightRowByChannels(
             return false;
         Float4U outVals;
         StoreFloat(VectorMultiplyAdd(lum, vRange, vMin), outVals);
-        std::memcpy(dstRow + x, &outVals, sizeof(outVals));
+        FOUNDATION_MEMCPY(dstRow + x, sizeof(outVals), &outVals, sizeof(outVals));
     }
     for(; x < width; ++x){
         const basisu::vec4F& p = rowSrc[x];
         const f32 lum = 0.2126f * p[0] + 0.7152f * p[1] + 0.0722f * p[2];
-        if(!std::isfinite(lum))
+        if(!IsFinite(lum))
             return false;
         dstRow[x] = heightMin + lum * range;
     }
@@ -3048,7 +3026,7 @@ template<typename RowFn>
             if(!UnfilterPng16Scanline(rowSrc[0], rowSrc + 1u, prevPtr, currPtr, rowBytes, step))
                 return false;
             onRow(y, currPtr);
-            std::swap(prevPtr, currPtr);
+            Swap(prevPtr, currPtr);
         }
         return true;
     }
@@ -3065,8 +3043,8 @@ template<typename RowFn>
         const u32 passW = (png.width - p.x0 + p.dx - 1u) / p.dx;
         const u32 passH = (png.height - p.y0 + p.dy - 1u) / p.dy;
         const usize passRowBytes = static_cast<usize>(passW) * step;
-        std::memset(rowA.data(), 0, passRowBytes);
-        std::memset(rowB.data(), 0, passRowBytes);
+        FOUNDATION_MEMSET(rowA.data(), 0, passRowBytes);
+        FOUNDATION_MEMSET(rowB.data(), 0, passRowBytes);
         prevPtr = rowA.data();
         currPtr = rowB.data();
 
@@ -3078,9 +3056,9 @@ template<typename RowFn>
             u8* dstRowPtr = fullImage.data() + static_cast<usize>(dstY) * rowBytes;
             for(u32 px = 0u; px < passW; ++px){
                 const u32 dstX = p.x0 + px * p.dx;
-                std::memcpy(dstRowPtr + static_cast<usize>(dstX) * step, currPtr + static_cast<usize>(px) * step, step);
+                FOUNDATION_MEMCPY(dstRowPtr + static_cast<usize>(dstX) * step, step, currPtr + static_cast<usize>(px) * step, step);
             }
-            std::swap(prevPtr, currPtr);
+            Swap(prevPtr, currPtr);
         }
         srcOffset += static_cast<usize>(passH) * (1u + passRowBytes);
     }
@@ -3330,7 +3308,7 @@ void SplitNonEmptyAsciiLines(
                         const f32 x = static_cast<f32>(ReadFloat64(rec + 4u, bigEndian));
                         const f32 y = static_cast<f32>(ReadFloat64(rec + 12u, bigEndian));
                         const f32 z = static_cast<f32>(ReadFloat64(rec + 20u, bigEndian));
-                        if(!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+                        if(!Vector3IsFinite(VectorSet(x, y, z, 0.0f)))
                             return false;
                         nodeTags.push_back(static_cast<u64>(nidSigned));
                         outVerts.push_back(Float4(x, y, z, 0.0f));
@@ -3397,7 +3375,7 @@ void SplitNonEmptyAsciiLines(
                         const f32 x = static_cast<f32>(ReadFloat64(vp + 0u, bigEndian));
                         const f32 y = static_cast<f32>(ReadFloat64(vp + 8u, bigEndian));
                         const f32 z = static_cast<f32>(ReadFloat64(vp + 16u, bigEndian));
-                        if(!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+                        if(!Vector3IsFinite(VectorSet(x, y, z, 0.0f)))
                             return false;
                         outVerts.push_back(Float4(x, y, z, 0.0f));
                     }
@@ -3424,15 +3402,12 @@ void SplitNonEmptyAsciiLines(
                         return false;
                     const char* bp = blkLine.data();
                     const char* be = bp + blkLine.size();
-                    u64 eDim = 0u;
-                    u64 eTag = 0u;
-                    u64 parametric = 0u;
+                    [[maybe_unused]] u64 eDim = 0u;
+                    [[maybe_unused]] u64 eTag = 0u;
+                    [[maybe_unused]] u64 parametric = 0u;
                     u64 countInBlock = 0u;
                     if(!ParseAsciiU64Token(bp, be, eDim) || !ParseAsciiU64Token(bp, be, eTag) || !ParseAsciiU64Token(bp, be, parametric) || !ParseAsciiU64Token(bp, be, countInBlock))
                         return false;
-                    (void)eDim;
-                    (void)eTag;
-                    (void)parametric;
                     for(u64 k = 0u; k < countInBlock; ++k){
                         AStringView tLine;
                         if(!nextNonEmptyLine(tLine))
@@ -3542,12 +3517,11 @@ void SplitNonEmptyAsciiLines(
                             return false;
                         const char* lp = eLine.data();
                         const char* le = lp + eLine.size();
-                        u64 elemId = 0u;
+                        [[maybe_unused]] u64 elemId = 0u;
                         i64 elemType = 0;
                         u64 numTags = 0u;
                         if(!ParseAsciiU64Token(lp, le, elemId) || !ParseAsciiI64Token(lp, le, elemType) || !ParseAsciiU64Token(lp, le, numTags))
                             return false;
-                        (void)elemId;
                         for(u64 ti = 0u; ti < numTags; ++ti){
                             u64 dummyTag = 0u;
                             if(!ParseAsciiU64Token(lp, le, dummyTag))
@@ -3621,14 +3595,12 @@ void SplitNonEmptyAsciiLines(
                         return false;
                     const char* bp = blkLine.data();
                     const char* be = bp + blkLine.size();
-                    u64 eDim = 0u;
-                    u64 eTag = 0u;
+                    [[maybe_unused]] u64 eDim = 0u;
+                    [[maybe_unused]] u64 eTag = 0u;
                     i64 elemType = 0;
                     u64 countInBlock = 0u;
                     if(!ParseAsciiU64Token(bp, be, eDim) || !ParseAsciiU64Token(bp, be, eTag) || !ParseAsciiI64Token(bp, be, elemType) || !ParseAsciiU64Token(bp, be, countInBlock))
                         return false;
-                    (void)eDim;
-                    (void)eTag;
                     for(u64 k = 0u; k < countInBlock; ++k){
                         AStringView eLine;
                         if(!nextNonEmptyLine(eLine))
@@ -3637,10 +3609,9 @@ void SplitNonEmptyAsciiLines(
                             continue;
                         const char* lp = eLine.data();
                         const char* le = lp + eLine.size();
-                        u64 elemId = 0u;
+                        [[maybe_unused]] u64 elemId = 0u;
                         if(!ParseAsciiU64Token(lp, le, elemId))
                             return false;
-                        (void)elemId;
                         for(u32 vk = 0u; vk < 4u; ++vk){
                             u64 nTag = 0u;
                             u32 vIdx = 0u;
@@ -3742,10 +3713,9 @@ void SplitNonEmptyAsciiLines(
     for(usize ti = 0u; ti < static_cast<usize>(numTets); ++ti){
         const char* lp = eleLines[1u + ti].data();
         const char* le = lp + eleLines[1u + ti].size();
-        i64 eid = 0;
+        [[maybe_unused]] i64 eid = 0;
         if(!ParseAsciiI64Token(lp, le, eid))
             return false;
-        (void)eid;
         for(u32 k = 0u; k < 4u; ++k){
             i64 nid = 0;
             if(!ParseAsciiI64Token(lp, le, nid))
@@ -3851,7 +3821,7 @@ void SplitNonEmptyAsciiLines(
 }
 
 [[nodiscard]] b8 AsciiStartsWith(const AStringView s, const AStringView prefix)noexcept{
-    return s.size() >= prefix.size() && std::memcmp(s.data(), prefix.data(), prefix.size()) == 0;
+    return s.size() >= prefix.size() && FOUNDATION_MEMCMP(s.data(), prefix.data(), prefix.size()) == 0;
 }
 
 [[nodiscard]] b8 ReadVtk51UintArray(
@@ -3989,7 +3959,7 @@ void SplitNonEmptyAsciiLines(
                     const f32 x = isDouble ? static_cast<f32>(ReadFloat64(vp, true)) : ReadFloat32(vp, true);
                     const f32 y = isDouble ? static_cast<f32>(ReadFloat64(vp + elemSz, true)) : ReadFloat32(vp + elemSz, true);
                     const f32 z = isDouble ? static_cast<f32>(ReadFloat64(vp + 2u * elemSz, true)) : ReadFloat32(vp + 2u * elemSz, true);
-                    if(!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+                    if(!Vector3IsFinite(VectorSet(x, y, z, 0.0f)))
                         return false;
                     outVerts.push_back(Float4(x, y, z, 0.0f));
                     cur += stride;
@@ -4017,7 +3987,7 @@ void SplitNonEmptyAsciiLines(
             const char* peekCur = cur;
             while(peekCur < end && (*peekCur == ' ' || *peekCur == '\t' || *peekCur == '\r' || *peekCur == '\n'))
                 ++peekCur;
-            const b8 isVtk51Offsets = (peekCur + 7 <= end && std::memcmp(peekCur, "OFFSETS", 7) == 0);
+            const b8 isVtk51Offsets = (peekCur + 7 <= end && FOUNDATION_MEMCMP(peekCur, "OFFSETS", 7) == 0);
             if(isVtk51Offsets){
                 if(!ReadVtk51UintArray("OFFSETS", valA, isBinary, cur, end, cellVertOffsets))
                     return false;
@@ -4152,7 +4122,7 @@ void SplitNonEmptyAsciiLines(
     return AStringView();
 }
 
-[[nodiscard]] BinaryScalarType ParseVtuScalarType(const AStringView s)noexcept{
+[[nodiscard]] BinaryScalarType::Enum ParseVtuScalarType(const AStringView s)noexcept{
     if(s == "Float32") return BinaryScalarType::F32;
     if(s == "Float64") return BinaryScalarType::F64;
     if(s == "Int32") return BinaryScalarType::I32;
@@ -4342,7 +4312,7 @@ void SplitNonEmptyAsciiLines(
     Vector<i32, Core::Alloc::ScratchArena> cellTypes(scratch);
 
     const auto decodeDataArray = [&](const AStringView tagAttrs, const AStringView innerText, const auto onTarget) -> b8{
-        const BinaryScalarType scalarType = ParseVtuScalarType(FindXmlAttrValue(tagAttrs, "type"));
+        const BinaryScalarType::Enum scalarType = ParseVtuScalarType(FindXmlAttrValue(tagAttrs, "type"));
         const AStringView fmtAttr = FindXmlAttrValue(tagAttrs, "format");
         const AStringView offAttr = FindXmlAttrValue(tagAttrs, "offset");
         if(scalarType == BinaryScalarType::Unknown)
@@ -4464,7 +4434,7 @@ void SplitNonEmptyAsciiLines(
             }
             const AStringView arrName = FindXmlAttrValue(tagAttrs, "Name");
             if(section == VtuSection::Points){
-                const b8 okPts = decodeDataArray(tagAttrs, innerText, [&](const b8 ascii, const Span<const u8> bin, const AStringView txt, const BinaryScalarType st) -> b8{
+                const b8 okPts = decodeDataArray(tagAttrs, innerText, [&](const b8 ascii, const Span<const u8> bin, const AStringView txt, const BinaryScalarType::Enum st) -> b8{
                     if(ascii){
                         const char* ap = txt.data();
                         const char* ae = ap + txt.size();
@@ -4488,7 +4458,7 @@ void SplitNonEmptyAsciiLines(
                         const f32 x = static_cast<f32>(ReadBinaryScalarAsF64(vp + 0u * esz, st, bigEndian));
                         const f32 y = static_cast<f32>(ReadBinaryScalarAsF64(vp + 1u * esz, st, bigEndian));
                         const f32 z = static_cast<f32>(ReadBinaryScalarAsF64(vp + 2u * esz, st, bigEndian));
-                        if(!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+                        if(!Vector3IsFinite(VectorSet(x, y, z, 0.0f)))
                             return false;
                         outVerts.push_back(Float4(x, y, z, 0.0f));
                     }
@@ -4498,7 +4468,7 @@ void SplitNonEmptyAsciiLines(
                     return false;
             }
             else if(arrName == "connectivity" || arrName == "offsets" || arrName == "types"){
-                const b8 okArr = decodeDataArray(tagAttrs, innerText, [&](const b8 ascii, const Span<const u8> bin, const AStringView txt, const BinaryScalarType st) -> b8{
+                const b8 okArr = decodeDataArray(tagAttrs, innerText, [&](const b8 ascii, const Span<const u8> bin, const AStringView txt, const BinaryScalarType::Enum st) -> b8{
                     const auto pushVal = [&](const i64 val) -> b8{
                         if(arrName == "types"){
                             cellTypes.push_back(static_cast<i32>(val));
@@ -4565,7 +4535,7 @@ template<typename PngFn, typename HdrFn>
     HdrFn&& onHdr
 )noexcept{
     Vector<u8, Core::Alloc::ScratchArena> pngFileBytes(scratch);
-    const Png16SniffResult sniff = TryReadPng16Bytes(filePathUtf8, scratch, pngFileBytes);
+    const Png16SniffResult::Enum sniff = TryReadPng16Bytes(filePathUtf8, scratch, pngFileBytes);
     if(sniff == Png16SniffResult::OpenFailed)
         return false;
     if(sniff == Png16SniffResult::IsPng16){
@@ -4602,7 +4572,7 @@ void DecodeScaledRawSamples4Wide(
         );
         Float4U outVals;
         StoreFloat(VectorMultiplyAdd(rawVec, vScale, vBase), outVals);
-        std::memcpy(dst + i, &outVals, sizeof(outVals));
+        FOUNDATION_MEMCPY(dst + i, sizeof(outVals), &outVals, sizeof(outVals));
     }
     for(; i < count; ++i)
         dst[i] = baseOffset + static_cast<f32>(readSample(i)) * scale;
@@ -4626,7 +4596,8 @@ template<typename T>
     T* dst = allocFn(user, src.size());
     if(!dst)
         return false;
-    std::memcpy(dst, src.data(), src.size() * sizeof(T));
+    if(!src.empty())
+        FOUNDATION_MEMCPY(dst, src.size() * sizeof(T), src.data(), src.size() * sizeof(T));
     return true;
 }
 
@@ -4702,7 +4673,7 @@ b8 CollectGltfExternalBufferPathsRaw(
     for(const nlohmann::json& bJson : doc["buffers"]){
         if(!bJson.is_object() || !bJson.contains("uri") || !bJson["uri"].is_string())
             continue;
-        const std::string& uri = bJson["uri"].get_ref<const std::string&>();
+        const auto& uri = bJson["uri"].get_ref<const nlohmann::json::string_t&>();
         const AStringView uriView(uri.data(), uri.size());
         if(uriView.size() >= 5u && uriView.substr(0u, 5u) == "data:")
             continue;
@@ -4752,7 +4723,11 @@ b8 CollectObjExternalMaterialPathsRaw(
                 return true;
             AString<Core::Alloc::ScratchArena> ownedPath(scratch);
             ownedPath.assign(outView.data(), outView.size());
-            const auto inserted = seenPaths.emplace(std::move(ownedPath));
+            const auto inserted = seenPaths.emplace(Move(ownedPath));
+            if(!inserted.second){
+                FOUNDATION_ASSERT(false);
+                return true;
+            }
             const AStringView insertedView(inserted.first->data(), inserted.first->size());
             return onPath(user, insertedView);
         }
@@ -4769,7 +4744,7 @@ b8 LoadHeightmapImageRaw(
     void* const user,
     f32*(* const allocHeights)(void*, usize)
 )noexcept{
-    if(channelMode > 4u || !std::isfinite(heightMin) || !std::isfinite(heightMax))
+    if(channelMode > 4u || !IsFinite(heightMin) || !IsFinite(heightMax))
         return false;
     Core::Alloc::ScratchArena scratch(Name("physics_cook/load_hf_img"));
     const f32 range = heightMax - heightMin;
@@ -4839,7 +4814,7 @@ b8 LoadHeightmapRawBinaryRaw(
     void* const user,
     f32*(* const allocHeights)(void*, usize)
 )noexcept{
-    if(cols < 2u || rows < 2u || !std::isfinite(heightMin) || !std::isfinite(heightMax))
+    if(cols < 2u || rows < 2u || !IsFinite(heightMin) || !IsFinite(heightMax))
         return false;
     if((bitsPerSample != 8u && bitsPerSample != 16u && bitsPerSample != 32u) || (isFloat && bitsPerSample == 8u))
         return false;
@@ -4881,7 +4856,7 @@ b8 LoadHeightmapRawBinaryRaw(
         return true;
     }
     const auto writeFloatSample = [dst, heightMin, range](const usize idx, const f32 v)noexcept -> b8{
-        if(!std::isfinite(v)){
+        if(!IsFinite(v)){
             if(v == v)
                 return false;
             dst[idx] = v;
@@ -4940,12 +4915,12 @@ b8 LoadHeightmapRawBinaryRaw(
     usize i = 0u;
     for(; i + 4u <= count; i += 4u){
         Float4U inVals;
-        std::memcpy(&inVals, rawBytes + i * 4u, sizeof(inVals));
+        FOUNDATION_MEMCPY(&inVals, sizeof(inVals), rawBytes + i * 4u, sizeof(inVals));
         const SIMDVectorSingle v = LoadFloat(inVals);
         if(VectorIsFinite(v, VectorComponentMask::s_XYZW)){
             Float4U outVals;
             StoreFloat(VectorMultiplyAdd(v, vRange, vMin), outVals);
-            std::memcpy(dst + i, &outVals, sizeof(outVals));
+            FOUNDATION_MEMCPY(dst + i, sizeof(outVals), &outVals, sizeof(outVals));
         }
         else{
             for(usize lane = 0u; lane < 4u; ++lane){
@@ -4970,7 +4945,7 @@ b8 LoadHeightmapHoleMaskRaw(
     void* const user,
     u8*(* const allocHoleBytes)(void*, usize)
 )noexcept{
-    if(expectedCols < 2u || expectedRows < 2u || channelMode > 5u || !std::isfinite(threshold))
+    if(expectedCols < 2u || expectedRows < 2u || channelMode > 5u || !IsFinite(threshold))
         return false;
 
     Core::Alloc::ScratchArena scratch(Name("physics_cook/load_hf_mask"));
@@ -5017,7 +4992,8 @@ b8 LoadHeightmapHoleMaskRaw(
             u8* dst = allocHoleBytes(user, byteCount);
             if(!dst)
                 return false;
-            std::memcpy(dst, rawBytes.data(), byteCount);
+            if(byteCount > 0u)
+                FOUNDATION_MEMCPY(dst, byteCount, rawBytes.data(), byteCount);
             const u32 remBits = static_cast<u32>(cellCount & 7u);
             if(remBits != 0u && byteCount > 0u)
                 dst[byteCount - 1u] = static_cast<u8>(dst[byteCount - 1u] & static_cast<u8>((1u << remBits) - 1u));
@@ -5120,7 +5096,7 @@ b8 LoadPhysicsTextFileRaw(
     if(textLen > 0u){
         if(!dst)
             return false;
-        std::memcpy(dst, bytes.data() + offset, textLen);
+        FOUNDATION_MEMCPY(dst, textLen, bytes.data() + offset, textLen);
     }
     return true;
 }

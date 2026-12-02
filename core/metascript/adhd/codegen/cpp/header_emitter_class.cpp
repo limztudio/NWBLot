@@ -5,15 +5,14 @@
 #include "header_emitter.h"
 #include "constructor_argument_emitter.h"
 #include "asset_class_header_emitter.h"
-
 #include "reflection_emitter.h"
-
-#include <global/hash_utils.h>
 #include "simd_constructor_emitter.h"
 
 #include <core/metascript/adhd/ast/operator_semantics.h>
 #include <core/metascript/adhd/sema/asset_type_analyzer.h>
 #include <core/metascript/adhd/sema/type_layout_analyzer.h>
+
+#include <global/hash_utils.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

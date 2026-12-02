@@ -4,14 +4,15 @@
 
 #include "adhd_shader_bridge.h"
 
+#include <core/metascript/adhd/codegen/codegen_common.h>
+#include <core/metascript/adhd/compiler.h>
+#include <core/metascript/adhd/shader_metadata.h>
+
 #include <global/filesystem/operations.h>
 #include <global/filesystem/operations_file_io.h>
 #include <global/filesystem/path_identity.h>
 #include <global/numeric_text.h>
 #include <global/text_trim_parse.h>
-#include <core/metascript/adhd/codegen/codegen_common.h>
-#include <core/metascript/adhd/compiler.h>
-#include <core/metascript/adhd/shader_metadata.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

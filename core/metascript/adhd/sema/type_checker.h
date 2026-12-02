@@ -166,7 +166,7 @@ private:
     [[nodiscard]] b8 isPotentiallyMutableLvalueExpr(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
 
     [[nodiscard]] b8 checkCallExpr(ClassDecl* ownerClass, Span<const ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
-    [[nodiscard]] b8 checkGpuHostIntrinsicCall(ClassDecl* ownerClass, Span<const ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, Expr::GpuKernelCallKind callKind, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkGpuHostIntrinsicCall(ClassDecl* ownerClass, Span<const ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, Expr::GpuKernelCallKind::Enum callKind, MVector<ParseError>& errors);
     [[nodiscard]] b8 validateThreadgroupDimensions(const Array<MStringView, 3u>& dims, SourceSpan span, MVector<ParseError>& errors)const;
 
     [[nodiscard]] MStringView inferExprTypeNameFastPrefix(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;

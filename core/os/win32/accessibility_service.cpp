@@ -9,12 +9,9 @@
 #include <oleauto.h>
 #include <UIAutomation.h>
 
+#include <global/allocation_size.h>
+#include <global/numeric_text.h>
 #include <global/simd/vector.h>
-
-#include <cstdlib>
-#include <cstring>
-#include <cwchar>
-#include <new>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -178,7 +175,7 @@ static HRESULT ReadNodeTextAsBstr(SharedUiaState& state, const u64 nodeId, const
             utf8Len = view.size();
             if(utf8Len > 0u){
                 if(utf8Len <= s_UiaStackTextBytes)
-                    std::memcpy(stackUtf8, view.data(), utf8Len);
+                    FOUNDATION_MEMCPY(stackUtf8, sizeof(stackUtf8), view.data(), utf8Len);
                 else{
                     overflowUtf8.assign(view.data(), view.size());
                     hasOverflow = true;
@@ -716,9 +713,8 @@ public:
     HRESULT STDMETHODCALLTYPE SetValue(LPCWSTR val)override{
         if(!val)
             return E_INVALIDARG;
-        wchar* endPtr = nullptr;
-        const f64 parsed = std::wcstod(val, &endPtr);
-        if(endPtr == val)
+        const auto parsed = ParsePrefixF64(MakeNotNull(val));
+        if(!parsed.has_value())
             return UIA_E_NOTSUPPORTED;
         return WithAliveUiaNode(*m_shared, m_nodeId, [&](SharedUiaState& shared, const AccessibilityNodeData& node) -> HRESULT {
             if(!shared.owner)
@@ -730,7 +726,7 @@ public:
             AccessibilityActionEvent ev;
             ev.targetId = m_nodeId;
             ev.kind = AccessibilityActionKind::SetValue;
-            ev.numericValue = parsed;
+            ev.numericValue = parsed.value();
             return shared.owner->enqueueActionFromProvider(ev) ? S_OK : UIA_E_NOTSUPPORTED;
         });
     }
@@ -939,7 +935,7 @@ private:
 };
 
 static HRESULT MakeNodeFragment(SharedUiaState* const shared, const u64 nodeId, IRawElementProviderFragment** const outFragment)noexcept{
-    Win32UiaNodeProvider* const node = new (std::nothrow) Win32UiaNodeProvider(shared, nodeId);
+    Win32UiaNodeProvider* const node = new (s_NoThrow) Win32UiaNodeProvider(shared, nodeId);
     if(!node)
         return E_OUTOFMEMORY;
     *outFragment = static_cast<IRawElementProviderFragment*>(node);
@@ -964,11 +960,13 @@ HRESULT STDMETHODCALLTYPE Win32UiaNodeProvider::GetPatternProvider(const PATTERN
             return S_OK;
         }
         if(patternId == UIA_SelectionItemPatternId
-            && ((node.actionBits & AccessibilityActionBits::Select) != 0u
+            && (
+                (node.actionBits & AccessibilityActionBits::Select) != 0u
                 || node.role == AccessibilityRole::RadioButton
                 || node.role == AccessibilityRole::ListItem
                 || node.role == AccessibilityRole::TreeItem
-                || node.role == AccessibilityRole::Tab)
+                || node.role == AccessibilityRole::Tab
+            )
         ){
             *pRetVal = static_cast<ISelectionItemProvider*>(this);
             AddRef();
@@ -985,7 +983,7 @@ HRESULT STDMETHODCALLTYPE Win32UiaNodeProvider::GetPatternProvider(const PATTERN
         if(patternId == UIA_RangeValuePatternId
             && (node.role == AccessibilityRole::Slider || node.role == AccessibilityRole::SpinButton || node.role == AccessibilityRole::ProgressBar)
         ){
-            Win32UiaRangeValueTearoff* const tearoff = new (std::nothrow) Win32UiaRangeValueTearoff(m_shared, m_nodeId);
+            Win32UiaRangeValueTearoff* const tearoff = new (s_NoThrow) Win32UiaRangeValueTearoff(m_shared, m_nodeId);
             if(!tearoff)
                 return E_OUTOFMEMORY;
             *pRetVal = static_cast<IRangeValueProvider*>(tearoff);
@@ -994,7 +992,7 @@ HRESULT STDMETHODCALLTYPE Win32UiaNodeProvider::GetPatternProvider(const PATTERN
         if(patternId == UIA_ValuePatternId
             && (node.role == AccessibilityRole::TextField || node.role == AccessibilityRole::TextArea || node.role == AccessibilityRole::ComboBox)
         ){
-            Win32UiaValueTearoff* const tearoff = new (std::nothrow) Win32UiaValueTearoff(m_shared, m_nodeId);
+            Win32UiaValueTearoff* const tearoff = new (s_NoThrow) Win32UiaValueTearoff(m_shared, m_nodeId);
             if(!tearoff)
                 return E_OUTOFMEMORY;
             *pRetVal = static_cast<IValueProvider*>(tearoff);
@@ -1114,11 +1112,11 @@ Win32AccessibilityService::Win32AccessibilityService(Alloc::GlobalArena& arena, 
     : TrackedAccessibilityService(arena)
     , m_nativeWindowHandle(nativeWindowHandle)
 {
-    m_shared = new (std::nothrow) __hidden_win32_accessibility::SharedUiaState();
+    m_shared = new (s_NoThrow) __hidden_win32_accessibility::SharedUiaState();
     if(m_shared){
         m_shared->hwnd = static_cast<HWND>(nativeWindowHandle.get());
         m_shared->owner = this;
-        m_rootProvider = new (std::nothrow) __hidden_win32_accessibility::Win32UiaRootProvider(m_shared);
+        m_rootProvider = new (s_NoThrow) __hidden_win32_accessibility::Win32UiaRootProvider(m_shared);
     }
 
     m_notificationActivityBstr = reinterpret_cast<wchar*>(SysAllocString(__hidden_win32_accessibility::s_NotificationActivityId));
@@ -1230,7 +1228,7 @@ void Win32AccessibilityService::onTreePublished(
 
     m_shared->stagingNodes.resize(nodes.size());
     if(!nodes.empty())
-        std::memcpy(m_shared->stagingNodes.data(), nodes.data(), nodes.size() * sizeof(AccessibilityNodeData));
+        FOUNDATION_MEMCPY(m_shared->stagingNodes.data(), nodes.size() * sizeof(AccessibilityNodeData), nodes.data(), nodes.size() * sizeof(AccessibilityNodeData));
     if(textStorage.empty())
         m_shared->stagingTextStorage.clear();
     else
@@ -1239,8 +1237,12 @@ void Win32AccessibilityService::onTreePublished(
     if(!nodes.empty())
         m_shared->stagingNodeIndexById.reserve(nodes.size());
     m_shared->stagingLinks.assign(nodes.size(), __hidden_win32_accessibility::UiaNodeLinks{});
-    for(usize i = 0u; i < nodes.size(); ++i)
-        m_shared->stagingNodeIndexById.try_emplace(nodes[i].id, static_cast<u32>(i));
+    for(usize i = 0u; i < nodes.size(); ++i){
+        if(!m_shared->stagingNodeIndexById.try_emplace(nodes[i].id, static_cast<u32>(i)).second){
+            FOUNDATION_ASSERT(false);
+            continue;
+        }
+    }
     u32 stagedRootFirst = __hidden_win32_accessibility::s_InvalidUiaNodeIdx;
     u32 stagedRootLast = __hidden_win32_accessibility::s_InvalidUiaNodeIdx;
     for(usize i = 0u; i < nodes.size(); ++i){
@@ -1361,3 +1363,4 @@ NWB_CORE_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

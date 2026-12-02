@@ -5,10 +5,9 @@
 #include "task_graph.h"
 
 #include <global/atomic.h>
+#include <global/atomic_identity.h>
 #include <global/exception.h>
 #include <global/scope_exit.h>
-
-#include <global/atomic_identity.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

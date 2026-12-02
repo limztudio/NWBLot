@@ -51,11 +51,10 @@ struct FreeTypeFaceVisitResult{
 class FreeTypeFaceView final : NoCopy{
 public:
     explicit FreeTypeFaceView(FT_Face face)noexcept : m_face(face){}
+    FreeTypeFaceView(FreeTypeFaceView&&) = delete;
 
 
 public:
-    FreeTypeFaceView(FreeTypeFaceView&&) = delete;
-
     [[nodiscard]] FT_Face handle()const noexcept{ return m_face; }
 
     [[nodiscard]] i64 faceCount()const noexcept{ return m_face->num_faces; }
@@ -156,12 +155,11 @@ public:
         if(closeLibrary() != 0)
             CaptureDiagnosticEvent(DiagnosticEventRecord{ .event = DiagnosticEventName::s_Error, .category = "impl/assets_font/freetype", .message = "FT_Done_Library failed", .file = __FILE__, .line = __LINE__ });
     }
-
     FreeTypeLibrary(FreeTypeLibrary&&) = delete;
-    [[nodiscard]] FT_Library handle()const noexcept{ return m_library; }
 
 
 public:
+    [[nodiscard]] FT_Library handle()const noexcept{ return m_library; }
     [[nodiscard]] i32 createLibrary()noexcept{
         if(m_library)
             return FT_Err_Invalid_Argument;
@@ -220,3 +218,4 @@ private:
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -2,16 +2,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <core/metascript/adhd/ast/builtin_type_semantics.h>
-#include <core/metascript/adhd/ast/operator_semantics.h>
-
 #include "symbol_table.h"
 
-#include <core/metascript/adhd/shader_metadata.h>
 #include "type_substitution.h"
 #include "type_comparator.h"
 #include "callable_overload_selector.h"
 #include "type_utils.h"
+
+#include <core/metascript/adhd/ast/builtin_type_semantics.h>
+#include <core/metascript/adhd/ast/operator_semantics.h>
+#include <core/metascript/adhd/shader_metadata.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -392,14 +392,16 @@ b8 SymbolTable::IsValidShaderStageName(const MStringView stage)noexcept{
 }
 
 b8 SymbolTable::IsShaderWritableResourceType(const MStringView baseTypeName, const TypeRef* const typeRef)noexcept{
-    if(baseTypeName == "RWStructuredBuffer"
+    if(
+        baseTypeName == "RWStructuredBuffer"
         || baseTypeName == "RWByteAddressBuffer"
         || baseTypeName == "RWTexture2D"
         || baseTypeName == "RWTexture2DArray"
         || baseTypeName == "RWTexture3D"
         || baseTypeName == "OutputVertices"
         || baseTypeName == "OutputIndices"
-        || baseTypeName == "OutputPrimitives"){
+        || baseTypeName == "OutputPrimitives"
+    ){
         return true;
     }
     if(baseTypeName == "UnboundedArray" && typeRef && !typeRef->templateArgs.empty() && typeRef->templateArgs[0].type){

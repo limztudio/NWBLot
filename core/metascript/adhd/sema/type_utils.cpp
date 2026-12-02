@@ -2,8 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "type_utils.h"
+
 #include "../cache_utils.h"
 #include "../clang/cpp_extern_trait_resolver.h"
+
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 #include <core/metascript/adhd/ast/operator_semantics.h>
 #include <core/metascript/adhd/parser/decl_parser.h>
@@ -12,8 +15,6 @@
 
 #include <global/filesystem.h>
 #include <global/hash_utils.h>
-
-#include "type_utils.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

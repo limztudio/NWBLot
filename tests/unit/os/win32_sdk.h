@@ -8,10 +8,12 @@
 #include <engine_namespace.h>
 
 #include "service_sdk.h"
+
 #include <core/os/win32/accessibility.h>
 #include <core/os/win32/cursor.h>
 #include <core/os/win32/text_input.h>
 #include <core/os/win32/text_input_context.h>
+
 #include <windows.h>
 #include <imm.h>
 
@@ -67,3 +69,4 @@ NWB_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

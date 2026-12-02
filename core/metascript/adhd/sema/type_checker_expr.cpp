@@ -4,16 +4,14 @@
 
 #include "type_checker.h"
 
-#include <core/metascript/adhd/ast/builtin_type_semantics.h>
-
-#include <core/metascript/adhd/ast/operator_semantics.h>
-
 #include "binary_expression_checker.h"
-#include "lambda_expression_checker.h"
-
 #include "borrow_lifetime_analyzer.h"
 #include "concrete_type_analyzer.h"
 #include "lambda_capture_analyzer.h"
+#include "lambda_expression_checker.h"
+
+#include <core/metascript/adhd/ast/builtin_type_semantics.h>
+#include <core/metascript/adhd/ast/operator_semantics.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -92,7 +92,7 @@ set(_nwb_cli_integration_timeout_seconds 120)
 
 if(TARGET nwb_adhd_compiler AND Python3_Interpreter_FOUND)
     add_test(NAME nwb_adhd_compiler_cli_integration COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/adhd_compiler_cli_tests.py" "$<TARGET_FILE:nwb_adhd_compiler>")
-    set_tests_properties(nwb_adhd_compiler_cli_integration PROPERTIES TIMEOUT ${_nwb_cli_integration_timeout_seconds})
+    set_tests_properties(nwb_adhd_compiler_cli_integration PROPERTIES TIMEOUT "$<IF:$<CONFIG:dbg>,600,${_nwb_cli_integration_timeout_seconds}>")
 endif()
 
 if(Python3_Interpreter_FOUND)

@@ -37,7 +37,7 @@ using CpuPlacements = ::InteropVector<CpuWorkerPlacement>;
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
     return SetProcessAffinityMask(GetCurrentProcess(), static_cast<DWORD_PTR>(mask)) != 0;
 #else
-    (void)mask;
+    static_cast<void>(mask);
     return false;
 #endif
 }
@@ -68,7 +68,7 @@ public:
         if(GetSystemCpuSetInformation(reinterpret_cast<PSYSTEM_CPU_SET_INFORMATION>(m_words.data()), capacity, &bytes, GetCurrentProcess(), 0u))
             return static_cast<u32>(bytes);
 #else
-        (void)capacity;
+        static_cast<void>(capacity);
 #endif
         return {};
     }
@@ -80,7 +80,7 @@ public:
             return { info->Size, true, info->CpuSet.Group, info->CpuSet.LogicalProcessorIndex, info->CpuSet.Id };
         return { info->Size };
 #else
-        (void)offset;
+        static_cast<void>(offset);
         return {};
 #endif
     }
@@ -94,7 +94,7 @@ private:
     const ULONG nativeId = id;
     return SetProcessDefaultCpuSets(GetCurrentProcess(), &nativeId, 1u) != 0;
 #else
-    (void)id;
+    static_cast<void>(id);
     return false;
 #endif
 }

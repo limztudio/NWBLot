@@ -6,6 +6,7 @@
 
 
 #include <core/perf/timing.h>
+
 #include <global/named_registry.h>
 #include <global/not_null.h>
 
@@ -39,10 +40,11 @@ requires IsSame_V<decltype(FindNamedScope<Id>(DeclVal<Span<const BorrowedScopePo
 }
 
 struct ThrowingScopeName{
+    u32 failure = 0u;
+
+
     explicit operator Name()& noexcept{ return s_NameNone; }
     operator const Name&()const&{ throw failure; }
-
-    u32 failure = 0;
 };
 inline constexpr b8 s_ExplicitScopeConversionIsNothrow = noexcept(Name(DeclVal<ThrowingScopeName&>()));
 inline constexpr b8 s_ImplicitScopeConversionIsNothrow = noexcept(DeclVal<void(*)(Name)noexcept>()(DeclVal<ThrowingScopeName&>()));

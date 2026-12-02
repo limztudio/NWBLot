@@ -76,7 +76,7 @@ void SlangTypeEmitter::appendGpuHandleMangledSuffix(MString& out, const TypeRef&
 
 void SlangTypeEmitter::emitGpuHandleType(
     MString& out,
-    const GpuHandleKind kind,
+    const GpuHandleKind::Enum kind,
     const ParamPassingMode::Enum mode,
     const TypeRef* const elemType,
     const MStringView qualifyNamespace
@@ -166,7 +166,7 @@ void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MString
         return;
     }
 
-    const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind != GpuHandleKind::None){
         const TypeRef* elemType = !type.templateArgs.empty() ? type.templateArgs[0].type : nullptr;
         const ParamPassingMode::Enum fieldOrLocalMode =
@@ -332,7 +332,7 @@ void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> p
             out.push_back(']');
             continue;
         }
-        const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(paramBase);
+        const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(paramBase);
         if(handleKind != GpuHandleKind::None){
             const TypeRef* elemType = (p.type && !p.type->templateArgs.empty()) ? p.type->templateArgs[0].type : nullptr;
             out.append(p.mode == ParamPassingMode::Mut ? "inout " : "in ");
@@ -438,3 +438,4 @@ NWB_ADHD_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -11,7 +11,6 @@
 
 #include <global/expected.h>
 #include <global/span.h>
-
 #include <global/termination.h>
 
 

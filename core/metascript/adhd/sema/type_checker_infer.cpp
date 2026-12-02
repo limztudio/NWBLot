@@ -4,14 +4,11 @@
 
 #include "type_checker.h"
 
-#include <core/metascript/literal_decoder.h>
+#include "callable_template_deduction.h"
 
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
-
 #include <core/metascript/adhd/ast/operator_semantics.h>
-
-
-#include "callable_template_deduction.h"
+#include <core/metascript/literal_decoder.h>
 
 #include <global/algorithm.h>
 
@@ -292,8 +289,8 @@ MStringView TypeChecker::inferExprTypeNameFallbackSuffix(const ClassDecl* ownerC
                 if(const BuiltinReceiverMethodInfo* recvMethod = FindBuiltinReceiverMethod(recvBase, mName)){
                     if(recvMethod->returnsFirstTypeArg){
                         const TypeRef* recvTypeRef = nullptr;
-                        (void)inferExprBaseType(ownerClass, method, *expr.lhs->lhs, scope, &recvTypeRef);
-                        if(recvTypeRef && !recvTypeRef->templateArgs.empty() && recvTypeRef->templateArgs[0].type)
+                        const MStringView inferredBase = inferExprBaseType(ownerClass, method, *expr.lhs->lhs, scope, &recvTypeRef);
+                        if(!inferredBase.empty() && recvTypeRef && !recvTypeRef->templateArgs.empty() && recvTypeRef->templateArgs[0].type)
                             return m_symbols.resolveBaseTypeName(recvTypeRef->templateArgs[0].type->name);
                     }
                     if(recvMethod->returnTypeName.empty() && !expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)

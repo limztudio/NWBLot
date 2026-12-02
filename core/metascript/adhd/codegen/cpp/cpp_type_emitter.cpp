@@ -2,13 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "cpp_type_emitter.h"
+#include "source_emitter.h"
+
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 #include <core/metascript/adhd/sema/type_layout_analyzer.h>
 #include <core/metascript/adhd/sema/const_eval.h>
-#include <global/numeric_text.h>
 
-#include "cpp_type_emitter.h"
-#include "source_emitter.h"
+#include <global/numeric_text.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

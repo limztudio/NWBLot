@@ -275,12 +275,16 @@ b8 ReconcileListState(mut ListState state, in IListDataSource source){
         selected = state.m_selected;
         cursor = state.m_cursor;
         anchor = state.m_anchor;
-        keptKeys.reserve(state.m_selectedKeys.size() + 1u);
-        for(in u64 key : state.m_selectedKeys){
+        Vector<u64> selectedSnapshot;
+        selectedSnapshot.reserve(state.m_selectedKeys.size());
+        for(in u64 key : state.m_selectedKeys)
+            selectedSnapshot.push_back(key);
+        keptKeys.reserve(selectedSnapshot.size() + 1u);
+        for(in u64 key : selectedSnapshot){
             if(key == 0u || keptSet.find(key) != keptSet.end())
                 continue;
             const Expected<ListKeyResolution> resolution = ResolveListKey(source, count, key);
-            if(!resolution.has_value())
+            if(!resolution.has_value() || state.m_inputGeneration != inputGeneration)
                 return false;
             if(resolution.value().present){
                 keptKeys.push_back(key);
@@ -289,7 +293,7 @@ b8 ReconcileListState(mut ListState state, in IListDataSource source){
         }
         if(selected != 0u && keptSet.find(selected) == keptSet.end()){
             const Expected<ListKeyResolution> selectedResolution = ResolveListKey(source, count, selected);
-            if(!selectedResolution.has_value())
+            if(!selectedResolution.has_value() || state.m_inputGeneration != inputGeneration)
                 return false;
             if(selectedResolution.value().present){
                 keptKeys.push_back(selected);
@@ -308,7 +312,7 @@ b8 ReconcileListState(mut ListState state, in IListDataSource source){
                 cursorPresent = true;
             else{
                 const Expected<ListKeyResolution> cursorResolution = ResolveListKey(source, count, cursor);
-                if(!cursorResolution.has_value())
+                if(!cursorResolution.has_value() || state.m_inputGeneration != inputGeneration)
                     return false;
                 cursorPresent = cursorResolution.value().present;
             }
@@ -320,7 +324,7 @@ b8 ReconcileListState(mut ListState state, in IListDataSource source){
                 anchorPresent = cursorPresent;
             else{
                 const Expected<ListKeyResolution> anchorResolution = ResolveListKey(source, count, anchor);
-                if(!anchorResolution.has_value())
+                if(!anchorResolution.has_value() || state.m_inputGeneration != inputGeneration)
                     return false;
                 anchorPresent = anchorResolution.value().present;
             }

@@ -53,9 +53,12 @@ inline constexpr WStringView s_WideFormat = L"value {}.trailing";
 inline constexpr const char* s_NullFormat = nullptr;
 inline constexpr usize s_CaptureCapacity = s_MaxEventTextBytes;
 
-struct CapturedField{
+class CapturedField{
+public:
     void assign(const AStringView text)noexcept{ CopyFixedBuffer(m_bytes, text); }
     [[nodiscard]] AStringView view()const noexcept{ return AStringView(m_bytes.data()); }
+
+
 private:
     Array<char, s_MaxEventTextBytes> m_bytes{};
 };

@@ -3,8 +3,6 @@
 
 
 #include "runtime.h"
-
-#include <global/simd/vector_arithmetic.h>
 #include "runtime_internal.h"
 #include "runtime_frame_timing_reset.h"
 #include "runtime_standalone_graph.h"
@@ -17,6 +15,7 @@
 
 #include <global/scope_exit.h>
 #include <global/simd/vector.h>
+#include <global/simd/vector_arithmetic.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

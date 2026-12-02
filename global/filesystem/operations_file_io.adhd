@@ -47,7 +47,7 @@ extern Expected<Path, ErrorCode> ResolveAbsolutePath(in Path a0, in auto a1);
 [cpp_name("::WriteBinaryFile")]
 extern b8 WriteBinaryFile(in Path a0, in auto a1);
 
-[cpp_header("<global/filesystem/operations_file_io.h>"), cpp_name("::FileWriteStatus")]
+[cpp_header("<global/filesystem/operations_file_io.h>"), cpp_name("::FileWriteStatus::Enum")]
 extern enum FileWriteStatus : u8{ Success, OpenFailed, WriteFailed };
 
 [cpp_header("<global/filesystem/operations_file_io.h>"), cpp_name("::WritePlatformTextFile")]

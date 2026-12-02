@@ -82,6 +82,24 @@ Array<SlangStageMapping, 14u> BuildSlangStageMappings(){
     return mappings;
 }
 
+StringView StripMsvcDebugLeakReport(in StringView text){
+    const usize leakPos = text.find(s_MsvcLeakHeaderText);
+    if(leakPos >= text.size())
+        return text;
+    if(leakPos > 0u && text[leakPos - 1u] != '\n' && text[leakPos - 1u] != '\r')
+        return text;
+    const usize dumpPos = text.find(s_MsvcLeakDumpingText, leakPos + s_MsvcLeakHeaderText.size());
+    if(dumpPos >= text.size())
+        return text;
+    const usize completePos = text.find(s_MsvcLeakCompleteText, dumpPos + s_MsvcLeakDumpingText.size());
+    if(completePos >= text.size())
+        return text;
+    const StringView trailer = TrimView(text.substr(completePos + s_MsvcLeakCompleteText.size()));
+    if(!trailer.empty())
+        return text;
+    return TrimView(text.substr(0u, leakPos));
+}
+
 Expected<u64> ComputeSlangCompilerFingerprint(in Path temporaryRoot){
     u64 fingerprint = s_Fnv64OffsetBasis;
     const StringView executable = ConfiguredSlangExecutable();
@@ -129,12 +147,13 @@ Expected<u64> ComputeSlangCompilerFingerprint(in Path temporaryRoot){
         error("ShaderCook: failed to read configured compiler version '{}': {}", versionPath, ErrorCodeMessage(read.error()));
         return MakeUnexpected(Failure());
     }
-    if(!ValidateNonEmptyCompilerVersionText(executable, version))
+    const StringView cleanVersion = StripMsvcDebugLeakReport(StringView(version));
+    if(!ValidateNonEmptyCompilerVersionText(executable, cleanVersion))
         return MakeUnexpected(Failure());
     const StringView adhdVersion = AdhdShaderCompilerVersionTag();
     for(usize i = 0u; i < adhdVersion.size(); ++i)
         fingerprint = UpdateFnv64Byte(fingerprint, cast<u8>(adhdVersion[i]));
-    return ShaderSourceFingerprint().finalizeCompilerFingerprint(version, s_CommonCompilerArguments, s_SpirvBaselineCapabilities, BuildSlangStageMappings(), fingerprint);
+    return ShaderSourceFingerprint().finalizeCompilerFingerprint(cleanVersion, s_CommonCompilerArguments, s_SpirvBaselineCapabilities, BuildSlangStageMappings(), fingerprint);
 }
 
 b8 RunSlangShaderCompiler(in ShaderCompilerRequest request, in Path loweredSourcePath, in Path output, in Path diagnostics, in StringView slangStage, in StringView optimization, in b8 usesRayQuery){
@@ -199,6 +218,9 @@ b8 RunSlangShaderCompiler(in ShaderCompilerRequest request, in Path loweredSourc
     const Expected<i32, ProcessExecutionFailure> code = RunProcessRedirectedToFile(args.views, diagnosticPath.value());
     String text;
     const Expected<void, ErrorCode> read = ReadBinaryFile(diagnostics, text);
+    StringView cleanDiagnostics = "";
+    if(read.has_value())
+        cleanDiagnostics = StripMsvcDebugLeakReport(StringView(text));
     if(!code.has_value() || code.value() != 0){
         StringView stage = "process execution failure";
         i64 failure = 0;
@@ -210,8 +232,8 @@ b8 RunSlangShaderCompiler(in ShaderCompilerRequest request, in Path loweredSourc
             failure = cast<i64>(code.error());
         if(!read.has_value())
             error("Shader compile failed for '{}' (variant '{}'): {} {}; diagnostics read '{}' failed: {}", request.shaderName, request.variantName, stage, failure, diagnostics, ErrorCodeMessage(read.error()));
-        else if(!text.empty())
-            error("Shader compile failed for '{}' (variant '{}'): {} {} :\n{}", request.shaderName, request.variantName, stage, failure, text);
+        else if(!cleanDiagnostics.empty())
+            error("Shader compile failed for '{}' (variant '{}'): {} {} :\n{}", request.shaderName, request.variantName, stage, failure, cleanDiagnostics);
         else
             error("Shader compile failed for '{}' (variant '{}'): {} {}", request.shaderName, request.variantName, stage, failure);
         return false;
@@ -220,7 +242,7 @@ b8 RunSlangShaderCompiler(in ShaderCompilerRequest request, in Path loweredSourc
         error("ShaderCook: failed to read compiler diagnostics '{}' for '{}' (variant '{}'): {}", diagnostics, request.shaderName, request.variantName, ErrorCodeMessage(read.error()));
         return false;
     }
-    return ValidateUnexpectedCompilerDiagnosticsEmpty(request.shaderName, request.variantName, text);
+    return ValidateUnexpectedCompilerDiagnosticsEmpty(request.shaderName, request.variantName, cleanDiagnostics);
 }
 
 b8 CompileSlangShaderVariant(in ShaderCompilerRequest request, mut Vector<u8> bytecode){

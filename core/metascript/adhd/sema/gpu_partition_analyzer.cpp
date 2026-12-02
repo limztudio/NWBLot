@@ -60,8 +60,7 @@ namespace __hidden_adhd_gpu_partition{
         return ShaderCapabilityBit::SpvGroupNonUniform;
     if(fnName == "WavePrefixCountBits" || fnName == "WaveActiveCountBits" || fnName == "WaveReadLaneFirst")
         return ShaderCapabilityBit::SpvGroupNonUniform | ShaderCapabilityBit::SpvGroupNonUniformBallot;
-    if(fnName == "WaveActiveSum" || fnName == "WaveActiveMin" || fnName == "WaveActiveMax"
-        || fnName == "WaveActiveBitOr" || fnName == "WaveActiveBitAnd")
+    if(fnName == "WaveActiveSum" || fnName == "WaveActiveMin" || fnName == "WaveActiveMax" || fnName == "WaveActiveBitOr" || fnName == "WaveActiveBitAnd")
         return ShaderCapabilityBit::SpvGroupNonUniform | ShaderCapabilityBit::SpvGroupNonUniformArithmetic;
     if(fnName == "WaveActiveAllTrue" || fnName == "WaveActiveAnyTrue")
         return ShaderCapabilityBit::SpvGroupNonUniform | ShaderCapabilityBit::SpvGroupNonUniformVote;
@@ -118,14 +117,16 @@ namespace __hidden_adhd_gpu_partition{
     return outCount > 0u;
 }
 
-enum class DeclKind : u8{
-    Enum,
-    TypeAlias,
-    GlobalConst,
-    ShaderGlobal,
-    Interface,
-    Class,
-    Method,
+namespace DeclKind{
+    enum Enum : u8{
+        EnumType,
+        TypeAlias,
+        GlobalConst,
+        ShaderGlobal,
+        Interface,
+        Class,
+        Method,
+    };
 };
 
 
@@ -250,7 +251,7 @@ private:
 
         const MStringView rawName = typeRef.name;
         if(EnumDecl* enumDecl = m_symbols.findEnum(rawName))
-            visitDecl(enumDecl, DeclKind::Enum);
+            visitDecl(enumDecl, DeclKind::EnumType);
         else if(TypeAliasDecl* aliasDecl = m_symbols.findTypeAlias(rawName))
             visitDecl(aliasDecl, DeclKind::TypeAlias);
         else if(InterfaceDecl* ifaceDecl = m_symbols.findInterface(rawName))
@@ -261,7 +262,7 @@ private:
         const MStringView baseName = m_symbols.resolveBaseTypeName(rawName);
         if(baseName != rawName){
             if(EnumDecl* enumDecl = m_symbols.findEnum(baseName))
-                visitDecl(enumDecl, DeclKind::Enum);
+                visitDecl(enumDecl, DeclKind::EnumType);
             else if(InterfaceDecl* ifaceDecl = m_symbols.findInterface(baseName))
                 visitDecl(ifaceDecl, DeclKind::Interface);
             else if(ClassDecl* classDecl = m_symbols.findClass(baseName))
@@ -328,7 +329,7 @@ private:
             if(!expr.scopeChain.empty()){
                 const MStringView head = expr.scopeChain[0];
                 if(EnumDecl* e = m_symbols.findEnum(head))
-                    visitDecl(e, DeclKind::Enum);
+                    visitDecl(e, DeclKind::EnumType);
                 else if(ClassDecl* c = m_symbols.findClass(head)){
                     visitDecl(c, DeclKind::Class);
                     if(expr.scopeChain.size() >= 2u){
@@ -483,11 +484,11 @@ private:
         }
     }
 
-    void markGpuReachableDecl(void* const ptr, const DeclKind kind, b8& changed){
+    void markGpuReachableDecl(void* const ptr, const DeclKind::Enum kind, b8& changed){
         if(!ptr)
             return;
         switch(kind){
-        case DeclKind::Enum:{
+        case DeclKind::EnumType:{
             EnumDecl* e = static_cast<EnumDecl*>(ptr);
             if(!e->isGpuReachable){
                 e->isGpuReachable = true;
@@ -614,7 +615,7 @@ private:
         b8 changed = true;
         while(changed){
             changed = false;
-            auto visit = [&](void* ptr, const DeclKind kind){
+            auto visit = [&](void* ptr, const DeclKind::Enum kind){
                 markGpuReachableDecl(ptr, kind, changed);
             };
             const auto markConstIdent = [&](const MStringView name){
@@ -1029,7 +1030,7 @@ private:
         }
 
         const auto propagateMethod = [&](ClassDecl* ownerCls, MethodDecl& caller, b8& changed){
-            auto visitCallee = [&](void* const ptr, const DeclKind kind){
+            auto visitCallee = [&](void* const ptr, const DeclKind::Enum kind){
                 if(kind != DeclKind::Method || !ptr)
                     return;
                 const MethodDecl* callee = static_cast<const MethodDecl*>(ptr);
@@ -1126,7 +1127,7 @@ private:
 
         while(changed){
             changed = false;
-            auto checkReferencedShaderOnly = [&](const void* ptr, DeclKind) -> b8{
+            auto checkReferencedShaderOnly = [&](const void* ptr, DeclKind::Enum) -> b8{
                 return isShaderOnlyDeclPtr(ptr);
             };
 
@@ -1135,7 +1136,7 @@ private:
                     continue;
                 b8 depShaderOnly = a->aliasedType && typeRefDirectlyShaderOnly(*a->aliasedType);
                 if(!depShaderOnly && a->aliasedType){
-                    visitTypeRef(*a->aliasedType, [&](void* ptr, const DeclKind k){
+                    visitTypeRef(*a->aliasedType, [&](void* ptr, const DeclKind::Enum k){
                         if(checkReferencedShaderOnly(ptr, k))
                             depShaderOnly = true;
                     });
@@ -1148,7 +1149,7 @@ private:
                     continue;
                 b8 depShaderOnly = stmtDirectlyShaderOnly(*gc);
                 if(!depShaderOnly){
-                    visitStmt(*gc, true, [&](void* ptr, const DeclKind k){
+                    visitStmt(*gc, true, [&](void* ptr, const DeclKind::Enum k){
                         if(checkReferencedShaderOnly(ptr, k))
                             depShaderOnly = true;
                     });
@@ -1177,7 +1178,7 @@ private:
                             }
                         }
                         if(!clsShaderOnly && field->type){
-                            visitTypeRef(*field->type, [&](void* ptr, const DeclKind k){
+                            visitTypeRef(*field->type, [&](void* ptr, const DeclKind::Enum k){
                                 if(checkReferencedShaderOnly(ptr, k))
                                     clsShaderOnly = true;
                             });
@@ -1206,7 +1207,7 @@ private:
                         }
                     }
                     if(!methodShaderOnly){
-                        auto visitor = [&](void* ptr, const DeclKind k){
+                        auto visitor = [&](void* ptr, const DeclKind::Enum k){
                             if(checkReferencedShaderOnly(ptr, k))
                                 methodShaderOnly = true;
                         };
@@ -1240,7 +1241,7 @@ private:
                     }
                 }
                 if(!fnShaderOnly){
-                    auto visitor = [&](void* ptr, const DeclKind k){
+                    auto visitor = [&](void* ptr, const DeclKind::Enum k){
                         if(checkReferencedShaderOnly(ptr, k))
                             fnShaderOnly = true;
                     };
@@ -1306,7 +1307,7 @@ private:
         b8 changed = true;
         while(changed){
             changed = false;
-            auto visitCpu = [&](void* const ptr, const DeclKind){
+            auto visitCpu = [&](void* const ptr, const DeclKind::Enum){
                 markCpuReachable(ptr, changed);
             };
 
@@ -1462,7 +1463,7 @@ private:
 
 [[nodiscard]] b8 ValidateGpuHandleTypeRef(
     const TypeRef& effective,
-    const GpuHandleKind handleKind,
+    const GpuHandleKind::Enum handleKind,
     const SymbolTable& symbols,
     MStringView& outError
 )noexcept{
@@ -1479,13 +1480,15 @@ private:
         return GpuPartitionAnalyzer::IsGpuPushConstantPassableType(elemType, symbols, outError, 0u);
     }
 
-    if(handleKind == GpuHandleKind::Texture2D
+    if(
+        handleKind == GpuHandleKind::Texture2D
         || handleKind == GpuHandleKind::Texture3D
         || handleKind == GpuHandleKind::RWTexture2D
         || handleKind == GpuHandleKind::RWTexture3D
         || handleKind == GpuHandleKind::Texture2DArray
         || handleKind == GpuHandleKind::RWTexture2DArray
-        || handleKind == GpuHandleKind::TextureCube){
+        || handleKind == GpuHandleKind::TextureCube
+    ){
         if(effective.templateArgs.size() != 1u || !effective.templateArgs[0].type){
             outError = "'GpuTexture*' requires one scalar or 2/4-lane float/int texel type";
             return false;
@@ -1526,7 +1529,7 @@ b8 GpuPartitionAnalyzer::ContainsGpuHandleField(
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
     const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
-    const GpuHandleKind hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(hk != GpuHandleKind::None)
         return writableOnly ? BuiltinTypeSemantics::IsGpuWritableHandleKind(hk) : true;
     if(baseName == "Array" && effective.templateArgs.size() >= 1u && effective.templateArgs[0].type)
@@ -1550,7 +1553,7 @@ u32 GpuPartitionAnalyzer::CountGpuHandleLeaves(
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
     const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
-    const GpuHandleKind hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(hk != GpuHandleKind::None)
         return 1u;
     if(baseName == "Array" && effective.templateArgs.size() >= 2u && effective.templateArgs[0].type){
@@ -1591,7 +1594,7 @@ b8 GpuPartitionAnalyzer::IsGpuPushConstantPassableType(
         return false;
     }
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
-    const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind != GpuHandleKind::None)
         return __hidden_adhd_gpu_partition::ValidateGpuHandleTypeRef(effective, handleKind, symbols, outError);
     if(baseName == "void" || baseName == "usize" || baseName == "isize"){
@@ -1650,7 +1653,7 @@ b8 GpuPartitionAnalyzer::IsValidGpuKernelParam(
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
     const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
-    const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
 
     if(handleKind != GpuHandleKind::None){
         const b8 writable = BuiltinTypeSemantics::IsGpuWritableHandleKind(handleKind);
@@ -1759,7 +1762,7 @@ void GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(
 b8 GpuPartitionAnalyzer::ComputeGpuTypeLayout(
     const TypeRef& typeRef,
     const SymbolTable& symbols,
-    const GpuDataLayoutKind layoutKind,
+    const GpuDataLayoutKind::Enum layoutKind,
     usize& outSize,
     usize& outAlign,
     const u32 depth
@@ -1775,7 +1778,7 @@ b8 GpuPartitionAnalyzer::ComputeGpuTypeLayout(
         return false;
 
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
-    const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind == GpuHandleKind::Span){
         outSize = 12u;
         outAlign = (layoutKind == GpuDataLayoutKind::Std140) ? 16u : 4u;
@@ -1973,7 +1976,7 @@ usize GpuPartitionAnalyzer::ComputeGpuPipelineParamsByteSize(
 b8 GpuPartitionAnalyzer::ValidateGpuStructAbiLayout(
     const ClassDecl& cls,
     const SymbolTable& symbols,
-    const GpuDataLayoutKind layoutKind,
+    const GpuDataLayoutKind::Enum layoutKind,
     MString& outReason
 ){
     if(cls.isImported || cls.isExtern || cls.isGpuOnly || cls.isGpuPipeline || !cls.templateParams.empty())
@@ -2007,7 +2010,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
 )noexcept{
     if(!kernel.isGpuKernel || !kernel.hasBody)
         return false;
-    const auto isCpuCompatibleKernelHandle = [](const GpuHandleKind hk)noexcept -> b8{
+    const auto isCpuCompatibleKernelHandle = [](const GpuHandleKind::Enum hk)noexcept -> b8{
         return BuiltinTypeSemantics::IsGpuHandleCpuBufferCompatible(hk) || hk == GpuHandleKind::Constant;
     };
     for(const ParamDecl& p : kernel.params){
@@ -2016,7 +2019,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
         const TypeRef* unwrapped = symbols.unwrapTypeAlias(p.type);
         const TypeRef& effective = unwrapped ? *unwrapped : *p.type;
         const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
-        const GpuHandleKind hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+        const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
         if(hk != GpuHandleKind::None && !isCpuCompatibleKernelHandle(hk))
             return false;
         if(hk == GpuHandleKind::None && ContainsGpuHandleField(effective, symbols, false))
@@ -2031,7 +2034,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
         const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
         if(IsShaderOnlyBuiltinType(effective.name) || IsShaderOnlyBuiltinType(baseName))
             return false;
-        const GpuHandleKind hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+        const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
         if(hk != GpuHandleKind::None && !isCpuCompatibleKernelHandle(hk))
             return false;
         if(const ClassDecl* c = symbols.findClass(baseName); c && c->isGpuOnly)
@@ -2087,7 +2090,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
             else if(e.lhs->kind == ExprKind::MemberAccess && e.lhs->lhs && e.lhs->lhs->cachedTypeRef){
                 const TypeRef* unwrapped = symbols.unwrapTypeAlias(e.lhs->lhs->cachedTypeRef);
                 const MStringView recvBase = symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : e.lhs->lhs->cachedTypeRef->name);
-                const GpuHandleKind recvHk = BuiltinTypeSemantics::ClassifyGpuHandleType(recvBase);
+                const GpuHandleKind::Enum recvHk = BuiltinTypeSemantics::ClassifyGpuHandleType(recvBase);
                 const MStringView mName = e.lhs->text;
                 const b8 isCpuHandleMethod =
                     ((recvHk == GpuHandleKind::Span || recvHk == GpuHandleKind::Buffer)
@@ -2170,3 +2173,4 @@ NWB_ADHD_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

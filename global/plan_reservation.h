@@ -15,7 +15,6 @@ template<typename ControlHandleT, typename PlanT>
 class PlanReservationBase : NoCopy{
 public:
     PlanReservationBase()noexcept = default;
-
     PlanReservationBase(ControlHandleT control, const PlanT& plan, const b8 allowReserve = true)noexcept
         : m_control(Move(control))
         , m_plan(plan)

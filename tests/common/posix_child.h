@@ -64,7 +64,7 @@ struct WaitResult{
             result.exitCode = WEXITSTATUS(status);
     }
 #else
-    (void)child;
+    static_cast<void>(child);
 #endif
     return result;
 }
@@ -73,7 +73,7 @@ struct WaitResult{
 #if !defined(FOUNDATION_PLATFORM_WINDOWS)
     return ::close(descriptor) == 0;
 #else
-    (void)descriptor;
+    static_cast<void>(descriptor);
     return false;
 #endif
 }

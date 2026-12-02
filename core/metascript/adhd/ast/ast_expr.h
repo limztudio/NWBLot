@@ -229,30 +229,35 @@ struct Expr{
     const ClassDecl* resolvedGpuPipeline = nullptr;
     u32 resolvedGpuResourceCount = 0u;
     u32 resolvedGpuVertexAttrCount = 0u;
-    enum class GpuKernelCallKind : u8{
-        None,
-        Dispatch,
-        DispatchVariant,
-        DispatchIndirect,
-        DispatchIndirectVariant,
-        DispatchGroups,
-        DispatchGroupsVariant,
-        Draw,
-        DrawVariant,
-        DrawIndexed,
-        DrawIndexedVariant,
-        DispatchMesh,
-        DispatchMeshVariant,
-        PackParams,
-        ParamsByteSize,
-        CollectResources,
-        ShaderId,
-        BuildVertexAttributes,
-        RunCpu,
-        RunCpuParallel,
+    struct GpuKernelCallKind{
+        enum Enum : u8{
+            None,
+            Dispatch,
+            DispatchVariant,
+            DispatchIndirect,
+            DispatchIndirectVariant,
+            DispatchGroups,
+            DispatchGroupsVariant,
+            Draw,
+            DrawVariant,
+            DrawIndexed,
+            DrawIndexedVariant,
+            DispatchMesh,
+            DispatchMeshVariant,
+            PackParams,
+            ParamsByteSize,
+            CollectResources,
+            ShaderId,
+            BuildVertexAttributes,
+            RunCpu,
+            RunCpuParallel,
+        };
     };
-    GpuKernelCallKind gpuKernelCallKind = GpuKernelCallKind::None;
+    GpuKernelCallKind::Enum gpuKernelCallKind = GpuKernelCallKind::None;
     b8 isGpuHandleIndex = false;
+    b8 semanticChecked = false;
+    mutable b8 hasCachedTypeRef = false;
+    mutable const TypeRef* cachedTypeRef = nullptr;
 
     [[nodiscard]] constexpr b8 isGpuHostIntrinsic()const noexcept{
         return gpuKernelCallKind != GpuKernelCallKind::None;
@@ -284,9 +289,6 @@ struct Expr{
     [[nodiscard]] constexpr b8 isGpuDispatchLike()const noexcept{
         return isGpuHostIntrinsic() && !isGpuCpuRun();
     }
-    b8 semanticChecked = false;
-    mutable b8 hasCachedTypeRef = false;
-    mutable const TypeRef* cachedTypeRef = nullptr;
 
 
 public:

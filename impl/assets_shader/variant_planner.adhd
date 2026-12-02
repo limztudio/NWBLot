@@ -55,7 +55,7 @@ b8 CheckShaderVariantSignature(in StringView owner, in Optional<Name> stage, in 
     return ValidateVariantSignatureSeenCount(ShaderVariantDiagnosticLabel(owner, stage), signature, seen.size(), defines.size());
 }
 
-String BuildCanonicalShaderVariantName(in ShaderDefineCombo combo){
+Expected<String> BuildCanonicalShaderVariantName(in ShaderDefineCombo combo){
     Vector<ShaderVariantAssignment> assignments;
     assignments.reserve(combo.size());
     for(in auto define : combo){
@@ -65,8 +65,10 @@ String BuildCanonicalShaderVariantName(in ShaderDefineCombo combo){
         assignments.push_back(assignment);
     }
     String result;
-    const b8 valid = BuildSortedShaderVariantName(assignments, result);
-    assert(valid);
+    if(!BuildSortedShaderVariantName(assignments, result)){
+        assert(false);
+        return MakeUnexpected(Failure());
+    }
     return result;
 }
 

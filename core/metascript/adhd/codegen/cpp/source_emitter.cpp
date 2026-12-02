@@ -3,11 +3,12 @@
 
 
 #include "source_emitter.h"
+
 #include "constructor_argument_emitter.h"
 #include "parallel_statement_emitter.h"
 #include "simd_expression_analysis.h"
-
 #include "reflection_emitter.h"
+
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 #include <core/metascript/adhd/ast/operator_semantics.h>
 #include <core/metascript/adhd/sema/asset_type_analyzer.h>
@@ -473,7 +474,7 @@ MString SourceEmitter::emitSource(const TranslationUnit& unit, const MStringView
     return out;
 }
 
-void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, const CpuRunnerEmitKind kind)const{
+void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, const CpuRunnerEmitKind::Enum kind)const{
     const u8 dim = kernel.gpuKernelDim >= 1u && kernel.gpuKernelDim <= 3u ? kernel.gpuKernelDim : 1u;
     const auto emitParamList = [&](const b8 includeParallelFnType, const b8 includeParallelFnParam, const b8 wrapRawOrConstName){
         b8 first = true;
@@ -501,7 +502,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
             const TypeRef* pUnwrapped = m_symbols.unwrapTypeAlias(p.type);
             const TypeRef& pEff = pUnwrapped ? *pUnwrapped : *p.type;
             const MStringView pBase = m_symbols.resolveBaseTypeName(pEff.name);
-            const GpuHandleKind pHk = BuiltinTypeSemantics::ClassifyGpuHandleType(pBase);
+            const GpuHandleKind::Enum pHk = BuiltinTypeSemantics::ClassifyGpuHandleType(pBase);
             if((pHk == GpuHandleKind::Span || pHk == GpuHandleKind::Buffer) && pEff.templateArgs.size() == 1u && pEff.templateArgs[0].type){
                 out.append("const ::Span<");
                 if(p.mode != ParamPassingMode::Mut)
@@ -553,7 +554,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
                 continue;
             const TypeRef* pUnwrapped = m_symbols.unwrapTypeAlias(p.type);
             const TypeRef& pEff = pUnwrapped ? *pUnwrapped : *p.type;
-            const GpuHandleKind pHk = BuiltinTypeSemantics::ClassifyGpuHandleType(m_symbols.resolveBaseTypeName(pEff.name));
+            const GpuHandleKind::Enum pHk = BuiltinTypeSemantics::ClassifyGpuHandleType(m_symbols.resolveBaseTypeName(pEff.name));
             if(pHk == GpuHandleKind::RawBuffer)
                 needsRawRead = true;
             else if(pHk == GpuHandleKind::RWRawBuffer)
@@ -650,7 +651,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
         const TypeRef* pUnwrapped = m_symbols.unwrapTypeAlias(p.type);
         const TypeRef& pEff = pUnwrapped ? *pUnwrapped : *p.type;
         const MStringView pBase = m_symbols.resolveBaseTypeName(pEff.name);
-        const GpuHandleKind pHk = BuiltinTypeSemantics::ClassifyGpuHandleType(pBase);
+        const GpuHandleKind::Enum pHk = BuiltinTypeSemantics::ClassifyGpuHandleType(pBase);
         if(pHk == GpuHandleKind::Constant && pEff.templateArgs.size() == 1u && pEff.templateArgs[0].type){
             out.append("    struct __AdhdCpuConst_").append(p.name).append(" final{\r\n");
             out.append("        const ");

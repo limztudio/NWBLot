@@ -932,12 +932,14 @@ class SubsystemPhysicsComponentBinaryCodec{
             || !IsFinite(VectorSingle(v.riverFlowSpeed, v.waveGridCellSize, v.waveGridSpeed, v.waveDamping))
             || !IsFinite(VectorSingle(v.waveMaxAmplitude, v.waveImpulseScale, 0.0f, 0.0f)))
             return false;
-        if(v.density < 0.0f || v.linearDrag < 0.0f || v.angularDrag < 0.0f || v.quadraticDrag < 0.0f
+        if(
+            v.density < 0.0f || v.linearDrag < 0.0f || v.angularDrag < 0.0f || v.quadraticDrag < 0.0f
             || v.addedMassCoeff < 0.0f || v.waveAmplitude < 0.0f || v.waveFrequency < 0.0f
             || v.sleepWrenchTolerance < 0.0f || v.riverHalfWidth <= 0.0f || v.riverDepth <= 0.0f
             || v.waveGridDimX < 2u || v.waveGridDimZ < 2u
             || v.waveGridCellSize <= 0.0f || v.waveGridSpeed < 0.0f || v.waveDamping < 0.0f
-            || v.waveMaxAmplitude < 0.0f || v.waveImpulseScale < 0.0f)
+            || v.waveMaxAmplitude < 0.0f || v.waveImpulseScale < 0.0f
+        )
             return false;
         if(v.shape == FluidVolumeShape::HalfSpacePlane && !ValidPhysicsVec3NonZero(VectorSingle(v.surfaceNormalOffset.x, v.surfaceNormalOffset.y, v.surfaceNormalOffset.z, 0.0f)))
             return false;
@@ -980,10 +982,12 @@ class SubsystemPhysicsComponentBinaryCodec{
         }
         for(usize i = 0u; i < v.gerstnerWaves.size(); ++i){
             in FluidGerstnerWave w = v.gerstnerWaves[i];
-            if(!IsFinite(VectorSingle(w.directionAndSteepness))
+            if(
+                !IsFinite(VectorSingle(w.directionAndSteepness))
                 || !IsFinite(VectorSingle(w.amplitude, w.wavelength, w.speed, w.phase))
                 || w.amplitude < 0.0f
-                || w.wavelength <= 0.0f)
+                || w.wavelength <= 0.0f
+            )
                 return false;
         }
         const usize gridCells = cast<usize>(v.waveGridDimX) * cast<usize>(v.waveGridDimZ);
@@ -1222,12 +1226,14 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(!IsFinite(VectorSingle(field.capsuleRadius, field.strength, field.minDistance, field.radius))
             || !IsFinite(VectorSingle(field.falloffPower, field.inwardSuction, field.turbulenceAmplitude, field.turbulenceFrequency)))
             return false;
-        if(field.minDistance < 0.0f
+        if(
+            field.minDistance < 0.0f
             || field.radius < 0.0f
             || field.falloffPower < 0.0f
             || field.turbulenceAmplitude < 0.0f
             || field.turbulenceFrequency < 0.0f
-            || field.capsuleRadius <= 0.0f)
+            || field.capsuleRadius <= 0.0f
+        )
             return false;
         if(field.type == ForceFieldType::Vortex && !ValidPhysicsVec3NonZero(VectorSingle(field.axis)))
             return false;
@@ -1238,9 +1244,11 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(field.vectorFieldSamples.size() > cast<usize>(u32.max))
             return false;
         if(!field.vectorFieldSamples.empty() || field.vectorFieldDimX != 0u || field.vectorFieldDimY != 0u || field.vectorFieldDimZ != 0u){
-            if(field.vectorFieldDimX < 2u || field.vectorFieldDimX > 64u
+            if(
+                field.vectorFieldDimX < 2u || field.vectorFieldDimX > 64u
                 || field.vectorFieldDimY < 2u || field.vectorFieldDimY > 64u
-                || field.vectorFieldDimZ < 2u || field.vectorFieldDimZ > 64u)
+                || field.vectorFieldDimZ < 2u || field.vectorFieldDimZ > 64u
+            )
                 return false;
             const usize need = cast<usize>(field.vectorFieldDimX) * cast<usize>(field.vectorFieldDimY) * cast<usize>(field.vectorFieldDimZ);
             if(field.vectorFieldSamples.size() != need)

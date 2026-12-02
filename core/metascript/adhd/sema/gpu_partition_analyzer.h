@@ -17,10 +17,12 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-enum class GpuDataLayoutKind : u8{
-    Scalar,
-    Std430,
-    Std140,
+namespace GpuDataLayoutKind{
+    enum Enum : u8{
+        Scalar,
+        Std430,
+        Std140,
+    };
 };
 
 struct GpuPipelineMergedParam{
@@ -28,7 +30,7 @@ struct GpuPipelineMergedParam{
     const TypeRef* type = nullptr;
     MStringView name;
     SourceSpan span;
-    GpuHandleKind handleKind = GpuHandleKind::None;
+    GpuHandleKind::Enum handleKind = GpuHandleKind::None;
 };
 
 
@@ -44,7 +46,7 @@ public:
     [[nodiscard]] static b8 ComputeGpuTypeLayout(
         const TypeRef& typeRef,
         const SymbolTable& symbols,
-        GpuDataLayoutKind layoutKind,
+        GpuDataLayoutKind::Enum layoutKind,
         usize& outSize,
         usize& outAlign,
         u32 depth = 0u
@@ -64,7 +66,7 @@ public:
     [[nodiscard]] static b8 ValidateGpuStructAbiLayout(
         const ClassDecl& cls,
         const SymbolTable& symbols,
-        GpuDataLayoutKind layoutKind,
+        GpuDataLayoutKind::Enum layoutKind,
         MString& outReason
     );
 
@@ -133,3 +135,4 @@ NWB_ADHD_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

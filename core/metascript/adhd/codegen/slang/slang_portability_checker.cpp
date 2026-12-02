@@ -25,11 +25,7 @@ namespace __hidden_adhd_slang_portability_checker{
 
 
 [[nodiscard]] b8 IsSlangBuiltinReceiverMethod(const MStringView recvBase, const MStringView methodName)noexcept{
-    if(methodName == "has_value"
-        || methodName == "value"
-        || methodName == "size"
-        || methodName == "empty"
-        || methodName == "valid")
+    if(methodName == "has_value" || methodName == "value" || methodName == "size" || methodName == "empty" || methodName == "valid")
         return true;
     if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, methodName))
         return recvInfo->isShaderOnly;
@@ -39,7 +35,7 @@ namespace __hidden_adhd_slang_portability_checker{
 [[nodiscard]] b8 ReportGpuAbiMismatchIfInvalid(
     const ClassDecl& cls,
     const SymbolTable& symbols,
-    const GpuDataLayoutKind layoutKind,
+    const GpuDataLayoutKind::Enum layoutKind,
     const SourceSpan span,
     MetaArena& arena,
     MVector<ParseError>& errors
@@ -51,7 +47,7 @@ namespace __hidden_adhd_slang_portability_checker{
     return false;
 }
 
-[[nodiscard]] GpuDataLayoutKind ResolveConstantBufferLayoutKind(const TypeRef& cbType, const SymbolTable& symbols)noexcept{
+[[nodiscard]] GpuDataLayoutKind::Enum ResolveConstantBufferLayoutKind(const TypeRef& cbType, const SymbolTable& symbols)noexcept{
     if(cbType.templateArgs.size() >= 2u && cbType.templateArgs[1].type){
         const MStringView layoutName = symbols.resolveBaseTypeName(cbType.templateArgs[1].type->name);
         if(layoutName == "ScalarDataLayout")
@@ -147,7 +143,7 @@ b8 SlangPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MV
                 checkCb = m_symbols.unwrapTypeAlias(checkCb->templateArgs[0].type);
             if(checkCb && m_symbols.resolveBaseTypeName(checkCb->name) == "ConstantBuffer" && !checkCb->templateArgs.empty() && checkCb->templateArgs[0].type){
                 const TypeRef* innerType = m_symbols.unwrapTypeAlias(checkCb->templateArgs[0].type);
-                const GpuDataLayoutKind cbLayout = __hidden_adhd_slang_portability_checker::ResolveConstantBufferLayoutKind(*checkCb, m_symbols);
+                const GpuDataLayoutKind::Enum cbLayout = __hidden_adhd_slang_portability_checker::ResolveConstantBufferLayoutKind(*checkCb, m_symbols);
                 if(innerType){
                     if(sg->kind == ShaderGlobalKind::PushConstant){
                         usize pcSize = 0u;
@@ -316,7 +312,7 @@ b8 SlangPortabilityChecker::checkTypeRef(
         return checkTypeRef(*type.templateArgs[0].type, outerTemplateParams, innerTemplateParams, errors, depth + 1u);
     }
 
-    const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind != GpuHandleKind::None){
         if(!BuiltinTypeSemantics::IsGpuTemplatedHandleKind(handleKind))
             return true;
@@ -488,9 +484,9 @@ b8 SlangPortabilityChecker::checkCallable(
             const TypeRef* pUnwrapped = m_symbols.unwrapTypeAlias(param.type);
             const TypeRef& pEff = pUnwrapped ? *pUnwrapped : *param.type;
             const MStringView pBase = m_symbols.resolveBaseTypeName(pEff.name);
-            const GpuHandleKind pHk = BuiltinTypeSemantics::ClassifyGpuHandleType(pBase);
+            const GpuHandleKind::Enum pHk = BuiltinTypeSemantics::ClassifyGpuHandleType(pBase);
             const ClassDecl* abiCls = nullptr;
-            GpuDataLayoutKind abiLayout = GpuDataLayoutKind::Scalar;
+            GpuDataLayoutKind::Enum abiLayout = GpuDataLayoutKind::Scalar;
             if((pHk == GpuHandleKind::Span || pHk == GpuHandleKind::Buffer || pHk == GpuHandleKind::Constant)
                 && pEff.templateArgs.size() == 1u && pEff.templateArgs[0].type){
                 const TypeRef* inner = m_symbols.unwrapTypeAlias(pEff.templateArgs[0].type);
@@ -872,3 +868,4 @@ NWB_ADHD_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

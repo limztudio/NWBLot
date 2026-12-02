@@ -371,8 +371,10 @@ b8 RendererRayTracingSystem::renderSoftTransparentShadowTemporalMerge(
     in u32 frameIndex,
     in b8 graphOwnsTransparentTemporalMergeEntryStates
 ){
-    if(!CanRenderSoftTransparentShadow(this.m_rayTracingState.softShadow.m_softShadowReady, this.m_rayTracingState.softShadow.m_softTransparentReady, this.m_rayTracingState.softShadow.m_softShadowSlotMask)
-        || !this.m_rayTracingState.softShadow.m_softTransparentTemporalReady)
+    if(
+        !CanRenderSoftTransparentShadow(this.m_rayTracingState.softShadow.m_softShadowReady, this.m_rayTracingState.softShadow.m_softTransparentReady, this.m_rayTracingState.softShadow.m_softShadowSlotMask)
+        || !this.m_rayTracingState.softShadow.m_softTransparentTemporalReady
+    )
         return false;
     const RayTracingDispatchGroups groups = ResolveRayTracingDispatchGroups(targets.width, targets.height, targets.shadowReceiverFactor, cast<u32>(s_ShaderSwShadowGroupSize));
     SoftShadowDenoiseDispatchOptions denoiseOptions;

@@ -6,7 +6,9 @@
 
 
 #include <impl/assets_font/freetype_sdk.h>
+
 #include <global/optional.h>
+
 #include FT_OUTLINE_H
 
 

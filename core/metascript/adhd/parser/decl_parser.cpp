@@ -2,13 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <core/metascript/adhd/ast/keyword_semantics.h>
+#include "decl_parser.h"
 
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
-
+#include <core/metascript/adhd/ast/keyword_semantics.h>
 #include <core/metascript/adhd/ast/operator_semantics.h>
-
-#include "decl_parser.h"
 
 #include <global/algorithm.h>
 

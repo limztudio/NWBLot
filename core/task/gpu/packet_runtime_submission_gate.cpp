@@ -10,10 +10,9 @@
 #include <core/common/log.h>
 #include <core/graphics/gpu_timing.h>
 
+#include <global/atomic_identity.h>
 #include <global/exception.h>
 #include <global/termination.h>
-
-#include <global/atomic_identity.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

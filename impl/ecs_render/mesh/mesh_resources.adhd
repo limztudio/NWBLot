@@ -135,8 +135,8 @@ b8 RendererMeshSystem::createMeshGeometryHeapHandles(mut MeshResources mesh){
         return false;
     }
 
-    for(in GpuDescriptorHandle handle : mesh.geometryHeapHandles)
-        assert(!handle.valid());
+    for(usize slot = 0u; slot < mesh.geometryHeapHandles.size(); ++slot)
+        assert(!mesh.geometryHeapHandles[slot].valid());
 
     Array<GpuDescriptorHandle, s_MeshInstanceGeometrySlotCount> acquired;
     GpuDescriptorRetirementGuard retireAcquired(heap, acquired);

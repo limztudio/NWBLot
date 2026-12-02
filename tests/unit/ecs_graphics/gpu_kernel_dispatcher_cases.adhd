@@ -92,7 +92,6 @@ void VerifyGpuResourceGraphRegistry(){
     EXPECT_EQ(uses[3u].requiredState, ResourceStates::AccelStructRead);
     EXPECT_EQ(uses[3u].access, GpuTaskResourceAccess::Read);
 
-    // Missing resource slot should fail cleanly.
     GpuResourceBindings<1> missingBindings;
     missingBindings[0u].slot = 123u;
     missingBindings[0u].kind = GpuResourceKind::TextureCube;
@@ -144,3 +143,4 @@ NWB_ADHD_GTEST(EcsGraphics, GpuResourceGraphRegistryRWTexture2DArrayAndTaskCompi
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

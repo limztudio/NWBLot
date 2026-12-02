@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuResourceKind")]
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuResourceKind::Enum")]
 extern enum GpuResourceKind : u8{
     Buffer,
     ConstantBuffer,
@@ -26,7 +26,7 @@ extern enum GpuResourceKind : u8{
     AccelStruct
 };
 
-[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuResourceAccess")]
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuResourceAccess::Enum")]
 extern enum GpuResourceAccess : u8{
     Read,
     ReadWrite
@@ -1055,3 +1055,4 @@ Expected<GpuTaskId> AddGpuKernelTask<const usize N>(
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

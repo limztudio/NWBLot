@@ -7,6 +7,7 @@
 
 #include <engine_namespace.h>
 #include <core/alloc/scratch.h>
+
 #include <global/containers.h>
 #include <global/filesystem.h>
 #include <global/simdmath.h>

@@ -345,6 +345,7 @@ MeshSkinningRuntimeInstance MakeTriangleInstance(){
     const b8 encoded = EncodeMeshletRefDeltas(positions, attributes, true, lambda[](in usize index, in auto reason) -> b8{ return false; },
         instance.meshlets, instance.meshletPositionRefDeltas, instance.meshletAttributeRefDeltas);
     assert(encoded, "Triangle fixture must encode meshlet references");
+    EXPECT_TRUE(encoded);
     instance.meshletPositionRefCount = cast<u32>(positions.size());
     instance.meshletAttributeRefCount = cast<u32>(attributes.size());
     return instance;

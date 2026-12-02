@@ -22,7 +22,12 @@ template<typename StringT>
 #if defined(FOUNDATION_PLATFORM_LINUX) && !defined(FOUNDATION_PLATFORM_ANDROID)
     return ::CaptureProcessOutput(output, storage.arena, command, limit, buffer, timeout);
 #else
-    (void)output; (void)storage; (void)command; (void)limit; (void)buffer; (void)timeout;
+    static_cast<void>(output);
+    static_cast<void>(storage);
+    static_cast<void>(command);
+    static_cast<void>(limit);
+    static_cast<void>(buffer);
+    static_cast<void>(timeout);
     return MakeUnexpected(ProcessCaptureFailure{});
 #endif
 }
@@ -32,7 +37,9 @@ template<typename StringT>
 #if defined(FOUNDATION_PLATFORM_LINUX) && !defined(FOUNDATION_PLATFORM_ANDROID)
     return ::CaptureProcessOutput(output, storage.arena, command);
 #else
-    (void)output; (void)storage; (void)command;
+    static_cast<void>(output);
+    static_cast<void>(storage);
+    static_cast<void>(command);
     return MakeUnexpected(ProcessCaptureFailure{});
 #endif
 }

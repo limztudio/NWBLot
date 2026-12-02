@@ -480,21 +480,35 @@ b8 ReconcileTableStateValidated(mut TableState state, in Span<TableColumn> colum
         selected = state.m_selected;
         cursor = state.m_cursor;
         anchor = state.m_anchor;
-        keptKeys.reserve(state.m_selectedKeys.size() + 1u);
-        for(in u64 key : state.m_selectedKeys){
+        Vector<u64> selectedSnapshot;
+        selectedSnapshot.reserve(state.m_selectedKeys.size());
+        for(in u64 key : state.m_selectedKeys)
+            selectedSnapshot.push_back(key);
+        keptKeys.reserve(selectedSnapshot.size() + 1u);
+        for(in u64 key : selectedSnapshot){
             if(key == 0u || keptSet.find(key) != keptSet.end())
                 continue;
             const auto found = state.m_displayIndexByKey.find(key);
-            if(found != state.m_displayIndexByKey.end() && source.rowEnabled(state.m_sortedOrder[cast<usize>(found.value())])){
-                keptKeys.push_back(key);
-                keptSet.insert(key);
+            if(found != state.m_displayIndexByKey.end()){
+                const b8 rowEnabled = source.rowEnabled(state.m_sortedOrder[cast<usize>(found.value())]);
+                if(state.m_inputGeneration != inputGeneration)
+                    return false;
+                if(rowEnabled){
+                    keptKeys.push_back(key);
+                    keptSet.insert(key);
+                }
             }
         }
         if(selected != 0u && keptSet.find(selected) == keptSet.end()){
             const auto foundSel = state.m_displayIndexByKey.find(selected);
-            if(foundSel != state.m_displayIndexByKey.end() && source.rowEnabled(state.m_sortedOrder[cast<usize>(foundSel.value())])){
-                keptKeys.push_back(selected);
-                keptSet.insert(selected);
+            if(foundSel != state.m_displayIndexByKey.end()){
+                const b8 rowEnabled = source.rowEnabled(state.m_sortedOrder[cast<usize>(foundSel.value())]);
+                if(state.m_inputGeneration != inputGeneration)
+                    return false;
+                if(rowEnabled){
+                    keptKeys.push_back(selected);
+                    keptSet.insert(selected);
+                }
             }
         }
         if(keptSet.find(selected) == keptSet.end()){
@@ -505,13 +519,23 @@ b8 ReconcileTableStateValidated(mut TableState state, in Span<TableColumn> colum
         }
         if(cursor != 0u){
             const auto foundCur = state.m_displayIndexByKey.find(cursor);
-            if(foundCur != state.m_displayIndexByKey.end() && source.rowEnabled(state.m_sortedOrder[cast<usize>(foundCur.value())]))
-                cursorPresent = true;
+            if(foundCur != state.m_displayIndexByKey.end()){
+                const b8 rowEnabled = source.rowEnabled(state.m_sortedOrder[cast<usize>(foundCur.value())]);
+                if(state.m_inputGeneration != inputGeneration)
+                    return false;
+                if(rowEnabled)
+                    cursorPresent = true;
+            }
         }
         if(anchor != 0u){
             const auto foundAnch = state.m_displayIndexByKey.find(anchor);
-            if(foundAnch != state.m_displayIndexByKey.end() && source.rowEnabled(state.m_sortedOrder[cast<usize>(foundAnch.value())]))
-                anchorPresent = true;
+            if(foundAnch != state.m_displayIndexByKey.end()){
+                const b8 rowEnabled = source.rowEnabled(state.m_sortedOrder[cast<usize>(foundAnch.value())]);
+                if(state.m_inputGeneration != inputGeneration)
+                    return false;
+                if(rowEnabled)
+                    anchorPresent = true;
+            }
         }
         if(!MatchesTableSource(source, generation, revision) || state.m_inputGeneration != inputGeneration)
             return false;

@@ -682,11 +682,11 @@ b8 CheckScenePhysicsEntityName(
     if(sceneEntityNames.find(targetName.hash()) != sceneEntityNames.end())
         return true;
     error(
-        "Physics scene validation '{}': component '{}' field '{}' references unknown entity '{}'",
-        scenePath.resolvedText(),
-        componentPath.resolvedText(),
-        fieldName,
-        targetName.resolvedText()
+        "Physics scene validation '{}': component '{}' field '{}' references unknown entity '{}'"
+        , scenePath.resolvedText()
+        , componentPath.resolvedText()
+        , fieldName
+        , targetName.resolvedText()
     );
     return false;
 }

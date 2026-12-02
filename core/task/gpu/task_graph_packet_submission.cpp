@@ -245,7 +245,7 @@ void GpuTaskGraph::completePacketSubmissionAcceptanceBatch(const GpuCompiledGrap
     for(usize packetIndex = 0u; packetIndex < packets.size(); ++packetIndex){
         const GpuSubmissionPacketId packet = packets[packetIndex];
         GpuPacketSubmissionLease* const leasePtr = leases[packetIndex];
-        (void)validateSubmittingPacketLeaseWithinLock(
+        const GpuCompiledPacketView packetView = validateSubmittingPacketLeaseWithinLock(
             compiledGraph,
             planAccess,
             packet,
@@ -255,6 +255,7 @@ void GpuTaskGraph::completePacketSubmissionAcceptanceBatch(const GpuCompiledGrap
             "native-accepted completion must retain its exact graph submission lease",
             "native-accepted task must retain its exact accepting claim"
         );
+        FOUNDATION_FATAL_ASSERT_MSG(packetView.valid(), "native-accepted completion must retain its compiled task range");
         markPacketAcceptedWithinLock(planAccess, packet, *leasePtr);
     }
 }

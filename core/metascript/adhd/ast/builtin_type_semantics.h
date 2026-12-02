@@ -40,23 +40,25 @@ namespace SpecialBuiltinTypeKind{
     };
 };
 
-enum class GpuHandleKind : u8{
-    None,
-    Span,
-    Buffer,
-    Constant,
-    Texture2D,
-    RWTexture2D,
-    Texture3D,
-    RWTexture3D,
-    Sampler,
-    Texture2DArray,
-    RWTexture2DArray,
-    TextureCube,
-    SamplerComparison,
-    RawBuffer,
-    RWRawBuffer,
-    AccelStruct,
+namespace GpuHandleKind{
+    enum Enum : u8{
+        None,
+        Span,
+        Buffer,
+        Constant,
+        Texture2D,
+        RWTexture2D,
+        Texture3D,
+        RWTexture3D,
+        Sampler,
+        Texture2DArray,
+        RWTexture2DArray,
+        TextureCube,
+        SamplerComparison,
+        RawBuffer,
+        RWRawBuffer,
+        AccelStruct,
+    };
 };
 
 struct SpecialBuiltinTypeInfo{
@@ -241,7 +243,7 @@ public:
     [[nodiscard]] static b8 IsReservedPrimitiveOrContainerTypeName(MStringView name)noexcept;
     [[nodiscard]] static b8 IsBuiltinTypeName(MStringView name)noexcept;
 
-    [[nodiscard]] static constexpr GpuHandleKind ClassifyGpuHandleType(const MStringView baseName)noexcept{
+    [[nodiscard]] static constexpr GpuHandleKind::Enum ClassifyGpuHandleType(const MStringView baseName)noexcept{
         if(baseName == "GpuSpan") return GpuHandleKind::Span;
         if(baseName == "GpuBuffer") return GpuHandleKind::Buffer;
         if(baseName == "GpuConstant") return GpuHandleKind::Constant;
@@ -264,7 +266,7 @@ public:
         return ClassifyGpuHandleType(baseName) != GpuHandleKind::None;
     }
 
-    [[nodiscard]] static constexpr b8 IsGpuWritableHandleKind(const GpuHandleKind kind)noexcept{
+    [[nodiscard]] static constexpr b8 IsGpuWritableHandleKind(const GpuHandleKind::Enum kind)noexcept{
         return kind == GpuHandleKind::Span
             || kind == GpuHandleKind::Buffer
             || kind == GpuHandleKind::RWTexture2D
@@ -273,7 +275,7 @@ public:
             || kind == GpuHandleKind::RWRawBuffer;
     }
 
-    [[nodiscard]] static constexpr b8 IsGpuIndexableHandleKind(const GpuHandleKind kind)noexcept{
+    [[nodiscard]] static constexpr b8 IsGpuIndexableHandleKind(const GpuHandleKind::Enum kind)noexcept{
         return kind == GpuHandleKind::Span
             || kind == GpuHandleKind::Buffer
             || kind == GpuHandleKind::RWTexture2D
@@ -281,7 +283,7 @@ public:
             || kind == GpuHandleKind::RWTexture2DArray;
     }
 
-    [[nodiscard]] static constexpr b8 IsGpuTemplatedHandleKind(const GpuHandleKind kind)noexcept{
+    [[nodiscard]] static constexpr b8 IsGpuTemplatedHandleKind(const GpuHandleKind::Enum kind)noexcept{
         return kind == GpuHandleKind::Span
             || kind == GpuHandleKind::Buffer
             || kind == GpuHandleKind::Constant
@@ -294,7 +296,7 @@ public:
             || kind == GpuHandleKind::TextureCube;
     }
 
-    [[nodiscard]] static constexpr b8 IsGpuHandleCpuBufferCompatible(const GpuHandleKind kind)noexcept{
+    [[nodiscard]] static constexpr b8 IsGpuHandleCpuBufferCompatible(const GpuHandleKind::Enum kind)noexcept{
         return kind == GpuHandleKind::Span
             || kind == GpuHandleKind::Buffer
             || kind == GpuHandleKind::RawBuffer

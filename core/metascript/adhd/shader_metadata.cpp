@@ -644,7 +644,6 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
     };
 
     const auto scanBalancedBracesForGpuFor = [&](const MStringView ownerClass, const MStringView callableName, MVector<PendingGpuForEntry>& dst){
-        // Assumes opening '{' has already been consumed; depth starts at 1.
         u32 depth = 1u;
         while(depth > 0u && !cursor.check(TokenType::EndOfFile)){
             if(cursor.check(TokenType::LeftBrace)){
@@ -965,7 +964,6 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                 cookAttrs.stage = "compute";
         }
 
-        // Scan top-level callable signature or statement up to ';' or '{'
         MStringView ownerClassName;
         MStringView callableName;
         MStringView prevIdent;
@@ -1365,3 +1363,4 @@ NWB_ADHD_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

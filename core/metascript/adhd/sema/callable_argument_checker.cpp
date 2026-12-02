@@ -2,16 +2,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <core/metascript/adhd/ast/builtin_type_semantics.h>
-#include "type_layout_analyzer.h"
-
 #include "callable_argument_checker.h"
+
 #include "borrow_lifetime_analyzer.h"
 #include "concrete_type_analyzer.h"
 #include "const_eval.h"
 #include "lambda_capture_analyzer.h"
 #include "type_comparator.h"
+#include "type_layout_analyzer.h"
 #include "type_resolver.h"
+
+#include <core/metascript/adhd/ast/builtin_type_semantics.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -636,6 +636,8 @@ void VerifyAssetsGraphics_CsgRegistryRejectsQuotedIncludeControlBytesWithoutRepl
 }
 
 void VerifyAssetsGraphics_CsgShapeCookRejectsGeneratedModuleIncludeCollisions(){
+    SavedNameCallbacks previousCallbacks;
+    InstallRuntimeRegistry();
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
@@ -654,7 +656,7 @@ void VerifyAssetsGraphics_CsgShapeCookRejectsGeneratedModuleIncludeCollisions(){
 
     TestValueSlot<CsgShapeCookEntryVector> reservedEntriesStorage;
     mut CsgShapeCookEntryVector reservedEntries = reservedEntriesStorage.constructIn(testArena);
-    AddCsgShapeCookEntry(Name(s_AssetCaseProjectCsgFirstShape), Name("project/shapes"), testArena, reservedEntries);
+    AddCsgShapeCookEntry(Name(s_AssetCaseProjectCsgFirstShape), Name(StringView("project/shapes")), testArena, reservedEntries);
     const b8 reservedEmitted = EmitTestCsgShapeModules(JoinGraphicsPath(root, "reserved_cache"), "tests", reservedEntries, scratch).has_value();
     EXPECT_FALSE(reservedEmitted);
     EXPECT_TRUE(SawCapturedError(logger, "project_shapes.adhd"));

@@ -8,6 +8,47 @@
 
 #include <global/filesystem.h>
 #include <global/filesystem/staged_file_writer.h>
+#include <global/thread.h>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+namespace __hidden_output_transaction{
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+inline constexpr u32 s_MaxRenameAttempts = 16u;
+
+[[nodiscard]] b8 IsTransientRenameError(const ErrorCode& error)noexcept{
+#if defined(FOUNDATION_PLATFORM_WINDOWS)
+    return error.category() == SystemCategory()
+        && (error.value() == ERROR_SHARING_VIOLATION || error.value() == ERROR_LOCK_VIOLATION || error.value() == ERROR_ACCESS_DENIED);
+#else
+    (void)error;
+    return false;
+#endif
+}
+
+template<typename FromArenaT, typename ToArenaT>
+[[nodiscard]] Expected<void, ErrorCode> RenamePathWithRetry(const Path<FromArenaT>& from, const Path<ToArenaT>& to)noexcept{
+    Expected<void, ErrorCode> result = RenamePath(from, to);
+    for(u32 attempt = 1u; !result && attempt < s_MaxRenameAttempts; ++attempt){
+        if(!IsTransientRenameError(result.error()))
+            break;
+        SleepMS(1u);
+        result = RenamePath(from, to);
+    }
+    return result;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -103,7 +144,7 @@ b8 AdhdOutputTransaction::publish(){
             rollbackOutputs();
             return false;
         }
-        const auto backedUp = RenamePath(entry.path, *reservedBackup);
+        const auto backedUp = __hidden_output_transaction::RenamePathWithRetry(entry.path, *reservedBackup);
         if(!backedUp){
             const auto removedBackup = RemoveFile(*reservedBackup);
             if(!removedBackup)
@@ -119,7 +160,7 @@ b8 AdhdOutputTransaction::publish(){
     for(usize k = 0u; k < totalOutputs; ++k){
         if(m_unchanged[k])
             continue;
-        const auto finalized = RenamePath(m_stagedPaths[k], m_outputs[k].path);
+        const auto finalized = __hidden_output_transaction::RenamePathWithRetry(m_stagedPaths[k], m_outputs[k].path);
         if(!finalized){
             logOutputWriteFailure(k);
             rollbackOutputs();
@@ -176,7 +217,7 @@ void AdhdOutputTransaction::rollbackOutputs()noexcept{
                 NWB_LOGGER_WARNING(FOUNDATION_TEXT("AdhdCompiler: rollback failed removing '{}'"), PathToString<tchar>(entry.path));
         }
         if(m_hasBackup[k]){
-            const auto restored = RenamePath(m_backupPaths[k], entry.path);
+            const auto restored = __hidden_output_transaction::RenamePathWithRetry(m_backupPaths[k], entry.path);
             if(!restored)
                 NWB_LOGGER_WARNING(FOUNDATION_TEXT("AdhdCompiler: rollback failed restoring '{}'"), PathToString<tchar>(entry.path));
         }
@@ -196,3 +237,4 @@ NWB_ADHD_COMPILER_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

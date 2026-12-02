@@ -338,7 +338,6 @@ public:
         }
         m_inFlight = &inFlight;
     }
-
     ~CrashTransportFlightGuard()noexcept{
         if(!m_inFlight)
             return;

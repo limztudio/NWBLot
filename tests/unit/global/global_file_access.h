@@ -70,7 +70,8 @@ template<typename P>
 #if !defined(FOUNDATION_PLATFORM_WINDOWS)
     return ::symlink(target, path.c_str());
 #else
-    (void)target; (void)path;
+    static_cast<void>(target);
+    static_cast<void>(path);
     return -1;
 #endif
 }
@@ -87,7 +88,7 @@ struct ChildPoll{
     const pid_t result = ::waitpid(static_cast<pid_t>(child), &status, WNOHANG);
     return { static_cast<i32>(result), errno == ECHILD };
 #else
-    (void)child;
+    static_cast<void>(child);
     return {};
 #endif
 }
@@ -96,7 +97,7 @@ inline void RetireTestChild(i64 child){
 #if defined(FOUNDATION_PLATFORM_LINUX) && !defined(FOUNDATION_PLATFORM_ANDROID)
     ProcessExecutionDetail::KillAndReapProcess(static_cast<pid_t>(child));
 #else
-    (void)child;
+    static_cast<void>(child);
 #endif
 }
 

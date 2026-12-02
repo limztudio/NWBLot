@@ -202,7 +202,7 @@ void ScanKernelStmtSemantics(const Stmt& stmt, KernelSemanticUsage& out)noexcept
 }
 
 struct TypedGpuHandleEntry{
-    GpuHandleKind kind = GpuHandleKind::None;
+    GpuHandleKind::Enum kind = GpuHandleKind::None;
     MString suffix;
     const TypeRef* elemType = nullptr;
     b8 emitted = false;
@@ -239,7 +239,7 @@ void RecordGpuHandleTypeRef(
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(type);
     const TypeRef& effective = unwrapped ? *unwrapped : *type;
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
-    const GpuHandleKind hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(hk == GpuHandleKind::Span){
         out.usesSpan = true;
         if(fromClassField)
@@ -673,7 +673,7 @@ void EmitPushConstantField(
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(type);
     const TypeRef& effective = unwrapped ? *unwrapped : *type;
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
-    const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind == GpuHandleKind::Span){
         EmitCodegenIndent(out, indent);
         out.append("uint ");
@@ -726,7 +726,7 @@ void EmitPushConstantUnpackExpr(
     const TypeRef& effective = unwrapped ? *unwrapped : *type;
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
 
-    const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind == GpuHandleKind::Span && effective.templateArgs.size() == 1u && effective.templateArgs[0].type){
         EmitCodegenIndent(out, indent);
         typeEmitter.emitGpuHandleType(out, GpuHandleKind::Span, mode, effective.templateArgs[0].type, qualifyNamespace);
@@ -1319,7 +1319,6 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
     if(needDoubleInverse)
         __hidden_adhd_slang_decl_emitter::EmitSlangMatrixInverseHelper(out, "__ADHD_MATRIX_INVERSE_D_DEFINED", "__adhd_matrix_inverse_d", "double", "double4x4", "1.0");
 
-    // Emit self-contained imported GPU-reachable declarations grouped by cppNamespace
     MVector<MStringView> importedNamespaces(m_arena);
     const auto recordImportedNs = [&](const MStringView ns){
         if(!ContainsStringView(importedNamespaces, ns))
@@ -1890,7 +1889,7 @@ void SlangDeclEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipe
                     out.append(", ");
                 const ParamDecl& p = method->params[pi];
                 const MStringView pBase = p.type ? m_symbols.resolveBaseTypeName(p.type->name) : MStringView{};
-                const GpuHandleKind pHandleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(pBase);
+                const GpuHandleKind::Enum pHandleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(pBase);
                 if(pHandleKind != GpuHandleKind::None){
                     const TypeRef* elemType = (p.type && !p.type->templateArgs.empty()) ? p.type->templateArgs[0].type : nullptr;
                     out.append(p.mode == ParamPassingMode::Mut ? "inout " : "in ");
@@ -2044,3 +2043,4 @@ NWB_ADHD_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -2,20 +2,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <core/metascript/adhd/ast/contract_semantics.h>
-#include <core/metascript/adhd/ast/keyword_semantics.h>
-
-#include <core/metascript/adhd/ast/builtin_type_semantics.h>
-
 #include "type_checker.h"
-#include "constructor_argument_checker.h"
 
 #include "asset_type_analyzer.h"
 #include "borrow_lifetime_analyzer.h"
 #include "callable_declaration_linker.h"
+#include "constructor_argument_checker.h"
 #include "exception_spec_analyzer.h"
 #include "gpu_partition_analyzer.h"
 #include "type_layout_analyzer.h"
+
+#include <core/metascript/adhd/ast/builtin_type_semantics.h>
+#include <core/metascript/adhd/ast/contract_semantics.h>
+#include <core/metascript/adhd/ast/keyword_semantics.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -7,13 +7,12 @@
 
 #include "global.h"
 
-#include <global/simd/vector_arithmetic.h>
-#include <global/simd/vector_rounding.h>
-
-#include <global/filesystem/executable_paths.h>
 #include <global/binary.h>
+#include <global/filesystem/executable_paths.h>
 #include <global/filesystem/operations.h>
 #include <global/process.h>
+#include <global/simd/vector_arithmetic.h>
+#include <global/simd/vector_rounding.h>
 #include <global/thread.h>
 
 

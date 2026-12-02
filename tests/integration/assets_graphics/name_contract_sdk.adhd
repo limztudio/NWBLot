@@ -30,7 +30,7 @@ extern b8 AssetNameCastNoThrow<T>();
 extern usize CastAssetAddress<T>(in T value);
 [cpp_header("<tests/integration/assets_graphics/name_contract_sdk.h>"), cpp_name("::NWB::Tests::AssetNameAbi::CastNull")]
 extern usize CastNullAssetAddress<T>();
-[cpp_header("<tests/integration/assets_graphics/name_contract_sdk.h>"), cpp_name("::std::is_nothrow_default_constructible")]
+[cpp_header("<global/type_borrow.h>"), cpp_name("::IsNothrowDefaultConstructible")]
 extern b8 DefaultNameConstructor<T>();
 [cpp_header("<tests/integration/assets_graphics/name_contract_sdk.h>"), cpp_name("::NWB::Tests::AssetNameAbi::StorageNameConstructor")]
 extern b8 StorageNameConstructor<T, Arena>();

@@ -542,6 +542,29 @@ void VerifyGlobal_WindowsProcessInputsSupportBoundedViews(){
     EXPECT_TRUE(removedRoot);
 }
 
+void VerifyGlobal_WindowsRedirectedProcessTerminatesStalledAndStdinChildren(){
+    auto executableResult = ReadEnvironmentVariable("ComSpec");
+    ASSERT_TRUE(executableResult.has_value());
+    ASSERT_TRUE(executableResult.value().has_value());
+    const String executableText = executableResult.value().value();
+
+    const Path root("global_test_artifacts/redirected_timeout_and_stdin");
+    ASSERT_TRUE(EnsureEmptyDirectory(root).has_value());
+    const String stdinOutputText = PathToString(root / "stdin.txt");
+    const Array<StringView, 3u> stdinArgs = Array<StringView, 3u>(StringView(executableText), "/c", "set /p nwb_line=");
+    const Expected<i32, ProcessExecutionFailure> stdinResult = RunProcessRedirectedToFile(stdinArgs, StringView(stdinOutputText), 2000u);
+    ASSERT_TRUE(stdinResult.has_value());
+
+    const String timeoutOutputText = PathToString(root / "timeout.txt");
+    const Array<StringView, 3u> timeoutArgs = Array<StringView, 3u>(StringView(executableText), "/c", "ping -n 6 127.0.0.1");
+    const Expected<i32, ProcessExecutionFailure> timeoutResult = RunProcessRedirectedToFile(timeoutArgs, StringView(timeoutOutputText), 100u);
+    EXPECT_FALSE(timeoutResult.has_value());
+    if(!timeoutResult.has_value())
+        EXPECT_EQ(timeoutResult.error(), ProcessExecutionFailure::TimedOut);
+
+    EXPECT_TRUE(RemoveAllIfExists(root).has_value());
+}
+
 void VerifyGlobal_CaptureProcessOutputAdmitsEmptySuccessAndPreservesExitFailure(){
     const StringView binSh = s_GlobalProcessBinSh;
     const StringView cFlag = s_GlobalProcessCFlag;
@@ -847,6 +870,7 @@ registration GlobalPosixCase(Global, CaptureProcessOutputTimesOutWithContinuousO
 registration GlobalPosixCase(Global, RedirectedNonzeroExitAndInvalidArgumentsPreserveCapturedStreams, VerifyGlobal_RedirectedNonzeroExitAndInvalidArgumentsPreserveCapturedStreams);
 registration GlobalLinuxCase(Global, RecursiveDirectoryIteratorDoesNotFollowDirectorySymlinks, VerifyGlobal_RecursiveDirectoryIteratorDoesNotFollowDirectorySymlinks);
 registration GlobalWindowsCase(Global, WindowsProcessInputsSupportBoundedViews, VerifyGlobal_WindowsProcessInputsSupportBoundedViews);
+registration GlobalWindowsCase(Global, WindowsRedirectedProcessTerminatesStalledAndStdinChildren, VerifyGlobal_WindowsRedirectedProcessTerminatesStalledAndStdinChildren);
 registration GlobalWindowsCase(Global, SharedLibraryAcceptsBoundedNamesAndRejectsInvalidSymbols, VerifyGlobal_SharedLibraryAcceptsBoundedNamesAndRejectsInvalidSymbols);
 
 

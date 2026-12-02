@@ -58,11 +58,11 @@ extern const usize s_NameBufferCount;
 extern usize HashExtensionKey(in Name key);
 
 
-[cpp_header("<type_traits>"), cpp_name("::std::is_copy_constructible")]
+[cpp_header("<global/type_borrow.h>"), cpp_name("::IsCopyConstructible")]
 extern b8 TestIsCopyConstructible<T>();
-[cpp_header("<type_traits>"), cpp_name("::std::is_nothrow_move_constructible")]
+[cpp_header("<global/type_borrow.h>"), cpp_name("::IsNothrowMoveConstructible")]
 extern b8 TestIsNothrowMoveConstructible<T>();
-[cpp_header("<type_traits>"), cpp_name("::std::is_nothrow_destructible")]
+[cpp_header("<global/type_borrow.h>"), cpp_name("::IsNothrowDestructible")]
 extern b8 TestIsNothrowDestructible<T>();
 
 

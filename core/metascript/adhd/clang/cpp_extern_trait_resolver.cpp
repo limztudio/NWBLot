@@ -8,6 +8,7 @@
 #include "../ast/keyword_semantics.h"
 
 #include <core/metascript/arena_names.h>
+
 #include <global/algorithm.h>
 #include <global/hash_utils.h>
 #include <global/sync.h>
@@ -288,6 +289,7 @@ struct TraitResolutionMemoryCache{
     out.append(leaf.data(), leaf.size());
     return out;
 }
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -615,7 +617,8 @@ void PopulateCallableParams(MetaArena& arena, const CXCursor cursor, const b8 is
         if(canonType.kind == CXType_LValueReference){
             const CXType pointeeCanon = ::clang_getPointeeType(canonType);
             const CXType rawPointee = (rawType.kind == CXType_LValueReference) ? ::clang_getPointeeType(rawType) : pointeeCanon;
-            if(::clang_isConstQualifiedType(pointeeCanon) != 0u
+            if(
+                ::clang_isConstQualifiedType(pointeeCanon) != 0u
                 && (rawPointee.kind == CXType_ConstantArray || rawPointee.kind == CXType_DependentSizedArray
                     || pointeeCanon.kind == CXType_ConstantArray || pointeeCanon.kind == CXType_DependentSizedArray)
             ){
@@ -3273,6 +3276,7 @@ void RunClangTraitProbe(
 }
 
 };
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

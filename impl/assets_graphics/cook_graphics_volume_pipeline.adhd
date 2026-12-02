@@ -220,7 +220,12 @@ b8 ReadOrCompileShaderVariant(in PreparedShaderEntry prepared, in StringView var
 
 b8 GraphicsVolumeWriter::appendVariant(in PreparedShaderEntry prepared, in Name shader, in Name stage, in ShaderDefineCombo defines, in u64 fingerprint, mut CookVolumeWriteContext context){
     in ShaderCookEntry entry = prepared.entry;
-    const String variant = BuildCanonicalShaderVariantName(defines);
+    const Expected<String> canonicalVariant = BuildCanonicalShaderVariantName(defines);
+    if(!canonicalVariant.has_value()){
+        error("Shader cook failed to build variant name for '{}' stage '{}'", entry.name, entry.archiveStage);
+        return false;
+    }
+    in String variant = canonicalVariant.value();
     const u64 sourceChecksum = ComputeShaderSourceChecksum(entry, variant, prepared.dependencyChecksum, fingerprint);
     String hex;
     AppendHexU64(sourceChecksum, hex);

@@ -141,11 +141,16 @@ template<class To, class From>
 inline constexpr b8 IsAssignable_V = std::is_assignable_v<To, From>;
 
 template<class T>
+using IsMoveAssignable = std::is_move_assignable<T>;
+
+template<class T>
 inline constexpr b8 IsDefaultConstructible_V = std::is_default_constructible_v<T>;
 
 template<class T, class... Args>
 inline constexpr b8 IsConstructible_V = std::is_constructible_v<T, Args...>;
 
+template<class T>
+using IsCopyConstructible = std::is_copy_constructible<T>;
 template<class T>
 inline constexpr b8 IsCopyConstructible_V = std::is_copy_constructible_v<T>;
 
@@ -156,6 +161,8 @@ template<class T>
 inline constexpr b8 IsTriviallyMoveConstructible_V = std::is_trivially_move_constructible_v<T>;
 
 template<class T>
+using IsNothrowDefaultConstructible = std::is_nothrow_default_constructible<T>;
+template<class T>
 inline constexpr b8 IsNothrowDefaultConstructible_V = std::is_nothrow_default_constructible_v<T>;
 
 template<class T>
@@ -165,8 +172,12 @@ template<class T, class... Args>
 inline constexpr b8 IsNothrowConstructible_V = std::is_nothrow_constructible_v<T, Args...>;
 
 template<class T>
+using IsNothrowMoveConstructible = std::is_nothrow_move_constructible<T>;
+template<class T>
 inline constexpr b8 IsNothrowMoveConstructible_V = std::is_nothrow_move_constructible_v<T>;
 
+template<class T>
+using IsNothrowDestructible = std::is_nothrow_destructible<T>;
 template<class T>
 inline constexpr b8 IsNothrowDestructible_V = std::is_nothrow_destructible_v<T>;
 

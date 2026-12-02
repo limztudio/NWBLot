@@ -17,7 +17,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<type_traits>"), cpp_name("::std::is_move_assignable")]
+[cpp_header("<global/type_borrow.h>"), cpp_name("::IsMoveAssignable")]
 extern b8 ImageFixtureMoveAssignable<T>();
 
 type GpuTextureImageValidationFixture = PaintImageFixture;

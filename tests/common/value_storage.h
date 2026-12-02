@@ -8,9 +8,8 @@
 #include <engine_namespace.h>
 
 #include <core/alloc/adhd_arena.h>
-
-
 #include <core/alloc/general.h>
+
 #include <global/binary.h>
 #include <global/optional.h>
 #include <global/type_properties.h>

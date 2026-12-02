@@ -7,7 +7,6 @@
 #include <core/graphics/rhi/queue_sharing.h>
 
 #include <global/atomic.h>
-
 #include <global/atomic_identity.h>
 
 

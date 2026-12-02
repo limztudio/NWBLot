@@ -207,6 +207,8 @@ Expected<CsgReceiverRangeGpuData> AppendCsgReceiverClipDataImpl(
         if(data.cutters.size() >= cast<usize>(u32.max))
             return false;
         assert(parameters.size() == cast<usize>(parameterByteSize));
+        if(parameters.size() != cast<usize>(parameterByteSize))
+            return false;
         assert(parameters.empty() || HasSpanStorage<u8>(parameters));
         const CsgCutterGpuData gpu = BuildCsgReceiverCutterGpuDataAndExpandWorkRegion(shapeTypeId, worldToShape, parameters, workValid, workMin, workMax, viewReady, worldToClipRef, frameWidth, frameHeight, receiverRegion);
         data.cutters.push_back(gpu);

@@ -104,16 +104,22 @@ Expected<Path> CsgShapeModuleWriter::emit(in Path cacheDirectory, in StringView 
         CanonicalizeTextInPlace(path);
         if(path == canonicalProjectShapesPath){
             error(
-                "CSG shape include generation: module '{}' collides with reserved aggregate include '{}'",
-                module.shaderModule.resolvedText(),
-                projectShapesInclude
+                "CSG shape include generation: module '{}' collides with reserved aggregate include '{}'"
+                , module.shaderModule.resolvedText()
+                , projectShapesInclude
             );
             return MakeUnexpected(Failure());
         }
         const auto owner = owners.try_emplace(path, module.shaderModule);
         if(!ValidateSharedCsgGeneratedIncludeOwner(owner.second, owner.first.value(), module.shaderModule, moduleInclude.value()))
             return MakeUnexpected(Failure());
-        moduleIncludes.try_emplace(module.shaderModule.hash(), moduleInclude.value());
+        if(!moduleIncludes.try_emplace(module.shaderModule.hash(), moduleInclude.value()).second){
+            error(
+                "CSG shape include generation: duplicate shader module hash for '{}'"
+                , module.shaderModule.resolvedText()
+            );
+            return MakeUnexpected(Failure());
+        }
     }
     capacity = Max(capacity, projectShapesBytes);
     if(!PrepareGeneratedIncludeRoot(root, s_CsgShapeIncludeGenerationLabel))

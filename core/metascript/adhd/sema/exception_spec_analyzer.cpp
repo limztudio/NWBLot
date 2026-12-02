@@ -302,18 +302,16 @@ struct ExceptionSpecAnalyzer::UnwindGraph final{
         return id;
     }
 
-    [[nodiscard]] u32 registerMethod(MethodDecl* const decl, const b8 allowUnwind){
+    void registerMethod(MethodDecl* const decl, const b8 allowUnwind){
         const u32 id = allocNode(decl->allowsCppUnwind, allowUnwind);
         methodNodes.emplace(decl, id);
         if(allowUnwind)
             modifiableMethods.push_back(MethodNodeRef{ id, decl });
-        return id;
     }
 
-    [[nodiscard]] u32 registerClassDefaultCtor(const ClassDecl* const cls){
+    void registerClassDefaultCtor(const ClassDecl* const cls){
         const u32 id = allocNode(false, true);
         classDefaultCtorNodes.emplace(cls, id);
-        return id;
     }
 
     [[nodiscard]] u32 findMethodNode(const MethodDecl* const decl)const noexcept{
@@ -1232,9 +1230,9 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
             else
                 m->allowsCppUnwind = false;
 
-            (void)graph.registerMethod(m, __hidden_adhd_exception_spec_analyzer::CanClassHaveBodyUnwind(*m));
+            graph.registerMethod(m, __hidden_adhd_exception_spec_analyzer::CanClassHaveBodyUnwind(*m));
         }
-        (void)graph.registerClassDefaultCtor(cls);
+        graph.registerClassDefaultCtor(cls);
     }
 
     for(MethodDecl* fn : unit.freeFunctions){
@@ -1243,11 +1241,11 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
         fn->synthesizedNoexceptClauses.clear();
         if(__hidden_adhd_exception_spec_analyzer::IsEligibleGenericNoexceptFreeFunction(*fn)){
             fn->allowsCppUnwind = true;
-            (void)graph.registerMethod(fn, false);
+            graph.registerMethod(fn, false);
             continue;
         }
         fn->allowsCppUnwind = !fn->hasBody || fn->declaredBodylessInImport;
-        (void)graph.registerMethod(fn, __hidden_adhd_exception_spec_analyzer::CanFreeFunctionHaveBodyUnwind(*fn));
+        graph.registerMethod(fn, __hidden_adhd_exception_spec_analyzer::CanFreeFunctionHaveBodyUnwind(*fn));
     }
 
     for(ClassDecl* cls : nonExternClasses){

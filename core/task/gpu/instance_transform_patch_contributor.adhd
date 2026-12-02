@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/task/gpu/instance_transform_patch_contributor.h>"), cpp_name("::NWB::Core::GpuTaskGraphInstanceTransformPatchLayout")]
+[cpp_header("<core/task/gpu/instance_transform_patch_contributor.h>"), cpp_name("::NWB::Core::GpuTaskGraphInstanceTransformPatchLayout::Enum")]
 extern enum GpuTaskGraphInstanceTransformPatchLayout : u32{
     InstanceTrs,
     Affine3x4ObjectToWorld,

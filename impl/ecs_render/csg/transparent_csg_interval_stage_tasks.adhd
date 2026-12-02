@@ -342,33 +342,75 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
                 warning("RendererSystem: could not retain immutable transparent CSG interval upload data");
                 return MakeUnexpected(Failure());
             }
-            if(!AppendImmutableBufferUpload(this.m_graph, instances.value(), inputs.resources.materialInstances,
-                s_RenderNameRenderAvboitTransparentCsgMaterialInstancesUpload, "Transparent CSG Material Instances Upload", result.uploadTask, false)){
+            if(!AppendImmutableBufferUpload(
+                this.m_graph,
+                instances.value(),
+                inputs.resources.materialInstances,
+                s_RenderNameRenderAvboitTransparentCsgMaterialInstancesUpload,
+                "Transparent CSG Material Instances Upload",
+                result.uploadTask,
+                false
+            )){
                 warning("RendererSystem: could not declare transparent CSG material instance upload");
                 return MakeUnexpected(Failure());
             }
-            if(!AppendImmutableBufferUpload(this.m_graph, material.value(), inputs.resources.materialTyped,
-                s_RenderNameRenderAvboitTransparentCsgMaterialTypedUpload, "Transparent CSG Material Typed Upload", result.uploadTask, true)){
+            if(!AppendImmutableBufferUpload(
+                this.m_graph,
+                material.value(),
+                inputs.resources.materialTyped,
+                s_RenderNameRenderAvboitTransparentCsgMaterialTypedUpload,
+                "Transparent CSG Material Typed Upload",
+                result.uploadTask,
+                true
+            )){
                 warning("RendererSystem: could not declare transparent CSG material typed upload");
                 return MakeUnexpected(Failure());
             }
-            if(!AppendImmutableBufferUpload(this.m_graph, receivers.value(), inputs.resources.csgReceiverRanges,
-                s_RenderNameRenderAvboitTransparentCsgReceiverRangesUpload, "Transparent CSG Receiver Ranges Upload", result.uploadTask, true)){
+            if(!AppendImmutableBufferUpload(
+                this.m_graph,
+                receivers.value(),
+                inputs.resources.csgReceiverRanges,
+                s_RenderNameRenderAvboitTransparentCsgReceiverRangesUpload,
+                "Transparent CSG Receiver Ranges Upload",
+                result.uploadTask,
+                true
+            )){
                 warning("RendererSystem: could not declare transparent CSG receiver-range upload");
                 return MakeUnexpected(Failure());
             }
-            if(!AppendImmutableBufferUpload(this.m_graph, cutters.value(), inputs.resources.csgCutters,
-                s_RenderNameRenderAvboitTransparentCsgCuttersUpload, "Transparent CSG Cutters Upload", result.uploadTask, true)){
+            if(!AppendImmutableBufferUpload(
+                this.m_graph,
+                cutters.value(),
+                inputs.resources.csgCutters,
+                s_RenderNameRenderAvboitTransparentCsgCuttersUpload,
+                "Transparent CSG Cutters Upload",
+                result.uploadTask,
+                true
+            )){
                 warning("RendererSystem: could not declare transparent CSG cutter upload");
                 return MakeUnexpected(Failure());
             }
-            if(!AppendImmutableBufferUpload(this.m_graph, slots.value(), inputs.resources.csgClipContextSlots,
-                s_RenderNameRenderAvboitTransparentCsgClipContextSlotsUpload, "Transparent CSG Clip Context Slots Upload", result.uploadTask, true)){
+            if(!AppendImmutableBufferUpload(
+                this.m_graph,
+                slots.value(),
+                inputs.resources.csgClipContextSlots,
+                s_RenderNameRenderAvboitTransparentCsgClipContextSlotsUpload,
+                "Transparent CSG Clip Context Slots Upload",
+                result.uploadTask,
+                true
+            )){
                 warning("RendererSystem: could not declare transparent CSG clip-context upload");
                 return MakeUnexpected(Failure());
             }
-            if(!AppendImmutableBufferUpload(this.m_graph, interval.value(), inputs.resources.csgIntervalSampleState,
-                s_RenderNameRenderAvboitTransparentCsgIntervalSampleStateUpload, "Transparent CSG Interval State Upload", result.uploadTask, true)){
+            if(!AppendImmutableBufferUpload(
+                this.m_graph,
+                interval.value(),
+                inputs.resources.csgIntervalSampleState,
+                s_RenderNameRenderAvboitTransparentCsgIntervalSampleStateUpload,
+                "Transparent CSG Interval State Upload",
+                result.uploadTask,
+                true
+            )){
                 warning("RendererSystem: could not declare transparent CSG interval-state upload");
                 return MakeUnexpected(Failure());
             }

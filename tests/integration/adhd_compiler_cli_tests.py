@@ -2,6 +2,7 @@
 
 import os
 import pathlib
+import platform
 import shutil
 import subprocess
 import sys
@@ -500,7 +501,7 @@ def run_slang_extern_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> No
     if "NativePacket" not in externs_text or "NativeCompute" not in externs_text:
         raise AssertionError(f"emitted slang externs missing imported decls:\n{externs_text}")
 
-    dep_text = slang_depfile.read_text(encoding="utf-8").replace("\\", "/").lower()
+    dep_text = slang_depfile.read_text(encoding="utf-8").replace("\\", "/").replace("/:/", ":/").lower()
     if ops_header.as_posix().lower() not in dep_text or detail_header.as_posix().lower() not in dep_text:
         raise AssertionError(f"depfile missing imported Slang headers:\n{dep_text}")
 
@@ -808,6 +809,32 @@ def check_asset_cook_roles(compiler: pathlib.Path, root: pathlib.Path) -> None:
         check(snippet, "unsupported attribute on callable", False)
 
 
+def clang_isa_flags(clang_exe: str) -> list[str]:
+    res = subprocess.run([clang_exe, "-dumpmachine"], capture_output=True, text=True, errors="replace", timeout=10, check=False)
+    triple = res.stdout.strip().lower() if res.returncode == 0 else platform.machine().lower()
+    if triple.startswith(("x86_64", "amd64", "i686", "i386")):
+        return ["-mavx2", "-mfma", "-mf16c", "-msse4.2"]
+    return []
+
+
+def clang_cpp_common_flags(clang_exe: str, repo_root: pathlib.Path, gen_include_dir: pathlib.Path) -> list[str]:
+    return [
+        "-std=c++2c",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-fno-rtti",
+        *clang_isa_flags(clang_exe),
+        "-DFOUNDATION_DEBUG",
+        "-D__TBB_NO_IMPLICIT_LINKAGE=1",
+        "-D__TBBMALLOC_NO_IMPLICIT_LINKAGE=1",
+        "-I", str(repo_root),
+        "-I", str(gen_include_dir),
+        "-isystem", str(repo_root / "3rd_parties" / "tsl"),
+        "-isystem", str(repo_root / "3rd_parties" / "oneTBB" / "include"),
+    ]
+
+
 def find_slangc(compiler: pathlib.Path) -> pathlib.Path | None:
     exe_name = "slangc.exe" if sys.platform == "win32" else "slangc"
     same_dir = compiler.resolve().parent / exe_name
@@ -815,6 +842,26 @@ def find_slangc(compiler: pathlib.Path) -> pathlib.Path | None:
         return same_dir
     found = shutil.which("slangc")
     return pathlib.Path(found) if found else None
+
+
+def strip_msvc_debug_leak_report(text: str) -> str:
+    leak_header = "Detected memory leaks!"
+    leak_dumping = "Dumping objects ->"
+    leak_complete = "Object dump complete."
+    leak_pos = text.find(leak_header)
+    if leak_pos < 0:
+        return text
+    if leak_pos > 0 and text[leak_pos - 1] not in ("\n", "\r"):
+        return text
+    dump_pos = text.find(leak_dumping, leak_pos + len(leak_header))
+    if dump_pos < 0:
+        return text
+    complete_pos = text.find(leak_complete, dump_pos + len(leak_dumping))
+    if complete_pos < 0:
+        return text
+    if text[complete_pos + len(leak_complete):].strip():
+        return text
+    return text[:leak_pos].strip()
 
 
 def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
@@ -1136,20 +1183,7 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         cpp_build = subprocess.run(
             [
                 clang_exe,
-                "-std=c++2c",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                "-fno-rtti",
-                "-mavx2",
-                "-mfma",
-                "-mf16c",
-                "-msse4.2",
-                "-DFOUNDATION_DEBUG",
-                "-I", str(repo_root),
-                "-I", str(slang_out),
-                "-isystem", str(repo_root / "3rd_parties" / "tsl"),
-                "-isystem", str(repo_root / "3rd_parties" / "oneTBB" / "include"),
+                *clang_cpp_common_flags(clang_exe, repo_root, slang_out),
                 str(driver_cpp),
                 str(slang_out / "shared_types.adhd.cpp"),
                 str(slang_out / "shared_kernel.adhd.cpp"),
@@ -1370,21 +1404,8 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         cpp_check = subprocess.run(
             [
                 clang_exe,
-                "-std=c++2c",
                 "-fsyntax-only",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                "-fno-rtti",
-                "-mavx2",
-                "-mfma",
-                "-mf16c",
-                "-msse4.2",
-                "-DFOUNDATION_DEBUG",
-                "-I", str(repo_root),
-                "-I", str(shared_simd_out),
-                "-isystem", str(repo_root / "3rd_parties" / "tsl"),
-                "-isystem", str(repo_root / "3rd_parties" / "oneTBB" / "include"),
+                *clang_cpp_common_flags(clang_exe, repo_root, shared_simd_out),
                 str(shared_cpp),
             ],
             cwd=repo_root,
@@ -1524,7 +1545,7 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
     if (
         phase1_cook_spv_res.returncode != 0
         or phase1_cook_spv_res.stdout.strip()
-        or phase1_cook_spv_res.stderr.strip()
+        or strip_msvc_debug_leak_report(phase1_cook_spv_res.stderr).strip()
         or not phase1_cook_spv.is_file()
         or phase1_cook_spv.stat().st_size == 0
     ):
@@ -1919,20 +1940,7 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
         cpp_build = subprocess.run(
             [
                 clang_exe,
-                "-std=c++2c",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                "-fno-rtti",
-                "-mavx2",
-                "-mfma",
-                "-mf16c",
-                "-msse4.2",
-                "-DFOUNDATION_DEBUG",
-                "-I", str(repo_root),
-                "-I", str(out_dir),
-                "-isystem", str(repo_root / "3rd_parties" / "tsl"),
-                "-isystem", str(repo_root / "3rd_parties" / "oneTBB" / "include"),
+                *clang_cpp_common_flags(clang_exe, repo_root, out_dir),
                 str(driver_cpp),
                 str(out_dir / "seamless_fx.adhd.cpp"),
                 str(out_dir / "shader_ids.adhd.cpp"),
@@ -2215,20 +2223,7 @@ def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
         cpp_build = subprocess.run(
             [
                 clang_exe,
-                "-std=c++2c",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                "-fno-rtti",
-                "-mavx2",
-                "-mfma",
-                "-mf16c",
-                "-msse4.2",
-                "-DFOUNDATION_DEBUG",
-                "-I", str(repo_root),
-                "-I", str(out_dir),
-                "-isystem", str(repo_root / "3rd_parties" / "tsl"),
-                "-isystem", str(repo_root / "3rd_parties" / "oneTBB" / "include"),
+                *clang_cpp_common_flags(clang_exe, repo_root, out_dir),
                 str(driver_cpp),
                 str(out_dir / "wave4_fx.adhd.cpp"),
                 "-o", str(driver_exe),

@@ -87,7 +87,7 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<const ScopedVarI
                 ok = false;
             }
             {
-                auto classifyGpuIntrinsic = [](const MStringView fnName, Expr::GpuKernelCallKind& outKind)noexcept -> b8{
+                auto classifyGpuIntrinsic = [](const MStringView fnName, Expr::GpuKernelCallKind::Enum& outKind)noexcept -> b8{
                     if(fnName == "GpuDispatch"){ outKind = Expr::GpuKernelCallKind::Dispatch; return true; }
                     if(fnName == "GpuDispatchVariant"){ outKind = Expr::GpuKernelCallKind::DispatchVariant; return true; }
                     if(fnName == "GpuDispatchIndirect"){ outKind = Expr::GpuKernelCallKind::DispatchIndirect; return true; }
@@ -109,7 +109,7 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<const ScopedVarI
                     if(fnName == "GpuRunCpuParallel"){ outKind = Expr::GpuKernelCallKind::RunCpuParallel; return true; }
                     return false;
                 };
-                Expr::GpuKernelCallKind callKind = Expr::GpuKernelCallKind::None;
+                Expr::GpuKernelCallKind::Enum callKind = Expr::GpuKernelCallKind::None;
                 if(classifyGpuIntrinsic(expr.lhs->text, callKind) && !m_symbols.findFreeFunction(expr.lhs->text) && !FindScopedVar(scope, expr.lhs->text))
                     return checkGpuHostIntrinsicCall(ownerClass, scope, isMutationTarget, method, expr, callKind, errors);
             }
@@ -629,7 +629,7 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
     const b8 isMutationTarget,
     MethodDecl& method,
     Expr& expr,
-    const Expr::GpuKernelCallKind callKind,
+    const Expr::GpuKernelCallKind::Enum callKind,
     MVector<ParseError>& errors
 ){
     b8 ok = true;
@@ -679,9 +679,11 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
     }
 
     if(callKind == Expr::GpuKernelCallKind::BuildVertexAttributes){
-        if(expr.callTemplateArgs.size() != 2u
+        if(
+            expr.callTemplateArgs.size() != 2u
             || !expr.callTemplateArgs[0].type
-            || !expr.callTemplateArgs[1].type){
+            || !expr.callTemplateArgs[1].type
+        ){
             reportError(errors, expr.span, "'GpuBuildVertexAttributes' requires two type arguments '<VertexAttributeDesc, Format>'");
             ok = false;
         }
@@ -770,7 +772,7 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
         const TypeRef* argTypeRef = inferExprTypeRef(ownerClass, &method, *arg, scope);
         const TypeRef* kpUnwrapped = m_symbols.unwrapTypeAlias(kpType);
         const MStringView kpBase = kpUnwrapped ? m_symbols.resolveBaseTypeName(kpUnwrapped->name) : MStringView{};
-        const GpuHandleKind kpHandleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(kpBase);
+        const GpuHandleKind::Enum kpHandleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(kpBase);
 
         const auto extractCpuBufferElemType = [&](const TypeRef* typeRef) -> const TypeRef*{
             const TypeRef* unwrapped = typeRef ? m_symbols.unwrapTypeAlias(typeRef) : nullptr;

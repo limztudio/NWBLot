@@ -6,6 +6,7 @@
 
 
 #include <impl/assets_texture/basis_transcode_types.adhd.h>
+
 #include <global/array.h>
 #include <global/span.h>
 

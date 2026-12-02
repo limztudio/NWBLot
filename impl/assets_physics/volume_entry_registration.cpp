@@ -132,8 +132,8 @@ static constexpr AStringView s_PhysicsExternalSourceKeys[] = {
     const auto walkDocument = [&](const Core::Metascript::Document& doc)noexcept{
         doc.forEachDeclaration([&](const Core::Metascript::MStringView, const Core::Metascript::MStringView declVar) -> b8{
             const Core::Metascript::Value* varVal = doc.findVariable(declVar);
-            if(varVal != nullptr)
-                (void)CollectExternalPathsFromMetascriptValue(context.discoveredNwbFile.filePath, *varVal, context.scratchArena, outPaths, outCanUseCache);
+            if(varVal != nullptr && !CollectExternalPathsFromMetascriptValue(context.discoveredNwbFile.filePath, *varVal, context.scratchArena, outPaths, outCanUseCache))
+                return false;
             return outCanUseCache;
         });
     };

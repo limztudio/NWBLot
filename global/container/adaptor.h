@@ -5,6 +5,7 @@
 #pragma once
 
 
+#include <memory>
 #include <new>
 #include <optional>
 #include <tuple>
@@ -92,6 +93,14 @@ struct IsStdOptional : FalseType{};
 
 template<typename V>
 struct IsStdOptional<std::optional<V>> : TrueType{};
+
+template<typename T>
+struct IsMsvcDebugContainerProxy : FalseType{};
+
+#if defined(_MSC_VER) && defined(_ITERATOR_DEBUG_LEVEL) && (_ITERATOR_DEBUG_LEVEL > 0)
+template<>
+struct IsMsvcDebugContainerProxy<std::_Container_proxy> : TrueType{};
+#endif
 
 template<typename TargetT, typename... TupleArgs>
 [[nodiscard]] FOUNDATION_INLINE decltype(auto) AdaptTupleForArena(::ArenaBase& arena, std::tuple<TupleArgs...>&& tup){
@@ -313,6 +322,13 @@ public:
         if(m_arena == nullptr)
             return;
 
+#if defined(_MSC_VER) && defined(_ITERATOR_DEBUG_LEVEL) && (_ITERATOR_DEBUG_LEVEL > 0)
+        if constexpr(AdaptorDetail::IsMsvcDebugContainerProxy<value_type>::value){
+            std::allocator<value_type>{}.deallocate(buffer, count);
+            return;
+        }
+#endif
+
         const size_type bytes = sizeof(value_type) * count;
         m_arena->deallocate(buffer, Derived::Alignment(), bytes);
     }
@@ -325,6 +341,11 @@ public:
         FOUNDATION_ASSERT_MSG(m_arena != nullptr, FOUNDATION_TEXT("ArenaAllocator cannot allocate without an arena"));
         if(m_arena == nullptr)
             throw AllocationException{};
+
+#if defined(_MSC_VER) && defined(_ITERATOR_DEBUG_LEVEL) && (_ITERATOR_DEBUG_LEVEL > 0)
+        if constexpr(AdaptorDetail::IsMsvcDebugContainerProxy<value_type>::value)
+            return std::allocator<value_type>{}.allocate(count);
+#endif
 
         pointer const output = static_cast<pointer>(m_arena->allocate(Derived::Alignment(), bytes));
         if(output == nullptr)

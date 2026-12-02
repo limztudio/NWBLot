@@ -37,7 +37,7 @@ struct GpuPushConstantSimdStorage final{
     MStringView storeFn;
 };
 
-[[nodiscard]] GpuHandleKind ClassifyGpuParamHandle(const SymbolTable& symbols, const TypeRef* type)noexcept{
+[[nodiscard]] GpuHandleKind::Enum ClassifyGpuParamHandle(const SymbolTable& symbols, const TypeRef* type)noexcept{
     if(!type)
         return GpuHandleKind::None;
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(type);
@@ -106,7 +106,7 @@ void EmitGpuPushConstantFieldCpp(
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(type);
     const TypeRef& effective = unwrapped ? *unwrapped : *type;
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
-    const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind == GpuHandleKind::Span){
         out.append("        ::u32 ").append(name).append("_slot = 0xffffffffu;\r\n");
         out.append("        ::u32 ").append(name).append("_count = 0u;\r\n");
@@ -146,7 +146,7 @@ void EmitGpuPushConstantPackStmtCpp(
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(type);
     const TypeRef& effective = unwrapped ? *unwrapped : *type;
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
-    const GpuHandleKind handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind == GpuHandleKind::Span){
         out.append("        params.").append(name).append("_slot = ").append(name).append(".slot;\r\n");
         out.append("        params.").append(name).append("_count = ").append(name).append(".count;\r\n");
@@ -175,7 +175,7 @@ void EmitGpuPushConstantPackStmtCpp(
     out.append("        params.").append(name).append(" = ").append(name).append(";\r\n");
 }
 
-[[nodiscard]] MStringView MapGpuHandleResourceKindCpp(const GpuHandleKind kind)noexcept{
+[[nodiscard]] MStringView MapGpuHandleResourceKindCpp(const GpuHandleKind::Enum kind)noexcept{
     switch(kind){
     case GpuHandleKind::Span:
     case GpuHandleKind::Buffer: return "Buffer";
@@ -212,7 +212,7 @@ void WalkGpuParamHandleLeaves(
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(type);
     const TypeRef& effective = unwrapped ? *unwrapped : *type;
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
-    const GpuHandleKind hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(hk != GpuHandleKind::None){
         onLeaf(exprPath, hk, topParamMode);
         return;
@@ -264,7 +264,7 @@ void WalkGpuParamHandleLeaves(
     MetaArena& arena
 ){
     b8 found = false;
-    WalkGpuParamHandleLeaves(symbols, type, "_", ParamPassingMode::In, [&](MStringView, GpuHandleKind, ParamPassingMode::Enum){
+    WalkGpuParamHandleLeaves(symbols, type, "_", ParamPassingMode::In, [&](MStringView, GpuHandleKind::Enum, ParamPassingMode::Enum){
         found = true;
     }, arena);
     return found;
@@ -280,7 +280,7 @@ void EmitGpuResourceMetadataAndCollect(
 ){
     outResourceCount = 0u;
     for(const GpuParamView& p : params){
-        WalkGpuParamHandleLeaves(symbols, p.type, p.name, p.mode, [&](MStringView, GpuHandleKind, ParamPassingMode::Enum){
+        WalkGpuParamHandleLeaves(symbols, p.type, p.name, p.mode, [&](MStringView, GpuHandleKind::Enum, ParamPassingMode::Enum){
             ++outResourceCount;
         }, arena);
     }
@@ -303,7 +303,7 @@ void EmitGpuResourceMetadataAndCollect(
     out.append("        ::GpuResourceBindings<s_ResourceCount> bindings{};\r\n");
     u32 bindIdx = 0u;
     for(const GpuParamView& p : params){
-        WalkGpuParamHandleLeaves(symbols, p.type, p.name, p.mode, [&](const MStringView leafPath, const GpuHandleKind hk, const ParamPassingMode::Enum mode){
+        WalkGpuParamHandleLeaves(symbols, p.type, p.name, p.mode, [&](const MStringView leafPath, const GpuHandleKind::Enum hk, const ParamPassingMode::Enum mode){
             const MStringView kindName = MapGpuHandleResourceKindCpp(hk);
             const b8 isWrite = BuiltinTypeSemantics::IsGpuWritableHandleKind(hk) && mode == ParamPassingMode::Mut;
             out.append("        bindings[");

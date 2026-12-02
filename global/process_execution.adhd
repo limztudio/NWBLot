@@ -7,6 +7,7 @@ extern enum ProcessExecutionFailure : u8{
     InvalidArguments,
     OutputOpenFailed,
     CreateFailed,
+    TimedOut,
     ExitQueryFailed,
     CloseFailed,
     Unsupported
@@ -20,7 +21,7 @@ extern enum ProcessExecutionFailure : u8{
 extern Expected<b8, ErrorCode> ExecutableAvailableInPath(in StringView a0, in StringView a1);
 
 [cpp_header("<global/process_execution.h>"), cpp_name("::RunProcessRedirectedToFile")]
-extern Expected<i32, ProcessExecutionFailure> RunProcessRedirectedToFile(in auto a0, in StringView a1);
+extern Expected<i32, ProcessExecutionFailure> RunProcessRedirectedToFile(in auto a0, in StringView a1, in u32 a2 = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

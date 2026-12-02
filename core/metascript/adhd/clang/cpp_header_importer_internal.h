@@ -14,7 +14,9 @@
 #include "../sema/type_utils.h"
 
 #include <clang-c/Index.h>
+
 #include <core/metascript/literal_decoder.h>
+
 #include <global/array.h>
 #include <global/hash_utils.h>
 #include <global/numeric_text.h>

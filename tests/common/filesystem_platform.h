@@ -33,7 +33,9 @@ template<typename P>
     const DWORD flags = SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE | (directory ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0);
     return CreateSymbolicLinkW(link.c_str(), target.c_str(), flags) ? 0 : static_cast<i32>(GetLastError());
 #else
-    (void)link; (void)target; (void)directory;
+    static_cast<void>(link);
+    static_cast<void>(target);
+    static_cast<void>(directory);
     return -1;
 #endif
 }
@@ -45,12 +47,13 @@ public:
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
         m_handle = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 #else
-        (void)path;
+        static_cast<void>(path);
 #endif
     }
+    ~HeldFile()noexcept{ if(open() && !close()) TerminateInvariant(); }
 
-    ~HeldFile(){ if(open() && !close()) TerminateInvariant(); }
 
+public:
     [[nodiscard]] b8 open()const noexcept{
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
         return m_handle != INVALID_HANDLE_VALUE;
@@ -93,7 +96,7 @@ template<typename P>
 #if !defined(FOUNDATION_PLATFORM_WINDOWS)
     return ::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 #else
-    (void)path;
+    static_cast<void>(path);
     return -1;
 #endif
 }
@@ -102,7 +105,8 @@ template<typename P>
 #if !defined(FOUNDATION_PLATFORM_WINDOWS)
     return ::mkdirat(parent, child, 0700);
 #else
-    (void)parent; (void)child;
+    static_cast<void>(parent);
+    static_cast<void>(child);
     return -1;
 #endif
 }
@@ -111,7 +115,8 @@ template<typename P>
 #if !defined(FOUNDATION_PLATFORM_WINDOWS)
     return ::openat(parent, child, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 #else
-    (void)parent; (void)child;
+    static_cast<void>(parent);
+    static_cast<void>(child);
     return -1;
 #endif
 }
@@ -120,7 +125,8 @@ template<typename P>
 #if !defined(FOUNDATION_PLATFORM_WINDOWS)
     return ::openat(parent, child, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
 #else
-    (void)parent; (void)child;
+    static_cast<void>(parent);
+    static_cast<void>(child);
     return -1;
 #endif
 }

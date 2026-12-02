@@ -3,14 +3,13 @@
 
 
 #include "backend.h"
-
-#include <global/simd/vector_arithmetic.h>
 #include "timer_query_detail.h"
 
 #include <core/common/log.h>
 
 #include <global/atomic_identity.h>
 #include <global/simd/vector.h>
+#include <global/simd/vector_arithmetic.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

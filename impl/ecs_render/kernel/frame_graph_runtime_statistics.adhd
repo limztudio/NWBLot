@@ -189,8 +189,10 @@ FrameGraphPhysicalQueueRuntimeStatistics BuildFrameGraphPhysicalQueueRuntimeStat
         compileStatistics.deviceGeneration, recordingStatistics.deviceGeneration, submissionStatistics.deviceGeneration
     ))
         return FrameGraphPhysicalQueueRuntimeStatistics();
-    if(compileStatistics.queue != recordingStatistics.queue || compileStatistics.queue != submissionStatistics.queue
-        || compileStatistics.queueClass != recordingStatistics.queueClass || compileStatistics.queueClass != submissionStatistics.queueClass)
+    if(
+        compileStatistics.queue != recordingStatistics.queue || compileStatistics.queue != submissionStatistics.queue
+        || compileStatistics.queueClass != recordingStatistics.queueClass || compileStatistics.queueClass != submissionStatistics.queueClass
+    )
         return FrameGraphPhysicalQueueRuntimeStatistics();
 
     const auto queueClass = TranslateQueueClass(compileStatistics.queueClass);

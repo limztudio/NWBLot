@@ -8,7 +8,9 @@
 #include "global.h"
 
 #include <core/alloc/general.h>
+
 #include <global/atomic.h>
+#include <global/diagnostics.h>
 #include <global/environment.h>
 #include <global/filesystem.h>
 #include <global/filesystem/operations.h>
@@ -177,11 +179,14 @@ inline void WriteBinaryFileAtomic(
     );
     const ::Path<MetaArena> tmpPath(scratchArena, MStringView(tmpName.data(), tmpName.size()));
     if(!WriteBinaryFile(tmpPath, bytes)){
-        (void)RemoveFile(tmpPath);
+        if(const auto removed = RemoveFile(tmpPath); !removed || !*removed)
+            CaptureDiagnosticEvent(DiagnosticEventRecord{ .event = DiagnosticEventName::s_Warning, .category = "adhd_cache", .message = "failed to remove temporary cache file", });
         return;
     }
-    if(!RenamePath(tmpPath, targetPath))
-        (void)RemoveFile(tmpPath);
+    if(!RenamePath(tmpPath, targetPath)){
+        if(const auto removed = RemoveFile(tmpPath); !removed || !*removed)
+            CaptureDiagnosticEvent(DiagnosticEventRecord{ .event = DiagnosticEventName::s_Warning, .category = "adhd_cache", .message = "failed to remove temporary cache file", });
+    }
 }
 
 

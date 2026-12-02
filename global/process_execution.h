@@ -46,6 +46,7 @@ namespace ProcessExecutionFailure{
         InvalidArguments,
         OutputOpenFailed,
         CreateFailed,
+        TimedOut,
         ExitQueryFailed,
         CloseFailed,
         Unsupported,
@@ -57,6 +58,12 @@ namespace ProcessExecutionFailure{
 
 
 namespace ProcessExecutionDetail{
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+inline constexpr u32 s_DefaultRedirectedProcessTimeoutMilliseconds = 300000u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -117,6 +124,27 @@ public:
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+inline constexpr DWORD s_RedirectedProcessTerminateWaitMilliseconds = 5000u;
+
+
+[[nodiscard]] inline ProcessExecutionFailure::Enum TerminateAndCloseRedirectedWindowsProcess(PROCESS_INFORMATION& processInfo, HANDLE& jobHandle, const BOOL stdioClosed, const ProcessExecutionFailure::Enum failure)noexcept{
+    const b8 jobTerminated = jobHandle != nullptr && TerminateJobObject(jobHandle, 1u) != FALSE;
+    const b8 processTerminated = !jobTerminated && processInfo.hProcess != nullptr && TerminateProcess(processInfo.hProcess, 1u) != FALSE;
+    DWORD drainWaitResult = WAIT_OBJECT_0;
+    if((jobTerminated || processTerminated) && processInfo.hProcess != nullptr)
+        drainWaitResult = WaitForSingleObject(processInfo.hProcess, s_RedirectedProcessTerminateWaitMilliseconds);
+    const BOOL threadClosed = processInfo.hThread == nullptr || CloseHandle(processInfo.hThread);
+    const BOOL processClosed = processInfo.hProcess == nullptr || CloseHandle(processInfo.hProcess);
+    const BOOL jobClosed = jobHandle == nullptr || CloseHandle(jobHandle);
+    processInfo.hThread = nullptr;
+    processInfo.hProcess = nullptr;
+    jobHandle = nullptr;
+    if(!stdioClosed || !threadClosed || !processClosed || !jobClosed || drainWaitResult == WAIT_FAILED)
+        return ProcessExecutionFailure::CloseFailed;
+    return failure;
+}
 
 
 template<typename StringT>
@@ -275,10 +303,12 @@ template<typename ArenaT>
 }
 
 template<typename ArenaT>
-[[nodiscard]] inline Expected<int, ProcessExecutionFailure::Enum> RunProcessRedirectedToFile([[maybe_unused]] ArenaT& arena, const Span<const AStringView> arguments, const AStringView outputPath){
-    if(outputPath.empty() || outputPath.find('\0') != AStringView::npos)
+[[nodiscard]] inline Expected<int, ProcessExecutionFailure::Enum> RunProcessRedirectedToFile([[maybe_unused]] ArenaT& arena, const Span<const AStringView> arguments, const AStringView outputPath, const u32 timeoutMilliseconds = ProcessExecutionDetail::s_DefaultRedirectedProcessTimeoutMilliseconds){
+    if(outputPath.empty() || outputPath.find('\0') != AStringView::npos || timeoutMilliseconds == 0u)
         return MakeUnexpected(ProcessExecutionFailure::InvalidArguments);
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
+    if(static_cast<DWORD>(timeoutMilliseconds) == INFINITE)
+        return MakeUnexpected(ProcessExecutionFailure::InvalidArguments);
     if(!ProcessExecutionDetail::AreProcessArgumentsValid(arguments))
         return MakeUnexpected(ProcessExecutionFailure::InvalidArguments);
     const AString<ArenaT> nativeExecutable(arguments.front(), arena);
@@ -315,27 +345,60 @@ template<typename ArenaT>
     if(outputHandle == INVALID_HANDLE_VALUE)
         return MakeUnexpected(ProcessExecutionFailure::OutputOpenFailed);
 
+    HANDLE inputHandle = CreateFileA("NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &securityAttributes, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if(inputHandle == INVALID_HANDLE_VALUE){
+        const BOOL outputClosed = CloseHandle(outputHandle);
+        return MakeUnexpected(outputClosed ? ProcessExecutionFailure::CreateFailed : ProcessExecutionFailure::CloseFailed);
+    }
+
+    HANDLE jobHandle = CreateJobObjectA(nullptr, nullptr);
+    if(jobHandle == nullptr){
+        const BOOL inputClosed = CloseHandle(inputHandle);
+        const BOOL outputClosed = CloseHandle(outputHandle);
+        return MakeUnexpected(inputClosed && outputClosed ? ProcessExecutionFailure::CreateFailed : ProcessExecutionFailure::CloseFailed);
+    }
+
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION jobLimits = {};
+    jobLimits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if(!SetInformationJobObject(jobHandle, JobObjectExtendedLimitInformation, &jobLimits, sizeof(jobLimits))){
+        const BOOL inputClosed = CloseHandle(inputHandle);
+        const BOOL outputClosed = CloseHandle(outputHandle);
+        const BOOL jobClosed = CloseHandle(jobHandle);
+        return MakeUnexpected(inputClosed && outputClosed && jobClosed ? ProcessExecutionFailure::CreateFailed : ProcessExecutionFailure::CloseFailed);
+    }
+
     STARTUPINFOA startupInfo = {};
     startupInfo.cb = sizeof(startupInfo);
     startupInfo.dwFlags = STARTF_USESTDHANDLES;
     startupInfo.hStdOutput = outputHandle;
     startupInfo.hStdError = outputHandle;
-    startupInfo.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    startupInfo.hStdInput = inputHandle;
 
     PROCESS_INFORMATION processInfo = {};
-    const BOOL created = CreateProcessA(nativeExecutable.c_str(), commandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &startupInfo, &processInfo);
+    const BOOL created = CreateProcessA(nativeExecutable.c_str(), commandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr, nullptr, &startupInfo, &processInfo);
+    const BOOL inputClosed = CloseHandle(inputHandle);
     const BOOL outputClosed = CloseHandle(outputHandle);
-    if(!created)
-        return MakeUnexpected(outputClosed ? ProcessExecutionFailure::CreateFailed : ProcessExecutionFailure::CloseFailed);
+    const BOOL stdioClosed = inputClosed && outputClosed;
+    if(!created){
+        const BOOL jobClosed = CloseHandle(jobHandle);
+        return MakeUnexpected(stdioClosed && jobClosed ? ProcessExecutionFailure::CreateFailed : ProcessExecutionFailure::CloseFailed);
+    }
 
-    const DWORD waitResult = WaitForSingleObject(processInfo.hProcess, INFINITE);
+    if(!AssignProcessToJobObject(jobHandle, processInfo.hProcess) || ResumeThread(processInfo.hThread) == static_cast<DWORD>(-1))
+        return MakeUnexpected(ProcessExecutionDetail::TerminateAndCloseRedirectedWindowsProcess(processInfo, jobHandle, stdioClosed, ProcessExecutionFailure::CreateFailed));
+
+    const DWORD waitResult = WaitForSingleObject(processInfo.hProcess, static_cast<DWORD>(timeoutMilliseconds));
+    if(waitResult == WAIT_TIMEOUT)
+        return MakeUnexpected(ProcessExecutionDetail::TerminateAndCloseRedirectedWindowsProcess(processInfo, jobHandle, stdioClosed, ProcessExecutionFailure::TimedOut));
+
     DWORD exitCode = 1u;
     const b8 queriedExitCode = waitResult == WAIT_OBJECT_0 && GetExitCodeProcess(processInfo.hProcess, &exitCode);
     const BOOL threadClosed = CloseHandle(processInfo.hThread);
     const BOOL processClosed = CloseHandle(processInfo.hProcess);
+    const BOOL jobClosed = CloseHandle(jobHandle);
     if(!queriedExitCode)
         return MakeUnexpected(ProcessExecutionFailure::ExitQueryFailed);
-    if(!outputClosed || !threadClosed || !processClosed)
+    if(!stdioClosed || !threadClosed || !processClosed || !jobClosed)
         return MakeUnexpected(ProcessExecutionFailure::CloseFailed);
     return static_cast<int>(exitCode);
 #elif defined(FOUNDATION_PLATFORM_LINUX) || defined(FOUNDATION_PLATFORM_ANDROID)

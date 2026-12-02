@@ -973,7 +973,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             }
 
             ParamPassingMode::Enum capMode = ParamPassingMode::In;
-            const GpuHandleKind capHandleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(capBase);
+            const GpuHandleKind::Enum capHandleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(capBase);
             if(BuiltinTypeSemantics::IsGpuWritableHandleKind(capHandleKind)){
                 if(cap.mutated){
                     if(cap.outerVar->isConst || cap.outerVar->mode == ParamPassingMode::In){

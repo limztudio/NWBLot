@@ -287,7 +287,6 @@ public:
         : base_type(u.release(), Forward<E>(u.getDeleter()))
     {}
     UniquePtr(const this_type&) = delete;
-
     ~UniquePtr()noexcept{ reset(); }
 
 

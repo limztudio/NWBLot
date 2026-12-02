@@ -10,10 +10,13 @@
 #include "expected.h"
 #include "error_code.h"
 #include "limit.h"
+#include "not_null.h"
 #include "simplemath.h"
 #include "span.h"
 
 #include <charconv>
+#include <cstdlib>
+#include <cwchar>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -258,6 +261,41 @@ template<typename CharT>
 
 [[nodiscard]] inline Expected<f32> ParseF32FromChars(const AStringView text)noexcept{
     return TextParseDetail::ParseNumber<f32>(text);
+}
+
+[[nodiscard]] inline Expected<f32> ParseFiniteF32AllowUnderflow(const AStringView text)noexcept{
+    if(text.empty() || text.size() >= 128u)
+        return MakeUnexpected(Failure{});
+    const char* parseStart = text.data();
+    const char* const parseEnd = text.data() + text.size();
+    if(*parseStart == '+'){
+        if(text.size() == 1u || parseStart[1] == '-' || parseStart[1] == '+')
+            return MakeUnexpected(Failure{});
+        ++parseStart;
+    }
+    f32 value = 0.0f;
+    const std::from_chars_result parsed = std::from_chars(parseStart, parseEnd, value);
+    if(parsed.ec == std::errc::result_out_of_range && parsed.ptr == parseEnd){
+        char buffer[128];
+        FOUNDATION_MEMCPY(buffer, sizeof(buffer), text.data(), text.size());
+        buffer[text.size()] = '\0';
+        char* endPtr = nullptr;
+        value = std::strtof(buffer, &endPtr);
+        if(endPtr != buffer + text.size() || !IsFinite(value))
+            return MakeUnexpected(Failure{});
+        return value;
+    }
+    if(parsed.ec != ErrorCondition{} || parsed.ptr != parseEnd || !IsFinite(value))
+        return MakeUnexpected(Failure{});
+    return value;
+}
+
+[[nodiscard]] inline Expected<f64> ParsePrefixF64(const NotNull<const wchar*> text)noexcept{
+    wchar* endPtr = nullptr;
+    const f64 value = std::wcstod(text.get(), &endPtr);
+    if(endPtr == text.get())
+        return MakeUnexpected(Failure{});
+    return value;
 }
 
 [[nodiscard]] inline Expected<u64> ParseU64(const AStringView text)noexcept{

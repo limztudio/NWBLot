@@ -9,8 +9,11 @@
 
 #include <core/crash/internal.h>
 #include <core/crash/package_internal.h>
+
 #include <global/filesystem/directory_iterator.h>
+
 #include <tests/common/memory_sdk.h>
+
 #include <gtest/gtest.h>
 
 #if defined(FOUNDATION_PLATFORM_LINUX) && !defined(FOUNDATION_PLATFORM_ANDROID)
@@ -57,14 +60,15 @@ public:
     }
 
 private:
+    inline static Futex s_Mutex;
+    inline static Observer* s_Observer = nullptr;
+
     static void Dispatch(const DiagnosticEventRecord& record)noexcept{
         NothrowScopedLock lock(s_Mutex);
         if(s_Observer)
             s_Observer->observe(record);
     }
 
-    inline static Futex s_Mutex;
-    inline static Observer* s_Observer = nullptr;
     Observer* m_previousObserver = nullptr;
     DiagnosticEventCallback m_previousCallback = nullptr;
 };
@@ -87,7 +91,7 @@ template<typename Arena>
 #if defined(FOUNDATION_PLATFORM_LINUX) && !defined(FOUNDATION_PLATFORM_ANDROID)
     return ::chmod(path.c_str(), S_IRWXU) == 0;
 #else
-    (void)path;
+    static_cast<void>(path);
     return true;
 #endif
 }

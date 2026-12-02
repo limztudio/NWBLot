@@ -649,11 +649,11 @@ b8 RunGpuParityCoreSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut CpuTaskSc
 
     if(!cpuSawBegin || !cpuSawStay || !gpuSawBegin || !gpuSawStay){
         error(
-            "PhysicsStressSmoke: sensor parity failed (cpu={}/{} gpu={}/{})",
-            cast<u32>(cpuSawBegin),
-            cast<u32>(cpuSawStay),
-            cast<u32>(gpuSawBegin),
-            cast<u32>(gpuSawStay)
+            "PhysicsStressSmoke: sensor parity failed (cpu={}/{} gpu={}/{})"
+            , cast<u32>(cpuSawBegin)
+            , cast<u32>(cpuSawStay)
+            , cast<u32>(gpuSawBegin)
+            , cast<u32>(gpuSawStay)
         );
         return false;
     }
@@ -673,11 +673,11 @@ b8 RunGpuParityCoreSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut CpuTaskSc
             || velDiff >= 0.5f
         ){
             error(
-                "PhysicsStressSmoke: core parity body {} mismatch (gpuY={:.3f} posDiff={:.4f} velDiff={:.4f})",
-                bi,
-                gXf.position.y,
-                posDiff,
-                velDiff
+                "PhysicsStressSmoke: core parity body {} mismatch (gpuY={:.3f} posDiff={:.4f} velDiff={:.4f})"
+                , bi
+                , gXf.position.y
+                , posDiff
+                , velDiff
             );
             return false;
         }
@@ -919,11 +919,11 @@ b8 RunGpuParityJointsSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut CpuTask
         in WorldStepStats st = joGpu.lastStepStats();
         if(st.contactCount != 0u || st.jointCount != 2u || st.backendUsed != ExecutionBackendUsed::Gpu){
             error(
-                "PhysicsStressSmoke: joint-only island parity failed on step {} (contacts={} joints={} backend={})",
-                step,
-                st.contactCount,
-                st.jointCount,
-                cast<u32>(st.backendUsed)
+                "PhysicsStressSmoke: joint-only island parity failed on step {} (contacts={} joints={} backend={})"
+                , step
+                , st.contactCount
+                , st.jointCount
+                , cast<u32>(st.backendUsed)
             );
             return false;
         }
@@ -1375,12 +1375,12 @@ b8 RunGpuParitySpatialQueriesSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
                 || ComputeVec3MaxDiff(VectorSingle(gr.hitPointFraction), VectorSingle(cpuHit.point)) >= 0.05f
             ){
                 error(
-                    "PhysicsStressSmoke: ray query {} detail mismatch (cpuShape={} gpuShape={} cpuFrac={:.3f} gpuFrac={:.3f})",
-                    qi,
-                    cpuHit.shapeId.index,
-                    gr.hitIds.x,
-                    cpuHit.fraction,
-                    gr.hitPointFraction.w
+                    "PhysicsStressSmoke: ray query {} detail mismatch (cpuShape={} gpuShape={} cpuFrac={:.3f} gpuFrac={:.3f})"
+                    , qi
+                    , cpuHit.shapeId.index
+                    , gr.hitIds.x
+                    , cpuHit.fraction
+                    , gr.hitPointFraction.w
                 );
                 return false;
             }
@@ -1416,10 +1416,10 @@ b8 RunGpuParitySpatialQueriesSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
         const b8 gpuAny = gr.hitIds.w != 0u;
         if(gpuAny != cpuAny || gr.hitIds.z != cast<u32>(cpuOverlaps.size())){
             error(
-                "PhysicsStressSmoke: sphere overlap {} parity mismatch (cpuCount={} gpuCount={})",
-                qi,
-                cpuOverlaps.size(),
-                gr.hitIds.z
+                "PhysicsStressSmoke: sphere overlap {} parity mismatch (cpuCount={} gpuCount={})"
+                , qi
+                , cpuOverlaps.size()
+                , gr.hitIds.z
             );
             return false;
         }
@@ -1436,10 +1436,10 @@ b8 RunGpuParitySpatialQueriesSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
         const b8 gpuAny = gr.hitIds.w != 0u;
         if(gpuAny != cpuAny || gr.hitIds.z != cast<u32>(cpuOverlaps.size())){
             error(
-                "PhysicsStressSmoke: AABB overlap {} parity mismatch (cpuCount={} gpuCount={})",
-                qi,
-                cpuOverlaps.size(),
-                gr.hitIds.z
+                "PhysicsStressSmoke: AABB overlap {} parity mismatch (cpuCount={} gpuCount={})"
+                , qi
+                , cpuOverlaps.size()
+                , gr.hitIds.z
             );
             return false;
         }

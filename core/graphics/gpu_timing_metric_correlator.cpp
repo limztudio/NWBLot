@@ -4,9 +4,8 @@
 
 #include "gpu_timing_metric_correlator.h"
 
-#include <global/simd/vector_arithmetic.h>
-
 #include <global/simd/vector.h>
+#include <global/simd/vector_arithmetic.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

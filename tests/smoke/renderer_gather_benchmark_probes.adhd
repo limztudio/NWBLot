@@ -75,8 +75,10 @@ class RendererCompilerStatisticsProbe : IRenderPass{
             return "invalid_snapshot";
         for(usize previous = 0u; previous < index; ++previous){
             in RendererCompilerSample prior = this.m_samples[previous];
-            if(prior.valid && prior.compile.graphGeneration == sample.compile.graphGeneration
-                && prior.compile.planGeneration == sample.compile.planGeneration && prior.compile.deviceGeneration == sample.compile.deviceGeneration)
+            if(
+                prior.valid && prior.compile.graphGeneration == sample.compile.graphGeneration
+                && prior.compile.planGeneration == sample.compile.planGeneration && prior.compile.deviceGeneration == sample.compile.deviceGeneration
+            )
                 return "duplicate_plan";
         }
         const Array<f64, 12u> durations = CompileDurations(sample.compile);

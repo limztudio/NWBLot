@@ -265,7 +265,7 @@ the same fixture and toolchain before launching either arm:
 
 Use `git apply --check tests/smoke/refraction_direct_reference.patch` before
 applying the reference. On the current main branch the check fails for
-`rt_refraction.adhd` and `rt_refraction_targets_and_tasks.adhd`; update and review
+`rt_refraction.adhd`, `rt_refraction_targets_and_tasks.adhd`, and `types.adhd`; update and review
 the experimental patch against the renderer before using the full-frame reference.
 Git attributes keep the reference patch in LF format for application on Windows. The manifest records the compiled
 source state, including the reference differences. Source manifests
@@ -438,7 +438,7 @@ associate directly from the capture without an entry query (`entryQueries = 0`,
 establish GPU-time shares. Background hits on opaque instances consult the
 screen-space lighting cache directly from hit distance and instance flags before
 reading primitive, barycentric, or `worldToObject` intersection attributes;
-surface reconstruction and `NwbRefractionHardwareBackgroundTrace::shadeSurfaceHit` (`materialShadeCalls`)
+surface reconstruction and `NwbRefractionHardwareShadeSurfaceHit` (`materialShadeCalls`)
 run only when a hit is non-opaque or misses the screen cache.
 
 `refraction_query_diagnostics_smoke.py` acquires diagnostic counts and optical

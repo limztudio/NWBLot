@@ -1,14 +1,14 @@
 # AVBOIT refraction
 
 Transparent materials with a finite surface IOR above 1.0 participate in camera-visible
-refraction (`NwbRefractionIorEligible` in `impl/assets/graphics/refraction/ior.adhd`). `RendererSystem::setRefractionEnabled(false)` restores ordinary AVBOIT;
+refraction (`NwbRefractionIorEligible` in `impl/ecs_render/refraction/gpu/ior.adhd`). `RendererSystem::setRefractionEnabled(false)` restores ordinary AVBOIT;
 `setRefractionHardwareTracingEnabled(false)` selects the screen-space route without
 changing device capability reporting. Both settings default to enabled. `RendererSystem::setRefractionDiagnosticsEnabled(...)` and `tryGetLatestRefractionStatistics()` toggle and read completed per-frame refraction query diagnostics.
 
 The renderer retains one primary refractive instance per pixel. A depth-tested
 raster pass captures its normal, IOR, absorption tint, transparent-pass instance
-identity, and front-boundary bit (`NWB_AVBOIT_REFRACTION_FRONT_BOUNDARY_BIT` in
-bit 16 of `foregroundColor.x`, packed via `nwbAvboitPackRefractionIdentity`) after opaque visibility and transparent CSG
+identity, and front-boundary bit (`s_ShaderAvboitRefractionFrontBoundaryBit` in
+bit 16 of `foregroundColor.x`, packed via `NwbAvboitPackRefractionIdentity`) after opaque visibility and transparent CSG
 intervals are ready. Capture uses the same authored material hook and draw
 ordering as the other AVBOIT passes. Its depth attachment is separate from opaque
 depth, which the capture shader checks explicitly. Clear glass may have zero
@@ -35,7 +35,7 @@ that rejects opaque instances from material flags before fetching intersection
 attributes, validates the optical entry surface (`refractionIor`, entity identity,
 and world position), and retains the primary vertex-attribute slot; exit
 candidates then load only the 8-byte packed vertex normals (`Load2` via
-`nwbRayTraceDecodeVertexNormal`) or CSG cutter geometric normal to evaluate the
+`NwbRayTraceDecodeVertexNormal`) or CSG cutter geometric normal to evaluate the
 world-space exit position and surface normal without reloading instance material
 records, UV attributes, or material surface dispatch. The usual path issues two nearest-hit queries for a
 certified single refractor or three when entry tracing is required; the bounded
@@ -49,7 +49,7 @@ and exit. Background hits on opaque instances validate opaque or AVBOIT
 screen-color reuse directly from hit distance and instance flags before reading
 primitive, barycentric, or `worldToObject` intersection attributes; non-opaque
 instances and uncached opaque hits reconstruct the surface once and call
-`NwbRefractionHardwareBackgroundTrace::shadeSurfaceHit` only when simplified direct diffuse lighting is
+`NwbRefractionHardwareShadeSurfaceHit` only when simplified direct diffuse lighting is
 needed. This is not the full camera material shader.
 
 The independent screen shader has no ray-query capability. It performs at most
@@ -59,7 +59,7 @@ sheet approximation for absorption. Hardware preparation failure selects this
 already prepared pipeline while retaining a conservative declared resource set.
 Hardware ray-query refraction also traces CSG primaries when `hasCsg` is set by
 selecting the `NWB_RT_CSG_ENABLED` shader variant (`impl/ecs_render/refraction/rt_refraction.adhd`,
-`nwbRayTraceClosestGeometryHit`); the screen-space fallback applies when hardware
+`NwbRayTraceClosestGeometryHit`); the screen-space fallback applies when hardware
 tracing is unavailable/disabled or entry/exit association misses.
 
 This first version does not implement a reflected radiance lobe, dispersion,

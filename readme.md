@@ -20,7 +20,7 @@ Common tools:
 - LLVM/Clang, including the LLVM linker and archive tools, with a C++23-or-newer standard library providing `std::expected`
 - Python 3.8 or newer for the launcher and string-literal compiler pipeline; the asset pipeline launcher requires Python 3.10 or newer when `--input` is supplied
 - The compiler host's LLVM C API shared library matching the C and C++ Clang version exactly
-- `slangc` for the asset pipeline, which is enabled by default
+- Slang shader compilation support for the asset pipeline, which is enabled by default and provided by vendored `nwb::slangc` under `3rd_parties/slang/`
 - A Vulkan loader and a compatible Vulkan driver for rendering
 
 Windows hosts require Windows 10 version 1709 or newer. The launcher requires [IsWow64Process2](https://learn.microsoft.com/en-us/windows/win32/api/wow64apiset/nf-wow64apiset-iswow64process2) for native architecture discovery; frame creation uses current Per-Monitor v2 DPI APIs, including [SetProcessDpiAwarenessContext](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setprocessdpiawarenesscontext).
@@ -29,7 +29,7 @@ Windows builds also need Visual Studio 2022 Build Tools or Visual Studio 2022 wi
 
 Configuration selects a supported C++23-or-newer frontend mode and compiles a real `std::expected` probe. The compiler and target standard library must provide `__cpp_lib_expected >= 202202L`; older language/library combinations fail configuration. First-party headers also enforce the Clang compiler requirement and query its supported attributes/builtins directly; CMake owns compiler/frontend selection. The arena-backed filesystem `Path` accepts `char8_t` input and exposes its native text as a borrowed view through `native()`. Current result contracts use global `Expected<T, E>`, `Unexpected<E>` and `MakeUnexpected(error)` from `global/expected.h`. See [produced values and expected failures](docs/expected_results.md) for admission, ownership and mutation rules.
 
-The Vulkan SDK is optional. The repository vendors Vulkan headers and Volk; the SDK is a convenient source for `slangc`, validation layers, and Vulkan diagnostics.
+The Vulkan SDK is optional. The repository vendors Vulkan headers, Volk, and Slang (`3rd_parties/slang/`); the SDK is a convenient source for validation layers and Vulkan diagnostics.
 
 Linux builds require X11, zlib, libcurl, and oneTBB development packages. The `NWB_ENABLE_WAYLAND` option defaults to on for Linux; Wayland support is enabled when that option is on and the Wayland client, scanner, protocols, and xkbcommon development files are available.
 

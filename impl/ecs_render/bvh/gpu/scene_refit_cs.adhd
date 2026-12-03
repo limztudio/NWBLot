@@ -3,9 +3,7 @@
 
 
 #include "scene_refit_constants.adhd"
-#include "bvh_heap_resources.adhd"
 #include "bindless_heap_bvh.adhd"
-#include "push_constants.adhd"
 #include "impl/assets_graphics/common/math.adhd"
 
 
@@ -37,33 +35,31 @@ class SceneRefitPipeline{
     [numthreads(s_ShaderSceneBvhRefitGroupSize, 1, 1)]
     public void compute(
         [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        in SoftwareSceneRefitPushConstants push
+        [globallycoherent] mut GpuBuffer<NwbBvhNode> sceneNodes,
+        in GpuRawBuffer refitInputs,
+        mut GpuBuffer<u32> parents,
+        [globallycoherent] mut GpuBuffer<u32> visitCounters,
+        in u32 nodeCount,
+        in u32 instanceCount,
+        in u32 passMode
     ){
-        const u32 nodeCount = push.nodeCount;
         const u32 index = dispatchThreadID.x;
         if(index >= nodeCount)
             return;
 
-        const u32 sceneSlot = push.sceneNodeSlot;
-        const u32 parentSlot = push.parentSlot;
-        const u32 visitCounterSlot = push.visitCounterSlot;
-        RWStructuredBuffer<NwbBvhNode, Std430DataLayout> sceneBuffer = g_NwbHeapBvhWritableNodeBuffers[sceneSlot];
-        RWStructuredBuffer<u32, Std430DataLayout> parentBuffer = g_NwbHeapBvhWritableUintBuffers[parentSlot];
-        RWStructuredBuffer<u32, Std430DataLayout> visitCounterBuffer = g_NwbHeapBvhWritableUintBuffers[visitCounterSlot];
-
-        if(push.passMode == s_ShaderSceneBvhRefitModeInitParents){
+        if(passMode == s_ShaderSceneBvhRefitModeInitParents){
             if(index == 0u)
-                parentBuffer[0u] = s_BvhInvalid;
-            visitCounterBuffer[index] = 0u;
-            const NwbBvhNode node = sceneBuffer[index];
+                parents[0u] = s_BvhInvalid;
+            visitCounters[index] = 0u;
+            const NwbBvhNode node = sceneNodes[index];
             if(!NwbBvhNodeIsLeaf(node)){
-                parentBuffer[node.leftChild] = index;
-                parentBuffer[NwbBvhNodeRightChildIndex(node)] = index;
+                parents[node.leftChild] = index;
+                parents[NwbBvhNodeRightChildIndex(node)] = index;
             }
             return;
         }
 
-        NwbBvhNode node = sceneBuffer[index];
+        NwbBvhNode node = sceneNodes[index];
         if(!NwbBvhNodeIsLeaf(node))
             return;
 
@@ -71,10 +67,9 @@ class SceneRefitPipeline{
         VectorSingle worldMin = VectorSingle(-finiteMax, -finiteMax, -finiteMax, 0.0f);
         VectorSingle worldMax = VectorSingle(finiteMax, finiteMax, finiteMax, 0.0f);
         const u32 instance = NwbBvhLeafPrimitive(node);
-        if(instance < push.instanceCount){
+        if(instance < instanceCount){
             const u32 offset = instance * s_ShaderSceneBvhRefitInstanceBytes;
-            const ByteAddressBuffer inputs = NwbHeapRawBuffer(push.instanceInputSlot);
-            const u32 meshSlot = inputs.Load(offset + s_ShaderSceneBvhRefitMeshSlotOffset);
+            const u32 meshSlot = refitInputs.loadU32(offset + s_ShaderSceneBvhRefitMeshSlotOffset);
             const NwbBvhNode root = NwbHeapBvhNodes(meshSlot)[0u];
             const VectorSingle rootMin = VectorSingle(root.aabbMin, 0.0f);
             const VectorSingle rootMax = VectorSingle(root.aabbMax, 0.0f);
@@ -88,7 +83,7 @@ class SceneRefitPipeline{
             upper[2u] = 0.0f;
             b8 valid = IsFinite(rootMin) && IsFinite(rootMax) && All(rootMin <= rootMax);
             for(u32 axis = 0u; axis < 3u; ++axis){
-                const VectorSingle row = AsFloat(inputs.Load4(offset + axis * s_ShaderSceneBvhRefitRowBytes));
+                const VectorSingle row = AsFloat(refitInputs.loadU32x4(offset + axis * s_ShaderSceneBvhRefitRowBytes));
                 f32 axisMin = 0.0f;
                 f32 axisMax = 0.0f;
                 const b8 axisValid = this.refitAxis(row, rootMin, rootMax, axisMin, axisMax);
@@ -103,32 +98,31 @@ class SceneRefitPipeline{
         }
         node.aabbMin = worldMin.xyz;
         node.aabbMax = worldMax.xyz;
-        sceneBuffer[index] = node;
+        sceneNodes[index] = node;
 
         DeviceMemoryBarrier();
 
-        u32 current = parentBuffer[index];
+        u32 current = parents[index];
         while(current != s_BvhInvalid){
-            u32 previousVisits = 0u;
-            InterlockedAdd(visitCounterBuffer[current], 1u, previousVisits);
+            const u32 previousVisits = visitCounters.atomicAdd(current, 1u);
             if(previousVisits == 0u)
                 break;
-            visitCounterBuffer[current] = 0u;
+            visitCounters[current] = 0u;
 
-            NwbBvhNode internalNode = sceneBuffer[current];
-            const NwbBvhNode left = sceneBuffer[internalNode.leftChild];
-            const NwbBvhNode right = sceneBuffer[NwbBvhNodeRightChildIndex(internalNode)];
+            NwbBvhNode internalNode = sceneNodes[current];
+            const NwbBvhNode left = sceneNodes[internalNode.leftChild];
+            const NwbBvhNode right = sceneNodes[NwbBvhNodeRightChildIndex(internalNode)];
             const VectorSingle minAabb = Min(VectorSingle(left.aabbMin, 0.0f), VectorSingle(right.aabbMin, 0.0f));
             const VectorSingle maxAabb = Max(VectorSingle(left.aabbMax, 0.0f), VectorSingle(right.aabbMax, 0.0f));
             internalNode.aabbMin = minAabb.xyz;
             internalNode.aabbMax = maxAabb.xyz;
-            sceneBuffer[current] = internalNode;
+            sceneNodes[current] = internalNode;
 
             DeviceMemoryBarrier();
 
             if(current == 0u)
                 break;
-            current = parentBuffer[current];
+            current = parents[current];
         }
     }
 }

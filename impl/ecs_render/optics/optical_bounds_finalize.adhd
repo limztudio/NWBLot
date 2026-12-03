@@ -30,7 +30,7 @@ const Name s_RenderNameRayOpticalBoundsFinalize = "RayOpticalBoundsFinalize";
 class RayTracingOpticalBoundsFinalizeSnapshot{
     public BufferHandle inputBuffer;
     public BufferHandle outputBuffer;
-    public ComputePipelineHandle pipeline;
+    public mut GpuKernelPipelineCache pipelineCache;
     public Vector<RayTracingOpticalRuntimeInputGpu> inputs;
     public Vector<BufferHandle> boundsBuffers;
     public mut GraphicsRuntime graphics;
@@ -41,8 +41,9 @@ class RayTracingOpticalBoundsFinalizeSnapshot{
     public u32 instanceCount = 0u;
     public b8 staticBoundsComplete = false;
 
-    public RayTracingOpticalBoundsFinalizeSnapshot(mut GraphicsRuntime graphics){
+    public RayTracingOpticalBoundsFinalizeSnapshot(mut GraphicsRuntime graphics, mut GpuKernelPipelineCache pipelineCache){
         this.graphics = graphics;
+        this.pipelineCache = pipelineCache;
     }
 }
 
@@ -56,12 +57,11 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
     private BufferHandle m_outputBuffer;
     private GpuDescriptorHandle m_inputDescriptor = GpuDescriptorHandleInvalid();
     private GpuDescriptorHandle m_outputDescriptor = GpuDescriptorHandleInvalid();
-    private BindingLayoutHandle m_bindingLayout;
-    private ShaderHandle m_shader;
-    private ComputePipelineHandle m_pipeline;
+    private GpuKernelPipelineCache m_kernelPipelineCache;
 
     public RayTracingOpticalBoundsFinalizeResources(mut GraphicsRuntime graphics){
         this.m_graphics = graphics;
+        this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics);
     }
 
     public void invalidate(){
@@ -72,9 +72,7 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
         this.m_outputBuffer.reset();
         this.m_inputDescriptor = GpuDescriptorHandleInvalid();
         this.m_outputDescriptor = GpuDescriptorHandleInvalid();
-        this.m_pipeline.reset();
-        this.m_shader.reset();
-        this.m_bindingLayout.reset();
+        this.m_kernelPipelineCache.reset();
     }
 
     private void retire(in BufferHandle buffer, in GpuDescriptorHandle descriptor){
@@ -112,6 +110,7 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
     }
 
     public Expected<RayTracingOpticalBoundsFinalizeHandle> prepare(in RayTracingOpticalSceneGather gather, in GpuDescriptorHandle sourceDescriptor, mut RendererShaderSystem shaderSystem){
+        this.m_kernelPipelineCache.beginFrame();
         if(
             gather.runtimeBounds.empty() || !sourceDescriptor.valid()
             || !OpticalRuntimeInputCountFits(gather.runtimeBounds.size(), size_of<RayTracingOpticalRuntimeInputGpu>())
@@ -137,7 +136,7 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
             }
         }
         if(!snapshot.valid()){
-            const auto created = this.m_versions.make<RayTracingOpticalBoundsFinalizeSnapshot>(this.m_graphics);
+            const auto created = this.m_versions.make<RayTracingOpticalBoundsFinalizeSnapshot>(this.m_graphics, this.m_kernelPipelineCache);
             if(!created.has_value())
                 return MakeUnexpected(Failure());
             snapshot = created.value();
@@ -147,7 +146,6 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
         snapshot.deref().boundsBuffers.clear();
         snapshot.deref().inputBuffer = this.m_inputBuffer;
         snapshot.deref().outputBuffer = this.m_outputBuffer;
-        snapshot.deref().pipeline = this.m_pipeline;
         snapshot.deref().inputDescriptor = this.m_inputDescriptor;
         snapshot.deref().outputDescriptor = this.m_outputDescriptor;
         snapshot.deref().sourceDescriptor = sourceDescriptor;
@@ -191,19 +189,14 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
     }
 
     private b8 ensurePipeline(mut RendererShaderSystem shaderSystem){
-        if(this.m_pipeline.valid())
-            return true;
-        if(!EnsurePushConstantComputePipeline<TransparentSubsystem>(
+        if(!RegisterRendererComputePipeline<TransparentSubsystem>(
+            this.m_kernelPipelineCache,
             this.m_graphics.getDevice(),
             shaderSystem,
-            AssetRef<ComputeShader>(GpuShaderId(OpticalBoundsFinalizePipeline, "compute")),
+            GpuShaderId(OpticalBoundsFinalizePipeline, "compute"),
             s_DefaultVariant,
             Name(s_RenderNameRayOpticalBoundsFinalize),
-            GpuParamsByteSize(OpticalBoundsFinalizePipeline),
-            false,
-            this.m_bindingLayout,
-            this.m_shader,
-            this.m_pipeline
+            false
         )){
             error("Ray optical bounds: failed to create finalize pipeline");
             return false;

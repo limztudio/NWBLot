@@ -22,7 +22,6 @@ NWB_ADHD_BEGIN
 struct ShaderStageMappingInfo{
     MStringView slangStage;
     MStringView archiveStage;
-    MStringView shaderAssetType;
 };
 
 struct ShaderCookAttrs{
@@ -57,22 +56,17 @@ public:
 struct ExtractedShaderEntry{
     MString name;
     MString stage;
-    MString slangStage;
-    MString shaderAssetType;
     MString entryPoint;
-    MString sourcePath;
     MString optimizationLevel;
     MVector<ExtractedShaderDefine> defines;
+    b8 isStandaloneShaderStage = false;
 
 
 public:
     explicit ExtractedShaderEntry(MetaArena& arena)noexcept
         : name(arena)
         , stage(arena)
-        , slangStage(arena)
-        , shaderAssetType(arena)
         , entryPoint(arena)
-        , sourcePath(arena)
         , optimizationLevel(arena)
         , defines(arena)
     {}
@@ -86,6 +80,12 @@ public:
     [[nodiscard]] static b8 IsReservedShaderDefineName(MStringView name)noexcept;
     [[nodiscard]] static b8 IsValidShaderDefineValue(MStringView value)noexcept;
     [[nodiscard]] static b8 IsShaderCookAttributeName(MStringView attrName)noexcept;
+
+    [[nodiscard]] static b8 TryParseNumThreadsAttribute(
+        const ParsedAttribute& attr,
+        Array<MStringView, 3u>& outNumThreads,
+        MStringView& outErrorMsg
+    )noexcept;
 
     [[nodiscard]] static b8 TryParseCookAttribute(
         const ParsedAttribute& attr,
@@ -116,7 +116,8 @@ public:
         MStringView sourceRelPath,
         MetaArena& arena,
         MVector<ExtractedShaderEntry>& outEntries,
-        MVector<ParseError>& outErrors
+        MVector<ParseError>& outErrors,
+        Span<const MString> macroDefinitions = {}
     );
 
     [[nodiscard]] static MString FormatGpuForKernelName(
@@ -131,12 +132,6 @@ public:
         MStringView sourceRelPath,
         MStringView entryPointName,
         MetaArena& arena
-    );
-
-    [[nodiscard]] static MString FormatShaderIdsAdhd(
-        Span<const ExtractedShaderEntry> entries,
-        MetaArena& arena,
-        MVector<ParseError>* outErrors = nullptr
     );
 };
 

@@ -99,6 +99,8 @@ b8 RendererRayTracingSystem::preflightShadowVisibilityResources(mut DeferredFram
     RayTraceMaterialResources materialResources(this.m_graphics, this.m_rayTracingState.sceneBvh, this.m_rayTracingState.shadow);
         this.m_rayTracingState.shadow.m_softwareTransparentSampling.m_history.prepareScene(RayTracingSceneContentStamp());
     this.m_lightSpaceShadow.m_captureHistory.beginFrame();
+    this.m_kernelPipelineCache.beginFrame();
+    this.m_sceneSwBvhRefit.beginFrame();
     this.m_lightSpaceShadow.m_captureSceneTrusted = false;
     this.m_lightSpaceShadow.m_sceneBuffers.clear();
     this.m_lightSpaceShadow.m_sceneTextures.clear();
@@ -450,7 +452,7 @@ void RendererRayTracingSystem::clearPreparedSceneBvh(){
 
 void RendererRayTracingSystem::invalidateResources(){
     RayTraceMaterialResources materialResources(this.m_graphics, this.m_rayTracingState.sceneBvh, this.m_rayTracingState.shadow);
-    SoftwareBvhBuilder bvh(this.m_graphics, this.m_shaderSystem, this.m_rayTracingState.sceneBvh);
+    SoftwareBvhBuilder bvh(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.sceneBvh);
     this.discardPreflightShadowVisibilityResources();
     this.invalidatePreparedShadowTraceGeometryBuffers();
     this.m_hardwareOpticalScene.invalidate();
@@ -468,6 +470,7 @@ void RendererRayTracingSystem::invalidateResources(){
     LightSpaceResourceSet resources(this.m_graphics, this.m_shaderSystem, this.m_lightSpaceShadow, this.m_shadowVisibilityHardwareSupported);
     resources.releaseLightSpaceShadowResources();
     this.m_refraction.invalidateResources();
+    this.m_kernelPipelineCache.reset();
     this.m_rayTracingState.invalidateResources();
 }
 

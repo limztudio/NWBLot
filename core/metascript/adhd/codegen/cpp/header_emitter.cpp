@@ -321,12 +321,18 @@ void EmitGpuResourceMetadataAndCollect(
     for(const GpuParamView& p : params){
         WalkGpuParamHandleLeaves(symbols, p.type, p.name, p.mode, [&](const MStringView leafPath, const GpuHandleKind::Enum hk, const ParamPassingMode::Enum mode){
             const MStringView kindName = MapGpuHandleResourceKindCpp(hk);
-            const b8 isWrite = BuiltinTypeSemantics::IsGpuWritableHandleKind(hk) && mode == ParamPassingMode::Mut;
+            const b8 isInherentlyWritable = (hk == GpuHandleKind::RWTexture2D || hk == GpuHandleKind::RWTexture3D || hk == GpuHandleKind::RWTexture2DArray || hk == GpuHandleKind::RWRawBuffer);
+            const b8 isWritableBufOrSpan = (hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Span);
+            const char* accessName = "Read";
+            if(mode == ParamPassingMode::Out && (isInherentlyWritable || isWritableBufOrSpan))
+                accessName = "Write";
+            else if(isInherentlyWritable || (isWritableBufOrSpan && mode == ParamPassingMode::Mut))
+                accessName = "ReadWrite";
             out.append("        bindings[");
             AppendUnsignedDecimal(out, bindIdx++);
             out.append("u] = ::GpuResourceBinding{ ").append(leafPath).append(".slot, ::GpuResourceKind::")
                 .append(kindName).append(", ::GpuResourceAccess::")
-                .append(isWrite ? "ReadWrite" : "Read").append(" };\r\n");
+                .append(accessName).append(" };\r\n");
         }, arena);
     }
     out.append("        return bindings;\r\n");

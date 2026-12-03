@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/reflection/frame_snapshot.adhd>
 
 
@@ -32,6 +33,7 @@ type ReflectionCsgDispatchHandle = Shared<ReflectionCsgDispatchState>;
 class RendererReflectionSystem : NoCopy{
     private SharedPool m_versions = SharedPool();
     private mut GraphicsRuntime m_graphics;
+    private GpuKernelPipelineCache m_kernelPipelineCache;
     private ReflectionStatisticsReadback m_statistics;
     private RendererReflectionPostprocess m_postprocess;
     private RendererReflectionFeedback m_feedback;
@@ -46,10 +48,14 @@ class RendererReflectionSystem : NoCopy{
 
     public RendererReflectionSystem(mut GraphicsRuntime graphics, mut RendererShaderSystem shaders){
         this.m_graphics = graphics;
+        this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics);
         this.m_statistics = ReflectionStatisticsReadback(graphics);
         this.m_postprocess = RendererReflectionPostprocess(graphics, shaders);
         this.m_feedback = RendererReflectionFeedback(graphics);
         this.m_pipelines = RendererReflectionPipelines(graphics, shaders);
+    }
+    public mut GpuKernelPipelineCache kernelPipelineCache(){
+        return this.m_kernelPipelineCache;
     }
     public void invalidateResources();
     public b8 prepareResources(in u32 width, in u32 height, in b8 prepareHardware, in b8 prepareCsgHardware, in ReflectionSettings settings);

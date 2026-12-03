@@ -9,7 +9,9 @@
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/avboit/avboit_raster_configuration.adhd>
 #include <impl/ecs_render/material/csg_shader_variant_builder.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
+#include <impl/ecs_render/csg/gpu/receiver_surface_ps.adhd>
+#include <impl/ecs_render/mesh/gpu/object_vs.adhd>
+#include <impl/ecs_render/mesh/gpu/shared_ms.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -157,8 +159,8 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
     Name sharedMeshShaderAssetName = s_NameNone;
     Name objectVertexShaderAssetName = s_NameNone;
     if(this.m_shaderSystem.hasSubsystem<MeshSubsystem>()){
-        sharedMeshShaderAssetName = s_SharedMsShader.name();
-        objectVertexShaderAssetName = s_ObjectVsShader.name();
+        sharedMeshShaderAssetName = GpuShaderId(SharedMeshPipeline, "mesh");
+        objectVertexShaderAssetName = GpuShaderId(MeshObjectVertexPipeline, "vertex");
     }
     const b8 sharedObjectGeometry = UsesSharedMaterialMeshShader(sharedMeshShaderAssetName, materialInfo.meshShader, shaderVariant, s_ShaderArchiveDefaultVariant);
 
@@ -291,7 +293,7 @@ b8 MaterialPipelineBuilder::loadPassPixelShader(){
     if(inputs.pass == MaterialPipelinePass::Opaque)
         return inputs.shaderSystem.loadShader<PixelShader>(inputs.materialInfo.pixelShader.name(), inputs.pixelShaderVariant, s_RendererPsDebugName, inputs.resources.pixelShader);
     if(inputs.pass == MaterialPipelinePass::CsgReceiverSurface)
-        return inputs.shaderSystem.loadShader<PixelShader, CsgSubsystem>(s_ReceiverSurfacePsShader, s_ShaderArchiveDefaultVariant, s_CsgReceiverSurfacePsDebugName, inputs.resources.pixelShader);
+        return inputs.shaderSystem.loadShader<PixelShader, CsgSubsystem>(AssetRef<PixelShader>(GpuShaderId(CsgReceiverSurfacePipeline, "fragment")), s_ShaderArchiveDefaultVariant, s_CsgReceiverSurfacePsDebugName, inputs.resources.pixelShader);
     if(inputs.avboitCsgClipPipeline)
         return inputs.shaderSystem.loadShader<PixelShader>(inputs.passPixelShaderName, StringView(inputs.avboitCsgShaderVariant), inputs.passPixelShaderDebugName, inputs.resources.pixelShader);
     return inputs.shaderSystem.loadShader<PixelShader>(inputs.passPixelShaderName, s_ShaderArchiveDefaultVariant, inputs.passPixelShaderDebugName, inputs.resources.pixelShader);

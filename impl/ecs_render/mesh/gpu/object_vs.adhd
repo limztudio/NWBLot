@@ -29,25 +29,31 @@ class NwbMeshObjectVertexInput{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("vertex")]
-NwbMeshRasterVertex main(in NwbMeshObjectVertexInput input){
-    const NwbMeshGeneratedVertex vertex = NwbMeshTransformObjectVertex(
-        VectorSingle(input.position),
-        VectorSingle(input.normal.x, input.normal.y, input.normal.z, 0.0f),
-        VectorSingle(input.tangent),
-        input.uv0,
-        VectorHalf(cast<f16>(input.color.x), cast<f16>(input.color.y), cast<f16>(input.color.z), cast<f16>(input.color.w)),
-        NwbMeshLoadPushConstantInstance()
-    );
-    return NwbMeshBuildRasterVertex(
-        VectorSingle(vertex.position),
-        NwbMeshGeneratedVertexColor(vertex),
-        NwbMeshGeneratedVertexNormal(vertex),
-        NwbMeshGeneratedVertexTangent(vertex),
-        vertex.uv0,
-        VectorSingle(vertex.worldPosition)
-    );
+[gpu_pipeline, shader_name("impl/ecs_render/mesh/gpu/object_vs")]
+class MeshObjectVertexPipeline{
+    public NwbMeshRasterVertex vertex(in NwbMeshObjectVertexInput input){
+        const NwbMeshGeneratedVertex vertex = NwbMeshTransformObjectVertex(
+            VectorSingle(input.position),
+            VectorSingle(input.normal.x, input.normal.y, input.normal.z, 0.0f),
+            VectorSingle(input.tangent),
+            input.uv0,
+            VectorHalf(cast<f16>(input.color.x), cast<f16>(input.color.y), cast<f16>(input.color.z), cast<f16>(input.color.w)),
+            NwbMeshLoadPushConstantInstance()
+        );
+        return NwbMeshBuildRasterVertex(
+            VectorSingle(vertex.position),
+            NwbMeshGeneratedVertexColor(vertex),
+            NwbMeshGeneratedVertexNormal(vertex),
+            NwbMeshGeneratedVertexTangent(vertex),
+            vertex.uv0,
+            VectorSingle(vertex.worldPosition)
+        );
+    }
 }
+
+#undef NWB_MESH_SHADER_EMULATION_COMPUTE
+#undef NWB_MESH_EMULATION_INDEXED_OUTPUT
+#undef NWB_CSG_ENABLED
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

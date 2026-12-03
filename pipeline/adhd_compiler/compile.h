@@ -37,7 +37,7 @@ struct AdhdCompileOptions{
     Core::Metascript::MStringView depfilePath;
     Core::Metascript::MStringView emitCppExternsPath;
     Core::Metascript::MStringView emitSlangExternsPath;
-    Core::Metascript::MStringView emitShaderIdsPath;
+    Core::Metascript::MStringView emitShaderListPath;
 
 
 public:

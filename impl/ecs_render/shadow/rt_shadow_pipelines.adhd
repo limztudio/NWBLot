@@ -18,9 +18,14 @@
 #include <impl/ecs_render/shadow/gpu/shadow_resolve_cs.adhd>
 #include <impl/ecs_render/shadow/gpu/shadow_resolve_rgb_cs.adhd>
 #include <impl/ecs_render/shadow/gpu/shadow_resolve_wavelet_combined_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/sw_shadow_opaque_prepass_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/sw_shadow_soft_opaque_cs.adhd>
 #include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_buildargs_cs.adhd>
 #include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_classify_cs.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
+#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_coarse_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_indirect_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_resolve_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_soft_cs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -331,19 +336,19 @@ b8 ShadowPipelineSet::ensureSwShadowPipeline(){
 
     const b8 passesReady =
         EnsureSwShadowPassPipeline(this.m_shaderSystem, this.m_graphics, this.m_shadow.m_swShadowBindingLayout, this.m_shadow.m_swShadowOpaquePrepassShader, this.m_shadow.m_swShadowOpaquePrepassPipeline,
-            s_SwShadowOpaquePrepassCsShader, "ECSRender_SwShadowOpaquePrepass")
+            AssetRef<ComputeShader>(GpuShaderId(SwShadowOpaquePrepassPipeline, "compute")), "ECSRender_SwShadowOpaquePrepass")
         && EnsureSwShadowPassPipeline(this.m_shaderSystem, this.m_graphics, this.m_shadow.m_swShadowBindingLayout, this.m_shadow.m_swShadowSoftOpaqueShader, this.m_shadow.m_swShadowSoftOpaquePipeline,
-            s_SwShadowSoftOpaqueCsShader, "ECSRender_SwShadowSoftOpaque")
+            AssetRef<ComputeShader>(GpuShaderId(SwShadowSoftOpaquePipeline, "compute")), "ECSRender_SwShadowSoftOpaque")
         && EnsureSwShadowPassPipeline(this.m_shaderSystem, this.m_graphics, this.m_shadow.m_swShadowBindingLayout, this.m_shadow.m_swShadowTransparentCoarseShader, this.m_shadow.m_swShadowTransparentCoarsePipeline,
-            s_SwShadowTransparentCoarseCsShader, "ECSRender_SwShadowTransparentCoarse")
+            AssetRef<ComputeShader>(GpuShaderId(SwShadowTransparentCoarsePipeline, "compute")), "ECSRender_SwShadowTransparentCoarse")
         && EnsureSwShadowPassPipeline(this.m_shaderSystem, this.m_graphics, this.m_shadow.m_swShadowBindingLayout, this.m_shadow.m_swShadowTransparentResolveShader, this.m_shadow.m_swShadowTransparentResolvePipeline,
-            s_SwShadowTransparentResolveCsShader, "ECSRender_SwShadowTransparentResolve")
+            AssetRef<ComputeShader>(GpuShaderId(SwShadowTransparentResolvePipeline, "compute")), "ECSRender_SwShadowTransparentResolve")
         && EnsureSwShadowPassPipeline(this.m_shaderSystem, this.m_graphics, this.m_shadow.m_swShadowBindingLayout, this.m_shadow.m_swShadowTransparentClassifyShader, this.m_shadow.m_swShadowTransparentClassifyPipeline,
             AssetRef<ComputeShader>(GpuShaderId(SwShadowTransparentClassifyPipeline, "compute")), "ECSRender_SwShadowTransparentClassify")
         && EnsureSwShadowPassPipeline(this.m_shaderSystem, this.m_graphics, this.m_shadow.m_swShadowBindingLayout, this.m_shadow.m_swShadowTransparentBuildArgsShader, this.m_shadow.m_swShadowTransparentBuildArgsPipeline,
             AssetRef<ComputeShader>(GpuShaderId(SwShadowTransparentBuildArgsPipeline, "compute")), "ECSRender_SwShadowTransparentBuildArgs")
         && EnsureSwShadowPassPipeline(this.m_shaderSystem, this.m_graphics, this.m_shadow.m_swShadowBindingLayout, this.m_shadow.m_swShadowTransparentIndirectShader, this.m_shadow.m_swShadowTransparentIndirectPipeline,
-            s_SwShadowTransparentIndirectCsShader, "ECSRender_SwShadowTransparentIndirect")
+            AssetRef<ComputeShader>(GpuShaderId(SwShadowTransparentIndirectPipeline, "compute")), "ECSRender_SwShadowTransparentIndirect")
         && this.ensureSoftwareTransparentSamplingPipeline()
     ;
     if(!passesReady){
@@ -434,7 +439,7 @@ b8 ShadowPipelineSet::ensureSoftwareTransparentSamplingPipeline(){
         if(!EnsurePushConstantComputePipeline<ShadowSubsystem>(
             device,
             this.m_shaderSystem,
-            s_SwShadowTransparentSoftCsShader,
+            AssetRef<ComputeShader>(GpuShaderId(SwShadowTransparentSoftPipeline, "compute")),
             variants[index],
             s_SoftwareShadowShaderScope,
             sizeof(SoftwareTransparentSamplingPush),

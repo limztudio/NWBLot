@@ -160,14 +160,17 @@ b8 NwbLightSpaceBuildView(mut NwbLightSpaceView view){
     return true;
 }
 
-[shader("compute"), numthreads(s_ShaderLightSpaceViewGroupSize, 1, 1)]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
-    if(dispatchThreadID.x >= g_NwbLightSpacePush.viewCount)
-        return;
-    NwbLightSpaceView view = NwbLightSpaceLoadView(dispatchThreadID.x);
-    if(!NwbLightSpaceBuildView(view))
-        view.depthRange.w = 0.0f;
-    NwbLightSpaceStoreView(dispatchThreadID.x, view);
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/gpu/light_space_view_cs")]
+class LightSpaceViewPipeline{
+    [numthreads(s_ShaderLightSpaceViewGroupSize, 1, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+        if(dispatchThreadID.x >= g_NwbLightSpacePush.viewCount)
+            return;
+        NwbLightSpaceView view = NwbLightSpaceLoadView(dispatchThreadID.x);
+        if(!NwbLightSpaceBuildView(view))
+            view.depthRange.w = 0.0f;
+        NwbLightSpaceStoreView(dispatchThreadID.x, view);
+    }
 }
 
 

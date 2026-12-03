@@ -269,27 +269,29 @@ void RendererRayTracingSystem::confirmPreparedCausticEmissionTargetUpload(in u64
 }
 
 b8 RendererRayTracingSystem::dispatchCausticAccumulatorDecay(mut CommandList commandList, mut DeferredFrameTargets targets){
-    if(!targets.causticAccumulator.valid() || !targets.bindless.causticAccumulatorStorage.valid() || !this.m_rayTracingState.caustics.m_causticAccumulatorDecayPipeline.valid())
+    if(
+        !targets.causticAccumulator.valid()
+        || !targets.bindless.causticAccumulatorStorage.valid()
+        || !this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticAccumulatorDecayPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+    )
         return false;
 
     commandList.setEnableUavBarriersForTexture(targets.causticAccumulator.deref(), true);
 
-    const CausticAccumulatorDecayPushConstants decayPush = MakeCausticAccumulatorDecayPushConstants(
+    GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
+    GpuRWTexture2DArray<u32> accumulator(targets.bindless.causticAccumulatorStorage.slot());
+    GpuDispatchGroups(
+        ctx,
+        CausticAccumulatorDecayPipeline,
+        ComputeCausticFullDispatchGroups(targets.width),
+        ComputeCausticFullDispatchGroups(targets.height),
+        1u,
+        accumulator,
         targets.width,
         targets.height,
-        s_DefaultCausticTemporalDecay,
-        targets.bindless.causticAccumulatorStorage.slot()
+        s_DefaultCausticTemporalDecay
     );
-
-    ComputeState decayState;
-    decayState.setPipeline(this.m_rayTracingState.caustics.m_causticAccumulatorDecayPipeline.deref());
-    commandList.setComputeState(decayState);
-    mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
-    assert(heap.isInitialized());
-    heap.bindCompute(commandList, this.m_rayTracingState.caustics.m_causticAccumulatorDecayPipeline.deref());
-    commandList.setPushConstants(GpuPackParams(CausticAccumulatorDecayPipeline, decayPush));
-    commandList.dispatch(ComputeCausticFullDispatchGroups(targets.width), ComputeCausticFullDispatchGroups(targets.height), 1u);
-    return true;
+    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }
 
 b8 RendererRayTracingSystem::hasCausticWork(in MeshViewBufferSnapshot meshView)const{
@@ -456,33 +458,30 @@ b8 RendererRayTracingSystem::renderHwCaustics(mut CommandList commandList, in Me
     return true;
 }
 
-void RendererRayTracingSystem::dispatchCausticGeometryDownsample(mut CommandList commandList, mut DeferredFrameTargets targets){
+b8 RendererRayTracingSystem::dispatchCausticGeometryDownsample(mut CommandList commandList, mut DeferredFrameTargets targets){
     assert(targets.bindless.valid());
-    mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
-    assert(heap.isInitialized());
-
     commandList.setEnableUavBarriersForTexture(targets.causticResolveGeometry.deref(), true);
 
     const RayTracingDispatchGroups groups = ResolveRayTracingDispatchGroups(targets.width, targets.height, s_CausticResolveDownscaleFactor, cast<u32>(s_CausticResolveGroupThreadCount));
-    const u32 halfWidth = groups.width;
-    const u32 halfHeight = groups.height;
-
-    const CausticGeometryDownsamplePushConstants geometryPush = MakeCausticGeometryDownsamplePushConstants(
+    GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
+    const GpuTexture2D<f32x4> worldPosition(targets.bindless.gbufferWorldPosition.slot());
+    const GpuTexture2D<f32x4> depth(targets.bindless.gbufferDepth.slot());
+    GpuRWTexture2D<f32x4> output(targets.bindless.causticResolveGeometryStorage.slot());
+    GpuDispatchGroups(
+        ctx,
+        CausticGeometryDownsamplePipeline,
+        groups.x,
+        groups.y,
+        1u,
+        worldPosition,
+        depth,
+        output,
         targets.width,
         targets.height,
-        halfWidth,
-        halfHeight,
-        targets.bindless.gbufferWorldPosition.slot(),
-        targets.bindless.gbufferDepth.slot(),
-        targets.bindless.causticResolveGeometryStorage.slot()
+        groups.width,
+        groups.height
     );
-
-    ComputeState geometryState;
-    geometryState.setPipeline(this.m_rayTracingState.caustics.m_causticGeometryDownsamplePipeline.deref());
-    commandList.setComputeState(geometryState);
-    heap.bindCompute(commandList, this.m_rayTracingState.caustics.m_causticGeometryDownsamplePipeline.deref());
-    commandList.setPushConstants(GpuPackParams(CausticGeometryDownsamplePipeline, geometryPush));
-    commandList.dispatch(groups.x, groups.y, 1u);
+    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }
 
 void RendererRayTracingSystem::dispatchCausticResolvePrepare(mut CommandList commandList, mut DeferredFrameTargets targets){

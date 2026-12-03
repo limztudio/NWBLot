@@ -238,6 +238,8 @@ struct MethodDecl{
     b8 hasNumThreads = false;
     b8 hasShaderOpt = false;
     b8 isGpuKernel = false;
+    b8 isSynthesizedGpuHelper = false;
+    b8 isCapturedByGpuFor = false;
     u8 gpuKernelDim = 1u;
     b8 isGpuReachable = false;
     b8 isGpuOnly = false;
@@ -540,6 +542,12 @@ public:
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+enum class CookTimeDeferMode : u8{
+    None = 0u,
+    GpuEntrypointsOnly = 1u,
+    StandaloneShaderAll = 2u,
+};
+
 struct TranslationUnit{
     struct ResolvedAdhdInclude{
         MString resolvedKey;
@@ -557,7 +565,6 @@ struct TranslationUnit{
     MVector<RegistrationCall> registrationCalls;
     MVector<MStringView> registrationHeaders;
     MVector<MStringView> requiredGlobalHeaders;
-    MVector<MStringView> extraPreambleHeaders;
     MVector<MString> includedAdhdFiles;
     MVector<MString> includedAdhdResolvedKeys;
     MVector<ResolvedAdhdInclude> resolvedAdhdIncludes;
@@ -575,6 +582,7 @@ struct TranslationUnit{
     MVector<ImportedCppHeader> importedCppHeaders;
     MVector<ImportedSlangHeader> importedSlangHeaders;
     b8 hasGpuCode = false;
+    CookTimeDeferMode cookTimeDeferMode = CookTimeDeferMode::None;
 
 
 public:
@@ -587,7 +595,6 @@ public:
         , registrationCalls(arena)
         , registrationHeaders(arena)
         , requiredGlobalHeaders(arena)
-        , extraPreambleHeaders(arena)
         , includedAdhdFiles(arena)
         , includedAdhdResolvedKeys(arena)
         , resolvedAdhdIncludes(arena)

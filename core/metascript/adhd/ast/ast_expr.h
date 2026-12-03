@@ -154,6 +154,7 @@ struct ParamDecl{
     u8 shaderInterpolationMask = 0u;
     b8 hasVkLocation = false;
     b8 isRowMajor = false;
+    b8 isGloballyCoherent = false;
     b8 isShaderPayload = false;
     b8 retainsBorrow = false;
     b8 cppConstReference = false;

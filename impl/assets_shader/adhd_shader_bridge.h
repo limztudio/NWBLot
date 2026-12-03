@@ -52,6 +52,14 @@ public:
 [[nodiscard]] AStringView AdhdShaderCompilerVersionTag()noexcept;
 [[nodiscard]] AStringView ConfiguredSlangExecutable()noexcept;
 
+[[nodiscard]] b8 ExtractAdhdShaderMetadataWithDefinesViews(
+    TStringView sourcePathText,
+    TStringView repoRootText,
+    Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
+    Vector<AdhdExtractedShaderEntry, ::ArenaBase>& outEntries,
+    AString<::ArenaBase>& outErrorMessage
+);
+
 [[nodiscard]] b8 ExtractAdhdShaderMetadataViews(
     TStringView sourcePathText,
     TStringView repoRootText,
@@ -60,13 +68,30 @@ public:
 );
 
 template<typename SourcePathArenaT, typename RepoPathArenaT>
+[[nodiscard]] inline b8 ExtractAdhdShaderMetadataWithDefines(
+    const ::Path<SourcePathArenaT>& sourcePath,
+    const ::Path<RepoPathArenaT>& repoRoot,
+    const Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
+    Vector<AdhdExtractedShaderEntry, ::ArenaBase>& outEntries,
+    AString<::ArenaBase>& outErrorMessage
+){
+    return ExtractAdhdShaderMetadataWithDefinesViews(sourcePath.native(), repoRoot.native(), defines, outEntries, outErrorMessage);
+}
+
+template<typename SourcePathArenaT, typename RepoPathArenaT>
 [[nodiscard]] inline b8 ExtractAdhdShaderMetadata(
     const ::Path<SourcePathArenaT>& sourcePath,
     const ::Path<RepoPathArenaT>& repoRoot,
     Vector<AdhdExtractedShaderEntry, ::ArenaBase>& outEntries,
     AString<::ArenaBase>& outErrorMessage
 ){
-    return ExtractAdhdShaderMetadataViews(sourcePath.native(), repoRoot.native(), outEntries, outErrorMessage);
+    return ExtractAdhdShaderMetadataWithDefinesViews(
+        sourcePath.native(),
+        repoRoot.native(),
+        Span<const ShaderBinaryPayload::ShaderMacroDefinition>{},
+        outEntries,
+        outErrorMessage
+    );
 }
 
 [[nodiscard]] b8 CompileAdhdShaderToSlang(

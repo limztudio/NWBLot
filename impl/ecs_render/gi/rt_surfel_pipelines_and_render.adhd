@@ -20,8 +20,9 @@
 #include <impl/ecs_render/gi/gpu/surfel/surfel_resolve_cs.adhd>
 #include <impl/ecs_render/gi/gpu/surfel/surfel_spawn_cs.adhd>
 #include <impl/ecs_render/gi/gpu/surfel/surfel_trace_build_args_cs.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_trace_cs.adhd>
+#include <impl/ecs_render/gi/gpu/surfel/surfel_trace_hw_cs.adhd>
 #include <impl/ecs_render/gi/gpu/surfel/surfel_upsample_cs.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -241,7 +242,7 @@ b8 EnsureSurfelHwTracePipelineVariant(
     }
 
     return EnsureSurfelComputePipeline(
-        s_SurfelTraceHwCsShader,
+        AssetRef<ComputeShader>(GpuShaderId(SurfelTraceHwPipeline, "compute")),
         ResolveGiCsgVariant(csg),
         s_SurfelTraceHwShaderDebugName,
         true,
@@ -306,7 +307,7 @@ b8 SurfelGiPipelineSet::ensureSurfelHashBuildPipeline(){
 b8 SurfelGiPipelineSet::ensureSurfelTracePipeline(){
     if(this.m_rayTracingState.m_surfelUseCsgTrace){
         return EnsureSurfelComputePipeline(
-            s_SurfelTraceCsShader,
+            AssetRef<ComputeShader>(GpuShaderId(SurfelTracePipeline, "compute")),
             ResolveGiCsgVariant(true),
             s_SurfelTraceShaderDebugName,
             false,
@@ -320,7 +321,7 @@ b8 SurfelGiPipelineSet::ensureSurfelTracePipeline(){
         );
     }
     return EnsureSurfelComputePipeline(
-        s_SurfelTraceCsShader,
+        AssetRef<ComputeShader>(GpuShaderId(SurfelTracePipeline, "compute")),
         ResolveGiCsgVariant(false),
         s_SurfelTraceShaderDebugName,
         false,

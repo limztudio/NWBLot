@@ -179,7 +179,10 @@ class CausticGeometryDownsampleGraphTask{
 
         GpuTimingTicketRecordingScope timingRecording(this.m_timingTicket);
         this.m_causticResolveTiming.emplace(this.m_graphics.gpuTiming(), s_TimingScopeCausticResolve, this.m_graphics.getDevice(), commandList);
-        this.m_raytracingSystem.dispatchCausticGeometryDownsample(commandList, this.m_targets);
+        if(!this.m_raytracingSystem.dispatchCausticGeometryDownsample(commandList, this.m_targets)){
+            DiscardGpuTimingMeasure(this.m_causticResolveTiming);
+            return false;
+        }
         return FinishSplitGpuTimingMarker(this.m_causticResolveTiming);
     }
 

@@ -96,7 +96,6 @@ public:
 };
 
 struct ShaderMetadataTestResult{
-    MetaApi::MString formattedIds;
     MetaApi::MString summary;
     MetaApi::MString firstError;
     usize entryCount = 0u;
@@ -105,8 +104,7 @@ struct ShaderMetadataTestResult{
 
 public:
     explicit ShaderMetadataTestResult(MetaApi::MetaArena& arena)noexcept
-        : formattedIds(arena)
-        , summary(arena)
+        : summary(arena)
         , firstError(arena)
     {}
 };
@@ -117,7 +115,6 @@ inline void RunExtractShaderMetadata(
     MetaApi::MetaArena& arena,
     ShaderMetadataTestResult& out
 ){
-    out.formattedIds.clear();
     out.summary.clear();
     out.firstError.clear();
     out.entryCount = 0u;
@@ -152,13 +149,7 @@ inline void RunExtractShaderMetadata(
         out.summary.push_back('|');
         out.summary.append(e.stage.data(), e.stage.size());
         out.summary.push_back('|');
-        out.summary.append(e.slangStage.data(), e.slangStage.size());
-        out.summary.push_back('|');
-        out.summary.append(e.shaderAssetType.data(), e.shaderAssetType.size());
-        out.summary.push_back('|');
         out.summary.append(e.entryPoint.data(), e.entryPoint.size());
-        out.summary.push_back('|');
-        out.summary.append(e.sourcePath.data(), e.sourcePath.size());
         out.summary.push_back('|');
         out.summary.append(e.optimizationLevel.data(), e.optimizationLevel.size());
         out.summary.push_back('|');
@@ -176,12 +167,6 @@ inline void RunExtractShaderMetadata(
         out.summary.push_back('\n');
     }
 
-    MetaApi::MVector<MetaApi::ParseError> formatErrors(arena);
-    out.formattedIds = CompilerApi::ShaderMetadataExtractor::FormatShaderIdsAdhd(allEntries, arena, &formatErrors);
-    if(!formatErrors.empty()){
-        out.firstError.assign(formatErrors[0].message.data(), formatErrors[0].message.size());
-        return;
-    }
     out.ok = true;
 }
 

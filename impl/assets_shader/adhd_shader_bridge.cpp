@@ -235,9 +235,54 @@ AStringView ConfiguredSlangExecutable()noexcept{
     return AStringView(NWB_SLANGC_EXECUTABLE);
 }
 
+namespace __hidden_adhd_shader_bridge{
+
+[[nodiscard]] Core::Metascript::MVector<Core::Metascript::MString> BuildMacroDefinitions(
+    Core::Metascript::MetaArena& metaArena,
+    const Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines
+){
+    using namespace Core::Metascript;
+
+    MVector<MString> macroDefs(metaArena);
+    macroDefs.reserve(defines.size());
+    for(const ShaderBinaryPayload::ShaderMacroDefinition& def : defines){
+        if(def.name.empty())
+            continue;
+        MString defText(metaArena);
+        defText.reserve(def.name.size() + 1u + def.value.size());
+        defText.append(def.name.data(), def.name.size());
+        if(!def.value.empty()){
+            defText.push_back('=');
+            defText.append(def.value.data(), def.value.size());
+        }
+        macroDefs.push_back(Move(defText));
+    }
+    return macroDefs;
+}
+
+} // namespace __hidden_adhd_shader_bridge
+
+
 b8 ExtractAdhdShaderMetadataViews(
     const TStringView sourcePathText,
     const TStringView repoRootText,
+    Vector<AdhdExtractedShaderEntry, ::ArenaBase>& outEntries,
+    AString<::ArenaBase>& outErrorMessage
+){
+    return ExtractAdhdShaderMetadataWithDefinesViews(
+        sourcePathText,
+        repoRootText,
+        Span<const ShaderBinaryPayload::ShaderMacroDefinition>{},
+        outEntries,
+        outErrorMessage
+    );
+}
+
+
+b8 ExtractAdhdShaderMetadataWithDefinesViews(
+    const TStringView sourcePathText,
+    const TStringView repoRootText,
+    const Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
     Vector<AdhdExtractedShaderEntry, ::ArenaBase>& outEntries,
     AString<::ArenaBase>& outErrorMessage
 ){
@@ -276,6 +321,7 @@ b8 ExtractAdhdShaderMetadataViews(
         }
     }
 
+    const MVector<MString> macroDefs = __hidden_adhd_shader_bridge::BuildMacroDefinitions(metaArena, defines);
     MVector<Adhd::ExtractedShaderEntry> extracted(metaArena);
     MVector<ParseError> errors(metaArena);
     if(!Adhd::ShaderMetadataExtractor::ExtractFromSource(
@@ -283,7 +329,8 @@ b8 ExtractAdhdShaderMetadataViews(
         relPath,
         metaArena,
         extracted,
-        errors
+        errors,
+        Span<const MString>(macroDefs.data(), macroDefs.size())
     )){
         __hidden_adhd_shader_bridge::FormatCompileErrors(AStringView(sourceGeneric.data(), sourceGeneric.size()), errors, outErrorMessage);
         return false;
@@ -360,20 +407,7 @@ b8 CompileAdhdShaderToSlang(
         metaArena
     );
 
-    MVector<MString> macroDefs(metaArena);
-    macroDefs.reserve(defines.size());
-    for(const ShaderBinaryPayload::ShaderMacroDefinition& def : defines){
-        if(def.name.empty())
-            continue;
-        MString defText(metaArena);
-        defText.reserve(def.name.size() + 1u + def.value.size());
-        defText.append(def.name.data(), def.name.size());
-        if(!def.value.empty()){
-            defText.push_back('=');
-            defText.append(def.value.data(), def.value.size());
-        }
-        macroDefs.push_back(Move(defText));
-    }
+    const MVector<MString> macroDefs = __hidden_adhd_shader_bridge::BuildMacroDefinitions(metaArena, defines);
 
     MVector<MString> slangIncludeDirs(metaArena);
     slangIncludeDirs.reserve(1u + resolver.includeDirs().size());

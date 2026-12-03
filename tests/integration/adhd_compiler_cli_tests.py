@@ -547,29 +547,19 @@ def run_slang_extern_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> No
         raise AssertionError(f"standalone slang output missing include or call:\n{standalone_slang}")
 
 
-def run_shader_ids_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
-    shader_root = root / "shader_ids_cli"
+def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    shader_root = root / "shader_list_cli"
     src_root = shader_root / "src"
     shader_dir = src_root / "impl" / "ecs_render" / "deferred" / "gpu"
     shader_dir.mkdir(parents=True)
-    mock_asset_dir = src_root / "impl" / "assets_shader"
-    mock_asset_dir.mkdir(parents=True)
-    (mock_asset_dir / "asset.adhd").write_text(
-        "// mock asset.adhd\r\n"
-        "type Name = StringView;\r\n"
-        "class ComputeShader {};\r\n"
-        "class PixelShader {};\r\n"
-        "class AssetRef<T>{\r\n"
-        "    public Name name;\r\n"
-        "    public AssetRef(in Name n){ this.name = n; }\r\n"
-        "};\r\n\r\n",
-        encoding="utf-8",
-    )
 
     cs_file = shader_dir / "lighting_cs.adhd"
     cs_file.write_text(
-        "[shader(\"compute\"), numthreads(8, 8, 1), shader_opt(\"maximal\"), shader_define(\"FOO\", \"0\", \"1\")]\r\n"
-        "void main(){}\r\n",
+        "[gpu_pipeline, shader_name(\"impl/ecs_render/deferred/gpu/lighting_cs\")]\r\n"
+        "class DeferredLightingPipeline{\r\n"
+        "    [numthreads(8, 8, 1), shader_opt(\"maximal\"), shader_define(\"FOO\", \"0\", \"1\")]\r\n"
+        "    public void compute(){}\r\n"
+        "}\r\n",
         encoding="utf-8",
     )
     ps_file = shader_dir / "overlay_ps.adhd"
@@ -580,16 +570,16 @@ def run_shader_ids_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None
     )
 
     gen_root = shader_root / "gen"
-    ids_out = gen_root / "impl" / "ecs_render" / "shader_ids.adhd"
-    dep_out = gen_root / "impl" / "ecs_render" / "shader_ids.adhd.d"
+    list_out = gen_root / "impl" / "ecs_render" / "adhd_shaders.list"
+    dep_out = gen_root / "impl" / "ecs_render" / "adhd_shaders.list.d"
     cmd = [
         str(compiler),
         "--input",
         str(cs_file),
         "--input",
         str(ps_file),
-        "--emit-shader-ids",
-        str(ids_out),
+        "--emit-shader-list",
+        str(list_out),
         "--depfile",
         str(dep_out),
         "-I",
@@ -597,47 +587,52 @@ def run_shader_ids_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None
     ]
     res1 = subprocess.run(cmd, cwd=root, capture_output=True, text=True, errors="replace", timeout=30, check=False)
     if res1.returncode != 0:
-        raise AssertionError(f"standalone --emit-shader-ids failed: {res1.stdout}\n{res1.stderr}")
-    ids_text = ids_out.read_text(encoding="utf-8")
-    if 'const AssetRef<ComputeShader> s_LightingCsShader = AssetRef<ComputeShader>(Name("impl/ecs_render/deferred/gpu/lighting_cs"));' not in ids_text:
-        raise AssertionError(f"missing compute shader constant in generated shader_ids:\n{ids_text}")
-    if 'const AssetRef<PixelShader> s_OverlayPsShader = AssetRef<PixelShader>(Name("custom/ui/overlay_ps"));' not in ids_text:
-        raise AssertionError(f"missing pixel shader constant in generated shader_ids:\n{ids_text}")
+        raise AssertionError(f"standalone --emit-shader-list failed: {res1.stdout}\n{res1.stderr}")
+    list_lines = [line.strip() for line in list_out.read_text(encoding="utf-8").splitlines() if line.strip()]
+    expected_list_lines = sorted([cs_file.resolve().as_posix(), ps_file.resolve().as_posix()])
+    if list_lines != expected_list_lines:
+        raise AssertionError(f"unexpected --emit-shader-list output: {list_lines!r} != {expected_list_lines!r}")
     dep_text = dep_out.read_text(encoding="utf-8")
     if "lighting_cs.adhd" not in dep_text or "overlay_ps.adhd" not in dep_text:
-        raise AssertionError(f"shader_ids depfile missing shader inputs:\n{dep_text}")
+        raise AssertionError(f"shader_list depfile missing shader inputs:\n{dep_text}")
 
-    # Verify unchanged mtime preservation on repeated --emit-shader-ids run
-    old_ns = ids_out.stat().st_mtime_ns - 5_000_000_000
-    os.utime(ids_out, ns=(old_ns, old_ns))
-    recorded_mtime = ids_out.stat().st_mtime_ns
+    # Verify unchanged mtime preservation on repeated --emit-shader-list run
+    old_ns = list_out.stat().st_mtime_ns - 5_000_000_000
+    os.utime(list_out, ns=(old_ns, old_ns))
+    recorded_mtime = list_out.stat().st_mtime_ns
     res2 = subprocess.run(cmd, cwd=root, capture_output=True, text=True, errors="replace", timeout=30, check=False)
     if res2.returncode != 0:
-        raise AssertionError(f"repeated --emit-shader-ids failed: {res2.stdout}\n{res2.stderr}")
-    if ids_out.stat().st_mtime_ns != recorded_mtime:
-        raise AssertionError("identical --emit-shader-ids output modified existing file mtime")
+        raise AssertionError(f"repeated --emit-shader-list failed: {res2.stdout}\n{res2.stderr}")
+    if list_out.stat().st_mtime_ns != recorded_mtime:
+        raise AssertionError("identical --emit-shader-list output modified existing file mtime")
 
-    # Verify consumer .adhd compiles when #including generated shader_ids.adhd and shader_ids.adhd itself compiles
-    consumer = src_root / "consumer.adhd"
-    consumer.write_text(
-        "#include <impl/ecs_render/shader_ids.adhd>\r\n"
-        "Name ReadLightingShaderName(){ return s_LightingCsShader.name; }\r\n",
-        encoding="utf-8",
+    # Verify retired --emit-shader-ids flag is rejected
+    retired_res = subprocess.run(
+        [str(compiler), "--input", str(cs_file), "--emit-shader-ids", str(gen_root / "retired.adhd"), "-I", str(src_root)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
     )
-    consumer_out = shader_root / "consumer_out"
-    res3 = subprocess.run(
+    if retired_res.returncode == 0:
+        raise AssertionError("retired --emit-shader-ids flag was unexpectedly accepted")
+
+    # Verify mixed pure-CPU + [gpu_pipeline] + [gpu_kernel] inputs auto-filter cleanly via --emit-shader-list
+    non_shader = src_root / "helper.adhd"
+    non_shader.write_text("const u32 kHelper = 1u;\r\n", encoding="utf-8")
+    mixed_list_out = gen_root / "impl" / "ecs_render" / "mixed_shaders.list"
+    kernel_src = src_root / "simple_kernel.adhd"
+    kernel_src.write_text("[gpu_kernel(1)]\r\nvoid SimpleKernel(mut GpuSpan<u32> dst){ dst[GpuIndex()] = 1u; }\r\n", encoding="utf-8")
+    res_mixed = subprocess.run(
         [
             str(compiler),
-            "--input",
-            str(ids_out),
-            "--input",
-            str(consumer),
-            "--output",
-            str(consumer_out),
-            "-I",
-            str(src_root),
-            "-I",
-            str(gen_root),
+            "--input", str(non_shader),
+            "--input", str(cs_file),
+            "--input", str(kernel_src),
+            "--emit-shader-list", str(mixed_list_out),
+            "-I", str(src_root),
         ],
         cwd=root,
         capture_output=True,
@@ -646,16 +641,57 @@ def run_shader_ids_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None
         timeout=30,
         check=False,
     )
-    if res3.returncode != 0:
-        raise AssertionError(f"compiling generated shader_ids.adhd + consumer failed: {res3.stdout}\n{res3.stderr}")
-    if "s_LightingCsShader" not in (consumer_out / "shader_ids.adhd.h").read_text(encoding="utf-8"):
-        raise AssertionError("compiled shader_ids.adhd.h missing s_LightingCsShader")
+    if res_mixed.returncode != 0:
+        raise AssertionError(f"mixed --emit-shader-list failed: {res_mixed.stdout}\n{res_mixed.stderr}")
+    mixed_list_lines = [line.strip() for line in mixed_list_out.read_text(encoding="utf-8").splitlines() if line.strip()]
+    expected_mixed_paths = sorted([cs_file.resolve().as_posix(), kernel_src.resolve().as_posix()])
+    if mixed_list_lines != expected_mixed_paths:
+        raise AssertionError(f"unexpected --emit-shader-list output: {mixed_list_lines!r} != {expected_mixed_paths!r}")
 
-    # Verify failure on input without [shader(...)] entrypoints
-    non_shader = src_root / "helper.adhd"
-    non_shader.write_text("const u32 kHelper = 1u;\r\n", encoding="utf-8")
-    res_empty = subprocess.run(
-        [str(compiler), "--input", str(non_shader), "--emit-shader-ids", str(ids_out), "-I", str(src_root)],
+    # Verify standalone cook-time generated-include shader auto-defers with [shader_define] defaults, while missing non-generated includes still fail
+    cook_deferred = src_root / "cook_deferred_cs.adhd"
+    cook_deferred.write_text(
+        "#if !defined(MODE)\r\n"
+        "#error \"MODE must be defined\"\r\n"
+        "#endif\r\n"
+        "#include \"foo/generated/bar.adhd\"\r\n"
+        "[shader(\"compute\"), numthreads(1, 1, 1), shader_define(\"MODE\", \"0\", \"1\")]\r\n"
+        "void main(){}\r\n",
+        encoding="utf-8",
+    )
+    cook_deferred_pipe = src_root / "cook_deferred_pipe.adhd"
+    cook_deferred_pipe.write_text(
+        "#include \"foo/generated/bar.adhd\"\r\n"
+        "void DeferredHelper(){ CookOnlyHelperCall(); }\r\n"
+        "[gpu_pipeline, shader_name(\"custom/cook_deferred_pipe\")]\r\n"
+        "class CookDeferredPipePipeline{\r\n"
+        "    [numthreads(8, 8, 1)]\r\n"
+        "    public void compute(in u32 param){ DeferredHelper(); }\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+    cook_host_consumer = src_root / "cook_host_consumer.adhd"
+    cook_host_consumer.write_text(
+        "#include <cook_deferred_pipe.adhd>\r\n"
+        "u32 CheckHostConsumer(){\r\n"
+        "    const u32 sz = GpuParamsByteSize(CookDeferredPipePipeline);\r\n"
+        "    const auto id = GpuShaderId(CookDeferredPipePipeline, \"compute\");\r\n"
+        "    if(id != id)\r\n"
+        "        return 0u;\r\n"
+        "    return sz;\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+    deferred_out = root / "cook_deferred_out"
+    res_deferred = subprocess.run(
+        [
+            str(compiler),
+            "--input", str(cook_deferred),
+            "--input", str(cook_deferred_pipe),
+            "--input", str(cook_host_consumer),
+            "--output", str(deferred_out),
+            "-I", str(src_root),
+        ],
         cwd=root,
         capture_output=True,
         text=True,
@@ -663,8 +699,35 @@ def run_shader_ids_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None
         timeout=30,
         check=False,
     )
-    if res_empty.returncode == 0 or "declares no [shader(...)], [gpu_kernel], [gpu_pipeline], or gpu_for entrypoints" not in res_empty.stdout + res_empty.stderr:
-        raise AssertionError(f"non-shader input was unexpectedly accepted by --emit-shader-ids: {res_empty.stdout}\n{res_empty.stderr}")
+    if res_deferred.returncode != 0:
+        raise AssertionError(f"cook-time generated-include shader + host consumer failed: {res_deferred.stdout}\n{res_deferred.stderr}")
+    if not (deferred_out / "cook_deferred_cs.adhd.h").is_file() or not (deferred_out / "cook_deferred_cs.adhd.cpp").is_file():
+        raise AssertionError("standalone cook-time deferred shader missing stub .adhd.h/.adhd.cpp")
+    pipe_hdr = (deferred_out / "cook_deferred_pipe.adhd.h").read_text(encoding="utf-8")
+    if "s_ComputeShaderAssetId" not in pipe_hdr or "struct Params final" not in pipe_hdr:
+        raise AssertionError(f"cook-time deferred [gpu_pipeline] header missing host contract:\n{pipe_hdr}")
+    host_hdr = (deferred_out / "cook_host_consumer.adhd.h").read_text(encoding="utf-8")
+    if '#include "cook_deferred_pipe.adhd.h"' not in host_hdr:
+        raise AssertionError(f"host consumer header missing pipeline include:\n{host_hdr}")
+
+    bad_missing_inc = src_root / "bad_missing_inc_cs.adhd"
+    bad_missing_inc.write_text(
+        "#include \"does_not_exist.adhd\"\r\n"
+        "[shader(\"compute\"), numthreads(1, 1, 1)]\r\n"
+        "void main(){}\r\n",
+        encoding="utf-8",
+    )
+    res_bad_inc = subprocess.run(
+        [str(compiler), "--input", str(bad_missing_inc), "--output", str(deferred_out), "-I", str(src_root)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if res_bad_inc.returncode == 0:
+        raise AssertionError("standalone shader with missing non-generated include was unexpectedly accepted")
 
     # Verify failure on prohibited shader cook attributes
     bad_shader = src_root / "bad_cook.adhd"
@@ -675,7 +738,7 @@ def run_shader_ids_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None
     ):
         bad_shader.write_text(bad_text, encoding="utf-8")
         res_bad = subprocess.run(
-            [str(compiler), "--input", str(bad_shader), "--emit-shader-ids", str(ids_out), "-I", str(src_root)],
+            [str(compiler), "--input", str(bad_shader), "--emit-shader-list", str(list_out), "-I", str(src_root)],
             cwd=root,
             capture_output=True,
             text=True,
@@ -684,7 +747,7 @@ def run_shader_ids_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None
             check=False,
         )
         if res_bad.returncode == 0 or expected_diag not in res_bad.stdout + res_bad.stderr:
-            raise AssertionError(f"retired shader attr was unexpectedly accepted by --emit-shader-ids: {res_bad.stdout}\n{res_bad.stderr}")
+            raise AssertionError(f"retired shader attr was unexpectedly accepted by --emit-shader-list: {res_bad.stdout}\n{res_bad.stderr}")
 
     # Verify same-TU [reflect] propagation & automatic private [owner_result] deduction
     auto_src = root / "auto_deduce.adhd"
@@ -1717,28 +1780,13 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
         "void RunHostAndDispatch(mut Span<f32> grid, in u32 width, in u32 height, in f32 bias){\r\n"
         "    GpuRunCpu(GridScaleCpuKernel, width, height, grid, width, bias);\r\n"
         "}\r\n"
-        "[shader(\"compute\"), numthreads(8, 1, 1), shader_define(\"MODE\", \"0\", \"1\"), shader_define(\"QUALITY\", \"low\", \"high\")]\r\n"
-        "void VariantCs(){}\r\n",
+        "[gpu_pipeline, shader_define(\"MODE\", \"0\", \"1\"), shader_define(\"QUALITY\", \"low\", \"high\")]\r\n"
+        "class VariantPipe{\r\n"
+        "    [numthreads(8, 1, 1)]\r\n"
+        "    public void compute(){}\r\n"
+        "}\r\n",
         encoding="utf-8",
     )
-
-    ids_out = gen_root / "impl" / "demo" / "shader_ids.adhd"
-    emit_ids_res = subprocess.run(
-        [
-            str(compiler),
-            "--input", str(unified_adhd),
-            "--emit-shader-ids", str(ids_out),
-            "-I", str(src_root),
-        ],
-        cwd=work,
-        capture_output=True,
-        text=True,
-        errors="replace",
-        timeout=30,
-        check=False,
-    )
-    if emit_ids_res.returncode != 0:
-        raise AssertionError(f"--emit-shader-ids on unified source failed:\n{emit_ids_res.stdout}\n{emit_ids_res.stderr}")
 
     asset_out_dir = out_dir / "impl" / "assets_shader"
     asset_out_dir.mkdir(parents=True)
@@ -1749,10 +1797,8 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
         [
             str(compiler),
             "--input", str(unified_adhd),
-            "--input", str(ids_out),
             "-o", str(out_dir),
             "-I", str(src_root),
-            "-I", str(gen_root),
             "--cpp-include-dir", str(out_dir),
             "--cpp-include-dir", str(pathlib.Path(__file__).resolve().parents[2]),
         ],
@@ -1780,7 +1826,7 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
         ("vertex", "SpilledGraphics_vertex"),
         ("fragment", "SpilledGraphics_fragment"),
         ("compute", "GridScaleCpuKernel"),
-        ("compute", "VariantCs"),
+        ("compute", "VariantPipe_compute"),
     ):
         spv_out = out_dir / f"{entry}.spv"
         spv_res = subprocess.run(
@@ -1805,7 +1851,6 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
         driver_exe = out_dir / "seamless_e2e_driver"
         driver_cpp.write_text(
             '#include "seamless_fx.adhd.h"\n'
-            '#include "shader_ids.adhd.h"\n'
             "#include <cassert>\n"
             "#include <cstring>\n"
             "#include <string>\n"
@@ -1881,7 +1926,8 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
             "    );\n"
             "    assert(ctx1.boundShaderId == NWB::Impl::Demo::TypedResourcesCsGpuKernel::s_ShaderAssetId);\n"
             "    assert(ctx1.boundVariant == \"default\");\n"
-            "    assert(NWB::Impl::Demo::s_SeamlessFxTypedResourcesCsShader.name == Name(\"impl/demo/seamless_fx/TypedResourcesCs\"));\n"
+            "    assert(NWB::Impl::Demo::TypedResourcesCsGpuKernel::s_ShaderAssetId == ::Name(\"impl/demo/seamless_fx/TypedResourcesCs\"));\n"
+            "    assert(NWB::Impl::Demo::DrawPipe::s_VertexShaderAssetId == ::Name(\"impl/demo/custom_pipe/vertex\"));\n"
             "    assert(ctx1.resources.size() == 5u);\n"
             "    assert(ctx1.resources[0].slot == 3u && ctx1.resources[0].kind == ::GpuResourceKind::Buffer && ctx1.resources[0].access == ::GpuResourceAccess::Read);\n"
             "    assert(ctx1.resources[1].slot == 4u && ctx1.resources[1].kind == ::GpuResourceKind::ConstantBuffer && ctx1.resources[1].access == ::GpuResourceAccess::Read);\n"
@@ -1927,10 +1973,10 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
             "        ctx2, 65u, spilledOut, ::MatrixIdentity(), ::MatrixIdentity(), 3.0f\n"
             "    );\n"
             "    assert(ctx2.spilled && ctx2.spillSlot == 42u && ctx2.spillOffset == 256u && ctx2.gx == 2u);\n\n"
-            "    // 4. Verify typed shader variant selector\n"
-            "    const ::AStringView variantSig = NWB::Impl::Demo::SeamlessFxVariantCsShaderVariant(\n"
-            "        NWB::Impl::Demo::SeamlessFxVariantCsMode::V1,\n"
-            "        NWB::Impl::Demo::SeamlessFxVariantCsQuality::High\n"
+            "    // 4. Verify typed shader variant selector on [gpu_pipeline]\n"
+            "    const ::AStringView variantSig = NWB::Impl::Demo::VariantPipe::VariantName(\n"
+            "        NWB::Impl::Demo::VariantPipe::Mode::V1,\n"
+            "        NWB::Impl::Demo::VariantPipe::Quality::High\n"
             "    );\n"
             "    assert(variantSig == \"MODE=1;QUALITY=high\");\n"
             "    return 0;\n"
@@ -1943,7 +1989,6 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
                 *clang_cpp_common_flags(clang_exe, repo_root, out_dir),
                 str(driver_cpp),
                 str(out_dir / "seamless_fx.adhd.cpp"),
-                str(out_dir / "shader_ids.adhd.cpp"),
                 "-o", str(driver_exe),
             ],
             cwd=repo_root,
@@ -2794,6 +2839,775 @@ def run_seamless_high_leverage_end_to_end_cli_tests(compiler: pathlib.Path, root
         raise AssertionError(f"expected non-positive constant stride diagnostic, got:\n{bad_stride_diag}")
 
 
+def run_seamless_wave1_extensions_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    slangc = find_slangc(compiler)
+    if slangc is None:
+        raise AssertionError("slangc executable was not found in repository build tree or PATH")
+
+    work = root / "seamless_wave1_e2e"
+    src_root = work / "src"
+    out_dir = work / "out"
+    src_root.mkdir(parents=True)
+    out_dir.mkdir(parents=True)
+
+    w1_adhd = src_root / "wave1_fx.adhd"
+    w1_adhd.write_text(
+        "[gpu_kernel(8)]\r\n"
+        "void ReduceGroupSum(in GpuSpan<u32> input, mut GpuSpan<u32> groupSums){\r\n"
+        "    [groupshared] Array<u32, 8u> sharedMem;\r\n"
+        "    const u32 tid = GpuIndex();\r\n"
+        "    const u32 lane = tid & 7u;\r\n"
+        "    if(tid < input.size()){\r\n"
+        "        sharedMem[lane] = input[tid];\r\n"
+        "    }\r\n"
+        "    else{\r\n"
+        "        sharedMem[lane] = 0u;\r\n"
+        "    }\r\n"
+        "    GroupMemoryBarrierWithGroupSync();\r\n"
+        "    if(lane < 4u){ sharedMem[lane] = sharedMem[lane] + sharedMem[lane + 4u]; }\r\n"
+        "    GroupMemoryBarrierWithGroupSync();\r\n"
+        "    if(lane < 2u){ sharedMem[lane] = sharedMem[lane] + sharedMem[lane + 2u]; }\r\n"
+        "    GroupMemoryBarrierWithGroupSync();\r\n"
+        "    if(lane == 0u){\r\n"
+        "        groupSums[tid >> 3u] = sharedMem[0u] + sharedMem[1u];\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "[gpu_kernel(2, 2)]\r\n"
+        "void SampleScaleTex(in GpuTexture2D<f32x4> srcTex, in GpuSampler smp, mut GpuRWTexture2D<f32x4> dstTex, mut GpuRWTexture2D<u32> hitTex){\r\n"
+        "    const u32x2u px = u32x2u(GpuIndex2().x, GpuIndex2().y);\r\n"
+        "    const u32x2u dims = srcTex.getDimensions();\r\n"
+        "    if(px.x >= dims.x || px.y >= dims.y){ return; }\r\n"
+        "    const f32x2u uv = f32x2u((cast<f32>(px.x) + 0.5f) / cast<f32>(dims.x), (cast<f32>(px.y) + 0.5f) / cast<f32>(dims.y));\r\n"
+        "    const VectorSingle c = VectorSingle(srcTex.sampleLevel(smp, uv, 0.0f));\r\n"
+        "    dstTex.store(px, f32x4(c * 2.0f));\r\n"
+        "    hitTex.atomicAdd(u32x2u(0u, 0u), 1u);\r\n"
+        "}\r\n"
+        "class MockCmdW1{\r\n"
+        "    public u32 dispatchCount = 0u;\r\n"
+        "    public u32 uploadCount = 0u;\r\n"
+        "    public u32 lastUploadBytes = 0u;\r\n"
+        "    public u32 gx = 0u;\r\n"
+        "    public void bindKernel(in Name id, in StringView v){}\r\n"
+        "    public void declareKernelResources<B>(in B b){}\r\n"
+        "    public void setPushConstants<P>(in P p){}\r\n"
+        "    public void dispatch(in u32 x, in u32 y, in u32 z){ ++this.dispatchCount; this.gx = x; }\r\n"
+        "    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> data){\r\n"
+        "        ++this.uploadCount;\r\n"
+        "        this.lastUploadBytes = cast<u32>(data.size() * size_of<T>());\r\n"
+        "        return GpuSpan<T>(900u + this.uploadCount, cast<u32>(data.size()), 0u);\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "void DispatchStagedSpanReduce(mut MockCmdW1 cmd, in Span<u32> hostInput, mut GpuSpan<u32> gpuGroupSums){\r\n"
+        "    GpuDispatch(cmd, ReduceGroupSum, cast<u32>(hostInput.size()), hostInput, gpuGroupSums);\r\n"
+        "}\r\n"
+        "u32 TestAutoStageArrayDispatch(){\r\n"
+        "    Array<u32, 16u> hostArr;\r\n"
+        "    for(u32 i = 0u; i < 16u; ++i){ hostArr[i] = i + 1u; }\r\n"
+        "    MockCmdW1 cmd;\r\n"
+        "    GpuSpan<u32> gpuOut(12u, 2u, 0u);\r\n"
+        "    GpuDispatch(cmd, ReduceGroupSum, 16u, hostArr, gpuOut);\r\n"
+        "    if(cmd.uploadCount != 1u || cmd.lastUploadBytes != 64u || cmd.dispatchCount != 1u){ return 0u; }\r\n"
+        "    return cmd.gx;\r\n"
+        "}\r\n"
+        "class Wave1Worker{\r\n"
+        "    private u32 m_bias = 5u;\r\n"
+        "    private GpuDualSpan<u32> m_outDual;\r\n"
+        "    private GpuDualRawBuffer m_rawDual;\r\n"
+        "    public void configure(in GpuDualSpan<u32> outDual, in GpuDualRawBuffer rawDual){\r\n"
+        "        this.m_outDual = outDual;\r\n"
+        "        this.m_rawDual = rawDual;\r\n"
+        "    }\r\n"
+        "    private u32 computeWeighted(in u32 weight){\r\n"
+        "        return weight * 3u + this.m_bias;\r\n"
+        "    }\r\n"
+        "    private void writeWeighted(in u32 idx, in u32 weight){\r\n"
+        "        const u32 val = this.computeWeighted(weight);\r\n"
+        "        this.m_outDual[idx] = val;\r\n"
+        "        this.m_rawDual.storeU32(idx * 4u, val + 1u);\r\n"
+        "    }\r\n"
+        "    public void runMethodThreshold(mut MockCmdW1 cmd, in Span<u32> weights, in u32 count, in u64 threshold){\r\n"
+        "        [numthreads(4, 1, 1), cpu_threshold(threshold)]\r\n"
+        "        gpu_for(cmd, u32 i = 0u; i < count; ++i){\r\n"
+        "            this.writeWeighted(i, weights[i]);\r\n"
+        "        }\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "u32 RunWave1WorkerE2E(in Span<u32> weights, mut Span<u32> outWords, mut Span<u8> outRawBytes){\r\n"
+        "    const GpuDualSpan<u32> outDual(GpuSpan<u32>(33u, cast<u32>(outWords.size()), 0u), outWords);\r\n"
+        "    const GpuDualRawBuffer rawDual(GpuRWRawBuffer(44u), outRawBytes);\r\n"
+        "    Wave1Worker worker;\r\n"
+        "    worker.configure(outDual, rawDual);\r\n"
+        "    MockCmdW1 cmd;\r\n"
+        "    worker.runMethodThreshold(cmd, weights, cast<u32>(outWords.size()), 8u);\r\n"
+        "    if(cmd.dispatchCount != 0u || cmd.uploadCount != 0u){ return 0u; }\r\n"
+        "    worker.runMethodThreshold(cmd, weights, cast<u32>(outWords.size()), 4u);\r\n"
+        "    if(cmd.dispatchCount != 1u || cmd.uploadCount != 1u || cmd.lastUploadBytes != 16u){ return 0u; }\r\n"
+        "    return 1u;\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    (out_dir / "impl").mkdir(parents=True, exist_ok=True)
+    (out_dir / "impl" / "global.adhd.h").write_text("#pragma once\n", encoding="utf-8")
+
+    compile_res = subprocess.run(
+        [
+            str(compiler),
+            "--input", str(w1_adhd),
+            "--output", str(out_dir),
+            "--namespace", "NWB::Impl::Wave1E2E",
+            "--include-dir", str(src_root),
+            "--cpp-include-dir", str(out_dir),
+        ],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if compile_res.returncode != 0:
+        raise AssertionError(f"compiling wave1_fx.adhd failed:\n{compile_res.stdout}\n{compile_res.stderr}")
+
+    slangi_path = out_dir / "wave1_fx.adhd.slangi"
+    slangi_text = slangi_path.read_text(encoding="utf-8")
+    for entry in ("ReduceGroupSum", "SampleScaleTex"):
+        spv_out = out_dir / f"{entry}.spv"
+        spv_res = subprocess.run(
+            [str(slangc), "-lang", "slang", str(slangi_path), "-target", "spirv", "-capability", "spirv_1_5", "-stage", "compute", "-entry", entry, "-o", str(spv_out)],
+            cwd=out_dir,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+        if spv_res.returncode != 0 or not spv_out.is_file() or spv_out.stat().st_size == 0:
+            raise AssertionError(
+                f"slangc SPIR-V compilation of {entry} failed:\n{spv_res.stdout}\n{spv_res.stderr}\n"
+                f"Emitted Slang:\n{slangi_text}"
+            )
+    if "__adhd_gf_m_" not in slangi_text:
+        raise AssertionError(f"Expected synthesized gpu_for helper method in emitted Slang:\n{slangi_text}")
+
+    clang_exe = shutil.which("clang++")
+    if clang_exe is not None:
+        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        driver_cpp = out_dir / "wave1_e2e_driver.cpp"
+        driver_exe = out_dir / "wave1_e2e_driver"
+        driver_cpp.write_text(
+            '#include "wave1_fx.adhd.h"\n'
+            "#include <cassert>\n"
+            "#include <cmath>\n"
+            "#include <vector>\n\n"
+            "int main(){\n"
+            "    // 1. [groupshared] + GroupMemoryBarrierWithGroupSync tree reduction (RunCpu & RunCpuWith)\n"
+            "    static_assert(NWB::Impl::Wave1E2E::ReduceGroupSumGpuKernel::s_SupportsCpuRun);\n"
+            "    std::vector<u32> redIn(16u);\n"
+            "    for(u32 i = 0u; i < 16u; ++i){ redIn[i] = i + 1u; }\n"
+            "    std::vector<u32> redOutSerial(2u, 0u);\n"
+            "    NWB::Impl::Wave1E2E::ReduceGroupSumGpuKernel::RunCpu(16u, ::Span<const u32>(redIn.data(), redIn.size()), ::Span<u32>(redOutSerial.data(), redOutSerial.size()));\n"
+            "    assert(redOutSerial[0] == 36u && redOutSerial[1] == 100u);\n\n"
+            "    std::vector<u32> redOutPar(2u, 0u);\n"
+            "    NWB::Impl::Wave1E2E::ReduceGroupSumGpuKernel::RunCpuWith([](const u32 count, auto&& fn){ for(u32 i = 0u; i < count; ++i){ fn(i); } }, 16u, ::Span<const u32>(redIn.data(), redIn.size()), ::Span<u32>(redOutPar.data(), redOutPar.size()));\n"
+            "    assert(redOutPar[0] == 36u && redOutPar[1] == 100u);\n\n"
+            "    // 2. GpuCpuTexture2D + GpuSampler + atomicAdd via GpuRunCpu\n"
+            "    static_assert(NWB::Impl::Wave1E2E::SampleScaleTexGpuKernel::s_SupportsCpuRun);\n"
+            "    std::vector<Float4> srcPixels(4u, Float4(0.5f, 1.5f, 2.5f, 1.0f));\n"
+            "    std::vector<Float4> dstPixels(4u, Float4(0.0f, 0.0f, 0.0f, 0.0f));\n"
+            "    std::vector<u32> hitPixels(4u, 0u);\n"
+            "    ::GpuCpuTexture2D<Float4> srcTex(::Span<Float4>(srcPixels.data(), srcPixels.size()), 2u, 2u);\n"
+            "    ::GpuCpuTexture2D<Float4> dstTex(::Span<Float4>(dstPixels.data(), dstPixels.size()), 2u, 2u);\n"
+            "    ::GpuCpuTexture2D<u32> hitTex(::Span<u32>(hitPixels.data(), hitPixels.size()), 2u, 2u);\n"
+            "    NWB::Impl::Wave1E2E::SampleScaleTexGpuKernel::RunCpu(2u, 2u, srcTex, ::GpuSampler(1u), dstTex, hitTex);\n"
+            "    for(u32 i = 0u; i < 4u; ++i){\n"
+            "        assert(std::fabs(dstPixels[i].x - 1.0f) < 0.001f);\n"
+            "        assert(std::fabs(dstPixels[i].y - 3.0f) < 0.001f);\n"
+            "        assert(std::fabs(dstPixels[i].z - 5.0f) < 0.001f);\n"
+            "    }\n"
+            "    assert(hitPixels[0] == 4u);\n\n"
+            "    // 3. Auto-staged Span<u32> and Vector<u32> in GpuDispatch\n"
+            "    NWB::Impl::Wave1E2E::MockCmdW1 cmd;\n"
+            "    ::GpuSpan<u32> dummyOut(12u, 2u, 0u);\n"
+            "    NWB::Impl::Wave1E2E::DispatchStagedSpanReduce(cmd, ::Span<const u32>(redIn.data(), redIn.size()), dummyOut);\n"
+            "    assert(cmd.uploadCount == 1u && cmd.lastUploadBytes == 64u && cmd.dispatchCount == 1u && cmd.gx == 2u);\n"
+            "    assert(NWB::Impl::Wave1E2E::TestAutoStageArrayDispatch() == 2u);\n\n"
+            "    // 4. gpu_for [cpu_threshold] with this.<method>(), this.<field>, auto-staged Vector<u32>, GpuDualSpan, and GpuDualRawBuffer\n"
+            "    std::vector<u32> weights = { 2u, 4u, 6u, 8u };\n"
+            "    std::vector<u32> dualWords(4u, 0u);\n"
+            "    std::vector<u8> rawBytes(16u, 0u);\n"
+            "    assert(NWB::Impl::Wave1E2E::RunWave1WorkerE2E(::Span<const u32>(weights.data(), weights.size()), ::Span<u32>(dualWords.data(), dualWords.size()), ::Span<u8>(rawBytes.data(), rawBytes.size())) == 1u);\n"
+            "    for(u32 i = 0u; i < 4u; ++i){\n"
+            "        const u32 expected = weights[i] * 3u + 5u;\n"
+            "        assert(dualWords[i] == expected);\n"
+            "        const u32 storedRaw = static_cast<u32>(rawBytes[i * 4u]) | (static_cast<u32>(rawBytes[i * 4u + 1u]) << 8u) | (static_cast<u32>(rawBytes[i * 4u + 2u]) << 16u) | (static_cast<u32>(rawBytes[i * 4u + 3u]) << 24u);\n"
+            "        assert(storedRaw == expected + 1u);\n"
+            "    }\n"
+            "    return 0;\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        cpp_build = subprocess.run(
+            [
+                clang_exe,
+                *clang_cpp_common_flags(clang_exe, repo_root, out_dir),
+                str(driver_cpp),
+                str(out_dir / "wave1_fx.adhd.cpp"),
+                "-o", str(driver_exe),
+            ],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        if cpp_build.returncode != 0:
+            raise AssertionError(f"clang++ build of wave1_e2e_driver failed:\n{cpp_build.stdout}\n{cpp_build.stderr}")
+        run_res = subprocess.run([str(driver_exe)], cwd=out_dir, capture_output=True, text=True, timeout=15, check=False)
+        if run_res.returncode != 0:
+            raise AssertionError(f"wave1_e2e_driver failed ({run_res.returncode}):\n{run_res.stdout}\n{run_res.stderr}")
+
+
+def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    slangc = find_slangc(compiler)
+    if slangc is None:
+        raise AssertionError("slangc tool must be available for coherent ownership SPIR-V verification")
+
+    work = root / "coherence_e2e"
+    src_root = work / "src"
+    out_dir = work / "out"
+    src_root.mkdir(parents=True)
+    out_dir.mkdir(parents=True)
+
+    coh_adhd = src_root / "coherent_fx.adhd"
+    coh_adhd.write_text(
+        "class MockCmdCoh{\r\n"
+        "    public u32 syncCount = 0u;\r\n"
+        "    public u32 dispatchCount = 0u;\r\n"
+        "    public u32 uploadSpanCount = 0u;\r\n"
+        "    public u32 uploadBufCount = 0u;\r\n"
+        "    public u32 uploadRawCount = 0u;\r\n"
+        "    public u32 uploadConstCount = 0u;\r\n"
+        "    public void bindKernel(in Name id, in StringView v){}\r\n"
+        "    public void declareKernelResources<B>(in B b){}\r\n"
+        "    public void setPushConstants<P>(in P p){}\r\n"
+        "    public void dispatch(in u32 x, in u32 y, in u32 z){ ++this.dispatchCount; }\r\n"
+        "    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> d){ ++this.uploadSpanCount; return GpuSpan<T>(101u, cast<u32>(d.size()), 0u); }\r\n"
+        "    public GpuBuffer<T> uploadReadOnlyBuffer<T>(in Span<T> d){ ++this.uploadBufCount; return GpuBuffer<T>(102u); }\r\n"
+        "    public GpuRawBuffer uploadReadOnlyRaw(in Span<u8> b){ ++this.uploadRawCount; return GpuRawBuffer(103u); }\r\n"
+        "    public GpuConstant<T> uploadConstant<T>(in T c){ ++this.uploadConstCount; return GpuConstant<T>(104u); }\r\n"
+        "}\r\n"
+        "class GpuOwnedDualBuffer<T>{\r\n"
+        "    public Array<T, 4u> cpuData;\r\n"
+        "    private GpuSpan<T> m_gpu;\r\n"
+        "    private b8 m_cpuDirty = false;\r\n"
+        "    private b8 m_gpuDirty = false;\r\n"
+        "    public void init(in u32 slot){\r\n"
+        "        this.m_gpu = GpuSpan<T>(slot, 4u, 0u);\r\n"
+        "    }\r\n"
+        "    public b8 isCpuDirty()const{ return this.m_cpuDirty; }\r\n"
+        "    public b8 isGpuDirty()const{ return this.m_gpuDirty; }\r\n"
+        "    public mut Array<T, 4u> writeCpu(){ this.m_cpuDirty = true; return this.cpuData; }\r\n"
+        "    public in Array<T, 4u> readCpu()const{ return this.cpuData; }\r\n"
+        "    public in GpuSpan<T> gpuSpan()const{ return this.m_gpu; }\r\n"
+        "    public in GpuSpan<T> acquireGpuRead(mut MockCmdCoh cmd){\r\n"
+        "        if(this.m_cpuDirty){ cmd.syncCount = cmd.syncCount + 1u; this.m_cpuDirty = false; }\r\n"
+        "        return this.m_gpu;\r\n"
+        "    }\r\n"
+        "    public in GpuSpan<T> acquireGpuRead(mut MockCmdCoh cmd)const{\r\n"
+        "        return this.m_gpu;\r\n"
+        "    }\r\n"
+        "    public mut GpuSpan<T> acquireGpuWrite(mut MockCmdCoh cmd, in b8 overwriteAll){\r\n"
+        "        if(!overwriteAll && this.m_cpuDirty){ cmd.syncCount = cmd.syncCount + 1u; }\r\n"
+        "        this.m_cpuDirty = false;\r\n"
+        "        this.m_gpuDirty = true;\r\n"
+        "        return this.m_gpu;\r\n"
+        "    }\r\n"
+        "    public in Array<T, 4u> acquireCpuRead()const{ return this.cpuData; }\r\n"
+        "    public mut Array<T, 4u> acquireCpuWrite(in b8 overwriteAll){\r\n"
+        "        if(overwriteAll){ this.m_gpuDirty = false; }\r\n"
+        "        this.m_cpuDirty = true;\r\n"
+        "        return this.cpuData;\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "class GpuOwnedDualRawBuffer{\r\n"
+        "    public Array<u8, 16u> cpuData;\r\n"
+        "    private GpuRWRawBuffer m_rw;\r\n"
+        "    private b8 m_cpuDirty = false;\r\n"
+        "    private b8 m_gpuDirty = false;\r\n"
+        "    public void init(in u32 slot){\r\n"
+        "        this.m_rw = GpuRWRawBuffer(slot);\r\n"
+        "        for(u32 i = 0u; i < 16u; ++i){ this.cpuData[i] = 0u; }\r\n"
+        "    }\r\n"
+        "    public b8 isCpuDirty()const{ return this.m_cpuDirty; }\r\n"
+        "    public b8 isGpuDirty()const{ return this.m_gpuDirty; }\r\n"
+        "    public mut Array<u8, 16u> writeCpu(){ this.m_cpuDirty = true; return this.cpuData; }\r\n"
+        "    public GpuRWRawBuffer gpuRaw()const{ return this.m_rw; }\r\n"
+        "    public GpuRawBuffer readOnlyGpuRaw()const{ return GpuRawBuffer(this.m_rw.slot); }\r\n"
+        "    public GpuRawBuffer acquireGpuRead(mut MockCmdCoh cmd){\r\n"
+        "        if(this.m_cpuDirty){ cmd.syncCount = cmd.syncCount + 1u; this.m_cpuDirty = false; }\r\n"
+        "        return GpuRawBuffer(this.m_rw.slot);\r\n"
+        "    }\r\n"
+        "    public GpuRawBuffer acquireGpuRead(mut MockCmdCoh cmd)const{\r\n"
+        "        return GpuRawBuffer(this.m_rw.slot);\r\n"
+        "    }\r\n"
+        "    public mut GpuRWRawBuffer acquireGpuWrite(mut MockCmdCoh cmd, in b8 overwriteAll){\r\n"
+        "        if(!overwriteAll && this.m_cpuDirty){ cmd.syncCount = cmd.syncCount + 1u; }\r\n"
+        "        this.m_cpuDirty = false;\r\n"
+        "        this.m_gpuDirty = true;\r\n"
+        "        return this.m_rw;\r\n"
+        "    }\r\n"
+        "    public in Array<u8, 16u> acquireCpuRead()const{ return this.cpuData; }\r\n"
+        "    public mut Array<u8, 16u> acquireCpuWrite(in b8 overwriteAll){\r\n"
+        "        if(overwriteAll){ this.m_gpuDirty = false; }\r\n"
+        "        this.m_cpuDirty = true;\r\n"
+        "        return this.cpuData;\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "class CoherentCfg{ public u32 gain = 2u; public u32 offset = 10u; }\r\n"
+        "[gpu_pipeline, shader_name(\"impl/coh/pipe\")]\r\n"
+        "class CoherentComputePipe{\r\n"
+        "    [numthreads(4, 1, 1)]\r\n"
+        "    public void compute(\r\n"
+        "        [semantic(\"SV_DispatchThreadID\")] in u32x3u tid,\r\n"
+        "        in GpuSpan<u32> inVals,\r\n"
+        "        in GpuBuffer<u32> roBuf,\r\n"
+        "        in GpuRawBuffer roRaw,\r\n"
+        "        in GpuConstant<CoherentCfg> cfg,\r\n"
+        "        out GpuSpan<u32> outVals,\r\n"
+        "        mut GpuRWRawBuffer rwRaw\r\n"
+        "    ){\r\n"
+        "        if(tid.x >= outVals.size()){ return; }\r\n"
+        "        const CoherentCfg c = cfg.load();\r\n"
+        "        const u32 v = inVals[tid.x] * c.gain + roBuf[tid.x] + roRaw.loadU32(tid.x * 4u) + c.offset;\r\n"
+        "        outVals[tid.x] = v;\r\n"
+        "        rwRaw.storeU32(tid.x * 4u, v + rwRaw.loadU32(tid.x * 4u));\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "u32 RunCoherenceFlowE2E(){\r\n"
+        "    GpuOwnedDualBuffer<u32> ownedIn;\r\n"
+        "    ownedIn.init(11u);\r\n"
+        "    mut Array<u32, 4u> ownedInW = ownedIn.writeCpu();\r\n"
+        "    for(u32 i = 0u; i < 4u; ++i){ ownedInW[i] = i + 1u; }\r\n"
+        "    if(!ownedIn.isCpuDirty() || ownedIn.isGpuDirty()){ return 1u; }\r\n"
+        "    GpuOwnedDualBuffer<u32> ownedOut;\r\n"
+        "    ownedOut.init(12u);\r\n"
+        "    mut Array<u32, 4u> ownedOutW = ownedOut.writeCpu();\r\n"
+        "    for(u32 i = 0u; i < 4u; ++i){ ownedOutW[i] = 0u; }\r\n"
+        "    ownedOutW[0u] = 777u;\r\n"
+        "    GpuOwnedDualRawBuffer ownedRaw;\r\n"
+        "    ownedRaw.init(13u);\r\n"
+        "    mut Array<u8, 16u> ownedRawW = ownedRaw.writeCpu();\r\n"
+        "    ownedRawW[0u] = 5u;\r\n"
+        "    Array<u32, 4u> hostRoBuf;\r\n"
+        "    for(u32 i = 0u; i < 4u; ++i){ hostRoBuf[i] = 3u; }\r\n"
+        "    Array<u8, 16u> hostRoRaw;\r\n"
+        "    for(u32 i = 0u; i < 16u; ++i){ hostRoRaw[i] = 0u; }\r\n"
+        "    hostRoRaw[0u] = 4u;\r\n"
+        "    CoherentCfg cfg;\r\n"
+        "    MockCmdCoh cmd;\r\n"
+        "    // Dispatch: in->syncs(1), out->skips sync(clears cpuDirty, sets gpuDirty), mut->syncs(2, sets gpuDirty)\r\n"
+        "    GpuDispatchGroups(cmd, CoherentComputePipe, 1u, 1u, 1u, ownedIn, hostRoBuf, hostRoRaw, cfg, ownedOut, ownedRaw);\r\n"
+        "    if(cmd.dispatchCount != 1u || cmd.syncCount != 2u){ return 2u; }\r\n"
+        "    if(cmd.uploadBufCount != 1u || cmd.uploadRawCount != 1u || cmd.uploadConstCount != 1u){ return 3u; }\r\n"
+        "    if(ownedIn.isCpuDirty() || ownedIn.isGpuDirty()){ return 4u; }\r\n"
+        "    if(ownedOut.isCpuDirty() || !ownedOut.isGpuDirty()){ return 5u; }\r\n"
+        "    if(ownedRaw.isCpuDirty() || !ownedRaw.isGpuDirty()){ return 6u; }\r\n"
+        "    // RunCpu: out->clears gpuDirty & sets cpuDirty; mut->sets cpuDirty\r\n"
+        "    GpuRunCpu(CoherentComputePipe, 1u, 1u, 1u, ownedIn, hostRoBuf, hostRoRaw, cfg, ownedOut, ownedRaw);\r\n"
+        "    if(!ownedOut.isCpuDirty() || ownedOut.isGpuDirty()){ return 7u; }\r\n"
+        "    if(!ownedRaw.isCpuDirty() || !ownedRaw.isGpuDirty()){ return 8u; }\r\n"
+        "    if(ownedOut.readCpu()[0u] != 19u || ownedOut.readCpu()[1u] != 17u){ return 9u; }\r\n"
+        "    const auto res = GpuCollectResources(CoherentComputePipe, ownedIn, GpuBuffer<u32>(1u), GpuRawBuffer(2u), GpuConstant<CoherentCfg>(3u), ownedOut, ownedRaw);\r\n"
+        "    if(res.size() != 6u){ return 10u; }\r\n"
+        "    // gpu_for [cpu_threshold] with Array<u32, 4u> & GpuOwnedDualBuffer<u32>\r\n"
+        "    Array<u32, 4u> addArr;\r\n"
+        "    for(u32 i = 0u; i < 4u; ++i){ addArr[i] = 100u + i; }\r\n"
+        "    [numthreads(4, 1, 1), cpu_threshold(8u)]\r\n"
+        "    gpu_for(cmd, u32 i = 0u; i < 4u; ++i){\r\n"
+        "        ownedOut[i] = ownedIn[i] + addArr[i];\r\n"
+        "    }\r\n"
+        "    if(cmd.dispatchCount != 1u || ownedOut.readCpu()[2u] != 105u){ return 11u; }\r\n"
+        "    // Above threshold triggers GPU branch: auto-stages Array<u32, 4u> and syncs dirty ownedOut\r\n"
+        "    [numthreads(4, 1, 1), cpu_threshold(4u)]\r\n"
+        "    gpu_for(cmd, u32 i = 0u; i < 4u; ++i){\r\n"
+        "        ownedOut[i] = ownedIn[i] + addArr[i];\r\n"
+        "    }\r\n"
+        "    if(cmd.dispatchCount != 2u || cmd.uploadSpanCount != 1u || cmd.syncCount != 3u){ return 12u; }\r\n"
+        "    if(ownedOut.isCpuDirty() || !ownedOut.isGpuDirty()){ return 13u; }\r\n"
+        "    return 0u;\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    (out_dir / "impl").mkdir(parents=True, exist_ok=True)
+    (out_dir / "impl" / "global.adhd.h").write_text("#pragma once\n", encoding="utf-8")
+
+    compile_res = subprocess.run(
+        [
+            str(compiler),
+            "--input", str(coh_adhd),
+            "--output", str(out_dir),
+            "--namespace", "NWB::Impl::CohE2E",
+            "--include-dir", str(src_root),
+            "--cpp-include-dir", str(out_dir),
+        ],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if compile_res.returncode != 0:
+        raise AssertionError(f"compiling coherent_fx.adhd failed:\n{compile_res.stdout}\n{compile_res.stderr}")
+
+    slangi_path = out_dir / "coherent_fx.adhd.slangi"
+    spv_out = out_dir / "compute.spv"
+    spv_res = subprocess.run(
+        [str(slangc), "-lang", "slang", str(slangi_path), "-target", "spirv", "-capability", "spirv_1_5", "-stage", "compute", "-entry", "CoherentComputePipe_compute", "-o", str(spv_out)],
+        cwd=out_dir,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if spv_res.returncode != 0 or not spv_out.is_file() or spv_out.stat().st_size == 0:
+        raise AssertionError(f"slangc SPIR-V compilation failed:\n{spv_res.stdout}\n{spv_res.stderr}")
+
+    clang_exe = shutil.which("clang++")
+    if clang_exe is not None:
+        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        driver_cpp = out_dir / "coh_e2e_driver.cpp"
+        driver_exe = out_dir / "coh_e2e_driver"
+        driver_cpp.write_text(
+            '#include "coherent_fx.adhd.h"\n'
+            "#include <cassert>\n\n"
+            "int main(){\n"
+            "    assert(NWB::Impl::CohE2E::RunCoherenceFlowE2E() == 0u);\n"
+            "    return 0;\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        cpp_build = subprocess.run(
+            [
+                clang_exe,
+                *clang_cpp_common_flags(clang_exe, repo_root, out_dir),
+                str(driver_cpp),
+                str(out_dir / "coherent_fx.adhd.cpp"),
+                "-o", str(driver_exe),
+            ],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        if cpp_build.returncode != 0:
+            raise AssertionError(f"clang++ build of coh_e2e_driver failed:\n{cpp_build.stdout}\n{cpp_build.stderr}")
+        run_res = subprocess.run([str(driver_exe)], cwd=out_dir, capture_output=True, text=True, timeout=15, check=False)
+        if run_res.returncode != 0:
+            raise AssertionError(f"coh_e2e_driver failed ({run_res.returncode}):\n{run_res.stdout}\n{run_res.stderr}")
+
+
+def run_language_cpu_ergonomics_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    slangc = find_slangc(compiler)
+    if slangc is None:
+        raise AssertionError("slangc executable was not found in repository build tree or PATH")
+
+    work = root / "lang_cpu_ergonomics_e2e"
+    src_root = work / "src"
+    sub_dir = src_root / "impl" / "erg"
+    out_dir = work / "out"
+    sub_dir.mkdir(parents=True)
+    out_dir.mkdir()
+
+    erg_adhd = sub_dir / "erg_fx.adhd"
+    erg_adhd.write_text(
+        "class ErgCmdMock{\r\n"
+        "    public void bindKernel(in Name id, in StringView v){}\r\n"
+        "    public void declareKernelResources<B>(in B b){}\r\n"
+        "    public void setPushConstants<P>(in P p){}\r\n"
+        "    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n"
+        "    public u32 dispatchCount = 0u;\r\n"
+        "}\r\n"
+        "[gpu_pipeline]\r\n"
+        "class MultiWaveErgPipe{\r\n"
+        "    [numthreads(40)]\r\n"
+        "    public void compute(\r\n"
+        "        [semantic(\"SV_DispatchThreadID\")] in u32x3u tid,\r\n"
+        "        mut GpuSpan<u32> outScalar,\r\n"
+        "        mut GpuSpan<f32x4> outVec,\r\n"
+        "        mut GpuSpan<u32> outSharedTotal\r\n"
+        "    ){\r\n"
+        "        [groupshared] u32 shAccum;\r\n"
+        "        if(GpuLocalIndex() == 0u){ shAccum = 0u; }\r\n"
+        "        DeviceMemoryBarrierWithGroupSync();\r\n"
+        "        const u32 lane = WaveGetLaneIndex();\r\n"
+        "        const u32 wcount = WaveGetLaneCount();\r\n"
+        "        const u32 fullSum = WaveActiveSum(lane + 1u);\r\n"
+        "        const u32 fullMin = WaveActiveMin(lane + 10u);\r\n"
+        "        const u32 fullMax = WaveActiveMax(lane + 10u);\r\n"
+        "        const u32 bitOr = WaveActiveBitOr(1u << (lane & 7u));\r\n"
+        "        const u32 bitAnd = WaveActiveBitAnd(lane | 256u);\r\n"
+        "        const b8 allPos = WaveActiveAllTrue((lane + 1u) > 0u);\r\n"
+        "        const b8 anyEq5 = WaveActiveAnyTrue(lane == 5u);\r\n"
+        "        const u32 activeCnt = WaveActiveCountBits((lane & 1u) == 0u);\r\n"
+        "        const u32 prefixCnt = WavePrefixCountBits((lane & 1u) == 0u);\r\n"
+        "        const u32 readFirst = WaveReadLaneFirst(lane + 100u);\r\n"
+        "        const u32 readAt2 = WaveReadLaneAt(lane * 3u, 2u);\r\n"
+        "        u32 divSum = 0u;\r\n"
+        "        if(lane < 4u){\r\n"
+        "            divSum = WaveActiveSum(lane + 1u);\r\n"
+        "        }\r\n"
+        "        else{\r\n"
+        "            divSum = WaveActiveSum(100u);\r\n"
+        "        }\r\n"
+        "        if(WaveIsFirstLane()){\r\n"
+        "            InterlockedAdd(shAccum, fullSum);\r\n"
+        "        }\r\n"
+        "        GroupMemoryBarrier();\r\n"
+        "        DeviceMemoryBarrierWithGroupSync();\r\n"
+        "        const VectorSingle vsum = WaveActiveSum(VectorSingle(1.0f, 2.0f, 3.0f, 4.0f));\r\n"
+        "        outVec[tid.x] = f32x4(vsum);\r\n"
+        "        u32 packed = fullSum;\r\n"
+        "        if(wcount == 32u && allPos && Any(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)) && All(VectorSingle(1.0f, 2.0f, 3.0f, 4.0f)) && !All(VectorSingle(0.0f, 1.0f, 2.0f, 3.0f))){\r\n"
+        "            packed = packed + (fullMin * 1000u);\r\n"
+        "        }\r\n"
+        "        if(anyEq5){\r\n"
+        "            packed = packed + (fullMax * 100000u);\r\n"
+        "        }\r\n"
+        "        if(readFirst == 100u && readAt2 == 6u && bitOr == 255u && bitAnd == 256u){\r\n"
+        "            outScalar[tid.x] = divSum + (activeCnt * 1000u) + (prefixCnt * 100000u);\r\n"
+        "        }\r\n"
+        "        if(tid.x == 0u){\r\n"
+        "            outScalar[39u] = shAccum + packed;\r\n"
+        "        }\r\n"
+        "        outSharedTotal[tid.x] = shAccum;\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "[gpu_pipeline]\r\n"
+        "class WaveDoubleAndLoopEpochPipe{\r\n"
+        "    [numthreads(32)]\r\n"
+        "    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuSpan<f64> outD, mut GpuSpan<u32> outI){\r\n"
+        "        f64 acc = 0.0;\r\n"
+        "        for(u32 it = 0u; it < 3u; ++it){\r\n"
+        "            acc = acc + WaveActiveSum(cast<f64>(it + 1u));\r\n"
+        "        }\r\n"
+        "        const VectorDouble vd = WaveActiveSum(VectorDouble(1.0, 2.0, 3.0, 4.0));\r\n"
+        "        const f64x4 dv = f64x4(vd);\r\n"
+        "        outD[tid.x] = acc + dv.x;\r\n"
+        "        u32 intSimdOk = 0u;\r\n"
+        "        if(All(i32x4(1, 2, 3, 4)) && !All(i32x4(1, 0, 3, 4)) && Any(i32x4(0, 0, 5, 0)) && !Any(i32x4(0, 0, 0, 0))){\r\n"
+        "            intSimdOk = 1u;\r\n"
+        "        }\r\n"
+        "        outI[tid.x] = intSimdOk;\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "[gpu_kernel(2, 2)]\r\n"
+        "void TextureFallbacksKernel(\r\n"
+        "    in GpuTexture3D<f32x4> tex3d,\r\n"
+        "    in GpuTexture2DArray<f32x4> texArr,\r\n"
+        "    in GpuTexture2D<f32x4> tex2d,\r\n"
+        "    in GpuSampler smp,\r\n"
+        "    in GpuSamplerComparison cmpSmp,\r\n"
+        "    mut GpuRWTexture3D<u32> rw3d,\r\n"
+        "    mut GpuRWTexture2DArray<u32> rwArr,\r\n"
+        "    mut GpuSpan<f32x4> outVec,\r\n"
+        "    mut GpuSpan<f32> outCmp,\r\n"
+        "    mut GpuSpan<u32> outDims\r\n"
+        "){\r\n"
+        "    const u32x2u i2 = GpuIndex2();\r\n"
+        "    const f32x4 smpArr = texArr.sample(smp, f32x3u(0.5f, 0.5f, 1.0f));\r\n"
+        "    if(i2.x == 0u && i2.y == 0u){\r\n"
+        "        const u32x3u d3 = tex3d.getDimensions();\r\n"
+        "        const u32x3u dA = texArr.getDimensions();\r\n"
+        "        outDims[0u] = d3.x + d3.y * 10u + d3.z * 100u;\r\n"
+        "        outDims[1u] = dA.x + dA.y * 10u + dA.z * 100u;\r\n"
+        "        outVec[0u] = tex3d.sampleLevel(smp, f32x3u(0.5f, 0.5f, 0.5f), 0.0f);\r\n"
+        "        outVec[1u] = smpArr;\r\n"
+        "        outVec[2u] = tex2d.gatherRed(smp, f32x2u(0.5f, 0.5f));\r\n"
+        "        outVec[3u] = texArr.gatherGreen(smp, f32x3u(0.5f, 0.5f, 1.0f));\r\n"
+        "        outCmp[0u] = tex2d.sampleCmpLevelZero(cmpSmp, f32x2u(0.5f, 0.5f), 2.5f);\r\n"
+        "        outCmp[1u] = texArr.sampleCmpLevelZero(cmpSmp, f32x3u(0.5f, 0.5f, 1.0f), 1.5f);\r\n"
+        "    }\r\n"
+        "    rw3d.atomicAdd(u32x3u(0u, 0u, 0u), 3u);\r\n"
+        "    rwArr.atomicAdd(u32x3u(0u, 0u, 1u), 5u);\r\n"
+        "}\r\n"
+        "u32 RunLanguageCpuErgonomicsE2E(){\r\n"
+        "    Array<u32, 40u> outScalar;\r\n"
+        "    Array<f32x4, 40u> outVec;\r\n"
+        "    Array<u32, 40u> outSharedTotal;\r\n"
+        "    for(u32 i = 0u; i < 40u; ++i){\r\n"
+        "        outScalar[i] = 0u;\r\n"
+        "        outVec[i] = f32x4(0.0f);\r\n"
+        "        outSharedTotal[i] = 0u;\r\n"
+        "    }\r\n"
+        "    GpuRunCpu(MultiWaveErgPipe, 1u, 1u, 1u, outScalar, outVec, outSharedTotal);\r\n"
+        "    // Wave 0 has 32 lanes: sum(1..32) = 528. Wave 1 has 8 lanes (0..7): sum(1..8) = 36. Total shAccum = 564.\r\n"
+        "    if(outSharedTotal[0u] != 564u || outSharedTotal[39u] != 564u){ return 1u; }\r\n"
+        "    // Wave 0 lane 2 (divSum=10, activeCnt=16, prefixCnt=1) -> 10 + 16000 + 100000 = 116010\r\n"
+        "    if(outScalar[2u] != 116010u){ return 2u; }\r\n"
+        "    // Wave 0 lane 5 (else divSum=100*28=2800, activeCnt=16, prefixCnt=3) -> 2800 + 16000 + 300000 = 318800\r\n"
+        "    if(outScalar[5u] != 318800u){ return 3u; }\r\n"
+        "    // Wave 1 lane 1 (widx=1, local=1 < 4u: if divSum=1+2+3+4=10, activeCnt=4, prefixCnt=1) -> 104010\r\n"
+        "    // Wave 1 lane 5 (widx=1, local=5 >= 4u: else divSum=100*4=400, activeCnt=4, prefixCnt=3) -> 304400\r\n"
+        "    if(outScalar[33u] != 104010u || outScalar[37u] != 304400u){ return 4u; }\r\n"
+        "    if(outVec[0u].x < 31.9f || outVec[0u].x > 32.1f || outVec[39u].x < 7.9f || outVec[39u].x > 8.1f){ return 5u; }\r\n"
+        "    // Test 3D, 2DArray, 2D gather + comparison sampling on CPU\r\n"
+        "    Array<f32x4, 8u> tex3dData;\r\n"
+        "    for(u32 z = 0u; z < 2u; ++z){\r\n"
+        "        for(u32 y = 0u; y < 2u; ++y){\r\n"
+        "            for(u32 x = 0u; x < 2u; ++x){\r\n"
+        "                const f32 base = cast<f32>(x + y * 2u + z * 4u + 1u);\r\n"
+        "                tex3dData[z * 4u + y * 2u + x] = f32x4(base, base * 2.0f, 0.0f, 1.0f);\r\n"
+        "            }\r\n"
+        "        }\r\n"
+        "    }\r\n"
+        "    const GpuCpuTexture3D<f32x4> t3(tex3dData, 2u, 2u, 2u);\r\n"
+        "    Array<f32x4, 8u> arrData;\r\n"
+        "    arrData[0u] = f32x4(1.0f, 10.0f, 0.0f, 1.0f); arrData[1u] = f32x4(2.0f, 20.0f, 0.0f, 1.0f);\r\n"
+        "    arrData[2u] = f32x4(3.0f, 30.0f, 0.0f, 1.0f); arrData[3u] = f32x4(4.0f, 40.0f, 0.0f, 1.0f);\r\n"
+        "    arrData[4u] = f32x4(1.0f, 100.0f, 0.0f, 1.0f); arrData[5u] = f32x4(2.0f, 200.0f, 0.0f, 1.0f);\r\n"
+        "    arrData[6u] = f32x4(3.0f, 300.0f, 0.0f, 1.0f); arrData[7u] = f32x4(4.0f, 400.0f, 0.0f, 1.0f);\r\n"
+        "    const GpuCpuTexture2DArray<f32x4> ta(arrData, 2u, 2u, 2u);\r\n"
+        "    Array<f32x4, 4u> tex2dData;\r\n"
+        "    tex2dData[0u] = f32x4(1.0f, 0.0f, 0.0f, 1.0f); tex2dData[1u] = f32x4(2.0f, 0.0f, 0.0f, 1.0f);\r\n"
+        "    tex2dData[2u] = f32x4(3.0f, 0.0f, 0.0f, 1.0f); tex2dData[3u] = f32x4(4.0f, 0.0f, 0.0f, 1.0f);\r\n"
+        "    const GpuCpuTexture2D<f32x4> t2(tex2dData, 2u, 2u);\r\n"
+        "    Array<u32, 8u> rw3dData;\r\n"
+        "    Array<u32, 8u> rwArrData;\r\n"
+        "    for(u32 i = 0u; i < 8u; ++i){ rw3dData[i] = 0u; rwArrData[i] = 0u; }\r\n"
+        "    GpuCpuTexture3D<u32> rw3d(rw3dData, 2u, 2u, 2u);\r\n"
+        "    GpuCpuTexture2DArray<u32> rwArr(rwArrData, 2u, 2u, 2u);\r\n"
+        "    Array<f32x4, 4u> texOutVec;\r\n"
+        "    Array<f32, 2u> texOutCmp;\r\n"
+        "    Array<u32, 2u> texOutDims;\r\n"
+        "    const GpuSampler smp = GpuSampler();\r\n"
+        "    const GpuSamplerComparison cmpSmp = GpuSamplerComparison();\r\n"
+        "    GpuRunCpu(TextureFallbacksKernel, 2u, 2u, t3, ta, t2, smp, cmpSmp, rw3d, rwArr, texOutVec, texOutCmp, texOutDims);\r\n"
+        "    if(texOutDims[0u] != 222u || texOutDims[1u] != 222u){ return 6u; }\r\n"
+        "    // Trilinear center of 1..8 is 4.5\r\n"
+        "    if(texOutVec[0u].x < 4.49f || texOutVec[0u].x > 4.51f){ return 7u; }\r\n"
+        "    // Slice 1 bilinear center of (1,2,3,4) is 2.5\r\n"
+        "    if(texOutVec[1u].x < 2.49f || texOutVec[1u].x > 2.51f){ return 8u; }\r\n"
+        "    // gatherRed at (0.5, 0.5) on 2x2 is (c01, c11, c10, c00) = (3, 4, 2, 1)\r\n"
+        "    if(texOutVec[2u].x != 3.0f || texOutVec[2u].y != 4.0f || texOutVec[2u].z != 2.0f || texOutVec[2u].w != 1.0f){ return 9u; }\r\n"
+        "    // gatherGreen on slice 1 is (300, 400, 200, 100)\r\n"
+        "    if(texOutVec[3u].x != 300.0f || texOutVec[3u].y != 400.0f || texOutVec[3u].z != 200.0f || texOutVec[3u].w != 100.0f){ return 10u; }\r\n"
+        "    // sampleCmpLevelZero(2.5 <= sample) hits 2/4 taps (3,4 pass; 1,2 fail) -> 0.5\r\n"
+        "    if(texOutCmp[0u] < 0.49f || texOutCmp[0u] > 0.51f){ return 11u; }\r\n"
+        "    // sampleCmpLevelZero(1.5 <= sample) hits 3/4 taps (2,3,4 pass; 1 fails) -> 0.75\r\n"
+        "    if(texOutCmp[1u] < 0.74f || texOutCmp[1u] > 0.76f){ return 12u; }\r\n"
+        "    if(rw3dData[0u] != 12u || rwArrData[4u] != 20u){ return 13u; }\r\n"
+        "    // gpu_for [numthreads(4)] + <= + step + outer continue + inner loop continue\r\n"
+        "    Array<u32, 8u> gfArr;\r\n"
+        "    for(u32 i = 0u; i < 8u; ++i){ gfArr[i] = 99u; }\r\n"
+        "    GpuDualSpan<u32> gfDual(GpuSpan<u32>(0u, 8u), gfArr);\r\n"
+        "    ErgCmdMock cmd;\r\n"
+        "    [numthreads(4), cpu_threshold(1024u)]\r\n"
+        "    gpu_for(cmd, u32 i = 1u; i <= 7u; i += 2u){\r\n"
+        "        if(i == 3u){ continue; }\r\n"
+        "        u32 innerAcc = 0u;\r\n"
+        "        for(u32 k = 0u; k < 4u; ++k){\r\n"
+        "            if(k == 1u){ continue; }\r\n"
+        "            innerAcc = innerAcc + k;\r\n"
+        "        }\r\n"
+        "        gfDual[i] = i * 10u + innerAcc;\r\n"
+        "    }\r\n"
+        "    if(gfArr[1u] != 15u || gfArr[3u] != 99u || gfArr[5u] != 55u || gfArr[7u] != 75u){ return 14u; }\r\n"
+        "    Array<f64, 32u> outD;\r\n"
+        "    Array<u32, 32u> outI;\r\n"
+        "    for(u32 i = 0u; i < 32u; ++i){ outD[i] = 0.0; outI[i] = 0u; }\r\n"
+        "    GpuRunCpu(WaveDoubleAndLoopEpochPipe, 1u, 1u, 1u, outD, outI);\r\n"
+        "    if(outD[0u] < 223.9 || outD[0u] > 224.1){ return 15u; }\r\n"
+        "    if(outI[0u] != 1u){ return 16u; }\r\n"
+        "    [numthreads(4), cpu_threshold(1024u)]\r\n"
+        "    gpu_for(cmd, i32 negIdx = 2; negIdx < -1; ++negIdx){\r\n"
+        "        gfDual[0u] = 777u;\r\n"
+        "    }\r\n"
+        "    if(gfArr[0u] != 99u){ return 17u; }\r\n"
+        "    return 0u;\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+
+    (out_dir / "impl").mkdir(parents=True, exist_ok=True)
+    (out_dir / "impl" / "global.adhd.h").write_text("#pragma once\n", encoding="utf-8")
+
+    compile_res = subprocess.run(
+        [
+            str(compiler),
+            "--input", str(erg_adhd),
+            "--output", str(out_dir),
+            "--namespace", "NWB::Impl::ErgE2E",
+            "--include-dir", str(src_root),
+            "--cpp-include-dir", str(out_dir),
+        ],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if compile_res.returncode != 0:
+        raise AssertionError(f"compiling erg_fx.adhd failed:\n{compile_res.stdout}\n{compile_res.stderr}")
+
+    slangi_path = out_dir / "erg_fx.adhd.slangi"
+    for entry in ("MultiWaveErgPipe_compute", "TextureFallbacksKernel"):
+        spv_out = out_dir / f"{entry}.spv"
+        spv_res = subprocess.run(
+            [str(slangc), "-lang", "slang", str(slangi_path), "-target", "spirv", "-capability", "spirv_1_5", "-stage", "compute", "-entry", entry, "-o", str(spv_out)],
+            cwd=out_dir,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+        if spv_res.returncode != 0 or not spv_out.is_file() or spv_out.stat().st_size == 0:
+            raise AssertionError(f"slangc SPIR-V compilation of {entry} failed:\n{spv_res.stdout}\n{spv_res.stderr}")
+
+    clang_exe = shutil.which("clang++")
+    if clang_exe is not None:
+        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        driver_cpp = out_dir / "erg_e2e_driver.cpp"
+        driver_exe = out_dir / "erg_e2e_driver"
+        driver_cpp.write_text(
+            '#include "erg_fx.adhd.h"\n'
+            "#include <cassert>\n\n"
+            "int main(){\n"
+            "    assert(NWB::Impl::ErgE2E::RunLanguageCpuErgonomicsE2E() == 0u);\n"
+            "    return 0;\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        cpp_build = subprocess.run(
+            [
+                clang_exe,
+                *clang_cpp_common_flags(clang_exe, repo_root, out_dir),
+                str(driver_cpp),
+                str(out_dir / "erg_fx.adhd.cpp"),
+                "-o", str(driver_exe),
+            ],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        if cpp_build.returncode != 0:
+            raise AssertionError(f"clang++ build of erg_e2e_driver failed:\n{cpp_build.stdout}\n{cpp_build.stderr}")
+        run_res = subprocess.run([str(driver_exe)], cwd=out_dir, capture_output=True, text=True, timeout=15, check=False)
+        if run_res.returncode != 0:
+            raise AssertionError(f"erg_e2e_driver failed ({run_res.returncode}):\n{run_res.stdout}\n{run_res.stderr}")
+
+
 def run_canonical_include_regression_test(compiler: pathlib.Path, root: pathlib.Path) -> None:
     src_root = root / "canon_inc_src"
     sub_a_gpu = src_root / "sub_a" / "gpu"
@@ -2859,15 +3673,15 @@ def run_canonical_include_regression_test(compiler: pathlib.Path, root: pathlib.
     if "helper.adhd.h" in pipe_hdr:
         raise AssertionError(f"pipe.adhd.h unexpectedly included GPU helper header:\n{pipe_hdr}")
 
-    gen_ids_demo = src_root / "gen_ids" / "impl" / "demo"
-    gen_ids_demo.mkdir(parents=True)
-    (gen_ids_demo / "shader_ids.adhd").write_text("const u32 s_DemoShaderCount = 1u;\n", encoding="utf-8")
+    gen_pipe_demo = src_root / "gen_pipe" / "impl" / "demo"
+    gen_pipe_demo.mkdir(parents=True)
+    (gen_pipe_demo / "pipe_stub.adhd").write_text("const u32 s_DemoPipeCount = 1u;\n", encoding="utf-8")
     host_dir = src_root / "impl" / "demo"
     host_dir.mkdir(parents=True)
     host_adhd = host_dir / "host.adhd"
     host_adhd.write_text(
-        "#include <impl/demo/shader_ids.adhd>\n"
-        "u32 GetDemoCount(){ return s_DemoShaderCount; }\n",
+        "#include <impl/demo/pipe_stub.adhd>\n"
+        "u32 GetDemoCount(){ return s_DemoPipeCount; }\n",
         encoding="utf-8",
     )
     host_out = root / "canon_inc_host_out"
@@ -2878,7 +3692,7 @@ def run_canonical_include_regression_test(compiler: pathlib.Path, root: pathlib.
             "--input", str(host_adhd),
             "--output", str(host_out),
             "-I", str(src_root),
-            "-I", str(src_root / "gen_ids"),
+            "-I", str(src_root / "gen_pipe"),
         ],
         cwd=root,
         capture_output=True,
@@ -2890,7 +3704,7 @@ def run_canonical_include_regression_test(compiler: pathlib.Path, root: pathlib.
     if host_result.returncode != 0:
         raise AssertionError(f"canonical nested include compile failed:\n{host_result.stdout}\n{host_result.stderr}")
     host_hdr = (host_out / "host.adhd.h").read_text(encoding="utf-8")
-    if '#include "impl/demo/shader_ids.adhd.h"' not in host_hdr or "gen_ids/" in host_hdr:
+    if '#include "impl/demo/pipe_stub.adhd.h"' not in host_hdr or "gen_pipe/" in host_hdr:
         raise AssertionError(f"host.adhd.h used wrong include path for nested -I root:\n{host_hdr}")
 
     ns_consts = src_root / "impl" / "demo" / "consts.adhd"
@@ -3226,11 +4040,14 @@ def main() -> None:
         run_shared_specialization_cli_test(compiler, root)
         run_cpp_import_cli_tests(compiler, root, ninja)
         run_slang_extern_cli_tests(compiler, root)
-        run_shader_ids_cli_tests(compiler, root)
+        run_shader_list_cli_tests(compiler, root)
         run_seamless_gpu_end_to_end_cli_tests(compiler, root)
         run_seamless_wave4_end_to_end_cli_tests(compiler, root)
         run_seamless_wave5_end_to_end_cli_tests(compiler, root)
         run_seamless_high_leverage_end_to_end_cli_tests(compiler, root)
+        run_seamless_wave1_extensions_e2e_cli_tests(compiler, root)
+        run_seamless_coherence_e2e_cli_tests(compiler, root)
+        run_language_cpu_ergonomics_e2e_cli_tests(compiler, root)
         run_canonical_include_regression_test(compiler, root)
 
 

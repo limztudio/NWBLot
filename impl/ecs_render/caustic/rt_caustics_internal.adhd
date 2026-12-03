@@ -156,17 +156,20 @@ class CausticsResolveChainBuilder : NoCopy{
 class CausticPipelineSet : NoCopy{
     private mut GraphicsRuntime m_graphics;
     private mut RendererShaderSystem m_shaderSystem;
+    private mut GpuKernelPipelineCache m_kernelPipelineCache;
     private mut RtCausticState m_caustic;
     private b8 m_hasCsg;
 
     public CausticPipelineSet(
         mut GraphicsRuntime graphics,
         mut RendererShaderSystem shaderSystem,
+        mut GpuKernelPipelineCache kernelPipelineCache,
         mut RtCausticState caustic,
         in b8 hasCsg
     ){
         this.m_graphics = graphics;
         this.m_shaderSystem = shaderSystem;
+        this.m_kernelPipelineCache = kernelPipelineCache;
         this.m_caustic = caustic;
         this.m_hasCsg = hasCsg;
     }

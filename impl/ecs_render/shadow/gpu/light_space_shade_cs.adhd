@@ -52,8 +52,10 @@ void NwbLightSpaceSortEvents(in u32 pixelIndex, in u32 count){
     }
 }
 
-[shader("compute"), numthreads(s_ShaderLightSpaceShadeGroupSize, 1, 1), shader_define("NWB_LIGHT_SPACE_CSG_SHADE", "0", "1")]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/gpu/light_space_shade_cs"), shader_define("NWB_LIGHT_SPACE_CSG_SHADE", "0", "1")]
+class LightSpaceShadePipeline{
+    [numthreads(s_ShaderLightSpaceShadeGroupSize, 1, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
     const u32 pixelIndex = dispatchThreadID.x + dispatchThreadID.y * (s_ShaderLightSpaceShadeMaxGroupsX * s_ShaderLightSpaceShadeGroupSize);
     if(pixelIndex >= g_NwbLightSpacePush.width)
         return;
@@ -206,7 +208,10 @@ void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
             NwbLightSpaceSortEvents(pixelIndex, NwbHeapRawBuffer(g_NwbLightSpacePush.countsSlot).Load(pixelIndex * s_ShaderLightSpacePixelWordBytes));
     }
 #endif
+    }
 }
+
+#undef NWB_LIGHT_SPACE_CSG_SHADE
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

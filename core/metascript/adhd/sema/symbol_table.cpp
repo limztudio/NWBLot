@@ -303,6 +303,23 @@ b8 SymbolTable::build(TranslationUnit& unit, MVector<ParseError>& errors){
     return ok;
 }
 
+void SymbolTable::registerFreeFunction(MethodDecl* const fn){
+    if(!fn)
+        return;
+    const usize idx = m_freeFunctions.size();
+    m_freeFunctions.push_back(fn);
+    m_freeFunctionNext.push_back(s_InvalidCallableIndex);
+    const auto headIt = m_freeFunctionHead.find(fn->name);
+    if(headIt == m_freeFunctionHead.end()){
+        m_freeFunctionHead.emplace(fn->name, idx);
+        return;
+    }
+    usize tail = headIt->second;
+    while(m_freeFunctionNext[tail] != s_InvalidCallableIndex)
+        tail = m_freeFunctionNext[tail];
+    m_freeFunctionNext[tail] = idx;
+}
+
 EnumDecl* SymbolTable::findEnum(const MStringView name)const noexcept{
     const auto it = m_typeMap.find(name);
     return (it != m_typeMap.end() && it->second.kind == TypeSymbolKind::EnumDeclKind) ? static_cast<EnumDecl*>(it->second.decl) : nullptr;

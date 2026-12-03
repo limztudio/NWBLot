@@ -61,7 +61,7 @@ b8 NwbGiHwWalkCsgReceivers<const b8 occlusionOnly>(
 }
 #endif
 
-NwbGiTraceHit NwbGiTraceClosest(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax){
+NwbGiTraceHit NwbGiHwTraceClosest(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax){
     NwbGiGeometryHit geometry = NwbGiEmptyGeometryHit(tMax);
     RayDesc ray;
     ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
@@ -119,7 +119,7 @@ NwbGiTraceHit NwbGiTraceClosest(in VectorSingle origin, in VectorSingle directio
     return NwbGiReconstructHit(geometry, slots.sceneSlots.z, worldToObject, origin, direction);
 }
 
-b8 NwbGiTraceOccluded(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax){
+b8 NwbGiHwTraceOccluded(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax){
     RayDesc ray;
     ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
     ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
@@ -144,11 +144,11 @@ b8 NwbGiTraceOccluded(in VectorSingle origin, in VectorSingle direction, in f32 
 
 class NwbGiHwTraceBackend : INwbGiTraceBackend{
     public NwbGiTraceHit traceClosest(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
-        return NwbGiTraceClosest(origin, direction, tMin, tMax);
+        return NwbGiHwTraceClosest(origin, direction, tMin, tMax);
     }
 
     public b8 traceOccluded(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
-        return NwbGiTraceOccluded(origin, direction, tMin, tMax);
+        return NwbGiHwTraceOccluded(origin, direction, tMin, tMax);
     }
 }
 

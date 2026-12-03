@@ -6,6 +6,7 @@
 #include <impl/ecs_render/deferred/gpu/composite_cs.adhd>
 #include <impl/ecs_render/deferred/gpu/composite_pipeline.adhd>
 #include <impl/ecs_render/deferred/gpu/debug_line_pipeline.adhd>
+#include <impl/ecs_render/deferred/gpu/lighting_cs.adhd>
 #include <impl/assets_graphics/deferred_subsystem.adhd>
 #include <impl/ecs_render/caustic/caustic_light_selector.adhd>
 #include <impl/ecs_render/shared/renderer_scene_private.adhd>
@@ -20,7 +21,6 @@
 #include <impl/ecs_render/kernel/task_graph_scheduling.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/material/renderer_render_state_private.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -238,7 +238,7 @@ b8 RendererDeferredSystem::createDeferredLightingResources(){
         return false;
     }
 
-    if(!this.m_shaderSystem.loadShader<ComputeShader, DeferredSubsystem>(s_LightingCsShader, s_ShaderArchiveDefaultVariant, s_DeferredLightingShaderDebugName, this.m_deferredState.m_lightingComputeShader))
+    if(!this.m_shaderSystem.loadShader<ComputeShader, DeferredSubsystem>(AssetRef<ComputeShader>(GpuShaderId(DeferredLightingPipeline, "compute")), s_ShaderArchiveDefaultVariant, s_DeferredLightingShaderDebugName, this.m_deferredState.m_lightingComputeShader))
         return false;
 
     return true;

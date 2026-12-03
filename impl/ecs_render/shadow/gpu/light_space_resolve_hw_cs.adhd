@@ -25,13 +25,22 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_ShaderLightSpaceGroupSize, s_ShaderLightSpaceGroupSize, 1), shader_define("NWB_LIGHT_SPACE_CSG_ENABLED", "1"), shader_define("NWB_LIGHT_SPACE_OCCLUDER", "0", "1")]
-void main(
-    [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-    [semantic("SV_GroupIndex")] in u32 groupIndex
-){
-    NwbLightSpaceResolveDispatch(dispatchThreadID, groupIndex);
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/gpu/light_space_resolve_hw_cs"), shader_define("NWB_LIGHT_SPACE_CSG_ENABLED", "1"), shader_define("NWB_LIGHT_SPACE_OCCLUDER", "0", "1")]
+class LightSpaceResolveHwPipeline{
+    [numthreads(s_ShaderLightSpaceGroupSize, s_ShaderLightSpaceGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        [semantic("SV_GroupIndex")] in u32 groupIndex
+    ){
+        NwbLightSpaceResolveDispatch(dispatchThreadID, groupIndex);
+    }
 }
+
+#undef NWB_LIGHT_SPACE_MAP_ONLY
+#undef NWB_CSG_RAY_HARDWARE
+#undef NWB_LIGHT_SPACE_OCCLUDER
+#undef NWB_LIGHT_SPACE_CSG_ENABLED
+#undef NWB_CSG_SHADOW_HW_TRACE
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

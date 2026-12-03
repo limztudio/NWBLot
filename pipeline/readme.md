@@ -50,7 +50,7 @@ python -m launcher run nwb_dependency_computer --config dbg --working-directory 
 ```
 
 `asset_builder` compiles selected `.nwb` assets and code-owned ADHD shaders into standalone runtime binary
-artifacts. It accepts `.nwb` files or directories as `--input`/`--input-list` inputs alongside code-owned shader `.adhd` sources supplied via `--shader-source` or newline-separated `--shader-list` (can be used even when no `.nwb` inputs are provided). `--asset-root` supplies
+artifacts. It accepts `.nwb` files or directories as `--input`/`--input-list` inputs alongside code-owned shader `.adhd` sources supplied via newline-separated `--shader-list` (can be used even when no `.nwb` inputs are provided). `--asset-root` supplies
 the roots used to resolve references and shader includes; roots under `impl`
 use the `engine/` virtual namespace, and other roots use `project/`. When omitted,
 the builder finds the nearest `assets` ancestor of each input, or uses the input's

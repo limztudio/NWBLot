@@ -146,12 +146,20 @@ extern class CompileResult{
     HeapStorageVector<MetascriptParseError> errors;
 };
 
+[cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Core::Metascript::Adhd::CookTimeDeferMode")]
+extern enum CookTimeDeferMode : u8{
+    None = 0u,
+    GpuEntrypointsOnly = 1u,
+    StandaloneShaderAll = 2u
+}
+
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Core::Metascript::Adhd::Compiler::CompileOptions")]
 extern class CompilerOptions{
     StringView source;
     StringView virtualFilePath;
     StringView customNamespace;
     b8 emitCpp;
+    CookTimeDeferMode cookTimeDeferMode;
 };
 
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::SetCompilerResolver")]
@@ -186,7 +194,6 @@ extern Optional<in CompilerTypeRef> BorrowSubstitutedType(in CompilerSymbolTable
 
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::ShaderMetadataTestResult")]
 extern class CompilerShaderMetadataTestResult{
-    GlobalString formattedIds;
     GlobalString summary;
     GlobalString firstError;
     usize entryCount;

@@ -57,7 +57,7 @@ int RunPipelineTool(const int argc, char** argv){
         compileOptions.depfilePath = options.depfilePath;
         compileOptions.emitCppExternsPath = options.emitCppExternsPath;
         compileOptions.emitSlangExternsPath = options.emitSlangExternsPath;
-        compileOptions.emitShaderIdsPath = options.emitShaderIdsPath;
+        compileOptions.emitShaderListPath = options.emitShaderListPath;
         return AdhdCompiler::CompileAdhd(compileOptions) ? s_PipelineExitSuccess : s_PipelineExitFailure;
     }, arena, scratchArena);
 }

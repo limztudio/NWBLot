@@ -713,8 +713,8 @@ void VerifyAssetsGraphics_CsgProjectShapesCompileWithIntervalsAndSdfFallback(){
     ASSERT_TRUE(csgRoot.has_value());
 
     const GraphicsTestPath peelSource = JoinGraphicsPath(GetGraphicsTestRepoRoot(testArena), "impl/ecs_render/csg/gpu/interval_peel_cs.adhd");
-    EXPECT_TRUE(CompileTestCsgComputeShader("impl/ecs_render/csg/gpu/interval_peel_cs", peelSource, JoinGraphicsPath(root, "out/interval_peel_cs.spv"), csgRoot.value(), root));
-    EXPECT_TRUE(CompileTestCsgComputeShader("project/shaders/csg_ray_shadow_probe_cs", probeShaderPath, JoinGraphicsPath(root, "out/csg_ray_shadow_probe_cs.spv"), csgRoot.value(), root));
+    EXPECT_TRUE(CompileTestCsgComputeShader("impl/ecs_render/csg/gpu/interval_peel_cs/compute", "CsgIntervalPeelPipeline_compute", peelSource, JoinGraphicsPath(root, "out/interval_peel_cs.spv"), csgRoot.value(), root));
+    EXPECT_TRUE(CompileTestCsgComputeShader("project/shaders/csg_ray_shadow_probe_cs", "main", probeShaderPath, JoinGraphicsPath(root, "out/csg_ray_shadow_probe_cs.spv"), csgRoot.value(), root));
     EXPECT_EQ(logger.errorCount(), 0u);
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());
 }

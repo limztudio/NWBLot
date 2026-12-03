@@ -3,6 +3,7 @@
 
 
 #include <impl/assets_shader/asset.adhd>
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/shader/shader_system.adhd>
 
 
@@ -76,6 +77,34 @@ b8 EnsurePushConstantComputePipeline<SubsystemT>(
     }
     inOutPipeline = pipelineResult.value();
     return true;
+}
+
+b8 RegisterRendererComputePipeline<SubsystemT>(
+    mut GpuKernelPipelineCache cache,
+    mut Device device,
+    mut RendererShaderSystem shaderSystem,
+    in Name shaderId,
+    in StringView variantName,
+    in Name debugName,
+    in b8 includeAccelStruct
+){
+    const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+    if(cache.findPipeline(shaderId, effectiveVariant).has_value())
+        return true;
+
+    in GpuDescriptorHeap heap = device.getDescriptorHeap();
+    if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
+        return false;
+    if(!cache.ensureBindingLayout())
+        return false;
+
+    ShaderHandle shader;
+    if(!shaderSystem.loadShader<ComputeShader, SubsystemT>(AssetRef<ComputeShader>(shaderId), effectiveVariant, debugName, shader))
+        return false;
+    const Expected<ComputePipelineHandle> pipelineResult = CreateHeapComputePipeline(device, shader, cache.pushBindingLayout(), includeAccelStruct);
+    if(!pipelineResult.has_value())
+        return false;
+    return cache.registerPipeline(shaderId, effectiveVariant, pipelineResult.value());
 }
 
 

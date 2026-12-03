@@ -2,25 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "bindless_resource_types.adhd"
 #include "impl/assets_graphics/bindless/bindless_heap.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-class NwbDeferredBindlessResources{
-    public u32x4 gbufferSlots = u32x4(0u);
-    public u32x4 lightingSlots = u32x4(0u);
-    public u32x4 compositeSlots = u32x4(0u);
-    public u32x4 avboitSlots = u32x4(0u);
-    public u32x4 avboitWorkSlots0 = u32x4(0u);
-    public u32x4 avboitWorkSlots1 = u32x4(0u);
-    public u32x4 csgPeelSlots = u32x4(0u);
-    public u32x4 csgSpanSlots = u32x4(0u);
-    public u32x4 csgRemovedSlots = u32x4(0u);
-    public u32x4 refractionSlots0 = u32x4(0u);
-    public u32x4 refractionSlots1 = u32x4(0u);
-}
 
 [vk_binding(s_BindlessUniformBufferBinding, s_BindlessResourceSetIndex)]
 UnboundedArray<ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout>> g_NwbHeapDeferredBindlessResources;

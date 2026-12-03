@@ -144,11 +144,16 @@ b8 PreprocessorIncludes::process(Preprocessor& owner, const MStringView rest, co
     MString resolvedKey(m_arena);
     MString content(m_arena);
     if(!m_includeResolver->resolveInclude(includePath, openChar == '<', m_arena, resolvedKey, content)){
+        if(m_includeResolver->shouldSkipMissingInclude(includePath, openChar == '<')){
+            m_includedSet.emplace(Move(scopedIncludeKey), true);
+            return true;
+        }
         m_errors.push_back(ParseError{line, 1u, MString("failed to resolve #include file", m_arena)});
         return false;
     }
 
     m_includedSet.emplace(Move(scopedIncludeKey), true);
+
     usize topIncludeIndex = m_includedFiles.size();
     if(depth == 0u){
         b8 alreadyListed = false;

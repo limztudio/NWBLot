@@ -10,24 +10,20 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[push_constant]
-ConstantBuffer<SwShadowHeapPushConstants> g_NwbSwShadowPush;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[shader("compute"), numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
-    NwbSwShadowCoarseTrace<s_ShaderSwShadowOccluderTransparent>(
-        u32x2u(dispatchThreadID.x, dispatchThreadID.y),
-        g_NwbSwShadowPush.coarseWidth,
-        g_NwbSwShadowPush.coarseHeight,
-        g_NwbSwShadowPush.instanceCount,
-        g_NwbSwShadowPush.deferredResourcesHeapSlot,
-        g_NwbSwShadowPush.materialContextSlotsHeapSlot,
-        g_NwbSwShadowPush.coarseStorageSlot
-    );
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/gpu/sw_shadow_transparent_coarse_cs")]
+class SwShadowTransparentCoarsePipeline{
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in SwShadowHeapPushConstants push){
+        NwbSwShadowCoarseTrace<s_ShaderSwShadowOccluderTransparent>(
+            u32x2u(dispatchThreadID.x, dispatchThreadID.y),
+            push.coarseWidth,
+            push.coarseHeight,
+            push.instanceCount,
+            push.deferredResourcesHeapSlot,
+            push.materialContextSlotsHeapSlot,
+            push.coarseStorageSlot
+        );
+    }
 }
 
 

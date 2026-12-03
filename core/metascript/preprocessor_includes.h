@@ -25,6 +25,7 @@ interface IIncludeResolver{
 
 public:
     [[nodiscard]] virtual b8 resolveInclude(MStringView includePath, b8 isAngleBracket, MetaArena& arena, MString& outResolvedKey, MString& outContent) = 0;
+    [[nodiscard]] virtual b8 shouldSkipMissingInclude(MStringView, b8)noexcept{ return false; }
     virtual void popIncludeScope()noexcept{}
     [[nodiscard]] virtual MStringView resolveIncludeNamespace(MStringView)const noexcept{ return {}; }
     [[nodiscard]] virtual MString resolveCanonicalIncludePath(MStringView, MetaArena& arena)const{ return MString(arena); }

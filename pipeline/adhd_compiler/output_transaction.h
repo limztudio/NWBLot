@@ -27,7 +27,7 @@ namespace AdhdOutputKind{
         GeneratedFile = 0u,
         CppExterns,
         SlangExterns,
-        ShaderIds,
+        ShaderList,
         Depfile,
     };
 };

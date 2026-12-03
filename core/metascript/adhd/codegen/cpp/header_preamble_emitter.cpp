@@ -63,10 +63,6 @@ void HeaderPreambleEmitter::Emit(MString& out, const TranslationUnit& unit, cons
                 if(rh == h)
                     return true;
             }
-            for(const MStringView eh : unit.extraPreambleHeaders){
-                if(eh == h)
-                    return true;
-            }
             return false;
         };
 
@@ -78,6 +74,12 @@ void HeaderPreambleEmitter::Emit(MString& out, const TranslationUnit& unit, cons
         if(hasGpuWrappers){
             if(!hasGlobalHdr("<atomic>"))
                 appendInclude("<atomic>");
+            if(!hasGlobalHdr("<bit>"))
+                appendInclude("<bit>");
+            if(!hasGlobalHdr("<coroutine>"))
+                appendInclude("<coroutine>");
+            if(!hasGlobalHdr("<new>"))
+                appendInclude("<new>");
             if(!hasGlobalHdr("<cstddef>"))
                 appendInclude("<cstddef>");
             if(!hasGlobalHdr("<cstring>"))
@@ -100,8 +102,6 @@ void HeaderPreambleEmitter::Emit(MString& out, const TranslationUnit& unit, cons
         }
         if(const MStringView nsHdr = ContractSemantics::ResolveNamespacePreambleHeader(namespacePath); !nsHdr.empty())
             appendInclude(nsHdr);
-        for(const MStringView extraHdr : unit.extraPreambleHeaders)
-            appendInclude(extraHdr);
     }
 
     const auto exprUsesTaskScopeLambda = [](const auto& self, const Expr* const expr)noexcept -> b8{

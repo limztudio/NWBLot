@@ -384,6 +384,21 @@ public:
     void writeBuffer(Buffer& buffer, const Container& data, u64 destOffsetBytes = 0){
         writeBuffer(buffer, data.data(), ContiguousContainerByteSize(data), destOffsetBytes);
     }
+    template<GpuContiguousPodContainer Container>
+    void writeBufferPadded4(Buffer& buffer, const Container& data, const u64 destOffsetBytes = 0){
+        const usize rawBytes = ContiguousContainerByteSize(data);
+        if(rawBytes == 0u)
+            return;
+        const usize alignedPrefix = rawBytes & ~usize(3u);
+        if(alignedPrefix > 0u)
+            writeBuffer(buffer, data.data(), alignedPrefix, destOffsetBytes);
+        const usize tailBytes = rawBytes - alignedPrefix;
+        if(tailBytes > 0u){
+            u32 paddedTail = 0u;
+            FOUNDATION_MEMCPY(&paddedTail, sizeof(paddedTail), reinterpret_cast<const u8*>(data.data()) + alignedPrefix, tailBytes);
+            writeBuffer(buffer, &paddedTail, sizeof(u32), destOffsetBytes + static_cast<u64>(alignedPrefix));
+        }
+    }
     void clearBufferUInt(Buffer& buffer, u32 clearValue);
     void copyBuffer(Buffer& dest, u64 destOffsetBytes, Buffer& src, u64 srcOffsetBytes, u64 dataSizeBytes);
     [[nodiscard]] b8 tryWriteTexture(Texture& dest, u32 arraySlice, u32 mipLevel, const void* data, usize rowPitch, usize depthPitch = 0, TextureUploadAspect::Enum aspect = TextureUploadAspect::Automatic);

@@ -549,27 +549,67 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
     EXPECT_EQ(metaRes.entryCount, 4u);
 
     const StringView summary(metaRes.summary);
-    EXPECT_NE(summary.find("custom/deferred/lighting_cs|cs|compute|ComputeShader|main|impl/ecs_render/deferred/gpu/lighting_cs.adhd|maximal|MODE=0,1;ENABLE_GI=1\n"), usize.max);
-    EXPECT_NE(summary.find("impl/ecs_render/alpha/common_ps|ps|fragment|PixelShader|main|impl/ecs_render/alpha/common_ps.adhd|none|\n"), usize.max);
-    EXPECT_NE(summary.find("impl/ecs_render/beta/common_ps/FirstPass|ps|fragment|PixelShader|FirstPass|impl/ecs_render/beta/common_ps.adhd|default|\n"), usize.max);
-    EXPECT_NE(summary.find("impl/ecs_render/beta/common_ps/SecondPass|mesh|mesh|MeshShader|SecondPass|impl/ecs_render/beta/common_ps.adhd|default|\n"), usize.max);
-
-    const StringView formatted(metaRes.formattedIds);
-    EXPECT_NE(formatted.find("#include <impl/assets_shader/asset.adhd>"), usize.max);
-    EXPECT_NE(formatted.find("const AssetRef<ComputeShader> s_LightingCsShader = AssetRef<ComputeShader>(Name(\"custom/deferred/lighting_cs\"));"), usize.max);
-    EXPECT_NE(formatted.find("const AssetRef<PixelShader> s_AlphaCommonPsShader = AssetRef<PixelShader>(Name(\"impl/ecs_render/alpha/common_ps\"));"), usize.max);
-    EXPECT_NE(formatted.find("const AssetRef<PixelShader> s_BetaCommonPsFirstPassShader = AssetRef<PixelShader>(Name(\"impl/ecs_render/beta/common_ps/FirstPass\"));"), usize.max);
-    EXPECT_NE(formatted.find("const AssetRef<MeshShader> s_BetaCommonPsSecondPassShader = AssetRef<MeshShader>(Name(\"impl/ecs_render/beta/common_ps/SecondPass\"));"), usize.max);
+    EXPECT_NE(summary.find("custom/deferred/lighting_cs|cs|main|maximal|MODE=0,1;ENABLE_GI=1\n"), usize.max);
+    EXPECT_NE(summary.find("impl/ecs_render/alpha/common_ps|ps|main|none|\n"), usize.max);
+    EXPECT_NE(summary.find("impl/ecs_render/beta/common_ps/FirstPass|ps|FirstPass|default|\n"), usize.max);
+    EXPECT_NE(summary.find("impl/ecs_render/beta/common_ps/SecondPass|mesh|SecondPass|default|\n"), usize.max);
 
     HeapStorageVector<GlobalString> guardedSources(arena.arena);
     HeapStorageVector<GlobalString> guardedPaths(arena.arena);
     guardedSources.push_back(GlobalString("#if NWB_MESH_SHADER_EMULATION_COMPUTE\r\n[shader(\"compute\"), numthreads(32, 1, 1)]\r\nvoid main(){}\r\n#else\r\n[shader(\"mesh\"), numthreads(32, 1, 1), outputtopology(\"triangle\")]\r\nvoid main(){}\r\n#endif\r\n", arena.arena));
     guardedPaths.push_back(GlobalString("impl/ecs_render/mesh/shared_ms.adhd", arena.arena));
+    guardedSources.push_back(GlobalString("[gpu_pipeline, shader_name(\"impl/ecs_render/mesh/gpu/shared_ms\")]\r\nclass SharedMeshPipeline{\r\n#if NWB_MESH_SHADER_EMULATION_COMPUTE\r\n    [numthreads(32, 1, 1)]\r\n    public void compute(){}\r\n#else\r\n    [numthreads(32, 1, 1), outputtopology(\"triangle\")]\r\n    public void mesh(){}\r\n#endif\r\n}\r\n", arena.arena));
+    guardedPaths.push_back(GlobalString("impl/ecs_render/mesh/gpu/shared_ms.adhd", arena.arena));
     CompilerShaderMetadataTestResult guardedRes(arena.arena);
     RunExtractShaderMetadata(guardedSources, guardedPaths, arena.arena, guardedRes);
     ASSERT_TRUE(guardedRes.ok);
-    EXPECT_EQ(guardedRes.entryCount, 1u);
-    EXPECT_NE(StringView(guardedRes.summary).find("impl/ecs_render/mesh/shared_ms|mesh|mesh|MeshShader|main|impl/ecs_render/mesh/shared_ms.adhd|default|\n"), usize.max);
+    EXPECT_EQ(guardedRes.entryCount, 2u);
+    EXPECT_NE(StringView(guardedRes.summary).find("impl/ecs_render/mesh/shared_ms|mesh|main|default|\n"), usize.max);
+    EXPECT_NE(StringView(guardedRes.summary).find("impl/ecs_render/mesh/gpu/shared_ms/mesh|mesh|SharedMeshPipeline_mesh|default|\n"), usize.max);
+
+    CompilerOptions deferredPipeOpts;
+    deferredPipeOpts.source = "void HostHelper(in u32 x){}\r\n[gpu_pipeline, shader_name(\"impl/ecs_render/deferred/cook_pipe\")]\r\nclass CookDeferredPipe{\r\n    [numthreads(8, 8, 1)]\r\n    public void compute(in u32 param){ HostHelper(param); UnresolvedCookOnlyFn(); }\r\n}\r\n";
+    deferredPipeOpts.virtualFilePath = "impl/ecs_render/deferred/cook_pipe.adhd";
+    deferredPipeOpts.cookTimeDeferMode = CookTimeDeferMode::GpuEntrypointsOnly;
+    CompileResult deferredPipeRes(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(deferredPipeOpts, arena.arena, deferredPipeRes));
+    EXPECT_TRUE(deferredPipeRes.generatedSlang.empty());
+    EXPECT_NE(GeneratedHeaderView(deferredPipeRes).find("s_ComputeShaderAssetId"), usize.max);
+    EXPECT_NE(GeneratedHeaderView(deferredPipeRes).find("struct Params final"), usize.max);
+
+    // GpuEntrypointsOnly must still type-check non-GPU host functions, while StandaloneShaderAll defers them.
+    CompilerOptions deferredHostErrOpts;
+    deferredHostErrOpts.source = "void CookHelper(in u32 x){ x = 1u; }\r\n[gpu_pipeline, shader_name(\"impl/ecs_render/deferred/bad_host\")]\r\nclass CookBadHostPipe{\r\n    [numthreads(8, 8, 1)]\r\n    public void compute(in u32 param){ CookHelper(param); }\r\n}\r\n";
+    deferredHostErrOpts.virtualFilePath = "impl/ecs_render/deferred/bad_host.adhd";
+    deferredHostErrOpts.cookTimeDeferMode = CookTimeDeferMode::GpuEntrypointsOnly;
+    CompileResult deferredHostErrRes(arena.arena);
+    EXPECT_FALSE(CompileOptionsResult(deferredHostErrOpts, arena.arena, deferredHostErrRes));
+
+    CompilerOptions standaloneAllOpts;
+    standaloneAllOpts.source = deferredHostErrOpts.source;
+    standaloneAllOpts.virtualFilePath = "impl/ecs_render/deferred/standalone_all.adhd";
+    standaloneAllOpts.emitCpp = false;
+    standaloneAllOpts.cookTimeDeferMode = CookTimeDeferMode::StandaloneShaderAll;
+    CompileResult standaloneAllRes(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(standaloneAllOpts, arena.arena, standaloneAllRes));
+    EXPECT_TRUE(standaloneAllRes.generatedSlang.empty());
+
+    // Under GpuEntrypointsOnly, unreached intrinsically shader-only helpers are partitioned as isGpuOnly and excluded from C++,
+    // while under CookTimeDeferMode::None the same unreached shader-global helper is rejected for CPU portability.
+    CompilerOptions unreachedShaderHelperOpts;
+    unreachedShaderHelperOpts.source = "class PushData{ public u32 slot = 0u; }\r\n[push_constant]\r\nConstantBuffer<PushData> g_TestPush;\r\nu32 ShaderHelperSlot(){ return g_TestPush.slot; }\r\n[gpu_pipeline, shader_name(\"impl/ecs_render/deferred/shader_helper_ok\")]\r\nclass ShaderHelperOkPipe{\r\n    [numthreads(8, 8, 1)]\r\n    public void compute(in u32 param){ UnresolvedCookOnlyFn(); }\r\n}\r\n";
+    unreachedShaderHelperOpts.virtualFilePath = "impl/ecs_render/deferred/shader_helper_ok.adhd";
+    unreachedShaderHelperOpts.cookTimeDeferMode = CookTimeDeferMode::GpuEntrypointsOnly;
+    CompileResult unreachedShaderHelperRes(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(unreachedShaderHelperOpts, arena.arena, unreachedShaderHelperRes));
+    EXPECT_EQ(GeneratedHeaderView(unreachedShaderHelperRes).find("ShaderHelperSlot"), usize.max);
+
+    CompilerOptions hostCallsShaderHelperOpts;
+    hostCallsShaderHelperOpts.source = "class PushData{ public u32 slot = 0u; }\r\n[push_constant]\r\nConstantBuffer<PushData> g_TestPush;\r\nu32 ShaderHelperSlot(){ return g_TestPush.slot; }\r\n[gpu_pipeline, shader_name(\"impl/ecs_render/deferred/host_calls_shader_helper\")]\r\nclass HostCallsShaderHelperPipe{\r\n    [numthreads(8, 8, 1)]\r\n    public void compute(in u32 param){ }\r\n}\r\n";
+    hostCallsShaderHelperOpts.virtualFilePath = "impl/ecs_render/deferred/host_calls_shader_helper.adhd";
+    hostCallsShaderHelperOpts.cookTimeDeferMode = CookTimeDeferMode::None;
+    CompileResult hostCallsShaderHelperRes(arena.arena);
+    EXPECT_FALSE(CompileOptionsResult(hostCallsShaderHelperOpts, arena.arena, hostCallsShaderHelperRes));
 
     // 3. Invalid full-compiler cases for shader cook attributes
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
@@ -775,16 +815,12 @@ void VerifyAdhdCompiler_SeamlessCpuGpuEnhancements(){
     ASSERT_TRUE(unifiedMeta.ok);
     EXPECT_EQ(unifiedMeta.entryCount, 6u);
     const StringView unifiedSummary(unifiedMeta.summary);
-    EXPECT_NE(unifiedSummary.find("impl/demo/unified_fx/FastKernel|cs|compute|ComputeShader|FastKernel|"), usize.max);
-    EXPECT_NE(unifiedSummary.find("impl/demo/unified_fx/MiniPipe_vertex|vs|vertex|VertexShader|MiniPipe_vertex|"), usize.max);
-    EXPECT_NE(unifiedSummary.find("impl/demo/unified_fx/MiniPipe_fragment|ps|fragment|PixelShader|MiniPipe_fragment|"), usize.max);
+    EXPECT_NE(unifiedSummary.find("impl/demo/unified_fx/FastKernel|cs|FastKernel|"), usize.max);
+    EXPECT_NE(unifiedSummary.find("impl/demo/unified_fx/MiniPipe_vertex|vs|MiniPipe_vertex|"), usize.max);
+    EXPECT_NE(unifiedSummary.find("impl/demo/unified_fx/MiniPipe_fragment|ps|MiniPipe_fragment|"), usize.max);
     EXPECT_NE(unifiedSummary.find("impl/demo/unified_fx/GpuFor_Worker_run_L"), usize.max);
     EXPECT_NE(unifiedSummary.find("impl/demo/unified_fx/GpuFor_FreeLaunch_L"), usize.max);
-    const StringView unifiedIds(unifiedMeta.formattedIds);
-    EXPECT_NE(unifiedIds.find("enum<u32> UnifiedFxVariantMainEnableSss{"), usize.max);
-    EXPECT_NE(unifiedIds.find("enum<u32> UnifiedFxVariantMainQuality{"), usize.max);
-    EXPECT_NE(unifiedIds.find("StringView UnifiedFxVariantMainShaderVariant(in UnifiedFxVariantMainEnableSss "), usize.max);
-    EXPECT_NE(unifiedIds.find("\"ENABLE_SSS=1;QUALITY=high\""), usize.max);
+    EXPECT_NE(unifiedSummary.find("impl/demo/unified_fx/VariantMain|cs|VariantMain|default|QUALITY=low,high;ENABLE_SSS=0,1\n"), usize.max);
 }
 
 NWB_ADHD_GTEST(AdhdCompiler, SeamlessCpuGpuEnhancements, VerifyAdhdCompiler_SeamlessCpuGpuEnhancements)
@@ -840,7 +876,7 @@ void VerifyAdhdCompiler_SeamlessCpuGpuNextGen(){
     EXPECT_NE(hdr.find("static void Draw("), usize.max);
     EXPECT_NE(hdr.find("static void DrawIndexedVariant("), usize.max);
     EXPECT_NE(hdr.find("static void DrawIndexed("), usize.max);
-    EXPECT_NE(hdr.find("__adhd_ref += ("), usize.max);
+    EXPECT_NE(hdr.find("__adhd_ref += __adhd_av;"), usize.max);
     EXPECT_NE(src.find("AtomicCpuKernelGpuKernel::RunCpu("), usize.max);
 
     // Metadata extraction checks for cook attributes on [gpu_kernel] & [gpu_pipeline]
@@ -852,9 +888,9 @@ void VerifyAdhdCompiler_SeamlessCpuGpuNextGen(){
     RunExtractShaderMetadata(metaSources, metaPaths, arena.arena, metaRes);
     ASSERT_TRUE(metaRes.ok);
     const StringView summary(metaRes.summary);
-    EXPECT_NE(summary.find("impl/fx/nextgen_cs|cs|compute|ComputeShader|NextGenKernel|impl/fx/nextgen.adhd|maximal|MODE=a,b\n"), usize.max);
-    EXPECT_NE(summary.find("impl/fx/mesh_pipe/vertex|vs|vertex|VertexShader|DualModePipe_vertex|impl/fx/nextgen.adhd|maximal|PASS=opaque,alpha\n"), usize.max);
-    EXPECT_NE(summary.find("impl/fx/mesh_pipe/fragment|ps|fragment|PixelShader|DualModePipe_fragment|impl/fx/nextgen.adhd|maximal|PASS=opaque,alpha\n"), usize.max);
+    EXPECT_NE(summary.find("impl/fx/nextgen_cs|cs|NextGenKernel|maximal|MODE=a,b\n"), usize.max);
+    EXPECT_NE(summary.find("impl/fx/mesh_pipe/vertex|vs|DualModePipe_vertex|maximal|PASS=opaque,alpha\n"), usize.max);
+    EXPECT_NE(summary.find("impl/fx/mesh_pipe/fragment|ps|DualModePipe_fragment|maximal|PASS=opaque,alpha\n"), usize.max);
 
     // Negative checks: read-only handle struct cannot be passed mut; immutable struct cannot mutate writable field
     ExpectSlangDirCompileFailsWithMessage(
@@ -959,9 +995,18 @@ void VerifyAdhdCompiler_SeamlessWave4(){
         emptyDirs,
         "'[groupshared]' local variable is only allowed inside '[gpu_kernel]' or compute shader entrypoints"
     );
+    // [gpu_kernel] with [groupshared] + barrier + workgroup coords now supports CPU execution
+    {
+        CompilerOptions gsKernelOpts;
+        gsKernelOpts.source = "[gpu_kernel] void GsK(mut GpuSpan<u32> outBuf){ [groupshared] u32 sh; if(GpuGroupIndex() == 0u){ sh = 1u; } GroupMemoryBarrierWithGroupSync(); outBuf[GpuIndex()] = sh; }\r\nvoid RunGood(mut Span<u32> buf){ GpuRunCpu(GsK, buf.size(), buf); }\r\n";
+        gsKernelOpts.virtualFilePath = "impl/wave4/good_gs_cpu.adhd";
+        CompileResult gsKernelRes(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(gsKernelOpts, arena.arena, gsKernelRes));
+        EXPECT_NE(GeneratedHeaderView(gsKernelRes).find("__AdhdCpuLaneTask"), usize.max);
+    }
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
-        "[gpu_kernel] void GsK(mut GpuSpan<u32> outBuf){ [groupshared] u32 sh; if(GpuGroupIndex() == 0u){ sh = 1u; } GroupMemoryBarrierWithGroupSync(); outBuf[GpuIndex()] = sh; }\r\nvoid RunBad(mut Span<u32> buf){ GpuRunCpu(GsK, buf.size(), buf); }\r\n",
+        "[gpu_kernel] void BadCpuK(mut GpuSpan<u32> outBuf){ outBuf[GpuIndex()] = cast<u32>(Ddx(cast<f32>(GpuIndex()))); }\r\nvoid RunBad(mut Span<u32> buf){ GpuRunCpu(BadCpuK, buf.size(), buf); }\r\n",
         "impl/wave4/bad_gs_cpu.adhd",
         emptyDirs,
         emptyDirs,
@@ -1115,6 +1160,35 @@ void VerifyAdhdCompiler_SeamlessWave5(){
 NWB_ADHD_GTEST(AdhdCompiler, SeamlessWave5, VerifyAdhdCompiler_SeamlessWave5)
 
 
+class InlinedHelperIncludeResolver : MetascriptIIncludeResolver{
+    public b8 resolveInclude(in StringView includePath, in b8 isSystem, mut GlobalAllocator rArena, mut GlobalString outResolvedKey, mut GlobalString outContent)override{
+        if(includePath == "impl/hl/consts.adhd"){
+            outResolvedKey = GlobalString("/hl/consts.adhd", rArena);
+            outContent = GlobalString("const u32 s_HlStride = 4u;\r\n", rArena);
+            return true;
+        }
+        if(includePath == "impl/hl/raw_helper.adhd"){
+            outResolvedKey = GlobalString("/hl/raw_helper.adhd", rArena);
+            outContent = GlobalString("#include \"impl/hl/consts.adhd\"\r\nu32 LoadWord(in GpuRawBuffer buf, in u32 index){\r\n    return buf.loadU32(index * s_HlStride);\r\n}\r\n", rArena);
+            return true;
+        }
+        if(includePath == "impl/hl/shader_globals.adhd"){
+            outResolvedKey = GlobalString("/hl/shader_globals.adhd", rArena);
+            outContent = GlobalString("class HlPush{ public u32 x = 0u; }\r\n[push_constant]\r\nConstantBuffer<HlPush> g_HlPush;\r\n", rArena);
+            return true;
+        }
+        if(includePath == "impl/hl/shader_frag.adhd"){
+            outResolvedKey = GlobalString("/hl/shader_frag.adhd", rArena);
+            outContent = GlobalString("#include \"impl/hl/consts.adhd\"\r\n#include \"impl/hl/shader_globals.adhd\"\r\nclass HlFragData{ public u32 v = 0u; }\r\nu32 ShaderFragValue(){ return g_HlPush.x + s_HlStride; }\r\n", rArena);
+            return true;
+        }
+        return false;
+    }
+    public StringView resolveIncludeNamespace(in StringView resolvedKey)const override{
+        return StringView();
+    }
+}
+
 void VerifyAdhdCompiler_HighLeverageGaps(){
     AdhdTestArena arena;
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
@@ -1162,9 +1236,22 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
     EXPECT_NE(slang.find("[shader(\"closesthit\")]"), usize.max);
     EXPECT_NE(slang.find("BuiltInTriangleIntersectionAttributes"), usize.max);
 
+    // Verify [groupshared] + GroupMemoryBarrierWithGroupSync() IS supported on CPU via C++23 coroutine scheduler
+    {
+        CompilerOptions gsOpts;
+        gsOpts.source = "[gpu_pipeline]\r\nclass GroupSharedCpuPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuSpan<u32> outBuf){\r\n        [groupshared] u32 sh;\r\n        sh = 1u;\r\n        GroupMemoryBarrierWithGroupSync();\r\n        outBuf[tid.x] = sh;\r\n    }\r\n}\r\nvoid RunGroupShared(mut Span<u32> s){ GpuRunCpu(GroupSharedCpuPipe, 1u, 1u, 1u, s); }\r\n";
+        gsOpts.virtualFilePath = "impl/hl/groupshared_cpu.adhd";
+        CompileResult gsRes(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(gsOpts, arena.arena, gsRes));
+        const StringView gsHdr = GeneratedHeaderView(gsRes);
+        EXPECT_NE(gsHdr.find("#include <coroutine>"), usize.max);
+        EXPECT_NE(gsHdr.find("__AdhdCpuLaneTask"), usize.max);
+        EXPECT_NE(gsHdr.find("co_await ::std::suspend_always{};"), usize.max);
+    }
+
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
-        "[gpu_pipeline]\r\nclass BadCompCpuPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuSpan<u32> outBuf){\r\n        [groupshared] u32 sh;\r\n        sh = 1u;\r\n        GroupMemoryBarrierWithGroupSync();\r\n        outBuf[tid.x] = sh;\r\n    }\r\n}\r\nvoid RunBad(mut Span<u32> s){ GpuRunCpu(BadCompCpuPipe, 1u, 1u, 1u, s); }\r\n",
+        "[gpu_pipeline]\r\nclass BadCompCpuPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuSpan<u32> outBuf){\r\n        outBuf[tid.x] = cast<u32>(Ddx(cast<f32>(tid.x)));\r\n    }\r\n}\r\nvoid RunBad(mut Span<u32> s){ GpuRunCpu(BadCompCpuPipe, 1u, 1u, 1u, s); }\r\n",
         "impl/hl/bad_comp_cpu.adhd",
         emptyDirs,
         emptyDirs,
@@ -1179,6 +1266,161 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         emptyDirs,
         "requires all captured GPU buffers to use 'GpuDualSpan<T>'"
     );
+
+    // [globallycoherent] on mut GpuBuffer<u32> parameter emits globallycoherent RWByteAddressBuffer in Slang
+    {
+        CompilerOptions cohOpts;
+        cohOpts.source = "[gpu_pipeline]\r\nclass CoherentBufferPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, [globallycoherent] mut GpuBuffer<u32> buf, mut GpuRWRawBuffer rawOut, in GpuRWTexture2DArray<u32> rwArr){\r\n        buf[tid.x] = rawOut.loadU32(0u) + rwArr.load(u32x3u(0u, 0u, 0u));\r\n    }\r\n}\r\n";
+        cohOpts.virtualFilePath = "impl/hl/coherent_param.adhd";
+        CompileResult cohRes(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(cohOpts, arena.arena, cohRes));
+        const StringView cohSlang = GeneratedSlangView(cohRes);
+        const StringView cohHdr = GeneratedHeaderView(cohRes);
+        EXPECT_NE(cohSlang.find("[[vk::binding(3, 0)]] RWByteAddressBuffer __adhd_gpu_rw_buffers[];"), usize.max);
+        EXPECT_NE(cohSlang.find("[[vk::binding(3, 0)]] globallycoherent RWByteAddressBuffer __adhd_gpu_rw_buffers_coherent[];"), usize.max);
+        EXPECT_EQ(cohSlang.find("[[vk::binding(3, 0)]] globallycoherent RWByteAddressBuffer __adhd_gpu_rw_buffers[];"), usize.max);
+        EXPECT_NE(cohHdr.find("::GpuResourceAccess::ReadWrite"), usize.max);
+        // Inherently writable kinds (GpuRWRawBuffer, GpuRWTexture2DArray) emit ReadWrite even when passed 'in'
+        EXPECT_EQ(cohHdr.find("bindings[1u] = ::GpuResourceBinding{ rawOut.slot, ::GpuResourceKind::RWRawBuffer, ::GpuResourceAccess::Read }"), usize.max);
+        EXPECT_NE(cohHdr.find("bindings[1u] = ::GpuResourceBinding{ rawOut.slot, ::GpuResourceKind::RWRawBuffer, ::GpuResourceAccess::ReadWrite }"), usize.max);
+        EXPECT_NE(cohHdr.find("bindings[2u] = ::GpuResourceBinding{ rwArr.slot, ::GpuResourceKind::RWTexture2DArray, ::GpuResourceAccess::ReadWrite }"), usize.max);
+    }
+
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "[gpu_pipeline]\r\nclass BadCoherentPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, [globallycoherent] in GpuBuffer<u32> buf){\r\n    }\r\n}\r\n",
+        "impl/hl/bad_coherent_in.adhd",
+        emptyDirs,
+        emptyDirs,
+        "'[globallycoherent]' on a parameter requires a 'mut' or 'out' writable GPU buffer handle"
+    );
+
+    // Imported helpers taking GpuRawBuffer are inlined into __adhd_cpu_helper_* and omit standalone helper .adhd.h includes
+    {
+        InlinedHelperIncludeResolver helperResolver;
+        CompilerOptions inlineOpts;
+        inlineOpts.source = "#include \"impl/hl/consts.adhd\"\r\n#include \"impl/hl/raw_helper.adhd\"\r\n[gpu_pipeline]\r\nclass InlineHelperPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, in GpuRawBuffer src, mut GpuBuffer<u32> dst){\r\n        dst[tid.x] = LoadWord(src, tid.x);\r\n    }\r\n}\r\n";
+        inlineOpts.virtualFilePath = "impl/hl/inline_helper_pipe.adhd";
+        SetCompilerResolver(inlineOpts, helperResolver);
+        CompileResult inlineRes(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(inlineOpts, arena.arena, inlineRes));
+        const StringView inlineHdr = GeneratedHeaderView(inlineRes);
+        EXPECT_NE(inlineHdr.find("__adhd_cpu_helper_0_LoadWord"), usize.max);
+        EXPECT_EQ(inlineHdr.find("#include \"impl/hl/raw_helper.adhd.h\""), usize.max);
+        EXPECT_NE(inlineHdr.find("#include \"impl/hl/consts.adhd.h\""), usize.max);
+    }
+
+    // Write-only 'out' on writable GPU handles emits GpuResourceAccess::Write in C++ and inout RW handle in Slang
+    {
+        CompilerOptions writeOutOpts;
+        writeOutOpts.source = "[gpu_pipeline]\r\nclass WriteOutPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, out GpuRWTexture2D<f32x4> dstTex, out GpuBuffer<u32> dstBuf){\r\n        dstTex.store(u32x2u(tid.x, tid.y), f32x4(1.0f));\r\n        dstBuf[tid.x] = tid.x;\r\n    }\r\n}\r\n";
+        writeOutOpts.virtualFilePath = "impl/hl/write_out_pipe.adhd";
+        CompileResult writeOutRes(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(writeOutOpts, arena.arena, writeOutRes));
+        const StringView writeOutHdr = GeneratedHeaderView(writeOutRes);
+        const StringView writeOutSlang = GeneratedSlangView(writeOutRes);
+        EXPECT_NE(writeOutHdr.find("bindings[0u] = ::GpuResourceBinding{ dstTex.slot, ::GpuResourceKind::RWTexture2D, ::GpuResourceAccess::Write }"), usize.max);
+        EXPECT_NE(writeOutHdr.find("bindings[1u] = ::GpuResourceBinding{ dstBuf.slot, ::GpuResourceKind::Buffer, ::GpuResourceAccess::Write }"), usize.max);
+        EXPECT_NE(writeOutSlang.find("inout __AdhdGpuRWTexture2D_float4 dstTex"), usize.max);
+        EXPECT_NE(writeOutSlang.find("inout __AdhdGpuBufferRW<uint> dstBuf"), usize.max);
+    }
+
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "[gpu_pipeline]\r\nclass BadScalarOutPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, out f32 val){\r\n        val = 1.0f;\r\n    }\r\n}\r\n",
+        "impl/hl/bad_scalar_out.adhd",
+        emptyDirs,
+        emptyDirs,
+        "GPU value parameters cannot use 'out'"
+    );
+
+    // Seamless Data Ownership: GpuOwnedDualBuffer<T>, GpuOwnedDualRawBuffer, and full host auto-staging (Buffer/Raw/Constant + Array in gpu_for)
+    {
+        CompilerOptions ownedOpts;
+        ownedOpts.source = "class CmdStageMock{\r\n    public void bindKernel(in Name id, in StringView v){}\r\n    public void declareKernelResources<B>(in B b){}\r\n    public void setPushConstants<P>(in P p){}\r\n    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> s){ return GpuSpan<T>(); }\r\n    public GpuBuffer<T> uploadReadOnlyBuffer<T>(in Span<T> s){ return GpuBuffer<T>(); }\r\n    public GpuRawBuffer uploadReadOnlyRaw(in Span<u8> b){ return GpuRawBuffer(); }\r\n    public GpuConstant<T> uploadConstant<T>(in T v){ return GpuConstant<T>(); }\r\n}\r\nclass GpuOwnedDualBuffer<T>{\r\n    public GpuSpan<T> acquireGpuRead(mut CmdStageMock cmd){ return this.m_gpu; }\r\n    public GpuSpan<T> acquireGpuRead(mut CmdStageMock cmd)const{ return this.m_gpu; }\r\n    public mut GpuSpan<T> acquireGpuWrite(mut CmdStageMock cmd, in b8 overwriteAll){ return this.m_gpu; }\r\n    public Span<T> acquireCpuRead()const{ return Span<T>(); }\r\n    public Span<T> acquireCpuWrite(in b8 overwriteAll){ return Span<T>(); }\r\n    public GpuSpan<T> gpuSpan()const{ return this.m_gpu; }\r\n    private GpuSpan<T> m_gpu;\r\n}\r\nclass GpuOwnedDualRawBuffer{\r\n    public GpuRawBuffer acquireGpuRead(mut CmdStageMock cmd){ return GpuRawBuffer(); }\r\n    public GpuRawBuffer acquireGpuRead(mut CmdStageMock cmd)const{ return GpuRawBuffer(); }\r\n    public mut GpuRWRawBuffer acquireGpuWrite(mut CmdStageMock cmd, in b8 overwriteAll){ return this.m_rw; }\r\n    public Span<u8> acquireCpuRead()const{ return Span<u8>(); }\r\n    public Span<u8> acquireCpuWrite(in b8 overwriteAll){ return Span<u8>(); }\r\n    public GpuRWRawBuffer gpuRaw()const{ return this.m_rw; }\r\n    public GpuRawBuffer readOnlyGpuRaw()const{ return GpuRawBuffer(); }\r\n    private GpuRWRawBuffer m_rw;\r\n}\r\nclass StageCfg{ public u32 bias = 3u; }\r\n[gpu_pipeline]\r\nclass SeamlessCoherentPipe{\r\n    [numthreads(4, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, in GpuSpan<u32> inVals, in GpuBuffer<u32> roBuf, in GpuRawBuffer roRaw, in GpuConstant<StageCfg> cfg, out GpuSpan<u32> outVals, mut GpuRWRawBuffer outRaw){\r\n        const StageCfg c = cfg.load();\r\n        outVals[tid.x] = inVals[tid.x] + roBuf[tid.x] + roRaw.loadU32(tid.x * 4u) + c.bias;\r\n        outRaw.storeU32(tid.x * 4u, outVals[tid.x]);\r\n    }\r\n}\r\nvoid LaunchAllCoherent(mut CmdStageMock cmd, in GpuOwnedDualBuffer<u32> ownedIn, in Vector<u32> hostRoBuf, in Array<u8, 16u> hostRoRaw, in StageCfg hostCfg, mut GpuOwnedDualBuffer<u32> ownedOut, mut GpuOwnedDualRawBuffer ownedRaw, in Array<u32, 4u> gfArr, in u64 threshold){\r\n    GpuDispatchGroups(cmd, SeamlessCoherentPipe, 1u, 1u, 1u, ownedIn, hostRoBuf, hostRoRaw, hostCfg, ownedOut, ownedRaw);\r\n    GpuRunCpu(SeamlessCoherentPipe, 1u, 1u, 1u, ownedIn, hostRoBuf, hostRoRaw, hostCfg, ownedOut, ownedRaw);\r\n    const auto res = GpuCollectResources(SeamlessCoherentPipe, ownedIn, GpuBuffer<u32>(1u), GpuRawBuffer(2u), GpuConstant<StageCfg>(3u), ownedOut, ownedRaw);\r\n    [numthreads(4, 1, 1), cpu_threshold(threshold)]\r\n    gpu_for(cmd, u32 i = 0u; i < 4u; ++i){\r\n        ownedOut[i] = ownedIn[i] + gfArr[i];\r\n        ownedRaw.storeU32(i * 4u, ownedOut[i]);\r\n    }\r\n}\r\n";
+        ownedOpts.virtualFilePath = "impl/hl/seamless_coherence.adhd";
+        CompileResult ownedRes(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(ownedOpts, arena.arena, ownedRes));
+        const StringView ownedHdr = GeneratedHeaderView(ownedRes);
+        EXPECT_NE(ownedHdr.find("uploadReadOnlyBuffer<u32>"), usize.max);
+        EXPECT_NE(ownedHdr.find("uploadReadOnlyRaw("), usize.max);
+        EXPECT_NE(ownedHdr.find("uploadConstant<StageCfg>"), usize.max);
+        EXPECT_NE(ownedHdr.find("acquireGpuRead("), usize.max);
+        EXPECT_NE(ownedHdr.find("acquireGpuWrite("), usize.max);
+        EXPECT_NE(ownedHdr.find("acquireCpuRead()"), usize.max);
+        EXPECT_NE(ownedHdr.find("acquireCpuWrite(true)"), usize.max);
+        EXPECT_NE(ownedHdr.find("gpuSpan()"), usize.max);
+        EXPECT_NE(ownedHdr.find("gpuRaw()"), usize.max);
+    }
+
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class GpuOwnedDualBuffer<T>{\r\n    private T dummy;\r\n}\r\n[gpu_pipeline]\r\nclass MutOutPipe{\r\n    [numthreads(4, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuSpan<u32> dst){\r\n        dst[tid.x] = tid.x;\r\n    }\r\n}\r\nclass CmdMock{\r\n    public void bindKernel(in Name id, in StringView v){}\r\n    public void declareKernelResources<B>(in B b){}\r\n    public void setPushConstants<P>(in P p){}\r\n    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n}\r\nvoid CallBadOwnedIn(mut CmdMock cmd, in GpuOwnedDualBuffer<u32> roOwned){\r\n    GpuDispatchGroups(cmd, MutOutPipe, 1u, 1u, 1u, roOwned);\r\n}\r\n",
+        "impl/hl/bad_owned_dual_mut.adhd",
+        emptyDirs,
+        emptyDirs,
+        "cannot pass read-only 'GpuOwnedDualBuffer' or 'GpuOwnedDualRawBuffer' to mutable GPU parameter"
+    );
+
+    // Language & CPU-Fallback Ergonomics: Wave*, DeviceMemoryBarrierWithGroupSync, Interlocked*, 3D/2DArray/CmpSampler CPU textures, 1/2-arg [numthreads], <= gpu_for, and outer continue
+    {
+        CompilerOptions ergOpts;
+        ergOpts.source = "class CmdMockErg{\r\n    public void bindKernel(in Name id, in StringView v){}\r\n    public void declareKernelResources<B>(in B b){}\r\n    public void setPushConstants<P>(in P p){}\r\n    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n}\r\n[gpu_pipeline]\r\nclass WaveAndTexCpuPipe{\r\n    [numthreads(32)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, in GpuTexture3D<f32x4> tex3d, in GpuTexture2DArray<f32x4> texArr, in GpuSampler smp, in GpuSamplerComparison cmpSmp, mut GpuSpan<u32> outSums, mut GpuSpan<f32> outSamples){\r\n        [groupshared] u32 shTotal;\r\n        if(GpuLocalIndex() == 0u){ shTotal = 0u; }\r\n        DeviceMemoryBarrierWithGroupSync();\r\n        const u32 wsum = WaveActiveSum(tid.x);\r\n        if(WaveIsFirstLane()){\r\n            InterlockedAdd(shTotal, wsum);\r\n        }\r\n        GroupMemoryBarrier();\r\n        DeviceMemoryBarrierWithGroupSync();\r\n        outSums[tid.x] = shTotal + WaveGetLaneCount();\r\n        const f32x4 v3 = tex3d.sampleLevel(smp, f32x3u(0.5f), 0.0f);\r\n        const f32x4 gR = texArr.gatherRed(smp, f32x3u(0.5f, 0.5f, 0.0f));\r\n        const f32 cmpV = texArr.sampleCmpLevelZero(cmpSmp, f32x3u(0.5f, 0.5f, 0.0f), 0.5f);\r\n        outSamples[tid.x] = v3.x + gR.x + cmpV;\r\n    }\r\n}\r\nvoid RunErgonomics(mut CmdMockErg cmd, in GpuCpuTexture3D<f32x4> t3, in GpuCpuTexture2DArray<f32x4> ta, in GpuSampler s, in GpuSamplerComparison cs, mut Span<u32> outSums, mut Span<f32> outSamples, mut GpuDualSpan<u32> dst){\r\n    GpuRunCpu(WaveAndTexCpuPipe, 1u, 1u, 1u, t3, ta, s, cs, outSums, outSamples);\r\n    [numthreads(8, 2)]\r\n    gpu_for(cmd, u32 i = 1u; i <= 9u; ++i){\r\n        if(i == 5u){ continue; }\r\n        dst[i] = i;\r\n    }\r\n}\r\n";
+        ergOpts.virtualFilePath = "impl/hl/ergonomics_cpu.adhd";
+        CompileResult ergRes(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(ergOpts, arena.arena, ergRes));
+        const StringView ergHdr = GeneratedHeaderView(ergRes);
+        const StringView ergSlang = GeneratedSlangView(ergRes);
+        EXPECT_NE(ergHdr.find("#include <bit>"), usize.max);
+        EXPECT_NE(ergHdr.find("__AdhdCpuWaveState"), usize.max);
+        EXPECT_NE(ergHdr.find("__adhd_wave_reduce"), usize.max);
+        EXPECT_NE(ergHdr.find("const ::GpuCpuTexture3D<const Float4>&"), usize.max);
+        EXPECT_NE(ergHdr.find("const ::GpuCpuTexture2DArray<const Float4>&"), usize.max);
+        EXPECT_NE(ergHdr.find("const ::GpuSamplerComparison "), usize.max);
+        EXPECT_NE(ergSlang.find("[numthreads(32, 1, 1)]"), usize.max);
+        EXPECT_NE(ergSlang.find("[numthreads(8, 2, 1)]"), usize.max);
+        EXPECT_NE(ergSlang.find("return;"), usize.max);
+    }
+
+    // [globallycoherent] on out GpuBuffer<u32>, integer SIMD All/Any, VectorDouble wave sum, loop wave epoch, negative gpu_for bound
+    {
+        CompilerOptions cohOutOpts;
+        cohOutOpts.source = "[gpu_pipeline]\r\nclass CoherentOutPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, [globallycoherent] out GpuBuffer<u32> outCoh, in GpuRWRawBuffer nonCoh){\r\n        outCoh[tid.x] = nonCoh.loadU32(0u);\r\n    }\r\n}\r\n";
+        cohOutOpts.virtualFilePath = "impl/hl/coherent_out_param.adhd";
+        CompileResult cohOutRes(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(cohOutOpts, arena.arena, cohOutRes));
+        const StringView cohOutSlang = GeneratedSlangView(cohOutRes);
+        EXPECT_NE(cohOutSlang.find("[[vk::binding(3, 0)]] RWByteAddressBuffer __adhd_gpu_rw_buffers[];"), usize.max);
+        EXPECT_NE(cohOutSlang.find("[[vk::binding(3, 0)]] globallycoherent RWByteAddressBuffer __adhd_gpu_rw_buffers_coherent[];"), usize.max);
+        EXPECT_NE(cohOutSlang.find("__AdhdGpuBufferRWCoherent"), usize.max);
+
+        CompilerOptions simdWaveOpts;
+        simdWaveOpts.source = "class CmdMockNeg{\r\n    public void bindKernel(in Name id, in StringView v){}\r\n    public void declareKernelResources<B>(in B b){}\r\n    public void setPushConstants<P>(in P p){}\r\n    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n}\r\n[gpu_pipeline]\r\nclass SimdWaveDoubleLoopPipe{\r\n    [numthreads(8)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuSpan<f64> outD, mut GpuSpan<u32> outFlags){\r\n        f64 total = 0.0;\r\n        for(u32 iter = 0u; iter < 2u; ++iter){\r\n            total = total + WaveActiveSum(cast<f64>(iter + 1u));\r\n        }\r\n        const VectorDouble vd = WaveActiveSum(VectorDouble(1.0, 2.0, 3.0, 4.0));\r\n        outD[tid.x] = total + f64x4(vd).x;\r\n        u32 ok = 0u;\r\n        if(All(i32x4(1, 2, 3, 4)) && Any(i32x4(0, 0, 5, 0))){ ok = 1u; }\r\n        outFlags[tid.x] = ok;\r\n    }\r\n}\r\nvoid RunNegGpuFor(mut CmdMockNeg cmd, mut GpuDualSpan<u32> dst){\r\n    [numthreads(4)]\r\n    gpu_for(cmd, i32 i = 2; i < -1; ++i){\r\n        dst[0u] = 1u;\r\n    }\r\n}\r\n";
+        simdWaveOpts.virtualFilePath = "impl/hl/simd_wave_double_loop.adhd";
+        CompileResult simdWaveRes(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(simdWaveOpts, arena.arena, simdWaveRes));
+        const StringView simdWaveHdr = GeneratedHeaderView(simdWaveRes);
+        EXPECT_NE(simdWaveHdr.find("VectorEqualInt"), usize.max);
+        EXPECT_NE(simdWaveHdr.find("VectorMoveMask"), usize.max);
+        EXPECT_NE(simdWaveHdr.find("VectorDoubleAdd"), usize.max);
+        EXPECT_NE(simdWaveHdr.find("++__adhd_wave_epoch;"), usize.max);
+
+        // Transitive shader-only fragment with pure local helper omits shader_frag.adhd.h while keeping transitive consts.adhd.h
+        // Plain-data classes from shader_frag.adhd propagate shader-only status so local helpers using them stay GPU-only.
+        InlinedHelperIncludeResolver fragResolver;
+        CompilerOptions fragOpts;
+        fragOpts.source = "#include \"impl/hl/shader_frag.adhd\"\r\nu32 LocalPureHelper(in u32 x){ return x + s_HlStride; }\r\nu32 LocalUsesFragData(in HlFragData d){ return d.v; }\r\n[gpu_pipeline]\r\nclass FragWithLocalHelperPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuBuffer<u32> dst){\r\n        HlFragData fd;\r\n        fd.v = tid.x;\r\n        dst[tid.x] = ShaderFragValue() + LocalPureHelper(tid.x) + LocalUsesFragData(fd);\r\n    }\r\n}\r\n";
+        fragOpts.virtualFilePath = "impl/hl/frag_local_helper.adhd";
+        SetCompilerResolver(fragOpts, fragResolver);
+        CompileResult fragRes(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(fragOpts, arena.arena, fragRes));
+        const StringView fragHdr = GeneratedHeaderView(fragRes);
+        EXPECT_EQ(fragHdr.find("shader_frag.adhd.h"), usize.max);
+        EXPECT_EQ(fragHdr.find("shader_globals.adhd.h"), usize.max);
+        EXPECT_NE(fragHdr.find("consts.adhd.h"), usize.max);
+        EXPECT_NE(fragHdr.find("LocalPureHelper"), usize.max);
+        EXPECT_EQ(fragHdr.find("LocalUsesFragData"), usize.max);
+    }
 }
 
 NWB_ADHD_GTEST(AdhdCompiler, HighLeverageGaps, VerifyAdhdCompiler_HighLeverageGaps)

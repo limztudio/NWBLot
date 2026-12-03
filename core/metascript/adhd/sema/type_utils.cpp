@@ -151,10 +151,13 @@ inline constexpr BuiltinReceiverMethodInfo s_BuiltinReceiverMethods[] = {
     BuiltinReceiverMethodInfo{ receiverTypeName, methodName, returnTypeName, "", "", "", synthesizeTypeRef, false, false, ParamPassingMode::None, allowsCppUnwind, false, false },
 #define NWB_ADHD_EXPORT_RECEIVER_METHOD_MUT(receiverTypeName, methodName, returnTypeName, returnTypeArgName, returnErrorTypeName, synthesizeTypeRef, isMutating, allowsCppUnwind) \
     BuiltinReceiverMethodInfo{ receiverTypeName, methodName, returnTypeName, returnTypeArgName, "", returnErrorTypeName, synthesizeTypeRef, isMutating, false, ParamPassingMode::None, allowsCppUnwind, false, false },
+#define NWB_ADHD_EXPORT_RECEIVER_METHOD_FIRST_ARG(receiverTypeName, methodName, isMutating) \
+    BuiltinReceiverMethodInfo{ receiverTypeName, methodName, "", "", "", "", true, isMutating, false, ParamPassingMode::None, false, true, false },
 #define NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD(receiverTypeName, methodName, returnTypeName, returnsFirstTypeArg, isMutating) \
     BuiltinReceiverMethodInfo{ receiverTypeName, methodName, returnTypeName, "", "", "", true, isMutating, false, ParamPassingMode::None, false, returnsFirstTypeArg, true },
 #include "../export_functions.h"
 #undef NWB_ADHD_EXPORT_SHADER_RECEIVER_METHOD
+#undef NWB_ADHD_EXPORT_RECEIVER_METHOD_FIRST_ARG
 #undef NWB_ADHD_EXPORT_RECEIVER_METHOD_MUT
 #undef NWB_ADHD_EXPORT_RECEIVER_METHOD
 };

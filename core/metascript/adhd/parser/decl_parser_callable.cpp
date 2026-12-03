@@ -281,16 +281,10 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
                 m_cursor.error(attr.line, attr.column, "'[numthreads(...)]' cannot be combined with '[gpu_kernel]'");
                 return false;
             }
-            if(attr.arguments.size() != 3u){
-                m_cursor.error(attr.line, attr.column, "'[numthreads(x, y, z)]' expects three integer or identifier arguments");
+            MStringView ntErr;
+            if(!ShaderMetadataExtractor::TryParseNumThreadsAttribute(attr, decl.numThreads, ntErr)){
+                m_cursor.error(attr.line, attr.column, ntErr);
                 return false;
-            }
-            for(usize i = 0u; i < 3u; ++i){
-                if(attr.arguments[i].kind != TokenType::IntegerLiteral && attr.arguments[i].kind != TokenType::Identifier){
-                    m_cursor.error(attr.line, attr.column, "'[numthreads(x, y, z)]' expects integer or identifier threadgroup dimensions");
-                    return false;
-                }
-                decl.numThreads[i] = attr.arguments[i].text;
             }
             decl.hasNumThreads = true;
             matchedAttr = true;

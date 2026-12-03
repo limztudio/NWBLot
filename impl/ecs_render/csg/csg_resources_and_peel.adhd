@@ -10,7 +10,11 @@
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/material/renderer_render_state_private.adhd>
 #include <impl/ecs_render/shared/renderer_push_constants_private.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
+#include <impl/ecs_render/csg/gpu/interval_cap_fill_ps.adhd>
+#include <impl/ecs_render/csg/gpu/interval_combine_cs.adhd>
+#include <impl/ecs_render/csg/gpu/interval_peel_cs.adhd>
+#include <impl/ecs_render/csg/gpu/receiver_span_build_cs.adhd>
+#include <impl/ecs_render/csg/gpu/refraction_cap_fill_ps.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -310,17 +314,17 @@ b8 RendererCsgSystem::createCsgIntervalPeelResources(mut DeferredFrameTargets ta
     }
 
     if(!this.m_csgState.m_intervalPeelComputeShader.valid()){
-        if(!this.m_shaderSystem.loadShader<ComputeShader, CsgSubsystem>(s_IntervalPeelCsShader, s_ShaderArchiveDefaultVariant, s_CsgIntervalPeelShaderDebugName, this.m_csgState.m_intervalPeelComputeShader))
+        if(!this.m_shaderSystem.loadShader<ComputeShader, CsgSubsystem>(AssetRef<ComputeShader>(GpuShaderId(CsgIntervalPeelPipeline, "compute")), s_ShaderArchiveDefaultVariant, s_CsgIntervalPeelShaderDebugName, this.m_csgState.m_intervalPeelComputeShader))
             return false;
     }
 
     if(!this.m_csgState.m_receiverSpanBuildComputeShader.valid()){
-        if(!this.m_shaderSystem.loadShader<ComputeShader, CsgSubsystem>(s_ReceiverSpanBuildCsShader, s_ShaderArchiveDefaultVariant, s_CsgReceiverSpanBuildShaderDebugName, this.m_csgState.m_receiverSpanBuildComputeShader))
+        if(!this.m_shaderSystem.loadShader<ComputeShader, CsgSubsystem>(AssetRef<ComputeShader>(GpuShaderId(CsgReceiverSpanBuildPipeline, "compute")), s_ShaderArchiveDefaultVariant, s_CsgReceiverSpanBuildShaderDebugName, this.m_csgState.m_receiverSpanBuildComputeShader))
             return false;
     }
 
     if(!this.m_csgState.m_intervalCombineComputeShader.valid()){
-        if(!this.m_shaderSystem.loadShader<ComputeShader, CsgSubsystem>(s_IntervalCombineCsShader, s_ShaderArchiveDefaultVariant, s_CsgIntervalCombineShaderDebugName, this.m_csgState.m_intervalCombineComputeShader))
+        if(!this.m_shaderSystem.loadShader<ComputeShader, CsgSubsystem>(AssetRef<ComputeShader>(GpuShaderId(CsgIntervalCombinePipeline, "compute")), s_ShaderArchiveDefaultVariant, s_CsgIntervalCombineShaderDebugName, this.m_csgState.m_intervalCombineComputeShader))
             return false;
     }
 
@@ -329,7 +333,7 @@ b8 RendererCsgSystem::createCsgIntervalPeelResources(mut DeferredFrameTargets ta
             return false;
 
         if(!this.m_csgState.m_intervalCapFillPixelShader.valid()){
-            if(!this.m_shaderSystem.loadShader<PixelShader, CsgSubsystem>(s_IntervalCapFillPsShader, s_ShaderArchiveDefaultVariant, s_CsgIntervalCapFillShaderDebugName, this.m_csgState.m_intervalCapFillPixelShader))
+            if(!this.m_shaderSystem.loadShader<PixelShader, CsgSubsystem>(AssetRef<PixelShader>(GpuShaderId(CsgIntervalCapFillPipeline, "fragment")), s_ShaderArchiveDefaultVariant, s_CsgIntervalCapFillShaderDebugName, this.m_csgState.m_intervalCapFillPixelShader))
                 return false;
         }
     }
@@ -410,7 +414,7 @@ b8 RendererCsgSystem::prepareRefractionIntervalCapResources(in DeferredFrameTarg
     if(!this.m_shaderSystem.loadDeferredCompositeVertexShader())
         return false;
     if(!this.m_csgState.m_refractionCapFillPixelShader.valid()){
-        if(!this.m_shaderSystem.loadShader<PixelShader, CsgSubsystem>(s_RefractionCapFillPsShader, s_ShaderArchiveDefaultVariant, s_CsgRefractionCapFillShaderDebugName, this.m_csgState.m_refractionCapFillPixelShader))
+        if(!this.m_shaderSystem.loadShader<PixelShader, CsgSubsystem>(AssetRef<PixelShader>(GpuShaderId(CsgRefractionCapFillPipeline, "fragment")), s_ShaderArchiveDefaultVariant, s_CsgRefractionCapFillShaderDebugName, this.m_csgState.m_refractionCapFillPixelShader))
             return false;
     }
     if(!CreateIntervalCapFillPipeline(

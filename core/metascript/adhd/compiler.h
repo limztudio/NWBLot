@@ -69,12 +69,12 @@ struct CompileOptions{
     Span<const MString> slangHeaders;
     Span<const MString> slangIncludeDirectories;
     Span<const MString> slangDefines;
-    Span<const MString> extraPreambleHeaders;
     MString* outEmittedCppExterns = nullptr;
     MString* outEmittedSlangExterns = nullptr;
     b8 enableAutoProjectCppIncludes = true;
     b8 emitCpp = true;
     b8 allowShaderFragmentIncludes = false;
+    CookTimeDeferMode cookTimeDeferMode = CookTimeDeferMode::None;
 };
 
 [[nodiscard]] b8 Compile(const CompileOptions& options, MetaArena& arena, CompileResult& outResult);

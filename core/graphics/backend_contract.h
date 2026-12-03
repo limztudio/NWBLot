@@ -235,6 +235,7 @@ concept CommandListApi = requires(
     commandList.resolveTexture(texture, subresources, texture, subresources);
     { commandList.tryWriteBuffer(buffer, data, usize{}, u64{}) }->SameAs<b8>;
     commandList.writeBuffer(buffer, data, usize{}, u64{});
+    commandList.writeBufferPadded4(buffer, Span<const u8>{}, u64{});
     commandList.clearBufferUInt(buffer, u32{});
     commandList.copyBuffer(buffer, u64{}, buffer, u64{}, u64{});
 

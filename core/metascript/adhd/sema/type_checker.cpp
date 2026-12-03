@@ -583,10 +583,14 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             ok = false;
             continue;
         }
-        if(!m_parallelValidator.validateMethod(*fn, errors))
-            ok = false;
-        if(!checkMethodBody(nullptr, *fn, errors))
-            ok = false;
+        const b8 deferFnBody = (m_cookTimeDeferMode == CookTimeDeferMode::StandaloneShaderAll)
+            || (m_cookTimeDeferMode == CookTimeDeferMode::GpuEntrypointsOnly && (fn->isGpuKernel || SymbolTable::IsShaderEntrypoint(*fn)));
+        if(!deferFnBody){
+            if(!m_parallelValidator.validateMethod(*fn, errors))
+                ok = false;
+            if(!checkMethodBody(nullptr, *fn, errors))
+                ok = false;
+        }
         fn->isInline = __hidden_adhd_type_checker::ShouldAutoInlineCallable(*fn);
     }
 
@@ -634,7 +638,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     GpuPartitionAnalyzer::Analyze(unit, m_symbols, m_arena);
 
     HashSet<const void*, MetaArena> checkedImported(m_arena);
-    if(unit.hasGpuCode){
+    if(unit.hasGpuCode && m_cookTimeDeferMode == CookTimeDeferMode::None){
         b8 checkedAny = true;
         while(checkedAny){
             checkedAny = false;

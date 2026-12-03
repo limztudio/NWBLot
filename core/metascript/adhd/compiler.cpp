@@ -127,11 +127,6 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
         }
     }
 
-    for(const MString& extraHdr : options.extraPreambleHeaders){
-        if(!extraHdr.empty())
-            outResult.unit.extraPreambleHeaders.push_back(InternArenaString(arena, MStringView(extraHdr.data(), extraHdr.size())));
-    }
-
     {
         MVector<ImportedCppHeader> allCppHeaders(arena);
         for(const ImportedCppHeader& hdr : outResult.unit.importedCppHeaders)
@@ -226,8 +221,10 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
         options.shaderVirtualFilePath.empty() ? options.virtualFilePath : options.shaderVirtualFilePath
     );
     outResult.unit.cppNamespace = namespacePath;
+    outResult.unit.cookTimeDeferMode = options.cookTimeDeferMode;
 
     TypeChecker typeChecker(arena, outResult.symbols);
+    typeChecker.setCookTimeDeferMode(options.cookTimeDeferMode);
     if(!typeChecker.checkTranslationUnit(outResult.unit, outResult.errors))
         return false;
 
@@ -247,7 +244,7 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
         }
     }
 
-    if(outResult.unit.hasGpuCode){
+    if(outResult.unit.hasGpuCode && options.cookTimeDeferMode == CookTimeDeferMode::None){
         if(!SlangBackend::Emit(outResult.unit, outResult.symbols, namespacePath, arena, outResult.generatedSlang, outResult.errors))
             return false;
     }

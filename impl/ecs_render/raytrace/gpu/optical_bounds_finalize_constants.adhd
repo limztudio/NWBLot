@@ -3,7 +3,6 @@
 
 
 const u32 s_ShaderOpticalBoundsFinalizeGroupSize = 64u;
-const u32 s_ShaderOpticalBoundsFinalizePushBytes = 24u;
 const u32 s_ShaderOpticalBoundsRuntimeInputBytes = 64u;
 const u32 s_ShaderOpticalBoundsRuntimeSlotOffset = 48u;
 const u32 s_ShaderOpticalBoundsRuntimeInstanceOffset = 52u;
@@ -22,20 +21,6 @@ const i32 s_ShaderOpticalBoundsZeroExponent = -256;
 const i32 s_ShaderOpticalBoundsFixedBits = 24;
 const i32 s_ShaderOpticalBoundsRelativeMarginShift = 19;
 const i32 s_ShaderOpticalBoundsMinMarginExponent = -120;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[align(4)]
-class OpticalBoundsFinalizePushConstants{
-    public u32 sourceSceneSlot = 0u;
-    public u32 runtimeInputsSlot = 0u;
-    public u32 outputSceneSlot = 0u;
-    public u32 instanceCount = 0u;
-    public u32 runtimeCount = 0u;
-    public u32 staticBoundsComplete = 0u;
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

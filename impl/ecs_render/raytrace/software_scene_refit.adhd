@@ -69,7 +69,7 @@ class SoftwareSceneRefitSnapshot{
     public BufferHandle sceneNodes;
     public BufferHandle parentBuffer;
     public BufferHandle visitCounterBuffer;
-    public ComputePipelineHandle pipeline;
+    public mut GpuKernelPipelineCache pipelineCache;
     public Vector<SoftwareSceneRefitInstanceGpu> inputs;
     public Vector<u32> instanceEntityIds;
     public Vector<BufferHandle> meshNodes;
@@ -88,7 +88,10 @@ class SoftwareSceneRefitSnapshot{
     public b8 staticScene = false;
     public b8 gpuPatched = false;
 
-    public SoftwareSceneRefitSnapshot(mut GraphicsRuntime graphics){ this.graphics = graphics; }
+    public SoftwareSceneRefitSnapshot(mut GraphicsRuntime graphics, mut GpuKernelPipelineCache pipelineCache){
+        this.graphics = graphics;
+        this.pipelineCache = pipelineCache;
+    }
 }
 
 class SoftwareSceneRefitResources : NoCopy{
@@ -102,9 +105,7 @@ class SoftwareSceneRefitResources : NoCopy{
     private GpuDescriptorHandle m_inputUavDescriptor = GpuDescriptorHandleInvalid();
     private GpuDescriptorHandle m_parentDescriptor = GpuDescriptorHandleInvalid();
     private GpuDescriptorHandle m_visitCounterDescriptor = GpuDescriptorHandleInvalid();
-    private BindingLayoutHandle m_bindingLayout;
-    private ShaderHandle m_shader;
-    private ComputePipelineHandle m_pipeline;
+    private GpuKernelPipelineCache m_kernelPipelineCache;
     private usize m_parentsSceneNodesIdentity = 0u;
     private usize m_parentsBufferIdentity = 0u;
     private usize m_visitsBufferIdentity = 0u;
@@ -117,6 +118,11 @@ class SoftwareSceneRefitResources : NoCopy{
 
     public SoftwareSceneRefitResources(mut GraphicsRuntime graphics){
         this.m_graphics = graphics;
+        this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics);
+    }
+
+    public void beginFrame(){
+        this.m_kernelPipelineCache.beginFrame();
     }
 
     private void releaseOwnedBufferDescriptor(mut Device device, mut GpuDescriptorHeap heap, mut BufferHandle buffer, mut GpuDescriptorHandle descriptor){
@@ -172,9 +178,7 @@ class SoftwareSceneRefitResources : NoCopy{
         this.releaseOwnedBufferDescriptor(device, heap, this.m_inputBuffer, this.m_inputDescriptor);
         this.releaseOwnedBufferDescriptor(device, heap, this.m_parentBuffer, this.m_parentDescriptor);
         this.releaseOwnedBufferDescriptor(device, heap, this.m_visitCounterBuffer, this.m_visitCounterDescriptor);
-        this.m_pipeline.reset();
-        this.m_shader.reset();
-        this.m_bindingLayout.reset();
+        this.m_kernelPipelineCache.reset();
         this.m_parentsInitialized = false;
         this.m_parentsSceneNodesIdentity = 0u;
         this.m_parentsBufferIdentity = 0u;
@@ -278,7 +282,7 @@ class SoftwareSceneRefitResources : NoCopy{
             }
         }
         if(!snapshot.valid()){
-            const auto created = this.m_versions.make<SoftwareSceneRefitSnapshot>(this.m_graphics);
+            const auto created = this.m_versions.make<SoftwareSceneRefitSnapshot>(this.m_graphics, this.m_kernelPipelineCache);
             if(!created.has_value())
                 return MakeUnexpected(Failure());
             snapshot = created.value();
@@ -307,7 +311,6 @@ class SoftwareSceneRefitResources : NoCopy{
         snapshot.deref().sceneNodes = sceneNodes;
         snapshot.deref().parentBuffer = this.m_parentBuffer;
         snapshot.deref().visitCounterBuffer = this.m_visitCounterBuffer;
-        snapshot.deref().pipeline = this.m_pipeline;
         snapshot.deref().inputDescriptor = this.m_inputDescriptor;
         snapshot.deref().inputUavDescriptor = this.m_inputUavDescriptor;
         snapshot.deref().sceneDescriptor = sceneDescriptor;
@@ -339,9 +342,14 @@ class SoftwareSceneRefitResources : NoCopy{
     }
 
     private b8 ensurePipeline(mut RendererShaderSystem shaderSystem){
-        return EnsurePushConstantComputePipeline<BvhSubsystem>(
-            this.m_graphics.getDevice(), shaderSystem, AssetRef<ComputeShader>(GpuShaderId(SceneRefitPipeline, "compute")), s_DefaultVariant, Name(s_RenderNameSoftwareSceneRefit),
-                GpuParamsByteSize(SceneRefitPipeline), false, this.m_bindingLayout, this.m_shader, this.m_pipeline
+        return RegisterRendererComputePipeline<BvhSubsystem>(
+            this.m_kernelPipelineCache,
+            this.m_graphics.getDevice(),
+            shaderSystem,
+            GpuShaderId(SceneRefitPipeline, "compute"),
+            s_DefaultVariant,
+            Name(s_RenderNameSoftwareSceneRefit),
+            false
         );
     }
 }
@@ -362,23 +370,39 @@ class SoftwareSceneRefitTask{
         if(!this.m_snapshot.valid() || context.commandIrCapture)
             return false;
         in SoftwareSceneRefitSnapshot snapshot = this.m_snapshot.deref();
-        if(context.queue != snapshot.queue || !snapshot.pipeline.valid())
+        if(context.queue != snapshot.queue || !snapshot.pipelineCache.findPipeline(GpuShaderId(SceneRefitPipeline, "compute"), s_DefaultVariant).has_value())
             return false;
-        commandList.endRenderPass();
-        ComputeState state;
-        state.setPipeline(snapshot.pipeline.deref());
-        commandList.setComputeState(state);
-        snapshot.graphics.getDevice().getDescriptorHeap().bindCompute(commandList, snapshot.pipeline.deref());
+
+        GpuKernelCommandContext ctx(snapshot.graphics, snapshot.pipelineCache, commandList);
+        ctx.endRenderPass();
 
         const u32 groupCount = DivideUp(snapshot.nodeCount, s_ShaderSceneBvhRefitGroupSize);
+        GpuBuffer<NwbBvhNode> sceneNodes(snapshot.sceneDescriptor.slot());
+        const GpuRawBuffer refitInputs(snapshot.inputDescriptor.slot());
+        GpuBuffer<u32> parents(snapshot.parentDescriptor.slot());
+        GpuBuffer<u32> visitCounters(snapshot.visitCounterDescriptor.slot());
+        const u32 instanceCount = cast<u32>(snapshot.inputs.size());
 
         if(snapshot.needsInitParents){
             const BufferRange refitRange(0u, cast<u64>(snapshot.nodeCount) * size_of<u32>());
             mut Buffer parentBuffer = snapshot.parentBuffer.deref();
             mut Buffer visitCounterBuffer = snapshot.visitCounterBuffer.deref();
-            const SoftwareSceneRefitPushConstants initPush = MakeSoftwareSceneRefitPushConstants(snapshot, s_ShaderSceneBvhRefitModeInitParents);
-            commandList.setPushConstants(GpuPackParams(SceneRefitPipeline, initPush));
-            commandList.dispatch(groupCount, 1u, 1u);
+            GpuDispatchGroups(
+                ctx,
+                SceneRefitPipeline,
+                groupCount,
+                1u,
+                1u,
+                sceneNodes,
+                refitInputs,
+                parents,
+                visitCounters,
+                snapshot.nodeCount,
+                instanceCount,
+                s_ShaderSceneBvhRefitModeInitParents
+            );
+            if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+                return false;
 
             commandList.setEnableUavBarriersForBuffer(parentBuffer, true);
             commandList.setEnableUavBarriersForBuffer(visitCounterBuffer, true);
@@ -387,33 +411,31 @@ class SoftwareSceneRefitTask{
             commandList.commitBarriers();
         }
 
-        const SoftwareSceneRefitPushConstants refitPush = MakeSoftwareSceneRefitPushConstants(snapshot, s_ShaderSceneBvhRefitModeRefit);
-        commandList.setPushConstants(GpuPackParams(SceneRefitPipeline, refitPush));
-        commandList.dispatch(groupCount, 1u, 1u);
-        return true;
+        GpuDispatchGroups(
+            ctx,
+            SceneRefitPipeline,
+            groupCount,
+            1u,
+            1u,
+            sceneNodes,
+            refitInputs,
+            parents,
+            visitCounters,
+            snapshot.nodeCount,
+            instanceCount,
+            s_ShaderSceneBvhRefitModeRefit
+        );
+        return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
     }
 }
 
 static_assert(align_of<SoftwareSceneRefitInstanceGpu>() >= 16u);
 static_assert(size_of<SoftwareSceneRefitInstanceGpu>() == s_ShaderSceneBvhRefitInstanceBytes);
 static_assert(offset_of<SoftwareSceneRefitInstanceGpu>(meshNodeSlot) == s_ShaderSceneBvhRefitMeshSlotOffset);
-static_assert(GpuParamsByteSize(SceneRefitPipeline) == s_ShaderSceneBvhRefitPushBytes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-SoftwareSceneRefitPushConstants MakeSoftwareSceneRefitPushConstants(in SoftwareSceneRefitSnapshot snapshot, in u32 passMode){
-    SoftwareSceneRefitPushConstants push;
-    push.nodeCount = snapshot.nodeCount;
-    push.sceneNodeSlot = snapshot.sceneDescriptor.slot();
-    push.instanceInputSlot = snapshot.inputDescriptor.slot();
-    push.instanceCount = cast<u32>(snapshot.inputs.size());
-    push.parentSlot = snapshot.parentDescriptor.slot();
-    push.visitCounterSlot = snapshot.visitCounterDescriptor.slot();
-    push.passMode = passMode;
-    return push;
-}
 
 Expected<SoftwareSceneRefitGraphTasks> DeclareSoftwareSceneRefit(
     in SoftwareSceneRefitHandle snapshot,
@@ -450,18 +472,23 @@ Expected<SoftwareSceneRefitGraphTasks> DeclareSoftwareSceneRefit(
         return MakeUnexpected(Failure());
     const GpuGraphResourceId visits = visitsResult.value();
 
+    const GpuBuffer<NwbBvhNode> sceneNodesHandle(snapshot.deref().sceneDescriptor.slot());
+    const GpuRawBuffer refitInputsHandle(snapshot.deref().inputDescriptor.slot());
+    const GpuBuffer<u32> parentsHandle(snapshot.deref().parentDescriptor.slot());
+    const GpuBuffer<u32> visitCountersHandle(snapshot.deref().visitCounterDescriptor.slot());
+    GpuResourceGraphRegistry registry;
+    registry.registerHandle(sceneNodesHandle, sceneNodes);
+    registry.registerHandle(refitInputsHandle, input);
+    registry.registerHandle(parentsHandle, parents);
+    registry.registerHandle(visitCountersHandle, visits);
     Vector<GpuTaskResourceUse> uses;
-    uses.reserve(snapshot.deref().meshNodes.size() + s_SoftwareSceneRefitFixedUseCapacity);
-    uses.push_back(ReadUse(input, ResourceStates::ShaderResource));
-    uses.push_back(ReadWriteUse(sceneNodes, ResourceStates::UnorderedAccess));
-    uses.push_back(ReadWriteUse(parents, ResourceStates::UnorderedAccess));
-    uses.push_back(ReadWriteUse(visits, ResourceStates::UnorderedAccess));
+    if(!registry.collectTaskResourceUses(GpuCollectResources(SceneRefitPipeline, sceneNodesHandle, refitInputsHandle, parentsHandle, visitCountersHandle), uses))
+        return MakeUnexpected(Failure());
+    uses.reserve(uses.size() + snapshot.deref().meshNodes.size());
     HashSet<u32> seenResources;
-    seenResources.reserve(snapshot.deref().meshNodes.size() + s_SoftwareSceneRefitFixedUseCapacity);
-    seenResources.insert(input.index);
-    seenResources.insert(sceneNodes.index);
-    seenResources.insert(parents.index);
-    seenResources.insert(visits.index);
+    seenResources.reserve(uses.size() + snapshot.deref().meshNodes.size());
+    for(in GpuTaskResourceUse use : uses)
+        seenResources.insert(use.resource.index);
     {
         const GpuTaskGraphDeclarationReadView declarations(graph);
         if(!declarations.valid())

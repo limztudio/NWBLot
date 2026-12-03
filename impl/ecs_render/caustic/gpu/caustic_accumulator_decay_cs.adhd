@@ -2,9 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "photon_push_constants.adhd"
 #include "resolve_binding_slots.adhd"
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -13,23 +11,26 @@
 [gpu_pipeline, shader_name("impl/ecs_render/caustic/gpu/caustic_accumulator_decay_cs")]
 class CausticAccumulatorDecayPipeline{
     [numthreads(s_ShaderCausticResolveGroupSize, s_ShaderCausticResolveGroupSize, 1)]
-    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in CausticAccumulatorDecayPushConstants push){
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        mut GpuRWTexture2DArray<u32> accumulator,
+        in u32 width,
+        in u32 height,
+        in f32 decayFactor
+    ){
         const u32x2u texel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
-        if(texel.x >= push.width || texel.y >= push.height)
+        if(texel.x >= width || texel.y >= height)
             return;
-
-        const f32 decayFactor = push.decayFactor;
-        RWTexture2DArray<u32> accumulator = NwbHeapStorageImage2DArrayUint(push.accumulatorStorageSlot);
 
         [unroll] for(u32 layer = 0u; layer < s_ShaderCausticAccumulatorChannelCount; ++layer){
             const u32x3u coord = u32x3u(texel.x, texel.y, layer);
-            const u32 value = accumulator.Load(i32x3u(cast<i32>(texel.x), cast<i32>(texel.y), cast<i32>(layer)));
+            const u32 value = accumulator.load(coord);
             if(value != 0u){
                 const u32 decayed = cast<u32>(Round(Max(cast<f32>(value) * decayFactor, 0.0f)));
                 u32 stored = decayed;
                 if(decayFactor < 1.0f)
                     stored = Min(value - 1u, decayed);
-                accumulator.Store(coord, stored);
+                accumulator.store(coord, stored);
             }
         }
     }

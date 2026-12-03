@@ -10,8 +10,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "push_constants.adhd"
 #include "spatial_constants.adhd"
+#include "impl/ecs_render/deferred/gpu/bindless_resource_types.adhd"
 #include "impl/ecs_render/deferred/gpu/bindless_resources.adhd"
 #include "impl/assets_graphics/common/math.adhd"
 
@@ -44,9 +44,6 @@ class NwbReflectionSpatialView{
     public f32x4 cameraPosition = f32x4(0.0f);
 }
 
-[vk_binding(s_BindlessUniformBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<ConstantBuffer<NwbReflectionSpatialView, Std140DataLayout>> g_NwbHeapReflectionSpatialViews;
-
 #if NWB_REFLECTION_SPATIAL_RADIUS < 1 || NWB_REFLECTION_SPATIAL_RADIUS > 3
 #error Unsupported reflection spatial radius specialization.
 #endif
@@ -68,7 +65,13 @@ class ReflectionSpatialPipeline{
         [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId,
         [semantic("SV_GroupID")] in u32x3u groupId,
         [semantic("SV_GroupIndex")] in u32 groupIndex,
-        in ReflectionSpatialPushConstants push
+        in GpuTexture2D<f32x4> sourceRadiance,
+        out GpuRWTexture2D<f32x4> destinationRadiance,
+        in GpuConstant<NwbDeferredBindlessResources> deferredResources,
+        in GpuTexture2D<f32x4> opaqueSpecular,
+        in GpuConstant<NwbReflectionSpatialView> view,
+        in u32 width,
+        in u32 height
     ){
         [groupshared] Array<f16x4, s_ReflectionSpatialTileTexels> g_NwbReflectionSpatialRadiance;
         [groupshared] Array<f16x4, s_ReflectionSpatialTileTexels> g_NwbReflectionSpatialSpecular;
@@ -76,12 +79,11 @@ class ReflectionSpatialPipeline{
         [groupshared] Array<f16x4, s_ReflectionSpatialTileTexels> g_NwbReflectionSpatialNormal;
         [groupshared] u32 g_NwbReflectionSpatialTileEligible;
 
-        const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(push.deferredResourcesSlot);
-        const ConstantBuffer<NwbReflectionSpatialView, Std140DataLayout> view = g_NwbHeapReflectionSpatialViews[push.viewSlot];
-        RWTexture2D<f32x4> destinationRadiance = NwbHeapStorageImage2DFloat4(push.destinationRadianceUavSlot);
+        const NwbDeferredBindlessResources resources = deferredResources.load();
+        const NwbReflectionSpatialView viewData = view.load();
 
         const u32x2u pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
-        const b8 insideImage = pixel.x < push.width && pixel.y < push.height;
+        const b8 insideImage = pixel.x < width && pixel.y < height;
 
     VectorHalf center = VectorHalf(0.0h);
     VectorHalf specular = VectorHalf(0.0h);
@@ -89,9 +91,9 @@ class ReflectionSpatialPipeline{
     b8 specularFinite = false;
     if(insideImage){
         const i32x3u sourceTexel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-        const VectorSingle centerSample = VectorSingle(NwbHeapSampledImage2D(push.sourceRadianceSrvSlot).Load(sourceTexel));
+        const VectorSingle centerSample = VectorSingle(sourceRadiance.load(sourceTexel));
         center = VectorHalf(cast<f16>(centerSample.x), cast<f16>(centerSample.y), cast<f16>(centerSample.z), cast<f16>(centerSample.w));
-        const VectorSingle specSample = VectorSingle(NwbHeapSampledImage2D(push.opaqueSpecularSlot).Load(sourceTexel));
+        const VectorSingle specSample = VectorSingle(opaqueSpecular.load(sourceTexel));
         specularFinite = IsFinite(specSample);
         specular = VectorHalf(cast<f16>(specSample.x), cast<f16>(specSample.y), cast<f16>(specSample.z), cast<f16>(specSample.w));
         depth = NwbHeapSampledImage2D(resources.gbufferSlots.w).Load(sourceTexel).x;
@@ -113,7 +115,7 @@ class ReflectionSpatialPipeline{
     GroupMemoryBarrierWithGroupSync();
     if(g_NwbReflectionSpatialTileEligible == 0u){
         if(insideImage)
-            destinationRadiance.Store(pixel, f32x4(cast<f32>(center.x), cast<f32>(center.y), cast<f32>(center.z), cast<f32>(center.w)));
+            destinationRadiance.store(pixel, f32x4(cast<f32>(center.x), cast<f32>(center.y), cast<f32>(center.z), cast<f32>(center.w)));
         return;
     }
 
@@ -157,11 +159,11 @@ class ReflectionSpatialPipeline{
         VectorHalf neighborSpecular = VectorHalf(0.0h);
         VectorSingle positionDepth = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
         VectorHalf decodedNormal = VectorHalf(0.0h, 1.0h, 0.0h, 0.0h);
-        if(sourceX >= 0 && sourceY >= 0 && sourceX < cast<i32>(push.width) && sourceY < cast<i32>(push.height)){
+        if(sourceX >= 0 && sourceY >= 0 && sourceX < cast<i32>(width) && sourceY < cast<i32>(height)){
             const i32x3u sourceTexel = i32x3u(sourceX, sourceY, 0);
-            const VectorSingle radSample = VectorSingle(NwbHeapSampledImage2D(push.sourceRadianceSrvSlot).Load(sourceTexel));
+            const VectorSingle radSample = VectorSingle(sourceRadiance.load(sourceTexel));
             radiance = VectorHalf(cast<f16>(radSample.x), cast<f16>(radSample.y), cast<f16>(radSample.z), cast<f16>(radSample.w));
-            const VectorSingle nSpecSample = VectorSingle(NwbHeapSampledImage2D(push.opaqueSpecularSlot).Load(sourceTexel));
+            const VectorSingle nSpecSample = VectorSingle(opaqueSpecular.load(sourceTexel));
             neighborSpecular = VectorHalf(cast<f16>(nSpecSample.x), cast<f16>(nSpecSample.y), cast<f16>(nSpecSample.z), cast<f16>(nSpecSample.w));
             const VectorSingle posSample = VectorSingle(NwbHeapSampledImage2D(resources.gbufferSlots.z).Load(sourceTexel));
             const f32 depthSample = NwbHeapSampledImage2D(resources.gbufferSlots.w).Load(sourceTexel).x;
@@ -181,7 +183,7 @@ class ReflectionSpatialPipeline{
     if(!insideImage)
         return;
     if(!filterEligible){
-        destinationRadiance.Store(pixel, f32x4(cast<f32>(center.x), cast<f32>(center.y), cast<f32>(center.z), cast<f32>(center.w)));
+        destinationRadiance.store(pixel, f32x4(cast<f32>(center.x), cast<f32>(center.y), cast<f32>(center.z), cast<f32>(center.w)));
         return;
     }
 
@@ -189,22 +191,22 @@ class ReflectionSpatialPipeline{
     const VectorSingle position = VectorSingle(centerPosDepth.xyz, 0.0f);
     const f16x4 centerNormalH = g_NwbReflectionSpatialNormal[centerIndex];
     const VectorSingle normal = VectorSingle(cast<f32>(centerNormalH.x), cast<f32>(centerNormalH.y), cast<f32>(centerNormalH.z), 0.0f);
-    const MatrixSingle worldToClip = MatrixSingle(view.worldToClip);
+    const MatrixSingle worldToClip = MatrixSingle(viewData.worldToClip);
     const VectorSingle clip = Mul(worldToClip, VectorSingle(position.xyz, 1.0f));
     if(!IsFinite(position) || !IsFinite(clip)){
-        destinationRadiance.Store(pixel, f32x4(cast<f32>(center.x), cast<f32>(center.y), cast<f32>(center.z), cast<f32>(center.w)));
+        destinationRadiance.store(pixel, f32x4(cast<f32>(center.x), cast<f32>(center.y), cast<f32>(center.z), cast<f32>(center.w)));
         return;
     }
 
-    const VectorSingle row0 = VectorSingle(view.worldToClip[0]);
-    const VectorSingle row1 = VectorSingle(view.worldToClip[1]);
+    const VectorSingle row0 = VectorSingle(viewData.worldToClip[0]);
+    const VectorSingle row1 = VectorSingle(viewData.worldToClip[1]);
     const f32 focalX = Length(VectorSingle(row0.xyz, 0.0f).xyz);
     const f32 focalY = Length(VectorSingle(row1.xyz, 0.0f).xyz);
     const f32 pixelFootprint = Max(
-        2.0f * Abs(clip.w) / Max(cast<f32>(push.width) * focalX, s_ReflectionSpatialFocalMin),
-        2.0f * Abs(clip.w) / Max(cast<f32>(push.height) * focalY, s_ReflectionSpatialFocalMin)
+        2.0f * Abs(clip.w) / Max(cast<f32>(width) * focalX, s_ReflectionSpatialFocalMin),
+        2.0f * Abs(clip.w) / Max(cast<f32>(height) * focalY, s_ReflectionSpatialFocalMin)
     );
-    const VectorSingle cameraPosition = VectorSingle(view.cameraPosition);
+    const VectorSingle cameraPosition = VectorSingle(viewData.cameraPosition);
     const VectorSingle viewDirection = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - position, normal);
     const f32 tangentFootprint = pixelFootprint / Max(Abs(Dot(normal.xyz, viewDirection.xyz)), s_ReflectionSpatialViewCosineMin);
     const f16 roughness = Saturate(specular.w);
@@ -217,14 +219,14 @@ class ReflectionSpatialPipeline{
     const i32 radius = cast<i32>(s_ReflectionSpatialCacheRadius);
     for(i32 y = -radius; y <= radius; ++y){
         const i32 neighborY = cast<i32>(pixel.y) + y;
-        if(neighborY < 0 || neighborY >= cast<i32>(push.height))
+        if(neighborY < 0 || neighborY >= cast<i32>(height))
             continue;
         const i32 ySq = y * y;
         for(i32 x = -radius; x <= radius; ++x){
             if(x == 0 && y == 0)
                 continue;
             const i32 neighborX = cast<i32>(pixel.x) + x;
-            if(neighborX < 0 || neighborX >= cast<i32>(push.width))
+            if(neighborX < 0 || neighborX >= cast<i32>(width))
                 continue;
             const i32 tapDistSq = x * x + ySq;
             const f32 spatialExponent = cast<f32>(tapDistSq) * negInvSpatialDenominator;
@@ -296,7 +298,7 @@ class ReflectionSpatialPipeline{
     }
 
     const VectorSingle filtered = sum / weightSum;
-    destinationRadiance.Store(pixel, f32x4(filtered.x, filtered.y, filtered.z, cast<f32>(center.w)));
+    destinationRadiance.store(pixel, f32x4(filtered.x, filtered.y, filtered.z, cast<f32>(center.w)));
     }
 }
 

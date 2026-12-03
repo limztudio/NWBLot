@@ -6,6 +6,7 @@
 
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 #include <core/metascript/adhd/ast/keyword_semantics.h>
+#include <core/metascript/adhd/shader_metadata.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -580,16 +581,10 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
                 m_cursor.error(attr.line, attr.column, "duplicate '[numthreads(...)]' attribute on 'gpu_for'");
                 return nullptr;
             }
-            if(attr.arguments.size() != 3u){
-                m_cursor.error(attr.line, attr.column, "'[numthreads(x, y, z)]' expects three integer or identifier arguments");
+            MStringView ntErr;
+            if(!ShaderMetadataExtractor::TryParseNumThreadsAttribute(attr, gpuNumThreads, ntErr)){
+                m_cursor.error(attr.line, attr.column, ntErr);
                 return nullptr;
-            }
-            for(usize i = 0u; i < 3u; ++i){
-                if(attr.arguments[i].kind != TokenType::IntegerLiteral && attr.arguments[i].kind != TokenType::Identifier){
-                    m_cursor.error(attr.line, attr.column, "'[numthreads(x, y, z)]' expects integer or identifier threadgroup dimensions");
-                    return nullptr;
-                }
-                gpuNumThreads[i] = attr.arguments[i].text;
             }
             hasGpuNumThreads = true;
             continue;

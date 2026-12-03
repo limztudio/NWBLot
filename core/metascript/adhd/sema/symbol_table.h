@@ -69,7 +69,9 @@ public:
 
 public:
     [[nodiscard]] MetaArena& arena()const noexcept{ return m_arena; }
+    [[nodiscard]] const TranslationUnit& translationUnit()const noexcept{ return m_unit; }
     [[nodiscard]] b8 build(TranslationUnit& unit, MVector<ParseError>& errors);
+    void registerFreeFunction(MethodDecl* fn);
 
     [[nodiscard]] EnumDecl* findEnum(MStringView name)const noexcept;
     [[nodiscard]] InterfaceDecl* findInterface(MStringView name)const noexcept;

@@ -18,8 +18,6 @@ static_assert(OpticalBoundaryMode::Unspecified == s_ShaderRtOpticalBoundaryUnspe
 static_assert(OpticalBoundaryMode::ClosedNested == s_ShaderRtOpticalBoundaryClosedNested);
 static_assert(OpticalBoundaryMode::ClosedPriority == s_ShaderRtOpticalBoundaryClosedPriority);
 
-static_assert(GpuParamsByteSize(OpticalBoundsFinalizePipeline) == s_ShaderOpticalBoundsFinalizePushBytes);
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -54,7 +52,7 @@ class OpticalBoundsFinalizeTask{
             inputs.has_value(),
             context.commandIrCapture,
             context.queue == resources.queue,
-            resources.pipeline.valid(),
+            resources.pipelineCache.findPipeline(GpuShaderId(OpticalBoundsFinalizePipeline, "compute"), s_DefaultVariant).has_value(),
             resources.inputBuffer.valid(),
             resources.outputBuffer.valid(),
             inputs.value().size(),
@@ -72,29 +70,35 @@ class OpticalBoundsFinalizeTask{
             return false;
         commandList.setBufferState(resources.inputBuffer.deref(), ResourceStates::ShaderResource);
         commandList.commitBarriers();
-        ComputeState state;
-        state.setPipeline(resources.pipeline.deref());
-        commandList.setComputeState(state);
-        resources.graphics.getDevice().getDescriptorHeap().bindCompute(commandList, resources.pipeline.deref());
-        const OpticalBoundsFinalizePushConstants push = ResolveOpticalBoundsFinalizePushConstants(
-            resources.sourceDescriptor.slot(),
-            resources.inputDescriptor.slot(),
-            resources.outputDescriptor.slot(),
-            resources.instanceCount,
-            cast<u32>(resources.inputs.size()),
-            resources.staticBoundsComplete
-        );
-        commandList.setPushConstants(GpuPackParams(OpticalBoundsFinalizePipeline, push));
+        GpuKernelCommandContext ctx(resources.graphics, resources.pipelineCache, commandList);
+        const GpuRawBuffer sourceScene(resources.sourceDescriptor.slot());
+        const GpuRawBuffer runtimeInputs(resources.inputDescriptor.slot());
+        GpuRWRawBuffer outputScene(resources.outputDescriptor.slot());
+        u32 staticComplete = 0u;
+        if(resources.staticBoundsComplete)
+            staticComplete = 1u;
         {
             GpuTimingMeasure timing(resources.graphics.gpuTiming(), s_TimingScopeOpticalBoundsFinalize, resources.graphics.getDevice(), commandList);
 
-            commandList.dispatch(1u, 1u, 1u);
+            GpuDispatchGroups(
+                ctx,
+                OpticalBoundsFinalizePipeline,
+                1u,
+                1u,
+                1u,
+                sourceScene,
+                runtimeInputs,
+                outputScene,
+                resources.instanceCount,
+                cast<u32>(resources.inputs.size()),
+                staticComplete
+            );
         }
         commandList.setBufferState(resources.inputBuffer.deref(), ResourceStates::Common);
         commandList.setBufferState(resources.outputBuffer.deref(), ResourceStates::Common);
         commandList.setBufferState(this.m_source.deref(), ResourceStates::Common);
         commandList.commitBarriers();
-        return true;
+        return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
     }
 }
 
@@ -130,14 +134,20 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(in RayT
     result.resource = resourceResult.value();
     const GpuGraphResourceId inputs = inputsResult.value();
 
+    const GpuRawBuffer sourceHandle(finalize.sourceDescriptor.slot());
+    const GpuRawBuffer inputsHandle(finalize.inputDescriptor.slot());
+    const GpuRWRawBuffer outputHandle(finalize.outputDescriptor.slot());
+    GpuResourceGraphRegistry registry;
+    registry.registerHandle(sourceHandle, source);
+    registry.registerHandle(inputsHandle, inputs);
+    registry.registerHandle(outputHandle, result.resource);
     Vector<GpuTaskResourceUse> uses;
-    uses.reserve(finalize.boundsBuffers.size() + s_OpticalBoundsUseCapacity);
-    uses.push_back(ReadUse(source, ResourceStates::ShaderResource));
-    uses.push_back(ReadUse(source, ResourceStates::Common));
+    uses.reserve(finalize.boundsBuffers.size() + s_OpticalBoundsUseCapacity + 4u);
     uses.push_back(WriteUse(inputs, ResourceStates::CopyDest));
-    uses.push_back(ReadUse(inputs, ResourceStates::ShaderResource));
+    if(!registry.collectTaskResourceUses(GpuCollectResources(OpticalBoundsFinalizePipeline, sourceHandle, inputsHandle, outputHandle), uses))
+        return MakeUnexpected(Failure());
+    uses.push_back(ReadUse(source, ResourceStates::Common));
     uses.push_back(WriteUse(inputs, ResourceStates::Common));
-    uses.push_back(WriteUse(result.resource, ResourceStates::UnorderedAccess));
     uses.push_back(WriteUse(result.resource, ResourceStates::Common));
     for(in BufferHandle bounds : finalize.boundsBuffers){
         GpuGraphResourceId resource;

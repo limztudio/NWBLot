@@ -278,6 +278,102 @@ public:
         return baseName == "GpuDualSpan";
     }
 
+    [[nodiscard]] static constexpr b8 IsGpuOwnedDualBufferTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuOwnedDualBuffer";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuDualRawBufferTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuDualRawBuffer";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuOwnedDualRawBufferTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuOwnedDualRawBuffer";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuCpuTexture2DTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuCpuTexture2D";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuCpuTexture3DTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuCpuTexture3D";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuCpuTexture2DArrayTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuCpuTexture2DArray";
+    }
+
+    [[nodiscard]] static constexpr b8 MatchesGpuCpuTextureType(const GpuHandleKind::Enum handleKind, const MStringView cpuTexBaseName)noexcept{
+        if(handleKind == GpuHandleKind::Texture2D || handleKind == GpuHandleKind::RWTexture2D)
+            return IsGpuCpuTexture2DTypeName(cpuTexBaseName);
+        if(handleKind == GpuHandleKind::Texture3D || handleKind == GpuHandleKind::RWTexture3D)
+            return IsGpuCpuTexture3DTypeName(cpuTexBaseName);
+        if(handleKind == GpuHandleKind::Texture2DArray || handleKind == GpuHandleKind::RWTexture2DArray)
+            return IsGpuCpuTexture2DArrayTypeName(cpuTexBaseName);
+        return false;
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuGroupSyncBuiltinName(const MStringView name)noexcept{
+        return name == "GroupMemoryBarrierWithGroupSync"
+            || name == "DeviceMemoryBarrierWithGroupSync"
+            || name == "AllMemoryBarrierWithGroupSync";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuMemoryBarrierOnlyBuiltinName(const MStringView name)noexcept{
+        return name == "GroupMemoryBarrier"
+            || name == "DeviceMemoryBarrier"
+            || name == "AllMemoryBarrier";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuWorkgroupIndexBuiltinName(const MStringView name)noexcept{
+        return name == "GpuLocalIndex"
+            || name == "GpuLocalIndex2"
+            || name == "GpuLocalIndex3"
+            || name == "GpuGroupId"
+            || name == "GpuGroupId2"
+            || name == "GpuGroupId3"
+            || name == "GpuGroupIndex";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuInterlockedBuiltinName(const MStringView name)noexcept{
+        return name == "InterlockedAdd"
+            || name == "InterlockedMin"
+            || name == "InterlockedMax"
+            || name == "InterlockedOr"
+            || name == "InterlockedAnd"
+            || name == "InterlockedXor"
+            || name == "InterlockedExchange"
+            || name == "InterlockedCompareExchange";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuWaveQueryBuiltinName(const MStringView name)noexcept{
+        return name == "WaveGetLaneIndex" || name == "WaveGetLaneCount";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuWaveSyncBuiltinName(const MStringView name)noexcept{
+        return name == "WaveIsFirstLane"
+            || name == "WavePrefixCountBits"
+            || name == "WaveActiveCountBits"
+            || name == "WaveReadLaneFirst"
+            || name == "WaveReadLaneAt"
+            || name == "WaveActiveSum"
+            || name == "WaveActiveMin"
+            || name == "WaveActiveMax"
+            || name == "WaveActiveBitOr"
+            || name == "WaveActiveBitAnd"
+            || name == "WaveActiveAllTrue"
+            || name == "WaveActiveAnyTrue";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuWaveBuiltinName(const MStringView name)noexcept{
+        return IsGpuWaveQueryBuiltinName(name) || IsGpuWaveSyncBuiltinName(name);
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuCpuCompatUtilityBuiltinName(const MStringView name)noexcept{
+        return name == "NonUniformResourceIndex"
+            || name == "All"
+            || name == "Any";
+    }
+
     [[nodiscard]] static constexpr b8 IsGpuWritableHandleKind(const GpuHandleKind::Enum kind)noexcept{
         return kind == GpuHandleKind::Span
             || kind == GpuHandleKind::Buffer
@@ -315,8 +411,21 @@ public:
             || kind == GpuHandleKind::RWRawBuffer;
     }
 
+    [[nodiscard]] static constexpr b8 IsGpuHandleCpuTextureCompatible(const GpuHandleKind::Enum kind)noexcept{
+        return kind == GpuHandleKind::Texture2D
+            || kind == GpuHandleKind::RWTexture2D
+            || kind == GpuHandleKind::Texture3D
+            || kind == GpuHandleKind::RWTexture3D
+            || kind == GpuHandleKind::Texture2DArray
+            || kind == GpuHandleKind::RWTexture2DArray;
+    }
+
     [[nodiscard]] static constexpr b8 IsGpuHandleCpuKernelCompatible(const GpuHandleKind::Enum kind)noexcept{
-        return IsGpuHandleCpuBufferCompatible(kind) || kind == GpuHandleKind::Constant;
+        return IsGpuHandleCpuBufferCompatible(kind)
+            || kind == GpuHandleKind::Constant
+            || IsGpuHandleCpuTextureCompatible(kind)
+            || kind == GpuHandleKind::Sampler
+            || kind == GpuHandleKind::SamplerComparison;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuAtomicMethodName(const MStringView name)noexcept{
@@ -379,6 +488,27 @@ public:
             || name == "loadU32x4"
             || name == "loadU32x4Uniform"
             || IsGpuMutatingMethodName(name);
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuTextureMethodCpuCompatible(const MStringView name)noexcept{
+        return name == "valid"
+            || name == "getDimensions"
+            || name == "load"
+            || name == "loadUniform"
+            || name == "store"
+            || name == "storeUniform"
+            || name == "sample"
+            || name == "sampleUniform"
+            || name == "sampleLevel"
+            || name == "sampleLevelUniform"
+            || name == "sampleGrad"
+            || name == "sampleGradUniform"
+            || name == "sampleBias"
+            || name == "sampleBiasUniform"
+            || name == "sampleCmpLevelZero"
+            || name == "sampleCmpLevelZeroUniform"
+            || IsGpuTextureGatherMethodName(name)
+            || IsGpuAtomicMethodName(name);
     }
 
     [[nodiscard]] static constexpr MStringView TryMapAdhdVertexTypeToRhiFormat(const MStringView baseType)noexcept{

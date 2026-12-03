@@ -58,6 +58,7 @@ void RendererReflectionSystem::invalidateResources(){
     this.m_statistics.resetReadbackBuffers();
     this.releaseTargets();
     this.m_pipelines.invalidate(this.m_resources);
+    this.m_kernelPipelineCache.reset();
 }
 
 b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8 prepareHardware, in b8 prepareCsgHardware, in ReflectionSettings settings){
@@ -78,12 +79,12 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
         return
             this.prepareQueue(capacity) && this.prepareArguments(capacity, csgHardwareWork && this.m_pipelines.csgBuildArgsPipeline().valid())
             && this.m_statistics.prepareResources()
-            && this.m_postprocess.prepareResources(width, height, settings)
+            && this.m_postprocess.prepareResources(width, height, settings, this.m_kernelPipelineCache)
             && this.m_feedback.prepareResources(width, height, settings, settings.screenFeedbackEnabled)
         ;
     mut Device device = this.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    if(!heap.isInitialized() || !this.m_pipelines.prepare(prepareHardware, csgHardwareWork, this.m_resources))
+    if(!heap.isInitialized() || !this.m_pipelines.prepare(prepareHardware, csgHardwareWork, this.m_kernelPipelineCache, this.m_resources))
         return false;
     const Array<Name, 3u> scopes(s_TimingScopeReflectionClassify.identity, s_TimingScopeReflectionBuildArgs.identity, s_TimingScopeReflectionHardware.identity);
     for(in Name scope : scopes){
@@ -96,7 +97,7 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
         return
             this.prepareQueue(capacity) && this.prepareArguments(capacity, csgHardwareWork && this.m_pipelines.csgBuildArgsPipeline().valid())
             && this.m_statistics.prepareResources()
-            && this.m_postprocess.prepareResources(width, height, settings)
+            && this.m_postprocess.prepareResources(width, height, settings, this.m_kernelPipelineCache)
             && this.m_feedback.prepareResources(width, height, settings, settings.screenFeedbackEnabled)
         ;
     this.releaseTargets();
@@ -262,7 +263,7 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
         this.m_resources.parameters
     );
     this.m_resources.frameParametersSlot = this.m_descriptors[ReflectionDescriptorIndex::Parameters].slot();
-    return this.m_statistics.prepareResources() && this.m_postprocess.prepareResources(width, height, settings) && this.m_feedback.prepareResources(width, height, settings, settings.screenFeedbackEnabled);
+    return this.m_statistics.prepareResources() && this.m_postprocess.prepareResources(width, height, settings, this.m_kernelPipelineCache) && this.m_feedback.prepareResources(width, height, settings, settings.screenFeedbackEnabled);
 }
 
 Expected<ReflectionCsgDispatchHandle> RendererReflectionSystem::acquireCsgDispatchState(in ReflectionFrameSnapshot resources){

@@ -9,8 +9,9 @@
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/shadow/quality_settings.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_state.adhd>
+#include <impl/ecs_render/shadow/gpu/hardware_transparent_evaluate_cs.adhd>
 #include <impl/ecs_render/shadow/gpu/hardware_transparent_gather_cs.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
+#include <impl/ecs_render/shadow/gpu/hardware_transparent_overflow_cs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -82,11 +83,11 @@ b8 HardwareTransparentShadowResources::prepareHardwareTransparentShadowResources
     for(u32 i = 0u; i < state.m_pipelines.size(); ++i){
         if(state.m_pipelines[i].valid())
             continue;
-        AssetRef<ComputeShader> stageShader = s_HardwareTransparentOverflowCsShader;
+        AssetRef<ComputeShader> stageShader = AssetRef<ComputeShader>(GpuShaderId(HardwareTransparentOverflowPipeline, "compute"));
         if(i == s_HwTransparentGatherStage)
             stageShader = AssetRef<ComputeShader>(GpuShaderId(HardwareTransparentGatherPipeline, "compute"));
         else if(i == s_HwTransparentEvaluateStage)
-            stageShader = s_HardwareTransparentEvaluateCsShader;
+            stageShader = AssetRef<ComputeShader>(GpuShaderId(HardwareTransparentEvaluatePipeline, "compute"));
         if(!this.m_shaderSystem.loadShader<ComputeShader, ShadowSubsystem>(
             stageShader,
             s_ShaderArchiveDefaultVariant,

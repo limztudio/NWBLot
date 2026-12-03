@@ -713,6 +713,7 @@ void AddCsgShapeCookEntry(in Name shapeName, in Name shaderModule, mut TestArena
 
 b8 CompileTestCsgComputeShader(
     in StringView shaderName,
+    in StringView entryPoint,
     in GraphicsTestPath sourcePath,
     in GraphicsTestPath outputPath,
     in GraphicsTestPath csgRoot,
@@ -721,7 +722,7 @@ b8 CompileTestCsgComputeShader(
     ShaderCompilerRequest request;
     request.shaderName = shaderName;
     request.stage = "cs";
-    request.entryPoint = "main";
+    request.entryPoint = entryPoint;
     request.variantName = s_DefaultVariant;
     request.sourcePath = sourcePath;
     request.outputPath = outputPath;

@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_ShaderSceneBvhRefitPushBytes = 28u;
 const u32 s_ShaderSceneBvhRefitInstanceBytes = 64u;
 const u32 s_ShaderSceneBvhRefitRowBytes = 16u;
 const u32 s_ShaderSceneBvhRefitMeshSlotOffset = 48u;

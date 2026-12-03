@@ -431,7 +431,8 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     mut RendererReflectionSystem reflectionSystem
 ){
     GpuTaskId dependency = initialDependency;
-    if(!resources.valid() || inputs.surfaceReads.empty())
+    reflectionSystem.kernelPipelineCache().beginFrame();
+    if(!resources.valid() || inputs.surfaceReads.empty() || !inputs.opaqueSpecular.valid() || !inputs.meshView.valid() || !inputs.deferredResources.valid())
         return MakeUnexpected(Failure());
     const b8 screen = ReflectionTraceModeUsesScreenInputs(resources.parameters.traceMode, s_ShaderReflectionModeScreen, s_ShaderReflectionModeHybrid);
     if(screen && (!inputs.opaqueDepth.valid() || !inputs.opaqueColor.valid()))
@@ -491,7 +492,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
 
     GpuGraphResourceId depthPyramid;
     if(screen){
-        const auto depthPyramidTaskResult = DeclareReflectionDepthPyramidTasks(resources.depthPyramid, inputs.opaqueDepth, dependency, graph, graphics, depthPyramid);
+        const auto depthPyramidTaskResult = DeclareReflectionDepthPyramidTasks(resources.depthPyramid, inputs.opaqueDepth, dependency, graph, graphics, reflectionSystem.kernelPipelineCache(), depthPyramid);
         if(!depthPyramidTaskResult.has_value())
             return MakeUnexpected(Failure());
         dependency = depthPyramidTaskResult.value();
@@ -622,7 +623,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             return MakeUnexpected(Failure());
     }
 
-    const auto dependencyResult5 = DeclareReflectionPostprocessTasks(resources, inputs, dependency, graph, graphics, result);
+    const auto dependencyResult5 = DeclareReflectionPostprocessTasks(resources, inputs, dependency, graph, graphics, reflectionSystem.kernelPipelineCache(), result);
     if(!dependencyResult5.has_value())
         return MakeUnexpected(Failure());
     dependency = dependencyResult5.value();
@@ -692,6 +693,9 @@ Expected<FrameGraphReflectionResolveResult> FrameGraphReflectionResolve::declare
     ReflectionGraphInputs reflectionInputs(this.m_raytracingSystem, inputs.hardwarePreparationReady, inputs.hardwareDispatchLogged, inputs.fallbackDispatchLogged);
     reflectionInputs.opaqueDepth = inputs.depth;
     reflectionInputs.opaqueColor = inputs.opaqueColor;
+    reflectionInputs.opaqueSpecular = inputs.specularRoughness;
+    reflectionInputs.meshView = inputs.meshView;
+    reflectionInputs.deferredResources = inputs.currentBindlessSlots;
     reflectionInputs.surfaceReads = Span<GpuTaskResourceUse>(reflectionSurfaceReads);
     reflectionInputs.hardwareReads = Span<GpuTaskResourceUse>(reflectionHardwareReads);
     reflectionInputs.hardwareSetReads = Span<GpuTaskResourceSetUse>(reflectionSets.uses).first(reflectionSets.useCount);

@@ -34,6 +34,39 @@ namespace __hidden_compile{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] static b8 IsCookTimeGeneratedIncludePath(const Core::Metascript::MStringView includePath)noexcept{
+    constexpr Core::Metascript::MStringView s_Needle = "/generated/";
+    if(includePath.size() >= s_Needle.size() - 1u){
+        bool startsGen = true;
+        for(usize i = 0u; i < 9u; ++i){
+            if(includePath[i] != s_Needle[i + 1u]){
+                startsGen = false;
+                break;
+            }
+        }
+        if(startsGen && (includePath[9u] == '/' || includePath[9u] == '\\'))
+            return true;
+    }
+    if(includePath.size() >= s_Needle.size()){
+        for(usize i = 0u; i + s_Needle.size() <= includePath.size(); ++i){
+            const char first = includePath[i];
+            const char last = includePath[i + s_Needle.size() - 1u];
+            if((first == '/' || first == '\\') && (last == '/' || last == '\\')){
+                bool midMatch = true;
+                for(usize j = 1u; j + 1u < s_Needle.size(); ++j){
+                    if(includePath[i + j] != s_Needle[j]){
+                        midMatch = false;
+                        break;
+                    }
+                }
+                if(midMatch)
+                    return true;
+            }
+        }
+    }
+    return false;
+}
+
 [[nodiscard]] static b8 IsRepresentableDepfilePath(const AStringView path)noexcept{
     if(path.empty() || path.front() == '~' || path.back() == ':' || path.back() == '\\')
         return false;
@@ -697,7 +730,24 @@ public:
             }
         }
 
+        if(IsCookTimeGeneratedIncludePath(includePath))
+            m_missingCookTimeGeneratedInclude = true;
         return false;
+    }
+
+    [[nodiscard]] virtual b8 shouldSkipMissingInclude(const Core::Metascript::MStringView includePath, const b8)noexcept override{
+        if(!IsCookTimeGeneratedIncludePath(includePath))
+            return false;
+        m_missingCookTimeGeneratedInclude = true;
+        return m_ignoreMissingCookTimeGeneratedIncludes;
+    }
+
+    void setIgnoreMissingCookTimeGeneratedIncludes(const b8 ignore)noexcept{
+        m_ignoreMissingCookTimeGeneratedIncludes = ignore;
+    }
+
+    [[nodiscard]] b8 sawMissingCookTimeGeneratedInclude()const noexcept{
+        return m_missingCookTimeGeneratedInclude;
     }
 
     virtual void popIncludeScope()noexcept override{
@@ -756,6 +806,8 @@ private:
     const NamespaceMap* m_namespaceMap = nullptr;
     IncludeFileCache& m_cache;
     Core::Metascript::MVector<IncludeResolveError>* m_deferredErrors = nullptr;
+    b8 m_missingCookTimeGeneratedInclude = false;
+    b8 m_ignoreMissingCookTimeGeneratedIncludes = false;
 };
 
 
@@ -924,46 +976,36 @@ public:
 };
 
 
-struct ShaderIdWorkerSlot{
+struct ShaderListWorkerSlot{
     b8 ok = false;
     b8 readFailed = false;
+    b8 hasShaders = false;
     Core::Metascript::MVector<Core::Metascript::ParseError> errors;
-    Core::Metascript::MVector<Core::Metascript::Adhd::ExtractedShaderEntry> entries;
 
 
 public:
-    explicit ShaderIdWorkerSlot(Core::Metascript::MetaArena& arena)noexcept
+    explicit ShaderListWorkerSlot(Core::Metascript::MetaArena& arena)noexcept
         : errors(arena)
-        , entries(arena)
     {}
 };
 
-inline void CopyExtractedShaderEntry(
-    const Core::Metascript::Adhd::ExtractedShaderEntry& src,
-    Core::Metascript::MetaArena& dstArena,
-    Core::Metascript::MVector<Core::Metascript::Adhd::ExtractedShaderEntry>& dstList
-){
-    using namespace Core::Metascript;
+struct CompiledAdhdOutput{
+    Core::Metascript::MVector<Core::Metascript::MString> resolvedIncludedFiles;
+    Core::Metascript::MString generatedHeader;
+    Core::Metascript::MString generatedSource;
+    Core::Metascript::MString generatedSlang;
+    Core::Metascript::MVector<Core::Metascript::ParseError> errors;
 
-    Adhd::ExtractedShaderEntry copied(dstArena);
-    copied.name.assign(src.name.data(), src.name.size());
-    copied.stage.assign(src.stage.data(), src.stage.size());
-    copied.slangStage.assign(src.slangStage.data(), src.slangStage.size());
-    copied.shaderAssetType.assign(src.shaderAssetType.data(), src.shaderAssetType.size());
-    copied.entryPoint.assign(src.entryPoint.data(), src.entryPoint.size());
-    copied.sourcePath.assign(src.sourcePath.data(), src.sourcePath.size());
-    copied.optimizationLevel.assign(src.optimizationLevel.data(), src.optimizationLevel.size());
-    copied.defines.reserve(src.defines.size());
-    for(const Adhd::ExtractedShaderDefine& def : src.defines){
-        Adhd::ExtractedShaderDefine copiedDef(dstArena);
-        copiedDef.name.assign(def.name.data(), def.name.size());
-        copiedDef.values.reserve(def.values.size());
-        for(const MString& val : def.values)
-            copiedDef.values.emplace_back(val.data(), val.size(), dstArena);
-        copied.defines.push_back(Move(copiedDef));
-    }
-    dstList.push_back(Move(copied));
-}
+
+public:
+    explicit CompiledAdhdOutput(Core::Metascript::MetaArena& arena)noexcept
+        : resolvedIncludedFiles(arena)
+        , generatedHeader(arena)
+        , generatedSource(arena)
+        , generatedSlang(arena)
+        , errors(arena)
+    {}
+};
 
 [[nodiscard]] inline b8 CompileSingleAdhdInput(
     const AdhdCompileOptions& options,
@@ -976,7 +1018,7 @@ inline void CopyExtractedShaderEntry(
     Core::Metascript::MVector<IncludeResolveError>* const resolverErrors,
     Core::Metascript::MString* const outCppExterns,
     Core::Metascript::MString* const outSlangExterns,
-    Core::Metascript::Adhd::CompileResult& outResult,
+    CompiledAdhdOutput& outOutput,
     b8& outReadFailed
 ){
     using namespace Core::Metascript;
@@ -993,14 +1035,6 @@ inline void CopyExtractedShaderEntry(
     const Path<MetaArena> parentDir = resolvedInputPath.parentPath();
     MString inputParentText = PathToGenericString<MChar>(fileArena, parentDir);
 
-    FilesystemIncludeResolver resolver(
-        MStringView(inputParentText.data(), inputParentText.size()),
-        resolvedIncludeDirs,
-        activeNamespaceMap,
-        includeCache,
-        fileArena,
-        resolverErrors
-    );
     const MString virtualPath = DeriveVirtualCompilePath(inputPath, resolvedInputPath, inputView, resolvedIncludeDirs, fileArena);
     const MString shaderVirtualPath = DeriveShaderVirtualPath(inputPath, resolvedInputPath, inputView, resolvedIncludeDirs, fileArena);
 
@@ -1016,17 +1050,65 @@ inline void CopyExtractedShaderEntry(
     for(const MString& dir : options.slangIncludeDirectories)
         slangIncludeDirs.emplace_back(dir.data(), dir.size(), fileArena);
     if(!inputParentText.empty())
-        slangIncludeDirs.push_back(Move(inputParentText));
+        slangIncludeDirs.push_back(inputParentText);
+
+    MVector<Adhd::ExtractedShaderEntry> preEntries(fileArena);
+    MVector<ParseError> preErrors(fileArena);
+    const b8 preOk = Adhd::ShaderMetadataExtractor::ExtractFromSource(
+        MStringView(sourceContent.data(), sourceContent.size()),
+        MStringView(shaderVirtualPath.data(), shaderVirtualPath.size()),
+        fileArena,
+        preEntries,
+        preErrors
+    );
+    b8 isStandaloneShaderFile = preOk && !preEntries.empty();
+    if(isStandaloneShaderFile){
+        for(const Adhd::ExtractedShaderEntry& e : preEntries){
+            if(!e.isStandaloneShaderStage){
+                isStandaloneShaderFile = false;
+                break;
+            }
+        }
+    }
+
+    MVector<MString> effectiveMacros(fileArena);
+    effectiveMacros.reserve(options.macroDefinitions.size() + 8u);
+    for(const MString& m : options.macroDefinitions)
+        effectiveMacros.emplace_back(m.data(), m.size(), fileArena);
+    if(preOk && !preEntries.empty()){
+        const auto hasMacroName = [&](const MStringView defName)noexcept -> b8{
+            for(const MString& existing : effectiveMacros){
+                const MStringView existingView(existing.data(), existing.size());
+                const usize eqPos = existingView.find('=');
+                const MStringView existingName = (eqPos == MStringView::npos) ? existingView : existingView.substr(0u, eqPos);
+                if(existingName == defName)
+                    return true;
+            }
+            return false;
+        };
+        for(const Adhd::ExtractedShaderEntry& e : preEntries){
+            for(const Adhd::ExtractedShaderDefine& axis : e.defines){
+                if(axis.name.empty() || axis.values.empty())
+                    continue;
+                const MStringView axisNameView(axis.name.data(), axis.name.size());
+                if(hasMacroName(axisNameView))
+                    continue;
+                MString defEntry(axis.name.data(), axis.name.size(), fileArena);
+                defEntry.push_back('=');
+                defEntry.append(axis.values[0].data(), axis.values[0].size());
+                effectiveMacros.push_back(Move(defEntry));
+            }
+        }
+    }
 
     Adhd::Compiler::CompileOptions compileOpts;
     compileOpts.source = sourceContent;
     compileOpts.virtualFilePath = virtualPath;
     compileOpts.shaderVirtualFilePath = shaderVirtualPath;
-    compileOpts.includeResolver = &resolver;
     compileOpts.customNamespace = options.customNamespace;
     compileOpts.cppHeaders = options.cppHeaders;
     compileOpts.cppIncludeDirectories = cppIncludeDirs;
-    compileOpts.macroDefinitions = options.macroDefinitions;
+    compileOpts.macroDefinitions = effectiveMacros;
     compileOpts.cppDefines = options.cppDefines;
     compileOpts.cppCompilerArgs = options.cppCompilerArgs;
     compileOpts.slangHeaders = options.slangHeaders;
@@ -1035,7 +1117,62 @@ inline void CopyExtractedShaderEntry(
     compileOpts.outEmittedCppExterns = outCppExterns;
     compileOpts.outEmittedSlangExterns = outSlangExterns;
 
-    return Adhd::Compiler::Compile(compileOpts, fileArena, outResult);
+    const auto runAttempt = [&](const b8 ignoreMissingGenerated, const b8 deferCookBodies, b8& outSawMissingGenerated) -> b8{
+        FilesystemIncludeResolver resolver(
+            MStringView(inputParentText.data(), inputParentText.size()),
+            resolvedIncludeDirs,
+            activeNamespaceMap,
+            includeCache,
+            fileArena,
+            resolverErrors
+        );
+        resolver.setIgnoreMissingCookTimeGeneratedIncludes(ignoreMissingGenerated);
+
+        Adhd::Compiler::CompileOptions attemptOpts = compileOpts;
+        attemptOpts.includeResolver = &resolver;
+        attemptOpts.emitCpp = !isStandaloneShaderFile;
+        attemptOpts.cookTimeDeferMode = deferCookBodies
+            ? (isStandaloneShaderFile ? Adhd::CookTimeDeferMode::StandaloneShaderAll : Adhd::CookTimeDeferMode::GpuEntrypointsOnly)
+            : Adhd::CookTimeDeferMode::None;
+
+        Adhd::CompileResult attemptResult(fileArena);
+        const b8 ok = Adhd::Compiler::Compile(attemptOpts, fileArena, attemptResult);
+        outSawMissingGenerated = resolver.sawMissingCookTimeGeneratedInclude();
+        if(ok){
+            outOutput.resolvedIncludedFiles = Move(attemptResult.unit.resolvedIncludedFiles);
+            outOutput.generatedHeader = Move(attemptResult.generatedHeader);
+            outOutput.generatedSource = Move(attemptResult.generatedSource);
+            outOutput.generatedSlang = Move(attemptResult.generatedSlang);
+            if(isStandaloneShaderFile){
+                outOutput.generatedHeader.assign(ignoreMissingGenerated
+                    ? "// limztudio@gmail.com\r\n#pragma once\r\n// Cook-time standalone ADHD shader source (compiled by asset_builder).\r\n"
+                    : "// limztudio@gmail.com\r\n#pragma once\r\n// Standalone ADHD shader source (compiled via Slang).\r\n");
+                outOutput.generatedSource.assign(ignoreMissingGenerated
+                    ? "// limztudio@gmail.com\r\n// Cook-time standalone ADHD shader source (compiled by asset_builder).\r\n"
+                    : "// limztudio@gmail.com\r\n// Standalone ADHD shader source (compiled via Slang).\r\n");
+            }
+            if(deferCookBodies)
+                outOutput.generatedSlang.clear();
+            return true;
+        }
+        outOutput.errors = Move(attemptResult.errors);
+        return false;
+    };
+
+    b8 sawMissingGenerated = false;
+    if(runAttempt(false, false, sawMissingGenerated))
+        return true;
+
+    if(sawMissingGenerated){
+        if(resolverErrors)
+            resolverErrors->clear();
+        outOutput.errors.clear();
+        b8 unusedSaw = false;
+        const b8 deferGpuBodies = preOk && !preEntries.empty();
+        if(runAttempt(true, deferGpuBodies, unusedSaw))
+            return true;
+    }
+    return false;
 }
 
 inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
@@ -1055,9 +1192,9 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
 
     MetaArena& arena = options.arena;
     const b8 hasNormalCompile = !options.outputDirectory.empty();
-    const b8 hasEmitShaderIds = !options.emitShaderIdsPath.empty();
-    if(!hasNormalCompile && !hasEmitShaderIds){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: provide output directory or --emit-shader-ids"));
+    const b8 hasEmitShaderList = !options.emitShaderListPath.empty();
+    if(!hasNormalCompile && !hasEmitShaderList){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: provide output directory or --emit-shader-list"));
         return false;
     }
     if(!options.emitCppExternsPath.empty() && options.inputs.size() > 1u){
@@ -1091,7 +1228,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
     const usize expectedOutputCount = (hasNormalCompile ? options.inputs.size() * 3u : 0u)
         + (options.emitCppExternsPath.empty() ? 0u : 1u)
         + (options.emitSlangExternsPath.empty() ? 0u : 1u)
-        + (hasEmitShaderIds ? 1u : 0u)
+        + (hasEmitShaderList ? 1u : 0u)
         + (options.depfilePath.empty() ? 0u : 1u);
     conflictIndex.reserveInputs(options.inputs.size());
     conflictIndex.reserveOutputs(expectedOutputCount);
@@ -1150,13 +1287,13 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
 
     Path<MetaArena> emitCppExternsOutPath(arena);
     Path<MetaArena> emitSlangExternsOutPath(arena);
-    Path<MetaArena> emitShaderIdsOutPath(arena);
+    Path<MetaArena> emitShaderListOutPath(arena);
     Path<MetaArena> depfileOutPath(arena);
     if(!registerOptionalOutput(options.emitCppExternsPath, FOUNDATION_TEXT("externs output"), &emitCppExternsOutPath))
         return false;
     if(!registerOptionalOutput(options.emitSlangExternsPath, FOUNDATION_TEXT("slang externs output"), &emitSlangExternsOutPath))
         return false;
-    if(!registerOptionalOutput(options.emitShaderIdsPath, FOUNDATION_TEXT("shader IDs output"), &emitShaderIdsOutPath))
+    if(!registerOptionalOutput(options.emitShaderListPath, FOUNDATION_TEXT("shader list output"), &emitShaderListOutPath))
         return false;
     if(!registerOptionalOutput(options.depfilePath, FOUNDATION_TEXT("depfile"), &depfileOutPath))
         return false;
@@ -1174,53 +1311,26 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
 
     const MVector<__hidden_compile::ResolvedIncludeDirectory> resolvedIncludeDirs = __hidden_compile::BuildResolvedIncludeDirectories(options.includeDirectories, arena);
 
-    MString emittedShaderIds(arena);
-    if(hasEmitShaderIds){
-        MVector<Adhd::ExtractedShaderEntry> allShaderEntries(arena);
-        if(options.inputs.size() <= 1u){
-            for(usize inputIndex = 0u; inputIndex < options.inputs.size(); ++inputIndex){
-                const MString& inputPathText = options.inputs[inputIndex];
-                const MStringView inputView = inputPathText;
-                const Path<MetaArena> inputPath(arena, inputView);
+    MString emittedShaderList(arena);
+    if(hasEmitShaderList){
+        MStringMap<u8> seenShaderPaths(arena);
+        const auto recordDiscoveredShaderPath = [&](const usize inputIndex){
+            MString genericStorage(arena);
+            const MStringView genericPath = GenericNativeTextView(inputPaths[inputIndex].native(), genericStorage);
+            if(!genericPath.empty())
+                seenShaderPaths.emplace(MString(genericPath.data(), genericPath.size(), arena), 1u);
+        };
 
-                MString sourceContent(arena);
-                if(!ReadTextFile(inputPath, sourceContent)){
-                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to read input file '{}'"), ConvertString(inputView));
-                    return false;
-                }
-                const MString virtualPath = __hidden_compile::DeriveShaderVirtualPath(inputPath, inputPaths[inputIndex], inputView, resolvedIncludeDirs, arena);
-
-                MVector<Adhd::ExtractedShaderEntry> fileEntries(arena);
-                MVector<ParseError> extractErrors(arena);
-                if(!Adhd::ShaderMetadataExtractor::ExtractFromSource(
-                    MStringView(sourceContent.data(), sourceContent.size()),
-                    MStringView(virtualPath.data(), virtualPath.size()),
-                    arena,
-                    fileEntries,
-                    extractErrors
-                )){
-                    for(const ParseError& err : extractErrors)
-                        NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}:{}:{}: error: {}"), ConvertString(inputView), err.line, err.column, ConvertString(err.message));
-                    return false;
-                }
-                if(fileEntries.empty()){
-                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: shader source '{}' declares no [shader(...)], [gpu_kernel], [gpu_pipeline], or gpu_for entrypoints"), ConvertString(inputView));
-                    return false;
-                }
-                for(Adhd::ExtractedShaderEntry& entry : fileEntries)
-                    allShaderEntries.push_back(Move(entry));
-            }
-        }
-        else{
+        if(!options.inputs.empty()){
             const usize inputCount = options.inputs.size();
-            MVector<__hidden_compile::ShaderIdWorkerSlot> shaderSlots(arena);
+            MVector<__hidden_compile::ShaderListWorkerSlot> shaderSlots(arena);
             shaderSlots.reserve(inputCount);
             for(usize i = 0u; i < inputCount; ++i)
                 shaderSlots.emplace_back(arena);
 
             Atomic<usize> nextIndex{ 0u };
             Futex slotMutex;
-            const auto runShaderIdWorker = [&](){
+            const auto runShaderListWorker = [&](){
                 for(;;){
                     const usize inputIndex = nextIndex.fetch_add(1u, MemoryOrder::relaxed);
                     if(inputIndex >= inputCount)
@@ -1251,7 +1361,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                     );
 
                     ScopedLock<Futex> lock(slotMutex);
-                    __hidden_compile::ShaderIdWorkerSlot& slot = shaderSlots[inputIndex];
+                    __hidden_compile::ShaderListWorkerSlot& slot = shaderSlots[inputIndex];
                     slot.ok = ok;
                     if(!ok){
                         slot.errors.reserve(extractErrors.size());
@@ -1259,9 +1369,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                             slot.errors.push_back(ParseError{ err.line, err.column, MString(err.message.data(), err.message.size(), arena) });
                         continue;
                     }
-                    slot.entries.reserve(fileEntries.size());
-                    for(const Adhd::ExtractedShaderEntry& entry : fileEntries)
-                        __hidden_compile::CopyExtractedShaderEntry(entry, arena, slot.entries);
+                    slot.hasShaders = !fileEntries.empty();
                 }
             };
 
@@ -1271,13 +1379,13 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                 MVector<JoiningThread> threads(arena);
                 threads.reserve(workerCount > 1u ? workerCount - 1u : 0u);
                 for(usize w = 1u; w < workerCount; ++w)
-                    threads.emplace_back(runShaderIdWorker);
-                runShaderIdWorker();
+                    threads.emplace_back(runShaderListWorker);
+                runShaderListWorker();
             }
 
             for(usize inputIndex = 0u; inputIndex < inputCount; ++inputIndex){
                 const MStringView inputView(options.inputs[inputIndex].data(), options.inputs[inputIndex].size());
-                __hidden_compile::ShaderIdWorkerSlot& slot = shaderSlots[inputIndex];
+                __hidden_compile::ShaderListWorkerSlot& slot = shaderSlots[inputIndex];
                 if(slot.readFailed){
                     NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to read input file '{}'"), ConvertString(inputView));
                     return false;
@@ -1287,65 +1395,73 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                         NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}:{}:{}: error: {}"), ConvertString(inputView), err.line, err.column, ConvertString(err.message));
                     return false;
                 }
-                if(slot.entries.empty()){
-                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: shader source '{}' declares no [shader(...)] entrypoints"), ConvertString(inputView));
-                    return false;
-                }
-                for(Adhd::ExtractedShaderEntry& entry : slot.entries)
-                    allShaderEntries.push_back(Move(entry));
+                if(slot.hasShaders)
+                    recordDiscoveredShaderPath(inputIndex);
             }
         }
 
-        MVector<ParseError> formatErrors(arena);
-        emittedShaderIds = Adhd::ShaderMetadataExtractor::FormatShaderIdsAdhd(allShaderEntries, arena, &formatErrors);
-        if(!formatErrors.empty()){
-            for(const ParseError& err : formatErrors)
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: {}"), ConvertString(err.message));
-            return false;
+        if(!seenShaderPaths.empty()){
+            MVector<MStringView> sortedPaths(arena);
+            sortedPaths.reserve(seenShaderPaths.size());
+            for(const auto& kv : seenShaderPaths)
+                sortedPaths.push_back(MStringView(kv.first.data(), kv.first.size()));
+            std::sort(sortedPaths.begin(), sortedPaths.end());
+            for(const MStringView p : sortedPaths){
+                emittedShaderList.append(p.data(), p.size());
+                emittedShaderList.push_back('\n');
+            }
         }
     }
 
-    if(!hasNormalCompile){
-        MString shaderIdsDepContent(arena);
-        if(!options.depfilePath.empty()){
-            const Path<MetaArena> shaderIdsRawPath(arena, options.emitShaderIdsPath);
-            MString targetGenericStorage(arena);
-            const MStringView targetGeneric = GenericNativeTextView(shaderIdsRawPath.native(), targetGenericStorage);
-            if(!__hidden_compile::IsRepresentableDepfilePath(targetGeneric)){
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: depfile target '{}' cannot be represented safely"), ConvertString(options.emitShaderIdsPath));
+    const auto appendShaderListDepRule = [&](MString& outDep) -> b8{
+        if(options.depfilePath.empty() || !hasEmitShaderList)
+            return true;
+        const Path<MetaArena> targetRawPath(arena, options.emitShaderListPath);
+        MString targetGenericStorage(arena);
+        const MStringView targetGeneric = GenericNativeTextView(targetRawPath.native(), targetGenericStorage);
+        if(!__hidden_compile::IsRepresentableDepfilePath(targetGeneric)){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: depfile target '{}' cannot be represented safely"), ConvertString(options.emitShaderListPath));
+            return false;
+        }
+        AppendDepfileEscapedPath(targetGeneric, outDep);
+        outDep.push_back(':');
+        for(usize i = 0u; i < options.inputs.size(); ++i){
+            const Path<MetaArena> inputPath(arena, MStringView(options.inputs[i].data(), options.inputs[i].size()));
+            MString inputGenericStorage(arena);
+            const MStringView inputGeneric = GenericNativeTextView(inputPath.native(), inputGenericStorage);
+            if(!__hidden_compile::IsRepresentableDepfilePath(inputGeneric)){
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: depfile path for '{}' cannot be represented safely"), ConvertString(MStringView(options.inputs[i].data(), options.inputs[i].size())));
                 return false;
             }
-            AppendDepfileEscapedPath(targetGeneric, shaderIdsDepContent);
-            shaderIdsDepContent.push_back(':');
-            for(usize i = 0u; i < options.inputs.size(); ++i){
-                const Path<MetaArena> inputPath(arena, MStringView(options.inputs[i].data(), options.inputs[i].size()));
-                MString inputGenericStorage(arena);
-                const MStringView inputGeneric = GenericNativeTextView(inputPath.native(), inputGenericStorage);
-                if(!__hidden_compile::IsRepresentableDepfilePath(inputGeneric)){
-                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: depfile path for '{}' cannot be represented safely"), ConvertString(MStringView(options.inputs[i].data(), options.inputs[i].size())));
-                    return false;
-                }
-                shaderIdsDepContent.push_back(' ');
-                AppendDepfileEscapedPath(inputGeneric, shaderIdsDepContent);
-            }
-            shaderIdsDepContent.push_back('\n');
+            outDep.push_back(' ');
+            AppendDepfileEscapedPath(inputGeneric, outDep);
         }
+        outDep.push_back('\n');
+        return true;
+    };
 
-        if(!ensureOptionalParentDir(emitShaderIdsOutPath, options.emitShaderIdsPath, FOUNDATION_TEXT("output")))
+    if(!hasNormalCompile){
+        MString shaderMetadataDepContent(arena);
+        if(!appendShaderListDepRule(shaderMetadataDepContent))
+            return false;
+
+        if(!ensureOptionalParentDir(emitShaderListOutPath, options.emitShaderListPath, FOUNDATION_TEXT("output")))
             return false;
         if(!ensureOptionalParentDir(depfileOutPath, options.depfilePath, FOUNDATION_TEXT("depfile")))
             return false;
 
         MVector<AdhdStagedOutput> stagedOutputs(arena);
-        stagedOutputs.emplace_back(Move(emitShaderIdsOutPath), emittedShaderIds, options.emitShaderIdsPath, AdhdOutputKind::ShaderIds);
+        stagedOutputs.emplace_back(Move(emitShaderListOutPath), emittedShaderList, options.emitShaderListPath, AdhdOutputKind::ShaderList);
         if(!options.depfilePath.empty())
-            stagedOutputs.emplace_back(Move(depfileOutPath), shaderIdsDepContent, options.depfilePath, AdhdOutputKind::Depfile);
+            stagedOutputs.emplace_back(Move(depfileOutPath), shaderMetadataDepContent, options.depfilePath, AdhdOutputKind::Depfile);
 
         AdhdOutputTransaction transaction(arena, stagedOutputs);
         return transaction.publish();
     }
 
     MString combinedDepContent(arena);
+    if(!appendShaderListDepRule(combinedDepContent))
+        return false;
     MString emittedCppExterns(arena);
     MString emittedSlangExterns(arena);
     MVector<MString> generatedHeaders(arena);
@@ -1450,9 +1566,10 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
         for(usize inputIndex = 0u; inputIndex < options.inputs.size(); ++inputIndex){
             const MStringView inputView(options.inputs[inputIndex].data(), options.inputs[inputIndex].size());
             const Path<MetaArena> inputPath(arena, inputView);
-            Adhd::CompileResult result(arena);
+            MVector<__hidden_compile::IncludeResolveError> localResolverErrors(arena);
+            __hidden_compile::CompiledAdhdOutput result(arena);
             b8 readFailed = false;
-            if(!__hidden_compile::CompileSingleAdhdInput(
+            const b8 ok = __hidden_compile::CompileSingleAdhdInput(
                 options,
                 inputPaths[inputIndex],
                 inputView,
@@ -1460,16 +1577,19 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                 activeNamespaceMap,
                 includeCache,
                 arena,
-                nullptr,
+                &localResolverErrors,
                 options.emitCppExternsPath.empty() ? nullptr : &emittedCppExterns,
                 options.emitSlangExternsPath.empty() ? nullptr : &emittedSlangExterns,
                 result,
                 readFailed
-            )){
-                if(readFailed){
-                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to read input file '{}'"), ConvertString(inputView));
-                    return false;
-                }
+            );
+            if(readFailed){
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to read input file '{}'"), ConvertString(inputView));
+                return false;
+            }
+            for(const __hidden_compile::IncludeResolveError& rErr : localResolverErrors)
+                __hidden_compile::EmitIncludeResolveError(rErr);
+            if(!ok){
                 for(const ParseError& err : result.errors)
                     NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}:{}:{}: error: {}"), ConvertString(inputView), err.line, err.column, ConvertString(err.message));
                 return false;
@@ -1477,7 +1597,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
 
             if(!registerAndValidateSlangOutput(inputIndex, inputView, result.generatedSlang))
                 return false;
-            if(!validateAndAppendDepfile(inputIndex, inputPath, inputView, !result.generatedSlang.empty(), result.unit.resolvedIncludedFiles))
+            if(!validateAndAppendDepfile(inputIndex, inputPath, inputView, !result.generatedSlang.empty(), result.resolvedIncludedFiles))
                 return false;
             generatedHeaders.push_back(Move(result.generatedHeader));
             generatedSources.push_back(Move(result.generatedSource));
@@ -1511,7 +1631,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                 const Path<MetaArena> workerResolvedInput(fileArena, inputPaths[inputIndex].native());
                 MVector<__hidden_compile::IncludeResolveError> localResolverErrors(fileArena);
 
-                Adhd::CompileResult result(fileArena);
+                __hidden_compile::CompiledAdhdOutput result(fileArena);
                 b8 readFailed = false;
                 const b8 ok = __hidden_compile::CompileSingleAdhdInput(
                     options,
@@ -1554,8 +1674,8 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                     }
                     continue;
                 }
-                slot.resolvedIncludedFiles.reserve(result.unit.resolvedIncludedFiles.size());
-                for(const MString& dep : result.unit.resolvedIncludedFiles)
+                slot.resolvedIncludedFiles.reserve(result.resolvedIncludedFiles.size());
+                for(const MString& dep : result.resolvedIncludedFiles)
                     slot.resolvedIncludedFiles.emplace_back(dep.data(), dep.size(), arena);
                 slot.generatedHeader.assign(result.generatedHeader.data(), result.generatedHeader.size());
                 slot.generatedSource.assign(result.generatedSource.data(), result.generatedSource.size());
@@ -1608,7 +1728,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
         return false;
     if(!ensureOptionalParentDir(emitSlangExternsOutPath, options.emitSlangExternsPath, FOUNDATION_TEXT("output")))
         return false;
-    if(!ensureOptionalParentDir(emitShaderIdsOutPath, options.emitShaderIdsPath, FOUNDATION_TEXT("output")))
+    if(!ensureOptionalParentDir(emitShaderListOutPath, options.emitShaderListPath, FOUNDATION_TEXT("output")))
         return false;
     if(!ensureOptionalParentDir(depfileOutPath, options.depfilePath, FOUNDATION_TEXT("depfile")))
         return false;
@@ -1626,8 +1746,8 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
         stagedOutputs.emplace_back(Move(emitCppExternsOutPath), emittedCppExterns, options.emitCppExternsPath, AdhdOutputKind::CppExterns);
     if(!options.emitSlangExternsPath.empty())
         stagedOutputs.emplace_back(Move(emitSlangExternsOutPath), emittedSlangExterns, options.emitSlangExternsPath, AdhdOutputKind::SlangExterns);
-    if(hasEmitShaderIds)
-        stagedOutputs.emplace_back(Move(emitShaderIdsOutPath), emittedShaderIds, options.emitShaderIdsPath, AdhdOutputKind::ShaderIds);
+    if(hasEmitShaderList)
+        stagedOutputs.emplace_back(Move(emitShaderListOutPath), emittedShaderList, options.emitShaderListPath, AdhdOutputKind::ShaderList);
     if(!options.depfilePath.empty())
         stagedOutputs.emplace_back(Move(depfileOutPath), combinedDepContent, options.depfilePath, AdhdOutputKind::Depfile);
 

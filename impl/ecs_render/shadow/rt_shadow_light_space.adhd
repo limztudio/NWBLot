@@ -11,7 +11,13 @@
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/assets_graphics/shadow_subsystem.adhd>
 #include <impl/ecs_render/shadow/gpu/light_space_capture_ps.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
+#include <impl/ecs_render/shadow/gpu/light_space_capture_vs.adhd>
+#include <impl/ecs_render/shadow/gpu/light_space_cull_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/light_space_fallback_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/light_space_resolve_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/light_space_resolve_hw_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/light_space_shade_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/light_space_view_cs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -111,33 +117,33 @@ b8 CanScheduleLightSpaceDiagnosticReadback(in b8 hasCsg, in b8 hasReadbackBuffer
 AssetRef<ComputeShader> SelectLightSpaceComputeShader(in u32 stage, in b8 hardwareCsg){
     switch(stage){
         case 0u:
-            return s_LightSpaceViewCsShader;
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceViewPipeline, "compute"));
         case 1u:
-            return s_LightSpaceResolveCsShader;
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceResolvePipeline, "compute"));
         case 2u:
-            return s_LightSpaceResolveCsShader;
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceResolvePipeline, "compute"));
         case 3u:
-            return s_LightSpaceFallbackCsShader;
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceFallbackPipeline, "compute"));
         case 4u:
-            return s_LightSpaceFallbackCsShader;
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceFallbackPipeline, "compute"));
         case 5u:
-            return s_LightSpaceShadeCsShader;
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceShadePipeline, "compute"));
         case 6u:
-            return s_LightSpaceShadeCsShader;
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceShadePipeline, "compute"));
         case 7u:
             if(hardwareCsg)
-                return s_LightSpaceResolveHwCsShader;
-            return s_LightSpaceResolveCsShader;
+                return AssetRef<ComputeShader>(GpuShaderId(LightSpaceResolveHwPipeline, "compute"));
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceResolvePipeline, "compute"));
         case 8u:
             if(hardwareCsg)
-                return s_LightSpaceResolveHwCsShader;
-            return s_LightSpaceResolveCsShader;
+                return AssetRef<ComputeShader>(GpuShaderId(LightSpaceResolveHwPipeline, "compute"));
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceResolvePipeline, "compute"));
         case 9u:
-            return s_LightSpaceFallbackCsShader;
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceFallbackPipeline, "compute"));
         case 10u:
-            return s_LightSpaceFallbackCsShader;
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceFallbackPipeline, "compute"));
         case 11u:
-            return s_LightSpaceCullCsShader;
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceCullPipeline, "compute"));
         default:
             return AssetRef<ComputeShader>();
     }
@@ -510,7 +516,7 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
     mut ShaderHandle captureVs = state.m_shaders[s_LightSpaceCaptureVertexShaderIndex];
     mut ShaderHandle capturePs = state.m_shaders[s_LightSpaceCapturePixelShaderIndex];
     if(
-        (!captureVs.valid() && !this.m_shaderSystem.loadShader<VertexShader, ShadowSubsystem>(s_LightSpaceCaptureVsShader, s_ShaderArchiveDefaultVariant, (s_LightSpaceShaderScope), captureVs))
+        (!captureVs.valid() && !this.m_shaderSystem.loadShader<VertexShader, ShadowSubsystem>(AssetRef<VertexShader>(GpuShaderId(LightSpaceCaptureVertexPipeline, "vertex")), s_ShaderArchiveDefaultVariant, (s_LightSpaceShaderScope), captureVs))
         || (!capturePs.valid() && !this.m_shaderSystem.loadShader<PixelShader, ShadowSubsystem>(AssetRef<PixelShader>(GpuShaderId(LightSpaceCapturePixelPipeline, "fragment")), s_ShaderArchiveDefaultVariant, (s_LightSpaceShaderScope), capturePs))
     ){
         state.m_pipelineFailed = true;

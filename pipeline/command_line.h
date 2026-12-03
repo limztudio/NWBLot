@@ -54,7 +54,7 @@ inline constexpr AStringView s_PipelineSlangHeaderOption = "--slang-header";
 inline constexpr AStringView s_PipelineSlangIncludeDirOption = "--slang-include-dir";
 inline constexpr AStringView s_PipelineSlangDefineOption = "--slang-define";
 inline constexpr AStringView s_PipelineEmitSlangExternsOption = "--emit-slang-externs";
-inline constexpr AStringView s_PipelineEmitShaderIdsOption = "--emit-shader-ids";
+inline constexpr AStringView s_PipelineEmitShaderListOption = "--emit-shader-list";
 inline constexpr AStringView s_PipelineCliHelpRequestName = "CallForHelp";
 
 struct PipelineOptions{
@@ -74,7 +74,7 @@ struct PipelineOptions{
     Core::Assets::AssetString namespaceMapPath;
     Core::Assets::AssetString emitCppExternsPath;
     Core::Assets::AssetString emitSlangExternsPath;
-    Core::Assets::AssetString emitShaderIdsPath;
+    Core::Assets::AssetString emitShaderListPath;
 
 
 public:
@@ -95,7 +95,7 @@ public:
         , namespaceMapPath(arena)
         , emitCppExternsPath(arena)
         , emitSlangExternsPath(arena)
-        , emitShaderIdsPath(arena)
+        , emitShaderListPath(arena)
     {}
 };
 
@@ -138,7 +138,7 @@ private:
     AInteropString m_namespaceMapPath;
     AInteropString m_emitCppExternsPath;
     AInteropString m_emitSlangExternsPath;
-    AInteropString m_emitShaderIdsPath;
+    AInteropString m_emitShaderListPath;
     CLI::App m_app;
 };
 

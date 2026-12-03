@@ -98,7 +98,7 @@ void NwbGiSwInstanceClosest(
 #endif
 }
 
-NwbGiTraceHit NwbGiTraceClosest(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax){
+NwbGiTraceHit NwbGiSwTraceClosest(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax){
     if(s_ShaderGiSwSceneStackSize == 0u)
         return NwbGiTraceHit();
     const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbGiMaterialContextSlots();
@@ -160,7 +160,7 @@ b8 NwbGiSwInstanceOccluded(
     return iterator.overflow;
 }
 
-b8 NwbGiTraceOccluded(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax){
+b8 NwbGiSwTraceOccluded(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax){
     const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbGiMaterialContextSlots();
     NwbBvhRayIterator<s_ShaderGiSwSceneStackSize> iterator;
     NwbBvhRayBeginWalk<s_ShaderGiSwSceneStackSize>(slots.sceneSlots.x, origin, direction, tMin, tMax, iterator);
@@ -178,11 +178,11 @@ b8 NwbGiTraceOccluded(in VectorSingle origin, in VectorSingle direction, in f32 
 
 class NwbGiSwTraceBackend : INwbGiTraceBackend{
     public NwbGiTraceHit traceClosest(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
-        return NwbGiTraceClosest(origin, direction, tMin, tMax);
+        return NwbGiSwTraceClosest(origin, direction, tMin, tMax);
     }
 
     public b8 traceOccluded(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
-        return NwbGiTraceOccluded(origin, direction, tMin, tMax);
+        return NwbGiSwTraceOccluded(origin, direction, tMin, tMax);
     }
 }
 

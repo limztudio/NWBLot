@@ -171,44 +171,47 @@ b8 NwbCsgReceiverSpanBuildPairSingleReceiver(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_ShaderCsgIntervalPeelGroupSizeX, s_ShaderCsgIntervalPeelGroupSizeY, 1)]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
-    const u32 csgContextHeapSlot = NwbCsgIntervalDispatchContextHeapSlot();
-    const u32x2u frameExtent = NwbCsgReceiverSpanBuildFrameExtent(csgContextHeapSlot);
-    const u32x2u workExtent = NwbCsgIntervalDispatchWorkExtent();
-    if(dispatchThreadID.x >= workExtent.x || dispatchThreadID.y >= workExtent.y)
-        return;
+[gpu_pipeline, shader_name("impl/ecs_render/csg/gpu/receiver_span_build_cs")]
+class CsgReceiverSpanBuildPipeline{
+    [numthreads(s_ShaderCsgIntervalPeelGroupSizeX, s_ShaderCsgIntervalPeelGroupSizeY, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+        const u32 csgContextHeapSlot = NwbCsgIntervalDispatchContextHeapSlot();
+        const u32x2u frameExtent = NwbCsgReceiverSpanBuildFrameExtent(csgContextHeapSlot);
+        const u32x2u workExtent = NwbCsgIntervalDispatchWorkExtent();
+        if(dispatchThreadID.x >= workExtent.x || dispatchThreadID.y >= workExtent.y)
+            return;
 
-    const u32x2u workOffset = NwbCsgIntervalDispatchWorkOffset();
-    const u32x2u pixel = u32x2u(dispatchThreadID.x + workOffset.x, dispatchThreadID.y + workOffset.y);
-    if(pixel.x >= frameExtent.x || pixel.y >= frameExtent.y)
-        return;
+        const u32x2u workOffset = NwbCsgIntervalDispatchWorkOffset();
+        const u32x2u pixel = u32x2u(dispatchThreadID.x + workOffset.x, dispatchThreadID.y + workOffset.y);
+        if(pixel.x >= frameExtent.x || pixel.y >= frameExtent.y)
+            return;
 
-    u32 flags = 0u;
-    const u32 eventLayerCount = NwbCsgReceiverEventLayerCount(csgContextHeapSlot);
-    const u32 spanLayerCount = NwbCsgReceiverSpanLayerCount(csgContextHeapSlot);
-    const u32 eventCount = NwbCsgReceiverSpanBuildLoadEventCount(csgContextHeapSlot, pixel, eventLayerCount, flags);
+        u32 flags = 0u;
+        const u32 eventLayerCount = NwbCsgReceiverEventLayerCount(csgContextHeapSlot);
+        const u32 spanLayerCount = NwbCsgReceiverSpanLayerCount(csgContextHeapSlot);
+        const u32 eventCount = NwbCsgReceiverSpanBuildLoadEventCount(csgContextHeapSlot, pixel, eventLayerCount, flags);
 
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbCsgBindlessResources(csgContextHeapSlot);
-    RWTexture2DArray<u32x4> spanDataTex = NwbHeapStorageImage2DArrayUint4(resources.csgSpanSlots.y);
-    RWTexture2DArray<u32x2u> spanCountTex = NwbHeapStorageImage2DArrayUint2(resources.csgSpanSlots.z);
+        const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbCsgBindlessResources(csgContextHeapSlot);
+        RWTexture2DArray<u32x4> spanDataTex = NwbHeapStorageImage2DArrayUint4(resources.csgSpanSlots.y);
+        RWTexture2DArray<u32x2u> spanCountTex = NwbHeapStorageImage2DArrayUint2(resources.csgSpanSlots.z);
 
-    u32 spanCount = 0u;
-    if(eventCount == s_CsgReceiverSpanBuildPairEventCount && NwbCsgReceiverSpanBuildPairSingleReceiver(csgContextHeapSlot, pixel, spanLayerCount, spanDataTex, spanCount, flags)){
+        u32 spanCount = 0u;
+        if(eventCount == s_CsgReceiverSpanBuildPairEventCount && NwbCsgReceiverSpanBuildPairSingleReceiver(csgContextHeapSlot, pixel, spanLayerCount, spanDataTex, spanCount, flags)){
+            spanCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(spanCount, flags);
+            return;
+        }
+
+        const RWTexture2DArray<u32x4> eventDataTex = NwbHeapStorageImage2DArrayUint4(resources.csgPeelSlots.w);
+        Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events;
+        [loop] for(u32 eventIndex = 0u; eventIndex < eventCount; ++eventIndex){
+            const u32x4 loadedEvent = eventDataTex.Load(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), cast<i32>(eventIndex)));
+            events[eventIndex] = u32x3u(loadedEvent.x, loadedEvent.y, loadedEvent.z);
+        }
+
+        NwbCsgReceiverSpanBuildSortEvents(events, eventCount);
+        NwbCsgReceiverSpanBuildPairEvents(pixel, spanLayerCount, events, eventCount, spanDataTex, spanCount, flags);
         spanCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(spanCount, flags);
-        return;
     }
-
-    const RWTexture2DArray<u32x4> eventDataTex = NwbHeapStorageImage2DArrayUint4(resources.csgPeelSlots.w);
-    Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events;
-    [loop] for(u32 eventIndex = 0u; eventIndex < eventCount; ++eventIndex){
-        const u32x4 loadedEvent = eventDataTex.Load(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), cast<i32>(eventIndex)));
-        events[eventIndex] = u32x3u(loadedEvent.x, loadedEvent.y, loadedEvent.z);
-    }
-
-    NwbCsgReceiverSpanBuildSortEvents(events, eventCount);
-    NwbCsgReceiverSpanBuildPairEvents(pixel, spanLayerCount, events, eventCount, spanDataTex, spanCount, flags);
-    spanCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(spanCount, flags);
 }
 
 

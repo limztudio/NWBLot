@@ -81,7 +81,7 @@ PipelineCommandLine::PipelineCommandLine()
     m_app.add_option(s_PipelineSlangIncludeDirOption.data(), m_slangIncludeDirectories, "Slang header include search directories");
     m_app.add_option(s_PipelineSlangDefineOption.data(), m_slangDefines, "Slang preprocessor macro definitions for imported headers");
     m_app.add_option(s_PipelineEmitSlangExternsOption.data(), m_emitSlangExternsPath, "Output file path for generated Slang extern ADHD declarations");
-    m_app.add_option(s_PipelineEmitShaderIdsOption.data(), m_emitShaderIdsPath, "Output file path for generated typed shader AssetRef ADHD declarations");
+    m_app.add_option(s_PipelineEmitShaderListOption.data(), m_emitShaderListPath, "Output file path for discovered newline-separated ADHD shader source paths");
 }
 
 Expected<PipelineOptions> PipelineCommandLine::parse(const int argc, char** argv, Core::Assets::AssetArena& arena, Core::Alloc::ScratchArena& scratchArena){
@@ -109,11 +109,11 @@ Expected<PipelineOptions> PipelineCommandLine::parse(const int argc, char** argv
         || !__hidden_pipeline_command_line::AssignText(m_namespaceMapPath, options.namespaceMapPath)
         || !__hidden_pipeline_command_line::AssignText(m_emitCppExternsPath, options.emitCppExternsPath)
         || !__hidden_pipeline_command_line::AssignText(m_emitSlangExternsPath, options.emitSlangExternsPath)
-        || !__hidden_pipeline_command_line::AssignText(m_emitShaderIdsPath, options.emitShaderIdsPath)
+        || !__hidden_pipeline_command_line::AssignText(m_emitShaderListPath, options.emitShaderListPath)
     )
         return MakeUnexpected(Failure{});
-    if(options.outputPath.empty() && options.emitShaderIdsPath.empty()){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Pipeline: provide --output or --emit-shader-ids"));
+    if(options.outputPath.empty() && options.emitShaderListPath.empty()){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Pipeline: provide --output or --emit-shader-list"));
         return MakeUnexpected(Failure{});
     }
     if(!m_inputList.empty()){

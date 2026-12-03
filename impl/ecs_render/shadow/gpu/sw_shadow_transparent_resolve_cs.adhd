@@ -12,64 +12,60 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[push_constant]
-ConstantBuffer<SwShadowHeapPushConstants> g_NwbSwShadowPush;
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/gpu/sw_shadow_transparent_resolve_cs")]
+class SwShadowTransparentResolvePipeline{
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in SwShadowHeapPushConstants push){
+        const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+        if(pixel.x >= push.width || pixel.y >= push.height)
+            return;
+        const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
 
+        if(NwbSwShadowIsBackground(push.deferredResourcesHeapSlot, texel))
+            return;
 
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        const VectorSingle worldPosition = NwbSwShadowLoadWorldPosition(push.deferredResourcesHeapSlot, texel);
+        const VectorSingle normal = NwbSwShadowLoadNormal(push.deferredResourcesHeapSlot, texel);
 
+        const NwbSwShadowCoarseLocation coarseLocation = NwbSwShadowLocateCoarseSample(pixel, u32x2u(push.coarseWidth, push.coarseHeight));
+        const f16 edgeThreshold = cast<f16>(push.edgeThreshold);
 
-[shader("compute"), numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
-    const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
-    if(pixel.x >= g_NwbSwShadowPush.width || pixel.y >= g_NwbSwShadowPush.height)
-        return;
-    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+        const u32 lightCount = Min(NwbSwShadowSceneLightCount(push.deferredResourcesHeapSlot), s_ShaderMaxSceneLights);
+        const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbSwShadowSceneLights(push.deferredResourcesHeapSlot);
+        RWTexture2DArray<f32x4> visibility = NwbHeapStorageImage2DArrayFloat4(push.visibilityStorageSlot);
 
-    if(NwbSwShadowIsBackground(g_NwbSwShadowPush.deferredResourcesHeapSlot, texel))
-        return;
+        for(u32 i = 0u; i < lightCount; ++i){
+            const NwbSceneLight light = lights[i];
+            NwbSwShadowCoarseLight coarseLight;
+            if(!NwbSwShadowLoadCoarseLight(push.coarseStorageSlot, coarseLocation, light, edgeThreshold, coarseLight))
+                continue;
 
-    const VectorSingle worldPosition = NwbSwShadowLoadWorldPosition(g_NwbSwShadowPush.deferredResourcesHeapSlot, texel);
-    const VectorSingle normal = NwbSwShadowLoadNormal(g_NwbSwShadowPush.deferredResourcesHeapSlot, texel);
+            const u32 slot = coarseLight.slot;
+            VectorHalf transmittance = VectorHalf(0.0h);
+            if(coarseLight.isEdge){
+                transmittance = NwbSwShadowLightVisible<s_ShaderSwShadowOccluderTransparent, false>(
+                    push.materialContextSlotsHeapSlot,
+                    push.instanceCount,
+                    worldPosition,
+                    normal,
+                    light,
+                    f32x2u(0.0f, 0.0f)
+                );
+            }
+            else{
+                transmittance = NwbSwShadowInterpolateCoarse(coarseLight.samples, coarseLocation.weights);
+            }
 
-    const NwbSwShadowCoarseLocation coarseLocation = NwbSwShadowLocateCoarseSample(pixel, u32x2u(g_NwbSwShadowPush.coarseWidth, g_NwbSwShadowPush.coarseHeight));
-    const f16 edgeThreshold = cast<f16>(g_NwbSwShadowPush.edgeThreshold);
-
-    const u32 lightCount = Min(NwbSwShadowSceneLightCount(g_NwbSwShadowPush.deferredResourcesHeapSlot), s_ShaderMaxSceneLights);
-    const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbSwShadowSceneLights(g_NwbSwShadowPush.deferredResourcesHeapSlot);
-    RWTexture2DArray<f32x4> visibility = NwbHeapStorageImage2DArrayFloat4(g_NwbSwShadowPush.visibilityStorageSlot);
-
-    for(u32 i = 0u; i < lightCount; ++i){
-        const NwbSceneLight light = lights[i];
-        NwbSwShadowCoarseLight coarseLight;
-        if(!NwbSwShadowLoadCoarseLight(g_NwbSwShadowPush.coarseStorageSlot, coarseLocation, light, edgeThreshold, coarseLight))
-            continue;
-
-        const u32 slot = coarseLight.slot;
-        VectorHalf transmittance = VectorHalf(0.0h);
-        if(coarseLight.isEdge){
-            transmittance = NwbSwShadowLightVisible<s_ShaderSwShadowOccluderTransparent, false>(
-                g_NwbSwShadowPush.materialContextSlotsHeapSlot,
-                g_NwbSwShadowPush.instanceCount,
-                worldPosition,
-                normal,
-                light,
-                f32x2u(0.0f, 0.0f)
+            const VectorSingle opaqueSample = VectorSingle(visibility[u32x3u(pixel.x, pixel.y, slot)]);
+            const VectorHalf opaqueMask = VectorHalf(cast<f16>(opaqueSample.x), cast<f16>(opaqueSample.y), cast<f16>(opaqueSample.z), 0.0h);
+            const VectorHalf combined = opaqueMask * transmittance;
+            visibility[u32x3u(pixel.x, pixel.y, slot)] = f32x4(
+                cast<f32>(combined.x),
+                cast<f32>(combined.y),
+                cast<f32>(combined.z),
+                1.0f
             );
         }
-        else{
-            transmittance = NwbSwShadowInterpolateCoarse(coarseLight.samples, coarseLocation.weights);
-        }
-
-        const VectorSingle opaqueSample = VectorSingle(visibility[u32x3u(pixel.x, pixel.y, slot)]);
-        const VectorHalf opaqueMask = VectorHalf(cast<f16>(opaqueSample.x), cast<f16>(opaqueSample.y), cast<f16>(opaqueSample.z), 0.0h);
-        const VectorHalf combined = opaqueMask * transmittance;
-        visibility[u32x3u(pixel.x, pixel.y, slot)] = f32x4(
-            cast<f32>(combined.x),
-            cast<f32>(combined.y),
-            cast<f32>(combined.z),
-            1.0f
-        );
     }
 }
 

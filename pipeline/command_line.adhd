@@ -75,7 +75,6 @@ Optional<i32> ParsePipelineOptions(in ConsoleArguments arguments, in PipelineToo
     }
     if(tool == PipelineTool::AssetBuilder){
         app.addText("--asset-type", assetType, "Asset build domain; graphics is currently supported");
-        app.addTexts("--shader-source", options.shaderSources, "Code-owned ADHD shader source files; accepts multiple paths and repeated options");
         app.addText("--shader-list", shaderList, "UTF-8 newline-separated code-owned ADHD shader source paths");
     }
     if(tool != PipelineTool::DependencyComputer)
@@ -93,12 +92,12 @@ Optional<i32> ParsePipelineOptions(in ConsoleArguments arguments, in PipelineToo
     }
 
     const b8 implicitProject = tool == PipelineTool::DependencyComputer && !options.assetRoots.empty();
-    const b8 hasBuilderShaders = tool == PipelineTool::AssetBuilder && (!options.shaderSources.empty() || !shaderList.empty());
+    const b8 hasBuilderShaders = tool == PipelineTool::AssetBuilder && !shaderList.empty();
     if(options.inputs.empty() && inputList.empty() && !implicitProject && !hasBuilderShaders){
         error("Pipeline: provide --input or --input-list");
         return Optional<i32>(s_PipelineExitFailure);
     }
-    if(!ValidPipelineInputs(options.inputs) || !ValidPipelineInputs(options.assetRoots) || !ValidPipelineInputs(options.shaderSources) || !ValidPipelineText(options.repoRoot) || !ValidPipelineText(options.outputPath))
+    if(!ValidPipelineInputs(options.inputs) || !ValidPipelineInputs(options.assetRoots) || !ValidPipelineText(options.repoRoot) || !ValidPipelineText(options.outputPath))
         return Optional<i32>(s_PipelineExitFailure);
     if(options.outputPath.empty()){
         error("Pipeline: output path must not be empty");

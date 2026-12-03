@@ -176,11 +176,10 @@ class OpticalBoundsFinalizePipeline{
         return true;
     }
 
-    private b8 transformRuntimeBounds(in u32 runtimeInputsSlot, in u32 inputOffset, mut VectorSingle boundsMin, mut VectorSingle boundsMax)const{
+    private b8 transformRuntimeBounds(in GpuRawBuffer runtimeInputs, in u32 inputOffset, mut VectorSingle boundsMin, mut VectorSingle boundsMax)const{
         boundsMin = VectorSingle(0.0f);
         boundsMax = VectorSingle(0.0f);
-        const ByteAddressBuffer inputs = NwbHeapRawBuffer(runtimeInputsSlot);
-        const u32 localSlot = inputs.Load(inputOffset + s_ShaderOpticalBoundsRuntimeSlotOffset);
+        const u32 localSlot = runtimeInputs.loadU32(inputOffset + s_ShaderOpticalBoundsRuntimeSlotOffset);
         if(localSlot == s_BindlessInvalidSlot)
             return false;
         const ByteAddressBuffer localBounds = NwbHeapRawBuffer(localSlot);
@@ -200,7 +199,7 @@ class OpticalBoundsFinalizePipeline{
         Array<f32, 3u> lower;
         Array<f32, 3u> upper;
         for(u32 rowIndex = 0u; rowIndex < 3u; ++rowIndex){
-            const u32x4u row = inputs.Load4(inputOffset + rowIndex * s_OpticalBoundsRuntimeRowBytes);
+            const u32x4u row = u32x4u(runtimeInputs.loadU32x4(inputOffset + rowIndex * s_OpticalBoundsRuntimeRowBytes));
             i32 exponent = s_ShaderOpticalBoundsZeroExponent;
             if(!this.magnitudeExponent(row, magnitude, exponent))
                 return false;
@@ -215,18 +214,21 @@ class OpticalBoundsFinalizePipeline{
     [numthreads(s_ShaderOpticalBoundsFinalizeGroupSize, 1, 1)]
     public void compute(
         [semantic("SV_GroupThreadID")] in u32x3u groupThreadId,
-        in OpticalBoundsFinalizePushConstants push
+        in GpuRawBuffer sourceScene,
+        in GpuRawBuffer runtimeInputs,
+        out GpuRWRawBuffer outputScene,
+        in u32 instanceCount,
+        in u32 runtimeCount,
+        in u32 staticBoundsComplete
     ){
         [groupshared] Array<f32x3u, s_ShaderOpticalBoundsFinalizeGroupSize> s_OpticalMinimum;
         [groupshared] Array<f32x3u, s_ShaderOpticalBoundsFinalizeGroupSize> s_OpticalMaximum;
         [groupshared] Array<u32, s_ShaderOpticalBoundsFinalizeGroupSize> s_OpticalInvalid;
 
         const u32 lane = groupThreadId.x;
-        const ByteAddressBuffer source = NwbHeapRawBuffer(push.sourceSceneSlot);
-        RWByteAddressBuffer destination = g_NwbHeapStorageBuffers[push.outputSceneSlot];
-        for(u32 index = lane; index < push.instanceCount; index += s_ShaderOpticalBoundsFinalizeGroupSize){
+        for(u32 index = lane; index < instanceCount; index += s_ShaderOpticalBoundsFinalizeGroupSize){
             const u32 offset = s_ShaderRtOpticalSceneHeaderBytes + index * s_ShaderRtOpticalInstanceBytes;
-            destination.Store4(offset, source.Load4(offset));
+            outputScene.storeU32x4(offset, sourceScene.loadU32x4(offset));
         }
         DeviceMemoryBarrierWithGroupSync();
 
@@ -234,30 +236,29 @@ class OpticalBoundsFinalizePipeline{
         VectorSingle minimum = VectorSingle(largest, largest, largest, 0.0f);
         VectorSingle maximum = VectorSingle(-largest, -largest, -largest, 0.0f);
         u32 invalid = 0u;
-        if(push.staticBoundsComplete == 0u)
+        if(staticBoundsComplete == 0u)
             invalid = 1u;
-        const u32 transparentCount = source.Load(s_ShaderRtOpticalSceneTransparentCountOffset);
-        if(push.runtimeCount > transparentCount || transparentCount > push.instanceCount)
+        const u32 transparentCount = sourceScene.loadU32(s_ShaderRtOpticalSceneTransparentCountOffset);
+        if(runtimeCount > transparentCount || transparentCount > instanceCount)
             invalid = 1u;
-        if(lane == 0u && transparentCount > push.runtimeCount){
-            minimum = VectorSingle(AsFloat(source.Load3(s_ShaderRtOpticalSceneBoundsMinOffset)), 0.0f);
-            maximum = VectorSingle(AsFloat(source.Load3(s_ShaderRtOpticalSceneBoundsMaxOffset)), 0.0f);
+        if(lane == 0u && transparentCount > runtimeCount){
+            minimum = VectorSingle(AsFloat(sourceScene.loadU32x3(s_ShaderRtOpticalSceneBoundsMinOffset)), 0.0f);
+            maximum = VectorSingle(AsFloat(sourceScene.loadU32x3(s_ShaderRtOpticalSceneBoundsMaxOffset)), 0.0f);
             if(!this.normalBounds(minimum) || !this.normalBounds(maximum) || Any(minimum > maximum))
                 invalid = 1u;
         }
-        const ByteAddressBuffer inputs = NwbHeapRawBuffer(push.runtimeInputsSlot);
-        for(u32 index = lane; index < push.runtimeCount; index += s_ShaderOpticalBoundsFinalizeGroupSize){
+        for(u32 index = lane; index < runtimeCount; index += s_ShaderOpticalBoundsFinalizeGroupSize){
             const u32 inputOffset = index * s_ShaderOpticalBoundsRuntimeInputBytes;
-            const u32 instanceIndex = inputs.Load(inputOffset + s_ShaderOpticalBoundsRuntimeInstanceOffset);
-            if(instanceIndex >= push.instanceCount){
+            const u32 instanceIndex = runtimeInputs.loadU32(inputOffset + s_ShaderOpticalBoundsRuntimeInstanceOffset);
+            if(instanceIndex >= instanceCount){
                 invalid = 1u;
                 continue;
             }
             const u32 flagOffset = s_ShaderRtOpticalSceneHeaderBytes + instanceIndex * s_ShaderRtOpticalInstanceBytes + s_ShaderRtOpticalInstanceFlagsOffset;
-            u32 flags = source.Load(flagOffset) & ~s_ShaderRtOpticalInstanceFlagBoundsValid;
+            u32 flags = sourceScene.loadU32(flagOffset) & ~s_ShaderRtOpticalInstanceFlagBoundsValid;
             VectorSingle boundsMin = VectorSingle(0.0f);
             VectorSingle boundsMax = VectorSingle(0.0f);
-            const b8 valid = (flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u && this.transformRuntimeBounds(push.runtimeInputsSlot, inputOffset, boundsMin, boundsMax);
+            const b8 valid = (flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u && this.transformRuntimeBounds(runtimeInputs, inputOffset, boundsMin, boundsMax);
             if(valid){
                 minimum = Min(minimum, boundsMin);
                 maximum = Max(maximum, boundsMax);
@@ -266,7 +267,7 @@ class OpticalBoundsFinalizePipeline{
             else{
                 invalid = 1u;
             }
-            destination.Store(flagOffset, flags);
+            outputScene.storeU32(flagOffset, flags);
         }
         s_OpticalMinimum[lane] = minimum.xyz;
         s_OpticalMaximum[lane] = maximum.xyz;
@@ -296,13 +297,13 @@ class OpticalBoundsFinalizePipeline{
                 finalMin = s_OpticalMinimum[0u];
                 finalMax = s_OpticalMaximum[0u];
             }
-            u32 flags = source.Load(s_ShaderRtOpticalSceneFlagsOffset) & ~s_ShaderRtOpticalSceneFlagBoundsValid;
+            u32 flags = sourceScene.loadU32(s_ShaderRtOpticalSceneFlagsOffset) & ~s_ShaderRtOpticalSceneFlagBoundsValid;
             if(complete)
                 flags |= s_ShaderRtOpticalSceneFlagBoundsValid;
             const u32x3u finalMinBits = AsUInt(finalMin);
             const u32x3u finalMaxBits = AsUInt(finalMax);
-            destination.Store4(s_ShaderRtOpticalSceneBoundsMinOffset, u32x4(finalMinBits.x, finalMinBits.y, finalMinBits.z, transparentCount));
-            destination.Store4(s_ShaderRtOpticalSceneBoundsMaxOffset, u32x4(finalMaxBits.x, finalMaxBits.y, finalMaxBits.z, flags));
+            outputScene.storeU32x4(s_ShaderRtOpticalSceneBoundsMinOffset, u32x4(finalMinBits.x, finalMinBits.y, finalMinBits.z, transparentCount));
+            outputScene.storeU32x4(s_ShaderRtOpticalSceneBoundsMaxOffset, u32x4(finalMaxBits.x, finalMaxBits.y, finalMaxBits.z, flags));
         }
     }
 }

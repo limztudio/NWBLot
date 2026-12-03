@@ -66,25 +66,6 @@ class CausticResolvePushConstants{
     public u32 activityOutputSlot = 0xffffffffu;
 }
 
-[align(4)]
-class CausticGeometryDownsamplePushConstants{
-    public u32 width = 0u;
-    public u32 height = 0u;
-    public u32 halfWidth = 0u;
-    public u32 halfHeight = 0u;
-    public u32 worldPositionSlot = 0u;
-    public u32 depthSlot = 0u;
-    public u32 outputStorageSlot = 0u;
-}
-
-[align(4)]
-class CausticAccumulatorDecayPushConstants{
-    public u32 width = 0u;
-    public u32 height = 0u;
-    public f32 decayFactor = 0.0f;
-    public u32 accumulatorStorageSlot = 0u;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

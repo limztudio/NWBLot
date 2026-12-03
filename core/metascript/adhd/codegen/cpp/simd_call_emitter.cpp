@@ -3,6 +3,7 @@
 
 
 #include "simd_call_emitter.h"
+#include "builtin_call_emitter.h"
 #include "simd_constructor_emitter.h"
 #include "simd_optimization_analysis.h"
 
@@ -93,6 +94,8 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
             out.push_back(')');
         };
 
+        if(m_emitter.m_inGpuCpuWaveCoroutine && BuiltinTypeSemantics::IsGpuWaveSyncBuiltinName(callee))
+            return BuiltinCallEmitter(m_emitter).tryEmit(out, expr);
         if(m_emitter.tryEmitSimdRegisterCall(out, callee, expr))
             return true;
         if(callee == "AsFloat" && expr.arguments.size() == 1u && expr.arguments[0] && expr.arguments[0]->resolvedSimdType == simdType){

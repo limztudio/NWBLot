@@ -3,7 +3,6 @@
 
 
 #include "bvh_triangle_input.adhd"
-#include "bvh_heap_resources.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -14,28 +13,32 @@ class BvhMortonPipeline{
     [numthreads(s_ShaderBvhBuildGroupSize, 1, 1)]
     public void compute(
         [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        in BvhBuildPushConstants push
+        in GpuRawBuffer positions,
+        in GpuRawBuffer indices,
+        out GpuBuffer<u32> keys,
+        out GpuBuffer<u32> payloads,
+        in u32 primitiveCount,
+        in f32x3u aabbMin,
+        in f32x3u aabbMax
     ){
         const u32 triangle = dispatchThreadID.x;
-        if(triangle >= push.primitiveCount)
+        if(triangle >= primitiveCount)
             return;
 
         VectorSingle p0 = VectorSingle(0.0f);
         VectorSingle p1 = VectorSingle(0.0f);
         VectorSingle p2 = VectorSingle(0.0f);
-        NwbBvhLoadTrianglePositions(triangle, push.triangleIndexHeapSlot, push.positionHeapSlot, p0, p1, p2);
+        NwbBvhLoadTrianglePositions(triangle, indices, positions, p0, p1, p2);
 
         const VectorSingle centroid = (p0 + p1 + p2) * (1.0f / 3.0f);
-        const VectorSingle boundsMin = VectorSingle(push.aabbMin, 0.0f);
-        const VectorSingle boundsMax = VectorSingle(push.aabbMax, 0.0f);
+        const VectorSingle boundsMin = VectorSingle(aabbMin, 0.0f);
+        const VectorSingle boundsMax = VectorSingle(aabbMax, 0.0f);
         const VectorSingle minExtent = VectorSingle(s_BvhMortonBoundsExtentMin, s_BvhMortonBoundsExtentMin, s_BvhMortonBoundsExtentMin, 1.0f);
         const VectorSingle boundsExtent = Max(boundsMax - boundsMin, minExtent);
         const VectorSingle normalized = VectorSingle(((centroid - boundsMin) / boundsExtent).xyz, 0.0f);
 
-        RWStructuredBuffer<u32, Std430DataLayout> keysBuffer = g_NwbHeapBvhWritableUintBuffers[push.keysHeapSlot];
-        RWStructuredBuffer<u32, Std430DataLayout> payloadBuffer = g_NwbHeapBvhWritableUintBuffers[push.payloadHeapSlot];
-        keysBuffer[triangle] = NwbBvhMorton3D(normalized);
-        payloadBuffer[triangle] = triangle;
+        keys[triangle] = NwbBvhMorton3D(normalized);
+        payloads[triangle] = triangle;
     }
 }
 

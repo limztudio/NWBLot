@@ -442,20 +442,29 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_CausticSwGroupSize, 1, 1), shader_define("NWB_RT_CSG_ENABLED", "0", "1")]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
-    const u32 photonIndex = dispatchThreadID.x;
-    NwbCausticPhoton photon;
-    if(!NwbCausticEmitPhoton(photonIndex, photon))
-        return;
+[gpu_pipeline, shader_name("impl/ecs_render/caustic/gpu/caustic_photon_sw_cs"), shader_define("NWB_RT_CSG_ENABLED", "0", "1")]
+class CausticPhotonSwPipeline{
+    [numthreads(s_CausticSwGroupSize, 1, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+        const u32 photonIndex = dispatchThreadID.x;
+        NwbCausticPhoton photon;
+        if(!NwbCausticEmitPhoton(photonIndex, photon))
+            return;
 
-    const NwbCausticSwTraceBackend backend = NwbCausticSwTraceBackend();
-    const NwbCausticSplat splat = NwbCausticTracePhoton<NwbCausticSwTraceBackend>(backend, photon);
-    if(!splat.valid)
-        return;
+        const NwbCausticSwTraceBackend backend = NwbCausticSwTraceBackend();
+        const NwbCausticSplat splat = NwbCausticTracePhoton<NwbCausticSwTraceBackend>(backend, photon);
+        if(!splat.valid)
+            return;
 
-    NwbCausticSplatPhoton(VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux));
+        NwbCausticSplatPhoton(VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux));
+    }
 }
+
+#if NWB_RT_CSG_ENABLED
+#undef NWB_CSG_RAY_SW_STACK_SIZE
+#undef NWB_CSG_RAY_HARDWARE
+#endif
+#undef NWB_CAUSTIC_PHOTON_TRANSPORT
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

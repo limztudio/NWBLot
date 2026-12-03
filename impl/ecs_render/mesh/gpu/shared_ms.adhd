@@ -35,24 +35,30 @@ class NwbSharedMeshVertexBuilder : INwbMeshVertexBuilder{
     }
 }
 
+[gpu_pipeline, shader_name("impl/ecs_render/mesh/gpu/shared_ms")]
+class SharedMeshPipeline{
 #if NWB_MESH_SHADER_EMULATION_COMPUTE
-[shader("compute"), numthreads(s_MeshShaderGroupSizeX, 1, 1)]
-void main([semantic("SV_GroupThreadID")] in u32x3u groupThreadID, [semantic("SV_GroupID")] in u32x3u groupID){
-    const NwbSharedMeshVertexBuilder builder = NwbSharedMeshVertexBuilder();
-    NwbMeshEntrypointCompute<NwbSharedMeshVertexBuilder>(builder, groupThreadID, groupID);
-}
+    [numthreads(s_MeshShaderGroupSizeX, 1, 1)]
+    public void compute([semantic("SV_GroupThreadID")] in u32x3u groupThreadID, [semantic("SV_GroupID")] in u32x3u groupID){
+        const NwbSharedMeshVertexBuilder builder = NwbSharedMeshVertexBuilder();
+        NwbMeshEntrypointCompute<NwbSharedMeshVertexBuilder>(builder, groupThreadID, groupID);
+    }
 #else
-[shader("mesh"), numthreads(s_MeshShaderGroupSizeX, 1, 1), outputtopology("triangle")]
-void main(
-    [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
-    [semantic("SV_GroupID")] in u32x3u groupID,
-    out OutputVertices<NwbMeshRasterVertex, s_MeshMaxMeshletVertices> vertices,
-    out OutputIndices<u32x3u, s_MeshMaxMeshletTriangles> triangles
-){
-    const NwbSharedMeshVertexBuilder builder = NwbSharedMeshVertexBuilder();
-    NwbMeshEntrypointMesh<NwbSharedMeshVertexBuilder>(builder, groupThreadID, groupID, vertices, triangles);
-}
+    [numthreads(s_MeshShaderGroupSizeX, 1, 1), outputtopology("triangle")]
+    public void mesh(
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        [semantic("SV_GroupID")] in u32x3u groupID,
+        out OutputVertices<NwbMeshRasterVertex, s_MeshMaxMeshletVertices> vertices,
+        out OutputIndices<u32x3u, s_MeshMaxMeshletTriangles> triangles
+    ){
+        const NwbSharedMeshVertexBuilder builder = NwbSharedMeshVertexBuilder();
+        NwbMeshEntrypointMesh<NwbSharedMeshVertexBuilder>(builder, groupThreadID, groupID, vertices, triangles);
+    }
 #endif
+}
+
+#undef NWB_MESH_EMULATION_INDEXED_OUTPUT
+#undef NWB_CSG_ENABLED
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

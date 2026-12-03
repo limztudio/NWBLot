@@ -581,83 +581,93 @@ class NwbCausticHwTraceBackend : INwbCausticTraceBackend{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_ShaderCausticHwGroupSize, 1, 1), shader_define("NWB_CAUSTIC_HW_MODE", "0", "1", "2"), shader_define("NWB_RT_CSG_ENABLED", "0", "1")]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID){
+[gpu_pipeline, shader_name("impl/ecs_render/caustic/gpu/caustic_photon_hw_cs"), shader_define("NWB_CAUSTIC_HW_MODE", "0", "1", "2"), shader_define("NWB_RT_CSG_ENABLED", "0", "1")]
+class CausticPhotonHwPipeline{
+    [numthreads(s_ShaderCausticHwGroupSize, 1, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID){
 #if NWB_CAUSTIC_HW_FAST
-    const u32 photonIndex = dispatchThreadID.x;
-    b8 defer = false;
-    NwbCausticPhoton photon;
-    if(NwbCausticEmitPhoton(photonIndex, photon)){
-        NwbCausticFastSplat splat;
-        NwbCausticFastTracePhoton(photon, splat, defer);
-        if(!defer && splat.valid)
-            NwbCausticSplatPhoton(VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux));
-    }
+        const u32 photonIndex = dispatchThreadID.x;
+        b8 defer = false;
+        NwbCausticPhoton photon;
+        if(NwbCausticEmitPhoton(photonIndex, photon)){
+            NwbCausticFastSplat splat;
+            NwbCausticFastTracePhoton(photon, splat, defer);
+            if(!defer && splat.valid)
+                NwbCausticSplatPhoton(VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux));
+        }
 
-    if(groupThreadID.x == 0u){
-        g_NwbCausticDeferMaskLow = 0u;
-        g_NwbCausticDeferMaskHigh = 0u;
-        g_NwbCausticDeferBaseIndex = 0u;
-    }
-    GroupMemoryBarrierWithGroupSync();
-    if(defer){
-        const u32 laneBit = 1u << (groupThreadID.x & 31u);
-        u32 previousMask = 0u;
-        if(groupThreadID.x < 32u)
-            InterlockedOr(g_NwbCausticDeferMaskLow, laneBit, previousMask);
-        else
-            InterlockedOr(g_NwbCausticDeferMaskHigh, laneBit, previousMask);
-    }
-    GroupMemoryBarrierWithGroupSync();
-    if(groupThreadID.x == 0u){
-        const u32 totalDeferred = CountSetBits(g_NwbCausticDeferMaskLow) + CountSetBits(g_NwbCausticDeferMaskHigh);
-        if(totalDeferred != 0u){
-            RWByteAddressBuffer deferredArgs = g_NwbHeapStorageBuffers[g_NwbCausticPushConstants.deferredArgsSlot];
-            u32 baseIndex = 0u;
-            deferredArgs.InterlockedAdd(12u, totalDeferred, baseIndex);
-            g_NwbCausticDeferBaseIndex = baseIndex;
-            const u32 endCount = Min(baseIndex + totalDeferred, g_NwbCausticPushConstants.deferredCapacity);
-            const u32 groups = (endCount + s_ShaderCausticHwGroupSize - 1u) / s_ShaderCausticHwGroupSize;
-            u32 ignored = 0u;
-            deferredArgs.InterlockedMax(0u, groups, ignored);
+        if(groupThreadID.x == 0u){
+            g_NwbCausticDeferMaskLow = 0u;
+            g_NwbCausticDeferMaskHigh = 0u;
+            g_NwbCausticDeferBaseIndex = 0u;
         }
-    }
-    GroupMemoryBarrierWithGroupSync();
-    if(defer){
-        const u32 laneBit = 1u << (groupThreadID.x & 31u);
-        const u32 belowMask = laneBit - 1u;
-        u32 localOffset = 0u;
-        if(groupThreadID.x < 32u)
-            localOffset = CountSetBits(g_NwbCausticDeferMaskLow & belowMask);
-        else
-            localOffset = CountSetBits(g_NwbCausticDeferMaskLow) + CountSetBits(g_NwbCausticDeferMaskHigh & belowMask);
-        const u32 dstIndex = g_NwbCausticDeferBaseIndex + localOffset;
-        if(dstIndex < g_NwbCausticPushConstants.deferredCapacity){
-            RWByteAddressBuffer deferredQueue = g_NwbHeapStorageBuffers[g_NwbCausticPushConstants.deferredQueueSlot];
-            deferredQueue.Store(dstIndex * 4u, photonIndex);
+        GroupMemoryBarrierWithGroupSync();
+        if(defer){
+            const u32 laneBit = 1u << (groupThreadID.x & 31u);
+            u32 previousMask = 0u;
+            if(groupThreadID.x < 32u)
+                InterlockedOr(g_NwbCausticDeferMaskLow, laneBit, previousMask);
+            else
+                InterlockedOr(g_NwbCausticDeferMaskHigh, laneBit, previousMask);
         }
-    }
+        GroupMemoryBarrierWithGroupSync();
+        if(groupThreadID.x == 0u){
+            const u32 totalDeferred = CountSetBits(g_NwbCausticDeferMaskLow) + CountSetBits(g_NwbCausticDeferMaskHigh);
+            if(totalDeferred != 0u){
+                RWByteAddressBuffer deferredArgs = g_NwbHeapStorageBuffers[g_NwbCausticPushConstants.deferredArgsSlot];
+                u32 baseIndex = 0u;
+                deferredArgs.InterlockedAdd(12u, totalDeferred, baseIndex);
+                g_NwbCausticDeferBaseIndex = baseIndex;
+                const u32 endCount = Min(baseIndex + totalDeferred, g_NwbCausticPushConstants.deferredCapacity);
+                const u32 groups = (endCount + s_ShaderCausticHwGroupSize - 1u) / s_ShaderCausticHwGroupSize;
+                u32 ignored = 0u;
+                deferredArgs.InterlockedMax(0u, groups, ignored);
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if(defer){
+            const u32 laneBit = 1u << (groupThreadID.x & 31u);
+            const u32 belowMask = laneBit - 1u;
+            u32 localOffset = 0u;
+            if(groupThreadID.x < 32u)
+                localOffset = CountSetBits(g_NwbCausticDeferMaskLow & belowMask);
+            else
+                localOffset = CountSetBits(g_NwbCausticDeferMaskLow) + CountSetBits(g_NwbCausticDeferMaskHigh & belowMask);
+            const u32 dstIndex = g_NwbCausticDeferBaseIndex + localOffset;
+            if(dstIndex < g_NwbCausticPushConstants.deferredCapacity){
+                RWByteAddressBuffer deferredQueue = g_NwbHeapStorageBuffers[g_NwbCausticPushConstants.deferredQueueSlot];
+                deferredQueue.Store(dstIndex * 4u, photonIndex);
+            }
+        }
 #else
 #if NWB_CAUSTIC_HW_DEFERRED
-    const u32 deferredCount = Min(NwbHeapRawBufferUniform(g_NwbCausticPushConstants.deferredArgsSlot).Load(12u), g_NwbCausticPushConstants.deferredCapacity);
-    if(dispatchThreadID.x >= deferredCount)
-        return;
-    const u32 photonIndex = NwbHeapRawBufferUniform(g_NwbCausticPushConstants.deferredQueueSlot).Load(dispatchThreadID.x * 4u);
+        const u32 deferredCount = Min(NwbHeapRawBufferUniform(g_NwbCausticPushConstants.deferredArgsSlot).Load(12u), g_NwbCausticPushConstants.deferredCapacity);
+        if(dispatchThreadID.x >= deferredCount)
+            return;
+        const u32 photonIndex = NwbHeapRawBufferUniform(g_NwbCausticPushConstants.deferredQueueSlot).Load(dispatchThreadID.x * 4u);
 #else
-    const u32 photonIndex = dispatchThreadID.x;
+        const u32 photonIndex = dispatchThreadID.x;
 #endif
-    NwbCausticPhoton photon;
-    if(!NwbCausticEmitPhoton(photonIndex, photon))
-        return;
+        NwbCausticPhoton photon;
+        if(!NwbCausticEmitPhoton(photonIndex, photon))
+            return;
 
-    const NwbCausticHwTraceBackend backend = NwbCausticHwTraceBackend();
-    const NwbCausticSplat splat = NwbCausticTracePhoton<NwbCausticHwTraceBackend>(backend, photon);
-    if(!splat.valid)
-        return;
+        const NwbCausticHwTraceBackend backend = NwbCausticHwTraceBackend();
+        const NwbCausticSplat splat = NwbCausticTracePhoton<NwbCausticHwTraceBackend>(backend, photon);
+        if(!splat.valid)
+            return;
 
-    NwbCausticSplatPhoton(VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux));
+        NwbCausticSplatPhoton(VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux));
 #endif
+    }
 }
+
+#undef NWB_CAUSTIC_HW_DEFERRED
+#undef NWB_CAUSTIC_HW_FAST
+#undef NWB_CAUSTIC_HW_MODE
+#undef NWB_RT_CSG_ENABLED
+#undef NWB_CSG_RAY_HARDWARE
+#undef NWB_CAUSTIC_PHOTON_TRANSPORT
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

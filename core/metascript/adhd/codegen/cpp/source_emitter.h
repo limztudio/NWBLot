@@ -75,6 +75,20 @@ public:
             DefRunCpuImpl,
         };
     };
+    struct CpuAtomicOp{
+        enum Enum : u8{
+            None,
+            Add,
+            And,
+            Or,
+            Xor,
+            Exchange,
+            Min,
+            Max,
+            CompareExchange,
+        };
+    };
+    [[nodiscard]] static CpuAtomicOp::Enum TryClassifyCpuAtomicOp(MStringView opName)noexcept;
     void emitGpuCpuHelperMethods(MString& out, const ClassDecl* ownerPipeline, const MVector<const MethodDecl*>& helpers)const;
     void emitParallelForIndexLambda(MString& out)const;
     void emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, CpuRunnerEmitKind::Enum kind, const ClassDecl* ownerPipeline = nullptr)const;
@@ -118,6 +132,18 @@ private:
     [[nodiscard]] b8 tryEmitScalarFloatCall(MString& out, const Expr& expr)const;
     [[nodiscard]] b8 tryEmitSimdRegisterCall(MString& out, MStringView callee, const Expr& expr)const;
     [[nodiscard]] b8 tryEmitFusedSimdLogicChain(MString& out, const Expr& expr, b8 omitOuterBinaryParens)const;
+    void emitHoistedGroupSharedVarDecl(MString& out, const Stmt& stmt, MStringView remappedName, u32 indent)const;
+    static void EmitCpuAtomicBody(
+        MString& out,
+        CpuAtomicOp::Enum op,
+        MStringView destVar,
+        MStringView elemType,
+        MStringView valExpr,
+        MStringView cmpExpr,
+        MStringView parallelCond,
+        b8 isConstexprParallel,
+        MStringView prevOutVar
+    );
 
     static constexpr u8 s_SuppressDirectSimdReg = 1u << 6u;
 
@@ -139,11 +165,15 @@ private:
     mutable Span<const FieldDecl* const> m_activeOrderedFields{};
     mutable b8 m_inFieldInitializer = false;
     mutable b8 m_inGpuCpuRunner = false;
+    mutable b8 m_inGpuCpuCoroutine = false;
+    mutable b8 m_inGpuCpuWaveCoroutine = false;
+    mutable u32 m_gpuCpuWaveSiteCounter = 0u;
     mutable b8 m_allowsCppUnwind = false;
     mutable b8 m_inConditionalNoexcept = false;
     mutable b8 m_emittingScalarSimd = false;
     mutable const MVector<const MethodDecl*>* m_cpuRunnerHelpers = nullptr;
     mutable const ClassDecl* m_cpuRunnerPipeline = nullptr;
+    mutable const HashMap<MStringView, MString, MetaArena, MStringViewHash>* m_cpuRunnerGroupSharedRemap = nullptr;
     mutable const MStringMap<MString>* m_noexceptLocalSubstitutions = nullptr;
     mutable const HashMap<const Expr*, MString, MetaArena>* m_noexceptSubexprSubstitutions = nullptr;
     struct CpuRunnerEmitScope;

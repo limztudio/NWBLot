@@ -5,7 +5,6 @@
 #include "binding_slots.adhd"
 #include "constants.adhd"
 #include "bvh_common.adhd"
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -13,21 +12,19 @@
 
 void NwbBvhLoadTrianglePositions(
     in u32 triangle,
-    in u32 triangleIndexHeapSlot,
-    in u32 positionHeapSlot,
+    in GpuRawBuffer indices,
+    in GpuRawBuffer positions,
     mut VectorSingle outP0,
     mut VectorSingle outP1,
     mut VectorSingle outP2
 ){
     const u32 indexBase = triangle * s_RaytraceTriangleCornerCount;
-    const ByteAddressBuffer indexBuffer = NwbHeapRawBuffer(triangleIndexHeapSlot);
-    const ByteAddressBuffer positionBuffer = NwbHeapRawBuffer(positionHeapSlot);
-    const u32 i0 = indexBuffer.Load(indexBase * s_RaytraceIndexStrideBytes);
-    const u32 i1 = indexBuffer.Load((indexBase + 1u) * s_RaytraceIndexStrideBytes);
-    const u32 i2 = indexBuffer.Load((indexBase + 2u) * s_RaytraceIndexStrideBytes);
-    outP0 = VectorSingle(AsFloat(positionBuffer.Load3(i0 * s_RaytracePositionStrideBytes)), 0.0f);
-    outP1 = VectorSingle(AsFloat(positionBuffer.Load3(i1 * s_RaytracePositionStrideBytes)), 0.0f);
-    outP2 = VectorSingle(AsFloat(positionBuffer.Load3(i2 * s_RaytracePositionStrideBytes)), 0.0f);
+    const u32 i0 = indices.loadU32(indexBase * s_RaytraceIndexStrideBytes);
+    const u32 i1 = indices.loadU32((indexBase + 1u) * s_RaytraceIndexStrideBytes);
+    const u32 i2 = indices.loadU32((indexBase + 2u) * s_RaytraceIndexStrideBytes);
+    outP0 = VectorSingle(AsFloat(positions.loadU32x3(i0 * s_RaytracePositionStrideBytes)), 0.0f);
+    outP1 = VectorSingle(AsFloat(positions.loadU32x3(i1 * s_RaytracePositionStrideBytes)), 0.0f);
+    outP2 = VectorSingle(AsFloat(positions.loadU32x3(i2 * s_RaytracePositionStrideBytes)), 0.0f);
 }
 
 

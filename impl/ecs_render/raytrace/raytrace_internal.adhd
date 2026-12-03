@@ -2,6 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+#include <impl/ecs_render/bvh/gpu/bvh_bitonic_sort_cs.adhd>
+#include <impl/ecs_render/bvh/gpu/bvh_fit_cs.adhd>
+#include <impl/ecs_render/bvh/gpu/bvh_morton_cs.adhd>
+#include <impl/ecs_render/bvh/gpu/bvh_topology_cs.adhd>
 #include <impl/ecs_render/shader/shader_system.adhd>
 #include <impl/ecs_render/raytrace/ray_trace_material_resources.adhd>
 #include <impl/ecs_render/raytrace/prepared_builds.adhd>
@@ -17,11 +22,18 @@
 class SoftwareBvhBuilder : NoCopy{
     private mut GraphicsRuntime m_graphics;
     private mut RendererShaderSystem m_shaderSystem;
+    private mut GpuKernelPipelineCache m_kernelPipelineCache;
     private mut RtSceneBvhState m_state;
 
-    public SoftwareBvhBuilder(mut GraphicsRuntime graphics, mut RendererShaderSystem shaderSystem, mut RtSceneBvhState state){
+    public SoftwareBvhBuilder(
+        mut GraphicsRuntime graphics,
+        mut RendererShaderSystem shaderSystem,
+        mut GpuKernelPipelineCache kernelPipelineCache,
+        mut RtSceneBvhState state
+    ){
         this.m_graphics = graphics;
         this.m_shaderSystem = shaderSystem;
+        this.m_kernelPipelineCache = kernelPipelineCache;
         this.m_state = state;
     }
 
@@ -90,6 +102,7 @@ u32 ComputeMeshTrianglePrimitiveCount(in u32 primitiveIndexCount){
 }
 
 b8 MeshSwBvhResourcesReady(
+    in GpuKernelPipelineCache kernelPipelineCache,
     in RtSceneBvhState state,
     in BufferHandle nodeBuffer,
     in BufferHandle parentBuffer,
@@ -101,14 +114,14 @@ b8 MeshSwBvhResourcesReady(
         && parentBuffer.valid()
         && IsDescriptorClass(nodeHeapHandle, GpuDescriptorClass::StorageBuffer)
         && IsDescriptorClass(parentHeapHandle, GpuDescriptorClass::StorageBuffer)
-        && state.m_bvhSortPipeline
+        && kernelPipelineCache.findPipeline(GpuShaderId(BvhBitonicSortPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
         && state.m_bvhSortKeysBuffer
         && state.m_bvhSortPayloadBuffer
         && IsDescriptorClass(state.m_bvhSortKeysHeapHandle, GpuDescriptorClass::StorageBuffer)
         && IsDescriptorClass(state.m_bvhSortPayloadHeapHandle, GpuDescriptorClass::StorageBuffer)
-        && state.m_bvhMortonPipeline
-        && state.m_bvhTopologyPipeline
-        && state.m_bvhFitPipeline
+        && kernelPipelineCache.findPipeline(GpuShaderId(BvhMortonPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(BvhTopologyPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(BvhFitPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
         && state.m_bvhVisitCounterBuffer
         && IsDescriptorClass(state.m_bvhVisitCounterHeapHandle, GpuDescriptorClass::StorageBuffer)
     ;

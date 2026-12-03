@@ -534,6 +534,14 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
                     reportError(errors, p.span, "'[row_major]' requires a matrix type");
                     ok = false;
                 }
+                if(p.isGloballyCoherent){
+                    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(paramBase);
+                    const b8 isWritableBuf = (hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Span || hk == GpuHandleKind::RWRawBuffer);
+                    if(!isWritableBuf || (p.mode != ParamPassingMode::Mut && p.mode != ParamPassingMode::Out)){
+                        reportError(errors, p.span, "'[globallycoherent]' on a parameter requires a 'mut' or 'out' writable GPU buffer handle ('GpuBuffer<T>', 'GpuSpan<T>', or 'GpuRWRawBuffer')");
+                        ok = false;
+                    }
+                }
             }
         }
         if(!method.hasBody && !method.isExtern && !p.name.empty()){
@@ -1140,13 +1148,17 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
         }
         if(m->isImported || m->isExtern || classDecl.isExtern)
             continue;
-        const b8 prevRecordHeaders = m_recordGlobalHeaders;
-        m_recordGlobalHeaders = true;
-        if(!m_parallelValidator.validateMethod(*m, errors))
-            ok = false;
-        if(!checkMethodBody(&classDecl, *m, errors))
-            ok = false;
-        m_recordGlobalHeaders = prevRecordHeaders;
+        const b8 deferMethodBody = (m_cookTimeDeferMode == CookTimeDeferMode::StandaloneShaderAll)
+            || (m_cookTimeDeferMode == CookTimeDeferMode::GpuEntrypointsOnly && classDecl.isGpuPipeline);
+        if(!deferMethodBody){
+            const b8 prevRecordHeaders = m_recordGlobalHeaders;
+            m_recordGlobalHeaders = true;
+            if(!m_parallelValidator.validateMethod(*m, errors))
+                ok = false;
+            if(!checkMethodBody(&classDecl, *m, errors))
+                ok = false;
+            m_recordGlobalHeaders = prevRecordHeaders;
+        }
     }
 
     if(classDecl.isGpuPipeline){

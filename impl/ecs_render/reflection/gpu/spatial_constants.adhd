@@ -3,7 +3,6 @@
 
 
 const u32 s_ShaderReflectionSpatialGroupSize = 8u;
-const u32 s_ShaderReflectionSpatialPushConstantBytes = 28u;
 const u32 s_ShaderReflectionSpatialMaxRadius = 3u;
 
 

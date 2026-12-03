@@ -6,6 +6,7 @@
 #include <impl/assets_graphics/csg_shader_variants.adhd>
 #include <impl/assets_graphics/shader_cook_plan.adhd>
 #include <impl/assets_material/cook_shader_metadata_and_asset_emit.adhd>
+#include <impl/assets_shader/adhd_shader_bridge.adhd>
 #include <impl/assets_shader/dependency_checksum.adhd>
 #include <impl/assets_shader/source_dependencies.adhd>
 #include <impl/assets_shader/slang_compiler.adhd>
@@ -403,6 +404,37 @@ Expected<PreparedShaderPlan> PrepareShaderEntriesForCook(
                 PreparedShaderEntry shadow = target;
                 shadow.entry.archiveStage = s_MeshComputeArchiveStageText;
                 shadow.entry.stage = ArchiveStageTextFromShaderType(ShaderType::ComputeStage);
+                Array<ShaderMacroDefinition, 1u> shadowDefines;
+                shadowDefines[0u].name = s_MeshComputeImplicitDefineText;
+                shadowDefines[0u].value = s_EnabledImplicitDefineValue;
+                Vector<AdhdExtractedShaderEntry> shadowExtracted;
+                String shadowExtractErr;
+                if(!ExtractAdhdShaderMetadataWithDefines(target.sourcePath, paths.repoRoot, Span<ShaderMacroDefinition>(shadowDefines), shadowExtracted, shadowExtractErr)){
+                    error("GraphicsCook: failed to extract mesh-compute shadow metadata for '{}': {}", target.entry.name, shadowExtractErr);
+                    return MakeUnexpected(Failure());
+                }
+                const StringView computeStageText = ArchiveStageTextFromShaderType(ShaderType::ComputeStage);
+                String computeShadowName;
+                if(StringView(target.entry.name).ends_with("/mesh")){
+                    const StringView baseName = StringView(target.entry.name).substr(0u, target.entry.name.size() - 5u);
+                    computeShadowName.reserve(baseName.size() + 8u);
+                    computeShadowName.append(baseName);
+                    computeShadowName.append("/compute");
+                }
+                b8 foundComputeShadow = false;
+                for(in AdhdExtractedShaderEntry extractedEntry : shadowExtracted){
+                    const b8 nameMatches = extractedEntry.name == target.entry.name
+                        || (!computeShadowName.empty() && extractedEntry.name == computeShadowName);
+                    if(nameMatches && StringView(extractedEntry.archiveStage) == computeStageText){
+                        shadow.entry.entryPoint.assign(StringView(extractedEntry.entryPoint));
+                        foundComputeShadow = true;
+                        break;
+                    }
+                }
+                if(!foundComputeShadow){
+                    error("GraphicsCook: failed to locate compute shadow entry point for '{}'", target.entry.name);
+                    return MakeUnexpected(Failure());
+                }
                 if(!SetShaderImplicitDefine(s_MeshComputeImplicitDefineText, s_EnabledImplicitDefineValue, shadow.entry)){
                     error("GraphicsCook: failed to build mesh-compute shadow entry for '{}'", target.entry.name);
                     return MakeUnexpected(Failure());

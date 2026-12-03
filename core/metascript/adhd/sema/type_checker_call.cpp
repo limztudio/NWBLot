@@ -818,7 +818,7 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
         if(!arg || !kpType)
             return true;
         b8 paramOk = true;
-        const b8 paramNeedsMut = (kpMode == ParamPassingMode::Mut);
+        const b8 paramNeedsMut = (kpMode == ParamPassingMode::Mut || kpMode == ParamPassingMode::Out);
         if(paramNeedsMut)
             arg->isMutArg = true;
         if(!checkExpr(ownerClass, scope, paramNeedsMut, method, *arg, errors))
@@ -856,9 +856,30 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
                 return expectedElem != nullptr && TypeComparator(m_symbols).areEquivalentIgnoringRefMode(actualType, expectedElem);
             }
             if(expHk == GpuHandleKind::RawBuffer || expHk == GpuHandleKind::RWRawBuffer){
+                const TypeRef* actUnwrapped = m_symbols.unwrapTypeAlias(actualType);
+                const MStringView actBase = actUnwrapped ? m_symbols.resolveBaseTypeName(actUnwrapped->name) : MStringView{};
+                if(BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(actBase)
+                    || BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(actBase))
+                    return true;
                 const TypeRef* actualElem = extractCpuBufferElemType(actualType);
                 const MStringView elemBase = actualElem ? m_symbols.resolveBaseTypeName(actualElem->name) : MStringView{};
                 return actualElem != nullptr && elemBase == "u8";
+            }
+            if(BuiltinTypeSemantics::IsGpuHandleCpuTextureCompatible(expHk)
+                && expUnwrapped && expUnwrapped->templateArgs.size() == 1u && expUnwrapped->templateArgs[0].type){
+                const TypeRef* actUnwrapped = m_symbols.unwrapTypeAlias(actualType);
+                const MStringView actBase = actUnwrapped ? m_symbols.resolveBaseTypeName(actUnwrapped->name) : MStringView{};
+                if(!BuiltinTypeSemantics::MatchesGpuCpuTextureType(expHk, actBase)
+                    || !actUnwrapped || actUnwrapped->templateArgs.size() != 1u || !actUnwrapped->templateArgs[0].type)
+                    return false;
+                const TypeRef* expectedElem = m_symbols.unwrapTypeAlias(expUnwrapped->templateArgs[0].type);
+                const TypeRef* actualElem = m_symbols.unwrapTypeAlias(actUnwrapped->templateArgs[0].type);
+                return expectedElem != nullptr && actualElem != nullptr && TypeComparator(m_symbols).areEquivalentIgnoringRefMode(actualElem, expectedElem);
+            }
+            if(expHk == GpuHandleKind::Sampler || expHk == GpuHandleKind::SamplerComparison){
+                const TypeRef* actUnwrapped = m_symbols.unwrapTypeAlias(actualType);
+                const MStringView actBase = actUnwrapped ? m_symbols.resolveBaseTypeName(actUnwrapped->name) : MStringView{};
+                return BuiltinTypeSemantics::ClassifyGpuHandleType(actBase) == expHk;
             }
             if(expHk == GpuHandleKind::None && GpuPartitionAnalyzer::ContainsGpuHandleField(*expectedType, m_symbols, false)){
                 const ClassDecl* expCls = m_symbols.findClass(expBase);
@@ -882,10 +903,16 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
         const auto extractDualSpanElemType = [&](const TypeRef* typeRef) -> const TypeRef*{
             const TypeRef* unwrapped = typeRef ? m_symbols.unwrapTypeAlias(typeRef) : nullptr;
             const MStringView baseName = unwrapped ? m_symbols.resolveBaseTypeName(unwrapped->name) : MStringView{};
-            if(!BuiltinTypeSemantics::IsGpuDualSpanTypeName(baseName) || !unwrapped || unwrapped->templateArgs.size() != 1u || !unwrapped->templateArgs[0].type)
+            const b8 isDual = BuiltinTypeSemantics::IsGpuDualSpanTypeName(baseName)
+                || BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName);
+            if(!isDual || !unwrapped || unwrapped->templateArgs.size() != 1u || !unwrapped->templateArgs[0].type)
                 return nullptr;
             return m_symbols.unwrapTypeAlias(unwrapped->templateArgs[0].type);
         };
+        const TypeRef* argUnwrapped = argTypeRef ? m_symbols.unwrapTypeAlias(argTypeRef) : nullptr;
+        const MStringView argBaseResolved = argUnwrapped ? m_symbols.resolveBaseTypeName(argUnwrapped->name) : MStringView{};
+        const b8 isOwnedDualSpanArg = BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(argBaseResolved);
+        const b8 isOwnedDualRawArg = BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(argBaseResolved);
         const b8 matchesDualSpanForSpanParam = [&]() -> b8{
             if(kpHandleKind != GpuHandleKind::Span || !kpUnwrapped || kpUnwrapped->templateArgs.size() != 1u || !kpUnwrapped->templateArgs[0].type)
                 return false;
@@ -893,16 +920,52 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
             const TypeRef* expectedElem = m_symbols.unwrapTypeAlias(kpUnwrapped->templateArgs[0].type);
             return dualElem != nullptr && expectedElem != nullptr && TypeComparator(m_symbols).areEquivalentIgnoringRefMode(dualElem, expectedElem);
         }();
+        const b8 matchesDualRawForRawParam =
+            (kpHandleKind == GpuHandleKind::RawBuffer || kpHandleKind == GpuHandleKind::RWRawBuffer)
+            && (BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(argBaseResolved) || isOwnedDualRawArg);
+        const b8 canAutoStage = !isCpuRun && takesCmdArg && kpMode == ParamPassingMode::In && argTypeRef != nullptr;
+        const b8 matchesAutoStageSpanOrBuffer =
+            canAutoStage
+            && (kpHandleKind == GpuHandleKind::Span || kpHandleKind == GpuHandleKind::Buffer)
+            && kpUnwrapped && kpUnwrapped->templateArgs.size() == 1u && kpUnwrapped->templateArgs[0].type
+            && !matchesDualSpanForSpanParam
+            && !isOwnedDualSpanArg
+            && !BuiltinTypeSemantics::IsGpuDualSpanTypeName(argBaseResolved)
+            && matchesCpuFieldType(matchesCpuFieldType, kpType, argTypeRef, 0u);
+        const b8 matchesAutoStageRaw =
+            canAutoStage
+            && kpHandleKind == GpuHandleKind::RawBuffer
+            && !matchesDualRawForRawParam
+            && argBaseResolved != "GpuRawBuffer"
+            && argBaseResolved != "GpuRWRawBuffer"
+            && matchesCpuFieldType(matchesCpuFieldType, kpType, argTypeRef, 0u);
+        const b8 matchesAutoStageConstant =
+            canAutoStage
+            && kpHandleKind == GpuHandleKind::Constant
+            && kpUnwrapped && kpUnwrapped->templateArgs.size() == 1u && kpUnwrapped->templateArgs[0].type
+            && argBaseResolved != "GpuConstant"
+            && matchesCpuFieldType(matchesCpuFieldType, kpType, argTypeRef, 0u);
+
+        if((matchesDualSpanForSpanParam && isOwnedDualSpanArg) || (matchesDualRawForRawParam && isOwnedDualRawArg)){
+            if(paramNeedsMut && !isPotentiallyMutableLvalueExpr(ownerClass, method, *arg, scope)){
+                reportError(errors, arg->span, "cannot pass read-only 'GpuOwnedDualBuffer' or 'GpuOwnedDualRawBuffer' to mutable GPU parameter");
+                paramOk = false;
+            }
+        }
 
         if(isCpuRun && (kpHandleKind == GpuHandleKind::Span || kpHandleKind == GpuHandleKind::Buffer)
             && kpUnwrapped && kpUnwrapped->templateArgs.size() == 1u && kpUnwrapped->templateArgs[0].type){
             if(!matchesDualSpanForSpanParam && (!argTypeRef || !matchesCpuFieldType(matchesCpuFieldType, kpType, argTypeRef, 0u))){
-                reportError(errors, arg->span, "CPU buffer argument to 'GpuRunCpu'/'GpuRunCpuParallel' must be a 'Span<T>'/'Vector<T>'/'Array<T, N>' or 'GpuDualSpan<T>' matching the kernel buffer element type");
+                reportError(errors, arg->span, "CPU buffer argument to 'GpuRunCpu'/'GpuRunCpuParallel' must be a 'Span<T>'/'Vector<T>'/'Array<T, N>', 'GpuDualSpan<T>', or 'GpuOwnedDualBuffer<T>' matching the kernel buffer element type");
                 paramOk = false;
             }
         }
-        else if(matchesDualSpanForSpanParam){
-            // 'GpuDualSpan<T>' seamlessly adapts to 'GpuSpan<T>' on GPU calls and 'Span<T>' on CPU calls.
+        else if(matchesDualSpanForSpanParam
+            || matchesDualRawForRawParam
+            || matchesAutoStageSpanOrBuffer
+            || matchesAutoStageRaw
+            || matchesAutoStageConstant){
+            // Dual / owned dual buffers and read-only host containers/constants seamlessly adapt between CPU and GPU launches.
         }
         else if(isCpuRun && kpHandleKind == GpuHandleKind::Constant
             && kpUnwrapped && kpUnwrapped->templateArgs.size() == 1u && kpUnwrapped->templateArgs[0].type){
@@ -913,7 +976,19 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
         }
         else if(isCpuRun && (kpHandleKind == GpuHandleKind::RawBuffer || kpHandleKind == GpuHandleKind::RWRawBuffer)){
             if(!argTypeRef || !matchesCpuFieldType(matchesCpuFieldType, kpType, argTypeRef, 0u)){
-                reportError(errors, arg->span, "CPU buffer argument for 'GpuRawBuffer'/'GpuRWRawBuffer' must be a 'Span<u8>'/'Vector<u8>'/'Array<u8, N>'");
+                reportError(errors, arg->span, "CPU buffer argument for 'GpuRawBuffer'/'GpuRWRawBuffer' must be a 'Span<u8>'/'Vector<u8>'/'Array<u8, N>', 'GpuDualRawBuffer', or 'GpuOwnedDualRawBuffer'");
+                paramOk = false;
+            }
+        }
+        else if(isCpuRun && BuiltinTypeSemantics::IsGpuHandleCpuTextureCompatible(kpHandleKind)){
+            if(!argTypeRef || !matchesCpuFieldType(matchesCpuFieldType, kpType, argTypeRef, 0u)){
+                reportError(errors, arg->span, "CPU texture argument to 'GpuRunCpu'/'GpuRunCpuParallel' must be a matching 'GpuCpuTexture2D<T>', 'GpuCpuTexture3D<T>', or 'GpuCpuTexture2DArray<T>'");
+                paramOk = false;
+            }
+        }
+        else if(isCpuRun && (kpHandleKind == GpuHandleKind::Sampler || kpHandleKind == GpuHandleKind::SamplerComparison)){
+            if(!argTypeRef || !matchesCpuFieldType(matchesCpuFieldType, kpType, argTypeRef, 0u)){
+                reportError(errors, arg->span, "CPU sampler argument to 'GpuRunCpu'/'GpuRunCpuParallel' must be a matching 'GpuSampler' or 'GpuSamplerComparison'");
                 paramOk = false;
             }
         }
@@ -1068,7 +1143,7 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
 
     if(kernel){
         if(isCpuRun && !GpuPartitionAnalyzer::SupportsCpuKernelRun(*kernel, m_symbols)){
-            reportError(errors, targetIdent->span, "'[gpu_kernel]' uses shader-only intrinsics, '[groupshared]', barriers, or textures and cannot run on CPU");
+            reportError(errors, targetIdent->span, "'[gpu_kernel]' uses shader-only intrinsics or unsupported resource types and cannot run on CPU");
             ok = false;
         }
         const usize dimCount = kernel->gpuKernelDim;
@@ -1145,7 +1220,7 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
             ok = false;
         }
         else if(isCpuRun && !GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*pipeline, m_symbols)){
-            reportError(errors, targetIdent->span, "'[gpu_pipeline]' 'compute' stage uses shader-only intrinsics, '[groupshared]', barriers, or textures and cannot run on CPU");
+            reportError(errors, targetIdent->span, "'[gpu_pipeline]' 'compute' stage uses shader-only intrinsics or unsupported resource types and cannot run on CPU");
             ok = false;
         }
     }
@@ -1164,7 +1239,8 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
                 p.name,
                 p.span,
                 BuiltinTypeSemantics::ClassifyGpuHandleType(baseName),
-                p.isRowMajor
+                p.isRowMajor,
+                p.isGloballyCoherent
             });
         }
     }

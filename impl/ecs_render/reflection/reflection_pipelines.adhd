@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/reflection/frame_snapshot.adhd>
 #include <impl/ecs_render/shader/shader_system.adhd>
 
@@ -15,7 +16,7 @@ class RendererReflectionPipelines : NoCopy{
         this.m_shaders = shaders;
     }
 
-    public b8 prepare(in b8 prepareHardware, in b8 prepareCsgHardware, mut ReflectionFrameSnapshot resources);
+    public b8 prepare(in b8 prepareHardware, in b8 prepareCsgHardware, mut GpuKernelPipelineCache kernelPipelineCache, mut ReflectionFrameSnapshot resources);
     public void invalidate(mut ReflectionFrameSnapshot resources);
 
     public in ComputePipelineHandle plainHardwarePipeline()const{
@@ -53,7 +54,6 @@ class RendererReflectionPipelines : NoCopy{
     private mut GraphicsRuntime m_graphics;
     private mut RendererShaderSystem m_shaders;
     private BindingLayoutHandle m_bindingLayout;
-    private BindingLayoutHandle m_depthBindingLayout;
     private BindingLayoutHandle m_csgBindingLayout;
     private ShaderHandle m_classifyShader;
     private ShaderHandle m_buildArgsShader;
@@ -74,7 +74,6 @@ class RendererReflectionPipelines : NoCopy{
     private ComputePipelineHandle m_csgHardwarePipeline;
     private ComputePipelineHandle m_csgPlainHardwarePipeline;
     private ComputePipelineHandle m_csgUnspecifiedHardwarePipeline;
-    private ShaderHandle m_depthShader;
 }
 
 

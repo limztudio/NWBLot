@@ -801,7 +801,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
 
     if(!canReuseSceneBvh){
         RayTraceMaterialResources materials(this.m_graphics, this.m_rayTracingState.sceneBvh, this.m_rayTracingState.shadow);
-        SoftwareBvhBuilder builder(this.m_graphics, this.m_shaderSystem, this.m_rayTracingState.sceneBvh);
+        SoftwareBvhBuilder builder(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.sceneBvh);
         if(!builder.ensureSceneBvhBuffers(instanceCount, materials) || !HasPreparedSceneBvhBuffers(this.m_rayTracingState, instanceCount)){
             this.m_sceneGatherScratch.clearHandles();
             return false;

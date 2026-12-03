@@ -13,6 +13,9 @@ class ReflectionGraphInputs{
     public mut RendererRayTracingSystem raytracingSystem;
     public GpuGraphResourceId opaqueDepth;
     public GpuGraphResourceId opaqueColor;
+    public GpuGraphResourceId opaqueSpecular;
+    public GpuGraphResourceId meshView;
+    public GpuGraphResourceId deferredResources;
     public Span<GpuTaskResourceUse> surfaceReads;
     public Span<GpuTaskResourceUse> hardwareReads;
     public Span<GpuTaskResourceSetUse> hardwareSetReads;

@@ -9,21 +9,24 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_ShaderHwTransparentOverflowGroupSize, 1, 1)]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId){
-    const u32 index = dispatchThreadId.x;
-    RWStructuredBuffer<u32, Std430DataLayout> overflowArgs = NwbHwShadowOverflowArgsBuffer(g_NwbHardwareTransparentPush);
-    if(index >= overflowArgs[s_ShaderHwTransparentOverflowArgsCount])
-        return;
-    const u32x2u extent = NwbHwShadowTraceExtent(g_NwbHardwareTransparentPush);
-    RWStructuredBuffer<u32, Std430DataLayout> overflowList = NwbHwShadowOverflowListBuffer(g_NwbHardwareTransparentPush);
-    const u32 pixel = overflowList[index];
-    const u32x2u halfPixel = u32x2u(pixel % extent.x, pixel / extent.x);
-    VectorHalf visibility = VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
-    RayDesc ray;
-    if(NwbHwShadowBuildRay(g_NwbHardwareTransparentPush, halfPixel, ray))
-        visibility = NwbHwShadowEvaluateContinuation(ray);
-    NwbHwShadowStoreVisibility(g_NwbHardwareTransparentPush, halfPixel, visibility);
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/gpu/hardware_transparent_overflow_cs")]
+class HardwareTransparentOverflowPipeline{
+    [numthreads(s_ShaderHwTransparentOverflowGroupSize, 1, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId){
+        const u32 index = dispatchThreadId.x;
+        RWStructuredBuffer<u32, Std430DataLayout> overflowArgs = NwbHwShadowOverflowArgsBuffer(g_NwbHardwareTransparentPush);
+        if(index >= overflowArgs[s_ShaderHwTransparentOverflowArgsCount])
+            return;
+        const u32x2u extent = NwbHwShadowTraceExtent(g_NwbHardwareTransparentPush);
+        RWStructuredBuffer<u32, Std430DataLayout> overflowList = NwbHwShadowOverflowListBuffer(g_NwbHardwareTransparentPush);
+        const u32 pixel = overflowList[index];
+        const u32x2u halfPixel = u32x2u(pixel % extent.x, pixel / extent.x);
+        VectorHalf visibility = VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
+        RayDesc ray;
+        if(NwbHwShadowBuildRay(g_NwbHardwareTransparentPush, halfPixel, ray))
+            visibility = NwbHwShadowEvaluateContinuation(ray);
+        NwbHwShadowStoreVisibility(g_NwbHardwareTransparentPush, halfPixel, visibility);
+    }
 }
 
 

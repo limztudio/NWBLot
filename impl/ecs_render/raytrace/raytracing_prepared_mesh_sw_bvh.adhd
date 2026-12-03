@@ -122,7 +122,12 @@ MeshSwBvhBuildPlanDecision ResolveMeshSwBvhBuildPlanDecision(in u32 primitiveInd
 }
 
 
-b8 MatchesPreparedMeshSwBvhBuild(in MeshRayTracingResourceSnapshot mesh, in PreparedMeshSwBvhBuild build, in RtSceneBvhState state){
+b8 MatchesPreparedMeshSwBvhBuild(
+    in MeshRayTracingResourceSnapshot mesh,
+    in PreparedMeshSwBvhBuild build,
+    in GpuKernelPipelineCache kernelPipelineCache,
+    in RtSceneBvhState state
+){
     PreparedMeshSwBvhPlanPolicy planPolicy;
     if(
         !planPolicy.matchesMesh(mesh, build)
@@ -140,7 +145,7 @@ b8 MatchesPreparedMeshSwBvhBuild(in MeshRayTracingResourceSnapshot mesh, in Prep
         || mesh.meshletPrimitiveIndexCount != build.primitiveCount * s_RayTracingTriangleIndexCount
         || mesh.csgLocalBounds.minBounds != build.aabbMin
         || mesh.csgLocalBounds.maxBounds != build.aabbMax
-        || !MeshSwBvhResourcesReady(state, mesh.swBvhNodeBuffer, mesh.swBvhParentBuffer, mesh.swBvhNodeHeapHandle, mesh.swBvhParentHeapHandle)
+        || !MeshSwBvhResourcesReady(kernelPipelineCache, state, mesh.swBvhNodeBuffer, mesh.swBvhParentBuffer, mesh.swBvhNodeHeapHandle, mesh.swBvhParentHeapHandle)
     )
         return false;
     return planPolicy.matchesBackingByteSizes(
@@ -216,7 +221,7 @@ PreparedMeshSwBvhBuild CapturePreparedMeshSwBvhBuild(in MeshRayTracingResourceSn
 
 
 b8 RendererRayTracingSystem::recordPreparedMeshSwBvhBuildAfterGraphClears(mut CommandList commandList, in PreparedMeshSwBvhBuild build){
-    SoftwareBvhBuilder bvh(this.m_graphics, this.m_shaderSystem, this.m_rayTracingState.sceneBvh);
+    SoftwareBvhBuilder bvh(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.sceneBvh);
     if(!this.preparedMeshSwBvhBuildMatchesCurrent(build)){
         warning("RendererSystem: frozen software BVH build no longer matches mesh '{}'", build.meshName.resolvedText());
         return false;
@@ -275,7 +280,7 @@ void RendererRayTracingSystem::confirmPreparedMeshSwBvhBuilds(){
 }
 
 b8 RendererRayTracingSystem::capturePreparedMeshSwBvhBuilds(){
-    SoftwareBvhBuilder bvh(this.m_graphics, this.m_shaderSystem, this.m_rayTracingState.sceneBvh);
+    SoftwareBvhBuilder bvh(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.sceneBvh);
     this.clearPreparedMeshSwBvhBuilds();
     mut RtSceneBvhState state = this.m_rayTracingState.sceneBvh;
     mut MeshRayTracingResourceSnapshotVector meshes = this.m_sceneGatherScratch.pendingMeshBuildSnapshots;
@@ -323,7 +328,7 @@ b8 RendererRayTracingSystem::capturePreparedMeshSwBvhBuilds(){
 
 b8 RendererRayTracingSystem::preparedMeshSwBvhBuildMatchesCurrent(in PreparedMeshSwBvhBuild build){
     const auto mesh = this.m_meshSystem.findRayTracingResourceSnapshot(build.meshName);
-    return mesh.has_value() && MatchesPreparedMeshSwBvhBuild(mesh.value(), build, this.m_rayTracingState.sceneBvh);
+    return mesh.has_value() && MatchesPreparedMeshSwBvhBuild(mesh.value(), build, this.m_kernelPipelineCache, this.m_rayTracingState.sceneBvh);
 }
 
 b8 RendererRayTracingSystem::preparedMeshSwBvhBuildProducesTopology(in MeshRayTracingResourceSnapshot mesh)const{
@@ -345,7 +350,7 @@ void RendererRayTracingSystem::clearPreparedMeshSwBvhBuilds(){
 }
 
 b8 RendererRayTracingSystem::preparePendingMeshSwBvhResources(){
-    SoftwareBvhBuilder bvh(this.m_graphics, this.m_shaderSystem, this.m_rayTracingState.sceneBvh);
+    SoftwareBvhBuilder bvh(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.sceneBvh);
     b8 allResourcesReady = true;
     mut MeshRayTracingResourceSnapshotVector meshes = this.m_sceneGatherScratch.pendingMeshBuildSnapshots;
     meshes.clear();

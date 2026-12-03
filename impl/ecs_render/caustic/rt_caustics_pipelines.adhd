@@ -14,8 +14,9 @@
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/caustic/gpu/caustic_accumulator_decay_cs.adhd>
 #include <impl/ecs_render/caustic/gpu/caustic_geometry_downsample_cs.adhd>
+#include <impl/ecs_render/caustic/gpu/caustic_photon_hw_cs.adhd>
+#include <impl/ecs_render/caustic/gpu/caustic_photon_sw_cs.adhd>
 #include <impl/ecs_render/caustic/gpu/caustic_resolve_cs.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -79,7 +80,7 @@ b8 EnsureSwCausticPipelineVariant(
     if(!EnsurePushConstantComputePipeline<RefractiveSubsystem>(
         device,
         shaderSystem,
-        s_CausticPhotonSwCsShader,
+        AssetRef<ComputeShader>(GpuShaderId(CausticPhotonSwPipeline, "compute")),
         SelectRayTracingCsgVariant(csg),
         s_CausticSwPhotonShaderDebugName,
         sizeof(CausticPhotonPushConstants),
@@ -139,7 +140,7 @@ b8 EnsureHwCausticPipelineVariant(
     if(!EnsurePushConstantComputePipeline<RefractiveSubsystem>(
         graphics.getDevice(),
         shaderSystem,
-        s_CausticPhotonHwCsShader,
+        AssetRef<ComputeShader>(GpuShaderId(CausticPhotonHwPipeline, "compute")),
         variant,
         s_CausticHwPhotonShaderDebugName,
         sizeof(CausticPhotonPushConstants),
@@ -249,50 +250,32 @@ b8 CausticPipelineSet::ensureCausticResolvePipeline(){
 }
 
 b8 CausticPipelineSet::ensureCausticGeometryDownsamplePipeline(){
-    if(this.m_caustic.m_causticGeometryDownsamplePipeline.valid())
-        return true;
-    if(this.m_caustic.m_causticGeometryDownsamplePipelineFailed)
-        return false;
-
-    if(!EnsurePushConstantComputePipeline<RefractiveSubsystem>(
+    if(!RegisterRendererComputePipeline<RefractiveSubsystem>(
+        this.m_kernelPipelineCache,
         this.m_graphics.getDevice(),
         this.m_shaderSystem,
-        AssetRef<ComputeShader>(GpuShaderId(CausticGeometryDownsamplePipeline, "compute")),
+        GpuShaderId(CausticGeometryDownsamplePipeline, "compute"),
         s_ShaderArchiveDefaultVariant,
         s_CausticGeometryDownsampleShaderDebugName,
-        GpuParamsByteSize(CausticGeometryDownsamplePipeline),
-        false,
-        this.m_caustic.m_causticGeometryDownsampleBindingLayout,
-        this.m_caustic.m_causticGeometryDownsampleShader,
-        this.m_caustic.m_causticGeometryDownsamplePipeline
+        false
     )){
         error("RendererSystem: failed to create caustic geometry downsample compute pipeline");
-        this.m_caustic.m_causticGeometryDownsamplePipelineFailed = true;
         return false;
     }
     return true;
 }
 
 b8 CausticPipelineSet::ensureCausticAccumulatorDecayPipeline(){
-    if(this.m_caustic.m_causticAccumulatorDecayPipeline.valid())
-        return true;
-    if(this.m_caustic.m_causticAccumulatorDecayPipelineFailed)
-        return false;
-
-    if(!EnsurePushConstantComputePipeline<RefractiveSubsystem>(
+    if(!RegisterRendererComputePipeline<RefractiveSubsystem>(
+        this.m_kernelPipelineCache,
         this.m_graphics.getDevice(),
         this.m_shaderSystem,
-        AssetRef<ComputeShader>(GpuShaderId(CausticAccumulatorDecayPipeline, "compute")),
+        GpuShaderId(CausticAccumulatorDecayPipeline, "compute"),
         s_ShaderArchiveDefaultVariant,
         s_CausticAccumulatorDecayShaderDebugName,
-        GpuParamsByteSize(CausticAccumulatorDecayPipeline),
-        false,
-        this.m_caustic.m_causticAccumulatorDecayBindingLayout,
-        this.m_caustic.m_causticAccumulatorDecayShader,
-        this.m_caustic.m_causticAccumulatorDecayPipeline
+        false
     )){
         error("RendererSystem: failed to create caustic accumulator decay compute pipeline");
-        this.m_caustic.m_causticAccumulatorDecayPipelineFailed = true;
         return false;
     }
     return true;
@@ -505,7 +488,7 @@ b8 RendererRayTracingSystem::prepareCausticResources(in MeshViewBufferSnapshot m
         return false;
     }
 
-    CausticPipelineSet pipelines(this.m_graphics, this.m_shaderSystem, this.m_rayTracingState.caustics, this.m_lightSpaceShadow.m_csg.snapshot.hasCsg);
+    CausticPipelineSet pipelines(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.caustics, this.m_lightSpaceShadow.m_csg.snapshot.hasCsg);
     RayTraceMaterialResources materialResources(this.m_graphics, this.m_rayTracingState.sceneBvh, this.m_rayTracingState.shadow);
     b8 producerReady = materialResources.ensureRayTraceMaterialContextSlotsHeapHandle();
     if(producerReady){
@@ -534,8 +517,8 @@ b8 RendererRayTracingSystem::causticResolveResourcesReady(in DeferredFrameTarget
             this.m_rayTracingState.caustics.m_causticResolve.m_waveletDirect.m_pipeline.valid(),
             this.m_rayTracingState.caustics.m_causticResolve.m_upsample.m_pipeline.valid()
         )
-        && this.m_rayTracingState.caustics.m_causticGeometryDownsamplePipeline.valid()
-        && this.m_rayTracingState.caustics.m_causticAccumulatorDecayPipeline.valid()
+        && this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticGeometryDownsamplePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+        && this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticAccumulatorDecayPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
         && targets.causticAccumulator.valid()
         && targets.causticIrradiance.valid()
         && targets.causticHistory.valid()

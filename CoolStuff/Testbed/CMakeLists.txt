@@ -22,7 +22,7 @@ if(TARGET nwb_logserver)
 endif()
 
 if(TARGET nwb_asset_builder)
-    get_property(_nwb_testbed_shader_deps GLOBAL PROPERTY _NWB_ADHD_SHADER_FILES)
+    get_property(_nwb_testbed_shader_deps GLOBAL PROPERTY _NWB_ADHD_SHADER_CANDIDATE_FILES)
     file(GLOB_RECURSE _nwb_testbed_asset_inputs CONFIGURE_DEPENDS LIST_DIRECTORIES false "${PROJECT_SOURCE_DIR}/impl/assets/*" "${PROJECT_SOURCE_DIR}/CoolStuff/Testbed/assets/*")
 
     set(_nwb_testbed_asset_stamp "${NWB_OUTPUT_ROOT}/res/.nwb_testbed_assets_$<CONFIG>.stamp")
@@ -32,6 +32,7 @@ if(TARGET nwb_asset_builder)
             --configuration "$<CONFIG>" COMMAND "${CMAKE_COMMAND}" -E touch "${_nwb_testbed_asset_stamp}" DEPENDS nwb_dependency_computer nwb_asset_builder nwb_asset_gatherer
             "${PROJECT_SOURCE_DIR}/pipeline/launch.py" "${CMAKE_BINARY_DIR}/adhd_shaders.list" ${_nwb_testbed_shader_deps} ${_nwb_testbed_asset_inputs} WORKING_DIRECTORY "${NWB_OUTPUT_ROOT}" COMMENT "Cooking NWB graphics assets for $<CONFIG>..." VERBATIM USES_TERMINAL)
     add_custom_target(nwb_testbed_assets DEPENDS "${_nwb_testbed_asset_stamp}")
+    set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SHADER_LIST_CONSUMERS nwb_testbed_assets)
     add_dependencies(testbed nwb_testbed_assets)
     unset(_nwb_testbed_asset_stamp)
     unset(_nwb_testbed_asset_inputs)

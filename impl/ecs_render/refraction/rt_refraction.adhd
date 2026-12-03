@@ -4,10 +4,10 @@
 
 #include <impl/ecs_render/refraction/gpu/classify_tiles_cs.adhd>
 #include <impl/ecs_render/refraction/gpu/finalize_tiles_cs.adhd>
+#include <impl/ecs_render/refraction/gpu/resolve_hw_cs.adhd>
 #include <impl/ecs_render/refraction/gpu/resolve_screen_cs.adhd>
 #include <impl/ecs_render/refraction/gpu/push_constants.adhd>
 #include <impl/assets_graphics/refractive_subsystem.adhd>
-#include <impl/ecs_render/shader_ids.adhd>
 #include <impl/ecs_render/raytrace/ray_trace_material_resources.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/raytrace/rt_private.adhd>
@@ -63,7 +63,7 @@ b8 EnsureRefractionProgram(mut RendererShaderSystem shaders, mut Device device, 
     const Name debugName = ResolveRefractionPipelineDebugName(hardware, dense);
     b8 loaded = false;
     if(hardware)
-        loaded = shaders.loadShader<ComputeShader, RefractiveSubsystem>(s_RefractionGpuResolveHwCsShader, variant, debugName, program.shader);
+        loaded = shaders.loadShader<ComputeShader, RefractiveSubsystem>(AssetRef<ComputeShader>(GpuShaderId(RefractionResolveHwPipeline, "compute")), variant, debugName, program.shader);
     else
         loaded = shaders.loadShader<ComputeShader, RefractiveSubsystem>(AssetRef<ComputeShader>(GpuShaderId(RefractionResolveScreenPipeline, "compute")), variant, debugName, program.shader);
     if(!loaded){

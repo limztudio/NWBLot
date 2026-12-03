@@ -197,8 +197,8 @@ void AdhdOutputTransaction::logOutputWriteFailure(const usize outputIndex)const{
     case AdhdOutputKind::SlangExterns:
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write emitted Slang externs '{}'"), ConvertString(entry.sourceLabel));
         break;
-    case AdhdOutputKind::ShaderIds:
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write emitted shader IDs '{}'"), ConvertString(entry.sourceLabel));
+    case AdhdOutputKind::ShaderList:
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write emitted shader list '{}'"), ConvertString(entry.sourceLabel));
         break;
     case AdhdOutputKind::GeneratedFile:
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write generated output for '{}'"), ConvertString(entry.sourceLabel));

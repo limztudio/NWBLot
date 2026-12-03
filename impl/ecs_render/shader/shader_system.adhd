@@ -56,18 +56,6 @@ class RendererShaderSystem : NoCopy{
         return this.loadShader<TShader>(shaderRef.name(), variantName, debugName, outShader);
     }
 
-    public b8 loadShader<TShader : IShader, SubsystemT>(
-        in AssetRef<TShader> shaderRef,
-        in StringView variantName,
-        in Name debugName,
-        in Name archiveStageName,
-        mut ShaderHandle outShader
-    ){
-        if(!this.hasSubsystem<SubsystemT>() || !shaderRef.valid())
-            return false;
-        return this.loadShader<TShader>(shaderRef.name(), variantName, debugName, archiveStageName, outShader);
-    }
-
     public b8 loadShader<TShader : IShader>(
         in Name shaderAssetName,
         in StringView variantName,

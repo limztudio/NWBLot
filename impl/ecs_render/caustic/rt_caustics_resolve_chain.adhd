@@ -2,6 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+#include <impl/ecs_render/caustic/gpu/caustic_accumulator_decay_cs.adhd>
+#include <impl/ecs_render/caustic/gpu/caustic_geometry_downsample_cs.adhd>
 #include <impl/ecs_render/caustic/rt_caustics_internal.adhd>
 #include <impl/ecs_render/caustic/caustics_graph_coordinator.adhd>
 #include <impl/ecs_render/caustic/caustic_activity_resources.adhd>
@@ -373,9 +376,12 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
         accumulatorDecayScheduling.mergeWithPrevious = true;
         accumulatorDecayScheduling.allowMergeAcrossConsumerFrontier = true;
         ConfigureComputeEffectRoutingHint(true, accumulatorDecayScheduling);
-        const Array<GpuTaskResourceUse, 1u> accumulatorDecayUses(
-            ReadWriteTextureUse(inputs.causticAccumulator, s_CausticAccumulatorSubresources, ResourceStates::UnorderedAccess)
-        );
+        const GpuRWTexture2DArray<u32> accumulatorHandle(inputs.targets.bindless.causticAccumulatorStorage.slot());
+        GpuResourceGraphRegistry decayRegistry;
+        decayRegistry.registerTextureHandle(accumulatorHandle, inputs.causticAccumulator, s_CausticAccumulatorSubresources);
+        Vector<GpuTaskResourceUse> accumulatorDecayUses;
+        if(!decayRegistry.collectTaskResourceUses(GpuCollectResources(CausticAccumulatorDecayPipeline, accumulatorHandle), accumulatorDecayUses))
+            return MakeUnexpected(Failure());
         GpuTaskDesc accumulatorDecayDesc;
         if(inputs.hardwareCaustics)
             accumulatorDecayDesc.setIdentity(Name(s_CausticsNameRenderHardwareCausticsAccumulatorDecay)).setMarkerLabel("Hardware Caustics Accumulator Decay");
@@ -411,11 +417,16 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
 }
 
 Expected<CausticsGeometryAndResolveResult> CausticsResolveChainBuilder::declareGeometryAndResolve(in CausticsGeometryAndResolveInputs inputs){
-    const Array<GpuTaskResourceUse, 3u> geometryResourceUses(
-        ReadTextureUse(inputs.worldPosition, s_FramebufferSubresources, ResourceStates::ShaderResource),
-        ReadTextureUse(inputs.depth, s_FramebufferSubresources, ResourceStates::ShaderResource),
-        WriteTextureUse(inputs.stageTargets.causticResolveGeometry, s_FramebufferSubresources, ResourceStates::UnorderedAccess)
-    );
+    const GpuTexture2D<f32x4> worldPositionHandle(inputs.targets.bindless.gbufferWorldPosition.slot());
+    const GpuTexture2D<f32x4> depthHandle(inputs.targets.bindless.gbufferDepth.slot());
+    const GpuRWTexture2D<f32x4> outputHandle(inputs.targets.bindless.causticResolveGeometryStorage.slot());
+    GpuResourceGraphRegistry geometryRegistry;
+    geometryRegistry.registerTextureHandle(worldPositionHandle, inputs.worldPosition, s_FramebufferSubresources);
+    geometryRegistry.registerTextureHandle(depthHandle, inputs.depth, s_FramebufferSubresources);
+    geometryRegistry.registerTextureHandle(outputHandle, inputs.stageTargets.causticResolveGeometry, s_FramebufferSubresources);
+    Vector<GpuTaskResourceUse> geometryResourceUses;
+    if(!geometryRegistry.collectTaskResourceUses(GpuCollectResources(CausticGeometryDownsamplePipeline, worldPositionHandle, depthHandle, outputHandle), geometryResourceUses))
+        return MakeUnexpected(Failure());
 
     const b8 prepareWritesHalf = (s_CausticResolvePassCount % 2u) == 0u;
     GpuGraphResourceId oddWaveletSource = inputs.stageTargets.causticHistory;

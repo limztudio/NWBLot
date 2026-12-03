@@ -25,20 +25,20 @@ namespace __hidden_adhd_shader_metadata{
 
 
 inline constexpr ShaderStageMappingInfo s_StageMappings[] = {
-    { "vertex",        "vs",    "VertexShader" },
-    { "hull",          "hs",    "HullShader" },
-    { "domain",        "ds",    "DomainShader" },
-    { "geometry",      "gs",    "GeometryShader" },
-    { "fragment",      "ps",    "PixelShader" },
-    { "compute",       "cs",    "ComputeShader" },
-    { "amplification", "task",  "AmplificationShader" },
-    { "mesh",          "mesh",  "MeshShader" },
-    { "raygeneration", "rgen",  "RayGenerationShader" },
-    { "anyhit",        "rahit", "AnyHitShader" },
-    { "closesthit",    "rchit", "ClosestHitShader" },
-    { "miss",          "rmiss", "MissShader" },
-    { "intersection",  "rint",  "IntersectionShader" },
-    { "callable",      "rcall", "CallableShader" },
+    { "vertex",        "vs"    },
+    { "hull",          "hs"    },
+    { "domain",        "ds"    },
+    { "geometry",      "gs"    },
+    { "fragment",      "ps"    },
+    { "compute",       "cs"    },
+    { "amplification", "task"  },
+    { "mesh",          "mesh"  },
+    { "raygeneration", "rgen"  },
+    { "anyhit",        "rahit" },
+    { "closesthit",    "rchit" },
+    { "miss",          "rmiss" },
+    { "intersection",  "rint"  },
+    { "callable",      "rcall" },
 };
 
 inline constexpr MStringView s_OptLevels[] = {
@@ -63,32 +63,6 @@ inline constexpr MStringView s_ReservedDefines[] = {
     while(out.size() >= 2u && out[0] == '.' && out[1] == '/')
         out.erase(0u, 2u);
     return out;
-}
-
-[[nodiscard]] MStringView ExtractPathStemView(const MStringView pathText)noexcept{
-    const usize slash = pathText.rfind('/');
-    const MStringView filename = (slash == MStringView::npos) ? pathText : pathText.substr(slash + 1u);
-    const usize dot = filename.rfind('.');
-    return (dot == MStringView::npos) ? filename : filename.substr(0u, dot);
-}
-
-[[nodiscard]] MVector<MStringView> SplitParentDirectorySegments(const MStringView pathText, MetaArena& arena){
-    MVector<MStringView> segments(arena);
-    const usize slash = pathText.rfind('/');
-    if(slash == MStringView::npos || slash == 0u)
-        return segments;
-    const MStringView dir = pathText.substr(0u, slash);
-    usize start = 0u;
-    while(start < dir.size()){
-        const usize nextSlash = dir.find('/', start);
-        const usize end = (nextSlash == MStringView::npos) ? dir.size() : nextSlash;
-        if(end > start)
-            segments.push_back(dir.substr(start, end - start));
-        if(nextSlash == MStringView::npos)
-            break;
-        start = nextSlash + 1u;
-    }
-    return segments;
 }
 
 void RecordCookAttrLocation(ShaderCookAttrs& attrs, const u32 line, const u32 column)noexcept{
@@ -215,8 +189,6 @@ struct PreparedVariantAxes final{
 
 void PrepareVariantAxes(
     const Span<const ShaderDefineAxis> defines,
-    const MStringView enumPrefix,
-    const b8 useFallbackPrefix,
     MetaArena& arena,
     PreparedVariantAxes& out
 ){
@@ -258,9 +230,8 @@ void PrepareVariantAxes(
         const ShaderDefineAxis& axis = *out.sortedAxes[ai];
         MString axisPascal(arena);
         AppendPascalAxisIdentifier(axis.name, axisPascal);
-        MString enumName(enumPrefix, arena);
-        enumName.append(axisPascal.data(), axisPascal.size());
-        if(useFallbackPrefix && (enumName.empty() || !IsAsciiAlpha(enumName[0])))
+        MString enumName(axisPascal.data(), axisPascal.size(), arena);
+        if(enumName.empty() || !IsAsciiAlpha(enumName[0]))
             enumName.insert(0u, "Variant");
         if(!seenEnumNames.try_emplace(enumName, 1u).second){
             enumName.push_back('_');
@@ -287,50 +258,42 @@ void PrepareVariantAxes(
     }
 }
 
-void EmitPreparedVariantDeclsAndSelector(
+void EmitPreparedVariantDeclsAndSelectorCpp(
     MString& out,
     const PreparedVariantAxes& prep,
-    const MStringView adhdSelectorBaseIdent,
-    const b8 isCpp,
     MetaArena& arena
 ){
     if(prep.sortedAxes.empty())
         return;
 
-    const MStringView declIndent = isCpp ? MStringView("    ") : MStringView("");
-    const MStringView memIndent = isCpp ? MStringView("        ") : MStringView("    ");
+    constexpr MStringView declIndent = "    ";
+    constexpr MStringView memIndent = "        ";
 
-    out.append(isCpp ? "" : "\r\n");
     for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
         const ShaderDefineAxis& axis = *prep.sortedAxes[ai];
-        out.append(declIndent).append(isCpp ? "enum class " : "enum<u32> ").append(prep.enumNames[ai])
-            .append(isCpp ? " : ::u32{\r\n" : "{\r\n");
+        out.append(declIndent).append("enum class ").append(prep.enumNames[ai]).append(" : ::u32{\r\n");
         for(usize vi = 0u; vi < axis.values.size(); ++vi){
             out.append(memIndent).append(prep.memberNamesByAxis[ai][vi]);
             if(vi + 1u < axis.values.size())
                 out.push_back(',');
             out.append("\r\n");
         }
-        out.append(declIndent).append(isCpp ? "};\r\n" : "}\r\n");
+        out.append(declIndent).append("};\r\n");
     }
 
     if(prep.overflow)
         return;
 
-    if(isCpp)
-        out.append("\r\n    [[nodiscard]] static constexpr ::StringView VariantName(");
-    else
-        out.append("StringView ").append(adhdSelectorBaseIdent).append("ShaderVariant(");
-
+    out.append("\r\n    [[nodiscard]] static constexpr ::StringView VariantName(");
     for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
         if(ai > 0u)
             out.append(", ");
-        out.append(isCpp ? "const " : "in ").append(prep.enumNames[ai]).push_back(' ');
+        out.append("const ").append(prep.enumNames[ai]).push_back(' ');
         out.append(prep.paramNames[ai].data(), prep.paramNames[ai].size());
     }
-    out.append(isCpp ? ")noexcept{\r\n" : "){\r\n");
+    out.append(")noexcept{\r\n");
 
-    const MStringView bodyIndent = isCpp ? MStringView("        ") : MStringView("    ");
+    constexpr MStringView bodyIndent = "        ";
     if(prep.sortedAxes.size() == 1u){
         const ShaderDefineAxis& axis = *prep.sortedAxes[0];
         out.append(bodyIndent).append("switch(").append(prep.paramNames[0]).append("){\r\n");
@@ -338,33 +301,25 @@ void EmitPreparedVariantDeclsAndSelector(
             MString sig(axis.name.data(), axis.name.size(), arena);
             sig.push_back('=');
             sig.append(axis.values[vi].data(), axis.values[vi].size());
-            out.append(bodyIndent).append("case ").append(prep.enumNames[0]).append("::").append(prep.memberNamesByAxis[0][vi]).append(": return ");
-            if(isCpp){
-                out.append("::StringView(");
-                AppendQuotedStringLiteral(out, MStringView(sig.data(), sig.size()));
-                out.append(");\r\n");
-            }
-            else{
-                AppendQuotedStringLiteral(out, MStringView(sig.data(), sig.size()));
-                out.append(";\r\n");
-            }
+            out.append(bodyIndent).append("case ").append(prep.enumNames[0]).append("::").append(prep.memberNamesByAxis[0][vi]).append(": return ::StringView(");
+            AppendQuotedStringLiteral(out, MStringView(sig.data(), sig.size()));
+            out.append(");\r\n");
         }
-        out.append(bodyIndent).append(isCpp ? "default: return ::StringView();\r\n" : "default: return \"\";\r\n");
+        out.append(bodyIndent).append("default: return ::StringView();\r\n");
         out.append(bodyIndent).append("}\r\n");
     }
     else{
-        out.append(bodyIndent).append(isCpp ? "const ::u32 idx = " : "const u32 idx = ");
+        out.append(bodyIndent).append("const ::u32 idx = ");
         for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
             if(ai > 0u)
                 out.append(" + ");
-            const MStringView castPrefix = isCpp ? MStringView("static_cast<::u32>(") : MStringView("cast<u32>(");
             if(prep.strides[ai] > 1u){
-                out.append("(").append(castPrefix).append(prep.paramNames[ai]).append(") * ");
+                out.append("(static_cast<::u32>(").append(prep.paramNames[ai]).append(") * ");
                 AppendUnsignedDecimal(out, static_cast<u32>(prep.strides[ai]));
                 out.append("u)");
             }
             else{
-                out.append(castPrefix).append(prep.paramNames[ai]).push_back(')');
+                out.append("static_cast<::u32>(").append(prep.paramNames[ai]).push_back(')');
             }
         }
         out.append(";\r\n").append(bodyIndent).append("switch(idx){\r\n");
@@ -380,23 +335,14 @@ void EmitPreparedVariantDeclsAndSelector(
             }
             out.append(bodyIndent).append("case ");
             AppendUnsignedDecimal(out, static_cast<u32>(comboIdx));
-            out.append("u: return ");
-            if(isCpp){
-                out.append("::StringView(");
-                AppendQuotedStringLiteral(out, MStringView(sig.data(), sig.size()));
-                out.append(");\r\n");
-            }
-            else{
-                AppendQuotedStringLiteral(out, MStringView(sig.data(), sig.size()));
-                out.append(";\r\n");
-            }
+            out.append("u: return ::StringView(");
+            AppendQuotedStringLiteral(out, MStringView(sig.data(), sig.size()));
+            out.append(");\r\n");
         }
-        out.append(bodyIndent).append(isCpp ? "default: return ::StringView();\r\n" : "default: return \"\";\r\n");
+        out.append(bodyIndent).append("default: return ::StringView();\r\n");
         out.append(bodyIndent).append("}\r\n");
     }
-    out.append(declIndent).append("}\r\n");
-    if(isCpp)
-        out.append("\r\n");
+    out.append(declIndent).append("}\r\n\r\n");
 }
 
 
@@ -448,6 +394,28 @@ b8 ShaderMetadataExtractor::IsShaderCookAttributeName(const MStringView attrName
     return attrName == KeywordSemantics::s_ShaderOpt
         || attrName == KeywordSemantics::s_ShaderDefine
         || attrName == KeywordSemantics::s_ShaderName;
+}
+
+b8 ShaderMetadataExtractor::TryParseNumThreadsAttribute(
+    const ParsedAttribute& attr,
+    Array<MStringView, 3u>& outNumThreads,
+    MStringView& outErrorMsg
+)noexcept{
+    if(attr.arguments.empty() || attr.arguments.size() > 3u){
+        outErrorMsg = "'[numthreads(...)]' expects 1 to 3 integer or identifier arguments";
+        return false;
+    }
+    outNumThreads[0] = "1";
+    outNumThreads[1] = "1";
+    outNumThreads[2] = "1";
+    for(usize i = 0u; i < attr.arguments.size(); ++i){
+        if(attr.arguments[i].kind != TokenType::IntegerLiteral && attr.arguments[i].kind != TokenType::Identifier){
+            outErrorMsg = "'[numthreads(...)]' expects integer or identifier threadgroup dimensions";
+            return false;
+        }
+        outNumThreads[i] = attr.arguments[i].text;
+    }
+    return true;
 }
 
 b8 ShaderMetadataExtractor::TryParseCookAttribute(
@@ -568,7 +536,8 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
     const MStringView sourceRelPath,
     MetaArena& arena,
     MVector<ExtractedShaderEntry>& outEntries,
-    MVector<ParseError>& outErrors
+    MVector<ParseError>& outErrors,
+    const Span<const MString> macroDefinitions
 ){
     outEntries.clear();
 
@@ -582,6 +551,16 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
     Alloc::ScratchArena scratchArena(MetascriptArenaScope::s_ParserScratch);
     Preprocessor preprocessor(arena, scratchArena, outErrors, nullptr, false, false);
     preprocessor.setMetadataScanMode(true);
+    for(const MString& defText : macroDefinitions){
+        const MStringView defView(defText.data(), defText.size());
+        if(defView.empty())
+            continue;
+        const usize eqPos = defView.find('=');
+        if(eqPos != MStringView::npos)
+            preprocessor.defineObjectMacro(defView.substr(0u, eqPos), defView.substr(eqPos + 1u));
+        else
+            preprocessor.defineObjectMacro(defView, PreprocessorSemantics::s_DefaultDefinedMacroBody);
+    }
     MString cleanSource(arena);
     if(!preprocessor.process(effectiveSource, cleanSource))
         return false;
@@ -605,7 +584,8 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
         const MStringView optLevel,
         const Span<const ShaderDefineAxis> defines,
         const u32 errLine,
-        const u32 errCol
+        const u32 errCol,
+        const b8 isStandaloneShaderStage = false
     ) -> b8{
         const ShaderStageMappingInfo* stageInfo = LookupStageMapping(stageName);
         if(!stageInfo){
@@ -622,10 +602,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
             return false;
         }
         entry.stage.assign(stageInfo->archiveStage.data(), stageInfo->archiveStage.size());
-        entry.slangStage.assign(stageInfo->slangStage.data(), stageInfo->slangStage.size());
-        entry.shaderAssetType.assign(stageInfo->shaderAssetType.data(), stageInfo->shaderAssetType.size());
         entry.entryPoint.assign(entryPointName.data(), entryPointName.size());
-        entry.sourcePath.assign(normalizedRel.data(), normalizedRel.size());
         const MStringView resolvedOpt = optLevel.empty() ? MStringView("default") : optLevel;
         entry.optimizationLevel.assign(resolvedOpt.data(), resolvedOpt.size());
         entry.defines.reserve(defines.size());
@@ -637,6 +614,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                 dstAxis.values.emplace_back(v.data(), v.size(), arena);
             entry.defines.push_back(Move(dstAxis));
         }
+        entry.isStandaloneShaderStage = isStandaloneShaderStage;
         outEntries.push_back(Move(entry));
         return true;
     };
@@ -894,15 +872,15 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                     continue;
 
                 if(attr.name == KeywordSemantics::s_NumThreads){
-                    if(hasGpuKernel || hasNumThreads || attr.arguments.size() != 3u){
-                        cursor.error(attr.line, attr.column, "'[numthreads(x, y, z)]' expects three integer or identifier arguments and cannot be combined with '[gpu_kernel]'");
+                    if(hasGpuKernel || hasNumThreads){
+                        cursor.error(attr.line, attr.column, "'[numthreads(...)]' cannot be duplicated or combined with '[gpu_kernel]'");
                         return false;
                     }
-                    for(usize k = 0u; k < 3u; ++k){
-                        if(attr.arguments[k].kind != TokenType::IntegerLiteral && attr.arguments[k].kind != TokenType::Identifier){
-                            cursor.error(attr.line, attr.column, "'[numthreads(x, y, z)]' expects integer or identifier threadgroup dimensions");
-                            return false;
-                        }
+                    Array<MStringView, 3u> parsedThreads{};
+                    MStringView ntErr;
+                    if(!TryParseNumThreadsAttribute(attr, parsedThreads, ntErr)){
+                        cursor.error(attr.line, attr.column, ntErr);
+                        return false;
                     }
                     hasNumThreads = true;
                     continue;
@@ -991,7 +969,8 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                         opt,
                         Span<const ShaderDefineAxis>(cookAttrs.defines.data(), cookAttrs.defines.size()),
                         shaderLine,
-                        shaderCol
+                        shaderCol,
+                        hasShader && !hasGpuKernel
                     ))
                         return false;
                 }
@@ -1137,197 +1116,6 @@ MString ShaderMetadataExtractor::ComputeDefaultVirtualShaderName(
     return out;
 }
 
-MString ShaderMetadataExtractor::FormatShaderIdsAdhd(
-    const Span<const ExtractedShaderEntry> entries,
-    MetaArena& arena,
-    MVector<ParseError>* const outErrors
-){
-    MString out(arena);
-    out.append(s_AdhdGeneratedFileBanner.data(), s_AdhdGeneratedFileBanner.size());
-    out.append("////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////\r\n\r\n\r\n");
-    out.append("#include <impl/assets_shader/asset.adhd>\r\n\r\n\r\n");
-    out.append("////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////\r\n\r\n\r\n");
-
-    MStringMap<u8> seenVirtualNames(arena);
-    MVector<MString> baseStems(arena);
-    baseStems.reserve(entries.size());
-    MStringMap<u32> sourceCounts(arena);
-    MStringMap<MString> firstSourceByBaseStem(arena);
-    MStringMap<u8> collidingBaseStems(arena);
-
-    for(const ExtractedShaderEntry& entry : entries){
-        if(!seenVirtualNames.try_emplace(entry.name, 1u).second){
-            if(outErrors){
-                MString msg("duplicate shader virtual name '", arena);
-                msg.append(entry.name.data(), entry.name.size());
-                msg.push_back('\'');
-                outErrors->push_back(ParseError{ 1u, 1u, Move(msg) });
-            }
-            return MString(arena);
-        }
-
-        const auto srcIt = sourceCounts.try_emplace(entry.sourcePath, 0u);
-        srcIt.first.value() += 1u;
-
-        const MStringView srcPathView(entry.sourcePath.data(), entry.sourcePath.size());
-        const MStringView stemView = __hidden_adhd_shader_metadata::ExtractPathStemView(srcPathView);
-        MString pascalStem(arena);
-        AppendPascalCaseIdentifierSegment(stemView, pascalStem);
-        if(pascalStem.empty())
-            pascalStem.assign("Shader");
-
-        const auto firstIt = firstSourceByBaseStem.find(MStringView(pascalStem.data(), pascalStem.size()));
-        if(firstIt == firstSourceByBaseStem.end())
-            firstSourceByBaseStem.try_emplace(pascalStem, entry.sourcePath);
-        else if(firstIt.value() != entry.sourcePath)
-            collidingBaseStems.try_emplace(pascalStem, 1u);
-
-        baseStems.push_back(Move(pascalStem));
-    }
-
-    MVector<MString> disambiguatedStems(arena);
-    disambiguatedStems.reserve(entries.size());
-    for(usize i = 0u; i < entries.size(); ++i){
-        const ExtractedShaderEntry& entry = entries[i];
-        const MString& baseStem = baseStems[i];
-        if(collidingBaseStems.find(MStringView(baseStem.data(), baseStem.size())) == collidingBaseStems.end()){
-            disambiguatedStems.push_back(baseStem);
-            continue;
-        }
-
-        const MVector<MStringView> segs = __hidden_adhd_shader_metadata::SplitParentDirectorySegments(
-            MStringView(entry.sourcePath.data(), entry.sourcePath.size()),
-            arena
-        );
-        usize chosenSegCount = segs.size();
-        for(usize k = 1u; k <= segs.size(); ++k){
-            b8 uniqueAtK = true;
-            for(usize j = 0u; j < entries.size(); ++j){
-                if(j == i || entries[j].sourcePath == entry.sourcePath || baseStems[j] != baseStem)
-                    continue;
-                const MVector<MStringView> otherSegs = __hidden_adhd_shader_metadata::SplitParentDirectorySegments(
-                    MStringView(entries[j].sourcePath.data(), entries[j].sourcePath.size()),
-                    arena
-                );
-                if(otherSegs.size() >= k){
-                    b8 suffixEqual = true;
-                    for(usize s = 0u; s < k; ++s){
-                        if(segs[segs.size() - k + s] != otherSegs[otherSegs.size() - k + s]){
-                            suffixEqual = false;
-                            break;
-                        }
-                    }
-                    if(suffixEqual){
-                        uniqueAtK = false;
-                        break;
-                    }
-                }
-            }
-            if(uniqueAtK){
-                chosenSegCount = k;
-                break;
-            }
-        }
-
-        MString fullStem(arena);
-        for(usize s = segs.size() - chosenSegCount; s < segs.size(); ++s)
-            AppendPascalCaseIdentifierSegment(segs[s], fullStem);
-        fullStem.append(baseStem.data(), baseStem.size());
-        disambiguatedStems.push_back(Move(fullStem));
-    }
-
-    MStringMap<u8> seenConstantNames(arena);
-    MVector<MString> baseVariantIdents(arena);
-    baseVariantIdents.reserve(entries.size());
-    for(usize i = 0u; i < entries.size(); ++i){
-        const ExtractedShaderEntry& entry = entries[i];
-        const MString& stem = disambiguatedStems[i];
-        const auto srcCountIt = sourceCounts.find(MStringView(entry.sourcePath.data(), entry.sourcePath.size()));
-        const u32 countForSource = (srcCountIt != sourceCounts.end()) ? srcCountIt.value() : 1u;
-
-        MString baseIdent(arena);
-        if(!IsAsciiAlpha(stem[0]))
-            baseIdent.push_back('_');
-        baseIdent.append(stem.data(), stem.size());
-        if(countForSource > 1u || entry.entryPoint != "main"){
-            MString epPascal(arena);
-            AppendPascalCaseIdentifierSegment(MStringView(entry.entryPoint.data(), entry.entryPoint.size()), epPascal);
-            baseIdent.append(epPascal.data(), epPascal.size());
-        }
-
-        MString constName(arena);
-        constName.append("s_");
-        constName.append(baseIdent.data(), baseIdent.size());
-        constName.append("Shader");
-
-        if(!seenConstantNames.try_emplace(constName, 1u).second){
-            if(outErrors){
-                MString msg("duplicate generated shader constant identifier '", arena);
-                msg.append(constName.data(), constName.size());
-                msg.push_back('\'');
-                outErrors->push_back(ParseError{ 1u, 1u, Move(msg) });
-            }
-            return MString(arena);
-        }
-        baseVariantIdents.push_back(Move(baseIdent));
-
-        out.append("const AssetRef<");
-        out.append(entry.shaderAssetType.data(), entry.shaderAssetType.size());
-        out.append("> ");
-        out.append(constName.data(), constName.size());
-        out.append(" = AssetRef<");
-        out.append(entry.shaderAssetType.data(), entry.shaderAssetType.size());
-        out.append(">(Name(");
-        __hidden_adhd_shader_metadata::AppendQuotedStringLiteral(out, MStringView(entry.name.data(), entry.name.size()));
-        out.append("));\r\n");
-    }
-
-    for(usize i = 0u; i < entries.size(); ++i){
-        const ExtractedShaderEntry& entry = entries[i];
-        if(entry.defines.empty())
-            continue;
-        MString baseIdent = baseVariantIdents[i];
-        if(!baseIdent.empty() && !IsAsciiAlpha(baseIdent[0])){
-            if(baseIdent[0] == '_')
-                baseIdent.erase(0u, 1u);
-            if(baseIdent.empty() || !IsAsciiAlpha(baseIdent[0]))
-                baseIdent.insert(0u, "Shader");
-        }
-
-        MVector<ShaderDefineAxis> tmpAxes(arena);
-        tmpAxes.reserve(entry.defines.size());
-        for(const ExtractedShaderDefine& d : entry.defines){
-            ShaderDefineAxis ax(arena);
-            ax.name = MStringView(d.name.data(), d.name.size());
-            ax.values.reserve(d.values.size());
-            for(const MString& v : d.values)
-                ax.values.push_back(MStringView(v.data(), v.size()));
-            tmpAxes.push_back(Move(ax));
-        }
-
-        __hidden_adhd_shader_metadata::PreparedVariantAxes prep(arena);
-        __hidden_adhd_shader_metadata::PrepareVariantAxes(
-            Span<const ShaderDefineAxis>(tmpAxes.data(), tmpAxes.size()),
-            MStringView(baseIdent.data(), baseIdent.size()),
-            false,
-            arena,
-            prep
-        );
-        __hidden_adhd_shader_metadata::EmitPreparedVariantDeclsAndSelector(
-            out,
-            prep,
-            MStringView(baseIdent.data(), baseIdent.size()),
-            false,
-            arena
-        );
-    }
-
-    if(!entries.empty())
-        out.append("\r\n\r\n");
-    out.append("////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////\r\n\r\n");
-    return out;
-}
-
 void ShaderMetadataExtractor::EmitVariantEnumsAndSelectorCpp(
     MString& out,
     const Span<const ShaderDefineAxis> defines,
@@ -1342,8 +1130,8 @@ void ShaderMetadataExtractor::EmitVariantEnumsAndSelectorCpp(
     if(defines.empty())
         return;
     __hidden_adhd_shader_metadata::PreparedVariantAxes prep(arena);
-    __hidden_adhd_shader_metadata::PrepareVariantAxes(defines, {}, true, arena, prep);
-    __hidden_adhd_shader_metadata::EmitPreparedVariantDeclsAndSelector(out, prep, {}, true, arena);
+    __hidden_adhd_shader_metadata::PrepareVariantAxes(defines, arena, prep);
+    __hidden_adhd_shader_metadata::EmitPreparedVariantDeclsAndSelectorCpp(out, prep, arena);
     if(outOverflow)
         *outOverflow = prep.overflow;
     if(outEnumNames){

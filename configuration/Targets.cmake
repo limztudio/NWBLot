@@ -165,72 +165,28 @@ function(_nwb_expand_unique_file_patterns out_var)
 endfunction()
 
 function(nwb_target_adhd_sources target_name)
-    cmake_parse_arguments(PARSE_ARGV 1 ADHD "" "NAMESPACE;SHADER_IDS_PATH" "SOURCES;SHADERS")
+    cmake_parse_arguments(PARSE_ARGV 1 ADHD "" "NAMESPACE" "SOURCES")
 
     if(DEFINED ADHD_UNPARSED_ARGUMENTS AND NOT "${ADHD_UNPARSED_ARGUMENTS}" STREQUAL "")
-        message(FATAL_ERROR "nwb_target_adhd_sources: unparsed arguments '${ADHD_UNPARSED_ARGUMENTS}'; pass files under SOURCES or SHADERS")
+        message(FATAL_ERROR "nwb_target_adhd_sources: unparsed arguments '${ADHD_UNPARSED_ARGUMENTS}'; pass files under SOURCES")
     endif()
 
     _nwb_expand_unique_file_patterns(adhd_sources ${ADHD_SOURCES})
-    _nwb_expand_unique_file_patterns(adhd_shaders ${ADHD_SHADERS})
-    foreach(_adhd_src IN LISTS adhd_sources)
-        get_filename_component(_adhd_src_abs "${_adhd_src}" ABSOLUTE)
-        file(STRINGS "${_adhd_src_abs}" _nwb_unified_shader_hits LIMIT_COUNT 1
-            REGEX "^[ \t]*(\\[[^]\"]*(gpu_kernel|gpu_pipeline)|gpu_for[ \t]*[\\(\\[])"
-        )
-        if(_nwb_unified_shader_hits)
-            list(APPEND adhd_shaders "${_adhd_src}")
-        endif()
-    endforeach()
-    if(adhd_shaders)
-        list(REMOVE_DUPLICATES adhd_shaders)
-    endif()
 
     set(out_root "${CMAKE_BINARY_DIR}/adhd_gen/${target_name}")
     file(MAKE_DIRECTORY "${out_root}")
-    set(_shader_ids_root "${CMAKE_BINARY_DIR}/adhd_gen/shader_ids")
-    file(MAKE_DIRECTORY "${_shader_ids_root}")
     target_include_directories(${target_name} PUBLIC "${out_root}")
     file(RELATIVE_PATH _target_rel_dir "${PROJECT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}")
     if(_target_rel_dir MATCHES "^impl(/|$)")
         target_include_directories(nwb_internal_headers INTERFACE "${out_root}")
     endif()
 
-    set(_shader_ids_out_adhd "")
-    if(adhd_shaders)
-        set(_shader_abs_list "")
-        set(_shader_input_args "")
-        foreach(shader_file IN LISTS adhd_shaders)
-            get_filename_component(shader_abs "${shader_file}" ABSOLUTE)
-            if(NOT _target_rel_dir MATCHES "^tests/unit(/|$)")
-                set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SHADER_FILES "${shader_abs}")
-            endif()
-            list(APPEND _shader_abs_list "${shader_abs}")
-            list(APPEND _shader_input_args --input "${shader_abs}")
-        endforeach()
-
-        if(DEFINED ADHD_SHADER_IDS_PATH AND NOT "${ADHD_SHADER_IDS_PATH}" STREQUAL "")
-            set(_shader_ids_rel "${ADHD_SHADER_IDS_PATH}")
-        elseif(NOT _target_rel_dir MATCHES "^\\.\\." AND NOT _target_rel_dir STREQUAL "")
-            set(_shader_ids_rel "${_target_rel_dir}/shader_ids.adhd")
-        else()
-            set(_shader_ids_rel "${target_name}/shader_ids.adhd")
+    foreach(_adhd_src IN LISTS adhd_sources)
+        if(NOT _target_rel_dir MATCHES "^tests/(unit|integration)(/|$)")
+            get_filename_component(_adhd_src_abs "${_adhd_src}" ABSOLUTE)
+            set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SHADER_CANDIDATE_FILES "${_adhd_src_abs}")
         endif()
-
-        set(_shader_ids_out_adhd "${_shader_ids_root}/${_shader_ids_rel}")
-        get_filename_component(_shader_ids_parent_dir "${_shader_ids_out_adhd}" DIRECTORY)
-        file(MAKE_DIRECTORY "${_shader_ids_parent_dir}")
-        add_custom_command(
-            OUTPUT "${_shader_ids_out_adhd}"
-            COMMAND $<TARGET_FILE:nwb_adhd_compiler> ${_shader_input_args} --emit-shader-ids "${_shader_ids_out_adhd}" --depfile "${_shader_ids_out_adhd}.d" -I "${PROJECT_SOURCE_DIR}"
-            COMMAND_EXPAND_LISTS
-            DEPFILE "${_shader_ids_out_adhd}.d"
-            DEPENDS nwb_adhd_compiler ${_shader_abs_list}
-            COMMENT "Extracting shader metadata for ${target_name}"
-            VERBATIM
-        )
-        list(APPEND adhd_sources "${_shader_ids_out_adhd}")
-    endif()
+    endforeach()
 
     set(extra_args "")
     set(adhd_ns "")
@@ -258,12 +214,7 @@ function(nwb_target_adhd_sources target_name)
             set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_NAMESPACE_ENTRIES "${adhd_abs}\t${adhd_ns}")
             get_filename_component(adhd_stem "${adhd_file}" NAME_WLE)
             get_filename_component(adhd_abs_dir "${adhd_abs}" DIRECTORY)
-            file(RELATIVE_PATH _shader_ids_dir_rel "${_shader_ids_root}" "${adhd_abs_dir}")
-            if(NOT _shader_ids_dir_rel MATCHES "^\\.\\.")
-                set(adhd_rel_dir "${_shader_ids_dir_rel}")
-            else()
-                file(RELATIVE_PATH adhd_rel_dir "${PROJECT_SOURCE_DIR}" "${adhd_abs_dir}")
-            endif()
+            file(RELATIVE_PATH adhd_rel_dir "${PROJECT_SOURCE_DIR}" "${adhd_abs_dir}")
             if(adhd_rel_dir MATCHES "^\\.\\." OR adhd_rel_dir STREQUAL "")
                 set(out_dir "${out_root}")
             else()
@@ -338,10 +289,10 @@ function(nwb_target_adhd_sources target_name)
 
                 add_custom_command(
                     OUTPUT ${_batch_outputs}
-                    COMMAND $<TARGET_FILE:nwb_adhd_compiler> ${_batch_input_args} -o "${_dir_out}" --depfile "${_batch_depfile}" -I "${CMAKE_CURRENT_LIST_DIR}" -I "${PROJECT_SOURCE_DIR}" -I "${_shader_ids_root}" ${extra_args} "$<TARGET_PROPERTY:${target_name},NWB_ADHD_DEFINITION_ARGUMENTS>"
+                    COMMAND $<TARGET_FILE:nwb_adhd_compiler> ${_batch_input_args} -o "${_dir_out}" --depfile "${_batch_depfile}" -I "${CMAKE_CURRENT_LIST_DIR}" -I "${PROJECT_SOURCE_DIR}" ${extra_args} "$<TARGET_PROPERTY:${target_name},NWB_ADHD_DEFINITION_ARGUMENTS>"
                     COMMAND_EXPAND_LISTS
                     DEPFILE "${_batch_depfile}"
-                    DEPENDS nwb_adhd_compiler ${_core_prelude_adhd_files} ${_batch_inputs} "${namespace_map_file}" ${_shader_ids_out_adhd}
+                    DEPENDS nwb_adhd_compiler ${_core_prelude_adhd_files} ${_batch_inputs} "${namespace_map_file}"
                     COMMENT "${_batch_comment}"
                     VERBATIM
                 )
@@ -358,6 +309,19 @@ function(nwb_target_adhd_sources target_name)
     endif()
 endfunction()
 
+function(_nwb_write_file_if_changed content output_file)
+    set(_write_file TRUE)
+    if(EXISTS "${output_file}")
+        file(READ "${output_file}" _existing_content)
+        if("${_existing_content}" STREQUAL "${content}")
+            set(_write_file FALSE)
+        endif()
+    endif()
+    if(_write_file)
+        file(WRITE "${output_file}" "${content}")
+    endif()
+endfunction()
+
 function(_nwb_write_sorted_unique_property_file property_name output_file)
     get_property(_entries GLOBAL PROPERTY "${property_name}")
     if(NOT _entries)
@@ -368,16 +332,7 @@ function(_nwb_write_sorted_unique_property_file property_name output_file)
         string(JOIN "\n" _content ${_entries})
         string(APPEND _content "\n")
     endif()
-    set(_write_file TRUE)
-    if(EXISTS "${output_file}")
-        file(READ "${output_file}" _existing_content)
-        if("${_existing_content}" STREQUAL "${_content}")
-            set(_write_file FALSE)
-        endif()
-    endif()
-    if(_write_file)
-        file(WRITE "${output_file}" "${_content}")
-    endif()
+    _nwb_write_file_if_changed("${_content}" "${output_file}")
 endfunction()
 
 function(nwb_finalize_adhd_namespaces)
@@ -385,7 +340,36 @@ function(nwb_finalize_adhd_namespaces)
 endfunction()
 
 function(nwb_finalize_adhd_shaders)
-    _nwb_write_sorted_unique_property_file(_NWB_ADHD_SHADER_FILES "${CMAKE_BINARY_DIR}/adhd_shaders.list")
+    set(_candidates_list "${CMAKE_BINARY_DIR}/adhd_shader_candidates.list")
+    set(_shaders_list "${CMAKE_BINARY_DIR}/adhd_shaders.list")
+    _nwb_write_sorted_unique_property_file(_NWB_ADHD_SHADER_CANDIDATE_FILES "${_candidates_list}")
+    get_property(_candidate_files GLOBAL PROPERTY _NWB_ADHD_SHADER_CANDIDATE_FILES)
+    if(_candidate_files)
+        list(REMOVE_DUPLICATES _candidate_files)
+        add_custom_command(
+            OUTPUT "${_shaders_list}"
+            COMMAND $<TARGET_FILE:nwb_adhd_compiler> --input-list "${_candidates_list}" --emit-shader-list "${_shaders_list}" --depfile "${_shaders_list}.d" -I "${PROJECT_SOURCE_DIR}"
+            DEPFILE "${_shaders_list}.d"
+            DEPENDS nwb_adhd_compiler "${_candidates_list}" ${_candidate_files}
+            COMMENT "Scanning ADHD shader sources"
+            VERBATIM
+        )
+    else()
+        add_custom_command(
+            OUTPUT "${_shaders_list}"
+            COMMAND "${CMAKE_COMMAND}" -E touch "${_shaders_list}"
+            DEPENDS "${_candidates_list}"
+            COMMENT "Writing empty ADHD shader list"
+            VERBATIM
+        )
+    endif()
+    add_custom_target(nwb_adhd_shader_list ALL DEPENDS "${_shaders_list}")
+    get_property(_shader_list_consumers GLOBAL PROPERTY _NWB_ADHD_SHADER_LIST_CONSUMERS)
+    foreach(_consumer IN ITEMS nwb_asset_builder nwb_assets_graphics_tests ${_shader_list_consumers})
+        if(TARGET ${_consumer})
+            add_dependencies(${_consumer} nwb_adhd_shader_list)
+        endif()
+    endforeach()
 endfunction()
 
 function(nwb_target_console_entry target_name entry_header entry_function entry_label entry_failure)

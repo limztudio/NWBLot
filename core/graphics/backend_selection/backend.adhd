@@ -56,6 +56,7 @@ extern class CommandList{
     void copyTexture(...);
     b8 tryWriteBuffer(...);
     void writeBuffer(...);
+    void writeBufferPadded4(...);
     void clearBufferUInt(...);
     void copyBuffer(...);
     b8 tryWriteTexture(...);

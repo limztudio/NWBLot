@@ -78,11 +78,12 @@ public:
 
 
 public:
+    void setCookTimeDeferMode(const CookTimeDeferMode mode)noexcept{ m_cookTimeDeferMode = mode; }
     [[nodiscard]] b8 checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>& errors);
+    void buildCallArgHints(const ClassDecl* ownerClass, const MethodDecl* method, Span<const Expr* const> args, Span<const ScopedVarInfo> scope, MVector<MStringView>& outArgTypes, MVector<u8>& outArgIsMut)const;
 
 
 private:
-    void buildCallArgHints(const ClassDecl* ownerClass, const MethodDecl* method, Span<const Expr* const> args, Span<const ScopedVarInfo> scope, MVector<MStringView>& outArgTypes, MVector<u8>& outArgIsMut)const;
     [[nodiscard]] MStringView resolveScopedVarBaseType(const ScopedVarInfo& var)const noexcept;
     [[nodiscard]] b8 isThisConstInScope(const MethodDecl& method, Span<const ScopedVarInfo> scope)const noexcept;
     [[nodiscard]] b8 validateThisAccess(const ClassDecl* ownerClass, SourceSpan span, Span<const ScopedVarInfo> scope, MVector<ParseError>& errors)const;
@@ -198,6 +199,7 @@ private:
     b8 m_inClassArenaContext = false;
     b8 m_activeParallelBlockUsesScratch = false;
     b8 m_recordGlobalHeaders = false;
+    CookTimeDeferMode m_cookTimeDeferMode = CookTimeDeferMode::None;
 };
 
 

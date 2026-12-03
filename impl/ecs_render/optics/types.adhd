@@ -46,25 +46,6 @@ class RayTracingOpticalInstanceGpu{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-OpticalBoundsFinalizePushConstants ResolveOpticalBoundsFinalizePushConstants(
-    in u32 sourceSceneSlot,
-    in u32 runtimeInputsSlot,
-    in u32 outputSceneSlot,
-    in u32 instanceCount,
-    in u32 runtimeCount,
-    in b8 staticBoundsComplete
-){
-    OpticalBoundsFinalizePushConstants push;
-    push.sourceSceneSlot = sourceSceneSlot;
-    push.runtimeInputsSlot = runtimeInputsSlot;
-    push.outputSceneSlot = outputSceneSlot;
-    push.instanceCount = instanceCount;
-    push.runtimeCount = runtimeCount;
-    if(staticBoundsComplete)
-        push.staticBoundsComplete = 1u;
-    return push;
-}
-
 void MarkRayTracingOpticalSceneIncomplete(mut RayTracingOpticalSceneHeaderGpu inOutHeader, mut b8 outBoundsCompleteExceptRuntime){
     inOutHeader.flags &= ~s_ShaderRtOpticalSceneFlagBoundsValid;
     outBoundsCompleteExceptRuntime = false;

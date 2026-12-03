@@ -344,6 +344,130 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleMax(SIMDVect
 #endif
 }
 
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorMinInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
+#if defined(FOUNDATION_HAS_SCALAR)
+    const i32 a0 = static_cast<i32>(VectorGetIntX(v0)), a1 = static_cast<i32>(VectorGetIntY(v0)), a2 = static_cast<i32>(VectorGetIntZ(v0)), a3 = static_cast<i32>(VectorGetIntW(v0));
+    const i32 b0 = static_cast<i32>(VectorGetIntX(v1)), b1 = static_cast<i32>(VectorGetIntY(v1)), b2 = static_cast<i32>(VectorGetIntZ(v1)), b3 = static_cast<i32>(VectorGetIntW(v1));
+    return VectorSetInt(static_cast<u32>(a0 < b0 ? a0 : b0), static_cast<u32>(a1 < b1 ? a1 : b1), static_cast<u32>(a2 < b2 ? a2 : b2), static_cast<u32>(a3 < b3 ? a3 : b3));
+#elif defined(FOUNDATION_HAS_NEON)
+    return vreinterpretq_f32_s32(vminq_s32(vreinterpretq_s32_f32(v0), vreinterpretq_s32_f32(v1)));
+#elif defined(FOUNDATION_HAS_SSE4)
+    return _mm_castsi128_ps(_mm_min_epi32(_mm_castps_si128(v0), _mm_castps_si128(v1)));
+#else
+    const __m128 m = _mm_castsi128_ps(_mm_cmplt_epi32(_mm_castps_si128(v0), _mm_castps_si128(v1)));
+    return _mm_or_ps(_mm_and_ps(m, v0), _mm_andnot_ps(m, v1));
+#endif
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorMaxInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
+#if defined(FOUNDATION_HAS_SCALAR)
+    const i32 a0 = static_cast<i32>(VectorGetIntX(v0)), a1 = static_cast<i32>(VectorGetIntY(v0)), a2 = static_cast<i32>(VectorGetIntZ(v0)), a3 = static_cast<i32>(VectorGetIntW(v0));
+    const i32 b0 = static_cast<i32>(VectorGetIntX(v1)), b1 = static_cast<i32>(VectorGetIntY(v1)), b2 = static_cast<i32>(VectorGetIntZ(v1)), b3 = static_cast<i32>(VectorGetIntW(v1));
+    return VectorSetInt(static_cast<u32>(a0 > b0 ? a0 : b0), static_cast<u32>(a1 > b1 ? a1 : b1), static_cast<u32>(a2 > b2 ? a2 : b2), static_cast<u32>(a3 > b3 ? a3 : b3));
+#elif defined(FOUNDATION_HAS_NEON)
+    return vreinterpretq_f32_s32(vmaxq_s32(vreinterpretq_s32_f32(v0), vreinterpretq_s32_f32(v1)));
+#elif defined(FOUNDATION_HAS_SSE4)
+    return _mm_castsi128_ps(_mm_max_epi32(_mm_castps_si128(v0), _mm_castps_si128(v1)));
+#else
+    const __m128 m = _mm_castsi128_ps(_mm_cmpgt_epi32(_mm_castps_si128(v0), _mm_castps_si128(v1)));
+    return _mm_or_ps(_mm_and_ps(m, v0), _mm_andnot_ps(m, v1));
+#endif
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorMinUInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
+#if defined(FOUNDATION_HAS_SCALAR)
+    const u32 a0 = VectorGetIntX(v0), a1 = VectorGetIntY(v0), a2 = VectorGetIntZ(v0), a3 = VectorGetIntW(v0);
+    const u32 b0 = VectorGetIntX(v1), b1 = VectorGetIntY(v1), b2 = VectorGetIntZ(v1), b3 = VectorGetIntW(v1);
+    return VectorSetInt(a0 < b0 ? a0 : b0, a1 < b1 ? a1 : b1, a2 < b2 ? a2 : b2, a3 < b3 ? a3 : b3);
+#elif defined(FOUNDATION_HAS_NEON)
+    return vreinterpretq_f32_u32(vminq_u32(vreinterpretq_u32_f32(v0), vreinterpretq_u32_f32(v1)));
+#elif defined(FOUNDATION_HAS_SSE4)
+    return _mm_castsi128_ps(_mm_min_epu32(_mm_castps_si128(v0), _mm_castps_si128(v1)));
+#else
+    const __m128i sign = _mm_set1_epi32(static_cast<i32>(0x80000000u));
+    const __m128 m = _mm_castsi128_ps(_mm_cmplt_epi32(_mm_xor_si128(_mm_castps_si128(v0), sign), _mm_xor_si128(_mm_castps_si128(v1), sign)));
+    return _mm_or_ps(_mm_and_ps(m, v0), _mm_andnot_ps(m, v1));
+#endif
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorMaxUInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
+#if defined(FOUNDATION_HAS_SCALAR)
+    const u32 a0 = VectorGetIntX(v0), a1 = VectorGetIntY(v0), a2 = VectorGetIntZ(v0), a3 = VectorGetIntW(v0);
+    const u32 b0 = VectorGetIntX(v1), b1 = VectorGetIntY(v1), b2 = VectorGetIntZ(v1), b3 = VectorGetIntW(v1);
+    return VectorSetInt(a0 > b0 ? a0 : b0, a1 > b1 ? a1 : b1, a2 > b2 ? a2 : b2, a3 > b3 ? a3 : b3);
+#elif defined(FOUNDATION_HAS_NEON)
+    return vreinterpretq_f32_u32(vmaxq_u32(vreinterpretq_u32_f32(v0), vreinterpretq_u32_f32(v1)));
+#elif defined(FOUNDATION_HAS_SSE4)
+    return _mm_castsi128_ps(_mm_max_epu32(_mm_castps_si128(v0), _mm_castps_si128(v1)));
+#else
+    const __m128i sign = _mm_set1_epi32(static_cast<i32>(0x80000000u));
+    const __m128 m = _mm_castsi128_ps(_mm_cmpgt_epi32(_mm_xor_si128(_mm_castps_si128(v0), sign), _mm_xor_si128(_mm_castps_si128(v1), sign)));
+    return _mm_or_ps(_mm_and_ps(m, v0), _mm_andnot_ps(m, v1));
+#endif
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleMinInt(SIMDVectorDouble v0, SIMDVectorDouble v1)noexcept{
+#if defined(FOUNDATION_HAS_NEON64)
+    const int64x2_t l0 = vreinterpretq_s64_u64(SIMDVectorDoubleDetail::GetLowBits(v0)), l1 = vreinterpretq_s64_u64(SIMDVectorDoubleDetail::GetLowBits(v1));
+    const int64x2_t h0 = vreinterpretq_s64_u64(SIMDVectorDoubleDetail::GetHighBits(v0)), h1 = vreinterpretq_s64_u64(SIMDVectorDoubleDetail::GetHighBits(v1));
+    return SIMDVectorDoubleDetail::FromUIntPairs(vbslq_u64(vcltq_s64(l0, l1), vreinterpretq_u64_s64(l0), vreinterpretq_u64_s64(l1)), vbslq_u64(vcltq_s64(h0, h1), vreinterpretq_u64_s64(h0), vreinterpretq_u64_s64(h1)));
+#elif defined(FOUNDATION_HAS_AVX2)
+    const __m256i m = _mm256_cmpgt_epi64(BitCast<__m256i>(v1), BitCast<__m256i>(v0));
+    return BitCast<SIMDVectorDouble>(_mm256_blendv_pd(BitCast<__m256d>(v1), BitCast<__m256d>(v0), BitCast<__m256d>(m)));
+#else
+    using IV = i64 __attribute__((ext_vector_type(4)));
+    const IV a = BitCast<IV>(v0), b = BitCast<IV>(v1);
+    return BitCast<SIMDVectorDouble>((a < b) ? a : b);
+#endif
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleMaxInt(SIMDVectorDouble v0, SIMDVectorDouble v1)noexcept{
+#if defined(FOUNDATION_HAS_NEON64)
+    const int64x2_t l0 = vreinterpretq_s64_u64(SIMDVectorDoubleDetail::GetLowBits(v0)), l1 = vreinterpretq_s64_u64(SIMDVectorDoubleDetail::GetLowBits(v1));
+    const int64x2_t h0 = vreinterpretq_s64_u64(SIMDVectorDoubleDetail::GetHighBits(v0)), h1 = vreinterpretq_s64_u64(SIMDVectorDoubleDetail::GetHighBits(v1));
+    return SIMDVectorDoubleDetail::FromUIntPairs(vbslq_u64(vcgtq_s64(l0, l1), vreinterpretq_u64_s64(l0), vreinterpretq_u64_s64(l1)), vbslq_u64(vcgtq_s64(h0, h1), vreinterpretq_u64_s64(h0), vreinterpretq_u64_s64(h1)));
+#elif defined(FOUNDATION_HAS_AVX2)
+    const __m256i m = _mm256_cmpgt_epi64(BitCast<__m256i>(v0), BitCast<__m256i>(v1));
+    return BitCast<SIMDVectorDouble>(_mm256_blendv_pd(BitCast<__m256d>(v1), BitCast<__m256d>(v0), BitCast<__m256d>(m)));
+#else
+    using IV = i64 __attribute__((ext_vector_type(4)));
+    const IV a = BitCast<IV>(v0), b = BitCast<IV>(v1);
+    return BitCast<SIMDVectorDouble>((a > b) ? a : b);
+#endif
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleMinUInt(SIMDVectorDouble v0, SIMDVectorDouble v1)noexcept{
+#if defined(FOUNDATION_HAS_NEON64)
+    const uint64x2_t l0 = SIMDVectorDoubleDetail::GetLowBits(v0), l1 = SIMDVectorDoubleDetail::GetLowBits(v1);
+    const uint64x2_t h0 = SIMDVectorDoubleDetail::GetHighBits(v0), h1 = SIMDVectorDoubleDetail::GetHighBits(v1);
+    return SIMDVectorDoubleDetail::FromUIntPairs(vbslq_u64(vcltq_u64(l0, l1), l0, l1), vbslq_u64(vcltq_u64(h0, h1), h0, h1));
+#elif defined(FOUNDATION_HAS_AVX2)
+    const __m256i sign = _mm256_set1_epi64x(static_cast<i64>(0x8000000000000000ull));
+    const __m256i m = _mm256_cmpgt_epi64(_mm256_xor_si256(BitCast<__m256i>(v1), sign), _mm256_xor_si256(BitCast<__m256i>(v0), sign));
+    return BitCast<SIMDVectorDouble>(_mm256_blendv_pd(BitCast<__m256d>(v1), BitCast<__m256d>(v0), BitCast<__m256d>(m)));
+#else
+    using UV = u64 __attribute__((ext_vector_type(4)));
+    const UV a = BitCast<UV>(v0), b = BitCast<UV>(v1);
+    return BitCast<SIMDVectorDouble>((a < b) ? a : b);
+#endif
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleMaxUInt(SIMDVectorDouble v0, SIMDVectorDouble v1)noexcept{
+#if defined(FOUNDATION_HAS_NEON64)
+    const uint64x2_t l0 = SIMDVectorDoubleDetail::GetLowBits(v0), l1 = SIMDVectorDoubleDetail::GetLowBits(v1);
+    const uint64x2_t h0 = SIMDVectorDoubleDetail::GetHighBits(v0), h1 = SIMDVectorDoubleDetail::GetHighBits(v1);
+    return SIMDVectorDoubleDetail::FromUIntPairs(vbslq_u64(vcgtq_u64(l0, l1), l0, l1), vbslq_u64(vcgtq_u64(h0, h1), h0, h1));
+#elif defined(FOUNDATION_HAS_AVX2)
+    const __m256i sign = _mm256_set1_epi64x(static_cast<i64>(0x8000000000000000ull));
+    const __m256i m = _mm256_cmpgt_epi64(_mm256_xor_si256(BitCast<__m256i>(v0), sign), _mm256_xor_si256(BitCast<__m256i>(v1), sign));
+    return BitCast<SIMDVectorDouble>(_mm256_blendv_pd(BitCast<__m256d>(v1), BitCast<__m256d>(v0), BitCast<__m256d>(m)));
+#else
+    using UV = u64 __attribute__((ext_vector_type(4)));
+    const UV a = BitCast<UV>(v0), b = BitCast<UV>(v1);
+    return BitCast<SIMDVectorDouble>((a > b) ? a : b);
+#endif
+}
+
 FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorClamp(SIMDVectorSingle value, SIMDVectorSingle minValue, SIMDVectorSingle maxValue)noexcept{
     FOUNDATION_ASSERT((VectorMoveMask(VectorLessOrEqual(minValue, maxValue)) & VectorComponentMask::s_XYZW) == VectorComponentMask::s_XYZW);
     return VectorMin(maxValue, VectorMax(minValue, value));

@@ -41,15 +41,18 @@ class NwbCsgReceiverSurfacePixelOutput{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("fragment"), earlydepthstencil]
-NwbCsgReceiverSurfacePixelOutput main(in NwbCsgReceiverSurfacePixelInput input){
-    const u32 receiverIndex = g_NwbCsgReceiverSurfacePushConstants.dispatch[s_ShaderMeshPushDispatchInstanceIndex];
-    const u32 csgContextHeapSlot = g_NwbCsgReceiverSurfacePushConstants.frameHeapSlots[s_ShaderMeshFrameHeapSlotGeneratedVertex];
-    NwbCsgMarkReceiverSurfaceEvent(csgContextHeapSlot, VectorSingle(input.position), VectorSingle(input.worldPosition), receiverIndex, input.frontFace);
+[gpu_pipeline, shader_name("impl/ecs_render/csg/gpu/receiver_surface_ps")]
+class CsgReceiverSurfacePipeline{
+    [earlydepthstencil]
+    public NwbCsgReceiverSurfacePixelOutput fragment(in NwbCsgReceiverSurfacePixelInput input){
+        const u32 receiverIndex = g_NwbCsgReceiverSurfacePushConstants.dispatch[s_ShaderMeshPushDispatchInstanceIndex];
+        const u32 csgContextHeapSlot = g_NwbCsgReceiverSurfacePushConstants.frameHeapSlots[s_ShaderMeshFrameHeapSlotGeneratedVertex];
+        NwbCsgMarkReceiverSurfaceEvent(csgContextHeapSlot, VectorSingle(input.position), VectorSingle(input.worldPosition), receiverIndex, input.frontFace);
 
-    NwbCsgReceiverSurfacePixelOutput output;
-    output.color = f32x4(0.0f);
-    return output;
+        NwbCsgReceiverSurfacePixelOutput output;
+        output.color = f32x4(0.0f);
+        return output;
+    }
 }
 
 

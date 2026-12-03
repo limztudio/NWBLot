@@ -2,7 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#if !defined(NWB_SW_TRANSPARENT_ADAPTIVE) || (NWB_SW_TRANSPARENT_ADAPTIVE != 0 && NWB_SW_TRANSPARENT_ADAPTIVE != 1)
+#ifndef NWB_SW_TRANSPARENT_ADAPTIVE
+#define NWB_SW_TRANSPARENT_ADAPTIVE 0
+#endif
+#if NWB_SW_TRANSPARENT_ADAPTIVE != 0 && NWB_SW_TRANSPARENT_ADAPTIVE != 1
 #error "software transparent sampling requires an explicit fixed or adaptive variant"
 #endif
 
@@ -18,38 +21,36 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[push_constant]
-ConstantBuffer<SoftwareTransparentSamplingPush> g_NwbSwShadowPush;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[shader("compute"), numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1), shader_define("NWB_SW_TRANSPARENT_ADAPTIVE", "0", "1")]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
-    NwbSwShadowSoftTraceConfig config;
-    config.width = g_NwbSwShadowPush.width;
-    config.height = g_NwbSwShadowPush.height;
-    config.instanceCount = g_NwbSwShadowPush.instanceCount;
-    config.frameIndex = g_NwbSwShadowPush.frameIndex;
-    config.deferredResourcesHeapSlot = g_NwbSwShadowPush.deferredResourcesHeapSlot;
-    config.materialContextSlotsHeapSlot = g_NwbSwShadowPush.materialContextSlotsHeapSlot;
-    config.outputStorageSlot = g_NwbSwShadowPush.transparentSoftHalfStorageSlot;
-    config.softSampleCount = g_NwbSwShadowPush.softSampleCount;
-    config.receiverFactor = g_NwbSwShadowPush.receiverFactor;
-    config.maxSpp = s_ShaderSwShadowTransparentSpp;
-    config.jitterSalt = s_ShaderSwShadowTransparentJitterSalt;
-    config.historyValid = g_NwbSwShadowPush.historyValid;
-    config.geometryCurrSlot = g_NwbSwShadowPush.geometryCurrSlot;
-    config.geometryPrevSlot = g_NwbSwShadowPush.geometryPrevSlot;
-    config.momentsInSlot = g_NwbSwShadowPush.momentsInSlot;
-    config.prevWorldToClip = g_NwbSwShadowPush.prevWorldToClip;
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/gpu/sw_shadow_transparent_soft_cs"), shader_define("NWB_SW_TRANSPARENT_ADAPTIVE", "0", "1")]
+class SwShadowTransparentSoftPipeline{
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in SoftwareTransparentSamplingPush push){
+        NwbSwShadowSoftTraceConfig config;
+        config.width = push.width;
+        config.height = push.height;
+        config.instanceCount = push.instanceCount;
+        config.frameIndex = push.frameIndex;
+        config.deferredResourcesHeapSlot = push.deferredResourcesHeapSlot;
+        config.materialContextSlotsHeapSlot = push.materialContextSlotsHeapSlot;
+        config.outputStorageSlot = push.transparentSoftHalfStorageSlot;
+        config.softSampleCount = push.softSampleCount;
+        config.receiverFactor = push.receiverFactor;
+        config.maxSpp = s_ShaderSwShadowTransparentSpp;
+        config.jitterSalt = s_ShaderSwShadowTransparentJitterSalt;
+        config.historyValid = push.historyValid;
+        config.geometryCurrSlot = push.geometryCurrSlot;
+        config.geometryPrevSlot = push.geometryPrevSlot;
+        config.momentsInSlot = push.momentsInSlot;
+        config.prevWorldToClip = push.prevWorldToClip;
 #if NWB_SW_TRANSPARENT_ADAPTIVE
-    NwbSwShadowTraceSoft<s_ShaderSwShadowOccluderTransparent, true>(dispatchThreadID, config);
+        NwbSwShadowTraceSoft<s_ShaderSwShadowOccluderTransparent, true>(dispatchThreadID, config);
 #else
-    NwbSwShadowTraceSoft<s_ShaderSwShadowOccluderTransparent, false>(dispatchThreadID, config);
+        NwbSwShadowTraceSoft<s_ShaderSwShadowOccluderTransparent, false>(dispatchThreadID, config);
 #endif
+    }
 }
+
+#undef NWB_SW_TRANSPARENT_ADAPTIVE
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

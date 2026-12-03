@@ -221,15 +221,15 @@ class ReflectionFeedbackBinding{
 
 class ReflectionDepthPyramidSnapshot{
     public b8 valid()const{
-        return this.texture.valid() && this.pipeline.valid() && this.mipCount > 0u && this.mipCount <= s_ReflectionMaxDepthMips;
+        return this.texture.valid() && this.pipelineReady && this.mipCount > 0u && this.mipCount <= s_ReflectionMaxDepthMips;
     }
 
     public TextureHandle texture;
-    public ComputePipelineHandle pipeline;
     public Array<ReflectionDepthPyramidMip, s_ReflectionMaxDepthMips> mips;
     public u32 mipCount = 0u;
     public u32 sampledSlot = 0u;
     public u32 sourceDepthSlot = 0u;
+    public b8 pipelineReady = false;
 }
 
 

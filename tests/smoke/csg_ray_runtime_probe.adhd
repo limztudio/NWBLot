@@ -3,7 +3,7 @@
 
 
 #include "gpu_probe_resources.adhd"
-#include <tests/smoke/gpu/csg_ray_probe_shader_ids.adhd>
+#include <tests/smoke/gpu/csg_ray_probe_cs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -68,7 +68,7 @@ Expected<void> RunCsgRayRuntimeProbe(mut ProjectRuntimeContext context){
     mut GraphicsRuntime graphics = context.graphics;
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    const Expected<ComputePipelineHandle> pipelineResult = LoadGpuProbePipeline(context, s_CsgRayProbeCsShader.name(), s_DefaultVariant, Name("tests/csg_ray/shader"), "CsgRayProbe", size_of<u32>());
+    const Expected<ComputePipelineHandle> pipelineResult = LoadGpuProbePipeline(context, GpuShaderId(CsgRayProbePipeline, "compute"), s_DefaultVariant, Name("tests/csg_ray/shader"), "CsgRayProbe", GpuParamsByteSize(CsgRayProbePipeline));
     if(!pipelineResult.has_value())
         return MakeUnexpected(Failure());
     const ComputePipelineHandle pipeline = pipelineResult.value();

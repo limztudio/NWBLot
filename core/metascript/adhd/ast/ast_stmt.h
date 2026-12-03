@@ -72,6 +72,20 @@ public:
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+namespace GpuForArgAdaptKind{
+    enum Enum : u8{
+        None = 0u,
+        DualSpan = 1u,
+        DualRawRead = 2u,
+        DualRawWrite = 3u,
+        AutoStageSpan = 4u,
+        OwnedDualSpanRead = 5u,
+        OwnedDualSpanWrite = 6u,
+        OwnedDualRawRead = 7u,
+        OwnedDualRawWrite = 8u,
+    };
+};
+
 struct Stmt{
     StmtKind::Enum kind = StmtKind::Block;
     SourceSpan span;
@@ -97,7 +111,8 @@ struct Stmt{
     Array<Expr*, 3u> gpuForSteps{};
     Array<b8, 3u> gpuForNeedsStartParam{};
     Array<b8, 3u> gpuForNeedsStepParam{};
-    MVector<u8> gpuForArgIsDualSpan;
+    Array<b8, 3u> gpuForInclusiveBound{};
+    MVector<u8> gpuForArgAdaptKind;
     u8 gpuForDim = 1u;
 
     [[nodiscard]] u8 effectiveGpuForDim()const noexcept{
@@ -139,6 +154,7 @@ struct Stmt{
     b8 gpuCpuThresholdParallel = false;
     b8 isGpuReachable = false;
     b8 isGpuOnly = false;
+    b8 isSynthesizedAxisDecl = false;
     Expr* gpuCpuThresholdExpr = nullptr;
 
 
@@ -147,7 +163,7 @@ public:
         : statements(arena)
         , elseStatements(arena)
         , arguments(arena)
-        , gpuForArgIsDualSpan(arena)
+        , gpuForArgAdaptKind(arena)
         , switchCases(arena)
         , parallelDependencies(arena)
     {}

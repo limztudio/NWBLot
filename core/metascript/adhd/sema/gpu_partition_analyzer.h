@@ -42,6 +42,7 @@ struct GpuPipelineMergedParam{
     SourceSpan span;
     GpuHandleKind::Enum handleKind = GpuHandleKind::None;
     b8 isRowMajor = false;
+    b8 isGloballyCoherent = false;
 };
 
 
@@ -93,6 +94,30 @@ public:
         const ClassDecl& pipeline,
         const SymbolTable& symbols,
         MVector<const MethodDecl*>* outCpuHelpers = nullptr
+    )noexcept;
+
+    [[nodiscard]] static b8 CpuRunnerHasGroupShared(
+        const MethodDecl& callable,
+        const SymbolTable& symbols,
+        const ClassDecl* ownerPipeline = nullptr
+    )noexcept;
+
+    [[nodiscard]] static b8 CpuRunnerUsesGroupSync(
+        const MethodDecl& callable,
+        const SymbolTable& symbols,
+        const ClassDecl* ownerPipeline = nullptr
+    )noexcept;
+
+    [[nodiscard]] static b8 CpuRunnerUsesWaveSync(
+        const MethodDecl& callable,
+        const SymbolTable& symbols,
+        const ClassDecl* ownerPipeline = nullptr
+    )noexcept;
+
+    [[nodiscard]] static b8 CpuRunnerUsesWorkgroupCoords(
+        const MethodDecl& callable,
+        const SymbolTable& symbols,
+        const ClassDecl* ownerPipeline = nullptr
     )noexcept;
 
     [[nodiscard]] static b8 ContainsGpuHandleField(

@@ -449,6 +449,14 @@ b8 TypeParser::parseParamList(MVector<ParamDecl>& outParams, const b8 allowAuto,
                     m_cursor.error(attr.line, attr.column, "'payload' attribute is prohibited in adhd; mesh shader payload parameters are decided automatically by the adhd compiler");
                     return false;
                 }
+                if(attr.name == KeywordSemantics::s_GloballyCoherent){
+                    if(!attr.arguments.empty()){
+                        m_cursor.error(attr.line, attr.column, "'[globallycoherent]' does not accept arguments");
+                        return false;
+                    }
+                    param.isGloballyCoherent = true;
+                    continue;
+                }
                 const char* ioErr = nullptr;
                 if(!TryParseShaderIoAttribute(attr, true, param.shaderSemantic, param.vkLocationText, param.hasVkLocation, param.shaderInterpolationMask, param.isRowMajor, ioErr)){
                     m_cursor.error(attr.line, attr.column, ioErr ? ioErr : "unsupported attribute on parameter; expected 'semantic(\"...\")', 'vk_location(...)', 'row_major', or interpolation qualifier");

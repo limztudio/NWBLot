@@ -21,6 +21,7 @@ class RendererRayTracingSystem : NoCopy{
     private RayTracingOpticalSceneResources m_hardwareOpticalScene;
     private RayTracingOpticalSceneResources m_softwareOpticalScene;
     private SoftwareSceneRefitResources m_sceneSwBvhRefit;
+    private GpuKernelPipelineCache m_kernelPipelineCache;
     private LightSpaceShadowState m_lightSpaceShadow;
     private RefractionRenderer m_refraction;
     private SoftwareSceneRefitHandle m_preparedSceneSwBvhRefit;
@@ -84,10 +85,13 @@ class RendererRayTracingSystem : NoCopy{
         this.m_hardwareOpticalScene = RayTracingOpticalSceneResources(graphics, Name(s_RayOpticalSceneHardware));
         this.m_softwareOpticalScene = RayTracingOpticalSceneResources(graphics, Name(s_RayOpticalSceneSoftware));
         this.m_sceneSwBvhRefit = SoftwareSceneRefitResources(graphics);
+        this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics);
         this.m_refraction = RefractionRenderer(this, graphics);
     }
 
     public mut GraphicsRuntime graphics(){ return this.m_graphics; }
+    public mut GpuKernelPipelineCache kernelPipelineCache(){ return this.m_kernelPipelineCache; }
+    public in GpuKernelPipelineCache kernelPipelineCache()const{ return this.m_kernelPipelineCache; }
     public void setInstanceTransformPatchContributor(in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor){ this.m_instanceTransformPatchContributor = contributor; }
 
     public void invalidateResources();
@@ -343,7 +347,7 @@ class RendererRayTracingSystem : NoCopy{
     public Expected<GpuTaskId> declareCausticResolvePrepareTask(in GpuTaskDesc desc, in borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets);
     public Expected<GpuTaskId> declareCausticResolveWaveletTask(in GpuTaskDesc desc, in u32 passIndex, in borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets);
     public Expected<GpuTaskId> declareCausticResolveUpsampleTask(in GpuTaskDesc desc, in borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets);
-    public void dispatchCausticGeometryDownsample(mut CommandList commandList, mut DeferredFrameTargets targets);
+    public b8 dispatchCausticGeometryDownsample(mut CommandList commandList, mut DeferredFrameTargets targets);
     public void dispatchCausticResolvePrepare(mut CommandList commandList, mut DeferredFrameTargets targets);
     public void dispatchCausticResolveWaveletPass(mut CommandList commandList, mut DeferredFrameTargets targets, in u32 passIndex);
     public void dispatchCausticResolveUpsample(mut CommandList commandList, mut DeferredFrameTargets targets);

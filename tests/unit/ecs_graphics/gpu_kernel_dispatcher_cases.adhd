@@ -63,7 +63,7 @@ void VerifyGpuResourceGraphRegistry(){
 
     bindings[2u].slot = 6u;
     bindings[2u].kind = GpuResourceKind::RWTexture2D;
-    bindings[2u].access = GpuResourceAccess::ReadWrite;
+    bindings[2u].access = GpuResourceAccess::Write;
 
     bindings[3u].slot = 7u;
     bindings[3u].kind = GpuResourceKind::ConstantBuffer;
@@ -92,7 +92,7 @@ void VerifyGpuResourceGraphRegistry(){
 
     EXPECT_EQ(uses[1u].resource.index, 2u);
     EXPECT_EQ(uses[1u].requiredState, ResourceStates::UnorderedAccess);
-    EXPECT_EQ(uses[1u].access, GpuTaskResourceAccess::ReadWrite);
+    EXPECT_EQ(uses[1u].access, GpuTaskResourceAccess::Write);
 
     EXPECT_EQ(uses[2u].resource.index, 3u);
     EXPECT_EQ(uses[2u].requiredState, ResourceStates::ConstantBuffer);
@@ -101,6 +101,19 @@ void VerifyGpuResourceGraphRegistry(){
     EXPECT_EQ(uses[3u].resource.index, 4u);
     EXPECT_EQ(uses[3u].requiredState, ResourceStates::AccelStructRead);
     EXPECT_EQ(uses[3u].access, GpuTaskResourceAccess::Read);
+
+    GpuResourceBindings<2> mergeWriteRead;
+    mergeWriteRead[0u].slot = 6u;
+    mergeWriteRead[0u].kind = GpuResourceKind::RWTexture2D;
+    mergeWriteRead[0u].access = GpuResourceAccess::Write;
+    mergeWriteRead[1u].slot = 6u;
+    mergeWriteRead[1u].kind = GpuResourceKind::Texture2D;
+    mergeWriteRead[1u].access = GpuResourceAccess::Read;
+    Vector<GpuTaskResourceUse> mergedWriteReadUses;
+    ASSERT_TRUE(registry.collectTaskResourceUses(mergeWriteRead, mergedWriteReadUses));
+    ASSERT_EQ(mergedWriteReadUses.size(), 1u);
+    EXPECT_EQ(mergedWriteReadUses[0u].requiredState, ResourceStates::UnorderedAccess);
+    EXPECT_EQ(mergedWriteReadUses[0u].access, GpuTaskResourceAccess::ReadWrite);
 
     GpuResourceBindings<1> missingBindings;
     missingBindings[0u].slot = 123u;
@@ -122,10 +135,57 @@ Expected<GpuTaskId> TryAddWave4KernelTaskForCompilation(
     pipelineCache.beginFrame();
     GpuTaskDesc desc;
     desc.identity = Name("unit.wave4.kernel");
-    return AddGpuKernelTask(graph, desc, registry, bindings, graphics, pipelineCache, lambda(mut GpuKernelCommandContext ctx) -> void{
+    return AddGpuKernelTask(graph, desc, registry, bindings, Span<GpuTaskResourceUse>(), graphics, pipelineCache, lambda(mut GpuKernelCommandContext ctx) -> void{
         ctx.bindKernel(Name("unit.wave4.kernel"), "default");
     });
 }
+
+void VerifyGpuResourceGraphRegistrySubresourceRanges(){
+    GpuResourceGraphRegistry registry;
+
+    GpuGraphResourceId texId;
+    texId.index = 12u;
+    texId.generation = 4u;
+
+    const GpuTexture2D<f32x4> mip0Read(30u);
+    const GpuRWTexture2D<f32x4> mip1Write(31u);
+    const GpuRWTexture2D<f32x4> mip1Alias(32u);
+
+    registry.registerTextureHandle(mip0Read, texId, TextureSubresourceSet(0u, 1u, 0u, 1u));
+    registry.registerTextureHandle(mip1Write, texId, TextureSubresourceSet(1u, 1u, 0u, 1u));
+    registry.registerTextureHandle(mip1Alias, texId, TextureSubresourceSet(1u, 1u, 0u, 1u));
+
+    GpuResourceBindings<3> bindings;
+    bindings[0].slot = mip0Read.slot;
+    bindings[0].kind = GpuResourceKind::Texture2D;
+    bindings[0].access = GpuResourceAccess::Read;
+
+    bindings[1].slot = mip1Write.slot;
+    bindings[1].kind = GpuResourceKind::RWTexture2D;
+    bindings[1].access = GpuResourceAccess::ReadWrite;
+
+    bindings[2].slot = mip1Alias.slot;
+    bindings[2].kind = GpuResourceKind::RWTexture2D;
+    bindings[2].access = GpuResourceAccess::ReadWrite;
+
+    Vector<GpuTaskResourceUse> uses;
+    ASSERT_TRUE(registry.collectTaskResourceUses(bindings, uses));
+    ASSERT_EQ(uses.size(), 2u);
+
+    EXPECT_EQ(uses[0].resource.index, 12u);
+    EXPECT_EQ(uses[0].range.textureSubresources.baseMipLevel, 0u);
+    EXPECT_EQ(uses[0].range.textureSubresources.numMipLevels, 1u);
+    EXPECT_EQ(uses[0].requiredState, ResourceStates::ShaderResource);
+    EXPECT_EQ(uses[0].access, GpuTaskResourceAccess::Read);
+
+    EXPECT_EQ(uses[1].resource.index, 12u);
+    EXPECT_EQ(uses[1].range.textureSubresources.baseMipLevel, 1u);
+    EXPECT_EQ(uses[1].range.textureSubresources.numMipLevels, 1u);
+    EXPECT_EQ(uses[1].requiredState, ResourceStates::UnorderedAccess);
+    EXPECT_EQ(uses[1].access, GpuTaskResourceAccess::ReadWrite);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, GpuResourceGraphRegistrySubresourceRanges, VerifyGpuResourceGraphRegistrySubresourceRanges)
 
 void VerifyGpuResourceGraphRegistryRwTexture2DArray(){
     GpuResourceGraphRegistry registry;
@@ -514,6 +574,203 @@ void VerifyHighLeverageParallelCpuAndRtCache(){
 }
 
 NWB_ADHD_GTEST(EcsGraphics, HighLeverageParallelCpuPipelineAndDualSpanThreshold, VerifyHighLeverageParallelCpuAndRtCache)
+
+
+[gpu_kernel(4)]
+void Wave1OwnedCoherentTestKernel(
+    in GpuSpan<u32> roSpan,
+    in GpuBuffer<u32> roBuf,
+    in GpuRawBuffer roRaw,
+    in GpuConstant<u32> cfg,
+    out GpuSpan<u32> outSpan,
+    mut GpuRWRawBuffer rwRaw
+){
+    const u32 idx = GpuIndex();
+    if(idx >= roSpan.size() || idx >= outSpan.size())
+        return;
+    const u32 val = roSpan[idx] + roBuf[idx] + roRaw.loadU32(idx * 4u) + cfg.load();
+    outSpan[idx] = val;
+    rwRaw.storeU32(idx * 4u, val + 1u);
+}
+
+b8 TryWave1OwnedDualAndUploadForCompilation(
+    mut Device device,
+    mut GpuKernelCommandContext cmdCtx,
+    in Span<u32> hostData,
+    in Span<u8> hostBytes
+){
+    const GpuSpan<u32> uploadedSpan = cmdCtx.uploadReadOnlySpan<u32>(hostData);
+    const GpuBuffer<u32> uploadedBuf = cmdCtx.uploadReadOnlyBuffer<u32>(hostData);
+    const GpuRawBuffer uploadedRaw = cmdCtx.uploadReadOnlyRaw(hostBytes);
+    const u32 cfgVal = 7u;
+    const GpuConstant<u32> uploadedConst = cmdCtx.uploadConstant<u32>(cfgVal);
+
+    Expected<GpuOwnedDualBuffer<u32>> dualInRes = CreateOwnedGpuDualBufferFromData<u32>(device, hostData, Name("test/owned_in"));
+    Expected<GpuOwnedDualBuffer<u32>> dualOutRes = CreateOwnedGpuDualBuffer<u32>(device, hostData.size(), Name("test/owned_out"));
+    Expected<GpuOwnedDualRawBuffer> dualRawRes = CreateOwnedGpuDualRawBufferFromData(device, hostBytes, Name("test/owned_raw"));
+    if(!dualInRes.has_value() || !dualOutRes.has_value() || !dualRawRes.has_value())
+        return false;
+
+    in GpuOwnedDualBuffer<u32> inDual = dualInRes.value();
+    mut GpuOwnedDualBuffer<u32> outDual = dualOutRes.value();
+    mut GpuOwnedDualRawBuffer outRaw = dualRawRes.value();
+    GpuDispatch(cmdCtx, Wave1OwnedCoherentTestKernel, cast<u32>(hostData.size()), inDual, hostData, hostBytes, cfgVal, outDual, outRaw);
+    const auto collected = GpuCollectResources(Wave1OwnedCoherentTestKernel, inDual, uploadedBuf, uploadedRaw, uploadedConst, outDual, outRaw);
+    [numthreads(4, 1, 1), cpu_threshold(16u)]
+    gpu_for(cmdCtx, u32 i = 0u; i < cast<u32>(hostData.size()); ++i){
+        outDual[i] = inDual[i] + hostData[i];
+        outRaw.storeU32(i * 4u, outDual[i]);
+    }
+    return uploadedSpan.valid() && uploadedBuf.valid() && uploadedRaw.valid() && uploadedConst.valid() && collected.size() == 6u;
+}
+
+void VerifyWave1DualRawCpuTextureAndOwnedDual(){
+    // 1. GpuDualRawBuffer CPU/GPU views
+    Vector<u8> rawBytes(16u, 0u);
+    rawBytes[0u] = 0x11u;
+    rawBytes[1u] = 0x22u;
+    const GpuDualRawBuffer dualRaw(GpuRWRawBuffer(77u), rawBytes);
+    EXPECT_TRUE(dualRaw.validGpu());
+    EXPECT_TRUE(dualRaw.validCpu());
+    EXPECT_FALSE(dualRaw.empty());
+    EXPECT_EQ(dualRaw.sizeBytes(), 16u);
+    EXPECT_EQ(dualRaw.gpu.slot, 77u);
+    EXPECT_EQ(dualRaw.readOnlyGpu().slot, 77u);
+    EXPECT_EQ(dualRaw.readOnlyCpu().size(), 16u);
+    EXPECT_EQ(dualRaw.readOnlyCpu()[0u], 0x11u);
+    EXPECT_EQ(dualRaw.readOnlyCpu()[1u], 0x22u);
+
+    // 2. GpuOwnedDualBuffer coherent CPU/GPU state transitions
+    GpuOwnedDualBuffer<u32> emptyOwned;
+    EXPECT_FALSE(emptyOwned.valid());
+    EXPECT_TRUE(emptyOwned.empty());
+    EXPECT_EQ(emptyOwned.size(), 0u);
+    EXPECT_FALSE(emptyOwned.isCpuDirty());
+    EXPECT_FALSE(emptyOwned.isGpuDirty());
+
+    emptyOwned.cpuData.resize(4u);
+    mut Vector<u32> emptyWrite = emptyOwned.writeCpu();
+    emptyWrite[0u] = 99u;
+    EXPECT_TRUE(emptyOwned.isCpuDirty());
+    EXPECT_FALSE(emptyOwned.isGpuDirty());
+    EXPECT_EQ(emptyOwned.readCpu()[0u], 99u);
+    emptyOwned.markGpuDirty();
+    EXPECT_TRUE(emptyOwned.isGpuDirty());
+    // Overwrite-all CPU acquisition clears stale gpuDirty and marks cpuDirty
+    mut Vector<u32> acqWrite = emptyOwned.acquireCpuWrite(true);
+    acqWrite[1u] = 55u;
+    EXPECT_TRUE(emptyOwned.isCpuDirty());
+    EXPECT_FALSE(emptyOwned.isGpuDirty());
+    EXPECT_EQ(emptyOwned.acquireCpuRead()[1u], 55u);
+    const Array<u32, 4u> seedWords(1u, 2u, 3u, 4u);
+    emptyOwned.setCpuData(Span<u32>(seedWords));
+    EXPECT_TRUE(emptyOwned.isCpuDirty());
+    EXPECT_FALSE(emptyOwned.isGpuDirty());
+    EXPECT_EQ(emptyOwned.readCpu()[3u], 4u);
+
+    // 3. GpuOwnedDualRawBuffer coherent state transitions
+    GpuOwnedDualRawBuffer emptyOwnedRaw;
+    EXPECT_FALSE(emptyOwnedRaw.valid());
+    EXPECT_TRUE(emptyOwnedRaw.empty());
+    EXPECT_EQ(emptyOwnedRaw.sizeBytes(), 0u);
+    emptyOwnedRaw.cpuData.resize(8u);
+    mut Vector<u8> rawWrite = emptyOwnedRaw.writeCpu();
+    rawWrite[0u] = 0xabu;
+    EXPECT_TRUE(emptyOwnedRaw.isCpuDirty());
+    emptyOwnedRaw.markGpuDirty();
+    mut Vector<u8> rawAcqWrite = emptyOwnedRaw.acquireCpuWrite(true);
+    rawAcqWrite[1u] = 0xcdu;
+    EXPECT_TRUE(emptyOwnedRaw.isCpuDirty());
+    EXPECT_FALSE(emptyOwnedRaw.isGpuDirty());
+    EXPECT_EQ(emptyOwnedRaw.acquireCpuRead()[0u], 0xabu);
+    EXPECT_EQ(emptyOwnedRaw.acquireCpuRead()[1u], 0xcdu);
+
+    // 4. GpuCpuTexture2D<f32x4> dimensions, load/store, bilinear sample
+    Vector<f32x4> floatPixels(4u, f32x4(0.0f));
+    GpuCpuTexture2D<f32x4> fTex(floatPixels, 2u, 2u);
+    EXPECT_TRUE(fTex.valid());
+    EXPECT_EQ(fTex.width, 2u);
+    EXPECT_EQ(fTex.height, 2u);
+    EXPECT_EQ(fTex.rowPitchTexels, 2u);
+    const u32x2u dims = fTex.getDimensions();
+    EXPECT_EQ(dims.x, 2u);
+    EXPECT_EQ(dims.y, 2u);
+
+    fTex.store(u32x2u(0u, 0u), f32x4(1.0f, 0.0f, 0.0f, 1.0f));
+    fTex.store(u32x2u(1u, 0u), f32x4(3.0f, 2.0f, 0.0f, 1.0f));
+    fTex.store(u32x2u(0u, 1u), f32x4(1.0f, 4.0f, 0.0f, 1.0f));
+    fTex.store(u32x2u(1u, 1u), f32x4(3.0f, 6.0f, 0.0f, 1.0f));
+    const f32x4 loaded = fTex.load(u32x2u(1u, 1u));
+    EXPECT_NEAR(loaded.x, 3.0f, 0.001f);
+    EXPECT_NEAR(loaded.y, 6.0f, 0.001f);
+
+    const GpuSampler smp(1u);
+    const f32x4 sampled = fTex.sample(smp, f32x2u(0.5f, 0.5f));
+    EXPECT_NEAR(sampled.x, 2.0f, 0.001f);
+    EXPECT_NEAR(sampled.y, 3.0f, 0.001f);
+    const f32x4 sampledLod = fTex.sampleLevel(smp, f32x2u(0.5f, 0.5f), 0.0f);
+    EXPECT_NEAR(sampledLod.x, 2.0f, 0.001f);
+    EXPECT_NEAR(sampledLod.y, 3.0f, 0.001f);
+
+    // 5. GpuCpuTexture2D<u32> load/store
+    Vector<u32> u32Pixels(4u, 10u);
+    GpuCpuTexture2D<u32> uTex(u32Pixels, 2u, 2u);
+    EXPECT_EQ(uTex.load(u32x2u(0u, 1u)), 10u);
+    uTex.store(u32x2u(0u, 1u), 42u);
+    EXPECT_EQ(uTex.load(u32x2u(0u, 1u)), 42u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, Wave1DualRawCpuTextureAndOwnedDual, VerifyWave1DualRawCpuTextureAndOwnedDual)
+
+
+void VerifyWave1TextureFixesAndCoherence(){
+    // 1. sampleCmpLevelZero uses cmpValue <= sample
+    Vector<f32x4> cmpPixels(4u, f32x4(0.0f));
+    cmpPixels[0u] = f32x4(1.0f, 0.0f, 0.0f, 1.0f);
+    cmpPixels[1u] = f32x4(2.0f, 0.0f, 0.0f, 1.0f);
+    cmpPixels[2u] = f32x4(3.0f, 0.0f, 0.0f, 1.0f);
+    cmpPixels[3u] = f32x4(4.0f, 0.0f, 0.0f, 1.0f);
+    const GpuCpuTexture2D<f32x4> cmpTex(cmpPixels, 2u, 2u);
+    const GpuSamplerComparison cmpSmp(1u);
+    EXPECT_NEAR(cmpTex.sampleCmpLevelZero(cmpSmp, f32x2u(0.5f, 0.5f), 2.5f), 0.5f, 0.001f);
+    EXPECT_NEAR(cmpTex.sampleCmpLevelZero(cmpSmp, f32x2u(0.5f, 0.5f), 1.5f), 0.75f, 0.001f);
+
+    // 2. Integer nearest-neighbor sample has no +0.5 shift and signed coords clamp negative values to 0
+    Vector<u32> intPixels(4u, 0u);
+    intPixels[0u] = 10u;
+    intPixels[1u] = 20u;
+    intPixels[2u] = 30u;
+    intPixels[3u] = 40u;
+    const GpuCpuTexture2D<u32> intTex(intPixels, 2u, 2u);
+    const GpuSampler nearestSmp(1u);
+    EXPECT_EQ(intTex.sample(nearestSmp, f32x2u(0.4f, 0.4f)), 10u);
+    EXPECT_EQ(intTex.sample(nearestSmp, f32x2u(0.6f, 0.6f)), 40u);
+    EXPECT_EQ(intTex.load(i32x2u(-3, -1)), 10u);
+    EXPECT_EQ(intTex.load(i32x2u(5, 5)), 40u);
+
+    // 3. Undersized backing buffer fails valid() and safely returns 0 on sample
+    Vector<u32> shortPixels(3u, 99u);
+    const GpuCpuTexture2D<u32> badTex(shortPixels, 2u, 2u);
+    EXPECT_FALSE(badTex.valid());
+    EXPECT_EQ(badTex.sample(nearestSmp, f32x2u(0.5f, 0.5f)), 0u);
+
+    // 4. GpuDualCoherenceState state transitions
+    GpuDualCoherenceState coherence;
+    EXPECT_FALSE(coherence.isCpuAhead());
+    EXPECT_FALSE(coherence.isGpuAhead());
+    coherence.markCpuAhead();
+    EXPECT_TRUE(coherence.isCpuAhead());
+    EXPECT_FALSE(coherence.isGpuAhead());
+    EXPECT_TRUE(coherence.consumeCpuAheadToSynced());
+    EXPECT_FALSE(coherence.isCpuAhead());
+    coherence.markGpuAhead();
+    EXPECT_TRUE(coherence.isGpuAhead());
+    coherence.markSynced();
+    EXPECT_FALSE(coherence.isCpuAhead());
+    EXPECT_FALSE(coherence.isGpuAhead());
+}
+
+NWB_ADHD_GTEST(EcsGraphics, Wave1TextureFixesAndCoherence, VerifyWave1TextureFixesAndCoherence)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -9,25 +9,28 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_ShaderDeferredLightingGroupSize, s_ShaderDeferredLightingGroupSize, 1), shader_opt("none")]
-void main([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
-    RWTexture2D<f32x4> lightingOutput = NwbHeapStorageImage2DFloat4(resources.compositeSlots.w);
-    u32 width = 0u;
-    u32 height = 0u;
-    lightingOutput.GetDimensions(width, height);
+[gpu_pipeline, shader_name("impl/ecs_render/deferred/gpu/lighting_cs"), shader_opt("none")]
+class DeferredLightingPipeline{
+    [numthreads(s_ShaderDeferredLightingGroupSize, s_ShaderDeferredLightingGroupSize, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
+        const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+        RWTexture2D<f32x4> lightingOutput = NwbHeapStorageImage2DFloat4(resources.compositeSlots.w);
+        u32 width = 0u;
+        u32 height = 0u;
+        lightingOutput.GetDimensions(width, height);
 
-    const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
-    if(pixel.x >= width || pixel.y >= height)
-        return;
+        const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+        if(pixel.x >= width || pixel.y >= height)
+            return;
 
-    const i32x2u pixelCoord = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
-    const NwbBxdfSurface surface = NwbBxdfLoadSurface(pixelCoord);
-    VectorHalf resolvedColor = VectorHalf(surface.baseColor.x, surface.baseColor.y, surface.baseColor.z, 0.0h);
-    if(!surface.isBackground)
-        resolvedColor = NwbDeferredDispatchBxdf(surface.shadingModel, surface, pixelCoord);
-    const VectorHalf shadedColor = Max(resolvedColor, VectorHalf(0.0h));
-    lightingOutput.Store(pixel, f32x4(cast<f32>(shadedColor.x), cast<f32>(shadedColor.y), cast<f32>(shadedColor.z), 1.0f));
+        const i32x2u pixelCoord = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
+        const NwbBxdfSurface surface = NwbBxdfLoadSurface(pixelCoord);
+        VectorHalf resolvedColor = VectorHalf(surface.baseColor.x, surface.baseColor.y, surface.baseColor.z, 0.0h);
+        if(!surface.isBackground)
+            resolvedColor = NwbDeferredDispatchBxdf(surface.shadingModel, surface, pixelCoord);
+        const VectorHalf shadedColor = Max(resolvedColor, VectorHalf(0.0h));
+        lightingOutput.Store(pixel, f32x4(cast<f32>(shadedColor.x), cast<f32>(shadedColor.y), cast<f32>(shadedColor.z), 1.0f));
+    }
 }
 
 

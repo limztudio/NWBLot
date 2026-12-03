@@ -265,40 +265,45 @@ VectorHalf NwbRefractionResolveHardware(in u32x2u pixel, in NwbRefractionEntry e
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader("compute"), numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize, 1), shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1"), shader_define("NWB_REFRACTION_DIAGNOSTICS", "0", "1"), shader_define("NWB_RT_CSG_ENABLED", "0", "1")]
-void main(
-    [semantic("SV_GroupID")] in u32x3u groupId,
-    [semantic("SV_GroupThreadID")] in u32x3u groupThreadId,
-    [semantic("SV_GroupIndex")] in u32 groupIndex
-){
-    RWTexture2D<f32x4> outputImage = NwbRefractionOutput(g_NwbRefractionPush);
+[gpu_pipeline, shader_name("impl/ecs_render/refraction/gpu/resolve_hw_cs"), shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1"), shader_define("NWB_REFRACTION_DIAGNOSTICS", "0", "1"), shader_define("NWB_RT_CSG_ENABLED", "0", "1")]
+class RefractionResolveHwPipeline{
+    [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize, 1)]
+    public void compute(
+        [semantic("SV_GroupID")] in u32x3u groupId,
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadId,
+        [semantic("SV_GroupIndex")] in u32 groupIndex
+    ){
+        RWTexture2D<f32x4> outputImage = NwbRefractionOutput(g_NwbRefractionPush);
 #if NWB_REFRACTION_DIAGNOSTICS
-    NwbRefractionInitializeDiagnostics(groupIndex);
-    u32x2u pixel = u32x2u(0u, 0u);
-    if(NwbRefractionResolvePixel(g_NwbRefractionPush, groupId, groupThreadId, pixel)){
-        NwbRefractionEntry entry;
-        if(NwbRefractionLoadEntry(g_NwbRefractionPush, pixel, entry)){
-            const VectorHalf resolved = NwbRefractionResolveHardware(pixel, entry);
-            outputImage.Store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
+        NwbRefractionInitializeDiagnostics(groupIndex);
+        u32x2u pixel = u32x2u(0u, 0u);
+        if(NwbRefractionResolvePixel(g_NwbRefractionPush, groupId, groupThreadId, pixel)){
+            NwbRefractionEntry entry;
+            if(NwbRefractionLoadEntry(g_NwbRefractionPush, pixel, entry)){
+                const VectorHalf resolved = NwbRefractionResolveHardware(pixel, entry);
+                outputImage.Store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
+            }
+            else{
+                outputImage.Store(pixel, f32x4(0.0f));
+            }
         }
-        else{
-            outputImage.Store(pixel, f32x4(0.0f));
-        }
-    }
-    NwbRefractionFlushDiagnostics(g_NwbRefractionPush, groupIndex);
+        NwbRefractionFlushDiagnostics(g_NwbRefractionPush, groupIndex);
 #else
-    u32x2u pixel = u32x2u(0u, 0u);
-    if(!NwbRefractionResolvePixel(g_NwbRefractionPush, groupId, groupThreadId, pixel))
-        return;
-    NwbRefractionEntry entry;
-    if(!NwbRefractionLoadEntry(g_NwbRefractionPush, pixel, entry)){
-        outputImage.Store(pixel, f32x4(0.0f));
-        return;
-    }
-    const VectorHalf resolved = NwbRefractionResolveHardware(pixel, entry);
-    outputImage.Store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
+        u32x2u pixel = u32x2u(0u, 0u);
+        if(!NwbRefractionResolvePixel(g_NwbRefractionPush, groupId, groupThreadId, pixel))
+            return;
+        NwbRefractionEntry entry;
+        if(!NwbRefractionLoadEntry(g_NwbRefractionPush, pixel, entry)){
+            outputImage.Store(pixel, f32x4(0.0f));
+            return;
+        }
+        const VectorHalf resolved = NwbRefractionResolveHardware(pixel, entry);
+        outputImage.Store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
 #endif
+    }
 }
+
+#undef NWB_REFRACTION_DIAGNOSTICS
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -79,17 +79,20 @@ void SlangTypeEmitter::emitGpuHandleType(
     const GpuHandleKind::Enum kind,
     const ParamPassingMode::Enum mode,
     const TypeRef* const elemType,
-    const MStringView qualifyNamespace
+    const MStringView qualifyNamespace,
+    const b8 isGloballyCoherent
 )const{
+    const b8 isWritable = (mode == ParamPassingMode::Mut || mode == ParamPassingMode::Out);
+    const b8 isCoherent = isWritable && isGloballyCoherent;
     switch(kind){
     case GpuHandleKind::Span:
-        out.append(mode == ParamPassingMode::Mut ? "__AdhdGpuSpanRW<" : "__AdhdGpuSpanRO<");
+        out.append(isWritable ? (isCoherent ? "__AdhdGpuSpanRWCoherent<" : "__AdhdGpuSpanRW<") : "__AdhdGpuSpanRO<");
         if(elemType)
             emitType(out, *elemType, qualifyNamespace);
         out.push_back('>');
         return;
     case GpuHandleKind::Buffer:
-        out.append(mode == ParamPassingMode::Mut ? "__AdhdGpuBufferRW<" : "__AdhdGpuBufferRO<");
+        out.append(isWritable ? (isCoherent ? "__AdhdGpuBufferRWCoherent<" : "__AdhdGpuBufferRW<") : "__AdhdGpuBufferRO<");
         if(elemType)
             emitType(out, *elemType, qualifyNamespace);
         out.push_back('>');
@@ -144,7 +147,7 @@ void SlangTypeEmitter::emitGpuHandleType(
         out.append("__AdhdGpuRawBuffer");
         return;
     case GpuHandleKind::RWRawBuffer:
-        out.append("__AdhdGpuRWRawBuffer");
+        out.append(isCoherent ? "__AdhdGpuRWRawBufferCoherent" : "__AdhdGpuRWRawBuffer");
         return;
     case GpuHandleKind::AccelStruct:
         out.append("__AdhdGpuAccelStruct");
@@ -330,8 +333,8 @@ void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> p
         const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(paramBase);
         if(handleKind != GpuHandleKind::None){
             const TypeRef* elemType = (p.type && !p.type->templateArgs.empty()) ? p.type->templateArgs[0].type : nullptr;
-            out.append(p.mode == ParamPassingMode::Mut ? "inout " : "in ");
-            emitGpuHandleType(out, handleKind, p.mode, elemType, qualifyNamespace);
+            out.append((p.mode == ParamPassingMode::Mut || p.mode == ParamPassingMode::Out) ? "inout " : "in ");
+            emitGpuHandleType(out, handleKind, p.mode, elemType, qualifyNamespace, p.isGloballyCoherent);
             if(!p.name.empty()){
                 out.push_back(' ');
                 out.append(p.name.data(), p.name.size());

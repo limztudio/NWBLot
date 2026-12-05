@@ -28,7 +28,7 @@ namespace __hidden_vulkan_descriptor_heap{
     inline constexpr u32 s_ResourceClassCount = 9u;
     inline constexpr u32 s_SampledImageOrTexelClassCount = 6u;
 
-    inline constexpr u32 s_AccelStructCapacity = s_MaxFramesInFlight + 2u;
+    inline constexpr u32 s_AccelStructCapacity = 64u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -211,7 +211,18 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
         return failInitialization();
     }
 
-    const u32 accelStructCapacity = m_context.extensions.khrAccelerationStructure ? s_AccelStructCapacity : 0u;
+    u32 accelStructCapacity = 0u;
+    if(m_context.extensions.khrAccelerationStructure){
+        const u32 accelStructLimit = Min(
+            m_context.accelStructProperties.maxDescriptorSetAccelerationStructures,
+            m_context.accelStructProperties.maxPerStageDescriptorAccelerationStructures
+        );
+        accelStructCapacity = Min(s_AccelStructCapacity, accelStructLimit);
+        if(accelStructCapacity == 0u){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap cannot initialize: device TLAS descriptor limit is zero."));
+            return failInitialization();
+        }
+    }
     if(!initializeStorage(resourceCapacity, samplerCapacity, accelStructCapacity)){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap failed to initialize persistent metadata storage."));
         return failInitialization();
@@ -273,10 +284,10 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
         BindlessLayoutDesc accelStructLayoutDesc;
         accelStructLayoutDesc
             .setLayoutType(BindlessLayoutType::Immutable)
-            .setMaxCapacity(1u)
+            .setMaxCapacity(accelStructCapacity)
             .setVisibility(ShaderType::All)
             .setDescriptorSetIndex(m_desc.bindlessHeapAbi.accelStructSetIndex)
-            .addRegisterSpace(BindingLayoutItem::RayTracingAccelStruct(getRegisterSlot(GpuDescriptorClass::AccelStruct), 1u))
+            .addRegisterSpace(BindingLayoutItem::RayTracingAccelStruct(getRegisterSlot(GpuDescriptorClass::AccelStruct), accelStructCapacity))
         ;
         auto accelStructLayout = m_device.createBindlessLayout(accelStructLayoutDesc);
         if(accelStructLayout)
@@ -287,14 +298,6 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap failed to create the TLAS descriptor-buffer layout."));
             return failInitialization();
         }
-
-        const auto& bindingOffsets = m_accelStructLayout->getDescriptorBufferBindingOffsets();
-        const auto offsetIt = bindingOffsets.find(getRegisterSlot(GpuDescriptorClass::AccelStruct));
-        if(offsetIt == bindingOffsets.end()){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap TLAS descriptor-buffer layout has no binding offset."));
-            return failInitialization();
-        }
-        m_accelStructBufferBindingOffset = offsetIt->second;
     }
 
     const u32 offsetAlignmentBytes = m_context.descriptorBufferManager->getOffsetAlignmentBytes();
@@ -304,7 +307,7 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap initial descriptor layouts overflow aligned 32-bit storage."));
         return failInitialization();
     }
-    const u64 requiredResourceBytes = static_cast<u64>(*resourceLayoutBytes) + static_cast<u64>(*accelStructLayoutBytes) * accelStructCapacity;
+    const u64 requiredResourceBytes = static_cast<u64>(*resourceLayoutBytes) + static_cast<u64>(*accelStructLayoutBytes);
     if(requiredResourceBytes > UINT32_MAX){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap initial descriptor layouts exceed 32-bit storage."));
         return failInitialization();
@@ -360,7 +363,7 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
         && sampDesc->descriptorSetIndex == abi.samplerSetIndex
         && resDesc->maxCapacity == m_resourceSlots.capacity
         && sampDesc->maxCapacity == m_samplerSlots.capacity
-        && (!asLayout || (asDesc != nullptr && asDesc->descriptorSetIndex == abi.accelStructSetIndex && asDesc->maxCapacity == 1u))
+        && (!asLayout || (asDesc != nullptr && asDesc->descriptorSetIndex == abi.accelStructSetIndex && asDesc->maxCapacity == m_accelStructSlots.capacity && m_accelStructBufferBlock.sizeBytes == asLayout->m_descriptorBufferSetSizeBytes && offsetAlignmentBytes != 0u && (m_accelStructBufferBlock.offsetBytes % offsetAlignmentBytes) == 0u))
         && m_resourceBufferBlock.sizeBytes == resLayout->m_descriptorBufferSetSizeBytes
         && m_samplerBufferBlock.sizeBytes == sampLayout->m_descriptorBufferSetSizeBytes
         && offsetAlignmentBytes != 0u
@@ -559,18 +562,6 @@ GpuDescriptorHeap::SlotAllocator& GpuDescriptorHeap::allocatorForClass(const Gpu
     return m_resourceSlots;
 }
 
-void GpuDescriptorHeap::releaseAccelStructDescriptorBlock(const u32 slot){
-    if(slot >= m_accelStructBufferBlocks.size())
-        return;
-
-    DescriptorBufferSegment& block = m_accelStructBufferBlocks[slot];
-    if(block.valid() && m_context.descriptorBufferManager)
-        m_context.descriptorBufferManager->freeForBindingGeneration(block, m_descriptorBufferGeneration);
-    block = {};
-    if(slot < m_accelStructResources.size())
-        m_accelStructResources[slot] = nullptr;
-}
-
 void GpuDescriptorHeap::releaseRetainedDescriptorResource(const GpuDescriptorHandle handle){
     if(handle.descriptorClass() == GpuDescriptorClass::Sampler){
         if(handle.slot() < m_samplerDescriptorResources.size())
@@ -583,15 +574,20 @@ void GpuDescriptorHeap::releaseRetainedDescriptorResource(const GpuDescriptorHan
     syncDynamicReadinessFlagLocked();
 
     if(handle.descriptorClass() == GpuDescriptorClass::AccelStruct){
-        releaseAccelStructDescriptorBlock(handle.slot());
+        if(handle.slot() < m_accelStructResources.size())
+            m_accelStructResources[handle.slot()].reset();
         publishBindingFastVersionLocked();
         return;
     }
 
     if(handle.slot() < m_resourceDescriptorBuffers.size())
         m_resourceDescriptorBuffers[handle.slot()].reset();
+    if(handle.slot() < m_resourceDescriptorBufferRanges.size())
+        m_resourceDescriptorBufferRanges[handle.slot()] = s_EntireBuffer;
     if(handle.slot() < m_resourceDescriptorTextures.size())
         m_resourceDescriptorTextures[handle.slot()].reset();
+    if(handle.slot() < m_resourceDescriptorTextureSubresources.size())
+        m_resourceDescriptorTextureSubresources[handle.slot()] = s_AllSubresources;
 }
 
 void GpuDescriptorHeap::shutdownForDeviceTeardown()noexcept{
@@ -609,10 +605,8 @@ void GpuDescriptorHeap::shutdownLocked(){
             m_context.descriptorBufferManager->freeForBindingGeneration(m_resourceBufferBlock, m_descriptorBufferGeneration);
         if(m_samplerBufferBlock.valid())
             m_context.descriptorBufferManager->freeForBindingGeneration(m_samplerBufferBlock, m_descriptorBufferGeneration);
-        for(const DescriptorBufferSegment& block : m_accelStructBufferBlocks){
-            if(block.valid())
-                m_context.descriptorBufferManager->freeForBindingGeneration(block, m_descriptorBufferGeneration);
-        }
+        if(m_accelStructBufferBlock.valid())
+            m_context.descriptorBufferManager->freeForBindingGeneration(m_accelStructBufferBlock, m_descriptorBufferGeneration);
     }
 
     resetStateForShutdownLocked();
@@ -643,12 +637,13 @@ void GpuDescriptorHeap::resetStateForShutdownLocked()noexcept{
 
     m_resourceBufferBlock = {};
     m_samplerBufferBlock = {};
-    m_accelStructBufferBlocks.clear();
+    m_accelStructBufferBlock = {};
     m_accelStructResources.clear();
     m_resourceDescriptorBuffers.clear();
+    m_resourceDescriptorBufferRanges.clear();
     m_resourceDescriptorTextures.clear();
+    m_resourceDescriptorTextureSubresources.clear();
     m_samplerDescriptorResources.clear();
-    m_accelStructBufferBindingOffset = 0u;
     for(u32 i = 0u; i < GpuDescriptorClass::kCount; ++i)
         m_classBufferOffset[i] = 0u;
 
@@ -682,14 +677,15 @@ void GpuDescriptorHeap::resetStateForShutdownLocked()noexcept{
 
 b8 GpuDescriptorHeap::initializeStorage(const u32 resourceCapacity, const u32 samplerCapacity, const u32 accelStructCapacity){
     const usize retirementJournalCapacity = AddSize(AddSize(resourceCapacity, samplerCapacity), accelStructCapacity);
-    const Array<usize, 10> tableBytes = {{
+    const Array<usize, 11> tableBytes = {{
         SlotAllocator::RequiredBytes(resourceCapacity),
         SlotAllocator::RequiredBytes(samplerCapacity),
         SlotAllocator::RequiredBytes(accelStructCapacity),
-        FixedTable<DescriptorBufferSegment>::RequiredBytes(accelStructCapacity),
         FixedTable<RayTracingAccelStructHandle>::RequiredBytes(accelStructCapacity),
         FixedTable<BufferHandle>::RequiredBytes(resourceCapacity),
+        FixedTable<BufferRange>::RequiredBytes(resourceCapacity),
         FixedTable<TextureHandle>::RequiredBytes(resourceCapacity),
+        FixedTable<TextureSubresourceSet>::RequiredBytes(resourceCapacity),
         FixedTable<SamplerHandle>::RequiredBytes(samplerCapacity),
         FixedTable<GpuDescriptorHandle>::RequiredBytes(retirementJournalCapacity),
         FixedTable<RetiredSlot>::RequiredBytes(retirementJournalCapacity),
@@ -703,10 +699,11 @@ b8 GpuDescriptorHeap::initializeStorage(const u32 resourceCapacity, const u32 sa
         !m_resourceSlots.initialize(arena, resourceCapacity)
         || !m_samplerSlots.initialize(arena, samplerCapacity)
         || !m_accelStructSlots.initialize(arena, accelStructCapacity)
-        || !m_accelStructBufferBlocks.initialize(arena, accelStructCapacity)
         || !m_accelStructResources.initialize(arena, accelStructCapacity)
         || !m_resourceDescriptorBuffers.initialize(arena, resourceCapacity)
+        || !m_resourceDescriptorBufferRanges.initialize(arena, resourceCapacity)
         || !m_resourceDescriptorTextures.initialize(arena, resourceCapacity)
+        || !m_resourceDescriptorTextureSubresources.initialize(arena, resourceCapacity)
         || !m_samplerDescriptorResources.initialize(arena, samplerCapacity)
         || !m_pendingRecording.initialize(arena, retirementJournalCapacity)
         || !m_retired.initialize(arena, retirementJournalCapacity)
@@ -717,8 +714,12 @@ b8 GpuDescriptorHeap::initializeStorage(const u32 resourceCapacity, const u32 sa
         resource = RayTracingAccelStructHandle(nullptr, RayTracingAccelStructHandle::deleter_type(&m_context.objectArena));
     for(auto& resource : m_resourceDescriptorBuffers)
         resource = BufferHandle(nullptr, BufferHandle::deleter_type(&m_context.objectArena));
+    for(auto& range : m_resourceDescriptorBufferRanges)
+        range = s_EntireBuffer;
     for(auto& resource : m_resourceDescriptorTextures)
         resource = TextureHandle(nullptr, TextureHandle::deleter_type(&m_context.objectArena));
+    for(auto& subresources : m_resourceDescriptorTextureSubresources)
+        subresources = s_AllSubresources;
     for(auto& resource : m_samplerDescriptorResources)
         resource = SamplerHandle(nullptr, SamplerHandle::deleter_type(&m_context.objectArena));
     return true;

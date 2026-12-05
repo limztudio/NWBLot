@@ -49,7 +49,7 @@ b8 PreprocessorIncludes::containsOffset(const usize offset)const noexcept{
     return false;
 }
 
-MStringView PreprocessorIncludes::includedFileAtOffset(const usize offset)const noexcept{
+const PreprocessorIncludes::IncludedByteRange* PreprocessorIncludes::findIncludedByteRangeAtOffset(const usize offset)const noexcept{
     usize lo = 0u;
     usize hi = m_includedByteRanges.size();
     while(lo < hi){
@@ -62,9 +62,21 @@ MStringView PreprocessorIncludes::includedFileAtOffset(const usize offset)const 
     for(usize idx = lo; idx < m_includedByteRanges.size(); ++idx){
         const IncludedByteRange& range = m_includedByteRanges[idx];
         if(offset >= range.startOffset && offset < range.endOffset && range.resolvedFileIndex < m_resolvedIncludedFiles.size())
-            return MStringView(m_resolvedIncludedFiles[range.resolvedFileIndex].data(), m_resolvedIncludedFiles[range.resolvedFileIndex].size());
+            return &range;
     }
+    return nullptr;
+}
+
+MStringView PreprocessorIncludes::includedFileAtOffset(const usize offset)const noexcept{
+    if(const IncludedByteRange* range = findIncludedByteRangeAtOffset(offset))
+        return MStringView(m_resolvedIncludedFiles[range->resolvedFileIndex].data(), m_resolvedIncludedFiles[range->resolvedFileIndex].size());
     return {};
+}
+
+u32 PreprocessorIncludes::includedFileIndexAtOffset(const usize offset)const noexcept{
+    if(const IncludedByteRange* range = findIncludedByteRangeAtOffset(offset))
+        return static_cast<u32>(range->resolvedFileIndex + 1u);
+    return 0u;
 }
 
 MStringView PreprocessorIncludes::topLevelIncludedFileAtOffset(const usize offset)const noexcept{

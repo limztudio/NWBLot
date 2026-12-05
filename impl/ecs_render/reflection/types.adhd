@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/reflection/gpu/frame_constants.adhd>
 #include <impl/ecs_render/reflection/statistics_types.adhd>
 
 
@@ -22,35 +23,19 @@ const Name s_RenderNameECSRenderReflectionCsgHardware = "ECSRender_ReflectionCsg
 const Name s_RenderNameECSRenderReflectionCsgUnspecifiedOpticalHardware = "ECSRender_ReflectionCsgUnspecifiedOpticalHardware";
 const u32 s_ReflectionDefaultTemporalMaxSamples = 16u;
 const u32 s_ReflectionDefaultSpatialRadius = 2u;
-const f32 s_ReflectionDefaultMaxRayDistance = 100.0f;
-const f32 s_ReflectionDefaultDistanceFadeStart = 80.0f;
-const f32 s_ReflectionDefaultRoughnessCutoff = 0.8f;
 const u32 s_ReflectionDefaultMaxHardwareRaysPerFrame = 262144u;
-const u32 s_ReflectionDefaultMaxOpticalQueries = 16u;
-const u32 s_ReflectionDefaultScreenMaxSteps = 96u;
-const f32 s_ReflectionDefaultScreenThickness = 0.03f;
-const f32 s_ReflectionDefaultScreenConfidenceThreshold = 0.8f;
-const f32 s_ReflectionDefaultScreenEdgeFade = 0.05f;
-const f32 s_ReflectionDefaultEnvTopR = 0.15f;
-const f32 s_ReflectionDefaultEnvTopG = 0.2f;
-const f32 s_ReflectionDefaultEnvTopB = 0.3f;
-const f32 s_ReflectionDefaultEnvBottomRgb = 0.04f;
 const f32x3u s_ReflectionDefaultEnvironmentTop(s_ReflectionDefaultEnvTopR, s_ReflectionDefaultEnvTopG, s_ReflectionDefaultEnvTopB);
 const f32x3u s_ReflectionDefaultEnvironmentBottom(s_ReflectionDefaultEnvBottomRgb, s_ReflectionDefaultEnvBottomRgb, s_ReflectionDefaultEnvBottomRgb);
 const u32 s_ReflectionGpuTimingQueriesPerRange = 2u;
 const u32 s_ReflectionTraceSliceRays = 8192u;
 const u32 s_ReflectionIndirectArgumentBytes = 12u;
-const usize s_ReflectionDescriptorCount = 8u;
 const u32 s_ReflectionMaxDepthMips = 32u;
-const u32 s_ReflectionHistoryDescriptorIndex = 0u;
-const u32 s_ReflectionSpatialDescriptorIndex = 2u;
 const usize s_ReflectionTemporalExtraResourceUseCount = 2u;
 const usize s_ReflectionUseCapacity = 12u;
 const usize s_ReflectionExtraHardwareReadCapacity = 2u;
 const u32 s_ReflectionCounterHighWordShiftBits = 32u;
 const u32 s_ReflectionFeedbackGroupSize = 8u;
 const usize s_ReflectionFeedbackBankCount = 2u;
-const usize s_ReflectionPostprocessDescriptorCount = 4u;
 const u64 s_ReflectionFeedbackSurfaceCount = 2u;
 const u64 s_ReflectionFeedbackHeaderBytes = 16u;
 const u64 s_ReflectionFeedbackEntryBytes = 4u;
@@ -110,17 +95,6 @@ const StringView s_ReflectionClassifyTaskLabel = "Reflection Classify";
 const StringView s_ReflectionBuildArgsTaskLabel = "Reflection Build Arguments";
 const StringView s_ReflectionHardwareFastTaskLabel = "Reflection Hardware Fast Resolve";
 const StringView s_ReflectionBuildOpticalArgsTaskLabel = "Reflection Build Optical Arguments";
-
-enum<u32> ReflectionDescriptorIndex{
-    OpaqueSampled,
-    OpaqueStorage,
-    GlassSampled,
-    GlassStorage,
-    Queue,
-    Counters,
-    Args,
-    Parameters
-}
 
 enum<u8> ReflectionDispatchStage{
     Classify,
@@ -203,10 +177,9 @@ class ReflectionRadianceBinding{
 
 class ReflectionFeedbackBinding{
     public ReflectionFeedbackBinding(){
-        this.descriptor = GpuDescriptorHandleInvalid();
     }
 
-    public ReflectionFeedbackBinding(in BufferHandle inBuffer, in GpuDescriptorHandle inDescriptor){
+    public ReflectionFeedbackBinding(in BufferHandle inBuffer, in GpuRWRawBuffer inDescriptor){
         this.buffer = inBuffer;
         this.descriptor = inDescriptor;
     }
@@ -216,7 +189,7 @@ class ReflectionFeedbackBinding{
     }
 
     public BufferHandle buffer;
-    public GpuDescriptorHandle descriptor;
+    public GpuRWRawBuffer descriptor;
 }
 
 class ReflectionDepthPyramidSnapshot{

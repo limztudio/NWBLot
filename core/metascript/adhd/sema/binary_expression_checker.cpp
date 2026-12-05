@@ -249,19 +249,31 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<const Scoped
     if(expr.lhs && expr.rhs){
         const MStringView lhsType = m_checker.inferExprTypeName(ownerClass, &method, *expr.lhs, scope);
         const MStringView rhsType = m_checker.inferExprTypeName(ownerClass, &method, *expr.rhs, scope);
-        if(expr.op != TokenType::Equal && expr.op != TokenType::EqualEqual && expr.op != TokenType::BangEqual){
+        const b8 isBoolVecLogical =
+            (expr.op == TokenType::AmpersandAmpersand || expr.op == TokenType::PipePipe)
+            && (lhsType == "b8x2" || lhsType == "b8x3" || lhsType == "b8x4")
+            && lhsType == rhsType;
+        const b8 isBoolVecBinary =
+            isBoolVecLogical
+            || ((expr.op == TokenType::Ampersand || expr.op == TokenType::Pipe || expr.op == TokenType::Caret)
+                && (lhsType == "b8x2" || lhsType == "b8x3" || lhsType == "b8x4")
+                && lhsType == rhsType);
+        if(expr.op != TokenType::Equal && expr.op != TokenType::EqualEqual && expr.op != TokenType::BangEqual && !isBoolVecBinary){
             if(SymbolTable::IsSimdOrUnalignedStorageType(lhsType) || SymbolTable::IsSimdOrUnalignedStorageType(rhsType)){
                 m_checker.reportError(errors, expr.span, "SIMD arithmetic and bitwise operators require 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
                 ok = false;
             }
-            else if(
-                (expr.op == TokenType::Less || expr.op == TokenType::LessEqual || expr.op == TokenType::Greater || expr.op == TokenType::GreaterEqual)
-                && (SymbolTable::IsSimdRegisterVectorType(lhsType) || SymbolTable::IsSimdRegisterVectorType(rhsType))
-            ){
-                expr.shaderOnlyKind = ShaderOnlyExprKind::VectorBoolOperator;
-            }
         }
-        else if(expr.op == TokenType::Equal){
+        if(
+            (
+                OperatorSemantics::IsRelationalOrEqualityOperatorToken(expr.op)
+                && (SymbolTable::IsSimdRegisterVectorType(lhsType) || SymbolTable::IsSimdRegisterVectorType(rhsType))
+            )
+            || isBoolVecLogical
+        ){
+            expr.isVectorBoolOp = true;
+        }
+        if(expr.op == TokenType::Equal){
             if(expr.lhs->kind == ExprKind::ThisMember && expr.lhs->text.empty() && !lhsType.empty() && !rhsType.empty() && lhsType != rhsType){
                 m_checker.reportError(errors, expr.span, "cannot assign incompatible type to 'this'");
                 ok = false;
@@ -320,8 +332,6 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<const Scoped
             m_checker.reportError(errors, expr.span, "arithmetic and shift compound assignment operators are not supported on 'enum' or 'flag' types");
             ok = false;
         }
-        if(!m_checker.m_symbols.hasTypeSymbol(lhsType) && RequiresTCharAdaptation(lhsType))
-            m_checker.markStringToPathAdaptation(ownerClass, &method, scope, *expr.rhs);
         if(expr.op == TokenType::Equal && IsStringBorrowViewType(lhsType)){
             if(BorrowLifetimeAnalyzer(m_checker).borrowsTemporaryStringOwner(ownerClass, &method, *expr.rhs, scope)){
                 m_checker.reportError(errors, expr.span, "cannot assign 'StringView' from a temporary owning string");

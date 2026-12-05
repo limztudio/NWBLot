@@ -917,9 +917,18 @@ MStringView TypeChecker::inferExprBaseType(const ClassDecl* ownerClass, const Me
         if(outTypeRef)
             *outTypeRef = nullptr;
         if(OperatorSemantics::IsBoolReturnOperatorToken(expr.op)){
-            if(expr.shaderOnlyKind == ShaderOnlyExprKind::VectorBoolOperator){
-                if(expr.kind == ExprKind::Unary && (lhsT == "b8x2" || lhsT == "b8x3" || lhsT == "b8x4"))
+            if(expr.isVectorBoolOp){
+                if(lhsT == "b8x2" || lhsT == "b8x3" || lhsT == "b8x4")
                     return lhsT;
+                const MStringView vecT = SymbolTable::IsSimdRegisterVectorType(lhsT)
+                    ? lhsT
+                    : (expr.rhs ? inferExprTypeName(ownerClass, method, *expr.rhs, scope) : MStringView{});
+                if(const BuiltinSimdVectorInfo* vecInfo = FindBuiltinSimdVectorType(vecT)){
+                    if(vecInfo->lanes == 2u)
+                        return MStringView("b8x2");
+                    if(vecInfo->lanes == 3u)
+                        return MStringView("b8x3");
+                }
                 return MStringView("b8x4");
             }
             return BuiltinTypeSemantics::BoolScalarTypeName();

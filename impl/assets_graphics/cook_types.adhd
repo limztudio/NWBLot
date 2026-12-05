@@ -9,10 +9,8 @@
 
 
 const StringView s_CsgClipImplicitDefineName = "NWB_CSG_ENABLED";
-const StringView s_CsgIntervalSampleEnabledImplicitDefineName = "NWB_CSG_INTERVAL_SAMPLE_ENABLED";
 const StringView s_EnabledImplicitDefineValue = "1";
-const StringView s_IntervalSampleEnabledImplicitDefineValue = "1";
-const usize s_CsgClipAddedDefineCount = 2u;
+const usize s_CsgClipAddedDefineCount = 1u;
 const StringView s_DependencyRepoRootAlias = "repo";
 const StringView s_DependencyGeneratedCacheRootAlias = "generated_cache";
 const usize s_MaxPreparedEntriesPerShaderEntry = 2u;
@@ -56,7 +54,6 @@ const StringView s_MaterialInstanceComponentDiagnosticPrefix = "Material instanc
 const StringView s_SkeletonJointPaletteComponentDiagnosticPrefix = "Skeleton joint palette component meta";
 const StringView s_SkeletonPoseComponentDiagnosticPrefix = "Skeleton pose component meta";
 const StringView s_SkinnedMeshBindingComponentDiagnosticPrefix = "Skinned mesh binding component meta";
-const StringView s_CsgReceiverComponentDiagnosticPrefix = "CSG receiver component meta";
 const StringView s_StaticCsgMeshComponentDiagnosticPrefix = "Static CSG mesh component meta";
 const StringView s_SkinnedCsgMeshComponentDiagnosticPrefix = "Skinned CSG mesh component meta";
 const StringView s_CsgCutterComponentDiagnosticPrefix = "CSG cutter component meta";
@@ -226,7 +223,7 @@ b8 IsAllowedSkinnedMeshBindingComponentMetadataField(in StringView field){
     return field == s_SkinnedMeshBindingSkinField || field == s_SkinnedMeshBindingSkeletonEntityNameField;
 }
 
-b8 IsAllowedCsgReceiverComponentMetadataField(in StringView field){
+b8 IsAllowedCsgMeshReceiverMetadataField(in StringView field){
     return
         field == s_CsgReceiverGroupField
         || field == s_CsgReceiverEnabledField
@@ -286,14 +283,11 @@ b8 ValidateShaderReservedImplicitDefines(
     in StringView entryName,
     in StringView materialBindTypedBindingDefine,
     in b8 hasMaterialBindTypedBindingDefine,
-    in b8 hasCsgClipDefine,
-    in b8 hasCsgIntervalSampleDefine
+    in b8 hasCsgClipDefine
 ){
     if(!ValidateShaderDoesNotUseImplicitDefine(entryName, materialBindTypedBindingDefine, hasMaterialBindTypedBindingDefine))
         return false;
-    if(!ValidateShaderDoesNotUseImplicitDefine(entryName, s_CsgClipImplicitDefineName, hasCsgClipDefine))
-        return false;
-    return ValidateShaderDoesNotUseImplicitDefine(entryName, s_CsgIntervalSampleEnabledImplicitDefineName, hasCsgIntervalSampleDefine);
+    return ValidateShaderDoesNotUseImplicitDefine(entryName, s_CsgClipImplicitDefineName, hasCsgClipDefine);
 }
 
 Expected<usize> TryAccumulateGeneratedShaderEntryCapacity(in usize baseCapacity, in usize count0, in usize count1, in usize count2, in usize count3){

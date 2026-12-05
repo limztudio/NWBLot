@@ -21,7 +21,7 @@ target_sources(nwb_shader_archive PRIVATE
 target_link_libraries(nwb_shader_archive PUBLIC nwb_common)
 
 nwb_declare_static_library(nwb_graphics_backend)
-target_sources(nwb_graphics_backend PRIVATE
+nwb_target_sources(nwb_graphics_backend PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/gpu_crash.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/gpu_timing*.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/gpu_overlap_metric_tracker.cpp"
@@ -56,7 +56,7 @@ target_sources(nwb_graphics_backend PRIVATE
 )
 if(NWB_GRAPHICS_BACKEND STREQUAL "Vulkan")
     target_compile_definitions(nwb_graphics_backend PUBLIC NWB_GRAPHICS_BACKEND_VULKAN=1 NWB_GRAPHICS_BACKEND_METAL=0)
-    target_sources(nwb_graphics_backend PRIVATE
+    nwb_target_sources(nwb_graphics_backend PRIVATE
         "${CMAKE_CURRENT_LIST_DIR}/vulkan/*.c"
         "${CMAKE_CURRENT_LIST_DIR}/vulkan/*.cc"
         "${CMAKE_CURRENT_LIST_DIR}/vulkan/*.cxx"

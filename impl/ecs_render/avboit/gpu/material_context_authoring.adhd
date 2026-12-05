@@ -12,12 +12,12 @@
 
 NwbMeshMaterialContext NwbAvboitMaterialContext(){
     NwbMeshMaterialContext context;
-    context.materialConstantByteOffset = g_NwbAvboitDraw.nwbMeshDispatch[s_ShaderMeshPushDispatchMaterialConstantByteOffset];
-    context.meshInstanceIndex = g_NwbAvboitDraw.nwbMeshDispatch[s_ShaderMeshPushDispatchInstanceIndex];
-    context.shadingModelId = (g_NwbAvboitDraw.nwbMeshDispatch[s_ShaderMeshPushDispatchFlags] >> s_ShaderMeshDispatchShadingModelShift) & s_ShaderMeshDispatchShadingModelMask;
-    context.instanceHeapSlot = g_NwbAvboitDraw.nwbMeshFrameHeapSlots[s_ShaderMeshFrameHeapSlotInstance];
-    context.materialTypedHeapSlot = g_NwbAvboitDraw.nwbMeshFrameHeapSlots[s_ShaderMeshFrameHeapSlotMaterialTyped];
-    context.viewHeapSlot = g_NwbAvboitDraw.nwbMeshFrameHeapSlots[s_ShaderMeshFrameHeapSlotView];
+    context.materialConstantByteOffset = g_NwbAvboitDraw.mesh.dispatch[s_ShaderMeshPushDispatchMaterialConstantByteOffset];
+    context.meshInstanceIndex = g_NwbAvboitDraw.mesh.dispatch[s_ShaderMeshPushDispatchInstanceIndex];
+    context.shadingModelId = (g_NwbAvboitDraw.mesh.dispatch[s_ShaderMeshPushDispatchFlags] >> s_ShaderMeshDispatchShadingModelShift) & s_ShaderMeshDispatchShadingModelMask;
+    context.instanceHeapSlot = g_NwbAvboitDraw.mesh.frameHeapSlots[s_ShaderMeshFrameHeapSlotInstance];
+    context.materialTypedHeapSlot = g_NwbAvboitDraw.mesh.frameHeapSlots[s_ShaderMeshFrameHeapSlotMaterialTyped];
+    context.viewHeapSlot = g_NwbAvboitDraw.mesh.frameHeapSlots[s_ShaderMeshFrameHeapSlotView];
     return context;
 }
 

@@ -1103,6 +1103,80 @@ b8 TestHullTriangleEdgeAxis(
     return true;
 }
 
+void AppendHullPlanesInMeshSpace(
+    in HullShape hullA,
+    in VectorSingle localHullPos,
+    in VectorSingle localHullRot,
+    mut FixedVector<Plane3D, s_MaxHullFaces> outPlanes
+){
+    for(usize fi = 0u; fi < hullA.facePlanes.size(); ++fi){
+        const VectorSingle fNLocal = Vector3Rotate(VectorSingle(hullA.facePlanes[fi].normalOffset, 0.0f), localHullRot);
+        const f32 fOff = hullA.facePlanes[fi].normalOffset.w + Vector3Dot(fNLocal, localHullPos).x;
+        outPlanes.push_back(Plane3D(fNLocal, fOff));
+    }
+}
+
+b8 BuildClippedHullFaceAgainstTriangle(
+    in HullShape hullA,
+    in Span<f32x3u> hullVertsInBU,
+    in Span<Plane3D> hullPlanesInB,
+    in VectorSingle matchFaceDir,
+    in f32 minFaceAlignment,
+    in VectorSingle tv0,
+    in VectorSingle tv1,
+    in VectorSingle tv2,
+    in VectorSingle rawTriN,
+    in u32 triIdx,
+    mut FixedVector<ClipVertex, s_MaxClipPoints> outClipped
+){
+    outClipped.clear();
+    if(hullPlanesInB.empty())
+        return false;
+
+    usize incFaceIdx = 0u;
+    f32 bestDot = -s_MaxF32;
+    for(usize fi = 0u; fi < hullPlanesInB.size(); ++fi){
+        const VectorSingle fNInB = VectorSingle(hullPlanesInB[fi].normalOffset, 0.0f);
+        const f32 d = Vector3Dot(fNInB, matchFaceDir).x;
+        if(d > bestDot){
+            bestDot = d;
+            incFaceIdx = fi;
+        }
+    }
+    if(bestDot < minFaceAlignment || incFaceIdx >= hullA.faceTopologies.size())
+        return false;
+
+    FixedVector<ClipVertex, s_MaxClipPoints> polyA;
+    FixedVector<ClipVertex, s_MaxClipPoints> polyB;
+    in HullFaceTopology incFace = hullA.faceTopologies[incFaceIdx];
+    u8 incEdge = incFace.edge;
+    for(u8 i = 0u; i < incFace.vertexCount; ++i){
+        in HalfEdge he = hullA.halfEdges[incEdge];
+        ClipVertex cv;
+        cv.position = hullVertsInBU[he.tail];
+        cv.id0 = he.tail;
+        cv.id1 = cast<u8>(triIdx & 0xffu);
+        polyA.push_back(cv);
+        incEdge = he.next;
+    }
+
+    const VectorSingle te0 = VectorSingle(tv1 - tv0, 0.0f);
+    const VectorSingle te1 = VectorSingle(tv2 - tv1, 0.0f);
+    const VectorSingle te2 = VectorSingle(tv0 - tv2, 0.0f);
+    const VectorSingle sn0 = SafeNormalizeVec3(Cross(te0, rawTriN), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    const VectorSingle sn1 = SafeNormalizeVec3(Cross(te1, rawTriN), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    const VectorSingle sn2 = SafeNormalizeVec3(Cross(te2, rawTriN), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    if(
+        ClipPolygonAgainstPlane(polyA, sn0, Vector3Dot(sn0, tv0).x + s_LinearSlop, 0u, polyB) > 0u
+        && ClipPolygonAgainstPlane(polyB, sn1, Vector3Dot(sn1, tv1).x + s_LinearSlop, 1u, polyA) > 0u
+        && ClipPolygonAgainstPlane(polyA, sn2, Vector3Dot(sn2, tv2).x + s_LinearSlop, 2u, outClipped) > 0u
+    )
+        return true;
+
+    outClipped.clear();
+    return false;
+}
+
 void CollideHullAndMeshMulti(
     in HullShape hullA,
     in VectorSingle posA,
@@ -1173,6 +1247,7 @@ void CollideHullAndMeshMulti(
     FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates;
     VectorSingle chosenNormal(0.0f, -1.0f, 0.0f, 0.0f);
     f32 deepestSep = s_MaxF32;
+    b8 hullPlanesReady = false;
     b8 hullSatCacheReady = false;
     FixedVector<Plane3D, s_MaxHullFaces> hullPlanesInB;
     FixedVector<f32x4, s_MaxHullEdges> hullEdgeDirsInB;
@@ -1253,6 +1328,7 @@ void CollideHullAndMeshMulti(
                     const VectorSingle localN = SafeNormalizeVec3(gjk.normal(), -triNLocal);
                     const VectorSingle rawMeshToHullLocal = -localN;
                     VectorSingle smoothedLocal = rawMeshToHullLocal;
+                    VectorSingle contactLocalN = localN;
                     VectorSingle nAtoB = -triWorldN;
                     VectorSingle wA(0.0f);
                     VectorSingle wB(0.0f);
@@ -1261,7 +1337,8 @@ void CollideHullAndMeshMulti(
                         if(planeDist - totalR > maxDistance)
                             continue;
                         sep = planeDist - totalR;
-                        nAtoB = -SafeNormalizeVec3(Vector3Rotate(smoothedLocal, rotB), triWorldN);
+                        contactLocalN = -smoothedLocal;
+                        nAtoB = SafeNormalizeVec3(Vector3Rotate(contactLocalN, rotB), -triWorldN);
                         wA = TransformPointValues(posB, rotB, localPtA) + nAtoB * hullR;
                         wB = wA + nAtoB * sep;
                     }
@@ -1274,11 +1351,40 @@ void CollideHullAndMeshMulti(
                     if(cullBackFaces && Vector3Dot(nAtoB, triWorldN).x >= 0.0f)
                         continue;
 
-                    if(sep < deepestSep){
-                        deepestSep = sep;
-                        chosenNormal = nAtoB;
+                    b8 pushedPatch = false;
+                    if(Abs(Vector3Dot(contactLocalN, rawTriN).x) >= 0.96f){
+                        if(!hullPlanesReady){
+                            AppendHullPlanesInMeshSpace(hullA, localHullPos, localHullRot, hullPlanesInB);
+                            hullPlanesReady = true;
+                        }
+                        FixedVector<ClipVertex, s_MaxClipPoints> clippedPoly;
+                        if(BuildClippedHullFaceAgainstTriangle(hullA, Span<f32x3u>(hullVertsInBU), Span<Plane3D>(hullPlanesInB), contactLocalN, 0.96f, tv0, tv1, tv2, rawTriN, ti, clippedPoly)){
+                            const VectorSingle planeN = -contactLocalN;
+                            for(usize k = 0u; k < clippedPoly.size(); ++k){
+                                const VectorSingle ptB(clippedPoly[k].position, 0.0f);
+                                const f32 ptSep = Vector3Dot(planeN, VectorSingle(ptB - tv0, 0.0f)).x - totalR;
+                                if(ptSep > maxDistance)
+                                    continue;
+                                const VectorSingle wV = TransformPointValues(posB, rotB, ptB);
+                                const VectorSingle wPA = wV + nAtoB * hullR;
+                                const VectorSingle wPB = wPA + nAtoB * ptSep;
+                                if(ptSep < deepestSep){
+                                    deepestSep = ptSep;
+                                    chosenNormal = nAtoB;
+                                }
+                                PushMeshCandidateWithTris((wPA + wPB) * 0.5f, wPA - posA, wPB - posB, nAtoB, ptSep, MakeFeatureId(4u, clippedPoly[k].id0, 3u, clippedPoly[k].id1), s_NullIndex, ti, candidates);
+                                pushedPatch = true;
+                            }
+                        }
                     }
-                    PushMeshCandidateWithTris((wA + wB) * 0.5f, wA - posA, wB - posB, nAtoB, sep, MakeFeatureId(4u, 0u, 3u, cast<u8>(ti & 0xffu)), s_NullIndex, ti, candidates);
+
+                    if(!pushedPatch){
+                        if(sep < deepestSep){
+                            deepestSep = sep;
+                            chosenNormal = nAtoB;
+                        }
+                        PushMeshCandidateWithTris((wA + wB) * 0.5f, wA - posA, wB - posB, nAtoB, sep, MakeFeatureId(4u, 0u, 3u, cast<u8>(ti & 0xffu)), s_NullIndex, ti, candidates);
+                    }
                     continue;
                 }
 
@@ -1302,12 +1408,11 @@ void CollideHullAndMeshMulti(
                 if(sepTri > maxDistance)
                     continue;
 
+                if(!hullPlanesReady){
+                    AppendHullPlanesInMeshSpace(hullA, localHullPos, localHullRot, hullPlanesInB);
+                    hullPlanesReady = true;
+                }
                 if(!hullSatCacheReady){
-                    for(usize fi = 0u; fi < hullA.facePlanes.size(); ++fi){
-                        const VectorSingle fNLocal = Vector3Rotate(VectorSingle(hullA.facePlanes[fi].normalOffset, 0.0f), localHullRot);
-                        const f32 fOff = hullA.facePlanes[fi].normalOffset.w + Vector3Dot(fNLocal, localHullPos).x;
-                        hullPlanesInB.push_back(Plane3D(fNLocal, fOff));
-                    }
                     if(!isBoxA){
                         for(usize eA = 0u; eA < hullA.halfEdges.size(); ++eA){
                             in HalfEdge heA = hullA.halfEdges[eA];
@@ -1602,39 +1707,8 @@ void CollideHullAndMeshMulti(
                     }
                 }
                 else{
-                    usize incFaceIdx = 0u;
-                    f32 minDot = s_MaxF32;
-                    for(usize fi = 0u; fi < hullPlanesInB.size(); ++fi){
-                        const VectorSingle fNInB = VectorSingle(hullPlanesInB[fi].normalOffset, 0.0f);
-                        const f32 d = Vector3Dot(fNInB, triNLocal).x;
-                        if(d < minDot){
-                            minDot = d;
-                            incFaceIdx = fi;
-                        }
-                    }
-
-                    FixedVector<ClipVertex, s_MaxClipPoints> polyA;
                     FixedVector<ClipVertex, s_MaxClipPoints> polyB;
-                    in HullFaceTopology incFace = hullA.faceTopologies[incFaceIdx];
-                    u8 incEdge = incFace.edge;
-                    for(u8 i = 0u; i < incFace.vertexCount; ++i){
-                        in HalfEdge he = hullA.halfEdges[incEdge];
-                        ClipVertex cv;
-                        cv.position = hullVertsInBU[he.tail];
-                        cv.id0 = he.tail;
-                        cv.id1 = cast<u8>(ti & 0xffu);
-                        polyA.push_back(cv);
-                        incEdge = he.next;
-                    }
-
-                    const VectorSingle sn0 = SafeNormalizeVec3(Cross(te0, rawTriN), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-                    const VectorSingle sn1 = SafeNormalizeVec3(Cross(te1, rawTriN), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-                    const VectorSingle sn2 = SafeNormalizeVec3(Cross(te2, rawTriN), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-                    if(
-                        ClipPolygonAgainstPlane(polyA, sn0, Vector3Dot(sn0, tv0).x + s_LinearSlop, 0u, polyB) > 0u
-                        && ClipPolygonAgainstPlane(polyB, sn1, Vector3Dot(sn1, tv1).x + s_LinearSlop, 1u, polyA) > 0u
-                        && ClipPolygonAgainstPlane(polyA, sn2, Vector3Dot(sn2, tv2).x + s_LinearSlop, 2u, polyB) > 0u
-                    ){
+                    if(BuildClippedHullFaceAgainstTriangle(hullA, Span<f32x3u>(hullVertsInBU), Span<Plane3D>(hullPlanesInB), -triNLocal, -s_MaxF32, tv0, tv1, tv2, rawTriN, ti, polyB)){
                         for(usize k = 0u; k < polyB.size(); ++k){
                             const VectorSingle ptB(polyB[k].position, 0.0f);
                             const f32 planeDist = Vector3Dot(triNLocal, VectorSingle(ptB - tv0, 0.0f)).x;

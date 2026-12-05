@@ -66,8 +66,7 @@ RWTexture2DArray<f32x4> NwbShadowResolveVisibility(in ShadowResolvePushConstants
 }
 
 VectorHalf NwbShadowResolveGeomAtHalf(in ShadowResolvePushConstants push, in i32x2u halfTexel){
-    const VectorSingle sampled = VectorSingle(NwbHeapSampledImage2D(push.geometrySlot).Load(i32x3u(halfTexel.x, halfTexel.y, 0)));
-    return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), cast<f16>(sampled.w));
+    return NwbHeapLoadHalf4At(push.geometrySlot, halfTexel);
 }
 
 VectorHalf NwbShadowResolveSpatialWeights(in f16 offset){

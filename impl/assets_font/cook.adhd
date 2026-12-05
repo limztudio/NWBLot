@@ -78,6 +78,8 @@ Expected<Font> BuildFontAsset(in FontCookEntry entry){
     return BuildFontAssetFromPayload(entry.virtualPath, entry.fontBytes, entry.faceIndex);
 }
 
+registration AssetCodecSerialize(FontAssetCodec, Font, SerializeFontAssetPayload);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

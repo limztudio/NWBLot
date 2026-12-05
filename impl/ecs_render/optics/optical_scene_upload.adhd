@@ -21,7 +21,7 @@ class RayTracingOpticalSceneUpload{
     public u32 instanceCount;
 
     public RayTracingOpticalSceneUpload(in RayTracingOpticalSceneGather gather){
-        this.instanceCount = OpticalSceneBinaryCodec().serialize(gather.header, Span<RayTracingOpticalInstanceGpu>(gather.instances), this.bytes);
+        this.instanceCount = OpticalSceneBinaryCodec().serialize(gather.header, Span<NwbOpticalInstance>(gather.instances), this.bytes);
     }
 }
 

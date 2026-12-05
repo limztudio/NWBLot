@@ -32,7 +32,6 @@ ASSET_ROOT = "--asset-root"
 INPUT = "--input"
 INPUT_LIST = "--input-list"
 OUTPUT = "--output"
-OUTPUT_DIRECTORY = "--output-directory"
 CONFIGURATION = "--configuration"
 TEXTURE_IDENTITY = "engine/ui/texture"
 PROJECT_MAGIC = 0x50524A31
@@ -87,10 +86,10 @@ def _expect_manifest(manifest: pathlib.Path, inputs: list[str], appended: list[p
 def _run_package_tests(args: argparse.Namespace, root: pathlib.Path, fixture: pathlib.Path, roots: list[pathlib.Path], manifest: pathlib.Path, sidecar: pathlib.Path, invalid_skin: pathlib.Path, helpers: types.ModuleType,) -> None:
     artifacts = fixture / "built"
     packed = fixture / "volume"
-    build_command = [str(args.asset_builder), REPO_ROOT, str(fixture), INPUT_LIST, str(manifest), OUTPUT_DIRECTORY, str(artifacts), CONFIGURATION, LIT_TESTS,]
+    build_command = [str(args.asset_builder), REPO_ROOT, str(fixture), INPUT_LIST, str(manifest), OUTPUT, str(artifacts), CONFIGURATION, LIT_TESTS,]
     for asset_root in roots:
         build_command.extend([ASSET_ROOT, str(asset_root)])
-    gather_command = [str(args.asset_gatherer), INPUT_LIST, str(artifacts / LIT_ASSETS_LIST), OUTPUT_DIRECTORY, str(packed), CONFIGURATION, LIT_TESTS,]
+    gather_command = [str(args.asset_gatherer), INPUT_LIST, str(artifacts / LIT_ASSETS_LIST), OUTPUT, str(packed), CONFIGURATION, LIT_TESTS,]
     helpers.run_command(build_command, fixture)
     original = SkinPackageEvidence.read_current_artifacts(artifacts, helpers)
     skin_identity, texture_identity = SkinPackageEvidence.package_identities(original)
@@ -128,7 +127,7 @@ def _run_package_tests(args: argparse.Namespace, root: pathlib.Path, fixture: pa
     if helpers.read_volume(packed) != refreshed:
         raise AssertionError("texture sidecar change was not reflected in the republished volume")
 
-    launcher_command = [sys.executable, str(args.pipeline_launcher), "--skip-build", REPO_ROOT, str(fixture), INPUT, str(fixture / LIT_PROJECT / LIT_ASSETS / LIT_UI / LIT_ATLAS_NWB), OUTPUT_DIRECTORY, str(packed),
+    launcher_command = [sys.executable, str(args.pipeline_launcher), "--skip-build", REPO_ROOT, str(fixture), INPUT, str(fixture / LIT_PROJECT / LIT_ASSETS / LIT_UI / LIT_ATLAS_NWB), OUTPUT, str(packed),
         CONFIGURATION, LIT_TESTS, "--dependency-computer", str(args.dependency_computer), "--asset-builder", str(args.asset_builder), "--asset-gatherer", str(args.asset_gatherer),]
     for asset_root in roots:
         launcher_command.extend([ASSET_ROOT, str(asset_root)])
@@ -223,7 +222,7 @@ def _run_scene_subsystem_feature_tests(args: argparse.Namespace, root: pathlib.P
         "--skip-build",
         REPO_ROOT,
         str(fixture),
-        OUTPUT_DIRECTORY,
+        OUTPUT,
         str(packed),
         CONFIGURATION,
         LIT_TESTS,

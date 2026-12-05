@@ -141,6 +141,10 @@ Expected<ShaderHandle> ShaderLibrary::getShader(const AStringView entryName, Sha
         return MakeUnexpected(Failure{});
     }
     shader->m_entryPointName = *entryPointName;
+    const char* const wordBaseBytes = reinterpret_cast<const char*>(shader->m_spirvWords.data());
+    FOUNDATION_ASSERT(shader->m_entryPointName.data() >= wordBaseBytes && shader->m_entryPointName.data() < wordBaseBytes + __hidden_vulkan_shader::SpirvByteSize(shader->m_spirvWords));
+    shader->m_entryPointByteOffset = static_cast<usize>(shader->m_entryPointName.data() - wordBaseBytes);
+    shader->m_entryPointLength = shader->m_entryPointName.size();
 
     VkShaderModuleCreateInfo createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
@@ -183,6 +187,10 @@ Expected<ShaderHandle> Device::createShader(const ShaderDesc& d, const void* bin
         return MakeUnexpected(Failure{});
     }
     shader->m_entryPointName = *entryPointName;
+    const char* const wordBaseBytes = reinterpret_cast<const char*>(shader->m_spirvWords.data());
+    FOUNDATION_ASSERT(shader->m_entryPointName.data() >= wordBaseBytes && shader->m_entryPointName.data() < wordBaseBytes + __hidden_vulkan_shader::SpirvByteSize(shader->m_spirvWords));
+    shader->m_entryPointByteOffset = static_cast<usize>(shader->m_entryPointName.data() - wordBaseBytes);
+    shader->m_entryPointLength = shader->m_entryPointName.size();
 
     shader->m_desc.entryName = shader->m_entryPointName;
 
@@ -216,12 +224,11 @@ Expected<ShaderHandle> Device::createShaderSpecialization(Shader& baseShader, co
     shader->m_desc = base.m_desc;
     FOUNDATION_ASSERT(!base.m_spirvWords.empty());
     shader->m_spirvWords = base.m_spirvWords;
-    const auto entryPointWords = MakeNotNull(reinterpret_cast<const u32*>(base.m_entryPointName.data()));
-    FOUNDATION_ASSERT(entryPointWords.get() >= base.m_spirvWords.data() && entryPointWords.get() < base.m_spirvWords.data() + base.m_spirvWords.size());
-    const usize entryPointWordOffset = static_cast<usize>(entryPointWords.get() - base.m_spirvWords.data());
-    FOUNDATION_ASSERT(entryPointWordOffset < shader->m_spirvWords.size());
-    FOUNDATION_ASSERT(base.m_entryPointName.size() < (shader->m_spirvWords.size() - entryPointWordOffset) * sizeof(u32));
-    shader->m_entryPointName = AStringView(reinterpret_cast<const char*>(shader->m_spirvWords.data() + entryPointWordOffset), base.m_entryPointName.size());
+    shader->m_entryPointByteOffset = base.m_entryPointByteOffset;
+    shader->m_entryPointLength = base.m_entryPointLength;
+    FOUNDATION_ASSERT(shader->m_entryPointByteOffset < __hidden_vulkan_shader::SpirvByteSize(shader->m_spirvWords));
+    FOUNDATION_ASSERT(shader->m_entryPointLength < __hidden_vulkan_shader::SpirvByteSize(shader->m_spirvWords) - shader->m_entryPointByteOffset);
+    shader->m_entryPointName = AStringView(reinterpret_cast<const char*>(shader->m_spirvWords.data()) + shader->m_entryPointByteOffset, shader->m_entryPointLength);
     FOUNDATION_ASSERT(shader->m_entryPointName.data()[shader->m_entryPointName.size()] == '\0');
     shader->m_desc.entryName = shader->m_entryPointName;
 

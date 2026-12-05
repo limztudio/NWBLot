@@ -87,8 +87,6 @@ struct DeviceDesc{
     b8 textureCompressionBcFeatureEnabled = false;
     b8 textureCompressionAstcLdrFeatureEnabled = false;
     b8 textureCompressionAstcHdrFeatureEnabled = false;
-    b8 dynamicRenderingSupported = false;
-    b8 synchronization2Supported = false;
     b8 independentBlendFeatureEnabled = false;
     b8 fullDrawIndexUint32FeatureEnabled = false;
     b8 multiDrawIndirectFeatureEnabled = false;

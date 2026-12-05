@@ -1,5 +1,5 @@
 nwb_declare_static_library(nwb_alloc)
-target_sources(nwb_alloc PRIVATE
+nwb_target_sources(nwb_alloc PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/core.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/persistent.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/*.h"

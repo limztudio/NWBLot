@@ -2,16 +2,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_mesh/skinning/gpu/bindless_resource_types.adhd>
 #include <impl/ecs_mesh/skinning/joint_palette_validation.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_RuntimeRequiredStorageDescriptorCount = 15u;
-const usize s_RuntimeStorageDescriptorCount = 18u;
 const usize s_MeshSkinningResourceBufferCount = 19u;
-const usize s_MeshSkinningGraphDispatchPlanByteSize = 520u;
+const usize s_MeshSkinningGraphDispatchPlanByteSize = 448u;
 const usize s_SkinningDeformationUseCapacity = 13u;
 const usize s_SkinningPostDispatchUseCapacity = 11u;
 const usize s_SkinningLocalBoundsUseCapacity = 3u;
@@ -22,14 +21,6 @@ const b8 s_RuntimeSkinningMeshletFrustumCullingEnabled = true;
 const b8 s_RuntimeSkinningMeshletConeCullingEnabled = false;
 const u32 s_PerRuntimeMeshTimingQueries = 16u;
 const Name s_SerialMergeDomain = "mesh_skinning.serial";
-const Name s_SkinningComputeShaderName = "ECSMeshSkinning_SkinningCS";
-const Name s_MeshletBoundsComputeShaderName = "ECSMeshSkinning_MeshletBoundsCS";
-const Name s_LocalBoundsComputeShaderName = "ECSMeshSkinning_LocalBoundsCS";
-const Name s_RepackNormalsComputeShaderName = "ECSMeshSkinning_RepackNormalsCS";
-const Name s_GraphBoundsPipelineName = "mesh_skinning.graph_bounds_pipeline";
-const Name s_GraphLocalBoundsPipelineName = "mesh_skinning.graph_local_bounds_pipeline";
-const Name s_GraphSkinningPipelineName = "mesh_skinning.graph_skinning_pipeline";
-const Name s_GraphRepackPipelineName = "mesh_skinning.graph_repack_pipeline";
 const Name s_FrameDeformationTaskName = "mesh_skinning.frame_deformation";
 const Name s_FrameBoundsRepackTaskName = "mesh_skinning.frame_bounds_repack";
 const Name s_FrameLocalBoundsTaskName = "mesh_skinning.frame_local_bounds";
@@ -57,10 +48,6 @@ const StringView s_AttributeSkinsLabel = "Runtime Attribute Skins";
 const StringView s_SkinningInfluencesLabel = "Skinning Influences";
 const StringView s_SkinningJointPaletteLabel = "Skinning Joint Palette";
 const StringView s_RayTraceAttributesLabel = "Runtime Ray Trace Attributes";
-const StringView s_BoundsPipelineLabel = "Skinning Bounds Pipeline";
-const StringView s_LocalBoundsPipelineLabel = "Skinning Local Bounds Pipeline";
-const StringView s_SkinningPipelineLabel = "Skinning Compute Pipeline";
-const StringView s_RepackPipelineLabel = "Skinning Repack Pipeline";
 const StringView s_BindlessSlotsUploadLabel = "Skinning Bindless Slots Upload";
 const StringView s_RestToSkinnedCopyLabel = "Skinning Rest-to-Skinned Copy";
 const StringView s_JointPaletteUploadLabel = "Skinning Joint Palette Upload";
@@ -76,75 +63,27 @@ const usize s_MaxSkeletonJointMatrixSpanCount = usize.max / 48u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-enum<u8> RuntimeStorageDescriptorSlot{
-    RestPosition = 0u,
-    SkinnedPosition,
-    RestNormal,
-    SkinnedNormal,
-    RestTangent,
-    SkinnedTangent,
-    MeshletDesc,
-    PositionRefDeltas,
-    AttributeRefDeltas,
-    AttributeSkins,
-    LocalVertexRefs,
-    PrimitiveIndices,
-    MeshletBounds,
-    MeshletLocalBounds,
-    LocalBounds,
-    SkinInfluences,
-    JointPalette,
-    AttributeBuffer,
-    kCount
-}
-
-[serialize]
-class MeshSkinningBindlessResourceSlots{
-    public b8 operator==(in MeshSkinningBindlessResourceSlots rhs)const{
-        return
-            this.restPosition == rhs.restPosition
-            && this.skinnedPosition == rhs.skinnedPosition
-            && this.restNormal == rhs.restNormal
-            && this.skinnedNormal == rhs.skinnedNormal
-            && this.restTangent == rhs.restTangent
-            && this.skinnedTangent == rhs.skinnedTangent
-            && this.meshletDesc == rhs.meshletDesc
-            && this.positionRefDeltas == rhs.positionRefDeltas
-            && this.attributeRefDeltas == rhs.attributeRefDeltas
-            && this.attributeSkins == rhs.attributeSkins
-            && this.skinInfluences == rhs.skinInfluences
-            && this.jointPalette == rhs.jointPalette
-            && this.localVertexRefs == rhs.localVertexRefs
-            && this.primitiveIndices == rhs.primitiveIndices
-            && this.meshletBounds == rhs.meshletBounds
-            && this.attributeBuffer == rhs.attributeBuffer
-            && this.meshletLocalBounds == rhs.meshletLocalBounds
-            && this.localBounds == rhs.localBounds
-            && this.reserved0 == rhs.reserved0
-            && this.reserved1 == rhs.reserved1
-        ;
-    }
-
-    public u32 restPosition = 0u;
-    public u32 skinnedPosition = 0u;
-    public u32 restNormal = 0u;
-    public u32 skinnedNormal = 0u;
-    public u32 restTangent = 0u;
-    public u32 skinnedTangent = 0u;
-    public u32 meshletDesc = 0u;
-    public u32 positionRefDeltas = 0u;
-    public u32 attributeRefDeltas = 0u;
-    public u32 attributeSkins = 0u;
-    public u32 skinInfluences = 0u;
-    public u32 jointPalette = 0u;
-    public u32 localVertexRefs = 0u;
-    public u32 primitiveIndices = 0u;
-    public u32 meshletBounds = 0u;
-    public u32 attributeBuffer = 0u;
-    public u32 meshletLocalBounds = 0u;
-    public u32 localBounds = 0u;
-    public u32 reserved0 = 0u;
-    public u32 reserved1 = 0u;
+b8 EqualMeshSkinningBindlessResourceSlots(in MeshSkinningBindlessResourceSlots lhs, in MeshSkinningBindlessResourceSlots rhs){
+    return
+        lhs.restPosition.slot == rhs.restPosition.slot
+        && lhs.skinnedPosition.slot == rhs.skinnedPosition.slot
+        && lhs.restNormal.slot == rhs.restNormal.slot
+        && lhs.skinnedNormal.slot == rhs.skinnedNormal.slot
+        && lhs.restTangent.slot == rhs.restTangent.slot
+        && lhs.skinnedTangent.slot == rhs.skinnedTangent.slot
+        && lhs.meshletDesc.slot == rhs.meshletDesc.slot
+        && lhs.positionRefDeltas.slot == rhs.positionRefDeltas.slot
+        && lhs.attributeRefDeltas.slot == rhs.attributeRefDeltas.slot
+        && lhs.attributeSkins.slot == rhs.attributeSkins.slot
+        && lhs.localVertexRefs.slot == rhs.localVertexRefs.slot
+        && lhs.primitiveIndices.slot == rhs.primitiveIndices.slot
+        && lhs.skinInfluences.slot == rhs.skinInfluences.slot
+        && lhs.jointPalette.slot == rhs.jointPalette.slot
+        && lhs.meshletBounds.slot == rhs.meshletBounds.slot
+        && lhs.attributeBuffer.slot == rhs.attributeBuffer.slot
+        && lhs.meshletLocalBounds.slot == rhs.meshletLocalBounds.slot
+        && lhs.localBounds.slot == rhs.localBounds.slot
+    ;
 }
 
 

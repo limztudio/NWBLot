@@ -1274,7 +1274,7 @@ b8 MatchesScalarOct16Reference(in u32 packed){
         x = foldedX;
     }
     const VectorSingle reference = Vector3NormalizeOr(VectorSingle(x, y, z, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), s_MeshletConeAxisLengthSquaredEpsilon);
-    return Vector4EqualInt(UnpackMeshletConeOct16Axis(packed), reference);
+    return Vector4EqualInt(NwbMeshUnpackConeOct16Axis(packed), reference);
 }
 
 GraphicsTestPath BuildUninspectableTestRoot(mut TestArena testArena, in GraphicsTestPath repo){

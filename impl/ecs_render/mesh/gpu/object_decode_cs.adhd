@@ -22,9 +22,6 @@ class NwbMeshObjectVertex{
     public u32x2u color = u32x2u(0u);
 }
 
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<RWStructuredBuffer<NwbMeshObjectVertex, Std430DataLayout>> g_NwbHeapMeshObjectVertexBuffers;
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -35,7 +32,7 @@ class MeshObjectDecodePipeline{
     public void compute([semantic("SV_GroupThreadID")] in u32x3u groupThreadID, [semantic("SV_GroupID")] in u32x3u groupID){
         const u32 meshletIndex = groupID.x;
         const u32 outputSlot = NwbMeshFrameGeneratedVertexHeapSlot();
-        RWStructuredBuffer<NwbMeshObjectVertex, Std430DataLayout> objectVertices = g_NwbHeapMeshObjectVertexBuffers[outputSlot];
+        GpuBuffer<NwbMeshObjectVertex> objectVertices(outputSlot);
         if(meshletIndex == 0u && groupThreadID.x == 0u){
             NwbMeshObjectVertex sentinel;
             objectVertices[s_ShaderMeshObjectSentinelVertexIndex] = sentinel;

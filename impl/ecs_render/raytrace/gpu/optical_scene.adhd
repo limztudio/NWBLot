@@ -9,17 +9,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class NwbOpticalInstance{
-    public u32 entityId = 0u;
-    public i32 priority = 0;
-    public u32 mode = 0u;
-    public u32 flags = 0u;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 b8 NwbOpticalReadInstance(in NwbOpticalTraceConfig config, in u32 instance, mut NwbOpticalInstance optical, mut NwbOpticalTraceResult result){
     optical = NwbOpticalInstance();
     if(instance >= config.opticalInstanceCount){
@@ -61,6 +50,7 @@ b8 NwbOpticalLoadHomogeneousMedium(in NwbOpticalTraceConfig config, in VectorSin
     NwbShadowHit hit;
     hit.meshInstanceIndex = material.meshInstanceIndex;
     hit.surfaceDispatchId = material.surfaceDispatchId;
+    hit.shadingModelId = material.shadingModelId;
     hit.materialConstantByteOffset = material.materialConstantByteOffset;
     hit.worldPosition = VectorSingle(origin.xyz, 0.0f).xyz;
     hit.worldNormal = f32x3u(0.0f, 1.0f, 0.0f);

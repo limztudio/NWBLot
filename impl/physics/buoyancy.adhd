@@ -136,29 +136,19 @@ u64 FluidHashVec4(in u64 seed, in VectorSingle v){
     return FluidHashMixU64(h, cast<u64>(bit_cast<u32>(v.w)));
 }
 
-u64 FluidHashVec4SampleSig(in Vector<f32x4> pts){
+u64 FluidHashVec4Sig(in Vector<f32x4> pts){
     const usize n = pts.size();
     u64 h = FluidHashMixU64(cast<u64>(0xcbf29ce484222325u), cast<u64>(n));
-    if(n == 0u)
-        return h;
-    h = FluidHashVec4(h, VectorSingle(pts[0u]));
-    if(n > 2u)
-        h = FluidHashVec4(h, VectorSingle(pts[n / 2u]));
-    if(n > 1u)
-        h = FluidHashVec4(h, VectorSingle(pts[n - 1u]));
+    for(usize i = 0u; i < n; ++i)
+        h = FluidHashVec4(h, VectorSingle(pts[i]));
     return h;
 }
 
-u64 FluidHashU32SampleSig(in Vector<u32> idx){
+u64 FluidHashU32Sig(in Vector<u32> idx){
     const usize n = idx.size();
     u64 h = FluidHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(n));
-    if(n == 0u)
-        return h;
-    h = FluidHashMixU64(h, cast<u64>(idx[0u]));
-    if(n > 2u)
-        h = FluidHashMixU64(h, cast<u64>(idx[n / 2u]));
-    if(n > 1u)
-        h = FluidHashMixU64(h, cast<u64>(idx[n - 1u]));
+    for(usize i = 0u; i < n; ++i)
+        h = FluidHashMixU64(h, cast<u64>(idx[i]));
     return h;
 }
 
@@ -421,7 +411,7 @@ class FluidVolume{
         }
 
         if(this.shape == FluidVolumeShape::ConvexHull && !this.hullVertices.empty()){
-            const u64 sig = FluidHashVec4SampleSig(this.hullVertices);
+            const u64 sig = FluidHashVec4Sig(this.hullVertices);
             if(
                 !this.m_cachedLocalAabbValid
                 || this.m_cachedLocalAabbShape != cast<u8>(FluidVolumeShape::ConvexHull)
@@ -444,7 +434,7 @@ class FluidVolume{
             }
         }
         else if(this.shape == FluidVolumeShape::Mesh && !this.meshVertices.empty()){
-            const u64 vertSig = FluidHashVec4SampleSig(this.meshVertices);
+            const u64 vertSig = FluidHashVec4Sig(this.meshVertices);
             if(
                 !this.m_cachedLocalAabbValid
                 || this.m_cachedLocalAabbShape != cast<u8>(FluidVolumeShape::Mesh)
@@ -467,7 +457,7 @@ class FluidVolume{
             }
             const usize triCount = this.meshIndices.size() / 3u;
             if(triCount >= 8u){
-                const u64 bvhSig = FluidHashMixU64(vertSig, FluidHashU32SampleSig(this.meshIndices));
+                const u64 bvhSig = FluidHashMixU64(vertSig, FluidHashU32Sig(this.meshIndices));
                 if(
                     !this.m_cachedBvhValid
                     || this.m_cachedBvhShape != cast<u8>(FluidVolumeShape::Mesh)
@@ -504,7 +494,7 @@ class FluidVolume{
             }
         }
         else if(this.shape == FluidVolumeShape::SplineRiver && this.riverPoints.size() >= 2u){
-            const u64 riverSig = FluidHashVec4SampleSig(this.riverPoints);
+            const u64 riverSig = FluidHashVec4Sig(this.riverPoints);
             if(
                 !this.m_cachedLocalAabbValid
                 || this.m_cachedLocalAabbShape != cast<u8>(FluidVolumeShape::SplineRiver)
@@ -709,7 +699,7 @@ class FluidVolume{
                 && bit_cast<u32>(this.m_cachedGerstnerSurfNorm.z) == bit_cast<u32>(surfNorm.z);
         }
         if(this.shape == FluidVolumeShape::ConvexHull && !this.hullVertices.empty()){
-            const u64 hullSig = FluidHashVec4SampleSig(this.hullVertices);
+            const u64 hullSig = FluidHashVec4Sig(this.hullVertices);
             return this.m_cachedLocalAabbValid
                 && this.m_cachedLocalAabbShape == cast<u8>(FluidVolumeShape::ConvexHull)
                 && this.m_cachedLocalAabbCount == this.hullVertices.size()
@@ -717,7 +707,7 @@ class FluidVolume{
         }
         if(this.shape == FluidVolumeShape::Mesh && this.meshIndices.size() >= 3u){
             const usize triCount = this.meshIndices.size() / 3u;
-            const u64 meshSig = FluidHashMixU64(FluidHashVec4SampleSig(this.meshVertices), FluidHashU32SampleSig(this.meshIndices));
+            const u64 meshSig = FluidHashMixU64(FluidHashVec4Sig(this.meshVertices), FluidHashU32Sig(this.meshIndices));
             return this.m_cachedBvhValid
                 && this.m_cachedBvhShape == cast<u8>(FluidVolumeShape::Mesh)
                 && this.m_cachedBvhCount == triCount
@@ -726,7 +716,7 @@ class FluidVolume{
         }
         if(this.shape == FluidVolumeShape::SplineRiver && this.riverPoints.size() >= 2u){
             const usize segCount = this.riverPoints.size() - 1u;
-            const u64 riverSig = FluidHashVec4SampleSig(this.riverPoints);
+            const u64 riverSig = FluidHashVec4Sig(this.riverPoints);
             return this.m_cachedBvhValid
                 && this.m_cachedBvhShape == cast<u8>(FluidVolumeShape::SplineRiver)
                 && this.m_cachedBvhCount == segCount
@@ -1375,7 +1365,7 @@ class FluidVolume{
                     }
                 }
                 else{
-                    gotHullAabb = this.tryGetCachedLocalAabb(cast<u8>(FluidVolumeShape::ConvexHull), this.hullVertices.size(), FluidHashVec4SampleSig(this.hullVertices), hMin, hMax);
+                    gotHullAabb = this.tryGetCachedLocalAabb(cast<u8>(FluidVolumeShape::ConvexHull), this.hullVertices.size(), FluidHashVec4Sig(this.hullVertices), hMin, hMax);
                 }
                 if(!gotHullAabb){
                     hMin = VectorSingle(this.hullVertices[0u], 0.0f);
@@ -1432,7 +1422,7 @@ class FluidVolume{
                 && !this.m_cachedBvhNodes.empty()
             );
             if(useMeshBvh && !trustPreparedCache){
-                const u64 meshSig = FluidHashMixU64(FluidHashVec4SampleSig(this.meshVertices), FluidHashU32SampleSig(this.meshIndices));
+                const u64 meshSig = FluidHashMixU64(FluidHashVec4Sig(this.meshVertices), FluidHashU32Sig(this.meshIndices));
                 useMeshBvh = (this.m_cachedBvhSig == meshSig);
             }
             if(useMeshBvh){
@@ -1564,7 +1554,7 @@ class FluidVolume{
                 && !this.m_cachedBvhNodes.empty()
             );
             if(useRiverBvh && !trustPreparedCache){
-                const u64 riverSig = FluidHashVec4SampleSig(this.riverPoints);
+                const u64 riverSig = FluidHashVec4Sig(this.riverPoints);
                 useRiverBvh = (this.m_cachedBvhSig == riverSig);
             }
             if(useRiverBvh){
@@ -1861,44 +1851,57 @@ class ForceField{
         outCurl = VectorSingle(0.0f);
         if(!this.hasVectorFieldGrid())
             return;
-        VectorSingle localPos = worldPos;
-        VectorSingle gridMin = VectorSingle(this.bounds.lowerBound);
-        VectorSingle gridMax = VectorSingle(this.bounds.upperBound);
-        VectorSingle obbR(0.0f, 0.0f, 0.0f, 1.0f);
-        const b8 isObb = (this.shape == ForceFieldShape::Obb);
-        if(isObb){
-            const VectorSingle c(this.obbCenter, 0.0f);
-            obbR = SafeNormalizeQuat(VectorSingle(this.obbRotation));
-            const VectorSingle he = Max(VectorSingle(this.obbHalfExtents, 0.0f), VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f));
-            localPos = Vector3InverseRotate(worldPos - c, obbR);
-            gridMin = -he;
-            gridMax = he;
-        }
-        else if(this.shape == ForceFieldShape::Sphere && Vector3LengthSq(VectorSingle(gridMax - gridMin, 0.0f)).x <= 1.0e-8f){
-            const VectorSingle sc = this.sphereShapeCenter();
-            const VectorSingle rVec(Max(this.radius, 1.0e-3f));
-            gridMin = sc - rVec;
-            gridMax = sc + rVec;
-        }
-        else if(this.shape == ForceFieldShape::Capsule && Vector3LengthSq(VectorSingle(gridMax - gridMin, 0.0f)).x <= 1.0e-8f){
-            const VectorSingle rVec(Max(this.capsuleRadius, 1.0e-3f));
-            gridMin = Min(VectorSingle(this.capsulePointA, 0.0f), VectorSingle(this.capsulePointB, 0.0f)) - rVec;
-            gridMax = Max(VectorSingle(this.capsulePointA, 0.0f), VectorSingle(this.capsulePointB, 0.0f)) + rVec;
-        }
-        const VectorSingle span = Max(gridMax - gridMin, VectorSingle(1.0e-4f, 1.0e-4f, 1.0e-4f, 0.0f));
-        const VectorSingle uvw = Clamp((localPos - gridMin) / span, VectorSingle(0.0f), VectorSingle(1.0f));
         const u32 nx = this.vectorFieldDimX;
         const u32 ny = this.vectorFieldDimY;
         const u32 nz = this.vectorFieldDimZ;
-        const f32 fx = uvw.x * cast<f32>(nx - 1u);
-        const f32 fy = uvw.y * cast<f32>(ny - 1u);
-        const f32 fz = uvw.z * cast<f32>(nz - 1u);
-        const u32 x0 = Min(nx - 2u, cast<u32>(Floor(VectorSingle(fx)).x));
-        const u32 y0 = Min(ny - 2u, cast<u32>(Floor(VectorSingle(fy)).x));
-        const u32 z0 = Min(nz - 2u, cast<u32>(Floor(VectorSingle(fz)).x));
-        const f32 tx = fx - cast<f32>(x0);
-        const f32 ty = fy - cast<f32>(y0);
-        const f32 tz = fz - cast<f32>(z0);
+        VectorSingle centerOrCapA = VectorSingle(this.obbCenter, 0.0f);
+        if(this.shape == ForceFieldShape::Sphere)
+            centerOrCapA = this.sphereShapeCenter();
+        else if(this.shape == ForceFieldShape::Capsule)
+            centerOrCapA = VectorSingle(this.capsulePointA, 0.0f);
+        VectorSingle rotOrCapB = VectorSingle(this.obbRotation);
+        if(this.shape == ForceFieldShape::Capsule)
+            rotOrCapB = VectorSingle(this.capsulePointB, 0.0f);
+        f32 shapeRadius = this.radius;
+        if(this.shape == ForceFieldShape::Capsule)
+            shapeRadius = this.capsuleRadius;
+        VectorSingle localPos(0.0f);
+        VectorSingle gridMin(0.0f);
+        VectorSingle gridMax(0.0f);
+        VectorSingle span(0.0f);
+        VectorSingle obbR(0.0f, 0.0f, 0.0f, 1.0f);
+        b8 isObb = false;
+        u32 x0 = 0u;
+        u32 y0 = 0u;
+        u32 z0 = 0u;
+        f32 tx = 0.0f;
+        f32 ty = 0.0f;
+        f32 tz = 0.0f;
+        NwbPhysicsResolveVectorFieldCoords(
+            worldPos,
+            cast<u32>(this.shape),
+            VectorSingle(this.bounds.lowerBound, 0.0f),
+            VectorSingle(this.bounds.upperBound, 0.0f),
+            centerOrCapA,
+            rotOrCapB,
+            VectorSingle(this.obbHalfExtents, 0.0f),
+            shapeRadius,
+            nx,
+            ny,
+            nz,
+            localPos,
+            gridMin,
+            gridMax,
+            span,
+            obbR,
+            isObb,
+            x0,
+            y0,
+            z0,
+            tx,
+            ty,
+            tz
+        );
         const usize strideY = cast<usize>(nx);
         const usize strideZ = cast<usize>(nx) * cast<usize>(ny);
         const usize base = cast<usize>(z0) * strideZ + cast<usize>(y0) * strideY + cast<usize>(x0);
@@ -1910,43 +1913,31 @@ class ForceField{
         const VectorSingle c101(this.vectorFieldSamples[base + strideZ + 1u]);
         const VectorSingle c011(this.vectorFieldSamples[base + strideZ + strideY]);
         const VectorSingle c111(this.vectorFieldSamples[base + strideZ + strideY + 1u]);
-        const VectorSingle vTx(tx);
-        const VectorSingle vTy(ty);
-        const VectorSingle vTz(tz);
-        const VectorSingle c00 = Lerp(c000, c100, vTx);
-        const VectorSingle c10 = Lerp(c010, c110, vTx);
-        const VectorSingle c01 = Lerp(c001, c101, vTx);
-        const VectorSingle c11 = Lerp(c011, c111, vTx);
-        const VectorSingle c0 = Lerp(c00, c10, vTy);
-        const VectorSingle c1 = Lerp(c01, c11, vTy);
-        const VectorSingle sampled = Lerp(c0, c1, vTz);
-        if(isObb)
-            outVel = VectorSingle(Vector3Rotate(sampled, obbR), 0.0f);
-        else
-            outVel = VectorSingle(sampled, 0.0f);
-        if(!computeCurl)
-            return;
-
-        const VectorSingle dVdTx = Lerp(Lerp(c100 - c000, c110 - c010, vTy), Lerp(c101 - c001, c111 - c011, vTy), vTz);
-        const VectorSingle dVdTy = Lerp(c10 - c00, c11 - c01, vTz);
-        const VectorSingle dVdTz = c1 - c0;
-        f32 sx = cast<f32>(nx - 1u) / span.x;
-        if(localPos.x < gridMin.x || localPos.x > gridMax.x)
-            sx = 0.0f;
-        f32 sy = cast<f32>(ny - 1u) / span.y;
-        if(localPos.y < gridMin.y || localPos.y > gridMax.y)
-            sy = 0.0f;
-        f32 sz = cast<f32>(nz - 1u) / span.z;
-        if(localPos.z < gridMin.z || localPos.z > gridMax.z)
-            sz = 0.0f;
-        const VectorSingle dVx = dVdTx * sx;
-        const VectorSingle dVy = dVdTy * sy;
-        const VectorSingle dVz = dVdTz * sz;
-        const VectorSingle curlLocal(dVy.z - dVz.y, dVz.x - dVx.z, dVx.y - dVy.x, 0.0f);
-        if(isObb)
-            outCurl = VectorSingle(Vector3Rotate(curlLocal, obbR), 0.0f);
-        else
-            outCurl = curlLocal;
+        NwbPhysicsEvalVectorFieldTrilinearAndCurl(
+            c000,
+            c100,
+            c010,
+            c110,
+            c001,
+            c101,
+            c011,
+            c111,
+            tx,
+            ty,
+            tz,
+            localPos,
+            gridMin,
+            gridMax,
+            span,
+            nx,
+            ny,
+            nz,
+            isObb,
+            obbR,
+            computeCurl,
+            outVel,
+            outCurl
+        );
     }
 
     public VectorSingle sampleVectorFieldVelocity(in VectorSingle worldPos)const{
@@ -2007,28 +1998,24 @@ class ForceField{
     public b8 containsPoint(in VectorSingle pos)const{
         if(!this.useBounds)
             return true;
-        if(this.shape == ForceFieldShape::Obb){
-            const VectorSingle c = VectorSingle(this.obbCenter, 0.0f);
-            const VectorSingle r = SafeNormalizeQuat(VectorSingle(this.obbRotation));
-            const VectorSingle pL = Abs(Vector3InverseRotate(pos - c, r));
-            return pL.x <= this.obbHalfExtents.x && pL.y <= this.obbHalfExtents.y && pL.z <= this.obbHalfExtents.z;
+        VectorSingle capA = VectorSingle(this.obbCenter, this.radius);
+        VectorSingle capB = VectorSingle(this.obbRotation);
+        if(this.shape == ForceFieldShape::Sphere)
+            capA = VectorSingle(this.sphereShapeCenter(), this.radius);
+        else if(this.shape == ForceFieldShape::Capsule){
+            capA = VectorSingle(this.capsulePointA, this.capsuleRadius);
+            capB = VectorSingle(this.capsulePointB, 0.0f);
         }
-        if(this.shape == ForceFieldShape::Sphere){
-            const VectorSingle c = this.sphereShapeCenter();
-            const f32 sr = Max(0.0f, this.radius);
-            return Vector3LengthSq(VectorSingle(pos - c, 0.0f)).x <= sr * sr;
-        }
-        if(this.shape == ForceFieldShape::Capsule){
-            f32 segT = 0.0f;
-            const VectorSingle cp = ClosestPointOnSegmentValues(pos, VectorSingle(this.capsulePointA, 0.0f), VectorSingle(this.capsulePointB, 0.0f), segT);
-            const f32 cr = Max(0.0f, this.capsuleRadius);
-            return Vector3LengthSq(VectorSingle(pos - cp, 0.0f)).x <= cr * cr;
-        }
-        return
-            pos.x >= this.bounds.lowerBound.x && pos.x <= this.bounds.upperBound.x
-            && pos.y >= this.bounds.lowerBound.y && pos.y <= this.bounds.upperBound.y
-            && pos.z >= this.bounds.lowerBound.z && pos.z <= this.bounds.upperBound.z
-        ;
+        return NwbPhysicsForceFieldContainsValues(
+            true,
+            cast<u32>(this.shape),
+            pos,
+            VectorSingle(this.bounds.lowerBound, 0.0f),
+            VectorSingle(this.bounds.upperBound, 0.0f),
+            capA,
+            capB,
+            VectorSingle(this.obbHalfExtents, 0.0f)
+        );
     }
 }
 
@@ -3746,7 +3733,7 @@ b8 TryBuildFluidQueryAabb(in FluidVolume fluid, in VectorSingle surfNorm, mut Aa
             return false;
         const VectorSingle xPos = VectorSingle(fluid.shapeTransform.position);
         const VectorSingle xRot = fluid.normalizedShapeRotation();
-        const u64 hullSig = FluidHashVec4SampleSig(fluid.hullVertices);
+        const u64 hullSig = FluidHashVec4Sig(fluid.hullVertices);
         VectorSingle hMin(0.0f);
         VectorSingle hMax(0.0f);
         if(!fluid.tryGetCachedLocalAabb(cast<u8>(FluidVolumeShape::ConvexHull), fluid.hullVertices.size(), hullSig, hMin, hMax))
@@ -3762,7 +3749,7 @@ b8 TryBuildFluidQueryAabb(in FluidVolume fluid, in VectorSingle surfNorm, mut Aa
             return false;
         const VectorSingle xPos = VectorSingle(fluid.shapeTransform.position);
         const VectorSingle xRot = fluid.normalizedShapeRotation();
-        const u64 vertSig = FluidHashVec4SampleSig(fluid.meshVertices);
+        const u64 vertSig = FluidHashVec4Sig(fluid.meshVertices);
         VectorSingle mMin(0.0f);
         VectorSingle mMax(0.0f);
         if(!fluid.tryGetCachedLocalAabb(cast<u8>(FluidVolumeShape::Mesh), fluid.meshVertices.size(), vertSig, mMin, mMax))
@@ -3776,7 +3763,7 @@ b8 TryBuildFluidQueryAabb(in FluidVolume fluid, in VectorSingle surfNorm, mut Aa
     if(fluid.shape == FluidVolumeShape::SplineRiver){
         if(fluid.riverPoints.size() < 2u)
             return false;
-        const u64 riverSig = FluidHashVec4SampleSig(fluid.riverPoints);
+        const u64 riverSig = FluidHashVec4Sig(fluid.riverPoints);
         VectorSingle bMin(0.0f);
         VectorSingle bMax(0.0f);
         if(!fluid.tryGetCachedLocalAabb(cast<u8>(FluidVolumeShape::SplineRiver), fluid.riverPoints.size(), riverSig, bMin, bMax))
@@ -3952,25 +3939,15 @@ b8 ComputeFluidBodyWrenchWithSubmersion(
 }
 
 f32 ComputeZoneFieldFalloff(in ForceField field, in VectorSingle pos, mut b8 outOutside){
-    outOutside = false;
-    if(field.radius <= 0.0f)
-        return 1.0f;
-    if(
-        field.falloffMode != ForceFieldFalloffMode::Linear
-        && field.falloffMode != ForceFieldFalloffMode::Exponential
-        && field.falloffMode != ForceFieldFalloffMode::Smoothstep
-    )
-        return 1.0f;
-    const VectorSingle refPt = field.sphereShapeCenter();
-    const f32 distSq = Vector3LengthSq(VectorSingle(pos - refPt, 0.0f)).x;
-    if(distSq > field.radius * field.radius && field.falloffMode != ForceFieldFalloffMode::Exponential){
-        outOutside = true;
-        return 0.0f;
-    }
-    f32 invDist = 1.0f;
-    if(distSq > 1.0e-12f)
-        invDist = Rsqrt(VectorSingle(distSq)).x;
-    return ComputeForceFieldFalloff(field, distSq, invDist);
+    return NwbPhysicsZoneFieldFalloffValues(
+        cast<u32>(field.falloffMode),
+        field.minDistance,
+        field.falloffPower,
+        field.radius,
+        field.sphereShapeCenter(),
+        pos,
+        outOutside
+    );
 }
 
 b8 IsForceFieldPointOccluded(
@@ -4070,229 +4047,51 @@ b8 ComputeForceFieldBodyForceDirectWithGravFlag(
     VectorSingle appliedTorque(0.0f);
     b8 outsideZone = false;
     const f32 zoneFalloff = ComputeZoneFieldFalloff(field, pos, outsideZone);
+    VectorSingle flowVel(0.0f);
+    VectorSingle flowCurl(0.0f);
+    b8 hasVecSample = false;
+    if(field.type == ForceFieldType::VectorField && !outsideZone && field.hasVectorFieldGrid()){
+        field.sampleVectorFieldVelocityAndCurl(pos, flowVel, flowCurl);
+        hasVecSample = true;
+    }
 
-    if(field.type == ForceFieldType::GlobalGravity){
-        if(outsideZone)
-            return false;
-        appliedForce = hoistedDir * (field.strength * bodyMass * sim.gravityScale * zoneFalloff);
-    }
-    else if(field.type == ForceFieldType::PointGravity){
-        f32 distSq = 0.0f;
-        f32 invDist = 0.0f;
-        VectorSingle dir(0.0f);
-        f32 falloff = 0.0f;
-        if(!NwbPhysicsComputeRadialFalloff(cast<u32>(field.falloffMode), VectorSingle(field.originOrDirection, 0.0f) - pos, field.minDistance, field.falloffPower, field.radius, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), true, distSq, invDist, dir, falloff))
-            return false;
-        appliedForce = dir * (field.strength * bodyMass * falloff);
-    }
-    else if(field.type == ForceFieldType::Attractor){
-        f32 distSq = 0.0f;
-        f32 invDist = 0.0f;
-        VectorSingle dir(0.0f);
-        f32 falloff = 0.0f;
-        if(!NwbPhysicsComputeRadialFalloff(cast<u32>(field.falloffMode), VectorSingle(field.originOrDirection, 0.0f) - pos, field.minDistance, field.falloffPower, field.radius, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), true, distSq, invDist, dir, falloff))
-            return false;
-        appliedForce = dir * (field.strength * bodyMass * falloff);
-        if(field.inwardSuction > 0.0f && distSq < Max(0.05f, field.minDistance) * Max(0.05f, field.minDistance)){
-            const f32 vOut = -Vector3Dot(VectorSingle(state.linearVelocity), dir).x;
-            if(vOut > 0.0f)
-                appliedForce = appliedForce + dir * (vOut * field.inwardSuction * bodyMass);
-        }
-    }
-    else if(field.type == ForceFieldType::RadialImpulse){
-        f32 distSq = 0.0f;
-        f32 invDist = 0.0f;
-        VectorSingle dir(0.0f);
-        f32 falloff = 0.0f;
-        if(!NwbPhysicsComputeRadialFalloff(cast<u32>(field.falloffMode), pos - VectorSingle(field.originOrDirection, 0.0f), field.minDistance, field.falloffPower, field.radius, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), false, distSq, invDist, dir, falloff))
-            return false;
-        appliedForce = dir * (field.strength * bodyMass * falloff);
-    }
-    else if(field.type == ForceFieldType::BoxWind){
-        if(outsideZone)
-            return false;
-        VectorSingle windVel = hoistedDir * field.strength;
-        VectorSingle windCurl(0.0f);
-        if(field.turbulenceAmplitude > 0.0f){
-            const f32 phase = timeSec * field.turbulenceFrequency + pos.x * 0.37f + pos.y * 0.53f + pos.z * 0.71f;
-            VectorSingle sinTurb(0.0f);
-            VectorSingle cosTurb(0.0f);
-            VectorSinCos(sinTurb, cosTurb, VectorSingle(phase, phase * 1.31f, phase * 0.79f + 1.1f, 0.0f));
-            const VectorSingle turb(sinTurb.x, cosTurb.y, sinTurb.z, 0.0f);
-            windVel = windVel + turb * field.turbulenceAmplitude;
-            windCurl = VectorSingle(cosTurb.x, -sinTurb.y, cosTurb.z, 0.0f) * (field.turbulenceAmplitude * Max(0.1f, sim.maxExtent()) * 0.5f);
-        }
-        const VectorSingle relWind = windVel - VectorSingle(state.linearVelocity);
-        const f32 relSq = Vector3LengthSq(VectorSingle(relWind, 0.0f)).x;
-        if(relSq > 1.0e-12f){
-            const f32 invRel = Rsqrt(VectorSingle(relSq)).x;
-            const f32 relSp = relSq * invRel;
-            const f32 windCoeff = Max(0.05f, sim.maxExtent() * sim.maxExtent()) * 2.0f;
-            const f32 clampedMag = Min(relSp * windCoeff, bodyMass * relSp * invDt * 0.9f);
-            appliedForce = relWind * (clampedMag * invRel * zoneFalloff);
-        }
-        if(Vector3LengthSq(windCurl).x > 1.0e-12f)
-            appliedTorque = windCurl * (Max(0.1f, sim.maxExtent()) * zoneFalloff);
-    }
-    else if(field.type == ForceFieldType::Directional){
-        f32 falloff = 1.0f;
-        if(field.radius > 0.0f && field.falloffMode != ForceFieldFalloffMode::None){
-            const VectorSingle refPt = field.sphereShapeCenter();
-            const f32 dSq = Vector3LengthSq(VectorSingle(pos - refPt, 0.0f)).x;
-            if(dSq > field.radius * field.radius && field.falloffMode != ForceFieldFalloffMode::Exponential)
-                return false;
-            f32 invD = 1.0f;
-            if(dSq > 1.0e-12f)
-                invD = Rsqrt(VectorSingle(dSq)).x;
-            falloff = ComputeForceFieldFalloff(field, dSq, invD);
-        }
-        appliedForce = hoistedDir * (field.strength * bodyMass * falloff);
-    }
-    else if(field.type == ForceFieldType::Turbulence){
-        if(outsideZone)
-            return false;
-        const f32 freq = Max(0.05f, field.turbulenceFrequency);
-        const f32 phase = timeSec * freq + pos.x * 0.43f + pos.y * 0.67f + pos.z * 0.89f;
-        VectorSingle sV(0.0f);
-        VectorSingle cV(0.0f);
-        VectorSinCos(sV, cV, VectorSingle(phase, phase * 1.37f + 0.7f, phase * 0.83f + 1.9f, 0.0f));
-        const VectorSingle turbDir(sV.x - cV.z * 0.5f, sV.y - cV.x * 0.5f, sV.z - cV.y * 0.5f, 0.0f);
-        const f32 amp = (field.strength + field.turbulenceAmplitude) * zoneFalloff;
-        appliedForce = turbDir * (amp * bodyMass);
-        appliedTorque = VectorSingle(cV.x, sV.y, cV.z, 0.0f) * (amp * Max(0.1f, sim.maxExtent()) * bodyMass * 0.25f);
-    }
-    else if(field.type == ForceFieldType::AeroDrag){
-        if(outsideZone)
-            return false;
-        const f32 cd = Max(0.0f, field.strength) * zoneFalloff;
-        const VectorSingle relV = VectorSingle(field.originOrDirection, 0.0f) - VectorSingle(state.linearVelocity);
-        const f32 relSq = Vector3LengthSq(VectorSingle(relV, 0.0f)).x;
-        b8 anyAero = false;
-        if(relSq > 1.0e-12f && cd > 0.0f){
-            const f32 invRel = Rsqrt(VectorSingle(relSq)).x;
-            const f32 relSp = relSq * invRel;
-            const f32 area = Max(0.05f, sim.maxExtent() * sim.maxExtent());
-            const f32 dragMag = Min(0.5f * cd * area * relSq, bodyMass * relSp * invDt * 0.9f);
-            appliedForce = relV * (dragMag * invRel);
-            anyAero = true;
-        }
-        const VectorSingle angV = VectorSingle(state.angularVelocity);
-        const f32 wSq = Vector3LengthSq(VectorSingle(angV, 0.0f)).x;
-        if(wSq > 1.0e-12f && cd > 0.0f){
-            const f32 invW = Rsqrt(VectorSingle(wSq)).x;
-            const f32 wSp = wSq * invW;
-            const VectorSingle wDir = angV * invW;
-            const f32 kInvI = Vector3Dot(wDir, Matrix3MulVec(Matrix3FromSymMat3(sim.invInertiaWorld), wDir)).x;
-            if(kInvI > 1.0e-10f){
-                const f32 effI = 1.0f / kInvI;
-                const f32 angMag = Min(0.25f * cd * Max(0.1f, sim.maxExtent()) * wSp * wSp, effI * wSp * invDt * 0.9f);
-                appliedTorque = (-wDir) * angMag;
-                anyAero = true;
-            }
-        }
-        if(!anyAero)
-            return false;
-    }
-    else if(field.type == ForceFieldType::Vortex){
-        const VectorSingle diff = pos - VectorSingle(field.originOrDirection, 0.0f);
-        const VectorSingle radialPerp = diff - hoistedDir * Vector3Dot(diff, hoistedDir).x;
-        const f32 distSq = Vector3LengthSq(VectorSingle(radialPerp, 0.0f)).x;
-        if(distSq <= 1.0e-12f)
-            return false;
-        if(field.radius > 0.0f && distSq > field.radius * field.radius)
-            return false;
-        const f32 invDist = Rsqrt(VectorSingle(distSq)).x;
-        const VectorSingle radialDir = radialPerp * invDist;
-        const VectorSingle swirlDir = SafeNormalizeVec3(Cross(hoistedDir, radialDir), VectorSingle(0.0f));
-        const f32 falloff = ComputeForceFieldFalloff(field, distSq, invDist);
-        appliedForce = swirlDir * (field.strength * bodyMass * falloff);
-        if(field.inwardSuction != 0.0f)
-            appliedForce = appliedForce - radialDir * (field.inwardSuction * bodyMass * falloff);
-        if(field.turbulenceAmplitude > 0.0f){
-            const f32 phase = timeSec * field.turbulenceFrequency + pos.x * 0.37f + pos.y * 0.53f + pos.z * 0.71f;
-            VectorSingle sinTurb(0.0f);
-            VectorSingle cosTurb(0.0f);
-            VectorSinCos(sinTurb, cosTurb, VectorSingle(phase, phase * 1.31f, phase * 0.79f + 1.1f, 0.0f));
-            const VectorSingle turb(sinTurb.x, cosTurb.y, sinTurb.z, 0.0f);
-            appliedForce = appliedForce + turb * (field.turbulenceAmplitude * bodyMass * falloff);
-            appliedTorque = hoistedDir * (field.turbulenceAmplitude * Max(0.1f, sim.maxExtent()) * bodyMass * 0.1f * falloff);
-        }
-    }
-    else if(field.type == ForceFieldType::DampingZone){
-        if(outsideZone)
-            return false;
-        const f32 damp = Max(0.0f, field.strength) * zoneFalloff;
-        const VectorSingle linV = VectorSingle(state.linearVelocity);
-        const f32 speedSq = Vector3LengthSq(VectorSingle(linV, 0.0f)).x;
-        b8 anyDamp = false;
-        if(speedSq > 1.0e-12f && damp > 0.0f){
-            const f32 invSpeed = Rsqrt(VectorSingle(speedSq)).x;
-            const f32 speed = speedSq * invSpeed;
-            const f32 dampMag = Min(damp * bodyMass * speed, bodyMass * speed * invDt * 0.9f);
-            appliedForce = (-linV) * (dampMag * invSpeed);
-            anyDamp = true;
-        }
-        const VectorSingle angV = VectorSingle(state.angularVelocity);
-        const f32 wSq = Vector3LengthSq(VectorSingle(angV, 0.0f)).x;
-        if(wSq > 1.0e-12f && damp > 0.0f){
-            const f32 invW = Rsqrt(VectorSingle(wSq)).x;
-            const f32 wSp = wSq * invW;
-            const VectorSingle wDir = angV * invW;
-            const f32 kInvI = Vector3Dot(wDir, Matrix3MulVec(Matrix3FromSymMat3(sim.invInertiaWorld), wDir)).x;
-            if(kInvI > 1.0e-10f){
-                const f32 effI = 1.0f / kInvI;
-                const f32 angMag = Min(damp * effI * wSp, effI * wSp * invDt * 0.9f);
-                appliedTorque = (-wDir) * angMag;
-                anyDamp = true;
-            }
-        }
-        if(!anyDamp)
-            return false;
-    }
-    else if(field.type == ForceFieldType::LocalGravityOverride){
-        if(outsideZone)
-            return false;
-        if(applyWorldGravOverrideSub)
-            appliedForce = (hoistedDir * field.strength - world.gravity()) * (bodyMass * sim.gravityScale * zoneFalloff);
-        else
-            appliedForce = (hoistedDir * field.strength) * (bodyMass * sim.gravityScale * zoneFalloff);
-    }
-    else if(field.type == ForceFieldType::VectorField){
-        if(outsideZone || !field.hasVectorFieldGrid())
-            return false;
-        const f32 coupling = Max(0.0f, field.strength) * zoneFalloff;
-        if(coupling <= 0.0f)
-            return false;
-        VectorSingle vFlow(0.0f);
-        VectorSingle curl(0.0f);
-        field.sampleVectorFieldVelocityAndCurl(pos, vFlow, curl);
-        const VectorSingle relFlow = vFlow - VectorSingle(state.linearVelocity);
-        const f32 relFlowSq = Vector3LengthSq(VectorSingle(relFlow, 0.0f)).x;
-        b8 anyVec = false;
-        if(relFlowSq > 1.0e-12f){
-            const f32 invRel = Rsqrt(VectorSingle(relFlowSq)).x;
-            const f32 relSp = relFlowSq * invRel;
-            const f32 vecMag = Min(coupling * bodyMass * relSp, bodyMass * relSp * invDt * 0.9f);
-            appliedForce = relFlow * (vecMag * invRel);
-            anyVec = true;
-        }
-        const VectorSingle relSpin = (curl * 0.5f) - VectorSingle(state.angularVelocity);
-        const f32 spinSq = Vector3LengthSq(VectorSingle(relSpin, 0.0f)).x;
-        if(spinSq > 1.0e-12f){
-            const f32 invSpin = Rsqrt(VectorSingle(spinSq)).x;
-            const f32 spinSp = spinSq * invSpin;
-            const VectorSingle spinDir = relSpin * invSpin;
-            const f32 kInvI = Vector3Dot(spinDir, Matrix3MulVec(Matrix3FromSymMat3(sim.invInertiaWorld), spinDir)).x;
-            if(kInvI > 1.0e-10f){
-                const f32 effI = 1.0f / kInvI;
-                const f32 angMag = Min(coupling * effI * spinSp, effI * spinSp * invDt * 0.9f);
-                appliedTorque = spinDir * angMag;
-                anyVec = true;
-            }
-        }
-        if(!anyVec)
-            return false;
-    }
+    const b8 applied = NwbPhysicsEvalForceFieldValues(
+        cast<u32>(field.type),
+        cast<u32>(field.falloffMode),
+        VectorSingle(field.originOrDirection, 0.0f),
+        hoistedDir,
+        field.sphereShapeCenter(),
+        field.strength,
+        field.radius,
+        field.minDistance,
+        field.falloffPower,
+        field.inwardSuction,
+        field.turbulenceAmplitude,
+        field.turbulenceFrequency,
+        pos,
+        VectorSingle(state.linearVelocity),
+        VectorSingle(state.angularVelocity),
+        bodyMass,
+        sim.maxExtent(),
+        SymMat3PackM0(sim.invInertiaWorld),
+        SymMat3PackM1(sim.invInertiaWorld),
+        0.0f,
+        true,
+        outsideZone,
+        zoneFalloff,
+        timeSec,
+        invDt,
+        world.gravity(),
+        sim.gravityScale,
+        applyWorldGravOverrideSub,
+        hasVecSample,
+        flowVel,
+        flowCurl,
+        appliedForce,
+        appliedTorque
+    );
+    if(!applied)
+        return false;
 
     outForce = VectorSingle(appliedForce, 0.0f);
     outTorque = VectorSingle(appliedTorque, 0.0f);
@@ -4403,11 +4202,11 @@ u64 ComputeFluidStaticEnvSignature(in FluidVolume fluid, in VectorSingle grav){
     h = FluidHashVec4(h, VectorSingle(fluid.obbRotation));
     h = FluidHashVec4(h, VectorSingle(fluid.shapeTransform.position));
     h = FluidHashVec4(h, VectorSingle(fluid.shapeTransform.rotation));
-    h = FluidHashMixU64(h, FluidHashVec4SampleSig(fluid.hullVertices));
-    h = FluidHashMixU64(h, FluidHashVec4SampleSig(fluid.hullPlanes));
-    h = FluidHashMixU64(h, FluidHashVec4SampleSig(fluid.meshVertices));
-    h = FluidHashMixU64(h, FluidHashU32SampleSig(fluid.meshIndices));
-    h = FluidHashMixU64(h, FluidHashVec4SampleSig(fluid.riverPoints));
+    h = FluidHashMixU64(h, FluidHashVec4Sig(fluid.hullVertices));
+    h = FluidHashMixU64(h, FluidHashVec4Sig(fluid.hullPlanes));
+    h = FluidHashMixU64(h, FluidHashVec4Sig(fluid.meshVertices));
+    h = FluidHashMixU64(h, FluidHashU32Sig(fluid.meshIndices));
+    h = FluidHashMixU64(h, FluidHashVec4Sig(fluid.riverPoints));
     h = FluidHashVec4(h, VectorSingle(fluid.riverHalfWidth, fluid.riverDepth, fluid.riverFlowSpeed, fluid.sleepWrenchTolerance));
     h = FluidHashVec4(h, VectorSingle(fluid.flowVelocity));
     h = FluidHashVec4(h, VectorSingle(fluid.density, fluid.linearDrag, fluid.angularDrag, fluid.quadraticDrag));

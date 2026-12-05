@@ -342,6 +342,8 @@ struct GpuUploadTextureTaskDesc{
     ResourceStates::Mask finalState = ResourceStates::CopyDest;
     TextureUploadAspect::Enum aspect = TextureUploadAspect::Automatic;
     QueueSubmissionToken* acceptedToken = nullptr;
+
+    void publishAcceptedToken(QueueSubmissionToken& token)noexcept{ acceptedToken = &token; }
 };
 
 struct GpuClearBufferTaskDesc{

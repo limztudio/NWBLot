@@ -334,7 +334,7 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
             || samplerDesc->maxCapacity != heap.m_samplerSlots.capacity
             || (bindAccelStruct && !accelStructDesc)
             || (accelStructDesc && accelStructDesc->descriptorSetIndex != abi.accelStructSetIndex)
-            || (accelStructDesc && accelStructDesc->maxCapacity != 1u)
+            || (accelStructDesc && accelStructDesc->maxCapacity != heap.m_accelStructSlots.capacity)
             || !__hidden_vulkan_resource_bindings_commands::PipelineMatchesHeapLayouts(pipelineBindings, resourceLayout, samplerLayout, accelStructLayout, abi, bindAccelStruct)
         ){
             rejectCommandRecording(operationName, FOUNDATION_TEXT("pipeline creation layouts do not exactly match the heap ABI"));
@@ -391,7 +391,6 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
             accelStructHandle.descriptorClass() != GpuDescriptorClass::AccelStruct
             || slot >= heap.m_accelStructSlots.slotStates.size()
             || slot >= heap.m_accelStructSlots.allocatedClasses.size()
-            || slot >= heap.m_accelStructBufferBlocks.size()
             || slot >= heap.m_accelStructResources.size()
             || (slotState != GpuDescriptorHeap::SlotState::Live && slotState != GpuDescriptorHeap::SlotState::PendingRecording)
             || heap.m_accelStructSlots.allocatedClasses[slot] != static_cast<u8>(GpuDescriptorClass::AccelStruct)
@@ -400,7 +399,7 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
             return;
         }
 
-        accelStructBlock = heap.m_accelStructBufferBlocks[slot];
+        accelStructBlock = heap.m_accelStructBufferBlock;
         AccelStruct* const accelStruct = heap.m_accelStructResources[slot].get();
         Buffer* const backingBuffer = accelStruct ? accelStruct->getBackingBuffer() : nullptr;
         b8 accelStructBlockLive = true;
@@ -441,8 +440,12 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
         return;
     }
 
-    if(bindAccelStruct)
-        trackedCommandBuffer.retainTopLevelAccelStruct(*heap.m_accelStructResources[accelStructHandle.slot()]);
+    if(bindAccelStruct){
+        for(const RayTracingAccelStructHandle& retainedAs : heap.m_accelStructResources){
+            if(retainedAs)
+                trackedCommandBuffer.retainTopLevelAccelStruct(*retainedAs);
+        }
+    }
 
     ensureDescriptorBuffersBound(*manager, *managerSnapshot);
 

@@ -1,0 +1,104 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "optical_bounds_finalize_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbOpticalBoundsAdmitted(in u32 bits){
+    const u32 magnitude = bits & s_ShaderOpticalBoundsMagnitudeMask;
+    if(magnitude == 0u)
+        return true;
+    const i32 exponent = cast<i32>(magnitude >> s_ShaderOpticalBoundsMantissaBits) - s_ShaderOpticalBoundsExponentBias;
+    return exponent >= s_ShaderOpticalBoundsMinInputExponent && exponent <= s_ShaderOpticalBoundsMaxInputExponent;
+}
+
+u32 NwbOpticalBoundsOrderedBits(in u32 bits){
+    if((bits & s_ShaderOpticalBoundsMagnitudeMask) == 0u)
+        return s_ShaderOpticalBoundsSignBit;
+    if((bits & s_ShaderOpticalBoundsSignBit) != 0u)
+        return ~bits;
+    return bits ^ s_ShaderOpticalBoundsSignBit;
+}
+
+i32 NwbOpticalBoundsCeilingExponent(in u32 magnitude){
+    const i32 exponent = cast<i32>(magnitude >> s_ShaderOpticalBoundsMantissaBits) - s_ShaderOpticalBoundsExponentBias;
+    if((magnitude & s_ShaderOpticalBoundsFractionMask) != 0u)
+        return exponent + 1;
+    return exponent;
+}
+
+b8 NwbOpticalBoundsMagnitudeExponent(in u32x4u row, in u32x3u localMagnitude, mut i32 outExponent){
+    outExponent = s_ShaderOpticalBoundsZeroExponent;
+    i32 largest = s_ShaderOpticalBoundsZeroExponent;
+    u32 count = 0u;
+    for(u32 lane = 0u; lane < 4u; ++lane){
+        const u32 rowLane = row[lane];
+        if(!NwbOpticalBoundsAdmitted(rowLane))
+            return false;
+        const u32 coefficient = rowLane & s_ShaderOpticalBoundsMagnitudeMask;
+        u32 coordinate = s_ShaderOpticalBoundsOneBits;
+        if(lane < 3u)
+            coordinate = localMagnitude[lane];
+        if(coefficient != 0u && coordinate != 0u){
+            largest = Max(largest, NwbOpticalBoundsCeilingExponent(coefficient) + NwbOpticalBoundsCeilingExponent(coordinate));
+            ++count;
+        }
+    }
+    outExponent = s_ShaderOpticalBoundsZeroExponent;
+    if(count == 0u)
+        return true;
+    i32 countAdjust = 0;
+    if(count > 2u)
+        countAdjust = 2;
+    else if(count > 1u)
+        countAdjust = 1;
+    outExponent = largest + countAdjust;
+    return outExponent <= s_ShaderOpticalBoundsMaxMagnitudeExponent;
+}
+
+u32 NwbOpticalBoundsFixedBits(in i32 value, in i32 exponent){
+    if(value == 0)
+        return 0u;
+    u32 sign = 0u;
+    u32 magnitude = cast<u32>(value);
+    if(value < 0){
+        sign = s_ShaderOpticalBoundsSignBit;
+        magnitude = cast<u32>(-value);
+    }
+    const i32 highest = cast<i32>(FloorLog2(magnitude));
+    const i32 resultExponent = exponent - s_ShaderOpticalBoundsFixedBits + highest;
+    if(resultExponent < -126)
+        return 0u;
+    u32 significand = 0u;
+    if(highest > 23)
+        significand = magnitude >> (cast<u32>(highest - 23) & 31u);
+    else
+        significand = magnitude << (cast<u32>(23 - highest) & 31u);
+    return sign | (cast<u32>(resultExponent + s_ShaderOpticalBoundsExponentBias) << s_ShaderOpticalBoundsMantissaBits) | (significand & s_ShaderOpticalBoundsFractionMask);
+}
+
+u32 NwbOpticalBoundsExpandedBits(in u32 bits, in i32 exponent, in b8 upper){
+    const i32 marginExponent = Max(exponent - s_ShaderOpticalBoundsRelativeMarginShift, s_ShaderOpticalBoundsMinMarginExponent);
+    const u32 twiceMargin = cast<u32>(marginExponent + 1 + s_ShaderOpticalBoundsExponentBias) << s_ShaderOpticalBoundsMantissaBits;
+    u32 magnitude = bits & s_ShaderOpticalBoundsMagnitudeMask;
+    if(magnitude < twiceMargin){
+        const u32 result = cast<u32>(marginExponent + 2 + s_ShaderOpticalBoundsExponentBias) << s_ShaderOpticalBoundsMantissaBits;
+        if(upper)
+            return result;
+        return result | s_ShaderOpticalBoundsSignBit;
+    }
+    const i32 valueExponent = cast<i32>(magnitude >> s_ShaderOpticalBoundsMantissaBits) - s_ShaderOpticalBoundsExponentBias;
+    const u32 step = 1u << cast<u32>(Max(0, marginExponent - valueExponent + 24));
+    if(upper != ((bits & s_ShaderOpticalBoundsSignBit) != 0u))
+        magnitude += step;
+    else
+        magnitude -= step;
+    return (bits & s_ShaderOpticalBoundsSignBit) | magnitude;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

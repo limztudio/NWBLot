@@ -154,7 +154,7 @@ void NwbShadowGuidedUpsampleRun(
                     0.0f
                 ) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
                 const VectorSingle centerNormal = VectorSingle(Normalize(centerNormalRaw.xyz).xyz, 0.0f);
-                const VectorSingle cameraPos = NwbSceneCameraPosition(push.sceneShadingSlot);
+                const VectorSingle cameraPos = NwbSceneCameraPosition(GpuConstant<NwbSceneShadingBuffer>(push.sceneShadingSlot));
                 const f32 centerDist = Length((centerWorld - VectorSingle(cameraPos.xyz, 0.0f)).xyz);
                 const f32 guidedEps = s_ShadowResolveGuidedEpsFrac * centerDist;
                 const f32 guidedEpsSq = guidedEps * guidedEps;

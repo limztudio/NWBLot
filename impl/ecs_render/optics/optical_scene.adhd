@@ -32,7 +32,7 @@ class RayTracingOpticalRuntimeBounds{
 
 class RayTracingOpticalSceneGather{
     public RayTracingOpticalSceneHeaderGpu header;
-    public Vector<RayTracingOpticalInstanceGpu> instances;
+    public Vector<NwbOpticalInstance> instances;
     public Vector<RayTracingOpticalRuntimeBounds> runtimeBounds;
     public b8 hasBounds = false;
     public b8 boundsCompleteExceptRuntime = true;
@@ -55,7 +55,7 @@ class RayTracingOpticalSceneGather{
     }
 
     public void append(in EntityID entity, in RendererComponent renderer, in b8 transparent, in VectorSingle boundsMin, in VectorSingle boundsMax, in b8 boundsValid){
-        const RayTracingOpticalInstanceGpu instance = BuildRayTracingOpticalInstance(
+        const NwbOpticalInstance instance = BuildRayTracingOpticalInstance(
             entity,
             renderer,
             transparent,
@@ -88,7 +88,7 @@ class RayTracingOpticalSceneGather{
         const OpticalSceneIdentityBuilder builder = OpticalSceneIdentityBuilder();
         u64 hash = builder.baseHash(
             this.header,
-            Span<RayTracingOpticalInstanceGpu>(this.instances),
+            Span<NwbOpticalInstance>(this.instances),
             !this.runtimeBounds.empty(),
             this.boundsCompleteExceptRuntime
         );
@@ -101,24 +101,10 @@ class RayTracingOpticalSceneGather{
 static_assert(size_of<RayTracingOpticalSceneHeaderGpu>() == s_ShaderRtOpticalSceneHeaderBytes);
 static_assert(offset_of<RayTracingOpticalSceneHeaderGpu>(transparentCount) == s_ShaderRtOpticalSceneTransparentCountOffset);
 static_assert(offset_of<RayTracingOpticalSceneHeaderGpu>(flags) == s_ShaderRtOpticalSceneFlagsOffset);
-static_assert(size_of<RayTracingOpticalInstanceGpu>() == s_ShaderRtOpticalInstanceBytes);
-static_assert(offset_of<RayTracingOpticalInstanceGpu>(mediumPriority) == s_ShaderRtOpticalInstancePriorityOffset);
-static_assert(offset_of<RayTracingOpticalInstanceGpu>(boundaryMode) == s_ShaderRtOpticalInstanceBoundaryOffset);
-static_assert(offset_of<RayTracingOpticalInstanceGpu>(flags) == s_ShaderRtOpticalInstanceFlagsOffset);
-static_assert(s_OpticalBoundsSignBit == s_ShaderOpticalBoundsSignBit);
-static_assert(s_OpticalBoundsMagnitudeMask == s_ShaderOpticalBoundsMagnitudeMask);
-static_assert(s_OpticalBoundsFractionMask == s_ShaderOpticalBoundsFractionMask);
-static_assert(s_OpticalBoundsHiddenBit == s_ShaderOpticalBoundsHiddenBit);
-static_assert(s_OpticalBoundsMantissaBits == s_ShaderOpticalBoundsMantissaBits);
-static_assert(s_OpticalBoundsExponentBias == s_ShaderOpticalBoundsExponentBias);
-static_assert(s_OpticalBoundsOneBits == s_ShaderOpticalBoundsOneBits);
-static_assert(s_OpticalBoundsMinInputExponent == s_ShaderOpticalBoundsMinInputExponent);
-static_assert(s_OpticalBoundsMaxInputExponent == s_ShaderOpticalBoundsMaxInputExponent);
-static_assert(s_OpticalBoundsMaxMagnitudeExponent == s_ShaderOpticalBoundsMaxMagnitudeExponent);
-static_assert(s_OpticalBoundsZeroExponent == s_ShaderOpticalBoundsZeroExponent);
-static_assert(s_OpticalBoundsFixedBits == s_ShaderOpticalBoundsFixedBits);
-static_assert(s_OpticalBoundsRelativeMarginShift == s_ShaderOpticalBoundsRelativeMarginShift);
-static_assert(s_OpticalBoundsMinMarginExponent == s_ShaderOpticalBoundsMinMarginExponent);
+static_assert(size_of<NwbOpticalInstance>() == s_ShaderRtOpticalInstanceBytes);
+static_assert(offset_of<NwbOpticalInstance>(priority) == s_ShaderRtOpticalInstancePriorityOffset);
+static_assert(offset_of<NwbOpticalInstance>(mode) == s_ShaderRtOpticalInstanceBoundaryOffset);
+static_assert(offset_of<NwbOpticalInstance>(flags) == s_ShaderRtOpticalInstanceFlagsOffset);
 static_assert(align_of<RayTracingOpticalRuntimeBounds>() >= 16u);
 static_assert(offset_of<RayTracingOpticalRuntimeBounds>(objectToWorld) % 16u == 0u);
 

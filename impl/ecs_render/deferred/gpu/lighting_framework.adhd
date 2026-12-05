@@ -7,8 +7,10 @@
 #endif
 
 
+#define NWB_DEFERRED_CUSTOM_PROBES 1
 #include "push_constants.adhd"
 #include "bxdf_surface.adhd"
+#undef NWB_DEFERRED_CUSTOM_PROBES
 #include "bindless_resources.adhd"
 #include "impl/ecs_render/scene/gpu/binding_slots.adhd"
 #include "impl/ecs_render/scene/gpu/lighting.adhd"
@@ -25,28 +27,28 @@ ConstantBuffer<DeferredLightingPushConstants> g_NwbDeferredLightingPushConstants
 
 
 VectorHalf NwbDeferredBxdfLightTransmittance(in i32x2u pixel, in u32 lightIndex){
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
-    return NwbBxdfLightTransmittance(pixel, resources.avboitSlots.w, resources.lightingSlots.x, lightIndex);
+    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    return NwbBxdfLightTransmittance(pixel, resources.lightList, resources.shadowVisibility, lightIndex);
 }
 
 VectorHalf NwbDeferredBxdfCausticIrradiance(in i32x2u pixel){
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
-    return NwbBxdfCausticIrradiance(pixel, resources.lightingSlots.y);
+    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    return NwbBxdfCausticIrradiance(pixel, resources.causticIrradiance);
 }
 
 u32 NwbDeferredSceneLightCount(){
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
-    return NwbSceneLightCount(resources.avboitSlots.z);
+    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    return NwbSceneLightCount(resources.sceneShading);
 }
 
 NwbSceneLight NwbDeferredSceneLight(in u32 lightIndex){
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
-    return NwbHeapSceneLights(resources.avboitSlots.w)[lightIndex];
+    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    return resources.lightList[lightIndex];
 }
 
 VectorHalf NwbBxdfResolvedIndirect(in i32x2u pixel, in VectorSingle normalVector){
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
-    const VectorSingle resolvedSample = VectorSingle(NwbHeapSampledImage2D(resources.lightingSlots.z).Load(i32x3u(pixel.x, pixel.y, 0)));
+    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    const VectorSingle resolvedSample = VectorSingle(resources.surfelIrradiance.loadUniform(i32x3u(pixel.x, pixel.y, 0)));
     const VectorHalf resolvedColor = VectorHalf(cast<f16>(resolvedSample.x), cast<f16>(resolvedSample.y), cast<f16>(resolvedSample.z), 0.0h);
     const VectorHalf blended = Lerp(NwbGiHemiAmbient(normalVector), resolvedColor, Saturate(cast<f16>(resolvedSample.w)));
     return VectorHalf(blended.xyz, 0.0h);
@@ -62,10 +64,10 @@ VectorSingle NwbDeferredDecodeNormal(in VectorHalf value){
 }
 
 NwbBxdfSurface NwbBxdfLoadSurface(in i32x2u pixel){
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
     const i32x3u texel = i32x3u(pixel.x, pixel.y, 0);
-    const f32 depth = NwbHeapSampledImage2D(resources.gbufferSlots.w).Load(texel).x;
-    const VectorSingle baseColorSample = VectorSingle(NwbHeapSampledImage2D(resources.gbufferSlots.x).Load(texel));
+    const f32 depth = resources.gbufferDepth.loadUniform(texel).x;
+    const VectorSingle baseColorSample = VectorSingle(resources.gbufferBaseColor.loadUniform(texel));
     if(depth >= s_SceneBackgroundDepth){
         NwbBxdfSurface surface;
         surface.baseColor = f16x4(cast<f16>(baseColorSample.x), cast<f16>(baseColorSample.y), cast<f16>(baseColorSample.z), 0.0h);
@@ -73,11 +75,11 @@ NwbBxdfSurface NwbBxdfLoadSurface(in i32x2u pixel){
         return surface;
     }
 
-    const VectorSingle normalSample = VectorSingle(NwbHeapSampledImage2D(resources.gbufferSlots.y).Load(texel));
-    const VectorSingle worldSample = VectorSingle(NwbHeapSampledImage2D(resources.gbufferSlots.z).Load(texel));
+    const VectorSingle normalSample = VectorSingle(resources.gbufferNormal.loadUniform(texel));
+    const VectorSingle worldSample = VectorSingle(resources.gbufferWorldPosition.loadUniform(texel));
     const VectorSingle worldPosition = VectorSingle(worldSample.xyz, 0.0f);
     const VectorSingle normal = NwbDeferredDecodeNormal(VectorHalf(cast<f16>(normalSample.x), cast<f16>(normalSample.y), cast<f16>(normalSample.z), 0.0h));
-    const VectorSingle cameraPosition = NwbSceneCameraPosition(resources.avboitSlots.z);
+    const VectorSingle cameraPosition = NwbSceneCameraPosition(resources.sceneShading);
     const VectorSingle viewVector = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - worldPosition, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     const VectorHalf indirect = NwbBxdfResolvedIndirect(pixel, normal);
 

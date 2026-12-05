@@ -97,12 +97,10 @@ b8 ImportProbeBufferUses(mut GpuTaskGraph graph, in Span<ProbeBufferImport> buff
     return true;
 }
 
-Expected<BufferHandle> CreateGpuProbeWordBuffer(mut GraphicsRuntime graphics, in Name name, in u64 wordCount, in b8 raw, in b8 indirect, in b8 readback){
+Expected<BufferHandle> CreateGpuProbeWordBuffer(mut GraphicsRuntime graphics, in Name name, in u64 wordCount, in b8 raw, in b8 indirect){
     BufferDesc desc;
-    desc.setDebugName(name).setByteSize(wordCount * size_of<u32>()).setStructStride(size_of<u32>()).setCanHaveUAVs(!readback)
-        .setCanHaveRawViews(raw && !readback).setIsDrawIndirectArgs(indirect).enableAutomaticStateTracking(ResourceStates::CopyDest);
-    if(readback)
-        desc.setCpuAccess(CpuAccessMode::Read);
+    desc.setDebugName(name).setByteSize(wordCount * size_of<u32>()).setStructStride(size_of<u32>()).setCanHaveUAVs(true)
+        .setCanHaveRawViews(raw).setIsDrawIndirectArgs(indirect).enableAutomaticStateTracking(ResourceStates::CopyDest);
     return graphics.createBuffer(desc);
 }
 

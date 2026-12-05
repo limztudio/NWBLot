@@ -31,7 +31,6 @@ const StringView s_MeshComponentKindLabel = "mesh_component";
 
 const StringView s_SkinnedMeshBindingValidatePayloadContext = "SkinnedMeshBindingComponentAsset::validatePayload";
 const StringView s_SkinnedMeshBindingKindLabel = "skinned_mesh_binding_component";
-const StringView s_CsgReceiverLoadPayloadContext = "CsgReceiverComponentAsset::loadComponentPayload";
 const StringView s_StaticCsgMeshLoadPayloadContext = "StaticCsgMeshComponentAsset::loadComponentPayload";
 const StringView s_SkinnedCsgMeshLoadPayloadContext = "SkinnedCsgMeshComponentAsset::loadComponentPayload";
 
@@ -48,7 +47,7 @@ b8 DeserializeCsgMeshReceiverPayload<const u8 Kind>(
     in StringView context,
     mut CsgMeshReceiverComponent<Kind> outComponent
 ){
-    const Expected<CsgReceiverComponent> resolved = GraphicsComponentBinaryCodec().deserializeCsgReceiver(payload, context);
+    const Expected<CsgReceiverSettings> resolved = GraphicsComponentBinaryCodec().deserializeCsgReceiver(payload, context);
     if(!resolved.has_value())
         return false;
     AssignCsgMeshReceiverFromBase<Kind>(resolved.value(), outComponent);
@@ -262,30 +261,6 @@ b8 SkinnedMeshBindingComponentAsset::appendValidatedComponentPayload(mut Vector<
     return GraphicsComponentBinaryCodec().appendSkinnedMeshBinding(this.component, outBinary);
 }
 
-b8 CsgReceiverComponentAsset::loadBinary(in Span<u8> binary){
-    return LoadGraphicsComponentAssetBinary(this.virtualPath(), binary, this);
-}
-
-b8 CsgReceiverComponentAsset::loadComponentPayload(in Span<u8> payload){
-    const Expected<CsgReceiverComponent> component = GraphicsComponentBinaryCodec().deserializeCsgReceiver(payload, s_CsgReceiverLoadPayloadContext);
-    if(!component.has_value())
-        return false;
-    this.component = component.value();
-    return true;
-}
-
-b8 CsgReceiverComponentAsset::validatePayload()const{
-    return this.checkVirtualPath("CsgReceiverComponentAsset::validatePayload");
-}
-
-b8 CsgReceiverComponentAsset::serializeComponentPayload(mut Vector<u8> outPayload)const{
-    return GraphicsComponentBinaryCodec().serializeCsgReceiver(this.component, outPayload);
-}
-
-b8 CsgReceiverComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary)const{
-    return GraphicsComponentBinaryCodec().appendCsgReceiver(this.component, outBinary);
-}
-
 b8 StaticCsgMeshComponentAsset::loadBinary(in Span<u8> binary){
     return LoadGraphicsComponentAssetBinary(this.virtualPath(), binary, this);
 }
@@ -374,7 +349,6 @@ register_asset MaterialInstanceComponentAsset using TypedComponentAutoRegistrar<
 register_asset SkeletonJointPaletteComponentAsset using TypedComponentAutoRegistrar<SkeletonJointPaletteComponentAsset>;
 register_asset SkeletonPoseComponentAsset using TypedComponentAutoRegistrar<SkeletonPoseComponentAsset>;
 register_asset SkinnedMeshBindingComponentAsset using TypedComponentAutoRegistrar<SkinnedMeshBindingComponentAsset>;
-register_asset CsgReceiverComponentAsset using TypedComponentAutoRegistrar<CsgReceiverComponentAsset>;
 register_asset StaticCsgMeshComponentAsset using TypedComponentAutoRegistrar<StaticCsgMeshComponentAsset>;
 register_asset SkinnedCsgMeshComponentAsset using TypedComponentAutoRegistrar<SkinnedCsgMeshComponentAsset>;
 register_asset CsgCutterComponentAsset using TypedComponentAutoRegistrar<CsgCutterComponentAsset>;

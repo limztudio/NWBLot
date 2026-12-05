@@ -30,7 +30,7 @@ b8 NwbGiHwWalkCsgReceivers<const b8 occlusionOnly>(
     in f32 maximum,
     mut NwbGiGeometryHit closest
 ){
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbGiMaterialContextSlots();
+    const RayTraceMaterialContextSlots slots = NwbGiMaterialContextSlots();
     const u32 contextSlot = slots.materialSlots.w;
     const u32 materialSlot = slots.sceneSlots.z;
     const ByteAddressBuffer contextBuffer = NwbHeapRawBufferUniform(contextSlot);
@@ -87,7 +87,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(in VectorSingle origin, in VectorSingle direct
         geometry.cutter = s_ShaderCsgRayInvalidIndex;
 #endif
     }
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbGiMaterialContextSlots();
+    const RayTraceMaterialContextSlots slots = NwbGiMaterialContextSlots();
 #if NWB_GI_CSG_ENABLED
     NwbGiHwWalkCsgReceivers<false>(origin, direction, tMin, tMax, geometry);
     if(geometry.hit && geometry.failure == 0u){

@@ -69,6 +69,42 @@ inline void AppendCapitalizedStageName(MString& out, const MStringView stageName
 
 void SplitNamespacePath(MStringView namespacePath, MVector<MStringView>& outSegments);
 void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena, PartitionedUnitDecls& out);
+void AppendEscapedLineDirectivePath(MString& out, AStringView path);
+[[nodiscard]] MString DeriveGeneratedOutputName(MStringView virtualFilePath, MStringView suffix, MetaArena& arena);
+
+
+class LineDirectiveTracker final{
+public:
+    void begin(const TranslationUnit* const unit, const MStringView generatedFilename = {})noexcept{
+        m_unit = unit;
+        m_generatedFilename = generatedFilename;
+        m_lastFileIndex = Limit<u32>::s_Max;
+        m_lastLine = 0u;
+        m_inGeneratedCode = true;
+        m_hasEmittedUserLine = false;
+        m_countedOffset = 0u;
+        m_physicalLine = 1u;
+    }
+
+    void emitLine(MString& out, SourceSpan span)const;
+    void resetToGenerated(MString& out)const;
+    [[nodiscard]] const TranslationUnit* unit()const noexcept{ return m_unit; }
+
+
+private:
+    void advancePhysicalLineCounter(const MString& out)const noexcept;
+
+
+private:
+    const TranslationUnit* m_unit = nullptr;
+    MStringView m_generatedFilename{};
+    mutable u32 m_lastFileIndex = Limit<u32>::s_Max;
+    mutable u32 m_lastLine = 0u;
+    mutable b8 m_inGeneratedCode = true;
+    mutable b8 m_hasEmittedUserLine = false;
+    mutable usize m_countedOffset = 0u;
+    mutable u32 m_physicalLine = 1u;
+};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

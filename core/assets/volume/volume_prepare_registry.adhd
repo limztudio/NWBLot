@@ -39,6 +39,15 @@ extern b8 VisitCookFiles(mut CookVolumePrepareContext context, in StringView ext
 [cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AddCookManifestWriter")]
 extern void AddCookManifestWriter<Writer>(mut CookVolumePrepareContext context, in Name extension, in auto metadata);
 
+[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::TryCookEntrySpan")]
+extern Span<T> TryCookEntrySpan<T>(in CookEntryRegistry registry, in Name assetType);
+
+[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::CollectCachedVirtualPaths")]
+extern void CollectCachedVirtualPaths(in ParsedAssetMetadata parsedMetadata, mut auto outPaths);
+
+[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("NWB_REGISTER_ASSET_VOLUME_PREPARE")]
+extern registration AssetVolumePrepare(prepareFn);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

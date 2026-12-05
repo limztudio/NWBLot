@@ -29,8 +29,6 @@ namespace __hidden_cook_metadata_registry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-using AutoMetadataParser = CookMetadataDetail::AutoMetadataParser;
-
 class RegistrationTextPool final : NoCopy{
 public:
     RegistrationTextPool()
@@ -61,18 +59,12 @@ private:
 }
 
 
-template<typename ContextT, typename FunctionT>
 [[nodiscard]] static AssetMetadataParseResult::Enum TryMetadataParsersSpan(
-    const Span<const AutoMetadataParser> parsers,
-    FunctionT AutoMetadataParser::* const member,
-    ContextT& context
+    const Span<const NotNull<AssetDocumentMetadataParseFunction>> parsers,
+    AssetDocumentMetadataParseContext& context
 ){
-    for(const AutoMetadataParser& parser : parsers){
-        const FunctionT function = parser.*member;
-        if(function == nullptr)
-            continue;
-
-        const AssetMetadataParseResult::Enum result = function(context);
+    for(const NotNull<AssetDocumentMetadataParseFunction> function : parsers){
+        const AssetMetadataParseResult::Enum result = (*function)(context);
         if(result == AssetMetadataParseResult::Unsupported)
             continue;
         return result;
@@ -140,7 +132,7 @@ void CopyPairedSidecarRules(Vector<AssetPairedSidecarRule, ScratchArena>& outRul
 }
 
 void CaptureMetadataRegistrySnapshot(CookMetadataRegistrySnapshot& outSnapshot){
-    QueryAssetAutoRegistrationQueue<AutoMetadataParser, AssetsArenaScope::s_MetadataParserQueueArena>().copyTo(outSnapshot.metadataParsers);
+    QueryAssetAutoRegistrationQueue<NotNull<AssetDocumentMetadataParseFunction>, AssetsArenaScope::s_MetadataParserQueueArena>().copyTo(outSnapshot.metadataParsers);
     QueryAssetAutoRegistrationQueue<NotNull<AssetBunchExpandFunction>, AssetsArenaScope::s_BunchExpanderQueueArena>().copyTo(outSnapshot.bunchExpanders);
     QueryAssetAutoRegistrationQueue<Name, AssetsArenaScope::s_NonStandaloneTypeQueueArena>().copyTo(outSnapshot.nonStandaloneTypes);
     QueryAssetAutoRegistrationQueue<AStringView, AssetsArenaScope::s_NonStandaloneTokenQueueArena>().copyTo(outSnapshot.nonStandaloneTokens);
@@ -151,16 +143,7 @@ void CaptureMetadataRegistrySnapshot(CookMetadataRegistrySnapshot& outSnapshot){
 
 AssetMetadataParseResult::Enum TryDocumentMetadataParsers(const CookMetadataRegistrySnapshot& snapshot, AssetDocumentMetadataParseContext& context){
     return __hidden_cook_metadata_registry::TryMetadataParsersSpan(
-        Span<const AutoMetadataParser>(snapshot.metadataParsers.data(), snapshot.metadataParsers.size()),
-        &AutoMetadataParser::documentFunction,
-        context
-    );
-}
-
-AssetMetadataParseResult::Enum TryValueMetadataParsers(const CookMetadataRegistrySnapshot& snapshot, AssetValueMetadataParseContext& context){
-    return __hidden_cook_metadata_registry::TryMetadataParsersSpan(
-        Span<const AutoMetadataParser>(snapshot.metadataParsers.data(), snapshot.metadataParsers.size()),
-        &AutoMetadataParser::valueFunction,
+        Span<const NotNull<AssetDocumentMetadataParseFunction>>(snapshot.metadataParsers.data(), snapshot.metadataParsers.size()),
         context
     );
 }
@@ -201,17 +184,8 @@ b8 IsLikelyNonStandaloneFirstToken(const CookMetadataRegistrySnapshot& snapshot,
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-AssetMetadataParserAutoRegistrar::AssetMetadataParserAutoRegistrar(const AssetDocumentMetadataParseFunction documentFunction, const AssetValueMetadataParseFunction valueFunction){
-    if(documentFunction == nullptr && valueFunction == nullptr)
-        return;
-
-    auto& queue = QueryAssetAutoRegistrationQueue<__hidden_cook_metadata_registry::AutoMetadataParser, AssetsArenaScope::s_MetadataParserQueueArena>();
-    queue.appendUnique(
-        __hidden_cook_metadata_registry::AutoMetadataParser{ documentFunction, valueFunction },
-        [](const __hidden_cook_metadata_registry::AutoMetadataParser& lhs, const __hidden_cook_metadata_registry::AutoMetadataParser& rhs)noexcept{
-            return lhs.documentFunction == rhs.documentFunction && lhs.valueFunction == rhs.valueFunction;
-        }
-    );
+AssetMetadataParserAutoRegistrar::AssetMetadataParserAutoRegistrar(const AssetDocumentMetadataParseFunction documentFunction){
+    ::RegisterAutoFactory(QueryAssetAutoRegistrationQueue<NotNull<AssetDocumentMetadataParseFunction>, AssetsArenaScope::s_MetadataParserQueueArena>(), documentFunction);
 }
 
 
@@ -228,10 +202,6 @@ CompositeRootAssetTypeAutoRegistrar::CompositeRootAssetTypeAutoRegistrar(const N
 
 NonStandaloneAssetTypeAutoRegistrar::NonStandaloneAssetTypeAutoRegistrar(const Name& assetType, const AStringView tokenText){
     RegisterNonStandaloneAssetType(assetType, tokenText);
-}
-
-NonStandaloneFirstTokenSuffixAutoRegistrar::NonStandaloneFirstTokenSuffixAutoRegistrar(const AStringView tokenSuffix){
-    RegisterNonStandaloneFirstTokenSuffix(tokenSuffix);
 }
 
 AssetPairedSidecarRuleAutoRegistrar::AssetPairedSidecarRuleAutoRegistrar(const AssetPairedSidecarRule& rule){
@@ -337,11 +307,10 @@ void RegisterCookExternalSourceCollector(const CookExternalSourceCollectorFuncti
 }
 
 AssetMetadataParseResult::Enum TryAutoCollectedDocumentMetadataParsers(AssetDocumentMetadataParseContext& context){
-    Vector<__hidden_cook_metadata_registry::AutoMetadataParser, Core::Alloc::ScratchArena> parsers{context.scratchArena};
-    QueryAssetAutoRegistrationQueue<__hidden_cook_metadata_registry::AutoMetadataParser, AssetsArenaScope::s_MetadataParserQueueArena>().copyTo(parsers);
+    Vector<NotNull<AssetDocumentMetadataParseFunction>, Core::Alloc::ScratchArena> parsers{context.scratchArena};
+    QueryAssetAutoRegistrationQueue<NotNull<AssetDocumentMetadataParseFunction>, AssetsArenaScope::s_MetadataParserQueueArena>().copyTo(parsers);
     return __hidden_cook_metadata_registry::TryMetadataParsersSpan(
-        Span<const __hidden_cook_metadata_registry::AutoMetadataParser>(parsers.data(), parsers.size()),
-        &__hidden_cook_metadata_registry::AutoMetadataParser::documentFunction,
+        Span<const NotNull<AssetDocumentMetadataParseFunction>>(parsers.data(), parsers.size()),
         context
     );
 }

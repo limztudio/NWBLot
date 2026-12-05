@@ -22,10 +22,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(s_AvboitAccumColorLocation == s_ShaderAvboitAccumColorLocation, "AVBOIT accum color location drifted");
-static_assert(s_AvboitAccumExtinctionLocation == s_ShaderAvboitAccumExtinctionLocation, "AVBOIT accum extinction location drifted");
-static_assert(s_AvboitAccumForegroundColorLocation == s_ShaderAvboitAccumForegroundColorLocation, "AVBOIT accum foreground color location drifted");
-static_assert(s_AvboitAccumForegroundExtinctionLocation == s_ShaderAvboitAccumForegroundExtinctionLocation, "AVBOIT accum foreground extinction location drifted");
 static_assert(Format::R16_FLOAT == s_ShaderAvboitTransmittanceCoreFormat, "AVBOIT transmittance format drifted");
 static_assert(GpuParamsByteSize(AvboitDepthWarpPipeline) == size_of<NwbAvboitPushHeader>(), "AvboitDepthWarpPipeline params drifted");
 static_assert(GpuParamsByteSize(AvboitIntegratePipeline) == size_of<NwbAvboitPushHeader>(), "AvboitIntegratePipeline params drifted");
@@ -57,14 +53,7 @@ AvboitTargetAllocationBytes ResolveAvboitTargetAllocationBytes(in AvboitTargetLa
 }
 
 void RetireAvboitTargetDescriptors(mut GpuDescriptorHeap heap, mut AvboitFrameTargets targets){
-    RetireDescriptor(heap, targets.coverageBufferDescriptor);
-    RetireDescriptor(heap, targets.depthWarpBufferDescriptor);
-    RetireDescriptor(heap, targets.controlBufferDescriptor);
-    RetireDescriptor(heap, targets.extinctionBufferDescriptor);
-    RetireDescriptor(heap, targets.extinctionOverflowBufferDescriptor);
-    RetireDescriptor(heap, targets.transmittanceTextureStorageDescriptor);
-    RetireDescriptor(heap, targets.refractionTileListDescriptor);
-    RetireDescriptor(heap, targets.refractionTileArgumentsDescriptor);
+    targets.descriptors.releaseAll(heap);
 }
 
 b8 AvboitFrameTargets::valid()const{
@@ -114,56 +103,36 @@ b8 RendererAvboitSystem::createAvboitSampler(){
     return true;
 }
 
-b8 RendererAvboitSystem::createAvboitResources(){
+b8 RendererAvboitSystem::createAvboitPipelines(){
+    this.m_kernelPipelineCache.beginFrame();
     if(!this.createAvboitSampler())
         return false;
 
+    mut Device device = this.m_graphics.getDevice();
+    ConfigureRendererComputeAutoAcquire<TransparentSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem);
+
     if(
-        !this.m_shaderSystem.loadShader<ComputeShader, TransparentSubsystem>(
-            AssetRef<ComputeShader>(GpuShaderId(AvboitDepthWarpPipeline, "compute")),
+        !RegisterRendererComputePipeline<TransparentSubsystem>(
+            this.m_kernelPipelineCache,
+            device,
+            this.m_shaderSystem,
+            GpuShaderId(AvboitDepthWarpPipeline, "compute"),
             s_ShaderArchiveDefaultVariant,
             s_AvboitDepthWarpShaderDebugName,
-            this.m_avboitState.m_depthWarpComputeShader
+            false
         )
-        || !this.m_shaderSystem.loadShader<ComputeShader, TransparentSubsystem>(
-            AssetRef<ComputeShader>(GpuShaderId(AvboitIntegratePipeline, "compute")),
+        || !RegisterRendererComputePipeline<TransparentSubsystem>(
+            this.m_kernelPipelineCache,
+            device,
+            this.m_shaderSystem,
+            GpuShaderId(AvboitIntegratePipeline, "compute"),
             s_ShaderArchiveDefaultVariant,
             s_AvboitIntegrateShaderDebugName,
-            this.m_avboitState.m_integrateComputeShader
+            false
         )
-    )
+    ){
+        error("RendererSystem: failed to create AVBOIT compute pipelines");
         return false;
-
-    return true;
-}
-
-b8 RendererAvboitSystem::createAvboitPipelines(){
-    if(!this.createAvboitResources())
-        return false;
-
-    mut Device device = this.m_graphics.getDevice();
-    const Expected<BindingLayoutHandle> materialPassBindingLayout = this.m_materialSystem.prepareMaterialPassBindingLayout();
-    if(!materialPassBindingLayout.has_value()){
-        error("RendererSystem: AVBOIT requires the shared material-pass push-constant layout");
-        return false;
-    }
-
-    if(!this.m_avboitState.m_depthWarpPipeline.valid()){
-        const Expected<ComputePipelineHandle> pipeline = CreateHeapComputePipeline(device, this.m_avboitState.m_depthWarpComputeShader, materialPassBindingLayout.value(), false);
-        if(!pipeline.has_value()){
-            error("RendererSystem: failed to create AVBOIT depth-warp pipeline");
-            return false;
-        }
-        this.m_avboitState.m_depthWarpPipeline = pipeline.value();
-    }
-
-    if(!this.m_avboitState.m_integratePipeline.valid()){
-        const Expected<ComputePipelineHandle> pipeline = CreateHeapComputePipeline(device, this.m_avboitState.m_integrateComputeShader, materialPassBindingLayout.value(), false);
-        if(!pipeline.has_value()){
-            error("RendererSystem: failed to create AVBOIT integration pipeline");
-            return false;
-        }
-        this.m_avboitState.m_integratePipeline = pipeline.value();
     }
 
     return true;
@@ -266,10 +235,10 @@ b8 RendererAvboitSystem::createAvboitFrameTargets(mut DeferredFrameTargets creat
     }
 
     Array<FramebufferAttachment, 4u> accumulationAttachments;
-    accumulationAttachments[s_AvboitAccumColorLocation].setTexture(avboitTargets.accumColor.deref()).setSubresources(s_FramebufferSubresources);
-    accumulationAttachments[s_AvboitAccumExtinctionLocation].setTexture(avboitTargets.accumExtinction.deref()).setSubresources(s_FramebufferSubresources);
-    accumulationAttachments[s_AvboitAccumForegroundColorLocation].setTexture(avboitTargets.foregroundAccumColor.deref()).setSubresources(s_FramebufferSubresources);
-    accumulationAttachments[s_AvboitAccumForegroundExtinctionLocation].setTexture(avboitTargets.foregroundAccumExtinction.deref()).setSubresources(s_FramebufferSubresources);
+    accumulationAttachments[s_ShaderAvboitAccumColorLocation].setTexture(avboitTargets.accumColor.deref()).setSubresources(s_FramebufferSubresources);
+    accumulationAttachments[s_ShaderAvboitAccumExtinctionLocation].setTexture(avboitTargets.accumExtinction.deref()).setSubresources(s_FramebufferSubresources);
+    accumulationAttachments[s_ShaderAvboitAccumForegroundColorLocation].setTexture(avboitTargets.foregroundAccumColor.deref()).setSubresources(s_FramebufferSubresources);
+    accumulationAttachments[s_ShaderAvboitAccumForegroundExtinctionLocation].setTexture(avboitTargets.foregroundAccumExtinction.deref()).setSubresources(s_FramebufferSubresources);
 
     FramebufferDesc accumulationFramebufferDesc = FramebufferDesc();
     for(in FramebufferAttachment attachment : accumulationAttachments)
@@ -339,6 +308,13 @@ b8 RendererAvboitSystem::createAvboitFrameTargets(mut DeferredFrameTargets creat
     return true;
 }
 
+b8 AssignAvboitHandle<HandleT>(in Expected<HandleT> registered, mut HandleT outHandle){
+    if(!registered.has_value())
+        return false;
+    outHandle = registered.value();
+    return true;
+}
+
 b8 RendererAvboitSystem::registerAvboitFrameTargetDescriptors(mut DeferredFrameTargets createdTargets, mut AvboitFrameTargets avboitTargets){
     mut Device device = this.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
@@ -347,7 +323,6 @@ b8 RendererAvboitSystem::registerAvboitFrameTargetDescriptors(mut DeferredFrameT
         return false;
     }
     assert(createdTargets.bindless.slotsBufferDescriptor.valid());
-    assert(createdTargets.bindless.slotsBufferDescriptor.descriptorClass() == GpuDescriptorClass::UniformBuffer);
     assert(!createdTargets.bindless.slotsUploaded);
     assert(avboitTargets.coverageBuffer.valid());
     assert(avboitTargets.depthWarpBuffer.valid());
@@ -366,59 +341,29 @@ b8 RendererAvboitSystem::registerAvboitFrameTargetDescriptors(mut DeferredFrameT
     assert(!avboitTargets.refractionTileListDescriptor.valid());
     assert(!avboitTargets.refractionTileArgumentsDescriptor.valid());
 
-    const auto registrationFailed = lambda[mut heap, mut avboitTargets]() -> b8{
+    const b8 ok =
+        AssignAvboitHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.coverageBuffer), avboitTargets.coverageBufferDescriptor)
+        && AssignAvboitHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.depthWarpBuffer), avboitTargets.depthWarpBufferDescriptor)
+        && AssignAvboitHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.controlBuffer), avboitTargets.controlBufferDescriptor)
+        && AssignAvboitHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.extinctionBuffer), avboitTargets.extinctionBufferDescriptor)
+        && AssignAvboitHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.extinctionOverflowBuffer), avboitTargets.extinctionOverflowBufferDescriptor)
+        && AssignAvboitHandle(avboitTargets.descriptors.registerRWTexture3D<f32>(heap, avboitTargets.transmittanceTexture, avboitTargets.transmittanceFormat, s_FramebufferSubresources, TextureDimension::Texture3D), avboitTargets.transmittanceTextureStorageDescriptor)
+        && AssignAvboitHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.refractionTileList), avboitTargets.refractionTileListDescriptor)
+        && AssignAvboitHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.refractionTileArguments), avboitTargets.refractionTileArgumentsDescriptor)
+    ;
+    if(!ok){
         RetireAvboitTargetDescriptors(heap, avboitTargets);
         error("RendererSystem: failed to register AVBOIT work resources in the descriptor heap");
         return false;
-    };
-
-    const Expected<GpuDescriptorHandle> coverageBufferDescriptor = RegisterDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferUav(0u, avboitTargets.coverageBuffer.deref()));
-    if(!coverageBufferDescriptor.has_value())
-        return registrationFailed();
-    avboitTargets.coverageBufferDescriptor = coverageBufferDescriptor.value();
-
-    const Expected<GpuDescriptorHandle> depthWarpBufferDescriptor = RegisterDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferUav(0u, avboitTargets.depthWarpBuffer.deref()));
-    if(!depthWarpBufferDescriptor.has_value())
-        return registrationFailed();
-    avboitTargets.depthWarpBufferDescriptor = depthWarpBufferDescriptor.value();
-
-    const Expected<GpuDescriptorHandle> controlBufferDescriptor = RegisterDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferUav(0u, avboitTargets.controlBuffer.deref()));
-    if(!controlBufferDescriptor.has_value())
-        return registrationFailed();
-    avboitTargets.controlBufferDescriptor = controlBufferDescriptor.value();
-
-    const Expected<GpuDescriptorHandle> extinctionBufferDescriptor = RegisterDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferUav(0u, avboitTargets.extinctionBuffer.deref()));
-    if(!extinctionBufferDescriptor.has_value())
-        return registrationFailed();
-    avboitTargets.extinctionBufferDescriptor = extinctionBufferDescriptor.value();
-
-    const Expected<GpuDescriptorHandle> extinctionOverflowBufferDescriptor = RegisterDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferUav(0u, avboitTargets.extinctionOverflowBuffer.deref()));
-    if(!extinctionOverflowBufferDescriptor.has_value())
-        return registrationFailed();
-    avboitTargets.extinctionOverflowBufferDescriptor = extinctionOverflowBufferDescriptor.value();
-
-    const Expected<GpuDescriptorHandle> transmittanceTextureStorageDescriptor = RegisterDescriptor(heap, GpuDescriptorClass::StorageImage, DescriptorWriteItemTextureUav(0u, avboitTargets.transmittanceTexture.deref(), avboitTargets.transmittanceFormat, s_FramebufferSubresources, TextureDimension::Texture3D));
-    if(!transmittanceTextureStorageDescriptor.has_value())
-        return registrationFailed();
-    avboitTargets.transmittanceTextureStorageDescriptor = transmittanceTextureStorageDescriptor.value();
-
-    const Expected<GpuDescriptorHandle> refractionTileListDescriptor = RegisterDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferUav(0u, avboitTargets.refractionTileList.deref()));
-    if(!refractionTileListDescriptor.has_value())
-        return registrationFailed();
-    avboitTargets.refractionTileListDescriptor = refractionTileListDescriptor.value();
-
-    const Expected<GpuDescriptorHandle> refractionTileArgumentsDescriptor = RegisterDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferUav(0u, avboitTargets.refractionTileArguments.deref()));
-    if(!refractionTileArgumentsDescriptor.has_value())
-        return registrationFailed();
-    avboitTargets.refractionTileArgumentsDescriptor = refractionTileArgumentsDescriptor.value();
+    }
 
     avboitTargets.deferredSlotsBufferDescriptor = createdTargets.bindless.slotsBufferDescriptor;
-    createdTargets.bindless.slots.avboitCoverage = avboitTargets.coverageBufferDescriptor.slot();
-    createdTargets.bindless.slots.avboitDepthWarp = avboitTargets.depthWarpBufferDescriptor.slot();
-    createdTargets.bindless.slots.avboitControl = avboitTargets.controlBufferDescriptor.slot();
-    createdTargets.bindless.slots.avboitExtinction = avboitTargets.extinctionBufferDescriptor.slot();
-    createdTargets.bindless.slots.avboitExtinctionOverflow = avboitTargets.extinctionOverflowBufferDescriptor.slot();
-    createdTargets.bindless.slots.avboitTransmittanceStorage = avboitTargets.transmittanceTextureStorageDescriptor.slot();
+    createdTargets.bindless.slots.avboitCoverage = avboitTargets.coverageBufferDescriptor;
+    createdTargets.bindless.slots.avboitDepthWarp = avboitTargets.depthWarpBufferDescriptor;
+    createdTargets.bindless.slots.avboitControl = avboitTargets.controlBufferDescriptor;
+    createdTargets.bindless.slots.avboitExtinction = avboitTargets.extinctionBufferDescriptor;
+    createdTargets.bindless.slots.avboitExtinctionOverflow = avboitTargets.extinctionOverflowBufferDescriptor;
+    createdTargets.bindless.slots.avboitTransmittanceStorage = avboitTargets.transmittanceTextureStorageDescriptor;
 
     return true;
 }

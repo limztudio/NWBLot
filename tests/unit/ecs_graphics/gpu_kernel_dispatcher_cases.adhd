@@ -5,6 +5,7 @@
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/memory.adhd>
+#include <tests/unit/ecs_graphics/hot_reload_test_helpers.adhd>
 #include <tests/unit/ecs_graphics/suite.adhd>
 
 
@@ -771,6 +772,363 @@ void VerifyWave1TextureFixesAndCoherence(){
 }
 
 NWB_ADHD_GTEST(EcsGraphics, Wave1TextureFixesAndCoherence, VerifyWave1TextureFixesAndCoherence)
+
+
+b8 TryCompileDispatcherRuntimeFixes(
+    mut GraphicsRuntime graphics,
+    mut Device device,
+    mut CommandList cmd,
+    in BufferDesc bufDesc,
+    in GpuDescriptorHandle accelHandle
+){
+    GpuKernelPipelineCache kernelCache(graphics);
+    kernelCache.setAutoAcquire(lambda[mut graphics](in Name shaderId, in StringView variantName, in b8 includeAccelStruct) -> Expected<ComputePipelineHandle>{
+        if(graphics.getDevice().getDescriptorHeap().isInitialized())
+            return MakeUnexpected(Failure());
+        return MakeUnexpected(Failure());
+    });
+    GpuKernelCommandContext kernelCtx(graphics, kernelCache, cmd);
+    kernelCtx.setAccelStructHandle(accelHandle);
+    kernelCtx.bindKernel(Name("unit.missing.kernel"), "default");
+    kernelCtx.clearAccelStructHandle();
+
+    GpuGraphicsPipelineCache gfxCache(graphics);
+    const b8 layoutOk = gfxCache.ensureBindingLayout() && !gfxCache.pushBindingLayout().valid();
+    GpuGraphicsCommandContext gfxCtx(graphics, gfxCache, cmd);
+    gfxCtx.setStateKey(3u);
+    gfxCtx.setStateKey(3u);
+    gfxCtx.setScissorRect(Rect(0, 0, 16, 16));
+    gfxCtx.endRenderPass();
+
+    const Expected<GpuOwnedBuffer<GpuBuffer<u32>>> rwOwned = CreateOwnedGpuRWBuffer<u32>(device, bufDesc);
+
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    GpuDescriptorTracker tracker;
+    const TextureHandle invalidTex = TextureHandle();
+    const BufferHandle invalidBuf = BufferHandle();
+    const SamplerHandle invalidSmp = SamplerHandle();
+    const Expected<GpuTexture2D<f32x4>> texViewRes = tracker.registerTexture2D<f32x4>(heap, invalidTex, Format::RGBA16_FLOAT, s_AllSubresources, TextureDimension::Texture2D);
+    const Expected<GpuRWTexture2DArray<u32x2u>> rwArrRes = tracker.registerRWTexture2DArray<u32x2u>(heap, invalidTex, Format::RG32_UINT, TextureDimension::Texture2DArray);
+    const Expected<GpuBuffer<u32>> bufRes = tracker.registerRWBuffer<u32>(heap, invalidBuf);
+    const Expected<GpuSampler> smpRes = tracker.registerSampler(heap, invalidSmp);
+    tracker.releaseAll(heap);
+    return layoutOk || rwOwned.has_value() || texViewRes.has_value() || rwArrRes.has_value() || bufRes.has_value() || smpRes.has_value();
+}
+
+void VerifyDispatcherRuntimeFixesSurface(){
+    EXPECT_TRUE(size_of<GpuOwnedBuffer<GpuBuffer<u32>>>() > 0u);
+    EXPECT_TRUE(size_of<GpuGraphicsPipelineCache>() > 0u);
+    EXPECT_TRUE(size_of<GpuKernelPipelineCache>() > 0u);
+    EXPECT_TRUE(size_of<GpuDescriptorTracker>() > 0u);
+
+    GpuDescriptorTracker tracker;
+    EXPECT_TRUE(tracker.empty());
+    EXPECT_EQ(tracker.count(), 0u);
+    tracker.track(GpuDescriptorHandleInvalid());
+    EXPECT_TRUE(tracker.empty());
+    EXPECT_EQ(tracker.count(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, DispatcherRuntimeFixesSurface, VerifyDispatcherRuntimeFixesSurface)
+
+
+void VerifyOverrideAssetBinarySource(){
+    HeapStorage storage(Name("unit/ecs_graphics/override_source"));
+    TestFallbackBinarySource fallback(storage.arena);
+
+    Vector<u8> baseA(4u, 0x11u);
+    Vector<u8> baseB(3u, 0x22u);
+    Vector<u8> overrideA(5u, 0x33u);
+
+    const Name pathA("project/shaders/a.asset");
+    const Name pathB("project/shaders/b.asset");
+    const Name missing("project/shaders/missing.asset");
+    fallback.put(pathA, Span<u8>(baseA));
+    fallback.put(pathB, Span<u8>(baseB));
+
+    OverrideAssetBinarySource source(storage.arena, fallback);
+    EXPECT_FALSE(source.hasOverride(pathA));
+    EXPECT_EQ(source.overrideCount(), 0u);
+
+    TestValueSlot<AssetByteBuffer> readSlot;
+    mut AssetByteBuffer readBuf = readSlot.constructIn(storage);
+    EXPECT_TRUE(source.readAssetBinary(pathA, readBuf));
+    ASSERT_EQ(readBuf.size(), 4u);
+    EXPECT_EQ(readBuf[0u], 0x11u);
+    EXPECT_FALSE(source.readAssetBinary(missing, readBuf));
+
+    TestValueSlot<AssetByteBuffer> visitSlot;
+    mut AssetByteBuffer visitBuf = visitSlot.constructIn(storage);
+    EXPECT_TRUE(VisitAssetBinaryCopy(source, storage.arena, pathA, visitBuf));
+    ASSERT_EQ(visitBuf.size(), 4u);
+    EXPECT_EQ(visitBuf[0u], 0x11u);
+
+    source.setOverride(pathA, Span<u8>(overrideA));
+    EXPECT_TRUE(source.hasOverride(pathA));
+    EXPECT_EQ(source.overrideCount(), 1u);
+    EXPECT_TRUE(source.readAssetBinary(pathA, readBuf));
+    ASSERT_EQ(readBuf.size(), 5u);
+    EXPECT_EQ(readBuf[0u], 0x33u);
+    EXPECT_TRUE(VisitAssetBinaryCopy(source, storage.arena, pathA, visitBuf));
+    ASSERT_EQ(visitBuf.size(), 5u);
+    EXPECT_EQ(visitBuf[0u], 0x33u);
+
+    // Non-overridden sibling continues reading from fallback.
+    EXPECT_TRUE(source.readAssetBinary(pathB, readBuf));
+    ASSERT_EQ(readBuf.size(), 3u);
+    EXPECT_EQ(readBuf[0u], 0x22u);
+
+    EXPECT_TRUE(source.clearOverride(pathA));
+    EXPECT_FALSE(source.hasOverride(pathA));
+    EXPECT_EQ(source.overrideCount(), 0u);
+    EXPECT_TRUE(source.readAssetBinary(pathA, readBuf));
+    ASSERT_EQ(readBuf.size(), 4u);
+    EXPECT_EQ(readBuf[0u], 0x11u);
+
+    source.setOverride(pathA, Span<u8>(overrideA));
+    source.setOverride(pathB, Span<u8>(overrideA));
+    EXPECT_EQ(source.overrideCount(), 2u);
+    source.clearAll();
+    EXPECT_EQ(source.overrideCount(), 0u);
+    EXPECT_TRUE(source.readAssetBinary(pathB, readBuf));
+    ASSERT_EQ(readBuf.size(), 3u);
+    EXPECT_EQ(readBuf[0u], 0x22u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, OverrideAssetBinarySource, VerifyOverrideAssetBinarySource)
+
+
+void VerifyPipelineCacheTargetedInvalidation(){
+    HeapStorage storage(Name("unit/ecs_graphics/pipeline_cache_invalidation"));
+    PipelineCacheTestContext ctx(storage.arena);
+    mut GraphicsRuntime graphics = ctx.graphics();
+
+    // 1. GpuKernelPipelineCache targeted invalidation and invalidateAll preserving autoAcquire.
+    GpuKernelPipelineCache kernelCache(graphics);
+    u32 autoAcquireCalls = 0u;
+    const ComputePipelineHandle autoHandle = ctx.makeComputePipelineHandle();
+    kernelCache.setAutoAcquire(lambda[mut autoAcquireCalls, in autoHandle](in Name shaderId, in StringView variantName, in b8 includeAccelStruct) -> Expected<ComputePipelineHandle>{
+        ++autoAcquireCalls;
+        return Expected<ComputePipelineHandle>(autoHandle);
+    });
+
+    const Name computeA("unit/shader/compute_a");
+    const Name computeB("unit/shader/compute_b");
+    const ComputePipelineHandle hA0 = ctx.makeComputePipelineHandle();
+    const ComputePipelineHandle hA1 = ctx.makeComputePipelineHandle();
+    const ComputePipelineHandle hB0 = ctx.makeComputePipelineHandle();
+    ASSERT_TRUE(kernelCache.registerPipeline(computeA, "default", hA0));
+    ASSERT_TRUE(kernelCache.registerPipeline(computeA, "FAST=1", hA1));
+    ASSERT_TRUE(kernelCache.registerPipeline(computeB, "default", hB0));
+
+    EXPECT_EQ(kernelCache.invalidateShader(computeA), 2u);
+    EXPECT_FALSE(kernelCache.findPipeline(computeA, "default").has_value());
+    EXPECT_FALSE(kernelCache.findPipeline(computeA, "FAST=1").has_value());
+    EXPECT_TRUE(kernelCache.findPipeline(computeB, "default").has_value());
+
+    const Optional<ComputePipelineHandle> reacquired = kernelCache.acquireOrFind(computeA, "default", false);
+    EXPECT_TRUE(reacquired.has_value());
+    EXPECT_EQ(autoAcquireCalls, 1u);
+
+    EXPECT_EQ(kernelCache.invalidateAll(), 2u);
+    EXPECT_FALSE(kernelCache.findPipeline(computeA, "default").has_value());
+    EXPECT_FALSE(kernelCache.findPipeline(computeB, "default").has_value());
+    EXPECT_TRUE(kernelCache.acquireOrFind(computeB, "default", false).has_value());
+    EXPECT_EQ(autoAcquireCalls, 2u);
+
+    // 2. GpuGraphicsPipelineCache targeted invalidation across primary/secondary/meshlet stages.
+    GpuGraphicsPipelineCache gfxCache(graphics);
+    u32 gfxAutoAcquireCalls = 0u;
+    const GraphicsPipelineHandle autoGfxHandle = ctx.makeGraphicsPipelineHandle();
+    gfxCache.setAutoAcquireGraphics(lambda[mut gfxAutoAcquireCalls, in autoGfxHandle](in Name vsId, in Name fsId, in StringView variantName, in u64 stateKey) -> Expected<GraphicsPipelineHandle>{
+        ++gfxAutoAcquireCalls;
+        return Expected<GraphicsPipelineHandle>(autoGfxHandle);
+    });
+
+    const Name vsA("unit/shader/vs_a");
+    const Name vsB("unit/shader/vs_b");
+    const Name psShared("unit/shader/ps_shared");
+    const Name psOnlyB("unit/shader/ps_only_b");
+    const Name asA("unit/shader/as_a");
+    const Name asB("unit/shader/as_b");
+    const Name msA("unit/shader/ms_a");
+    const Name msB("unit/shader/ms_b");
+
+    ASSERT_TRUE(gfxCache.registerGraphics(vsA, psShared, "default", 1u, ctx.makeGraphicsPipelineHandle()));
+    ASSERT_TRUE(gfxCache.registerGraphics(vsB, psShared, "default", 1u, ctx.makeGraphicsPipelineHandle()));
+    ASSERT_TRUE(gfxCache.registerGraphics(vsB, psOnlyB, "default", 1u, ctx.makeGraphicsPipelineHandle()));
+    ASSERT_TRUE(gfxCache.registerMeshlet(asA, msA, psShared, "default", 2u, ctx.makeMeshletPipelineHandle()));
+    ASSERT_TRUE(gfxCache.registerMeshlet(asB, msB, psOnlyB, "default", 2u, ctx.makeMeshletPipelineHandle()));
+
+    EXPECT_EQ(gfxCache.invalidateShader(vsA), 1u);
+    EXPECT_FALSE(gfxCache.findGraphics(vsA, psShared, "default", 1u).has_value());
+    EXPECT_TRUE(gfxCache.findGraphics(vsB, psShared, "default", 1u).has_value());
+
+    EXPECT_EQ(gfxCache.invalidateShader(psShared), 2u);
+    EXPECT_FALSE(gfxCache.findGraphics(vsB, psShared, "default", 1u).has_value());
+    EXPECT_FALSE(gfxCache.findMeshlet(asA, msA, psShared, "default", 2u).has_value());
+    EXPECT_TRUE(gfxCache.findGraphics(vsB, psOnlyB, "default", 1u).has_value());
+    EXPECT_TRUE(gfxCache.findMeshlet(asB, msB, psOnlyB, "default", 2u).has_value());
+
+    EXPECT_EQ(gfxCache.invalidateShader(asB), 1u);
+    EXPECT_FALSE(gfxCache.findMeshlet(asB, msB, psOnlyB, "default", 2u).has_value());
+    EXPECT_TRUE(gfxCache.findGraphics(vsB, psOnlyB, "default", 1u).has_value());
+
+    EXPECT_EQ(gfxCache.invalidateAll(), 1u);
+    EXPECT_FALSE(gfxCache.findGraphics(vsB, psOnlyB, "default", 1u).has_value());
+    EXPECT_TRUE(gfxCache.acquireOrFindGraphics(vsA, psShared, "default", 1u).has_value());
+    EXPECT_EQ(gfxAutoAcquireCalls, 1u);
+
+    // 3. GpuRayTracingPipelineCache targeted invalidation API surface.
+    GpuRayTracingPipelineCache rtCache(graphics);
+    EXPECT_EQ(rtCache.invalidateShader(Name("unit/shader/rgen")), 0u);
+    EXPECT_EQ(rtCache.invalidateAll(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, PipelineCacheTargetedInvalidation, VerifyPipelineCacheTargetedInvalidation)
+
+
+void VerifyAsyncReadbackAndOwnedPrimitives(){
+    // 1. Dirty-range 4-byte alignment helper invariants across aligned & unaligned element strides.
+    u64 byteOffset = 999u;
+    usize elemOffset = 999u;
+    usize elemCount = 999u;
+
+    ComputeAlignedDirtyUploadRange(5u, 5u, 4u, byteOffset, elemOffset, elemCount);
+    EXPECT_EQ(byteOffset, 0u);
+    EXPECT_EQ(elemOffset, 0u);
+    EXPECT_EQ(elemCount, 0u);
+
+    ComputeAlignedDirtyUploadRange(3u, 7u, 4u, byteOffset, elemOffset, elemCount);
+    EXPECT_EQ(byteOffset, 12u);
+    EXPECT_EQ(elemOffset, 3u);
+    EXPECT_EQ(elemCount, 4u);
+
+    // 1-byte stride starting at odd byte 5 rounds down to element 4 (byte 4), count 3 -> [4..7).
+    ComputeAlignedDirtyUploadRange(5u, 7u, 1u, byteOffset, elemOffset, elemCount);
+    EXPECT_EQ(byteOffset, 4u);
+    EXPECT_EQ(elemOffset, 4u);
+    EXPECT_EQ(elemCount, 3u);
+
+    // 2-byte stride starting at odd element 3 (byte 6) rounds down to element 2 (byte 4), count 4 -> [2..6).
+    ComputeAlignedDirtyUploadRange(3u, 6u, 2u, byteOffset, elemOffset, elemCount);
+    EXPECT_EQ(byteOffset, 4u);
+    EXPECT_EQ(elemOffset, 2u);
+    EXPECT_EQ(elemCount, 4u);
+
+    // 2. Default UAV subresource helpers always restrict storage image views to 1 mip level.
+    const TextureSubresourceSet defaultUavSub = MakeDefaultUavSubresources();
+    EXPECT_EQ(defaultUavSub.baseMipLevel, 0u);
+    EXPECT_EQ(defaultUavSub.numMipLevels, 1u);
+    EXPECT_EQ(defaultUavSub.baseArraySlice, 0u);
+    EXPECT_EQ(defaultUavSub.numArraySlices, s_AllArraySlices);
+
+    const TextureSubresourceSet mip3Sub = MakeMipSliceSubresources(3u, 1u, 2u, 4u);
+    EXPECT_EQ(mip3Sub.baseMipLevel, 3u);
+    EXPECT_EQ(mip3Sub.numMipLevels, 1u);
+    EXPECT_EQ(mip3Sub.baseArraySlice, 2u);
+    EXPECT_EQ(mip3Sub.numArraySlices, 4u);
+
+    // 3. GpuReadbackHandle & GpuReadbackRing initial/cancel/release state machine.
+    GpuReadbackHandle<u32> readback;
+    EXPECT_FALSE(readback.valid());
+    EXPECT_FALSE(readback.pending());
+    EXPECT_EQ(readback.elementCount(), 0u);
+    EXPECT_EQ(readback.capacityBytes(), 0u);
+    EXPECT_FALSE(readback.token().valid());
+    readback.discarded();
+    readback.cancel();
+    readback.release();
+
+    GpuReadbackRing<u32, 3u> ring;
+    EXPECT_FALSE(ring.hasPending());
+    ring.cancelSlot(0u);
+    ring.releaseAll();
+
+    // 4. Owned RW/growing/dual texture & buffer container invariants without GPU device.
+    GpuOwnedRwBuffer<GpuBuffer<u32>, GpuBuffer<u32>> rwBuf;
+    EXPECT_FALSE(rwBuf.valid());
+    EXPECT_FALSE(rwBuf.hasGraphBinding());
+
+    GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> rwTex;
+    EXPECT_FALSE(rwTex.valid());
+    EXPECT_EQ(rwTex.uavSubresources.numMipLevels, 1u);
+
+    GpuOwnedTextureViewSet<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> viewSet;
+    EXPECT_FALSE(viewSet.valid());
+    EXPECT_EQ(viewSet.mipCount(), 0u);
+    EXPECT_EQ(viewSet.mipSrvSlot(0u), s_GpuInvalidSlot);
+    EXPECT_EQ(viewSet.mipUavSlot(0u), s_GpuInvalidSlot);
+
+    GpuGrowingBuffer<GpuBuffer<u32>> growingBuf;
+    EXPECT_FALSE(growingBuf.valid());
+    EXPECT_EQ(growingBuf.capacity, 0u);
+
+    GpuGrowingRwBuffer<GpuBuffer<u32>, GpuBuffer<u32>> growingRwBuf;
+    EXPECT_FALSE(growingRwBuf.valid());
+    EXPECT_EQ(growingRwBuf.capacity, 0u);
+
+    // 5. GpuOwnedDualBuffer & GpuOwnedDualRawBuffer dirty-range coalescing + GpuOwnedDualTexture* views.
+    GpuOwnedDualBuffer<u32> dualBuf;
+    EXPECT_FALSE(dualBuf.valid());
+    EXPECT_EQ(dualBuf.capacity(), 0u);
+    dualBuf.cpuData.resize(16u);
+    EXPECT_FALSE(dualBuf.isCpuDirty());
+    dualBuf.writeCpuElement(5u, 42u);
+    EXPECT_TRUE(dualBuf.isCpuDirty());
+    EXPECT_FALSE(dualBuf.isDirtyFull());
+    EXPECT_EQ(dualBuf.dirtyBegin(), 5u);
+    EXPECT_EQ(dualBuf.dirtyEnd(), 6u);
+    EXPECT_EQ(dualBuf.cpuData[5u], 42u);
+
+    const Array<u32, 3u> patchValues(11u, 22u, 33u);
+    dualBuf.writeCpuRange(10u, Span<u32>(patchValues));
+    EXPECT_FALSE(dualBuf.isDirtyFull());
+    EXPECT_EQ(dualBuf.dirtyBegin(), 5u);
+    EXPECT_EQ(dualBuf.dirtyEnd(), 13u);
+    EXPECT_EQ(dualBuf.cpuData[12u], 33u);
+
+    dualBuf.markGpuDirty();
+    EXPECT_TRUE(dualBuf.isGpuDirty());
+    EXPECT_EQ(dualBuf.dirtyBegin(), 0u);
+    EXPECT_EQ(dualBuf.dirtyEnd(), 0u);
+
+    GpuOwnedDualRawBuffer dualRaw;
+    EXPECT_FALSE(dualRaw.valid());
+    dualRaw.cpuData.resize(16u);
+    const Array<u8, 3u> rawPatch(7u, 8u, 9u);
+    dualRaw.writeCpuRange(5u, Span<u8>(rawPatch));
+    EXPECT_TRUE(dualRaw.isCpuDirty());
+    EXPECT_EQ(dualRaw.cpuData[6u], 8u);
+
+    GpuOwnedDualTexture2D<f32x4> dualTex2D;
+    EXPECT_FALSE(dualTex2D.valid());
+    dualTex2D.width = 2u;
+    dualTex2D.height = 2u;
+    dualTex2D.cpuData.resize(4u);
+    EXPECT_TRUE(dualTex2D.acquireCpuWrite(true).valid());
+    EXPECT_TRUE(dualTex2D.isCpuDirty());
+    dualTex2D.markGpuDirty();
+    EXPECT_TRUE(dualTex2D.isGpuDirty());
+
+    GpuOwnedDualTexture3D<f32x4> dualTex3D;
+    EXPECT_FALSE(dualTex3D.valid());
+    dualTex3D.width = 2u;
+    dualTex3D.height = 2u;
+    dualTex3D.depth = 2u;
+    dualTex3D.cpuData.resize(8u);
+    EXPECT_TRUE(dualTex3D.acquireCpuWrite(true).valid());
+
+    GpuOwnedDualTexture2DArray<f32x4> dualTexArr;
+    EXPECT_FALSE(dualTexArr.valid());
+    dualTexArr.width = 2u;
+    dualTexArr.height = 2u;
+    dualTexArr.arraySize = 2u;
+    dualTexArr.cpuData.resize(8u);
+    EXPECT_TRUE(dualTexArr.acquireCpuWrite(true).valid());
+}
+
+NWB_ADHD_GTEST(EcsGraphics, AsyncReadbackAndOwnedPrimitives, VerifyAsyncReadbackAndOwnedPrimitives)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

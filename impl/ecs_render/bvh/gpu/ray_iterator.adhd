@@ -52,7 +52,7 @@ b8 NwbBvhRayNextLeaf<const u32 capacity, const b8 conservative>(mut NwbBvhRayIte
     const VectorSingle direction = VectorSingle(iterator.direction, 0.0f);
     const VectorSingle inverseDirection = VectorSingle(iterator.inverseDirection, 0.0f);
     const VectorSingle negOriginInvDir = VectorSingle(iterator.negOriginInvDir, 0.0f);
-    const StructuredBuffer<NwbBvhNode> nodes = NwbHeapBvhNodes(iterator.nodeSlot);
+    const GpuBuffer<NwbBvhNode> nodes = NwbHeapBvhNodes(iterator.nodeSlot);
 
     while(iterator.stackPointer > 0u){
         --iterator.stackPointer;

@@ -9,22 +9,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const f32 s_CsgNormalizationLengthSquaredEpsilon = s_ShaderCsgNormalizationLengthSquaredEpsilon;
 const u32 s_CsgIntervalResultUnhandled = 0u;
 const u32 s_CsgIntervalResultOk = 1u;
 const u32 s_CsgIntervalResultInvalid = 2u;
-
-class NwbCsgCutter{
-    public u32 shapeType = 0u;
-    public f32 worldToShapeScaleBound = 1.0f;
-    public u32 padding0 = 0u;
-    public u32 padding1 = 0u;
-    public f32x4 worldToShapeRow0 = f32x4(0.0f);
-    public f32x4 worldToShapeRow1 = f32x4(0.0f);
-    public f32x4 worldToShapeRow2 = f32x4(0.0f);
-    public f32x4 parameter0 = f32x4(0.0f);
-    public f32x4 parameter1 = f32x4(0.0f);
-}
 
 class NwbCsgSample{
     public f32 distance = 0.0f;
@@ -34,14 +21,6 @@ class NwbCsgSample{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-VectorSingle NwbCsgNormalizeOr(in VectorSingle value, in VectorSingle fallback){
-    const VectorSingle v3 = VectorSingle(value.xyz, 0.0f);
-    const f32 lengthSquared = Dot(v3.xyz, v3.xyz);
-    if(lengthSquared <= s_CsgNormalizationLengthSquaredEpsilon || !IsFinite(lengthSquared))
-        return VectorSingle(fallback.xyz, 0.0f);
-    return VectorSingle((v3 * Rsqrt(lengthSquared)).xyz, 0.0f);
-}
 
 f16 NwbCsgNonZeroSign(in f32 value){
     if(value < 0.0f)
@@ -203,7 +182,7 @@ f32 NwbCsgEvaluateDistance(in VectorSingle worldPosition, in NwbCsgCutter cutter
 
 VectorSingle NwbCsgFlippedCutterWorldNormal(in VectorSingle worldPosition, in NwbCsgCutter cutter, in VectorSingle fallback){
     const NwbCsgSample sample = NwbEvalCsgShape(cutter.shapeType, NwbCsgTransformWorldToShape(worldPosition, cutter), cutter);
-    return -NwbCsgNormalizeOr(NwbCsgTransformShapeNormalToWorldUnnormalized(VectorSingle(sample.normal, 0.0f), cutter), fallback);
+    return -NwbSafeFrameNormalize(NwbCsgTransformShapeNormalToWorldUnnormalized(VectorSingle(sample.normal, 0.0f), cutter), fallback);
 }
 
 b8 NwbCsgCutterCapNormal(in NwbCsgCutter cutter, in VectorSingle worldPosition, mut VectorSingle normal){

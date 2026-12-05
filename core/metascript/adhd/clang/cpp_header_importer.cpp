@@ -1054,7 +1054,7 @@ void ImporterContext::extractEnum(CXCursor enumCursor){
         EnumEntry entry;
         entry.name = entryName;
         const long long signedVal = ::clang_getEnumConstantDeclValue(child);
-        entry.valueExpr = AllocateSignedIntegerLiteral(m_arena, signedVal);
+        entry.valueExpr = AllocateSignedIntegerLiteral(m_arena, static_cast<i64>(signedVal));
         decl->entries.push_back(entry);
     }
 }

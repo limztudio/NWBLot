@@ -4,31 +4,9 @@
 
 #include "cap_surface.adhd"
 
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-class NwbCsgIntervalCapFillPixelOutput{
-    [vk_location(s_ShaderMeshGbufferBaseColorLocation), semantic("SV_Target0")] public f32x4 baseColor = f32x4(0.0f);
-    [vk_location(s_ShaderMeshGbufferNormalLocation), semantic("SV_Target1")] public f32x4 normal = f32x4(0.0f);
-    [vk_location(s_ShaderMeshGbufferWorldPositionLocation), semantic("SV_Target2")] public f32x4 worldPosition = f32x4(0.0f);
-    [vk_location(s_ShaderMeshGbufferSpecularRoughnessLocation), semantic("SV_Target3")] public f32x4 specularRoughness = f32x4(0.0f);
-    [semantic("SV_Depth")] public f32 depth = 0.0f;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-VectorHalf NwbCsgCapFillEncodeNormal(in VectorSingle normal){
-    const VectorSingle n3 = VectorSingle(normal.xyz, 0.0f);
-    const f32 lengthSquared = Dot(n3.xyz, n3.xyz);
-    VectorSingle normalVector = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-    if(lengthSquared > s_ShaderCsgCapNormalizationLengthSquaredEpsilon)
-        normalVector = n3 * Rsqrt(lengthSquared);
-    const VectorSingle encoded = normalVector * 0.5f + VectorSingle(0.5f);
-    return VectorHalf(cast<f16>(encoded.x), cast<f16>(encoded.y), cast<f16>(encoded.z), 0.0h);
-}
+#define NWB_GBUFFER_OUTPUT_DEPTH 1
+#include "impl/ecs_render/mesh/gpu/gbuffer_io.adhd"
+#undef NWB_GBUFFER_OUTPUT_DEPTH
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -36,7 +14,7 @@ VectorHalf NwbCsgCapFillEncodeNormal(in VectorSingle normal){
 
 [gpu_pipeline, shader_name("impl/ecs_render/csg/gpu/interval_cap_fill_ps")]
 class CsgIntervalCapFillPipeline{
-    public NwbCsgIntervalCapFillPixelOutput fragment(in NwbCsgCapFillPixelInput input){
+    public NwbMeshGBufferOutput fragment(in NwbCsgCapFillPixelInput input){
         const u32 csgContextHeapSlot = NwbCsgCapFillContextHeapSlot();
         const NwbCsgIntervalCapPixel cap = NwbCsgSampleNearestIntervalCap(csgContextHeapSlot, VectorSingle(input.position), s_ShaderCsgInvalidReceiverIndex);
         if(!cap.visible)
@@ -51,10 +29,10 @@ class CsgIntervalCapFillPipeline{
             VectorSingle(0.0f),
             VectorSingle(1.0f)
         );
-        const VectorHalf encodedNormal = NwbCsgCapFillEncodeNormal(VectorSingle(surface.normal));
+        const VectorHalf encodedNormal = NwbGBufferEncodeNormal(VectorSingle(surface.normal));
         const VectorHalf specularRoughness = NwbPackMeshSurfaceReflection(VectorHalf(surface.specularF0), surface.roughness);
 
-        NwbCsgIntervalCapFillPixelOutput output;
+        NwbMeshGBufferOutput output;
         output.baseColor = f32x4(cast<f32>(cast<f16>(clampedBaseColor.x)), cast<f32>(cast<f16>(clampedBaseColor.y)), cast<f32>(cast<f16>(clampedBaseColor.z)), cast<f32>(cast<f16>(receiver.rangeInfo.w)));
         output.normal = f32x4(cast<f32>(encodedNormal.x), cast<f32>(encodedNormal.y), cast<f32>(encodedNormal.z), cast<f32>(surface.param0));
         output.worldPosition = f32x4(cast<f32>(cast<f16>(cap.worldPosition.x)), cast<f32>(cast<f16>(cap.worldPosition.y)), cast<f32>(cast<f16>(cap.worldPosition.z)), cast<f32>(surface.param1));

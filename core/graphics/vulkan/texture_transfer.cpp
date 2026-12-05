@@ -193,7 +193,7 @@ void CommandList::copyTexture(Texture& dest, const TextureSlice& destSlice, Text
     setTextureState(&src, TextureSubresourceSet(contract->sourceSlice.mipLevel, 1u, contract->sourceSlice.arraySlice, 1u), ResourceStates::CopySource);
     if(m_commandRecordingFailed)
         return;
-    setTextureState(&dest, TextureSubresourceSet(contract->destinationSlice.mipLevel, 1u, contract->destinationSlice.arraySlice, 1u), ResourceStates::CopyDest);
+    setCopyDestTextureState(dest, TextureSubresourceSet(contract->destinationSlice.mipLevel, 1u, contract->destinationSlice.arraySlice, 1u));
     if(m_commandRecordingFailed)
         return;
 
@@ -279,7 +279,7 @@ b8 CommandList::tryWriteTexture(Texture& dest, u32 arraySlice, u32 mipLevel, con
     }
 
     endActiveRenderPass();
-    setTextureState(&dest, TextureSubresourceSet(mipLevel, 1u, arraySlice, 1u), ResourceStates::CopyDest);
+    setCopyDestTextureState(dest, TextureSubresourceSet(mipLevel, 1u, arraySlice, 1u));
     if(m_commandRecordingFailed)
         return false;
 

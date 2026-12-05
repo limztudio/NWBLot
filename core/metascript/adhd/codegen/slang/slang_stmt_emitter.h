@@ -17,6 +17,8 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class LineDirectiveTracker;
+
 class SlangStmtEmitter final{
 public:
     SlangStmtEmitter(MetaArena& arena, const SlangTypeEmitter& typeEmitter, const SlangExprEmitter& exprEmitter)noexcept
@@ -28,11 +30,13 @@ public:
 
 public:
     void resetCounters()const noexcept{ m_forRangeCounter = 0u; }
+    void setLineTracker(const LineDirectiveTracker* const lineTracker)const noexcept{ m_lineTracker = lineTracker; }
     void emitStatementList(MString& out, Span<const Stmt* const> statements, u32 indent)const;
     void emitStmt(MString& out, const Stmt& stmt, u32 indent)const;
 
 
 private:
+    void emitDiagnosticStmt(MString& out, const Stmt& stmt, u32 indent)const;
     void emitSwitchStmt(MString& out, const Stmt& stmt, u32 indent)const;
 
 
@@ -40,6 +44,7 @@ private:
     MetaArena& m_arena;
     const SlangTypeEmitter& m_typeEmitter;
     const SlangExprEmitter& m_exprEmitter;
+    mutable const LineDirectiveTracker* m_lineTracker = nullptr;
     mutable u32 m_forRangeCounter = 0u;
 };
 

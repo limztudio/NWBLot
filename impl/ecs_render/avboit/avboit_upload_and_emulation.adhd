@@ -68,7 +68,7 @@ Expected<AvboitPassUploadResult> GatherAvboitPassUpload(
         true,
         inputs.csgFrameState,
         RendererResourceLookupMode::PreparedOnly,
-        Optional<in MeshViewGpuData>(inputs.meshViewState),
+        Optional<in NwbMeshViewBuffer>(inputs.meshViewState),
         drawItems,
         instanceData,
         csgFrameData,
@@ -164,9 +164,9 @@ Expected<FrameGraphAvboitMaterialUploadResult> FrameGraphAvboitPassUploadChain::
             instanceData.size(),
             csgFrameData.receiverRanges.size(),
             csgFrameData.cutters.size(),
-            usize.max / size_of<InstanceGpuData>(),
-            usize.max / size_of<CsgReceiverRangeGpuData>(),
-            usize.max / size_of<CsgCutterGpuData>()
+            usize.max / size_of<NwbMeshInstanceData>(),
+            usize.max / size_of<NwbCsgReceiverRange>(),
+            usize.max / size_of<NwbCsgCutter>()
         )){
             warning("RendererSystem: AVBOIT upload size overflows graph blob capacity");
             return MakeUnexpected(Failure());
@@ -275,7 +275,7 @@ Expected<b8> DeclareAvboitMaterialUploads(
     mut RendererCsgSystem csgSystem,
     in FrameGraphAvboitStageInputs inputs,
     in AvboitGeometryPhase phase,
-    in Span<InstanceGpuData> instanceData,
+    in Span<NwbMeshInstanceData> instanceData,
     in Span<u8> materialTypedBytes,
     in CsgFrameGpuDataView csgFrameData,
     in b8 uploadMaterialStreams,
@@ -288,9 +288,9 @@ Expected<b8> DeclareAvboitMaterialUploads(
         instanceData.size(),
         csgFrameData.receiverRanges.size(),
         csgFrameData.cutters.size(),
-        usize.max / size_of<InstanceGpuData>(),
-        usize.max / size_of<CsgReceiverRangeGpuData>(),
-        usize.max / size_of<CsgCutterGpuData>()
+        usize.max / size_of<NwbMeshInstanceData>(),
+        usize.max / size_of<NwbCsgReceiverRange>(),
+        usize.max / size_of<NwbCsgCutter>()
     )){
         warning("RendererSystem: AVBOIT upload size overflows graph blob capacity");
         return MakeUnexpected(Failure());
@@ -298,7 +298,7 @@ Expected<b8> DeclareAvboitMaterialUploads(
 
     const AvboitMaterialUploadIdentities identities = ResolveAvboitMaterialUploadIdentities(phase);
     if(uploadMaterialStreams){
-        const auto instanceBlobResult = graph.copyUploadElements<InstanceGpuData>(instanceData);
+        const auto instanceBlobResult = graph.copyUploadElements<NwbMeshInstanceData>(instanceData);
         const auto materialTypedBlobResult = graph.copyUploadBytes<u32>(materialTypedBytes);
         if(!instanceBlobResult.has_value() || !materialTypedBlobResult.has_value()){
             warning("RendererSystem: could not retain immutable AVBOIT material upload data");
@@ -323,8 +323,8 @@ Expected<b8> DeclareAvboitMaterialUploads(
             warning("RendererSystem: could not snapshot AVBOIT CSG context data");
             return MakeUnexpected(Failure());
         }
-        const auto receiverRangesBlobResult = graph.copyUploadElements<CsgReceiverRangeGpuData>(csgFrameData.receiverRanges);
-        const auto cuttersBlobResult = graph.copyUploadElements<CsgCutterGpuData>(csgFrameData.cutters);
+        const auto receiverRangesBlobResult = graph.copyUploadElements<NwbCsgReceiverRange>(csgFrameData.receiverRanges);
+        const auto cuttersBlobResult = graph.copyUploadElements<NwbCsgCutter>(csgFrameData.cutters);
         const auto clipContextSlotsBlobResult = graph.copyUploadValue(clipContextSlotData.value());
         if(!receiverRangesBlobResult.has_value() || !cuttersBlobResult.has_value() || !clipContextSlotsBlobResult.has_value()){
             warning("RendererSystem: could not retain immutable AVBOIT CSG upload data");

@@ -57,8 +57,8 @@ b8 NwbReflectionClipScreenHalfspace(in f32 origin, in f32 direction, mut f32 fir
 
 b8 NwbReflectionBuildScreenRay(in u32 frameParametersSlot, in NwbReflectionSurface surface, mut NwbReflectionScreenRay ray){
     ray = NwbReflectionScreenRay();
-    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer(frameParametersSlot);
-    const ConstantBuffer<NwbReflectionView, Std140DataLayout> view = NwbReflectionViewBuffer(frameParametersSlot);
+    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParametersSlot);
+    const NwbMeshViewBuffer view = NwbReflectionViewBuffer(frameParametersSlot);
     const MatrixSingle worldToClip = MatrixSingle(view.worldToClip);
 
     const VectorSingle worldOrigin = VectorSingle(surface.position) + VectorSingle(surface.normal) * surface.bias;
@@ -97,8 +97,8 @@ b8 NwbReflectionBuildScreenRay(in u32 frameParametersSlot, in NwbReflectionSurfa
     ray.screenOrigin = f32x4(screenOrigin.x, screenOrigin.y, screenOrigin.z, 0.0f);
     ray.screenDirection = f32x4(screenDirection.x, screenDirection.y, screenDirection.z, 0.0f);
 
-    const f32 projectedExtentX = Abs(screenDirection.x) * cast<f32>(params.dimensionsAndRoute.x);
-    const f32 projectedExtentY = Abs(screenDirection.y) * cast<f32>(params.dimensionsAndRoute.y);
+    const f32 projectedExtentX = Abs(screenDirection.x) * cast<f32>(params.width);
+    const f32 projectedExtentY = Abs(screenDirection.y) * cast<f32>(params.height);
     const f32 projectedLength = Max(projectedExtentX, projectedExtentY);
     if(!IsFinite(screenOrigin) || !IsFinite(screenDirection) || projectedLength <= s_ReflectionScreenMinProjectedLength)
         return false;
@@ -185,17 +185,17 @@ b8 NwbReflectionTestScreenHitCell(
     outIntersection = VectorSingle(0.0f);
     outUv = f32x2u(0.0f);
 
-    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer(frameParametersSlot);
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbReflectionResources(frameParametersSlot);
-    const ConstantBuffer<NwbReflectionView, Std140DataLayout> view = NwbReflectionViewBuffer(frameParametersSlot);
+    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParametersSlot);
+    const DeferredBindlessResourceSlots resources = NwbReflectionResources(frameParametersSlot);
+    const NwbMeshViewBuffer view = NwbReflectionViewBuffer(frameParametersSlot);
     const i32x3u texel = i32x3u(cast<i32>(candidatePixel.x), cast<i32>(candidatePixel.y), 0);
 
-    outDepth = NwbHeapSampledImage2D(resources.gbufferSlots.w).Load(texel).x;
+    outDepth = resources.gbufferDepth.loadUniform(texel).x;
     if(!IsFinite(outDepth) || outDepth < 0.0f || outDepth >= 1.0f)
         return false;
-    const VectorSingle loadedPos = VectorSingle(NwbHeapSampledImage2D(resources.gbufferSlots.z).Load(texel));
+    const VectorSingle loadedPos = VectorSingle(resources.gbufferWorldPosition.loadUniform(texel));
     outPosition = VectorSingle(loadedPos.xyz, 0.0f);
-    const VectorSingle loadedNorm = VectorSingle(NwbHeapSampledImage2D(resources.gbufferSlots.y).Load(texel));
+    const VectorSingle loadedNorm = VectorSingle(resources.gbufferNormal.loadUniform(texel));
     const VectorSingle packedNormal = VectorSingle(loadedNorm.xyz, 0.0f);
     if(!IsFinite(outPosition) || !IsFinite(packedNormal))
         return false;
@@ -252,9 +252,9 @@ b8 NwbReflectionFinalizeScreenHit(
     radiance = VectorHalf(0.0h);
     confidence = 0.0h;
 
-    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer(frameParametersSlot);
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbReflectionResources(frameParametersSlot);
-    const ConstantBuffer<NwbReflectionView, Std140DataLayout> view = NwbReflectionViewBuffer(frameParametersSlot);
+    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParametersSlot);
+    const DeferredBindlessResourceSlots resources = NwbReflectionResources(frameParametersSlot);
+    const NwbMeshViewBuffer view = NwbReflectionViewBuffer(frameParametersSlot);
     const i32x3u texel = i32x3u(cast<i32>(candidatePixel.x), cast<i32>(candidatePixel.y), 0);
 
     const VectorSingle pos3 = VectorSingle(position.xyz, 0.0f);
@@ -312,7 +312,7 @@ b8 NwbReflectionFinalizeScreenHit(
     f16 computedConfidence = geometryConfidence * geometryConfidence * edgeWeightX * edgeWeightY;
     computedConfidence = computedConfidence * cast<f16>(SmoothStep(s_ReflectionScreenIncidenceMin, s_ReflectionScreenIncidenceFull, Abs(incidence)));
 
-    const VectorSingle specSample = VectorSingle(NwbHeapSampledImage2D(params.opaqueSpecularSlot).Load(texel));
+    const VectorSingle specSample = VectorSingle(GpuTexture2D<f32x4>(params.opaqueSpecularSlot).loadUniform(texel));
     if(!IsFinite(specSample))
         return false;
     const VectorHalf specular = VectorHalf(cast<f16>(specSample.x), cast<f16>(specSample.y), cast<f16>(specSample.z), cast<f16>(specSample.w));
@@ -326,7 +326,7 @@ b8 NwbReflectionFinalizeScreenHit(
         computedConfidence = Min(computedConfidence, s_ReflectionScreenBackfaceConfidenceCap);
     computedConfidence = computedConfidence * (1.0h - cast<f16>(SmoothStep(params.distanceFadeStart, params.maxRayDistance, distance)));
 
-    const VectorSingle compositeSample = VectorSingle(NwbHeapSampledImage2D(resources.compositeSlots.x).Load(texel));
+    const VectorSingle compositeSample = VectorSingle(resources.opaqueColor.loadUniform(texel));
     if(!IsFinite(VectorSingle(compositeSample.xyz, 0.0f)) || !IsFinite(cast<f32>(computedConfidence)) || computedConfidence <= 0.0h)
         return false;
     radiance = Max(VectorHalf(cast<f16>(compositeSample.x), cast<f16>(compositeSample.y), cast<f16>(compositeSample.z), 0.0h), VectorHalf(0.0h));
@@ -352,7 +352,7 @@ b8 NwbReflectionTraceScreen(
     iterations = 0u;
     limited = false;
 
-    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer(frameParametersSlot);
+    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParametersSlot);
     if(params.depthMipCount == 0u || params.screenMaxSteps == 0u)
         return false;
 
@@ -360,7 +360,7 @@ b8 NwbReflectionTraceScreen(
     if(!NwbReflectionBuildScreenRay(frameParametersSlot, surface, ray))
         return false;
 
-    const u32x2u fullDimensions = u32x2u(params.dimensionsAndRoute.x, params.dimensionsAndRoute.y);
+    const u32x2u fullDimensions = u32x2u(params.width, params.height);
     const f32x2u fullFloatDimensions = f32x2u(cast<f32>(fullDimensions.x), cast<f32>(fullDimensions.y));
     const VectorSingle invFullVec = Rcp(VectorSingle(fullFloatDimensions.x, fullFloatDimensions.y, 1.0f, 1.0f));
     const f32x2u invFullDimensions = f32x2u(invFullVec.x, invFullVec.y);
@@ -425,7 +425,7 @@ b8 NwbReflectionTraceScreen(
             }
             continue;
         }
-        const VectorSingle depthInterval = VectorSingle(NwbHeapSampledImage2D(params.depthPyramidSlot).Load(i32x3u(cast<i32>(cell.x), cast<i32>(cell.y), cast<i32>(mip))));
+        const VectorSingle depthInterval = VectorSingle(GpuTexture2D<f32x4>(params.depthPyramidSlot).loadUniform(i32x3u(cast<i32>(cell.x), cast<i32>(cell.y), cast<i32>(mip))));
         if(!IsFinite(depthInterval.x) || !IsFinite(depthInterval.y))
             return false;
         const f32 exitDepth = rayScreenOrigin.z + rayScreenDirection.z * cellExit;

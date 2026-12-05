@@ -105,7 +105,7 @@ class LightSpaceShadowSceneGather : NoCopy{
         AppendLightSpaceSceneBuffers(mesh, true, this.m_state.m_sceneBuffers);
     }
 
-    public b8 finishSoftware(in Span<SceneSwBvhInstanceGpu> instances, mut Span<NwbRtInstanceMaterial> materials, in b8 contentComplete){
+    public b8 finishSoftware(in Span<NwbSwBvhInstance> instances, mut Span<NwbRtInstanceMaterial> materials, in b8 contentComplete){
         if(!FinishLightSpaceCsgGather(this.m_registry, this.m_state.m_csg, this.m_world))
             return false;
         in CsgShadowSnapshot csg = this.m_state.m_csg.snapshot;
@@ -130,12 +130,12 @@ class LightSpaceShadowSceneGather : NoCopy{
                 bytes
             ))
                 this.m_state.m_sceneEligible = false;
-            const b8 csgReceiver = csg.hasCsg && (csg.receiverRanges[index].flags & s_CsgRayReceiverActive) != 0u;
+            const b8 csgReceiver = csg.hasCsg && (csg.receiverRanges[index].flags & s_ShaderCsgRayReceiverActive) != 0u;
             if(csgReceiver)
                 materials[index].flags |= s_ShaderRtInstanceMaterialFlagCsgShadow;
             caster.instanceIndex = index;
             caster.indexCount = cast<u32>(indexCount);
-            caster.transparent = (materials[index].flags & RtInstanceMaterialFlag::Transparent) != 0u;
+            caster.transparent = (materials[index].flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
             caster.csg = csgReceiver;
             this.m_state.m_casters.push_back(caster);
         }
@@ -150,9 +150,9 @@ class LightSpaceShadowSceneGather : NoCopy{
             if(csg.receiverRanges.size() != instances.size())
                 return false;
             for(u32 index = 0u; index < cast<u32>(instances.size()); ++index){
-                if((csg.receiverRanges[index].flags & s_CsgRayReceiverActive) == 0u)
+                if((csg.receiverRanges[index].flags & s_ShaderCsgRayReceiverActive) == 0u)
                     continue;
-                const b8 transparent = (materials[index].flags & RtInstanceMaterialFlag::Transparent) != 0u;
+                const b8 transparent = (materials[index].flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
                 instances[index].setInstanceMask(ResolveRayTracingCsgInstanceMask(transparent));
                 materials[index].flags |= s_ShaderRtInstanceMaterialFlagCsgShadow;
                 this.m_state.m_casters[index].csg = true;
@@ -172,8 +172,8 @@ class LightSpaceShadowSceneGather : NoCopy{
         in b8 runtimeMesh,
         in MeshRayTracingResourceSnapshot mesh,
         in NwbRtInstanceMaterial material,
-        in InstanceGpuData instance,
-        in RayTracingOpticalInstanceGpu opticalInstance
+        in NwbMeshInstanceData instance,
+        in NwbOpticalInstance opticalInstance
     ){
         Fnv64AppendValue(this.m_captureSceneIdentity, entity.id);
         Fnv64AppendValue(this.m_captureSceneIdentity, mesh.positionBuffer.get());
@@ -189,7 +189,7 @@ class LightSpaceShadowSceneGather : NoCopy{
             mesh.runtimeMeshVersion,
             mesh.runtimeGeometryContentRevision,
             material,
-            instance.translation.w,
+            instance.materialMutableByteOffset,
             instance.geometryHeapSlots,
             opticalInstance,
             this.m_captureSceneIdentity
@@ -201,7 +201,7 @@ class LightSpaceShadowSceneGather : NoCopy{
     public void publishSoftwareCaptureIdentity(
         in u32 instanceCount,
         in Span<NwbRtInstanceMaterial> materials,
-        in Span<InstanceGpuData> instances,
+        in Span<NwbMeshInstanceData> instances,
         in usize materialByteCount,
         in u64 materialTypedHash,
         in Span<TextureHandle> textures,
@@ -229,7 +229,7 @@ class LightSpaceShadowSceneGather : NoCopy{
         in b8 staticScene,
         in b8 contentComplete,
         in Span<NwbRtInstanceMaterial> materials,
-        in Span<InstanceGpuData> instances,
+        in Span<NwbMeshInstanceData> instances,
         in usize materialByteCount,
         in u64 materialTypedHash,
         in Span<TextureHandle> textures

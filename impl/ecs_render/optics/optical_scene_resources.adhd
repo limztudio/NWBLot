@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/optics/graph_types.adhd>
 #include <impl/ecs_render/optics/optical_scene_binary_codec.adhd>
-#include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -15,6 +15,7 @@ class RayTracingOpticalSceneResources : NoCopy{
     private mut GraphicsRuntime m_graphics;
     private Name m_identity;
     private RayTracingOpticalSceneSnapshot m_resources;
+    private GpuDescriptorTracker m_descriptors;
     private Vector<RayTracingOpticalSceneUploadHandle> m_uploads;
     private RayTracingOpticalBoundsFinalizeResources m_runtimeBounds;
     private RayTracingOpticalBoundsFinalizeHandle m_runtimeBoundsSnapshot;
@@ -39,8 +40,10 @@ class RayTracingOpticalSceneResources : NoCopy{
             this.m_resources.uploadState.deref().invalidate();
         mut Device device = this.m_graphics.getDevice();
         mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-        if(heap.isInitialized() && this.m_resources.descriptor.valid() && this.m_resources.buffer.valid() && this.m_resources.buffer.deref().getDeviceGeneration() == device.getDeviceGeneration())
-            heap.free(this.m_resources.descriptor);
+        if(!this.m_resources.buffer.valid() || this.m_resources.buffer.deref().getDeviceGeneration() == device.getDeviceGeneration())
+            this.m_descriptors.releaseAll(heap);
+        else
+            this.m_descriptors = GpuDescriptorTracker();
         this.m_resources = RayTracingOpticalSceneSnapshot();
         this.m_uploads.clear();
         this.m_capacity = 0u;
@@ -75,25 +78,26 @@ class RayTracingOpticalSceneResources : NoCopy{
                 return false;
             }
             BufferHandle buffer = bufferResult.value();
-            const Expected<GpuDescriptorHandle> descriptorResult = RegisterDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferSrv(0u, buffer.deref()));
+            GpuDescriptorTracker staged;
+            const Expected<GpuRawBuffer> descriptorResult = staged.registerRawBuffer(heap, buffer);
             if(!descriptorResult.has_value()){
+                staged.releaseAll(heap);
                 error("Ray optical scene: failed to register metadata buffer");
                 return false;
             }
-            const GpuDescriptorHandle descriptor = descriptorResult.value();
             auto uploadStateResult = CreateRayTracingOpticalUploadControl(this.m_versions, buffer, device.getPrimaryPhysicalQueue(CommandQueue::Graphics));
             if(!uploadStateResult.has_value()){
-                heap.free(descriptor);
+                staged.releaseAll(heap);
                 error("Ray optical scene: failed to create accepted upload control");
                 return false;
             }
             if(this.m_resources.uploadState.valid())
                 this.m_resources.uploadState.deref().invalidate();
-            if(this.m_resources.descriptor.valid())
-                heap.free(this.m_resources.descriptor);
+            this.m_descriptors.releaseAll(heap);
+            this.m_descriptors = staged;
             this.m_resources.buffer = buffer;
             this.m_resources.uploadState = uploadStateResult.value();
-            this.m_resources.descriptor = descriptor;
+            this.m_resources.descriptor = descriptorResult.value();
             this.m_capacity = byteCount;
         }
         b8 samePayload = false;
@@ -101,7 +105,7 @@ class RayTracingOpticalSceneResources : NoCopy{
             const Span<u8> bytes = Span<u8>(this.m_resources.upload.deref().bytes);
             if(bytes.size() == byteCount){
                 samePayload = BytesMatch(bytes.first(cast<usize>(s_ShaderRtOpticalSceneHeaderBytes)), PodBytes(gather.header))
-                    && BytesMatch(bytes.subspan(cast<usize>(s_ShaderRtOpticalSceneHeaderBytes)), PodArrayBytes<RayTracingOpticalInstanceGpu>(Span<RayTracingOpticalInstanceGpu>(gather.instances)));
+                    && BytesMatch(bytes.subspan(cast<usize>(s_ShaderRtOpticalSceneHeaderBytes)), PodArrayBytes<NwbOpticalInstance>(Span<NwbOpticalInstance>(gather.instances)));
             }
         }
         if(!samePayload){
@@ -121,7 +125,7 @@ class RayTracingOpticalSceneResources : NoCopy{
                 this.m_uploads.push_back(upload);
             }
             else{
-                upload.deref().instanceCount = OpticalSceneBinaryCodec().serialize(gather.header, Span<RayTracingOpticalInstanceGpu>(gather.instances), upload.deref().bytes);
+                upload.deref().instanceCount = OpticalSceneBinaryCodec().serialize(gather.header, Span<NwbOpticalInstance>(gather.instances), upload.deref().bytes);
             }
             this.m_resources.upload = upload;
         }
@@ -160,7 +164,7 @@ class RayTracingOpticalSceneResources : NoCopy{
             result.uploadBuffer = result.buffer;
             result.finalize = this.m_runtimeBoundsSnapshot;
             result.buffer = this.m_runtimeBoundsSnapshot.deref().outputBuffer;
-            result.descriptor = this.m_runtimeBoundsSnapshot.deref().outputDescriptor;
+            result.descriptor = GpuRawBuffer(this.m_runtimeBoundsSnapshot.deref().outputDescriptor.slot);
             result.boundsComplete = false;
         }
         return result;

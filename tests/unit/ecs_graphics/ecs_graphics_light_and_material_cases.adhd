@@ -44,11 +44,11 @@ type SoftwareShadowCoverageEnum = SoftwareShadowCoverage;
 type SoftwareShadowBlockerSearchEnum = SoftwareShadowBlockerSearch;
 type LightRequestSpan = Span<LightSpaceLightRequest>;
 type ShadowCasterSpan = Span<LightSpaceShadowCaster>;
-type LightMaterialSceneLightSpan = Span<SceneLightGpuData>;
+type LightMaterialSceneLightSpan = Span<NwbSceneLight>;
 const Name s_LightCaseScratch = s_EcsGraphicsNameTestsEcsGraphicsScratch;
-const usize s_InstanceGpuBytes = size_of<InstanceGpuData>();
-const usize s_ReceiverGpuBytes = size_of<CsgReceiverRangeGpuData>();
-const usize s_CutterGpuBytes = size_of<CsgCutterGpuData>();
+const usize s_InstanceGpuBytes = size_of<NwbMeshInstanceData>();
+const usize s_ReceiverGpuBytes = size_of<NwbCsgReceiverRange>();
+const usize s_CutterGpuBytes = size_of<NwbCsgCutter>();
 type ShadowSlotLightRequestArray = Array<LightSpaceLightRequest, s_ShaderSceneShadowSlotCount>;
 
 
@@ -327,7 +327,7 @@ MeshSkinningRuntimeInstance MakeTriangleInstance(){
     instance.meshlets.back().skinBase = 0u;
     MeshletBounds bounds;
     bounds.sphere = f32x4u(0.0f, 0.0f, 0.0f, 2.0f);
-    bounds.conePacked = PackMeshletCone(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), VectorSingle(1.0f));
+    bounds.conePacked = NwbMeshPackCone(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 1.0f);
     instance.meshletBounds.push_back(bounds);
     Vector<MeshletPositionStreamRef> positions;
     Vector<MeshletAttributeStreamRef> attributes;
@@ -553,11 +553,11 @@ void VerifyEcsGraphics_MissingOpticalAttachmentsDisableAuxiliarySampling(){
     targets.lowHeight = 270u;
     targets.virtualSliceCount = 128u;
     targets.physicalSliceCount = 64u;
-    targets.deferredSlotsBufferDescriptor = GpuDescriptorHandle::Make(GpuDescriptorClass::UniformBuffer, 23u);
+    targets.deferredSlotsBufferDescriptor = GpuConstant<DeferredBindlessResourceSlots>(23u);
 
     const b8 hasRefractionFramebuffer = HasRefractionFramebuffer(targets);
 
-    const RendererAvboitPushConstants pushConstants = ResolveRendererAvboitPushConstants(
+    const NwbAvboitPushHeader pushConstants = ResolveRendererAvboitPushConstants(
         targets.fullWidth,
         targets.fullHeight,
         targets.lowWidth,
@@ -565,9 +565,9 @@ void VerifyEcsGraphics_MissingOpticalAttachmentsDisableAuxiliarySampling(){
         targets.virtualSliceCount,
         targets.physicalSliceCount,
         hasRefractionFramebuffer,
-        targets.deferredSlotsBufferDescriptor.slot()
+        targets.deferredSlotsBufferDescriptor.slot
     );
-    EXPECT_FLOAT_EQ(VectorGetByIndex(LoadFloat(pushConstants.params), s_ShaderAvboitPushParamsRefractionCapture), s_ShaderAvboitRefractionDisabled);
+    EXPECT_EQ(pushConstants.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotRefractionMode], s_ShaderAvboitRefractionDisabled);
 }
 
 void VerifyEcsGraphics_MeshSkinningSubmissionCommitRejectKeepsPoseAndSelectorPending(){
@@ -1435,8 +1435,8 @@ void VerifyLightSpaceShadowStorage_CanSelectSmallerCurrentPlanWithoutAllocatingA
 }
 
 void VerifyLightingContentStamp_OnlyTheSelectedLightPrefixContributes(){
-    SceneShadingGpuData shading = SceneShadingGpuData();
-    Array<SceneLightGpuData, 2> lights = Array<SceneLightGpuData, 2>();
+    NwbSceneShadingBuffer shading = NwbSceneShadingBuffer();
+    Array<NwbSceneLight, 2> lights = Array<NwbSceneLight, 2>();
     const u64 original = ComputeSceneLightingContentHash(shading, LightMaterialSceneLightSpan(lights.data(), 1u));
     lights[1u].position.x = 3.0f;
     lights[1u].colorIntensity.w = 0.0f;
@@ -1449,12 +1449,12 @@ void VerifyLightingContentStamp_OnlyTheSelectedLightPrefixContributes(){
 }
 
 void VerifyLightingContentStamp_ReversingSelectedLightsChangesSemanticIdentity(){
-    SceneShadingGpuData shading = SceneShadingGpuData();
-    Array<SceneLightGpuData, 2> lights = Array<SceneLightGpuData, 2>();
+    NwbSceneShadingBuffer shading = NwbSceneShadingBuffer();
+    Array<NwbSceneLight, 2> lights = Array<NwbSceneLight, 2>();
     lights[0u].colorIntensity.x = 0.2f;
     lights[1u].colorIntensity.y = 0.7f;
     const u64 original = ComputeSceneLightingContentHash(shading, LightMaterialSceneLightSpan(lights.data(), 2u));
-    Array<SceneLightGpuData, 2> reversed = Array<SceneLightGpuData, 2>();
+    Array<NwbSceneLight, 2> reversed = Array<NwbSceneLight, 2>();
     reversed[0u] = lights[1u];
     reversed[1u] = lights[0u];
     EXPECT_NE(ComputeSceneLightingContentHash(shading, LightMaterialSceneLightSpan(reversed.data(), 2u)), original);

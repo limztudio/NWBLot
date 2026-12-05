@@ -49,7 +49,7 @@ class CausticsGraphCoordinator : NoCopy{
     public GpuTaskId m_deferredCausticPhotonTask;
     public GpuTaskId m_deferredCausticGeometryTask;
     public GpuTaskId m_deferredCausticResolvePrepareTask;
-    public Array<GpuTaskId, s_CausticResolvePassCount> m_deferredCausticResolveWaveletTasks;
+    public Array<GpuTaskId, s_ShaderCausticResolvePassCount> m_deferredCausticResolveWaveletTasks;
     public GpuTaskId m_deferredCausticResolveUpsampleTask;
     public GpuTaskId m_deferredHardwareCausticsTask;
     public b8 m_deferredCausticProducerDispatched = false;
@@ -86,7 +86,7 @@ class CausticsGraphCoordinator : NoCopy{
         this.m_deferredCausticPhotonTask = GpuTaskId();
         this.m_deferredCausticGeometryTask = GpuTaskId();
         this.m_deferredCausticResolvePrepareTask = GpuTaskId();
-        for(usize index = 0u; index < s_CausticResolvePassCount; ++index)
+        for(usize index = 0u; index < s_ShaderCausticResolvePassCount; ++index)
             this.m_deferredCausticResolveWaveletTasks[index] = GpuTaskId();
         this.m_deferredCausticResolveUpsampleTask = GpuTaskId();
         this.m_deferredHardwareCausticsTask = GpuTaskId();

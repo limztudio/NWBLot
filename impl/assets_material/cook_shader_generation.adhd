@@ -81,7 +81,7 @@ b8 AssignMaterialShadingModelIds(mut Span<MaterialCookEntry> entries){
         sources.push_back(StringView(entry.bxdfSource));
     }
     SortUniqueSequence<StringView>(sources);
-    if(!ValidateDeferredBxdfCount(sources.size()))
+    if(!ValidateMaterialShaderStageCount(sources.size(), "deferred bxdfs"))
         return false;
     for(mut MaterialCookEntry entry : entries){
         const usize index = LowerBoundValueIndex<StringView>(sources, StringView(entry.bxdfSource));
@@ -95,7 +95,7 @@ b8 AssignMaterialShadingModelIds(mut Span<MaterialCookEntry> entries){
             surfaces.push_back(StringView(entry.surfaceSource));
     }
     SortUniqueSequence<StringView>(surfaces);
-    if(!ValidateMaterialSurfaceCount(surfaces.size()))
+    if(!ValidateMaterialShaderStageCount(surfaces.size(), "material surfaces"))
         return false;
     for(mut MaterialCookEntry entry : entries){
         if(entry.surfaceSource.empty()){

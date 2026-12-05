@@ -235,6 +235,8 @@ Expected<Sampler> BuildSamplerAsset(in SamplerCookEntry samplerEntry){
     return asset;
 }
 
+registration AssetCodecSerialize(SamplerAssetCodec, Sampler, SerializeSamplerAsset);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

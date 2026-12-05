@@ -125,17 +125,17 @@ class RendererMaterialSystem : IPreparedMaterialLookup, MoveOnly{
     public void clearPreparedFrameCache(){ this.m_materialState.clearPreparedFrameCache(); }
     public u64 lastGatheredStreamToken()const{ return this.m_materialState.m_lastGatheredStreamToken; }
     public b8 prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState);
-    public b8 prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in Optional<in MeshViewGpuData> csgWorkRegionMeshViewState);
+    public b8 prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState);
     public b8 prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in AvboitFrameTargets avboitTargets);
-    public b8 prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in AvboitFrameTargets avboitTargets, in Optional<in MeshViewGpuData> csgWorkRegionMeshViewState);
-    public b8 prepareTransparentMaterialPasses(in Span<TransparentPassPrepareDesc> passes, in CsgFrameState csgFrameState, in b8 avboitTargetsValid, in Optional<in MeshViewGpuData> csgWorkRegionMeshViewState);
+    public b8 prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in AvboitFrameTargets avboitTargets, in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState);
+    public b8 prepareTransparentMaterialPasses(in Span<TransparentPassPrepareDesc> passes, in CsgFrameState csgFrameState, in b8 avboitTargetsValid, in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState);
     public void gatherMaterialPassDrawItems(
         in FramebufferHandle framebuffer,
         in MaterialPipelinePass pass,
         in b8 transparent,
         in CsgFrameState csgFrameState,
         in RendererResourceLookupMode lookupMode,
-        in Optional<in MeshViewGpuData> csgWorkRegionMeshViewState,
+        in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState,
         mut MaterialPassDrawItemPartitions drawItems,
         mut InstanceGpuDataVector instanceData,
         mut CsgFrameGpuData csgFrameData,
@@ -151,7 +151,7 @@ class RendererMaterialSystem : IPreparedMaterialLookup, MoveOnly{
         in b8 transparent,
         in CsgFrameState csgFrameState,
         in RendererResourceLookupMode lookupMode,
-        in Optional<in MeshViewGpuData> csgWorkRegionMeshViewState,
+        in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState,
         in MaterialPassGatherOutputs outputs
     );
     public Expected<Span<u8>> prepareMaterialInstanceMutableTypedBytes(in EntityID entity, in MaterialSurfaceInfo materialInfo, in Optional<in MaterialInstanceComponent> materialInstance);
@@ -190,14 +190,14 @@ class RendererMaterialSystem : IPreparedMaterialLookup, MoveOnly{
     public b8 recordObjectGeometryDecode(in MaterialPassDrawContext context, in MaterialPassDrawItem drawItem);
     public b8 reserveInstanceBufferCapacity(in usize instanceCount);
     public b8 reserveMaterialTypedBufferCapacity(in usize byteCount);
-    public b8 prepareMaterialPassDrawBuffers(in Span<InstanceGpuData> instanceData, in Span<u8> materialTypedBytes);
-    public b8 materialPassDrawBuffersReady(in Span<InstanceGpuData> instanceData, in Span<u8> materialTypedBytes)const;
+    public b8 prepareMaterialPassDrawBuffers(in Span<NwbMeshInstanceData> instanceData, in Span<u8> materialTypedBytes);
+    public b8 materialPassDrawBuffersReady(in Span<NwbMeshInstanceData> instanceData, in Span<u8> materialTypedBytes)const;
     public b8 materialPassDrawBuffersReady(in usize instanceCount, in usize materialTypedByteCount)const;
     public MaterialPassBufferSnapshot materialPassBufferSnapshot()const;
-    public void prepareMaterialPassInstanceUploadData(in CsgGraphResourceSnapshot csgResources, mut Span<InstanceGpuData> instanceData);
+    public void prepareMaterialPassInstanceUploadData(in CsgGraphResourceSnapshot csgResources, mut Span<NwbMeshInstanceData> instanceData);
     private void releaseMaterialResourceReferences();
-    private b8 prepareMaterialPassResourcesImpl(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in b8 avboitTargetsValid, in Optional<in MeshViewGpuData> csgWorkRegionMeshViewState);
-    private b8 prepareTransparentMaterialPassesImpl(mut World world, in borrow MeshSystem ecsMeshes, in Span<TransparentPassPrepareDesc> passes, in CsgFrameState csgFrameState, in Optional<in MeshViewGpuData> csgWorkRegionMeshViewState, in Optional<in CsgFrameReceiverLookup> lookup);
+    private b8 prepareMaterialPassResourcesImpl(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in b8 avboitTargetsValid, in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState);
+    private b8 prepareTransparentMaterialPassesImpl(mut World world, in borrow MeshSystem ecsMeshes, in Span<TransparentPassPrepareDesc> passes, in CsgFrameState csgFrameState, in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState, in Optional<in CsgFrameReceiverLookup> lookup);
 }
 
 

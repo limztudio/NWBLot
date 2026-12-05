@@ -2,21 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_readback.adhd>
+#include <impl/ecs_render/shadow/gpu/light_space_view_types.adhd>
 #include <impl/ecs_render/shadow/gpu/push_constants.adhd>
 #include <impl/ecs_render/shadow/light_space_settings.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[serialize]
-class LightSpaceViewGpu{
-    public Array<f32x4, 4u> worldToClipRows;
-    public f32x4 originOrDirection(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 depthRange(0.0f, 0.0f, 0.0f, 0.0f);
-    public Array<u32, 4u> map;
-    public Array<u32, 4u> light;
-}
 
 class LightSpaceLightRequest{
     public u32 lightIndex = 0u;
@@ -96,8 +89,7 @@ class LightSpaceShadowCaster{
 }
 
 class LightSpaceShadowDiagnostics{
-    public BufferHandle readback;
-    public QueueSubmissionToken submission;
+    public GpuReadbackHandle<u32> readback;
     public QueueSubmissionToken contextInitialized;
     public u32 frameIndex = 0u;
     public u32 acceptedFrame = 0u;

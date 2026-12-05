@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_mesh/skinning/gpu/skinning_cs.adhd>
 #include <impl/ecs_mesh/skinning/gpu/meshlet_bounds_cs.adhd>
 #include <impl/ecs_mesh/skinning/gpu/repack_normals_cs.adhd>
@@ -147,9 +148,9 @@ void ConfirmMeshSkinningInstanceDispatch(
         resources.editRevision,
         plan.submissionCommit.editRevision,
         resources.buffers == CaptureMeshSkinningResourceBuffers(instance),
-        resources.bindlessResourceSlotsBuffer == plan.bindlessResourceSlotsBuffer,
-        resources.bindlessHeapHandles.resourceSlots == plan.bindlessResourceSlotsDescriptor,
-        resources.bindlessResourceSlots == plan.bindlessResourceSlotsPayload
+        resources.bindlessResourceSlotsBuffer.buffer == plan.bindlessResourceSlotsBuffer,
+        resources.bindlessResourceSlotsBuffer.descriptor.descriptor == plan.bindlessResourceSlotsDescriptor,
+        EqualMeshSkinningBindlessResourceSlots(resources.bindlessResourceSlots, plan.bindlessResourceSlotsPayload)
     ))
         return;
 
@@ -244,21 +245,21 @@ b8 MeshSkinningFramePlanBuilder::declare(in EntityID entity, in SkinnedMeshBindi
         error("MeshSkinningSystem: runtime mesh '{}' has no prepared graph resources", instance.handle.value);
         return false;
     }
-    const MeshSkinningDeformationInputs deformationInputs(foundResources.value().bindlessResourceSlotsBuffer, instance.editRevision, payload.resolvedSkinningMode);
+    const MeshSkinningDeformationInputs deformationInputs(foundResources.value().bindlessResourceSlotsBuffer.buffer, instance.editRevision, payload.resolvedSkinningMode);
     instance.deformationState.refreshCurrent(deformationInputs, payload.jointMatrices, skinningInputDirty || meshletBoundsDirty);
     const SkinningFramePlanFlags planFlags = BuildSkinningFramePlanFlags(hasActiveSkin, instance.deformationState.contentRevision(), instance.attributeBuffer.valid());
     if(!planFlags.updatesMeshletBounds)
         return true;
-    const b8 validResourceSlotsDescriptor = foundResources.value().bindlessHeapHandles.resourceSlots.valid() && foundResources.value().bindlessHeapHandles.resourceSlots.descriptorClass() == GpuDescriptorClass::UniformBuffer;
+    const b8 validResourceSlotsDescriptor = foundResources.value().bindlessResourceSlotsBuffer.descriptor.valid() && foundResources.value().bindlessResourceSlotsBuffer.descriptor.descriptor.descriptorClass() == GpuDescriptorClass::UniformBuffer;
     if(!ValidateFramePlanDispatchState(
         instance.handle.value,
         foundResources.value().bindlessResourceSlotsBuffer.valid(),
         validResourceSlotsDescriptor,
-        this.m_system.m_boundsComputePipeline.valid() && this.m_system.m_localBoundsComputePipeline.valid(),
+        this.m_system.boundsPipelinesReady(),
         planFlags.hasActiveSkin,
-        foundResources.value().skinBuffer.valid() && foundResources.value().jointPaletteBuffer.valid() && this.m_system.m_skinningComputePipeline.valid(),
+        foundResources.value().skinBuffer.valid() && foundResources.value().jointPaletteBuffer.valid() && this.m_system.skinningPipelineReady(),
         planFlags.repacksNormals,
-        this.m_system.m_repackComputePipeline.valid()
+        this.m_system.repackPipelineReady()
     ))
         return false;
 
@@ -274,9 +275,9 @@ b8 MeshSkinningFramePlanBuilder::declare(in EntityID entity, in SkinnedMeshBindi
     plan.skinCount = cast<u32>(payload.skinInfluenceCount);
     plan.jointCount = cast<u32>(jointPaletteUpload.size());
     plan.skinningMode = payload.resolvedSkinningMode;
-    plan.bindlessResourceSlots = foundResources.value().bindlessHeapHandles.resourceSlots.slot();
-    plan.bindlessResourceSlotsBuffer = foundResources.value().bindlessResourceSlotsBuffer;
-    plan.bindlessResourceSlotsDescriptor = foundResources.value().bindlessHeapHandles.resourceSlots;
+    plan.bindlessResourceSlots = foundResources.value().bindlessResourceSlotsBuffer.handle();
+    plan.bindlessResourceSlotsBuffer = foundResources.value().bindlessResourceSlotsBuffer.buffer;
+    plan.bindlessResourceSlotsDescriptor = foundResources.value().bindlessResourceSlotsBuffer.descriptor.descriptor;
     plan.bindlessResourceSlotsPayload = foundResources.value().bindlessResourceSlots;
 
     MeshSkinningFrameResourceImports imports(this.m_system, this.m_graph);
@@ -387,28 +388,10 @@ b8 MeshSkinningFramePlanBuilder::declareJointPaletteUpload(in MeshSkinningRuntim
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void BindSkinningComputePipeline(
-    in GpuGraphPipelineId pipelineId,
-    mut ComputePipeline pipeline,
-    mut GpuDescriptorHeap heap,
-    mut CommandList commandList,
-    mut GpuGraphPipelineId inOutBoundPipeline
-){
-    if(inOutBoundPipeline == pipelineId)
-        return;
-    ComputeState computeState;
-    computeState.setPipeline(pipeline);
-    commandList.setComputeState(computeState);
-    heap.bindCompute(commandList, pipeline);
-    inOutBoundPipeline = pipelineId;
-}
-
 b8 DispatchSkinningDeformationPlan(
     in MeshSkinningGraphDispatchPlan plan,
     in GpuTaskRecordContext context,
-    mut GpuDescriptorHeap heap,
-    mut CommandList commandList,
-    mut GpuGraphPipelineId inOutBoundPipeline
+    mut GpuKernelCommandContext ctx
 ){
     if(!plan.hasActiveSkin)
         return false;
@@ -426,25 +409,18 @@ b8 DispatchSkinningDeformationPlan(
     const b8 attributeSkins = context.declarations.borrowBuffer(plan.attributeSkinResource).has_value();
     const b8 skinInfluences = context.declarations.borrowBuffer(plan.skinResource).has_value();
     const b8 jointPalette = context.declarations.borrowBuffer(plan.jointPaletteResource).has_value();
-    const Optional<mut ComputePipeline> skinningPipeline = context.declarations.borrowComputePipeline(plan.skinningPipeline);
     if(!bindlessResourceSlots || !skinnedPosition || !restPosition || !restNormal || !restTangent || !skinnedNormal || !skinnedTangent || !meshletDesc || !meshletPositionRefDeltas || !meshletAttributeRefDeltas
-        || !attributeSkins || !skinInfluences || !jointPalette || !skinningPipeline.has_value())
+        || !attributeSkins || !skinInfluences || !jointPalette)
         return false;
 
-    BindSkinningComputePipeline(plan.skinningPipeline, skinningPipeline.value(), heap, commandList, inOutBoundPipeline);
-
-    commandList.setPushConstants(GpuPackParams(SkinningDeformPipeline, plan.meshletCount, plan.skinCount, plan.jointCount, plan.skinningMode, plan.bindlessResourceSlots));
-    commandList.dispatch(plan.meshletCount, 1u, 1u);
-
-    return true;
+    GpuDispatchGroups(ctx, SkinningDeformPipeline, plan.meshletCount, 1u, 1u, plan.meshletCount, plan.skinCount, plan.jointCount, plan.skinningMode, plan.bindlessResourceSlots);
+    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }
 
 b8 DispatchSkinningBoundsPlan(
     in MeshSkinningGraphDispatchPlan plan,
     in GpuTaskRecordContext context,
-    mut GpuDescriptorHeap heap,
-    mut CommandList commandList,
-    mut GpuGraphPipelineId inOutBoundPipeline
+    mut GpuKernelCommandContext ctx
 ){
     if(!plan.updatesMeshletBounds)
         return false;
@@ -457,47 +433,36 @@ b8 DispatchSkinningBoundsPlan(
     const b8 meshletPrimitiveIndices = context.declarations.borrowBuffer(plan.meshletPrimitiveIndexResource).has_value();
     const b8 meshletBounds = context.declarations.borrowBuffer(plan.meshletBoundsResource).has_value();
     const b8 meshletLocalBounds = context.declarations.borrowBuffer(plan.meshletLocalBoundsResource).has_value();
-    const Optional<mut ComputePipeline> boundsPipeline = context.declarations.borrowComputePipeline(plan.boundsPipeline);
-    if(!bindlessResourceSlots || !skinnedPosition || !meshletDesc || !meshletPositionRefDeltas || !meshletLocalVertexRefs || !meshletPrimitiveIndices || !meshletBounds || !meshletLocalBounds || !boundsPipeline.has_value())
+    if(!bindlessResourceSlots || !skinnedPosition || !meshletDesc || !meshletPositionRefDeltas || !meshletLocalVertexRefs || !meshletPrimitiveIndices || !meshletBounds || !meshletLocalBounds)
         return false;
 
-    BindSkinningComputePipeline(plan.boundsPipeline, boundsPipeline.value(), heap, commandList, inOutBoundPipeline);
-
-    commandList.setPushConstants(GpuPackParams(SkinningMeshletBoundsPipeline, plan.meshletCount, plan.bindlessResourceSlots));
-    commandList.dispatch(plan.meshletCount, 1u, 1u);
-    return true;
+    GpuDispatchGroups(ctx, SkinningMeshletBoundsPipeline, plan.meshletCount, 1u, 1u, plan.meshletCount, plan.bindlessResourceSlots);
+    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }
 
 b8 DispatchSkinningRepackPlan(
     in MeshSkinningGraphDispatchPlan plan,
     in GpuTaskRecordContext context,
-    mut GpuDescriptorHeap heap,
-    mut CommandList commandList,
-    mut GpuGraphPipelineId inOutBoundPipeline
+    mut GpuKernelCommandContext ctx
 ){
     const b8 skinnedNormal = context.declarations.borrowBuffer(plan.skinnedNormalResource).has_value();
     const b8 meshletAttributeRefDeltas = context.declarations.borrowBuffer(plan.meshletAttributeRefDeltaResource).has_value();
     const b8 attributeBuffer = context.declarations.borrowBuffer(plan.attributeResource).has_value();
-    const Optional<mut ComputePipeline> repackPipeline = context.declarations.borrowComputePipeline(plan.repackPipeline);
-    if(!skinnedNormal || !meshletAttributeRefDeltas || !attributeBuffer || !repackPipeline.has_value())
+    if(!skinnedNormal || !meshletAttributeRefDeltas || !attributeBuffer)
         return false;
 
-    BindSkinningComputePipeline(plan.repackPipeline, repackPipeline.value(), heap, commandList, inOutBoundPipeline);
-
-    commandList.setPushConstants(GpuPackParams(SkinningRepackNormalsPipeline, plan.meshletCount, plan.bindlessResourceSlots));
-    commandList.dispatch(plan.meshletCount, 1u, 1u);
-    return true;
+    GpuDispatchGroups(ctx, SkinningRepackNormalsPipeline, plan.meshletCount, 1u, 1u, plan.meshletCount, plan.bindlessResourceSlots);
+    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }
 
 b8 MeshSkinningSystem::recordGraphOwnedSkinningDeformationBatch(in Span<MeshSkinningGraphDispatchPlan> plans, in GpuTaskRecordContext context, mut CommandList commandList){
     mut Device device = this.m_graphics.getDevice();
-    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    if(!heap.isInitialized())
+    if(!device.getDescriptorHeap().isInitialized())
         return false;
-    GpuGraphPipelineId boundPipeline;
+    GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeMeshSkinning, device, commandList);
     for(in MeshSkinningGraphDispatchPlan plan : plans){
-        if(!DispatchSkinningDeformationPlan(plan, context, heap, commandList, boundPipeline))
+        if(!DispatchSkinningDeformationPlan(plan, context, ctx))
             return false;
     }
     return true;
@@ -505,16 +470,15 @@ b8 MeshSkinningSystem::recordGraphOwnedSkinningDeformationBatch(in Span<MeshSkin
 
 b8 MeshSkinningSystem::recordGraphOwnedSkinningPostDispatchBatch(in Span<MeshSkinningGraphDispatchPlan> plans, in GpuTaskRecordContext context, mut CommandList commandList){
     mut Device device = this.m_graphics.getDevice();
-    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    if(!heap.isInitialized())
+    if(!device.getDescriptorHeap().isInitialized())
         return false;
     mut GpuTimingRecorder gpuTiming = this.m_graphics.gpuTiming();
-    GpuGraphPipelineId boundPipeline;
+    GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
     b8 anyRepacksNormals = false;
     {
         GpuTimingMeasure timing(gpuTiming, s_TimingScopeMeshSkinningMeshletBounds, device, commandList);
         for(in MeshSkinningGraphDispatchPlan plan : plans){
-            if(!DispatchSkinningBoundsPlan(plan, context, heap, commandList, boundPipeline))
+            if(!DispatchSkinningBoundsPlan(plan, context, ctx))
                 return false;
             if(plan.repacksNormals)
                 anyRepacksNormals = true;
@@ -523,7 +487,7 @@ b8 MeshSkinningSystem::recordGraphOwnedSkinningPostDispatchBatch(in Span<MeshSki
     if(anyRepacksNormals){
         GpuTimingMeasure timing(gpuTiming, s_TimingScopeMeshSkinningRepackNormals, device, commandList);
         for(in MeshSkinningGraphDispatchPlan plan : plans){
-            if(plan.repacksNormals && !DispatchSkinningRepackPlan(plan, context, heap, commandList, boundPipeline))
+            if(plan.repacksNormals && !DispatchSkinningRepackPlan(plan, context, ctx))
                 return false;
         }
     }

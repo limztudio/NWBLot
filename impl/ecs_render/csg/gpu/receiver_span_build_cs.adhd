@@ -21,15 +21,12 @@ class NwbCsgReceiverSurfaceEvent{
 
 
 u32x2u NwbCsgReceiverSpanBuildFrameExtent(in u32 csgContextHeapSlot){
-    u32 width = 1u;
-    u32 height = 1u;
-    u32 layerCount = 1u;
-    NwbHeapStorageImage2DArrayUint(NwbCsgBindlessResources(csgContextHeapSlot).csgSpanSlots.x).GetDimensions(width, height, layerCount);
-    return u32x2u(width, height);
+    const u32x3u dims = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventCount.getDimensions();
+    return u32x2u(dims.x, dims.y);
 }
 
 u32 NwbCsgReceiverSpanBuildLoadEventCount(in u32 csgContextHeapSlot, in u32x2u pixel, in u32 eventLayerCount, mut u32 inOutFlags){
-    const u32 eventCount = NwbHeapStorageImage2DArrayUint(NwbCsgBindlessResources(csgContextHeapSlot).csgSpanSlots.x).Load(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0));
+    const u32 eventCount = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventCount.load(u32x3u(pixel.x, pixel.y, 0u));
     if(eventCount > eventLayerCount)
         inOutFlags |= s_ShaderCsgReceiverSpanEventOverflowFlag;
 
@@ -37,8 +34,8 @@ u32 NwbCsgReceiverSpanBuildLoadEventCount(in u32 csgContextHeapSlot, in u32x2u p
 }
 
 NwbCsgReceiverSurfaceEvent NwbCsgReceiverSpanBuildLoadEvent(in u32 csgContextHeapSlot, in u32x2u pixel, in u32 eventIndex){
-    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), cast<i32>(eventIndex));
-    const u32x4 data = NwbHeapStorageImage2DArrayUint4(NwbCsgBindlessResources(csgContextHeapSlot).csgPeelSlots.w).Load(texel);
+    const u32x3u texel = u32x3u(pixel.x, pixel.y, eventIndex);
+    const u32x4 data = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventData.load(texel);
 
     NwbCsgReceiverSurfaceEvent result;
     result.receiverIndex = data.x;
@@ -68,7 +65,7 @@ void NwbCsgReceiverSpanBuildWriteSpan(
     in u32 receiverIndex,
     in f32 enterDepth,
     in f32 exitDepth,
-    mut RWTexture2DArray<u32x4> spanDataTex,
+    mut GpuRWTexture2DArray<u32x4> spanDataTex,
     mut u32 inOutSpanCount,
     mut u32 inOutFlags
 ){
@@ -88,7 +85,7 @@ void NwbCsgReceiverSpanBuildPairEvents(
     in u32 spanLayerCount,
     in Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events,
     in u32 eventCount,
-    mut RWTexture2DArray<u32x4> spanDataTex,
+    mut GpuRWTexture2DArray<u32x4> spanDataTex,
     mut u32 inOutSpanCount,
     mut u32 inOutFlags
 ){
@@ -140,7 +137,7 @@ b8 NwbCsgReceiverSpanBuildPairSingleReceiver(
     in u32 csgContextHeapSlot,
     in u32x2u pixel,
     in u32 spanLayerCount,
-    mut RWTexture2DArray<u32x4> spanDataTex,
+    mut GpuRWTexture2DArray<u32x4> spanDataTex,
     mut u32 inOutSpanCount,
     mut u32 inOutFlags
 ){
@@ -191,9 +188,9 @@ class CsgReceiverSpanBuildPipeline{
         const u32 spanLayerCount = NwbCsgReceiverSpanLayerCount(csgContextHeapSlot);
         const u32 eventCount = NwbCsgReceiverSpanBuildLoadEventCount(csgContextHeapSlot, pixel, eventLayerCount, flags);
 
-        const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbCsgBindlessResources(csgContextHeapSlot);
-        RWTexture2DArray<u32x4> spanDataTex = NwbHeapStorageImage2DArrayUint4(resources.csgSpanSlots.y);
-        RWTexture2DArray<u32x2u> spanCountTex = NwbHeapStorageImage2DArrayUint2(resources.csgSpanSlots.z);
+        DeferredBindlessResourceSlots resources = NwbCsgBindlessResources(csgContextHeapSlot);
+        GpuRWTexture2DArray<u32x4> spanDataTex = resources.csgReceiverSpanData;
+        GpuRWTexture2DArray<u32x2u> spanCountTex = resources.csgReceiverSpanCount;
 
         u32 spanCount = 0u;
         if(eventCount == s_CsgReceiverSpanBuildPairEventCount && NwbCsgReceiverSpanBuildPairSingleReceiver(csgContextHeapSlot, pixel, spanLayerCount, spanDataTex, spanCount, flags)){
@@ -201,10 +198,10 @@ class CsgReceiverSpanBuildPipeline{
             return;
         }
 
-        const RWTexture2DArray<u32x4> eventDataTex = NwbHeapStorageImage2DArrayUint4(resources.csgPeelSlots.w);
+        const GpuRWTexture2DArray<u32x4> eventDataTex = resources.csgReceiverEventData;
         Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events;
         [loop] for(u32 eventIndex = 0u; eventIndex < eventCount; ++eventIndex){
-            const u32x4 loadedEvent = eventDataTex.Load(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), cast<i32>(eventIndex)));
+            const u32x4 loadedEvent = eventDataTex.load(u32x3u(pixel.x, pixel.y, eventIndex));
             events[eventIndex] = u32x3u(loadedEvent.x, loadedEvent.y, loadedEvent.z);
         }
 

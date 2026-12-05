@@ -24,7 +24,6 @@ const u32 s_MpmcExternalProducerCount = 4u;
 const u32 s_MpmcProducerCount = 1u + s_MpmcExternalProducerCount + s_MpmcWorkerCount;
 const u32 s_MpmcTasksPerProducer = 128u;
 const u32 s_MpmcVisitSlotCount = s_MpmcProducerCount * s_MpmcTasksPerProducer * 4u;
-const u32 s_MpmcExternalVisitSlotCount = s_MpmcExternalProducerCount * s_MpmcTasksPerProducer;
 const u32 s_MpmcGateTimeoutMS = 4000u;
 
 

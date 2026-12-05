@@ -21,10 +21,6 @@ class ModelCookEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-SkeletonJointMatrix DefaultModelObjectTransform(){
-    return SkeletonJointMatrix(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
-}
-
 b8 ValidateModelMetadataMapField(in b8 isMap, in StringView filePathText, in StringView fieldName){
     if(isMap)
         return true;
@@ -65,7 +61,7 @@ Expected<Model> BuildModelAssetFromObjects(
 
 Expected<SkeletonJointMatrix> ReadModelTransformField(in Path nwbFilePath, in MetascriptValue object, in StringView objectKind){
     b8 transformOk = true;
-    SkeletonJointMatrix transform = DefaultModelObjectTransform();
+    SkeletonJointMatrix transform = MakeIdentitySkeletonJointMatrix();
     in auto nwbFilePathRef = nwbFilePath;
     object.visitField(
         s_ModelTransformField,
@@ -324,6 +320,8 @@ Expected<ModelCookEntry> ParseModelCookMetadata(in Path root, in StringView virt
 Expected<Model> BuildModelAsset(in ModelCookEntry entry){
     return BuildModelAssetFromObjects(entry.virtualPath, entry.skeletonObjects, entry.staticMeshObjects, entry.skinnedMeshObjects);
 }
+
+registration AssetCodecSerialize(ModelAssetCodec, Model, SerializeModelAsset);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -4,6 +4,7 @@
 
 #include "ui_skin_preview.adhd"
 #include "project_world_interop.adhd"
+#include "shader_hot_reload_bridge.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -47,10 +48,13 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         SyncWorldModelRuntimes(this.m_world);
         BindTestbedPhysicsPreStepCallback(this.m_world, this);
         this.registerInputHandler();
+        if(this.m_context.isShaderHotReloadEnabled() && !this.m_shaderHotReloadBridge.init(this.m_context))
+            warning("ProjectTestbed: shader hot-reload initialization skipped");
         return true;
     }
 
     public void onShutdown()override{
+        this.m_shaderHotReloadBridge.shutdown();
         this.unregisterInputHandler();
         this.m_cameraInput.clear();
         this.destroyWorld();
@@ -109,7 +113,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 CreateShowcasePhysicsScene(this.m_world, this.m_physicsBackendChoice, this.m_physicsConfigEntity, this.m_physicsEntities, this.m_showcaseRefs);
                 this.m_showPhysicsDebug = true;
                 this.m_physicsDebugOptions.drawSubsystems = true;
-                this.m_uiWindow.initialized = false;
+                this.m_uiWindow.requestContentRefit();
                 [essential] info("ProjectTestbed: switched physics scene to showcase (all 7 subsystems + shapes + joints)");
             }
             else{
@@ -157,6 +161,24 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         }
 
         const f32 safeDelta = FlyCameraMotion().sanitizeDelta(delta);
+        if(this.m_context.isShaderHotReloadEnabled()){
+            this.m_shaderHotReloadTimer += safeDelta;
+            if(this.m_shaderHotReloadTimer >= 0.25f){
+                this.m_shaderHotReloadTimer = 0.0f;
+                if(this.m_shaderHotReloadBridge.poll(this.m_context, this.m_reloadedShaderIds) > 0u){
+                    mut World world = this.m_world.deref();
+                    const Optional<mut RendererSystem> rendererSystem = world.borrowSystem<RendererSystem>();
+                    const Optional<mut MeshSkinningSystem> meshSkinningSystem = world.borrowSystem<MeshSkinningSystem>();
+                    for(in Name shaderId : this.m_reloadedShaderIds){
+                        if(rendererSystem.has_value())
+                            rendererSystem.value().invalidateShader(shaderId);
+                        if(meshSkinningSystem.has_value())
+                            meshSkinningSystem.value().kernelPipelineCache().invalidateShader(shaderId);
+                        [essential] info("ProjectTestbed: hot-reloaded shader '{}'", shaderId.resolvedText());
+                    }
+                }
+            }
+        }
         this.m_hudStepTimer += safeDelta;
         this.updateMainCamera(safeDelta);
 
@@ -169,7 +191,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                     QueryTestbedSelectedEntityInfo(this.m_world, this.m_selectedEntity, this.m_softBodyCentroidCache, selInfo);
                     if(selInfo.hasBody)
                         this.m_sliderInspectGravScale.setValue(cast<f64>(selInfo.gravityScale));
-                    this.m_uiWindow.initialized = false;
+                    this.m_uiWindow.requestContentRefit();
                 }
             }
         }
@@ -234,7 +256,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             else if(act == 8u){
                 ReleaseTestbedGrabWithWorld(this.m_world, this.m_grabState);
                 DeleteSelectedTestbedEntity(this.m_world, this.m_selectedEntity, this.m_showcaseRefs, this.m_physicsEntities, this.m_postSnapshotSpawnedEntities);
-                this.m_uiWindow.initialized = false;
+                this.m_uiWindow.requestContentRefit();
             }
         }
 
@@ -294,7 +316,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 this.m_showPhysicsDebug = !this.m_showPhysicsDebug;
                 if(this.m_showPhysicsDebug)
                     this.m_hasCachedPhaseLine = false;
-                this.m_uiWindow.initialized = false;
+                this.m_uiWindow.requestContentRefit();
             }
             else if(key == cast<i32>(Key::Space)){
                 if(this.m_controlMode == TestbedControlMode::Camera)
@@ -382,11 +404,11 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 this.m_physicsDebugScratch
             );
             if(this.m_lastDebugDrawStats.truncated != prevTruncated)
-                this.m_uiWindow.initialized = false;
+                this.m_uiWindow.requestContentRefit();
         }
         else{
             if(this.m_lastDebugDrawStats.truncated)
-                this.m_uiWindow.initialized = false;
+                this.m_uiWindow.requestContentRefit();
             this.m_lastDebugDrawStats = PhysicsDebugDrawStats();
         }
         const UiSkinPreviewGalleryLayout galleryLayout = this.m_uiPreview.measureGalleryLayout(context);
@@ -630,7 +652,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         if(!CanShowTestbedOverviewWindow(galleryLayout.gallery, overviewBounds)){
             overviewBounds = Rect(s_GalleryMargin, s_GalleryMargin, s_OverviewWidth, s_OverviewHeight);
             this.m_uiWindow.bounds = overviewBounds;
-            this.m_uiWindow.initialized = false;
+            this.m_uiWindow.requestContentRefit();
             if(!CanShowTestbedOverviewWindow(galleryLayout.gallery, overviewBounds))
                 return;
         }
@@ -731,23 +753,23 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             declared = context.ui.beginRow("testbed_tab_row") && declared;
             if(context.ui.selectable("tab_sim", "Sim", this.m_activeTab == TestbedUiTab::Sim, btnOpts)){
                 this.m_activeTab = TestbedUiTab::Sim;
-                this.m_uiWindow.initialized = false;
+                this.m_uiWindow.requestContentRefit();
             }
             if(context.ui.selectable("tab_debug", "Dbg", this.m_activeTab == TestbedUiTab::Debug, btnOpts)){
                 this.m_activeTab = TestbedUiTab::Debug;
-                this.m_uiWindow.initialized = false;
+                this.m_uiWindow.requestContentRefit();
             }
             if(context.ui.selectable("tab_spawn", "Spn", this.m_activeTab == TestbedUiTab::Spawn, btnOpts)){
                 this.m_activeTab = TestbedUiTab::Spawn;
-                this.m_uiWindow.initialized = false;
+                this.m_uiWindow.requestContentRefit();
             }
             if(context.ui.selectable("tab_params", "Prm", this.m_activeTab == TestbedUiTab::Params, btnOpts)){
                 this.m_activeTab = TestbedUiTab::Params;
-                this.m_uiWindow.initialized = false;
+                this.m_uiWindow.requestContentRefit();
             }
             if(context.ui.selectable("tab_inspect", "Ins", this.m_activeTab == TestbedUiTab::Inspect, btnOpts)){
                 this.m_activeTab = TestbedUiTab::Inspect;
-                this.m_uiWindow.initialized = false;
+                this.m_uiWindow.requestContentRefit();
             }
             declared = context.ui.endContainer() && declared;
             declared = context.ui.separator("tab_sep", separator) && declared;
@@ -789,7 +811,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                     this.m_showPhysicsDebug = !this.m_showPhysicsDebug;
                     if(this.m_showPhysicsDebug)
                         this.m_hasCachedPhaseLine = false;
-                    this.m_uiWindow.initialized = false;
+                    this.m_uiWindow.requestContentRefit();
                 }
                 declared = context.ui.endContainer() && declared;
 
@@ -1222,6 +1244,9 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     private SliderState m_sliderContactHertz = SliderState();
     private SliderState m_sliderGpuFraction = SliderState();
     private SliderState m_sliderInspectGravScale = SliderState();
+    private TestbedShaderHotReloadBridge m_shaderHotReloadBridge;
+    private f32 m_shaderHotReloadTimer = 0.0f;
+    private Vector<Name> m_reloadedShaderIds;
 }
 
 

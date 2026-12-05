@@ -1,0 +1,40 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<core/assets/override_binary_source.h>"), cpp_name("::NWB::Core::Assets::OverrideAssetBinarySource")]
+extern class OverrideAssetBinarySource : IAssetBinarySource{
+    OverrideAssetBinarySource(in auto arena, in IAssetBinarySource fallback);
+    void setOverride(in Name virtualPath, in Span<u8> bytes);
+    b8 clearOverride(in Name virtualPath);
+    void clearAll();
+    b8 hasOverride(in Name virtualPath)const;
+    usize overrideCount()const;
+};
+
+
+[cpp_header("<tests/unit/ecs_graphics/hot_reload_test_helpers.h>"), cpp_name("::NWB::Tests::EcsGraphics::TestFallbackBinarySource")]
+extern class TestFallbackBinarySource : IAssetBinarySource{
+    TestFallbackBinarySource(in auto arena);
+    void put(in Name virtualPath, in Span<u8> bytes);
+};
+
+[cpp_header("<tests/unit/ecs_graphics/hot_reload_test_helpers.h>"), cpp_name("::NWB::Tests::EcsGraphics::VisitAssetBinaryCopy")]
+extern b8 VisitAssetBinaryCopy(
+    in IAssetBinarySource source,
+    in auto arena,
+    in Name virtualPath,
+    mut AssetByteBuffer outBinary
+);
+
+[cpp_header("<tests/unit/ecs_graphics/hot_reload_test_helpers.h>"), cpp_name("::NWB::Tests::EcsGraphics::PipelineCacheTestContext")]
+extern class PipelineCacheTestContext : NoCopy{
+    PipelineCacheTestContext(in auto arena);
+    mut GraphicsRuntime graphics();
+    ComputePipelineHandle makeComputePipelineHandle();
+    GraphicsPipelineHandle makeGraphicsPipelineHandle();
+    MeshletPipelineHandle makeMeshletPipelineHandle();
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

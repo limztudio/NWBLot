@@ -13,6 +13,7 @@
 #include <X11/Xutil.h>
 
 #if defined(FOUNDATION_PLATFORM_LINUX)
+#include <poll.h>
 #include <sys/types.h>
 #include <unistd.h>
 #endif
@@ -439,8 +440,15 @@ b8 RunX11Frame(Frame& frame){
         if(frame.quitRequested())
             return true;
 
-        if(!windowState->windowVisible || !windowState->windowIsInFocus)
-            SleepMS(FrameDetail::s_InactivePollSleepMs);
+        if(!windowState->windowVisible || !windowState->windowIsInFocus){
+            ::Display* const display = static_cast<::Display*>(frameData.nativeDisplay());
+            if(XPending(display) == 0){
+                pollfd fd{};
+                fd.fd = ConnectionNumber(display);
+                fd.events = POLLIN;
+                poll(&fd, 1, FrameDetail::s_InactivePollSleepMs);
+            }
+        }
     }
 
     return false;

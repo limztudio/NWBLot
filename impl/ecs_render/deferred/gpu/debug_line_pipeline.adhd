@@ -26,9 +26,10 @@ class DeferredDebugLinePipeline{
     public NwbDeferredDebugLineVertexOutput vertex(
         [semantic("SV_VertexID")] in u32 vertexIndex,
         [row_major] in MatrixSingle viewProj,
-        in GpuRawBuffer vertices
+        in GpuRawBuffer vertices,
+        in u32 startVertex
     ){
-        const u32 baseByte = vertexIndex * 32u;
+        const u32 baseByte = (vertexIndex + startVertex) * 32u;
         const VectorSingle posPad = VectorSingle(AsFloat(vertices.loadU32x4Uniform(baseByte)));
         const f32x4 vertColor = AsFloat(vertices.loadU32x4Uniform(baseByte + 16u));
 

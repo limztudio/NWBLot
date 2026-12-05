@@ -551,7 +551,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
             case SlangBuiltinCallKind::Unsupported:{
                 if(const MStringView shaderFn = FindShaderBuiltinFunctionSlangName(callee); !shaderFn.empty()){
                     out.append(shaderFn.data(), shaderFn.size());
-                    if(shaderFn.starts_with("__adhd_tid") || shaderFn.starts_with("__adhd_gtid") || shaderFn.starts_with("__adhd_gid") || shaderFn == "__adhd_gidx")
+                    if(IsShaderBuiltinVarExpr(callee))
                         return;
                     out.push_back('(');
                     for(usize i = 0u; i < expr.arguments.size(); ++i){
@@ -615,6 +615,27 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
         }
         if(!SlangSemantics::MapBuiltinValueType(baseCallee).empty()){
             emitBuiltinConstructExpr(out, baseCallee, expr.arguments);
+            return;
+        }
+        const GpuHandleKind::Enum gpuHandleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseCallee);
+        if(gpuHandleKind != GpuHandleKind::None){
+            const TypeRef* elemType = (!expr.callTemplateArgs.empty() ? expr.callTemplateArgs[0].type : nullptr);
+            const ParamPassingMode::Enum mode =
+                BuiltinTypeSemantics::IsGpuWritableHandleKind(gpuHandleKind) ? ParamPassingMode::Mut : ParamPassingMode::In;
+            m_typeEmitter.emitGpuHandleType(out, gpuHandleKind, mode, elemType);
+            out.append(".__make(");
+            if(expr.arguments.empty()){
+                out.append(gpuHandleKind == GpuHandleKind::Span ? "0xFFFFFFFFu, 0u, 0u" : "0xFFFFFFFFu");
+            }
+            else{
+                for(usize i = 0u; i < expr.arguments.size(); ++i){
+                    if(i > 0u)
+                        out.append(", ");
+                    if(expr.arguments[i])
+                        emitExpr(out, *expr.arguments[i]);
+                }
+            }
+            out.push_back(')');
             return;
         }
         if(const ClassDecl* cls = symbols.findClass(baseCallee); cls && cls->isSlangExtern && !cls->slangExportName.empty()){
@@ -705,13 +726,74 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
         }
     }
 
+    const MethodDecl* targetMethod = nullptr;
+    if(!expr.isBuiltinCall){
+        if(expr.resolvedCallee){
+            targetMethod = expr.resolvedCallee;
+        }
+        else if(expr.lhs){
+            const usize argCount = expr.arguments.size();
+            if(expr.isUserCallableCall && expr.lhs->kind == ExprKind::Identifier){
+                targetMethod = symbols.findFreeFunction(expr.lhs->text, &argCount);
+                if(!targetMethod)
+                    targetMethod = symbols.findFreeFunction(expr.lhs->text);
+            }
+            else if(expr.lhs->kind == ExprKind::ThisMember && m_ownerClass){
+                targetMethod = symbols.findClassMethod(*m_ownerClass, expr.lhs->text, &argCount);
+                if(!targetMethod)
+                    targetMethod = symbols.findClassMethod(*m_ownerClass, expr.lhs->text);
+            }
+            else if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
+                const TypeRef* unwrapped = symbols.unwrapTypeAlias(expr.lhs->lhs->cachedTypeRef);
+                const MStringView recvBase = symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : expr.lhs->lhs->cachedTypeRef->name);
+                if(const ClassDecl* cls = symbols.findClass(recvBase)){
+                    targetMethod = symbols.findClassMethod(*cls, expr.lhs->text, &argCount);
+                    if(!targetMethod)
+                        targetMethod = symbols.findClassMethod(*cls, expr.lhs->text);
+                }
+            }
+            else if(expr.lhs->kind == ExprKind::ScopeAccess && expr.lhs->scopeChain.size() == 2u){
+                if(const ClassDecl* cls = symbols.findClass(symbols.resolveBaseTypeName(expr.lhs->scopeChain[0]))){
+                    targetMethod = symbols.findClassMethod(*cls, expr.lhs->scopeChain[1], &argCount);
+                    if(!targetMethod)
+                        targetMethod = symbols.findClassMethod(*cls, expr.lhs->scopeChain[1]);
+                }
+            }
+        }
+    }
+
+    const u8 semMask = (targetMethod && !targetMethod->isConstructor && !targetMethod->isSlangExtern && !SymbolTable::IsShaderEntrypoint(*targetMethod))
+        ? targetMethod->deducedKernelSemanticMask
+        : KernelSemanticBit::None;
+
     if(expr.lhs)
         emitExpr(out, *expr.lhs);
     m_typeEmitter.emitTypeArgList(out, expr.callTemplateArgs);
     out.push_back('(');
+    b8 needArgComma = false;
+    if((semMask & KernelSemanticBit::DispatchThreadId) != 0u){
+        out.append("__adhd_tid");
+        needArgComma = true;
+    }
+    if((semMask & KernelSemanticBit::GroupThreadId) != 0u){
+        if(needArgComma) out.append(", ");
+        out.append("__adhd_gtid");
+        needArgComma = true;
+    }
+    if((semMask & KernelSemanticBit::GroupId) != 0u){
+        if(needArgComma) out.append(", ");
+        out.append("__adhd_gid");
+        needArgComma = true;
+    }
+    if((semMask & KernelSemanticBit::GroupIndex) != 0u){
+        if(needArgComma) out.append(", ");
+        out.append("__adhd_gidx");
+        needArgComma = true;
+    }
     for(usize i = 0u; i < expr.arguments.size(); ++i){
-        if(i > 0u)
+        if(needArgComma)
             out.append(", ");
+        needArgComma = true;
         if(expr.arguments[i])
             emitExpr(out, *expr.arguments[i]);
     }

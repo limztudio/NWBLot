@@ -23,8 +23,8 @@ const f16 s_RefractionOpaqueCoverageMin = 0.999h;
 
 
 VectorHalf NwbRefractionHardwareShadeSurfaceHit(
-    in u32 shadingSlot,
-    in u32 lightListSlot,
+    in GpuConstant<NwbSceneShadingBuffer> shading,
+    in GpuBuffer<NwbSceneLight> lightList,
     in NwbMeshSurface surface,
     in VectorSingle position,
     in VectorSingle direction
@@ -36,12 +36,11 @@ VectorHalf NwbRefractionHardwareShadeSurfaceHit(
     if(Dot(surfaceNormal.xyz, dir3.xyz) > 0.0f)
         normal = VectorSingle((-surfaceNormal).xyz, 0.0f);
     VectorHalf radiance = VectorHalf(0.0h);
-    const u32 lightCount = Min(NwbSceneLightCount(shadingSlot), s_ShaderMaxSceneLights);
-    const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbHeapSceneLights(lightListSlot);
+    const u32 lightCount = Min(NwbSceneLightCount(shading), s_ShaderMaxSceneLights);
     for(u32 lightIndex = 0u; lightIndex < lightCount; ++lightIndex){
         VectorSingle lightVector = VectorSingle(0.0f);
         VectorHalf lightRadiance = VectorHalf(0.0h);
-        NwbSceneResolveLight(lights[lightIndex], position, lightVector, lightRadiance);
+        NwbSceneResolveLight(lightList[lightIndex], position, lightVector, lightRadiance);
         const f32 nDotL = Max(Dot(normal.xyz, lightVector.xyz), 0.0f);
         radiance = radiance + lightRadiance * cast<f16>(nDotL);
     }
@@ -60,12 +59,12 @@ b8 NwbRefractionHardwareCachedHit(
     f32 projectedDepth = 1.0f;
     if(!NwbRefractionProject(push, position, pixel, projectedDepth))
         return false;
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbRefractionResources(push);
+    const DeferredBindlessResourceSlots resources = NwbRefractionResources(push);
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-    const f32 opaqueDepth = NwbHeapSampledImage2D(resources.gbufferSlots.w).Load(texel).x;
+    const f32 opaqueDepth = resources.gbufferDepth.loadUniform(texel).x;
     if(opaqueDepth >= 1.0f || Abs(projectedDepth - opaqueDepth) > s_RefractionCachedHitDepthTolerance)
         return false;
-    const VectorSingle opaqueWorldSample = VectorSingle(NwbHeapSampledImage2D(resources.gbufferSlots.z).Load(texel));
+    const VectorSingle opaqueWorldSample = VectorSingle(resources.gbufferWorldPosition.loadUniform(texel));
     const VectorSingle opaqueWorld = VectorSingle(opaqueWorldSample.xyz, 0.0f);
     const VectorSingle cameraPosition = VectorSingle(NwbRefractionViewBuffer(push).cameraPosition);
     const VectorSingle pos3 = VectorSingle(position.xyz, 0.0f);
@@ -93,9 +92,9 @@ b8 NwbRefractionHardwareTrace(
     in VectorHalf attenuation,
     mut VectorHalf outRadiance
 ){
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbRefractionResources(push);
-    const u32 shadingSlot = resources.avboitSlots.z;
-    const u32 lightListSlot = resources.avboitSlots.w;
+    const DeferredBindlessResourceSlots resources = NwbRefractionResources(push);
+    const GpuConstant<NwbSceneShadingBuffer> shading = resources.sceneShading;
+    const GpuBuffer<NwbSceneLight> lightList = resources.lightList;
     const VectorSingle outgoingDir3 = VectorSingle(outgoingDirection.xyz, 0.0f);
     VectorSingle origin = VectorSingle(exitPosition.xyz, 0.0f) + outgoingDir3 * entry.bias;
     VectorHalf accumulated = VectorHalf(0.0h);
@@ -208,7 +207,7 @@ b8 NwbRefractionHardwareTrace(
                     NwbRefractionCount(s_ShaderRefractionCounterBackgroundLayerCapPixels);
             }
         }
-        const VectorHalf shadedRadiance = NwbRefractionHardwareShadeSurfaceHit(shadingSlot, lightListSlot, backgroundSurface, backgroundPosition, outgoingDir3);
+        const VectorHalf shadedRadiance = NwbRefractionHardwareShadeSurfaceHit(shading, lightList, backgroundSurface, backgroundPosition, outgoingDir3);
         if(opaqueHit){
             const VectorHalf combined = (accumulated + shadedRadiance * transmittance) * attenuation;
             outRadiance = VectorHalf(combined.x, combined.y, combined.z, 1.0h);

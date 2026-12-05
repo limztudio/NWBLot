@@ -20,19 +20,19 @@ ConstantBuffer<SurfelHeapPushConstants> g_NwbSurfelHeapPushConstants;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> NwbGiBindlessResources(){
-    return NwbHeapDeferredBindlessResources(g_NwbSurfelHeapPushConstants.deferredResourcesHeapSlot);
+DeferredBindlessResourceSlots NwbGiBindlessResources(){
+    return NwbLoadDeferredBindlessResources(g_NwbSurfelHeapPushConstants.deferredResourcesHeapSlot);
 }
 
-u32 NwbGiSceneShadingHeapSlot(){
-    return NwbGiBindlessResources().avboitSlots.z;
+GpuConstant<NwbSceneShadingBuffer> NwbGiSceneShading(){
+    return NwbGiBindlessResources().sceneShading;
 }
 
-u32 NwbGiSceneLightListHeapSlot(){
-    return NwbGiBindlessResources().avboitSlots.w;
+GpuBuffer<NwbSceneLight> NwbGiSceneLightList(){
+    return NwbGiBindlessResources().lightList;
 }
 
-ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> NwbGiMaterialContextSlots(){
+RayTraceMaterialContextSlots NwbGiMaterialContextSlots(){
     return NwbHeapMaterialContextSlots(g_NwbSurfelHeapPushConstants.materialContextSlotsHeapSlot);
 }
 

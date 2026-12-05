@@ -62,7 +62,7 @@ class LightSpaceCsgState{
 u64 BuildLightSpaceCsgCaptureIdentityWithMaterialHash(
     in LightSpaceCsgState state,
     in Span<NwbRtInstanceMaterial> materials,
-    in Span<InstanceGpuData> instances,
+    in Span<NwbMeshInstanceData> instances,
     in usize materialByteCount,
     in u64 materialTypedHash,
     in Span<TextureHandle> textures

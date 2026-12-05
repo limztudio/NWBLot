@@ -10,7 +10,7 @@ const f32 s_SafeFrameNormalizeMinLengthSquared = 0.00000001f;
 const f32 s_RayTriangleDeterminantEpsilon = 1.0e-12f;
 const f32 s_FrameFallbackAxisZMax = 0.999f;
 const f32 s_TangentHandednessEpsilon = 0.000001f;
-const f32 s_TwoPi = 6.283185307179586f;
+const f32 s_ShaderTwoPi = 6.283185307179586f;
 const f32 s_FloatEpsilon = 1.1920928955078125e-7f;
 const f32 s_FloatMinNormal = 1.1754943508222875e-38f;
 const u32 s_FloatMinNormalBits = 0x00800000u;
@@ -24,6 +24,10 @@ const u32 s_FloatMagnitudeBitsMask = 0x7fffffffu;
 const u32 s_HalfBitsMask = 0xffffu;
 const u32 s_HalfBitCount = 16u;
 const f32 s_AbsorptionSurvivalMin = 1.0e-4f;
+const u32 s_ClzBitCount = 32u;
+const u32 s_ClzHighestBit = 31u;
+const f32 s_MortonAxisCellCount = 1024.0f;
+const f32 s_MortonAxisCellMax = 1023.0f;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -39,6 +43,45 @@ u32 NwbPackHalf2x16(in f32x2u value){
 
 f32x2u NwbUnpackHalf2x16(in u32 value){
     return f32x2u(F16ToF32(value & s_HalfBitsMask), F16ToF32((value >> s_HalfBitCount) & s_HalfBitsMask));
+}
+
+u32x2u NwbPackHalf4(in VectorSingle value){
+    return u32x2u(
+        NwbPackHalf2x16(f32x2u(value.x, value.y)),
+        NwbPackHalf2x16(f32x2u(value.z, value.w))
+    );
+}
+
+VectorSingle NwbUnpackHalf4(in u32x2u packed){
+    return VectorSingle(NwbUnpackHalf2x16(packed.x), NwbUnpackHalf2x16(packed.y));
+}
+
+u32 NwbClz32(in u32 value){
+    if(value == 0u)
+        return s_ClzBitCount;
+    return s_ClzHighestBit - FloorLog2(value);
+}
+
+u32 NwbExpandBits10(in u32 value){
+    u32 expanded = value;
+    expanded = (expanded * 0x00010001u) & 0xFF0000FFu;
+    expanded = (expanded * 0x00000101u) & 0x0F00F00Fu;
+    expanded = (expanded * 0x00000011u) & 0xC30C30C3u;
+    expanded = (expanded * 0x00000005u) & 0x49249249u;
+    return expanded;
+}
+
+u32 NwbMorton3D(in VectorSingle normalizedPosition){
+    const VectorSingle clamped = Clamp(VectorSingle(normalizedPosition.xyz, 0.0f), VectorSingle(0.0f), VectorSingle(1.0f));
+    const VectorSingle scaled = Clamp(
+        clamped * s_MortonAxisCellCount,
+        VectorSingle(0.0f),
+        VectorSingle(s_MortonAxisCellMax, s_MortonAxisCellMax, s_MortonAxisCellMax, 0.0f)
+    );
+    const u32 x = NwbExpandBits10(cast<u32>(scaled.x));
+    const u32 y = NwbExpandBits10(cast<u32>(scaled.y));
+    const u32 z = NwbExpandBits10(cast<u32>(scaled.z));
+    return (x << 2u) | (y << 1u) | z;
 }
 
 b8 NwbFiniteFloat(in f32 value){
@@ -68,6 +111,16 @@ VectorSingle NwbSafeNormalize(in VectorSingle value, in VectorSingle fallback){
 
 VectorSingle NwbSafeFrameNormalize(in VectorSingle value, in VectorSingle fallback){
     return NwbSafeNormalizeMinLengthSquared(value, fallback, s_SafeFrameNormalizeMinLengthSquared);
+}
+
+VectorSingle NwbTransformNormalTransposeRows(in VectorSingle r0, in VectorSingle r1, in VectorSingle r2, in VectorSingle normal){
+    const VectorSingle n3 = VectorSingle(normal.xyz, 0.0f);
+    return VectorSingle(
+        Dot(VectorSingle(r0.x, r1.x, r2.x, 0.0f).xyz, n3.xyz),
+        Dot(VectorSingle(r0.y, r1.y, r2.y, 0.0f).xyz, n3.xyz),
+        Dot(VectorSingle(r0.z, r1.z, r2.z, 0.0f).xyz, n3.xyz),
+        0.0f
+    );
 }
 
 class NwbRayTriangleHit{
@@ -230,6 +283,25 @@ VectorSingle NwbRotateVectorByQuaternion(in VectorSingle value, in VectorSingle 
     const VectorSingle r3 = VectorSingle(rotation.xyz, 0.0f);
     const VectorSingle twiceCross = 2.0f * Cross(r3.xyz, v3.xyz);
     return VectorSingle((v3 + rotation.w * twiceCross + Cross(r3.xyz, twiceCross)).xyz, 0.0f);
+}
+
+b8 NwbNormalizeDualQuaternion(mut VectorSingle real, mut VectorSingle dual, in f32 minLengthSquared){
+    const f32 lengthSquared = Dot(real, real);
+    if(!IsFinite(lengthSquared) || lengthSquared <= minLengthSquared)
+        return false;
+
+    const f32 invLength = Rsqrt(lengthSquared);
+    real = real * invLength;
+    dual = dual * invLength;
+    dual = dual - real * Dot(real, dual);
+    return IsFinite(real) && IsFinite(dual);
+}
+
+VectorSingle NwbTransformDualQuaternionPosition(in VectorSingle real, in VectorSingle dual, in VectorSingle position){
+    const VectorSingle rotatedPosition = NwbRotateVectorByQuaternion(position, real);
+    const VectorSingle conjReal = VectorSingle(-real.x, -real.y, -real.z, real.w);
+    const VectorSingle translation = 2.0f * NwbQuaternionMultiply(dual, conjReal);
+    return VectorSingle((rotatedPosition + translation).xyz, 0.0f);
 }
 
 

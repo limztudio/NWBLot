@@ -126,10 +126,11 @@ b8 GpuPipelineMatches(in GpuTaskGraphDeclarationReadView declarations, in GpuGra
 b8 AllGpuRasterPipelinesMatch(
     in GpuTaskGraphDeclarationReadView declarations,
     in Array<GpuGraphPipelineId, s_PaintBlendModeCount> ids,
-    in Array<GraphicsPipelineHandle, s_PaintBlendModeCount> expected
+    in GpuSharedResources resources
 ){
     for(usize i = 0u; i < s_PaintBlendModeCount; ++i){
-        if(!ids[i].valid() || !GpuPipelineMatches(declarations, ids[i], expected[i]))
+        const Optional<GraphicsPipelineHandle> expected = resources.findPaintPipeline(cast<PaintBlendMode>(i));
+        if(!ids[i].valid() || !expected.has_value() || !GpuPipelineMatches(declarations, ids[i], expected.value()))
             return false;
     }
     return true;
@@ -193,7 +194,7 @@ b8 RecordRasterCommandIr(
     if(context.hasCommandIrCapture())
         return false;
     in GpuFrame frame = payload.frame;
-    if(!AllGpuRasterPipelinesMatch(context.declarations, payload.pipelines, frame.deref().m_resources.deref().m_pipelines))
+    if(!AllGpuRasterPipelinesMatch(context.declarations, payload.pipelines, frame.deref().m_resources.deref()))
         return false;
     if(frame.deref().m_snapshot.vertices().empty())
         return frame.deref().m_snapshot.commands().empty() && !commands.commandRecordingFailed();
@@ -223,7 +224,7 @@ b8 RecordRasterCommandIr(
         return false;
     in TextureDesc target = targetColor.deref().getDescription();
     const GpuRasterGeometry geometry(frame.deref().m_snapshot.displayMetrics(), target.width, target.height);
-    const auto initialPush = TryInitializeGpuPaintParams(geometry, frame.deref().m_resources.deref().m_samplerDescriptor.slot());
+    const auto initialPush = TryInitializeGpuPaintParams(geometry, frame.deref().m_resources.deref().m_sampler.slot());
     if(!initialPush.has_value())
         return false;
     GpuPaintParams push = initialPush.value();
@@ -259,8 +260,11 @@ b8 RecordRasterCommandIr(
         const b8 pipelineChanged = !hasRasterState || draw.blendMode != boundBlendMode;
         if(pipelineChanged || !SameGpuScissorRect(scissor, boundScissor)){
             const usize modeIdx = cast<usize>(draw.blendMode);
+            const Optional<GraphicsPipelineHandle> pipelineOpt = frame.deref().m_resources.deref().findPaintPipeline(draw.blendMode);
+            if(!pipelineOpt.has_value())
+                return false;
             rasterState.pipeline = payload.pipelines[modeIdx];
-            rasterState.pipelineOwner = frame.deref().m_resources.deref().m_pipelines[modeIdx];
+            rasterState.pipelineOwner = pipelineOpt.value();
             rasterState.scissor = scissor;
             if(!capture.captureSetGraphicsState(context.task, context.packet, context.queue, rasterState))
                 return false;
@@ -326,7 +330,7 @@ b8 RecordOutputCommandIr(in GpuOutputTask payload, in GpuTaskRecordContext conte
     const Viewport viewport(0.0f, cast<f32>(target.width), 0.0f, cast<f32>(target.height), 0.0f, 1.0f);
     if(!CaptureOutputState(payload, context, descriptorOwner.value(), viewport, heap, capture))
         return false;
-    const auto push = GpuPackParams(UiOutputPipeline, GpuTexture2D<f32x4>(frame.deref().m_target.deref().m_sampledImage.slot()), GpuSampler(frame.deref().m_resources.deref().m_samplerDescriptor.slot()), payload.presentationMode);
+    const auto push = GpuPackParams(UiOutputPipeline, frame.deref().m_target.deref().m_color.handle(), frame.deref().m_resources.deref().m_sampler.handle(), payload.presentationMode);
     if(!capture.capturePushValue(context.task, context.packet, context.queue, push))
         return false;
     DrawArguments draw;
@@ -357,13 +361,13 @@ b8 ResolvePaintParams(
     else if(draw.material == PaintMaterial::Glyph || draw.material == PaintMaterial::ColorGlyph){
         if(draw.glyphPageIndex >= frame.m_glyphPages.size())
             return false;
-        textureSlot = frame.m_glyphPages[draw.glyphPageIndex].deref().m_sampledImage.slot();
+        textureSlot = frame.m_glyphPages[draw.glyphPageIndex].deref().m_texture.slot();
     }
     else if(draw.material == PaintMaterial::SdfGlyph){
         if(draw.sdfPageIndex >= frame.m_sdfPages.size())
             return false;
         in auto page = frame.m_sdfPages[draw.sdfPageIndex];
-        textureSlot = page.deref().m_sampledImage.slot();
+        textureSlot = page.deref().m_texture.slot();
         sdfSpreadPixels = page.deref().m_page.deref().binding().spreadPixels;
     }
     else if(draw.material == PaintMaterial::Image){
@@ -403,17 +407,17 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
     if(payload.targetKind == 1u){
         if(!frame.deref().m_scratchA.valid())
             return false;
-        targetColor = frame.deref().m_scratchA.deref().m_color;
+        targetColor = frame.deref().m_scratchA.deref().m_color.texture;
         targetFramebuffer = frame.deref().m_scratchA.deref().m_framebuffer;
     }
     else if(payload.targetKind == 2u){
         if(!frame.deref().m_scratchB.valid())
             return false;
-        targetColor = frame.deref().m_scratchB.deref().m_color;
+        targetColor = frame.deref().m_scratchB.deref().m_color.texture;
         targetFramebuffer = frame.deref().m_scratchB.deref().m_framebuffer;
     }
     else{
-        targetColor = frame.deref().m_target.deref().m_color;
+        targetColor = frame.deref().m_target.deref().m_color.texture;
         targetFramebuffer = frame.deref().m_target.deref().m_framebuffer;
     }
 
@@ -423,15 +427,15 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
     )
         return false;
     if(payload.effectBuffer.valid()){
-        if(!frame.deref().m_effectBuffer.valid() || !GpuBufferMatches(context.declarations, payload.effectBuffer, frame.deref().m_effectBuffer.deref().m_buffer))
+        if(!frame.deref().m_effectBuffer.valid() || !GpuBufferMatches(context.declarations, payload.effectBuffer, frame.deref().m_effectBuffer.deref().m_buffer.buffer))
             return false;
     }
     if(payload.sampledScratch.valid()){
         TextureHandle scratchTex;
-        if(frame.deref().m_scratchA.valid() && frame.deref().m_scratchA.deref().m_sampledImage.slot() == payload.sampledScratchSlot)
-            scratchTex = frame.deref().m_scratchA.deref().m_color;
-        else if(frame.deref().m_scratchB.valid() && frame.deref().m_scratchB.deref().m_sampledImage.slot() == payload.sampledScratchSlot)
-            scratchTex = frame.deref().m_scratchB.deref().m_color;
+        if(frame.deref().m_scratchA.valid() && frame.deref().m_scratchA.deref().m_color.slot() == payload.sampledScratchSlot)
+            scratchTex = frame.deref().m_scratchA.deref().m_color.texture;
+        else if(frame.deref().m_scratchB.valid() && frame.deref().m_scratchB.deref().m_color.slot() == payload.sampledScratchSlot)
+            scratchTex = frame.deref().m_scratchB.deref().m_color.texture;
         if(!scratchTex.valid() || !GpuTextureMatches(context.declarations, payload.sampledScratch, scratchTex))
             return false;
     }
@@ -445,11 +449,11 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
     ))
         return false;
     for(usize index = 0u; index < payload.glyphPages.size(); ++index){
-        if(!GpuTextureMatches(context.declarations, payload.glyphPages[index], frame.deref().m_glyphPages[index].deref().m_texture))
+        if(!GpuTextureMatches(context.declarations, payload.glyphPages[index], frame.deref().m_glyphPages[index].deref().m_texture.texture))
             return false;
     }
     for(usize index = 0u; index < payload.sdfPages.size(); ++index){
-        if(!GpuTextureMatches(context.declarations, payload.sdfPages[index], frame.deref().m_sdfPages[index].deref().m_texture))
+        if(!GpuTextureMatches(context.declarations, payload.sdfPages[index], frame.deref().m_sdfPages[index].deref().m_texture.texture))
             return false;
     }
     for(usize index = 0u; index < payload.textureImages.size(); ++index){
@@ -459,7 +463,7 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
 
     u32 effectBufferSlot = s_ShaderUiInvalidHeapSlot;
     if(frame.deref().m_effectBuffer.valid())
-        effectBufferSlot = frame.deref().m_effectBuffer.deref().m_descriptor.slot();
+        effectBufferSlot = frame.deref().m_effectBuffer.deref().m_buffer.slot();
 
     if(frame.deref().m_recordingMode == GpuCommandRecordingMode::CommandIrReplay)
         return RecordRasterCommandIr(payload, context, targetColor, targetFramebuffer, effectBufferSlot, commands);
@@ -471,29 +475,27 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
         || !GpuBufferMatches(context.declarations, payload.indices, frame.deref().m_indices)
     )
         return false;
+    mut GpuSharedResources resources = frame.deref().m_resources.deref();
     in TextureDesc target = targetColor.deref().getDescription();
     const GpuRasterGeometry geometry(frame.deref().m_snapshot.displayMetrics(), target.width, target.height);
-    const auto initialPush = TryInitializeGpuPaintParams(geometry, frame.deref().m_resources.deref().m_samplerDescriptor.slot());
+    const auto initialPush = TryInitializeGpuPaintParams(geometry, resources.m_sampler.slot());
     if(!initialPush.has_value())
         return false;
     GpuPaintParams push = initialPush.value();
-    mut GpuDescriptorHeap heap = frame.deref().m_resources.deref().graphics().getDevice().getDescriptorHeap();
     const Viewport viewport(0.0f, cast<f32>(target.width), 0.0f, cast<f32>(target.height), 0.0f, 1.0f);
+    ViewportState view;
+    view.addViewport(viewport);
     VertexBufferBinding vertices;
     vertices.setBuffer(frame.deref().m_vertices.deref()).setSlot(s_ShaderUiVertexBufferIndex);
     IndexBufferBinding indices;
     indices.setBuffer(frame.deref().m_indices.deref()).setFormat(Format::R32_UINT);
-    GraphicsState state;
-    state
-        .setFramebuffer(targetFramebuffer.deref())
-        .addVertexBuffer(vertices)
-        .setIndexBuffer(indices)
-    ;
+    GpuGraphicsCommandContext ctx(resources.graphics(), resources.m_pipelineCache, commands);
+    ctx.setFramebuffer(targetFramebuffer);
+    ctx.setViewport(view);
+    ctx.addVertexBuffer(vertices);
+    ctx.setIndexBuffer(indices);
     GpuScissorRect boundScissor = GpuScissorRect();
-    PaintBlendMode boundBlendMode = PaintBlendMode::Normal;
-    GpuPaintParams boundPush;
-    b8 hasPush = false;
-    b8 heapBound = false;
+    b8 hasDraw = false;
     const usize commandCount = ResolveGpuPassDrawCommandCount(payload, frame.deref().m_snapshot);
     for(usize cmdIdx = 0u; cmdIdx < commandCount; ++cmdIdx){
         in DrawCommand draw = BorrowGpuPassDrawCommand(payload, frame.deref().m_snapshot, cmdIdx);
@@ -503,75 +505,71 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
         if(!resolvedScissor.has_value() || draw.indexCount == 0u)
             continue;
         in GpuScissorRect scissor = resolvedScissor.value();
-        if(!heapBound || draw.blendMode != boundBlendMode){
-            in GraphicsPipelineHandle pipelineHandle = frame.deref().m_resources.deref().pipeline(draw.blendMode);
-            ViewportState view;
-            view.addViewport(viewport).addScissorRect(scissor);
-            state.setPipeline(pipelineHandle.deref()).setViewport(view);
-            commands.setGraphicsState(state);
-            heap.bindGraphics(commands, pipelineHandle.deref());
-            heapBound = true;
-            boundBlendMode = draw.blendMode;
-            boundScissor = scissor;
-            hasPush = false;
-        }
-        else if(!SameGpuScissorRect(scissor, boundScissor)){
-            commands.setScissorRect(scissor);
+        ctx.setStateKey(cast<u64>(draw.blendMode));
+        if(!hasDraw || !SameGpuScissorRect(scissor, boundScissor)){
+            ctx.setScissorRect(scissor);
             boundScissor = scissor;
         }
         if(!ResolvePaintParams(frame.deref(), draw, effectBufferSlot, payload.sampledScratchSlot, push))
             return false;
-        if(!hasPush || !SameGpuPaintParams(push, boundPush)){
-            commands.setPushConstants(GpuPackParams(
-                UiPaintPipeline,
-                push.scale,
-                push.translate,
-                GpuTexture2D<f32x4>(push.textureSlot),
-                GpuSampler(push.samplerSlot),
-                push.material,
-                push.sdfChannel,
-                push.sdfSpreadPixels,
-                GpuRawBuffer(push.effectBufferSlot),
-                push.effectOffset,
-                push.clipMaskOffset
-            ));
-            boundPush = push;
-            hasPush = true;
-        }
-        DrawArguments arguments;
-        arguments.setVertexCount(draw.indexCount).setStartIndexLocation(draw.firstIndex);
-        commands.drawIndexed(arguments);
+        GpuDrawIndexed(
+            ctx,
+            UiPaintPipeline,
+            draw.indexCount,
+            1u,
+            draw.firstIndex,
+            0,
+            push.scale,
+            push.translate,
+            GpuTexture2D<f32x4>(push.textureSlot),
+            GpuSampler(push.samplerSlot),
+            push.material,
+            push.sdfChannel,
+            push.sdfSpreadPixels,
+            GpuRawBuffer(push.effectBufferSlot),
+            push.effectOffset,
+            push.clipMaskOffset
+        );
+        if(!ctx.lastBindSucceeded())
+            return false;
+        hasDraw = true;
     }
-    if(heapBound)
-        commands.endRenderPass();
-    return true;
+    if(hasDraw)
+        ctx.endRenderPass();
+    return !ctx.hasCommandRecordingFailed();
 }
 
 b8 RecordGpuOutput(in GpuOutputTask payload, mut CommandList commands, in GpuTaskRecordContext context){
     in GpuFrame frame = payload.frame;
     if(
-        !frame.valid() || !payload.pipeline.valid() || !payload.acquired.valid()
+        !frame.valid() || !frame.deref().m_resources.valid() || !payload.pipeline.valid() || !payload.acquired.valid()
         || !GpuTextureMatches(context.declarations, payload.backBuffer, payload.acquired.backBuffer.texture)
-        || !GpuTextureMatches(context.declarations, payload.color, frame.deref().m_target.deref().m_color)
+        || !GpuTextureMatches(context.declarations, payload.color, frame.deref().m_target.deref().m_color.texture)
     )
         return false;
     if(frame.deref().m_recordingMode == GpuCommandRecordingMode::CommandIrReplay)
         return RecordOutputCommandIr(payload, context, commands);
+    mut GpuSharedResources resources = frame.deref().m_resources.deref();
     in TextureDesc target = payload.acquired.backBuffer.texture.deref().getDescription();
     ViewportState viewport;
     viewport.addViewport(Viewport(0.0f, cast<f32>(target.width), 0.0f, cast<f32>(target.height), 0.0f, 1.0f));
-    GraphicsState state;
-    state.setPipeline(payload.pipeline.deref()).setFramebuffer(payload.acquired.framebuffer.deref()).setViewport(viewport);
-    commands.setGraphicsState(state);
-    mut GpuDescriptorHeap heap = frame.deref().m_resources.deref().graphics().getDevice().getDescriptorHeap();
-    heap.bindGraphics(commands, payload.pipeline.deref());
-    const auto push = GpuPackParams(UiOutputPipeline, GpuTexture2D<f32x4>(frame.deref().m_target.deref().m_sampledImage.slot()), GpuSampler(frame.deref().m_resources.deref().m_samplerDescriptor.slot()), payload.presentationMode);
-    commands.setPushConstants(push);
-    DrawArguments draw;
-    draw.setVertexCount(s_GpuFullscreenTriangleVertexCount);
-    commands.draw(draw);
-    commands.endRenderPass();
-    return true;
+    GpuGraphicsCommandContext ctx(resources.graphics(), resources.m_pipelineCache, commands);
+    ctx.setFramebuffer(payload.acquired.framebuffer);
+    ctx.setViewport(viewport);
+    ctx.setStateKey(PackUiOutputFramebufferKey(payload.acquired.framebuffer.deref().getFramebufferInfo()));
+    GpuDraw(
+        ctx,
+        UiOutputPipeline,
+        s_GpuFullscreenTriangleVertexCount,
+        1u,
+        frame.deref().m_target.deref().m_color.handle(),
+        resources.m_sampler.handle(),
+        payload.presentationMode
+    );
+    if(!ctx.lastBindSucceeded())
+        return false;
+    ctx.endRenderPass();
+    return !ctx.hasCommandRecordingFailed();
 }
 
 

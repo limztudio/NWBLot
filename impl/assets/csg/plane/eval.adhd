@@ -9,7 +9,7 @@ f32 NwbCsgPlaneDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter){
 
 VectorSingle NwbCsgPlaneNormal(in NwbCsgCutter cutter){
     const VectorSingle param0 = cutter.parameter0;
-    return NwbCsgNormalizeOr(VectorSingle(param0.xyz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    return NwbSafeFrameNormalize(VectorSingle(param0.xyz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
 }
 
 NwbCsgSample NwbEvalCsgPlaneShape(in VectorSingle shapePosition, in NwbCsgCutter cutter){

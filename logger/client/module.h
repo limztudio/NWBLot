@@ -85,6 +85,13 @@ public:
 protected:
     b8 internalInit(AStringView url);
     b8 internalUpdate();
+    void wakeWorker()noexcept{
+        {
+            UniqueLock<Futex> retryLock(m_retryMutex);
+            m_retryCv.notify_all();
+        }
+        UpdateBaseType::internalDestroy();
+    }
     [[nodiscard]] b8 workerCanExit()const noexcept{
         return !m_hasPendingPayload && !m_messageCount.load(MemoryOrder::acquire) && !m_telemetryCount.load(MemoryOrder::acquire);
     }
@@ -113,6 +120,8 @@ private:
     Atomic<usize> m_messageCount;
     Atomic<usize> m_telemetryCount;
     ParallelQueue<LogBytes, LogArena> m_telemetryQueue;
+    Futex m_retryMutex;
+    ConditionVariableAny m_retryCv;
 };
 
 

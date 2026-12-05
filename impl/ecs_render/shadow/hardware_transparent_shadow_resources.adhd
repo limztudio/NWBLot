@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
-#include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/shader/shader_system.adhd>
 #include <impl/ecs_render/shadow/hardware_transparent_shadow_state.adhd>
 
@@ -14,22 +14,26 @@
 class HardwareTransparentShadowResources : NoCopy{
     private mut GraphicsRuntime m_graphics;
     private mut RendererShaderSystem m_shaderSystem;
+    private mut GpuKernelPipelineCache m_kernelPipelineCache;
     private mut HardwareTransparentShadowState m_state;
 
-    public HardwareTransparentShadowResources(mut GraphicsRuntime graphics, mut RendererShaderSystem shaderSystem, mut HardwareTransparentShadowState state){
+    public HardwareTransparentShadowResources(
+        mut GraphicsRuntime graphics,
+        mut RendererShaderSystem shaderSystem,
+        mut GpuKernelPipelineCache kernelPipelineCache,
+        mut HardwareTransparentShadowState state
+    ){
         this.m_graphics = graphics;
         this.m_shaderSystem = shaderSystem;
+        this.m_kernelPipelineCache = kernelPipelineCache;
         this.m_state = state;
     }
 
     public b8 prepareHardwareTransparentShadowResources(mut DeferredFrameTargets targets);
 
     public void releaseHardwareTransparentShadowResources(){
-        mut Device device = this.m_graphics.getDevice();
-        mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-        RetireDescriptor(heap, this.m_state.m_crossingsHeapHandle);
-        RetireDescriptor(heap, this.m_state.m_overflowListHeapHandle);
-        RetireDescriptor(heap, this.m_state.m_overflowArgsHeapHandle);
+        mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
+        this.m_state.m_descriptors.releaseAll(heap);
         this.m_state = HardwareTransparentShadowState();
     }
 }

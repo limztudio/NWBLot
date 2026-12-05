@@ -16,7 +16,7 @@ const usize s_MaterialInstanceParameterBinaryBytes = 216u;
 const usize s_SkeletonComponentHeaderBinaryBytes = 8u;
 const usize s_SkeletonPoseJointBinaryStrideBytes = 52u;
 const usize s_SkinnedMeshBindingComponentPayloadBinaryBytes = 128u;
-const usize s_CsgReceiverComponentPayloadBinaryBytes = 72u;
+const usize s_CsgMeshReceiverPayloadBinaryBytes = 72u;
 const usize s_CsgCutterComponentHeaderBinaryBytes = 240u;
 
 static_assert(size_of<SingleAssetRefComponentPayloadBinary>() == s_SingleAssetRefComponentPayloadBinaryBytes, "SingleAssetRefComponentPayloadBinary size mismatch");
@@ -27,7 +27,7 @@ static_assert(size_of<SkeletonComponentHeaderBinary>() == s_SkeletonComponentHea
 static_assert(size_of<SkeletonJointMatrix>() == s_SkeletonJointMatrixBinaryBytes, "SkeletonJointMatrix size mismatch");
 static_assert(size_of<u32>() + size_of<SkeletonJointMatrix>() == s_SkeletonPoseJointBinaryStrideBytes, "SkeletonPose joint stride size mismatch");
 static_assert(size_of<SkinnedMeshBindingComponentPayloadBinary>() == s_SkinnedMeshBindingComponentPayloadBinaryBytes, "SkinnedMeshBindingComponentPayloadBinary size mismatch");
-static_assert(size_of<CsgReceiverComponentPayloadBinary>() == s_CsgReceiverComponentPayloadBinaryBytes, "CsgReceiverComponentPayloadBinary size mismatch");
+static_assert(size_of<CsgMeshReceiverPayloadBinary>() == s_CsgMeshReceiverPayloadBinaryBytes, "CsgMeshReceiverPayloadBinary size mismatch");
 static_assert(size_of<CsgCutterComponentHeaderBinary>() == s_CsgCutterComponentHeaderBinaryBytes, "CsgCutterComponentHeaderBinary size mismatch");
 static_assert(offset_of<CsgCutterComponentHeaderBinary>(worldToShape) == 128u && offset_of<CsgCutterComponentHeaderBinary>(reserved1) == 232u, "CsgCutterComponentHeaderBinary layout mismatch");
 
@@ -530,18 +530,18 @@ class GraphicsComponentBinaryCodec{
         return outComponent;
     }
 
-    public b8 appendCsgReceiver(in CsgReceiverComponent component, mut Vector<u8> outBinary)const{
-        CsgReceiverComponentPayloadBinary binaryPayload;
-        binaryPayload.receiverGroupHash = component.receiverGroup.hash();
-        if(component.enabled)
+    public b8 appendCsgReceiver(in CsgReceiverSettings settings, mut Vector<u8> outBinary)const{
+        CsgMeshReceiverPayloadBinary binaryPayload;
+        binaryPayload.receiverGroupHash = settings.receiverGroup.hash();
+        if(settings.enabled)
             binaryPayload.enabled = 1u;
         else
             binaryPayload.enabled = 0u;
-        if(component.affectOpaquePass)
+        if(settings.affectOpaquePass)
             binaryPayload.affectOpaquePass = 1u;
         else
             binaryPayload.affectOpaquePass = 0u;
-        if(component.affectTransparentPass)
+        if(settings.affectTransparentPass)
             binaryPayload.affectTransparentPass = 1u;
         else
             binaryPayload.affectTransparentPass = 0u;
@@ -550,16 +550,16 @@ class GraphicsComponentBinaryCodec{
         return AppendFixedPodPayload(binaryPayload, outBinary);
     }
 
-    public b8 serializeCsgReceiver(in CsgReceiverComponent component, mut Vector<u8> outPayload)const{
+    public b8 serializeCsgReceiver(in CsgReceiverSettings settings, mut Vector<u8> outPayload)const{
         outPayload.clear();
-        return this.appendCsgReceiver(component, outPayload);
+        return this.appendCsgReceiver(settings, outPayload);
     }
 
-    public Expected<CsgReceiverComponent> deserializeCsgReceiver(in Span<u8> payload, in StringView context)const{
-        const Expected<CsgReceiverComponentPayloadBinary> binaryResult = ReadExactPodPayload<CsgReceiverComponentPayloadBinary>(payload, context);
+    public Expected<CsgReceiverSettings> deserializeCsgReceiver(in Span<u8> payload, in StringView context)const{
+        const Expected<CsgMeshReceiverPayloadBinary> binaryResult = ReadExactPodPayload<CsgMeshReceiverPayloadBinary>(payload, context);
         if(!binaryResult.has_value())
             return MakeUnexpected(Failure());
-        const CsgReceiverComponentPayloadBinary binaryPayload = binaryResult.value();
+        const CsgMeshReceiverPayloadBinary binaryPayload = binaryResult.value();
         if(
             binaryPayload.enabled > 1u
             || binaryPayload.affectOpaquePass > 1u
@@ -570,12 +570,12 @@ class GraphicsComponentBinaryCodec{
             error("{} failed: invalid receiver flags or reserved bytes", context);
             return MakeUnexpected(Failure());
         }
-        CsgReceiverComponent outComponent;
-        outComponent.receiverGroup = Name(binaryPayload.receiverGroupHash);
-        outComponent.enabled = binaryPayload.enabled != 0u;
-        outComponent.affectOpaquePass = binaryPayload.affectOpaquePass != 0u;
-        outComponent.affectTransparentPass = binaryPayload.affectTransparentPass != 0u;
-        return outComponent;
+        CsgReceiverSettings outSettings;
+        outSettings.receiverGroup = Name(binaryPayload.receiverGroupHash);
+        outSettings.enabled = binaryPayload.enabled != 0u;
+        outSettings.affectOpaquePass = binaryPayload.affectOpaquePass != 0u;
+        outSettings.affectTransparentPass = binaryPayload.affectTransparentPass != 0u;
+        return outSettings;
     }
 
     public b8 validateCsgCutter(in CsgCutterComponent component, in Name virtualPath, in StringView context)const{

@@ -330,6 +330,8 @@ Expected<FontAtlas> BuildFontAtlasAsset(in FontAtlasCookEntry entry){
     return BuildFontAtlasAssetFromPayloadWithValidation(entry.virtualPath, entry.payload, !entry.payloadValidated);
 }
 
+registration AssetCodecSerialize(FontAtlasAssetCodec, FontAtlas, SerializeFontAtlasAsset);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

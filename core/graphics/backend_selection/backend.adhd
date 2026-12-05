@@ -96,6 +96,7 @@ extern class CommandList{
     void beginTrackingTextureState(...);
     void beginTrackingBufferState(...);
     void seedBufferState(...);
+    void transitionBindlessResources(...);
     ResourceStates getTextureSubresourceState(...);
     ResourceStates getBufferState(...);
     ResourceStates getPermanentTextureState(...)const;
@@ -123,6 +124,7 @@ extern class Device{
     Expected<StagingTextureHandle> createStagingTexture(...);
     Expected<StagingTextureMapping> mapStagingTexture(...);
     void unmapStagingTexture(...);
+    b8 readStagingTexture(...);
     Expected<BufferHandle> createBuffer(...);
     void unmapBuffer(...);
     b8 readMappedBuffer(...);
@@ -171,6 +173,7 @@ extern class Device{
     GpuCommandArenaWorkerStatistics getCommandArenaWorkerStatistics(...)const;
     b8 matchesPhysicalQueueIdentity(...)const;
     b8 validateSubmissionWaitToken(...)const;
+    b8 isSubmissionTokenComplete(...);
     b8 waitForSubmissionToken(...);
     b8 isDeviceLost(...)const;
     b8 requiresRecreation(...)const;

@@ -3,15 +3,7 @@
 
 
 #include <impl/ecs_render/kernel/renderer_format_private.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-const u32 s_AvboitAccumColorLocation = 0u;
-const u32 s_AvboitAccumExtinctionLocation = 1u;
-const u32 s_AvboitAccumForegroundColorLocation = 2u;
-const u32 s_AvboitAccumForegroundExtinctionLocation = 3u;
+#include <impl/ecs_render/avboit/gpu/binding_slots.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -87,10 +79,10 @@ RenderState BuildRendererAvboitAccumulateRenderState(){
     renderState.depthStencilState.enableDepthTest().disableDepthWrite().setDepthFunc(ComparisonFunc::LessOrEqual);
     renderState.rasterState.enableDepthClip().setCullBack();
     renderState.blendState
-        .setRenderTarget(s_AvboitAccumColorLocation, BuildAdditiveBlendTarget(ColorMask::All))
-        .setRenderTarget(s_AvboitAccumExtinctionLocation, BuildAdditiveBlendTarget(ColorMask::Red))
-        .setRenderTarget(s_AvboitAccumForegroundColorLocation, BuildAdditiveBlendTarget(ColorMask::All))
-        .setRenderTarget(s_AvboitAccumForegroundExtinctionLocation, BuildAdditiveBlendTarget(ColorMask::Red))
+        .setRenderTarget(s_ShaderAvboitAccumColorLocation, BuildAdditiveBlendTarget(ColorMask::All))
+        .setRenderTarget(s_ShaderAvboitAccumExtinctionLocation, BuildAdditiveBlendTarget(ColorMask::Red))
+        .setRenderTarget(s_ShaderAvboitAccumForegroundColorLocation, BuildAdditiveBlendTarget(ColorMask::All))
+        .setRenderTarget(s_ShaderAvboitAccumForegroundExtinctionLocation, BuildAdditiveBlendTarget(ColorMask::Red))
     ;
     return renderState;
 }

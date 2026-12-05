@@ -3,6 +3,7 @@
 
 
 #include <impl/assets_shader/loader.adhd>
+#include <impl/assets_shader/gpu_readback.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -51,6 +52,18 @@ extern class GpuResourceBindings<const usize N>{
 extern b8 IsGpuUintTextureElement<T>();
 [cpp_header("<global/gpu_span.h>"), cpp_name("::IsGpuAccelStructHandle")]
 extern b8 IsGpuAccelStructHandle<T>();
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuConstCpuTexture2D")]
+extern class GpuConstCpuTexture2D<T>;
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuConstCpuTexture3D")]
+extern class GpuConstCpuTexture3D<T>;
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuConstCpuTexture2DArray")]
+extern class GpuConstCpuTexture2DArray<T>;
+[cpp_header("<global/gpu_span.h>"), cpp_name("::MakeGpuConstCpuTexture2D")]
+extern GpuConstCpuTexture2D<T> MakeGpuConstCpuTexture2D<T>(in auto container, in u32 width, in u32 height);
+[cpp_header("<global/gpu_span.h>"), cpp_name("::MakeGpuConstCpuTexture3D")]
+extern GpuConstCpuTexture3D<T> MakeGpuConstCpuTexture3D<T>(in auto container, in u32 width, in u32 height, in u32 depth);
+[cpp_header("<global/gpu_span.h>"), cpp_name("::MakeGpuConstCpuTexture2DArray")]
+extern GpuConstCpuTexture2DArray<T> MakeGpuConstCpuTexture2DArray<T>(in auto container, in u32 width, in u32 height, in u32 arraySize);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -59,7 +72,6 @@ extern b8 IsGpuAccelStructHandle<T>();
 const StringView s_GpuKernelDispatcherOwnerName = "GpuKernelDispatcher";
 const StringView s_GpuKernelDefaultVariantName = "default";
 const Name s_GpuKernelSpillBufferDebugName = "AdhdGpuKernelSpillBuffer";
-const Name s_GpuKernelDualReadbackDebugName = "AdhdGpuKernelDualReadbackBuffer";
 const u32 s_GpuInvalidSlot = 0xffffffffu;
 const u32 s_GpuKernelPushConstantBytes = 128u;
 const usize s_GpuKernelInitialSpillBytes = 65536u;
@@ -75,13 +87,13 @@ StringView ResolveEffectiveShaderVariant(in StringView variantName){
     return variantName;
 }
 
-b8 EnsurePushConstantBindingLayout(mut Device device, in ShaderTypeMask visibility, mut BindingLayoutHandle outLayout){
+b8 EnsurePushConstantBindingLayout(mut Device device, in u32 pushConstantBytes, in ShaderTypeMask visibility, mut BindingLayoutHandle outLayout){
     if(outLayout.valid())
         return true;
 
     BindingLayoutDesc desc;
     desc.setVisibility(visibility);
-    desc.addItem(BindingLayoutItemPushConstants(0u, s_GpuKernelPushConstantBytes));
+    desc.addItem(BindingLayoutItemPushConstants(0u, pushConstantBytes));
     const Expected<BindingLayoutHandle> layoutResult = device.createBindingLayout(desc);
     if(!layoutResult.has_value()){
         outLayout.reset();
@@ -181,6 +193,49 @@ b8 RegisterCachedStagePairPipeline<PipelineHandleT>(
     return true;
 }
 
+u32 CountStagePairTableEntries<PipelineHandleT>(in HashMap<Name, Vector<CachedStagePairPipeline<PipelineHandleT>>> table){
+    u32 total = 0u;
+    for(in auto bucket : table)
+        total += cast<u32>(bucket.second.size());
+    return total;
+}
+
+u32 InvalidateStagePairTableShader<PipelineHandleT>(
+    mut HashMap<Name, Vector<CachedStagePairPipeline<PipelineHandleT>>> table,
+    in Name shaderAssetId
+){
+    if(shaderAssetId == s_NameNone)
+        return 0u;
+    u32 removed = 0u;
+    if(table.contains(shaderAssetId)){
+        removed += cast<u32>(table.at(shaderAssetId).size());
+        table.erase(shaderAssetId);
+    }
+    Vector<Name> keys;
+    keys.reserve(table.size());
+    for(in auto bucket : table)
+        keys.push_back(bucket.first);
+    for(in Name key : keys){
+        mut Vector<CachedStagePairPipeline<PipelineHandleT>> variants = table.at(key);
+        usize writeIndex = 0u;
+        for(usize i = 0u; i < variants.size(); ++i){
+            in CachedStagePairPipeline<PipelineHandleT> entry = variants[i];
+            if(entry.amplificationShaderId == shaderAssetId || entry.fragmentShaderId == shaderAssetId){
+                ++removed;
+                continue;
+            }
+            if(writeIndex != i)
+                variants[writeIndex] = entry;
+            ++writeIndex;
+        }
+        if(writeIndex != variants.size())
+            variants.resize(writeIndex);
+        if(variants.empty())
+            table.erase(key);
+    }
+    return removed;
+}
+
 b8 LoadStagePairShaders<PrimaryShaderT : IShader, PathResolverT>(
     mut GraphicsRuntime graphics,
     in Name amplificationShaderId,
@@ -211,22 +266,8 @@ b8 LoadStagePairShaders<PrimaryShaderT : IShader, PathResolverT>(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize AlignGpuBytes(in usize byteSize, in usize alignment){
-    if(alignment <= 1u)
-        return byteSize;
-    const usize mask = alignment - 1u;
-    return (byteSize + mask) & (~mask);
-}
-
-u64 AlignGpuBytes64(in u64 byteSize, in u64 alignment){
-    if(alignment <= 1u)
-        return byteSize;
-    const u64 mask = alignment - 1u;
-    return (byteSize + mask) & (~mask);
-}
-
 usize AlignGpuSpillBytes(in usize byteSize){
-    return AlignGpuBytes(byteSize, 16u);
+    return AlignUp<usize>(byteSize, cast<usize>(16u));
 }
 
 u32 ResolveGpuSpillRingSlot(in u64 frameIndex, in u32 ringCount){
@@ -427,16 +468,18 @@ class GpuSpillParamAllocator : NoCopy{
 
     public void release(mut GraphicsRuntime graphics){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        mut GpuDescriptorHeap heap = graphics.getDevice().getDescriptorHeap();
-        const b8 heapAlive = heap.isInitialized();
-        for(usize s = 0u; s < this.m_ringSlots.size(); ++s){
-            mut GpuSpillFrameSlot slot = this.m_ringSlots[s];
-            slot.releaseTransientDescriptors(heap, heapAlive);
-            for(usize c = 0u; c < slot.chunks.size(); ++c)
-                slot.chunks[c].release(heap, heapAlive);
-            slot.chunks.clear();
+        if(!this.m_ringSlots.empty()){
+            mut GpuDescriptorHeap heap = graphics.getDevice().getDescriptorHeap();
+            const b8 heapAlive = heap.isInitialized();
+            for(usize s = 0u; s < this.m_ringSlots.size(); ++s){
+                mut GpuSpillFrameSlot slot = this.m_ringSlots[s];
+                slot.releaseTransientDescriptors(heap, heapAlive);
+                for(usize c = 0u; c < slot.chunks.size(); ++c)
+                    slot.chunks[c].release(heap, heapAlive);
+                slot.chunks.clear();
+            }
+            this.m_ringSlots.clear();
         }
-        this.m_ringSlots.clear();
         this.m_activeFrameIndex = 0u;
         this.m_hasActiveFrame = false;
     }
@@ -460,7 +503,7 @@ class GpuSpillParamAllocator : NoCopy{
         usize candidateOffset = 0u;
         if(!slot.chunks.empty()){
             in GpuSpillChunk last = slot.chunks[slot.chunks.size() - 1u];
-            candidateOffset = AlignGpuBytes(last.offsetBytes, effectiveAlign);
+            candidateOffset = AlignUp(last.offsetBytes, effectiveAlign);
             if(last.valid() && candidateOffset <= last.capacityBytes && alignedBytes <= last.capacityBytes - candidateOffset)
                 hasSpace = true;
         }
@@ -674,12 +717,74 @@ Expected<GpuTypedDescriptor<HandleT>> RegisterTypedSlotDescriptor<HandleT>(
     return result;
 }
 
-Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuBuffer<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+TextureSubresourceSet MakeDefaultUavSubresources(){
+    TextureSubresourceSet subresources;
+    subresources.baseMipLevel = 0u;
+    subresources.numMipLevels = 1u;
+    subresources.baseArraySlice = 0u;
+    subresources.numArraySlices = s_AllArraySlices;
+    return subresources;
+}
+
+TextureSubresourceSet MakeMipSliceSubresources(
+    in u32 mipLevel,
+    in u32 numMips,
+    in u32 baseSlice,
+    in u32 numSlices
+){
+    TextureSubresourceSet subresources;
+    subresources.baseMipLevel = mipLevel;
+    subresources.numMipLevels = numMips;
+    subresources.baseArraySlice = baseSlice;
+    subresources.numArraySlices = numSlices;
+    return subresources;
+}
+
+TextureSubresourceSet MakeMipSliceSubresources(in u32 mipLevel){
+    return MakeMipSliceSubresources(mipLevel, 1u, 0u, 1u);
+}
+
+Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuBuffer<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer, in BufferRange range){
     return RegisterTypedSlotDescriptor<GpuBuffer<T>>(
         heap,
         buffer.valid(),
         GpuDescriptorClass::StorageBuffer,
-        DescriptorWriteItemStructuredBufferSrv(0u, buffer.deref())
+        DescriptorWriteItemStructuredBufferSrv(0u, buffer.deref(), Format::UNKNOWN, range)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuBuffer<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+    return RegisterGpuBuffer<T>(heap, buffer, s_EntireBuffer);
+}
+
+Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuBuffer<T>(mut GpuDescriptorHeap heap, mut Buffer buffer){
+    return RegisterTypedSlotDescriptor<GpuBuffer<T>>(
+        heap,
+        true,
+        GpuDescriptorClass::StorageBuffer,
+        DescriptorWriteItemStructuredBufferSrv(0u, buffer)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuRWBuffer<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer, in BufferRange range){
+    return RegisterTypedSlotDescriptor<GpuBuffer<T>>(
+        heap,
+        buffer.valid(),
+        GpuDescriptorClass::StorageBuffer,
+        DescriptorWriteItemStructuredBufferUav(0u, buffer.deref(), Format::UNKNOWN, range)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuRWBuffer<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+    return RegisterGpuRWBuffer<T>(heap, buffer, s_EntireBuffer);
+}
+
+Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuRWBuffer<T>(mut GpuDescriptorHeap heap, mut Buffer buffer){
+    return RegisterTypedSlotDescriptor<GpuBuffer<T>>(
+        heap,
+        true,
+        GpuDescriptorClass::StorageBuffer,
+        DescriptorWriteItemStructuredBufferUav(0u, buffer)
     );
 }
 
@@ -687,14 +792,15 @@ Expected<GpuTypedDescriptor<GpuSpan<T>>> RegisterGpuSpan<T>(
     mut GpuDescriptorHeap heap,
     in BufferHandle buffer,
     in u32 count,
-    in u32 byteOffset
+    in u32 byteOffset,
+    in BufferRange range
 ){
     if(!buffer.valid())
         return MakeUnexpected(Failure());
     const Expected<GpuDescriptorHandle> descRes = AllocateAndWriteGpuDescriptor(
         heap,
         GpuDescriptorClass::StorageBuffer,
-        DescriptorWriteItemStructuredBufferUav(0u, buffer.deref())
+        DescriptorWriteItemStructuredBufferUav(0u, buffer.deref(), Format::UNKNOWN, range)
     );
     if(!descRes.has_value())
         return MakeUnexpected(Failure());
@@ -704,97 +810,231 @@ Expected<GpuTypedDescriptor<GpuSpan<T>>> RegisterGpuSpan<T>(
     return result;
 }
 
-Expected<GpuTypedDescriptor<GpuRawBuffer>> RegisterGpuRawBuffer(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+Expected<GpuTypedDescriptor<GpuSpan<T>>> RegisterGpuSpan<T>(
+    mut GpuDescriptorHeap heap,
+    in BufferHandle buffer,
+    in u32 count,
+    in u32 byteOffset
+){
+    return RegisterGpuSpan<T>(heap, buffer, count, byteOffset, s_EntireBuffer);
+}
+
+Expected<GpuTypedDescriptor<GpuRawBuffer>> RegisterGpuRawBuffer(mut GpuDescriptorHeap heap, in BufferHandle buffer, in BufferRange range){
     return RegisterTypedSlotDescriptor<GpuRawBuffer>(
         heap,
         buffer.valid(),
         GpuDescriptorClass::StorageBuffer,
-        DescriptorWriteItemRawBufferSrv(0u, buffer.deref())
+        DescriptorWriteItemRawBufferSrv(0u, buffer.deref(), range)
     );
 }
 
-Expected<GpuTypedDescriptor<GpuRWRawBuffer>> RegisterGpuRWRawBuffer(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+Expected<GpuTypedDescriptor<GpuRawBuffer>> RegisterGpuRawBuffer(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+    return RegisterGpuRawBuffer(heap, buffer, s_EntireBuffer);
+}
+
+Expected<GpuTypedDescriptor<GpuRWRawBuffer>> RegisterGpuRWRawBuffer(mut GpuDescriptorHeap heap, in BufferHandle buffer, in BufferRange range){
     return RegisterTypedSlotDescriptor<GpuRWRawBuffer>(
         heap,
         buffer.valid(),
         GpuDescriptorClass::StorageBuffer,
-        DescriptorWriteItemRawBufferUav(0u, buffer.deref())
+        DescriptorWriteItemRawBufferUav(0u, buffer.deref(), range)
     );
 }
 
-Expected<GpuTypedDescriptor<GpuConstant<T>>> RegisterGpuConstant<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+Expected<GpuTypedDescriptor<GpuRWRawBuffer>> RegisterGpuRWRawBuffer(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+    return RegisterGpuRWRawBuffer(heap, buffer, s_EntireBuffer);
+}
+
+Expected<GpuTypedDescriptor<GpuConstant<T>>> RegisterGpuConstant<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer, in BufferRange range){
     return RegisterTypedSlotDescriptor<GpuConstant<T>>(
         heap,
         buffer.valid(),
         GpuDescriptorClass::UniformBuffer,
-        DescriptorWriteItemConstantBuffer(0u, buffer.deref())
+        DescriptorWriteItemConstantBuffer(0u, buffer.deref(), range)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuConstant<T>>> RegisterGpuConstant<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+    return RegisterGpuConstant<T>(heap, buffer, s_EntireBuffer);
+}
+
+Expected<GpuTypedDescriptor<GpuConstant<T>>> RegisterGpuConstant<T>(mut GpuDescriptorHeap heap, mut Buffer buffer){
+    return RegisterTypedSlotDescriptor<GpuConstant<T>>(
+        heap,
+        true,
+        GpuDescriptorClass::UniformBuffer,
+        DescriptorWriteItemConstantBuffer(0u, buffer)
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuTexture2D<T>>> RegisterGpuTexture2D<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuTexture2D<T>>(
+        heap,
+        localTex.valid(),
+        GpuDescriptorClass::SampledImage,
+        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, dimension)
     );
 }
 
 Expected<GpuTypedDescriptor<GpuTexture2D<T>>> RegisterGpuTexture2D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
-    return RegisterTypedSlotDescriptor<GpuTexture2D<T>>(
+    return RegisterGpuTexture2D<T>(heap, texture, Format::UNKNOWN, s_AllSubresources, TextureDimension::Unknown);
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture2D<T>>> RegisterGpuRWTexture2D<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuRWTexture2D<T>>(
         heap,
-        texture.valid(),
-        GpuDescriptorClass::SampledImage,
-        DescriptorWriteItemTextureSrv(0u, texture.deref())
+        localTex.valid(),
+        GpuDescriptorClass::StorageImage,
+        DescriptorWriteItemTextureUav(0u, localTex.deref(), format, subresources, dimension)
     );
 }
 
+Expected<GpuTypedDescriptor<GpuRWTexture2D<T>>> RegisterGpuRWTexture2D<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureDimension dimension
+){
+    return RegisterGpuRWTexture2D<T>(heap, texture, format, MakeDefaultUavSubresources(), dimension);
+}
+
 Expected<GpuTypedDescriptor<GpuRWTexture2D<T>>> RegisterGpuRWTexture2D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
-    return RegisterTypedSlotDescriptor<GpuRWTexture2D<T>>(
+    return RegisterGpuRWTexture2D<T>(heap, texture, Format::UNKNOWN, MakeDefaultUavSubresources(), TextureDimension::Unknown);
+}
+
+Expected<GpuTypedDescriptor<GpuTexture2DArray<T>>> RegisterGpuTexture2DArray<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    GpuDescriptorClass descriptorClass = GpuDescriptorClass::SampledImage2DArray;
+    if(IsGpuUintTextureElement<T>())
+        descriptorClass = GpuDescriptorClass::SampledImage2DArrayUint;
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuTexture2DArray<T>>(
         heap,
-        texture.valid(),
-        GpuDescriptorClass::StorageImage,
-        DescriptorWriteItemTextureUav(0u, texture.deref())
+        localTex.valid(),
+        descriptorClass,
+        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, dimension)
     );
 }
 
 Expected<GpuTypedDescriptor<GpuTexture2DArray<T>>> RegisterGpuTexture2DArray<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
-    GpuDescriptorClass descriptorClass = GpuDescriptorClass::SampledImage2DArray;
-    if(IsGpuUintTextureElement<T>())
-        descriptorClass = GpuDescriptorClass::SampledImage2DArrayUint;
-    return RegisterTypedSlotDescriptor<GpuTexture2DArray<T>>(
+    return RegisterGpuTexture2DArray<T>(heap, texture, Format::UNKNOWN, s_AllSubresources, TextureDimension::Unknown);
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture2DArray<T>>> RegisterGpuRWTexture2DArray<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuRWTexture2DArray<T>>(
         heap,
-        texture.valid(),
-        descriptorClass,
-        DescriptorWriteItemTextureSrv(0u, texture.deref())
+        localTex.valid(),
+        GpuDescriptorClass::StorageImage,
+        DescriptorWriteItemTextureUav(0u, localTex.deref(), format, subresources, dimension)
     );
 }
 
+Expected<GpuTypedDescriptor<GpuRWTexture2DArray<T>>> RegisterGpuRWTexture2DArray<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureDimension dimension
+){
+    return RegisterGpuRWTexture2DArray<T>(heap, texture, format, MakeDefaultUavSubresources(), dimension);
+}
+
 Expected<GpuTypedDescriptor<GpuRWTexture2DArray<T>>> RegisterGpuRWTexture2DArray<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
-    return RegisterTypedSlotDescriptor<GpuRWTexture2DArray<T>>(
+    return RegisterGpuRWTexture2DArray<T>(heap, texture, Format::UNKNOWN, MakeDefaultUavSubresources(), TextureDimension::Unknown);
+}
+
+Expected<GpuTypedDescriptor<GpuTextureCube<T>>> RegisterGpuTextureCube<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuTextureCube<T>>(
         heap,
-        texture.valid(),
-        GpuDescriptorClass::StorageImage,
-        DescriptorWriteItemTextureUav(0u, texture.deref())
+        localTex.valid(),
+        GpuDescriptorClass::SampledImageCube,
+        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, dimension)
     );
 }
 
 Expected<GpuTypedDescriptor<GpuTextureCube<T>>> RegisterGpuTextureCube<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
-    return RegisterTypedSlotDescriptor<GpuTextureCube<T>>(
+    return RegisterGpuTextureCube<T>(heap, texture, Format::UNKNOWN, s_AllSubresources, TextureDimension::Unknown);
+}
+
+Expected<GpuTypedDescriptor<GpuTexture3D<T>>> RegisterGpuTexture3D<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuTexture3D<T>>(
         heap,
-        texture.valid(),
-        GpuDescriptorClass::SampledImageCube,
-        DescriptorWriteItemTextureSrv(0u, texture.deref())
+        localTex.valid(),
+        GpuDescriptorClass::SampledImage3D,
+        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, dimension)
     );
 }
 
 Expected<GpuTypedDescriptor<GpuTexture3D<T>>> RegisterGpuTexture3D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
-    return RegisterTypedSlotDescriptor<GpuTexture3D<T>>(
+    return RegisterGpuTexture3D<T>(heap, texture, Format::UNKNOWN, s_AllSubresources, TextureDimension::Unknown);
+}
+
+Expected<GpuTypedDescriptor<GpuRWTexture3D<T>>> RegisterGpuRWTexture3D<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    TextureHandle localTex = texture;
+    return RegisterTypedSlotDescriptor<GpuRWTexture3D<T>>(
         heap,
-        texture.valid(),
-        GpuDescriptorClass::SampledImage3D,
-        DescriptorWriteItemTextureSrv(0u, texture.deref())
+        localTex.valid(),
+        GpuDescriptorClass::StorageImage,
+        DescriptorWriteItemTextureUav(0u, localTex.deref(), format, subresources, dimension)
     );
 }
 
+Expected<GpuTypedDescriptor<GpuRWTexture3D<T>>> RegisterGpuRWTexture3D<T>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Format format,
+    in TextureDimension dimension
+){
+    return RegisterGpuRWTexture3D<T>(heap, texture, format, MakeDefaultUavSubresources(), dimension);
+}
+
 Expected<GpuTypedDescriptor<GpuRWTexture3D<T>>> RegisterGpuRWTexture3D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
-    return RegisterTypedSlotDescriptor<GpuRWTexture3D<T>>(
-        heap,
-        texture.valid(),
-        GpuDescriptorClass::StorageImage,
-        DescriptorWriteItemTextureUav(0u, texture.deref())
-    );
+    return RegisterGpuRWTexture3D<T>(heap, texture, Format::UNKNOWN, MakeDefaultUavSubresources(), TextureDimension::Unknown);
 }
 
 Expected<GpuTypedDescriptor<GpuSampler>> RegisterGpuSampler(mut GpuDescriptorHeap heap, in SamplerHandle sampler){
@@ -803,6 +1043,15 @@ Expected<GpuTypedDescriptor<GpuSampler>> RegisterGpuSampler(mut GpuDescriptorHea
         sampler.valid(),
         GpuDescriptorClass::Sampler,
         DescriptorWriteItemSampler(0u, sampler.deref())
+    );
+}
+
+Expected<GpuTypedDescriptor<GpuSampler>> RegisterGpuSampler(mut GpuDescriptorHeap heap, mut RhiSampler sampler){
+    return RegisterTypedSlotDescriptor<GpuSampler>(
+        heap,
+        true,
+        GpuDescriptorClass::Sampler,
+        DescriptorWriteItemSampler(0u, sampler)
     );
 }
 
@@ -822,6 +1071,194 @@ Expected<GpuTypedDescriptor<GpuAccelStruct>> RegisterGpuAccelStruct(mut GpuDescr
         GpuDescriptorClass::AccelStruct,
         DescriptorWriteItemRayTracingAccelStruct(0u, accelStruct.deref())
     );
+}
+
+
+class GpuDescriptorTracker{
+    private Vector<GpuDescriptorHandle> m_descriptors;
+
+    public b8 empty()const{
+        return this.m_descriptors.empty();
+    }
+
+    public usize count()const{
+        return this.m_descriptors.size();
+    }
+
+    public void track(in GpuDescriptorHandle desc){
+        if(desc.valid())
+            this.m_descriptors.push_back(desc);
+    }
+
+    private Expected<HandleT> recordTypedDescriptor<HandleT>(in Expected<GpuTypedDescriptor<HandleT>> descRes){
+        if(!descRes.has_value())
+            return MakeUnexpected(Failure());
+        in GpuTypedDescriptor<HandleT> typed = descRes.value();
+        this.track(typed.descriptor);
+        return typed.handle;
+    }
+
+    public Expected<GpuBuffer<T>> registerBuffer<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+        return this.recordTypedDescriptor<GpuBuffer<T>>(RegisterGpuBuffer<T>(heap, buffer));
+    }
+
+    public Expected<GpuBuffer<T>> registerBuffer<T>(mut GpuDescriptorHeap heap, mut Buffer buffer){
+        return this.recordTypedDescriptor<GpuBuffer<T>>(RegisterGpuBuffer<T>(heap, buffer));
+    }
+
+    public Expected<GpuBuffer<T>> registerRWBuffer<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+        return this.recordTypedDescriptor<GpuBuffer<T>>(RegisterGpuRWBuffer<T>(heap, buffer));
+    }
+
+    public Expected<GpuBuffer<T>> registerRWBuffer<T>(mut GpuDescriptorHeap heap, mut Buffer buffer){
+        return this.recordTypedDescriptor<GpuBuffer<T>>(RegisterGpuRWBuffer<T>(heap, buffer));
+    }
+
+    public Expected<GpuRawBuffer> registerRawBuffer(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+        return this.recordTypedDescriptor<GpuRawBuffer>(RegisterGpuRawBuffer(heap, buffer));
+    }
+
+    public Expected<GpuRWRawBuffer> registerRWRawBuffer(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+        return this.recordTypedDescriptor<GpuRWRawBuffer>(RegisterGpuRWRawBuffer(heap, buffer));
+    }
+
+    public Expected<GpuConstant<T>> registerConstant<T>(mut GpuDescriptorHeap heap, in BufferHandle buffer){
+        return this.recordTypedDescriptor<GpuConstant<T>>(RegisterGpuConstant<T>(heap, buffer));
+    }
+
+    public Expected<GpuConstant<T>> registerConstant<T>(mut GpuDescriptorHeap heap, mut Buffer buffer){
+        return this.recordTypedDescriptor<GpuConstant<T>>(RegisterGpuConstant<T>(heap, buffer));
+    }
+
+    public Expected<GpuTexture2D<T>> registerTexture2D<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuTexture2D<T>>(RegisterGpuTexture2D<T>(heap, texture, format, subresources, dimension));
+    }
+
+    public Expected<GpuTexture2D<T>> registerTexture2D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuTexture2D<T>>(RegisterGpuTexture2D<T>(heap, texture));
+    }
+
+    public Expected<GpuRWTexture2D<T>> registerRWTexture2D<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuRWTexture2D<T>>(RegisterGpuRWTexture2D<T>(heap, texture, format, subresources, dimension));
+    }
+
+    public Expected<GpuRWTexture2D<T>> registerRWTexture2D<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuRWTexture2D<T>>(RegisterGpuRWTexture2D<T>(heap, texture, format, dimension));
+    }
+
+    public Expected<GpuRWTexture2D<T>> registerRWTexture2D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuRWTexture2D<T>>(RegisterGpuRWTexture2D<T>(heap, texture));
+    }
+
+    public Expected<GpuTexture2DArray<T>> registerTexture2DArray<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuTexture2DArray<T>>(RegisterGpuTexture2DArray<T>(heap, texture, format, subresources, dimension));
+    }
+
+    public Expected<GpuTexture2DArray<T>> registerTexture2DArray<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuTexture2DArray<T>>(RegisterGpuTexture2DArray<T>(heap, texture));
+    }
+
+    public Expected<GpuRWTexture2DArray<T>> registerRWTexture2DArray<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuRWTexture2DArray<T>>(RegisterGpuRWTexture2DArray<T>(heap, texture, format, subresources, dimension));
+    }
+
+    public Expected<GpuRWTexture2DArray<T>> registerRWTexture2DArray<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuRWTexture2DArray<T>>(RegisterGpuRWTexture2DArray<T>(heap, texture, format, dimension));
+    }
+
+    public Expected<GpuRWTexture2DArray<T>> registerRWTexture2DArray<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuRWTexture2DArray<T>>(RegisterGpuRWTexture2DArray<T>(heap, texture));
+    }
+
+    public Expected<GpuTexture3D<T>> registerTexture3D<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuTexture3D<T>>(RegisterGpuTexture3D<T>(heap, texture, format, subresources, dimension));
+    }
+
+    public Expected<GpuTexture3D<T>> registerTexture3D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuTexture3D<T>>(RegisterGpuTexture3D<T>(heap, texture));
+    }
+
+    public Expected<GpuRWTexture3D<T>> registerRWTexture3D<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureSubresourceSet subresources,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuRWTexture3D<T>>(RegisterGpuRWTexture3D<T>(heap, texture, format, subresources, dimension));
+    }
+
+    public Expected<GpuRWTexture3D<T>> registerRWTexture3D<T>(
+        mut GpuDescriptorHeap heap,
+        in TextureHandle texture,
+        in Format format,
+        in TextureDimension dimension
+    ){
+        return this.recordTypedDescriptor<GpuRWTexture3D<T>>(RegisterGpuRWTexture3D<T>(heap, texture, format, dimension));
+    }
+
+    public Expected<GpuRWTexture3D<T>> registerRWTexture3D<T>(mut GpuDescriptorHeap heap, in TextureHandle texture){
+        return this.recordTypedDescriptor<GpuRWTexture3D<T>>(RegisterGpuRWTexture3D<T>(heap, texture));
+    }
+
+    public Expected<GpuSampler> registerSampler(mut GpuDescriptorHeap heap, in SamplerHandle sampler){
+        return this.recordTypedDescriptor<GpuSampler>(RegisterGpuSampler(heap, sampler));
+    }
+
+    public Expected<GpuSampler> registerSampler(mut GpuDescriptorHeap heap, mut RhiSampler sampler){
+        return this.recordTypedDescriptor<GpuSampler>(RegisterGpuSampler(heap, sampler));
+    }
+
+    public void releaseAll(mut GpuDescriptorHeap heap){
+        if(heap.isInitialized()){
+            for(usize i = this.m_descriptors.size(); i > 0u; --i){
+                in GpuDescriptorHandle desc = this.m_descriptors[i - 1u];
+                if(desc.valid())
+                    heap.free(desc);
+            }
+        }
+        this.m_descriptors.clear();
+    }
 }
 
 
@@ -1293,12 +1730,647 @@ Expected<GpuOwnedBuffer<GpuSpan<T>>> CreateOwnedGpuSpan<T>(mut Device device, in
     return WrapOwnedGpuBuffer<GpuSpan<T>>(bufRes.value(), RegisterGpuSpan<T>(heap, bufRes.value(), count, byteOffset));
 }
 
+class GpuOwnedRwBuffer<SrvHandleT, UavHandleT>{
+    public BufferHandle buffer;
+    public GpuTypedDescriptor<SrvHandleT> srv;
+    public GpuTypedDescriptor<UavHandleT> uav;
+    public GpuGraphResourceId graphId;
+
+    public b8 valid()const{
+        return this.buffer.valid() && this.srv.valid() && this.uav.valid();
+    }
+
+    public b8 hasGraphBinding()const{
+        return this.graphId.valid();
+    }
+
+    public in SrvHandleT srvHandle()const{
+        return this.srv.handle;
+    }
+
+    public in UavHandleT uavHandle()const{
+        return this.uav.handle;
+    }
+
+    public u32 srvSlot()const{
+        return this.srv.descriptor.slot();
+    }
+
+    public u32 uavSlot()const{
+        return this.uav.descriptor.slot();
+    }
+
+    public GpuGraphHandle<SrvHandleT> srvGraphHandle()const{
+        return GpuGraphHandle<SrvHandleT>(this.srv.handle, this.graphId);
+    }
+
+    public GpuGraphHandle<UavHandleT> uavGraphHandle()const{
+        return GpuGraphHandle<UavHandleT>(this.uav.handle, this.graphId);
+    }
+
+    public Expected<GpuGraphResourceId> bindToGraph(mut GpuTaskGraph graph, mut GpuResourceGraphRegistry registry, in GpuGraphResourceDesc desc){
+        if(!this.valid())
+            return MakeUnexpected(Failure());
+        const Expected<GpuGraphHandle<SrvHandleT>> imported = registry.importBuffer<SrvHandleT>(graph, this.buffer, this.srv.handle, desc);
+        if(!imported.has_value())
+            return MakeUnexpected(Failure());
+        this.graphId = imported.value().graphId;
+        registry.registerHandle<UavHandleT>(this.uav.handle, this.graphId);
+        return this.graphId;
+    }
+
+    public void bindExistingGraphId(mut GpuResourceGraphRegistry registry, in GpuGraphResourceId resource){
+        if(!this.valid() || !resource.valid()){
+            this.graphId = GpuGraphResourceId();
+            return;
+        }
+        this.graphId = resource;
+        registry.registerHandle<SrvHandleT>(this.srv.handle, resource);
+        registry.registerHandle<UavHandleT>(this.uav.handle, resource);
+    }
+
+    public void clearGraphBinding(){
+        this.graphId = GpuGraphResourceId();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.srv.release(heap);
+        this.uav.release(heap);
+        this.buffer.reset();
+        this.clearGraphBinding();
+    }
+}
+
+Expected<GpuOwnedRwBuffer<SrvHandleT, UavHandleT>> WrapOwnedGpuRwBuffer<SrvHandleT, UavHandleT>(
+    mut GpuDescriptorHeap heap,
+    in BufferHandle buffer,
+    in Expected<GpuTypedDescriptor<SrvHandleT>> srvRes,
+    in Expected<GpuTypedDescriptor<UavHandleT>> uavRes
+){
+    if(!srvRes.has_value() || !uavRes.has_value()){
+        if(srvRes.has_value()){
+            GpuTypedDescriptor<SrvHandleT> tmpSrv = srvRes.value();
+            tmpSrv.release(heap);
+        }
+        if(uavRes.has_value()){
+            GpuTypedDescriptor<UavHandleT> tmpUav = uavRes.value();
+            tmpUav.release(heap);
+        }
+        return MakeUnexpected(Failure());
+    }
+    GpuOwnedRwBuffer<SrvHandleT, UavHandleT> owned;
+    owned.buffer = buffer;
+    owned.srv = srvRes.value();
+    owned.uav = uavRes.value();
+    return owned;
+}
+
+class GpuOwnedRwTexture<SrvHandleT, UavHandleT>{
+    public TextureHandle texture;
+    public GpuTypedDescriptor<SrvHandleT> srv;
+    public GpuTypedDescriptor<UavHandleT> uav;
+    public TextureSubresourceSet srvSubresources = s_AllSubresources;
+    public TextureSubresourceSet uavSubresources;
+    public GpuGraphResourceId graphId;
+
+    public GpuOwnedRwTexture(){
+        this.uavSubresources = MakeDefaultUavSubresources();
+    }
+
+    public b8 valid()const{
+        return this.texture.valid() && this.srv.valid() && this.uav.valid();
+    }
+
+    public b8 hasGraphBinding()const{
+        return this.graphId.valid();
+    }
+
+    public in SrvHandleT srvHandle()const{
+        return this.srv.handle;
+    }
+
+    public in UavHandleT uavHandle()const{
+        return this.uav.handle;
+    }
+
+    public u32 srvSlot()const{
+        return this.srv.descriptor.slot();
+    }
+
+    public u32 uavSlot()const{
+        return this.uav.descriptor.slot();
+    }
+
+    public Expected<GpuGraphResourceId> bindToGraph(mut GpuTaskGraph graph, mut GpuResourceGraphRegistry registry, in GpuGraphResourceDesc desc){
+        if(!this.valid())
+            return MakeUnexpected(Failure());
+        const Expected<GpuGraphHandle<SrvHandleT>> imported = registry.importTexture<SrvHandleT>(graph, this.texture, this.srv.handle, desc);
+        if(!imported.has_value())
+            return MakeUnexpected(Failure());
+        this.graphId = imported.value().graphId;
+        registry.registerTextureHandle<SrvHandleT>(this.srv.handle, this.graphId, this.srvSubresources);
+        registry.registerTextureHandle<UavHandleT>(this.uav.handle, this.graphId, this.uavSubresources);
+        return this.graphId;
+    }
+
+    public void bindExistingGraphId(mut GpuResourceGraphRegistry registry, in GpuGraphResourceId resource){
+        if(!this.valid() || !resource.valid()){
+            this.graphId = GpuGraphResourceId();
+            return;
+        }
+        this.graphId = resource;
+        registry.registerTextureHandle<SrvHandleT>(this.srv.handle, resource, this.srvSubresources);
+        registry.registerTextureHandle<UavHandleT>(this.uav.handle, resource, this.uavSubresources);
+    }
+
+    public void clearGraphBinding(){
+        this.graphId = GpuGraphResourceId();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.srv.release(heap);
+        this.uav.release(heap);
+        this.texture.reset();
+        this.clearGraphBinding();
+    }
+}
+
+Expected<GpuOwnedRwTexture<SrvHandleT, UavHandleT>> WrapOwnedGpuRwTexture<SrvHandleT, UavHandleT>(
+    mut GpuDescriptorHeap heap,
+    in TextureHandle texture,
+    in Expected<GpuTypedDescriptor<SrvHandleT>> srvRes,
+    in TextureSubresourceSet srvSubresources,
+    in Expected<GpuTypedDescriptor<UavHandleT>> uavRes,
+    in TextureSubresourceSet uavSubresources
+){
+    if(!srvRes.has_value() || !uavRes.has_value()){
+        if(srvRes.has_value()){
+            GpuTypedDescriptor<SrvHandleT> tmpSrv = srvRes.value();
+            tmpSrv.release(heap);
+        }
+        if(uavRes.has_value()){
+            GpuTypedDescriptor<UavHandleT> tmpUav = uavRes.value();
+            tmpUav.release(heap);
+        }
+        return MakeUnexpected(Failure());
+    }
+    GpuOwnedRwTexture<SrvHandleT, UavHandleT> owned;
+    owned.texture = texture;
+    owned.srv = srvRes.value();
+    owned.srvSubresources = srvSubresources;
+    owned.uav = uavRes.value();
+    owned.uavSubresources = uavSubresources;
+    return owned;
+}
+
+class GpuOwnedTextureViewSet<SrvHandleT, UavHandleT>{
+    public TextureHandle texture;
+    public GpuTypedDescriptor<SrvHandleT> srv;
+    public TextureSubresourceSet srvSubresources = s_AllSubresources;
+    public Vector<GpuTypedDescriptor<SrvHandleT>> mipSrvs;
+    public Vector<TextureSubresourceSet> mipSrvSubresources;
+    public Vector<GpuTypedDescriptor<UavHandleT>> mipUavs;
+    public Vector<TextureSubresourceSet> mipUavSubresources;
+    public GpuGraphResourceId graphId;
+
+    public b8 valid()const{
+        return this.texture.valid() && this.srv.valid();
+    }
+
+    public usize mipCount()const{
+        return this.mipSrvs.size();
+    }
+
+    public u32 srvSlot()const{
+        return this.srv.descriptor.slot();
+    }
+
+    public u32 mipSrvSlot(in usize mipLevel)const{
+        if(mipLevel >= this.mipSrvs.size())
+            return s_GpuInvalidSlot;
+        return this.mipSrvs[mipLevel].descriptor.slot();
+    }
+
+    public u32 mipUavSlot(in usize mipLevel)const{
+        if(mipLevel >= this.mipUavs.size())
+            return s_GpuInvalidSlot;
+        return this.mipUavs[mipLevel].descriptor.slot();
+    }
+
+    public b8 addSrvView(mut GpuDescriptorHeap heap, in Expected<GpuTypedDescriptor<SrvHandleT>> descRes, in TextureSubresourceSet subresources){
+        if(!descRes.has_value())
+            return false;
+        this.mipSrvs.push_back(descRes.value());
+        this.mipSrvSubresources.push_back(subresources);
+        return true;
+    }
+
+    public b8 addUavView(mut GpuDescriptorHeap heap, in Expected<GpuTypedDescriptor<UavHandleT>> descRes, in TextureSubresourceSet subresources){
+        if(!descRes.has_value())
+            return false;
+        this.mipUavs.push_back(descRes.value());
+        this.mipUavSubresources.push_back(subresources);
+        return true;
+    }
+
+    public Expected<GpuGraphResourceId> bindToGraph(mut GpuTaskGraph graph, mut GpuResourceGraphRegistry registry, in GpuGraphResourceDesc desc){
+        if(!this.valid())
+            return MakeUnexpected(Failure());
+        const Expected<GpuGraphHandle<SrvHandleT>> imported = registry.importTexture<SrvHandleT>(graph, this.texture, this.srv.handle, desc);
+        if(!imported.has_value())
+            return MakeUnexpected(Failure());
+        this.bindExistingGraphId(registry, imported.value().graphId);
+        return this.graphId;
+    }
+
+    public void bindExistingGraphId(mut GpuResourceGraphRegistry registry, in GpuGraphResourceId resource){
+        if(!this.valid() || !resource.valid()){
+            this.graphId = GpuGraphResourceId();
+            return;
+        }
+        this.graphId = resource;
+        registry.registerTextureHandle<SrvHandleT>(this.srv.handle, resource, this.srvSubresources);
+        for(usize i = 0u; i < this.mipSrvs.size(); ++i)
+            registry.registerTextureHandle<SrvHandleT>(this.mipSrvs[i].handle, resource, this.mipSrvSubresources[i]);
+        for(usize i = 0u; i < this.mipUavs.size(); ++i)
+            registry.registerTextureHandle<UavHandleT>(this.mipUavs[i].handle, resource, this.mipUavSubresources[i]);
+    }
+
+    public void clearGraphBinding(){
+        this.graphId = GpuGraphResourceId();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.srv.release(heap);
+        for(usize i = 0u; i < this.mipSrvs.size(); ++i)
+            this.mipSrvs[i].release(heap);
+        for(usize i = 0u; i < this.mipUavs.size(); ++i)
+            this.mipUavs[i].release(heap);
+        this.mipSrvs.clear();
+        this.mipSrvSubresources.clear();
+        this.mipUavs.clear();
+        this.mipUavSubresources.clear();
+        this.texture.reset();
+        this.clearGraphBinding();
+    }
+}
+
+Expected<GpuOwnedTextureViewSet<GpuTexture2D<T>, GpuRWTexture2D<T>>> CreateOwnedGpuTexture2DMipChain<T>(
+    mut Device device,
+    in TextureDesc desc,
+    in Format viewFormat
+){
+    const Expected<TextureHandle> texRes = device.createTexture(desc);
+    if(!texRes.has_value())
+        return MakeUnexpected(Failure());
+
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    const TextureHandle tex = texRes.value();
+    Format resolvedFmt = desc.format;
+    if(viewFormat != Format::UNKNOWN)
+        resolvedFmt = viewFormat;
+    const Expected<GpuTypedDescriptor<GpuTexture2D<T>>> rootSrv = RegisterGpuTexture2D<T>(heap, tex, resolvedFmt, s_AllSubresources, TextureDimension::Texture2D);
+    if(!rootSrv.has_value())
+        return MakeUnexpected(Failure());
+
+    GpuOwnedTextureViewSet<GpuTexture2D<T>, GpuRWTexture2D<T>> viewSet;
+    viewSet.texture = tex;
+    viewSet.srv = rootSrv.value();
+    viewSet.srvSubresources = s_AllSubresources;
+
+    const u32 mipCount = Max<u32>(1u, desc.mipLevels);
+    viewSet.mipSrvs.reserve(cast<usize>(mipCount));
+    viewSet.mipSrvSubresources.reserve(cast<usize>(mipCount));
+    viewSet.mipUavs.reserve(cast<usize>(mipCount));
+    viewSet.mipUavSubresources.reserve(cast<usize>(mipCount));
+    for(u32 mip = 0u; mip < mipCount; ++mip){
+        const TextureSubresourceSet sub = MakeMipSliceSubresources(mip, 1u, 0u, 1u);
+        if(!viewSet.addSrvView(heap, RegisterGpuTexture2D<T>(heap, tex, resolvedFmt, sub, TextureDimension::Texture2D), sub)
+            || !viewSet.addUavView(heap, RegisterGpuRWTexture2D<T>(heap, tex, resolvedFmt, sub, TextureDimension::Texture2D), sub)){
+            viewSet.release(heap);
+            return MakeUnexpected(Failure());
+        }
+    }
+    return viewSet;
+}
+
+Expected<GpuOwnedTextureViewSet<GpuTexture2D<T>, GpuRWTexture2D<T>>> CreateOwnedGpuTexture2DMipChain<T>(
+    mut Device device,
+    in TextureDesc desc
+){
+    return CreateOwnedGpuTexture2DMipChain<T>(device, desc, Format::UNKNOWN);
+}
+
+class GpuGrowingBuffer<HandleT>{
+    public GpuOwnedBuffer<HandleT> owned;
+    public u32 capacity = 0u;
+
+    public b8 valid()const{
+        return this.owned.valid() && this.capacity > 0u;
+    }
+
+    public in BufferHandle buffer()const{
+        return this.owned.buffer;
+    }
+
+    public in HandleT handle()const{
+        return this.owned.handle();
+    }
+
+    public u32 slot()const{
+        return this.owned.slot();
+    }
+
+    public b8 adoptBuffer(
+        mut GpuDescriptorHeap heap,
+        in BufferHandle newBuffer,
+        in Expected<GpuTypedDescriptor<HandleT>> descRes,
+        in u32 newCapacity
+    ){
+        if(!descRes.has_value())
+            return false;
+        this.owned.release(heap);
+        this.owned.buffer = newBuffer;
+        this.owned.descriptor = descRes.value();
+        this.capacity = newCapacity;
+        return true;
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.owned.release(heap);
+        this.capacity = 0u;
+    }
+}
+
+class GpuGrowingRwBuffer<SrvHandleT, UavHandleT>{
+    public GpuOwnedRwBuffer<SrvHandleT, UavHandleT> owned;
+    public u32 capacity = 0u;
+
+    public b8 valid()const{
+        return this.owned.valid() && this.capacity > 0u;
+    }
+
+    public in BufferHandle buffer()const{
+        return this.owned.buffer;
+    }
+
+    public in SrvHandleT srvHandle()const{
+        return this.owned.srvHandle();
+    }
+
+    public in UavHandleT uavHandle()const{
+        return this.owned.uavHandle();
+    }
+
+    public u32 srvSlot()const{
+        return this.owned.srvSlot();
+    }
+
+    public u32 uavSlot()const{
+        return this.owned.uavSlot();
+    }
+
+    public b8 adoptBuffer(
+        mut GpuDescriptorHeap heap,
+        in BufferHandle newBuffer,
+        in Expected<GpuTypedDescriptor<SrvHandleT>> srvRes,
+        in Expected<GpuTypedDescriptor<UavHandleT>> uavRes,
+        in u32 newCapacity
+    ){
+        const Expected<GpuOwnedRwBuffer<SrvHandleT, UavHandleT>> wrapped = WrapOwnedGpuRwBuffer<SrvHandleT, UavHandleT>(heap, newBuffer, srvRes, uavRes);
+        if(!wrapped.has_value())
+            return false;
+        this.owned.release(heap);
+        this.owned = wrapped.value();
+        this.capacity = newCapacity;
+        return true;
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.owned.release(heap);
+        this.capacity = 0u;
+    }
+}
+
+b8 EnsureGrowingGpuStructuredBuffer<ElementT>(
+    mut Device device,
+    mut GpuGrowingBuffer<GpuBuffer<ElementT>> target,
+    in usize requiredCount,
+    in usize initialCapacity,
+    in Name debugName,
+    in b8 isWritable,
+    in ResourceQueueSharing queueSharing
+){
+    const usize clampedCount = Max<usize>(requiredCount, 1u);
+    if(target.owned.valid() && clampedCount <= cast<usize>(target.capacity))
+        return true;
+
+    const usize grown = NextGrowingCapacity(cast<usize>(target.capacity), clampedCount, Max<usize>(initialCapacity, 1u));
+    if(grown > cast<usize>(u32.max))
+        return false;
+
+    BufferDesc desc;
+    desc.setByteSize(cast<u64>(grown * size_of<ElementT>()))
+        .setStructStride(cast<u32>(size_of<ElementT>()))
+        .setCanHaveUAVs(isWritable)
+        .setQueueSharing(queueSharing)
+        .setDebugName(debugName)
+        .enableAutomaticStateTracking(ResourceStates::Common)
+    ;
+    const Expected<BufferHandle> bufRes = device.createBuffer(desc);
+    if(!bufRes.has_value())
+        return false;
+
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    if(isWritable)
+        return target.adoptBuffer(heap, bufRes.value(), RegisterGpuRWBuffer<ElementT>(heap, bufRes.value()), cast<u32>(grown));
+    return target.adoptBuffer(heap, bufRes.value(), RegisterGpuBuffer<ElementT>(heap, bufRes.value()), cast<u32>(grown));
+}
+
+b8 EnsureGrowingGpuStructuredBuffer<ElementT>(
+    mut Device device,
+    mut GpuGrowingBuffer<GpuBuffer<ElementT>> target,
+    in usize requiredCount,
+    in usize initialCapacity,
+    in Name debugName,
+    in b8 isWritable
+){
+    return EnsureGrowingGpuStructuredBuffer<ElementT>(
+        device,
+        target,
+        requiredCount,
+        initialCapacity,
+        debugName,
+        isWritable,
+        ResourceQueueSharing::Exclusive
+    );
+}
+
+b8 EnsureGrowingGpuRawSrvBuffer(
+    mut Device device,
+    mut GpuGrowingBuffer<GpuRawBuffer> target,
+    in usize requiredByteSize,
+    in usize initialByteSize,
+    in Name debugName,
+    in ResourceQueueSharing queueSharing
+){
+    const usize clampedBytes = Max<usize>(AlignUp<usize>(requiredByteSize, cast<usize>(4u)), 4u);
+    if(target.owned.valid() && clampedBytes <= cast<usize>(target.capacity))
+        return true;
+
+    const usize grown = AlignUp<usize>(NextGrowingCapacity(cast<usize>(target.capacity), clampedBytes, Max<usize>(initialByteSize, 4u)), cast<usize>(4u));
+    if(grown > cast<usize>(u32.max))
+        return false;
+
+    BufferDesc desc;
+    desc.setByteSize(cast<u64>(grown))
+        .setCanHaveRawViews(true)
+        .setQueueSharing(queueSharing)
+        .setDebugName(debugName)
+        .enableAutomaticStateTracking(ResourceStates::Common)
+    ;
+    const Expected<BufferHandle> bufRes = device.createBuffer(desc);
+    if(!bufRes.has_value())
+        return false;
+
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return target.adoptBuffer(heap, bufRes.value(), RegisterGpuRawBuffer(heap, bufRes.value()), cast<u32>(grown));
+}
+
+b8 EnsureGrowingGpuRawSrvBuffer(
+    mut Device device,
+    mut GpuGrowingBuffer<GpuRawBuffer> target,
+    in usize requiredByteSize,
+    in usize initialByteSize,
+    in Name debugName
+){
+    return EnsureGrowingGpuRawSrvBuffer(
+        device,
+        target,
+        requiredByteSize,
+        initialByteSize,
+        debugName,
+        ResourceQueueSharing::Exclusive
+    );
+}
+
+b8 EnsureGrowingGpuRwStructuredBuffer<ElementT>(
+    mut Device device,
+    mut GpuGrowingRwBuffer<GpuBuffer<ElementT>, GpuBuffer<ElementT>> target,
+    in usize requiredCount,
+    in usize initialCapacity,
+    in Name debugName,
+    in ResourceQueueSharing queueSharing
+){
+    const usize clampedCount = Max<usize>(requiredCount, 1u);
+    if(target.owned.valid() && clampedCount <= cast<usize>(target.capacity))
+        return true;
+
+    const usize grown = NextGrowingCapacity(cast<usize>(target.capacity), clampedCount, Max<usize>(initialCapacity, 1u));
+    if(grown > cast<usize>(u32.max))
+        return false;
+
+    BufferDesc desc;
+    desc.setByteSize(cast<u64>(grown * size_of<ElementT>()))
+        .setStructStride(cast<u32>(size_of<ElementT>()))
+        .setCanHaveUAVs(true)
+        .setQueueSharing(queueSharing)
+        .setDebugName(debugName)
+        .enableAutomaticStateTracking(ResourceStates::Common)
+    ;
+    const Expected<BufferHandle> bufRes = device.createBuffer(desc);
+    if(!bufRes.has_value())
+        return false;
+
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return target.adoptBuffer(
+        heap,
+        bufRes.value(),
+        RegisterGpuBuffer<ElementT>(heap, bufRes.value()),
+        RegisterGpuRWBuffer<ElementT>(heap, bufRes.value()),
+        cast<u32>(grown)
+    );
+}
+
+b8 EnsureGrowingGpuRwStructuredBuffer<ElementT>(
+    mut Device device,
+    mut GpuGrowingRwBuffer<GpuBuffer<ElementT>, GpuBuffer<ElementT>> target,
+    in usize requiredCount,
+    in usize initialCapacity,
+    in Name debugName
+){
+    return EnsureGrowingGpuRwStructuredBuffer<ElementT>(
+        device,
+        target,
+        requiredCount,
+        initialCapacity,
+        debugName,
+        ResourceQueueSharing::Exclusive
+    );
+}
+
+b8 EnsureGrowingGpuMixedRawSrvStructuredUavBuffer<ElementT>(
+    mut Device device,
+    mut GpuGrowingRwBuffer<GpuRawBuffer, GpuBuffer<ElementT>> target,
+    in usize requiredCount,
+    in usize initialCapacity,
+    in Name debugName,
+    in ResourceQueueSharing queueSharing
+){
+    const usize clampedCount = Max<usize>(requiredCount, 1u);
+    if(target.owned.valid() && clampedCount <= cast<usize>(target.capacity))
+        return true;
+
+    const usize grown = NextGrowingCapacity(cast<usize>(target.capacity), clampedCount, Max<usize>(initialCapacity, 1u));
+    if(grown > cast<usize>(u32.max))
+        return false;
+
+    BufferDesc desc;
+    desc.setByteSize(cast<u64>(grown * size_of<ElementT>()))
+        .setStructStride(cast<u32>(size_of<ElementT>()))
+        .setCanHaveRawViews(true)
+        .setCanHaveUAVs(true)
+        .setQueueSharing(queueSharing)
+        .setDebugName(debugName)
+        .enableAutomaticStateTracking(ResourceStates::Common)
+    ;
+    const Expected<BufferHandle> bufRes = device.createBuffer(desc);
+    if(!bufRes.has_value())
+        return false;
+
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return target.adoptBuffer(
+        heap,
+        bufRes.value(),
+        RegisterGpuRawBuffer(heap, bufRes.value()),
+        RegisterGpuRWBuffer<ElementT>(heap, bufRes.value()),
+        cast<u32>(grown)
+    );
+}
+
+b8 EnsureGrowingGpuMixedRawSrvStructuredUavBuffer<ElementT>(
+    mut Device device,
+    mut GpuGrowingRwBuffer<GpuRawBuffer, GpuBuffer<ElementT>> target,
+    in usize requiredCount,
+    in usize initialCapacity,
+    in Name debugName
+){
+    return EnsureGrowingGpuMixedRawSrvStructuredUavBuffer<ElementT>(
+        device,
+        target,
+        requiredCount,
+        initialCapacity,
+        debugName,
+        ResourceQueueSharing::Exclusive
+    );
+}
+
 interface IGpuCommandListProvider{
     mut CommandList commandList();
 }
 
 BufferDesc BuildOwnedDualBufferDesc(in u64 rawByteSize, in u32 structStride, in Name debugName){
-    const u64 alignedByteSize = Max<u64>(4u, AlignGpuBytes64(rawByteSize, 4u));
+    const u64 alignedByteSize = Max<u64>(4u, AlignUp<u64>(rawByteSize, cast<u64>(4u)));
     BufferDesc desc;
     desc.setDebugName(debugName)
         .setByteSize(alignedByteSize)
@@ -1313,75 +2385,115 @@ BufferDesc BuildOwnedDualBufferDesc(in u64 rawByteSize, in u32 structStride, in 
 void UploadOwnedDualDataToGpu<T>(
     mut CommandList cmd,
     mut Buffer dstBuffer,
-    in Vector<T> data,
-    in ResourceStates targetState
+    in Vector<T> data
 ){
     if(data.empty())
         return;
     cmd.writeBufferPadded4(dstBuffer, data, 0u);
-    cmd.setBufferState(dstBuffer, targetState);
-    cmd.commitBarriers();
 }
 
-b8 ScheduleDualBufferReadback(
-    mut Device device,
+void UploadOwnedDualRangeToGpu<T>(
     mut CommandList cmd,
-    mut Buffer srcBuffer,
-    mut BufferHandle readbackBuffer,
-    in u64 alignedByteSize
+    mut Buffer dstBuffer,
+    in Vector<T> data,
+    in b8 uploadFull,
+    in usize dirtyBegin,
+    in usize dirtyEnd
 ){
-    if(alignedByteSize == 0u)
-        return false;
-    if(!readbackBuffer.valid() || readbackBuffer.deref().getDescription().byteSize < alignedByteSize){
-        BufferDesc rbDesc;
-        rbDesc.setByteSize(alignedByteSize)
-            .setCpuAccess(CpuAccessMode::Read)
-            .setDebugName(s_GpuKernelDualReadbackDebugName)
-            .enableAutomaticStateTracking(ResourceStates::CopyDest)
-        ;
-        const Expected<BufferHandle> rbRes = device.createBuffer(rbDesc);
-        if(!rbRes.has_value())
-            return false;
-        readbackBuffer = rbRes.value();
+    if(data.empty())
+        return;
+    const usize clampedEnd = Min<usize>(dirtyEnd, data.size());
+    if(uploadFull || dirtyBegin >= clampedEnd){
+        cmd.writeBufferPadded4(dstBuffer, data, 0u);
+        return;
     }
-    cmd.setBufferState(srcBuffer, ResourceStates::CopySource);
-    cmd.commitBarriers();
-    cmd.copyBuffer(readbackBuffer.deref(), 0u, srcBuffer, 0u, alignedByteSize);
-    return true;
+
+    u64 byteOffset = 0u;
+    usize elemOffset = 0u;
+    usize elemCount = 0u;
+    ComputeAlignedDirtyUploadRange(dirtyBegin, clampedEnd, size_of<T>(), byteOffset, elemOffset, elemCount);
+    if(elemCount == 0u)
+        return;
+    cmd.writeBufferPadded4(dstBuffer, Span<T>(data).subspan(elemOffset, elemCount), byteOffset);
 }
 
-void CopyOwnedDualCpuData<T>(mut Vector<T> cpuData, in Span<T> values, in GpuDualCoherenceState coherence){
+void CopyOwnedDualCpuData<T>(
+    mut Vector<T> cpuData,
+    in Span<T> values,
+    mut GpuDualCoherenceState coherence,
+    mut b8 dirtyFull,
+    mut usize dirtyBegin,
+    mut usize dirtyEnd
+){
     const usize copyCount = Min<usize>(values.size(), cpuData.size());
     if(copyCount < cpuData.size() && coherence.isGpuAhead())
         error("GpuOwnedDualBuffer::setCpuData partial copy while GPU state is ahead of CPU");
     for(usize i = 0u; i < copyCount; ++i)
         cpuData[i] = values[i];
+    if(copyCount > 0u){
+        dirtyFull = (copyCount == cpuData.size());
+        dirtyBegin = 0u;
+        dirtyEnd = copyCount;
+        coherence.markCpuAhead();
+    }
+}
+
+void RecordOwnedDualDirtyRange(
+    in usize begin,
+    in usize count,
+    in usize totalSize,
+    mut GpuDualCoherenceState coherence,
+    mut b8 dirtyFull,
+    mut usize dirtyBegin,
+    mut usize dirtyEnd
+){
+    if(count == 0u || begin >= totalSize)
+        return;
+    const usize end = Min<usize>(begin + count, totalSize);
+    if(coherence.isCpuAhead()){
+        if(!dirtyFull){
+            if(dirtyEnd == 0u){
+                dirtyBegin = begin;
+                dirtyEnd = end;
+            }
+            else{
+                dirtyBegin = Min<usize>(dirtyBegin, begin);
+                dirtyEnd = Max<usize>(dirtyEnd, end);
+            }
+        }
+    }
+    else{
+        dirtyFull = false;
+        dirtyBegin = begin;
+        dirtyEnd = end;
+    }
     coherence.markCpuAhead();
 }
 
-b8 FinishOwnedDualReadback<T>(
-    mut Device device,
-    in BufferHandle readbackBuffer,
-    in b8 validBuffer,
-    mut Vector<T> cpuData,
-    in GpuDualCoherenceState coherence
-){
-    if(!readbackBuffer.valid() || !validBuffer || cpuData.empty())
-        return false;
-    if(!device.readMappedBuffer(readbackBuffer.deref(), cpuData, 0u))
-        return false;
-    coherence.markSynced();
-    return true;
+void ResetOwnedDualDirtyRange(mut b8 dirtyFull, mut usize dirtyBegin, mut usize dirtyEnd){
+    dirtyFull = false;
+    dirtyBegin = 0u;
+    dirtyEnd = 0u;
 }
 
 class GpuOwnedDualBuffer<T>{
     public Vector<T> cpuData;
     public GpuOwnedBuffer<GpuSpan<T>> gpuBuffer;
-    private BufferHandle m_readbackBuffer;
+    private GpuReadbackRing<T, 3u> m_readbackRing;
     private GpuDualCoherenceState m_coherence;
+    public u32 m_gpuCapacityCount = 0u;
+    private usize m_dirtyBegin = 0u;
+    private usize m_dirtyEnd = 0u;
+    private b8 m_dirtyFull = false;
 
     public b8 valid()const{
-        return this.gpuBuffer.valid() && this.cpuData.size() == cast<usize>(this.gpuBuffer.handle().count);
+        return this.gpuBuffer.valid()
+            && this.cpuData.size() == cast<usize>(this.gpuBuffer.handle().count)
+            && this.castCapacityOk();
+    }
+
+    private b8 castCapacityOk()const{
+        return cast<usize>(this.m_gpuCapacityCount) >= this.cpuData.size();
     }
 
     public b8 empty()const{
@@ -1392,6 +2504,22 @@ class GpuOwnedDualBuffer<T>{
         return this.gpuBuffer.handle().count;
     }
 
+    public u32 capacity()const{
+        return this.m_gpuCapacityCount;
+    }
+
+    public usize dirtyBegin()const{
+        return this.m_dirtyBegin;
+    }
+
+    public usize dirtyEnd()const{
+        return this.m_dirtyEnd;
+    }
+
+    public b8 isDirtyFull()const{
+        return this.m_dirtyFull;
+    }
+
     public in Vector<T> readCpu()const{
         return this.cpuData;
     }
@@ -1399,12 +2527,32 @@ class GpuOwnedDualBuffer<T>{
     public mut Vector<T> writeCpu(){
         if(this.m_coherence.isGpuAhead())
             error("GpuOwnedDualBuffer::writeCpu called while GPU state is ahead of CPU");
-        this.m_coherence.markCpuAhead();
+        this.markCpuDirty();
         return this.cpuData;
     }
 
+    public void writeCpuElement(in usize index, in T value){
+        if(this.m_coherence.isGpuAhead())
+            error("GpuOwnedDualBuffer::writeCpuElement called while GPU state is ahead of CPU");
+        if(index >= this.cpuData.size())
+            return;
+        this.cpuData[index] = value;
+        this.markCpuDirtyRange(index, 1u);
+    }
+
+    public void writeCpuRange(in usize offset, in Span<T> values){
+        if(this.m_coherence.isGpuAhead())
+            error("GpuOwnedDualBuffer::writeCpuRange called while GPU state is ahead of CPU");
+        if(offset >= this.cpuData.size() || values.empty())
+            return;
+        const usize copyCount = Min<usize>(values.size(), this.cpuData.size() - offset);
+        for(usize i = 0u; i < copyCount; ++i)
+            this.cpuData[offset + i] = values[i];
+        this.markCpuDirtyRange(offset, copyCount);
+    }
+
     public void setCpuData(in Span<T> values){
-        CopyOwnedDualCpuData<T>(this.cpuData, values, this.m_coherence);
+        CopyOwnedDualCpuData<T>(this.cpuData, values, this.m_coherence, this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
     }
 
     public in GpuSpan<T> gpuSpan()const{
@@ -1412,10 +2560,18 @@ class GpuOwnedDualBuffer<T>{
     }
 
     public void markCpuDirty(){
+        this.m_dirtyFull = true;
+        this.m_dirtyBegin = 0u;
+        this.m_dirtyEnd = this.cpuData.size();
         this.m_coherence.markCpuAhead();
     }
 
+    public void markCpuDirtyRange(in usize begin, in usize count){
+        RecordOwnedDualDirtyRange(begin, count, this.cpuData.size(), this.m_coherence, this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
+    }
+
     public void markGpuDirty(){
+        ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
         this.m_coherence.markGpuAhead();
     }
 
@@ -1427,20 +2583,24 @@ class GpuOwnedDualBuffer<T>{
         return this.m_coherence.isGpuAhead();
     }
 
-    public void syncToGpuForState(mut CommandList cmd, in ResourceStates targetState){
+    public void syncToGpu(mut CommandList cmd){
         if(!this.valid() || this.cpuData.empty() || !this.m_coherence.consumeCpuAheadToSynced())
             return;
-        UploadOwnedDualDataToGpu<T>(cmd, this.gpuBuffer.buffer.deref(), this.cpuData, targetState);
+        const b8 uploadFull = this.m_dirtyFull || (this.m_dirtyBegin == 0u && this.m_dirtyEnd == 0u);
+        const usize dBegin = this.m_dirtyBegin;
+        const usize dEnd = this.m_dirtyEnd;
+        ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
+        UploadOwnedDualRangeToGpu<T>(cmd, this.gpuBuffer.buffer.deref(), this.cpuData, uploadFull, dBegin, dEnd);
     }
 
     public in GpuSpan<T> acquireGpuRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd){
-        this.syncToGpuForState(cmd.commandList(), ResourceStates::ShaderResource);
+        this.syncToGpu(cmd.commandList());
         return this.gpuBuffer.handle();
     }
 
     public in GpuSpan<T> acquireGpuRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd)const{
         if(this.valid() && !this.cpuData.empty() && this.m_coherence.consumeCpuAheadToSynced())
-            UploadOwnedDualDataToGpu<T>(cmd.commandList(), this.gpuBuffer.buffer.deref(), this.cpuData, ResourceStates::ShaderResource);
+            UploadOwnedDualDataToGpu<T>(cmd.commandList(), this.gpuBuffer.buffer.deref(), this.cpuData);
         return this.gpuBuffer.handle();
     }
 
@@ -1448,12 +2608,14 @@ class GpuOwnedDualBuffer<T>{
         if(!this.valid())
             return this.gpuBuffer.descriptor.handle;
         if(!overwriteAll && !this.cpuData.empty() && this.m_coherence.consumeCpuAheadToSynced()){
-            UploadOwnedDualDataToGpu<T>(cmd.commandList(), this.gpuBuffer.buffer.deref(), this.cpuData, ResourceStates::UnorderedAccess);
+            const b8 uploadFull = this.m_dirtyFull || (this.m_dirtyBegin == 0u && this.m_dirtyEnd == 0u);
+            const usize dBegin = this.m_dirtyBegin;
+            const usize dEnd = this.m_dirtyEnd;
+            ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
+            UploadOwnedDualRangeToGpu<T>(cmd.commandList(), this.gpuBuffer.buffer.deref(), this.cpuData, uploadFull, dBegin, dEnd);
         }
-        else{
-            cmd.commandList().setBufferState(this.gpuBuffer.buffer.deref(), ResourceStates::UnorderedAccess);
-            cmd.commandList().commitBarriers();
-        }
+        else
+            ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
         this.m_coherence.markGpuAhead();
         return this.gpuBuffer.descriptor.handle;
     }
@@ -1467,39 +2629,100 @@ class GpuOwnedDualBuffer<T>{
     public mut Vector<T> acquireCpuWrite(in b8 overwriteAll){
         if(!overwriteAll && this.m_coherence.isGpuAhead())
             error("GpuOwnedDualBuffer::acquireCpuWrite(false) called while GPU state is ahead of CPU");
-        this.m_coherence.markCpuAhead();
+        this.markCpuDirty();
         return this.cpuData;
     }
 
-    public b8 scheduleReadback(mut Device device, mut CommandList cmd){
+    public Optional<u32> scheduleReadback(mut Device device, mut CommandList cmd){
         if(!this.valid() || this.cpuData.empty())
-            return false;
-        const u64 alignedByteSize = Max<u64>(4u, AlignGpuBytes64(cast<u64>(this.cpuData.size() * size_of<T>()), 4u));
-        return ScheduleDualBufferReadback(device, cmd, this.gpuBuffer.buffer.deref(), this.m_readbackBuffer, alignedByteSize);
+            return Optional<u32>();
+        return this.m_readbackRing.recordCopy(
+            device,
+            cmd,
+            this.gpuBuffer.buffer.deref(),
+            cast<u32>(this.cpuData.size()),
+            0u,
+            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
+            s_GpuKernelDualReadbackDebugName
+        );
     }
 
-    public b8 finishReadback(mut Device device){
-        return FinishOwnedDualReadback<T>(device, this.m_readbackBuffer, this.valid(), this.cpuData, this.m_coherence);
+    public void attachReadbackToken(in u32 slotIndex, in QueueSubmissionToken token){
+        this.m_readbackRing.attachToken(slotIndex, token);
+    }
+
+    public void attachLastReadbackToken(in QueueSubmissionToken token){
+        this.m_readbackRing.attachLastToken(token);
+    }
+
+    public b8 isReadbackReady(mut Device device)const{
+        return this.m_readbackRing.hasReady(device);
+    }
+
+    public b8 tryFinishReadback(mut Device device){
+        if(!this.valid() || this.cpuData.empty())
+            return false;
+        const usize expectedCount = this.cpuData.size();
+        if(!this.m_readbackRing.tryReadLatest(device, this.cpuData))
+            return false;
+        if(this.cpuData.size() != expectedCount)
+            this.cpuData.resize(expectedCount);
+        ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
+        this.m_coherence.markSynced();
+        return true;
+    }
+
+    public b8 waitAndFinishReadback(mut Device device){
+        if(!this.valid() || this.cpuData.empty())
+            return false;
+        const usize expectedCount = this.cpuData.size();
+        if(!this.m_readbackRing.waitAndReadLatest(device, this.cpuData))
+            return false;
+        if(this.cpuData.size() != expectedCount)
+            this.cpuData.resize(expectedCount);
+        ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
+        this.m_coherence.markSynced();
+        return true;
     }
 
     public b8 resize(mut Device device, in usize newCount, in Name debugName){
+        if(newCount > cast<usize>(u32.max))
+            return false;
+        const u32 newCountU32 = cast<u32>(newCount);
+        if(this.gpuBuffer.valid() && newCount <= cast<usize>(this.m_gpuCapacityCount)){
+            this.gpuBuffer.descriptor.handle.count = newCountU32;
+            this.cpuData.resize(newCount);
+            if(newCount > 0u)
+                this.markCpuDirty();
+            else{
+                ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
+                this.m_coherence.markSynced();
+            }
+            return true;
+        }
+
         mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+        const usize grownCount = NextGrowingCapacity(cast<usize>(this.m_gpuCapacityCount), Max<usize>(newCount, 1u), 1u);
+        if(grownCount > cast<usize>(u32.max))
+            return false;
         const BufferDesc desc = BuildOwnedDualBufferDesc(
-            cast<u64>(newCount * size_of<T>()),
+            cast<u64>(grownCount * size_of<T>()),
             cast<u32>(size_of<T>()),
             debugName
         );
-        const Expected<GpuOwnedBuffer<GpuSpan<T>>> gpuRes = CreateOwnedGpuSpan<T>(device, desc, cast<u32>(newCount), 0u);
+        const Expected<GpuOwnedBuffer<GpuSpan<T>>> gpuRes = CreateOwnedGpuSpan<T>(device, desc, newCountU32, 0u);
         if(!gpuRes.has_value())
             return false;
         this.gpuBuffer.release(heap);
-        this.m_readbackBuffer.reset();
         this.gpuBuffer = gpuRes.value();
+        this.m_gpuCapacityCount = cast<u32>(grownCount);
         this.cpuData.resize(newCount);
         if(newCount > 0u)
-            this.m_coherence.markCpuAhead();
-        else
+            this.markCpuDirty();
+        else{
+            ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
             this.m_coherence.markSynced();
+        }
         return true;
     }
 
@@ -1517,15 +2740,20 @@ class GpuOwnedDualBuffer<T>{
 
     public void release(mut GpuDescriptorHeap heap){
         this.gpuBuffer.release(heap);
-        this.m_readbackBuffer.reset();
+        this.m_readbackRing.releaseAll();
         this.cpuData.clear();
+        this.m_gpuCapacityCount = 0u;
+        ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
         this.m_coherence.markSynced();
     }
 }
 
 Expected<GpuOwnedDualBuffer<T>> CreateOwnedGpuDualBuffer<T>(mut Device device, in usize count, in Name debugName){
+    if(count > cast<usize>(u32.max))
+        return MakeUnexpected(Failure());
+    const usize allocCount = Max<usize>(count, 1u);
     const BufferDesc desc = BuildOwnedDualBufferDesc(
-        cast<u64>(count * size_of<T>()),
+        cast<u64>(allocCount * size_of<T>()),
         cast<u32>(size_of<T>()),
         debugName
     );
@@ -1534,6 +2762,7 @@ Expected<GpuOwnedDualBuffer<T>> CreateOwnedGpuDualBuffer<T>(mut Device device, i
         return MakeUnexpected(Failure());
     GpuOwnedDualBuffer<T> dual;
     dual.gpuBuffer = gpuRes.value();
+    dual.m_gpuCapacityCount = cast<u32>(allocCount);
     dual.cpuData.resize(count);
     if(count > 0u)
         dual.markCpuDirty();
@@ -1551,11 +2780,16 @@ Expected<GpuOwnedDualBuffer<T>> CreateOwnedGpuDualBufferFromData<T>(mut Device d
 class GpuOwnedDualRawBuffer{
     public Vector<u8> cpuData;
     public GpuOwnedBuffer<GpuRWRawBuffer> gpuBuffer;
-    private BufferHandle m_readbackBuffer;
+    private GpuReadbackRing<u8, 3u> m_readbackRing;
     private GpuDualCoherenceState m_coherence;
+    public u64 m_gpuCapacityBytes = 0u;
+    private usize m_dirtyBegin = 0u;
+    private usize m_dirtyEnd = 0u;
+    private b8 m_dirtyFull = false;
 
     public b8 valid()const{
         return this.gpuBuffer.valid()
+            && this.m_gpuCapacityBytes >= cast<u64>(this.cpuData.size())
             && this.gpuBuffer.buffer.deref().getDescription().byteSize >= cast<u64>(this.cpuData.size());
     }
 
@@ -1567,6 +2801,10 @@ class GpuOwnedDualRawBuffer{
         return cast<u32>(this.cpuData.size());
     }
 
+    public u64 capacityBytes()const{
+        return this.m_gpuCapacityBytes;
+    }
+
     public in Vector<u8> readCpu()const{
         return this.cpuData;
     }
@@ -1574,12 +2812,23 @@ class GpuOwnedDualRawBuffer{
     public mut Vector<u8> writeCpu(){
         if(this.m_coherence.isGpuAhead())
             error("GpuOwnedDualRawBuffer::writeCpu called while GPU state is ahead of CPU");
-        this.m_coherence.markCpuAhead();
+        this.markCpuDirty();
         return this.cpuData;
     }
 
+    public void writeCpuRange(in usize byteOffset, in Span<u8> bytes){
+        if(this.m_coherence.isGpuAhead())
+            error("GpuOwnedDualRawBuffer::writeCpuRange called while GPU state is ahead of CPU");
+        if(byteOffset >= this.cpuData.size() || bytes.empty())
+            return;
+        const usize copyCount = Min<usize>(bytes.size(), this.cpuData.size() - byteOffset);
+        for(usize i = 0u; i < copyCount; ++i)
+            this.cpuData[byteOffset + i] = bytes[i];
+        this.markCpuDirtyRange(byteOffset, copyCount);
+    }
+
     public void setCpuData(in Span<u8> bytes){
-        CopyOwnedDualCpuData<u8>(this.cpuData, bytes, this.m_coherence);
+        CopyOwnedDualCpuData<u8>(this.cpuData, bytes, this.m_coherence, this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
     }
 
     public in GpuRWRawBuffer gpuRaw()const{
@@ -1591,10 +2840,18 @@ class GpuOwnedDualRawBuffer{
     }
 
     public void markCpuDirty(){
+        this.m_dirtyFull = true;
+        this.m_dirtyBegin = 0u;
+        this.m_dirtyEnd = this.cpuData.size();
         this.m_coherence.markCpuAhead();
     }
 
+    public void markCpuDirtyRange(in usize byteBegin, in usize byteCount){
+        RecordOwnedDualDirtyRange(byteBegin, byteCount, this.cpuData.size(), this.m_coherence, this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
+    }
+
     public void markGpuDirty(){
+        ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
         this.m_coherence.markGpuAhead();
     }
 
@@ -1606,20 +2863,24 @@ class GpuOwnedDualRawBuffer{
         return this.m_coherence.isGpuAhead();
     }
 
-    public void syncToGpuForState(mut CommandList cmd, in ResourceStates targetState){
+    public void syncToGpu(mut CommandList cmd){
         if(!this.valid() || this.cpuData.empty() || !this.m_coherence.consumeCpuAheadToSynced())
             return;
-        UploadOwnedDualDataToGpu<u8>(cmd, this.gpuBuffer.buffer.deref(), this.cpuData, targetState);
+        const b8 uploadFull = this.m_dirtyFull || (this.m_dirtyBegin == 0u && this.m_dirtyEnd == 0u);
+        const usize dBegin = this.m_dirtyBegin;
+        const usize dEnd = this.m_dirtyEnd;
+        ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
+        UploadOwnedDualRangeToGpu<u8>(cmd, this.gpuBuffer.buffer.deref(), this.cpuData, uploadFull, dBegin, dEnd);
     }
 
     public GpuRawBuffer acquireGpuRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd){
-        this.syncToGpuForState(cmd.commandList(), ResourceStates::ShaderResource);
+        this.syncToGpu(cmd.commandList());
         return GpuRawBuffer(this.gpuBuffer.handle().slot);
     }
 
     public GpuRawBuffer acquireGpuRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd)const{
         if(this.valid() && !this.cpuData.empty() && this.m_coherence.consumeCpuAheadToSynced())
-            UploadOwnedDualDataToGpu<u8>(cmd.commandList(), this.gpuBuffer.buffer.deref(), this.cpuData, ResourceStates::ShaderResource);
+            UploadOwnedDualDataToGpu<u8>(cmd.commandList(), this.gpuBuffer.buffer.deref(), this.cpuData);
         return GpuRawBuffer(this.gpuBuffer.handle().slot);
     }
 
@@ -1627,12 +2888,14 @@ class GpuOwnedDualRawBuffer{
         if(!this.valid())
             return this.gpuBuffer.descriptor.handle;
         if(!overwriteAll && !this.cpuData.empty() && this.m_coherence.consumeCpuAheadToSynced()){
-            UploadOwnedDualDataToGpu<u8>(cmd.commandList(), this.gpuBuffer.buffer.deref(), this.cpuData, ResourceStates::UnorderedAccess);
+            const b8 uploadFull = this.m_dirtyFull || (this.m_dirtyBegin == 0u && this.m_dirtyEnd == 0u);
+            const usize dBegin = this.m_dirtyBegin;
+            const usize dEnd = this.m_dirtyEnd;
+            ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
+            UploadOwnedDualRangeToGpu<u8>(cmd.commandList(), this.gpuBuffer.buffer.deref(), this.cpuData, uploadFull, dBegin, dEnd);
         }
-        else{
-            cmd.commandList().setBufferState(this.gpuBuffer.buffer.deref(), ResourceStates::UnorderedAccess);
-            cmd.commandList().commitBarriers();
-        }
+        else
+            ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
         this.m_coherence.markGpuAhead();
         return this.gpuBuffer.descriptor.handle;
     }
@@ -1646,25 +2909,80 @@ class GpuOwnedDualRawBuffer{
     public mut Vector<u8> acquireCpuWrite(in b8 overwriteAll){
         if(!overwriteAll && this.m_coherence.isGpuAhead())
             error("GpuOwnedDualRawBuffer::acquireCpuWrite(false) called while GPU state is ahead of CPU");
-        this.m_coherence.markCpuAhead();
+        this.markCpuDirty();
         return this.cpuData;
     }
 
-    public b8 scheduleReadback(mut Device device, mut CommandList cmd){
+    public Optional<u32> scheduleReadback(mut Device device, mut CommandList cmd){
         if(!this.valid() || this.cpuData.empty())
-            return false;
-        const u64 alignedByteSize = Max<u64>(4u, AlignGpuBytes64(cast<u64>(this.cpuData.size()), 4u));
-        return ScheduleDualBufferReadback(device, cmd, this.gpuBuffer.buffer.deref(), this.m_readbackBuffer, alignedByteSize);
+            return Optional<u32>();
+        return this.m_readbackRing.recordCopy(
+            device,
+            cmd,
+            this.gpuBuffer.buffer.deref(),
+            cast<u32>(this.cpuData.size()),
+            0u,
+            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
+            s_GpuKernelDualReadbackDebugName
+        );
     }
 
-    public b8 finishReadback(mut Device device){
-        return FinishOwnedDualReadback<u8>(device, this.m_readbackBuffer, this.valid(), this.cpuData, this.m_coherence);
+    public void attachReadbackToken(in u32 slotIndex, in QueueSubmissionToken token){
+        this.m_readbackRing.attachToken(slotIndex, token);
+    }
+
+    public void attachLastReadbackToken(in QueueSubmissionToken token){
+        this.m_readbackRing.attachLastToken(token);
+    }
+
+    public b8 isReadbackReady(mut Device device)const{
+        return this.m_readbackRing.hasReady(device);
+    }
+
+    public b8 tryFinishReadback(mut Device device){
+        if(!this.valid() || this.cpuData.empty())
+            return false;
+        const usize expectedBytes = this.cpuData.size();
+        if(!this.m_readbackRing.tryReadLatest(device, this.cpuData))
+            return false;
+        if(this.cpuData.size() != expectedBytes)
+            this.cpuData.resize(expectedBytes);
+        ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
+        this.m_coherence.markSynced();
+        return true;
+    }
+
+    public b8 waitAndFinishReadback(mut Device device){
+        if(!this.valid() || this.cpuData.empty())
+            return false;
+        const usize expectedBytes = this.cpuData.size();
+        if(!this.m_readbackRing.waitAndReadLatest(device, this.cpuData))
+            return false;
+        if(this.cpuData.size() != expectedBytes)
+            this.cpuData.resize(expectedBytes);
+        ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
+        this.m_coherence.markSynced();
+        return true;
     }
 
     public b8 resize(mut Device device, in usize newByteSize, in Name debugName){
+        if(newByteSize > cast<usize>(u32.max))
+            return false;
+        if(this.gpuBuffer.valid() && cast<u64>(newByteSize) <= this.m_gpuCapacityBytes){
+            this.cpuData.resize(newByteSize);
+            if(newByteSize > 0u)
+                this.markCpuDirty();
+            else{
+                ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
+                this.m_coherence.markSynced();
+            }
+            return true;
+        }
+
         mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+        const usize grownBytes = AlignUp<usize>(NextGrowingCapacity(cast<usize>(this.m_gpuCapacityBytes), Max<usize>(newByteSize, 4u), 4u), cast<usize>(4u));
         const BufferDesc desc = BuildOwnedDualBufferDesc(
-            cast<u64>(newByteSize),
+            cast<u64>(grownBytes),
             cast<u32>(size_of<u32>()),
             debugName
         );
@@ -1672,13 +2990,15 @@ class GpuOwnedDualRawBuffer{
         if(!gpuRes.has_value())
             return false;
         this.gpuBuffer.release(heap);
-        this.m_readbackBuffer.reset();
         this.gpuBuffer = gpuRes.value();
+        this.m_gpuCapacityBytes = AlignUp<u64>(cast<u64>(grownBytes), cast<u64>(4u));
         this.cpuData.resize(newByteSize);
         if(newByteSize > 0u)
-            this.m_coherence.markCpuAhead();
-        else
+            this.markCpuDirty();
+        else{
+            ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
             this.m_coherence.markSynced();
+        }
         return true;
     }
 
@@ -1696,15 +3016,20 @@ class GpuOwnedDualRawBuffer{
 
     public void release(mut GpuDescriptorHeap heap){
         this.gpuBuffer.release(heap);
-        this.m_readbackBuffer.reset();
+        this.m_readbackRing.releaseAll();
         this.cpuData.clear();
+        this.m_gpuCapacityBytes = 0u;
+        ResetOwnedDualDirtyRange(this.m_dirtyFull, this.m_dirtyBegin, this.m_dirtyEnd);
         this.m_coherence.markSynced();
     }
 }
 
 Expected<GpuOwnedDualRawBuffer> CreateOwnedGpuDualRawBuffer(mut Device device, in usize byteSize, in Name debugName){
+    if(byteSize > cast<usize>(u32.max))
+        return MakeUnexpected(Failure());
+    const u64 allocBytes = Max<u64>(4u, AlignUp<u64>(cast<u64>(byteSize), cast<u64>(4u)));
     const BufferDesc desc = BuildOwnedDualBufferDesc(
-        cast<u64>(byteSize),
+        allocBytes,
         cast<u32>(size_of<u32>()),
         debugName
     );
@@ -1713,6 +3038,7 @@ Expected<GpuOwnedDualRawBuffer> CreateOwnedGpuDualRawBuffer(mut Device device, i
         return MakeUnexpected(Failure());
     GpuOwnedDualRawBuffer dual;
     dual.gpuBuffer = gpuRes.value();
+    dual.m_gpuCapacityBytes = allocBytes;
     dual.cpuData.resize(byteSize);
     if(byteSize > 0u)
         dual.markCpuDirty();
@@ -1727,92 +3053,321 @@ Expected<GpuOwnedDualRawBuffer> CreateOwnedGpuDualRawBufferFromData(mut Device d
     return dualRes;
 }
 
-Expected<GpuOwnedBuffer<GpuBuffer<T>>> CreateOwnedGpuBuffer<T>(mut Device device, in BufferDesc desc){
+Expected<GpuOwnedBuffer<GpuBuffer<T>>> CreateOwnedGpuBuffer<T>(mut Device device, in BufferDesc desc, in BufferRange range){
     const Expected<BufferHandle> bufRes = device.createBuffer(desc);
     if(!bufRes.has_value())
         return MakeUnexpected(Failure());
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    return WrapOwnedGpuBuffer<GpuBuffer<T>>(bufRes.value(), RegisterGpuBuffer<T>(heap, bufRes.value()));
+    return WrapOwnedGpuBuffer<GpuBuffer<T>>(bufRes.value(), RegisterGpuBuffer<T>(heap, bufRes.value(), range));
+}
+
+Expected<GpuOwnedBuffer<GpuBuffer<T>>> CreateOwnedGpuBuffer<T>(mut Device device, in BufferDesc desc){
+    return CreateOwnedGpuBuffer<T>(device, desc, s_EntireBuffer);
+}
+
+Expected<GpuOwnedBuffer<GpuBuffer<T>>> CreateOwnedGpuRWBuffer<T>(mut Device device, in BufferDesc desc, in BufferRange range){
+    const Expected<BufferHandle> bufRes = device.createBuffer(desc);
+    if(!bufRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return WrapOwnedGpuBuffer<GpuBuffer<T>>(bufRes.value(), RegisterGpuRWBuffer<T>(heap, bufRes.value(), range));
+}
+
+Expected<GpuOwnedBuffer<GpuBuffer<T>>> CreateOwnedGpuRWBuffer<T>(mut Device device, in BufferDesc desc){
+    return CreateOwnedGpuRWBuffer<T>(device, desc, s_EntireBuffer);
+}
+
+Expected<GpuOwnedBuffer<GpuRawBuffer>> CreateOwnedGpuRawBuffer(mut Device device, in BufferDesc desc, in BufferRange range){
+    const Expected<BufferHandle> bufRes = device.createBuffer(desc);
+    if(!bufRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return WrapOwnedGpuBuffer<GpuRawBuffer>(bufRes.value(), RegisterGpuRawBuffer(heap, bufRes.value(), range));
 }
 
 Expected<GpuOwnedBuffer<GpuRawBuffer>> CreateOwnedGpuRawBuffer(mut Device device, in BufferDesc desc){
+    return CreateOwnedGpuRawBuffer(device, desc, s_EntireBuffer);
+}
+
+Expected<GpuOwnedBuffer<GpuRWRawBuffer>> CreateOwnedGpuRWRawBuffer(mut Device device, in BufferDesc desc, in BufferRange range){
     const Expected<BufferHandle> bufRes = device.createBuffer(desc);
     if(!bufRes.has_value())
         return MakeUnexpected(Failure());
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    return WrapOwnedGpuBuffer<GpuRawBuffer>(bufRes.value(), RegisterGpuRawBuffer(heap, bufRes.value()));
+    return WrapOwnedGpuBuffer<GpuRWRawBuffer>(bufRes.value(), RegisterGpuRWRawBuffer(heap, bufRes.value(), range));
 }
 
 Expected<GpuOwnedBuffer<GpuRWRawBuffer>> CreateOwnedGpuRWRawBuffer(mut Device device, in BufferDesc desc){
+    return CreateOwnedGpuRWRawBuffer(device, desc, s_EntireBuffer);
+}
+
+Expected<GpuOwnedBuffer<GpuConstant<T>>> CreateOwnedGpuConstant<T>(mut Device device, in BufferDesc desc, in BufferRange range){
     const Expected<BufferHandle> bufRes = device.createBuffer(desc);
     if(!bufRes.has_value())
         return MakeUnexpected(Failure());
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    return WrapOwnedGpuBuffer<GpuRWRawBuffer>(bufRes.value(), RegisterGpuRWRawBuffer(heap, bufRes.value()));
+    return WrapOwnedGpuBuffer<GpuConstant<T>>(bufRes.value(), RegisterGpuConstant<T>(heap, bufRes.value(), range));
 }
 
 Expected<GpuOwnedBuffer<GpuConstant<T>>> CreateOwnedGpuConstant<T>(mut Device device, in BufferDesc desc){
+    return CreateOwnedGpuConstant<T>(device, desc, s_EntireBuffer);
+}
+
+Expected<GpuOwnedRwBuffer<GpuBuffer<T>, GpuBuffer<T>>> CreateOwnedGpuRwBuffer<T>(
+    mut Device device,
+    in BufferDesc desc,
+    in BufferRange srvRange,
+    in BufferRange uavRange
+){
     const Expected<BufferHandle> bufRes = device.createBuffer(desc);
     if(!bufRes.has_value())
         return MakeUnexpected(Failure());
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    return WrapOwnedGpuBuffer<GpuConstant<T>>(bufRes.value(), RegisterGpuConstant<T>(heap, bufRes.value()));
+    return WrapOwnedGpuRwBuffer<GpuBuffer<T>, GpuBuffer<T>>(
+        heap,
+        bufRes.value(),
+        RegisterGpuBuffer<T>(heap, bufRes.value(), srvRange),
+        RegisterGpuRWBuffer<T>(heap, bufRes.value(), uavRange)
+    );
+}
+
+Expected<GpuOwnedRwBuffer<GpuBuffer<T>, GpuBuffer<T>>> CreateOwnedGpuRwBuffer<T>(
+    mut Device device,
+    in BufferDesc desc
+){
+    return CreateOwnedGpuRwBuffer<T>(device, desc, s_EntireBuffer, s_EntireBuffer);
+}
+
+Expected<GpuOwnedRwBuffer<GpuRawBuffer, GpuRWRawBuffer>> CreateOwnedGpuRwRawBuffer(
+    mut Device device,
+    in BufferDesc desc,
+    in BufferRange srvRange,
+    in BufferRange uavRange
+){
+    const Expected<BufferHandle> bufRes = device.createBuffer(desc);
+    if(!bufRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return WrapOwnedGpuRwBuffer<GpuRawBuffer, GpuRWRawBuffer>(
+        heap,
+        bufRes.value(),
+        RegisterGpuRawBuffer(heap, bufRes.value(), srvRange),
+        RegisterGpuRWRawBuffer(heap, bufRes.value(), uavRange)
+    );
+}
+
+Expected<GpuOwnedRwBuffer<GpuRawBuffer, GpuRWRawBuffer>> CreateOwnedGpuRwRawBuffer(
+    mut Device device,
+    in BufferDesc desc
+){
+    return CreateOwnedGpuRwRawBuffer(device, desc, s_EntireBuffer, s_EntireBuffer);
+}
+
+Expected<GpuOwnedTexture<GpuTexture2D<T>>> CreateOwnedGpuTexture2D<T>(
+    mut Device device,
+    in TextureDesc desc,
+    in Format viewFormat,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
+    const Expected<TextureHandle> texRes = device.createTexture(desc);
+    if(!texRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    return WrapOwnedGpuTexture<GpuTexture2D<T>>(texRes.value(), RegisterGpuTexture2D<T>(heap, texRes.value(), viewFormat, subresources, dimension));
 }
 
 Expected<GpuOwnedTexture<GpuTexture2D<T>>> CreateOwnedGpuTexture2D<T>(mut Device device, in TextureDesc desc){
+    return CreateOwnedGpuTexture2D<T>(device, desc, Format::UNKNOWN, s_AllSubresources, TextureDimension::Unknown);
+}
+
+Expected<GpuOwnedTexture<GpuRWTexture2D<T>>> CreateOwnedGpuRWTexture2D<T>(
+    mut Device device,
+    in TextureDesc desc,
+    in Format viewFormat,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
     const Expected<TextureHandle> texRes = device.createTexture(desc);
     if(!texRes.has_value())
         return MakeUnexpected(Failure());
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    return WrapOwnedGpuTexture<GpuTexture2D<T>>(texRes.value(), RegisterGpuTexture2D<T>(heap, texRes.value()));
+    return WrapOwnedGpuTexture<GpuRWTexture2D<T>>(texRes.value(), RegisterGpuRWTexture2D<T>(heap, texRes.value(), viewFormat, subresources, dimension));
 }
 
 Expected<GpuOwnedTexture<GpuRWTexture2D<T>>> CreateOwnedGpuRWTexture2D<T>(mut Device device, in TextureDesc desc){
+    return CreateOwnedGpuRWTexture2D<T>(device, desc, Format::UNKNOWN, MakeDefaultUavSubresources(), TextureDimension::Unknown);
+}
+
+Expected<GpuOwnedTexture<GpuTexture2DArray<T>>> CreateOwnedGpuTexture2DArray<T>(
+    mut Device device,
+    in TextureDesc desc,
+    in Format viewFormat,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
     const Expected<TextureHandle> texRes = device.createTexture(desc);
     if(!texRes.has_value())
         return MakeUnexpected(Failure());
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    return WrapOwnedGpuTexture<GpuRWTexture2D<T>>(texRes.value(), RegisterGpuRWTexture2D<T>(heap, texRes.value()));
+    return WrapOwnedGpuTexture<GpuTexture2DArray<T>>(texRes.value(), RegisterGpuTexture2DArray<T>(heap, texRes.value(), viewFormat, subresources, dimension));
 }
 
 Expected<GpuOwnedTexture<GpuTexture2DArray<T>>> CreateOwnedGpuTexture2DArray<T>(mut Device device, in TextureDesc desc){
+    return CreateOwnedGpuTexture2DArray<T>(device, desc, Format::UNKNOWN, s_AllSubresources, TextureDimension::Unknown);
+}
+
+Expected<GpuOwnedTexture<GpuRWTexture2DArray<T>>> CreateOwnedGpuRWTexture2DArray<T>(
+    mut Device device,
+    in TextureDesc desc,
+    in Format viewFormat,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
     const Expected<TextureHandle> texRes = device.createTexture(desc);
     if(!texRes.has_value())
         return MakeUnexpected(Failure());
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    return WrapOwnedGpuTexture<GpuTexture2DArray<T>>(texRes.value(), RegisterGpuTexture2DArray<T>(heap, texRes.value()));
+    return WrapOwnedGpuTexture<GpuRWTexture2DArray<T>>(texRes.value(), RegisterGpuRWTexture2DArray<T>(heap, texRes.value(), viewFormat, subresources, dimension));
 }
 
 Expected<GpuOwnedTexture<GpuRWTexture2DArray<T>>> CreateOwnedGpuRWTexture2DArray<T>(mut Device device, in TextureDesc desc){
+    return CreateOwnedGpuRWTexture2DArray<T>(device, desc, Format::UNKNOWN, MakeDefaultUavSubresources(), TextureDimension::Unknown);
+}
+
+Expected<GpuOwnedTexture<GpuTexture3D<T>>> CreateOwnedGpuTexture3D<T>(
+    mut Device device,
+    in TextureDesc desc,
+    in Format viewFormat,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
     const Expected<TextureHandle> texRes = device.createTexture(desc);
     if(!texRes.has_value())
         return MakeUnexpected(Failure());
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    return WrapOwnedGpuTexture<GpuRWTexture2DArray<T>>(texRes.value(), RegisterGpuRWTexture2DArray<T>(heap, texRes.value()));
+    return WrapOwnedGpuTexture<GpuTexture3D<T>>(texRes.value(), RegisterGpuTexture3D<T>(heap, texRes.value(), viewFormat, subresources, dimension));
 }
 
 Expected<GpuOwnedTexture<GpuTexture3D<T>>> CreateOwnedGpuTexture3D<T>(mut Device device, in TextureDesc desc){
+    return CreateOwnedGpuTexture3D<T>(device, desc, Format::UNKNOWN, s_AllSubresources, TextureDimension::Unknown);
+}
+
+Expected<GpuOwnedTexture<GpuRWTexture3D<T>>> CreateOwnedGpuRWTexture3D<T>(
+    mut Device device,
+    in TextureDesc desc,
+    in Format viewFormat,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
     const Expected<TextureHandle> texRes = device.createTexture(desc);
     if(!texRes.has_value())
         return MakeUnexpected(Failure());
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    return WrapOwnedGpuTexture<GpuTexture3D<T>>(texRes.value(), RegisterGpuTexture3D<T>(heap, texRes.value()));
+    return WrapOwnedGpuTexture<GpuRWTexture3D<T>>(texRes.value(), RegisterGpuRWTexture3D<T>(heap, texRes.value(), viewFormat, subresources, dimension));
 }
 
 Expected<GpuOwnedTexture<GpuRWTexture3D<T>>> CreateOwnedGpuRWTexture3D<T>(mut Device device, in TextureDesc desc){
+    return CreateOwnedGpuRWTexture3D<T>(device, desc, Format::UNKNOWN, MakeDefaultUavSubresources(), TextureDimension::Unknown);
+}
+
+Expected<GpuOwnedTexture<GpuTextureCube<T>>> CreateOwnedGpuTextureCube<T>(
+    mut Device device,
+    in TextureDesc desc,
+    in Format viewFormat,
+    in TextureSubresourceSet subresources,
+    in TextureDimension dimension
+){
     const Expected<TextureHandle> texRes = device.createTexture(desc);
     if(!texRes.has_value())
         return MakeUnexpected(Failure());
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    return WrapOwnedGpuTexture<GpuRWTexture3D<T>>(texRes.value(), RegisterGpuRWTexture3D<T>(heap, texRes.value()));
+    return WrapOwnedGpuTexture<GpuTextureCube<T>>(texRes.value(), RegisterGpuTextureCube<T>(heap, texRes.value(), viewFormat, subresources, dimension));
 }
 
 Expected<GpuOwnedTexture<GpuTextureCube<T>>> CreateOwnedGpuTextureCube<T>(mut Device device, in TextureDesc desc){
+    return CreateOwnedGpuTextureCube<T>(device, desc, Format::UNKNOWN, s_AllSubresources, TextureDimension::Unknown);
+}
+
+Expected<GpuOwnedRwTexture<GpuTexture2D<T>, GpuRWTexture2D<T>>> CreateOwnedGpuRwTexture2D<T>(
+    mut Device device,
+    in TextureDesc desc,
+    in Format srvFormat,
+    in TextureSubresourceSet srvSubresources,
+    in Format uavFormat,
+    in TextureSubresourceSet uavSubresources
+){
     const Expected<TextureHandle> texRes = device.createTexture(desc);
     if(!texRes.has_value())
         return MakeUnexpected(Failure());
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    return WrapOwnedGpuTexture<GpuTextureCube<T>>(texRes.value(), RegisterGpuTextureCube<T>(heap, texRes.value()));
+    const TextureHandle tex = texRes.value();
+    return WrapOwnedGpuRwTexture<GpuTexture2D<T>, GpuRWTexture2D<T>>(
+        heap,
+        tex,
+        RegisterGpuTexture2D<T>(heap, tex, srvFormat, srvSubresources, TextureDimension::Texture2D),
+        srvSubresources,
+        RegisterGpuRWTexture2D<T>(heap, tex, uavFormat, uavSubresources, TextureDimension::Texture2D),
+        uavSubresources
+    );
+}
+
+Expected<GpuOwnedRwTexture<GpuTexture2D<T>, GpuRWTexture2D<T>>> CreateOwnedGpuRwTexture2D<T>(mut Device device, in TextureDesc desc){
+    return CreateOwnedGpuRwTexture2D<T>(device, desc, Format::UNKNOWN, s_AllSubresources, Format::UNKNOWN, MakeDefaultUavSubresources());
+}
+
+Expected<GpuOwnedRwTexture<GpuTexture2DArray<T>, GpuRWTexture2DArray<T>>> CreateOwnedGpuRwTexture2DArray<T>(
+    mut Device device,
+    in TextureDesc desc,
+    in Format srvFormat,
+    in TextureSubresourceSet srvSubresources,
+    in Format uavFormat,
+    in TextureSubresourceSet uavSubresources
+){
+    const Expected<TextureHandle> texRes = device.createTexture(desc);
+    if(!texRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    const TextureHandle tex = texRes.value();
+    return WrapOwnedGpuRwTexture<GpuTexture2DArray<T>, GpuRWTexture2DArray<T>>(
+        heap,
+        tex,
+        RegisterGpuTexture2DArray<T>(heap, tex, srvFormat, srvSubresources, TextureDimension::Texture2DArray),
+        srvSubresources,
+        RegisterGpuRWTexture2DArray<T>(heap, tex, uavFormat, uavSubresources, TextureDimension::Texture2DArray),
+        uavSubresources
+    );
+}
+
+Expected<GpuOwnedRwTexture<GpuTexture2DArray<T>, GpuRWTexture2DArray<T>>> CreateOwnedGpuRwTexture2DArray<T>(mut Device device, in TextureDesc desc){
+    return CreateOwnedGpuRwTexture2DArray<T>(device, desc, Format::UNKNOWN, s_AllSubresources, Format::UNKNOWN, MakeDefaultUavSubresources());
+}
+
+Expected<GpuOwnedRwTexture<GpuTexture3D<T>, GpuRWTexture3D<T>>> CreateOwnedGpuRwTexture3D<T>(
+    mut Device device,
+    in TextureDesc desc,
+    in Format srvFormat,
+    in TextureSubresourceSet srvSubresources,
+    in Format uavFormat,
+    in TextureSubresourceSet uavSubresources
+){
+    const Expected<TextureHandle> texRes = device.createTexture(desc);
+    if(!texRes.has_value())
+        return MakeUnexpected(Failure());
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    const TextureHandle tex = texRes.value();
+    return WrapOwnedGpuRwTexture<GpuTexture3D<T>, GpuRWTexture3D<T>>(
+        heap,
+        tex,
+        RegisterGpuTexture3D<T>(heap, tex, srvFormat, srvSubresources, TextureDimension::Texture3D),
+        srvSubresources,
+        RegisterGpuRWTexture3D<T>(heap, tex, uavFormat, uavSubresources, TextureDimension::Texture3D),
+        uavSubresources
+    );
+}
+
+Expected<GpuOwnedRwTexture<GpuTexture3D<T>, GpuRWTexture3D<T>>> CreateOwnedGpuRwTexture3D<T>(mut Device device, in TextureDesc desc){
+    return CreateOwnedGpuRwTexture3D<T>(device, desc, Format::UNKNOWN, s_AllSubresources, Format::UNKNOWN, MakeDefaultUavSubresources());
 }
 
 Expected<GpuOwnedSampler<GpuSampler>> CreateOwnedGpuSampler(mut Device device, in SamplerDesc desc){
@@ -1835,12 +3390,716 @@ Expected<GpuOwnedSampler<GpuSamplerComparison>> CreateOwnedGpuSamplerComparison(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class GpuOwnedDualTexture2D<T>{
+    public Vector<T> cpuData;
+    public GpuOwnedRwTexture<GpuTexture2D<T>, GpuRWTexture2D<T>> gpuTexture;
+    private GpuTextureReadbackHandle<T> m_readback;
+    private GpuDualCoherenceState m_coherence;
+    public u32 width = 0u;
+    public u32 height = 0u;
+
+    public b8 valid()const{
+        const u64 expectedCount = cast<u64>(this.width) * cast<u64>(this.height);
+        return this.gpuTexture.valid()
+            && this.width > 0u
+            && this.height > 0u
+            && cast<u64>(this.cpuData.size()) == expectedCount;
+    }
+
+    public u32x2u dimensions()const{
+        return u32x2u(this.width, this.height);
+    }
+
+    private GpuCpuTexture2D<T> makeMutableCpuTexture(mut Span<T> texels)const{
+        return GpuCpuTexture2D<T>(texels, this.width, this.height);
+    }
+
+    public GpuCpuTexture2D<T> cpuTexture(){
+        return this.makeMutableCpuTexture(this.cpuData);
+    }
+
+    public GpuConstCpuTexture2D<T> readCpu()const{
+        return MakeGpuConstCpuTexture2D<T>(this.cpuData, this.width, this.height);
+    }
+
+    public GpuCpuTexture2D<T> writeCpu(){
+        if(this.m_coherence.isGpuAhead())
+            error("GpuOwnedDualTexture2D::writeCpu called while GPU state is ahead of CPU");
+        this.m_coherence.markCpuAhead();
+        return this.cpuTexture();
+    }
+
+    public void setCpuData(in Span<T> values){
+        CopyOwnedDualCpuDataFull<T>(this.cpuData, values, this.m_coherence);
+    }
+
+    public in GpuTexture2D<T> gpuSrv()const{
+        return this.gpuTexture.srvHandle();
+    }
+
+    public in GpuRWTexture2D<T> gpuUav()const{
+        return this.gpuTexture.uavHandle();
+    }
+
+    public void markCpuDirty(){
+        this.m_coherence.markCpuAhead();
+    }
+
+    public void markGpuDirty(){
+        this.m_coherence.markGpuAhead();
+    }
+
+    public b8 isCpuDirty()const{
+        return this.m_coherence.isCpuAhead();
+    }
+
+    public b8 isGpuDirty()const{
+        return this.m_coherence.isGpuAhead();
+    }
+
+    public void syncToGpu(mut CommandList cmd)const{
+        if(!this.valid() || this.cpuData.empty() || !this.m_coherence.consumeCpuAheadToSynced())
+            return;
+        const usize rowPitch = cast<usize>(this.width) * size_of<T>();
+        if(!cmd.tryWriteTexture(this.gpuTexture.texture.deref(), 0u, 0u, this.cpuData, rowPitch, 0u))
+            error("GpuOwnedDualTexture2D::syncToGpu upload failed");
+    }
+
+    public in GpuTexture2D<T> acquireGpuRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd)const{
+        this.syncToGpu(cmd.commandList());
+        return this.gpuTexture.srvHandle();
+    }
+
+    public in GpuRWTexture2D<T> acquireGpuWrite<CmdT : IGpuCommandListProvider>(mut CmdT cmd, in b8 overwriteAll){
+        if(!this.valid())
+            return this.gpuTexture.uavHandle();
+        if(!overwriteAll)
+            this.syncToGpu(cmd.commandList());
+        this.m_coherence.markGpuAhead();
+        return this.gpuTexture.uavHandle();
+    }
+
+    public GpuConstCpuTexture2D<T> acquireCpuRead()const{
+        if(this.m_coherence.isGpuAhead())
+            error("GpuOwnedDualTexture2D::acquireCpuRead called while GPU state is ahead of CPU");
+        return this.readCpu();
+    }
+
+    public GpuCpuTexture2D<T> acquireCpuWrite(in b8 overwriteAll){
+        if(!overwriteAll && this.m_coherence.isGpuAhead())
+            error("GpuOwnedDualTexture2D::acquireCpuWrite(false) called while GPU state is ahead of CPU");
+        this.m_coherence.markCpuAhead();
+        return this.cpuTexture();
+    }
+
+    public b8 scheduleReadback(mut Device device, mut CommandList cmd){
+        if(!this.valid())
+            return false;
+        TextureSlice slice;
+        slice.mipLevel = 0u;
+        slice.arraySlice = 0u;
+        return this.m_readback.recordCopy(device, cmd, this.gpuTexture.texture.deref(), this.gpuTexture.texture.deref().getDescription(), slice);
+    }
+
+    public void attachReadbackToken(in QueueSubmissionToken token){
+        this.m_readback.attachToken(token);
+    }
+
+    public b8 isReadbackReady(mut Device device)const{
+        return this.m_readback.isReady(device);
+    }
+
+    public b8 tryFinishReadback(mut Device device){
+        if(!this.valid())
+            return false;
+        const usize expectedCount = this.cpuData.size();
+        if(!this.m_readback.tryRead(device, this.cpuData))
+            return false;
+        if(this.cpuData.size() != expectedCount)
+            this.cpuData.resize(expectedCount);
+        this.m_coherence.markSynced();
+        return true;
+    }
+
+    public b8 waitAndFinishReadback(mut Device device){
+        if(!this.valid())
+            return false;
+        const usize expectedCount = this.cpuData.size();
+        if(!this.m_readback.waitAndRead(device, this.cpuData))
+            return false;
+        if(this.cpuData.size() != expectedCount)
+            this.cpuData.resize(expectedCount);
+        this.m_coherence.markSynced();
+        return true;
+    }
+
+    public Expected<GpuGraphResourceId> bindToGraph(mut GpuTaskGraph graph, mut GpuResourceGraphRegistry registry, in GpuGraphResourceDesc desc){
+        return this.gpuTexture.bindToGraph(graph, registry, desc);
+    }
+
+    public void bindExistingGraphId(mut GpuResourceGraphRegistry registry, in GpuGraphResourceId resource){
+        this.gpuTexture.bindExistingGraphId(registry, resource);
+    }
+
+    public void clearGraphBinding(){
+        this.gpuTexture.clearGraphBinding();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.gpuTexture.release(heap);
+        this.m_readback.release();
+        this.cpuData.clear();
+        this.width = 0u;
+        this.height = 0u;
+        this.m_coherence.markSynced();
+    }
+}
+
+class GpuOwnedDualTexture3D<T>{
+    public Vector<T> cpuData;
+    public GpuOwnedRwTexture<GpuTexture3D<T>, GpuRWTexture3D<T>> gpuTexture;
+    private GpuTextureReadbackHandle<T> m_readback;
+    private GpuDualCoherenceState m_coherence;
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 depth = 0u;
+
+    public b8 valid()const{
+        const u64 expectedCount = cast<u64>(this.width) * cast<u64>(this.height) * cast<u64>(this.depth);
+        return this.gpuTexture.valid()
+            && this.width > 0u
+            && this.height > 0u
+            && this.depth > 0u
+            && cast<u64>(this.cpuData.size()) == expectedCount;
+    }
+
+    public u32x3u dimensions()const{
+        return u32x3u(this.width, this.height, this.depth);
+    }
+
+    private GpuCpuTexture3D<T> makeMutableCpuTexture(mut Span<T> texels)const{
+        return GpuCpuTexture3D<T>(texels, this.width, this.height, this.depth);
+    }
+
+    public GpuCpuTexture3D<T> cpuTexture(){
+        return this.makeMutableCpuTexture(this.cpuData);
+    }
+
+    public GpuConstCpuTexture3D<T> readCpu()const{
+        return MakeGpuConstCpuTexture3D<T>(this.cpuData, this.width, this.height, this.depth);
+    }
+
+    public GpuCpuTexture3D<T> writeCpu(){
+        if(this.m_coherence.isGpuAhead())
+            error("GpuOwnedDualTexture3D::writeCpu called while GPU state is ahead of CPU");
+        this.m_coherence.markCpuAhead();
+        return this.cpuTexture();
+    }
+
+    public void setCpuData(in Span<T> values){
+        CopyOwnedDualCpuDataFull<T>(this.cpuData, values, this.m_coherence);
+    }
+
+    public in GpuTexture3D<T> gpuSrv()const{
+        return this.gpuTexture.srvHandle();
+    }
+
+    public in GpuRWTexture3D<T> gpuUav()const{
+        return this.gpuTexture.uavHandle();
+    }
+
+    public void markCpuDirty(){
+        this.m_coherence.markCpuAhead();
+    }
+
+    public void markGpuDirty(){
+        this.m_coherence.markGpuAhead();
+    }
+
+    public b8 isCpuDirty()const{
+        return this.m_coherence.isCpuAhead();
+    }
+
+    public b8 isGpuDirty()const{
+        return this.m_coherence.isGpuAhead();
+    }
+
+    public void syncToGpu(mut CommandList cmd)const{
+        if(!this.valid() || this.cpuData.empty() || !this.m_coherence.consumeCpuAheadToSynced())
+            return;
+        const usize rowPitch = cast<usize>(this.width) * size_of<T>();
+        const usize depthPitch = rowPitch * cast<usize>(this.height);
+        if(!cmd.tryWriteTexture(this.gpuTexture.texture.deref(), 0u, 0u, this.cpuData, rowPitch, depthPitch))
+            error("GpuOwnedDualTexture3D::syncToGpu upload failed");
+    }
+
+    public in GpuTexture3D<T> acquireGpuRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd)const{
+        this.syncToGpu(cmd.commandList());
+        return this.gpuTexture.srvHandle();
+    }
+
+    public in GpuRWTexture3D<T> acquireGpuWrite<CmdT : IGpuCommandListProvider>(mut CmdT cmd, in b8 overwriteAll){
+        if(!this.valid())
+            return this.gpuTexture.uavHandle();
+        if(!overwriteAll)
+            this.syncToGpu(cmd.commandList());
+        this.m_coherence.markGpuAhead();
+        return this.gpuTexture.uavHandle();
+    }
+
+    public GpuConstCpuTexture3D<T> acquireCpuRead()const{
+        if(this.m_coherence.isGpuAhead())
+            error("GpuOwnedDualTexture3D::acquireCpuRead called while GPU state is ahead of CPU");
+        return this.readCpu();
+    }
+
+    public GpuCpuTexture3D<T> acquireCpuWrite(in b8 overwriteAll){
+        if(!overwriteAll && this.m_coherence.isGpuAhead())
+            error("GpuOwnedDualTexture3D::acquireCpuWrite(false) called while GPU state is ahead of CPU");
+        this.m_coherence.markCpuAhead();
+        return this.cpuTexture();
+    }
+
+    public b8 scheduleReadback(mut Device device, mut CommandList cmd){
+        if(!this.valid())
+            return false;
+        TextureSlice slice;
+        slice.mipLevel = 0u;
+        slice.arraySlice = 0u;
+        return this.m_readback.recordCopy(device, cmd, this.gpuTexture.texture.deref(), this.gpuTexture.texture.deref().getDescription(), slice);
+    }
+
+    public void attachReadbackToken(in QueueSubmissionToken token){
+        this.m_readback.attachToken(token);
+    }
+
+    public b8 isReadbackReady(mut Device device)const{
+        return this.m_readback.isReady(device);
+    }
+
+    public b8 tryFinishReadback(mut Device device){
+        if(!this.valid())
+            return false;
+        const usize expectedCount = this.cpuData.size();
+        if(!this.m_readback.tryRead(device, this.cpuData))
+            return false;
+        if(this.cpuData.size() != expectedCount)
+            this.cpuData.resize(expectedCount);
+        this.m_coherence.markSynced();
+        return true;
+    }
+
+    public b8 waitAndFinishReadback(mut Device device){
+        if(!this.valid())
+            return false;
+        const usize expectedCount = this.cpuData.size();
+        if(!this.m_readback.waitAndRead(device, this.cpuData))
+            return false;
+        if(this.cpuData.size() != expectedCount)
+            this.cpuData.resize(expectedCount);
+        this.m_coherence.markSynced();
+        return true;
+    }
+
+    public Expected<GpuGraphResourceId> bindToGraph(mut GpuTaskGraph graph, mut GpuResourceGraphRegistry registry, in GpuGraphResourceDesc desc){
+        return this.gpuTexture.bindToGraph(graph, registry, desc);
+    }
+
+    public void bindExistingGraphId(mut GpuResourceGraphRegistry registry, in GpuGraphResourceId resource){
+        this.gpuTexture.bindExistingGraphId(registry, resource);
+    }
+
+    public void clearGraphBinding(){
+        this.gpuTexture.clearGraphBinding();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.gpuTexture.release(heap);
+        this.m_readback.release();
+        this.cpuData.clear();
+        this.width = 0u;
+        this.height = 0u;
+        this.depth = 0u;
+        this.m_coherence.markSynced();
+    }
+}
+
+class GpuOwnedDualTexture2DArray<T>{
+    public Vector<T> cpuData;
+    public GpuOwnedRwTexture<GpuTexture2DArray<T>, GpuRWTexture2DArray<T>> gpuTexture;
+    private StagingTextureHandle m_readbackStaging;
+    private TextureDesc m_cachedReadbackDesc;
+    private QueueSubmissionToken m_readbackToken;
+    private b8 m_readbackPending = false;
+    private GpuDualCoherenceState m_coherence;
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 arraySize = 0u;
+
+    public b8 valid()const{
+        const u64 expectedCount = cast<u64>(this.width) * cast<u64>(this.height) * cast<u64>(this.arraySize);
+        return this.gpuTexture.valid()
+            && this.width > 0u
+            && this.height > 0u
+            && this.arraySize > 0u
+            && cast<u64>(this.cpuData.size()) == expectedCount;
+    }
+
+    public u32x3u dimensions()const{
+        return u32x3u(this.width, this.height, this.arraySize);
+    }
+
+    private GpuCpuTexture2DArray<T> makeMutableCpuTexture(mut Span<T> texels)const{
+        return GpuCpuTexture2DArray<T>(texels, this.width, this.height, this.arraySize);
+    }
+
+    public GpuCpuTexture2DArray<T> cpuTexture(){
+        return this.makeMutableCpuTexture(this.cpuData);
+    }
+
+    public GpuConstCpuTexture2DArray<T> readCpu()const{
+        return MakeGpuConstCpuTexture2DArray<T>(this.cpuData, this.width, this.height, this.arraySize);
+    }
+
+    public GpuCpuTexture2DArray<T> writeCpu(){
+        if(this.m_coherence.isGpuAhead())
+            error("GpuOwnedDualTexture2DArray::writeCpu called while GPU state is ahead of CPU");
+        this.m_coherence.markCpuAhead();
+        return this.cpuTexture();
+    }
+
+    public void setCpuData(in Span<T> values){
+        CopyOwnedDualCpuDataFull<T>(this.cpuData, values, this.m_coherence);
+    }
+
+    public in GpuTexture2DArray<T> gpuSrv()const{
+        return this.gpuTexture.srvHandle();
+    }
+
+    public in GpuRWTexture2DArray<T> gpuUav()const{
+        return this.gpuTexture.uavHandle();
+    }
+
+    public void markCpuDirty(){
+        this.m_coherence.markCpuAhead();
+    }
+
+    public void markGpuDirty(){
+        this.m_coherence.markGpuAhead();
+    }
+
+    public b8 isCpuDirty()const{
+        return this.m_coherence.isCpuAhead();
+    }
+
+    public b8 isGpuDirty()const{
+        return this.m_coherence.isGpuAhead();
+    }
+
+    public void syncToGpu(mut CommandList cmd)const{
+        if(!this.valid() || this.cpuData.empty() || !this.m_coherence.consumeCpuAheadToSynced())
+            return;
+        const usize rowPitch = cast<usize>(this.width) * size_of<T>();
+        const usize sliceTexels = cast<usize>(this.width) * cast<usize>(this.height);
+        for(u32 sliceIdx = 0u; sliceIdx < this.arraySize; ++sliceIdx){
+            const Span<T> sliceView = Span<T>(this.cpuData).subspan(cast<usize>(sliceIdx) * sliceTexels, sliceTexels);
+            if(!cmd.tryWriteTexture(this.gpuTexture.texture.deref(), sliceIdx, 0u, sliceView, rowPitch, 0u))
+                error("GpuOwnedDualTexture2DArray::syncToGpu slice upload failed");
+        }
+    }
+
+    public in GpuTexture2DArray<T> acquireGpuRead<CmdT : IGpuCommandListProvider>(mut CmdT cmd)const{
+        this.syncToGpu(cmd.commandList());
+        return this.gpuTexture.srvHandle();
+    }
+
+    public in GpuRWTexture2DArray<T> acquireGpuWrite<CmdT : IGpuCommandListProvider>(mut CmdT cmd, in b8 overwriteAll){
+        if(!this.valid())
+            return this.gpuTexture.uavHandle();
+        if(!overwriteAll)
+            this.syncToGpu(cmd.commandList());
+        this.m_coherence.markGpuAhead();
+        return this.gpuTexture.uavHandle();
+    }
+
+    public GpuConstCpuTexture2DArray<T> acquireCpuRead()const{
+        if(this.m_coherence.isGpuAhead())
+            error("GpuOwnedDualTexture2DArray::acquireCpuRead called while GPU state is ahead of CPU");
+        return this.readCpu();
+    }
+
+    public GpuCpuTexture2DArray<T> acquireCpuWrite(in b8 overwriteAll){
+        if(!overwriteAll && this.m_coherence.isGpuAhead())
+            error("GpuOwnedDualTexture2DArray::acquireCpuWrite(false) called while GPU state is ahead of CPU");
+        this.m_coherence.markCpuAhead();
+        return this.cpuTexture();
+    }
+
+    public b8 scheduleReadback(mut Device device, mut CommandList cmd){
+        if(!this.valid())
+            return false;
+        const TextureDesc srcDesc = this.gpuTexture.texture.deref().getDescription();
+        if(!this.m_readbackStaging.valid()
+            || this.m_cachedReadbackDesc.width != srcDesc.width
+            || this.m_cachedReadbackDesc.height != srcDesc.height
+            || this.m_cachedReadbackDesc.arraySize != srcDesc.arraySize
+            || this.m_cachedReadbackDesc.format != srcDesc.format
+            || this.m_cachedReadbackDesc.queueSharing != srcDesc.queueSharing){
+            const Expected<StagingTextureHandle> stRes = device.createStagingTexture(srcDesc, CpuAccessMode::Read);
+            if(!stRes.has_value())
+                return false;
+            this.m_readbackStaging = stRes.value();
+            this.m_cachedReadbackDesc = srcDesc;
+        }
+
+        for(u32 sliceIdx = 0u; sliceIdx < this.arraySize; ++sliceIdx){
+            TextureSlice slice;
+            slice.mipLevel = 0u;
+            slice.arraySlice = sliceIdx;
+            cmd.copyTexture(this.m_readbackStaging.deref(), slice, this.gpuTexture.texture.deref(), slice);
+        }
+        this.m_readbackToken = QueueSubmissionToken();
+        this.m_readbackPending = true;
+        return true;
+    }
+
+    public void attachReadbackToken(in QueueSubmissionToken token){
+        if(!this.m_readbackPending)
+            return;
+        this.m_readbackToken = token;
+    }
+
+    public b8 isReadbackReady(mut Device device)const{
+        if(!this.m_readbackPending || !this.m_readbackToken.valid())
+            return false;
+        return device.isSubmissionTokenComplete(this.m_readbackToken);
+    }
+
+    public b8 tryFinishReadback(mut Device device){
+        if(!this.isReadbackReady(device))
+            return false;
+        return this.finishMappedReadback(device);
+    }
+
+    public b8 waitAndFinishReadback(mut Device device){
+        if(!this.m_readbackPending)
+            return false;
+        if(this.m_readbackToken.valid() && !device.waitForSubmissionToken(this.m_readbackToken)){
+            this.m_readbackPending = false;
+            this.m_readbackToken = QueueSubmissionToken();
+            return false;
+        }
+        return this.finishMappedReadback(device);
+    }
+
+    private b8 readStagingSlice(mut Device device, in TextureSlice slice, mut Span<T> allTexels, in usize offset, in usize count){
+        return device.readStagingTexture(this.m_readbackStaging.deref(), slice, allTexels.subspan(offset, count));
+    }
+
+    private b8 finishMappedReadback(mut Device device){
+        this.m_readbackPending = false;
+        this.m_readbackToken = QueueSubmissionToken();
+        if(!this.valid() || !this.m_readbackStaging.valid())
+            return false;
+
+        const usize sliceTexels = cast<usize>(this.width) * cast<usize>(this.height);
+        for(u32 sliceIdx = 0u; sliceIdx < this.arraySize; ++sliceIdx){
+            TextureSlice slice;
+            slice.mipLevel = 0u;
+            slice.arraySlice = sliceIdx;
+            if(!this.readStagingSlice(device, slice, this.cpuData, cast<usize>(sliceIdx) * sliceTexels, sliceTexels))
+                return false;
+        }
+        this.m_coherence.markSynced();
+        return true;
+    }
+
+    public Expected<GpuGraphResourceId> bindToGraph(mut GpuTaskGraph graph, mut GpuResourceGraphRegistry registry, in GpuGraphResourceDesc desc){
+        return this.gpuTexture.bindToGraph(graph, registry, desc);
+    }
+
+    public void bindExistingGraphId(mut GpuResourceGraphRegistry registry, in GpuGraphResourceId resource){
+        this.gpuTexture.bindExistingGraphId(registry, resource);
+    }
+
+    public void clearGraphBinding(){
+        this.gpuTexture.clearGraphBinding();
+    }
+
+    public void release(mut GpuDescriptorHeap heap){
+        this.gpuTexture.release(heap);
+        this.m_readbackPending = false;
+        this.m_readbackToken = QueueSubmissionToken();
+        this.m_readbackStaging.reset();
+        this.cpuData.clear();
+        this.width = 0u;
+        this.height = 0u;
+        this.arraySize = 0u;
+        this.m_coherence.markSynced();
+    }
+}
+
+void CopyOwnedDualCpuDataFull<T>(mut Vector<T> cpuData, in Span<T> values, mut GpuDualCoherenceState coherence){
+    const usize copyCount = Min<usize>(values.size(), cpuData.size());
+    if(copyCount < cpuData.size() && coherence.isGpuAhead())
+        error("GpuOwnedDualTexture::setCpuData partial copy while GPU state is ahead of CPU");
+    for(usize i = 0u; i < copyCount; ++i)
+        cpuData[i] = values[i];
+    if(copyCount > 0u)
+        coherence.markCpuAhead();
+}
+
+Expected<GpuOwnedDualTexture2D<T>> CreateOwnedGpuDualTexture2D<T>(mut Device device, in TextureDesc desc){
+    if(desc.width == 0u || desc.height == 0u)
+        return MakeUnexpected(Failure());
+    const u64 texelCount64 = cast<u64>(desc.width) * cast<u64>(desc.height);
+    if(texelCount64 > cast<u64>(usize.max))
+        return MakeUnexpected(Failure());
+
+    TextureDesc configured = desc;
+    configured.isShaderResource = true;
+    configured.isUAV = true;
+    configured.dimension = TextureDimension::Texture2D;
+    const Expected<GpuOwnedRwTexture<GpuTexture2D<T>, GpuRWTexture2D<T>>> gpuRes = CreateOwnedGpuRwTexture2D<T>(device, configured);
+    if(!gpuRes.has_value())
+        return MakeUnexpected(Failure());
+
+    GpuOwnedDualTexture2D<T> dual;
+    dual.gpuTexture = gpuRes.value();
+    dual.width = configured.width;
+    dual.height = configured.height;
+    dual.cpuData.resize(cast<usize>(texelCount64));
+    dual.markCpuDirty();
+    return dual;
+}
+
+Expected<GpuOwnedDualTexture2D<T>> CreateOwnedGpuDualTexture2D<T>(
+    mut Device device,
+    in u32 width,
+    in u32 height,
+    in Format format,
+    in Name debugName
+){
+    TextureDesc desc;
+    desc.setWidth(width)
+        .setHeight(height)
+        .setFormat(format)
+        .setDimension(TextureDimension::Texture2D)
+        .setIsUAV(true)
+        .setName(debugName)
+        .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+        .setInitialState(ResourceStates::Common)
+        .setKeepInitialState(true)
+    ;
+    return CreateOwnedGpuDualTexture2D<T>(device, desc);
+}
+
+Expected<GpuOwnedDualTexture3D<T>> CreateOwnedGpuDualTexture3D<T>(mut Device device, in TextureDesc desc){
+    if(desc.width == 0u || desc.height == 0u || desc.depth == 0u)
+        return MakeUnexpected(Failure());
+    const u64 texelCount64 = cast<u64>(desc.width) * cast<u64>(desc.height) * cast<u64>(desc.depth);
+    if(texelCount64 > cast<u64>(usize.max))
+        return MakeUnexpected(Failure());
+
+    TextureDesc configured = desc;
+    configured.isShaderResource = true;
+    configured.isUAV = true;
+    configured.dimension = TextureDimension::Texture3D;
+    const Expected<GpuOwnedRwTexture<GpuTexture3D<T>, GpuRWTexture3D<T>>> gpuRes = CreateOwnedGpuRwTexture3D<T>(device, configured);
+    if(!gpuRes.has_value())
+        return MakeUnexpected(Failure());
+
+    GpuOwnedDualTexture3D<T> dual;
+    dual.gpuTexture = gpuRes.value();
+    dual.width = configured.width;
+    dual.height = configured.height;
+    dual.depth = configured.depth;
+    dual.cpuData.resize(cast<usize>(texelCount64));
+    dual.markCpuDirty();
+    return dual;
+}
+
+Expected<GpuOwnedDualTexture3D<T>> CreateOwnedGpuDualTexture3D<T>(
+    mut Device device,
+    in u32 width,
+    in u32 height,
+    in u32 depth,
+    in Format format,
+    in Name debugName
+){
+    TextureDesc desc;
+    desc.setWidth(width)
+        .setHeight(height)
+        .setDepth(depth)
+        .setFormat(format)
+        .setDimension(TextureDimension::Texture3D)
+        .setIsUAV(true)
+        .setName(debugName)
+        .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+        .setInitialState(ResourceStates::Common)
+        .setKeepInitialState(true)
+    ;
+    return CreateOwnedGpuDualTexture3D<T>(device, desc);
+}
+
+Expected<GpuOwnedDualTexture2DArray<T>> CreateOwnedGpuDualTexture2DArray<T>(mut Device device, in TextureDesc desc){
+    if(desc.width == 0u || desc.height == 0u || desc.arraySize == 0u)
+        return MakeUnexpected(Failure());
+    const u64 texelCount64 = cast<u64>(desc.width) * cast<u64>(desc.height) * cast<u64>(desc.arraySize);
+    if(texelCount64 > cast<u64>(usize.max))
+        return MakeUnexpected(Failure());
+
+    TextureDesc configured = desc;
+    configured.isShaderResource = true;
+    configured.isUAV = true;
+    configured.dimension = TextureDimension::Texture2DArray;
+    const Expected<GpuOwnedRwTexture<GpuTexture2DArray<T>, GpuRWTexture2DArray<T>>> gpuRes = CreateOwnedGpuRwTexture2DArray<T>(device, configured);
+    if(!gpuRes.has_value())
+        return MakeUnexpected(Failure());
+
+    GpuOwnedDualTexture2DArray<T> dual;
+    dual.gpuTexture = gpuRes.value();
+    dual.width = configured.width;
+    dual.height = configured.height;
+    dual.arraySize = configured.arraySize;
+    dual.cpuData.resize(cast<usize>(texelCount64));
+    dual.markCpuDirty();
+    return dual;
+}
+
+Expected<GpuOwnedDualTexture2DArray<T>> CreateOwnedGpuDualTexture2DArray<T>(
+    mut Device device,
+    in u32 width,
+    in u32 height,
+    in u32 arraySize,
+    in Format format,
+    in Name debugName
+){
+    TextureDesc desc;
+    desc.setWidth(width)
+        .setHeight(height)
+        .setArraySize(arraySize)
+        .setFormat(format)
+        .setDimension(TextureDimension::Texture2DArray)
+        .setIsUAV(true)
+        .setName(debugName)
+        .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+        .setInitialState(ResourceStates::Common)
+        .setKeepInitialState(true)
+    ;
+    return CreateOwnedGpuDualTexture2DArray<T>(device, desc);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 class GpuKernelPipelineCache : NoCopy{
     private mut GraphicsRuntime m_graphics;
     private Futex m_mutex;
     private BindingLayoutHandle m_computePushLayout;
     private HashMap<Name, Vector<CachedComputePipeline>> m_pipelines;
-    private Optional<Func<Expected<ComputePipelineHandle>(in Name, in StringView)>> m_autoAcquire;
+    private Optional<Func<64u, Expected<ComputePipelineHandle>(in Name, in StringView, in b8)>> m_autoAcquire;
     private GpuSpillParamAllocator m_spillAllocator;
 
     public GpuKernelPipelineCache(mut GraphicsRuntime graphics){
@@ -1867,9 +4126,9 @@ class GpuKernelPipelineCache : NoCopy{
         this.m_spillAllocator.beginFrame(this.m_graphics);
     }
 
-    public void setAutoAcquire(in Func<Expected<ComputePipelineHandle>(in Name, in StringView)> acquireFn){
+    public void setAutoAcquire(in Func<64u, Expected<ComputePipelineHandle>(in Name, in StringView, in b8)> acquireFn){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        this.m_autoAcquire = Optional<Func<Expected<ComputePipelineHandle>(in Name, in StringView)>>(acquireFn);
+        this.m_autoAcquire = Optional<Func<64u, Expected<ComputePipelineHandle>(in Name, in StringView, in b8)>>(acquireFn);
     }
 
     public void clearAutoAcquire(){
@@ -1879,7 +4138,7 @@ class GpuKernelPipelineCache : NoCopy{
 
     public b8 ensureBindingLayout(){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        return EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), ShaderTypeMask::Compute, this.m_computePushLayout);
+        return EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), s_GpuKernelPushConstantBytes, ShaderTypeMask::Compute, this.m_computePushLayout);
     }
 
     public in BindingLayoutHandle pushBindingLayout()const{
@@ -1923,9 +4182,30 @@ class GpuKernelPipelineCache : NoCopy{
         return true;
     }
 
+    public u32 invalidateShader(in Name shaderAssetId){
+        if(shaderAssetId == s_NameNone)
+            return 0u;
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        if(!this.m_pipelines.contains(shaderAssetId))
+            return 0u;
+        const u32 removed = cast<u32>(this.m_pipelines.at(shaderAssetId).size());
+        this.m_pipelines.erase(shaderAssetId);
+        return removed;
+    }
+
+    public u32 invalidateAll(){
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        u32 removed = 0u;
+        for(in auto bucket : this.m_pipelines)
+            removed += cast<u32>(bucket.second.size());
+        this.m_pipelines.clear();
+        return removed;
+    }
+
     public Expected<ComputePipelineHandle> acquire<PathResolverT>(
         in Name shaderAssetId,
         in StringView variantName,
+        in b8 includeAccelStruct,
         in AssetManager assetManager,
         mut PathResolverT shaderPathResolver
     ){
@@ -1938,7 +4218,7 @@ class GpuKernelPipelineCache : NoCopy{
 
         mut Device device = this.m_graphics.getDevice();
         in GpuDescriptorHeap heap = device.getDescriptorHeap();
-        if(!heap.isInitialized())
+        if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
             return MakeUnexpected(Failure());
 
         ShaderHandle shader;
@@ -1961,7 +4241,7 @@ class GpuKernelPipelineCache : NoCopy{
             .addBindingLayout(heap.getResourceLayout())
             .addBindingLayout(heap.getSamplerLayout())
         ;
-        if(heap.hasAccelStructLayout())
+        if(includeAccelStruct)
             desc.addBindingLayout(heap.getAccelStructLayout());
 
         const Expected<ComputePipelineHandle> pipelineResult = device.createComputePipeline(desc);
@@ -1972,9 +4252,9 @@ class GpuKernelPipelineCache : NoCopy{
         return pipelineResult.value();
     }
 
-    public Optional<ComputePipelineHandle> bind(mut CommandList commands, in Name shaderAssetId, in StringView variantName){
+    public Optional<ComputePipelineHandle> acquireOrFind(in Name shaderAssetId, in StringView variantName, in b8 includeAccelStruct){
         Optional<ComputePipelineHandle> pipelineOpt;
-        Optional<Func<Expected<ComputePipelineHandle>(in Name, in StringView)>> autoAcquire;
+        Optional<Func<64u, Expected<ComputePipelineHandle>(in Name, in StringView, in b8)>> autoAcquire;
         {
             const FutexGuard lock = AcquireFutex(this.m_mutex);
             pipelineOpt = this.findPipelineLocked(shaderAssetId, variantName);
@@ -1983,19 +4263,28 @@ class GpuKernelPipelineCache : NoCopy{
         }
         if(!pipelineOpt.has_value() && autoAcquire.has_value()){
             const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
-            const Expected<ComputePipelineHandle> acquired = autoAcquire.value()(shaderAssetId, effectiveVariant);
+            const Expected<ComputePipelineHandle> acquired = autoAcquire.value()(shaderAssetId, effectiveVariant, includeAccelStruct);
             if(acquired.has_value()){
                 this.registerPipeline(shaderAssetId, effectiveVariant, acquired.value());
                 pipelineOpt = Optional<ComputePipelineHandle>(acquired.value());
             }
         }
+        return pipelineOpt;
+    }
+
+    public Optional<ComputePipelineHandle> bind(mut CommandList commands, in Name shaderAssetId, in StringView variantName){
+        return this.bind(commands, shaderAssetId, variantName, GpuDescriptorHandleInvalid());
+    }
+
+    public Optional<ComputePipelineHandle> bind(mut CommandList commands, in Name shaderAssetId, in StringView variantName, in GpuDescriptorHandle accelStructHandle){
+        const Optional<ComputePipelineHandle> pipelineOpt = this.acquireOrFind(shaderAssetId, variantName, accelStructHandle.valid());
         if(!pipelineOpt.has_value())
             return Optional<ComputePipelineHandle>();
         in ComputePipelineHandle pipeline = pipelineOpt.value();
         ComputeState state;
         state.setPipeline(pipeline.deref());
         commands.setComputeState(state);
-        this.m_graphics.getDevice().getDescriptorHeap().bindCompute(commands, pipeline.deref());
+        this.m_graphics.getDevice().getDescriptorHeap().bindCompute(commands, pipeline.deref(), accelStructHandle);
         return Optional<ComputePipelineHandle>(pipeline);
     }
 }
@@ -2008,6 +4297,9 @@ class GpuKernelCommandContext : IGpuCommandListProvider, NoCopy{
     private ComputePipelineHandle m_boundPipeline;
     private Name m_boundShaderId = s_NameNone;
     private String m_boundVariant;
+    private GpuDescriptorHandle m_accelStructHandle = GpuDescriptorHandleInvalid();
+    private GpuDescriptorHandle m_boundAccelStructHandle = GpuDescriptorHandleInvalid();
+    private usize m_boundIndirectBufferIdentity = 0u;
     private Vector<GpuResourceBinding> m_declaredResources;
     private b8 m_hasBoundAny = false;
     private b8 m_recordingOk = true;
@@ -2020,6 +4312,14 @@ class GpuKernelCommandContext : IGpuCommandListProvider, NoCopy{
         this.m_graphics = graphics;
         this.m_pipelineCache = pipelineCache;
         this.m_commandList = commandList;
+    }
+
+    public void setAccelStructHandle(in GpuDescriptorHandle accelStructHandle){
+        this.m_accelStructHandle = accelStructHandle;
+    }
+
+    public void clearAccelStructHandle(){
+        this.m_accelStructHandle = GpuDescriptorHandleInvalid();
     }
 
     public b8 lastBindSucceeded()const{
@@ -2048,25 +4348,35 @@ class GpuKernelCommandContext : IGpuCommandListProvider, NoCopy{
 
     public void bindKernel(in Name shaderAssetId, in StringView variantName){
         const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
-        if(this.m_boundPipeline.valid() && this.m_boundShaderId == shaderAssetId && StringView(this.m_boundVariant) == effectiveVariant)
+        if(
+            this.m_boundPipeline.valid()
+            && this.m_boundShaderId == shaderAssetId
+            && StringView(this.m_boundVariant) == effectiveVariant
+            && this.m_boundAccelStructHandle.value == this.m_accelStructHandle.value
+        )
             return;
-        const Optional<ComputePipelineHandle> boundOpt = this.m_pipelineCache.bind(this.m_commandList, shaderAssetId, effectiveVariant);
+        const Optional<ComputePipelineHandle> boundOpt = this.m_pipelineCache.bind(this.m_commandList, shaderAssetId, effectiveVariant, this.m_accelStructHandle);
         if(boundOpt.has_value()){
             this.m_boundPipeline = boundOpt.value();
             this.m_boundShaderId = shaderAssetId;
             this.m_boundVariant = String(effectiveVariant);
+            this.m_boundAccelStructHandle = this.m_accelStructHandle;
+            this.m_boundIndirectBufferIdentity = 0u;
             this.m_hasBoundAny = true;
         }
         else{
             this.m_boundPipeline.reset();
             this.m_boundShaderId = s_NameNone;
             this.m_boundVariant.clear();
+            this.m_boundAccelStructHandle = GpuDescriptorHandleInvalid();
+            this.m_boundIndirectBufferIdentity = 0u;
             this.m_recordingOk = false;
         }
     }
 
     public void declareKernelResources<const usize N>(in GpuResourceBindings<N> bindings){
         CopyDeclaredKernelResources<N>(bindings, this.m_declaredResources);
+        this.m_commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings);
     }
 
     public GpuParamsSpillHandle uploadKernelParams<T>(in T params){
@@ -2102,13 +4412,15 @@ class GpuKernelCommandContext : IGpuCommandListProvider, NoCopy{
             this.m_recordingOk = false;
             return;
         }
-        ComputeState state;
-        state.setPipeline(this.m_boundPipeline.deref()).setIndirectParams(indirectBuffer.deref());
-        this.m_commandList.setComputeState(state);
-        this.m_graphics.getDevice().getDescriptorHeap().bindCompute(this.m_commandList, this.m_boundPipeline.deref());
+        const usize indirectIdentity = indirectBuffer.identity();
+        if(this.m_boundIndirectBufferIdentity != indirectIdentity){
+            ComputeState state;
+            state.setPipeline(this.m_boundPipeline.deref()).setIndirectParams(indirectBuffer.deref());
+            this.m_commandList.setComputeState(state);
+            this.m_graphics.getDevice().getDescriptorHeap().bindCompute(this.m_commandList, this.m_boundPipeline.deref(), this.m_boundAccelStructHandle);
+            this.m_boundIndirectBufferIdentity = indirectIdentity;
+        }
         this.m_commandList.dispatchIndirect(byteOffset);
-        this.m_boundShaderId = s_NameNone;
-        this.m_boundVariant.clear();
     }
 }
 
@@ -2131,8 +4443,8 @@ class GpuGraphicsPipelineCache : NoCopy{
     private BindingLayoutHandle m_graphicsPushLayout;
     private HashMap<Name, Vector<CachedStagePairPipeline<GraphicsPipelineHandle>>> m_graphicsPipelines;
     private HashMap<Name, Vector<CachedStagePairPipeline<MeshletPipelineHandle>>> m_meshletPipelines;
-    private Optional<Func<Expected<GraphicsPipelineHandle>(in Name, in Name, in StringView, in u64)>> m_autoAcquireGraphics;
-    private Optional<Func<Expected<MeshletPipelineHandle>(in Name, in Name, in Name, in StringView, in u64)>> m_autoAcquireMeshlet;
+    private Optional<Func<64u, Expected<GraphicsPipelineHandle>(in Name, in Name, in StringView, in u64)>> m_autoAcquireGraphics;
+    private Optional<Func<64u, Expected<MeshletPipelineHandle>(in Name, in Name, in Name, in StringView, in u64)>> m_autoAcquireMeshlet;
     private GpuSpillParamAllocator m_spillAllocator;
 
     public GpuGraphicsPipelineCache(mut GraphicsRuntime graphics){
@@ -2161,9 +4473,9 @@ class GpuGraphicsPipelineCache : NoCopy{
         this.m_spillAllocator.beginFrame(this.m_graphics);
     }
 
-    public void setAutoAcquireGraphics(in Func<Expected<GraphicsPipelineHandle>(in Name, in Name, in StringView, in u64)> acquireFn){
+    public void setAutoAcquireGraphics(in Func<64u, Expected<GraphicsPipelineHandle>(in Name, in Name, in StringView, in u64)> acquireFn){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        this.m_autoAcquireGraphics = Optional<Func<Expected<GraphicsPipelineHandle>(in Name, in Name, in StringView, in u64)>>(acquireFn);
+        this.m_autoAcquireGraphics = Optional<Func<64u, Expected<GraphicsPipelineHandle>(in Name, in Name, in StringView, in u64)>>(acquireFn);
     }
 
     public void clearAutoAcquireGraphics(){
@@ -2171,9 +4483,9 @@ class GpuGraphicsPipelineCache : NoCopy{
         this.m_autoAcquireGraphics.reset();
     }
 
-    public void setAutoAcquireMeshlet(in Func<Expected<MeshletPipelineHandle>(in Name, in Name, in Name, in StringView, in u64)> acquireFn){
+    public void setAutoAcquireMeshlet(in Func<64u, Expected<MeshletPipelineHandle>(in Name, in Name, in Name, in StringView, in u64)> acquireFn){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        this.m_autoAcquireMeshlet = Optional<Func<Expected<MeshletPipelineHandle>(in Name, in Name, in Name, in StringView, in u64)>>(acquireFn);
+        this.m_autoAcquireMeshlet = Optional<Func<64u, Expected<MeshletPipelineHandle>(in Name, in Name, in Name, in StringView, in u64)>>(acquireFn);
     }
 
     public void clearAutoAcquireMeshlet(){
@@ -2183,7 +4495,11 @@ class GpuGraphicsPipelineCache : NoCopy{
 
     public b8 ensureBindingLayout(){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        return EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), ShaderTypeMask::AllGraphics, this.m_graphicsPushLayout);
+        return EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), s_GpuKernelPushConstantBytes, ShaderTypeMask::AllGraphics, this.m_graphicsPushLayout);
+    }
+
+    public in BindingLayoutHandle pushBindingLayout()const{
+        return this.m_graphicsPushLayout;
     }
 
     public Optional<GraphicsPipelineHandle> findGraphics(in Name vertexShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey)const{
@@ -2206,9 +4522,26 @@ class GpuGraphicsPipelineCache : NoCopy{
         return RegisterCachedStagePairPipeline<MeshletPipelineHandle>(this.m_meshletPipelines, amplificationShaderId, meshShaderId, fragmentShaderId, variantName, stateKey, pipeline, pipeline.valid());
     }
 
+    public u32 invalidateShader(in Name shaderAssetId){
+        if(shaderAssetId == s_NameNone)
+            return 0u;
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        return InvalidateStagePairTableShader<GraphicsPipelineHandle>(this.m_graphicsPipelines, shaderAssetId)
+            + InvalidateStagePairTableShader<MeshletPipelineHandle>(this.m_meshletPipelines, shaderAssetId);
+    }
+
+    public u32 invalidateAll(){
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        const u32 removed = CountStagePairTableEntries<GraphicsPipelineHandle>(this.m_graphicsPipelines)
+            + CountStagePairTableEntries<MeshletPipelineHandle>(this.m_meshletPipelines);
+        this.m_graphicsPipelines.clear();
+        this.m_meshletPipelines.clear();
+        return removed;
+    }
+
     public Optional<GraphicsPipelineHandle> acquireOrFindGraphics(in Name vertexShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey){
         Optional<GraphicsPipelineHandle> existing;
-        Optional<Func<Expected<GraphicsPipelineHandle>(in Name, in Name, in StringView, in u64)>> autoAcquire;
+        Optional<Func<64u, Expected<GraphicsPipelineHandle>(in Name, in Name, in StringView, in u64)>> autoAcquire;
         {
             const FutexGuard lock = AcquireFutex(this.m_mutex);
             existing = FindCachedStagePairPipeline<GraphicsPipelineHandle>(this.m_graphicsPipelines, s_NameNone, vertexShaderId, fragmentShaderId, variantName, stateKey);
@@ -2227,7 +4560,7 @@ class GpuGraphicsPipelineCache : NoCopy{
 
     public Optional<MeshletPipelineHandle> acquireOrFindMeshlet(in Name amplificationShaderId, in Name meshShaderId, in Name fragmentShaderId, in StringView variantName, in u64 stateKey){
         Optional<MeshletPipelineHandle> existing;
-        Optional<Func<Expected<MeshletPipelineHandle>(in Name, in Name, in Name, in StringView, in u64)>> autoAcquire;
+        Optional<Func<64u, Expected<MeshletPipelineHandle>(in Name, in Name, in Name, in StringView, in u64)>> autoAcquire;
         {
             const FutexGuard lock = AcquireFutex(this.m_mutex);
             existing = FindCachedStagePairPipeline<MeshletPipelineHandle>(this.m_meshletPipelines, amplificationShaderId, meshShaderId, fragmentShaderId, variantName, stateKey);
@@ -2280,8 +4613,6 @@ class GpuGraphicsPipelineCache : NoCopy{
         ;
         if(psShader.valid())
             desc.setPixelShader(psShader);
-        if(heap.hasAccelStructLayout())
-            desc.addBindingLayout(heap.getAccelStructLayout());
 
         const Expected<GraphicsPipelineHandle> result = device.createGraphicsPipeline(desc, framebufferInfo);
         if(!result.has_value())
@@ -2330,8 +4661,6 @@ class GpuGraphicsPipelineCache : NoCopy{
             desc.amplificationShader = asShader;
         if(psShader.valid())
             desc.setPixelShader(psShader);
-        if(heap.hasAccelStructLayout())
-            desc.addBindingLayout(heap.getAccelStructLayout());
 
         const Expected<MeshletPipelineHandle> result = device.createMeshletPipeline(desc, framebufferInfo);
         if(!result.has_value())
@@ -2354,8 +4683,16 @@ class GpuGraphicsCommandContext : IGpuCommandListProvider, NoCopy{
     private Optional<IndexBufferBinding> m_indexBuffer;
     private GraphicsPipelineHandle m_boundGraphicsPipeline;
     private MeshletPipelineHandle m_boundMeshletPipeline;
+    private Name m_boundVertexShaderId = s_NameNone;
+    private Name m_boundAmplificationShaderId = s_NameNone;
+    private Name m_boundMeshShaderId = s_NameNone;
+    private Name m_boundFragmentShaderId = s_NameNone;
+    private String m_boundVariant;
+    private u64 m_boundStateKey = 0u;
+    private usize m_boundIndirectBufferIdentity = 0u;
     private Vector<GpuResourceBinding> m_declaredResources;
     private u64 m_stateKey = 0u;
+    private b8 m_stateDirty = true;
     private b8 m_hasBoundAny = false;
     private b8 m_recordingOk = true;
 
@@ -2370,41 +4707,53 @@ class GpuGraphicsCommandContext : IGpuCommandListProvider, NoCopy{
     }
 
     public void setStateKey(in u64 stateKey){
+        if(this.m_stateKey == stateKey)
+            return;
         this.m_stateKey = stateKey;
+        this.m_stateDirty = true;
     }
 
     public void setFramebuffer(in FramebufferHandle framebuffer){
         this.m_framebuffer = framebuffer;
+        this.m_stateDirty = true;
     }
 
     public void setViewport(in ViewportState viewport){
         this.m_viewport = Optional<ViewportState>(viewport);
+        this.m_stateDirty = true;
     }
 
     public void setScissorRect(in Rect scissor){
         this.m_scissor = Optional<Rect>(scissor);
-        if((this.m_boundGraphicsPipeline.valid() || this.m_boundMeshletPipeline.valid()) && this.m_commandList.isRenderPassActive())
+        if(!this.m_stateDirty && (this.m_boundGraphicsPipeline.valid() || this.m_boundMeshletPipeline.valid()) && this.m_commandList.isRenderPassActive())
             this.m_commandList.setScissorRect(scissor);
+        else
+            this.m_stateDirty = true;
     }
 
     public void clearScissorRect(){
         this.m_scissor.reset();
+        this.m_stateDirty = true;
     }
 
     public void addVertexBuffer(in VertexBufferBinding vertexBuffer){
         this.m_vertexBuffers.push_back(vertexBuffer);
+        this.m_stateDirty = true;
     }
 
     public void clearVertexBuffers(){
         this.m_vertexBuffers.clear();
+        this.m_stateDirty = true;
     }
 
     public void setIndexBuffer(in IndexBufferBinding indexBuffer){
         this.m_indexBuffer = Optional<IndexBufferBinding>(indexBuffer);
+        this.m_stateDirty = true;
     }
 
     public void clearIndexBuffer(){
         this.m_indexBuffer.reset();
+        this.m_stateDirty = true;
     }
 
     public b8 lastBindSucceeded()const{
@@ -2421,6 +4770,15 @@ class GpuGraphicsCommandContext : IGpuCommandListProvider, NoCopy{
 
     public void endRenderPass(){
         this.m_commandList.endRenderPass();
+        this.m_boundGraphicsPipeline.reset();
+        this.m_boundMeshletPipeline.reset();
+        this.m_boundVertexShaderId = s_NameNone;
+        this.m_boundAmplificationShaderId = s_NameNone;
+        this.m_boundMeshShaderId = s_NameNone;
+        this.m_boundFragmentShaderId = s_NameNone;
+        this.m_boundVariant.clear();
+        this.m_boundIndirectBufferIdentity = 0u;
+        this.m_stateDirty = true;
     }
 
     public b8 hasCommandRecordingFailed()const{
@@ -2471,11 +4829,16 @@ class GpuGraphicsCommandContext : IGpuCommandListProvider, NoCopy{
             this.m_recordingOk = false;
             return false;
         }
+        const usize indirectIdentity = indirectBuffer.identity();
+        if(!this.m_stateDirty && this.m_boundIndirectBufferIdentity == indirectIdentity)
+            return true;
         GraphicsState state;
         this.populateGraphicsState(state, this.m_boundGraphicsPipeline);
         state.setIndirectParams(indirectBuffer.deref());
         this.m_commandList.setGraphicsState(state);
         this.m_graphics.getDevice().getDescriptorHeap().bindGraphics(this.m_commandList, this.m_boundGraphicsPipeline.deref());
+        this.m_boundIndirectBufferIdentity = indirectIdentity;
+        this.m_stateDirty = false;
         return true;
     }
 
@@ -2484,25 +4847,55 @@ class GpuGraphicsCommandContext : IGpuCommandListProvider, NoCopy{
             this.m_recordingOk = false;
             return false;
         }
+        const usize indirectIdentity = indirectBuffer.identity();
+        if(!this.m_stateDirty && this.m_boundIndirectBufferIdentity == indirectIdentity)
+            return true;
         MeshletState state;
         this.populateMeshletState(state, this.m_boundMeshletPipeline);
         state.setIndirectParams(indirectBuffer.deref());
         this.m_commandList.setMeshletState(state);
         this.m_graphics.getDevice().getDescriptorHeap().bindGraphics(this.m_commandList, this.m_boundMeshletPipeline.deref());
+        this.m_boundIndirectBufferIdentity = indirectIdentity;
+        this.m_stateDirty = false;
         return true;
     }
 
     public void bindGraphicsPipeline(in Name vertexShaderId, in Name fragmentShaderId, in StringView variantName){
-        const Optional<GraphicsPipelineHandle> pipelineOpt = this.m_pipelineCache.acquireOrFindGraphics(vertexShaderId, fragmentShaderId, variantName, this.m_stateKey);
+        const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+        if(
+            !this.m_stateDirty
+            && this.m_boundGraphicsPipeline.valid()
+            && this.m_boundVertexShaderId == vertexShaderId
+            && this.m_boundFragmentShaderId == fragmentShaderId
+            && StringView(this.m_boundVariant) == effectiveVariant
+            && this.m_boundStateKey == this.m_stateKey
+        )
+            return;
+        const Optional<GraphicsPipelineHandle> pipelineOpt = this.m_pipelineCache.acquireOrFindGraphics(vertexShaderId, fragmentShaderId, effectiveVariant, this.m_stateKey);
         if(!pipelineOpt.has_value()){
             this.m_boundGraphicsPipeline.reset();
             this.m_boundMeshletPipeline.reset();
+            this.m_boundVertexShaderId = s_NameNone;
+            this.m_boundAmplificationShaderId = s_NameNone;
+            this.m_boundMeshShaderId = s_NameNone;
+            this.m_boundFragmentShaderId = s_NameNone;
+            this.m_boundVariant.clear();
+            this.m_boundIndirectBufferIdentity = 0u;
+            this.m_stateDirty = true;
             this.m_recordingOk = false;
             return;
         }
         in GraphicsPipelineHandle pipeline = pipelineOpt.value();
         this.m_boundGraphicsPipeline = pipeline;
         this.m_boundMeshletPipeline.reset();
+        this.m_boundVertexShaderId = vertexShaderId;
+        this.m_boundAmplificationShaderId = s_NameNone;
+        this.m_boundMeshShaderId = s_NameNone;
+        this.m_boundFragmentShaderId = fragmentShaderId;
+        this.m_boundVariant = String(effectiveVariant);
+        this.m_boundStateKey = this.m_stateKey;
+        this.m_boundIndirectBufferIdentity = 0u;
+        this.m_stateDirty = false;
         GraphicsState state;
         this.populateGraphicsState(state, pipeline);
         this.m_commandList.setGraphicsState(state);
@@ -2511,16 +4904,42 @@ class GpuGraphicsCommandContext : IGpuCommandListProvider, NoCopy{
     }
 
     public void bindMeshletPipeline(in Name amplificationShaderId, in Name meshShaderId, in Name fragmentShaderId, in StringView variantName){
-        const Optional<MeshletPipelineHandle> pipelineOpt = this.m_pipelineCache.acquireOrFindMeshlet(amplificationShaderId, meshShaderId, fragmentShaderId, variantName, this.m_stateKey);
+        const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+        if(
+            !this.m_stateDirty
+            && this.m_boundMeshletPipeline.valid()
+            && this.m_boundAmplificationShaderId == amplificationShaderId
+            && this.m_boundMeshShaderId == meshShaderId
+            && this.m_boundFragmentShaderId == fragmentShaderId
+            && StringView(this.m_boundVariant) == effectiveVariant
+            && this.m_boundStateKey == this.m_stateKey
+        )
+            return;
+        const Optional<MeshletPipelineHandle> pipelineOpt = this.m_pipelineCache.acquireOrFindMeshlet(amplificationShaderId, meshShaderId, fragmentShaderId, effectiveVariant, this.m_stateKey);
         if(!pipelineOpt.has_value()){
             this.m_boundGraphicsPipeline.reset();
             this.m_boundMeshletPipeline.reset();
+            this.m_boundVertexShaderId = s_NameNone;
+            this.m_boundAmplificationShaderId = s_NameNone;
+            this.m_boundMeshShaderId = s_NameNone;
+            this.m_boundFragmentShaderId = s_NameNone;
+            this.m_boundVariant.clear();
+            this.m_boundIndirectBufferIdentity = 0u;
+            this.m_stateDirty = true;
             this.m_recordingOk = false;
             return;
         }
         in MeshletPipelineHandle pipeline = pipelineOpt.value();
         this.m_boundMeshletPipeline = pipeline;
         this.m_boundGraphicsPipeline.reset();
+        this.m_boundVertexShaderId = s_NameNone;
+        this.m_boundAmplificationShaderId = amplificationShaderId;
+        this.m_boundMeshShaderId = meshShaderId;
+        this.m_boundFragmentShaderId = fragmentShaderId;
+        this.m_boundVariant = String(effectiveVariant);
+        this.m_boundStateKey = this.m_stateKey;
+        this.m_boundIndirectBufferIdentity = 0u;
+        this.m_stateDirty = false;
         MeshletState state;
         this.populateMeshletState(state, pipeline);
         this.m_commandList.setMeshletState(state);
@@ -2530,6 +4949,7 @@ class GpuGraphicsCommandContext : IGpuCommandListProvider, NoCopy{
 
     public void declareKernelResources<const usize N>(in GpuResourceBindings<N> bindings){
         CopyDeclaredKernelResources<N>(bindings, this.m_declaredResources);
+        this.m_commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings);
     }
 
     public GpuParamsSpillHandle uploadKernelParams<T>(in T params){
@@ -2756,7 +5176,7 @@ class GpuRayTracingPipelineCache : NoCopy{
     private Futex m_mutex;
     private BindingLayoutHandle m_rayTracingPushLayout;
     private HashMap<Name, Vector<CachedRayTracingPipeline>> m_pipelines;
-    private Optional<Func<Expected<RayTracingShaderTableHandle>(in Name, in Name, in Name, in Name, in Name, in Name, in StringView, in u64)>> m_autoAcquire;
+    private Optional<Func<64u, Expected<RayTracingShaderTableHandle>(in Name, in Name, in Name, in Name, in Name, in Name, in StringView, in u64)>> m_autoAcquire;
     private GpuSpillParamAllocator m_spillAllocator;
 
     public GpuRayTracingPipelineCache(mut GraphicsRuntime graphics){
@@ -2789,12 +5209,12 @@ class GpuRayTracingPipelineCache : NoCopy{
 
     public b8 ensureBindingLayout(){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        return EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), ShaderTypeMask::AllRayTracing, this.m_rayTracingPushLayout);
+        return EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), s_GpuKernelPushConstantBytes, ShaderTypeMask::AllRayTracing, this.m_rayTracingPushLayout);
     }
 
-    public void setAutoAcquire(in Func<Expected<RayTracingShaderTableHandle>(in Name, in Name, in Name, in Name, in Name, in Name, in StringView, in u64)> acquireFn){
+    public void setAutoAcquire(in Func<64u, Expected<RayTracingShaderTableHandle>(in Name, in Name, in Name, in Name, in Name, in Name, in StringView, in u64)> acquireFn){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        this.m_autoAcquire = Optional<Func<Expected<RayTracingShaderTableHandle>(in Name, in Name, in Name, in Name, in Name, in Name, in StringView, in u64)>>(acquireFn);
+        this.m_autoAcquire = Optional<Func<64u, Expected<RayTracingShaderTableHandle>(in Name, in Name, in Name, in Name, in Name, in Name, in StringView, in u64)>>(acquireFn);
     }
 
     public void clearAutoAcquire(){
@@ -2898,6 +5318,55 @@ class GpuRayTracingPipelineCache : NoCopy{
         return true;
     }
 
+    public u32 invalidateShader(in Name shaderAssetId){
+        if(shaderAssetId == s_NameNone)
+            return 0u;
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        u32 removed = 0u;
+        if(this.m_pipelines.contains(shaderAssetId)){
+            removed += cast<u32>(this.m_pipelines.at(shaderAssetId).size());
+            this.m_pipelines.erase(shaderAssetId);
+        }
+        Vector<Name> keys;
+        keys.reserve(this.m_pipelines.size());
+        for(in auto bucket : this.m_pipelines)
+            keys.push_back(bucket.first);
+        for(in Name key : keys){
+            mut Vector<CachedRayTracingPipeline> variants = this.m_pipelines.at(key);
+            usize writeIndex = 0u;
+            for(usize i = 0u; i < variants.size(); ++i){
+                in CachedRayTracingPipeline entry = variants[i];
+                if(
+                    entry.missShaderId == shaderAssetId
+                    || entry.closestHitShaderId == shaderAssetId
+                    || entry.anyHitShaderId == shaderAssetId
+                    || entry.intersectionShaderId == shaderAssetId
+                    || entry.callableShaderId == shaderAssetId
+                ){
+                    ++removed;
+                    continue;
+                }
+                if(writeIndex != i)
+                    variants[writeIndex] = entry;
+                ++writeIndex;
+            }
+            if(writeIndex != variants.size())
+                variants.resize(writeIndex);
+            if(variants.empty())
+                this.m_pipelines.erase(key);
+        }
+        return removed;
+    }
+
+    public u32 invalidateAll(){
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        u32 removed = 0u;
+        for(in auto bucket : this.m_pipelines)
+            removed += cast<u32>(bucket.second.size());
+        this.m_pipelines.clear();
+        return removed;
+    }
+
     public Optional<RayTracingShaderTableHandle> acquireOrFind(
         in Name rayGenShaderId,
         in Name missShaderId,
@@ -2909,7 +5378,7 @@ class GpuRayTracingPipelineCache : NoCopy{
         in u64 stateKey
     ){
         Optional<RayTracingShaderTableHandle> existing;
-        Optional<Func<Expected<RayTracingShaderTableHandle>(in Name, in Name, in Name, in Name, in Name, in Name, in StringView, in u64)>> autoAcquire;
+        Optional<Func<64u, Expected<RayTracingShaderTableHandle>(in Name, in Name, in Name, in Name, in Name, in Name, in StringView, in u64)>> autoAcquire;
         {
             const FutexGuard lock = AcquireFutex(this.m_mutex);
             existing = this.findLocked(
@@ -3052,6 +5521,7 @@ class GpuRayTracingCommandContext : IGpuCommandListProvider, NoCopy{
 
     public void declareKernelResources<const usize N>(in GpuResourceBindings<N> bindings){
         CopyDeclaredKernelResources<N>(bindings, this.m_declaredResources);
+        this.m_commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings);
     }
 
     public GpuParamsSpillHandle uploadKernelParams<T>(in T params){

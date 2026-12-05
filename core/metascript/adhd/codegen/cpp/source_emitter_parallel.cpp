@@ -21,18 +21,12 @@ namespace __hidden_adhd_source_emitter_parallel{
 
 
 void AppendTaskOptions(MString& out, const Stmt& stmt){
-    MStringView costEnum = "Any";
-    MStringView targetEnum = "Worker";
-#define NWB_ADHD_EXPORT_PARALLEL_CORE(adhdName, enumName, cppCostEnum, cppTargetEnum) \
-    if(stmt.parallelCore == ParallelCoreKind::enumName){ costEnum = cppCostEnum; targetEnum = cppTargetEnum; }
-#include "../../export_keywords.h"
-#undef NWB_ADHD_EXPORT_PARALLEL_CORE
+    const ParallelCoreInfo* coreInfo = KeywordSemantics::FindParallelCoreInfo(stmt.parallelCore);
+    const MStringView costEnum = coreInfo ? coreInfo->cppCostEnum : MStringView("Any");
+    const MStringView targetEnum = coreInfo ? coreInfo->cppTargetEnum : MStringView("Worker");
 
-    MStringView priorityEnum = "Normal";
-#define NWB_ADHD_EXPORT_PARALLEL_PRIORITY(adhdName, enumName, cppPriorityEnum) \
-    if(stmt.parallelPriority == ParallelPriorityKind::enumName) priorityEnum = cppPriorityEnum;
-#include "../../export_keywords.h"
-#undef NWB_ADHD_EXPORT_PARALLEL_PRIORITY
+    const ParallelPriorityInfo* priorityInfo = KeywordSemantics::FindParallelPriorityInfo(stmt.parallelPriority);
+    const MStringView priorityEnum = priorityInfo ? priorityInfo->cppPriorityEnum : MStringView("Normal");
 
     out.append("::NWB::Core::CpuTaskOptions{{}, ::NWB::Core::CpuTaskCost::");
     out.append(costEnum.data(), costEnum.size());

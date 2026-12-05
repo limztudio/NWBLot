@@ -77,7 +77,7 @@ class PreparedShadowMaterialContext : NoCopy{
         in b8 staticScene,
         in u64 hash,
         in Span<NwbRtInstanceMaterial> instanceMaterials,
-        in Span<InstanceGpuData> instances,
+        in Span<NwbMeshInstanceData> instances,
         in Span<u8> materialTypedBytes
     );
     public b8 captureCacheReuse(in RendererRayTracingState state, in PreparedShadowMaterialContextRoute route, in u64 hash, in usize instanceMaterialCount, in usize instanceCount, in usize materialTypedByteCount);
@@ -120,11 +120,11 @@ class PreparedShadowMaterialContext : NoCopy{
     }
 
     public b8 storageMatches(in RendererRayTracingState state)const{
-        return state.shadow.m_shadowInstanceMaterialBuffer == this.m_instanceMaterialBuffer
-            && state.shadow.m_shadowInstanceBuffer == this.m_instanceBuffer
+        return state.shadow.m_shadowInstanceMaterials.owned.buffer == this.m_instanceMaterialBuffer
+            && state.shadow.m_shadowInstances.owned.buffer == this.m_instanceBuffer
             && state.shadow.m_shadowMaterialTypedBuffer == this.m_materialTypedBuffer
-            && state.shadow.m_shadowInstanceMaterialHeapHandle == this.m_instanceMaterialHeapHandle
-            && state.shadow.m_shadowInstanceHeapHandle == this.m_instanceHeapHandle
+            && state.shadow.m_shadowInstanceMaterials.owned.descriptor.descriptor == this.m_instanceMaterialHeapHandle
+            && state.shadow.m_shadowInstances.owned.srv.descriptor == this.m_instanceHeapHandle
             && state.shadow.m_shadowMaterialTypedHeapHandle == this.m_materialTypedHeapHandle;
     }
     public b8 softwareSnapshotCovers(in usize sceneInstanceCount)const{
@@ -146,17 +146,17 @@ class PreparedShadowMaterialContext : NoCopy{
     public PreparedShadowMaterialContextRoute route()const{ return this.m_route; }
 
     private void captureStorage(in RendererRayTracingState state, in u64 hash, in usize instanceMaterialCount, in usize instanceCount, in usize materialTypedByteCount){
-        this.m_instanceMaterialBuffer = state.shadow.m_shadowInstanceMaterialBuffer;
-        this.m_instanceBuffer = state.shadow.m_shadowInstanceBuffer;
+        this.m_instanceMaterialBuffer = state.shadow.m_shadowInstanceMaterials.owned.buffer;
+        this.m_instanceBuffer = state.shadow.m_shadowInstances.owned.buffer;
         this.m_materialTypedBuffer = state.shadow.m_shadowMaterialTypedBuffer;
-        this.m_instanceMaterialHeapHandle = state.shadow.m_shadowInstanceMaterialHeapHandle;
-        this.m_instanceHeapHandle = state.shadow.m_shadowInstanceHeapHandle;
+        this.m_instanceMaterialHeapHandle = state.shadow.m_shadowInstanceMaterials.owned.descriptor.descriptor;
+        this.m_instanceHeapHandle = state.shadow.m_shadowInstances.owned.srv.descriptor;
         this.m_materialTypedHeapHandle = state.shadow.m_shadowMaterialTypedHeapHandle;
         this.m_instanceMaterialCount = instanceMaterialCount;
         this.m_instanceCount = instanceCount;
         this.m_materialTypedUploadBytes = materialTypedByteCount;
-        this.m_instanceMaterialCapacity = state.shadow.m_shadowInstanceMaterialCapacity;
-        this.m_instanceCapacity = state.shadow.m_shadowInstanceCapacity;
+        this.m_instanceMaterialCapacity = cast<usize>(state.shadow.m_shadowInstanceMaterials.capacity);
+        this.m_instanceCapacity = cast<usize>(state.shadow.m_shadowInstances.capacity);
         this.m_materialTypedCapacity = state.shadow.m_shadowMaterialTypedCapacity;
         this.m_hash = hash;
     }
@@ -172,15 +172,15 @@ b8 IsPreparedShadowMaterialStorageReady(
     in usize instanceCount,
     in usize materialTypedByteCount
 ){
-    return state.shadow.m_shadowInstanceMaterialBuffer.valid()
-        && state.shadow.m_shadowInstanceBuffer.valid()
+    return state.shadow.m_shadowInstanceMaterials.owned.buffer.valid()
+        && state.shadow.m_shadowInstances.owned.buffer.valid()
         && state.shadow.m_shadowMaterialTypedBuffer.valid()
-        && state.shadow.m_shadowInstanceMaterialCapacity >= instanceMaterialCount
-        && state.shadow.m_shadowInstanceCapacity >= instanceCount
+        && cast<usize>(state.shadow.m_shadowInstanceMaterials.capacity) >= instanceMaterialCount
+        && cast<usize>(state.shadow.m_shadowInstances.capacity) >= instanceCount
         && state.shadow.m_shadowMaterialTypedCapacity >= materialTypedByteCount
-        && IsDescriptorClass(state.shadow.m_shadowInstanceMaterialHeapHandle, GpuDescriptorClass::StorageBuffer)
-        && IsDescriptorClass(state.shadow.m_shadowInstanceHeapHandle, GpuDescriptorClass::StorageBuffer)
-        && IsDescriptorClass(state.shadow.m_shadowInstanceUavHeapHandle, GpuDescriptorClass::StorageBuffer)
+        && IsDescriptorClass(state.shadow.m_shadowInstanceMaterials.owned.descriptor.descriptor, GpuDescriptorClass::StorageBuffer)
+        && IsDescriptorClass(state.shadow.m_shadowInstances.owned.srv.descriptor, GpuDescriptorClass::StorageBuffer)
+        && IsDescriptorClass(state.shadow.m_shadowInstances.owned.uav.descriptor, GpuDescriptorClass::StorageBuffer)
         && IsDescriptorClass(state.shadow.m_shadowMaterialTypedHeapHandle, GpuDescriptorClass::StorageBuffer)
     ;
 }

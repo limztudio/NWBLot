@@ -11,14 +11,14 @@
 
 [gpu_pipeline, shader_name("impl/ecs_mesh/skinning/gpu/skinning_cs")]
 class SkinningDeformPipeline{
-    private u32 selectJoint(in NwbSkinnedMeshSkinInfluence skin, in u32 index)const{
+    private u32 selectJoint(in MeshSkinningInfluenceGpu skin, in u32 index)const{
         if(index == 0u)
-            return skin.packedJoint.x & s_SkinnedMeshSkinJointMask;
+            return skin.packedJoint[0u] & s_SkinnedMeshSkinJointMask;
         if(index == 1u)
-            return skin.packedJoint.x >> s_SkinnedMeshSkinJointBits;
+            return skin.packedJoint[0u] >> s_SkinnedMeshSkinJointBits;
         if(index == 2u)
-            return skin.packedJoint.y & s_SkinnedMeshSkinJointMask;
-        return skin.packedJoint.y >> s_SkinnedMeshSkinJointBits;
+            return skin.packedJoint[1u] & s_SkinnedMeshSkinJointMask;
+        return skin.packedJoint[1u] >> s_SkinnedMeshSkinJointBits;
     }
 
     private f32 selectF32(in VectorSingle v, in u32 index)const{
@@ -59,27 +59,8 @@ class SkinningDeformPipeline{
         return NwbFiniteFloat3(transformedNormal);
     }
 
-    private b8 normalizeDualQuaternion(mut VectorSingle real, mut VectorSingle dual)const{
-        const f32 lengthSquared = Dot(real, real);
-        if(!NwbFiniteFloat(lengthSquared) || lengthSquared <= s_SkinnedMeshEpsilon)
-            return false;
-
-        const f32 invLength = Rsqrt(lengthSquared);
-        real = real * invLength;
-        dual = dual * invLength;
-        dual = dual - real * Dot(real, dual);
-        return NwbFiniteFloat4(real) && NwbFiniteFloat4(dual);
-    }
-
-    private VectorSingle transformDualQuaternionPosition(in VectorSingle real, in VectorSingle dual, in VectorSingle position)const{
-        const VectorSingle rotatedPosition = NwbRotateVectorByQuaternion(position, real);
-        const VectorSingle conjReal = VectorSingle(-real.x, -real.y, -real.z, real.w);
-        const VectorSingle translation = 2.0f * NwbQuaternionMultiply(dual, conjReal);
-        return VectorSingle((rotatedPosition + translation).xyz, 0.0f);
-    }
-
     private b8 applyLinearSkinPosition(
-        in NwbSkinnedMeshBindlessResources res,
+        in MeshSkinningBindlessResourceSlots res,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinIndex,
@@ -88,7 +69,7 @@ class SkinningDeformPipeline{
         if(skinIndex >= skinCount || jointCount == 0u)
             return true;
 
-        const NwbSkinnedMeshSkinInfluence skin = NwbSkinnedMeshHeapSkinInfluences(res.streamSlots2.z)[skinIndex];
+        const MeshSkinningInfluenceGpu skin = res.skinInfluences[skinIndex];
         const VectorSingle skinWeights = NwbSkinnedMeshSkinWeights(skin);
         VectorSingle skinnedPosition = VectorSingle(0.0f);
         f16 totalWeight = 0.0h;
@@ -101,7 +82,7 @@ class SkinningDeformPipeline{
             if((weight >= -eps && weight <= eps) || jointId >= jointCount)
                 continue;
 
-            const NwbSkinnedMeshJointMatrix jointMatrix = NwbSkinnedMeshHeapJointPalette(res.streamSlots2.w)[jointId];
+            const NwbSkinnedMeshJointMatrix jointMatrix = res.jointPalette[jointId];
             const VectorSingle row0 = VectorSingle(jointMatrix.row0);
             const VectorSingle row1 = VectorSingle(jointMatrix.row1);
             const VectorSingle row2 = VectorSingle(jointMatrix.row2);
@@ -124,7 +105,7 @@ class SkinningDeformPipeline{
     }
 
     private b8 applyLinearSkinFrame(
-        in NwbSkinnedMeshBindlessResources res,
+        in MeshSkinningBindlessResourceSlots res,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinIndex,
@@ -134,7 +115,7 @@ class SkinningDeformPipeline{
         if(skinIndex >= skinCount || jointCount == 0u)
             return true;
 
-        const NwbSkinnedMeshSkinInfluence skin = NwbSkinnedMeshHeapSkinInfluences(res.streamSlots2.z)[skinIndex];
+        const MeshSkinningInfluenceGpu skin = res.skinInfluences[skinIndex];
         const VectorSingle skinWeights = NwbSkinnedMeshSkinWeights(skin);
         VectorSingle skinnedNormal = VectorSingle(0.0f);
         VectorSingle skinnedTangent = VectorSingle(0.0f);
@@ -147,7 +128,7 @@ class SkinningDeformPipeline{
             if((weight >= -eps && weight <= eps) || jointId >= jointCount)
                 continue;
 
-            const NwbSkinnedMeshJointMatrix jointMatrix = NwbSkinnedMeshHeapJointPalette(res.streamSlots2.w)[jointId];
+            const NwbSkinnedMeshJointMatrix jointMatrix = res.jointPalette[jointId];
             const VectorSingle row0 = VectorSingle(jointMatrix.row0);
             const VectorSingle row1 = VectorSingle(jointMatrix.row1);
             const VectorSingle row2 = VectorSingle(jointMatrix.row2);
@@ -178,7 +159,7 @@ class SkinningDeformPipeline{
     }
 
     private b8 buildDualQuaternionSkin(
-        in NwbSkinnedMeshBindlessResources res,
+        in MeshSkinningBindlessResourceSlots res,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinIndex,
@@ -193,7 +174,7 @@ class SkinningDeformPipeline{
         if(skinIndex >= skinCount || jointCount == 0u)
             return true;
 
-        const NwbSkinnedMeshSkinInfluence skin = NwbSkinnedMeshHeapSkinInfluences(res.streamSlots2.z)[skinIndex];
+        const MeshSkinningInfluenceGpu skin = res.skinInfluences[skinIndex];
         const VectorSingle skinWeights = NwbSkinnedMeshSkinWeights(skin);
         VectorSingle referenceReal = VectorSingle(0.0f);
         b8 hasReference = false;
@@ -206,7 +187,7 @@ class SkinningDeformPipeline{
             if((weight >= -eps && weight <= eps) || jointId >= jointCount)
                 continue;
 
-            const NwbSkinnedMeshJointMatrix jointPayload = NwbSkinnedMeshHeapJointPalette(res.streamSlots2.w)[jointId];
+            const NwbSkinnedMeshJointMatrix jointPayload = res.jointPalette[jointId];
             VectorSingle real = VectorSingle(jointPayload.row0);
             VectorSingle dual = VectorSingle(jointPayload.row1);
             if(!NwbFiniteFloat4(real) || !NwbFiniteFloat4(dual))
@@ -229,7 +210,7 @@ class SkinningDeformPipeline{
 
         if(totalWeight >= -eps && totalWeight <= eps)
             return true;
-        if(!this.normalizeDualQuaternion(blendedReal, blendedDual))
+        if(!NwbNormalizeDualQuaternion(blendedReal, blendedDual, s_SkinnedMeshEpsilon))
             return false;
 
         hasSkin = true;
@@ -237,7 +218,7 @@ class SkinningDeformPipeline{
     }
 
     private b8 applyDualQuaternionSkinPosition(
-        in NwbSkinnedMeshBindlessResources res,
+        in MeshSkinningBindlessResourceSlots res,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinIndex,
@@ -251,12 +232,12 @@ class SkinningDeformPipeline{
         if(!hasSkin)
             return true;
 
-        position = this.transformDualQuaternionPosition(blendedReal, blendedDual, position);
+        position = NwbTransformDualQuaternionPosition(blendedReal, blendedDual, position);
         return true;
     }
 
     private b8 applyDualQuaternionSkinFrame(
-        in NwbSkinnedMeshBindlessResources res,
+        in MeshSkinningBindlessResourceSlots res,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinIndex,
@@ -278,7 +259,7 @@ class SkinningDeformPipeline{
     }
 
     private void applySkinPosition(
-        in NwbSkinnedMeshBindlessResources res,
+        in MeshSkinningBindlessResourceSlots res,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinningMode,
@@ -295,7 +276,7 @@ class SkinningDeformPipeline{
     }
 
     private void applySkinFrame(
-        in NwbSkinnedMeshBindlessResources res,
+        in MeshSkinningBindlessResourceSlots res,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinningMode,
@@ -313,57 +294,54 @@ class SkinningDeformPipeline{
     }
 
     private void skinPosition(
-        in NwbSkinnedMeshBindlessResources res,
+        mut MeshSkinningBindlessResourceSlots res,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinningMode,
-        in NwbMeshletDesc meshlet,
+        in MeshletDesc meshlet,
         in NwbMeshletRefDecodeInfo decodeInfo,
         in u32 localPositionIndex
     )const{
-        const NwbMeshletPositionStreamRef positionRef = NwbMeshletDecodePositionRef(NwbHeapRawBuffer(res.streamSlots1.w), meshlet, decodeInfo, localPositionIndex, true);
-        VectorSingle position = NwbMeshLoadPosition(NwbSkinnedMeshHeapPositions(res.streamSlots0.x)[positionRef.position]);
+        const NwbMeshletPositionStreamRef positionRef = NwbMeshletDecodePositionRef(res.positionRefDeltas, meshlet, decodeInfo, localPositionIndex, true);
+        VectorSingle position = VectorSingle(res.restPosition[positionRef.position], 0.0f);
         const VectorSingle preSkinPosition = position;
         this.applySkinPosition(res, skinCount, jointCount, skinningMode, positionRef.skin, position);
         if(!NwbFiniteFloat3(position))
             position = preSkinPosition;
 
-        RWStructuredBuffer<NwbMeshPosition, Std430DataLayout> writablePositions = NwbSkinnedMeshHeapWritablePositions(res.streamSlots0.y);
-        writablePositions[positionRef.position] = NwbMeshStorePosition(position);
+        res.skinnedPosition[positionRef.position] = f32x3u(position.xyz);
     }
 
     private void skinAttribute(
-        in NwbSkinnedMeshBindlessResources res,
+        mut MeshSkinningBindlessResourceSlots res,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinningMode,
-        in NwbMeshletDesc meshlet,
+        in MeshletDesc meshlet,
         in NwbMeshletRefDecodeInfo decodeInfo,
         in u32 localAttributeIndex
     )const{
-        const NwbMeshletAttributeStreamRef attributeRef = NwbMeshletDecodeAttributeRef(NwbHeapRawBuffer(res.streamSlots2.x), meshlet, decodeInfo, localAttributeIndex);
+        const NwbMeshletAttributeStreamRef attributeRef = NwbMeshletDecodeAttributeRef(res.attributeRefDeltas, meshlet, decodeInfo, localAttributeIndex);
         const u32 attributeId = attributeRef.normal;
 
-        const VectorSingle loadedNormal = NwbMeshLoadHalf4AsVector(NwbSkinnedMeshHeapHalf4s(res.streamSlots0.z)[attributeId]);
+        const VectorSingle loadedNormal = NwbUnpackHalf4(res.restNormal[attributeId]);
         VectorSingle normal = VectorSingle(loadedNormal.xyz, 0.0f);
-        VectorSingle tangent = NwbMeshLoadHalf4AsVector(NwbSkinnedMeshHeapHalf4s(res.streamSlots1.x)[attributeId]);
+        VectorSingle tangent = NwbUnpackHalf4(res.restTangent[attributeId]);
         const VectorSingle restNormal = normal;
         const VectorSingle restTangent = tangent;
 
         NwbOrthonormalizeFrame(normal, tangent, restNormal, restTangent);
         const VectorSingle preSkinNormal = normal;
         const VectorSingle preSkinTangent = tangent;
-        this.applySkinFrame(res, skinCount, jointCount, skinningMode, NwbSkinnedMeshHeapUints(res.streamSlots2.y)[attributeId], normal, tangent);
+        this.applySkinFrame(res, skinCount, jointCount, skinningMode, res.attributeSkins[attributeId], normal, tangent);
         if(!NwbFiniteFloat3(normal))
             normal = preSkinNormal;
         if(!NwbFiniteFloat4(tangent))
             tangent = preSkinTangent;
         NwbOrthonormalizeFrame(normal, tangent, preSkinNormal, preSkinTangent);
 
-        RWStructuredBuffer<NwbMeshHalf4, Std430DataLayout> writableNormals = NwbSkinnedMeshHeapWritableHalf4s(res.streamSlots0.w);
-        RWStructuredBuffer<NwbMeshHalf4, Std430DataLayout> writableTangents = NwbSkinnedMeshHeapWritableHalf4s(res.streamSlots1.y);
-        writableNormals[attributeId] = NwbMeshStoreHalf4(VectorSingle(normal.xyz, 0.0f));
-        writableTangents[attributeId] = NwbMeshStoreHalf4(tangent);
+        res.skinnedNormal[attributeId] = NwbPackHalf4(VectorSingle(normal.xyz, 0.0f));
+        res.skinnedTangent[attributeId] = NwbPackHalf4(tangent);
     }
 
     [numthreads(s_SkinnedMeshGroupSizeX, 1, 1)]
@@ -374,15 +352,15 @@ class SkinningDeformPipeline{
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinningMode,
-        in u32 bindlessResourceSlots
+        in GpuConstant<MeshSkinningBindlessResourceSlots> bindlessResourceSlots
     ){
         const u32 meshletIndex = groupID.x;
         if(meshletIndex >= meshletCount)
             return;
 
         const u32 groupThreadIndex = groupThreadID.x;
-        const NwbSkinnedMeshBindlessResources res = NwbSkinnedMeshHeapBindlessResources(bindlessResourceSlots);
-        const NwbMeshletDesc meshlet = NwbSkinnedMeshHeapMeshlets(res.streamSlots1.z)[meshletIndex];
+        MeshSkinningBindlessResourceSlots res = NwbLoadSkinnedMeshBindlessResources(bindlessResourceSlots);
+        const MeshletDesc meshlet = res.meshletDesc.loadUniform(meshletIndex);
         const NwbMeshletRefDecodeInfo decodeInfo = NwbMeshletBuildRefDecodeInfo(meshlet);
         const u32 positionCount = NwbMeshletPositionCount(meshlet);
         const u32 attributeCount = NwbMeshletAttributeCount(meshlet);

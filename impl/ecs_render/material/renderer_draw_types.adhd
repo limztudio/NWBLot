@@ -15,7 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-type MaterialGeometryHeapHandles = Array<GpuDescriptorHandle, s_MeshInstanceGeometrySlotCount>;
+type MaterialGeometryHeapHandles = Array<GpuDescriptorHandle, s_ShaderMeshInstanceGeometrySlotCount>;
 type MaterialPassMeshBufferVisitor = Func<64u, void(in BufferHandle)>;
 type AvboitGeometryDrawSets = Span<MaterialPassDrawItemsView>;
 

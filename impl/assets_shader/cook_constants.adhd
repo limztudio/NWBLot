@@ -17,9 +17,11 @@ const StringView s_ShaderHighOptText = "high";
 const StringView s_ShaderMaximalOptText = "maximal";
 
 const u32 s_ShaderDependencyChecksumVersion = 3u;
-const StringView s_ShaderSourceChecksumVersionTag = "shader-source-v8";
+const StringView s_ShaderSourceChecksumVersionTag = "shader-source-v10";
 
 const StringView s_SlangCapabilityArgument = "-capability";
+const StringView s_SlangDebugInfoArgument = "-g2";
+const StringView s_SlangFinalDefineText = "NWB_FINAL=1";
 const StringView s_SlangIncludeArgument = "-I";
 const StringView s_SlangDefineArgument = "-D";
 const StringView s_SlangEntryPointArgument = "-entry";
@@ -45,7 +47,8 @@ const usize s_SpirvBaselineCapabilityCount = 8u;
 const usize s_BaseCompilerArgumentCount = 8u + s_CommonCompilerArgumentCount + s_SpirvBaselineCapabilityCount * 2u;
 const usize s_SlangMaxTargetProfileCapabilityCount = 1u;
 const usize s_SlangMaxOptimizationArgumentCount = 1u;
-const usize s_MaxFixedArgumentCount = s_BaseCompilerArgumentCount + s_SlangMaxTargetProfileCapabilityCount * 2u + s_SlangMaxOptimizationArgumentCount;
+const usize s_SlangMaxDebugOrFinalArgumentCount = 2u;
+const usize s_MaxFixedArgumentCount = s_BaseCompilerArgumentCount + s_SlangMaxTargetProfileCapabilityCount * 2u + s_SlangMaxOptimizationArgumentCount + s_SlangMaxDebugOrFinalArgumentCount;
 const usize s_SlangFixedOwnedArgumentCount = 2u;
 const usize s_SlangFingerprintReadBufferBytes = 8192u;
 

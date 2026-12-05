@@ -14,18 +14,12 @@
 #endif
 
 #if NWB_CSG_ENABLED
-#ifndef NWB_CSG_INTERVAL_SAMPLE_ENABLED
-#define NWB_CSG_INTERVAL_SAMPLE_ENABLED 0
-#endif
-
 #include "impl/ecs_render/mesh/gpu/runtime_constants.adhd"
 #include "impl/ecs_render/csg/gpu/pixel_runtime.adhd"
 
-#if NWB_CSG_INTERVAL_SAMPLE_ENABLED
 #define NWB_CSG_REMOVED_INTERVAL_SAMPLE_ENABLED 1
 #include "impl/ecs_render/csg/gpu/interval_sample.adhd"
 #undef NWB_CSG_REMOVED_INTERVAL_SAMPLE_ENABLED
-#endif
 #endif
 
 
@@ -39,17 +33,6 @@ const f16 s_ShaderAvboitSplatWeightEpsilon = 0.00001h;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class NwbAvboitDrawPushConstants{
-    public u32x4 nwbMeshDispatch = u32x4(0u);
-    public f32x4 nwbMeshViewportRect = f32x4(0.0f);
-    public f32x4 nwbMeshScissorRect = f32x4(0.0f);
-    public u32x4 nwbMeshFrameHeapSlots = u32x4(0u);
-    public u32x4 nwbAvboitFrame = u32x4(0u);
-    public u32x4 nwbAvboitVolume = u32x4(0u);
-    public f32x4 nwbAvboitParams = f32x4(0.0f);
-    public u32x4 nwbAvboitHeapSlots = u32x4(0u);
-}
-
 [push_constant]
 ConstantBuffer<NwbAvboitDrawPushConstants> g_NwbAvboitDraw;
 
@@ -58,12 +41,7 @@ ConstantBuffer<NwbAvboitDrawPushConstants> g_NwbAvboitDraw;
 
 
 NwbAvboitPushHeader NwbAvboitDrawPushHeader(){
-    NwbAvboitPushHeader header;
-    header.nwbAvboitFrame = g_NwbAvboitDraw.nwbAvboitFrame;
-    header.nwbAvboitVolume = g_NwbAvboitDraw.nwbAvboitVolume;
-    header.nwbAvboitParams = g_NwbAvboitDraw.nwbAvboitParams;
-    header.nwbAvboitHeapSlots = g_NwbAvboitDraw.nwbAvboitHeapSlots;
-    return header;
+    return g_NwbAvboitDraw.avboit;
 }
 
 u32 NwbAvboitFullWidth(){
@@ -106,32 +84,32 @@ b8 NwbAvboitRefractionEnabled(){
     return NwbAvboitPushRefractionEnabled(NwbAvboitDrawPushHeader());
 }
 
-u32 NwbAvboitDeferredSlotsDescriptorSlot(){
-    return NwbAvboitPushDeferredSlotsDescriptorSlot(NwbAvboitDrawPushHeader());
+GpuConstant<DeferredBindlessResourceSlots> NwbAvboitDeferredSlotsDescriptor(){
+    return NwbAvboitPushDeferredSlotsDescriptor(NwbAvboitDrawPushHeader());
 }
 
-ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> NwbAvboitDeferredBindlessResources(){
-    return NwbHeapDeferredBindlessResources(NwbAvboitDeferredSlotsDescriptorSlot());
+DeferredBindlessResourceSlots NwbAvboitDeferredBindlessResources(){
+    return NwbLoadDeferredBindlessResources(NwbAvboitDeferredSlotsDescriptor());
 }
 
-RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitCoverageWordsUav(){
-    return NwbAvboitHeapCoverageWordsUav(NwbAvboitDeferredSlotsDescriptorSlot());
+GpuBuffer<u32> NwbAvboitCoverageWordsUav(){
+    return NwbAvboitHeapCoverageWords(NwbAvboitDeferredSlotsDescriptor());
 }
 
-StructuredBuffer<u32, Std430DataLayout> NwbAvboitDepthWarp(){
-    return NwbAvboitHeapDepthWarp(NwbAvboitDeferredSlotsDescriptorSlot());
+GpuBuffer<u32> NwbAvboitDepthWarp(){
+    return NwbAvboitHeapDepthWarp(NwbAvboitDeferredSlotsDescriptor());
 }
 
-StructuredBuffer<u32, Std430DataLayout> NwbAvboitControl(){
-    return NwbAvboitHeapControl(NwbAvboitDeferredSlotsDescriptorSlot());
+GpuBuffer<u32> NwbAvboitControl(){
+    return NwbAvboitHeapControl(NwbAvboitDeferredSlotsDescriptor());
 }
 
-RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitExtinctionUav(){
-    return NwbAvboitHeapExtinctionUav(NwbAvboitDeferredSlotsDescriptorSlot());
+GpuBuffer<u32> NwbAvboitExtinctionUav(){
+    return NwbAvboitHeapExtinction(NwbAvboitDeferredSlotsDescriptor());
 }
 
-RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitExtinctionOverflowDepthUav(){
-    return NwbAvboitHeapExtinctionOverflowDepthUav(NwbAvboitDeferredSlotsDescriptorSlot());
+GpuBuffer<u32> NwbAvboitExtinctionOverflowDepthUav(){
+    return NwbAvboitHeapExtinctionOverflowDepth(NwbAvboitDeferredSlotsDescriptor());
 }
 
 u32 NwbAvboitExtinctionWordIndex(in u32x2u lowPixel, in u32 physicalSlice){
@@ -148,15 +126,13 @@ b8 NwbAvboitCsgPixelDiscard(in VectorSingle rasterPosition, in VectorSingle worl
     if((rasterFlags & s_ShaderMeshRasterFlagCsgUnaffected) != 0u)
         return false;
 
-    const u32 receiverIndex = g_NwbAvboitDraw.nwbMeshDispatch[s_ShaderMeshPushDispatchInstanceIndex];
-    const u32 csgContextHeapSlot = g_NwbAvboitDraw.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotCsgContext];
+    const u32 receiverIndex = g_NwbAvboitDraw.mesh.dispatch[s_ShaderMeshPushDispatchInstanceIndex];
+    const u32 csgContextHeapSlot = g_NwbAvboitDraw.avboit.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotCsgContext];
     const VectorSingle worldPos3 = VectorSingle(worldPosition.xyz, 0.0f);
     const f32 worldDistanceTolerance = NwbCsgPixelWorldDistanceTolerance(worldPos3);
     b8 csgPixelDiscard = NwbCsgReceiverPixelDiscardWithWorldTolerance(csgContextHeapSlot, receiverIndex, worldPos3, worldDistanceTolerance);
-#if NWB_CSG_INTERVAL_SAMPLE_ENABLED
     if(!csgPixelDiscard)
         csgPixelDiscard = NwbCsgReceiverIntervalPixelDiscard(csgContextHeapSlot, rasterPosition, receiverIndex, worldPos3, worldDistanceTolerance);
-#endif
     return csgPixelDiscard;
 }
 #endif
@@ -166,7 +142,7 @@ f32 NwbAvboitExtinctionSaturation(){
 }
 
 f32 NwbAvboitSelfOcclusionSliceBias(){
-    return Max(g_NwbAvboitDraw.nwbAvboitParams[s_ShaderAvboitPushParamsSelfOcclusionSliceBias], 0.0f);
+    return Max(g_NwbAvboitDraw.avboit.nwbAvboitParams[s_ShaderAvboitPushParamsSelfOcclusionSliceBias], 0.0f);
 }
 
 void NwbAvboitLinearVirtualSlicesFromDepth(in f32 depth, out u32 outSlice0, out u32 outSlice1, out f16 outWeight0, out f16 outWeight1){
@@ -212,8 +188,8 @@ u32x2u NwbAvboitLowPixelFromLowFragCoord(in f32x2u fragCoord){
     return u32x2u(cast<u32>(clamped.x), cast<u32>(clamped.y));
 }
 
-f32 NwbAvboitOpaqueDepthFromLowFragCoord(in Texture2D<f32x4> opaqueDepth, in SamplerState pointSampler, in f32x2u fragCoord){
-    return opaqueDepth.SampleLevel(pointSampler, NwbAvboitFullUvFromLowFragCoord(fragCoord), 0.0f).x;
+f32 NwbAvboitOpaqueDepthFromLowFragCoord(in GpuTexture2D<f32x4> opaqueDepth, in GpuSampler pointSampler, in f32x2u fragCoord){
+    return opaqueDepth.sampleLevel(pointSampler, NwbAvboitFullUvFromLowFragCoord(fragCoord), 0.0f).x;
 }
 
 f32 NwbAvboitExtinctionFromAlpha(in f16 alpha){

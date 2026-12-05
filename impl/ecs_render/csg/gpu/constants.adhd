@@ -21,9 +21,6 @@ const u32 s_ShaderCsgIntervalPeelRefineStepCount = 12u;
 const u32 s_ShaderCsgMaxIntervalsPerCutter = 8u;
 const f32 s_CsgRayRoundoffEpsilonScale = 8.0f;
 const f32 s_ShaderCsgHomogeneousWEpsilon = 0.000001f;
-const f32 s_ShaderCsgNormalizationLengthSquaredEpsilon = 0.00000001f;
-const f32 s_ShaderCsgIntervalSampleNormalizationLengthSquaredEpsilon = 0.000001f;
-const f32 s_ShaderCsgCapNormalizationLengthSquaredEpsilon = 0.000001f;
 const f32 s_ShaderCsgRayParallelDirectionEpsilon = 0.000001f;
 const f32 s_ShaderCsgIntervalOverlapEpsilon = 0.000001f;
 const f32 s_ShaderCsgBoundsEpsilon = 0.001f;
@@ -47,17 +44,51 @@ const u32 s_ShaderCsgRemovedIntervalReceiverSpanAmbiguousFlag = 4u;
 const u32 s_ShaderCsgRemovedIntervalReceiverSpanOverflowFlag = 8u;
 const u32 s_ShaderCsgRemovedIntervalReceiverEventOverflowFlag = 16u;
 
-const u32 s_ShaderCsgIntervalDispatchPushFrameWidth = 0u;
-const u32 s_ShaderCsgIntervalDispatchPushFrameHeight = 1u;
-const u32 s_ShaderCsgIntervalDispatchPushReceiverCount = 2u;
-const u32 s_ShaderCsgIntervalDispatchPushLayerCount = 3u;
-const u32 s_ShaderCsgIntervalDispatchPushWorkOffsetX = 0u;
-const u32 s_ShaderCsgIntervalDispatchPushWorkOffsetY = 1u;
-const u32 s_ShaderCsgIntervalDispatchPushWorkExtentX = 2u;
-const u32 s_ShaderCsgIntervalDispatchPushWorkExtentY = 3u;
-const u32 s_ShaderCsgIntervalDispatchPushResourceSlotView = 0u;
-const u32 s_ShaderCsgIntervalDispatchPushResourceSlotContext = 1u;
 const u32 s_ShaderCsgIntervalDispatchPushConstantByteSize = 48u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(16)]
+class NwbCsgBounds{
+    public b8 valid()const{
+        return (this.minFlags & cast<i32>(s_ShaderCsgBoundsValidFlag)) != 0;
+    }
+
+    public b8 finite()const{
+        return (this.minFlags & cast<i32>(s_ShaderCsgBoundsFiniteFlag)) != 0;
+    }
+
+    public f32x3u minBounds = f32x3u(0.0f, 0.0f, 0.0f);
+    public i32 minFlags = 0;
+    public f32x3u maxBounds = f32x3u(0.0f, 0.0f, 0.0f);
+    public i32 maxFlags = 0;
+}
+
+[align(16)]
+class NwbCsgReceiverRange{
+    public u32x4 rangeInfo = u32x4(0u, 0u, 0u, 0u);
+    public f32x4 worldToReceiverRow0 = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 worldToReceiverRow1 = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32x4 worldToReceiverRow2 = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+    public NwbCsgBounds localBounds;
+    public u32x4 materialContext = u32x4(s_ShaderCsgInvalidReceiverIndex, 0u, 0u, 0u);
+    public u32x4 screenWorkRect = u32x4(0u, 0u, s_ShaderCsgInvalidReceiverIndex, s_ShaderCsgInvalidReceiverIndex);
+}
+
+[align(16)]
+class NwbCsgCutter{
+    public u32 shapeType = 0u;
+    public f32 worldToShapeScaleBound = 1.0f;
+    public u32 padding0 = 0u;
+    public u32 padding1 = 0u;
+    public f32x4 worldToShapeRow0 = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 worldToShapeRow1 = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+    public f32x4 worldToShapeRow2 = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+    public f32x4 parameter0 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 parameter1 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

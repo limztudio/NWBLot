@@ -8,7 +8,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_SceneShadowSlotCount = 8u;
 const u32 s_ShadowReceiverFactorHalf = cast<u32>(ShadowReceiverResolution::Half);
 const u32 s_ShadowReceiverFactorQuarter = cast<u32>(ShadowReceiverResolution::Quarter);
 const u32 s_SwShadowTransparentSpp = 3u;

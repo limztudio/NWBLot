@@ -244,7 +244,7 @@ b8 PrepareShaderSource(in CookResolvedPaths paths, in Vector<Path> implicitRoots
     if(!CollectCsgEvaluatorDependencies(entry, target.includeDirectories, target.dependencies))
         return false;
     return ValidateShaderReservedImplicitDefines(entry.name, s_MaterialBindTypedBindingImplicitDefineText, entry.defineValues.contains(s_MaterialBindTypedBindingImplicitDefineText),
-        entry.defineValues.contains(s_CsgClipImplicitDefineName), entry.defineValues.contains(s_CsgIntervalSampleEnabledImplicitDefineName));
+        entry.defineValues.contains(s_CsgClipImplicitDefineName));
 }
 
 b8 PrepareShaderMaterialDependencies(in CookResolvedPaths paths, in Path bindRoot, in Path csgRoot, in Span<MaterialBindEntry> binds, mut PreparedShaderEntry target){

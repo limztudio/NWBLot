@@ -11,42 +11,30 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> NwbSwShadowDeferredResources(in u32 deferredResourcesHeapSlot){
-    return NwbHeapDeferredBindlessResources(deferredResourcesHeapSlot);
+DeferredBindlessResourceSlots NwbSwShadowDeferredResources(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot){
+    return NwbLoadDeferredBindlessResources(deferredResourcesSlot);
 }
 
-ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> NwbSwShadowMaterialContextSlots(in u32 materialContextSlotsHeapSlot){
-    return NwbHeapMaterialContextSlots(materialContextSlotsHeapSlot);
+u32 NwbSwShadowSceneLightCount(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot){
+    return NwbSceneLightCount(NwbSwShadowDeferredResources(deferredResourcesSlot).sceneShading);
 }
 
-u32 NwbSwShadowSceneShadingHeapSlot(in u32 deferredResourcesHeapSlot){
-    return NwbSwShadowDeferredResources(deferredResourcesHeapSlot).avboitSlots.z;
+GpuBuffer<NwbSceneLight> NwbSwShadowSceneLights(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot){
+    return NwbSwShadowDeferredResources(deferredResourcesSlot).lightList;
 }
 
-u32 NwbSwShadowSceneLightListHeapSlot(in u32 deferredResourcesHeapSlot){
-    return NwbSwShadowDeferredResources(deferredResourcesHeapSlot).avboitSlots.w;
+b8 NwbSwShadowIsBackground(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot, in i32x3u texel){
+    return NwbSwShadowDeferredResources(deferredResourcesSlot).gbufferDepth.load(texel).x >= s_ShaderSwShadowBackgroundDepth;
 }
 
-u32 NwbSwShadowSceneLightCount(in u32 deferredResourcesHeapSlot){
-    return NwbSceneLightCount(NwbSwShadowSceneShadingHeapSlot(deferredResourcesHeapSlot));
-}
-
-StructuredBuffer<NwbSceneLight, Std430DataLayout> NwbSwShadowSceneLights(in u32 deferredResourcesHeapSlot){
-    return NwbHeapSceneLights(NwbSwShadowSceneLightListHeapSlot(deferredResourcesHeapSlot));
-}
-
-b8 NwbSwShadowIsBackground(in u32 deferredResourcesHeapSlot, in i32x3u texel){
-    return NwbHeapSampledImage2D(NwbSwShadowDeferredResources(deferredResourcesHeapSlot).gbufferSlots.w).Load(texel).x >= s_ShaderSwShadowBackgroundDepth;
-}
-
-VectorSingle NwbSwShadowLoadWorldPosition(in u32 deferredResourcesHeapSlot, in i32x3u texel){
-    const VectorSingle sampled = VectorSingle(NwbHeapSampledImage2D(NwbSwShadowDeferredResources(deferredResourcesHeapSlot).gbufferSlots.z).Load(texel));
+VectorSingle NwbSwShadowLoadWorldPosition(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot, in i32x3u texel){
+    const VectorSingle sampled = VectorSingle(NwbSwShadowDeferredResources(deferredResourcesSlot).gbufferWorldPosition.load(texel));
     const VectorHalf worldPositionSample = VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), 0.0h);
     return VectorSingle(cast<f32>(worldPositionSample.x), cast<f32>(worldPositionSample.y), cast<f32>(worldPositionSample.z), 0.0f);
 }
 
-VectorSingle NwbSwShadowLoadNormal(in u32 deferredResourcesHeapSlot, in i32x3u texel){
-    const VectorSingle sampled = VectorSingle(NwbHeapSampledImage2D(NwbSwShadowDeferredResources(deferredResourcesHeapSlot).gbufferSlots.y).Load(texel));
+VectorSingle NwbSwShadowLoadNormal(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot, in i32x3u texel){
+    const VectorSingle sampled = VectorSingle(NwbSwShadowDeferredResources(deferredResourcesSlot).gbufferNormal.load(texel));
     const VectorHalf normalSample = VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), 0.0h);
     const VectorSingle unpacked = VectorSingle(cast<f32>(normalSample.x), cast<f32>(normalSample.y), cast<f32>(normalSample.z), 0.0f) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
     return VectorSingle(Normalize(unpacked.xyz).xyz, 0.0f);

@@ -50,9 +50,6 @@ extern b8 IsContainerOrWrapperValueAccessMethod(in StringView a0, in StringView 
 [cpp_header("<core/metascript/adhd/sema/type_utils.h>"), cpp_name("::NWB::Core::Metascript::Adhd::IsNwbMapKeyType")]
 extern b8 IsNwbMapKeyType(in StringView a0);
 
-[cpp_header("<core/metascript/adhd/sema/type_utils.h>"), cpp_name("::NWB::Core::Metascript::Adhd::RequiresTCharAdaptation")]
-extern b8 RequiresTCharAdaptation(in StringView a0);
-
 [cpp_header("<core/metascript/adhd/sema/type_utils.h>"), cpp_name("::NWB::Core::Metascript::Adhd::IsImplicitlyConvertibleBuiltinType")]
 extern b8 IsImplicitlyConvertibleBuiltinType(in StringView a0, in StringView a1);
 

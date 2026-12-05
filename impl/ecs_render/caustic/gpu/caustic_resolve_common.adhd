@@ -78,8 +78,7 @@ RWTexture2D<f32x4> NwbCausticResolveOutput(in CausticResolvePushConstants push){
 }
 
 VectorHalf NwbCausticResolveGeometryAtHalf(in CausticResolvePushConstants push, in i32x2u halfTexel){
-    const VectorSingle sampled = VectorSingle(NwbHeapSampledImage2D(push.geometrySlot).Load(i32x3u(halfTexel.x, halfTexel.y, 0)));
-    return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), cast<f16>(sampled.w));
+    return NwbHeapLoadHalf4At(push.geometrySlot, halfTexel);
 }
 
 VectorHalf NwbCausticResolveWorldAtHalf(in CausticResolvePushConstants push, in i32x2u halfTexel){
@@ -92,8 +91,8 @@ b8 NwbCausticResolveValidAtHalf(in CausticResolvePushConstants push, in i32x2u h
 }
 
 VectorHalf NwbCausticResolveWorldAtFull(in CausticResolvePushConstants push, in i32x2u fullTexel){
-    const VectorSingle sampled = VectorSingle(NwbHeapSampledImage2D(push.worldPositionSlot).Load(i32x3u(fullTexel.x, fullTexel.y, 0)));
-    return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), 0.0h);
+    const VectorHalf sampled = NwbHeapLoadHalf4At(push.worldPositionSlot, fullTexel);
+    return VectorHalf(sampled.x, sampled.y, sampled.z, 0.0h);
 }
 
 VectorSingle NwbCausticResolveWorldHalfToSingle(in VectorHalf world){

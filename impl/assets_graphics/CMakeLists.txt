@@ -1,3 +1,11 @@
+nwb_declare_static_library(nwb_assets_graphics_common)
+nwb_target_adhd_sources(nwb_assets_graphics_common
+    NAMESPACE "NWB::Impl::GraphicsCommon"
+    SOURCES
+        "${CMAKE_SOURCE_DIR}/impl/assets_graphics/common/hdr10.adhd"
+        "${CMAKE_SOURCE_DIR}/impl/assets_graphics/common/math.adhd"
+)
+
 nwb_declare_static_library(nwb_assets_graphics_types)
 nwb_target_adhd_sources(nwb_assets_graphics_types
     NAMESPACE "NWB::Impl"
@@ -7,12 +15,7 @@ nwb_target_adhd_sources(nwb_assets_graphics_types
         "${CMAKE_CURRENT_LIST_DIR}/cook_types.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/graphics_component_binary_codec.adhd"
 )
-nwb_target_adhd_sources(nwb_assets_graphics_types
-    NAMESPACE "NWB::Impl::GraphicsCommon"
-    SOURCES
-        "${CMAKE_SOURCE_DIR}/impl/assets_graphics/common/hdr10.adhd"
-)
-target_link_libraries(nwb_assets_graphics_types PUBLIC nwb_assets nwb_ecs nwb_ecs_scene nwb_ecs_skeleton nwb_ecs_csg nwb_assets_scene_types nwb_assets_csg nwb_assets_sampler_types nwb_assets_shader_types nwb_ecs_mesh_components nwb_ecs_model_components nwb_ecs_render_components)
+target_link_libraries(nwb_assets_graphics_types PUBLIC nwb_assets_graphics_common nwb_assets nwb_ecs nwb_ecs_scene nwb_ecs_skeleton nwb_ecs_csg nwb_assets_scene_types nwb_assets_csg nwb_assets_sampler_types nwb_assets_shader_types nwb_ecs_mesh_components nwb_ecs_model_components nwb_ecs_render_components)
 
 nwb_declare_static_library(nwb_assets_graphics)
 nwb_target_adhd_sources(nwb_assets_graphics
@@ -32,7 +35,6 @@ target_link_libraries(nwb_assets_graphics PUBLIC
 
 if(NWB_BUILD_PIPELINE)
     nwb_declare_static_library(nwb_assets_graphics_gather)
-    target_sources(nwb_assets_graphics_gather PRIVATE "${CMAKE_CURRENT_LIST_DIR}/gather_registration.cpp")
     nwb_target_adhd_sources(nwb_assets_graphics_gather
         NAMESPACE "NWB::Impl"
         SOURCES
@@ -41,7 +43,6 @@ if(NWB_BUILD_PIPELINE)
     target_link_libraries(nwb_assets_graphics_gather PUBLIC nwb_assets PRIVATE nwb_shader_archive)
 
     nwb_declare_static_library(nwb_assets_graphics_cook)
-    target_sources(nwb_assets_graphics_cook PRIVATE "${CMAKE_CURRENT_LIST_DIR}/cook_registration.cpp")
     nwb_target_adhd_sources(nwb_assets_graphics_cook
         NAMESPACE "NWB::Impl"
         SOURCES
@@ -59,7 +60,6 @@ if(NWB_BUILD_PIPELINE)
     target_compile_definitions(nwb_assets_graphics_cook PRIVATE NWB_COOK=1)
 
     nwb_declare_static_library(nwb_assets_graphics_volume_entry)
-    target_sources(nwb_assets_graphics_volume_entry PRIVATE "${CMAKE_CURRENT_LIST_DIR}/volume_entry_registration.cpp")
     nwb_target_adhd_sources(nwb_assets_graphics_volume_entry
         NAMESPACE "NWB::Impl"
         SOURCES

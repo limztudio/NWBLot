@@ -187,6 +187,11 @@ void CommandList::buildTopLevelAccelStructFromBuffer(RayTracingAccelStruct* acce
         return;
     }
 
+    if(m_enableAutomaticBarriers)
+        ensureReadOnlyBufferState(instanceBufferImpl, ResourceStates::AccelStructBuildInput, BufferRange(instanceBufferOffset, instanceDataBytes));
+    if(m_commandRecordingFailed)
+        return;
+
     const VkDeviceAddress instanceDataAddress = VulkanDetail::GetBufferDeviceAddress(instanceBuffer, instanceBufferOffset);
     if(!buildTopLevelAccelStructFromInstanceData(as, instanceDataAddress, numInstances, buildFlags, vkBuildFlags, s_BuildTlasFromBufferOperation))
         return;
@@ -281,6 +286,8 @@ b8 CommandList::buildTopLevelAccelStructFromInstanceData(
         return false;
     }
     m_context.deviceDispatch.vkCmdBuildAccelerationStructuresKHR(m_currentCmdBuf->m_cmdBuf, 1, &buildInfo, &pRangeInfo);
+    if(!m_stateTracker.isPermanentBuffer(*asBuffer))
+        m_stateTracker.beginTrackingTransientBuffer(*asBuffer, ResourceStates::AccelStructWrite, s_EntireBuffer, false, true);
     return true;
 }
 

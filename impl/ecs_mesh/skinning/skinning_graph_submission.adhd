@@ -88,55 +88,14 @@ b8 ValidateAcceptedSkinningGraphExecution(
     return true;
 }
 
-Expected<GpuDescriptorHandle> RegisterSkinningDescriptor(mut GpuDescriptorHeap heap, in GpuDescriptorClass descriptorClass, in DescriptorWriteItem item){
-    const Expected<GpuDescriptorHandle> handle = heap.allocate(descriptorClass);
-    if(!handle.has_value())
-        return MakeUnexpected(Failure());
-    GpuDescriptorRetirementGuard retireHandle(heap, handle.value());
-    if(!heap.write(handle.value(), item))
-        return MakeUnexpected(Failure());
-    retireHandle.release();
-    return handle.value();
-}
-
-b8 RegisterSkinningStorageSlot(
-    mut GpuDescriptorHeap heap,
-    in RuntimeStorageDescriptorSlot slot,
-    in DescriptorWriteItem item,
-    mut MeshSkinningRuntimeResources resources
-){
-    const Expected<GpuDescriptorHandle> handle = RegisterSkinningDescriptor(heap, GpuDescriptorClass::StorageBuffer, item);
-    if(!handle.has_value())
+b8 AssignSkinningHandle<HandleT>(in Expected<HandleT> registered, mut HandleT outHandle){
+    if(!registered.has_value())
         return false;
-    resources.bindlessHeapHandles.storageBuffers[cast<usize>(slot)] = handle.value();
-    const u32 slotIndex = handle.value().slot();
-    switch(slot){
-    case RuntimeStorageDescriptorSlot::RestPosition: resources.bindlessResourceSlots.restPosition = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::SkinnedPosition: resources.bindlessResourceSlots.skinnedPosition = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::RestNormal: resources.bindlessResourceSlots.restNormal = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::SkinnedNormal: resources.bindlessResourceSlots.skinnedNormal = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::RestTangent: resources.bindlessResourceSlots.restTangent = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::SkinnedTangent: resources.bindlessResourceSlots.skinnedTangent = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::MeshletDesc: resources.bindlessResourceSlots.meshletDesc = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::PositionRefDeltas: resources.bindlessResourceSlots.positionRefDeltas = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::AttributeRefDeltas: resources.bindlessResourceSlots.attributeRefDeltas = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::AttributeSkins: resources.bindlessResourceSlots.attributeSkins = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::LocalVertexRefs: resources.bindlessResourceSlots.localVertexRefs = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::PrimitiveIndices: resources.bindlessResourceSlots.primitiveIndices = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::MeshletBounds: resources.bindlessResourceSlots.meshletBounds = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::MeshletLocalBounds: resources.bindlessResourceSlots.meshletLocalBounds = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::LocalBounds: resources.bindlessResourceSlots.localBounds = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::SkinInfluences: resources.bindlessResourceSlots.skinInfluences = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::JointPalette: resources.bindlessResourceSlots.jointPalette = slotIndex; break;
-    case RuntimeStorageDescriptorSlot::AttributeBuffer: resources.bindlessResourceSlots.attributeBuffer = slotIndex; break;
-    default:
-        assert(false);
-        return false;
-    }
+    outHandle = registered.value();
     return true;
 }
 
-Expected<BufferHandle> CreateSkinningJointPaletteBuffer(
+Expected<GpuOwnedBuffer<GpuBuffer<SkeletonJointMatrix>>> CreateSkinningJointPaletteBuffer(
     mut GraphicsRuntime graphics,
     in Name debugName,
     in u32 jointCount,
@@ -151,7 +110,7 @@ Expected<BufferHandle> CreateSkinningJointPaletteBuffer(
         .setDebugName(debugName)
         .setInitialState(ResourceStates::Common)
     ;
-    const Expected<BufferHandle> jointPaletteBufferResult = graphics.createBuffer(jointPaletteBufferDesc);
+    const Expected<GpuOwnedBuffer<GpuBuffer<SkeletonJointMatrix>>> jointPaletteBufferResult = CreateOwnedGpuBuffer<SkeletonJointMatrix>(graphics.getDevice(), jointPaletteBufferDesc);
     if(!jointPaletteBufferResult.has_value()){
         error("MeshSkinningSystem: failed to create joint palette buffer for runtime mesh '{}'", handleValue);
         return MakeUnexpected(Failure());
@@ -159,7 +118,7 @@ Expected<BufferHandle> CreateSkinningJointPaletteBuffer(
     return jointPaletteBufferResult.value();
 }
 
-Expected<BufferHandle> CreateSkinningBindlessSlotsBuffer(
+Expected<GpuOwnedBuffer<GpuConstant<MeshSkinningBindlessResourceSlots>>> CreateSkinningBindlessSlotsBuffer(
     mut GraphicsRuntime graphics,
     in Name debugName,
     in usize slotsByteSize,
@@ -173,7 +132,7 @@ Expected<BufferHandle> CreateSkinningBindlessSlotsBuffer(
         .setDebugName(debugName)
         .enableAutomaticStateTracking(ResourceStates::Common)
     ;
-    const Expected<BufferHandle> bindlessResourceSlotsBufferResult = graphics.createBuffer(bindlessSlotsBufferDesc);
+    const Expected<GpuOwnedBuffer<GpuConstant<MeshSkinningBindlessResourceSlots>>> bindlessResourceSlotsBufferResult = CreateOwnedGpuConstant<MeshSkinningBindlessResourceSlots>(graphics.getDevice(), bindlessSlotsBufferDesc);
     if(!bindlessResourceSlotsBufferResult.has_value()){
         error("MeshSkinningSystem: failed to create bindless slot buffer for runtime mesh '{}'", handleValue);
         return MakeUnexpected(Failure());
@@ -197,21 +156,21 @@ b8 MeshSkinningSystem::createRuntimeResourceBindlessHeapHandles(
     }
 
     const b8 requiredRegistered =
-        RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::RestPosition, DescriptorWriteItemStructuredBufferSrv(0, instance.restPositionBuffer.deref()), resources)
-        && RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::SkinnedPosition, DescriptorWriteItemStructuredBufferUav(0, instance.skinnedPositionBuffer.deref()), resources)
-        && RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::RestNormal, DescriptorWriteItemStructuredBufferSrv(0, instance.restNormalBuffer.deref()), resources)
-        && RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::SkinnedNormal, DescriptorWriteItemStructuredBufferUav(0, instance.skinnedNormalBuffer.deref()), resources)
-        && RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::RestTangent, DescriptorWriteItemStructuredBufferSrv(0, instance.restTangentBuffer.deref()), resources)
-        && RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::SkinnedTangent, DescriptorWriteItemStructuredBufferUav(0, instance.skinnedTangentBuffer.deref()), resources)
-        && RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::MeshletDesc, DescriptorWriteItemStructuredBufferSrv(0, instance.meshletDescBuffer.deref()), resources)
-        && RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::PositionRefDeltas, DescriptorWriteItemRawBufferSrv(0, instance.meshletPositionRefDeltaBuffer.deref()), resources)
-        && RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::AttributeRefDeltas, DescriptorWriteItemRawBufferSrv(0, instance.meshletAttributeRefDeltaBuffer.deref()), resources)
-        && RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::AttributeSkins, DescriptorWriteItemStructuredBufferSrv(0, instance.attributeSkinBuffer.deref()), resources)
-        && RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::LocalVertexRefs, DescriptorWriteItemStructuredBufferSrv(0, instance.meshletLocalVertexRefBuffer.deref()), resources)
-        && RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::PrimitiveIndices, DescriptorWriteItemRawBufferSrv(0, instance.meshletPrimitiveIndexBuffer.deref()), resources)
-        && RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::MeshletBounds, DescriptorWriteItemRawBufferUav(0, instance.meshletBoundsBuffer.deref()), resources)
-        && RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::MeshletLocalBounds, DescriptorWriteItemRawBufferUav(0, instance.meshletLocalBoundsBuffer.deref()), resources)
-        && RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::LocalBounds, DescriptorWriteItemRawBufferUav(0, instance.localBoundsBuffer.deref()), resources)
+        AssignSkinningHandle(resources.descriptors.registerBuffer<f32x3u>(heap, instance.restPositionBuffer), resources.bindlessResourceSlots.restPosition)
+        && AssignSkinningHandle(resources.descriptors.registerRWBuffer<f32x3u>(heap, instance.skinnedPositionBuffer), resources.bindlessResourceSlots.skinnedPosition)
+        && AssignSkinningHandle(resources.descriptors.registerBuffer<u32x2u>(heap, instance.restNormalBuffer), resources.bindlessResourceSlots.restNormal)
+        && AssignSkinningHandle(resources.descriptors.registerRWBuffer<u32x2u>(heap, instance.skinnedNormalBuffer), resources.bindlessResourceSlots.skinnedNormal)
+        && AssignSkinningHandle(resources.descriptors.registerBuffer<u32x2u>(heap, instance.restTangentBuffer), resources.bindlessResourceSlots.restTangent)
+        && AssignSkinningHandle(resources.descriptors.registerRWBuffer<u32x2u>(heap, instance.skinnedTangentBuffer), resources.bindlessResourceSlots.skinnedTangent)
+        && AssignSkinningHandle(resources.descriptors.registerBuffer<MeshletDesc>(heap, instance.meshletDescBuffer), resources.bindlessResourceSlots.meshletDesc)
+        && AssignSkinningHandle(resources.descriptors.registerRawBuffer(heap, instance.meshletPositionRefDeltaBuffer), resources.bindlessResourceSlots.positionRefDeltas)
+        && AssignSkinningHandle(resources.descriptors.registerRawBuffer(heap, instance.meshletAttributeRefDeltaBuffer), resources.bindlessResourceSlots.attributeRefDeltas)
+        && AssignSkinningHandle(resources.descriptors.registerBuffer<u32>(heap, instance.attributeSkinBuffer), resources.bindlessResourceSlots.attributeSkins)
+        && AssignSkinningHandle(resources.descriptors.registerBuffer<u32>(heap, instance.meshletLocalVertexRefBuffer), resources.bindlessResourceSlots.localVertexRefs)
+        && AssignSkinningHandle(resources.descriptors.registerRawBuffer(heap, instance.meshletPrimitiveIndexBuffer), resources.bindlessResourceSlots.primitiveIndices)
+        && AssignSkinningHandle(resources.descriptors.registerRWRawBuffer(heap, instance.meshletBoundsBuffer), resources.bindlessResourceSlots.meshletBounds)
+        && AssignSkinningHandle(resources.descriptors.registerRWRawBuffer(heap, instance.meshletLocalBoundsBuffer), resources.bindlessResourceSlots.meshletLocalBounds)
+        && AssignSkinningHandle(resources.descriptors.registerRWRawBuffer(heap, instance.localBoundsBuffer), resources.bindlessResourceSlots.localBounds)
     ;
     b8 ok = requiredRegistered;
     if(ok && resources.skinCount != 0u){
@@ -220,22 +179,15 @@ b8 MeshSkinningSystem::createRuntimeResourceBindlessHeapHandles(
             error("MeshSkinningSystem: runtime mesh '{}' has incomplete persistent skinning payload buffers", instance.handle.value);
             return false;
         }
-        ok =
-            RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::SkinInfluences, DescriptorWriteItemStructuredBufferSrv(0, resources.skinBuffer.deref()), resources)
-            && RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::JointPalette, DescriptorWriteItemStructuredBufferSrv(0, resources.jointPaletteBuffer.deref()), resources)
-        ;
+        resources.bindlessResourceSlots.skinInfluences = resources.skinBuffer.handle();
+        resources.bindlessResourceSlots.jointPalette = GpuBuffer<NwbSkinnedMeshJointMatrix>(resources.jointPaletteBuffer.slot());
     }
 
     if(ok && instance.attributeBuffer.valid())
-        ok = RegisterSkinningStorageSlot(heap, RuntimeStorageDescriptorSlot::AttributeBuffer, DescriptorWriteItemRawBufferUav(0, instance.attributeBuffer.deref()), resources);
+        ok = AssignSkinningHandle(resources.descriptors.registerRWRawBuffer(heap, instance.attributeBuffer), resources.bindlessResourceSlots.attributeBuffer);
 
-    if(ok){
-        const Expected<GpuDescriptorHandle> resourceSlots = RegisterSkinningDescriptor(heap, GpuDescriptorClass::UniformBuffer, DescriptorWriteItemConstantBuffer(0, resources.bindlessResourceSlotsBuffer.deref()));
-        if(resourceSlots.has_value()){
-            resources.bindlessHeapHandles.resourceSlots = resourceSlots.value();
-            return true;
-        }
-    }
+    if(ok)
+        return true;
 
     this.releaseRuntimeResourceBindlessHeapHandles(resources);
     error("MeshSkinningSystem: failed to register persistent compute buffers for runtime mesh '{}' in the descriptor heap", instance.handle.value);
@@ -295,7 +247,6 @@ b8 MeshSkinningSystem::submitFrameSkinningGraph(){
                 plan.bindlessResourceSlotsResource,
                 plan.meshletLocalBoundsResource,
                 plan.localBoundsResource,
-                plan.localBoundsPipeline,
                 plan.meshletCount,
                 plan.bindlessResourceSlots
             ));
@@ -303,7 +254,7 @@ b8 MeshSkinningSystem::submitFrameSkinningGraph(){
     }
     const Span<MeshSkinningGraphDispatchPlan> allDispatchPlans(dispatchPlans);
     SkinningFinalizerTask finalizerPayload(this, allDispatchPlans);
-    MeshSkinningLocalBoundsTask localBoundsPayload(this.m_graphics, timingTicket, localBoundsDispatches);
+    MeshSkinningLocalBoundsTask localBoundsPayload(this.m_graphics, this.m_kernelPipelineCache, timingTicket, localBoundsDispatches);
     GpuTaskId postDispatchDependency;
     b8 hasDeformationTask = false;
     if(!resourceUses.deformation.empty()){
@@ -484,6 +435,12 @@ Expected<b8> MeshSkinningSystem::ensureRuntimeResources(mut MeshSkinningRuntimeI
     if(!rebuild)
         return false;
 
+    mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
+    if(!heap.isInitialized()){
+        error("MeshSkinningSystem: runtime mesh '{}' requires the initialized global descriptor heap", instance.handle.value);
+        return MakeUnexpected(Failure());
+    }
+
     MeshSkinningRuntimeResources rebuilt;
     UnpublishedSkinningDescriptors retireRebuilt(this, rebuilt);
     rebuilt.handle = instance.handle;
@@ -519,7 +476,15 @@ Expected<b8> MeshSkinningSystem::ensureRuntimeResources(mut MeshSkinningRuntimeI
             error("MeshSkinningSystem: failed to create skin buffer for runtime mesh '{}'", instance.handle.value);
             return MakeUnexpected(Failure());
         }
-        rebuilt.skinBuffer = skinBufferResult.value();
+        const Expected<GpuOwnedBuffer<GpuBuffer<MeshSkinningInfluenceGpu>>> ownedSkinBufferResult = WrapOwnedGpuBuffer<GpuBuffer<MeshSkinningInfluenceGpu>>(
+            skinBufferResult.value(),
+            RegisterGpuBuffer<MeshSkinningInfluenceGpu>(heap, skinBufferResult.value())
+        );
+        if(!ownedSkinBufferResult.has_value()){
+            error("MeshSkinningSystem: failed to register skin buffer for runtime mesh '{}'", instance.handle.value);
+            return MakeUnexpected(Failure());
+        }
+        rebuilt.skinBuffer = ownedSkinBufferResult.value();
 
         auto jointPaletteBufferResult = CreateSkinningJointPaletteBuffer(this.m_graphics, jointPaletteBufferName, jointCount, sizeof(SkeletonJointMatrix), instance.handle.value);
         if(!jointPaletteBufferResult.has_value())
@@ -533,10 +498,8 @@ Expected<b8> MeshSkinningSystem::ensureRuntimeResources(mut MeshSkinningRuntimeI
         return MakeUnexpected(Failure());
     }
     auto bindlessResourceSlotsBufferResult = CreateSkinningBindlessSlotsBuffer(this.m_graphics, bindlessSlotsBufferName, sizeof(MeshSkinningBindlessResourceSlots), instance.handle.value);
-    if(!bindlessResourceSlotsBufferResult.has_value()){
-        rebuilt.bindlessResourceSlotsBuffer.reset();
+    if(!bindlessResourceSlotsBufferResult.has_value())
         return MakeUnexpected(Failure());
-    }
     rebuilt.bindlessResourceSlotsBuffer = bindlessResourceSlotsBufferResult.value();
 
     if(!this.createRuntimeResourceBindlessHeapHandles(instance, rebuilt))

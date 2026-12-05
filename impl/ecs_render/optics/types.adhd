@@ -34,14 +34,6 @@ class RayTracingOpticalSceneHeaderGpu{
     public u32 flags = s_ShaderRtOpticalSceneFlagBoundsValid;
 }
 
-[serialize]
-class RayTracingOpticalInstanceGpu{
-    public u32 entityId = 0u;
-    public i32 mediumPriority = 0;
-    public u32 boundaryMode = s_ShaderRtOpticalBoundaryUnspecified;
-    public u32 flags = 0u;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -51,7 +43,7 @@ void MarkRayTracingOpticalSceneIncomplete(mut RayTracingOpticalSceneHeaderGpu in
     outBoundsCompleteExceptRuntime = false;
 }
 
-RayTracingOpticalInstanceGpu BuildRayTracingOpticalInstance(
+NwbOpticalInstance BuildRayTracingOpticalInstance(
     in EntityID entity,
     in RendererComponent renderer,
     in b8 transparent,
@@ -63,10 +55,10 @@ RayTracingOpticalInstanceGpu BuildRayTracingOpticalInstance(
     mut b8 inOutBoundsCompleteExceptRuntime,
     mut b8 inOutUnspecifiedBoundariesOnly
 ){
-    RayTracingOpticalInstanceGpu instance;
+    NwbOpticalInstance instance;
     instance.entityId = entity.id;
-    instance.mediumPriority = renderer.opticalMediumPriority;
-    instance.boundaryMode = cast<u32>(renderer.opticalBoundaryMode);
+    instance.priority = renderer.opticalMediumPriority;
+    instance.mode = cast<u32>(renderer.opticalBoundaryMode);
     if(transparent){
         if(renderer.opticalBoundaryMode != OpticalBoundaryMode::Unspecified)
             inOutUnspecifiedBoundariesOnly = false;

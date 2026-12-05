@@ -113,15 +113,17 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         if(_nwb_fixture_COMMENT)
             set(_nwb_fixture_comment "${_nwb_fixture_COMMENT}")
         endif()
-        get_property(_nwb_fixture_shader_deps GLOBAL PROPERTY _NWB_ADHD_SHADER_CANDIDATE_FILES)
         set(_nwb_fixture_asset_stamp "${RUNTIME_ROOT}/res/.nwb_${FIXTURE_NAME}_assets_$<CONFIG>.stamp")
         add_custom_command(OUTPUT "${_nwb_fixture_asset_stamp}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${RUNTIME_ROOT}/res"
             COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/pipeline/launch.py" --skip-build --tool-directory "$<TARGET_FILE_DIR:nwb_asset_builder>" --repo-root "${PROJECT_SOURCE_DIR}" ${_nwb_fixture_asset_root_args}
-                --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list" --output-directory "${RUNTIME_ROOT}/res" --configuration "$<CONFIG>"
-            COMMAND "${CMAKE_COMMAND}" -E touch "${_nwb_fixture_asset_stamp}" DEPENDS nwb_dependency_computer nwb_asset_builder nwb_asset_gatherer "${PROJECT_SOURCE_DIR}/pipeline/launch.py"
-                "${CMAKE_BINARY_DIR}/adhd_shaders.list" ${_nwb_fixture_shader_deps} ${_nwb_fixture_asset_inputs} WORKING_DIRECTORY "${NWB_OUTPUT_ROOT}" COMMENT "${_nwb_fixture_comment}" VERBATIM USES_TERMINAL)
+                --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list" --shader-list "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" --output "${RUNTIME_ROOT}/res" --configuration "$<CONFIG>"
+                --depfile "${_nwb_fixture_asset_stamp}.d" --depfile-target "${_nwb_fixture_asset_stamp}"
+            COMMAND "${CMAKE_COMMAND}" -E touch "${_nwb_fixture_asset_stamp}"
+            DEPFILE "${_nwb_fixture_asset_stamp}.d"
+            DEPENDS nwb_dependency_computer nwb_asset_builder nwb_asset_gatherer "${PROJECT_SOURCE_DIR}/pipeline/launch.py"
+                "${CMAKE_BINARY_DIR}/adhd_shaders.list" "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" ${_nwb_fixture_asset_inputs} WORKING_DIRECTORY "${NWB_OUTPUT_ROOT}" COMMENT "${_nwb_fixture_comment}" VERBATIM USES_TERMINAL)
         add_custom_target("${TARGET_NAME}" DEPENDS "${_nwb_fixture_asset_stamp}")
-        set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SHADER_LIST_CONSUMERS "${TARGET_NAME}")
+        set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SMOKE_SHADER_LIST_CONSUMERS "${TARGET_NAME}")
     endfunction()
 
     function(nwb_add_window_capture_smoke TEST_NAME OUTPUT_NAME EXECUTABLE_PATH WORKING_DIRECTORY WINDOW_TITLE)
@@ -396,18 +398,20 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         file(GLOB_RECURSE _nwb_skinning_culling_asset_inputs CONFIGURE_DEPENDS LIST_DIRECTORIES false "${PROJECT_SOURCE_DIR}/impl/assets/*" "${CMAKE_CURRENT_LIST_DIR}/assets/*")
 
-        get_property(_nwb_skinning_culling_shader_deps GLOBAL PROPERTY _NWB_ADHD_SHADER_CANDIDATE_FILES)
         set(_nwb_skinning_culling_asset_stamp "${_nwb_skinning_culling_runtime_root}/res/.nwb_skinning_culling_benchmark_assets_$<CONFIG>.stamp")
         add_custom_command(OUTPUT "${_nwb_skinning_culling_asset_stamp}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${_nwb_skinning_culling_runtime_root}/res" COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/prepare_caustic_fixture_assets.py"
                 --source-root "${CMAKE_CURRENT_LIST_DIR}/assets" --output-root "${_nwb_skinning_culling_asset_root}" COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/pipeline/launch.py" --skip-build
                 --tool-directory "$<TARGET_FILE_DIR:nwb_asset_builder>" --repo-root "${PROJECT_SOURCE_DIR}" --asset-root "impl/assets" --asset-root "tests/smoke/assets" --asset-root "${_nwb_skinning_culling_asset_root}"
-                --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list" --output-directory "${_nwb_skinning_culling_runtime_root}/res" --configuration "$<CONFIG>"
-                COMMAND "${CMAKE_COMMAND}" -E touch "${_nwb_skinning_culling_asset_stamp}" DEPENDS nwb_dependency_computer nwb_asset_builder nwb_asset_gatherer
-                "${PROJECT_SOURCE_DIR}/pipeline/launch.py" "${CMAKE_BINARY_DIR}/adhd_shaders.list" ${_nwb_skinning_culling_shader_deps} "${CMAKE_CURRENT_LIST_DIR}/prepare_caustic_fixture_assets.py"
+                --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list" --shader-list "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" --output "${_nwb_skinning_culling_runtime_root}/res" --configuration "$<CONFIG>"
+                --depfile "${_nwb_skinning_culling_asset_stamp}.d" --depfile-target "${_nwb_skinning_culling_asset_stamp}"
+                COMMAND "${CMAKE_COMMAND}" -E touch "${_nwb_skinning_culling_asset_stamp}"
+                DEPFILE "${_nwb_skinning_culling_asset_stamp}.d"
+                DEPENDS nwb_dependency_computer nwb_asset_builder nwb_asset_gatherer
+                "${PROJECT_SOURCE_DIR}/pipeline/launch.py" "${CMAKE_BINARY_DIR}/adhd_shaders.list" "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" "${CMAKE_CURRENT_LIST_DIR}/prepare_caustic_fixture_assets.py"
                 "${_nwb_skinning_culling_model_nwb}" ${_nwb_skinning_culling_asset_inputs} WORKING_DIRECTORY "${NWB_OUTPUT_ROOT}" COMMENT "Cooking NWB Skinning Culling Benchmark assets for $<CONFIG>..." VERBATIM
             USES_TERMINAL)
         add_custom_target(nwb_skinning_culling_benchmark_assets DEPENDS "${_nwb_skinning_culling_asset_stamp}")
-        set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SHADER_LIST_CONSUMERS nwb_skinning_culling_benchmark_assets)
+        set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SMOKE_SHADER_LIST_CONSUMERS nwb_skinning_culling_benchmark_assets)
         add_dependencies(nwb_skinning_culling_benchmark nwb_skinning_culling_benchmark_assets)
 
         nwb_declare_executable(nwb_skinned_caustic_smoke)

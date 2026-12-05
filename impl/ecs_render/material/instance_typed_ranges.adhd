@@ -18,7 +18,7 @@ enum<u8> MaterialTypedByteAppendStatus{
 }
 
 class ShadowOccluderMaterialContext{
-    public InstanceGpuData instance;
+    public NwbMeshInstanceData instance;
     public u32 constantByteOffset = 0u;
 }
 
@@ -95,7 +95,7 @@ b8 MaterialInstanceMutableCacheEntryMatches(
     in Name cacheMaterialName,
     in Name cacheMaterialInterface,
     in u64 cacheTypedLayoutHash,
-    in u32 cacheRevision,
+    in u64 cacheRevision,
     in Name materialName,
     in Name materialInterface,
     in u64 typedLayoutHash,

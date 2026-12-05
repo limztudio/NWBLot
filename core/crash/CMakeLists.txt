@@ -1,7 +1,7 @@
 nwb_declare_static_library(nwb_crash)
 set(NWB_CRASH_HANDLER_OUTPUT_NAME "crash_handler")
 target_compile_definitions(nwb_crash PRIVATE NWB_CRASH_HANDLER_EXECUTABLE_NAME="${NWB_CRASH_HANDLER_OUTPUT_NAME}")
-target_sources(nwb_crash PRIVATE
+nwb_target_sources(nwb_crash PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/module.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/diagnostic_capture_policy.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/request.cpp"
@@ -28,7 +28,7 @@ endif()
 target_link_libraries(nwb_crash PUBLIC nwb_alloc)
 
 nwb_declare_static_library(nwb_crash_package)
-target_sources(nwb_crash_package PRIVATE
+nwb_target_sources(nwb_crash_package PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/handler.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/package*.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/*.h"

@@ -1,0 +1,78 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_mesh/meshlet_constants.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class MeshletDesc{
+    public u32 localVertexOffset = 0u;
+    public u32 primitiveOffset = 0u;
+    public u32 positionRefOffset = 0u;
+    public u32 attributeRefOffset = 0u;
+    public u32 counts = 0u;
+    public u32 positionBase = 0u;
+    public u32 skinBase = s_MeshMissingStreamIndex;
+    public u32 normalBase = 0u;
+    public u32 tangentBase = 0u;
+    public u32 uv0Base = 0u;
+    public u32 colorBase = 0u;
+    public u32 encoding = 0u;
+}
+
+[serialize]
+class MeshletPositionStreamRef{
+    public u32 position = s_MeshMissingStreamIndex;
+    public u32 skin = s_MeshMissingStreamIndex;
+}
+
+[serialize]
+class MeshletBounds{
+    public f32x4u sphere(0.0f);
+    public u32 conePacked = 0u;
+}
+
+class MeshletAttributeStreamRef{
+    public u32 normal = s_MeshMissingStreamIndex;
+    public u32 tangent = s_MeshMissingStreamIndex;
+    public u32 uv0 = s_MeshMissingStreamIndex;
+    public u32 color = s_MeshMissingStreamIndex;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 MeshletVertexCount(in MeshletDesc meshlet){
+    return meshlet.counts & s_MeshletCountMask;
+}
+
+u32 MeshletPrimitiveCount(in MeshletDesc meshlet){
+    return (meshlet.counts >> s_MeshletPrimitiveCountShift) & s_MeshletCountMask;
+}
+
+u32 MeshletPositionCount(in MeshletDesc meshlet){
+    return (meshlet.counts >> s_MeshletPositionCountShift) & s_MeshletCountMask;
+}
+
+u32 MeshletAttributeCount(in MeshletDesc meshlet){
+    return meshlet.counts >> s_MeshletAttributeCountShift;
+}
+
+u32 MeshletRefEncodingWidthValue(in u32 encoding, in u32 shift){
+    return (encoding >> shift) & s_MeshletRefEncodingWidthMask;
+}
+
+u32 MeshletRefDeltaByteWidthValue(in u32 width){
+    if(width == s_MeshletRefWidthU8)
+        return 1u;
+    if(width == s_MeshletRefWidthU16)
+        return 2u;
+    return 4u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

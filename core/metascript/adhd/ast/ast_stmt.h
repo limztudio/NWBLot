@@ -83,6 +83,8 @@ namespace GpuForArgAdaptKind{
         OwnedDualSpanWrite = 6u,
         OwnedDualRawRead = 7u,
         OwnedDualRawWrite = 8u,
+        OwnedDualTextureRead = 9u,
+        OwnedDualTextureWrite = 10u,
     };
 };
 
@@ -145,7 +147,6 @@ struct Stmt{
     b8 lowerSwitchToIfChain = false;
     b8 usesScratchArena = false;
     b8 arenaFirstInit = false;
-    b8 wrapReturnNotNull = false;
     b8 isImported = false;
     b8 isExtern = false;
     b8 isSlangExtern = false;

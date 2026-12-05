@@ -41,7 +41,7 @@ CausticPhotonPushConstants ResolveCausticPhotonPushConstants(
     in u32 worldPositionSlot,
     in u32 emissionTargetSlot,
     in u32 viewSlot,
-    in u32 deferredResourcesHeapSlot,
+    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot,
     in u32 materialContextSlotsHeapSlot,
     in u32 accumulatorStorageSlot,
     in u32 temporalPhaseCount,
@@ -86,8 +86,8 @@ CausticPhotonPushConstants ResolveCausticPhotonPushConstants(
 Expected<CausticResolveActivityLayout> TryResolveCausticActivityLayout(in u32 halfWidth, in u32 halfHeight){
     if(halfWidth == 0u || halfHeight == 0u || halfWidth > s_RtMaxI32AsU32 || halfHeight > s_RtMaxI32AsU32)
         return MakeUnexpected(Failure());
-    const u32 tilesX = DivideUp(halfWidth, s_CausticResolveGroupSize);
-    const u32 tilesY = DivideUp(halfHeight, s_CausticResolveGroupSize);
+    const u32 tilesX = DivideUp(halfWidth, s_ShaderCausticResolveGroupSize);
+    const u32 tilesY = DivideUp(halfHeight, s_ShaderCausticResolveGroupSize);
     const u64 byteSize = cast<u64>(tilesX) * cast<u64>(tilesY) * 4ull;
     if(byteSize > s_MeshAddressableBytes)
         return MakeUnexpected(Failure());

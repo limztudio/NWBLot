@@ -3,23 +3,14 @@
 
 
 #include "bindless_resource_types.adhd"
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[vk_binding(s_BindlessUniformBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout>> g_NwbHeapDeferredBindlessResources;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> NwbHeapDeferredBindlessResources(in u32 slot){
-    return g_NwbHeapDeferredBindlessResources[slot];
+DeferredBindlessResourceSlots NwbLoadDeferredBindlessResources(in GpuConstant<DeferredBindlessResourceSlots> slots){
+    return slots.loadUniform();
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

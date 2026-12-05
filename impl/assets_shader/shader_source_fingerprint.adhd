@@ -20,6 +20,7 @@ class ShaderSourceFingerprint{
         in StringView stage,
         in StringView archiveStage,
         in ShaderOptimizationLevel optimizationLevel,
+        in b8 emitDebugInfo,
         in StringView entryPoint,
         in StringView variantSignature
     )const{
@@ -30,6 +31,10 @@ class ShaderSourceFingerprint{
         this.appendChecksumLine(archiveStage, checksum);
         this.appendChecksumLine(s_Spirv15TargetProfileText, checksum);
         this.appendChecksumLine(ShaderOptimizationLevelText(optimizationLevel), checksum);
+        if(emitDebugInfo)
+            this.appendChecksumLine("debug-info:1", checksum);
+        else
+            this.appendChecksumLine("debug-info:0", checksum);
         this.appendChecksumLine(entryPoint, checksum);
         this.appendChecksumLine(variantSignature, checksum);
         return checksum;

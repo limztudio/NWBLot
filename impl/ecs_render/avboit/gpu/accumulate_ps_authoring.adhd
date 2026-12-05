@@ -19,22 +19,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NwbDeferredBxdfLightTransmittance(in i32x2u pixel, in u32 lightIndex){
-    return VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
-}
-
-VectorHalf NwbDeferredBxdfCausticIrradiance(in i32x2u pixel){
-    return VectorHalf(0.0h, 0.0h, 0.0h, 0.0h);
-}
-
 u32 NwbDeferredSceneLightCount(){
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbAvboitDeferredBindlessResources();
-    return NwbSceneLightCount(resources.avboitSlots.z);
+    const DeferredBindlessResourceSlots resources = NwbAvboitDeferredBindlessResources();
+    return NwbSceneLightCount(resources.sceneShading);
 }
 
 NwbSceneLight NwbDeferredSceneLight(in u32 lightIndex){
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbAvboitDeferredBindlessResources();
-    return NwbHeapSceneLights(resources.avboitSlots.w)[lightIndex];
+    const DeferredBindlessResourceSlots resources = NwbAvboitDeferredBindlessResources();
+    return resources.lightList[lightIndex];
 }
 
 
@@ -61,20 +53,20 @@ class NwbAvboitAccumulatePixelOutput{
 
 
 NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMaterialSurfaceProvider>(in TProvider provider, in NwbAvboitAccumulatePixelInput input){
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbAvboitDeferredBindlessResources();
+    const DeferredBindlessResourceSlots resources = NwbAvboitDeferredBindlessResources();
     const NwbMeshMaterialContext materialContext = NwbAvboitMaterialContext();
     const b8 refractionCapture = NwbAvboitRefractionCapture();
     const i32x3u fullTexel = i32x3u(cast<i32>(input.position.x), cast<i32>(input.position.y), 0);
     f32 refractionDepth = s_SceneBackgroundDepth;
     if(refractionCapture){
-        const f32 opaqueDepth = NwbHeapSampledImage2D(resources.gbufferSlots.w).Load(fullTexel).x;
+        const f32 opaqueDepth = resources.gbufferDepth.load(fullTexel).x;
         if(input.position.z > opaqueDepth)
             discard;
     }
     else if(NwbAvboitRefractionEnabled()){
-        refractionDepth = NwbHeapSampledImage2D(resources.refractionSlots0.x).Load(fullTexel).x;
+        refractionDepth = resources.refractionDepth.load(fullTexel).x;
         if(refractionDepth < s_SceneBackgroundDepth){
-            const f32x4 idSample = NwbHeapSampledImage2D(resources.refractionSlots1.w).Load(fullTexel);
+            const f32x4 idSample = resources.refractionInstance.load(fullTexel);
             const u32 primaryEntityId = NwbAvboitUnpackRefractionEntityId(f32x2u(idSample.x, idSample.y));
             if(primaryEntityId == NwbAvboitLoadMeshInstance(materialContext).entityId)
                 discard;
@@ -121,7 +113,7 @@ NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMateria
     VectorHalf shadedColor = VectorHalf(0.0h);
     if(weightedAlpha > 0.0h){
         const VectorSingle worldPosition = VectorSingle(input.worldPosition.x, input.worldPosition.y, input.worldPosition.z, 0.0f);
-        const VectorSingle cameraPosition = NwbSceneCameraPosition(resources.avboitSlots.z);
+        const VectorSingle cameraPosition = NwbSceneCameraPosition(resources.sceneShading);
         const VectorSingle viewVector = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - worldPosition, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
         const VectorHalf indirect = NwbBxdfIndirectIrradiance(worldPosition, surfaceNormal);
 

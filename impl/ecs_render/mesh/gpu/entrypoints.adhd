@@ -56,7 +56,7 @@ void NwbMeshEntrypointCompute<TBuilder : INwbMeshVertexBuilder>(in TBuilder buil
 
     const u32 localVertexCount = Min(NwbMeshletVertexCount(meshlet), s_MeshMaxMeshletVertices);
 #if NWB_MESH_EMULATION_INDEXED_OUTPUT
-    RWStructuredBuffer<NwbMeshGeneratedVertex, Std430DataLayout> generatedOutputVertices = NwbMeshGeneratedVertices();
+    GpuBuffer<NwbMeshGeneratedVertex> generatedOutputVertices = NwbMeshGeneratedVertices();
 #endif
     for(u32 localVertexIndex = groupThreadID.x; localVertexIndex < localVertexCount; localVertexIndex += s_MeshShaderGroupSizeX){
         const NwbMeshGeneratedVertex generatedVertex = NwbMeshBuildMeshletVertex<TBuilder>(builder, meshletIndex, meshlet, decodeInfo, localVertexIndex, instance);
@@ -71,7 +71,7 @@ void NwbMeshEntrypointCompute<TBuilder : INwbMeshVertexBuilder>(in TBuilder buil
     GroupMemoryBarrierWithGroupSync();
 
 #if !NWB_MESH_EMULATION_INDEXED_OUTPUT
-    RWStructuredBuffer<NwbMeshGeneratedVertex, Std430DataLayout> generatedOutputVertices = NwbMeshGeneratedVertices();
+    GpuBuffer<NwbMeshGeneratedVertex> generatedOutputVertices = NwbMeshGeneratedVertices();
 #endif
     for(u32 localPrimitiveIndex = groupThreadID.x; localPrimitiveIndex < primitiveCount; localPrimitiveIndex += s_MeshShaderGroupSizeX){
         const u32 primitiveBase = NwbMeshletPrimitiveBase(meshlet, localPrimitiveIndex);

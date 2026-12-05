@@ -255,11 +255,6 @@ b8 RecordPreparedMeshBlasBuild(in PreparedMeshBlasBuild build, in b8 meshBlasGeo
     if(build.performRefit)
         buildFlags |= RayTracingAccelStructBuildFlags::PerformUpdate;
 
-    if(!meshBlasGeometryBuildInputStatesGraphOwned){
-        commandList.setBufferState(build.positionBuffer.deref(), ResourceStates::AccelStructBuildInput);
-        commandList.setBufferState(build.triangleIndexBuffer.deref(), ResourceStates::AccelStructBuildInput);
-    }
-    commandList.commitBarriers();
     commandList.buildBottomLevelAccelStruct(build.blas.deref(), geometry, buildFlags);
     return true;
 }

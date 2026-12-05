@@ -31,15 +31,6 @@ inline constexpr MStringView s_UnterminatedCharMessage = MStringView("unterminat
 constexpr usize s_CompoundAssignmentTokenLength = 2u;
 constexpr usize s_ThreeCharTokenLength = 3u;
 
-inline constexpr Array<u8, 256u> s_AsciiIdentCharTable = []()consteval noexcept{
-    Array<u8, 256u> table{};
-    for(usize i = 0u; i < 256u; ++i){
-        const char ch = static_cast<char>(i);
-        table[i] = IsAsciiIdentifierChar(ch) ? 1u : 0u;
-    }
-    return table;
-}();
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -280,7 +271,7 @@ Token Lexer::readIdentifier()noexcept{
     const MChar* const data = m_source.data();
     const usize len = m_source.size();
     usize cur = m_current;
-    while(cur < len && __hidden_metascript_lexer::s_AsciiIdentCharTable[static_cast<u8>(data[cur])] != 0u)
+    while(cur < len && s_AsciiIdentCharTable[static_cast<u8>(data[cur])] != 0u)
         ++cur;
     m_column += static_cast<u32>(cur - m_current);
     m_current = cur;
@@ -638,86 +629,6 @@ MChar Lexer::advance()noexcept{
         ++m_column;
 
     return c;
-}
-
-b8 Lexer::skipBalancedBraceBlock(usize& outBodyEndOffset, b8& outHasAngleBracket)noexcept{
-    outHasAngleBracket = false;
-    u32 depth = 1u;
-
-    while(!isAtEnd()){
-        const MChar c = peek();
-        if(c == ' ' || c == '\t' || c == '\r' || c == '\n'){
-            advance();
-            continue;
-        }
-        if(c == '/' && (peekNext() == '/' || peekNext() == '*')){
-            skipWhitespaceAndComments();
-            if(m_hasPendingError)
-                return false;
-            continue;
-        }
-        if(IsAsciiIdentifierStart(c)){
-            advance();
-            while(!isAtEnd() && IsAsciiIdentifierChar(peek()))
-                advance();
-            continue;
-        }
-        if(IsAsciiDigit(c)){
-            const Token numTok = readNumber();
-            if(numTok.type == TokenType::Error){
-                m_hasPendingError = true;
-                m_errorLine = numTok.line;
-                m_errorColumn = numTok.column;
-                m_errorMessage = numTok.text;
-                return false;
-            }
-            continue;
-        }
-        if(c == '"'){
-            const Token strTok = readString();
-            if(strTok.type == TokenType::Error){
-                m_hasPendingError = true;
-                m_errorLine = strTok.line;
-                m_errorColumn = strTok.column;
-                m_errorMessage = strTok.text;
-                return false;
-            }
-            continue;
-        }
-        if(c == '\''){
-            const Token chrTok = readCharLiteral();
-            if(chrTok.type == TokenType::Error){
-                m_hasPendingError = true;
-                m_errorLine = chrTok.line;
-                m_errorColumn = chrTok.column;
-                m_errorMessage = chrTok.text;
-                return false;
-            }
-            continue;
-        }
-        if(c == '<'){
-            outHasAngleBracket = true;
-            advance();
-            continue;
-        }
-        if(c == '{'){
-            ++depth;
-            advance();
-            continue;
-        }
-        if(c == '}'){
-            --depth;
-            advance();
-            if(depth == 0u){
-                outBodyEndOffset = m_current;
-                return true;
-            }
-            continue;
-        }
-        advance();
-    }
-
-    return false;
 }
 
 

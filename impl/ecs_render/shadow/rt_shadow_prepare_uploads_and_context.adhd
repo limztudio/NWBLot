@@ -489,7 +489,7 @@ Expected<u64> ShadowMaterialContextPreparer::prepareBytes(
     in b8 staticScene,
     in usize sceneInstanceCount,
     in Span<NwbRtInstanceMaterial> instanceMaterials,
-    in Span<InstanceGpuData> shadowInstanceData,
+    in Span<NwbMeshInstanceData> shadowInstanceData,
     in Span<u8> shadowMaterialTypedBytes,
     in u64 materialTypedHash
 ){

@@ -48,6 +48,9 @@ b8 RegisterModelCookDependency(mut CookDependencyRegistry registry){
     return registry.registerType(Model::AssetTypeName(), ExtractModelDependencies);
 }
 
+registration CookEntry(ModelCookEntry, Model, ModelAssetCodec, s_ModelMetaDiagnosticPrefix, true, "model", true, ParseModelCookMetadata, CookModelVolumeEntry);
+registration CookDependency(RegisterModelCookDependency);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

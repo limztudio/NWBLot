@@ -1,4 +1,4 @@
-target_sources(nwb_os PRIVATE
+nwb_target_sources(nwb_os PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/x11/*.c"
     "${CMAKE_CURRENT_LIST_DIR}/x11/*.cc"
     "${CMAKE_CURRENT_LIST_DIR}/x11/*.cxx"
@@ -12,7 +12,7 @@ target_sources(nwb_os PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/x11/*.ixx"
 )
 if(TARGET nwb::wayland)
-    target_sources(nwb_os PRIVATE
+    nwb_target_sources(nwb_os PRIVATE
         "${CMAKE_CURRENT_LIST_DIR}/wayland/*.c"
         "${CMAKE_CURRENT_LIST_DIR}/wayland/*.cc"
         "${CMAKE_CURRENT_LIST_DIR}/wayland/*.cxx"

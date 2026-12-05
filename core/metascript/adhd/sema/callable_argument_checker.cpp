@@ -326,8 +326,6 @@ b8 CallableArgumentChecker::check(
             if(actualByteType != BuiltinTypeSemantics::BinaryByteViewTypeName() || m_checker.m_symbols.hasTypeSymbol(actualByteType))
                 arg->adaptToByteView = true;
         }
-        if(RequiresTCharAdaptation(expectedParamType))
-            m_checker.markStringToPathAdaptation(ownerClass, &method, scope, *arg);
         if(!m_checker.checkExpr(ownerClass, scope, paramIsMut, method, *arg, errors))
             ok = false;
         if(builtinArgRule){
@@ -341,7 +339,10 @@ b8 CallableArgumentChecker::check(
         m_checker.markSimdResultWrapperAdaptation(expectedParamTypeRef, *arg);
         if(builtinFnInfo && (builtinFnInfo->returnRule == BuiltinFunctionReturnRule::PromoteSimd || builtinFnInfo->returnRule == BuiltinFunctionReturnRule::LaneScalar || builtinFnInfo->returnRule == BuiltinFunctionReturnRule::MatrixMultiply || builtinFnInfo->rejectsSimdStorage)){
             const MStringView actualArgType = m_checker.inferExprBaseType(ownerClass, &method, *arg, scope);
-            if(SymbolTable::IsSimdOrUnalignedStorageType(actualArgType)){
+            const b8 isBoolVecMaskForMaskFn =
+                (calledMemberName == "All" || calledMemberName == "Any" || calledMemberName == "Select")
+                && (actualArgType == "b8x2" || actualArgType == "b8x3" || actualArgType == "b8x4");
+            if(!isBoolVecMaskForMaskFn && SymbolTable::IsSimdOrUnalignedStorageType(actualArgType)){
                 m_checker.reportError(errors, arg->span, "SIMD math intrinsics require 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
                 ok = false;
             }

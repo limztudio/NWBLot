@@ -19,8 +19,6 @@ const u32 s_MeshletBoundsConeByteOffset = 16u;
 const u32 s_MeshletPackedWordByteMask = 0x3u;
 const u32 s_MeshletPackedHalfwordBits = 16u;
 const u32 s_MeshletPackedHalfwordMask = 0xffffu;
-const u32 s_MeshletRefWidthU8 = 0u;
-const u32 s_MeshletRefWidthU16 = 1u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

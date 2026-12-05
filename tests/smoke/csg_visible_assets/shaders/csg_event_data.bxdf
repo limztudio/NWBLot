@@ -12,9 +12,8 @@
 
 VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
 #ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
-    u32 eventDataSlot = 0u;
     u32 eventLayers = 0u;
-    if(!NwbCsgDiagnosticEventBounds(pixel, eventDataSlot, eventLayers))
+    if(!NwbCsgDiagnosticEventBounds(pixel, eventLayers))
         return VectorHalf(0.0h);
 
     const f16 spanState = NwbCsgDiagnosticSpanState(pixel);
@@ -22,9 +21,10 @@ VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel
     if(!NwbCsgDiagnosticReceiverIndex(pixel, receiverIndex))
         return VectorHalf(spanState, 0.0h, 0.0h, 0.0h);
 
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
-    const u32 eventCountSlot = resources.csgSpanSlots.x;
-    const u32 eventCount = NwbHeapStorageImage2DArrayUint(eventCountSlot).Load(i32x3u(pixel.x, pixel.y, 0));
+    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    const u32 px = cast<u32>(pixel.x);
+    const u32 py = cast<u32>(pixel.y);
+    const u32 eventCount = resources.csgReceiverEventCount.load(u32x3u(px, py, 0u));
     const u32 count = Min(eventCount, Min(eventLayers, s_ShaderCsgReceiverEventLayerCount));
     b8 hasFront = false;
     b8 hasBack = false;
@@ -33,7 +33,7 @@ VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel
     [unroll] for(u32 index = 0u; index < s_ShaderCsgReceiverEventLayerCount; ++index){
         if(index >= count)
             break;
-        const u32x4 data = NwbHeapStorageImage2DArrayUint4(eventDataSlot).Load(i32x3u(pixel.x, pixel.y, cast<i32>(index)));
+        const u32x4 data = resources.csgReceiverEventData.load(u32x3u(px, py, index));
         if(receiverIndex == s_ShaderCsgInvalidReceiverIndex || data.x != receiverIndex)
             continue;
         if(data.y == s_ShaderCsgReceiverEventFaceFront){

@@ -3,6 +3,7 @@
 
 
 #include <impl/assets_mesh/meshlet_constants.adhd>
+#include <impl/assets_mesh/meshlet_desc_types.adhd>
 #include <impl/assets_mesh/skin_types.adhd>
 
 
@@ -14,10 +15,6 @@ const u32 s_MeshletSolidTriangleWordBits = 32u;
 const u32 s_MeshletSolidTriangleWordRoundUp = 31u;
 const u32 s_MeshletPackedByte2Shift = s_MeshletPackedByteBits * 2u;
 const u32 s_MeshletPackedByte3Shift = s_MeshletPackedByteBits * 3u;
-const f32 s_MeshletOctEncodeBias = 0.5f;
-const f32 s_MeshletOctDecodeScale = 2.0f;
-const f32 s_MeshletOctDecodeBias = 1.0f;
-const f32 s_MeshletConeAxisLengthSquaredEpsilon = 0.00000001f;
 const usize s_AttribGpuByteSize = 16u;
 
 enum<u32> MeshletRefDeltaWidth{
@@ -44,40 +41,6 @@ class MeshBinaryHeader{
 
 static_assert(size_of<MeshBinaryHeader>() == size_of<u32>() + size_of<u64>() * 11u, "MeshBinaryHeader layout drifted");
 static_assert(align_of<MeshBinaryHeader>() == 1u, "MeshBinaryHeader must stay packed");
-
-class MeshletDesc{
-    public u32 localVertexOffset = 0u;
-    public u32 primitiveOffset = 0u;
-    public u32 positionRefOffset = 0u;
-    public u32 attributeRefOffset = 0u;
-    public u32 counts = 0u;
-    public u32 positionBase = 0u;
-    public u32 skinBase = s_MeshMissingStreamIndex;
-    public u32 normalBase = 0u;
-    public u32 tangentBase = 0u;
-    public u32 uv0Base = 0u;
-    public u32 colorBase = 0u;
-    public u32 encoding = 0u;
-}
-
-[serialize]
-class MeshletBounds{
-    public f32x4u sphere(0.0f);
-    public u32 conePacked = 0u;
-}
-
-[serialize]
-class MeshletPositionStreamRef{
-    public u32 position = s_MeshMissingStreamIndex;
-    public u32 skin = s_MeshMissingStreamIndex;
-}
-
-class MeshletAttributeStreamRef{
-    public u32 normal = s_MeshMissingStreamIndex;
-    public u32 tangent = s_MeshMissingStreamIndex;
-    public u32 uv0 = s_MeshMissingStreamIndex;
-    public u32 color = s_MeshMissingStreamIndex;
-}
 
 [serialize]
 class MeshletLocalVertexRef{
@@ -135,24 +98,8 @@ u32 PackMeshletCounts(in u32 vertexCount, in u32 primitiveCount, in u32 position
         | ((attributeCount & s_MeshletCountMask) << s_MeshletAttributeCountShift);
 }
 
-u32 MeshletVertexCount(in MeshletDesc meshlet){
-    return meshlet.counts & s_MeshletCountMask;
-}
-
-u32 MeshletPrimitiveCount(in MeshletDesc meshlet){
-    return (meshlet.counts >> s_MeshletPrimitiveCountShift) & s_MeshletCountMask;
-}
-
-u32 MeshletPositionCount(in MeshletDesc meshlet){
-    return (meshlet.counts >> s_MeshletPositionCountShift) & s_MeshletCountMask;
-}
-
-u32 MeshletAttributeCount(in MeshletDesc meshlet){
-    return meshlet.counts >> s_MeshletAttributeCountShift;
-}
-
 MeshletRefDeltaWidth MeshletRefEncodingWidth(in u32 encoding, in u32 shift){
-    return cast<MeshletRefDeltaWidth>((encoding >> shift) & s_MeshletRefEncodingWidthMask);
+    return cast<MeshletRefDeltaWidth>(MeshletRefEncodingWidthValue(encoding, shift));
 }
 
 b8 MeshletRefDeltaFitsWidth(in u32 delta, in MeshletRefDeltaWidth width){
@@ -176,11 +123,7 @@ b8 MeshletRefDeltaWidthValid(in MeshletRefDeltaWidth width){
 }
 
 u32 MeshletRefDeltaByteWidth(in MeshletRefDeltaWidth width){
-    if(width == MeshletRefDeltaWidth::U8)
-        return 1u;
-    if(width == MeshletRefDeltaWidth::U16)
-        return 2u;
-    return 4u;
+    return MeshletRefDeltaByteWidthValue(cast<u32>(width));
 }
 
 b8 MeshletPositionRefInRange(in MeshletPositionStreamRef streamRef, in usize positionCount, in usize skinCount, in b8 skinRequired){

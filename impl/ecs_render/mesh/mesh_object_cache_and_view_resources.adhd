@@ -80,7 +80,7 @@ b8 RendererMeshSystem::prepareObjectGeometryCache(mut MeshResources mesh, in Com
         BufferDesc desc;
         desc
             .setByteSize(layout.bufferByteSize)
-            .setStructStride(s_MeshObjectVertexByteSize)
+            .setStructStride(s_ShaderMeshObjectVertexByteSize)
             .setCanHaveRawViews(true)
             .setCanHaveUAVs(true)
             .setIsVertexBuffer(true)
@@ -105,7 +105,7 @@ b8 RendererMeshSystem::prepareObjectGeometryCache(mut MeshResources mesh, in Com
     mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
     if(!heap.isInitialized())
         return false;
-    const Expected<GpuDescriptorHandle> descriptor = RegisterDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferUav(0u, cache.buffer.deref()));
+    const Expected<GpuDescriptorHandle> descriptor = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferUav(0u, cache.buffer.deref()));
     if(!descriptor.has_value())
         return false;
     cache.heapHandle = descriptor.value();
@@ -125,7 +125,7 @@ b8 RendererMeshSystem::createMeshViewBuffer(){
 
     BufferDesc meshViewBufferDesc;
     meshViewBufferDesc
-        .setByteSize(size_of<MeshViewGpuData>())
+        .setByteSize(size_of<NwbMeshViewBuffer>())
         .setIsConstantBuffer(true)
         .setDebugName(s_MeshViewBufferName)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).enableAutomaticStateTracking(ResourceStates::Common)
@@ -147,13 +147,13 @@ MeshViewBufferSnapshot RendererMeshSystem::meshViewBufferSnapshot()const{
 }
 
 Expected<f32x4x4> RendererMeshSystem::snapshotAcceptedMeshViewWorldToClip()const{
-    const Expected<MeshViewGpuData> acceptedView = MeshViewStatePolicy().readAccepted(this.m_meshState.m_meshViewGpuDataValid, this.m_meshState.m_meshViewGpuData);
+    const Expected<NwbMeshViewBuffer> acceptedView = MeshViewStatePolicy().readAccepted(this.m_meshState.m_meshViewGpuDataValid, this.m_meshState.m_meshViewGpuData);
     if(!acceptedView.has_value())
         return MakeUnexpected(Failure());
     return acceptedView.value().worldToClip;
 }
 
-MeshViewGpuData RendererMeshSystem::resolveMeshViewState(in f32 fallbackAspectRatio)const{
+NwbMeshViewBuffer RendererMeshSystem::resolveMeshViewState(in f32 fallbackAspectRatio)const{
     return ResolveMeshViewState(fallbackAspectRatio, this.m_world);
 }
 
@@ -166,7 +166,7 @@ MeshViewBufferUpload RendererMeshSystem::prepareMeshViewBufferUpload(in f32 fall
     return upload;
 }
 
-void RendererMeshSystem::confirmMeshViewBufferUpload(in MeshViewGpuData viewState){
+void RendererMeshSystem::confirmMeshViewBufferUpload(in NwbMeshViewBuffer viewState){
     MeshViewStatePolicy().storeConfirmed(viewState, this.m_meshState.m_meshViewGpuData, this.m_meshState.m_meshViewGpuDataValid);
 }
 

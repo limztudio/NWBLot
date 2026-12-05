@@ -82,6 +82,12 @@ VkImageCreateFlags TextureImagePolicy::PickImageFlags(const TextureDesc& desc)no
     if(desc.dimension == TextureDimension::Texture3D && desc.isRenderTarget)
         flags |= VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT;
 
+    if(desc.isTypeless){
+        flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
+        if(desc.isUAV)
+            flags |= VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
+    }
+
     return flags;
 }
 

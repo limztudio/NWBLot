@@ -800,6 +800,7 @@ private:
         CommandList& commandList
     )const;
     [[nodiscard]] b8 seedTaskRetainedResourceStates(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, const GpuPacketRecordingAccess& recordingAccess, const GpuTaskId& taskID, CommandList& commandList)const;
+    [[nodiscard]] b8 reconcileTaskExitResourceStates(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, const GpuPacketRecordingAccess& recordingAccess, const GpuTaskId& taskID, Span<const GpuCompiledBarrier> epilogueBarriers, CommandList& commandList)const;
 
 
 private:

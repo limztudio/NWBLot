@@ -4084,6 +4084,24 @@ void SplitNonEmptyAsciiLines(
     return outBytes.size() >= targetBytes;
 }
 
+[[nodiscard]] usize FindXmlTagEnd(const AStringView xml, const usize startPos)noexcept{
+    char quote = '\0';
+    for(usize i = startPos; i < xml.size(); ++i){
+        const char ch = xml[i];
+        if(quote != '\0'){
+            if(ch == quote)
+                quote = '\0';
+        }
+        else if(ch == '"' || ch == '\''){
+            quote = ch;
+        }
+        else if(ch == '>'){
+            return i;
+        }
+    }
+    return AStringView::npos;
+}
+
 [[nodiscard]] AStringView FindXmlAttrValue(const AStringView tagBody, const AStringView attrName)noexcept{
     const char* p = tagBody.data();
     const char* end = p + tagBody.size();
@@ -4284,13 +4302,53 @@ void SplitNonEmptyAsciiLines(
     AStringView appendedStream;
 
     {
-        const usize appTagPos = xml.find("<AppendedData");
-        if(appTagPos != AStringView::npos){
-            const usize appGt = xml.find('>', appTagPos);
-            const usize appClose = xml.find("</AppendedData>", appGt != AStringView::npos ? appGt : appTagPos);
-            if(appGt == AStringView::npos || appClose == AStringView::npos)
+        usize scanCursor = 0u;
+        while(scanCursor < xml.size()){
+            const usize lt = xml.find('<', scanCursor);
+            if(lt == AStringView::npos)
+                break;
+            if(lt + 4u <= xml.size() && xml.substr(lt, 4u) == "<!--"){
+                const usize cEnd = xml.find("-->", lt + 4u);
+                if(cEnd == AStringView::npos)
+                    return false;
+                scanCursor = cEnd + 3u;
+                continue;
+            }
+            if(lt + 9u <= xml.size() && xml.substr(lt, 9u) == "<![CDATA["){
+                const usize cdataEnd = xml.find("]]>", lt + 9u);
+                if(cdataEnd == AStringView::npos)
+                    return false;
+                scanCursor = cdataEnd + 3u;
+                continue;
+            }
+            if(lt + 2u <= xml.size() && xml[lt + 1u] == '?'){
+                const usize piEnd = xml.find("?>", lt + 2u);
+                if(piEnd == AStringView::npos)
+                    return false;
+                scanCursor = piEnd + 2u;
+                continue;
+            }
+            const usize appGt = FindXmlTagEnd(xml, lt + 1u);
+            if(appGt == AStringView::npos)
                 return false;
-            const AStringView appAttrs = xml.substr(appTagPos + 13u, appGt - (appTagPos + 13u));
+            scanCursor = appGt + 1u;
+
+            AStringView rawTag = TrimAsciiView(xml.substr(lt + 1u, appGt - (lt + 1u)));
+            if(rawTag.empty() || rawTag[0] == '!' || rawTag[0] == '/')
+                continue;
+            const b8 selfClosing = rawTag.back() == '/';
+            if(selfClosing)
+                rawTag = TrimAsciiView(rawTag.substr(0u, rawTag.size() - 1u));
+            const char* tp = rawTag.data();
+            const char* te = tp + rawTag.size();
+            AStringView tagName;
+            if(!ParseAsciiStringToken(tp, te, tagName) || tagName != "AppendedData" || selfClosing)
+                continue;
+
+            const usize appClose = xml.find("</AppendedData>", appGt + 1u);
+            if(appClose == AStringView::npos)
+                return false;
+            const AStringView appAttrs(tp, static_cast<usize>(te - tp));
             const AStringView encVal = FindXmlAttrValue(appAttrs, "encoding");
             if(!encVal.empty()){
                 if(encVal == "raw") appendedBase64 = false;
@@ -4301,6 +4359,7 @@ void SplitNonEmptyAsciiLines(
             if(underscore == AStringView::npos || underscore >= appClose)
                 return false;
             appendedStream = xml.substr(underscore + 1u, appClose - (underscore + 1u));
+            break;
         }
     }
 
@@ -4356,6 +4415,13 @@ void SplitNonEmptyAsciiLines(
             cursor = cEnd + 3u;
             continue;
         }
+        if(lt + 9u <= xml.size() && xml.substr(lt, 9u) == "<![CDATA["){
+            const usize cdataEnd = xml.find("]]>", lt + 9u);
+            if(cdataEnd == AStringView::npos)
+                return false;
+            cursor = cdataEnd + 3u;
+            continue;
+        }
         if(lt + 2u <= xml.size() && xml[lt + 1u] == '?'){
             const usize piEnd = xml.find("?>", lt + 2u);
             if(piEnd == AStringView::npos)
@@ -4363,7 +4429,7 @@ void SplitNonEmptyAsciiLines(
             cursor = piEnd + 2u;
             continue;
         }
-        const usize gt = xml.find('>', lt + 1u);
+        const usize gt = FindXmlTagEnd(xml, lt + 1u);
         if(gt == AStringView::npos)
             return false;
         cursor = gt + 1u;

@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_render/avboit/gpu/constants.adhd>
+#include <impl/ecs_render/avboit/gpu/push_constants.adhd>
 #include <impl/ecs_render/avboit/phase_identities.adhd>
 
 
@@ -38,14 +39,6 @@ const u32 s_AvboitMaxPackedResolutionBucket = 0xffffu;
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[serialize]
-class RendererAvboitPushConstants{
-    public Array<u32, 4u> frame;
-    public Array<u32, 4u> volume;
-    public f32x4 params(0.0f, 0.0f, 0.0f, 0.0f);
-    public Array<u32, 4u> heapSlots;
-}
 
 class AvboitPassUploadResult{
     public b8 hasDrawItems = false;
@@ -139,7 +132,7 @@ Expected<AvboitTargetLayout> TryResolveAvboitTargetLayout(
     return outLayout;
 }
 
-RendererAvboitPushConstants ResolveRendererAvboitPushConstants(
+NwbAvboitPushHeader ResolveRendererAvboitPushConstants(
     in u32 fullWidth,
     in u32 fullHeight,
     in u32 lowWidth,
@@ -149,26 +142,25 @@ RendererAvboitPushConstants ResolveRendererAvboitPushConstants(
     in b8 hasRefractionFramebuffer,
     in u32 deferredSlotsBufferSlot
 ){
-    RendererAvboitPushConstants pushConstants;
-    pushConstants.frame[0u] = fullWidth;
-    pushConstants.frame[1u] = fullHeight;
-    pushConstants.frame[2u] = lowWidth;
-    pushConstants.frame[3u] = lowHeight;
-    pushConstants.volume[0u] = virtualSliceCount;
-    pushConstants.volume[1u] = physicalSliceCount;
+    NwbAvboitPushHeader pushConstants;
+    pushConstants.nwbAvboitFrame = u32x4(fullWidth, fullHeight, lowWidth, lowHeight);
     const u32 physicalExtinctionWordCount = DivideUpWrappingU32(physicalSliceCount, s_ShaderAvboitExtinctionSlicesPerWord);
-    pushConstants.volume[2u] = cast<u32>(cast<u64>(lowWidth) * cast<u64>(lowHeight) * cast<u64>(physicalExtinctionWordCount));
-    pushConstants.volume[3u] = DivideUpWrappingU32(virtualSliceCount, s_ShaderAvboitCoverageSlicesPerWord);
-    f32 refractionMode = s_ShaderAvboitRefractionDisabled;
+    pushConstants.nwbAvboitVolume = u32x4(
+        virtualSliceCount,
+        physicalSliceCount,
+        cast<u32>(cast<u64>(lowWidth) * cast<u64>(lowHeight) * cast<u64>(physicalExtinctionWordCount)),
+        DivideUpWrappingU32(virtualSliceCount, s_ShaderAvboitCoverageSlicesPerWord)
+    );
+    u32 refractionMode = s_ShaderAvboitRefractionDisabled;
     if(hasRefractionFramebuffer)
         refractionMode = s_ShaderAvboitRefractionAccumulate;
-    pushConstants.params = f32x4(
+    pushConstants.nwbAvboitParams = f32x4(
         0.0f,
         s_AvboitExtinctionFixedScale,
         s_AvboitSelfOcclusionSliceBias,
-        refractionMode
+        0.0f
     );
-    pushConstants.heapSlots[0u] = deferredSlotsBufferSlot;
+    pushConstants.nwbAvboitHeapSlots = u32x4(deferredSlotsBufferSlot, 0u, refractionMode, 0u);
     return pushConstants;
 }
 

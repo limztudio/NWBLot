@@ -76,7 +76,7 @@ class HardwareCausticsStageResult{
     public GpuTaskId causticPhotonTask;
     public GpuTaskId causticGeometryTask;
     public GpuTaskId causticResolvePrepareTask;
-    public Array<GpuTaskId, s_CausticResolvePassCount> causticResolveWaveletTasks;
+    public Array<GpuTaskId, s_ShaderCausticResolvePassCount> causticResolveWaveletTasks;
     public GpuTaskId causticResolveUpsampleTask;
 
     public HardwareCausticsStageResult(){}

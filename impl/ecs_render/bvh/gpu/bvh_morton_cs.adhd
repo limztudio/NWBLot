@@ -37,7 +37,7 @@ class BvhMortonPipeline{
         const VectorSingle boundsExtent = Max(boundsMax - boundsMin, minExtent);
         const VectorSingle normalized = VectorSingle(((centroid - boundsMin) / boundsExtent).xyz, 0.0f);
 
-        keys[triangle] = NwbBvhMorton3D(normalized);
+        keys[triangle] = NwbMorton3D(normalized);
         payloads[triangle] = triangle;
     }
 }

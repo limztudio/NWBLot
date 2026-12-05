@@ -17,7 +17,7 @@ class NwbSwShadowSoftTraceConfig{
     public u32 height = 0u;
     public u32 instanceCount = 0u;
     public u32 frameIndex = 0u;
-    public u32 deferredResourcesHeapSlot = 0u;
+    public GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot;
     public u32 materialContextSlotsHeapSlot = 0u;
     public u32 outputStorageSlot = 0u;
     public u32 softSampleCount = 0u;
@@ -69,7 +69,7 @@ void NwbSwShadowTraceSoft<const u32 occluder, const b8 adaptive>(in u32x3u dispa
     const u32x2u base = u32x2u(halfPixel.x * config.receiverFactor, halfPixel.y * config.receiverFactor);
     const i32x3u texel = i32x3u(cast<i32>(Min(base.x, config.width - 1u)), cast<i32>(Min(base.y, config.height - 1u)), 0);
     const u32 lightCount = Min(NwbSwShadowSceneLightCount(config.deferredResourcesHeapSlot), s_ShaderMaxSceneLights);
-    const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbSwShadowSceneLights(config.deferredResourcesHeapSlot);
+    const GpuBuffer<NwbSceneLight> lights = NwbSwShadowSceneLights(config.deferredResourcesHeapSlot);
     RWTexture2DArray<f32x4> output = NwbHeapStorageImage2DArrayFloat4(config.outputStorageSlot);
     const u32 maximumSamples = Min(Max(config.softSampleCount, 1u), config.maxSpp);
 

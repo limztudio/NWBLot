@@ -49,7 +49,6 @@ const Name s_SurfelGraphSnapshotCopy = "render.surfel_gi.snapshot_copy";
 
 const f32 s_SurfelNormalBias = 0.05f;
 const u32 s_SurfelCountLogInterval = 120u;
-const u32 s_SurfelCountLogDelay = 3u;
 const Color s_SurfelIrradianceClearColor = Color(0.f, 0.f, 0.f, 0.f);
 const StringView s_GiCsgDisabledVariant = "NWB_GI_CSG_ENABLED=0";
 const StringView s_GiCsgEnabledVariant = "NWB_GI_CSG_ENABLED=1";
@@ -59,13 +58,6 @@ const StringView s_SurfelCounterName = "render.surfel_gi.counter";
 const StringView s_SurfelCounterLabel = "Surfel Counter";
 const StringView s_SurfelCounterReadbackName = "render.surfel_gi.counter_readback";
 const StringView s_SurfelCounterReadbackLabel = "Surfel Counter Readback";
-const u32 s_SurfelUpdateDivisor = 4u;
-const f32 s_SurfelCellSize = 0.6f;
-const f32 s_SurfelDefaultRadius = 0.9f;
-const u32 s_SurfelMaxAccum = 64u;
-const u32 s_SurfelMaxAge = 60u;
-const u32 s_SurfelRaysPerSurfel = 64u;
-const u32 s_SurfelSpawnTile = 16u;
 const usize s_SurfelGiStateSourceCapacity = 3u;
 const usize s_SurfelResourceUseCapacity = 29u;
 const usize s_SurfelTraceResourceUseCapacity = 17u;
@@ -111,7 +103,7 @@ b8 IsValidSurfelGiStorageCounts(in u32 poolCapacity, in u32 cellCount){
 }
 
 u32 ResolveSurfelSpawnDispatchGroup(in u32 dimension, in u32 groupSize){
-    return DivideUp(DivideUp(dimension, s_SurfelSpawnTile), groupSize);
+    return DivideUp(DivideUp(dimension, s_ShaderSurfelSpawnTile), groupSize);
 }
 
 u64 ComputeSurfelBufferByteSize(in u64 elementSize, in u32 count){
@@ -129,12 +121,12 @@ SurfelGiResolveSize MakeSurfelGiResolveSize(in u32 width, in u32 height, in u32 
 NwbSurfelConstants BuildSurfelFrameConstants(in b8 surfelSeeded, in u32 surfelHashCellCount, in u32 surfelPoolCapacity, in u32 surfelFrameIndex, in u32 width, in u32 height, in u32 surfelResolveFactor){
     u32 updateDivisor = 1u;
     if(surfelSeeded)
-        updateDivisor = Max(s_SurfelUpdateDivisor, 1u);
+        updateDivisor = Max(s_ShaderSurfelUpdateDivisor, 1u);
 
     NwbSurfelConstants params;
     params.hashPoolFrameDivisor = f32x4(cast<f32>(surfelHashCellCount), cast<f32>(surfelPoolCapacity), cast<f32>(surfelFrameIndex), cast<f32>(updateDivisor));
-    params.cellSizeRadiusBiasAccum = f32x4(s_SurfelCellSize, s_SurfelDefaultRadius, s_SurfelNormalBias, cast<f32>(s_SurfelMaxAccum));
-    params.ageRaysTileScreen = f32x4(cast<f32>(s_SurfelMaxAge), cast<f32>(s_SurfelRaysPerSurfel), cast<f32>(s_SurfelSpawnTile), cast<f32>(width));
+    params.cellSizeRadiusBiasAccum = f32x4(s_ShaderSurfelCellSize, s_ShaderSurfelDefaultRadius, s_SurfelNormalBias, cast<f32>(s_ShaderSurfelMaxAccum));
+    params.ageRaysTileScreen = f32x4(cast<f32>(s_ShaderSurfelMaxAge), cast<f32>(s_ShaderSurfelRaysPerSurfel), cast<f32>(s_ShaderSurfelSpawnTile), cast<f32>(width));
     params.screenHeightPad = f32x4(cast<f32>(height), cast<f32>(surfelResolveFactor), 0.0f, 0.0f);
     return params;
 }
@@ -155,7 +147,7 @@ SurfelHeapPushConstants MakeSurfelHeapPushConstants(
     in u32 snapshotPoolHeapSlot,
     in u32 snapshotCellHeadHeapSlot,
     in u32 traceIndirectArgsHeapSlot,
-    in u32 deferredResourcesHeapSlot,
+    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot,
     in u32 materialContextSlotsHeapSlot
 ){
     SurfelHeapPushConstants push;
@@ -196,10 +188,6 @@ void LogSurfelGiResolveDispatchIfNeeded(
 
 b8 IsSurfelCountReadbackDue(in u32 frameIndex){
     return (frameIndex % s_SurfelCountLogInterval) == 0u;
-}
-
-b8 IsSurfelCountReadbackDelayElapsed(in u32 frameIndex, in u32 readbackFrame){
-    return (frameIndex - readbackFrame) >= s_SurfelCountLogDelay;
 }
 
 void LogSurfelCountReadbackCounts(

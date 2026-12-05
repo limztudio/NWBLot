@@ -42,30 +42,29 @@ b8 NwbPhysicsSubsysBodyMatchesFilter(in u32 bodyFilterSlot, in u32 bodyIdx, in u
 #endif
 
 #if NWB_PHYSICS_SUBSYS_PROFILE == 0 || NWB_PHYSICS_SUBSYS_PROFILE == 1
+VectorSingle NwbPhysicsSubsysResolveFieldRefCenter(in GpuPhysicsForceField f, in u32 fieldShape){
+    const VectorSingle centerOrCapA = f.shapeCenterOrCapA;
+    if(fieldShape == s_NwbPhysicsFieldShapeCapsule){
+        const VectorSingle halfExt = f.shapeHalfExtentsExtra;
+        return VectorSingle(halfExt.xyz, 0.0f);
+    }
+    return VectorSingle(centerOrCapA.xyz, 0.0f);
+}
+
 b8 NwbPhysicsSubsysForceFieldContains(in GpuPhysicsForceField f, in u32 fieldShape, in VectorSingle pos){
-    const VectorSingle p3 = VectorSingle(pos.xyz, 0.0f);
-    const VectorSingle shapeCenterOrCapA = f.shapeCenterOrCapA;
-    const VectorSingle shapeRotOrCapB = f.shapeRotOrCapB;
-    const VectorSingle shapeHalfExt = f.shapeHalfExtentsExtra;
     const VectorSingle boundsMinMeta = f.boundsMinMeta;
     const VectorSingle boundsMaxSuction = f.boundsMaxSuction;
-    if(fieldShape == 1u){
-        const VectorSingle pL = Abs(NwbPhysicsQuatInvRotate(p3 - VectorSingle(shapeCenterOrCapA.xyz, 0.0f), shapeRotOrCapB));
-        return All(VectorSingle(pL.xyz, 0.0f) <= VectorSingle(shapeHalfExt.xyz, 0.0f));
-    }
-    if(fieldShape == 2u){
-        const f32 sr = Max(0.0f, shapeCenterOrCapA.w);
-        const VectorSingle d = p3 - VectorSingle(shapeCenterOrCapA.xyz, 0.0f);
-        return Dot(d.xyz, d.xyz) <= sr * sr;
-    }
-    if(fieldShape == 3u){
-        f32 segT = 0.0f;
-        const VectorSingle cp = NwbPhysicsClosestPointOnSegmentOut(p3, VectorSingle(shapeCenterOrCapA.xyz, 0.0f), VectorSingle(shapeRotOrCapB.xyz, 0.0f), segT);
-        const f32 cr = Max(0.0f, shapeCenterOrCapA.w);
-        const VectorSingle d = p3 - cp;
-        return Dot(d.xyz, d.xyz) <= cr * cr;
-    }
-    return All(p3 >= VectorSingle(boundsMinMeta.xyz, 0.0f)) && All(p3 <= VectorSingle(boundsMaxSuction.xyz, 0.0f));
+    const VectorSingle shapeHalfExt = f.shapeHalfExtentsExtra;
+    return NwbPhysicsForceFieldContainsValues(
+        true,
+        fieldShape,
+        pos,
+        VectorSingle(boundsMinMeta.xyz, 0.0f),
+        VectorSingle(boundsMaxSuction.xyz, 0.0f),
+        f.shapeCenterOrCapA,
+        f.shapeRotOrCapB,
+        VectorSingle(shapeHalfExt.xyz, 0.0f)
+    );
 }
 
 f32 NwbPhysicsSubsysZoneFieldFalloff(
@@ -75,29 +74,17 @@ f32 NwbPhysicsSubsysZoneFieldFalloff(
     in VectorSingle pos,
     mut b8 outOutside
 ){
-    outOutside = false;
-    const VectorSingle axisRadius = f.axisRadius;
-    const f32 radius = axisRadius.w;
-    if(radius <= 0.0f)
-        return 1.0f;
-    if(falloffMode != 2u && falloffMode != 3u && falloffMode != 4u)
-        return 1.0f;
-    const VectorSingle shapeCenterOrCapA = f.shapeCenterOrCapA;
-    const VectorSingle shapeHalfExt = f.shapeHalfExtentsExtra;
-    VectorSingle refPt = VectorSingle(shapeCenterOrCapA.xyz, 0.0f);
-    if(fieldShape == 3u)
-        refPt = VectorSingle(shapeHalfExt.xyz, 0.0f);
-    const VectorSingle diff = VectorSingle(pos.xyz, 0.0f) - refPt;
-    const f32 distSq = Dot(diff.xyz, diff.xyz);
-    if(distSq > radius * radius && falloffMode != 3u){
-        outOutside = true;
-        return 0.0f;
-    }
-    f32 invDist = 1.0f;
-    if(distSq > 1.0e-12f)
-        invDist = Rsqrt(distSq);
+    const VectorSingle refPt = NwbPhysicsSubsysResolveFieldRefCenter(f, fieldShape);
     const VectorSingle minDistFalloffTurb = f.minDistFalloffTurb;
-    return NwbPhysicsFieldFalloff(falloffMode, distSq, invDist, minDistFalloffTurb.x, minDistFalloffTurb.y, radius);
+    return NwbPhysicsZoneFieldFalloffValues(
+        falloffMode,
+        minDistFalloffTurb.x,
+        minDistFalloffTurb.y,
+        f.axisRadius.w,
+        refPt,
+        pos,
+        outOutside
+    );
 }
 
 b8 NwbPhysicsSubsysSampleVectorField(
@@ -127,54 +114,46 @@ b8 NwbPhysicsSubsysSampleVectorField(
     const VectorSingle boundsMaxSuction = f.boundsMaxSuction;
     const VectorSingle shapeCenterOrCapA = f.shapeCenterOrCapA;
     const VectorSingle shapeRotOrCapB = f.shapeRotOrCapB;
-    const b8 isObb = (fieldShape == 1u);
+    VectorSingle localPos = VectorSingle(0.0f);
+    VectorSingle gridMin = VectorSingle(0.0f);
+    VectorSingle gridMax = VectorSingle(0.0f);
+    VectorSingle span = VectorSingle(0.0f);
     VectorSingle obbQ = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
-    VectorSingle localPos = VectorSingle(pos.xyz, 0.0f);
-    VectorSingle gridMin = VectorSingle(boundsMinMeta.xyz, 0.0f);
-    VectorSingle gridMax = VectorSingle(boundsMaxSuction.xyz, 0.0f);
-    if(isObb){
-        obbQ = NwbPhysicsQuatNormalize(shapeRotOrCapB);
-        localPos = NwbPhysicsQuatInvRotate(localPos - VectorSingle(shapeCenterOrCapA.xyz, 0.0f), obbQ);
-        const VectorSingle he = Max(VectorSingle(shapeHalfExt.xyz, 0.0f), VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f));
-        gridMin = -he;
-        gridMax = he;
-    }
-    else{
-        const VectorSingle bDiff = gridMax - gridMin;
-        if(Dot(bDiff.xyz, bDiff.xyz) <= 1.0e-8f){
-            if(fieldShape == 2u){
-                const f32 r = Max(shapeCenterOrCapA.w, 1.0e-3f);
-                const VectorSingle rVec = VectorSingle(r, r, r, 0.0f);
-                gridMin = VectorSingle(shapeCenterOrCapA.xyz, 0.0f) - rVec;
-                gridMax = VectorSingle(shapeCenterOrCapA.xyz, 0.0f) + rVec;
-            }
-            else if(fieldShape == 3u){
-                const f32 r = Max(shapeCenterOrCapA.w, 1.0e-3f);
-                const VectorSingle rVec = VectorSingle(r, r, r, 0.0f);
-                const VectorSingle capA = VectorSingle(shapeCenterOrCapA.xyz, 0.0f);
-                const VectorSingle capB = VectorSingle(shapeRotOrCapB.xyz, 0.0f);
-                gridMin = Min(capA, capB) - rVec;
-                gridMax = Max(capA, capB) + rVec;
-            }
-        }
-    }
-
-    const VectorSingle span = Max(gridMax - gridMin, VectorSingle(1.0e-4f, 1.0e-4f, 1.0e-4f, 0.0f));
-    const VectorSingle safeSpan = VectorSingle(span.xyz, 1.0f);
-    const VectorSingle uvw = Clamp(VectorSingle(((localPos - gridMin) / safeSpan).xyz, 0.0f), VectorSingle(0.0f), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f));
-    const f32 fx = uvw.x * cast<f32>(nx - 1u);
-    const f32 fy = uvw.y * cast<f32>(ny - 1u);
-    const f32 fz = uvw.z * cast<f32>(nz - 1u);
-    const u32 x0 = Min(nx - 2u, cast<u32>(Floor(fx)));
-    const u32 y0 = Min(ny - 2u, cast<u32>(Floor(fy)));
-    const u32 z0 = Min(nz - 2u, cast<u32>(Floor(fz)));
+    b8 isObb = false;
+    u32 x0 = 0u;
+    u32 y0 = 0u;
+    u32 z0 = 0u;
+    f32 tx = 0.0f;
+    f32 ty = 0.0f;
+    f32 tz = 0.0f;
+    NwbPhysicsResolveVectorFieldCoords(
+        pos,
+        fieldShape,
+        VectorSingle(boundsMinMeta.xyz, 0.0f),
+        VectorSingle(boundsMaxSuction.xyz, 0.0f),
+        shapeCenterOrCapA,
+        shapeRotOrCapB,
+        shapeHalfExt,
+        shapeCenterOrCapA.w,
+        nx,
+        ny,
+        nz,
+        localPos,
+        gridMin,
+        gridMax,
+        span,
+        obbQ,
+        isObb,
+        x0,
+        y0,
+        z0,
+        tx,
+        ty,
+        tz
+    );
     const u32 x1 = x0 + 1u;
     const u32 y1 = y0 + 1u;
     const u32 z1 = z0 + 1u;
-    const f32 tx = fx - cast<f32>(x0);
-    const f32 ty = fy - cast<f32>(y0);
-    const f32 tz = fz - cast<f32>(z0);
-
     const u32 rowStride = nx;
     const u32 sliceStride = nx * ny;
     const VectorSingle c000 = VectorSingle(VectorSingle(g_NwbPhysicsFloat4Buffers[vecGridSlot][gridOff + z0 * sliceStride + y0 * rowStride + x0]).xyz, 0.0f);
@@ -185,73 +164,33 @@ b8 NwbPhysicsSubsysSampleVectorField(
     const VectorSingle c101 = VectorSingle(VectorSingle(g_NwbPhysicsFloat4Buffers[vecGridSlot][gridOff + z1 * sliceStride + y0 * rowStride + x1]).xyz, 0.0f);
     const VectorSingle c011 = VectorSingle(VectorSingle(g_NwbPhysicsFloat4Buffers[vecGridSlot][gridOff + z1 * sliceStride + y1 * rowStride + x0]).xyz, 0.0f);
     const VectorSingle c111 = VectorSingle(VectorSingle(g_NwbPhysicsFloat4Buffers[vecGridSlot][gridOff + z1 * sliceStride + y1 * rowStride + x1]).xyz, 0.0f);
-
-    const VectorSingle c00 = Lerp(c000, c100, tx);
-    const VectorSingle c10 = Lerp(c010, c110, tx);
-    const VectorSingle c01 = Lerp(c001, c101, tx);
-    const VectorSingle c11 = Lerp(c011, c111, tx);
-    const VectorSingle c0 = Lerp(c00, c10, ty);
-    const VectorSingle c1 = Lerp(c01, c11, ty);
-    const VectorSingle sampled = Lerp(c0, c1, tz);
-    if(isObb)
-        outVel = NwbPhysicsQuatRotate(sampled, obbQ);
-    else
-        outVel = sampled;
-
-    if(computeCurl){
-        f32 sx = 0.0f;
-        if(localPos.x >= gridMin.x && localPos.x <= gridMax.x)
-            sx = cast<f32>(nx - 1u) / span.x;
-        f32 sy = 0.0f;
-        if(localPos.y >= gridMin.y && localPos.y <= gridMax.y)
-            sy = cast<f32>(ny - 1u) / span.y;
-        f32 sz = 0.0f;
-        if(localPos.z >= gridMin.z && localPos.z <= gridMax.z)
-            sz = cast<f32>(nz - 1u) / span.z;
-        const VectorSingle dVdTx = Lerp(Lerp(c100 - c000, c110 - c010, ty), Lerp(c101 - c001, c111 - c011, ty), tz);
-        const VectorSingle dVdTy = Lerp(c10 - c00, c11 - c01, tz);
-        const VectorSingle dVdTz = c1 - c0;
-        const VectorSingle dVx = dVdTx * sx;
-        const VectorSingle dVy = dVdTy * sy;
-        const VectorSingle dVz = dVdTz * sz;
-        const VectorSingle curlLocal = VectorSingle(dVy.z - dVz.y, dVz.x - dVx.z, dVx.y - dVy.x, 0.0f);
-        if(isObb)
-            outCurl = NwbPhysicsQuatRotate(curlLocal, obbQ);
-        else
-            outCurl = curlLocal;
-    }
+    NwbPhysicsEvalVectorFieldTrilinearAndCurl(
+        c000,
+        c100,
+        c010,
+        c110,
+        c001,
+        c101,
+        c011,
+        c111,
+        tx,
+        ty,
+        tz,
+        localPos,
+        gridMin,
+        gridMax,
+        span,
+        nx,
+        ny,
+        nz,
+        isObb,
+        obbQ,
+        computeCurl,
+        outVel,
+        outCurl
+    );
     return true;
 }
-
-#if NWB_PHYSICS_SUBSYS_PROFILE == 0
-void NwbPhysicsSubsysApplyAngDampingOrDrag(
-    in b8 quadraticDrag,
-    in f32 coeff,
-    in f32 maxExtent,
-    in VectorSingle angVel,
-    in VectorSingle invI0,
-    in VectorSingle invI1,
-    in f32 invDt,
-    mut VectorSingle inoutTorque
-){
-    const VectorSingle angVel3 = VectorSingle(angVel.xyz, 0.0f);
-    const f32 wSq = Dot(angVel3.xyz, angVel3.xyz);
-    if(wSq <= 1.0e-12f)
-        return;
-    const f32 invW = Rsqrt(wSq);
-    const f32 wSp = wSq * invW;
-    const VectorSingle wDir = angVel3 * invW;
-    const f32 kInvI = Dot(wDir.xyz, NwbPhysicsMulSymmetric3Vec(invI0, invI1, wDir).xyz);
-    if(kInvI <= 1.0e-10f)
-        return;
-    const f32 effI = 1.0f / kInvI;
-    f32 rawT = coeff * effI * wSp;
-    if(quadraticDrag)
-        rawT = 0.25f * coeff * Max(0.1f, maxExtent) * wSp * wSp;
-    const f32 maxT = effI * wSp * invDt * 0.9f;
-    inoutTorque -= wDir * Min(rawT, maxT);
-}
-#endif
 
 VectorSingle NwbPhysicsSubsysEvalForceField(
     in GpuPhysicsForceField f,
@@ -285,247 +224,81 @@ VectorSingle NwbPhysicsSubsysEvalForceField(
     if((enabledBounds & 1u) == 0u || bodyMass <= 0.0f)
         return VectorSingle(0.0f);
     const VectorSingle p3 = VectorSingle(pos.xyz, 0.0f);
-    const VectorSingle linVel3 = VectorSingle(linVel.xyz, 0.0f);
     if((enabledBounds & 2u) != 0u && !NwbPhysicsSubsysForceFieldContains(f, fieldShape, p3))
         return VectorSingle(0.0f);
 
-    const f32 strength = originOrDirStrength.w;
-    const f32 radius = axisRadius.w;
-    const f32 minDist = minDistFalloffTurb.x;
-    const f32 falloffPow = minDistFalloffTurb.y;
-    const f32 turbAmp = minDistFalloffTurb.z;
-    const f32 turbFreq = minDistFalloffTurb.w;
-    const f32 inwardSuction = boundsMaxSuction.w;
-    const f32 safeExt = Max(0.1f, maxExtent);
-
     VectorSingle hoistedDir = VectorSingle(0.0f);
-    if(fieldType == 0u || fieldType == 5u)
+    if(fieldType == s_NwbPhysicsFieldTypeGlobalGravity || fieldType == s_NwbPhysicsFieldTypeLocalGravityOverride)
         hoistedDir = NwbPhysicsSafeNormal(VectorSingle(originOrDirStrength.xyz, 0.0f), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
-    else if(fieldType == 2u || fieldType == 7u)
+    else if(fieldType == s_NwbPhysicsFieldTypeBoxWind || fieldType == s_NwbPhysicsFieldTypeDirectional)
         hoistedDir = NwbPhysicsSafeNormal(VectorSingle(originOrDirStrength.xyz, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     else
         hoistedDir = NwbPhysicsSafeNormal(VectorSingle(axisRadius.xyz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
 
     b8 outsideZone = false;
     f32 zoneFalloff = 1.0f;
-    if(fieldType == 0u || fieldType == 2u || fieldType == 8u || fieldType == 9u)
+    if(
+        fieldType == s_NwbPhysicsFieldTypeGlobalGravity
+        || fieldType == s_NwbPhysicsFieldTypeBoxWind
+        || fieldType == s_NwbPhysicsFieldTypeDampingZone
+        || fieldType == s_NwbPhysicsFieldTypeLocalGravityOverride
+        || fieldType == s_NwbPhysicsFieldTypeTurbulence
+        || fieldType == s_NwbPhysicsFieldTypeAeroDrag
+        || fieldType == s_NwbPhysicsFieldTypeVectorField
+    )
         zoneFalloff = NwbPhysicsSubsysZoneFieldFalloff(f, fieldShape, falloffMode, p3, outsideZone);
 
-    if(fieldType == 0u){
-        if(outsideZone)
-            return VectorSingle(0.0f);
-        return hoistedDir * (strength * bodyMass * gravScale * zoneFalloff);
-    }
-
-    if(fieldType == 1u || fieldType == 10u){
-        f32 distSq = 0.0f;
-        f32 invD = 0.0f;
-        VectorSingle dir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-        f32 fall = 0.0f;
-        if(!NwbPhysicsComputeRadialFalloff(falloffMode, VectorSingle(originOrDirStrength.xyz, 0.0f) - p3, minDist, falloffPow, radius, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), true, distSq, invD, dir, fall))
-            return VectorSingle(0.0f);
-        VectorSingle res = dir * (strength * bodyMass * fall);
-        if(fieldType == 10u && inwardSuction > 0.0f){
-            const f32 minD = Max(0.05f, minDist);
-            if(distSq < minD * minD){
-                const f32 vOut = -Dot(linVel3.xyz, dir.xyz);
-                if(vOut > 0.0f)
-                    res += dir * (vOut * inwardSuction * bodyMass);
-            }
-        }
-        return res;
-    }
-
-    if(fieldType == 6u){
-        f32 distSq = 0.0f;
-        f32 invD = 0.0f;
-        VectorSingle dir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-        f32 fall = 0.0f;
-        if(!NwbPhysicsComputeRadialFalloff(falloffMode, p3 - VectorSingle(originOrDirStrength.xyz, 0.0f), minDist, falloffPow, radius, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), false, distSq, invD, dir, fall))
-            return VectorSingle(0.0f);
-        return dir * (strength * bodyMass * fall);
-    }
-
-    if(fieldType == 2u){
-        if(outsideZone)
-            return VectorSingle(0.0f);
-        VectorSingle windV = hoistedDir * strength;
-        VectorSingle windCurl = VectorSingle(0.0f);
-        if(turbAmp > 0.0f){
-            const f32 ph = timeSec * turbFreq + p3.x * 0.37f + p3.y * 0.53f + p3.z * 0.71f;
-            VectorSingle sV = VectorSingle(0.0f);
-            VectorSingle cV = VectorSingle(0.0f);
-            SinCos(VectorSingle(ph, ph * 1.31f, ph * 0.79f + 1.1f, 0.0f), sV, cV);
-            windV += VectorSingle(sV.x, cV.y, sV.z, 0.0f) * turbAmp;
-            f32 curlScale = 0.0f;
-            if(hasInertia)
-                curlScale = 0.5f;
-            windCurl = VectorSingle(cV.x, -sV.y, cV.z, 0.0f) * (turbAmp * safeExt * curlScale);
-        }
-        if(hasInertia && Dot(windCurl.xyz, windCurl.xyz) > 1.0e-12f)
-            inoutTorque += windCurl * (safeExt * zoneFalloff);
-        const VectorSingle relWind = windV - linVel3;
-        const f32 relSq = Dot(relWind.xyz, relWind.xyz);
-        if(relSq <= 1.0e-12f)
-            return VectorSingle(0.0f);
-        const f32 invRel = Rsqrt(relSq);
-        const f32 relSp = relSq * invRel;
-        f32 windCoeff = maxExtent;
-        if(hasInertia)
-            windCoeff = Max(0.05f, maxExtent * maxExtent) * 2.0f;
-        const f32 clampedMag = Min(relSp * windCoeff, bodyMass * relSp * invDt * 0.9f);
-        return relWind * (clampedMag * invRel * zoneFalloff);
-    }
-
-    if(fieldType == 7u){
-        f32 fall = 1.0f;
-        if(radius > 0.0f && falloffMode != 0u){
-            const VectorSingle shapeCenterOrCapA = f.shapeCenterOrCapA;
-            const VectorSingle shapeHalfExt = f.shapeHalfExtentsExtra;
-            VectorSingle refPt = VectorSingle(shapeCenterOrCapA.xyz, 0.0f);
-            if(fieldShape == 3u)
-                refPt = VectorSingle(shapeHalfExt.xyz, 0.0f);
-            const VectorSingle diff = p3 - refPt;
-            const f32 dSq = Dot(diff.xyz, diff.xyz);
-            if(dSq > radius * radius && falloffMode != 3u)
-                return VectorSingle(0.0f);
-            f32 invD = 1.0f;
-            if(dSq > 1.0e-12f)
-                invD = Rsqrt(dSq);
-            fall = NwbPhysicsFieldFalloff(falloffMode, dSq, invD, minDist, falloffPow, radius);
-        }
-        return hoistedDir * (strength * bodyMass * fall);
-    }
-
-    if(fieldType == 8u){
-        if(outsideZone)
-            return VectorSingle(0.0f);
-        const f32 freq = Max(0.05f, turbFreq);
-        const f32 ph = timeSec * freq + p3.x * 0.43f + p3.y * 0.67f + p3.z * 0.89f;
-        VectorSingle sV = VectorSingle(0.0f);
-        VectorSingle cV = VectorSingle(0.0f);
-        SinCos(VectorSingle(ph, ph * 1.37f + 0.7f, ph * 0.83f + 1.9f, 0.0f), sV, cV);
-        const VectorSingle turbDir = VectorSingle(sV.x - cV.z * 0.5f, sV.y - cV.x * 0.5f, sV.z - cV.y * 0.5f, 0.0f);
-        const f32 amp = (strength + turbAmp) * zoneFalloff;
-        if(hasInertia)
-            inoutTorque += VectorSingle(cV.x, sV.y, cV.z, 0.0f) * (amp * safeExt * bodyMass * 0.25f);
-        return turbDir * (amp * bodyMass);
-    }
-
-    if(fieldType == 9u){
-        if(outsideZone)
-            return VectorSingle(0.0f);
-        const f32 cd = Max(0.0f, strength) * zoneFalloff;
-#if NWB_PHYSICS_SUBSYS_PROFILE == 0
-        if(hasInertia && cd > 0.0f)
-            NwbPhysicsSubsysApplyAngDampingOrDrag(true, cd, maxExtent, angVel, invI0, invI1, invDt, inoutTorque);
-#endif
-        const VectorSingle relV = VectorSingle(originOrDirStrength.xyz, 0.0f) - linVel3;
-        const f32 relSq = Dot(relV.xyz, relV.xyz);
-        VectorSingle res = VectorSingle(0.0f);
-        if(relSq > 1.0e-12f && cd > 0.0f){
-            const f32 invRel = Rsqrt(relSq);
-            const f32 relSp = relSq * invRel;
-            f32 area = Max(1.0e-3f, 3.1415926535897932f * softParticleRadius * softParticleRadius);
-            if(hasInertia)
-                area = Max(0.05f, maxExtent * maxExtent);
-            const f32 dragMag = Min(0.5f * cd * area * relSq, bodyMass * relSp * invDt * 0.9f);
-            res = relV * (dragMag * invRel);
-        }
-        return res;
-    }
-
-    if(fieldType == 3u){
-        const VectorSingle diff = p3 - VectorSingle(originOrDirStrength.xyz, 0.0f);
-        const VectorSingle radPerp = diff - hoistedDir * Dot(diff.xyz, hoistedDir.xyz);
-        const f32 distSq = Dot(radPerp.xyz, radPerp.xyz);
-        if(distSq <= 1.0e-12f || (radius > 0.0f && distSq > radius * radius))
-            return VectorSingle(0.0f);
-        const f32 invD = Rsqrt(distSq);
-        const VectorSingle rDir = radPerp * invD;
-        const VectorSingle swDir = NwbPhysicsSafeNormal(Cross(hoistedDir.xyz, rDir.xyz), VectorSingle(0.0f));
-        const f32 fall = NwbPhysicsFieldFalloff(falloffMode, distSq, invD, minDist, falloffPow, radius);
-        VectorSingle res = swDir * (strength * bodyMass * fall);
-        if(inwardSuction != 0.0f)
-            res -= rDir * (inwardSuction * bodyMass * fall);
-        if(turbAmp > 0.0f){
-            const f32 ph = timeSec * turbFreq + p3.x * 0.37f + p3.y * 0.53f + p3.z * 0.71f;
-            VectorSingle sV = VectorSingle(0.0f);
-            VectorSingle cV = VectorSingle(0.0f);
-            SinCos(VectorSingle(ph, ph * 1.31f, ph * 0.79f + 1.1f, 0.0f), sV, cV);
-            res += VectorSingle(sV.x, cV.y, sV.z, 0.0f) * (turbAmp * bodyMass * fall);
-            if(hasInertia)
-                inoutTorque += hoistedDir * (turbAmp * safeExt * bodyMass * 0.1f * fall);
-        }
-        return res;
-    }
-
-    if(fieldType == 4u){
-        if(outsideZone)
-            return VectorSingle(0.0f);
-        const f32 damp = Max(strength, 0.0f) * zoneFalloff;
-#if NWB_PHYSICS_SUBSYS_PROFILE == 0
-        if(hasInertia && damp > 0.0f)
-            NwbPhysicsSubsysApplyAngDampingOrDrag(false, damp, maxExtent, angVel, invI0, invI1, invDt, inoutTorque);
-#endif
-        const f32 speedSq = Dot(linVel3.xyz, linVel3.xyz);
-        if(speedSq > 1.0e-12f && damp > 0.0f){
-            const f32 invSp = Rsqrt(speedSq);
-            const f32 sp = speedSq * invSp;
-            const f32 dampMag = Min(damp * bodyMass * sp, bodyMass * sp * invDt * 0.9f);
-            return (-linVel3) * (dampMag * invSp);
-        }
-        return VectorSingle(0.0f);
-    }
-
-    if(fieldType == 5u){
-        if(outsideZone)
-            return VectorSingle(0.0f);
-        const b8 subWorldGrav = !inoutLocalGravSubApplied;
+    b8 subWorldGravOverride = false;
+    if(fieldType == s_NwbPhysicsFieldTypeLocalGravityOverride && !outsideZone){
+        subWorldGravOverride = !inoutLocalGravSubApplied;
         inoutLocalGravSubApplied = true;
-        VectorSingle effAcc = hoistedDir * strength;
-        if(subWorldGrav)
-            effAcc = effAcc - VectorSingle(worldGrav.xyz, 0.0f);
-        return effAcc * (bodyMass * gravScale * zoneFalloff);
     }
 
-    if(fieldType == 11u){
-        if(outsideZone)
-            return VectorSingle(0.0f);
-        VectorSingle vFlow = VectorSingle(0.0f);
-        VectorSingle curl = VectorSingle(0.0f);
-        if(!NwbPhysicsSubsysSampleVectorField(f, fieldShape, vecGridSlot, p3, hasInertia, vFlow, curl))
-            return VectorSingle(0.0f);
-        const f32 coupling = Max(strength, 0.0f) * zoneFalloff;
-#if NWB_PHYSICS_SUBSYS_PROFILE == 0
-        if(hasInertia && coupling > 0.0f){
-            const VectorSingle relSpin = curl * 0.5f - VectorSingle(angVel.xyz, 0.0f);
-            const f32 spinSq = Dot(relSpin.xyz, relSpin.xyz);
-            if(spinSq > 1.0e-12f){
-                const f32 invSpin = Rsqrt(spinSq);
-                const f32 spinSp = spinSq * invSpin;
-                const VectorSingle spinDir = relSpin * invSpin;
-                const f32 kInvI = Dot(spinDir.xyz, NwbPhysicsMulSymmetric3Vec(invI0, invI1, spinDir).xyz);
-                if(kInvI > 1.0e-10f){
-                    const f32 effI = 1.0f / kInvI;
-                    const f32 angMag = Min(coupling * effI * spinSp, effI * spinSp * invDt * 0.9f);
-                    inoutTorque += spinDir * angMag;
-                }
-            }
-        }
-#endif
-        const VectorSingle relFlow = vFlow - linVel3;
-        const f32 relSq = Dot(relFlow.xyz, relFlow.xyz);
-        if(coupling > 0.0f && relSq > 1.0e-12f){
-            const f32 invRel = Rsqrt(relSq);
-            const f32 relSp = relSq * invRel;
-            const f32 vecMag = Min(coupling * bodyMass * relSp, bodyMass * relSp * invDt * 0.9f);
-            return relFlow * (vecMag * invRel);
-        }
-        return VectorSingle(0.0f);
-    }
+    VectorSingle vFlow = VectorSingle(0.0f);
+    VectorSingle curl = VectorSingle(0.0f);
+    b8 hasVecSample = false;
+    if(fieldType == s_NwbPhysicsFieldTypeVectorField && !outsideZone)
+        hasVecSample = NwbPhysicsSubsysSampleVectorField(f, fieldShape, vecGridSlot, p3, hasInertia, vFlow, curl);
 
-    return VectorSingle(0.0f);
+    const VectorSingle refPt = NwbPhysicsSubsysResolveFieldRefCenter(f, fieldShape);
+
+    VectorSingle outForce = VectorSingle(0.0f);
+    NwbPhysicsEvalForceFieldValues(
+        fieldType,
+        falloffMode,
+        originOrDirStrength,
+        hoistedDir,
+        refPt,
+        originOrDirStrength.w,
+        axisRadius.w,
+        minDistFalloffTurb.x,
+        minDistFalloffTurb.y,
+        boundsMaxSuction.w,
+        minDistFalloffTurb.z,
+        minDistFalloffTurb.w,
+        p3,
+        linVel,
+        angVel,
+        bodyMass,
+        maxExtent,
+        invI0,
+        f32x2u(invI1.x, invI1.y),
+        softParticleRadius,
+        hasInertia,
+        outsideZone,
+        zoneFalloff,
+        timeSec,
+        invDt,
+        worldGrav,
+        gravScale,
+        subWorldGravOverride,
+        hasVecSample,
+        vFlow,
+        curl,
+        outForce,
+        inoutTorque
+    );
+    return outForce;
 }
 
 f32 NwbPhysicsSubsysFluidWaveOffset(

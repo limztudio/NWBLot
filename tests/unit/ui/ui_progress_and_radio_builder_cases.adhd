@@ -12,8 +12,8 @@
 
 const StringView s_ProgressTrackRegion = "progress.track";
 const StringView s_ProgressFillRegion = "progress.fill";
-const StringView s_ScrollbarTrackRegion = "scrollbar.track";
-const StringView s_ScrollbarThumbRegion = "scrollbar.thumb.normal";
+const StringView s_ScrollbarTrackRegion = "scroll.track";
+const StringView s_ScrollbarThumbRegion = "scroll.thumb";
 const StringView s_MissingTrackRegion = "missing.track";
 const StringView s_MissingFillRegion = "missing.fill";
 const StringView s_UiProgressCasePanelKey = "panel";

@@ -236,16 +236,6 @@ template<typename RootArenaT, typename SourceArenaT>
 [[nodiscard]] b8 HasReservedAssetVirtualRoot(AStringView virtualPath, Alloc::ScratchArena& scratchArena);
 [[nodiscard]] b8 HasReservedAssetVirtualRoot(AStringView virtualPath);
 [[nodiscard]] Expected<Path> ResolveVirtualAssetPath(Span<const ResolvedAssetRoot> assetRoots, AStringView virtualPath, AssetArena& arena, Alloc::ScratchArena& scratchArena);
-[[nodiscard]] Expected<::Path<Alloc::ScratchArena>> FindPairedSourcePath(const ::Path<Alloc::ScratchArena>& file, Alloc::ScratchArena& scratch);
-
-template<typename ArenaT, typename PathArenaT>
-[[nodiscard]] inline Expected<AString<ArenaT>> ReadPairedMetadataSource(ArenaT& arena, const ::Path<PathArenaT>& file){
-    Alloc::ScratchArena scratch;
-    const auto source = FindPairedSourcePath(::Path<Alloc::ScratchArena>(scratch, file), scratch);
-    if(!source)
-        return MakeUnexpected(Failure{});
-    return PathToString(arena, *source);
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

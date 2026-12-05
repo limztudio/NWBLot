@@ -1075,14 +1075,6 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
         }
         MethodDecl fieldInitDummy(m_arena);
         MVector<ScopedVarInfo> emptyScope(m_arena);
-        if(unwrappedFieldType && !m_symbols.hasTypeSymbol(unwrappedFieldType->name) && RequiresTCharAdaptation(unwrappedFieldType->name)){
-            if(field->defaultExpr)
-                markStringToPathAdaptation(&classDecl, &fieldInitDummy, emptyScope, *field->defaultExpr);
-            for(Expr* arg : field->ctorArgs){
-                if(arg)
-                    markStringToPathAdaptation(&classDecl, &fieldInitDummy, emptyScope, *arg);
-            }
-        }
         if(field->defaultExpr || field->hasCtorInit){
             const ParamPassingMode::Enum fieldRefMode = field->type ? m_symbols.resolveRefMode(field->type) : ParamPassingMode::None;
             const b8 savedClassArenaCtx = m_inClassArenaContext;

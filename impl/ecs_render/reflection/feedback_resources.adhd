@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/reflection/types.adhd>
 #include <impl/ecs_render/reflection/feedback.adhd>
 
@@ -26,6 +27,7 @@ class RendererReflectionFeedback : NoCopy{
     private mut GraphicsRuntime m_graphics;
     private ReflectionFeedbackControlHandle m_control;
     private Array<ReflectionFeedbackBinding, s_ReflectionFeedbackBankCount> m_banks;
+    private GpuDescriptorTracker m_descriptors;
     private ReflectionFeedbackExtent m_extent;
     private u16 m_deviceGeneration = 0u;
 
@@ -34,7 +36,7 @@ class RendererReflectionFeedback : NoCopy{
     public b8 prepareResources(in u32 width, in u32 height, in ReflectionSettings settings, in b8 enabled);
     public ReflectionFeedbackSnapshot snapshot(in ReflectionSceneContentStamp stamp, in ReflectionSettings settings, in b8 enabled, in u64 graphicsFrameIndex)const;
     private void releaseBuffers();
-    private Expected<ReflectionFeedbackBinding> prepareBank(in u32 byteCount, in Name name);
+    private Expected<ReflectionFeedbackBinding> prepareBank(mut GpuDescriptorTracker descriptors, in u32 byteCount, in Name name);
 }
 
 

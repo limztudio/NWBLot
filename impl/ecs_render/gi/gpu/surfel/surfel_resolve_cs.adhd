@@ -13,7 +13,7 @@
 class SurfelResolvePipeline{
     [numthreads(s_ShaderSurfelResolveGroupSize, s_ShaderSurfelResolveGroupSize, 1)]
     public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in SurfelHeapPushConstants push){
-        const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = g_NwbHeapSurfelConstantBuffers[push.constantsHeapSlot];
+        const NwbSurfelConstants constants = NwbSurfelConstantsBuffer(push);
         const u32 factor = cast<u32>(constants.screenHeightPad.y);
         const u32 screenWidth = cast<u32>(constants.ageRaysTileScreen.w);
         const u32 screenHeight = cast<u32>(constants.screenHeightPad.x);

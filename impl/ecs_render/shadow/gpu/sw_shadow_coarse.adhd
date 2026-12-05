@@ -16,7 +16,7 @@ void NwbSwShadowCoarseTrace<const u32 occluder>(
     in u32 coarseWidth,
     in u32 coarseHeight,
     in u32 instanceCount,
-    in u32 deferredResourcesHeapSlot,
+    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot,
     in u32 materialContextSlotsHeapSlot,
     in u32 coarseStorageSlot
 ){
@@ -26,7 +26,7 @@ void NwbSwShadowCoarseTrace<const u32 occluder>(
     const i32x3u texel = i32x3u(cast<i32>(base.x), cast<i32>(base.y), 0);
 
     const u32 lightCount = Min(NwbSwShadowSceneLightCount(deferredResourcesHeapSlot), s_ShaderMaxSceneLights);
-    const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbSwShadowSceneLights(deferredResourcesHeapSlot);
+    const GpuBuffer<NwbSceneLight> lights = NwbSwShadowSceneLights(deferredResourcesHeapSlot);
     RWTexture2DArray<f32x4> coarse = NwbHeapStorageImage2DArrayFloat4(coarseStorageSlot);
 
     if(NwbSwShadowIsBackground(deferredResourcesHeapSlot, texel)){

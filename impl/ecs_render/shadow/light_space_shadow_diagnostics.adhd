@@ -29,7 +29,7 @@ class LightSpaceShadowLogReporter{
         if(inOutLimitationLogged)
             return;
         for(in CsgShadowReceiverRangeGpu range : receiverRanges){
-            if((range.flags & s_CsgRayReceiverUnsupported) == 0u)
+            if((range.flags & s_ShaderCsgRayReceiverUnsupported) == 0u)
                 continue;
             inOutLimitationLogged = true;
             warning("RendererSystem: unsupported or over-budget CSG cutters retain conservative shadows and suppress GI bounce radiance");

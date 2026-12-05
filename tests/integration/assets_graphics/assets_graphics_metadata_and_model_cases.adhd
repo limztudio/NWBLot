@@ -134,10 +134,10 @@ void VerifyAssetsGraphics_MeshletOct16EncodingRetainsHalfStepAndFoldBoundaries()
         const f32 axisX = boundary.m_axis.x;
         const f32 axisY = boundary.m_axis.y;
         const f32 axisZ = boundary.m_axis.z;
-        const u32 packed = PackMeshletConeOct16(VectorSingle(ObserveValue<f32>(axisX), ObserveValue<f32>(axisY), ObserveValue<f32>(axisZ), 0.0f));
+        const u32 packed = NwbMeshPackConeOct16(VectorSingle(ObserveValue<f32>(axisX), ObserveValue<f32>(axisY), ObserveValue<f32>(axisZ), 0.0f));
         EXPECT_EQ(packed, boundary.m_packed);
     }
-    EXPECT_EQ(PackMeshletConeOct16(VectorSingle(0.0f, 0.0f, 0.0f, 0.0f)), s_MeshletConeAxisFallback);
+    EXPECT_EQ(NwbMeshPackConeOct16(VectorSingle(0.0f, 0.0f, 0.0f, 0.0f)), s_MeshletConeAxisFallback);
 }
 
 void VerifyAssetsGraphics_MeshletPositionAndSkinDeltasRejectU32WraparoundAtEveryWidth(){

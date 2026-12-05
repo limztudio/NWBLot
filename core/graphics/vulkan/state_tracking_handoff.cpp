@@ -81,7 +81,7 @@ void CommandList::setResourceStatesForFramebufferValidated(Framebuffer& framebuf
             }
             auto existing = !m_stateTracker.m_textureStates.empty() ? m_stateTracker.m_textureStates.find(key) : m_stateTracker.m_textureStates.end();
             const ResourceStates::Mask subresourceOldState = existing != m_stateTracker.m_textureStates.end()
-                ? existing.value()
+                ? existing.value().state
                 : ((texture.m_creationDesc.keepInitialState && texture.isRetainedSubresourceStateKnown(arraySlice, mipLevel)) ? texture.m_creationDesc.initialState : ResourceStates::Unknown);
 
             retainResource(&texture);
@@ -91,10 +91,12 @@ void CommandList::setResourceStatesForFramebufferValidated(Framebuffer& framebuf
                 return true;
             }
 
-            if(existing != m_stateTracker.m_textureStates.end())
-                existing.value() = stateBits;
+            if(existing != m_stateTracker.m_textureStates.end()){
+                existing.value().state = stateBits;
+                existing.value().dirtyWrite = false;
+            }
             else{
-                m_stateTracker.m_textureStates.emplace(key, stateBits);
+                m_stateTracker.m_textureStates.emplace(key, StateTracker::TextureSubresourceState{ stateBits, false });
                 if(texture.m_creationDesc.keepInitialState)
                     m_stateTracker.m_hasKeepInitialStateTextures = true;
             }
@@ -511,7 +513,7 @@ b8 CommandList::importResourceStateHandoff(Alloc::ScratchArena& scratchArena, co
 
         retainResource(state.texture);
         const TextureSubresourceStateKey key{ state.texture, state.mipLevel, state.arraySlice };
-        m_stateTracker.m_textureStates.insert_or_assign(key, state.state);
+        m_stateTracker.m_textureStates.insert_or_assign(key, StateTracker::TextureSubresourceState{ state.state, false });
         if(state.texture->m_creationDesc.keepInitialState)
             m_stateTracker.m_hasKeepInitialStateTextures = true;
     }
@@ -582,7 +584,7 @@ void CommandList::exportResourceStateHandoff(CommandListResourceStateHandoff& st
         FOUNDATION_ASSERT(key.texture);
 
         const auto [ownerQueue, releaseDestinationQueue] = getTextureOwnership(key);
-        states.m_textureStates.push_back(CommandListResourceStateHandoff::TextureState{ key.texture, ownerQueue, releaseDestinationQueue, it.value(), key.texture->m_creationDesc.queueSharing, key.mipLevel, key.arraySlice });
+        states.m_textureStates.push_back(CommandListResourceStateHandoff::TextureState{ key.texture, ownerQueue, releaseDestinationQueue, it.value().state, key.texture->m_creationDesc.queueSharing, key.mipLevel, key.arraySlice });
     }
 
     states.m_bufferStates.reserve(m_stateTracker.m_bufferStates.size());

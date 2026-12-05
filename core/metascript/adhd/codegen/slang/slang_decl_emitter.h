@@ -6,6 +6,7 @@
 
 
 #include "slang_stmt_emitter.h"
+#include "../codegen_common.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -53,6 +54,8 @@ private:
     SlangTypeEmitter m_typeEmitter;
     SlangExprEmitter m_exprEmitter;
     SlangStmtEmitter m_stmtEmitter;
+    mutable LineDirectiveTracker m_lineTracker;
+    mutable b8 m_unitUsesBindlessHandles = false;
 };
 
 

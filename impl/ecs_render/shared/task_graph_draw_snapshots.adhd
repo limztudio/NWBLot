@@ -12,8 +12,8 @@
 class TransparentMaterialPassGraphSnapshot{
     public MaterialPassDrawItems regular;
     public MaterialPassDrawItems csg;
-    private Vector<CsgReceiverRangeGpuData> m_receiverRanges;
-    private Vector<CsgCutterGpuData> m_cutters;
+    private Vector<NwbCsgReceiverRange> m_receiverRanges;
+    private Vector<NwbCsgCutter> m_cutters;
     private CsgFrameWorkRegion m_workRegion;
     public usize instanceCount = 0u;
     public usize materialTypedByteCount = 0u;
@@ -73,8 +73,8 @@ class OpaqueMaterialPassGraphSnapshot{
 }
 
 class OpaqueCsgIntervalFrameSnapshot{
-    private Vector<CsgReceiverRangeGpuData> m_receiverRanges;
-    private Vector<CsgCutterGpuData> m_cutters;
+    private Vector<NwbCsgReceiverRange> m_receiverRanges;
+    private Vector<NwbCsgCutter> m_cutters;
     private CsgFrameWorkRegion m_workRegion;
     public usize instanceCount = 0u;
     public usize materialTypedByteCount = 0u;

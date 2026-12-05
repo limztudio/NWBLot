@@ -33,19 +33,12 @@ type CommandQueueEnum = CommandQueue;
 type TransparentShadowSamplingEnum = TransparentShadowSampling;
 type ShadowReceiverResolutionEnum = ShadowReceiverResolution;
 type SurfelGiResolveResolutionEnum = SurfelGiResolveResolution;
-type ShadowSceneLightSpan = Span<SceneLightGpuData>;
-const usize s_ShadowInstanceGpuDataBytes = size_of<InstanceGpuData>();
+type ShadowSceneLightSpan = Span<NwbSceneLight>;
+const usize s_ShadowInstanceGpuDataBytes = size_of<NwbMeshInstanceData>();
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-class SoftShadowDispatchContext{
-    public HeapStorage arena = HeapStorage(s_EcsCaseTestsSoftShadowResolveDispatchBuilder);
-    public TestValueSlot<RendererRayTracingState> stateStorage;
-    public mut RendererRayTracingState state;
-    public SoftShadowDispatchContext(){ this.state = this.stateStorage.constructIn(this.arena); }
-}
 
 class TaskTimingFeedbackContext{
     public HeapStorage testArena;
@@ -234,7 +227,7 @@ void VerifyShadowMaterialContext_TypedByteCountPreservesAlignmentAndWrapping(){
 void CaptureShadowMaterialContextBytes(
     in ShadowMaterialContextPolicy policy,
     in Span<NwbRtInstanceMaterial> materials,
-    in Span<InstanceGpuData> instances,
+    in Span<NwbMeshInstanceData> instances,
     in Span<u8> typed,
     mut Vector<u8> materialBytes,
     mut Vector<u8> instanceBytes,
@@ -283,7 +276,7 @@ void VerifyShadowMaterialContext_RetainedPayloadUsesActualInstanceStrideAndRejec
     {
         const ShadowMaterialContextPolicy policy = ShadowMaterialContextPolicy();
         const Array<NwbRtInstanceMaterial, 2> materials = Array<NwbRtInstanceMaterial, 2>();
-        const Array<InstanceGpuData, 2> instances = Array<InstanceGpuData, 2>();
+        const Array<NwbMeshInstanceData, 2> instances = Array<NwbMeshInstanceData, 2>();
         Array<u8, 4> typed = Array<u8, 4>();
         typed[0u] = 1u;
         typed[1u] = 2u;
@@ -580,11 +573,11 @@ void VerifyShadowVisibilityMergeValidator_CombinedTemporalRejectsEveryRemainingP
 
 void VerifySoftShadowResolveDispatchBuilder_AlternatingHistoryUsesTheNewMomentsAndGraphOwnedBoundaries(){
     DeferredFrameTargets targets = DeferredFrameTargets();
-    targets.bindless.shadowHistB = GpuDescriptorHandle(31u);
-    targets.bindless.shadowMomentsB = GpuDescriptorHandle(32u);
-    targets.bindless.shadowSoftHalfA = GpuDescriptorHandle(33u);
-    targets.bindless.transparentHistA = GpuDescriptorHandle(41u);
-    targets.bindless.transparentMomentsA = GpuDescriptorHandle(42u);
+    targets.bindless.shadowHistB = GpuTexture2DArray<f32x4>(31u);
+    targets.bindless.shadowMomentsB = GpuTexture2DArray<f32x4>(32u);
+    targets.bindless.shadowSoftHalfA = GpuTexture2DArray<f32x4>(33u);
+    targets.bindless.transparentHistA = GpuTexture2DArray<f32x4>(41u);
+    targets.bindless.transparentMomentsA = GpuTexture2DArray<f32x4>(42u);
     OpaqueSoftShadowResolveOptions opaque = OpaqueSoftShadowResolveOptions();
     opaque.frontIsA = true;
     opaque.temporalActive = true;
@@ -597,14 +590,13 @@ void VerifySoftShadowResolveDispatchBuilder_AlternatingHistoryUsesTheNewMomentsA
     transparent.dispatchResolve = true;
     transparent.splitResolve = true;
 
-    const SoftShadowDispatchContext context = SoftShadowDispatchContext();
-    const SoftShadowResolveDispatch first = BuildOpaqueSoftShadowDispatch(opaque, context.state, targets);
+    const SoftShadowResolveDispatch first = BuildOpaqueSoftShadowDispatch(opaque, true, targets);
     opaque.temporalActive = false;
     opaque.phase = SoftShadowOpaqueResolvePhase::TemporalAndWavelet;
-    const SoftShadowResolveDispatch noHistory = BuildOpaqueSoftShadowDispatch(opaque, context.state, targets);
-    const SoftShadowResolveDispatch second = BuildTransparentSoftShadowDispatch(transparent, context.state, targets);
+    const SoftShadowResolveDispatch noHistory = BuildOpaqueSoftShadowDispatch(opaque, true, targets);
+    const SoftShadowResolveDispatch second = BuildTransparentSoftShadowDispatch(transparent, true, targets);
     transparent.dispatchTemporalMerge = true;
-    const SoftShadowResolveDispatch ownMerge = BuildTransparentSoftShadowDispatch(transparent, context.state, targets);
+    const SoftShadowResolveDispatch ownMerge = BuildTransparentSoftShadowDispatch(transparent, true, targets);
 
     EXPECT_EQ(first.firstWaveletResources.inputColor, 31u);
     EXPECT_EQ(first.firstWaveletResources.moments, 32u);
@@ -650,7 +642,7 @@ void VerifySoftShadowWavelet_EveryUnpreparedRouteRetainsSeparateWavelets(){
 void VerifySoftwareTransparentSampling_OnlyAcceptedCompleteStaticScenePermitsLocalBudgetSelection(){
     SoftwareTransparentSamplingHistory history = SoftwareTransparentSamplingHistory();
     const RayTracingSceneContentStamp scene = MakeRtSceneStamp(10u, 20u, true);
-    Array<SceneLightGpuData, 1> lights = Array<SceneLightGpuData, 1>();
+    Array<NwbSceneLight, 1> lights = Array<NwbSceneLight, 1>();
     history.prepareScene(scene);
     history.prepareLighting(lights);
     EXPECT_FALSE(history.usable());
@@ -666,7 +658,7 @@ void VerifySoftwareTransparentSampling_OnlyAcceptedCompleteStaticScenePermitsLoc
 
 void VerifySoftwareTransparentSampling_MovingCasterWithStationaryReceiverCannotReuseTheReducedBudget(){
     SoftwareTransparentSamplingHistory history = SoftwareTransparentSamplingHistory();
-    Array<SceneLightGpuData, 1> lights = Array<SceneLightGpuData, 1>();
+    Array<NwbSceneLight, 1> lights = Array<NwbSceneLight, 1>();
     history.prepareScene(MakeRtSceneStamp(10u, 20u, true));
     history.prepareLighting(lights);
     history.accept();
@@ -684,7 +676,7 @@ void VerifySoftwareTransparentSampling_MovingCasterWithStationaryReceiverCannotR
     EXPECT_FALSE(history.usable());
 }
 
-void PerturbSceneLightField(mut SceneLightGpuData light, in u32 fieldIndex){
+void PerturbSceneLightField(mut NwbSceneLight light, in u32 fieldIndex){
     switch(fieldIndex){
     case 0u:
         light.position.x += 0.125f;
@@ -706,14 +698,14 @@ void PerturbSceneLightField(mut SceneLightGpuData light, in u32 fieldIndex){
 
 void VerifySoftwareTransparentSampling_EveryLightInputAndSlotOrderInvalidatesTrust(){
     const RayTracingSceneContentStamp scene = MakeRtSceneStamp(10u, 20u, true);
-    Array<SceneLightGpuData, 2> original = Array<SceneLightGpuData, 2>();
+    Array<NwbSceneLight, 2> original = Array<NwbSceneLight, 2>();
     original[1u].direction.x = 0.25f;
     for(u32 fieldIndex = 0u; fieldIndex < 5u; ++fieldIndex){
         SoftwareTransparentSamplingHistory history = SoftwareTransparentSamplingHistory();
         history.prepareScene(scene);
         history.prepareLighting(ShadowSceneLightSpan(original.data(), 2u));
         history.accept();
-        Array<SceneLightGpuData, 2> changed = original;
+        Array<NwbSceneLight, 2> changed = original;
         PerturbSceneLightField(changed[0u], fieldIndex);
         history.prepareLighting(ShadowSceneLightSpan(changed.data(), 2u));
         EXPECT_FALSE(history.usable());
@@ -722,7 +714,7 @@ void VerifySoftwareTransparentSampling_EveryLightInputAndSlotOrderInvalidatesTru
     history.prepareScene(scene);
     history.prepareLighting(ShadowSceneLightSpan(original.data(), 2u));
     history.accept();
-    Array<SceneLightGpuData, 2> reversed = Array<SceneLightGpuData, 2>();
+    Array<NwbSceneLight, 2> reversed = Array<NwbSceneLight, 2>();
     reversed[0u] = original[1u];
     reversed[1u] = original[0u];
     history.prepareLighting(ShadowSceneLightSpan(reversed.data(), 2u));

@@ -6,6 +6,7 @@ const u32 s_ShaderRtOpticalBoundaryUnspecified = 0u;
 const u32 s_ShaderRtOpticalBoundaryClosedNested = 1u;
 const u32 s_ShaderRtOpticalBoundaryClosedPriority = 2u;
 
+const u32 s_ShaderRtOpticalBaseInstanceMask = 0x1u;
 const u32 s_ShaderRtOpticalTransparentInstanceMask = 0x2u;
 
 const u32 s_ShaderRtOpticalSceneHeaderBytes = 32u;
@@ -21,6 +22,18 @@ const u32 s_ShaderRtOpticalInstanceBoundaryOffset = 8u;
 const u32 s_ShaderRtOpticalInstanceFlagsOffset = 12u;
 const u32 s_ShaderRtOpticalInstanceFlagTransparent = 1u;
 const u32 s_ShaderRtOpticalInstanceFlagBoundsValid = 2u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(4)]
+class NwbOpticalInstance{
+    public u32 entityId = 0u;
+    public i32 priority = 0;
+    public u32 mode = s_ShaderRtOpticalBoundaryUnspecified;
+    public u32 flags = 0u;
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

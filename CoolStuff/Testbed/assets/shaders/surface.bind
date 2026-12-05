@@ -4,14 +4,14 @@
 
 [material_constant]
 struct NwbSurfaceMaterial{
-    [default("half4(1.0h, 1.0h, 1.0h, 1.0h)")]
-    half4 base_color;
+    [default("f16x4(1.0h, 1.0h, 1.0h, 1.0h)")]
+    f16x4 base_color;
 };
 
 [material_mutable]
 struct NwbRuntimeMaterial{
-    [default("half4(1.0h, 1.0h, 1.0h, 1.0h)")]
-    half4 color_tint;
+    [default("f16x4(1.0h, 1.0h, 1.0h, 1.0h)")]
+    f16x4 color_tint;
 };
 
 NwbSurfaceMaterial surface;

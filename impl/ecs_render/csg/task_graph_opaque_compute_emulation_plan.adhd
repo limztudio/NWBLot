@@ -18,8 +18,8 @@ class OpaqueCsgReceiverComputeEmulationGraphPlan{
     public Vector<GeneratedGeometryOutputLayout> outputLayouts;
     public Vector<BufferHandle> regularOutputBuffers;
     public Vector<GeneratedGeometryOutputLayout> regularOutputLayouts;
-    public Vector<CsgReceiverRangeGpuData> receiverRanges;
-    public Vector<CsgCutterGpuData> cutters;
+    public Vector<NwbCsgReceiverRange> receiverRanges;
+    public Vector<NwbCsgCutter> cutters;
     public CsgFrameWorkRegion workRegion;
     public b8 captured = false;
 
@@ -140,8 +140,8 @@ class OpaqueCsgReceiverComputeEmulationGraphPlan{
 
 class OpaqueCsgIntervalSampleComputeEmulationGraphPlan{
     public OpaqueRegularComputeEmulationGraphPlan geometry;
-    public Vector<CsgReceiverRangeGpuData> receiverRanges;
-    public Vector<CsgCutterGpuData> cutters;
+    public Vector<NwbCsgReceiverRange> receiverRanges;
+    public Vector<NwbCsgCutter> cutters;
     public CsgFrameWorkRegion workRegion;
 
     public void reset(){

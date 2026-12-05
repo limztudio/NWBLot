@@ -65,7 +65,7 @@ b8 PreparedSceneSwBvhTraversal::matchesWorld(in World world)const{
         && world.componentMutationVersion<MaterialInstanceComponent>() == this.m_preparedSceneSwBvhMaterialMutationVersion;
 }
 
-b8 PreparedSceneBvhUpload::capture(in RendererRayTracingState state, in b8 staticScene, in u64 staticSceneHash, in Span<NwbBvhNodeGpu> nodes, in Span<SceneSwBvhInstanceGpu> instances){
+b8 PreparedSceneBvhUpload::capture(in RendererRayTracingState state, in b8 staticScene, in u64 staticSceneHash, in Span<NwbBvhNode> nodes, in Span<NwbSwBvhInstance> instances){
     this.clear();
     const usize nodeCount = nodes.size();
     const usize instanceCount = instances.size();
@@ -74,14 +74,14 @@ b8 PreparedSceneBvhUpload::capture(in RendererRayTracingState state, in b8 stati
         return false;
 
     SceneBvhUploadPolicy().captureBytes(nodes, instances, this.m_nodeBytes, this.m_instanceBytes);
-    this.m_nodeBuffer = state.sceneBvh.m_sceneBvhNodeBuffer;
-    this.m_instanceBuffer = state.sceneBvh.m_sceneInstanceBuffer;
-    this.m_nodeHeapHandle = state.sceneBvh.m_sceneBvhNodeHeapHandle;
-    this.m_instanceHeapHandle = state.sceneBvh.m_sceneInstanceHeapHandle;
+    this.m_nodeBuffer = state.sceneBvh.m_sceneBvhNodes.owned.buffer;
+    this.m_instanceBuffer = state.sceneBvh.m_sceneInstances.owned.buffer;
+    this.m_nodeHeapHandle = state.sceneBvh.m_sceneBvhNodes.owned.descriptor.descriptor;
+    this.m_instanceHeapHandle = state.sceneBvh.m_sceneInstances.owned.srv.descriptor;
     this.m_nodeCount = nodeCount;
     this.m_instanceCount = instanceCount;
-    this.m_nodeCapacity = state.sceneBvh.m_sceneBvhNodeCapacity;
-    this.m_instanceCapacity = state.sceneBvh.m_sceneInstanceCapacity;
+    this.m_nodeCapacity = cast<usize>(state.sceneBvh.m_sceneBvhNodes.capacity);
+    this.m_instanceCapacity = cast<usize>(state.sceneBvh.m_sceneInstances.capacity);
     this.m_staticSceneHash = staticSceneHash;
     this.m_static = staticScene;
     this.m_ready = true;
@@ -99,14 +99,14 @@ b8 PreparedSceneBvhUpload::captureCacheReuse(in RendererRayTracingState state, i
     if(!state.sceneBvh.m_sceneSwBvhStaticSceneHashValid || state.sceneBvh.m_sceneSwBvhStaticSceneHash != staticSceneHash || state.sceneBvh.m_sceneBvhInstanceCount != instanceCount || !validStorage)
         return false;
 
-    this.m_nodeBuffer = state.sceneBvh.m_sceneBvhNodeBuffer;
-    this.m_instanceBuffer = state.sceneBvh.m_sceneInstanceBuffer;
-    this.m_nodeHeapHandle = state.sceneBvh.m_sceneBvhNodeHeapHandle;
-    this.m_instanceHeapHandle = state.sceneBvh.m_sceneInstanceHeapHandle;
+    this.m_nodeBuffer = state.sceneBvh.m_sceneBvhNodes.owned.buffer;
+    this.m_instanceBuffer = state.sceneBvh.m_sceneInstances.owned.buffer;
+    this.m_nodeHeapHandle = state.sceneBvh.m_sceneBvhNodes.owned.descriptor.descriptor;
+    this.m_instanceHeapHandle = state.sceneBvh.m_sceneInstances.owned.srv.descriptor;
     this.m_nodeCount = requiredNodeCount;
     this.m_instanceCount = instanceCount;
-    this.m_nodeCapacity = state.sceneBvh.m_sceneBvhNodeCapacity;
-    this.m_instanceCapacity = state.sceneBvh.m_sceneInstanceCapacity;
+    this.m_nodeCapacity = cast<usize>(state.sceneBvh.m_sceneBvhNodes.capacity);
+    this.m_instanceCapacity = cast<usize>(state.sceneBvh.m_sceneInstances.capacity);
     this.m_staticSceneHash = staticSceneHash;
     this.m_static = true;
     this.m_ready = true;
@@ -119,12 +119,12 @@ b8 PreparedSceneBvhUpload::publishAcceptedUpload(mut RendererRayTracingState sta
 }
 
 b8 PreparedSceneBvhUpload::storageMatches(in RendererRayTracingState state)const{
-    return state.sceneBvh.m_sceneBvhNodeBuffer == this.m_nodeBuffer
-        && state.sceneBvh.m_sceneInstanceBuffer == this.m_instanceBuffer
-        && state.sceneBvh.m_sceneBvhNodeCapacity == this.m_nodeCapacity
-        && state.sceneBvh.m_sceneInstanceCapacity == this.m_instanceCapacity
-        && state.sceneBvh.m_sceneBvhNodeHeapHandle == this.m_nodeHeapHandle
-        && state.sceneBvh.m_sceneInstanceHeapHandle == this.m_instanceHeapHandle;
+    return state.sceneBvh.m_sceneBvhNodes.owned.buffer == this.m_nodeBuffer
+        && state.sceneBvh.m_sceneInstances.owned.buffer == this.m_instanceBuffer
+        && cast<usize>(state.sceneBvh.m_sceneBvhNodes.capacity) == this.m_nodeCapacity
+        && cast<usize>(state.sceneBvh.m_sceneInstances.capacity) == this.m_instanceCapacity
+        && state.sceneBvh.m_sceneBvhNodes.owned.descriptor.descriptor == this.m_nodeHeapHandle
+        && state.sceneBvh.m_sceneInstances.owned.srv.descriptor == this.m_instanceHeapHandle;
 }
 
 b8 PreparedSceneBvhUpload::snapshotAccepted(in RendererRayTracingState state)const{
@@ -156,8 +156,8 @@ Expected<PreparedSceneBvhUploads> PreparedSceneBvhUpload::retainUploads(in Rende
     if(!this.m_uploadRequired)
         return result;
 
-    const Expected<GpuUploadBlobId> nodeResult = graph.copyUploadBytes<NwbBvhNodeGpu>(Span<u8>(this.m_nodeBytes));
-    const Expected<GpuUploadBlobId> instanceResult = graph.copyUploadBytes<SceneSwBvhInstanceGpu>(Span<u8>(this.m_instanceBytes));
+    const Expected<GpuUploadBlobId> nodeResult = graph.copyUploadBytes<NwbBvhNode>(Span<u8>(this.m_nodeBytes));
+    const Expected<GpuUploadBlobId> instanceResult = graph.copyUploadBytes<NwbSwBvhInstance>(Span<u8>(this.m_instanceBytes));
     if(!(nodeResult.has_value() && instanceResult.has_value()))
         return MakeUnexpected(Failure());
     result.node = nodeResult.value();
@@ -226,10 +226,10 @@ b8 RendererRayTracingSystem::recordPreparedSceneSwBvhTraversal(){
         || !sceneSnapshotValid
         || !materialSnapshotValid
         || !this.preparedTraversalStorageMatchesCurrent()
-        || !IsDescriptorClass(state.sceneBvh.m_sceneBvhNodeHeapHandle, GpuDescriptorClass::StorageBuffer)
-        || !IsDescriptorClass(state.sceneBvh.m_sceneInstanceHeapHandle, GpuDescriptorClass::StorageBuffer)
-        || !IsDescriptorClass(state.shadow.m_shadowInstanceMaterialHeapHandle, GpuDescriptorClass::StorageBuffer)
-        || !IsDescriptorClass(state.shadow.m_shadowInstanceHeapHandle, GpuDescriptorClass::StorageBuffer)
+        || !IsDescriptorClass(state.sceneBvh.m_sceneBvhNodes.owned.descriptor.descriptor, GpuDescriptorClass::StorageBuffer)
+        || !IsDescriptorClass(state.sceneBvh.m_sceneInstances.owned.srv.descriptor, GpuDescriptorClass::StorageBuffer)
+        || !IsDescriptorClass(state.shadow.m_shadowInstanceMaterials.owned.descriptor.descriptor, GpuDescriptorClass::StorageBuffer)
+        || !IsDescriptorClass(state.shadow.m_shadowInstances.owned.srv.descriptor, GpuDescriptorClass::StorageBuffer)
         || !IsDescriptorClass(state.shadow.m_shadowMaterialTypedHeapHandle, GpuDescriptorClass::StorageBuffer)
     ){
         warning("RendererSystem: frozen software scene traversal no longer matches preflight storage");

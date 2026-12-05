@@ -213,12 +213,6 @@ GpuPhysicalQueueTopology MakeTopologyPrefix(in Span<GpuPhysicalQueueInfo> queues
     return topology;
 }
 
-GpuPhysicalQueueTopology MakeNullTopology(in usize count){
-    GpuPhysicalQueueTopology topology;
-    topology.queueCount = count;
-    return topology;
-}
-
 b8 HasTopologyQueuesPtr(in GpuPhysicalQueueTopology topology){ return HasSpanStorage<GpuPhysicalQueueInfo>(topology.queueSpan()); }
 
 Span<GpuPhysicalQueueInfo> TopologyQueues(in GpuPhysicalQueueTopology topology){ return topology.queueSpan(); }
@@ -245,27 +239,17 @@ b8 HasPacketDependenciesPtr(in GpuCompiledPacketView view){ return view.hasDepen
 
 Span<GpuPacketDependency> PacketDependencies(in GpuCompiledPacketView view){ return view.dependenciesSpan(); }
 
-b8 HasPacketExternalDependenciesPtr(in GpuCompiledPacketView view){ return view.hasExternalDependencies(); }
-
 Span<GpuExternalCompletionId> PacketExternalDependencies(in GpuCompiledPacketView view){ return view.externalDependenciesSpan(); }
 
 b8 HasExportSourcesPtr(in GpuCompiledExternalResourceExportView view){ return view.hasSources(); }
 
 Span<GpuCompiledExternalResourceExportSource> ExportSources(in GpuCompiledExternalResourceExportView view){ return view.sourcesSpan(); }
 
-b8 HasTaskDependenciesPtr(in GpuTaskGraphTaskView view){ return view.hasDependencies(); }
-
 Span<GpuTaskId> TaskDependenciesSpan(in GpuTaskGraphTaskView view){ return view.dependenciesSpan(); }
-
-b8 HasTaskExternalDependenciesPtr(in GpuTaskGraphTaskView view){ return view.hasExternalDependencies(); }
 
 Span<GpuExternalCompletionId> TaskExternalDependenciesSpan(in GpuTaskGraphTaskView view){ return view.externalDependenciesSpan(); }
 
-b8 HasTaskExternalStateSourcesPtr(in GpuTaskGraphTaskView view){ return view.hasExternalStateSources(); }
-
 Span<GpuTaskExternalStateSource> TaskExternalStateSourcesSpan(in GpuTaskGraphTaskView view){ return view.externalStateSourcesSpan(); }
-
-b8 HasTaskResourceUsesPtr(in GpuTaskGraphTaskView view){ return view.hasResourceUses(); }
 
 Span<GpuTaskResourceUse> TaskResourceUsesSpan(in GpuTaskGraphTaskView view){ return view.resourceUsesSpan(); }
 
@@ -273,11 +257,7 @@ b8 HasTaskResourceVersionUsesPtr(in GpuTaskGraphTaskView view){ return view.hasR
 
 Span<GpuTaskResourceVersionUse> TaskResourceVersionUsesSpan(in GpuTaskGraphTaskView view){ return view.resourceVersionUsesSpan(); }
 
-b8 HasResourceInitialOwnerHandoffSourcesPtr(in GpuTaskGraphResourceView view){ return view.hasInitialOwnerHandoffSources(); }
-
 Span<GpuTaskGraphInitialOwnerHandoffSourceView> ResourceInitialOwnerHandoffSourcesSpan(in GpuTaskGraphResourceView view){ return view.initialOwnerHandoffSourcesSpan(); }
-
-b8 HasResourceSetMembersPtr(in GpuTaskGraphResourceSetView view){ return view.hasMembers(); }
 
 Span<GpuGraphResourceId> ResourceSetMembersSpan(in GpuTaskGraphResourceSetView view){ return view.membersSpan(); }
 
@@ -287,11 +267,7 @@ b8 HasTaskPlan(in GpuCompiledTaskView view){ return view.taskPlan().has_value();
 
 Optional<GpuSubmissionPacket> PacketPlan(in GpuCompiledPacketView view){ return view.packetPlan(); }
 
-b8 HasPacketPlan(in GpuCompiledPacketView view){ return view.packetPlan().has_value(); }
-
 Optional<GpuCompiledExternalResourceExport> ExportPlan(in GpuCompiledExternalResourceExportView view){ return view.exportPlan(); }
-
-b8 HasExportPlan(in GpuCompiledExternalResourceExportView view){ return view.exportPlan().has_value(); }
 
 b8 HasQueueAssignment(in GpuTaskGraphQueueAssignments assignments, in GpuTaskId task){ return assignments.findAssignment(task).has_value(); }
 
@@ -308,15 +284,11 @@ Optional<GpuCompiledOwnershipTransfer> LogicalOwnershipTransferAtValue(in GpuCom
     return Optional<GpuCompiledOwnershipTransfer>();
 }
 
-Optional<GpuCompiledPresentEndpoint> CompiledPresentEndpointValue(in GpuCompiledGraphReadView view){ return view.findPresentEndpoint(); }
-
 Optional<GpuPhysicalQueueInfo> QueueInfoForTaskValue(in GpuCompiledGraphReadView view, in GpuTaskId task){ return view.findQueueInfoForTask(task); }
 
 Optional<GpuPhysicalQueueInfo> QueueInfoValue(in GpuCompiledGraphReadView view, in GpuPhysicalQueueId queue){ return view.findQueueInfo(queue); }
 
 Optional<QueueSubmissionToken> ExternalCompletionTokenValue(in GpuTaskGraphDeclarationReadView view, in GpuExternalCompletionId completion){ return view.findCompletionToken(completion); }
-
-Optional<GpuPresentEndpoint> DeclaredPresentEndpointValue(in GpuTaskGraphDeclarationReadView view){ return view.findPresentEndpoint(); }
 
 GpuTaskGraphTelemetryOptions MakeTelemetryOptions(in borrow GpuTaskGraphQueueAssignments assignments){
     GpuTaskGraphTelemetryOptions options;

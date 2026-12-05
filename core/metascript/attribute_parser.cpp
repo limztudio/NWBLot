@@ -61,6 +61,7 @@ b8 AttributeParser::parseAttributeItem(MVector<ParsedAttribute>& outAttributes){
     attr.name = m_cursor.current().text;
     attr.line = m_cursor.current().line;
     attr.column = m_cursor.current().column;
+    attr.fileIndex = m_cursor.current().fileIndex;
     m_cursor.advance();
 
     if(attr.name != "shader_define"){

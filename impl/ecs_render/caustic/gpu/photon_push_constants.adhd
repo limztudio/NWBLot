@@ -2,6 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/ecs_render/deferred/gpu/bindless_resource_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 const u32 s_CausticTemporalDisabledPhaseCount = 1u;
 const u32 s_CausticTemporalPhaseCount = 2u;
 const u32 s_CausticSceneBoundsInvalid = 0u;
@@ -25,7 +31,7 @@ class CausticPhotonPushConstants{
     public u32 worldPositionSlot = 0u;
     public u32 emissionTargetSlot = 0u;
     public u32 viewSlot = 0u;
-    public u32 deferredResourcesHeapSlot = 0u;
+    public GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot;
     public u32 materialContextSlotsHeapSlot = 0u;
     public u32 accumulatorStorageSlot = 0u;
     public u32 temporalPhaseCount = s_CausticTemporalDisabledPhaseCount;

@@ -2,22 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 #include "instance_material.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<StructuredBuffer<NwbRtInstanceMaterial, Std430DataLayout>> g_NwbHeapRtInstanceMaterialBuffers;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-StructuredBuffer<NwbRtInstanceMaterial, Std430DataLayout> NwbHeapRtInstanceMaterials(in u32 slot){
-    return g_NwbHeapRtInstanceMaterialBuffers[slot];
+GpuBuffer<NwbRtInstanceMaterial> NwbHeapRtInstanceMaterials(in u32 slot){
+    return GpuBuffer<NwbRtInstanceMaterial>(slot);
 }
 
 

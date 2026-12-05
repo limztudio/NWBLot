@@ -120,7 +120,6 @@ struct RayTracingCapabilityInputs{
 
     b8 opacityMicromapExtensionEnabled = false;
     b8 opacityMicromapFeatureEnabled = false;
-    b8 synchronization2ExtensionEnabled = false;
     b8 createMicromapEntryPointAvailable = false;
     b8 destroyMicromapEntryPointAvailable = false;
     b8 getMicromapBuildSizesEntryPointAvailable = false;
@@ -154,7 +153,6 @@ struct RayTracingCapabilityInputs{
     return
         inputs.opacityMicromapExtensionEnabled
         && inputs.opacityMicromapFeatureEnabled
-        && inputs.synchronization2ExtensionEnabled
         && inputs.createMicromapEntryPointAvailable
         && inputs.destroyMicromapEntryPointAvailable
         && inputs.getMicromapBuildSizesEntryPointAvailable

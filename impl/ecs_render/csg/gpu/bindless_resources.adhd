@@ -9,32 +9,23 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> NwbCsgBindlessResources(in u32 csgContextHeapSlot){
-    return NwbHeapDeferredBindlessResources(NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).deferredBindlessResources);
+DeferredBindlessResourceSlots NwbCsgBindlessResources(in u32 csgContextHeapSlot){
+    return NwbLoadDeferredBindlessResources(NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).deferredBindlessResources);
 }
 
 u32 NwbCsgReceiverEventLayerCount(in u32 csgContextHeapSlot){
-    u32 width = 1u;
-    u32 height = 1u;
-    u32 layerCount = 1u;
-    NwbHeapStorageImage2DArrayUint4(NwbCsgBindlessResources(csgContextHeapSlot).csgPeelSlots.w).GetDimensions(width, height, layerCount);
-    return Min(layerCount, s_ShaderCsgReceiverEventLayerCount);
+    const u32x3u dims = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventData.getDimensions();
+    return Min(dims.z, s_ShaderCsgReceiverEventLayerCount);
 }
 
 u32 NwbCsgReceiverSpanLayerCount(in u32 csgContextHeapSlot){
-    u32 width = 1u;
-    u32 height = 1u;
-    u32 layerCount = 1u;
-    NwbHeapStorageImage2DArrayUint4(NwbCsgBindlessResources(csgContextHeapSlot).csgSpanSlots.y).GetDimensions(width, height, layerCount);
-    return Min(layerCount, s_ShaderCsgReceiverSpanLayerCount);
+    const u32x3u dims = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverSpanData.getDimensions();
+    return Min(dims.z, s_ShaderCsgReceiverSpanLayerCount);
 }
 
 u32 NwbCsgRemovedIntervalLayerCount(in u32 csgContextHeapSlot){
-    u32 width = 1u;
-    u32 height = 1u;
-    u32 layerCount = 1u;
-    NwbHeapStorageImage2DArrayFloat4(NwbCsgBindlessResources(csgContextHeapSlot).csgSpanSlots.w).GetDimensions(width, height, layerCount);
-    return Min(layerCount, s_ShaderCsgRemovedIntervalLayerCount);
+    const u32x3u dims = NwbCsgBindlessResources(csgContextHeapSlot).csgRemovedIntervalDepth.getDimensions();
+    return Min(dims.z, s_ShaderCsgRemovedIntervalLayerCount);
 }
 
 

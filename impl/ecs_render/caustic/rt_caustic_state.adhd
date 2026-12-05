@@ -11,7 +11,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(s_CausticAccumulatorChannelCount == s_ShaderCausticAccumulatorChannelCount, "s_CausticAccumulatorChannelCount must match NWB_CAUSTIC_ACCUMULATOR_CHANNEL_COUNT");
 static_assert(size_of<CausticEmissionTarget>() == size_of<f32x4>() * 2u, "CausticEmissionTarget must stay a tight 32-byte std430 record");
 static_assert(size_of<CausticPhotonPushConstants>() == size_of<u32>() * 25u, "CausticPhotonPushConstants must match the shader push-constant layout");
 static_assert(size_of<CausticResolvePushConstants>() == s_CausticResolvePushConstantsByteSize, "CausticResolvePushConstants must match the shader push-constant layout");

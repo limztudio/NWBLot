@@ -19,15 +19,6 @@ NWB_METASCRIPT_BEGIN
 
 namespace __hidden_metascript_macro_expander{
 
-inline constexpr Array<u8, 256u> s_AsciiIdentCharTable = []()consteval noexcept{
-    Array<u8, 256u> table{};
-    for(usize i = 0u; i < 256u; ++i){
-        const char ch = static_cast<char>(i);
-        table[i] = IsAsciiIdentifierChar(ch) ? 1u : 0u;
-    }
-    return table;
-}();
-
 inline void RecordPreprocessorTerminatorOutcome(const MStringView text, const usize stepStart, PreprocessorMacroExpander::LineScanOutcome& outOutcome)noexcept{
     if(text[stepStart] == '"' && stepStart > 0u){
         MStringView delim;
@@ -133,7 +124,7 @@ b8 PreprocessorMacroExpander::expandToView(const MStringView lineText, const u32
             if(IsAsciiIdentifierStart(ch)){
                 const usize idStart = i;
                 ++i;
-                while(i < currentView.size() && __hidden_metascript_macro_expander::s_AsciiIdentCharTable[static_cast<u8>(currentView[i])] != 0u)
+                while(i < currentView.size() && s_AsciiIdentCharTable[static_cast<u8>(currentView[i])] != 0u)
                     ++i;
                 const usize idLen = i - idStart;
                 const MStringView ident(currentView.data() + idStart, idLen);

@@ -107,7 +107,7 @@ void CommandList::copyTexture(Texture& dest, const TextureSlice& destSlice, Stag
         return;
 
     endActiveRenderPass();
-    setTextureState(&dest, TextureSubresourceSet(region->imageSubresource.mipLevel, 1u, region->imageSubresource.baseArrayLayer, 1u), ResourceStates::CopyDest);
+    setCopyDestTextureState(dest, TextureSubresourceSet(region->imageSubresource.mipLevel, 1u, region->imageSubresource.baseArrayLayer, 1u));
     if(m_commandRecordingFailed)
         return;
 

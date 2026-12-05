@@ -16,8 +16,8 @@ class SceneShadingSetupGraphTask{
     private mut RendererDeferredSystem m_deferredSystem;
     private in GraphicsPrefixTimingTicket m_timingTicket;
     private mut b8 m_ready;
-    private Array<SceneLightGpuData, s_SceneMaxLights> m_lightData;
-    private SceneShadingGpuData m_sceneShadingState;
+    private Array<NwbSceneLight, s_ShaderMaxSceneLights> m_lightData;
+    private NwbSceneShadingBuffer m_sceneShadingState;
     private u32 m_lightCount;
     private b8 m_lightUploadRequired;
     private b8 m_sceneShadingUploadRequired;
@@ -40,7 +40,7 @@ class SceneShadingSetupGraphTask{
         return true;
     }
     public void accepted(in QueueSubmissionToken token){
-        const Span<SceneLightGpuData> lights = this.m_lightData;
+        const Span<NwbSceneLight> lights = this.m_lightData;
         this.m_deferredSystem.confirmSceneShadingBufferUploads(lights.subspan(0u, this.m_lightCount), this.m_lightUploadRequired, this.m_sceneShadingState, this.m_sceneShadingUploadRequired);
     }
     public void discarded(){ this.m_ready = false; }

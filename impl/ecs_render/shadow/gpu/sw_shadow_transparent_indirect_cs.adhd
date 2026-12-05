@@ -13,11 +13,11 @@
 
 
 void NwbSwShadowIndirectTrace(in SwShadowHeapPushConstants push, in u32 linearId){
-    RWStructuredBuffer<u32, Std430DataLayout> edgeCounter = NwbHeapShadowWritableUintBuffer(push.edgeCounterStorageSlot);
+    const GpuBuffer<u32> edgeCounter = NwbHeapShadowWritableUintBuffer(push.edgeCounterStorageSlot);
     if(linearId >= edgeCounter[s_ShaderSwShadowEdgeCounterTrace])
         return;
 
-    const RWStructuredBuffer<u32, Std430DataLayout> edgeList = NwbHeapShadowWritableUintBuffer(push.edgeListStorageSlot);
+    const GpuBuffer<u32> edgeList = NwbHeapShadowWritableUintBuffer(push.edgeListStorageSlot);
     const u32 base = linearId * s_ShaderSwShadowEdgeRecordWords;
     const u32x2u pixel = NwbSwShadowUnpackPixel(edgeList[base]);
     const u32 lightIndex = edgeList[base + 1u];

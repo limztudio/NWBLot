@@ -159,7 +159,20 @@ VKAPI_ATTR VkBool32 VKAPI_CALL VulkanDebugCallback(VkDebugUtilsMessageSeverityFl
     const i32 messageId = callbackData ? callbackData->messageIdNumber : 0;
     const AStringView messageIdName = callbackData && callbackData->pMessageIdName ? callbackData->pMessageIdName : "";
     const AStringView message = callbackData && callbackData->pMessage ? callbackData->pMessage : "";
-    NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan debug: [severity={} types=0x{:x} id={} name='{}'] {}"), ConvertString(DebugUtilsSeverityToString(severity)), static_cast<u32>(types), messageId, ConvertString(messageIdName), ConvertString(message));
+    if(severity == VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT){
+        if(messageIdName == "DEBUG-PRINTF" || messageIdName == "UNASSIGNED-DEBUG-PRINTF")
+            NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan GPU printf: {}"), ConvertString(message));
+        return VK_FALSE;
+    }
+    if((severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan debug: [severity={} types=0x{:x} id={} name='{}'] {}"), ConvertString(DebugUtilsSeverityToString(severity)), static_cast<u32>(types), messageId, ConvertString(messageIdName), ConvertString(message));
+        return VK_FALSE;
+    }
+    if((severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) != 0){
+        NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan debug: [severity={} types=0x{:x} id={} name='{}'] {}"), ConvertString(DebugUtilsSeverityToString(severity)), static_cast<u32>(types), messageId, ConvertString(messageIdName), ConvertString(message));
+        return VK_FALSE;
+    }
+    NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan debug: [severity={} types=0x{:x} id={} name='{}'] {}"), ConvertString(DebugUtilsSeverityToString(severity)), static_cast<u32>(types), messageId, ConvertString(messageIdName), ConvertString(message));
 
     return VK_FALSE;
 }

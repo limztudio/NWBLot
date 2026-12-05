@@ -31,6 +31,7 @@ struct ParsedAttribute{
     MVector<ParsedAttributeArg> arguments;
     u32 line = 1;
     u32 column = 1;
+    u32 fileIndex = 0;
 
 
 public:

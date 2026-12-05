@@ -126,6 +126,8 @@ b8 MergeGatheredGraphicsAsset(in Name virtualPath, in BinaryByteView incoming, m
     return WriteShaderArchiveIndex(context, Span<Record>(existing.value()));
 }
 
+registration AssetGatherMerge(MergeGatheredGraphicsAsset);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

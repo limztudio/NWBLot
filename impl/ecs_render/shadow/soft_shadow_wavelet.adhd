@@ -41,8 +41,8 @@ class SoftShadowResolvePassResources{
     public u32 outputStorage = 0u;
 }
 class SoftShadowResolveDispatch{
-    public ComputePipelineHandle waveletPipeline;
-    public ComputePipelineHandle upsamplePipeline;
+    public b8 rgb = false;
+    public b8 pipelinesReady = false;
     public SoftShadowResolvePassResources firstWaveletResources;
     public SoftShadowResolvePassResources outputHalfAResources;
     public SoftShadowResolvePassResources outputHalfBResources;

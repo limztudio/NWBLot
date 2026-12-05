@@ -12,15 +12,9 @@
 
 #if NWB_CSG_ENABLED
 #include "impl/ecs_render/csg/gpu/pixel_runtime.adhd"
-#ifndef NWB_CSG_INTERVAL_SAMPLE_ENABLED
-#define NWB_CSG_INTERVAL_SAMPLE_ENABLED 0
-#endif
-
-#if NWB_CSG_INTERVAL_SAMPLE_ENABLED
 #define NWB_CSG_REMOVED_INTERVAL_SAMPLE_ENABLED 1
 #include "impl/ecs_render/csg/gpu/interval_sample.adhd"
 #undef NWB_CSG_REMOVED_INTERVAL_SAMPLE_ENABLED
-#endif
 #endif
 
 
@@ -86,10 +80,8 @@ void NwbMeshCsgClipPixel(in u32 csgContextHeapSlot, in NwbMeshPixelInput pixelIn
     const VectorSingle worldPosition = VectorSingle(pixelInput.worldPosition.x, pixelInput.worldPosition.y, pixelInput.worldPosition.z, 0.0f);
     const f32 csgWorldDistanceTolerance = NwbCsgPixelWorldDistanceTolerance(worldPosition);
     b8 csgPixelDiscard = NwbCsgReceiverPixelDiscardWithWorldTolerance(csgContextHeapSlot, receiverIndex, worldPosition, csgWorldDistanceTolerance);
-#if NWB_CSG_INTERVAL_SAMPLE_ENABLED
     if(!csgPixelDiscard)
         csgPixelDiscard = NwbCsgReceiverIntervalPixelDiscard(csgContextHeapSlot, VectorSingle(pixelInput.position), receiverIndex, worldPosition, csgWorldDistanceTolerance);
-#endif
     if(csgPixelDiscard)
         discard;
 }

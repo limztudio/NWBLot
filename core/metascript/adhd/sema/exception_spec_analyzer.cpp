@@ -1814,14 +1814,15 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                         typeEmitter.emitTypeCpp(clause, *conversionTarget);
                         clause.append(")noexcept>()(");
                     }
+                    exprEmitter.resetEmittedLambdaInExpr();
                     emitExprWithNoexceptSubs(clause, expr);
-                    if(staticCastBool || conversionTarget)
-                        clause.push_back(')');
-                    clause.push_back(')');
-                    if(MStringView(clause.data(), clause.size()).find("[](") != MStringView::npos){
+                    if(exprEmitter.emittedLambdaInExpr()){
                         abortSynthesis = true;
                         return;
                     }
+                    if(staticCastBool || conversionTarget)
+                        clause.push_back(')');
+                    clause.push_back(')');
                     addClause(Move(clause));
                 };
                 const auto classifyAndEmitNoexcept = [&](const Expr* expr){

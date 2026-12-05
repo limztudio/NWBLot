@@ -702,38 +702,23 @@ class GpuSubsystemsPipeline{
             const VectorSingle p1 = g_NwbPhysicsFloat4Buffers[pSlot][i1];
             const f32 w0 = Max(p0.w, 0.0f);
             const f32 w1 = Max(p1.w, 0.0f);
-            const f32 wSum = w0 + w1;
-            if(wSum <= 1.0e-12f){
+            VectorSingle x0 = VectorSingle(p0.xyz, 0.0f);
+            VectorSingle x1 = VectorSingle(p1.xyz, 0.0f);
+            f32 lambdaVal = prevLambda;
+            if(!NwbPhysicsSolveSoftDistanceValues(dcRestCompLambda.x, dcRestCompLambda.y, invDt2, w0, w1, x0, x1, lambdaVal)){
                 if(resetLambda){
                     RWStructuredBuffer<GpuPhysicsSoftDistConstraint, Std430DataLayout> dcBuf = g_NwbPhysicsSoftDistConstraintBuffers[dcSlot];
                     dcBuf[idx].restCompLambdaPad.z = 0.0f;
                 }
                 return;
             }
-            const VectorSingle x0 = VectorSingle(p0.xyz, 0.0f);
-            const VectorSingle x1 = VectorSingle(p1.xyz, 0.0f);
-            const VectorSingle diff = x0 - x1;
-            const f32 dSq = Dot(diff.xyz, diff.xyz);
-            if(dSq <= 1.0e-16f){
-                if(resetLambda){
-                    RWStructuredBuffer<GpuPhysicsSoftDistConstraint, Std430DataLayout> dcBuf = g_NwbPhysicsSoftDistConstraintBuffers[dcSlot];
-                    dcBuf[idx].restCompLambdaPad.z = 0.0f;
-                }
-                return;
-            }
-            const f32 invD = Rsqrt(dSq);
-            const f32 d = dSq * invD;
-            const VectorSingle n = diff * invD;
-            const f32 cVal = d - dcRestCompLambda.x;
-            const f32 alphaTilde = dcRestCompLambda.y * invDt2;
-            const f32 dLambda = (-cVal - alphaTilde * prevLambda) / (wSum + alphaTilde);
             RWStructuredBuffer<GpuPhysicsSoftDistConstraint, Std430DataLayout> dcBuf = g_NwbPhysicsSoftDistConstraintBuffers[dcSlot];
-            dcBuf[idx].restCompLambdaPad.z = prevLambda + dLambda;
+            dcBuf[idx].restCompLambdaPad.z = lambdaVal;
             RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
             if(w0 > 0.0f)
-                pBuf[i0] = VectorSingle((x0 + n * (dLambda * w0)).xyz, p0.w);
+                pBuf[i0] = VectorSingle(x0.xyz, p0.w);
             if(w1 > 0.0f)
-                pBuf[i1] = VectorSingle((x1 - n * (dLambda * w1)).xyz, p1.w);
+                pBuf[i1] = VectorSingle(x1.xyz, p1.w);
             return;
         }
 
@@ -755,37 +740,29 @@ class GpuSubsystemsPipeline{
             const f32 w1 = Max(p1.w, 0.0f);
             const f32 w2 = Max(p2.w, 0.0f);
             const f32 w3 = Max(p3.w, 0.0f);
-            const VectorSingle x0 = VectorSingle(p0.xyz, 0.0f);
-            const VectorSingle x1 = VectorSingle(p1.xyz, 0.0f);
-            const VectorSingle x2 = VectorSingle(p2.xyz, 0.0f);
-            const VectorSingle x3 = VectorSingle(p3.xyz, 0.0f);
-            const VectorSingle g1 = Cross((x2 - x0).xyz, (x3 - x0).xyz) * (1.0f / 6.0f);
-            const VectorSingle g2 = Cross((x3 - x0).xyz, (x1 - x0).xyz) * (1.0f / 6.0f);
-            const VectorSingle g3 = Cross((x1 - x0).xyz, (x2 - x0).xyz) * (1.0f / 6.0f);
-            const VectorSingle g0 = -(g1 + g2 + g3);
-            const f32 denomGrad = w0 * Dot(g0.xyz, g0.xyz) + w1 * Dot(g1.xyz, g1.xyz) + w2 * Dot(g2.xyz, g2.xyz) + w3 * Dot(g3.xyz, g3.xyz);
-            if(denomGrad <= 1.0e-12f){
+            VectorSingle x0 = VectorSingle(p0.xyz, 0.0f);
+            VectorSingle x1 = VectorSingle(p1.xyz, 0.0f);
+            VectorSingle x2 = VectorSingle(p2.xyz, 0.0f);
+            VectorSingle x3 = VectorSingle(p3.xyz, 0.0f);
+            f32 lambdaVal = prevLambda;
+            if(!NwbPhysicsSolveSoftVolumeValues(vcRestCompLambda.x, vcRestCompLambda.y, invDt2, w0, w1, w2, w3, x0, x1, x2, x3, lambdaVal)){
                 if(resetLambda){
                     RWStructuredBuffer<GpuPhysicsSoftVolConstraint, Std430DataLayout> vcBuf = g_NwbPhysicsSoftVolConstraintBuffers[vcSlot];
                     vcBuf[idx].restCompLambdaPad.z = 0.0f;
                 }
                 return;
             }
-            const f32 vol = Dot((x1 - x0).xyz, g1.xyz);
-            const f32 cVal = vol - vcRestCompLambda.x;
-            const f32 alphaTilde = vcRestCompLambda.y * invDt2;
-            const f32 dLambda = (-cVal - alphaTilde * prevLambda) / (denomGrad + alphaTilde);
             RWStructuredBuffer<GpuPhysicsSoftVolConstraint, Std430DataLayout> vcBuf = g_NwbPhysicsSoftVolConstraintBuffers[vcSlot];
-            vcBuf[idx].restCompLambdaPad.z = prevLambda + dLambda;
+            vcBuf[idx].restCompLambdaPad.z = lambdaVal;
             RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
             if(w0 > 0.0f)
-                pBuf[vc.indices.x] = VectorSingle((x0 + g0 * (dLambda * w0)).xyz, p0.w);
+                pBuf[vc.indices.x] = VectorSingle(x0.xyz, p0.w);
             if(w1 > 0.0f)
-                pBuf[vc.indices.y] = VectorSingle((x1 + g1 * (dLambda * w1)).xyz, p1.w);
+                pBuf[vc.indices.y] = VectorSingle(x1.xyz, p1.w);
             if(w2 > 0.0f)
-                pBuf[vc.indices.z] = VectorSingle((x2 + g2 * (dLambda * w2)).xyz, p2.w);
+                pBuf[vc.indices.z] = VectorSingle(x2.xyz, p2.w);
             if(w3 > 0.0f)
-                pBuf[vc.indices.w] = VectorSingle((x3 + g3 * (dLambda * w3)).xyz, p3.w);
+                pBuf[vc.indices.w] = VectorSingle(x3.xyz, p3.w);
             return;
         }
 
@@ -807,87 +784,29 @@ class GpuSubsystemsPipeline{
             const f32 w1 = Max(p1.w, 0.0f);
             const f32 w2 = Max(p2.w, 0.0f);
             const f32 w3 = Max(p3.w, 0.0f);
-            if(w0 + w1 + w2 + w3 <= 1.0e-12f){
+            VectorSingle x0 = VectorSingle(p0.xyz, 0.0f);
+            VectorSingle x1 = VectorSingle(p1.xyz, 0.0f);
+            VectorSingle x2 = VectorSingle(p2.xyz, 0.0f);
+            VectorSingle x3 = VectorSingle(p3.xyz, 0.0f);
+            f32 lambdaVal = prevLambda;
+            if(!NwbPhysicsSolveSoftDihedralBendingValues(bcRestAngleCompLambda.x, bcRestAngleCompLambda.y, invDt2, w0, w1, w2, w3, x0, x1, x2, x3, lambdaVal)){
                 if(resetLambda){
                     RWStructuredBuffer<GpuPhysicsSoftBendConstraint, Std430DataLayout> bcBuf = g_NwbPhysicsSoftBendConstraintBuffers[bcSlot];
                     bcBuf[idx].restAngleCompLambdaPad.z = 0.0f;
                 }
                 return;
             }
-
-            const VectorSingle x0 = VectorSingle(p0.xyz, 0.0f);
-            const VectorSingle x1 = VectorSingle(p1.xyz, 0.0f);
-            const VectorSingle x2 = VectorSingle(p2.xyz, 0.0f);
-            const VectorSingle x3 = VectorSingle(p3.xyz, 0.0f);
-            const VectorSingle e = x1 - x0;
-            const f32 eLenSq = Dot(e.xyz, e.xyz);
-            if(eLenSq <= 1.0e-12f){
-                if(resetLambda){
-                    RWStructuredBuffer<GpuPhysicsSoftBendConstraint, Std430DataLayout> bcBuf = g_NwbPhysicsSoftBendConstraintBuffers[bcSlot];
-                    bcBuf[idx].restAngleCompLambdaPad.z = 0.0f;
-                }
-                return;
-            }
-            const f32 eInv = Rsqrt(eLenSq);
-            const f32 eLen = eLenSq * eInv;
-            const VectorSingle eHat = e * eInv;
-
-            const VectorSingle n1Raw = Cross(e.xyz, (x2 - x0).xyz);
-            const VectorSingle n2Raw = Cross((x3 - x0).xyz, e.xyz);
-            const f32 a1Sq = Dot(n1Raw.xyz, n1Raw.xyz);
-            const f32 a2Sq = Dot(n2Raw.xyz, n2Raw.xyz);
-            if(a1Sq <= 1.0e-12f || a2Sq <= 1.0e-12f){
-                if(resetLambda){
-                    RWStructuredBuffer<GpuPhysicsSoftBendConstraint, Std430DataLayout> bcBuf = g_NwbPhysicsSoftBendConstraintBuffers[bcSlot];
-                    bcBuf[idx].restAngleCompLambdaPad.z = 0.0f;
-                }
-                return;
-            }
-            const f32 a1Inv = Rsqrt(a1Sq);
-            const f32 a2Inv = Rsqrt(a2Sq);
-            const f32 a1 = a1Sq * a1Inv;
-            const f32 a2 = a2Sq * a2Inv;
-            const VectorSingle n1Hat = n1Raw * a1Inv;
-            const VectorSingle n2Hat = n2Raw * a2Inv;
-
-            const f32 sinVal = Dot(Cross(n1Hat.xyz, n2Hat.xyz).xyz, eHat.xyz);
-            const f32 cosVal = Clamp(Dot(n1Hat.xyz, n2Hat.xyz), -1.0f, 1.0f);
-            const f32 phi = ATan2(sinVal, cosVal);
-            f32 cVal = phi - bcRestAngleCompLambda.x;
-            if(cVal > 3.14159265359f)
-                cVal -= 6.28318530718f;
-            if(cVal < -3.14159265359f)
-                cVal += 6.28318530718f;
-
-            const VectorSingle q2 = (-n1Hat) * (eLen / a1);
-            const VectorSingle q3 = (-n2Hat) * (eLen / a2);
-            const f32 invESq = 1.0f / eLenSq;
-            const f32 u = Dot((x2 - x0).xyz, e.xyz) * invESq;
-            const f32 v = Dot((x3 - x0).xyz, e.xyz) * invESq;
-            const VectorSingle q0 = q2 * (u - 1.0f) + q3 * (v - 1.0f);
-            const VectorSingle q1 = -(q2 * u + q3 * v);
-
-            const f32 denom = w0 * Dot(q0.xyz, q0.xyz) + w1 * Dot(q1.xyz, q1.xyz) + w2 * Dot(q2.xyz, q2.xyz) + w3 * Dot(q3.xyz, q3.xyz);
-            const f32 alphaTilde = bcRestAngleCompLambda.y * invDt2;
-            if(denom + alphaTilde <= 1.0e-12f){
-                if(resetLambda){
-                    RWStructuredBuffer<GpuPhysicsSoftBendConstraint, Std430DataLayout> bcBuf = g_NwbPhysicsSoftBendConstraintBuffers[bcSlot];
-                    bcBuf[idx].restAngleCompLambdaPad.z = 0.0f;
-                }
-                return;
-            }
-            const f32 dLambda = (-cVal - alphaTilde * prevLambda) / (denom + alphaTilde);
             RWStructuredBuffer<GpuPhysicsSoftBendConstraint, Std430DataLayout> bcBuf = g_NwbPhysicsSoftBendConstraintBuffers[bcSlot];
-            bcBuf[idx].restAngleCompLambdaPad.z = prevLambda + dLambda;
+            bcBuf[idx].restAngleCompLambdaPad.z = lambdaVal;
             RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
             if(w0 > 0.0f)
-                pBuf[bc.indices.x] = VectorSingle((x0 + q0 * (dLambda * w0)).xyz, p0.w);
+                pBuf[bc.indices.x] = VectorSingle(x0.xyz, p0.w);
             if(w1 > 0.0f)
-                pBuf[bc.indices.y] = VectorSingle((x1 + q1 * (dLambda * w1)).xyz, p1.w);
+                pBuf[bc.indices.y] = VectorSingle(x1.xyz, p1.w);
             if(w2 > 0.0f)
-                pBuf[bc.indices.z] = VectorSingle((x2 + q2 * (dLambda * w2)).xyz, p2.w);
+                pBuf[bc.indices.z] = VectorSingle(x2.xyz, p2.w);
             if(w3 > 0.0f)
-                pBuf[bc.indices.w] = VectorSingle((x3 + q3 * (dLambda * w3)).xyz, p3.w);
+                pBuf[bc.indices.w] = VectorSingle(x3.xyz, p3.w);
             return;
         }
 
@@ -918,50 +837,24 @@ class GpuSubsystemsPipeline{
             VectorSingle totalDisp = VectorSingle(0.0f);
             const b8 hasDrag = dragC > 0.0f;
             const b8 hasLift = Abs(liftC) > 1.0e-6f;
+            const f32 dragCoeff = dragC * h / 6.0f;
             for(u32 ti = 0u; ti < triCnt; ++ti){
                 const u32 triId = g_NwbPhysicsUintBuffers[triIdxListSlot][triStart + ti];
                 const VectorSingle triRaw = g_NwbPhysicsFloat4Buffers[surfTriSlot][triId];
                 const u32x4u tri = u32x4u(AsUInt(triRaw.x), AsUInt(triRaw.y), AsUInt(triRaw.z), AsUInt(triRaw.w));
-                const VectorSingle x0Raw = g_NwbPhysicsFloat4Buffers[pSlot][tri.x];
-                const VectorSingle x1Raw = g_NwbPhysicsFloat4Buffers[pSlot][tri.y];
-                const VectorSingle x2Raw = g_NwbPhysicsFloat4Buffers[pSlot][tri.z];
-                const VectorSingle x0 = VectorSingle(x0Raw.xyz, 0.0f);
-                const VectorSingle x1 = VectorSingle(x1Raw.xyz, 0.0f);
-                const VectorSingle x2 = VectorSingle(x2Raw.xyz, 0.0f);
-                const VectorSingle c = Cross((x1 - x0).xyz, (x2 - x0).xyz);
-                const f32 areaSq = Dot(c.xyz, c.xyz);
-                if(areaSq <= 1.0e-14f)
+                const VectorSingle x0 = g_NwbPhysicsFloat4Buffers[pSlot][tri.x];
+                const VectorSingle x1 = g_NwbPhysicsFloat4Buffers[pSlot][tri.y];
+                const VectorSingle x2 = g_NwbPhysicsFloat4Buffers[pSlot][tri.z];
+                const VectorSingle v0 = g_NwbPhysicsSoftParticleStateBuffers[stateSlot][tri.x].velPad;
+                const VectorSingle v1 = g_NwbPhysicsSoftParticleStateBuffers[stateSlot][tri.y].velPad;
+                const VectorSingle v2 = g_NwbPhysicsSoftParticleStateBuffers[stateSlot][tri.z].velPad;
+                VectorSingle dragPush = VectorSingle(0.0f);
+                f32 baseCoeff = 0.0f;
+                VectorSingle liftDir = VectorSingle(0.0f);
+                f32 liftImpulseScalar = 0.0f;
+                if(!NwbPhysicsComputeSoftAeroDragTriangleValues(x0, x1, x2, v0, v1, v2, windVel, h, dragCoeff, hasLift, liftC, dragPush, baseCoeff, liftDir, liftImpulseScalar))
                     continue;
-                const f32 invDoubleA = Rsqrt(areaSq);
-                const f32 doubleArea = areaSq * invDoubleA;
-                const VectorSingle triN = c * invDoubleA;
-                const VectorSingle v0Raw = g_NwbPhysicsSoftParticleStateBuffers[stateSlot][tri.x].velPad;
-                const VectorSingle v1Raw = g_NwbPhysicsSoftParticleStateBuffers[stateSlot][tri.y].velPad;
-                const VectorSingle v2Raw = g_NwbPhysicsSoftParticleStateBuffers[stateSlot][tri.z].velPad;
-                const VectorSingle avgVel = (VectorSingle(v0Raw.xyz, 0.0f) + VectorSingle(v1Raw.xyz, 0.0f) + VectorSingle(v2Raw.xyz, 0.0f)) * (1.0f / 3.0f);
-                const VectorSingle vRel = avgVel - windVel;
-                const VectorSingle vAir = -vRel;
-                const f32 vn = Dot(vRel.xyz, triN.xyz);
-                const VectorSingle vAirTan = vAir + triN * vn;
-                const VectorSingle dragPush = (triN * (-vn) + vAirTan * 0.1f) * h;
-                const f32 baseCoeff = doubleArea * (dragC * h / 6.0f);
-                if(hasDrag)
-                    totalDisp += dragPush * Clamp(baseCoeff * posInvMass.w, 0.0f, 0.9f);
-                if(hasLift){
-                    const f32 vRelSq = Dot(vRel.xyz, vRel.xyz);
-                    if(vRelSq > 1.0e-10f){
-                        VectorSingle nEff = triN;
-                        if(vn > 0.0f)
-                            nEff = -triN;
-                        const VectorSingle liftVec = Cross(Cross(vAir.xyz, nEff.xyz).xyz, vAir.xyz);
-                        const f32 liftLenSq = Dot(liftVec.xyz, liftVec.xyz);
-                        if(liftLenSq > 1.0e-14f){
-                            const VectorSingle liftDir = liftVec * Rsqrt(liftLenSq);
-                            const f32 liftImpulse = (doubleArea * liftC * Abs(vn) * Sqrt(vRelSq) * h * h) / 6.0f;
-                            totalDisp += liftDir * Clamp(liftImpulse * posInvMass.w, -0.5f, 0.5f);
-                        }
-                    }
-                }
+                totalDisp += NwbPhysicsAccumSoftAeroDispValues(posInvMass.w, hasDrag, dragPush, baseCoeff, liftDir, liftImpulseScalar);
             }
             u32 writePSlot = pSlot;
             if(pOutSlot != s_NullIndex)
@@ -1004,15 +897,12 @@ class GpuSubsystemsPipeline{
             const VectorSingle prevPosFlags = g_NwbPhysicsSoftParticleStateBuffers[stateSlot][pIdx].prevPosFlags;
             if((AsUInt(prevPosFlags.w) & 1u) != 0u || posInvMass.w <= 0.0f)
                 return;
-            const f32 stiff = Clamp(g0.w, 0.0f, 1.0f);
-            const VectorSingle curPos = VectorSingle(posInvMass.xyz, 0.0f);
-            const VectorSingle nextPos = curPos + (VectorSingle(g0.xyz, 0.0f) - curPos) * stiff;
+            VectorSingle nextPos = VectorSingle(posInvMass.xyz, 0.0f);
+            VectorSingle dampedPrev = VectorSingle(0.0f);
+            const b8 updatePrev = NwbPhysicsSolveSoftGoalValues(h, g0.w, g1.y, VectorSingle(g0.xyz, 0.0f), VectorSingle(prevPosFlags.xyz, 0.0f), nextPos, dampedPrev);
             RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
             pBuf[pIdx] = VectorSingle(nextPos.xyz, posInvMass.w);
-            if(g1.y > 0.0f){
-                const f32 dampLerp = Clamp(g1.y * h, 0.0f, 0.9f);
-                const VectorSingle prevPos = VectorSingle(prevPosFlags.xyz, 0.0f);
-                const VectorSingle dampedPrev = prevPos + (nextPos - prevPos) * dampLerp;
+            if(updatePrev){
                 RWStructuredBuffer<GpuPhysicsSoftParticleState, Std430DataLayout> stateBuf = g_NwbPhysicsSoftParticleStateBuffers[stateSlot];
                 stateBuf[pIdx].prevPosFlags = VectorSingle(dampedPrev.xyz, prevPosFlags.w);
             }
@@ -1026,9 +916,9 @@ class GpuSubsystemsPipeline{
             const b8 resetLambda = (flags & 1u) != 0u;
             const GpuPhysicsSoftDistConstraint tc = g_NwbPhysicsSoftDistConstraintBuffers[tcSlot][idx];
             const VectorSingle tcRestCompLambda = tc.restCompLambdaPad;
-            f32 prevLambda = tcRestCompLambda.z;
+            f32 ioLambda = tcRestCompLambda.z;
             if(resetLambda)
-                prevLambda = 0.0f;
+                ioLambda = 0.0f;
             const u32 aIdx = tc.indices.x;
             const u32 pIdx = tc.indices.y;
             const VectorSingle pP = g_NwbPhysicsFloat4Buffers[pSlot][pIdx];
@@ -1041,33 +931,18 @@ class GpuSubsystemsPipeline{
             }
             const VectorSingle pA = g_NwbPhysicsFloat4Buffers[pSlot][aIdx];
             const f32 wA = Max(pA.w, 0.0f);
-            const f32 wSum = wP + wA;
-            const f32 maxDist = Max(tcRestCompLambda.x, 0.0f);
-            const VectorSingle xP = VectorSingle(pP.xyz, 0.0f);
-            const VectorSingle xA = VectorSingle(pA.xyz, 0.0f);
-            const VectorSingle diff = xP - xA;
-            const f32 dSq = Dot(diff.xyz, diff.xyz);
-            if(dSq <= maxDist * maxDist || dSq <= 1.0e-12f){
+            VectorSingle xP = VectorSingle(pP.xyz, 0.0f);
+            VectorSingle xA = VectorSingle(pA.xyz, 0.0f);
+            if(!NwbPhysicsSolveSoftTetherValues(tcRestCompLambda.x, tcRestCompLambda.y, invDt2, wP, wA, xP, xA, ioLambda)){
                 if(resetLambda)
                     tcBuf[idx].restCompLambdaPad.z = 0.0f;
                 return;
             }
-            const f32 d = Sqrt(dSq);
-            const VectorSingle n = diff / d;
-            const f32 cVal = d - maxDist;
-            const f32 alpha = Max(tcRestCompLambda.y, 0.0f) * invDt2;
-            const f32 denom = wSum + alpha;
-            if(denom <= 1.0e-12f){
-                if(resetLambda)
-                    tcBuf[idx].restCompLambdaPad.z = 0.0f;
-                return;
-            }
-            const f32 dLambda = (-cVal - alpha * prevLambda) / denom;
-            tcBuf[idx].restCompLambdaPad.z = prevLambda + dLambda;
+            tcBuf[idx].restCompLambdaPad.z = ioLambda;
             RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
-            pBuf[pIdx] = VectorSingle((xP + n * (dLambda * wP)).xyz, pP.w);
+            pBuf[pIdx] = VectorSingle(xP.xyz, pP.w);
             if(wA > 0.0f)
-                pBuf[aIdx] = VectorSingle((xA - n * (dLambda * wA)).xyz, pA.w);
+                pBuf[aIdx] = VectorSingle(xA.xyz, pA.w);
             return;
         }
 #elif NWB_PHYSICS_SUBSYS_PROFILE == 2
@@ -1391,34 +1266,11 @@ class GpuSubsystemsPipeline{
                 const GpuPhysicsSoftBackstop bs = g_NwbPhysicsSoftBackstopBuffers[backstopSlot][start + bi];
                 const VectorSingle bsCenterMaxDist = bs.centerMaxDist;
                 const VectorSingle bsNormalRadiusIdx = bs.normalRadiusIdx;
-                const VectorSingle center = VectorSingle(bsCenterMaxDist.xyz, 0.0f);
-                const f32 maxDist = bsCenterMaxDist.w;
-                if(maxDist > 0.0f){
-                    const VectorSingle diff = pCur - center;
-                    const f32 dSq = Dot(diff.xyz, diff.xyz);
-                    if(dSq > maxDist * maxDist && dSq > 1.0e-12f)
-                        pCur = center + diff * (maxDist * Rsqrt(dSq));
-                }
-                const f32 rBs = bsNormalRadiusIdx.y;
-                if(rBs > 0.0f){
-                    const u32 nXY = AsUInt(bsNormalRadiusIdx.z);
-                    const f32 nx = (cast<f32>(nXY & 0xffffu) - 32767.0f) * (1.0f / 32767.0f);
-                    const f32 ny = (cast<f32>((nXY >> 16u) & 0xffffu) - 32767.0f) * (1.0f / 32767.0f);
-                    const VectorSingle rawN = VectorSingle(nx, ny, bsNormalRadiusIdx.w, 0.0f);
-                    const f32 nSq = Dot(rawN.xyz, rawN.xyz);
-                    if(nSq > 1.0e-10f){
-                        const VectorSingle n = rawN * Rsqrt(nSq);
-                        const VectorSingle bsCenter = center - n * rBs;
-                        const VectorSingle toP = pCur - bsCenter;
-                        const f32 bsSq = Dot(toP.xyz, toP.xyz);
-                        if(bsSq < rBs * rBs){
-                            VectorSingle pushDir = n;
-                            if(bsSq > 1.0e-12f)
-                                pushDir = toP * Rsqrt(bsSq);
-                            pCur = bsCenter + pushDir * rBs;
-                        }
-                    }
-                }
+                const u32 nXY = AsUInt(bsNormalRadiusIdx.z);
+                const f32 nx = (cast<f32>(nXY & 0xffffu) - 32767.0f) * (1.0f / 32767.0f);
+                const f32 ny = (cast<f32>((nXY >> 16u) & 0xffffu) - 32767.0f) * (1.0f / 32767.0f);
+                const VectorSingle rawN = VectorSingle(nx, ny, bsNormalRadiusIdx.w, 0.0f);
+                NwbPhysicsSolveSoftBackstopValues(VectorSingle(bsCenterMaxDist.xyz, 0.0f), bsCenterMaxDist.w, rawN, bsNormalRadiusIdx.y, false, pCur);
             }
             RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
             pBuf[tid] = VectorSingle(pCur.xyz, posInvMass.w);
@@ -1525,7 +1377,7 @@ class GpuSubsystemsPipeline{
                         maxRSq = Max(maxRSq, Dot(delta.xyz, delta.xyz));
                     }
                 }
-                const f32 radiusOut = Sqrt(NwbPhysicsSubsysReduceFloatExtremum(gtid, maxRSq, false)) * 1.25f;
+                const f32 radiusOut = Sqrt(NwbPhysicsSubsysReduceFloatExtremum(gtid, maxRSq, false)) * s_MeshletBoundsRadiusInflation;
 
                 VectorSingle areaNormalSum = VectorSingle(0.0f);
                 u32 validFaces = 0u;

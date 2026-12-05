@@ -9,15 +9,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class NwbMeshGBufferDrawConstants{
-    public u32x4 dispatch = u32x4(0u);
-    public f32x4 viewportRect = f32x4(0.0f);
-    public f32x4 scissorRect = f32x4(0.0f);
-    public u32x4 frameHeapSlots = u32x4(0u);
-}
-
 [push_constant]
-ConstantBuffer<NwbMeshGBufferDrawConstants> g_NwbMeshGBufferDrawConstants;
+ConstantBuffer<NwbMeshDrawPushConstants> g_NwbMeshGBufferDrawConstants;
 
 NwbMeshMaterialContext NwbMeshDrawMaterialContext(){
     NwbMeshMaterialContext material;

@@ -11,7 +11,7 @@ The launcher requires Python 3.10 or newer when `--input` is supplied.
 Run the complete pipeline through the repository launcher:
 
 ```console
-python -m launcher pipeline --config dbg --asset-root impl/assets project/assets --output-directory runtime/res
+python -m launcher pipeline --config dbg --asset-root impl/assets project/assets --output runtime/res
 ```
 
 To prepare the tools without running asset stages, use:
@@ -59,7 +59,7 @@ The builder only parses selected inputs; it does not expand their dependencies.
 Related assets required by metadata validation must be included in the inputs.
 
 ```console
-python -m launcher run nwb_asset_builder --config dbg --working-directory . -- --input-list dependencies.list --shader-list __cmake/build/linux-clang-x64/adhd_shaders.list --repo-root . --asset-root impl/assets project/assets --output-directory built --configuration dbg
+python -m launcher run nwb_asset_builder --config dbg --working-directory . -- --input-list dependencies.list --shader-list __cmake/build/linux-clang-x64/adhd_shaders.list --repo-root . --asset-root impl/assets project/assets --output built --configuration dbg
 ```
 
 Standalone `.nwb` cooked assets are published directly under `__asset_cache/` as `<sha1(lower(absolute path))>.nwba` so projects share cached cooked assets. `assets.list` in the output directory references those shared `__asset_cache/*.nwba` paths alongside relative filenames for project-scoped `.nwba` files built in the output directory. When a standalone asset (or cached shader bytecode variant) is already cached and up to date, the cook notifies via `info(...)`.
@@ -79,8 +79,8 @@ previous volume in place. If a publication fails, restoration is attempted; an i
 volume incomplete and retains the stage and backup directories for recovery.
 
 ```console
-python -m launcher run nwb_asset_gatherer --config dbg --working-directory . -- --input built-a built-b --output-directory runtime/res
-python -m launcher run nwb_asset_gatherer --config dbg --working-directory . -- --input-list built/assets.list --output-directory runtime/res
+python -m launcher run nwb_asset_gatherer --config dbg --working-directory . -- --input built-a built-b --output runtime/res
+python -m launcher run nwb_asset_gatherer --config dbg --working-directory . -- --input-list built/assets.list --output runtime/res
 ```
 
 `pipeline/launch.py` is discovered by the root launcher as the `pipeline` command,
@@ -91,7 +91,7 @@ builds `nwb_pipeline`, calls `dependency_computer`, passes that result plus `--s
 errors and failed stages stop the pipeline. A failed publication follows the recovery behavior described above.
 
 ```console
-python -m launcher pipeline --config dbg --asset-root impl/assets project/assets --output-directory runtime/res
+python -m launcher pipeline --config dbg --asset-root impl/assets project/assets --output runtime/res
 ```
 
 Build and asset options share one argument list. Use the root entry point for
@@ -104,7 +104,7 @@ python -m launcher pipeline --help
 The launcher reuses the repository's `--config`, `--arch`, `--domain`,
 `--configure-preset`, `--build-dir`, `--jobs`, and other build options. The repository
 root defaults to the repository containing the script. Asset arguments
-`--repo-root`, `--asset-root`, `--output-directory`,
+`--repo-root`, `--asset-root`, `--output`,
 `--configuration`, and `--asset-type graphics` remain available. `--configuration`
 overrides the asset configuration label; otherwise it follows `--config`. Omitting `--asset-type` selects `graphics`;
 explicitly empty or unsupported values are rejected by the builder, including internal build requests.
@@ -117,7 +117,7 @@ configuration and compilation; CMake asset commands use it to avoid starting a
 nested build. For example:
 
 ```console
-python -m launcher pipeline --skip-build --tool-directory __exec/windows/arm64/full/dbg --asset-root impl/assets project/assets --output-directory runtime/res
+python -m launcher pipeline --skip-build --tool-directory __exec/windows/arm64/full/dbg --asset-root impl/assets project/assets --output runtime/res
 ```
 
 `--dry-run` prints planned build and pipeline commands without writing manifests,

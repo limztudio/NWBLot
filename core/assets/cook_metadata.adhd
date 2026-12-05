@@ -40,18 +40,22 @@ extern class AssetPairedSidecarRule{
     StringView sidecarExtension;
 };
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::AssetValueMetadataParseContext")]
-extern class AssetValueMetadataParseContext{
-    DiscoveredNwbFile discoveredNwbFile;
-    Name assetType;
-    Name virtualPath;
-    MetascriptValue value;
-    ParsedAssetMetadata parsedMetadata;
-};
-
 [cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ParsedAssetMetadata")]
 extern class ParsedAssetMetadata{
     CookEntryRegistry entryRegistry;
+};
+
+[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::CookExternalSourceCollectContext")]
+extern class CookExternalSourceCollectContext{
+    DiscoveredNwbFile discoveredNwbFile;
+    StringView metaText;
+    Optional<in MetascriptDocument> parseDocument()const;
+};
+
+[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::CookExternalSourceOutput")]
+extern class CookExternalSourceOutput{
+    void addPath(in auto pathOrText);
+    void disableCache();
 };
 
 
@@ -108,6 +112,21 @@ extern Expected<T> ReadCookDependencyEntry<T>(in CookDependencyItemContext conte
 
 [cpp_header("<core/assets/metadata_fields.h>"), cpp_name("::NWB::Core::Assets::ParseCookMetadataDocument")]
 extern Expected<T> ParseCookMetadataDocument<T>(in Path a0, in StringView a1, in Path a2, in auto a3, in StringView a4, in auto a5);
+
+[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("NWB_REGISTER_COOK_ENTRY")]
+extern registration CookEntry(entryType, assetType, codecType, diagnosticPrefix, acceptsValue, labelLiteral, logsFailure, parseFn, buildFn);
+
+[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("NWB_REGISTER_COMPONENT_COOK_ENTRY")]
+extern registration ComponentCookEntry(entryType, assetType, codecType, diagnosticPrefix, parseFn);
+
+[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("NWB_REGISTER_ASSET_PAIRED_SIDECAR")]
+extern registration AssetPairedSidecar(extensionExpr);
+
+[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("NWB_REGISTER_ASSET_DOCUMENT_METADATA_PARSER")]
+extern registration AssetDocumentMetadataParser(docFn);
+
+[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("NWB_REGISTER_COOK_EXTERNAL_SOURCE_COLLECTOR")]
+extern registration CookExternalSourceCollector(collectFn);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

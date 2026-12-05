@@ -49,6 +49,19 @@ class RendererCsgSystem : NoCopy{
         this.m_csgState.invalidateResources();
     }
 
+    public void invalidateDirectShaderPipelines(){
+        this.m_csgState.m_intervalPeelComputeShader.reset();
+        this.m_csgState.m_receiverSpanBuildComputeShader.reset();
+        this.m_csgState.m_intervalCombineComputeShader.reset();
+        this.m_csgState.m_intervalCapFillPixelShader.reset();
+        this.m_csgState.m_refractionCapFillPixelShader.reset();
+        this.m_csgState.m_intervalPeelPipeline.reset();
+        this.m_csgState.m_receiverSpanBuildPipeline.reset();
+        this.m_csgState.m_intervalCombinePipeline.reset();
+        this.m_csgState.m_intervalCapFillPipeline.reset();
+        this.m_csgState.m_refractionCapFillPipeline.reset();
+    }
+
     public CsgFrameState buildFrameState(mut IMaterialSurfaceLookup materialSurfaceLookup);
     public b8 createCsgClipResources();
     public b8 createCsgPeelTargets(mut DeferredFrameTargets targets);
@@ -94,7 +107,7 @@ class RendererCsgSystem : NoCopy{
         in CsgReceiverCpuBounds receiverBounds,
         in TransformComponent transform
     )const;
-    public Expected<CsgReceiverRangeGpuData> appendCsgReceiverClipData(
+    public Expected<NwbCsgReceiverRange> appendCsgReceiverClipData(
         in CsgFrameReceiverLookup receiverLookup,
         in CsgReceiverDrawState receiverDrawState,
         in CsgReceiverCpuBounds receiverBounds,
@@ -102,7 +115,7 @@ class RendererCsgSystem : NoCopy{
         in u32 frameHeight,
         mut CsgFrameGpuData csgFrameData
     )const;
-    public Expected<CsgReceiverRangeGpuData> appendCsgReceiverClipData(
+    public Expected<NwbCsgReceiverRange> appendCsgReceiverClipData(
         in CsgFrameReceiverLookup receiverLookup,
         in CsgReceiverDrawState receiverDrawState,
         in CsgReceiverCpuBounds receiverBounds,
@@ -111,23 +124,23 @@ class RendererCsgSystem : NoCopy{
         in u32 frameHeight,
         mut CsgFrameGpuData csgFrameData
     )const;
-    public Expected<CsgReceiverRangeGpuData> appendCsgReceiverClipData(
+    public Expected<NwbCsgReceiverRange> appendCsgReceiverClipData(
         in CsgFrameReceiverLookup receiverLookup,
         in CsgReceiverDrawState receiverDrawState,
         in CsgReceiverCpuBounds receiverBounds,
         in u32 frameWidth,
         in u32 frameHeight,
-        in MeshViewGpuData csgWorkRegionMeshViewState,
+        in NwbMeshViewBuffer csgWorkRegionMeshViewState,
         mut CsgFrameGpuData csgFrameData
     )const;
-    public Expected<CsgReceiverRangeGpuData> appendCsgReceiverClipData(
+    public Expected<NwbCsgReceiverRange> appendCsgReceiverClipData(
         in CsgFrameReceiverLookup receiverLookup,
         in CsgReceiverDrawState receiverDrawState,
         in CsgReceiverCpuBounds receiverBounds,
         in TransformComponent transform,
         in u32 frameWidth,
         in u32 frameHeight,
-        in MeshViewGpuData csgWorkRegionMeshViewState,
+        in NwbMeshViewBuffer csgWorkRegionMeshViewState,
         mut CsgFrameGpuData csgFrameData
     )const;
 

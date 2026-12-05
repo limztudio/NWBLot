@@ -14,7 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AssignCsgMeshReceiverFromBase<const u8 Kind>(in CsgReceiverComponent source, mut CsgMeshReceiverComponent<Kind> outTarget){
+void AssignCsgMeshReceiverFromBase<const u8 Kind>(in CsgReceiverSettings source, mut CsgMeshReceiverComponent<Kind> outTarget){
     outTarget.receiverGroup = source.receiverGroup;
     outTarget.enabled = source.enabled;
     outTarget.affectOpaquePass = source.affectOpaquePass;
@@ -119,20 +119,6 @@ class SkinnedMeshBindingComponentAsset : IComponent{
     public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;
 }
 
-[asset("csg_receiver_component")]
-class CsgReceiverComponentAsset : IComponent{
-    public CsgReceiverComponent component;
-
-    public b8 loadBinary(in Span<u8> binary)override;
-    public b8 loadComponentPayload(in Span<u8> payload)override;
-    public b8 validatePayload()const override;
-    public void applyToEntity(mut Entity entity)const override{
-        entity.addComponent<CsgReceiverComponent>() = this.component;
-    }
-    public b8 serializeComponentPayload(mut Vector<u8> outPayload)const override;
-    public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;
-}
-
 [asset("static_csg_mesh_component")]
 class StaticCsgMeshComponentAsset : IComponent{
     public StaticCsgMeshComponent component;
@@ -226,7 +212,7 @@ class SkinnedMeshBindingComponentPayloadBinary{
 }
 
 [serialize]
-class CsgReceiverComponentPayloadBinary{
+class CsgMeshReceiverPayloadBinary{
     public NameHash receiverGroupHash;
     public u8 enabled = 1u;
     public u8 affectOpaquePass = 1u;

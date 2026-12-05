@@ -273,6 +273,9 @@ Expected<Mesh> BuildMeshAsset(mut MeshCookEntry entry){
     return asset;
 }
 
+registration AssetCodecSerialize(MeshAssetCodec, Mesh, SerializeMeshAsset);
+registration AssetCodecSerialize(SkinAssetCodec, Skin, SerializeSkinAsset);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

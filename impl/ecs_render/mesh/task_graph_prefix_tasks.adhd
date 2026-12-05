@@ -33,11 +33,11 @@ class MeshViewSetupGraphTask{
 
 class MeshViewUploadCommitGraphTask{
     private mut RendererMeshSystem m_meshSystem;
-    private MeshViewGpuData m_viewState;
+    private NwbMeshViewBuffer m_viewState;
     private b8 m_uploadRequired;
     private mut b8 m_ready;
 
-    public MeshViewUploadCommitGraphTask(mut RendererMeshSystem meshSystem, in MeshViewGpuData viewState, in b8 uploadRequired, mut b8 ready){
+    public MeshViewUploadCommitGraphTask(mut RendererMeshSystem meshSystem, in NwbMeshViewBuffer viewState, in b8 uploadRequired, mut b8 ready){
         this.m_meshSystem = meshSystem;
         this.m_viewState = viewState;
         this.m_uploadRequired = uploadRequired;

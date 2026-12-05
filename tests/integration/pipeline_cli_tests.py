@@ -25,7 +25,7 @@ LIT_CLAMP = "clamp"
 LIT_N = "\n"
 LIT_SKIP_BUILD = "--skip-build"
 LIT_ASSET_ROOT = "--asset-root"
-LIT_OUTPUT_DIRECTORY = "--output-directory"
+LIT_OUTPUT = "--output"
 LIT_CONFIGURATION = "--configuration"
 LIT_TESTS = "tests"
 LIT_ASSETS = "assets"
@@ -225,9 +225,9 @@ def run_discovery_failures(args: argparse.Namespace, root: pathlib.Path, asset_r
     specification.loader.exec_module(pipeline_launcher)
     previous_volume = read_volume(output)
     missing_root = root / "missing_asset_root"
-    missing_root_options = pipeline_launcher.parse_arguments([LIT_SKIP_BUILD, LIT_REPO_ROOT, str(root), LIT_ASSET_ROOT, str(missing_root), LIT_OUTPUT_DIRECTORY, str(output), LIT_CONFIGURATION, LIT_TESTS,
+    missing_root_options = pipeline_launcher.parse_arguments([LIT_SKIP_BUILD, LIT_REPO_ROOT, str(root), LIT_ASSET_ROOT, str(missing_root), LIT_OUTPUT, str(output), LIT_CONFIGURATION, LIT_TESTS,
         LIT_DEPENDENCY_COMPUTER, str(args.dependency_computer), LIT_ASSET_BUILDER, str(args.asset_builder), LIT_ASSET_GATHERER, str(args.asset_gatherer),])
-    invalid_input_options = pipeline_launcher.parse_arguments([LIT_SKIP_BUILD, LIT_REPO_ROOT, str(root), LIT_ASSET_ROOT, str(asset_root), LIT_INPUT, str(root / "missing_input.nwb"), LIT_OUTPUT_DIRECTORY, str(output), LIT_CONFIGURATION, LIT_TESTS,
+    invalid_input_options = pipeline_launcher.parse_arguments([LIT_SKIP_BUILD, LIT_REPO_ROOT, str(root), LIT_ASSET_ROOT, str(asset_root), LIT_INPUT, str(root / "missing_input.nwb"), LIT_OUTPUT, str(output), LIT_CONFIGURATION, LIT_TESTS,
         LIT_DEPENDENCY_COMPUTER, str(args.dependency_computer), LIT_ASSET_BUILDER, str(args.asset_builder), LIT_ASSET_GATHERER, str(args.asset_gatherer),])
     for bad_options in (missing_root_options, invalid_input_options):
         with mock.patch.object(pipeline_launcher, "run_stage") as stage:
@@ -257,14 +257,14 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
         raise AssertionError("dependency computation must preserve every input, its order, and duplicate values")
 
     build_options = [LIT_REPO_ROOT, str(root), LIT_ASSET_ROOT, str(first_root), str(second_root), LIT_CONFIGURATION, LIT_TESTS,]
-    failure_output = run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(first_asset), LIT_OUTPUT_DIRECTORY, str(root / "unsupported"), LIT_ASSET_TYPE, ASSET_TYPE_SENTINEL], root, failure=True,)
+    failure_output = run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(first_asset), LIT_OUTPUT, str(root / "unsupported"), LIT_ASSET_TYPE, ASSET_TYPE_SENTINEL], root, failure=True,)
     expected_message = f"unsupported --asset-type '{ASSET_TYPE_SENTINEL}'. Available types:"
     if expected_message not in failure_output or "[ERROR]:" not in failure_output:
         raise AssertionError(f"builder did not preserve handled unsupported-type diagnostics:\n{failure_output[-4000:]}")
-    run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(root / "missing.nwb"), LIT_OUTPUT_DIRECTORY, str(root / "missing-output")], root, failure=True,)
+    run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(root / "missing.nwb"), LIT_OUTPUT, str(root / "missing-output")], root, failure=True,)
 
     combined_directory = root / "combined artifacts"
-    run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(first_asset), str(second_asset), LIT_OUTPUT_DIRECTORY, str(combined_directory)], root,)
+    run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(first_asset), str(second_asset), LIT_OUTPUT, str(combined_directory)], root,)
     first_cache_path = expected_cache_path(root, first_asset)
     second_cache_path = expected_cache_path(root, second_asset)
     if not first_cache_path.is_file() or not second_cache_path.is_file():
@@ -285,12 +285,12 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     first_empty.write_bytes(empty_artifact)
     second_empty.write_bytes(empty_artifact)
     empty_output = root / "empty-gathered"
-    run_command([str(args.asset_gatherer), LIT_INPUT, str(first_empty), str(second_empty), LIT_OUTPUT_DIRECTORY, str(empty_output)], root)
+    run_command([str(args.asset_gatherer), LIT_INPUT, str(first_empty), str(second_empty), LIT_OUTPUT, str(empty_output)], root)
     if read_volume(empty_output) != {name_hash: b""}:
         raise AssertionError("identical empty payloads did not gather into one empty asset")
 
     previous_build_files = {path.relative_to(combined_directory): path.read_bytes() for path in combined_directory.rglob("*") if path.is_file()}
-    failure_output = run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(first_asset), LIT_OUTPUT_DIRECTORY, str(combined_directory), LIT_ASSET_TYPE, LIT_EMPTY_ASSET_TYPE], root, failure=True,)
+    failure_output = run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(first_asset), LIT_OUTPUT, str(combined_directory), LIT_ASSET_TYPE, LIT_EMPTY_ASSET_TYPE], root, failure=True,)
     if "unsupported --asset-type ''" not in failure_output:
         raise AssertionError(f"builder accepted or misreported an explicitly empty domain:\n{failure_output[-4000:]}")
     rejected_build_files = {path.relative_to(combined_directory): path.read_bytes() for path in combined_directory.rglob("*") if path.is_file()}
@@ -303,7 +303,7 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
         directory = root / f"individual-{index}"
         list_path = root / f"input-{index}.txt"
         list_path.write_text(str(asset) + LIT_N, encoding=LIT_UTF_8)
-        cache_hit_output = run_command([str(args.asset_builder), *build_options, LIT_INPUT_LIST, str(list_path), LIT_OUTPUT_DIRECTORY, str(directory)], root,)
+        cache_hit_output = run_command([str(args.asset_builder), *build_options, LIT_INPUT_LIST, str(list_path), LIT_OUTPUT, str(directory)], root,)
         if "[INFO]:" not in cache_hit_output or "is already cached" not in cache_hit_output:
             raise AssertionError(f"builder did not notify cached asset via info(...):\n{cache_hit_output[-4000:]}")
         payloads = read_artifacts(directory)
@@ -319,13 +319,13 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
 
     if sys.platform == "win32":
         case_directory = root / "case-input"
-        run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(first_root).upper(), LIT_OUTPUT_DIRECTORY, str(case_directory)], root,)
+        run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(first_root).upper(), LIT_OUTPUT, str(case_directory)], root,)
         if read_artifacts(case_directory) != read_artifacts(individual_directories[0]):
             raise AssertionError("Windows directory input selection changed when path spelling used uppercase letters")
 
     cooked_directory = root / "cooked"
     run_command([sys.executable, str(args.pipeline_launcher), LIT_SKIP_BUILD, *build_options, LIT_INPUT, str(first_asset), str(second_asset), LIT_DEPENDENCY_COMPUTER, str(args.dependency_computer), LIT_ASSET_BUILDER, str(args.asset_builder), LIT_ASSET_GATHERER, str(args.asset_gatherer),
-         LIT_OUTPUT_DIRECTORY, str(cooked_directory)], root,)
+         LIT_OUTPUT, str(cooked_directory)], root,)
     if (root / ASSET_CACHE_DIRECTORY / "pipeline").exists():
         raise AssertionError("pipeline launcher created per-project intermediate cache subdirectories")
     if read_volume(cooked_directory) != combined_payloads:
@@ -334,14 +334,14 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     first_asset.unlink()
     second_asset.unlink()
     gathered_directory = root / "gathered"
-    run_command([str(args.asset_gatherer), LIT_INPUT, *(str(path) for path in individual_directories), LIT_OUTPUT_DIRECTORY, str(gathered_directory), LIT_CONFIGURATION, LIT_TESTS], root,)
+    run_command([str(args.asset_gatherer), LIT_INPUT, *(str(path) for path in individual_directories), LIT_OUTPUT, str(gathered_directory), LIT_CONFIGURATION, LIT_TESTS], root,)
     if read_volume(gathered_directory) != combined_payloads:
         raise AssertionError("gathering independent build outputs changed or dropped runtime payloads")
 
     write_sampler(first_asset, LIT_NEAREST)
-    run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(first_asset), LIT_OUTPUT_DIRECTORY, str(combined_directory)], root,)
+    run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(first_asset), LIT_OUTPUT, str(combined_directory)], root,)
     refreshed_directory = root / "refreshed"
-    run_command([str(args.asset_gatherer), LIT_INPUT, str(combined_directory), LIT_OUTPUT_DIRECTORY, str(refreshed_directory)], root,)
+    run_command([str(args.asset_gatherer), LIT_INPUT, str(combined_directory), LIT_OUTPUT, str(refreshed_directory)], root,)
     refreshed_payloads = read_volume(refreshed_directory)
     if set(refreshed_payloads) != set(read_artifacts(individual_directories[0])) or sampler_filters(refreshed_payloads) != [0]:
         raise AssertionError("gathering a rebuilt directory retained stale assets or an old runtime payload")
@@ -349,22 +349,22 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     conflict_asset = second_root / LIT_SAMPLERS / "first.nwb"
     write_sampler(conflict_asset, LIT_LINEAR)
     conflict_directory = root / "conflict artifacts"
-    run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(conflict_asset), LIT_OUTPUT_DIRECTORY, str(conflict_directory)], root,)
-    run_command([str(args.asset_gatherer), LIT_INPUT, str(conflict_directory), str(combined_directory), LIT_OUTPUT_DIRECTORY, str(gathered_directory)], root, failure=True,)
+    run_command([str(args.asset_builder), *build_options, LIT_INPUT, str(conflict_asset), LIT_OUTPUT, str(conflict_directory)], root,)
+    run_command([str(args.asset_gatherer), LIT_INPUT, str(conflict_directory), str(combined_directory), LIT_OUTPUT, str(gathered_directory)], root, failure=True,)
     if read_volume(gathered_directory) != combined_payloads:
         raise AssertionError("conflicting duplicate assets changed an already published volume")
 
-    run_command([str(args.asset_gatherer), LIT_INPUT, str(root / "missing.nwba"), LIT_OUTPUT_DIRECTORY, str(gathered_directory)], root, failure=True,)
+    run_command([str(args.asset_gatherer), LIT_INPUT, str(root / "missing.nwba"), LIT_OUTPUT, str(gathered_directory)], root, failure=True,)
     if read_volume(gathered_directory) != combined_payloads:
         raise AssertionError("a missing gather input changed an already published volume")
 
     run_command([sys.executable, str(args.pipeline_launcher), LIT_SKIP_BUILD, *build_options, LIT_INPUT, str(first_asset), LIT_DEPENDENCY_COMPUTER, str(args.dependency_computer), LIT_ASSET_BUILDER, str(args.asset_builder), LIT_ASSET_GATHERER, str(args.asset_gatherer),
-         LIT_OUTPUT_DIRECTORY, str(cooked_directory), LIT_ASSET_TYPE, ASSET_TYPE_SENTINEL], root, failure=True,)
+         LIT_OUTPUT, str(cooked_directory), LIT_ASSET_TYPE, ASSET_TYPE_SENTINEL], root, failure=True,)
     if read_volume(cooked_directory) != combined_payloads:
         raise AssertionError("a failed build stage did not preserve the previously cooked volume")
 
     failure_output = run_command([sys.executable, str(args.pipeline_launcher), LIT_SKIP_BUILD, *build_options, LIT_INPUT, str(first_asset), LIT_DEPENDENCY_COMPUTER, str(args.dependency_computer), LIT_ASSET_BUILDER, str(args.asset_builder), LIT_ASSET_GATHERER, str(args.asset_gatherer),
-         LIT_OUTPUT_DIRECTORY, str(cooked_directory), LIT_ASSET_TYPE, LIT_EMPTY_ASSET_TYPE], root, failure=True,)
+         LIT_OUTPUT, str(cooked_directory), LIT_ASSET_TYPE, LIT_EMPTY_ASSET_TYPE], root, failure=True,)
     if "unsupported --asset-type ''" not in failure_output:
         raise AssertionError(f"pipeline launcher accepted or replaced an explicitly empty domain:\n{failure_output[-4000:]}")
     if read_volume(cooked_directory) != combined_payloads:
@@ -374,7 +374,7 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     artifact_bytes = bytearray(read_manifest_artifact_paths(combined_directory)[0].read_bytes())
     artifact_bytes[-1] ^= 0x01
     corrupt_path.write_bytes(artifact_bytes)
-    run_command([str(args.asset_gatherer), LIT_INPUT, str(corrupt_path), LIT_OUTPUT_DIRECTORY, str(gathered_directory)], root, failure=True,)
+    run_command([str(args.asset_gatherer), LIT_INPUT, str(corrupt_path), LIT_OUTPUT, str(gathered_directory)], root, failure=True,)
     if read_volume(gathered_directory) != combined_payloads:
         raise AssertionError("a corrupt gather input changed an already published volume")
 
@@ -383,7 +383,7 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     for artifact in combined_directory.glob(LIT_NWBA):
         artifact.unlink()
     moved_volume_directory = root / "copied-volume"
-    run_command([str(args.asset_gatherer), LIT_INPUT, str(moved_directory), LIT_OUTPUT_DIRECTORY, str(moved_volume_directory)], root,)
+    run_command([str(args.asset_gatherer), LIT_INPUT, str(moved_directory), LIT_OUTPUT, str(moved_volume_directory)], root,)
     if read_volume(moved_volume_directory) != refreshed_payloads:
         raise AssertionError("copied build outputs still depended on their original artifact directory")
 

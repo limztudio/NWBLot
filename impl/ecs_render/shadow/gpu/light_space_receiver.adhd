@@ -47,14 +47,14 @@ VectorSingle NwbLightSpacePositionQuantization(in VectorSingle position){
 
 #if NWB_LIGHT_SPACE_CSG_ENABLED
 b8 NwbLightSpaceReceiverPosition(in u32x2u pixel, in f32 depth, mut VectorSingle position, mut VectorSingle positionError){
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> deferred = NwbLightSpaceDeferredResources();
+    const DeferredBindlessResourceSlots deferred = NwbLightSpaceDeferredResources();
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-    position = VectorSingle(VectorSingle(NwbHeapSampledImage2D(deferred.gbufferSlots.z).Load(texel)).xyz, 0.0f);
+    position = VectorSingle(VectorSingle(deferred.gbufferWorldPosition.load(texel)).xyz, 0.0f);
     positionError = NwbLightSpacePositionQuantization(position);
     if((g_NwbLightSpacePush.csgFlags & s_ShaderCsgShadowFlagCurrentReceiverCaps) != 0u){
-        const u32x4u workRect = u32x4u(NwbHeapCsgIntervalSampleState(g_NwbLightSpacePush.receiverCsgSampleStateSlot).workRect);
-        const u32x3u slots = u32x3u(deferred.csgSpanSlots.w, deferred.csgRemovedSlots.y, deferred.csgRemovedSlots.z);
-        const NwbCsgRemovedCapSample cap = NwbCsgSampleNearestRemovedCap(pixel, workRect, slots, s_ShaderCsgInvalidReceiverIndex);
+        const CsgIntervalSampleStateGpuData sampleState = NwbHeapCsgIntervalSampleState(g_NwbLightSpacePush.receiverCsgSampleStateSlot);
+        const u32x4u workRect = u32x4u(sampleState.workMinX, sampleState.workMinY, sampleState.workMaxX, sampleState.workMaxY);
+        const NwbCsgRemovedCapSample cap = NwbCsgSampleNearestRemovedCap(pixel, workRect, deferred.csgRemovedIntervalDepth, deferred.csgRemovedIntervalData, deferred.csgRemovedIntervalCount, s_ShaderCsgInvalidReceiverIndex);
         if(cap.visible && cap.depth == depth){
             if(!IsFinite(cap.linearDepth) || cap.linearDepth <= 0.0f)
                 return false;
@@ -85,18 +85,18 @@ b8 NwbLightSpaceLoadReceiver<const b8 allowBackground>(
     outPosition = VectorSingle(0.0f);
     outPositionError = VectorSingle(0.0f);
     outNormal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> deferred = NwbLightSpaceDeferredResources();
-    const f32 depth = NwbHeapSampledImage2D(deferred.gbufferSlots.w).Load(texel).x;
+    const DeferredBindlessResourceSlots deferred = NwbLightSpaceDeferredResources();
+    const f32 depth = deferred.gbufferDepth.load(texel).x;
     outBackground = allowBackground && depth >= s_ShaderSwShadowBackgroundDepth;
     b8 receiverValid = true;
 #if NWB_LIGHT_SPACE_CSG_ENABLED
     if(!outBackground)
         receiverValid = NwbLightSpaceReceiverPosition(receiverPixel, depth, outPosition, outPositionError);
 #else
-    outPosition = VectorSingle(VectorSingle(NwbHeapSampledImage2D(deferred.gbufferSlots.z).Load(texel)).xyz, 0.0f);
+    outPosition = VectorSingle(VectorSingle(deferred.gbufferWorldPosition.load(texel)).xyz, 0.0f);
 #endif
     if(receiverValid){
-        const VectorSingle encodedNormal = VectorSingle(NwbHeapSampledImage2D(deferred.gbufferSlots.y).Load(texel));
+        const VectorSingle encodedNormal = VectorSingle(deferred.gbufferNormal.load(texel));
         const VectorSingle unpacked = VectorSingle(encodedNormal.xyz, 0.0f) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
         outNormal = VectorSingle(Normalize(unpacked.xyz).xyz, 0.0f);
     }

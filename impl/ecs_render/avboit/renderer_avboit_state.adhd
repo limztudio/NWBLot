@@ -11,18 +11,10 @@ const Name s_AvboitIntegrateShaderDebugName = "ECSRender_AvboitIntegrateCS";
 
 class RendererAvboitState : NoCopy{
     public SamplerHandle m_linearSampler = SamplerHandle();
-    public ShaderHandle m_depthWarpComputeShader = ShaderHandle();
-    public ShaderHandle m_integrateComputeShader = ShaderHandle();
-    public ComputePipelineHandle m_depthWarpPipeline = ComputePipelineHandle();
-    public ComputePipelineHandle m_integratePipeline = ComputePipelineHandle();
     public b8 m_targetsNeedClear = true;
 
     public void invalidateResources(){
         this.m_linearSampler.reset();
-        this.m_depthWarpComputeShader.reset();
-        this.m_integrateComputeShader.reset();
-        this.m_depthWarpPipeline.reset();
-        this.m_integratePipeline.reset();
         this.m_targetsNeedClear = true;
     }
 }

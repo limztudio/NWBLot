@@ -17,7 +17,7 @@ NWB_ADHD_BEGIN
 
 
 b8 SourceEmitter::tryEmitScalarFloatExpr(MString& out, const Expr& expr)const{
-    if(!m_emittingScalarSimd || !BuiltinTypeSemantics::IsFloatScalarType(expr.resolvedScalarType) || !expr.lhs || !expr.resolvedSimdType.empty() || !expr.resolvedUnalignedType.empty())
+    if(!m_emittingScalarSimd || !BuiltinTypeSemantics::IsFloatScalarType(expr.resolvedScalarType) || expr.resolvedScalarType == BuiltinTypeSemantics::Float16ScalarTypeName() || !expr.lhs || !expr.resolvedSimdType.empty() || !expr.resolvedUnalignedType.empty())
         return false;
     if(expr.kind == ExprKind::Call)
         return tryEmitScalarFloatCall(out, expr);
@@ -44,9 +44,11 @@ b8 SourceEmitter::tryEmitScalarFloatExpr(MString& out, const Expr& expr)const{
     const MStringView prefix = CodegenSymbols::SimdPrefix(isDouble);
     const MStringView scalarType = CodegenSymbols::SimdScalarCppType(isDouble);
     if(assignment){
+        m_emittedLambdaInExpr = true;
         out.append("([](auto __target, const auto __rhs)").append(lambdaExceptionSpec()).append(" -> decltype(auto){ auto& __lhs = __target(); __lhs = ");
     }
     else if(increment){
+        m_emittedLambdaInExpr = true;
         out.append("([](auto& __lhs)").append(lambdaExceptionSpec()).append(" -> decltype(auto){ ");
         if(expr.isPostfix)
             out.append("const auto __old = __lhs; ");

@@ -38,8 +38,6 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     m_textureCompressionBcFeatureEnabled = false;
     m_textureCompressionAstcLdrFeatureEnabled = false;
     m_textureCompressionAstcHdrFeatureEnabled = false;
-    m_dynamicRenderingSupported = false;
-    m_synchronization2Supported = false;
     m_independentBlendFeatureEnabled = false;
     m_fullDrawIndexUint32FeatureEnabled = false;
     m_multiDrawIndirectFeatureEnabled = false;
@@ -109,14 +107,23 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     VkPhysicalDeviceProperties physicalDeviceProperties;
     m_instanceDispatch.vkGetPhysicalDeviceProperties(m_vulkanPhysicalDevice, &physicalDeviceProperties);
 
+    if(physicalDeviceProperties.apiVersion < s_MinimumVersion){
+        NWB_LOGGER_ERROR(
+            FOUNDATION_TEXT("Vulkan: Selected physical device API version {}.{}.{} is below minimum supported Vulkan {}.{}.{}.")
+            , VK_API_VERSION_MAJOR(physicalDeviceProperties.apiVersion)
+            , VK_API_VERSION_MINOR(physicalDeviceProperties.apiVersion)
+            , VK_API_VERSION_PATCH(physicalDeviceProperties.apiVersion)
+            , VK_API_VERSION_MAJOR(s_MinimumVersion)
+            , VK_API_VERSION_MINOR(s_MinimumVersion)
+            , VK_API_VERSION_PATCH(s_MinimumVersion)
+        );
+        return false;
+    }
+
     const AStringView deviceName(physicalDeviceProperties.deviceName, FOUNDATION_STRNLEN(physicalDeviceProperties.deviceName, VK_MAX_PHYSICAL_DEVICE_NAME_SIZE));
     m_rendererString = ConvertString(m_arena, deviceName);
 
-    const b8 apiSupportsVulkan13 = physicalDeviceProperties.apiVersion >= VK_API_VERSION_1_3;
     const b8 coopVecExtensionEnabled = isDeviceExtensionEnabled(VK_NV_COOPERATIVE_VECTOR_EXTENSION_NAME);
-    const b8 dynamicRenderingExtensionEnabled = isDeviceExtensionEnabled(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
-    const b8 synchronization2ExtensionEnabled = isDeviceExtensionEnabled(VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME);
-    const b8 maintenance4ExtensionEnabled = isDeviceExtensionEnabled(VK_KHR_MAINTENANCE_4_EXTENSION_NAME);
 
     const b8 diagnosticsConfigExtensionEnabled = isDeviceExtensionEnabled(VK_NV_DEVICE_DIAGNOSTICS_CONFIG_EXTENSION_NAME);
     const b8 aftermathRequested = m_deviceParams.enableGpuCrashDiagnostics && physicalDeviceProperties.vendorID == s_NvidiaVendorId;
@@ -129,11 +136,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     constexpr usize s_OptionalDeviceFeatureCount = static_cast<usize>(DeviceExtensionFeature::kCount);
 
     const VulkanDetail::PhysicalDeviceFeatureQueryOptions featureQueryOptions{
-        .apiSupportsVulkan13 = apiSupportsVulkan13,
         .descriptorBufferExtensionAvailable = isDeviceExtensionEnabled(VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME),
-        .dynamicRenderingExtensionAvailable = dynamicRenderingExtensionEnabled,
-        .synchronization2ExtensionAvailable = synchronization2ExtensionEnabled,
-        .maintenance4ExtensionAvailable = maintenance4ExtensionEnabled,
     };
     VulkanDetail::PhysicalDeviceFeatureSupport featureSupport;
     VulkanDetail::PhysicalDeviceCapabilities::QueryFeatureSupport(m_instanceDispatch, m_vulkanPhysicalDevice, featureQueryOptions, featureSupport);
@@ -146,9 +149,6 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     const VkPhysicalDeviceVulkan11Features& supportedVulkan11Features = featureSupport.vulkan11;
     const VkPhysicalDeviceVulkan12Features& supportedVulkan12Features = featureSupport.vulkan12;
     const VkPhysicalDeviceVulkan13Features& supportedVulkan13Features = featureSupport.vulkan13;
-    VkPhysicalDeviceSynchronization2Features synchronization2Features = featureSupport.synchronization2;
-    VkPhysicalDeviceMaintenance4Features maintenance4Features = featureSupport.maintenance4;
-    VkPhysicalDeviceDynamicRenderingFeatures dynamicRenderingFeatures = featureSupport.dynamicRendering;
 
     void* pNext = nullptr;
     auto optionalPhysicalDeviceFeatures = VulkanDetail::MakeVkStruct<VkPhysicalDeviceFeatures2>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2);
@@ -165,7 +165,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
 
     Array<b8, s_OptionalDeviceFeatureCount> queriedOptionalFeatures = {};
     for(const auto& [_, feature] : m_enabledExtensions.device){
-        if(feature == DeviceExtensionFeature::DescriptorBuffer || (apiSupportsVulkan13 && feature == DeviceExtensionFeature::TextureCompressionAstcHdr))
+        if(feature == DeviceExtensionFeature::DescriptorBuffer)
             continue;
         VulkanDetail::OptionalDeviceFeaturePolicy::AppendFeature(feature, pNext, supportedOptionalFeatures, queriedOptionalFeatures);
     }
@@ -181,8 +181,6 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     });
     for(const auto& [name, feature] : m_enabledExtensions.device){
         if(feature == DeviceExtensionFeature::None)
-            continue;
-        if(apiSupportsVulkan13 && feature == DeviceExtensionFeature::TextureCompressionAstcHdr && supportedVulkan13Features.textureCompressionASTC_HDR == VK_TRUE)
             continue;
         if(VulkanDetail::OptionalDeviceFeaturePolicy::SupportsRequested(requestedOptionalFeatures, supportedOptionalFeatures, feature))
             continue;
@@ -200,15 +198,6 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     }
 
     {
-        constexpr AStringView s_SamplerFilterMinmaxExtensionName = VK_EXT_SAMPLER_FILTER_MINMAX_EXTENSION_NAME;
-        const auto samplerFilterMinmaxIt = m_enabledExtensions.device.find(s_SamplerFilterMinmaxExtensionName);
-        if(samplerFilterMinmaxIt != m_enabledExtensions.device.end() && supportedVulkan12Features.samplerFilterMinmax != VK_TRUE){
-            NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: Disabling device extension '{}' because samplerFilterMinmax is not supported."), ConvertString(s_SamplerFilterMinmaxExtensionName));
-            m_enabledExtensions.device.erase(s_SamplerFilterMinmaxExtensionName);
-        }
-    }
-
-    {
         constexpr AStringView s_MeshShaderExtensionName = VK_EXT_MESH_SHADER_EXTENSION_NAME;
         const auto meshShaderIt = m_enabledExtensions.device.find(s_MeshShaderExtensionName);
         if(meshShaderIt != m_enabledExtensions.device.end() && physicalDeviceProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU){
@@ -220,15 +209,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
         }
     }
 
-    const b8 synchronization2Enabled = apiSupportsVulkan13 || isDeviceExtensionEnabled(VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME);
-    const b8 maintenance4Enabled = apiSupportsVulkan13 || isDeviceExtensionEnabled(VK_KHR_MAINTENANCE_4_EXTENSION_NAME);
-    const b8 dynamicRenderingEnabled = apiSupportsVulkan13 || isDeviceExtensionEnabled(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
-    const b8 textureCompressionAstcHdrFeatureEnabled = VulkanDetail::ShouldEnableAstcHdrFeature({
-        .apiSupportsVulkan13 = apiSupportsVulkan13,
-        .vulkan13FeatureSupported = supportedVulkan13Features.textureCompressionASTC_HDR == VK_TRUE,
-        .extensionEnabled = isDeviceExtensionEnabled(VK_EXT_TEXTURE_COMPRESSION_ASTC_HDR_EXTENSION_NAME),
-        .extensionFeatureSupported = supportedOptionalFeatures.textureCompressionAstcHdr.textureCompressionASTC_HDR == VK_TRUE,
-    });
+    const b8 textureCompressionAstcHdrFeatureEnabled = supportedVulkan13Features.textureCompressionASTC_HDR == VK_TRUE;
 
     {
         auto ss = VulkanDetail::ScratchStringStream(s_FileOpenWrite, scratchArena);
@@ -238,8 +219,6 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
         NWB_LOGGER_INFO(ConvertString(ss.str()));
     }
 
-    m_dynamicRenderingSupported = true;
-    m_synchronization2Supported = true;
     m_independentBlendFeatureEnabled = true;
     m_fullDrawIndexUint32FeatureEnabled = true;
     m_multiDrawIndirectFeatureEnabled = true;
@@ -317,24 +296,15 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     const auto& queueDesc = queuePlan.queueDescriptions();
 
     VkPhysicalDeviceVulkan13Features vulkan13features = VulkanDetail::MakeVkFeatureStruct<VkPhysicalDeviceVulkan13Features>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES);
-    vulkan13features.synchronization2 = synchronization2Features.synchronization2;
-    vulkan13features.maintenance4 = maintenance4Features.maintenance4;
-    vulkan13features.dynamicRendering = dynamicRenderingFeatures.dynamicRendering;
-    vulkan13features.textureCompressionASTC_HDR = textureCompressionAstcHdrFeatureEnabled ? VK_TRUE : VK_FALSE;
+    vulkan13features.synchronization2 = supportedVulkan13Features.synchronization2;
+    vulkan13features.maintenance4 = supportedVulkan13Features.maintenance4;
+    vulkan13features.dynamicRendering = supportedVulkan13Features.dynamicRendering;
+    vulkan13features.textureCompressionASTC_HDR = supportedVulkan13Features.textureCompressionASTC_HDR;
 
     pNext = nullptr;
     Array<b8, s_OptionalDeviceFeatureCount> enabledOptionalFeatures = {};
-    for(const auto& [_, feature] : m_enabledExtensions.device){
-        if(apiSupportsVulkan13 && feature == DeviceExtensionFeature::TextureCompressionAstcHdr)
-            continue;
+    for(const auto& [_, feature] : m_enabledExtensions.device)
         VulkanDetail::OptionalDeviceFeaturePolicy::AppendFeature(feature, pNext, requestedOptionalFeatures, enabledOptionalFeatures);
-    }
-
-    if(!apiSupportsVulkan13 && dynamicRenderingEnabled)
-        VulkanDetail::AppendFeatureStruct(pNext, dynamicRenderingFeatures);
-
-    if(!apiSupportsVulkan13 && synchronization2Enabled)
-        VulkanDetail::AppendFeatureStruct(pNext, synchronization2Features);
 
     if(coopVecExtensionEnabled && cooperativeVectorFeatures.cooperativeVector)
         VulkanDetail::AppendFeatureStruct(pNext, cooperativeVectorFeatures);
@@ -342,10 +312,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     m_cooperativeVectorFeatureEnabled = coopVecExtensionEnabled && cooperativeVectorFeatures.cooperativeVector == VK_TRUE;
     m_cooperativeVectorTrainingFeatureEnabled = m_cooperativeVectorFeatureEnabled && cooperativeVectorFeatures.cooperativeVectorTraining == VK_TRUE;
 
-    if(apiSupportsVulkan13)
-        VulkanDetail::AppendFeatureStruct(pNext, vulkan13features);
-    else if(maintenance4Enabled && maintenance4Features.maintenance4 == VK_TRUE)
-        VulkanDetail::AppendFeatureStruct(pNext, maintenance4Features);
+    VulkanDetail::AppendFeatureStruct(pNext, vulkan13features);
 
     VkPhysicalDeviceDiagnosticsConfigFeaturesNV diagnosticsConfigFeatures = VulkanDetail::MakeVkFeatureStruct<VkPhysicalDeviceDiagnosticsConfigFeaturesNV>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DIAGNOSTICS_CONFIG_FEATURES_NV);
     VkDeviceDiagnosticsConfigCreateInfoNV diagnosticsConfigCreateInfo = VulkanDetail::MakeVkStruct<VkDeviceDiagnosticsConfigCreateInfoNV>(VK_STRUCTURE_TYPE_DEVICE_DIAGNOSTICS_CONFIG_CREATE_INFO_NV);
@@ -400,8 +367,18 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     vulkan12features.shaderSubgroupExtendedTypes = supportedVulkan12Features.shaderSubgroupExtendedTypes;
     vulkan12features.scalarBlockLayout = supportedVulkan12Features.scalarBlockLayout;
     vulkan12features.hostQueryReset = supportedVulkan12Features.hostQueryReset;
-    if(isDeviceExtensionEnabled(VK_EXT_SAMPLER_FILTER_MINMAX_EXTENSION_NAME))
-        vulkan12features.samplerFilterMinmax = supportedVulkan12Features.samplerFilterMinmax;
+    vulkan12features.samplerFilterMinmax = supportedVulkan12Features.samplerFilterMinmax;
+#if !defined(NWB_FINAL)
+    if(m_deviceParams.enableDebugRuntime
+        && isLayerEnabled(VulkanDetail::s_ValidationLayerName)
+        && isInstanceExtensionEnabled(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME)
+    ){
+        vulkan12features.vulkanMemoryModel = supportedVulkan12Features.vulkanMemoryModel;
+        vulkan12features.vulkanMemoryModelDeviceScope = supportedVulkan12Features.vulkanMemoryModelDeviceScope;
+        vulkan12features.storageBuffer8BitAccess = supportedVulkan12Features.storageBuffer8BitAccess;
+        vulkan12features.shaderInt8 = supportedVulkan12Features.shaderInt8;
+    }
+#endif
     vulkan12features.pNext = &vulkan11features;
 
     Vector<const char*, Alloc::ScratchArena> extVec(scratchArena);
@@ -520,8 +497,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     logVulkanDebugDeviceConfiguration(
         scratchArena,
         physicalDeviceProperties,
-        maintenance4Enabled,
-        maintenance4Features,
+        vulkan13features.maintenance4 == VK_TRUE,
         createComputeQueue,
         createCrossFamilySecondaryComputeQueue,
         secondaryComputeQueueFamily,

@@ -229,8 +229,6 @@ b8 BackendContext::createDevice(){
     deviceDesc.textureCompressionBcFeatureEnabled = m_textureCompressionBcFeatureEnabled;
     deviceDesc.textureCompressionAstcLdrFeatureEnabled = m_textureCompressionAstcLdrFeatureEnabled;
     deviceDesc.textureCompressionAstcHdrFeatureEnabled = m_textureCompressionAstcHdrFeatureEnabled;
-    deviceDesc.dynamicRenderingSupported = m_dynamicRenderingSupported;
-    deviceDesc.synchronization2Supported = m_synchronization2Supported;
     deviceDesc.independentBlendFeatureEnabled = m_independentBlendFeatureEnabled;
     deviceDesc.fullDrawIndexUint32FeatureEnabled = m_fullDrawIndexUint32FeatureEnabled;
     deviceDesc.multiDrawIndirectFeatureEnabled = m_multiDrawIndirectFeatureEnabled;

@@ -377,6 +377,8 @@ Expected<TextureCookEntry> ParseTextureCookMetadata(in Path root, in StringView 
     });
 }
 
+registration AssetCodecSerialize(TextureAssetCodec, Texture, SerializeTextureAsset);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

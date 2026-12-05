@@ -47,13 +47,8 @@ namespace NwbCacheLoadResult{
     };
 };
 
-struct AutoMetadataParser final{
-    AssetDocumentMetadataParseFunction documentFunction = nullptr;
-    AssetValueMetadataParseFunction valueFunction = nullptr;
-};
-
 struct CookMetadataRegistrySnapshot final{
-    Vector<AutoMetadataParser, ScratchArena> metadataParsers;
+    Vector<NotNull<AssetDocumentMetadataParseFunction>, ScratchArena> metadataParsers;
     Vector<NotNull<AssetBunchExpandFunction>, ScratchArena> bunchExpanders;
     Vector<Name, ScratchArena> nonStandaloneTypes;
     Vector<AStringView, ScratchArena> nonStandaloneTokens;
@@ -128,7 +123,6 @@ struct LazyCookDocumentParser final{
 void CopyPairedSidecarRules(Vector<AssetPairedSidecarRule, ScratchArena>& outRules);
 void CaptureMetadataRegistrySnapshot(CookMetadataRegistrySnapshot& outSnapshot);
 [[nodiscard]] AssetMetadataParseResult::Enum TryDocumentMetadataParsers(const CookMetadataRegistrySnapshot& snapshot, AssetDocumentMetadataParseContext& context);
-[[nodiscard]] AssetMetadataParseResult::Enum TryValueMetadataParsers(const CookMetadataRegistrySnapshot& snapshot, AssetValueMetadataParseContext& context);
 [[nodiscard]] Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure::Enum> TryAssetBunchExpanders(const CookMetadataRegistrySnapshot& snapshot, const AssetBunchExpandContext& context);
 [[nodiscard]] b8 IsNonStandaloneAssetType(const CookMetadataRegistrySnapshot& snapshot, const Name& assetType)noexcept;
 [[nodiscard]] b8 IsLikelyNonStandaloneFirstToken(const CookMetadataRegistrySnapshot& snapshot, AStringView firstToken)noexcept;

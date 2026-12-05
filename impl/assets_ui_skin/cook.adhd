@@ -486,6 +486,8 @@ Expected<UiSkinCookEntry> ParseUiSkinCookMetadata(in Path root, in StringView vi
     });
 }
 
+registration AssetCodecSerialize(UiSkinAssetCodec, UiSkin, SerializeUiSkinAsset);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 #include "meshlet_payload.adhd"
 #include "material_typed_bindings.adhd"
 #include "bindless_heap_mesh_view.adhd"
@@ -11,43 +10,24 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<StructuredBuffer<NwbMeshPosition, Std430DataLayout>> g_NwbHeapMeshPositionBuffers;
-
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<StructuredBuffer<NwbMeshHalf4, Std430DataLayout>> g_NwbHeapMeshHalf4Buffers;
-
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<StructuredBuffer<NwbMeshUv0, Std430DataLayout>> g_NwbHeapMeshUv0Buffers;
-
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<StructuredBuffer<NwbMeshletDesc, Std430DataLayout>> g_NwbHeapMeshletDescBuffers;
-
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<StructuredBuffer<NwbMeshletLocalVertexRef, Std430DataLayout>> g_NwbHeapMeshletLocalVertexRefBuffers;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-StructuredBuffer<NwbMeshPosition, Std430DataLayout> NwbHeapMeshPositions(in u32 slot){
-    return g_NwbHeapMeshPositionBuffers[NonUniformResourceIndex(slot)];
+GpuBuffer<NwbMeshPosition> NwbHeapMeshPositions(in u32 slot){
+    return GpuBuffer<NwbMeshPosition>(slot);
 }
 
-StructuredBuffer<NwbMeshHalf4, Std430DataLayout> NwbHeapMeshHalf4s(in u32 slot){
-    return g_NwbHeapMeshHalf4Buffers[NonUniformResourceIndex(slot)];
+GpuBuffer<NwbMeshHalf4> NwbHeapMeshHalf4s(in u32 slot){
+    return GpuBuffer<NwbMeshHalf4>(slot);
 }
 
-StructuredBuffer<NwbMeshUv0, Std430DataLayout> NwbHeapMeshUv0s(in u32 slot){
-    return g_NwbHeapMeshUv0Buffers[NonUniformResourceIndex(slot)];
+GpuBuffer<NwbMeshUv0> NwbHeapMeshUv0s(in u32 slot){
+    return GpuBuffer<NwbMeshUv0>(slot);
 }
 
-StructuredBuffer<NwbMeshletDesc, Std430DataLayout> NwbHeapMeshletDescs(in u32 slot){
-    return g_NwbHeapMeshletDescBuffers[NonUniformResourceIndex(slot)];
+GpuBuffer<NwbMeshletDesc> NwbHeapMeshletDescs(in u32 slot){
+    return GpuBuffer<NwbMeshletDesc>(slot);
 }
 
-StructuredBuffer<NwbMeshletLocalVertexRef, Std430DataLayout> NwbHeapMeshletLocalVertexRefs(in u32 slot){
-    return g_NwbHeapMeshletLocalVertexRefBuffers[NonUniformResourceIndex(slot)];
+GpuBuffer<NwbMeshletLocalVertexRef> NwbHeapMeshletLocalVertexRefs(in u32 slot){
+    return GpuBuffer<NwbMeshletLocalVertexRef>(slot);
 }
 
 

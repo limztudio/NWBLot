@@ -88,6 +88,7 @@ public:
     void setMetadataScanMode(const b8 enabled)noexcept{ m_metadataScanMode = enabled; }
     [[nodiscard]] b8 isOffsetInIncludedRange(usize offset)const noexcept;
     [[nodiscard]] MStringView includedFileAtOffset(usize offset)const noexcept{ return m_includes.includedFileAtOffset(offset); }
+    [[nodiscard]] u32 includedFileIndexAtOffset(usize offset)const noexcept{ return m_includes.includedFileIndexAtOffset(offset); }
     [[nodiscard]] MStringView topLevelIncludedFileAtOffset(usize offset)const noexcept{ return m_includes.topLevelIncludedFileAtOffset(offset); }
     [[nodiscard]] MStringView resolveIncludedNamespaceAtOffset(usize offset)const noexcept;
 

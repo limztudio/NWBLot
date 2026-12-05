@@ -331,4 +331,176 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleIsInfinite(S
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// Integer SIMD relational comparisons (32-bit x4 and 64-bit x4 signed/unsigned) & BoolN mask conversions
+
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorGreaterInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
+#if defined(FOUNDATION_HAS_SCALAR)
+    return VectorSetInt(VectorGetIntX(v0) > VectorGetIntX(v1) ? s_SelectTrueMask32 : 0u, VectorGetIntY(v0) > VectorGetIntY(v1) ? s_SelectTrueMask32 : 0u, VectorGetIntZ(v0) > VectorGetIntZ(v1) ? s_SelectTrueMask32 : 0u, VectorGetIntW(v0) > VectorGetIntW(v1) ? s_SelectTrueMask32 : 0u);
+#elif defined(FOUNDATION_HAS_NEON)
+    return vreinterpretq_f32_u32(vcgtq_s32(vreinterpretq_s32_f32(v0), vreinterpretq_s32_f32(v1)));
+#else
+    return _mm_castsi128_ps(_mm_cmpgt_epi32(_mm_castps_si128(v0), _mm_castps_si128(v1)));
+#endif
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorLessInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
+    return VectorGreaterInt(v1, v0);
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorGreaterOrEqualInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
+    return VectorXorInt(VectorLessInt(v0, v1), s_SIMDNegOneMask);
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorLessOrEqualInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
+    return VectorXorInt(VectorGreaterInt(v0, v1), s_SIMDNegOneMask);
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorGreaterUInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
+#if defined(FOUNDATION_HAS_SCALAR)
+    return VectorSetInt(v0.u[0] > v1.u[0] ? s_SelectTrueMask32 : 0u, v0.u[1] > v1.u[1] ? s_SelectTrueMask32 : 0u, v0.u[2] > v1.u[2] ? s_SelectTrueMask32 : 0u, v0.u[3] > v1.u[3] ? s_SelectTrueMask32 : 0u);
+#elif defined(FOUNDATION_HAS_NEON)
+    return vreinterpretq_f32_u32(vcgtq_u32(vreinterpretq_u32_f32(v0), vreinterpretq_u32_f32(v1)));
+#else
+    const __m128i signFlip = _mm_set1_epi32(static_cast<i32>(0x80000000u));
+    return _mm_castsi128_ps(_mm_cmpgt_epi32(_mm_xor_si128(_mm_castps_si128(v0), signFlip), _mm_xor_si128(_mm_castps_si128(v1), signFlip)));
+#endif
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorLessUInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
+    return VectorGreaterUInt(v1, v0);
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorGreaterOrEqualUInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
+    return VectorXorInt(VectorLessUInt(v0, v1), s_SIMDNegOneMask);
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorLessOrEqualUInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
+    return VectorXorInt(VectorGreaterUInt(v0, v1), s_SIMDNegOneMask);
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleGreaterInt(SIMDVectorDouble v0, SIMDVectorDouble v1)noexcept{
+#if defined(FOUNDATION_HAS_NEON64)
+    return SIMDVectorDoubleDetail::FromUIntPairs(vcgtq_s64(BitCast<int64x2_t>(SIMDVectorDoubleDetail::GetLow(v0)), BitCast<int64x2_t>(SIMDVectorDoubleDetail::GetLow(v1))), vcgtq_s64(BitCast<int64x2_t>(SIMDVectorDoubleDetail::GetHigh(v0)), BitCast<int64x2_t>(SIMDVectorDoubleDetail::GetHigh(v1))));
+#elif defined(FOUNDATION_HAS_AVX2)
+    return BitCast<SIMDVectorDouble>(_mm256_cmpgt_epi64(BitCast<__m256i>(v0), BitCast<__m256i>(v1)));
+#elif defined(FOUNDATION_HAS_SSE2) && defined(__SSE4_2__)
+    return SIMDVectorDoubleDetail::FromUIntPairs(_mm_cmpgt_epi64(SIMDVectorDoubleDetail::GetLowBits(v0), SIMDVectorDoubleDetail::GetLowBits(v1)), _mm_cmpgt_epi64(SIMDVectorDoubleDetail::GetHighBits(v0), SIMDVectorDoubleDetail::GetHighBits(v1)));
+#else
+    using Int64Vec = i64 __attribute__((ext_vector_type(4)));
+    return BitCast<SIMDVectorDouble>(BitCast<Int64Vec>(v0) > BitCast<Int64Vec>(v1));
+#endif
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleLessInt(SIMDVectorDouble v0, SIMDVectorDouble v1)noexcept{
+    return VectorDoubleGreaterInt(v1, v0);
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleGreaterOrEqualInt(SIMDVectorDouble v0, SIMDVectorDouble v1)noexcept{
+    return VectorDoubleXorInt(VectorDoubleLessInt(v0, v1), VectorDoubleTrueInt());
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleLessOrEqualInt(SIMDVectorDouble v0, SIMDVectorDouble v1)noexcept{
+    return VectorDoubleXorInt(VectorDoubleGreaterInt(v0, v1), VectorDoubleTrueInt());
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleGreaterUInt(SIMDVectorDouble v0, SIMDVectorDouble v1)noexcept{
+#if defined(FOUNDATION_HAS_NEON64)
+    return SIMDVectorDoubleDetail::FromUIntPairs(vcgtq_u64(SIMDVectorDoubleDetail::GetLowBits(v0), SIMDVectorDoubleDetail::GetLowBits(v1)), vcgtq_u64(SIMDVectorDoubleDetail::GetHighBits(v0), SIMDVectorDoubleDetail::GetHighBits(v1)));
+#elif defined(FOUNDATION_HAS_AVX2)
+    const __m256i signFlip = _mm256_set1_epi64x(static_cast<i64>(0x8000000000000000ULL));
+    return BitCast<SIMDVectorDouble>(_mm256_cmpgt_epi64(_mm256_xor_si256(BitCast<__m256i>(v0), signFlip), _mm256_xor_si256(BitCast<__m256i>(v1), signFlip)));
+#elif defined(FOUNDATION_HAS_SSE2) && defined(__SSE4_2__)
+    const __m128i signFlip = _mm_set1_epi64x(static_cast<i64>(0x8000000000000000ULL));
+    return SIMDVectorDoubleDetail::FromUIntPairs(
+        _mm_cmpgt_epi64(_mm_xor_si128(SIMDVectorDoubleDetail::GetLowBits(v0), signFlip), _mm_xor_si128(SIMDVectorDoubleDetail::GetLowBits(v1), signFlip)),
+        _mm_cmpgt_epi64(_mm_xor_si128(SIMDVectorDoubleDetail::GetHighBits(v0), signFlip), _mm_xor_si128(SIMDVectorDoubleDetail::GetHighBits(v1), signFlip))
+    );
+#else
+    return BitCast<SIMDVectorDouble>(BitCast<SIMDVectorDoubleDetail::UIntVector>(v0) > BitCast<SIMDVectorDoubleDetail::UIntVector>(v1));
+#endif
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleLessUInt(SIMDVectorDouble v0, SIMDVectorDouble v1)noexcept{
+    return VectorDoubleGreaterUInt(v1, v0);
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleGreaterOrEqualUInt(SIMDVectorDouble v0, SIMDVectorDouble v1)noexcept{
+    return VectorDoubleXorInt(VectorDoubleLessUInt(v0, v1), VectorDoubleTrueInt());
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleLessOrEqualUInt(SIMDVectorDouble v0, SIMDVectorDouble v1)noexcept{
+    return VectorDoubleXorInt(VectorDoubleGreaterUInt(v0, v1), VectorDoubleTrueInt());
+}
+
+[[nodiscard]] FOUNDATION_INLINE Bool4 FOUNDATION_SIMD_CALL VectorMaskToBool4(const SIMDVectorSingle mask)noexcept{
+    const u32 bits = VectorMoveMask(mask);
+    return Bool4((bits & 1u) != 0u, (bits & 2u) != 0u, (bits & 4u) != 0u, (bits & 8u) != 0u);
+}
+
+[[nodiscard]] FOUNDATION_INLINE Bool3 FOUNDATION_SIMD_CALL VectorMaskToBool3(const SIMDVectorSingle mask)noexcept{
+    const u32 bits = VectorMoveMask(mask);
+    return Bool3((bits & 1u) != 0u, (bits & 2u) != 0u, (bits & 4u) != 0u);
+}
+
+[[nodiscard]] FOUNDATION_INLINE Bool2 FOUNDATION_SIMD_CALL VectorMaskToBool2(const SIMDVectorSingle mask)noexcept{
+    const u32 bits = VectorMoveMask(mask);
+    return Bool2((bits & 1u) != 0u, (bits & 2u) != 0u);
+}
+
+[[nodiscard]] FOUNDATION_INLINE Bool4 FOUNDATION_SIMD_CALL VectorDoubleMaskToBool4(const SIMDVectorDouble mask)noexcept{
+    const u32 bits = VectorDoubleMoveMask(mask);
+    return Bool4((bits & 1u) != 0u, (bits & 2u) != 0u, (bits & 4u) != 0u, (bits & 8u) != 0u);
+}
+
+[[nodiscard]] FOUNDATION_INLINE Bool3 FOUNDATION_SIMD_CALL VectorDoubleMaskToBool3(const SIMDVectorDouble mask)noexcept{
+    const u32 bits = VectorDoubleMoveMask(mask);
+    return Bool3((bits & 1u) != 0u, (bits & 2u) != 0u, (bits & 4u) != 0u);
+}
+
+[[nodiscard]] FOUNDATION_INLINE Bool2 FOUNDATION_SIMD_CALL VectorDoubleMaskToBool2(const SIMDVectorDouble mask)noexcept{
+    const u32 bits = VectorDoubleMoveMask(mask);
+    return Bool2((bits & 1u) != 0u, (bits & 2u) != 0u);
+}
+
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL Select(const b8 cond, const SIMDVectorSingle trueVal, const SIMDVectorSingle falseVal)noexcept{
+    return cond ? trueVal : falseVal;
+}
+
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL Select(const b8 cond, const SIMDVectorDouble trueVal, const SIMDVectorDouble falseVal)noexcept{
+    return cond ? trueVal : falseVal;
+}
+
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL Select(const Bool2& cond, const SIMDVectorSingle trueVal, const SIMDVectorSingle falseVal)noexcept{
+    const SIMDVectorSingle ctrl = VectorSetInt(cond.x ? s_SelectTrueMask32 : 0u, cond.y ? s_SelectTrueMask32 : 0u, 0u, 0u);
+    return VectorSelect(falseVal, trueVal, ctrl);
+}
+
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL Select(const Bool3& cond, const SIMDVectorSingle trueVal, const SIMDVectorSingle falseVal)noexcept{
+    const SIMDVectorSingle ctrl = VectorSetInt(cond.x ? s_SelectTrueMask32 : 0u, cond.y ? s_SelectTrueMask32 : 0u, cond.z ? s_SelectTrueMask32 : 0u, 0u);
+    return VectorSelect(falseVal, trueVal, ctrl);
+}
+
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL Select(const Bool4& cond, const SIMDVectorSingle trueVal, const SIMDVectorSingle falseVal)noexcept{
+    const SIMDVectorSingle ctrl = VectorSetInt(cond.x ? s_SelectTrueMask32 : 0u, cond.y ? s_SelectTrueMask32 : 0u, cond.z ? s_SelectTrueMask32 : 0u, cond.w ? s_SelectTrueMask32 : 0u);
+    return VectorSelect(falseVal, trueVal, ctrl);
+}
+
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL Select(const Bool2& cond, const SIMDVectorDouble trueVal, const SIMDVectorDouble falseVal)noexcept{
+    const SIMDVectorDouble ctrl = VectorDoubleSetInt(cond.x ? ~u64(0u) : 0u, cond.y ? ~u64(0u) : 0u, 0u, 0u);
+    return VectorDoubleSelect(falseVal, trueVal, ctrl);
+}
+
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL Select(const Bool3& cond, const SIMDVectorDouble trueVal, const SIMDVectorDouble falseVal)noexcept{
+    const SIMDVectorDouble ctrl = VectorDoubleSetInt(cond.x ? ~u64(0u) : 0u, cond.y ? ~u64(0u) : 0u, cond.z ? ~u64(0u) : 0u, 0u);
+    return VectorDoubleSelect(falseVal, trueVal, ctrl);
+}
+
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL Select(const Bool4& cond, const SIMDVectorDouble trueVal, const SIMDVectorDouble falseVal)noexcept{
+    const SIMDVectorDouble ctrl = VectorDoubleSetInt(cond.x ? ~u64(0u) : 0u, cond.y ? ~u64(0u) : 0u, cond.z ? ~u64(0u) : 0u, cond.w ? ~u64(0u) : 0u);
+    return VectorDoubleSelect(falseVal, trueVal, ctrl);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

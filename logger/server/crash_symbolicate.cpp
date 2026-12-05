@@ -25,6 +25,7 @@
 #include <global/overflow.h>
 #include <global/process_memory_map.h>
 #include <global/scope_exit.h>
+#include <global/sync.h>
 #include <global/text_utils.h>
 
 #if defined(NWB_WITH_AFTERMATH)
@@ -795,7 +796,7 @@ public:
     {}
 };
 
-static DumpMemoryReader* s_CurrentDumpMemoryReader = nullptr;
+static Futex s_DbgHelpMutex;
 
 [[nodiscard]] static Expected<void> AddMemoryRange(const u64 begin, const u64 size, const u8* const bytes, DumpMemoryReader& reader){
     if(size == 0u)
@@ -920,13 +921,14 @@ static DumpMemoryReader* s_CurrentDumpMemoryReader = nullptr;
     return reader;
 }
 
-static BOOL CALLBACK ReadProcessMemoryFromDump([[maybe_unused]] HANDLE process, DWORD64 baseAddress, PVOID buffer, DWORD size, LPDWORD bytesRead)noexcept{
+static BOOL CALLBACK ReadProcessMemoryFromDump(HANDLE process, DWORD64 baseAddress, PVOID buffer, DWORD size, LPDWORD bytesRead)noexcept{
     if(bytesRead)
         *bytesRead = 0u;
-    if(!s_CurrentDumpMemoryReader || !buffer)
+    const auto* const reader = reinterpret_cast<const DumpMemoryReader*>(process);
+    if(!reader || !buffer)
         return FALSE;
 
-    for(const DumpMemoryRange& range : s_CurrentDumpMemoryReader->ranges){
+    for(const DumpMemoryRange& range : reader->ranges){
         usize offset = 0u;
         const DumpMemoryRangeMatch::Enum match = ClassifyDumpMemoryRangeRead(range.begin, range.size, baseAddress, static_cast<u64>(size), offset);
         if(match == DumpMemoryRangeMatch::Outside)
@@ -1152,7 +1154,8 @@ static void AppendResolvedSymbol(const HANDLE symbolProcess, const DWORD frameIn
         return false;
     }
 
-    const HANDLE symbolProcess = GetCurrentProcess();
+    ScopedLock dbgHelpLock(s_DbgHelpMutex);
+    const HANDLE symbolProcess = reinterpret_cast<HANDLE>(&*memoryReader);
     const WString<Core::Alloc::ScratchArena> symbolPath = BuildSymbolSearchPath(packageDirectory, config, scratchArena);
     SymSetOptions(SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME | SYMOPT_LOAD_LINES);
     if(!SymInitializeW(symbolProcess, symbolPath.c_str(), FALSE)){
@@ -1167,8 +1170,6 @@ static void AppendResolvedSymbol(const HANDLE symbolProcess, const DWORD frameIn
             CaptureDiagnosticEvent("logger_windows_symbols", detail.view(), __FILE__, __LINE__);
         }
     });
-    s_CurrentDumpMemoryReader = &*memoryReader;
-    ScopeExit clearMemoryReader([]()noexcept{ s_CurrentDumpMemoryReader = nullptr; });
 
     outReport += s_Win32DecodedResolverPrefix;
     auto symbolPathOut = BackInserter(outReport);

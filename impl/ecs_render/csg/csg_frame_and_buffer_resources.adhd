@@ -137,7 +137,7 @@ Expected<u32> CsgGraphResourceSnapshot::findClipContextHeapSlot()const{
 
 b8 RendererCsgSystem::createCsgClipResources(){
     mut Device device = this.m_graphics.getDevice();
-    if(!EnsurePushConstantBindingLayout(device, sizeof(ShaderDrivenPushConstants), ShaderTypeMask::Mesh | ShaderTypeMask::Compute | ShaderTypeMask::Pixel, this.m_csgState.m_clipBindingLayout)){
+    if(!EnsurePushConstantBindingLayout(device, sizeof(NwbMeshDrawPushConstants), ShaderTypeMask::Mesh | ShaderTypeMask::Compute | ShaderTypeMask::Pixel, this.m_csgState.m_clipBindingLayout)){
         error("RendererSystem: failed to create CSG clip binding layout");
         return false;
     }
@@ -193,7 +193,7 @@ b8 RendererCsgSystem::createCsgIntervalSampleStateBuffer(){
 
 b8 RendererCsgSystem::reserveCsgReceiverRangeBufferCapacity(in usize rangeCount){
     const usize oldCapacity = this.m_csgState.m_receiverRangeBufferCapacity;
-    if(!ReserveCsgStructuredBuffer(rangeCount, sizeof(CsgReceiverRangeGpuData), s_CsgReceiverRangeBufferName, this.m_graphics, this.m_csgState.m_receiverRangeBuffer, this.m_csgState.m_receiverRangeBufferCapacity)){
+    if(!ReserveCsgStructuredBuffer(rangeCount, sizeof(NwbCsgReceiverRange), s_CsgReceiverRangeBufferName, this.m_graphics, this.m_csgState.m_receiverRangeBuffer, this.m_csgState.m_receiverRangeBufferCapacity)){
         error("RendererSystem: failed to create CSG receiver range buffer");
         return false;
     }
@@ -207,7 +207,7 @@ b8 RendererCsgSystem::reserveCsgReceiverRangeBufferCapacity(in usize rangeCount)
 
 b8 RendererCsgSystem::reserveCsgCutterBufferCapacity(in usize cutterCount){
     const usize oldCapacity = this.m_csgState.m_cutterBufferCapacity;
-    if(!ReserveCsgStructuredBuffer(cutterCount, sizeof(CsgCutterGpuData), s_CsgCutterBufferName, this.m_graphics, this.m_csgState.m_cutterBuffer, this.m_csgState.m_cutterBufferCapacity)){
+    if(!ReserveCsgStructuredBuffer(cutterCount, sizeof(NwbCsgCutter), s_CsgCutterBufferName, this.m_graphics, this.m_csgState.m_cutterBuffer, this.m_csgState.m_cutterBufferCapacity)){
         error("RendererSystem: failed to create CSG cutter buffer");
         return false;
     }
@@ -283,7 +283,7 @@ Expected<CsgClipContextSlots> RendererCsgSystem::prepareCsgClipContextSlotData(
         csgResources.cutterHeapHandle.slot(),
         frameBindings.materialTypedHeapHandle.slot(),
         frameBindings.instanceHeapHandle.slot(),
-        targets.bindless.slotsBufferDescriptor.slot(),
+        targets.bindless.slotsBufferDescriptor,
         csgResources.intervalSampleStateHeapHandle.slot()
     );
 }

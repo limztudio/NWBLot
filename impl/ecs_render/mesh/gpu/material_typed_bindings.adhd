@@ -4,43 +4,23 @@
 
 #include "binding_slots.adhd"
 #include "runtime_constants.adhd"
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 #include "pixel_input.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class NwbMeshInstanceData{
-    public f32x4 rotation = f32x4(0.0f);
-    public f32x3u translation = f32x3u(0.0f);
-    public u32 materialMutableByteOffset = 0u;
-    public f32x3u scale = f32x3u(1.0f);
-    public u32 entityId = 0u;
-    public Array<u32, s_ShaderMeshInstanceGeometrySlotCount> geometryHeapSlots;
+GpuBuffer<u32> NwbHeapMeshMaterialTypedWords(in u32 slot){
+    return GpuBuffer<u32>(slot);
 }
 
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<StructuredBuffer<u32, Std430DataLayout>> g_NwbHeapMeshMaterialTypedBuffers;
-
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<StructuredBuffer<NwbMeshInstanceData, Std430DataLayout>> g_NwbHeapMeshInstanceBuffers;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-StructuredBuffer<u32, Std430DataLayout> NwbHeapMeshMaterialTypedWords(in u32 slot){
-    return g_NwbHeapMeshMaterialTypedBuffers[slot];
-}
-
-StructuredBuffer<NwbMeshInstanceData, Std430DataLayout> NwbHeapMeshInstances(in u32 slot){
+GpuBuffer<NwbMeshInstanceData> NwbHeapMeshInstances(in u32 slot){
     if(s_ShaderMeshInstanceGeometrySlotCount == 0u)
-        return g_NwbHeapMeshInstanceBuffers[0u];
-    return g_NwbHeapMeshInstanceBuffers[slot];
+        return GpuBuffer<NwbMeshInstanceData>(0u);
+    return GpuBuffer<NwbMeshInstanceData>(slot);
 }
 
-StructuredBuffer<u32, Std430DataLayout> NwbMeshMaterialTypedWords(in NwbMeshMaterialContext material){
+GpuBuffer<u32> NwbMeshMaterialTypedWords(in NwbMeshMaterialContext material){
     return NwbHeapMeshMaterialTypedWords(material.materialTypedHeapSlot);
 }
 

@@ -17,7 +17,7 @@ void UpdateCsgFrameReceiverCacheSignature(
     in MeshSystem meshSystem,
     in CsgSnapshotIdentityBuilder builder,
     in EntityID entity,
-    in CsgReceiverComponent receiver,
+    in CsgReceiverSettings receiver,
     mut World world,
     mut u64 inOutHash,
     mut b8 inOutCacheable
@@ -90,12 +90,6 @@ Expected<CsgFrameStateCacheSignature> BuildCsgFrameCacheSignature(mut World worl
     b8 cacheable = true;
     for(in auto row : world.view<StaticCsgMeshComponent>())
         UpdateCsgFrameReceiverCacheSignature(meshSystem, builder, Get<0>(row), Get<1>(row).asReceiver(), world, hash, cacheable);
-    for(in auto row : world.view<CsgReceiverComponent>()){
-        const EntityID entity = Get<0>(row);
-        if(world.hasComponent<StaticCsgMeshComponent>(entity) || world.hasComponent<SkinnedCsgMeshComponent>(entity))
-            continue;
-        UpdateCsgFrameReceiverCacheSignature(meshSystem, builder, entity, Get<1>(row), world, hash, cacheable);
-    }
     if(!cacheable)
         return MakeUnexpected(Failure());
     signature.contentHash = hash;

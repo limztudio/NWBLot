@@ -399,11 +399,11 @@ u64 ComputeEcsFluidVolumeContentSignature(in FluidVolume vol){
     h = FluidHashVec4(h, VectorSingle(vol.liftCoeff, vol.addedMassCoeff, vol.waveAmplitude, vol.waveFrequency));
     h = FluidHashVec4(h, VectorSingle(vol.waveSpeed, vol.sleepWrenchTolerance, 0.0f, 0.0f));
     h = FluidHashMixU64(h, vol.computeGerstnerWaveSignature());
-    h = FluidHashMixU64(h, FluidHashVec4SampleSig(vol.hullVertices));
-    h = FluidHashMixU64(h, FluidHashVec4SampleSig(vol.hullPlanes));
-    h = FluidHashMixU64(h, FluidHashVec4SampleSig(vol.meshVertices));
-    h = FluidHashMixU64(h, FluidHashU32SampleSig(vol.meshIndices));
-    h = FluidHashMixU64(h, FluidHashVec4SampleSig(vol.riverPoints));
+    h = FluidHashMixU64(h, FluidHashVec4Sig(vol.hullVertices));
+    h = FluidHashMixU64(h, FluidHashVec4Sig(vol.hullPlanes));
+    h = FluidHashMixU64(h, FluidHashVec4Sig(vol.meshVertices));
+    h = FluidHashMixU64(h, FluidHashU32Sig(vol.meshIndices));
+    h = FluidHashMixU64(h, FluidHashVec4Sig(vol.riverPoints));
     return h;
 }
 

@@ -193,6 +193,10 @@ b8 BackendContext::pickPhysicalDevice(Alloc::ScratchArena& scratchArena){
         m_instanceDispatch.vkGetPhysicalDeviceProperties(dev, &prop);
 
         errorStream << "\n" << prop.deviceName << ":";
+        if(prop.apiVersion < s_MinimumVersion){
+            errorStream << "\n  - Vulkan API version is below 1.3";
+            continue;
+        }
         HashSet<AStringView, Alloc::ScratchArena, ExtensionNameHasher, ExtensionNameEqualTo> requiredExtensions(0, ExtensionNameHasher(), ExtensionNameEqualTo(), scratchArena);
         requiredExtensions.reserve(m_enabledExtensions.device.size());
         for(const auto& [name, _] : m_enabledExtensions.device)
@@ -222,11 +226,7 @@ b8 BackendContext::pickPhysicalDevice(Alloc::ScratchArena& scratchArena){
 
         if(deviceIsGood){
             const VulkanDetail::PhysicalDeviceFeatureQueryOptions featureQueryOptions{
-                .apiSupportsVulkan13 = prop.apiVersion >= VK_API_VERSION_1_3,
                 .descriptorBufferExtensionAvailable = VulkanDetail::PhysicalDeviceCapabilities::HasExtension(deviceExtensions, VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME),
-                .dynamicRenderingExtensionAvailable = VulkanDetail::PhysicalDeviceCapabilities::HasExtension(deviceExtensions, VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME),
-                .synchronization2ExtensionAvailable = VulkanDetail::PhysicalDeviceCapabilities::HasExtension(deviceExtensions, VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME),
-                .maintenance4ExtensionAvailable = VulkanDetail::PhysicalDeviceCapabilities::HasExtension(deviceExtensions, VK_KHR_MAINTENANCE_4_EXTENSION_NAME),
             };
             VulkanDetail::PhysicalDeviceFeatureSupport featureSupport;
             VulkanDetail::PhysicalDeviceCapabilities::QueryFeatureSupport(m_instanceDispatch, dev, featureQueryOptions, featureSupport);

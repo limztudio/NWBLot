@@ -37,6 +37,11 @@ public:
 
 [[nodiscard]] AssetGatherMergeFunction QueryAutoCollectedAssetGatherMerge(Alloc::ScratchArena& scratchArena);
 
+#define NWB_REGISTER_ASSET_GATHER_MERGE(mergeFn) \
+    static ::NWB::Core::Assets::AssetGatherMergeAutoRegistrar NWB_ASSETS_UNIQUE_NAME(s_NwbAssetGatherMergeRegistrar_)( \
+        &::NWB::Core::Assets::InvokeAssetGatherMerge<&mergeFn> \
+    );
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

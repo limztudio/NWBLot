@@ -127,6 +127,16 @@ b8 SerializeCompoundShapeAsset(in CompoundShapeAsset asset, mut Vector<u8> outBi
     return PhysicsAssetBinaryCodec().serializeCompoundShapeUnchecked(asset.compoundShape(), outBinary);
 }
 
+registration AssetCodecSerialize(PhysicsMaterialAssetCodec, PhysicsMaterialAsset, SerializePhysicsMaterialAsset);
+registration AssetCodecSerialize(CollisionLayerMatrixAssetCodec, CollisionLayerMatrixAsset, SerializeCollisionLayerMatrixAsset);
+registration AssetCodecSerialize(ConvexHullAssetCodec, ConvexHullAsset, SerializeConvexHullAsset);
+registration AssetCodecSerialize(CompoundHullAssetCodec, CompoundHullAsset, SerializeCompoundHullAsset);
+registration AssetCodecSerialize(CollisionMeshAssetCodec, CollisionMeshAsset, SerializeCollisionMeshAsset);
+registration AssetCodecSerialize(HeightfieldAssetCodec, HeightfieldAsset, SerializeHeightfieldAsset);
+registration AssetCodecSerialize(SdfAssetCodec, SdfAsset, SerializeSdfAsset);
+registration AssetCodecSerialize(ChainShapeAssetCodec, ChainShapeAsset, SerializeChainShapeAsset);
+registration AssetCodecSerialize(CompoundShapeAssetCodec, CompoundShapeAsset, SerializeCompoundShapeAsset);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

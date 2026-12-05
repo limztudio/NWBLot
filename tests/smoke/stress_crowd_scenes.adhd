@@ -216,8 +216,16 @@ class StressCrowdScene{
 
         const u32 characterCount = this.m_charactersPerClass * 2u;
         this.m_characterOwners.reserve(characterCount);
-        for(u32 index = 0u; index < characterCount; ++index)
-            this.m_characterOwners.push_back(this.createCharacter(index, world));
+        for(u32 index = 0u; index < characterCount; ++index){
+            const EntityID owner = this.createCharacter(index, world);
+            if(!this.m_opaqueOnly && (index % 2u) == 0u){
+                if(!SetSmokeOpticalBoundaryMode(owner, OpticalBoundaryMode::ClosedNested, world)){
+                    error("StressTestSmokeProject: closed refractor owner renderer is unavailable (index {})", index);
+                    return false;
+                }
+            }
+            this.m_characterOwners.push_back(owner);
+        }
 
         SyncSmokeModelRuntimes(world);
         const usize spawnedOwnerCount = this.m_characterOwners.size();
@@ -225,7 +233,10 @@ class StressCrowdScene{
             if(this.m_opaqueOnly || (index % 2u) != 0u)
                 continue;
             const EntityID meshEntity = FindSpawnedModelObject(this.m_characterOwners[index], s_SmokeNameMesh, ModelObjectKind::SkinnedMesh, world);
-            if(!SetSmokeOpticalBoundaryMode(meshEntity, OpticalBoundaryMode::ClosedNested, world)){
+            if(
+                !world.hasComponent<RendererComponent>(meshEntity)
+                || world.getComponent<RendererComponent>(meshEntity).opticalBoundaryMode != OpticalBoundaryMode::ClosedNested
+            ){
                 error("StressTestSmokeProject: closed refractor renderer is unavailable (index {})", index);
                 return false;
             }

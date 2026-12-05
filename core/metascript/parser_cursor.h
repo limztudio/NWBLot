@@ -16,6 +16,9 @@
 NWB_METASCRIPT_BEGIN
 
 
+class Preprocessor;
+
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
@@ -50,7 +53,7 @@ public:
 
 
 public:
-    ParserCursor(MStringView source, MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors);
+    ParserCursor(MStringView source, MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, const Preprocessor* preprocessor = nullptr);
 
 
 public:
@@ -59,7 +62,7 @@ public:
 
     [[nodiscard]] b8 failed()const noexcept{ return !m_errors.empty(); }
     [[nodiscard]] const Token& current()const noexcept{ return m_current; }
-    [[nodiscard]] Token peekNextToken()const noexcept{ Lexer copy = m_lexer; return copy.next(); }
+    [[nodiscard]] Token peekNextToken()const noexcept;
     [[nodiscard]] MetaArena& arena()const noexcept{ return m_arena; }
 
     [[nodiscard]] b8 check(const TokenType::Enum type)const noexcept{ return m_current.type == type; }
@@ -70,7 +73,6 @@ public:
 
     void advance();
     [[nodiscard]] b8 expect(TokenType::Enum type, MStringView expected);
-    [[nodiscard]] b8 skipBalancedBraces(usize& outStartOffset, usize& outEndOffset, b8& outHasAngleBracket);
 
     void error(MStringView message){ error(m_current.line, m_current.column, message); }
     void error(u32 line, u32 column, MStringView message);
@@ -78,10 +80,14 @@ public:
 
 
 private:
+    void resolveTokenFileIndex(Token& token)const noexcept;
+
+private:
     Lexer m_lexer;
     MetaArena& m_arena;
     Alloc::ScratchArena& m_scratchArena;
     MVector<ParseError>& m_errors;
+    const Preprocessor* m_preprocessor = nullptr;
 
     Token m_current;
     b8 m_suppressErrors = false;

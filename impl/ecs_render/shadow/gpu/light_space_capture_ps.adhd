@@ -16,7 +16,7 @@ class LightSpaceCapturePixelPipeline{
         [semantic("SV_PrimitiveID")] in u32 primitive,
         in LightSpaceShadowPush push
     ){
-        const NwbLightSpaceView view = NwbLightSpaceLoadView(push.viewSlot, push.viewIndex);
+        const LightSpaceViewGpu view = NwbLightSpaceLoadView(push.viewSlot, push.viewIndex);
         const VectorSingle inputPos = VectorSingle(input.position);
         if(view.depthRange.w == 0.0f || inputPos.x < 0.0f || inputPos.y < 0.0f)
             discard;

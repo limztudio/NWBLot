@@ -82,7 +82,6 @@ struct VulkanContext{
     i32 auxiliaryTransferQueueFamilyIndex = s_InvalidQueueFamilyIndex;
 
     struct{
-        b8 khrSynchronization2 = false;
         b8 khrCalibratedTimestamps = false;
         b8 khrRayTracingPipeline = false;
         b8 khrRayQuery = false;
@@ -94,13 +93,11 @@ struct VulkanContext{
         b8 extDebugUtils = false;
 #endif
         b8 khrSwapchain = false;
-        b8 khrDynamicRendering = false;
         b8 extOpacityMicromap = false;
         b8 nvCooperativeVector = false;
         b8 nvClusterAccelerationStructure = false;
         b8 nvDeviceDiagnosticCheckpoints = false;
         b8 extDeviceFault = false;
-        b8 extTextureCompressionAstcHdr = false;
         b8 amdBufferMarker = false;
         b8 extMeshShader = false;
         b8 khrFragmentShadingRate = false;

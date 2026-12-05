@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib
 import os
 import subprocess
 import sys
@@ -13,14 +12,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Sequence
 
-if __package__:
-    from .response_file import CLANG_CL_DRIVER_NAME, CL_DRIVER_MODE_OPTION, ResponseFileTool
-else:
-    from response_file import CLANG_CL_DRIVER_NAME, CL_DRIVER_MODE_OPTION, ResponseFileTool
+from launcher.string_literals import transformer
+from launcher.string_literals.response_file import CLANG_CL_DRIVER_NAME, CL_DRIVER_MODE_OPTION, ResponseFileTool
 
 
 MAIN_ENTRY = "__main__"
-ROOT_PACKAGE = "launcher"
 COMMAND_ARGUMENT = "command"
 CLANG_CL_PASSTHROUGH_PREFIX = "/clang:"
 OPTION_WITH_VALUE_WIDTH = 2
@@ -166,7 +162,7 @@ def compile_plan(command: Sequence[str]) -> Optional[CompilePlan]:
             front_only = front_only or argument.startswith(CLANG_CL_FRONTEND_PREFIX_OPTIONS) or argument in CLANG_CL_FRONTEND_SINGLE_OPTIONS
             if argument.startswith(CLANG_CL_PRECOMPILED_CREATE_OPTION):
                 passthrough = True
-            if argument in CLANG_CL_VALUE_OPTIONS or argument.startswith("/sourceDependencies:"):
+            if argument in CLANG_CL_VALUE_OPTIONS:
                 if index + 1 == len(arguments):
                     raise ValueError(f"Missing value for {argument}")
                 frontend.append(arguments[index + 1])
@@ -234,7 +230,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             result = ResponseFileTool.run_tool(frontend, directory / "frontend.rsp")
             if result.returncode:
                 return result.returncode
-            transformer = importlib.import_module("launcher.string_literals.transformer")
             statistics = transformer.transform_bitcode(original, encoded, options.llvm_library, version)
             if not isinstance(statistics, dict) or not encoded.is_file():
                 raise RuntimeError("Transformer did not produce a verified bitcode result")
@@ -249,8 +244,4 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 
 if __name__ == MAIN_ENTRY:
-    import types
-    package = types.ModuleType(ROOT_PACKAGE)
-    package.__path__ = [str(Path(__file__).resolve().parents[1])]
-    sys.modules.setdefault(ROOT_PACKAGE, package)
     raise SystemExit(main())

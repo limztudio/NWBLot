@@ -385,7 +385,7 @@ private:
                 entry.span = span;
                 i64 intVal = 0;
                 if(SlangApi::varDefaultInt(v, intVal))
-                    entry.valueExpr = AllocateSlangIntegerLiteral(m_arena, intVal);
+                    entry.valueExpr = AllocateSignedIntegerLiteral(m_arena, intVal);
                 decl->entries.push_back(entry);
             }
         }
@@ -404,7 +404,7 @@ private:
                 if(slang::VariableReflection* v = SlangApi::declAsVariable(child)){
                     i64 intVal = 0;
                     if(SlangApi::varDefaultInt(v, intVal))
-                        entry.valueExpr = AllocateSlangIntegerLiteral(m_arena, intVal);
+                        entry.valueExpr = AllocateSignedIntegerLiteral(m_arena, intVal);
                 }
                 decl->entries.push_back(entry);
             }
@@ -460,7 +460,7 @@ private:
 
         i64 intVal = 0;
         if(SlangApi::varDefaultInt(var, intVal))
-            stmt->expr = AllocateSlangIntegerLiteral(m_arena, intVal);
+            stmt->expr = AllocateSignedIntegerLiteral(m_arena, intVal);
 
         m_constantByName.emplace(MString(stmt->name.data(), stmt->name.size(), m_arena), stmt);
         m_unit.globalConstants.push_back(stmt);

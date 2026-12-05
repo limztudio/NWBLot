@@ -99,38 +99,9 @@ b8 NwbPhysicsQueryRayTriangleT(
     mut f32 outT,
     mut VectorSingle outFaceCross
 ){
-    outT = 0.0f;
-    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
-    const VectorSingle dir3 = VectorSingle(dir.xyz, 0.0f);
-    const VectorSingle v03 = VectorSingle(v0.xyz, 0.0f);
-    const VectorSingle e1 = VectorSingle(v1.xyz, 0.0f) - v03;
-    const VectorSingle e2 = VectorSingle(v2.xyz, 0.0f) - v03;
-    outFaceCross = VectorSingle(Cross(e1.xyz, e2.xyz).xyz, 0.0f);
-    if(cullBackfaces && Dot(outFaceCross.xyz, dir3.xyz) > 0.0f)
-        return false;
-
-    const VectorSingle h = VectorSingle(Cross(dir3.xyz, e2.xyz).xyz, 0.0f);
-    const f32 det = Dot(e1.xyz, h.xyz);
-    if(Abs(det) <= 1.0e-12f)
-        return false;
-
-    const f32 invDet = 1.0f / det;
-    const VectorSingle s = o3 - v03;
-    const f32 u = invDet * Dot(s.xyz, h.xyz);
-    if(u < -1.0e-5f || u > 1.00001f)
-        return false;
-
-    const VectorSingle q = VectorSingle(Cross(s.xyz, e1.xyz).xyz, 0.0f);
-    const f32 v = invDet * Dot(dir3.xyz, q.xyz);
-    if(v < -1.0e-5f || (u + v) > 1.00001f)
-        return false;
-
-    const f32 t = invDet * Dot(e2.xyz, q.xyz);
-    if(t < 0.0f || t > maxT)
-        return false;
-
-    outT = t;
-    return true;
+    f32 unusedU = 0.0f;
+    f32 unusedV = 0.0f;
+    return NwbPhysicsRayTriangleTUV(origin, dir, v0, v1, v2, cullBackfaces, maxT, outT, unusedU, unusedV, outFaceCross);
 }
 
 b8 NwbPhysicsQueryRayTriangle(

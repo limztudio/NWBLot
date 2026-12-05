@@ -5,57 +5,29 @@
 #include "clip_context.adhd"
 #include "shape_eval.adhd"
 
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 #include "impl/ecs_render/mesh/gpu/runtime_constants.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class NwbCsgBounds{
-    public f32x3u minBounds = f32x3u(0.0f);
-    public i32 minFlags = 0;
-    public f32x3u maxBounds = f32x3u(0.0f);
-    public i32 maxFlags = 0;
+GpuBuffer<NwbCsgReceiverRange> NwbHeapCsgReceiverRanges(in u32 slot){
+    return GpuBuffer<NwbCsgReceiverRange>(slot);
 }
 
-class NwbCsgReceiverRange{
-    public u32x4 rangeInfo = u32x4(0u);
-    public f32x4 worldToReceiverRow0 = f32x4(0.0f);
-    public f32x4 worldToReceiverRow1 = f32x4(0.0f);
-    public f32x4 worldToReceiverRow2 = f32x4(0.0f);
-    public NwbCsgBounds localBounds;
-    public u32x4 materialContext = u32x4(0u);
-    public u32x4 screenWorkRect = u32x4(0u);
+GpuBuffer<NwbCsgCutter> NwbHeapCsgCutters(in u32 slot){
+    return GpuBuffer<NwbCsgCutter>(slot);
 }
 
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<StructuredBuffer<NwbCsgReceiverRange, Std430DataLayout>> g_NwbHeapCsgReceiverRangeBuffers;
-
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<StructuredBuffer<NwbCsgCutter, Std430DataLayout>> g_NwbHeapCsgCutterBuffers;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-StructuredBuffer<NwbCsgReceiverRange, Std430DataLayout> NwbHeapCsgReceiverRanges(in u32 slot){
-    return g_NwbHeapCsgReceiverRangeBuffers[slot];
-}
-
-StructuredBuffer<NwbCsgCutter, Std430DataLayout> NwbHeapCsgCutters(in u32 slot){
-    return g_NwbHeapCsgCutterBuffers[slot];
-}
-
-ConstantBuffer<NwbCsgClipContextSlots, Std140DataLayout> NwbCsgClipContextSlotsCurrent(in u32 csgContextHeapSlot){
+CsgClipContextSlots NwbCsgClipContextSlotsCurrent(in u32 csgContextHeapSlot){
     return NwbHeapCsgClipContextSlots(csgContextHeapSlot);
 }
 
-StructuredBuffer<NwbCsgReceiverRange, Std430DataLayout> NwbCsgReceiverRanges(in u32 csgContextHeapSlot){
+GpuBuffer<NwbCsgReceiverRange> NwbCsgReceiverRanges(in u32 csgContextHeapSlot){
     return NwbHeapCsgReceiverRanges(NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).receiverRanges);
 }
 
-StructuredBuffer<NwbCsgCutter, Std430DataLayout> NwbCsgCutters(in u32 csgContextHeapSlot){
+GpuBuffer<NwbCsgCutter> NwbCsgCutters(in u32 csgContextHeapSlot){
     return NwbHeapCsgCutters(NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).cutters);
 }
 
@@ -70,16 +42,16 @@ VectorSingle NwbCsgTransformWorldToReceiverLocal(in VectorSingle worldPosition, 
 }
 
 b8 NwbCsgBoundsValid(in NwbCsgBounds bounds){
-    return (cast<u32>(bounds.minFlags) & s_ShaderCsgBoundsValidFlag) != 0u;
+    return bounds.valid();
 }
 
 b8 NwbCsgBoundsFinite(in NwbCsgBounds bounds){
-    return (cast<u32>(bounds.minFlags) & s_ShaderCsgBoundsFiniteFlag) != 0u;
+    return bounds.finite();
 }
 
 b8 NwbCsgReceiverPixelDiscardWithWorldTolerance(in u32 csgContextHeapSlot, in u32 receiverIndex, in VectorSingle worldPosition, in f32 worldDistanceTolerance){
     const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot)[receiverIndex];
-    const StructuredBuffer<NwbCsgCutter, Std430DataLayout> cutters = NwbCsgCutters(csgContextHeapSlot);
+    const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
     const f32 safeWorldDistanceTolerance = Max(worldDistanceTolerance, 0.0f);
     for(u32 cutterIndex = 0u; cutterIndex < receiverRange.rangeInfo.y; ++cutterIndex){
         const NwbCsgCutter cutter = cutters[receiverRange.rangeInfo.x + cutterIndex];
@@ -94,7 +66,7 @@ b8 NwbCsgReceiverPixelDiscardWithWorldTolerance(in u32 csgContextHeapSlot, in u3
 
 u32 NwbCsgClassifyMeshlet(in u32 csgContextHeapSlot, in u32 receiverIndex, in VectorSingle center, in f32 radius){
     const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot)[receiverIndex];
-    const StructuredBuffer<NwbCsgCutter, Std430DataLayout> cutters = NwbCsgCutters(csgContextHeapSlot);
+    const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
     b8 intersectsAny = false;
     for(u32 cutterIndex = 0u; cutterIndex < receiverRange.rangeInfo.y; ++cutterIndex){
         const NwbCsgCutter cutter = cutters[receiverRange.rangeInfo.x + cutterIndex];

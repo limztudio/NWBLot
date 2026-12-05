@@ -116,7 +116,7 @@ u32 NwbMeshCsgRasterFlags(in u32 csgMeshletClass){
 #endif
 
 f32x2u NwbMeshClipToFramebuffer(in VectorSingle p){
-    const VectorSingle viewportRect = VectorSingle(g_NwbMeshPushConstants.viewportRect);
+    const VectorSingle viewportRect = VectorSingle(NwbMeshDrawPush().viewportRect);
     const VectorSingle viewportMin = VectorSingle(viewportRect.x, viewportRect.y, 0.0f, 0.0f);
     const VectorSingle viewportMax = VectorSingle(viewportRect.z, viewportRect.w, 0.0f, 0.0f);
     const VectorSingle viewportSize = viewportMax - viewportMin;
@@ -173,7 +173,7 @@ b8 NwbMeshAllOutsideScissor(in VectorSingle a, in VectorSingle b, in VectorSingl
     const VectorSingle p2v = VectorSingle(p2.x, p2.y, 0.0f, 0.0f);
     const VectorSingle triMin = Min(p0v, Min(p1v, p2v));
     const VectorSingle triMax = Max(p0v, Max(p1v, p2v));
-    const f32x4 scissorRect = g_NwbMeshPushConstants.scissorRect;
+    const f32x4 scissorRect = NwbMeshDrawPush().scissorRect;
 
     return triMax.x < scissorRect.x || triMin.x > scissorRect.z || triMax.y < scissorRect.y || triMin.y > scissorRect.w;
 }
@@ -195,7 +195,7 @@ void NwbMeshStoreCulledPrimitive(in u32 primitiveBase){
         VectorSingle(0.0f),
         0u
     );
-    RWStructuredBuffer<NwbMeshGeneratedVertex, Std430DataLayout> generatedVertices = NwbMeshGeneratedVertices();
+    GpuBuffer<NwbMeshGeneratedVertex> generatedVertices = NwbMeshGeneratedVertices();
     for(u32 corner = 0u; corner < s_MeshletTriangleIndexCount; ++corner)
         generatedVertices[primitiveBase + corner] = vertex;
 }

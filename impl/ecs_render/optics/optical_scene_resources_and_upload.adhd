@@ -44,13 +44,8 @@ class OpticalUploadTask : MoveOnly{
         ))
             return false;
         commandList.endRenderPass();
-        const BufferRange range = BufferRange(0u, bytes.value().size());
-        commandList.setBufferState(this.m_destination.deref(), ResourceStates::CopyDest, false, range);
-        commandList.commitBarriers();
         if(!commandList.tryWriteBuffer(this.m_destination.deref(), bytes.value().span(), 0u))
             return false;
-        commandList.setBufferState(this.m_destination.deref(), ResourceStates::Common, false, range);
-        commandList.commitBarriers();
         return true;
     }
 

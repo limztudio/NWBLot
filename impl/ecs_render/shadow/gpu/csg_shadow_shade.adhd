@@ -22,7 +22,7 @@ class NwbCsgShadowInterval{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbCsgShadowPixelRay(in NwbLightSpaceView view, in u32x2u pixel, mut VectorSingle origin, mut VectorSingle direction){
+b8 NwbCsgShadowPixelRay(in LightSpaceViewGpu view, in u32x2u pixel, mut VectorSingle origin, mut VectorSingle direction){
     origin = VectorSingle(0.0f);
     direction = VectorSingle(0.0f);
     if(view.map.x == 0u || view.map.y == 0u)
@@ -92,13 +92,14 @@ b8 NwbCsgShadowCapEvent(
     NwbShadowHit hit;
     hit.meshInstanceIndex = material.meshInstanceIndex;
     hit.surfaceDispatchId = material.surfaceDispatchId;
+    hit.shadingModelId = material.shadingModelId;
     hit.materialConstantByteOffset = material.materialConstantByteOffset;
     hit.uv0 = f32x2u(0.0f);
     hit.worldNormal = normal.xyz;
     hit.worldPosition = world.xyz;
     hit.rayDirection = (-VectorSingle(rayDirection.xyz, 0.0f)).xyz;
 
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> contextSlots = NwbLightSpaceMaterialContextSlots();
+    const RayTraceMaterialContextSlots contextSlots = NwbLightSpaceMaterialContextSlots();
     const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(hit, contextSlots.materialSlots.x, contextSlots.sceneSlots.w, 0u);
     const NwbMeshSurfaceInputs inputs = NwbShadowBuildSurfaceInputs(hit, materialContext);
     const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, inputs);
@@ -189,7 +190,7 @@ b8 NwbCsgShadowSubtractSpan(
     return NwbCsgShadowEmitSpan(pixel, transparent, instance, cursor, nearEvent, cursorCutter, s_ShaderCsgRayInvalidIndex, rayOrigin, rayDirection, outputCount, opaqueDepth);
 }
 
-b8 NwbCsgShadowConvertEvents(in u32 pixel, in NwbLightSpaceView view, in u32x2u viewPixel, in u32 count, mut b8 converted){
+b8 NwbCsgShadowConvertEvents(in u32 pixel, in LightSpaceViewGpu view, in u32x2u viewPixel, in u32 count, mut b8 converted){
     converted = false;
     Array<NwbLightSpaceEvent, s_ShaderLightSpaceEventsPerTexel> input;
     b8 hasCsg = false;

@@ -69,7 +69,7 @@ class LightSpaceCaptureIdentityBuilder{
     public LightSpaceCaptureIdentity buildCaptureIdentity(
         in u64 sceneIdentity,
         in b8 sceneTrusted,
-        in Span<SceneLightGpuData> lights,
+        in Span<NwbSceneLight> lights,
         in u32 width,
         in u32 height,
         in LightSpacePlan plan
@@ -80,7 +80,7 @@ class LightSpaceCaptureIdentityBuilder{
         identity.lighting = s_Fnv64OffsetBasis;
         const u32 lightCount = cast<u32>(lights.size());
         identity.lighting = UpdateFnv64U32(identity.lighting, lightCount);
-        for(in SceneLightGpuData light : lights){
+        for(in NwbSceneLight light : lights){
             identity.lighting = this.updateFloat4(identity.lighting, VectorSingle(light.position));
             identity.lighting = this.updateFloat4(identity.lighting, VectorSingle(light.direction));
             identity.lighting = this.updateFloat4(identity.lighting, VectorSingle(light.colorIntensity));
@@ -107,7 +107,7 @@ class LightSpaceCaptureIdentityBuilder{
         in u64 captureGeometryIdentity,
         in u64 snapshotContentIdentity,
         in Span<NwbRtInstanceMaterial> materials,
-        in Span<InstanceGpuData> instances,
+        in Span<NwbMeshInstanceData> instances,
         in usize materialByteCount,
         in u64 materialTypedHash,
         in usize textureCount
@@ -126,8 +126,8 @@ class LightSpaceCaptureIdentityBuilder{
             identity = UpdateFnv64U32(identity, mat.attributeSlot);
             identity = UpdateFnv64U32(identity, mat.positionSlot);
             identity = UpdateFnv64U32(identity, mat.nodeSlot);
-            const InstanceGpuData inst = instances[index];
-            identity = UpdateFnv64U32(identity, bit_cast<u32>(inst.translation.w));
+            const NwbMeshInstanceData inst = instances[index];
+            identity = UpdateFnv64U32(identity, inst.materialMutableByteOffset);
             for(usize slotIndex = 0u; slotIndex < inst.geometryHeapSlots.size(); ++slotIndex)
                 identity = UpdateFnv64U32(identity, inst.geometryHeapSlots[slotIndex]);
         }

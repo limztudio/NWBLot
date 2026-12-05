@@ -1,0 +1,32 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuCpuFilterMode")]
+extern enum GpuCpuFilterMode : u8{
+    Point = 0u,
+    Linear = 1u,
+};
+
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuCpuAddressMode")]
+extern enum GpuCpuAddressMode : u8{
+    Clamp = 0u,
+    Wrap = 1u,
+    Mirror = 2u,
+    Border = 3u,
+};
+
+[cpp_header("<global/gpu_span.h>"), cpp_name("::GpuCpuCompareOp")]
+extern enum GpuCpuCompareOp : u8{
+    Never = 0u,
+    Less = 1u,
+    Equal = 2u,
+    LessEqual = 3u,
+    Greater = 4u,
+    NotEqual = 5u,
+    GreaterEqual = 6u,
+    Always = 7u,
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_graphics/renderer_subsystem.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system_foundation.adhd>
 
 
@@ -87,18 +88,25 @@ class RendererRayTracingSystem : NoCopy{
         this.m_sceneSwBvhRefit = SoftwareSceneRefitResources(graphics);
         this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics);
         this.m_refraction = RefractionRenderer(this, graphics);
+        ConfigureRendererComputeAutoAcquire<RendererSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
     }
 
     public mut GraphicsRuntime graphics(){ return this.m_graphics; }
     public mut GpuKernelPipelineCache kernelPipelineCache(){ return this.m_kernelPipelineCache; }
     public in GpuKernelPipelineCache kernelPipelineCache()const{ return this.m_kernelPipelineCache; }
+    public u32 invalidateShader(in Name shaderAssetId){ return this.m_kernelPipelineCache.invalidateShader(shaderAssetId); }
+    public void invalidateDirectShaderPipelines();
+    public void invalidateAllShaders(){
+        this.m_kernelPipelineCache.invalidateAll();
+        this.invalidateDirectShaderPipelines();
+    }
     public void setInstanceTransformPatchContributor(in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor){ this.m_instanceTransformPatchContributor = contributor; }
 
     public void invalidateResources();
     public void releaseSceneTlasHeapHandle();
 
     public RayTracingLightingClassificationInput snapshotLightingClassificationInput()const;
-    public void publishPreparedLightingClassification(in RayTracingLightingClassification classification, in Span<SceneLightGpuData> lights);
+    public void publishPreparedLightingClassification(in RayTracingLightingClassification classification, in Span<NwbSceneLight> lights);
     public RayTracingFrameCpuStateSnapshot captureFrameCpuState()const;
     public void restoreShadowPacketCpuState(in RayTracingFrameCpuStateSnapshot snapshot);
     public void restoreCausticPacketCpuState(in RayTracingFrameCpuStateSnapshot snapshot);
@@ -183,11 +191,11 @@ class RendererRayTracingSystem : NoCopy{
     }
     public GpuDescriptorHandle preparedSceneTlasInstanceUavHeapHandle()const{ return this.m_preparedSceneTlas.instanceUavHeapHandle(); }
     public Span<u32> preparedSceneTlasInstanceEntityIds()const{ return this.m_preparedSceneTlas.instanceEntityIds(); }
-    public GpuDescriptorHandle shadowInstanceUavHeapHandle()const{ return this.m_rayTracingState.shadow.m_shadowInstanceUavHeapHandle; }
+    public GpuDescriptorHandle shadowInstanceUavHeapHandle()const{ return this.m_rayTracingState.shadow.m_shadowInstances.owned.uav.descriptor; }
     public Span<u32> preparedShadowInstanceEntityIds()const{ return Span<u32>(this.m_preparedShadowInstanceEntityIds); }
-    public GpuDescriptorHandle sceneInstanceUavHeapHandle()const{ return this.m_rayTracingState.sceneBvh.m_sceneInstanceUavHeapHandle; }
+    public GpuDescriptorHandle sceneInstanceUavHeapHandle()const{ return this.m_rayTracingState.sceneBvh.m_sceneInstances.owned.uav.descriptor; }
     public Span<u32> preparedSceneBvhInstanceEntityIds()const{ return Span<u32>(this.m_preparedSceneBvhInstanceEntityIds); }
-    public GpuDescriptorHandle csgTraceContextUavHeapHandle()const{ return this.m_rayTracingState.sceneBvh.m_csgTraceContextUavHeapHandle; }
+    public GpuDescriptorHandle csgTraceContextUavHeapHandle()const{ return this.m_rayTracingState.sceneBvh.m_csgTraceContext.uav.descriptor; }
     public Span<u32> preparedCsgCutterEntityIds()const{ return Span<u32>(this.m_lightSpaceShadow.m_csg.snapshot.cutterEntityIds); }
     public Span<u32> preparedCsgInstanceEntityIds()const{ return Span<u32>(this.m_lightSpaceShadow.m_csg.instanceEntityIds); }
     public u32 preparedCsgCutterByteOffset()const{ return this.m_lightSpaceShadow.m_csg.cutterByteOffset; }
@@ -361,7 +369,9 @@ class RendererRayTracingSystem : NoCopy{
     public void discardSurfelResourceInitialization(){ this.m_rayTracingState.surfelGi.m_surfelResourcesClearPending = false; }
     public b8 ensureSurfelResources();
     public b8 shouldCaptureSurfelCountReadback()const;
-    public void markSurfelCountReadbackScheduled(){ this.m_rayTracingState.surfelGi.m_surfelCountReadbackFrame = this.m_rayTracingState.surfelGi.m_surfelFrameIndex; }
+    public void markSurfelCountReadbackScheduled(){
+        this.m_rayTracingState.surfelGi.m_surfelCounterReadback.markGraphCopyScheduled(s_ShaderSurfelCounterSize);
+    }
     public b8 softTransparentShadowReady()const{ return this.m_rayTracingState.softShadow.m_softTransparentReady; }
     public void finalizeSoftShadowTemporalHistory(mut DeferredFrameTargets targets);
     public void discardSoftShadowTemporalHistory();
@@ -425,7 +435,7 @@ class RendererRayTracingSystem : NoCopy{
         in b8 staticScene,
         in u64 hash,
         in Span<NwbRtInstanceMaterial> instanceMaterials,
-        in Span<InstanceGpuData> instances,
+        in Span<NwbMeshInstanceData> instances,
         in Span<u8> materialTypedBytes
     );
     private b8 recordPreparedSceneSwBvhTraversal();
@@ -435,7 +445,7 @@ class RendererRayTracingSystem : NoCopy{
     private b8 capturePreparedShadowMaterialContextCacheReuse(in PreparedShadowMaterialContextRoute route, in u64 hash, in usize instanceMaterialCount, in usize instanceCount, in usize materialTypedByteCount);
     private void clearPreparedShadowMaterialContext();
     private void clearPreparedShadowTraceMaterialSampledTextures(){ this.m_preparedShadowTraceMaterialSampledTextures.clear(); }
-    private b8 capturePreparedSceneBvh(in b8 staticScene, in u64 staticSceneHash, in Span<NwbBvhNodeGpu> nodes, in Span<SceneSwBvhInstanceGpu> instances);
+    private b8 capturePreparedSceneBvh(in b8 staticScene, in u64 staticSceneHash, in Span<NwbBvhNode> nodes, in Span<NwbSwBvhInstance> instances);
     private b8 capturePreparedSceneBvhCacheReuse(in u64 staticSceneHash, in u32 instanceCount);
     private void clearPreparedSceneBvh();
     private b8 capturePreparedMeshBlasBuilds();
@@ -448,6 +458,7 @@ class RendererRayTracingSystem : NoCopy{
     private b8 preparedMeshSwBvhBuildProducesTopology(in MeshRayTracingResourceSnapshot mesh)const;
     private void clearPreparedMeshSwBvhBuilds();
     private b8 prepareSurfelResources(mut DeferredFrameTargets targets);
+    private b8 surfelSplitGraphPipelinesReady()const;
     private b8 prepareMeshBlasResources(mut MeshRayTracingResourceSnapshot meshResources);
     private b8 preparePendingMeshSwBvhResources();
     private b8 hardwareTransparentShadowReady()const;
@@ -492,8 +503,8 @@ class RendererRayTracingSystem : NoCopy{
     private b8 causticResolveResourcesReady(in DeferredFrameTargets targets)const;
     private b8 hasCommonCausticWork(in MeshViewBufferSnapshot meshView)const;
     private void preflightLightSpaceShadowResources();
-    private Expected<LightSpacePlan> buildLightSpaceShadowPlan(in Span<SceneLightGpuData> lights, mut u32 outDrawCount)const;
-    private void prepareLightSpaceShadows(in Span<SceneLightGpuData> lights);
+    private Expected<LightSpacePlan> buildLightSpaceShadowPlan(in Span<NwbSceneLight> lights, mut u32 outDrawCount)const;
+    private void prepareLightSpaceShadows(in Span<NwbSceneLight> lights);
     private b8 ensureRayTraceContextReadTracking(in b8 opticalCausticReader);
     private b8 ensureCsgTraceContextResources();
 }

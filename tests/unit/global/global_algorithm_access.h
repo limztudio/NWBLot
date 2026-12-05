@@ -51,7 +51,6 @@ struct U32VectorView{
 
 inline constexpr WStringView s_WideFormat = L"value {}.trailing";
 inline constexpr const char* s_NullFormat = nullptr;
-inline constexpr usize s_CaptureCapacity = s_MaxEventTextBytes;
 
 class CapturedField{
 public:

@@ -75,6 +75,10 @@ struct StagingTextureMapping{
     [[nodiscard]] Span<const u8> readBytes()const noexcept{
         return data ? Span<const u8>(static_cast<const u8*>(data), byteSize) : Span<const u8>{};
     }
+
+    [[nodiscard]] Span<u8> writeBytes()const noexcept{
+        return data ? Span<u8>(static_cast<u8*>(data), byteSize) : Span<u8>{};
+    }
 };
 
 namespace ResourceQueueSharing{
@@ -211,6 +215,8 @@ public:
     constexpr TextureDesc& setIsRenderTarget(b8 v)noexcept{ isRenderTarget = v; return *this; }
 
     constexpr TextureDesc& setIsUAV(b8 v)noexcept{ isUAV = v; return *this; }
+
+    constexpr TextureDesc& setIsTypeless(b8 v)noexcept{ isTypeless = v; return *this; }
 
     constexpr TextureDesc& setClearValue(const Color& v)noexcept{ clearValue = v; useClearValue = true; return *this; }
 

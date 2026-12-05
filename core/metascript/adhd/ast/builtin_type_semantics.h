@@ -7,6 +7,8 @@
 
 #include "ast_common.h"
 
+#include <global/numeric_range.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -84,24 +86,61 @@ struct BuiltinScalarTypeInfo{
     b8 isFixedWidthInt;
     b8 isSigned;
     b8 isFloat;
+    i64 minIntValue = 0;
+    i64 maxIntValue = 0;
+};
+
+struct ScalarLimitInfo{
+    MStringView memberName;
+    MStringView cppLimitSuffix;
+    b8 isMin;
 };
 
 
 class BuiltinTypeSemantics final{
 public:
-    inline static constexpr auto s_SpecialBuiltinTypes = Array{
-    #define NWB_ADHD_EXPORT_SPECIAL_TYPE(kind, adhdName, cppName, isReservedPrimitive) \
-        SpecialBuiltinTypeInfo{ SpecialBuiltinTypeKind::kind, adhdName, cppName, isReservedPrimitive },
-    #include "../export_types.h"
-    #undef NWB_ADHD_EXPORT_SPECIAL_TYPE
-    };
+    inline static constexpr Array<SpecialBuiltinTypeInfo, 18> s_SpecialBuiltinTypes = {{
+        { .kind = SpecialBuiltinTypeKind::Void,           .adhdName = "void",           .cppName = "void",               .isReservedPrimitive = true  },
+        { .kind = SpecialBuiltinTypeKind::Func,           .adhdName = "Func",           .cppName = "Func",               .isReservedPrimitive = true  },
+        { .kind = SpecialBuiltinTypeKind::Bool,           .adhdName = "b8",             .cppName = "b8",                 .isReservedPrimitive = false },
+        { .kind = SpecialBuiltinTypeKind::ByteScalar,     .adhdName = "u8",             .cppName = "u8",                 .isReservedPrimitive = false },
+        { .kind = SpecialBuiltinTypeKind::Int32,          .adhdName = "i32",            .cppName = "i32",                .isReservedPrimitive = false },
+        { .kind = SpecialBuiltinTypeKind::UInt32,         .adhdName = "u32",            .cppName = "u32",                .isReservedPrimitive = false },
+        { .kind = SpecialBuiltinTypeKind::Int64,          .adhdName = "i64",            .cppName = "i64",                .isReservedPrimitive = false },
+        { .kind = SpecialBuiltinTypeKind::UInt64,         .adhdName = "u64",            .cppName = "u64",                .isReservedPrimitive = false },
+        { .kind = SpecialBuiltinTypeKind::Usize,          .adhdName = "usize",          .cppName = "usize",              .isReservedPrimitive = false },
+        { .kind = SpecialBuiltinTypeKind::Float32,        .adhdName = "f32",            .cppName = "f32",                .isReservedPrimitive = false },
+        { .kind = SpecialBuiltinTypeKind::Float64,        .adhdName = "f64",            .cppName = "f64",                .isReservedPrimitive = false },
+        { .kind = SpecialBuiltinTypeKind::StringView,     .adhdName = "StringView",     .cppName = "::AStringView",      .isReservedPrimitive = false },
+        { .kind = SpecialBuiltinTypeKind::Name,           .adhdName = "Name",           .cppName = "::Name",             .isReservedPrimitive = false },
+        { .kind = SpecialBuiltinTypeKind::Path,           .adhdName = "Path",           .cppName = "::Path",             .isReservedPrimitive = false },
+        { .kind = SpecialBuiltinTypeKind::VectorSingle,   .adhdName = "VectorSingle",   .cppName = "::SIMDVectorSingle", .isReservedPrimitive = false },
+        { .kind = SpecialBuiltinTypeKind::VectorDouble,   .adhdName = "VectorDouble",   .cppName = "::SIMDVectorDouble", .isReservedPrimitive = false },
+        { .kind = SpecialBuiltinTypeKind::ArenaBase,      .adhdName = "ArenaBase",      .cppName = "::ArenaBase",        .isReservedPrimitive = false },
+        { .kind = SpecialBuiltinTypeKind::BinaryByteView, .adhdName = "BinaryByteView", .cppName = "::BinaryByteView",   .isReservedPrimitive = false },
+    }};
 
-    inline static constexpr auto s_BuiltinScalarTypes = Array{
-    #define NWB_ADHD_EXPORT_SCALAR_TYPE(adhdName, cppType, byteSize, byteAlign, isInteger, isFixedWidthInt, isSigned, isFloat) \
-        BuiltinScalarTypeInfo{ adhdName, byteSize, byteAlign, isInteger, isFixedWidthInt, isSigned, isFloat },
-    #include "../export_types.h"
-    #undef NWB_ADHD_EXPORT_SCALAR_TYPE
-    };
+    inline static constexpr Array<BuiltinScalarTypeInfo, 14> s_BuiltinScalarTypes = {{
+        { .adhdName = "b8",    .byteSize = 1u, .byteAlign = 1u, .isInteger = false, .isFixedWidthInt = false, .isSigned = false, .isFloat = false },
+        { .adhdName = "i8",    .byteSize = 1u, .byteAlign = 1u, .isInteger = true,  .isFixedWidthInt = true,  .isSigned = true,  .isFloat = false, .minIntValue = static_cast<i64>(Limit<::i8>::s_Min),    .maxIntValue = static_cast<i64>(Limit<::i8>::s_Max)    },
+        { .adhdName = "u8",    .byteSize = 1u, .byteAlign = 1u, .isInteger = true,  .isFixedWidthInt = true,  .isSigned = false, .isFloat = false, .minIntValue = static_cast<i64>(Limit<::u8>::s_Min),    .maxIntValue = static_cast<i64>(Limit<::u8>::s_Max)    },
+        { .adhdName = "i16",   .byteSize = 2u, .byteAlign = 2u, .isInteger = true,  .isFixedWidthInt = true,  .isSigned = true,  .isFloat = false, .minIntValue = static_cast<i64>(Limit<::i16>::s_Min),   .maxIntValue = static_cast<i64>(Limit<::i16>::s_Max)   },
+        { .adhdName = "u16",   .byteSize = 2u, .byteAlign = 2u, .isInteger = true,  .isFixedWidthInt = true,  .isSigned = false, .isFloat = false, .minIntValue = static_cast<i64>(Limit<::u16>::s_Min),   .maxIntValue = static_cast<i64>(Limit<::u16>::s_Max)   },
+        { .adhdName = "i32",   .byteSize = 4u, .byteAlign = 4u, .isInteger = true,  .isFixedWidthInt = true,  .isSigned = true,  .isFloat = false, .minIntValue = static_cast<i64>(Limit<::i32>::s_Min),   .maxIntValue = static_cast<i64>(Limit<::i32>::s_Max)   },
+        { .adhdName = "u32",   .byteSize = 4u, .byteAlign = 4u, .isInteger = true,  .isFixedWidthInt = true,  .isSigned = false, .isFloat = false, .minIntValue = static_cast<i64>(Limit<::u32>::s_Min),   .maxIntValue = static_cast<i64>(Limit<::u32>::s_Max)   },
+        { .adhdName = "i64",   .byteSize = 8u, .byteAlign = 8u, .isInteger = true,  .isFixedWidthInt = true,  .isSigned = true,  .isFloat = false, .minIntValue = static_cast<i64>(Limit<::i64>::s_Min),   .maxIntValue = static_cast<i64>(Limit<::i64>::s_Max)   },
+        { .adhdName = "u64",   .byteSize = 8u, .byteAlign = 8u, .isInteger = true,  .isFixedWidthInt = true,  .isSigned = false, .isFloat = false, .minIntValue = static_cast<i64>(Limit<::u64>::s_Min),   .maxIntValue = static_cast<i64>(Limit<::u64>::s_Max)   },
+        { .adhdName = "isize", .byteSize = 8u, .byteAlign = 8u, .isInteger = true,  .isFixedWidthInt = false, .isSigned = true,  .isFloat = false, .minIntValue = static_cast<i64>(Limit<::isize>::s_Min), .maxIntValue = static_cast<i64>(Limit<::isize>::s_Max) },
+        { .adhdName = "usize", .byteSize = 8u, .byteAlign = 8u, .isInteger = true,  .isFixedWidthInt = false, .isSigned = false, .isFloat = false, .minIntValue = static_cast<i64>(Limit<::usize>::s_Min), .maxIntValue = static_cast<i64>(Limit<::usize>::s_Max) },
+        { .adhdName = "f16",   .byteSize = 2u, .byteAlign = 2u, .isInteger = false, .isFixedWidthInt = false, .isSigned = false, .isFloat = true  },
+        { .adhdName = "f32",   .byteSize = 4u, .byteAlign = 4u, .isInteger = false, .isFixedWidthInt = false, .isSigned = false, .isFloat = true  },
+        { .adhdName = "f64",   .byteSize = 8u, .byteAlign = 8u, .isInteger = false, .isFixedWidthInt = false, .isSigned = false, .isFloat = true  },
+    }};
+
+    inline static constexpr Array<ScalarLimitInfo, 2> s_ScalarLimits = {{
+        { .memberName = "min", .cppLimitSuffix = ">::s_Min", .isMin = true  },
+        { .memberName = "max", .cppLimitSuffix = ">::s_Max", .isMin = false },
+    }};
 
     [[nodiscard]] static constexpr const SpecialBuiltinTypeInfo* FindSpecialBuiltinType(const SpecialBuiltinTypeKind::Enum kind)noexcept{
         for(const SpecialBuiltinTypeInfo& info : s_SpecialBuiltinTypes){
@@ -134,7 +173,9 @@ public:
     [[nodiscard]] static constexpr MStringView Float64ScalarTypeName()noexcept{ return SpecialTypeName(SpecialBuiltinTypeKind::Float64); }
     [[nodiscard]] static constexpr MStringView Float16ScalarTypeName()noexcept{ return MStringView("f16"); }
     [[nodiscard]] static constexpr MStringView StringViewTypeName()noexcept{ return SpecialTypeName(SpecialBuiltinTypeKind::StringView); }
+    [[nodiscard]] static constexpr MStringView StringViewCppName()noexcept{ return SpecialTypeCppName(SpecialBuiltinTypeKind::StringView); }
     [[nodiscard]] static constexpr MStringView NameTypeName()noexcept{ return SpecialTypeName(SpecialBuiltinTypeKind::Name); }
+    [[nodiscard]] static constexpr MStringView NameCppName()noexcept{ return SpecialTypeCppName(SpecialBuiltinTypeKind::Name); }
     [[nodiscard]] static constexpr MStringView PathTypeName()noexcept{ return SpecialTypeName(SpecialBuiltinTypeKind::Path); }
     [[nodiscard]] static constexpr MStringView VectorSingleTypeName()noexcept{ return SpecialTypeName(SpecialBuiltinTypeKind::VectorSingle); }
     [[nodiscard]] static constexpr MStringView VectorDoubleTypeName()noexcept{ return SpecialTypeName(SpecialBuiltinTypeKind::VectorDouble); }
@@ -226,14 +267,13 @@ public:
     }
 
     [[nodiscard]] static constexpr b8 TryMapScalarLimitMember(const MStringView member, MStringView* outCppLimitSuffix = nullptr, b8* outIsMin = nullptr)noexcept{
-    #define NWB_ADHD_EXPORT_SCALAR_LIMIT(memberName, cppLimitSuffix, isMin) \
-        if(member == memberName){ \
-            if(outCppLimitSuffix) *outCppLimitSuffix = cppLimitSuffix; \
-            if(outIsMin) *outIsMin = isMin; \
-            return true; \
+        for(const ScalarLimitInfo& entry : s_ScalarLimits){
+            if(member == entry.memberName){
+                if(outCppLimitSuffix) *outCppLimitSuffix = entry.cppLimitSuffix;
+                if(outIsMin) *outIsMin = entry.isMin;
+                return true;
+            }
         }
-    #include "../export_types.h"
-    #undef NWB_ADHD_EXPORT_SCALAR_LIMIT
         return false;
     }
 
@@ -302,6 +342,28 @@ public:
         return baseName == "GpuCpuTexture2DArray";
     }
 
+    [[nodiscard]] static constexpr b8 IsGpuCpuTextureCubeTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuCpuTextureCube";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuOwnedDualTexture2DTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuOwnedDualTexture2D";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuOwnedDualTexture3DTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuOwnedDualTexture3D";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuOwnedDualTexture2DArrayTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuOwnedDualTexture2DArray";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuOwnedDualTextureTypeName(const MStringView baseName)noexcept{
+        return IsGpuOwnedDualTexture2DTypeName(baseName)
+            || IsGpuOwnedDualTexture3DTypeName(baseName)
+            || IsGpuOwnedDualTexture2DArrayTypeName(baseName);
+    }
+
     [[nodiscard]] static constexpr b8 MatchesGpuCpuTextureType(const GpuHandleKind::Enum handleKind, const MStringView cpuTexBaseName)noexcept{
         if(handleKind == GpuHandleKind::Texture2D || handleKind == GpuHandleKind::RWTexture2D)
             return IsGpuCpuTexture2DTypeName(cpuTexBaseName);
@@ -309,6 +371,18 @@ public:
             return IsGpuCpuTexture3DTypeName(cpuTexBaseName);
         if(handleKind == GpuHandleKind::Texture2DArray || handleKind == GpuHandleKind::RWTexture2DArray)
             return IsGpuCpuTexture2DArrayTypeName(cpuTexBaseName);
+        if(handleKind == GpuHandleKind::TextureCube)
+            return IsGpuCpuTextureCubeTypeName(cpuTexBaseName);
+        return false;
+    }
+
+    [[nodiscard]] static constexpr b8 MatchesGpuOwnedDualTextureType(const GpuHandleKind::Enum handleKind, const MStringView dualTexBaseName)noexcept{
+        if(handleKind == GpuHandleKind::Texture2D || handleKind == GpuHandleKind::RWTexture2D)
+            return IsGpuOwnedDualTexture2DTypeName(dualTexBaseName);
+        if(handleKind == GpuHandleKind::Texture3D || handleKind == GpuHandleKind::RWTexture3D)
+            return IsGpuOwnedDualTexture3DTypeName(dualTexBaseName);
+        if(handleKind == GpuHandleKind::Texture2DArray || handleKind == GpuHandleKind::RWTexture2DArray)
+            return IsGpuOwnedDualTexture2DArrayTypeName(dualTexBaseName);
         return false;
     }
 
@@ -417,7 +491,8 @@ public:
             || kind == GpuHandleKind::Texture3D
             || kind == GpuHandleKind::RWTexture3D
             || kind == GpuHandleKind::Texture2DArray
-            || kind == GpuHandleKind::RWTexture2DArray;
+            || kind == GpuHandleKind::RWTexture2DArray
+            || kind == GpuHandleKind::TextureCube;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuHandleCpuKernelCompatible(const GpuHandleKind::Enum kind)noexcept{
@@ -439,6 +514,12 @@ public:
             || name == "atomicCompareExchange";
     }
 
+    [[nodiscard]] static constexpr b8 IsGpuRawBufferAtomicMethodName(const MStringView name)noexcept{
+        if(name == "atomicAddF32")
+            return true;
+        return name.ends_with("64") && IsGpuAtomicMethodName(name.substr(0u, name.size() - 2u));
+    }
+
     [[nodiscard]] static constexpr b8 IsGpuStoreMethodName(const MStringView name)noexcept{
         return name == "store"
             || name == "storeUniform"
@@ -453,7 +534,7 @@ public:
     }
 
     [[nodiscard]] static constexpr b8 IsGpuMutatingMethodName(const MStringView name)noexcept{
-        return IsGpuStoreMethodName(name) || IsGpuAtomicMethodName(name);
+        return IsGpuStoreMethodName(name) || IsGpuAtomicMethodName(name) || IsGpuRawBufferAtomicMethodName(name);
     }
 
     [[nodiscard]] static constexpr b8 IsGpuTextureGatherMethodName(const MStringView name)noexcept{

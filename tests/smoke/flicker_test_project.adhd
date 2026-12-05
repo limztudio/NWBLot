@@ -111,6 +111,10 @@ class FlickerTestSmokeProject : IProjectEntryCallbacks{
         this.m_transparentOwner = transparentModel.entity;
         if(!opaqueModel.tintApplied || !transparentModel.tintApplied)
             error("FlickerTestSmokeProject: failed to set character tint (opaque {}, transparent {})", opaqueModel.tintApplied, transparentModel.tintApplied);
+        if(!SetSmokeOpticalBoundaryMode(this.m_transparentOwner, OpticalBoundaryMode::ClosedNested, SmokeWorldRef(this.m_world))){
+            error("FlickerTestSmokeProject: closed refractor renderer is unavailable");
+            return false;
+        }
 
         SyncSmokeModelRuntimes(SmokeWorldRef(this.m_world));
         const EntityID meshEntity = FindSpawnedModelObject(this.m_transparentOwner, s_SmokeNameMesh, ModelObjectKind::SkinnedMesh, SmokeWorldRef(this.m_world));
@@ -132,12 +136,13 @@ class FlickerTestSmokeProject : IProjectEntryCallbacks{
                 }
             }
         }
-        if(!world.hasComponent<RendererComponent>(meshEntity)){
+        if(
+            !world.hasComponent<RendererComponent>(meshEntity)
+            || world.getComponent<RendererComponent>(meshEntity).opticalBoundaryMode != OpticalBoundaryMode::ClosedNested
+        ){
             error("FlickerTestSmokeProject: closed refractor renderer is unavailable");
             return false;
         }
-        mut RendererComponent renderer = world.getComponent<RendererComponent>(meshEntity);
-        renderer.opticalBoundaryMode = OpticalBoundaryMode::ClosedNested;
         [essential] assert(
             activeCamera.valid() && this.m_groundEntity.valid() && this.m_opaqueOwner.valid() && this.m_transparentOwner.valid(),
             "FlickerTestSmokeProject failed to create all scene entities"

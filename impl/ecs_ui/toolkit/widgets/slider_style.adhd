@@ -15,8 +15,8 @@ const Name s_SliderThumbNormalRegionName = "slider.thumb.normal";
 const Name s_SliderThumbHoverRegionName = "slider.thumb.hover";
 const Name s_SliderThumbPressedRegionName = "slider.thumb.pressed";
 const Name s_SliderThumbDisabledRegionName = "slider.thumb.disabled";
-const Name s_SliderTrackFallbackRegionName = "scrollbar.track";
-const Name s_SliderThumbFallbackRegionName = "scrollbar.thumb.normal";
+const Name s_SliderTrackFallbackRegionName = "scroll.track";
+const Name s_SliderThumbFallbackRegionName = "scroll.thumb";
 
 enum<u8> SliderOrientation{
     Horizontal = 0u,

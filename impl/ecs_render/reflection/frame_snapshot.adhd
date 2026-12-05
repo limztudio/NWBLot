@@ -21,10 +21,7 @@ class ReflectionFrameSnapshot{
     public BufferHandle counters;
     public BufferHandle indirectArgs;
     public BufferHandle frameParameters;
-    public ComputePipelineHandle classifyPipeline;
-    public ComputePipelineHandle buildArgsPipeline;
     public ComputePipelineHandle fastHardwarePipeline;
-    public ComputePipelineHandle buildOpticalArgsPipeline;
     public ComputePipelineHandle hardwarePipeline;
     public ReflectionDepthPyramidSnapshot depthPyramid;
     public RayTracingSceneGraphResources scene;
@@ -32,13 +29,17 @@ class ReflectionFrameSnapshot{
     public ReflectionPostprocessSnapshot postprocess = ReflectionPostprocessSnapshot();
     public ReflectionFeedbackSnapshot feedback = ReflectionFeedbackSnapshot();
     public u32 frameParametersSlot = 0u;
+    public b8 classifyPipelineReady = false;
+    public b8 buildArgsPipelineReady = false;
+    public b8 buildOpticalArgsPipelineReady = false;
+    public b8 buildArgsCsgVariant = false;
 
     public b8 hasHardwareWork()const{
         return this.parameters.hardwareEnabled != 0u && this.parameters.maxHardwareRays > 0u;
     }
 
     public b8 usesSplitOpticalHardware()const{
-        return !this.scene.csgTraceContextBuffer.valid() && this.fastHardwarePipeline.valid() && this.buildOpticalArgsPipeline.valid();
+        return !this.scene.csgTraceContextBuffer.valid() && this.fastHardwarePipeline.valid() && this.buildOpticalArgsPipelineReady;
     }
 
     public b8 valid()const{
@@ -50,8 +51,8 @@ class ReflectionFrameSnapshot{
             && this.counters.valid()
             && this.indirectArgs.valid()
             && this.frameParameters.valid()
-            && this.classifyPipeline.valid()
-            && this.buildArgsPipeline.valid()
+            && this.classifyPipelineReady
+            && this.buildArgsPipelineReady
             && this.depthPyramid.valid();
     }
 }

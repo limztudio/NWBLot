@@ -53,14 +53,8 @@ extern u64 UpdateFnv64TextExact(in isize a0, in StringView a1);
 [cpp_name("::UpdateFnv64U32LittleEndian")]
 extern u64 UpdateFnv64U32(in isize a0, in isize a1);
 
-[cpp_name("::UpdateFnv64U32LittleEndian")]
-extern u64 UpdateFnv64U32LittleEndian(in isize a0, in isize a1);
-
 [cpp_name("::UpdateFnv64U64LittleEndian")]
 extern u64 UpdateFnv64U64(in isize a0, in isize a1);
-
-[cpp_name("::UpdateFnv64U64LittleEndian")]
-extern u64 UpdateFnv64U64LittleEndian(in isize a0, in isize a1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

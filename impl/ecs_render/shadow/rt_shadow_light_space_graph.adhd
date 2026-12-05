@@ -97,17 +97,14 @@ class LightSpaceDiagnosticTask{
             return false;
         if(!this.m_shadowPrepared)
             return true;
-        commandList.setBufferState(this.m_sourceBuffer.deref(), ResourceStates::CopySource);
-        commandList.commitBarriers();
         commandList.copyBuffer(this.m_readback.deref(), 0u, this.m_sourceBuffer.deref(), s_CsgShadowRayFailureOffset, sizeof(u32));
-        commandList.setBufferState(this.m_sourceBuffer.deref(), ResourceStates::UnorderedAccess);
-        commandList.commitBarriers();
         return true;
     }
 
     public void accepted(in QueueSubmissionToken token){
-        if(this.m_shadowPrepared && this.m_diagnostics.readback == this.m_readback){
-            this.m_diagnostics.submission = token;
+        if(this.m_shadowPrepared && this.m_diagnostics.readback.stagingBuffer() == this.m_readback){
+            this.m_diagnostics.readback.markGraphCopyScheduled(1u);
+            this.m_diagnostics.readback.attachToken(token);
             this.m_diagnostics.acceptedFrame = this.m_frameIndex;
         }
     }

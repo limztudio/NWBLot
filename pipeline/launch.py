@@ -31,17 +31,19 @@ INPUT_LIST_LINE_END = "\n"
 ASSET_EXTENSION = ".nwb"
 INPUT_LIST_NAME = "inputs.list"
 SHADER_LIST_NAME = "adhd_shaders.list"
+SHADER_DEPENDENCIES_LIST_NAME = "shader_dependencies.list"
 ASSET_CACHE_DIRECTORY = "__asset_cache"
 ACTION_EXTEND = "extend"
 OPTION_OUTPUT_SHORT = "-o"
 OPTION_OUTPUT = "--output"
-OPTION_OUTPUT_DIRECTORY = "--output-directory"
 OPTION_ASSET_ROOT = "--asset-root"
 OPTION_CONFIGURATION = "--configuration"
 OPTION_ASSET_TYPE = "--asset-type"
 OPTION_INPUT_LIST = "--input-list"
 OPTION_SHADER_LIST = "--shader-list"
 OPTION_REPO_ROOT = "--repo-root"
+OPTION_DEPFILE = "--depfile"
+OPTION_DEPFILE_TARGET = "--depfile-target"
 
 
 def make_parser() -> argparse.ArgumentParser:
@@ -49,9 +51,11 @@ def make_parser() -> argparse.ArgumentParser:
     LauncherCli.add_build_options(parser)
     parser.add_argument(OPTION_ASSET_ROOT, type=Path, action=ACTION_EXTEND, nargs="+", required=True)
     parser.add_argument("--input", type=Path, action=ACTION_EXTEND, nargs="+", help="Explicit .nwb files or directories; defaults to the project.nwb root manifest")
-    parser.add_argument(OPTION_SHADER_LIST, type=Path, help="Optional newline-separated code-owned ADHD shader source list (defaults to <build_dir>/adhd_shaders.list when present)")
-    parser.add_argument(OPTION_OUTPUT_SHORT, OPTION_OUTPUT, OPTION_OUTPUT_DIRECTORY, type=Path, required=True)
+    parser.add_argument(OPTION_SHADER_LIST, type=Path, action=ACTION_EXTEND, nargs="+", help="Optional newline-separated code-owned ADHD shader source list(s) (defaults to <build_dir>/adhd_shaders.list when present)")
+    parser.add_argument(OPTION_OUTPUT_SHORT, OPTION_OUTPUT, type=Path, required=True)
     parser.add_argument("--build-directory", type=Path, help="Directory for build manifest and project-scoped .nwba artifacts")
+    parser.add_argument(OPTION_DEPFILE, type=Path, help="Optional Makefile/Ninja depfile capturing cooked .nwb and shader dependencies")
+    parser.add_argument(OPTION_DEPFILE_TARGET, help="Target path recorded inside --depfile (defaults to --output)")
     parser.add_argument(OPTION_CONFIGURATION, help="Asset configuration label; defaults to the selected --config")
     parser.add_argument(OPTION_ASSET_TYPE, default="graphics")
     parser.add_argument("--tool-directory", type=Path, help="Directory containing the three built pipeline executables")
@@ -114,7 +118,7 @@ def run_stage(executable: Path, arguments: list[str], repo_root: Path) -> None:
     subprocess.run([str(executable), *arguments], cwd=repo_root, check=True)
 
 
-def pipeline_commands(options: argparse.Namespace, repo_root: Path, roots: list[Path], shader_list: Path | None, output: Path, built: Path, configuration: str, tools: tuple[Path, Path, Path], workspace: Path,) -> list[tuple[Path, list[str]]]:
+def pipeline_commands(options: argparse.Namespace, repo_root: Path, roots: list[Path], shader_lists: list[Path], output: Path, built: Path, configuration: str, tools: tuple[Path, Path, Path], workspace: Path,) -> list[tuple[Path, list[str]]]:
     dependency, builder, gatherer = tools
     dependency_list = workspace / "dependencies.list"
     dependency_arguments = [OPTION_REPO_ROOT, str(repo_root), OPTION_OUTPUT, str(dependency_list)]
@@ -123,16 +127,41 @@ def pipeline_commands(options: argparse.Namespace, repo_root: Path, roots: list[
         dependency_arguments.extend([OPTION_INPUT_LIST, str(initial_list)])
     for root in roots:
         dependency_arguments.extend([OPTION_ASSET_ROOT, str(root)])
-    builder_arguments = [OPTION_INPUT_LIST, str(dependency_list), OPTION_REPO_ROOT, str(repo_root), OPTION_OUTPUT_DIRECTORY, str(built), OPTION_ASSET_TYPE, options.asset_type,]
+    builder_arguments = [OPTION_INPUT_LIST, str(dependency_list), OPTION_REPO_ROOT, str(repo_root), OPTION_OUTPUT, str(built), OPTION_ASSET_TYPE, options.asset_type,]
     for root in roots:
         builder_arguments.extend([OPTION_ASSET_ROOT, str(root)])
-    if shader_list is not None:
+    for shader_list in shader_lists:
         builder_arguments.extend([OPTION_SHADER_LIST, str(shader_list)])
-    gatherer_arguments = [OPTION_INPUT_LIST, str(built / "assets.list"), OPTION_OUTPUT_DIRECTORY, str(output)]
+    gatherer_arguments = [OPTION_INPUT_LIST, str(built / "assets.list"), OPTION_OUTPUT, str(output)]
     if configuration:
         builder_arguments.extend([OPTION_CONFIGURATION, configuration])
         gatherer_arguments.extend([OPTION_CONFIGURATION, configuration])
     return [(dependency, dependency_arguments), (builder, builder_arguments), (gatherer, gatherer_arguments),]
+
+
+def escape_depfile_path(path_text: str) -> str:
+    return path_text.replace("\\", "/").replace("$", "$$").replace(" ", "\\ ")
+
+
+def write_cook_depfile(depfile: Path, target_text: str, repo_root: Path, dependency_list: Path, shader_dependency_list: Path, shader_lists: list[Path]) -> None:
+    deps: set[str] = set()
+    for list_file in (dependency_list, shader_dependency_list):
+        if list_file.is_file():
+            for raw_line in list_file.read_text(encoding=TEXT_ENCODING).splitlines():
+                line = raw_line.strip()
+                if not line:
+                    continue
+                resolved = resolve_path(repo_root, Path(line))
+                deps.add(resolved.as_posix())
+    for sl in shader_lists:
+        deps.add(sl.resolve().as_posix())
+    sorted_deps = " ".join(escape_depfile_path(p) for p in sorted(deps))
+    content = f"{escape_depfile_path(target_text)}: {sorted_deps}\n" if sorted_deps else f"{escape_depfile_path(target_text)}:\n"
+    depfile.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", encoding=TEXT_ENCODING, newline="\n", dir=depfile.parent, delete=False) as tmp:
+        tmp.write(content)
+        tmp_path = Path(tmp.name)
+    tmp_path.replace(depfile)
 
 
 def cook(options: argparse.Namespace) -> None:
@@ -144,26 +173,30 @@ def cook(options: argparse.Namespace) -> None:
     output = resolve_path(repo_root, options.output)
     cache = repo_root / ASSET_CACHE_DIRECTORY
     explicit_built = resolve_path(repo_root, options.build_directory) if options.build_directory else None
+    depfile_path = resolve_path(repo_root, options.depfile) if options.depfile is not None else None
 
     env = BuildController.build_environment(options)
     if not options.skip_build:
         CmakeSettings.maybe_configure(options, settings, {"NWB_BUILD_PIPELINE": "ON"}, env)
         settings = CmakeSettings.refresh_launch_settings(settings, options.domain)
         BuildController.build_target(options, settings, TARGET, env)
-    shader_list: Path | None = None
+    shader_lists: list[Path] = []
     if options.shader_list is not None:
-        shader_list = resolve_path(repo_root, options.shader_list)
-        if not options.dry_run and not shader_list.is_file():
-            raise ValueError(f"Shader list file does not exist: {shader_list}")
+        for raw_shader_list in options.shader_list:
+            resolved_sl = resolve_path(repo_root, raw_shader_list)
+            if not options.dry_run and not resolved_sl.is_file():
+                raise ValueError(f"Shader list file does not exist: {resolved_sl}")
+            if resolved_sl not in shader_lists:
+                shader_lists.append(resolved_sl)
     else:
         candidate = settings.build_dir / SHADER_LIST_NAME
         if candidate.is_file():
-            shader_list = candidate
+            shader_lists.append(candidate)
     tools = resolve_tools(options, settings)
     if options.dry_run:
         workspace = cache / "pipeline-dry-run"
         built = explicit_built or (workspace / "built")
-        for executable, arguments in pipeline_commands(options, repo_root, roots, shader_list, output, built, configuration, tools, workspace):
+        for executable, arguments in pipeline_commands(options, repo_root, roots, shader_lists, output, built, configuration, tools, workspace):
             CmakeSettings.run_checked([executable, *arguments], repo_root, env, dry_run=True)
         return
 
@@ -173,8 +206,11 @@ def cook(options: argparse.Namespace) -> None:
         built = explicit_built or (workspace / "built")
         if options.input is not None:
             write_inputs(workspace / INPUT_LIST_NAME, inputs)
-        for executable, arguments in pipeline_commands(options, repo_root, roots, shader_list, output, built, configuration, tools, workspace):
+        for executable, arguments in pipeline_commands(options, repo_root, roots, shader_lists, output, built, configuration, tools, workspace):
             run_stage(executable, arguments, repo_root)
+        if depfile_path is not None:
+            depfile_target = options.depfile_target if options.depfile_target else str(output)
+            write_cook_depfile(depfile_path, depfile_target, repo_root, workspace / "dependencies.list", built / SHADER_DEPENDENCIES_LIST_NAME, shader_lists)
 
 
 def main(argv: Sequence[str]) -> int:

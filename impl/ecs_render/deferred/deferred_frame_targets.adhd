@@ -9,6 +9,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 AssignDeferredDescriptorHandle<HandleT>(in Expected<HandleT> registered, mut HandleT outHandle){
+    if(!registered.has_value())
+        return false;
+    outHandle = registered.value();
+    return true;
+}
+
 class DeferredLightingGraphResources{
     public BufferHandle sceneShadingBuffer;
     public BufferHandle lightBuffer;
@@ -27,118 +34,82 @@ class DeferredLightingGraphResources{
 }
 
 class DeferredBindlessFrameResources{
+    public GpuDescriptorTracker descriptors;
     public BufferHandle slotsBuffer;
+    public GpuConstant<DeferredBindlessResourceSlots> slotsBufferDescriptor;
     public DeferredBindlessResourceSlots slots;
-    public GpuDescriptorHandle slotsBufferDescriptor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle gbufferBaseColor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle gbufferNormal = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle gbufferWorldPosition = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle gbufferSpecularRoughness = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle gbufferDepth = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowVisibility = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowVisibilityStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle causticIrradiance = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle causticIrradianceStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle surfelIrradiance = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle surfelIrradianceStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle surfelIrradianceHalf = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle surfelIrradianceHalfStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle sampler = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle opaqueColor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle opaqueColorStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle compositeColor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle compositeColorStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle avboitAccumColor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle avboitAccumExtinction = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle refractionDepth = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle refractionNormalIor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle refractionTintCoverage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle refractionInstance = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle refractionSpecularRoughness = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle refractionResolve = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle refractionResolveStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle avboitForegroundColor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle avboitForegroundExtinction = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle avboitTransmittance = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle avboitLinearSampler = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle sceneShading = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle lightList = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle causticAccumulator = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle causticAccumulatorStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle causticHistory = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle causticHistoryStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle causticResolveHalf = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle causticResolveHalfStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle causticResolveGeometry = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle causticResolveGeometryStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowCoarseTransmittanceStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowSoftGeometry = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowSoftGeometryStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowSoftGeometryPrev = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowSoftGeometryPrevStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowSoftHalfA = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowSoftHalfAStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowSoftHalfB = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowSoftHalfBStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowHistA = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowHistAStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowHistB = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowHistBStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowMomentsA = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowMomentsAStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowMomentsB = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowMomentsBStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle transparentSoftHalf = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle transparentSoftHalfStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle transparentHistA = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle transparentHistAStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle transparentHistB = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle transparentHistBStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle transparentMomentsA = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle transparentMomentsAStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle transparentMomentsB = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle transparentMomentsBStorage = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle csgCapBackNormal = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle csgIntervalDepth = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle csgIntervalId = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle csgReceiverEventData = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle csgReceiverEventCount = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle csgReceiverSpanData = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle csgReceiverSpanCount = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle csgRemovedIntervalDepth = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle csgRemovedIntervalCapNormal = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle csgRemovedIntervalData = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle csgRemovedIntervalCount = GpuDescriptorHandleInvalid();
+    public GpuTexture2D<f32x4> gbufferSpecularRoughness;
+    public GpuRWTexture2DArray<f32x4> shadowVisibilityStorage;
+    public GpuRWTexture2D<f32x4> causticIrradianceStorage;
+    public GpuRWTexture2D<f32x4> surfelIrradianceStorage;
+    public GpuTexture2D<f32x4> surfelIrradianceHalf;
+    public GpuRWTexture2D<f32x4> surfelIrradianceHalfStorage;
+    public GpuTexture2D<f32x4> refractionSpecularRoughness;
+    public GpuTexture2DArray<u32> causticAccumulator;
+    public GpuRWTexture2DArray<u32> causticAccumulatorStorage;
+    public GpuTexture2D<f32x4> causticHistory;
+    public GpuRWTexture2D<f32x4> causticHistoryStorage;
+    public GpuTexture2D<f32x4> causticResolveHalf;
+    public GpuRWTexture2D<f32x4> causticResolveHalfStorage;
+    public GpuTexture2D<f32x4> causticResolveGeometry;
+    public GpuRWTexture2D<f32x4> causticResolveGeometryStorage;
+    public GpuRWTexture2DArray<f32x4> shadowCoarseTransmittanceStorage;
+    public GpuTexture2D<f32x4> shadowSoftGeometry;
+    public GpuRWTexture2D<f32x4> shadowSoftGeometryStorage;
+    public GpuTexture2D<f32x4> shadowSoftGeometryPrev;
+    public GpuRWTexture2D<f32x4> shadowSoftGeometryPrevStorage;
+    public GpuTexture2DArray<f32x4> shadowSoftHalfA;
+    public GpuRWTexture2DArray<f32x4> shadowSoftHalfAStorage;
+    public GpuTexture2DArray<f32x4> shadowSoftHalfB;
+    public GpuRWTexture2DArray<f32x4> shadowSoftHalfBStorage;
+    public GpuTexture2DArray<f32x4> shadowHistA;
+    public GpuRWTexture2DArray<f32x4> shadowHistAStorage;
+    public GpuTexture2DArray<f32x4> shadowHistB;
+    public GpuRWTexture2DArray<f32x4> shadowHistBStorage;
+    public GpuTexture2DArray<f32x4> shadowMomentsA;
+    public GpuRWTexture2DArray<f32x4> shadowMomentsAStorage;
+    public GpuTexture2DArray<f32x4> shadowMomentsB;
+    public GpuRWTexture2DArray<f32x4> shadowMomentsBStorage;
+    public GpuTexture2DArray<f32x4> transparentSoftHalf;
+    public GpuRWTexture2DArray<f32x4> transparentSoftHalfStorage;
+    public GpuTexture2DArray<f32x4> transparentHistA;
+    public GpuRWTexture2DArray<f32x4> transparentHistAStorage;
+    public GpuTexture2DArray<f32x4> transparentHistB;
+    public GpuRWTexture2DArray<f32x4> transparentHistBStorage;
+    public GpuTexture2DArray<f32x4> transparentMomentsA;
+    public GpuRWTexture2DArray<f32x4> transparentMomentsAStorage;
+    public GpuTexture2DArray<f32x4> transparentMomentsB;
+    public GpuRWTexture2DArray<f32x4> transparentMomentsBStorage;
     public b8 slotsUploaded = false;
 
     public b8 valid()const{
         return
             this.slotsBuffer.valid()
             && this.slotsBufferDescriptor.valid()
-            && this.gbufferBaseColor.valid()
-            && this.gbufferNormal.valid()
-            && this.gbufferWorldPosition.valid()
+            && this.slots.gbufferBaseColor.valid()
+            && this.slots.gbufferNormal.valid()
+            && this.slots.gbufferWorldPosition.valid()
             && this.gbufferSpecularRoughness.valid()
-            && this.gbufferDepth.valid()
-            && this.shadowVisibility.valid()
+            && this.slots.gbufferDepth.valid()
+            && this.slots.shadowVisibility.valid()
             && this.shadowVisibilityStorage.valid()
-            && this.causticIrradiance.valid()
+            && this.slots.causticIrradiance.valid()
             && this.causticIrradianceStorage.valid()
-            && this.surfelIrradiance.valid()
+            && this.slots.surfelIrradiance.valid()
             && this.surfelIrradianceStorage.valid()
             && this.surfelIrradianceHalf.valid()
             && this.surfelIrradianceHalfStorage.valid()
-            && this.sampler.valid()
-            && this.opaqueColor.valid()
-            && this.opaqueColorStorage.valid()
-            && this.compositeColor.valid()
-            && this.compositeColorStorage.valid()
-            && this.avboitAccumColor.valid()
-            && this.avboitAccumExtinction.valid()
-            && this.avboitTransmittance.valid()
-            && this.avboitLinearSampler.valid()
-            && this.sceneShading.valid()
-            && this.lightList.valid()
+            && this.slots.sampler.valid()
+            && this.slots.opaqueColor.valid()
+            && this.slots.opaqueColorStorage.valid()
+            && this.slots.compositeColor.valid()
+            && this.slots.compositeColorStorage.valid()
+            && this.slots.avboitAccumColor.valid()
+            && this.slots.avboitAccumExtinction.valid()
+            && this.slots.avboitTransmittance.valid()
+            && this.slots.avboitLinearSampler.valid()
+            && this.slots.sceneShading.valid()
+            && this.slots.lightList.valid()
             && this.causticAccumulator.valid()
             && this.causticAccumulatorStorage.valid()
             && this.causticHistory.valid()
@@ -174,37 +145,35 @@ class DeferredBindlessFrameResources{
             && this.transparentMomentsAStorage.valid()
             && this.transparentMomentsB.valid()
             && this.transparentMomentsBStorage.valid()
-            && this.csgCapBackNormal.valid()
-            && this.csgIntervalDepth.valid()
-            && this.csgIntervalId.valid()
-            && this.csgReceiverEventData.valid()
-            && this.csgReceiverEventCount.valid()
-            && this.csgReceiverSpanData.valid()
-            && this.csgReceiverSpanCount.valid()
-            && this.csgRemovedIntervalDepth.valid()
-            && this.csgRemovedIntervalCapNormal.valid()
-            && this.csgRemovedIntervalData.valid()
-            && this.csgRemovedIntervalCount.valid()
+            && this.slots.csgCapBackNormal.valid()
+            && this.slots.csgIntervalDepth.valid()
+            && this.slots.csgIntervalId.valid()
+            && this.slots.csgReceiverEventData.valid()
+            && this.slots.csgReceiverEventCount.valid()
+            && this.slots.csgReceiverSpanData.valid()
+            && this.slots.csgReceiverSpanCount.valid()
+            && this.slots.csgRemovedIntervalDepth.valid()
+            && this.slots.csgRemovedIntervalCapNormal.valid()
+            && this.slots.csgRemovedIntervalData.valid()
+            && this.slots.csgRemovedIntervalCount.valid()
         ;
     }
 }
 
 class DeferredLaggedLightingHistoryResources{
+    public GpuDescriptorTracker descriptors;
     public TextureHandle shadowVisibility;
     public TextureHandle causticIrradiance;
     public TextureHandle surfelIrradiance;
     public BufferHandle slotsBuffer;
     public DeferredBindlessResourceSlots slots;
-    public GpuDescriptorHandle slotsBufferDescriptor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle shadowVisibilityDescriptor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle causticIrradianceDescriptor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle surfelIrradianceDescriptor = GpuDescriptorHandleInvalid();
+    public GpuConstant<DeferredBindlessResourceSlots> slotsBufferDescriptor;
     public u64 generation = 0u;
     public b8 slotsUploaded = false;
 
     public b8 valid()const{
         const b8 hasTextures = this.shadowVisibility.valid() && this.causticIrradiance.valid() && this.surfelIrradiance.valid();
-        const b8 descriptorsValid = this.slotsBufferDescriptor.valid() && this.shadowVisibilityDescriptor.valid() && this.causticIrradianceDescriptor.valid() && this.surfelIrradianceDescriptor.valid();
+        const b8 descriptorsValid = this.slotsBufferDescriptor.valid() && this.slots.shadowVisibility.valid() && this.slots.causticIrradiance.valid() && this.slots.surfelIrradiance.valid();
         return ValidLaggedLightingHistoryState(hasTextures, this.slotsBuffer.valid(), descriptorsValid, this.generation);
     }
 }

@@ -37,6 +37,7 @@ NwbMeshSurface NwbRefractionEvaluateTriangleSurface(
     NwbShadowHit surfaceHit;
     surfaceHit.meshInstanceIndex = material.meshInstanceIndex;
     surfaceHit.surfaceDispatchId = material.surfaceDispatchId;
+    surfaceHit.shadingModelId = material.shadingModelId;
     surfaceHit.materialConstantByteOffset = material.materialConstantByteOffset;
     surfaceHit.worldPosition = VectorSingle(position.xyz, 0.0f).xyz;
     surfaceHit.worldNormal = NwbRayTraceTransformSurfaceNormal(worldToObject, interpNormal).xyz;
@@ -61,6 +62,7 @@ NwbMeshSurface NwbRefractionEvaluateGeometrySurface(
         NwbShadowHit surfaceHit;
         surfaceHit.meshInstanceIndex = material.meshInstanceIndex;
         surfaceHit.surfaceDispatchId = material.surfaceDispatchId;
+        surfaceHit.shadingModelId = material.shadingModelId;
         surfaceHit.materialConstantByteOffset = material.materialConstantByteOffset;
         surfaceHit.worldPosition = VectorSingle(position.xyz, 0.0f).xyz;
         surfaceHit.worldNormal = f32x3u(geometry.geometricNormal.x, geometry.geometricNormal.y, geometry.geometricNormal.z);

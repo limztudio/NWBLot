@@ -13,9 +13,9 @@ VectorSingle NwbCsgBoxNormal(in VectorSingle shapePosition, in NwbCsgCutter cutt
     const VectorSingle param0 = cutter.parameter0;
     const VectorSingle q = Abs(VectorSingle(shapePosition.xyz, 0.0f)) - VectorSingle(param0.xyz, 0.0f);
     const VectorSingle outside = Max(q, VectorSingle(0.0f));
-    if(Dot(outside.xyz, outside.xyz) > s_CsgNormalizationLengthSquaredEpsilon){
+    if(Dot(outside.xyz, outside.xyz) > s_SafeFrameNormalizeMinLengthSquared){
         const VectorSingle signs = VectorSingle(NwbCsgNonZeroSign(shapePosition.x), NwbCsgNonZeroSign(shapePosition.y), NwbCsgNonZeroSign(shapePosition.z), 0.0f);
-        return NwbCsgNormalizeOr(outside * signs, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        return NwbSafeFrameNormalize(outside * signs, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     }
 
     if(q.x >= q.y && q.x >= q.z)

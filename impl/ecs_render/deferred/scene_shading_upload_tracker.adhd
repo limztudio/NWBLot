@@ -19,7 +19,7 @@ class SceneShadingUploadTracker{
         in b8 valid,
         in u32 storedLightCount,
         in Span<u8> storedLightBytes,
-        in Span<SceneLightGpuData> lights
+        in Span<NwbSceneLight> lights
     )const{
         const u32 lightCount = cast<u32>(lights.size());
         const usize lightByteCount = lights.size() * s_SceneLightGpuDataBytes;
@@ -40,24 +40,24 @@ class SceneShadingUploadTracker{
     public b8 shadingUploadRequired(
         in b8 valid,
         in Span<u8> storedShadingBytes,
-        in SceneShadingGpuData sceneShadingState
+        in NwbSceneShadingBuffer sceneShadingState
     )const{
         if(!valid || storedShadingBytes.size() != s_SceneShadingGpuDataBytes)
             return true;
         return !MatchesF32x4LittleEndian(
             storedShadingBytes,
             0u,
-            sceneShadingState.cameraPositionLightCount.x,
-            sceneShadingState.cameraPositionLightCount.y,
-            sceneShadingState.cameraPositionLightCount.z,
-            sceneShadingState.cameraPositionLightCount.w
+            sceneShadingState.cameraPosition.x,
+            sceneShadingState.cameraPosition.y,
+            sceneShadingState.cameraPosition.z,
+            sceneShadingState.cameraPosition.w
         );
     }
 
     public void confirm(
-        in Span<SceneLightGpuData> lights,
+        in Span<NwbSceneLight> lights,
         in b8 lightUploadRequired,
-        in SceneShadingGpuData sceneShadingState,
+        in NwbSceneShadingBuffer sceneShadingState,
         in b8 sceneShadingUploadRequired,
         mut Array<u8, 5120u> inOutLightGpuData,
         mut u32 inOutLightGpuDataCount,
@@ -71,7 +71,7 @@ class SceneShadingUploadTracker{
             if(lightByteCount != 0u){
                 for(usize lightIndex = 0u; lightIndex < lights.size(); ++lightIndex){
                     const usize baseOffset = lightIndex * s_SceneLightGpuDataBytes;
-                    const SceneLightGpuData light = lights[lightIndex];
+                    const NwbSceneLight light = lights[lightIndex];
                     WriteLightF32x4LittleEndian(light.position.x, light.position.y, light.position.z, light.position.w, baseOffset + 0u, inOutLightGpuData);
                     WriteLightF32x4LittleEndian(light.direction.x, light.direction.y, light.direction.z, light.direction.w, baseOffset + 16u, inOutLightGpuData);
                     WriteLightF32x4LittleEndian(light.colorIntensity.x, light.colorIntensity.y, light.colorIntensity.z, light.colorIntensity.w, baseOffset + 32u, inOutLightGpuData);
@@ -84,10 +84,10 @@ class SceneShadingUploadTracker{
         }
         if(sceneShadingUploadRequired){
             inOutSceneShadingGpuData = EncodeF32x4LittleEndian(
-                sceneShadingState.cameraPositionLightCount.x,
-                sceneShadingState.cameraPositionLightCount.y,
-                sceneShadingState.cameraPositionLightCount.z,
-                sceneShadingState.cameraPositionLightCount.w
+                sceneShadingState.cameraPosition.x,
+                sceneShadingState.cameraPosition.y,
+                sceneShadingState.cameraPosition.z,
+                sceneShadingState.cameraPosition.w
             );
             inOutSceneShadingGpuDataValid = true;
         }
@@ -124,7 +124,7 @@ b8 MatchesF32x4LittleEndian(in Span<u8> storedBytes, in usize baseOffset, in f32
     return true;
 }
 
-b8 MatchesSceneLightGpuDataLittleEndian(in Span<u8> storedBytes, in usize baseOffset, in SceneLightGpuData light){
+b8 MatchesSceneLightGpuDataLittleEndian(in Span<u8> storedBytes, in usize baseOffset, in NwbSceneLight light){
     return MatchesF32x4LittleEndian(storedBytes, baseOffset + 0u, light.position.x, light.position.y, light.position.z, light.position.w)
         && MatchesF32x4LittleEndian(storedBytes, baseOffset + 16u, light.direction.x, light.direction.y, light.direction.z, light.direction.w)
         && MatchesF32x4LittleEndian(storedBytes, baseOffset + 32u, light.colorIntensity.x, light.colorIntensity.y, light.colorIntensity.z, light.colorIntensity.w)

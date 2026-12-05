@@ -76,6 +76,7 @@ b8 NwbCsgShadowRayBoundaryOptics(
     NwbShadowHit hit;
     hit.meshInstanceIndex = material.meshInstanceIndex;
     hit.surfaceDispatchId = material.surfaceDispatchId;
+    hit.shadingModelId = material.shadingModelId;
     hit.materialConstantByteOffset = material.materialConstantByteOffset;
     hit.uv0 = uv0;
     hit.worldNormal = worldNormal.xyz;

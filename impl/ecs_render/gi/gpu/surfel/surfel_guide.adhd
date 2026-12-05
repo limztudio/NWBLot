@@ -3,6 +3,7 @@
 
 
 #include "impl/ecs_render/gi/gpu/constants.adhd"
+#include "impl/assets_graphics/common/math.adhd"
 #include "surfel_binding_slots.adhd"
 
 
@@ -91,7 +92,7 @@ u32 NwbSurfelGuideSelectBin(in NwbSurfelGuide guide, in f32 target){
 }
 
 VectorSingle NwbSurfelGuideDirection(in u32 bin, in f32x2u withinBin){
-    const f32 azimuth = (cast<f32>(bin % s_ShaderSurfelGuideAzimuthBins) + withinBin.x) * (s_ShaderGiFullTurnRadians / cast<f32>(s_ShaderSurfelGuideAzimuthBins));
+    const f32 azimuth = (cast<f32>(bin % s_ShaderSurfelGuideAzimuthBins) + withinBin.x) * (s_ShaderTwoPi / cast<f32>(s_ShaderSurfelGuideAzimuthBins));
     const f32 z = (cast<f32>(bin / s_ShaderSurfelGuideAzimuthBins) + withinBin.y) / cast<f32>(s_ShaderSurfelGuideHeightBins);
     const f32 radius = Sqrt(Max(1.0f - z * z, 0.0f));
     return VectorSingle(Cos(azimuth) * radius, Sin(azimuth) * radius, z, 0.0f);
@@ -100,11 +101,11 @@ VectorSingle NwbSurfelGuideDirection(in u32 bin, in f32x2u withinBin){
 f32 NwbSurfelGuideInversePdf(in NwbSurfelGuide guide, in u32 bin, in u32 uniformRayCount, in u32 rayCount, in f32 guideTotal){
     const u32 guidedRayCount = rayCount - uniformRayCount;
     if(guidedRayCount == 0u)
-        return s_ShaderGiFullTurnRadians;
+        return s_ShaderTwoPi;
 
     const f32 binWeight = NwbSurfelGuideWeight(guide, bin);
     const f32 denominator = cast<f32>(uniformRayCount) * guideTotal + cast<f32>(guidedRayCount * s_ShaderSurfelGuideBinCount) * binWeight;
-    return s_ShaderGiFullTurnRadians * cast<f32>(rayCount) * guideTotal / denominator;
+    return s_ShaderTwoPi * cast<f32>(rayCount) * guideTotal / denominator;
 }
 
 

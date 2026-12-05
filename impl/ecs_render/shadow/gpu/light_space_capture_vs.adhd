@@ -23,7 +23,7 @@ class LightSpaceCaptureVertexPipeline{
     ){
         NwbLightSpaceCaptureVertex output;
         output.position = s_LightSpaceCaptureCulledClipPosition;
-        const NwbLightSpaceView view = NwbLightSpaceLoadView(g_NwbLightSpacePush.viewIndex);
+        const LightSpaceViewGpu view = NwbLightSpaceLoadView(g_NwbLightSpacePush.viewIndex);
         if(view.depthRange.w == 0.0f || g_NwbLightSpacePush.instanceIndex >= g_NwbLightSpacePush.instanceCount)
             return output;
 

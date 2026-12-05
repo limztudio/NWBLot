@@ -9,6 +9,8 @@
 #include <core/alloc/general.h>
 
 #include <global/arena_object.h>
+#include <global/array.h>
+#include <global/source_text.h>
 #include <global/string_hash.h>
 #include <global/text_utils.h>
 
@@ -37,6 +39,15 @@ using MStringView = BasicStringView<MChar>;
 
 inline constexpr i64 s_ShiftOperandMin = 0;
 inline constexpr i64 s_I64ShiftOperandMax = 64;
+
+inline constexpr Array<u8, 256u> s_AsciiIdentCharTable = []()consteval noexcept{
+    Array<u8, 256u> table{};
+    for(usize i = 0u; i < 256u; ++i){
+        const char ch = static_cast<char>(i);
+        table[i] = IsAsciiIdentifierChar(ch) ? 1u : 0u;
+    }
+    return table;
+}();
 
 template<typename T>
 using MVector = Vector<T, MetaArena>;

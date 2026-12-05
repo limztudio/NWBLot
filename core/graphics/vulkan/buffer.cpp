@@ -338,7 +338,7 @@ void CommandList::clearBufferUInt(Buffer& buffer, u32 clearValue){
         return;
 
     endActiveRenderPass();
-    setBufferStateValidated(buffer, ResourceStates::CopyDest, false, BufferRange(0u, buffer.m_creationDesc.byteSize));
+    setCopyDestBufferState(buffer, BufferRange(0u, buffer.m_creationDesc.byteSize));
     if(m_commandRecordingFailed)
         return;
 
@@ -384,9 +384,16 @@ void CommandList::copyBuffer(Buffer& dest, u64 destOffsetBytes, Buffer& src, u64
         return;
 
     endActiveRenderPass();
-    setBufferStateValidated(src, sourceState, false, BufferRange(srcOffsetBytes, dataSizeBytes));
-    if(!m_commandRecordingFailed)
-        setBufferStateValidated(dest, destinationState, false, BufferRange(destOffsetBytes, dataSizeBytes));
+    if(sameNativeBuffer){
+        setCopyDestBufferState(dest, BufferRange(srcOffsetBytes, dataSizeBytes), sourceState);
+        if(!m_commandRecordingFailed)
+            setCopyDestBufferState(dest, BufferRange(destOffsetBytes, dataSizeBytes), destinationState);
+    }
+    else{
+        setBufferStateValidated(src, sourceState, false, BufferRange(srcOffsetBytes, dataSizeBytes));
+        if(!m_commandRecordingFailed)
+            setCopyDestBufferState(dest, BufferRange(destOffsetBytes, dataSizeBytes), destinationState);
+    }
     if(m_commandRecordingFailed)
         return;
 

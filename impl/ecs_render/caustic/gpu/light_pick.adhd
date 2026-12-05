@@ -10,8 +10,8 @@
 
 
 b8 NwbCausticSelectLightAndTarget(
-    in u32 shadingHeapSlot,
-    in u32 lightListHeapSlot,
+    in GpuConstant<NwbSceneShadingBuffer> shading,
+    in GpuBuffer<NwbSceneLight> lights,
     in u32 photonIndex,
     in u32 photonCount,
     in u32 emissionTargetCount,
@@ -22,8 +22,7 @@ b8 NwbCausticSelectLightAndTarget(
     mut u32 outCombo,
     mut u32 outTotalCombos
 ){
-    const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbHeapSceneLights(lightListHeapSlot);
-    const u32 lightCount = Min(NwbSceneLightCount(shadingHeapSlot), s_ShaderMaxSceneLights);
+    const u32 lightCount = Min(NwbSceneLightCount(shading), s_ShaderMaxSceneLights);
     u32 causticLightCount = 0u;
     u32 firstLightIndex = 0u;
     for(u32 i = 0u; i < lightCount; ++i){

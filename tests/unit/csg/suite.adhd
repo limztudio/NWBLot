@@ -64,7 +64,7 @@ class OversizedProjectShape : ICsgShape{
 class CsgHiddenReceiver : ICsgReceiverVisibility{
     public EntityID hidden = s_InvalidEntityId;
 
-    public b8 visible(mut World world, in EntityID entity, in CsgReceiverKind kind, in CsgReceiverComponent receiver)const override{
+    public b8 visible(mut World world, in EntityID entity, in CsgReceiverKind kind, in CsgReceiverSettings receiver)const override{
         return entity != this.hidden;
     }
 }
@@ -610,12 +610,12 @@ void VerifyCsg_GenericReceiverAndCutterTransformSyncEdgeCases(){
         EcsTestWorld testWorld = EcsTestWorld();
         mut World world = testWorld.world;
 
-        const EntityID genericReceiver = world.createEntity().id();
-        world.entity(genericReceiver).addComponent<CsgReceiverComponent>().receiverGroup = s_CsgInputNameProjectCsgGroupA;
+        const EntityID staticReceiver = world.createEntity().id();
+        world.entity(staticReceiver).addComponent<StaticCsgMeshComponent>().receiverGroup = s_CsgInputNameProjectCsgGroupA;
 
         const EntityID stackedReceiver = world.createEntity().id();
-        world.entity(stackedReceiver).addComponent<CsgReceiverComponent>().receiverGroup = s_CsgInputNameProjectCsgGroupA;
         world.entity(stackedReceiver).addComponent<StaticCsgMeshComponent>().receiverGroup = s_CsgInputNameProjectCsgGroupA;
+        world.entity(stackedReceiver).addComponent<SkinnedCsgMeshComponent>().receiverGroup = s_CsgInputNameProjectCsgGroupA;
 
         const EntityID cutterEntity = world.createEntity().id();
         mut CsgCutterComponent cutter = world.entity(cutterEntity).addComponent<CsgCutterComponent>();
@@ -626,8 +626,9 @@ void VerifyCsg_GenericReceiverAndCutterTransformSyncEdgeCases(){
         EXPECT_EQ(state.receiverCount, 2u);
         EXPECT_EQ(state.cutterCount, 2u);
         EXPECT_TRUE(state.hasOpaqueStaticWork);
+        EXPECT_FALSE(state.hasOpaqueSkinnedWork);
 
-        const Expected<CsgResolvedReceiver> resolved = ResolveCsgReceiverComponent(world, genericReceiver);
+        const Expected<CsgResolvedReceiver> resolved = ResolveCsgReceiverComponent(world, stackedReceiver);
         ASSERT_TRUE(resolved.has_value());
         EXPECT_EQ(resolved.value().receiverKind, CsgReceiverKind::Static);
     }
@@ -642,7 +643,7 @@ void VerifyCsg_GenericReceiverAndCutterTransformSyncEdgeCases(){
         mut World world = testWorld.world;
 
         const EntityID receiverEntity = world.createEntity().id();
-        world.entity(receiverEntity).addComponent<CsgReceiverComponent>().receiverGroup = s_CsgInputNameProjectCsgGroupA;
+        world.entity(receiverEntity).addComponent<StaticCsgMeshComponent>().receiverGroup = s_CsgInputNameProjectCsgGroupA;
 
         const EntityID cutterEntity = world.createEntity().id();
         mut TransformComponent xf = world.entity(cutterEntity).addComponent<TransformComponent>();

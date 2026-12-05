@@ -70,8 +70,6 @@ class ObjectGeometryDecodeGraphTask{
         MaterialPassDrawContext context(commands, viewport, this.frameBindings, MaterialPipelinePass::Opaque, true, true, true);
         if(!this.materialSystem.recordObjectGeometryDecode(context, this.draw))
             return false;
-        commands.setBufferState(this.draw.mesh().objectGeometryCache.buffer.deref(), s_ObjectGeometryRasterState);
-        commands.commitBarriers();
         return true;
     }
     public void accepted(in QueueSubmissionToken token){
@@ -123,7 +121,7 @@ class ObjectGeometryCacheGraph : NoCopy{
         if(!instances.valid())
             return MakeUnexpected(Failure());
         gathered.value().reserve(gathered.value().size() + s_DecodeExtraResourceUseCount);
-        const usize stride = size_of<InstanceGpuData>();
+        const usize stride = size_of<NwbMeshInstanceData>();
         gathered.value().push_back(ReadBufferUse(instances, BufferRange(ComputeObjectGeometryInstanceByteOffset(draw[0u].instanceIndex, stride), stride)));
         gathered.value().push_back(WriteUse(resource, ResourceStates::UnorderedAccess));
         gathered.value().push_back(ReadUse(resource, s_ObjectGeometryRasterState));

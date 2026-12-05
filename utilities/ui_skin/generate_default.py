@@ -69,10 +69,7 @@ KIND_WHITE = "white"
 KIND_DOT = "dot"
 KIND_CHECK = "check"
 KIND_CROSS = "cross"
-KIND_UP = "up"
 KIND_DOWN = "down"
-KIND_LEFT = "left"
-KIND_RIGHT = "right"
 
 REGION_PANEL_NORMAL = "panel.normal"
 REGION_BUTTON_NORMAL = "button.normal"
@@ -86,12 +83,11 @@ REGION_LIST_BACKGROUND = "list.background"
 PANELS = [(REGION_PANEL_NORMAL, (24, 29, 37), (63, 77, 93)), ("window.normal", (27, 34, 44), (71, 86, 105)), ("window.title", (34, 47, 64), (71, 86, 105)), (REGION_BUTTON_NORMAL, (45, 60, 80), (79, 101, 126)), (REGION_BUTTON_HOVER, (60, 84, 112), (107, 147, 188)),
     (REGION_BUTTON_PRESSED, (33, 47, 65), (88, 128, 171)), (REGION_BUTTON_DISABLED, (37, 43, 52), (58, 65, 75)), (REGION_EDIT_NORMAL, (15, 20, 28), (65, 80, 100)), (REGION_EDIT_FOCUSED, (18, 26, 37), (97, 174, 240)), ("edit.disabled", (29, 33, 40), (54, 61, 70)),
     ("checkbox.normal", (20, 27, 36), (81, 103, 129)), ("checkbox.hover", (34, 48, 65), (109, 163, 211)), ("checkbox.checked", (40, 102, 164), (110, 186, 245)), ("checkbox.disabled", (32, 37, 45), (57, 65, 76)), ("radio.normal", (20, 27, 36), (81, 103, 129)),
-    ("radio.checked", (40, 102, 164), (110, 186, 245)), ("list.normal", (17, 23, 31), (62, 77, 95)), ("list.row.hover", (39, 58, 80), (39, 58, 80)), ("list.row.selected", (38, 80, 123), (59, 113, 168)), ("popup.normal", (26, 34, 45), (81, 101, 126)),
-    ("tooltip.normal", (39, 48, 61), (95, 112, 133)), ("scrollbar.track", (17, 23, 31), (40, 50, 63)), ("scrollbar.thumb.normal", (65, 82, 103), (82, 104, 130)), ("scrollbar.thumb.hover", (88, 119, 151), (116, 153, 190)),
+    ("radio.checked", (40, 102, 164), (110, 186, 245)), ("list.row.hover", (39, 58, 80), (39, 58, 80)), ("list.row.selected", (38, 80, 123), (59, 113, 168)), ("popup.normal", (26, 34, 45), (81, 101, 126)),
+    ("tooltip.normal", (39, 48, 61), (95, 112, 133)),
     ("slider.track", (20, 29, 41), (63, 80, 101)), ("slider.thumb.normal", (69, 131, 185), (130, 193, 238)), ("slider.thumb.hover", (86, 164, 221), (166, 221, 255)), ("progress.track", (20, 29, 41), (63, 80, 101)),
     ("progress.fill", (53, 131, 192), (97, 176, 233)), ("focus.overlay", None, (124, 194, 251)), ("separator", (65, 80, 99), (65, 80, 99)),]
-ICONS = [("checkbox.mark", KIND_CHECK), ("radio.mark", KIND_DOT), ("combo.arrow", KIND_DOWN), ("window.close", KIND_CROSS), ("window.collapse", KIND_DOWN), ("scrollbar.arrow.up", KIND_UP), ("scrollbar.arrow.down", KIND_DOWN), ("scrollbar.arrow.left", KIND_LEFT),
-    ("scrollbar.arrow.right", KIND_RIGHT), ("white", KIND_WHITE),]
+ICONS = [("checkbox.mark", KIND_CHECK), ("radio.mark", KIND_DOT), ("combo.arrow", KIND_DOWN), ("window.close", KIND_CROSS), ("window.collapse", KIND_DOWN), ("white", KIND_WHITE),]
 
 COLOR_ROLES = [{FIELD_NAME: "text.normal", FIELD_RGBA: [0.92, 0.94, 0.98, 1.0]}, {FIELD_NAME: "text.disabled", FIELD_RGBA: [0.48, 0.50, 0.55, 1.0]}, {FIELD_NAME: "text.tooltip", FIELD_RGBA: [1.0, 1.0, 1.0, 1.0]}, {FIELD_NAME: "edit.background", FIELD_RGBA: [0.08, 0.10, 0.14, 1.0]},
     {FIELD_NAME: "edit.selection", FIELD_RGBA: [0.20, 0.40, 0.78, 0.75]},
@@ -131,12 +127,6 @@ def icon_coverage(kind: str, x: float, y: float) -> bool:
         return min(segment_distance(x, y, CHECK_START, CHECK_BOTTOM), segment_distance(x, y, CHECK_BOTTOM, CHECK_END)) <= CHECK_HALF_WIDTH
     if kind == KIND_CROSS:
         return min(segment_distance(x, y, (CROSS_NEAR, CROSS_NEAR), (CROSS_FAR, CROSS_FAR)), segment_distance(x, y, (CROSS_NEAR, CROSS_FAR), (CROSS_FAR, CROSS_NEAR))) <= CROSS_HALF_WIDTH
-    if kind == KIND_UP:
-        y = REGION_SIZE - y
-    elif kind == KIND_LEFT:
-        x, y = y, REGION_SIZE - x
-    elif kind == KIND_RIGHT:
-        x, y = y, x
     return ARROW_BASE_Y <= y <= ARROW_TIP_Y and abs(x - ICON_CENTER) <= ARROW_TIP_Y - y
 
 

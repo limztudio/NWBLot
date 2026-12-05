@@ -4609,6 +4609,10 @@ void NwbPhysicsCollideMeshPair(
                     (otherType == s_ShaderPhysicsShapeTypeCylinder)
                     || (otherType == s_ShaderPhysicsShapeTypeCone)
                     || (otherType == s_ShaderPhysicsShapeTypeTaperedCapsule);
+                const b8 tryPlanarPatch =
+                    specialPrismOrTapered
+                    || otherIsBox
+                    || (otherType == s_ShaderPhysicsShapeTypeHull);
                 const VectorSingle zeroVec = VectorSingle(0.0f);
                 const u32 surfStatus = NwbPhysicsCollideConvexWithSurfaceTriangle(
                     otherP,
@@ -4646,7 +4650,7 @@ void NwbPhysicsCollideMeshPair(
                     cullBackfaces,
                     specialPrismOrTapered,
                     false,
-                    specialPrismOrTapered,
+                    tryPlanarPatch,
                     maxDist,
                     4u,
                     0u,

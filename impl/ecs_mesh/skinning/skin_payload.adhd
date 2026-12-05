@@ -2,18 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_mesh/skinning/gpu/bindless_resource_types.adhd>
 #include <impl/ecs_mesh/skinning/gpu/constants.adhd>
 #include <impl/ecs_mesh/skinning/runtime_instance.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[align(8)]
-class MeshSkinningInfluenceGpu{
-    public Array<u32, 2u> packedJoint;
-    public f32x4u weight;
-}
 
 static_assert(size_of<Array<u32, 2u>>() == size_of<u32>() * s_ShaderSkinnedMeshSkinJointWordCount);
 static_assert(size_of<MeshSkinningInfluenceGpu>() == s_ShaderSkinnedMeshSkinInfluenceByteSize, "MeshSkinning influence GPU layout drifted");

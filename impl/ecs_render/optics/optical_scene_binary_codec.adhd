@@ -17,12 +17,12 @@ class OpticalSceneBinaryCodec{
         return cast<usize>(s_ShaderRtOpticalSceneHeaderBytes) + instanceCount * cast<usize>(s_ShaderRtOpticalInstanceBytes);
     }
 
-    public u32 serialize(in RayTracingOpticalSceneHeaderGpu header, in Span<RayTracingOpticalInstanceGpu> instances, mut Vector<u8> outBytes)const{
+    public u32 serialize(in RayTracingOpticalSceneHeaderGpu header, in Span<NwbOpticalInstance> instances, mut Vector<u8> outBytes)const{
         const usize byteCount = cast<usize>(s_ShaderRtOpticalSceneHeaderBytes) + instances.size() * cast<usize>(s_ShaderRtOpticalInstanceBytes);
         outBytes.clear();
         outBytes.reserve(byteCount);
         AppendPOD(outBytes, header);
-        for(in RayTracingOpticalInstanceGpu instance : instances)
+        for(in NwbOpticalInstance instance : instances)
             AppendPOD(outBytes, instance);
         return cast<u32>(instances.size());
     }

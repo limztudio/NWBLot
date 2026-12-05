@@ -1,5 +1,5 @@
 nwb_declare_static_library(nwb_frame)
-target_sources(nwb_frame PRIVATE
+nwb_target_sources(nwb_frame PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/module.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/*.h"
     "${CMAKE_CURRENT_LIST_DIR}/*.hh"
@@ -10,7 +10,7 @@ target_sources(nwb_frame PRIVATE
 )
 
 if(WIN32)
-    target_sources(nwb_frame PRIVATE
+    nwb_target_sources(nwb_frame PRIVATE
         "${CMAKE_CURRENT_LIST_DIR}/win32*.cpp"
     )
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -23,7 +23,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(nwb_frame PRIVATE nwb::x11)
 
     if(TARGET nwb::wayland)
-        target_sources(nwb_frame PRIVATE
+        nwb_target_sources(nwb_frame PRIVATE
             "${CMAKE_CURRENT_LIST_DIR}/linux_wayland*.cpp"
         )
         target_link_libraries(nwb_frame PRIVATE nwb::wayland)

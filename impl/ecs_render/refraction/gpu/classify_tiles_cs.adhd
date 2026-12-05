@@ -25,7 +25,7 @@ class RefractionClassifyTilesPipeline{
 
         const u32x2u pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
         if(pixel.x < push.width && pixel.y < push.height){
-            const f32 depth = NwbHeapSampledImage2D(NwbRefractionResources(push).refractionSlots0.x).Load(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0)).x;
+            const f32 depth = NwbRefractionResources(push).refractionDepth.loadUniform(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0)).x;
             if(depth < 1.0f)
                 g_NwbRefractionTileActive = 1u;
         }

@@ -86,7 +86,7 @@ class CsgFrameWorkRegion{
             frameWidth == 0u || frameHeight == 0u
             || !IsFinite(minBounds.xyz)
             || !IsFinite(maxBounds.xyz)
-            || minBounds.x > maxBounds.x || minBounds.y > maxBounds.y || minBounds.z > maxBounds.z
+            || !Vector3LessOrEqual(minBounds, maxBounds)
         ){
             this.expandFull();
             return;
@@ -98,16 +98,14 @@ class CsgFrameWorkRegion{
         VectorSingle minPixel = frameSize;
         VectorSingle maxPixel(0.0f);
         for(u32 corner = 0u; corner < s_BoxCornerCount; ++corner){
-            f32 wx = minBounds.x;
-            if((corner & 1u) != 0u)
-                wx = maxBounds.x;
-            f32 wy = minBounds.y;
-            if(((corner >> 1u) & 1u) != 0u)
-                wy = maxBounds.y;
-            f32 wz = minBounds.z;
-            if(((corner >> 2u) & 1u) != 0u)
-                wz = maxBounds.z;
-            const VectorSingle worldPosition(wx, wy, wz, 1.0f);
+            const VectorSingle cornerSelect = VectorSelectControl(
+                cast<isize>(corner & 1u),
+                cast<isize>((corner >> 1u) & 1u),
+                cast<isize>((corner >> 2u) & 1u),
+                0
+            );
+            const VectorSingle cornerPosition = VectorSelect(minBounds, maxBounds, cornerSelect);
+            const VectorSingle worldPosition = VectorSelect(cornerPosition, VectorSingle(1.0f), VectorSelectControl(0, 0, 0, 1));
             const VectorSingle clipPosition = Mul(worldPosition, worldToClip);
             const f32 clipW = clipPosition.w;
             if(!IsFinite(clipPosition.wwww) || clipW <= s_MinClipWForWorkRegion){

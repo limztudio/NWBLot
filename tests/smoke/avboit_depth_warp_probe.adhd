@@ -62,6 +62,7 @@ class DepthWarpProbeProject : IProjectEntryCallbacks{
         }
         if(!this.m_context.graphics.waitForIdle())
             error("AvboitDepthWarpProbe: shutdown completion wait failed");
+        this.m_readback.release();
         FreeDepthWarpProbeDescriptors(this.m_context, this.m_descriptors);
         u32 completedVal = 0u;
         if(this.m_completed)
@@ -79,7 +80,7 @@ class DepthWarpProbeProject : IProjectEntryCallbacks{
     private BufferHandle m_warp = BufferHandle();
     private BufferHandle m_control = BufferHandle();
     private BufferHandle m_slots = BufferHandle();
-    private BufferHandle m_readback = BufferHandle();
+    private GpuReadbackHandle<u32> m_readback;
     private mut ProjectRuntimeContext m_context;
     private DepthWarpUnfocusedPass m_unfocusedPass;
     private b8 m_unfocusedPassRegistered = false;

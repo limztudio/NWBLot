@@ -34,12 +34,12 @@ class NwbReflectionPushConstants{
 ConstantBuffer<NwbReflectionPushConstants> g_NwbReflectionPush;
 #endif
 
-u32 NwbRayTraceSceneShadingHeapSlot(){
-    return NwbReflectionResources(g_NwbReflectionPush.frameParametersSlot).avboitSlots.z;
+GpuConstant<NwbSceneShadingBuffer> NwbRayTraceSceneShading(){
+    return NwbReflectionResources(g_NwbReflectionPush.frameParametersSlot).sceneShading;
 }
 
-u32 NwbRayTraceSceneLightListHeapSlot(){
-    return NwbReflectionResources(g_NwbReflectionPush.frameParametersSlot).avboitSlots.w;
+GpuBuffer<NwbSceneLight> NwbRayTraceSceneLightList(){
+    return NwbReflectionResources(g_NwbReflectionPush.frameParametersSlot).lightList;
 }
 
 #include "impl/ecs_render/raytrace/gpu/material_context_slots.adhd"
@@ -134,9 +134,9 @@ class ReflectionResolveHwPipeline{
         [semantic("SV_GroupID")] in u32x3u groupId,
         [semantic("SV_GroupThreadID")] in u32x3u groupThreadId
     ){
-    const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer(g_NwbReflectionPush.frameParametersSlot);
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> materialContext = NwbHeapMaterialContextSlots(params.materialContextSlot);
-    const ConstantBuffer<NwbReflectionView, Std140DataLayout> view = NwbReflectionViewBuffer(g_NwbReflectionPush.frameParametersSlot);
+    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(g_NwbReflectionPush.frameParametersSlot);
+    const RayTraceMaterialContextSlots materialContext = NwbHeapMaterialContextSlots(params.materialContextSlot);
+    const NwbMeshViewBuffer view = NwbReflectionViewBuffer(g_NwbReflectionPush.frameParametersSlot);
 
 #if NWB_REFLECTION_OPTICAL_FAST
     RWByteAddressBuffer counters = NwbReflectionCounters(g_NwbReflectionPush.frameParametersSlot);
@@ -150,12 +150,12 @@ class ReflectionResolveHwPipeline{
     u32 packedPixel = 0u;
     if(rayIndex < rayCount){
         packedPixel = queueBuffer.Load(rayIndex * s_ShaderReflectionQueueEntryBytes);
-        const u32 pixelCount = params.dimensionsAndRoute.x * params.dimensionsAndRoute.y;
+        const u32 pixelCount = params.width * params.height;
         const b8 glass = packedPixel >= pixelCount;
         u32 linearPixel = packedPixel;
         if(glass)
             linearPixel = packedPixel - pixelCount;
-        const u32x2u pixel = u32x2u(linearPixel % params.dimensionsAndRoute.x, linearPixel / params.dimensionsAndRoute.x);
+        const u32x2u pixel = u32x2u(linearPixel % params.width, linearPixel / params.width);
 
         NwbReflectionSurface surface;
         const b8 surfaceValid = NwbReflectionLoadSurface(g_NwbReflectionPush.frameParametersSlot, pixel, glass, surface);
@@ -423,12 +423,12 @@ class ReflectionResolveHwPipeline{
 #endif
     const RWByteAddressBuffer queueBuffer = NwbReflectionQueue(g_NwbReflectionPush.frameParametersSlot);
     const u32 packedPixel = queueBuffer.Load(queueIndex * s_ShaderReflectionQueueEntryBytes);
-    const u32 pixelCount = params.dimensionsAndRoute.x * params.dimensionsAndRoute.y;
+    const u32 pixelCount = params.width * params.height;
     const b8 glass = packedPixel >= pixelCount;
     u32 linearPixel = packedPixel;
     if(glass)
         linearPixel = packedPixel - pixelCount;
-    const u32x2u pixel = u32x2u(linearPixel % params.dimensionsAndRoute.x, linearPixel / params.dimensionsAndRoute.x);
+    const u32x2u pixel = u32x2u(linearPixel % params.width, linearPixel / params.width);
 
     NwbReflectionSurface surface;
     b8 surfaceValid = false;

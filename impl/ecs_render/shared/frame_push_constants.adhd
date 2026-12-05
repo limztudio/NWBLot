@@ -3,6 +3,9 @@
 
 
 #include <impl/ecs_render/scene/gpu/binding_slots.adhd>
+#include <impl/ecs_render/mesh/gpu/runtime_constants.adhd>
+#include <impl/ecs_render/scene/gpu/buffer_types.adhd>
+#include <impl/ecs_render/deferred/gpu/bindless_resource_types.adhd>
 #include <impl/ecs_csg/shape_types.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
 
@@ -20,8 +23,6 @@ const usize s_SharedComputeEmulationMaximumPhaseCount = s_SharedComputeEmulation
 const usize s_SceneShadingGpuDataBytes = size_of<f32>() * s_ShaderSceneShadingBufferFloatCount;
 const Name s_TaskGraphArena = "impl/ecs_render/task_graph";
 const u32 s_FullscreenTriangleVertexCount = 3u;
-const u32 s_EmulatedVertexBufferIndex = 0u;
-const u32 s_EmulatedVertexStride = 64u;
 const StringView s_AvboitDepthWarpName = "render.avboit.depth_warp";
 const StringView s_AvboitDepthWarpLabel = "AVBOIT Depth Warp";
 const StringView s_AvboitExtinctionName = "render.avboit.extinction";
@@ -78,63 +79,6 @@ class RayTracingLightingClassification{
     public u32 softShadowSlotMask = 0u;
 }
 
-[serialize]
-class DeferredBindlessResourceSlots{
-    public u32 gbufferBaseColor = 0u;
-    public u32 gbufferNormal = 0u;
-    public u32 gbufferWorldPosition = 0u;
-    public u32 gbufferDepth = 0u;
-
-    public u32 shadowVisibility = 0u;
-    public u32 causticIrradiance = 0u;
-    public u32 surfelIrradiance = 0u;
-    public u32 sampler = 0u;
-
-    public u32 opaqueColor = 0u;
-    public u32 avboitAccumColor = 0u;
-    public u32 avboitAccumExtinction = 0u;
-    public u32 opaqueColorStorage = 0u;
-
-    public u32 avboitTransmittance = 0u;
-    public u32 avboitLinearSampler = 0u;
-    public u32 sceneShading = 0u;
-    public u32 lightList = 0u;
-
-    public u32 avboitCoverage = 0u;
-    public u32 avboitDepthWarp = 0u;
-    public u32 avboitControl = 0u;
-    public u32 avboitExtinction = 0u;
-
-    public u32 avboitExtinctionOverflow = 0u;
-    public u32 avboitTransmittanceStorage = 0u;
-    public u32 compositeColor = 0u;
-    public u32 compositeColorStorage = 0u;
-
-    public u32 csgCapBackNormal = 0u;
-    public u32 csgIntervalDepth = 0u;
-    public u32 csgIntervalId = 0u;
-    public u32 csgReceiverEventData = 0u;
-
-    public u32 csgReceiverEventCount = 0u;
-    public u32 csgReceiverSpanData = 0u;
-    public u32 csgReceiverSpanCount = 0u;
-    public u32 csgRemovedIntervalDepth = 0u;
-
-    public u32 csgRemovedIntervalCapNormal = 0u;
-    public u32 csgRemovedIntervalData = 0u;
-    public u32 csgRemovedIntervalCount = 0u;
-    public u32 csgPadding = 0u;
-
-    public u32 refractionDepth = 0u;
-    public u32 refractionNormalIor = 0u;
-    public u32 refractionTintCoverage = 0u;
-    public u32 refractionResolveStorage = 0u;
-    public u32 refractionResolve = 0u;
-    public u32 avboitForegroundColor = 0u;
-    public u32 avboitForegroundExtinction = 0u;
-    public u32 refractionInstance = 0u;
-}
-
 class StatisticsReservationKey{
     public StatisticsReservationKey(){
         this.sequence = 0u;
@@ -174,51 +118,8 @@ class MeshFrameHeapSlots{
 }
 
 [serialize]
-class ShaderDrivenPushConstants{
-    public u32 meshletCount = 0u;
-    public u32 instanceIndex = 0u;
-    public u32 materialConstantByteOffset = 0u;
-    public u32 dispatchFlags = 0u;
-    public f32x4 viewportRect(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 scissorRect(0.0f, 0.0f, 0.0f, 0.0f);
-    public MeshFrameHeapSlots frameHeapSlots;
-}
-
-[serialize]
-class TransparentDrawPushConstants{
-    public ShaderDrivenPushConstants mesh;
-    public RendererAvboitPushConstants avboit;
-}
-
-[serialize]
-class EmulatedVertex{
-    public f32x4 position(0.0f, 0.0f, 0.0f, 0.0f);
-    public f16x4u normal;
-    public f16x4u tangent;
-    public f32x2u uv0(0.0f, 0.0f);
-    public f16x4u color;
-    public f32x4 worldPosition(0.0f, 0.0f, 0.0f, 0.0f);
-}
-
-[serialize]
-class SceneShadingGpuData{
-    public f32x4 cameraPositionLightCount(0.0f, 0.0f, 0.0f, 0.0f);
-}
-
-static_assert(size_of<SceneShadingGpuData>() == s_SceneShadingGpuDataBytes, "SceneShadingGpuData layout must match the shading shaders");
-
-[serialize]
-class SceneLightGpuData{
-    public f32x4 position(0.0f, 0.0f, 0.0f, 1.0f);
-    public f32x4 direction(0.0f, 0.0f, -1.0f, 1.0f);
-    public f32x4 colorIntensity(1.0f, 1.0f, 1.0f, 1.0f);
-    public f32x4 params(0.0f, 0.0f, -1.0f, -1.0f);
-    public f32x4 params2(0.00465f, 0.05f, 0.0f, 0.0f);
-}
-
-[serialize]
 class MeshComputePushConstants{
-    public ShaderDrivenPushConstants mesh;
+    public NwbMeshDrawPushConstants mesh;
     public u32 generatedIndexByteOffset = 0u;
     public Array<u32, 3u> reserved;
 }
@@ -233,8 +134,8 @@ class RendererFrameGraphFeatures{
 }
 
 class SceneShadingBufferUploads{
-    public Array<SceneLightGpuData, 64u> lightData;
-    public SceneShadingGpuData sceneShadingState;
+    public Array<NwbSceneLight, 64u> lightData;
+    public NwbSceneShadingBuffer sceneShadingState;
     public RayTracingLightingClassification lightingClassification;
     public u32 lightCount = 0u;
     public b8 lightUploadRequired = false;
@@ -242,7 +143,7 @@ class SceneShadingBufferUploads{
 }
 
 class PreflightedSceneLightsView{
-    public Span<SceneLightGpuData> lights;
+    public Span<NwbSceneLight> lights;
     public Span<f32> causticImportance;
     public b8 valid = false;
 }

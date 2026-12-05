@@ -58,7 +58,7 @@ b8 ValidPipelineInputs(in Vector<String> values){
 
 Optional<i32> ParsePipelineOptions(in ConsoleArguments arguments, in PipelineTool tool, mut PipelineOptions options){
     String inputList;
-    String shaderList;
+    Vector<String> shaderLists;
     String configuration;
     String assetType;
     ToolCli app("NWB asset pipeline");
@@ -67,7 +67,7 @@ Optional<i32> ParsePipelineOptions(in ConsoleArguments arguments, in PipelineToo
     StringView outputDescription = "Output directory";
     if(tool == PipelineTool::DependencyComputer)
         outputDescription = "Output dependency list file";
-    auto outputOption = app.addText("-o,--output,--output-directory", options.outputPath, outputDescription);
+    auto outputOption = app.addText("-o,--output", options.outputPath, outputDescription);
     outputOption.required();
     if(tool != PipelineTool::AssetGatherer){
         app.addText("--repo-root", options.repoRoot, "Repository root; defaults to the working directory");
@@ -75,7 +75,7 @@ Optional<i32> ParsePipelineOptions(in ConsoleArguments arguments, in PipelineToo
     }
     if(tool == PipelineTool::AssetBuilder){
         app.addText("--asset-type", assetType, "Asset build domain; graphics is currently supported");
-        app.addText("--shader-list", shaderList, "UTF-8 newline-separated code-owned ADHD shader source paths");
+        app.addTexts("--shader-list", shaderLists, "UTF-8 newline-separated code-owned ADHD shader source paths");
     }
     if(tool != PipelineTool::DependencyComputer)
         app.addText("--configuration", configuration, "Build configuration label");
@@ -92,12 +92,12 @@ Optional<i32> ParsePipelineOptions(in ConsoleArguments arguments, in PipelineToo
     }
 
     const b8 implicitProject = tool == PipelineTool::DependencyComputer && !options.assetRoots.empty();
-    const b8 hasBuilderShaders = tool == PipelineTool::AssetBuilder && !shaderList.empty();
+    const b8 hasBuilderShaders = tool == PipelineTool::AssetBuilder && !shaderLists.empty();
     if(options.inputs.empty() && inputList.empty() && !implicitProject && !hasBuilderShaders){
         error("Pipeline: provide --input or --input-list");
         return Optional<i32>(s_PipelineExitFailure);
     }
-    if(!ValidPipelineInputs(options.inputs) || !ValidPipelineInputs(options.assetRoots) || !ValidPipelineText(options.repoRoot) || !ValidPipelineText(options.outputPath))
+    if(!ValidPipelineInputs(options.inputs) || !ValidPipelineInputs(options.assetRoots) || !ValidPipelineInputs(shaderLists) || !ValidPipelineText(options.repoRoot) || !ValidPipelineText(options.outputPath))
         return Optional<i32>(s_PipelineExitFailure);
     if(options.outputPath.empty()){
         error("Pipeline: output path must not be empty");
@@ -111,8 +111,10 @@ Optional<i32> ParsePipelineOptions(in ConsoleArguments arguments, in PipelineToo
     }
     if(!inputList.empty() && (!ValidPipelineText(inputList) || !ReadAssetInputPaths(Path(inputList), options.inputs, tool == PipelineTool::AssetGatherer)))
         return Optional<i32>(s_PipelineExitFailure);
-    if(!shaderList.empty() && (!ValidPipelineText(shaderList) || !ReadAssetInputPaths(Path(shaderList), options.shaderSources, false)))
-        return Optional<i32>(s_PipelineExitFailure);
+    for(in String listPath : shaderLists){
+        if(!ReadAssetInputPaths(Path(listPath), options.shaderSources, false))
+            return Optional<i32>(s_PipelineExitFailure);
+    }
     return Optional<i32>();
 }
 

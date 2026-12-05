@@ -175,6 +175,17 @@ namespace ShaderCapabilityBit{
     inline constexpr u32 SpvGroupNonUniformVote       = 1u << 3u;
     inline constexpr u32 SpvGroupNonUniformShuffle    = 1u << 4u;
     inline constexpr u32 SpvRayQueryKHR               = 1u << 5u;
+    inline constexpr u32 SpvInt64Atomics              = 1u << 6u;
+    inline constexpr u32 SpvAtomicFloat32AddEXT       = 1u << 7u;
+    inline constexpr u32 SpvAtomicFloat32MinMaxEXT    = 1u << 8u;
+};
+
+namespace KernelSemanticBit{
+    inline constexpr u8 None             = 0u;
+    inline constexpr u8 DispatchThreadId = 1u << 0u;
+    inline constexpr u8 GroupThreadId    = 1u << 1u;
+    inline constexpr u8 GroupId          = 1u << 2u;
+    inline constexpr u8 GroupIndex       = 1u << 3u;
 };
 
 struct MethodDecl{
@@ -234,6 +245,7 @@ struct MethodDecl{
     MVector<ShaderDefineAxis> shaderDefines;
     Array<MStringView, 3u> numThreads{};
     u32 deducedShaderCapabilityMask = ShaderCapabilityBit::None;
+    u8 deducedKernelSemanticMask = KernelSemanticBit::None;
     usize minArgCount = 0u;
     b8 hasNumThreads = false;
     b8 hasShaderOpt = false;
@@ -557,8 +569,10 @@ struct TranslationUnit{
     AstNodePool astNodePool;
     List<MString, MetaArena> substitutedConstantTexts;
     MStringView shaderVirtualFilePath;
+    MStringView sourceVirtualFilePath;
     MStringView namespaceWrapper;
     MStringView cppNamespace;
+    MVector<MString> sourceFiles;
     MVector<StaticAssertion> staticAssertions;
     MVector<AssetRegistration> assetRegistrations;
     MVector<RegistrationBinding> registrationBindings;
@@ -589,6 +603,7 @@ public:
     explicit TranslationUnit(MetaArena& arena)noexcept
         : astNodePool(arena)
         , substitutedConstantTexts(arena)
+        , sourceFiles(arena)
         , staticAssertions(arena)
         , assetRegistrations(arena)
         , registrationBindings(arena)
@@ -612,6 +627,14 @@ public:
         , importedCppHeaders(arena)
         , importedSlangHeaders(arena)
     {}
+
+    [[nodiscard]] AStringView sourceFileForIndex(const u32 fileIndex)const noexcept{
+        if(fileIndex < sourceFiles.size() && !sourceFiles[fileIndex].empty())
+            return AStringView(sourceFiles[fileIndex].data(), sourceFiles[fileIndex].size());
+        if(!sourceVirtualFilePath.empty())
+            return sourceVirtualFilePath;
+        return shaderVirtualFilePath;
+    }
 };
 
 

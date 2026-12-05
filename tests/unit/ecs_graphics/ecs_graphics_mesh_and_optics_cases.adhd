@@ -242,7 +242,7 @@ void VerifyMeshRayTracingSnapshotPolicyTests_IdentityIgnoresBuildStateButTracksG
 
 void VerifyMeshViewStatePolicyTests_MissingTruncatedAndChangedSnapshotsRequireUpload(){
     const MeshViewStatePolicy policy = MeshViewStatePolicy();
-    MeshViewGpuData view = MeshViewGpuData();
+    NwbMeshViewBuffer view = NwbMeshViewBuffer();
     MeshViewByteArray bytes = MeshViewByteArray();
     b8 valid = false;
     const ConstByteSpan full = ConstByteSpan(bytes.data(), bytes.size());

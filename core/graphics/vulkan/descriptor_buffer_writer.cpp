@@ -83,6 +83,13 @@ b8 GpuDescriptorHeap::DescriptorBufferWriter::initialize(const u32 offsetAlignme
     if(!samplerBlock)
         return false;
     m_heap.m_samplerBufferBlock = *samplerBlock;
+    if(m_heap.m_accelStructLayout){
+        static constexpr Array<GpuDescriptorClass::Enum, 1> s_AccelStructClasses = {{ GpuDescriptorClass::AccelStruct }};
+        const auto accelStructBlock = carve(m_heap.m_accelStructLayout, s_AccelStructClasses);
+        if(!accelStructBlock)
+            return false;
+        m_heap.m_accelStructBufferBlock = *accelStructBlock;
+    }
 
     return true;
 }
@@ -91,68 +98,13 @@ b8 GpuDescriptorHeap::DescriptorBufferWriter::write(const DescriptorWriteItem& w
     if(!m_heap.m_context.descriptorBufferManager || !m_heap.m_context.descriptorBufferManager->isEnabledFast())
         return false;
 
-    if(descriptorClass == GpuDescriptorClass::AccelStruct){
-        if(!m_heap.m_accelStructLayout || writeItem.arrayElement >= m_heap.m_accelStructBufferBlocks.size()){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap::writeDescriptorBuffer: invalid TLAS descriptor slot {}."), writeItem.arrayElement);
-            return false;
-        }
-
-        const u32 descriptorSize = m_heap.m_context.descriptorBufferManager->getImmutableDescriptorSize(VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR);
-        const u32 setSizeBytes = m_heap.m_accelStructLayout->getDescriptorBufferSetSizeBytes();
-        if(
-            descriptorSize == 0u
-            || setSizeBytes == 0u
-            || m_heap.m_accelStructLayout->getDescriptorBufferSegmentKind() != DescriptorBufferSegmentKind::Resource
-            || m_heap.m_accelStructBufferBindingOffset > setSizeBytes
-            || descriptorSize > setSizeBytes - m_heap.m_accelStructBufferBindingOffset
-        ){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap::writeDescriptorBuffer: TLAS layout footprint is invalid."));
-            return false;
-        }
-
-        DescriptorBufferSegment& retainedBlock = m_heap.m_accelStructBufferBlocks[writeItem.arrayElement];
-        DescriptorBufferSegment candidateBlock{};
-        const b8 allocateBlock = !retainedBlock.valid();
-        auto block = MakeNotNull(&retainedBlock);
-        if(allocateBlock){
-            const Expected<DescriptorBufferSegment> allocatedBlock = m_heap.m_context.descriptorBufferManager->allocateForBindingGeneration(
-                m_heap.m_accelStructLayout->getDescriptorBufferSegmentKind(),
-                setSizeBytes,
-                m_heap.m_context.descriptorBufferManager->getOffsetAlignmentBytes(),
-                m_heap.m_descriptorBufferGeneration
-            );
-            if(!allocatedBlock){
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap::writeDescriptorBuffer: failed to carve {}-byte TLAS block."), setSizeBytes);
-                return false;
-            }
-            candidateBlock = *allocatedBlock;
-            block = &candidateBlock;
-        }
-
-        if(
-            block->kind != DescriptorBufferSegmentKind::Resource
-            || m_heap.m_accelStructBufferBindingOffset > block->sizeBytes
-            || descriptorSize > block->sizeBytes - m_heap.m_accelStructBufferBindingOffset
-            || static_cast<u64>(block->offsetBytes) + m_heap.m_accelStructBufferBindingOffset > UINT32_MAX
-        ){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap::writeDescriptorBuffer: TLAS descriptor block is invalid."));
-            if(allocateBlock)
-                m_heap.m_context.descriptorBufferManager->freeForBindingGeneration(candidateBlock, m_heap.m_descriptorBufferGeneration);
-            return false;
-        }
-
-        if(!m_heap.m_context.descriptorBufferManager->writeDescriptor(writeItem, *block, static_cast<u32>(static_cast<u64>(block->offsetBytes) + m_heap.m_accelStructBufferBindingOffset), VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR)){
-            if(allocateBlock)
-                m_heap.m_context.descriptorBufferManager->freeForBindingGeneration(candidateBlock, m_heap.m_descriptorBufferGeneration);
-            return false;
-        }
-        if(allocateBlock)
-            retainedBlock = candidateBlock;
-        return true;
-    }
-
+    const b8 isAccelStruct = (descriptorClass == GpuDescriptorClass::AccelStruct);
     const b8 isSampler = (descriptorClass == GpuDescriptorClass::Sampler);
-    const DescriptorBufferSegment& block = isSampler ? m_heap.m_samplerBufferBlock : m_heap.m_resourceBufferBlock;
+    if(isAccelStruct && !m_heap.m_accelStructLayout){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap::writeDescriptorBuffer: TLAS layout is unavailable."));
+        return false;
+    }
+    const DescriptorBufferSegment& block = isAccelStruct ? m_heap.m_accelStructBufferBlock : (isSampler ? m_heap.m_samplerBufferBlock : m_heap.m_resourceBufferBlock);
     const DescriptorBufferSegmentKind::Enum expectedSegmentKind = isSampler ? DescriptorBufferSegmentKind::Sampler : DescriptorBufferSegmentKind::Resource;
     if(!block.valid() || block.kind != expectedSegmentKind){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap::writeDescriptorBuffer: heap block not carved for class {}."), static_cast<u32>(descriptorClass));

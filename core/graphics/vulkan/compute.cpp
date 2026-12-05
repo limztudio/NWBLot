@@ -193,7 +193,17 @@ void CommandList::dispatchIndirect(u32 offsetBytes){
         return;
     }
 
-    setBufferState(&buffer, ResourceStates::IndirectArgument, false, BufferRange(offsetBytes, sizeof(DispatchIndirectArguments)));
+    const BufferRange indirectRange(offsetBytes, sizeof(DispatchIndirectArguments));
+    const ResourceStates::Mask currentState = m_stateTracker.getBufferState(&buffer, indirectRange);
+    const ResourceStates::Mask targetState = (
+        currentState != ResourceStates::Unknown
+        && !VulkanDetail::HasBufferDeviceWriteState(currentState)
+        && (currentState & (ResourceStates::ShaderResource | ResourceStates::ConstantBuffer)) != ResourceStates::Unknown
+    )
+        ? (currentState | ResourceStates::IndirectArgument)
+        : ResourceStates::IndirectArgument;
+
+    setBufferState(&buffer, targetState, false, indirectRange);
     if(m_commandRecordingFailed)
         return;
     commitBarriers();

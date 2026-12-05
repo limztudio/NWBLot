@@ -7,6 +7,7 @@
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 #include <core/metascript/adhd/ast/keyword_semantics.h>
 #include <core/metascript/adhd/ast/operator_semantics.h>
+#include <core/metascript/adhd/sema/type_utils.h>
 
 #include <global/algorithm.h>
 
@@ -239,7 +240,7 @@ b8 DeclParser::parseShaderGlobalDecl(
 }
 
 b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttribute>& attributes, const b8 isExtern, const b8 isImported){
-    const SourceSpan span{m_cursor.current().line, m_cursor.current().column};
+    const SourceSpan span{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
     if(!m_cursor.check(TokenType::Identifier) || !IsAsciiIdentifier(m_cursor.current().text)){
         m_cursor.error("expected a registration name");
         return false;
@@ -252,19 +253,52 @@ b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttr
     MVector<MStringView> arguments(m_cursor.arena());
     if(!m_cursor.check(TokenType::RightParen)){
         do{
+            if(isExtern){
+                if(!m_cursor.check(TokenType::Identifier) || !IsAsciiIdentifier(m_cursor.current().text)){
+                    m_cursor.error("extern registration parameters must be identifiers");
+                    return false;
+                }
+                arguments.push_back(m_cursor.current().text);
+                m_cursor.advance();
+                continue;
+            }
+            if(m_cursor.check(TokenType::StringLiteral)){
+                arguments.push_back(InternQuotedText(m_cursor.arena(), m_cursor.current().text));
+                m_cursor.advance();
+                continue;
+            }
+            const b8 hasLeadingScope = m_cursor.match(TokenType::ColonColon);
             if(!m_cursor.check(TokenType::Identifier) || !IsAsciiIdentifier(m_cursor.current().text)){
-                m_cursor.error("registration arguments must be identifiers");
+                m_cursor.error("registration arguments must be identifiers, qualified identifiers, or string literals");
                 return false;
             }
-            arguments.push_back(m_cursor.current().text);
+            const MStringView firstIdent = m_cursor.current().text;
             m_cursor.advance();
+            if(!hasLeadingScope && !m_cursor.check(TokenType::ColonColon)){
+                arguments.push_back(firstIdent);
+                continue;
+            }
+            MString qualified(m_cursor.arena());
+            if(hasLeadingScope)
+                qualified.append("::");
+            qualified.append(firstIdent.data(), firstIdent.size());
+            while(m_cursor.match(TokenType::ColonColon)){
+                if(!m_cursor.check(TokenType::Identifier) || !IsAsciiIdentifier(m_cursor.current().text)){
+                    m_cursor.error("expected identifier after '::' in registration argument");
+                    return false;
+                }
+                qualified.append("::");
+                qualified.append(m_cursor.current().text.data(), m_cursor.current().text.size());
+                m_cursor.advance();
+            }
+            arguments.push_back(InternArenaString(m_cursor.arena(), MStringView(qualified.data(), qualified.size())));
         }while(m_cursor.match(TokenType::Comma));
     }
     if(!m_cursor.expect(TokenType::RightParen, "expected ')' after registration arguments")
         || !m_cursor.expect(TokenType::Semicolon, "expected ';' after registration"))
         return false;
 
-    const RegistrationBinding* const existing = FindIfPointer(unit.registrationBindings, [name](const RegistrationBinding& binding){ return binding.name == name; });
+    const RegistrationBinding* existing = FindIfPointer(unit.registrationBindings, [name](const RegistrationBinding& binding){ return binding.name == name; });
     if(isExtern){
         RegistrationBinding binding{ name, {}, {}, arguments.size() };
         ExternBindingAttrs extAttrs;
@@ -292,6 +326,8 @@ b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttr
         unit.registrationBindings.push_back(binding);
         return true;
     }
+    if(!existing)
+        existing = FindBuiltinRegistration(name);
     if(!attributes.empty() || !existing || arguments.size() != existing->parameterCount){
         m_cursor.error(span.line, span.column, "registration must match a declared registrar and its identifier count");
         return false;
@@ -315,7 +351,7 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
     if(!AttributeParser::ParseOptionalList(m_cursor, attributes))
         return false;
 
-    const SourceSpan span{m_cursor.current().line, m_cursor.current().column};
+    const SourceSpan span{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
     const b8 isExtern = m_cursor.matchIdentifier(KeywordSemantics::s_Extern);
 
     if(m_cursor.matchIdentifier(KeywordSemantics::s_Registration))
@@ -332,7 +368,7 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         }
         const MStringView name = m_cursor.current().text;
         m_cursor.advance();
-        if(!m_cursor.matchIdentifier(KeywordSemantics::s_RegistrationUsing)){
+        if(!m_cursor.matchIdentifier(KeywordSemantics::s_Using)){
             m_cursor.error("expected 'using' and a registrar type after the asset type");
             return false;
         }
@@ -726,7 +762,7 @@ EnumDecl* DeclParser::parseEnumDecl(const SourceSpan span, const Span<const Pars
 
         EnumEntry entry;
         entry.name = m_cursor.current().text;
-        entry.span = SourceSpan{m_cursor.current().line, m_cursor.current().column};
+        entry.span = SourceSpan{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
         m_cursor.advance();
 
         if(KeywordSemantics::TryParseEnumDeclKeyword(entry.name) && m_cursor.check(TokenType::Identifier)){
@@ -765,13 +801,20 @@ InterfaceDecl* DeclParser::parseInterfaceDecl(const SourceSpan span, const Span<
         b8 matchedAttr = false;
         if(!tryParseExternAttribute(attr, extAttrs, isExtern, matchedAttr))
             return nullptr;
-#define NWB_ADHD_EXPORT_INTERFACE_STRING_ATTRIBUTE(attrName, declField) \
-        if(!matchedAttr && attr.name == attrName && attr.arguments.size() == 1u && attr.arguments[0].kind == TokenType::StringLiteral){ \
-            decl->declField = attr.arguments[0].text; \
-            matchedAttr = true; \
+        struct InterfaceStringAttrDesc{
+            MStringView attrName;
+            MStringView InterfaceDecl::* field;
+        };
+        static constexpr Array<InterfaceStringAttrDesc, 1> s_InterfaceStringAttrs = {{
+            { .attrName = "asset", .field = &InterfaceDecl::assetTypeName },
+        }};
+        for(const InterfaceStringAttrDesc& entry : s_InterfaceStringAttrs){
+            if(!matchedAttr && attr.name == entry.attrName && attr.arguments.size() == 1u && attr.arguments[0].kind == TokenType::StringLiteral){
+                decl->*(entry.field) = attr.arguments[0].text;
+                matchedAttr = true;
+                break;
+            }
         }
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_INTERFACE_STRING_ATTRIBUTE
         if(!matchedAttr){
             if(attr.name == "reflect")
                 m_cursor.error(attr.line, attr.column, "'reflect' attribute is prohibited on 'interface' in adhd; interface reflection is decided automatically by the adhd compiler");
@@ -825,7 +868,7 @@ InterfaceDecl* DeclParser::parseInterfaceDecl(const SourceSpan span, const Span<
             return nullptr;
         }
 
-        const SourceSpan methodSpan{m_cursor.current().line, m_cursor.current().column};
+        const SourceSpan methodSpan{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
         TypeRef* retType = m_typeParser.parseType(true, false);
         if(!retType)
             return nullptr;

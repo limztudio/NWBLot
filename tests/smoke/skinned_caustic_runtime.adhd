@@ -85,10 +85,17 @@ class SkinnedCausticSmokeProjectImpl : IProjectEntryCallbacks{
             SmokeWorldRef(this.m_world)
         );
         this.m_character = this.createGlassCharacter();
+        if(!SetSmokeOpticalBoundaryMode(this.m_character, OpticalBoundaryMode::ClosedNested, SmokeWorldRef(this.m_world))){
+            error("SkinnedCausticSmokeProject: closed refractor renderer is unavailable");
+            return false;
+        }
 
         SyncSmokeModelRuntimes(SmokeWorldRef(this.m_world));
         const EntityID meshEntity = FindSpawnedModelObject(this.m_character, s_SmokeNameMesh, ModelObjectKind::SkinnedMesh, SmokeWorldRef(this.m_world));
-        if(!SetSmokeOpticalBoundaryMode(meshEntity, OpticalBoundaryMode::ClosedNested, SmokeWorldRef(this.m_world))){
+        if(
+            !SmokeWorldRef(this.m_world).hasComponent<RendererComponent>(meshEntity)
+            || SmokeWorldRef(this.m_world).getComponent<RendererComponent>(meshEntity).opticalBoundaryMode != OpticalBoundaryMode::ClosedNested
+        ){
             error("SkinnedCausticSmokeProject: closed refractor renderer is unavailable");
             return false;
         }

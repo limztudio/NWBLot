@@ -6,6 +6,7 @@
 #include "photon_types.adhd"
 #include "impl/ecs_render/bvh/gpu/constants.adhd"
 #include "impl/ecs_render/mesh/gpu/runtime_constants.adhd"
+#include "impl/ecs_render/mesh/gpu/view_buffer.adhd"
 #include "impl/ecs_render/deferred/gpu/bindless_resources.adhd"
 #include "impl/ecs_render/raytrace/gpu/material_context_slots.adhd"
 #include "impl/ecs_render/bvh/gpu/bindless_heap_rt.adhd"
@@ -29,48 +30,32 @@ const f32 s_CausticTraceTMax = 1.0e7f;
 [push_constant]
 ConstantBuffer<CausticPhotonPushConstants> g_NwbCausticPushConstants;
 
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<StructuredBuffer<CausticEmissionTarget, Std430DataLayout>> g_NwbHeapCausticEmissionTargets;
-
-[vk_binding(s_BindlessUniformBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<ConstantBuffer<NwbCausticPhotonView, Std140DataLayout>> g_NwbHeapCausticViews;
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> NwbCausticBindlessResources(){
-    return NwbHeapDeferredBindlessResources(g_NwbCausticPushConstants.deferredResourcesHeapSlot);
+DeferredBindlessResourceSlots NwbCausticBindlessResources(){
+    return NwbLoadDeferredBindlessResources(g_NwbCausticPushConstants.deferredResourcesHeapSlot);
 }
 
-ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> NwbCausticMaterialContextSlots(){
+RayTraceMaterialContextSlots NwbCausticMaterialContextSlots(){
     return NwbHeapMaterialContextSlots(g_NwbCausticPushConstants.materialContextSlotsHeapSlot);
 }
 
-u32 NwbCausticSceneShadingHeapSlot(){
-    return NwbCausticBindlessResources().avboitSlots.z;
+GpuConstant<NwbSceneShadingBuffer> NwbCausticSceneShading(){
+    return NwbCausticBindlessResources().sceneShading;
 }
 
-u32 NwbCausticSceneLightListHeapSlot(){
-    return NwbCausticBindlessResources().avboitSlots.w;
+GpuBuffer<NwbSceneLight> NwbCausticSceneLightList(){
+    return NwbCausticBindlessResources().lightList;
 }
 
-Texture2D<f32x4> NwbCausticGbufferDepth(){
-    return NwbHeapSampledImage2D(g_NwbCausticPushConstants.depthSlot);
+GpuBuffer<CausticEmissionTarget> NwbCausticEmissionTargets(){
+    return GpuBuffer<CausticEmissionTarget>(g_NwbCausticPushConstants.emissionTargetSlot);
 }
 
-Texture2D<f32x4> NwbCausticGbufferWorldPosition(){
-    return NwbHeapSampledImage2D(g_NwbCausticPushConstants.worldPositionSlot);
-}
-
-StructuredBuffer<CausticEmissionTarget, Std430DataLayout> NwbCausticEmissionTargets(){
-    return g_NwbHeapCausticEmissionTargets[g_NwbCausticPushConstants.emissionTargetSlot];
-}
-
-ConstantBuffer<NwbCausticPhotonView, Std140DataLayout> NwbCausticView(){
-    if(s_ShaderMeshViewFrustumPlaneCount == 0u)
-        return g_NwbHeapCausticViews[0u];
-    return g_NwbHeapCausticViews[g_NwbCausticPushConstants.viewSlot];
+NwbMeshViewBuffer NwbCausticView(){
+    return GpuConstant<NwbMeshViewBuffer>(g_NwbCausticPushConstants.viewSlot).loadUniform();
 }
 
 b8 NwbCausticSceneBounds(mut VectorSingle boundsMin, mut VectorSingle boundsMax, mut u32 flags){
@@ -106,8 +91,8 @@ b8 NwbCausticEmitPhoton(in u32 photonIndex, mut NwbCausticPhoton outPhoton){
     u32 combo = 0u;
     u32 totalCombos = 0u;
     if(!NwbCausticSelectLightAndTarget(
-        NwbCausticSceneShadingHeapSlot(),
-        NwbCausticSceneLightListHeapSlot(),
+        NwbCausticSceneShading(),
+        NwbCausticSceneLightList(),
         photonIndex,
         g_NwbCausticPushConstants.photonCount,
         g_NwbCausticPushConstants.emissionTargetCount,

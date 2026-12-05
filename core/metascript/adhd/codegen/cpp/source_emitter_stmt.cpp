@@ -51,6 +51,9 @@ void SourceEmitter::emitLoopBodyStatements(MString& out, const Span<const Stmt* 
 }
 
 void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)const{
+    if(m_suppressLineDirectivesDepth == 0u && stmt.kind != StmtKind::Block && !(m_inGpuCpuRunner && stmt.isGroupShared))
+        m_lineTracker.emitLine(out, stmt.span);
+
     switch(stmt.kind){
     case StmtKind::Block:{
         emitIndent(out, indent);
@@ -205,12 +208,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
         emitIndent(out, indent);
         out.append(m_inGpuCpuCoroutine ? "co_return" : "return");
         if(stmt.expr){
-            if(stmt.wrapReturnNotNull){
-                out.append(" ::MakeNotNull(::AddressOf(");
-                emitExpr(out, *stmt.expr);
-                out.append("))");
-            }
-            else if(m_activeCallerArenaReturnType && !(stmt.expr->kind == ExprKind::Call && stmt.expr->injectScratchArena)){
+            if(m_activeCallerArenaReturnType && !(stmt.expr->kind == ExprKind::Call && stmt.expr->injectScratchArena)){
                 b8 moveLocalReturnValue = false;
                 if(stmt.expr->kind == ExprKind::Identifier && !stmt.expr->derefNotNull && !stmt.expr->moveAtLastUse){
                     for(usize i = m_activeLocalVarDecls.size(); i > 0u; --i){
@@ -478,6 +476,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     return;
                 case GpuForArgAdaptKind::OwnedDualSpanRead:
                 case GpuForArgAdaptKind::OwnedDualRawRead:
+                case GpuForArgAdaptKind::OwnedDualTextureRead:
                     out.push_back('(');
                     emitExpr(out, *arg);
                     if(useCpuView){
@@ -491,6 +490,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     return;
                 case GpuForArgAdaptKind::OwnedDualSpanWrite:
                 case GpuForArgAdaptKind::OwnedDualRawWrite:
+                case GpuForArgAdaptKind::OwnedDualTextureWrite:
                     out.push_back('(');
                     emitExpr(out, *arg);
                     if(useCpuView){
@@ -781,21 +781,21 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
     case StmtKind::Diagnostic:{
         emitIndent(out, indent);
         MStringView macroPrefix;
-#define NWB_ADHD_EXPORT_DIAGNOSTIC_KIND(adhdKeyword, enumName, defaultMacroPrefix, essentialMacroPrefix, defaultMsgMacroPrefix, essentialMsgMacroPrefix) \
-        if(stmt.diagnosticKind == DiagnosticKind::enumName){ \
-            if(stmt.arguments.size() > 1u) \
-                macroPrefix = stmt.isEssential ? MStringView(essentialMsgMacroPrefix) : MStringView(defaultMsgMacroPrefix); \
-            else \
-                macroPrefix = stmt.isEssential ? MStringView(essentialMacroPrefix) : MStringView(defaultMacroPrefix); \
+        if(const DiagnosticKindInfo* diagInfo = KeywordSemantics::FindDiagnosticKindInfo(stmt.diagnosticKind)){
+            if(stmt.arguments.size() > 1u)
+                macroPrefix = stmt.isEssential ? diagInfo->essentialMsgMacroPrefix : diagInfo->defaultMsgMacroPrefix;
+            else
+                macroPrefix = stmt.isEssential ? diagInfo->essentialMacroPrefix : diagInfo->defaultMacroPrefix;
         }
-#include "../../export_keywords.h"
-#undef NWB_ADHD_EXPORT_DIAGNOSTIC_KIND
         out.append(macroPrefix.data(), macroPrefix.size());
-        for(usize i = 0u; i < stmt.arguments.size(); ++i){
-            if(i > 0u)
-                out.append(", ");
-            if(stmt.arguments[i])
-                emitExpr(out, *stmt.arguments[i]);
+        {
+            const SuppressLineDirectivesScope suppressLines(*this);
+            for(usize i = 0u; i < stmt.arguments.size(); ++i){
+                if(i > 0u)
+                    out.append(", ");
+                if(stmt.arguments[i])
+                    emitExpr(out, *stmt.arguments[i]);
+            }
         }
         out.append(");\r\n");
         break;

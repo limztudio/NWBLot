@@ -26,9 +26,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_DeferredSceneMaxLights = 64u;
-const u32 s_DeferredLightingGroupSize = 8u;
-const u32 s_DeferredCompositeGroupSize = 8u;
 const Name s_DeferredLightingShaderDebugName = "ECSRender_DeferredLightingCS";
 const Name s_DeferredCompositeShaderDebugName = "ECSRender_DeferredCompositeCS";
 const Name s_DeferredPresentShaderDebugName = "ECSRender_DeferredPresentPS";
@@ -131,13 +128,25 @@ RenderState BuildDeferredDebugLineRenderState(in b8 depthTest){
     return renderState;
 }
 
-static_assert(s_DeferredSceneMaxLights == s_ShaderMaxSceneLights);
-static_assert(s_DeferredLightingGroupSize == s_ShaderDeferredLightingGroupSize);
-static_assert(s_DeferredCompositeGroupSize == s_ShaderDeferredCompositeGroupSize);
 static_assert(size_of<DeferredLightingPushConstants>() == size_of<u32>());
 static_assert(GpuParamsByteSize(DeferredCompositeComputePipeline) == size_of<u32>() * 5u);
 static_assert(GpuParamsByteSize(DeferredCompositePipeline) == size_of<u32>() * 7u);
-static_assert(GpuParamsByteSize(DeferredDebugLinePipeline) == size_of<f32x4x4>() + size_of<u32>());
+static_assert(GpuParamsByteSize(DeferredDebugLinePipeline) == size_of<f32x4x4>() + size_of<u32>() * 2u);
+
+u64 PackDeferredGraphicsStateKey(in b8 depthTest, in FramebufferInfo fbInfo){
+    u64 colorFormat0 = 0u;
+    if(!fbInfo.colorFormats.empty())
+        colorFormat0 = cast<u64>(cast<u32>(fbInfo.colorFormats[0u])) & 0xFFFFu;
+    u64 key = 0u;
+    if(depthTest)
+        key = 1u;
+    key = key | ((cast<u64>(fbInfo.sampleCount) & 0xFFu) << 1u);
+    key = key | ((cast<u64>(fbInfo.sampleQuality) & 0xFFu) << 9u);
+    key = key | ((cast<u64>(cast<u32>(fbInfo.depthFormat)) & 0xFFFFu) << 17u);
+    key = key | (colorFormat0 << 33u);
+    key = key | ((cast<u64>(fbInfo.colorFormats.size()) & 0xFFu) << 49u);
+    return key;
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -181,9 +190,9 @@ u32 SelectDeferredPresentOutputLayerSlot(in b8 valid, in u32 slot, in u32 invali
 }
 
 void RendererDeferredSystem::confirmSceneShadingBufferUploads(
-    in Span<SceneLightGpuData> lights,
+    in Span<NwbSceneLight> lights,
     in b8 lightUploadRequired,
-    in SceneShadingGpuData sceneShadingState,
+    in NwbSceneShadingBuffer sceneShadingState,
     in b8 sceneShadingUploadRequired
 ){
     SceneShadingUploadTracker().confirm(
@@ -208,7 +217,7 @@ b8 RendererDeferredSystem::createDeferredLightingResources(){
 
     BufferDesc sceneShadingBufferDesc;
     sceneShadingBufferDesc
-        .setByteSize(sizeof(SceneShadingGpuData))
+        .setByteSize(sizeof(NwbSceneShadingBuffer))
         .setIsConstantBuffer(true)
         .setDebugName(s_SceneShadingBufferName)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
@@ -219,8 +228,8 @@ b8 RendererDeferredSystem::createDeferredLightingResources(){
 
     BufferDesc lightBufferDesc;
     lightBufferDesc
-        .setByteSize(ComputeSceneLightBufferByteSize(sizeof(SceneLightGpuData), s_DeferredSceneMaxLights))
-        .setStructStride(sizeof(SceneLightGpuData))
+        .setByteSize(ComputeSceneLightBufferByteSize(sizeof(NwbSceneLight), s_ShaderMaxSceneLights))
+        .setStructStride(sizeof(NwbSceneLight))
         .setDebugName(s_SceneLightBufferName)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
         .enableAutomaticStateTracking(ResourceStates::Common)
@@ -268,7 +277,7 @@ b8 RendererDeferredSystem::renderDeferredLighting(mut CommandList commandList, m
     if(!CanRenderDeferredLightingWithHistory(useLaggedLightingHistory, targets.laggedLightingHistory.valid()))
         return false;
 
-    GpuDescriptorHandle resourceSlots = targets.bindless.slotsBufferDescriptor;
+    GpuConstant<DeferredBindlessResourceSlots> resourceSlots = targets.bindless.slotsBufferDescriptor;
     if(useLaggedLightingHistory)
         resourceSlots = targets.laggedLightingHistory.slotsBufferDescriptor;
 
@@ -278,11 +287,11 @@ b8 RendererDeferredSystem::renderDeferredLighting(mut CommandList commandList, m
     computeState.setPipeline(this.m_deferredState.m_lightingPipeline.deref());
     commandList.setComputeState(computeState);
     this.m_graphics.getDevice().getDescriptorHeap().bindCompute(commandList, this.m_deferredState.m_lightingPipeline.deref());
-    const DeferredLightingPushConstants pushConstants = ResolveDeferredLightingPushConstants(resourceSlots.slot());
+    const DeferredLightingPushConstants pushConstants = ResolveDeferredLightingPushConstants(resourceSlots);
     commandList.setPushConstants(pushConstants);
 
-    const u32 groupCountX = ComputeDeferredDispatchGroupCount(targets.width, s_DeferredLightingGroupSize);
-    const u32 groupCountY = ComputeDeferredDispatchGroupCount(targets.height, s_DeferredLightingGroupSize);
+    const u32 groupCountX = ComputeDeferredDispatchGroupCount(targets.width, s_ShaderDeferredLightingGroupSize);
+    const u32 groupCountY = ComputeDeferredDispatchGroupCount(targets.height, s_ShaderDeferredLightingGroupSize);
     commandList.dispatch(groupCountX, groupCountY, 1u);
     return true;
 }
@@ -294,21 +303,15 @@ b8 RendererDeferredSystem::createDeferredCompositeResources(){
         return false;
     }
 
-    if(!EnsurePushConstantBindingLayout(device, GpuParamsByteSize(DeferredCompositeComputePipeline), ShaderTypeMask::Compute, this.m_deferredState.m_compositeComputeBindingLayout)){
+    if(!this.m_kernelPipelineCache.ensureBindingLayout()){
         error("RendererSystem: failed to create deferred composite-compute binding layout");
         return false;
     }
+    ConfigureRendererComputeAutoAcquire<DeferredSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem);
 
-    if(!EnsurePushConstantBindingLayout(device, GpuParamsByteSize(DeferredCompositePipeline), ShaderTypeMask::AllGraphics, this.m_deferredState.m_presentBindingLayout)){
-        error("RendererSystem: failed to create deferred presentation binding layout");
+    if(!this.m_graphicsPipelineCache.ensureBindingLayout()){
+        error("RendererSystem: failed to create deferred graphics binding layout");
         return false;
-    }
-
-    if(CanEnableDebugRuntime()){
-        if(!EnsurePushConstantBindingLayout(device, GpuParamsByteSize(DeferredDebugLinePipeline), ShaderTypeMask::AllGraphics, this.m_deferredState.m_debugLineBindingLayout)){
-            error("RendererSystem: failed to create deferred debug-line binding layout");
-            return false;
-        }
     }
 
     if(!CreateClampSampler(false, device, this.m_deferredState.m_sampler)){
@@ -316,32 +319,14 @@ b8 RendererDeferredSystem::createDeferredCompositeResources(){
         return false;
     }
 
-    if(!this.m_shaderSystem.loadShader<ComputeShader, DeferredSubsystem>(AssetRef<ComputeShader>(GpuShaderId(DeferredCompositeComputePipeline, "compute")), s_ShaderArchiveDefaultVariant, s_DeferredCompositeShaderDebugName, this.m_deferredState.m_compositeComputeShader))
-        return false;
-
-    if(!this.m_shaderSystem.loadDeferredCompositeVertexShader())
-        return false;
-
-    if(!this.m_shaderSystem.loadShader<PixelShader, DeferredSubsystem>(AssetRef<PixelShader>(GpuShaderId(DeferredCompositePipeline, "fragment")), s_ShaderArchiveDefaultVariant, s_DeferredPresentShaderDebugName, this.m_deferredState.m_presentPixelShader))
-        return false;
-
-    if(CanEnableDebugRuntime()){
-        if(!this.m_shaderSystem.loadShader<VertexShader, DeferredSubsystem>(AssetRef<VertexShader>(GpuShaderId(DeferredDebugLinePipeline, "vertex")), s_ShaderArchiveDefaultVariant, s_DeferredDebugLineVertexShaderDebugName, this.m_deferredState.m_debugLineVertexShader))
-            return false;
-
-        if(!this.m_shaderSystem.loadShader<PixelShader, DeferredSubsystem>(AssetRef<PixelShader>(GpuShaderId(DeferredDebugLinePipeline, "fragment")), s_ShaderArchiveDefaultVariant, s_DeferredDebugLinePixelShaderDebugName, this.m_deferredState.m_debugLinePixelShader))
-            return false;
-    }
-
     return true;
 }
 
 void RendererDeferredSystem::invalidateResources(){
-    if(this.m_deferredState.m_debugLineVertexHeapHandle.valid()){
-        mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
-        if(heap.isInitialized())
-            RetireDescriptor(heap, this.m_deferredState.m_debugLineVertexHeapHandle);
-    }
+    mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
+    if(heap.isInitialized())
+        this.m_deferredState.m_debugLineVertices.release(heap);
+    this.invalidateCompositePipelineCaches();
     this.m_deferredState.invalidateResources();
 }
 
@@ -349,16 +334,18 @@ b8 RendererDeferredSystem::createDeferredCompositePipeline(){
     if(!this.createDeferredCompositeResources())
         return false;
 
-    if(this.m_deferredState.m_compositeComputePipeline.valid())
-        return true;
-
-    const Expected<ComputePipelineHandle> pipeline = CreateHeapComputePipeline(this.m_graphics.getDevice(), this.m_deferredState.m_compositeComputeShader, this.m_deferredState.m_compositeComputeBindingLayout, false);
-    if(!pipeline.has_value()){
-        this.m_deferredState.m_compositeComputePipeline.reset();
+    if(!RegisterRendererComputePipeline<DeferredSubsystem>(
+        this.m_kernelPipelineCache,
+        this.m_graphics.getDevice(),
+        this.m_shaderSystem,
+        GpuShaderId(DeferredCompositeComputePipeline, "compute"),
+        s_ShaderArchiveDefaultVariant,
+        s_DeferredCompositeShaderDebugName,
+        false
+    )){
         error("RendererSystem: failed to create deferred composite-compute pipeline");
         return false;
     }
-    this.m_deferredState.m_compositeComputePipeline = pipeline.value();
 
     return true;
 }
@@ -368,48 +355,73 @@ b8 RendererDeferredSystem::createDeferredPresentPipeline(mut Framebuffer present
         return false;
 
     const FramebufferInfo framebufferInfo = FramebufferInfo(presentationFramebuffer.getFramebufferInfo());
-    if(this.m_deferredState.m_presentPipeline.valid() && this.m_deferredState.m_presentPipeline.deref().getFramebufferInfo() == framebufferInfo)
+    const u64 stateKey = PackDeferredGraphicsStateKey(false, framebufferInfo);
+    const Name vsId = GpuShaderId(DeferredCompositePipeline, "vertex");
+    const Name psId = GpuShaderId(DeferredCompositePipeline, "fragment");
+    if(this.m_graphicsPipelineCache.findGraphics(vsId, psId, s_ShaderArchiveDefaultVariant, stateKey).has_value())
         return true;
+
+    if(!this.m_shaderSystem.loadDeferredCompositeVertexShader())
+        return false;
+
+    ShaderHandle presentPixelShader;
+    if(!this.m_shaderSystem.loadShader<PixelShader, DeferredSubsystem>(AssetRef<PixelShader>(psId), s_ShaderArchiveDefaultVariant, s_DeferredPresentShaderDebugName, presentPixelShader))
+        return false;
 
     mut Device device = this.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     GraphicsPipelineDesc pipelineDesc;
     pipelineDesc
         .setVertexShader(this.m_shaderSystem.deferredCompositeVertexShader())
-        .setPixelShader(this.m_deferredState.m_presentPixelShader)
+        .setPixelShader(presentPixelShader)
         .setRenderState(BuildCompositeRenderState())
-        .addBindingLayout(this.m_deferredState.m_presentBindingLayout)
+        .addBindingLayout(this.m_graphicsPipelineCache.pushBindingLayout())
         .addBindingLayout(heap.getResourceLayout())
         .addBindingLayout(heap.getSamplerLayout())
     ;
 
     const Expected<GraphicsPipelineHandle> presentPipelineResult = device.createGraphicsPipeline(pipelineDesc, framebufferInfo);
     if(!presentPipelineResult.has_value()){
-        this.m_deferredState.m_presentPipeline.reset();
         error("RendererSystem: failed to create deferred presentation pipeline");
         return false;
     }
-    this.m_deferredState.m_presentPipeline = presentPipelineResult.value();
-
-    return true;
+    return this.m_graphicsPipelineCache.registerGraphics(vsId, psId, s_ShaderArchiveDefaultVariant, stateKey, presentPipelineResult.value());
 }
 
 b8 CreateDeferredDebugLinePipelineVariant(
-    mut Device device,
-    mut GpuDescriptorHeap heap,
-    in RendererDeferredState deferredState,
+    mut GraphicsRuntime graphics,
+    mut GpuGraphicsPipelineCache graphicsPipelineCache,
+    mut RendererShaderSystem shaderSystem,
     in FramebufferInfo framebufferInfo,
     in b8 depthTest,
-    in StringView errorLabel,
-    mut GraphicsPipelineHandle outPipeline
+    in StringView errorLabel
 ){
+    const u64 stateKey = PackDeferredGraphicsStateKey(depthTest, framebufferInfo);
+    const Name vsId = GpuShaderId(DeferredDebugLinePipeline, "vertex");
+    const Name psId = GpuShaderId(DeferredDebugLinePipeline, "fragment");
+    if(graphicsPipelineCache.findGraphics(vsId, psId, s_ShaderArchiveDefaultVariant, stateKey).has_value())
+        return true;
+
+    if(!graphicsPipelineCache.ensureBindingLayout())
+        return false;
+
+    ShaderHandle vsShader;
+    ShaderHandle psShader;
+    if(
+        !shaderSystem.loadShader<VertexShader, DeferredSubsystem>(AssetRef<VertexShader>(vsId), s_ShaderArchiveDefaultVariant, s_DeferredDebugLineVertexShaderDebugName, vsShader)
+        || !shaderSystem.loadShader<PixelShader, DeferredSubsystem>(AssetRef<PixelShader>(psId), s_ShaderArchiveDefaultVariant, s_DeferredDebugLinePixelShaderDebugName, psShader)
+    )
+        return false;
+
+    mut Device device = graphics.getDevice();
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     GraphicsPipelineDesc desc;
     desc.primType = PrimitiveType::LineList;
     desc
-        .setVertexShader(deferredState.m_debugLineVertexShader)
-        .setPixelShader(deferredState.m_debugLinePixelShader)
+        .setVertexShader(vsShader)
+        .setPixelShader(psShader)
         .setRenderState(BuildDeferredDebugLineRenderState(depthTest))
-        .addBindingLayout(deferredState.m_debugLineBindingLayout)
+        .addBindingLayout(graphicsPipelineCache.pushBindingLayout())
         .addBindingLayout(heap.getResourceLayout())
         .addBindingLayout(heap.getSamplerLayout())
     ;
@@ -418,52 +430,21 @@ b8 CreateDeferredDebugLinePipelineVariant(
         error("RendererSystem: failed to create {}", errorLabel);
         return false;
     }
-    outPipeline = result.value();
-    return true;
+    return graphicsPipelineCache.registerGraphics(vsId, psId, s_ShaderArchiveDefaultVariant, stateKey, result.value());
 }
 
 b8 RendererDeferredSystem::createDeferredDebugLinePipelines(mut Framebuffer debugFramebuffer, mut Framebuffer colorOnlyFramebuffer){
     if(!CanEnableDebugRuntime())
         return true;
-    const FramebufferInfo debugFbInfo = FramebufferInfo(debugFramebuffer.getFramebufferInfo());
-    const FramebufferInfo colorOnlyFbInfo = FramebufferInfo(colorOnlyFramebuffer.getFramebufferInfo());
-    if(
-        this.m_deferredState.m_debugLineVertexShader.valid()
-        && this.m_deferredState.m_debugLinePixelShader.valid()
-        && this.m_deferredState.m_debugLineBindingLayout.valid()
-        && this.m_deferredState.m_debugLineDepthPipeline.valid()
-        && this.m_deferredState.m_debugLineOverlayPipeline.valid()
-        && this.m_deferredState.m_debugLineOverlayColorOnlyPipeline.valid()
-        && this.m_deferredState.m_debugLineDepthPipeline.deref().getFramebufferInfo() == debugFbInfo
-        && this.m_deferredState.m_debugLineOverlayPipeline.deref().getFramebufferInfo() == debugFbInfo
-        && this.m_deferredState.m_debugLineOverlayColorOnlyPipeline.deref().getFramebufferInfo() == colorOnlyFbInfo
-    )
-        return true;
-
     if(!this.createDeferredCompositeResources())
         return false;
 
-    mut Device device = this.m_graphics.getDevice();
-    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-
-    GraphicsPipelineHandle depthPipeline;
-    GraphicsPipelineHandle overlayPipeline;
-    GraphicsPipelineHandle overlayColorOnlyPipeline;
-    if(
-        !CreateDeferredDebugLinePipelineVariant(device, heap, this.m_deferredState, debugFbInfo, true, "deferred depth-tested debug-line pipeline", depthPipeline)
-        || !CreateDeferredDebugLinePipelineVariant(device, heap, this.m_deferredState, debugFbInfo, false, "deferred overlay debug-line pipeline", overlayPipeline)
-        || !CreateDeferredDebugLinePipelineVariant(device, heap, this.m_deferredState, colorOnlyFbInfo, false, "deferred color-only overlay debug-line pipeline", overlayColorOnlyPipeline)
-    ){
-        this.m_deferredState.m_debugLineDepthPipeline.reset();
-        this.m_deferredState.m_debugLineOverlayPipeline.reset();
-        this.m_deferredState.m_debugLineOverlayColorOnlyPipeline.reset();
-        return false;
-    }
-
-    this.m_deferredState.m_debugLineDepthPipeline = depthPipeline;
-    this.m_deferredState.m_debugLineOverlayPipeline = overlayPipeline;
-    this.m_deferredState.m_debugLineOverlayColorOnlyPipeline = overlayColorOnlyPipeline;
-    return true;
+    const FramebufferInfo debugFbInfo = FramebufferInfo(debugFramebuffer.getFramebufferInfo());
+    const FramebufferInfo colorOnlyFbInfo = FramebufferInfo(colorOnlyFramebuffer.getFramebufferInfo());
+    return CreateDeferredDebugLinePipelineVariant(this.m_graphics, this.m_graphicsPipelineCache, this.m_shaderSystem, debugFbInfo, true, "deferred depth-tested debug-line pipeline")
+        && CreateDeferredDebugLinePipelineVariant(this.m_graphics, this.m_graphicsPipelineCache, this.m_shaderSystem, debugFbInfo, false, "deferred overlay debug-line pipeline")
+        && CreateDeferredDebugLinePipelineVariant(this.m_graphics, this.m_graphicsPipelineCache, this.m_shaderSystem, colorOnlyFbInfo, false, "deferred color-only overlay debug-line pipeline")
+    ;
 }
 
 b8 RendererDeferredSystem::ensureDeferredDebugLineVertexBuffer(in usize requiredVertices){
@@ -473,70 +454,47 @@ b8 RendererDeferredSystem::ensureDeferredDebugLineVertexBuffer(in usize required
         return true;
     if(requiredVertices > usize.max / size_of<GpuDebugLineVertex>())
         return false;
-    if(this.m_deferredState.m_debugLineVertexBuffer.valid() && requiredVertices <= this.m_deferredState.m_debugLineVertexCapacity && this.m_deferredState.m_debugLineVertexHeapHandle.valid())
-        return true;
-
     mut Device device = this.m_graphics.getDevice();
-    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    if(!heap.isInitialized())
+    if(!device.getDescriptorHeap().isInitialized())
         return false;
-
-    const usize nextCapacity = NextGrowingCapacity(this.m_deferredState.m_debugLineVertexCapacity, requiredVertices, s_DeferredDebugLineInitialVertexCapacity);
-    if(nextCapacity < requiredVertices || nextCapacity > usize.max / size_of<GpuDebugLineVertex>())
-        return false;
-
-    BufferDesc vbDesc;
-    vbDesc
-        .setByteSize(nextCapacity * size_of<GpuDebugLineVertex>())
-        .setCanHaveRawViews(true)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-        .setDebugName(s_DeferredDebugLineVertexBufferName)
-        .enableAutomaticStateTracking(ResourceStates::Common)
-    ;
-    const Expected<BufferHandle> vbResult = device.createBuffer(vbDesc);
-    if(!vbResult.has_value()){
+    if(!EnsureGrowingGpuRawSrvBuffer(
+        device,
+        this.m_deferredState.m_debugLineVertices,
+        requiredVertices * size_of<GpuDebugLineVertex>(),
+        s_DeferredDebugLineInitialVertexCapacity * size_of<GpuDebugLineVertex>(),
+        s_DeferredDebugLineVertexBufferName,
+        ResourceQueueSharing::GraphicsAndAsyncCompute
+    )){
         error("RendererSystem: failed to create deferred debug-line vertex buffer");
         return false;
     }
-    BufferHandle newVb = vbResult.value();
-    if(!ReplaceDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferSrv(0u, newVb.deref()), this.m_deferredState.m_debugLineVertexHeapHandle)){
-        error("RendererSystem: failed to register deferred debug-line vertex buffer descriptor");
-        return false;
-    }
-    this.m_deferredState.m_debugLineVertexBuffer = newVb;
-    this.m_deferredState.m_debugLineVertexCapacity = nextCapacity;
     return true;
 }
 
 b8 RendererDeferredSystem::renderDeferredComposite(mut CommandList commandList, mut DeferredFrameTargets targets, in ReflectionCompositeInputs reflectionInputs){
-    assert(this.m_deferredState.m_compositeComputePipeline.valid());
+    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(DeferredCompositeComputePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value());
 
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeDeferredComposite, this.m_graphics.getDevice(), commandList);
 
-    ComputeState computeState;
-    computeState.setPipeline(this.m_deferredState.m_compositeComputePipeline.deref());
-    commandList.setComputeState(computeState);
-    this.m_graphics.getDevice().getDescriptorHeap().bindCompute(commandList, this.m_deferredState.m_compositeComputePipeline.deref());
+    GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
     const DeferredCompositePushConstants pushConstants = ResolveDeferredCompositePushConstants(
-        targets.bindless.slotsBufferDescriptor.slot(),
+        targets.bindless.slotsBufferDescriptor,
         targets.avboit.refractionFramebuffer.valid(),
         reflectionInputs
     );
-    commandList.setPushConstants(GpuPackParams(DeferredCompositeComputePipeline, pushConstants));
-    const u32 groupCountX = ComputeDeferredDispatchGroupCount(targets.width, s_DeferredCompositeGroupSize);
-    const u32 groupCountY = ComputeDeferredDispatchGroupCount(targets.height, s_DeferredCompositeGroupSize);
-    commandList.dispatch(groupCountX, groupCountY, 1u);
-    return true;
+    const u32 groupCountX = ComputeDeferredDispatchGroupCount(targets.width, s_ShaderDeferredCompositeGroupSize);
+    const u32 groupCountY = ComputeDeferredDispatchGroupCount(targets.height, s_ShaderDeferredCompositeGroupSize);
+    GpuDispatchGroups(ctx, DeferredCompositeComputePipeline, groupCountX, groupCountY, 1u, pushConstants);
+    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }
 
 b8 RendererDeferredSystem::renderDeferredPresent(mut CommandList commandList, mut DeferredFrameTargets targets, in AcquiredPresentationFrame presentationFrame, in GpuDescriptorHandle outputLayerImage){
     assert(presentationFrame.valid());
-    assert(this.m_deferredState.m_presentPipeline.valid());
     mut Framebuffer presentationFramebuffer = presentationFrame.framebuffer.deref();
-    assert(
-        presentationFramebuffer.getDescription().colorAttachments.size() == 1u
-        && this.m_deferredState.m_presentPipeline.deref().getFramebufferInfo() == FramebufferInfo(presentationFramebuffer.getFramebufferInfo())
-    );
+    const FramebufferInfo framebufferInfo = FramebufferInfo(presentationFramebuffer.getFramebufferInfo());
+    const u64 stateKey = PackDeferredGraphicsStateKey(false, framebufferInfo);
+    assert(presentationFramebuffer.getDescription().colorAttachments.size() == 1u);
+    assert(this.m_graphicsPipelineCache.findGraphics(GpuShaderId(DeferredCompositePipeline, "vertex"), GpuShaderId(DeferredCompositePipeline, "fragment"), s_ShaderArchiveDefaultVariant, stateKey).has_value());
 
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeDeferredPresent, this.m_graphics.getDevice(), commandList);
 
@@ -550,20 +508,21 @@ b8 RendererDeferredSystem::renderDeferredPresent(mut CommandList commandList, mu
     ViewportState viewportState;
     viewportState.addViewportAndScissorRect(presentationFramebuffer.getFramebufferInfo().getViewport());
 
-    GraphicsState graphicsState;
-    graphicsState.setPipeline(this.m_deferredState.m_presentPipeline.deref());
-    graphicsState.setFramebuffer(presentationFramebuffer);
-    graphicsState.setViewport(viewportState);
-
-    commandList.setGraphicsState(graphicsState);
-    this.m_graphics.getDevice().getDescriptorHeap().bindGraphics(commandList, this.m_deferredState.m_presentPipeline.deref());
     u32 presentationMode = s_ShaderDeferredPresentationSdr;
     if(this.m_graphics.isHDR10OutputActive())
         presentationMode = s_ShaderDeferredPresentationHdr10;
     in PresentationSettings settings = this.m_deferredState.m_presentationSettings;
     const b8 hasOutputLayer = outputLayerImage.valid();
-    const auto pushConstants = GpuPackParams(
+
+    GpuGraphicsCommandContext ctx(this.m_graphics, this.m_graphicsPipelineCache, commandList);
+    ctx.setFramebuffer(presentationFrame.framebuffer);
+    ctx.setViewport(viewportState);
+    ctx.setStateKey(stateKey);
+    GpuDraw(
+        ctx,
         DeferredCompositePipeline,
+        s_FullscreenTriangleVertexCount,
+        1u,
         GpuTexture2D<f32x4>(targets.bindless.slots.compositeColor),
         GpuSampler(targets.bindless.slots.sampler),
         presentationMode,
@@ -572,52 +531,24 @@ b8 RendererDeferredSystem::renderDeferredPresent(mut CommandList commandList, mu
         settings.shoulder,
         GpuTexture2D<f32x4>(SelectDeferredPresentOutputLayerSlot(hasOutputLayer, outputLayerImage.slot(), s_ShaderDeferredInvalidHeapSlot))
     );
-    commandList.setPushConstants(pushConstants);
-
-    DrawArguments drawArgs;
-    drawArgs.setVertexCount(s_FullscreenTriangleVertexCount);
-    commandList.draw(drawArgs);
-    commandList.endRenderPass();
-    return !commandList.isRenderPassActive();
-}
-
-void RecordDeferredDebugLineDraw(
-    mut CommandList commandList,
-    mut GpuDescriptorHeap heap,
-    mut GraphicsPipeline pipeline,
-    mut Framebuffer framebuffer,
-    in ViewportState viewportState,
-    in MatrixSingle viewProj,
-    in u32 vertexBufferSlot,
-    in u32 vertexCount,
-    in u32 startVertexLocation
-){
-    GraphicsState graphicsState;
-    graphicsState.setPipeline(pipeline);
-    graphicsState.setFramebuffer(framebuffer);
-    graphicsState.setViewport(viewportState);
-    commandList.setGraphicsState(graphicsState);
-    heap.bindGraphics(commandList, pipeline);
-    commandList.setPushConstants(GpuPackParams(DeferredDebugLinePipeline, viewProj, GpuRawBuffer(vertexBufferSlot)));
-
-    DrawArguments drawArgs;
-    drawArgs.setVertexCount(vertexCount).setStartVertexLocation(startVertexLocation);
-    commandList.draw(drawArgs);
+    ctx.endRenderPass();
+    return ctx.lastBindSucceeded() && !commandList.isRenderPassActive();
 }
 
 b8 ExecuteDeferredDebugLineRenderPass(
+    mut GraphicsRuntime graphics,
+    mut GpuGraphicsPipelineCache graphicsPipelineCache,
     mut CommandList commandList,
-    mut GpuDescriptorHeap heap,
-    mut Framebuffer framebuffer,
-    mut GraphicsPipeline primaryPipeline,
+    in FramebufferHandle framebuffer,
+    in b8 primaryDepthTest,
     in u32 primaryCount,
-    mut GraphicsPipeline overlayPipeline,
     in u32 overlayCount,
     in u32 overlayFirstVertex,
     in b8 withDepth,
     in MatrixSingle viewProj,
     in u32 vertexBufferSlot
 ){
+    mut Framebuffer fb = framebuffer.deref();
     RenderPassParameters renderPassParameters;
     renderPassParameters.colorAttachmentActions[0u].loadAction = RenderPassLoadAction::Load;
     renderPassParameters.colorAttachmentActions[0u].storeAction = RenderPassStoreAction::Store;
@@ -625,18 +556,26 @@ b8 ExecuteDeferredDebugLineRenderPass(
         renderPassParameters.depthAttachmentActions.loadAction = RenderPassLoadAction::Load;
         renderPassParameters.depthAttachmentActions.storeAction = RenderPassStoreAction::None;
     }
-    commandList.beginRenderPass(framebuffer, renderPassParameters);
+    commandList.beginRenderPass(fb, renderPassParameters);
     if(!commandList.isRenderPassActive())
         return false;
 
+    const FramebufferInfo fbInfo = FramebufferInfo(fb.getFramebufferInfo());
     ViewportState viewportState;
-    viewportState.addViewportAndScissorRect(framebuffer.getFramebufferInfo().getViewport());
-    RecordDeferredDebugLineDraw(commandList, heap, primaryPipeline, framebuffer, viewportState, viewProj, vertexBufferSlot, primaryCount, 0u);
-    if(overlayCount > 0u)
-        RecordDeferredDebugLineDraw(commandList, heap, overlayPipeline, framebuffer, viewportState, viewProj, vertexBufferSlot, overlayCount, overlayFirstVertex);
+    viewportState.addViewportAndScissorRect(fb.getFramebufferInfo().getViewport());
 
-    commandList.endRenderPass();
-    return !commandList.isRenderPassActive();
+    GpuGraphicsCommandContext ctx(graphics, graphicsPipelineCache, commandList);
+    ctx.setFramebuffer(framebuffer);
+    ctx.setViewport(viewportState);
+    ctx.setStateKey(PackDeferredGraphicsStateKey(primaryDepthTest, fbInfo));
+    GpuDraw(ctx, DeferredDebugLinePipeline, primaryCount, 1u, viewProj, GpuRawBuffer(vertexBufferSlot), 0u);
+    if(overlayCount > 0u){
+        ctx.setStateKey(PackDeferredGraphicsStateKey(false, fbInfo));
+        GpuDraw(ctx, DeferredDebugLinePipeline, overlayCount, 1u, viewProj, GpuRawBuffer(vertexBufferSlot), overlayFirstVertex);
+    }
+
+    ctx.endRenderPass();
+    return ctx.lastBindSucceeded() && !commandList.isRenderPassActive();
 }
 
 b8 RendererDeferredSystem::renderDeferredDebugLines(
@@ -652,22 +591,22 @@ b8 RendererDeferredSystem::renderDeferredDebugLines(
         return true;
     assert(targets.compositeFramebuffer.valid());
     assert(targets.compositeDebugFramebuffer.valid());
-    assert(this.m_deferredState.m_debugLineDepthPipeline.valid());
-    assert(this.m_deferredState.m_debugLineOverlayPipeline.valid());
-    assert(this.m_deferredState.m_debugLineOverlayColorOnlyPipeline.valid());
-    assert(this.m_deferredState.m_debugLineVertexHeapHandle.valid());
+    assert(this.m_deferredState.m_debugLineVertices.owned.descriptor.descriptor.valid());
 
-    const u32 vertexBufferSlot = this.m_deferredState.m_debugLineVertexHeapHandle.slot();
+    assert(this.m_graphicsPipelineCache.findGraphics(GpuShaderId(DeferredDebugLinePipeline, "vertex"), GpuShaderId(DeferredDebugLinePipeline, "fragment"), s_ShaderArchiveDefaultVariant, PackDeferredGraphicsStateKey(true, FramebufferInfo(targets.compositeDebugFramebuffer.deref().getFramebufferInfo()))).has_value());
+    assert(this.m_graphicsPipelineCache.findGraphics(GpuShaderId(DeferredDebugLinePipeline, "vertex"), GpuShaderId(DeferredDebugLinePipeline, "fragment"), s_ShaderArchiveDefaultVariant, PackDeferredGraphicsStateKey(false, FramebufferInfo(targets.compositeDebugFramebuffer.deref().getFramebufferInfo()))).has_value());
+    assert(this.m_graphicsPipelineCache.findGraphics(GpuShaderId(DeferredDebugLinePipeline, "vertex"), GpuShaderId(DeferredDebugLinePipeline, "fragment"), s_ShaderArchiveDefaultVariant, PackDeferredGraphicsStateKey(false, FramebufferInfo(targets.compositeFramebuffer.deref().getFramebufferInfo()))).has_value());
 
-    mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
+    const u32 vertexBufferSlot = this.m_deferredState.m_debugLineVertices.owned.slot();
+
     if(depthVertexCount == 0u){
         return ExecuteDeferredDebugLineRenderPass(
+            this.m_graphics,
+            this.m_graphicsPipelineCache,
             commandList,
-            heap,
-            targets.compositeFramebuffer.deref(),
-            this.m_deferredState.m_debugLineOverlayColorOnlyPipeline.deref(),
+            targets.compositeFramebuffer,
+            false,
             overlayVertexCount,
-            this.m_deferredState.m_debugLineOverlayPipeline.deref(),
             0u,
             0u,
             false,
@@ -676,12 +615,12 @@ b8 RendererDeferredSystem::renderDeferredDebugLines(
         );
     }
     return ExecuteDeferredDebugLineRenderPass(
+        this.m_graphics,
+        this.m_graphicsPipelineCache,
         commandList,
-        heap,
-        targets.compositeDebugFramebuffer.deref(),
-        this.m_deferredState.m_debugLineDepthPipeline.deref(),
+        targets.compositeDebugFramebuffer,
+        true,
         depthVertexCount,
-        this.m_deferredState.m_debugLineOverlayPipeline.deref(),
         overlayVertexCount,
         depthVertexCount,
         true,
@@ -690,7 +629,7 @@ b8 RendererDeferredSystem::renderDeferredDebugLines(
     );
 }
 
-RayTracingLightingClassification ClassifyDeferredSceneLights(in Span<f32> importance, in u32 refractiveInstanceCount, mut Span<SceneLightGpuData> lights, in u32 lightCount){
+RayTracingLightingClassification ClassifyDeferredSceneLights(in Span<f32> importance, in u32 refractiveInstanceCount, mut Span<NwbSceneLight> lights, in u32 lightCount){
     auto activeLights = lights.subspan(0u, lightCount);
     RayTracingLightingClassification classification;
     classification.causticLightCount = ResolveCausticLights(importance, refractiveInstanceCount, activeLights);
@@ -702,7 +641,7 @@ SceneShadingBufferUploads RendererDeferredSystem::prepareSceneShadingBufferUploa
     assert(this.m_deferredState.m_sceneShadingBuffer.valid());
     assert(this.m_deferredState.m_lightBuffer.valid());
     SceneShadingBufferUploads uploads;
-    Array<f32, s_DeferredSceneMaxLights> causticLightImportance;
+    Array<f32, s_ShaderMaxSceneLights> causticLightImportance;
     if(preflightedLights.valid && preflightedLights.lights.size() <= uploads.lightData.size() && preflightedLights.causticImportance.size() == preflightedLights.lights.size()){
         uploads.lightCount = cast<u32>(preflightedLights.lights.size());
         for(usize i = 0u; i < preflightedLights.lights.size(); ++i){
@@ -712,7 +651,7 @@ SceneShadingBufferUploads RendererDeferredSystem::prepareSceneShadingBufferUploa
     }
     else
         uploads.lightCount = ResolveSceneLights(this.m_world, uploads.lightData, causticLightImportance);
-    const Span<SceneLightGpuData> lights(uploads.lightData.data(), uploads.lightCount);
+    const Span<NwbSceneLight> lights(uploads.lightData.data(), uploads.lightCount);
     const Span<f32> importance(causticLightImportance.data(), uploads.lightCount);
     uploads.lightingClassification = ClassifyDeferredSceneLights(importance, rayTracingInput.refractiveInstanceCount, uploads.lightData, uploads.lightCount);
     uploads.lightUploadRequired = SceneShadingUploadTracker().lightUploadRequired(this.m_deferredState.m_lightGpuDataValid,
@@ -795,7 +734,7 @@ Expected<Optional<GpuTaskId>> RendererDeferredSystem::declareDeferredDebugLinesT
 
     const auto debugVertsResourceResult = ImportExternalBuffer(
         graph,
-        this.m_deferredState.m_debugLineVertexBuffer,
+        this.m_deferredState.m_debugLineVertices.owned.buffer,
         Name(s_RenderNameRenderDeferredDebugLinesVerts),
         "Deferred Debug Line Vertices",
         ResourceStates::Common,

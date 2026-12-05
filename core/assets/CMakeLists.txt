@@ -1,5 +1,5 @@
 nwb_declare_static_library(nwb_assets)
-target_sources(nwb_assets PRIVATE
+nwb_target_sources(nwb_assets PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/auto_registration.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/binary_payload_io.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/metadata_fields.cpp"
@@ -19,7 +19,7 @@ target_link_libraries(nwb_assets PUBLIC nwb_common)
 
 if(NWB_BUILD_PIPELINE)
     nwb_declare_static_library(nwb_assets_cook)
-    target_sources(nwb_assets_cook PRIVATE
+    nwb_target_sources(nwb_assets_cook PRIVATE
         "${CMAKE_CURRENT_LIST_DIR}/input_list.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/module.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/cook_dependency_registry.cpp"

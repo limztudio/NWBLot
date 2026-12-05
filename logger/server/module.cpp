@@ -32,7 +32,11 @@
 
 #if defined(FOUNDATION_PLATFORM_LINUX)
 #include <arpa/inet.h>
+#include <cerrno>
+#include <fcntl.h>
 #include <netinet/in.h>
+#include <poll.h>
+#include <unistd.h>
 #endif
 
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
@@ -64,9 +68,24 @@ namespace FrameDetail{
 
 static Futex s_PrintMutex;
 static volatile SignalAtomic s_ShouldExit = 0;
+static Array<int, 2u> s_ExitPipeFds = { -1, -1 };
+
+static void CloseExitPipe()noexcept{
+    for(int& fd : s_ExitPipeFds){
+        if(fd >= 0){
+            close(fd);
+            fd = -1;
+        }
+    }
+}
 
 static void SignalHandler(i32)noexcept{
     s_ShouldExit = 1;
+    const int writeFd = s_ExitPipeFds[1u];
+    if(writeFd >= 0){
+        const char wakeByte = 1;
+        [[maybe_unused]] const ssize_t ignored = write(writeFd, &wakeByte, sizeof(wakeByte));
+    }
 }
 
 
@@ -86,15 +105,26 @@ void Frame::Print(BasicStringView<tchar> str, Core::Common::LogType::Enum type){
 Frame::Frame(void*)noexcept{
 }
 
-Frame::~Frame()noexcept = default;
+Frame::~Frame()noexcept{
+    FrameDetail::CloseExitPipe();
+}
 
 b8 Frame::init()noexcept{
     FrameDetail::s_ShouldExit = 0;
+    FrameDetail::CloseExitPipe();
 
-    if(!SetSignalHandler(ProcessSignal::Interrupt, FrameDetail::SignalHandler))
+    int pipeFds[2] = { -1, -1 };
+    if(pipe2(pipeFds, O_CLOEXEC | O_NONBLOCK) != 0)
         return false;
-    if(!SetSignalHandler(ProcessSignal::Terminate, FrameDetail::SignalHandler))
+    FrameDetail::s_ExitPipeFds[0u] = pipeFds[0];
+    FrameDetail::s_ExitPipeFds[1u] = pipeFds[1];
+
+    if(!SetSignalHandler(ProcessSignal::Interrupt, FrameDetail::SignalHandler)
+        || !SetSignalHandler(ProcessSignal::Terminate, FrameDetail::SignalHandler)
+    ){
+        FrameDetail::CloseExitPipe();
         return false;
+    }
 
     return true;
 }
@@ -104,8 +134,14 @@ void Frame::showFrame(){
 }
 
 b8 Frame::mainLoop()noexcept{
-    while(!FrameDetail::s_ShouldExit)
-        SleepMS(s_LogServerValueFrameLinuxConsoleUpdateIntervalMilliseconds);
+    while(!FrameDetail::s_ShouldExit){
+        pollfd exitFd{};
+        exitFd.fd = FrameDetail::s_ExitPipeFds[0u];
+        exitFd.events = POLLIN;
+        const int polled = poll(&exitFd, 1, -1);
+        if(polled < 0 && errno != EINTR)
+            return false;
+    }
 
     return true;
 }
@@ -788,11 +824,11 @@ MHD_Result ServerHttpHandler::RequestCallback(void* serverContext, MHD_Connectio
     const auto connectionContextPtr = MakeNotNull(connectionContextAddress);
     auto& connectionContext = *connectionContextPtr;
 
-    if(urlView == s_LogServerValueModuleUnsupportedNameSymbolUploadPath)
-        return LoggerServerImpl::QueueEmptyResponse(*thisPtr, *connection, MHD_HTTP_NOT_FOUND);
-
+    const b8 isMessageUpload = urlView == s_HttpMessageUploadEndpoint;
     const b8 isCrashUpload = urlView == Core::Crash::PackageNames::s_CrashUploadEndpoint;
     const b8 isTelemetryUpload = urlView == s_TelemetryUploadEndpoint;
+    if(!isMessageUpload && !isCrashUpload && !isTelemetryUpload)
+        return LoggerServerImpl::QueueEmptyResponse(*thisPtr, *connection, MHD_HTTP_NOT_FOUND);
     const ServerUploadKind::Enum uploadKind = SelectServerUploadKind(isCrashUpload, isTelemetryUpload);
 
     if(!connectionContext){

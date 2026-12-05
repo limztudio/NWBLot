@@ -4,6 +4,7 @@
 
 #include <impl/ecs_render/bvh/gpu/binding_slots.adhd>
 #include <impl/ecs_render/bvh/gpu/constants.adhd>
+#include <impl/ecs_render/raytrace/gpu/material_context_slots_types.adhd>
 #include <impl/ecs_render/bvh/gpu/instance_material.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
 #include <impl/ecs_render/mesh/instance_gpu_data.adhd>
@@ -16,7 +17,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_NwbBvhNodeGpuByteSize = 32u;
 const u32 s_BlasMaxRefitsBeforeRebuild = 8u;
 const u32 s_BlasMinRefitsBeforeRebuild = 4u;
 const u32 s_BlasMaxRefitsBeforeRebuildCap = 64u;
@@ -27,56 +27,11 @@ const u32 s_BvhSortModeGlobal = 1u;
 const u32 s_BvhSortModeGlobalTail = 2u;
 const usize s_BvhBuildInitialCapacity = 1024u;
 const u32 s_BvhMaxPrimitivesPerMesh = 262144u;
-const u32 s_BvhBuildModeFull = 0u;
 const u32 s_BvhBuildModeRefit = 1u;
-const u32 s_BvhSortGroupSize = 256u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-flag<u32> RtInstanceMaterialFlag{
-    None = 0u,
-    Transparent,
-    Refractive,
-    CsgShadow,
-    RefractionEntryCertified
-}
-
-flag<u32> BvhNodeIndex{
-    LeafFlag = 0x80000000u,
-    TransparentSubtreeFlag = 0x80000000u,
-    ChildIndexMask = 0x7fffffffu,
-    Invalid = 0xffffffffu
-}
-
-[serialize]
-class RayTraceMaterialContextSlots{
-    public u32 sceneBvhNodes = 0u;
-    public u32 sceneInstances = 0u;
-    public u32 instanceMaterial = 0u;
-    public u32 materialTyped = 0u;
-
-    public u32 meshInstances = 0u;
-    public u32 opticalScene = 0u;
-    public u32 opticalInstanceCount = 0u;
-    public u32 csgContext = 4294967295u;
-}
-
-[serialize]
-class NwbBvhNodeGpu{
-    public f32x3_u32 aabbMinLeftChild(0.0f, 0.0f, 0.0f, 0u);
-    public f32x3_u32 aabbMaxRightChild(0.0f, 0.0f, 0.0f, 0u);
-}
-
-[serialize]
-class SceneSwBvhInstanceGpu{
-    public f32x3x4 worldToObject(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
-    public u32 reservedMeshIndex = 0u;
-    public u32 primitiveCount = 0u;
-    public u32 pad0 = 0u;
-    public u32 pad1 = 0u;
-}
 
 [serialize]
 class SoftwareSceneRefitInstanceGpu{
@@ -139,7 +94,7 @@ u32 AdaptiveRefitsBeforeRebuild(in u32 primitiveCount){
 }
 
 u32 ResolveBvhPaddedSortCount(in u32 primitiveCount){
-    u32 paddedCount = s_BvhSortGroupSize;
+    u32 paddedCount = s_ShaderBvhSortGroupSize;
     while(paddedCount < primitiveCount)
         paddedCount <<= 1u;
     return paddedCount;

@@ -89,7 +89,7 @@ class CsgSnapshotIdentityBuilder{
 
     public void updateCsgFrameStateReceiverSignature(
         in EntityID entity,
-        in CsgReceiverComponent receiver,
+        in CsgReceiverSettings receiver,
         in b8 hasRenderer,
         in b8 rendererVisible,
         in Name materialName,

@@ -14,10 +14,7 @@ b8 ValidateAssetGathererOutputDirectory(in b8 hasOutputDirectory){
 }
 
 u64 ComputeGatheredPayloadHash(in Span<u8> payload){
-    u64 hash = s_Fnv64OffsetBasis;
-    for(usize i = 0u; i < payload.size(); ++i)
-        hash = UpdateFnv64Byte(hash, payload[i]);
-    return hash;
+    return UpdateFnv64(s_Fnv64OffsetBasis, payload);
 }
 
 String ResolveEffectiveGatherConfiguration(in StringView configuration){
@@ -28,13 +25,7 @@ String ResolveEffectiveGatherConfiguration(in StringView configuration){
 }
 
 b8 AreGatheredAssetPayloadsIdentical(in Span<u8> lhs, in Span<u8> rhs){
-    if(lhs.size() != rhs.size())
-        return false;
-    for(usize i = 0u; i < lhs.size(); ++i){
-        if(lhs[i] != rhs[i])
-            return false;
-    }
-    return true;
+    return BytesMatch(lhs, rhs);
 }
 
 

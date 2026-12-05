@@ -29,7 +29,8 @@ class OpticalProbeScenario{
     public Vector<u32> expected;
     public Array<u32, 8u> local;
     public Array<u32, 8u> invalidLocal;
-    public Array<BufferHandle, 6u> buffers;
+    public Array<BufferHandle, 5u> buffers;
+    public GpuReadbackHandle<u32> readback;
     public Array<GpuDescriptorHandle, 5u> descriptors;
     public u32 instanceCount = 0u;
     public u32 runtimeCount = 0u;
@@ -53,15 +54,11 @@ class OpticalProbeTask{
     public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
         in OpticalProbeScenario data = this.data;
         const Array<Span<u32>, 4u> uploads(Span<u32>(data.source), Span<u32>(data.inputs), Span<u32>(data.local), Span<u32>(data.invalidLocal));
-        const Array<u32, 4u> buffers(0u, 1u, 4u, 5u);
+        const Array<u32, 4u> buffers(0u, 1u, 3u, 4u);
         for(u32 i = 0u; i < uploads.size(); ++i){
             if(!commands.tryWriteBuffer(data.buffers[buffers[i]].deref(), uploads[i]))
                 return false;
         }
-        for(in u32 buffer : buffers)
-            commands.setBufferState(data.buffers[buffer].deref(), ResourceStates::ShaderResource);
-        commands.setBufferState(data.buffers[2].deref(), ResourceStates::UnorderedAccess);
-        commands.commitBarriers();
         commands.clearBufferUInt(data.buffers[2].deref(), s_OpticalProbeSentinel);
         GpuKernelCommandContext ctx(this.graphics, this.pipelineCache, commands);
         const GpuRawBuffer sourceScene(data.descriptors[0].slot());
@@ -82,12 +79,7 @@ class OpticalProbeTask{
         );
         if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
             return false;
-        commands.setBufferState(data.buffers[2].deref(), ResourceStates::CopySource);
-        commands.commitBarriers();
-        commands.copyBuffer(data.buffers[3].deref(), 0u, data.buffers[2].deref(), 0u, data.expected.size() * size_of<u32>());
-        for(in BufferHandle buffer : data.buffers)
-            commands.setBufferState(buffer.deref(), ResourceStates::CopyDest);
-        commands.commitBarriers();
+        commands.copyBuffer(data.readback.stagingBuffer().deref(), 0u, data.buffers[2].deref(), 0u, data.expected.size() * size_of<u32>());
         return !commands.commandRecordingFailed();
     }
 }
@@ -202,8 +194,10 @@ Expected<void> BuildOpticalProbeScenario(mut OpticalProbeScenario data){
 
 Expected<GpuTaskId> DeclareOpticalProbe(in OpticalProbeTask payload, mut GpuTaskGraph graph){
     Array<GpuTaskResourceUse, 6u> uses;
-    for(u32 i = 0u; i < uses.size(); ++i){
-        in BufferHandle buffer = payload.data.buffers[i];
+    for(u32 i = 0u; i < 6u; ++i){
+        BufferHandle buffer = payload.data.readback.stagingBuffer();
+        if(i < 5u)
+            buffer = payload.data.buffers[i];
         GpuGraphResourceDesc description;
         description.setIdentity(buffer.deref().getCreationDescription().debugName).setMarkerLabel("Optical bounds probe buffer").setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
         const auto imported = graph.importBuffer(buffer, description);
@@ -284,8 +278,8 @@ class CoherentOpticalProbeTask{
         if(stagedSpan.valid() && stagedBuf.valid() && stagedConst.valid())
             this.data.spanSumOk = 1u;
 
-        this.data.localValid.syncToGpuForState(commands, ResourceStates::UnorderedAccess);
-        this.data.localInvalid.syncToGpuForState(commands, ResourceStates::UnorderedAccess);
+        this.data.localValid.syncToGpu(commands);
+        this.data.localInvalid.syncToGpu(commands);
 
         GpuDispatchGroups(
             ctx,
@@ -304,10 +298,6 @@ class CoherentOpticalProbeTask{
             return false;
         if(!this.data.outputScene.scheduleReadback(this.graphics.getDevice(), commands))
             return false;
-        commands.setBufferState(this.data.outputScene.gpuBuffer.buffer.deref(), ResourceStates::Common);
-        commands.setBufferState(this.data.localValid.gpuBuffer.buffer.deref(), ResourceStates::Common);
-        commands.setBufferState(this.data.localInvalid.gpuBuffer.buffer.deref(), ResourceStates::Common);
-        commands.commitBarriers();
         return !commands.commandRecordingFailed();
     }
 }
@@ -344,23 +334,118 @@ Expected<GpuTaskId> DeclareCoherentOpticalProbe(mut CoherentOpticalProbeTask pay
     return task;
 }
 
+class DualTexture2DRoundtripTask{
+    public mut GraphicsRuntime graphics;
+    public mut GpuOwnedDualTexture2D<f32x4> dualTex;
+
+    public DualTexture2DRoundtripTask(mut GraphicsRuntime graphics, mut GpuOwnedDualTexture2D<f32x4> dualTex){
+        this.graphics = graphics;
+        this.dualTex = dualTex;
+    }
+
+    public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
+
+    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
+        this.dualTex.syncToGpu(commands);
+        if(!this.dualTex.scheduleReadback(this.graphics.getDevice(), commands))
+            return false;
+        return !commands.commandRecordingFailed();
+    }
+}
+
+Expected<GpuTaskId> DeclareDualTexture2DRoundtrip(mut DualTexture2DRoundtripTask payload, mut GpuTaskGraph graph){
+    GpuGraphResourceDesc description;
+    description.setIdentity(payload.dualTex.gpuTexture.texture.deref().getCreationDescription().name)
+        .setMarkerLabel("Optical bounds dual texture2d")
+        .setType(GpuGraphResourceType::Texture)
+        .setInitialState(ResourceStates::Unknown)
+        .setExternalFinalState(ResourceStates::Common);
+    const auto imported = graph.importTexture(payload.dualTex.gpuTexture.texture, description);
+    if(!imported.has_value())
+        return MakeUnexpected(Failure());
+    Array<GpuTaskResourceUse, 1u> uses;
+    uses[0u].resource = imported.value();
+    uses[0u].requiredState = ResourceStates::CopyDest;
+    uses[0u].access = GpuTaskResourceAccess::Write;
+
+    GpuTaskDesc taskDesc;
+    taskDesc.setIdentity(Name("tests/optical_bounds/dual_tex2d_roundtrip")).setMarkerLabel("Dual Texture2D roundtrip").setResourceUses(uses);
+    DualTexture2DRoundtripTask recorded = payload;
+    const auto task = graph.addPayloadTask(taskDesc, recorded);
+    if(!task.has_value() || !task.value().valid())
+        return MakeUnexpected(Failure());
+    return task;
+}
+
 b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKernelPipelineCache pipelineCache){
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
 
-    // 1. Verify GpuOwnedDualBuffer<u32> creation + resize + release on real Vulkan device
+    // 1. Verify GpuOwnedDualBuffer<u32> creation + dirty-range + capacity retention resize + release on real Vulkan device
     const Array<u32, 4u> seed(1u, 2u, 3u, 4u);
     Expected<GpuOwnedDualBuffer<u32>> typedDualRes = CreateOwnedGpuDualBufferFromData<u32>(device, Span<u32>(seed), Name("tests/optical_bounds/typed_dual"));
     if(!typedDualRes.has_value() || !typedDualRes.value().valid() || typedDualRes.value().size() != 4u || !typedDualRes.value().isCpuDirty()){
         error("OpticalBoundsProbe: CreateOwnedGpuDualBufferFromData failed");
         return false;
     }
-    if(!typedDualRes.value().resize(device, 8u, Name("tests/optical_bounds/typed_dual_resized")) || typedDualRes.value().size() != 8u){
-        error("OpticalBoundsProbe: GpuOwnedDualBuffer resize failed");
+    typedDualRes.value().writeCpuElement(1u, 99u);
+    const Array<u32, 2u> patchWords(77u, 88u);
+    typedDualRes.value().writeCpuRange(2u, Span<u32>(patchWords));
+    if(!typedDualRes.value().isCpuDirty() || typedDualRes.value().readCpu()[1u] != 99u || typedDualRes.value().readCpu()[3u] != 88u){
+        error("OpticalBoundsProbe: GpuOwnedDualBuffer dirty-range writes failed");
+        typedDualRes.value().release(heap);
+        return false;
+    }
+    if(!typedDualRes.value().resize(device, 8u, Name("tests/optical_bounds/typed_dual_resized")) || typedDualRes.value().size() != 8u || typedDualRes.value().capacity() < 8u){
+        error("OpticalBoundsProbe: GpuOwnedDualBuffer grow resize failed");
+        typedDualRes.value().release(heap);
+        return false;
+    }
+    const u32 grownCap = typedDualRes.value().capacity();
+    if(!typedDualRes.value().resize(device, 4u, Name("tests/optical_bounds/typed_dual_shrunk")) || typedDualRes.value().size() != 4u || typedDualRes.value().capacity() != grownCap){
+        error("OpticalBoundsProbe: GpuOwnedDualBuffer shrink capacity retention failed");
         typedDualRes.value().release(heap);
         return false;
     }
     typedDualRes.value().release(heap);
+
+    // 1b. Verify GpuOwnedDualTexture2D<f32x4> CPU write -> GPU sync -> GPU readback -> CPU verify
+    Expected<GpuOwnedDualTexture2D<f32x4>> dualTexRes = CreateOwnedGpuDualTexture2D<f32x4>(device, 4u, 4u, Format::RGBA32_FLOAT, Name("tests/optical_bounds/dual_tex2d"));
+    if(!dualTexRes.has_value() || !dualTexRes.value().valid()){
+        error("OpticalBoundsProbe: CreateOwnedGpuDualTexture2D failed");
+        return false;
+    }
+    Vector<f32x4> expectedTexels;
+    expectedTexels.resize(16u);
+    for(u32 ti = 0u; ti < 16u; ++ti)
+        expectedTexels[ti] = f32x4(cast<f32>(ti) + 0.25f, cast<f32>(ti) * 2.0f, -1.5f, 1.0f);
+    dualTexRes.value().setCpuData(Span<f32x4>(expectedTexels));
+
+    DualTexture2DRoundtripTask texTask(graphics, dualTexRes.value());
+    const auto texToken = graphics.standaloneGraph().submitStandaloneTaskGraph(
+        lambda[mut texTask](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareDualTexture2DRoundtrip(texTask, graph); }, GpuPhysicalQueueId());
+    if(!texToken.has_value()){
+        dualTexRes.value().release(heap);
+        error("OpticalBoundsProbe: DualTexture2D Vulkan submission failed");
+        return false;
+    }
+    dualTexRes.value().attachReadbackToken(texToken.value());
+    dualTexRes.value().cpuData.assign(16u, f32x4(0.0f));
+    if(!dualTexRes.value().waitAndFinishReadback(device)){
+        dualTexRes.value().release(heap);
+        error("OpticalBoundsProbe: DualTexture2D waitAndFinishReadback failed");
+        return false;
+    }
+    for(u32 ti = 0u; ti < 16u; ++ti){
+        const f32x4 got = dualTexRes.value().cpuData[ti];
+        const f32x4 exp = expectedTexels[ti];
+        if(got.x != exp.x || got.y != exp.y || got.z != exp.z || got.w != exp.w){
+            dualTexRes.value().release(heap);
+            error("OpticalBoundsProbe: DualTexture2D texel {} mismatch", ti);
+            return false;
+        }
+    }
+    dualTexRes.value().release(heap);
 
     // 2. Verify real Vulkan execution with auto-staged Vector<u8> (GpuRawBuffer) + coherent GpuOwnedDualRawBuffer
     CoherentOpticalProbeScenario cohData;
@@ -411,20 +496,21 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
     CoherentOpticalProbeTask payload(cohData, graphics, pipelineCache);
     const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
         lambda[mut payload](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareCoherentOpticalProbe(payload, graph); }, GpuPhysicalQueueId());
-    if(!token.has_value() || !device.waitForSubmissionToken(token.value())){
+    if(!token.has_value()){
         ReleaseCoherentOpticalProbe(cohData, heap);
         error("OpticalBoundsProbe: coherent Vulkan submission failed");
         return false;
     }
+    cohData.outputScene.attachLastReadbackToken(token.value());
 
     if(!cohData.outputScene.isGpuDirty() || cohData.outputScene.isCpuDirty()){
         ReleaseCoherentOpticalProbe(cohData, heap);
         error("OpticalBoundsProbe: coherent dirty flags unexpected after GPU dispatch");
         return false;
     }
-    if(!cohData.outputScene.finishReadback(device)){
+    if(!cohData.outputScene.waitAndFinishReadback(device)){
         ReleaseCoherentOpticalProbe(cohData, heap);
-        error("OpticalBoundsProbe: coherent finishReadback failed");
+        error("OpticalBoundsProbe: coherent waitAndFinishReadback failed");
         return false;
     }
     if(cohData.outputScene.isGpuDirty() || cohData.outputScene.isCpuDirty() || cohData.spanSumOk != 1u){
@@ -478,20 +564,20 @@ b8 RunOpticalBoundsProbe(in ActiveSceneSubsystems scene, mut ProjectRuntimeConte
         }
         if(!BuildOpticalProbeScenario(data).has_value())
             return false;
-        const Array<Name, 6u> bufferNames(Name("tests/optical_bounds/source"), Name("tests/optical_bounds/inputs"), Name("tests/optical_bounds/output"), Name("tests/optical_bounds/readback"), Name("tests/optical_bounds/local_valid"), Name("tests/optical_bounds/local_invalid"));
-        const Array<u64, 6u> sizes(data.source.size() * size_of<u32>(), data.inputs.size() * size_of<u32>(), data.expected.size() * size_of<u32>(), data.expected.size() * size_of<u32>(), size_of<Array<u32, 8u>>(), size_of<Array<u32, 8u>>());
+        const Array<Name, 5u> bufferNames(Name("tests/optical_bounds/source"), Name("tests/optical_bounds/inputs"), Name("tests/optical_bounds/output"), Name("tests/optical_bounds/local_valid"), Name("tests/optical_bounds/local_invalid"));
+        const Array<u64, 5u> sizes(data.source.size() * size_of<u32>(), data.inputs.size() * size_of<u32>(), data.expected.size() * size_of<u32>(), size_of<Array<u32, 8u>>(), size_of<Array<u32, 8u>>());
         for(u32 i = 0u; i < data.buffers.size(); ++i){
-            CpuAccessMode access = CpuAccessMode::None;
-            if(i == 3u)
-                access = CpuAccessMode::Read;
             BufferDesc description;
-            description.setDebugName(bufferNames[i]).setByteSize(sizes[i]).setStructStride(size_of<u32>()).setCanHaveUAVs(i != 3u).setCpuAccess(access).enableAutomaticStateTracking(ResourceStates::CopyDest);
+            description.setDebugName(bufferNames[i]).setByteSize(sizes[i]).setStructStride(size_of<u32>()).setCanHaveUAVs(true).enableAutomaticStateTracking(ResourceStates::CopyDest);
             const auto buffer = graphics.createBuffer(description);
             if(!buffer.has_value())
                 return false;
             data.buffers[i] = buffer.value();
         }
-        const Array<u32, 5u> descriptorBuffers(0u, 1u, 2u, 4u, 5u);
+        const u32 expectedWords = cast<u32>(data.expected.size());
+        if(!data.readback.ensureStagingCapacity(device, expectedWords, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("tests/optical_bounds/readback")))
+            return false;
+        const Array<u32, 5u> descriptorBuffers(0u, 1u, 2u, 3u, 4u);
         for(u32 i = 0u; i < data.descriptors.size(); ++i){
             if(!heap.write(data.descriptors[i], DescriptorWriteItemStructuredBufferUav(0u, data.buffers[descriptorBuffers[i]].deref())))
                 return false;
@@ -499,14 +585,19 @@ b8 RunOpticalBoundsProbe(in ActiveSceneSubsystems scene, mut ProjectRuntimeConte
         OpticalProbeTask payload(data, graphics, pipelineCache);
         const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
             lambda[in payload](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareOpticalProbe(payload, graph); }, GpuPhysicalQueueId());
-        if(!token.has_value() || !device.waitForSubmissionToken(token.value())){
+        if(!token.has_value()){
+            data.readback.release();
             error("OpticalBoundsProbe: submission failed at scenario {}", ordinal);
             return false;
         }
+        data.readback.markGraphCopyScheduled(expectedWords);
+        data.readback.attachToken(token.value());
         Vector<u32> words;
-        words.resize(data.expected.size());
-        if(!device.readMappedBuffer(data.buffers[3u].deref(), words))
+        if(!data.readback.waitAndRead(device, words)){
+            data.readback.release();
             return false;
+        }
+        data.readback.release();
         for(usize word = 0u; word < data.expected.size(); ++word){
             if(words[word] != data.expected[word]){
                 error("OpticalBoundsProbe: scenario {} word {} expected {} observed {}", ordinal, word, data.expected[word], words[word]);

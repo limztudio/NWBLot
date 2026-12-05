@@ -201,13 +201,14 @@ void HeaderEmitter::emitInterfaceDecl(MString& out, const InterfaceDecl& decl)co
             out.append(decl.assetTypeName.data(), decl.assetTypeName.size());
             out.append("\")\r\n\r\n");
         }
+        const MStringView nameCpp = BuiltinTypeSemantics::NameCppName();
         out.append("protected:\r\n");
         out.append("    explicit ");
         out.append(decl.name.data(), decl.name.size());
         out.append("(const ");
-        out.append(CodegenSymbols::s_NameCppType.data(), CodegenSymbols::s_NameCppType.size());
+        out.append(nameCpp.data(), nameCpp.size());
         out.append("& assetType, const ");
-        out.append(CodegenSymbols::s_NameCppType.data(), CodegenSymbols::s_NameCppType.size());
+        out.append(nameCpp.data(), nameCpp.size());
         out.append("& virtualPath = ::s_NameNone)noexcept\r\n        : ");
         out.append(assetBaseCpp.data(), assetBaseCpp.size());
         out.append("(assetType, virtualPath)\r\n    {}\r\n");

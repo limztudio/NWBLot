@@ -116,6 +116,27 @@ public:
 
 [[nodiscard]] b8 RegisterAutoCollectedAssetVolumePreparers(AssetVolumePrepareContext& context);
 
+template<typename EntryT>
+[[nodiscard]] inline Span<const EntryT> TryCookEntrySpan(const CookEntryRegistry& registry, const Name& assetType)noexcept{
+    if(!registry.has(assetType))
+        return {};
+    const auto& entries = registry.entries<EntryT>(assetType);
+    return Span<const EntryT>(entries.data(), entries.size());
+}
+
+template<typename OutArenaT>
+inline void CollectCachedVirtualPaths(const ParsedAssetMetadata& parsedMetadata, Vector<Name, OutArenaT>& outPaths){
+    for(const NwbFileAssetCacheRecord& record : parsedMetadata.fileCacheRecords){
+        if(!record.loadedFromCache)
+            continue;
+        for(const Name& cachedPath : record.cachedVirtualPaths)
+            outPaths.push_back(cachedPath);
+    }
+}
+
+#define NWB_REGISTER_ASSET_VOLUME_PREPARE(prepareFn) \
+    static ::NWB::Core::Assets::AssetsVolumeCookDetail::AssetVolumePrepareAutoRegistrar NWB_ASSETS_UNIQUE_NAME(s_NwbAssetVolumePrepareRegistrar_)(&prepareFn);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

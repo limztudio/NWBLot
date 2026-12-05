@@ -6,7 +6,6 @@
 #include <impl/ecs_render/csg/format_private.adhd>
 #include <impl/ecs_render/csg/types.adhd>
 #include <impl/ecs_render/deferred/deferred_system.adhd>
-#include <impl/ecs_render/deferred/deferred_bindless_slots_builder.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/shadow/types.adhd>
 #include <impl/ecs_render/deferred/format_private.adhd>
@@ -27,22 +26,6 @@ const Format s_ShaderCsgRemovedIntervalDepthCoreFormat = Format::RGBA32_FLOAT;
 const Format s_ShaderCsgRemovedIntervalCapNormalCoreFormat = Format::RGBA16_FLOAT;
 const Format s_ShaderCsgRemovedIntervalDataCoreFormat = Format::RGBA32_UINT;
 const Format s_ShaderCsgRemovedIntervalCountCoreFormat = Format::RG32_UINT;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-const Format s_CsgCapNormalCoreFormat = Format::RGBA16_FLOAT;
-const Format s_CsgIntervalDepthCoreFormat = Format::RGBA32_FLOAT;
-const Format s_CsgIntervalIdCoreFormat = Format::R32_UINT;
-const Format s_CsgReceiverEventDataCoreFormat = Format::RGBA32_UINT;
-const Format s_CsgReceiverEventCountCoreFormat = Format::R32_UINT;
-const Format s_CsgReceiverSpanDataCoreFormat = Format::RGBA32_UINT;
-const Format s_CsgReceiverSpanCountCoreFormat = Format::RG32_UINT;
-const Format s_CsgRemovedIntervalDepthCoreFormat = Format::RGBA32_FLOAT;
-const Format s_CsgRemovedIntervalCapNormalCoreFormat = Format::RGBA16_FLOAT;
-const Format s_CsgRemovedIntervalDataCoreFormat = Format::RGBA32_UINT;
-const Format s_CsgRemovedIntervalCountCoreFormat = Format::RG32_UINT;
 const Name s_DeferredAlbedoTargetName = "engine/deferred/gbuffer_albedo";
 const Name s_DeferredNormalTargetName = "engine/deferred/gbuffer_normal";
 const Name s_DeferredWorldPositionTargetName = "engine/deferred/gbuffer_world_position";
@@ -145,13 +128,7 @@ void RendererDeferredSystem::resetDeferredFrameTargets(mut DeferredFrameTargets 
 
 void RendererDeferredSystem::resetLaggedLightingHistoryResources(mut DeferredFrameTargets targets){
     mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
-    if(heap.isInitialized()){
-        heap.free(targets.laggedLightingHistory.slotsBufferDescriptor);
-        heap.free(targets.laggedLightingHistory.shadowVisibilityDescriptor);
-        heap.free(targets.laggedLightingHistory.causticIrradianceDescriptor);
-        heap.free(targets.laggedLightingHistory.surfelIrradianceDescriptor);
-    }
-
+    targets.laggedLightingHistory.descriptors.releaseAll(heap);
     targets.laggedLightingHistory = DeferredLaggedLightingHistoryResources();
 }
 
@@ -170,17 +147,17 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
     const Format opaqueColorFormat = SelectDeferredOpaqueColorFormat(device);
     const Format compositeColorFormat = SelectDeferredCompositeColorFormat(device);
     const Format depthFormat = SelectGBufferDepthFormat(device);
-    const Format csgCapNormalFormat = SelectCsgFormat(s_CsgCapNormalCoreFormat, s_CsgPeelFormatSupport, device);
-    const Format csgIntervalDepthFormat = SelectCsgFormat(s_CsgIntervalDepthCoreFormat, s_CsgPeelFormatSupport, device);
-    const Format csgIntervalIdFormat = SelectCsgFormat(s_CsgIntervalIdCoreFormat, s_CsgPeelFormatSupport, device);
-    const Format csgReceiverEventDataFormat = SelectCsgFormat(s_CsgReceiverEventDataCoreFormat, s_CsgStorageFormatSupport, device);
-    const Format csgReceiverEventCountFormat = SelectCsgFormat(s_CsgReceiverEventCountCoreFormat, s_CsgStorageFormatSupport, device);
-    const Format csgReceiverSpanDataFormat = SelectCsgFormat(s_CsgReceiverSpanDataCoreFormat, s_CsgStorageFormatSupport, device);
-    const Format csgReceiverSpanCountFormat = SelectCsgFormat(s_CsgReceiverSpanCountCoreFormat, s_CsgStorageFormatSupport, device);
-    const Format csgRemovedIntervalDepthFormat = SelectCsgFormat(s_CsgRemovedIntervalDepthCoreFormat, s_CsgStorageFormatSupport, device);
-    const Format csgRemovedIntervalCapNormalFormat = SelectCsgFormat(s_CsgRemovedIntervalCapNormalCoreFormat, s_CsgStorageFormatSupport, device);
-    const Format csgRemovedIntervalDataFormat = SelectCsgFormat(s_CsgRemovedIntervalDataCoreFormat, s_CsgStorageFormatSupport, device);
-    const Format csgRemovedIntervalCountFormat = SelectCsgFormat(s_CsgRemovedIntervalCountCoreFormat, s_CsgStorageFormatSupport, device);
+    const Format csgCapNormalFormat = SelectCsgFormat(s_ShaderCsgCapNormalCoreFormat, s_CsgPeelFormatSupport, device);
+    const Format csgIntervalDepthFormat = SelectCsgFormat(s_ShaderCsgIntervalDepthCoreFormat, s_CsgPeelFormatSupport, device);
+    const Format csgIntervalIdFormat = SelectCsgFormat(s_ShaderCsgIntervalIdCoreFormat, s_CsgPeelFormatSupport, device);
+    const Format csgReceiverEventDataFormat = SelectCsgFormat(s_ShaderCsgReceiverEventDataCoreFormat, s_CsgStorageFormatSupport, device);
+    const Format csgReceiverEventCountFormat = SelectCsgFormat(s_ShaderCsgReceiverEventCountCoreFormat, s_CsgStorageFormatSupport, device);
+    const Format csgReceiverSpanDataFormat = SelectCsgFormat(s_ShaderCsgReceiverSpanDataCoreFormat, s_CsgStorageFormatSupport, device);
+    const Format csgReceiverSpanCountFormat = SelectCsgFormat(s_ShaderCsgReceiverSpanCountCoreFormat, s_CsgStorageFormatSupport, device);
+    const Format csgRemovedIntervalDepthFormat = SelectCsgFormat(s_ShaderCsgRemovedIntervalDepthCoreFormat, s_CsgStorageFormatSupport, device);
+    const Format csgRemovedIntervalCapNormalFormat = SelectCsgFormat(s_ShaderCsgRemovedIntervalCapNormalCoreFormat, s_CsgStorageFormatSupport, device);
+    const Format csgRemovedIntervalDataFormat = SelectCsgFormat(s_ShaderCsgRemovedIntervalDataCoreFormat, s_CsgStorageFormatSupport, device);
+    const Format csgRemovedIntervalCountFormat = SelectCsgFormat(s_ShaderCsgRemovedIntervalCountCoreFormat, s_CsgStorageFormatSupport, device);
     const b8 gbufferFormatsKnown =
         albedoFormat != Format::UNKNOWN
         && normalFormat != Format::UNKNOWN
@@ -214,11 +191,7 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
         return MakeUnexpected(Failure());
 
     this.m_deferredState.m_lightingPipeline.reset();
-    this.m_deferredState.m_compositeComputePipeline.reset();
-    this.m_deferredState.m_debugLineDepthPipeline.reset();
-    this.m_deferredState.m_debugLineOverlayPipeline.reset();
-    this.m_deferredState.m_debugLineOverlayColorOnlyPipeline.reset();
-    this.m_deferredState.m_presentPipeline.reset();
+    this.invalidateCompositePipelineCaches();
 
     DeferredFrameTargets createdTargets;
     createdTargets.width = width;
@@ -241,10 +214,10 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
     createdTargets.csgRemovedIntervalCapNormalFormat = csgRemovedIntervalCapNormalFormat;
     createdTargets.csgRemovedIntervalDataFormat = csgRemovedIntervalDataFormat;
     createdTargets.csgRemovedIntervalCountFormat = csgRemovedIntervalCountFormat;
-    createdTargets.csgPeelLayerCount = s_CsgPeelLayerCount;
-    createdTargets.csgReceiverEventLayerCount = s_CsgReceiverEventLayerCount;
-    createdTargets.csgReceiverSpanLayerCount = s_CsgReceiverSpanLayerCount;
-    createdTargets.csgRemovedIntervalLayerCount = s_CsgRemovedIntervalLayerCount;
+    createdTargets.csgPeelLayerCount = s_ShaderCsgPeelLayerCount;
+    createdTargets.csgReceiverEventLayerCount = s_ShaderCsgReceiverEventLayerCount;
+    createdTargets.csgReceiverSpanLayerCount = s_ShaderCsgReceiverSpanLayerCount;
+    createdTargets.csgRemovedIntervalLayerCount = s_ShaderCsgRemovedIntervalLayerCount;
 
     const Expected<TextureHandle> albedo = CreateDeferredTargetTexture(createdTargets.width, createdTargets.height, createdTargets.albedoFormat, false, true, true, s_ClearColor, s_DeferredAlbedoTargetName, "RendererSystem: failed to create deferred albedo target", this.m_graphics);
     if(!albedo.has_value())
@@ -275,11 +248,11 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
         return MakeUnexpected(Failure());
     createdTargets.depth = depth.value();
 
-    Array<FramebufferAttachment, s_MeshGbufferTargetCount> gbufferAttachments;
-    gbufferAttachments[s_MeshGbufferBaseColorLocation].setTexture(createdTargets.albedo.deref()).setSubresources(s_FramebufferSubresources);
-    gbufferAttachments[s_MeshGbufferNormalLocation].setTexture(createdTargets.normal.deref()).setSubresources(s_FramebufferSubresources);
-    gbufferAttachments[s_MeshGbufferWorldPositionLocation].setTexture(createdTargets.worldPosition.deref()).setSubresources(s_FramebufferSubresources);
-    gbufferAttachments[s_MeshGbufferSpecularRoughnessLocation].setTexture(createdTargets.specularRoughness.deref()).setSubresources(s_FramebufferSubresources);
+    Array<FramebufferAttachment, s_ShaderMeshGbufferTargetCount> gbufferAttachments;
+    gbufferAttachments[s_ShaderMeshGbufferBaseColorLocation].setTexture(createdTargets.albedo.deref()).setSubresources(s_FramebufferSubresources);
+    gbufferAttachments[s_ShaderMeshGbufferNormalLocation].setTexture(createdTargets.normal.deref()).setSubresources(s_FramebufferSubresources);
+    gbufferAttachments[s_ShaderMeshGbufferWorldPositionLocation].setTexture(createdTargets.worldPosition.deref()).setSubresources(s_FramebufferSubresources);
+    gbufferAttachments[s_ShaderMeshGbufferSpecularRoughnessLocation].setTexture(createdTargets.specularRoughness.deref()).setSubresources(s_FramebufferSubresources);
     FramebufferDesc framebufferDesc;
     for(in FramebufferAttachment attachment : gbufferAttachments)
         framebufferDesc.addColorAttachment(attachment);
@@ -321,23 +294,6 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
 
     return createdTargets;
 }
-
-static_assert(s_CsgCapNormalCoreFormat == s_ShaderCsgCapNormalCoreFormat);
-static_assert(s_CsgIntervalDepthCoreFormat == s_ShaderCsgIntervalDepthCoreFormat);
-static_assert(s_CsgIntervalIdCoreFormat == s_ShaderCsgIntervalIdCoreFormat);
-static_assert(s_CsgReceiverEventDataCoreFormat == s_ShaderCsgReceiverEventDataCoreFormat);
-static_assert(s_CsgReceiverEventCountCoreFormat == s_ShaderCsgReceiverEventCountCoreFormat);
-static_assert(s_CsgReceiverSpanDataCoreFormat == s_ShaderCsgReceiverSpanDataCoreFormat);
-static_assert(s_CsgReceiverSpanCountCoreFormat == s_ShaderCsgReceiverSpanCountCoreFormat);
-static_assert(s_CsgRemovedIntervalDepthCoreFormat == s_ShaderCsgRemovedIntervalDepthCoreFormat);
-static_assert(s_CsgRemovedIntervalCapNormalCoreFormat == s_ShaderCsgRemovedIntervalCapNormalCoreFormat);
-static_assert(s_CsgRemovedIntervalDataCoreFormat == s_ShaderCsgRemovedIntervalDataCoreFormat);
-static_assert(s_CsgRemovedIntervalCountCoreFormat == s_ShaderCsgRemovedIntervalCountCoreFormat);
-static_assert(s_MeshGbufferBaseColorLocation == s_ShaderMeshGbufferBaseColorLocation);
-static_assert(s_MeshGbufferNormalLocation == s_ShaderMeshGbufferNormalLocation);
-static_assert(s_MeshGbufferWorldPositionLocation == s_ShaderMeshGbufferWorldPositionLocation);
-static_assert(s_MeshGbufferSpecularRoughnessLocation == s_ShaderMeshGbufferSpecularRoughnessLocation);
-static_assert(s_MeshGbufferTargetCount == s_ShaderMeshGbufferTargetCount);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -390,7 +346,7 @@ b8 RendererDeferredSystem::createLaggedLightingHistoryResources(mut DeferredFram
     shadowHistoryDesc
         .setWidth(targets.width)
         .setHeight(targets.height)
-        .setArraySize(s_SceneShadowSlotCount)
+        .setArraySize(s_ShaderSceneShadowSlotCount)
         .setDimension(TextureDimension::Texture2DArray)
         .setFormat(targets.shadowVisibilityFormat)
         .setInitialState(ResourceStates::Common)
@@ -433,36 +389,16 @@ b8 RendererDeferredSystem::createLaggedLightingHistoryResources(mut DeferredFram
     }
     history.surfelIrradiance = surfelIrradianceResult.value();
 
-    const Expected<GpuDescriptorHandle> shadowVisibilityDescriptor = RegisterSampledTexture(heap, GpuDescriptorClass::SampledImage2DArray, history.shadowVisibility, targets.shadowVisibilityFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray);
-    if(!shadowVisibilityDescriptor.has_value()){
+    history.slots = targets.bindless.slots;
+    if(
+        !AssignDeferredDescriptorHandle(history.descriptors.registerTexture2DArray<f32x4>(heap, history.shadowVisibility, targets.shadowVisibilityFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), history.slots.shadowVisibility)
+        || !AssignDeferredDescriptorHandle(history.descriptors.registerTexture2D<f32x4>(heap, history.causticIrradiance, targets.causticIrradianceFormat, s_FramebufferSubresources, TextureDimension::Texture2D), history.slots.causticIrradiance)
+        || !AssignDeferredDescriptorHandle(history.descriptors.registerTexture2D<f32x4>(heap, history.surfelIrradiance, targets.surfelIrradianceFormat, s_FramebufferSubresources, TextureDimension::Texture2D), history.slots.surfelIrradiance)
+    ){
         error("RendererSystem: failed to register lagged lighting-history images in the descriptor heap");
         this.resetLaggedLightingHistoryResources(targets);
         return false;
     }
-    history.shadowVisibilityDescriptor = shadowVisibilityDescriptor.value();
-
-    const Expected<GpuDescriptorHandle> causticIrradianceDescriptor = RegisterSampledTexture(heap, GpuDescriptorClass::SampledImage, history.causticIrradiance, targets.causticIrradianceFormat, s_FramebufferSubresources, TextureDimension::Texture2D);
-    if(!causticIrradianceDescriptor.has_value()){
-        error("RendererSystem: failed to register lagged lighting-history images in the descriptor heap");
-        this.resetLaggedLightingHistoryResources(targets);
-        return false;
-    }
-    history.causticIrradianceDescriptor = causticIrradianceDescriptor.value();
-
-    const Expected<GpuDescriptorHandle> surfelIrradianceDescriptor = RegisterSampledTexture(heap, GpuDescriptorClass::SampledImage, history.surfelIrradiance, targets.surfelIrradianceFormat, s_FramebufferSubresources, TextureDimension::Texture2D);
-    if(!surfelIrradianceDescriptor.has_value()){
-        error("RendererSystem: failed to register lagged lighting-history images in the descriptor heap");
-        this.resetLaggedLightingHistoryResources(targets);
-        return false;
-    }
-    history.surfelIrradianceDescriptor = surfelIrradianceDescriptor.value();
-
-    history.slots = DeferredBindlessSlotsBuilder().buildHistory(
-        targets.bindless.slots,
-        history.shadowVisibilityDescriptor.slot(),
-        history.causticIrradianceDescriptor.slot(),
-        history.surfelIrradianceDescriptor.slot()
-    );
 
     BufferDesc slotsBufferDesc;
     slotsBufferDesc
@@ -480,14 +416,11 @@ b8 RendererDeferredSystem::createLaggedLightingHistoryResources(mut DeferredFram
     }
     history.slotsBuffer = slotsBufferResult.value();
 
-    const Expected<GpuDescriptorHandle> slotsBufferDescriptor = RegisterConstantBuffer(heap, history.slotsBuffer);
-    if(!slotsBufferDescriptor.has_value()){
+    if(!AssignDeferredDescriptorHandle(history.descriptors.registerConstant<DeferredBindlessResourceSlots>(heap, history.slotsBuffer), history.slotsBufferDescriptor)){
         error("RendererSystem: failed to register lagged lighting-history slot buffer in the descriptor heap");
         this.resetLaggedLightingHistoryResources(targets);
         return false;
     }
-
-    history.slotsBufferDescriptor = slotsBufferDescriptor.value();
     history.generation = AllocateWrappingIdentity<DeferredLaggedLightingHistoryResources>();
     return true;
 }

@@ -2,101 +2,99 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_mesh/payload_types.adhd>
+#include "meshlet_constants.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 PackMeshletConeCutoffUnorm8(in f32 value){
-    const VectorSingle vv(value);
-    const VectorSingle zero(0.0f);
-    const VectorSingle one(1.0f);
-    const VectorSingle clamped = VectorSelect(zero, VectorSelect(vv, one, VectorGreater(vv, one)), VectorGreater(vv, zero));
-    const VectorSingle scaled = clamped * s_MeshletUnorm8Max;
-    return cast<u32>(scaled.x);
+u32 NwbMeshPackConeCutoffUnorm8(in f32 value){
+    return cast<u32>(Saturate(value) * s_MeshletUnorm8Max);
 }
 
-f32 ConservativePackedMeshletConeCutoff(in VectorSingle axis, in f32 cutoff, in VectorSingle unpackedAxis){
-    VectorSingle normalizedAxis = unpackedAxis;
-    if(LengthSq(axis.xyz) > s_MeshletConeAxisLengthSquaredEpsilon)
-        normalizedAxis = Normalize(axis.xyz);
-    const VectorSingle negOne(-1.0f);
-    const VectorSingle zero(0.0f);
-    const VectorSingle one(1.0f);
-    const VectorSingle dVec = Vector3Dot(normalizedAxis, unpackedAxis);
-    const VectorSingle dotClamped = VectorSelect(negOne, VectorSelect(dVec, one, VectorGreater(dVec, one)), VectorGreater(dVec, negOne));
-    const VectorSingle cVec(cutoff);
-    const VectorSingle cutClamped = VectorSelect(zero, VectorSelect(cVec, one, VectorGreater(cVec, one)), VectorGreater(cVec, zero));
-    const f32 axisDot = dotClamped.x;
-    const f32 safeCutoff = cutClamped.x;
-    const VectorSingle anglePair(safeCutoff, axisDot, safeCutoff, axisDot);
-    const VectorSingle oneMinusSquare = one - anglePair * anglePair;
-    const VectorSingle clampedSquare = Max(oneMinusSquare, zero);
-    const VectorSingle sinPair = Sqrt(clampedSquare);
-    const VectorSingle productTerms = VectorSingle(safeCutoff, sinPair.x, safeCutoff, sinPair.x) * VectorSingle(axisDot, sinPair.y, axisDot, sinPair.y);
-    const VectorSingle difference = productTerms.xxxx - productTerms.yyyy;
-    return difference.x;
+f32 NwbMeshUnpackUnorm8(in u32 value, in u32 bitShift){
+    return cast<f32>((value >> bitShift) & s_MeshletPackedByteMask) * (1.0f / s_MeshletUnorm8Max);
 }
 
-u32 PackMeshletConeFromAxisAndCutoff(in u32 packedAxis, in f32 conservativeCutoff){
-    const u32 packedCutoff = PackMeshletConeCutoffUnorm8(conservativeCutoff);
-    if(packedCutoff == 0u)
-        return 0u;
-    return packedAxis | (packedCutoff << s_MeshletConeCutoffShift) | (s_MeshletConeFlagEnabled << s_MeshletConeFlagShift);
+VectorSingle FoldMeshletOctahedralAxis(in VectorSingle axis){
+    if(axis.z < 0.0f){
+        const VectorSingle zero(0.0f);
+        const VectorSingle one(1.0f);
+        const VectorSingle absYx = VectorSingle(Abs(axis.y), Abs(axis.x), 0.0f, 0.0f);
+        const VectorSingle signXY = Select(axis < zero, -one, one);
+        const VectorSingle folded = (one - absYx) * signXY;
+        return VectorSingle(folded.x, folded.y, axis.z, 0.0f);
+    }
+    return VectorSingle(axis.x, axis.y, axis.z, 0.0f);
 }
 
-u32 PackMeshletConeOct16(in VectorSingle axis){
-    const VectorSingle maskedAxis(axis, 0.0f);
+u32 NwbMeshPackConeOct16(in VectorSingle axis){
+    const VectorSingle maskedAxis = VectorSingle(axis.xyz, 0.0f);
     const VectorSingle magnitude = Abs(maskedAxis);
-    const VectorSingle magnitudeSum = (magnitude.xxxx + magnitude.yyyy) + magnitude.zzzz;
-    const f32 l1Length = magnitudeSum.x;
-    if(!IsFinite(magnitudeSum) || !(l1Length > s_MeshletConeAxisLengthEpsilon))
+    const f32 l1Length = magnitude.x + magnitude.y + magnitude.z;
+    if(!IsFinite(l1Length) || l1Length <= s_MeshletConeAxisLengthEpsilon)
         return s_MeshletConeAxisFallback;
 
-    const VectorSingle invL1 = VectorSingle(1.0f) / VectorSingle(l1Length);
-    const VectorSingle octAxis = FoldOctahedralAxis(maskedAxis * invL1);
-    const VectorSingle scaledOct = VectorSingle(octAxis.x, octAxis.y, octAxis.x, octAxis.y) * s_MeshletOctEncodeBias;
+    const VectorSingle octAxis = FoldMeshletOctahedralAxis(maskedAxis * (1.0f / l1Length));
+    const VectorSingle scaledOct = octAxis * s_MeshletOctEncodeBias;
     const VectorSingle clampedOct = Saturate(scaledOct + VectorSingle(s_MeshletOctEncodeBias));
-    const VectorSingle scaledUnorm = clampedOct * s_MeshletUnorm8Max;
-    const VectorSingle encoded = scaledUnorm + VectorSingle(s_MeshletUnorm8RoundingBias);
+    const VectorSingle encoded = clampedOct * s_MeshletUnorm8Max + VectorSingle(s_MeshletUnorm8RoundingBias);
     return (cast<u32>(encoded.x) << s_MeshletConeAxisXShift) | (cast<u32>(encoded.y) << s_MeshletConeAxisYShift);
 }
 
-VectorSingle UnpackMeshletConeOct16Axis(in u32 conePacked){
-    const f32 invUnorm8Max = 1.0f / s_MeshletUnorm8Max;
-    const f32 rawX = cast<f32>((conePacked >> s_MeshletConeAxisXShift) & s_MeshletPackedByteMask);
-    const f32 rawY = cast<f32>((conePacked >> s_MeshletConeAxisYShift) & s_MeshletPackedByteMask);
-    const VectorSingle packed = VectorSingle(rawX, rawY, 0.0f, 0.0f) * invUnorm8Max;
-    const VectorSingle scaledOct = packed * s_MeshletOctDecodeScale;
-    const VectorSingle octXY = VectorSingle(scaledOct.x, scaledOct.y, 0.0f, 0.0f) - VectorSingle(s_MeshletOctDecodeBias, s_MeshletOctDecodeBias, 0.0f, 0.0f);
-    const VectorSingle repeatedXY(octXY.x, octXY.y, octXY.x, octXY.y);
-    const VectorSingle magnitude = VectorSelect(repeatedXY, -repeatedXY, VectorLess(repeatedXY, VectorSingle(0.0f)));
-    const VectorSingle sum = magnitude.xxxx + magnitude.yyyy;
-    const VectorSingle octZ = VectorSingle(1.0f) - sum;
-    const VectorSingle folded = FoldOctahedralAxis(VectorSingle(octXY.x, octXY.y, octZ.x, 0.0f));
-    const f32 lengthSquared = LengthSq(folded.xyz);
-    if(IsFinite(VectorSingle(lengthSquared)) && lengthSquared > s_MeshletConeAxisLengthSquaredEpsilon){
+VectorSingle NwbMeshUnpackConeOct16Axis(in u32 conePacked){
+    const VectorSingle packed = VectorSingle(
+        NwbMeshUnpackUnorm8(conePacked, s_MeshletConeAxisXShift),
+        NwbMeshUnpackUnorm8(conePacked, s_MeshletConeAxisYShift),
+        0.0f,
+        0.0f
+    );
+    const VectorSingle octXY = packed * s_MeshletOctDecodeScale - VectorSingle(s_MeshletOctDecodeBias);
+    const VectorSingle absOctXY = Abs(octXY);
+    const f32 octZ = 1.0f - (absOctXY.x + absOctXY.y);
+    const VectorSingle folded = FoldMeshletOctahedralAxis(VectorSingle(octXY.x, octXY.y, octZ, 0.0f));
+    const f32 lengthSquared = Dot(folded.xyz, folded.xyz);
+    if(IsFinite(lengthSquared) && lengthSquared > s_MeshletConeAxisLengthSquaredEpsilon){
         const VectorSingle normalized = folded * Rsqrt(VectorSingle(lengthSquared));
         if(IsFinite(normalized.xyz))
-            return VectorSingle(normalized, 0.0f);
+            return VectorSingle(normalized.xyz, 0.0f);
     }
     return VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
 }
 
-u32 PackMeshletCone(in VectorSingle axis, in f32 cutoff){
+f32 NwbMeshConservativePackedConeCutoff(in VectorSingle axis, in f32 cutoff, in u32 packedAxis){
+    const VectorSingle unpackedAxis = NwbMeshUnpackConeOct16Axis(packedAxis);
+    VectorSingle normalizedAxis = unpackedAxis;
+    const f32 lengthSquared = Dot(axis.xyz, axis.xyz);
+    if(IsFinite(lengthSquared) && lengthSquared > s_MeshletConeAxisLengthSquaredEpsilon)
+        normalizedAxis = VectorSingle((axis * Rsqrt(VectorSingle(lengthSquared))).xyz, 0.0f);
+    const f32 axisDot = Clamp(Dot(normalizedAxis.xyz, unpackedAxis.xyz), -1.0f, 1.0f);
+    const f32 safeCutoff = Saturate(cutoff);
+    const VectorSingle anglePair = VectorSingle(safeCutoff, axisDot, 0.0f, 0.0f);
+    const VectorSingle sinPair = Sqrt(Max(VectorSingle(1.0f) - anglePair * anglePair, VectorSingle(0.0f)));
+    return safeCutoff * axisDot - sinPair.x * sinPair.y;
+}
+
+u32 NwbMeshPackCone(in VectorSingle axis, in f32 cutoff){
     if(cutoff <= 0.0f)
         return 0u;
 
-    const u32 packedAxis = PackMeshletConeOct16(axis);
-    return PackMeshletConeFromAxisAndCutoff(
-        packedAxis,
-        ConservativePackedMeshletConeCutoff(axis, cutoff, UnpackMeshletConeOct16Axis(packedAxis))
-    );
+    const u32 packedAxis = NwbMeshPackConeOct16(axis);
+    const u32 packedCutoff = NwbMeshPackConeCutoffUnorm8(NwbMeshConservativePackedConeCutoff(axis, cutoff, packedAxis));
+    if(packedCutoff == 0u)
+        return 0u;
+
+    return packedAxis | (packedCutoff << s_MeshletConeCutoffShift) | (s_MeshletConeFlagEnabled << s_MeshletConeFlagShift);
 }
 
-u32 PackMeshletCone(in VectorSingle axis, in VectorSingle cutoff){
-    return PackMeshletCone(axis, cutoff.x);
+VectorSingle NwbMeshUnpackConeAxis(in u32 conePacked){
+    return NwbMeshUnpackConeOct16Axis(conePacked);
+}
+
+f32 NwbMeshUnpackConeCutoff(in u32 conePacked){
+    if(((conePacked >> s_MeshletConeFlagShift) & s_MeshletConeFlagEnabled) != 0u)
+        return NwbMeshUnpackUnorm8(conePacked, s_MeshletConeCutoffShift);
+    return -1.0f;
 }
 
 

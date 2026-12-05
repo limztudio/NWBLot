@@ -2,6 +2,18 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#ifndef NWB_MESH_SHADER_EMULATION_COMPUTE
+#define NWB_MESH_SHADER_EMULATION_COMPUTE 0
+#endif
+
+#ifndef NWB_MESH_EMULATION_INDEXED_OUTPUT
+#define NWB_MESH_EMULATION_INDEXED_OUTPUT 0
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 const u32 s_ShaderMeshDispatchFlagScissorCull = 1u << 0u;
 const u32 s_ShaderMeshDispatchFlagMeshletFrustumCull = 1u << 1u;
 const u32 s_ShaderMeshDispatchFlagMeshletConeCull = 1u << 2u;
@@ -71,6 +83,47 @@ const u32 s_ShaderMeshEmulationVertexTangentByteOffset = 24u;
 const u32 s_ShaderMeshEmulationVertexUv0ByteOffset = 32u;
 const u32 s_ShaderMeshEmulationVertexColorByteOffset = 40u;
 const u32 s_ShaderMeshEmulationVertexWorldPositionByteOffset = 48u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(16)]
+class NwbMeshDrawPushConstants{
+    public u32x4 dispatch = u32x4(0u, 0u, 0u, 0u);
+    public f32x4 viewportRect = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 scissorRect = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    public u32x4 frameHeapSlots = u32x4(0u, 0u, 0u, 0u);
+}
+
+[align(16)]
+class NwbMeshInstanceData{
+    public f32x4 rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x3u translation = f32x3u(0.0f, 0.0f, 0.0f);
+    public u32 materialMutableByteOffset = 0u;
+    public f32x3u scale = f32x3u(1.0f, 1.0f, 1.0f);
+    public u32 entityId = 0xffffffffu;
+    public Array<u32, s_ShaderMeshInstanceGeometrySlotCount> geometryHeapSlots;
+}
+
+[align(16)]
+class NwbMeshGeneratedVertex{
+    public f32x4 position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+    public u32x2u normal = u32x2u(0u, 0u);
+    public u32x2u tangent = u32x2u(0u, 0u);
+#else
+    public f16x4u normal;
+    public f16x4u tangent;
+#endif
+    public f32x2u uv0 = f32x2u(0.0f, 0.0f);
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+    public u32x2u color = u32x2u(0u, 0u);
+#else
+    public f16x4u color;
+#endif
+    public f32x4 worldPosition = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

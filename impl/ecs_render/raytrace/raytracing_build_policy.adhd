@@ -123,7 +123,7 @@ class RayTracingBuildPolicy{
     }
 
     public b8 validateSceneSwBvhNodeCount(in usize requiredNodeCount)const{
-        if(requiredNodeCount > cast<usize>(BvhNodeIndex::ChildIndexMask) + 1u){
+        if(requiredNodeCount > cast<usize>(s_BvhChildIndexMask) + 1u){
             error(
                 "RendererSystem: software scene BVH requires {} nodes, exceeding the tagged child-index limit"
                 , cast<u64>(requiredNodeCount)

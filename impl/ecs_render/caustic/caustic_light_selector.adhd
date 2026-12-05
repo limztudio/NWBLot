@@ -10,18 +10,18 @@
 
 
 class CausticLightSelector{
-    private b8 eligible(in SceneLightGpuData light)const{
+    private b8 eligible(in NwbSceneLight light)const{
         return light.params.y < s_LightTypeDirectionalMax || light.params.y > s_LightTypePointMax;
     }
 
-    private b8 enabled(in SceneLightGpuData light)const{
+    private b8 enabled(in NwbSceneLight light)const{
         return light.params.w >= s_CausticSlotEnabledThreshold;
     }
 
     public u32 assignSlots(
         in Span<f32> causticImportance,
         in u32 refractiveInstanceCount,
-        mut Span<SceneLightGpuData> lights
+        mut Span<NwbSceneLight> lights
     )const{
         const u32 lightCount = cast<u32>(lights.size());
         if(refractiveInstanceCount == 0u || lightCount == 0u || causticImportance.size() < cast<usize>(lightCount))
@@ -32,7 +32,7 @@ class CausticLightSelector{
             f32 bestImportance = -1.0f;
             u32 bestIndex = lightCount;
             for(u32 i = 0u; i < lightCount && i < cast<u32>(causticImportance.size()); ++i){
-                const SceneLightGpuData light = lights[cast<usize>(i)];
+                const NwbSceneLight light = lights[cast<usize>(i)];
                 if(light.params.w >= 0.0f)
                     continue;
                 if(!this.enabled(light))
@@ -55,7 +55,7 @@ class CausticLightSelector{
     }
 };
 
-u32 ResolveCausticLights(in Span<f32> causticImportance, in u32 refractiveInstanceCount, mut Span<SceneLightGpuData> lights){
+u32 ResolveCausticLights(in Span<f32> causticImportance, in u32 refractiveInstanceCount, mut Span<NwbSceneLight> lights){
     return CausticLightSelector().assignSlots(causticImportance, refractiveInstanceCount, lights);
 }
 

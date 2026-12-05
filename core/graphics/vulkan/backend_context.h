@@ -98,29 +98,21 @@ private:
 
 
 private:
-    static constexpr Array<StringView, 1> s_EnabledInstanceExts = {{ VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME }};
 #if !defined(NWB_FINAL)
     static constexpr Array<StringView, 1> s_DebugRequiredInstanceExts = {{ VK_EXT_DEBUG_UTILS_EXTENSION_NAME }};
 #endif
-    static constexpr Array<ExtEntry, 2> s_EnabledDeviceExts = {{
-        { VK_KHR_MAINTENANCE1_EXTENSION_NAME, DeviceExtensionFeature::None },
+    static constexpr Array<ExtEntry, 1> s_EnabledDeviceExts = {{
         { VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME, DeviceExtensionFeature::DescriptorBuffer },
     }};
-    static constexpr Array<ExtEntry, 15> s_OptionalDeviceExts = {{
-        { VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME, DeviceExtensionFeature::None },
+    static constexpr Array<ExtEntry, 9> s_OptionalDeviceExts = {{
         { VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME, DeviceExtensionFeature::None },
         { VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME, DeviceExtensionFeature::None },
         { VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME, DeviceExtensionFeature::FragmentShadingRate },
-        { VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME, DeviceExtensionFeature::None },
-        { VK_KHR_MAINTENANCE_4_EXTENSION_NAME, DeviceExtensionFeature::None },
-        { VK_EXT_SAMPLER_FILTER_MINMAX_EXTENSION_NAME, DeviceExtensionFeature::None },
         { VK_KHR_SWAPCHAIN_MUTABLE_FORMAT_EXTENSION_NAME, DeviceExtensionFeature::None },
         { VK_EXT_HDR_METADATA_EXTENSION_NAME, DeviceExtensionFeature::None },
-        { VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME, DeviceExtensionFeature::None },
         { VK_EXT_MESH_SHADER_EXTENSION_NAME, DeviceExtensionFeature::MeshShader },
         { VK_NV_COOPERATIVE_VECTOR_EXTENSION_NAME, DeviceExtensionFeature::None },
         { VK_EXT_DEVICE_FAULT_EXTENSION_NAME, DeviceExtensionFeature::DeviceFault },
-        { VK_EXT_TEXTURE_COMPRESSION_ASTC_HDR_EXTENSION_NAME, DeviceExtensionFeature::TextureCompressionAstcHdr },
         { VK_AMD_BUFFER_MARKER_EXTENSION_NAME, DeviceExtensionFeature::None },
     }};
 
@@ -190,8 +182,7 @@ private:
     void logVulkanDebugDeviceConfiguration(
         Alloc::ScratchArena& scratchArena,
         const VkPhysicalDeviceProperties& physicalDeviceProperties,
-        b8 maintenance4Enabled,
-        const VkPhysicalDeviceMaintenance4Features& maintenance4Features,
+        b8 maintenance4Supported,
         b8 createComputeQueue,
         b8 createCrossFamilySecondaryComputeQueue,
         i32 secondaryComputeQueueFamily,
@@ -324,8 +315,6 @@ private:
     b8 m_textureCompressionBcFeatureEnabled = false;
     b8 m_textureCompressionAstcLdrFeatureEnabled = false;
     b8 m_textureCompressionAstcHdrFeatureEnabled = false;
-    b8 m_dynamicRenderingSupported = false;
-    b8 m_synchronization2Supported = false;
     b8 m_independentBlendFeatureEnabled = false;
     b8 m_fullDrawIndexUint32FeatureEnabled = false;
     b8 m_multiDrawIndirectFeatureEnabled = false;

@@ -1,0 +1,159 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "cook_fixture.adhd"
+#include <impl/assets_shader/shader_hot_reloader.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[cpp_header("<tests/integration/assets_graphics/shader_hot_reload_test_bridge.h>"), cpp_name("::NWB::Tests::AssetsGraphics::EmptyFallbackBinarySource")]
+extern class EmptyFallbackBinarySource : IAssetBinarySource{
+    EmptyFallbackBinarySource();
+};
+
+[cpp_header("<tests/integration/assets_graphics/shader_hot_reload_test_bridge.h>"), cpp_name("::NWB::Tests::AssetsGraphics::ContainsByteSubsequence")]
+extern b8 ContainsByteSubsequence(in Span<u8> haystack, in StringView needle);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_HotReloadHelperInitial = "f32 NwbHotReloadScale(){\n    return 1.0f;\n}\n";
+const StringView s_HotReloadHelperModified = "f32 NwbHotReloadScale(){\n    return 2.25f + 0.5f;\n}\n";
+const StringView s_HotReloadComputeValid = "#include \"hot_reload_helper.adhd\"\n\n[shader(\"compute\"), numthreads(1, 1, 1), shader_name(\"project/shaders/hot_reload_probe_cs\")]\nvoid main([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n    const f32 scaled = NwbHotReloadScale() * cast<f32>(tid.x + 1u);\n    if(scaled < 0.0f)\n        return;\n}\n";
+const StringView s_HotReloadComputeSyntaxError = "#include \"hot_reload_helper.adhd\"\n\nSYNTAX_ERROR_HOT_RELOAD_TOKEN(!@#);\n";
+const StringView s_HotReloadComputeFixed = "#include \"hot_reload_helper.adhd\"\n\n[shader(\"compute\"), numthreads(1, 1, 1), shader_name(\"project/shaders/hot_reload_probe_cs\")]\nvoid main([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n    const f32 scaledValue = NwbHotReloadScale() * cast<f32>(tid.x + 2u) + 1.125f;\n    if(scaledValue < 0.0f)\n        return;\n}\n";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAssetsGraphics_ShaderHotReloaderEndToEnd(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    TestArena testArena = TestArena();
+    const Expected<CookCase> cookCaseResult = PrepareCookCase(testArena, "shader_hot_reloader_end_to_end");
+    ASSERT_TRUE(cookCaseResult.has_value());
+    const CookCase cookCase = cookCaseResult.value();
+
+    const GraphicsTestPath assetRoot = JoinGraphicsPath(cookCase.root, s_AssetsDirectory);
+    const GraphicsTestPath includeDir = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "includes");
+    const GraphicsTestPath helperPath = JoinGraphicsPath(includeDir, "hot_reload_helper.adhd");
+    const GraphicsTestPath computePath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "hot_reload_probe_cs.adhd");
+    const GraphicsTestPath workDir = JoinGraphicsPath(cookCase.root, s_CacheDirectory);
+
+    ASSERT_TRUE(WriteGraphicsFixtureText(helperPath, s_HotReloadHelperInitial));
+    ASSERT_TRUE(WriteGraphicsFixtureText(computePath, s_HotReloadComputeValid));
+
+    Vector<Path> includeDirs;
+    includeDirs.push_back(Path(includeDir));
+    includeDirs.push_back(Path(cookCase.root));
+    Vector<Path> shaderFiles;
+    shaderFiles.push_back(Path(computePath));
+
+    ShaderHotReloader reloader;
+    ASSERT_TRUE(reloader.init(Path(cookCase.root), Path(workDir), Span<Path>(includeDirs), Span<StringView>(), Span<Path>(shaderFiles)));
+    EXPECT_TRUE(reloader.initialized());
+    EXPECT_EQ(reloader.watchedSourceCount(), 1u);
+
+    EmptyFallbackBinarySource fallback;
+    OverrideAssetBinarySource overrides(testArena.arena, fallback);
+    Vector<Name> reloadedIds;
+
+    // 1. No changes initially.
+    EXPECT_EQ(reloader.poll(overrides, reloadedIds), 0u);
+    EXPECT_TRUE(reloadedIds.empty());
+    EXPECT_EQ(overrides.overrideCount(), 0u);
+    EXPECT_EQ(logger.errorCount(), 0u);
+
+    const Name expectedShaderName("project/shaders/hot_reload_probe_cs");
+    const Expected<Name> virtualPathResult = BuildVirtualPathName(expectedShaderName, s_DefaultVariant, Name("cs"));
+    ASSERT_TRUE(virtualPathResult.has_value());
+    const Name virtualPath = virtualPathResult.value();
+
+    TestValueSlot<AssetByteBuffer> readSlot;
+    mut AssetByteBuffer assetBinary = readSlot.constructIn(testArena);
+
+    // 2. Edit included helper (different content and byte length): triggers 1 reload with -g2 NonSemantic.Shader.DebugInfo.
+    ASSERT_TRUE(WriteGraphicsFixtureText(helperPath, s_HotReloadHelperModified));
+    EXPECT_EQ(reloader.poll(overrides, reloadedIds), 1u);
+    ASSERT_EQ(reloadedIds.size(), 1u);
+    EXPECT_EQ(reloadedIds[0u], expectedShaderName);
+    EXPECT_TRUE(overrides.hasOverride(virtualPath));
+    EXPECT_EQ(overrides.overrideCount(), 1u);
+    ASSERT_TRUE(overrides.readAssetBinary(virtualPath, assetBinary));
+
+    const Expected<AssetPayloadView, AssetPayloadDecodeFailure> decodedFirst = DecodeAssetPayload(Span<u8>(assetBinary));
+    ASSERT_TRUE(decodedFirst.has_value());
+    EXPECT_EQ(decodedFirst.value().entryPoint, StringView(s_ShaderEntryMain));
+    const Expected<StringView, SpirvLookupError> entryFirst = ResolveSpirvEntryPointName(
+        BinaryViewFromBytes(decodedFirst.value().bytecode),
+        StringView(s_ShaderEntryMain),
+        ShaderStageMask::Compute
+    );
+    ASSERT_TRUE(entryFirst.has_value());
+    EXPECT_EQ(entryFirst.value(), StringView(s_ShaderEntryMain));
+    EXPECT_TRUE(ContainsByteSubsequence(decodedFirst.value().bytecode, "NonSemantic.Shader.DebugInfo"));
+
+    Vector<u8> validBytesV1;
+    validBytesV1.reserve(assetBinary.size());
+    for(in u8 b : assetBinary)
+        validBytesV1.push_back(b);
+    EXPECT_EQ(logger.errorCount(), 0u);
+
+    // 3. Syntax error: poll returns 0, prior valid override bytes preserved, and immediate re-poll does not spin.
+    ASSERT_TRUE(WriteGraphicsFixtureText(computePath, s_HotReloadComputeSyntaxError));
+    EXPECT_EQ(reloader.poll(overrides, reloadedIds), 0u);
+    EXPECT_TRUE(reloadedIds.empty());
+    EXPECT_GE(logger.errorCount(), 1u);
+    const usize errorsAfterSyntaxError = logger.errorCount();
+
+    EXPECT_TRUE(overrides.hasOverride(virtualPath));
+    ASSERT_TRUE(overrides.readAssetBinary(virtualPath, assetBinary));
+    ASSERT_EQ(assetBinary.size(), validBytesV1.size());
+    for(usize i = 0u; i < validBytesV1.size(); ++i)
+        EXPECT_EQ(assetBinary[i], validBytesV1[i]);
+
+    EXPECT_EQ(reloader.poll(overrides, reloadedIds), 0u);
+    EXPECT_TRUE(reloadedIds.empty());
+    EXPECT_EQ(logger.errorCount(), errorsAfterSyntaxError);
+
+    // 4. Fix shader with updated valid code: poll returns 1 reload and produces distinct valid SPIR-V.
+    ASSERT_TRUE(WriteGraphicsFixtureText(computePath, s_HotReloadComputeFixed));
+    EXPECT_EQ(reloader.poll(overrides, reloadedIds), 1u);
+    ASSERT_EQ(reloadedIds.size(), 1u);
+    EXPECT_EQ(reloadedIds[0u], expectedShaderName);
+    EXPECT_EQ(logger.errorCount(), errorsAfterSyntaxError);
+
+    ASSERT_TRUE(overrides.readAssetBinary(virtualPath, assetBinary));
+    const Expected<AssetPayloadView, AssetPayloadDecodeFailure> decodedSecond = DecodeAssetPayload(Span<u8>(assetBinary));
+    ASSERT_TRUE(decodedSecond.has_value());
+    const Expected<StringView, SpirvLookupError> entrySecond = ResolveSpirvEntryPointName(
+        BinaryViewFromBytes(decodedSecond.value().bytecode),
+        StringView(s_ShaderEntryMain),
+        ShaderStageMask::Compute
+    );
+    ASSERT_TRUE(entrySecond.has_value());
+    EXPECT_TRUE(ContainsByteSubsequence(decodedSecond.value().bytecode, "NonSemantic.Shader.DebugInfo"));
+
+    b8 bytesDiffer = assetBinary.size() != validBytesV1.size();
+    if(!bytesDiffer){
+        for(usize i = 0u; i < validBytesV1.size(); ++i){
+            if(assetBinary[i] != validBytesV1[i]){
+                bytesDiffer = true;
+                break;
+            }
+        }
+    }
+    EXPECT_TRUE(bytesDiffer);
+
+    EXPECT_TRUE(GraphicsRemoveAllIfExists(cookCase.root).has_value());
+}
+
+NWB_ADHD_GTEST(AssetsGraphics, ShaderHotReloaderEndToEnd, VerifyAssetsGraphics_ShaderHotReloaderEndToEnd)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1,5 +1,5 @@
 nwb_declare_static_library(nwb_os)
-target_sources(nwb_os PRIVATE
+nwb_target_sources(nwb_os PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/*.c"
     "${CMAKE_CURRENT_LIST_DIR}/*.cc"
     "${CMAKE_CURRENT_LIST_DIR}/*.cxx"
@@ -21,7 +21,7 @@ target_sources(nwb_os PRIVATE
 )
 target_link_libraries(nwb_os PUBLIC nwb_alloc PRIVATE nwb_common)
 if(WIN32)
-    target_sources(nwb_os PRIVATE
+    nwb_target_sources(nwb_os PRIVATE
         "${CMAKE_CURRENT_LIST_DIR}/win32/*.c"
         "${CMAKE_CURRENT_LIST_DIR}/win32/*.cc"
         "${CMAKE_CURRENT_LIST_DIR}/win32/*.cxx"
@@ -36,7 +36,7 @@ if(WIN32)
     )
     target_link_libraries(nwb_os PRIVATE user32 imm32 oleaut32)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_sources(nwb_os PRIVATE
+    nwb_target_sources(nwb_os PRIVATE
         "${CMAKE_CURRENT_LIST_DIR}/linux/*.c"
         "${CMAKE_CURRENT_LIST_DIR}/linux/*.cc"
         "${CMAKE_CURRENT_LIST_DIR}/linux/*.cxx"

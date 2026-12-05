@@ -4,6 +4,7 @@
 
 #include "task_graph.h"
 #include "compiler.h"
+#include "compiler_internal.h"
 
 #include <core/graphics/backend_selection/backend.h>
 #include <core/graphics/rhi/command.h>
@@ -277,6 +278,107 @@ b8 GpuTaskGraph::seedTaskRetainedResourceStates(const GpuCompiledGraph& compiled
         }
     }
     return true;
+}
+
+b8 GpuTaskGraph::reconcileTaskExitResourceStates(
+    const GpuCompiledGraph& compiledGraph,
+    const GpuCompiledGraph::ReadView& planAccess,
+    const GpuPacketRecordingAccess& recordingAccess,
+    const GpuTaskId& taskID,
+    const Span<const GpuCompiledBarrier> epilogueBarriers,
+    CommandList& commandList
+)const{
+    if(!recordingAccess.validForTask(*this, compiledGraph, planAccess, taskID) || !validTask(taskID))
+        return false;
+    if(!commandList.hasCommandBuffer() || commandList.commandRecordingFailed())
+        return false;
+
+    const GpuTaskNode& task = m_tasks[taskID.index];
+    FOUNDATION_ASSERT(task.resourceUseOffset <= m_resourceUses.size() && task.resourceUseCount <= m_resourceUses.size() - task.resourceUseOffset);
+    const GpuTaskResourceUse* const resourceUses = task.resourceUseCount != 0u ? m_resourceUses.data() + task.resourceUseOffset : nullptr;
+
+    for(usize useIndex = 0u; useIndex < task.resourceUseCount; ++useIndex){
+        const GpuTaskResourceUse& use = resourceUses[useIndex];
+        if(!validResource(use.resource))
+            return false;
+        if(use.requiredState == ResourceStates::Unknown)
+            continue;
+
+        const GpuGraphResourceNode& resource = m_resources[use.resource.index];
+        if(resource.type == GpuGraphResourceType::HazardDomain)
+            continue;
+
+        b8 overriddenLater = false;
+        for(usize nextIndex = useIndex + 1u; nextIndex < task.resourceUseCount; ++nextIndex){
+            const GpuTaskResourceUse& nextUse = resourceUses[nextIndex];
+            if(nextUse.resource == use.resource && GpuTaskGraphCompilerDetail::RangeContainsForType(resource.type, nextUse.range, use.range)){
+                overriddenLater = true;
+                break;
+            }
+        }
+        if(overriddenLater)
+            continue;
+
+        b8 coveredByExportBarrier = false;
+        for(const GpuCompiledBarrier& barrier : epilogueBarriers){
+            if(barrier.resource != use.resource)
+                continue;
+            const b8 isExportType = barrier.type == GpuCompiledBarrierType::TextureStateExport
+                || barrier.type == GpuCompiledBarrierType::BufferStateExport
+                || barrier.type == GpuCompiledBarrierType::AccelStructStateExport;
+            if(isExportType && GpuTaskGraphCompilerDetail::RangeContainsForType(resource.type, barrier.range, use.range)){
+                coveredByExportBarrier = true;
+                break;
+            }
+        }
+        if(coveredByExportBarrier)
+            continue;
+
+        switch(resource.type){
+        case GpuGraphResourceType::Buffer:{
+            Buffer* const buffer = resource.buffer.get();
+            if(!buffer || commandList.getPermanentBufferState(buffer) != ResourceStates::Unknown)
+                continue;
+            if(commandList.getBufferState(buffer, use.range.bufferRange) != use.requiredState)
+                commandList.setBufferState(buffer, use.requiredState, false, use.range.bufferRange);
+            break;
+        }
+        case GpuGraphResourceType::Texture:{
+            Texture* const texture = resource.texture.get();
+            if(!texture || commandList.getPermanentTextureState(texture) != ResourceStates::Unknown)
+                continue;
+            const TextureSubresourceSet resolved = use.range.textureSubresources.resolve(texture->getCreationDescription(), TextureSubresourceMipResolve::Range);
+            if(resolved.numMipLevels == 0u || resolved.numArraySlices == 0u)
+                continue;
+            b8 anyDiverged = false;
+            const ArraySlice arrayEnd = resolved.baseArraySlice + resolved.numArraySlices;
+            const MipLevel mipEnd = resolved.baseMipLevel + resolved.numMipLevels;
+            for(ArraySlice arraySlice = resolved.baseArraySlice; arraySlice < arrayEnd && !anyDiverged; ++arraySlice){
+                for(MipLevel mipLevel = resolved.baseMipLevel; mipLevel < mipEnd; ++mipLevel){
+                    if(commandList.getTextureSubresourceState(texture, arraySlice, mipLevel) != use.requiredState){
+                        anyDiverged = true;
+                        break;
+                    }
+                }
+            }
+            if(anyDiverged)
+                commandList.setTextureState(texture, resolved, use.requiredState, false);
+            break;
+        }
+        case GpuGraphResourceType::AccelStruct:{
+            RayTracingAccelStruct* const accelStruct = resource.accelStruct.get();
+            Buffer* const backingBuffer = accelStruct ? accelStruct->getBackingBuffer() : nullptr;
+            if(!backingBuffer || commandList.getPermanentBufferState(backingBuffer) != ResourceStates::Unknown)
+                continue;
+            if(commandList.getBufferState(backingBuffer) != use.requiredState)
+                commandList.setAccelStructState(accelStruct, use.requiredState, false);
+            break;
+        }
+        default:
+            break;
+        }
+    }
+    return !commandList.commandRecordingFailed();
 }
 
 

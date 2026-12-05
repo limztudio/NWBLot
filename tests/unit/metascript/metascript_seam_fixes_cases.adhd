@@ -1,0 +1,455 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/gtest_macros.adhd>
+#include <tests/unit/metascript/suite.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// Runtime CPU/GPU Seam Test Kernels & Helpers (compiled into nwb_metascript_tests)
+
+
+f16 SeamComputeHalfMix(in f16 a, in f16 b){
+    const f16 c = a * 2.0h + b;
+    return Clamp(c, 0.0h, 100.0h);
+}
+
+u32 SeamDirectCoordMix(){
+    return GpuIndex() * 100u + GpuLocalIndex() * 10u + GpuGroupIndex();
+}
+
+u32 SeamNestedCoordMix(){
+    return SeamDirectCoordMix() + GpuGroupId() * 1000u;
+}
+
+[gpu_kernel(8)]
+void SeamTransitiveCoordKernel(mut GpuSpan<u32> outVals){
+    outVals[GpuIndex()] = SeamNestedCoordMix();
+}
+
+class SeamArrayHandlesGpu{
+    public Array<GpuSpan<f32>, 2> spans;
+    public GpuSampler smp;
+    public f32 scale = 1.0f;
+}
+
+class SeamArrayHandlesCpu{
+    public Array<Span<f32>, 2> spans;
+    public GpuCpuSampler smp;
+    public f32 scale = 1.0f;
+}
+
+[gpu_kernel(4)]
+void SeamArrayHandlesKernel(in SeamArrayHandlesGpu bundle, in GpuTexture2D<f32x4> tex, mut GpuSpan<f32> outVals){
+    const u32 idx = GpuIndex();
+    const f32x4 t = tex.sample(bundle.smp, f32x2u(0.75f, 0.25f));
+    outVals[idx] = (bundle.spans[0u][idx] + bundle.spans[1u][idx]) * bundle.scale + t.x;
+}
+
+[gpu_kernel(4)]
+void SeamRangeAndAtomicsKernel(
+    in GpuSpan<f32> inputs,
+    mut GpuSpan<u32> outU32,
+    mut GpuSpan<u64> outU64,
+    mut GpuSpan<f32> outF32,
+    mut GpuRWRawBuffer rawBuf
+){
+    const u32 idx = GpuIndex();
+    f32 total = 0.0f;
+    for(in f32 item : inputs){
+        total = total + item;
+    }
+    if(idx == 0u){
+        outF32[0u] = total;
+    }
+    outU32.atomicAdd(0u, idx + 1u);
+    outU64.atomicAdd(0u, cast<u64>(idx + 10u));
+    outF32.atomicAdd(1u, 1.25f);
+    const u64 prevRaw64 = rawBuf.atomicAdd64(0u, 5u);
+    const f32 prevRawF32 = rawBuf.atomicAddF32(8u, 0.5f);
+    if(prevRaw64 == 0xffffffffffffffffu || prevRawF32 < -1.0f){
+        outF32[1u] = outF32[1u];
+    }
+}
+
+[gpu_kernel(4)]
+void SeamSamplerAndCubeKernel(
+    in GpuTexture2D<f32x4> tex2d,
+    in GpuTextureCube<f32x4> texCube,
+    in GpuTexture2D<f32> depth2d,
+    in GpuTextureCube<f32> depthCube,
+    in GpuSampler linearWrapSmp,
+    in GpuSampler pointBorderSmp,
+    in GpuSamplerComparison cmpSmp,
+    mut GpuSpan<f32x4> outVecs,
+    mut GpuSpan<f32> outCmp
+){
+    const u32 idx = GpuIndex();
+    if(idx == 0u){
+        outVecs[0u] = tex2d.sample(linearWrapSmp, f32x2u(1.25f, 0.25f));
+        outVecs[1u] = tex2d.sample(pointBorderSmp, f32x2u(1.5f, 0.5f));
+        outVecs[2u] = texCube.sampleLevel(pointBorderSmp, f32x3u(1.0f, 0.0f, 0.0f), 0.0f);
+        outCmp[0u] = depth2d.sampleCmpLevelZero(cmpSmp, f32x2u(0.25f, 0.25f), 0.6f);
+        outCmp[1u] = depthCube.sampleCmpLevelZero(cmpSmp, f32x3u(1.0f, 0.0f, 0.0f), 0.2f);
+    }
+}
+
+u32 SeamHelperBarrierAndWaveStep(in u32 x){
+    GroupMemoryBarrierWithGroupSync();
+    const u32 wSum = WaveActiveSum(x);
+    u32 leaderBonus = 0u;
+    if(WaveIsFirstLane()){
+        leaderBonus = 7u;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    return wSum + WaveReadLaneFirst(leaderBonus) + WaveGetLaneCount();
+}
+
+[gpu_kernel(8)]
+void SeamHelperCoroutineKernel(mut GpuSpan<u32> outVals){
+    [groupshared] u32 shBase;
+    const u32 li = GpuLocalIndex();
+    if(li == 0u){
+        shBase = 100u;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    const u32 fromHelper = SeamHelperBarrierAndWaveStep(li + 1u);
+    const u32 kernelWaveSum = WaveActiveSum(li);
+    outVals[GpuIndex()] = shBase + fromHelper + kernelWaveSum;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// Compiler & Language Seam Tests
+
+
+StringView SeamSlangView(in CompileResult result){
+    return StringView(result.generatedSlang);
+}
+
+void SeamExpectCompileFails(mut HeapStorage arena, in StringView badSource, in StringView path){
+    CompilerOptions badOpts;
+    badOpts.source = badSource;
+    badOpts.virtualFilePath = path;
+    CompileResult badRes(arena);
+    EXPECT_FALSE(CompileOptionsResult(badOpts, arena, badRes));
+}
+
+void VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas(){
+    AdhdTestArena arena = AdhdTestArena();
+
+    // 1. Real CPU runtime execution for transitive GpuIndex/GpuLocalIndex/GpuGroupId/GpuGroupIndex
+    Vector<u32> coordOut(16u, 0u);
+    GpuRunCpu(SeamTransitiveCoordKernel, 16u, coordOut);
+    for(u32 i = 0u; i < 16u; ++i){
+        const u32 groupId = i / 8u;
+        const u32 localIdx = i % 8u;
+        const u32 expected = i * 100u + localIdx * 10u + localIdx + groupId * 1000u;
+        EXPECT_EQ(coordOut[i], expected);
+    }
+
+    // 2. Slang transitive coordinate threading + SPIR-V capability deduction + multi-TLAS bindless emission
+    {
+        CompilerOptions opts;
+        opts.source = "u32 InnerCoord(){ return GpuLocalIndex() + GpuGroupId() + GpuGroupIndex(); }\r\nu32 OuterCoord(){ return GpuIndex() + InnerCoord(); }\r\n[gpu_kernel(8)]\r\nvoid PlainKernel(mut GpuSpan<u32> outBuf){\r\n    outBuf[GpuIndex()] = OuterCoord();\r\n}\r\n[gpu_kernel(8)]\r\nvoid AtomicCapKernel(mut GpuSpan<u64> u64Buf, mut GpuRWTexture2D<f32> f32Tex, mut GpuRWRawBuffer rawBuf){\r\n    const u32 idx = GpuIndex();\r\n    u64Buf.atomicAdd(idx, 1u);\r\n    f32Tex.atomicAdd(u32x2u(idx, 0u), 1.0f);\r\n    f32Tex.atomicMin(u32x2u(idx, 0u), 0.5f);\r\n    rawBuf.atomicExchange64(0u, 2u);\r\n}\r\n[gpu_kernel(8)]\r\nvoid MultiTlasKernel(in GpuAccelStruct tlasA, in GpuAccelStruct tlasB, mut GpuSpan<u32> outHits){\r\n    RayDesc ray;\r\n    ray.Origin = f32x3u(0.0f);\r\n    ray.TMin = 0.001f;\r\n    ray.Direction = f32x3u(0.0f, 0.0f, 1.0f);\r\n    ray.TMax = 10.0f;\r\n    RayQuery<RAY_FLAG_NONE> qA;\r\n    qA.TraceRayInline(tlasA, RAY_FLAG_NONE, 0xffu, ray);\r\n    RayQuery<RAY_FLAG_NONE> qB;\r\n    qB.TraceRayInline(tlasB, RAY_FLAG_NONE, 0xffu, ray);\r\n    u32 hits = 0u;\r\n    if(qA.Proceed()){ hits = hits + 1u; }\r\n    if(qB.Proceed()){ hits = hits + 2u; }\r\n    outHits[GpuIndex()] = hits;\r\n}\r\n";
+        opts.virtualFilePath = "impl/shaders/phase1_seam.adhd";
+        CompileResult res(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
+
+        const StringView slang = SeamSlangView(res);
+        EXPECT_NE(slang.find("uint3 __adhd_tid"), usize.max);
+        EXPECT_NE(slang.find("uint3 __adhd_gtid"), usize.max);
+        EXPECT_NE(slang.find("uint3 __adhd_gid"), usize.max);
+        EXPECT_NE(slang.find("uint __adhd_gidx"), usize.max);
+        EXPECT_NE(slang.find("spvInt64Atomics"), usize.max);
+        EXPECT_NE(slang.find("spvAtomicFloat32AddEXT"), usize.max);
+        EXPECT_NE(slang.find("spvAtomicFloat32MinMaxEXT"), usize.max);
+        EXPECT_NE(slang.find("__adhd_gpu_accel_structs[]"), usize.max);
+
+        // PlainKernel must NOT receive AtomicCapKernel capability bits
+        const auto mPlain = BorrowAstNode(res.unit.freeFunctions, 2u);
+        ASSERT_TRUE(mPlain.has_value());
+        EXPECT_EQ(mPlain.value().deducedShaderCapabilityMask, 0u);
+        const auto mAtomic = BorrowAstNode(res.unit.freeFunctions, 3u);
+        ASSERT_TRUE(mAtomic.has_value());
+        EXPECT_NE(mAtomic.value().deducedShaderCapabilityMask, 0u);
+    }
+
+    // 3. Direct & mutual GPU recursion rejected cleanly
+    SeamExpectCompileFails(
+        arena.arena,
+        "u32 BadDirectRec(in u32 n){ if(n == 0u){ return 0u; } return BadDirectRec(n - 1u); }\r\n[gpu_kernel] void K(mut GpuSpan<u32> outBuf){ outBuf[GpuIndex()] = BadDirectRec(2u); }\r\n",
+        "impl/shaders/bad_direct_rec.adhd"
+    );
+    SeamExpectCompileFails(
+        arena.arena,
+        "u32 PingRec(in u32 n);\r\nu32 PongRec(in u32 n){ return PingRec(n); }\r\nu32 PingRec(in u32 n){ if(n == 0u){ return 0u; } return PongRec(n - 1u); }\r\n[gpu_kernel] void K(mut GpuSpan<u32> outBuf){ outBuf[GpuIndex()] = PingRec(2u); }\r\n",
+        "impl/shaders/bad_mutual_rec.adhd"
+    );
+}
+
+void VerifyAdhdCompiler_Phase2TypedAtomicsTexturesAndGpuSpanRangeFor(){
+    AdhdTestArena arena = AdhdTestArena();
+
+    // 1. Runtime execution for GpuSpan range-based for + u32/u64/f32 atomics + raw 64-bit/f32 atomics
+    Vector<f32> inFloats(4u, 0.0f);
+    inFloats[0u] = 1.5f;
+    inFloats[1u] = 2.5f;
+    inFloats[2u] = 3.0f;
+    inFloats[3u] = 5.0f;
+    Vector<u32> outU32(2u, 0u);
+    Vector<u64> outU64(2u, 0u);
+    Vector<f32> outF32(2u, 0.0f);
+    Vector<u8> rawBytes(16u, 0u);
+
+    GpuRunCpu(
+        SeamRangeAndAtomicsKernel,
+        4u,
+        inFloats,
+        outU32,
+        outU64,
+        outF32,
+        rawBytes
+    );
+    EXPECT_FLOAT_EQ(outF32[0u], 12.0f);
+    EXPECT_EQ(outU32[0u], 10u);
+    EXPECT_EQ(outU64[0u], 46u);
+    EXPECT_FLOAT_EQ(outF32[1u], 5.0f);
+    EXPECT_EQ(rawBytes[0u], 20u);
+    EXPECT_EQ(rawBytes[1u], 0u);
+    EXPECT_EQ(rawBytes[11u], 0x40u);
+
+    // 2. Slang compilation for typed atomics across Span/Buffer/RWTextures, 3D sample/Bias, Cube sampleCmpLevelZero, and expanded pixel formats
+    CompilerOptions opts;
+    opts.source = "[gpu_kernel(4)]\r\nvoid TypedAtomicsAndTexKernel(\r\n    mut GpuSpan<u64> sp64,\r\n    mut GpuBuffer<i64> bufI64,\r\n    mut GpuBuffer<f32> bufF32,\r\n    mut GpuRWTexture2D<u32> rw2u,\r\n    mut GpuRWTexture3D<i32> rw3i,\r\n    mut GpuRWTexture2DArray<f32> rw2af,\r\n    in GpuTexture3D<f16x4> tex3h,\r\n    in GpuTexture2D<u8> texU8,\r\n    in GpuTexture2D<u16> texU16,\r\n    mut GpuRWTexture2D<f32x3u> rw3f,\r\n    in GpuTextureCube<f32> cubeD,\r\n    in GpuSampler smp,\r\n    in GpuSamplerComparison cmpSmp,\r\n    mut GpuSpan<f32> outF\r\n){\r\n    const u32 idx = GpuIndex();\r\n    for(in u64 v : sp64){ outF[idx] = outF[idx] + cast<f32>(v); }\r\n    sp64.atomicAdd(idx, 1u);\r\n    bufI64.atomicMin(idx, 2);\r\n    bufF32.atomicAdd(idx, 1.0f);\r\n    rw2u.atomicAdd(u32x2u(idx, 0u), 1u);\r\n    rw3i.atomicMax(u32x3u(idx, 0u, 0u), 4);\r\n    rw2af.atomicAdd(u32x3u(idx, 0u, 0u), 0.5f);\r\n    const f16x4 s3 = tex3h.sample(smp, f32x3u(0.5f));\r\n    const f16x4 sb = tex3h.sampleBias(smp, f32x3u(0.5f), 0.5f);\r\n    const f32 c = cubeD.sampleCmpLevelZero(cmpSmp, f32x3u(1.0f, 0.0f, 0.0f), 0.5f);\r\n    const u8 p8 = texU8.load(i32x3u(0, 0, 0));\r\n    const u16 p16 = texU16.load(i32x3u(0, 0, 0));\r\n    rw3f[u32x2u(idx, 0u)] = f32x3u(cast<f32>(s3.x + sb.y) + c + cast<f32>(p8) + cast<f32>(p16));\r\n}\r\n";
+    opts.virtualFilePath = "impl/shaders/phase2_seam.adhd";
+    CompileResult res(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
+
+    const StringView slang = SeamSlangView(res);
+    EXPECT_NE(slang.find("SampleBias("), usize.max);
+    EXPECT_NE(slang.find("SampleCmpLevelZero("), usize.max);
+    EXPECT_NE(slang.find("InterlockedAdd64("), usize.max);
+    EXPECT_NE(slang.find("InterlockedAddF32("), usize.max);
+}
+
+void VerifyAdhdCompiler_Phase3CpuHalfSmallVectorsAndSimdVectorCompare(){
+    AdhdTestArena arena = AdhdTestArena();
+
+    // 1. Real CPU execution of f16, f16xN, i8xN/u8xN/i16xN/u16xN, b8xN, vector compare & Select/All/Any
+    const f16 hA = 1.5h;
+    const f16 hB = cast<f16>(2.25f);
+    const f16 hMix = SeamComputeHalfMix(hA, hB);
+    EXPECT_NEAR(cast<f32>(hMix), 5.25f, 0.01f);
+    EXPECT_GT(cast<f32>(f16.max), 60000.0f);
+    EXPECT_GT(cast<f32>(Sqrt(4.0h)), 1.99f);
+
+    const f16x4 hv(1.0h, 2.0h, 3.0h, 4.0h);
+    const VectorSingle hvReg = VectorSingle(hv) + VectorSingle(0.5f);
+    const f16x4 hv2 = f16x4(hvReg);
+    EXPECT_NEAR(cast<f32>(hv2.z), 3.5f, 0.01f);
+    const u8x4 ub(1u, 2u, 3u, 4u);
+    const i16x4 sb(-2, 4, -6, 8);
+    EXPECT_EQ(ub.w, 4u);
+    EXPECT_EQ(sb.z, -6);
+
+    const f32x4 va(1.0f, 5.0f, 3.0f, 8.0f);
+    const f32x4 vb(2.0f, 4.0f, 3.0f, 9.0f);
+    const b8x4 ltMask = VectorSingle(va) < VectorSingle(vb);
+    const b8x4 eqMask = VectorSingle(va) == VectorSingle(vb);
+    const b8x4 combMask = ltMask || eqMask;
+    const b8x4 invEq = !eqMask;
+    EXPECT_TRUE(ltMask.x);
+    EXPECT_FALSE(ltMask.y);
+    EXPECT_FALSE(ltMask.z);
+    EXPECT_TRUE(eqMask.z);
+    EXPECT_FALSE(invEq.z);
+    EXPECT_TRUE(Any(eqMask));
+    EXPECT_FALSE(All(combMask));
+    const f32x4 chosen = f32x4(Select(ltMask, VectorSingle(va), VectorSingle(vb)));
+    EXPECT_FLOAT_EQ(chosen.x, 1.0f);
+    EXPECT_FLOAT_EQ(chosen.y, 4.0f);
+
+    const i32x4 ia(1, 10, -5, 4);
+    const i32x4 ib(2, 5, -5, 4);
+    EXPECT_FALSE(ia == ib);
+    EXPECT_TRUE(ia != ib);
+    EXPECT_TRUE(All(i32x4(1, 2, -5, 4)));
+    EXPECT_TRUE(Any(i32x4(0, 0, 5, 0)));
+    EXPECT_FALSE(Any(i32x4(0, 0, 0, 0)));
+
+    // 2. Shared CPU+GPU helper using f16, f16x4, and vector relational Select
+    CompilerOptions opts;
+    opts.source = "f16x4 SharedClampHalf(in VectorSingle a, in VectorSingle b){\r\n    const b8x4 lt = a < b;\r\n    const VectorSingle s = Select(lt, a, b);\r\n    return f16x4(s);\r\n}\r\nf16x4 RunHost(in VectorSingle a, in VectorSingle b){ return SharedClampHalf(a, b); }\r\n[gpu_kernel(4)]\r\nvoid RunGpu(in VectorSingle a, in VectorSingle b, mut GpuSpan<f16x4> outBuf){\r\n    outBuf[GpuIndex()] = SharedClampHalf(a, b);\r\n}\r\n";
+    opts.virtualFilePath = "impl/shaders/phase3_parity.adhd";
+    CompileResult res(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
+    EXPECT_NE(SeamSlangView(res).find("SharedClampHalf"), usize.max);
+    EXPECT_NE(GeneratedHeaderView(res).find("SharedClampHalf"), usize.max);
+}
+
+void VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers(){
+    AdhdTestArena arena = AdhdTestArena();
+
+    // 1. GpuCpuSampler modes (Linear+Wrap vs Point+Border) & GpuCpuSamplerComparison + GpuCpuTextureCube runtime test
+    Vector<f32x4> tex2dPixels(4u, f32x4(0.0f));
+    tex2dPixels[0u] = f32x4(1.0f, 0.0f, 0.0f, 1.0f);
+    tex2dPixels[1u] = f32x4(3.0f, 0.0f, 0.0f, 1.0f);
+    tex2dPixels[2u] = f32x4(5.0f, 0.0f, 0.0f, 1.0f);
+    tex2dPixels[3u] = f32x4(7.0f, 0.0f, 0.0f, 1.0f);
+    const GpuCpuTexture2D<f32x4> tex2d(tex2dPixels, 2u, 2u);
+
+    Vector<f32> depth2dPixels(4u, 0.25f);
+    const GpuCpuTexture2D<f32> depth2d(depth2dPixels, 2u, 2u);
+
+    Vector<f32x4> cubeVecPixels(24u, f32x4(0.0f));
+    Vector<f32> cubeDepthPixels(24u, 0.0f);
+    for(u32 f = 0u; f < 6u; ++f){
+        const f32 baseVal = cast<f32>(f + 1u);
+        for(u32 p = 0u; p < 4u; ++p){
+            cubeVecPixels[f * 4u + p] = f32x4(baseVal, 0.0f, 0.0f, 1.0f);
+            if(f == 0u){
+                cubeDepthPixels[f * 4u + p] = 0.5f;
+            }
+            else{
+                cubeDepthPixels[f * 4u + p] = 0.0f;
+            }
+        }
+    }
+    const GpuCpuTextureCube<f32x4> cubeVec(cubeVecPixels, 2u);
+    const GpuCpuTextureCube<f32> cubeDepth(cubeDepthPixels, 2u);
+
+    GpuCpuSampler linearWrapSmp;
+    linearWrapSmp.filter = GpuCpuFilterMode::Linear;
+    linearWrapSmp.addressU = GpuCpuAddressMode::Wrap;
+    linearWrapSmp.addressV = GpuCpuAddressMode::Wrap;
+
+    GpuCpuSampler pointBorderSmp;
+    pointBorderSmp.filter = GpuCpuFilterMode::Point;
+    pointBorderSmp.addressU = GpuCpuAddressMode::Border;
+    pointBorderSmp.addressV = GpuCpuAddressMode::Border;
+    pointBorderSmp.borderColor = f32x4u(9.0f, 0.0f, 0.0f, 1.0f);
+
+    GpuCpuSamplerComparison cmpLessSmp;
+    cmpLessSmp.filter = GpuCpuFilterMode::Point;
+    cmpLessSmp.compareOp = GpuCpuCompareOp::Less;
+
+    Vector<f32x4> smpOutVecs(4u, f32x4(0.0f));
+    Vector<f32> smpOutCmp(4u, 0.0f);
+
+    GpuRunCpu(
+        SeamSamplerAndCubeKernel,
+        4u,
+        tex2d,
+        cubeVec,
+        depth2d,
+        cubeDepth,
+        linearWrapSmp,
+        pointBorderSmp,
+        cmpLessSmp,
+        smpOutVecs,
+        smpOutCmp
+    );
+    // u=1.25 wraps to 0.25 (texel 0 = 1.0), v=0.25 -> texel y=0 => 1.0
+    EXPECT_NEAR(smpOutVecs[0u].x, 1.0f, 0.01f);
+    // u=1.5 out of bounds with Border -> borderColor.x == 9.0
+    EXPECT_FLOAT_EQ(smpOutVecs[1u].x, 9.0f);
+    // +X face (face 0) has red == 1.0
+    EXPECT_FLOAT_EQ(smpOutVecs[2u].x, 1.0f);
+    // 0.6 < 0.25 is false -> 0.0; 0.2 < 0.5 is true -> 1.0
+    EXPECT_FLOAT_EQ(smpOutCmp[0u], 0.0f);
+    EXPECT_FLOAT_EQ(smpOutCmp[1u], 1.0f);
+
+    // 2. Struct containing Array<GpuSpan<f32>, 2> and GpuSampler via GpuRunCpu
+    Vector<f32> pairA(4u, 0.0f);
+    Vector<f32> pairB(4u, 0.0f);
+    Vector<f32> pairOut(4u, 0.0f);
+    for(u32 i = 0u; i < 4u; ++i){
+        pairA[i] = cast<f32>(i + 1u);
+        pairB[i] = cast<f32>(i * 10u);
+    }
+    SeamArrayHandlesCpu cpuBundle;
+    cpuBundle.spans[0u] = Span<f32>(pairA);
+    cpuBundle.spans[1u] = Span<f32>(pairB);
+    cpuBundle.smp = pointBorderSmp;
+    cpuBundle.scale = 2.0f;
+
+    GpuRunCpu(SeamArrayHandlesKernel, 4u, cpuBundle, tex2d, pairOut);
+    for(u32 i = 0u; i < 4u; ++i){
+        const f32 expected = (pairA[i] + pairB[i]) * 2.0f + 3.0f;
+        EXPECT_NEAR(pairOut[i], expected, 0.01f);
+    }
+
+    // 3. Helper coroutine + [groupshared] + barrier + WaveActiveSum/WaveIsFirstLane/WaveGetLaneCount
+    Vector<u32> waveOut(8u, 0u);
+    GpuRunCpu(SeamHelperCoroutineKernel, 8u, waveOut);
+    // wSum = 1+..+8 = 36; kernelWaveSum = 0+..+7 = 28; shBase = 100; leaderBonus = 7; laneCount = 32
+    const u32 expectedWaveVal = 100u + 36u + 7u + 32u + 28u;
+    for(u32 i = 0u; i < 8u; ++i){
+        EXPECT_EQ(waveOut[i], expectedWaveVal);
+    }
+
+    // 4. Verify WaveSize template (default 32u, configurable 64u) and symmetric-transfer coroutine header emission
+    CompilerOptions opts;
+    opts.source = "u32 HelperBarrier(in u32 x){\r\n    GroupMemoryBarrierWithGroupSync();\r\n    return WaveActiveSum(x);\r\n}\r\n[gpu_kernel(64)]\r\nvoid KernelWave(mut GpuSpan<u32> outBuf){\r\n    [groupshared] u32 shVal;\r\n    if(GpuLocalIndex() == 0u){ shVal = 9u; }\r\n    GroupMemoryBarrierWithGroupSync();\r\n    outBuf[GpuIndex()] = shVal + HelperBarrier(GpuLocalIndex()) + WaveGetLaneCount();\r\n}\r\nvoid Launch(mut Span<u32> outBuf){ GpuRunCpu(KernelWave, 64u, outBuf); }\r\n";
+    opts.virtualFilePath = "impl/shaders/phase4_helper_wave.adhd";
+    CompileResult res(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
+    const StringView hdr = GeneratedHeaderView(res);
+    EXPECT_NE(hdr.find("CpuHelperTask<"), usize.max);
+    EXPECT_NE(hdr.find("CpuCoroutineSlabScope"), usize.max);
+    EXPECT_NE(hdr.find("RunCpuWithWaveSize"), usize.max);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAdhdCompiler_GeneralizedExternRegistration(){
+    AdhdTestArena arena = AdhdTestArena();
+    {
+        CompilerOptions opts;
+        opts.source = "[cpp_header(\"<core/assets/module.h>\"), cpp_name(\"NWB_TEST_REG\")]\r\nextern registration TestReg(a, b, c, d, e);\r\nregistration TestReg(LocalId, Ns::Nested, ::Root::Item, \"label\", true);\r\n";
+        opts.virtualFilePath = "impl/sample/reg_ok.adhd";
+        CompileResult res(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
+        const StringView cpp = GeneratedSourceView(res);
+        EXPECT_NE(cpp.find("#include <core/assets/module.h>"), usize.max);
+        EXPECT_NE(cpp.find("NWB_TEST_REG(LocalId, Ns::Nested, ::Root::Item, \"label\", true)"), usize.max);
+    }
+    {
+        CompilerOptions opts;
+        opts.source = "[cpp_header(\"<core/assets/module.h>\"), cpp_name(\"NWB_TEST_REG\")]\r\nextern registration BadExtern(a, \"lit\");\r\n";
+        opts.virtualFilePath = "impl/sample/reg_bad_extern.adhd";
+        CompileResult res(arena.arena);
+        EXPECT_FALSE(CompileOptionsResult(opts, arena.arena, res));
+    }
+    {
+        CompilerOptions opts;
+        opts.source = "[cpp_header(\"<core/assets/module.h>\"), cpp_name(\"NWB_TEST_REG\")]\r\nextern registration BadCall(a);\r\nregistration BadCall(123);\r\n";
+        opts.virtualFilePath = "impl/sample/reg_bad_call.adhd";
+        CompileResult res(arena.arena);
+        EXPECT_FALSE(CompileOptionsResult(opts, arena.arena, res));
+    }
+    {
+        CompilerOptions opts;
+        opts.source = "[cpp_header(\"<core/assets/module.h>\"), cpp_name(\"NWB_TEST_REG\")]\r\nextern registration BadScope(a);\r\nregistration BadScope(Ns::);\r\n";
+        opts.virtualFilePath = "impl/sample/reg_bad_scope.adhd";
+        CompileResult res(arena.arena);
+        EXPECT_FALSE(CompileOptionsResult(opts, arena.arena, res));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AdhdCompiler, Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas, VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas)
+NWB_ADHD_GTEST(AdhdCompiler, Phase2TypedAtomicsTexturesAndGpuSpanRangeFor, VerifyAdhdCompiler_Phase2TypedAtomicsTexturesAndGpuSpanRangeFor)
+NWB_ADHD_GTEST(AdhdCompiler, Phase3CpuHalfSmallVectorsAndSimdVectorCompare, VerifyAdhdCompiler_Phase3CpuHalfSmallVectorsAndSimdVectorCompare)
+NWB_ADHD_GTEST(AdhdCompiler, Phase4SamplersArrayHandlesAndHelperBarriers, VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers)
+NWB_ADHD_GTEST(AdhdCompiler, GeneralizedExternRegistration, VerifyAdhdCompiler_GeneralizedExternRegistration)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

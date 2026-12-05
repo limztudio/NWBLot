@@ -9194,44 +9194,124 @@ usize UrdfFindSubstringFrom(in StringView hay, in StringView needle, in usize st
     return s_NullIndex;
 }
 
+usize XmlFindTagEnd(in StringView xml, in usize startPos){
+    u8 quote = 0u;
+    for(usize i = startPos; i < xml.size(); ++i){
+        const u8 ch = cast<u8>(xml[i]);
+        if(quote != 0u){
+            if(ch == quote)
+                quote = 0u;
+        }
+        else if(ch == '"' || ch == '\''){
+            quote = ch;
+        }
+        else if(ch == '>'){
+            return i;
+        }
+    }
+    return s_NullIndex;
+}
+
+b8 XmlNextTag(in StringView xml, mut usize inOutCursor, mut StringView outTag, mut b8 outHasTag){
+    outTag = StringView();
+    outHasTag = false;
+    while(inOutCursor < xml.size()){
+        const usize lt = UrdfFindSubstringFrom(xml, "<", inOutCursor);
+        if(lt == s_NullIndex){
+            inOutCursor = xml.size();
+            return true;
+        }
+        if(lt + 4u <= xml.size() && xml[lt + 1u] == '!' && xml[lt + 2u] == '-' && xml[lt + 3u] == '-'){
+            const usize cEnd = UrdfFindSubstringFrom(xml, "-->", lt + 4u);
+            if(cEnd == s_NullIndex)
+                return false;
+            inOutCursor = cEnd + 3u;
+            continue;
+        }
+        if(lt + 9u <= xml.size() && xml.substr(lt, 9u) == "<![CDATA["){
+            const usize cdataEnd = UrdfFindSubstringFrom(xml, "]]>", lt + 9u);
+            if(cdataEnd == s_NullIndex)
+                return false;
+            inOutCursor = cdataEnd + 3u;
+            continue;
+        }
+        if(lt + 2u <= xml.size() && xml[lt + 1u] == '?'){
+            const usize piEnd = UrdfFindSubstringFrom(xml, "?>", lt + 2u);
+            if(piEnd == s_NullIndex)
+                return false;
+            inOutCursor = piEnd + 2u;
+            continue;
+        }
+        const usize gt = XmlFindTagEnd(xml, lt + 1u);
+        if(gt == s_NullIndex)
+            return false;
+        inOutCursor = gt + 1u;
+        const StringView tag = TrimView(xml.substr(lt + 1u, gt - lt - 1u));
+        if(tag.empty() || tag[0u] == '!')
+            continue;
+        outTag = tag;
+        outHasTag = true;
+        return true;
+    }
+    return true;
+}
+
+b8 IsXmlWhitespaceByte(in u8 ch){
+    return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r';
+}
+
 b8 UrdfExtractAttributeValue(in StringView tagBody, in StringView attrName, mut StringView outVal){
     usize pos = 0u;
+    while(pos < tagBody.size() && !IsXmlWhitespaceByte(cast<u8>(tagBody[pos])) && tagBody[pos] != '/')
+        ++pos;
+
     while(pos < tagBody.size()){
-        const usize found = UrdfFindSubstringFrom(tagBody, attrName, pos);
-        if(found == s_NullIndex)
-            return false;
-        if(found > 0u){
-            const u8 prevCh = cast<u8>(tagBody[found - 1u]);
-            if(prevCh != ' ' && prevCh != '\t' && prevCh != '\n' && prevCh != '\r'){
-                pos = found + attrName.size();
-                continue;
-            }
-        }
-        usize eqPos = found + attrName.size();
-        while(eqPos < tagBody.size() && (tagBody[eqPos] == ' ' || tagBody[eqPos] == '\t'))
-            ++eqPos;
-        if(eqPos >= tagBody.size() || tagBody[eqPos] != '='){
-            pos = found + attrName.size();
+        while(pos < tagBody.size() && IsXmlWhitespaceByte(cast<u8>(tagBody[pos])))
+            ++pos;
+        if(pos >= tagBody.size() || tagBody[pos] == '/')
+            break;
+
+        const usize nameStart = pos;
+        while(
+            pos < tagBody.size()
+            && !IsXmlWhitespaceByte(cast<u8>(tagBody[pos]))
+            && tagBody[pos] != '='
+            && tagBody[pos] != '/'
+            && tagBody[pos] != '"'
+            && tagBody[pos] != '\''
+        )
+            ++pos;
+        const StringView name = tagBody.substr(nameStart, pos - nameStart);
+        if(name.empty()){
+            ++pos;
             continue;
         }
-        ++eqPos;
-        while(eqPos < tagBody.size() && (tagBody[eqPos] == ' ' || tagBody[eqPos] == '\t'))
-            ++eqPos;
-        if(eqPos >= tagBody.size())
-            return false;
-        const u8 quote = cast<u8>(tagBody[eqPos]);
-        if(quote != '"' && quote != '\''){
-            pos = found + attrName.size();
+
+        while(pos < tagBody.size() && IsXmlWhitespaceByte(cast<u8>(tagBody[pos])))
+            ++pos;
+        if(pos >= tagBody.size() || tagBody[pos] != '=')
             continue;
-        }
-        const usize valStart = eqPos + 1u;
-        usize valEnd = valStart;
-        while(valEnd < tagBody.size() && cast<u8>(tagBody[valEnd]) != quote)
-            ++valEnd;
-        if(valEnd >= tagBody.size())
+        ++pos;
+
+        while(pos < tagBody.size() && IsXmlWhitespaceByte(cast<u8>(tagBody[pos])))
+            ++pos;
+        if(pos >= tagBody.size())
             return false;
-        outVal = tagBody.substr(valStart, valEnd - valStart);
-        return true;
+        const u8 quote = cast<u8>(tagBody[pos]);
+        if(quote != '"' && quote != '\'')
+            return false;
+        ++pos;
+        const usize valStart = pos;
+        while(pos < tagBody.size() && cast<u8>(tagBody[pos]) != quote)
+            ++pos;
+        if(pos >= tagBody.size())
+            return false;
+        const StringView val = tagBody.substr(valStart, pos - valStart);
+        ++pos;
+        if(name == attrName){
+            outVal = val;
+            return true;
+        }
     }
     return false;
 }
@@ -9308,23 +9388,12 @@ b8 ParseUrdfArticulation(
     UrdfParsedJointData curJoint;
 
     while(cursor < urdfXml.size()){
-        const usize lt = UrdfFindSubstringFrom(urdfXml, "<", cursor);
-        if(lt == s_NullIndex)
+        StringView tag = "";
+        b8 hasTag = false;
+        if(!XmlNextTag(urdfXml, cursor, tag, hasTag))
+            return false;
+        if(!hasTag)
             break;
-        if(lt + 3u < urdfXml.size() && urdfXml[lt + 1u] == '!' && urdfXml[lt + 2u] == '-' && urdfXml[lt + 3u] == '-'){
-            const usize cEnd = UrdfFindSubstringFrom(urdfXml, "-->", lt + 4u);
-            if(cEnd == s_NullIndex)
-                break;
-            cursor = cEnd + 3u;
-            continue;
-        }
-        const usize gt = UrdfFindSubstringFrom(urdfXml, ">", lt + 1u);
-        if(gt == s_NullIndex)
-            break;
-        cursor = gt + 1u;
-        const StringView tag = TrimView(urdfXml.substr(lt + 1u, gt - lt - 1u));
-        if(tag.empty() || tag[0u] == '?')
-            continue;
 
         const b8 selfClosing = tag[tag.size() - 1u] == '/';
         usize nameEnd = 0u;
@@ -10101,23 +10170,12 @@ b8 ParseMjcfArticulation(
     b8 hasPrimaryRoot = false;
 
     while(cursor < mjcfXml.size()){
-        const usize lt = UrdfFindSubstringFrom(mjcfXml, "<", cursor);
-        if(lt == s_NullIndex)
+        StringView tag = "";
+        b8 hasTag = false;
+        if(!XmlNextTag(mjcfXml, cursor, tag, hasTag))
+            return false;
+        if(!hasTag)
             break;
-        if(lt + 3u < mjcfXml.size() && mjcfXml[lt + 1u] == '!' && mjcfXml[lt + 2u] == '-' && mjcfXml[lt + 3u] == '-'){
-            const usize cEnd = UrdfFindSubstringFrom(mjcfXml, "-->", lt + 4u);
-            if(cEnd == s_NullIndex)
-                break;
-            cursor = cEnd + 3u;
-            continue;
-        }
-        const usize gt = UrdfFindSubstringFrom(mjcfXml, ">", lt + 1u);
-        if(gt == s_NullIndex)
-            break;
-        cursor = gt + 1u;
-        const StringView tag = TrimView(mjcfXml.substr(lt + 1u, gt - lt - 1u));
-        if(tag.empty() || tag[0u] == '?' || tag[0u] == '!')
-            continue;
 
         const b8 selfClosing = tag[tag.size() - 1u] == '/';
         usize nameEnd = 0u;

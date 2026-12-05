@@ -11,7 +11,7 @@
 class ShadowMaterialContextPolicy{
     public void captureBytes(
         in Span<NwbRtInstanceMaterial> instanceMaterials,
-        in Span<InstanceGpuData> instances,
+        in Span<NwbMeshInstanceData> instances,
         in Span<u8> materialTypedBytes,
         mut Vector<u8> outInstanceMaterialBytes,
         mut Vector<u8> outInstanceBytes,
@@ -20,7 +20,7 @@ class ShadowMaterialContextPolicy{
         const Span<u8> instanceMaterialSpan = PodArrayBytes<NwbRtInstanceMaterial>(instanceMaterials);
         outInstanceMaterialBytes.assign(instanceMaterialSpan.begin(), instanceMaterialSpan.end());
 
-        const Span<u8> instanceSpan = PodArrayBytes<InstanceGpuData>(instances);
+        const Span<u8> instanceSpan = PodArrayBytes<NwbMeshInstanceData>(instances);
         outInstanceBytes.assign(instanceSpan.begin(), instanceSpan.end());
 
         outMaterialTypedBytes.assign(materialTypedBytes.begin(), materialTypedBytes.end());

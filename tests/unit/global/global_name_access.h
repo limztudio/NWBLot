@@ -62,7 +62,6 @@ static_assert(s_Validated == ComputeNameHash(MakeNotNull("identity/text")));
 
 static_assert(!noexcept(Name::FromText(AStringView{})));
 static_assert(Name{static_cast<const wchar*>(nullptr)} == s_NameNone);
-inline constexpr Array<char, 3u> s_InvalidNarrow = { 'a', '\0', 'b' };
 inline constexpr Array<wchar, 3u> s_InvalidWide = { L'a', L'\0', L'b' };
 inline constexpr auto s_InvalidWideName = Name::FromText(WStringView(s_InvalidWide.data(), s_InvalidWide.size()));
 static_assert(!s_InvalidWideName && s_InvalidWideName.error() == NameTextError::EmbeddedNull);

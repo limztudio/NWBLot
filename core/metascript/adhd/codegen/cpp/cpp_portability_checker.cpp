@@ -99,7 +99,7 @@ b8 CppPortabilityChecker::checkTypeRef(const TypeRef& typeRef, const SourceSpan&
 
     const MStringView baseName = m_symbols.resolveBaseTypeName(typeRef.name);
     if(IsShaderOnlyBuiltinType(typeRef.name) || IsShaderOnlyBuiltinType(baseName)){
-        ReportAdhdDiagnostic(m_arena, errors, span, "shader-only type ('f16', 'VectorHalf', 'f16x*', 'b8x*', textures/buffers) cannot be used in CPU code");
+        ReportAdhdDiagnostic(m_arena, errors, span, "shader-only type ('VectorHalf', textures/buffers/raytracing handles) cannot be used in CPU code");
         ok = false;
     }
 
@@ -237,20 +237,12 @@ b8 CppPortabilityChecker::checkStmt(const Stmt& stmt, MVector<ParseError>& error
 b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& errors)const{
     b8 ok = true;
 
-    if(expr.shaderOnlyKind == ShaderOnlyExprKind::VectorBoolOperator){
-        ReportAdhdDiagnostic(m_arena, errors, expr.span, "vector relational/boolean operators producing 'b8x*' can only be used in GPU/shader code");
-        ok = false;
-    }
     if(expr.isGpuHandleIndex){
         ReportAdhdDiagnostic(m_arena, errors, expr.span, "cannot dereference/index GPU buffer or RW texture handles on CPU; pass them to a '[gpu_kernel]' or 'gpu_for'");
         ok = false;
     }
 
-    if(expr.kind == ExprKind::HalfLiteral){
-        ReportAdhdDiagnostic(m_arena, errors, expr.span, "half-precision 'f16' literal ('h' suffix) can only be used in GPU/shader code");
-        ok = false;
-    }
-    else if(expr.kind == ExprKind::Identifier && expr.isBuiltinConstant){
+    if(expr.kind == ExprKind::Identifier && expr.isBuiltinConstant){
         if(const BuiltinGlobalConstantInfo* constInfo = FindBuiltinGlobalConstant(expr.text); constInfo && constInfo->isShaderOnly){
             ReportAdhdDiagnostic(m_arena, errors, expr.span, "shader-only intrinsic constant cannot be used in CPU code");
             ok = false;
@@ -276,12 +268,14 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
             ok = false;
         }
     }
-    else if(expr.kind == ExprKind::Call && expr.isBuiltinCall && !(expr.isGpuHostIntrinsic()) && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
+    else if(expr.kind == ExprKind::Call && !(expr.isGpuHostIntrinsic()) && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
         const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(expr.lhs->lhs->cachedTypeRef);
         const MStringView recvBase = m_symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : expr.lhs->lhs->cachedTypeRef->name);
-        if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, expr.lhs->text); recvInfo && recvInfo->isShaderOnly){
-            ReportAdhdDiagnostic(m_arena, errors, expr.span, "shader-only GPU handle or texture method cannot be called in CPU code");
-            ok = false;
+        if(!m_symbols.hasTypeSymbol(recvBase)){
+            if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, expr.lhs->text); recvInfo && recvInfo->isShaderOnly){
+                ReportAdhdDiagnostic(m_arena, errors, expr.span, "shader-only GPU handle or texture method cannot be called in CPU code");
+                ok = false;
+            }
         }
     }
     else if(expr.kind == ExprKind::Call && expr.isBuiltinCall && !(expr.isGpuHostIntrinsic()) && expr.lhs){

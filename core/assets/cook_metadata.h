@@ -255,22 +255,11 @@ struct AssetDocumentMetadataParseContext{
     ScratchArena& scratchArena;
 };
 
-struct AssetValueMetadataParseContext{
-    CookArena& cookArena;
-    const DiscoveredNwbFile& discoveredNwbFile;
-    Name assetType = s_NameNone;
-    Name virtualPath = s_NameNone;
-    const Core::Metascript::Value& value;
-    ParsedAssetMetadata& parsedMetadata;
-    ScratchArena& scratchArena;
-};
-
 using AssetDocumentMetadataParseFunction = AssetMetadataParseResult::Enum (*)(AssetDocumentMetadataParseContext& context);
-using AssetValueMetadataParseFunction = AssetMetadataParseResult::Enum (*)(AssetValueMetadataParseContext& context);
 
 class AssetMetadataParserAutoRegistrar final{
 public:
-    AssetMetadataParserAutoRegistrar(AssetDocumentMetadataParseFunction documentFunction, AssetValueMetadataParseFunction valueFunction);
+    explicit AssetMetadataParserAutoRegistrar(AssetDocumentMetadataParseFunction documentFunction);
 };
 
 
@@ -323,6 +312,34 @@ struct CookExternalSourceCollectContext{
     ScratchArena& scratchArena;
     const Core::Metascript::Document* (*ensureParsedDocument)(void* user) = nullptr;
     void* ensureParsedDocumentUser = nullptr;
+
+
+public:
+    [[nodiscard]] Optional<NotNull<const Core::Metascript::Document*>> parseDocument()const noexcept{
+        if(!ensureParsedDocument)
+            return {};
+        if(const Core::Metascript::Document* doc = ensureParsedDocument(ensureParsedDocumentUser))
+            return MakeNotNull(doc);
+        return {};
+    }
+};
+
+struct CookExternalSourceOutput{
+    Vector<::Path<ScratchArena>, ScratchArena>& paths;
+    b8& canUseCache;
+
+
+public:
+    void addPath(const AStringView pathText){
+        paths.emplace_back(paths.get_allocator().arena(), pathText);
+    }
+    template<typename ArenaT>
+    void addPath(const ::Path<ArenaT>& path){
+        paths.emplace_back(paths.get_allocator().arena(), path);
+    }
+    void disableCache()noexcept{
+        canUseCache = false;
+    }
 };
 
 using CookExternalSourceCollectorFunction = b8 (*)(
@@ -342,11 +359,6 @@ public:
     NonStandaloneAssetRegistration() : m_registration(Asset::AssetTypeName(), Asset::s_AssetTypeText){}
 private:
     NonStandaloneAssetTypeAutoRegistrar m_registration;
-};
-
-class NonStandaloneFirstTokenSuffixAutoRegistrar final{
-public:
-    explicit NonStandaloneFirstTokenSuffixAutoRegistrar(AStringView tokenSuffix);
 };
 
 class AssetPairedSidecarRuleAutoRegistrar final{
@@ -476,6 +488,58 @@ template<typename Entry, typename Asset, typename Codec, const AStringView& Diag
     };
     return RegisterDocumentValueCookEntry<Entry, Asset, Codec>(label, readDocument, readValue, build, logsFailure, registry);
 }
+
+#define NWB_REGISTER_COOK_ENTRY(entryType, assetType, codecType, diagnosticPrefix, acceptsValue, labelLiteral, logsFailure, parseFn, buildFn) \
+    static ::NWB::Core::Assets::CookEntryAutoRegistrar NWB_ASSETS_UNIQUE_NAME(s_NwbCookEntryRegistrar_)( \
+        [](::NWB::Core::Assets::CookEntryRegistry& registry){ \
+            return ::NWB::Core::Assets::RegisterCookEntry<entryType, assetType, codecType, diagnosticPrefix, acceptsValue>( \
+                registry, \
+                FOUNDATION_TEXT(labelLiteral), \
+                logsFailure, \
+                NWB_COOK_DISPATCH(parseFn), \
+                NWB_COOK_DISPATCH(buildFn) \
+            ); \
+        } \
+    );
+
+#define NWB_REGISTER_COMPONENT_COOK_ENTRY(entryType, assetType, codecType, diagnosticPrefix, parseFn) \
+    static ::NWB::Core::Assets::CookEntryAutoRegistrar NWB_ASSETS_UNIQUE_NAME(s_NwbCookEntryRegistrar_)( \
+        [](::NWB::Core::Assets::CookEntryRegistry& registry){ \
+            return ::NWB::Core::Assets::RegisterCookEntry<entryType, assetType, codecType, diagnosticPrefix, true>( \
+                registry, \
+                FOUNDATION_TEXT("component"), \
+                true, \
+                NWB_COOK_DISPATCH(parseFn), \
+                [](const entryType& entry) -> ::Expected<assetType>{ \
+                    assetType asset(entry.virtualPath); \
+                    asset.component = entry.component; \
+                    if(!asset.validatePayload()) \
+                        return ::MakeUnexpected(::Failure{}); \
+                    return asset; \
+                } \
+            ); \
+        } \
+    );
+
+#define NWB_REGISTER_ASSET_PAIRED_SIDECAR(extensionExpr) \
+    static ::NWB::Core::Assets::AssetPairedSidecarRuleAutoRegistrar NWB_ASSETS_UNIQUE_NAME(s_NwbAssetPairedSidecarRegistrar_)( \
+        { .sidecarExtension = (extensionExpr) } \
+    );
+
+#define NWB_REGISTER_ASSET_DOCUMENT_METADATA_PARSER(docFn) \
+    static ::NWB::Core::Assets::AssetMetadataParserAutoRegistrar NWB_ASSETS_UNIQUE_NAME(s_NwbAssetMetadataParserRegistrar_)(&docFn);
+
+#define NWB_REGISTER_COOK_EXTERNAL_SOURCE_COLLECTOR(collectFn) \
+    static ::NWB::Core::Assets::CookExternalSourceCollectorAutoRegistrar NWB_ASSETS_UNIQUE_NAME(s_NwbCookExternalSourceRegistrar_)( \
+        []( \
+            const ::NWB::Core::Assets::CookExternalSourceCollectContext& context, \
+            ::Vector<::Path<::NWB::Core::Assets::ScratchArena>, ::NWB::Core::Assets::ScratchArena>& outPaths, \
+            ::b8& outCanUseCache \
+        ) -> ::b8{ \
+            ::NWB::Core::Assets::CookExternalSourceOutput output{ outPaths, outCanUseCache }; \
+            return collectFn(context, output); \
+        } \
+    );
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

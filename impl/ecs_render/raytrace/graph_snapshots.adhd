@@ -36,10 +36,10 @@ class RayTracingShadowVisibilityGraphPlanSnapshot{
 
 class RayTracingFrameCpuStateSnapshot{
     public QueueSubmissionToken surfelCountReadbackSubmissionToken;
+    public b8 surfelCountReadbackPending = false;
 
     public u32 softShadowFrameIndex = 0u;
     public u32 surfelFrameIndex = 0u;
-    public u32 surfelCountReadbackFrame = 0u;
     public u32 softShadowSlotMask = 0u;
     public u32 causticLightCount = 0u;
 
@@ -103,10 +103,6 @@ class RayTracingRefractionGraphResources{
     public RefractionStatisticsReadbackSnapshot statistics = RefractionStatisticsReadbackSnapshot();
     public ComputePipelineHandle pipeline;
     public ComputePipelineHandle densePipeline;
-    public ComputePipelineHandle screenFallbackPipeline;
-    public ComputePipelineHandle denseScreenFallbackPipeline;
-    public ComputePipelineHandle classifyTilesPipeline;
-    public ComputePipelineHandle finalizeTilesPipeline;
     public BufferHandle materialContextSlotsBuffer;
     public BufferHandle viewBuffer;
     public RayTracingAccelStructHandle sceneTlas;
@@ -115,16 +111,16 @@ class RayTracingRefractionGraphResources{
     public u32 viewHeapSlot = 0u;
     public u32 opaqueReflectionSlot = s_Invalid;
     public u32 certifiedInstanceIndex = u32.max;
+    public b8 tilePipelinesReady = false;
+    public b8 screenFallbackReady = false;
     public b8 refractionEnabled = true;
     public b8 usesHardwareTrace = false;
 
     public b8 valid()const{
-        return this.pipeline.valid()
-            && this.densePipeline.valid()
-            && this.classifyTilesPipeline.valid()
-            && this.finalizeTilesPipeline.valid()
+        return this.tilePipelinesReady
             && this.viewBuffer.valid()
-            && (!this.usesHardwareTrace || (this.sceneTlas.valid() && this.tlasHeapHandle.valid() && this.materialContextSlotsBuffer.valid()));
+            && (this.usesHardwareTrace || this.screenFallbackReady)
+            && (!this.usesHardwareTrace || (this.pipeline.valid() && this.densePipeline.valid() && this.sceneTlas.valid() && this.tlasHeapHandle.valid() && this.materialContextSlotsBuffer.valid()));
     }
 }
 

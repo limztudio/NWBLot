@@ -112,6 +112,9 @@ b8 RegisterMaterialDependencies(mut CookDependencyRegistry registry){
     return registry.registerType(Material::AssetTypeName(), ExtractMaterialDependencies);
 }
 
+registration CookEntry(MaterialCookEntry, Material, MaterialAssetCodec, s_MaterialMetaDiagnosticPrefix, false, "material", false, ParseMaterialCookMetadata, CookMaterialVolumeEntry);
+registration CookDependency(RegisterMaterialDependencies);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

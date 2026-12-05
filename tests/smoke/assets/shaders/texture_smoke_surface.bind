@@ -4,16 +4,16 @@
 
 [material_constant]
 struct NwbTextureSmokeSurfaceMaterial{
-    [default("half4(1.0h, 1.0h, 1.0h, 1.0h)")]
-    half4 base_color;
+    [default("f16x4(1.0h, 1.0h, 1.0h, 1.0h)")]
+    f16x4 base_color;
     texture2d base_color_map;
     sampler base_color_sampler;
 };
 
 [material_mutable]
 struct NwbTextureSmokeRuntimeMaterial{
-    [default("half4(1.0h, 1.0h, 1.0h, 1.0h)")]
-    half4 color_tint;
+    [default("f16x4(1.0h, 1.0h, 1.0h, 1.0h)")]
+    f16x4 color_tint;
 };
 
 NwbTextureSmokeSurfaceMaterial texture_surface;

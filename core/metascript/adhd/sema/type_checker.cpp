@@ -487,7 +487,6 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
                 reportError(errors, gc->span, "file-level 'const' cannot have an arena-backed or 'Atomic' type; use compile-time fixed types");
                 ok = false;
             }
-            maybeAdaptInitToTChar(nullptr, dummyGlobalCtx, emptyScope, baseGcType, gc->expr, gc->arguments);
         }
         if(gc->expr){
             if(!checkExpr(nullptr, emptyScope, false, dummyGlobalCtx, *gc->expr, errors))
@@ -877,24 +876,6 @@ void TypeChecker::markFormatArgWrap(
         else if(const BuiltinFormatArgWrapInfo* wrapInfo = FindFormatArgWrapInfo(fmtObj->formatArgWrapKind); wrapInfo && wrapInfo->wrapInDiagnosticFormat){
             arg.formatArgWrapKind = fmtObj->formatArgWrapKind;
         }
-    }
-}
-
-void TypeChecker::maybeAdaptInitToTChar(
-    const ClassDecl* ownerClass,
-    const MethodDecl& method,
-    const Span<const ScopedVarInfo> scope,
-    const MStringView baseTypeName,
-    Expr* const initExpr,
-    const Span<Expr* const> ctorArgs
-)const noexcept{
-    if(m_symbols.hasTypeSymbol(baseTypeName) || !RequiresTCharAdaptation(baseTypeName))
-        return;
-    if(initExpr)
-        markStringToPathAdaptation(ownerClass, &method, scope, *initExpr);
-    for(Expr* arg : ctorArgs){
-        if(arg)
-            markStringToPathAdaptation(ownerClass, &method, scope, *arg);
     }
 }
 

@@ -120,6 +120,12 @@ public:
         const ClassDecl* ownerPipeline = nullptr
     )noexcept;
 
+    [[nodiscard]] static b8 CpuHelperNeedsCoroutine(
+        const MethodDecl& helper,
+        const SymbolTable& symbols,
+        const ClassDecl* ownerPipeline = nullptr
+    )noexcept;
+
     [[nodiscard]] static b8 ContainsGpuHandleField(
         const TypeRef& typeRef,
         const SymbolTable& symbols,
@@ -190,6 +196,13 @@ public:
         const ClassDecl& pipeline,
         const SymbolTable& symbols,
         MVector<GpuPipelineMergedParam>& outParams
+    );
+
+    [[nodiscard]] static b8 ValidateGpuRecursion(
+        const TranslationUnit& unit,
+        const SymbolTable& symbols,
+        MetaArena& arena,
+        MVector<ParseError>& errors
     );
 };
 

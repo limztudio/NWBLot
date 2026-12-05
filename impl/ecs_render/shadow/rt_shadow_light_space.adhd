@@ -8,7 +8,6 @@
 #include <impl/ecs_render/shadow/light_space_capture_identity_builder.adhd>
 #include <impl/ecs_render/shared/renderer_scene_private.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
-#include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/assets_graphics/shadow_subsystem.adhd>
 #include <impl/ecs_render/shadow/gpu/light_space_capture_ps.adhd>
 #include <impl/ecs_render/shadow/gpu/light_space_capture_vs.adhd>
@@ -55,7 +54,7 @@ b8 CanBuildLightSpaceShadowPlan(
         return false;
     if(!sceneEligible || !hasPreparedTargets || (!hardwareSupported && !swBvhTraversalReady))
         return false;
-    if(!softShadowReady || !softTransparentReady || casterCount == 0u || lightCount > cast<usize>(s_SceneMaxLights))
+    if(!softShadowReady || !softTransparentReady || casterCount == 0u || lightCount > cast<usize>(s_ShaderMaxSceneLights))
         return false;
     return true;
 }
@@ -185,7 +184,7 @@ u64 LightSpaceBufferCapacity(in BufferHandle buffer){
     return 0u;
 }
 
-b8 LightSpacePlanInputsMatch(in Span<SceneLightGpuData> a, in Span<SceneLightGpuData> b){
+b8 LightSpacePlanInputsMatch(in Span<NwbSceneLight> a, in Span<NwbSceneLight> b){
     if(a.size() != b.size())
         return false;
     for(usize i = 0u; i < a.size(); ++i){
@@ -229,7 +228,7 @@ PreflightedSceneLightsView RendererRayTracingSystem::preflightedSceneLights()con
         || this.m_world.componentMutationVersion<ActiveCameraComponent>() != state.m_preflightedActiveCameraMutationVersion
     )
         return view;
-    view.lights = Span<SceneLightGpuData>(state.m_preflightedLights).first(state.m_preflightedLightCount);
+    view.lights = Span<NwbSceneLight>(state.m_preflightedLights).first(state.m_preflightedLightCount);
     view.causticImportance = Span<f32>(state.m_preflightedCausticImportance).first(state.m_preflightedLightCount);
     view.valid = true;
     return view;
@@ -250,21 +249,11 @@ void RendererRayTracingSystem::acceptLightSpaceShadowCapture(in LightSpaceCaptur
 void RendererRayTracingSystem::preflightLightSpaceShadowResources(){
     mut LightSpaceShadowState state = this.m_lightSpaceShadow;
     mut LightSpaceShadowDiagnostics diagnostics = state.m_diagnostics;
-    if(state.m_csg.snapshot.hasCsg || diagnostics.submission.valid()){
+    if(state.m_csg.snapshot.hasCsg || diagnostics.readback.pending()){
         ++diagnostics.frameIndex;
-        const QueueSubmissionToken submission = diagnostics.submission;
-        if(submission.valid() && submission.hasPhysicalQueueIdentity()){
-            mut Device device = this.m_graphics.getDevice();
-            const GpuPhysicalQueueId queue(submission.physicalQueueIndex, submission.deviceGeneration);
-            const Expected<u64> completedValue = device.queueGetCompletedInstance(queue);
-            if(completedValue.has_value() && completedValue.value() >= submission.value){
-                u32 failureFlags = 0u;
-                if(device.readMappedBuffer(diagnostics.readback.deref(), failureFlags)){
-                    LightSpaceShadowLogReporter().reportRayFailures(failureFlags, diagnostics.reportedFailures);
-                    diagnostics.submission = QueueSubmissionToken();
-                }
-            }
-        }
+        u32 failureFlags = 0u;
+        if(diagnostics.readback.tryReadOne(this.m_graphics.getDevice(), failureFlags))
+            LightSpaceShadowLogReporter().reportRayFailures(failureFlags, diagnostics.reportedFailures);
     }
     state.m_resourcesPrepared = false;
     state.m_csgRequired = false;
@@ -279,7 +268,7 @@ void RendererRayTracingSystem::preflightLightSpaceShadowResources(){
     const u32 lightCount = ResolveSceneLights(this.m_world, state.m_preflightedLights, state.m_preflightedCausticImportance);
     state.m_preflightedLightCount = lightCount;
     state.m_preflightedLightsValid = true;
-    const Span<SceneLightGpuData> activeLights = Span<SceneLightGpuData>(state.m_preflightedLights).first(lightCount);
+    const Span<NwbSceneLight> activeLights = Span<NwbSceneLight>(state.m_preflightedLights).first(lightCount);
     state.m_csgRequired = HasAnyLightSpaceCsgActiveLight(state.m_csg.snapshot.hasCsg, activeLights);
     u32 drawCount = 0u;
     const auto planResult = this.buildLightSpaceShadowPlan(activeLights, drawCount);
@@ -297,7 +286,7 @@ void RendererRayTracingSystem::preflightLightSpaceShadowResources(){
     state.m_resourcesPrepared = resources.ensureLightSpaceShadowPipelines() && resources.ensureLightSpaceShadowStorage(plan, fallbackPixels);
 }
 
-Expected<LightSpacePlan> RendererRayTracingSystem::buildLightSpaceShadowPlan(in Span<SceneLightGpuData> lights, mut u32 outDrawCount)const{
+Expected<LightSpacePlan> RendererRayTracingSystem::buildLightSpaceShadowPlan(in Span<NwbSceneLight> lights, mut u32 outDrawCount)const{
     in LightSpaceShadowState state = this.m_lightSpaceShadow;
     const usize lightCount = lights.size();
     if(!CanBuildLightSpaceShadowPlan(
@@ -327,7 +316,7 @@ Expected<LightSpacePlan> RendererRayTracingSystem::buildLightSpaceShadowPlan(in 
     );
 }
 
-void RendererRayTracingSystem::prepareLightSpaceShadows(in Span<SceneLightGpuData> lights){
+void RendererRayTracingSystem::prepareLightSpaceShadows(in Span<NwbSceneLight> lights){
     mut LightSpaceShadowState state = this.m_lightSpaceShadow;
     mut LightSpaceShadowSnapshot snapshot = state.m_snapshot;
     snapshot.ready = false;
@@ -364,7 +353,7 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(in Span<SceneLightGpuDat
             state.m_casters.size(),
             lights.size()
         )
-        && LightSpacePlanInputsMatch(lights, Span<SceneLightGpuData>(state.m_preflightedLights).first(state.m_preflightedLightCount))
+        && LightSpacePlanInputsMatch(lights, Span<NwbSceneLight>(state.m_preflightedLights).first(state.m_preflightedLightCount))
     ){
         plan = state.m_preflightedPlan;
         drawCount = state.m_preflightedDrawCount;
@@ -412,32 +401,32 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(in Span<SceneLightGpuDat
     else
         nodeSlot = this.m_preparedSceneBvh.nodeHeapHandle().slot();
     PopulatePreparedLightSpaceShadowPush(
-        snapshot.viewsDescriptor.slot(),
+        snapshot.viewsDescriptor.slot,
         this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.slot(),
-        snapshot.countsDescriptor.slot(),
-        snapshot.eventsDescriptor.slot(),
-        snapshot.depthDescriptor.slot(),
+        snapshot.countsDescriptor.slot,
+        snapshot.eventsDescriptor.slot,
+        snapshot.depthDescriptor.slot,
         cast<u32>(state.m_casters.size()),
         drawCount,
         targets.width,
         targets.shadowReceiverFactor,
         targets.height,
-        targets.bindless.slotsBufferDescriptor.slot(),
+        targets.bindless.slotsBufferDescriptor,
         nodeSlot,
         state.m_csg.snapshot.hasCsg,
         this.m_shadowVisibilityHardwareSupported,
         hasOrdinaryTransparent,
-        snapshot.csgContextDescriptor.slot(),
-        snapshot.csgOpaqueDepthDescriptor.slot(),
+        snapshot.csgContextDescriptor.slot,
+        snapshot.csgOpaqueDepthDescriptor.slot,
         plan.viewCount,
-        snapshot.drawArgumentsDescriptor.slot(),
+        snapshot.drawArgumentsDescriptor.slot,
         snapshot.push
     );
     mut LightSpaceShadowDiagnostics diagnostics = state.m_diagnostics;
     if(state.m_csg.snapshot.hasCsg)
         snapshot.diagnostics = Optional<mut LightSpaceShadowDiagnostics>(diagnostics);
-    if(CanScheduleLightSpaceDiagnosticReadback(state.m_csg.snapshot.hasCsg, diagnostics.readback.valid(), diagnostics.submission.valid(), diagnostics.frameIndex, diagnostics.acceptedFrame)){
-        snapshot.diagnosticReadback = diagnostics.readback;
+    if(CanScheduleLightSpaceDiagnosticReadback(state.m_csg.snapshot.hasCsg, diagnostics.readback.valid(), diagnostics.readback.pending(), diagnostics.frameIndex, diagnostics.acceptedFrame)){
+        snapshot.diagnosticReadback = diagnostics.readback.stagingBuffer();
         snapshot.diagnosticFrame = diagnostics.frameIndex;
     }
     FrozenLightSpaceShadowHandle frozen;
@@ -593,8 +582,9 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
         ){
             Array<BufferHandle, s_LightSpaceFallbackSlotCount> fallbackLists;
             Array<BufferHandle, s_LightSpaceFallbackSlotCount> fallbackArgs;
-            Array<GpuDescriptorHandle, 4u> fallbackDescriptors;
-            GpuDescriptorRetirementGuard retireFallback(heap, Span<GpuDescriptorHandle>(fallbackDescriptors));
+            Array<GpuBuffer<u32>, s_LightSpaceFallbackSlotCount> fallbackListHandles;
+            Array<GpuBuffer<u32>, s_LightSpaceFallbackSlotCount> fallbackArgsHandles;
+            GpuDescriptorTracker stagedFallback;
             const Array<Name, s_LightSpaceFallbackSlotCount> listNames((s_LightSpaceResourceOpaqueFallbackList), (s_LightSpaceResourceTransparentFallbackList));
             const Array<Name, s_LightSpaceFallbackSlotCount> argsNames((s_LightSpaceResourceOpaqueFallbackArgs), (s_LightSpaceResourceTransparentFallbackArgs));
             for(u32 index = 0u; index < s_LightSpaceFallbackSlotCount; ++index){
@@ -605,13 +595,17 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
                     .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
                 ;
                 const Expected<BufferHandle> listResult = this.m_graphics.createBuffer(listDesc);
-                if(!listResult.has_value())
+                if(!listResult.has_value()){
+                    stagedFallback.releaseAll(heap);
                     return false;
+                }
                 fallbackLists[index] = listResult.value();
-                const auto listDescriptor = RegisterHeapBuffer(heap, fallbackLists[index].deref(), GpuDescriptorClass::StorageBuffer, true);
-                if(!listDescriptor.has_value())
+                const auto listDescriptor = stagedFallback.registerRWBuffer<u32>(heap, fallbackLists[index]);
+                if(!listDescriptor.has_value()){
+                    stagedFallback.releaseAll(heap);
                     return false;
-                fallbackDescriptors[index] = listDescriptor.value();
+                }
+                fallbackListHandles[index] = listDescriptor.value();
 
                 BufferDesc argsDesc;
                 argsDesc
@@ -621,43 +615,33 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
                     .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
                 ;
                 const Expected<BufferHandle> argsResult = this.m_graphics.createBuffer(argsDesc);
-                if(!argsResult.has_value())
+                if(!argsResult.has_value()){
+                    stagedFallback.releaseAll(heap);
                     return false;
+                }
                 fallbackArgs[index] = argsResult.value();
-                const auto argsDescriptor = RegisterHeapBuffer(heap, fallbackArgs[index].deref(), GpuDescriptorClass::StorageBuffer, true);
-                if(!argsDescriptor.has_value())
+                const auto argsDescriptor = stagedFallback.registerRWBuffer<u32>(heap, fallbackArgs[index]);
+                if(!argsDescriptor.has_value()){
+                    stagedFallback.releaseAll(heap);
                     return false;
-                fallbackDescriptors[s_LightSpaceFallbackSlotCount + index] = argsDescriptor.value();
+                }
+                fallbackArgsHandles[index] = argsDescriptor.value();
             }
+            this.m_state.m_fallbackDescriptors.releaseAll(heap);
+            this.m_state.m_fallbackDescriptors = stagedFallback;
             for(u32 index = 0u; index < s_LightSpaceFallbackSlotCount; ++index){
-                RetireDescriptor(heap, snapshot.fallbackListDescriptors[index]);
-                RetireDescriptor(heap, snapshot.fallbackArgsDescriptors[index]);
                 snapshot.fallbackLists[index] = fallbackLists[index];
                 snapshot.fallbackArgs[index] = fallbackArgs[index];
-                snapshot.fallbackListDescriptors[index] = fallbackDescriptors[index];
-                snapshot.fallbackArgsDescriptors[index] = fallbackDescriptors[s_LightSpaceFallbackSlotCount + index];
+                snapshot.fallbackListDescriptors[index] = fallbackListHandles[index];
+                snapshot.fallbackArgsDescriptors[index] = fallbackArgsHandles[index];
             }
-            for(usize index = 0u; index < fallbackDescriptors.size(); ++index)
-                fallbackDescriptors[index] = GpuDescriptorHandleInvalid();
             snapshot.fallbackPixelCapacity = fallbackPixels;
         }
     }
     if(this.m_state.m_csg.snapshot.hasCsg){
         mut LightSpaceShadowDiagnostics diagnostics = this.m_state.m_diagnostics;
         if(CanEnableDebugRuntime() && !diagnostics.readback.valid()){
-            BufferDesc desc;
-            desc
-                .setByteSize(sizeof(u32)).setCpuAccess(CpuAccessMode::Read)
-                .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-                .setDebugName((s_LightSpaceResourceCsgDiagnosticReadback))
-                .enableAutomaticStateTracking(ResourceStates::CopyDest)
-            ;
-            const Expected<BufferHandle> readbackResult = this.m_graphics.createBuffer(desc);
-            if(readbackResult.has_value())
-                diagnostics.readback = readbackResult.value();
-            else
-                diagnostics.readback.reset();
-            if(!readbackResult.has_value())
+            if(!diagnostics.readback.ensureStagingCapacity(this.m_graphics.getDevice(), 1u, ResourceQueueSharing::GraphicsAndAsyncCompute, s_LightSpaceResourceCsgDiagnosticReadback))
                 return false;
         }
         const u64 contextSize = this.m_state.m_csg.bytes.size();
@@ -672,8 +656,8 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
             plan.countByteSize
         )){
             Array<BufferHandle, s_LightSpaceCsgStorageBufferCount> csgBuffers;
-            Array<GpuDescriptorHandle, s_LightSpaceCsgStorageBufferCount> csgDescriptors;
-            GpuDescriptorRetirementGuard retireCsg(heap, Span<GpuDescriptorHandle>(csgDescriptors));
+            Array<GpuBuffer<u32>, s_LightSpaceCsgStorageBufferCount> csgHandles;
+            GpuDescriptorTracker stagedCsg;
             const Array<u64, s_LightSpaceCsgStorageBufferCount> csgSizes(contextSize, plan.countByteSize);
             const Array<Name, s_LightSpaceCsgStorageBufferCount> csgNames((s_LightSpaceResourceCsgContext), (s_LightSpaceResourceCsgOpaqueDepth));
             for(u32 index = 0u; index < csgBuffers.size(); ++index){
@@ -688,22 +672,24 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
                     csgBuffers[index] = csgBuffersResult.value();
                 else
                     csgBuffers[index].reset();
-                if(!csgBuffersResult.has_value())
+                if(!csgBuffersResult.has_value()){
+                    stagedCsg.releaseAll(heap);
                     return false;
-                const auto descriptor = RegisterHeapBuffer(heap, csgBuffers[index].deref(), GpuDescriptorClass::StorageBuffer, true);
-                if(!descriptor.has_value())
+                }
+                const auto descriptor = stagedCsg.registerRWBuffer<u32>(heap, csgBuffers[index]);
+                if(!descriptor.has_value()){
+                    stagedCsg.releaseAll(heap);
                     return false;
-                csgDescriptors[index] = descriptor.value();
+                }
+                csgHandles[index] = descriptor.value();
             }
-            RetireDescriptor(heap, snapshot.csgContextDescriptor);
-            RetireDescriptor(heap, snapshot.csgOpaqueDepthDescriptor);
+            this.m_state.m_csgDescriptors.releaseAll(heap);
+            this.m_state.m_csgDescriptors = stagedCsg;
             snapshot.csgContext = csgBuffers[0];
             diagnostics.contextInitialized = QueueSubmissionToken();
             snapshot.csgOpaqueDepth = csgBuffers[1];
-            snapshot.csgContextDescriptor = csgDescriptors[0];
-            snapshot.csgOpaqueDepthDescriptor = csgDescriptors[1];
-            for(usize i = 0u; i < csgDescriptors.size(); ++i)
-                csgDescriptors[i] = GpuDescriptorHandleInvalid();
+            snapshot.csgContextDescriptor = csgHandles[0];
+            snapshot.csgOpaqueDepthDescriptor = csgHandles[1];
             this.m_state.m_captureHistory.invalidate();
         }
     }
@@ -721,8 +707,8 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
     )
         return true;
     Array<BufferHandle, s_LightSpaceBufferCount> buffers;
-    Array<GpuDescriptorHandle, s_LightSpaceDescriptorCount> descriptors;
-    GpuDescriptorRetirementGuard retireUnpublished(heap, Span<GpuDescriptorHandle>(descriptors));
+    Array<GpuBuffer<u32>, s_LightSpaceBufferCount> bufferHandles;
+    GpuDescriptorTracker stagedStorage;
     const Array<Name, 4u> names((s_LightSpaceResourceCounts), (s_LightSpaceResourceEvents), (s_LightSpaceResourceViews), (s_LightSpaceResourceDrawArguments));
     for(u32 index = 0u; index < buffers.size(); ++index){
         BufferDesc desc;
@@ -737,12 +723,16 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
             buffers[index] = buffersResult.value();
         else
             buffers[index].reset();
-        if(!buffersResult.has_value())
+        if(!buffersResult.has_value()){
+            stagedStorage.releaseAll(heap);
             return false;
-        const auto descriptor = RegisterHeapBuffer(heap, buffers[index].deref(), GpuDescriptorClass::StorageBuffer, true);
-        if(!descriptor.has_value())
+        }
+        const auto descriptor = stagedStorage.registerRWBuffer<u32>(heap, buffers[index]);
+        if(!descriptor.has_value()){
+            stagedStorage.releaseAll(heap);
             return false;
-        descriptors[index] = descriptor.value();
+        }
+        bufferHandles[index] = descriptor.value();
     }
     TextureDesc depthDesc;
     depthDesc
@@ -752,20 +742,22 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setName((s_LightSpaceResourceDepth))
     ;
     auto depthResult = device.createTexture(depthDesc);
-    if(!depthResult.has_value())
+    if(!depthResult.has_value()){
+        stagedStorage.releaseAll(heap);
         return false;
+    }
     TextureHandle depth = depthResult.value();
-    const Expected<GpuDescriptorHandle> depthDescriptor = RegisterSampledTexture(
+    const Expected<GpuTexture2DArray<f32x4>> depthDescriptor = stagedStorage.registerTexture2DArray<f32x4>(
         heap,
-        GpuDescriptorClass::SampledImage2DArray,
-        depth.get(),
+        depth,
         Format::D32,
         TextureSubresourceSet(0u, 1u, 0u, plan.viewCount),
         TextureDimension::Texture2DArray
     );
-    if(!depthDescriptor.has_value())
+    if(!depthDescriptor.has_value()){
+        stagedStorage.releaseAll(heap);
         return false;
-    descriptors[s_LightSpaceDepthDescriptorIndex] = depthDescriptor.value();
+    }
     Array<FramebufferHandle, s_LightSpaceFramebufferCount> opaque;
     Array<FramebufferHandle, s_LightSpaceFramebufferCount> transparent;
     for(u32 view = 0u; view < plan.viewCount; ++view){
@@ -785,46 +777,35 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
             transparent[view] = transparentResult.value();
         else
             transparent[view].reset();
-        if(!opaqueResult.has_value() || !transparentResult.has_value())
+        if(!opaqueResult.has_value() || !transparentResult.has_value()){
+            stagedStorage.releaseAll(heap);
             return false;
+        }
     }
-    RetireDescriptor(heap, snapshot.countsDescriptor);
-    RetireDescriptor(heap, snapshot.eventsDescriptor);
-    RetireDescriptor(heap, snapshot.viewsDescriptor);
-    RetireDescriptor(heap, snapshot.drawArgumentsDescriptor);
-    RetireDescriptor(heap, snapshot.depthDescriptor);
+    this.m_state.m_storageDescriptors.releaseAll(heap);
+    this.m_state.m_storageDescriptors = stagedStorage;
     this.m_state.m_captureHistory.invalidate();
     snapshot.counts = buffers[s_LightSpaceCountsBufferIndex];
     snapshot.events = buffers[s_LightSpaceEventsBufferIndex];
     snapshot.views = buffers[s_LightSpaceViewsBufferIndex];
     snapshot.drawArguments = buffers[s_LightSpaceDrawArgumentsBufferIndex];
     snapshot.depth = depth;
-    snapshot.countsDescriptor = descriptors[s_LightSpaceCountsBufferIndex];
-    snapshot.eventsDescriptor = descriptors[s_LightSpaceEventsBufferIndex];
-    snapshot.viewsDescriptor = descriptors[s_LightSpaceViewsBufferIndex];
-    snapshot.drawArgumentsDescriptor = descriptors[s_LightSpaceDrawArgumentsBufferIndex];
-    snapshot.depthDescriptor = descriptors[s_LightSpaceDepthDescriptorIndex];
+    snapshot.countsDescriptor = bufferHandles[s_LightSpaceCountsBufferIndex];
+    snapshot.eventsDescriptor = bufferHandles[s_LightSpaceEventsBufferIndex];
+    snapshot.viewsDescriptor = bufferHandles[s_LightSpaceViewsBufferIndex];
+    snapshot.drawArgumentsDescriptor = bufferHandles[s_LightSpaceDrawArgumentsBufferIndex];
+    snapshot.depthDescriptor = depthDescriptor.value();
     snapshot.opaqueFramebuffers = opaque;
     snapshot.transparentFramebuffers = transparent;
-    for(usize i = 0u; i < descriptors.size(); ++i)
-        descriptors[i] = GpuDescriptorHandleInvalid();
     return true;
 }
 
 void LightSpaceResourceSet::releaseLightSpaceShadowResources(){
     mut LightSpaceShadowState state = this.m_state;
     mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
-    RetireDescriptor(heap, state.m_snapshot.countsDescriptor);
-    RetireDescriptor(heap, state.m_snapshot.eventsDescriptor);
-    RetireDescriptor(heap, state.m_snapshot.viewsDescriptor);
-    RetireDescriptor(heap, state.m_snapshot.drawArgumentsDescriptor);
-    RetireDescriptor(heap, state.m_snapshot.depthDescriptor);
-    RetireDescriptor(heap, state.m_snapshot.csgContextDescriptor);
-    RetireDescriptor(heap, state.m_snapshot.csgOpaqueDepthDescriptor);
-    for(u32 index = 0u; index < s_LightSpaceFallbackSlotCount; ++index){
-        RetireDescriptor(heap, state.m_snapshot.fallbackListDescriptors[index]);
-        RetireDescriptor(heap, state.m_snapshot.fallbackArgsDescriptors[index]);
-    }
+    state.m_storageDescriptors.releaseAll(heap);
+    state.m_csgDescriptors.releaseAll(heap);
+    state.m_fallbackDescriptors.releaseAll(heap);
     state.m_captureHistory.invalidate();
     state.m_diagnostics = LightSpaceShadowDiagnostics();
     state.m_captureSceneTrusted = false;

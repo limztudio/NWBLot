@@ -118,7 +118,10 @@ void EmitNwbSimdVectorCtorExpr(MString& out, const MStringView vecTypeName, cons
     const MStringView cppVecType = CppTypeEmitter::MapBuiltinCppType(vecTypeName);
     const BuiltinSimdVectorInfo* vecInfo = FindBuiltinSimdVectorType(vecTypeName);
     const BuiltinUnalignedVectorInfo* unalignedInfo = vecInfo ? nullptr : FindBuiltinUnalignedVectorType(vecTypeName);
-    const MStringView laneScalar = vecInfo ? vecInfo->xyzScalarType : (unalignedInfo ? unalignedInfo->laneScalarType : vecTypeName.substr(0u, 3u));
+    FOUNDATION_ASSERT(vecInfo || unalignedInfo);
+    if(!vecInfo && !unalignedInfo)
+        return;
+    const MStringView laneScalar = vecInfo ? vecInfo->xyzScalarType : unalignedInfo->laneScalarType;
     const b8 isMixedVec = vecInfo && vecInfo->isMixed;
     const MStringView wLaneScalar = isMixedVec ? vecInfo->wScalarType : laneScalar;
     out.append(cppVecType.data(), cppVecType.size());
@@ -190,7 +193,10 @@ void EmitNwbEnumFieldDeserialize(MString& out, const MStringView fieldName, cons
 
 void EmitNwbSimdMatrixElementLoop(MString& out, const MStringView targetPrefix, const MStringView targetName, const MStringView matTypeName, const MStringView listAccessor, const MStringView loopVar, const u32 elemCount){
     const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(matTypeName);
-    const MStringView elemScalar = matInfo ? matInfo->elemScalarType : matTypeName.substr(0u, 3u);
+    FOUNDATION_ASSERT(matInfo);
+    if(!matInfo)
+        return;
+    const MStringView elemScalar = matInfo->elemScalarType;
     out.append("for(usize ");
     out.append(loopVar.data(), loopVar.size());
     out.append(" = 0u; ");

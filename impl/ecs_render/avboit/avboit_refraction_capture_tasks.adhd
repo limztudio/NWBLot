@@ -256,14 +256,14 @@ b8 AppendRefractionCaptureCsg(
     const auto slots = FindOrImportBuffer(graph, csgResources.clipContextSlots, s_RefractionCaptureBufferLabel);
     const auto interval = FindOrImportBuffer(graph, csgResources.intervalSampleState, s_RefractionCaptureBufferLabel);
     if(!interval.has_value() || !ranges.has_value()
-        || !AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureCsgRangesUpload, ranges.value(), graph.copyUploadElements<CsgReceiverRangeGpuData>(frame.receiverRanges))
+        || !AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureCsgRangesUpload, ranges.value(), graph.copyUploadElements<NwbCsgReceiverRange>(frame.receiverRanges))
         || !cutters.has_value()
-        || !AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureCsgCuttersUpload, cutters.value(), graph.copyUploadElements<CsgCutterGpuData>(frame.cutters))
+        || !AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureCsgCuttersUpload, cutters.value(), graph.copyUploadElements<NwbCsgCutter>(frame.cutters))
         || !slots.has_value()
         || !AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureCsgContextUpload, slots.value(), graph.copyUploadValue(clip.value())))
         return false;
-    uses.push_back(ReadBufferUse(ranges.value(), BufferRange(0u, frame.receiverRanges.size() * size_of<CsgReceiverRangeGpuData>())));
-    uses.push_back(ReadBufferUse(cutters.value(), BufferRange(0u, frame.cutters.size() * size_of<CsgCutterGpuData>())));
+    uses.push_back(ReadBufferUse(ranges.value(), BufferRange(0u, frame.receiverRanges.size() * size_of<NwbCsgReceiverRange>())));
+    uses.push_back(ReadBufferUse(cutters.value(), BufferRange(0u, frame.cutters.size() * size_of<NwbCsgCutter>())));
     uses.push_back(ReadUse(slots.value(), ResourceStates::ConstantBuffer));
     uses.push_back(ReadUse(interval.value(), ResourceStates::ConstantBuffer));
     auto appendIntervalRead = lambda[mut graph, mut uses](in TextureHandle texture) -> b8{
@@ -326,7 +326,7 @@ Expected<GpuTaskId> DeclareRefractionCaptureCaps(
     payload.workRect = ToCoreRect(frame.workRegion.resolveRect(targets.width, targets.height));
     payload.receiverIndices.reserve(frame.receiverRanges.size());
     for(usize i = 0u; i < frame.receiverRanges.size(); ++i){
-        if(frame.receiverRanges[i].cutterCount != 0u)
+        if(frame.receiverRanges[i].rangeInfo.y != 0u)
             payload.receiverIndices.push_back(cast<u32>(i));
     }
     if(payload.receiverIndices.empty())
@@ -341,7 +341,7 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
     in CsgFrameState csgFrameState,
     in CsgGraphResourceSnapshot csgResources,
     in MeshFrameBindingSnapshot frameBindings,
-    in borrow MeshViewGpuData meshViewState,
+    in borrow NwbMeshViewBuffer meshViewState,
     in GpuTaskId initialDependency,
     in b8 enabled,
     in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> instanceTransformPatchContributor,
@@ -388,7 +388,7 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
     MaterialTypedInstanceRangeVector typedRanges;
     materialSystem.gatherMaterialPassDrawItems(
         targets.avboit.refractionFramebuffer, MaterialPipelinePass::AvboitRefractionCapture, true,
-        csgFrameState, RendererResourceLookupMode::PreparedOnly, Optional<in MeshViewGpuData>(meshViewState),
+        csgFrameState, RendererResourceLookupMode::PreparedOnly, Optional<in NwbMeshViewBuffer>(meshViewState),
         drawItems, instances, csgFrameData,
         typedRanges,
         typedBytes
@@ -432,15 +432,15 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
     const GpuGraphResourceId slots = slotsResult.value();
     const GpuGraphResourceId opaqueDepth = opaqueDepthResult.value();
 
-    const Span<InstanceGpuData> instanceSpan = instances;
+    const Span<NwbMeshInstanceData> instanceSpan = instances;
     const Span<u8> materialBytes = typedBytes;
-    if(!AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureInstancesUpload, materialInstances, graph.copyUploadElements<InstanceGpuData>(instanceSpan))
+    if(!AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureInstancesUpload, materialInstances, graph.copyUploadElements<NwbMeshInstanceData>(instanceSpan))
         || !AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureMaterialUpload, materialTyped, graph.copyUploadBytes<u32>(materialBytes)))
         return MakeUnexpected(Failure());
 
     Vector<GpuTaskResourceUse> commonUses;
     commonUses.reserve(s_RefractionCaptureCommonUseCapacity);
-    commonUses.push_back(ReadBufferUse(materialInstances, BufferRange(0u, instances.size() * size_of<InstanceGpuData>())));
+    commonUses.push_back(ReadBufferUse(materialInstances, BufferRange(0u, instances.size() * size_of<NwbMeshInstanceData>())));
     commonUses.push_back(ReadBufferUse(materialTyped, BufferRange(0u, typedBytes.size())));
     commonUses.push_back(ReadUse(meshView, ResourceStates::ConstantBuffer));
     commonUses.push_back(ReadUse(slots, ResourceStates::ConstantBuffer));

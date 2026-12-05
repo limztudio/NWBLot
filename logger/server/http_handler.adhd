@@ -12,6 +12,7 @@
 const StringView s_HttpMethodGet = "GET";
 const StringView s_HttpMethodPost = "POST";
 const StringView s_HttpReadinessEndpoint = "/ready";
+const StringView s_HttpMessageUploadEndpoint = "/";
 const StringView s_HttpAuthorizationHeaderName = "Authorization";
 
 b8 IsReadinessProbeRequest(in StringView method, in StringView url, in StringView readinessToken){

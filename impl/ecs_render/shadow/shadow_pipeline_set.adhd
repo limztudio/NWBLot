@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_state.adhd>
 #include <impl/global.adhd>
 #include <impl/ecs_render/shader/shader_system.adhd>
@@ -13,12 +14,14 @@
 class ShadowPipelineSet : NoCopy{
     private mut GraphicsRuntime m_graphics;
     private mut RendererShaderSystem m_shaderSystem;
+    private mut GpuKernelPipelineCache m_kernelPipelineCache;
     private mut RtShadowState m_shadow;
     private mut RtSoftShadowState m_softShadow;
 
-    public ShadowPipelineSet(mut GraphicsRuntime graphics, mut RendererShaderSystem shaderSystem, mut RtShadowState shadow, mut RtSoftShadowState softShadow){
+    public ShadowPipelineSet(mut GraphicsRuntime graphics, mut RendererShaderSystem shaderSystem, mut GpuKernelPipelineCache kernelPipelineCache, mut RtShadowState shadow, mut RtSoftShadowState softShadow){
         this.m_graphics = graphics;
         this.m_shaderSystem = shaderSystem;
+        this.m_kernelPipelineCache = kernelPipelineCache;
         this.m_shadow = shadow;
         this.m_softShadow = softShadow;
     }

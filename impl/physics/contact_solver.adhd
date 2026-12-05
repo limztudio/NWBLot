@@ -1694,57 +1694,59 @@ b8 SolveContactNormalBlock(
 
         b8 anyPrimalViol = false;
         u32 worstPrimalIdx = 0u;
-        i32 worstNextState = 0;
+        u32 worstNextState = 0u;
         f32 worstPrimalMag = 1.0e-5f;
+        u32 freeMask = 0u;
+        u32 dualMask = 0u;
+        u32 upperMask = 0u;
         for(u32 i = 0u; i < pc; ++i){
-            if(actState[i] != 1)
-                continue;
-            if(!IsFinite(VectorSingle(xSol[i])))
-                return false;
-            if(xSol[i] < -worstPrimalMag){
-                anyPrimalViol = true;
-                worstPrimalMag = -xSol[i];
-                worstPrimalIdx = i;
-                worstNextState = 0;
+            const u32 bit = 1u << i;
+            if(actState[i] == 1){
+                if(!IsFinite(VectorSingle(xSol[i])))
+                    return false;
+                freeMask |= bit;
             }
-            if(hasUpper && (xSol[i] - maxImp) > worstPrimalMag){
-                anyPrimalViol = true;
-                worstPrimalMag = xSol[i] - maxImp;
-                worstPrimalIdx = i;
-                worstNextState = 2;
+            else if(eligible[i]){
+                dualMask |= bit;
+                if(actState[i] == 2)
+                    upperMask |= bit;
             }
         }
+        for(u32 i = 0u; i < pc; ++i)
+            NwbPhysicsCheckPrimalLane(i, freeMask, xSol[i], maxImp, hasUpper, anyPrimalViol, worstPrimalIdx, worstNextState, worstPrimalMag);
         if(anyPrimalViol){
-            actState[worstPrimalIdx] = worstNextState;
+            actState[worstPrimalIdx] = cast<i32>(worstNextState);
             continue;
         }
 
         b8 anyDualViolation = false;
         u32 worstDualIdx = 0u;
         f32 worstDualMag = 1.0e-3f;
+        Array<f32, 4u> xElig;
+        for(u32 j = 0u; j < 4u; ++j){
+            if(j < pc && eligible[j])
+                xElig[j] = xSol[j];
+            else
+                xElig[j] = 0.0f;
+        }
+        const VectorSingle xSolVec(xElig[0u], xElig[1u], xElig[2u], xElig[3u]);
         for(u32 i = 0u; i < pc; ++i){
-            if(!eligible[i] || actState[i] == 1)
+            if((dualMask & (1u << i)) == 0u)
                 continue;
-            f32 mx = 0.0f;
-            for(u32 j = 0u; j < pc; ++j){
-                if(eligible[j]){
+            Array<f32, 4u> mRowArr;
+            for(u32 j = 0u; j < 4u; ++j){
+                if(j < pc && eligible[j]){
                     if(i == j)
-                        mx += cache.blockK[i * 4u + i] * (1.0f + softRatioArr[i]) * xSol[j];
+                        mRowArr[j] = cache.blockK[i * 4u + i] * (1.0f + softRatioArr[i]);
                     else
-                        mx += cache.blockK[i * 4u + j] * xSol[j];
+                        mRowArr[j] = cache.blockK[i * 4u + j];
+                }
+                else{
+                    mRowArr[j] = 0.0f;
                 }
             }
-            const f32 res = mx - rhsAll[i];
-            if(actState[i] == 0 && res < -worstDualMag){
-                anyDualViolation = true;
-                worstDualMag = -res;
-                worstDualIdx = i;
-            }
-            else if(actState[i] == 2 && res > worstDualMag){
-                anyDualViolation = true;
-                worstDualMag = res;
-                worstDualIdx = i;
-            }
+            const VectorSingle mRow(mRowArr[0u], mRowArr[1u], mRowArr[2u], mRowArr[3u]);
+            NwbPhysicsCheckDualLane(i, dualMask, upperMask, mRow, xSolVec, rhsAll[i], anyDualViolation, worstDualIdx, worstDualMag);
         }
         if(anyDualViolation){
             actState[worstDualIdx] = 1;

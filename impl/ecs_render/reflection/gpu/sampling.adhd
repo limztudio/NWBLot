@@ -82,7 +82,7 @@ void NwbReflectionSampleGgx(
         diskTangent = VectorSingle(-stretchedView.y, stretchedView.x, 0.0f, 0.0f) * Rsqrt(tangentLength);
     const VectorSingle diskBitangent = VectorSingle(Cross(stretchedView.xyz, diskTangent.xyz).xyz, 0.0f);
     const f32 radius = Sqrt(random.x);
-    const f32 azimuth = s_TwoPi * random.y;
+    const f32 azimuth = s_ShaderTwoPi * random.y;
     const f32 diskX = radius * Cos(azimuth);
     f32 diskY = radius * Sin(azimuth);
     const f32 visibleFraction = 0.5f * (1.0f + stretchedView.z);

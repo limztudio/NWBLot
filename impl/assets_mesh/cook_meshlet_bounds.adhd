@@ -74,7 +74,7 @@ MeshletBounds FinalizeMeshletBoundsCone(
     MeshletBounds bounds;
     const VectorSingle inflatedRadius = radius * s_MeshletBoundsRadiusInflation;
     bounds.sphere = f32x4u(center, inflatedRadius.x);
-    bounds.conePacked = PackMeshletCone(coneAxis, coneCutoff);
+    bounds.conePacked = NwbMeshPackCone(coneAxis, coneCutoff);
     return bounds;
 }
 

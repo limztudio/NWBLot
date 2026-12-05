@@ -10,7 +10,7 @@
 
 class MeshRayTracingSnapshotPolicy{
     private b8 boundsReady(in MeshResources mesh)const{
-        const GpuDescriptorHandle descriptor = mesh.geometryHeapHandles[s_MeshBindingMeshletDesc];
+        const GpuDescriptorHandle descriptor = mesh.geometryHeapHandles[s_ShaderMeshBindingMeshletDesc];
         const GpuDescriptorHandle bounds = mesh.runtimeMeshletLocalBoundsHeapHandle;
         return HasReadyRuntimeMeshletBoundsState(
             mesh.runtimeMesh,
@@ -30,7 +30,7 @@ class MeshRayTracingSnapshotPolicy{
             snapshot.meshletCount == mesh.meshletCount
             && snapshot.meshletDescBuffer == mesh.buffers.meshletDescBuffer
             && snapshot.meshletLocalBoundsBuffer == mesh.runtimeMeshletLocalBoundsBuffer
-            && snapshot.meshletDescHeapHandle == mesh.geometryHeapHandles[s_MeshBindingMeshletDesc]
+            && snapshot.meshletDescHeapHandle == mesh.geometryHeapHandles[s_ShaderMeshBindingMeshletDesc]
             && snapshot.meshletLocalBoundsHeapHandle == mesh.runtimeMeshletLocalBoundsHeapHandle
         ;
     }
@@ -75,7 +75,7 @@ class MeshRayTracingSnapshotPolicy{
             snapshot.meshletCount = mesh.meshletCount;
             snapshot.meshletDescBuffer = mesh.buffers.meshletDescBuffer;
             snapshot.meshletLocalBoundsBuffer = mesh.runtimeMeshletLocalBoundsBuffer;
-            snapshot.meshletDescHeapHandle = mesh.geometryHeapHandles[s_MeshBindingMeshletDesc];
+            snapshot.meshletDescHeapHandle = mesh.geometryHeapHandles[s_ShaderMeshBindingMeshletDesc];
             snapshot.meshletLocalBoundsHeapHandle = mesh.runtimeMeshletLocalBoundsHeapHandle;
         }
         return snapshot;

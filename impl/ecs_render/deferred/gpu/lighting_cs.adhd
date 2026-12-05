@@ -13,14 +13,11 @@
 class DeferredLightingPipeline{
     [numthreads(s_ShaderDeferredLightingGroupSize, s_ShaderDeferredLightingGroupSize, 1)]
     public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
-        const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
-        RWTexture2D<f32x4> lightingOutput = NwbHeapStorageImage2DFloat4(resources.compositeSlots.w);
-        u32 width = 0u;
-        u32 height = 0u;
-        lightingOutput.GetDimensions(width, height);
+        DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+        const u32x2u dimensions = resources.opaqueColorStorage.getDimensions();
 
         const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
-        if(pixel.x >= width || pixel.y >= height)
+        if(pixel.x >= dimensions.x || pixel.y >= dimensions.y)
             return;
 
         const i32x2u pixelCoord = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
@@ -29,7 +26,7 @@ class DeferredLightingPipeline{
         if(!surface.isBackground)
             resolvedColor = NwbDeferredDispatchBxdf(surface.shadingModel, surface, pixelCoord);
         const VectorHalf shadedColor = Max(resolvedColor, VectorHalf(0.0h));
-        lightingOutput.Store(pixel, f32x4(cast<f32>(shadedColor.x), cast<f32>(shadedColor.y), cast<f32>(shadedColor.z), 1.0f));
+        resources.opaqueColorStorage.store(pixel, f32x4(cast<f32>(shadedColor.x), cast<f32>(shadedColor.y), cast<f32>(shadedColor.z), 1.0f));
     }
 }
 

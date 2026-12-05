@@ -58,6 +58,24 @@ extern b8 CompileAdhdShaderToSlang(
     mut String outErrorMessage
 );
 
+[cpp_header("<core/assets/override_binary_source.h>"), cpp_name("::NWB::Core::Assets::OverrideAssetBinarySource")]
+extern class OverrideAssetBinarySource : IAssetBinarySource{
+    OverrideAssetBinarySource(in auto arena, in IAssetBinarySource fallback);
+    void setOverride(in Name virtualPath, in Span<u8> bytes);
+    b8 clearOverride(in Name virtualPath);
+    void clearAll();
+    b8 hasOverride(in Name virtualPath)const;
+    usize overrideCount()const;
+};
+
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::QueryShaderDiskFileStamp")]
+extern b8 QueryShaderDiskFileStamp(
+    in Path filePath,
+    mut u64 outFileSize,
+    mut u64 outMtimeLow,
+    mut u64 outMtimeHigh
+);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

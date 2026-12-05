@@ -14,7 +14,6 @@ const u32 s_ShaderDeferredToneMapReinhard = 1u;
 
 const u32 s_ShaderDeferredFullscreenUvLocation = 0u;
 const u32 s_ShaderDeferredColorTargetLocation = 0u;
-const u32 s_ShaderDeferredFullscreenTriangleVertexCount = 3u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

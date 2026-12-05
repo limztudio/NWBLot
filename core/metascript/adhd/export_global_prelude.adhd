@@ -32,6 +32,7 @@
 #include <global/expected.adhd>
 #include <global/fixed_buffer.adhd>
 #include <global/floating_point_environment.adhd>
+#include <global/gpu_span.adhd>
 #include <global/hash_utils.adhd>
 #include <global/hierarchical_index_set.adhd>
 #include <global/integer_rect.adhd>

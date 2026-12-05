@@ -2,7 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_graphics/reflection_subsystem.adhd>
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+#include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/reflection/frame_snapshot.adhd>
 
 
@@ -33,6 +35,7 @@ type ReflectionCsgDispatchHandle = Shared<ReflectionCsgDispatchState>;
 class RendererReflectionSystem : NoCopy{
     private SharedPool m_versions = SharedPool();
     private mut GraphicsRuntime m_graphics;
+    private mut RendererShaderSystem m_shaders;
     private GpuKernelPipelineCache m_kernelPipelineCache;
     private ReflectionStatisticsReadback m_statistics;
     private RendererReflectionPostprocess m_postprocess;
@@ -41,21 +44,35 @@ class RendererReflectionSystem : NoCopy{
     private ReflectionFrameSnapshot m_resources;
     private Vector<ReflectionCsgDispatchHandle> m_csgDispatchStates;
     private Optional<usize> m_preparedCsgDispatch;
-    private Array<GpuDescriptorHandle, s_ReflectionDescriptorCount> m_descriptors;
-    private GpuDescriptorHandle m_depthSampledDescriptor;
-    private Array<GpuDescriptorHandle, s_ReflectionMaxDepthMips> m_depthMipSampledDescriptors;
-    private Array<GpuDescriptorHandle, s_ReflectionMaxDepthMips> m_depthMipStorageDescriptors;
+    private GpuDescriptorTracker m_descriptors;
+    private GpuDescriptorTracker m_queueDescriptors;
+    private GpuDescriptorTracker m_argsDescriptors;
+    private GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> m_opaqueRadiance;
+    private GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> m_glassRadiance;
+    private GpuOwnedTextureViewSet<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> m_depthPyramid;
 
     public RendererReflectionSystem(mut GraphicsRuntime graphics, mut RendererShaderSystem shaders){
         this.m_graphics = graphics;
+        this.m_shaders = shaders;
         this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics);
         this.m_statistics = ReflectionStatisticsReadback(graphics);
         this.m_postprocess = RendererReflectionPostprocess(graphics, shaders);
         this.m_feedback = RendererReflectionFeedback(graphics);
         this.m_pipelines = RendererReflectionPipelines(graphics, shaders);
+        ConfigureRendererComputeAutoAcquire<ReflectionSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), shaders);
     }
     public mut GpuKernelPipelineCache kernelPipelineCache(){
         return this.m_kernelPipelineCache;
+    }
+    public u32 invalidateShader(in Name shaderAssetId){
+        return this.m_kernelPipelineCache.invalidateShader(shaderAssetId);
+    }
+    public void invalidateDirectShaderPipelines(){
+        this.m_pipelines.invalidate(this.m_resources);
+    }
+    public void invalidateAllShaders(){
+        this.m_kernelPipelineCache.invalidateAll();
+        this.m_pipelines.invalidate(this.m_resources);
     }
     public void invalidateResources();
     public b8 prepareResources(in u32 width, in u32 height, in b8 prepareHardware, in b8 prepareCsgHardware, in ReflectionSettings settings);

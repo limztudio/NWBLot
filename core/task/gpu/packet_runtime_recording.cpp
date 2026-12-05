@@ -310,6 +310,7 @@ b8 GpuNativePacketRecorder::recordPacket(
         barrierCount += compiledTask->prologueBarrierCount;
         if(recorded && (compiledTask->prologueBarrierCount != 0u || hasRetainedInitialStateResource)){
             const Timer graphPrologueRecordingBegin = collectDetailedTimings ? TimerNow() : Timer{};
+            CommandList::BarrierBatchScope prologueBarrierBatch(*commandList);
             if(compiledTask->prologueBarrierCount != 0u){
                 b8 hasUnknownInitialBarrier = false;
                 for(u32 barrierIndex = 0u; barrierIndex < compiledTask->prologueBarrierCount; ++barrierIndex){
@@ -457,19 +458,20 @@ b8 GpuNativePacketRecorder::recordPacket(
                 commandList->abandonMarkerLease(taskMarker);
         }
         if(recorded){
-            if(compiledTask->epilogueBarrierCount != 0u){
-                const GpuCompiledBarrier* const epilogueBarriers = compiledTaskView.epilogueBarriers;
-                const Timer graphEpilogueRecordingBegin = collectDetailedTimings ? TimerNow() : Timer{};
-                recorded = graph.applyCompiledBarriers(compiledGraph, planAccess, recordingAccess, task, Span<const GpuCompiledBarrier>(epilogueBarriers, compiledTask->epilogueBarrierCount), *commandList);
-                barrierCount += compiledTask->epilogueBarrierCount;
-                if(recorded)
-                    commandList->commitBarriers();
-                if(collectDetailedTimings)
-                    graphBarrierRecordingSeconds = VectorDoubleGetX(VectorDoubleAdd(VectorDoubleReplicate(graphBarrierRecordingSeconds), VectorDoubleReplicate(DurationInSeconds<f64>(TimerNow(), graphEpilogueRecordingBegin))));
+            const Span<const GpuCompiledBarrier> epilogueSpan(compiledTaskView.epilogueBarriers, compiledTask->epilogueBarrierCount);
+            const Timer graphEpilogueRecordingBegin = collectDetailedTimings ? TimerNow() : Timer{};
+            {
+                CommandList::BarrierBatchScope epilogueBarrierBatch(*commandList);
+                recorded = graph.reconcileTaskExitResourceStates(compiledGraph, planAccess, recordingAccess, task, epilogueSpan, *commandList);
+                if(recorded && compiledTask->epilogueBarrierCount != 0u){
+                    recorded = graph.applyCompiledBarriers(compiledGraph, planAccess, recordingAccess, task, epilogueSpan, *commandList);
+                    barrierCount += compiledTask->epilogueBarrierCount;
+                }
             }
-            else{
+            if(recorded)
                 commandList->commitBarriers();
-            }
+            if(collectDetailedTimings && compiledTask->epilogueBarrierCount != 0u)
+                graphBarrierRecordingSeconds = VectorDoubleGetX(VectorDoubleAdd(VectorDoubleReplicate(graphBarrierRecordingSeconds), VectorDoubleReplicate(DurationInSeconds<f64>(TimerNow(), graphEpilogueRecordingBegin))));
         }
     }
     packetRecordingLeaseIntact = commandList->matchesRecordingLease(packetRecordingLeaseSerial);

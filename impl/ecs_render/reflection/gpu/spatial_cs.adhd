@@ -13,6 +13,7 @@
 #include "spatial_constants.adhd"
 #include "impl/ecs_render/deferred/gpu/bindless_resource_types.adhd"
 #include "impl/ecs_render/deferred/gpu/bindless_resources.adhd"
+#include "impl/ecs_render/mesh/gpu/view_buffer.adhd"
 #include "impl/assets_graphics/common/math.adhd"
 
 
@@ -38,12 +39,6 @@ const f16 s_ReflectionSpatialRoughnessFalloff = 50.0h;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class NwbReflectionSpatialView{
-    [row_major] public f32x4x4 worldToClip = f32x4x4(0.0f);
-    [row_major] public f32x4x4 clipToWorld = f32x4x4(0.0f);
-    public f32x4 cameraPosition = f32x4(0.0f);
-}
-
 #if NWB_REFLECTION_SPATIAL_RADIUS < 1 || NWB_REFLECTION_SPATIAL_RADIUS > 3
 #error Unsupported reflection spatial radius specialization.
 #endif
@@ -67,9 +62,9 @@ class ReflectionSpatialPipeline{
         [semantic("SV_GroupIndex")] in u32 groupIndex,
         in GpuTexture2D<f32x4> sourceRadiance,
         out GpuRWTexture2D<f32x4> destinationRadiance,
-        in GpuConstant<NwbDeferredBindlessResources> deferredResources,
+        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuTexture2D<f32x4> opaqueSpecular,
-        in GpuConstant<NwbReflectionSpatialView> view,
+        in GpuConstant<NwbMeshViewBuffer> view,
         in u32 width,
         in u32 height
     ){
@@ -79,8 +74,8 @@ class ReflectionSpatialPipeline{
         [groupshared] Array<f16x4, s_ReflectionSpatialTileTexels> g_NwbReflectionSpatialNormal;
         [groupshared] u32 g_NwbReflectionSpatialTileEligible;
 
-        const NwbDeferredBindlessResources resources = deferredResources.load();
-        const NwbReflectionSpatialView viewData = view.load();
+        const DeferredBindlessResourceSlots resources = deferredResources.load();
+        const NwbMeshViewBuffer viewData = view.load();
 
         const u32x2u pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
         const b8 insideImage = pixel.x < width && pixel.y < height;
@@ -96,7 +91,7 @@ class ReflectionSpatialPipeline{
         const VectorSingle specSample = VectorSingle(opaqueSpecular.load(sourceTexel));
         specularFinite = IsFinite(specSample);
         specular = VectorHalf(cast<f16>(specSample.x), cast<f16>(specSample.y), cast<f16>(specSample.z), cast<f16>(specSample.w));
-        depth = NwbHeapSampledImage2D(resources.gbufferSlots.w).Load(sourceTexel).x;
+        depth = resources.gbufferDepth.load(sourceTexel).x;
     }
     const b8 filterEligible = insideImage
         && center.w > 0.0h
@@ -129,9 +124,9 @@ class ReflectionSpatialPipeline{
     VectorSingle centerRawNormal = VectorSingle(0.0f);
     if(insideImage){
         const i32x3u sourceTexel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-        const VectorSingle loadedPos = VectorSingle(NwbHeapSampledImage2D(resources.gbufferSlots.z).Load(sourceTexel));
+        const VectorSingle loadedPos = VectorSingle(resources.gbufferWorldPosition.load(sourceTexel));
         centerPositionDepth = VectorSingle(loadedPos.xyz, depth);
-        const VectorSingle loadedNorm = VectorSingle(NwbHeapSampledImage2D(resources.gbufferSlots.y).Load(sourceTexel));
+        const VectorSingle loadedNorm = VectorSingle(resources.gbufferNormal.load(sourceTexel));
         centerRawNormal = VectorSingle(loadedNorm.xyz, 0.0f);
     }
     const VectorSingle centerNorm = NwbSafeNormalize(centerRawNormal * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -165,10 +160,10 @@ class ReflectionSpatialPipeline{
             radiance = VectorHalf(cast<f16>(radSample.x), cast<f16>(radSample.y), cast<f16>(radSample.z), cast<f16>(radSample.w));
             const VectorSingle nSpecSample = VectorSingle(opaqueSpecular.load(sourceTexel));
             neighborSpecular = VectorHalf(cast<f16>(nSpecSample.x), cast<f16>(nSpecSample.y), cast<f16>(nSpecSample.z), cast<f16>(nSpecSample.w));
-            const VectorSingle posSample = VectorSingle(NwbHeapSampledImage2D(resources.gbufferSlots.z).Load(sourceTexel));
-            const f32 depthSample = NwbHeapSampledImage2D(resources.gbufferSlots.w).Load(sourceTexel).x;
+            const VectorSingle posSample = VectorSingle(resources.gbufferWorldPosition.load(sourceTexel));
+            const f32 depthSample = resources.gbufferDepth.load(sourceTexel).x;
             positionDepth = VectorSingle(posSample.xyz, depthSample);
-            const VectorSingle normSample = VectorSingle(NwbHeapSampledImage2D(resources.gbufferSlots.y).Load(sourceTexel));
+            const VectorSingle normSample = VectorSingle(resources.gbufferNormal.load(sourceTexel));
             const VectorSingle rawNormal = VectorSingle(normSample.xyz, 0.0f);
             const VectorSingle norm = NwbSafeNormalize(rawNormal * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             decodedNormal = VectorHalf(cast<f16>(norm.x), cast<f16>(norm.y), cast<f16>(norm.z), 0.0h);

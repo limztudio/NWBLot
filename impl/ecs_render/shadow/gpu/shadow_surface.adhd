@@ -13,6 +13,7 @@
 class NwbShadowHit{
     public u32 meshInstanceIndex = 0u;
     public u32 surfaceDispatchId = 0u;
+    public u32 shadingModelId = 0u;
     public u32 materialConstantByteOffset = 0u;
     public f32x2u uv0 = f32x2u(0.0f);
     public f32x3u worldNormal = f32x3u(0.0f, 0.0f, 1.0f);
@@ -28,7 +29,7 @@ NwbMeshMaterialContext NwbShadowBuildMaterialContext(in NwbShadowHit hit, in u32
     NwbMeshMaterialContext material;
     material.materialConstantByteOffset = hit.materialConstantByteOffset;
     material.meshInstanceIndex = hit.meshInstanceIndex;
-    material.shadingModelId = hit.surfaceDispatchId;
+    material.shadingModelId = hit.shadingModelId;
     material.instanceHeapSlot = instanceHeapSlot;
     material.materialTypedHeapSlot = materialTypedHeapSlot;
     material.viewHeapSlot = viewHeapSlot;

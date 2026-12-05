@@ -41,50 +41,70 @@ class DepthWarpProbeBatchTask{
         this.heap = heap;
         this.cases = cases;
     }
+}
+
+class DepthWarpUploadClearTask{
+    public BufferHandle coverage = BufferHandle();
+    public BufferHandle warp = BufferHandle();
+    public BufferHandle control = BufferHandle();
+    public AvboitDepthWarpCase probe;
+    public u32 ordinal = 0u;
+
+    public DepthWarpUploadClearTask(in AvboitDepthWarpCase probe){
+        this.probe = probe;
+    }
 
     public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
 
     public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        for(u32 index = 0u; index < this.cases.size(); ++index){
-            in AvboitDepthWarpCase probe = this.cases[index];
-            commandList.setBufferState(this.coverage.deref(), ResourceStates::CopyDest);
-            commandList.setBufferState(this.warp.deref(), ResourceStates::CopyDest);
-            commandList.setBufferState(this.control.deref(), ResourceStates::CopyDest);
-            commandList.commitBarriers();
-            if(!commandList.tryWriteBuffer(this.coverage.deref(), probe.coverage)){
-                error("AvboitDepthWarpProbe: coverage upload failed at case {}", this.firstCase + index);
-                return false;
-            }
-            commandList.clearBufferUInt(this.warp.deref(), s_AvboitDepthWarpSentinel);
-            commandList.clearBufferUInt(this.control.deref(), s_AvboitDepthWarpSentinel);
-            commandList.setBufferState(this.coverage.deref(), ResourceStates::UnorderedAccess);
-            commandList.setBufferState(this.warp.deref(), ResourceStates::UnorderedAccess);
-            commandList.setBufferState(this.control.deref(), ResourceStates::UnorderedAccess);
-            commandList.commitBarriers();
-
-            ComputeState state;
-            state.setPipeline(this.pipeline.deref());
-            commandList.setComputeState(state);
-            this.heap.bindCompute(commandList, this.pipeline.deref());
-            const auto push = BuildAvboitDepthWarpPush(probe, this.firstCase + index, this.slotsIndex);
-            commandList.setPushConstants(push);
-            commandList.dispatch(s_AvboitDepthWarpDispatchGroupCountX, 1u, 1u);
-
-            commandList.setBufferState(this.warp.deref(), ResourceStates::CopySource);
-            commandList.setBufferState(this.control.deref(), ResourceStates::CopySource);
-            commandList.commitBarriers();
-            const u64 offset = cast<u64>(index) * s_AvboitDepthWarpResultWords * size_of<u32>();
-            commandList.copyBuffer(this.readback.deref(), offset, this.warp.deref(), 0u, s_AvboitDepthWarpWarpWords * size_of<u32>());
-            commandList.copyBuffer(this.readback.deref(), offset + s_AvboitDepthWarpWarpWords * size_of<u32>(), this.control.deref(), 0u, s_AvboitDepthWarpControlWords * size_of<u32>());
-            if(commandList.commandRecordingFailed()){
-                error("AvboitDepthWarpProbe: command recording failed at case {}", this.firstCase + index);
-                return false;
-            }
+        if(!commandList.tryWriteBuffer(this.coverage.deref(), this.probe.coverage)){
+            error("AvboitDepthWarpProbe: coverage upload failed at case {}", this.ordinal);
+            return false;
         }
-        commandList.setBufferState(this.coverage.deref(), ResourceStates::CopyDest);
-        commandList.setBufferState(this.warp.deref(), ResourceStates::CopyDest);
-        commandList.setBufferState(this.control.deref(), ResourceStates::CopyDest);
-        commandList.commitBarriers();
+        commandList.clearBufferUInt(this.warp.deref(), s_AvboitDepthWarpSentinel);
+        commandList.clearBufferUInt(this.control.deref(), s_AvboitDepthWarpSentinel);
+        return !commandList.commandRecordingFailed();
+    }
+}
+
+class DepthWarpDispatchTask{
+    public ComputePipelineHandle pipeline = ComputePipelineHandle();
+    public mut GpuDescriptorHeap heap;
+    public AvboitDepthWarpCase probe;
+    public u32 ordinal = 0u;
+    public u32 slotsIndex = 0u;
+
+    public DepthWarpDispatchTask(mut GpuDescriptorHeap heap, in AvboitDepthWarpCase probe){
+        this.heap = heap;
+        this.probe = probe;
+    }
+
+    public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
+
+    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
+        ComputeState state;
+        state.setPipeline(this.pipeline.deref());
+        commandList.setComputeState(state);
+        this.heap.bindCompute(commandList, this.pipeline.deref());
+        const auto push = BuildAvboitDepthWarpPush(this.probe, this.ordinal, this.slotsIndex);
+        commandList.setPushConstants(push);
+        commandList.dispatch(s_AvboitDepthWarpDispatchGroupCountX, 1u, 1u);
+        return !commandList.commandRecordingFailed();
+    }
+}
+
+class DepthWarpReadbackCopyTask{
+    public BufferHandle warp = BufferHandle();
+    public BufferHandle control = BufferHandle();
+    public BufferHandle readback = BufferHandle();
+    public u32 batchIndex = 0u;
+
+    public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
+
+    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
+        const u64 offset = cast<u64>(this.batchIndex) * s_AvboitDepthWarpResultWords * size_of<u32>();
+        commandList.copyBuffer(this.readback.deref(), offset, this.warp.deref(), 0u, s_AvboitDepthWarpWarpWords * size_of<u32>());
+        commandList.copyBuffer(this.readback.deref(), offset + s_AvboitDepthWarpWarpWords * size_of<u32>(), this.control.deref(), 0u, s_AvboitDepthWarpControlWords * size_of<u32>());
         return !commandList.commandRecordingFailed();
     }
 }
@@ -133,50 +153,93 @@ b8 VerifyDepthWarpProbeCaseWords(in AvboitDepthWarpCase probe, in u32 ordinal, i
     return true;
 }
 
-RendererAvboitPushConstants BuildAvboitDepthWarpPush(in AvboitDepthWarpCase probe, in u32 ordinal, in u32 slots){
-    RendererAvboitPushConstants push;
-    push.frame = BuildAvboitDepthWarpFrameDims(ordinal);
-    push.volume[0u] = probe.virtualCount;
-    push.volume[1u] = probe.physicalCount;
-    push.volume[3u] = (probe.virtualCount + 31u) / 32u;
-    push.heapSlots[0u] = slots;
+NwbAvboitPushHeader BuildAvboitDepthWarpPush(in AvboitDepthWarpCase probe, in u32 ordinal, in u32 slots){
+    NwbAvboitPushHeader push;
+    const Array<u32, 4u> frameDims = BuildAvboitDepthWarpFrameDims(ordinal);
+    push.nwbAvboitFrame = u32x4(frameDims[0u], frameDims[1u], frameDims[2u], frameDims[3u]);
+    push.nwbAvboitVolume = u32x4(probe.virtualCount, probe.physicalCount, 0u, (probe.virtualCount + 31u) / 32u);
+    push.nwbAvboitHeapSlots.x = slots;
     return push;
 }
 
 Expected<GpuTaskId> DeclareDepthWarpBatch(in DepthWarpProbeBatchTask payload, mut GpuTaskGraph graph){
     const Array<BufferHandle, 5u> buffers(payload.coverage, payload.warp, payload.control, payload.slots, payload.readback);
     const Array<StringView, 5u> labels("Depth warp probe coverage", "Depth warp probe LUT", "Depth warp probe control", "Depth warp probe heap slots", "Depth warp probe readback");
-    Array<GpuTaskResourceUse, 5u> uses;
+    Array<GpuGraphResourceId, 5u> resources;
     for(u32 index = 0u; index < buffers.size(); ++index){
-        ResourceStates state = ResourceStates::CopyDest;
-        GpuTaskResourceAccess access = GpuTaskResourceAccess::ReadWrite;
-        if(index == 3u){
-            state = ResourceStates::ConstantBuffer;
-            access = GpuTaskResourceAccess::Read;
-        }
-        if(index == 4u)
-            access = GpuTaskResourceAccess::Write;
-        const ProbeBufferImport buffer(buffers[index], labels[index], state, access);
-        const auto use = buffer.importUse(graph);
-        if(!use.has_value()){
+        ResourceStates externalState = ResourceStates::CopyDest;
+        if(index == 3u)
+            externalState = ResourceStates::ConstantBuffer;
+        GpuGraphResourceDesc resDesc;
+        resDesc.setIdentity(buffers[index].deref().getCreationDescription().debugName).setMarkerLabel(labels[index]).setType(GpuGraphResourceType::Buffer)
+            .setInitialState(externalState).setExternalFinalState(externalState);
+        const auto imported = graph.importBuffer(buffers[index], resDesc);
+        if(!imported.has_value()){
             error("AvboitDepthWarpProbe: graph buffer import failed at index {}", index);
             return MakeUnexpected(Failure());
         }
-        if(!use.value().resource.valid()){
-            error("AvboitDepthWarpProbe: invalid graph resource at index {}", index);
+        resources[index] = imported.value();
+    }
+    GpuTaskId lastTask = GpuTaskId();
+    for(u32 index = 0u; index < payload.cases.size(); ++index){
+        const Array<GpuTaskResourceUse, 3u> uploadUses(
+            WriteUse(resources[0u], ResourceStates::CopyDest),
+            WriteUse(resources[1u], ResourceStates::CopyDest),
+            WriteUse(resources[2u], ResourceStates::CopyDest)
+        );
+        GpuTaskDesc uploadDesc;
+        uploadDesc.setIdentity(s_SmokeNameAvboitDepthWarpProbe).setMarkerLabel("AVBOIT depth warp upload and clear").setResourceUses(uploadUses);
+        if(lastTask.valid())
+            uploadDesc.setDependency(lastTask);
+        DepthWarpUploadClearTask uploadTask(payload.cases[index]);
+        uploadTask.coverage = payload.coverage;
+        uploadTask.warp = payload.warp;
+        uploadTask.control = payload.control;
+        uploadTask.ordinal = payload.firstCase + index;
+        const auto uploadId = graph.addPayloadTask(uploadDesc, uploadTask);
+        if(!uploadId.has_value() || !uploadId.value().valid()){
+            error("AvboitDepthWarpProbe: graph upload task declaration failed at case {}", payload.firstCase + index);
             return MakeUnexpected(Failure());
         }
-        uses[index] = use.value();
+
+        const Array<GpuTaskResourceUse, 4u> dispatchUses(
+            ReadUse(resources[0u], ResourceStates::ShaderResource),
+            ReadWriteUse(resources[1u], ResourceStates::UnorderedAccess),
+            ReadWriteUse(resources[2u], ResourceStates::UnorderedAccess),
+            ReadUse(resources[3u], ResourceStates::ConstantBuffer)
+        );
+        GpuTaskDesc dispatchDesc;
+        dispatchDesc.setIdentity(s_SmokeNameAvboitDepthWarpProbe).setMarkerLabel("AVBOIT depth warp boundary probe").setDependency(uploadId.value()).setResourceUses(dispatchUses);
+        DepthWarpDispatchTask dispatchTask(payload.heap, payload.cases[index]);
+        dispatchTask.pipeline = payload.pipeline;
+        dispatchTask.ordinal = payload.firstCase + index;
+        dispatchTask.slotsIndex = payload.slotsIndex;
+        const auto dispatchId = graph.addPayloadTask(dispatchDesc, dispatchTask);
+        if(!dispatchId.has_value() || !dispatchId.value().valid()){
+            error("AvboitDepthWarpProbe: graph dispatch task declaration failed at case {}", payload.firstCase + index);
+            return MakeUnexpected(Failure());
+        }
+
+        const Array<GpuTaskResourceUse, 3u> readbackUses(
+            ReadUse(resources[1u], ResourceStates::CopySource),
+            ReadUse(resources[2u], ResourceStates::CopySource),
+            WriteUse(resources[4u], ResourceStates::CopyDest)
+        );
+        GpuTaskDesc readbackDesc;
+        readbackDesc.setIdentity(s_SmokeNameAvboitDepthWarpProbe).setMarkerLabel("AVBOIT depth warp readback copy").setDependency(dispatchId.value()).setResourceUses(readbackUses);
+        DepthWarpReadbackCopyTask readbackTask;
+        readbackTask.warp = payload.warp;
+        readbackTask.control = payload.control;
+        readbackTask.readback = payload.readback;
+        readbackTask.batchIndex = index;
+        const auto readbackId = graph.addPayloadTask(readbackDesc, readbackTask);
+        if(!readbackId.has_value() || !readbackId.value().valid()){
+            error("AvboitDepthWarpProbe: graph readback task declaration failed at case {}", payload.firstCase + index);
+            return MakeUnexpected(Failure());
+        }
+        lastTask = readbackId.value();
     }
-    GpuTaskDesc desc;
-    desc.setIdentity(s_SmokeNameAvboitDepthWarpProbe).setMarkerLabel("AVBOIT depth warp boundary probe").setResourceUses(uses);
-    DepthWarpProbeBatchTask recorded = payload;
-    const auto task = graph.addPayloadTask(desc, recorded);
-    if(!task.has_value() || !task.value().valid()){
-        error("AvboitDepthWarpProbe: graph task declaration failed at case {}", payload.firstCase);
-        return MakeUnexpected(Failure());
-    }
-    return task;
+    return lastTask;
 }
 
 b8 InitializeDepthWarpProbeProject(
@@ -190,7 +253,7 @@ b8 InitializeDepthWarpProbeProject(
     mut BufferHandle outWarp,
     mut BufferHandle outControl,
     mut BufferHandle outSlots,
-    mut BufferHandle outReadback,
+    mut GpuReadbackHandle<u32> outReadback,
     mut Array<GpuDescriptorHandle, 4u> outDescriptors,
     mut DepthWarpUnfocusedPass unfocusedPass,
     mut b8 outUnfocusedPassRegistered
@@ -214,7 +277,7 @@ b8 InitializeDepthWarpProbeProject(
     if(!Load<ComputeShader, ShaderArchivePathResolver>(GpuShaderId(AvboitDepthWarpPipeline, "compute"), s_DefaultVariant,
         s_SmokeNameAvboitDepthWarpProbe, "AvboitDepthWarpProbe", graphics, context.assetManager, context.shaderPathResolver, Optional<Name>(), outShader))
         return false;
-    if(!EnsurePushConstantBindingLayout(device, size_of<RendererAvboitPushConstants>(), ShaderTypeMask::Compute, outPushLayout)){
+    if(!EnsurePushConstantBindingLayout(device, size_of<NwbAvboitPushHeader>(), ShaderTypeMask::Compute, outPushLayout)){
         error("AvboitDepthWarpProbe: push layout creation failed");
         return false;
     }
@@ -224,18 +287,17 @@ b8 InitializeDepthWarpProbeProject(
     else
         outPipeline.reset();
     const b8 pipelineReady = pipelineResult.has_value();
-    const auto coverage = CreateGpuProbeWordBuffer(graphics, s_SmokeNameDepthWarpProbeCoverage, s_AvboitCoverageWords, false, false, false);
-    const auto warp = CreateGpuProbeWordBuffer(graphics, s_SmokeNameDepthWarpProbeWarp, s_AvboitDepthWarpWarpWords, false, false, false);
-    const auto control = CreateGpuProbeWordBuffer(graphics, s_SmokeNameDepthWarpProbeControl, s_AvboitDepthWarpControlWords, false, false, false);
-    const auto readback = CreateGpuProbeWordBuffer(graphics, s_SmokeNameDepthWarpProbeReadback, s_AvboitDepthWarpBatchSize * s_AvboitDepthWarpResultWords, false, false, true);
-    if(!pipelineReady || !coverage.has_value() || !warp.has_value() || !control.has_value() || !readback.has_value()){
+    const auto coverage = CreateGpuProbeWordBuffer(graphics, s_SmokeNameDepthWarpProbeCoverage, s_AvboitCoverageWords, false, false);
+    const auto warp = CreateGpuProbeWordBuffer(graphics, s_SmokeNameDepthWarpProbeWarp, s_AvboitDepthWarpWarpWords, false, false);
+    const auto control = CreateGpuProbeWordBuffer(graphics, s_SmokeNameDepthWarpProbeControl, s_AvboitDepthWarpControlWords, false, false);
+    const b8 readbackReady = outReadback.ensureStagingCapacity(device, s_AvboitDepthWarpBatchSize * s_AvboitDepthWarpResultWords, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, s_SmokeNameDepthWarpProbeReadback);
+    if(!pipelineReady || !coverage.has_value() || !warp.has_value() || !control.has_value() || !readbackReady){
         error("AvboitDepthWarpProbe: pipeline or buffer creation failed");
         return false;
     }
     outCoverage = coverage.value();
     outWarp = warp.value();
     outControl = control.value();
-    outReadback = readback.value();
     const Array<BufferHandle, 3u> buffers(outCoverage, outWarp, outControl);
     for(u32 index = 0u; index < buffers.size(); ++index){
         const auto descriptor = heap.allocate(GpuDescriptorClass::StorageBuffer);
@@ -247,9 +309,9 @@ b8 InitializeDepthWarpProbeProject(
         }
     }
     Array<DeferredBindlessResourceSlots, 1u> slots;
-    slots[0u].avboitCoverage = outDescriptors[0u].slot();
-    slots[0u].avboitDepthWarp = outDescriptors[1u].slot();
-    slots[0u].avboitControl = outDescriptors[2u].slot();
+    slots[0u].avboitCoverage = GpuBuffer<u32>(outDescriptors[0u].slot());
+    slots[0u].avboitDepthWarp = GpuBuffer<u32>(outDescriptors[1u].slot());
+    slots[0u].avboitControl = GpuBuffer<u32>(outDescriptors[2u].slot());
     StandaloneBufferSetupDesc setup;
     setup.bufferDesc.setDebugName(s_SmokeNameDepthWarpProbeSlots).setByteSize(size_of<DeferredBindlessResourceSlots>()).setIsConstantBuffer(true)
         .enableAutomaticStateTracking(ResourceStates::ConstantBuffer);
@@ -277,10 +339,9 @@ b8 InitializeDepthWarpProbeProject(
     return true;
 }
 
-b8 CompareDepthWarpProbeBatch(mut Device device, in DepthWarpProbeBatchTask payload){
+b8 CompareDepthWarpProbeBatch(mut Device device, mut GpuReadbackHandle<u32> readback, in DepthWarpProbeBatchTask payload){
     Vector<u32> words;
-    words.resize(payload.cases.size() * s_AvboitDepthWarpResultWords);
-    if(!device.readMappedBuffer(payload.readback.deref(), words)){
+    if(!readback.waitAndRead(device, words) || words.size() < payload.cases.size() * s_AvboitDepthWarpResultWords){
         error("AvboitDepthWarpProbe: readback map failed at case {}", payload.firstCase);
         return false;
     }
@@ -301,7 +362,7 @@ b8 RunDepthWarpProbeProjectUpdate(
     in BufferHandle warp,
     in BufferHandle control,
     in BufferHandle slots,
-    in BufferHandle readback,
+    mut GpuReadbackHandle<u32> readback,
     in ComputePipelineHandle pipeline,
     in Array<GpuDescriptorHandle, 4u> descriptors,
     mut b8 outCompleted
@@ -316,7 +377,7 @@ b8 RunDepthWarpProbeProjectUpdate(
         payload.warp = warp;
         payload.control = control;
         payload.slots = slots;
-        payload.readback = readback;
+        payload.readback = readback.stagingBuffer();
         payload.pipeline = pipeline;
         payload.firstCase = firstCase;
         payload.slotsIndex = descriptors[3u].slot();
@@ -326,11 +387,9 @@ b8 RunDepthWarpProbeProjectUpdate(
             error("AvboitDepthWarpProbe: batch submission failed at case {}", firstCase);
             return false;
         }
-        if(!device.waitForSubmissionToken(token.value())){
-            error("AvboitDepthWarpProbe: batch completion wait failed at case {}", firstCase);
-            return false;
-        }
-        if(!CompareDepthWarpProbeBatch(device, payload))
+        readback.markGraphCopyScheduled(count * s_AvboitDepthWarpResultWords);
+        readback.attachToken(token.value());
+        if(!CompareDepthWarpProbeBatch(device, readback, payload))
             return false;
     }
     if(!RunAvboitIntegrationProbe(sceneSubsystems, context) || !RunRefractionTileProbe(sceneSubsystems, context) || !RunOpticalBoundsProbe(sceneSubsystems, context))

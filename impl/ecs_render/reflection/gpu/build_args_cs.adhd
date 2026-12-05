@@ -16,7 +16,7 @@
 class ReflectionBuildArgsPipeline{
     [numthreads(1, 1, 1)]
     public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId, in u32 frameParametersSlot){
-        const ConstantBuffer<NwbReflectionParameters, Std140DataLayout> params = NwbReflectionParametersBuffer(frameParametersSlot);
+        const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParametersSlot);
         const RWByteAddressBuffer counters = NwbReflectionCounters(frameParametersSlot);
         RWByteAddressBuffer argsBuffer = g_NwbHeapStorageBuffers[params.argsSlot];
         const u32 rayBudget = Min(params.maxHardwareRays, params.queueCapacity);
@@ -50,8 +50,8 @@ class ReflectionBuildArgsPipeline{
         argsBuffer.Store3(0u, u32x3u(groupCountX, groupCountY, 1u));
 #endif
         if(NwbReflectionFeedbackWriting(frameParametersSlot)){
-            const u32 tilesX = (params.dimensionsAndRoute.x + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
-            const u32 tilesY = (params.dimensionsAndRoute.y + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
+            const u32 tilesX = (params.width + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
+            const u32 tilesY = (params.height + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
             RWByteAddressBuffer feedbackBuffer = g_NwbHeapStorageBuffers[params.feedbackWriteSlot];
             feedbackBuffer.Store4(0u, u32x4u(
                 counters.Load(s_ShaderReflectionCounterPotentialReceivers),

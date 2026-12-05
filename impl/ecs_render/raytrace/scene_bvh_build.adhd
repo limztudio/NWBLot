@@ -10,9 +10,9 @@
 
 
 b8 BuildAndPackSceneBvhNodesInto(
-    in Span<SceneSwBvhInstanceGpu> instances,
+    in Span<NwbSwBvhInstance> instances,
     in Span<SceneBvhPrimitiveCalculation> instanceBvhPrimitives,
-    mut Vector<NwbBvhNodeGpu> outNodes
+    mut Vector<NwbBvhNode> outNodes
 ){
     const u32 instanceCount = cast<u32>(instances.size());
     if(instanceCount == 0u)
@@ -41,11 +41,10 @@ b8 BuildAndPackSceneBvhNodesInto(
     outNodes.resize(requiredNodeCount);
     BuildSceneBvhDirectInto(work, rootCentroidMin, rootCentroidMax, outNodes);
 
-    const u32 childIndexMask = cast<u32>(BvhNodeIndex::ChildIndexMask);
     for(usize nodeIdx = 0u; nodeIdx < requiredNodeCount; ++nodeIdx){
-        in NwbBvhNodeGpu node = outNodes[nodeIdx];
-        const u32 leftChild = node.aabbMinLeftChild.w;
-        const u32 rightChild = node.aabbMaxRightChild.w & childIndexMask;
+        in NwbBvhNode node = outNodes[nodeIdx];
+        const u32 leftChild = node.leftChild;
+        const u32 rightChild = node.rightChild & s_BvhChildIndexMask;
         if(!IsValidSceneBvhNodeChildren(leftChild, rightChild, cast<u32>(nodeIdx), cast<u32>(requiredNodeCount), instanceCount))
             return false;
     }

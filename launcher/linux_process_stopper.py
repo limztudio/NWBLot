@@ -6,8 +6,6 @@ from pathlib import Path
 
 from launcher.constants import APPLICATION_GRACEFUL_STOP_TIMEOUT_SECONDS, PLATFORM_LINUX
 
-LINUX_PF_KTHREAD = 0x00200000
-
 
 class LinuxProcessStopper:
     @staticmethod
@@ -55,16 +53,7 @@ class LinuxProcessStopper:
                             try:
                                 with open(f"{proc_dir}/status", encoding="utf-8", errors="replace") as status:
                                     kernel_flag = next((value.strip() for key, separator, value in (line.partition(":") for line in status) if key == "Kthread" and separator), None)
-                                if kernel_flag is None:
-                                    with open(f"{proc_dir}/stat", encoding="utf-8", errors="replace") as stat_file:
-                                        stat_text = stat_file.read()
-                                    _, separator, fields_text = stat_text.rpartition(")")
-                                    fields = fields_text.split()
-                                    if not separator or len(fields) < 7 or not fields[6].isdecimal():
-                                        raise OSError("invalid process stat flags")
-                                    kernel_thread = bool(int(fields[6]) & LINUX_PF_KTHREAD)
-                                else:
-                                    kernel_thread = kernel_flag == "1"
+                                kernel_thread = kernel_flag == "1"
                             except (FileNotFoundError, ProcessLookupError):
                                 kernel_thread = False
                             if not kernel_thread and not exited(handle, 0):

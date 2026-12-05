@@ -12,18 +12,14 @@
 
 VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
 #ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
-    const u32 spanCountSlot = resources.csgSpanSlots.z;
-    u32 width = 0u;
-    u32 height = 0u;
-    u32 layers = 0u;
-    NwbHeapStorageImage2DArrayUint2(spanCountSlot).GetDimensions(width, height, layers);
-    if(pixel.x < 0 || pixel.y < 0 || cast<u32>(pixel.x) >= width || cast<u32>(pixel.y) >= height)
+    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    const u32x3u dims = resources.csgReceiverSpanCount.getDimensions();
+    if(pixel.x < 0 || pixel.y < 0 || cast<u32>(pixel.x) >= dims.x || cast<u32>(pixel.y) >= dims.y)
         return VectorHalf(0.0h);
 
-    const u32x2u spanCounts = NwbHeapStorageImage2DArrayUint2(spanCountSlot).Load(i32x3u(pixel.x, pixel.y, 0));
-    const u32 eventCountSlot = resources.csgSpanSlots.x;
-    const u32 eventCount = NwbHeapStorageImage2DArrayUint(eventCountSlot).Load(i32x3u(pixel.x, pixel.y, 0));
+    const u32x3u coord = u32x3u(cast<u32>(pixel.x), cast<u32>(pixel.y), 0u);
+    const u32x2u spanCounts = resources.csgReceiverSpanCount.load(coord);
+    const u32 eventCount = resources.csgReceiverEventCount.load(coord);
     return VectorHalf(
         cast<f16>(spanCounts.x) / s_ShaderCsgDiagnosticMaxDisplayLevel,
         cast<f16>(spanCounts.y) / s_ShaderCsgDiagnosticMaxDisplayLevel,

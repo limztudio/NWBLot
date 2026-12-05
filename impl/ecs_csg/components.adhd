@@ -9,20 +9,17 @@ type SkinnedCsgMeshComponent = CsgMeshReceiverComponent<1u>;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[component("csg_receiver")]
-class CsgReceiverComponent{
+class CsgReceiverSettings{
     public Name receiverGroup = s_NameNone;
     public b8 enabled = true;
     public b8 affectOpaquePass = true;
     public b8 affectTransparentPass = true;
-
-    public CsgReceiverComponent asReceiver()const{ return this; }
 }
 
 [component("csg_mesh_receiver")]
 class CsgMeshReceiverComponent<const u8 Kind>{
-    public CsgReceiverComponent asReceiver()const{
-        CsgReceiverComponent out;
+    public CsgReceiverSettings asReceiver()const{
+        CsgReceiverSettings out;
         out.receiverGroup = this.receiverGroup;
         out.enabled = this.enabled;
         out.affectOpaquePass = this.affectOpaquePass;

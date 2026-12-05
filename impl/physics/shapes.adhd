@@ -546,7 +546,7 @@ MassData ComputeHullMass(in HullShape hull, in f32 density){
             VectorSingle(0.0f, density * (mx + mz), 0.0f, 0.0f),
             VectorSingle(0.0f, 0.0f, density * (mx + my), 0.0f)
         );
-        const MatrixSingle rotI = Matrix3RotateSymmetric(SafeNormalizeQuat(VectorSingle(hull.boxRotation)), localI);
+        const MatrixSingle rotI = RotateSymMatrix3(SafeNormalizeQuat(VectorSingle(hull.boxRotation)), localI);
         outMass.setCenterMass(hull.centroid(), mass);
         outMass.inertia = Mat3(rotI[0u], rotI[1u], rotI[2u]);
         return outMass;
@@ -1928,7 +1928,7 @@ MassData ComputeTaperedCapsuleMass(in TaperedCapsuleShape tc, in f32 density){
         VectorSingle(0.0f, 0.0f, iPerp, 0.0f)
     );
     const VectorSingle qAxis = QuatFromUnitYToVec(u);
-    const MatrixSingle rotI = Matrix3RotateSymmetric(qAxis, localI);
+    const MatrixSingle rotI = RotateSymMatrix3(qAxis, localI);
     outMass.setCenterMass(mid + u * comY, totalMass);
     outMass.inertia = Mat3(rotI[0u], rotI[1u], rotI[2u]);
     return outMass;
@@ -1989,7 +1989,7 @@ MassData ComputeSegmentMass(in SegmentShape seg, in f32 density){
         VectorSingle(0.0f, iAxis, 0.0f, 0.0f),
         VectorSingle(0.0f, 0.0f, iPerp, 0.0f)
     );
-    const MatrixSingle rotI = Matrix3RotateSymmetric(QuatFromUnitYToVec(u), localI);
+    const MatrixSingle rotI = RotateSymMatrix3(QuatFromUnitYToVec(u), localI);
     outMass.setCenterMass((p1 + p2) * 0.5f, mass);
     outMass.inertia = Mat3(rotI[0u], rotI[1u], rotI[2u]);
     return outMass;
@@ -2348,19 +2348,28 @@ class SdfShape{
     )const{
         if(!this.isValid())
             return false;
-        const VectorSingle bMin(this.boundsMin, 0.0f);
-        const VectorSingle bMax(this.boundsMax, 0.0f);
-        outClampedP = Clamp(VectorSingle(localP, 0.0f), bMin, bMax);
-        const VectorSingle rel = (outClampedP - bMin) * VectorSingle(this.invCellSize, 0.0f);
-        const VectorSingle maxIdxF(cast<f32>(this.dimX - 2u), cast<f32>(this.dimY - 2u), cast<f32>(this.dimZ - 2u), 0.0f);
-        const VectorSingle idxF = Clamp(Floor(Max(rel, VectorSingle(0.0f))), VectorSingle(0.0f), maxIdxF);
-        const u32 x0 = cast<u32>(idxF.x);
-        const u32 y0 = cast<u32>(idxF.y);
-        const u32 z0 = cast<u32>(idxF.z);
-        const VectorSingle tVec = Clamp(rel - idxF, VectorSingle(0.0f), VectorSingle(1.0f));
-        const f32 tx = tVec.x;
-        const f32 ty = tVec.y;
-        const f32 tz = tVec.z;
+        u32 x0 = 0u;
+        u32 y0 = 0u;
+        u32 z0 = 0u;
+        f32 tx = 0.0f;
+        f32 ty = 0.0f;
+        f32 tz = 0.0f;
+        NwbPhysicsSdfComputeGridCell(
+            localP,
+            VectorSingle(this.boundsMin, 0.0f),
+            VectorSingle(this.boundsMax, 0.0f),
+            VectorSingle(this.invCellSize, 0.0f),
+            this.dimX,
+            this.dimY,
+            this.dimZ,
+            outClampedP,
+            x0,
+            y0,
+            z0,
+            tx,
+            ty,
+            tz
+        );
 
         const usize strideX = 1u;
         const usize strideY = cast<usize>(this.dimX);
@@ -2377,18 +2386,7 @@ class SdfShape{
 
         const VectorSingle c0Vec(c000, c010, c001, c011);
         const VectorSingle c1Vec(c100, c110, c101, c111);
-        const VectorSingle dxVec = c1Vec - c0Vec;
-        const VectorSingle cxVec = c0Vec + dxVec * VectorSingle(tx);
-        const f32 dy0 = cxVec.y - cxVec.x;
-        const f32 dy1 = cxVec.w - cxVec.z;
-        const f32 c0 = cxVec.x + dy0 * ty;
-        const f32 c1 = cxVec.z + dy1 * ty;
-        outDistGrid = c0 + (c1 - c0) * tz;
-
-        const f32 omtz = 1.0f - tz;
-        const f32 dx0 = dxVec.x + (dxVec.y - dxVec.x) * ty;
-        const f32 dx1 = dxVec.z + (dxVec.w - dxVec.z) * ty;
-        outRawGradUnscaled = VectorSingle(dx0 * omtz + dx1 * tz, dy0 * omtz + dy1 * tz, c1 - c0, 0.0f);
+        NwbPhysicsSdfCombineTrilinear(c0Vec, c1Vec, tx, ty, tz, outDistGrid, outRawGradUnscaled);
         return true;
     }
 
@@ -2398,10 +2396,10 @@ class SdfShape{
         VectorSingle rawGradUnscaled(0.0f);
         if(!this.sampleVoxelTrilinear(localP, clampedP, dGrid, rawGradUnscaled))
             return s_MaxF32;
-        const f32 outDistSq = Vector3LengthSq(VectorSingle(localP, 0.0f) - clampedP).x;
-        if(outDistSq > 1.0e-12f)
-            return Max(dGrid, 0.0f) + Sqrt(outDistSq) - this.margin;
-        return dGrid - this.margin;
+        f32 outDist = s_MaxF32;
+        VectorSingle unusedGrad(0.0f, 1.0f, 0.0f, 0.0f);
+        NwbPhysicsSdfResolveEffectiveDistAndGrad(localP, clampedP, dGrid, rawGradUnscaled, VectorSingle(this.invCellSize, 0.0f), this.margin, true, false, outDist, unusedGrad);
+        return outDist;
     }
 
     public void sampleDistanceAndGradient(in VectorSingle localP, mut f32 outDist, mut VectorSingle outGrad)const{
@@ -2413,17 +2411,7 @@ class SdfShape{
             outGrad = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
             return;
         }
-        const VectorSingle outsideDelta = VectorSingle(localP, 0.0f) - clampedP;
-        const f32 outDistSq = Vector3LengthSq(outsideDelta).x;
-        if(outDistSq > 1.0e-12f)
-            outDist = Max(dGrid, 0.0f) + Sqrt(outDistSq) - this.margin;
-        else
-            outDist = dGrid - this.margin;
-        if(outDistSq > 1.0e-10f){
-            outGrad = SafeNormalizeVec3(outsideDelta, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            return;
-        }
-        outGrad = SafeNormalizeVec3(rawGradUnscaled * VectorSingle(this.invCellSize, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        NwbPhysicsSdfResolveEffectiveDistAndGrad(localP, clampedP, dGrid, rawGradUnscaled, VectorSingle(this.invCellSize, 0.0f), this.margin, true, true, outDist, outGrad);
     }
 
     public VectorSingle sampleGradient(in VectorSingle localP)const{
@@ -2434,21 +2422,27 @@ class SdfShape{
     }
 
     public f32 sampleEffectiveDistance(in VectorSingle localP)const{
-        if(this.isClosed)
-            return this.sampleDistance(localP);
-        const f32 rawSigned = this.sampleDistance(localP) + this.margin;
-        return Abs(VectorSingle(rawSigned)).x - this.margin;
+        VectorSingle clampedP(0.0f);
+        f32 dGrid = s_MaxF32;
+        VectorSingle rawGradUnscaled(0.0f);
+        if(!this.sampleVoxelTrilinear(localP, clampedP, dGrid, rawGradUnscaled))
+            return s_MaxF32;
+        f32 outDist = s_MaxF32;
+        VectorSingle unusedGrad(0.0f, 1.0f, 0.0f, 0.0f);
+        NwbPhysicsSdfResolveEffectiveDistAndGrad(localP, clampedP, dGrid, rawGradUnscaled, VectorSingle(this.invCellSize, 0.0f), this.margin, this.isClosed, false, outDist, unusedGrad);
+        return outDist;
     }
 
     public void sampleEffectiveDistanceAndGradient(in VectorSingle localP, mut f32 outDist, mut VectorSingle outGrad)const{
-        this.sampleDistanceAndGradient(localP, outDist, outGrad);
-        if(!this.isClosed){
-            const f32 rawSigned = outDist + this.margin;
-            if(rawSigned < 0.0f){
-                outDist = -rawSigned - this.margin;
-                outGrad = -outGrad;
-            }
+        VectorSingle clampedP(0.0f);
+        f32 dGrid = s_MaxF32;
+        VectorSingle rawGradUnscaled(0.0f);
+        if(!this.sampleVoxelTrilinear(localP, clampedP, dGrid, rawGradUnscaled)){
+            outDist = s_MaxF32;
+            outGrad = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+            return;
         }
+        NwbPhysicsSdfResolveEffectiveDistAndGrad(localP, clampedP, dGrid, rawGradUnscaled, VectorSingle(this.invCellSize, 0.0f), this.margin, this.isClosed, true, outDist, outGrad);
     }
 
     public VectorSingle sampleEffectiveGradient(in VectorSingle localP)const{

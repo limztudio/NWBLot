@@ -36,12 +36,8 @@ class SkinPublisher:
             if active_error is None:
                 raise
             try:
-                add_note = getattr(active_error, "add_note", None)
-                if add_note is not None:
-                    add_note(message)
-                else:
-                    active_error.args += (message,)
-            except Exception:
+                active_error.add_note(message)
+            except (AttributeError, TypeError):
                 pass
 
     def publish(self) -> None:

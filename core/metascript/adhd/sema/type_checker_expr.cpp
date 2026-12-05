@@ -566,7 +566,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
                     ok = false;
                 }
                 else if(expr.op == TokenType::Bang && (lhsType == "b8x2" || lhsType == "b8x3" || lhsType == "b8x4")){
-                    expr.shaderOnlyKind = ShaderOnlyExprKind::VectorBoolOperator;
+                    expr.isVectorBoolOp = true;
                 }
                 else if(expr.op == TokenType::Minus && !lhsType.empty() && !BuiltinTypeSemantics::IsNumericScalarType(lhsType) && !SymbolTable::IsSimdRegisterType(lhsType) && ConcreteTypeAnalyzer(m_symbols).isKnownConcreteTypeName(lhsType)){
                     reportError(errors, expr.span, "unary '-' requires a numeric scalar or SIMD operand");

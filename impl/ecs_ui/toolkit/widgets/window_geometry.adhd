@@ -43,9 +43,14 @@ class WindowState{
     public WindowGestureState resizeGesture;
     public u32 zOrder = 0u;
     public b8 initialized = false;
+    public b8 contentRefitRequested = false;
     public b8 collapsed = false;
     public b8 open = true;
     public b8 closeRequested = false;
+
+    public void requestContentRefit(){
+        this.contentRefitRequested = true;
+    }
 }
 
 class WindowOptions{

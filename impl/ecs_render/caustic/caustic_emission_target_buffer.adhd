@@ -2,7 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/caustic/graph_types.adhd>
+#include <impl/ecs_render/caustic/gpu/photon_push_constants.adhd>
 #include <impl/ecs_render/caustic/settings.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 
@@ -11,29 +13,57 @@
 
 
 class CausticEmissionTargetBuffer{
-    public BufferHandle buffer = BufferHandle();
-    public GpuDescriptorHandle heapHandle = GpuDescriptorHandle();
-    public usize capacity = 0u;
+    public GpuGrowingBuffer<GpuBuffer<CausticEmissionTarget>> storage;
+
+    public CausticEmissionTargetBuffer(){}
+
+    public in BufferHandle buffer()const{
+        return this.storage.owned.buffer;
+    }
+
+    public in GpuDescriptorHandle heapHandle()const{
+        return this.storage.owned.descriptor.descriptor;
+    }
+
+    public usize capacity()const{
+        return cast<usize>(this.storage.capacity);
+    }
 
     public b8 ensure(mut GraphicsRuntime graphics, in usize targetCount){
-        if(this.buffer.valid() && this.capacity >= targetCount && this.heapHandle.valid()){
-            assert(IsDescriptorClass(this.heapHandle, GpuDescriptorClass::StorageBuffer));
-            return true;
+        mut Device device = graphics.getDevice();
+        if(!device.getDescriptorHeap().isInitialized()){
+            error("RendererSystem: caustic emission targets require the initialized global descriptor heap");
+            return false;
         }
-        return EnsureCausticEmissionTargetBufferStorage(targetCount, graphics, this.buffer, this.heapHandle, this.capacity);
+        const usize requiredCount = Max<usize>(targetCount, s_CausticEmissionTargetInitialCapacity);
+        const u32 previousCapacity = this.storage.capacity;
+        if(!EnsureGrowingGpuStructuredBuffer<CausticEmissionTarget>(
+            device,
+            this.storage,
+            requiredCount,
+            s_CausticEmissionTargetInitialCapacity,
+            s_RenderNameCausticEmissionTargets,
+            false,
+            ResourceQueueSharing::GraphicsAndAsyncCompute
+        )){
+            error("RendererSystem: failed to create caustic emission-target buffer");
+            return false;
+        }
+        if(this.storage.capacity != previousCapacity)
+            info("RendererSystem: created caustic emission-target buffer (capacity {} targets)", cast<u64>(this.storage.capacity));
+        return true;
     }
 
     public void releaseDescriptor(mut GraphicsRuntime graphics){
-        if(!this.heapHandle.valid())
-            return;
         mut GpuDescriptorHeap heap = graphics.getDevice().getDescriptorHeap();
-        RetireDescriptor(heap, this.heapHandle);
+        if(heap.isInitialized())
+            this.storage.release(heap);
+        else
+            this.reset();
     }
 
     public void reset(){
-        this.buffer.reset();
-        this.heapHandle = GpuDescriptorHandle();
-        this.capacity = 0u;
+        this.storage = GpuGrowingBuffer<GpuBuffer<CausticEmissionTarget>>();
     }
 }
 
@@ -41,73 +71,7 @@ class CausticEmissionTargetBuffer{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u64 ComputeCausticEmissionTargetBufferByteSize(in usize capacity){
-    return cast<u64>(s_CausticEmissionTargetGpuBytes * capacity);
-}
-
-b8 EnsureCausticEmissionTargetBufferStorage(
-    in usize targetCount,
-    mut GraphicsRuntime graphics,
-    mut BufferHandle inoutBuffer,
-    mut GpuDescriptorHandle inoutHeapHandle,
-    mut usize inoutCapacity
-){
-    mut GpuDescriptorHeap heap = graphics.getDevice().getDescriptorHeap();
-    if(!heap.isInitialized()){
-        error("RendererSystem: caustic emission targets require the initialized global descriptor heap");
-        return false;
-    }
-
-    if(inoutBuffer.valid() && inoutCapacity >= targetCount){
-        if(inoutHeapHandle.valid()){
-            assert(inoutHeapHandle.descriptorClass() == GpuDescriptorClass::StorageBuffer);
-            return true;
-        }
-        const Expected<GpuDescriptorHandle> handle = RegisterHeapBuffer(heap, inoutBuffer.deref(), GpuDescriptorClass::StorageBuffer, false);
-        if(!handle.has_value()){
-            error("RendererSystem: failed to register caustic emission targets in the descriptor heap");
-            return false;
-        }
-        inoutHeapHandle = handle.value();
-        return true;
-    }
-
-    usize requiredCount = targetCount;
-    if(requiredCount < s_CausticEmissionTargetInitialCapacity)
-        requiredCount = s_CausticEmissionTargetInitialCapacity;
-    const usize capacity = NextGrowingCapacity(inoutCapacity, requiredCount);
-
-    BufferDesc targetBufferDesc;
-    targetBufferDesc
-        .setByteSize(ComputeCausticEmissionTargetBufferByteSize(capacity))
-        .setStructStride(cast<u32>(s_CausticEmissionTargetGpuBytes))
-        .setDebugName(s_RenderNameCausticEmissionTargets)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-        .enableAutomaticStateTracking(ResourceStates::Common)
-    ;
-    const Expected<BufferHandle> targetBufferResult = graphics.createBuffer(targetBufferDesc);
-    if(!targetBufferResult.has_value()){
-        error("RendererSystem: failed to create caustic emission-target buffer");
-        return false;
-    }
-    BufferHandle targetBuffer = targetBufferResult.value();
-
-    const Expected<GpuDescriptorHandle> targetHeapHandle = RegisterHeapBuffer(heap, targetBuffer.deref(), GpuDescriptorClass::StorageBuffer, false);
-    if(!targetHeapHandle.has_value()){
-        error("RendererSystem: failed to register caustic emission targets in the descriptor heap");
-        return false;
-    }
-
-    GpuDescriptorRetirementGuard retireUnpublished(heap, targetHeapHandle.value());
-    if(inoutHeapHandle.valid())
-        heap.free(inoutHeapHandle);
-    inoutBuffer = targetBuffer;
-    inoutHeapHandle = targetHeapHandle.value();
-    inoutCapacity = capacity;
-    retireUnpublished.release();
-    info("RendererSystem: created caustic emission-target buffer (capacity {} targets)", cast<u64>(capacity));
-    return true;
-}
+static_assert(size_of<CausticEmissionTarget>() == s_CausticEmissionTargetGpuBytes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

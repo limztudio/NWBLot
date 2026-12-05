@@ -52,7 +52,7 @@ void NwbGiSwInstanceClosest(
     in f32 minimum,
     mut NwbGiGeometryHit closest
 ){
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbGiMaterialContextSlots();
+    const RayTraceMaterialContextSlots slots = NwbGiMaterialContextSlots();
     if(s_ShaderGiSwMeshStackSize == 0u)
         return;
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(slots.sceneSlots.z)[instanceIndex];
@@ -101,7 +101,7 @@ void NwbGiSwInstanceClosest(
 NwbGiTraceHit NwbGiSwTraceClosest(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax){
     if(s_ShaderGiSwSceneStackSize == 0u)
         return NwbGiTraceHit();
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbGiMaterialContextSlots();
+    const RayTraceMaterialContextSlots slots = NwbGiMaterialContextSlots();
     NwbGiGeometryHit closest = NwbGiEmptyGeometryHit(tMax);
     NwbBvhRayIterator<s_ShaderGiSwSceneStackSize> iterator;
     NwbBvhRayBeginWalk<s_ShaderGiSwSceneStackSize>(slots.sceneSlots.x, origin, direction, tMin, tMax, iterator);
@@ -137,7 +137,7 @@ b8 NwbGiSwInstanceOccluded(
     in f32 minimum,
     in f32 maximum
 ){
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbGiMaterialContextSlots();
+    const RayTraceMaterialContextSlots slots = NwbGiMaterialContextSlots();
     if(s_ShaderGiSwMeshStackSize == 0u)
         return false;
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(slots.sceneSlots.z)[instanceIndex];
@@ -161,7 +161,7 @@ b8 NwbGiSwInstanceOccluded(
 }
 
 b8 NwbGiSwTraceOccluded(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax){
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbGiMaterialContextSlots();
+    const RayTraceMaterialContextSlots slots = NwbGiMaterialContextSlots();
     NwbBvhRayIterator<s_ShaderGiSwSceneStackSize> iterator;
     NwbBvhRayBeginWalk<s_ShaderGiSwSceneStackSize>(slots.sceneSlots.x, origin, direction, tMin, tMax, iterator);
     u32 instanceIndex = 0u;

@@ -22,6 +22,7 @@ NWB_ADHD_BEGIN
 struct SourceSpan{
     u32 line = 1;
     u32 column = 1;
+    u32 fileIndex = 0;
 };
 
 
@@ -31,10 +32,9 @@ struct SourceSpan{
 namespace AccessSpecifier{
     enum Enum : u8{
         None,
-#define NWB_ADHD_EXPORT_ACCESS_SPECIFIER(adhdKeyword, enumName, cppLabelPrefix, maybeUnusedOnField) \
-        enumName,
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_ACCESS_SPECIFIER
+        Public,
+        Private,
+        Protected,
     };
 };
 
@@ -45,10 +45,9 @@ namespace AccessSpecifier{
 namespace ParamPassingMode{
     enum Enum : u8{
         None,
-#define NWB_ADHD_EXPORT_PARAM_PASSING_MODE(adhdKeyword, enumName) \
-        enumName,
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_PARAM_PASSING_MODE
+        In,
+        Mut,
+        Out,
     };
 };
 
@@ -58,10 +57,10 @@ namespace ParamPassingMode{
 
 namespace ParallelCoreKind{
     enum Enum : u8{
-#define NWB_ADHD_EXPORT_PARALLEL_CORE(adhdName, enumName, cppCostEnum, cppTargetEnum) \
-        enumName,
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_PARALLEL_CORE
+        Any,
+        Heavy,
+        Light,
+        MainThread,
     };
 };
 
@@ -71,10 +70,9 @@ namespace ParallelCoreKind{
 
 namespace ParallelPriorityKind{
     enum Enum : u8{
-#define NWB_ADHD_EXPORT_PARALLEL_PRIORITY(adhdName, enumName, cppPriorityEnum) \
-        enumName,
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_PARALLEL_PRIORITY
+        Normal,
+        Critical,
+        Background,
     };
 };
 
@@ -84,10 +82,10 @@ namespace ParallelPriorityKind{
 
 namespace DiagnosticKind{
     enum Enum : u8{
-#define NWB_ADHD_EXPORT_DIAGNOSTIC_KIND(adhdKeyword, enumName, defaultMacroPrefix, essentialMacroPrefix, defaultMsgMacroPrefix, essentialMsgMacroPrefix) \
-        enumName,
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_DIAGNOSTIC_KIND
+        Assert,
+        Info,
+        Warning,
+        Error,
     };
 };
 
@@ -122,13 +120,6 @@ namespace ShaderInterpolationFlags{
         NoPerspective = 1u << 1u,
         Centroid = 1u << 2u,
         Sample = 1u << 3u,
-    };
-};
-
-namespace ShaderOnlyExprKind{
-    enum Enum : u8{
-        None = 0u,
-        VectorBoolOperator,
     };
 };
 
@@ -329,15 +320,6 @@ inline void CopyArenaChars(MChar* dst, const MStringView text)noexcept{
     return path.size() > s_Ext.size() && path.ends_with(s_Ext);
 }
 
-[[nodiscard]] constexpr b8 HasShaderFragmentExtension(const MStringView path)noexcept{
-    constexpr MStringView s_BindExt = ".bind";
-    constexpr MStringView s_SurfaceExt = ".surface";
-    constexpr MStringView s_BxdfExt = ".bxdf";
-    return (path.size() > s_BindExt.size() && path.ends_with(s_BindExt))
-        || (path.size() > s_SurfaceExt.size() && path.ends_with(s_SurfaceExt))
-        || (path.size() > s_BxdfExt.size() && path.ends_with(s_BxdfExt));
-}
-
 [[nodiscard]] constexpr b8 HasSlangExternExtension(const MStringView path)noexcept{
     constexpr MStringView s_SlangExt = ".slang";
     constexpr MStringView s_SlangiExt = ".slangi";
@@ -345,14 +327,18 @@ inline void CopyArenaChars(MChar* dst, const MStringView text)noexcept{
         || (path.size() > s_SlangiExt.size() && path.ends_with(s_SlangiExt));
 }
 
-[[nodiscard]] inline MStringView InternQuotedHeader(MetaArena& arena, const MStringView innerPath){
-    const usize totalLen = innerPath.size() + 2u;
+[[nodiscard]] inline MStringView InternQuotedText(MetaArena& arena, const MStringView innerText){
+    const usize totalLen = innerText.size() + 2u;
     auto* buf = static_cast<MChar*>(arena.allocate(alignof(MChar), totalLen + 1u));
     buf[0] = '"';
-    CopyArenaChars(buf + 1u, innerPath);
+    CopyArenaChars(buf + 1u, innerText);
     buf[totalLen - 1u] = '"';
     buf[totalLen] = '\0';
     return MStringView(buf, totalLen);
+}
+
+[[nodiscard]] inline MStringView InternQuotedHeader(MetaArena& arena, const MStringView innerPath){
+    return InternQuotedText(arena, innerPath);
 }
 
 [[nodiscard]] constexpr MStringView StripAdhdExtension(const MStringView path)noexcept{
@@ -371,16 +357,29 @@ inline void CopyArenaChars(MChar* dst, const MStringView text)noexcept{
     return StripAdhdExtension(path.substr(fileStart));
 }
 
+struct SwizzleComponentInfo{
+    MChar xyzwChar;
+    MChar rgbaChar;
+    u32 laneIndex;
+    MStringView cppLaneCallSuffix;
+};
+
+inline constexpr Array<SwizzleComponentInfo, 4> s_SwizzleComponents = {{
+    { .xyzwChar = 'x', .rgbaChar = 'r', .laneIndex = 0u, .cppLaneCallSuffix = "X(" },
+    { .xyzwChar = 'y', .rgbaChar = 'g', .laneIndex = 1u, .cppLaneCallSuffix = "Y(" },
+    { .xyzwChar = 'z', .rgbaChar = 'b', .laneIndex = 2u, .cppLaneCallSuffix = "Z(" },
+    { .xyzwChar = 'w', .rgbaChar = 'a', .laneIndex = 3u, .cppLaneCallSuffix = "W(" },
+}};
+
 [[nodiscard]] constexpr b8 TryMapSwizzleCharToLane(const MChar c, u32& outLane, b8* outIsRgba = nullptr)noexcept{
-#define NWB_ADHD_EXPORT_SWIZZLE_COMPONENT(xyzwChar, rgbaChar, laneIndex, cppLaneCallSuffix) \
-    if(c == xyzwChar || c == rgbaChar){ \
-        outLane = laneIndex; \
-        if(outIsRgba) \
-            *outIsRgba = (c == rgbaChar); \
-        return true; \
+    for(const SwizzleComponentInfo& entry : s_SwizzleComponents){
+        if(c == entry.xyzwChar || c == entry.rgbaChar){
+            outLane = entry.laneIndex;
+            if(outIsRgba)
+                *outIsRgba = (c == entry.rgbaChar);
+            return true;
+        }
     }
-#include "../export_types.h"
-#undef NWB_ADHD_EXPORT_SWIZZLE_COMPONENT
     return false;
 }
 

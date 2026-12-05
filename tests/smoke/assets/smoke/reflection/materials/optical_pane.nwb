@@ -7,7 +7,7 @@ asset.two_sided = 1;
 asset.refractive = 0;
 asset.shader_variant = "default";
 asset.parameters = {
-    "surface": { "base_color": "half4(1.0h, 1.0h, 1.0h, 1.0h)" },
-    "runtime": { "ior": "half(1.0h)" },
+    "surface": { "base_color": "f16x4(1.0h, 1.0h, 1.0h, 1.0h)" },
+    "runtime": { "ior": "f16(1.0h)" },
 };
 

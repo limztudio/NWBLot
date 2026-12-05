@@ -56,6 +56,8 @@ class NullAllocatedBucket : ICookEntryBucket, NullAllocation{
 
 b8 SerializeNullAllocatedAsset(in NullAllocatedAsset asset, mut Vector<u8> bytes){ return false; }
 
+registration AssetCodecSerialize(NullAllocatedAssetCodec, NullAllocatedAsset, SerializeNullAllocatedAsset);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

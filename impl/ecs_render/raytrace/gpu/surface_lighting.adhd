@@ -10,20 +10,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NwbDeferredBxdfLightTransmittance(in i32x2u pixel, in u32 lightIndex){
-    return VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
-}
-
-VectorHalf NwbDeferredBxdfCausticIrradiance(in i32x2u pixel){
-    return VectorHalf(0.0h, 0.0h, 0.0h, 0.0h);
-}
-
 u32 NwbDeferredSceneLightCount(){
-    return NwbSceneLightCount(NwbRayTraceSceneShadingHeapSlot());
+    return NwbSceneLightCount(NwbRayTraceSceneShading());
 }
 
 NwbSceneLight NwbDeferredSceneLight(in u32 lightIndex){
-    return NwbHeapSceneLights(NwbRayTraceSceneLightListHeapSlot())[lightIndex];
+    return NwbRayTraceSceneLightList()[lightIndex];
 }
 
 

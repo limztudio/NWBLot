@@ -172,7 +172,7 @@ AssetMetadataParseResult ParseGraphicsDocumentMetadata(mut AssetDocumentMetadata
     return AssetMetadataParseResult::Unsupported;
 }
 
-b8 ReadOrCompileShaderVariant(in PreparedShaderEntry prepared, in StringView variant, in ShaderDefineCombo defines, in Path cachePath, mut Vector<u8> bytecode){
+b8 ReadOrCompileShaderVariant(in PreparedShaderEntry prepared, in StringView variant, in ShaderDefineCombo defines, in Path cachePath, in b8 emitDebugInfo, mut Vector<u8> bytecode){
     in ShaderCookEntry entry = prepared.entry;
     bytecode.clear();
     const ShaderVariantCacheReadStatus status = ReadCachedShaderVariantBytecode(entry.name, entry.stage, entry.entryPoint, cachePath, bytecode);
@@ -214,6 +214,7 @@ b8 ReadOrCompileShaderVariant(in PreparedShaderEntry prepared, in StringView var
     request.sourcePath = prepared.sourcePath;
     request.outputPath = cachePath;
     request.optimizationLevel = entry.optimizationLevel;
+    request.emitDebugInfo = emitDebugInfo;
     request.includeDirectories = prepared.includeDirectories;
     return CompileSlangShaderVariant(request, bytecode);
 }
@@ -226,11 +227,12 @@ b8 GraphicsVolumeWriter::appendVariant(in PreparedShaderEntry prepared, in Name 
         return false;
     }
     in String variant = canonicalVariant.value();
-    const u64 sourceChecksum = ComputeShaderSourceChecksum(entry, variant, prepared.dependencyChecksum, fingerprint);
+    const b8 emitDebugInfo = context.preparation.configurationSafeName != "fin";
+    const u64 sourceChecksum = ComputeShaderSourceChecksum(entry, variant, prepared.dependencyChecksum, fingerprint, emitDebugInfo);
     String hex;
     AppendHexU64(sourceChecksum, hex);
     const Path cache = BuildShaderVariantBytecodeCachePath(context.preparation.resolvedPaths.cacheDirectory, context.preparation.configurationSafeName, hex);
-    if(!ReadOrCompileShaderVariant(prepared, variant, defines, cache, this.m_bytecode))
+    if(!ReadOrCompileShaderVariant(prepared, variant, defines, cache, emitDebugInfo, this.m_bytecode))
         return false;
     const Expected<Name> path = BuildVirtualPathName(shader, variant, stage);
     if(!path.has_value()){
@@ -260,6 +262,29 @@ b8 GraphicsVolumeWriter::appendVariant(in PreparedShaderEntry prepared, in Name 
     record.bytecodeChecksum = bytecodeChecksum;
     record.virtualPathHash = path.value().hash();
     return true;
+}
+
+void RecordCookShaderDependencyPath(
+    in StringView rawPath,
+    in StringView cachePrefix,
+    in StringView cachePrefixSlash,
+    mut HashSet<String> seenDepPaths,
+    mut Vector<String> orderedDepPaths
+){
+    if(rawPath.empty())
+        return;
+    String normalized;
+    normalized.assign(rawPath);
+    for(usize i = 0u; i < normalized.size(); ++i){
+        if(normalized[i] == '\\')
+            normalized[i] = '/';
+    }
+    if(!cachePrefix.empty()){
+        if(normalized == cachePrefix || (normalized.size() >= cachePrefixSlash.size() && StringView(normalized).substr(0u, cachePrefixSlash.size()) == cachePrefixSlash))
+            return;
+    }
+    if(seenDepPaths.insert(normalized).second)
+        orderedDepPaths.push_back(normalized);
 }
 
 b8 GraphicsVolumeWriter::write(in GraphicsVolumeMetadata metadata, mut CookVolumeWriteContext context){
@@ -320,6 +345,47 @@ b8 GraphicsVolumeWriter::write(in GraphicsVolumeMetadata metadata, mut CookVolum
         return false;
     })){
         error("GraphicsCook: failed to append shader index to manifest");
+        return false;
+    }
+
+    String cachePrefix = PathToString(context.preparation.resolvedPaths.cacheDirectory);
+    for(usize i = 0u; i < cachePrefix.size(); ++i){
+        if(cachePrefix[i] == '\\')
+            cachePrefix[i] = '/';
+    }
+    while(!cachePrefix.empty() && cachePrefix.back() == '/')
+        cachePrefix.pop_back();
+    String cachePrefixSlash;
+    cachePrefixSlash.assign(StringView(cachePrefix));
+    cachePrefixSlash.push_back('/');
+
+    HashSet<String> seenDepPaths;
+    Vector<String> orderedDepPaths;
+    for(in auto sourcePath : context.preparation.resolvedPaths.shaderSources)
+        RecordCookShaderDependencyPath(StringView(PathToString(sourcePath)), StringView(cachePrefix), StringView(cachePrefixSlash), seenDepPaths, orderedDepPaths);
+    for(in PreparedShaderEntry prepared : metadata.preparedPlan.preparedEntries){
+        RecordCookShaderDependencyPath(StringView(PathToString(prepared.sourcePath)), StringView(cachePrefix), StringView(cachePrefixSlash), seenDepPaths, orderedDepPaths);
+        for(in auto depPath : prepared.dependencies)
+            RecordCookShaderDependencyPath(StringView(PathToString(depPath)), StringView(cachePrefix), StringView(cachePrefixSlash), seenDepPaths, orderedDepPaths);
+    }
+    for(in CsgShapeCookEntry shape : metadata.csgShapeEntries)
+        RecordCookShaderDependencyPath(StringView(shape.evalInclude), StringView(cachePrefix), StringView(cachePrefixSlash), seenDepPaths, orderedDepPaths);
+
+    SortSequence<String>(orderedDepPaths, lambda[](in String lhs, in String rhs) -> b8{ return lhs < rhs; });
+    String encodedDepList;
+    for(in String dep : orderedDepPaths){
+        encodedDepList.append(dep);
+        encodedDepList.push_back('\n');
+    }
+    const Path shaderDepsDir = Path(StringView(PathToString(context.preparation.resolvedPaths.outputDirectory)));
+    const auto ensuredDepsDir = EnsureDirectories(shaderDepsDir);
+    if(!ensuredDepsDir.has_value()){
+        error("GraphicsCook: failed to create '{}' ({})", shaderDepsDir, ErrorCodeMessage(ensuredDepsDir.error()));
+        return false;
+    }
+    const Path shaderDepsOutPath = shaderDepsDir / "shader_dependencies.list";
+    if(!StagedFileWriter(shaderDepsOutPath).writeTextAtomic(StringView(encodedDepList))){
+        error("GraphicsCook: failed to write '{}'", shaderDepsOutPath);
         return false;
     }
     return true;
@@ -445,6 +511,9 @@ b8 PrepareGraphicsVolumeAssets(mut CookVolumePrepareContext context){
         return PrepareGraphicsMaterials(context, metadata, entries);
     });
 }
+
+registration AssetDocumentMetadataParser(ParseGraphicsDocumentMetadata);
+registration AssetVolumePrepare(PrepareGraphicsVolumeAssets);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

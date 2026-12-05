@@ -175,6 +175,12 @@ b8 RunSlangShaderCompiler(in ShaderCompilerRequest request, in Path loweredSourc
         args.views.push_back(arg);
     if(!optimization.empty())
         args.views.push_back(optimization);
+    if(request.emitDebugInfo)
+        args.views.push_back(s_SlangDebugInfoArgument);
+    else{
+        args.views.push_back(s_SlangDefineArgument);
+        args.views.push_back(s_SlangFinalDefineText);
+    }
     if(usesRayQuery){
         args.views.push_back(s_SlangCapabilityArgument);
         args.views.push_back(s_SpvRayQueryCapabilityText);

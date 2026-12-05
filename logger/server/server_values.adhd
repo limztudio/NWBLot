@@ -15,7 +15,6 @@ const StringView s_LogServerValueMainCrashRetainRawOption = "--crash-retain-raw"
 const StringView s_LogServerValueMainCrashRetainInvalidOption = "--crash-retain-invalid";
 const usize s_LogServerValueModuleConnectionInitialBufferCapacity = 256u;
 const usize s_LogServerValueModuleMaxCrashPackageUploadMebibytes = 128u;
-const StringView s_LogServerValueModuleUnsupportedNameSymbolUploadPath = "/namesym";
 const StringView s_LogServerValueModuleUploadDiagnosticCategory = "logger_server_upload";
 const usize s_LogServerValueModuleMaxPendingCrashUploadPathText = 1024u;
 const f32 s_LogServerValueModuleServerUpdateIntervalSeconds = 0.1f;

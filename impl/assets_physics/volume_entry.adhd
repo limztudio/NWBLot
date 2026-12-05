@@ -914,3 +914,187 @@ b8 ValidateScenePhysicsEntityReferences(
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+b8 IsPhysicsExternalSourceKey(in StringView key){
+    return key == "source_mesh"
+        || key == "source_heightmap"
+        || key == "hole_mask_image"
+        || key == "source_material"
+        || key == "source_tet_mesh"
+        || key == "urdf_file"
+        || key == "mjcf_file"
+        || key == "source_skeleton";
+}
+
+b8 MetaTextMayContainExternalPhysicsSource(in StringView metaText){
+    return metaText.find("source_mesh") != usize.max
+        || metaText.find("source_heightmap") != usize.max
+        || metaText.find("hole_mask_image") != usize.max
+        || metaText.find("source_material") != usize.max
+        || metaText.find("source_tet_mesh") != usize.max
+        || metaText.find("urdf_file") != usize.max
+        || metaText.find("mjcf_file") != usize.max
+        || metaText.find("source_skeleton") != usize.max;
+}
+
+b8 CollectExternalPathsFromMetascriptValue(
+    in GlobalPath ownerNwbFile,
+    in MetascriptValue value,
+    mut CookExternalSourceOutput output,
+    mut b8 canUseCache
+){
+    if(value.isMap()){
+        return value.forEachMapEntry(lambda[in ownerNwbFile, mut output, mut canUseCache](in StringView key, in MetascriptValue fieldVal) -> b8{
+            if(IsPhysicsExternalSourceKey(key)){
+                if(!fieldVal.isString()){
+                    output.disableCache();
+                    canUseCache = false;
+                    return false;
+                }
+                const StringView refText = fieldVal.asString();
+                Path resolved;
+                ResolvePhysicsSourcePath(ownerNwbFile, refText, resolved);
+                output.addPath(resolved);
+                if(key == "source_mesh" && (HasCaseInsensitiveExtensionSuffix(refText, ".gltf") || HasCaseInsensitiveExtensionSuffix(refText, ".glb"))){
+                    const b8 gltfOk = CollectGltfExternalBufferPaths(
+                        resolved,
+                        lambda[mut output](in StringView bufPathText) -> b8{
+                            output.addPath(bufPathText);
+                            return true;
+                        }
+                    );
+                    if(!gltfOk){
+                        output.disableCache();
+                        canUseCache = false;
+                        return false;
+                    }
+                }
+                else if(key == "source_mesh" && HasCaseInsensitiveExtensionSuffix(refText, ".obj")){
+                    const b8 objOk = CollectObjExternalMaterialPaths(
+                        resolved,
+                        lambda[mut output](in StringView mtlPathText) -> b8{
+                            output.addPath(mtlPathText);
+                            return true;
+                        }
+                    );
+                    if(!objOk){
+                        output.disableCache();
+                        canUseCache = false;
+                        return false;
+                    }
+                }
+                if(key == "source_tet_mesh"){
+                    if(HasCaseInsensitiveExtensionSuffix(refText, ".node")){
+                        Path elePath = resolved;
+                        elePath.replaceExtension(".ele");
+                        output.addPath(elePath);
+                    }
+                    else if(HasCaseInsensitiveExtensionSuffix(refText, ".ele")){
+                        Path nodePath = resolved;
+                        nodePath.replaceExtension(".node");
+                        output.addPath(nodePath);
+                    }
+                }
+                return true;
+            }
+            return CollectExternalPathsFromMetascriptValue(ownerNwbFile, fieldVal, output, canUseCache);
+        });
+    }
+    if(value.isList()){
+        const Span<MetascriptValue> items = value.listView();
+        for(usize i = 0u; i < items.size(); ++i){
+            if(!CollectExternalPathsFromMetascriptValue(ownerNwbFile, items[i], output, canUseCache))
+                return false;
+        }
+    }
+    return true;
+}
+
+b8 CollectPhysicsExternalSourceFiles(in CookExternalSourceCollectContext context, mut CookExternalSourceOutput output){
+    if(!MetaTextMayContainExternalPhysicsSource(context.metaText))
+        return true;
+
+    const Optional<in MetascriptDocument> parsedDoc = context.parseDocument();
+    if(!parsedDoc.has_value()){
+        output.disableCache();
+        return true;
+    }
+
+    in MetascriptDocument doc = parsedDoc.value();
+    in GlobalPath ownerNwbFile = context.discoveredNwbFile.filePath;
+    b8 canUseCache = true;
+    doc.forEachDeclaration(lambda[in doc, in ownerNwbFile, mut output, mut canUseCache](in StringView declType, in StringView declVar) -> b8{
+        const Optional<in MetascriptValue> varVal = doc.borrowVariable(declVar);
+        if(varVal.has_value() && !CollectExternalPathsFromMetascriptValue(ownerNwbFile, varVal.value(), output, canUseCache))
+            return false;
+        return canUseCache;
+    });
+    return true;
+}
+
+b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
+    in CookEntryRegistry registry = context.parsedMetadata.entryRegistry;
+    const Span<SceneCookEntry> scenes = TryCookEntrySpan<SceneCookEntry>(registry, SceneAsset::AssetTypeName());
+    if(scenes.empty())
+        return true;
+
+    Vector<Name> cachedPaths;
+    CollectCachedVirtualPaths(context.parsedMetadata, cachedPaths);
+
+    return ValidateScenePhysicsEntityReferences(
+        scenes,
+        TryCookEntrySpan<EntityCookEntry>(registry, EntityAsset::AssetTypeName()),
+        TryCookEntrySpan<RigidBodyComponentCookEntry>(registry, RigidBodyComponentAsset::AssetTypeName()),
+        TryCookEntrySpan<ColliderComponentCookEntry>(registry, ColliderComponentAsset::AssetTypeName()),
+        TryCookEntrySpan<JointComponentCookEntry>(registry, JointComponentAsset::AssetTypeName()),
+        TryCookEntrySpan<PhysicsParentComponentCookEntry>(registry, PhysicsParentComponentAsset::AssetTypeName()),
+        TryCookEntrySpan<VehicleComponentCookEntry>(registry, VehicleComponentAsset::AssetTypeName()),
+        TryCookEntrySpan<RagdollComponentCookEntry>(registry, RagdollComponentAsset::AssetTypeName()),
+        TryCookEntrySpan<ArticulationComponentCookEntry>(registry, ArticulationComponentAsset::AssetTypeName()),
+        TryCookEntrySpan<SoftBodyComponentCookEntry>(registry, SoftBodyComponentAsset::AssetTypeName()),
+        Span<Name>(cachedPaths),
+        true
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+registration ComponentCookEntry(RigidBodyComponentCookEntry, RigidBodyComponentAsset, RigidBodyComponentCodec, s_RigidBodyComponentDiagnosticPrefix, ParseRigidBodyComponentCookMetadata);
+registration ComponentCookEntry(ColliderComponentCookEntry, ColliderComponentAsset, ColliderComponentCodec, s_ColliderComponentDiagnosticPrefix, ParseColliderComponentCookMetadata);
+registration ComponentCookEntry(JointComponentCookEntry, JointComponentAsset, JointComponentCodec, s_JointComponentDiagnosticPrefix, ParseJointComponentCookMetadata);
+registration ComponentCookEntry(PhysicsWorldConfigComponentCookEntry, PhysicsWorldConfigComponentAsset, PhysicsWorldConfigComponentCodec, s_PhysicsWorldConfigComponentDiagnosticPrefix, ParsePhysicsWorldConfigComponentCookMetadata);
+registration ComponentCookEntry(PhysicsParentComponentCookEntry, PhysicsParentComponentAsset, PhysicsParentComponentCodec, s_PhysicsParentComponentDiagnosticPrefix, ParsePhysicsParentComponentCookMetadata);
+registration ComponentCookEntry(CharacterControllerComponentCookEntry, CharacterControllerComponentAsset, CharacterControllerComponentCodec, s_CharacterControllerComponentDiagnosticPrefix, ParseCharacterControllerComponentCookMetadata);
+registration ComponentCookEntry(VehicleComponentCookEntry, VehicleComponentAsset, VehicleComponentCodec, s_VehicleComponentDiagnosticPrefix, ParseVehicleComponentCookMetadata);
+registration ComponentCookEntry(RagdollComponentCookEntry, RagdollComponentAsset, RagdollComponentCodec, s_RagdollComponentDiagnosticPrefix, ParseRagdollComponentCookMetadata);
+registration ComponentCookEntry(FluidVolumeComponentCookEntry, FluidVolumeComponentAsset, FluidVolumeComponentCodec, s_FluidVolumeComponentDiagnosticPrefix, ParseFluidVolumeComponentCookMetadata);
+registration ComponentCookEntry(ForceFieldComponentCookEntry, ForceFieldComponentAsset, ForceFieldComponentCodec, s_ForceFieldComponentDiagnosticPrefix, ParseForceFieldComponentCookMetadata);
+registration ComponentCookEntry(ArticulationComponentCookEntry, ArticulationComponentAsset, ArticulationComponentCodec, s_ArticulationComponentDiagnosticPrefix, ParseArticulationComponentCookMetadata);
+registration ComponentCookEntry(SoftBodyComponentCookEntry, SoftBodyComponentAsset, SoftBodyComponentCodec, s_SoftBodyComponentDiagnosticPrefix, ParseSoftBodyComponentCookMetadata);
+registration ComponentCookEntry(FractureComponentCookEntry, FractureComponentAsset, FractureComponentCodec, s_FractureComponentDiagnosticPrefix, ParseFractureComponentCookMetadata);
+registration ComponentCookEntry(GpuRenderTransformExportComponentCookEntry, GpuRenderTransformExportComponentAsset, GpuRenderTransformExportComponentCodec, s_GpuRenderTransformExportComponentDiagnosticPrefix, ParseGpuRenderTransformExportComponentCookMetadata);
+
+registration CookEntry(PhysicsMaterialCookEntry, PhysicsMaterialAsset, PhysicsMaterialAssetCodec, s_PhysicsMaterialDiagnosticPrefix, true, "physics_material", true, ParsePhysicsMaterialCookMetadata, BuildPhysicsMaterialAsset);
+registration CookEntry(CollisionLayerMatrixCookEntry, CollisionLayerMatrixAsset, CollisionLayerMatrixAssetCodec, s_CollisionLayerMatrixDiagnosticPrefix, true, "collision_layer_matrix", true, ParseCollisionLayerMatrixCookMetadata, BuildCollisionLayerMatrixAsset);
+registration CookEntry(ConvexHullCookEntry, ConvexHullAsset, ConvexHullAssetCodec, s_ConvexHullDiagnosticPrefix, true, "convex_hull", true, ParseConvexHullCookMetadata, BuildConvexHullAsset);
+registration CookEntry(CompoundHullCookEntry, CompoundHullAsset, CompoundHullAssetCodec, s_CompoundHullDiagnosticPrefix, true, "compound_hull", true, ParseCompoundHullCookMetadata, BuildCompoundHullAsset);
+registration CookEntry(CollisionMeshCookEntry, CollisionMeshAsset, CollisionMeshAssetCodec, s_CollisionMeshDiagnosticPrefix, true, "collision_mesh", true, ParseCollisionMeshCookMetadata, BuildCollisionMeshAsset);
+registration CookEntry(HeightfieldCookEntry, HeightfieldAsset, HeightfieldAssetCodec, s_HeightfieldDiagnosticPrefix, true, "heightfield", true, ParseHeightfieldCookMetadata, BuildHeightfieldAsset);
+registration CookEntry(SdfCookEntry, SdfAsset, SdfAssetCodec, s_SdfDiagnosticPrefix, true, "physics_sdf", true, ParseSdfCookMetadata, BuildSdfAsset);
+registration CookEntry(ChainShapeCookEntry, ChainShapeAsset, ChainShapeAssetCodec, s_ChainShapeDiagnosticPrefix, true, "physics_chain", true, ParseChainShapeCookMetadata, BuildChainShapeAsset);
+registration CookEntry(CompoundShapeCookEntry, CompoundShapeAsset, CompoundShapeAssetCodec, s_CompoundShapeDiagnosticPrefix, true, "physics_compound", true, ParseCompoundShapeCookMetadata, BuildCompoundShapeAsset);
+registration CookEntry(FractureCookEntry, FractureAsset, FractureAssetCodec, s_FractureDiagnosticPrefix, true, "physics_fracture", true, ParseFractureCookMetadata, BuildFractureAsset);
+registration CookEntry(SoftBodyCookEntry, SoftBodyAsset, SoftBodyAssetCodec, s_SoftBodyDiagnosticPrefix, true, "physics_soft_body", true, ParseSoftBodyCookMetadata, BuildSoftBodyAsset);
+registration CookEntry(RagdollCookEntry, RagdollAsset, RagdollAssetCodec, s_RagdollDiagnosticPrefix, true, "physics_ragdoll", true, ParseRagdollCookMetadata, BuildRagdollAsset);
+registration CookEntry(ArticulationCookEntry, ArticulationAsset, ArticulationAssetCodec, s_ArticulationDiagnosticPrefix, true, "physics_articulation", true, ParseArticulationCookMetadata, BuildArticulationAsset);
+registration CookEntry(VehicleCookEntry, VehicleAsset, VehicleAssetCodec, s_VehicleDiagnosticPrefix, true, "physics_vehicle", true, ParseVehicleCookMetadata, BuildVehicleAsset);
+
+registration CookDependency(RegisterPhysicsComponentCookDependencies);
+registration CookExternalSourceCollector(CollectPhysicsExternalSourceFiles);
+registration AssetVolumePrepare(PreparePhysicsSceneValidation);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

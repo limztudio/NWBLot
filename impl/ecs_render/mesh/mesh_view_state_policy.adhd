@@ -43,7 +43,7 @@ class MeshViewStatePolicy{
         return this.frustumPlane(VectorSingle(rawNormal, 0.0f), cameraPosition);
     }
 
-    public MeshViewGpuData build(
+    public NwbMeshViewBuffer build(
         in VectorSingle rightRow,
         in VectorSingle upRow,
         in VectorSingle forwardRow,
@@ -54,7 +54,7 @@ class MeshViewStatePolicy{
         in f32 nearPlane,
         in f32 farPlane
     )const{
-        MeshViewGpuData state;
+        NwbMeshViewBuffer state;
         const VectorSingle right(rightRow, 0.0f);
         const VectorSingle up(upRow, 0.0f);
         const VectorSingle forward(forwardRow, 0.0f);
@@ -91,7 +91,7 @@ class MeshViewStatePolicy{
         return true;
     }
 
-    private b8 equalViewStateBits(in MeshViewGpuData lhs, in MeshViewGpuData rhs)const{
+    private b8 equalViewStateBits(in NwbMeshViewBuffer lhs, in NwbMeshViewBuffer rhs)const{
         if(!this.equalMatrixBits(MatrixSingle(lhs.worldToClip), MatrixSingle(rhs.worldToClip)))
             return false;
         if(!this.equalMatrixBits(MatrixSingle(lhs.clipToWorld), MatrixSingle(rhs.clipToWorld)))
@@ -105,22 +105,22 @@ class MeshViewStatePolicy{
         return true;
     }
 
-    public Expected<MeshViewGpuData> readAccepted(in b8 valid, in Span<u8> storedBytes)const{
+    public Expected<NwbMeshViewBuffer> readAccepted(in b8 valid, in Span<u8> storedBytes)const{
         if(!valid || storedBytes.size() != s_MeshViewGpuDataBytes)
             return MakeUnexpected(Failure());
         usize cursor = 0u;
-        return ReadPOD<MeshViewGpuData>(storedBytes, cursor);
+        return ReadPOD<NwbMeshViewBuffer>(storedBytes, cursor);
     }
 
-    public b8 uploadRequired(in b8 valid, in Span<u8> storedBytes, in MeshViewGpuData viewState)const{
-        const Expected<MeshViewGpuData> accepted = this.readAccepted(valid, storedBytes);
+    public b8 uploadRequired(in b8 valid, in Span<u8> storedBytes, in NwbMeshViewBuffer viewState)const{
+        const Expected<NwbMeshViewBuffer> accepted = this.readAccepted(valid, storedBytes);
         if(!accepted.has_value())
             return true;
         return !this.equalViewStateBits(accepted.value(), viewState);
     }
 
     public void storeConfirmed(
-        in MeshViewGpuData viewState,
+        in NwbMeshViewBuffer viewState,
         mut Array<u8, 240u> outStoredBytes,
         mut b8 outValid
     )const{

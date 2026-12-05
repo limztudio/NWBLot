@@ -1,5 +1,7 @@
 set(_nwb_ecs_render_component_adhd_sources
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/scene/gpu/binding_slots.adhd"
+    "${CMAKE_SOURCE_DIR}/impl/ecs_render/scene/gpu/buffer_types.adhd"
+    "${CMAKE_SOURCE_DIR}/impl/ecs_render/deferred/gpu/bindless_resource_types.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/bvh/gpu/constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/bvh/gpu/binding_slots.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/bvh/gpu/bvh_common.adhd"
@@ -12,7 +14,6 @@ set(_nwb_ecs_render_component_adhd_sources
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/caustic/gpu/sw_binding_slots.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/caustic/gpu/hw_binding_slots.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/raytrace/gpu/constants.adhd"
-    "${CMAKE_SOURCE_DIR}/impl/ecs_render/deferred/gpu/bindless_resource_types.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/deferred/gpu/binding_slots.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/deferred/gpu/push_constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/avboit/gpu/binding_slots.adhd"
@@ -20,6 +21,7 @@ set(_nwb_ecs_render_component_adhd_sources
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/avboit/gpu/push_constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/caustic/gpu/resolve_binding_slots.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/csg/gpu/constants.adhd"
+    "${CMAKE_SOURCE_DIR}/impl/ecs_render/csg/gpu/context_types.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/csg/gpu/ray_constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/gpu/constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/gpu/surfel/surfel_binding_slots.adhd"
@@ -29,15 +31,19 @@ set(_nwb_ecs_render_component_adhd_sources
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/gpu/surfel/surfel_push_constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/gpu/surfel/surfel_spawn_policy.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/gpu/binding_slots.adhd"
+    "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/gpu/view_buffer.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/gpu/material_typed_constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/gpu/meshlet_constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/gpu/object_geometry_constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/gpu/runtime_constants.adhd"
+    "${CMAKE_SOURCE_DIR}/impl/ecs_render/raytrace/gpu/material_context_slots_types.adhd"
+    "${CMAKE_SOURCE_DIR}/impl/ecs_render/raytrace/gpu/optical_bounds_common.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/raytrace/gpu/optical_bounds_finalize_constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/raytrace/gpu/optical_scene_constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/raytrace/gpu/optical_transport_constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/reflection/gpu/depth_constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/reflection/gpu/frame_constants.adhd"
+    "${CMAKE_SOURCE_DIR}/impl/ecs_render/reflection/gpu/frame_parameters_types.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/reflection/gpu/push_constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/reflection/gpu/spatial_constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/reflection/gpu/temporal_constants.adhd"
@@ -47,6 +53,7 @@ set(_nwb_ecs_render_component_adhd_sources
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/shadow/gpu/csg_shadow_constants.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/shadow/gpu/hardware_transparent_binding_slots.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/shadow/gpu/light_space_constants.adhd"
+    "${CMAKE_SOURCE_DIR}/impl/ecs_render/shadow/gpu/light_space_view_types.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/shadow/gpu/shadow_reproject_merge_binding_slots.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/shadow/gpu/shadow_resolve_binding_slots.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/components.adhd"
@@ -56,7 +63,6 @@ set(_nwb_ecs_render_component_adhd_sources
     "${CMAKE_CURRENT_LIST_DIR}/caustic/caustic_emission_target_builder.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/caustic/caustic_light_selector.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/caustic/graph_types.adhd"
-    "${CMAKE_CURRENT_LIST_DIR}/caustic/pipeline_types.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/caustic/push_constants.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/caustic/settings.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/csg/clip_bounds.adhd"
@@ -65,7 +71,6 @@ set(_nwb_ecs_render_component_adhd_sources
     "${CMAKE_CURRENT_LIST_DIR}/csg/graph_types.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/csg/types.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/csg/work_region.adhd"
-    "${CMAKE_CURRENT_LIST_DIR}/deferred/deferred_bindless_slots_builder.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/deferred/gbuffer_layout.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/deferred/graph_types.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/deferred/import_types.adhd"
@@ -135,7 +140,7 @@ nwb_target_adhd_sources(nwb_ecs_render_components
     SOURCES
         ${_nwb_ecs_render_component_adhd_sources}
 )
-target_link_libraries(nwb_ecs_render_components PUBLIC nwb_assets nwb_assets_material_types nwb_assets_mesh_types nwb_ecs nwb_ecs_mesh nwb_ecs_csg nwb_ecs_scene nwb_gpu_task)
+target_link_libraries(nwb_ecs_render_components PUBLIC nwb_assets_graphics_common nwb_assets nwb_assets_material_types nwb_assets_mesh_types nwb_ecs nwb_ecs_mesh nwb_ecs_csg nwb_ecs_scene nwb_gpu_task)
 
 file(GLOB _nwb_ecs_render_adhd_sources CONFIGURE_DEPENDS LIST_DIRECTORIES false
     "${CMAKE_CURRENT_LIST_DIR}/*.adhd"

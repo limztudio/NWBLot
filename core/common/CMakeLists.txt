@@ -1,5 +1,5 @@
 nwb_declare_static_library(nwb_common)
-target_sources(nwb_common PRIVATE
+nwb_target_sources(nwb_common PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/*.c"
     "${CMAKE_CURRENT_LIST_DIR}/*.cc"
     "${CMAKE_CURRENT_LIST_DIR}/*.cxx"

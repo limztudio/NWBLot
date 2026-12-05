@@ -22,7 +22,7 @@ class TransparentCsgIntervalProducerInputs{
     public in CsgFrameState csgFrameState;
     public in MeshFrameBindingSnapshot frameBindings;
     public in CsgGraphResourceSnapshot csgResources;
-    public in MeshViewGpuData meshViewState;
+    public in NwbMeshViewBuffer meshViewState;
     public in DeferredGraphResourceImportResult resources;
     public GpuTaskId prefixTask;
     public Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> instanceTransformPatchContributor;
@@ -33,7 +33,7 @@ class TransparentCsgIntervalProducerInputs{
         in CsgFrameState csgFrameState,
         in MeshFrameBindingSnapshot frameBindings,
         in CsgGraphResourceSnapshot csgResources,
-        in MeshViewGpuData meshViewState,
+        in NwbMeshViewBuffer meshViewState,
         in DeferredGraphResourceImportResult resources,
         in GpuTaskId prefixTask,
         in b8 hasTransparentRenderers

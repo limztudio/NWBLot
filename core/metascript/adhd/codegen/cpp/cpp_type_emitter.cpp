@@ -47,6 +47,8 @@ namespace __hidden_adhd_cpp_type_emitter{
 
 
 MStringView CppTypeEmitter::MapBuiltinCppType(const MStringView typeName)noexcept{
+    if(typeName == BuiltinTypeSemantics::Float16ScalarTypeName())
+        return "::Float16";
     if(BuiltinTypeSemantics::IsScalarType(typeName))
         return typeName;
     if(IsNonCopyableBaseInterfaceName(typeName))

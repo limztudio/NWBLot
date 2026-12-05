@@ -16,8 +16,8 @@ class SwShadowTransparentBuildArgsPipeline{
         if(dispatchThreadID.x != 0u || dispatchThreadID.y != 0u)
             return;
 
-        RWStructuredBuffer<u32, Std430DataLayout> edgeCounter = NwbHeapShadowWritableUintBuffer(push.edgeCounterStorageSlot);
-        RWStructuredBuffer<u32, Std430DataLayout> indirectArgs = NwbHeapShadowWritableUintBuffer(push.indirectArgsStorageSlot);
+        GpuBuffer<u32> edgeCounter = NwbHeapShadowWritableUintBuffer(push.edgeCounterStorageSlot);
+        GpuBuffer<u32> indirectArgs = NwbHeapShadowWritableUintBuffer(push.indirectArgsStorageSlot);
 
         const u32 groupSize = Max(push.traceGroupSize, 1u);
         const u32 count = Min(edgeCounter[s_ShaderSwShadowEdgeCounterAppend], push.edgeCapacity);

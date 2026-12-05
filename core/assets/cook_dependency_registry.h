@@ -133,6 +133,9 @@ public:
 
 [[nodiscard]] b8 RegisterAutoCollectedCookDependencyTypes(CookDependencyRegistry& registry, ScratchArena& scratchArena);
 
+#define NWB_REGISTER_COOK_DEPENDENCY(registerFn) \
+    static ::NWB::Core::Assets::CookDependencyAutoRegistrar NWB_ASSETS_UNIQUE_NAME(s_NwbCookDependencyRegistrar_)(&registerFn);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

@@ -12,15 +12,15 @@ class MeshGeometryBufferPolicy{
     public Expected<ComputeEmulationLayout> resolveComputeEmulationLayout(in u64 localVertexRefByteSize, in u32 primitiveIndexCount)const{
         if(localVertexRefByteSize == 0u || localVertexRefByteSize % s_MeshletLocalVertexRefByteSize != 0u || primitiveIndexCount == 0u)
             return MakeUnexpected(Failure());
-        const u64 vertexCount = localVertexRefByteSize / s_MeshletLocalVertexRefByteSize + s_MeshEmulationFirstVertexIndex;
-        if(vertexCount >= s_MeshAddressableBytes / s_MeshEmulationVertexByteSize)
+        const u64 vertexCount = localVertexRefByteSize / s_MeshletLocalVertexRefByteSize + cast<u64>(s_ShaderMeshEmulationFirstVertexIndex);
+        if(vertexCount >= s_MeshAddressableBytes / cast<u64>(s_ShaderMeshEmulationVertexByteSize))
             return MakeUnexpected(Failure());
-        const u64 indexByteOffset = vertexCount * s_MeshEmulationVertexByteSize;
+        const u64 indexByteOffset = vertexCount * cast<u64>(s_ShaderMeshEmulationVertexByteSize);
         const u64 indexedByteSize = indexByteOffset + cast<u64>(primitiveIndexCount) * 4ull;
         if(indexedByteSize > s_MeshAddressableBytes)
             return MakeUnexpected(Failure());
-        const u64 alignedIndexedByteSize = AlignUp(indexedByteSize, s_MeshEmulationVertexByteSize);
-        const u64 expandedByteSize = cast<u64>(primitiveIndexCount) * s_MeshEmulationVertexByteSize;
+        const u64 alignedIndexedByteSize = AlignUp(indexedByteSize, cast<u64>(s_ShaderMeshEmulationVertexByteSize));
+        const u64 expandedByteSize = cast<u64>(primitiveIndexCount) * cast<u64>(s_ShaderMeshEmulationVertexByteSize);
         ComputeEmulationLayout outLayout;
         outLayout.bufferByteSize = Max(expandedByteSize, alignedIndexedByteSize);
         outLayout.indexByteOffset = cast<u32>(indexByteOffset);
@@ -30,14 +30,14 @@ class MeshGeometryBufferPolicy{
     public Expected<ObjectGeometryCacheLayout> resolveObjectCacheLayout(in u64 localVertexRefByteSize, in u32 primitiveIndexCount)const{
         if(localVertexRefByteSize == 0u || localVertexRefByteSize % s_MeshletLocalVertexRefByteSize != 0u || primitiveIndexCount == 0u)
             return MakeUnexpected(Failure());
-        const u64 vertexCount = localVertexRefByteSize / s_MeshletLocalVertexRefByteSize + s_MeshObjectFirstVertexIndex;
-        if(vertexCount > s_MeshMaxU32Value / s_MeshObjectVertexByteSize)
+        const u64 vertexCount = localVertexRefByteSize / s_MeshletLocalVertexRefByteSize + cast<u64>(s_ShaderMeshObjectFirstVertexIndex);
+        if(vertexCount > s_MeshMaxU32Value / cast<u64>(s_ShaderMeshObjectVertexByteSize))
             return MakeUnexpected(Failure());
-        const u64 indexByteOffset = vertexCount * s_MeshObjectVertexByteSize;
+        const u64 indexByteOffset = vertexCount * cast<u64>(s_ShaderMeshObjectVertexByteSize);
         const u64 indexedByteSize = indexByteOffset + cast<u64>(primitiveIndexCount) * 4ull;
         if(indexedByteSize > s_MeshAddressableBytes)
             return MakeUnexpected(Failure());
-        const u64 bufferByteSize = AlignUp(indexedByteSize, s_MeshObjectVertexByteSize);
+        const u64 bufferByteSize = AlignUp(indexedByteSize, cast<u64>(s_ShaderMeshObjectVertexByteSize));
         if(bufferByteSize > s_MeshAddressableBytes)
             return MakeUnexpected(Failure());
         ObjectGeometryCacheLayout outLayout;

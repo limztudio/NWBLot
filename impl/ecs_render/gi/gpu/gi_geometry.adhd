@@ -35,23 +35,13 @@ NwbGiGeometryHit NwbGiEmptyGeometryHit(in f32 maximum){
 }
 
 VectorSingle NwbGiTransformNormal(in f32x3x4u worldToObject, in VectorSingle objectNormal){
-    const VectorSingle row0 = VectorSingle(worldToObject[0]);
-    const VectorSingle row1 = VectorSingle(worldToObject[1]);
-    const VectorSingle row2 = VectorSingle(worldToObject[2]);
-    const VectorSingle n3 = VectorSingle(objectNormal.xyz, 0.0f);
-    return VectorSingle(
-        Dot(VectorSingle(row0.x, row1.x, row2.x, 0.0f).xyz, n3.xyz),
-        Dot(VectorSingle(row0.y, row1.y, row2.y, 0.0f).xyz, n3.xyz),
-        Dot(VectorSingle(row0.z, row1.z, row2.z, 0.0f).xyz, n3.xyz),
-        0.0f
-    );
+    return NwbTransformNormalTransposeRows(VectorSingle(worldToObject[0]), VectorSingle(worldToObject[1]), VectorSingle(worldToObject[2]), objectNormal);
 }
 
 #if NWB_GI_CSG_ENABLED
 void NwbGiReportGeometryFailure(in u32 failure){
-    RWStructuredBuffer<u32, Std430DataLayout> counterBuffer = g_NwbHeapSurfelWritableUintBuffers[g_NwbSurfelHeapPushConstants.counterHeapSlot];
-    u32 previous = 0u;
-    InterlockedOr(counterBuffer[s_ShaderSurfelCounterTraceGeometryFailure], failure, previous);
+    GpuBuffer<u32> counterBuffer(g_NwbSurfelHeapPushConstants.counterHeapSlot);
+    counterBuffer.atomicOr(s_ShaderSurfelCounterTraceGeometryFailure, failure);
 }
 
 NwbGiGeometryHit NwbGiCsgGeometryHit(
@@ -140,6 +130,7 @@ NwbGiTraceHit NwbGiReconstructHit(
     NwbShadowHit surfaceHit;
     surfaceHit.meshInstanceIndex = material.meshInstanceIndex;
     surfaceHit.surfaceDispatchId = material.surfaceDispatchId;
+    surfaceHit.shadingModelId = material.shadingModelId;
     surfaceHit.materialConstantByteOffset = material.materialConstantByteOffset;
     surfaceHit.worldPosition = (VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * geometry.distance).xyz;
     surfaceHit.rayDirection = VectorSingle(direction.xyz, 0.0f).xyz;
@@ -167,7 +158,7 @@ NwbGiTraceHit NwbGiReconstructHit(
         surfaceHit.uv0 = f32x2u(uv0.x, uv0.y);
         surfaceHit.worldNormal = NwbSafeNormalize(NwbGiTransformNormal(worldToObject, objectNormal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)).xyz;
     }
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbGiMaterialContextSlots();
+    const RayTraceMaterialContextSlots slots = NwbGiMaterialContextSlots();
     const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(surfaceHit, slots.materialSlots.x, slots.sceneSlots.w, 0u);
     const NwbMeshSurfaceInputs surfaceInputs = NwbShadowBuildSurfaceInputs(surfaceHit, materialContext);
     const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, surfaceInputs);

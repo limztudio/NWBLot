@@ -2,31 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+#include "context_types.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class NwbCsgClipContextSlots{
-    public u32 receiverRanges = 0u;
-    public u32 cutters = 0u;
-    public u32 materialTyped = 0u;
-    public u32 meshInstances = 0u;
-    public u32 deferredBindlessResources = 0u;
-    public u32 intervalSampleState = 0u;
-    public u32x2u padding = u32x2u(0u);
-}
-
-[vk_binding(s_BindlessUniformBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<ConstantBuffer<NwbCsgClipContextSlots, Std140DataLayout>> g_NwbHeapCsgClipContextSlots;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-ConstantBuffer<NwbCsgClipContextSlots, Std140DataLayout> NwbHeapCsgClipContextSlots(in u32 slot){
-    return g_NwbHeapCsgClipContextSlots[slot];
+CsgClipContextSlots NwbHeapCsgClipContextSlots(in u32 slot){
+    return GpuConstant<CsgClipContextSlots>(slot).loadUniform();
 }
 
 

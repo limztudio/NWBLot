@@ -2,18 +2,62 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class NwbDeferredBindlessResources{
-    public u32x4 gbufferSlots = u32x4(0u);
-    public u32x4 lightingSlots = u32x4(0u);
-    public u32x4 compositeSlots = u32x4(0u);
-    public u32x4 avboitSlots = u32x4(0u);
-    public u32x4 avboitWorkSlots0 = u32x4(0u);
-    public u32x4 avboitWorkSlots1 = u32x4(0u);
-    public u32x4 csgPeelSlots = u32x4(0u);
-    public u32x4 csgSpanSlots = u32x4(0u);
-    public u32x4 csgRemovedSlots = u32x4(0u);
-    public u32x4 refractionSlots0 = u32x4(0u);
-    public u32x4 refractionSlots1 = u32x4(0u);
+#include "impl/ecs_render/scene/gpu/buffer_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class DeferredBindlessResourceSlots{
+    public GpuTexture2D<f32x4> gbufferBaseColor;
+    public GpuTexture2D<f32x4> gbufferNormal;
+    public GpuTexture2D<f32x4> gbufferWorldPosition;
+    public GpuTexture2D<f32x4> gbufferDepth;
+
+    public GpuTexture2DArray<f32x4> shadowVisibility;
+    public GpuTexture2D<f32x4> causticIrradiance;
+    public GpuTexture2D<f32x4> surfelIrradiance;
+    public GpuSampler sampler;
+
+    public GpuTexture2D<f32x4> opaqueColor;
+    public GpuRWTexture2D<f32x4> opaqueColorStorage;
+    public GpuTexture2D<f32x4> compositeColor;
+    public GpuRWTexture2D<f32x4> compositeColorStorage;
+
+    public GpuTexture2D<f32x4> avboitAccumColor;
+    public GpuTexture2D<f32x4> avboitAccumExtinction;
+    public GpuTexture2D<f32x4> refractionDepth;
+    public GpuTexture2D<f32x4> refractionNormalIor;
+    public GpuTexture2D<f32x4> refractionTintCoverage;
+    public GpuTexture2D<f32x4> refractionInstance;
+    public GpuTexture2D<f32x4> refractionResolve;
+    public GpuTexture2D<f32x4> avboitForegroundColor;
+    public GpuTexture2D<f32x4> avboitForegroundExtinction;
+    public GpuRWTexture2D<f32x4> refractionResolveStorage;
+    public GpuTexture3D<f32x4> avboitTransmittance;
+    public GpuSampler avboitLinearSampler;
+
+    public GpuConstant<NwbSceneShadingBuffer> sceneShading;
+    public GpuBuffer<NwbSceneLight> lightList;
+
+    public GpuBuffer<u32> avboitCoverage;
+    public GpuBuffer<u32> avboitDepthWarp;
+    public GpuBuffer<u32> avboitControl;
+    public GpuBuffer<u32> avboitExtinction;
+    public GpuBuffer<u32> avboitExtinctionOverflow;
+    public GpuRWTexture3D<f32> avboitTransmittanceStorage;
+
+    public GpuRWTexture2DArray<f32x4> csgCapBackNormal;
+    public GpuRWTexture2DArray<f32x4> csgIntervalDepth;
+    public GpuRWTexture2DArray<u32> csgIntervalId;
+    public GpuRWTexture2DArray<u32x4> csgReceiverEventData;
+    public GpuRWTexture2DArray<u32> csgReceiverEventCount;
+    public GpuRWTexture2DArray<u32x4> csgReceiverSpanData;
+    public GpuRWTexture2DArray<u32x2u> csgReceiverSpanCount;
+    public GpuRWTexture2DArray<f32x4> csgRemovedIntervalDepth;
+    public GpuRWTexture2DArray<f32x4> csgRemovedIntervalCapNormal;
+    public GpuRWTexture2DArray<u32x4> csgRemovedIntervalData;
+    public GpuRWTexture2DArray<u32x2u> csgRemovedIntervalCount;
 }
 
 

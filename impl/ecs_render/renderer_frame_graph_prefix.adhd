@@ -134,7 +134,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     in CsgGraphResourceSnapshot csgResources,
     in b8 hasOpaqueCsgFrameWork,
     in f32 meshViewAspectRatio,
-    in MeshViewGpuData meshViewState,
+    in NwbMeshViewBuffer meshViewState,
     in b8 meshViewUploadRequired,
     in DeferredGraphResourceImportResult resources,
     in Span<GpuGraphResourceId> shadowTraceGeometryResources,
@@ -260,7 +260,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         false,
         csgFrameState,
         RendererResourceLookupMode::PreparedOnly,
-        Optional<in MeshViewGpuData>(meshViewState),
+        Optional<in NwbMeshViewBuffer>(meshViewState),
         opaqueDrawItems,
         instanceData,
         csgFrameData,
@@ -355,10 +355,10 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     if(hasOpaqueCsgFrameWork)
         csgIntervalClearTask = opaqueCsgIntervalClearResult.value().clearTask;
 
-    const BufferRange materialInstanceRange(0u, ComputeOpaqueBufferByteRangeLength(instanceData.size(), sizeof(InstanceGpuData)));
+    const BufferRange materialInstanceRange(0u, ComputeOpaqueBufferByteRangeLength(instanceData.size(), sizeof(NwbMeshInstanceData)));
     const BufferRange materialTypedRange(0u, ComputeOpaqueBufferByteRangeLength(materialTypedBytes.size(), 1u));
-    const BufferRange csgReceiverRange(0u, ComputeOpaqueBufferByteRangeLength(csgFrameData.receiverRanges.size(), sizeof(CsgReceiverRangeGpuData)));
-    const BufferRange csgCutterRange(0u, ComputeOpaqueBufferByteRangeLength(csgFrameData.cutters.size(), sizeof(CsgCutterGpuData)));
+    const BufferRange csgReceiverRange(0u, ComputeOpaqueBufferByteRangeLength(csgFrameData.receiverRanges.size(), sizeof(NwbCsgReceiverRange)));
+    const BufferRange csgCutterRange(0u, ComputeOpaqueBufferByteRangeLength(csgFrameData.cutters.size(), sizeof(NwbCsgCutter)));
 
     Vector<GpuTaskResourceUse> gbufferResourceUses;
     const auto gbufferMaterialResources = GatherOpaqueGbufferMaterialResources(opaqueDrawItems, context.material, context.graph);
@@ -553,7 +553,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         return MakeUnexpected(Failure());
     }
     this.m_graphicsPrefixTask = graphicsPrefixTaskResult.value();
-    context.rayTracing.publishPreparedLightingClassification(rayTracingLightingClassification, Span<SceneLightGpuData>(prefixSceneUploadResult.value().lightData).first(sceneLightCount));
+    context.rayTracing.publishPreparedLightingClassification(rayTracingLightingClassification, Span<NwbSceneLight>(prefixSceneUploadResult.value().lightData).first(sceneLightCount));
     return prefixSceneUploadResult.value().sceneLightingContentHash;
 }
 

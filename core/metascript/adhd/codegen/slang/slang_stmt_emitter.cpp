@@ -85,6 +85,8 @@ void SlangStmtEmitter::emitStatementList(MString& out, const Span<const Stmt* co
 
 void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)const{
     const SymbolTable& symbols = m_typeEmitter.symbols();
+    if(m_lineTracker && stmt.kind != StmtKind::Block && !(stmt.kind == StmtKind::VarDecl && stmt.isGroupShared))
+        m_lineTracker->emitLine(out, stmt.span);
 
     switch(stmt.kind){
     case StmtKind::Block:{
@@ -99,21 +101,49 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         if(stmt.isGroupShared)
             break;
         const TypeRef* effectiveType = (stmt.varType && !stmt.varType->isAuto) ? stmt.varType : stmt.inferredAutoType;
-        const MStringView baseType = effectiveType ? symbols.resolveBaseTypeName(effectiveType->name) : MStringView{};
+        const TypeRef* unwrapped = effectiveType ? symbols.unwrapTypeAlias(effectiveType) : nullptr;
+        const TypeRef& effOrUnwrapped = unwrapped ? *unwrapped : (effectiveType ? *effectiveType : TypeRef(m_arena));
+        const MStringView baseType = effectiveType ? symbols.resolveBaseTypeName(effOrUnwrapped.name) : MStringView{};
+        const GpuHandleKind::Enum varHk = effectiveType ? BuiltinTypeSemantics::ClassifyGpuHandleType(baseType) : GpuHandleKind::None;
         EmitCodegenIndent(out, indent);
         if(stmt.isConst)
             out.append("const ");
-        if(effectiveType)
-            m_typeEmitter.emitType(out, *effectiveType);
+        if(effectiveType){
+            if(stmt.isConst && (varHk == GpuHandleKind::Buffer || varHk == GpuHandleKind::Span)){
+                const TypeRef* elemType = !effOrUnwrapped.templateArgs.empty() ? effOrUnwrapped.templateArgs[0].type : nullptr;
+                m_typeEmitter.emitGpuHandleType(out, varHk, ParamPassingMode::In, elemType);
+            }
+            else{
+                m_typeEmitter.emitType(out, *effectiveType);
+            }
+        }
         out.push_back(' ');
         out.append(stmt.name.data(), stmt.name.size());
         if(stmt.isCtorInit){
             out.append(" = ");
+            const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseType);
             if(baseType == "Optional" && stmt.arguments.empty()){
                 out.append("none");
             }
             else if(baseType == "Array" && stmt.arguments.empty()){
                 out.append("{}");
+            }
+            else if(hk != GpuHandleKind::None){
+                out.append("{ ");
+                if(stmt.arguments.empty()){
+                    out.append(hk == GpuHandleKind::Span ? "0xFFFFFFFFu, 0u, 0u" : "0xFFFFFFFFu");
+                }
+                else{
+                    for(usize i = 0u; i < stmt.arguments.size(); ++i){
+                        if(i > 0u)
+                            out.append(", ");
+                        if(stmt.arguments[i])
+                            m_exprEmitter.emitExpr(out, *stmt.arguments[i]);
+                    }
+                    if(hk == GpuHandleKind::Span && stmt.arguments.size() == 2u)
+                        out.append(", 0u");
+                }
+                out.append(" }");
             }
             else if(!SlangSemantics::MapBuiltinValueType(baseType).empty()){
                 m_exprEmitter.emitBuiltinConstructExpr(out, baseType, stmt.arguments);
@@ -136,7 +166,14 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
             m_exprEmitter.emitExpr(out, *stmt.expr);
         }
         else if(effectiveType){
-            if(baseType == "Optional"){
+            const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseType);
+            if(hk == GpuHandleKind::Span){
+                out.append(" = { 0xFFFFFFFFu, 0u, 0u }");
+            }
+            else if(hk != GpuHandleKind::None){
+                out.append(" = { 0xFFFFFFFFu }");
+            }
+            else if(baseType == "Optional"){
                 out.append(" = none");
             }
             else if(baseType == "Array"){
@@ -200,6 +237,8 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
     }
     case StmtKind::ForRange:{
         const TypeRef* containerType = stmt.expr ? symbols.unwrapTypeAlias(stmt.expr->cachedTypeRef) : nullptr;
+        const MStringView containerBase = containerType ? symbols.resolveBaseTypeName(containerType->name) : MStringView{};
+        const b8 isGpuSpanRange = (containerBase == "GpuSpan");
         const TypeRef* elemType = (containerType && !containerType->templateArgs.empty() && containerType->templateArgs[0].type)
             ? containerType->templateArgs[0].type
             : stmt.varType;
@@ -208,6 +247,21 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         idxName.append("__adhd_idx_");
         AppendUnsignedDecimal(idxName, idxId);
 
+        const b8 cacheRangeExpr = isGpuSpanRange && stmt.expr && stmt.expr->kind != ExprKind::Identifier;
+        MString cachedRangeName(m_arena);
+        if(cacheRangeExpr){
+            cachedRangeName.append("__adhd_rng_");
+            AppendUnsignedDecimal(cachedRangeName, idxId);
+            EmitCodegenIndent(out, indent);
+            out.append("const ");
+            m_typeEmitter.emitType(out, *containerType);
+            out.push_back(' ');
+            out.append(cachedRangeName.data(), cachedRangeName.size());
+            out.append(" = ");
+            m_exprEmitter.emitExpr(out, *stmt.expr);
+            out.append(";\r\n");
+        }
+
         __hidden_adhd_slang_stmt_emitter::EmitLoopHint(out, stmt.loopHint, stmt.loopUnrollCount, indent);
         EmitCodegenIndent(out, indent);
         out.append("for(uint ");
@@ -215,7 +269,21 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         out.append(" = 0u; ");
         out.append(idxName.data(), idxName.size());
         out.append(" < ");
-        if(containerType && containerType->templateArgs.size() >= 2u)
+        if(isGpuSpanRange){
+            if(cacheRangeExpr){
+                out.append(cachedRangeName.data(), cachedRangeName.size());
+                out.append(".size()");
+            }
+            else if(stmt.expr){
+                out.push_back('(');
+                m_exprEmitter.emitExpr(out, *stmt.expr);
+                out.append(").size()");
+            }
+            else{
+                out.push_back('0');
+            }
+        }
+        else if(containerType && containerType->templateArgs.size() >= 2u)
             m_typeEmitter.emitTypeArg(out, containerType->templateArgs[1]);
         else
             out.push_back('0');
@@ -230,10 +298,17 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
             m_typeEmitter.emitType(out, *elemType);
         out.push_back(' ');
         out.append(stmt.name.data(), stmt.name.size());
-        out.append(" = (");
-        if(stmt.expr)
-            m_exprEmitter.emitExpr(out, *stmt.expr);
-        out.append(")[");
+        out.append(" = ");
+        if(cacheRangeExpr){
+            out.append(cachedRangeName.data(), cachedRangeName.size());
+        }
+        else{
+            out.push_back('(');
+            if(stmt.expr)
+                m_exprEmitter.emitExpr(out, *stmt.expr);
+            out.push_back(')');
+        }
+        out.push_back('[');
         out.append(idxName.data(), idxName.size());
         out.append("];\r\n");
 
@@ -314,9 +389,146 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         out.append("discard;\r\n");
         break;
     }
+    case StmtKind::Diagnostic:{
+        emitDiagnosticStmt(out, stmt, indent);
+        break;
+    }
     default:
         break;
     }
+}
+
+void SlangStmtEmitter::emitDiagnosticStmt(MString& out, const Stmt& stmt, const u32 indent)const{
+    if(stmt.arguments.empty())
+        return;
+
+    const SymbolTable& symbols = m_typeEmitter.symbols();
+    const b8 isAssert = stmt.diagnosticKind == DiagnosticKind::Assert;
+    const usize fmtIdx = isAssert ? 1u : 0u;
+    const Expr* fmtExpr = stmt.arguments.size() > fmtIdx ? stmt.arguments[fmtIdx] : nullptr;
+
+    MStringView tag = "[GPU INFO] ";
+    if(isAssert)
+        tag = "[GPU ASSERT] ";
+    else if(stmt.diagnosticKind == DiagnosticKind::Warning)
+        tag = "[GPU WARNING] ";
+    else if(stmt.diagnosticKind == DiagnosticKind::Error)
+        tag = "[GPU ERROR] ";
+
+    MStringView diagFile;
+    if(m_lineTracker && m_lineTracker->unit()){
+        diagFile = m_lineTracker->unit()->sourceFileForIndex(stmt.span.fileIndex);
+        if(diagFile.empty())
+            diagFile = m_lineTracker->unit()->sourceVirtualFilePath;
+    }
+    if(diagFile.empty())
+        diagFile = "<shader>";
+
+    MVector<SlangPrintfValueInfo> valueInfos(m_arena);
+    b8 needsTempScope = false;
+    if(fmtExpr && stmt.arguments.size() > fmtIdx + 1u){
+        valueInfos.reserve(stmt.arguments.size() - (fmtIdx + 1u));
+        for(usize i = fmtIdx + 1u; i < stmt.arguments.size(); ++i){
+            SlangPrintfValueInfo info{};
+            if(stmt.arguments[i] && SlangTypeEmitter::TryClassifyPrintfValue(*stmt.arguments[i], symbols, info)){
+                if(info.lanes > 1u)
+                    needsTempScope = true;
+                valueInfos.push_back(info);
+            }
+            else{
+                SlangPrintfValueInfo fallback{};
+                fallback.specifier = "%u";
+                valueInfos.push_back(fallback);
+            }
+        }
+    }
+
+    out.append("#ifndef NWB_FINAL\r\n");
+    u32 bodyIndent = indent;
+    if(isAssert){
+        EmitCodegenIndent(out, indent);
+        out.append("if(!(");
+        if(stmt.arguments[0])
+            m_exprEmitter.emitExpr(out, *stmt.arguments[0], true);
+        out.append(")){\r\n");
+        bodyIndent = indent + 1u;
+    }
+    else if(needsTempScope){
+        EmitCodegenIndent(out, indent);
+        out.append("{\r\n");
+        bodyIndent = indent + 1u;
+    }
+
+    for(usize k = 0u; k < valueInfos.size(); ++k){
+        const SlangPrintfValueInfo& info = valueInfos[k];
+        if(info.lanes <= 1u)
+            continue;
+        EmitCodegenIndent(out, bodyIndent);
+        out.append("const ");
+        out.append(info.slangVectorType.data(), info.slangVectorType.size());
+        out.append(" __adhd_dbg_arg_");
+        AppendUnsignedDecimal(out, static_cast<u64>(k));
+        out.append(" = ");
+        if(stmt.arguments[fmtIdx + 1u + k])
+            m_exprEmitter.emitExpr(out, *stmt.arguments[fmtIdx + 1u + k]);
+        out.append(";\r\n");
+    }
+
+    EmitCodegenIndent(out, bodyIndent);
+    out.append("printf(\"");
+    out.append(tag.data(), tag.size());
+    for(const MChar ch : diagFile){
+        if(ch == '\\' || ch == '"')
+            out.push_back('\\');
+        if(ch == '%')
+            out.append("%%");
+        else
+            out.push_back(ch);
+    }
+    out.push_back(':');
+    AppendUnsignedDecimal(out, stmt.span.line);
+    out.append(": ");
+    if(fmtExpr){
+        usize unusedCount = 0u;
+        (void)SlangTypeEmitter::FormatPrintfMessage(fmtExpr->text, Span<const SlangPrintfValueInfo>(valueInfos.data(), valueInfos.size()), &out, unusedCount);
+    }
+    else{
+        out.append("assertion failed");
+    }
+    out.append("\\n\"");
+
+    constexpr MChar s_VecChannels[4] = { 'x', 'y', 'z', 'w' };
+    for(usize k = 0u; k < valueInfos.size(); ++k){
+        const SlangPrintfValueInfo& info = valueInfos[k];
+        if(info.lanes <= 1u){
+            out.append(", ");
+            if(!info.castPrefix.empty())
+                out.append(info.castPrefix.data(), info.castPrefix.size());
+            if(stmt.arguments[fmtIdx + 1u + k])
+                m_exprEmitter.emitExpr(out, *stmt.arguments[fmtIdx + 1u + k]);
+            if(!info.castSuffix.empty())
+                out.append(info.castSuffix.data(), info.castSuffix.size());
+            continue;
+        }
+        for(u8 lane = 0u; lane < info.lanes; ++lane){
+            out.append(", ");
+            if(!info.castPrefix.empty())
+                out.append(info.castPrefix.data(), info.castPrefix.size());
+            out.append("__adhd_dbg_arg_");
+            AppendUnsignedDecimal(out, static_cast<u64>(k));
+            out.push_back('.');
+            out.push_back(s_VecChannels[lane]);
+            if(!info.castSuffix.empty())
+                out.append(info.castSuffix.data(), info.castSuffix.size());
+        }
+    }
+    out.append(");\r\n");
+
+    if(isAssert || needsTempScope){
+        EmitCodegenIndent(out, indent);
+        out.append("}\r\n");
+    }
+    out.append("#endif\r\n");
 }
 
 void SlangStmtEmitter::emitSwitchStmt(MString& out, const Stmt& stmt, const u32 indent)const{

@@ -13,7 +13,7 @@ f32 NwbCsgCapsuleDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter)
 VectorSingle NwbCsgCapsuleNormal(in VectorSingle shapePosition, in NwbCsgCutter cutter){
     const f32 halfHeight = cutter.parameter0.y;
     const VectorSingle axisPoint = VectorSingle(0.0f, Clamp(shapePosition.y, -halfHeight, halfHeight), 0.0f, 0.0f);
-    return NwbCsgNormalizeOr(VectorSingle(shapePosition.xyz, 0.0f) - axisPoint, VectorSingle(0.0f, NwbCsgNonZeroSign(shapePosition.y), 0.0f, 0.0f));
+    return NwbSafeFrameNormalize(VectorSingle(shapePosition.xyz, 0.0f) - axisPoint, VectorSingle(0.0f, NwbCsgNonZeroSign(shapePosition.y), 0.0f, 0.0f));
 }
 
 NwbCsgSample NwbEvalCsgCapsuleShape(in VectorSingle shapePosition, in NwbCsgCutter cutter){

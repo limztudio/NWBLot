@@ -33,16 +33,11 @@ namespace __hidden_adhd_const_eval{
     b8 isMin = false;
     if(!BuiltinTypeSemantics::TryMapScalarLimitMember(member, nullptr, &isMin))
         return false;
-#define NWB_ADHD_EXPORT_SCALAR_TYPE(adhdName, cppType, byteSize, byteAlign, isInteger, isFixedWidthInt, isSigned, isFloat) \
-    if constexpr(isInteger){ \
-        if(scalarType == adhdName){ \
-            outVal = isMin ? static_cast<i64>(Limit<::cppType>::s_Min) : static_cast<i64>(Limit<::cppType>::s_Max); \
-            return true; \
-        } \
-    }
-#include "../export_types.h"
-#undef NWB_ADHD_EXPORT_SCALAR_TYPE
-    return false;
+    const BuiltinScalarTypeInfo* info = BuiltinTypeSemantics::FindBuiltinScalarType(scalarType);
+    if(!info || !info->isInteger)
+        return false;
+    outVal = isMin ? info->minIntValue : info->maxIntValue;
+    return true;
 }
 
 [[nodiscard]] b8 IsValidConstTemplateArgGlobal(const Stmt* globalConst, const SymbolTable& symbols)noexcept{
@@ -247,7 +242,7 @@ b8 TryEvaluateTextConstant(MStringView text, const SymbolTable& symbols, const u
     if(text.empty())
         return false;
 
-    const auto findTopLevelBinary = [&](const MStringView op1, const MStringView op2, usize& outPos, usize& outLen)noexcept -> b8{
+    const auto findTopLevelBinary = [&](const MStringView op1, const MStringView op2, const MStringView op3, usize& outPos, usize& outLen)noexcept -> b8{
         u32 parenDepth = 0u;
         b8 inSingleQuote = false;
         usize foundPos = MStringView::npos;
@@ -300,6 +295,10 @@ b8 TryEvaluateTextConstant(MStringView text, const SymbolTable& symbols, const u
                 foundPos = i;
                 foundLen = op2.size();
             }
+            else if(!op3.empty() && matchesAt(op3)){
+                foundPos = i;
+                foundLen = op3.size();
+            }
         }
         if(foundPos != MStringView::npos){
             outPos = foundPos;
@@ -319,17 +318,16 @@ b8 TryEvaluateTextConstant(MStringView text, const SymbolTable& symbols, const u
 
     usize opPos = 0u;
     usize opLen = 0u;
-    constexpr Array<Array<MStringView, 2>, 7> s_ConstBinaryPrecedenceLevels = {{
-        { "|", "" },
-        { "^", "" },
-        { "&", "" },
-        { "<<", ">>" },
-        { "+", "-" },
-        { "*", "/" },
-        { "%", "" },
+    constexpr Array<Array<MStringView, 3>, 6> s_ConstBinaryPrecedenceLevels = {{
+        { "|", "", "" },
+        { "^", "", "" },
+        { "&", "", "" },
+        { "<<", ">>", "" },
+        { "+", "-", "" },
+        { "*", "/", "%" },
     }};
     for(const auto& level : s_ConstBinaryPrecedenceLevels){
-        if(findTopLevelBinary(level[0], level[1], opPos, opLen))
+        if(findTopLevelBinary(level[0], level[1], level[2], opPos, opLen))
             return evalBinaryOp(opPos, opLen, OperatorSemantics::MapOperatorSymbolToTokenType(text.substr(opPos, opLen)));
     }
 

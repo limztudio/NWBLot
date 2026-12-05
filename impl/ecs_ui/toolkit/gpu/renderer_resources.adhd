@@ -108,54 +108,33 @@ b8 GpuRendererState::createResources(){
         resources.deref().m_inputLayout.reset();
     if(!inputLayoutResult.has_value())
         return false;
-    BindingLayoutDesc paintLayout;
-    paintLayout.setVisibility(ShaderTypeMask::AllGraphics).addItem(BindingLayoutItemPushConstants(0u, GpuParamsByteSize(UiPaintPipeline)));
-    auto layoutResult = device.createBindingLayout(paintLayout);
-    if(layoutResult.has_value())
-        resources.deref().m_layout = layoutResult.value();
-    else
-        resources.deref().m_layout.reset();
-    BindingLayoutDesc outputLayout;
-    outputLayout.setVisibility(ShaderTypeMask::AllGraphics).addItem(BindingLayoutItemPushConstants(0u, GpuParamsByteSize(UiOutputPipeline)));
-    auto outputLayoutResult = device.createBindingLayout(outputLayout);
-    if(outputLayoutResult.has_value())
-        resources.deref().m_outputLayout = outputLayoutResult.value();
-    else
-        resources.deref().m_outputLayout.reset();
+    if(!resources.deref().m_pipelineCache.ensureBindingLayout())
+        return false;
     SamplerDesc sampler;
     sampler.setAllFilters(true).setAllAddressModes(SamplerAddressMode::Clamp);
-    auto samplerResult = device.createSampler(sampler);
-    if(samplerResult.has_value())
-        resources.deref().m_sampler = samplerResult.value();
-    else
-        resources.deref().m_sampler.reset();
-    if(!layoutResult.has_value() || !outputLayoutResult.has_value() || !samplerResult.has_value())
+    const Expected<GpuOwnedSampler<GpuSampler>> samplerResult = CreateOwnedGpuSampler(device, sampler);
+    if(!samplerResult.has_value())
         return false;
-    const Expected<GpuDescriptorHandle> samplerDescriptor = heap.allocate(GpuDescriptorClass::Sampler);
-    if(!samplerDescriptor.has_value())
-        return false;
-    resources.deref().m_samplerDescriptor = samplerDescriptor.value();
-    if(!heap.write(resources.deref().m_samplerDescriptor, DescriptorWriteItemSampler(0u, resources.deref().m_sampler.deref())))
-        return false;
+    resources.deref().m_sampler = samplerResult.value();
     GraphicsPipelineDesc pipeline;
     pipeline
         .setInputLayout(resources.deref().m_inputLayout)
         .setVertexShader(resources.deref().m_vertexShader)
         .setPixelShader(resources.deref().m_pixelShader)
-        .addBindingLayout(resources.deref().m_layout)
+        .addBindingLayout(resources.deref().m_pipelineCache.pushBindingLayout())
         .addBindingLayout(heap.getResourceLayout())
         .addBindingLayout(heap.getSamplerLayout())
     ;
     FramebufferInfo targetInfo;
     targetInfo.addColorFormat(Format::RGBA16_FLOAT);
+    const Name paintVsId = GpuShaderId(UiPaintPipeline, "vertex");
+    const Name paintPsId = GpuShaderId(UiPaintPipeline, "fragment");
     for(usize modeIndex = 0u; modeIndex < s_PaintBlendModeCount; ++modeIndex){
         pipeline.setRenderState(PaintRenderStateForBlendMode(cast<PaintBlendMode>(modeIndex)));
         auto pipelineResult = device.createGraphicsPipeline(pipeline, targetInfo);
-        if(pipelineResult.has_value())
-            resources.deref().m_pipelines[modeIndex] = pipelineResult.value();
-        else
-            resources.deref().m_pipelines[modeIndex].reset();
         if(!pipelineResult.has_value())
+            return false;
+        if(!resources.deref().m_pipelineCache.registerGraphics(paintVsId, paintPsId, s_DefaultVariant, cast<u64>(modeIndex), pipelineResult.value()))
             return false;
     }
     this.m_resources = resources;
@@ -163,8 +142,14 @@ b8 GpuRendererState::createResources(){
 }
 
 b8 GpuRendererState::prepareOutputPipeline(in FramebufferInfo info){
-    if(this.m_resources.deref().m_outputPipeline.valid() && this.m_resources.deref().m_outputPipeline.deref().getFramebufferInfo() == info)
+    const Name outputVsId = GpuShaderId(UiOutputPipeline, "vertex");
+    const Name outputPsId = GpuShaderId(UiOutputPipeline, "fragment");
+    const u64 stateKey = PackUiOutputFramebufferKey(info);
+    const Optional<GraphicsPipelineHandle> existing = this.m_resources.deref().m_pipelineCache.findGraphics(outputVsId, outputPsId, s_DefaultVariant, stateKey);
+    if(existing.has_value() && existing.value().deref().getFramebufferInfo() == info)
         return true;
+    if(!this.m_resources.deref().m_pipelineCache.ensureBindingLayout())
+        return false;
     mut Device device = this.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     RenderState renderState;
@@ -175,16 +160,14 @@ b8 GpuRendererState::prepareOutputPipeline(in FramebufferInfo info){
         .setVertexShader(this.m_resources.deref().m_outputVertexShader)
         .setPixelShader(this.m_resources.deref().m_outputPixelShader)
         .setRenderState(renderState)
-        .addBindingLayout(this.m_resources.deref().m_outputLayout)
+        .addBindingLayout(this.m_resources.deref().m_pipelineCache.pushBindingLayout())
         .addBindingLayout(heap.getResourceLayout())
         .addBindingLayout(heap.getSamplerLayout())
     ;
     auto outputPipelineResult = device.createGraphicsPipeline(description, info);
-    if(outputPipelineResult.has_value())
-        this.m_resources.deref().m_outputPipeline = outputPipelineResult.value();
-    else
-        this.m_resources.deref().m_outputPipeline.reset();
-    return outputPipelineResult.has_value();
+    if(!outputPipelineResult.has_value())
+        return false;
+    return this.m_resources.deref().m_pipelineCache.registerGraphics(outputVsId, outputPsId, s_DefaultVariant, stateKey, outputPipelineResult.value());
 }
 
 

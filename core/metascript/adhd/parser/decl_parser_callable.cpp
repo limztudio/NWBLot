@@ -317,19 +317,25 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
             decl.returnSemantic = attr.arguments[0].text;
             matchedAttr = true;
         }
-#define NWB_ADHD_EXPORT_CALLABLE_ATTRIBUTE(attrName, declField) \
-        if(!matchedAttr && attr.name == attrName && attr.arguments.empty()){ \
-            decl.declField = true; \
-            matchedAttr = true; \
+        using CallableDeclT = std::remove_reference_t<decltype(decl)>;
+        struct CallableAttrDesc{
+            MStringView attrName;
+            b8 CallableDeclT::* field;
+        };
+        static constexpr Array<CallableAttrDesc, 1> s_CallableAttrs = {{
+            { .attrName = "reflect", .field = &CallableDeclT::isReflect },
+        }};
+        if(!matchedAttr && attr.arguments.empty()){
+            for(const CallableAttrDesc& entry : s_CallableAttrs){
+                if(attr.name == entry.attrName){
+                    decl.*(entry.field) = true;
+                    matchedAttr = true;
+                    break;
+                }
+            }
         }
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_CALLABLE_ATTRIBUTE
         if(!matchedAttr){
-            MStringView prohibitedErr;
-#define NWB_ADHD_EXPORT_PROHIBITED_CALLABLE_ATTRIBUTE(attrName, errorMessage) \
-            if(attr.name == attrName) prohibitedErr = errorMessage;
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_PROHIBITED_CALLABLE_ATTRIBUTE
+            const MStringView prohibitedErr = KeywordSemantics::FindProhibitedCallableAttributeError(attr.name);
             if(!prohibitedErr.empty())
                 m_cursor.error(attr.line, attr.column, prohibitedErr);
             else

@@ -102,7 +102,7 @@ Expected<GpuTaskId> ImportGpuScratchTarget(
     texDesc.setType(GpuGraphResourceType::Texture);
     texDesc.setInitialAvailabilityCompletion(readyResult.value());
     texDesc.setExternalFinalState(ResourceStates::ShaderResource);
-    const auto texResult = graph.importTexture(target.deref().m_color, texDesc);
+    const auto texResult = graph.importTexture(target.deref().m_color.texture, texDesc);
     if(!texResult.has_value())
         return MakeUnexpected(Failure());
     outTexture = texResult.value();
@@ -166,7 +166,7 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
     colorDesc.setInitialAvailabilityCompletion(targetReady);
     colorDesc.setExternalFinalState(ResourceStates::ShaderResource);
     const auto colorResult = graph.importTexture(
-        data.m_target.deref().m_color,
+        data.m_target.deref().m_color.texture,
         colorDesc
     );
     GpuExternalCompletionDesc skinReadyDesc;
@@ -199,11 +199,14 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
 
     Array<GpuGraphPipelineId, s_PaintBlendModeCount> pipelines;
     for(usize modeIdx = 0u; modeIdx < s_PaintBlendModeCount; ++modeIdx){
+        const Optional<GraphicsPipelineHandle> paintPipeline = data.m_resources.deref().findPaintPipeline(cast<PaintBlendMode>(modeIdx));
+        if(!paintPipeline.has_value())
+            return MakeUnexpected(Failure());
         GpuGraphPipelineDesc pipelineDesc;
         pipelineDesc.setIdentity(ResolveGpuRasterPipelineName(modeIdx));
         pipelineDesc.setMarkerLabel(s_GpuRasterPipelineMarkerLabel);
         pipelineDesc.setType(GpuGraphPipelineType::Graphics);
-        const auto pipelineResult = graph.importGraphicsPipeline(data.m_resources.deref().m_pipelines[modeIdx], pipelineDesc);
+        const auto pipelineResult = graph.importGraphicsPipeline(paintPipeline.value(), pipelineDesc);
         if(!pipelineResult.has_value())
             return MakeUnexpected(Failure());
         pipelines[modeIdx] = pipelineResult.value();
@@ -289,7 +292,7 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
         effectDesc.setMarkerLabel(s_GpuEffectsMarkerLabel);
         effectDesc.setType(GpuGraphResourceType::Buffer);
         effectDesc.setExternalFinalState(ResourceStates::Common);
-        const auto effectBufResult = graph.importBuffer(data.m_effectBuffer.deref().m_buffer, effectDesc);
+        const auto effectBufResult = graph.importBuffer(data.m_effectBuffer.deref().m_buffer.buffer, effectDesc);
         const auto effectBytesResult = graph.copyUploadElements<u32>(Span<u32>(snapshot.effectWords()));
         if(!effectBufResult.has_value() || !effectBytesResult.has_value())
             return MakeUnexpected(Failure());
@@ -382,8 +385,8 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
         b8 hasPendingScratch = false;
         GpuTaskId scratchProducerTask;
         u32 scratchSamplerSlot = s_ShaderUiInvalidHeapSlot;
-        const u32 scratchASlot = data.m_scratchA.deref().m_sampledImage.slot();
-        const u32 scratchBSlot = data.m_scratchB.deref().m_sampledImage.slot();
+        const u32 scratchASlot = data.m_scratchA.deref().m_color.slot();
+        const u32 scratchBSlot = data.m_scratchB.deref().m_color.slot();
 
         for(usize cmdIdx = 0u; cmdIdx <= mainCmds.size(); ++cmdIdx){
             const b8 isEnd = cmdIdx == mainCmds.size();
@@ -644,7 +647,7 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
     layer.readyTask = readyTask;
     layer.color = color;
     layer.colorVersion = version;
-    layer.sampledImage = data.m_target.deref().m_sampledImage;
+    layer.sampledImage = data.m_target.deref().m_color.descriptor.descriptor;
     layer.frameGeneration = snapshot.generation();
     this.m_declaredLayer = layer;
     this.m_declaredGraph = Optional<in GpuTaskGraph>(graph);

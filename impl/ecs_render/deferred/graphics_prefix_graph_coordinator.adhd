@@ -55,7 +55,7 @@ class GraphicsPrefixGraphCoordinator : NoCopy{
         in CsgGraphResourceSnapshot csgResources,
         in b8 hasOpaqueCsgFrameWork,
         in f32 meshViewAspectRatio,
-        in MeshViewGpuData meshViewState,
+        in NwbMeshViewBuffer meshViewState,
         in b8 meshViewUploadRequired,
         in DeferredGraphResourceImportResult resources,
         in Span<GpuGraphResourceId> shadowTraceGeometryResources,

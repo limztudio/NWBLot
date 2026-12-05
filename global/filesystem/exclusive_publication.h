@@ -53,23 +53,23 @@ template<typename ArenaT>
 template<typename ArenaT>
 [[nodiscard]] Expected<b8, ErrorCode> PublishUniqueFileIfAbsentOrIdentical(const ::Path<ArenaT>& destination, const Span<const u8> bytes){
     Vector<u8, ArenaT> scratch(destination.arena());
-    const auto readWithRetry = [&](const b8 retryMissing){
+    const auto readExisting = [&]([[maybe_unused]] const b8 retryMissing){
         auto result = ReadBinaryFile(destination, scratch);
+#if defined(FOUNDATION_PLATFORM_WINDOWS)
         constexpr u32 s_MaxReadAttempts = 32u;
         for(u32 attempt = 1u; !result && attempt < s_MaxReadAttempts; ++attempt){
             const ErrorCode readError = result.error();
-            b8 retryable = readError == ErrorCondition::io_error || (retryMissing && IsMissingPathError(readError));
-#if defined(FOUNDATION_PLATFORM_WINDOWS)
-            retryable = retryable || (readError.category() == SystemCategory() && (readError.value() == ERROR_SHARING_VIOLATION || readError.value() == ERROR_LOCK_VIOLATION || readError.value() == ERROR_ACCESS_DENIED));
-#endif
-            if(!retryable)
+            const b8 transientSharingViolation = (retryMissing && IsMissingPathError(readError))
+                || (readError.category() == SystemCategory() && (readError.value() == ERROR_SHARING_VIOLATION || readError.value() == ERROR_LOCK_VIOLATION || readError.value() == ERROR_ACCESS_DENIED));
+            if(!transientSharingViolation)
                 break;
             SleepMS(1u);
             result = ReadBinaryFile(destination, scratch);
         }
+#endif
         return result;
     };
-    const auto existing = readWithRetry(false);
+    const auto existing = readExisting(false);
     if(existing){
         if(BytesMatch(Span<const u8>(scratch.data(), scratch.size()), bytes))
             return false;
@@ -126,7 +126,7 @@ template<typename ArenaT>
 #endif
     if(!mayHaveWinner)
         return finish(MakeUnexpected(publicationError));
-    const auto winner = readWithRetry(true);
+    const auto winner = readExisting(true);
     if(winner){
         if(!BytesMatch(Span<const u8>(scratch.data(), scratch.size()), bytes))
             return finish(MakeUnexpected(MakeErrorCode(ErrorCondition::file_exists)));

@@ -8,6 +8,7 @@
 #include "api.h"
 
 #include <core/common/frame_data.h>
+#include <global/gpu_span.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -150,6 +151,7 @@ concept DeviceApi = requires(
     { device.matchesPhysicalQueueIdentity(CommandQueue::Graphics, u16{}, u16{}) }->SameAs<b8>;
     { device.matchesPhysicalQueueIdentity(GpuPhysicalQueueId{}) }->SameAs<b8>;
     { device.validateSubmissionWaitToken(QueueSubmissionToken{}) }->SameAs<b8>;
+    { device.isSubmissionTokenComplete(QueueSubmissionToken{}) }->SameAs<b8>;
     { device.isDeviceLost() }->SameAs<b8>;
     { device.requiresRecreation() }->SameAs<b8>;
     { device.waitForIdle() }->SameAs<b8>;
@@ -168,6 +170,7 @@ concept DeviceApi = requires(
 template<typename T>
 concept CommandListApi = requires(
     T& commandList,
+    const GpuDescriptorHeap& descriptorHeap,
     Texture& texture,
     StagingTexture& stagingTexture,
     Buffer& buffer,
@@ -276,6 +279,7 @@ concept CommandListApi = requires(
     commandList.setEnableAutomaticBarriers(b8{});
     commandList.beginTrackingTextureState(&texture, subresources, ResourceStates::ShaderResource);
     commandList.beginTrackingBufferState(&buffer, ResourceStates::ShaderResource);
+    commandList.transitionBindlessResources(descriptorHeap, Span<const GpuResourceBinding>{});
     commandList.setTextureState(&texture, subresources, ResourceStates::ShaderResource);
     commandList.setBufferState(&buffer, ResourceStates::ShaderResource);
     commandList.setAccelStructState(accelStruct, ResourceStates::AccelStructRead);

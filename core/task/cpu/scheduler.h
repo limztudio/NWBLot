@@ -15,6 +15,8 @@
 #include <global/scope_exit.h>
 #include <global/exception.h>
 
+#include <new>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -147,10 +149,10 @@ private:
 
             ::new(static_cast<void*>(m_storage.data)) FuncType(Forward<Func>(func));
 
-            if constexpr(IsTriviallyMoveConstructible_V<FuncType> && IsTriviallyDestructible_V<FuncType>){
+            if constexpr(IsTriviallyCopyable_V<FuncType>){
                 static constexpr Ops s_TrivialOps{
                     +[](Storage& storage){
-                        FuncType& f = *reinterpret_cast<FuncType*>(storage.data);
+                        FuncType& f = *std::launder(reinterpret_cast<FuncType*>(storage.data));
                         f();
                     },
                     nullptr,
@@ -162,15 +164,15 @@ private:
             else{
                 static constexpr Ops s_NonTrivialOps{
                     +[](Storage& storage){
-                        FuncType& f = *reinterpret_cast<FuncType*>(storage.data);
+                        FuncType& f = *std::launder(reinterpret_cast<FuncType*>(storage.data));
                         f();
                     },
                     +[](Storage& storage)noexcept{
-                        FuncType& f = *reinterpret_cast<FuncType*>(storage.data);
+                        FuncType& f = *std::launder(reinterpret_cast<FuncType*>(storage.data));
                         f.~FuncType();
                     },
                     +[](Storage& dst, Storage& src)noexcept{
-                        FuncType& source = *reinterpret_cast<FuncType*>(src.data);
+                        FuncType& source = *std::launder(reinterpret_cast<FuncType*>(src.data));
                         ::new(static_cast<void*>(dst.data)) FuncType(Move(source));
                         source.~FuncType();
                     },

@@ -12,6 +12,9 @@ Expected<Texture> CookTextureVolumeEntry(in TextureCookEntry entry){
     return BuildTextureAsset(entry);
 }
 
+registration AssetPairedSidecar(::TextureFormat::s_TextureDataExtension);
+registration CookEntry(TextureCookEntry, Texture, TextureAssetCodec, s_TextureDiagnosticPrefix, false, "texture", false, ParseTextureCookMetadata, CookTextureVolumeEntry);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

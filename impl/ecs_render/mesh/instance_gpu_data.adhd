@@ -2,25 +2,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_MeshInstanceGeometrySlotCount = 12u;
-const u32 s_MeshBindingPosition = 0u;
-const u32 s_MeshBindingNormal = 1u;
-const u32 s_MeshBindingTangent = 2u;
-const u32 s_MeshBindingUv0 = 3u;
-const u32 s_MeshBindingColor = 4u;
-const u32 s_MeshBindingMeshletDesc = 5u;
-const u32 s_MeshInstanceCsgContextHeapSlot = 6u;
-const u32 s_MeshBindingMeshletBounds = 7u;
-const u32 s_MeshBindingMeshletPositionRefs = 8u;
-const u32 s_MeshBindingMeshletAttributeRefs = 9u;
-const u32 s_MeshBindingMeshletLocalVertexRefs = 10u;
-const u32 s_MeshBindingMeshletPrimitiveIndices = 11u;
-const usize s_InstanceGpuDataByteSize = 3u * 16u + cast<usize>(s_MeshInstanceGeometrySlotCount) * 4u;
+#include <impl/ecs_render/mesh/gpu/object_geometry_constants.adhd>
+#include <impl/ecs_render/mesh/gpu/runtime_constants.adhd>
+#include <impl/ecs_render/mesh/gpu/view_buffer.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const usize s_InstanceGpuDataByteSize = 3u * 16u + cast<usize>(s_ShaderMeshInstanceGeometrySlotCount) * 4u;
 const u64 s_MeshletLocalVertexRefByteSize = 4ull;
-const u64 s_MeshEmulationVertexByteSize = 64ull;
-const u64 s_MeshEmulationFirstVertexIndex = 1ull;
-const u64 s_MeshObjectVertexByteSize = 48ull;
-const u64 s_MeshObjectFirstVertexIndex = 1ull;
 const u64 s_MeshMaxU32Value = 4294967295ull;
 const u64 s_MeshAddressableBytes = 4294967296ull;
 const Name s_MeshViewBufferName = "ecs_render/mesh_view_data";
@@ -44,14 +35,6 @@ const usize s_MeshViewGpuDataBytes = 240u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[serialize]
-class InstanceGpuData{
-    public f32x4 rotation(0.0f, 0.0f, 0.0f, 1.0f);
-    public f32x3_u32 translation(0.0f, 0.0f, 0.0f, 0u);
-    public f32x3_u32 scale(1.0f, 1.0f, 1.0f, 0xffffffffu);
-    public Array<u32, s_MeshInstanceGeometrySlotCount> geometryHeapSlots;
-}
-
 class ComputeEmulationLayout{
     public u64 bufferByteSize = 0u;
     public u32 indexByteOffset = 0u;
@@ -63,25 +46,10 @@ class ObjectGeometryCacheLayout{
     public u32 indexCount = 0u;
 }
 
-[serialize]
-class MeshViewGpuData{
-    public MeshViewGpuData(){
-        this.frustumPlanes[0] = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
-        this.frustumPlanes[1] = f32x4(-1.0f, 0.0f, 0.0f, 0.0f);
-        this.frustumPlanes[2] = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
-        this.frustumPlanes[3] = f32x4(0.0f, -1.0f, 0.0f, 0.0f);
-        this.frustumPlanes[4] = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
-        this.frustumPlanes[5] = f32x4(0.0f, 0.0f, -1.0f, 10000.0f);
-    }
-
-    public f32x4x4 worldToClip(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4x4 clipToWorld(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 cameraPosition(0.0f, 0.0f, 0.0f, 1.0f);
-    public Array<f32x4, 6u> frustumPlanes;
-}
+static_assert(size_of<NwbMeshViewBuffer>() == s_MeshViewGpuDataBytes, "NwbMeshViewBuffer byte size must stay stable");
 
 class MeshViewBufferUpload{
-    public MeshViewGpuData viewState;
+    public NwbMeshViewBuffer viewState;
     public b8 uploadRequired = false;
 }
 
@@ -89,7 +57,7 @@ class MeshViewBufferUpload{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-InstanceGpuData BuildInstanceGpuData(
+NwbMeshInstanceData BuildInstanceGpuData(
     in EntityID entity,
     in b8 hasTransform,
     in VectorSingle position,
@@ -97,16 +65,14 @@ InstanceGpuData BuildInstanceGpuData(
     in VectorSingle scale,
     in u32 mutableByteOffset
 ){
-    InstanceGpuData data;
+    NwbMeshInstanceData data;
     if(hasTransform){
         data.rotation = f32x4(rotation);
-        data.translation = f32x3_u32(position, mutableByteOffset);
-        data.scale = f32x3_u32(scale, entity.id);
+        data.translation = f32x3u(position);
+        data.scale = f32x3u(scale);
     }
-    else{
-        data.translation.w = mutableByteOffset;
-        data.scale.w = entity.id;
-    }
+    data.materialMutableByteOffset = mutableByteOffset;
+    data.entityId = entity.id;
     return data;
 }
 

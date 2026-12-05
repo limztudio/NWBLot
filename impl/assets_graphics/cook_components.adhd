@@ -25,7 +25,6 @@ type MaterialInstanceComponentCookEntry = TypedComponentCookEntry<MaterialInstan
 type SkeletonJointPaletteComponentCookEntry = TypedComponentCookEntry<SkeletonJointPaletteComponent>;
 type SkeletonPoseComponentCookEntry = TypedComponentCookEntry<SkeletonPoseComponent>;
 type SkinnedMeshBindingComponentCookEntry = TypedComponentCookEntry<SkinnedMeshBindingComponent>;
-type CsgReceiverComponentCookEntry = TypedComponentCookEntry<CsgReceiverComponent>;
 type StaticCsgMeshComponentCookEntry = TypedComponentCookEntry<StaticCsgMeshComponent>;
 type SkinnedCsgMeshComponentCookEntry = TypedComponentCookEntry<SkinnedCsgMeshComponent>;
 type CsgCutterComponentCookEntry = TypedComponentCookEntry<CsgCutterComponent>;
@@ -37,7 +36,6 @@ type MaterialInstanceComponentCodec = TypedComponentAssetCodec<MaterialInstanceC
 type SkeletonJointPaletteComponentCodec = TypedComponentAssetCodec<SkeletonJointPaletteComponentAsset>;
 type SkeletonPoseComponentCodec = TypedComponentAssetCodec<SkeletonPoseComponentAsset>;
 type SkinnedMeshBindingComponentCodec = TypedComponentAssetCodec<SkinnedMeshBindingComponentAsset>;
-type CsgReceiverComponentCodec = TypedComponentAssetCodec<CsgReceiverComponentAsset>;
 type StaticCsgMeshComponentCodec = TypedComponentAssetCodec<StaticCsgMeshComponentAsset>;
 type SkinnedCsgMeshComponentCodec = TypedComponentAssetCodec<SkinnedCsgMeshComponentAsset>;
 type CsgCutterComponentCodec = TypedComponentAssetCodec<CsgCutterComponentAsset>;
@@ -381,7 +379,7 @@ b8 ReadOptionalParentJointListField(
         field,
         "count overflows",
         lambda[in fileRef, in prefixRef, in fieldRef](in i64 val, mut u32 outValue) -> b8{
-            if(val == -1 || val == cast<i64>(s_SkeletonInvalidJointIndex)){
+            if(val == -1){
                 outValue = s_SkeletonInvalidJointIndex;
                 return true;
             }
@@ -562,42 +560,33 @@ Expected<SkinnedMeshBindingComponentCookEntry> ParseSkinnedMeshBindingComponentC
     return entry;
 }
 
-b8 ReadCsgReceiverComponentCookData(
+b8 ReadCsgMeshReceiverCookData(
     in Name virtualPath,
     in Path file,
     in MetascriptValue asset,
     in StringView prefix,
     mut Name outVirtualPath,
-    mut CsgReceiverComponent outComponent
+    mut CsgReceiverSettings outSettings
 ){
     if(!ValidateOptionalSceneMetadataMap(file, asset, prefix))
         return false;
-    TypedComponentCookEntry<CsgReceiverComponent> tempEntry;
+    TypedComponentCookEntry<CsgReceiverSettings> tempEntry;
     if(!AssignCookEntryVirtualPath(virtualPath, file, prefix, tempEntry))
         return false;
     outVirtualPath = tempEntry.virtualPath;
     if(!asset.isMap())
         return true;
-    if(!ValidateMetadataAssetFields(file, asset, prefix, IsAllowedCsgReceiverComponentMetadataField))
+    if(!ValidateMetadataAssetFields(file, asset, prefix, IsAllowedCsgMeshReceiverMetadataField))
         return false;
     const Expected<Name> receiverGroup = ReadUnpaddedNameField(file, asset, prefix, s_CsgReceiverGroupField, false);
     if(!receiverGroup.has_value())
         return false;
-    outComponent.receiverGroup = receiverGroup.value();
-    if(!ReadOptionalMetadataBoolField(file, asset, prefix, s_CsgReceiverEnabledField, outComponent.enabled))
+    outSettings.receiverGroup = receiverGroup.value();
+    if(!ReadOptionalMetadataBoolField(file, asset, prefix, s_CsgReceiverEnabledField, outSettings.enabled))
         return false;
-    if(!ReadOptionalMetadataBoolField(file, asset, prefix, s_CsgReceiverAffectOpaquePassField, outComponent.affectOpaquePass))
+    if(!ReadOptionalMetadataBoolField(file, asset, prefix, s_CsgReceiverAffectOpaquePassField, outSettings.affectOpaquePass))
         return false;
-    return ReadOptionalMetadataBoolField(file, asset, prefix, s_CsgReceiverAffectTransparentPassField, outComponent.affectTransparentPass);
-}
-
-Expected<CsgReceiverComponentCookEntry> ParseCsgReceiverComponentCookMetadata(in Name virtualPath, in Path file, in MetascriptValue asset){
-    CsgReceiverComponentCookEntry entry;
-    if(!ReadCsgReceiverComponentCookData(virtualPath, file, asset, s_CsgReceiverComponentDiagnosticPrefix, entry.virtualPath, entry.component))
-        return MakeUnexpected(Failure());
-    if(!BuildComponentAssetFromEntry<CsgReceiverComponentAsset, CsgReceiverComponentCookEntry>(entry).has_value())
-        return MakeUnexpected(Failure());
-    return entry;
+    return ReadOptionalMetadataBoolField(file, asset, prefix, s_CsgReceiverAffectTransparentPassField, outSettings.affectTransparentPass);
 }
 
 Expected<TypedComponentCookEntry<CsgMeshReceiverComponent<Kind>>> ParseCsgMeshReceiverComponentCookMetadata<AssetT : IComponent, const u8 Kind>(
@@ -607,8 +596,8 @@ Expected<TypedComponentCookEntry<CsgMeshReceiverComponent<Kind>>> ParseCsgMeshRe
     in StringView prefix
 ){
     TypedComponentCookEntry<CsgMeshReceiverComponent<Kind>> entry;
-    CsgReceiverComponent receiver;
-    if(!ReadCsgReceiverComponentCookData(virtualPath, file, asset, prefix, entry.virtualPath, receiver))
+    CsgReceiverSettings receiver;
+    if(!ReadCsgMeshReceiverCookData(virtualPath, file, asset, prefix, entry.virtualPath, receiver))
         return MakeUnexpected(Failure());
     AssignCsgMeshReceiverFromBase<Kind>(receiver, entry.component);
     if(!BuildComponentAssetFromEntry<AssetT, TypedComponentCookEntry<CsgMeshReceiverComponent<Kind>>>(entry).has_value())

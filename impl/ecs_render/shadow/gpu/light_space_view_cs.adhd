@@ -18,7 +18,7 @@ const f32 s_LightSpaceFitPaddingScale = 0.00001f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbLightSpaceStoreView(in u32 index, in NwbLightSpaceView view){
+void NwbLightSpaceStoreView(in u32 index, in LightSpaceViewGpu view){
     const u32 address = index * s_ShaderLightSpaceViewBytes;
     RWByteAddressBuffer viewBuffer = g_NwbHeapStorageBuffers[g_NwbLightSpacePush.viewSlot];
     for(u32 row = 0u; row < s_ShaderLightSpaceViewRowCount; ++row)
@@ -42,7 +42,7 @@ VectorSingle NwbLightSpaceCubeFaceDirection(in u32 face){
     return VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);
 }
 
-b8 NwbLightSpaceBuildView(mut NwbLightSpaceView view){
+b8 NwbLightSpaceBuildView(mut LightSpaceViewGpu view){
     view.depthRange = f32x4(0.0f);
     for(u32 row = 0u; row < s_ShaderLightSpaceViewRowCount; ++row)
         view.worldToClipRows[row] = f32x4(0.0f);
@@ -166,7 +166,7 @@ class LightSpaceViewPipeline{
     public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID){
         if(dispatchThreadID.x >= g_NwbLightSpacePush.viewCount)
             return;
-        NwbLightSpaceView view = NwbLightSpaceLoadView(dispatchThreadID.x);
+        LightSpaceViewGpu view = NwbLightSpaceLoadView(dispatchThreadID.x);
         if(!NwbLightSpaceBuildView(view))
             view.depthRange.w = 0.0f;
         NwbLightSpaceStoreView(dispatchThreadID.x, view);

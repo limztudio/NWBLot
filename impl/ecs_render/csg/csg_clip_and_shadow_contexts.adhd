@@ -154,7 +154,7 @@ Expected<CsgReceiverClipDrawInfo> ResolveCsgReceiverClipDrawInfoImpl(
     return info;
 }
 
-Expected<CsgReceiverRangeGpuData> AppendCsgReceiverClipDataImpl(
+Expected<NwbCsgReceiverRange> AppendCsgReceiverClipDataImpl(
     in CsgShapeRegistry registry,
     in RendererMeshSystem meshes,
     in CsgFrameReceiverLookup lookup,
@@ -163,7 +163,7 @@ Expected<CsgReceiverRangeGpuData> AppendCsgReceiverClipDataImpl(
     in Optional<in TransformComponent> transform,
     in u32 frameWidth,
     in u32 frameHeight,
-    in Optional<in MeshViewGpuData> preparedView,
+    in Optional<in NwbMeshViewBuffer> preparedView,
     mut CsgFrameGpuData data
 ){
     if(data.cutters.size() > cast<usize>(u32.max) || !bounds.valid())
@@ -195,10 +195,12 @@ Expected<CsgReceiverRangeGpuData> AppendCsgReceiverClipDataImpl(
             viewReady = IsFiniteCsgMatrix(worldToClip);
         }
     }
-    CsgReceiverRangeGpuData range;
-    range.worldToReceiver = f32x3x4(worldToReceiver);
+    NwbCsgReceiverRange range;
+    range.worldToReceiverRow0 = f32x4(worldToReceiver[0u]);
+    range.worldToReceiverRow1 = f32x4(worldToReceiver[1u]);
+    range.worldToReceiverRow2 = f32x4(worldToReceiver[2u]);
     range.localBounds = bounds;
-    range.firstCutter = cast<u32>(data.cutters.size());
+    range.rangeInfo.x = cast<u32>(data.cutters.size());
     CsgFrameWorkRegion receiverRegion;
     in MatrixSingle worldToClipRef = worldToClip;
     auto append = lambda[mut data, mut range, mut receiverRegion, in frameWidth, in frameHeight, in viewReady, in worldToClipRef](
@@ -210,14 +212,14 @@ Expected<CsgReceiverRangeGpuData> AppendCsgReceiverClipDataImpl(
         if(parameters.size() != cast<usize>(parameterByteSize))
             return false;
         assert(parameters.empty() || HasSpanStorage<u8>(parameters));
-        const CsgCutterGpuData gpu = BuildCsgReceiverCutterGpuDataAndExpandWorkRegion(shapeTypeId, worldToShape, parameters, workValid, workMin, workMax, viewReady, worldToClipRef, frameWidth, frameHeight, receiverRegion);
+        const NwbCsgCutter gpu = BuildCsgReceiverCutterGpuDataAndExpandWorkRegion(shapeTypeId, worldToShape, parameters, workValid, workMin, workMax, viewReady, worldToClipRef, frameWidth, frameHeight, receiverRegion);
         data.cutters.push_back(gpu);
-        ++range.cutterCount;
+        ++range.rangeInfo.y;
         return true;
     };
     const b8 appended = VisitReceiverClipCutters(registry, lookup, state, worldBoundsValid, worldMinBounds, worldMaxBounds, append);
     FinalizeCsgReceiverRangeWorkRegion(receiverRegion, frameWidth, frameHeight, range, data.workRegion);
-    if(!appended || range.cutterCount == 0u)
+    if(!appended || range.rangeInfo.y == 0u)
         return MakeUnexpected(Failure());
     return range;
 }
@@ -239,7 +241,7 @@ Expected<CsgReceiverClipDrawInfo> RendererCsgSystem::resolveCsgReceiverClipDrawI
     return ResolveCsgReceiverClipDrawInfoImpl(this.m_csgShapeRegistry, receiverLookup, receiverDrawState, receiverBounds, Optional<in TransformComponent>(transform));
 }
 
-Expected<CsgReceiverRangeGpuData> RendererCsgSystem::appendCsgReceiverClipData(
+Expected<NwbCsgReceiverRange> RendererCsgSystem::appendCsgReceiverClipData(
     in CsgFrameReceiverLookup receiverLookup,
     in CsgReceiverDrawState receiverDrawState,
     in CsgReceiverCpuBounds receiverBounds,
@@ -247,10 +249,10 @@ Expected<CsgReceiverRangeGpuData> RendererCsgSystem::appendCsgReceiverClipData(
     in u32 frameHeight,
     mut CsgFrameGpuData csgFrameData
 )const{
-    return AppendCsgReceiverClipDataImpl(this.m_csgShapeRegistry, this.m_meshSystem, receiverLookup, receiverDrawState, receiverBounds, Optional<in TransformComponent>(), frameWidth, frameHeight, Optional<in MeshViewGpuData>(), csgFrameData);
+    return AppendCsgReceiverClipDataImpl(this.m_csgShapeRegistry, this.m_meshSystem, receiverLookup, receiverDrawState, receiverBounds, Optional<in TransformComponent>(), frameWidth, frameHeight, Optional<in NwbMeshViewBuffer>(), csgFrameData);
 }
 
-Expected<CsgReceiverRangeGpuData> RendererCsgSystem::appendCsgReceiverClipData(
+Expected<NwbCsgReceiverRange> RendererCsgSystem::appendCsgReceiverClipData(
     in CsgFrameReceiverLookup receiverLookup,
     in CsgReceiverDrawState receiverDrawState,
     in CsgReceiverCpuBounds receiverBounds,
@@ -259,34 +261,34 @@ Expected<CsgReceiverRangeGpuData> RendererCsgSystem::appendCsgReceiverClipData(
     in u32 frameHeight,
     mut CsgFrameGpuData csgFrameData
 )const{
-    return AppendCsgReceiverClipDataImpl(this.m_csgShapeRegistry, this.m_meshSystem, receiverLookup, receiverDrawState, receiverBounds, Optional<in TransformComponent>(transform), frameWidth, frameHeight, Optional<in MeshViewGpuData>(), csgFrameData);
+    return AppendCsgReceiverClipDataImpl(this.m_csgShapeRegistry, this.m_meshSystem, receiverLookup, receiverDrawState, receiverBounds, Optional<in TransformComponent>(transform), frameWidth, frameHeight, Optional<in NwbMeshViewBuffer>(), csgFrameData);
 }
 
-Expected<CsgReceiverRangeGpuData> RendererCsgSystem::appendCsgReceiverClipData(
+Expected<NwbCsgReceiverRange> RendererCsgSystem::appendCsgReceiverClipData(
     in CsgFrameReceiverLookup receiverLookup,
     in CsgReceiverDrawState receiverDrawState,
     in CsgReceiverCpuBounds receiverBounds,
     in u32 frameWidth,
     in u32 frameHeight,
-    in MeshViewGpuData csgWorkRegionMeshViewState,
+    in NwbMeshViewBuffer csgWorkRegionMeshViewState,
     mut CsgFrameGpuData csgFrameData
 )const{
     return AppendCsgReceiverClipDataImpl(this.m_csgShapeRegistry, this.m_meshSystem, receiverLookup, receiverDrawState, receiverBounds, Optional<in TransformComponent>(), frameWidth, frameHeight,
-        Optional<in MeshViewGpuData>(csgWorkRegionMeshViewState), csgFrameData);
+        Optional<in NwbMeshViewBuffer>(csgWorkRegionMeshViewState), csgFrameData);
 }
 
-Expected<CsgReceiverRangeGpuData> RendererCsgSystem::appendCsgReceiverClipData(
+Expected<NwbCsgReceiverRange> RendererCsgSystem::appendCsgReceiverClipData(
     in CsgFrameReceiverLookup receiverLookup,
     in CsgReceiverDrawState receiverDrawState,
     in CsgReceiverCpuBounds receiverBounds,
     in TransformComponent transform,
     in u32 frameWidth,
     in u32 frameHeight,
-    in MeshViewGpuData csgWorkRegionMeshViewState,
+    in NwbMeshViewBuffer csgWorkRegionMeshViewState,
     mut CsgFrameGpuData csgFrameData
 )const{
     return AppendCsgReceiverClipDataImpl(this.m_csgShapeRegistry, this.m_meshSystem, receiverLookup, receiverDrawState, receiverBounds, Optional<in TransformComponent>(transform), frameWidth, frameHeight,
-        Optional<in MeshViewGpuData>(csgWorkRegionMeshViewState), csgFrameData);
+        Optional<in NwbMeshViewBuffer>(csgWorkRegionMeshViewState), csgFrameData);
 }
 
 Expected<Optional<GpuUploadBlobId>> RendererRayTracingSystem::retainPreparedCsgTraceContextUpload(mut GpuTaskGraph graph, mut u64 outHash, mut usize outByteSize, mut usize outBufferIdentity)const{
@@ -296,10 +298,10 @@ Expected<Optional<GpuUploadBlobId>> RendererRayTracingSystem::retainPreparedCsgT
     if(!this.m_shadowVisibilityTraceResourcesPreflighted || !this.m_lightSpaceShadow.m_csg.snapshot.hasCsg)
         return Optional<GpuUploadBlobId>();
     in Vector<u8> bytes = this.m_lightSpaceShadow.m_csg.bytes;
-    if(bytes.empty() || !this.m_rayTracingState.sceneBvh.m_csgTraceContextBuffer.valid() || !this.m_rayTracingState.sceneBvh.m_csgTraceContextHeapHandle.valid())
+    if(bytes.empty() || !this.m_rayTracingState.sceneBvh.m_csgTraceContext.valid())
         return MakeUnexpected(Failure());
 
-    const usize bufferIdentity = this.m_rayTracingState.sceneBvh.m_csgTraceContextBuffer.identity();
+    const usize bufferIdentity = this.m_rayTracingState.sceneBvh.m_csgTraceContext.buffer.identity();
     const usize byteSize = bytes.size();
     const u64 hash = UpdateFnv64(s_Fnv64OffsetBasis, Span<u8>(bytes));
     in RtSceneBvhState sceneBvh = this.m_rayTracingState.sceneBvh;
@@ -325,8 +327,8 @@ void RendererRayTracingSystem::confirmPreparedCsgTraceContextUpload(in u64 hash,
     if(
         bufferIdentity == 0u
         || byteSize == 0u
-        || !this.m_rayTracingState.sceneBvh.m_csgTraceContextBuffer.valid()
-        || this.m_rayTracingState.sceneBvh.m_csgTraceContextBuffer.identity() != bufferIdentity
+        || !this.m_rayTracingState.sceneBvh.m_csgTraceContext.buffer.valid()
+        || this.m_rayTracingState.sceneBvh.m_csgTraceContext.buffer.identity() != bufferIdentity
     )
         return;
     this.m_rayTracingState.sceneBvh.m_acceptedCsgTraceContextHash = hash;
@@ -405,49 +407,31 @@ b8 RendererRayTracingSystem::ensureCsgTraceContextResources(){
     mut Device device = this.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     const usize byteCount = this.m_lightSpaceShadow.m_csg.bytes.size();
-    mut BufferHandle buffer = this.m_rayTracingState.sceneBvh.m_csgTraceContextBuffer;
-    mut GpuDescriptorHandle handle = this.m_rayTracingState.sceneBvh.m_csgTraceContextHeapHandle;
-    mut GpuDescriptorHandle uavHandle = this.m_rayTracingState.sceneBvh.m_csgTraceContextUavHeapHandle;
+    mut GpuOwnedRwBuffer<GpuBuffer<u32>, GpuBuffer<u32>> context = this.m_rayTracingState.sceneBvh.m_csgTraceContext;
     u64 currentBytes = 0u;
-    if(buffer.valid())
-        currentBytes = buffer.deref().getCreationDescription().byteSize;
+    if(context.buffer.valid())
+        currentBytes = context.buffer.deref().getCreationDescription().byteSize;
     const Expected<u64> capacityResult = ResolveCsgTraceContextBufferCapacity(
         heap.isInitialized(),
         byteCount,
         device.getMaxStorageBufferRange(),
-        buffer.valid(),
+        context.buffer.valid(),
         currentBytes
     );
     if(!capacityResult.has_value())
         return false;
     const u64 capacity = capacityResult.value();
-    if(buffer.valid() && buffer.deref().getCreationDescription().byteSize >= byteCount){
-        return EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, false, heap, buffer.deref(), handle)
-            && EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, buffer.deref(), uavHandle);
-    }
+    if(context.buffer.valid() && context.buffer.deref().getCreationDescription().byteSize >= byteCount && context.valid())
+        return true;
+
     BufferDesc desc;
     desc.setByteSize(capacity).setStructStride(size_of<u32>()).setCanHaveRawViews(true).setCanHaveUAVs(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_CsgContextDebug)).enableAutomaticStateTracking(ResourceStates::Common);
-    auto replacementResult = this.m_graphics.createBuffer(desc);
-    if(!replacementResult.has_value())
+    const Expected<GpuOwnedRwBuffer<GpuBuffer<u32>, GpuBuffer<u32>>> created = CreateOwnedGpuRwBuffer<u32>(device, desc);
+    if(!created.has_value())
         return false;
-    BufferHandle replacement = replacementResult.value();
-    const auto replacementHandle = RegisterHeapBuffer(heap, replacement.deref(), GpuDescriptorClass::StorageBuffer, false);
-    if(!replacementHandle.has_value())
-        return false;
-    GpuDescriptorRetirementGuard retireReplacement(heap, replacementHandle.value());
-    const auto replacementUavHandle = RegisterHeapBuffer(heap, replacement.deref(), GpuDescriptorClass::StorageBuffer, true);
-    if(!replacementUavHandle.has_value())
-        return false;
-    GpuDescriptorRetirementGuard retireReplacementUav(heap, replacementUavHandle.value());
-
-    RetireDescriptor(heap, handle);
-    RetireDescriptor(heap, uavHandle);
-    buffer = replacement;
-    handle = replacementHandle.value();
-    uavHandle = replacementUavHandle.value();
+    context.release(heap);
+    context = created.value();
     this.m_rayTracingState.sceneBvh.m_acceptedCsgTraceContextValid = false;
-    retireReplacementUav.release();
-    retireReplacement.release();
     return true;
 }
 

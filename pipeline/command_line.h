@@ -55,6 +55,7 @@ inline constexpr AStringView s_PipelineSlangIncludeDirOption = "--slang-include-
 inline constexpr AStringView s_PipelineSlangDefineOption = "--slang-define";
 inline constexpr AStringView s_PipelineEmitSlangExternsOption = "--emit-slang-externs";
 inline constexpr AStringView s_PipelineEmitShaderListOption = "--emit-shader-list";
+inline constexpr AStringView s_PipelineNoEmitSlangOption = "--no-emit-slang";
 inline constexpr AStringView s_PipelineCliHelpRequestName = "CallForHelp";
 
 struct PipelineOptions{
@@ -75,6 +76,7 @@ struct PipelineOptions{
     Core::Assets::AssetString emitCppExternsPath;
     Core::Assets::AssetString emitSlangExternsPath;
     Core::Assets::AssetString emitShaderListPath;
+    b8 noEmitSlang = false;
 
 
 public:
@@ -139,6 +141,7 @@ private:
     AInteropString m_emitCppExternsPath;
     AInteropString m_emitSlangExternsPath;
     AInteropString m_emitShaderListPath;
+    b8 m_noEmitSlang = false;
     CLI::App m_app;
 };
 

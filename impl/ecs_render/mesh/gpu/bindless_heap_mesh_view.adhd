@@ -2,32 +2,18 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 #include "view_buffer.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[vk_binding(s_BindlessUniformBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<ConstantBuffer<NwbMeshViewBuffer, Std140DataLayout>> g_NwbHeapMeshViewBuffers;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-ConstantBuffer<NwbMeshViewBuffer, Std140DataLayout> NwbHeapMeshViewBuffer(in u32 slot){
-    if(s_ShaderMeshViewFrustumPlaneCount == 0u)
-        return g_NwbHeapMeshViewBuffers[0u];
-    return g_NwbHeapMeshViewBuffers[slot];
+NwbMeshViewBuffer NwbHeapMeshViewBuffer(in u32 slot){
+    return GpuConstant<NwbMeshViewBuffer>(slot).loadUniform();
 }
 
 MatrixSingle NwbMeshWorldToClip(in u32 viewHeapSlot){
     return MatrixSingle(NwbHeapMeshViewBuffer(viewHeapSlot).worldToClip);
-}
-
-MatrixSingle NwbMeshClipToWorld(in u32 viewHeapSlot){
-    return MatrixSingle(NwbHeapMeshViewBuffer(viewHeapSlot).clipToWorld);
 }
 
 VectorSingle NwbMeshCameraPosition(in u32 viewHeapSlot){

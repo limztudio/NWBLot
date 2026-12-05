@@ -49,29 +49,59 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
                 return nullptr;
             }
         }
-#define NWB_ADHD_EXPORT_CLASS_FLAG_ATTRIBUTE(attrName, declField) \
-        if(!matchedAttr && !isExtern && attr.name == attrName && attr.arguments.empty()){ \
-            decl->declField = true; \
-            if(attr.name == "arena"){ seenExplicitArena = true; explicitArenaSpan = { attr.line, attr.column }; } \
-            if(attr.name == "reflect"){ seenExplicitReflect = true; explicitReflectSpan = { attr.line, attr.column }; } \
-            matchedAttr = true; \
+        struct ClassFlagAttrDesc{
+            MStringView attrName;
+            b8 ClassDecl::* field;
+            b8 isExplicitArena;
+            b8 isExplicitReflect;
+        };
+        static constexpr Array<ClassFlagAttrDesc, 4> s_ClassFlagAttrs = {{
+            { .attrName = "serialize",  .field = &ClassDecl::isSerialize,  .isExplicitArena = false, .isExplicitReflect = false },
+            { .attrName = "extensible", .field = &ClassDecl::isExtensible, .isExplicitArena = false, .isExplicitReflect = false },
+            { .attrName = "reflect",    .field = &ClassDecl::isReflect,    .isExplicitArena = false, .isExplicitReflect = true  },
+            { .attrName = "arena",      .field = &ClassDecl::isArenaOwner, .isExplicitArena = true,  .isExplicitReflect = false },
+        }};
+        if(!matchedAttr && !isExtern && attr.arguments.empty()){
+            for(const ClassFlagAttrDesc& entry : s_ClassFlagAttrs){
+                if(attr.name == entry.attrName){
+                    decl->*(entry.field) = true;
+                    if(entry.isExplicitArena){ seenExplicitArena = true; explicitArenaSpan = { attr.line, attr.column }; }
+                    if(entry.isExplicitReflect){ seenExplicitReflect = true; explicitReflectSpan = { attr.line, attr.column }; }
+                    matchedAttr = true;
+                    break;
+                }
+            }
         }
-#define NWB_ADHD_EXPORT_CLASS_STRING_ATTRIBUTE(attrName, declField, impliesArena, impliesReflect, argErrorMessage) \
-        if(!matchedAttr && attr.name == attrName){ \
-            if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral){ \
-                m_cursor.error(attr.line, attr.column, argErrorMessage); \
-                return nullptr; \
-            } \
-            decl->declField = attr.arguments[0].text; \
-            if constexpr(impliesArena) \
-                decl->isArenaOwner = true; \
-            if constexpr(impliesReflect) \
-                decl->isReflect = true; \
-            matchedAttr = true; \
+        struct ClassStringAttrDesc{
+            MStringView attrName;
+            MStringView ClassDecl::* field;
+            b8 impliesArena;
+            b8 impliesReflect;
+            MStringView argErrorMessage;
+        };
+        static constexpr Array<ClassStringAttrDesc, 4> s_ClassStringAttrs = {{
+            { .attrName = "asset",     .field = &ClassDecl::assetTypeName,     .impliesArena = true, .impliesReflect = true,  .argErrorMessage = "'[asset(\"...\")]' requires a single string literal argument"     },
+            { .attrName = "system",    .field = &ClassDecl::systemTypeName,    .impliesArena = true, .impliesReflect = false, .argErrorMessage = "'[system(\"...\")]' requires a single string literal argument"    },
+            { .attrName = "subsystem", .field = &ClassDecl::subsystemTypeName, .impliesArena = true, .impliesReflect = false, .argErrorMessage = "'[subsystem(\"...\")]' requires a single string literal argument" },
+            { .attrName = "component", .field = &ClassDecl::componentTypeName, .impliesArena = true, .impliesReflect = true,  .argErrorMessage = "'[component(\"...\")]' requires a single string literal argument" },
+        }};
+        if(!matchedAttr){
+            for(const ClassStringAttrDesc& entry : s_ClassStringAttrs){
+                if(attr.name == entry.attrName){
+                    if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral){
+                        m_cursor.error(attr.line, attr.column, entry.argErrorMessage);
+                        return nullptr;
+                    }
+                    decl->*(entry.field) = attr.arguments[0].text;
+                    if(entry.impliesArena)
+                        decl->isArenaOwner = true;
+                    if(entry.impliesReflect)
+                        decl->isReflect = true;
+                    matchedAttr = true;
+                    break;
+                }
+            }
         }
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_CLASS_STRING_ATTRIBUTE
-#undef NWB_ADHD_EXPORT_CLASS_FLAG_ATTRIBUTE
         if(!matchedAttr && attr.name == KeywordSemantics::s_Friend){
             if(isExtern || !decl->friendClasses.empty() || attr.arguments.empty()){
                 m_cursor.error(attr.line, attr.column, "'[friend(...)]' requires one list of peer class names on an authored class");
@@ -176,16 +206,20 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
 }
 
 void DeclParser::parseClassMethodQualifiers(MethodDecl& method){
-    while(m_cursor.check(TokenType::Identifier) && KeywordSemantics::IsMethodQualifierKeyword(m_cursor.current().text)){
-#define NWB_ADHD_EXPORT_METHOD_QUALIFIER(adhdKeyword, declField, duplicateErrorMessage) \
-        if(m_cursor.matchIdentifier(adhdKeyword)){ \
-            if(method.declField) \
-                m_cursor.error(duplicateErrorMessage); \
-            method.declField = true; \
-            continue; \
+    while(m_cursor.check(TokenType::Identifier)){
+        b8 matched = false;
+        for(const MethodQualifierInfo& entry : KeywordSemantics::MethodQualifiers()){
+            if(!m_cursor.matchIdentifier(entry.keyword))
+                continue;
+            b8& flag = (entry.kind == MethodQualifierKind::Const) ? method.isConst : method.isOverride;
+            if(flag)
+                m_cursor.error(entry.duplicateErrorMessage);
+            flag = true;
+            matched = true;
+            break;
         }
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_METHOD_QUALIFIER
+        if(!matched)
+            break;
     }
 }
 
@@ -290,7 +324,7 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
     if(!AttributeParser::ParseOptionalList(m_cursor, attributes))
         return false;
 
-    const SourceSpan span{m_cursor.current().line, m_cursor.current().column};
+    const SourceSpan span{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
 
     AccessSpecifier::Enum access = AccessSpecifier::None;
     if(m_cursor.check(TokenType::Identifier)){
@@ -482,15 +516,26 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
 
     for(const ParsedAttribute& attr : attributes){
         b8 matchedAttr = false;
-#define NWB_ADHD_EXPORT_FIELD_ATTRIBUTE(attrName, declField, impliesClassReflect) \
-        if(attr.name == attrName && attr.arguments.empty()){ \
-            field->declField = true; \
-            if constexpr(impliesClassReflect) \
-                classDecl.isReflect = true; \
-            matchedAttr = true; \
+        struct FieldAttrDesc{
+            MStringView attrName;
+            b8 FieldDecl::* field;
+            b8 impliesClassReflect;
+        };
+        static constexpr Array<FieldAttrDesc, 2> s_FieldAttrs = {{
+            { .attrName = "transient", .field = &FieldDecl::isTransient, .impliesClassReflect = false },
+            { .attrName = "reflect",   .field = &FieldDecl::isReflect,   .impliesClassReflect = true  },
+        }};
+        if(attr.arguments.empty()){
+            for(const FieldAttrDesc& entry : s_FieldAttrs){
+                if(attr.name == entry.attrName){
+                    field->*(entry.field) = true;
+                    if(entry.impliesClassReflect)
+                        classDecl.isReflect = true;
+                    matchedAttr = true;
+                    break;
+                }
+            }
         }
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_FIELD_ATTRIBUTE
         if(!matchedAttr){
             const char* ioErr = nullptr;
             if(TryParseShaderIoAttribute(attr, !isMemberStatic, field->shaderSemantic, field->vkLocationText, field->hasVkLocation, field->shaderInterpolationMask, field->isRowMajor, ioErr)){

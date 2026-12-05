@@ -986,26 +986,23 @@ void VerifyGraphicsAndSceneComponentCodecs_RoundtripAndRejectMalformed(){
     }
 
     {
-        CsgReceiverComponentAsset rSrc(Name("project/c/csg_r"));
-        rSrc.component.receiverGroup = Name("grp_a");
-        rSrc.component.affectTransparentPass = false;
+        StaticCsgMeshComponentAsset stSrc(Name("project/c/csg_st"));
+        stSrc.component.receiverGroup = Name("grp_a");
+        stSrc.component.affectTransparentPass = false;
         Vector<u8> payload;
-        ASSERT_TRUE(rSrc.serializeComponentPayload(payload));
-        CsgReceiverComponentAsset rDst(Name("project/c/csg_r"));
-        ASSERT_TRUE(rDst.loadComponentPayload(payload));
-        EXPECT_EQ(rDst.component.receiverGroup, Name("grp_a"));
-        EXPECT_FALSE(rDst.component.affectTransparentPass);
+        ASSERT_TRUE(stSrc.serializeComponentPayload(payload));
 
         StaticCsgMeshComponentAsset stDst(Name("project/c/csg_st"));
         ASSERT_TRUE(stDst.loadComponentPayload(payload));
         EXPECT_EQ(stDst.component.receiverGroup, Name("grp_a"));
+        EXPECT_FALSE(stDst.component.affectTransparentPass);
 
         SkinnedCsgMeshComponentAsset skDst(Name("project/c/csg_sk"));
         ASSERT_TRUE(skDst.loadComponentPayload(payload));
         EXPECT_EQ(skDst.component.receiverGroup, Name("grp_a"));
 
         payload[67u] = 2u;
-        EXPECT_FALSE(rDst.loadComponentPayload(payload));
+        EXPECT_FALSE(stDst.loadComponentPayload(payload));
     }
 
     {
@@ -1059,6 +1056,30 @@ NWB_ADHD_GTEST(SceneSubsystemAssets, ActiveCameraAssetAndInstantiatedNamedEntiti
 NWB_ADHD_GTEST(SceneSubsystemAssets, UnloadDestroyRollbackAndDuplicateEntityName, VerifySceneSubsystemAssets_UnloadDestroyRollbackAndDuplicateEntityName)
 
 NWB_ADHD_GTEST(SceneHierarchy, CycleScalePropagationDecomposeAndScopedNames, VerifySceneHierarchy_CycleScalePropagationDecomposeAndScopedNames)
+
+void VerifySceneHierarchy_DeepChainPropagation(){
+    EcsTestWorld tw;
+    tw.world.addSystem<SceneHierarchySystem>();
+
+    Vector<Entity> chain;
+    const u32 chainLength = 40u;
+    for(u32 i = 0u; i < chainLength; ++i){
+        Entity node = tw.world.createEntity();
+        mut TransformComponent worldXf = node.addComponent<TransformComponent>();
+        worldXf.position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        if(i > 0u){
+            mut LocalTransformComponent localXf = node.addComponent<LocalTransformComponent>();
+            localXf.position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+            node.addComponent<SceneParentComponent>().parent = chain[i - 1u].id();
+        }
+        chain.push_back(node);
+    }
+
+    ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
+    EXPECT_NEAR(chain[chainLength - 1u].getComponent<TransformComponent>().position.x, cast<f32>(chainLength), 0.001f);
+}
+
+NWB_ADHD_GTEST(SceneHierarchy, DeepChainPropagation, VerifySceneHierarchy_DeepChainPropagation)
 
 NWB_ADHD_GTEST(SceneComponentCodecs, GraphicsAndSceneComponentCodecsRoundtripAndRejectMalformed, VerifyGraphicsAndSceneComponentCodecs_RoundtripAndRejectMalformed)
 

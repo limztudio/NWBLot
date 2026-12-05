@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/shadow/gpu/light_space_constants.adhd>
 #include <impl/ecs_render/shadow/light_space_plan.adhd>
 #include <impl/ecs_render/shadow/light_space_csg.adhd>
@@ -29,7 +30,7 @@ static_assert(offset_of<LightSpaceShadowPush>(receiverCsgSampleStateSlot) == 104
 static_assert(offset_of<LightSpaceShadowPush>(fallbackListSlot) == 108u);
 static_assert(offset_of<LightSpaceShadowPush>(fallbackArgsSlot) == 112u);
 
-const usize s_LightSpaceFramebufferCount = s_SceneShadowSlotCount * s_PointLightViewCount;
+const usize s_LightSpaceFramebufferCount = s_ShaderSceneShadowSlotCount * s_PointLightViewCount;
 
 class LightSpaceShadowSnapshot{
     public LightSpacePlan plan;
@@ -44,16 +45,16 @@ class LightSpaceShadowSnapshot{
     public BufferHandle receiverView;
     public BufferHandle receiverCsgSampleState;
     public TextureHandle depth;
-    public GpuDescriptorHandle countsDescriptor;
-    public GpuDescriptorHandle eventsDescriptor;
-    public GpuDescriptorHandle viewsDescriptor;
-    public GpuDescriptorHandle drawArgumentsDescriptor;
-    public GpuDescriptorHandle csgContextDescriptor;
-    public GpuDescriptorHandle csgOpaqueDepthDescriptor;
-    public Array<GpuDescriptorHandle, 2u> fallbackListDescriptors;
-    public Array<GpuDescriptorHandle, 2u> fallbackArgsDescriptors;
+    public GpuBuffer<u32> countsDescriptor;
+    public GpuBuffer<u32> eventsDescriptor;
+    public GpuBuffer<u32> viewsDescriptor;
+    public GpuBuffer<u32> drawArgumentsDescriptor;
+    public GpuBuffer<u32> csgContextDescriptor;
+    public GpuBuffer<u32> csgOpaqueDepthDescriptor;
+    public Array<GpuBuffer<u32>, 2u> fallbackListDescriptors;
+    public Array<GpuBuffer<u32>, 2u> fallbackArgsDescriptors;
     public u64 fallbackPixelCapacity = 0u;
-    public GpuDescriptorHandle depthDescriptor;
+    public GpuTexture2DArray<f32x4> depthDescriptor;
     public GpuDescriptorHandle csgTlasDescriptor;
     public Array<FramebufferHandle, s_LightSpaceFramebufferCount> opaqueFramebuffers;
     public Array<FramebufferHandle, s_LightSpaceFramebufferCount> transparentFramebuffers;
@@ -93,6 +94,9 @@ type FrozenLightSpaceShadowHandle = Shared<FrozenLightSpaceShadowSnapshot>;
 
 class LightSpaceShadowState : NoCopy{
     public SharedPool m_frozenPool = SharedPool();
+    public GpuDescriptorTracker m_storageDescriptors;
+    public GpuDescriptorTracker m_csgDescriptors;
+    public GpuDescriptorTracker m_fallbackDescriptors;
     public LightSpaceShadowSnapshot m_snapshot;
     public Vector<FrozenLightSpaceShadowHandle> m_frozenSnapshots;
     public FrozenLightSpaceShadowHandle m_frozenSnapshot;
@@ -107,8 +111,8 @@ class LightSpaceShadowState : NoCopy{
     public Vector<TextureHandle> m_sceneTextures;
     public Vector<TextureHandle> m_captureTextures;
     public Array<ShaderHandle, s_LightSpaceShaderCount> m_shaders;
-    public Array<SceneLightGpuData, s_SceneMaxLights> m_preflightedLights;
-    public Array<f32, s_SceneMaxLights> m_preflightedCausticImportance;
+    public Array<NwbSceneLight, s_ShaderMaxSceneLights> m_preflightedLights;
+    public Array<f32, s_ShaderMaxSceneLights> m_preflightedCausticImportance;
     public LightSpacePlan m_preflightedPlan;
     public u32 m_preflightedLightCount = 0u;
     public u32 m_preflightedDrawCount = 0u;

@@ -98,6 +98,12 @@ b8 SerializeVehicleAsset(in VehicleAsset asset, mut Vector<u8> outBinary){
     return PhysicsRigBinaryCodec().serializeVehicleUnchecked(asset.vehicleData(), outBinary);
 }
 
+registration AssetCodecSerialize(FractureAssetCodec, FractureAsset, SerializeFractureAsset);
+registration AssetCodecSerialize(SoftBodyAssetCodec, SoftBodyAsset, SerializeSoftBodyAsset);
+registration AssetCodecSerialize(RagdollAssetCodec, RagdollAsset, SerializeRagdollAsset);
+registration AssetCodecSerialize(ArticulationAssetCodec, ArticulationAsset, SerializeArticulationAsset);
+registration AssetCodecSerialize(VehicleAssetCodec, VehicleAsset, SerializeVehicleAsset);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

@@ -119,7 +119,6 @@ private:
     [[nodiscard]] b8 isTaskLocalIdentifierExpr(const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
     void markSimdResultWrapperAdaptation(const TypeRef* targetTypeRef, Expr& argExpr)const noexcept;
     void markFormatArgWrap(const ClassDecl* ownerClass, const MethodDecl* method, Expr& arg, Span<const ScopedVarInfo> scope, b8 requireDiagnosticWrapFlag)const noexcept;
-    void maybeAdaptInitToTChar(const ClassDecl* ownerClass, const MethodDecl& method, Span<const ScopedVarInfo> scope, MStringView baseTypeName, Expr* initExpr, Span<Expr* const> ctorArgs)const noexcept;
     void deduceGlobalConstantAutoType(Stmt& gc, MethodDecl& dummyCtx, Span<const ScopedVarInfo> emptyScope)const noexcept;
     [[nodiscard]] b8 checkBuiltinVectorOrMatrixCtorCall(
         const ClassDecl* ownerClass,

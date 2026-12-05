@@ -40,6 +40,75 @@ void SplitNamespacePath(const MStringView namespacePath, MVector<MStringView>& o
     }
 }
 
+void AppendEscapedLineDirectivePath(MString& out, const AStringView path){
+    for(const MChar ch : path){
+        if(ch == '\\')
+            out.push_back('/');
+        else if(ch == '"')
+            out.append("\\\"");
+        else if(ch != '\r' && ch != '\n')
+            out.push_back(ch);
+    }
+}
+
+MString DeriveGeneratedOutputName(const MStringView virtualFilePath, const MStringView suffix, MetaArena& arena){
+    const MStringView base = ExtractAdhdFileStem(virtualFilePath);
+    MString out(arena);
+    if(base.empty())
+        out.append(ContractSemantics::s_FallbackModuleStem.data(), ContractSemantics::s_FallbackModuleStem.size());
+    else
+        out.append(base.data(), base.size());
+    out.append(suffix.data(), suffix.size());
+    return out;
+}
+
+void LineDirectiveTracker::advancePhysicalLineCounter(const MString& out)const noexcept{
+    const MChar* const data = out.data();
+    const usize size = out.size();
+    for(usize i = m_countedOffset; i < size; ++i){
+        if(data[i] == '\n')
+            ++m_physicalLine;
+    }
+    m_countedOffset = size;
+}
+
+void LineDirectiveTracker::emitLine(MString& out, const SourceSpan span)const{
+    if(!m_unit || span.line == 0u)
+        return;
+    const AStringView filePath = m_unit->sourceFileForIndex(span.fileIndex);
+    if(filePath.empty())
+        return;
+    if(!m_inGeneratedCode && m_lastFileIndex == span.fileIndex && m_lastLine == span.line)
+        return;
+    out.append("#line ");
+    AppendUnsignedDecimal(out, span.line);
+    if(m_inGeneratedCode || m_lastFileIndex != span.fileIndex){
+        out.append(" \"");
+        AppendEscapedLineDirectivePath(out, filePath);
+        out.push_back('"');
+    }
+    out.append("\r\n");
+    m_lastFileIndex = span.fileIndex;
+    m_lastLine = span.line;
+    m_inGeneratedCode = false;
+    m_hasEmittedUserLine = true;
+}
+
+void LineDirectiveTracker::resetToGenerated(MString& out)const{
+    if(m_inGeneratedCode || !m_hasEmittedUserLine || m_generatedFilename.empty())
+        return;
+    advancePhysicalLineCounter(out);
+    out.append("#line ");
+    AppendUnsignedDecimal(out, m_physicalLine + 1u);
+    out.append(" \"");
+    AppendEscapedLineDirectivePath(out, m_generatedFilename);
+    out.append("\"\r\n");
+    m_lastFileIndex = Limit<u32>::s_Max;
+    m_lastLine = 0u;
+    m_inGeneratedCode = true;
+    advancePhysicalLineCounter(out);
+}
+
 void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena, PartitionedUnitDecls& out){
     const auto typeRefUsesAnyName = [&](const auto& self, const TypeRef& type, const HashMap<MStringView, u8, MetaArena, MStringViewHash>& names, const u32 depth)noexcept -> b8{
         if(depth > 16u)

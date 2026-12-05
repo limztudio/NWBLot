@@ -54,14 +54,8 @@ extern class ICookedAssetWriter{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_header("<core/assets/cook_entry_registry.h>"), cpp_name("::NWB::Core::Assets::CookEntryRegistryDetail::RegisterParsedVirtualPath")]
-extern b8 RegisterParsedVirtualPath(in StringView a0, in Name a1, mut auto a2);
-
 [cpp_header("<core/assets/cook_entry_registry.h>"), cpp_name("::NWB::Core::Assets::RegisterAutoCollectedCookEntryTypes")]
 extern b8 RegisterAutoCollectedCookEntryTypes(mut CookEntryRegistry registry, mut auto scratch);
-
-[cpp_header("<core/assets/cook_entry_registry.h>"), cpp_name("::NWB::Core::Assets::CookEntryRegistryDetail::RegisterCookedVirtualPath")]
-extern b8 RegisterCookedVirtualPath(in StringView a0, in Name a1, mut auto a2);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

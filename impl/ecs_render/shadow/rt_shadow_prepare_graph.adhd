@@ -454,7 +454,7 @@ b8 ShadowPrepareGraphCoordinator::declareDeferredShadowPrepareTask(
             context.rayTracing.preparedShadowInstanceEntityIds(),
             uploads.shadowInstances,
             context.rayTracing.shadowInstanceUavHeapHandle(),
-            cast<u32>(size_of<InstanceGpuData>() / size_of<f32x4>()),
+            cast<u32>(size_of<NwbMeshInstanceData>() / size_of<f32x4>()),
             GpuTaskGraphInstanceTransformPatchLayout::InstanceTrs,
             0u,
             patchRequests,
@@ -751,8 +751,8 @@ b8 ShadowSoftwareBvhBuildChain::declare(
     for(in PreparedMeshSwBvhGraphResources resources : pureSoftwareMeshSwBvhGraphResources){
         in PreparedMeshSwBvhBuild build = resources.build;
         if(!build.performRefit){
-            if(!AppendShadowSoftwareBvhClear(this.m_graph, clearScheduling, firstTask, buildDependency, DeriveShadowPrepareSwBvhKeysClearIdentity(build.meshName), "Shadow Prepare SW-BVH Sort-Key Clear", resources.sortKeys, BvhNodeIndex::Invalid)
-                || !AppendShadowSoftwareBvhClear(this.m_graph, clearScheduling, firstTask, buildDependency, DeriveShadowPrepareSwBvhParentClearIdentity(build.meshName), "Shadow Prepare SW-BVH Parent Clear", resources.parent, BvhNodeIndex::Invalid)
+            if(!AppendShadowSoftwareBvhClear(this.m_graph, clearScheduling, firstTask, buildDependency, DeriveShadowPrepareSwBvhKeysClearIdentity(build.meshName), "Shadow Prepare SW-BVH Sort-Key Clear", resources.sortKeys, s_BvhInvalid)
+                || !AppendShadowSoftwareBvhClear(this.m_graph, clearScheduling, firstTask, buildDependency, DeriveShadowPrepareSwBvhParentClearIdentity(build.meshName), "Shadow Prepare SW-BVH Parent Clear", resources.parent, s_BvhInvalid)
             ){
                 warning("RendererSystem: could not declare pure software BVH sentinel clears");
                 return false;

@@ -3,14 +3,13 @@
 
 
 #include <impl/ecs_render/caustic/push_constants.adhd>
-#include <impl/ecs_render/caustic/pipeline_types.adhd>
+#include <impl/ecs_render/shared/statistics_types.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_CausticResolvePassCount = 5u;
-const TextureSubresourceSet s_CausticAccumulatorSubresources = TextureSubresourceSet(0u, 1u, 0u, s_CausticAccumulatorChannelCount);
+const TextureSubresourceSet s_CausticAccumulatorSubresources = TextureSubresourceSet(0u, 1u, 0u, s_ShaderCausticAccumulatorChannelCount);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -46,14 +45,7 @@ class CausticResolveActivitySnapshot{
 }
 
 class CausticResolveState{
-    public BindingLayoutHandle m_bindingLayout;
     public CausticResolveActivitySnapshot m_activity;
-    public CausticResolveStageState m_prepare;
-    public CausticResolveStageState m_wavelet;
-    public CausticResolveStageState m_waveletStepOne;
-    public CausticResolveStageState m_waveletStepTwo;
-    public CausticResolveStageState m_waveletDirect;
-    public CausticResolveStageState m_upsample;
     public b8 m_failed = false;
 
     public CausticResolveState(){}

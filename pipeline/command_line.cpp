@@ -82,6 +82,7 @@ PipelineCommandLine::PipelineCommandLine()
     m_app.add_option(s_PipelineSlangDefineOption.data(), m_slangDefines, "Slang preprocessor macro definitions for imported headers");
     m_app.add_option(s_PipelineEmitSlangExternsOption.data(), m_emitSlangExternsPath, "Output file path for generated Slang extern ADHD declarations");
     m_app.add_option(s_PipelineEmitShaderListOption.data(), m_emitShaderListPath, "Output file path for discovered newline-separated ADHD shader source paths");
+    m_app.add_flag(s_PipelineNoEmitSlangOption.data(), m_noEmitSlang, "Skip writing .adhd.slangi outputs when compiling C++ targets");
 }
 
 Expected<PipelineOptions> PipelineCommandLine::parse(const int argc, char** argv, Core::Assets::AssetArena& arena, Core::Alloc::ScratchArena& scratchArena){
@@ -112,6 +113,7 @@ Expected<PipelineOptions> PipelineCommandLine::parse(const int argc, char** argv
         || !__hidden_pipeline_command_line::AssignText(m_emitShaderListPath, options.emitShaderListPath)
     )
         return MakeUnexpected(Failure{});
+    options.noEmitSlang = m_noEmitSlang;
     if(options.outputPath.empty() && options.emitShaderListPath.empty()){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Pipeline: provide --output or --emit-shader-list"));
         return MakeUnexpected(Failure{});

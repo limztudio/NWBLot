@@ -3,25 +3,7 @@
 
 
 #include <impl/ecs_render/optics/types.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-const u32 s_OpticalBoundsSignBit = 0x80000000u;
-const u32 s_OpticalBoundsMagnitudeMask = 0x7fffffffu;
-const u32 s_OpticalBoundsFractionMask = 0x007fffffu;
-const u32 s_OpticalBoundsHiddenBit = 0x00800000u;
-const u32 s_OpticalBoundsMantissaBits = 23u;
-const i32 s_OpticalBoundsExponentBias = 127;
-const u32 s_OpticalBoundsOneBits = 0x3f800000u;
-const i32 s_OpticalBoundsMinInputExponent = -100;
-const i32 s_OpticalBoundsMaxInputExponent = 124;
-const i32 s_OpticalBoundsMaxMagnitudeExponent = 125;
-const i32 s_OpticalBoundsZeroExponent = -256;
-const i32 s_OpticalBoundsFixedBits = 24;
-const i32 s_OpticalBoundsRelativeMarginShift = 19;
-const i32 s_OpticalBoundsMinMarginExponent = -120;
+#include <impl/ecs_render/raytrace/gpu/optical_bounds_common.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -36,82 +18,6 @@ class OpticalWorldBounds{
 static_assert(align_of<Expected<OpticalWorldBounds>>() >= align_of<OpticalWorldBounds>());
 
 class OpticalBoundsEvaluator{
-    private b8 admitted(in u32 bits)const{
-        u32 magnitude = bits & s_OpticalBoundsMagnitudeMask;
-        if(magnitude == 0u)
-            return true;
-        i32 exponent = cast<i32>(magnitude >> s_OpticalBoundsMantissaBits) - s_OpticalBoundsExponentBias;
-        return exponent >= s_OpticalBoundsMinInputExponent && exponent <= s_OpticalBoundsMaxInputExponent;
-    }
-
-    private u32 ordered(in u32 bits)const{
-        if((bits & s_OpticalBoundsMagnitudeMask) == 0u)
-            return s_OpticalBoundsSignBit;
-        if((bits & s_OpticalBoundsSignBit) != 0u)
-            return ~bits;
-        return bits ^ s_OpticalBoundsSignBit;
-    }
-
-    private i32 ceilingExponent(in u32 magnitude)const{
-        i32 exponent = cast<i32>(magnitude >> s_OpticalBoundsMantissaBits) - s_OpticalBoundsExponentBias;
-        if((magnitude & s_OpticalBoundsFractionMask) != 0u)
-            ++exponent;
-        return exponent;
-    }
-
-    private Expected<i32> magnitudeExponent(in VectorSingle row, in VectorSingle localMagnitude)const{
-        i32 largest = s_OpticalBoundsZeroExponent;
-        u32 count = 0u;
-        for(u32 lane = 0u; lane < 4u; ++lane){
-            u32 coefficient = bit_cast<u32>(row[lane]);
-            if(!this.admitted(coefficient))
-                return MakeUnexpected(Failure());
-            coefficient &= s_OpticalBoundsMagnitudeMask;
-            u32 coordinate = s_OpticalBoundsOneBits;
-            if(lane < 3u)
-                coordinate = bit_cast<u32>(localMagnitude[lane]);
-            if(coefficient != 0u && coordinate != 0u){
-                largest = Max(largest, this.ceilingExponent(coefficient) + this.ceilingExponent(coordinate));
-                ++count;
-            }
-        }
-        if(count == 0u)
-            return s_OpticalBoundsZeroExponent;
-        if(count > 2u)
-            largest += 2;
-        else if(count > 1u)
-            ++largest;
-        if(largest > s_OpticalBoundsMaxMagnitudeExponent)
-            return MakeUnexpected(Failure());
-        return largest;
-    }
-
-    private u32 fixedBits(in i32 value, in i32 exponent)const{
-        if(value == 0)
-            return 0u;
-        u32 sign = 0u;
-        u32 magnitude = cast<u32>(value);
-        if(value < 0){
-            sign = s_OpticalBoundsSignBit;
-            magnitude = cast<u32>(-value);
-        }
-        u32 scan = magnitude;
-        i32 highest = 0;
-        while(scan > 1u){
-            scan >>= 1u;
-            ++highest;
-        }
-        i32 resultExponent = exponent - s_OpticalBoundsFixedBits + highest;
-        if(resultExponent < -126)
-            return 0u;
-        u32 significand = magnitude;
-        if(highest > 23)
-            significand >>= cast<u32>(highest - 23);
-        else
-            significand <<= cast<u32>(23 - highest);
-        return sign | (cast<u32>(resultExponent + s_OpticalBoundsExponentBias) << s_OpticalBoundsMantissaBits) | (significand & s_OpticalBoundsFractionMask);
-    }
-
     private u32 endpoint(in VectorSingle row, in VectorSingle localMin, in VectorSingle localMax, in i32 exponent, in b8 upper)const{
         Array<u32, 4> coefficients = Array<u32, 4>();
         Array<u32, 4> coordinates = Array<u32, 4>();
@@ -119,18 +25,18 @@ class OpticalBoundsEvaluator{
         Array<u32, 4> coordinateMantissas = Array<u32, 4>();
         for(u32 lane = 0u; lane < 4u; ++lane){
             coefficients[lane] = bit_cast<u32>(row[lane]);
-            coordinates[lane] = s_OpticalBoundsOneBits;
+            coordinates[lane] = s_ShaderOpticalBoundsOneBits;
             if(lane < 3u){
                 coordinates[lane] = bit_cast<u32>(localMin[lane]);
-                if(upper != ((coefficients[lane] & s_OpticalBoundsSignBit) != 0u))
+                if(upper != ((coefficients[lane] & s_ShaderOpticalBoundsSignBit) != 0u))
                     coordinates[lane] = bit_cast<u32>(localMax[lane]);
             }
             coefficientMantissas[lane] = 0u;
             coordinateMantissas[lane] = 0u;
-            if((coefficients[lane] & s_OpticalBoundsMagnitudeMask) != 0u)
-                coefficientMantissas[lane] = (coefficients[lane] & s_OpticalBoundsFractionMask) | s_OpticalBoundsHiddenBit;
-            if((coordinates[lane] & s_OpticalBoundsMagnitudeMask) != 0u)
-                coordinateMantissas[lane] = (coordinates[lane] & s_OpticalBoundsFractionMask) | s_OpticalBoundsHiddenBit;
+            if((coefficients[lane] & s_ShaderOpticalBoundsMagnitudeMask) != 0u)
+                coefficientMantissas[lane] = (coefficients[lane] & s_ShaderOpticalBoundsFractionMask) | s_ShaderOpticalBoundsHiddenBit;
+            if((coordinates[lane] & s_ShaderOpticalBoundsMagnitudeMask) != 0u)
+                coordinateMantissas[lane] = (coordinates[lane] & s_ShaderOpticalBoundsFractionMask) | s_ShaderOpticalBoundsHiddenBit;
         }
         VectorSingle a = VectorSetInt(coefficientMantissas[0u], coefficientMantissas[1u], coefficientMantissas[2u], coefficientMantissas[3u]);
         VectorSingle b = VectorSetInt(coordinateMantissas[0u], coordinateMantissas[1u], coordinateMantissas[2u], coordinateMantissas[3u]);
@@ -140,62 +46,44 @@ class OpticalBoundsEvaluator{
             u64 product = VectorDoubleGetIntByIndex(products, lane);
             if(product == 0u)
                 continue;
-            i32 aExponent = cast<i32>((coefficients[lane] & s_OpticalBoundsMagnitudeMask) >> s_OpticalBoundsMantissaBits);
-            i32 bExponent = cast<i32>((coordinates[lane] & s_OpticalBoundsMagnitudeMask) >> s_OpticalBoundsMantissaBits);
-            i32 shift = exponent + 2 * (s_OpticalBoundsExponentBias + cast<i32>(s_OpticalBoundsMantissaBits)) - s_OpticalBoundsFixedBits - aExponent - bExponent;
+            i32 aExponent = cast<i32>((coefficients[lane] & s_ShaderOpticalBoundsMagnitudeMask) >> s_ShaderOpticalBoundsMantissaBits);
+            i32 bExponent = cast<i32>((coordinates[lane] & s_ShaderOpticalBoundsMagnitudeMask) >> s_ShaderOpticalBoundsMantissaBits);
+            i32 shift = exponent + 2 * (s_ShaderOpticalBoundsExponentBias + cast<i32>(s_ShaderOpticalBoundsMantissaBits)) - s_ShaderOpticalBoundsFixedBits - aExponent - bExponent;
             if(shift < 64){
                 i32 scaled = cast<i32>(product >> cast<u32>(shift));
-                if(((coefficients[lane] ^ coordinates[lane]) & s_OpticalBoundsSignBit) != 0u)
+                if(((coefficients[lane] ^ coordinates[lane]) & s_ShaderOpticalBoundsSignBit) != 0u)
                     total -= scaled;
                 else
                     total += scaled;
             }
         }
-        return this.fixedBits(total, exponent);
-    }
-
-    private u32 expanded(in u32 bits, in i32 exponent, in b8 upper)const{
-        i32 marginExponent = Max(exponent - s_OpticalBoundsRelativeMarginShift, s_OpticalBoundsMinMarginExponent);
-        u32 twiceMargin = cast<u32>(marginExponent + 1 + s_OpticalBoundsExponentBias) << s_OpticalBoundsMantissaBits;
-        u32 magnitude = bits & s_OpticalBoundsMagnitudeMask;
-        if(magnitude < twiceMargin){
-            u32 result = cast<u32>(marginExponent + 2 + s_OpticalBoundsExponentBias) << s_OpticalBoundsMantissaBits;
-            if(!upper)
-                result |= s_OpticalBoundsSignBit;
-            return result;
-        }
-        i32 valueExponent = cast<i32>(magnitude >> s_OpticalBoundsMantissaBits) - s_OpticalBoundsExponentBias;
-        u32 step = 1u << cast<u32>(Max(0, marginExponent - valueExponent + 24));
-        if(upper != ((bits & s_OpticalBoundsSignBit) != 0u))
-            magnitude += step;
-        else
-            magnitude -= step;
-        return (bits & s_OpticalBoundsSignBit) | magnitude;
+        return NwbOpticalBoundsFixedBits(total, exponent);
     }
 
     public Expected<OpticalWorldBounds> computeWorldBounds(in MatrixSingle objectToWorld, in VectorSingle localMin, in VectorSingle localMax)const{
-        Array<u32, 4> magnitude = Array<u32, 4>();
-        magnitude[3u] = s_OpticalBoundsOneBits;
+        Array<u32, 3> magnitude = Array<u32, 3>();
         for(u32 lane = 0u; lane < 3u; ++lane){
             u32 low = bit_cast<u32>(localMin[lane]);
             u32 high = bit_cast<u32>(localMax[lane]);
-            if(!this.admitted(low) || !this.admitted(high) || this.ordered(low) > this.ordered(high))
+            if(!NwbOpticalBoundsAdmitted(low) || !NwbOpticalBoundsAdmitted(high) || NwbOpticalBoundsOrderedBits(low) > NwbOpticalBoundsOrderedBits(high))
                 return MakeUnexpected(Failure());
-            magnitude[lane] = Max(low & s_OpticalBoundsMagnitudeMask, high & s_OpticalBoundsMagnitudeMask);
+            magnitude[lane] = Max(low & s_ShaderOpticalBoundsMagnitudeMask, high & s_ShaderOpticalBoundsMagnitudeMask);
         }
-        VectorSingle localMagnitude = VectorSetInt(magnitude[0u], magnitude[1u], magnitude[2u], magnitude[3u]);
+        const u32x3u localMagnitude(magnitude[0u], magnitude[1u], magnitude[2u]);
         Array<i32, 3> exponents = Array<i32, 3>();
         for(u32 row = 0u; row < 3u; ++row){
-            Expected<i32> exponent = this.magnitudeExponent(objectToWorld[row], localMagnitude);
-            if(!exponent.has_value())
+            const VectorSingle rowVec = objectToWorld[row];
+            const u32x4u rowBits(bit_cast<u32>(rowVec.x), bit_cast<u32>(rowVec.y), bit_cast<u32>(rowVec.z), bit_cast<u32>(rowVec.w));
+            i32 exponent = s_ShaderOpticalBoundsZeroExponent;
+            if(!NwbOpticalBoundsMagnitudeExponent(rowBits, localMagnitude, exponent))
                 return MakeUnexpected(Failure());
-            exponents[row] = exponent.value();
+            exponents[row] = exponent;
         }
         Array<u32, 3> minimum = Array<u32, 3>();
         Array<u32, 3> maximum = Array<u32, 3>();
         for(u32 row = 0u; row < 3u; ++row){
-            minimum[row] = this.expanded(this.endpoint(objectToWorld[row], localMin, localMax, exponents[row], false), exponents[row], false);
-            maximum[row] = this.expanded(this.endpoint(objectToWorld[row], localMin, localMax, exponents[row], true), exponents[row], true);
+            minimum[row] = NwbOpticalBoundsExpandedBits(this.endpoint(objectToWorld[row], localMin, localMax, exponents[row], false), exponents[row], false);
+            maximum[row] = NwbOpticalBoundsExpandedBits(this.endpoint(objectToWorld[row], localMin, localMax, exponents[row], true), exponents[row], true);
         }
         OpticalWorldBounds bounds;
         bounds.minimum = f32x4(VectorSetInt(minimum[0u], minimum[1u], minimum[2u], 0u));

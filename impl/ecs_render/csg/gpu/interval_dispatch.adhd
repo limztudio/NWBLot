@@ -3,40 +3,35 @@
 
 
 #include "constants.adhd"
+#include "context_types.adhd"
 #include "bindless_resources.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class NwbCsgIntervalDispatchPushConstants{
-    public u32x4 frame = u32x4(0u);
-    public u32x4 workRegion = u32x4(0u);
-    public u32x4 resourceSlots = u32x4(0u);
-}
-
 [push_constant]
-ConstantBuffer<NwbCsgIntervalDispatchPushConstants> g_NwbCsgIntervalDispatchPushConstants;
+ConstantBuffer<CsgIntervalDispatchPushConstants> g_NwbCsgIntervalDispatchPushConstants;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 u32 NwbCsgIntervalDispatchContextHeapSlot(){
-    return g_NwbCsgIntervalDispatchPushConstants.resourceSlots[s_ShaderCsgIntervalDispatchPushResourceSlotContext];
+    return g_NwbCsgIntervalDispatchPushConstants.csgContextHeapSlot;
 }
 
 u32x2u NwbCsgIntervalDispatchWorkOffset(){
     return u32x2u(
-        g_NwbCsgIntervalDispatchPushConstants.workRegion[s_ShaderCsgIntervalDispatchPushWorkOffsetX],
-        g_NwbCsgIntervalDispatchPushConstants.workRegion[s_ShaderCsgIntervalDispatchPushWorkOffsetY]
+        g_NwbCsgIntervalDispatchPushConstants.workOffsetX,
+        g_NwbCsgIntervalDispatchPushConstants.workOffsetY
     );
 }
 
 u32x2u NwbCsgIntervalDispatchWorkExtent(){
     return u32x2u(
-        g_NwbCsgIntervalDispatchPushConstants.workRegion[s_ShaderCsgIntervalDispatchPushWorkExtentX],
-        g_NwbCsgIntervalDispatchPushConstants.workRegion[s_ShaderCsgIntervalDispatchPushWorkExtentY]
+        g_NwbCsgIntervalDispatchPushConstants.workExtentX,
+        g_NwbCsgIntervalDispatchPushConstants.workExtentY
     );
 }
 

@@ -23,19 +23,19 @@ class NwbCsgIntervalPeelEntry{
 
 
 u32 NwbCsgIntervalPeelFrameWidth(){
-    return g_NwbCsgIntervalDispatchPushConstants.frame[s_ShaderCsgIntervalDispatchPushFrameWidth];
+    return g_NwbCsgIntervalDispatchPushConstants.frameWidth;
 }
 
 u32 NwbCsgIntervalPeelFrameHeight(){
-    return g_NwbCsgIntervalDispatchPushConstants.frame[s_ShaderCsgIntervalDispatchPushFrameHeight];
+    return g_NwbCsgIntervalDispatchPushConstants.frameHeight;
 }
 
 u32 NwbCsgIntervalPeelReceiverCount(){
-    return g_NwbCsgIntervalDispatchPushConstants.frame[s_ShaderCsgIntervalDispatchPushReceiverCount];
+    return g_NwbCsgIntervalDispatchPushConstants.receiverCount;
 }
 
 u32 NwbCsgIntervalPeelLayerCount(){
-    return Min(g_NwbCsgIntervalDispatchPushConstants.frame[s_ShaderCsgIntervalDispatchPushLayerCount], s_ShaderCsgPeelLayerCount);
+    return Min(g_NwbCsgIntervalDispatchPushConstants.layerCount, s_ShaderCsgPeelLayerCount);
 }
 
 f32 NwbCsgSafeHomogeneousW(in f32 w){
@@ -52,7 +52,7 @@ f32 NwbCsgWorldToDepth(in MatrixSingle worldToClip, in VectorSingle worldPositio
 }
 
 void NwbCsgBuildPixelRay(in u32 viewSlot, in u32x2u pixel, mut VectorSingle outRayBegin, mut VectorSingle outRayEnd){
-    const ConstantBuffer<NwbMeshViewBuffer, Std140DataLayout> viewBuffer = NwbHeapMeshViewBuffer(viewSlot);
+    const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(viewSlot);
     const u32x2u extent = u32x2u(NwbCsgIntervalPeelFrameWidth(), NwbCsgIntervalPeelFrameHeight());
     const VectorSingle direction = NwbMeshViewRayDirection(viewSlot, NwbMeshViewPixelNdc(pixel, extent));
     const VectorSingle cameraPos = VectorSingle(viewBuffer.cameraPosition);
@@ -137,7 +137,7 @@ b8 NwbCsgBuildIntervalPeelEntry(
 }
 
 void NwbCsgCollectCutterIntervalsOnRay(
-    in StructuredBuffer<NwbCsgCutter, Std430DataLayout> cutters,
+    in GpuBuffer<NwbCsgCutter> cutters,
     in MatrixSingle worldToClip,
     in VectorSingle cameraPosition,
     in VectorSingle rayBegin,
@@ -186,10 +186,10 @@ void NwbCsgInsertIntervalPeelEntry(mut Array<NwbCsgIntervalPeelEntry, s_ShaderCs
 }
 
 void NwbCsgWriteIntervalPeelEntries(in u32 csgContextHeapSlot, in u32x2u pixel, in Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> entries){
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbCsgBindlessResources(csgContextHeapSlot);
-    RWTexture2DArray<f32x4> backCapNormalTex = NwbHeapStorageImage2DArrayFloat4(resources.csgPeelSlots.x);
-    RWTexture2DArray<f32x4> intervalDepthTex = NwbHeapStorageImage2DArrayFloat4(resources.csgPeelSlots.y);
-    RWTexture2DArray<u32> intervalIdTex = NwbHeapStorageImage2DArrayUint(resources.csgPeelSlots.z);
+    DeferredBindlessResourceSlots resources = NwbCsgBindlessResources(csgContextHeapSlot);
+    GpuRWTexture2DArray<f32x4> backCapNormalTex = resources.csgCapBackNormal;
+    GpuRWTexture2DArray<f32x4> intervalDepthTex = resources.csgIntervalDepth;
+    GpuRWTexture2DArray<u32> intervalIdTex = resources.csgIntervalId;
 
     const u32 layerCount = NwbCsgIntervalPeelLayerCount();
     [unroll] for(u32 layerIndex = 0u; layerIndex < s_ShaderCsgPeelLayerCount; ++layerIndex){
@@ -226,9 +226,9 @@ class CsgIntervalPeelPipeline{
         if(pixel.x >= frameWidth || pixel.y >= frameHeight)
             return;
 
-        const u32 viewSlot = g_NwbCsgIntervalDispatchPushConstants.resourceSlots[s_ShaderCsgIntervalDispatchPushResourceSlotView];
+        const u32 viewSlot = g_NwbCsgIntervalDispatchPushConstants.meshViewHeapSlot;
         const u32 csgContextHeapSlot = NwbCsgIntervalDispatchContextHeapSlot();
-        const ConstantBuffer<NwbMeshViewBuffer, Std140DataLayout> viewBuffer = NwbHeapMeshViewBuffer(viewSlot);
+        const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(viewSlot);
         const MatrixSingle worldToClip = MatrixSingle(viewBuffer.worldToClip);
         const VectorSingle cameraPosition = VectorSingle(viewBuffer.cameraPosition);
 
@@ -241,8 +241,8 @@ class CsgIntervalPeelPipeline{
         [unroll] for(u32 layerIndex = 0u; layerIndex < s_ShaderCsgPeelLayerCount; ++layerIndex)
             entries[layerIndex] = NwbCsgInvalidIntervalPeelEntry();
 
-        const StructuredBuffer<NwbCsgReceiverRange, Std430DataLayout> receiverRanges = NwbCsgReceiverRanges(csgContextHeapSlot);
-        const StructuredBuffer<NwbCsgCutter, Std430DataLayout> cutters = NwbCsgCutters(csgContextHeapSlot);
+        const GpuBuffer<NwbCsgReceiverRange> receiverRanges = NwbCsgReceiverRanges(csgContextHeapSlot);
+        const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
         const u32 receiverCount = NwbCsgIntervalPeelReceiverCount();
         [loop] for(u32 receiverIndex = 0u; receiverIndex < receiverCount; ++receiverIndex){
             const NwbCsgReceiverRange receiverRange = receiverRanges[receiverIndex];

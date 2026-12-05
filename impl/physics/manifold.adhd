@@ -1209,10 +1209,6 @@ Manifold FlipManifoldNormalAndAnchors(in Manifold source){
     return flipped;
 }
 
-b8 IsPointOnMeshTriangleEdgeLocal(in VectorSingle p, in VectorSingle a, in VectorSingle b){
-    return NwbPhysicsIsPointOnEdge(p, a, b);
-}
-
 b8 SmoothMeshContactNormal(
     in VectorSingle v0,
     in VectorSingle v1,

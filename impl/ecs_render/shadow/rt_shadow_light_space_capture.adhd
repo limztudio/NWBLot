@@ -232,6 +232,20 @@ b8 LightSpaceShadowRecorder::shade(in LightSpaceShadowSnapshot snapshot, mut Com
     return true;
 }
 
+void AppendLightSpaceKernelResource<const usize N>(
+    mut GpuResourceBindings<N> bindings,
+    mut usize count,
+    in u32 slot,
+    in GpuResourceKind kind,
+    in GpuResourceAccess access
+){
+    assert(count < N);
+    bindings[count].slot = slot;
+    bindings[count].kind = kind;
+    bindings[count].access = access;
+    ++count;
+}
+
 GpuTimingScopeDefinition LightSpaceShadowMapTimingScope(in b8 transparent){
     if(transparent)
         return s_TimingScopeLightSpaceShadowMapTransparent;
@@ -257,6 +271,7 @@ b8 LightSpaceShadowRecorder::resolve(
 )const{
     const b8 csg = (snapshot.push.csgFlags & s_CsgShadowFlagEnabled) != 0u;
     const b8 hardwareCsg = (snapshot.push.csgFlags & s_CsgShadowFlagHwCompose) != 0u;
+    const b8 currentReceiverCaps = csg && (snapshot.push.csgFlags & s_CsgShadowFlagCurrentReceiverCaps) != 0u;
     ComputePipelineHandle pipeline = snapshot.opaqueResolve;
     ComputePipelineHandle fallback = snapshot.opaqueFallback;
     if(csg && transparent){
@@ -288,9 +303,10 @@ b8 LightSpaceShadowRecorder::resolve(
         return false;
     LightSpaceShadowPush push = snapshot.push;
     PopulateLightSpaceResolvePush(frameIndex, sampleCount, outputSlot, push);
+    commandList.setEnableUavBarriersForTexture(outputTexture, true);
     if(!hardwareCsg){
-        push.fallbackListSlot = snapshot.fallbackListDescriptors[slotIndex].slot();
-        push.fallbackArgsSlot = snapshot.fallbackArgsDescriptors[slotIndex].slot();
+        push.fallbackListSlot = snapshot.fallbackListDescriptors[slotIndex].slot;
+        push.fallbackArgsSlot = snapshot.fallbackArgsDescriptors[slotIndex].slot;
         Array<u32, 4u> emptyArgs;
         emptyArgs[0u] = 0u;
         emptyArgs[1u] = 1u;
@@ -300,10 +316,34 @@ b8 LightSpaceShadowRecorder::resolve(
             error("RendererSystem: failed to reset light-space shadow fallback arguments");
             return false;
         }
-        commandList.setBufferState(snapshot.fallbackLists[slotIndex].deref(), ResourceStates::UnorderedAccess, true);
-        commandList.setBufferState(snapshot.fallbackArgs[slotIndex].deref(), ResourceStates::UnorderedAccess);
-        commandList.commitBarriers();
     }
+    GpuResourceBindings<13u> resolveBindings;
+    usize resolveCount = 0u;
+    AppendLightSpaceKernelResource(resolveBindings, resolveCount, push.viewSlot, GpuResourceKind::RawBuffer, GpuResourceAccess::Read);
+    AppendLightSpaceKernelResource(resolveBindings, resolveCount, push.countsSlot, GpuResourceKind::RawBuffer, GpuResourceAccess::Read);
+    AppendLightSpaceKernelResource(resolveBindings, resolveCount, push.eventsSlot, GpuResourceKind::RawBuffer, GpuResourceAccess::Read);
+    AppendLightSpaceKernelResource(resolveBindings, resolveCount, push.depthSlot, GpuResourceKind::Texture2DArray, GpuResourceAccess::Read);
+    AppendLightSpaceKernelResource(resolveBindings, resolveCount, push.deferredResourcesSlot.slot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
+    AppendLightSpaceKernelResource(resolveBindings, resolveCount, push.materialContextSlot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
+    GpuResourceAccess outputAccess = GpuResourceAccess::Write;
+    if(hardwareCsg)
+        outputAccess = GpuResourceAccess::ReadWrite;
+    AppendLightSpaceKernelResource(resolveBindings, resolveCount, push.outputSlot, GpuResourceKind::RWTexture2DArray, outputAccess);
+    if(csg){
+        AppendLightSpaceKernelResource(resolveBindings, resolveCount, push.csgContextSlot, GpuResourceKind::RWRawBuffer, GpuResourceAccess::ReadWrite);
+        AppendLightSpaceKernelResource(resolveBindings, resolveCount, push.csgOpaqueDepthSlot, GpuResourceKind::RawBuffer, GpuResourceAccess::Read);
+        if(currentReceiverCaps){
+            AppendLightSpaceKernelResource(resolveBindings, resolveCount, push.receiverViewSlot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
+            AppendLightSpaceKernelResource(resolveBindings, resolveCount, push.receiverCsgSampleStateSlot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
+        }
+    }
+    if(hardwareCsg)
+        AppendLightSpaceKernelResource(resolveBindings, resolveCount, snapshot.csgTlasDescriptor.slot(), GpuResourceKind::AccelStruct, GpuResourceAccess::Read);
+    else{
+        AppendLightSpaceKernelResource(resolveBindings, resolveCount, push.fallbackListSlot, GpuResourceKind::RWRawBuffer, GpuResourceAccess::Write);
+        AppendLightSpaceKernelResource(resolveBindings, resolveCount, push.fallbackArgsSlot, GpuResourceKind::RWRawBuffer, GpuResourceAccess::ReadWrite);
+    }
+    commandList.transitionBindlessResources(heap, resolveBindings);
     ComputeState computeState;
     computeState.setPipeline(pipeline.deref());
     commandList.setComputeState(computeState);
@@ -323,10 +363,21 @@ b8 LightSpaceShadowRecorder::resolve(
     }
     if(hardwareCsg)
         return true;
-    commandList.setTextureState(outputTexture, TextureSubresourceSet(), ResourceStates::UnorderedAccess, true);
-    commandList.setBufferState(snapshot.fallbackLists[slotIndex].deref(), ResourceStates::ShaderResource);
-    commandList.setBufferState(snapshot.fallbackArgs[slotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
-    commandList.commitBarriers();
+    GpuResourceBindings<8u> fallbackBindings;
+    usize fallbackCount = 0u;
+    AppendLightSpaceKernelResource(fallbackBindings, fallbackCount, push.outputSlot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::ReadWrite);
+    AppendLightSpaceKernelResource(fallbackBindings, fallbackCount, push.fallbackListSlot, GpuResourceKind::RawBuffer, GpuResourceAccess::Read);
+    AppendLightSpaceKernelResource(fallbackBindings, fallbackCount, push.fallbackArgsSlot, GpuResourceKind::RawBuffer, GpuResourceAccess::Read);
+    AppendLightSpaceKernelResource(fallbackBindings, fallbackCount, push.deferredResourcesSlot.slot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
+    AppendLightSpaceKernelResource(fallbackBindings, fallbackCount, push.materialContextSlot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
+    if(csg){
+        AppendLightSpaceKernelResource(fallbackBindings, fallbackCount, push.csgContextSlot, GpuResourceKind::RWRawBuffer, GpuResourceAccess::ReadWrite);
+        if(currentReceiverCaps){
+            AppendLightSpaceKernelResource(fallbackBindings, fallbackCount, push.receiverViewSlot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
+            AppendLightSpaceKernelResource(fallbackBindings, fallbackCount, push.receiverCsgSampleStateSlot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
+        }
+    }
+    commandList.transitionBindlessResources(heap, fallbackBindings);
     ComputeState fallbackState;
     fallbackState.setPipeline(fallback.deref());
     fallbackState.setIndirectParams(snapshot.fallbackArgs[slotIndex].deref());

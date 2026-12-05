@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/assets_mesh/meshlet_triangle_indices.adhd>
 #include <impl/assets_mesh/meshlet_vertex_attributes.adhd>
 #include <impl/ecs_mesh/skinning/runtime_instance.adhd>
@@ -129,8 +130,8 @@ class MeshSkinningFrameResourceImports : NoCopy{
         if(hasActiveSkin){
             meshletAttributeRefDeltaResourceResult = this.importBuffer(instance.meshletAttributeRefDeltaBuffer, s_MeshletAttributeDeltasLabel);
             attributeSkinResourceResult = this.importBuffer(instance.attributeSkinBuffer, s_AttributeSkinsLabel);
-            skinResourceResult = this.importBuffer(resources.skinBuffer, s_SkinningInfluencesLabel);
-            jointPaletteResourceResult = this.importBuffer(resources.jointPaletteBuffer, s_SkinningJointPaletteLabel);
+            skinResourceResult = this.importBuffer(resources.skinBuffer.buffer, s_SkinningInfluencesLabel);
+            jointPaletteResourceResult = this.importBuffer(resources.jointPaletteBuffer.buffer, s_SkinningJointPaletteLabel);
         }
         if(plan.repacksNormals){
             this.importBufferIfNeeded(skinnedNormalResourceResult, instance.skinnedNormalBuffer, s_SkinnedNormalsLabel);
@@ -141,15 +142,6 @@ class MeshSkinningFrameResourceImports : NoCopy{
             attributeResourceResult = this.importBuffer(instance.attributeBuffer, s_RayTraceAttributesLabel);
         }
 
-        const Expected<GpuGraphPipelineId> boundsPipelineResult = this.importComputePipeline(this.m_system.m_boundsComputePipeline, s_GraphBoundsPipelineName, s_BoundsPipelineLabel);
-        const Expected<GpuGraphPipelineId> localBoundsPipelineResult = this.importComputePipeline(this.m_system.m_localBoundsComputePipeline, s_GraphLocalBoundsPipelineName, s_LocalBoundsPipelineLabel);
-        Expected<GpuGraphPipelineId> skinningPipelineResult = MakeUnexpected(Failure());
-        if(hasActiveSkin)
-            skinningPipelineResult = this.importComputePipeline(this.m_system.m_skinningComputePipeline, s_GraphSkinningPipelineName, s_SkinningPipelineLabel);
-        Expected<GpuGraphPipelineId> repackPipelineResult = MakeUnexpected(Failure());
-        if(plan.repacksNormals)
-            repackPipelineResult = this.importComputePipeline(this.m_system.m_repackComputePipeline, s_GraphRepackPipelineName, s_RepackPipelineLabel);
-
         if(!ValidateMeshSkinningGraphResourceImports(
             bindlessResourceSlotsResourceResult.has_value(),
             skinnedPositionResourceResult.has_value(),
@@ -158,10 +150,8 @@ class MeshSkinningFrameResourceImports : NoCopy{
             meshletLocalVertexRefResourceResult.has_value(),
             meshletPrimitiveIndexResourceResult.has_value(),
             meshletBoundsResourceResult.has_value(),
-            boundsPipelineResult.has_value(),
             meshletLocalBoundsResourceResult.has_value(),
             localBoundsResourceResult.has_value(),
-            localBoundsPipelineResult.has_value(),
             hasActiveSkin,
             copiesRestStreams,
             plan.repacksNormals,
@@ -174,9 +164,7 @@ class MeshSkinningFrameResourceImports : NoCopy{
             attributeSkinResourceResult.has_value(),
             skinResourceResult.has_value(),
             jointPaletteResourceResult.has_value(),
-            skinningPipelineResult.has_value(),
-            attributeResourceResult.has_value(),
-            repackPipelineResult.has_value()
+            attributeResourceResult.has_value()
         )){
             error("MeshSkinningSystem: runtime mesh '{}' has no graph-importable dispatch resource", instance.handle.value);
             return false;
@@ -201,10 +189,6 @@ class MeshSkinningFrameResourceImports : NoCopy{
         this.assignResource(skinResourceResult, plan.skinResource);
         this.assignResource(jointPaletteResourceResult, plan.jointPaletteResource);
         this.assignResource(attributeResourceResult, plan.attributeResource);
-        this.assignPipeline(boundsPipelineResult, plan.boundsPipeline);
-        this.assignPipeline(localBoundsPipelineResult, plan.localBoundsPipeline);
-        this.assignPipeline(skinningPipelineResult, plan.skinningPipeline);
-        this.assignPipeline(repackPipelineResult, plan.repackPipeline);
         return true;
     }
 
@@ -216,11 +200,6 @@ class MeshSkinningFrameResourceImports : NoCopy{
     private void assignResource(in Expected<GpuGraphResourceId> result, mut GpuGraphResourceId outResource){
         if(result.has_value())
             outResource = result.value();
-    }
-
-    private void assignPipeline(in Expected<GpuGraphPipelineId> result, mut GpuGraphPipelineId outPipeline){
-        if(result.has_value())
-            outPipeline = result.value();
     }
 
     private Expected<GpuGraphResourceId> importBuffer(in BufferHandle buffer, in StringView label){
@@ -238,12 +217,6 @@ class MeshSkinningFrameResourceImports : NoCopy{
             .setQueueSharing(description.queueSharing)
         ;
         return this.m_graph.importBuffer(buffer, desc);
-    }
-
-    private Expected<GpuGraphPipelineId> importComputePipeline(in ComputePipelineHandle pipeline, in Name identity, in StringView label){
-        GpuGraphPipelineDesc desc = GpuGraphPipelineDesc();
-        desc.setIdentity(identity).setMarkerLabel(label).setType(GpuGraphPipelineType::Compute);
-        return this.m_graph.importComputePipeline(pipeline, desc);
     }
 }
 
@@ -316,9 +289,9 @@ void CollectSkinningInstanceStateBuffers(in MeshSkinningRuntimeInstance instance
 void CollectSkinningResourceStateBuffers(in MeshSkinningRuntimeInstance instance, in MeshSkinningRuntimeResources resources, mut Vector<BufferHandle> buffers, mut HashSet<BufferHandle> index){
     if(!instance.valid() || resources.editRevision != instance.editRevision)
         return;
-    RetainSkinningBuffer(resources.skinBuffer, buffers, index);
-    RetainSkinningBuffer(resources.jointPaletteBuffer, buffers, index);
-    RetainSkinningBuffer(resources.bindlessResourceSlotsBuffer, buffers, index);
+    RetainSkinningBuffer(resources.skinBuffer.buffer, buffers, index);
+    RetainSkinningBuffer(resources.jointPaletteBuffer.buffer, buffers, index);
+    RetainSkinningBuffer(resources.bindlessResourceSlotsBuffer.buffer, buffers, index);
 }
 
 b8 ValidateFinalizedSkinningPlanStates(

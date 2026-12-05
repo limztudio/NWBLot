@@ -158,59 +158,6 @@ Expected<Path> ResolveVirtualAssetPath(const Span<const ResolvedAssetRoot> asset
     return MakeUnexpected(Failure{});
 }
 
-Expected<::Path<Alloc::ScratchArena>> FindPairedSourcePath(const ::Path<Alloc::ScratchArena>& nwbFilePath, Alloc::ScratchArena& scratchArena){
-    const ::Path<Alloc::ScratchArena> parentDirectory(scratchArena, nwbFilePath.parentPathView());
-    if(parentDirectory.empty()){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Meta '{}': failed to resolve paired source because the metadata directory is empty"), PathToString<tchar>(nwbFilePath));
-        return MakeUnexpected(Failure{});
-    }
-
-    auto nwbStem = PathToString(scratchArena, nwbFilePath.stemView());
-    CanonicalizeTextInPlace(nwbStem);
-    if(nwbStem.empty()){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Meta '{}': failed to resolve paired source because the metadata filename stem is empty"), PathToString<tchar>(nwbFilePath));
-        return MakeUnexpected(Failure{});
-    }
-
-    const ::Path<Alloc::ScratchArena>* matchedSourcePath = nullptr;
-    usize matchCount = 0;
-    const auto entries = DirectoryIterator<Alloc::ScratchArena>::Create(parentDirectory);
-    if(!entries){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Meta '{}': failed to scan metadata directory '{}': {}"), PathToString<tchar>(nwbFilePath), PathToString<tchar>(parentDirectory), ConvertString(entries.error().message()));
-        return MakeUnexpected(Failure{});
-    }
-    for(const auto& dirEntry : *entries){
-        const auto isRegularFile = dirEntry.isRegularFile();
-        if(!isRegularFile){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Meta '{}': failed to inspect '{}' while resolving paired source: {}"), PathToString<tchar>(nwbFilePath), PathToString<tchar>(dirEntry.path()), ConvertString(isRegularFile.error().message()));
-            return MakeUnexpected(Failure{});
-        }
-        if(!*isRegularFile)
-            continue;
-
-        const ::Path<Alloc::ScratchArena>& candidatePath = dirEntry.path();
-        static_assert(s_NwbExtension == ".nwb");
-        if(EqualsAsciiIgnoreCase(candidatePath.extensionView(), FOUNDATION_TEXT(".nwb")))
-            continue;
-        if(!AssetPathsDetail::CanonicalNativeTextEquals(candidatePath.stemView(), AStringView(nwbStem), scratchArena))
-            continue;
-
-        matchedSourcePath = &candidatePath;
-        ++matchCount;
-        if(matchCount > 1){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Meta '{}': paired source is ambiguous; multiple source files share stem '{}'"), PathToString<tchar>(nwbFilePath), ConvertString(nwbStem));
-            return MakeUnexpected(Failure{});
-        }
-    }
-
-    if(matchCount == 0){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Meta '{}': failed to find a paired source file with stem '{}'"), PathToString<tchar>(nwbFilePath), ConvertString(nwbStem));
-        return MakeUnexpected(Failure{});
-    }
-
-    return MakeNotNull(matchedSourcePath)->lexicallyNormal();
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

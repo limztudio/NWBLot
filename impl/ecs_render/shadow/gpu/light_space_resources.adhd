@@ -15,7 +15,7 @@ ConstantBuffer<LightSpaceShadowPush> g_NwbLightSpacePush;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbLightSpaceView NwbLightSpaceLoadView(in u32 index){
+LightSpaceViewGpu NwbLightSpaceLoadView(in u32 index){
     return NwbLightSpaceLoadView(g_NwbLightSpacePush.viewSlot, index);
 }
 

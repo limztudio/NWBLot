@@ -39,10 +39,6 @@ Object MeshletPipeline::getNativeHandle(ObjectType objectType)noexcept{
 
 Expected<MeshletPipelineHandle> Device::createMeshletPipeline(const MeshletPipelineDesc& desc, FramebufferInfo const& fbinfo){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("meshlet pipeline");
-    if(!m_context.extensions.khrDynamicRendering){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Dynamic rendering extension is required to create meshlet pipelines."));
-        return MakeUnexpected(Failure{});
-    }
     if(!m_context.extensions.extMeshShader || m_context.meshShaderFeatures.meshShader != VK_TRUE || !m_context.deviceDispatch.vkCmdDrawMeshTasksEXT){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Mesh shader feature and entry point are required for meshlet pipelines."));
         return MakeUnexpected(Failure{});

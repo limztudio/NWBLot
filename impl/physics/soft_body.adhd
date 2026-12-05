@@ -1308,30 +1308,13 @@ void SolveSoftBodyVolumeConstraint(
         return;
     }
 
-    const VectorSingle g1 = Cross(x2 - x0, x3 - x0) * (1.0f / 6.0f);
-    const VectorSingle g2 = Cross(x3 - x0, x1 - x0) * (1.0f / 6.0f);
-    const VectorSingle g3 = Cross(x1 - x0, x2 - x0) * (1.0f / 6.0f);
-    const VectorSingle g0 = -(g1 + g2 + g3);
-
-    const f32 denomGrad =
-        w0 * Vector3LengthSq(VectorSingle(g0, 0.0f)).x
-        + w1 * Vector3LengthSq(VectorSingle(g1, 0.0f)).x
-        + w2 * Vector3LengthSq(VectorSingle(g2, 0.0f)).x
-        + w3 * Vector3LengthSq(VectorSingle(g3, 0.0f)).x
-    ;
-    if(denomGrad <= 1.0e-12f)
+    if(!NwbPhysicsSolveSoftVolumeValues(vc.restVolume, vc.compliance, invDt2, w0, w1, w2, w3, x0, x1, x2, x3, vc.lambda))
         return;
 
-    const f32 vol = Vector3Dot(x1 - x0, g1).x;
-    const f32 cVal = vol - vc.restVolume;
-    const f32 alphaTilde = vc.compliance * invDt2;
-    const f32 dLambda = (-cVal - alphaTilde * vc.lambda) / (denomGrad + alphaTilde);
-    vc.lambda += dLambda;
-
-    if(w0 > 0.0f) particles[vc.p0].position = f32x4(x0 + g0 * (dLambda * w0), 0.0f);
-    if(w1 > 0.0f) particles[vc.p1].position = f32x4(x1 + g1 * (dLambda * w1), 0.0f);
-    if(w2 > 0.0f) particles[vc.p2].position = f32x4(x2 + g2 * (dLambda * w2), 0.0f);
-    if(w3 > 0.0f) particles[vc.p3].position = f32x4(x3 + g3 * (dLambda * w3), 0.0f);
+    if(w0 > 0.0f) particles[vc.p0].position = f32x4(x0, 0.0f);
+    if(w1 > 0.0f) particles[vc.p1].position = f32x4(x1, 0.0f);
+    if(w2 > 0.0f) particles[vc.p2].position = f32x4(x2, 0.0f);
+    if(w3 > 0.0f) particles[vc.p3].position = f32x4(x3, 0.0f);
 }
 
 void SolveSoftBodyAnisotropicClothConstraint(
@@ -1489,21 +1472,12 @@ void SolveSoftBodyDistancePairItem(
     const f32 wSum = w0 + w1;
     if(wSum <= 1.0e-12f)
         return;
-    const VectorSingle x0 = VectorSingle(particles[p0].position);
-    const VectorSingle x1 = VectorSingle(particles[p1].position);
-    const VectorSingle diff = x0 - x1;
-    const f32 distSq = Vector3LengthSq(VectorSingle(diff, 0.0f)).x;
-    if(distSq <= 1.0e-16f)
+    VectorSingle x0 = VectorSingle(particles[p0].position);
+    VectorSingle x1 = VectorSingle(particles[p1].position);
+    if(!NwbPhysicsSolveSoftDistanceValues(restLength, compliance, invDt2, w0, w1, x0, x1, ioLambda))
         return;
-    const f32 invDist = Rsqrt(VectorSingle(distSq)).x;
-    const f32 dist = distSq * invDist;
-    const VectorSingle n = diff * invDist;
-    const f32 cVal = dist - restLength;
-    const f32 alphaTilde = compliance * invDt2;
-    const f32 dLambda = (-cVal - alphaTilde * ioLambda) / (wSum + alphaTilde);
-    ioLambda += dLambda;
-    if(w0 > 0.0f) particles[p0].position = f32x4(x0 + n * (dLambda * w0), 0.0f);
-    if(w1 > 0.0f) particles[p1].position = f32x4(x1 - n * (dLambda * w1), 0.0f);
+    if(w0 > 0.0f) particles[p0].position = f32x4(x0, 0.0f);
+    if(w1 > 0.0f) particles[p1].position = f32x4(x1, 0.0f);
 }
 
 void SolveSoftBodyDihedralBendingItem(
@@ -1525,65 +1499,17 @@ void SolveSoftBodyDihedralBendingItem(
     if(w0 + w1 + w2 + w3 <= 1.0e-12f)
         return;
 
-    const VectorSingle x0 = VectorSingle(particles[dbc.p0].position);
-    const VectorSingle x1 = VectorSingle(particles[dbc.p1].position);
-    const VectorSingle x2 = VectorSingle(particles[dbc.p2].position);
-    const VectorSingle x3 = VectorSingle(particles[dbc.p3].position);
-    const VectorSingle e = x1 - x0;
-    const VectorSingle n1Raw = Cross(e, x2 - x0);
-    const VectorSingle n2Raw = Cross(x3 - x0, e);
-    const VectorSingle lenSqVec(
-        Vector3LengthSq(VectorSingle(e, 0.0f)).x,
-        Vector3LengthSq(VectorSingle(n1Raw, 0.0f)).x,
-        Vector3LengthSq(VectorSingle(n2Raw, 0.0f)).x,
-        1.0f
-    );
-    const f32 eLenSq = lenSqVec.x;
-    if(eLenSq <= 1.0e-12f || lenSqVec.y <= 1.0e-12f || lenSqVec.z <= 1.0e-12f)
+    VectorSingle x0 = VectorSingle(particles[dbc.p0].position);
+    VectorSingle x1 = VectorSingle(particles[dbc.p1].position);
+    VectorSingle x2 = VectorSingle(particles[dbc.p2].position);
+    VectorSingle x3 = VectorSingle(particles[dbc.p3].position);
+    if(!NwbPhysicsSolveSoftDihedralBendingValues(dbc.restAngle, dbc.compliance, invDt2, w0, w1, w2, w3, x0, x1, x2, x3, dbc.lambda))
         return;
-    const VectorSingle invVec = Rsqrt(lenSqVec);
-    const VectorSingle lenVec = lenSqVec * invVec;
-    const f32 eInv = invVec.x;
-    const f32 eLen = lenVec.x;
-    const VectorSingle eHat = e * eInv;
-    const f32 a1 = lenVec.y;
-    const f32 a2 = lenVec.z;
-    const VectorSingle n1Hat = n1Raw * invVec.y;
-    const VectorSingle n2Hat = n2Raw * invVec.z;
 
-    const f32 sinVal = Vector3Dot(Cross(n1Hat, n2Hat), eHat).x;
-    const f32 cosVal = Clamp(Vector3Dot(n1Hat, n2Hat).x, -1.0f, 1.0f);
-    const f32 phi = ATan2(VectorSingle(sinVal), VectorSingle(cosVal)).x;
-    f32 cVal = phi - dbc.restAngle;
-    if(cVal > s_Pi)
-        cVal -= 2.0f * s_Pi;
-    if(cVal < -s_Pi)
-        cVal += 2.0f * s_Pi;
-
-    const VectorSingle q2 = (-n1Hat) * (eLen / a1);
-    const VectorSingle q3 = (-n2Hat) * (eLen / a2);
-    const f32 invESq = 1.0f / eLenSq;
-    const f32 u = Vector3Dot(x2 - x0, e).x * invESq;
-    const f32 v = Vector3Dot(x3 - x0, e).x * invESq;
-    const VectorSingle q0 = q2 * (u - 1.0f) + q3 * (v - 1.0f);
-    const VectorSingle q1 = -(q2 * u + q3 * v);
-
-    const f32 denom =
-        w0 * Vector3LengthSq(VectorSingle(q0, 0.0f)).x
-        + w1 * Vector3LengthSq(VectorSingle(q1, 0.0f)).x
-        + w2 * Vector3LengthSq(VectorSingle(q2, 0.0f)).x
-        + w3 * Vector3LengthSq(VectorSingle(q3, 0.0f)).x
-    ;
-    const f32 alphaTilde = dbc.compliance * invDt2;
-    if(denom + alphaTilde <= 1.0e-12f)
-        return;
-    const f32 dLambda = (-cVal - alphaTilde * dbc.lambda) / (denom + alphaTilde);
-    dbc.lambda += dLambda;
-
-    if(w0 > 0.0f) particles[dbc.p0].position = f32x4(x0 + q0 * (dLambda * w0), 0.0f);
-    if(w1 > 0.0f) particles[dbc.p1].position = f32x4(x1 + q1 * (dLambda * w1), 0.0f);
-    if(w2 > 0.0f) particles[dbc.p2].position = f32x4(x2 + q2 * (dLambda * w2), 0.0f);
-    if(w3 > 0.0f) particles[dbc.p3].position = f32x4(x3 + q3 * (dLambda * w3), 0.0f);
+    if(w0 > 0.0f) particles[dbc.p0].position = f32x4(x0, 0.0f);
+    if(w1 > 0.0f) particles[dbc.p1].position = f32x4(x1, 0.0f);
+    if(w2 > 0.0f) particles[dbc.p2].position = f32x4(x2, 0.0f);
+    if(w3 > 0.0f) particles[dbc.p3].position = f32x4(x3, 0.0f);
 }
 
 void ApplySoftBodyVolumePlasticityItem(
@@ -1684,27 +1610,17 @@ void SolveSoftBodyTetherItem(
         return;
     f32 wP = particles[tc.particleIndex].invMass;
     if(particles[tc.particleIndex].isFixed) wP = 0.0f;
-    if(wP <= 1.0e-12f)
-        return;
     f32 wA = particles[tc.anchorIndex].invMass;
     if(particles[tc.anchorIndex].isFixed) wA = 0.0f;
-    const f32 wSum = wP + wA;
-    const VectorSingle xP = VectorSingle(particles[tc.particleIndex].position);
-    const VectorSingle xA = VectorSingle(particles[tc.anchorIndex].position);
-    const VectorSingle diff = xP - xA;
-    const f32 dSq = Vector3LengthSq(diff).x;
-    if(dSq <= tc.maxDistance * tc.maxDistance || dSq <= 1.0e-12f)
+    VectorSingle xP = VectorSingle(particles[tc.particleIndex].position);
+    VectorSingle xA = VectorSingle(particles[tc.anchorIndex].position);
+    f32 lambdaVal = tc.lambda;
+    if(!NwbPhysicsSolveSoftTetherValues(tc.maxDistance, tc.compliance, invDt2, wP, wA, xP, xA, lambdaVal))
         return;
-    const f32 invD = Rsqrt(VectorSingle(dSq)).x;
-    const f32 d = dSq * invD;
-    const VectorSingle n = diff * invD;
-    const f32 cVal = d - tc.maxDistance;
-    const f32 alpha = tc.compliance * invDt2;
-    const f32 dLam = (-cVal - alpha * tc.lambda) / (wSum + alpha);
-    tc.lambda += dLam;
-    particles[tc.particleIndex].position = f32x4(xP + n * (dLam * wP), 0.0f);
+    tc.lambda = lambdaVal;
+    particles[tc.particleIndex].position = f32x4(xP, 0.0f);
     if(wA > 0.0f)
-        particles[tc.anchorIndex].position = f32x4(xA - n * (dLam * wA), 0.0f);
+        particles[tc.anchorIndex].position = f32x4(xA, 0.0f);
 }
 
 void ApplySoftBodyForceFieldParticle(
@@ -1735,165 +1651,60 @@ void ApplySoftBodyForceFieldParticle(
     const f32 mass = 1.0f / pt.invMass;
     b8 outsideZone = false;
     const f32 zoneFalloff = ComputeZoneFieldFalloff(field, pos, outsideZone);
-    VectorSingle f(0.0f);
-    if(field.type == ForceFieldType::GlobalGravity){
-        if(outsideZone)
-            return;
-        f = normDir * (field.strength * mass * zoneFalloff);
-    }
-    else if(field.type == ForceFieldType::LocalGravityOverride){
-        if(outsideZone)
-            return;
-        b8 subWorldGrav = true;
-        if(trackLocalGravDedup && i < localGravApplied.size()){
-            if(localGravApplied[i] != 0u)
-                subWorldGrav = false;
-            else
-                localGravApplied[i] = 1u;
-        }
-        if(subWorldGrav)
-            f = (hoistedDir * field.strength - worldGravity) * (mass * zoneFalloff);
+    b8 subWorldGrav = true;
+    if(field.type == ForceFieldType::LocalGravityOverride && !outsideZone && trackLocalGravDedup && i < localGravApplied.size()){
+        if(localGravApplied[i] != 0u)
+            subWorldGrav = false;
         else
-            f = (hoistedDir * field.strength) * (mass * zoneFalloff);
+            localGravApplied[i] = 1u;
     }
-    else if(field.type == ForceFieldType::PointGravity || field.type == ForceFieldType::Attractor){
-        const VectorSingle diff = VectorSingle(field.originOrDirection) - pos;
-        const f32 distSq = Vector3LengthSq(VectorSingle(diff, 0.0f)).x;
-        if(distSq > 1.0e-12f && (field.radius <= 0.0f || distSq <= field.radius * field.radius)){
-            const f32 invDist = Rsqrt(VectorSingle(distSq)).x;
-            const VectorSingle dir = diff * invDist;
-            const f32 falloff = ComputeForceFieldFalloff(field, distSq, invDist);
-            f = dir * (field.strength * mass * falloff);
-            if(field.type == ForceFieldType::Attractor && field.inwardSuction > 0.0f && distSq < Max(0.05f, field.minDistance) * Max(0.05f, field.minDistance)){
-                const f32 vOut = -Vector3Dot(VectorSingle(pt.velocity), dir).x;
-                if(vOut > 0.0f)
-                    f = f + dir * (vOut * field.inwardSuction * mass);
-            }
-        }
+    VectorSingle flowVel(0.0f);
+    b8 hasVecSample = false;
+    if(field.type == ForceFieldType::VectorField && !outsideZone && field.hasVectorFieldGrid()){
+        flowVel = field.sampleVectorFieldVelocity(pos);
+        hasVecSample = true;
     }
-    else if(field.type == ForceFieldType::RadialImpulse){
-        const VectorSingle diff = pos - VectorSingle(field.originOrDirection);
-        const f32 distSq = Vector3LengthSq(VectorSingle(diff, 0.0f)).x;
-        if(field.radius <= 0.0f || distSq <= field.radius * field.radius){
-            VectorSingle dir(0.0f, 1.0f, 0.0f, 0.0f);
-            f32 invDist = 1.0f / Max(0.05f, field.minDistance);
-            if(distSq > 1.0e-12f){
-                invDist = Rsqrt(VectorSingle(distSq)).x;
-                dir = diff * invDist;
-            }
-            const f32 falloff = ComputeForceFieldFalloff(field, distSq, invDist);
-            f = dir * (field.strength * mass * falloff);
-        }
-    }
-    else if(field.type == ForceFieldType::BoxWind){
-        if(outsideZone)
-            return;
-        VectorSingle windVel = hoistedDir * field.strength;
-        if(field.turbulenceAmplitude > 0.0f){
-            const f32 phase = timeSec * field.turbulenceFrequency + pos.x * 0.37f + pos.y * 0.53f + pos.z * 0.71f;
-            VectorSingle sinTurb(0.0f);
-            VectorSingle cosTurb(0.0f);
-            VectorSinCos(sinTurb, cosTurb, VectorSingle(phase, phase * 1.31f, phase * 0.79f + 1.1f, 0.0f));
-            windVel = windVel + VectorSingle(sinTurb.x, cosTurb.y, sinTurb.z, 0.0f) * field.turbulenceAmplitude;
-        }
-        const VectorSingle relWind = windVel - VectorSingle(pt.velocity);
-        const f32 relSq = Vector3LengthSq(VectorSingle(relWind, 0.0f)).x;
-        if(relSq > 1.0e-12f){
-            const f32 invRel = Rsqrt(VectorSingle(relSq)).x;
-            const f32 relSp = relSq * invRel;
-            const f32 windK = Clamp(aerodynamicDrag * 4.0f, 0.05f, 4.0f) * mass;
-            const f32 clampedMag = Min(relSp * windK, mass * relSp * invDt * 0.9f);
-            f = relWind * (clampedMag * invRel * zoneFalloff);
-        }
-    }
-    else if(field.type == ForceFieldType::Directional){
-        f32 falloff = 1.0f;
-        if(field.radius > 0.0f && field.falloffMode != ForceFieldFalloffMode::None){
-            const VectorSingle refC = field.sphereShapeCenter();
-            const f32 dSq = Vector3LengthSq(VectorSingle(pos - refC, 0.0f)).x;
-            if(dSq > field.radius * field.radius)
-                return;
-            f32 invD = 1.0f;
-            if(dSq > 1.0e-12f)
-                invD = Rsqrt(VectorSingle(dSq)).x;
-            falloff = ComputeForceFieldFalloff(field, dSq, invD);
-        }
-        f = hoistedDir * (field.strength * mass * falloff);
-    }
-    else if(field.type == ForceFieldType::Turbulence){
-        if(outsideZone)
-            return;
-        const f32 freq = Max(0.05f, field.turbulenceFrequency);
-        const f32 phase = timeSec * freq + pos.x * 0.43f + pos.y * 0.67f + pos.z * 0.89f;
-        VectorSingle sV(0.0f);
-        VectorSingle cV(0.0f);
-        VectorSinCos(sV, cV, VectorSingle(phase, phase * 1.37f + 0.7f, phase * 0.83f + 1.9f, 0.0f));
-        f = VectorSingle(sV.x - cV.z * 0.5f, sV.y - cV.x * 0.5f, sV.z - cV.y * 0.5f, 0.0f) * ((field.strength + field.turbulenceAmplitude) * mass * zoneFalloff);
-    }
-    else if(field.type == ForceFieldType::AeroDrag){
-        if(outsideZone)
-            return;
-        const VectorSingle relV = VectorSingle(field.originOrDirection) - VectorSingle(pt.velocity);
-        const f32 relSq = Vector3LengthSq(VectorSingle(relV, 0.0f)).x;
-        const f32 effStrength = Max(0.0f, field.strength) * zoneFalloff;
-        if(relSq > 1.0e-12f && effStrength > 0.0f){
-            const f32 invRel = Rsqrt(VectorSingle(relSq)).x;
-            const f32 relSp = relSq * invRel;
-            const f32 area = Max(1.0e-3f, s_Pi * particleRadius * particleRadius);
-            const f32 dragMag = Min(0.5f * effStrength * area * relSq, mass * relSp * invDt * 0.9f);
-            f = relV * (dragMag * invRel);
-        }
-    }
-    else if(field.type == ForceFieldType::Vortex){
-        const VectorSingle diff = pos - VectorSingle(field.originOrDirection);
-        const VectorSingle radialPerp = diff - hoistedDir * Vector3Dot(diff, hoistedDir).x;
-        const f32 distSq = Vector3LengthSq(VectorSingle(radialPerp, 0.0f)).x;
-        if(distSq > 1.0e-12f && (field.radius <= 0.0f || distSq <= field.radius * field.radius)){
-            const f32 invDist = Rsqrt(VectorSingle(distSq)).x;
-            const VectorSingle radialDir = radialPerp * invDist;
-            const VectorSingle swirlDir = SafeNormalizeVec3(Cross(hoistedDir, radialDir), VectorSingle(0.0f));
-            const f32 falloff = ComputeForceFieldFalloff(field, distSq, invDist);
-            f = swirlDir * (field.strength * mass * falloff);
-            if(field.inwardSuction != 0.0f)
-                f = f - radialDir * (field.inwardSuction * mass * falloff);
-            if(field.turbulenceAmplitude > 0.0f){
-                const f32 phase = timeSec * field.turbulenceFrequency + pos.x * 0.37f + pos.y * 0.53f + pos.z * 0.71f;
-                VectorSingle sinTurb(0.0f);
-                VectorSingle cosTurb(0.0f);
-                VectorSinCos(sinTurb, cosTurb, VectorSingle(phase, phase * 1.31f, phase * 0.79f + 1.1f, 0.0f));
-                f = f + VectorSingle(sinTurb.x, cosTurb.y, sinTurb.z, 0.0f) * (field.turbulenceAmplitude * mass * falloff);
-            }
-        }
-    }
-    else if(field.type == ForceFieldType::DampingZone){
-        if(outsideZone)
-            return;
-        const VectorSingle linV = VectorSingle(pt.velocity);
-        const f32 speedSq = Vector3LengthSq(VectorSingle(linV, 0.0f)).x;
-        const f32 effDamp = Max(0.0f, field.strength) * zoneFalloff;
-        if(speedSq > 1.0e-12f && effDamp > 0.0f){
-            const f32 invSpeed = Rsqrt(VectorSingle(speedSq)).x;
-            const f32 speed = speedSq * invSpeed;
-            const f32 dampMag = Min(effDamp * mass * speed, mass * speed * invDt * 0.9f);
-            f = (-linV) * (dampMag * invSpeed);
-        }
-    }
-    else if(field.type == ForceFieldType::VectorField){
-        if(outsideZone || !field.hasVectorFieldGrid())
-            return;
-        const f32 coupling = Max(0.0f, field.strength) * zoneFalloff;
-        if(coupling > 0.0f){
-            const VectorSingle vFlow = field.sampleVectorFieldVelocity(pos);
-            const VectorSingle relFlow = vFlow - VectorSingle(pt.velocity);
-            const f32 relFlowSq = Vector3LengthSq(VectorSingle(relFlow, 0.0f)).x;
-            if(relFlowSq > 1.0e-12f){
-                const f32 invRel = Rsqrt(VectorSingle(relFlowSq)).x;
-                const f32 relSp = relFlowSq * invRel;
-                const f32 vecMag = Min(coupling * mass * relSp, mass * relSp * invDt * 0.9f);
-                f = relFlow * (vecMag * invRel);
-            }
-        }
-    }
+    VectorSingle evalDir = hoistedDir;
+    if(field.type == ForceFieldType::GlobalGravity)
+        evalDir = normDir;
+    const f32 windK = Clamp(aerodynamicDrag * 4.0f, 0.05f, 4.0f) * mass;
+    VectorSingle f(0.0f);
+    VectorSingle dummyTorque(0.0f);
+    NwbPhysicsEvalForceFieldValues(
+        cast<u32>(field.type),
+        cast<u32>(field.falloffMode),
+        VectorSingle(field.originOrDirection, 0.0f),
+        evalDir,
+        field.sphereShapeCenter(),
+        field.strength,
+        field.radius,
+        field.minDistance,
+        field.falloffPower,
+        field.inwardSuction,
+        field.turbulenceAmplitude,
+        field.turbulenceFrequency,
+        pos,
+        VectorSingle(pt.velocity),
+        VectorSingle(0.0f),
+        mass,
+        windK,
+        VectorSingle(0.0f),
+        f32x2u(0.0f, 0.0f),
+        particleRadius,
+        false,
+        outsideZone,
+        zoneFalloff,
+        timeSec,
+        invDt,
+        worldGravity,
+        1.0f,
+        subWorldGrav,
+        hasVecSample,
+        flowVel,
+        VectorSingle(0.0f),
+        f,
+        dummyTorque
+    );
     if(IsFinite(f.xyz))
         pt.externalForce = f32x4(VectorSingle(pt.externalForce) + f, 0.0f);
 }
@@ -1981,16 +1792,12 @@ void SolveSoftBodyGoalItem(
     mut SoftBodyParticle pt = particles[g.particleIndex];
     if(pt.isFixed || pt.invMass <= 0.0f)
         return;
-    const f32 stiff = Clamp(g.stiffness, 0.0f, 1.0f);
-    const VectorSingle pos = VectorSingle(pt.position);
-    const VectorSingle tgt = VectorSingle(g.targetPosition);
-    const VectorSingle nextPos = pos + (tgt - pos) * stiff;
-    pt.position = f32x4(nextPos, 0.0f);
-    if(g.damping > 0.0f){
-        const f32 dampLerp = Clamp(g.damping * h, 0.0f, 0.9f);
-        const VectorSingle prevP = VectorSingle(pt.prevPosition);
-        pt.prevPosition = f32x4(prevP + (nextPos - prevP) * dampLerp, 0.0f);
-    }
+    VectorSingle pos = VectorSingle(pt.position);
+    VectorSingle nextPrev(0.0f);
+    const b8 updatePrev = NwbPhysicsSolveSoftGoalValues(h, g.stiffness, g.damping, VectorSingle(g.targetPosition), VectorSingle(pt.prevPosition), pos, nextPrev);
+    pt.position = f32x4(pos, 0.0f);
+    if(updatePrev)
+        pt.prevPosition = f32x4(nextPrev, 0.0f);
 }
 
 void SolveSoftBodyBackstopItem(
@@ -2004,25 +1811,7 @@ void SolveSoftBodyBackstopItem(
     if(pt.isFixed || pt.invMass <= 0.0f)
         return;
     VectorSingle pCur = VectorSingle(pt.position);
-    const VectorSingle center = VectorSingle(bs.center);
-    if(bs.maxDistance > 0.0f){
-        const VectorSingle diff = pCur - center;
-        const f32 dSq = Vector3LengthSq(VectorSingle(diff, 0.0f)).x;
-        if(dSq > bs.maxDistance * bs.maxDistance && dSq > 1.0e-12f)
-            pCur = center + diff * (bs.maxDistance * Rsqrt(VectorSingle(dSq)).x);
-    }
-    if(bs.backstopRadius > 0.0f){
-        const VectorSingle n = SafeNormalizeVec3(VectorSingle(bs.normal), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        const VectorSingle bsCenter = center - n * bs.backstopRadius;
-        const VectorSingle toP = pCur - bsCenter;
-        const f32 bsSq = Vector3LengthSq(VectorSingle(toP, 0.0f)).x;
-        if(bsSq < bs.backstopRadius * bs.backstopRadius){
-            VectorSingle pushDir = n;
-            if(bsSq > 1.0e-12f)
-                pushDir = toP * Rsqrt(VectorSingle(bsSq)).x;
-            pCur = bsCenter + pushDir * bs.backstopRadius;
-        }
-    }
+    NwbPhysicsSolveSoftBackstopValues(VectorSingle(bs.center), bs.maxDistance, VectorSingle(bs.normal), bs.backstopRadius, true, pCur);
     pt.position = f32x4(pCur, 0.0f);
 }
 
@@ -2065,60 +1854,38 @@ void ApplySoftBodyAeroDragTriangle(
     const b8 m2 = (!p2.isFixed && p2.invMass > 0.0f);
     if(!m0 && !m1 && !m2)
         return;
-    const VectorSingle vAvg = (VectorSingle(p0.velocity) + VectorSingle(p1.velocity) + VectorSingle(p2.velocity)) * (1.0f / 3.0f);
-    const VectorSingle vRel = vAvg - windW;
-    const VectorSingle e1 = VectorSingle(p1.position) - VectorSingle(p0.position);
-    const VectorSingle e2 = VectorSingle(p2.position) - VectorSingle(p0.position);
-    const VectorSingle areaVec = Cross(e1, e2);
-    const f32 areaSq = Vector3LengthSq(VectorSingle(areaVec, 0.0f)).x;
-    if(areaSq <= 1.0e-14f)
-        return;
-    const f32 invDoubleArea = Rsqrt(VectorSingle(areaSq)).x;
-    const f32 doubleArea = areaSq * invDoubleArea;
-    const VectorSingle triN = areaVec * invDoubleArea;
-    const VectorSingle vAir = -vRel;
-    const f32 vn = Vector3Dot(vRel, triN).x;
-    const VectorSingle vAirTan = vAir + triN * vn;
-    const VectorSingle dragPush = (triN * (-vn) + vAirTan * 0.1f) * h;
-    const f32 baseCoeff = doubleArea * dragCoeff;
+    VectorSingle dragPush(0.0f);
+    f32 baseCoeff = 0.0f;
     VectorSingle liftDir(0.0f);
     f32 liftImpulseScalar = 0.0f;
-    if(hasLift){
-        const f32 vRelSq = Vector3LengthSq(VectorSingle(vRel, 0.0f)).x;
-        if(vRelSq > 1.0e-10f){
-            VectorSingle nEff = triN;
-            if(vn > 0.0f)
-                nEff = -triN;
-            const VectorSingle liftVec = Cross(Cross(vAir, nEff), vAir);
-            const f32 liftLenSq = Vector3LengthSq(VectorSingle(liftVec, 0.0f)).x;
-            if(liftLenSq > 1.0e-14f){
-                liftDir = liftVec * Rsqrt(VectorSingle(liftLenSq)).x;
-                liftImpulseScalar = (doubleArea * liftC * Abs(VectorSingle(vn)).x * Sqrt(vRelSq) * h * h) / 6.0f;
-            }
-        }
-    }
+    if(!NwbPhysicsComputeSoftAeroDragTriangleValues(
+        VectorSingle(p0.position),
+        VectorSingle(p1.position),
+        VectorSingle(p2.position),
+        VectorSingle(p0.velocity),
+        VectorSingle(p1.velocity),
+        VectorSingle(p2.velocity),
+        windW,
+        h,
+        dragCoeff,
+        hasLift,
+        liftC,
+        dragPush,
+        baseCoeff,
+        liftDir,
+        liftImpulseScalar
+    ))
+        return;
     if(m0){
-        VectorSingle disp0(0.0f);
-        if(hasDrag)
-            disp0 = disp0 + dragPush * Clamp(baseCoeff * p0.invMass, 0.0f, 0.9f);
-        if(liftImpulseScalar != 0.0f)
-            disp0 = disp0 + liftDir * Clamp(liftImpulseScalar * p0.invMass, -0.5f, 0.5f);
+        const VectorSingle disp0 = NwbPhysicsAccumSoftAeroDispValues(p0.invMass, hasDrag, dragPush, baseCoeff, liftDir, liftImpulseScalar);
         p0.position = f32x4(VectorSingle(p0.position) + disp0, 0.0f);
     }
     if(m1){
-        VectorSingle disp1(0.0f);
-        if(hasDrag)
-            disp1 = disp1 + dragPush * Clamp(baseCoeff * p1.invMass, 0.0f, 0.9f);
-        if(liftImpulseScalar != 0.0f)
-            disp1 = disp1 + liftDir * Clamp(liftImpulseScalar * p1.invMass, -0.5f, 0.5f);
+        const VectorSingle disp1 = NwbPhysicsAccumSoftAeroDispValues(p1.invMass, hasDrag, dragPush, baseCoeff, liftDir, liftImpulseScalar);
         p1.position = f32x4(VectorSingle(p1.position) + disp1, 0.0f);
     }
     if(m2){
-        VectorSingle disp2(0.0f);
-        if(hasDrag)
-            disp2 = disp2 + dragPush * Clamp(baseCoeff * p2.invMass, 0.0f, 0.9f);
-        if(liftImpulseScalar != 0.0f)
-            disp2 = disp2 + liftDir * Clamp(liftImpulseScalar * p2.invMass, -0.5f, 0.5f);
+        const VectorSingle disp2 = NwbPhysicsAccumSoftAeroDispValues(p2.invMass, hasDrag, dragPush, baseCoeff, liftDir, liftImpulseScalar);
         p2.position = f32x4(VectorSingle(p2.position) + disp2, 0.0f);
     }
 }

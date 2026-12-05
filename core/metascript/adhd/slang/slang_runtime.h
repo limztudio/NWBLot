@@ -77,9 +77,6 @@ struct SlangApi{
         return f ? reinterpret_cast<slang::FunctionReflection*>(::spReflectionFunction_getOverload(reinterpret_cast<SlangReflectionFunction*>(f), i)) : nullptr;
     }
 
-    [[nodiscard]] static const char* genName(slang::GenericReflection* g)noexcept{
-        return g ? ::spReflectionGeneric_GetName(reinterpret_cast<SlangReflectionGeneric*>(g)) : nullptr;
-    }
     [[nodiscard]] static u32 genTypeParamCount(slang::GenericReflection* g)noexcept{
         return g ? ::spReflectionGeneric_GetTypeParameterCount(reinterpret_cast<SlangReflectionGeneric*>(g)) : 0u;
     }
@@ -124,15 +121,6 @@ struct SlangApi{
         if(SLANG_FAILED(::spReflectionVariable_GetDefaultValueInt(reinterpret_cast<SlangReflectionVariable*>(v), &val)))
             return false;
         outValue = static_cast<i64>(val);
-        return true;
-    }
-    [[nodiscard]] static b8 varDefaultFloat(slang::VariableReflection* v, f32& outValue)noexcept{
-        if(!v)
-            return false;
-        float val = 0.0f;
-        if(SLANG_FAILED(::spReflectionVariable_GetDefaultValueFloat(reinterpret_cast<SlangReflectionVariable*>(v), &val)))
-            return false;
-        outValue = val;
         return true;
     }
 

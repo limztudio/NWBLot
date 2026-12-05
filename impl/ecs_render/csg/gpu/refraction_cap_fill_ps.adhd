@@ -33,28 +33,28 @@ class CsgRefractionCapFillPipeline{
         if(!cap.visible)
             discard;
 
-        const u32 frameSlot = g_NwbCsgCapFillPushConstants.frameHeapSlots[s_ShaderMeshFrameHeapSlotView];
-        const f32 opaqueDepth = NwbHeapSampledImage2D(NwbHeapDeferredBindlessResources(frameSlot).gbufferSlots.w).Load(i32x3u(cast<i32>(input.position.x), cast<i32>(input.position.y), 0)).x;
+        const GpuConstant<DeferredBindlessResourceSlots> frameSlots(g_NwbCsgCapFillPushConstants.frameHeapSlots[s_ShaderMeshFrameHeapSlotView]);
+        const f32 opaqueDepth = NwbLoadDeferredBindlessResources(frameSlots).gbufferDepth.load(i32x3u(cast<i32>(input.position.x), cast<i32>(input.position.y), 0)).x;
         if(cap.depth > opaqueDepth)
             discard;
 
         const NwbCsgReceiverRange receiver = NwbCsgReceiverRanges(csgContextHeapSlot)[cap.receiverIndex];
-        const u32 viewSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).resourceSlots.x;
+        const u32 viewSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).meshViewHeapSlot;
         const VectorSingle cameraPosition = NwbMeshCameraPosition(viewSlot);
-        const VectorSingle incidentDirection = NwbCsgIntervalSampleNormalizeOr(VectorSingle(cap.worldPosition, 0.0f) - VectorSingle(cameraPosition.xyz, 0.0f), -VectorSingle(cap.normal, 0.0f));
+        const VectorSingle incidentDirection = NwbSafeNormalize(VectorSingle(cap.worldPosition, 0.0f) - VectorSingle(cameraPosition.xyz, 0.0f), -VectorSingle(cap.normal, 0.0f));
         const NwbMeshSurface surface = NwbCsgCapSurface(csgContextHeapSlot, cap, receiver, incidentDirection);
         const f16 ior = surface.refractionIor;
         if(!NwbRefractionIorEligible(cast<f32>(ior)))
             discard;
 
-        const VectorSingle encodedNormal = NwbCsgIntervalSampleNormalizeOr(VectorSingle(surface.normal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        const VectorSingle encodedNormal = NwbSafeNormalize(VectorSingle(surface.normal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
         const VectorSingle clampedTint = Clamp(
             VectorSingle(cast<f32>(surface.shadowAbsorptionTint.x), cast<f32>(surface.shadowAbsorptionTint.y), cast<f32>(surface.shadowAbsorptionTint.z), 0.0f),
             VectorSingle(0.0f),
             VectorSingle(1.0f)
         );
         const f16 clampedCoverage = cast<f16>(Clamp(cast<f32>(surface.renderCoverage), 0.0f, 1.0f));
-        const ConstantBuffer<NwbCsgClipContextSlots, Std140DataLayout> contextSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
+        const CsgClipContextSlots contextSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
         const f32x2u packedEntity = NwbAvboitPackRefractionEntityId(NwbHeapMeshInstances(contextSlots.meshInstances)[receiver.materialContext.z].entityId);
         const VectorHalf specularRoughness = NwbPackMeshSurfaceReflection(VectorHalf(surface.specularF0), surface.roughness);
 

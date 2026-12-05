@@ -1,0 +1,46 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_mesh/meshlet_desc_types.adhd>
+#include "constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(8)]
+class MeshSkinningInfluenceGpu{
+    public Array<u32, 2u> packedJoint;
+    public f32x4u weight;
+}
+
+class NwbSkinnedMeshJointMatrix{
+    public f32x4 row0 = f32x4(0.0f);
+    public f32x4 row1 = f32x4(0.0f);
+    public f32x4 row2 = f32x4(0.0f);
+}
+
+class MeshSkinningBindlessResourceSlots{
+    public GpuBuffer<f32x3u> restPosition;
+    public GpuBuffer<f32x3u> skinnedPosition;
+    public GpuBuffer<u32x2u> restNormal;
+    public GpuBuffer<u32x2u> skinnedNormal;
+    public GpuBuffer<u32x2u> restTangent;
+    public GpuBuffer<u32x2u> skinnedTangent;
+    public GpuBuffer<MeshletDesc> meshletDesc;
+    public GpuRawBuffer positionRefDeltas;
+    public GpuRawBuffer attributeRefDeltas;
+    public GpuBuffer<u32> attributeSkins;
+    public GpuBuffer<u32> localVertexRefs;
+    public GpuRawBuffer primitiveIndices;
+    public GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences;
+    public GpuBuffer<NwbSkinnedMeshJointMatrix> jointPalette;
+    public GpuRWRawBuffer meshletBounds;
+    public GpuRWRawBuffer attributeBuffer;
+    public GpuRWRawBuffer meshletLocalBounds;
+    public GpuRWRawBuffer localBounds;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

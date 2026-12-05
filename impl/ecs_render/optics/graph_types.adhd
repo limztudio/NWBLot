@@ -12,7 +12,6 @@
 type OpticalGpuGraphResourceId = GpuGraphResourceId;
 type OpticalGpuTaskId = GpuTaskId;
 type OpticalBufferHandle = BufferHandle;
-type OpticalDescriptorHandle = GpuDescriptorHandle;
 type OpticalFinalizeHandle = RayTracingOpticalBoundsFinalizeHandle;
 type OpticalUploadHandle = RayTracingOpticalSceneUploadHandle;
 type OpticalUploadControlHandle = RayTracingOpticalUploadControlHandle;
@@ -27,7 +26,7 @@ class RayTracingOpticalSceneSnapshot{
     public OpticalFinalizeHandle finalize = OpticalFinalizeHandle();
     public OpticalUploadHandle upload = OpticalUploadHandle();
     public OpticalUploadControlHandle uploadState = OpticalUploadControlHandle();
-    public OpticalDescriptorHandle descriptor = OpticalDescriptorHandle();
+    public GpuRawBuffer descriptor;
     public u32 transparentCount = 0u;
     public b8 boundsComplete = false;
     public b8 unspecifiedBoundariesOnly = false;

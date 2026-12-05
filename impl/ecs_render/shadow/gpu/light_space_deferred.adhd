@@ -10,28 +10,20 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> NwbLightSpaceDeferredResources(){
-    return NwbHeapDeferredBindlessResources(g_NwbLightSpacePush.deferredResourcesSlot);
+DeferredBindlessResourceSlots NwbLightSpaceDeferredResources(){
+    return NwbLoadDeferredBindlessResources(g_NwbLightSpacePush.deferredResourcesSlot);
 }
 
-ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> NwbLightSpaceMaterialContextSlots(){
+RayTraceMaterialContextSlots NwbLightSpaceMaterialContextSlots(){
     return NwbHeapMaterialContextSlots(g_NwbLightSpacePush.materialContextSlot);
 }
 
-u32 NwbLightSpaceSceneShadingSlot(){
-    return NwbLightSpaceDeferredResources().avboitSlots.z;
-}
-
-u32 NwbLightSpaceSceneLightListSlot(){
-    return NwbLightSpaceDeferredResources().avboitSlots.w;
-}
-
 u32 NwbLightSpaceSceneLightCount(){
-    return NwbSceneLightCount(NwbLightSpaceSceneShadingSlot());
+    return NwbSceneLightCount(NwbLightSpaceDeferredResources().sceneShading);
 }
 
-StructuredBuffer<NwbSceneLight, Std430DataLayout> NwbLightSpaceSceneLights(){
-    return NwbHeapSceneLights(NwbLightSpaceSceneLightListSlot());
+GpuBuffer<NwbSceneLight> NwbLightSpaceSceneLights(){
+    return NwbLightSpaceDeferredResources().lightList;
 }
 
 

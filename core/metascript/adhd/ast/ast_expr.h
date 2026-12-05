@@ -9,6 +9,8 @@
 #include "builtin_type_semantics.h"
 #include "keyword_semantics.h"
 
+#include <global/numeric_text.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -37,17 +39,25 @@ struct LayoutQuery{
 
 namespace LayoutQueryKind{
     enum Enum : u8{
-#define NWB_ADHD_EXPORT_LAYOUT_QUERY(adhdName, enumName, cppPrefix, cppSuffix, booleanResult) enumName,
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_LAYOUT_QUERY
+        Size,
+        Alignment,
+        Offset,
+        StandardLayout,
+        TriviallyCopyable,
+        CppConstructible,
+        NothrowCall,
         kCount,
     };
 }
 
 inline constexpr Array<LayoutQuery, LayoutQueryKind::kCount> s_LayoutQueries = {{
-#define NWB_ADHD_EXPORT_LAYOUT_QUERY(adhdName, enumName, cppPrefix, cppSuffix, booleanResult) LayoutQuery{ adhdName, cppPrefix, cppSuffix, booleanResult },
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_LAYOUT_QUERY
+    { .keyword = "size_of",               .cppPrefix = "sizeof(",                                .cppSuffix = ")",                        .booleanResult = false },
+    { .keyword = "align_of",              .cppPrefix = "alignof(",                               .cppSuffix = ")",                        .booleanResult = false },
+    { .keyword = "offset_of",             .cppPrefix = "[]()constexpr{ using AdhdLayoutType = ", .cppSuffix = "; return offsetof(AdhdLayoutType, ", .booleanResult = false },
+    { .keyword = "is_standard_layout",    .cppPrefix = "::IsStandardLayout_V<",                  .cppSuffix = ">",                        .booleanResult = true  },
+    { .keyword = "is_trivially_copyable", .cppPrefix = "::IsTriviallyCopyable_V<",               .cppSuffix = ">",                        .booleanResult = true  },
+    { .keyword = "is_cpp_constructible",  .cppPrefix = "",                                       .cppSuffix = "",                         .booleanResult = true  },
+    { .keyword = "is_nothrow_call",       .cppPrefix = "",                                       .cppSuffix = "",                         .booleanResult = true  },
 }};
 
 
@@ -77,13 +87,27 @@ namespace ExprKind{
     };
 };
 
+struct LiteralTokenInfo{
+    TokenType::Enum tokenType;
+    ExprKind::Enum exprKind;
+    MStringView adhdTypeName;
+};
+
+inline constexpr Array<LiteralTokenInfo, 5> s_LiteralTokens = {{
+    { .tokenType = TokenType::IntegerLiteral, .exprKind = ExprKind::IntegerLiteral, .adhdTypeName = ""           },
+    { .tokenType = TokenType::FloatLiteral,   .exprKind = ExprKind::FloatLiteral,   .adhdTypeName = "f32"        },
+    { .tokenType = TokenType::DoubleLiteral,  .exprKind = ExprKind::DoubleLiteral,  .adhdTypeName = "f64"        },
+    { .tokenType = TokenType::HalfLiteral,    .exprKind = ExprKind::HalfLiteral,    .adhdTypeName = "f16"        },
+    { .tokenType = TokenType::StringLiteral,  .exprKind = ExprKind::StringLiteral,  .adhdTypeName = "StringView" },
+}};
+
 [[nodiscard]] constexpr b8 IsLiteralExprKind(const ExprKind::Enum kind)noexcept{
     if(kind == ExprKind::BoolLiteral)
         return true;
-#define NWB_ADHD_EXPORT_LITERAL_TOKEN(litTokenType, exprKind, adhdTypeName) \
-    if(kind == exprKind) return true;
-#include "../export_types.h"
-#undef NWB_ADHD_EXPORT_LITERAL_TOKEN
+    for(const LiteralTokenInfo& entry : s_LiteralTokens){
+        if(kind == entry.exprKind)
+            return true;
+    }
     return false;
 }
 
@@ -103,29 +127,43 @@ namespace ExprKind{
     }
 }
 
+struct CastKeywordInfo{
+    MStringView keyword;
+    ExprKind::Enum exprKind;
+};
+
+inline constexpr Array<CastKeywordInfo, 2> s_CastKeywords = {{
+    { .keyword = "cast",     .exprKind = ExprKind::Cast    },
+    { .keyword = "bit_cast", .exprKind = ExprKind::BitCast },
+}};
+
 [[nodiscard]] constexpr b8 TryParseCastKeyword(const MStringView text, ExprKind::Enum& outKind)noexcept{
-#define NWB_ADHD_EXPORT_CAST_KEYWORD(adhdKeyword, exprKind) \
-    if(text == adhdKeyword){ outKind = exprKind; return true; }
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_CAST_KEYWORD
+    for(const CastKeywordInfo& entry : s_CastKeywords){
+        if(text == entry.keyword){
+            outKind = entry.exprKind;
+            return true;
+        }
+    }
     return false;
 }
 
 [[nodiscard]] constexpr b8 TryMapLiteralTokenToExprKind(const TokenType::Enum tokenType, ExprKind::Enum& outKind)noexcept{
-#define NWB_ADHD_EXPORT_LITERAL_TOKEN(litTokenType, exprKind, adhdTypeName) \
-    if(tokenType == litTokenType){ outKind = exprKind; return true; }
-#include "../export_types.h"
-#undef NWB_ADHD_EXPORT_LITERAL_TOKEN
+    for(const LiteralTokenInfo& entry : s_LiteralTokens){
+        if(tokenType == entry.tokenType){
+            outKind = entry.exprKind;
+            return true;
+        }
+    }
     return false;
 }
 
 [[nodiscard]] constexpr MStringView LookupFixedLiteralExprTypeName(const ExprKind::Enum kind)noexcept{
     if(kind == ExprKind::BoolLiteral)
         return BuiltinTypeSemantics::BoolScalarTypeName();
-#define NWB_ADHD_EXPORT_LITERAL_TOKEN(litTokenType, exprKind, adhdTypeName) \
-    if(kind == exprKind) return adhdTypeName;
-#include "../export_types.h"
-#undef NWB_ADHD_EXPORT_LITERAL_TOKEN
+    for(const LiteralTokenInfo& entry : s_LiteralTokens){
+        if(kind == entry.exprKind)
+            return entry.adhdTypeName;
+    }
     return {};
 }
 
@@ -225,8 +263,9 @@ struct Expr{
     b8 wrapInNotNull = false;
     b8 unwrapSimdResultValue = false;
     u8 formatArgWrapKind = 0u;
-    ShaderOnlyExprKind::Enum shaderOnlyKind = ShaderOnlyExprKind::None;
+    b8 isVectorBoolOp = false;
     const TypeRef* wrapInFuncType = nullptr;
+    const MethodDecl* resolvedCallee = nullptr;
     const MethodDecl* resolvedGpuKernel = nullptr;
     const ClassDecl* resolvedGpuPipeline = nullptr;
     u32 resolvedGpuResourceCount = 0u;
@@ -322,6 +361,27 @@ constexpr void PromoteStringByteReadToConstRef(Expr& expr)noexcept{
         expr.isStringByteRead = false;
         expr.isStringByteConstRef = true;
     }
+}
+
+[[nodiscard]] inline Expr* AllocateSignedIntegerLiteral(MetaArena& arena, const i64 val){
+    const u64 absVal = (val < 0)
+        ? (0ull - static_cast<u64>(val))
+        : static_cast<u64>(val);
+    Array<char, s_UsizeDecimalDigitCount> valBuf = {};
+    const AStringView digits = FormatDecimal(static_cast<usize>(absVal), valBuf);
+
+    Expr* lit = AllocateAstNode<Expr>(arena);
+    lit->kind = ExprKind::IntegerLiteral;
+    lit->text = InternArenaString(arena, digits);
+    if(val >= 0)
+        return lit;
+
+    Expr* neg = AllocateAstNode<Expr>(arena);
+    neg->kind = ExprKind::Unary;
+    neg->op = TokenType::Minus;
+    neg->text = InternArenaString(arena, "-");
+    neg->rhs = lit;
+    return neg;
 }
 
 

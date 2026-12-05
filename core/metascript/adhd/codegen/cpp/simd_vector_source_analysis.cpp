@@ -36,14 +36,18 @@ NWB_ADHD_BEGIN
             return false;
         outLanes = unalignedInfo->lanes;
         if(unalignedInfo->isHalfFloat){
-            outLoadFn = targetIsDouble ? CodegenSymbols::s_SimdLoadDouble : CodegenSymbols::s_SimdLoadHalf;
+            if(targetIsDouble)
+                return false;
+            outLoadFn = CodegenSymbols::s_SimdLoadHalf;
             return true;
         }
         const BuiltinScalarTypeInfo* laneInfo = BuiltinTypeSemantics::FindBuiltinScalarType(unalignedInfo->laneScalarType);
-        const b8 srcIsDouble = laneInfo && laneInfo->byteSize == 8u;
+        if(!laneInfo || (laneInfo->byteSize != 4u && laneInfo->byteSize != 8u))
+            return false;
+        const b8 srcIsDouble = (laneInfo->byteSize == 8u);
         if(srcIsDouble != targetIsDouble)
             return false;
-        const b8 srcIsInt = laneInfo && laneInfo->isInteger;
+        const b8 srcIsInt = laneInfo->isInteger;
         outLoadFn = CodegenSymbols::SimdLoadFunc(srcIsDouble, srcIsInt);
         return true;
     }

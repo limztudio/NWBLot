@@ -19,6 +19,8 @@
 #include "native_queue_state.h"
 #include "submitted_command_buffer_owner_lookup.h"
 
+#include <global/gpu_span.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -185,6 +187,30 @@ public:
 
 
 private:
+    struct ResolvedBindlessResource{
+        enum class Kind : u8{
+            Buffer,
+            Texture,
+            AccelStruct,
+        };
+
+        Kind kind = Kind::Buffer;
+        Buffer* buffer = nullptr;
+        Texture* texture = nullptr;
+        AccelStruct* accelStruct = nullptr;
+        BufferRange bufferRange = s_EntireBuffer;
+        TextureSubresourceSet textureSubresources = s_AllSubresources;
+        ResourceStates::Mask targetState = ResourceStates::Unknown;
+        b8 isWrite = false;
+    };
+
+    [[nodiscard]] b8 resolveBindlessResources(
+        Span<const GpuResourceBinding> bindings,
+        Vector<ResolvedBindlessResource, Alloc::ScratchArena>& outResolved
+    )const;
+
+
+private:
     [[nodiscard]] SlotAllocator& allocatorForClass(GpuDescriptorClass::Enum descriptorClass)noexcept;
     template<typename HandleT, typename ResourceT>
     [[nodiscard]] b8 commitDescriptorWriteLocked(
@@ -197,7 +223,6 @@ private:
         b8 alwaysPublishFastVersion,
         HandleT& retained
     );
-    void releaseAccelStructDescriptorBlock(u32 slot);
     void releaseRetainedDescriptorResource(GpuDescriptorHandle handle);
     [[nodiscard]] b8 isResourceAdmittedToActiveUsesLocked(const ResourceQueueAdmissionSnapshot& admission)const noexcept;
     [[nodiscard]] b8 retainedResourcesReadyForQueueLocked(const GpuPhysicalQueueInfo& queue)const noexcept;
@@ -239,13 +264,14 @@ private:
     Optional<Alloc::PersistentArena> m_storageArena;
     DescriptorBufferSegment m_resourceBufferBlock{};
     DescriptorBufferSegment m_samplerBufferBlock{};
-    FixedTable<DescriptorBufferSegment> m_accelStructBufferBlocks;
+    DescriptorBufferSegment m_accelStructBufferBlock{};
     FixedTable<RayTracingAccelStructHandle> m_accelStructResources;
     FixedTable<BufferHandle> m_resourceDescriptorBuffers;
+    FixedTable<BufferRange> m_resourceDescriptorBufferRanges;
     FixedTable<TextureHandle> m_resourceDescriptorTextures;
+    FixedTable<TextureSubresourceSet> m_resourceDescriptorTextureSubresources;
     FixedTable<SamplerHandle> m_samplerDescriptorResources;
     Array<u32, GpuDescriptorClass::kCount> m_classBufferOffset = {};
-    u32 m_accelStructBufferBindingOffset = 0u;
 
     SlotAllocator m_resourceSlots;
     SlotAllocator m_samplerSlots;

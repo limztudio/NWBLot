@@ -11,6 +11,8 @@
 #include "type.h"
 #include "type_properties.h"
 
+#include <new>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -129,22 +131,22 @@ private:
 
         new(static_cast<void*>(m_storage.data)) FuncType(Forward<Func>(func));
 
-        m_invoke = [](Storage& storage, Args... args)noexcept(noexcept((*reinterpret_cast<FuncType*>(storage.data))(Forward<Args>(args)...))) -> Ret{
-            FuncType& f = *reinterpret_cast<FuncType*>(storage.data);
+        m_invoke = [](Storage& storage, Args... args)noexcept(noexcept((*std::launder(reinterpret_cast<FuncType*>(storage.data)))(Forward<Args>(args)...))) -> Ret{
+            FuncType& f = *std::launder(reinterpret_cast<FuncType*>(storage.data));
             return f(Forward<Args>(args)...);
         };
         m_destroy = [](Storage& storage)noexcept{
-            FuncType& f = *reinterpret_cast<FuncType*>(storage.data);
+            FuncType& f = *std::launder(reinterpret_cast<FuncType*>(storage.data));
             f.~FuncType();
         };
         m_move = [](Storage& dst, Storage& src)noexcept{
-            FuncType& source = *reinterpret_cast<FuncType*>(src.data);
+            FuncType& source = *std::launder(reinterpret_cast<FuncType*>(src.data));
             ::new(static_cast<void*>(dst.data)) FuncType(Move(source));
             source.~FuncType();
         };
         if constexpr(IsCopyConstructible_V<FuncType>){
             m_copy = [](Storage& dst, const Storage& src){
-                const FuncType& source = *reinterpret_cast<const FuncType*>(src.data);
+                const FuncType& source = *std::launder(reinterpret_cast<const FuncType*>(src.data));
                 ::new(static_cast<void*>(dst.data)) FuncType(source);
             };
         }

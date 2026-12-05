@@ -255,6 +255,63 @@ void Device::unmapStagingTexture(StagingTexture& staging){
     }
 }
 
+b8 Device::readStagingTextureBytes(
+    StagingTexture& staging,
+    const TextureSlice& slice,
+    void* const outBytes,
+    const usize byteSize,
+    const usize dstRowPitch,
+    const usize dstRowCount
+){
+    if(byteSize > 0u && !outBytes){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to read staging texture: output destination is null"));
+        return false;
+    }
+
+    const Expected<StagingTextureMapping> mapped = mapStagingTexture(staging, slice, CpuAccessMode::Read);
+    if(!mapped)
+        return false;
+
+    const Span<const u8> srcBytes = mapped->readBytes();
+    if(byteSize == 0u){
+        unmapStagingTexture(staging);
+        return true;
+    }
+    if(dstRowPitch == 0u || dstRowCount == 0u){
+        if(byteSize > srcBytes.size()){
+            unmapStagingTexture(staging);
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to read staging texture: requested byte size exceeds mapped range"));
+            return false;
+        }
+        FOUNDATION_MEMCPY(outBytes, byteSize, srcBytes.data(), byteSize);
+        unmapStagingTexture(staging);
+        return true;
+    }
+
+    const usize copyRowBytes = Min(mapped->rowPitch, dstRowPitch);
+    if(copyRowBytes == 0u || dstRowCount > byteSize / dstRowPitch){
+        unmapStagingTexture(staging);
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to read staging texture: invalid destination row layout"));
+        return false;
+    }
+    const usize requiredSrcRows = mapped->rowPitch > 0u ? srcBytes.size() / mapped->rowPitch : 0u;
+    if(dstRowCount > requiredSrcRows){
+        unmapStagingTexture(staging);
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to read staging texture: requested row count exceeds mapped range"));
+        return false;
+    }
+    for(usize row = 0u; row < dstRowCount; ++row){
+        FOUNDATION_MEMCPY(
+            static_cast<u8*>(outBytes) + row * dstRowPitch,
+            dstRowPitch,
+            srcBytes.data() + row * mapped->rowPitch,
+            copyRowBytes
+        );
+    }
+    unmapStagingTexture(staging);
+    return true;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

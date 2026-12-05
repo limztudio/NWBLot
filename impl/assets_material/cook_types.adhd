@@ -33,7 +33,7 @@ const StringView s_GeneratedSwitchEnd = "    }\n";
 const StringView s_GeneratedDispatchEnd = "}\n\n#endif\n";
 const usize s_ShadowSurfaceBindLayoutAliasCount = 7u;
 const usize s_ShadowSurfaceBindInstanceAliasReserveCount = 4u;
-const StringView s_ShadowSurfaceFunctionMacro = "NWB_MATERIAL_SURFACE_FUNCTION";
+const StringView s_GeneratedMaterialSurfaceMacro = "NWB_MATERIAL_SURFACE_FUNCTION";
 const StringView s_ShadowSurfaceModelPrefix = "NwbShadowSurfaceModel";
 const StringView s_ShadowSurfaceBindNamespacePrefix = "NwbShadowBindModel";
 const StringView s_ShadowSurfaceIncludeSubDir = "shadow_modules";
@@ -46,8 +46,8 @@ const StringView s_GeneratedCacheDirectory = "generated";
 const StringView s_GeneratedShaderSourceExtension = ".adhd";
 const StringView s_GeneratedPixelShaderBindHookLine = "// typed .bind + its surface hook. The material declares only its 'surface' fragment; the cook\n";
 const StringView s_GeneratedPixelShaderCookCacheLine = "// assembles this here, in the cook cache. Do not edit -- regenerated every cook.\n";
-const StringView s_GeneratedMaterialSurfaceMacro = "NWB_MATERIAL_SURFACE_FUNCTION";
 const StringView s_GeneratedMaterialSurfaceEvaluatorName = "NwbMaterialSurfaceEvaluate";
+const StringView s_MaterialSurfaceProviderAdapterHeader = "impl/ecs_render/mesh/gpu/material_surface_provider_adapter.adhd";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -69,17 +69,9 @@ b8 ValidateDeferredBxdfSource(in StringView materialPath, in StringView bxdfSour
     return true;
 }
 
-b8 ValidateDeferredBxdfCount(in usize count){
+b8 ValidateMaterialShaderStageCount(in usize count, in StringView kindLabel){
     if(count > cast<usize>(u32.max)){
-        error("Material cook: too many unique deferred bxdfs");
-        return false;
-    }
-    return true;
-}
-
-b8 ValidateMaterialSurfaceCount(in usize count){
-    if(count > cast<usize>(u32.max)){
-        error("Material cook: too many unique material surfaces");
+        error("Material cook: too many unique {}", kindLabel);
         return false;
     }
     return true;
@@ -219,7 +211,10 @@ void BuildGeneratedMaterialPixelShaderSource(
     in StringView authoringHeaderInclude,
     in StringView materialInterface,
     in StringView surfaceSource,
-    in StringView entryPointSource,
+    in StringView returnType,
+    in StringView inputType,
+    in StringView entryHelper,
+    in b8 returnsValue,
     mut String outSource
 ){
     outSource.clear();
@@ -231,7 +226,8 @@ void BuildGeneratedMaterialPixelShaderSource(
     outSource.append(s_GeneratedIncludeDirectiveEnd);
     outSource.append(s_GeneratedIncludeDirective);
     outSource.append(materialInterface);
-    outSource.append(".bind\"\n");
+    outSource.append(s_MaterialBindSourceExtensionText);
+    outSource.append(s_GeneratedIncludeDirectiveEnd);
     outSource.append(s_GeneratedDefineDirective);
     outSource.append(s_GeneratedMaterialSurfaceMacro);
     outSource.push_back(' ');
@@ -242,13 +238,20 @@ void BuildGeneratedMaterialPixelShaderSource(
     outSource.append(s_GeneratedIncludeDirectiveEnd);
     outSource.append(s_GeneratedUndefDirective);
     outSource.append(s_GeneratedMaterialSurfaceMacro);
-    outSource.append("\n\n");
-    outSource.append("class NwbGeneratedMaterialSurfaceProvider : INwbMaterialSurfaceProvider{\n");
-    outSource.append("    public NwbMeshSurface evaluate(in NwbMeshSurfaceInputs inputs)const override{\n");
-    outSource.append("        return NwbMaterialSurfaceEvaluate(inputs);\n");
-    outSource.append("    }\n");
-    outSource.append("}\n\n");
-    outSource.append(entryPointSource);
+    outSource.append(s_GeneratedUndefBlockEnd);
+    outSource.append(s_GeneratedIncludeDirective);
+    outSource.append(s_MaterialSurfaceProviderAdapterHeader);
+    outSource.append(s_GeneratedIncludeDirectiveEnd);
+    outSource.push_back('\n');
+    outSource.append("[shader(\"fragment\")]\n");
+    outSource.append(returnType);
+    outSource.append(" main(in ");
+    outSource.append(inputType);
+    outSource.append(" input){\n    const NwbGeneratedMaterialSurfaceProvider provider = NwbGeneratedMaterialSurfaceProvider();\n    ");
+    if(returnsValue)
+        outSource.append("return ");
+    outSource.append(entryHelper);
+    outSource.append("<NwbGeneratedMaterialSurfaceProvider>(provider, input);\n}\n");
 }
 
 

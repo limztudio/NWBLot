@@ -96,11 +96,7 @@ class StatisticsReadbackBuffers<StatisticsT, OutcomeT : IStatisticsOutcome<Stati
             if(!pending.has_value() || pending.value().token.deviceGeneration != device.getDeviceGeneration())
                 continue;
             const QueueSubmissionToken token = pending.value().token;
-            GpuPhysicalQueueId physicalQueue;
-            physicalQueue.index = token.physicalQueueIndex;
-            physicalQueue.deviceGeneration = token.deviceGeneration;
-            const Expected<u64> completedValue = device.queueGetCompletedInstance(physicalQueue);
-            if(!completedValue.has_value() || completedValue.value() < token.value)
+            if(!device.isSubmissionTokenComplete(token))
                 continue;
             Array<u32, CounterCount> counters;
             if(!device.readMappedBuffer(this.buffers[index].deref(), counters)){

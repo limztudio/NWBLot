@@ -119,6 +119,10 @@ public:
     [[nodiscard]] Expected<StagingTextureHandle> createStagingTexture(const TextureDesc& d, CpuAccessMode::Enum cpuAccess);
     Expected<StagingTextureMapping> mapStagingTexture(StagingTexture& staging, const TextureSlice& slice, CpuAccessMode::Enum requestedAccess);
     void unmapStagingTexture(StagingTexture& staging);
+    template<GpuMutableContiguousPodContainer OutContainer>
+    [[nodiscard]] b8 readStagingTexture(StagingTexture& staging, const TextureSlice& slice, OutContainer&& outValues, const usize dstRowPitch = 0u, const usize dstRowCount = 0u){
+        return readStagingTextureBytes(staging, slice, outValues.data(), ContiguousContainerByteSize(outValues), dstRowPitch, dstRowCount);
+    }
     [[nodiscard]] Expected<BufferHandle> createBuffer(const BufferDesc& d);
     [[nodiscard]] Expected<void*> mapBuffer(Buffer& buffer, CpuAccessMode::Enum requestedAccess);
     void unmapBuffer(Buffer& buffer);
@@ -234,6 +238,7 @@ public:
     [[nodiscard]] Expected<GpuQueueTimelineSnapshot> getQueueTimelineSnapshot(const GpuPhysicalQueueId& queue);
     [[nodiscard]] b8 supportsHostTimerQueryReset()const noexcept{ return m_context.hostQueryResetFeatureEnabled && m_context.deviceDispatch.vkResetQueryPool != nullptr; }
     [[nodiscard]] b8 isQueueSubmissionObservedComplete(const QueueSubmissionToken& token)const noexcept;
+    [[nodiscard]] b8 isSubmissionTokenComplete(const QueueSubmissionToken& token);
     [[nodiscard]] b8 supportsComparableGpuTimestamps()const noexcept{ return m_context.comparableGpuTimestamps; }
     [[nodiscard]] b8 supportsComparableGpuTimestamps(const GpuPhysicalQueueId& queue)const noexcept;
     [[nodiscard]] GpuCommandArenaStatistics getCommandArenaStatistics(const GpuPhysicalQueueId& queue)const noexcept;
@@ -297,6 +302,7 @@ private:
         Status status = Status::ValidationFailed;
     };
 
+    [[nodiscard]] b8 readStagingTextureBytes(StagingTexture& staging, const TextureSlice& slice, void* outBytes, usize byteSize, usize dstRowPitch = 0u, usize dstRowCount = 0u);
     [[nodiscard]] b8 readMappedBufferBytes(Buffer& buffer, void* outData, usize byteSize, u64 srcOffsetBytes = 0);
     [[nodiscard]] b8 writeMappedBufferBytes(Buffer& buffer, const void* data, usize byteSize, u64 dstOffsetBytes = 0);
     [[nodiscard]] Expected<QueueSubmissionReceipt> executeGraphCommandLists(CommandList* const* commandLists, usize numCommandLists, const GpuPhysicalQueueId& executionQueue, const QueueSubmissionDesc& submitDesc);

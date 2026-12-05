@@ -23,7 +23,7 @@ const f32 s_LightSpacePlaneRoundoffEpsilons = 8.0f;
 
 
 b8 NwbLightSpaceIntersectReceiverPlane(
-    in NwbLightSpaceView view,
+    in LightSpaceViewGpu view,
     in u32x2u pixel,
     in VectorSingle origin,
     in VectorSingle receiverNormal,
@@ -89,7 +89,7 @@ b8 NwbLightSpaceIntersectReceiverPlane(
 }
 
 b8 NwbLightSpaceReceiverDepth(
-    in NwbLightSpaceView view,
+    in LightSpaceViewGpu view,
     in u32x2u pixel,
     in VectorSingle origin,
     in VectorSingle receiverNormal,
@@ -180,7 +180,7 @@ b8 NwbLightSpaceReceiverDepth(
 }
 
 b8 NwbLightSpaceReceiverEstimateDepth(
-    in NwbLightSpaceView view,
+    in LightSpaceViewGpu view,
     in u32x2u pixel,
     in VectorSingle origin,
     in VectorSingle receiverNormal,

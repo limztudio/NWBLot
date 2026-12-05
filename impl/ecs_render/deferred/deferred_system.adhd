@@ -2,8 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_graphics/deferred_subsystem.adhd>
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
 #include <impl/ecs_render/deferred/renderer_deferred_state.adhd>
+#include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/shader/shader_system.adhd>
 #include <impl/ecs_render/shared/frame_push_constants.adhd>
 
@@ -16,6 +19,8 @@ class RendererDeferredSystem : NoCopy{
     private mut GraphicsRuntime m_graphics;
     private mut RendererDeferredState m_deferredState;
     private mut RendererShaderSystem m_shaderSystem;
+    private GpuKernelPipelineCache m_kernelPipelineCache;
+    private GpuGraphicsPipelineCache m_graphicsPipelineCache;
 
     public RendererDeferredSystem(
         mut World world,
@@ -27,6 +32,36 @@ class RendererDeferredSystem : NoCopy{
         this.m_graphics = graphics;
         this.m_deferredState = deferredState;
         this.m_shaderSystem = shaderSystem;
+        this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics);
+        this.m_graphicsPipelineCache = GpuGraphicsPipelineCache(graphics);
+        ConfigureRendererComputeAutoAcquire<DeferredSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
+    }
+
+    public void beginFrame(){
+        this.m_kernelPipelineCache.beginFrame();
+        this.m_graphicsPipelineCache.beginFrame();
+    }
+
+    public void invalidateCompositePipelineCaches(){
+        this.m_kernelPipelineCache.reset();
+        this.m_graphicsPipelineCache.reset();
+        ConfigureRendererComputeAutoAcquire<DeferredSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
+    }
+
+    public u32 invalidateShader(in Name shaderAssetId){
+        return this.m_kernelPipelineCache.invalidateShader(shaderAssetId)
+            + this.m_graphicsPipelineCache.invalidateShader(shaderAssetId);
+    }
+
+    public void invalidateDirectShaderPipelines(){
+        this.m_deferredState.m_lightingComputeShader.reset();
+        this.m_deferredState.m_lightingPipeline.reset();
+    }
+
+    public void invalidateAllShaders(){
+        this.m_kernelPipelineCache.invalidateAll();
+        this.m_graphicsPipelineCache.invalidateAll();
+        this.invalidateDirectShaderPipelines();
     }
 
     public DeferredLightingGraphResources lightingGraphResources()const{
@@ -43,7 +78,7 @@ class RendererDeferredSystem : NoCopy{
     public b8 setPresentationSettings(in PresentationSettings settings);
 
     public SceneShadingBufferUploads prepareSceneShadingBufferUploads(in f32 fallbackAspectRatio, in RayTracingLightingClassificationInput rayTracingInput, in PreflightedSceneLightsView preflightedLights)const;
-    public void confirmSceneShadingBufferUploads(in Span<SceneLightGpuData> lights, in b8 lightUploadRequired, in SceneShadingGpuData sceneShadingState, in b8 sceneShadingUploadRequired);
+    public void confirmSceneShadingBufferUploads(in Span<NwbSceneLight> lights, in b8 lightUploadRequired, in NwbSceneShadingBuffer sceneShadingState, in b8 sceneShadingUploadRequired);
     public b8 createDeferredLightingResources();
     public b8 createDeferredLightingPipeline();
     public Expected<GpuTaskId> declareDeferredLightingTask(mut GpuTaskGraph graph, in GpuTaskDesc desc, in b8 useLaggedLightingHistory, mut DeferredFrameTargets targets, mut GpuTimingSubmissionTicket timingTicket);

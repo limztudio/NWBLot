@@ -8,6 +8,7 @@
 #include "meshlet_payload.adhd"
 #include "binding_slots.adhd"
 #include "runtime_constants.adhd"
+#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 #include "bindless_heap_mesh.adhd"
 
 #ifndef NWB_MESH_SHADER_EMULATION_COMPUTE
@@ -34,44 +35,17 @@ class NwbMeshSourceVertex{
     public f16x4 color = f16x4(0.0h);
 }
 
-class NwbMeshGeneratedVertex{
-    public f32x4 position = f32x4(0.0f);
-#if NWB_MESH_SHADER_EMULATION_COMPUTE
-    public u32x2u normal = u32x2u(0u);
-    public u32x2u tangent = u32x2u(0u);
-#else
-    public f16x4 normal = f16x4(0.0h);
-    public f16x4 tangent = f16x4(0.0h);
-#endif
-    public f32x2u uv0 = f32x2u(0.0f);
-#if NWB_MESH_SHADER_EMULATION_COMPUTE
-    public u32x2u color = u32x2u(0u);
-#else
-    public f16x4 color = f16x4(0.0h);
-#endif
-    public f32x4 worldPosition = f32x4(0.0f);
-}
-
-#if NWB_MESH_SHADER_EMULATION_COMPUTE
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<RWStructuredBuffer<NwbMeshGeneratedVertex, Std430DataLayout>> g_NwbHeapMeshGeneratedVertexBuffers;
-#endif
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 u32x2u NwbMeshPackGeneratedHalf4(in VectorHalf value){
-    return u32x2u(
-        NwbPackHalf2x16(f32x2u(cast<f32>(value.x), cast<f32>(value.y))),
-        NwbPackHalf2x16(f32x2u(cast<f32>(value.z), cast<f32>(value.w)))
-    );
+    return NwbPackHalf4(VectorSingle(cast<f32>(value.x), cast<f32>(value.y), cast<f32>(value.z), cast<f32>(value.w)));
 }
 
 VectorHalf NwbMeshUnpackGeneratedHalf4(in u32x2u value){
-    const f32x2u xy = NwbUnpackHalf2x16(value.x);
-    const f32x2u zw = NwbUnpackHalf2x16(value.y);
-    return VectorHalf(cast<f16>(xy.x), cast<f16>(xy.y), cast<f16>(zw.x), cast<f16>(zw.y));
+    const VectorSingle v = NwbUnpackHalf4(value);
+    return VectorHalf(cast<f16>(v.x), cast<f16>(v.y), cast<f16>(v.z), cast<f16>(v.w));
 }
 
 void NwbMeshSetGeneratedVertexNormal(mut NwbMeshGeneratedVertex generatedVertex, in VectorHalf normal){
@@ -166,18 +140,26 @@ NwbMeshGeneratedVertex NwbMeshBuildGeneratedVertex(
     return NwbMeshBuildGeneratedVertexWithRasterFlags(position, normal, tangent, uv0, color, worldPosition, g_NwbMeshletRasterFlags);
 }
 
-class NwbMeshPushConstants{
-    public u32x4 dispatch = u32x4(0u);
-    public f32x4 viewportRect = f32x4(0.0f);
-    public f32x4 scissorRect = f32x4(0.0f);
-    public u32x4 frameHeapSlots = u32x4(0u);
 #if NWB_MESH_SHADER_EMULATION_COMPUTE && NWB_MESH_EMULATION_INDEXED_OUTPUT
-    public u32x4 emulationOutput = u32x4(0u);
-#endif
+class NwbMeshIndexedPushConstants{
+    public NwbMeshDrawPushConstants draw;
+    public u32x4 emulationOutput = u32x4(0u, 0u, 0u, 0u);
 }
 
 [push_constant]
-ConstantBuffer<NwbMeshPushConstants> g_NwbMeshPushConstants;
+ConstantBuffer<NwbMeshIndexedPushConstants> g_NwbMeshPushConstants;
+
+NwbMeshDrawPushConstants NwbMeshDrawPush(){
+    return g_NwbMeshPushConstants.draw;
+}
+#else
+[push_constant]
+ConstantBuffer<NwbMeshDrawPushConstants> g_NwbMeshPushConstants;
+
+NwbMeshDrawPushConstants NwbMeshDrawPush(){
+    return g_NwbMeshPushConstants;
+}
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -185,11 +167,11 @@ ConstantBuffer<NwbMeshPushConstants> g_NwbMeshPushConstants;
 
 #if NWB_MESH_SHADER_EMULATION_COMPUTE
 u32 NwbMeshFrameGeneratedVertexHeapSlot(){
-    return g_NwbMeshPushConstants.frameHeapSlots.w;
+    return NwbMeshDrawPush().frameHeapSlots.w;
 }
 
-RWStructuredBuffer<NwbMeshGeneratedVertex, Std430DataLayout> NwbMeshGeneratedVertices(){
-    return g_NwbHeapMeshGeneratedVertexBuffers[NwbMeshFrameGeneratedVertexHeapSlot()];
+GpuBuffer<NwbMeshGeneratedVertex> NwbMeshGeneratedVertices(){
+    return GpuBuffer<NwbMeshGeneratedVertex>(NwbMeshFrameGeneratedVertexHeapSlot());
 }
 #endif
 
@@ -198,31 +180,31 @@ RWStructuredBuffer<NwbMeshGeneratedVertex, Std430DataLayout> NwbMeshGeneratedVer
 
 
 u32 NwbMeshletCount(){
-    return g_NwbMeshPushConstants.dispatch.x;
+    return NwbMeshDrawPush().dispatch.x;
 }
 
 u32 NwbMeshInstanceIndex(){
-    return g_NwbMeshPushConstants.dispatch.y;
+    return NwbMeshDrawPush().dispatch.y;
 }
 
 u32 NwbMeshMaterialConstantByteOffset(){
-    return g_NwbMeshPushConstants.dispatch.z;
+    return NwbMeshDrawPush().dispatch.z;
 }
 
 u32 NwbMeshDispatchFlags(){
-    return g_NwbMeshPushConstants.dispatch.w;
+    return NwbMeshDrawPush().dispatch.w;
 }
 
 u32 NwbMeshFrameInstanceHeapSlot(){
-    return g_NwbMeshPushConstants.frameHeapSlots.x;
+    return NwbMeshDrawPush().frameHeapSlots.x;
 }
 
 u32 NwbMeshFrameMaterialTypedHeapSlot(){
-    return g_NwbMeshPushConstants.frameHeapSlots.y;
+    return NwbMeshDrawPush().frameHeapSlots.y;
 }
 
 u32 NwbMeshFrameViewHeapSlot(){
-    return g_NwbMeshPushConstants.frameHeapSlots.z;
+    return NwbMeshDrawPush().frameHeapSlots.z;
 }
 
 NwbMeshMaterialContext NwbMeshBuildPushConstantMaterialContext(){

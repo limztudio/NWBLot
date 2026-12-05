@@ -166,7 +166,6 @@ class CsgShaderVariantBuilder{
     )const{
         FixedVector<ShaderVariantDefineAssignment, s_MaxCsgClipShaderVariantDefineAssignments> defineAssignments;
         defineAssignments.push_back(ShaderVariantDefineAssignment(s_CsgEnabledDefineName, s_CsgEnabledDefineAssignment));
-        defineAssignments.push_back(ShaderVariantDefineAssignment(s_CsgIntervalSampleEnabledDefineName, s_CsgIntervalSampleEnabledDefineAssignment));
         if(!projectEvaluatorModuleAssignment.empty())
             defineAssignments.push_back(ShaderVariantDefineAssignment(s_CsgProjectEvaluatorModuleDefineName, projectEvaluatorModuleAssignment));
 

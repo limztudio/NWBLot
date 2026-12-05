@@ -12,19 +12,15 @@
 
 VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
 #ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
-    const u32x3u slots = u32x3u(resources.csgSpanSlots.w, resources.csgRemovedSlots.y, resources.csgRemovedSlots.z);
-    u32 width = 0u;
-    u32 height = 0u;
-    u32 layers = 0u;
-    NwbHeapStorageImage2DArrayFloat4(slots.x).GetDimensions(width, height, layers);
-    if(pixel.x < 0 || pixel.y < 0 || cast<u32>(pixel.x) >= width || cast<u32>(pixel.y) >= height)
+    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    const u32x3u dims = resources.csgRemovedIntervalDepth.getDimensions();
+    if(pixel.x < 0 || pixel.y < 0 || cast<u32>(pixel.x) >= dims.x || cast<u32>(pixel.y) >= dims.y)
         return VectorHalf(0.0h);
 
     const u32x2u samplePixel = u32x2u(cast<u32>(pixel.x), cast<u32>(pixel.y));
-    const u32 rawCount = NwbHeapStorageImage2DArrayUint2(slots.z).Load(i32x3u(pixel.x, pixel.y, 0)).x;
-    const NwbCsgRemovedCapSample cap = NwbCsgSampleNearestRemovedCap(samplePixel, u32x4u(0u, 0u, width, height), slots, s_ShaderCsgInvalidReceiverIndex);
-    const f32 depth = NwbHeapSampledImage2D(resources.gbufferSlots.w).Load(i32x3u(pixel.x, pixel.y, 0)).x;
+    const u32 rawCount = resources.csgRemovedIntervalCount.load(u32x3u(samplePixel.x, samplePixel.y, 0u)).x;
+    const NwbCsgRemovedCapSample cap = NwbCsgSampleNearestRemovedCap(samplePixel, u32x4u(0u, 0u, dims.x, dims.y), resources.csgRemovedIntervalDepth, resources.csgRemovedIntervalData, resources.csgRemovedIntervalCount, s_ShaderCsgInvalidReceiverIndex);
+    const f32 depth = resources.gbufferDepth.load(i32x3u(pixel.x, pixel.y, 0)).x;
 
     f16 hasRawCount = 0.0h;
     if(rawCount > 0u)

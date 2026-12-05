@@ -66,9 +66,6 @@ b8 PopulateCsgClipDefineCombo(
         }
     }
 
-    if(!ValidateInsertedCsgClipImplicitDefine(outCombo.try_emplace(s_CsgIntervalSampleEnabledImplicitDefineName, s_IntervalSampleEnabledImplicitDefineValue).second, s_CsgIntervalSampleEnabledImplicitDefineName, entryName))
-        return false;
-
     return ValidateInsertedCsgClipImplicitDefine(outCombo.try_emplace(s_CsgClipImplicitDefineName, s_EnabledImplicitDefineValue).second, s_CsgClipImplicitDefineName, entryName);
 }
 

@@ -21,6 +21,7 @@ class ShaderCompilerRequest{
     public Path outputPath;
     public Vector<Path> includeDirectories;
     public ShaderOptimizationLevel optimizationLevel = ShaderOptimizationLevel::Default;
+    public b8 emitDebugInfo = false;
 }
 
 class SlangWorkspaceCleanup{

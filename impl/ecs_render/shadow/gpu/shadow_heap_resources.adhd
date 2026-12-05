@@ -12,15 +12,12 @@
 
 const f16 s_ShadowGeometryValidThreshold = 0.5h;
 
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<RWStructuredBuffer<u32, Std430DataLayout>> g_NwbHeapShadowWritableUintBuffers;
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-RWStructuredBuffer<u32, Std430DataLayout> NwbHeapShadowWritableUintBuffer(in u32 slot){
-    return g_NwbHeapShadowWritableUintBuffers[slot];
+GpuBuffer<u32> NwbHeapShadowWritableUintBuffer(in u32 slot){
+    return GpuBuffer<u32>(slot);
 }
 
 

@@ -104,15 +104,15 @@ class AvboitGeometryPreparationResult{
 
 class AvboitGeneratedGeometryReuse : NoCopy{
     private Vector<MaterialPassDrawItem> m_draws;
-    private Vector<InstanceGpuData> m_instances;
+    private Vector<NwbMeshInstanceData> m_instances;
     private MeshFrameBindingSnapshot m_frameBindings;
     private Array<u8, s_MeshViewGpuDataBytes> m_viewBytes;
     private GpuTaskId m_producer;
     private b8 m_captured = false;
 
     public void reset();
-    public b8 capture(in MaterialPassDrawItemPartitionsView draws, in Span<InstanceGpuData> instances, in MeshFrameBindingSnapshot frameBindings, in MeshViewGpuData view, in MaterialPipelinePass pass);
-    public b8 matches(in MaterialPassDrawItemPartitionsView draws, in Span<InstanceGpuData> instances, in MeshFrameBindingSnapshot frameBindings, in MeshViewGpuData view, in MaterialPipelinePass pass);
+    public b8 capture(in MaterialPassDrawItemPartitionsView draws, in Span<NwbMeshInstanceData> instances, in MeshFrameBindingSnapshot frameBindings, in NwbMeshViewBuffer view, in MaterialPipelinePass pass);
+    public b8 matches(in MaterialPassDrawItemPartitionsView draws, in Span<NwbMeshInstanceData> instances, in MeshFrameBindingSnapshot frameBindings, in NwbMeshViewBuffer view, in MaterialPipelinePass pass);
     public b8 publishProducer(in GpuTaskId task);
     public GpuTaskId producerTask()const{ return this.m_producer; }
 }

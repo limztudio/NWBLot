@@ -34,7 +34,7 @@ class CausticsResolveStageNaming{
 
 class CausticsResolveChainInputs{
     public CausticsResolveStageUses prepare;
-    public Array<CausticsResolveStageUses, s_CausticResolvePassCount> wavelets;
+    public Array<CausticsResolveStageUses, s_ShaderCausticResolvePassCount> wavelets;
     public CausticsResolveStageUses upsample;
     public mut DeferredFrameTargets targets;
     public GpuTaskId geometryTask;
@@ -59,14 +59,14 @@ class CausticsResolveChainInputs{
 
 class CausticsResolveChainResult{
     public GpuTaskId causticResolvePrepareTask;
-    public Array<GpuTaskId, s_CausticResolvePassCount> causticResolveWaveletTasks;
+    public Array<GpuTaskId, s_ShaderCausticResolvePassCount> causticResolveWaveletTasks;
     public GpuTaskId causticResolveUpsampleTask;
     public GpuTaskId causticsTask;
 }
 
 class CausticsResolveChainNaming{
     public CausticsResolveStageNaming prepare;
-    public Array<CausticsResolveStageNaming, s_CausticResolvePassCount> wavelets;
+    public Array<CausticsResolveStageNaming, s_ShaderCausticResolvePassCount> wavelets;
     public CausticsResolveStageNaming upsample;
     public CausticsResolveStageNaming timingClose;
 }
@@ -131,7 +131,7 @@ class CausticsGeometryAndResolveInputs{
 
 class CausticsGeometryAndResolveResult{
     public GpuTaskId causticResolvePrepareTask;
-    public Array<GpuTaskId, s_CausticResolvePassCount> causticResolveWaveletTasks;
+    public Array<GpuTaskId, s_ShaderCausticResolvePassCount> causticResolveWaveletTasks;
     public GpuTaskId causticResolveUpsampleTask;
     public GpuTaskId causticsTask;
     public GpuTaskId causticGeometryTask;

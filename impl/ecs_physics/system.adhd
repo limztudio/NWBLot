@@ -223,7 +223,6 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.writeAccess<SkeletonPoseComponent>();
         this.writeAccess<SkeletonJointPaletteComponent>();
         this.readAccess<MeshComponent>();
-        this.readAccess<CsgReceiverComponent>();
         this.readAccess<StaticCsgMeshComponent>();
         this.readAccess<SkinnedCsgMeshComponent>();
         this.readAccess<CsgCutterComponent>();
@@ -3930,6 +3929,10 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         }
     }
 
+    public b8 pollGpuResidentEvents(mut Vector<GpuPhysicsEvent> outEvents){
+        return this.m_gpuDispatcher.pollGpuResidentEvents(outEvents);
+    }
+
     public b8 readbackGpuResidentEvents(mut Vector<GpuPhysicsEvent> outEvents){
         return this.m_gpuDispatcher.readbackGpuResidentEvents(outEvents);
     }
@@ -4302,7 +4305,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             if(gpuResidentNoReadbackActive && gpuEnvOk && this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, fixedDt, subStepCount, false)){
                 usedGpuResidentNoReadback = true;
                 this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, fixedDt);
-                if(this.m_gpuDispatcher.readbackGpuResidentEvents(this.m_gpuResidentEventsScratch))
+                if(this.m_gpuDispatcher.pollGpuResidentEvents(this.m_gpuResidentEventsScratch))
                     this.processGpuResidentStepEvents(false, true);
             }
             else if(gpuResidentHybridActive && this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, fixedDt, subStepCount, false)){

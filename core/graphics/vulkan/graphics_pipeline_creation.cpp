@@ -56,10 +56,6 @@ Object GraphicsPipeline::getNativeHandle(ObjectType objectType)noexcept{
 
 Expected<GraphicsPipelineHandle> Device::createGraphicsPipeline(const GraphicsPipelineDesc& desc, FramebufferInfo const& fbinfo){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("graphics pipeline");
-    if(!m_context.extensions.khrDynamicRendering){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Dynamic rendering extension is required to create graphics pipelines."));
-        return MakeUnexpected(Failure{});
-    }
     if(fbinfo.colorFormats.size() > m_context.physicalDeviceProperties.limits.maxColorAttachments){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Graphics pipeline color count exceeds the device limit."));
         return MakeUnexpected(Failure{});

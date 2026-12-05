@@ -11,9 +11,9 @@
 void NwbAvboitMarkCoverageSlice(in u32 virtualSlice){
     const u32 word = virtualSlice >> s_ShaderAvboitCoverageWordShift;
     const u32 bit = 1u << (virtualSlice & s_ShaderAvboitCoverageBitMask);
-    RWStructuredBuffer<u32, Std430DataLayout> coverageWords = NwbAvboitCoverageWordsUav();
+    GpuBuffer<u32> coverageWords = NwbAvboitCoverageWordsUav();
     if((coverageWords[word] & bit) == 0u)
-        InterlockedOr(coverageWords[word], bit);
+        coverageWords.atomicOr(word, bit);
 }
 
 void NwbAvboitMarkCoverageFromDepth(in f32 depth){

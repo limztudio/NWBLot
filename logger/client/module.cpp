@@ -8,6 +8,7 @@
 #include <global/diagnostics.h>
 #include <global/text_utils.h>
 
+#include <chrono>
 #include <curl/curl.h>
 
 
@@ -151,11 +152,10 @@ b8 Client::internalUpdate(){
         if(this->m_exit.load(MemoryOrder::acquire))
             return reportUnsent();
 
-        for(u32 elapsed = 0u; elapsed < m_retryDelayMs; elapsed += __hidden_logger_client::s_RetrySleepMs){
-            SleepMS(__hidden_logger_client::s_RetrySleepMs);
-            if(this->m_exit.load(MemoryOrder::acquire))
-                return reportUnsent();
-        }
+        UniqueLock<Futex> retryLock(m_retryMutex);
+        if(m_retryCv.wait_for(retryLock, std::chrono::milliseconds(m_retryDelayMs), [this]()noexcept{ return this->m_exit.load(MemoryOrder::acquire); }))
+            return reportUnsent();
+        retryLock.unlock();
         m_retryDelayMs = m_retryDelayMs < __hidden_logger_client::s_MaxRetrySleepMs / 2u
             ? m_retryDelayMs * 2u : __hidden_logger_client::s_MaxRetrySleepMs;
         this->m_semaphore.release();

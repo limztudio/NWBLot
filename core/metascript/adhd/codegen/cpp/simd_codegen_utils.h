@@ -51,7 +51,6 @@ struct StorageVectorSimdInfo{
 void AppendIntSimdLaneExtract(MString& out, MStringView varName, u32 lane, b8 isDouble, MStringView laneType);
 [[nodiscard]] MStringView SimdRegisterCppType(MStringView simdType)noexcept;
 [[nodiscard]] MStringView SimdLoadFunctionCpp(MStringView simdType)noexcept;
-[[nodiscard]] MStringView SimdStoreFunctionCpp(MStringView simdType)noexcept;
 [[nodiscard]] MStringView MapBuiltinMathFunction(MStringView name)noexcept;
 [[nodiscard]] MStringView MapSimdRegisterCall(MStringView callee)noexcept;
 [[nodiscard]] MStringView MapSimdScalarReductionSuffix(MStringView callee)noexcept;

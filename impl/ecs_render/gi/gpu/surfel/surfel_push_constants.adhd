@@ -2,6 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/ecs_render/deferred/gpu/bindless_resource_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [align(4)]
 class SurfelHeapPushConstants{
     public u32 constantsHeapSlot = 0u;
@@ -12,7 +18,7 @@ class SurfelHeapPushConstants{
     public u32 snapshotPoolHeapSlot = 0u;
     public u32 snapshotCellHeadHeapSlot = 0u;
     public u32 traceIndirectArgsHeapSlot = 0u;
-    public u32 deferredResourcesHeapSlot = 0u;
+    public GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot;
     public u32 materialContextSlotsHeapSlot = 0u;
     public u32 worldPositionSlot = 0u;
     public u32 normalSlot = 0u;

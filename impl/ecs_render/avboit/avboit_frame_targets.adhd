@@ -2,18 +2,20 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/avboit/gpu/constants.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
+#include <impl/ecs_render/deferred/gpu/bindless_resource_types.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(size_of<RendererAvboitPushConstants>() == s_ShaderAvboitPushConstantByteSize, "RendererAvboitPushConstants layout must stay stable");
-static_assert(offset_of<RendererAvboitPushConstants>(frame) == size_of<u32>() * s_ShaderAvboitPushFrameWordOffset, "RendererAvboit frame push offset drifted");
-static_assert(offset_of<RendererAvboitPushConstants>(volume) == size_of<u32>() * s_ShaderAvboitPushVolumeWordOffset, "RendererAvboit volume push offset drifted");
-static_assert(offset_of<RendererAvboitPushConstants>(params) == size_of<u32>() * s_ShaderAvboitPushParamsWordOffset, "RendererAvboit params push offset drifted");
-static_assert(offset_of<RendererAvboitPushConstants>(heapSlots) == size_of<u32>() * s_ShaderAvboitPushHeapSlotsWordOffset, "RendererAvboit heap-slot push offset drifted");
+static_assert(size_of<NwbAvboitPushHeader>() == s_ShaderAvboitPushConstantByteSize, "NwbAvboitPushHeader layout must stay stable");
+static_assert(offset_of<NwbAvboitPushHeader>(nwbAvboitFrame) == size_of<u32>() * s_ShaderAvboitPushFrameWordOffset, "RendererAvboit frame push offset drifted");
+static_assert(offset_of<NwbAvboitPushHeader>(nwbAvboitVolume) == size_of<u32>() * s_ShaderAvboitPushVolumeWordOffset, "RendererAvboit volume push offset drifted");
+static_assert(offset_of<NwbAvboitPushHeader>(nwbAvboitParams) == size_of<u32>() * s_ShaderAvboitPushParamsWordOffset, "RendererAvboit params push offset drifted");
+static_assert(offset_of<NwbAvboitPushHeader>(nwbAvboitHeapSlots) == size_of<u32>() * s_ShaderAvboitPushHeapSlotsWordOffset, "RendererAvboit heap-slot push offset drifted");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -30,15 +32,16 @@ class AvboitFrameTargets{
     public Format accumColorFormat = Format::UNKNOWN;
     public Format accumExtinctionFormat = Format::UNKNOWN;
     public Format transmittanceFormat = Format::UNKNOWN;
-    public GpuDescriptorHandle coverageBufferDescriptor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle depthWarpBufferDescriptor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle controlBufferDescriptor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle extinctionBufferDescriptor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle extinctionOverflowBufferDescriptor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle transmittanceTextureStorageDescriptor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle refractionTileListDescriptor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle refractionTileArgumentsDescriptor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle deferredSlotsBufferDescriptor = GpuDescriptorHandleInvalid();
+    public GpuDescriptorTracker descriptors;
+    public GpuBuffer<u32> coverageBufferDescriptor;
+    public GpuBuffer<u32> depthWarpBufferDescriptor;
+    public GpuBuffer<u32> controlBufferDescriptor;
+    public GpuBuffer<u32> extinctionBufferDescriptor;
+    public GpuBuffer<u32> extinctionOverflowBufferDescriptor;
+    public GpuRWTexture3D<f32> transmittanceTextureStorageDescriptor;
+    public GpuBuffer<u32> refractionTileListDescriptor;
+    public GpuBuffer<u32> refractionTileArgumentsDescriptor;
+    public GpuConstant<DeferredBindlessResourceSlots> deferredSlotsBufferDescriptor;
     public TextureHandle lowRasterTarget;
     public TextureHandle accumColor;
     public TextureHandle accumExtinction;
@@ -66,7 +69,7 @@ class AvboitFrameTargets{
 }
 
 void ValidateAvboitPushConstantTargets(in AvboitFrameTargets targets){
-    if(!targets.deferredSlotsBufferDescriptor.valid() || targets.deferredSlotsBufferDescriptor.descriptorClass() != GpuDescriptorClass::UniformBuffer)
+    if(!targets.deferredSlotsBufferDescriptor.valid())
         assert(false);
 }
 
@@ -99,7 +102,7 @@ b8 AvboitTargetsHasRefractionFramebuffer(in AvboitFrameTargets targets){
 }
 
 u32 AvboitTargetsDeferredSlotsBufferSlot(in AvboitFrameTargets targets){
-    return targets.deferredSlotsBufferDescriptor.slot();
+    return targets.deferredSlotsBufferDescriptor.slot;
 }
 
 

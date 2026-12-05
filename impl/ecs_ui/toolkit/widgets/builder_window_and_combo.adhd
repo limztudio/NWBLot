@@ -140,9 +140,10 @@ b8 Builder::beginWindow(in StringView stableKey, in StringView title, mut Window
     this.m_scope.value().m_panelState = window.value();
     this.m_scope.value().m_window.state = Optional<mut WindowState>(state);
     this.m_scope.value().m_window.options = options;
-    this.m_scope.value().m_window.firstUse = !state.initialized;
+    this.m_scope.value().m_window.firstUse = !state.initialized || state.contentRefitRequested;
     WindowState candidate = state;
     candidate.closeRequested = false;
+    candidate.contentRefitRequested = false;
     if(!TryInitializeWindow(options, this.m_scope.value().m_window.metrics, candidate) || !this.m_context.pushScope(stableKey)){
         this.m_context.fail();
         return false;

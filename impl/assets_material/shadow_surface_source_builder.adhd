@@ -34,7 +34,7 @@ class ShadowSurfaceSourceBuilder{
 
     public void appendHookInclude(in u32 id, in StringView surfaceSource, mut String inOutSource)const{
         inOutSource.append(s_GeneratedDefineDirective);
-        inOutSource.append(s_ShadowSurfaceFunctionMacro);
+        inOutSource.append(s_GeneratedMaterialSurfaceMacro);
         inOutSource.push_back(' ');
         inOutSource.append(s_ShadowSurfaceModelPrefix);
         AppendUnsignedDecimal(inOutSource, cast<usize>(id));
@@ -43,7 +43,7 @@ class ShadowSurfaceSourceBuilder{
         inOutSource.append(surfaceSource);
         inOutSource.append(s_GeneratedIncludeDirectiveEnd);
         inOutSource.append(s_GeneratedUndefDirective);
-        inOutSource.append(s_ShadowSurfaceFunctionMacro);
+        inOutSource.append(s_GeneratedMaterialSurfaceMacro);
         inOutSource.push_back('\n');
     }
 

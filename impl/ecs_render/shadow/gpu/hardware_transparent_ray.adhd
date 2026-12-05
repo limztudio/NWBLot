@@ -29,12 +29,12 @@ b8 NwbHwShadowBuildRay(in HardwareTransparentShadowPushConstants push, in u32x2u
         cast<i32>(Min(halfPixel.y * push.receiverFactor, push.height - 1u)),
         0
     );
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> deferredResources = NwbHeapDeferredBindlessResources(push.deferredResourcesHeapSlot);
-    if(NwbHeapSampledImage2D(deferredResources.gbufferSlots.w).Load(texel).x >= s_ShaderSwShadowBackgroundDepth)
+    const DeferredBindlessResourceSlots deferredResources = NwbLoadDeferredBindlessResources(push.deferredResourcesHeapSlot);
+    if(deferredResources.gbufferDepth.load(texel).x >= s_ShaderSwShadowBackgroundDepth)
         return false;
 
-    const VectorSingle worldPositionSample = VectorSingle(NwbHeapSampledImage2D(deferredResources.gbufferSlots.z).Load(texel));
-    const VectorSingle normalSample = VectorSingle(NwbHeapSampledImage2D(deferredResources.gbufferSlots.y).Load(texel));
+    const VectorSingle worldPositionSample = VectorSingle(deferredResources.gbufferWorldPosition.load(texel));
+    const VectorSingle normalSample = VectorSingle(deferredResources.gbufferNormal.load(texel));
     const VectorSingle worldPosition = VectorSingle(
         cast<f32>(cast<f16>(worldPositionSample.x)),
         cast<f32>(cast<f16>(worldPositionSample.y)),
@@ -55,8 +55,8 @@ b8 NwbHwShadowBuildRay(in HardwareTransparentShadowPushConstants push, in u32x2u
             + push.sampleIndex
             + s_ShaderSwShadowTransparentJitterSalt
     );
-    const u32 lightCount = Min(NwbSceneLightCount(deferredResources.avboitSlots.z), s_ShaderMaxSceneLights);
-    const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbHeapSceneLights(deferredResources.avboitSlots.w);
+    const u32 lightCount = Min(NwbSceneLightCount(deferredResources.sceneShading), s_ShaderMaxSceneLights);
+    const GpuBuffer<NwbSceneLight> lights = deferredResources.lightList;
     const f32 targetLightSlot = cast<f32>(push.lightSlot);
     for(u32 i = 0u; i < lightCount; ++i){
         const NwbSceneLight light = lights[i];

@@ -65,7 +65,7 @@ Stmt* StmtParser::parseStatement(){
     if(!AttributeParser::ParseOptionalList(m_cursor, attributes))
         return nullptr;
 
-    const SourceSpan span{m_cursor.current().line, m_cursor.current().column};
+    const SourceSpan span{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
 
     if(m_cursor.check(TokenType::LeftBrace)){
         if(!rejectStatementAttributes(attributes, span, "attributes are not permitted on a plain block statement"))
@@ -91,26 +91,74 @@ Stmt* StmtParser::parseStatement(){
         }
     }
 
-#define NWB_ADHD_EXPORT_UNATTRIBUTED_STMT_KEYWORD(adhdKeyword, parserMethod, rejectAttrMessage) \
-    if(m_cursor.matchIdentifier(adhdKeyword)){ \
-        if(!rejectStatementAttributes(attributes, span, rejectAttrMessage)) \
-            return nullptr; \
-        return parserMethod(span); \
+    struct UnattributedStmtDesc{
+        MStringView keyword;
+        Stmt* (*parseFn)(StmtParser&, SourceSpan);
+        MStringView rejectAttrMessage;
+    };
+    static constexpr Array<UnattributedStmtDesc, 2> s_UnattributedStmts = {{
+        {
+            .keyword = "return",
+            .parseFn = [](StmtParser& self, const SourceSpan s){ return self.parseReturnStatement(s); },
+            .rejectAttrMessage = "attributes are not permitted on 'return' statements",
+        },
+        {
+            .keyword = "const",
+            .parseFn = [](StmtParser& self, const SourceSpan s){ return self.parseConstDeclaration(s); },
+            .rejectAttrMessage = "attributes are not permitted on local 'const' declarations",
+        },
+    }};
+    for(const UnattributedStmtDesc& entry : s_UnattributedStmts){
+        if(m_cursor.matchIdentifier(entry.keyword)){
+            if(!rejectStatementAttributes(attributes, span, entry.rejectAttrMessage))
+                return nullptr;
+            return entry.parseFn(*this, span);
+        }
     }
-#define NWB_ADHD_EXPORT_CONTROL_STMT_KEYWORD(adhdKeyword, parserMethod) \
-    if(m_cursor.matchIdentifier(adhdKeyword)) \
-        return parserMethod(span, attributes);
-#define NWB_ADHD_EXPORT_FOR_STMT_KEYWORD(adhdKeyword, isParallel) \
-    if(m_cursor.matchIdentifier(adhdKeyword)) \
-        return parseForOrParallelFor(span, isParallel, attributes);
-#define NWB_ADHD_EXPORT_SIMPLE_STMT_KEYWORD(adhdKeyword, stmtKind, rejectAttrMessage, missingSemiMessage) \
-    if(m_cursor.matchIdentifier(adhdKeyword)) \
-        return parseSimpleKeywordStatement(stmtKind, span, attributes, rejectAttrMessage, missingSemiMessage);
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_SIMPLE_STMT_KEYWORD
-#undef NWB_ADHD_EXPORT_FOR_STMT_KEYWORD
-#undef NWB_ADHD_EXPORT_CONTROL_STMT_KEYWORD
-#undef NWB_ADHD_EXPORT_UNATTRIBUTED_STMT_KEYWORD
+
+    struct ControlStmtDesc{
+        MStringView keyword;
+        Stmt* (StmtParser::*parserMethod)(SourceSpan, Span<const ParsedAttribute>);
+    };
+    static constexpr Array<ControlStmtDesc, 4> s_ControlStmts = {{
+        { .keyword = "if",     .parserMethod = &StmtParser::parseIfStatement      },
+        { .keyword = "switch", .parserMethod = &StmtParser::parseSwitchStatement  },
+        { .keyword = "while",  .parserMethod = &StmtParser::parseWhileStatement   },
+        { .keyword = "do",     .parserMethod = &StmtParser::parseDoWhileStatement },
+    }};
+    for(const ControlStmtDesc& entry : s_ControlStmts){
+        if(m_cursor.matchIdentifier(entry.keyword))
+            return (this->*entry.parserMethod)(span, attributes);
+    }
+
+    struct ForStmtDesc{
+        MStringView keyword;
+        b8 isParallel;
+    };
+    static constexpr Array<ForStmtDesc, 2> s_ForStmts = {{
+        { .keyword = "for",          .isParallel = false },
+        { .keyword = "parallel_for", .isParallel = true  },
+    }};
+    for(const ForStmtDesc& entry : s_ForStmts){
+        if(m_cursor.matchIdentifier(entry.keyword))
+            return parseForOrParallelFor(span, entry.isParallel, attributes);
+    }
+
+    struct SimpleStmtDesc{
+        MStringView keyword;
+        StmtKind::Enum stmtKind;
+        MStringView rejectAttrMessage;
+        MStringView missingSemiMessage;
+    };
+    static constexpr Array<SimpleStmtDesc, 3> s_SimpleStmts = {{
+        { .keyword = "break",    .stmtKind = StmtKind::Break,    .rejectAttrMessage = "attributes are not permitted on 'break' statements",    .missingSemiMessage = "expected ';' after 'break'"    },
+        { .keyword = "continue", .stmtKind = StmtKind::Continue, .rejectAttrMessage = "attributes are not permitted on 'continue' statements", .missingSemiMessage = "expected ';' after 'continue'" },
+        { .keyword = "discard",  .stmtKind = StmtKind::Discard,  .rejectAttrMessage = "attributes are not permitted on 'discard' statements",  .missingSemiMessage = "expected ';' after 'discard'"  },
+    }};
+    for(const SimpleStmtDesc& entry : s_SimpleStmts){
+        if(m_cursor.matchIdentifier(entry.keyword))
+            return parseSimpleKeywordStatement(entry.stmtKind, span, attributes, entry.rejectAttrMessage, entry.missingSemiMessage);
+    }
 
     if(m_cursor.matchIdentifier(KeywordSemantics::s_Parallel))
         return parseParallelStatement(span, attributes);
@@ -384,7 +432,7 @@ Stmt* StmtParser::parseSwitchStatement(const SourceSpan span, const Span<const P
     b8 hasDefault = false;
     while(!m_cursor.check(TokenType::RightBrace) && !m_cursor.check(TokenType::EndOfFile)){
         SwitchCase switchCase(m_cursor.arena());
-        switchCase.span = SourceSpan{m_cursor.current().line, m_cursor.current().column};
+        switchCase.span = SourceSpan{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
 
         if(m_cursor.matchIdentifier(KeywordSemantics::s_Case)){
             switchCase.matchExpr = m_exprParser.parseExpression();
@@ -607,7 +655,7 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
                 ? ExprKind::IntegerLiteral
                 : ExprKind::Identifier;
             gpuCpuThresholdExpr->text = attr.arguments[0].text;
-            gpuCpuThresholdExpr->span = SourceSpan{ attr.line, attr.column };
+            gpuCpuThresholdExpr->span = SourceSpan{ attr.line, attr.column, attr.fileIndex };
             if(attr.arguments.size() == 2u){
                 if(attr.arguments[1].kind != TokenType::Identifier || attr.arguments[1].text != KeywordSemantics::s_Parallel){
                     m_cursor.error(attr.line, attr.column, "'[cpu_threshold(...)]' optional second argument must be 'parallel'");

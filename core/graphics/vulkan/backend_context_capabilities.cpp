@@ -73,9 +73,6 @@ void PhysicalDeviceCapabilities::QueryFeatureSupport(const VolkInstanceTable& in
     outSupport.vulkan12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
     outSupport.vulkan13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
     outSupport.descriptorBuffer.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_BUFFER_FEATURES_EXT;
-    outSupport.dynamicRendering.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES;
-    outSupport.synchronization2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES;
-    outSupport.maintenance4.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_4_FEATURES;
 
     void* featureChain = nullptr;
     const auto appendFeature = [&featureChain](const NotNull<void*> feature)noexcept{
@@ -85,36 +82,18 @@ void PhysicalDeviceCapabilities::QueryFeatureSupport(const VolkInstanceTable& in
     };
     appendFeature(MakeNotNull(&outSupport.vulkan11));
     appendFeature(MakeNotNull(&outSupport.vulkan12));
-    if(options.apiSupportsVulkan13)
-        appendFeature(MakeNotNull(&outSupport.vulkan13));
-    else{
-        if(options.dynamicRenderingExtensionAvailable)
-            appendFeature(MakeNotNull(&outSupport.dynamicRendering));
-        if(options.synchronization2ExtensionAvailable)
-            appendFeature(MakeNotNull(&outSupport.synchronization2));
-        if(options.maintenance4ExtensionAvailable)
-            appendFeature(MakeNotNull(&outSupport.maintenance4));
-    }
+    appendFeature(MakeNotNull(&outSupport.vulkan13));
     if(options.descriptorBufferExtensionAvailable)
         appendFeature(MakeNotNull(&outSupport.descriptorBuffer));
 
     outSupport.features.pNext = featureChain;
     instanceDispatch.vkGetPhysicalDeviceFeatures2(physicalDevice, &outSupport.features);
 
-    if(options.apiSupportsVulkan13){
-        outSupport.dynamicRendering.dynamicRendering = outSupport.vulkan13.dynamicRendering;
-        outSupport.synchronization2.synchronization2 = outSupport.vulkan13.synchronization2;
-        outSupport.maintenance4.maintenance4 = outSupport.vulkan13.maintenance4;
-    }
-
     outSupport.features.pNext = nullptr;
     outSupport.vulkan11.pNext = nullptr;
     outSupport.vulkan12.pNext = nullptr;
     outSupport.vulkan13.pNext = nullptr;
     outSupport.descriptorBuffer.pNext = nullptr;
-    outSupport.dynamicRendering.pNext = nullptr;
-    outSupport.synchronization2.pNext = nullptr;
-    outSupport.maintenance4.pNext = nullptr;
 }
 
 AStringView PhysicalDeviceCapabilities::FindMissingFeature(const PhysicalDeviceFeatureSupport& support)noexcept{
@@ -177,9 +156,9 @@ AStringView PhysicalDeviceCapabilities::FindMissingFeature(const PhysicalDeviceF
         return "shaderSubgroupExtendedTypes";
     if(support.vulkan12.scalarBlockLayout != VK_TRUE)
         return "scalarBlockLayout";
-    if(support.dynamicRendering.dynamicRendering != VK_TRUE)
+    if(support.vulkan13.dynamicRendering != VK_TRUE)
         return "dynamicRendering";
-    if(support.synchronization2.synchronization2 != VK_TRUE)
+    if(support.vulkan13.synchronization2 != VK_TRUE)
         return "synchronization2";
     if(support.descriptorBuffer.descriptorBuffer != VK_TRUE)
         return "descriptorBuffer";

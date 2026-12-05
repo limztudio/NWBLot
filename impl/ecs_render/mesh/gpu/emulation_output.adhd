@@ -25,7 +25,7 @@ void NwbMeshStoreGeneratedIndices(in u32 primitiveBase, in u32x3u indices){
 }
 
 void NwbMeshInitializeCulledVertex(){
-    RWStructuredBuffer<NwbMeshGeneratedVertex, Std430DataLayout> generatedVertices = NwbMeshGeneratedVertices();
+    GpuBuffer<NwbMeshGeneratedVertex> generatedVertices = NwbMeshGeneratedVertices();
     generatedVertices[s_ShaderMeshEmulationSentinelVertexIndex] = NwbMeshBuildGeneratedVertexWithRasterFlags(
         VectorSingle(s_ShaderMeshCulledClipPosition),
         VectorSingle(0.0f, 0.0f, 1.0f, 0.0f),

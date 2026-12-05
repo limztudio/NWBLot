@@ -20,17 +20,17 @@ class RefractionResolveScreenPipeline{
         if(!NwbRefractionResolvePixel(push, groupId, groupThreadId, pixel))
             return;
 
-        const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbRefractionResources(push);
-        RWTexture2D<f32x4> outputImage = NwbRefractionOutput(push);
+        const DeferredBindlessResourceSlots resources = NwbRefractionResources(push);
+        GpuRWTexture2D<f32x4> outputImage = NwbRefractionOutput(push);
         const i32x3u pixelTexel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-        const f32 depth = NwbHeapSampledImage2D(resources.refractionSlots0.x).Load(pixelTexel).x;
+        const f32 depth = resources.refractionDepth.loadUniform(pixelTexel).x;
         if(depth >= 1.0f){
-            outputImage.Store(pixel, f32x4(0.0f));
+            outputImage.store(pixel, f32x4(0.0f));
             return;
         }
-        const VectorSingle normalIor = VectorSingle(NwbHeapSampledImage2D(resources.refractionSlots0.y).Load(pixelTexel));
+        const VectorSingle normalIor = VectorSingle(resources.refractionNormalIor.loadUniform(pixelTexel));
         if(!NwbRefractionIorEligible(normalIor.w)){
-            outputImage.Store(pixel, f32x4(0.0f));
+            outputImage.store(pixel, f32x4(0.0f));
             return;
         }
 
@@ -65,16 +65,16 @@ class RefractionResolveScreenPipeline{
             resolvedPixel = samplePixel;
         const i32x3u resolvedTexel = i32x3u(cast<i32>(resolvedPixel.x), cast<i32>(resolvedPixel.y), 0);
         const VectorHalf opaque = NwbRefractionOpaqueBackground(push, resolvedPixel);
-        const f16 behindExtinction = cast<f16>(NwbHeapSampledImage2D(resources.compositeSlots.z).Load(resolvedTexel).x);
+        const f16 behindExtinction = cast<f16>(resources.avboitAccumExtinction.loadUniform(resolvedTexel).x);
         VectorHalf background = opaque;
         if(behindExtinction > 0.0h){
             b8 allowTransparency = true;
             if(displaced && (samplePixel.x != pixel.x || samplePixel.y != pixel.y)){
-                if(NwbHeapSampledImage2D(resources.refractionSlots0.x).Load(resolvedTexel).x >= 1.0f)
+                if(resources.refractionDepth.loadUniform(resolvedTexel).x >= 1.0f)
                     allowTransparency = false;
                 else{
-                    const VectorSingle pixelPacked = VectorSingle(NwbHeapSampledImage2D(resources.refractionSlots1.w).Load(pixelTexel));
-                    const VectorSingle resolvedPacked = VectorSingle(NwbHeapSampledImage2D(resources.refractionSlots1.w).Load(resolvedTexel));
+                    const VectorSingle pixelPacked = VectorSingle(resources.refractionInstance.loadUniform(pixelTexel));
+                    const VectorSingle resolvedPacked = VectorSingle(resources.refractionInstance.loadUniform(resolvedTexel));
                     const u32 primaryEntityId = NwbAvboitUnpackRefractionEntityId(f32x2u(pixelPacked.x, pixelPacked.y));
                     if(NwbAvboitUnpackRefractionEntityId(f32x2u(resolvedPacked.x, resolvedPacked.y)) != primaryEntityId)
                         allowTransparency = false;
@@ -83,10 +83,10 @@ class RefractionResolveScreenPipeline{
             if(allowTransparency)
                 background = NwbRefractionCompositeBehindBackground(push, resolvedTexel, opaque, behindExtinction);
         }
-        const VectorSingle tintSample = VectorSingle(NwbHeapSampledImage2D(resources.refractionSlots0.z).Load(pixelTexel));
+        const VectorSingle tintSample = VectorSingle(resources.refractionTintCoverage.loadUniform(pixelTexel));
         const VectorHalf tint = Saturate(VectorHalf(cast<f16>(tintSample.x), cast<f16>(tintSample.y), cast<f16>(tintSample.z), 0.0h));
         const VectorHalf resolvedColor = VectorHalf((background * NwbRefractionFallbackAttenuation(tint, entry.ior, entry.cosine)).xyz, 1.0h);
-        outputImage.Store(pixel, f32x4(cast<f32>(resolvedColor.x), cast<f32>(resolvedColor.y), cast<f32>(resolvedColor.z), cast<f32>(resolvedColor.w)));
+        outputImage.store(pixel, f32x4(cast<f32>(resolvedColor.x), cast<f32>(resolvedColor.y), cast<f32>(resolvedColor.z), cast<f32>(resolvedColor.w)));
     }
 }
 

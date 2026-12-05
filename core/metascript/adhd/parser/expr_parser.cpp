@@ -33,7 +33,7 @@ namespace __hidden_adhd_expr_parser{
     node->text = opTok.text;
     node->lhs = lhs;
     node->rhs = rhs;
-    node->span = SourceSpan{opTok.line, opTok.column};
+    node->span = SourceSpan{opTok.line, opTok.column, opTok.fileIndex};
     return node;
 }
 
@@ -44,7 +44,7 @@ namespace __hidden_adhd_expr_parser{
     node->text = opTok.text;
     node->lhs = operand;
     node->isPostfix = isPostfix;
-    node->span = SourceSpan{opTok.line, opTok.column};
+    node->span = SourceSpan{opTok.line, opTok.column, opTok.fileIndex};
     return node;
 }
 
@@ -194,7 +194,7 @@ Expr* ExprParser::parsePostfix(){
             const Token memberTok = m_cursor.current();
             m_cursor.advance();
             if(m_cursor.check(TokenType::ColonColon)){
-                expr = parseScopeAccessChain(expr, {}, memberTok.text, SourceSpan{memberTok.line, memberTok.column});
+                expr = parseScopeAccessChain(expr, {}, memberTok.text, SourceSpan{memberTok.line, memberTok.column, memberTok.fileIndex});
                 if(!expr)
                     return nullptr;
                 continue;
@@ -203,7 +203,7 @@ Expr* ExprParser::parsePostfix(){
             node->kind = ExprKind::MemberAccess;
             node->lhs = expr;
             node->text = memberTok.text;
-            node->span = SourceSpan{memberTok.line, memberTok.column};
+            node->span = SourceSpan{memberTok.line, memberTok.column, memberTok.fileIndex};
             expr = node;
             continue;
         }
@@ -273,7 +273,7 @@ Expr* ExprParser::parsePostfix(){
 
 Expr* ExprParser::parsePrimary(){
     const Token tok = m_cursor.current();
-    const SourceSpan span{tok.line, tok.column};
+    const SourceSpan span{tok.line, tok.column, tok.fileIndex};
 
     ExprKind::Enum literalKind = ExprKind::IntegerLiteral;
     if(TryMapLiteralTokenToExprKind(tok.type, literalKind)){
@@ -501,7 +501,7 @@ Expr* ExprParser::parseLambda(const SourceSpan span){
         if(!m_cursor.check(TokenType::RightBracket)){
             for(;;){
                 LambdaCapture cap;
-                cap.span = SourceSpan{m_cursor.current().line, m_cursor.current().column};
+                cap.span = SourceSpan{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
                 cap.mode = MatchParamPassingMode(m_cursor);
                 if(cap.mode == ParamPassingMode::None || cap.mode == ParamPassingMode::Out){
                     m_cursor.error("lambda capture must explicitly specify 'in' or 'mut'");

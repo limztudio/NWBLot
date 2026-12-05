@@ -23,7 +23,6 @@ const Name s_UiSmokeNamePanelNormal = "panel.normal";
 const Name s_UiSmokeNameButtonNormal = "button.normal";
 const Name s_UiSmokeNameButtonHover = "button.hover";
 const Name s_UiSmokeNameComboArrow = "combo.arrow";
-const Name s_UiSmokeNameTestsUiLayerPersistentState = "tests/ui_layer/persistent_state";
 const Name s_UiSmokeNameTestsUiLayerPersistentStateBuffer = "tests/ui_layer/persistent_state_buffer";
 const Name s_UiSmokeNameProgressFill = "progress.fill";
 const u64 s_ResizePreparationPresentations = 4u;
@@ -958,14 +957,6 @@ b8 IsUiLayerSliderSmokeEnabled(){
 
 b8 IsUiLayerSliderSkinSmokeEnabled(){
     return ReadSmokeEnvironmentFlag("NWB_UI_LAYER_SLIDER_SKIN");
-}
-
-b8 IsUiLayerTextAreaSmokeEnabled(){
-    return ReadSmokeEnvironmentFlag("NWB_UI_LAYER_TEXT_AREA");
-}
-
-b8 IsUiLayerTextAreaSkinSmokeEnabled(){
-    return ReadSmokeEnvironmentFlag("NWB_UI_LAYER_TEXT_AREA_SKIN");
 }
 
 b8 IsUiLayerTextureImageSmokeEnabled(){

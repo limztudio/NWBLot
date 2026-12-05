@@ -132,8 +132,8 @@ RayTracingRefractionGraphResources ResolveRefractionGraphTaskResources(
 ){
     RayTracingRefractionGraphResources resources = sourceResources;
     if(resources.usesHardwareTrace && !IsRefractionHardwareDispatchReady(true, hasPreparationFlag, preparationReady)){
-        resources.pipeline = resources.screenFallbackPipeline;
-        resources.densePipeline = resources.denseScreenFallbackPipeline;
+        resources.pipeline.reset();
+        resources.densePipeline.reset();
         resources.usesHardwareTrace = false;
         resources.tlasHeapHandle = GpuDescriptorHandleInvalid();
         resources.materialContextSlotsHeapSlot = 0u;

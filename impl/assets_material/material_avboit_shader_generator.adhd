@@ -10,18 +10,14 @@
 
 const StringView s_AvboitAccumulateGeneratedDirLeaf = "material_avboit_accumulate_pixel_shaders";
 const StringView s_AvboitAccumulateAuthoringHeader = "impl/ecs_render/avboit/gpu/accumulate_ps_authoring.adhd";
-const StringView s_AvboitAccumulateEntryPointSource = "[shader(\"fragment\")]\nNwbAvboitAccumulatePixelOutput main(in NwbAvboitAccumulatePixelInput input){\n    const NwbGeneratedMaterialSurfaceProvider provider = NwbGeneratedMaterialSurfaceProvider();\n    return NwbAvboitAccumulatePsMain<NwbGeneratedMaterialSurfaceProvider>(provider, input);\n}\n";
 const StringView s_AvboitOccupancyGeneratedDirLeaf = "material_avboit_occupancy_pixel_shaders";
 const StringView s_AvboitOccupancyAuthoringHeader = "impl/ecs_render/avboit/gpu/occupancy_ps_authoring.adhd";
-const StringView s_AvboitOccupancyEntryPointSource = "[shader(\"fragment\")]\nvoid main(in NwbAvboitMaterialAlphaPixelInput input){\n    const NwbGeneratedMaterialSurfaceProvider provider = NwbGeneratedMaterialSurfaceProvider();\n    NwbAvboitOccupancyPsMain<NwbGeneratedMaterialSurfaceProvider>(provider, input);\n}\n";
 const StringView s_AvboitExtinctionGeneratedDirLeaf = "material_avboit_extinction_pixel_shaders";
 const StringView s_AvboitExtinctionAuthoringHeader = "impl/ecs_render/avboit/gpu/extinction_ps_authoring.adhd";
-const StringView s_AvboitExtinctionEntryPointSource = "[shader(\"fragment\")]\nvoid main(in NwbAvboitMaterialAlphaPixelInput input){\n    const NwbGeneratedMaterialSurfaceProvider provider = NwbGeneratedMaterialSurfaceProvider();\n    NwbAvboitExtinctionPsMain<NwbGeneratedMaterialSurfaceProvider>(provider, input);\n}\n";
 const StringView s_AvboitGeneratedPixelShaderHeaderLine = "// Generated per-material AVBOIT pass pixel shader: engine AVBOIT pass authoring + this material's\n";
 const StringView s_MaterialGeneratedPixelShaderDirLeaf = "material_pixel_shaders";
 const StringView s_MaterialGeneratedPixelShaderHeaderLine = "// Generated per-material G-buffer pixel shader: engine pixel-shader authoring + this material's\n";
 const StringView s_MaterialGeneratedPixelShaderAuthoringHeader = "impl/ecs_render/mesh/gpu/material_ps_authoring.adhd";
-const StringView s_MaterialGeneratedPixelShaderEntryPointSource = "[shader(\"fragment\")]\nNwbMeshGBufferOutput main(in NwbMeshPixelInput input){\n    const NwbGeneratedMaterialSurfaceProvider provider = NwbGeneratedMaterialSurfaceProvider();\n    return NwbMeshRunGBufferPixel<NwbGeneratedMaterialSurfaceProvider>(provider, input);\n}\n";
 const StringView s_MaterialGeneratedPixelShaderNamePrefix = "generated/material_ps/";
 
 enum<u8> MaterialPixelPass{
@@ -36,7 +32,10 @@ class MaterialPixelShaderPassSpec{
     public StringView directory = s_MaterialGeneratedPixelShaderDirLeaf;
     public StringView header = s_MaterialGeneratedPixelShaderHeaderLine;
     public StringView authoring = s_MaterialGeneratedPixelShaderAuthoringHeader;
-    public StringView entryPoint = s_MaterialGeneratedPixelShaderEntryPointSource;
+    public StringView returnType = "NwbMeshGBufferOutput";
+    public StringView inputType = "NwbMeshPixelInput";
+    public StringView entryHelper = "NwbMeshRunGBufferPixel";
+    public b8 returnsValue = true;
     public StringView prefix = s_MaterialGeneratedPixelShaderNamePrefix;
     public StringView label = "Material pixel shader generation";
     public StringView passLabel = "";
@@ -58,21 +57,30 @@ MaterialPixelShaderPassSpec MaterialShaderPassSpec(in MaterialPixelPass pass){
     if(pass == MaterialPixelPass::Accumulate){
         spec.directory = s_AvboitAccumulateGeneratedDirLeaf;
         spec.authoring = s_AvboitAccumulateAuthoringHeader;
-        spec.entryPoint = s_AvboitAccumulateEntryPointSource;
+        spec.returnType = "NwbAvboitAccumulatePixelOutput";
+        spec.inputType = "NwbAvboitAccumulatePixelInput";
+        spec.entryHelper = "NwbAvboitAccumulatePsMain";
+        spec.returnsValue = true;
         spec.prefix = s_AvboitAccumulatePixelShaderGeneratedPrefix;
         spec.passLabel = s_MaterialAvboitAccumulatePassLabel;
     }
     else if(pass == MaterialPixelPass::Occupancy){
         spec.directory = s_AvboitOccupancyGeneratedDirLeaf;
         spec.authoring = s_AvboitOccupancyAuthoringHeader;
-        spec.entryPoint = s_AvboitOccupancyEntryPointSource;
+        spec.returnType = "void";
+        spec.inputType = "NwbAvboitMaterialAlphaPixelInput";
+        spec.entryHelper = "NwbAvboitOccupancyPsMain";
+        spec.returnsValue = false;
         spec.prefix = s_AvboitOccupancyPixelShaderGeneratedPrefix;
         spec.passLabel = s_MaterialAvboitOccupancyPassLabel;
     }
     else{
         spec.directory = s_AvboitExtinctionGeneratedDirLeaf;
         spec.authoring = s_AvboitExtinctionAuthoringHeader;
-        spec.entryPoint = s_AvboitExtinctionEntryPointSource;
+        spec.returnType = "void";
+        spec.inputType = "NwbAvboitMaterialAlphaPixelInput";
+        spec.entryHelper = "NwbAvboitExtinctionPsMain";
+        spec.returnsValue = false;
         spec.prefix = s_AvboitExtinctionPixelShaderGeneratedPrefix;
         spec.passLabel = s_MaterialAvboitExtinctionPassLabel;
     }
@@ -123,7 +131,7 @@ Expected<Vector<GeneratedMaterialPixelShader>> EmitMaterialPassPixelShaders(
                 return MakeUnexpected(Failure());
         }
         String source;
-        BuildGeneratedMaterialPixelShaderSource(spec.header, spec.authoring, entry.materialInterface, entry.surfaceSource, spec.entryPoint, source);
+        BuildGeneratedMaterialPixelShaderSource(spec.header, spec.authoring, entry.materialInterface, entry.surfaceSource, spec.returnType, spec.inputType, spec.entryHelper, spec.returnsValue, source);
         String relative(entry.virtualPath);
         relative.append(s_GeneratedShaderSourceExtension);
         const Path output = root / relative;

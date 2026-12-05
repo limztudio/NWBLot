@@ -13,7 +13,10 @@
 #include <global/process.h>
 #include <global/simd/vector_arithmetic.h>
 #include <global/simd/vector_rounding.h>
+#include <global/sync.h>
 #include <global/thread.h>
+
+#include <chrono>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -181,6 +184,7 @@ public:
     template<typename... Args>
     b8 init(Args&&... args){
         if constexpr(requires{ T::GlobalInit(); }){
+            NothrowScopedLock globalInitLock(T::s_GlobalInitMutex);
             if(!T::s_GlobalInit){
                 if(!T::GlobalInit())
                     return false;
@@ -221,8 +225,11 @@ protected:
     void stopWorker(){
         const b8 alreadyStopping = m_exit.exchange(true, MemoryOrder::acq_rel);
 
-        if(!alreadyStopping)
+        if(!alreadyStopping){
             MakeNotNull(checked_cast<T*>(this))->internalDestroy();
+            if constexpr(requires(T& self){ self.wakeWorker(); })
+                MakeNotNull(checked_cast<T*>(this))->wakeWorker();
+        }
         if(m_thread.joinable())
             m_thread.join();
     }
@@ -253,8 +260,11 @@ private:
                 static constexpr f32 s_MillisecondsPerSecondF = 1000.0f;
                 static constexpr u32 s_MinSleepMilliseconds = 1u;
                 const u32 sleepMilliseconds = Max<u32>(s_MinSleepMilliseconds, static_cast<u32>(VectorGetX(VectorCeiling(VectorMultiply(VectorReplicate(remainingSeconds), VectorReplicate(s_MillisecondsPerSecondF))))));
-                SleepMS(sleepMilliseconds);
-                continue;
+                UniqueLock<Futex> waitLock(self.m_waitMutex);
+                self.m_waitCv.wait_for(waitLock, std::chrono::milliseconds(sleepMilliseconds), [&]()noexcept{ return self.m_exit.load(MemoryOrder::acquire); });
+                if(!self.m_exit.load(MemoryOrder::acquire))
+                    continue;
+                waitLock.unlock();
             }
 
             self.m_lastUpdateTime = currentTime;
@@ -273,11 +283,18 @@ public:
 
 
 protected:
+    void wakeWorker()noexcept{
+        UniqueLock<Futex> waitLock(m_waitMutex);
+        m_waitCv.notify_all();
+    }
+
     void enqueue(MessageType&& data){ LoggerWorkerBase<T>::m_messageQueue.emplace(Move(data)); }
 
 
 private:
     Timer m_lastUpdateTime;
+    Futex m_waitMutex;
+    ConditionVariableAny m_waitCv;
 };
 
 template<typename T>
@@ -286,6 +303,7 @@ class QueuedLoggerWorkerBase : public LoggerWorkerBase<T>{
 
 
 private:
+    static inline Futex s_GlobalInitMutex;
     static inline b8 s_GlobalInit = false;
 
 

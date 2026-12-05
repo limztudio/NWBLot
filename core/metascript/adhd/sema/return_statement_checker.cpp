@@ -36,9 +36,6 @@ b8 ReturnStatementChecker::check(ClassDecl* ownerClass, const Span<const ScopedV
     }
     if(activeRetType && stmt.expr){
         LambdaCaptureAnalyzer(scope, m_checker.m_symbols).propagateFuncCaptureBytes(const_cast<TypeRef*>(activeRetType), stmt.expr);
-        const MStringView baseRetTypeName = m_checker.m_symbols.resolveBaseTypeName(activeRetType->name);
-        if(RequiresTCharAdaptation(baseRetTypeName))
-            m_checker.markStringToPathAdaptation(ownerClass, &method, scope, *stmt.expr);
         if(retRefMode != ParamPassingMode::None){
             b8 isDanglingReturn = false;
             if(stmt.expr->kind == ExprKind::Identifier){
@@ -77,7 +74,7 @@ b8 ReturnStatementChecker::check(ClassDecl* ownerClass, const Span<const ScopedV
                 ok = false;
             }
             if(
-                m_checker.m_symbols.findInterface(baseRetTypeName)
+                m_checker.m_symbols.findInterface(m_checker.m_symbols.resolveBaseTypeName(activeRetType->name))
                 && !m_checker.verifyConcreteClassImplementsInterface(ownerClass, method, *stmt.expr, activeRetType, scope, stmt.span, "cannot return concrete class for interface reference return type: class does not implement the interface", errors)
             )
                 ok = false;

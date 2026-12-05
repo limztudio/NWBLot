@@ -294,10 +294,6 @@ struct TraitResolutionMemoryCache{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 IsIdentChar(const MChar ch)noexcept{
-    return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_';
-}
-
 [[nodiscard]] b8 ContainsTemplateArgToken(const MStringView text, const MStringView token)noexcept{
     if(token.empty() || text.size() < token.size() + 2u)
         return false;
@@ -314,18 +310,14 @@ struct TraitResolutionMemoryCache{
             continue;
         }
         if(angleDepth > 0u && i + token.size() <= text.size() && text.substr(i, token.size()) == token){
-            const b8 leftOk = (i == 0u) || !IsIdentChar(text[i - 1u]);
+            const b8 leftOk = (i == 0u) || !IsAsciiIdentifierChar(text[i - 1u]);
             const usize endPos = i + token.size();
-            const b8 rightOk = (endPos >= text.size()) || !IsIdentChar(text[endPos]);
+            const b8 rightOk = (endPos >= text.size()) || !IsAsciiIdentifierChar(text[endPos]);
             if(leftOk && rightOk)
                 return true;
         }
     }
     return false;
-}
-
-[[nodiscard]] MChar AsciiLowerChar(const MChar ch)noexcept{
-    return (ch >= 'A' && ch <= 'Z') ? static_cast<MChar>(ch + ('a' - 'A')) : ch;
 }
 
 [[nodiscard]] b8 ContainsAsciiCaseInsensitive(const MStringView text, const MStringView lowerNeedle)noexcept{
@@ -334,7 +326,7 @@ struct TraitResolutionMemoryCache{
     for(usize i = 0u; i + lowerNeedle.size() <= text.size(); ++i){
         b8 matched = true;
         for(usize j = 0u; j < lowerNeedle.size(); ++j){
-            if(AsciiLowerChar(text[i + j]) != lowerNeedle[j]){
+            if(ToAsciiLower(text[i + j]) != lowerNeedle[j]){
                 matched = false;
                 break;
             }
@@ -555,7 +547,7 @@ void CollectEnclosingTemplateTypeParams(MetaArena& arena, CXCursor cursor, MVect
     while(i < view.size()){
         const MStringView rem = view.substr(i);
         const auto startsWord = [&](const MStringView kw)noexcept -> b8{
-            return rem.starts_with(kw) && (i == 0u || !IsIdentChar(view[i - 1u]));
+            return rem.starts_with(kw) && (i == 0u || !IsAsciiIdentifierChar(view[i - 1u]));
         };
         if(startsWord("class ")){
             i += 6u;

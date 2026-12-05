@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "light_space_constants.adhd"
+#include "light_space_view_types.adhd"
 #include "csg_shadow_constants.adhd"
 #include "impl/assets_graphics/common/math.adhd"
 #include "impl/assets_graphics/bindless/bindless_heap.adhd"
@@ -12,14 +12,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-class NwbLightSpaceView{
-    public Array<f32x4, s_ShaderLightSpaceViewRowCount> worldToClipRows;
-    public f32x4 originOrDirection = f32x4(0.0f);
-    public f32x4 depthRange = f32x4(0.0f);
-    public u32x4 map = u32x4(0u);
-    public u32x4 light = u32x4(0u);
-}
 
 class NwbLightSpaceEvent{
     public f32 depth = 0.0f;
@@ -33,10 +25,10 @@ class NwbLightSpaceEvent{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbLightSpaceView NwbLightSpaceLoadView(in u32 viewSlot, in u32 index){
+LightSpaceViewGpu NwbLightSpaceLoadView(in u32 viewSlot, in u32 index){
     const u32 base = index * s_ShaderLightSpaceViewBytes;
     const ByteAddressBuffer viewBuffer = NwbHeapRawBuffer(viewSlot);
-    NwbLightSpaceView view;
+    LightSpaceViewGpu view;
     for(u32 row = 0u; row < s_ShaderLightSpaceViewRowCount; ++row)
         view.worldToClipRows[row] = VectorSingle(AsFloat(viewBuffer.Load4(base + row * s_ShaderLightSpaceViewRowBytes)));
     view.originOrDirection = VectorSingle(AsFloat(viewBuffer.Load4(base + s_ShaderLightSpaceViewOriginOffset)));
@@ -46,7 +38,7 @@ NwbLightSpaceView NwbLightSpaceLoadView(in u32 viewSlot, in u32 index){
     return view;
 }
 
-VectorSingle NwbLightSpaceProject(in NwbLightSpaceView view, in VectorSingle world){
+VectorSingle NwbLightSpaceProject(in LightSpaceViewGpu view, in VectorSingle world){
     const VectorSingle position = VectorSingle(world.xyz, 1.0f);
     return VectorSingle(
         Dot(VectorSingle(view.worldToClipRows[0u]), position),
@@ -56,7 +48,7 @@ VectorSingle NwbLightSpaceProject(in NwbLightSpaceView view, in VectorSingle wor
     );
 }
 
-f32 NwbLightSpaceLinearDepth(in NwbLightSpaceView view, in VectorSingle world){
+f32 NwbLightSpaceLinearDepth(in LightSpaceViewGpu view, in VectorSingle world){
     const VectorSingle world3 = VectorSingle(world.xyz, 0.0f);
     const VectorSingle originOrDir3 = VectorSingle(VectorSingle(view.originOrDirection).xyz, 0.0f);
     if((view.light.w & s_ShaderLightSpaceFlagPoint) != 0u)
@@ -64,7 +56,7 @@ f32 NwbLightSpaceLinearDepth(in NwbLightSpaceView view, in VectorSingle world){
     return Dot(world3.xyz, (-originOrDir3).xyz) - view.depthRange.z;
 }
 
-u32 NwbLightSpacePixelIndex(in NwbLightSpaceView view, in u32x2u pixel){
+u32 NwbLightSpacePixelIndex(in LightSpaceViewGpu view, in u32x2u pixel){
     return view.map.z + pixel.y * view.map.x + pixel.x;
 }
 

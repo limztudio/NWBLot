@@ -22,10 +22,10 @@ class AvboitIntegratePipeline{
         if(lowPixelIndex >= lowPixelCount)
             return;
 
-        RWTexture3D<f32> transmittance = NwbAvboitTransmittanceUav(pushHeader);
-        const StructuredBuffer<u32, Std430DataLayout> extinction = NwbAvboitExtinction(pushHeader);
-        const StructuredBuffer<u32, Std430DataLayout> control = NwbAvboitControl(pushHeader);
-        const StructuredBuffer<u32, Std430DataLayout> extinctionOverflowDepth = NwbAvboitExtinctionOverflowDepth(pushHeader);
+        GpuRWTexture3D<f32> transmittance = NwbAvboitTransmittanceUav(pushHeader);
+        const GpuBuffer<u32> extinction = NwbAvboitExtinction(pushHeader);
+        const GpuBuffer<u32> control = NwbAvboitControl(pushHeader);
+        const GpuBuffer<u32> extinctionOverflowDepth = NwbAvboitExtinctionOverflowDepth(pushHeader);
 
         const u32 physicalSliceCount = NwbAvboitPushPhysicalSliceCount(pushHeader);
         const u32 activePhysicalSlices = Clamp(control[s_ShaderAvboitControlActivePhysicalSlices], 1u, physicalSliceCount);
@@ -62,7 +62,7 @@ class AvboitIntegratePipeline{
                 cachedTransmittance = Exp(-clampedExtinction);
                 lastEvaluatedExtinction = clampedExtinction;
             }
-            transmittance.Store(u32x3u(lowPixel.x, lowPixel.y, physicalSlice), cast<f32>(cachedTransmittance));
+            transmittance.store(u32x3u(lowPixel.x, lowPixel.y, physicalSlice), cast<f32>(cachedTransmittance));
 
             if(physicalSlice >= activePhysicalSlices || accumulatedExtinction >= saturatedExtinction)
                 continue;

@@ -4,6 +4,7 @@
 
 #include "simd_call_emitter.h"
 #include "builtin_call_emitter.h"
+#include "simd_builtin_tables.h"
 #include "simd_constructor_emitter.h"
 #include "simd_optimization_analysis.h"
 
@@ -34,11 +35,7 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
         if(!expr.isBuiltinCall)
             return false;
 
-        b8 isIntFallbackCallee = false;
-#define NWB_ADHD_EXPORT_SIMD_INT_FALLBACK(adhdName) \
-        if(callee == adhdName) isIntFallbackCallee = true;
-#include "../../export_functions.h"
-#undef NWB_ADHD_EXPORT_SIMD_INT_FALLBACK
+        const b8 isIntFallbackCallee = ContainsSortedStringView(s_SimdIntFallbackCalls, callee);
         if(isInt && isIntFallbackCallee){
             const MStringView regType = SimdRegisterCppType(simdType);
             const MStringView laneType = IntSimdLaneType(simdType);
@@ -103,11 +100,11 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
             return true;
         }
         if(callee == "Select" && expr.arguments.size() == 3u && expr.arguments[0] && expr.arguments[1] && expr.arguments[2]){
-            out.push_back('(');
+            out.append("::Select(");
             m_emitter.emitExpr(out, *expr.arguments[0]);
-            out.append(" ? ");
+            out.append(", ");
             m_emitter.emitSimdRegExpr(out, *expr.arguments[1], simdType);
-            out.append(" : ");
+            out.append(", ");
             m_emitter.emitSimdRegExpr(out, *expr.arguments[2], simdType);
             out.push_back(')');
             return true;
@@ -141,10 +138,13 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
         }
         MStringView laneVectorSuffix;
         u32 maxVectorLanes = 4u;
-#define NWB_ADHD_EXPORT_SIMD_LANE_VECTOR_INTRINSIC(adhdName, laneIntrinsicSuffix, maxLanes) \
-        if(callee == adhdName){ laneVectorSuffix = laneIntrinsicSuffix; maxVectorLanes = maxLanes; }
-#include "../../export_functions.h"
-#undef NWB_ADHD_EXPORT_SIMD_LANE_VECTOR_INTRINSIC
+        for(const SimdLaneVectorIntrinsicInfo& entry : s_SimdLaneVectorIntrinsics){
+            if(callee == entry.adhdName){
+                laneVectorSuffix = entry.laneIntrinsicSuffix;
+                maxVectorLanes = entry.maxLanes;
+                break;
+            }
+        }
         if(!laneVectorSuffix.empty() && !expr.arguments.empty() && expr.arguments[0]){
             u32 effLanes = SimdConstantAnalysis::InferEffectiveSimdLanes(*expr.arguments[0], &m_emitter.m_symbols);
             if(expr.arguments.size() >= 2u && expr.arguments[1] && !GetExprVectorOrMatrixType(*expr.arguments[1]).empty()){

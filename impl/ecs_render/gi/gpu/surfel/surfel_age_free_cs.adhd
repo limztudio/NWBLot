@@ -13,13 +13,13 @@ class SurfelAgeFreePipeline{
     [numthreads(s_ShaderSurfelLinearGroupSize, 1, 1)]
     public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in SurfelHeapPushConstants push){
         const u32 surfelIndex = dispatchThreadID.x;
-        const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = NwbSurfelConstantsBuffer(push);
+        const NwbSurfelConstants constants = NwbSurfelConstantsBuffer(push);
         const u32 poolCapacity = cast<u32>(constants.hashPoolFrameDivisor.y);
         if(surfelIndex >= poolCapacity)
             return;
 
-        RWStructuredBuffer<NwbSurfel, Std430DataLayout> pool = NwbSurfelWritablePool(push);
-        const NwbSurfel surfel = pool[surfelIndex];
+        GpuBuffer<NwbSurfel> pool = NwbSurfelWritablePool(push);
+        NwbSurfel surfel = pool[surfelIndex];
         if(!NwbSurfelIsAlive(surfel.sampleState))
             return;
 
@@ -27,11 +27,11 @@ class SurfelAgeFreePipeline{
         const u32 maxAge = cast<u32>(constants.ageRaysTileScreen.x);
 
         if(frameIndex - surfel.lastSeenFrame > maxAge){
-            pool[surfelIndex].sampleState = 0u;
-            RWStructuredBuffer<u32, Std430DataLayout> counter = g_NwbHeapSurfelWritableUintBuffers[push.counterHeapSlot];
-            RWStructuredBuffer<u32, Std430DataLayout> freeList = g_NwbHeapSurfelWritableUintBuffers[push.freeListHeapSlot];
-            u32 destination = 0u;
-            InterlockedAdd(counter[s_ShaderSurfelCounterFreeTop], 1u, destination);
+            surfel.sampleState = 0u;
+            pool[surfelIndex] = surfel;
+            GpuBuffer<u32> counter(push.counterHeapSlot);
+            GpuBuffer<u32> freeList(push.freeListHeapSlot);
+            const u32 destination = counter.atomicAdd(s_ShaderSurfelCounterFreeTop, 1u);
             freeList[destination] = surfelIndex;
         }
     }

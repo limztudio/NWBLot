@@ -51,7 +51,6 @@ inline constexpr MStringView s_OptLevels[] = {
 inline constexpr MStringView s_ReservedDefines[] = {
     "NWB_CAUSTIC_PHOTON_TRANSPORT",
     "NWB_CSG_ENABLED",
-    "NWB_CSG_INTERVAL_SAMPLE_ENABLED",
     "NWB_MESH_SHADER_EMULATION_COMPUTE",
 };
 
@@ -907,20 +906,10 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                     continue;
                 }
 
-                b8 matchedExportCallable = false;
-#define NWB_ADHD_EXPORT_CALLABLE_ATTRIBUTE(attrName, declField) \
-                if(!matchedExportCallable && attr.name == (attrName) && attr.arguments.empty()) \
-                    matchedExportCallable = true;
-#include "export_keywords.h"
-#undef NWB_ADHD_EXPORT_CALLABLE_ATTRIBUTE
-                if(matchedExportCallable)
+                if(attr.arguments.empty() && KeywordSemantics::IsNoArgCallableAttribute(attr.name))
                     continue;
 
-                MStringView prohibitedErr;
-#define NWB_ADHD_EXPORT_PROHIBITED_CALLABLE_ATTRIBUTE(attrName, errorMessage) \
-                if(attr.name == (attrName)) prohibitedErr = (errorMessage);
-#include "export_keywords.h"
-#undef NWB_ADHD_EXPORT_PROHIBITED_CALLABLE_ATTRIBUTE
+                const MStringView prohibitedErr = KeywordSemantics::FindProhibitedCallableAttributeError(attr.name);
                 if(!prohibitedErr.empty())
                     cursor.error(attr.line, attr.column, prohibitedErr);
                 else

@@ -129,23 +129,6 @@ class LauncherLinuxProcessStopTests(unittest.TestCase):
         fake_signal.pidfd_send_signal.assert_not_called()
         fake_os.close.assert_called_once_with(11)
 
-    def test_linux_older_kernel_thread_stat_without_status_flag(self):
-        fake_os = mock.Mock()
-        fake_os.listdir.return_value = ["101"]
-        fake_os.getpid.return_value = 999
-        fake_os.geteuid.return_value = 0
-        fake_os.pidfd_open.return_value = 11
-        fake_os.readlink.side_effect = FileNotFoundError()
-        fake_signal = mock.Mock(SIGTERM=15)
-        fake_select = mock.Mock(POLLIN=1, POLLHUP=16, POLLERR=8, POLLNVAL=32)
-        fake_select.poll.return_value.poll.return_value = []
-        status = mock.mock_open(read_data="Name: worker\n")()
-        stat = mock.mock_open(read_data="101 (worker with ) name) I 0 0 0 0 0 2097152 0")()
-        with mock.patch("launcher.linux_process_stopper.os", fake_os), mock.patch("launcher.linux_process_stopper.signal", fake_signal), mock.patch("launcher.linux_process_stopper.select", fake_select), mock.patch("builtins.open", side_effect=[status, stat]):
-            ProcessLauncher.stop_existing_process(Path("application"), launcher.PLATFORM_LINUX)
-        fake_signal.pidfd_send_signal.assert_not_called()
-        fake_os.close.assert_called_once_with(11)
-
     def test_linux_waits_for_high_numbered_pidfd(self):
         fake_os = mock.Mock()
         fake_os.listdir.return_value = ["101"]

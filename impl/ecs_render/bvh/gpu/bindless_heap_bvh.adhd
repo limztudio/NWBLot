@@ -2,26 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 #include "bvh_common.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<StructuredBuffer<NwbBvhNode>> g_NwbHeapBvhNodeBuffers;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-StructuredBuffer<NwbBvhNode> NwbHeapBvhNodes(in u32 slot){
-    return g_NwbHeapBvhNodeBuffers[NonUniformResourceIndex(slot)];
-}
-
-StructuredBuffer<NwbBvhNode> NwbHeapBvhNodesUniform(in u32 slot){
-    return g_NwbHeapBvhNodeBuffers[slot];
+GpuBuffer<NwbBvhNode> NwbHeapBvhNodes(in u32 slot){
+    return GpuBuffer<NwbBvhNode>(slot);
 }
 
 

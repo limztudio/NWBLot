@@ -8,5 +8,4 @@ nwb_target_adhd_sources(nwb_ui_gpu
         ${_nwb_ui_gpu_adhd_sources}
 )
 unset(_nwb_ui_gpu_adhd_sources)
-target_link_libraries(nwb_ui_gpu PUBLIC nwb_assets_scene nwb_ui nwb_graphics nwb_assets_texture_loader nwb_assets_texture)
-target_link_libraries(nwb_ui_gpu PRIVATE nwb_assets_shader_loader)
+target_link_libraries(nwb_ui_gpu PUBLIC nwb_assets_scene nwb_ui nwb_graphics nwb_assets_texture_loader nwb_assets_texture nwb_assets_shader_loader)

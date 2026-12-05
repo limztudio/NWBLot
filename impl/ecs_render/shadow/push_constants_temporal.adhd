@@ -95,7 +95,7 @@ SoftwareTransparentSamplingPush MakeSoftwareTransparentSamplingPush(
     in u32 instanceCount,
     in u32 frameIndex,
     in u32 softSampleCount,
-    in u32 deferredResourcesHeapSlot,
+    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot,
     in u32 materialContextSlotsHeapSlot,
     in u32 transparentSoftHalfStorageSlot,
     in b8 historyValid,

@@ -92,13 +92,22 @@ Stmt* StmtParser::parseDiagnosticStatement(const SourceSpan span, const Diagnost
     stmt->span = span;
     for(const ParsedAttribute& attr : attributes){
         b8 matchedAttr = false;
-#define NWB_ADHD_EXPORT_DIAGNOSTIC_ATTRIBUTE(attrName, stmtField) \
-        if(attr.name == attrName && attr.arguments.empty()){ \
-            stmt->stmtField = true; \
-            matchedAttr = true; \
+        struct DiagnosticAttrDesc{
+            MStringView attrName;
+            b8 Stmt::* field;
+        };
+        static constexpr Array<DiagnosticAttrDesc, 1> s_DiagnosticAttrs = {{
+            { .attrName = "essential", .field = &Stmt::isEssential },
+        }};
+        if(attr.arguments.empty()){
+            for(const DiagnosticAttrDesc& entry : s_DiagnosticAttrs){
+                if(attr.name == entry.attrName){
+                    stmt->*(entry.field) = true;
+                    matchedAttr = true;
+                    break;
+                }
+            }
         }
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_DIAGNOSTIC_ATTRIBUTE
         if(!matchedAttr){
             m_cursor.error(attr.line, attr.column, "only '[essential]' is permitted on diagnostic statements");
             return nullptr;
@@ -181,31 +190,49 @@ Stmt* StmtParser::parseVarDeclWithType(TypeRef& varType, const SourceSpan span, 
 b8 StmtParser::applySchedulingAttributes(const Span<const ParsedAttribute> attributes, ParallelCoreKind::Enum& outCore, ParallelPriorityKind::Enum& outPriority){
     b8 seenCore = false;
     b8 seenPriority = false;
-    for(const ParsedAttribute& attr : attributes){
-        b8 matchedAttr = false;
-#define NWB_ADHD_EXPORT_SCHEDULING_ATTRIBUTE(attrName, seenVar, outVar, parseFn, duplicateErrorMessage, argErrorMessage, invalidValueErrorMessage) \
-        if(attr.name == attrName){ \
-            if(seenVar){ \
-                m_cursor.error(attr.line, attr.column, duplicateErrorMessage); \
-                return false; \
-            } \
-            seenVar = true; \
-            if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::Identifier){ \
-                m_cursor.error(attr.line, attr.column, argErrorMessage); \
-                return false; \
-            } \
-            if(!KeywordSemantics::parseFn(attr.arguments[0].text, outVar)){ \
-                m_cursor.error(attr.line, attr.column, invalidValueErrorMessage); \
-                return false; \
-            } \
-            matchedAttr = true; \
-        }
-#include "../export_keywords.h"
-#undef NWB_ADHD_EXPORT_SCHEDULING_ATTRIBUTE
-        if(!matchedAttr){
-            m_cursor.error(attr.line, attr.column, "unsupported attribute on parallel statement; only 'core(...)' and 'priority(...)' are permitted");
+    auto parseAttr = [&](const ParsedAttribute& attr, b8& seenFlag, const MStringView duplicateErr, const MStringView argErr, const MStringView invalidErr, auto&& parseFn) -> b8{
+        if(seenFlag){
+            m_cursor.error(attr.line, attr.column, duplicateErr);
             return false;
         }
+        seenFlag = true;
+        if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::Identifier){
+            m_cursor.error(attr.line, attr.column, argErr);
+            return false;
+        }
+        if(!parseFn(attr.arguments[0].text)){
+            m_cursor.error(attr.line, attr.column, invalidErr);
+            return false;
+        }
+        return true;
+    };
+    for(const ParsedAttribute& attr : attributes){
+        if(attr.name == "core"){
+            if(!parseAttr(
+                attr,
+                seenCore,
+                "duplicate 'core' attribute on parallel statement",
+                "'core' attribute requires a single identifier argument (Heavy, Light, MainThread, or Any)",
+                "invalid 'core' attribute value; expected Heavy, Light, MainThread, or Any",
+                [&](const MStringView text){ return KeywordSemantics::TryParseParallelCoreKind(text, outCore); }
+            ))
+                return false;
+            continue;
+        }
+        if(attr.name == "priority"){
+            if(!parseAttr(
+                attr,
+                seenPriority,
+                "duplicate 'priority' attribute on parallel statement",
+                "'priority' attribute requires a single identifier argument (Critical, Normal, or Background)",
+                "invalid 'priority' attribute value; expected Critical, Normal, or Background",
+                [&](const MStringView text){ return KeywordSemantics::TryParseParallelPriorityKind(text, outPriority); }
+            ))
+                return false;
+            continue;
+        }
+        m_cursor.error(attr.line, attr.column, "unsupported attribute on parallel statement; only 'core(...)' and 'priority(...)' are permitted");
+        return false;
     }
     return true;
 }

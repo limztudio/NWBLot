@@ -649,6 +649,22 @@ b8 Device::isQueueSubmissionObservedComplete(const QueueSubmissionToken& token)c
     return q->lastObservedFinishedID() >= token.value;
 }
 
+b8 Device::isSubmissionTokenComplete(const QueueSubmissionToken& token){
+    if(!token.valid())
+        return true;
+    if(isQueueSubmissionObservedComplete(token))
+        return true;
+
+    const GpuPhysicalQueueId physQueue = token.hasPhysicalQueueIdentity()
+        ? GpuPhysicalQueueId{ token.physicalQueueIndex, token.deviceGeneration }
+        : getPrimaryPhysicalQueue(token.queue);
+    if(!physQueue.valid())
+        return false;
+
+    const Expected<u64> completed = queueGetCompletedInstance(physQueue);
+    return completed.has_value() && *completed >= token.value;
+}
+
 Expected<u64> Device::queueGetCompletedInstance(CommandQueue::Enum queue){
     return queueGetCompletedInstance(getPrimaryPhysicalQueue(queue));
 }

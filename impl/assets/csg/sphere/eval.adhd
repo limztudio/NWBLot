@@ -8,7 +8,7 @@ f32 NwbCsgSphereDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter){
 }
 
 VectorSingle NwbCsgSphereNormal(in VectorSingle shapePosition){
-    return NwbCsgNormalizeOr(VectorSingle(shapePosition.xyz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    return NwbSafeFrameNormalize(VectorSingle(shapePosition.xyz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
 }
 
 NwbCsgSample NwbEvalCsgSphereShape(in VectorSingle shapePosition, in NwbCsgCutter cutter){

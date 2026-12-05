@@ -11549,7 +11549,7 @@ void VerifyPhysicsEdgeCases_Wave4BPhysicsCrossEngineBridges(){
         wallEnt.addComponent<TransformComponent>();
         wallEnt.addComponent<RigidBodyComponent>().type = BodyType::Static;
         {
-            mut CsgReceiverComponent rcv = wallEnt.addComponent<CsgReceiverComponent>();
+            mut StaticCsgMeshComponent rcv = wallEnt.addComponent<StaticCsgMeshComponent>();
             rcv.receiverGroup = Name("wave4b_wall");
             rcv.enabled = true;
         }
@@ -15297,6 +15297,17 @@ void VerifyPhysicsEdgeCases_Wave2B2BArticulationFixesAndFeatures(){
         ASSERT_EQ(uo.links.size(), cast<usize>(1u));
         EXPECT_NEAR(uo.links[0u].inertiaTensor.m00, 4.0f, 1.0e-3f);
         EXPECT_NEAR(uo.links[0u].inertiaTensor.m11, 1.0f, 1.0e-3f);
+
+        const StringView urdfQuotedGtXml = "<?xml version=\"1.0\"?><!-- <link name=\"ghost\"/> --><robot name=\"q\"><link name=\"a>b\"><inertial><mass value=\"3.0\"/></inertial></link><link name=\"tip\"/><joint name=\"j\" type=\"revolute\"><parent link=\"a>b\"/><child link=\"tip\"/><axis xyz=\"0 0 1\"/></joint></robot>";
+        ArticulationImportResult uq;
+        ASSERT_TRUE(ParseUrdfArticulation(urdfQuotedGtXml, uq));
+        ASSERT_EQ(uq.links.size(), cast<usize>(2u));
+        EXPECT_NEAR(uq.links[0u].mass, 3.0f, 1.0e-5f);
+        EXPECT_EQ(uq.links[1u].parentIndex, 0u);
+
+        ArticulationImportResult umBad;
+        EXPECT_FALSE(ParseUrdfArticulation("<robot name=\"bad\"><!-- unterminated <link name=\"x\"/></robot>", umBad));
+        EXPECT_FALSE(ParseMjcfArticulation("<mujoco><worldbody><body name=\"unclosed></worldbody></mujoco>", umBad));
     }
 
     {

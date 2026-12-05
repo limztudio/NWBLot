@@ -39,13 +39,12 @@ void EmitRecordAlignment(MString& out, const ClassDecl& decl){
 }
 
 void EmitAccessSpecifier(MString& out, const AccessSpecifier::Enum access, const b8 maybeUnusedPrivate){
-#define NWB_ADHD_EXPORT_ACCESS_SPECIFIER(adhdKeyword, enumName, cppLabelPrefix, maybeUnusedOnField) \
-    if(access == AccessSpecifier::enumName){ \
-        out.append((maybeUnusedOnField && maybeUnusedPrivate) ? (cppLabelPrefix "[[maybe_unused]] ") : cppLabelPrefix); \
-        return; \
+    if(const AccessSpecifierInfo* info = KeywordSemantics::FindAccessSpecifierInfo(access)){
+        out.append(info->cppLabelPrefix.data(), info->cppLabelPrefix.size());
+        if(info->maybeUnusedOnField && maybeUnusedPrivate)
+            out.append("[[maybe_unused]] ");
+        return;
     }
-#include "../../export_keywords.h"
-#undef NWB_ADHD_EXPORT_ACCESS_SPECIFIER
     out.append(maybeUnusedPrivate ? "private:\r\n    [[maybe_unused]] " : "private:\r\n    ");
 }
 
@@ -174,9 +173,10 @@ void HeaderEmitter::emitClassDecl(MString& out, const ClassDecl& decl)const{
     if(isSystemClass){
         out.append("public:\r\n");
         if(sysContract && !sysContract->defineMacroName.empty()){
+            const MStringView nameCpp = BuiltinTypeSemantics::NameCppName();
             __hidden_adhd_header_emitter_class::EmitClassRoleDefineMacro(out, ClassRoleKind::System, decl.systemTypeName, false);
             out.append("    [[nodiscard]] virtual const ");
-            out.append(CodegenSymbols::s_NameCppType.data(), CodegenSymbols::s_NameCppType.size());
+            out.append(nameCpp.data(), nameCpp.size());
             out.append("& systemType()const noexcept override{ return ");
             out.append(sysContract->typeNameStaticField.data(), sysContract->typeNameStaticField.size());
             out.append("; }\r\n\r\n");

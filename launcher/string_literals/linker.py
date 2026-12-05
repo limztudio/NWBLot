@@ -10,10 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Optional, Sequence
 
-if __package__:
-    from .response_file import ResponseFileTool
-else:
-    from response_file import ResponseFileTool
+from launcher.string_literals.response_file import ResponseFileTool
 
 
 MAIN_ENTRY = "__main__"

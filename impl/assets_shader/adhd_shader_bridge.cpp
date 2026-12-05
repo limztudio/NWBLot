@@ -4,6 +4,7 @@
 
 #include "adhd_shader_bridge.h"
 
+#include <core/metascript/adhd/cache_utils.h>
 #include <core/metascript/adhd/codegen/codegen_common.h>
 #include <core/metascript/adhd/compiler.h>
 #include <core/metascript/adhd/shader_metadata.h>
@@ -32,6 +33,15 @@ namespace __hidden_adhd_shader_bridge{
 
 inline constexpr Name s_BridgeArenaName("impl/assets_shader/adhd_shader_bridge");
 using MetaPath = ::Path<Core::Metascript::MetaArena>;
+
+[[nodiscard]] constexpr b8 HasShaderFragmentExtension(const Core::Metascript::MStringView path)noexcept{
+    constexpr Core::Metascript::MStringView s_BindExt = ".bind";
+    constexpr Core::Metascript::MStringView s_SurfaceExt = ".surface";
+    constexpr Core::Metascript::MStringView s_BxdfExt = ".bxdf";
+    return (path.size() > s_BindExt.size() && path.ends_with(s_BindExt))
+        || (path.size() > s_SurfaceExt.size() && path.ends_with(s_SurfaceExt))
+        || (path.size() > s_BxdfExt.size() && path.ends_with(s_BxdfExt));
+}
 
 
 class ShaderIncludeResolver final : public Core::Metascript::IIncludeResolver{
@@ -72,7 +82,7 @@ public:
     )override{
         using namespace Core::Metascript;
 
-        if(!Adhd::HasAdhdExtension(includePath) && !Adhd::HasShaderFragmentExtension(includePath))
+        if(!Adhd::HasAdhdExtension(includePath) && !HasShaderFragmentExtension(includePath))
             return false;
 
         b8 isAbsoluteOrDrive = false;
@@ -473,6 +483,17 @@ b8 CompileAdhdShaderToSlang(
 
     outSlangSource.assign(result.generatedSlang.data(), result.generatedSlang.size());
     return true;
+}
+
+b8 QueryShaderDiskFileStamp(
+    const ::Path<::ArenaBase>& filePath,
+    u64& outFileSize,
+    u64& outMtimeLow,
+    u64& outMtimeHigh
+)noexcept{
+    Core::Metascript::MetaArena metaArena(__hidden_adhd_shader_bridge::s_BridgeArenaName);
+    const __hidden_adhd_shader_bridge::MetaPath diskPath(metaArena, filePath);
+    return Core::Metascript::Adhd::CacheDetail::QueryDiskFileStamp(diskPath, outFileSize, outMtimeLow, outMtimeHigh);
 }
 
 

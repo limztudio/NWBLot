@@ -3,6 +3,7 @@
 
 
 #include "binding_slots.adhd"
+#include "bindless_resource_types.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -10,7 +11,7 @@
 
 [align(4)]
 class DeferredCompositePushConstants{
-    public u32 resourceSlots = 0u;
+    public GpuConstant<DeferredBindlessResourceSlots> resourceSlots;
     public u32 refractionResources = 0u;
     public u32 opaqueReflectionSlot = s_ShaderDeferredInvalidHeapSlot;
     public u32 glassReflectionSlot = s_ShaderDeferredInvalidHeapSlot;
@@ -19,7 +20,7 @@ class DeferredCompositePushConstants{
 
 [align(4)]
 class DeferredLightingPushConstants{
-    public u32 resourceSlots = 0u;
+    public GpuConstant<DeferredBindlessResourceSlots> resourceSlots;
 }
 
 

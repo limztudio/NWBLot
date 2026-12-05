@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_graphics/renderer_subsystem.adhd>
 #include <impl/ecs_render/caustic/caustic_activity_resources.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
 #include <impl/ecs_render/mesh/mesh_system.adhd>
@@ -61,36 +62,6 @@ ShadowTraceGeometryBackendSelection ResolveShadowTraceGeometryBackendSelection(i
     return selection;
 }
 
-b8 AreSurfelSplitGraphPipelinesReady(
-    in b8 ageFreeReady,
-    in b8 hashBuildReady,
-    in b8 spawnReady,
-    in b8 useHwTrace,
-    in b8 useCsgTrace,
-    in b8 traceCsgHwReady,
-    in b8 traceHwReady,
-    in b8 traceCsgSwReady,
-    in b8 traceSwReady,
-    in b8 resolveReady,
-    in b8 upsampleReady,
-    in b8 traceBuildArgsReady
-){
-    b8 traceReady = false;
-    if(useHwTrace){
-        if(useCsgTrace)
-            traceReady = traceCsgHwReady;
-        else
-            traceReady = traceHwReady;
-    }
-    else{
-        if(useCsgTrace)
-            traceReady = traceCsgSwReady;
-        else
-            traceReady = traceSwReady;
-    }
-    return ageFreeReady && hashBuildReady && spawnReady && traceReady && resolveReady && upsampleReady && traceBuildArgsReady;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -142,7 +113,7 @@ b8 RendererRayTracingSystem::preflightShadowVisibilityResources(mut DeferredFram
     if(!this.prepareCausticEmissionTargetResources())
         warning("RendererSystem: caustic emission-target gather failed");
 
-    ShadowPipelineSet shadowPipelines(this.m_graphics, this.m_shaderSystem, this.m_rayTracingState.shadow, this.m_rayTracingState.softShadow);
+    ShadowPipelineSet shadowPipelines(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.shadow, this.m_rayTracingState.softShadow);
     this.m_shadowVisibilityHardwareSupported = this.m_graphics.queryFeatureSupport(Feature::RayTracingAccelStruct) && this.m_graphics.queryFeatureSupport(Feature::RayQuery);
     if(this.m_shadowVisibilityHardwareSupported){
         if(!this.preparePendingMeshBlasResources()){
@@ -184,7 +155,7 @@ b8 RendererRayTracingSystem::preflightShadowVisibilityResources(mut DeferredFram
         if(this.m_rayTracingState.softShadow.m_softShadowReady && !this.m_rayTracingState.softShadow.m_softShadowTemporalReady)
             warning("RendererSystem: HW soft opaque shadow temporal resource preparation failed; no temporal accumulation this frame");
 
-        HardwareTransparentShadowResources transparentResources(this.m_graphics, this.m_shaderSystem, this.m_rayTracingState.m_hardwareTransparentShadow);
+        HardwareTransparentShadowResources transparentResources(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.m_hardwareTransparentShadow);
         this.m_rayTracingState.softShadow.m_softTransparentReady = this.m_rayTracingState.softShadow.m_softShadowReady && this.m_rayTracingState.sceneBvh.m_sceneHasTransparentOccluder
             && transparentResources.prepareHardwareTransparentShadowResources(targets) && shadowPipelines.ensureSoftTransparentResolvePipeline();
         if(this.m_rayTracingState.softShadow.m_softShadowReady && this.m_rayTracingState.sceneBvh.m_sceneHasTransparentOccluder && !this.m_rayTracingState.softShadow.m_softTransparentReady)
@@ -433,7 +404,7 @@ ResourceStates RendererRayTracingSystem::sceneTlasBackingInitialState()const{
     return ResourceStates::Unknown;
 }
 
-b8 RendererRayTracingSystem::capturePreparedSceneBvh(in b8 staticScene, in u64 staticSceneHash, in Span<NwbBvhNodeGpu> nodes, in Span<SceneSwBvhInstanceGpu> instances){
+b8 RendererRayTracingSystem::capturePreparedSceneBvh(in b8 staticScene, in u64 staticSceneHash, in Span<NwbBvhNode> nodes, in Span<NwbSwBvhInstance> instances){
     this.clearPreparedSceneBvh();
     return this.m_preparedSceneBvh.capture(this.m_rayTracingState, staticScene, staticSceneHash, nodes, instances);
 }
@@ -448,6 +419,74 @@ void RendererRayTracingSystem::clearPreparedSceneBvh(){
     this.m_preparedSceneSwBvhTraversal.clear();
     this.m_preparedSceneBvh.clear();
     this.m_preparedSceneBvhInstanceEntityIds.clear();
+}
+
+void RendererRayTracingSystem::invalidateDirectShaderPipelines(){
+    this.m_rayTracingState.caustics.m_swCausticShader.reset();
+    this.m_rayTracingState.caustics.m_swCausticPipeline.reset();
+    this.m_rayTracingState.caustics.m_swCausticCsgShader.reset();
+    this.m_rayTracingState.caustics.m_swCausticCsgPipeline.reset();
+    this.m_rayTracingState.caustics.m_hwCausticShader.reset();
+    this.m_rayTracingState.caustics.m_hwCausticPipeline.reset();
+    this.m_rayTracingState.caustics.m_hwCausticFastShader.reset();
+    this.m_rayTracingState.caustics.m_hwCausticFastPipeline.reset();
+    this.m_rayTracingState.caustics.m_hwCausticDeferredShader.reset();
+    this.m_rayTracingState.caustics.m_hwCausticDeferredPipeline.reset();
+    this.m_rayTracingState.caustics.m_hwCausticCsgShader.reset();
+    this.m_rayTracingState.caustics.m_hwCausticCsgPipeline.reset();
+    this.m_rayTracingState.caustics.m_swCausticPipelineFailed = false;
+    this.m_rayTracingState.caustics.m_swCausticCsgPipelineFailed = false;
+    this.m_rayTracingState.caustics.m_hwCausticPipelineFailed = false;
+    this.m_rayTracingState.caustics.m_hwCausticSplitPipelineFailed = false;
+    this.m_rayTracingState.caustics.m_hwCausticCsgPipelineFailed = false;
+
+    this.m_rayTracingState.surfelGi.m_surfelTraceShader.reset();
+    this.m_rayTracingState.surfelGi.m_surfelTracePipeline.reset();
+    this.m_rayTracingState.surfelGi.m_surfelTraceCsgShader.reset();
+    this.m_rayTracingState.surfelGi.m_surfelTraceCsgPipeline.reset();
+    this.m_rayTracingState.surfelGi.m_surfelTraceHwShader.reset();
+    this.m_rayTracingState.surfelGi.m_surfelTraceHwPipeline.reset();
+    this.m_rayTracingState.surfelGi.m_surfelTraceCsgHwShader.reset();
+    this.m_rayTracingState.surfelGi.m_surfelTraceCsgHwPipeline.reset();
+    this.m_rayTracingState.surfelGi.m_surfelTracePipelineFailed = false;
+    this.m_rayTracingState.surfelGi.m_surfelTraceCsgPipelineFailed = false;
+    this.m_rayTracingState.surfelGi.m_surfelTraceHwPipelineFailed = false;
+    this.m_rayTracingState.surfelGi.m_surfelTraceCsgHwPipelineFailed = false;
+    this.m_rayTracingState.surfelGi.m_surfelTraceBuildArgsPipelineFailed = false;
+    this.m_rayTracingState.surfelGi.m_surfelUpsamplePipelineFailed = false;
+    this.m_rayTracingState.surfelGi.m_surfelResolvePipelineFailed = false;
+    this.m_rayTracingState.surfelGi.m_surfelHashBuildPipelineFailed = false;
+    this.m_rayTracingState.surfelGi.m_surfelAgeFreePipelineFailed = false;
+    this.m_rayTracingState.surfelGi.m_surfelSpawnPipelineFailed = false;
+
+    this.m_rayTracingState.m_hardwareTransparentShadow.m_evaluateShader.reset();
+    this.m_rayTracingState.m_hardwareTransparentShadow.m_evaluatePipeline.reset();
+    this.m_rayTracingState.m_hardwareTransparentShadow.m_overflowShader.reset();
+    this.m_rayTracingState.m_hardwareTransparentShadow.m_overflowPipeline.reset();
+    this.m_rayTracingState.m_hardwareTransparentShadow.m_ready = false;
+    this.m_rayTracingState.m_hardwareTransparentShadow.m_pipelineFailed = false;
+
+    for(usize i = 0u; i < this.m_lightSpaceShadow.m_shaders.size(); ++i)
+        this.m_lightSpaceShadow.m_shaders[i].reset();
+    this.m_lightSpaceShadow.m_snapshot.viewPipeline.reset();
+    this.m_lightSpaceShadow.m_snapshot.cullPipeline.reset();
+    this.m_lightSpaceShadow.m_snapshot.opaqueResolve.reset();
+    this.m_lightSpaceShadow.m_snapshot.transparentResolve.reset();
+    this.m_lightSpaceShadow.m_snapshot.opaqueFallback.reset();
+    this.m_lightSpaceShadow.m_snapshot.transparentFallback.reset();
+    this.m_lightSpaceShadow.m_snapshot.shadePipeline.reset();
+    this.m_lightSpaceShadow.m_snapshot.csgShadePipeline.reset();
+    this.m_lightSpaceShadow.m_snapshot.csgOpaqueResolve.reset();
+    this.m_lightSpaceShadow.m_snapshot.csgTransparentResolve.reset();
+    this.m_lightSpaceShadow.m_snapshot.csgOpaqueFallback.reset();
+    this.m_lightSpaceShadow.m_snapshot.csgTransparentFallback.reset();
+    this.m_lightSpaceShadow.m_snapshot.opaqueCapture.reset();
+    this.m_lightSpaceShadow.m_snapshot.transparentCapture.reset();
+    this.m_lightSpaceShadow.m_snapshot.ready = false;
+    this.m_lightSpaceShadow.m_frozenSnapshot.reset();
+    this.m_lightSpaceShadow.m_frozenSnapshots.clear();
+    this.m_lightSpaceShadow.m_pipelineFailed = false;
+    this.m_lightSpaceShadow.m_resourcesPrepared = false;
 }
 
 void RendererRayTracingSystem::invalidateResources(){
@@ -465,12 +504,13 @@ void RendererRayTracingSystem::invalidateResources(){
     materialResources.releaseRayTraceMaterialContextHeapHandles();
     bvh.releaseSwBvhScratchHeapHandles();
     this.releaseSurfelGiHeapHandles();
-    HardwareTransparentShadowResources transparentResources(this.m_graphics, this.m_shaderSystem, this.m_rayTracingState.m_hardwareTransparentShadow);
+    HardwareTransparentShadowResources transparentResources(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.m_hardwareTransparentShadow);
     transparentResources.releaseHardwareTransparentShadowResources();
     LightSpaceResourceSet resources(this.m_graphics, this.m_shaderSystem, this.m_lightSpaceShadow, this.m_shadowVisibilityHardwareSupported);
     resources.releaseLightSpaceShadowResources();
     this.m_refraction.invalidateResources();
     this.m_kernelPipelineCache.reset();
+    ConfigureRendererComputeAutoAcquire<RendererSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
     this.m_rayTracingState.invalidateResources();
 }
 
@@ -491,7 +531,7 @@ RayTracingLightingClassificationInput RendererRayTracingSystem::snapshotLighting
     return result;
 }
 
-void RendererRayTracingSystem::publishPreparedLightingClassification(in RayTracingLightingClassification classification, in Span<SceneLightGpuData> lights){
+void RendererRayTracingSystem::publishPreparedLightingClassification(in RayTracingLightingClassification classification, in Span<NwbSceneLight> lights){
     RayTracingDiagnostics diagnostics;
     this.m_rayTracingState.caustics.m_causticLightCount = classification.causticLightCount;
     diagnostics.unsupportedCausticVolumes(
@@ -548,40 +588,27 @@ RayTracingDeferredGraphResourceSnapshot RendererRayTracingSystem::snapshotDeferr
     RayTracingDeferredGraphResourceSnapshot snapshot;
     snapshot.materialContextSlotsBuffer = state.sceneBvh.m_rayTraceMaterialContextSlotsBuffer;
     if(hasCsgTrace)
-        snapshot.csgTraceContextBuffer = state.sceneBvh.m_csgTraceContextBuffer;
+        snapshot.csgTraceContextBuffer = state.sceneBvh.m_csgTraceContext.buffer;
     if(contextReadTokenCount != 0u)
         snapshot.rayTraceContextReadSubmissionTokens = Span<QueueSubmissionToken>(state.shadow.m_rayTraceContextReadSubmissionTokens).first(contextReadTokenCount);
     if(hasCsgTrace)
         snapshot.csgTraceBoundsBuffers = Span<BufferHandle>(this.m_lightSpaceShadow.m_csg.dynamicBounds);
-    snapshot.shadowInstanceMaterialBuffer = state.shadow.m_shadowInstanceMaterialBuffer;
+    snapshot.shadowInstanceMaterialBuffer = state.shadow.m_shadowInstanceMaterials.owned.buffer;
     snapshot.shadowMaterialTypedBuffer = state.shadow.m_shadowMaterialTypedBuffer;
-    snapshot.shadowInstanceBuffer = state.shadow.m_shadowInstanceBuffer;
-    snapshot.causticEmissionTargetBuffer = state.caustics.m_causticEmissionTargets.buffer;
+    snapshot.shadowInstanceBuffer = state.shadow.m_shadowInstances.owned.buffer;
+    snapshot.causticEmissionTargetBuffer = state.caustics.m_causticEmissionTargets.buffer();
     snapshot.surfelFrameConstantsBuffer = state.surfelGi.m_surfelConstants;
     snapshot.hardwareTransparentCrossingsBuffer = state.m_hardwareTransparentShadow.m_crossingsBuffer;
     snapshot.hardwareTransparentOverflowListBuffer = state.m_hardwareTransparentShadow.m_overflowListBuffer;
     snapshot.hardwareTransparentOverflowArgsBuffer = state.m_hardwareTransparentShadow.m_overflowArgsBuffer;
     if(!this.m_shadowVisibilityHardwareSupported){
-        snapshot.sceneBvhNodeBuffer = state.sceneBvh.m_sceneBvhNodeBuffer;
-        snapshot.sceneInstanceBuffer = state.sceneBvh.m_sceneInstanceBuffer;
+        snapshot.sceneBvhNodeBuffer = state.sceneBvh.m_sceneBvhNodes.owned.buffer;
+        snapshot.sceneInstanceBuffer = state.sceneBvh.m_sceneInstances.owned.buffer;
     }
     snapshot.sceneTlas = state.sceneBvh.m_tlas;
     snapshot.causticAccumulatorInitialized = state.caustics.m_causticAccumulatorInitialized;
     snapshot.surfelUsesHardwareTrace = state.surfelGi.m_surfelUseHwTrace;
-    snapshot.surfelSplitGraphPipelinesReady = AreSurfelSplitGraphPipelinesReady(
-        state.surfelGi.m_surfelAgeFreePipeline.valid(),
-        state.surfelGi.m_surfelHashBuildPipeline.valid(),
-        state.surfelGi.m_surfelSpawnPipeline.valid(),
-        state.surfelGi.m_surfelUseHwTrace,
-        state.surfelGi.m_surfelUseCsgTrace,
-        state.surfelGi.m_surfelTraceCsgHwPipeline.valid(),
-        state.surfelGi.m_surfelTraceHwPipeline.valid(),
-        state.surfelGi.m_surfelTraceCsgPipeline.valid(),
-        state.surfelGi.m_surfelTracePipeline.valid(),
-        state.surfelGi.m_surfelResolvePipeline.valid(),
-        state.surfelGi.m_surfelUpsamplePipeline.valid(),
-        state.surfelGi.m_surfelTraceBuildArgsPipeline.valid()
-    );
+    snapshot.surfelSplitGraphPipelinesReady = this.surfelSplitGraphPipelinesReady();
     return snapshot;
 }
 

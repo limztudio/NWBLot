@@ -56,11 +56,9 @@ class ShadowRayqueryPipeline{
         ) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
         const VectorSingle normal = VectorSingle(Normalize(normalRaw.xyz).xyz, 0.0f);
 
-        const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> deferredResources = NwbHeapDeferredBindlessResources(push.deferredResourcesHeapSlot);
-        const u32 shadingSlot = deferredResources.avboitSlots.z;
-        const u32 lightListSlot = deferredResources.avboitSlots.w;
-        const u32 lightCount = Min(NwbSceneLightCount(shadingSlot), s_ShaderMaxSceneLights);
-        const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbHeapSceneLights(lightListSlot);
+        const DeferredBindlessResourceSlots deferredResources = NwbLoadDeferredBindlessResources(push.deferredResourcesHeapSlot);
+        const u32 lightCount = Min(NwbSceneLightCount(deferredResources.sceneShading), s_ShaderMaxSceneLights);
+        const GpuBuffer<NwbSceneLight> lights = deferredResources.lightList;
         for(u32 i = 0u; i < lightCount; ++i){
             const NwbSceneLight light = lights[i];
             const f32 slot = light.params.z;

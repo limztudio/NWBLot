@@ -34,7 +34,7 @@ class GpuImageResources : NoCopy{
                 return MakeUnexpected(Failure());
             GpuVersion<GpuGlyphVersion> reused = existing;
             reused.deref().m_lastUsedTick = this.m_imageCache.nextTick();
-            if(!PrepareGpuSampledTextureDescriptor(this.m_graphics, reused.deref().m_texture, reused.deref().m_texture.deref().getDescription().format, reused.deref().m_sampledImage))
+            if(!reused.deref().m_texture.valid())
                 return MakeUnexpected(Failure());
             return reused;
         }
@@ -77,8 +77,6 @@ class GpuImageResources : NoCopy{
                 this.m_imageCache.evict();
             this.m_imageCache.glyphs().push_back(version);
         }
-        if(!PrepareGpuSampledTextureDescriptor(this.m_graphics, version.deref().m_texture, pageFormat, version.deref().m_sampledImage))
-            return MakeUnexpected(Failure());
         return version;
     }
 
@@ -103,7 +101,7 @@ class GpuImageResources : NoCopy{
                 return MakeUnexpected(Failure());
             GpuVersion<GpuSdfAtlasVersion> reused = existing;
             reused.deref().m_lastUsedTick = this.m_imageCache.nextTick();
-            if(!PrepareGpuSampledTextureDescriptor(this.m_graphics, reused.deref().m_texture, reused.deref().m_texture.deref().getDescription().format, reused.deref().m_sampledImage))
+            if(!reused.deref().m_texture.valid())
                 return MakeUnexpected(Failure());
             return reused;
         }
@@ -150,8 +148,6 @@ class GpuImageResources : NoCopy{
         if(ShouldEvictGpuImageCacheBeforeInsert(this.m_imageCache.glyphs().size(), this.m_imageCache.sdfs().size(), this.m_imageCache.textures().size()))
             this.m_imageCache.evict();
         this.m_imageCache.sdfs().push_back(version);
-        if(!PrepareGpuSampledTextureDescriptor(this.m_graphics, version.deref().m_texture, version.deref().m_texture.deref().getDescription().format, version.deref().m_sampledImage))
-            return MakeUnexpected(Failure());
         return version;
     }
 
@@ -498,7 +494,7 @@ Expected<GpuSampledGraphResources> DeclareGpuGlyphPages(
             s_GpuGlyphPageMarkerLabel,
             "page",
             page.deref().m_readinessToken,
-            page.deref().m_texture,
+            page.deref().m_texture.texture,
             binding.atlasIdentity,
             binding.index,
             binding.generation
@@ -538,7 +534,7 @@ Expected<GpuSampledGraphResources> DeclareGpuSdfPages(
             s_GpuSdfPageMarkerLabel,
             "group",
             page.deref().m_readinessToken,
-            page.deref().m_texture,
+            page.deref().m_texture.texture,
             binding.atlasIdentity,
             binding.index,
             binding.generation

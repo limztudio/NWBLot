@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "surfel_heap_resources.adhd"
+#include "surfel_runtime.adhd"
 #include "surfel_gbuffer.adhd"
 #include "surfel_coverage.adhd"
 
@@ -55,7 +55,7 @@ class SurfelUpsamplePipeline{
         u32 halfWidth = 0u;
         u32 halfHeight = 0u;
         halfIrradiance.GetDimensions(halfWidth, halfHeight);
-        const u32 factor = cast<u32>(g_NwbHeapSurfelConstantBuffers[push.constantsHeapSlot].screenHeightPad.y);
+        const u32 factor = cast<u32>(NwbSurfelConstantsBuffer(push).screenHeightPad.y);
 
         const f32 srcX = cast<f32>(pixel.x) / cast<f32>(factor);
         const f32 srcY = cast<f32>(pixel.y) / cast<f32>(factor);

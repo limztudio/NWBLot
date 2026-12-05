@@ -48,9 +48,8 @@ VectorHalf NwbGiShadeHit<T : INwbGiTraceBackend>(in T backend, in NwbGiTraceHit 
         facingNormal = VectorSingle((-normal).xyz, 0.0f);
 
     const VectorSingle hitWorldPos = VectorSingle(hit.worldPos, 0.0f);
-    const u32 lightListSlot = NwbGiSceneLightListHeapSlot();
-    const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbHeapSceneLights(lightListSlot);
-    const u32 lightCount = Min(NwbSceneLightCount(NwbGiSceneShadingHeapSlot()), s_ShaderMaxSceneLights);
+    const GpuBuffer<NwbSceneLight> lights = NwbGiSceneLightList();
+    const u32 lightCount = Min(NwbSceneLightCount(NwbGiSceneShading()), s_ShaderMaxSceneLights);
     f16 bestNdotl = 0.0h;
     VectorSingle dominantLightDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     u32 dominantLightIndex = s_ShaderGiInvalidLightIndex;

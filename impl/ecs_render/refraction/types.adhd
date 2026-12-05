@@ -147,7 +147,7 @@ void CopyRefractionDiagnosticCounters(in Span<u32> completedCounters, mut Refrac
 RefractionPushConstants ResolveRefractionPushConstants(
     in u32 width,
     in u32 height,
-    in u32 deferredResourcesHeapSlot,
+    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot,
     in u32 materialContextSlotsHeapSlot,
     in u32 viewHeapSlot,
     in u32 opaqueReflectionSlot,

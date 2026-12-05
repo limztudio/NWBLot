@@ -2,26 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+#include "context_types.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class NwbCsgIntervalSampleState{
-    public u32x4 workRect = u32x4(0u);
-    public u32x4 resourceSlots = u32x4(0u);
-}
-
-[vk_binding(s_BindlessUniformBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<ConstantBuffer<NwbCsgIntervalSampleState, Std140DataLayout>> g_NwbHeapCsgIntervalSampleStates;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-ConstantBuffer<NwbCsgIntervalSampleState, Std140DataLayout> NwbHeapCsgIntervalSampleState(in u32 slot){
-    return g_NwbHeapCsgIntervalSampleStates[slot];
+CsgIntervalSampleStateGpuData NwbHeapCsgIntervalSampleState(in u32 slot){
+    return GpuConstant<CsgIntervalSampleStateGpuData>(slot).loadUniform();
 }
 
 

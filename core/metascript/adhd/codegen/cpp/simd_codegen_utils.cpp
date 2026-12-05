@@ -3,38 +3,15 @@
 
 
 #include "simd_codegen_utils.h"
+#include "simd_builtin_tables.h"
+
+#include "../../ast/operator_semantics.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_ADHD_BEGIN
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-namespace __hidden_adhd_simd_codegen_utils{
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-inline constexpr Array<MStringView, 4> s_LaneCallSuffixes = {
-#define NWB_ADHD_EXPORT_SWIZZLE_COMPONENT(xyzwChar, rgbaChar, laneIndex, cppLaneCallSuffix) \
-    cppLaneCallSuffix,
-#include "../../export_types.h"
-#undef NWB_ADHD_EXPORT_SWIZZLE_COMPONENT
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 [[nodiscard]] MStringView GetExprVectorOrMatrixType(const Expr& expr)noexcept{
@@ -63,7 +40,7 @@ inline constexpr Array<MStringView, 4> s_LaneCallSuffixes = {
         if(unalignedInfo->isHalfFloat || unalignedInfo->laneScalarType == BuiltinTypeSemantics::BoolScalarTypeName())
             return false;
         const BuiltinScalarTypeInfo* laneInfo = BuiltinTypeSemantics::FindBuiltinScalarType(unalignedInfo->laneScalarType);
-        if(!laneInfo)
+        if(!laneInfo || (laneInfo->byteSize != 4u && laneInfo->byteSize != 8u))
             return false;
         outInfo.lanes = unalignedInfo->lanes;
         outInfo.isDouble = (laneInfo->byteSize == 8u);
@@ -118,7 +95,7 @@ inline constexpr Array<MStringView, 4> s_LaneCallSuffixes = {
 }
 
 [[nodiscard]] MStringView SimdLaneCallSuffix(const u32 lane)noexcept{
-    return __hidden_adhd_simd_codegen_utils::s_LaneCallSuffixes[lane < 4u ? lane : 3u];
+    return s_SwizzleComponents[lane < 4u ? lane : 3u].cppLaneCallSuffix;
 }
 
 [[nodiscard]] MStringView SimdSplatIntrinsic(const u32 lane, const b8 isDouble)noexcept{
@@ -168,32 +145,20 @@ void AppendIntSimdLaneExtract(MString& out, const MStringView varName, const u32
     return CodegenSymbols::s_SimdLoadFloat;
 }
 
-[[nodiscard]] MStringView SimdStoreFunctionCpp(const MStringView simdType)noexcept{
-    if(const BuiltinSimdVectorInfo* vecInfo = FindBuiltinSimdVectorType(simdType); vecInfo && !vecInfo->storeCppFunc.empty())
-        return vecInfo->storeCppFunc;
-    if(const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(simdType))
-        return matInfo->storeCppFunc;
-    return CodegenSymbols::s_SimdStoreFloat;
-}
-
 [[nodiscard]] MStringView MapBuiltinMathFunction(const MStringView name)noexcept{
     const BuiltinFunctionInfo* fnInfo = FindBuiltinFunction(name);
     return fnInfo ? fnInfo->cppExportName : MStringView{};
 }
 
 [[nodiscard]] MStringView MapSimdRegisterCall(const MStringView callee)noexcept{
-#define NWB_ADHD_EXPORT_SIMD_REGISTER_CALL(adhdName) \
-    if(callee == adhdName) return MapBuiltinMathFunction(callee);
-#include "../../export_functions.h"
-#undef NWB_ADHD_EXPORT_SIMD_REGISTER_CALL
-    return {};
+    return ContainsSortedStringView(s_SimdRegisterCallNames, callee) ? MapBuiltinMathFunction(callee) : MStringView{};
 }
 
 [[nodiscard]] MStringView MapSimdScalarReductionSuffix(const MStringView callee)noexcept{
-#define NWB_ADHD_EXPORT_SIMD_SCALAR_REDUCTION(adhdName, laneIntrinsicSuffix) \
-    if(callee == adhdName) return laneIntrinsicSuffix;
-#include "../../export_functions.h"
-#undef NWB_ADHD_EXPORT_SIMD_SCALAR_REDUCTION
+    for(const SimdScalarReductionInfo& entry : s_SimdScalarReductions){
+        if(callee == entry.adhdName)
+            return entry.laneIntrinsicSuffix;
+    }
     return {};
 }
 
@@ -202,18 +167,14 @@ void AppendIntSimdLaneExtract(MString& out, const MStringView varName, const u32
 }
 
 [[nodiscard]] b8 IsSimdZeroPreservingCall(const MStringView callee)noexcept{
-#define NWB_ADHD_EXPORT_SIMD_ZERO_PRESERVING_CALL(adhdName) \
-    if(callee == adhdName) return true;
-#include "../../export_functions.h"
-#undef NWB_ADHD_EXPORT_SIMD_ZERO_PRESERVING_CALL
-    return false;
+    return ContainsSortedStringView(s_SimdZeroPreservingCalls, callee);
 }
 
 [[nodiscard]] MStringView MapSimdUnaryFloatIntrinsic(const MStringView callee, const b8 isDouble)noexcept{
-#define NWB_ADHD_EXPORT_SIMD_FLOAT_INTRINSIC(adhdName, floatIntrinsicPrefix, doubleIntrinsicPrefix) \
-    if(callee == adhdName) return isDouble ? doubleIntrinsicPrefix : floatIntrinsicPrefix;
-#include "../../export_functions.h"
-#undef NWB_ADHD_EXPORT_SIMD_FLOAT_INTRINSIC
+    for(const SimdFloatIntrinsicInfo& entry : s_SimdFloatIntrinsics){
+        if(callee == entry.adhdName)
+            return isDouble ? entry.doubleIntrinsicPrefix : entry.floatIntrinsicPrefix;
+    }
     return {};
 }
 
@@ -226,43 +187,25 @@ void AppendSimdLaneCountIntrinsicPrefix(MString& out, const b8 isDouble, const u
 }
 
 [[nodiscard]] TokenType::Enum MapSimdAssignToBinaryOp(const TokenType::Enum op)noexcept{
-    switch(op){
-#define NWB_ADHD_EXPORT_SIMD_BINARY_OP(binaryToken, assignToken, paddedBinarySymbol, isIntLaneFallback, bitwiseIntrinsicSingle, bitwiseIntrinsicDouble) \
-    case assignToken: return binaryToken;
-#include "../../export_operators.h"
-#undef NWB_ADHD_EXPORT_SIMD_BINARY_OP
-    default: return op;
-    }
+    const SimdBinaryOpInfo* info = OperatorSemantics::FindSimdBinaryOpByAssign(op);
+    return info ? info->binaryToken : op;
 }
 
 [[nodiscard]] MStringView SimdBinaryScalarOpSymbol(const TokenType::Enum binaryOp)noexcept{
-    switch(binaryOp){
-#define NWB_ADHD_EXPORT_SIMD_BINARY_OP(binaryToken, assignToken, paddedBinarySymbol, isIntLaneFallback, bitwiseIntrinsicSingle, bitwiseIntrinsicDouble) \
-    case binaryToken: return paddedBinarySymbol;
-#include "../../export_operators.h"
-#undef NWB_ADHD_EXPORT_SIMD_BINARY_OP
-    default: return {};
-    }
+    const SimdBinaryOpInfo* info = OperatorSemantics::FindSimdBinaryOp(binaryOp);
+    return info ? info->paddedBinarySymbol : MStringView{};
 }
 
 [[nodiscard]] b8 IsSimdIntLaneFallbackBinaryOp(const TokenType::Enum binaryOp)noexcept{
-    switch(binaryOp){
-#define NWB_ADHD_EXPORT_SIMD_BINARY_OP(binaryToken, assignToken, paddedBinarySymbol, isIntLaneFallback, bitwiseIntrinsicSingle, bitwiseIntrinsicDouble) \
-    case binaryToken: return isIntLaneFallback;
-#include "../../export_operators.h"
-#undef NWB_ADHD_EXPORT_SIMD_BINARY_OP
-    default: return false;
-    }
+    const SimdBinaryOpInfo* info = OperatorSemantics::FindSimdBinaryOp(binaryOp);
+    return info && info->isIntLaneFallback;
 }
 
 [[nodiscard]] MStringView MapSimdBitwiseBinaryIntrinsic(const TokenType::Enum binaryOp, const b8 isDouble)noexcept{
-    switch(binaryOp){
-#define NWB_ADHD_EXPORT_SIMD_BINARY_OP(binaryToken, assignToken, paddedBinarySymbol, isIntLaneFallback, bitwiseIntrinsicSingle, bitwiseIntrinsicDouble) \
-    case binaryToken: return isDouble ? MStringView(bitwiseIntrinsicDouble) : MStringView(bitwiseIntrinsicSingle);
-#include "../../export_operators.h"
-#undef NWB_ADHD_EXPORT_SIMD_BINARY_OP
-    default: return {};
-    }
+    const SimdBinaryOpInfo* info = OperatorSemantics::FindSimdBinaryOp(binaryOp);
+    if(!info)
+        return {};
+    return isDouble ? info->bitwiseIntrinsicDouble : info->bitwiseIntrinsicSingle;
 }
 
 

@@ -29,6 +29,9 @@ b8 RegisterUiSkinDependency(mut CookDependencyRegistry registry){
     return registry.registerType(UiSkin::AssetTypeName(), ExtractUiSkinDependencies);
 }
 
+registration CookEntry(UiSkinCookEntry, UiSkin, UiSkinAssetCodec, s_UiSkinDiagnosticPrefix, false, "UI skin", false, ParseUiSkinCookMetadata, CookUiSkinVolumeEntry);
+registration CookDependency(RegisterUiSkinDependency);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

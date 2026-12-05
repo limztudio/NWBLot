@@ -8,12 +8,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Texture3D<f32x4> NwbAvboitTransmittanceTexture(){
-    return NwbHeapSampledImage3D(NwbAvboitDeferredBindlessResources().avboitSlots.x);
+GpuTexture3D<f32x4> NwbAvboitTransmittanceTexture(){
+    return NwbAvboitDeferredBindlessResources().avboitTransmittance;
 }
 
-SamplerState NwbAvboitAccumulationSampler(){
-    return NwbHeapSampler(NwbAvboitDeferredBindlessResources().avboitSlots.y);
+GpuSampler NwbAvboitAccumulationSampler(){
+    return NwbAvboitDeferredBindlessResources().avboitLinearSampler;
 }
 
 u32 NwbAvboitActivePhysicalSliceCount(){
@@ -26,7 +26,7 @@ f32 NwbAvboitPhysicalSliceFromVirtualSampleSlice(in f32 sampleSlice){
     const f32 sliceBase = Floor(sampleSlice);
     const u32 virtualSlice0 = Min(cast<u32>(sliceBase), virtualSliceCount - 1u);
     const u32 virtualSlice1 = Min(virtualSlice0 + 1u, virtualSliceCount - 1u);
-    const StructuredBuffer<u32, Std430DataLayout> depthWarp = NwbAvboitDepthWarp();
+    const GpuBuffer<u32> depthWarp = NwbAvboitDepthWarp();
     const f32 physicalSlice0 = cast<f32>(Min(depthWarp[virtualSlice0], activeMax));
     if(virtualSlice1 == virtualSlice0)
         return physicalSlice0;
@@ -41,9 +41,9 @@ f16 NwbAvboitLinearBiasedTransmittance(in f32x2u fragCoord, in f32 depth){
     const f32 physicalSlice = NwbAvboitPhysicalSliceFromVirtualSampleSlice(sampleSlice);
     const f32 physicalSliceUv = (physicalSlice + 0.5f) / Max(cast<f32>(NwbAvboitPhysicalSliceCount()), 1.0f);
     const f32x2u fullUv = NwbAvboitFullUvFromFragCoord(fragCoord);
-    const Texture3D<f32x4> transmittanceTex = NwbAvboitTransmittanceTexture();
-    const SamplerState accumSampler = NwbAvboitAccumulationSampler();
-    return cast<f16>(transmittanceTex.Sample(accumSampler, f32x3u(fullUv.x, fullUv.y, Clamp(physicalSliceUv, 0.0f, 1.0f))).x);
+    const GpuTexture3D<f32x4> transmittanceTex = NwbAvboitTransmittanceTexture();
+    const GpuSampler accumSampler = NwbAvboitAccumulationSampler();
+    return cast<f16>(transmittanceTex.sampleLevel(accumSampler, f32x3u(fullUv.x, fullUv.y, Clamp(physicalSliceUv, 0.0f, 1.0f)), 0.0f).x);
 }
 
 

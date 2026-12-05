@@ -17,7 +17,7 @@ static_assert(size_of<CsgShadowReceiverRangeGpu>() == s_ShaderCsgRayRangeBytes);
 static_assert(offset_of<CsgShadowReceiverRangeGpu>(solidTriangleWordOffset) == size_of<u32>() * 3u);
 static_assert(is_standard_layout<CsgShadowReceiverRangeGpu>());
 static_assert(is_trivially_copyable<CsgShadowReceiverRangeGpu>());
-static_assert(size_of<CsgCutterGpuData>() == s_ShaderCsgRayCutterBytes);
+static_assert(size_of<NwbCsgCutter>() == s_ShaderCsgRayCutterBytes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -25,7 +25,7 @@ static_assert(size_of<CsgCutterGpuData>() == s_ShaderCsgRayCutterBytes);
 
 class CsgShadowSnapshot{
     public Vector<CsgShadowReceiverRangeGpu> receiverRanges;
-    public Vector<CsgCutterGpuData> cutters;
+    public Vector<NwbCsgCutter> cutters;
     public Vector<u32> cutterEntityIds;
     public u64 identity = 0u;
     public u64 contentIdentity = 0u;
@@ -37,14 +37,14 @@ class CsgShadowSnapshot{
 
 
 usize AccumulateShadowCutterCapacity(in usize currentCapacity, in u32 drawStateCutterCount){
-    const usize clampedCount = Min(cast<usize>(drawStateCutterCount), cast<usize>(s_CsgRayMaxCutters));
+    const usize clampedCount = Min(cast<usize>(drawStateCutterCount), cast<usize>(s_ShaderCsgRayMaxCutters));
     if(currentCapacity > usize.max - clampedCount)
         return usize.max;
     return currentCapacity + clampedCount;
 }
 
 b8 HasActiveShadowCsgRange(in CsgShadowReceiverRangeGpu range){
-    return (range.flags & s_CsgRayReceiverActive) != 0u;
+    return (range.flags & s_ShaderCsgRayReceiverActive) != 0u;
 }
 
 void AppendReceiverCutters(in CsgShadowReceiverInput receiver, in CsgReceiverDrawState drawState, in CsgFrameReceiverLookup receiverLookup, mut CsgShadowSnapshot snapshot, mut CsgShadowReceiverRangeGpu range, mut b8 anyCutterSyncFromTransform){

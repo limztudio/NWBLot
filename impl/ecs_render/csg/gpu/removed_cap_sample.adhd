@@ -3,7 +3,6 @@
 
 
 #include "constants.adhd"
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -18,31 +17,35 @@ class NwbCsgRemovedCapSample{
     public b8 visible = false;
 }
 
-NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixel(in u32x2u pixel, in u32x4u workRect, in u32x3u slots, in u32 receiverIndex){
+NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixel(
+    in u32x2u pixel,
+    in u32x4u workRect,
+    in GpuRWTexture2DArray<f32x4> removedIntervalDepth,
+    in GpuRWTexture2DArray<u32x4> removedIntervalData,
+    in GpuRWTexture2DArray<u32x2u> removedIntervalCount,
+    in u32 receiverIndex
+){
     NwbCsgRemovedCapSample result;
     result.depth = s_ShaderCsgInvalidDistance;
     if(pixel.x < workRect.x || pixel.y < workRect.y || pixel.x >= workRect.z || pixel.y >= workRect.w)
         return result;
 
-    u32 width = 0u;
-    u32 height = 0u;
-    u32 layers = 0u;
-    NwbHeapStorageImage2DArrayFloat4(slots.x).GetDimensions(width, height, layers);
-    if(pixel.x >= width || pixel.y >= height)
+    const u32x3u dims = removedIntervalDepth.getDimensions();
+    if(pixel.x >= dims.x || pixel.y >= dims.y)
         return result;
 
-    const u32 rawCount = NwbHeapStorageImage2DArrayUint2(slots.z).Load(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0)).x;
-    const u32 count = Min(rawCount, Min(layers, s_ShaderCsgRemovedIntervalLayerCount));
+    const u32 rawCount = removedIntervalCount.load(u32x3u(pixel.x, pixel.y, 0u)).x;
+    const u32 count = Min(rawCount, Min(dims.z, s_ShaderCsgRemovedIntervalLayerCount));
     [unroll] for(u32 index = 0u; index < s_ShaderCsgRemovedIntervalLayerCount; ++index){
         if(index >= count)
             break;
 
-        const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), cast<i32>(index));
-        const u32x4 data = NwbHeapStorageImage2DArrayUint4(slots.y).Load(texel);
+        const u32x3u texel = u32x3u(pixel.x, pixel.y, index);
+        const u32x4 data = removedIntervalData.load(texel);
         if((receiverIndex != s_ShaderCsgInvalidReceiverIndex && data.x != receiverIndex) || (data.y & s_ShaderCsgRemovedIntervalBackCapVisibleFlag) == 0u)
             continue;
 
-        const VectorSingle depth = VectorSingle(NwbHeapStorageImage2DArrayFloat4(slots.x).Load(texel));
+        const VectorSingle depth = VectorSingle(removedIntervalDepth.load(texel));
         if(!IsFinite(depth.y) || depth.y >= result.depth)
             continue;
 
@@ -56,7 +59,14 @@ NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixel(in u32x2u pixel, in u32x4u 
     return result;
 }
 
-NwbCsgRemovedCapSample NwbCsgSampleNearestRemovedCap(in u32x2u pixel, in u32x4u workRect, in u32x3u slots, in u32 receiverIndex){
+NwbCsgRemovedCapSample NwbCsgSampleNearestRemovedCap(
+    in u32x2u pixel,
+    in u32x4u workRect,
+    in GpuRWTexture2DArray<f32x4> removedIntervalDepth,
+    in GpuRWTexture2DArray<u32x4> removedIntervalData,
+    in GpuRWTexture2DArray<u32x2u> removedIntervalCount,
+    in u32 receiverIndex
+){
     NwbCsgRemovedCapSample unavailable;
     unavailable.depth = s_ShaderCsgInvalidDistance;
     if(workRect.x >= workRect.z || workRect.y >= workRect.w)
@@ -69,7 +79,7 @@ NwbCsgRemovedCapSample NwbCsgSampleNearestRemovedCap(in u32x2u pixel, in u32x4u 
     if(distanceX > cast<u32>(s_ShaderCsgRemovedIntervalCapNeighborRadius) || distanceY > cast<u32>(s_ShaderCsgRemovedIntervalCapNeighborRadius))
         return unavailable;
 
-    NwbCsgRemovedCapSample result = NwbCsgSampleRemovedCapAtPixel(pixel, workRect, slots, receiverIndex);
+    NwbCsgRemovedCapSample result = NwbCsgSampleRemovedCapAtPixel(pixel, workRect, removedIntervalDepth, removedIntervalData, removedIntervalCount, receiverIndex);
     if(result.visible)
         return result;
 
@@ -82,7 +92,7 @@ NwbCsgRemovedCapSample NwbCsgSampleNearestRemovedCap(in u32x2u pixel, in u32x4u 
             if(neighbor.x < 0 || neighbor.y < 0)
                 continue;
 
-            const NwbCsgRemovedCapSample candidate = NwbCsgSampleRemovedCapAtPixel(u32x2u(cast<u32>(neighbor.x), cast<u32>(neighbor.y)), workRect, slots, receiverIndex);
+            const NwbCsgRemovedCapSample candidate = NwbCsgSampleRemovedCapAtPixel(u32x2u(cast<u32>(neighbor.x), cast<u32>(neighbor.y)), workRect, removedIntervalDepth, removedIntervalData, removedIntervalCount, receiverIndex);
             if(candidate.visible && candidate.depth < result.depth)
                 result = candidate;
         }

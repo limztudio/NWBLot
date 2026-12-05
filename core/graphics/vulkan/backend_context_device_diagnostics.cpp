@@ -19,8 +19,7 @@ NWB_VULKAN_BEGIN
 void BackendContext::logVulkanDebugDeviceConfiguration(
     Alloc::ScratchArena& scratchArena,
     const VkPhysicalDeviceProperties& physicalDeviceProperties,
-    const b8 maintenance4Enabled,
-    const VkPhysicalDeviceMaintenance4Features& maintenance4Features,
+    const b8 maintenance4Supported,
     const b8 createComputeQueue,
     const b8 createCrossFamilySecondaryComputeQueue,
     const i32 secondaryComputeQueueFamily,
@@ -62,12 +61,11 @@ void BackendContext::logVulkanDebugDeviceConfiguration(
         if(createCrossFamilySecondaryTransferQueue)
             ss << " auxiliaryTransfer=" << secondaryTransferQueueFamily;
 
-        ss << "\n    key features: dynamicRendering=" << BoolToYesNoText(m_dynamicRenderingSupported)
-           << " synchronization2=" << BoolToYesNoText(m_synchronization2Supported)
+        ss << "\n    key features: dynamicRendering=yes synchronization2=yes"
            << " bufferDeviceAddress=" << BoolToYesNoText(m_bufferDeviceAddressSupported)
            << " descriptorBuffer=" << BoolToYesNoText(isDeviceExtensionEnabled(VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME))
            << " meshTaskShader=" << BoolToYesNoText(m_meshTaskShaderSupported)
-           << " maintenance4=" << BoolToYesNoText(maintenance4Enabled && maintenance4Features.maintenance4 == VK_TRUE)
+           << " maintenance4=" << BoolToYesNoText(maintenance4Supported)
            << "\n    optional paths: meshShaderRequested=" << BoolToYesNoText(m_deviceParams.enableNativeMeshShaders)
            << " meshShader=" << BoolToYesNoText(m_meshShaderFeatureEnabled)
            << " hardwareRayTracingRequested=" << BoolToYesNoText(m_deviceParams.hardwareRayTracingPolicy == HardwareRayTracingPolicy::Automatic)

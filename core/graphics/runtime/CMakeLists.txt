@@ -1,5 +1,5 @@
 nwb_declare_static_library(nwb_graphics)
-target_sources(nwb_graphics PRIVATE
+nwb_target_sources(nwb_graphics PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/*.c"
     "${CMAKE_CURRENT_LIST_DIR}/*.cc"
     "${CMAKE_CURRENT_LIST_DIR}/*.cxx"

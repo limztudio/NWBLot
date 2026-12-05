@@ -87,7 +87,7 @@ interface INwbCausticTraceBackend{
 
 
 NwbOpticalTraceConfig NwbCausticOpticalConfig(){
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbCausticMaterialContextSlots();
+    const RayTraceMaterialContextSlots slots = NwbCausticMaterialContextSlots();
     NwbOpticalTraceConfig config;
     config.instanceMaterialHeapSlot = slots.sceneSlots.z;
     config.instanceHeapSlot = slots.materialSlots.x;

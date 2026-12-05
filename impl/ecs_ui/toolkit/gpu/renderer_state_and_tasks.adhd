@@ -86,22 +86,11 @@ b8 GpuRendererState::prepareBuffers(mut GpuFrameSlot slot, in DrawSnapshot snaps
                 .enableAutomaticStateTracking(ResourceStates::Common)
                 .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
             ;
-            const auto bufferResult = device.createBuffer(effectDesc);
-            if(!bufferResult.has_value())
+            const auto ownedBuffer = CreateOwnedGpuRawBuffer(device, effectDesc);
+            if(!ownedBuffer.has_value())
                 return false;
-            mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-            const Expected<GpuDescriptorHandle> descriptorResult = heap.allocate(GpuDescriptorClass::StorageBuffer);
-            if(!descriptorResult.has_value())
-                return false;
-            const GpuDescriptorHandle descriptor = descriptorResult.value();
-            GpuDescriptorRetirementGuard descriptorGuard(heap, descriptor);
-            BufferHandle localBuffer = bufferResult.value();
-            if(!heap.write(descriptor, DescriptorWriteItemRawBufferSrv(0u, localBuffer.deref())))
-                return false;
-            effectVer.deref().m_buffer = bufferResult.value();
-            effectVer.deref().m_descriptor = descriptor;
+            effectVer.deref().m_buffer = ownedBuffer.value();
             effectVer.deref().m_wordCapacity = capacity;
-            descriptorGuard.release();
             slot.effectBuffer = effectVer;
         }
     }
@@ -115,6 +104,7 @@ b8 GpuRendererState::prepare(in AcquiredPresentationFrame acquired){
         return true;
     if(!CanPrepareGpuPresentationFrame(acquired.valid(), this.m_resources.valid(), this.m_width, this.m_height))
         return false;
+    this.m_resources.deref().m_pipelineCache.beginFrame();
     in FramebufferDesc attachments = acquired.framebuffer.deref().getDescription();
     in TextureDesc backBuffer = acquired.backBuffer.texture.deref().getDescription();
     if(!IsValidGpuPresentationAttachments(
@@ -129,7 +119,9 @@ b8 GpuRendererState::prepare(in AcquiredPresentationFrame acquired){
         backBuffer.sampleCount
     ))
         return false;
-    if(!this.m_resources.deref().m_outputPipeline.valid() || this.m_resources.deref().m_outputPipeline.deref().getFramebufferInfo() != acquired.framebuffer.deref().getFramebufferInfo())
+    in FramebufferInfo outputInfo = acquired.framebuffer.deref().getFramebufferInfo();
+    const Optional<GraphicsPipelineHandle> outputPipeline = this.m_resources.deref().findOutputPipeline(outputInfo);
+    if(!outputPipeline.has_value() || outputPipeline.value().deref().getFramebufferInfo() != outputInfo)
         return false;
     if(this.m_pending.deref().m_prepared && MatchesGpuAcquiredPresentationFrame(this.m_pending.deref().m_acquired, acquired)){
         this.m_readyToDeclare = true;
@@ -140,6 +132,7 @@ b8 GpuRendererState::prepare(in AcquiredPresentationFrame acquired){
         if(!this.m_pending.deref().prefixComplete(device))
             return true;
         this.m_pending.deref().m_acquired = acquired;
+        this.m_pending.deref().m_outputPipeline = outputPipeline.value();
         this.m_readyToDeclare = true;
         this.m_claimed = false;
         this.m_declaredGraph.reset();
@@ -187,7 +180,7 @@ b8 GpuRendererState::prepare(in AcquiredPresentationFrame acquired){
         this.m_pending.deref().m_resources = this.m_resources;
         this.m_pending.deref().m_vertices = slot.vertices;
         this.m_pending.deref().m_indices = slot.indices;
-        this.m_pending.deref().m_outputPipeline = this.m_resources.deref().m_outputPipeline;
+        this.m_pending.deref().m_outputPipeline = outputPipeline.value();
         this.m_pending.deref().m_acquired = acquired;
         this.m_pending.deref().m_presentationMode = ResolveGpuPresentationMode(this.m_graphics.isHDR10OutputActive(), s_ShaderUiPresentationHdr10, s_ShaderUiPresentationSdr);
         this.m_pending.deref().m_prepared = true;

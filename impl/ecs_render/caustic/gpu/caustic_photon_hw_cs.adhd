@@ -134,7 +134,7 @@ void NwbCausticFastTracePhoton(in NwbCausticPhoton photon, mut NwbCausticFastSpl
     if(!IsFinite(initOrigin))
         return;
 
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbCausticMaterialContextSlots();
+    const RayTraceMaterialContextSlots slots = NwbCausticMaterialContextSlots();
     const u32 instanceMaterialHeapSlot = slots.sceneSlots.z;
     const u32 opticalSceneHeapSlot = slots.materialSlots.y;
     const u32 opticalInstanceCount = slots.materialSlots.z;
@@ -306,6 +306,7 @@ void NwbCausticFastTracePhoton(in NwbCausticPhoton photon, mut NwbCausticFastSpl
             NwbShadowHit input;
             input.meshInstanceIndex = material.meshInstanceIndex;
             input.surfaceDispatchId = material.surfaceDispatchId;
+            input.shadingModelId = material.shadingModelId;
             input.materialConstantByteOffset = material.materialConstantByteOffset;
             input.worldPosition = hitWorldPos.xyz;
             input.worldNormal = f32x3u(0.0f, 1.0f, 0.0f);
@@ -429,7 +430,7 @@ class NwbCausticHwTraceBackend : INwbCausticTraceBackend{
 #endif
         while(query.Proceed()){}
 
-        const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbCausticMaterialContextSlots();
+        const RayTraceMaterialContextSlots slots = NwbCausticMaterialContextSlots();
         NwbCausticHit hit;
         hit.t = tMax;
         if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){

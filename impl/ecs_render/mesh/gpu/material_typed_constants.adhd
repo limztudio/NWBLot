@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_ShaderMaterialTypedBindingRequiredValue = 1u;
 const u32 s_ShaderMaterialTypedWordBytes = 4u;
 const u32 s_ShaderMaterialTypedWordByteShift = 2u;
 const u32 s_ShaderMaterialTypedByteBits = 8u;

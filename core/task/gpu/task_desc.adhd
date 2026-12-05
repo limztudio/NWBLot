@@ -274,6 +274,7 @@ extern class GpuUploadTextureTaskDesc{
     usize depthPitch;
     ResourceStates finalState;
     TextureUploadAspect aspect;
+    void publishAcceptedToken(mut QueueSubmissionToken token);
 };
 
 

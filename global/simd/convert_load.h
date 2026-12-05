@@ -29,6 +29,18 @@ FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL LoadHalf(const Half4U& v
 #endif
 }
 
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL LoadHalf(const Half2& value)noexcept{
+    return value.toFloatVec();
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL LoadHalf(const Half3& value)noexcept{
+    return value.toFloatVec();
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL LoadHalf(const Half4& value)noexcept{
+    return value.toFloatVec();
+}
+
 FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL LoadFloat(const Float4& src)noexcept{
 #if defined(FOUNDATION_HAS_SCALAR)
     return SIMDConvertDetail::MakeF32(src.x, src.y, src.z, src.w);

@@ -18,7 +18,7 @@ class FrameGraphAvboitStageInputs{
     public in CsgFrameState csgFrameState;
     public in MeshFrameBindingSnapshot frameBindings;
     public in CsgGraphResourceSnapshot csgResources;
-    public in MeshViewGpuData meshViewState;
+    public in NwbMeshViewBuffer meshViewState;
 
     public GpuTaskId prefixTask;
     public b8 hasTransparentRenderers = false;
@@ -32,7 +32,7 @@ class FrameGraphAvboitStageInputs{
         in CsgFrameState csgFrameState,
         in MeshFrameBindingSnapshot frameBindings,
         in CsgGraphResourceSnapshot csgResources,
-        in MeshViewGpuData meshViewState
+        in NwbMeshViewBuffer meshViewState
     ){
         this.targets = targets;
         this.resources = resources;

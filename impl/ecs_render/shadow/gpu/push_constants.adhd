@@ -4,6 +4,7 @@
 
 #include "constants.adhd"
 #include "sw_binding_slots.adhd"
+#include "impl/ecs_render/deferred/gpu/bindless_resource_types.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -36,7 +37,7 @@ class SoftwareTransparentSamplingPush{
     public u32 height = 0u;
     public u32 instanceCount = 0u;
     public u32 frameIndex = 0u;
-    public u32 deferredResourcesHeapSlot = 0u;
+    public GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot;
     public u32 materialContextSlotsHeapSlot = 0u;
     public u32 transparentSoftHalfStorageSlot = 0u;
     public u32 softSampleCount = s_ShaderSwShadowTransparentSpp;
@@ -59,7 +60,7 @@ class SwShadowHeapPushConstants{
     public f32 edgeThreshold = 0.1f;
     public u32 edgeCapacity = 0u;
     public u32 traceGroupSize = 0u;
-    public u32 deferredResourcesHeapSlot = 0u;
+    public GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot;
     public u32 materialContextSlotsHeapSlot = 0u;
     public u32 visibilityStorageSlot = 0u;
     public u32 coarseStorageSlot = 0u;
@@ -78,7 +79,7 @@ class ShadowRqPushConstants{
     public u32 worldPositionSlot = 0u;
     public u32 normalSlot = 0u;
     public u32 depthSlot = 0u;
-    public u32 deferredResourcesHeapSlot = 0u;
+    public GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot;
     public u32 visibilityStorageSlot = 0u;
 }
 
@@ -90,7 +91,7 @@ class ShadowRqSoftPushConstants{
     public u32 worldPositionSlot = 0u;
     public u32 normalSlot = 0u;
     public u32 depthSlot = 0u;
-    public u32 deferredResourcesHeapSlot = 0u;
+    public GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot;
     public u32 visibilityStorageSlot = 0u;
     public u32 softSampleCount = s_ShaderSwShadowTransparentSpp;
     public u32 receiverFactor = s_ShaderShadowReceiverFactorHalf;
@@ -172,7 +173,7 @@ class HardwareTransparentShadowPushConstants{
     public u32 lightSlot = 0u;
     public u32 sampleIndex = 0u;
     public u32 sampleCount = 0u;
-    public u32 deferredResourcesHeapSlot = 0u;
+    public GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot;
     public u32 materialContextSlotsHeapSlot = 0u;
     public u32 crossingsHeapSlot = 0u;
     public u32 overflowListHeapSlot = 0u;
@@ -195,7 +196,7 @@ class LightSpaceShadowPush{
     public u32 height = 0u;
     public u32 frameIndex = 0u;
     public u32 sampleCount = 0u;
-    public u32 deferredResourcesSlot = 0u;
+    public GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot;
     public u32 outputSlot = 0u;
     public u32 sceneRootSlot = 0u;
     public u32 viewCount = 0u;

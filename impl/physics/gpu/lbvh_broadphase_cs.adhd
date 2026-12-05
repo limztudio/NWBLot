@@ -120,7 +120,7 @@ class LbvhBroadphasePipeline{
                         invExtent = VectorSingle(0.5f, 0.5f, 0.5f, 0.0f);
                     }
                 }
-                const u32 code = NwbPhysicsMorton3D((center - sceneMin) * invExtent);
+                const u32 code = NwbMorton3D((center - sceneMin) * invExtent);
                 mortonBuf[tid * 2u + 0u] = code;
                 mortonBuf[tid * 2u + 1u] = tid;
             }

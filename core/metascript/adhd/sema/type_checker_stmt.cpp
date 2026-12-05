@@ -124,31 +124,6 @@ struct GpuForCapturedMethodInfo{
     return dst;
 }
 
-[[nodiscard]] b8 IsCompoundOrAssignOp(const TokenType::Enum op)noexcept{
-    switch(op){
-    case TokenType::Equal:
-    case TokenType::PlusEqual:
-    case TokenType::MinusEqual:
-    case TokenType::StarEqual:
-    case TokenType::SlashEqual:
-    case TokenType::PercentEqual:
-    case TokenType::AmpersandEqual:
-    case TokenType::PipeEqual:
-    case TokenType::CaretEqual:
-    case TokenType::LessLessEqual:
-    case TokenType::GreaterGreaterEqual:
-        return true;
-    default:
-        return false;
-    }
-}
-
-[[nodiscard]] const Expr* ExtractRootIdent(const Expr* e)noexcept{
-    while(e && (e->kind == ExprKind::MemberAccess || e->kind == ExprKind::Index))
-        e = e->lhs;
-    return (e && e->kind == ExprKind::Identifier) ? e : nullptr;
-}
-
 class GpuForCaptureCollector final{
 public:
     GpuForCaptureCollector(
@@ -325,7 +300,7 @@ public:
             return;
         }
         case ExprKind::Binary:
-            if(IsCompoundOrAssignOp(expr.op)){
+            if(OperatorSemantics::IsCompoundOrSimpleAssignment(expr.op)){
                 if(expr.lhs)
                     scanExpr(*expr.lhs, true);
                 if(expr.rhs)
@@ -1292,6 +1267,10 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             const b8 isOwnedDualSpan = BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(effCapBase);
             const b8 isDualRaw = BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(effCapBase);
             const b8 isOwnedDualRaw = BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(effCapBase);
+            const b8 isOwnedDualTex2D = BuiltinTypeSemantics::IsGpuOwnedDualTexture2DTypeName(effCapBase);
+            const b8 isOwnedDualTex3D = BuiltinTypeSemantics::IsGpuOwnedDualTexture3DTypeName(effCapBase);
+            const b8 isOwnedDualTex2DArray = BuiltinTypeSemantics::IsGpuOwnedDualTexture2DArrayTypeName(effCapBase);
+            const b8 isOwnedDualTex = isOwnedDualTex2D || isOwnedDualTex3D || isOwnedDualTex2DArray;
             const b8 isAutoStageHostSpan = !cap.mutated
                 && (effCapBase == "Span" || effCapBase == "Vector" || effCapBase == "Array" || effCapBase == "FixedVector");
 
@@ -1326,6 +1305,25 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 else
                     adaptKind = cap.mutated ? GpuForArgAdaptKind::DualRawWrite : GpuForArgAdaptKind::DualRawRead;
             }
+            else if(isOwnedDualTex){
+                if(!capUnwrapped || capUnwrapped->templateArgs.size() != 1u || !capUnwrapped->templateArgs[0].type){
+                    reportError(errors, stmt.span, "dual owned texture requires exactly 1 texel type argument");
+                    ok = false;
+                    continue;
+                }
+                MStringView targetTexName = cap.mutated ? MStringView("GpuRWTexture2D") : MStringView("GpuTexture2D");
+                if(isOwnedDualTex3D)
+                    targetTexName = cap.mutated ? MStringView("GpuRWTexture3D") : MStringView("GpuTexture3D");
+                else if(isOwnedDualTex2DArray)
+                    targetTexName = cap.mutated ? MStringView("GpuRWTexture2DArray") : MStringView("GpuTexture2DArray");
+                TypeRef* unwrappedTex = AllocateAstNode<TypeRef>(m_arena);
+                unwrappedTex->name = targetTexName;
+                unwrappedTex->span = stmt.span;
+                unwrappedTex->templateArgs.push_back(capUnwrapped->templateArgs[0]);
+                kernelParamType = unwrappedTex;
+                kernelParamBase = targetTexName;
+                adaptKind = cap.mutated ? GpuForArgAdaptKind::OwnedDualTextureWrite : GpuForArgAdaptKind::OwnedDualTextureRead;
+            }
             else if(isAutoStageHostSpan){
                 if(!capUnwrapped || capUnwrapped->templateArgs.empty() || !capUnwrapped->templateArgs[0].type){
                     reportError(errors, stmt.span, "captured host container requires an element type argument");
@@ -1359,7 +1357,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 ok = false;
             }
 
-            if(!isDualSpan && !isOwnedDualSpan && !isDualRaw && !isOwnedDualRaw && !isAutoStageHostSpan
+            if(!isDualSpan && !isOwnedDualSpan && !isDualRaw && !isOwnedDualRaw && !isOwnedDualTex && !isAutoStageHostSpan
                 && (capHandleKind != GpuHandleKind::None || GpuPartitionAnalyzer::ContainsGpuHandleField(*kernelParamType, m_symbols, false)))
             {
                 sawNonDualHandleCapture = true;
@@ -1783,8 +1781,19 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             if(isAfterCond)
                 markStringToPathAdaptation(ownerClass, &method, scope, *arg);
             const b8 isFormatValue = stmt.diagnosticKind == DiagnosticKind::Assert ? i >= 2u : i >= 1u;
-            if(isFormatValue)
+            if(isFormatValue){
+                if(!inferExprTypeRef(ownerClass, &method, *arg, scope)){
+                    const MStringView fmtType = inferExprBaseType(ownerClass, &method, *arg, scope);
+                    if(!fmtType.empty()){
+                        TypeRef* synthType = AllocateAstNode<TypeRef>(m_arena);
+                        synthType->name = fmtType;
+                        synthType->span = arg->span;
+                        arg->cachedTypeRef = synthType;
+                        arg->hasCachedTypeRef = true;
+                    }
+                }
                 markFormatArgWrap(ownerClass, &method, *arg, scope, true);
+            }
         }
         break;
     }

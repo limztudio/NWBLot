@@ -23,8 +23,6 @@
 
 
 const usize s_MaxBvhBitonicSortSteps = 160u;
-const u32 s_BvhBuildGroupSize = 256u;
-static_assert(s_BvhBuildGroupSize == cast<u32>(s_ShaderBvhBuildGroupSize));
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -66,29 +64,29 @@ b8 CanDispatchPreparedMeshSwBvh(in u32 primitiveCount, in u32 positionHeapSlot, 
 BvhMeshBuildDispatchPlan ResolveBvhMeshBuildDispatchPlan(in u32 primitiveCount){
     BvhMeshBuildDispatchPlan plan;
     plan.paddedCount = ResolveBvhPaddedSortCount(primitiveCount);
-    plan.mortonGroups = DivideUp(primitiveCount, s_BvhBuildGroupSize);
+    plan.mortonGroups = DivideUp(primitiveCount, s_ShaderBvhBuildGroupSize);
     if(primitiveCount > 1u)
-        plan.topologyGroups = DivideUp(primitiveCount - 1u, s_BvhBuildGroupSize);
-    plan.fitGroups = DivideUp(primitiveCount, s_BvhBuildGroupSize);
+        plan.topologyGroups = DivideUp(primitiveCount - 1u, s_ShaderBvhBuildGroupSize);
+    plan.fitGroups = DivideUp(primitiveCount, s_ShaderBvhBuildGroupSize);
     return plan;
 }
 
 u32 ResolveBvhMeshRefitGroups(in u32 primitiveCount){
-    return DivideUp(primitiveCount, s_BvhBuildGroupSize);
+    return DivideUp(primitiveCount, s_ShaderBvhBuildGroupSize);
 }
 
 u32 BuildBvhBitonicSortSteps(in u32 paddedCount, mut FixedVector<BvhSortStep, s_MaxBvhBitonicSortSteps> outSteps){
     outSteps.clear();
-    if(paddedCount < s_BvhSortGroupSize)
+    if(paddedCount < s_ShaderBvhSortGroupSize)
         return 0u;
 
-    const u32 groupCount = paddedCount / s_BvhSortGroupSize;
+    const u32 groupCount = paddedCount / s_ShaderBvhSortGroupSize;
     outSteps.push_back(MakeBvhSortStep(0u, 0u, s_BvhSortModeLocalTile));
 
-    u32 sequenceSize = s_BvhSortGroupSize << 1u;
+    u32 sequenceSize = s_ShaderBvhSortGroupSize << 1u;
     while(sequenceSize <= paddedCount){
         u32 compareDistance = sequenceSize >> 1u;
-        while(compareDistance >= s_BvhSortGroupSize){
+        while(compareDistance >= s_ShaderBvhSortGroupSize){
             outSteps.push_back(MakeBvhSortStep(compareDistance, sequenceSize, s_BvhSortModeGlobal));
             compareDistance >>= 1u;
         }
@@ -123,15 +121,6 @@ b8 EnsureBvhStorageDescriptors(mut GpuDescriptorHeap heap, in BufferHandle first
     if(acquiredFirst.valid())
         firstHandle = acquiredFirst;
     return IsDescriptorClass(firstHandle, GpuDescriptorClass::StorageBuffer) && IsDescriptorClass(secondHandle, GpuDescriptorClass::StorageBuffer);
-}
-
-void CommitBvhBuildBarrier(mut CommandList commandList, mut Buffer keys, mut Buffer payload, mut Buffer nodes, mut Buffer parents, mut Buffer visits){
-    commandList.setBufferState(keys, ResourceStates::UnorderedAccess);
-    commandList.setBufferState(payload, ResourceStates::UnorderedAccess);
-    commandList.setBufferState(nodes, ResourceStates::UnorderedAccess);
-    commandList.setBufferState(parents, ResourceStates::UnorderedAccess);
-    commandList.setBufferState(visits, ResourceStates::UnorderedAccess);
-    commandList.commitBarriers();
 }
 
 
@@ -236,12 +225,8 @@ b8 SoftwareBvhBuilder::bvhBitonicSort(mut CommandList commandList, in u32 padded
     mut Buffer keysBuffer = this.m_state.m_bvhSortKeysBuffer.deref();
     mut Buffer payloadBuffer = this.m_state.m_bvhSortPayloadBuffer.deref();
 
-    const BufferRange sortRange(0u, cast<u64>(paddedCount) * size_of<u32>());
     commandList.setEnableUavBarriersForBuffer(keysBuffer, true);
     commandList.setEnableUavBarriersForBuffer(payloadBuffer, true);
-    commandList.setBufferState(keysBuffer, ResourceStates::UnorderedAccess, false, sortRange);
-    commandList.setBufferState(payloadBuffer, ResourceStates::UnorderedAccess, false, sortRange);
-    commandList.commitBarriers();
 
     GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
     GpuBuffer<u32> keys(this.m_state.m_bvhSortKeysHeapHandle.slot());
@@ -266,9 +251,6 @@ b8 SoftwareBvhBuilder::bvhBitonicSort(mut CommandList commandList, in u32 padded
         );
         if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
             return false;
-        commandList.setBufferState(keysBuffer, ResourceStates::UnorderedAccess, false, sortRange);
-        commandList.setBufferState(payloadBuffer, ResourceStates::UnorderedAccess, false, sortRange);
-        commandList.commitBarriers();
     }
     return true;
 }
@@ -357,49 +339,38 @@ b8 SoftwareBvhBuilder::ensureBvhVisitCounterBuffer(in usize primitiveCount){
 }
 
 b8 SoftwareBvhBuilder::ensureSceneBvhBuffers(in u32 instanceCount, mut RayTraceMaterialResources materials){
+    mut Device device = this.m_graphics.getDevice();
+    if(!device.getDescriptorHeap().isInitialized())
+        return false;
     const usize requiredNodes = ComputeBinaryBvhNodeCount(cast<usize>(instanceCount));
-    if(!this.m_state.m_sceneBvhNodeBuffer.valid() || this.m_state.m_sceneBvhNodeCapacity < requiredNodes){
-        const usize capacity = NextGrowingCapacity(this.m_state.m_sceneBvhNodeCapacity, requiredNodes, ComputeBinaryBvhNodeCount(s_SceneBvhInitialInstanceCapacity));
-
-        BufferDesc nodeBufferDesc;
-        nodeBufferDesc.setByteSize(cast<u64>(size_of<NwbBvhNodeGpu>() * capacity)).setStructStride(size_of<NwbBvhNodeGpu>()).setCanHaveUAVs(true)
-            .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameSceneBvhNodes)).enableAutomaticStateTracking(ResourceStates::Common);
-        auto nodeBufferResult = this.m_graphics.createBuffer(nodeBufferDesc);
-        if(!nodeBufferResult.has_value()){
-            error("RendererSystem: failed to create scene BVH node buffer");
-            return false;
-        }
-        BufferHandle nodeBuffer = nodeBufferResult.value();
-        if(!materials.replaceRayTraceMaterialContextHeapHandle(nodeBuffer.deref(), this.m_state.m_sceneBvhNodeHeapHandle))
-            return false;
-        this.m_state.m_sceneBvhNodeBuffer = nodeBuffer;
-        this.m_state.m_sceneBvhNodeCapacity = capacity;
+    if(!EnsureGrowingGpuStructuredBuffer<NwbBvhNode>(
+        device,
+        this.m_state.m_sceneBvhNodes,
+        requiredNodes,
+        ComputeBinaryBvhNodeCount(s_SceneBvhInitialInstanceCapacity),
+        Name(s_RenderNameSceneBvhNodes),
+        true,
+        ResourceQueueSharing::GraphicsAndAsyncCompute
+    )){
+        error("RendererSystem: failed to create scene BVH node buffer");
+        return false;
     }
 
-    if(!this.m_state.m_sceneInstanceBuffer.valid() || this.m_state.m_sceneInstanceCapacity < instanceCount){
-        const usize capacity = NextGrowingCapacity(this.m_state.m_sceneInstanceCapacity, instanceCount, s_SceneBvhInitialInstanceCapacity);
-
-        BufferDesc instanceBufferDesc;
-        instanceBufferDesc.setByteSize(cast<u64>(size_of<SceneSwBvhInstanceGpu>() * capacity)).setStructStride(size_of<SceneSwBvhInstanceGpu>()).setCanHaveUAVs(true)
-            .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameSceneBvhInstances)).enableAutomaticStateTracking(ResourceStates::Common);
-        auto instanceBufferResult = this.m_graphics.createBuffer(instanceBufferDesc);
-        if(!instanceBufferResult.has_value()){
-            error("RendererSystem: failed to create scene BVH instance buffer");
-            return false;
-        }
-        BufferHandle instanceBuffer = instanceBufferResult.value();
-        if(
-            !materials.replaceRayTraceMaterialContextHeapHandle(instanceBuffer.deref(), this.m_state.m_sceneInstanceHeapHandle)
-            || !materials.replaceWritableRayTraceMaterialContextHeapHandle(instanceBuffer.deref(), this.m_state.m_sceneInstanceUavHeapHandle)
-        )
-            return false;
-        this.m_state.m_sceneInstanceBuffer = instanceBuffer;
-        this.m_state.m_sceneInstanceCapacity = capacity;
-        info("RendererSystem: created software scene BVH buffers (capacity {} instances)", cast<u64>(capacity));
+    const u32 previousInstanceCapacity = this.m_state.m_sceneInstances.capacity;
+    if(!EnsureGrowingGpuRwStructuredBuffer<NwbSwBvhInstance>(
+        device,
+        this.m_state.m_sceneInstances,
+        cast<usize>(instanceCount),
+        s_SceneBvhInitialInstanceCapacity,
+        Name(s_RenderNameSceneBvhInstances),
+        ResourceQueueSharing::GraphicsAndAsyncCompute
+    )){
+        error("RendererSystem: failed to create scene BVH instance buffer");
+        return false;
     }
-    return materials.ensureRayTraceMaterialContextHeapHandle(this.m_state.m_sceneBvhNodeBuffer.deref(), this.m_state.m_sceneBvhNodeHeapHandle)
-        && materials.ensureRayTraceMaterialContextHeapHandle(this.m_state.m_sceneInstanceBuffer.deref(), this.m_state.m_sceneInstanceHeapHandle)
-        && materials.ensureWritableRayTraceMaterialContextHeapHandle(this.m_state.m_sceneInstanceBuffer.deref(), this.m_state.m_sceneInstanceUavHeapHandle);
+    if(this.m_state.m_sceneInstances.capacity != previousInstanceCapacity)
+        info("RendererSystem: created software scene BVH buffers (capacity {} instances)", cast<u64>(this.m_state.m_sceneInstances.capacity));
+    return this.m_state.m_sceneBvhNodes.owned.valid() && this.m_state.m_sceneInstances.owned.valid();
 }
 
 b8 SoftwareBvhBuilder::createMeshBvhStorage(in usize primitiveCount, mut BufferHandle nodeBuffer, mut BufferHandle parentBuffer, mut GpuDescriptorHandle nodeHeapHandle, mut GpuDescriptorHandle parentHeapHandle){
@@ -423,7 +394,7 @@ b8 SoftwareBvhBuilder::createMeshBvhStorage(in usize primitiveCount, mut BufferH
     const usize nodeCount = ComputeBinaryBvhNodeCount(primitiveCount);
 
     BufferDesc nodeBufferDesc;
-    nodeBufferDesc.setByteSize(cast<u64>(size_of<NwbBvhNodeGpu>() * nodeCount)).setStructStride(size_of<NwbBvhNodeGpu>()).setCanHaveUAVs(true)
+    nodeBufferDesc.setByteSize(cast<u64>(size_of<NwbBvhNode>() * nodeCount)).setStructStride(size_of<NwbBvhNode>()).setCanHaveUAVs(true)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameBvhMeshNodes)).enableAutomaticStateTracking(ResourceStates::Common);
     auto newNodeBufferResult = this.m_graphics.createBuffer(nodeBufferDesc);
     if(!newNodeBufferResult.has_value()){
@@ -531,7 +502,6 @@ b8 SoftwareBvhBuilder::buildMeshSwBvhPrepared(
     );
     if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
         return false;
-    CommitBvhBuildBarrier(commandList, keysBuffer, payloadBuffer, meshNodeBuffer, meshParentBuffer, visitCounterBuffer);
 
     {
         GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeSwBvhSort, this.m_graphics.getDevice(), commandList);
@@ -539,7 +509,6 @@ b8 SoftwareBvhBuilder::buildMeshSwBvhPrepared(
         if(!this.bvhBitonicSort(commandList, dispatchPlan.paddedCount))
             return false;
     }
-    CommitBvhBuildBarrier(commandList, keysBuffer, payloadBuffer, meshNodeBuffer, meshParentBuffer, visitCounterBuffer);
 
     if(dispatchPlan.hasTopologyDispatch()){
         const GpuBuffer<u32> readKeys(this.m_state.m_bvhSortKeysHeapHandle.slot());
@@ -556,7 +525,6 @@ b8 SoftwareBvhBuilder::buildMeshSwBvhPrepared(
         );
         if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
             return false;
-        CommitBvhBuildBarrier(commandList, keysBuffer, payloadBuffer, meshNodeBuffer, meshParentBuffer, visitCounterBuffer);
     }
 
     const GpuBuffer<u32> readPayloads(this.m_state.m_bvhSortPayloadHeapHandle.slot());
@@ -574,7 +542,7 @@ b8 SoftwareBvhBuilder::buildMeshSwBvhPrepared(
         readParents,
         visitCounters,
         primitiveCount,
-        s_BvhBuildModeFull
+        s_ShaderBvhBuildModeFull
     );
     return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }

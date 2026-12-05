@@ -23,17 +23,11 @@ extern VectorSingle VectorExp(in VectorSingle a0);
 [cpp_name("::VectorExp2")]
 extern VectorSingle VectorExp2(in VectorSingle a0);
 
-[cpp_name("::VectorExpE")]
-extern VectorSingle VectorExpE(in VectorSingle a0);
-
 [cpp_name("::VectorLog")]
 extern VectorSingle VectorLog(in VectorSingle a0);
 
 [cpp_name("::VectorLog2")]
 extern VectorSingle VectorLog2(in VectorSingle a0);
-
-[cpp_name("::VectorLogE")]
-extern VectorSingle VectorLogE(in VectorSingle a0);
 
 [cpp_name("::VectorPow")]
 extern VectorSingle VectorPow(in VectorSingle a0, in VectorSingle a1);

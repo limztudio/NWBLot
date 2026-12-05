@@ -52,7 +52,7 @@ b8 PreparedShadowMaterialContext::capture(
     in b8 staticScene,
     in u64 hash,
     in Span<NwbRtInstanceMaterial> instanceMaterials,
-    in Span<InstanceGpuData> instances,
+    in Span<NwbMeshInstanceData> instances,
     in Span<u8> materialTypedBytes
 ){
     const usize instanceMaterialCount = instanceMaterials.size();
@@ -123,9 +123,9 @@ Expected<PreparedShadowMaterialContextUploads> PreparedShadowMaterialContext::re
         this.m_instanceCount,
         this.m_materialTypedUploadBytes,
         this.storageMatches(state),
-        state.shadow.m_shadowInstanceMaterialCapacity,
+        state.shadow.m_shadowInstanceMaterials.capacity,
         this.m_instanceMaterialCapacity,
-        state.shadow.m_shadowInstanceCapacity,
+        state.shadow.m_shadowInstances.capacity,
         this.m_instanceCapacity,
         state.shadow.m_shadowMaterialTypedCapacity,
         this.m_materialTypedCapacity,
@@ -147,7 +147,7 @@ Expected<PreparedShadowMaterialContextUploads> PreparedShadowMaterialContext::re
         return result;
 
     const Expected<GpuUploadBlobId> instanceMaterialResult = graph.copyUploadBytes<NwbRtInstanceMaterial>(Span<u8>(this.m_instanceMaterialBytes));
-    const Expected<GpuUploadBlobId> instanceResult = graph.copyUploadBytes<InstanceGpuData>(Span<u8>(this.m_instanceBytes));
+    const Expected<GpuUploadBlobId> instanceResult = graph.copyUploadBytes<NwbMeshInstanceData>(Span<u8>(this.m_instanceBytes));
     const Expected<GpuUploadBlobId> materialTypedResult = graph.copyUploadBytes<u32>(Span<u8>(this.m_materialTypedBytes));
     if(!(instanceMaterialResult.has_value() && instanceResult.has_value() && materialTypedResult.has_value()))
         return MakeUnexpected(Failure());
@@ -162,67 +162,48 @@ Expected<PreparedShadowMaterialContextUploads> PreparedShadowMaterialContext::re
 
 
 b8 RayTraceMaterialResources::ensureShadowInstanceMaterialBuffer(in usize instanceCount){
-    if(this.m_shadow.m_shadowInstanceMaterialBuffer.valid() && this.m_shadow.m_shadowInstanceMaterialCapacity >= instanceCount)
-        return this.ensureRayTraceMaterialContextHeapHandle(this.m_shadow.m_shadowInstanceMaterialBuffer.deref(), this.m_shadow.m_shadowInstanceMaterialHeapHandle);
-
-    const usize capacity = NextGrowingCapacity(this.m_shadow.m_shadowInstanceMaterialCapacity, instanceCount, s_ShadowInstanceMaterialInitialCapacity);
-
-    BufferDesc materialBufferDesc;
-    materialBufferDesc
-        .setByteSize(cast<u64>(sizeof(NwbRtInstanceMaterial) * capacity))
-        .setStructStride(sizeof(NwbRtInstanceMaterial))
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-        .setDebugName(s_ShadowResourceInstanceMaterial)
-        .enableAutomaticStateTracking(ResourceStates::Common)
-    ;
-    const Expected<BufferHandle> materialBufferResult = this.m_graphics.createBuffer(materialBufferDesc);
-    if(!materialBufferResult.has_value()){
+    mut Device device = this.m_graphics.getDevice();
+    if(!device.getDescriptorHeap().isInitialized()){
+        error("RendererSystem: ray-trace material context requires the initialized global descriptor heap");
+        return false;
+    }
+    if(!EnsureGrowingGpuStructuredBuffer<NwbRtInstanceMaterial>(
+        device,
+        this.m_shadow.m_shadowInstanceMaterials,
+        instanceCount,
+        s_ShadowInstanceMaterialInitialCapacity,
+        s_ShadowResourceInstanceMaterial,
+        false,
+        ResourceQueueSharing::GraphicsAndAsyncCompute
+    )){
         error("RendererSystem: failed to create shadow instance material buffer");
         return false;
     }
-    BufferHandle materialBuffer = materialBufferResult.value();
-    if(!this.replaceRayTraceMaterialContextHeapHandle(materialBuffer.deref(), this.m_shadow.m_shadowInstanceMaterialHeapHandle))
-        return false;
-    this.m_shadow.m_shadowInstanceMaterialBuffer = materialBuffer;
-    this.m_shadow.m_shadowInstanceMaterialCapacity = capacity;
     return true;
 }
 
 b8 RayTraceMaterialResources::ensureShadowInstanceContextBuffer(in usize instanceCount){
     if(instanceCount == 0u){
-        if(!this.m_shadow.m_shadowInstanceBuffer.valid())
+        if(!this.m_shadow.m_shadowInstances.owned.buffer.valid())
             return true;
-        return this.ensureRayTraceMaterialContextHeapHandle(this.m_shadow.m_shadowInstanceBuffer.deref(), this.m_shadow.m_shadowInstanceHeapHandle)
-            && this.ensureWritableRayTraceMaterialContextHeapHandle(this.m_shadow.m_shadowInstanceBuffer.deref(), this.m_shadow.m_shadowInstanceUavHeapHandle);
+        return this.m_shadow.m_shadowInstances.owned.valid();
     }
-    if(this.m_shadow.m_shadowInstanceBuffer.valid() && this.m_shadow.m_shadowInstanceCapacity >= instanceCount){
-        return this.ensureRayTraceMaterialContextHeapHandle(this.m_shadow.m_shadowInstanceBuffer.deref(), this.m_shadow.m_shadowInstanceHeapHandle)
-            && this.ensureWritableRayTraceMaterialContextHeapHandle(this.m_shadow.m_shadowInstanceBuffer.deref(), this.m_shadow.m_shadowInstanceUavHeapHandle);
+    mut Device device = this.m_graphics.getDevice();
+    if(!device.getDescriptorHeap().isInitialized()){
+        error("RendererSystem: ray-trace material context requires the initialized global descriptor heap");
+        return false;
     }
-
-    const usize capacity = NextGrowingCapacity(this.m_shadow.m_shadowInstanceCapacity, instanceCount);
-    BufferDesc instanceBufferDesc;
-    instanceBufferDesc
-        .setByteSize(cast<u64>(capacity * sizeof(InstanceGpuData)))
-        .setStructStride(sizeof(InstanceGpuData))
-        .setCanHaveUAVs(true)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-        .setDebugName(s_ShadowResourceInstanceContext)
-        .enableAutomaticStateTracking(ResourceStates::Common)
-    ;
-    const Expected<BufferHandle> instanceBufferResult = this.m_graphics.createBuffer(instanceBufferDesc);
-    if(!instanceBufferResult.has_value()){
+    if(!EnsureGrowingGpuRwStructuredBuffer<NwbMeshInstanceData>(
+        device,
+        this.m_shadow.m_shadowInstances,
+        instanceCount,
+        1u,
+        s_ShadowResourceInstanceContext,
+        ResourceQueueSharing::GraphicsAndAsyncCompute
+    )){
         error("RendererSystem: failed to create shadow instance context buffer");
         return false;
     }
-    BufferHandle instanceBuffer = instanceBufferResult.value();
-    if(
-        !this.replaceRayTraceMaterialContextHeapHandle(instanceBuffer.deref(), this.m_shadow.m_shadowInstanceHeapHandle)
-        || !this.replaceWritableRayTraceMaterialContextHeapHandle(instanceBuffer.deref(), this.m_shadow.m_shadowInstanceUavHeapHandle)
-    )
-        return false;
-    this.m_shadow.m_shadowInstanceBuffer = instanceBuffer;
-    this.m_shadow.m_shadowInstanceCapacity = capacity;
     return true;
 }
 
@@ -267,7 +248,7 @@ b8 RendererRayTracingSystem::capturePreparedShadowMaterialContext(
     in b8 staticScene,
     in u64 hash,
     in Span<NwbRtInstanceMaterial> instanceMaterials,
-    in Span<InstanceGpuData> instances,
+    in Span<NwbMeshInstanceData> instances,
     in Span<u8> materialTypedBytes
 ){
     if(!this.m_preparedShadowMaterialContext.capture(this.m_rayTracingState, route, staticScene, hash, instanceMaterials, instances, materialTypedBytes))
@@ -291,7 +272,7 @@ void RendererRayTracingSystem::clearPreparedShadowMaterialContext(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(size_of<InstanceGpuData>() == s_InstanceGpuDataByteSize);
+static_assert(size_of<NwbMeshInstanceData>() == s_InstanceGpuDataByteSize);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

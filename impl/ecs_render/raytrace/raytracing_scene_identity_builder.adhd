@@ -20,19 +20,18 @@ class RayTracingSceneIdentityBuilder{
         return this.updateF32(hash, v.w);
     }
 
-    public u64 staticSceneHash(in Span<SceneSwBvhInstanceGpu> instances, in Span<SceneBvhPrimitiveCalculation> primitives)const{
+    public u64 staticSceneHash(in Span<NwbSwBvhInstance> instances, in Span<SceneBvhPrimitiveCalculation> primitives)const{
         assert(instances.size() == primitives.size());
 
         u64 hash = s_Fnv64OffsetBasis;
         hash = UpdateFnv64U32(hash, s_SceneStaticCacheHashVersion);
         hash = UpdateFnv64U64(hash, cast<u64>(instances.size()));
         for(usize index = 0u; index < instances.size(); ++index){
-            const SceneSwBvhInstanceGpu instance = instances[index];
+            const NwbSwBvhInstance instance = instances[index];
             const SceneBvhPrimitiveCalculation primitive = primitives[index];
-            const MatrixSingle worldToObject(instance.worldToObject);
-            hash = this.updateVector4(hash, worldToObject[0u]);
-            hash = this.updateVector4(hash, worldToObject[1u]);
-            hash = this.updateVector4(hash, worldToObject[2u]);
+            hash = this.updateVector4(hash, VectorSingle(instance.worldToObjectRow0));
+            hash = this.updateVector4(hash, VectorSingle(instance.worldToObjectRow1));
+            hash = this.updateVector4(hash, VectorSingle(instance.worldToObjectRow2));
             hash = UpdateFnv64U32(hash, instance.primitiveCount);
             hash = this.updateF32(hash, primitive.aabbMin.x);
             hash = this.updateF32(hash, primitive.aabbMin.y);
@@ -72,9 +71,9 @@ class RayTracingSceneIdentityBuilder{
         in u32 runtimeMeshVersion,
         in u64 runtimeGeometryContentRevision,
         in NwbRtInstanceMaterial instanceMaterial,
-        in f32 translationW,
+        in u32 materialMutableByteOffset,
         in Span<u32> geometryHeapSlots,
-        in RayTracingOpticalInstanceGpu opticalInstance,
+        in NwbOpticalInstance opticalInstance,
         mut u64 inOutHash
     )const{
         inOutHash = UpdateFnv64U32(inOutHash, meshletPrimitiveIndexCount);
@@ -89,12 +88,12 @@ class RayTracingSceneIdentityBuilder{
         inOutHash = UpdateFnv64U32(inOutHash, instanceMaterial.attributeSlot);
         inOutHash = UpdateFnv64U32(inOutHash, instanceMaterial.positionSlot);
         inOutHash = UpdateFnv64U32(inOutHash, instanceMaterial.nodeSlot);
-        inOutHash = UpdateFnv64U32(inOutHash, bit_cast<u32>(translationW));
+        inOutHash = UpdateFnv64U32(inOutHash, materialMutableByteOffset);
         for(in u32 slot : geometryHeapSlots)
             inOutHash = UpdateFnv64U32(inOutHash, slot);
         inOutHash = UpdateFnv64U32(inOutHash, opticalInstance.entityId);
-        inOutHash = UpdateFnv64U32(inOutHash, bit_cast<u32>(opticalInstance.mediumPriority));
-        inOutHash = UpdateFnv64U32(inOutHash, opticalInstance.boundaryMode);
+        inOutHash = UpdateFnv64U32(inOutHash, bit_cast<u32>(opticalInstance.priority));
+        inOutHash = UpdateFnv64U32(inOutHash, opticalInstance.mode);
         inOutHash = UpdateFnv64U32(inOutHash, opticalInstance.flags);
     }
 

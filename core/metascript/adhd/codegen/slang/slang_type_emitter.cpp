@@ -16,6 +16,210 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+namespace __hidden_adhd_slang_type_emitter{
+
+[[nodiscard]] b8 ClassifyPrintfScalar(const MStringView scalarBase, SlangPrintfValueInfo& outInfo)noexcept{
+    if(
+        scalarBase == BuiltinTypeSemantics::BoolScalarTypeName()
+        || scalarBase == BuiltinTypeSemantics::ByteScalarTypeName()
+        || scalarBase == "u16"
+    ){
+        outInfo.specifier = "%u";
+        outInfo.castPrefix = "uint(";
+        outInfo.castSuffix = ")";
+        return true;
+    }
+    if(scalarBase == "i8" || scalarBase == "i16"){
+        outInfo.specifier = "%d";
+        outInfo.castPrefix = "int(";
+        outInfo.castSuffix = ")";
+        return true;
+    }
+    if(scalarBase == BuiltinTypeSemantics::Int32ScalarTypeName()){
+        outInfo.specifier = "%d";
+        return true;
+    }
+    if(scalarBase == BuiltinTypeSemantics::UInt32ScalarTypeName()){
+        outInfo.specifier = "%u";
+        return true;
+    }
+    if(scalarBase == BuiltinTypeSemantics::Int64ScalarTypeName()){
+        outInfo.specifier = "%lld";
+        return true;
+    }
+    if(scalarBase == BuiltinTypeSemantics::UInt64ScalarTypeName()){
+        outInfo.specifier = "%llu";
+        return true;
+    }
+    if(scalarBase == BuiltinTypeSemantics::Float32ScalarTypeName()){
+        outInfo.specifier = "%f";
+        return true;
+    }
+    if(scalarBase == BuiltinTypeSemantics::Float16ScalarTypeName() || scalarBase == BuiltinTypeSemantics::Float64ScalarTypeName()){
+        outInfo.specifier = "%f";
+        outInfo.castPrefix = "float(";
+        outInfo.castSuffix = ")";
+        return true;
+    }
+    return false;
+}
+
+};
+
+
+b8 SlangTypeEmitter::TryClassifyPrintfValue(const Expr& expr, const SymbolTable& symbols, SlangPrintfValueInfo& outInfo)noexcept{
+    outInfo = SlangPrintfValueInfo{};
+
+    MStringView effectiveBase;
+    if(!expr.resolvedSimdType.empty()){
+        effectiveBase = expr.resolvedSimdType;
+    }
+    else if(!expr.resolvedUnalignedType.empty()){
+        effectiveBase = expr.resolvedUnalignedType;
+    }
+    else if(expr.cachedTypeRef){
+        const TypeRef* unwrapped = symbols.unwrapTypeAlias(expr.cachedTypeRef);
+        const TypeRef& eff = unwrapped ? *unwrapped : *expr.cachedTypeRef;
+        if(eff.refMode != ParamPassingMode::None || !eff.templateArgs.empty())
+            return false;
+        effectiveBase = symbols.resolveBaseTypeName(eff.name);
+    }
+    else if(expr.kind == ExprKind::BoolLiteral){
+        effectiveBase = BuiltinTypeSemantics::BoolScalarTypeName();
+    }
+    else if(expr.kind == ExprKind::FloatLiteral){
+        effectiveBase = BuiltinTypeSemantics::Float32ScalarTypeName();
+    }
+    else if(expr.kind == ExprKind::DoubleLiteral){
+        effectiveBase = BuiltinTypeSemantics::Float64ScalarTypeName();
+    }
+    else if(expr.kind == ExprKind::HalfLiteral){
+        effectiveBase = BuiltinTypeSemantics::Float16ScalarTypeName();
+    }
+    if(effectiveBase.empty())
+        return false;
+
+    if(const BuiltinSimdVectorInfo* simdInfo = FindBuiltinSimdVectorType(effectiveBase)){
+        if(simdInfo->isMixed || simdInfo->lanes < 2u || simdInfo->lanes > 4u)
+            return false;
+        const MStringView slangVec = SlangSemantics::MapVectorType(effectiveBase);
+        if(slangVec.empty() || !__hidden_adhd_slang_type_emitter::ClassifyPrintfScalar(simdInfo->xyzScalarType, outInfo))
+            return false;
+        outInfo.lanes = static_cast<u8>(simdInfo->lanes);
+        outInfo.slangVectorType = slangVec;
+        return true;
+    }
+    if(const BuiltinUnalignedVectorInfo* unalignedInfo = FindBuiltinUnalignedVectorType(effectiveBase)){
+        if(unalignedInfo->lanes < 2u || unalignedInfo->lanes > 4u)
+            return false;
+        const MStringView scalar = unalignedInfo->isHalfFloat ? BuiltinTypeSemantics::Float16ScalarTypeName() : unalignedInfo->laneScalarType;
+        const MStringView slangVec = SlangSemantics::MapVectorType(effectiveBase);
+        if(slangVec.empty() || !__hidden_adhd_slang_type_emitter::ClassifyPrintfScalar(scalar, outInfo))
+            return false;
+        outInfo.lanes = static_cast<u8>(unalignedInfo->lanes);
+        outInfo.slangVectorType = slangVec;
+        return true;
+    }
+    if(const EnumDecl* e = symbols.findEnum(effectiveBase)){
+        if(e->isExtern && !e->isSlangExtern)
+            return false;
+        const MStringView underlying = !e->sizeTypeName.empty() ? symbols.resolveBaseTypeName(e->sizeTypeName) : BuiltinTypeSemantics::UInt32ScalarTypeName();
+        if(!__hidden_adhd_slang_type_emitter::ClassifyPrintfScalar(underlying, outInfo))
+            return false;
+        if(outInfo.castPrefix.empty()){
+            if(underlying == BuiltinTypeSemantics::Int32ScalarTypeName())
+                outInfo.castPrefix = "int(";
+            else if(underlying == BuiltinTypeSemantics::UInt32ScalarTypeName())
+                outInfo.castPrefix = "uint(";
+            else if(underlying == BuiltinTypeSemantics::Int64ScalarTypeName())
+                outInfo.castPrefix = "int64_t(";
+            else if(underlying == BuiltinTypeSemantics::UInt64ScalarTypeName())
+                outInfo.castPrefix = "uint64_t(";
+            if(!outInfo.castPrefix.empty())
+                outInfo.castSuffix = ")";
+        }
+        outInfo.lanes = 1u;
+        return true;
+    }
+
+    if(__hidden_adhd_slang_type_emitter::ClassifyPrintfScalar(effectiveBase, outInfo)){
+        outInfo.lanes = 1u;
+        return true;
+    }
+    return false;
+}
+
+b8 SlangTypeEmitter::FormatPrintfMessage(const MStringView rawText, const Span<const SlangPrintfValueInfo> valueInfos, MString* const outFmt, usize& outPlaceholderCount){
+    outPlaceholderCount = 0u;
+    for(usize i = 0u; i < rawText.size(); ){
+        const MChar ch = rawText[i];
+        if(ch == '\\' && i + 1u < rawText.size()){
+            if(outFmt){
+                outFmt->push_back(ch);
+                outFmt->push_back(rawText[i + 1u]);
+            }
+            i += 2u;
+            continue;
+        }
+        if(ch == '{'){
+            if(i + 1u < rawText.size() && rawText[i + 1u] == '{'){
+                if(outFmt)
+                    outFmt->push_back('{');
+                i += 2u;
+                continue;
+            }
+            usize closeIdx = i + 1u;
+            while(closeIdx < rawText.size() && rawText[closeIdx] != '}'){
+                if(rawText[closeIdx] == '{')
+                    return false;
+                if(rawText[closeIdx] == '\\' && closeIdx + 1u < rawText.size())
+                    ++closeIdx;
+                ++closeIdx;
+            }
+            if(closeIdx >= rawText.size())
+                return false;
+            if(outFmt && outPlaceholderCount < valueInfos.size()){
+                const SlangPrintfValueInfo& info = valueInfos[outPlaceholderCount];
+                if(info.lanes <= 1u){
+                    outFmt->append(info.specifier.data(), info.specifier.size());
+                }
+                else{
+                    outFmt->push_back('(');
+                    for(u8 lane = 0u; lane < info.lanes; ++lane){
+                        if(lane > 0u)
+                            outFmt->append(", ");
+                        outFmt->append(info.specifier.data(), info.specifier.size());
+                    }
+                    outFmt->push_back(')');
+                }
+            }
+            ++outPlaceholderCount;
+            i = closeIdx + 1u;
+            continue;
+        }
+        if(ch == '}'){
+            if(i + 1u < rawText.size() && rawText[i + 1u] == '}'){
+                if(outFmt)
+                    outFmt->push_back('}');
+                i += 2u;
+                continue;
+            }
+            return false;
+        }
+        if(ch == '%'){
+            if(outFmt)
+                outFmt->append("%%");
+            ++i;
+            continue;
+        }
+        if(outFmt)
+            outFmt->push_back(ch);
+        ++i;
+    }
+    return true;
+}
+
+
 b8 SlangTypeEmitter::HasExplicitDefaultCtor(const ClassDecl& decl)noexcept{
     for(const MethodDecl* method : decl.methods){
         if(method && method->isConstructor && method->params.empty())
@@ -157,14 +361,14 @@ void SlangTypeEmitter::emitGpuHandleType(
     }
 }
 
-void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MStringView qualifyNamespace)const{
+void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
     const MStringView baseName = m_symbols.resolveBaseTypeName(type.name);
 
     if(baseName == "Array" && type.templateArgs.size() >= 2u){
         if(type.templateArgs[0].type)
-            emitType(out, *type.templateArgs[0].type, qualifyNamespace);
+            emitType(out, *type.templateArgs[0].type, qualifyNamespace, atGlobalScope);
         out.push_back('[');
-        emitTypeArg(out, type.templateArgs[1], qualifyNamespace);
+        emitTypeArg(out, type.templateArgs[1], qualifyNamespace, atGlobalScope);
         out.push_back(']');
         return;
     }
@@ -180,7 +384,7 @@ void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MString
 
     if(baseName == "Optional" && type.templateArgs.size() == 1u && type.templateArgs[0].type){
         out.append("Optional<");
-        emitType(out, *type.templateArgs[0].type, qualifyNamespace);
+        emitType(out, *type.templateArgs[0].type, qualifyNamespace, atGlobalScope);
         out.push_back('>');
         return;
     }
@@ -193,7 +397,7 @@ void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MString
     if(const MStringView shaderType = FindShaderBuiltinTypeSlangName(baseName); !shaderType.empty()){
         out.append(shaderType.data(), shaderType.size());
         if(!type.templateArgs.empty())
-            emitTypeArgList(out, type.templateArgs, qualifyNamespace);
+            emitTypeArgList(out, type.templateArgs, qualifyNamespace, atGlobalScope);
         return;
     }
 
@@ -220,10 +424,10 @@ void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MString
             const MStringView emittedName = !slangExportName.empty() ? slangExportName : type.name;
             out.append(emittedName.data(), emittedName.size());
             if(!type.templateArgs.empty())
-                emitTypeArgList(out, type.templateArgs, qualifyNamespace);
+                emitTypeArgList(out, type.templateArgs, qualifyNamespace, atGlobalScope);
             return;
         }
-        if(!qualifyNamespace.empty()){
+        if(!qualifyNamespace.empty() || atGlobalScope){
             const MStringView typeNs = m_symbols.findTypeNamespace(type.name);
             const MStringView nsPrefix = !typeNs.empty() ? typeNs : qualifyNamespace;
             if(!nsPrefix.empty()){
@@ -235,24 +439,24 @@ void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MString
 
     out.append(type.name.data(), type.name.size());
     if(!type.templateArgs.empty())
-        emitTypeArgList(out, type.templateArgs, qualifyNamespace);
+        emitTypeArgList(out, type.templateArgs, qualifyNamespace, atGlobalScope);
 }
 
-void SlangTypeEmitter::emitTypeArg(MString& out, const TypeArg& arg, const MStringView qualifyNamespace)const{
+void SlangTypeEmitter::emitTypeArg(MString& out, const TypeArg& arg, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
     if(arg.type)
-        emitType(out, *arg.type, qualifyNamespace);
+        emitType(out, *arg.type, qualifyNamespace, atGlobalScope);
     else
-        emitConstantText(out, arg.constantText, qualifyNamespace);
+        emitConstantText(out, arg.constantText, qualifyNamespace, atGlobalScope);
 }
 
-void SlangTypeEmitter::emitTypeArgList(MString& out, const Span<const TypeArg> args, const MStringView qualifyNamespace)const{
+void SlangTypeEmitter::emitTypeArgList(MString& out, const Span<const TypeArg> args, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
     if(args.empty())
         return;
     out.push_back('<');
     for(usize i = 0u; i < args.size(); ++i){
         if(i > 0u)
             out.append(", ");
-        emitTypeArg(out, args[i], qualifyNamespace);
+        emitTypeArg(out, args[i], qualifyNamespace, atGlobalScope);
     }
     out.push_back('>');
 }
@@ -371,6 +575,15 @@ void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> p
 
 void SlangTypeEmitter::emitTypeDefaultValue(MString& out, const TypeRef& type)const{
     const MStringView baseName = m_symbols.resolveBaseTypeName(type.name);
+    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    if(hk == GpuHandleKind::Span){
+        out.append("{ 0xFFFFFFFFu, 0u, 0u }");
+        return;
+    }
+    if(hk != GpuHandleKind::None){
+        out.append("{ 0xFFFFFFFFu }");
+        return;
+    }
     if(baseName == "Optional"){
         out.append("none");
         return;

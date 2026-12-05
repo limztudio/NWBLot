@@ -37,7 +37,7 @@ f32 ShadowSlotImportance(in VectorSingle colorIntensity, in VectorSingle params,
     return radiantImportance * VectorSelect(vOne, vCov, VectorLess(vCov, vOne)).x;
 }
 
-SceneLightGpuData BuildUnassignedSceneLightGpuData(
+NwbSceneLight BuildUnassignedSceneLightGpuData(
     in VectorSingle position,
     in VectorSingle direction,
     in VectorSingle colorIntensity,
@@ -50,7 +50,7 @@ SceneLightGpuData BuildUnassignedSceneLightGpuData(
     mut f32 outCausticImportance,
     mut f32 outShadowImportance
 ){
-    const SceneLightGpuData dst = MakeSceneLightGpuData(
+    const NwbSceneLight dst = MakeSceneLightGpuData(
         position,
         direction,
         colorIntensity,
@@ -69,16 +69,16 @@ SceneLightGpuData BuildUnassignedSceneLightGpuData(
 void AssignShadowSlotLights(
     in Span<f32> shadowImportance,
     in u32 lightCount,
-    mut Span<SceneLightGpuData> outLights
+    mut Span<NwbSceneLight> outLights
 ){
-    u32 slotCount = s_SceneShadowSlotCount;
+    u32 slotCount = s_ShaderSceneShadowSlotCount;
     if(lightCount < slotCount)
         slotCount = lightCount;
     for(u32 slot = 0u; slot < slotCount; ++slot){
         f32 bestImportance = -1.0f;
         u32 bestIndex = lightCount;
         for(u32 i = 0u; i < lightCount && i < cast<u32>(shadowImportance.size()); ++i){
-            const SceneLightGpuData light = outLights[cast<usize>(i)];
+            const NwbSceneLight light = outLights[cast<usize>(i)];
             if(light.params.z >= 0.0f)
                 continue;
             const f32 importance = shadowImportance[cast<usize>(i)];
@@ -93,13 +93,13 @@ void AssignShadowSlotLights(
     }
 }
 
-u32 ResolveSoftShadowSlotMask(in Span<SceneLightGpuData> lights){
+u32 ResolveSoftShadowSlotMask(in Span<NwbSceneLight> lights){
     u32 mask = 0u;
     for(usize i = 0u; i < lights.size(); ++i){
         const f32 slot = lights[i].params.z;
         if(slot >= 0.0f){
             const u32 slotIndex = cast<u32>(slot);
-            if(slotIndex < s_SceneShadowSlotCount)
+            if(slotIndex < s_ShaderSceneShadowSlotCount)
                 mask |= (1u << slotIndex);
         }
     }
@@ -111,7 +111,7 @@ b8 CanCombineSoftShadowWavelets(in b8 combinedUpsample, in b8 pipelineReady, in 
 }
 
 u32 ResolveSoftShadowLightSlotRangeCount(in u32 softShadowSlotMask){
-    return BitWidthLowU32(softShadowSlotMask, s_SceneShadowSlotCount);
+    return BitWidthLowU32(softShadowSlotMask, s_ShaderSceneShadowSlotCount);
 }
 
 b8 SoftShadowTemporalHistoryUsable(in b8 softShadowTemporalReady, in b8 prevWorldToClipValid, in b8 softShadowTemporalSeeded){
@@ -120,7 +120,7 @@ b8 SoftShadowTemporalHistoryUsable(in b8 softShadowTemporalReady, in b8 prevWorl
 
 u64 ComputeShadowMaterialContextHashWithTypedHash(
     in Span<NwbRtInstanceMaterial> instanceMaterials,
-    in Span<InstanceGpuData> instanceData,
+    in Span<NwbMeshInstanceData> instanceData,
     in usize materialTypedByteCount,
     in u64 materialTypedHash
 ){
@@ -139,7 +139,7 @@ u64 ComputeShadowMaterialContextHashWithTypedHash(
         hash = UpdateFnv64U32(hash, material.positionSlot);
         hash = UpdateFnv64U32(hash, material.nodeSlot);
     }
-    for(in InstanceGpuData instance : instanceData){
+    for(in NwbMeshInstanceData instance : instanceData){
         hash = UpdateFnv64U32(hash, bit_cast<u32>(instance.rotation.x));
         hash = UpdateFnv64U32(hash, bit_cast<u32>(instance.rotation.y));
         hash = UpdateFnv64U32(hash, bit_cast<u32>(instance.rotation.z));
@@ -147,12 +147,12 @@ u64 ComputeShadowMaterialContextHashWithTypedHash(
         hash = UpdateFnv64U32(hash, bit_cast<u32>(instance.translation.x));
         hash = UpdateFnv64U32(hash, bit_cast<u32>(instance.translation.y));
         hash = UpdateFnv64U32(hash, bit_cast<u32>(instance.translation.z));
-        hash = UpdateFnv64U32(hash, instance.translation.w);
+        hash = UpdateFnv64U32(hash, instance.materialMutableByteOffset);
         hash = UpdateFnv64U32(hash, bit_cast<u32>(instance.scale.x));
         hash = UpdateFnv64U32(hash, bit_cast<u32>(instance.scale.y));
         hash = UpdateFnv64U32(hash, bit_cast<u32>(instance.scale.z));
-        hash = UpdateFnv64U32(hash, instance.scale.w);
-        for(u32 slotIndex = 0u; slotIndex < s_MeshInstanceGeometrySlotCount; ++slotIndex)
+        hash = UpdateFnv64U32(hash, instance.entityId);
+        for(u32 slotIndex = 0u; slotIndex < s_ShaderMeshInstanceGeometrySlotCount; ++slotIndex)
             hash = UpdateFnv64U32(hash, instance.geometryHeapSlots[cast<usize>(slotIndex)]);
     }
     if(materialTypedByteCount != 0u){

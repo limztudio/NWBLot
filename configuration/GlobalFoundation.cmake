@@ -11,7 +11,7 @@ if(NWB_OBFUSCATE_STRING_LITERALS)
 endif()
 
 nwb_declare_static_library(global_foundation)
-target_sources(global_foundation PRIVATE
+nwb_target_sources(global_foundation PRIVATE
     "${PROJECT_SOURCE_DIR}/global/arena_memory.cpp"
     "${PROJECT_SOURCE_DIR}/global/cpu_topology.cpp"
     "${PROJECT_SOURCE_DIR}/global/sha1.cpp"

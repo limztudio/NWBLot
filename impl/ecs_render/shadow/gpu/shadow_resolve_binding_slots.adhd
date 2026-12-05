@@ -7,10 +7,6 @@ const u32 s_ShaderShadowResolveStageUpsample = 2u;
 
 const u32 s_ShaderShadowResolveGroupSize = 8u;
 
-const u32 s_ShaderShadowResolveChannelsScalar = 1u;
-const u32 s_ShaderShadowResolveChannelsRgb = 3u;
-const u32 s_ShaderShadowResolveChannelsCombined = 4u;
-
 const u32 s_ShaderShadowResolvePassCount = 1u;
 
 const u32 s_ShaderShadowResolveTransparentPassCount = 1u;

@@ -47,7 +47,7 @@ class ProcessLauncher:
         def report_cleanup_error(error):
             try:
                 print(f"failed to stop {label}: {error}", file=sys.stderr, flush=True)
-            except Exception:
+            except (OSError, ValueError):
                 pass
 
         try:
@@ -77,16 +77,10 @@ class ProcessLauncher:
 
     @staticmethod
     def wait_for_process_exit(process: subprocess.Popen, timeout_seconds: float) -> Optional[int]:
-        deadline = time.monotonic() + timeout_seconds
-        while True:
-            exit_code = process.poll()
-            if exit_code is not None:
-                return exit_code
-
-            remaining_seconds = deadline - time.monotonic()
-            if remaining_seconds <= 0.0:
-                return None
-            time.sleep(min(PROFILE_LOG_READY_POLL_SECONDS, remaining_seconds))
+        try:
+            return process.wait(timeout=timeout_seconds)
+        except subprocess.TimeoutExpired:
+            return None
 
     @staticmethod
     def profile_client_args(args, profile_session: Optional[ProfileSession]) -> List[str]:

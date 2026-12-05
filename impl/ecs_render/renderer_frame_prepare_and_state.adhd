@@ -36,10 +36,6 @@ b8 IsReflectionHardwareTraceRequested(in ReflectionTraceMode traceMode){
     return traceMode == ReflectionTraceMode::Hardware || traceMode == ReflectionTraceMode::Hybrid;
 }
 
-b8 HasTransparentCsgFrameWork(in b8 hasTransparentStaticWork, in b8 hasTransparentSkinnedWork){
-    return hasTransparentStaticWork || hasTransparentSkinnedWork;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -50,6 +46,14 @@ b8 RendererSystem::validateResources(in u32 width, in u32 height, in u32 sampleC
 
 void RendererSystem::invalidateResources(){
     this.m_pipeline.invalidateResources();
+}
+
+b8 RendererSystem::invalidateShader(in Name shaderAssetId){
+    return this.m_pipeline.invalidateShader(shaderAssetId);
+}
+
+b8 RendererSystem::invalidateAllShaders(){
+    return this.m_pipeline.invalidateAllShaders();
 }
 
 Expected<void, CpuTaskAdmissionError> RendererSystem::update(mut World world, in f32 delta){
@@ -250,6 +254,46 @@ void RendererFramePipeline::invalidateResources(){
     this.m_deferredSystem.invalidateResources();
 }
 
+b8 RendererFramePipeline::invalidateShader(in Name shaderAssetId){
+    if(shaderAssetId == s_NameNone)
+        return true;
+    if(!this.m_graphics.waitForIdle())
+        return false;
+
+    u32 removed = 0u;
+    removed += this.m_deferredSystem.invalidateShader(shaderAssetId);
+    removed += this.m_avboitSystem.invalidateShader(shaderAssetId);
+    removed += this.m_reflectionSystem.invalidateShader(shaderAssetId);
+    removed += this.m_raytracingSystem.invalidateShader(shaderAssetId);
+
+    if(shaderAssetId == GpuShaderId(DeferredCompositePipeline, "vertex"))
+        this.m_shaderSystem.invalidateResources();
+
+    if(removed == 0u){
+        this.m_shaderSystem.invalidateResources();
+        this.m_materialSystem.invalidateRendererPipelines();
+        this.m_deferredSystem.invalidateDirectShaderPipelines();
+        this.m_csgSystem.invalidateDirectShaderPipelines();
+        this.m_reflectionSystem.invalidateDirectShaderPipelines();
+        this.m_raytracingSystem.invalidateDirectShaderPipelines();
+    }
+    return true;
+}
+
+b8 RendererFramePipeline::invalidateAllShaders(){
+    if(!this.m_graphics.waitForIdle())
+        return false;
+
+    this.m_shaderSystem.invalidateResources();
+    this.m_materialSystem.invalidateRendererPipelines();
+    this.m_deferredSystem.invalidateAllShaders();
+    this.m_avboitSystem.invalidateAllShaders();
+    this.m_csgSystem.invalidateDirectShaderPipelines();
+    this.m_reflectionSystem.invalidateAllShaders();
+    this.m_raytracingSystem.invalidateAllShaders();
+    return true;
+}
+
 void RendererFramePipeline::update(mut World world, in f32 delta){}
 
 b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
@@ -278,6 +322,7 @@ b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
             return false;
     }
 
+    this.m_deferredSystem.beginFrame();
     this.m_meshSystem.pruneRuntimeMeshResources();
     const b8 hasVisibleTransparentRenderers = this.m_materialSystem.prepareVisibleMaterialSurfaceInfos();
     this.m_preparedHasTransparentRenderers = this.isTransparentFeatureEnabled() && hasVisibleTransparentRenderers;
@@ -317,8 +362,8 @@ b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
         if(meshViewFramebufferInfo.width != 0u && meshViewFramebufferInfo.height != 0u)
             meshViewAspectRatio = cast<f32>(meshViewFramebufferInfo.width) / cast<f32>(meshViewFramebufferInfo.height);
     }
-    const MeshViewGpuData preparedMeshView = this.m_meshSystem.resolveMeshViewState(meshViewAspectRatio);
-    const Optional<in MeshViewGpuData> preparedMeshViewOpt(preparedMeshView);
+    const NwbMeshViewBuffer preparedMeshView = this.m_meshSystem.resolveMeshViewState(meshViewAspectRatio);
+    const Optional<in NwbMeshViewBuffer> preparedMeshViewOpt(preparedMeshView);
 
     if(!this.m_materialSystem.prepareMaterialPassResources(deferredTargets.framebuffer, MaterialPipelinePass::Opaque, false, this.m_preparedCsgFrameState, preparedMeshViewOpt))
         return false;
@@ -355,14 +400,14 @@ b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
 
     const b8 opticalCaptureRequested = this.m_preparedHasTransparentRenderers && (this.m_refractionEnabled || this.m_reflectionSettings.traceMode != ReflectionTraceMode::Disabled);
     this.m_preparedRefractionActive = opticalCaptureRequested && this.m_raytracingSystem.refraction().prepareRefractionResources();
-    const b8 hasTransparentCsgFrameWork = HasTransparentCsgFrameWork(this.m_preparedCsgFrameState.hasTransparentStaticWork, this.m_preparedCsgFrameState.hasTransparentSkinnedWork);
+    const b8 hasTransparentCsgFrameWork = HasTransparentCsgWork(this.m_preparedCsgFrameState.hasTransparentStaticWork, this.m_preparedCsgFrameState.hasTransparentSkinnedWork);
     if(this.m_preparedRefractionActive && hasTransparentCsgFrameWork && !this.m_csgSystem.prepareRefractionIntervalCapResources(deferredTargets))
         return false;
     this.m_preparedRefractionResources = this.m_raytracingSystem.refraction().snapshotRefractionGraphResources(deferredTargets.width, deferredTargets.height, this.m_reflectionFrameIndex);
     this.m_preparedRefractionResources.refractionEnabled = this.m_refractionEnabled;
     if(!this.m_refractionEnabled){
-        this.m_preparedRefractionResources.pipeline = this.m_preparedRefractionResources.screenFallbackPipeline;
-        this.m_preparedRefractionResources.densePipeline = this.m_preparedRefractionResources.denseScreenFallbackPipeline;
+        this.m_preparedRefractionResources.pipeline.reset();
+        this.m_preparedRefractionResources.densePipeline.reset();
         this.m_preparedRefractionResources.usesHardwareTrace = false;
         this.m_preparedRefractionResources.tlasHeapHandle = GpuDescriptorHandle::Invalid();
     }

@@ -14,7 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-type InstanceGpuDataVector = Vector<InstanceGpuData>;
+type InstanceGpuDataVector = Vector<NwbMeshInstanceData>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -35,7 +35,7 @@ class MeshResources : MoveOnly{
     public GpuDescriptorHandle runtimeMeshletLocalBoundsHeapHandle = GpuDescriptorHandleInvalid();
     public GpuDescriptorHandle runtimeLocalBoundsHeapHandle = GpuDescriptorHandleInvalid();
     public GpuDescriptorHandle emulationVertexHeapHandle = GpuDescriptorHandleInvalid();
-    public Array<GpuDescriptorHandle, s_MeshInstanceGeometrySlotCount> geometryHeapHandles;
+    public Array<GpuDescriptorHandle, s_ShaderMeshInstanceGeometrySlotCount> geometryHeapHandles;
     public GpuDescriptorHandle swBvhPositionHeapHandle;
     public GpuDescriptorHandle swBvhTriangleIndexHeapHandle;
     public b8 swBvhBuildAccepted = false;
@@ -140,45 +140,32 @@ class MeshRayTracingResourceSnapshot{
     public MeshRayTracingResourceSnapshot(){}
 }
 
-static_assert(s_MeshBindingPosition == s_ShaderMeshBindingPosition);
-static_assert(s_MeshBindingNormal == s_ShaderMeshBindingNormal);
-static_assert(s_MeshBindingTangent == s_ShaderMeshBindingTangent);
-static_assert(s_MeshBindingUv0 == s_ShaderMeshBindingUv0);
-static_assert(s_MeshBindingColor == s_ShaderMeshBindingColor);
-static_assert(s_MeshBindingMeshletDesc == s_ShaderMeshBindingMeshletDesc);
-static_assert(s_MeshInstanceCsgContextHeapSlot == s_ShaderMeshInstanceCsgContextHeapSlot);
-static_assert(s_MeshBindingMeshletBounds == s_ShaderMeshBindingMeshletBounds);
-static_assert(s_MeshBindingMeshletPositionRefs == s_ShaderMeshBindingMeshletPositionRefs);
-static_assert(s_MeshBindingMeshletAttributeRefs == s_ShaderMeshBindingMeshletAttributeRefs);
-static_assert(s_MeshBindingMeshletLocalVertexRefs == s_ShaderMeshBindingMeshletLocalVertexRefs);
-static_assert(s_MeshBindingMeshletPrimitiveIndices == s_ShaderMeshBindingMeshletPrimitiveIndices);
-static_assert(s_MeshInstanceGeometrySlotCount == s_ShaderMeshInstanceGeometrySlotCount, "s_MeshInstanceGeometrySlotCount must match NWB_MESH_INSTANCE_GEOMETRY_SLOT_COUNT");
-static_assert(offset_of<InstanceGpuData>(rotation) == size_of<f32>() * s_ShaderMeshInstanceRotationFloatOffset, "InstanceGpuData rotation must be first");
-static_assert(offset_of<InstanceGpuData>(translation) == size_of<f32>() * s_ShaderMeshInstanceTranslationFloatOffset, "InstanceGpuData translation must follow rotation");
-static_assert(offset_of<InstanceGpuData>(translation) + offset_of<f32x3_u32>(w) == size_of<f32>() * s_ShaderMeshInstanceMaterialMutableByteOffsetFloatOffset, "InstanceGpuData mutable offset must pack into translation.w");
-static_assert(offset_of<InstanceGpuData>(scale) == size_of<f32>() * s_ShaderMeshInstanceScaleFloatOffset, "InstanceGpuData scale must follow translation payload");
-static_assert(offset_of<InstanceGpuData>(scale) + offset_of<f32x3_u32>(w) == size_of<u32>() * s_ShaderMeshInstanceEntityIdWordOffset, "InstanceGpuData full entity identity must follow scale.xyz");
-static_assert(offset_of<InstanceGpuData>(geometryHeapSlots) == size_of<f32>() * s_ShaderMeshInstanceGeometrySlotFloatOffset, "InstanceGpuData geometry heap slots must follow the transform payload");
-static_assert(size_of<InstanceGpuData>() == size_of<f32>() * s_ShaderMeshInstanceFloatCount, "InstanceGpuData stride must match the mesh shaders");
-static_assert(size_of<InstanceGpuData>() == s_InstanceGpuDataByteSize, "InstanceGpuData byte size must match its payload");
-static_assert(align_of<InstanceGpuData>() >= align_of<f32x4>(), "InstanceGpuData must stay SIMD-aligned");
+static_assert(offset_of<NwbMeshInstanceData>(rotation) == size_of<f32>() * s_ShaderMeshInstanceRotationFloatOffset, "NwbMeshInstanceData rotation must be first");
+static_assert(offset_of<NwbMeshInstanceData>(translation) == size_of<f32>() * s_ShaderMeshInstanceTranslationFloatOffset, "NwbMeshInstanceData translation must follow rotation");
+static_assert(offset_of<NwbMeshInstanceData>(materialMutableByteOffset) == size_of<f32>() * s_ShaderMeshInstanceMaterialMutableByteOffsetFloatOffset, "NwbMeshInstanceData mutable offset must follow translation.xyz");
+static_assert(offset_of<NwbMeshInstanceData>(scale) == size_of<f32>() * s_ShaderMeshInstanceScaleFloatOffset, "NwbMeshInstanceData scale must follow translation payload");
+static_assert(offset_of<NwbMeshInstanceData>(entityId) == size_of<u32>() * s_ShaderMeshInstanceEntityIdWordOffset, "NwbMeshInstanceData full entity identity must follow scale.xyz");
+static_assert(offset_of<NwbMeshInstanceData>(geometryHeapSlots) == size_of<f32>() * s_ShaderMeshInstanceGeometrySlotFloatOffset, "NwbMeshInstanceData geometry heap slots must follow the transform payload");
+static_assert(size_of<NwbMeshInstanceData>() == size_of<f32>() * s_ShaderMeshInstanceFloatCount, "NwbMeshInstanceData stride must match the mesh shaders");
+static_assert(size_of<NwbMeshInstanceData>() == s_InstanceGpuDataByteSize, "NwbMeshInstanceData byte size must match its payload");
+static_assert(align_of<NwbMeshInstanceData>() >= align_of<f32x4>(), "NwbMeshInstanceData must stay SIMD-aligned");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 void ForEachMeshSourceBindingSlot<BindingHandler>(mut forward BindingHandler handler){
-    handler(cast<i32>(s_MeshBindingPosition), false);
-    handler(cast<i32>(s_MeshBindingNormal), false);
-    handler(cast<i32>(s_MeshBindingTangent), false);
-    handler(cast<i32>(s_MeshBindingUv0), false);
-    handler(cast<i32>(s_MeshBindingColor), false);
-    handler(cast<i32>(s_MeshBindingMeshletDesc), false);
-    handler(cast<i32>(s_MeshBindingMeshletBounds), true);
-    handler(cast<i32>(s_MeshBindingMeshletPositionRefs), true);
-    handler(cast<i32>(s_MeshBindingMeshletAttributeRefs), true);
-    handler(cast<i32>(s_MeshBindingMeshletLocalVertexRefs), false);
-    handler(cast<i32>(s_MeshBindingMeshletPrimitiveIndices), true);
+    handler(cast<i32>(s_ShaderMeshBindingPosition), false);
+    handler(cast<i32>(s_ShaderMeshBindingNormal), false);
+    handler(cast<i32>(s_ShaderMeshBindingTangent), false);
+    handler(cast<i32>(s_ShaderMeshBindingUv0), false);
+    handler(cast<i32>(s_ShaderMeshBindingColor), false);
+    handler(cast<i32>(s_ShaderMeshBindingMeshletDesc), false);
+    handler(cast<i32>(s_ShaderMeshBindingMeshletBounds), true);
+    handler(cast<i32>(s_ShaderMeshBindingMeshletPositionRefs), true);
+    handler(cast<i32>(s_ShaderMeshBindingMeshletAttributeRefs), true);
+    handler(cast<i32>(s_ShaderMeshBindingMeshletLocalVertexRefs), false);
+    handler(cast<i32>(s_ShaderMeshBindingMeshletPrimitiveIndices), true);
 }
 
 b8 AcceptObjectGeometryCacheWrite(mut MeshResources mesh, in RuntimeMeshBuffers sourceBuffers, in ObjectGeometryCacheSnapshot expected, in b8 runtimeMesh){
@@ -207,18 +194,18 @@ b8 IsStorageBufferGeometryHeapHandle(in GpuDescriptorHandle handle){
     return handle.valid() && handle.descriptorClass() == GpuDescriptorClass::StorageBuffer;
 }
 
-b8 GeometryHeapHandlesReady(in Array<GpuDescriptorHandle, s_MeshInstanceGeometrySlotCount> geometryHeapHandles){
-    return IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_MeshBindingPosition])
-        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_MeshBindingNormal])
-        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_MeshBindingTangent])
-        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_MeshBindingUv0])
-        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_MeshBindingColor])
-        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_MeshBindingMeshletDesc])
-        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_MeshBindingMeshletBounds])
-        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_MeshBindingMeshletPositionRefs])
-        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_MeshBindingMeshletAttributeRefs])
-        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_MeshBindingMeshletLocalVertexRefs])
-        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_MeshBindingMeshletPrimitiveIndices])
+b8 GeometryHeapHandlesReady(in Array<GpuDescriptorHandle, s_ShaderMeshInstanceGeometrySlotCount> geometryHeapHandles){
+    return IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingPosition])
+        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingNormal])
+        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingTangent])
+        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingUv0])
+        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingColor])
+        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingMeshletDesc])
+        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingMeshletBounds])
+        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingMeshletPositionRefs])
+        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingMeshletAttributeRefs])
+        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingMeshletLocalVertexRefs])
+        && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingMeshletPrimitiveIndices])
     ;
 }
 
@@ -280,17 +267,17 @@ ObjectGeometryCacheSnapshot CaptureObjectGeometryCache(in MeshResources mesh){
 
 in BufferHandle MeshSourceBuffer(in MeshResources mesh, in u32 bindingSlot){
     switch(bindingSlot){
-    case s_MeshBindingPosition: return mesh.buffers.positionBuffer;
-    case s_MeshBindingNormal: return mesh.buffers.normalBuffer;
-    case s_MeshBindingTangent: return mesh.buffers.tangentBuffer;
-    case s_MeshBindingUv0: return mesh.buffers.uv0Buffer;
-    case s_MeshBindingColor: return mesh.buffers.colorBuffer;
-    case s_MeshBindingMeshletDesc: return mesh.buffers.meshletDescBuffer;
-    case s_MeshBindingMeshletBounds: return mesh.buffers.meshletBoundsBuffer;
-    case s_MeshBindingMeshletPositionRefs: return mesh.buffers.meshletPositionRefDeltaBuffer;
-    case s_MeshBindingMeshletAttributeRefs: return mesh.buffers.meshletAttributeRefDeltaBuffer;
-    case s_MeshBindingMeshletLocalVertexRefs: return mesh.buffers.meshletLocalVertexRefBuffer;
-    case s_MeshBindingMeshletPrimitiveIndices: return mesh.buffers.meshletPrimitiveIndexBuffer;
+    case s_ShaderMeshBindingPosition: return mesh.buffers.positionBuffer;
+    case s_ShaderMeshBindingNormal: return mesh.buffers.normalBuffer;
+    case s_ShaderMeshBindingTangent: return mesh.buffers.tangentBuffer;
+    case s_ShaderMeshBindingUv0: return mesh.buffers.uv0Buffer;
+    case s_ShaderMeshBindingColor: return mesh.buffers.colorBuffer;
+    case s_ShaderMeshBindingMeshletDesc: return mesh.buffers.meshletDescBuffer;
+    case s_ShaderMeshBindingMeshletBounds: return mesh.buffers.meshletBoundsBuffer;
+    case s_ShaderMeshBindingMeshletPositionRefs: return mesh.buffers.meshletPositionRefDeltaBuffer;
+    case s_ShaderMeshBindingMeshletAttributeRefs: return mesh.buffers.meshletAttributeRefDeltaBuffer;
+    case s_ShaderMeshBindingMeshletLocalVertexRefs: return mesh.buffers.meshletLocalVertexRefBuffer;
+    case s_ShaderMeshBindingMeshletPrimitiveIndices: return mesh.buffers.meshletPrimitiveIndexBuffer;
     default:
         assert(false);
         return mesh.buffers.positionBuffer;

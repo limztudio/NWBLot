@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_mesh/skinning/gpu/local_bounds_cs.adhd>
 #include <impl/ecs_mesh/skinning/graph_dispatch_plan.adhd>
 #include <impl/ecs_mesh/skinning/runtime_instance.adhd>
@@ -13,11 +14,18 @@
 
 class MeshSkinningLocalBoundsTask{
     private mut GraphicsRuntime m_graphics;
+    private mut GpuKernelPipelineCache m_pipelineCache;
     private mut GpuTimingSubmissionTicket m_ticket;
     private Span<MeshSkinningLocalBoundsDispatch> m_dispatches;
 
-    public MeshSkinningLocalBoundsTask(mut GraphicsRuntime graphics, mut GpuTimingSubmissionTicket ticket, in Span<MeshSkinningLocalBoundsDispatch> dispatches){
+    public MeshSkinningLocalBoundsTask(
+        mut GraphicsRuntime graphics,
+        mut GpuKernelPipelineCache pipelineCache,
+        mut GpuTimingSubmissionTicket ticket,
+        in Span<MeshSkinningLocalBoundsDispatch> dispatches
+    ){
         this.m_graphics = graphics;
+        this.m_pipelineCache = pipelineCache;
         this.m_ticket = ticket;
         this.m_dispatches = dispatches;
     }
@@ -28,22 +36,16 @@ class MeshSkinningLocalBoundsTask{
         if(this.m_dispatches.empty() || !this.m_graphics.getDevice().getDescriptorHeap().isInitialized())
             return false;
         GpuTimingTicketRecordingScope recording(this.m_ticket);
-        GpuGraphPipelineId boundPipeline;
+        GpuKernelCommandContext ctx(this.m_graphics, this.m_pipelineCache, commands);
         GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeMeshSkinningLocalBounds, this.m_graphics.getDevice(), commands);
         for(in MeshSkinningLocalBoundsDispatch plan : this.m_dispatches){
-            const Optional<mut ComputePipeline> pipeline = context.declarations.borrowComputePipeline(plan.localBoundsPipeline);
-            if(!pipeline.has_value() || !context.declarations.borrowBuffer(plan.bindlessResourceSlotsResource).has_value()
-                || !context.declarations.borrowBuffer(plan.meshletLocalBoundsResource).has_value() || !context.declarations.borrowBuffer(plan.localBoundsResource).has_value())
+            if(!context.declarations.borrowBuffer(plan.bindlessResourceSlotsResource).has_value()
+                || !context.declarations.borrowBuffer(plan.meshletLocalBoundsResource).has_value()
+                || !context.declarations.borrowBuffer(plan.localBoundsResource).has_value())
                 return false;
-            if(plan.localBoundsPipeline != boundPipeline){
-                ComputeState state;
-                state.setPipeline(pipeline.value());
-                commands.setComputeState(state);
-                this.m_graphics.getDevice().getDescriptorHeap().bindCompute(commands, pipeline.value());
-                boundPipeline = plan.localBoundsPipeline;
-            }
-            commands.setPushConstants(GpuPackParams(SkinningLocalBoundsPipeline, plan.meshletCount, plan.bindlessResourceSlots));
-            commands.dispatch(1u, 1u, 1u);
+            GpuDispatchGroups(ctx, SkinningLocalBoundsPipeline, 1u, 1u, 1u, plan.meshletCount, plan.bindlessResourceSlots);
+            if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+                return false;
         }
         return true;
     }

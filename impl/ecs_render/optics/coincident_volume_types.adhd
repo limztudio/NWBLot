@@ -47,8 +47,8 @@ class CoincidentOpticalVolumeKey{
 b8 ValidCoincidentOpticalVolumeCandidateLanes(in VectorSingle position, in VectorSingle rotation, in VectorSingle scale){
     if(!IsFinite(position.xyz) || !IsFinite(rotation) || !IsFinite(scale.xyz))
         return false;
-    const b8 scaleNonzero = scale.x != 0.f && scale.y != 0.f && scale.z != 0.f;
-    const b8 rotationNonzero = rotation.x != 0.f || rotation.y != 0.f || rotation.z != 0.f || rotation.w != 0.f;
+    const b8 scaleNonzero = (VectorMoveMask(VectorEqual(scale, VectorZero())) & 0x7u) == 0u;
+    const b8 rotationNonzero = !Vector4Equal(rotation, VectorZero());
     return scaleNonzero && rotationNonzero;
 }
 
@@ -85,16 +85,9 @@ b8 CoincidentOpticalVolumeTransformsEqual(
     in VectorSingle rhsScale
 ){
     return
-        lhsPosition.x == rhsPosition.x
-        && lhsPosition.y == rhsPosition.y
-        && lhsPosition.z == rhsPosition.z
-        && lhsRotation.x == rhsRotation.x
-        && lhsRotation.y == rhsRotation.y
-        && lhsRotation.z == rhsRotation.z
-        && lhsRotation.w == rhsRotation.w
-        && lhsScale.x == rhsScale.x
-        && lhsScale.y == rhsScale.y
-        && lhsScale.z == rhsScale.z
+        Vector3Equal(lhsPosition, rhsPosition)
+        && Vector4Equal(lhsRotation, rhsRotation)
+        && Vector3Equal(lhsScale, rhsScale)
     ;
 }
 

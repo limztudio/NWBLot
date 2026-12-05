@@ -12,6 +12,8 @@ Expected<Skeleton> CookSkeletonVolumeEntry(in SkeletonCookEntry entry){
     return BuildSkeletonAsset(entry);
 }
 
+registration CookEntry(SkeletonCookEntry, Skeleton, SkeletonAssetCodec, s_SkeletonMetaDiagnosticPrefix, true, "skeleton", true, ParseSkeletonCookMetadata, CookSkeletonVolumeEntry);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

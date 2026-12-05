@@ -115,7 +115,7 @@ class MaterialDrawGather{
     private MaterialPipelinePass m_pass;
     private b8 m_transparent;
     private RendererResourceLookupMode m_lookupMode;
-    private in Optional<in MeshViewGpuData> m_meshView;
+    private in Optional<in NwbMeshViewBuffer> m_meshView;
     private in MaterialPassGatherOutputs m_outputs;
     private mut MaterialTypedStager m_typedStager;
     private MaterialPassDrawSnapshotCache m_snapshotCache;
@@ -131,7 +131,7 @@ class MaterialDrawGather{
         in MaterialPipelinePass pass,
         in b8 transparent,
         in RendererResourceLookupMode lookupMode,
-        in Optional<in MeshViewGpuData> meshView,
+        in Optional<in NwbMeshViewBuffer> meshView,
         in MaterialPassGatherOutputs outputs,
         mut MaterialTypedStager typedStager
     ){
@@ -164,7 +164,7 @@ class MaterialDrawGather{
         if(!appended.has_value())
             return MakeUnexpected(Failure());
         if(hasReceiverLookup)
-            this.m_outputs.csgFrameData.receiverRanges.push_back(CsgReceiverRangeGpuData());
+            this.m_outputs.csgFrameData.receiverRanges.push_back(NwbCsgReceiverRange());
         return appended;
     }
 
@@ -242,7 +242,7 @@ class MaterialDrawGather{
         const u32 index = appended.value().instanceIndex;
         const u32 constantOffset = appended.value().typedRanges.constantRange.byteOffset;
         if(clipActive){
-            Expected<CsgReceiverRangeGpuData> range = MakeUnexpected(Failure());
+            Expected<NwbCsgReceiverRange> range = MakeUnexpected(Failure());
             if(transform.has_value() && this.m_meshView.has_value())
                 range = this.m_csg.appendCsgReceiverClipData(lookup.value(), receiver, mesh.csgLocalBounds, transform.value(), framebufferInfo.width, framebufferInfo.height, this.m_meshView.value(), this.m_outputs.csgFrameData);
             else if(transform.has_value())
@@ -253,10 +253,8 @@ class MaterialDrawGather{
                 range = this.m_csg.appendCsgReceiverClipData(lookup.value(), receiver, mesh.csgLocalBounds, framebufferInfo.width, framebufferInfo.height, this.m_outputs.csgFrameData);
             if(!range.has_value())
                 return false;
-            range.value().shadingModelId = material.shadingModelId;
-            range.value().surfaceDispatchId = material.surfaceDispatchId;
-            range.value().materialConstantByteOffset = constantOffset;
-            range.value().meshInstanceIndex = index;
+            range.value().rangeInfo.w = material.shadingModelId;
+            range.value().materialContext = u32x4(material.surfaceDispatchId, constantOffset, index, 0u);
             assert(index < this.m_outputs.csgFrameData.receiverRanges.size());
             this.m_outputs.csgFrameData.receiverRanges[index] = range.value();
         }
@@ -345,7 +343,7 @@ class TransparentBatchGatherState : NoCopy{
     public in RendererOpticalVolumeSelection opticalVolumes;
     public in MeshSystem ecsMeshes;
     public Span<TransparentPassPrepareDesc> passes;
-    public Optional<in MeshViewGpuData> meshView;
+    public Optional<in NwbMeshViewBuffer> meshView;
     public mut MaterialTypedStager typedStager;
     public mut PreparedMaterialStreamCache streams;
     public mut Array<PreparedMaterialPassCacheSlot, s_MaterialPipelinePassCount> passSlots;
@@ -366,7 +364,7 @@ class TransparentBatchGatherState : NoCopy{
         in RendererOpticalVolumeSelection opticalVolumes,
         in borrow MeshSystem ecsMeshes,
         in Span<TransparentPassPrepareDesc> passes,
-        in Optional<in MeshViewGpuData> meshView,
+        in Optional<in NwbMeshViewBuffer> meshView,
         mut MaterialTypedStager typedStager,
         mut PreparedMaterialStreamCache streams,
         mut Array<PreparedMaterialPassCacheSlot, s_MaterialPipelinePassCount> passSlots,
@@ -516,13 +514,13 @@ class TransparentBatchGatherState : NoCopy{
 
         if(lookup.has_value()){
             for(usize d = 0u; d < this.dimCount; ++d)
-                this.dimFrames[d].receiverRanges.push_back(CsgReceiverRangeGpuData());
+                this.dimFrames[d].receiverRanges.push_back(NwbCsgReceiverRange());
         }
         if(clipActive){
             for(usize d = 0u; d < this.dimCount; ++d){
                 if(!dimNeedsClip[d])
                     continue;
-                Expected<CsgReceiverRangeGpuData> range = MakeUnexpected(Failure());
+                Expected<NwbCsgReceiverRange> range = MakeUnexpected(Failure());
                 if(transform.has_value() && this.meshView.has_value())
                     range = this.csg.appendCsgReceiverClipData(lookup.value(), receiver, mesh.csgLocalBounds, transform.value(), this.dimWidths[d], this.dimHeights[d], this.meshView.value(), this.dimFrames[d]);
                 else if(transform.has_value())
@@ -540,10 +538,8 @@ class TransparentBatchGatherState : NoCopy{
                     }
                     continue;
                 }
-                range.value().shadingModelId = material.shadingModelId;
-                range.value().surfaceDispatchId = material.surfaceDispatchId;
-                range.value().materialConstantByteOffset = constantOffset;
-                range.value().meshInstanceIndex = index;
+                range.value().rangeInfo.w = material.shadingModelId;
+                range.value().materialContext = u32x4(material.surfaceDispatchId, constantOffset, index, 0u);
                 assert(index < this.dimFrames[d].receiverRanges.size());
                 this.dimFrames[d].receiverRanges[index] = range.value();
             }
@@ -728,7 +724,7 @@ Expected<MaterialInstanceAppend> AppendMaterialPassInstance(
     TransformComponent resolved;
     if(transform.has_value())
         resolved = transform.value();
-    InstanceGpuData instance = BuildInstanceGpuData(entity, transform.has_value(), LoadFloat(resolved.position), LoadFloat(resolved.rotation), LoadFloat(resolved.scale), ranges.mutableRange.byteOffset);
+    NwbMeshInstanceData instance = BuildInstanceGpuData(entity, transform.has_value(), LoadFloat(resolved.position), LoadFloat(resolved.rotation), LoadFloat(resolved.scale), ranges.mutableRange.byteOffset);
     meshes.populateMeshGeometryHeapSlots(mesh, instance);
     instanceData.push_back(instance);
     if(s_RuntimeAssertionsEnabled)
@@ -770,7 +766,7 @@ b8 MatchesPreparedPassCacheSlot(
     in b8 transparent,
     in CsgFrameState csgFrameState,
     in b8 csgActiveForPass,
-    in Optional<in MeshViewGpuData> meshViewState
+    in Optional<in NwbMeshViewBuffer> meshViewState
 ){
     if(!slot.valid || slot.transparent != transparent)
         return false;
@@ -791,7 +787,7 @@ void StampPreparedPassCacheSlot(
     in Framebuffer framebuffer,
     in b8 transparent,
     in CsgFrameState csgFrameState,
-    in Optional<in MeshViewGpuData> meshViewState,
+    in Optional<in NwbMeshViewBuffer> meshViewState,
     in b8 usesSharedTransparentStreams
 ){
     in FramebufferInfoEx fbInfo = framebuffer.getFramebufferInfo();
@@ -839,7 +835,7 @@ void RendererMaterialSystem::gatherDraws(
     in b8 transparent,
     in CsgFrameState csgFrameState,
     in RendererResourceLookupMode lookupMode,
-    in Optional<in MeshViewGpuData> csgWorkRegionMeshViewState,
+    in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState,
     in MaterialPassGatherOutputs outputs
 ){
     this.m_materialState.m_lastGatheredStreamToken = 0u;
@@ -907,18 +903,18 @@ void RendererMaterialSystem::gatherDraws(
 }
 
 b8 RendererMaterialSystem::prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState){
-    return this.prepareMaterialPassResourcesImpl(framebuffer, pass, transparent, csgFrameState, false, Optional<in MeshViewGpuData>());
+    return this.prepareMaterialPassResourcesImpl(framebuffer, pass, transparent, csgFrameState, false, Optional<in NwbMeshViewBuffer>());
 }
 
-b8 RendererMaterialSystem::prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in Optional<in MeshViewGpuData> csgWorkRegionMeshViewState){
+b8 RendererMaterialSystem::prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState){
     return this.prepareMaterialPassResourcesImpl(framebuffer, pass, transparent, csgFrameState, false, csgWorkRegionMeshViewState);
 }
 
 b8 RendererMaterialSystem::prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in AvboitFrameTargets avboitTargets){
-    return this.prepareMaterialPassResourcesImpl(framebuffer, pass, transparent, csgFrameState, avboitTargets.valid(), Optional<in MeshViewGpuData>());
+    return this.prepareMaterialPassResourcesImpl(framebuffer, pass, transparent, csgFrameState, avboitTargets.valid(), Optional<in NwbMeshViewBuffer>());
 }
 
-b8 RendererMaterialSystem::prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in AvboitFrameTargets avboitTargets, in Optional<in MeshViewGpuData> csgWorkRegionMeshViewState){
+b8 RendererMaterialSystem::prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in AvboitFrameTargets avboitTargets, in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState){
     return this.prepareMaterialPassResourcesImpl(framebuffer, pass, transparent, csgFrameState, avboitTargets.valid(), csgWorkRegionMeshViewState);
 }
 
@@ -928,7 +924,7 @@ b8 RendererMaterialSystem::prepareMaterialPassResourcesImpl(
     in b8 transparent,
     in CsgFrameState csgFrameState,
     in b8 avboitTargetsValid,
-    in Optional<in MeshViewGpuData> csgWorkRegionMeshViewState
+    in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState
 ){
     if(!CanPrepareMaterialPassTargets(framebuffer.valid(), pass, avboitTargetsValid))
         return false;
@@ -968,7 +964,7 @@ b8 RendererMaterialSystem::prepareTransparentMaterialPasses(
     in Span<TransparentPassPrepareDesc> passes,
     in CsgFrameState csgFrameState,
     in b8 avboitTargetsValid,
-    in Optional<in MeshViewGpuData> csgWorkRegionMeshViewState
+    in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState
 ){
     if(passes.empty())
         return true;
@@ -1010,7 +1006,7 @@ b8 RendererMaterialSystem::prepareTransparentMaterialPassesImpl(
     in borrow MeshSystem ecsMeshes,
     in Span<TransparentPassPrepareDesc> passes,
     in CsgFrameState csgFrameState,
-    in Optional<in MeshViewGpuData> csgWorkRegionMeshViewState,
+    in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState,
     in Optional<in CsgFrameReceiverLookup> lookup
 ){
     const usize passCount = passes.size();
@@ -1132,7 +1128,7 @@ b8 RendererMaterialSystem::prepareTransparentMaterialPassesImpl(
 }
 
 Expected<BindingLayoutHandle> RendererMaterialSystem::prepareMaterialPassBindingLayout(){
-    if(!EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), sizeof(TransparentDrawPushConstants), ShaderTypeMask::All, this.m_materialState.m_materialPassBindingLayout)){
+    if(!EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), sizeof(NwbAvboitDrawPushConstants), ShaderTypeMask::All, this.m_materialState.m_materialPassBindingLayout)){
         error("RendererSystem: failed to create the shared material-pass push-constant layout");
         return MakeUnexpected(Failure());
     }
@@ -1189,13 +1185,13 @@ b8 RendererMaterialSystem::reserveInstanceBufferCapacity(in usize instanceCount)
         return true;
 
     const usize capacity = NextGrowingCapacity(this.m_materialState.m_instanceBufferCapacity, instanceCount);
-    if(s_RuntimeAssertionsEnabled && !ValidateInstanceBufferAddressableCapacity(capacity, sizeof(InstanceGpuData)))
+    if(s_RuntimeAssertionsEnabled && !ValidateInstanceBufferAddressableCapacity(capacity, sizeof(NwbMeshInstanceData)))
         return false;
 
     BufferDesc instanceBufferDesc;
     instanceBufferDesc
-        .setByteSize(cast<u64>(capacity * sizeof(InstanceGpuData)))
-        .setStructStride(sizeof(InstanceGpuData))
+        .setByteSize(cast<u64>(capacity * sizeof(NwbMeshInstanceData)))
+        .setStructStride(sizeof(NwbMeshInstanceData))
         .setCanHaveUAVs(true)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
         .setDebugName(s_InstanceBufferName)
@@ -1247,13 +1243,13 @@ b8 RendererMaterialSystem::reserveMaterialTypedBufferCapacity(in usize byteCount
     return true;
 }
 
-b8 RendererMaterialSystem::prepareMaterialPassDrawBuffers(in Span<InstanceGpuData> instanceData, in Span<u8> materialTypedBytes){
+b8 RendererMaterialSystem::prepareMaterialPassDrawBuffers(in Span<NwbMeshInstanceData> instanceData, in Span<u8> materialTypedBytes){
     const usize uploadBytes = ResolveMaterialTypedUploadByteCount(materialTypedBytes);
 
     return this.reserveInstanceBufferCapacity(instanceData.size()) && this.reserveMaterialTypedBufferCapacity(uploadBytes);
 }
 
-b8 RendererMaterialSystem::materialPassDrawBuffersReady(in Span<InstanceGpuData> instanceData, in Span<u8> materialTypedBytes)const{
+b8 RendererMaterialSystem::materialPassDrawBuffersReady(in Span<NwbMeshInstanceData> instanceData, in Span<u8> materialTypedBytes)const{
     const usize uploadBytes = ResolveMaterialTypedUploadByteCount(materialTypedBytes);
 
     return this.materialPassDrawBuffersReady(instanceData.size(), uploadBytes);

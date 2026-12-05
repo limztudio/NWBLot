@@ -126,14 +126,6 @@ void InitializeDataset(in u64 initialSeed, mut Dataset dataset){
     }
 }
 
-b8 EqualBits(in VectorDouble lhs, in VectorDouble rhs){
-    for(usize lane = 0u; lane < 4u; ++lane){
-        if(SimdGetDoubleLaneBits(lhs, lane) != SimdGetDoubleLaneBits(rhs, lane))
-            return false;
-    }
-    return true;
-}
-
 b8 EqualObservation(in Observation lhs, in Observation rhs){
     for(usize lane = 0u; lane < 4u; ++lane){
         if(lhs.bits[lane] != rhs.bits[lane])

@@ -3,16 +3,25 @@
 
 
 #include "constants.adhd"
+#include "impl/ecs_render/deferred/gpu/bindless_resource_types.adhd"
+#include "impl/ecs_render/mesh/gpu/runtime_constants.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[align(16)]
 class NwbAvboitPushHeader{
-    public u32x4 nwbAvboitFrame = u32x4(0u);
-    public u32x4 nwbAvboitVolume = u32x4(0u);
-    public f32x4 nwbAvboitParams = f32x4(0.0f);
-    public u32x4 nwbAvboitHeapSlots = u32x4(0u);
+    public u32x4 nwbAvboitFrame = u32x4(0u, 0u, 0u, 0u);
+    public u32x4 nwbAvboitVolume = u32x4(0u, 0u, 0u, 0u);
+    public f32x4 nwbAvboitParams = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    public u32x4 nwbAvboitHeapSlots = u32x4(0u, 0u, 0u, 0u);
+}
+
+[align(16)]
+class NwbAvboitDrawPushConstants{
+    public NwbMeshDrawPushConstants mesh;
+    public NwbAvboitPushHeader avboit;
 }
 
 
@@ -52,15 +61,15 @@ f32 NwbAvboitPushExtinctionFixedScale(in NwbAvboitPushHeader push){
 }
 
 b8 NwbAvboitPushRefractionCapture(in NwbAvboitPushHeader push){
-    return push.nwbAvboitParams[s_ShaderAvboitPushParamsRefractionCapture] == s_ShaderAvboitRefractionCapture;
+    return push.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotRefractionMode] == s_ShaderAvboitRefractionCapture;
 }
 
 b8 NwbAvboitPushRefractionEnabled(in NwbAvboitPushHeader push){
-    return push.nwbAvboitParams[s_ShaderAvboitPushParamsRefractionCapture] == s_ShaderAvboitRefractionAccumulate;
+    return push.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotRefractionMode] == s_ShaderAvboitRefractionAccumulate;
 }
 
-u32 NwbAvboitPushDeferredSlotsDescriptorSlot(in NwbAvboitPushHeader push){
-    return push.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotDeferredBindlessResources];
+GpuConstant<DeferredBindlessResourceSlots> NwbAvboitPushDeferredSlotsDescriptor(in NwbAvboitPushHeader push){
+    return GpuConstant<DeferredBindlessResourceSlots>(push.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotDeferredBindlessResources]);
 }
 
 

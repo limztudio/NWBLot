@@ -72,9 +72,9 @@ Expected<String> BuildCanonicalShaderVariantName(in ShaderDefineCombo combo){
     return result;
 }
 
-u64 ComputeShaderSourceChecksum(in ShaderCookEntry entry, in StringView signature, in u64 dependency, in u64 compiler){
+u64 ComputeShaderSourceChecksum(in ShaderCookEntry entry, in StringView signature, in u64 dependency, in u64 compiler, in b8 emitDebugInfo){
     ShaderSourceFingerprint fingerprint;
-    u64 checksum = fingerprint.beginSourceChecksum(entry.name, entry.stage, entry.archiveStage, entry.optimizationLevel, entry.entryPoint, signature);
+    u64 checksum = fingerprint.beginSourceChecksum(entry.name, entry.stage, entry.archiveStage, entry.optimizationLevel, emitDebugInfo, entry.entryPoint, signature);
     if(entry.implicitDefines.size() <= 1u){
         for(in auto define : entry.implicitDefines){
             fingerprint.appendChecksumLine(define.first, checksum);

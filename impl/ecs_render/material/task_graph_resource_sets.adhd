@@ -85,7 +85,7 @@ b8 AppendMaterialGeometrySources(
 
 Expected<Vector<GpuTaskResourceUse>> GatherPreparedMaterialGeometryUses(in Span<MaterialPassDrawItemsView> drawItemSets, mut GpuTaskGraph graph){
     Vector<GpuTaskResourceUse> uses;
-    const usize maxDrawCount = usize.max / cast<usize>(s_MeshInstanceGeometrySlotCount);
+    const usize maxDrawCount = usize.max / cast<usize>(s_ShaderMeshInstanceGeometrySlotCount);
     usize drawCount = 0u;
     for(in MaterialPassDrawItemsView draws : drawItemSets){
         const Expected<usize> count = AccumulateMaterialGeometrySourceDrawCount(drawCount, draws.meshDrawItems.size(), draws.computeDrawItems.size(), maxDrawCount);
@@ -109,7 +109,7 @@ Expected<Vector<GpuTaskResourceUse>> GatherPreparedMaterialGeometryUses(in Span<
         }
     }
 
-    const usize capacity = sources.size() * cast<usize>(s_MeshInstanceGeometrySlotCount);
+    const usize capacity = sources.size() * cast<usize>(s_ShaderMeshInstanceGeometrySlotCount);
     Vector<MaterialGeometryBufferKey> buffers;
     buffers.reserve(capacity);
     {

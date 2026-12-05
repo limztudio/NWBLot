@@ -185,12 +185,6 @@ MatrixSingle Matrix3Transpose(in MatrixSingle m){
     return Transpose(MatrixSingle(VectorSingle(m[0u], 0.0f), VectorSingle(m[1u], 0.0f), VectorSingle(m[2u], 0.0f)));
 }
 
-MatrixSingle Matrix3RotateSymmetric(in VectorSingle q, in MatrixSingle localMat){
-    const MatrixSingle r = MatrixRotationQuaternion(q);
-    const MatrixSingle rt = Matrix3Transpose(r);
-    return Matrix3Mul(r, Matrix3Mul(localMat, rt));
-}
-
 MatrixSingle Matrix3InvertSymmetric(in MatrixSingle a){
     VectorSingle inv0 = VectorSingle(0.0f);
     f32x2u inv1 = f32x2u(0.0f, 0.0f);

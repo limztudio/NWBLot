@@ -216,11 +216,13 @@ class SurfelGiTaskBuilder : NoCopy{
 class SurfelGiPipelineSet : NoCopy{
     private mut GraphicsRuntime m_graphics;
     private mut RendererShaderSystem m_shaderSystem;
+    private mut GpuKernelPipelineCache m_kernelPipelineCache;
     private mut RtSurfelGiState m_rayTracingState;
 
-    public SurfelGiPipelineSet(mut GraphicsRuntime graphics, mut RendererShaderSystem shaderSystem, mut RtSurfelGiState state){
+    public SurfelGiPipelineSet(mut GraphicsRuntime graphics, mut RendererShaderSystem shaderSystem, mut GpuKernelPipelineCache kernelPipelineCache, mut RtSurfelGiState state){
         this.m_graphics = graphics;
         this.m_shaderSystem = shaderSystem;
+        this.m_kernelPipelineCache = kernelPipelineCache;
         this.m_rayTracingState = state;
     }
 

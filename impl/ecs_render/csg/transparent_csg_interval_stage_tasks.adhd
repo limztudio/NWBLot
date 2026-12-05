@@ -66,10 +66,10 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
 
     GpuTaskId intervalDependency = inputs.producer.uploadTask;
 
-    const BufferRange transparentCsgInstanceRange(0u, prePayload.transparentCsgSnapshot.instanceCount * size_of<InstanceGpuData>());
+    const BufferRange transparentCsgInstanceRange(0u, prePayload.transparentCsgSnapshot.instanceCount * size_of<NwbMeshInstanceData>());
     const BufferRange transparentCsgMaterialTypedRange(0u, prePayload.transparentCsgSnapshot.materialTypedByteCount);
-    const BufferRange transparentCsgReceiverRange(0u, prePayload.transparentCsgSnapshot.frameData.receiverRanges.size() * size_of<CsgReceiverRangeGpuData>());
-    const BufferRange transparentCsgCutterRange(0u, prePayload.transparentCsgSnapshot.frameData.cutters.size() * size_of<CsgCutterGpuData>());
+    const BufferRange transparentCsgReceiverRange(0u, prePayload.transparentCsgSnapshot.frameData.receiverRanges.size() * size_of<NwbCsgReceiverRange>());
+    const BufferRange transparentCsgCutterRange(0u, prePayload.transparentCsgSnapshot.frameData.cutters.size() * size_of<NwbCsgCutter>());
 
     Vector<GpuTaskResourceUse> avboitIntervalResourceUses;
     avboitIntervalResourceUses.reserve(s_TransparentCsgIntervalResourceUseCapacity);
@@ -254,7 +254,7 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
             true,
             inputs.csgFrameState,
             RendererResourceLookupMode::PreparedOnly,
-            Optional<in MeshViewGpuData>(inputs.meshViewState),
+            Optional<in NwbMeshViewBuffer>(inputs.meshViewState),
             transparentCsgDrawItems,
             transparentCsgInstanceData,
             transparentCsgFrameData,
@@ -305,11 +305,11 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
             if(s_RuntimeAssertionsEnabled){
                 if(!HasValidTransparentCsgUploadElementCounts(
                     transparentCsgInstanceData.size(),
-                    size_of<InstanceGpuData>(),
+                    size_of<NwbMeshInstanceData>(),
                     transparentCsgFrameData.receiverRanges.size(),
-                    size_of<CsgReceiverRangeGpuData>(),
+                    size_of<NwbCsgReceiverRange>(),
                     transparentCsgFrameData.cutters.size(),
-                    size_of<CsgCutterGpuData>()
+                    size_of<NwbCsgCutter>()
                 )){
                     warning("RendererSystem: transparent CSG interval upload size overflows graph blob capacity");
                     return MakeUnexpected(Failure());
@@ -331,11 +331,11 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
             in CsgClipContextSlots transparentCsgClipContextSlotData = clipContextSlotResult.value();
             in CsgIntervalSampleStateGpuData transparentCsgIntervalSampleStateData = intervalSampleStateResult.value();
 
-            const Span<InstanceGpuData> instanceValues = transparentCsgInstanceData;
-            const auto instances = this.m_graph.copyUploadElements<InstanceGpuData>(instanceValues);
+            const Span<NwbMeshInstanceData> instanceValues = transparentCsgInstanceData;
+            const auto instances = this.m_graph.copyUploadElements<NwbMeshInstanceData>(instanceValues);
             const auto material = this.m_graph.copyUploadBytes<u32>(transparentCsgMaterialTypedBytes);
-            const auto receivers = this.m_graph.copyUploadElements<CsgReceiverRangeGpuData>(frame.receiverRanges);
-            const auto cutters = this.m_graph.copyUploadElements<CsgCutterGpuData>(frame.cutters);
+            const auto receivers = this.m_graph.copyUploadElements<NwbCsgReceiverRange>(frame.receiverRanges);
+            const auto cutters = this.m_graph.copyUploadElements<NwbCsgCutter>(frame.cutters);
             const auto slots = this.m_graph.copyUploadValue(transparentCsgClipContextSlotData);
             const auto interval = this.m_graph.copyUploadValue(transparentCsgIntervalSampleStateData);
             if(!instances.has_value() || !material.has_value() || !receivers.has_value() || !cutters.has_value() || !slots.has_value() || !interval.has_value()){

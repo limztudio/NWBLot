@@ -96,7 +96,7 @@ void PopulateReflectionSnapshotFrameParameters(
     in u32 currentOpaqueSampledSlot,
     in u32 spatialOpaqueSampledSlot,
     in b8 spatialEnabled,
-    in u32 deferredResourcesSlot,
+    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot,
     in u32 viewSlot,
     in u32 sceneMaterialContextSlot,
     in u32 feedbackProbeIndex,

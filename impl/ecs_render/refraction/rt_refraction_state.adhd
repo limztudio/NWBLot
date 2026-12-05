@@ -15,31 +15,21 @@ class RefractionResolveProgram{
 }
 
 class RtRefractionState : NoCopy{
-    public Array<RefractionResolveProgram, s_RefractionDiagnosticDensityVariantCount> screenPrograms;
     public Array<Array<RefractionResolveProgram, s_RefractionDiagnosticDensityVariantCount>, s_RefractionDiagnosticCsgVariantCount> hardwarePrograms;
     public Array<Array<RefractionResolveProgram, s_RefractionDiagnosticDensityVariantCount>, s_RefractionDiagnosticCsgVariantCount> diagnosticPrograms;
     public BindingLayoutHandle m_refractionBindingLayout = BindingLayoutHandle();
-    public ShaderHandle m_refractionClassifyTilesShader = ShaderHandle();
-    public ComputePipelineHandle m_refractionClassifyTilesPipeline = ComputePipelineHandle();
-    public ShaderHandle m_refractionFinalizeTilesShader = ShaderHandle();
-    public ComputePipelineHandle m_refractionFinalizeTilesPipeline = ComputePipelineHandle();
     public u32 m_refractionCertifiedInstanceIndex = u32.max;
     public b8 m_refractionUseHardwareTrace = false;
     public b8 m_refractionHardwareTracingEnabled = true;
 
     public void invalidateResources(){
         for(usize dense = 0u; dense < s_RefractionDiagnosticDensityVariantCount; ++dense){
-            this.screenPrograms[dense] = RefractionResolveProgram();
             for(usize csg = 0u; csg < s_RefractionDiagnosticCsgVariantCount; ++csg){
                 this.hardwarePrograms[csg][dense] = RefractionResolveProgram();
                 this.diagnosticPrograms[csg][dense] = RefractionResolveProgram();
             }
         }
         this.m_refractionBindingLayout.reset();
-        this.m_refractionClassifyTilesShader.reset();
-        this.m_refractionClassifyTilesPipeline.reset();
-        this.m_refractionFinalizeTilesShader.reset();
-        this.m_refractionFinalizeTilesPipeline.reset();
         this.m_refractionCertifiedInstanceIndex = u32.max;
         this.m_refractionUseHardwareTrace = false;
     }

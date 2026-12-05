@@ -39,7 +39,7 @@ const u32 s_RefractionMaxInternalBounces = 2u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> NwbRefractionMaterialContext(){
+RayTraceMaterialContextSlots NwbRefractionMaterialContext(){
     return NwbHeapMaterialContextSlots(g_NwbRefractionPush.materialContextSlotsHeapSlot);
 }
 
@@ -93,7 +93,7 @@ b8 NwbRefractionTryResolveHardware(
     outVolumeExited = false;
     NwbRefractionCount(s_ShaderRefractionCounterHardwarePixels);
 
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> materialContext = NwbRefractionMaterialContext();
+    const RayTraceMaterialContextSlots materialContext = NwbRefractionMaterialContext();
     const u32 instanceMaterialHeapSlot = materialContext.sceneSlots.z;
     const u32 materialTypedHeapSlot = materialContext.sceneSlots.w;
     const u32 instanceHeapSlot = materialContext.materialSlots.x;
@@ -273,7 +273,7 @@ class RefractionResolveHwPipeline{
         [semantic("SV_GroupThreadID")] in u32x3u groupThreadId,
         [semantic("SV_GroupIndex")] in u32 groupIndex
     ){
-        RWTexture2D<f32x4> outputImage = NwbRefractionOutput(g_NwbRefractionPush);
+        GpuRWTexture2D<f32x4> outputImage = NwbRefractionOutput(g_NwbRefractionPush);
 #if NWB_REFRACTION_DIAGNOSTICS
         NwbRefractionInitializeDiagnostics(groupIndex);
         u32x2u pixel = u32x2u(0u, 0u);
@@ -281,10 +281,10 @@ class RefractionResolveHwPipeline{
             NwbRefractionEntry entry;
             if(NwbRefractionLoadEntry(g_NwbRefractionPush, pixel, entry)){
                 const VectorHalf resolved = NwbRefractionResolveHardware(pixel, entry);
-                outputImage.Store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
+                outputImage.store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
             }
             else{
-                outputImage.Store(pixel, f32x4(0.0f));
+                outputImage.store(pixel, f32x4(0.0f));
             }
         }
         NwbRefractionFlushDiagnostics(g_NwbRefractionPush, groupIndex);
@@ -294,11 +294,11 @@ class RefractionResolveHwPipeline{
             return;
         NwbRefractionEntry entry;
         if(!NwbRefractionLoadEntry(g_NwbRefractionPush, pixel, entry)){
-            outputImage.Store(pixel, f32x4(0.0f));
+            outputImage.store(pixel, f32x4(0.0f));
             return;
         }
         const VectorHalf resolved = NwbRefractionResolveHardware(pixel, entry);
-        outputImage.Store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
+        outputImage.store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
 #endif
     }
 }

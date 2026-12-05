@@ -11,9 +11,6 @@ extern class AssetTypeDescriptor{
 [cpp_header("<core/assets/module.h>"), cpp_name("::NWB::Core::Assets::DescribeAssetType")]
 extern AssetTypeDescriptor DescribeAssetType<T>();
 
-[cpp_header("<core/assets/module.h>"), cpp_name("::NWB::Core::Assets::FindAssetTypeIndex")]
-extern usize FindAssetTypeIndex<T>(in auto descriptors);
-
 [cpp_header("<core/assets/module.h>"), cpp_name("::NWB::Core::Assets::RequireAssetTypeIndex")]
 extern usize RequireAssetTypeIndex<T>(in auto descriptors);
 
@@ -37,6 +34,9 @@ extern class DeclaredAssetCodec<T>{
     b8 serialize(in IAsset asset, mut AssetByteBuffer binary)const;
     Expected<UniquePtr<IAsset>> deserialize(in Name path, in Span<u8> bytes, mut auto storage)const;
 };
+
+[cpp_header("<core/assets/module.h>"), cpp_name("NWB_DEFINE_ASSET_CODEC_SERIALIZE")]
+extern registration AssetCodecSerialize(codecType, assetType, writerFn);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

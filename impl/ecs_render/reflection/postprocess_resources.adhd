@@ -3,6 +3,7 @@
 
 
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+#include <impl/ecs_render/deferred/gpu/bindless_resource_types.adhd>
 #include <impl/ecs_render/reflection/gpu/spatial_constants.adhd>
 #include <impl/ecs_render/reflection/types.adhd>
 #include <impl/ecs_render/reflection/history.adhd>
@@ -19,7 +20,7 @@ class ReflectionPostprocessSnapshot{
     public ReflectionRadianceBinding previous;
     public ReflectionRadianceBinding spatial;
     public u32 spatialRadiusIndex = 0u;
-    public u32 deferredResourcesSlot = 0u;
+    public GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot;
     public u32 opaqueSpecularSlot = 0u;
     public u32 viewSlot = 0u;
     public b8 temporalPipelineReady = false;
@@ -32,9 +33,8 @@ class RendererReflectionPostprocess : NoCopy{
     private mut GraphicsRuntime m_graphics;
     private mut RendererShaderSystem m_shaders;
     private ReflectionHistoryControlHandle m_control;
-    private ReflectionRadianceBinding m_history;
-    private ReflectionRadianceBinding m_spatial;
-    private Array<GpuDescriptorHandle, s_ReflectionPostprocessDescriptorCount> m_descriptors;
+    private GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> m_history;
+    private GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> m_spatial;
     private Array<b8, s_ShaderReflectionSpatialMaxRadius> m_spatialPipelinesReady;
     private u32 m_width = 0u;
     private u32 m_height = 0u;
@@ -48,7 +48,7 @@ class RendererReflectionPostprocess : NoCopy{
     public b8 prepareResources(in u32 width, in u32 height, in ReflectionSettings settings, mut GpuKernelPipelineCache kernelPipelineCache);
     public ReflectionPostprocessSnapshot snapshot(in ReflectionRadianceBinding base, in ReflectionSceneContentStamp stamp, in ReflectionSettings settings, in u64 graphicsFrameIndex)const;
     private void releaseTargets();
-    private b8 prepareImage(mut ReflectionRadianceBinding image, in u32 descriptorIndex, in Name name);
+    private b8 prepareImage(mut GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> image, in Name name);
 }
 
 

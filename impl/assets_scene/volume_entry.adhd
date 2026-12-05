@@ -175,6 +175,17 @@ b8 RegisterSceneCookDependencies(mut CookDependencyRegistry registry){
         && registry.registerType(SceneAsset::AssetTypeName(), ExtractSceneDependencies);
 }
 
+registration CookEntry(TransformComponentCookEntry, TransformComponentAsset, TransformComponentCodec, s_TransformDiagnosticPrefix, true, "component", true, ParseTransformComponentCookMetadata, CookTransformVolumeEntry);
+registration CookEntry(LocalTransformComponentCookEntry, LocalTransformComponentAsset, LocalTransformComponentCodec, s_LocalTransformDiagnosticPrefix, true, "component", true, ParseLocalTransformComponentCookMetadata, CookLocalTransformVolumeEntry);
+registration CookEntry(SceneParentComponentCookEntry, SceneParentComponentAsset, SceneParentComponentCodec, s_SceneParentDiagnosticPrefix, true, "component", true, ParseSceneParentComponentCookMetadata, CookSceneParentVolumeEntry);
+registration CookEntry(CameraComponentCookEntry, CameraComponentAsset, CameraComponentCodec, s_CameraDiagnosticPrefix, true, "component", true, ParseCameraComponentCookMetadata, CookCameraVolumeEntry);
+registration CookEntry(LightComponentCookEntry, LightComponentAsset, LightComponentCodec, s_LightDiagnosticPrefix, true, "component", true, ParseLightComponentCookMetadata, CookLightVolumeEntry);
+registration CookEntry(ActiveCameraComponentCookEntry, ActiveCameraComponentAsset, ActiveCameraComponentCodec, s_ActiveCameraDiagnosticPrefix, true, "component", true, ParseActiveCameraComponentCookMetadata, CookActiveCameraComponentVolumeEntry);
+registration CookEntry(EntityCookEntry, EntityAsset, EntityAssetCodec, s_EntityDiagnosticPrefix, true, "entity", true, ParseEntityCookMetadata, CookEntityVolumeEntry);
+registration CookEntry(ProjectCookEntry, ProjectAsset, ProjectAssetCodec, s_ProjectDiagnosticPrefix, true, "project", true, ParseProjectCookMetadata, CookProjectVolumeEntry);
+registration CookEntry(SceneCookEntry, SceneAsset, SceneAssetCodec, s_SceneDiagnosticPrefix, true, "scene", true, ParseSceneCookMetadata, CookSceneVolumeEntry);
+registration CookDependency(RegisterSceneCookDependencies);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

@@ -52,11 +52,11 @@ b8 ResolveActiveInstanceTransformPatchMembership(
     return false;
 }
 
-void CaptureShadowInstanceEntityIds(in Span<InstanceGpuData> shadowInstanceData, mut Vector<u32> outEntityIds){
+void CaptureShadowInstanceEntityIds(in Span<NwbMeshInstanceData> shadowInstanceData, mut Vector<u32> outEntityIds){
     outEntityIds.clear();
     outEntityIds.reserve(shadowInstanceData.size());
     for(usize index = 0u; index < shadowInstanceData.size(); ++index)
-        outEntityIds.push_back(shadowInstanceData[index].scale.w);
+        outEntityIds.push_back(shadowInstanceData[index].entityId);
 }
 
 class SceneSwBvhMeshReadinessPolicy{
@@ -280,7 +280,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
         RayTracingInstanceDesc instanceDesc;
         instanceDesc.setBottomLevelAS(meshResult.value().meshResources.blas.deref());
         instanceDesc.setInstanceID(cast<u32>(instances.size()));
-        instanceDesc.setInstanceMask(s_RayTracingAllInstanceMask);
+        instanceDesc.setInstanceMask(s_ShaderRayTracingAllInstanceMask);
 
         Optional<in TransformComponent> transform;
         const Optional<mut TransformComponent> borrowedTransform = this.m_world.borrowComponent<TransformComponent>(entity);
@@ -294,7 +294,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
 
         const u32 meshInstanceIndex = cast<u32>(instances.size());
         NwbRtInstanceMaterial instanceMaterial;
-        InstanceGpuData shadowInstance;
+        NwbMeshInstanceData shadowInstance;
         if(!occluderMaterials.resolve(entity, Get<1>(row).material, transform, meshInstanceIndex, instanceMaterial, shadowInstance, Optional<mut b8>(this.m_rayTracingState.sceneBvh.m_sceneHasTransparentOccluder))){
             this.m_sceneGatherScratch.clearHandles();
             return false;
@@ -303,8 +303,8 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
         instanceMaterial.attributeSlot = this.m_rayTracingState.shadow.m_shadowMeshAttributeHandles[meshSlot].slot();
         instanceMaterial.positionSlot = this.m_rayTracingState.shadow.m_shadowMeshPositionHandles[meshSlot].slot();
 
-        const b8 transparent = (instanceMaterial.flags & RtInstanceMaterialFlag::Transparent) != 0u;
-        const b8 refractive = (instanceMaterial.flags & RtInstanceMaterialFlag::Refractive) != 0u;
+        const b8 transparent = (instanceMaterial.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
+        const b8 refractive = (instanceMaterial.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
         if(!transparent)
             instanceDesc.setFlags(RayTracingInstanceFlags::ForceOpaque);
         instanceDesc.setInstanceMask(ResolveRayTracingInstanceMask(transparent, refractive));
@@ -372,7 +372,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
 
     if(CanCertifySingleRefractiveInstanceEntry(staticScene, opticalScene.boundsCompleteExceptRuntime, csg.hasCsg, allInstanceBoundsValid, refractiveInstanceCount, singleRefractiveInstanceIndex, instances.size())){
         if(RefractiveBoundsIsolation().isIsolated(Span<RayTracingInstanceWorldBounds>(instanceWorldBounds), singleRefractiveInstanceIndex)){
-            instanceMaterials[singleRefractiveInstanceIndex].flags |= RtInstanceMaterialFlag::RefractionEntryCertified;
+            instanceMaterials[singleRefractiveInstanceIndex].flags |= s_ShaderRtInstanceMaterialFlagRefractionEntryCertified;
             this.m_rayTracingState.m_refraction.m_refractionCertifiedInstanceIndex = singleRefractiveInstanceIndex;
         }
     }
@@ -424,7 +424,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
 
     if(!IsDescriptorClass(this.m_rayTracingState.sceneBvh.m_tlasHeapHandle, GpuDescriptorClass::AccelStruct)){
         RetireDescriptor(heap, this.m_rayTracingState.sceneBvh.m_tlasHeapHandle);
-        const Expected<GpuDescriptorHandle> descriptor = RegisterDescriptor(heap, GpuDescriptorClass::AccelStruct, DescriptorWriteItemRayTracingAccelStruct(0u, this.m_rayTracingState.sceneBvh.m_tlas.deref()));
+        const Expected<GpuDescriptorHandle> descriptor = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::AccelStruct, DescriptorWriteItemRayTracingAccelStruct(0u, this.m_rayTracingState.sceneBvh.m_tlas.deref()));
         if(!descriptor.has_value()){
             this.m_sceneGatherScratch.clearHandles();
             error("RendererSystem: failed to register scene TLAS in the descriptor-buffer heap");
@@ -467,12 +467,12 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
     ShadowMaterialContextPreparer materialContextPreparer(this);
     u64 materialTypedHash = 0u;
     const auto materialContextHash = materialContextPreparer.prepareWithTypedHash(PreparedShadowMaterialContextRoute::Hardware, staticScene, instances.size(), Span<NwbRtInstanceMaterial>(instanceMaterials),
-        Span<InstanceGpuData>(shadowInstanceData), shadowMaterialTypedBytes, materialTypedHash);
+        Span<NwbMeshInstanceData>(shadowInstanceData), shadowMaterialTypedBytes, materialTypedHash);
     if(!materialContextHash.has_value()){
         this.m_sceneGatherScratch.clearHandles();
         return false;
     }
-    CaptureShadowInstanceEntityIds(Span<InstanceGpuData>(shadowInstanceData), this.m_preparedShadowInstanceEntityIds);
+    CaptureShadowInstanceEntityIds(Span<NwbMeshInstanceData>(shadowInstanceData), this.m_preparedShadowInstanceEntityIds);
     const u64 hwMaterialContextHash = materialContextHash.value();
 
     if(!canReuseTlas){
@@ -503,7 +503,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
     }
     this.m_preparedSceneContentStamp = RayTracingSceneIdentityBuilder().buildSoftwareContentStamp(tlasStaticSceneHash, hwMaterialContextHash, opticalScene.contentHash(), csg.hasCsg, csg.identity, staticScene, contentComplete);
     lightSpaceGather.publishHardwareCaptureIdentity(this.m_preparedSceneContentStamp.material, tlasStaticSceneHash, staticScene, contentComplete, Span<NwbRtInstanceMaterial>(instanceMaterials),
-        Span<InstanceGpuData>(shadowInstanceData), shadowMaterialTypedBytes.size(), materialTypedHash, Span<TextureHandle>(this.m_preparedShadowTraceMaterialSampledTextures));
+        Span<NwbMeshInstanceData>(shadowInstanceData), shadowMaterialTypedBytes.size(), materialTypedHash, Span<TextureHandle>(this.m_preparedShadowTraceMaterialSampledTextures));
     this.m_sceneGatherScratch.clearHandles();
 
     return true;
@@ -523,7 +523,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
     LightSpaceShadowSceneGather lightSpaceGather(this.m_lightSpaceShadow, this.m_csgShapeRegistry, this.m_world);
     lightSpaceGather.begin(candidateCount, false);
 
-    mut Vector<SceneSwBvhInstanceGpu> instances = this.m_sceneGatherScratch.swInstances;
+    mut Vector<NwbSwBvhInstance> instances = this.m_sceneGatherScratch.swInstances;
     mut Vector<SoftwareSceneRefitInstanceGpu> sceneRefitInputs = this.m_sceneGatherScratch.swSceneRefitInputs;
     mut Vector<BufferHandle> sceneRefitRoots = this.m_sceneGatherScratch.swSceneRefitRoots;
     mut Vector<SceneBvhPrimitiveCalculation> instanceBvhPrimitives = this.m_sceneGatherScratch.swInstanceBvhPrimitives;
@@ -706,13 +706,15 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
         VectorSingle worldMax = uninflatedWorldMax;
         InflateSwShadowSceneBounds(worldMin, worldMax);
 
-        SceneSwBvhInstanceGpu instance;
-        instance.worldToObject = f32x3x4(worldToObject);
+        NwbSwBvhInstance instance;
+        instance.worldToObjectRow0 = f32x4(worldToObject[0u]);
+        instance.worldToObjectRow1 = f32x4(worldToObject[1u]);
+        instance.worldToObjectRow2 = f32x4(worldToObject[2u]);
         instance.primitiveCount = ComputeMeshTrianglePrimitiveCount(meshResult.value().meshResources.meshletPrimitiveIndexCount);
 
         const u32 meshInstanceIndex = cast<u32>(instances.size());
         NwbRtInstanceMaterial instanceMaterial;
-        InstanceGpuData shadowInstance;
+        NwbMeshInstanceData shadowInstance;
         if(!occluderMaterials.resolve(entity, Get<1>(row).material, transform, meshInstanceIndex, instanceMaterial, shadowInstance, Optional<mut b8>())){
             this.m_sceneGatherScratch.clearHandles();
             return false;
@@ -760,7 +762,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
     RayTracingDiagnostics().shadowMeshHeapHighWater(false, this.m_rayTracingState.shadow.m_swShadowMeshCount, this.m_rayTracingState.shadow.m_swShadowMeshHeapHighWater);
     meshHeapHandles.sweep();
 
-    if(!lightSpaceGather.finishSoftware(Span<SceneSwBvhInstanceGpu>(instances), instanceMaterials, contentComplete)){
+    if(!lightSpaceGather.finishSoftware(Span<NwbSwBvhInstance>(instances), instanceMaterials, contentComplete)){
         this.m_sceneGatherScratch.clearHandles();
         return false;
     }
@@ -777,7 +779,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
 
     u64 sceneStaticHash = 0u;
     if(staticScene)
-        sceneStaticHash = RayTracingSceneIdentityBuilder().staticSceneHash(Span<SceneSwBvhInstanceGpu>(instances), Span<SceneBvhPrimitiveCalculation>(instanceBvhPrimitives));
+        sceneStaticHash = RayTracingSceneIdentityBuilder().staticSceneHash(Span<NwbSwBvhInstance>(instances), Span<SceneBvhPrimitiveCalculation>(instanceBvhPrimitives));
     const usize requiredNodeCount = ComputeBinaryBvhNodeCount(cast<usize>(instanceCount));
     if(!RayTracingBuildPolicy().validateSceneSwBvhNodeCount(requiredNodeCount)){
         this.m_sceneGatherScratch.clearHandles();
@@ -806,13 +808,13 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
             this.m_sceneGatherScratch.clearHandles();
             return false;
         }
-        mut Vector<NwbBvhNodeGpu> nodes = this.m_sceneGatherScratch.swBvhNodes;
-        if(!BuildAndPackSceneBvhNodesInto(Span<SceneSwBvhInstanceGpu>(instances), Span<SceneBvhPrimitiveCalculation>(instanceBvhPrimitives), nodes)){
+        mut Vector<NwbBvhNode> nodes = this.m_sceneGatherScratch.swBvhNodes;
+        if(!BuildAndPackSceneBvhNodesInto(Span<NwbSwBvhInstance>(instances), Span<SceneBvhPrimitiveCalculation>(instanceBvhPrimitives), nodes)){
             this.m_sceneGatherScratch.clearHandles();
             return false;
         }
 
-        if(!this.capturePreparedSceneBvh(staticScene, sceneStaticHash, Span<NwbBvhNodeGpu>(nodes), Span<SceneSwBvhInstanceGpu>(instances))){
+        if(!this.capturePreparedSceneBvh(staticScene, sceneStaticHash, Span<NwbBvhNode>(nodes), Span<NwbSwBvhInstance>(instances))){
             this.m_sceneGatherScratch.clearHandles();
             return false;
         }
@@ -847,12 +849,12 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
     ShadowMaterialContextPreparer materialContextPreparer(this);
     u64 materialTypedHash = 0u;
     const auto materialContextHash = materialContextPreparer.prepareWithTypedHash(PreparedShadowMaterialContextRoute::Software, staticScene, instances.size(), Span<NwbRtInstanceMaterial>(instanceMaterials),
-        Span<InstanceGpuData>(shadowInstanceData), shadowMaterialTypedBytes, materialTypedHash);
+        Span<NwbMeshInstanceData>(shadowInstanceData), shadowMaterialTypedBytes, materialTypedHash);
     if(!materialContextHash.has_value()){
         this.m_sceneGatherScratch.clearHandles();
         return false;
     }
-    CaptureShadowInstanceEntityIds(Span<InstanceGpuData>(shadowInstanceData), this.m_preparedShadowInstanceEntityIds);
+    CaptureShadowInstanceEntityIds(Span<NwbMeshInstanceData>(shadowInstanceData), this.m_preparedShadowInstanceEntityIds);
     const u64 swMaterialContextHash = materialContextHash.value();
 
     this.m_rayTracingState.sceneBvh.m_sceneBvhInstanceCount = instanceCount;
@@ -877,7 +879,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
     }
     this.m_preparedSceneContentStamp = RayTracingSceneIdentityBuilder().buildSoftwareContentStamp(sceneStaticHash, swMaterialContextHash, opticalScene.contentHash(), csg.hasCsg, csg.identity, staticScene, contentComplete);
     this.m_rayTracingState.shadow.m_softwareTransparentSampling.m_history.prepareScene(this.m_preparedSceneContentStamp);
-    lightSpaceGather.publishSoftwareCaptureIdentity(instanceCount, Span<NwbRtInstanceMaterial>(instanceMaterials), Span<InstanceGpuData>(shadowInstanceData), shadowMaterialTypedBytes.size(),
+    lightSpaceGather.publishSoftwareCaptureIdentity(instanceCount, Span<NwbRtInstanceMaterial>(instanceMaterials), Span<NwbMeshInstanceData>(shadowInstanceData), shadowMaterialTypedBytes.size(),
         materialTypedHash, Span<TextureHandle>(this.m_preparedShadowTraceMaterialSampledTextures), contentComplete);
     this.m_sceneGatherScratch.clearHandles();
     return true;

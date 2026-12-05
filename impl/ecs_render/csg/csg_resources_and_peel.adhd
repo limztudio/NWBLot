@@ -180,8 +180,8 @@ void DispatchCsgIntervalCompute(
         cast<u32>(csgFrameData.receiverRanges.size()),
         meshViewHeapSlot,
         csgContextHeapSlot,
-        s_CsgIntervalPeelGroupSizeX,
-        s_CsgIntervalPeelGroupSizeY
+        s_ShaderCsgIntervalPeelGroupSizeX,
+        s_ShaderCsgIntervalPeelGroupSizeY
     );
     if(!dispatchPlan.active)
         return;
@@ -218,10 +218,10 @@ b8 RendererCsgSystem::createCsgPeelTargets(mut DeferredFrameTargets targets){
     assert(targets.csgRemovedIntervalCapNormalFormat != Format::UNKNOWN);
     assert(targets.csgRemovedIntervalDataFormat != Format::UNKNOWN);
     assert(targets.csgRemovedIntervalCountFormat != Format::UNKNOWN);
-    assert(targets.csgPeelLayerCount == s_CsgPeelLayerCount);
-    assert(targets.csgReceiverEventLayerCount == s_CsgReceiverEventLayerCount);
-    assert(targets.csgReceiverSpanLayerCount == s_CsgReceiverSpanLayerCount);
-    assert(targets.csgRemovedIntervalLayerCount == s_CsgRemovedIntervalLayerCount);
+    assert(targets.csgPeelLayerCount == s_ShaderCsgPeelLayerCount);
+    assert(targets.csgReceiverEventLayerCount == s_ShaderCsgReceiverEventLayerCount);
+    assert(targets.csgReceiverSpanLayerCount == s_ShaderCsgReceiverSpanLayerCount);
+    assert(targets.csgRemovedIntervalLayerCount == s_ShaderCsgRemovedIntervalLayerCount);
 
     const Expected<TextureHandle> capBackNormal = CreateCsgTargetTexture(targets.width, targets.height, targets.csgCapNormalFormat, s_RenderNameEngineDeferredCsgCapBackNormal, targets.csgPeelLayerCount, true, "RendererSystem: failed to create deferred CSG cap back-normal peel target", this.m_graphics);
     if(!capBackNormal.has_value()){ ResetCsgIntervalTargets(targets); return false; }
@@ -524,7 +524,7 @@ void RendererCsgSystem::renderRefractionIntervalCaps(mut CommandList commandList
     this.m_graphics.getDevice().getDescriptorHeap().bindGraphics(commandList, csgResources.refractionCapFillPipeline.deref());
 
     MeshFrameHeapSlots frameHeapSlots;
-    frameHeapSlots.view = targets.bindless.slotsBufferDescriptor.slot();
+    frameHeapSlots.view = targets.bindless.slotsBufferDescriptor.slot;
     frameHeapSlots.generatedVertex = csgResources.clipContextSlotsHeapHandle.slot();
     DrawArguments drawArgs;
     drawArgs.setVertexCount(s_FullscreenTriangleVertexCount);

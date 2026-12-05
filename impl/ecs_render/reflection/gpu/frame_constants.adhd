@@ -17,6 +17,26 @@ const u32 s_ShaderReflectionFeedbackProbePeriod = 16u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const f32 s_ReflectionDefaultMaxRayDistance = 100.0f;
+const f32 s_ReflectionDefaultDistanceFadeStart = 80.0f;
+const f32 s_ReflectionDefaultRoughnessCutoff = 0.8f;
+const u32 s_ReflectionDefaultMaxOpticalQueries = 16u;
+const u32 s_ReflectionDefaultScreenMaxSteps = 96u;
+const f32 s_ReflectionDefaultScreenThickness = 0.03f;
+const f32 s_ReflectionDefaultScreenConfidenceThreshold = 0.8f;
+const f32 s_ReflectionDefaultScreenEdgeFade = 0.05f;
+const f32 s_ReflectionDefaultEnvTopR = 0.15f;
+const f32 s_ReflectionDefaultEnvTopG = 0.2f;
+const f32 s_ReflectionDefaultEnvTopB = 0.3f;
+const f32 s_ReflectionDefaultEnvBottomRgb = 0.04f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 const u32 s_ShaderReflectionClassifyGroupSize = 8u;
 const u32 s_ShaderReflectionTraceGroupSize = 64u;
 const u32 s_ShaderReflectionMaxGroupCountX = 65535u;
@@ -68,7 +88,6 @@ const u32 s_ShaderReflectionCounterPhysicalQueries = 96u;
 const u32 s_ShaderReflectionCounterSize = 100u;
 const u32 s_ShaderReflectionCounterOpticalCandidates = 100u;
 const u32 s_ShaderReflectionCounterBufferBytes = 104u;
-const u32 s_ShaderReflectionOpticalTransportFast = 3u;
 
 const u32 s_ShaderReflectionCounterSubtractOne = 0xffffffffu;
 

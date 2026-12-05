@@ -63,14 +63,6 @@ b8 SoftBodyFloat2UEquals(in f32x2u a, in f32x2u b){
     return a.x == b.x && a.y == b.y;
 }
 
-f32 SoftBodySelectAxisComponent(in VectorSingle v, in u32 axis){
-    if(axis == 0u)
-        return v.x;
-    if(axis == 1u)
-        return v.y;
-    return v.z;
-}
-
 void BuildSoftBodyWorldToLocalColumns(
     in VectorSingle xfPos,
     in VectorSingle xfRot,
@@ -640,14 +632,14 @@ class SoftBodyRuntimeMeshCpuState{
                 f32 pv = 0.0f;
                 if(useRest){
                     const VectorSingle rp(sb.restLocalPositions[i]);
-                    pu = SoftBodySelectAxisComponent(rp, axisU);
-                    pv = SoftBodySelectAxisComponent(rp, axisV);
+                    pu = VectorGetByIndex(rp, cast<isize>(axisU));
+                    pv = VectorGetByIndex(rp, cast<isize>(axisV));
                 }
                 else{
                     const f32x3u lp = scratch.particleLocalPos[i];
                     const VectorSingle lpv(lp.x, lp.y, lp.z, 0.0f);
-                    pu = SoftBodySelectAxisComponent(lpv, axisU);
-                    pv = SoftBodySelectAxisComponent(lpv, axisV);
+                    pu = VectorGetByIndex(lpv, cast<isize>(axisU));
+                    pv = VectorGetByIndex(lpv, cast<isize>(axisV));
                 }
                 scratch.particleFallbackUv0[i] = f32x2u((pu - minU) / spanU, (pv - minV) / spanV);
             }

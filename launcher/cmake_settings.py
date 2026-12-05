@@ -66,8 +66,8 @@ class CmakeSettings:
             return (env_command,)
 
         local_bin_dir = CMAKE_LOCAL_BIN_WINDOWS if os.name == OS_WINDOWS else CMAKE_LOCAL_BIN_POSIX
-        candidate_platform = platform_name or HostProbe.host_platform_name()
-        candidate = root / CMAKE_BUILD_ROOT_DIR / CMAKE_TOOL_VENV_DIR / local_bin_dir / HostProbe.executable_name(CMAKE_DEFAULT_EXECUTABLE, candidate_platform)
+        host_platform = HostProbe.host_platform_name()
+        candidate = root / CMAKE_BUILD_ROOT_DIR / CMAKE_TOOL_VENV_DIR / local_bin_dir / HostProbe.executable_name(CMAKE_DEFAULT_EXECUTABLE, host_platform)
         if candidate.exists():
             return (str(candidate),)
 

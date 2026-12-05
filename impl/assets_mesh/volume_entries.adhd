@@ -41,6 +41,10 @@ b8 RegisterSkinCookDependency(mut CookDependencyRegistry registry){
     return registry.registerType(Skin::AssetTypeName(), ExtractSkinDependencies);
 }
 
+registration CookEntry(SkinCookEntry, Skin, SkinAssetCodec, s_SkinMetaDiagnosticPrefix, true, "skin", true, ParseSkinCookMetadata, CookSkinVolumeEntry);
+registration CookEntry(MeshCookEntry, Mesh, MeshAssetCodec, s_MeshMetaText, true, "mesh", true, ParseMeshCookMetadata, CookMeshVolumeEntry);
+registration CookDependency(RegisterSkinCookDependency);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

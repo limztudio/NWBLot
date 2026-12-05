@@ -1,5 +1,5 @@
 nwb_declare_interface_library(nwb_mesh)
-target_sources(nwb_mesh INTERFACE
+nwb_target_sources(nwb_mesh INTERFACE
     "${CMAKE_CURRENT_LIST_DIR}/*.h"
     "${CMAKE_CURRENT_LIST_DIR}/*.hh"
     "${CMAKE_CURRENT_LIST_DIR}/*.hxx"

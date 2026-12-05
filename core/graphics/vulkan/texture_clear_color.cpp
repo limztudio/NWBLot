@@ -144,7 +144,7 @@ void CommandList::clearColorTexture(Texture& texture, TextureSubresourceSet subr
     constexpr GpuQueueCapability::Mask s_ColorClearCapabilities = static_cast<GpuQueueCapability::Mask>(static_cast<u8>(GpuQueueCapability::Graphics) | static_cast<u8>(GpuQueueCapability::Compute));
     if(!recordAndValidateAnyCommandCapability(s_ColorClearCapabilities, s_OperationName))
         return;
-    setTextureState(&texture, resolvedSubresources, ResourceStates::CopyDest);
+    setCopyDestTextureState(texture, resolvedSubresources);
     if(m_commandRecordingFailed)
         return;
     if(texture.m_creationDesc.dimension != TextureDimension::Texture3D && resolvedSubresources.numArraySlices > 1u){
@@ -286,7 +286,7 @@ void CommandList::clearColorTextureBox(Texture& texture, TextureSubresourceSet s
             return;
     }
 
-    setTextureState(&texture, resolvedSubresources, ResourceStates::CopyDest);
+    setCopyDestTextureState(texture, resolvedSubresources);
     if(m_commandRecordingFailed)
         return;
 

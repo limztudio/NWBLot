@@ -2,12 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_mesh/skinning/gpu/constants.adhd>
 #include <impl/ecs_mesh/skinning/gpu/local_bounds_cs.adhd>
 #include <impl/ecs_mesh/skinning/gpu/meshlet_bounds_cs.adhd>
 #include <impl/ecs_mesh/skinning/gpu/repack_normals_cs.adhd>
 #include <impl/ecs_mesh/skinning/gpu/skinning_cs.adhd>
-#include <impl/assets_shader/loader.adhd>
 #include <impl/ecs_mesh/skinning/skinning_internal.adhd>
 #include <impl/ecs_mesh/skinning/submission_state.adhd>
 
@@ -16,22 +16,14 @@
 
 
 static_assert(cast<u32>(SkeletonSkinningMode::LinearBlend) == s_ShaderSkinnedMeshSkinningModeLinearBlend && cast<u32>(SkeletonSkinningMode::DualQuaternion) == s_ShaderSkinnedMeshSkinningModeDualQuaternion, "Skeleton skinning mode values must match the shader ABI");
-static_assert(s_RuntimeRequiredStorageDescriptorCount == cast<usize>(RuntimeStorageDescriptorSlot::SkinInfluences), "Runtime required storage descriptor count must match slot enum");
-static_assert(s_RuntimeStorageDescriptorCount == cast<usize>(RuntimeStorageDescriptorSlot::kCount), "Runtime storage descriptor count must match slot enum");
-static_assert(size_of<MeshSkinningBindlessResourceSlots>() == size_of<u32>() * 20u, "MeshSkinning bindless resource slots must stay five uint4 lanes");
+static_assert(size_of<NwbSkinnedMeshJointMatrix>() == size_of<SkeletonJointMatrix>(), "Skinned mesh joint matrix layout must match skeleton joint matrix");
+static_assert(size_of<MeshSkinningBindlessResourceSlots>() == size_of<u32>() * 18u, "MeshSkinning bindless resource slots must stay 18 typed handles");
 static_assert(size_of<MeshSkinningGraphDispatchPlan>() == s_MeshSkinningGraphDispatchPlanByteSize, "Graph-owned skinning plans should stay compact");
 
 static_assert(GpuParamsByteSize(SkinningDeformPipeline) == cast<usize>(s_ShaderSkinnedMeshPushConstantByteSize), "MeshSkinning push constants layout must match the shader ABI");
 static_assert(GpuParamsByteSize(SkinningMeshletBoundsPipeline) == cast<usize>(s_ShaderSkinnedMeshBoundsPushConstantByteSize), "MeshSkinning bounds push constants layout must match the shader ABI");
 static_assert(GpuParamsByteSize(SkinningLocalBoundsPipeline) == cast<usize>(s_ShaderSkinnedMeshBoundsPushConstantByteSize), "MeshSkinning local-bounds push constants layout must match the shader ABI");
 static_assert(GpuParamsByteSize(SkinningRepackNormalsPipeline) == cast<usize>(s_ShaderSkinnedMeshRepackPushConstantByteSize), "MeshSkinning repack push constants layout must match the shader ABI");
-
-enum<u8> SkinningShaderPass{
-    Deformation,
-    MeshletBounds,
-    LocalBounds,
-    RepackNormals
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -41,123 +33,22 @@ b8 CanRetainPreparedRuntimeResources(in b8 hasValidInstance, in u32 instanceEdit
     return hasValidInstance && instanceEditRevision == resourceEditRevision;
 }
 
-void LogSkinningDescriptorHeapRequired(in StringView requirementLabel){
-    error("MeshSkinningSystem: {} compute requires the initialized global descriptor heap", requirementLabel);
-}
-
-void LogSkinningBindingLayoutCreateFailed(in StringView layoutLabel){
-    error("MeshSkinningSystem: failed to create {} binding layout", layoutLabel);
-}
-
-void LogSkinningComputePipelineCreateFailed(in StringView pipelineLabel){
-    error("MeshSkinningSystem: failed to create {} compute pipeline", pipelineLabel);
-}
-
-b8 EnsurePushConstantBindingLayout(
-    in u32 pushConstantBytes,
-    in StringView layoutLabel,
-    mut Device device,
-    mut BindingLayoutHandle inOutBindingLayout
-){
-    if(inOutBindingLayout.valid())
-        return true;
-
-    BindingLayoutDesc bindingLayoutDesc = BindingLayoutDesc();
-    bindingLayoutDesc.setVisibility(ShaderTypeMask::Compute);
-    bindingLayoutDesc.addItem(BindingLayoutItemPushConstants(0, pushConstantBytes));
-
-    const Expected<BindingLayoutHandle> bindingLayoutResult = device.createBindingLayout(bindingLayoutDesc);
-    if(bindingLayoutResult.has_value()){
-        inOutBindingLayout = bindingLayoutResult.value();
-        return true;
-    }
-
-    inOutBindingLayout.reset();
-    LogSkinningBindingLayoutCreateFailed(layoutLabel);
-    return false;
-}
-
-b8 EnsureLoadedComputePipeline(
-    in ShaderHandle shader,
-    in BindingLayoutHandle bindingLayout,
-    in StringView pipelineLabel,
-    mut GraphicsRuntime graphics,
-    mut ComputePipelineHandle inOutPipeline
-){
-    if(inOutPipeline.valid())
-        return true;
-
-    mut Device device = graphics.getDevice();
-    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    ComputePipelineDesc pipelineDesc = ComputePipelineDesc();
-    pipelineDesc.setComputeShader(shader).addBindingLayout(bindingLayout).addBindingLayout(heap.getResourceLayout()).addBindingLayout(heap.getSamplerLayout());
-    const Expected<ComputePipelineHandle> computePipelineResult = device.createComputePipeline(pipelineDesc);
-    if(computePipelineResult.has_value()){
-        inOutPipeline = computePipelineResult.value();
-        return true;
-    }
-
-    inOutPipeline.reset();
-    LogSkinningComputePipelineCreateFailed(pipelineLabel);
-    return false;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-AssetRef<ComputeShader> ResolveSkinningPassShader(in SkinningShaderPass pass){
-    switch(pass){
-    case SkinningShaderPass::Deformation: return AssetRef<ComputeShader>(GpuShaderId(SkinningDeformPipeline, "compute"));
-    case SkinningShaderPass::MeshletBounds: return AssetRef<ComputeShader>(GpuShaderId(SkinningMeshletBoundsPipeline, "compute"));
-    case SkinningShaderPass::LocalBounds: return AssetRef<ComputeShader>(GpuShaderId(SkinningLocalBoundsPipeline, "compute"));
-    case SkinningShaderPass::RepackNormals: return AssetRef<ComputeShader>(GpuShaderId(SkinningRepackNormalsPipeline, "compute"));
-    }
-    return AssetRef<ComputeShader>();
-}
-
-b8 EnsureSkinningComputePipeline(
-    mut GraphicsRuntime graphics,
-    in AssetManager assets,
-    mut ShaderArchivePathResolver resolver,
+b8 EnsureSkinningKernelPipeline(
+    mut GpuKernelPipelineCache cache,
     in ActiveSceneSubsystemsRef active,
-    in SkinningShaderPass pass,
-    in Name debugName,
-    in BindingLayoutHandle layout,
-    in StringView label,
-    mut ShaderHandle shader,
-    mut ComputePipelineHandle pipeline
+    in Name shaderAssetId,
+    in AssetManager assets,
+    mut MeshSkinningShaderPathResolveCallback resolver
 ){
     if(!active.has_value() || !active.value().hasSubsystem<SkinningSubsystem>())
         return false;
-    const auto ref = ResolveSkinningPassShader(pass);
-    if(!ref.valid() || !Load<ComputeShader, ShaderArchivePathResolver>(ref.name(), s_DefaultVariant, debugName, "MeshSkinningSystem", graphics, assets, resolver, Optional<Name>(), shader))
-        return false;
-    return EnsureLoadedComputePipeline(shader, layout, label, graphics, pipeline);
-}
-
-b8 EnsureSkinningPushConstantPipeline(
-    in usize pushConstantByteSize,
-    mut GraphicsRuntime graphics,
-    in AssetManager assets,
-    mut ShaderArchivePathResolver resolver,
-    in ActiveSceneSubsystemsRef active,
-    in SkinningShaderPass pass,
-    in Name debugName,
-    in StringView requirement,
-    in StringView label,
-    mut BindingLayoutHandle layout,
-    mut ShaderHandle shader,
-    mut ComputePipelineHandle pipeline
-){
-    mut Device device = graphics.getDevice();
-    if(!device.getDescriptorHeap().isInitialized()){
-        LogSkinningDescriptorHeapRequired(requirement);
-        return false;
-    }
-    if(!EnsurePushConstantBindingLayout(pushConstantByteSize, label, device, layout))
-        return false;
-    return EnsureSkinningComputePipeline(graphics, assets, resolver, active, pass, debugName, layout, label, shader, pipeline);
+    return cache.acquire<MeshSkinningShaderPathResolveCallback>(
+        shaderAssetId,
+        s_GpuKernelDefaultVariantName,
+        false,
+        assets,
+        resolver
+    ).has_value();
 }
 
 
@@ -172,7 +63,8 @@ void MeshSkinningSystem::prepare(mut World world){
         this.m_runtimeSetupReady = true;
         return;
     }
-    if(!this.m_skinningComputePipeline.valid() || !this.m_boundsComputePipeline.valid() || !this.m_localBoundsComputePipeline.valid() || !this.m_repackComputePipeline.valid())
+    this.m_kernelPipelineCache.beginFrame();
+    if(!this.ensureSkinningPipelines())
         return;
     this.m_runtimeMeshCache.prepareResources(this.m_world);
     const u64 cacheTopologyGen = this.m_runtimeMeshCache.topologyGeneration();
@@ -261,74 +153,31 @@ b8 MeshSkinningSystem::ensureActiveSceneSubsystems(){
     return true;
 }
 
-b8 MeshSkinningSystem::ensureSkinningPipeline(){
-    return EnsureSkinningPushConstantPipeline(
-        GpuParamsByteSize(SkinningDeformPipeline),
-        this.m_graphics,
-        this.m_assetManager,
-        this.m_shaderPathResolver,
-        this.m_activeSceneSubsystems,
-        SkinningShaderPass::Deformation,
-        s_SkinningComputeShaderName,
-        "skinning",
-        "skinning",
-        this.m_skinningBindingLayout,
-        this.m_skinningComputeShader,
-        this.m_skinningComputePipeline
+b8 MeshSkinningSystem::ensureSkinningPipelines(){
+    const Array<Name, 4u> shaderIds(
+        GpuShaderId(SkinningDeformPipeline, "compute"),
+        GpuShaderId(SkinningMeshletBoundsPipeline, "compute"),
+        GpuShaderId(SkinningLocalBoundsPipeline, "compute"),
+        GpuShaderId(SkinningRepackNormalsPipeline, "compute")
     );
+    for(in Name shaderId : shaderIds){
+        if(!EnsureSkinningKernelPipeline(this.m_kernelPipelineCache, this.m_activeSceneSubsystems, shaderId, this.m_assetManager, this.m_shaderPathResolver))
+            return false;
+    }
+    return true;
 }
 
-b8 MeshSkinningSystem::ensureBoundsPipeline(){
-    return EnsureSkinningPushConstantPipeline(
-        GpuParamsByteSize(SkinningMeshletBoundsPipeline),
-        this.m_graphics,
-        this.m_assetManager,
-        this.m_shaderPathResolver,
-        this.m_activeSceneSubsystems,
-        SkinningShaderPass::MeshletBounds,
-        s_MeshletBoundsComputeShaderName,
-        "meshlet-bounds",
-        "bounds",
-        this.m_boundsBindingLayout,
-        this.m_boundsComputeShader,
-        this.m_boundsComputePipeline
-    );
+b8 MeshSkinningSystem::skinningPipelineReady()const{
+    return this.isKernelPipelineReady(GpuShaderId(SkinningDeformPipeline, "compute"));
 }
 
-b8 MeshSkinningSystem::ensureLocalBoundsPipeline(){
-    if(this.m_localBoundsComputePipeline.valid())
-        return true;
-    if(!this.ensureBoundsPipeline())
-        return false;
-    return EnsureSkinningComputePipeline(
-        this.m_graphics,
-        this.m_assetManager,
-        this.m_shaderPathResolver,
-        this.m_activeSceneSubsystems,
-        SkinningShaderPass::LocalBounds,
-        s_LocalBoundsComputeShaderName,
-        this.m_boundsBindingLayout,
-        "local bounds",
-        this.m_localBoundsComputeShader,
-        this.m_localBoundsComputePipeline
-    );
+b8 MeshSkinningSystem::boundsPipelinesReady()const{
+    return this.isKernelPipelineReady(GpuShaderId(SkinningMeshletBoundsPipeline, "compute"))
+        && this.isKernelPipelineReady(GpuShaderId(SkinningLocalBoundsPipeline, "compute"));
 }
 
-b8 MeshSkinningSystem::ensureRepackPipeline(){
-    return EnsureSkinningPushConstantPipeline(
-        GpuParamsByteSize(SkinningRepackNormalsPipeline),
-        this.m_graphics,
-        this.m_assetManager,
-        this.m_shaderPathResolver,
-        this.m_activeSceneSubsystems,
-        SkinningShaderPass::RepackNormals,
-        s_RepackNormalsComputeShaderName,
-        "normal-repack",
-        "repack",
-        this.m_repackBindingLayout,
-        this.m_repackComputeShader,
-        this.m_repackComputePipeline
-    );
+b8 MeshSkinningSystem::repackPipelineReady()const{
+    return this.isKernelPipelineReady(GpuShaderId(SkinningRepackNormalsPipeline, "compute"));
 }
 
 void MeshSkinningSystem::collectLiveSkinningStateBuffers(){

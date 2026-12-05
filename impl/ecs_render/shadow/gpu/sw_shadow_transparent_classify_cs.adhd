@@ -29,10 +29,10 @@ class SwShadowTransparentClassifyPipeline{
         const u32 edgeCapacity = push.edgeCapacity;
 
         const u32 lightCount = Min(NwbSwShadowSceneLightCount(push.deferredResourcesHeapSlot), s_ShaderMaxSceneLights);
-        const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbSwShadowSceneLights(push.deferredResourcesHeapSlot);
+        const GpuBuffer<NwbSceneLight> lights = NwbSwShadowSceneLights(push.deferredResourcesHeapSlot);
         RWTexture2DArray<f32x4> visibility = NwbHeapStorageImage2DArrayFloat4(push.visibilityStorageSlot);
-        RWStructuredBuffer<u32, Std430DataLayout> edgeCounter = NwbHeapShadowWritableUintBuffer(push.edgeCounterStorageSlot);
-        RWStructuredBuffer<u32, Std430DataLayout> edgeList = NwbHeapShadowWritableUintBuffer(push.edgeListStorageSlot);
+        GpuBuffer<u32> edgeCounter = NwbHeapShadowWritableUintBuffer(push.edgeCounterStorageSlot);
+        GpuBuffer<u32> edgeList = NwbHeapShadowWritableUintBuffer(push.edgeListStorageSlot);
 
         for(u32 i = 0u; i < lightCount; ++i){
             NwbSwShadowCoarseLight coarseLight;
@@ -42,8 +42,7 @@ class SwShadowTransparentClassifyPipeline{
 
             b8 enqueued = false;
             if(coarseLight.isEdge){
-                u32 appendIndex = 0u;
-                InterlockedAdd(edgeCounter[s_ShaderSwShadowEdgeCounterAppend], 1u, appendIndex);
+                const u32 appendIndex = edgeCounter.atomicAdd(s_ShaderSwShadowEdgeCounterAppend, 1u);
                 if(appendIndex < edgeCapacity){
                     const u32 base = appendIndex * s_ShaderSwShadowEdgeRecordWords;
                     edgeList[base] = NwbSwShadowPackPixel(pixel);

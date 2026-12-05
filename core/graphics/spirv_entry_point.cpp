@@ -43,8 +43,6 @@ namespace SpirvExecutionModel{
         Geometry = 3u,
         Fragment = 4u,
         GLCompute = 5u,
-        TaskNV = 5267u,
-        MeshNV = 5268u,
         RayGenerationKHR = 5313u,
         IntersectionKHR = 5314u,
         AnyHitKHR = 5315u,
@@ -109,8 +107,6 @@ inline ShaderType::Mask ConvertExecutionModel(const u32 executionModel)noexcept{
     case SpirvExecutionModel::Geometry: return ShaderType::Geometry;
     case SpirvExecutionModel::Fragment: return ShaderType::Pixel;
     case SpirvExecutionModel::GLCompute: return ShaderType::Compute;
-    case SpirvExecutionModel::TaskNV: return ShaderType::Amplification;
-    case SpirvExecutionModel::MeshNV: return ShaderType::Mesh;
     case SpirvExecutionModel::RayGenerationKHR: return ShaderType::RayGeneration;
     case SpirvExecutionModel::IntersectionKHR: return ShaderType::Intersection;
     case SpirvExecutionModel::AnyHitKHR: return ShaderType::AnyHit;

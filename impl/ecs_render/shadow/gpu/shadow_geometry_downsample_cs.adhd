@@ -50,7 +50,7 @@ class ShadowGeometryDownsamplePipeline{
         ) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
         const VectorSingle normal = VectorSingle(Normalize(normalRaw.xyz).xyz, 0.0f);
         const f32x2u octNormal = NwbOctEncodeNormal(normal);
-        const VectorSingle cameraPos = NwbSceneCameraPosition(push.sceneShadingSlot);
+        const VectorSingle cameraPos = NwbSceneCameraPosition(GpuConstant<NwbSceneShadingBuffer>(push.sceneShadingSlot));
         const f32 cameraDistance = Length((world - VectorSingle(cameraPos.xyz, 0.0f)).xyz);
 
         outputImage.Store(halfTexel, f32x4(cast<f32>(cast<f16>(octNormal.x)), cast<f32>(cast<f16>(octNormal.y)), cameraDistance, 1.0f));

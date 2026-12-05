@@ -117,10 +117,10 @@ b8 DeclareAvboitRasterRecordPhase(
     const auto sharedComputeEmulationOutput = emulationOutputs.sharedComputeEmulationOutput;
     const b8 sharedComputeEmulationOutputStatesGraphOwned = emulationOutputs.sharedComputeEmulationOutputStatesGraphOwned;
 
-    const BufferRange instanceRange = BufferRange(0u, rasterPayload.snapshot.instanceCount * size_of<InstanceGpuData>());
+    const BufferRange instanceRange = BufferRange(0u, rasterPayload.snapshot.instanceCount * size_of<NwbMeshInstanceData>());
     const BufferRange materialTypedRange = BufferRange(0u, rasterPayload.snapshot.materialTypedByteCount);
-    const BufferRange receiverRange = BufferRange(0u, rasterPayload.snapshot.csgFrameDataView().receiverRanges.size() * size_of<CsgReceiverRangeGpuData>());
-    const BufferRange cutterRange = BufferRange(0u, rasterPayload.snapshot.csgFrameDataView().cutters.size() * size_of<CsgCutterGpuData>());
+    const BufferRange receiverRange = BufferRange(0u, rasterPayload.snapshot.csgFrameDataView().receiverRanges.size() * size_of<NwbCsgReceiverRange>());
+    const BufferRange cutterRange = BufferRange(0u, rasterPayload.snapshot.csgFrameDataView().cutters.size() * size_of<NwbCsgCutter>());
 
     Vector<GpuTaskResourceUse> resourceUses;
     usize capacity = phaseDesc.resourceBaseCapacity;

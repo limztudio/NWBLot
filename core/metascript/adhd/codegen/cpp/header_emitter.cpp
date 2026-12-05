@@ -355,7 +355,7 @@ void EmitGpuHandleArgNames(
     }
 }
 
-void EmitGpuBindResourcesAndParamsCall(
+void EmitGpuDeclareKernelResourcesCall(
     MString& out,
     const SymbolTable& symbols,
     const Span<const GpuParamView> params,
@@ -367,6 +367,9 @@ void EmitGpuBindResourcesAndParamsCall(
         EmitGpuHandleArgNames(out, symbols, params, arena);
         out.append("));\r\n");
     }
+}
+
+void EmitGpuBindPushConstantsCall(MString& out){
     out.append("        if constexpr (s_UsesParamSpill){\r\n");
     out.append("            const auto __adhd_spill = cmd.uploadKernelParams(params);\r\n");
     out.append("            cmd.setPushConstants(__adhd_spill);\r\n");
@@ -376,6 +379,17 @@ void EmitGpuBindResourcesAndParamsCall(
     out.append("        }\r\n");
 }
 
+void EmitGpuBindResourcesAndParamsCall(
+    MString& out,
+    const SymbolTable& symbols,
+    const Span<const GpuParamView> params,
+    const u32 resourceCount,
+    MetaArena& arena
+){
+    EmitGpuDeclareKernelResourcesCall(out, symbols, params, resourceCount, arena);
+    EmitGpuBindPushConstantsCall(out);
+}
+
 
 };
 
@@ -383,6 +397,8 @@ void EmitGpuBindResourcesAndParamsCall(
 MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView namespacePath)const{
     m_typeEmitter.setCurrentNamespace(namespacePath);
     m_sourceEmitter.setCurrentNamespace(namespacePath);
+    const MString generatedHeaderName = DeriveGeneratedOutputName(unit.sourceVirtualFilePath, ContractSemantics::s_GeneratedHeaderSuffix, m_arena);
+    m_sourceEmitter.beginLineTracking(&unit, MStringView(generatedHeaderName.data(), generatedHeaderName.size()));
     const DeclarationDependencyAnalyzer declarationDependencies(m_arena, m_symbols);
     MString out(m_arena);
     out.reserve(s_AdhdEmitReserveBytes);
@@ -802,6 +818,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
             m_sourceEmitter.emitGpuKernelCpuRunnerImpl(out, *computeMethod, cls);
     }
 
+    m_sourceEmitter.resetLineTrackingToGenerated(out);
     for(const StaticAssertion& assertion : unit.staticAssertions){
         out.append("static_assert(");
         m_sourceEmitter.emitExpr(out, *assertion.condition);
@@ -1217,19 +1234,29 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         out.append("    }\r\n\r\n");
 
         out.append("    template<typename CommandListT>\r\n");
-        out.append("    static void BindParams(CommandListT& cmd, ");
+        out.append("    static void BindPushConstants(CommandListT& cmd, ");
         emitMergedArgs(true, false);
         out.append("){\r\n");
         out.append("        const Params params = Pack(");
         emitMergedArgs(false, false);
         out.append(");\r\n");
-        __hidden_adhd_header_emitter::EmitGpuBindResourcesAndParamsCall(
+        __hidden_adhd_header_emitter::EmitGpuBindPushConstantsCall(out);
+        out.append("    }\r\n\r\n");
+
+        out.append("    template<typename CommandListT>\r\n");
+        out.append("    static void BindParams(CommandListT& cmd, ");
+        emitMergedArgs(true, false);
+        out.append("){\r\n");
+        __hidden_adhd_header_emitter::EmitGpuDeclareKernelResourcesCall(
             out,
             m_symbols,
             Span<const __hidden_adhd_header_emitter::GpuParamView>(paramViews.data(), paramViews.size()),
             resourceCount,
             m_arena
         );
+        out.append("        BindPushConstants(cmd");
+        emitMergedArgs(false, true);
+        out.append(");\r\n");
         out.append("    }\r\n\r\n");
     }
 
@@ -1247,9 +1274,19 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         out.append("    static void ").append(variantFn).append("(CommandListT& cmd, const ::StringView variantName, ").append(typedLeadParams);
         emitMergedArgs(true, true);
         out.append("){\r\n");
+        if(resourceCount > 0u){
+            out.append("        cmd.declareKernelResources(CollectResources(");
+            __hidden_adhd_header_emitter::EmitGpuHandleArgNames(
+                out,
+                m_symbols,
+                Span<const __hidden_adhd_header_emitter::GpuParamView>(paramViews.data(), paramViews.size()),
+                m_arena
+            );
+            out.append("));\r\n");
+        }
         out.append("        cmd.").append(bindFn).append("(").append(bindLeadArgs).append(", variantName);\r\n");
         if(!mergedParams.empty()){
-            out.append("        BindParams(cmd");
+            out.append("        BindPushConstants(cmd");
             emitMergedArgs(false, true);
             out.append(");\r\n");
         }

@@ -62,6 +62,7 @@ public:
     }
     [[nodiscard]] b8 containsOffset(usize offset)const noexcept;
     [[nodiscard]] MStringView includedFileAtOffset(usize offset)const noexcept;
+    [[nodiscard]] u32 includedFileIndexAtOffset(usize offset)const noexcept;
     [[nodiscard]] MStringView topLevelIncludedFileAtOffset(usize offset)const noexcept;
     [[nodiscard]] MStringView resolveNamespaceAtOffset(usize offset)const noexcept;
     [[nodiscard]] Span<const MString> includedFiles()const noexcept{ return {m_includedFiles.data(), m_includedFiles.size()}; }
@@ -69,6 +70,9 @@ public:
     [[nodiscard]] Span<const MString> resolvedIncludedFiles()const noexcept{ return {m_resolvedIncludedFiles.data(), m_resolvedIncludedFiles.size()}; }
     [[nodiscard]] b8 process(Preprocessor& owner, MStringView rest, u32 line, u32 depth, MStringView currentFileKey, MString& outProcessed);
 
+
+private:
+    [[nodiscard]] const IncludedByteRange* findIncludedByteRangeAtOffset(usize offset)const noexcept;
 
 private:
     MetaArena& m_arena;

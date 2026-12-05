@@ -74,7 +74,7 @@ The repository launcher configures when needed, builds the selected target, and 
 python -m launcher testbed --config dbg
 python -m launcher pipeline --help
 python -m launcher ui-skin --help
-python -m launcher pipeline --config dbg --asset-root impl/assets CoolStuff/Testbed/assets --output-directory runtime/res
+python -m launcher pipeline --config dbg --asset-root impl/assets CoolStuff/Testbed/assets --output runtime/res
 python -m launcher smoke --profiles
 python -m launcher profiles
 ```

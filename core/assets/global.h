@@ -15,6 +15,10 @@
 #define NWB_ASSETS_BEGIN NWB_CORE_BEGIN namespace Assets{
 #define NWB_ASSETS_END }; NWB_CORE_END
 
+#define NWB_ASSETS_CONCAT_IMPL(a, b) a##b
+#define NWB_ASSETS_CONCAT(a, b) NWB_ASSETS_CONCAT_IMPL(a, b)
+#define NWB_ASSETS_UNIQUE_NAME(prefix) NWB_ASSETS_CONCAT(prefix, __COUNTER__)
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

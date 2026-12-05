@@ -422,6 +422,52 @@ void VerifyUiWindowTests_ContentHeightFitsOnlyFirstUseAndPreservesLaterHostGeome
     ASSERT_TRUE(self.m_context.commitFrame(2u));
 }
 
+void VerifyUiWindowTests_RequestContentRefitPreservesPositionAndRefitsSize(mut UiWindowTests self){
+    WindowState state = WindowState();
+    WindowOptions options = WindowOptions();
+    options.initialBounds = Rect(18.0f, 22.0f, 240.0f, 400.0f);
+    options.minimumSize = Point(120.0f, 60.0f);
+    options.contentHeightFirstUse = true;
+    ASSERT_TRUE(self.begin(1u));
+    ASSERT_TRUE(self.m_builder.beginWindow("window", "Title", state, options));
+    ASSERT_TRUE(self.m_builder.label("caption", "One label"));
+    EXPECT_FALSE(self.m_builder.button("apply", "Apply"));
+    ASSERT_TRUE(self.finishWindow());
+    ASSERT_TRUE(self.m_context.commitFrame(1u));
+    const f32 firstHeight = state.bounds.height;
+
+    state.bounds.x = 64.0f;
+    state.bounds.y = 48.0f;
+    state.requestContentRefit();
+    options.initialBounds = Rect(500.0f, 500.0f, 500.0f, 500.0f);
+    ASSERT_TRUE(self.begin(2u));
+    ASSERT_TRUE(self.m_builder.beginWindow("window", "Title", state, options));
+    ASSERT_TRUE(self.m_builder.label("caption", "One label"));
+    ASSERT_TRUE(self.m_builder.label("extra", "Extra line"));
+    EXPECT_FALSE(self.m_builder.button("apply", "Apply"));
+    ASSERT_TRUE(self.finishWindow());
+    EXPECT_TRUE(state.initialized);
+    EXPECT_FALSE(state.contentRefitRequested);
+    EXPECT_FLOAT_EQ(state.bounds.x, 64.0f);
+    EXPECT_FLOAT_EQ(state.bounds.y, 48.0f);
+    EXPECT_FLOAT_EQ(state.bounds.width, 240.0f);
+    EXPECT_GT(state.bounds.height, firstHeight);
+    const f32 refittedHeight = state.bounds.height;
+    ASSERT_TRUE(self.m_context.commitFrame(2u));
+
+    options.initialBounds = Rect(900.0f, 900.0f, 900.0f, 900.0f);
+    ASSERT_TRUE(self.begin(3u));
+    ASSERT_TRUE(self.m_builder.beginWindow("window", "Title", state, options));
+    ASSERT_TRUE(self.m_builder.label("caption", "One label"));
+    EXPECT_FALSE(self.m_builder.button("apply", "Apply"));
+    ASSERT_TRUE(self.finishWindow());
+    EXPECT_FLOAT_EQ(state.bounds.x, 64.0f);
+    EXPECT_FLOAT_EQ(state.bounds.y, 48.0f);
+    EXPECT_FLOAT_EQ(state.bounds.width, 240.0f);
+    EXPECT_FLOAT_EQ(state.bounds.height, refittedHeight);
+    ASSERT_TRUE(self.m_context.commitFrame(3u));
+}
+
 void VerifyUiWindowTests_CompletedDragBeforeCallbackMovesExactlyOnce(mut UiWindowTests self){
     WindowState state = WindowState();
     WindowOptions options = WindowOptions();
@@ -1103,6 +1149,7 @@ NWB_ADHD_GTEST(UiWindowBehaviorTests, OverflowingResizeRejectsBoundsAndGestureBa
 NWB_ADHD_GTEST_F(UiWindowSkinTests, ReplacingAtlasChangesMetricsAndBindingsWithoutChangingWidgetIdentity, VerifyUiWindowSkinTests_ReplacingAtlasChangesMetricsAndBindingsWithoutChangingWidgetIdentity)
 
 NWB_ADHD_GTEST_F(UiWindowTests, ContentHeightFitsOnlyFirstUseAndPreservesLaterHostGeometry, VerifyUiWindowTests_ContentHeightFitsOnlyFirstUseAndPreservesLaterHostGeometry)
+NWB_ADHD_GTEST_F(UiWindowTests, RequestContentRefitPreservesPositionAndRefitsSize, VerifyUiWindowTests_RequestContentRefitPreservesPositionAndRefitsSize)
 NWB_ADHD_GTEST_F(UiWindowTests, CompletedDragBeforeCallbackMovesExactlyOnce, VerifyUiWindowTests_CompletedDragBeforeCallbackMovesExactlyOnce)
 NWB_ADHD_GTEST_F(UiWindowTests, ActiveDragRetainsBaselineAcrossAcceptedLayouts, VerifyUiWindowTests_ActiveDragRetainsBaselineAcrossAcceptedLayouts)
 NWB_ADHD_GTEST_F(UiWindowTests, MultipleCompletedDragsUseTheDisplayedReferenceForEachPress, VerifyUiWindowTests_MultipleCompletedDragsUseTheDisplayedReferenceForEachPress)

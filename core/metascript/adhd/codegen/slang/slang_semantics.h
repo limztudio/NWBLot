@@ -212,6 +212,8 @@ private:
         { "F16ToF32",       SlangBuiltinCallKind::DirectRename,   "f16tof32" },
         { "F32ToF16",       SlangBuiltinCallKind::DirectRename,   "f32tof16" },
         { "Select",         SlangBuiltinCallKind::DirectRename,   "select" },
+        { "All",            SlangBuiltinCallKind::DirectRename,   "all" },
+        { "Any",            SlangBuiltinCallKind::DirectRename,   "any" },
         { "Determinant",    SlangBuiltinCallKind::DirectRename,   "determinant" },
         { "Reflect",        SlangBuiltinCallKind::LaneVectorPass, "reflect" },
         { "Refract",        SlangBuiltinCallKind::LaneVectorPass, "refract" },

@@ -80,10 +80,40 @@ namespace BuiltinFunctionReturnRule{
 
 namespace BuiltinFunctionArgRule{
     enum Enum : u16{
-#define NWB_ADHD_EXPORT_FUNCTION_ARG_RULE(ruleName, expectedParamType, isMut, requiredExactType, requiresStringLike, requiresIntegerScalar, errorMessage) \
-        ruleName,
-#include "../export_functions.h"
-#undef NWB_ADHD_EXPORT_FUNCTION_ARG_RULE
+        Any,
+        TextView,
+        MutU64,
+        MutU32,
+        MutUsize,
+        Integer,
+        VectorSingleArg,
+        MutVectorSingleArg,
+        MatrixSingleArg,
+        NameValue,
+        F64Scalar,
+        BoolScalar,
+        U64Scalar,
+        U32Scalar,
+        F32Scalar,
+        MutF32Scalar,
+        MutF64Scalar,
+        MutByteFixedVector,
+        ReadableByteSequence,
+        MutableByteSequence,
+        MutableU32Sequence,
+        MutableU64Sequence,
+        MutableU64Array64,
+        UsizeSpan,
+        MutAny,
+        MutString,
+        PathValue,
+        I64Scalar,
+        MutTextBuffer,
+        VectorDoubleArg,
+        MutVectorDoubleArg,
+        MatrixDoubleArg,
+        MutMatrixSingleArg,
+        MutMatrixDoubleArg,
         StaticCount,
     };
 };
@@ -126,164 +156,179 @@ namespace SpecialMethodKind{
 
 
 struct BuiltinObjectTypeInfo{
-    MStringView adhdName;
-    MStringView cppExportName;
-    MStringView requiredHeader;
-    u32 byteSize;
-    u32 byteAlign;
-    b8 isArenaBacked;
-    b8 isSelfDefaulted;
-    b8 isNothrowDefaultConstructible;
-    b8 isSmallValue;
-    b8 isBorrowView;
-    b8 isBinarySerializable;
-    b8 isSingleValueCtor;
-    b8 emitsBraceFieldInit;
-    b8 isStringLike;
-    b8 isStringSwitch;
-    b8 isNonThreadSafeContainer;
-    b8 isNwbMapKey;
-    b8 requiresTCharAdaptation;
-    u8 arenaCtorMode;
-    b8 isCopyMoveConstructible;
-    b8 isAssignable;
-    b8 isAbstract;
-    b8 isPolymorphicBase;
-    b8 isEmptyBase;
-    u8 formatArgWrapKind;
+    MStringView adhdName{};
+    MStringView cppExportName{};
+    MStringView requiredHeader{};
+    u32 byteSize = 0u;
+    u32 byteAlign = 0u;
+    b8 isArenaBacked = false;
+    b8 isSelfDefaulted = false;
+    b8 isNothrowDefaultConstructible = false;
+    b8 isSmallValue = false;
+    b8 isBorrowView = false;
+    b8 isBinarySerializable = false;
+    b8 isSingleValueCtor = false;
+    b8 emitsBraceFieldInit = false;
+    b8 isStringLike = false;
+    b8 isStringSwitch = false;
+    b8 isNonThreadSafeContainer = false;
+    b8 isNwbMapKey = false;
+    u8 arenaCtorMode = ArenaCtorMode::Default;
+    b8 isCopyMoveConstructible = false;
+    b8 isAssignable = false;
+    b8 isAbstract = false;
+    b8 isPolymorphicBase = false;
+    b8 isEmptyBase = false;
+    u8 formatArgWrapKind = 0u;
     Span<const TemplateParamDecl> templateParams{};
+    b8 isShaderOnly = false;
 };
 
 struct BuiltinEnumInfo{
-    MStringView adhdName;
-    MStringView cppTypeName;
-    MStringView cppScopeName;
-    MStringView requiredHeader;
-    u32 byteSize;
-    u32 byteAlign;
-    b8 isFlag;
+    MStringView adhdName{};
+    MStringView cppTypeName{};
+    MStringView cppScopeName{};
+    MStringView requiredHeader{};
+    u32 byteSize = 0u;
+    u32 byteAlign = 0u;
+    b8 isFlag = false;
 };
 
 struct BuiltinEnumEntryInfo{
-    MStringView adhdEnumName;
-    MStringView entryName;
+    MStringView adhdEnumName{};
+    MStringView entryName{};
 };
 
 struct BuiltinGenericTypeInfo{
-    MStringView adhdName;
-    MStringView cppExportName;
-    MStringView requiredHeader;
-    GenericParamKind::Enum paramKind;
-    InlineLayoutKind::Enum inlineLayoutKind;
-    ReflectedLinearKind::Enum reflectedLinearKind;
-    u32 byteSize;
-    u32 byteAlign;
-    b8 isArenaBacked;
-    b8 isSelfDefaulted;
-    b8 isSmallValue;
-    b8 isBorrowView;
-    b8 isBinarySerializable;
-    b8 isSingleValueCtor;
-    b8 emitsBraceFieldInit;
-    b8 isNonThreadSafeContainer;
-    b8 isNonRandomAccessContainer;
-    b8 isIndexableSequence;
-    b8 isReflectedMap;
-    b8 isAssetHandle;
-    b8 isCopyMoveConstructible;
-    b8 emitsFirstTypeArgOnlyInCpp;
-    b8 arenaFirstInCtor;
+    MStringView adhdName{};
+    MStringView cppExportName{};
+    MStringView requiredHeader{};
+    GenericParamKind::Enum paramKind = GenericParamKind::SingleType;
+    InlineLayoutKind::Enum inlineLayoutKind = InlineLayoutKind::None;
+    ReflectedLinearKind::Enum reflectedLinearKind = ReflectedLinearKind::None;
+    u32 byteSize = 0u;
+    u32 byteAlign = 0u;
+    b8 isArenaBacked = false;
+    b8 isSelfDefaulted = false;
+    b8 isSmallValue = false;
+    b8 isBorrowView = false;
+    b8 isBinarySerializable = false;
+    b8 isSingleValueCtor = false;
+    b8 emitsBraceFieldInit = false;
+    b8 isNonThreadSafeContainer = false;
+    b8 isNonRandomAccessContainer = false;
+    b8 isIndexableSequence = false;
+    b8 isReflectedMap = false;
+    b8 isAssetHandle = false;
+    b8 isCopyMoveConstructible = false;
+    b8 emitsFirstTypeArgOnlyInCpp = false;
+    b8 arenaFirstInCtor = false;
+    b8 isMoveOnly = false;
+    b8 isShaderOnly = false;
+};
+
+struct BuiltinNonCopyableBaseInterfaceInfo{
+    MStringView ifaceName{};
+    MStringView cppExportName{};
+    b8 allowsMove = false;
+};
+
+struct PointerLikeGenericTypeEntry{
+    MStringView adhdName{};
+    b8 allowsInterfaceArg = false;
+    b8 isSmartPtrDeref = false;
 };
 
 struct BuiltinBinaryHashTypeInfo{
-    MStringView adhdName;
-    MStringView memberSuffix;
+    MStringView adhdName{};
+    MStringView memberSuffix{};
 };
 
 struct BuiltinNwbValueTypeInfo{
-    MStringView adhdName;
-    MStringView nwbCheckMethod;
-    MStringView nwbAccessorMethod;
-    MStringView valuePrefix;
-    MStringView valueSuffix;
-    MStringView directFieldPrefix;
-    MStringView directFieldSuffix;
-    MStringView optionalFieldPrefix;
-    MStringView optionalFieldSuffix;
-    b8 requiresNameAdmission;
+    MStringView adhdName{};
+    MStringView nwbCheckMethod{};
+    MStringView nwbAccessorMethod{};
+    MStringView valuePrefix{};
+    MStringView valueSuffix{};
+    MStringView directFieldPrefix{};
+    MStringView directFieldSuffix{};
+    MStringView optionalFieldPrefix{};
+    MStringView optionalFieldSuffix{};
+    b8 requiresNameAdmission = false;
 };
 
 struct BuiltinImplicitConversionInfo{
-    MStringView fromTypeName;
-    MStringView toTypeName;
-    b8 propagatesFirstTypeArg;
+    MStringView fromTypeName{};
+    MStringView toTypeName{};
+    b8 propagatesFirstTypeArg = false;
 };
 
 struct BuiltinUnalignedVectorInfo{
-    MStringView adhdName;
-    MStringView cppExportName;
-    MStringView laneScalarType;
-    u32 lanes;
-    u32 altCtorArity;
-    u32 byteSize;
-    u32 byteAlign;
-    b8 isHalfFloat;
+    MStringView adhdName{};
+    MStringView cppExportName{};
+    MStringView laneScalarType{};
+    u32 lanes = 0u;
+    u32 altCtorArity = 0u;
+    u32 byteSize = 0u;
+    u32 byteAlign = 0u;
+    b8 isHalfFloat = false;
 };
 
 struct BuiltinSimdVectorInfo{
-    MStringView adhdName;
-    MStringView cppExportName;
-    MStringView xyzScalarType;
-    MStringView wScalarType;
-    MStringView regCppType;
-    MStringView loadCppFunc;
-    MStringView storeCppFunc;
-    u32 lanes;
-    u32 altCtorArity;
-    u32 byteSize;
-    u32 byteAlign;
-    b8 isFloatReg;
-    b8 isDoubleReg;
-    b8 isIntReg;
-    b8 isSignedInt;
-    b8 isMixed;
+    MStringView adhdName{};
+    MStringView cppExportName{};
+    MStringView xyzScalarType{};
+    MStringView wScalarType{};
+    MStringView regCppType{};
+    MStringView loadCppFunc{};
+    MStringView storeCppFunc{};
+    u32 lanes = 0u;
+    u32 altCtorArity = 0u;
+    u32 byteSize = 0u;
+    u32 byteAlign = 0u;
+    b8 isFloatReg = false;
+    b8 isDoubleReg = false;
+    b8 isIntReg = false;
+    b8 isSignedInt = false;
+    b8 isMixed = false;
+    b8 isShaderOnly = false;
 };
 
 struct BuiltinSimdMatrixInfo{
-    MStringView adhdName;
-    MStringView cppExportName;
-    MStringView elemScalarType;
-    MStringView rowVectorType;
-    MStringView regCppType;
-    MStringView loadCppFunc;
-    MStringView storeCppFunc;
-    u32 elemCount;
-    u32 byteSize;
-    u32 byteAlign;
-    b8 isDoubleReg;
+    MStringView adhdName{};
+    MStringView cppExportName{};
+    MStringView elemScalarType{};
+    MStringView rowVectorType{};
+    MStringView regCppType{};
+    MStringView loadCppFunc{};
+    MStringView storeCppFunc{};
+    u32 elemCount = 0u;
+    u32 byteSize = 0u;
+    u32 byteAlign = 0u;
+    b8 isDoubleReg = false;
 };
 
 struct BuiltinMemberMethodInfo{
-    MStringView methodName;
-    MStringView returnTypeName;
-    BuiltinMemberReturnRule::Enum returnRule;
-    b8 isMutating;
-    b8 firstArgIsMut;
-    b8 adaptsFirstArgToElement;
-    b8 adaptsSecondArgToElement;
-    b8 allowsCppUnwind;
+    MStringView methodName{};
+    MStringView returnTypeName{};
+    BuiltinMemberReturnRule::Enum returnRule = BuiltinMemberReturnRule::None;
+    b8 isMutating = false;
+    b8 firstArgIsMut = false;
+    b8 adaptsFirstArgToElement = false;
+    b8 adaptsSecondArgToElement = false;
+    b8 allowsCppUnwind = false;
 };
 
 struct BuiltinReceiverMethodInfo{
-    MStringView receiverTypeName;
-    MStringView methodName;
-    MStringView returnTypeName;
-    MStringView returnTypeArgName;
-    MStringView returnNestedTypeArgName;
-    MStringView returnErrorTypeName;
-    b8 synthesizeTypeRef;
-    b8 isMutating;
-    b8 returnsReference;
+    MStringView receiverTypeName{};
+    MStringView methodName{};
+    MStringView returnTypeName{};
+    MStringView returnTypeArgName{};
+    MStringView returnNestedTypeArgName{};
+    MStringView returnErrorTypeName{};
+    b8 synthesizeTypeRef = false;
+    b8 isMutating = false;
+    b8 returnsReference = false;
     ParamPassingMode::Enum returnTypeArgRefMode = ParamPassingMode::None;
     b8 allowsCppUnwind = false;
     b8 returnsFirstTypeArg = false;
@@ -291,105 +336,106 @@ struct BuiltinReceiverMethodInfo{
 };
 
 struct BuiltinReceiverSignatureInfo{
-    MStringView receiverTypeName;
-    MStringView methodName;
-    Array<BuiltinFunctionArgRule::Enum, 9> argRules;
-    u8 arity;
+    MStringView receiverTypeName{};
+    MStringView methodName{};
+    Array<BuiltinFunctionArgRule::Enum, 9> argRules{};
+    u8 arity = 0u;
     u32 retainedArgMask = 0u;
     u32 cppConstReferenceMask = 0u;
     b8 allowsCppUnwind = false;
 };
 
 struct BuiltinVisitorRuleInfo{
-    BuiltinFunctionArgRule::Enum rule;
-    MStringView valueType;
-    MStringView keyType;
-    b8 mutableWithReceiver;
+    BuiltinFunctionArgRule::Enum rule = BuiltinFunctionArgRule::Any;
+    MStringView valueType{};
+    MStringView keyType{};
+    b8 mutableWithReceiver = false;
 };
 
 struct BuiltinFieldInfo{
-    MStringView receiverTypeName;
-    MStringView fieldName;
-    MStringView fieldTypeName;
-    MStringView elemTypeName;
-    MStringView countText;
+    MStringView receiverTypeName{};
+    MStringView fieldName{};
+    MStringView fieldTypeName{};
+    MStringView elemTypeName{};
+    MStringView countText{};
 };
 
 struct BuiltinFunctionArgRuleInfo{
-    BuiltinFunctionArgRule::Enum rule;
-    MStringView expectedParamType;
-    MStringView requiredExactType;
-    MStringView errorMessage;
-    b8 isMut;
-    b8 requiresStringLike;
-    b8 requiresIntegerScalar;
+    BuiltinFunctionArgRule::Enum rule = BuiltinFunctionArgRule::Any;
+    MStringView expectedParamType{};
+    MStringView requiredExactType{};
+    MStringView errorMessage{};
+    b8 isMut = false;
+    b8 requiresStringLike = false;
+    b8 requiresIntegerScalar = false;
 };
 
 struct BuiltinFunctionInfo{
-    MStringView adhdName;
-    MStringView cppExportName;
-    MStringView returnTypeName;
-    MStringView returnTypeArgName;
-    MStringView returnNestedTypeArgName;
-    MStringView returnErrorTypeName;
-    MStringView requiredHeader;
-    usize minArity;
-    usize arity;
-    BuiltinFunctionReturnRule::Enum returnRule;
-    b8 prependsScratchArena;
-    b8 isVariadic;
-    b8 wrapsFormatArgs;
-    b8 requiresExplicitTypeArg;
-    b8 returnsBorrowedView;
-    b8 rejectsSimdStorage;
-    b8 returnsReference;
+    MStringView adhdName{};
+    MStringView cppExportName{};
+    MStringView returnTypeName{};
+    MStringView returnTypeArgName{};
+    MStringView returnNestedTypeArgName{};
+    MStringView returnErrorTypeName{};
+    MStringView requiredHeader{};
+    usize minArity = 0u;
+    usize arity = 0u;
+    BuiltinFunctionReturnRule::Enum returnRule = BuiltinFunctionReturnRule::FixedType;
+    b8 prependsScratchArena = false;
+    b8 isVariadic = false;
+    b8 wrapsFormatArgs = false;
+    b8 requiresExplicitTypeArg = false;
+    b8 returnsBorrowedView = false;
+    b8 rejectsSimdStorage = false;
+    b8 returnsReference = false;
     b8 allowsCppUnwind = false;
-    Array<BuiltinFunctionArgRule::Enum, 20> argRules;
+    Array<BuiltinFunctionArgRule::Enum, 20> argRules{};
     u32 retainedArgMask = 0u;
     u32 explicitTypeParamMask = 0u;
     u32 byteViewArgMask = 0u;
     u32 platformLiteralArgMask = 0u;
     b8 isResolvedExtern = false;
     b8 isShaderOnly = false;
+    b8 isShaderVarExpr = false;
 };
 
 struct BuiltinGlobalConstantInfo{
-    MStringView adhdName;
-    MStringView cppExportName;
-    MStringView adhdTypeName;
-    MStringView requiredHeader;
+    MStringView adhdName{};
+    MStringView cppExportName{};
+    MStringView adhdTypeName{};
+    MStringView requiredHeader{};
     b8 isShaderOnly = false;
 };
 
 struct BuiltinFormatArgWrapInfo{
-    u8 wrapKindId;
-    b8 wrapInDiagnosticFormat;
-    MStringView cppPrefix;
-    MStringView cppSuffix;
+    u8 wrapKindId = 0u;
+    b8 wrapInDiagnosticFormat = false;
+    MStringView cppPrefix{};
+    MStringView cppSuffix{};
 };
 
 struct BuiltinContainerArgConstraintInfo{
-    BuiltinFunctionArgRule::Enum rule;
-    MStringView elementTypeName;
-    usize templateArgCount;
-    b8 isExactElementCheck;
-    b8 checksContiguousSequence;
-    MStringView countText;
+    BuiltinFunctionArgRule::Enum rule = BuiltinFunctionArgRule::Any;
+    MStringView elementTypeName{};
+    usize templateArgCount = 0u;
+    b8 isExactElementCheck = false;
+    b8 checksContiguousSequence = false;
+    MStringView countText{};
 };
 
 struct BuiltinSpecialFunctionInfo{
-    MStringView adhdName;
-    SpecialFunctionKind::Enum kind;
+    MStringView adhdName{};
+    SpecialFunctionKind::Enum kind = SpecialFunctionKind::None;
 };
 
 struct BuiltinSimdLaneZeroRuleInfo{
-    MStringView adhdName;
-    SimdLaneZeroRuleKind::Enum ruleKind;
+    MStringView adhdName{};
+    SimdLaneZeroRuleKind::Enum ruleKind = SimdLaneZeroRuleKind::None;
 };
 
 struct BuiltinSpecialMethodInfo{
-    MStringView methodName;
-    SpecialMethodKind::Enum kind;
+    MStringView methodName{};
+    SpecialMethodKind::Enum kind = SpecialMethodKind::None;
 };
 
 
@@ -416,6 +462,15 @@ struct BuiltinSpecialMethodInfo{
 [[nodiscard]] b8 IsArenaFirstCtorType(MStringView name)noexcept;
 [[nodiscard]] b8 OmitsArenaInCtorType(MStringView name)noexcept;
 [[nodiscard]] const BuiltinGenericTypeInfo* FindBuiltinGenericType(MStringView name)noexcept;
+
+template<typename ObjPred, typename GenericPred>
+[[nodiscard]] inline b8 MatchObjectOrGenericType(const MStringView name, ObjPred&& objPred, GenericPred&& genericPred)noexcept{
+    if(const BuiltinObjectTypeInfo* objInfo = FindBuiltinObjectType(name))
+        return objPred(*objInfo);
+    if(const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(name))
+        return genericPred(*genericInfo);
+    return false;
+}
 [[nodiscard]] b8 FindBuiltinBinaryHashMemberSuffix(MStringView name, MStringView& outMemberSuffix)noexcept;
 [[nodiscard]] const BuiltinNwbValueTypeInfo* FindBuiltinNwbValueType(MStringView name)noexcept;
 [[nodiscard]] const BuiltinUnalignedVectorInfo* FindBuiltinUnalignedVectorType(MStringView name)noexcept;
@@ -434,9 +489,11 @@ struct BuiltinSpecialMethodInfo{
 [[nodiscard]] const BuiltinFunctionInfo* FindBuiltinScopedFunction(MStringView scopeTypeName, MStringView memberName)noexcept;
 [[nodiscard]] const BuiltinGlobalConstantInfo* FindBuiltinGlobalConstant(MStringView name)noexcept;
 [[nodiscard]] const BuiltinGlobalConstantInfo* FindBuiltinScopedConstant(MStringView scopeTypeName, MStringView memberName)noexcept;
+[[nodiscard]] const RegistrationBinding* FindBuiltinRegistration(MStringView name)noexcept;
 [[nodiscard]] b8 IsShaderOnlyBuiltinType(MStringView name)noexcept;
 [[nodiscard]] MStringView FindShaderBuiltinTypeSlangName(MStringView adhdName)noexcept;
 [[nodiscard]] MStringView FindShaderBuiltinFunctionSlangName(MStringView adhdName)noexcept;
+[[nodiscard]] b8 IsShaderBuiltinVarExpr(MStringView adhdName)noexcept;
 [[nodiscard]] b8 IsBorrowViewType(MStringView name)noexcept;
 [[nodiscard]] b8 IsNonSerializableBuiltinType(MStringView name)noexcept;
 [[nodiscard]] b8 IsSingleValueCtorBuiltinType(MStringView name)noexcept;
@@ -449,7 +506,6 @@ struct BuiltinSpecialMethodInfo{
 [[nodiscard]] b8 IsBuiltinStringViewBorrowFunction(MStringView name)noexcept;
 [[nodiscard]] b8 IsContainerOrWrapperValueAccessMethod(MStringView receiverTypeName, MStringView methodName, b8 includeStrings)noexcept;
 [[nodiscard]] b8 IsNwbMapKeyType(MStringView name)noexcept;
-[[nodiscard]] b8 RequiresTCharAdaptation(MStringView name)noexcept;
 [[nodiscard]] b8 IsImplicitlyConvertibleBuiltinType(MStringView fromTypeName, MStringView toTypeName)noexcept;
 [[nodiscard]] b8 DoesImplicitConversionPropagateFirstTypeArg(MStringView fromTypeName, MStringView toTypeName)noexcept;
 

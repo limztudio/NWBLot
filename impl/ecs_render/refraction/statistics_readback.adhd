@@ -69,7 +69,7 @@ class RefractionStatisticsReadback : NoCopy{
             return false;
         const BufferHandle counters = counterResult.value();
         mut GpuDescriptorHeap heap = this.m_readback.graphics.getDevice().getDescriptorHeap();
-        const auto descriptor = RegisterDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferUav(0u, counters.deref()));
+        const auto descriptor = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferUav(0u, counters.deref()));
         if(!descriptor.has_value())
             return false;
         GpuDescriptorRetirementGuard retireDescriptor(heap, descriptor.value());

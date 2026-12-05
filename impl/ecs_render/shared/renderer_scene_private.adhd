@@ -15,23 +15,22 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(s_SceneMaxLights == s_ShaderMaxSceneLights);
 static_assert(size_of<RayTracingLightingClassificationInput>() == size_of<u32>());
 static_assert(size_of<RayTracingLightingClassification>() == size_of<u32>() * 2u);
-static_assert(size_of<DeferredBindlessResourceSlots>() == size_of<u32>() * 44u, "Deferred bindless slots must match eleven std140 uint4 lanes");
+static_assert(size_of<DeferredBindlessResourceSlots>() == size_of<u32>() * 43u, "Deferred bindless slots must match 43 typed handles");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 ResolveSceneLights(mut World world, mut Span<SceneLightGpuData> outLights, mut Span<f32> outCausticImportance){
+u32 ResolveSceneLights(mut World world, mut Span<NwbSceneLight> outLights, mut Span<f32> outCausticImportance){
     const usize capacity = Min(outLights.size(), outCausticImportance.size());
     if(capacity == 0u)
         return 0u;
 
     const MatrixSingle defaultBasis = BuildDefaultSceneViewBasis();
-    Array<SceneLight, s_SceneMaxLights> sceneLights;
-    Array<f32, s_SceneMaxLights> shadowImportance;
+    Array<SceneLight, s_ShaderMaxSceneLights> sceneLights;
+    Array<f32, s_ShaderMaxSceneLights> shadowImportance;
     const usize count = GatherSceneLights(world, defaultBasis[2], capacity, sceneLights);
     const SceneCameraView cameraView = ResolveSceneCameraView(world, s_CameraFallbackAspectRatio);
     VectorSingle cameraPosition = VectorZero();
@@ -63,12 +62,12 @@ u32 ResolveSceneLights(mut World world, mut Span<SceneLightGpuData> outLights, m
     return lightCount;
 }
 
-SceneShadingGpuData ResolveSceneShadingState(in f32 fallbackAspectRatio, in u32 lightCount, mut World world){
+NwbSceneShadingBuffer ResolveSceneShadingState(in f32 fallbackAspectRatio, in u32 lightCount, mut World world){
     const SceneCameraView cameraView = ResolveSceneCameraView(world, fallbackAspectRatio);
     if(cameraView.valid())
-        return MakeSceneShadingGpuData(VectorSingle(cameraView.components.value().transform.position), lightCount);
+        return MakeNwbSceneShadingBuffer(VectorSingle(cameraView.components.value().transform.position), lightCount);
     const MatrixSingle defaultBasis = BuildDefaultSceneViewBasis();
-    return MakeSceneShadingGpuData(defaultBasis[3], lightCount);
+    return MakeNwbSceneShadingBuffer(defaultBasis[3], lightCount);
 }
 
 

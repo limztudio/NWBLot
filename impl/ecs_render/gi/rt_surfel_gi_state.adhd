@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_readback.adhd>
 #include <impl/ecs_render/gi/gpu/surfel/surfel_binding_slots.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
 
@@ -23,22 +24,10 @@ static_assert(s_ShaderSurfelRaysPerSurfel >= s_ShaderSurfelGuideBinCount);
 
 class RtSurfelGiState{
     public BindingLayoutHandle m_surfelHeapBindingLayout;
-    public ShaderHandle m_surfelSpawnShader;
-    public ComputePipelineHandle m_surfelSpawnPipeline;
-    public ShaderHandle m_surfelAgeFreeShader;
-    public ComputePipelineHandle m_surfelAgeFreePipeline;
-    public ShaderHandle m_surfelHashBuildShader;
-    public ComputePipelineHandle m_surfelHashBuildPipeline;
     public ShaderHandle m_surfelTraceShader;
     public ComputePipelineHandle m_surfelTracePipeline;
     public ShaderHandle m_surfelTraceCsgShader;
     public ComputePipelineHandle m_surfelTraceCsgPipeline;
-    public ShaderHandle m_surfelResolveShader;
-    public ComputePipelineHandle m_surfelResolvePipeline;
-    public ShaderHandle m_surfelUpsampleShader;
-    public ComputePipelineHandle m_surfelUpsamplePipeline;
-    public ShaderHandle m_surfelTraceBuildArgsShader;
-    public ComputePipelineHandle m_surfelTraceBuildArgsPipeline;
     public ShaderHandle m_surfelTraceHwShader;
     public ComputePipelineHandle m_surfelTraceHwPipeline;
     public ShaderHandle m_surfelTraceCsgHwShader;
@@ -51,7 +40,7 @@ class RtSurfelGiState{
     public BufferHandle m_surfelFreeListBuffer;
     public BufferHandle m_surfelPoolSnapshotBuffer;
     public BufferHandle m_surfelCellHeadSnapshotBuffer;
-    public BufferHandle m_surfelCounterReadback;
+    public GpuReadbackHandle<u32> m_surfelCounterReadback;
     public BufferHandle m_surfelConstants;
 
     public GpuDescriptorHandle m_surfelConstantsHeapHandle = GpuDescriptorHandleInvalid();
@@ -64,8 +53,6 @@ class RtSurfelGiState{
     public GpuDescriptorHandle m_surfelPoolSnapshotHeapHandle = GpuDescriptorHandleInvalid();
     public GpuDescriptorHandle m_surfelCellHeadSnapshotHeapHandle = GpuDescriptorHandleInvalid();
 
-    public QueueSubmissionToken m_surfelCountReadbackSubmissionToken;
-    public u32 m_surfelCountReadbackFrame = 0u;
     public u32 m_surfelTraceGeometryFailureFlags = 0u;
     public u32 m_surfelPoolCapacity = s_ShaderSurfelPoolCapacity;
     public u32 m_surfelHashCellCount = s_ShaderSurfelHashCellCount;

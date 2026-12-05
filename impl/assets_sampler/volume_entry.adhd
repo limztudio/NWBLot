@@ -12,6 +12,8 @@ Expected<Sampler> CookSamplerVolumeEntry(in SamplerCookEntry entry){
     return BuildSamplerAsset(entry);
 }
 
+registration CookEntry(SamplerCookEntry, Sampler, SamplerAssetCodec, s_SamplerMetaDiagnosticPrefix, false, "sampler", false, ParseSamplerCookMetadataValue, CookSamplerVolumeEntry);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

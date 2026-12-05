@@ -60,7 +60,7 @@ b8 AppendTypedInstanceTransformPatch(
 
 b8 AppendInstanceTransformPatch(
     in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor,
-    in Span<InstanceGpuData> instances,
+    in Span<NwbMeshInstanceData> instances,
     in GpuGraphResourceId materialInstances,
     in MeshFrameBindingSnapshot frameBindings,
     in Name passIdentityPrefix,
@@ -73,14 +73,14 @@ b8 AppendInstanceTransformPatch(
     Vector<u32> instanceEntityIds;
     instanceEntityIds.reserve(instances.size());
     for(usize i = 0u; i < instances.size(); ++i)
-        instanceEntityIds.push_back(instances[i].scale.w);
+        instanceEntityIds.push_back(instances[i].entityId);
 
     return AppendTypedInstanceTransformPatch(
         contributor,
         Span<u32>(instanceEntityIds.data(), instanceEntityIds.size()),
         materialInstances,
         frameBindings.instanceUavHeapHandle,
-        cast<u32>(size_of<InstanceGpuData>() / size_of<f32x4>()),
+        cast<u32>(size_of<NwbMeshInstanceData>() / size_of<f32x4>()),
         GpuTaskGraphInstanceTransformPatchLayout::InstanceTrs,
         passIdentityPrefix,
         false,

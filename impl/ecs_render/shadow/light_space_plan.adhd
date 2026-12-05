@@ -13,13 +13,13 @@
 Expected<LightSpacePlan> TryBuildLightSpacePlan(in SoftwareShadowSettings settings, in Span<LightSpaceLightRequest> requests, in u64 maxStorageBufferRange, in u32 drawCount, in b8 csgIntervalDepth){
     LightSpacePlan outPlan;
     const usize requestCount = requests.size();
-    if(maxStorageBufferRange == 0u || !ValidateSoftwareShadowSettings(settings) || requestCount > s_SceneShadowSlotCount)
+    if(maxStorageBufferRange == 0u || !ValidateSoftwareShadowSettings(settings) || requestCount > s_ShaderSceneShadowSlotCount)
         return MakeUnexpected(Failure());
     u32 seenSlots = 0u;
     u64 seenLights = 0u;
     for(usize index = 0u; index < requestCount; ++index){
         const LightSpaceLightRequest request = requests[index];
-        if(request.lightIndex >= s_SceneMaxLights || request.shadowSlot >= s_SceneShadowSlotCount || request.type >= s_LightSpaceLightTypeCount)
+        if(request.lightIndex >= s_ShaderMaxSceneLights || request.shadowSlot >= s_ShaderSceneShadowSlotCount || request.type >= s_LightSpaceLightTypeCount)
             return MakeUnexpected(Failure());
         const u32 slotBit = 1u << request.shadowSlot;
         const u64 lightBit = 1ull << request.lightIndex;
@@ -155,10 +155,10 @@ b8 LightSpaceShadowStorageFits(in LightSpacePlan plan, in LightSpaceShadowStorag
     ;
 }
 
-b8 HasAnyLightSpaceCsgActiveLight(in b8 hasCsg, in Span<SceneLightGpuData> lights){
+b8 HasAnyLightSpaceCsgActiveLight(in b8 hasCsg, in Span<NwbSceneLight> lights){
     if(!hasCsg)
         return false;
-    for(in SceneLightGpuData light : lights){
+    for(in NwbSceneLight light : lights){
         if(light.params.z >= 0.0f)
             return true;
     }
@@ -167,21 +167,21 @@ b8 HasAnyLightSpaceCsgActiveLight(in b8 hasCsg, in Span<SceneLightGpuData> light
 
 Expected<LightSpacePlan> TryBuildLightSpacePlanForSceneLights(
     in SoftwareShadowSettings baseSettings,
-    in Span<SceneLightGpuData> lights,
+    in Span<NwbSceneLight> lights,
     in u64 maxStorageBufferRange,
     in u32 drawCount,
     in b8 hasCsg,
     in usize csgContextBytes
 ){
     const usize lightCount = lights.size();
-    if(lightCount > cast<usize>(s_SceneMaxLights))
+    if(lightCount > cast<usize>(s_ShaderMaxSceneLights))
         return MakeUnexpected(Failure());
 
-    Array<LightSpaceLightRequest, s_SceneShadowSlotCount> requests;
+    Array<LightSpaceLightRequest, s_ShaderSceneShadowSlotCount> requests;
     usize requestCount = 0u;
     for(u32 index = 0u; index < cast<u32>(lightCount); ++index){
-        const SceneLightGpuData light = lights[cast<usize>(index)];
-        if(light.params.z < 0.0f || light.params.z >= cast<f32>(s_SceneShadowSlotCount))
+        const NwbSceneLight light = lights[cast<usize>(index)];
+        if(light.params.z < 0.0f || light.params.z >= cast<f32>(s_ShaderSceneShadowSlotCount))
             continue;
         if(requestCount == requests.size())
             return MakeUnexpected(Failure());
@@ -227,7 +227,7 @@ void PopulatePreparedLightSpaceShadowPush(
     in u32 width,
     in u32 receiverFactor,
     in u32 height,
-    in u32 deferredResourcesSlot,
+    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot,
     in u32 sceneRootSlot,
     in b8 hasCsg,
     in b8 hardwareSupported,

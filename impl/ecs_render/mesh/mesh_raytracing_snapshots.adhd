@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/mesh/mesh_system.adhd>
 
 
@@ -25,12 +26,12 @@ MeshSwBvhBufferPairState ClassifyMeshSwBvhBufferPair(in b8 hasNodeBuffer, in b8 
     return MeshSwBvhBufferPairState::Incomplete;
 }
 
-b8 ShouldFreeUnreferencedSwBvhHandle(in b8 heapInitialized, in b8 handleValid, in b8 matchesRef0, in b8 matchesRef1){
-    return heapInitialized && handleValid && !matchesRef0 && !matchesRef1;
+b8 ShouldFreeUnreferencedSwBvhHandle(in b8 handleValid, in b8 matchesRef0, in b8 matchesRef1){
+    return handleValid && !matchesRef0 && !matchesRef1;
 }
 
-b8 ShouldFreeUnreferencedSwBvhHandle(in b8 heapInitialized, in b8 handleValid, in b8 matchesRef0, in b8 matchesRef1, in b8 matchesRef2, in b8 matchesRef3){
-    return heapInitialized && handleValid && !matchesRef0 && !matchesRef1 && !matchesRef2 && !matchesRef3;
+b8 ShouldFreeUnreferencedSwBvhHandle(in b8 handleValid, in b8 matchesRef0, in b8 matchesRef1, in b8 matchesRef2, in b8 matchesRef3){
+    return handleValid && !matchesRef0 && !matchesRef1 && !matchesRef2 && !matchesRef3;
 }
 
 b8 MatchesRenderableRuntimeMeshRevisions(
@@ -101,6 +102,7 @@ b8 RendererMeshSystem::commitRayTracingResourceSnapshot(in MeshRayTracingResourc
     const b8 currentMatches = found != this.m_meshState.m_meshes.end() && MeshRayTracingSnapshotPolicy().matches(found.value(), expected);
     if(!currentMatches || !MatchesMeshRayTracingSnapshotIdentity(expected, desired)){
         mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
+        GpuDescriptorTracker retired;
         GpuDescriptorHandle currentNodeHandle = GpuDescriptorHandleInvalid();
         GpuDescriptorHandle currentParentHandle = GpuDescriptorHandleInvalid();
         if(found != this.m_meshState.m_meshes.end()){
@@ -109,50 +111,49 @@ b8 RendererMeshSystem::commitRayTracingResourceSnapshot(in MeshRayTracingResourc
         }
         const GpuDescriptorHandle candidateNodeHandle = desired.swBvhNodeHeapHandle;
         if(ShouldFreeUnreferencedSwBvhHandle(
-            heap.isInitialized(),
             candidateNodeHandle.valid(),
             candidateNodeHandle == expected.swBvhNodeHeapHandle,
             candidateNodeHandle == expected.swBvhParentHeapHandle,
             candidateNodeHandle == currentNodeHandle,
             candidateNodeHandle == currentParentHandle
         )){
-            heap.free(candidateNodeHandle);
+            retired.track(candidateNodeHandle);
             desired.swBvhNodeHeapHandle = GpuDescriptorHandleInvalid();
             if(desired.swBvhParentHeapHandle == candidateNodeHandle)
                 desired.swBvhParentHeapHandle = GpuDescriptorHandleInvalid();
         }
         const GpuDescriptorHandle candidateParentHandle = desired.swBvhParentHeapHandle;
         if(ShouldFreeUnreferencedSwBvhHandle(
-            heap.isInitialized(),
             candidateParentHandle.valid(),
             candidateParentHandle == expected.swBvhNodeHeapHandle,
             candidateParentHandle == expected.swBvhParentHeapHandle,
             candidateParentHandle == currentNodeHandle,
             candidateParentHandle == currentParentHandle
         )){
-            heap.free(candidateParentHandle);
+            retired.track(candidateParentHandle);
             desired.swBvhParentHeapHandle = GpuDescriptorHandleInvalid();
         }
+        retired.releaseAll(heap);
         return false;
     }
 
     mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
+    GpuDescriptorTracker retired;
     if(ShouldFreeUnreferencedSwBvhHandle(
-        heap.isInitialized(),
         expected.swBvhNodeHeapHandle.valid(),
         expected.swBvhNodeHeapHandle == desired.swBvhNodeHeapHandle,
         expected.swBvhNodeHeapHandle == desired.swBvhParentHeapHandle
     ))
-        heap.free(expected.swBvhNodeHeapHandle);
+        retired.track(expected.swBvhNodeHeapHandle);
     if(ShouldFreeUnreferencedSwBvhHandle(
-        heap.isInitialized(),
         expected.swBvhParentHeapHandle.valid(),
         expected.swBvhParentHeapHandle == expected.swBvhNodeHeapHandle,
         expected.swBvhParentHeapHandle == desired.swBvhNodeHeapHandle,
         expected.swBvhParentHeapHandle == desired.swBvhParentHeapHandle,
         false
     ))
-        heap.free(expected.swBvhParentHeapHandle);
+        retired.track(expected.swBvhParentHeapHandle);
+    retired.releaseAll(heap);
 
     mut MeshResources mesh = found.value();
     const b8 blasReplaced = mesh.blas != desired.blas;

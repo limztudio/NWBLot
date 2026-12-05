@@ -31,7 +31,7 @@ class SwShadowOpaquePrepassPipeline{
         const VectorSingle normal = NwbSwShadowLoadNormal(push.deferredResourcesHeapSlot, texel);
 
         const u32 lightCount = Min(NwbSwShadowSceneLightCount(push.deferredResourcesHeapSlot), s_ShaderMaxSceneLights);
-        const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbSwShadowSceneLights(push.deferredResourcesHeapSlot);
+        const GpuBuffer<NwbSceneLight> lights = NwbSwShadowSceneLights(push.deferredResourcesHeapSlot);
         for(u32 i = 0u; i < lightCount; ++i){
             const NwbSceneLight light = lights[i];
             const f32 slot = light.params.z;

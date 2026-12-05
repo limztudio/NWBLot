@@ -1,5 +1,5 @@
 nwb_declare_static_library(nwb_cpu_task)
-target_sources(nwb_cpu_task PRIVATE
+nwb_target_sources(nwb_cpu_task PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/*.c"
     "${CMAKE_CURRENT_LIST_DIR}/*.cc"
     "${CMAKE_CURRENT_LIST_DIR}/*.cxx"

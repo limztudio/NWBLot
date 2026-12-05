@@ -124,7 +124,6 @@ b8 IsBufferUsageSupportedByDevice(const VulkanContext& context, const VkBufferUs
         && (
             !context.extensions.extOpacityMicromap
             || !context.opacityMicromapFeatureEnabled
-            || !context.extensions.khrSynchronization2
             || !context.extensions.khrAccelerationStructure
             || !context.accelerationStructureFeatureEnabled
             || !(usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT)
@@ -142,7 +141,7 @@ VkBufferUsageFlags PickManagedBufferUsage(const VulkanContext& context, const Bu
     VkBufferUsageFlags usage = RequiredBufferUsageForDescription(desc);
     usage |= VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     usage |= VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_TEXEL_BUFFER_BIT;
-    if(context.extensions.extOpacityMicromap && context.opacityMicromapFeatureEnabled && context.extensions.khrSynchronization2 && context.extensions.khrAccelerationStructure && context.accelerationStructureFeatureEnabled){
+    if(context.extensions.extOpacityMicromap && context.opacityMicromapFeatureEnabled && context.extensions.khrAccelerationStructure && context.accelerationStructureFeatureEnabled){
         if(desc.isAccelStructBuildInput)
             usage |= VK_BUFFER_USAGE_MICROMAP_BUILD_INPUT_READ_ONLY_BIT_EXT;
         if(desc.isAccelStructStorage)

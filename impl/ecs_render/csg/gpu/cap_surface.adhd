@@ -18,15 +18,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class NwbCsgCapFillPushConstants{
-    public u32x4 dispatch = u32x4(0u);
-    public f32x4 viewportRect = f32x4(0.0f);
-    public f32x4 scissorRect = f32x4(0.0f);
-    public u32x4 frameHeapSlots = u32x4(0u);
-}
-
 [push_constant]
-ConstantBuffer<NwbCsgCapFillPushConstants> g_NwbCsgCapFillPushConstants;
+ConstantBuffer<NwbMeshDrawPushConstants> g_NwbCsgCapFillPushConstants;
 
 class NwbCsgCapFillPixelInput{
     [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
@@ -45,14 +38,15 @@ NwbMeshSurface NwbCsgCapSurface(in u32 csgContextHeapSlot, in NwbCsgIntervalCapP
     NwbShadowHit hit;
     hit.meshInstanceIndex = receiver.materialContext.z;
     hit.surfaceDispatchId = receiver.materialContext.x;
+    hit.shadingModelId = receiver.rangeInfo.w;
     hit.materialConstantByteOffset = receiver.materialContext.y;
     hit.uv0 = f32x2u(0.0f);
     hit.worldNormal = cap.normal;
     hit.worldPosition = cap.worldPosition;
     hit.rayDirection = f32x3u(incidentDirection.x, incidentDirection.y, incidentDirection.z);
 
-    const ConstantBuffer<NwbCsgClipContextSlots, Std140DataLayout> contextSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
-    const u32 viewHeapSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).resourceSlots.x;
+    const CsgClipContextSlots contextSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
+    const u32 viewHeapSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).meshViewHeapSlot;
     const NwbMeshMaterialContext material = NwbShadowBuildMaterialContext(hit, contextSlots.meshInstances, contextSlots.materialTyped, viewHeapSlot);
     const NwbMeshSurfaceInputs inputs = NwbShadowBuildSurfaceInputs(hit, material);
     return NwbShadowDispatchSurface(hit.surfaceDispatchId, inputs);

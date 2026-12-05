@@ -10,14 +10,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(size_of<MeshViewGpuData>() == size_of<f32>() * s_ShaderMeshViewFloatCount, "MeshViewGpuData layout must match the mesh shaders");
-static_assert(align_of<MeshViewGpuData>() >= align_of<f32x4>(), "MeshViewGpuData must stay SIMD-aligned");
+static_assert(size_of<NwbMeshViewBuffer>() == size_of<f32>() * s_ShaderMeshViewFloatCount, "NwbMeshViewBuffer layout must match the mesh shaders");
+static_assert(align_of<NwbMeshViewBuffer>() >= align_of<f32x4>(), "NwbMeshViewBuffer must stay SIMD-aligned");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-MeshViewGpuData ResolveMeshViewState(in f32 fallbackAspectRatio, mut World world){
+NwbMeshViewBuffer ResolveMeshViewState(in f32 fallbackAspectRatio, mut World world){
     MatrixSingle viewBasis = BuildDefaultSceneViewBasis();
     CameraProjection projection = StoreDefaultCameraProjection(fallbackAspectRatio);
 

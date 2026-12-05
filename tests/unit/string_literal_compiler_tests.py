@@ -53,8 +53,12 @@ def source_file(path: Path, body: str) -> None:
     path.write_bytes(text.replace("\n", "\r\n").encode(LIT_UTF_8))
 
 
-def run(command: Sequence[str], cwd: Path) -> subprocess.CompletedProcess:
-    return subprocess.run(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=LIT_COMPILER_TIMEOUT_SECONDS, check=False)
+def run(command: Sequence[str], cwd: Path, pythonpath: Path | None = None) -> subprocess.CompletedProcess:
+    env = os.environ.copy()
+    if pythonpath is not None:
+        existing = env.get("PYTHONPATH")
+        env["PYTHONPATH"] = f"{pythonpath}{os.pathsep}{existing}" if existing else str(pythonpath)
+    return subprocess.run(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=LIT_COMPILER_TIMEOUT_SECONDS, check=False)
 
 
 def require_success(result: subprocess.CompletedProcess, operation: str) -> None:
@@ -66,8 +70,8 @@ class LiteralQualification:
     def __init__(self, options: argparse.Namespace, directory: Path) -> None:
         self.options = options
         self.directory = directory
-        self.compiler_wrapper = options.source_dir / "launcher/string_literals/compiler.py"
-        self.linker_wrapper = options.source_dir / "launcher/string_literals/linker.py"
+        self.compiler_module = "launcher.string_literals.compiler"
+        self.linker_module = "launcher.string_literals.linker"
         self.windows = os.name == "nt"
         self.clang_cl = Path(options.compiler).stem.lower().endswith("clang-cl")
         self.target_flags = ["--target=" + options.target] if options.target else []
@@ -88,7 +92,7 @@ class LiteralQualification:
             if self.windows:
                 arguments.extend(["-D_DLL", "-D_MT", "-Xclang", "--dependent-lib=" + self.library])
             arguments.extend(["-I", str(self.options.source_dir), "-c", str(source), LIT_O, str(output)])
-        return [sys.executable, str(self.compiler_wrapper), LIT_LLVM_LIBRARY, str(self.options.llvm_library), LIT_LLVM_VERSION, self.options.llvm_version, "--", str(compiler), *arguments]
+        return [sys.executable, "-m", self.compiler_module, LIT_LLVM_LIBRARY, str(self.options.llvm_library), LIT_LLVM_VERSION, self.options.llvm_version, "--", str(compiler), *arguments]
 
     def decoded_startup_and_escaped_lifetime(self) -> dict:
         narrow_hash = unit_hash(NARROW_LITERAL.encode(LIT_ASCII))
@@ -201,7 +205,7 @@ char* MutableB(){{ return g_MutableB; }}
         suffix = ".obj" if self.windows else ".o"
         objects = [source_a.with_suffix(suffix), source_b.with_suffix(suffix), source_c.with_suffix(suffix)]
         for source, output, is_c in zip((source_a, source_b, source_c), objects, (False, False, True)):
-            require_success(run(self.compiler_command(source, output, is_c), self.directory), f"Compile {source.name}")
+            require_success(run(self.compiler_command(source, output, is_c), self.directory, self.options.source_dir), f"Compile {source.name}")
         executable = self.directory / ("lifetime.exe" if self.windows else "lifetime")
         if self.clang_cl:
             link_arguments = [*self.target_flags, LIT_DEBUG_CRT_FLAG if self.options.configuration == LIT_DBG else LIT_RELEASE_CRT_FLAG, *map(str, objects), str(self.options.runtime_object), "/Fe" + str(executable)]
@@ -209,8 +213,8 @@ char* MutableB(){{ return g_MutableB; }}
             link_arguments = [*self.target_flags, *map(str, objects), str(self.options.runtime_object), LIT_O, str(executable)]
             if self.windows:
                 link_arguments.extend(["-Wl,/nodefaultlib:libcmt", "-Wl,/defaultlib:" + self.library])
-        link_command = [sys.executable, str(self.linker_wrapper), LIT_RUNTIME_OBJECT, str(self.options.runtime_object), "--", str(self.options.compiler), *link_arguments]
-        require_success(run(link_command, self.directory), "Link startup fixture")
+        link_command = [sys.executable, "-m", self.linker_module, LIT_RUNTIME_OBJECT, str(self.options.runtime_object), "--", str(self.options.compiler), *link_arguments]
+        require_success(run(link_command, self.directory, self.options.source_dir), "Link startup fixture")
         image = executable.read_bytes()
         forbidden = [NARROW_LITERAL.encode(LIT_ASCII)]
         forbidden.extend(UTF16_LITERAL.encode(encoding) for encoding in (LIT_UTF_16_LE, "utf-16-be"))
@@ -241,12 +245,12 @@ char* MutableB(){{ return g_MutableB; }}
             ("unsupported_lto", unsupported_lto, "Unsupported string-literal compilation mode"), ("multiple_sources", multiple_sources, "single C/C++ object compilation"),)
         for name, command, diagnostic in cases:
             output.write_bytes(PREVIOUS_OBJECT)
-            result = run(command, self.directory)
+            result = run(command, self.directory, self.options.source_dir)
             if not result.returncode or diagnostic not in result.stdout:
                 raise RuntimeError(f"{name} did not reject the input:\n{result.stdout}")
             if output.read_bytes() != PREVIOUS_OBJECT:
                 raise RuntimeError(f"{name} overwrote the previous successful object")
-        require_success(run(base, self.directory), "Recovery after rejected compilation")
+        require_success(run(base, self.directory, self.options.source_dir), "Recovery after rejected compilation")
         if output.read_bytes() == PREVIOUS_OBJECT:
             raise RuntimeError("A valid recovery compilation did not publish its object")
         return {"preserved_output_failures": [name for name, _, _ in cases]}

@@ -42,9 +42,9 @@ const u32 s_ShaderSurfelTraceUniformBinStride = 5u;
 
 
 VectorHalf NwbSurfelBounceGather(in VectorSingle worldPosition, in VectorSingle queryNormal){
-    const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = NwbSurfelConstantsBuffer(g_NwbSurfelHeapPushConstants);
-    const StructuredBuffer<NwbSurfel, Std430DataLayout> snapshotPool = g_NwbHeapSurfelReadOnlyPools[g_NwbSurfelHeapPushConstants.snapshotPoolHeapSlot];
-    const StructuredBuffer<u32, Std430DataLayout> snapshotCellHead = g_NwbHeapSurfelReadOnlyUintBuffers[g_NwbSurfelHeapPushConstants.snapshotCellHeadHeapSlot];
+    const NwbSurfelConstants constants = NwbSurfelConstantsBuffer(g_NwbSurfelHeapPushConstants);
+    const GpuBuffer<NwbSurfel> snapshotPool(g_NwbSurfelHeapPushConstants.snapshotPoolHeapSlot);
+    const GpuBuffer<u32> snapshotCellHead(g_NwbSurfelHeapPushConstants.snapshotCellHeadHeapSlot);
     const u32 poolCapacity = cast<u32>(constants.hashPoolFrameDivisor.y);
     VectorHalf irradiance = VectorHalf(0.0h);
     NwbSurfelGatherField<true>(snapshotPool, snapshotCellHead, constants, worldPosition, queryNormal, poolCapacity, irradiance);
@@ -53,9 +53,9 @@ VectorHalf NwbSurfelBounceGather(in VectorSingle worldPosition, in VectorSingle 
 
 void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(in T backend, in u32x3u groupID, in u32x3u groupThreadID){
     const u32 rayIndex = groupThreadID.x;
-    const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = NwbSurfelConstantsBuffer(g_NwbSurfelHeapPushConstants);
-    RWStructuredBuffer<NwbSurfel, Std430DataLayout> pool = NwbSurfelWritablePool(g_NwbSurfelHeapPushConstants);
-    RWStructuredBuffer<f32x4, Std430DataLayout> guidePool = NwbSurfelWritableGuidePool(g_NwbSurfelHeapPushConstants);
+    const NwbSurfelConstants constants = NwbSurfelConstantsBuffer(g_NwbSurfelHeapPushConstants);
+    GpuBuffer<NwbSurfel> pool = NwbSurfelWritablePool(g_NwbSurfelHeapPushConstants);
+    GpuBuffer<f32x4> guidePool = NwbSurfelWritableGuidePool(g_NwbSurfelHeapPushConstants);
     const u32 poolCapacity = cast<u32>(constants.hashPoolFrameDivisor.y);
     const u32 frameIndex = cast<u32>(constants.hashPoolFrameDivisor.z);
     const u32 updateDivisor = Max(cast<u32>(constants.hashPoolFrameDivisor.w), 1u);
@@ -104,7 +104,7 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(in T backend, in u32x3u grou
 
         const u32 randomSeed = frameIndex * s_ShaderSurfelTraceSeedFrameMultiplier ^ surfelIndex * s_ShaderSurfelTraceSeedSurfelMultiplier ^ rayIndex * s_ShaderSurfelTraceSeedRayMultiplier;
         u32 bin = 0u;
-        f32 inversePdf = s_ShaderGiFullTurnRadians;
+        f32 inversePdf = s_ShaderTwoPi;
         if(rayIndex < uniformRayCount){
             const u32 phase = NwbSurfelGuideHash(frameIndex * s_ShaderSurfelTracePhaseFrameMultiplier ^ surfelIndex) % s_ShaderSurfelGuideBinCount;
             bin = (rayIndex * s_ShaderSurfelTraceUniformBinStride + phase) % s_ShaderSurfelGuideBinCount;
@@ -217,11 +217,12 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(in T backend, in u32x3u grou
         const u32 n = Min(sampleCount, accumCap);
         const f16 historyWeight = cast<f16>(cast<f32>(n) / cast<f32>(n + 1u));
         const f32 historyWeightF = cast<f32>(historyWeight);
-        const NwbSurfel currentSurfel = pool[surfelIndex];
-        pool[surfelIndex].shR = Lerp(frameShR, VectorSingle(currentSurfel.shR), historyWeightF).xyzw;
-        pool[surfelIndex].shG = Lerp(frameShG, VectorSingle(currentSurfel.shG), historyWeightF).xyzw;
-        pool[surfelIndex].shB = Lerp(frameShB, VectorSingle(currentSurfel.shB), historyWeightF).xyzw;
-        pool[surfelIndex].sampleState = NwbSurfelLiveSampleState(Min(sampleCount + 1u, s_ShaderSurfelSampleCountMax));
+        NwbSurfel currentSurfel = pool[surfelIndex];
+        currentSurfel.shR = Lerp(frameShR, VectorSingle(currentSurfel.shR), historyWeightF).xyzw;
+        currentSurfel.shG = Lerp(frameShG, VectorSingle(currentSurfel.shG), historyWeightF).xyzw;
+        currentSurfel.shB = Lerp(frameShB, VectorSingle(currentSurfel.shB), historyWeightF).xyzw;
+        currentSurfel.sampleState = NwbSurfelLiveSampleState(Min(sampleCount + 1u, s_ShaderSurfelSampleCountMax));
+        pool[surfelIndex] = currentSurfel;
         if(updateGuide){
             [unroll] for(u32 guideLane = 0u; guideLane < s_ShaderSurfelGuideFloat4sPerSurfel; ++guideLane){
                 const u32 guideBin = guideLane * s_ShaderSurfelGuideBinsPerFloat4;

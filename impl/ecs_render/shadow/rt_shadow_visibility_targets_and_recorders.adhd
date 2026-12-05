@@ -11,6 +11,10 @@
 #include <impl/ecs_render/shadow/gpu/shadow_reproject_merge_cs.adhd>
 #include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_buildargs_cs.adhd>
 #include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_classify_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_coarse_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_indirect_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_resolve_cs.adhd>
+#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_soft_cs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -90,6 +94,8 @@ class ShadowReprojectMergeHeapResources{
 }
 
 class SoftShadowTemporalMergeRecorder : NoCopy{
+    private mut GraphicsRuntime m_graphics;
+    private mut GpuKernelPipelineCache m_kernelPipelineCache;
     private in RendererRayTracingState m_state;
     private u32 m_slotRangeCount;
     private u32 m_halfWidth;
@@ -99,9 +105,10 @@ class SoftShadowTemporalMergeRecorder : NoCopy{
     private b8 m_historyReadable;
     private mut CommandList m_commandList;
     private mut DeferredFrameTargets m_targets;
-    private mut GpuDescriptorHeap m_heap;
 
     public SoftShadowTemporalMergeRecorder(
+        mut GraphicsRuntime graphics,
+        mut GpuKernelPipelineCache kernelPipelineCache,
         in RendererRayTracingState state,
         in u32 slotRangeCount,
         in u32 halfWidth,
@@ -110,9 +117,10 @@ class SoftShadowTemporalMergeRecorder : NoCopy{
         in u32 groupsY,
         in b8 historyReadable,
         mut CommandList commandList,
-        mut DeferredFrameTargets targets,
-        mut GpuDescriptorHeap heap
+        mut DeferredFrameTargets targets
     ){
+        this.m_graphics = graphics;
+        this.m_kernelPipelineCache = kernelPipelineCache;
         this.m_state = state;
         this.m_slotRangeCount = slotRangeCount;
         this.m_halfWidth = halfWidth;
@@ -122,7 +130,6 @@ class SoftShadowTemporalMergeRecorder : NoCopy{
         this.m_historyReadable = historyReadable;
         this.m_commandList = commandList;
         this.m_targets = targets;
-        this.m_heap = heap;
     }
 
     public void record(in ShadowReprojectMergeHeapResources resources, in b8 graphOwnsSoftTraceInputState, in b8 graphOwnsMergeCurrentGeometryEntryState, in b8 graphOwnsMergeStaticReadEntryStates, in b8 graphOwnsMergeTemporalEntryStates)const;
@@ -206,12 +213,6 @@ b8 CanUseSoftwareTransparentSamplingHistory(
     return inputs.temporalHistoryReadable && softTransparentTemporalReady && samplingHistoryUsable;
 }
 
-usize SelectSoftwareTransparentSamplingPipelineIndex(in b8 samplingHistoryUsable){
-    if(samplingHistoryUsable)
-        return 1u;
-    return 0u;
-}
-
 b8 CreateShadowVisibilityTarget(mut GraphicsRuntime graphics, in TextureDesc sourceDesc, in Name name, in StringView message, mut TextureHandle texture){
     TextureDesc desc = sourceDesc;
     desc.setName(name);
@@ -228,12 +229,12 @@ b8 CreateShadowVisibilityTarget(mut GraphicsRuntime graphics, in TextureDesc sou
 SwShadowHeapPushConstants MakeSoftwareShadowFramePush(in RendererRayTracingState state, in DeferredFrameTargets targets){
     return MakeSwShadowHeapPushConstants(
         state.sceneBvh.m_sceneBvhInstanceCount,
-        targets.bindless.slotsBufferDescriptor.slot(),
+        targets.bindless.slotsBufferDescriptor,
         state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.slot(),
-        targets.bindless.shadowVisibilityStorage.slot(),
-        targets.bindless.shadowCoarseTransmittanceStorage.slot(),
-        targets.bindless.shadowSoftHalfAStorage.slot(),
-        targets.bindless.transparentSoftHalfStorage.slot(),
+        targets.bindless.shadowVisibilityStorage.slot,
+        targets.bindless.shadowCoarseTransmittanceStorage.slot,
+        targets.bindless.shadowSoftHalfAStorage.slot,
+        targets.bindless.transparentSoftHalfStorage.slot,
         state.shadow.m_swShadowEdgeCounterHeapHandle.slot(),
         state.shadow.m_swShadowEdgeListHeapHandle.slot(),
         state.shadow.m_swShadowIndirectArgsHeapHandle.slot(),
@@ -251,7 +252,7 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
     visibilityDesc
         .setWidth(targets.width)
         .setHeight(targets.height)
-        .setArraySize(s_SceneShadowSlotCount)
+        .setArraySize(s_ShaderSceneShadowSlotCount)
         .setDimension(TextureDimension::Texture2DArray)
         .setFormat(targets.shadowVisibilityFormat)
         .setIsUAV(true)
@@ -272,7 +273,7 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
     coarseDesc
         .setWidth(targetGridExtents.coarseWidth)
         .setHeight(targetGridExtents.coarseHeight)
-        .setArraySize(s_SceneShadowSlotCount)
+        .setArraySize(s_ShaderSceneShadowSlotCount)
         .setDimension(TextureDimension::Texture2DArray)
         .setFormat(targets.shadowCoarseTransmittanceFormat)
         .setIsUAV(true)
@@ -290,7 +291,7 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
     softHalfDesc
         .setWidth(softHalfWidth)
         .setHeight(softHalfHeight)
-        .setArraySize(s_SceneShadowSlotCount)
+        .setArraySize(s_ShaderSceneShadowSlotCount)
         .setDimension(TextureDimension::Texture2DArray)
         .setFormat(targets.shadowSoftFormat)
         .setIsUAV(true)
@@ -392,6 +393,36 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
     return true;
 }
 
+void AppendShadowKernelResource<const usize N>(
+    mut GpuResourceBindings<N> bindings,
+    mut usize count,
+    in u32 slot,
+    in GpuResourceKind kind,
+    in GpuResourceAccess access
+){
+    assert(count < N);
+    bindings[count].slot = slot;
+    bindings[count].kind = kind;
+    bindings[count].access = access;
+    ++count;
+}
+
+void PopulateSwShadowCommonKernelResources<const usize N>(
+    in RendererRayTracingState state,
+    in DeferredFrameTargets targets,
+    mut GpuResourceBindings<N> bindings,
+    mut usize count
+){
+    in DeferredBindlessFrameResources bindless = targets.bindless;
+    AppendShadowKernelResource(bindings, count, bindless.slotsBufferDescriptor.slot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
+    AppendShadowKernelResource(bindings, count, state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.slot(), GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
+    AppendShadowKernelResource(bindings, count, bindless.slots.gbufferDepth.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
+    AppendShadowKernelResource(bindings, count, bindless.slots.gbufferWorldPosition.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
+    AppendShadowKernelResource(bindings, count, bindless.slots.gbufferNormal.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
+    AppendShadowKernelResource(bindings, count, bindless.slots.sceneShading.slot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
+    AppendShadowKernelResource(bindings, count, bindless.slots.lightList.slot, GpuResourceKind::Buffer, GpuResourceAccess::Read);
+}
+
 void SoftShadowTemporalMergeRecorder::record(
     in ShadowReprojectMergeHeapResources resources,
     in b8 graphOwnsSoftTraceInputState,
@@ -401,26 +432,8 @@ void SoftShadowTemporalMergeRecorder::record(
 )const{
     const u32 historyValid = EncodeShadowHistoryValidFlag(this.m_historyReadable);
     assert(IsValidTexturePtr(resources.softTrace) && IsValidTexturePtr(resources.historyIn) && IsValidTexturePtr(resources.momentsIn) && IsValidTexturePtr(resources.historyOut) && IsValidTexturePtr(resources.momentsOut));
-    if(!graphOwnsSoftTraceInputState)
-        this.m_commandList.setTextureState(resources.softTrace, s_ShadowVisibilitySubresources, ResourceStates::ShaderResource);
-    if(!graphOwnsMergeTemporalEntryStates){
-        if(this.m_historyReadable){
-            this.m_commandList.setTextureState(resources.historyIn, s_ShadowVisibilitySubresources, ResourceStates::ShaderResource);
-            this.m_commandList.setTextureState(resources.momentsIn, s_ShadowVisibilitySubresources, ResourceStates::ShaderResource);
-        }
-        this.m_commandList.setTextureState(resources.historyOut, s_ShadowVisibilitySubresources, ResourceStates::UnorderedAccess);
-        this.m_commandList.setTextureState(resources.momentsOut, s_ShadowVisibilitySubresources, ResourceStates::UnorderedAccess);
-    }
-    if(!graphOwnsMergeCurrentGeometryEntryState)
-        this.m_commandList.setTextureState(this.m_targets.shadowSoftGeometry.get(), s_FramebufferSubresources, ResourceStates::ShaderResource);
-    if(!graphOwnsMergeStaticReadEntryStates){
-        if(this.m_historyReadable)
-            this.m_commandList.setTextureState(this.m_targets.shadowSoftGeometryPrev.get(), s_FramebufferSubresources, ResourceStates::ShaderResource);
-        this.m_commandList.setTextureState(this.m_targets.worldPosition.get(), s_FramebufferSubresources, ResourceStates::ShaderResource);
-    }
     this.m_commandList.setEnableUavBarriersForTexture(resources.historyOut, true);
     this.m_commandList.setEnableUavBarriersForTexture(resources.momentsOut, true);
-    this.m_commandList.commitBarriers();
 
     const ShadowReprojectMergePushConstants push = MakeShadowReprojectMergePushConstants(
         LoadFloat(this.m_state.softShadow.m_prevWorldToClip),
@@ -433,21 +446,40 @@ void SoftShadowTemporalMergeRecorder::record(
         resources.softTraceSlot,
         resources.historyInSlot,
         resources.momentsInSlot,
-        this.m_targets.bindless.shadowSoftGeometry.slot(),
-        this.m_targets.bindless.shadowSoftGeometryPrev.slot(),
-        this.m_targets.bindless.gbufferWorldPosition.slot(),
+        this.m_targets.bindless.shadowSoftGeometry.slot,
+        this.m_targets.bindless.shadowSoftGeometryPrev.slot,
+        this.m_targets.bindless.slots.gbufferWorldPosition.slot,
         resources.historyOutStorageSlot,
         resources.momentsOutStorageSlot,
         this.m_targets.shadowReceiverFactor
     );
 
-    this.m_commandList.setComputeState(MakeComputePassState(this.m_state.softShadow.m_shadowReprojectMergePipeline));
-    this.m_heap.bindCompute(this.m_commandList, this.m_state.softShadow.m_shadowReprojectMergePipeline.deref());
-    this.m_commandList.setPushConstants(GpuPackParams(ShadowReprojectMergePipeline, push));
-    this.m_commandList.dispatch(this.m_groupsX, this.m_groupsY, 1u);
+    GpuResourceBindings<8u> bindings;
+    usize bindingCount = 0u;
+    AppendShadowKernelResource(bindings, bindingCount, resources.softTraceSlot, GpuResourceKind::Texture2DArray, GpuResourceAccess::Read);
+    AppendShadowKernelResource(bindings, bindingCount, this.m_targets.bindless.shadowSoftGeometry.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
+    AppendShadowKernelResource(bindings, bindingCount, this.m_targets.bindless.slots.gbufferWorldPosition.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
+    AppendShadowKernelResource(bindings, bindingCount, resources.historyOutStorageSlot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::Write);
+    AppendShadowKernelResource(bindings, bindingCount, resources.momentsOutStorageSlot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::Write);
+    if(this.m_historyReadable){
+        AppendShadowKernelResource(bindings, bindingCount, this.m_targets.bindless.shadowSoftGeometryPrev.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
+        AppendShadowKernelResource(bindings, bindingCount, resources.historyInSlot, GpuResourceKind::Texture2DArray, GpuResourceAccess::Read);
+        AppendShadowKernelResource(bindings, bindingCount, resources.momentsInSlot, GpuResourceKind::Texture2DArray, GpuResourceAccess::Read);
+    }
+
+    GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, this.m_commandList);
+    ctx.declareKernelResources(bindings);
+    GpuDispatchGroups(ctx, ShadowReprojectMergePipeline, this.m_groupsX, this.m_groupsY, 1u, push);
 }
 
-void RecordSoftwareAdaptiveShadow(in Optional<in GraphOwnedAdaptiveShadowPlan> plan, in RendererRayTracingState state, mut CommandList commandList, mut DeferredFrameTargets targets, mut GpuDescriptorHeap heap){
+void RecordSoftwareAdaptiveShadow(
+    in Optional<in GraphOwnedAdaptiveShadowPlan> plan,
+    mut GraphicsRuntime graphics,
+    mut GpuKernelPipelineCache kernelPipelineCache,
+    in RendererRayTracingState state,
+    mut CommandList commandList,
+    mut DeferredFrameTargets targets
+){
 
     const SoftwareAdaptiveShadowGrid adaptiveGrid = ResolveSoftwareAdaptiveShadowGrid(
         targets.width,
@@ -465,100 +497,89 @@ void RecordSoftwareAdaptiveShadow(in Optional<in GraphOwnedAdaptiveShadowPlan> p
     const b8 graphOwnsAdaptivePlan = plan.has_value() && plan.value().enabled;
     const b8 compact = graphOwnsAdaptivePlan && plan.value().compact;
 
+    GpuKernelCommandContext ctx(graphics, kernelPipelineCache, commandList);
+
     commandList.setEnableUavBarriersForTexture(targets.shadowCoarseTransmittance.get(), true);
-    commandList.setTextureState(targets.shadowCoarseTransmittance.get(), s_ShadowVisibilitySubresources, ResourceStates::UnorderedAccess);
-    commandList.setTextureState(targets.shadowVisibility.get(), s_ShadowVisibilitySubresources, ResourceStates::UnorderedAccess);
-    commandList.commitBarriers();
     SwShadowHeapPushConstants coarsePush = MakeSoftwareShadowFramePush(state, targets);
     PopulateSwShadowViewportPush(targets.width, targets.height, coarseWidth, coarseHeight, coarsePush);
-    commandList.setComputeState(MakeComputePassState(state.shadow.m_swShadowTransparentCoarsePipeline));
-    heap.bindCompute(commandList, state.shadow.m_swShadowTransparentCoarsePipeline.deref());
-    commandList.setPushConstants(coarsePush);
-    commandList.dispatch(coarseGroupsX, coarseGroupsY, 1u);
-
-    commandList.setTextureState(targets.shadowCoarseTransmittance.get(), s_ShadowVisibilitySubresources, ResourceStates::UnorderedAccess);
-    commandList.commitBarriers();
+    {
+        GpuResourceBindings<8u> coarseBindings;
+        usize coarseCount = 0u;
+        PopulateSwShadowCommonKernelResources(state, targets, coarseBindings, coarseCount);
+        AppendShadowKernelResource(coarseBindings, coarseCount, targets.bindless.shadowCoarseTransmittanceStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::Write);
+        ctx.declareKernelResources(coarseBindings);
+    }
+    GpuDispatchGroups(ctx, SwShadowTransparentCoarsePipeline, coarseGroupsX, coarseGroupsY, 1u, coarsePush);
 
     if(compact){
         commandList.setEnableUavBarriersForBuffer(state.shadow.m_swShadowEdgeCounterBuffer.get(), true);
         commandList.setEnableUavBarriersForBuffer(state.shadow.m_swShadowEdgeListBuffer.get(), true);
-        commandList.setBufferState(state.shadow.m_swShadowEdgeCounterBuffer.get(), ResourceStates::UnorderedAccess);
-        commandList.setBufferState(state.shadow.m_swShadowEdgeListBuffer.get(), ResourceStates::UnorderedAccess);
-        commandList.setBufferState(state.shadow.m_swShadowIndirectArgsBuffer.get(), ResourceStates::UnorderedAccess);
-        commandList.commitBarriers();
 
-        commandList.setTextureState(targets.shadowCoarseTransmittance.get(), s_ShadowVisibilitySubresources, ResourceStates::UnorderedAccess);
-        commandList.setTextureState(targets.shadowVisibility.get(), s_ShadowVisibilitySubresources, ResourceStates::UnorderedAccess);
-        commandList.commitBarriers();
         SwShadowHeapPushConstants classifyPush = MakeSoftwareShadowFramePush(state, targets);
         PopulateSwShadowClassifyPush(targets.width, targets.height, coarseWidth, coarseHeight, state.shadow.m_swShadowEdgeListCapacity, classifyPush);
-        commandList.setComputeState(MakeComputePassState(state.shadow.m_swShadowTransparentClassifyPipeline));
-        heap.bindCompute(commandList, state.shadow.m_swShadowTransparentClassifyPipeline.deref());
-        commandList.setPushConstants(GpuPackParams(SwShadowTransparentClassifyPipeline, classifyPush));
-        commandList.dispatch(fullGroupsX, fullGroupsY, 1u);
+        {
+            GpuResourceBindings<11u> classifyBindings;
+            usize classifyCount = 0u;
+            PopulateSwShadowCommonKernelResources(state, targets, classifyBindings, classifyCount);
+            AppendShadowKernelResource(classifyBindings, classifyCount, targets.bindless.shadowCoarseTransmittanceStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::ReadWrite);
+            AppendShadowKernelResource(classifyBindings, classifyCount, targets.bindless.shadowVisibilityStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::ReadWrite);
+            AppendShadowKernelResource(classifyBindings, classifyCount, state.shadow.m_swShadowEdgeCounterHeapHandle.slot(), GpuResourceKind::RWRawBuffer, GpuResourceAccess::ReadWrite);
+            AppendShadowKernelResource(classifyBindings, classifyCount, state.shadow.m_swShadowEdgeListHeapHandle.slot(), GpuResourceKind::RWRawBuffer, GpuResourceAccess::Write);
+            ctx.declareKernelResources(classifyBindings);
+        }
+        GpuDispatchGroups(ctx, SwShadowTransparentClassifyPipeline, fullGroupsX, fullGroupsY, 1u, classifyPush);
 
-        commandList.setBufferState(state.shadow.m_swShadowEdgeCounterBuffer.get(), ResourceStates::UnorderedAccess);
-        commandList.setBufferState(state.shadow.m_swShadowEdgeListBuffer.get(), ResourceStates::UnorderedAccess);
-        commandList.setTextureState(targets.shadowVisibility.get(), s_ShadowVisibilitySubresources, ResourceStates::UnorderedAccess);
-        commandList.commitBarriers();
-
-        commandList.setBufferState(state.shadow.m_swShadowIndirectArgsBuffer.get(), ResourceStates::UnorderedAccess);
-        commandList.commitBarriers();
         SwShadowHeapPushConstants argsPush = MakeSoftwareShadowFramePush(state, targets);
         PopulateSwShadowBuildArgsPush(cast<u32>(s_ShaderSwShadowTraceGroup), state.shadow.m_swShadowEdgeListCapacity, argsPush);
-        commandList.setComputeState(MakeComputePassState(state.shadow.m_swShadowTransparentBuildArgsPipeline));
-        heap.bindCompute(commandList, state.shadow.m_swShadowTransparentBuildArgsPipeline.deref());
-        commandList.setPushConstants(GpuPackParams(SwShadowTransparentBuildArgsPipeline, argsPush));
-        commandList.dispatch(1u, 1u, 1u);
-
-        commandList.setBufferState(state.shadow.m_swShadowEdgeCounterBuffer.get(), ResourceStates::UnorderedAccess);
-        commandList.setBufferState(state.shadow.m_swShadowEdgeListBuffer.get(), ResourceStates::UnorderedAccess);
-        commandList.commitBarriers();
+        {
+            GpuResourceBindings<2u> argsBindings;
+            usize argsCount = 0u;
+            AppendShadowKernelResource(argsBindings, argsCount, state.shadow.m_swShadowEdgeCounterHeapHandle.slot(), GpuResourceKind::RWRawBuffer, GpuResourceAccess::ReadWrite);
+            AppendShadowKernelResource(argsBindings, argsCount, state.shadow.m_swShadowIndirectArgsHeapHandle.slot(), GpuResourceKind::RWRawBuffer, GpuResourceAccess::Write);
+            ctx.declareKernelResources(argsBindings);
+        }
+        GpuDispatchGroups(ctx, SwShadowTransparentBuildArgsPipeline, 1u, 1u, 1u, argsPush);
 
         SwShadowHeapPushConstants tracePush = MakeSoftwareShadowFramePush(state, targets);
         PopulateSwShadowIndirectTracePush(targets.width, targets.height, cast<u32>(s_ShaderSwShadowTraceGroup), tracePush);
-        commandList.setTextureState(targets.shadowVisibility.get(), s_ShadowVisibilitySubresources, ResourceStates::UnorderedAccess);
-        commandList.setBufferState(state.shadow.m_swShadowIndirectArgsBuffer.get(), ResourceStates::IndirectArgument);
-        commandList.commitBarriers();
-        ComputeState computeStateIndirect = MakeComputePassState(state.shadow.m_swShadowTransparentIndirectPipeline);
-        computeStateIndirect.setIndirectParams(state.shadow.m_swShadowIndirectArgsBuffer.get());
-        commandList.setComputeState(computeStateIndirect);
-        heap.bindCompute(commandList, state.shadow.m_swShadowTransparentIndirectPipeline.deref());
-        commandList.setPushConstants(tracePush);
-        commandList.dispatchIndirect(0u);
+        {
+            GpuResourceBindings<10u> traceBindings;
+            usize traceCount = 0u;
+            PopulateSwShadowCommonKernelResources(state, targets, traceBindings, traceCount);
+            AppendShadowKernelResource(traceBindings, traceCount, state.shadow.m_swShadowEdgeCounterHeapHandle.slot(), GpuResourceKind::RWRawBuffer, GpuResourceAccess::ReadWrite);
+            AppendShadowKernelResource(traceBindings, traceCount, state.shadow.m_swShadowEdgeListHeapHandle.slot(), GpuResourceKind::RWRawBuffer, GpuResourceAccess::ReadWrite);
+            AppendShadowKernelResource(traceBindings, traceCount, targets.bindless.shadowVisibilityStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::ReadWrite);
+            ctx.declareKernelResources(traceBindings);
+        }
+        GpuDispatchIndirect(ctx, SwShadowTransparentIndirectPipeline, state.shadow.m_swShadowIndirectArgsBuffer, 0u, tracePush);
     }
     else{
-        commandList.setTextureState(targets.shadowCoarseTransmittance.get(), s_ShadowVisibilitySubresources, ResourceStates::UnorderedAccess);
-        commandList.setTextureState(targets.shadowVisibility.get(), s_ShadowVisibilitySubresources, ResourceStates::UnorderedAccess);
-        commandList.commitBarriers();
         SwShadowHeapPushConstants resolvePush = MakeSoftwareShadowFramePush(state, targets);
         PopulateSwShadowViewportPush(targets.width, targets.height, coarseWidth, coarseHeight, resolvePush);
-        commandList.setComputeState(MakeComputePassState(state.shadow.m_swShadowTransparentResolvePipeline));
-        heap.bindCompute(commandList, state.shadow.m_swShadowTransparentResolvePipeline.deref());
-        commandList.setPushConstants(resolvePush);
-        commandList.dispatch(fullGroupsX, fullGroupsY, 1u);
+        {
+            GpuResourceBindings<9u> resolveBindings;
+            usize resolveCount = 0u;
+            PopulateSwShadowCommonKernelResources(state, targets, resolveBindings, resolveCount);
+            AppendShadowKernelResource(resolveBindings, resolveCount, targets.bindless.shadowCoarseTransmittanceStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::ReadWrite);
+            AppendShadowKernelResource(resolveBindings, resolveCount, targets.bindless.shadowVisibilityStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::ReadWrite);
+            ctx.declareKernelResources(resolveBindings);
+        }
+        GpuDispatchGroups(ctx, SwShadowTransparentResolvePipeline, fullGroupsX, fullGroupsY, 1u, resolvePush);
     }
 }
 
-void RecordSoftwareTransparentShadowTrace(in SoftwareTransparentShadowTraceInputs inputs, in RendererRayTracingState state, mut CommandList commandList, mut DeferredFrameTargets targets, mut GpuDescriptorHeap heap){
-    if(!inputs.graphOwnsOpaqueToTransparentBoundary){
-        commandList.setTextureState(targets.transparentSoftHalf.get(), s_ShadowVisibilitySubresources, ResourceStates::UnorderedAccess);
-        commandList.setTextureState(targets.shadowVisibility.get(), s_ShadowVisibilitySubresources, ResourceStates::UnorderedAccess);
-    }
+void RecordSoftwareTransparentShadowTrace(
+    in SoftwareTransparentShadowTraceInputs inputs,
+    mut GraphicsRuntime graphics,
+    mut GpuKernelPipelineCache kernelPipelineCache,
+    in RendererRayTracingState state,
+    mut CommandList commandList,
+    mut DeferredFrameTargets targets
+){
     commandList.setEnableUavBarriersForTexture(targets.transparentSoftHalf.get(), true);
-    if(!inputs.graphOwnsOpaqueToTransparentBoundary)
-        commandList.commitBarriers();
 
     const b8 samplingHistoryUsable = CanUseSoftwareTransparentSamplingHistory(inputs, state.softShadow.m_softTransparentTemporalReady, state.shadow.m_softwareTransparentSampling.m_history.usable());
-    if(samplingHistoryUsable && !inputs.graphOwnsOpaqueToTransparentBoundary){
-        commandList.setTextureState(targets.shadowSoftGeometry.get(), s_FramebufferSubresources, ResourceStates::ShaderResource);
-        commandList.setTextureState(targets.shadowSoftGeometryPrev.get(), s_FramebufferSubresources, ResourceStates::ShaderResource);
-        TexturePtr moments = targets.transparentMomentsB.get();
-        if(inputs.historyFrontIsA)
-            moments = targets.transparentMomentsA.get();
-        commandList.setTextureState(moments, s_ShadowVisibilitySubresources, ResourceStates::ShaderResource);
-        commandList.commitBarriers();
-    }
+    const u32 momentsSlot = SelectSoftShadowHistorySlot(inputs.historyFrontIsA, targets.bindless.transparentMomentsA.slot, targets.bindless.transparentMomentsB.slot);
     const SoftwareTransparentSamplingPush tracePush = MakeSoftwareTransparentSamplingPush(
         LoadFloat(state.softShadow.m_prevWorldToClip),
         targets.width,
@@ -566,20 +587,30 @@ void RecordSoftwareTransparentShadowTrace(in SoftwareTransparentShadowTraceInput
         state.sceneBvh.m_sceneBvhInstanceCount,
         inputs.frameIndex,
         inputs.sampleCount,
-        targets.bindless.slotsBufferDescriptor.slot(),
+        targets.bindless.slotsBufferDescriptor,
         state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.slot(),
-        targets.bindless.transparentSoftHalfStorage.slot(),
+        targets.bindless.transparentSoftHalfStorage.slot,
         samplingHistoryUsable,
-        targets.bindless.shadowSoftGeometry.slot(),
-        targets.bindless.shadowSoftGeometryPrev.slot(),
-        SelectSoftShadowHistorySlot(inputs.historyFrontIsA, targets.bindless.transparentMomentsA.slot(), targets.bindless.transparentMomentsB.slot()),
+        targets.bindless.shadowSoftGeometry.slot,
+        targets.bindless.shadowSoftGeometryPrev.slot,
+        momentsSlot,
         targets.shadowReceiverFactor
     );
-    in ComputePipelineHandle pipeline = state.shadow.m_softwareTransparentSampling.m_pipelines[SelectSoftwareTransparentSamplingPipelineIndex(samplingHistoryUsable)];
-    commandList.setComputeState(MakeComputePassState(pipeline));
-    heap.bindCompute(commandList, pipeline.deref());
-    commandList.setPushConstants(tracePush);
-    commandList.dispatch(inputs.groupsX, inputs.groupsY, 1u);
+    GpuResourceBindings<11u> traceBindings;
+    usize traceCount = 0u;
+    PopulateSwShadowCommonKernelResources(state, targets, traceBindings, traceCount);
+    AppendShadowKernelResource(traceBindings, traceCount, targets.bindless.transparentSoftHalfStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::Write);
+    if(samplingHistoryUsable){
+        AppendShadowKernelResource(traceBindings, traceCount, targets.bindless.shadowSoftGeometry.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
+        AppendShadowKernelResource(traceBindings, traceCount, targets.bindless.shadowSoftGeometryPrev.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
+        AppendShadowKernelResource(traceBindings, traceCount, momentsSlot, GpuResourceKind::Texture2DArray, GpuResourceAccess::Read);
+    }
+    StringView adaptiveVariant = s_SwTransparentAdaptiveDisabledVariant;
+    if(samplingHistoryUsable)
+        adaptiveVariant = s_SwTransparentAdaptiveEnabledVariant;
+    GpuKernelCommandContext ctx(graphics, kernelPipelineCache, commandList);
+    ctx.declareKernelResources(traceBindings);
+    GpuDispatchGroupsVariant(ctx, SwShadowTransparentSoftPipeline, adaptiveVariant, inputs.groupsX, inputs.groupsY, 1u, tracePush);
 }
 
 

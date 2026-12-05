@@ -31,11 +31,7 @@ struct RequiredQueueFamilySelection{
 };
 
 struct PhysicalDeviceFeatureQueryOptions{
-    b8 apiSupportsVulkan13 = false;
     b8 descriptorBufferExtensionAvailable = false;
-    b8 dynamicRenderingExtensionAvailable = false;
-    b8 synchronization2ExtensionAvailable = false;
-    b8 maintenance4ExtensionAvailable = false;
 };
 
 struct PhysicalDeviceFeatureSupport{
@@ -44,9 +40,6 @@ struct PhysicalDeviceFeatureSupport{
     VkPhysicalDeviceVulkan12Features vulkan12 = {};
     VkPhysicalDeviceVulkan13Features vulkan13 = {};
     VkPhysicalDeviceDescriptorBufferFeaturesEXT descriptorBuffer = {};
-    VkPhysicalDeviceDynamicRenderingFeatures dynamicRendering = {};
-    VkPhysicalDeviceSynchronization2Features synchronization2 = {};
-    VkPhysicalDeviceMaintenance4Features maintenance4 = {};
 };
 
 

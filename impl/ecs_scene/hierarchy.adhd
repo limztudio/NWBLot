@@ -8,7 +8,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_SceneHierarchyMaxDepth = 32u;
 const f32 s_SceneHierarchyScaleEpsilon = 0.00001f;
 
 
@@ -206,7 +205,7 @@ class SceneHierarchyScratch{
     public Vector<u8> visitState;
     public HashMap<EntityID, u32> entityToIndex;
     public Vector<u32> visitStack;
-    public Array<Vector<u32>, 33u> depthBuckets;
+    public Vector<Vector<u32>> depthBuckets;
     public Vector<u32> directCycleIndices;
 }
 
@@ -353,7 +352,7 @@ void PropagateSceneHierarchyTransformsWithScratch(mut World world, in b8 useUnre
     scratch.visitState.clear();
     scratch.visitState.resize(entityCount, 0u);
     scratch.directCycleIndices.clear();
-    for(usize bucketIdx = 0u; bucketIdx <= cast<usize>(s_SceneHierarchyMaxDepth); ++bucketIdx)
+    for(usize bucketIdx = 0u; bucketIdx < scratch.depthBuckets.size(); ++bucketIdx)
         scratch.depthBuckets[bucketIdx].clear();
 
     for(usize startIdx = 0u; startIdx < entityCount; ++startIdx){
@@ -389,7 +388,7 @@ void PropagateSceneHierarchyTransformsWithScratch(mut World world, in b8 useUnre
             }
             u32 tailDepth = 0u;
             for(usize k = cycleStartPos; k > 0u; --k){
-                tailDepth = Min(s_SceneHierarchyMaxDepth, tailDepth + 1u);
+                ++tailDepth;
                 const u32 tailIdx = scratch.visitStack[k - 1u];
                 scratch.depths[tailIdx] = tailDepth;
                 scratch.visitState[tailIdx] = 2u;
@@ -400,7 +399,7 @@ void PropagateSceneHierarchyTransformsWithScratch(mut World world, in b8 useUnre
             if(scratch.visitState[curIdx] == 2u)
                 baseDepth = scratch.depths[curIdx];
             for(usize k = scratch.visitStack.size(); k > 0u; --k){
-                baseDepth = Min(s_SceneHierarchyMaxDepth, baseDepth + 1u);
+                ++baseDepth;
                 const u32 u = scratch.visitStack[k - 1u];
                 scratch.depths[u] = baseDepth;
                 scratch.visitState[u] = 2u;
@@ -412,7 +411,7 @@ void PropagateSceneHierarchyTransformsWithScratch(mut World world, in b8 useUnre
                 const u32 u = scratch.visitStack[k - 1u];
                 scratch.depths[u] = d;
                 scratch.visitState[u] = 2u;
-                d = Min(s_SceneHierarchyMaxDepth, d + 1u);
+                ++d;
             }
         }
     }
@@ -424,6 +423,8 @@ void PropagateSceneHierarchyTransformsWithScratch(mut World world, in b8 useUnre
             scratch.directCycleIndices.push_back(idx);
         else{
             const u32 d = scratch.depths[i];
+            while(scratch.depthBuckets.size() <= cast<usize>(d))
+                scratch.depthBuckets.push_back(Vector<u32>());
             scratch.depthBuckets[d].push_back(idx);
             if(d > maxDepth)
                 maxDepth = d;
@@ -445,7 +446,7 @@ void PropagateSceneHierarchyTransformsWithScratch(mut World world, in b8 useUnre
 
     for(u32 depth = 0u; depth <= maxDepth; ++depth){
         in Vector<u32> bucket = scratch.depthBuckets[depth];
-        const b8 parentNormalized = depth > 0u && depth < s_SceneHierarchyMaxDepth;
+        const b8 parentNormalized = depth > 0u;
         for(in u32 idx : bucket){
             const EntityID entity = scratch.entities[idx];
             const EntityID parent = scratch.parentIds[idx];

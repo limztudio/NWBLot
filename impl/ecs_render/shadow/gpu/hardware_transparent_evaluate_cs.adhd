@@ -18,7 +18,7 @@ class HardwareTransparentEvaluatePipeline{
         if(halfPixel.x >= extent.x || halfPixel.y >= extent.y)
             return;
         const u32 pixel = halfPixel.y * extent.x + halfPixel.x;
-        RWStructuredBuffer<u32, Std430DataLayout> crossings = NwbHwShadowCrossingsBuffer(g_NwbHardwareTransparentPush);
+        const GpuBuffer<u32> crossings = NwbHwShadowCrossingsBuffer(g_NwbHardwareTransparentPush);
         const u32 count = crossings[pixel];
         if(count > s_ShaderHwTransparentCrossingCapacity)
             return;

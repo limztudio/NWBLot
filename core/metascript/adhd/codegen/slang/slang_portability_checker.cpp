@@ -4,6 +4,7 @@
 
 #include "slang_portability_checker.h"
 #include "slang_semantics.h"
+#include "slang_type_emitter.h"
 
 #include "../../sema/gpu_partition_analyzer.h"
 #include "../../sema/type_utils.h"
@@ -59,6 +60,8 @@ namespace __hidden_adhd_slang_portability_checker{
 }
 
 [[nodiscard]] b8 IsSlangConstructibleBuiltinType(const MStringView typeName)noexcept{
+    if(BuiltinTypeSemantics::ClassifyGpuHandleType(typeName) != GpuHandleKind::None)
+        return true;
     if(!SlangSemantics::MapScalarType(typeName).empty() && typeName != "void")
         return true;
     if(!SlangSemantics::MapVectorType(typeName).empty())
@@ -270,6 +273,9 @@ b8 SlangPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MV
             ok = false;
     }
 
+    if(!GpuPartitionAnalyzer::ValidateGpuRecursion(unit, m_symbols, m_arena, errors))
+        ok = false;
+
     return ok;
 }
 
@@ -467,6 +473,14 @@ b8 SlangPortabilityChecker::checkCallable(
         ok = false;
     }
 
+    const b8 isNonComputeShaderStage =
+        (SymbolTable::IsShaderEntrypoint(method) && !method.isGpuKernel && method.shaderStage != "compute")
+        || (ownerClass && ownerClass->isGpuPipeline && method.access == AccessSpecifier::Public && method.name != "compute");
+    if(isNonComputeShaderStage && method.deducedKernelSemanticMask != KernelSemanticBit::None){
+        ReportAdhdDiagnostic(m_arena, errors, method.span, "compute-only built-in thread/group index functions ('GpuIndex', 'GpuLocalIndex', 'GpuGroupId', 'GpuGroupIndex') cannot be called from non-compute shader stages");
+        ok = false;
+    }
+
     if(!checkTemplateParams(method.templateParams, outerTemplateParams, method.templateParams, errors))
         ok = false;
 
@@ -486,13 +500,12 @@ b8 SlangPortabilityChecker::checkCallable(
             const MStringView pBase = m_symbols.resolveBaseTypeName(pEff.name);
             const GpuHandleKind::Enum pHk = BuiltinTypeSemantics::ClassifyGpuHandleType(pBase);
             const ClassDecl* abiCls = nullptr;
-            GpuDataLayoutKind::Enum abiLayout = GpuDataLayoutKind::Scalar;
+            constexpr GpuDataLayoutKind::Enum abiLayout = GpuDataLayoutKind::Scalar;
             if((pHk == GpuHandleKind::Span || pHk == GpuHandleKind::Buffer || pHk == GpuHandleKind::Constant)
                 && pEff.templateArgs.size() == 1u && pEff.templateArgs[0].type){
                 const TypeRef* inner = m_symbols.unwrapTypeAlias(pEff.templateArgs[0].type);
                 const MStringView innerBase = m_symbols.resolveBaseTypeName(inner ? inner->name : pEff.templateArgs[0].type->name);
                 abiCls = m_symbols.findClass(innerBase);
-                abiLayout = (pHk == GpuHandleKind::Constant) ? GpuDataLayoutKind::Std140 : GpuDataLayoutKind::Scalar;
             }
             else if(pHk == GpuHandleKind::None){
                 abiCls = m_symbols.findClass(pBase);
@@ -553,9 +566,50 @@ b8 SlangPortabilityChecker::checkStmt(
     case StmtKind::GpuFor:
         ReportAdhdDiagnostic(m_arena, errors, stmt.span, "'gpu_for' cannot be compiled inside GPU/Slang code");
         return false;
-    case StmtKind::Diagnostic:
-        ReportAdhdDiagnostic(m_arena, errors, stmt.span, "CPU diagnostic statements are not portable to Slang output");
-        return false;
+    case StmtKind::Diagnostic:{
+        const b8 isAssert = stmt.diagnosticKind == DiagnosticKind::Assert;
+        if(stmt.arguments.empty()){
+            ReportAdhdDiagnostic(m_arena, errors, stmt.span, "GPU diagnostic statement requires at least one argument");
+            return false;
+        }
+        b8 ok = true;
+        if(isAssert){
+            if(!stmt.arguments[0] || !checkExpr(*stmt.arguments[0], outerTemplateParams, innerTemplateParams, errors))
+                ok = false;
+        }
+        const usize fmtIdx = isAssert ? 1u : 0u;
+        if(stmt.arguments.size() > fmtIdx){
+            const Expr* fmtExpr = stmt.arguments[fmtIdx];
+            if(!fmtExpr || fmtExpr->kind != ExprKind::StringLiteral || fmtExpr->injectScratchArena || fmtExpr->useAdhdMapIndex || fmtExpr->formatArgWrapKind != 0u){
+                ReportAdhdDiagnostic(m_arena, errors, fmtExpr ? fmtExpr->span : stmt.span, "GPU diagnostic format message must be a string literal");
+                return false;
+            }
+            for(usize i = fmtIdx + 1u; i < stmt.arguments.size(); ++i){
+                const Expr* arg = stmt.arguments[i];
+                if(!arg){
+                    ok = false;
+                    continue;
+                }
+                if(!checkExpr(*arg, outerTemplateParams, innerTemplateParams, errors))
+                    ok = false;
+                SlangPrintfValueInfo printfInfo{};
+                if(!SlangTypeEmitter::TryClassifyPrintfValue(*arg, m_symbols, printfInfo)){
+                    ReportAdhdDiagnostic(m_arena, errors, arg->span, "diagnostic argument type is not printable in Slang output");
+                    ok = false;
+                }
+            }
+            usize placeholderCount = 0u;
+            if(!SlangTypeEmitter::FormatPrintfMessage(fmtExpr->text, {}, nullptr, placeholderCount)){
+                ReportAdhdDiagnostic(m_arena, errors, fmtExpr->span, "unbalanced '{}' placeholder in GPU diagnostic format string");
+                ok = false;
+            }
+            else if(placeholderCount != (stmt.arguments.size() - (fmtIdx + 1u))){
+                ReportAdhdDiagnostic(m_arena, errors, fmtExpr->span, "GPU diagnostic format placeholder count does not match argument count");
+                ok = false;
+            }
+        }
+        return ok;
+    }
     case StmtKind::Block:
         return checkStatementList(stmt.statements, outerTemplateParams, innerTemplateParams, errors);
     case StmtKind::VarDecl:{
@@ -608,8 +662,11 @@ b8 SlangPortabilityChecker::checkStmt(
             ok = false;
         }
         const TypeRef* containerType = stmt.expr ? m_symbols.unwrapTypeAlias(stmt.expr->cachedTypeRef) : nullptr;
-        if(!containerType || m_symbols.resolveBaseTypeName(containerType->name) != "Array" || containerType->templateArgs.size() < 2u){
-            ReportAdhdDiagnostic(m_arena, errors, stmt.span, "range-based 'for' in Slang output only supports 'Array<T, N>'");
+        const MStringView containerBase = containerType ? m_symbols.resolveBaseTypeName(containerType->name) : MStringView{};
+        const b8 validArray = (containerBase == "Array" && containerType->templateArgs.size() >= 2u);
+        const b8 validGpuSpan = (containerBase == "GpuSpan" && !containerType->templateArgs.empty() && containerType->templateArgs[0].type != nullptr);
+        if(!containerType || (!validArray && !validGpuSpan)){
+            ReportAdhdDiagnostic(m_arena, errors, stmt.span, "range-based 'for' in Slang output only supports 'Array<T, N>' or 'GpuSpan<T>'");
             ok = false;
         }
         if(stmt.varType && !stmt.varType->isAuto && !checkTypeRef(*stmt.varType, outerTemplateParams, innerTemplateParams, errors))

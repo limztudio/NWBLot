@@ -21,7 +21,7 @@ b8 HasCompleteMeshRawBoundsBuffer(in b8 heapInitialized, in u64 bufferByteSize, 
     return heapInitialized && requiredBytes != 0u && bufferByteSize >= requiredBytes && canHaveRawViews;
 }
 
-b8 GeometryHeapHandlesEmpty(in Array<GpuDescriptorHandle, s_MeshInstanceGeometrySlotCount> geometryHeapHandles){
+b8 GeometryHeapHandlesEmpty(in Array<GpuDescriptorHandle, s_ShaderMeshInstanceGeometrySlotCount> geometryHeapHandles){
     for(in GpuDescriptorHandle handle : geometryHeapHandles){
         if(handle.valid())
             return false;
@@ -45,9 +45,9 @@ MeshFrameBindingSnapshot RendererMeshSystem::meshFrameBindingSnapshot()const{
     return this.m_meshState.m_frameBindings.snapshot(this.m_meshState.m_meshViewBuffer);
 }
 
-void RendererMeshSystem::populateMeshGeometryHeapSlots(in MeshResources mesh, mut InstanceGpuData outInstance)const{
+void RendererMeshSystem::populateMeshGeometryHeapSlots(in MeshResources mesh, mut NwbMeshInstanceData outInstance)const{
     assert(GeometryHeapHandlesReady(mesh.geometryHeapHandles));
-    for(u32 slotIndex = 0u; slotIndex < s_MeshInstanceGeometrySlotCount; ++slotIndex)
+    for(u32 slotIndex = 0u; slotIndex < s_ShaderMeshInstanceGeometrySlotCount; ++slotIndex)
         outInstance.geometryHeapSlots[slotIndex] = 0u;
     in MeshResources source = mesh;
     ForEachMeshSourceBindingSlot(lambda[in source, mut outInstance](in u32 bindingSlot, in b8 rawView) -> void{
@@ -93,7 +93,7 @@ b8 RendererMeshSystem::createMeshRenderBindings(mut MeshResources mesh){
             error("RendererSystem: runtime local bounds require a complete raw GPU buffer");
             return false;
         }
-        const Expected<GpuDescriptorHandle> localBoundsHandle = RegisterDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferSrv(0u, mesh.runtimeLocalBoundsBuffer.deref()));
+        const Expected<GpuDescriptorHandle> localBoundsHandle = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferSrv(0u, mesh.runtimeLocalBoundsBuffer.deref()));
         if(!localBoundsHandle.has_value()){
             this.releaseMeshGeometryHeapHandles(mesh);
             error("RendererSystem: failed to register runtime local bounds");
@@ -108,7 +108,7 @@ b8 RendererMeshSystem::createMeshRenderBindings(mut MeshResources mesh){
         const u64 requiredBytes = RequiredRuntimeMeshletBoundsByteSize(mesh.meshletCount, s_RuntimeMeshBoundsByteSize);
         b8 registered = false;
         if(HasCompleteMeshRawBoundsBuffer(heap.isInitialized(), desc.byteSize, requiredBytes, desc.canHaveRawViews)){
-            const Expected<GpuDescriptorHandle> meshletBoundsHandle = RegisterDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferSrv(0u, mesh.runtimeMeshletLocalBoundsBuffer.deref()));
+            const Expected<GpuDescriptorHandle> meshletBoundsHandle = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferSrv(0u, mesh.runtimeMeshletLocalBoundsBuffer.deref()));
             if(meshletBoundsHandle.has_value()){
                 mesh.runtimeMeshletLocalBoundsHeapHandle = meshletBoundsHandle.value();
                 registered = true;
@@ -145,7 +145,7 @@ b8 RendererMeshSystem::createMeshGeometryHeapHandles(mut MeshResources mesh){
 
     assert(GeometryHeapHandlesEmpty(mesh.geometryHeapHandles));
 
-    Array<GpuDescriptorHandle, s_MeshInstanceGeometrySlotCount> acquired;
+    Array<GpuDescriptorHandle, s_ShaderMeshInstanceGeometrySlotCount> acquired;
     GpuDescriptorRetirementGuard retireAcquired(heap, acquired);
     b8 registered = true;
     in MeshResources source = mesh;
@@ -159,7 +159,7 @@ b8 RendererMeshSystem::createMeshGeometryHeapHandles(mut MeshResources mesh){
             return;
         }
 
-        const Expected<GpuDescriptorHandle> descriptor = RegisterDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferSrv(0u, buffer.deref()));
+        const Expected<GpuDescriptorHandle> descriptor = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferSrv(0u, buffer.deref()));
         if(!descriptor.has_value()){
             registered = false;
             return;
@@ -170,7 +170,7 @@ b8 RendererMeshSystem::createMeshGeometryHeapHandles(mut MeshResources mesh){
     if(!registered)
         return false;
 
-    in Array<GpuDescriptorHandle, s_MeshInstanceGeometrySlotCount> acquiredRef = acquired;
+    in Array<GpuDescriptorHandle, s_ShaderMeshInstanceGeometrySlotCount> acquiredRef = acquired;
     ForEachMeshSourceBindingSlot(lambda[mut mesh, in acquiredRef](in u32 bindingSlot, in b8 rawView) -> void{
         mesh.geometryHeapHandles[bindingSlot] = acquiredRef[bindingSlot];
     });
@@ -207,7 +207,7 @@ b8 MeshEmulationResources::prepare(mut GraphicsRuntime graphics, mut MeshResourc
         BufferDesc emulationVertexBufferDesc;
         emulationVertexBufferDesc
             .setByteSize(layout.bufferByteSize)
-            .setStructStride(s_EmulatedVertexStride)
+            .setStructStride(s_ShaderMeshEmulationVertexByteSize)
             .setCanHaveRawViews(true)
             .setCanHaveUAVs(true)
             .setIsVertexBuffer(true)
@@ -233,7 +233,7 @@ b8 MeshEmulationResources::prepare(mut GraphicsRuntime graphics, mut MeshResourc
         error("RendererSystem: compute-emulation vertex buffer requires the initialized global descriptor heap");
         return false;
     }
-    const Expected<GpuDescriptorHandle> descriptor = RegisterDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferUav(0u, mesh.emulationVertexBuffer.deref()));
+    const Expected<GpuDescriptorHandle> descriptor = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferUav(0u, mesh.emulationVertexBuffer.deref()));
     if(!descriptor.has_value()){
         error("RendererSystem: failed to register compute-emulation vertex buffer in the descriptor heap for mesh '{}'", mesh.meshName.resolvedText());
         return false;

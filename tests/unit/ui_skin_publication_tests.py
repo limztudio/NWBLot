@@ -181,16 +181,13 @@ class UiSkinPublicationTests(unittest.TestCase):
         stage = self.assert_recovery_stage_preserved()
         self.assertIn(str(stage), output.getvalue())
 
-    def test_interrupted_rollback_reports_recovery_with_legacy_exception_and_broken_stderr(self):
-        class LegacyInterrupt(KeyboardInterrupt):
-            add_note = None
-
-        fault = self.make_replace_fault({4: OSError("injected publication failure"), 5: LegacyInterrupt})
+    def test_interrupted_rollback_reports_recovery_note_when_stderr_is_broken(self):
+        fault = self.make_replace_fault({4: OSError("injected publication failure"), 5: KeyboardInterrupt})
         with mock.patch.object(generator, "_generate_into", side_effect=generate_fixture), mock.patch.object(publisher.subprocess, "run", side_effect=convert_fixture), mock.patch.object(publisher.os, "replace", side_effect=fault), mock.patch.object(publisher.sys, "stderr", self.broken_stderr_stream()):
-            with self.assertRaises(LegacyInterrupt) as caught:
+            with self.assertRaises(KeyboardInterrupt) as caught:
                 publisher.SkinPublisher(self.directory, pathlib.Path("converter"), generator._generate_into).publish()
         stage = self.assert_recovery_stage_preserved()
-        self.assertIn(str(stage), str(caught.exception))
+        self.assertIn(str(stage), "\n".join(getattr(caught.exception, "__notes__", ())))
 
     def test_backup_inspection_failure_keeps_recovery_files(self):
         lstat = pathlib.Path.lstat

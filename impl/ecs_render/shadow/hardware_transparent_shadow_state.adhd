@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/shadow/push_constants.adhd>
 #include <impl/ecs_render/shadow/types.adhd>
 
@@ -11,14 +12,17 @@
 
 class HardwareTransparentShadowState{
     public ShadowBindingLayoutHandle m_bindingLayout = ShadowBindingLayoutHandle();
-    public Array<ShadowShaderHandle, 3u> m_shaders;
-    public Array<ShadowComputePipelineHandle, 3u> m_pipelines;
+    public ShadowShaderHandle m_evaluateShader = ShadowShaderHandle();
+    public ShadowComputePipelineHandle m_evaluatePipeline = ShadowComputePipelineHandle();
+    public ShadowShaderHandle m_overflowShader = ShadowShaderHandle();
+    public ShadowComputePipelineHandle m_overflowPipeline = ShadowComputePipelineHandle();
     public ShadowBufferHandle m_crossingsBuffer = ShadowBufferHandle();
     public ShadowBufferHandle m_overflowListBuffer = ShadowBufferHandle();
     public ShadowBufferHandle m_overflowArgsBuffer = ShadowBufferHandle();
-    public ShadowDescriptorHandle m_crossingsHeapHandle = ShadowDescriptorHandle();
-    public ShadowDescriptorHandle m_overflowListHeapHandle = ShadowDescriptorHandle();
-    public ShadowDescriptorHandle m_overflowArgsHeapHandle = ShadowDescriptorHandle();
+    public GpuDescriptorTracker m_descriptors;
+    public GpuBuffer<u32> m_crossings;
+    public GpuBuffer<u32> m_overflowList;
+    public GpuBuffer<u32> m_overflowArgs;
     public u32 m_pixelsCapacity = 0u;
     public b8 m_ready = false;
     public b8 m_pipelineFailed = false;

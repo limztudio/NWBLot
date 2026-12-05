@@ -2,6 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+#include <impl/ecs_render/bvh/gpu/instance_material.adhd>
+#include <impl/ecs_render/mesh/instance_gpu_data.adhd>
 #include <impl/ecs_render/shadow/gpu/binding_slots.adhd>
 #include <impl/ecs_render/shadow/gpu/shadow_reproject_merge_binding_slots.adhd>
 #include <impl/ecs_render/shadow/gpu/sw_binding_slots.adhd>
@@ -46,36 +49,35 @@ static_assert(offset_of<SoftwareTransparentSamplingPush>(prevWorldToClip) == s_S
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class ShadowDispatchGrid2D{
+    public u32 groupsX = 0u;
+    public u32 groupsY = 0u;
+}
+
+ShadowDispatchGrid2D ResolveFullShadowDispatchGrid(in u32 width, in u32 height, in u32 groupSize){
+    ShadowDispatchGrid2D grid;
+    grid.groupsX = DivideUp(width, groupSize);
+    grid.groupsY = DivideUp(height, groupSize);
+    return grid;
+}
+
+ShadowDispatchGrid2D ResolveSoftShadowDispatchGrid(in u32 width, in u32 height, in u32 receiverFactor, in u32 groupSize){
+    ShadowDispatchGrid2D grid;
+    grid.groupsX = DivideUp(DivideUpWrappingU32(width, receiverFactor), groupSize);
+    grid.groupsY = DivideUp(DivideUpWrappingU32(height, receiverFactor), groupSize);
+    return grid;
+}
+
 type RtMeshHeapHandleCache = HashMap<usize, RtMeshHeapHandleCacheEntry>;
 
 class RtShadowState{
     public u64 m_hwShadowMaterialContextHash = 0u;
     public u64 m_swShadowMaterialContextHash = 0u;
-    public usize m_shadowInstanceMaterialCapacity = 0u;
-    public usize m_shadowInstanceCapacity = 0u;
     public usize m_shadowMaterialTypedCapacity = 0u;
 
-    public BindingLayoutHandle m_shadowBindingLayout;
-    public ShaderHandle m_shadowShader;
-    public ComputePipelineHandle m_shadowPipeline;
-    public BufferHandle m_shadowInstanceMaterialBuffer;
-    public BufferHandle m_shadowInstanceBuffer;
+    public GpuGrowingBuffer<GpuBuffer<NwbRtInstanceMaterial>> m_shadowInstanceMaterials;
+    public GpuGrowingRwBuffer<GpuBuffer<NwbMeshInstanceData>, GpuBuffer<NwbMeshInstanceData>> m_shadowInstances;
     public BufferHandle m_shadowMaterialTypedBuffer;
-    public BindingLayoutHandle m_swShadowBindingLayout;
-    public ShaderHandle m_swShadowOpaquePrepassShader;
-    public ComputePipelineHandle m_swShadowOpaquePrepassPipeline;
-    public ShaderHandle m_swShadowSoftOpaqueShader;
-    public ComputePipelineHandle m_swShadowSoftOpaquePipeline;
-    public ShaderHandle m_swShadowTransparentCoarseShader;
-    public ComputePipelineHandle m_swShadowTransparentCoarsePipeline;
-    public ShaderHandle m_swShadowTransparentResolveShader;
-    public ComputePipelineHandle m_swShadowTransparentResolvePipeline;
-    public ShaderHandle m_swShadowTransparentClassifyShader;
-    public ComputePipelineHandle m_swShadowTransparentClassifyPipeline;
-    public ShaderHandle m_swShadowTransparentBuildArgsShader;
-    public ComputePipelineHandle m_swShadowTransparentBuildArgsPipeline;
-    public ShaderHandle m_swShadowTransparentIndirectShader;
-    public ComputePipelineHandle m_swShadowTransparentIndirectPipeline;
     public SoftwareTransparentSamplingState m_softwareTransparentSampling;
     public SoftShadowResolveState m_softShadowResolve;
     public BufferHandle m_swShadowEdgeCounterBuffer;
@@ -100,9 +102,6 @@ class RtShadowState{
     public RtMeshHeapHandleCache m_hwMeshHeapHandleCache;
     public RtMeshHeapHandleCache m_swMeshHeapHandleCache;
 
-    public GpuDescriptorHandle m_shadowInstanceMaterialHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle m_shadowInstanceHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle m_shadowInstanceUavHeapHandle = GpuDescriptorHandleInvalid();
     public GpuDescriptorHandle m_shadowMaterialTypedHeapHandle = GpuDescriptorHandleInvalid();
     public u32 m_shadowMeshCount = 0u;
     public u32 m_shadowMeshHeapHighWater = 0u;
@@ -124,14 +123,6 @@ class RtShadowState{
 
 class RtSoftShadowState{
     public f32x4x4 m_prevWorldToClip(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
-    public ShaderHandle m_shadowSoftShader;
-    public ComputePipelineHandle m_shadowSoftPipeline;
-    public BindingLayoutHandle m_shadowGeometryDownsampleBindingLayout;
-    public ShaderHandle m_shadowGeometryDownsampleShader;
-    public ComputePipelineHandle m_shadowGeometryDownsamplePipeline;
-    public BindingLayoutHandle m_shadowReprojectMergeBindingLayout;
-    public ShaderHandle m_shadowReprojectMergeShader;
-    public ComputePipelineHandle m_shadowReprojectMergePipeline;
 
     public u32 m_softShadowSlotMask = 0u;
     public u32 m_softShadowFrameIndex = 0u;

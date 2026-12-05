@@ -38,8 +38,6 @@ public:
     inline static constexpr MStringView s_ForwardTemplate           = "::Forward";
     inline static constexpr MStringView s_MakeNotNullFunc           = "::MakeNotNull";
     inline static constexpr MStringView s_SqrtFunc                  = "::Sqrt(";
-    inline static constexpr MStringView s_StringViewCppType         = "::AStringView";
-    inline static constexpr MStringView s_NameCppType               = "::Name";
     inline static constexpr MStringView s_ByteCppType               = "::u8";
     inline static constexpr MStringView s_Float32CppType            = "::f32";
     inline static constexpr MStringView s_Float64CppType            = "::f64";
@@ -182,15 +180,6 @@ public:
                 return isDouble ? entry.doubleSymbol : entry.singleSymbol;
         }
         return {};
-    }
-
-    template<usize N>
-    [[nodiscard]] static constexpr b8 ContainsLiteralText(const Array<MStringView, N>& table, const MStringView text)noexcept{
-        for(const MStringView entry : table){
-            if(entry == text)
-                return true;
-        }
-        return false;
     }
 };
 

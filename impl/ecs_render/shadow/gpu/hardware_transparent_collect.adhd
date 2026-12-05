@@ -9,7 +9,7 @@
 
 
 void NwbHwShadowCollect(in HardwareTransparentShadowPushConstants push, in RayDesc ray, in u32 pixel, in u32 rayCount){
-    RWStructuredBuffer<u32, Std430DataLayout> crossings = NwbHwShadowCrossingsBuffer(push);
+    GpuBuffer<u32> crossings = NwbHwShadowCrossingsBuffer(push);
     u32 count = 0u;
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
     query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtShadowTransparentInstanceMask, ray);

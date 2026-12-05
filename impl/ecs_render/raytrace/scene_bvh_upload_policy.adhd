@@ -8,20 +8,20 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_SceneSwBvhInstanceGpuByteSize = 64u;
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 class SceneBvhUploadPolicy{
     public void captureBytes(
-        in Span<NwbBvhNodeGpu> nodes,
-        in Span<SceneSwBvhInstanceGpu> instances,
+        in Span<NwbBvhNode> nodes,
+        in Span<NwbSwBvhInstance> instances,
         mut Vector<u8> outNodeBytes,
         mut Vector<u8> outInstanceBytes
     )const{
-        const Span<u8> nodeSpan = PodArrayBytes<NwbBvhNodeGpu>(nodes);
+        const Span<u8> nodeSpan = PodArrayBytes<NwbBvhNode>(nodes);
         outNodeBytes.assign(nodeSpan.begin(), nodeSpan.end());
 
-        const Span<u8> instanceSpan = PodArrayBytes<SceneSwBvhInstanceGpu>(instances);
+        const Span<u8> instanceSpan = PodArrayBytes<NwbSwBvhInstance>(instances);
         outInstanceBytes.assign(instanceSpan.begin(), instanceSpan.end());
     }
 
@@ -86,8 +86,8 @@ class SceneBvhUploadPolicy{
         if(
             nodeByteCount == 0u
             || instanceByteCount == 0u
-            || nodeByteCount != expectedNodeCount * s_NwbBvhNodeGpuByteSize
-            || instanceByteCount != expectedInstanceCount * s_SceneSwBvhInstanceGpuByteSize
+            || nodeByteCount != expectedNodeCount * size_of<NwbBvhNode>()
+            || instanceByteCount != expectedInstanceCount * size_of<NwbSwBvhInstance>()
         ){
             error("RendererSystem: frozen software scene-BVH payload is incomplete");
             return false;

@@ -48,12 +48,12 @@ class RayTracingSceneGatherScratch : NoCopy{
     public Vector<RayTracingAccelStructHandle> tlasInstanceBlases;
     public Vector<RayTracingInstanceWorldBounds> tlasInstanceWorldBounds;
     public Vector<u32> tlasEntityIds;
-    public Vector<SceneSwBvhInstanceGpu> swInstances;
+    public Vector<NwbSwBvhInstance> swInstances;
     public Vector<SoftwareSceneRefitInstanceGpu> swSceneRefitInputs;
     public Vector<BufferHandle> swSceneRefitRoots;
     public Vector<SceneBvhPrimitiveCalculation> swInstanceBvhPrimitives;
     public Vector<PreparedSceneSwBvhMesh> swPreparedMeshes;
-    public Vector<NwbBvhNodeGpu> swBvhNodes;
+    public Vector<NwbBvhNode> swBvhNodes;
     public RayTracingOpticalSceneGather opticalScene;
 
     public void clearHandles(){

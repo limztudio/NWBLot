@@ -1,6 +1,6 @@
 if(NWB_BUILD_PIPELINE)
     nwb_declare_static_library(nwb_assets_volume_cook)
-    target_sources(nwb_assets_volume_cook PRIVATE
+    nwb_target_sources(nwb_assets_volume_cook PRIVATE
         "${CMAKE_CURRENT_LIST_DIR}/*.c"
         "${CMAKE_CURRENT_LIST_DIR}/*.cc"
         "${CMAKE_CURRENT_LIST_DIR}/*.cxx"

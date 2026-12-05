@@ -41,7 +41,6 @@ const usize s_CsgCausticMaxNativeEndpoints = 131072u;
 const u64 s_CsgCausticPreparationPresentations = 64u;
 const u32 s_CsgCausticMinimumPositiveIntervals = 11u;
 const u32 s_CsgCausticQueryInFlightRanges = 32u;
-const i32 s_CsgCausticTimingOutputPrecision = 17;
 const SmokeMeshRef s_CsgShadowCubeMesh = "project/meshes/cube_hard_edges";
 const SmokeMeshRef s_CsgCausticSplitMesh = "project/meshes/csg_caustic_split";
 const SmokeMeshRef s_CsgShadowOpenPairMesh = "project/meshes/csg_shadow_open_2";

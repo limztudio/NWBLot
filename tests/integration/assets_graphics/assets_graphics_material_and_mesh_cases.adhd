@@ -102,12 +102,12 @@ void VerifyAssetsGraphics_MaterialCookAdmissionRejectsMissingInputsAndCountOverf
     EXPECT_TRUE(SawCapturedError(logger, "virtual path is empty for 'source.bind'"));
     EXPECT_FALSE(ValidateDeferredBxdfSource("project/material", ""));
     const usize maxU32 = cast<usize>(u32.max);
-    EXPECT_TRUE(ValidateDeferredBxdfCount(maxU32));
-    EXPECT_TRUE(ValidateMaterialSurfaceCount(maxU32));
+    EXPECT_TRUE(ValidateMaterialShaderStageCount(maxU32, "deferred bxdfs"));
+    EXPECT_TRUE(ValidateMaterialShaderStageCount(maxU32, "material surfaces"));
     u32 expectedErrors = 3u;
     if(usize.max > maxU32){
-        EXPECT_FALSE(ValidateDeferredBxdfCount(maxU32 + 1u));
-        EXPECT_FALSE(ValidateMaterialSurfaceCount(maxU32 + 1u));
+        EXPECT_FALSE(ValidateMaterialShaderStageCount(maxU32 + 1u, "deferred bxdfs"));
+        EXPECT_FALSE(ValidateMaterialShaderStageCount(maxU32 + 1u, "material surfaces"));
         expectedErrors += 2u;
     }
     EXPECT_FALSE(ValidateTransparentMaterialInterface("project/material", "", "occupancy"));
@@ -170,6 +170,7 @@ void VerifyAssetsGraphics_MaterialBindSchemaValidation(){
 
     ExpectMaterialBindParseFailure(s_UnknownBlockClassMaterialBindSource, "material_bind_unknown_block_class", "unsupported attribute 'material_project'", testArena, scratch);
     ExpectMaterialBindParseFailure(s_UnsupportedFieldTypeMaterialBindSource, "material_bind_unsupported_field_type", "unsupported type 'double'", testArena, scratch);
+    ExpectMaterialBindParseFailure("[material_constant] struct LegacySurface { [default(\"float4(1.0, 1.0, 1.0, 1.0)\")] float4 base_color; }; LegacySurface surface;", "material_bind_legacy_hlsl_type", "unsupported type 'float4'", testArena, scratch);
     ExpectMaterialBindParseFailure(s_InvalidDefaultMaterialBindSource, "material_bind_invalid_default", "attribute 'default' requires one non-empty string argument", testArena, scratch);
     ExpectMaterialBindParseFailure(s_MissingDefaultMaterialBindSource, "material_bind_missing_default", "must declare a default attribute", testArena, scratch);
     ExpectMaterialBindParseFailure(s_ResourceAttributeMaterialBindSource, "material_bind_resource_attribute", "has unsupported attribute 'texture_asset'", testArena, scratch);
@@ -189,7 +190,7 @@ void VerifyAssetsGraphics_MaterialBindSchemaValidation(){
     ExpectMaterialBindParseFailure(s_DuplicateInstanceMaterialBindSource, "material_bind_duplicate_instance", "duplicate variable declaration", testArena, scratch);
     ExpectMaterialBindParseFailure(s_InitializedInstanceMaterialBindSource, "material_bind_initialized_instance", "instance 'surface' must not have an initializer or assignments", testArena, scratch);
 
-    const StringView validStruct = "[material_constant] struct Surface { [default(\"float(0.5)\")] float roughness; };\n";
+    const StringView validStruct = "[material_constant] struct Surface { [default(\"f32(0.5)\")] f32 roughness; };\n";
     ExpectMaterialBindParseFailure(validStruct, "material_bind_missing_instance", "instance declarations must not be empty", testArena, scratch);
 
     TestAString unknownInstance = TestAString();
@@ -218,7 +219,7 @@ void VerifyAssetsGraphics_MaterialBindSchemaValidation(){
         LoggerRegistrationGuard failureLoggerGuard(failureLogger, LoggerBreakPolicy::ReportOnly);
 
         EXPECT_FALSE(CanBuildMaterialBindIncludeSource(float1DefaultEntry, testArena, scratch));
-        EXPECT_TRUE(SawCapturedError(failureLogger, "default 'float1(1.0)'"));
+        EXPECT_TRUE(SawCapturedError(failureLogger, "default 'f32x1(1.0)'"));
     }
 
     const Name cacheInterface(s_ProjectMaterialInterfacesTestSurface);
@@ -230,7 +231,7 @@ void VerifyAssetsGraphics_MaterialBindSchemaValidation(){
         LoggerRegistrationGuard failureLoggerGuard(failureLogger, LoggerBreakPolicy::ReportOnly);
 
         EXPECT_FALSE(CanFindOrBuildMaterialBindTypedLayout(cacheInterface, float1DefaultEntry, scratch, layoutCache));
-        EXPECT_TRUE(SawCapturedError(failureLogger, "default 'float1(1.0)'"));
+        EXPECT_TRUE(SawCapturedError(failureLogger, "default 'f32x1(1.0)'"));
     }
     EXPECT_TRUE(layoutCache.entries.empty());
     EXPECT_TRUE(layoutCache.lookup.empty());

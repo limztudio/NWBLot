@@ -46,8 +46,8 @@ class PreparedMeshSwBvhBuild{
     public RayTraceDescriptorHandle sortKeysHeapHandle = RayTraceDescriptorHandle();
     public RayTraceDescriptorHandle sortPayloadHeapHandle = RayTraceDescriptorHandle();
     public RayTraceDescriptorHandle visitCounterHeapHandle = RayTraceDescriptorHandle();
-    public f32x3_i32 aabbMin = f32x3_i32(0.0f, 0.0f, 0.0f, 0);
-    public f32x3_i32 aabbMax = f32x3_i32(0.0f, 0.0f, 0.0f, 0);
+    public f32x3u aabbMin = f32x3u(0.0f, 0.0f, 0.0f);
+    public f32x3u aabbMax = f32x3u(0.0f, 0.0f, 0.0f);
     public u64 runtimeMeshVersion = 0u;
     public u64 geometryContentRevision = 0u;
     public u64 acceptedGeometryContentRevision = 0u;

@@ -43,7 +43,6 @@ namespace __hidden_device_query{
 
     inputs.opacityMicromapExtensionEnabled = context.extensions.extOpacityMicromap;
     inputs.opacityMicromapFeatureEnabled = context.opacityMicromapFeatureEnabled;
-    inputs.synchronization2ExtensionEnabled = context.extensions.khrSynchronization2;
     inputs.createMicromapEntryPointAvailable = context.deviceDispatch.vkCreateMicromapEXT != nullptr;
     inputs.destroyMicromapEntryPointAvailable = context.deviceDispatch.vkDestroyMicromapEXT != nullptr;
     inputs.getMicromapBuildSizesEntryPointAvailable = context.deviceDispatch.vkGetMicromapBuildSizesEXT != nullptr;

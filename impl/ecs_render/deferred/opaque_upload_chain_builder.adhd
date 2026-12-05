@@ -53,7 +53,7 @@ class OpaqueUploadChainBuilder : NoCopy{
         this.m_csgSystem = csg;
     }
 
-    public Expected<OpaqueUploadChainResult> declare(in OpaqueUploadChainInputs inputs, mut Span<InstanceGpuData> instanceData){
+    public Expected<OpaqueUploadChainResult> declare(in OpaqueUploadChainInputs inputs, mut Span<NwbMeshInstanceData> instanceData){
         OpaqueUploadChainResult result;
         if(!inputs.dependencyTask.valid())
             return MakeUnexpected(Failure());
@@ -63,7 +63,7 @@ class OpaqueUploadChainBuilder : NoCopy{
                 return MakeUnexpected(Failure());
             this.m_materialSystem.prepareMaterialPassInstanceUploadData(inputs.csgResources, instanceData);
             if(inputs.materialTypedRanges.has_value()){
-                if(!ValidateAddressableUploadElementCount(instanceData.size(), size_of<InstanceGpuData>()))
+                if(!ValidateAddressableUploadElementCount(instanceData.size(), size_of<NwbMeshInstanceData>()))
                     return MakeUnexpected(Failure());
                 assert(instanceData.size() == inputs.materialTypedRanges.value().size());
                 ValidateMaterialTypedUploadRanges(inputs.materialTypedRanges.value(), inputs.materialTypedBytes);
@@ -77,7 +77,7 @@ class OpaqueUploadChainBuilder : NoCopy{
         if(result.hasCsgFrameGpuWork){
             if(!inputs.csgReceiverRanges.valid() || !inputs.csgCutters.valid() || !inputs.csgClipContextSlots.valid() || !inputs.csgIntervalSampleState.valid() || !inputs.csgResources.frameReady(inputs.csgFrameData))
                 return MakeUnexpected(Failure());
-            if(!ValidateAddressableUploadElementCount(inputs.csgFrameData.receiverRanges.size(), size_of<CsgReceiverRangeGpuData>()) || !ValidateAddressableUploadElementCount(inputs.csgFrameData.cutters.size(), size_of<CsgCutterGpuData>()))
+            if(!ValidateAddressableUploadElementCount(inputs.csgFrameData.receiverRanges.size(), size_of<NwbCsgReceiverRange>()) || !ValidateAddressableUploadElementCount(inputs.csgFrameData.cutters.size(), size_of<NwbCsgCutter>()))
                 return MakeUnexpected(Failure());
             const auto clip = this.m_csgSystem.prepareCsgClipContextSlotData(inputs.targets, inputs.csgFrameData, inputs.csgResources, inputs.frameBindings);
             if(!clip.has_value())
@@ -108,8 +108,8 @@ class OpaqueUploadChainBuilder : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 DeclareOpaqueMaterialUploads(mut GpuTaskGraph graph, in Span<InstanceGpuData> instances, in Span<u8> bytes, in GpuGraphResourceId instanceBuffer, in GpuGraphResourceId typedBuffer, mut GpuTaskId dependency){
-    const auto instanceBlob = graph.copyUploadElements<InstanceGpuData>(instances);
+b8 DeclareOpaqueMaterialUploads(mut GpuTaskGraph graph, in Span<NwbMeshInstanceData> instances, in Span<u8> bytes, in GpuGraphResourceId instanceBuffer, in GpuGraphResourceId typedBuffer, mut GpuTaskId dependency){
+    const auto instanceBlob = graph.copyUploadElements<NwbMeshInstanceData>(instances);
     const auto typedBlob = graph.copyUploadBytes<u32>(bytes);
     if(!instanceBlob.has_value() || !typedBlob.has_value())
         return false;
@@ -128,8 +128,8 @@ b8 DeclareOpaqueCsgUploads(
     in GpuGraphResourceId samples,
     mut GpuTaskId dependency
 ){
-    const auto receiverBlob = graph.copyUploadElements<CsgReceiverRangeGpuData>(frame.receiverRanges);
-    const auto cutterBlob = graph.copyUploadElements<CsgCutterGpuData>(frame.cutters);
+    const auto receiverBlob = graph.copyUploadElements<NwbCsgReceiverRange>(frame.receiverRanges);
+    const auto cutterBlob = graph.copyUploadElements<NwbCsgCutter>(frame.cutters);
     const auto clipBlob = graph.copyUploadValue(clipSlots);
     const auto intervalBlob = graph.copyUploadValue(intervalState);
     if(!receiverBlob.has_value() || !cutterBlob.has_value() || !clipBlob.has_value() || !intervalBlob.has_value())

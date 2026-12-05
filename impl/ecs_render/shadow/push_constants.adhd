@@ -13,7 +13,7 @@ HardwareTransparentShadowPushConstants ResolveHardwareTransparentShadowPushConst
     in u32 height,
     in u32 frameIndex,
     in u32 sampleCount,
-    in u32 deferredResourcesHeapSlot,
+    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot,
     in u32 materialContextSlotsHeapSlot,
     in u32 crossingsHeapSlot,
     in u32 overflowListHeapSlot,
@@ -63,7 +63,7 @@ b8 ValidateHardwareTransparentShadowScratchExtent(
 
 SwShadowHeapPushConstants MakeSwShadowHeapPushConstants(
     in u32 instanceCount,
-    in u32 deferredResourcesHeapSlot,
+    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot,
     in u32 materialContextSlotsHeapSlot,
     in u32 visibilityStorageSlot,
     in u32 coarseStorageSlot,
@@ -193,7 +193,7 @@ ShadowRqPushConstants MakeShadowRqPushConstants(
     in u32 worldPositionSlot,
     in u32 normalSlot,
     in u32 depthSlot,
-    in u32 deferredResourcesHeapSlot,
+    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot,
     in u32 visibilityStorageSlot
 ){
     ShadowRqPushConstants push;
@@ -213,7 +213,7 @@ ShadowRqSoftPushConstants MakeShadowRqSoftPushConstants(
     in u32 worldPositionSlot,
     in u32 normalSlot,
     in u32 depthSlot,
-    in u32 deferredResourcesHeapSlot,
+    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot,
     in u32 visibilityStorageSlot,
     in u32 softSampleCount,
     in u32 receiverFactor

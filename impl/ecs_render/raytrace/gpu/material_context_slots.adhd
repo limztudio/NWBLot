@@ -2,26 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+#include "material_context_slots_types.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class NwbRayTraceMaterialContextSlots{
-    public u32x4 sceneSlots = u32x4(0u);
-    public u32x4 materialSlots = u32x4(0u);
-}
-
-[vk_binding(s_BindlessUniformBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout>> g_NwbHeapMaterialContextSlotBuffers;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> NwbHeapMaterialContextSlots(in u32 slot){
-    return g_NwbHeapMaterialContextSlotBuffers[slot];
+RayTraceMaterialContextSlots NwbHeapMaterialContextSlots(in u32 slot){
+    return GpuConstant<RayTraceMaterialContextSlots>(slot).loadUniform();
 }
 
 

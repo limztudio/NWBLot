@@ -1624,7 +1624,8 @@ Expected<GpuTaskId> DeclareSmokePhysicsExportTask(
     in Span<GpuPhysicsRenderTransformBinding> bindings,
     in BufferHandle targetBuffer,
     in u32 targetUavSlot,
-    mut GpuTaskGraph graph
+    mut GpuTaskGraph graph,
+    mut GpuGraphResourceId outTargetRes
 ){
     GpuGraphResourceDesc targetDesc;
     targetDesc
@@ -1637,10 +1638,11 @@ Expected<GpuTaskId> DeclareSmokePhysicsExportTask(
     const auto importedRes = graph.importBuffer(targetBuffer, targetDesc);
     if(!importedRes.has_value())
         return MakeUnexpected(Failure());
+    outTargetRes = importedRes.value();
 
     GpuTaskId exportTaskId;
     Array<PhysicsBatchExportTargetInput, 1u> singleTarget;
-    singleTarget[0u].targetResource = importedRes.value();
+    singleTarget[0u].targetResource = outTargetRes;
     singleTarget[0u].targetUavSlot = targetUavSlot;
     singleTarget[0u].instanceStrideFloat4 = 4u;
     singleTarget[0u].exportMode = s_GpuExportModePatchInstanceBuffer;
@@ -1665,22 +1667,54 @@ b8 RunSmokeTaskGraphTrsExportCheck(
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     PhysicsGpuBufferSlot targetSlot;
-    if(!AllocatePhysicsGpuComputeStorageBuffer(graphics, heap, bufferName, cast<u32>(size_of<f32x4>()), 64u, false, true, targetSlot)){
+    if(!AllocatePhysicsGpuComputeStorageBuffer(graphics, heap, bufferName, cast<u32>(size_of<f32x4>()), 64u, false, targetSlot)){
         error("PhysicsStressSmoke: failed to allocate {} target buffer", errLabel);
         return false;
     }
 
-    in BufferHandle targetBuf = targetSlot.buffer;
-    const u32 targetUavSlot = targetSlot.descriptor.slot();
+    GpuReadbackHandle<f32x4> readback;
+    if(!readback.ensureStagingCapacity(device, 8u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/export_tg_rb"))){
+        ReleasePhysicsGpuBufferSlot(heap, targetSlot);
+        error("PhysicsStressSmoke: failed to allocate {} readback staging buffer", errLabel);
+        return false;
+    }
+
+    in BufferHandle targetBuf = targetSlot.owned.buffer;
+    in BufferHandle rbBuf = readback.stagingBuffer();
+    const u32 targetUavSlot = targetSlot.owned.slot();
     const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
-        lambda[mut gpuDispatcher, in world, in bindings, in targetBuf, in targetUavSlot](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
-            return DeclareSmokePhysicsExportTask(gpuDispatcher, world, bindings, targetBuf, targetUavSlot, graph);
+        lambda[mut gpuDispatcher, in world, in bindings, in targetBuf, in rbBuf, in targetUavSlot](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+            GpuGraphResourceId targetRes;
+            const auto exportTask = DeclareSmokePhysicsExportTask(gpuDispatcher, world, bindings, targetBuf, targetUavSlot, graph, targetRes);
+            if(!exportTask.has_value())
+                return exportTask;
+
+            GpuGraphResourceDesc rbDesc;
+            rbDesc.setIdentity(rbBuf.deref().getCreationDescription().debugName).setMarkerLabel("Physics smoke export readback").setType(GpuGraphResourceType::Buffer)
+                .setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+            const auto rbRes = graph.importBuffer(rbBuf, rbDesc);
+            if(!rbRes.has_value())
+                return MakeUnexpected(Failure());
+
+            GpuCopyBufferTaskRegion region;
+            region.source = targetRes;
+            region.destination = rbRes.value();
+            region.dataSizeBytes = 8u * cast<u64>(size_of<f32x4>());
+            const Array<GpuCopyBufferTaskRegion, 1u> regions(region);
+            GpuTaskDesc copyDesc;
+            copyDesc.setIdentity(Name("physics/smoke/export_tg_copy")).setMarkerLabel("Physics smoke export readback copy").setDependency(exportTask.value());
+            return graph.addCopyBufferRegions(copyDesc, Span<GpuCopyBufferTaskRegion>(regions));
         },
         GpuPhysicalQueueId()
     );
     Vector<f32x4> patched;
-    patched.resize(8u);
-    const b8 readOk = token.has_value() && device.waitForSubmissionToken(token.value()) && device.readMappedBuffer(targetSlot.buffer.deref(), patched);
+    b8 readOk = false;
+    if(token.has_value()){
+        readback.markGraphCopyScheduled(8u);
+        readback.attachToken(token.value());
+        readOk = readback.waitAndRead(device, patched);
+    }
+    readback.release();
     ReleasePhysicsGpuBufferSlot(heap, targetSlot);
     if(!readOk){
         error("PhysicsStressSmoke: {} submission or readback failed", errLabel);
@@ -2064,19 +2098,25 @@ b8 ExecuteSmokeDualBufferBatchPatch(
 ){
     PhysicsGpuBufferSlot slotA;
     PhysicsGpuBufferSlot slotB;
+    GpuReadbackHandle<f32x4> readbackA;
+    GpuReadbackHandle<f32x4> readbackB;
     b8 ok =
-        AllocatePhysicsGpuComputeStorageBuffer(graphics, heap, slotAName, cast<u32>(size_of<f32x4>()), 64u, false, true, slotA)
-        && AllocatePhysicsGpuComputeStorageBuffer(graphics, heap, slotBName, cast<u32>(size_of<f32x4>()), 64u, false, true, slotB)
+        AllocatePhysicsGpuComputeStorageBuffer(graphics, heap, slotAName, cast<u32>(size_of<f32x4>()), 64u, false, slotA)
+        && AllocatePhysicsGpuComputeStorageBuffer(graphics, heap, slotBName, cast<u32>(size_of<f32x4>()), 64u, false, slotB)
+        && readbackA.ensureStagingCapacity(device, 64u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/patch_rb_a"))
+        && readbackB.ensureStagingCapacity(device, 64u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/patch_rb_b"))
         && physSys.prepareInstanceTransformPatches();
     if(ok){
-        in BufferHandle bufA = slotA.buffer;
-        in BufferHandle bufB = slotB.buffer;
-        const u32 uavSlotA = slotA.descriptor.slot();
-        const u32 uavSlotB = slotB.descriptor.slot();
+        in BufferHandle bufA = slotA.owned.buffer;
+        in BufferHandle bufB = slotB.owned.buffer;
+        in BufferHandle rbBufA = readbackA.stagingBuffer();
+        in BufferHandle rbBufB = readbackB.stagingBuffer();
+        const u32 uavSlotA = slotA.owned.slot();
+        const u32 uavSlotB = slotB.owned.slot();
         const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
             lambda[
                 mut physSys, in entityIdSpan, in initWordsA, in initWordsB,
-                in bufA, in bufB, in uavSlotA, in uavSlotB,
+                in bufA, in bufB, in rbBufA, in rbBufB, in uavSlotA, in uavSlotB,
                 in resAName, in resALabel, in upAName, in upALabel,
                 in resBName, in resBLabel, in upBName, in upBLabel,
                 in batchName, in strideA, in baseOffsetA, in layoutA,
@@ -2110,7 +2150,7 @@ b8 ExecuteSmokeDualBufferBatchPatch(
                 Array<u32, 2u> counts;
                 counts[0u] = cast<u32>(entityIdSpan.size());
                 counts[1u] = cast<u32>(entityIdSpan.size());
-                return physSys.declareBatchInstanceTransformPatches(
+                const auto patchTask = physSys.declareBatchInstanceTransformPatches(
                     Span<GpuTaskGraphInstanceTransformPatchRequest>(reqs.data(), 2u),
                     entityIdSpan,
                     Span<u32>(offsets.data(), 2u),
@@ -2121,16 +2161,45 @@ b8 ExecuteSmokeDualBufferBatchPatch(
                     allowMergeAcrossConsumerFrontier,
                     graph
                 );
+                if(!patchTask.has_value())
+                    return patchTask;
+
+                GpuGraphResourceDesc rbDescA;
+                rbDescA.setIdentity(rbBufA.deref().getCreationDescription().debugName).setMarkerLabel("Physics smoke patch readback A").setType(GpuGraphResourceType::Buffer)
+                    .setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+                GpuGraphResourceDesc rbDescB;
+                rbDescB.setIdentity(rbBufB.deref().getCreationDescription().debugName).setMarkerLabel("Physics smoke patch readback B").setType(GpuGraphResourceType::Buffer)
+                    .setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+                const auto rbResA = graph.importBuffer(rbBufA, rbDescA);
+                const auto rbResB = graph.importBuffer(rbBufB, rbDescB);
+                if(!rbResA.has_value() || !rbResB.has_value())
+                    return MakeUnexpected(Failure());
+
+                const u64 copyBytes = 64u * cast<u64>(size_of<f32x4>());
+                GpuCopyBufferTaskRegion regA;
+                regA.source = resA;
+                regA.destination = rbResA.value();
+                regA.dataSizeBytes = copyBytes;
+                GpuCopyBufferTaskRegion regB;
+                regB.source = resB;
+                regB.destination = rbResB.value();
+                regB.dataSizeBytes = copyBytes;
+                const Array<GpuCopyBufferTaskRegion, 2u> copyRegions(regA, regB);
+                GpuTaskDesc copyDesc;
+                copyDesc.setIdentity(Name("physics/smoke/patch_rb_copy")).setMarkerLabel("Physics smoke patch readback copy").setDependency(patchTask.value());
+                return graph.addCopyBufferRegions(copyDesc, Span<GpuCopyBufferTaskRegion>(copyRegions));
             },
             graphicsQueue
         );
-        if(
-            !token.has_value()
-            || !device.waitForSubmissionToken(token.value())
-            || !physSys.syncGpuResidentToWorld()
-            || !device.readMappedBuffer(slotA.buffer.deref(), outReadA)
-            || !device.readMappedBuffer(slotB.buffer.deref(), outReadB)
-        ){
+        b8 readOk = false;
+        if(token.has_value()){
+            readbackA.markGraphCopyScheduled(64u);
+            readbackB.markGraphCopyScheduled(64u);
+            readbackA.attachToken(token.value());
+            readbackB.attachToken(token.value());
+            readOk = physSys.syncGpuResidentToWorld() && readbackA.waitAndRead(device, outReadA) && readbackB.waitAndRead(device, outReadB);
+        }
+        if(!readOk){
             error("PhysicsStressSmoke: {} dual-buffer patch execution/readback failed", errPrefix);
             ok = false;
         }
@@ -2139,6 +2208,8 @@ b8 ExecuteSmokeDualBufferBatchPatch(
         error("PhysicsStressSmoke: {} failed to prepare contributor buffers", errPrefix);
     }
 
+    readbackA.release();
+    readbackB.release();
     ReleasePhysicsGpuBufferSlot(heap, slotA);
     ReleasePhysicsGpuBufferSlot(heap, slotB);
     return ok;

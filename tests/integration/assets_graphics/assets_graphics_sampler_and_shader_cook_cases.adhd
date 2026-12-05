@@ -373,23 +373,15 @@ void VerifyAssetsGraphics_WrongStageAndMalformedEntryInstructionsAreRejected(){
 
 void VerifyAssetsGraphics_SpirvExecutionModelsAcceptMeshStageAliasesAndRejectUnknown(){
     Vector<SpirvModelStageCase> models = Vector<SpirvModelStageCase>();
-    models.reserve(4u);
+    models.reserve(2u);
     SpirvModelStageCase model0 = SpirvModelStageCase();
     model0.stage = ShaderTypeMask::Amplification;
-    model0.model = 5267u;
+    model0.model = 5364u;
     models.push_back(model0);
     SpirvModelStageCase model1 = SpirvModelStageCase();
     model1.stage = ShaderTypeMask::Mesh;
-    model1.model = 5268u;
+    model1.model = 5365u;
     models.push_back(model1);
-    SpirvModelStageCase model2 = SpirvModelStageCase();
-    model2.stage = ShaderTypeMask::Amplification;
-    model2.model = 5364u;
-    models.push_back(model2);
-    SpirvModelStageCase model3 = SpirvModelStageCase();
-    model3.stage = ShaderTypeMask::Mesh;
-    model3.model = 5365u;
-    models.push_back(model3);
 
     Array<u32, 10u> words = Array<u32, 10u>();
     words[0u] = 0x07230203u;
@@ -405,6 +397,16 @@ void VerifyAssetsGraphics_SpirvExecutionModelsAcceptMeshStageAliasesAndRejectUnk
         ASSERT_TRUE(entry.has_value());
         EXPECT_EQ(entry.value(), s_ShaderEntryMain);
     }
+    words[6u] = 5267u;
+    const Expected<StringView, SpirvLookupError> legacyTask = ResolveSpirvEntryPointName(words, s_ShaderEntryMain, ShaderTypeMask::Amplification);
+    ASSERT_FALSE(legacyTask.has_value());
+    EXPECT_EQ(legacyTask.error(), SpirvEntryPointLookupResult::NotFound);
+
+    words[6u] = 5268u;
+    const Expected<StringView, SpirvLookupError> legacyMesh = ResolveSpirvEntryPointName(words, s_ShaderEntryMain, ShaderTypeMask::Mesh);
+    ASSERT_FALSE(legacyMesh.has_value());
+    EXPECT_EQ(legacyMesh.error(), SpirvEntryPointLookupResult::NotFound);
+
     words[6u] = u32.max;
     const Expected<StringView, SpirvLookupError> unknown = ResolveSpirvEntryPointName(words, s_ShaderEntryMain, ShaderTypeMask::Pixel);
     ASSERT_FALSE(unknown.has_value());

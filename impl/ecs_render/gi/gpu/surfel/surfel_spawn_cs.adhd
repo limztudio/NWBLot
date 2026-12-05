@@ -52,7 +52,7 @@ class SurfelSpawnPipeline{
 
     [numthreads(s_ShaderSurfelGroupSize, s_ShaderSurfelGroupSize, 1)]
     public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in SurfelHeapPushConstants push){
-        const ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants = NwbSurfelConstantsBuffer(push);
+        const NwbSurfelConstants constants = NwbSurfelConstantsBuffer(push);
         const u32 screenWidth = cast<u32>(constants.ageRaysTileScreen.w);
         const u32 screenHeight = cast<u32>(constants.screenHeightPad.x);
         const u32 spawnTile = Max(cast<u32>(constants.ageRaysTileScreen.z), 1u);
@@ -83,12 +83,12 @@ class SurfelSpawnPipeline{
         const f32 normalBias = constants.cellSizeRadiusBiasAccum.z;
 
         RWStructuredBuffer<NwbSurfel, Std430DataLayout> pool = NwbSurfelWritablePool(push);
-        RWStructuredBuffer<f32x4, Std430DataLayout> guidePool = NwbSurfelWritableGuidePool(push);
+        GpuBuffer<f32x4> guidePool = NwbSurfelWritableGuidePool(push);
         RWStructuredBuffer<u32, Std430DataLayout> cellHead = g_NwbHeapSurfelWritableUintBuffers[push.cellHeadHeapSlot];
         RWStructuredBuffer<u32, Std430DataLayout> counter = g_NwbHeapSurfelWritableUintBuffers[push.counterHeapSlot];
         RWStructuredBuffer<u32, Std430DataLayout> freeList = g_NwbHeapSurfelWritableUintBuffers[push.freeListHeapSlot];
-        const StructuredBuffer<NwbSurfel, Std430DataLayout> seedPool = g_NwbHeapSurfelReadOnlyPools[push.snapshotPoolHeapSlot];
-        const StructuredBuffer<u32, Std430DataLayout> seedCellHead = g_NwbHeapSurfelReadOnlyUintBuffers[push.snapshotCellHeadHeapSlot];
+        const GpuBuffer<NwbSurfel> seedPool(push.snapshotPoolHeapSlot);
+        const GpuBuffer<u32> seedCellHead(push.snapshotCellHeadHeapSlot);
 
         const i32x3u myCell = NwbSurfelCellCoord(worldPosition, cellSize);
         const u32 bucket = NwbSurfelHashCell(myCell, cellCount);

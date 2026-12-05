@@ -72,7 +72,7 @@ class LightSpaceShadePipeline{
     if(count == 0u || count > s_ShaderLightSpaceEventsPerTexel)
         return;
 
-    NwbLightSpaceView view;
+    LightSpaceViewGpu view;
     const ByteAddressBuffer viewBuffer = NwbHeapRawBuffer(g_NwbLightSpacePush.viewSlot);
     for(u32 index = 0u; index < g_NwbLightSpacePush.viewCount; ++index){
         const u32x4u map = viewBuffer.Load4(index * s_ShaderLightSpaceViewBytes + s_ShaderLightSpaceViewMapOffset);
@@ -87,7 +87,7 @@ class LightSpaceShadePipeline{
     if(view.map.x > 0u)
         pixel = u32x2u(viewPixelIndex % view.map.x, viewPixelIndex / view.map.x);
 
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> contextSlots = NwbLightSpaceMaterialContextSlots();
+    const RayTraceMaterialContextSlots contextSlots = NwbLightSpaceMaterialContextSlots();
     RWByteAddressBuffer eventsBuffer = g_NwbHeapStorageBuffers[g_NwbLightSpacePush.eventsSlot];
     for(u32 record = 0u; record < count; ++record){
         const u32 address = (pixelIndex * s_ShaderLightSpaceEventsPerTexel + record) * s_ShaderLightSpaceEventBytes;
@@ -163,6 +163,7 @@ class LightSpaceShadePipeline{
         NwbShadowHit hit;
         hit.meshInstanceIndex = material.meshInstanceIndex;
         hit.surfaceDispatchId = material.surfaceDispatchId;
+        hit.shadingModelId = material.shadingModelId;
         hit.materialConstantByteOffset = material.materialConstantByteOffset;
         hit.uv0 = f32x2u(interpUv.x, interpUv.y);
         hit.worldNormal = worldNormal.xyz;

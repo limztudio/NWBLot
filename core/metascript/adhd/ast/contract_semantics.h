@@ -21,10 +21,10 @@ NWB_ADHD_BEGIN
 
 namespace ClassRoleKind{
     enum Enum : u8{
-#define NWB_ADHD_EXPORT_CLASS_ROLE_CONTRACT(roleEnum, implicitInterfaceAdhdName, cppBaseTypeOrTemplate, defineMacroName, typeNameStaticMethod, typeNameStaticField, typeTextStaticField, requiredPreambleHeader) \
-        roleEnum,
-#include "../export_contracts.h"
-#undef NWB_ADHD_EXPORT_CLASS_ROLE_CONTRACT
+        Asset,
+        System,
+        Component,
+        Subsystem,
     };
 };
 
@@ -85,54 +85,138 @@ struct NamespacePreambleInfo{
     MStringView headerText;
 };
 
+struct PreambleHeaderInfo{
+    PreambleHeaderGroup::Enum group;
+    MStringView headerText;
+};
+
 
 class ContractSemantics final{
 public:
-#define NWB_ADHD_EXPORT_FILE_CONVENTION(idName, textValue) \
-    inline static constexpr MStringView s_##idName = textValue;
-#include "../export_contracts.h"
-#undef NWB_ADHD_EXPORT_FILE_CONVENTION
+    inline static constexpr MStringView s_AdhdExtension = ".adhd";
+    inline static constexpr MStringView s_GeneratedHeaderSuffix = ".adhd.h";
+    inline static constexpr MStringView s_GeneratedSourceSuffix = ".adhd.cpp";
+    inline static constexpr MStringView s_GeneratedSlangSuffix = ".adhd.slangi";
+    inline static constexpr MStringView s_DefaultRootNamespace = "NWB";
+    inline static constexpr MStringView s_EngineNamespaceHeader = "<engine_namespace.h>";
+    inline static constexpr MStringView s_FallbackModuleStem = "module";
+    inline static constexpr MStringView s_CppScopeSeparator = "::";
+    inline static constexpr MStringView s_EnumInnerName = "Enum";
+    inline static constexpr MStringView s_FlagInnerName = "Flag";
+    inline static constexpr MStringView s_EnumScopeSuffix = "::Enum";
+    inline static constexpr MStringView s_FlagScopeSuffix = "::Flag";
+    inline static constexpr MStringView s_MaskScopeSuffix = "::Mask";
+    inline static constexpr MStringView s_CppArenaTemplateScopeSep = "<::ArenaBase>::";
+    inline static constexpr MStringView s_GlobalIncludePrefix = "<global/";
+    inline static constexpr MStringView s_GlobalExternPreludePath = "core/metascript/adhd/export_global_prelude.adhd";
+    inline static constexpr MStringView s_AssetRegistrationType = "TypedAssetRegistration";
+    inline static constexpr MStringView s_FamilyCookRegistrationType = "FamilyCookRegistration";
+    inline static constexpr MStringView s_NonStandaloneAssetRegistrationType = "NonStandaloneAssetRegistration";
+    inline static constexpr MStringView s_CompositeRootRegistrationType = "CompositeRootRegistration";
+    inline static constexpr MStringView s_CodecRegistrationType = "AssetCodecRegistration";
+    inline static constexpr MStringView s_CoreExternPreludePath = "core/metascript/adhd/export_core_prelude.adhd";
 
-    inline static constexpr auto s_ClassRoleContracts = Array{
-    #define NWB_ADHD_EXPORT_CLASS_ROLE_CONTRACT(roleEnum, implicitInterfaceAdhdName, cppBaseTypeOrTemplate, defineMacroName, typeNameStaticMethod, typeNameStaticField, typeTextStaticField, requiredPreambleHeader) \
-        ClassRoleContractInfo{ ClassRoleKind::roleEnum, implicitInterfaceAdhdName, cppBaseTypeOrTemplate, defineMacroName, typeNameStaticMethod, typeNameStaticField, typeTextStaticField, requiredPreambleHeader },
-    #include "../export_contracts.h"
-    #undef NWB_ADHD_EXPORT_CLASS_ROLE_CONTRACT
-    };
+    inline static constexpr Array<ClassRoleContractInfo, 4> s_ClassRoleContracts = {{
+        {
+            .role = ClassRoleKind::Asset,
+            .implicitInterfaceAdhdName = "IAsset",
+            .cppBaseTypeOrTemplate = "::NWB::Core::Assets::TypedAsset",
+            .defineMacroName = "NWB_DEFINE_ASSET_TYPE",
+            .typeNameStaticMethod = "AssetTypeName",
+            .typeNameStaticField = "s_AssetTypeName",
+            .typeTextStaticField = "s_AssetTypeText",
+            .requiredPreambleHeader = "<core/assets/module.h>",
+        },
+        {
+            .role = ClassRoleKind::System,
+            .implicitInterfaceAdhdName = "ISystem",
+            .cppBaseTypeOrTemplate = "::NWB::Core::ECS::ISystem",
+            .defineMacroName = "NWB_DEFINE_SYSTEM_TYPE",
+            .typeNameStaticMethod = "SystemTypeName",
+            .typeNameStaticField = "s_SystemTypeName",
+            .typeTextStaticField = "s_SystemTypeText",
+            .requiredPreambleHeader = "<core/ecs/system.h>",
+        },
+        {
+            .role = ClassRoleKind::Component,
+            .implicitInterfaceAdhdName = "",
+            .cppBaseTypeOrTemplate = "",
+            .defineMacroName = "NWB_DEFINE_COMPONENT_TYPE",
+            .typeNameStaticMethod = "ComponentTypeName",
+            .typeNameStaticField = "s_ComponentTypeName",
+            .typeTextStaticField = "s_ComponentTypeText",
+            .requiredPreambleHeader = "<core/ecs/component.h>",
+        },
+        {
+            .role = ClassRoleKind::Subsystem,
+            .implicitInterfaceAdhdName = "ISubsystem",
+            .cppBaseTypeOrTemplate = "::NWB::Core::Assets::TypedAsset",
+            .defineMacroName = "NWB_DEFINE_ASSET_TYPE",
+            .typeNameStaticMethod = "AssetTypeName",
+            .typeNameStaticField = "s_AssetTypeName",
+            .typeTextStaticField = "s_AssetTypeText",
+            .requiredPreambleHeader = "<impl/assets_subsystem/asset.adhd.h>",
+        },
+    }};
 
-    inline static constexpr auto s_AutoOverrideMethods = Array{
-    #define NWB_ADHD_EXPORT_AUTO_OVERRIDE_METHOD(roleEnum, methodName) \
-        AutoOverrideMethodInfo{ ClassRoleKind::roleEnum, methodName },
-    #include "../export_contracts.h"
-    #undef NWB_ADHD_EXPORT_AUTO_OVERRIDE_METHOD
-    };
+    inline static constexpr Array<AutoOverrideMethodInfo, 3> s_AutoOverrideMethods = {{
+        { .role = ClassRoleKind::System, .methodName = "prepare" },
+        { .role = ClassRoleKind::System, .methodName = "update" },
+        { .role = ClassRoleKind::System, .methodName = "taskOptions" },
+    }};
 
 private:
-    inline static constexpr auto s_AssetCodecContracts = Array{
-    #define NWB_ADHD_EXPORT_ASSET_CODEC_CONTRACT(hookMethodName, hookParamCount, defineCodecMacro, registrarCppType, factoryCppTemplate, assetNameSuffix, shortCodecSuffix, fullCodecSuffix, registrarHeader) \
-        AssetCodecContractInfo{ hookMethodName, hookParamCount, defineCodecMacro, registrarCppType, factoryCppTemplate, assetNameSuffix, shortCodecSuffix, fullCodecSuffix, registrarHeader },
-    #include "../export_contracts.h"
-    #undef NWB_ADHD_EXPORT_ASSET_CODEC_CONTRACT
-    };
+    inline static constexpr Array<PreambleHeaderInfo, 20> s_PreambleHeaders = {{
+        { .group = PreambleHeaderGroup::NameLiteralOnly,   .headerText = "<global/name.h>" },
+        { .group = PreambleHeaderGroup::ScalarLiteralOnly, .headerText = "<global/type.h>" },
+        { .group = PreambleHeaderGroup::GlobalBase,        .headerText = "<global/global.h>" },
+        { .group = PreambleHeaderGroup::GlobalBase,        .headerText = "<global/atomic_identity.h>" },
+        { .group = PreambleHeaderGroup::GlobalBase,        .headerText = "<global/binary_big_endian.h>" },
+        { .group = PreambleHeaderGroup::GlobalBase,        .headerText = "<global/binary_little_endian.h>" },
+        { .group = PreambleHeaderGroup::GlobalBase,        .headerText = "<global/numeric_range.h>" },
+        { .group = PreambleHeaderGroup::GlobalBase,        .headerText = "<global/simdmath.h>" },
+        { .group = PreambleHeaderGroup::GlobalBase,        .headerText = "<global/inplace_function.h>" },
+        { .group = PreambleHeaderGroup::GlobalBase,        .headerText = "<global/not_null.h>" },
+        { .group = PreambleHeaderGroup::GlobalBase,        .headerText = "<global/termination.h>" },
+        { .group = PreambleHeaderGroup::HeaderDiagnostic,  .headerText = "<global/assert.h>" },
+        { .group = PreambleHeaderGroup::CoreBase,          .headerText = "<core/alloc/global.h>" },
+        { .group = PreambleHeaderGroup::CoreBase,          .headerText = "<core/alloc/general.h>" },
+        { .group = PreambleHeaderGroup::CoreBase,          .headerText = "<core/alloc/scratch.h>" },
+        { .group = PreambleHeaderGroup::CoreBase,          .headerText = "<core/alloc/adhd_arena.h>" },
+        { .group = PreambleHeaderGroup::CoreBase,          .headerText = "<core/assets/ref.h>" },
+        { .group = PreambleHeaderGroup::CoreBase,          .headerText = "<core/ecs/entity_id.h>" },
+        { .group = PreambleHeaderGroup::HeaderDiagnostic,  .headerText = "<core/common/log.h>" },
+        { .group = PreambleHeaderGroup::HeaderTaskScope,   .headerText = "<core/task/cpu/scheduler.h>" },
+    }};
 
-    inline static constexpr auto s_SubsystemContracts = Array{
-    #define NWB_ADHD_EXPORT_SUBSYSTEM_CONTRACT(assetArenaCppType, typedAssetBase, familyType, assetVectorTemplate, assetRefTemplate, descriptorType, loadFunction, validateFunction) \
-        SubsystemContractInfo{ assetArenaCppType, typedAssetBase, familyType, assetVectorTemplate, assetRefTemplate, descriptorType, loadFunction, validateFunction },
-    #include "../export_contracts.h"
-    #undef NWB_ADHD_EXPORT_SUBSYSTEM_CONTRACT
-    };
-
-    inline static constexpr auto s_NamespacePreambles = Array{
-    #define NWB_ADHD_EXPORT_NAMESPACE_PREAMBLE(namespaceMatch, isPrefixMatch, headerText) \
-        NamespacePreambleInfo{ namespaceMatch, isPrefixMatch, headerText },
-    #include "../export_contracts.h"
-    #undef NWB_ADHD_EXPORT_NAMESPACE_PREAMBLE
-    };
+    inline static constexpr Array<NamespacePreambleInfo, 2> s_NamespacePreambles = {{
+        { .namespaceMatch = "NWB::Impl::Scene", .isPrefixMatch = false, .headerText = "<impl/ecs_scene/global.adhd.h>" },
+        { .namespaceMatch = "NWB::Impl",        .isPrefixMatch = true,  .headerText = "<impl/global.adhd.h>" },
+    }};
 
 
 public:
-    inline static constexpr AssetCodecContractInfo s_AssetCodec = s_AssetCodecContracts[0];
-    inline static constexpr SubsystemContractInfo s_Subsystem = s_SubsystemContracts[0];
+    inline static constexpr AssetCodecContractInfo s_AssetCodec{
+        .hookMethodName = "loadBinary",
+        .hookParamCount = 1u,
+        .defineCodecMacro = "NWB_DEFINE_ASSET_CODEC",
+        .registrarCppType = "::NWB::Core::Assets::AssetCodecAutoRegistrar",
+        .factoryCppTemplate = "::NWB::Core::Assets::CreateAssetCodec",
+        .assetNameSuffix = "Asset",
+        .shortCodecSuffix = "Codec",
+        .fullCodecSuffix = "AssetCodec",
+        .registrarHeader = "<core/assets/auto_registration.h>",
+    };
+    inline static constexpr SubsystemContractInfo s_Subsystem{
+        .assetArenaCppType = "::NWB::Core::Assets::AssetArena",
+        .typedAssetBase = "::NWB::Core::Assets::TypedAsset",
+        .familyType = "::NWB::Impl::ISubsystem",
+        .assetVectorTemplate = "::NWB::Core::Assets::AssetVector",
+        .assetRefTemplate = "::NWB::Core::Assets::AssetRef",
+        .descriptorType = "::NWB::Impl::SubsystemFieldValueDescriptor",
+        .loadFunction = "::NWB::Impl::LoadSubsystemBinary",
+        .validateFunction = "::NWB::Impl::ValidateSubsystemPayload",
+    };
 
 
 public:
@@ -205,11 +289,10 @@ public:
 
     template<typename EmitFn>
     static void ForEachPreambleHeader(const PreambleHeaderGroup::Enum group, EmitFn&& emit){
-    #define NWB_ADHD_EXPORT_PREAMBLE_HEADER(groupEnum, headerText) \
-        if(PreambleHeaderGroup::groupEnum == group || (group == PreambleHeaderGroup::SourceDefault && (PreambleHeaderGroup::groupEnum == PreambleHeaderGroup::HeaderDiagnostic || PreambleHeaderGroup::groupEnum == PreambleHeaderGroup::HeaderTaskScope))) \
-            emit(MStringView(headerText));
-    #include "../export_contracts.h"
-    #undef NWB_ADHD_EXPORT_PREAMBLE_HEADER
+        for(const PreambleHeaderInfo& entry : s_PreambleHeaders){
+            if(entry.group == group || (group == PreambleHeaderGroup::SourceDefault && (entry.group == PreambleHeaderGroup::HeaderDiagnostic || entry.group == PreambleHeaderGroup::HeaderTaskScope)))
+                emit(entry.headerText);
+        }
     }
 };
 

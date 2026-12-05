@@ -10,25 +10,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EnsurePushConstantBindingLayout(
-    mut Device device,
-    in u32 pushConstantBytes,
-    in ShaderTypeMask visibility,
-    mut BindingLayoutHandle inOutLayout
-){
-    if(inOutLayout.valid())
-        return true;
-
-    BindingLayoutDesc desc = BindingLayoutDesc();
-    desc.setVisibility(visibility);
-    desc.addItem(BindingLayoutItemPushConstants(0u, pushConstantBytes));
-    const Expected<BindingLayoutHandle> layoutResult = device.createBindingLayout(desc);
-    if(layoutResult.has_value()){
-        inOutLayout = layoutResult.value();
-        return true;
-    }
-    inOutLayout.reset();
-    return false;
+GpuResourceBinding MakeGpuResourceBinding(in u32 slot, in GpuResourceKind kind, in GpuResourceAccess access){
+    GpuResourceBinding binding;
+    binding.slot = slot;
+    binding.kind = kind;
+    binding.access = access;
+    return binding;
 }
 
 Expected<ComputePipelineHandle> CreateHeapComputePipeline(
@@ -105,6 +92,28 @@ b8 RegisterRendererComputePipeline<SubsystemT>(
     if(!pipelineResult.has_value())
         return false;
     return cache.registerPipeline(shaderId, effectiveVariant, pipelineResult.value());
+}
+
+void ConfigureRendererComputeAutoAcquire<SubsystemT>(
+    mut GpuKernelPipelineCache cache,
+    mut Device device,
+    mut RendererShaderSystem shaderSystem
+){
+    cache.setAutoAcquire(
+        lambda[mut cache, mut device, mut shaderSystem](in Name shaderAssetId, in StringView variantName, in b8 includeAccelStruct) -> Expected<ComputePipelineHandle>{
+            in GpuDescriptorHeap heap = device.getDescriptorHeap();
+            if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
+                return MakeUnexpected(Failure());
+            if(!cache.ensureBindingLayout())
+                return MakeUnexpected(Failure());
+
+            const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
+            ShaderHandle shader;
+            if(!shaderSystem.loadShader<ComputeShader, SubsystemT>(AssetRef<ComputeShader>(shaderAssetId), effectiveVariant, shaderAssetId, shader))
+                return MakeUnexpected(Failure());
+            return CreateHeapComputePipeline(device, shader, cache.pushBindingLayout(), includeAccelStruct);
+        }
+    );
 }
 
 

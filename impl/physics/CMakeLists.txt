@@ -32,4 +32,4 @@ nwb_target_adhd_sources(nwb_physics_gpu
         "${CMAKE_CURRENT_LIST_DIR}/gpu/solver_joints_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gpu/spatial_query_cs.adhd"
 )
-target_link_libraries(nwb_physics_gpu PUBLIC nwb_physics nwb_gpu_task nwb_graphics nwb_assets_physics_types nwb_assets_scene nwb_assets_shader_loader)
+target_link_libraries(nwb_physics_gpu PUBLIC nwb_assets_graphics_common nwb_physics nwb_gpu_task nwb_graphics nwb_assets_physics_types nwb_assets_scene nwb_assets_shader_loader)

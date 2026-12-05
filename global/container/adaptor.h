@@ -139,8 +139,11 @@ FOUNDATION_INLINE void ConstructInArena(::ArenaBase& arena, U* const p, Args&&..
                 ConstructPairPiecewiseInArena(arena, p, std::get<1u>(Move(allArgs)), std::get<2u>(Move(allArgs)));
                 return;
             }
+            else{
+                ::new (static_cast<void*>(p)) U(Forward<Args>(args)...);
+            }
         }
-        if constexpr(sizeof...(Args) == 2u){
+        else if constexpr(sizeof...(Args) == 2u){
             auto allArgs = std::forward_as_tuple(Forward<Args>(args)...);
             ConstructPairPiecewiseInArena(
                 arena,

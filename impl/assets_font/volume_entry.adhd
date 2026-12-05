@@ -12,6 +12,9 @@ Expected<Font> CookFontVolumeEntry(in FontCookEntry entry){
     return BuildFontAsset(entry);
 }
 
+registration AssetPairedSidecar(s_PreparedFontExtension);
+registration CookEntry(FontCookEntry, Font, FontAssetCodec, s_FontMetaDiagnosticPrefix, true, "font", false, ParseFontCookMetadataValue, CookFontVolumeEntry);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

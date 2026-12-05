@@ -732,6 +732,146 @@ b8 NwbPhysicsQueryRayCapsule(
     return anyHit;
 }
 
+b8 NwbPhysicsRayTriangleTUV(
+    in VectorSingle origin,
+    in VectorSingle dir,
+    in VectorSingle v0,
+    in VectorSingle v1,
+    in VectorSingle v2,
+    in b8 cullBackfaces,
+    in f32 maxT,
+    mut f32 outT,
+    mut f32 outU,
+    mut f32 outV,
+    mut VectorSingle outFaceCross
+){
+    outT = 0.0f;
+    outU = 0.0f;
+    outV = 0.0f;
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle dir3 = VectorSingle(dir.xyz, 0.0f);
+    const VectorSingle v03 = VectorSingle(v0.xyz, 0.0f);
+    const VectorSingle e1 = VectorSingle(v1.xyz, 0.0f) - v03;
+    const VectorSingle e2 = VectorSingle(v2.xyz, 0.0f) - v03;
+    outFaceCross = VectorSingle(Cross(e1.xyz, e2.xyz).xyz, 0.0f);
+    if(cullBackfaces && Dot(outFaceCross.xyz, dir3.xyz) > 0.0f)
+        return false;
+
+    const VectorSingle h = VectorSingle(Cross(dir3.xyz, e2.xyz).xyz, 0.0f);
+    const f32 det = Dot(e1.xyz, h.xyz);
+    if(Abs(det) <= 1.0e-12f)
+        return false;
+
+    const f32 invDet = 1.0f / det;
+    const VectorSingle s = o3 - v03;
+    const f32 u = invDet * Dot(s.xyz, h.xyz);
+    if(u < -1.0e-5f || u > 1.00001f)
+        return false;
+
+    const VectorSingle q = VectorSingle(Cross(s.xyz, e1.xyz).xyz, 0.0f);
+    const f32 v = invDet * Dot(dir3.xyz, q.xyz);
+    if(v < -1.0e-5f || (u + v) > 1.00001f)
+        return false;
+
+    const f32 t = invDet * Dot(e2.xyz, q.xyz);
+    if(t < 0.0f || t > maxT)
+        return false;
+
+    outT = t;
+    outU = u;
+    outV = v;
+    return true;
+}
+
+void NwbPhysicsSdfComputeGridCell(
+    in VectorSingle localP,
+    in VectorSingle boundsMin,
+    in VectorSingle boundsMax,
+    in VectorSingle invCellSize,
+    in u32 dimX,
+    in u32 dimY,
+    in u32 dimZ,
+    mut VectorSingle outClampedP,
+    mut u32 outX0,
+    mut u32 outY0,
+    mut u32 outZ0,
+    mut f32 outTx,
+    mut f32 outTy,
+    mut f32 outTz
+){
+    const VectorSingle bMin = VectorSingle(boundsMin.xyz, 0.0f);
+    const VectorSingle bMax = VectorSingle(boundsMax.xyz, 0.0f);
+    const VectorSingle invCell3 = VectorSingle(invCellSize.xyz, 0.0f);
+    const VectorSingle localP3 = VectorSingle(localP.xyz, 0.0f);
+    outClampedP = Clamp(localP3, bMin, bMax);
+    const VectorSingle rel = (outClampedP - bMin) * invCell3;
+    const VectorSingle maxIdxF = VectorSingle(cast<f32>(dimX - 2u), cast<f32>(dimY - 2u), cast<f32>(dimZ - 2u), 0.0f);
+    const VectorSingle idxF = Clamp(Floor(Max(rel, VectorSingle(0.0f))), VectorSingle(0.0f), maxIdxF);
+    outX0 = cast<u32>(idxF.x);
+    outY0 = cast<u32>(idxF.y);
+    outZ0 = cast<u32>(idxF.z);
+    const VectorSingle tVec = Clamp(rel - idxF, VectorSingle(0.0f), VectorSingle(1.0f));
+    outTx = tVec.x;
+    outTy = tVec.y;
+    outTz = tVec.z;
+}
+
+void NwbPhysicsSdfCombineTrilinear(
+    in VectorSingle c0Vec,
+    in VectorSingle c1Vec,
+    in f32 tx,
+    in f32 ty,
+    in f32 tz,
+    mut f32 outDistGrid,
+    mut VectorSingle outRawGradUnscaled
+){
+    const VectorSingle dxVec = c1Vec - c0Vec;
+    const VectorSingle cxVec = c0Vec + dxVec * tx;
+    const f32 dy0 = cxVec.y - cxVec.x;
+    const f32 dy1 = cxVec.w - cxVec.z;
+    const f32 c0 = cxVec.x + dy0 * ty;
+    const f32 c1 = cxVec.z + dy1 * ty;
+    outDistGrid = c0 + (c1 - c0) * tz;
+    const f32 omtz = 1.0f - tz;
+    const f32 dx0 = dxVec.x + (dxVec.y - dxVec.x) * ty;
+    const f32 dx1 = dxVec.z + (dxVec.w - dxVec.z) * ty;
+    outRawGradUnscaled = VectorSingle(dx0 * omtz + dx1 * tz, dy0 * omtz + dy1 * tz, c1 - c0, 0.0f);
+}
+
+void NwbPhysicsSdfResolveEffectiveDistAndGrad(
+    in VectorSingle localP,
+    in VectorSingle clampedP,
+    in f32 dGrid,
+    in VectorSingle rawGradUnscaled,
+    in VectorSingle invCellSize,
+    in f32 margin,
+    in b8 isClosed,
+    in b8 computeGrad,
+    mut f32 outDist,
+    mut VectorSingle outGrad
+){
+    const VectorSingle outsideDelta = VectorSingle(localP.xyz, 0.0f) - clampedP;
+    const f32 outDistSq = Dot(outsideDelta.xyz, outsideDelta.xyz);
+    if(outDistSq > 1.0e-12f)
+        outDist = Max(dGrid, 0.0f) + Sqrt(outDistSq) - margin;
+    else
+        outDist = dGrid - margin;
+    if(computeGrad){
+        if(outDistSq > 1.0e-10f)
+            outGrad = NwbPhysicsSafeNormal(outsideDelta, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        else
+            outGrad = NwbPhysicsSafeNormal(rawGradUnscaled * VectorSingle(invCellSize.xyz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    }
+    if(!isClosed){
+        const f32 rawSigned = outDist + margin;
+        if(rawSigned < 0.0f){
+            outDist = -rawSigned - margin;
+            if(computeGrad)
+                outGrad = -outGrad;
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

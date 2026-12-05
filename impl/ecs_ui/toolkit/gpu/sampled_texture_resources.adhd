@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_ui/toolkit/gpu/types.adhd>
 
 
@@ -152,7 +153,7 @@ class GpuSampledTextureNameTable{
 };
 
 class GpuPageUploadResult{
-    public TextureHandle texture;
+    public GpuOwnedTexture<GpuTexture2D<f32x4>> texture;
     public QueueSubmissionToken readinessToken;
 };
 
@@ -182,8 +183,16 @@ class GpuSampledTextures{
         if(!readiness.has_value() || !IsValidGpuUploadedReadinessToken(readiness.value().valid(), readiness.value().hasPhysicalQueueIdentity()))
             return MakeUnexpected(Failure());
 
+        mut GpuDescriptorHeap heap = graphics.getDevice().getDescriptorHeap();
+        const Expected<GpuOwnedTexture<GpuTexture2D<f32x4>>> owned = WrapOwnedGpuTexture<GpuTexture2D<f32x4>>(
+            created.value(),
+            RegisterGpuTexture2D<f32x4>(heap, created.value())
+        );
+        if(!owned.has_value())
+            return MakeUnexpected(Failure());
+
         GpuPageUploadResult result;
-        result.texture = created.value();
+        result.texture = owned.value();
         result.readinessToken = readiness.value();
         return result;
     }
@@ -195,30 +204,6 @@ class GpuSampledTextures{
 
 b8 IsValidGpuUploadedReadinessToken(in b8 tokenValid, in b8 hasPhysicalQueueIdentity){
     return tokenValid && hasPhysicalQueueIdentity;
-}
-
-b8 PrepareGpuSampledTextureDescriptor(
-    mut GraphicsRuntime graphics,
-    in TextureHandle texture,
-    in Format format,
-    mut GpuDescriptorHandle inOutDescriptor
-){
-    if(inOutDescriptor.valid())
-        return true;
-    if(!texture.valid())
-        return false;
-    mut GpuDescriptorHeap heap = graphics.getDevice().getDescriptorHeap();
-    const Expected<GpuDescriptorHandle> descriptorResult = heap.allocate(GpuDescriptorClass::SampledImage);
-    if(!descriptorResult.has_value())
-        return false;
-    const GpuDescriptorHandle descriptor = descriptorResult.value();
-    GpuDescriptorRetirementGuard descriptorGuard(heap, descriptor);
-    TextureHandle localTexture = texture;
-    if(!heap.write(descriptor, DescriptorWriteItemTextureSrv(0u, localTexture.deref(), format, s_AllSubresources, TextureDimension::Texture2D)))
-        return false;
-    inOutDescriptor = descriptor;
-    descriptorGuard.release();
-    return true;
 }
 
 Expected<GpuGraphResourceId, GpuSampledTextureImportError> ImportGpuSampledTextureWithNames(

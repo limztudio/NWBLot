@@ -175,7 +175,7 @@ namespace __hidden_simd_constant_analysis{
 [[nodiscard]] b8 SimdConstantAnalysis::IsUnitFloatLiteral(const Expr& expr, const SymbolTable* const symbols)noexcept{
     const Expr& unwrapped = SimdConstantAnalysis::UnwrapConstScalarExpr(expr, symbols);
     return (unwrapped.kind == ExprKind::FloatLiteral || unwrapped.kind == ExprKind::DoubleLiteral)
-        && CodegenSymbols::ContainsLiteralText(CodegenSymbols::s_UnitFloatLiterals, unwrapped.text);
+        && ContainsStringView(CodegenSymbols::s_UnitFloatLiterals, unwrapped.text);
 }
 
 [[nodiscard]] b8 SimdConstantAnalysis::IsNegativeUnitFloatLiteral(const Expr& expr, const SymbolTable* const symbols)noexcept{
@@ -183,13 +183,13 @@ namespace __hidden_simd_constant_analysis{
     if(unwrapped.kind == ExprKind::Unary && !unwrapped.isPostfix && unwrapped.op == TokenType::Minus && unwrapped.lhs)
         return SimdConstantAnalysis::IsUnitFloatLiteral(*unwrapped.lhs, symbols);
     return (unwrapped.kind == ExprKind::FloatLiteral || unwrapped.kind == ExprKind::DoubleLiteral)
-        && CodegenSymbols::ContainsLiteralText(CodegenSymbols::s_NegativeUnitFloatLiterals, unwrapped.text);
+        && ContainsStringView(CodegenSymbols::s_NegativeUnitFloatLiterals, unwrapped.text);
 }
 
 [[nodiscard]] b8 SimdConstantAnalysis::IsHalfFloatLiteral(const Expr& expr, const SymbolTable* const symbols)noexcept{
     const Expr& unwrapped = SimdConstantAnalysis::UnwrapConstScalarExpr(expr, symbols);
     return (unwrapped.kind == ExprKind::FloatLiteral || unwrapped.kind == ExprKind::DoubleLiteral)
-        && CodegenSymbols::ContainsLiteralText(CodegenSymbols::s_HalfFloatLiterals, unwrapped.text);
+        && ContainsStringView(CodegenSymbols::s_HalfFloatLiterals, unwrapped.text);
 }
 
 [[nodiscard]] MStringView SimdConstantAnalysis::TryMatchKnownSimdFloatVectorConstant(const Span<const Expr* const> arguments, const b8 isDouble, const SymbolTable* const symbols)noexcept{

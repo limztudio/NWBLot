@@ -648,6 +648,64 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     if mixed_list_lines != expected_mixed_paths:
         raise AssertionError(f"unexpected --emit-shader-list output: {mixed_list_lines!r} != {expected_mixed_paths!r}")
 
+    # Verify --emit-shader-list --depfile tracks transitive #include dependencies and --no-emit-slang skips .adhd.slangi
+    leaf_inc = src_root / "leaf_inc.adhd"
+    leaf_inc.write_text("const u32 s_LeafBias = 3u;\r\n", encoding="utf-8")
+    mid_inc = src_root / "mid_inc.adhd"
+    mid_inc.write_text('#include "leaf_inc.adhd"\r\nu32 MidBias(){ return s_LeafBias + 1u; }\r\n', encoding="utf-8")
+    top_shader = src_root / "top_transitive_cs.adhd"
+    top_shader.write_text('#include "mid_inc.adhd"\r\n[gpu_kernel(1)]\r\nvoid TopTransitive(mut GpuSpan<u32> dst){ dst[GpuIndex()] = MidBias(); }\r\n', encoding="utf-8")
+    trans_list_out = gen_root / "impl" / "ecs_render" / "trans_shaders.list"
+    trans_dep_out = gen_root / "impl" / "ecs_render" / "trans_shaders.list.d"
+    res_trans = subprocess.run(
+        [
+            str(compiler),
+            "--input", str(top_shader),
+            "--emit-shader-list", str(trans_list_out),
+            "--depfile", str(trans_dep_out),
+            "-I", str(src_root),
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if res_trans.returncode != 0:
+        raise AssertionError(f"transitive --emit-shader-list failed: {res_trans.stdout}\n{res_trans.stderr}")
+    trans_dep_text = trans_dep_out.read_text(encoding="utf-8")
+    if "mid_inc.adhd" not in trans_dep_text or "leaf_inc.adhd" not in trans_dep_text:
+        raise AssertionError(f"shader_list depfile missing transitive includes:\n{trans_dep_text}")
+
+    no_slang_out = gen_root / "no_slang_out"
+    no_slang_dep = gen_root / "no_slang_out" / "top_transitive_cs.d"
+    res_no_slang = subprocess.run(
+        [
+            str(compiler),
+            "--input", str(top_shader),
+            "--output", str(no_slang_out),
+            "--depfile", str(no_slang_dep),
+            "--no-emit-slang",
+            "-I", str(src_root),
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if res_no_slang.returncode != 0:
+        raise AssertionError(f"--no-emit-slang compile failed: {res_no_slang.stdout}\n{res_no_slang.stderr}")
+    if not (no_slang_out / "top_transitive_cs.adhd.h").is_file() or not (no_slang_out / "top_transitive_cs.adhd.cpp").is_file():
+        raise AssertionError("--no-emit-slang missing expected .adhd.h/.adhd.cpp outputs")
+    if (no_slang_out / "top_transitive_cs.adhd.slangi").exists():
+        raise AssertionError("--no-emit-slang unexpectedly wrote .adhd.slangi")
+    no_slang_dep_text = no_slang_dep.read_text(encoding="utf-8")
+    if ".adhd.slangi" in no_slang_dep_text or "leaf_inc.adhd" not in no_slang_dep_text:
+        raise AssertionError(f"unexpected --no-emit-slang depfile:\n{no_slang_dep_text}")
+
     # Verify standalone cook-time generated-include shader auto-defers with [shader_define] defaults, while missing non-generated includes still fail
     cook_deferred = src_root / "cook_deferred_cs.adhd"
     cook_deferred.write_text(
@@ -1139,7 +1197,7 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
     kernel_slangi = slang_out / "shared_kernel.adhd.slangi"
     kernel_slangi_text = kernel_slangi.read_text(encoding="utf-8")
-    if '.adhd.slangi"' in kernel_slangi_text:
+    if any(line.lstrip().startswith("#include") and '.adhd.slangi"' in line for line in kernel_slangi_text.splitlines()):
         raise AssertionError(f"self-contained .adhd.slangi still contains nested #include:\n{kernel_slangi_text}")
     if "CpuOnlyStats" in kernel_slangi_text or "void LaunchSimulation" in kernel_slangi_text:
         raise AssertionError(f"CPU-only declarations leaked into .adhd.slangi:\n{kernel_slangi_text}")
@@ -1623,7 +1681,7 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         ("bad_storage_swiz.adhd", "f32 Bad(in f32x4 a){ const f32x2u s = a.xy; return s.x; }\r\n\r\n"),
         ("bad_half_storage.adhd", "[gpu_kernel] void Bad(mut GpuSpan<f16x4> s){ const f16x4 b = s[0] + s[0]; }\r\n\r\n"),
         ("bad_gpu_vec.adhd", "[gpu_kernel] void BadGpu(){ Vector<u32> v; v.push_back(1u); }\r\n\r\n"),
-        ("bad_cpu_half.adhd", "void BadCpu(in f16 h){}\r\n\r\n"),
+        ("bad_cpu_vector_half.adhd", "void BadCpu(in VectorHalf h){}\r\n\r\n"),
         ("bad_old_pixel.adhd", "[shader(\"pixel\")] f32x4 OldPixel(){ return f32x4(1.0f); }\r\n\r\n"),
         ("bad_old_f16x3u.adhd", "[shader(\"compute\"), numthreads(1,1,1)] void OldVec(){ const f16x3u v = f16x3u(1.0h); }\r\n\r\n"),
     )
@@ -3751,6 +3809,90 @@ def run_canonical_include_regression_test(compiler: pathlib.Path, root: pathlib.
         raise AssertionError(f"cross_ns_pipe.adhd.h missing qualified cross-namespace numthreads constant:\n{ns_hdr}")
 
 
+def run_gpu_diagnostics_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    diag_root = root / "gpu_diagnostics_e2e"
+    diag_root.mkdir(parents=True)
+    src = diag_root / "diag_kernel.adhd"
+    src.write_text(
+        "[gpu_kernel(64)]\r\n"
+        "void DiagCompute(mut GpuSpan<u32> outBuf, in f32x3u pos){\r\n"
+        "    const u32 idx = GpuIndex();\r\n"
+        "    assert(idx < outBuf.size(), \"oob idx={}\", idx);\r\n"
+        "    info(\"pos={}\", pos);\r\n"
+        "    if(idx == 9999u)\r\n"
+        "        warning(\"warn idx={}\", idx);\r\n"
+        "    outBuf[idx] = idx;\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+    out_dir = diag_root / "gen"
+    res = subprocess.run(
+        [str(compiler), "--input", str(src), "--output", str(out_dir), "-I", str(diag_root)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if res.returncode != 0:
+        raise AssertionError(f"gpu_diagnostics compile failed:\n{res.stdout}\n{res.stderr}")
+    slangi = out_dir / "diag_kernel.adhd.slangi"
+    slang_text = slangi.read_text(encoding="utf-8")
+    if "#ifndef NWB_FINAL" not in slang_text or "printf(" not in slang_text or '#line 2 "diag_kernel.adhd"' not in slang_text or "#line 4" not in slang_text:
+        raise AssertionError(f"unexpected gpu diagnostics slang output:\n{slang_text}")
+
+    slangc = find_slangc(compiler)
+    if slangc is None:
+        raise AssertionError("slangc executable was not found in repository build tree or PATH")
+
+    spv_g2 = out_dir / "diag_kernel_g2.spv"
+    g2_res = subprocess.run(
+        [
+            str(slangc), "-lang", "slang", str(slangi),
+            "-target", "spirv", "-profile", "spirv_1_6",
+            "-capability", "SPV_KHR_non_semantic_info",
+            "-warnings-as-errors", "all",
+            "-stage", "compute", "-entry", "DiagCompute",
+            "-g2", "-o", str(spv_g2),
+        ],
+        cwd=out_dir,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if g2_res.returncode != 0 or not spv_g2.is_file():
+        raise AssertionError(f"slangc -g2 failed for gpu diagnostics:\n{g2_res.stdout}\n{g2_res.stderr}\n{slang_text}")
+    g2_bytes = spv_g2.read_bytes()
+    if b"NonSemantic.DebugPrintf" not in g2_bytes or b"diag_kernel.adhd" not in g2_bytes:
+        raise AssertionError("expected NonSemantic.DebugPrintf and source filename in -g2 SPIR-V output")
+
+    spv_fin = out_dir / "diag_kernel_fin.spv"
+    fin_res = subprocess.run(
+        [
+            str(slangc), "-lang", "slang", str(slangi),
+            "-target", "spirv", "-profile", "spirv_1_6",
+            "-capability", "SPV_KHR_non_semantic_info",
+            "-warnings-as-errors", "all",
+            "-stage", "compute", "-entry", "DiagCompute",
+            "-D", "NWB_FINAL=1", "-o", str(spv_fin),
+        ],
+        cwd=out_dir,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if fin_res.returncode != 0 or not spv_fin.is_file():
+        raise AssertionError(f"slangc -D NWB_FINAL=1 failed for gpu diagnostics:\n{fin_res.stdout}\n{fin_res.stderr}")
+    fin_bytes = spv_fin.read_bytes()
+    if b"NonSemantic.DebugPrintf" in fin_bytes:
+        raise AssertionError("NonSemantic.DebugPrintf was not stripped under -D NWB_FINAL=1")
+
+
 def main() -> None:
     compiler = pathlib.Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="nwb_adhd_include_") as name:
@@ -4049,6 +4191,7 @@ def main() -> None:
         run_seamless_coherence_e2e_cli_tests(compiler, root)
         run_language_cpu_ergonomics_e2e_cli_tests(compiler, root)
         run_canonical_include_regression_test(compiler, root)
+        run_gpu_diagnostics_e2e_cli_tests(compiler, root)
 
 
 if __name__ == "__main__":

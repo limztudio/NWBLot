@@ -25,6 +25,8 @@ NWB_ADHD_BEGIN
 b8 SourceEmitter::isDirectSimdRegExpr(const Expr& expr)const noexcept{
     if(!IsRegisterPromotableSimdType(expr.resolvedSimdType))
         return false;
+    if(expr.isVectorBoolOp)
+        return false;
     if(expr.kind == ExprKind::MemberAccess && expr.isSwizzle)
         return true;
     if(expr.kind == ExprKind::Unary)
@@ -257,8 +259,6 @@ b8 SourceEmitter::tryEmitSimdAssignStmt(MString& out, const Stmt& stmt, const u3
 }
 
 b8 SourceEmitter::tryEmitSimdReturnStmt(MString& out, const Stmt& stmt, const u32 indent)const{
-    if(stmt.wrapReturnNotNull)
-        return false;
     if(stmt.expr && !stmt.expr->wrapInSimdResult && stmt.expr->kind == ExprKind::Call && stmt.expr->lhs && stmt.expr->lhs->kind == ExprKind::Identifier && !stmt.expr->arguments.empty()){
         const MStringView baseCallee = m_symbols.resolveBaseTypeName(stmt.expr->lhs->text);
         if(SymbolTable::IsSimdOrUnalignedStorageType(baseCallee)){
@@ -273,7 +273,7 @@ b8 SourceEmitter::tryEmitSimdReturnStmt(MString& out, const Stmt& stmt, const u3
                 out.append(storeCallStr.data(), storeCallStr.size());
                 out.append(";\r\n");
                 emitIndent(out, indent);
-                out.append("return __adhd_simd_ret;\r\n");
+                out.append(m_inGpuCpuCoroutine ? "co_return __adhd_simd_ret;\r\n" : "return __adhd_simd_ret;\r\n");
                 return true;
             }
         }

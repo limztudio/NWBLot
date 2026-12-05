@@ -20,6 +20,8 @@ b8 RegisterCsgShapeCookDependency(mut CookDependencyRegistry registry){
     return registry.registerType(CsgShape::AssetTypeName(), ExtractCsgShapeDependencies);
 }
 
+registration CookDependency(RegisterCsgShapeCookDependency);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

@@ -31,7 +31,7 @@ type ReflectionPendingEntry = Expected<StatisticsPendingReadback>;
 type ReflectionTraceModeEnum = ReflectionTraceMode;
 type ReflectionDebugViewEnum = ReflectionDebugView;
 type RenderableMeshStatusResult = Expected<RenderableMeshDesc, RenderableMeshResolution>;
-type SceneLightSpan = Span<SceneLightGpuData>;
+type SceneLightSpan = Span<NwbSceneLight>;
 type PruneMeshAssetRef = AssetRef<Mesh>;
 
 
@@ -1341,7 +1341,7 @@ void ConfirmSceneShadingUpload(
     mut SceneShadingUploadTracker tracker,
     in SceneLightSpan lights,
     in b8 lightUploaded,
-    in SceneShadingGpuData shading,
+    in NwbSceneShadingBuffer shading,
     in b8 shadingUploaded,
     mut Array<u8, 5120> lightBytes,
     mut u32 lightCount,
@@ -1359,8 +1359,8 @@ void VerifySceneShadingUploads_EmptyLightTransitionInvalidatesThePreviousLightMi
     u32 lightCount = 0u;
     b8 lightValid = false;
     b8 shadingValid = false;
-    SceneShadingGpuData shading = SceneShadingGpuData();
-    Array<SceneLightGpuData, 1> light = Array<SceneLightGpuData, 1>();
+    NwbSceneShadingBuffer shading = NwbSceneShadingBuffer();
+    Array<NwbSceneLight, 1> light = Array<NwbSceneLight, 1>();
     const SceneLightSpan empty = SceneLightSpan();
     const SceneLightSpan one = SceneLightSpan(light.data(), light.size());
 

@@ -34,6 +34,9 @@ extern class ICookDependencyCollector{
     b8 addAssetDependency(...);
 };
 
+[cpp_header("<core/assets/cook_dependency_registry.h>"), cpp_name("NWB_REGISTER_COOK_DEPENDENCY")]
+extern registration CookDependency(registerFn);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

@@ -78,7 +78,7 @@ VectorSingle NwbShadowJitterConeCos(in VectorSingle axis, in f32 cosHalfAngle, i
 
     const f32 cosTheta = Lerp(cosHalfAngle, 1.0f, u.x);
     const f32 sinTheta = Sqrt(Max(1.0f - cosTheta * cosTheta, 0.0f));
-    const f32 phi = s_ShadowFullTurnRadians * u.y;
+    const f32 phi = s_ShaderTwoPi * u.y;
 
     VectorSingle tangent = VectorSingle(0.0f);
     VectorSingle bitangent = VectorSingle(0.0f);

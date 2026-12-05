@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_mesh/system.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/mesh/mesh_system.adhd>
@@ -52,17 +53,17 @@ u64 PackRayTraceSlotsPair(in u32 lo, in u32 hi){
 
 RayTraceMaterialContextSlots PackRayTraceMaterialContextSlots(in u32 sceneBvhNodes, in u32 sceneInstances, in u32 instanceMaterial, in u32 materialTyped, in u32 meshInstances, in b8 opticalValid, in u32 opticalSlot, in u32 opticalInstanceCount, in b8 hasCsgContext, in u32 csgContextSlot){
     RayTraceMaterialContextSlots slots;
-    slots.sceneBvhNodes = sceneBvhNodes;
-    slots.sceneInstances = sceneInstances;
-    slots.instanceMaterial = instanceMaterial;
-    slots.materialTyped = materialTyped;
-    slots.meshInstances = meshInstances;
+    slots.sceneSlots = u32x4(sceneBvhNodes, sceneInstances, instanceMaterial, materialTyped);
+    u32 resolvedOpticalSlot = 0u;
+    u32 resolvedOpticalInstanceCount = 0u;
     if(opticalValid){
-        slots.opticalScene = opticalSlot;
-        slots.opticalInstanceCount = opticalInstanceCount;
+        resolvedOpticalSlot = opticalSlot;
+        resolvedOpticalInstanceCount = opticalInstanceCount;
     }
+    u32 resolvedCsgContext = s_RtInvalidSlot;
     if(hasCsgContext)
-        slots.csgContext = csgContextSlot;
+        resolvedCsgContext = csgContextSlot;
+    slots.materialSlots = u32x4(meshInstances, resolvedOpticalSlot, resolvedOpticalInstanceCount, resolvedCsgContext);
     return slots;
 }
 
@@ -87,8 +88,8 @@ b8 RendererRayTracingSystem::prepareSceneQueryResources(){
     if(!RayTraceSceneQueryReadinessPolicy().canPrepareSceneQuery(
         this.m_shadowVisibilityHardwareSupported, this.m_shadowVisibilityTraceResourcesPreflighted, this.m_graphics.queryFeatureSupport(Feature::RayQuery),
         heap.isInitialized(), heap.hasAccelStructLayout(), this.m_rayTracingState.sceneBvh.m_tlas.valid(), this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.valid(),
-        this.m_rayTracingState.shadow.m_shadowInstanceMaterialBuffer.valid(), this.m_rayTracingState.shadow.m_shadowMaterialTypedBuffer.valid(),
-        this.m_rayTracingState.shadow.m_shadowInstanceBuffer.valid(), this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsBuffer.valid()
+        this.m_rayTracingState.shadow.m_shadowInstanceMaterials.owned.buffer.valid(), this.m_rayTracingState.shadow.m_shadowMaterialTypedBuffer.valid(),
+        this.m_rayTracingState.shadow.m_shadowInstances.owned.buffer.valid(), this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsBuffer.valid()
     ))
         return false;
     RayTraceMaterialResources materials(this.m_graphics, this.m_rayTracingState.sceneBvh, this.m_rayTracingState.shadow);
@@ -110,11 +111,11 @@ RayTracingSceneGraphResources RendererRayTracingSystem::snapshotSceneGraphResour
     resources.sceneTlas = state.sceneBvh.m_tlas;
     resources.tlasHeapHandle = state.sceneBvh.m_tlasHeapHandle;
     resources.materialContextSlotsBuffer = state.sceneBvh.m_rayTraceMaterialContextSlotsBuffer;
-    resources.instanceMaterialBuffer = state.shadow.m_shadowInstanceMaterialBuffer;
+    resources.instanceMaterialBuffer = state.shadow.m_shadowInstanceMaterials.owned.buffer;
     resources.materialTypedBuffer = state.shadow.m_shadowMaterialTypedBuffer;
-    resources.instanceBuffer = state.shadow.m_shadowInstanceBuffer;
+    resources.instanceBuffer = state.shadow.m_shadowInstances.owned.buffer;
     if(this.m_lightSpaceShadow.m_csg.snapshot.hasCsg){
-        resources.csgTraceContextBuffer = state.sceneBvh.m_csgTraceContextBuffer;
+        resources.csgTraceContextBuffer = state.sceneBvh.m_csgTraceContext.buffer;
         resources.csgTraceBoundsBuffers = Span<BufferHandle>(this.m_lightSpaceShadow.m_csg.dynamicBounds);
     }
     resources.materialContextSlotsHeapSlot = state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.slot();
@@ -127,17 +128,17 @@ Expected<RayTraceMaterialContextSlots> RendererRayTracingSystem::snapshotRayTrac
         || this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.descriptorClass() != GpuDescriptorClass::UniformBuffer)
         return MakeUnexpected(Failure());
 
-    const auto sceneBvhNodes = ResolveRayTraceStorageSlot(this.m_rayTracingState.sceneBvh.m_sceneBvhNodeBuffer, this.m_rayTracingState.sceneBvh.m_sceneBvhNodeHeapHandle);
+    const auto sceneBvhNodes = ResolveRayTraceStorageSlot(this.m_rayTracingState.sceneBvh.m_sceneBvhNodes.owned.buffer, this.m_rayTracingState.sceneBvh.m_sceneBvhNodes.owned.descriptor.descriptor);
     if(!sceneBvhNodes.has_value()){
         error("RendererSystem: ray-trace material-context heap registration is incomplete");
         return MakeUnexpected(Failure());
     }
-    const auto sceneInstances = ResolveRayTraceStorageSlot(this.m_rayTracingState.sceneBvh.m_sceneInstanceBuffer, this.m_rayTracingState.sceneBvh.m_sceneInstanceHeapHandle);
+    const auto sceneInstances = ResolveRayTraceStorageSlot(this.m_rayTracingState.sceneBvh.m_sceneInstances.owned.buffer, this.m_rayTracingState.sceneBvh.m_sceneInstances.owned.srv.descriptor);
     if(!sceneInstances.has_value()){
         error("RendererSystem: ray-trace material-context heap registration is incomplete");
         return MakeUnexpected(Failure());
     }
-    const auto instanceMaterial = ResolveRayTraceStorageSlot(this.m_rayTracingState.shadow.m_shadowInstanceMaterialBuffer, this.m_rayTracingState.shadow.m_shadowInstanceMaterialHeapHandle);
+    const auto instanceMaterial = ResolveRayTraceStorageSlot(this.m_rayTracingState.shadow.m_shadowInstanceMaterials.owned.buffer, this.m_rayTracingState.shadow.m_shadowInstanceMaterials.owned.descriptor.descriptor);
     if(!instanceMaterial.has_value()){
         error("RendererSystem: ray-trace material-context heap registration is incomplete");
         return MakeUnexpected(Failure());
@@ -147,7 +148,7 @@ Expected<RayTraceMaterialContextSlots> RendererRayTracingSystem::snapshotRayTrac
         error("RendererSystem: ray-trace material-context heap registration is incomplete");
         return MakeUnexpected(Failure());
     }
-    const auto meshInstances = ResolveRayTraceStorageSlot(this.m_rayTracingState.shadow.m_shadowInstanceBuffer, this.m_rayTracingState.shadow.m_shadowInstanceHeapHandle);
+    const auto meshInstances = ResolveRayTraceStorageSlot(this.m_rayTracingState.shadow.m_shadowInstances.owned.buffer, this.m_rayTracingState.shadow.m_shadowInstances.owned.srv.descriptor);
     if(!meshInstances.has_value()){
         error("RendererSystem: ray-trace material-context heap registration is incomplete");
         return MakeUnexpected(Failure());
@@ -162,15 +163,15 @@ Expected<RayTraceMaterialContextSlots> RendererRayTracingSystem::snapshotRayTrac
     u32 opticalSlot = 0u;
     u32 opticalInstanceCount = 0u;
     if(opticalValid){
-        opticalSlot = opticalScene.descriptor.slot();
+        opticalSlot = opticalScene.descriptor.slot;
         opticalInstanceCount = opticalScene.upload.deref().instanceCount;
     }
 
     const b8 hasCsgContext = this.m_shadowVisibilityTraceResourcesPreflighted && this.m_lightSpaceShadow.m_csg.snapshot.hasCsg;
     u32 csgContextSlot = 0u;
     if(hasCsgContext){
-        const auto csgContext = ResolveRayTraceStorageSlot(this.m_rayTracingState.sceneBvh.m_csgTraceContextBuffer, this.m_rayTracingState.sceneBvh.m_csgTraceContextHeapHandle);
-        if(!csgContext.has_value() || !this.m_rayTracingState.sceneBvh.m_csgTraceContextBuffer.valid()){
+        const auto csgContext = ResolveRayTraceStorageSlot(this.m_rayTracingState.sceneBvh.m_csgTraceContext.buffer, this.m_rayTracingState.sceneBvh.m_csgTraceContext.srv.descriptor);
+        if(!csgContext.has_value() || !this.m_rayTracingState.sceneBvh.m_csgTraceContext.buffer.valid()){
             error("RendererSystem: current CSG ray context is unavailable");
             return MakeUnexpected(Failure());
         }
@@ -188,10 +189,10 @@ b8 RendererRayTracingSystem::rayTraceMaterialContextSlotsUploadNeeded(
     mut u64 outWord2,
     mut u64 outWord3
 )const{
-    outWord0 = PackRayTraceSlotsPair(slots.sceneBvhNodes, slots.sceneInstances);
-    outWord1 = PackRayTraceSlotsPair(slots.instanceMaterial, slots.materialTyped);
-    outWord2 = PackRayTraceSlotsPair(slots.meshInstances, slots.opticalScene);
-    outWord3 = PackRayTraceSlotsPair(slots.opticalInstanceCount, slots.csgContext);
+    outWord0 = PackRayTraceSlotsPair(slots.sceneSlots.x, slots.sceneSlots.y);
+    outWord1 = PackRayTraceSlotsPair(slots.sceneSlots.z, slots.sceneSlots.w);
+    outWord2 = PackRayTraceSlotsPair(slots.materialSlots.x, slots.materialSlots.y);
+    outWord3 = PackRayTraceSlotsPair(slots.materialSlots.z, slots.materialSlots.w);
 
     in RtSceneBvhState sceneBvh = this.m_rayTracingState.sceneBvh;
     if(
@@ -228,37 +229,29 @@ void RendererRayTracingSystem::confirmPreparedRayTraceMaterialContextSlotsUpload
     this.m_rayTracingState.sceneBvh.m_acceptedRayTraceMaterialContextSlotsValid = true;
 }
 
+void TrackAndResetRayTraceDescriptor(mut GpuDescriptorTracker tracker, mut GpuDescriptorHandle inOutHandle){
+    tracker.track(inOutHandle);
+    inOutHandle = GpuDescriptorHandleInvalid();
+}
+
 void RayTraceMaterialResources::releaseRayTraceMaterialContextHeapHandles(){
     mut Device device = this.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    if(heap.isInitialized()){
-        heap.free(this.m_scene.m_sceneBvhNodeHeapHandle);
-        heap.free(this.m_scene.m_sceneInstanceHeapHandle);
-        heap.free(this.m_scene.m_sceneInstanceUavHeapHandle);
-        heap.free(this.m_shadow.m_shadowInstanceMaterialHeapHandle);
-        heap.free(this.m_shadow.m_shadowMaterialTypedHeapHandle);
-        heap.free(this.m_shadow.m_shadowInstanceHeapHandle);
-        heap.free(this.m_shadow.m_shadowInstanceUavHeapHandle);
-        heap.free(this.m_scene.m_rayTraceMaterialContextSlotsHeapHandle);
-        RetireDescriptor(heap, this.m_scene.m_csgTraceContextHeapHandle);
-        RetireDescriptor(heap, this.m_scene.m_csgTraceContextUavHeapHandle);
-        heap.free(this.m_shadow.m_swShadowEdgeCounterHeapHandle);
-        heap.free(this.m_shadow.m_swShadowEdgeListHeapHandle);
-        heap.free(this.m_shadow.m_swShadowIndirectArgsHeapHandle);
-    }
-    this.m_scene.m_sceneBvhNodeHeapHandle = GpuDescriptorHandleInvalid();
-    this.m_scene.m_sceneInstanceHeapHandle = GpuDescriptorHandleInvalid();
-    this.m_scene.m_sceneInstanceUavHeapHandle = GpuDescriptorHandleInvalid();
-    this.m_shadow.m_shadowInstanceMaterialHeapHandle = GpuDescriptorHandleInvalid();
-    this.m_shadow.m_shadowMaterialTypedHeapHandle = GpuDescriptorHandleInvalid();
-    this.m_shadow.m_shadowInstanceHeapHandle = GpuDescriptorHandleInvalid();
-    this.m_shadow.m_shadowInstanceUavHeapHandle = GpuDescriptorHandleInvalid();
-    this.m_scene.m_rayTraceMaterialContextSlotsHeapHandle = GpuDescriptorHandleInvalid();
-    this.m_scene.m_csgTraceContextHeapHandle = GpuDescriptorHandleInvalid();
-    this.m_scene.m_csgTraceContextUavHeapHandle = GpuDescriptorHandleInvalid();
-    this.m_shadow.m_swShadowEdgeCounterHeapHandle = GpuDescriptorHandleInvalid();
-    this.m_shadow.m_swShadowEdgeListHeapHandle = GpuDescriptorHandleInvalid();
-    this.m_shadow.m_swShadowIndirectArgsHeapHandle = GpuDescriptorHandleInvalid();
+    GpuDescriptorTracker retired;
+    TrackAndResetRayTraceDescriptor(retired, this.m_scene.m_sceneBvhNodes.owned.descriptor.descriptor);
+    TrackAndResetRayTraceDescriptor(retired, this.m_scene.m_sceneInstances.owned.srv.descriptor);
+    TrackAndResetRayTraceDescriptor(retired, this.m_scene.m_sceneInstances.owned.uav.descriptor);
+    TrackAndResetRayTraceDescriptor(retired, this.m_shadow.m_shadowInstanceMaterials.owned.descriptor.descriptor);
+    TrackAndResetRayTraceDescriptor(retired, this.m_shadow.m_shadowMaterialTypedHeapHandle);
+    TrackAndResetRayTraceDescriptor(retired, this.m_shadow.m_shadowInstances.owned.srv.descriptor);
+    TrackAndResetRayTraceDescriptor(retired, this.m_shadow.m_shadowInstances.owned.uav.descriptor);
+    TrackAndResetRayTraceDescriptor(retired, this.m_scene.m_rayTraceMaterialContextSlotsHeapHandle);
+    TrackAndResetRayTraceDescriptor(retired, this.m_scene.m_csgTraceContext.srv.descriptor);
+    TrackAndResetRayTraceDescriptor(retired, this.m_scene.m_csgTraceContext.uav.descriptor);
+    TrackAndResetRayTraceDescriptor(retired, this.m_shadow.m_swShadowEdgeCounterHeapHandle);
+    TrackAndResetRayTraceDescriptor(retired, this.m_shadow.m_swShadowEdgeListHeapHandle);
+    TrackAndResetRayTraceDescriptor(retired, this.m_shadow.m_swShadowIndirectArgsHeapHandle);
+    retired.releaseAll(heap);
 }
 
 b8 RayTraceMaterialResources::ensureRayTraceMaterialContextSlotsBuffer(){

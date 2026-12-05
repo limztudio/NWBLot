@@ -73,9 +73,6 @@ public:
 
 public:
     virtual b8 writeCookedAsset(TStringView assetKind, const Name& virtualPath, const IAsset& asset, const IAssetCodec& codec, const CookEntrySourceLocation& location) = 0;
-#if defined(FOUNDATION_UNICODE)
-    [[nodiscard]] b8 writeCookedAsset(AStringView assetKind, const Name& virtualPath, const IAsset& asset, const IAssetCodec& codec, const CookEntrySourceLocation& location);
-#endif
 };
 
 
@@ -142,10 +139,6 @@ template<typename StringT>
 
 [[nodiscard]] b8 RegisterParsedVirtualPath(TStringView assetKind, const Name& virtualPath, CookEntryPathHashSet& inOutSeenVirtualPathHashes);
 [[nodiscard]] b8 RegisterCookedVirtualPath(TStringView assetKind, const Name& virtualPath, CookEntryPathHashSet& inOutSeenVirtualPathHashes);
-#if defined(FOUNDATION_UNICODE)
-[[nodiscard]] b8 RegisterParsedVirtualPath(AStringView assetKind, const Name& virtualPath, CookEntryPathHashSet& inOutSeenVirtualPathHashes);
-[[nodiscard]] b8 RegisterCookedVirtualPath(AStringView assetKind, const Name& virtualPath, CookEntryPathHashSet& inOutSeenVirtualPathHashes);
-#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

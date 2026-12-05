@@ -43,7 +43,7 @@ CsgIntervalDispatchPushConstants ResolveCsgIntervalDispatchPushConstants(
     pushConstants.frameWidth = frameWidth;
     pushConstants.frameHeight = frameHeight;
     pushConstants.receiverCount = receiverCount;
-    pushConstants.layerCount = Min(csgPeelLayerCount, s_CsgPeelLayerCount);
+    pushConstants.layerCount = Min(csgPeelLayerCount, s_ShaderCsgPeelLayerCount);
     pushConstants.workOffsetX = cast<u32>(Max(workRect.minX, 0));
     pushConstants.workOffsetY = cast<u32>(Max(workRect.minY, 0));
     pushConstants.workExtentX = cast<u32>(Max(workRect.width(), 0));
@@ -58,7 +58,7 @@ CsgClipContextSlots ResolveCsgClipContextSlots(
     in u32 cuttersSlot,
     in u32 materialTypedSlot,
     in u32 meshInstancesSlot,
-    in u32 deferredBindlessResourcesSlot,
+    in GpuConstant<DeferredBindlessResourceSlots> deferredBindlessResourcesSlot,
     in u32 intervalSampleStateSlot
 ){
     CsgClipContextSlots contextSlots;
@@ -114,18 +114,13 @@ b8 ResolveCsgClipWorkBoundsValues(
         || !IsFinite(receiverMaxBounds.xyz)
         || !IsFinite(cutterMinBounds.xyz)
         || !IsFinite(cutterMaxBounds.xyz)
-        || receiverMinBounds.x > receiverMaxBounds.x
-        || receiverMinBounds.y > receiverMaxBounds.y
-        || receiverMinBounds.z > receiverMaxBounds.z
-        || cutterMinBounds.x > cutterMaxBounds.x
-        || cutterMinBounds.y > cutterMaxBounds.y
-        || cutterMinBounds.z > cutterMaxBounds.z
+        || !Vector3LessOrEqual(receiverMinBounds, receiverMaxBounds)
+        || !Vector3LessOrEqual(cutterMinBounds, cutterMaxBounds)
     )
         return false;
     if(
-        receiverMaxBounds.x < cutterMinBounds.x || cutterMaxBounds.x < receiverMinBounds.x
-        || receiverMaxBounds.y < cutterMinBounds.y || cutterMaxBounds.y < receiverMinBounds.y
-        || receiverMaxBounds.z < cutterMinBounds.z || cutterMaxBounds.z < receiverMinBounds.z
+        !Vector3LessOrEqual(cutterMinBounds, receiverMaxBounds)
+        || !Vector3LessOrEqual(receiverMinBounds, cutterMaxBounds)
     )
         return false;
 
@@ -227,7 +222,7 @@ b8 TryAccumulateCsgReceiverClipDrawInfo(in Name shaderModule, mut CsgReceiverCli
     return true;
 }
 
-CsgCutterGpuData BuildCsgReceiverCutterGpuDataAndExpandWorkRegion(
+NwbCsgCutter BuildCsgReceiverCutterGpuDataAndExpandWorkRegion(
     in CsgShapeTypeId shapeType,
     in MatrixSingle worldToShape,
     in Span<u8> parameterBytes,
@@ -240,7 +235,7 @@ CsgCutterGpuData BuildCsgReceiverCutterGpuDataAndExpandWorkRegion(
     in u32 frameHeight,
     mut CsgFrameWorkRegion inOutReceiverWorkRegion
 ){
-    const CsgCutterGpuData cutterGpuData = BuildCsgCutterGpuData(shapeType, worldToShape, parameterBytes);
+    const NwbCsgCutter cutterGpuData = BuildCsgCutterGpuData(shapeType, worldToShape, parameterBytes);
     if(meshViewReady && workValid)
         inOutReceiverWorkRegion.expandWorldBounds(worldToClip, workMinBounds, workMaxBounds, frameWidth, frameHeight);
     else
@@ -252,7 +247,7 @@ void FinalizeCsgReceiverRangeWorkRegion(
     in CsgFrameWorkRegion receiverWorkRegion,
     in u32 frameWidth,
     in u32 frameHeight,
-    mut CsgReceiverRangeGpuData inOutRange,
+    mut NwbCsgReceiverRange inOutRange,
     mut CsgFrameWorkRegion inOutFrameWorkRegion
 ){
     const CsgWorkRect receiverRect = receiverWorkRegion.resolveRect(frameWidth, frameHeight);

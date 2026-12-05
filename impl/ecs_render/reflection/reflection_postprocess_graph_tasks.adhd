@@ -293,9 +293,9 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
     const GpuGraphResourceId spatial = spatialResult.value();
     const GpuTexture2D<f32x4> srcRadiance(snapshot.current.sampledSlot);
     const GpuRWTexture2D<f32x4> dstRadiance(snapshot.spatial.storageSlot);
-    const GpuConstant<NwbDeferredBindlessResources> deferredResources(snapshot.deferredResourcesSlot);
+    const GpuConstant<DeferredBindlessResourceSlots> deferredResources = snapshot.deferredResourcesSlot;
     const GpuTexture2D<f32x4> opaqueSpecular(snapshot.opaqueSpecularSlot);
-    const GpuConstant<NwbReflectionSpatialView> viewConst(snapshot.viewSlot);
+    const GpuConstant<NwbMeshViewBuffer> viewConst(snapshot.viewSlot);
     GpuResourceGraphRegistry spatialRegistry;
     spatialRegistry.registerHandle(srcRadiance, result.opaqueRadiance);
     spatialRegistry.registerHandle(dstRadiance, spatial);

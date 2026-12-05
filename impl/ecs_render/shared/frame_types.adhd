@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_render/shared/frame_push_constants.adhd>
+#include <impl/assets_graphics/common/math.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -17,10 +18,10 @@ const Name s_FrameGraphNameEcsRenderMaterialDrawBuffers = "ecs_render/material_d
 const Name s_FrameGraphNameEcsRenderCsgIntervalTargets = "ecs_render/csg_interval_targets";
 const Name s_FrameGraphNameEcsRenderAvboitTargets = "ecs_render/avboit_targets";
 
-u64 ComputeSceneLightingContentHash(in SceneShadingGpuData shading, in Span<SceneLightGpuData> lights){
+u64 ComputeSceneLightingContentHash(in NwbSceneShadingBuffer shading, in Span<NwbSceneLight> lights){
     const u32 lightCount = cast<u32>(lights.size());
     usize seed = HashValue(lightCount);
-    HashCombineF32x4(VectorSingle(shading.cameraPositionLightCount), seed);
+    HashCombineF32x4(VectorSingle(shading.cameraPosition), seed);
     for(usize i = 0u; i < lights.size(); ++i){
         HashCombineF32x4(VectorSingle(lights[i].position), seed);
         HashCombineF32x4(VectorSingle(lights[i].direction), seed);
@@ -60,7 +61,7 @@ MeshFrameHeapSlots MakeMeshFrameHeapSlots(in u32 instance, in u32 materialTyped,
     return slots;
 }
 
-ShaderDrivenPushConstants ResolveShaderDrivenPushConstants(
+NwbMeshDrawPushConstants ResolveShaderDrivenPushConstants(
     in u32 meshletCount,
     in u32 instanceIndex,
     in u32 materialConstantByteOffset,
@@ -70,56 +71,47 @@ ShaderDrivenPushConstants ResolveShaderDrivenPushConstants(
     in MeshFrameHeapSlots frameHeapSlots,
     in u32 dispatchFlags
 ){
-    ShaderDrivenPushConstants pushConstants;
-    pushConstants.meshletCount = meshletCount;
-    pushConstants.instanceIndex = instanceIndex;
-    pushConstants.materialConstantByteOffset = materialConstantByteOffset;
-    pushConstants.dispatchFlags = dispatchFlags;
-    pushConstants.frameHeapSlots = frameHeapSlots;
-    if(!hasViewport)
-        return pushConstants;
-
-    pushConstants.dispatchFlags |= (1u << 0u);
-    pushConstants.viewportRect = f32x4(viewportRect);
-    pushConstants.scissorRect = f32x4(scissorRect);
+    NwbMeshDrawPushConstants pushConstants;
+    u32 resolvedFlags = dispatchFlags;
+    if(hasViewport){
+        resolvedFlags |= (1u << 0u);
+        pushConstants.viewportRect = f32x4(viewportRect);
+        pushConstants.scissorRect = f32x4(scissorRect);
+    }
+    pushConstants.dispatch = u32x4(meshletCount, instanceIndex, materialConstantByteOffset, resolvedFlags);
+    pushConstants.frameHeapSlots = u32x4(frameHeapSlots.instance, frameHeapSlots.materialTyped, frameHeapSlots.view, frameHeapSlots.generatedVertex);
     return pushConstants;
 }
 
-TransparentDrawPushConstants ResolveTransparentDrawPushConstants(
-    in ShaderDrivenPushConstants meshPushConstants,
-    in RendererAvboitPushConstants avboitPushConstants,
+NwbAvboitDrawPushConstants ResolveTransparentDrawPushConstants(
+    in NwbMeshDrawPushConstants meshPushConstants,
+    in NwbAvboitPushHeader avboitPushConstants,
     in u32 csgContextHeapSlot,
     in b8 refractionCapture
 ){
-    TransparentDrawPushConstants pushConstants;
+    NwbAvboitDrawPushConstants pushConstants;
     pushConstants.mesh = meshPushConstants;
     pushConstants.avboit = avboitPushConstants;
-    pushConstants.avboit.heapSlots[1u] = csgContextHeapSlot;
-    if(refractionCapture){
-        pushConstants.avboit.params = f32x4(
-            pushConstants.avboit.params.x,
-            pushConstants.avboit.params.y,
-            pushConstants.avboit.params.z,
-            s_ShaderAvboitRefractionCapture
-        );
-    }
+    pushConstants.avboit.nwbAvboitHeapSlots.y = csgContextHeapSlot;
+    if(refractionCapture)
+        pushConstants.avboit.nwbAvboitHeapSlots.z = s_ShaderAvboitRefractionCapture;
     return pushConstants;
 }
 
 f32 SceneLightRadiantImportance(in VectorSingle colorIntensity){
-    const f32 luminance = Dot(colorIntensity, VectorSingle(0.2126f, 0.7152f, 0.0722f, 0.0f));
+    const f32 luminance = NwbLuminance(colorIntensity);
     const VectorSingle zero(0.0f);
     const f32 intensity = VectorSelect(zero, colorIntensity, VectorGreater(colorIntensity, zero)).w;
     return luminance * intensity;
 }
 
-SceneShadingGpuData MakeSceneShadingGpuData(in VectorSingle cameraPosition, in u32 lightCount){
-    SceneShadingGpuData state;
-    state.cameraPositionLightCount = f32x4(cameraPosition, cast<f32>(lightCount));
+NwbSceneShadingBuffer MakeNwbSceneShadingBuffer(in VectorSingle cameraPosition, in u32 lightCount){
+    NwbSceneShadingBuffer state;
+    state.cameraPosition = f32x4(cameraPosition, cast<f32>(lightCount));
     return state;
 }
 
-SceneLightGpuData MakeSceneLightGpuData(
+NwbSceneLight MakeSceneLightGpuData(
     in VectorSingle position,
     in VectorSingle direction,
     in VectorSingle colorIntensity,
@@ -130,7 +122,7 @@ SceneLightGpuData MakeSceneLightGpuData(
     in f32 angularRadius,
     in f32 sourceRadius
 ){
-    SceneLightGpuData dst;
+    NwbSceneLight dst;
     dst.position = f32x4(position);
     dst.direction = f32x4(direction);
     dst.colorIntensity = f32x4(colorIntensity);

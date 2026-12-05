@@ -3,6 +3,7 @@
 
 
 #include "material_typed_constants.adhd"
+#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 #include "impl/assets_graphics/common/math.adhd"
 #include "material_typed_bindings.adhd"
 
@@ -11,7 +12,7 @@
 
 
 u32 NwbMaterialLoadRawUIntAtBase(in NwbMeshMaterialContext material, in u32 storageByteOffset, in u32 byteOffset){
-    const StructuredBuffer<u32, Std430DataLayout> words = NwbMeshMaterialTypedWords(material);
+    const GpuBuffer<u32> words = NwbMeshMaterialTypedWords(material);
     const u32 wordIndex = (storageByteOffset >> s_ShaderMaterialTypedWordByteShift) + (byteOffset >> s_ShaderMaterialTypedWordByteShift);
     const u32 byteShift = (byteOffset & s_ShaderMaterialTypedByteLaneMask) * s_ShaderMaterialTypedByteBits;
     const u32 word = words[wordIndex] >> byteShift;
@@ -22,7 +23,7 @@ u32 NwbMaterialLoadRawUIntAtBase(in NwbMeshMaterialContext material, in u32 stor
 }
 
 u32 NwbMaterialLoadRawSubwordAtBase(in NwbMeshMaterialContext material, in u32 storageByteOffset, in u32 byteOffset, in u32 byteLaneMask, in u32 valueMask){
-    const StructuredBuffer<u32, Std430DataLayout> words = NwbMeshMaterialTypedWords(material);
+    const GpuBuffer<u32> words = NwbMeshMaterialTypedWords(material);
     const u32 wordIndex = (storageByteOffset >> s_ShaderMaterialTypedWordByteShift) + (byteOffset >> s_ShaderMaterialTypedWordByteShift);
     const u32 word = words[wordIndex];
     return (word >> ((byteOffset & byteLaneMask) * s_ShaderMaterialTypedByteBits)) & valueMask;

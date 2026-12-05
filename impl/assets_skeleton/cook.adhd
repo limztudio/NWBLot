@@ -198,6 +198,8 @@ Expected<Skeleton> BuildSkeletonAsset(in SkeletonCookEntry entry){
     return BuildSkeletonAssetFromCookJoints(entry.virtualPath, entry.joints);
 }
 
+registration AssetCodecSerialize(SkeletonAssetCodec, Skeleton, SerializeSkeletonAsset);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

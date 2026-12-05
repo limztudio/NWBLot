@@ -27,8 +27,6 @@ void BackendContext::initDefaultExtensions(){
 
     m_rayTracingExtensions.clear();
 
-    for(const auto name : s_EnabledInstanceExts)
-        m_enabledExtensions.instance.emplace(GraphicsString(name, m_arena));
     for(const auto& e : s_EnabledDeviceExts)
         m_enabledExtensions.device.emplace(GraphicsString(e.name, m_arena), e.feature);
 
@@ -42,6 +40,7 @@ void BackendContext::initDefaultExtensions(){
     if(m_deviceParams.enableDebugRuntime){
         for(const auto name : s_DebugRequiredInstanceExts)
             m_enabledExtensions.instance.emplace(GraphicsString(name, m_arena));
+        m_optionalExtensions.instance.emplace(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME, m_arena);
     }
 #endif
 
@@ -222,6 +221,25 @@ b8 BackendContext::createVulkanInstance(Alloc::ScratchArena& scratchArena){
 
     m_hdr10ColorSpaceExtensionEnabled = isInstanceExtensionEnabled(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
 
+#if !defined(NWB_FINAL)
+    if(m_deviceParams.enableDebugRuntime && isLayerEnabled(VulkanDetail::s_ValidationLayerName) && !isInstanceExtensionEnabled(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME)){
+        const VulkanDetail::ScratchString validationLayerName(VulkanDetail::s_ValidationLayerName, scratchArena);
+        uint32_t layerExtCount = 0;
+        if(vkEnumerateInstanceExtensionProperties(validationLayerName.c_str(), &layerExtCount, nullptr) == VK_SUCCESS && layerExtCount > 0){
+            Vector<VkExtensionProperties, Alloc::ScratchArena> layerExts(layerExtCount, scratchArena);
+            if(vkEnumerateInstanceExtensionProperties(validationLayerName.c_str(), &layerExtCount, layerExts.data()) == VK_SUCCESS){
+                for(const auto& ext : layerExts){
+                    const AStringView name(ext.extensionName, FOUNDATION_STRNLEN(ext.extensionName, VK_MAX_EXTENSION_NAME_SIZE));
+                    if(name == VK_EXT_LAYER_SETTINGS_EXTENSION_NAME){
+                        m_enabledExtensions.instance.emplace(name, m_arena);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+#endif
+
     {
         auto ss = VulkanDetail::ScratchStringStream(s_FileOpenWrite, scratchArena);
         ss << "Vulkan: Enabled layers:";
@@ -271,12 +289,16 @@ b8 BackendContext::createVulkanInstance(Alloc::ScratchArena& scratchArena){
     }
 
 #if !defined(NWB_FINAL)
+    const b8 debugPrintfValidationEnabled = m_deviceParams.enableDebugRuntime
+        && isLayerEnabled(VulkanDetail::s_ValidationLayerName)
+        && isInstanceExtensionEnabled(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME);
     if(m_deviceParams.enableDebugRuntime){
         auto ss = VulkanDetail::ScratchStringStream(s_FileOpenWrite, scratchArena);
         ss << "Vulkan GPU debug: instance setup"
            << "\n    Vulkan API: " << VulkanDetail::VulkanVersionToString(scratchArena, applicationInfo.apiVersion)
            << "\n    validation layer enabled: " << BoolToYesNoText(isLayerEnabled(VulkanDetail::s_ValidationLayerName))
            << "\n    debug utils extension enabled: " << BoolToYesNoText(isInstanceExtensionEnabled(VK_EXT_DEBUG_UTILS_EXTENSION_NAME))
+           << "\n    debug printf validation enabled: " << BoolToYesNoText(debugPrintfValidationEnabled)
            << "\n    enabled instance extensions: " << m_enabledExtensions.instance.size()
            << "\n    enabled layers: " << m_enabledExtensions.layers.size()
         ;
@@ -291,6 +313,30 @@ b8 BackendContext::createVulkanInstance(Alloc::ScratchArena& scratchArena){
     createInfo.ppEnabledLayerNames = layerVec.data();
     createInfo.enabledExtensionCount = static_cast<u32>(instanceExtVec.size());
     createInfo.ppEnabledExtensionNames = instanceExtVec.data();
+#if !defined(NWB_FINAL)
+    const VkBool32 printfEnabledValue = VK_TRUE;
+    const char* const reportFlagsValues[3] = {
+        "error",
+        "warn",
+        "info",
+    };
+    const char* const messageIdFilterValues[1] = {
+        "WARNING-Setting-Limit-Adjusted",
+    };
+    const VulkanDetail::ScratchString validationLayerSettingName(VulkanDetail::s_ValidationLayerName, scratchArena);
+    const VkLayerSettingEXT validationLayerSettings[3] = {
+        { validationLayerSettingName.c_str(), "printf_enable", VK_LAYER_SETTING_TYPE_BOOL32_EXT, 1u, &printfEnabledValue },
+        { validationLayerSettingName.c_str(), "report_flags", VK_LAYER_SETTING_TYPE_STRING_EXT, 3u, reportFlagsValues },
+        { validationLayerSettingName.c_str(), "message_id_filter", VK_LAYER_SETTING_TYPE_STRING_EXT, 1u, messageIdFilterValues },
+    };
+    VkLayerSettingsCreateInfoEXT layerSettingsCreateInfo = {};
+    if(debugPrintfValidationEnabled){
+        layerSettingsCreateInfo.sType = VK_STRUCTURE_TYPE_LAYER_SETTINGS_CREATE_INFO_EXT;
+        layerSettingsCreateInfo.settingCount = 3u;
+        layerSettingsCreateInfo.pSettings = validationLayerSettings;
+        createInfo.pNext = &layerSettingsCreateInfo;
+    }
+#endif
 
     res = vkCreateInstance(&createInfo, nullptr, &m_vulkanInstance);
     if(res != VK_SUCCESS){
@@ -318,7 +364,7 @@ void BackendContext::installDebugMessenger(){
 
     VkDebugUtilsMessengerCreateInfoEXT createInfo = {};
     createInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
-    createInfo.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT;
+    createInfo.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT;
     createInfo.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
     createInfo.pfnUserCallback = VulkanDetail::VulkanDebugCallback;
 

@@ -250,6 +250,16 @@ void TemplateInstantiationCollector::collectSubstitutedTemplateInstantiationsInE
         if(const TypeRef* sub = m_symbols.substituteTypeParams(*expr.targetType, params, args))
             collectTemplateInstantiationsInType(*sub, unit);
     }
+    const auto collectSubstitutedTypeArgs = [&](const Span<const TypeArg> targs){
+        for(const TypeArg& targ : targs){
+            if(!targ.type)
+                continue;
+            if(const TypeRef* sub = m_symbols.substituteTypeParams(*targ.type, params, args))
+                collectTemplateInstantiationsInType(*sub, unit);
+        }
+    };
+    collectSubstitutedTypeArgs(Span<const TypeArg>(expr.callTemplateArgs.data(), expr.callTemplateArgs.size()));
+    collectSubstitutedTypeArgs(Span<const TypeArg>(expr.deducedTemplateArgs.data(), expr.deducedTemplateArgs.size()));
     const Span<const TypeArg> effectiveArgs = !expr.callTemplateArgs.empty()
         ? Span<const TypeArg>(expr.callTemplateArgs)
         : Span<const TypeArg>(expr.deducedTemplateArgs);
@@ -268,6 +278,16 @@ void TemplateInstantiationCollector::collectSubstitutedTemplateInstantiationsInE
     for(const Expr* arg : expr.arguments){
         if(arg)
             collectSubstitutedTemplateInstantiationsInExpr(*arg, params, args, unit);
+    }
+    if(expr.lambdaReturnType){
+        if(const TypeRef* subRet = m_symbols.substituteTypeParams(*expr.lambdaReturnType, params, args))
+            collectTemplateInstantiationsInType(*subRet, unit);
+    }
+    for(const ParamDecl& p : expr.lambdaParams){
+        if(!p.type)
+            continue;
+        if(const TypeRef* subParam = m_symbols.substituteTypeParams(*p.type, params, args))
+            collectTemplateInstantiationsInType(*subParam, unit);
     }
     for(const Stmt* s : expr.lambdaBody){
         if(s)
@@ -393,6 +413,10 @@ void TemplateInstantiationCollector::instantiateClassTemplate(const ClassDecl& t
                 continue;
             if(const TypeRef* resolvedParam = m_symbols.substituteTypeParams(*p.type, templateDecl.templateParams, templateArgs))
                 collectTemplateInstantiationsInType(*resolvedParam, unit);
+        }
+        for(const Stmt* s : method->body){
+            if(s)
+                collectSubstitutedTemplateInstantiationsInStmt(*s, templateDecl.templateParams, templateArgs, unit);
         }
     }
 

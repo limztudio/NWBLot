@@ -9,6 +9,7 @@
 #include "clang/cpp_header_importer.h"
 #include "slang/slang_extern_resolver.h"
 #include "slang/slang_header_importer.h"
+#include "codegen/codegen_common.h"
 #include "codegen/cpp/cpp_backend.h"
 #include "codegen/slang/slang_backend.h"
 #include "parser/decl_parser.h"
@@ -62,7 +63,7 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
     for(usize i = 0u; i < incFiles.size(); ++i){
         const MString& inc = incFiles[i];
         const MStringView incView(inc.data(), inc.size());
-        if(!HasAdhdExtension(incView) && !(options.allowShaderFragmentIncludes && HasShaderFragmentExtension(incView))){
+        if(!PreprocessorSemantics::IsAllowedIncludePath(incView, false, options.allowShaderFragmentIncludes)){
             outResult.errors.push_back(ParseError{1u, 1u, MString("#include in adhd may only include '.adhd' files; bind C++ headers via typed 'extern' declarations and separate '.h'/'.cpp' files", arena)});
             return false;
         }
@@ -74,8 +75,13 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
                 outResult.unit.includedAdhdResolvedKeys.push_back(MString(arena));
         }
     }
+    outResult.unit.sourceVirtualFilePath = InternArenaString(arena, options.virtualFilePath);
+    outResult.unit.sourceFiles.clear();
+    outResult.unit.sourceFiles.emplace_back(options.virtualFilePath.data(), options.virtualFilePath.size(), arena);
+
     for(const MString& resInc : preprocessor.resolvedIncludedFiles()){
         outResult.unit.resolvedIncludedFiles.push_back(resInc);
+        outResult.unit.sourceFiles.push_back(resInc);
         const MStringView resView(resInc.data(), resInc.size());
         if(HasAdhdExtension(resView)){
             MString canonical = options.includeResolver
@@ -86,7 +92,7 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
     }
 
     const MStringView activeSource(outResult.preprocessedSource.data(), outResult.preprocessedSource.size());
-    ParserCursor cursor(activeSource, arena, scratchArena, outResult.errors);
+    ParserCursor cursor(activeSource, arena, scratchArena, outResult.errors, &preprocessor);
     DeclParser declParser(cursor, activeSource, &preprocessor);
 
     if(!declParser.parseTranslationUnit(outResult.unit))
@@ -295,14 +301,7 @@ MString Compiler::DeriveNamespaceFromPath(const MStringView virtualFilePath, Met
 }
 
 MString Compiler::DeriveOutputFilename(const MStringView virtualFilePath, const MStringView suffix, MetaArena& arena){
-    const MStringView base = ExtractAdhdFileStem(virtualFilePath);
-    MString out(arena);
-    if(base.empty())
-        out.append(ContractSemantics::s_FallbackModuleStem.data(), ContractSemantics::s_FallbackModuleStem.size());
-    else
-        out.append(base.data(), base.size());
-    out.append(suffix.data(), suffix.size());
-    return out;
+    return DeriveGeneratedOutputName(virtualFilePath, suffix, arena);
 }
 
 

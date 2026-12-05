@@ -23,16 +23,15 @@ void NwbAvboitSplatExtinction(in u32x2u lowPixel, in u32 virtualSlice, in f32 ex
         return;
 
     const u32 byteShift = NwbAvboitExtinctionByteShift(physicalSlice);
-    RWStructuredBuffer<u32, Std430DataLayout> extinctionWords = NwbAvboitExtinctionUav();
-    u32 previousWord = 0u;
-    InterlockedAdd(extinctionWords[wordIndex], packedExtinction << byteShift, previousWord);
+    GpuBuffer<u32> extinctionWords = NwbAvboitExtinctionUav();
+    const u32 previousWord = extinctionWords.atomicAdd(wordIndex, packedExtinction << byteShift);
     const u32 previousByte = (previousWord >> byteShift) & s_ShaderAvboitExtinctionByteMask;
     const b8 byteOverflow = previousByte + packedExtinction > s_ShaderAvboitExtinctionByteMask;
     const f16 previousExtinction = cast<f16>(previousByte) / cast<f16>(NwbAvboitExtinctionFixedScale());
     const b8 rawOverflow = previousExtinction + cast<f16>(extinction) > cast<f16>(NwbAvboitExtinctionSaturation());
     if(byteOverflow || rawOverflow){
-        RWStructuredBuffer<u32, Std430DataLayout> overflowDepth = NwbAvboitExtinctionOverflowDepthUav();
-        InterlockedMin(overflowDepth[NwbAvboitLowPixelIndex(lowPixel)], physicalSlice);
+        GpuBuffer<u32> overflowDepth = NwbAvboitExtinctionOverflowDepthUav();
+        overflowDepth.atomicMin(NwbAvboitLowPixelIndex(lowPixel), physicalSlice);
     }
 }
 

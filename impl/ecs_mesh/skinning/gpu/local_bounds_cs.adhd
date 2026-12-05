@@ -23,23 +23,23 @@ class SkinningLocalBoundsPipeline{
     public void compute(
         [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         in u32 meshletCount,
-        in u32 bindlessResourceSlots
+        in GpuConstant<MeshSkinningBindlessResourceSlots> bindlessResourceSlots
     ){
         [groupshared] Array<f32x3u, s_SkinnedMeshBoundsGroupSizeX> s_LocalBoundsMin;
         [groupshared] Array<f32x3u, s_SkinnedMeshBoundsGroupSizeX> s_LocalBoundsMax;
         [groupshared] Array<u32, s_SkinnedMeshBoundsGroupSizeX> s_LocalBoundsInvalid;
 
         const u32 lane = groupThreadID.x;
-        const u32x4 boundsSlots = NwbSkinnedMeshHeapBindlessResources(bindlessResourceSlots).streamSlots4;
+        MeshSkinningBindlessResourceSlots res = NwbLoadSkinnedMeshBindlessResources(bindlessResourceSlots);
         const f32 largest = AsFloat(s_FloatMaxBits);
         VectorSingle minimum = VectorSingle(largest, largest, largest, 0.0f);
         VectorSingle maximum = VectorSingle(-largest, -largest, -largest, 0.0f);
         u32 invalid = 0u;
         for(u32 index = lane; index < meshletCount; index += s_SkinnedMeshBoundsGroupSizeX){
             const u32 byteOffset = index * s_RuntimeMeshBoundsByteSize;
-            const u32 flags = NwbHeapRawBuffer(boundsSlots.x).Load(byteOffset + s_RuntimeMeshBoundsFlagsOffset);
-            const VectorSingle partialMin = VectorSingle(AsFloat(NwbHeapRawBuffer(boundsSlots.x).Load3(byteOffset + s_RuntimeMeshBoundsMinOffset)), 0.0f);
-            const VectorSingle partialMax = VectorSingle(AsFloat(NwbHeapRawBuffer(boundsSlots.x).Load3(byteOffset + s_RuntimeMeshBoundsMaxOffset)), 0.0f);
+            const u32 flags = res.meshletLocalBounds.loadU32(byteOffset + s_RuntimeMeshBoundsFlagsOffset);
+            const VectorSingle partialMin = VectorSingle(AsFloat(res.meshletLocalBounds.loadU32x3(byteOffset + s_RuntimeMeshBoundsMinOffset)), 0.0f);
+            const VectorSingle partialMax = VectorSingle(AsFloat(res.meshletLocalBounds.loadU32x3(byteOffset + s_RuntimeMeshBoundsMaxOffset)), 0.0f);
             const b8 valid = (flags & s_RuntimeMeshBoundsFlagValid) != 0u && IsFinite(partialMin) && IsFinite(partialMax) && All(partialMin <= partialMax);
             if(!valid)
                 invalid = invalid | 1u;
@@ -76,7 +76,6 @@ class SkinningLocalBoundsPipeline{
         lower = VectorSingle((lower - margin).xyz, 0.0f);
         upper = VectorSingle((upper + margin).xyz, 0.0f);
         const b8 valid = meshletCount != 0u && s_LocalBoundsInvalid[0u] == 0u && IsFinite(lower) && IsFinite(upper) && All(lower <= upper);
-        RWByteAddressBuffer output = NwbSkinnedMeshHeapWritableRawBuffer(boundsSlots.y);
         f32x3u outMin = f32x3u(0.0f);
         f32x3u outMax = f32x3u(0.0f);
         u32 outFlags = 0u;
@@ -85,10 +84,10 @@ class SkinningLocalBoundsPipeline{
             outMax = upper.xyz;
             outFlags = s_RuntimeMeshBoundsFlagValid;
         }
-        output.Store3(s_RuntimeMeshBoundsMinOffset, AsUInt(outMin));
-        output.Store(s_RuntimeMeshBoundsFlagsOffset, outFlags);
-        output.Store3(s_RuntimeMeshBoundsMaxOffset, AsUInt(outMax));
-        output.Store(s_RuntimeMeshBoundsReservedOffset, 0u);
+        res.localBounds.storeU32x3(s_RuntimeMeshBoundsMinOffset, AsUInt(outMin));
+        res.localBounds.storeU32(s_RuntimeMeshBoundsFlagsOffset, outFlags);
+        res.localBounds.storeU32x3(s_RuntimeMeshBoundsMaxOffset, AsUInt(outMax));
+        res.localBounds.storeU32(s_RuntimeMeshBoundsReservedOffset, 0u);
     }
 }
 

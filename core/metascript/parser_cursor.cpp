@@ -3,6 +3,7 @@
 
 
 #include "parser_cursor.h"
+#include "preprocessor.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -105,13 +106,32 @@ struct TokenDescription{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ParserCursor::ParserCursor(const MStringView source, MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors)
+ParserCursor::ParserCursor(const MStringView source, MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, const Preprocessor* const preprocessor)
     : m_lexer(source)
     , m_arena(arena)
     , m_scratchArena(scratchArena)
     , m_errors(errors)
+    , m_preprocessor(preprocessor)
 {
     advance();
+}
+
+void ParserCursor::resolveTokenFileIndex(Token& token)const noexcept{
+    if(!m_preprocessor || token.text.empty())
+        return;
+    const MStringView source = m_lexer.source();
+    const MChar* const base = source.data();
+    const MChar* const tokPtr = token.text.data();
+    if(!base || tokPtr < base || tokPtr >= base + source.size())
+        return;
+    token.fileIndex = m_preprocessor->includedFileIndexAtOffset(static_cast<usize>(tokPtr - base));
+}
+
+Token ParserCursor::peekNextToken()const noexcept{
+    Lexer copy = m_lexer;
+    Token tok = copy.next();
+    resolveTokenFileIndex(tok);
+    return tok;
 }
 
 void ParserCursor::restore(const Checkpoint& checkpoint)noexcept{
@@ -137,6 +157,7 @@ b8 ParserCursor::matchIdentifier(const MStringView text){
 
 void ParserCursor::advance(){
     m_current = m_lexer.next();
+    resolveTokenFileIndex(m_current);
 
     if(m_current.type == TokenType::Error)
         error(m_current.text);
@@ -149,29 +170,6 @@ b8 ParserCursor::expect(TokenType::Enum type, MStringView expected){
     }
     errorExpected(expected);
     return false;
-}
-
-b8 ParserCursor::skipBalancedBraces(usize& outStartOffset, usize& outEndOffset, b8& outHasAngleBracket){
-    if(m_current.type != TokenType::LeftBrace){
-        errorExpected("expected '{' to begin statement block");
-        return false;
-    }
-
-    const MStringView source = m_lexer.source();
-    outStartOffset = (!source.empty() && m_current.text.data() >= source.data() && m_current.text.data() < source.data() + source.size())
-        ? static_cast<usize>(m_current.text.data() - source.data())
-        : 0u;
-    outEndOffset = outStartOffset;
-
-    if(!m_lexer.skipBalancedBraceBlock(outEndOffset, outHasAngleBracket)){
-        advance();
-        if(!failed())
-            errorExpected("expected '}' to close statement block");
-        return false;
-    }
-
-    advance();
-    return true;
 }
 
 void ParserCursor::error(const u32 line, const u32 column, const MStringView message){

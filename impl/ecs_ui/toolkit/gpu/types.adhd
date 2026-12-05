@@ -253,11 +253,6 @@ b8 IsGpuQueueTimelineComplete(
     return timelineValid && queueMatches && completedValue >= requiredValue;
 }
 
-void FreeGpuDescriptor(mut GraphicsRuntime graphics, in GpuDescriptorHandle descriptor){
-    if(descriptor.valid())
-        graphics.getDevice().getDescriptorHeap().free(descriptor);
-}
-
 b8 GpuTokenComplete(mut Device device, in QueueSubmissionToken token){
     if(!token.valid())
         return true;

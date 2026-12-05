@@ -35,7 +35,7 @@ b8 NwbCausticSwInstanceWalk<T : INwbCausticBoundaryVisitor>(
     mut T visitor,
     mut NwbOpticalTraceResult result
 ){
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbCausticMaterialContextSlots();
+    const RayTraceMaterialContextSlots slots = NwbCausticMaterialContextSlots();
     const NwbSwBvhInstance instance = NwbHeapSwBvhInstances(slots.sceneSlots.y)[instanceIndex];
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(slots.sceneSlots.z)[instanceIndex];
 #if NWB_RT_CSG_ENABLED
@@ -50,7 +50,7 @@ b8 NwbCausticSwInstanceWalk<T : INwbCausticBoundaryVisitor>(
     const VectorSingle invDir = NwbBvhSafeInvDir(direction);
     const VectorSingle negOriginInvDir = -origin * invDir;
 
-    const StructuredBuffer<NwbBvhNode> nodes = NwbHeapBvhNodes(material.nodeSlot);
+    const GpuBuffer<NwbBvhNode> nodes = NwbHeapBvhNodes(material.nodeSlot);
     NwbBvhNode rootNode = nodes[0u];
     f32 unusedRootEntry = 0.0f;
     if(!NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, maximum, VectorSingle(rootNode.aabbMin, 0.0f), VectorSingle(rootNode.aabbMax, 0.0f), unusedRootEntry))
@@ -132,8 +132,8 @@ b8 NwbCausticSwWalkRefractiveInstances<T : INwbCausticBoundaryVisitor>(
     const VectorSingle invDir = NwbBvhSafeInvDir(direction3);
     const VectorSingle negOriginInvDir = -origin3 * invDir;
 
-    const StructuredBuffer<NwbBvhNode> sceneNodes = NwbHeapBvhNodesUniform(NwbCausticMaterialContextSlots().sceneSlots.x);
-    NwbBvhNode node = sceneNodes[0u];
+    const GpuBuffer<NwbBvhNode> sceneNodes = NwbHeapBvhNodes(NwbCausticMaterialContextSlots().sceneSlots.x);
+    NwbBvhNode node = sceneNodes.loadUniform(0u);
     f32 unusedRootEntry = 0.0f;
     if(!NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, minimum, maximum, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), unusedRootEntry))
         return true;
@@ -149,12 +149,12 @@ b8 NwbCausticSwWalkRefractiveInstances<T : INwbCausticBoundaryVisitor>(
             if(stackPointer == 0u)
                 break;
             --stackPointer;
-            node = sceneNodes[stack[stackPointer]];
+            node = sceneNodes.loadUniform(stack[stackPointer]);
         }
         else{
-            const NwbBvhNode leftNode = sceneNodes[node.leftChild];
+            const NwbBvhNode leftNode = sceneNodes.loadUniform(node.leftChild);
             const u32 right = NwbBvhNodeRightChildIndex(node);
-            const NwbBvhNode rightNode = sceneNodes[right];
+            const NwbBvhNode rightNode = sceneNodes.loadUniform(right);
             NwbBvhNode descendNode;
             u32 farChild = 0u;
             f32 unusedFarEntryT = 0.0f;
@@ -174,14 +174,14 @@ b8 NwbCausticSwWalkRefractiveInstances<T : INwbCausticBoundaryVisitor>(
             if(stackPointer == 0u)
                 break;
             --stackPointer;
-            node = sceneNodes[stack[stackPointer]];
+            node = sceneNodes.loadUniform(stack[stackPointer]);
         }
     }
     return true;
 }
 
 void NwbCausticSwInstanceClosest(in u32 instanceIndex, in VectorSingle worldOrigin, in VectorSingle worldDirection, in f32 tMin, mut NwbCausticHit closest){
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbCausticMaterialContextSlots();
+    const RayTraceMaterialContextSlots slots = NwbCausticMaterialContextSlots();
     const NwbSwBvhInstance instance = NwbHeapSwBvhInstances(slots.sceneSlots.y)[instanceIndex];
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(slots.sceneSlots.z)[instanceIndex];
 #if NWB_RT_CSG_ENABLED
@@ -194,7 +194,7 @@ void NwbCausticSwInstanceClosest(in u32 instanceIndex, in VectorSingle worldOrig
     const VectorSingle invDir = NwbBvhSafeInvDir(direction);
     const VectorSingle negOriginInvDir = -origin * invDir;
 
-    const StructuredBuffer<NwbBvhNode> nodes = NwbHeapBvhNodes(material.nodeSlot);
+    const GpuBuffer<NwbBvhNode> nodes = NwbHeapBvhNodes(material.nodeSlot);
     NwbBvhNode node = nodes[0u];
     f32 unusedRootEntry = 0.0f;
     if(!NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, closest.t, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), unusedRootEntry))
@@ -268,9 +268,9 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
         const VectorSingle invDir = NwbBvhSafeInvDir(direction3);
         const VectorSingle negOriginInvDir = -origin3 * invDir;
 
-        const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> slots = NwbCausticMaterialContextSlots();
-        const StructuredBuffer<NwbBvhNode> sceneNodes = NwbHeapBvhNodesUniform(slots.sceneSlots.x);
-        NwbBvhNode node = sceneNodes[0u];
+        const RayTraceMaterialContextSlots slots = NwbCausticMaterialContextSlots();
+        const GpuBuffer<NwbBvhNode> sceneNodes = NwbHeapBvhNodes(slots.sceneSlots.x);
+        NwbBvhNode node = sceneNodes.loadUniform(0u);
         f32 unusedRootEntry = 0.0f;
         const b8 rootHit = NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, closest.t, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), unusedRootEntry);
         Array<u32, s_ShaderCausticSwSceneStackSize> stack;
@@ -283,9 +283,9 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
                 NwbCausticSwInstanceClosest(NwbBvhLeafPrimitive(node), origin3, direction3, tMin, closest);
             }
             else{
-                const NwbBvhNode leftNode = sceneNodes[node.leftChild];
+                const NwbBvhNode leftNode = sceneNodes.loadUniform(node.leftChild);
                 const u32 right = NwbBvhNodeRightChildIndex(node);
-                const NwbBvhNode rightNode = sceneNodes[right];
+                const NwbBvhNode rightNode = sceneNodes.loadUniform(right);
                 NwbBvhNode descendNode;
                 u32 farChild = 0u;
                 f32 farEntryT = 0.0f;
@@ -306,7 +306,7 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
             b8 popped = false;
             while(stackPointer > 0u){
                 --stackPointer;
-                node = sceneNodes[stack[stackPointer]];
+                node = sceneNodes.loadUniform(stack[stackPointer]);
                 f32 popEntryT = 0.0f;
                 if(NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, closest.t, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), popEntryT)){
                     popped = true;

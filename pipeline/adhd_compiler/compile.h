@@ -38,6 +38,7 @@ struct AdhdCompileOptions{
     Core::Metascript::MStringView emitCppExternsPath;
     Core::Metascript::MStringView emitSlangExternsPath;
     Core::Metascript::MStringView emitShaderListPath;
+    b8 noEmitSlang = false;
 
 
 public:

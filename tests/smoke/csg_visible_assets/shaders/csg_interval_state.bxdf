@@ -12,29 +12,25 @@
 
 VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
 #ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
-    const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> resources = NwbHeapDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
-    const u32 peelIdSlot = resources.csgPeelSlots.z;
-    u32 width = 0u;
-    u32 height = 0u;
-    u32 layers = 0u;
-    NwbHeapStorageImage2DArrayUint(peelIdSlot).GetDimensions(width, height, layers);
-    if(pixel.x < 0 || pixel.y < 0 || cast<u32>(pixel.x) >= width || cast<u32>(pixel.y) >= height)
+    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    const u32x3u dims = resources.csgIntervalId.getDimensions();
+    if(pixel.x < 0 || pixel.y < 0 || cast<u32>(pixel.x) >= dims.x || cast<u32>(pixel.y) >= dims.y)
         return VectorHalf(0.0h);
 
-    const u32 spanCountSlot = resources.csgSpanSlots.z;
-    const u32 spanCount = NwbHeapStorageImage2DArrayUint2(spanCountSlot).Load(i32x3u(pixel.x, pixel.y, 0)).x;
+    const u32 px = cast<u32>(pixel.x);
+    const u32 py = cast<u32>(pixel.y);
+    const u32 spanCount = resources.csgReceiverSpanCount.load(u32x3u(px, py, 0u)).x;
     b8 hasPeel = false;
     b8 hasPeelCap = false;
     [unroll] for(u32 layer = 0u; layer < s_ShaderCsgPeelLayerCount; ++layer){
-        if(layer >= layers)
+        if(layer >= dims.z)
             break;
-        const i32x3u texel = i32x3u(pixel.x, pixel.y, cast<i32>(layer));
-        const u32 peelId = NwbHeapStorageImage2DArrayUint(peelIdSlot).Load(texel);
+        const u32x3u texel = u32x3u(px, py, layer);
+        const u32 peelId = resources.csgIntervalId.load(texel);
         if(peelId == 0u)
             continue;
         hasPeel = true;
-        const u32 backCapSlot = resources.csgPeelSlots.x;
-        const f16 capCoverage = cast<f16>(NwbHeapStorageImage2DArrayFloat4(backCapSlot).Load(texel).w);
+        const f16 capCoverage = cast<f16>(resources.csgCapBackNormal.load(texel).w);
         hasPeelCap = hasPeelCap || capCoverage > 0.0h;
     }
 

@@ -101,9 +101,11 @@ b8 SimdStorageEmitter::tryEmit(MString& out, const MStringView storageTypeName, 
     else if(const BuiltinUnalignedVectorInfo* unalignedInfo = FindBuiltinUnalignedVectorType(storageTypeName); unalignedInfo && !unalignedInfo->isHalfFloat){
         lanes = unalignedInfo->lanes;
         const BuiltinScalarTypeInfo* laneInfo = BuiltinTypeSemantics::FindBuiltinScalarType(unalignedInfo->laneScalarType);
-        isDouble = laneInfo && laneInfo->byteSize == 8u;
-        isIntLane = laneInfo && laneInfo->isInteger;
-        storeFn = CodegenSymbols::SimdStoreFunc(isDouble, isIntLane);
+        if(laneInfo && (laneInfo->byteSize == 4u || laneInfo->byteSize == 8u)){
+            isDouble = laneInfo->byteSize == 8u;
+            isIntLane = laneInfo->isInteger;
+            storeFn = CodegenSymbols::SimdStoreFunc(isDouble, isIntLane);
+        }
     }
     if(storeFn.empty())
         return false;

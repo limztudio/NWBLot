@@ -198,26 +198,6 @@ b8 StartsWithCaseInsensitivePrefix(const MStringView fullPath, const MStringView
 #endif
 }
 
-Expr* AllocateSignedIntegerLiteral(MetaArena& arena, const long long val){
-    const u64 absVal = (val < 0)
-        ? (0ull - static_cast<u64>(val))
-        : static_cast<u64>(val);
-    Array<char, s_UsizeDecimalDigitCount> valBuf = {};
-    const AStringView digits = FormatDecimal(static_cast<usize>(absVal), valBuf);
-
-    Expr* lit = AllocateAstNode<Expr>(arena);
-    lit->kind = ExprKind::IntegerLiteral;
-    lit->text = InternArenaString(arena, digits);
-    if(val >= 0)
-        return lit;
-
-    Expr* neg = AllocateAstNode<Expr>(arena);
-    neg->kind = ExprKind::Unary;
-    neg->op = TokenType::Minus;
-    neg->rhs = lit;
-    return neg;
-}
-
 MString ConsumeClangString(MetaArena& arena, CXString cxStr){
     MString result{arena};
     if(const char* cstr = ::clang_getCString(cxStr))

@@ -53,9 +53,6 @@ extern StringView SimdRegisterCppType(in StringView a0);
 [cpp_header("<core/metascript/adhd/codegen/cpp/simd_codegen_utils.h>"), cpp_name("::NWB::Core::Metascript::Adhd::SimdLoadFunctionCpp")]
 extern StringView SimdLoadFunctionCpp(in StringView a0);
 
-[cpp_header("<core/metascript/adhd/codegen/cpp/simd_codegen_utils.h>"), cpp_name("::NWB::Core::Metascript::Adhd::SimdStoreFunctionCpp")]
-extern StringView SimdStoreFunctionCpp(in StringView a0);
-
 [cpp_header("<core/metascript/adhd/codegen/cpp/simd_codegen_utils.h>"), cpp_name("::NWB::Core::Metascript::Adhd::MapBuiltinMathFunction")]
 extern StringView MapBuiltinMathFunction(in StringView a0);
 

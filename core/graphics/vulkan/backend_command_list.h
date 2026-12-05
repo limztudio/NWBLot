@@ -17,6 +17,7 @@
 #include "native_queue_state.h"
 #include "submitted_command_buffer_owner_lookup.h"
 
+#include <global/gpu_span.h>
 #include <global/span.h>
 
 
@@ -139,6 +140,22 @@ private:
     struct GraphicsBufferStateTable{
         Array<GraphicsBufferStateEntry, s_MaxVertexAttributes + s_GraphicsExtraBufferStateCount> entries;
         u32 count = 0u;
+    };
+
+    class BarrierBatchScope final : NoCopy{
+    public:
+        explicit BarrierBatchScope(CommandList& commandList)noexcept
+            : m_commandList(&commandList)
+        {
+            m_commandList->beginBarrierBatch();
+        }
+        ~BarrierBatchScope()noexcept{
+            if(m_commandList)
+                m_commandList->endBarrierBatch();
+        }
+
+    private:
+        CommandList* m_commandList = nullptr;
     };
 
 
@@ -501,6 +518,11 @@ public:
     void beginTrackingBufferState(Buffer& buffer, ResourceStates::Mask stateBits, BufferRange range = s_EntireBuffer){
         beginTrackingBufferState(&buffer, stateBits, range);
     }
+    void transitionBindlessResources(const GpuDescriptorHeap& heap, Span<const GpuResourceBinding> bindings);
+    template<usize N>
+    void transitionBindlessResources(const GpuDescriptorHeap& heap, const GpuResourceBindings<N>& bindings){
+        transitionBindlessResources(heap, Span<const GpuResourceBinding>(bindings.data(), bindings.size()));
+    }
     void seedBufferState(Buffer* buffer, ResourceStates::Mask stateBits, BufferRange range = s_EntireBuffer);
     void seedBufferState(Buffer& buffer, ResourceStates::Mask stateBits, BufferRange range = s_EntireBuffer){
         seedBufferState(&buffer, stateBits, range);
@@ -600,6 +622,11 @@ private:
     void updateActivePushConstantPipeline(u8 pipelineKind, VkPipelineLayout layout, u32 pushConstantBytes, GpuQueueCapability::Mask capability)noexcept;
     void setBufferStateValidated(Buffer& buffer, ResourceStates::Mask stateBits, b8 forceMemoryDependency, const BufferRange& resolvedRange);
     void queueWriteBufferCopyAndBarrier(Buffer& buffer, VkBuffer srcVkBuf, u64 stagingOffset, u64 destOffsetBytes, u64 dataSize, ResourceStates::Mask permanentState);
+    void setCopyDestBufferState(Buffer& buffer, const BufferRange& resolvedRange, ResourceStates::Mask stateBits = ResourceStates::CopyDest);
+    void setCopyDestTextureState(Texture& texture, const TextureSubresourceSet& resolvedSubresources);
+    void ensureReadOnlyBufferState(Buffer& buffer, ResourceStates::Mask requiredReadBit, const BufferRange& range = s_EntireBuffer);
+    void beginBarrierBatch()noexcept;
+    void endBarrierBatch()noexcept;
     void flushPendingBufferCopies()noexcept;
     void resetPendingBufferCopies()noexcept{
         m_pendingBufferCopyCount = 0u;
@@ -845,6 +872,7 @@ private:
     u8 m_activePipelineKind = s_PipelineKindNone;
     GpuQueueCapability::Mask m_activePipelineRequiredCapability = GpuQueueCapability::None;
     u32 m_activePipelinePushConstantBytes = 0u;
+    u32 m_barrierBatchDepth = 0u;
     VkPipelineLayout m_activePipelineLayout = VK_NULL_HANDLE;
     Array<CachedDescriptorBufferOffsets, 3u> m_boundDescriptorBufferOffsets{};
     u32 m_resolvedVertexBindingCount = 0u;

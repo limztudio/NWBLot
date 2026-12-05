@@ -26,19 +26,19 @@ class NwbHardwareTransparentCrossing{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> NwbHwShadowMaterialContextSlots(in HardwareTransparentShadowPushConstants push){
+RayTraceMaterialContextSlots NwbHwShadowMaterialContextSlots(in HardwareTransparentShadowPushConstants push){
     return NwbHeapMaterialContextSlots(push.materialContextSlotsHeapSlot);
 }
 
-RWStructuredBuffer<u32, Std430DataLayout> NwbHwShadowCrossingsBuffer(in HardwareTransparentShadowPushConstants push){
+GpuBuffer<u32> NwbHwShadowCrossingsBuffer(in HardwareTransparentShadowPushConstants push){
     return NwbHeapShadowWritableUintBuffer(push.crossingsHeapSlot);
 }
 
-RWStructuredBuffer<u32, Std430DataLayout> NwbHwShadowOverflowListBuffer(in HardwareTransparentShadowPushConstants push){
+GpuBuffer<u32> NwbHwShadowOverflowListBuffer(in HardwareTransparentShadowPushConstants push){
     return NwbHeapShadowWritableUintBuffer(push.overflowListHeapSlot);
 }
 
-RWStructuredBuffer<u32, Std430DataLayout> NwbHwShadowOverflowArgsBuffer(in HardwareTransparentShadowPushConstants push){
+GpuBuffer<u32> NwbHwShadowOverflowArgsBuffer(in HardwareTransparentShadowPushConstants push){
     return NwbHeapShadowWritableUintBuffer(push.overflowArgsHeapSlot);
 }
 
@@ -47,7 +47,7 @@ u32 NwbHwShadowCrossingAddress(in u32 pixel, in u32 rayCount, in u32 slot, in u3
 }
 
 void NwbHwShadowStoreCrossing(in HardwareTransparentShadowPushConstants push, in u32 pixel, in u32 rayCount, in u32 slot, in NwbHardwareTransparentCrossing crossing){
-    RWStructuredBuffer<u32, Std430DataLayout> crossings = NwbHwShadowCrossingsBuffer(push);
+    GpuBuffer<u32> crossings = NwbHwShadowCrossingsBuffer(push);
     const u32 base = NwbHwShadowCrossingAddress(pixel, rayCount, slot, 0u);
     crossings[base] = AsUInt(crossing.distance);
     crossings[base + rayCount] = crossing.instance;
@@ -57,7 +57,7 @@ void NwbHwShadowStoreCrossing(in HardwareTransparentShadowPushConstants push, in
 }
 
 NwbHardwareTransparentCrossing NwbHwShadowLoadCrossing(in HardwareTransparentShadowPushConstants push, in u32 pixel, in u32 rayCount, in u32 slot){
-    RWStructuredBuffer<u32, Std430DataLayout> crossings = NwbHwShadowCrossingsBuffer(push);
+    const GpuBuffer<u32> crossings = NwbHwShadowCrossingsBuffer(push);
     const u32 base = NwbHwShadowCrossingAddress(pixel, rayCount, slot, 0u);
     NwbHardwareTransparentCrossing crossing;
     crossing.distance = AsFloat(crossings[base]);
@@ -76,15 +76,12 @@ b8 NwbHwShadowCrossingBefore(in NwbHardwareTransparentCrossing lhs, in NwbHardwa
 }
 
 void NwbHwShadowAppendOverflow(in HardwareTransparentShadowPushConstants push, in u32 pixel){
-    RWStructuredBuffer<u32, Std430DataLayout> overflowArgs = NwbHwShadowOverflowArgsBuffer(push);
-    RWStructuredBuffer<u32, Std430DataLayout> overflowList = NwbHwShadowOverflowListBuffer(push);
-    u32 index = 0u;
-    InterlockedAdd(overflowArgs[s_ShaderHwTransparentOverflowArgsCount], 1u, index);
+    GpuBuffer<u32> overflowArgs = NwbHwShadowOverflowArgsBuffer(push);
+    GpuBuffer<u32> overflowList = NwbHwShadowOverflowListBuffer(push);
+    const u32 index = overflowArgs.atomicAdd(s_ShaderHwTransparentOverflowArgsCount, 1u);
     overflowList[index] = pixel;
-    if((index % s_ShaderHwTransparentOverflowGroupSize) == 0u){
-        u32 previousGroups = 0u;
-        InterlockedAdd(overflowArgs[s_ShaderHwTransparentOverflowArgsGroupsX], 1u, previousGroups);
-    }
+    if((index % s_ShaderHwTransparentOverflowGroupSize) == 0u)
+        overflowArgs.atomicAdd(s_ShaderHwTransparentOverflowArgsGroupsX, 1u);
 }
 
 

@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_graphics/common/math.adhd>
 #include <impl/assets_mesh/asset.adhd>
 #include <impl/assets_mesh/skin_asset.adhd>
 #include <impl/assets_mesh/meshlet_triangle_indices.adhd>
@@ -8974,16 +8975,8 @@ b8 TryExtractCpuSkinnedMeshVertices(
                 totalW += wi;
             }
             if(hasRef && Abs(VectorSingle(totalW)).x > 1.0e-5f){
-                const f32 lenSq = Vector4Dot(blendedReal, blendedReal).x;
-                if(IsFinite(VectorSingle(lenSq)) && lenSq > 1.0e-8f){
-                    const f32 invLen = Rsqrt(VectorSingle(lenSq)).x;
-                    blendedReal = blendedReal * invLen;
-                    blendedDual = blendedDual * invLen;
-                    blendedDual = blendedDual - blendedReal * Vector4Dot(blendedReal, blendedDual).x;
-                    const VectorSingle conjReal = QuaternionConjugate(blendedReal);
-                    const VectorSingle trans = VectorSetW(QuaternionMultiply(blendedDual, conjReal) * 2.0f, 0.0f);
-                    const VectorSingle rotPos = Vector3Rotate(VectorSingle(rp.x, rp.y, rp.z, 0.0f), blendedReal);
-                    outVertices[vi] = f32x4(VectorSetW(rotPos + trans, 0.0f));
+                if(NwbNormalizeDualQuaternion(blendedReal, blendedDual, 1.0e-8f)){
+                    outVertices[vi] = f32x4(NwbTransformDualQuaternionPosition(blendedReal, blendedDual, VectorSingle(rp.x, rp.y, rp.z, 0.0f)));
                     continue;
                 }
             }
@@ -9363,12 +9356,8 @@ b8 RebuildSingleEntityCsgCollider(
     }
 
     b8 hasReceiver = false;
-    CsgReceiverComponent receiver;
-    if(world.hasComponent<CsgReceiverComponent>(entity)){
-        receiver = world.getComponent<CsgReceiverComponent>(entity);
-        hasReceiver = true;
-    }
-    else if(world.hasComponent<StaticCsgMeshComponent>(entity)){
+    CsgReceiverSettings receiver;
+    if(world.hasComponent<StaticCsgMeshComponent>(entity)){
         receiver = world.getComponent<StaticCsgMeshComponent>(entity).asReceiver();
         hasReceiver = true;
     }

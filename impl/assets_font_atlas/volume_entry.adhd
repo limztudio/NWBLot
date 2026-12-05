@@ -28,6 +28,10 @@ b8 RegisterFontAtlasCookDependency(mut CookDependencyRegistry registry){
     return registry.registerType(FontAtlas::AssetTypeName(), ExtractFontAtlasDependencies);
 }
 
+registration AssetPairedSidecar(s_PreparedFontExtension);
+registration CookEntry(FontAtlasCookEntry, FontAtlas, FontAtlasAssetCodec, s_FontAtlasMetaDiagnosticPrefix, true, "font atlas", false, ParseFontAtlasCookMetadataValue, CookFontAtlasVolumeEntry);
+registration CookDependency(RegisterFontAtlasCookDependency);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

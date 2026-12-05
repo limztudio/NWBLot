@@ -13,7 +13,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_HistoryCopyRegionCount = s_SceneShadowSlotCount + s_IrradianceHistoryCopyRegionCount;
+const usize s_HistoryCopyRegionCount = s_ShaderSceneShadowSlotCount + s_IrradianceHistoryCopyRegionCount;
 
 class DeferredFrameTailInputs{
     public mut GpuTimingFrameTransaction frameTimingTransaction;
@@ -48,17 +48,17 @@ class DeferredFrameTailBuilder : NoCopy{
 
         if(inputs.capturesLaggedLightingHistory){
             Array<GpuCopyTextureTaskRegion, s_HistoryCopyRegionCount> historyCopyRegions;
-            for(u32 shadowSlot = 0u; shadowSlot < s_SceneShadowSlotCount; ++shadowSlot){
+            for(u32 shadowSlot = 0u; shadowSlot < s_ShaderSceneShadowSlotCount; ++shadowSlot){
                 mut GpuCopyTextureTaskRegion region = historyCopyRegions[shadowSlot];
                 region.source = inputs.historyCopyShadowVisibility;
                 region.destination = inputs.historyCopyDestinationShadowVisibility;
                 region.sourceSlice.setArraySlice(shadowSlot);
                 region.destinationSlice.setArraySlice(shadowSlot);
             }
-            historyCopyRegions[s_SceneShadowSlotCount].source = inputs.historyCopyCausticIrradiance;
-            historyCopyRegions[s_SceneShadowSlotCount].destination = inputs.historyCopyDestinationCausticIrradiance;
-            historyCopyRegions[s_SceneShadowSlotCount + 1u].source = inputs.historyCopySurfelIrradiance;
-            historyCopyRegions[s_SceneShadowSlotCount + 1u].destination = inputs.historyCopyDestinationSurfelIrradiance;
+            historyCopyRegions[s_ShaderSceneShadowSlotCount].source = inputs.historyCopyCausticIrradiance;
+            historyCopyRegions[s_ShaderSceneShadowSlotCount].destination = inputs.historyCopyDestinationCausticIrradiance;
+            historyCopyRegions[s_ShaderSceneShadowSlotCount + 1u].source = inputs.historyCopySurfelIrradiance;
+            historyCopyRegions[s_ShaderSceneShadowSlotCount + 1u].destination = inputs.historyCopyDestinationSurfelIrradiance;
             GpuTaskSchedulingHint historyCopyScheduling;
             historyCopyScheduling.cost = GpuTaskCostHint::Medium;
             historyCopyScheduling.forceSubmissionBoundary = true;
@@ -68,10 +68,11 @@ class DeferredFrameTailBuilder : NoCopy{
             const auto historyCopyTaskResult = this.m_graph.addCopyTextureRegions(historyCopyDesc, Span<GpuCopyTextureTaskRegion>(historyCopyRegions), inputs.historyCopySubmissionToken);
             if(!historyCopyTaskResult.has_value()){
                 result.historyCopyTask = GpuTaskId();
-                warning("RendererSystem: could not declare deferred lagged-lighting history-copy task");
-                return MakeUnexpected(Failure());
+                warning("RendererSystem: optional lagged lighting-history copy declaration failed; continuing without the history copy");
             }
-            result.historyCopyTask = historyCopyTaskResult.value();
+            else{
+                result.historyCopyTask = historyCopyTaskResult.value();
+            }
         }
 
         const auto recoveryDomainResult = this.m_graph.importHazardDomain(HazardDomainDesc(Name(s_RenderNameRenderFrameRecoveryTiming), "Frame Recovery Timing"));

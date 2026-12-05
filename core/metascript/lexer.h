@@ -98,6 +98,7 @@ struct Token{
     TokenType::Enum type = TokenType::EndOfFile;
     u32 line = 1;
     u32 column = 1;
+    u32 fileIndex = 0;
 };
 
 
@@ -113,7 +114,6 @@ public:
 
 public:
     [[nodiscard]] Token next()noexcept;
-    [[nodiscard]] b8 skipBalancedBraceBlock(usize& outBodyEndOffset, b8& outHasAngleBracket)noexcept;
     [[nodiscard]] MStringView source()const noexcept{ return m_source; }
 
 

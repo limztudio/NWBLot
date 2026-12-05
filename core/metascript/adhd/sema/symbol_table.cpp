@@ -23,33 +23,8 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace __hidden_adhd_symbol_table{
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-template<typename ObjPred, typename GenericPred>
-[[nodiscard]] b8 MatchObjectOrGenericFlag(const MStringView name, ObjPred&& objPred, GenericPred&& genericPred)noexcept{
-    if(const BuiltinObjectTypeInfo* objInfo = FindBuiltinObjectType(name))
-        return objPred(*objInfo);
-    if(const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(name))
-        return genericPred(*genericInfo);
-    return false;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 b8 SymbolTable::IsArenaBackedContainer(const MStringView typeName)noexcept{
-    return __hidden_adhd_symbol_table::MatchObjectOrGenericFlag(
+    return MatchObjectOrGenericType(
         typeName,
         [](const BuiltinObjectTypeInfo& obj)noexcept{ return obj.isArenaBacked; },
         [](const BuiltinGenericTypeInfo& info)noexcept{ return info.isArenaBacked; }
@@ -738,7 +713,7 @@ b8 SymbolTable::isSelfDefaultedType(const MStringView typeName, const ClassDecl*
     if(!hasTypeSymbol(baseName)){
         if(FindBuiltinEnum(baseName) != nullptr)
             return true;
-        return __hidden_adhd_symbol_table::MatchObjectOrGenericFlag(
+        return MatchObjectOrGenericType(
             baseName,
             [](const BuiltinObjectTypeInfo& obj)noexcept{ return obj.isSelfDefaulted; },
             [](const BuiltinGenericTypeInfo& info)noexcept{ return info.isSelfDefaulted; }
@@ -756,7 +731,7 @@ b8 SymbolTable::isSmallValueType(MStringView typeName)const noexcept{
     if(!hasTypeSymbol(typeName)){
         if(FindBuiltinEnum(typeName) != nullptr)
             return true;
-        return __hidden_adhd_symbol_table::MatchObjectOrGenericFlag(
+        return MatchObjectOrGenericType(
             typeName,
             [](const BuiltinObjectTypeInfo& obj)noexcept{ return obj.isSmallValue; },
             [](const BuiltinGenericTypeInfo& info)noexcept{ return info.isSmallValue; }

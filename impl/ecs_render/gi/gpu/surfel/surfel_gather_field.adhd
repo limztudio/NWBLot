@@ -18,9 +18,9 @@ b8 NwbSurfelGatherFieldIndexValid<const b8 boundedByPoolCapacity>(in u32 id, in 
 }
 
 b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
-    in StructuredBuffer<NwbSurfel, Std430DataLayout> pool,
-    in StructuredBuffer<u32, Std430DataLayout> cellHead,
-    in ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants,
+    in GpuBuffer<NwbSurfel> pool,
+    in GpuBuffer<u32> cellHead,
+    in NwbSurfelConstants constants,
     in VectorSingle worldPosition,
     in VectorSingle normal,
     in u32 poolCapacity,
@@ -126,9 +126,9 @@ b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
 }
 
 b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
-    in StructuredBuffer<NwbSurfel, Std430DataLayout> pool,
-    in StructuredBuffer<u32, Std430DataLayout> cellHead,
-    in ConstantBuffer<NwbSurfelConstants, Std140DataLayout> constants,
+    in GpuBuffer<NwbSurfel> pool,
+    in GpuBuffer<u32> cellHead,
+    in NwbSurfelConstants constants,
     in VectorSingle worldPosition,
     in VectorSingle normal,
     in u32 poolCapacity,

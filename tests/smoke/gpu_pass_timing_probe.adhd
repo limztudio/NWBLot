@@ -13,7 +13,6 @@
 const f64 s_GpuTimingWarmupSeconds = 0.25;
 const f64 s_GpuTimingReportIntervalSeconds = s_SmokeProbeReportIntervalSeconds;
 const f64 s_GpuTimingMillisecondsPerSecond = 1000.0;
-const i32 s_GpuTimingFilePrecision = 4;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

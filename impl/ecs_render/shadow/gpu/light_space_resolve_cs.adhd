@@ -11,11 +11,7 @@
 #if NWB_LIGHT_SPACE_OCCLUDER != 0 && NWB_LIGHT_SPACE_OCCLUDER != 1
 #error "light-space resolve requires the opaque or transparent compile-time class"
 #endif
-#ifndef NWB_CSG_SHADOW_HW_TRACE
-#define NWB_CSG_SHADOW_HW_TRACE 0
-#endif
-#define NWB_CSG_RAY_HARDWARE NWB_CSG_SHADOW_HW_TRACE
-#define NWB_LIGHT_SPACE_MAP_ONLY 1
+#define NWB_CSG_RAY_HARDWARE 0
 
 #include "light_space_resolve.adhd"
 
@@ -34,9 +30,7 @@ class LightSpaceResolvePipeline{
     }
 }
 
-#undef NWB_LIGHT_SPACE_MAP_ONLY
 #undef NWB_CSG_RAY_HARDWARE
-#undef NWB_CSG_SHADOW_HW_TRACE
 #undef NWB_LIGHT_SPACE_OCCLUDER
 #undef NWB_LIGHT_SPACE_CSG_ENABLED
 

@@ -17,35 +17,32 @@ static_assert(offset_of<MeshFrameHeapSlots>(instance) == size_of<u32>() * s_Shad
 static_assert(offset_of<MeshFrameHeapSlots>(materialTyped) == size_of<u32>() * s_ShaderMeshFrameHeapSlotMaterialTyped, "Material heap slot must map to frame heap lane y");
 static_assert(offset_of<MeshFrameHeapSlots>(view) == size_of<u32>() * s_ShaderMeshFrameHeapSlotView, "View heap slot must map to frame heap lane z");
 static_assert(offset_of<MeshFrameHeapSlots>(generatedVertex) == size_of<u32>() * s_ShaderMeshFrameHeapSlotGeneratedVertex, "Generated-vertex heap slot must map to frame heap lane w");
-static_assert(size_of<ShaderDrivenPushConstants>() == s_ShaderMeshPushConstantByteSize, "ShaderDrivenPushConstants layout must stay stable");
-static_assert(offset_of<ShaderDrivenPushConstants>(meshletCount) == size_of<u32>() * s_ShaderMeshPushDispatchMeshletCount, "ShaderDrivenPushConstants dispatch.x must be meshlet count");
-static_assert(offset_of<ShaderDrivenPushConstants>(instanceIndex) == size_of<u32>() * s_ShaderMeshPushDispatchInstanceIndex, "ShaderDrivenPushConstants dispatch.y must be instance index");
-static_assert(offset_of<ShaderDrivenPushConstants>(materialConstantByteOffset) == size_of<u32>() * s_ShaderMeshPushDispatchMaterialConstantByteOffset, "ShaderDrivenPushConstants dispatch.z must be material constant byte offset");
-static_assert(offset_of<ShaderDrivenPushConstants>(dispatchFlags) == size_of<u32>() * s_ShaderMeshPushDispatchFlags, "ShaderDrivenPushConstants dispatch.w must be dispatch flags");
-static_assert(offset_of<ShaderDrivenPushConstants>(frameHeapSlots) == size_of<u32>() * s_ShaderMeshPushFrameHeapSlotWordOffset, "ShaderDrivenPushConstants frame heap slots must follow the viewport lanes");
+static_assert(size_of<NwbMeshDrawPushConstants>() == s_ShaderMeshPushConstantByteSize, "NwbMeshDrawPushConstants layout must stay stable");
+static_assert(offset_of<NwbMeshDrawPushConstants>(dispatch) == size_of<u32>() * s_ShaderMeshPushDispatchMeshletCount, "NwbMeshDrawPushConstants dispatch must be at offset 0");
+static_assert(offset_of<NwbMeshDrawPushConstants>(frameHeapSlots) == size_of<u32>() * s_ShaderMeshPushFrameHeapSlotWordOffset, "NwbMeshDrawPushConstants frame heap slots must follow the viewport lanes");
 static_assert(size_of<MeshComputePushConstants>() == s_ShaderMeshComputePushConstantByteSize);
 static_assert(offset_of<MeshComputePushConstants>(generatedIndexByteOffset) == s_ShaderMeshComputeIndexByteOffset);
 static_assert(size_of<MeshComputePushConstants>() <= s_MaxPushConstantSize);
-static_assert(size_of<TransparentDrawPushConstants>() == s_ShaderAvboitDrawPushConstantByteSize, "TransparentDrawPushConstants layout must stay stable");
-static_assert(size_of<TransparentDrawPushConstants>() <= s_MaxPushConstantSize, "Transparent draw push constants must fit the portable push constant budget");
-static_assert(size_of<EmulatedVertex>() == s_EmulatedVertexStride, "EmulatedVertex layout must match the mesh emulation shader");
-static_assert(offset_of<EmulatedVertex>(position) == s_ShaderMeshEmulationVertexPositionByteOffset, "EmulatedVertex position offset must match the mesh emulation shader");
-static_assert(offset_of<EmulatedVertex>(normal) == s_ShaderMeshEmulationVertexNormalByteOffset, "EmulatedVertex normal offset must match the mesh emulation shader");
-static_assert(offset_of<EmulatedVertex>(tangent) == s_ShaderMeshEmulationVertexTangentByteOffset, "EmulatedVertex tangent offset must match the mesh emulation shader");
-static_assert(offset_of<EmulatedVertex>(uv0) == s_ShaderMeshEmulationVertexUv0ByteOffset, "EmulatedVertex uv0 offset must match the mesh emulation shader");
-static_assert(offset_of<EmulatedVertex>(color) == s_ShaderMeshEmulationVertexColorByteOffset, "EmulatedVertex color offset must match the mesh emulation shader");
-static_assert(offset_of<EmulatedVertex>(worldPosition) == s_ShaderMeshEmulationVertexWorldPositionByteOffset, "EmulatedVertex world-position offset must match the mesh emulation shader");
-static_assert(align_of<EmulatedVertex>() >= align_of<f32x4>(), "EmulatedVertex must stay SIMD-aligned");
-static_assert(align_of<SceneShadingGpuData>() >= align_of<f32x4>(), "SceneShadingGpuData must stay SIMD-aligned");
-static_assert(size_of<SceneLightGpuData>() == size_of<f32>() * s_ShaderSceneLightRecordFloatCount, "SceneLightGpuData layout must match the shading shaders");
-static_assert(align_of<SceneLightGpuData>() >= align_of<f32x4>(), "SceneLightGpuData must stay SIMD-aligned");
-static_assert(s_EmulatedVertexBufferIndex == s_ShaderMeshEmulationVertexBufferIndex, "s_EmulatedVertexBufferIndex must match NWB_MESH_EMULATION_VERTEX_BUFFER_INDEX");
+static_assert(size_of<NwbAvboitDrawPushConstants>() == s_ShaderAvboitDrawPushConstantByteSize, "NwbAvboitDrawPushConstants layout must stay stable");
+static_assert(size_of<NwbAvboitDrawPushConstants>() <= s_MaxPushConstantSize, "Transparent draw push constants must fit the portable push constant budget");
+static_assert(size_of<NwbMeshGeneratedVertex>() == s_ShaderMeshEmulationVertexByteSize, "NwbMeshGeneratedVertex layout must match the mesh emulation shader");
+static_assert(offset_of<NwbMeshGeneratedVertex>(position) == s_ShaderMeshEmulationVertexPositionByteOffset, "NwbMeshGeneratedVertex position offset must match the mesh emulation shader");
+static_assert(offset_of<NwbMeshGeneratedVertex>(normal) == s_ShaderMeshEmulationVertexNormalByteOffset, "NwbMeshGeneratedVertex normal offset must match the mesh emulation shader");
+static_assert(offset_of<NwbMeshGeneratedVertex>(tangent) == s_ShaderMeshEmulationVertexTangentByteOffset, "NwbMeshGeneratedVertex tangent offset must match the mesh emulation shader");
+static_assert(offset_of<NwbMeshGeneratedVertex>(uv0) == s_ShaderMeshEmulationVertexUv0ByteOffset, "NwbMeshGeneratedVertex uv0 offset must match the mesh emulation shader");
+static_assert(offset_of<NwbMeshGeneratedVertex>(color) == s_ShaderMeshEmulationVertexColorByteOffset, "NwbMeshGeneratedVertex color offset must match the mesh emulation shader");
+static_assert(offset_of<NwbMeshGeneratedVertex>(worldPosition) == s_ShaderMeshEmulationVertexWorldPositionByteOffset, "NwbMeshGeneratedVertex world-position offset must match the mesh emulation shader");
+static_assert(align_of<NwbMeshGeneratedVertex>() >= align_of<f32x4>(), "NwbMeshGeneratedVertex must stay SIMD-aligned");
+static_assert(size_of<NwbSceneShadingBuffer>() == s_SceneShadingGpuDataBytes, "NwbSceneShadingBuffer layout must match the shading shaders");
+static_assert(align_of<NwbSceneShadingBuffer>() >= align_of<f32x4>(), "NwbSceneShadingBuffer must stay SIMD-aligned");
+static_assert(size_of<NwbSceneLight>() == size_of<f32>() * s_ShaderSceneLightRecordFloatCount, "NwbSceneLight layout must match the shading shaders");
+static_assert(align_of<NwbSceneLight>() >= align_of<f32x4>(), "NwbSceneLight must stay SIMD-aligned");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ShaderDrivenPushConstants BuildShaderDrivenPushConstants(
+NwbMeshDrawPushConstants BuildShaderDrivenPushConstants(
     in u32 meshletCount,
     in u32 instanceIndex,
     in u32 materialConstantByteOffset,
@@ -98,7 +95,7 @@ void SetShaderDrivenPushConstants(
     in MeshFrameHeapSlots frameHeapSlots,
     in u32 dispatchFlags
 ){
-    const ShaderDrivenPushConstants pushConstants = BuildShaderDrivenPushConstants(
+    const NwbMeshDrawPushConstants pushConstants = BuildShaderDrivenPushConstants(
         meshletCount,
         instanceIndex,
         materialConstantByteOffset,
@@ -121,7 +118,7 @@ void SetTransparentDrawPushConstants(
     in u32 csgContextHeapSlot,
     in b8 refractionCapture
 ){
-    const TransparentDrawPushConstants pushConstants = ResolveTransparentDrawPushConstants(
+    const NwbAvboitDrawPushConstants pushConstants = ResolveTransparentDrawPushConstants(
         BuildShaderDrivenPushConstants(
             meshletCount,
             instanceIndex,
@@ -138,7 +135,7 @@ void SetTransparentDrawPushConstants(
 }
 
 void SetEmulatedVertexAttribute(in Format format, in u32 offsetByteCount, in Name name, mut VertexAttributeDesc attribute){
-    attribute.setFormat(format).setBufferIndex(s_EmulatedVertexBufferIndex).setOffset(offsetByteCount).setElementStride(s_EmulatedVertexStride).setName(name);
+    attribute.setFormat(format).setBufferIndex(s_ShaderMeshEmulationVertexBufferIndex).setOffset(offsetByteCount).setElementStride(s_ShaderMeshEmulationVertexByteSize).setName(name);
 }
 
 

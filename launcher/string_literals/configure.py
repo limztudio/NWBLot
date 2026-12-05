@@ -11,10 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-if __package__:
-    from .llvm_api import LlvmApi
-else:
-    from llvm_api import LlvmApi
+from launcher.string_literals.llvm_api import LlvmApi
 
 
 MAIN_ENTRY = "__main__"

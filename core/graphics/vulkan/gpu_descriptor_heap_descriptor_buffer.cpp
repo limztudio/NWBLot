@@ -122,7 +122,7 @@ b8 GpuDescriptorHeap::write(const GpuDescriptorHandle handle, const DescriptorWr
     writeItem.arrayElement = handle.slot();
 
     if(descriptorClass == GpuDescriptorClass::AccelStruct){
-        if(handle.slot() >= m_accelStructBufferBlocks.size() || handle.slot() >= m_accelStructResources.size()){
+        if(handle.slot() >= m_accelStructResources.size()){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap::write: AccelStruct handle slot {} is out of range."), handle.slot());
             return false;
         }
@@ -196,7 +196,10 @@ b8 GpuDescriptorHeap::write(const GpuDescriptorHandle handle, const DescriptorWr
         const ResourceQueueAdmissionSnapshot& admission = texture->getQueueAdmissionSnapshot();
         const b8 needsDynamicReadiness = !texture->m_managed || texture->m_creationDesc.isVirtual;
         const b8 needsConcurrentAdmission = !admission.valid() || admission.usesConcurrentSharing;
-        return commitDescriptorWriteLocked(texture, handle, writeItem, descriptorClass, needsDynamicReadiness, needsConcurrentAdmission, true, retained);
+        if(!commitDescriptorWriteLocked(texture, handle, writeItem, descriptorClass, needsDynamicReadiness, needsConcurrentAdmission, true, retained))
+            return false;
+        m_resourceDescriptorTextureSubresources[handle.slot()] = writeItem.subresources.resolve(texture->getCreationDescription(), TextureSubresourceMipResolve::Range);
+        return true;
     }
 
     auto* const buffer = static_cast<Buffer*>(writeItem.resourceHandle);
@@ -241,7 +244,95 @@ b8 GpuDescriptorHeap::write(const GpuDescriptorHandle handle, const DescriptorWr
     const ResourceQueueAdmissionSnapshot& admission = buffer->getQueueAdmissionSnapshot();
     const b8 needsDynamicReadiness = !buffer->m_managed || buffer->m_creationDesc.isVirtual;
     const b8 needsConcurrentAdmission = !admission.valid() || admission.usesConcurrentSharing;
-    return commitDescriptorWriteLocked(buffer, handle, writeItem, descriptorClass, needsDynamicReadiness, needsConcurrentAdmission, false, retained);
+    if(!commitDescriptorWriteLocked(buffer, handle, writeItem, descriptorClass, needsDynamicReadiness, needsConcurrentAdmission, false, retained))
+        return false;
+    m_resourceDescriptorBufferRanges[handle.slot()] = writeItem.range.resolve(buffer->getCreationDescription());
+    return true;
+}
+
+b8 GpuDescriptorHeap::resolveBindlessResources(
+    const Span<const GpuResourceBinding> bindings,
+    Vector<ResolvedBindlessResource, Alloc::ScratchArena>& outResolved
+)const{
+    if(bindings.empty())
+        return true;
+
+    ScopedLock lock(m_mutex);
+    if(!m_initialized.load(MemoryOrder::relaxed))
+        return false;
+
+    outResolved.reserve(outResolved.size() + bindings.size());
+    for(const GpuResourceBinding& binding : bindings){
+        if(binding.slot == Limit<u32>::s_Max)
+            continue;
+        if(binding.kind == GpuResourceKind::Sampler || binding.kind == GpuResourceKind::SamplerComparison)
+            continue;
+
+        if(binding.kind == GpuResourceKind::AccelStruct){
+            if(binding.slot >= m_accelStructResources.size())
+                continue;
+            AccelStruct* const accelStruct = m_accelStructResources[binding.slot].get();
+            if(!accelStruct)
+                continue;
+            ResolvedBindlessResource entry{};
+            entry.kind = ResolvedBindlessResource::Kind::AccelStruct;
+            entry.accelStruct = accelStruct;
+            entry.targetState = ResourceStates::AccelStructRead;
+            entry.isWrite = false;
+            outResolved.push_back(entry);
+            continue;
+        }
+
+        if(binding.slot >= m_resourceDescriptorBuffers.size() || binding.slot >= m_resourceDescriptorTextures.size())
+            continue;
+
+        b8 isTextureKind = false;
+        switch(binding.kind){
+        case GpuResourceKind::Texture2D:
+        case GpuResourceKind::RWTexture2D:
+        case GpuResourceKind::Texture3D:
+        case GpuResourceKind::RWTexture3D:
+        case GpuResourceKind::Texture2DArray:
+        case GpuResourceKind::RWTexture2DArray:
+        case GpuResourceKind::TextureCube:
+            isTextureKind = true;
+            break;
+        default:
+            break;
+        }
+
+        const b8 isWrite = (binding.kind != GpuResourceKind::ConstantBuffer)
+            && (binding.access == GpuResourceAccess::Write || binding.access == GpuResourceAccess::ReadWrite);
+        const ResourceStates::Mask targetState = binding.kind == GpuResourceKind::ConstantBuffer
+            ? ResourceStates::ConstantBuffer
+            : (isWrite ? ResourceStates::UnorderedAccess : ResourceStates::ShaderResource);
+
+        if(isTextureKind){
+            Texture* const texture = m_resourceDescriptorTextures[binding.slot].get();
+            if(!texture)
+                continue;
+            ResolvedBindlessResource entry{};
+            entry.kind = ResolvedBindlessResource::Kind::Texture;
+            entry.texture = texture;
+            entry.textureSubresources = m_resourceDescriptorTextureSubresources[binding.slot];
+            entry.targetState = targetState;
+            entry.isWrite = isWrite;
+            outResolved.push_back(entry);
+            continue;
+        }
+
+        Buffer* const buffer = m_resourceDescriptorBuffers[binding.slot].get();
+        if(!buffer)
+            continue;
+        ResolvedBindlessResource entry{};
+        entry.kind = ResolvedBindlessResource::Kind::Buffer;
+        entry.buffer = buffer;
+        entry.bufferRange = m_resourceDescriptorBufferRanges[binding.slot];
+        entry.targetState = targetState;
+        entry.isWrite = isWrite;
+        outResolved.push_back(entry);
+    }
+    return true;
 }
 
 

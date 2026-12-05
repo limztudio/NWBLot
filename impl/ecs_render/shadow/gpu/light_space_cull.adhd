@@ -21,7 +21,7 @@ const f32 s_LightSpaceCullRoundoffEpsilons = 32.0f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbLightSpaceBoundsOutside(in NwbLightSpaceView view, in u32 instanceIndex, in VectorSingle minimum, in VectorSingle maximum){
+b8 NwbLightSpaceBoundsOutside(in LightSpaceViewGpu view, in u32 instanceIndex, in VectorSingle minimum, in VectorSingle maximum){
     if(view.depthRange.w == 0.0f)
         return false;
 

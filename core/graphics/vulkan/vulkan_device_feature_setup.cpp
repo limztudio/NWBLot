@@ -22,8 +22,6 @@ void VulkanDeviceFeatureSetup::Initialize(VulkanContext& context, const DeviceDe
     context.textureCompressionBcFeatureEnabled = desc.textureCompressionBcFeatureEnabled;
     context.textureCompressionAstcLdrFeatureEnabled = desc.textureCompressionAstcLdrFeatureEnabled;
     context.textureCompressionAstcHdrFeatureEnabled = desc.textureCompressionAstcHdrFeatureEnabled;
-    context.extensions.khrDynamicRendering = desc.dynamicRenderingSupported;
-    context.extensions.khrSynchronization2 = desc.synchronization2Supported;
     context.independentBlendFeatureEnabled = desc.independentBlendFeatureEnabled;
     context.fullDrawIndexUint32FeatureEnabled = desc.fullDrawIndexUint32FeatureEnabled;
     context.multiDrawIndirectFeatureEnabled = desc.multiDrawIndirectFeatureEnabled;
@@ -46,9 +44,7 @@ void VulkanDeviceFeatureSetup::Initialize(VulkanContext& context, const DeviceDe
 
     for(usize i = 0u; i < desc.numDeviceExtensions; ++i){
         const AStringView ext = desc.deviceExtensions[i];
-        if(ext == VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME)
-            context.extensions.khrSynchronization2 = true;
-        else if(ext == VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME)
+        if(ext == VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME)
             context.extensions.khrCalibratedTimestamps = true;
         else if(ext == VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME)
             context.extensions.khrRayTracingPipeline = true;
@@ -58,8 +54,6 @@ void VulkanDeviceFeatureSetup::Initialize(VulkanContext& context, const DeviceDe
             context.extensions.khrAccelerationStructure = true;
         else if(ext == VK_KHR_SWAPCHAIN_EXTENSION_NAME)
             context.extensions.khrSwapchain = true;
-        else if(ext == VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME)
-            context.extensions.khrDynamicRendering = true;
         else if(ext == VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME)
             context.extensions.extDescriptorBuffer = true;
         else if(ext == VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME)
@@ -74,8 +68,6 @@ void VulkanDeviceFeatureSetup::Initialize(VulkanContext& context, const DeviceDe
             context.extensions.nvDeviceDiagnosticCheckpoints = true;
         else if(ext == VK_EXT_DEVICE_FAULT_EXTENSION_NAME)
             context.extensions.extDeviceFault = true;
-        else if(ext == VK_EXT_TEXTURE_COMPRESSION_ASTC_HDR_EXTENSION_NAME)
-            context.extensions.extTextureCompressionAstcHdr = true;
         else if(ext == VK_AMD_BUFFER_MARKER_EXTENSION_NAME)
             context.extensions.amdBufferMarker = true;
         else if(ext == VK_EXT_MESH_SHADER_EXTENSION_NAME)

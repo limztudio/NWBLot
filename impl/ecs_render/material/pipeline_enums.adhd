@@ -11,10 +11,8 @@
 
 const StringView s_CsgEnabledDefineName = "NWB_CSG_ENABLED";
 const StringView s_CsgEnabledDefineAssignment = "NWB_CSG_ENABLED=1";
-const StringView s_CsgIntervalSampleEnabledDefineName = "NWB_CSG_INTERVAL_SAMPLE_ENABLED";
-const StringView s_CsgIntervalSampleEnabledDefineAssignment = "NWB_CSG_INTERVAL_SAMPLE_ENABLED=1";
 const StringView s_CsgProjectEvaluatorModuleDefineName = "NWB_CSG_PROJECT_EVALUATOR_MODULE";
-const usize s_MaxCsgClipShaderVariantDefineAssignments = 3u;
+const usize s_MaxCsgClipShaderVariantDefineAssignments = 2u;
 const f32 s_MeshletConeCullUniformScaleEpsilon = 0.0001f;
 const u32 s_MeshDispatchFlagScissorCull = 1u << 0u;
 const u32 s_MeshDispatchFlagMeshletFrustumCull = 1u << 1u;

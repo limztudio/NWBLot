@@ -20,7 +20,7 @@ const u32 s_ShaderAvboitCoverageMarkerMaskBin32 = 0x00000001u;
 
 [gpu_pipeline, shader_name("impl/ecs_render/avboit/gpu/depth_warp_cs")]
 class AvboitDepthWarpPipeline{
-    private u32 coverageWord(in StructuredBuffer<u32, Std430DataLayout> coverageWords, in u32 wordIndex, in u32 virtualSliceCount)const{
+    private u32 coverageWord(in GpuBuffer<u32> coverageWords, in u32 wordIndex, in u32 virtualSliceCount)const{
         const u32 validSliceCount = Min(s_ShaderAvboitCoverageSlicesPerWord, virtualSliceCount - (wordIndex << s_ShaderAvboitCoverageWordShift));
         return coverageWords[wordIndex] & (~0u >> (s_ShaderAvboitCoverageSlicesPerWord - validSliceCount));
     }
@@ -48,7 +48,7 @@ class AvboitDepthWarpPipeline{
     }
 
     private b8 coarseBinOccupied(
-        in StructuredBuffer<u32, Std430DataLayout> coverageWords,
+        in GpuBuffer<u32> coverageWords,
         in u32 virtualSliceCount,
         in u32 coarseBin,
         in u32 compressionShift,
@@ -75,7 +75,7 @@ class AvboitDepthWarpPipeline{
         return false;
     }
 
-    private u32 countOccupiedBins(in StructuredBuffer<u32, Std430DataLayout> coverageWords, in u32 virtualSliceCount, in u32 compressionShift)const{
+    private u32 countOccupiedBins(in GpuBuffer<u32> coverageWords, in u32 virtualSliceCount, in u32 compressionShift)const{
         u32 occupiedCount = 0u;
         if(compressionShift <= s_ShaderAvboitCoverageWordShift){
             u32 remainder = 0u;
@@ -99,9 +99,9 @@ class AvboitDepthWarpPipeline{
 
     [numthreads(s_ShaderAvboitDepthWarpGroupSizeX, 1, 1)]
     public void compute(in NwbAvboitPushHeader pushHeader){
-        const StructuredBuffer<u32, Std430DataLayout> coverageWords = NwbAvboitCoverageWords(pushHeader);
-        RWStructuredBuffer<u32, Std430DataLayout> depthWarp = NwbAvboitDepthWarpUav(pushHeader);
-        RWStructuredBuffer<u32, Std430DataLayout> control = NwbAvboitControlUav(pushHeader);
+        const GpuBuffer<u32> coverageWords = NwbAvboitCoverageWords(pushHeader);
+        GpuBuffer<u32> depthWarp = NwbAvboitDepthWarpUav(pushHeader);
+        GpuBuffer<u32> control = NwbAvboitControl(pushHeader);
 
         const u32 virtualSliceCount = NwbAvboitPushVirtualSliceCount(pushHeader);
         const u32 physicalSliceCount = NwbAvboitPushPhysicalSliceCount(pushHeader);

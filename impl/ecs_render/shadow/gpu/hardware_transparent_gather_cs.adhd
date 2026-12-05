@@ -14,7 +14,7 @@
 [gpu_pipeline, shader_name("impl/ecs_render/shadow/gpu/hardware_transparent_gather_cs")]
 class HardwareTransparentGatherPipeline{
     private b8 rayOutsideTransparentBounds(in HardwareTransparentShadowPushConstants push, in RayDesc ray)const{
-        const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> contextSlots = NwbHwShadowMaterialContextSlots(push);
+        const RayTraceMaterialContextSlots contextSlots = NwbHwShadowMaterialContextSlots(push);
         const u32 opticalSceneSlot = contextSlots.materialSlots.y;
         if(opticalSceneSlot == s_BindlessInvalidSlot)
             return false;
@@ -52,7 +52,7 @@ class HardwareTransparentGatherPipeline{
             NwbHwShadowCollect(push, ray, pixel, extent.x * extent.y);
         }
         else{
-            RWStructuredBuffer<u32, Std430DataLayout> crossings = NwbHwShadowCrossingsBuffer(push);
+            GpuBuffer<u32> crossings = NwbHwShadowCrossingsBuffer(push);
             crossings[pixel] = 0u;
         }
     }

@@ -5,6 +5,7 @@
 #include "source_emitter.h"
 
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
+#include <core/metascript/adhd/sema/gpu_partition_analyzer.h>
 #include <core/metascript/adhd/sema/type_layout_analyzer.h>
 
 #include "constructor_argument_emitter.h"
@@ -118,6 +119,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
     }
 
     if((suppressWrapMask & s_SuppressAdaptToByteView) == 0u && expr.adaptToByteView){
+        m_emittedLambdaInExpr = true;
         const MStringView excSpec = lambdaExceptionSpec();
         const MStringView byteViewCpp = BuiltinTypeSemantics::BinaryByteViewCppName();
         out.append("([](const auto& __adhd_bytes)");
@@ -127,7 +129,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
         out.append("{ reinterpret_cast<const ");
         out.append(CodegenSymbols::s_ByteCppType.data(), CodegenSymbols::s_ByteCppType.size());
         out.append("*>(__adhd_bytes.data()), __adhd_bytes.size() * sizeof(*__adhd_bytes.data()) }; }else{ const ");
-        out.append(CodegenSymbols::s_StringViewCppType.data(), CodegenSymbols::s_StringViewCppType.size());
+        const MStringView svCpp = BuiltinTypeSemantics::StringViewCppName();
+        out.append(svCpp.data(), svCpp.size());
         out.append(" __adhd_sv(__adhd_bytes); return ");
         out.append(byteViewCpp.data(), byteViewCpp.size());
         out.append("{ reinterpret_cast<const ");
@@ -175,9 +178,21 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
     case ExprKind::IntegerLiteral:
     case ExprKind::FloatLiteral:
     case ExprKind::DoubleLiteral:
-    case ExprKind::HalfLiteral:
     case ExprKind::BoolLiteral:{
         out.append(expr.text.data(), expr.text.size());
+        break;
+    }
+    case ExprKind::HalfLiteral:{
+        out.append("::Float16(");
+        MStringView litText = expr.text;
+        if(!litText.empty() && (litText.back() == 'h' || litText.back() == 'H')){
+            out.append(litText.data(), litText.size() - 1u);
+            out.push_back('f');
+        }
+        else{
+            out.append(litText.data(), litText.size());
+        }
+        out.push_back(')');
         break;
     }
     case ExprKind::Identifier:{
@@ -251,8 +266,11 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             const MStringView resolvedBaseType = m_symbols.resolveBaseTypeName(expr.lhs->text);
             MStringView limitSuffix;
             if(BuiltinTypeSemantics::IsNumericScalarType(resolvedBaseType) && BuiltinTypeSemantics::TryMapScalarLimitMember(expr.text, &limitSuffix)){
+                const MStringView limitType = (resolvedBaseType == BuiltinTypeSemantics::Float16ScalarTypeName())
+                    ? MStringView("Float16")
+                    : resolvedBaseType;
                 out.append("::Limit<::");
-                out.append(resolvedBaseType.data(), resolvedBaseType.size());
+                out.append(limitType.data(), limitType.size());
                 out.append(limitSuffix.data(), limitSuffix.size());
                 break;
             }
@@ -464,7 +482,9 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     return false;
                 const TypeRef* unw = m_symbols.unwrapTypeAlias(arg->cachedTypeRef);
                 const MStringView baseName = m_symbols.resolveBaseTypeName(unw ? unw->name : arg->cachedTypeRef->name);
-                if(BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName) || BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(baseName))
+                if(BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName)
+                    || BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(baseName)
+                    || BuiltinTypeSemantics::IsGpuOwnedDualTextureTypeName(baseName))
                     return true;
                 const GpuPipelineMergedParam* const meta = (paramIdx < paramMeta.size()) ? &paramMeta[paramIdx] : nullptr;
                 if(meta != nullptr && meta->mode == ParamPassingMode::In){
@@ -502,6 +522,17 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 }
                 if(BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(baseName)){
                     const b8 wantsReadOnly = meta && meta->handleKind == GpuHandleKind::RawBuffer;
+                    const b8 isOut = (meta && meta->mode == ParamPassingMode::Out);
+                    out.push_back('(');
+                    emitExpr(out, arg);
+                    if(wantsReadOnly)
+                        out.append(").acquireGpuRead(__adhd_cmd)");
+                    else
+                        out.append(isOut ? ").acquireGpuWrite(__adhd_cmd, true)" : ").acquireGpuWrite(__adhd_cmd, false)");
+                    return;
+                }
+                if(BuiltinTypeSemantics::IsGpuOwnedDualTextureTypeName(baseName)){
+                    const b8 wantsReadOnly = !(meta && BuiltinTypeSemantics::IsGpuWritableHandleKind(meta->handleKind));
                     const b8 isOut = (meta && meta->mode == ParamPassingMode::Out);
                     out.push_back('(');
                     emitExpr(out, arg);
@@ -602,6 +633,12 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         const b8 wantsReadOnly = meta && meta->handleKind == GpuHandleKind::RawBuffer;
                         const b8 isOut = (meta && meta->mode == ParamPassingMode::Out);
                         emitOwnedDualFallback(wantsReadOnly, isOut, wantsReadOnly ? MStringView(").readOnlyGpuRaw()") : MStringView(").gpuRaw()"));
+                        return;
+                    }
+                    if(BuiltinTypeSemantics::IsGpuOwnedDualTextureTypeName(baseName)){
+                        const b8 wantsReadOnly = !(meta && BuiltinTypeSemantics::IsGpuWritableHandleKind(meta->handleKind));
+                        const b8 isOut = (meta && meta->mode == ParamPassingMode::Out);
+                        emitOwnedDualFallback(wantsReadOnly, isOut, wantsReadOnly ? MStringView(").gpuSrv()") : MStringView(").gpuUav()"));
                         return;
                     }
                 }
@@ -787,9 +824,20 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     out.append(")])");
                     break;
                 }
+                if(mName == "storeUniform" && expr.arguments.size() == 2u && expr.arguments[0] && expr.arguments[1]){
+                    out.append("((");
+                    emitExpr(out, *expr.lhs->lhs);
+                    out.append(")[static_cast<::usize>(");
+                    emitExpr(out, *expr.arguments[0]);
+                    out.append(")] = (");
+                    emitExpr(out, *expr.arguments[1]);
+                    out.append("))");
+                    break;
+                }
                 if(const CpuAtomicOp::Enum atomicOp = TryClassifyCpuAtomicOp(mName); atomicOp != CpuAtomicOp::None
                     && ((atomicOp == CpuAtomicOp::CompareExchange && expr.arguments.size() == 3u) || (atomicOp != CpuAtomicOp::CompareExchange && expr.arguments.size() == 2u))){
                     const b8 isCas = (atomicOp == CpuAtomicOp::CompareExchange);
+                    m_emittedLambdaInExpr = true;
                     out.append("([](auto&& __adhd_buf, const ::usize __adhd_idx");
                     if(isCas)
                         out.append(", const auto __adhd_acmp, const auto __adhd_aval");
@@ -844,17 +892,26 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     }
                 }
                 if(helperIndex < m_cpuRunnerHelpers->size()){
+                    const b8 helperIsCoro = GpuPartitionAnalyzer::CpuHelperNeedsCoroutine(*targetHelper, m_symbols, m_cpuRunnerPipeline);
+                    if(helperIsCoro)
+                        out.append("(co_await ");
                     out.append("__adhd_cpu_helper_");
                     AppendUnsignedDecimal(out, static_cast<u32>(helperIndex));
                     out.push_back('_');
                     out.append(targetHelper->name.data(), targetHelper->name.size());
-                    out.append("<IsParallel>(__adhd_tid_x, __adhd_tid_y, __adhd_tid_z, __adhd_ltid_x, __adhd_ltid_y, __adhd_ltid_z, __adhd_gid_x, __adhd_gid_y, __adhd_gid_z, __adhd_gidx");
+                    out.append("<IsParallel, WaveSize>(__adhd_tid_x, __adhd_tid_y, __adhd_tid_z, __adhd_ltid_x, __adhd_ltid_y, __adhd_ltid_z, __adhd_gid_x, __adhd_gid_y, __adhd_gid_z, __adhd_gidx");
+                    if(m_inGpuCpuHasHelperGroupShared)
+                        out.append(", __adhd_hgs");
+                    if(helperIsCoro && m_inGpuCpuRunnerUsesWaveSync)
+                        out.append(", __adhd_waves, __adhd_wave_epoch");
                     for(const Expr* arg : expr.arguments){
                         out.append(", ");
                         if(arg)
                             emitExpr(out, *arg);
                     }
                     out.push_back(')');
+                    if(helperIsCoro)
+                        out.push_back(')');
                     break;
                 }
             }
@@ -863,6 +920,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             break;
 
         if(expr.isStringSubstr && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs){
+            m_emittedLambdaInExpr = true;
             out.append("([](const auto& __adhd_str, const ::usize __adhd_pos = 0u, const ::usize __adhd_count = ::AStringView::npos)").append(lambdaExceptionSpec()).append("{ const ::AStringView __adhd_view(__adhd_str.data(), __adhd_str.size()); const ::usize __adhd_clamped = __adhd_pos < __adhd_view.size() ? __adhd_pos : __adhd_view.size(); const ::AStringView __adhd_sub = __adhd_view.substr(__adhd_clamped, __adhd_count); return ::RemoveCVRef_T<decltype(__adhd_str)>(__adhd_sub.data(), __adhd_sub.size(), __adhd_str.get_allocator()); }(");
             emitExpr(out, *expr.lhs->lhs);
             for(const Expr* arg : expr.arguments){
@@ -1018,6 +1076,57 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             if(prevUnfusedLogicOp != expr.op && tryEmitFusedSimdLogicChain(out, expr, omitOuterBinaryParens))
                 break;
             m_unfusedLogicOp = expr.op;
+        }
+        if(expr.isVectorBoolOp && expr.lhs && expr.rhs){
+            const MStringView rawSimd = !expr.lhs->resolvedSimdType.empty() ? expr.lhs->resolvedSimdType : expr.rhs->resolvedSimdType;
+            StorageVectorSimdInfo simdInfo{};
+            if(!rawSimd.empty() && TryGetStorageOrRegSimdInfo(rawSimd, simdInfo) && !simdInfo.isMatrix){
+                const b8 isDouble = simdInfo.isDouble;
+                const b8 isInt = simdInfo.isInt;
+                const b8 isUnsigned = isInt && !simdInfo.isSigned;
+                MStringView cmpFn;
+                switch(expr.op){
+                case TokenType::EqualEqual:
+                    cmpFn = isDouble ? (isInt ? MStringView("::VectorDoubleEqualInt(") : MStringView("::VectorDoubleEqual("))
+                                     : (isInt ? MStringView("::VectorEqualInt(") : MStringView("::VectorEqual("));
+                    break;
+                case TokenType::BangEqual:
+                    cmpFn = isDouble ? (isInt ? MStringView("::VectorDoubleNotEqualInt(") : MStringView("::VectorDoubleNotEqual("))
+                                     : (isInt ? MStringView("::VectorNotEqualInt(") : MStringView("::VectorNotEqual("));
+                    break;
+                case TokenType::Less:
+                    cmpFn = isDouble ? (isInt ? (isUnsigned ? MStringView("::VectorDoubleLessUInt(") : MStringView("::VectorDoubleLessInt(")) : MStringView("::VectorDoubleLess("))
+                                     : (isInt ? (isUnsigned ? MStringView("::VectorLessUInt(") : MStringView("::VectorLessInt(")) : MStringView("::VectorLess("));
+                    break;
+                case TokenType::LessEqual:
+                    cmpFn = isDouble ? (isInt ? (isUnsigned ? MStringView("::VectorDoubleLessOrEqualUInt(") : MStringView("::VectorDoubleLessOrEqualInt(")) : MStringView("::VectorDoubleLessOrEqual("))
+                                     : (isInt ? (isUnsigned ? MStringView("::VectorLessOrEqualUInt(") : MStringView("::VectorLessOrEqualInt(")) : MStringView("::VectorLessOrEqual("));
+                    break;
+                case TokenType::Greater:
+                    cmpFn = isDouble ? (isInt ? (isUnsigned ? MStringView("::VectorDoubleGreaterUInt(") : MStringView("::VectorDoubleGreaterInt(")) : MStringView("::VectorDoubleGreater("))
+                                     : (isInt ? (isUnsigned ? MStringView("::VectorGreaterUInt(") : MStringView("::VectorGreaterInt(")) : MStringView("::VectorGreater("));
+                    break;
+                case TokenType::GreaterEqual:
+                    cmpFn = isDouble ? (isInt ? (isUnsigned ? MStringView("::VectorDoubleGreaterOrEqualUInt(") : MStringView("::VectorDoubleGreaterOrEqualInt(")) : MStringView("::VectorDoubleGreaterOrEqual("))
+                                     : (isInt ? (isUnsigned ? MStringView("::VectorGreaterOrEqualUInt(") : MStringView("::VectorGreaterOrEqualInt(")) : MStringView("::VectorGreaterOrEqual("));
+                    break;
+                default:
+                    break;
+                }
+                if(!cmpFn.empty()){
+                    const u32 lanes = simdInfo.lanes;
+                    const MStringView maskFn = isDouble
+                        ? (lanes == 2u ? MStringView("::VectorDoubleMaskToBool2(") : (lanes == 3u ? MStringView("::VectorDoubleMaskToBool3(") : MStringView("::VectorDoubleMaskToBool4(")))
+                        : (lanes == 2u ? MStringView("::VectorMaskToBool2(") : (lanes == 3u ? MStringView("::VectorMaskToBool3(") : MStringView("::VectorMaskToBool4(")));
+                    out.append(maskFn.data(), maskFn.size());
+                    out.append(cmpFn.data(), cmpFn.size());
+                    emitSimdRegExpr(out, *expr.lhs, simdInfo.canonicalRegType);
+                    out.append(", ");
+                    emitSimdRegExpr(out, *expr.rhs, simdInfo.canonicalRegType);
+                    out.append("))");
+                    break;
+                }
+            }
         }
         if(!omitOuterBinaryParens)
             out.push_back('(');
@@ -1181,6 +1290,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
         break;
     }
     case ExprKind::Lambda:{
+        m_emittedLambdaInExpr = true;
         out.push_back('[');
         b8 firstEmittedCap = true;
         for(usize i = 0u; i < expr.lambdaCaptures.size(); ++i){

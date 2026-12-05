@@ -103,14 +103,6 @@ b8 ExtractSkinnedMeshBindingComponentDependencies(in CookDependencyItemContext c
     return collector.addAssetDependency(entry.value().component.skin.name(), Skin::AssetTypeName());
 }
 
-Expected<CsgReceiverComponentAsset> CookCsgReceiverComponentVolumeEntry(in CsgReceiverComponentCookEntry entry){
-    return BuildComponentAssetFromEntry<CsgReceiverComponentAsset, CsgReceiverComponentCookEntry>(entry);
-}
-
-b8 ExtractCsgReceiverComponentDependencies(in CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    return ReadCookDependencyEntry<CsgReceiverComponentCookEntry>(context, s_CsgReceiverComponentDiagnosticPrefix, ParseCsgReceiverComponentCookMetadata).has_value();
-}
-
 Expected<StaticCsgMeshComponentAsset> CookStaticCsgMeshComponentVolumeEntry(in StaticCsgMeshComponentCookEntry entry){
     return BuildComponentAssetFromEntry<StaticCsgMeshComponentAsset, StaticCsgMeshComponentCookEntry>(entry);
 }
@@ -143,11 +135,22 @@ b8 RegisterGraphicsComponentCookDependencies(mut CookDependencyRegistry registry
         && registry.registerType(SkeletonJointPaletteComponentAsset::AssetTypeName(), ExtractSkeletonJointPaletteComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(SkeletonPoseComponentAsset::AssetTypeName(), ExtractSkeletonPoseComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(SkinnedMeshBindingComponentAsset::AssetTypeName(), ExtractSkinnedMeshBindingComponentDependencies, IComponent::AssetTypeName())
-        && registry.registerType(CsgReceiverComponentAsset::AssetTypeName(), ExtractCsgReceiverComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(StaticCsgMeshComponentAsset::AssetTypeName(), ExtractStaticCsgMeshComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(SkinnedCsgMeshComponentAsset::AssetTypeName(), ExtractSkinnedCsgMeshComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(CsgCutterComponentAsset::AssetTypeName(), ExtractCsgCutterComponentDependencies, IComponent::AssetTypeName());
 }
+
+registration CookEntry(ModelComponentCookEntry, ModelComponentAsset, ModelComponentCodec, s_ModelComponentDiagnosticPrefix, true, "component", true, ParseModelComponentCookMetadata, CookModelComponentVolumeEntry);
+registration CookEntry(MeshComponentCookEntry, MeshComponentAsset, MeshComponentCodec, s_MeshComponentDiagnosticPrefix, true, "component", true, ParseMeshComponentCookMetadata, CookMeshComponentVolumeEntry);
+registration CookEntry(RendererComponentCookEntry, RendererComponentAsset, RendererComponentCodec, s_RendererComponentDiagnosticPrefix, true, "component", true, ParseRendererComponentCookMetadata, CookRendererComponentVolumeEntry);
+registration CookEntry(MaterialInstanceComponentCookEntry, MaterialInstanceComponentAsset, MaterialInstanceComponentCodec, s_MaterialInstanceComponentDiagnosticPrefix, true, "component", true, ParseMaterialInstanceComponentCookMetadata, CookMaterialInstanceComponentVolumeEntry);
+registration CookEntry(SkeletonJointPaletteComponentCookEntry, SkeletonJointPaletteComponentAsset, SkeletonJointPaletteComponentCodec, s_SkeletonJointPaletteComponentDiagnosticPrefix, true, "component", true, ParseSkeletonJointPaletteComponentCookMetadata, CookSkeletonJointPaletteComponentVolumeEntry);
+registration CookEntry(SkeletonPoseComponentCookEntry, SkeletonPoseComponentAsset, SkeletonPoseComponentCodec, s_SkeletonPoseComponentDiagnosticPrefix, true, "component", true, ParseSkeletonPoseComponentCookMetadata, CookSkeletonPoseComponentVolumeEntry);
+registration CookEntry(SkinnedMeshBindingComponentCookEntry, SkinnedMeshBindingComponentAsset, SkinnedMeshBindingComponentCodec, s_SkinnedMeshBindingComponentDiagnosticPrefix, true, "component", true, ParseSkinnedMeshBindingComponentCookMetadata, CookSkinnedMeshBindingComponentVolumeEntry);
+registration CookEntry(StaticCsgMeshComponentCookEntry, StaticCsgMeshComponentAsset, StaticCsgMeshComponentCodec, s_StaticCsgMeshComponentDiagnosticPrefix, true, "component", true, ParseStaticCsgMeshComponentCookMetadata, CookStaticCsgMeshComponentVolumeEntry);
+registration CookEntry(SkinnedCsgMeshComponentCookEntry, SkinnedCsgMeshComponentAsset, SkinnedCsgMeshComponentCodec, s_SkinnedCsgMeshComponentDiagnosticPrefix, true, "component", true, ParseSkinnedCsgMeshComponentCookMetadata, CookSkinnedCsgMeshComponentVolumeEntry);
+registration CookEntry(CsgCutterComponentCookEntry, CsgCutterComponentAsset, CsgCutterComponentCodec, s_CsgCutterComponentDiagnosticPrefix, true, "component", true, ParseCsgCutterComponentCookMetadata, CookCsgCutterComponentVolumeEntry);
+registration CookDependency(RegisterGraphicsComponentCookDependencies);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

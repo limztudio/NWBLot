@@ -45,6 +45,7 @@ using CrashArena = NWB::Core::Alloc::PersistentArena;
 struct LoaderRuntimeFlags{
 #if !defined(NWB_FINAL)
     b8 enableGpuDebug = false;
+    b8 enableShaderHotReload = false;
 #endif
     b8 forceSdrOutput = false;
     b8 disableHardwareRayTracing = false;
@@ -248,14 +249,26 @@ int RunProjectRuntime(NWB::Core::Alloc::ScratchArena& scratchArena, const Loader
         NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: mounted graphics volume from '{}'"), PathToString<tchar>(resourceMountDirectory));
 
         {
-            FilesystemAssetBinarySource assetBinarySource(*graphicsFilesystem);
+            FilesystemAssetBinarySource filesystemBinarySource(*graphicsFilesystem);
+#if !defined(NWB_FINAL)
+            UniquePtr<NWB::Core::Assets::OverrideAssetBinarySource> assetBinaryOverrides;
+            if(options.flags.enableShaderHotReload){
+                assetBinaryOverrides = MakeUnique<NWB::Core::Assets::OverrideAssetBinarySource>(frame.projectObjectArena(), filesystemBinarySource);
+                NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: dev-mode shader hot-reload enabled"));
+            }
+            const NWB::Core::Assets::IAssetBinarySource& activeBinarySource = assetBinaryOverrides
+                ? static_cast<const NWB::Core::Assets::IAssetBinarySource&>(*assetBinaryOverrides)
+                : static_cast<const NWB::Core::Assets::IAssetBinarySource&>(filesystemBinarySource);
+#else
+            const NWB::Core::Assets::IAssetBinarySource& activeBinarySource = filesystemBinarySource;
+#endif
 
             NWB::Core::Assets::AssetRegistry assetRegistry(frame.projectObjectArena());
             NWB::Core::Assets::RegisterAutoCollectedAssetCodecs(assetRegistry);
 
-            NWB::Core::Assets::AssetManager assetManager(frame.projectObjectArena(), assetRegistry, assetBinarySource);
+            NWB::Core::Assets::AssetManager assetManager(frame.projectObjectArena(), assetRegistry, activeBinarySource);
 
-            auto archiveRecords = LoadShaderArchiveRecords(frame.projectObjectArena(), assetBinarySource);
+            auto archiveRecords = LoadShaderArchiveRecords(frame.projectObjectArena(), activeBinarySource);
             if(!archiveRecords){
                 NWB_LOGGER_FATAL(FOUNDATION_TEXT("Failed to load shader archive index '{}'"), ConvertString(NWB::Core::ShaderArchive::s_IndexVirtualPath));
                 return s_LoaderExitFailure;
@@ -284,6 +297,10 @@ int RunProjectRuntime(NWB::Core::Alloc::ScratchArena& scratchArena, const Loader
                 {},
                 {},
             };
+#if !defined(NWB_FINAL)
+            context.assetBinaryOverrides = assetBinaryOverrides.get();
+            context.enableShaderHotReload = options.flags.enableShaderHotReload && assetBinaryOverrides != nullptr;
+#endif
             context.shaderPathResolver = [&shaderArchiveRecords](const Name& shaderName, const AStringView variantName, const Name& stageName){
                 return NWB::Core::ShaderArchive::FindVirtualPath(shaderArchiveRecords, shaderName, variantName, stageName);
             };
@@ -395,6 +412,7 @@ int EntryPoint(const isize argc, CharT** argv, void* nativeInstance){
     app.add_flag(s_DisableHardwareRayTracingFlag.data(), options.flags.disableHardwareRayTracing, "Create the graphics device without hardware ray tracing capabilities");
 #if !defined(NWB_FINAL)
     app.add_flag("--gpudbg", options.flags.enableGpuDebug, "Enable graphics backend validation layer (dbg/opt builds only)");
+    app.add_flag("--shader-hot-reload", options.flags.enableShaderHotReload, "Enable dev-mode shader hot-reload polling (dbg/opt builds only)");
 #endif
 
     return ::InvokeTerminalEntry<CLI::ParseError>([&](){

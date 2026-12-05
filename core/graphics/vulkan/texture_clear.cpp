@@ -91,7 +91,7 @@ void CommandList::clearDepthStencilTexture(Texture& texture, TextureSubresourceS
     if(clearStencil)
         aspectMask |= VK_IMAGE_ASPECT_STENCIL_BIT;
 
-    setTextureState(&texture, resolvedSubresources, ResourceStates::CopyDest);
+    setCopyDestTextureState(texture, resolvedSubresources);
     if(m_commandRecordingFailed)
         return;
     if(texture.m_creationDesc.dimension != TextureDimension::Texture3D && resolvedSubresources.numArraySlices > 1u){
@@ -221,7 +221,7 @@ void CommandList::clearDepthStencilTextureBox(Texture& texture, TextureSubresour
     if(!recordAndValidateCommandCapability(GpuQueueCapability::Graphics, FOUNDATION_TEXT("clear depth/stencil texture box through staging")))
         return;
 
-    setTextureState(&texture, resolvedSubresources, ResourceStates::CopyDest);
+    setCopyDestTextureState(texture, resolvedSubresources);
     if(m_commandRecordingFailed)
         return;
 

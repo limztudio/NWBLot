@@ -1,5 +1,5 @@
 nwb_declare_static_library(nwb_pipeline_adhd_compiler)
-target_sources(nwb_pipeline_adhd_compiler PRIVATE
+nwb_target_sources(nwb_pipeline_adhd_compiler PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/compile.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/output_transaction.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/*.h"

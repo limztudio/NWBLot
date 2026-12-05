@@ -22,15 +22,67 @@ NWB_METASCRIPT_BEGIN
 namespace PreprocessorDirectiveKind{
     enum Enum : u8{
         Unknown = 0u,
-#define NWB_META_EXPORT_PREPROCESSOR_DIRECTIVE(enumName, directiveText) \
-        enumName,
-#include "export_preprocessor.h"
-#undef NWB_META_EXPORT_PREPROCESSOR_DIRECTIVE
+        If,
+        Ifdef,
+        Ifndef,
+        Elif,
+        Else,
+        Endif,
+        Define,
+        Undef,
+        Include,
+        Error,
     };
 };
 
 
 class PreprocessorSemantics final{
+private:
+    struct DirectiveEntry{
+        MStringView text;
+        PreprocessorDirectiveKind::Enum kind;
+    };
+    struct BoolLiteralEntry{
+        MStringView text;
+        i64 value;
+    };
+    struct IncludeExtensionEntry{
+        MStringView ext;
+        b8 requiresAllowNwb = false;
+        b8 requiresShaderFragment = false;
+    };
+
+    inline static constexpr Array<DirectiveEntry, 10> s_Directives = {{
+        { "if",      PreprocessorDirectiveKind::If },
+        { "ifdef",   PreprocessorDirectiveKind::Ifdef },
+        { "ifndef",  PreprocessorDirectiveKind::Ifndef },
+        { "elif",    PreprocessorDirectiveKind::Elif },
+        { "else",    PreprocessorDirectiveKind::Else },
+        { "endif",   PreprocessorDirectiveKind::Endif },
+        { "define",  PreprocessorDirectiveKind::Define },
+        { "undef",   PreprocessorDirectiveKind::Undef },
+        { "include", PreprocessorDirectiveKind::Include },
+        { "error",   PreprocessorDirectiveKind::Error },
+    }};
+    inline static constexpr Array<BoolLiteralEntry, 2> s_BoolLiterals = {{
+        { "true",  1 },
+        { "false", 0 },
+    }};
+    inline static constexpr Array<MStringView, 4> s_RawStringPrefixes = {{
+        "L",
+        "u",
+        "U",
+        "u8",
+    }};
+    inline static constexpr Array<IncludeExtensionEntry, 5> s_IncludeExtensions = {{
+        { ".adhd",    false, false },
+        { ".nwb",     true,  false },
+        { ".bind",    false, true },
+        { ".surface", false, true },
+        { ".bxdf",    false, true },
+    }};
+
+
 public:
     inline static constexpr MStringView s_DefinedOperator = "defined";
     inline static constexpr MStringView s_VariadicArgsMacro = "__VA_ARGS__";
@@ -44,40 +96,40 @@ public:
 
 public:
     [[nodiscard]] static constexpr PreprocessorDirectiveKind::Enum ParseDirectiveKind(const MStringView text)noexcept{
-#define NWB_META_EXPORT_PREPROCESSOR_DIRECTIVE(enumName, directiveText) \
-        if(text == directiveText) return PreprocessorDirectiveKind::enumName;
-#include "export_preprocessor.h"
-#undef NWB_META_EXPORT_PREPROCESSOR_DIRECTIVE
+        for(const DirectiveEntry& entry : s_Directives){
+            if(text == entry.text)
+                return entry.kind;
+        }
         return PreprocessorDirectiveKind::Unknown;
     }
 
     [[nodiscard]] static constexpr b8 TryParseBoolLiteral(const MStringView text, i64& outValue)noexcept{
-#define NWB_META_EXPORT_PREPROCESSOR_BOOL_LITERAL(keywordText, intValue) \
-        if(text == keywordText){ outValue = intValue; return true; }
-#include "export_preprocessor.h"
-#undef NWB_META_EXPORT_PREPROCESSOR_BOOL_LITERAL
+        for(const BoolLiteralEntry& entry : s_BoolLiterals){
+            if(text == entry.text){
+                outValue = entry.value;
+                return true;
+            }
+        }
         return false;
     }
 
     [[nodiscard]] static constexpr b8 IsValidRawStringEncodingPrefix(const MStringView prefix)noexcept{
         if(prefix.empty())
             return true;
-#define NWB_META_EXPORT_PREPROCESSOR_RAW_STRING_PREFIX(prefixText) \
-        if(prefix == prefixText) return true;
-#include "export_preprocessor.h"
-#undef NWB_META_EXPORT_PREPROCESSOR_RAW_STRING_PREFIX
+        for(const MStringView allowedPrefix : s_RawStringPrefixes){
+            if(prefix == allowedPrefix)
+                return true;
+        }
         return false;
     }
 
     [[nodiscard]] static constexpr b8 IsAllowedIncludePath(const MStringView path, const b8 allowNwbInclude, const b8 allowShaderFragmentIncludes = false)noexcept{
-#define NWB_META_EXPORT_PREPROCESSOR_INCLUDE_EXTENSION(extText, requiresAllowNwbFlag, requiresShaderFragmentFlag) \
-        if((!(requiresAllowNwbFlag) || allowNwbInclude) && (!(requiresShaderFragmentFlag) || allowShaderFragmentIncludes)){ \
-            constexpr MStringView s_Ext = extText; \
-            if(path.size() > s_Ext.size() && path.ends_with(s_Ext)) \
-                return true; \
+        for(const IncludeExtensionEntry& entry : s_IncludeExtensions){
+            if((!entry.requiresAllowNwb || allowNwbInclude) && (!entry.requiresShaderFragment || allowShaderFragmentIncludes)){
+                if(path.size() > entry.ext.size() && path.ends_with(entry.ext))
+                    return true;
+            }
         }
-#include "export_preprocessor.h"
-#undef NWB_META_EXPORT_PREPROCESSOR_INCLUDE_EXTENSION
         return false;
     }
 

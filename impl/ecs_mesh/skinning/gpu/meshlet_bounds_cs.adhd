@@ -10,12 +10,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const f32 s_SkinnedMeshBoundsRadiusInflation = 1.25f;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 [groupshared] Array<f32x3u, s_SkinnedMeshBoundsGroupSizeX> g_NwbSkinnedMeshBoundsMin;
 [groupshared] Array<f32x3u, s_SkinnedMeshBoundsGroupSizeX> g_NwbSkinnedMeshBoundsMax;
 [groupshared] Array<f32, s_SkinnedMeshBoundsGroupSizeX> g_NwbSkinnedMeshBoundsRadiusSq;
@@ -32,51 +26,46 @@ const f32 s_SkinnedMeshBoundsRadiusInflation = 1.25f;
 
 [gpu_pipeline, shader_name("impl/ecs_mesh/skinning/gpu/meshlet_bounds_cs")]
 class SkinningMeshletBoundsPipeline{
-    private u32 loadPrimitiveIndex(in u32 slot, in u32 primitiveIndex)const{
-        const u32 word = NwbHeapRawBuffer(slot).Load(primitiveIndex & ~s_MeshletPackedWordByteMask);
-        return (word >> ((primitiveIndex & s_MeshletPackedWordByteMask) * s_MeshletPackedByteBits)) & s_MeshletPackedByteMask;
-    }
-
-    private u32x3u loadPrimitive(in u32 slot, in NwbMeshletDesc meshlet, in u32 localPrimitiveIndex)const{
+    private u32x3u loadPrimitive(in GpuRawBuffer primitiveIndices, in MeshletDesc meshlet, in u32 localPrimitiveIndex)const{
         const u32 primitiveBase = meshlet.primitiveOffset + localPrimitiveIndex * s_MeshletTriangleIndexCount;
         return u32x3u(
-            this.loadPrimitiveIndex(slot, primitiveBase + 0u),
-            this.loadPrimitiveIndex(slot, primitiveBase + 1u),
-            this.loadPrimitiveIndex(slot, primitiveBase + 2u)
+            NwbMeshletDecodeRefByte(primitiveIndices, primitiveBase + 0u),
+            NwbMeshletDecodeRefByte(primitiveIndices, primitiveBase + 1u),
+            NwbMeshletDecodeRefByte(primitiveIndices, primitiveBase + 2u)
         );
     }
 
     private b8 loadLocalPosition(
-        in NwbSkinnedMeshBindlessResources res,
-        in NwbMeshletDesc meshlet,
+        in MeshSkinningBindlessResourceSlots res,
+        in MeshletDesc meshlet,
         in NwbMeshletRefDecodeInfo decodeInfo,
         in u32 localPositionIndex,
         out VectorSingle outPosition
     )const{
-        const NwbMeshletPositionStreamRef positionRef = NwbMeshletDecodePositionRef(NwbHeapRawBuffer(res.streamSlots1.w), meshlet, decodeInfo, localPositionIndex, true);
-        outPosition = NwbMeshLoadPosition(NwbSkinnedMeshHeapPositions(res.streamSlots0.y)[positionRef.position]);
+        const NwbMeshletPositionStreamRef positionRef = NwbMeshletDecodePositionRef(res.positionRefDeltas, meshlet, decodeInfo, localPositionIndex, true);
+        outPosition = VectorSingle(res.skinnedPosition[positionRef.position], 0.0f);
         return NwbFiniteFloat3(outPosition);
     }
 
     private b8 loadLocalVertexPosition(
-        in NwbSkinnedMeshBindlessResources res,
-        in NwbMeshletDesc meshlet,
+        in MeshSkinningBindlessResourceSlots res,
+        in MeshletDesc meshlet,
         in NwbMeshletRefDecodeInfo decodeInfo,
         in u32 localVertexIndex,
         out VectorSingle outPosition
     )const{
-        const NwbMeshletLocalVertexRef localVertexRef = NwbSkinnedMeshHeapLocalVertexRefs(res.streamSlots3.x)[meshlet.localVertexOffset + localVertexIndex];
-        return this.loadLocalPosition(res, meshlet, decodeInfo, NwbMeshletLocalDeformedPosition(localVertexRef), outPosition);
+        const u32 localPositionIndex = res.localVertexRefs[meshlet.localVertexOffset + localVertexIndex] & s_MeshletPackedHalfwordMask;
+        return this.loadLocalPosition(res, meshlet, decodeInfo, localPositionIndex, outPosition);
     }
 
     private b8 faceNormal(
-        in NwbSkinnedMeshBindlessResources res,
-        in NwbMeshletDesc meshlet,
+        in MeshSkinningBindlessResourceSlots res,
+        in MeshletDesc meshlet,
         in NwbMeshletRefDecodeInfo decodeInfo,
         in u32 localPrimitiveIndex,
         out VectorSingle outFaceNormal
     )const{
-        const u32x3u localVertices = this.loadPrimitive(res.streamSlots3.y, meshlet, localPrimitiveIndex);
+        const u32x3u localVertices = this.loadPrimitive(res.primitiveIndices, meshlet, localPrimitiveIndex);
         VectorSingle p0 = VectorSingle(0.0f);
         VectorSingle p1 = VectorSingle(0.0f);
         VectorSingle p2 = VectorSingle(0.0f);
@@ -94,9 +83,8 @@ class SkinningMeshletBoundsPipeline{
         return NwbValidFrameDirection(outFaceNormal);
     }
 
-    private void storeLocalPartial(in NwbSkinnedMeshBindlessResources res, in u32 meshletIndex, in VectorSingle minimum, in VectorSingle maximum, in b8 valid)const{
+    private void storeLocalPartial(mut MeshSkinningBindlessResourceSlots res, in u32 meshletIndex, in VectorSingle minimum, in VectorSingle maximum, in b8 valid)const{
         const u32 byteOffset = meshletIndex * s_RuntimeMeshBoundsByteSize;
-        RWByteAddressBuffer output = NwbSkinnedMeshHeapWritableRawBuffer(res.streamSlots4.x);
         f32x3u minOut = f32x3u(0.0f);
         f32x3u maxOut = f32x3u(0.0f);
         u32 validFlag = 0u;
@@ -105,17 +93,16 @@ class SkinningMeshletBoundsPipeline{
             maxOut = maximum.xyz;
             validFlag = s_RuntimeMeshBoundsFlagValid;
         }
-        output.Store3(byteOffset + s_RuntimeMeshBoundsMinOffset, AsUInt(minOut));
-        output.Store(byteOffset + s_RuntimeMeshBoundsFlagsOffset, validFlag);
-        output.Store3(byteOffset + s_RuntimeMeshBoundsMaxOffset, AsUInt(maxOut));
-        output.Store(byteOffset + s_RuntimeMeshBoundsReservedOffset, 0u);
+        res.meshletLocalBounds.storeU32x3(byteOffset + s_RuntimeMeshBoundsMinOffset, AsUInt(minOut));
+        res.meshletLocalBounds.storeU32(byteOffset + s_RuntimeMeshBoundsFlagsOffset, validFlag);
+        res.meshletLocalBounds.storeU32x3(byteOffset + s_RuntimeMeshBoundsMaxOffset, AsUInt(maxOut));
+        res.meshletLocalBounds.storeU32(byteOffset + s_RuntimeMeshBoundsReservedOffset, 0u);
     }
 
-    private void store(in NwbSkinnedMeshBindlessResources res, in u32 meshletIndex, in VectorSingle sphere, in u32 conePacked)const{
+    private void store(mut MeshSkinningBindlessResourceSlots res, in u32 meshletIndex, in VectorSingle sphere, in u32 conePacked)const{
         const u32 byteOffset = NwbMeshletBoundsByteOffset(meshletIndex);
-        RWByteAddressBuffer output = NwbSkinnedMeshHeapWritableRawBuffer(res.streamSlots3.z);
-        output.Store4(byteOffset + s_MeshletBoundsSphereByteOffset, AsUInt(f32x4(sphere)));
-        output.Store(byteOffset + s_MeshletBoundsConeByteOffset, conePacked);
+        res.meshletBounds.storeU32x4(byteOffset + s_MeshletBoundsSphereByteOffset, AsUInt(f32x4(sphere)));
+        res.meshletBounds.storeU32(byteOffset + s_MeshletBoundsConeByteOffset, conePacked);
     }
 
     private void reduceMinMax(in u32 groupThreadIndex)const{
@@ -186,15 +173,15 @@ class SkinningMeshletBoundsPipeline{
         [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         [semantic("SV_GroupID")] in u32x3u groupID,
         in u32 meshletCount,
-        in u32 bindlessResourceSlots
+        in GpuConstant<MeshSkinningBindlessResourceSlots> bindlessResourceSlots
     ){
         const u32 groupThreadIndex = groupThreadID.x;
         const u32 meshletIndex = groupID.x;
         if(meshletIndex >= meshletCount)
             return;
 
-        const NwbSkinnedMeshBindlessResources res = NwbSkinnedMeshHeapBindlessResources(bindlessResourceSlots);
-        const NwbMeshletDesc meshlet = NwbSkinnedMeshHeapMeshlets(res.streamSlots1.z)[meshletIndex];
+        MeshSkinningBindlessResourceSlots res = NwbLoadSkinnedMeshBindlessResources(bindlessResourceSlots);
+        const MeshletDesc meshlet = res.meshletDesc.loadUniform(meshletIndex);
         const NwbMeshletRefDecodeInfo decodeInfo = NwbMeshletBuildRefDecodeInfo(meshlet);
         const u32 positionCount = NwbMeshletPositionCount(meshlet);
         const u32 primitiveCount = NwbMeshletPrimitiveCount(meshlet);
@@ -295,7 +282,7 @@ class SkinningMeshletBoundsPipeline{
         if(groupThreadIndex != 0u)
             return;
 
-        const f32 radius = Sqrt(g_NwbSkinnedMeshBoundsRadiusSq[0u]) * s_SkinnedMeshBoundsRadiusInflation;
+        const f32 radius = Sqrt(g_NwbSkinnedMeshBoundsRadiusSq[0u]) * s_MeshletBoundsRadiusInflation;
         const f32 coneCutoff = g_NwbSkinnedMeshBoundsConeCutoff[0u];
         const b8 coneValid = g_NwbSkinnedMeshBoundsValidFaceNormalCount[0u] == primitiveCount && NwbValidFrameDirection(sharedConeAxis) && coneCutoff > 0.0f;
         u32 conePacked = 0u;

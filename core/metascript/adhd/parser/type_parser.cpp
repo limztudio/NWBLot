@@ -151,7 +151,7 @@ b8 TryParseShaderIoAttribute(
 
 TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto){
     ParamPassingMode::Enum refMode = ParamPassingMode::None;
-    const SourceSpan startSpan{m_cursor.current().line, m_cursor.current().column};
+    const SourceSpan startSpan{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
 
     if(allowRefMode){
         const ParamPassingMode::Enum mode = (m_cursor.check(TokenType::Identifier))
@@ -283,7 +283,7 @@ b8 TypeParser::parseTemplateParamList(MVector<TemplateParamDecl>& outParams){
 
     for(;;){
         TemplateParamDecl param(m_cursor.arena());
-        param.span = SourceSpan{m_cursor.current().line, m_cursor.current().column};
+        param.span = SourceSpan{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
 
         if(m_cursor.matchIdentifier(KeywordSemantics::s_Const)){
             param.constValueType = parseType(false, false);
@@ -435,7 +435,7 @@ b8 TypeParser::parseParamList(MVector<ParamDecl>& outParams, const b8 allowAuto,
             }
 
             ParamDecl param;
-            param.span = SourceSpan{m_cursor.current().line, m_cursor.current().column};
+            param.span = SourceSpan{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
 
             MVector<ParsedAttribute> paramAttrs(m_cursor.arena());
             if(!AttributeParser::ParseOptionalList(m_cursor, paramAttrs))

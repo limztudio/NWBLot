@@ -98,9 +98,6 @@ const usize s_ShadowCombinedWaveletPushConstantsOpaqueOutputStorageSlotOffset = 
 const usize s_ShadowInstanceMaterialInitialCapacity = 128u;
 const StringView s_SwTransparentAdaptiveDisabledVariant = "NWB_SW_TRANSPARENT_ADAPTIVE=0";
 const StringView s_SwTransparentAdaptiveEnabledVariant = "NWB_SW_TRANSPARENT_ADAPTIVE=1";
-const u32 s_HwTransparentGatherStage = 0u;
-const u32 s_HwTransparentEvaluateStage = 1u;
-const u32 s_HwTransparentOverflowStage = 2u;
 const u32 s_HwTransparentCrossingsBufferIndex = 0u;
 const u32 s_HwTransparentOverflowListBufferIndex = 1u;
 const u32 s_HwTransparentOverflowArgsBufferIndex = 2u;
@@ -135,7 +132,7 @@ const usize s_SoftShadowOpaqueResourceUseCapacity = 18u;
 const usize s_SoftShadowTransparentTraceResourceUseCapacity = 16u;
 const usize s_SoftShadowLightSpaceReadCapacity = 9u;
 const Color s_ShadowVisibilityAllLitClearColor = Color(1.0f, 1.0f, 1.0f, 1.0f);
-const TextureSubresourceSet s_ShadowVisibilitySubresources = TextureSubresourceSet(0u, 1u, 0u, s_SceneShadowSlotCount);
+const TextureSubresourceSet s_ShadowVisibilitySubresources = TextureSubresourceSet(0u, 1u, 0u, s_ShaderSceneShadowSlotCount);
 
 enum<u8> SoftShadowOpaqueResolvePhase{
     TemporalAndWavelet,
@@ -173,17 +170,6 @@ flag<u8> PreparedShadowTraceGeometryRole{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-class SoftShadowResolveStageState{
-    public ShadowShaderHandle m_shader = ShadowShaderHandle();
-    public ShadowComputePipelineHandle m_pipeline = ShadowComputePipelineHandle();
-}
-
-class SoftShadowResolveChannelState{
-    public SoftShadowResolveStageState m_wavelet = SoftShadowResolveStageState();
-    public SoftShadowResolveStageState m_upsample = SoftShadowResolveStageState();
-    public b8 m_failed = false;
-}
 
 class ShadowPreparePacketValidationResult{
     public b8 softwareBvhBuildsMerged = false;
@@ -307,8 +293,8 @@ class SoftwareTransparentSamplingHistory{
         this.m_lightingPrepared = false;
     }
 
-    public void prepareLighting(in Span<SceneLightGpuData> lights){
-        SceneShadingGpuData shading;
+    public void prepareLighting(in Span<NwbSceneLight> lights){
+        NwbSceneShadingBuffer shading;
         this.m_lightHash = ComputeSceneLightingContentHash(shading, lights);
         this.m_lightingPrepared = true;
     }
@@ -423,9 +409,6 @@ class RtMeshHeapHandleCacheEntry{
 }
 
 class SoftwareTransparentSamplingState{
-    public BindingLayoutHandle m_layout;
-    public Array<ShaderHandle, 2u> m_shaders;
-    public Array<ComputePipelineHandle, 2u> m_pipelines;
     public SoftwareTransparentSamplingHistory m_history;
 }
 

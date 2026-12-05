@@ -374,6 +374,10 @@ Expected<SceneCookEntry> ParseSceneCookMetadata(in Name path, in Path file, in M
     return entry;
 }
 
+registration AssetCodecSerialize(EntityAssetCodec, EntityAsset, SerializeEntityAsset);
+registration AssetCodecSerialize(ProjectAssetCodec, ProjectAsset, SerializeProjectAsset);
+registration AssetCodecSerialize(SceneAssetCodec, SceneAsset, SerializeSceneAsset);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

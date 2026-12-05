@@ -15,7 +15,7 @@
 class PrefixSceneUploadInputs{
     public RayTracingLightingClassificationInput rayTracingLightingInput;
     public PreflightedSceneLightsView preflightedLights;
-    public in MeshViewGpuData meshViewState;
+    public in NwbMeshViewBuffer meshViewState;
     public GpuGraphResourceId meshView;
     public GpuGraphResourceId lights;
     public GpuGraphResourceId sceneShading;
@@ -31,7 +31,7 @@ class PrefixSceneUploadInputs{
     public mut b8 sceneShadingSetupReady;
 
     public PrefixSceneUploadInputs(
-        in MeshViewGpuData meshViewState,
+        in NwbMeshViewBuffer meshViewState,
         mut Optional<GpuTimingMeasure> asyncPrefixTiming,
         in GraphicsPrefixTimingTicket meshTicket,
         in GraphicsPrefixTimingTicket shadingTicket,
@@ -55,7 +55,7 @@ class PrefixSceneUploadResult{
     public GpuTaskId meshViewSetupTask;
     public GpuTaskId sceneShadingSetupTask;
     public RayTracingLightingClassification lightingClassification;
-    public Array<SceneLightGpuData, s_SceneMaxLights> lightData;
+    public Array<NwbSceneLight, s_ShaderMaxSceneLights> lightData;
     public u32 lightCount = 0u;
     public u64 sceneLightingContentHash = 0u;
 }
@@ -78,8 +78,8 @@ class PrefixSceneUploadBuilder : NoCopy{
             return MakeUnexpected(Failure());
         PrefixSceneUploadResult result;
         const SceneShadingBufferUploads uploads = this.m_deferredSystem.prepareSceneShadingBufferUploads(inputs.meshViewAspectRatio, inputs.rayTracingLightingInput, inputs.preflightedLights);
-        const Span<SceneLightGpuData> allLights = uploads.lightData;
-        const Span<SceneLightGpuData> lights = allLights.subspan(0u, uploads.lightCount);
+        const Span<NwbSceneLight> allLights = uploads.lightData;
+        const Span<NwbSceneLight> lights = allLights.subspan(0u, uploads.lightCount);
         result.sceneLightingContentHash = ComputeSceneLightingContentHash(uploads.sceneShadingState, lights);
 
         GpuTaskSchedulingHint scheduling;
@@ -112,7 +112,7 @@ class PrefixSceneUploadBuilder : NoCopy{
             return MakeUnexpected(Failure());
         dependency = committed.value();
         if(uploads.lightUploadRequired){
-            const auto blob = this.m_graph.copyUploadElements<SceneLightGpuData>(lights);
+            const auto blob = this.m_graph.copyUploadElements<NwbSceneLight>(lights);
             if(!blob.has_value())
                 return MakeUnexpected(blob.error());
             if(!AppendImmutableBufferUpload(this.m_graph, blob.value(), inputs.lights, s_RenderNameRenderGraphicsPrefixSceneLightsUpload, "Scene Lights Upload", dependency))

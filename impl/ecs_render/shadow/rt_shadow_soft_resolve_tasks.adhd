@@ -81,8 +81,6 @@ class ShadowVisibilityOpaqueGraphTask{
         if(!opaqueRecorded){
             warning("RendererSystem: split opaque soft-shadow producer failed; retaining all-lit visibility");
             this.m_raytracingSystem.clearShadowVisibility(commandList, this.m_context.targets);
-            commandList.setTextureState(this.m_context.targets.shadowVisibility.deref(), s_ShadowVisibilitySubresources, ResourceStates::UnorderedAccess);
-            commandList.commitBarriers();
             DiscardGpuTimingMeasure(this.m_context.shadowVisibilityTiming);
             DiscardGpuTimingMeasure(this.m_context.asyncTiming);
             return true;
@@ -570,8 +568,6 @@ void RecoverOpaqueSoftShadowAllLit(
     mut CommandList commandList
 ){
     raytracingSystem.clearShadowVisibility(commandList, targets);
-    commandList.setTextureState(targets.shadowVisibility.deref(), s_ShadowVisibilitySubresources, ResourceStates::UnorderedAccess);
-    commandList.commitBarriers();
     opaqueProduced = false;
     DiscardGpuTimingMeasure(asyncTiming);
     DiscardGpuTimingMeasure(shadowVisibilityTiming);

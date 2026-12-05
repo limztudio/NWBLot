@@ -35,11 +35,9 @@ class ShadowRayquerySoftPipeline{
         );
         const u32 sampleCount = Min(Max(push.softSampleCount, 1u), s_ShaderSwShadowSoftSpp);
 
-        const ConstantBuffer<NwbDeferredBindlessResources, Std140DataLayout> deferredResources = NwbHeapDeferredBindlessResources(push.deferredResourcesHeapSlot);
-        const u32 shadingSlot = deferredResources.avboitSlots.z;
-        const u32 lightListSlot = deferredResources.avboitSlots.w;
-        const u32 lightCount = Min(NwbSceneLightCount(shadingSlot), s_ShaderMaxSceneLights);
-        const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbHeapSceneLights(lightListSlot);
+        const DeferredBindlessResourceSlots deferredResources = NwbLoadDeferredBindlessResources(push.deferredResourcesHeapSlot);
+        const u32 lightCount = Min(NwbSceneLightCount(deferredResources.sceneShading), s_ShaderMaxSceneLights);
+        const GpuBuffer<NwbSceneLight> lights = deferredResources.lightList;
         RWTexture2DArray<f32x4> shadowVisibility = NwbShadowVisibilityStorage(push.visibilityStorageSlot);
 
         if(NwbHeapSampledImage2D(push.depthSlot).Load(texel).x >= s_ShaderSwShadowBackgroundDepth){

@@ -21,7 +21,7 @@ class LightSpaceCullPipeline{
         if(commandIndex >= Max(commandCount, 1u) || dispatchThreadID.y >= g_NwbLightSpacePush.viewCount)
             return;
 
-        const NwbLightSpaceView view = NwbLightSpaceLoadView(dispatchThreadID.y);
+        const LightSpaceViewGpu view = NwbLightSpaceLoadView(dispatchThreadID.y);
         u32 indexCount = 0u;
         u32 firstIndex = 0u;
         b8 outside = false;

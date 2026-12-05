@@ -104,30 +104,12 @@ b8 CanMatchAvboitReusableGeometry(in b8 captured, in b8 producerValid, in b8 eli
     return captured && producerValid && eligibleGroup && cachedDrawCount == currentDrawCount;
 }
 
-void DispatchAvboitCompute(
-    in AvboitFrameTargets targets,
-    in u32 groupCountX,
-    mut CommandList commandList,
-    mut ComputePipeline pipeline,
-    mut GpuDescriptorHeap heap
-){
-    assert(heap.isInitialized());
-
-    ComputeState computeState;
-    computeState.setPipeline(pipeline);
-    commandList.setComputeState(computeState);
-    heap.bindCompute(commandList, pipeline);
-
-    const RendererAvboitPushConstants pushConstants = BuildRendererAvboitPushConstants(targets);
-    commandList.setPushConstants(pushConstants);
-    commandList.dispatch(groupCountX, 1u, 1u);
-}
-
 b8 RendererAvboitSystem::prepareAvboitPassResources(in CsgFrameState csgFrameState, mut DeferredFrameTargets targets){
-    return this.prepareAvboitPassResources(csgFrameState, targets, Optional<in MeshViewGpuData>());
+    return this.prepareAvboitPassResources(csgFrameState, targets, Optional<in NwbMeshViewBuffer>());
 }
 
-b8 RendererAvboitSystem::prepareAvboitPassResources(in CsgFrameState csgFrameState, mut DeferredFrameTargets targets, in Optional<in MeshViewGpuData> csgWorkRegionMeshViewState){
+b8 RendererAvboitSystem::prepareAvboitPassResources(in CsgFrameState csgFrameState, mut DeferredFrameTargets targets, in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState){
+    this.m_kernelPipelineCache.beginFrame();
     mut AvboitFrameTargets avboitTargets = targets.avboit;
     if(!avboitTargets.valid())
         return false;
@@ -214,9 +196,8 @@ void RendererAvboitSystem::dispatchAvboitDepthWarp(mut CommandList commandList, 
 
     timingRecorded = timing.valid();
 
-    mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
-
-    DispatchAvboitCompute(targets, s_AvboitDepthWarpDispatchGroupCountX, commandList, this.m_avboitState.m_depthWarpPipeline.deref(), heap);
+    GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
+    GpuDispatchGroups(ctx, AvboitDepthWarpPipeline, s_AvboitDepthWarpDispatchGroupCountX, 1u, 1u, BuildRendererAvboitPushConstants(targets));
 }
 
 void RendererAvboitSystem::dispatchAvboitIntegration(mut CommandList commandList, mut AvboitFrameTargets targets){
@@ -230,9 +211,8 @@ void RendererAvboitSystem::dispatchAvboitIntegration(mut CommandList commandList
 
     timingRecorded = timing.valid();
 
-    mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
-
-    DispatchAvboitCompute(targets, groupCountX, commandList, this.m_avboitState.m_integratePipeline.deref(), heap);
+    GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
+    GpuDispatchGroups(ctx, AvboitIntegratePipeline, groupCountX, 1u, 1u, BuildRendererAvboitPushConstants(targets));
 }
 
 void RendererAvboitSystem::renderAvboitMaterialPass(
@@ -338,7 +318,7 @@ b8 FrameBindingsMatch(in MeshFrameBindingSnapshot left, in MeshFrameBindingSnaps
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EligibleAvboitReuseGroup(in MaterialPassDrawItemPartitionsView draws, in Span<InstanceGpuData> instances, in MeshFrameBindingSnapshot bindings, in MaterialPipelinePass pass){
+b8 EligibleAvboitReuseGroup(in MaterialPassDrawItemPartitionsView draws, in Span<NwbMeshInstanceData> instances, in MeshFrameBindingSnapshot bindings, in MaterialPipelinePass pass){
     if(!IsEligibleAvboitReuseGroupHeader(MaterialPipelinePassUsesRendererAvboit(pass), draws.regular.computeDrawItems.empty(),
         draws.regular.meshDrawItems.empty(), draws.csg.empty(), draws.csgReceiverSurface.empty(), bindings.bindingValid(), bindings.instanceBufferCapacity, instances.size()))
         return false;
@@ -364,7 +344,7 @@ void AvboitGeneratedGeometryReuse::reset(){
     this.m_captured = false;
 }
 
-b8 AvboitGeneratedGeometryReuse::capture(in MaterialPassDrawItemPartitionsView draws, in Span<InstanceGpuData> instances, in MeshFrameBindingSnapshot frameBindings, in MeshViewGpuData view, in MaterialPipelinePass pass){
+b8 AvboitGeneratedGeometryReuse::capture(in MaterialPassDrawItemPartitionsView draws, in Span<NwbMeshInstanceData> instances, in MeshFrameBindingSnapshot frameBindings, in NwbMeshViewBuffer view, in MaterialPipelinePass pass){
     this.reset();
     if(!EligibleAvboitReuseGroup(draws, instances, frameBindings, pass))
         return false;
@@ -380,7 +360,7 @@ b8 AvboitGeneratedGeometryReuse::capture(in MaterialPassDrawItemPartitionsView d
     return true;
 }
 
-b8 AvboitGeneratedGeometryReuse::matches(in MaterialPassDrawItemPartitionsView draws, in Span<InstanceGpuData> instances, in MeshFrameBindingSnapshot frameBindings, in MeshViewGpuData view, in MaterialPipelinePass pass){
+b8 AvboitGeneratedGeometryReuse::matches(in MaterialPassDrawItemPartitionsView draws, in Span<NwbMeshInstanceData> instances, in MeshFrameBindingSnapshot frameBindings, in NwbMeshViewBuffer view, in MaterialPipelinePass pass){
     const b8 eligible = this.m_captured && this.m_producer.valid() && EligibleAvboitReuseGroup(draws, instances, frameBindings, pass);
     if(!CanMatchAvboitReusableGeometry(this.m_captured, this.m_producer.valid(), eligible, this.m_draws.size(), draws.regular.computeDrawItems.size())
         || !FrameBindingsMatch(this.m_frameBindings, frameBindings) || this.m_viewBytes != bit_cast<Array<u8, s_MeshViewGpuDataBytes>>(view)){

@@ -67,23 +67,23 @@ MaterialLayoutFieldType MaterialLayoutFieldTypeFromParameterType(in MaterialPara
 
 Expected<MaterialParameterValueType> TryParseMaterialParameterBaseTypeText(in StringView baseTypeText){
     switch(baseTypeText){
-        case "bool":
+        case "b8":
             return MaterialParameterValueType::b8;
-        case "char":
+        case "i8":
             return MaterialParameterValueType::i8;
-        case "uchar":
+        case "u8":
             return MaterialParameterValueType::u8;
-        case "short":
+        case "i16":
             return MaterialParameterValueType::i16;
-        case "ushort":
+        case "u16":
             return MaterialParameterValueType::u16;
-        case "int":
+        case "i32":
             return MaterialParameterValueType::i32;
-        case "uint":
+        case "u32":
             return MaterialParameterValueType::u32;
-        case "half":
+        case "f16":
             return MaterialParameterValueType::f16;
-        case "float":
+        case "f32":
             return MaterialParameterValueType::f32;
         default:
             return MakeUnexpected(Failure());
@@ -102,10 +102,10 @@ Expected<MaterialParameterType> TryParseMaterialParameterTypeText(in StringView 
         return outType;
     }
 
-    if(typeText.size() > 1u){
+    if(typeText.size() > 2u && typeText[typeText.size() - 2u] == 'x'){
         const u8 suffix = cast<u8>(typeText[typeText.size() - 1u]);
         if(suffix >= 50u && suffix <= 52u){
-            const Expected<MaterialParameterValueType> vectorValueType = TryParseMaterialParameterBaseTypeText(typeText.substr(0u, typeText.size() - 1u));
+            const Expected<MaterialParameterValueType> vectorValueType = TryParseMaterialParameterBaseTypeText(typeText.substr(0u, typeText.size() - 2u));
             if(vectorValueType.has_value()){
                 MaterialParameterType outType;
                 outType.valueType = vectorValueType.value();

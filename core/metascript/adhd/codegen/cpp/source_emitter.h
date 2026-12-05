@@ -5,6 +5,7 @@
 #pragma once
 
 
+#include "../codegen_common.h"
 #include "cpp_type_emitter.h"
 #include "simd_codegen_utils.h"
 
@@ -54,6 +55,8 @@ public:
     void setInFieldInitializer(const b8 inFieldInit)const noexcept{ m_inFieldInitializer = inFieldInit; }
     void setNoexceptLocalSubstitutions(const MStringMap<MString>* subs)const noexcept{ m_noexceptLocalSubstitutions = subs; }
     void setNoexceptSubexprSubstitutions(const HashMap<const Expr*, MString, MetaArena>* subs)const noexcept{ m_noexceptSubexprSubstitutions = subs; }
+    void resetEmittedLambdaInExpr()const noexcept{ m_emittedLambdaInExpr = false; }
+    [[nodiscard]] b8 emittedLambdaInExpr()const noexcept{ return m_emittedLambdaInExpr; }
     [[nodiscard]] MStringView lambdaExceptionSpec()const noexcept{ return m_allowsCppUnwind ? "" : "noexcept"; }
     [[nodiscard]] b8 inFieldInitializer()const noexcept{ return m_inFieldInitializer; }
     [[nodiscard]] Span<const TemplateParamDecl> activeTemplateParams()const noexcept{ return m_activeTemplateParams; }
@@ -89,7 +92,7 @@ public:
         };
     };
     [[nodiscard]] static CpuAtomicOp::Enum TryClassifyCpuAtomicOp(MStringView opName)noexcept;
-    void emitGpuCpuHelperMethods(MString& out, const ClassDecl* ownerPipeline, const MVector<const MethodDecl*>& helpers)const;
+    void emitGpuCpuHelperMethods(MString& out, const ClassDecl* ownerPipeline, const MVector<const MethodDecl*>& helpers, b8 runnerUsesWaveSync = false)const;
     void emitParallelForIndexLambda(MString& out)const;
     void emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, CpuRunnerEmitKind::Enum kind, const ClassDecl* ownerPipeline = nullptr)const;
     void emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& kernel, const ClassDecl* ownerPipeline = nullptr)const;
@@ -97,6 +100,26 @@ public:
     void emitMethodBodyBlock(MString& out, const MethodDecl& method, u32 indent)const;
     void emitConstructorNotNullInitializers(MString& out, Span<const FieldDecl* const> orderedFields, const MethodDecl& ctor)const;
     void emitExpr(MString& out, const Expr& expr, b8 omitOuterBinaryParens = false)const;
+    void beginLineTracking(const TranslationUnit* unit, MStringView generatedFilename)const noexcept{
+        m_lineTracker.begin(unit, generatedFilename);
+    }
+    void resetLineTrackingToGenerated(MString& out)const{
+        m_lineTracker.resetToGenerated(out);
+    }
+
+    struct SuppressLineDirectivesScope final : NoCopy{
+        explicit SuppressLineDirectivesScope(const SourceEmitter& self)noexcept
+            : m_self(self)
+        {
+            ++m_self.m_suppressLineDirectivesDepth;
+        }
+        ~SuppressLineDirectivesScope()noexcept{
+            --m_self.m_suppressLineDirectivesDepth;
+        }
+
+    private:
+        const SourceEmitter& m_self;
+    };
 
 
 private:
@@ -167,10 +190,14 @@ private:
     mutable b8 m_inGpuCpuRunner = false;
     mutable b8 m_inGpuCpuCoroutine = false;
     mutable b8 m_inGpuCpuWaveCoroutine = false;
+    mutable b8 m_inGpuCpuHasHelperGroupShared = false;
+    mutable b8 m_inGpuCpuRunnerUsesWaveSync = false;
     mutable u32 m_gpuCpuWaveSiteCounter = 0u;
+    mutable u32 m_gpuCpuWaveSiteBase = 0u;
     mutable b8 m_allowsCppUnwind = false;
     mutable b8 m_inConditionalNoexcept = false;
     mutable b8 m_emittingScalarSimd = false;
+    mutable b8 m_emittedLambdaInExpr = false;
     mutable const MVector<const MethodDecl*>* m_cpuRunnerHelpers = nullptr;
     mutable const ClassDecl* m_cpuRunnerPipeline = nullptr;
     mutable const HashMap<MStringView, MString, MetaArena, MStringViewHash>* m_cpuRunnerGroupSharedRemap = nullptr;
@@ -189,6 +216,8 @@ private:
     mutable const MVector<const Expr*>* m_skippedCtorAssignExprs = nullptr;
     mutable MVector<const Stmt*> m_activeLocalVarDecls;
     mutable Span<const Stmt* const> m_remainingBlockStatements;
+    mutable LineDirectiveTracker m_lineTracker;
+    mutable u32 m_suppressLineDirectivesDepth = 0u;
 };
 
 

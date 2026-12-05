@@ -61,7 +61,7 @@ class RayTracingDiagnostics{
         in u32 causticRefractiveInstanceCount,
         in VectorSingle boundsMin,
         in VectorSingle boundsMax,
-        in Span<SceneLightGpuData> lights,
+        in Span<NwbSceneLight> lights,
         mut b8 inOutCausticEmissionGateLogged
     )const{
         if(inOutCausticEmissionGateLogged)
@@ -83,7 +83,7 @@ class RayTracingDiagnostics{
 
         const u32 lightCount = cast<u32>(lights.size());
         for(u32 i = 0u; i < lightCount; ++i){
-            const SceneLightGpuData light = lights[cast<usize>(i)];
+            const NwbSceneLight light = lights[cast<usize>(i)];
             if(light.params.w < 0.0f)
                 continue;
             StringView lightKind = "spot";

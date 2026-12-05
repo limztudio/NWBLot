@@ -193,36 +193,12 @@ b8 ReadMaterialVariant(in Path file, in MetascriptValue asset, mut String result
         error("Material meta '{}': field '{}' is required", file, s_MaterialMetaShaderVariantField);
         return false;
     }
-    String joined;
-    StringView raw = "";
-    if(field.value().isList()){
-        const Span<MetascriptValue> list = field.value().listView();
-        usize bytes = 0u;
-        if(!list.empty())
-            bytes = list.size() - 1u;
-        for(in MetascriptValue item : list){
-            if(!item.isString()){
-                error("Material meta '{}': field '{}' list elements must be strings", file, s_MaterialMetaShaderVariantField);
-                return false;
-            }
-            bytes += item.asString().size();
-        }
-        joined.reserve(bytes);
-        for(usize index = 0u; index < list.size(); ++index){
-            if(index > 0u)
-                joined.push_back(';');
-            joined.append(list[index].asString());
-        }
-        raw = joined;
-    }
-    else if(field.value().isString())
-        raw = field.value().asString();
-    else{
-        error("Material meta '{}': field '{}' must be a string or list of strings", file, s_MaterialMetaShaderVariantField);
+    if(!field.value().isString()){
+        error("Material meta '{}': field '{}' must be a string", file, s_MaterialMetaShaderVariantField);
         return false;
     }
 
-    const StringView signature = TrimView(raw);
+    const StringView signature = TrimView(field.value().asString());
     if(signature.empty()){
         error("Material meta '{}': field '{}' must not be empty", file, s_MaterialMetaShaderVariantField);
         return false;
@@ -586,6 +562,8 @@ b8 ValidateMaterialCookInterfaces(in Span<MaterialBindEntry> entries, mut Span<M
     }
     return true;
 }
+
+registration AssetCodecSerialize(MaterialAssetCodec, Material, SerializeMaterialAsset);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

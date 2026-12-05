@@ -2,13 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/raytrace/gpu/optical_bounds_finalize_constants.adhd>
 #include <impl/ecs_render/raytrace/gpu/optical_bounds_finalize_cs.adhd>
 #include <impl/ecs_render/optics/optical_scene.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/assets_graphics/transparent_subsystem.adhd>
 #include <impl/ecs_mesh/skinning/local_bounds.adhd>
-#include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -34,9 +34,9 @@ class RayTracingOpticalBoundsFinalizeSnapshot{
     public Vector<RayTracingOpticalRuntimeInputGpu> inputs;
     public Vector<BufferHandle> boundsBuffers;
     public mut GraphicsRuntime graphics;
-    public GpuDescriptorHandle inputDescriptor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle outputDescriptor = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle sourceDescriptor = GpuDescriptorHandleInvalid();
+    public GpuRawBuffer inputDescriptor;
+    public GpuRWRawBuffer outputDescriptor;
+    public GpuRawBuffer sourceDescriptor;
     public GpuPhysicalQueueId queue;
     public u32 instanceCount = 0u;
     public b8 staticBoundsComplete = false;
@@ -55,8 +55,10 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
     private Vector<RayTracingOpticalBoundsFinalizeHandle> m_snapshots;
     private BufferHandle m_inputBuffer;
     private BufferHandle m_outputBuffer;
-    private GpuDescriptorHandle m_inputDescriptor = GpuDescriptorHandleInvalid();
-    private GpuDescriptorHandle m_outputDescriptor = GpuDescriptorHandleInvalid();
+    private GpuDescriptorTracker m_inputDescriptors;
+    private GpuDescriptorTracker m_outputDescriptors;
+    private GpuRawBuffer m_inputDescriptor;
+    private GpuRWRawBuffer m_outputDescriptor;
     private GpuKernelPipelineCache m_kernelPipelineCache;
 
     public RayTracingOpticalBoundsFinalizeResources(mut GraphicsRuntime graphics){
@@ -66,28 +68,29 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
 
     public void invalidate(){
         this.m_snapshots.clear();
-        this.retire(this.m_inputBuffer, this.m_inputDescriptor);
-        this.retire(this.m_outputBuffer, this.m_outputDescriptor);
+        mut Device device = this.m_graphics.getDevice();
+        mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+        if(!this.m_inputBuffer.valid() || this.m_inputBuffer.deref().getDeviceGeneration() == device.getDeviceGeneration())
+            this.m_inputDescriptors.releaseAll(heap);
+        else
+            this.m_inputDescriptors = GpuDescriptorTracker();
+        if(!this.m_outputBuffer.valid() || this.m_outputBuffer.deref().getDeviceGeneration() == device.getDeviceGeneration())
+            this.m_outputDescriptors.releaseAll(heap);
+        else
+            this.m_outputDescriptors = GpuDescriptorTracker();
         this.m_inputBuffer.reset();
         this.m_outputBuffer.reset();
-        this.m_inputDescriptor = GpuDescriptorHandleInvalid();
-        this.m_outputDescriptor = GpuDescriptorHandleInvalid();
+        this.m_inputDescriptor = GpuRawBuffer();
+        this.m_outputDescriptor = GpuRWRawBuffer();
         this.m_kernelPipelineCache.reset();
     }
 
-    private void retire(in BufferHandle buffer, in GpuDescriptorHandle descriptor){
-        mut Device device = this.m_graphics.getDevice();
-        mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-        if(heap.isInitialized() && buffer.valid() && descriptor.valid() && buffer.deref().getDeviceGeneration() == device.getDeviceGeneration())
-            heap.free(descriptor);
-    }
-
-    private b8 ensureBuffer(mut BufferHandle buffer, mut GpuDescriptorHandle descriptor, in usize byteSize, in Name identity, in b8 output){
+    private b8 ensureBuffer(mut BufferHandle buffer, mut GpuDescriptorTracker tracker, mut u32 outSlot, in usize byteSize, in Name identity, in b8 output){
         mut Device device = this.m_graphics.getDevice();
         mut GpuDescriptorHeap heap = device.getDescriptorHeap();
         if(buffer.valid() && buffer.deref().getDeviceGeneration() != device.getDeviceGeneration())
             return false;
-        if(buffer.valid() && buffer.deref().getCreationDescription().byteSize >= byteSize && descriptor.valid())
+        if(buffer.valid() && buffer.deref().getCreationDescription().byteSize >= byteSize && outSlot != s_GpuInvalidSlot)
             return true;
         BufferDesc desc;
         desc.setByteSize(byteSize).setCanHaveRawViews(true).setCanHaveUAVs(output).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(identity).enableAutomaticStateTracking(ResourceStates::Common);
@@ -95,21 +98,32 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
         if(!replacementResult.has_value())
             return false;
         BufferHandle replacement = replacementResult.value();
-        DescriptorWriteItem write = DescriptorWriteItemRawBufferSrv(0u, replacement.deref());
-        if(output)
-            write = DescriptorWriteItemRawBufferUav(0u, replacement.deref());
-        const Expected<GpuDescriptorHandle> slotResult = RegisterDescriptor(heap, GpuDescriptorClass::StorageBuffer, write);
-        if(!slotResult.has_value())
-            return false;
-        const GpuDescriptorHandle slot = slotResult.value();
-        if(descriptor.valid())
-            heap.free(descriptor);
+        GpuDescriptorTracker staged;
+        u32 nextSlot = s_GpuInvalidSlot;
+        if(output){
+            const Expected<GpuRWRawBuffer> slotResult = staged.registerRWRawBuffer(heap, replacement);
+            if(!slotResult.has_value()){
+                staged.releaseAll(heap);
+                return false;
+            }
+            nextSlot = slotResult.value().slot;
+        }
+        else{
+            const Expected<GpuRawBuffer> slotResult = staged.registerRawBuffer(heap, replacement);
+            if(!slotResult.has_value()){
+                staged.releaseAll(heap);
+                return false;
+            }
+            nextSlot = slotResult.value().slot;
+        }
+        tracker.releaseAll(heap);
+        tracker = staged;
         buffer = replacement;
-        descriptor = slot;
+        outSlot = nextSlot;
         return true;
     }
 
-    public Expected<RayTracingOpticalBoundsFinalizeHandle> prepare(in RayTracingOpticalSceneGather gather, in GpuDescriptorHandle sourceDescriptor, mut RendererShaderSystem shaderSystem){
+    public Expected<RayTracingOpticalBoundsFinalizeHandle> prepare(in RayTracingOpticalSceneGather gather, in GpuRawBuffer sourceDescriptor, mut RendererShaderSystem shaderSystem){
         this.m_kernelPipelineCache.beginFrame();
         if(
             gather.runtimeBounds.empty() || !sourceDescriptor.valid()
@@ -121,8 +135,14 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
         mut Device device = this.m_graphics.getDevice();
         const usize inputBytes = ComputeOpticalRuntimeInputsByteSize(gather.runtimeBounds.size(), size_of<RayTracingOpticalRuntimeInputGpu>());
         const usize outputBytes = ComputeOpticalResolvedSceneByteSize(cast<usize>(s_ShaderRtOpticalSceneHeaderBytes), gather.instances.size(), cast<usize>(s_ShaderRtOpticalInstanceBytes));
-        const b8 inputReady = this.ensureBuffer(this.m_inputBuffer, this.m_inputDescriptor, inputBytes, Name(s_RenderNameRaytraceOpticalRuntimeInputs), false);
-        const b8 outputReady = inputReady && this.ensureBuffer(this.m_outputBuffer, this.m_outputDescriptor, outputBytes, Name(s_RenderNameRaytraceOpticalResolvedScene), true);
+        u32 inputSlot = this.m_inputDescriptor.slot;
+        const b8 inputReady = this.ensureBuffer(this.m_inputBuffer, this.m_inputDescriptors, inputSlot, inputBytes, Name(s_RenderNameRaytraceOpticalRuntimeInputs), false);
+        if(inputReady)
+            this.m_inputDescriptor = GpuRawBuffer(inputSlot);
+        u32 outputSlot = this.m_outputDescriptor.slot;
+        const b8 outputReady = inputReady && this.ensureBuffer(this.m_outputBuffer, this.m_outputDescriptors, outputSlot, outputBytes, Name(s_RenderNameRaytraceOpticalResolvedScene), true);
+        if(outputReady)
+            this.m_outputDescriptor = GpuRWRawBuffer(outputSlot);
         if(!outputReady){
             error("Ray optical bounds: failed to create finalize buffers");
             return MakeUnexpected(Failure());
@@ -189,9 +209,11 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
     }
 
     private b8 ensurePipeline(mut RendererShaderSystem shaderSystem){
+        mut Device device = this.m_graphics.getDevice();
+        ConfigureRendererComputeAutoAcquire<TransparentSubsystem>(this.m_kernelPipelineCache, device, shaderSystem);
         if(!RegisterRendererComputePipeline<TransparentSubsystem>(
             this.m_kernelPipelineCache,
-            this.m_graphics.getDevice(),
+            device,
             shaderSystem,
             GpuShaderId(OpticalBoundsFinalizePipeline, "compute"),
             s_DefaultVariant,

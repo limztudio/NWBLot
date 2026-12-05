@@ -28,7 +28,7 @@ b8 NwbBvhRayConservativeAabb(
     if(!IsFinite(VectorSingle(origin.xyz, 0.0f)) || !IsFinite(VectorSingle(direction.xyz, 0.0f)) || !IsFinite(VectorSingle(boxMin.xyz, 0.0f)) || !IsFinite(VectorSingle(boxMax.xyz, 0.0f)) || Any(boxMin.xyz > boxMax.xyz))
         return true;
     for(u32 axis = 0u; axis < 3u; ++axis){
-        const f32 error = 0.00000095367431640625f * (Max(Abs(boxMin[axis]), Abs(boxMax[axis])) + Abs(origin[axis])) + AsFloat(0x00800000u);
+        const f32 error = 0.00000095367431640625f * (Max(Abs(boxMin[axis]), Abs(boxMax[axis])) + Abs(origin[axis])) + s_FloatMinNormal;
         if(direction[axis] == 0.0f){
             if(origin[axis] < boxMin[axis] - error || origin[axis] > boxMax[axis] + error)
                 return false;

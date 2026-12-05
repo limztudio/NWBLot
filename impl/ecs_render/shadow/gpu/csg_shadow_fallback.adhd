@@ -2,12 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#ifndef NWB_CSG_SHADOW_HW_TRACE
-#define NWB_CSG_SHADOW_HW_TRACE 0
-#endif
-#ifndef NWB_LIGHT_SPACE_MAP_ONLY
-#define NWB_LIGHT_SPACE_MAP_ONLY 0
-#endif
 #ifndef NWB_LIGHT_SPACE_OCCLUDER
 #define NWB_LIGHT_SPACE_OCCLUDER 0
 #endif
@@ -25,11 +19,11 @@
 #include "shadow_heap_resources.adhd"
 #include "impl/ecs_render/csg/gpu/ray_geometry.adhd"
 
-#if NWB_LIGHT_SPACE_MAP_ONLY && (NWB_CSG_SHADOW_HW_TRACE || NWB_LIGHT_SPACE_OCCLUDER == 1)
+#if NWB_CSG_RAY_HARDWARE || NWB_LIGHT_SPACE_OCCLUDER == 1
 #include "impl/ecs_render/mesh/gpu/bindless_heap_mesh.adhd"
 #endif
 
-#if NWB_CSG_SHADOW_HW_TRACE
+#if NWB_CSG_RAY_HARDWARE
 #define NWB_CSG_RAY_RETAINED_POSE 1
 #include "impl/assets_graphics/common/math.adhd"
 
@@ -42,7 +36,7 @@ b8 NwbCsgRayPrepareHardwareRay(
     mut VectorSingle queryDirection
 ){
     const NwbSwBvhInstance retained = NwbCsgRayLoadInstance(contextSlot, instanceIndex);
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> contextSlots = NwbLightSpaceMaterialContextSlots();
+    const RayTraceMaterialContextSlots contextSlots = NwbLightSpaceMaterialContextSlots();
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(contextSlots.sceneSlots.z)[instanceIndex];
     const NwbMeshInstanceData current = NwbHeapMeshInstances(contextSlots.materialSlots.x)[material.meshInstanceIndex];
     const VectorSingle localOrigin = NwbSwBvhTransformPoint(retained, worldOrigin);
@@ -223,7 +217,7 @@ VectorHalf NwbCsgShadowRayVisibility(in VectorSingle origin, in VectorSingle dir
         return NwbCsgShadowRayFailure(s_ShaderCsgRayFailureTopology);
 
     const u32 contextSlot = g_NwbLightSpacePush.csgContextSlot;
-    const ConstantBuffer<NwbRayTraceMaterialContextSlots, Std140DataLayout> contextSlots = NwbLightSpaceMaterialContextSlots();
+    const RayTraceMaterialContextSlots contextSlots = NwbLightSpaceMaterialContextSlots();
     const u32 materialSlot = contextSlots.sceneSlots.z;
     const ByteAddressBuffer contextBuffer = NwbHeapRawBuffer(contextSlot);
     const u32 activeOffset = contextBuffer.Load(s_ShaderCsgRayContextActiveBaseOffset);

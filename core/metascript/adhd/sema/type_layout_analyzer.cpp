@@ -626,6 +626,31 @@ b8 TypeLayoutAnalyzer::requiresDeclarationFieldOrder(const ClassDecl& decl, cons
             return true;
     }
 
+    auto typeContainsGpuHandle = [&](const auto& self, const TypeRef* typeRef, const u32 depth)noexcept -> b8{
+        if(!typeRef || depth >= 16u || typeRef->isFuncType)
+            return false;
+        const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(typeRef);
+        const TypeRef& eff = unwrapped ? *unwrapped : *typeRef;
+        const MStringView baseName = m_symbols.resolveBaseTypeName(eff.name);
+        if(BuiltinTypeSemantics::ClassifyGpuHandleType(baseName) != GpuHandleKind::None)
+            return true;
+        if(baseName == "Array" && !eff.templateArgs.empty() && eff.templateArgs[0].type)
+            return self(self, eff.templateArgs[0].type, depth + 1u);
+        if(const ClassDecl* nestedCls = m_symbols.findClass(baseName); nestedCls && !nestedCls->isExtern && !nestedCls->isGpuPipeline){
+            for(const FieldDecl* nf : nestedCls->fields){
+                if(nf && !nf->isStatic && self(self, nf->type, depth + 1u))
+                    return true;
+            }
+        }
+        return false;
+    };
+    for(const FieldDecl* field : fields){
+        if(!field || field->isStatic)
+            continue;
+        if(field->isRowMajor || typeContainsGpuHandle(typeContainsGpuHandle, field->type, 0u))
+            return true;
+    }
+
     return !areFieldDeclsAndInitsOrderIndependent(fields, nullptr, nullptr, {}, 0u);
 }
 

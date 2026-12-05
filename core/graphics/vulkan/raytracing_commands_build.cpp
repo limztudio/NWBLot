@@ -339,6 +339,47 @@ void CommandList::buildBottomLevelAccelStruct(RayTracingAccelStruct* accelStruct
         return;
     buildInfo.scratchData.deviceAddress = *scratchAddressResult;
 
+    if(m_enableAutomaticBarriers){
+        BarrierBatchScope barrierBatch(*this);
+        Vector<Buffer*, Alloc::ScratchArena> buildInputBuffers(scratchArena);
+        buildInputBuffers.reserve(numGeometries * 3u);
+        const auto transitionBuildInput = [&](Buffer* const buffer){
+            if(!buffer)
+                return;
+            for(Buffer* const seen : buildInputBuffers){
+                if(seen == buffer)
+                    return;
+            }
+            buildInputBuffers.push_back(buffer);
+            ensureReadOnlyBufferState(*buffer, ResourceStates::AccelStructBuildInput);
+        };
+
+        for(usize i = 0u; i < numGeometries; ++i){
+            const RayTracingGeometryDesc& geomDesc = geometries[i];
+            if(geomDesc.geometryType == RayTracingGeometryType::Triangles){
+                const RayTracingGeometryTriangles& triangles = geomDesc.geometryData.triangles;
+                transitionBuildInput(triangles.vertexBuffer);
+                transitionBuildInput(triangles.indexBuffer);
+                transitionBuildInput(triangles.ommIndexBuffer);
+            }
+            else if(geomDesc.geometryType == RayTracingGeometryType::AABBs){
+                transitionBuildInput(geomDesc.geometryData.aabbs.buffer);
+            }
+            else if(geomDesc.geometryType == RayTracingGeometryType::Spheres){
+                const RayTracingGeometrySpheres& spheres = geomDesc.geometryData.spheres;
+                transitionBuildInput(spheres.vertexBuffer);
+                transitionBuildInput(spheres.indexBuffer);
+            }
+            else if(geomDesc.geometryType == RayTracingGeometryType::Lss){
+                const RayTracingGeometryLss& lss = geomDesc.geometryData.lss;
+                transitionBuildInput(lss.vertexBuffer);
+                transitionBuildInput(lss.indexBuffer);
+            }
+        }
+    }
+    if(m_commandRecordingFailed)
+        return;
+
     if(hasPriorBuild){
         auto reuseBarrier = VulkanDetail::MakeVkStruct<VkMemoryBarrier2>(VK_STRUCTURE_TYPE_MEMORY_BARRIER_2);
         reuseBarrier.srcStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
@@ -367,6 +408,8 @@ void CommandList::buildBottomLevelAccelStruct(RayTracingAccelStruct* accelStruct
         return;
     }
     m_context.deviceDispatch.vkCmdBuildAccelerationStructuresKHR(m_currentCmdBuf->m_cmdBuf, 1, &buildInfo, &pRangeInfos);
+    if(!m_stateTracker.isPermanentBuffer(*asBuffer))
+        m_stateTracker.beginTrackingTransientBuffer(*asBuffer, ResourceStates::AccelStructWrite, s_EntireBuffer, false, true);
 
     for(usize i = 0u; i < numGeometries; ++i){
         const RayTracingGeometryDesc& geomDesc = geometries[i];

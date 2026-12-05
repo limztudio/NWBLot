@@ -33,23 +33,10 @@
 
 static_assert(size_of<NwbRtInstanceMaterial>() == size_of<NwbRtInstanceMaterial>(), "NwbRtInstanceMaterial must match the shader NwbRtInstanceMaterial std430 layout (9 x uint)");
 static_assert(offset_of<NwbRtInstanceMaterial>(shadingModelId) == size_of<u32>() * 2u);
-static_assert(RtInstanceMaterialFlag::Transparent == s_ShaderRtInstanceMaterialFlagTransparent);
-static_assert(RtInstanceMaterialFlag::Refractive == s_ShaderRtInstanceMaterialFlagRefractive);
-static_assert(RtInstanceMaterialFlag::CsgShadow == s_ShaderRtInstanceMaterialFlagCsgShadow);
-static_assert(RtInstanceMaterialFlag::RefractionEntryCertified == s_ShaderRtInstanceMaterialFlagRefractionEntryCertified);
-static_assert(s_RtShadowBaseInstanceMask == s_ShaderRtShadowBaseInstanceMask);
-static_assert(s_RtShadowTransparentInstanceMask == s_ShaderRtShadowTransparentInstanceMask);
-static_assert(s_RtShadowOpaqueInstanceMask == s_ShaderRtShadowOpaqueInstanceMask);
-static_assert(s_RtCsgInstanceMask == s_ShaderRtCsgInstanceMask);
-static_assert(s_RtRefractiveInstanceMask == s_ShaderRtRefractiveInstanceMask);
-static_assert(s_RtNonRefractiveInstanceMask == s_ShaderRtNonRefractiveInstanceMask);
-static_assert(s_SceneShadowSlotCount == s_ShaderSceneShadowSlotCount);
 static_assert(size_of<RayTraceMaterialContextSlots>() == size_of<u32>() * 8u, "Ray-trace material-context slots must stay two uint4 lanes");
 static_assert(GpuUploadBlobId().generation == 0u && GpuUploadBlobId().index == s_PreparedGraphInvalidIndex);
-static_assert(size_of<NwbBvhNodeGpu>() == s_NwbBvhNodeGpuByteSize, "NwbBvhNodeGpu must match the shader NwbBvhNode std430 layout");
-static_assert(size_of<SceneSwBvhInstanceGpu>() == size_of<f32x3x4>() + size_of<u32>() * 4u, "SceneSwBvhInstanceGpu must stay a tight 64-byte record");
-static_assert(s_BvhSortGroupSize == s_ShaderBvhSortGroupSize);
-static_assert(s_BvhBuildModeFull == s_ShaderBvhBuildModeFull);
+static_assert(size_of<NwbBvhNode>() == 32u, "NwbBvhNode must match the shader NwbBvhNode std430 layout");
+static_assert(size_of<NwbSwBvhInstance>() == size_of<f32x4>() * 3u + size_of<u32>() * 4u, "NwbSwBvhInstance must stay a tight 64-byte record");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -71,13 +58,6 @@ Expected<RenderableRayTracingMeshResources, RenderableMeshResolution> ResolveRen
     result.resolvedMesh = resolved.value();
     result.meshResources = mesh.value();
     return result;
-}
-
-ComputeState MakeComputePassState(in ComputePipelineHandle pipeline){
-    ComputeState state;
-    if(pipeline.valid())
-        state.setPipeline(pipeline.deref());
-    return state;
 }
 
 

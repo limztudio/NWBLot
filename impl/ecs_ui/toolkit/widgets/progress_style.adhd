@@ -12,8 +12,8 @@
 const f64 s_ProgressIndeterminateSegmentFraction = 0.3;
 const Name s_ProgressTrackRegionName = "progress.track";
 const Name s_ProgressFillRegionName = "progress.fill";
-const Name s_ProgressTrackFallbackRegionName = "scrollbar.track";
-const Name s_ProgressFillFallbackRegionName = "scrollbar.thumb.normal";
+const Name s_ProgressTrackFallbackRegionName = "scroll.track";
+const Name s_ProgressFillFallbackRegionName = "scroll.thumb";
 
 enum<u8> ProgressOrientation{
     Horizontal = 0u,

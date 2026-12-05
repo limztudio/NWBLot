@@ -47,6 +47,8 @@ private:
 
     Vector<u32, Alloc::GlobalArena> m_spirvWords;
     AStringView m_entryPointName;
+    usize m_entryPointByteOffset = 0u;
+    usize m_entryPointLength = 0u;
 
     Vector<VkSpecializationMapEntry, Alloc::GlobalArena> m_specializationEntries;
     Vector<u32, Alloc::GlobalArena> m_specializationData;

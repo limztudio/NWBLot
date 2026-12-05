@@ -178,7 +178,7 @@ class DeferredAvboitResourceImports{
     public void publish(mut DeferredGraphResourceImportResult result)const;
 }
 
-static_assert(s_DeferredLightGpuByteCount == size_of<f32>() * s_ShaderSceneLightRecordFloatCount * s_SceneMaxLights, "RendererDeferredState light cache size drifted");
+static_assert(s_DeferredLightGpuByteCount == size_of<f32>() * s_ShaderSceneLightRecordFloatCount * s_ShaderMaxSceneLights, "RendererDeferredState light cache size drifted");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

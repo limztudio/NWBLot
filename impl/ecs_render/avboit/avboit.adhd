@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-RendererAvboitPushConstants BuildRendererAvboitPushConstants(in AvboitFrameTargets targets){
+NwbAvboitPushHeader BuildRendererAvboitPushConstants(in AvboitFrameTargets targets){
     ValidateAvboitPushConstantTargets(targets);
     return ResolveRendererAvboitPushConstants(
         AvboitTargetsFullWidth(targets),

@@ -60,20 +60,12 @@ class OpticalBoundsFinalizeTask{
         ))
             return false;
         commandList.endRenderPass();
-        commandList.setBufferState(this.m_source.deref(), ResourceStates::ShaderResource);
-        commandList.setBufferState(resources.inputBuffer.deref(), ResourceStates::CopyDest);
-        commandList.setBufferState(resources.outputBuffer.deref(), ResourceStates::UnorderedAccess);
-        for(in BufferHandle bounds : resources.boundsBuffers)
-            commandList.setBufferState(bounds.deref(), ResourceStates::ShaderResource);
-        commandList.commitBarriers();
         if(!commandList.tryWriteBuffer(resources.inputBuffer.deref(), inputs.value().span(), 0u))
             return false;
-        commandList.setBufferState(resources.inputBuffer.deref(), ResourceStates::ShaderResource);
-        commandList.commitBarriers();
         GpuKernelCommandContext ctx(resources.graphics, resources.pipelineCache, commandList);
-        const GpuRawBuffer sourceScene(resources.sourceDescriptor.slot());
-        const GpuRawBuffer runtimeInputs(resources.inputDescriptor.slot());
-        GpuRWRawBuffer outputScene(resources.outputDescriptor.slot());
+        const GpuRawBuffer sourceScene = resources.sourceDescriptor;
+        const GpuRawBuffer runtimeInputs = resources.inputDescriptor;
+        GpuRWRawBuffer outputScene = resources.outputDescriptor;
         u32 staticComplete = 0u;
         if(resources.staticBoundsComplete)
             staticComplete = 1u;
@@ -94,10 +86,6 @@ class OpticalBoundsFinalizeTask{
                 staticComplete
             );
         }
-        commandList.setBufferState(resources.inputBuffer.deref(), ResourceStates::Common);
-        commandList.setBufferState(resources.outputBuffer.deref(), ResourceStates::Common);
-        commandList.setBufferState(this.m_source.deref(), ResourceStates::Common);
-        commandList.commitBarriers();
         return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
     }
 }
@@ -134,9 +122,9 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(in RayT
     result.resource = resourceResult.value();
     const GpuGraphResourceId inputs = inputsResult.value();
 
-    const GpuRawBuffer sourceHandle(finalize.sourceDescriptor.slot());
-    const GpuRawBuffer inputsHandle(finalize.inputDescriptor.slot());
-    const GpuRWRawBuffer outputHandle(finalize.outputDescriptor.slot());
+    const GpuRawBuffer sourceHandle = finalize.sourceDescriptor;
+    const GpuRawBuffer inputsHandle = finalize.inputDescriptor;
+    const GpuRWRawBuffer outputHandle = finalize.outputDescriptor;
     GpuResourceGraphRegistry registry;
     registry.registerHandle(sourceHandle, source);
     registry.registerHandle(inputsHandle, inputs);

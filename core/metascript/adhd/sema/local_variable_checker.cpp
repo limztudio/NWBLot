@@ -150,7 +150,6 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     LambdaCaptureAnalyzer(scope, m_checker.m_symbols).propagateFuncCaptureBytes(stmt.varType, arg);
             }
         }
-        m_checker.maybeAdaptInitToTChar(ownerClass, method, scope, baseVarTypeName, stmt.expr, stmt.isCtorInit ? Span<Expr* const>(stmt.arguments.data(), stmt.arguments.size()) : Span<Expr* const>{});
     }
 
     if(stmt.expr){

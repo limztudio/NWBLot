@@ -3,6 +3,8 @@
 
 
 #include <impl/assets_texture/loader.adhd>
+#include <impl/ecs_ui/toolkit/gpu/output_pipeline.adhd>
+#include <impl/ecs_ui/toolkit/gpu/paint_pipeline.adhd>
 #include <impl/ecs_ui/toolkit/gpu/sampled_texture_resources.adhd>
 #include <impl/ecs_ui/toolkit/paint.adhd>
 
@@ -12,11 +14,21 @@
 
 type GpuVersion<T> = Shared<T>;
 
+u64 PackUiOutputFramebufferKey(in FramebufferInfo info){
+    u64 color0 = cast<u64>(Format::UNKNOWN);
+    if(!info.colorFormats.empty())
+        color0 = cast<u64>(info.colorFormats[0u]);
+    const u64 count = cast<u64>(info.colorFormats.size()) & 0xffu;
+    const u64 depth = cast<u64>(info.depthFormat) & 0xffu;
+    const u64 samples = cast<u64>(info.sampleCount) & 0xffffu;
+    const u64 quality = cast<u64>(info.sampleQuality) & 0xffffu;
+    return (color0 & 0xffu) | (count << 8u) | (depth << 16u) | (samples << 24u) | (quality << 40u);
+}
+
 class GpuPageVersion<TPage> : NoCopy{
     private mut GraphicsRuntime m_graphics;
     public TPage m_page;
-    public TextureHandle m_texture;
-    public GpuDescriptorHandle m_sampledImage;
+    public GpuOwnedTexture<GpuTexture2D<f32x4>> m_texture;
     public QueueSubmissionToken m_readinessToken;
     public u64 m_lastUsedTick = 0u;
 
@@ -24,7 +36,10 @@ class GpuPageVersion<TPage> : NoCopy{
         this.m_graphics = graphics;
         this.m_page = page;
     }
-    public ~GpuPageVersion(){ FreeGpuDescriptor(this.m_graphics, this.m_sampledImage); }
+    public ~GpuPageVersion(){
+        mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
+        this.m_texture.release(heap);
+    }
 }
 
 type GpuGlyphVersion = GpuPageVersion<SharedGlyphPage>;
@@ -55,44 +70,66 @@ class GpuSkinVersion : NoCopy{
 
 class GpuEffectBufferVersion : NoCopy{
     private mut GraphicsRuntime m_graphics;
-    public BufferHandle m_buffer;
-    public GpuDescriptorHandle m_descriptor;
+    public GpuOwnedBuffer<GpuRawBuffer> m_buffer;
     public usize m_wordCapacity = 0u;
 
     public GpuEffectBufferVersion(mut GraphicsRuntime graphics){ this.m_graphics = graphics; }
-    public ~GpuEffectBufferVersion(){ FreeGpuDescriptor(this.m_graphics, this.m_descriptor); }
+    public ~GpuEffectBufferVersion(){
+        mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
+        this.m_buffer.release(heap);
+    }
 }
 
 class GpuTargetVersion : NoCopy{
     private mut GraphicsRuntime m_graphics;
-    public TextureHandle m_color;
+    public GpuOwnedTexture<GpuTexture2D<f32x4>> m_color;
     public FramebufferHandle m_framebuffer;
-    public GpuDescriptorHandle m_sampledImage;
     public QueueSubmissionToken m_readinessToken;
 
     public GpuTargetVersion(mut GraphicsRuntime graphics){ this.m_graphics = graphics; }
-    public ~GpuTargetVersion(){ FreeGpuDescriptor(this.m_graphics, this.m_sampledImage); }
+    public ~GpuTargetVersion(){
+        mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
+        this.m_color.release(heap);
+    }
 }
 
 class GpuSharedResources : NoCopy{
     private mut GraphicsRuntime m_graphics;
+    public GpuGraphicsPipelineCache m_pipelineCache;
     public ShaderHandle m_vertexShader;
     public ShaderHandle m_pixelShader;
     public ShaderHandle m_outputVertexShader;
     public ShaderHandle m_outputPixelShader;
     public InputLayoutHandle m_inputLayout;
-    public BindingLayoutHandle m_layout;
-    public BindingLayoutHandle m_outputLayout;
-    public Array<GraphicsPipelineHandle, s_PaintBlendModeCount> m_pipelines;
-    public GraphicsPipelineHandle m_outputPipeline;
-    public SamplerHandle m_sampler;
-    public GpuDescriptorHandle m_samplerDescriptor;
+    public GpuOwnedSampler<GpuSampler> m_sampler;
     public b8 m_loggedRasterReplayActive = false;
 
-    public GpuSharedResources(mut GraphicsRuntime graphics){ this.m_graphics = graphics; }
-    public ~GpuSharedResources(){ FreeGpuDescriptor(this.m_graphics, this.m_samplerDescriptor); }
+    public GpuSharedResources(mut GraphicsRuntime graphics){
+        this.m_graphics = graphics;
+        this.m_pipelineCache = GpuGraphicsPipelineCache(graphics);
+    }
+    public ~GpuSharedResources(){
+        mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
+        this.m_sampler.release(heap);
+        this.m_pipelineCache.reset();
+    }
     public mut GraphicsRuntime graphics(){ return this.m_graphics; }
-    public in GraphicsPipelineHandle pipeline(in PaintBlendMode mode)const{ return this.m_pipelines[cast<usize>(mode)]; }
+    public Optional<GraphicsPipelineHandle> findPaintPipeline(in PaintBlendMode mode)const{
+        return this.m_pipelineCache.findGraphics(
+            GpuShaderId(UiPaintPipeline, "vertex"),
+            GpuShaderId(UiPaintPipeline, "fragment"),
+            s_DefaultVariant,
+            cast<u64>(mode)
+        );
+    }
+    public Optional<GraphicsPipelineHandle> findOutputPipeline(in FramebufferInfo info)const{
+        return this.m_pipelineCache.findGraphics(
+            GpuShaderId(UiOutputPipeline, "vertex"),
+            GpuShaderId(UiOutputPipeline, "fragment"),
+            s_DefaultVariant,
+            PackUiOutputFramebufferKey(info)
+        );
+    }
 }
 
 
@@ -107,7 +144,7 @@ class GpuTargetReadyTask{
         return requirements;
     }
     public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
-        in RhiTexture expected = this.target.deref().m_color.deref();
+        in RhiTexture expected = this.target.deref().m_color.texture.deref();
         return VisitGpuTaskTexture(context.declarations, this.color, lambda[in expected](mut RhiTexture texture) -> b8{ return SameAddress(texture, expected); })
             && !commands.commandRecordingFailed();
     }
@@ -120,7 +157,7 @@ Expected<GpuTaskId> DeclareGpuTargetInitialization(in GpuVersion<GpuTargetVersio
     colorDesc.setType(GpuGraphResourceType::Texture);
     colorDesc.setInitialState(ResourceStates::Unknown);
     colorDesc.setExternalFinalState(ResourceStates::ShaderResource);
-    const Expected<GpuGraphResourceId> color = graph.importTexture(target.deref().m_color, colorDesc);
+    const Expected<GpuGraphResourceId> color = graph.importTexture(target.deref().m_color.texture, colorDesc);
     if(!color.has_value())
         return MakeUnexpected(Failure());
 
@@ -169,9 +206,9 @@ Expected<GpuVersion<GpuTargetVersion>> CreateGpuTargetNamed(in SharedPool versio
     const Expected<TextureHandle> color = device.createTexture(description);
     if(!color.has_value())
         return MakeUnexpected(Failure());
-    target.deref().m_color = color.value();
+    target.deref().m_color.texture = color.value();
     FramebufferDesc framebufferDesc;
-    framebufferDesc.addColorAttachment(target.deref().m_color.deref());
+    framebufferDesc.addColorAttachment(color.value().deref());
     const Expected<FramebufferHandle> framebuffer = device.createFramebuffer(framebufferDesc);
     if(!framebuffer.has_value())
         return MakeUnexpected(Failure());
@@ -187,8 +224,14 @@ Expected<GpuVersion<GpuTargetVersion>> CreateGpuTargetNamed(in SharedPool versio
     target.deref().m_readinessToken = submitted.value();
     if(!submitted.value().valid() || !submitted.value().hasPhysicalQueueIdentity())
         return MakeUnexpected(Failure());
-    if(!PrepareGpuSampledTextureDescriptor(graphics, target.deref().m_color, Format::RGBA16_FLOAT, target.deref().m_sampledImage))
+    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+    const Expected<GpuOwnedTexture<GpuTexture2D<f32x4>>> wrapped = WrapOwnedGpuTexture<GpuTexture2D<f32x4>>(
+        color.value(),
+        RegisterGpuTexture2D<f32x4>(heap, color.value())
+    );
+    if(!wrapped.has_value())
         return MakeUnexpected(Failure());
+    target.deref().m_color = wrapped.value();
     return target;
 }
 

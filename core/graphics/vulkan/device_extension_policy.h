@@ -35,7 +35,6 @@ namespace DeviceExtensionFeature{
         FragmentShadingRate,
         DescriptorBuffer,
         DeviceFault,
-        TextureCompressionAstcHdr,
         kCount,
     };
 };

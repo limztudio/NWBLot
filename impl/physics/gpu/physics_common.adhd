@@ -1100,21 +1100,28 @@ void NwbPhysicsSdfSampleTrilinear(
     mut f32 outDistGrid,
     mut VectorSingle outRawGradUnscaled
 ){
-    const VectorSingle boundsMin = VectorSingle(sdf.boundsMin, 0.0f);
-    const VectorSingle boundsMax = VectorSingle(sdf.boundsMax, 0.0f);
-    const VectorSingle invCellSize = VectorSingle(sdf.invCellSize, 0.0f);
-    const VectorSingle localP3 = VectorSingle(localP.xyz, 0.0f);
-    outClampedP = Clamp(localP3, boundsMin, boundsMax);
-    const VectorSingle rel = (outClampedP - boundsMin) * invCellSize;
-    const VectorSingle maxIdxF = VectorSingle(cast<f32>(sdf.dimX - 2u), cast<f32>(sdf.dimY - 2u), cast<f32>(sdf.dimZ - 2u), 0.0f);
-    const VectorSingle idxF = Clamp(Floor(Max(rel, VectorSingle(0.0f))), VectorSingle(0.0f), maxIdxF);
-    const u32 x0 = cast<u32>(idxF.x);
-    const u32 y0 = cast<u32>(idxF.y);
-    const u32 z0 = cast<u32>(idxF.z);
-    const VectorSingle tVec = Clamp(rel - idxF, VectorSingle(0.0f), VectorSingle(1.0f));
-    const f32 tx = tVec.x;
-    const f32 ty = tVec.y;
-    const f32 tz = tVec.z;
+    u32 x0 = 0u;
+    u32 y0 = 0u;
+    u32 z0 = 0u;
+    f32 tx = 0.0f;
+    f32 ty = 0.0f;
+    f32 tz = 0.0f;
+    NwbPhysicsSdfComputeGridCell(
+        localP,
+        VectorSingle(sdf.boundsMin, 0.0f),
+        VectorSingle(sdf.boundsMax, 0.0f),
+        VectorSingle(sdf.invCellSize, 0.0f),
+        sdf.dimX,
+        sdf.dimY,
+        sdf.dimZ,
+        outClampedP,
+        x0,
+        y0,
+        z0,
+        tx,
+        ty,
+        tz
+    );
 
     const f32x2u pair00 = NwbPhysicsSdfReadGridPairX(dataSlot, sdfBase, sdf.dimX, sdf.dimY, x0, y0, z0);
     const f32x2u pair10 = NwbPhysicsSdfReadGridPairX(dataSlot, sdfBase, sdf.dimX, sdf.dimY, x0, y0 + 1u, z0);
@@ -1123,18 +1130,7 @@ void NwbPhysicsSdfSampleTrilinear(
 
     const VectorSingle c0Vec = VectorSingle(pair00.x, pair10.x, pair01.x, pair11.x);
     const VectorSingle c1Vec = VectorSingle(pair00.y, pair10.y, pair01.y, pair11.y);
-    const VectorSingle dxVec = c1Vec - c0Vec;
-    const VectorSingle cxVec = c0Vec + dxVec * tx;
-    const f32 dy0 = cxVec.y - cxVec.x;
-    const f32 dy1 = cxVec.w - cxVec.z;
-    const f32 c0 = cxVec.x + dy0 * ty;
-    const f32 c1 = cxVec.z + dy1 * ty;
-    outDistGrid = c0 + (c1 - c0) * tz;
-
-    const f32 omtz = 1.0f - tz;
-    const f32 dx0 = dxVec.x + (dxVec.y - dxVec.x) * ty;
-    const f32 dx1 = dxVec.z + (dxVec.w - dxVec.z) * ty;
-    outRawGradUnscaled = VectorSingle(dx0 * omtz + dx1 * tz, dy0 * omtz + dy1 * tz, c1 - c0, 0.0f);
+    NwbPhysicsSdfCombineTrilinear(c0Vec, c1Vec, tx, ty, tz, outDistGrid, outRawGradUnscaled);
 }
 
 void NwbPhysicsSdfSampleEffectiveDistAndGrad(
@@ -1149,23 +1145,7 @@ void NwbPhysicsSdfSampleEffectiveDistAndGrad(
     f32 dGrid = 0.0f;
     VectorSingle rawGradUnscaled = VectorSingle(0.0f);
     NwbPhysicsSdfSampleTrilinear(dataSlot, sdfBase, sdf, localP, clampedP, dGrid, rawGradUnscaled);
-    const VectorSingle outsideDelta = VectorSingle(localP.xyz, 0.0f) - clampedP;
-    const f32 outDistSq = Dot(outsideDelta.xyz, outsideDelta.xyz);
-    if(outDistSq > 1.0e-12f)
-        outDist = Max(dGrid, 0.0f) + Sqrt(outDistSq) - sdf.margin;
-    else
-        outDist = dGrid - sdf.margin;
-    if(outDistSq > 1.0e-10f)
-        outGrad = NwbPhysicsSafeNormal(outsideDelta, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    else
-        outGrad = NwbPhysicsSafeNormal(rawGradUnscaled * VectorSingle(sdf.invCellSize, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    if(!sdf.isClosed){
-        const f32 rawSigned = outDist + sdf.margin;
-        if(rawSigned < 0.0f){
-            outDist = -rawSigned - sdf.margin;
-            outGrad = -outGrad;
-        }
-    }
+    NwbPhysicsSdfResolveEffectiveDistAndGrad(localP, clampedP, dGrid, rawGradUnscaled, VectorSingle(sdf.invCellSize, 0.0f), sdf.margin, sdf.isClosed, true, outDist, outGrad);
 }
 
 f32 NwbPhysicsSdfSampleEffectiveDistance(

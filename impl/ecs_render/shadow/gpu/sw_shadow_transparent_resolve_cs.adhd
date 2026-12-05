@@ -31,7 +31,7 @@ class SwShadowTransparentResolvePipeline{
         const f16 edgeThreshold = cast<f16>(push.edgeThreshold);
 
         const u32 lightCount = Min(NwbSwShadowSceneLightCount(push.deferredResourcesHeapSlot), s_ShaderMaxSceneLights);
-        const StructuredBuffer<NwbSceneLight, Std430DataLayout> lights = NwbSwShadowSceneLights(push.deferredResourcesHeapSlot);
+        const GpuBuffer<NwbSceneLight> lights = NwbSwShadowSceneLights(push.deferredResourcesHeapSlot);
         RWTexture2DArray<f32x4> visibility = NwbHeapStorageImage2DArrayFloat4(push.visibilityStorageSlot);
 
         for(u32 i = 0u; i < lightCount; ++i){

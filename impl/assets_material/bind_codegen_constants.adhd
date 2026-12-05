@@ -89,7 +89,6 @@ const StringView s_MaterialBindTypedBindingMismatchIfLine = "#if NWB_MATERIAL_TY
 const StringView s_MaterialBindTypedBindingMismatchError = "#error \"generated material bind accessors require NWB_MATERIAL_TYPED_BINDING == 1\"\n";
 const StringView s_MaterialBindStructKeywordPrefix = "class ";
 const StringView s_MaterialBindStructOpenBrace = "{\n";
-const StringView s_MaterialBindStructCloseBrace = "}\n\n";
 const StringView s_MaterialBindIncludeGenerationLabel = "Material bind include generation";
 
 
@@ -253,7 +252,7 @@ void AppendMaterialBindStructField(in StringView fieldType, in StringView fieldN
 }
 
 void AppendMaterialBindStructFooter(mut String inOutSource){
-    inOutSource.append(s_MaterialBindStructCloseBrace);
+    inOutSource.append(s_GeneratedFunctionEnd);
 }
 
 void AppendMaterialBindBlockAccessorHeader(in StringView structName, in StringView blockFunctionName, mut String inOutSource){
@@ -333,13 +332,6 @@ String BuildMaterialBindIncludeGuard(in StringView includePath){
     guard.append(s_MaterialBindIncludeGuardPrefix);
     AppendMaterialBindAsciiUpperIdentifier(includePath, guard);
     return guard;
-}
-
-String BuildMaterialBindGeneratedSymbol(in StringView suffix){
-    String symbol = "";
-    symbol.append(s_MaterialBindGeneratedSymbolPrefix);
-    symbol.append(suffix);
-    return symbol;
 }
 
 String BuildMaterialBindGeneratedSymbol(in StringView segment0, in StringView suffix){

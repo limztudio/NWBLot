@@ -136,17 +136,17 @@ class RendererMeshSystem : NoCopy{
 
     public Expected<f32x4x4> snapshotAcceptedMeshViewWorldToClip()const;
 
-    public MeshViewGpuData resolveMeshViewState(in f32 fallbackAspectRatio)const;
+    public NwbMeshViewBuffer resolveMeshViewState(in f32 fallbackAspectRatio)const;
 
     public MeshViewBufferUpload prepareMeshViewBufferUpload(in f32 fallbackAspectRatio)const;
 
-    public void confirmMeshViewBufferUpload(in MeshViewGpuData viewState);
+    public void confirmMeshViewBufferUpload(in NwbMeshViewBuffer viewState);
 
     public b8 prepareMeshFrameBindings(in MaterialPassBufferSnapshot materialBuffers);
 
     public MeshFrameBindingSnapshot meshFrameBindingSnapshot()const;
 
-    public void populateMeshGeometryHeapSlots(in MeshResources mesh, mut InstanceGpuData outInstance)const;
+    public void populateMeshGeometryHeapSlots(in MeshResources mesh, mut NwbMeshInstanceData outInstance)const;
 
     public void releaseMeshGeometryHeapHandles(mut MeshResources mesh);
 

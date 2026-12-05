@@ -11,32 +11,28 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-StructuredBuffer<u32, Std430DataLayout> NwbAvboitCoverageWords(in NwbAvboitPushHeader pushHeader){
-    return NwbAvboitHeapCoverageWords(NwbAvboitPushDeferredSlotsDescriptorSlot(pushHeader));
+GpuBuffer<u32> NwbAvboitCoverageWords(in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitHeapCoverageWords(NwbAvboitPushDeferredSlotsDescriptor(pushHeader));
 }
 
-RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitDepthWarpUav(in NwbAvboitPushHeader pushHeader){
-    return NwbAvboitHeapDepthWarpUav(NwbAvboitPushDeferredSlotsDescriptorSlot(pushHeader));
+GpuBuffer<u32> NwbAvboitDepthWarpUav(in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitHeapDepthWarp(NwbAvboitPushDeferredSlotsDescriptor(pushHeader));
 }
 
-StructuredBuffer<u32, Std430DataLayout> NwbAvboitControl(in NwbAvboitPushHeader pushHeader){
-    return NwbAvboitHeapControl(NwbAvboitPushDeferredSlotsDescriptorSlot(pushHeader));
+GpuBuffer<u32> NwbAvboitControl(in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitHeapControl(NwbAvboitPushDeferredSlotsDescriptor(pushHeader));
 }
 
-RWStructuredBuffer<u32, Std430DataLayout> NwbAvboitControlUav(in NwbAvboitPushHeader pushHeader){
-    return NwbAvboitHeapControlUav(NwbAvboitPushDeferredSlotsDescriptorSlot(pushHeader));
+GpuBuffer<u32> NwbAvboitExtinction(in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitHeapExtinction(NwbAvboitPushDeferredSlotsDescriptor(pushHeader));
 }
 
-StructuredBuffer<u32, Std430DataLayout> NwbAvboitExtinction(in NwbAvboitPushHeader pushHeader){
-    return NwbAvboitHeapExtinction(NwbAvboitPushDeferredSlotsDescriptorSlot(pushHeader));
+GpuBuffer<u32> NwbAvboitExtinctionOverflowDepth(in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitHeapExtinctionOverflowDepth(NwbAvboitPushDeferredSlotsDescriptor(pushHeader));
 }
 
-StructuredBuffer<u32, Std430DataLayout> NwbAvboitExtinctionOverflowDepth(in NwbAvboitPushHeader pushHeader){
-    return NwbAvboitHeapExtinctionOverflowDepth(NwbAvboitPushDeferredSlotsDescriptorSlot(pushHeader));
-}
-
-RWTexture3D<f32> NwbAvboitTransmittanceUav(in NwbAvboitPushHeader pushHeader){
-    return NwbAvboitHeapTransmittanceUav(NwbAvboitPushDeferredSlotsDescriptorSlot(pushHeader));
+GpuRWTexture3D<f32> NwbAvboitTransmittanceUav(in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitHeapTransmittanceUav(NwbAvboitPushDeferredSlotsDescriptor(pushHeader));
 }
 
 u32 NwbAvboitExtinctionWordIndex(in u32x2u lowPixel, in u32 physicalSlice, in NwbAvboitPushHeader pushHeader){

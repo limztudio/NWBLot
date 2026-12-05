@@ -182,9 +182,15 @@ private:
         ResourceStates::Mask state = ResourceStates::Unknown;
     };
 
+    struct TextureSubresourceState{
+        ResourceStates::Mask state = ResourceStates::Unknown;
+        b8 dirtyWrite = false;
+    };
+
     struct BufferRangeState{
         BufferRange range;
         ResourceStates::Mask state = ResourceStates::Unknown;
+        b8 dirtyWrite = false;
     };
 
 
@@ -423,8 +429,11 @@ private:
     [[nodiscard]] ResourceStates::Mask getResolvedTransientTextureState(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept;
 
     void beginTrackingTransientTexture(Texture& texture, TextureSubresourceSet subresources, ResourceStates::Mask state);
-    void beginTrackingResolvedTransientTexture(Texture& texture, const TextureSubresourceSet& resolvedSubresources, ResourceStates::Mask state);
+    void beginTrackingResolvedTransientTexture(Texture& texture, const TextureSubresourceSet& resolvedSubresources, ResourceStates::Mask state, b8 dirtyWrite = false);
     void seedResolvedTransientTexture(Texture& texture, const TextureSubresourceSet& resolvedSubresources, ResourceStates::Mask state);
+    [[nodiscard]] TextureSubresourceState getResolvedTransientTextureSubresourceState(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept;
+    [[nodiscard]] b8 isTextureSubresourceDirtyWrite(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept;
+    void markTextureSubresourcesDirtyWrite(Texture& texture, const TextureSubresourceSet& resolvedSubresources, b8 dirtyWrite);
     struct RecentBufferCacheEntry{
         Buffer* key = nullptr;
         BufferRangeStates* ranges = nullptr;
@@ -477,9 +486,11 @@ private:
     [[nodiscard]] BufferRangeStates* findBufferRangesCachedMutable(Buffer& buffer)noexcept;
     [[nodiscard]] ResourceStates::Mask getBufferStateFromRanges(Buffer& buffer, const BufferRangeStates* ranges, const BufferRange& resolvedRange)const noexcept;
     [[nodiscard]] b8 hasExplicitBufferStateFromRanges(const BufferRangeStates* ranges, const BufferRange& resolvedRange, b8 requireKnown = false)const noexcept;
+    [[nodiscard]] b8 isBufferRangeDirtyWriteFromRanges(const BufferRangeStates* ranges, const BufferRange& resolvedRange)const noexcept;
     [[nodiscard]] static const BufferRangeState* FindFirstPotentiallyOverlappingRange(const BufferRangeStates& ranges, u64 byteOffset)noexcept;
-    void beginTrackingTransientBuffer(Buffer& buffer, ResourceStates::Mask state, BufferRange range = s_EntireBuffer, b8 seedOnly = false);
-    void beginTrackingTransientBufferWithRanges(Buffer& buffer, ResourceStates::Mask state, const BufferRange& resolvedRange, b8 seedOnly, BufferRangeStates* existingRanges);
+    void beginTrackingTransientBuffer(Buffer& buffer, ResourceStates::Mask state, BufferRange range = s_EntireBuffer, b8 seedOnly = false, b8 dirtyWrite = false);
+    void beginTrackingTransientBufferWithRanges(Buffer& buffer, ResourceStates::Mask state, const BufferRange& resolvedRange, b8 seedOnly, BufferRangeStates* existingRanges, b8 dirtyWrite = false);
+    void markBufferRangeDirtyWrite(Buffer& buffer, const BufferRange& resolvedRange, b8 dirtyWrite);
 
 
 private:
@@ -487,7 +498,7 @@ private:
     PermanentBufferStateMap m_permanentBufferStates;
     Vector<NotNull<Texture*>, Alloc::GlobalArena> m_attemptPermanentTextures;
     Vector<NotNull<Buffer*>, Alloc::GlobalArena> m_attemptPermanentBuffers;
-    HashMap<TextureSubresourceStateKey, ResourceStates::Mask, Alloc::GlobalArena, TextureSubresourceStateKeyHasher, TextureSubresourceStateKeyEqualTo> m_textureStates;
+    HashMap<TextureSubresourceStateKey, TextureSubresourceState, Alloc::GlobalArena, TextureSubresourceStateKeyHasher, TextureSubresourceStateKeyEqualTo> m_textureStates;
     HashMap<NotNull<Buffer*>, BufferRangeStates, Alloc::GlobalArena, Hasher<NotNull<Buffer*>>, EqualTo<NotNull<Buffer*>>> m_bufferStates;
     TextureUavBarrierPolicyMap m_textureUavBarriers;
     BufferUavBarrierPolicyMap m_bufferUavBarriers;

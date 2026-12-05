@@ -2,6 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/ecs_render/deferred/gpu/bindless_resource_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 const u32 s_ShaderRefractionGroupSize = 8u;
 const u32 s_ShaderRefractionMaxGroupCountX = 65535u;
 const u32 s_ShaderRefractionTileWordBytes = 4u;
@@ -17,7 +23,7 @@ const u32 s_ShaderRefractionTileArgumentBytes = 32u;
 class RefractionPushConstants{
     public u32 width = 0u;
     public u32 height = 0u;
-    public u32 deferredResourcesHeapSlot = 0u;
+    public GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot;
     public u32 materialContextSlotsHeapSlot = 0u;
     public u32 viewHeapSlot = 0u;
     public u32 opaqueReflectionSlot = 0xffffffffu;

@@ -45,8 +45,6 @@ OptionalDeviceFeatureSet OptionalDeviceFeaturePolicy::MakeRequested()noexcept{
     features.deviceFault.deviceFault = VK_TRUE;
     features.deviceFault.deviceFaultVendorBinary = VK_TRUE;
 
-    features.textureCompressionAstcHdr.textureCompressionASTC_HDR = VK_TRUE;
-
     return features;
 }
 void* OptionalDeviceFeaturePolicy::FeatureStruct(OptionalDeviceFeatureSet& features, DeviceExtensionFeature::Enum feature)noexcept{
@@ -63,7 +61,6 @@ void* OptionalDeviceFeaturePolicy::FeatureStruct(OptionalDeviceFeatureSet& featu
     case DeviceExtensionFeature::FragmentShadingRate: return &features.fragmentShadingRate;
     case DeviceExtensionFeature::DescriptorBuffer: return &features.descriptorBuffer;
     case DeviceExtensionFeature::DeviceFault: return &features.deviceFault;
-    case DeviceExtensionFeature::TextureCompressionAstcHdr: return &features.textureCompressionAstcHdr;
     case DeviceExtensionFeature::None:
     case DeviceExtensionFeature::kCount:
     default:
@@ -106,8 +103,6 @@ b8 OptionalDeviceFeaturePolicy::SupportsRequested(const OptionalDeviceFeatureSet
         return SupportsRequestedValue(requested.descriptorBuffer.descriptorBuffer, supported.descriptorBuffer.descriptorBuffer);
     case DeviceExtensionFeature::DeviceFault:
         return SupportsRequestedValue(requested.deviceFault.deviceFault, supported.deviceFault.deviceFault);
-    case DeviceExtensionFeature::TextureCompressionAstcHdr:
-        return SupportsRequestedValue(requested.textureCompressionAstcHdr.textureCompressionASTC_HDR, supported.textureCompressionAstcHdr.textureCompressionASTC_HDR);
     case DeviceExtensionFeature::None:
     case DeviceExtensionFeature::kCount:
     default:
